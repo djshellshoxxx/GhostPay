@@ -1,0 +1,378 @@
+import { describe, expect, it } from 'vitest';
+import { hashTypedData } from 'viem';
+import { privateKeyToAccount } from 'viem/accounts';
+import { parseInputProof, verifyInputAttestation } from './input-proof.js';
+import type { ParsedInputProof } from './input-proof.js';
+import { ct1Fixture, ct1Payment, ct1Pins, deploymentIndexOf, hexBytes } from './ct1-fixture.testutil.js';
+import type { Ct1FixturePayment } from './ct1-fixture.testutil.js';
+import type { SettlementPinsV1 } from './model.js';
+
+// Scope note (spec section 4): these are CLIENT rules, stricter than InputVerifier.sol. On-chain, duplicate signers
+// are tolerated, verification stops at the threshold, H/S go to 255, extraData is any bytes, and chain/type are
+// checked only for the input handle. A chain-valid proof can therefore be refused here, by design (fail-closed).
+// Positives are real fhEVM-mock transactions; mock signer keys qualify the code path only, not any live coprocessor.
+
+const LABELS: Ct1FixturePayment['label'][] = [
+  'seller-pays-1e6', 'payer-pays-net-1e6', 'fee-boundary-400', 'zero-fee-399',
+  'silent-zero-insufficient', 'second-payer', 'other-router-token',
+];
+const N = 0xffffffffffffffffffffffffffffffffbaaedce6af48a03bbfd25e8cd0364141n;
+const CHAIN = 31337;
+// Layout of the single-handle, single-signature fixture proofs.
+const HANDLE0 = 2;
+const SIG0 = 2 + 32;
+const EXTRA = 2 + 32 + 65;
+
+function base(label: Ct1FixturePayment['label'] = 'seller-pays-1e6') {
+  const p = ct1Payment(label);
+  return { p, bytes: hexBytes(p.inputProof), expect: { chainId: CHAIN, amountHandle: p.amountHandle } };
+}
+function ctxOf(label: Ct1FixturePayment['label']) {
+  const p = ct1Payment(label);
+  const d = ct1Fixture().deployments[deploymentIndexOf(label)] as { router: string };
+  return { payer: p.payer.toLowerCase(), router: d.router.toLowerCase(), chainId: CHAIN };
+}
+function mutated(edit: (b: Uint8Array) => void): Uint8Array {
+  const { bytes } = base();
+  edit(bytes);
+  return bytes;
+}
+function bigToBytes(n: bigint): Uint8Array {
+  return hexBytes(n.toString(16).padStart(64, '0'));
+}
+function readBig(b: Uint8Array, from: number, to: number): bigint {
+  return BigInt('0x' + Buffer.from(b.slice(from, to)).toString('hex'));
+}
+function refusal(fn: () => unknown): Error {
+  try {
+    fn();
+  } catch (e) {
+    return e as Error;
+  }
+  throw new Error('expected refusal');
+}
+function expectInvalid(bytes: unknown, expect = base().expect): void {
+  const err = refusal(() => parseInputProof(bytes, expect)) as Error & { code?: string };
+  expect_(err.code).toBe('P13_RECORD_INVALID');
+  expect_(err.message).not.toMatch(/0x|[0-9a-f]{16}/i);
+}
+const expect_ = expect;
+
+describe('parseInputProof: real fixtures', () => {
+  it.each(LABELS)('%s parses and attests ok', async (label) => {
+    const { p, bytes, expect: ex } = base(label);
+    const parsed = parseInputProof(bytes, ex);
+    expect(parsed.handles).toEqual([p.amountHandle]);
+    expect(parsed.signatures).toHaveLength(1);
+    expect(parsed.signatures[0]).toMatch(/^0x[0-9a-f]{130}$/);
+    expect(parsed.extraData).toBe('0x00');
+    const pins = ct1Pins(deploymentIndexOf(label));
+    expect(await verifyInputAttestation(parsed, ctxOf(label), pins)).toBe('ok');
+  });
+});
+
+describe('parseInputProof: decisive negatives (positive first, then one mutation)', () => {
+  it('control: the unmodified proof parses', () => {
+    const { bytes, expect: ex } = base();
+    expect(() => parseInputProof(bytes, ex)).not.toThrow();
+  });
+
+  it('H = 0', () => expectInvalid(mutated((b) => { b[0] = 0; })));
+  it('H = 2 with a matching total length', () => {
+    const { bytes } = base();
+    const out = new Uint8Array(bytes.length + 32);
+    out[0] = 2;
+    out[1] = 1;
+    out.set(bytes.subarray(HANDLE0, SIG0), HANDLE0);
+    out.set(bytes.subarray(HANDLE0, SIG0), HANDLE0 + 32); // index byte 0 < 2, same handle
+    out.set(bytes.subarray(SIG0), SIG0 + 32);
+    expectInvalid(out);
+  });
+  it('S = 0', () => {
+    const { bytes } = base();
+    const out = new Uint8Array(bytes.length - 65);
+    out.set(bytes.subarray(0, SIG0));
+    out[1] = 0;
+    out[out.length - 1] = 0;
+    expectInvalid(out);
+  });
+  it('S = 17 with a matching total length', () => {
+    const { bytes } = base();
+    const out = new Uint8Array(2 + 32 + 65 * 17 + 1);
+    out.set(bytes.subarray(0, SIG0));
+    out[1] = 17;
+    for (let i = 0; i < 17; i++) {
+      const sig = bytes.slice(SIG0, SIG0 + 65);
+      sig[0] = (sig[0] as number) ^ i; // keep them distinct so only the count is at fault
+      out.set(sig, SIG0 + 65 * i);
+    }
+    expectInvalid(out);
+  });
+  it('length + 1 and length - 1', () => {
+    const { bytes } = base();
+    expectInvalid(new Uint8Array([...bytes, 0]));
+    expectInvalid(bytes.subarray(0, bytes.length - 1));
+  });
+  it('truncated to one byte and to empty', () => {
+    expectInvalid(new Uint8Array([1]));
+    expectInvalid(new Uint8Array(0));
+  });
+  it('extraData 0x01', () => expectInvalid(mutated((b) => { b[EXTRA] = 1; })));
+  it('trailing byte after extraData', () => {
+    const { bytes } = base();
+    expectInvalid(new Uint8Array([...bytes, 0]));
+  });
+  it('oversize 4097', () => expectInvalid(new Uint8Array(4097)));
+  it('exactly 4096 bytes of garbage is refused on layout, not length', () => expectInvalid(new Uint8Array(4096)));
+  it('handle version byte', () => expectInvalid(mutated((b) => { b[HANDLE0 + 31] = 1; })));
+  it('handle type byte', () => expectInvalid(mutated((b) => { b[HANDLE0 + 30] = 4; })));
+  it('each handle chain byte', () => {
+    for (let i = 22; i < 30; i++) expectInvalid(mutated((b) => { b[HANDLE0 + i] = (b[HANDLE0 + i] as number) ^ 1; }));
+  });
+  it('handle index byte >= H', () => expectInvalid(mutated((b) => { b[HANDLE0 + 21] = 1; })));
+  it('handle differs from the expected amount handle', () => {
+    const { bytes, expect: ex } = base();
+    const other = ct1Payment('second-payer').amountHandle;
+    expectInvalid(bytes, { ...ex, amountHandle: other });
+    bytes[HANDLE0] = (bytes[HANDLE0] as number) ^ 1;
+    expectInvalid(bytes, ex);
+  });
+  it('wrong expected chain id', () => expectInvalid(base().bytes, { ...base().expect, chainId: 1 }));
+  it('v = 26 and v = 29', () => {
+    expectInvalid(mutated((b) => { b[SIG0 + 64] = 26; }));
+    expectInvalid(mutated((b) => { b[SIG0 + 64] = 29; }));
+  });
+  it('r = 0 and r = n', () => {
+    expectInvalid(mutated((b) => { b.fill(0, SIG0, SIG0 + 32); }));
+    expectInvalid(mutated((b) => { b.set(bigToBytes(N), SIG0); }));
+  });
+  it('s = 0', () => expectInvalid(mutated((b) => { b.fill(0, SIG0 + 32, SIG0 + 64); })));
+  it('high-s malleated signature (s = n - s, v flipped) is refused by parse and never attests', async () => {
+    const { bytes, expect: ex } = base();
+    const parsed = parseInputProof(bytes, ex);
+    const s = readBig(bytes, SIG0 + 32, SIG0 + 64);
+    const malleated = bytes.slice();
+    malleated.set(bigToBytes(N - s), SIG0 + 32);
+    malleated[SIG0 + 64] = bytes[SIG0 + 64] === 27 ? 28 : 27;
+    expectInvalid(malleated);
+    // defense in depth: even a hand-built parsed value carrying the malleated signature does not attest.
+    const hex = '0x' + Buffer.from(malleated.slice(SIG0, SIG0 + 65)).toString('hex');
+    const forged: ParsedInputProof = { ...parsed, signatures: [hex] };
+    expect(await verifyInputAttestation(forged, ctxOf('seller-pays-1e6'), ct1Pins(0))).toBe('failed');
+  });
+  it('duplicated signature (S = 2, same signature twice)', () => {
+    const { bytes } = base();
+    const out = new Uint8Array(bytes.length + 65);
+    out.set(bytes.subarray(0, EXTRA));
+    out.set(bytes.subarray(SIG0, EXTRA), EXTRA);
+    out[1] = 2;
+    out[out.length - 1] = 0;
+    expectInvalid(out);
+  });
+  it('non-Uint8Array inputs', () => {
+    const { bytes } = base();
+    expectInvalid('0x' + Buffer.from(bytes).toString('hex'));
+    expectInvalid(Array.from(bytes));
+    expectInvalid(bytes.buffer.slice(0));
+    expectInvalid(null);
+    expectInvalid(undefined);
+    expectInvalid({ length: bytes.length });
+  });
+  it('malformed expect is refused', () => {
+    const { bytes } = base();
+    expectInvalid(bytes, { chainId: CHAIN, amountHandle: base().p.amountHandle.toUpperCase().replace('0X', '0x') });
+    expectInvalid(bytes, { chainId: 1.5, amountHandle: base().p.amountHandle });
+    expectInvalid(bytes, { chainId: CHAIN } as never);
+    expectInvalid(bytes, null as never);
+  });
+  it('accepts a Uint8Array subclass view (Buffer) and a sub-view with an offset', () => {
+    const { bytes, expect: ex } = base();
+    expect(() => parseInputProof(Buffer.from(bytes), ex)).not.toThrow();
+    const wide = new Uint8Array(bytes.length + 8);
+    wide.set(bytes, 4);
+    expect(() => parseInputProof(wide.subarray(4, 4 + bytes.length), ex)).not.toThrow();
+  });
+});
+
+describe('parseInputProof: TOCTOU', () => {
+  it('mutating the caller buffer after parse leaves the result unchanged', () => {
+    const { bytes, expect: ex } = base();
+    const parsed = parseInputProof(bytes, ex);
+    const snapshot = JSON.stringify(parsed);
+    bytes.fill(0xff);
+    expect(JSON.stringify(parsed)).toBe(snapshot);
+  });
+  it('returned structures are frozen', () => {
+    const { bytes, expect: ex } = base();
+    const parsed = parseInputProof(bytes, ex);
+    expect(Object.isFrozen(parsed)).toBe(true);
+    expect(Object.isFrozen(parsed.handles)).toBe(true);
+    expect(Object.isFrozen(parsed.signatures)).toBe(true);
+  });
+  it('a buffer mutated before parse is judged on its contents', () => {
+    const { bytes, expect: ex } = base();
+    bytes[HANDLE0 + 31] = 7;
+    expectInvalid(bytes, ex);
+    const ok = base().bytes;
+    ok[SIG0] = (ok[SIG0] as number) ^ 1; // a different (still well-formed) signature parses and is judged by content
+    const parsed = parseInputProof(ok, ex);
+    expect(parsed.signatures[0]).toBe('0x' + Buffer.from(ok.subarray(SIG0, SIG0 + 65)).toString('hex'));
+  });
+  it('a hostile subclass cannot vary length or index reads', () => {
+    const { bytes, expect: ex } = base();
+    class Hostile extends Uint8Array {
+      public override get length(): number {
+        return 0;
+      }
+    }
+    const h = new Hostile(bytes);
+    expect(() => parseInputProof(h, ex)).not.toThrow();
+  });
+});
+
+describe('verifyInputAttestation', () => {
+  const label = 'seller-pays-1e6';
+  function parsedBase(): ParsedInputProof {
+    const { bytes, expect: ex } = base(label);
+    return parseInputProof(bytes, ex);
+  }
+  const other = '0x00000000000000000000000000000000000000aa';
+  const ctx = () => ctxOf(label);
+
+  it('control: ok', async () => {
+    expect(await verifyInputAttestation(parsedBase(), ctx(), ct1Pins(0))).toBe('ok');
+  });
+  it('wrong payer', async () => {
+    expect(await verifyInputAttestation(parsedBase(), { ...ctx(), payer: other }, ct1Pins(0))).toBe('failed');
+  });
+  it('wrong router', async () => {
+    expect(await verifyInputAttestation(parsedBase(), { ...ctx(), router: other }, ct1Pins(0))).toBe('failed');
+  });
+  it('wrong chainId', async () => {
+    expect(await verifyInputAttestation(parsedBase(), { ...ctx(), chainId: 1 }, ct1Pins(0))).toBe('failed');
+  });
+  it('wrong pinned domain chainId', async () => {
+    const pins = ct1Pins(0);
+    const iv = pins.inputVerification as NonNullable<SettlementPinsV1['inputVerification']>;
+    const bad = { ...pins, inputVerification: { ...iv, domain: { ...iv.domain, chainId: iv.domain.chainId + 1 } } };
+    expect(await verifyInputAttestation(parsedBase(), ctx(), bad)).toBe('failed');
+  });
+  it('wrong pinned verifyingContract', async () => {
+    const pins = ct1Pins(0);
+    const iv = pins.inputVerification as NonNullable<SettlementPinsV1['inputVerification']>;
+    const bad = { ...pins, inputVerification: { ...iv, domain: { ...iv.domain, verifyingContract: other } } };
+    expect(await verifyInputAttestation(parsedBase(), ctx(), bad)).toBe('failed');
+  });
+  it('signer not pinned', async () => {
+    const pins = ct1Pins(0);
+    const iv = pins.inputVerification as NonNullable<SettlementPinsV1['inputVerification']>;
+    const bad = { ...pins, inputVerification: { ...iv, signers: [other] } };
+    expect(await verifyInputAttestation(parsedBase(), ctx(), bad)).toBe('failed');
+  });
+  it('different handle (valid-looking) is not attested', async () => {
+    const p = parsedBase();
+    const tampered = { ...p, handles: [ct1Payment('second-payer').amountHandle] };
+    expect(await verifyInputAttestation(tampered, ctx(), ct1Pins(0))).toBe('failed');
+  });
+  it('threshold 2 with one signature is failed', async () => {
+    const pins = ct1Pins(0);
+    const iv = pins.inputVerification as NonNullable<SettlementPinsV1['inputVerification']>;
+    const two = { ...pins, inputVerification: { ...iv, signers: [...iv.signers, other], threshold: 2 } };
+    expect(await verifyInputAttestation(parsedBase(), ctx(), two)).toBe('failed');
+    // control: threshold 1 over the same two signers passes
+    const one = { ...two, inputVerification: { ...two.inputVerification, threshold: 1 } };
+    expect(await verifyInputAttestation(parsedBase(), ctx(), one)).toBe('ok');
+  });
+  it('two real signers reach threshold 2; one unpinned of the two fails; duplicate recovered signer fails', async () => {
+    const p = parsedBase();
+    const pins = ct1Pins(0);
+    const iv = pins.inputVerification as NonNullable<SettlementPinsV1['inputVerification']>;
+    const key = privateKeyToAccount('0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d');
+    const digest = hashTypedData({
+      domain: { name: 'InputVerification', version: '1', chainId: iv.domain.chainId, verifyingContract: iv.domain.verifyingContract as `0x${string}` },
+      types: { CiphertextVerification: [
+        { name: 'ctHandles', type: 'bytes32[]' }, { name: 'userAddress', type: 'address' },
+        { name: 'contractAddress', type: 'address' }, { name: 'contractChainId', type: 'uint256' },
+        { name: 'extraData', type: 'bytes' },
+      ] },
+      primaryType: 'CiphertextVerification',
+      message: {
+        ctHandles: p.handles as `0x${string}`[], userAddress: ctx().payer as `0x${string}`,
+        contractAddress: ctx().router as `0x${string}`, contractChainId: BigInt(CHAIN), extraData: '0x00',
+      },
+    });
+    const sig2 = await key.sign({ hash: digest });
+    const two: ParsedInputProof = { ...p, signatures: [...p.signatures, sig2] };
+    const pins2 = { ...pins, inputVerification: { ...iv, signers: [...iv.signers, key.address.toLowerCase()], threshold: 2 } };
+    expect(await verifyInputAttestation(two, ctx(), pins2)).toBe('ok');
+    // decisive: same proof, second signer not pinned -> failed
+    const pinsNo = { ...pins2, inputVerification: { ...pins2.inputVerification, signers: [...iv.signers, other] } };
+    expect(await verifyInputAttestation(two, ctx(), pinsNo)).toBe('failed');
+    // decisive: the same signature twice recovers one signer twice -> failed (recovered signers must be distinct)
+    const dupParsed: ParsedInputProof = { ...p, signatures: [p.signatures[0] as string, p.signatures[0] as string] };
+    expect(await verifyInputAttestation(dupParsed, ctx(), pins2)).toBe('failed');
+  });
+  it('hostile signatures never throw', async () => {
+    const p = parsedBase();
+    const zeros = '0x' + '00'.repeat(65);
+    const badV = '0x' + 'ab'.repeat(64) + '05';
+    expect(await verifyInputAttestation({ ...p, signatures: [zeros] }, ctx(), ct1Pins(0))).toBe('failed');
+    expect(await verifyInputAttestation({ ...p, signatures: [badV] }, ctx(), ct1Pins(0))).toBe('failed');
+    expect(await verifyInputAttestation({ ...p, signatures: [] }, ctx(), ct1Pins(0))).toBe('failed');
+  });
+  it('inputVerification null -> unpinned', async () => {
+    expect(await verifyInputAttestation(parsedBase(), ctx(), ct1Pins(0, { inputVerification: false }))).toBe('unpinned');
+  });
+  it('minPinBlock above the pin source -> pin-stale; at or below passes', async () => {
+    expect(await verifyInputAttestation(parsedBase(), ctx(), ct1Pins(0), { minPinBlock: 1 })).toBe('pin-stale');
+    expect(await verifyInputAttestation(parsedBase(), ctx(), ct1Pins(0), { minPinBlock: 0 })).toBe('ok');
+    expect(await verifyInputAttestation(parsedBase(), ctx(), ct1Pins(0), {})).toBe('ok');
+    expect(await verifyInputAttestation(parsedBase(), ctx(), ct1Pins(0, { inputVerification: false }), { minPinBlock: 5 })).toBe('unpinned');
+  });
+  it('malformed arguments throw P13_RECORD_INVALID with fixed messages', async () => {
+    const pins = ct1Pins(0);
+    const iv = pins.inputVerification as NonNullable<SettlementPinsV1['inputVerification']>;
+    const cases: Array<() => Promise<unknown>> = [
+      () => verifyInputAttestation(parsedBase(), { ...ctx(), payer: ctx().payer.toUpperCase() }, pins),
+      () => verifyInputAttestation(parsedBase(), { ...ctx(), chainId: 0 }, pins),
+      () => verifyInputAttestation(parsedBase(), ctx(), pins, { minPinBlock: -1 }),
+      () => verifyInputAttestation({ ...parsedBase(), extraData: '0x01' }, ctx(), pins),
+      () => verifyInputAttestation({ ...parsedBase(), handles: [] }, ctx(), pins),
+      () => verifyInputAttestation({ ...parsedBase(), signatures: ['0x12'] }, ctx(), pins),
+      () => verifyInputAttestation(parsedBase(), ctx(), { ...pins, inputVerification: { ...iv, threshold: 0 } }),
+      () => verifyInputAttestation(parsedBase(), ctx(), { ...pins, inputVerification: { ...iv, threshold: 2 } }),
+      () => verifyInputAttestation(parsedBase(), ctx(), { ...pins, inputVerification: { ...iv, signers: [iv.signers[0] as string, iv.signers[0] as string], threshold: 1 } }),
+      () => verifyInputAttestation(parsedBase(), ctx(), { ...pins, inputVerification: { ...iv, domain: { ...iv.domain, version: '2' as '1' } } }),
+      () => verifyInputAttestation(parsedBase(), ctx(), { ...pins, inputVerification: { ...iv, signers: ['0xZZ'] } }),
+      () => verifyInputAttestation(parsedBase(), ctx(), null as never),
+      () => verifyInputAttestation(parsedBase(), ctx(), { ...pins, inputVerification: { ...iv, source: { ...iv.source, blockNumber: -1 } } }),
+      () => verifyInputAttestation(parsedBase(), ctx(), { ...pins, inputVerification: { ...iv, extra: 1 } as never }),
+    ];
+    for (const run of cases) {
+      const err = (await run().then(
+        () => { throw new Error('expected refusal'); },
+        (e: unknown) => e,
+      )) as Error & { code?: string };
+      expect(err.code).toBe('P13_RECORD_INVALID');
+      expect(err.message).not.toMatch(/0x|[0-9a-f]{16}/i);
+    }
+  });
+  it('pins accessor properties are refused, not invoked', async () => {
+    const pins = ct1Pins(0);
+    let reads = 0;
+    const hostile = Object.defineProperty({ ...pins }, 'inputVerification', {
+      enumerable: true,
+      get() { reads += 1; return pins.inputVerification; },
+    });
+    await expect(verifyInputAttestation(parsedBase(), ctx(), hostile)).rejects.toMatchObject({ code: 'P13_RECORD_INVALID' });
+    expect(reads).toBe(0);
+  });
+  it('parsed proof mutation after the call starts cannot change the verdict', async () => {
+    const p = parsedBase();
+    const mutableCopy = { handles: [...p.handles], signatures: [...p.signatures], extraData: p.extraData };
+    const run = verifyInputAttestation(mutableCopy, ctx(), ct1Pins(0));
+    mutableCopy.handles[0] = '0x' + '11'.repeat(32);
+    mutableCopy.signatures.length = 0;
+    expect(await run).toBe('ok');
+  });
+});
