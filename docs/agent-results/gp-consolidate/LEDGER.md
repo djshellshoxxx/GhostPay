@@ -49,8 +49,8 @@ testnet-only and not audited. Nothing here is a release or security claim.
 | `agent/independent-audit`, `agent/zk-shielded-payments`, `p12/durable-issuance-registry-20261208`, `test/privacy-acceptance-p12-20261205`, `nodata/friendly-hamilton-of2le4`, `future/p13-confidential-amounts` | Owned | Active Antigravity, P12, P13 and P14 sessions |
 | `codex/ghostpay-research-*-46839348748` | Obsolete | Their PRs #809–#812, #823, #824 were closed as superseded on 2026-12-03 |
 | `automation/ghostpay-integration-lock` | Not a candidate | Lock ref |
-| `primary/sweep-review-20261128` | **Unique payment-safety work; blocked by owners** | Review-then-sign for direct sweeps (G07-D2) and a gas-funding linkage warning (G07-D1); not on main. `Sweep.tsx`/`sweep.ts` are edited by #895, #886 (C01) and lead batch 3. Reported to the lead |
-| `codex/invoice-expiry-recovery-devnet` | Unique but contested; maybe partly superseded | Late payment after expiry (register REC-P1-04). `Scan.tsx`/`scanClient.ts` are owned by #818/#852/#854/#886, and `reconciliation-portable.ts` by #873. Main already has some late-payment review (`1308f185`). Reported to the lead |
+| `primary/sweep-review-20261128` | **Unique payment-safety work; blocked by owners** | Review-then-sign for direct sweeps (G07-D2) and a gas-funding linkage warning (G07-D1); not on main. `Sweep.tsx`/`sweep.ts` are edited by #895, #886 (C01) and lead batch 3. Reported to the lead; the lead will not claim it. **Owner to assign** |
+| `codex/invoice-expiry-recovery-devnet` | Unique but contested; maybe partly superseded | Late payment after expiry (register REC-P1-04). `Scan.tsx`/`scanClient.ts` are owned by #818/#852/#854/#886, and `reconciliation-portable.ts` by #873. Main already has some late-payment review (`1308f185`). Reported to the lead; the lead will not claim it. **Owner to assign** |
 | `automation/20261124T1637Z/bug/hostile-text-fresh-payer` | Likely superseded (not fully verified) | Main has the sole-copy delete guard (`sellerKeys.deleteSoleCopy`); `keystore-portable.ts` is claimed by audit fix 8C (#899) |
 | `recover/ghostpay-canonical-json-descriptors-20261121-r10` | Integrated | Only remaining difference is `delete value[1]` vs `Reflect.deleteProperty` in tests |
 | `evidence/ghostpay-vault-rekey-qualification-20261120` | Integrated | No remaining code difference from main |
@@ -64,7 +64,7 @@ testnet-only and not audited. Nothing here is a release or security claim.
 | 2 | Dependabot | [#849](https://github.com/djshellshoxxx/GhostPay/pull/849) | `1556904e` → `95f91995` (update-branch to main) | cross-spawn 7.0.6 → 7.1.2 (GHSA-w3gc-668g-rf8f, Windows only); dev-only via eslint; lockfile only | Verified; CI running | Integrity hash matches the registry | Not merged |
 | 3 | `fix/pipeline-consent-qualification-20261201` @ `dc93fcc9` | [#904](https://github.com/djshellshoxxx/GhostPay/pull/904) (same PR) | `ed1f19d1` → see PR | `privacy-pipeline` executor: CP-5 consent and route self-test on every reconciliation read | Review approved; CI pending | See below | Not merged |
 | 4 | `fix/privacy-import-layers-20261201` @ `09bbf83d` | [#904](https://github.com/djshellshoxxx/GhostPay/pull/904) (same PR) | `ed1f19d1` → see PR | `privacy-pipeline` import: invalid explicit layer controls return `null` (no silent downgrade) | Review running | See below | Not merged |
-| — | Dependabot | [#870](https://github.com/djshellshoxxx/GhostPay/pull/870) | — | Actions bump | Left to the lead | Overlaps `ci/setup-python-v7.1.0-20261203` (batch 3); `typescript`, `ts-test (rest-0)` and `mythril` red | — |
+| — | Dependabot | [#870](https://github.com/djshellshoxxx/GhostPay/pull/870) | — | Actions bump | Not to merge as-is | Owner decision D6c (2026-12-03): land only the three `actions/setup-python` v7.1.0 swaps (`6d4fd22b`), carried by lead batch 3. The `openai/codex-action` and `peter-evans/create-pull-request` swaps need an explicit owner OK | — |
 
 ### Candidate 1 evidence
 
