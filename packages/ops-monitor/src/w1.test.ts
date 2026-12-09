@@ -130,5 +130,38 @@ describe('W1', () => {
       const f = await w1Probe.run(ctx([fake()], { release: { mirrors: ['https://m'], sha256sums: '', files: [] } }));
       expect(f).toHaveLength(1);
     });
+
+    it('refuses credentialed, query/fragment, private, and non-loopback http mirror URLs without fetching or leaking secrets', async () => {
+      let fetched = 0;
+      const guarded = (mirrors: string[]): ReleaseConfig => ({
+        ...rel(() => copy),
+        mirrors,
+        fetch: () => {
+          fetched += 1;
+          return Promise.resolve({ ok: true, status: 200, arrayBuffer: () => Promise.resolve(new ArrayBuffer(0)) });
+        },
+      });
+      const f = await run(guarded([
+        'https://user:topsecret@m1.example',
+        'https://:topsecret2@m1.example',
+        'https://m1.example?q=1',
+        'https://m1.example#frag',
+        'https://169.254.169.254',
+        'https://metadata.google.internal..',
+        'http://remote.example',
+      ]));
+      const bad = f.filter((x) => x.severity === 'warn');
+      expect(bad).toHaveLength(7);
+      expect(fetched).toBe(0);
+      expect(JSON.stringify(f)).not.toContain('topsecret');
+    });
+  });
+
+  it('checks all configured providers so a lying first provider cannot hide drift', async () => {
+    const liar = fake();
+    const honest = fake({ codes: { [A.router]: '0x6000' } });
+    const f = await w1Probe.run(ctx([liar, honest]));
+    expect(f).toEqual([expect.objectContaining({ severity: 'page', subject: A.router })]);
   });
 });
+

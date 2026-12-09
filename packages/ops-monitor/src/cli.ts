@@ -1,4 +1,5 @@
-import { readFile, rename, writeFile } from 'node:fs/promises';
+import { randomBytes } from 'node:crypto';
+import { readFile, rename, stat, unlink, writeFile } from 'node:fs/promises';
 import {
   createClient,
   findChain,
@@ -9,23 +10,34 @@ import {
   type RpcClient,
 } from '@ghostpay/chain-adapters';
 import { parseOpsConfig, type Env, type OpsConfig } from './config.js';
-import { MonitorError } from './errors.js';
-import { toPrometheus, toWebhook, createDedupeState } from './output.js';
+import { MonitorError, requireConfig } from './errors.js';
+import { defaultFetch } from './fetcher.js';
+import { MAX_METRICS_BYTES, extractRelayerChainMetrics, parsePrometheusText, type RelayerChainMetrics } from './metrics.js';
+import { MAX_DEDUPE_ENTRIES, toPrometheus, toWebhook, createDedupeState } from './output.js';
 import { runOnce } from './run.js';
-import { createW2Probe } from './w2.js';
+import type { FetchLike, Finding, MonitorContext, Probe, WebhookPayload } from './types.js';
+import { validateFetchUrl, validatePublicHttpsUrl } from './url.js';
+import { errTag } from './util.js';
 import { w1Probe } from './w1.js';
+import { createW2Probe } from './w2.js';
 import { w3Probe } from './w3.js';
 import { createW4Probe } from './w4.js';
 import { createW5Probe } from './w5.js';
 import { createW6Probe } from './w6.js';
-import type { FetchLike, Finding, MonitorContext, Probe, WebhookPayload } from './types.js';
 
 /** Exit codes: 0 healthy, 1 at least one warn, 2 at least one page, 3 the runner itself could not run. */
 export type ExitCode = 0 | 1 | 2 | 3;
 
+const MAX_CONFIG_BYTES = 256 * 1024;
+const MAX_MANIFEST_BYTES = 1024 * 1024;
+const MAX_SUMS_BYTES = 2 * 1024 * 1024;
+const MAX_STATE_BYTES = 1024 * 1024;
+const METRICS_TOKEN_SHAPE = /^[A-Za-z0-9._~+/=-]{1,512}$/;
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
 /** Seams for tests; defaults use the real file system, network and clock. */
 export interface CliDeps {
-  readonly readText: (path: string) => Promise<string>;
+  readonly readText: (path: string, maxBytes?: number) => Promise<string>;
   readonly writeAtomic: (path: string, text: string) => Promise<void>;
   /** Compressed secp256k1 public keys, configured by GHOSTPAY_RELEASE_PUBKEYS. */
   readonly releaseKeys?: readonly string[] | undefined;
@@ -34,17 +46,30 @@ export interface CliDeps {
   readonly now: () => number;
   /** Replaces the release-file fetch (default: global fetch, no redirects, 10 s). */
   readonly fetchFile?: FetchLike;
+  /** Replaces the relayer `/metrics` scrape (default: streamed byte-capped HTTP GET, no redirects, 10 s). */
+  readonly fetchMetrics?: (url: string, bearerToken?: string) => Promise<string>;
   readonly stdout: (line: string) => void;
   readonly stderr: (line: string) => void;
 }
 
 /** @internal Real file system, network and clock; exported for tests. */
 export const defaultDeps: CliDeps = {
-  readText: (p) => readFile(p, 'utf8'),
+  readText: async (p, maxBytes = MAX_SUMS_BYTES) => {
+    const info = await stat(p);
+    if (!info.isFile() || info.size > maxBytes) {
+      throw new MonitorError('INVALID_CONFIG', 'file exceeds maximum size');
+    }
+    return readFile(p, 'utf8');
+  },
   writeAtomic: async (p, text) => {
-    const tmp = `${p}.${String(process.pid)}.tmp`;
-    await writeFile(tmp, text, { mode: 0o600 });
-    await rename(tmp, p);
+    const tmp = `${p}.${String(process.pid)}.${randomBytes(6).toString('hex')}.tmp`;
+    try {
+      await writeFile(tmp, text, { mode: 0o600, flag: 'wx' });
+      await rename(tmp, p);
+    } catch (e) {
+      await unlink(tmp).catch(() => undefined);
+      throw e;
+    }
   },
   createRpc: async (chainId, url) => {
     const chain = findChain(chainId);
@@ -53,7 +78,19 @@ export const defaultDeps: CliDeps = {
   },
   postJson: async (url, body) => {
     const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body, redirect: 'error', signal: AbortSignal.timeout(10_000) });
+    try { void r.body?.cancel().catch(() => undefined); } catch { /* Best-effort body cleanup. */ }
     return r.ok;
+  },
+  fetchMetrics: async (url, bearerToken) => {
+    const headers = bearerToken === undefined ? undefined : { authorization: `Bearer ${bearerToken}` };
+    const r = await defaultFetch(url, MAX_METRICS_BYTES, headers);
+    if (!r.ok) throw new MonitorError('FETCH_FAILED', 'http status');
+    const buf = await r.arrayBuffer();
+    try {
+      return new TextDecoder('utf-8', { fatal: true }).decode(buf);
+    } catch {
+      throw new MonitorError('FETCH_FAILED', 'invalid utf-8');
+    }
   },
   now: Date.now,
   stdout: (l) => process.stdout.write(`${l}\n`),
@@ -68,7 +105,7 @@ interface Args {
   readonly print: boolean;
 }
 
-/** @internal Strict argument parsing: unknown flags are an error. */
+/** @internal Strict argument parsing: unknown flags, duplicate `--config`, and empty `--config` are errors. */
 export function parseArgs(argv: readonly string[]): Args | undefined {
   let config: string | undefined;
   let dryRun = false;
@@ -76,8 +113,9 @@ export function parseArgs(argv: readonly string[]): Args | undefined {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--config') {
+      if (config !== undefined) return undefined;
       config = argv[++i];
-      if (config === undefined || config.startsWith('--')) return undefined;
+      if (config === undefined || config === '' || config.startsWith('--')) return undefined;
     } else if (a === '--dry-run') dryRun = true;
     else if (a === '--print') print = true;
     else return undefined;
@@ -85,12 +123,17 @@ export function parseArgs(argv: readonly string[]): Args | undefined {
   return config === undefined ? undefined : { config, dryRun, print };
 }
 
+function readBoundedText(text: string, maxBytes: number, what: string): string {
+  requireConfig(typeof text === 'string' && text.length <= maxBytes && Buffer.byteLength(text, 'utf8') <= maxBytes, `${what} too large`);
+  return text;
+}
+
 async function buildContext(cfg: OpsConfig, env: Env, d: CliDeps): Promise<{ ctx: MonitorContext; manifests: DeploymentManifest[]; probes: Probe[] }> {
   const rpcs: RpcClient[] = [];
   const manifests: DeploymentManifest[] = [];
   const manifestCopies: Record<number, string> = {};
   for (const c of cfg.chains) {
-    const text = await d.readText(c.manifestFile);
+    const text = readBoundedText(await d.readText(c.manifestFile, MAX_MANIFEST_BYTES), MAX_MANIFEST_BYTES, 'manifest');
     // Authenticate the structured manifest before trusting it; no configured key always fails closed.
     // The on-chain read-back is the W1 probe, which pages on any mismatch.
     try {
@@ -103,16 +146,20 @@ async function buildContext(cfg: OpsConfig, env: Env, d: CliDeps): Promise<{ ctx
       throw new MonitorError('INVALID_CONFIG', 'manifest signature check failed');
     }
     manifestCopies[c.chainId] = text;
+    const seenChainUrls = new Set<string>();
     for (const name of c.rpcUrlEnvs) {
       const url = env[name];
       if (url === undefined || url === '') throw new MonitorError('INVALID_CONFIG', 'rpc env var not set');
-      validateRpcUrl(url);
-      rpcs.push(await d.createRpc(c.chainId, url));
+      const normalized = validateRpcUrl(url);
+      if (seenChainUrls.has(normalized)) throw new MonitorError('INVALID_CONFIG', 'duplicate rpc URL for chain');
+      seenChainUrls.add(normalized);
+      rpcs.push(await d.createRpc(c.chainId, normalized));
     }
   }
   let release: MonitorContext['release'];
   if (cfg.release !== undefined) {
-    release = { mirrors: cfg.release.mirrors, sha256sums: await d.readText(cfg.release.sha256sumsFile), files: cfg.release.files, manifestCopies, ...(d.fetchFile === undefined ? {} : { fetch: d.fetchFile }) };
+    const sha256sums = readBoundedText(await d.readText(cfg.release.sha256sumsFile, MAX_SUMS_BYTES), MAX_SUMS_BYTES, 'sha256sumsFile');
+    release = { mirrors: cfg.release.mirrors, sha256sums, files: cfg.release.files, manifestCopies, ...(d.fetchFile === undefined ? {} : { fetch: d.fetchFile }) };
   }
   const ctx: MonitorContext = { rpcs, manifests, now: d.now(), ...(release === undefined ? {} : { release }) };
   const probes: Probe[] = [
@@ -124,6 +171,20 @@ async function buildContext(cfg: OpsConfig, env: Env, d: CliDeps): Promise<{ ctx
   if (cfg.announcements !== undefined) probes.push(createW5Probe(cfg.announcements));
   if (cfg.relayer !== undefined) {
     const r = cfg.relayer;
+    let metricsUrl: string | undefined;
+    let metricsToken: string | undefined;
+    if (r.metricsUrlEnv !== undefined) {
+      const rawUrl = env[r.metricsUrlEnv];
+      if (rawUrl === undefined || rawUrl === '') throw new MonitorError('INVALID_CONFIG', 'relayer metrics env var not set');
+      metricsUrl = validateFetchUrl(rawUrl, 'relayer.metricsUrlEnv').toString();
+      if (r.metricsTokenEnv !== undefined) {
+        const tok = env[r.metricsTokenEnv];
+        if (tok === undefined || !METRICS_TOKEN_SHAPE.test(tok)) {
+          throw new MonitorError('INVALID_CONFIG', 'relayer metrics token env var invalid');
+        }
+        metricsToken = tok;
+      }
+    }
     probes.push(
       createW4Probe(async () => {
         const rpc = rpcs.find((x) => x.chainId === r.chainId);
@@ -133,17 +194,40 @@ async function buildContext(cfg: OpsConfig, env: Env, d: CliDeps): Promise<{ ctx
           if (typeof v !== 'string' || !/^0x[0-9a-fA-F]{1,64}$/.test(v)) throw new MonitorError('FETCH_FAILED', 'malformed');
           return BigInt(v);
         };
+        const toSafeNonce = (v: bigint): number => {
+          if (v < 0n || v > BigInt(Number.MAX_SAFE_INTEGER)) throw new MonitorError('FETCH_FAILED', 'nonce overflow');
+          return Number(v);
+        };
+        const balanceWei = await hex('eth_getBalance', [r.address, 'latest']);
+        const latestNonce = toSafeNonce(await hex('eth_getTransactionCount', [r.address, 'latest']));
+        const pendingNonce = toSafeNonce(await hex('eth_getTransactionCount', [r.address, 'pending']));
+
+        let relayerMetrics: RelayerChainMetrics | undefined;
+        let metricsError: string | undefined;
+        if (metricsUrl !== undefined) {
+          const scrape = d.fetchMetrics ?? defaultDeps.fetchMetrics;
+          try {
+            if (scrape === undefined) throw new MonitorError('FETCH_FAILED', 'no metrics fetcher');
+            const body = await scrape(metricsUrl, metricsToken);
+            relayerMetrics = extractRelayerChainMetrics(parsePrometheusText(body), r.chainId);
+          } catch (e) {
+            metricsError = errTag(e);
+          }
+        }
+
         return {
           chainId: r.chainId,
           address: r.address,
-          balanceWei: await hex('eth_getBalance', [r.address, 'latest']),
+          balanceWei,
           balanceFloorWei: r.balanceFloorWei,
-          latestNonce: Number(await hex('eth_getTransactionCount', [r.address, 'latest'])),
-          pendingNonce: Number(await hex('eth_getTransactionCount', [r.address, 'pending'])),
+          latestNonce,
+          pendingNonce,
           maxNonceGap: r.maxNonceGap,
-          // Not measured by this runner: the relayer's own loss budget enforces the cap; see DEVIATIONS.
-          unreimbursedGasWeiToday: 0n,
           dailyUnreimbursedCapWei: r.dailyUnreimbursedCapWei,
+          ...(relayerMetrics === undefined
+            ? {}
+            : { relayerMetrics, ...(relayerMetrics.lossWeiTotal === undefined ? {} : { unreimbursedGasWeiToday: relayerMetrics.lossWeiTotal }) }),
+          ...(metricsError === undefined ? {} : { metricsError }),
         };
       }),
     );
@@ -171,14 +255,34 @@ async function loadState(path: string | undefined, d: CliDeps): Promise<Map<stri
   const state = createDedupeState();
   if (path === undefined) return state;
   try {
-    const raw: unknown = JSON.parse(await d.readText(path));
+    const text = await d.readText(path, MAX_STATE_BYTES);
+    if (typeof text !== 'string' || text.length > MAX_STATE_BYTES || Buffer.byteLength(text, 'utf8') > MAX_STATE_BYTES) {
+      return state;
+    }
+    const raw: unknown = JSON.parse(text);
     if (typeof raw === 'object' && raw !== null && !Array.isArray(raw)) {
-      for (const [k, v] of Object.entries(raw)) if (typeof v === 'number' && Number.isFinite(v)) state.set(k, v);
+      const proto: unknown = Object.getPrototypeOf(raw);
+      if (proto !== null && proto !== Object.prototype) return state;
+      for (const [k, v] of Object.entries(raw)) {
+        if (FORBIDDEN_KEYS.has(k) || k.length > 1024) continue;
+        if (typeof v === 'number' && Number.isFinite(v) && v >= 0) {
+          state.set(k, v);
+          if (state.size >= MAX_DEDUPE_ENTRIES) break;
+        }
+      }
     }
   } catch {
     /* first run or unreadable state: start empty (may re-send once) */
   }
   return state;
+}
+
+function serializeState(state: ReadonlyMap<string, number>): string {
+  const out = Object.create(null) as Record<string, number>;
+  for (const [k, v] of state) {
+    if (!FORBIDDEN_KEYS.has(k) && typeof v === 'number' && Number.isFinite(v) && v >= 0) out[k] = v;
+  }
+  return JSON.stringify(out);
 }
 
 /**
@@ -209,7 +313,8 @@ export async function runCli(argv: readonly string[], env: Env, deps: Partial<Cl
   let findings: Finding[];
   let cfg: OpsConfig;
   try {
-    cfg = parseOpsConfig(JSON.parse(await d.readText(args.config)) as unknown);
+    const rawConfig = readBoundedText(await d.readText(args.config, MAX_CONFIG_BYTES), MAX_CONFIG_BYTES, 'config');
+    cfg = parseOpsConfig(JSON.parse(rawConfig) as unknown);
     const { ctx, probes } = await buildContext(cfg, env, d);
     findings = await runOnce(probes, ctx);
   } catch (e) {
@@ -228,12 +333,12 @@ export async function runCli(argv: readonly string[], env: Env, deps: Partial<Cl
       const url = env[cfg.output.webhookUrlEnv];
       let parsed: URL | undefined;
       try {
-        parsed = url === undefined ? undefined : new URL(url);
+        parsed = url === undefined ? undefined : validatePublicHttpsUrl(url, 'webhookUrlEnv');
       } catch {
         parsed = undefined;
       }
-      if (parsed === undefined || parsed.protocol !== 'https:' || parsed.username !== '' || parsed.password !== '') {
-        d.stderr('fatal: webhook env var must hold an https URL without credentials');
+      if (parsed === undefined) {
+        d.stderr('fatal: webhook env var must hold a public https URL without credentials');
         return 3;
       }
       const state = await loadState(cfg.output.stateFile, d);
@@ -241,13 +346,13 @@ export async function runCli(argv: readonly string[], env: Env, deps: Partial<Cl
       if (payload !== null) {
         const sent = await d.postJson(parsed.toString(), JSON.stringify(payload, (_k, v: unknown) => (typeof v === 'bigint' ? v.toString() : v)));
         if (sent) {
-          if (cfg.output.stateFile !== undefined) await d.writeAtomic(cfg.output.stateFile, JSON.stringify(Object.fromEntries(state)));
+          if (cfg.output.stateFile !== undefined) await d.writeAtomic(cfg.output.stateFile, serializeState(state));
         } else {
           d.stderr('webhook delivery failed');
           code = 3;
         }
       } else if (cfg.output.stateFile !== undefined) {
-        await d.writeAtomic(cfg.output.stateFile, JSON.stringify(Object.fromEntries(state)));
+        await d.writeAtomic(cfg.output.stateFile, serializeState(state));
       }
     }
   } catch {

@@ -1,6 +1,7 @@
 import { getAddress, isAddress } from 'viem';
 import type { Address } from '@ghostpay/chain-adapters';
 import { requireConfig } from './errors.js';
+import { validatePublicHttpsUrl } from './url.js';
 
 /** Environment view. */
 export type Env = Readonly<Record<string, string | undefined>>;
@@ -23,6 +24,10 @@ export interface OpsRelayerConfig {
   readonly balanceFloorWei: bigint;
   readonly maxNonceGap: number;
   readonly dailyUnreimbursedCapWei: bigint;
+  /** Optional env var name holding the relayer `/metrics` URL (`https:` or loopback `http://127.0.0.1` / `localhost` / `[::1]`). */
+  readonly metricsUrlEnv?: string;
+  /** Optional env var name holding the Bearer token (`METRICS_TOKEN`) for `/metrics`. */
+  readonly metricsTokenEnv?: string;
 }
 
 /** Resolved runner configuration. */
@@ -49,11 +54,14 @@ export interface OpsConfig {
 
 const ENV_NAME = /^[A-Z_][A-Z0-9_]{0,63}$/;
 const DEC = /^(?:0|[1-9][0-9]{0,30})$/;
+const CONTROL_CHARS = /[\x00-\x1f\x7f]/; // eslint-disable-line no-control-regex
 
 type Obj = Record<string, unknown>;
 
 function obj(v: unknown, path: string): Obj {
   requireConfig(typeof v === 'object' && v !== null && !Array.isArray(v), `${path}: object expected`);
+  const proto: unknown = Object.getPrototypeOf(v);
+  requireConfig(proto === null || proto === Object.prototype, `${path}: plain object expected`);
   return v as Obj;
 }
 
@@ -62,7 +70,7 @@ function only(o: Obj, allowed: readonly string[], path: string): void {
 }
 
 function str(v: unknown, path: string, max = 512): string {
-  requireConfig(typeof v === 'string' && v !== '' && v.length <= max, `${path}: non-empty string expected`);
+  requireConfig(typeof v === 'string' && v !== '' && v.length <= max && !CONTROL_CHARS.test(v), `${path}: non-empty string expected`);
   return v as string;
 }
 
@@ -92,6 +100,11 @@ function envName(v: unknown, path: string): string {
   return s;
 }
 
+function isRelativeReleaseFile(s: string): boolean {
+  if (s.startsWith('/') || s.includes('\\') || s.includes('?') || s.includes('#') || s.includes('%')) return false;
+  return !s.split('/').some((seg) => seg === '' || seg === '.' || seg === '..');
+}
+
 /**
  * Validates the runner configuration strictly (unknown keys rejected, everything bounded).
  *
@@ -106,11 +119,15 @@ export function parseOpsConfig(raw: unknown): OpsConfig {
     const p = `chains[${String(i)}]`;
     const x = obj(c, p);
     only(x, ['chainId', 'rpcUrlEnvs', 'manifestFile', 'tokens'], p);
+    const rpcUrlEnvs = arr(x['rpcUrlEnvs'], `${p}.rpcUrlEnvs`, 1, 8).map((e, j) => envName(e, `${p}.rpcUrlEnvs[${String(j)}]`));
+    requireConfig(new Set(rpcUrlEnvs).size === rpcUrlEnvs.length, `${p}.rpcUrlEnvs: duplicate entry`);
+    const tokens = x['tokens'] === undefined ? [] : arr(x['tokens'], `${p}.tokens`, 0, 64).map((t, j) => addr(t, `${p}.tokens[${String(j)}]`));
+    requireConfig(new Set(tokens).size === tokens.length, `${p}.tokens: duplicate entry`);
     return {
       chainId: int(x['chainId'], `${p}.chainId`, 1, Number.MAX_SAFE_INTEGER),
-      rpcUrlEnvs: arr(x['rpcUrlEnvs'], `${p}.rpcUrlEnvs`, 1, 8).map((e, j) => envName(e, `${p}.rpcUrlEnvs[${String(j)}]`)),
+      rpcUrlEnvs,
       manifestFile: str(x['manifestFile'], `${p}.manifestFile`),
-      tokens: x['tokens'] === undefined ? [] : arr(x['tokens'], `${p}.tokens`, 0, 64).map((t, j) => addr(t, `${p}.tokens[${String(j)}]`)),
+      tokens,
     };
   });
   requireConfig(new Set(chains.map((c) => c.chainId)).size === chains.length, 'chains: duplicate chainId');
@@ -121,38 +138,40 @@ export function parseOpsConfig(raw: unknown): OpsConfig {
     only(r, ['mirrors', 'sha256sumsFile', 'files'], 'release');
     const mirrors = arr(r['mirrors'], 'release.mirrors', 1, 16).map((m, i) => {
       const s = str(m, `release.mirrors[${String(i)}]`, 256);
-      let u: URL;
-      try {
-        u = new URL(s);
-      } catch {
-        return requireConfig(false, `release.mirrors[${String(i)}]: invalid URL`) as never;
-      }
-      requireConfig(u.protocol === 'https:' && u.username === '' && u.password === '', `release.mirrors[${String(i)}]: https URL without credentials expected`);
+      validatePublicHttpsUrl(s, `release.mirrors[${String(i)}]`, { forbidQuery: true });
       return s;
     });
+    requireConfig(new Set(mirrors).size === mirrors.length, 'release.mirrors: duplicate entry');
+    const files = arr(r['files'], 'release.files', 1, 64).map((f, i) => {
+      const s = str(f, `release.files[${String(i)}]`, 256);
+      requireConfig(isRelativeReleaseFile(s), `release.files[${String(i)}]: plain relative path expected`);
+      return s;
+    });
+    requireConfig(new Set(files).size === files.length, 'release.files: duplicate entry');
     release = {
       mirrors,
       sha256sumsFile: str(r['sha256sumsFile'], 'release.sha256sumsFile'),
-      files: arr(r['files'], 'release.files', 1, 64).map((f, i) => {
-        const s = str(f, `release.files[${String(i)}]`, 256);
-        requireConfig(!s.includes('..') && !s.includes('?') && !s.includes('#'), `release.files[${String(i)}]: plain relative path expected`);
-        return s;
-      }),
+      files,
     };
   }
 
   let relayer: OpsRelayerConfig | undefined;
   if (o['relayer'] !== undefined) {
     const r = obj(o['relayer'], 'relayer');
-    only(r, ['chainId', 'address', 'balanceFloorWei', 'maxNonceGap', 'dailyUnreimbursedCapWei'], 'relayer');
+    only(r, ['chainId', 'address', 'balanceFloorWei', 'maxNonceGap', 'dailyUnreimbursedCapWei', 'metricsUrlEnv', 'metricsTokenEnv'], 'relayer');
     const chainId = int(r['chainId'], 'relayer.chainId', 1, Number.MAX_SAFE_INTEGER);
     requireConfig(chains.some((c) => c.chainId === chainId), 'relayer.chainId: not a monitored chain');
+    const metricsUrlEnv = r['metricsUrlEnv'] === undefined ? undefined : envName(r['metricsUrlEnv'], 'relayer.metricsUrlEnv');
+    const metricsTokenEnv = r['metricsTokenEnv'] === undefined ? undefined : envName(r['metricsTokenEnv'], 'relayer.metricsTokenEnv');
+    requireConfig(metricsTokenEnv === undefined || metricsUrlEnv !== undefined, 'relayer.metricsTokenEnv: requires metricsUrlEnv');
     relayer = {
       chainId,
       address: addr(r['address'], 'relayer.address'),
       balanceFloorWei: wei(r['balanceFloorWei'], 'relayer.balanceFloorWei'),
       maxNonceGap: int(r['maxNonceGap'], 'relayer.maxNonceGap', 0, 1000),
       dailyUnreimbursedCapWei: wei(r['dailyUnreimbursedCapWei'], 'relayer.dailyUnreimbursedCapWei'),
+      ...(metricsUrlEnv === undefined ? {} : { metricsUrlEnv }),
+      ...(metricsTokenEnv === undefined ? {} : { metricsTokenEnv }),
     };
     requireConfig(relayer.dailyUnreimbursedCapWei > 0n, 'relayer.dailyUnreimbursedCapWei: must be > 0');
   }

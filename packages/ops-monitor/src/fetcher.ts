@@ -1,22 +1,43 @@
 import { createHash } from 'node:crypto';
-import { MonitorError } from './errors.js';
+import { MonitorError, requireConfig } from './errors.js';
 import type { FetchLike, FetchResponseLike, ReleaseConfig } from './types.js';
+import { validateFetchUrl } from './url.js';
 
 const DEFAULT_MAX = 8 * 1024 * 1024;
+const MAX_ALLOWED_BYTES = 64 * 1024 * 1024;
+
+function validateMaxBytes(maxBytes: number): number {
+  requireConfig(Number.isSafeInteger(maxBytes) && maxBytes >= 0 && maxBytes <= MAX_ALLOWED_BYTES, 'maxBytes');
+  return maxBytes;
+}
 
 /**
  * @internal Default fetch: no redirects, 10 s timeout and a hard limit enforced
  * while reading. Checking size *after* Response.arrayBuffer() would allocate an
  * arbitrary response before the configured release-artifact cap could apply.
  */
-export async function defaultFetch(url: string, maxBytes = DEFAULT_MAX): Promise<FetchResponseLike> {
-  const r = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(10_000) });
+export async function defaultFetch(
+  url: string,
+  maxBytes = DEFAULT_MAX,
+  headers?: Readonly<Record<string, string>>,
+): Promise<FetchResponseLike> {
+  const cap = validateMaxBytes(maxBytes);
+  const parsed = validateFetchUrl(url, 'fetchUrl');
+  const r = await fetch(parsed.toString(), {
+    redirect: 'error',
+    ...(headers === undefined ? {} : { headers }),
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!r.ok) {
+    try { void r.body?.cancel().catch(() => undefined); } catch { /* Best-effort body cleanup on HTTP error. */ }
+  }
   return {
     ok: r.ok,
     status: r.status,
     async arrayBuffer(): Promise<ArrayBuffer> {
+      if (!r.ok) throw new MonitorError('FETCH_FAILED', 'http status');
       const declared = r.headers.get('content-length');
-      if (declared !== null && /^[0-9]+$/.test(declared) && Number(declared) > maxBytes) {
+      if (declared !== null && /^[0-9]+$/.test(declared) && Number(declared) > cap) {
         // Refuse before reading, but also stop a body the caller will never consume.
         try { void r.body?.cancel().catch(() => undefined); } catch { /* Preserve the size failure. */ }
         throw new MonitorError('FETCH_FAILED', 'too large');
@@ -29,8 +50,9 @@ export async function defaultFetch(url: string, maxBytes = DEFAULT_MAX): Promise
         while (true) {
           const { done, value } = await reader.read();
           if (done) break;
+          if (value === undefined) continue;
           size += value.byteLength;
-          if (size > maxBytes) throw new MonitorError('FETCH_FAILED', 'too large');
+          if (size > cap) throw new MonitorError('FETCH_FAILED', 'too large');
           chunks.push(value);
         }
       } catch (error) {
@@ -51,16 +73,18 @@ export async function defaultFetch(url: string, maxBytes = DEFAULT_MAX): Promise
   };
 }
 
-/** @internal Fetches `base/path` and returns the bytes; throws MonitorError FETCH_FAILED. */
+/** @internal Fetches `base/path` and returns the bytes; throws MonitorError FETCH_FAILED or INVALID_CONFIG. */
 export async function fetchBytes(rel: ReleaseConfig, base: string, path: string): Promise<Uint8Array> {
-  const max = rel.maxBytes ?? DEFAULT_MAX;
+  const max = validateMaxBytes(rel.maxBytes ?? DEFAULT_MAX);
   // An injected fetch is operator-controlled; the built-in network client must
   // apply this cap before allocating the complete untrusted response.
   const f: FetchLike = rel.fetch ?? ((target) => defaultFetch(target, max));
-  // Scan only the suffix; an unanchored /+ followed by $ retries long internal slash runs.
+  // Scan only the edges; an unanchored /+ regex retries long internal slash runs.
   let baseEnd = base.length;
   while (baseEnd > 0 && base[baseEnd - 1] === '/') baseEnd -= 1;
-  const url = `${base.slice(0, baseEnd)}/${path.replace(/^\/+/, '')}`;
+  let pathStart = 0;
+  while (pathStart < path.length && path[pathStart] === '/') pathStart += 1;
+  const url = `${base.slice(0, baseEnd)}/${path.slice(pathStart)}`;
   let buf: ArrayBuffer;
   try {
     const res = await f(url);

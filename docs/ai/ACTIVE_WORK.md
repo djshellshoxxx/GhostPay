@@ -1,3 +1,11 @@
+# Ops-monitor hardening and deterministic fuzzing (Lane D3) — 2026-12-09
+
+Worker: `GP-ANTIGRAVITY-PARALLEL Lane D3`. Branch `feat/ops-monitor-hardening-and-fuzz`; base SHA `b40f2eca49318539a3c118d5a5bc797d7bd08f25` (`origin/main`).
+Owned paths: `packages/ops-monitor/**` and this additive claim. Out of scope: `apps/relayer/**`, `apps/web/**`, contracts, workflows.
+Acceptance: distinguish W2 RPC/transport errors from unsupported getters (fail-closed/explicit diagnostic); parse real relayer `/metrics` Prometheus exposition for W4 budget/loss metrics cleanly without fabricating absent metrics and fail closed on malformed/NaN/negative/oversized metrics; harden W1–W6, `toWebhook`, Prometheus formatter/parser, URL/SSRF/secret-redaction guards, and `stateFile` persistence/dedupe; TDD red-green regression tests for each fixed defect; deterministic seeded 10,000-case fuzz test (`packages/ops-monitor/src/ops-monitor.fuzz.test.ts`); updated `packages/ops-monitor/DEVIATIONS.md`; build, test (coverage thresholds intact), typecheck, lint, and secret scan green on branch without push.
+
+---
+
 # Isolated review branch for privacy acceptance tests — 2026-12-05 Pacific
 
 Worker: ChatGPT root. Review branch `test/privacy-acceptance-p12-20261205`; exact parent `9cf9b3d2eecb54f983c22a8d7dd533f03d9daaa3`. This branch preserves the existing candidate and its owner. Owned paths remain the recorded additive test/runner and narrowly reproduced repair scopes below; additionally own docs/handoffs/P12_PRIVACY_ACCEPTANCE_20261205.md and docs/handoffs/privacy-security-20261205/p12-verification.json (renamed from PRIVACY_SECURITY_TESTS_20261205.md and verification.json when #831 merged main, whose FHE handoff keeps those names). Acceptance: retain actual red/green and bounded local stress evidence, build/typecheck/lint checks, unchanged release/dormancy gates and explicit blocked completion statuses. Review submission is authorized by the user's request to create these tests; no main merge, deployment, integration-lease takeover or modification of the parent branch. The unexecuted fresh-proof expansion draft is preserved outside active test discovery and excluded from passing totals.
