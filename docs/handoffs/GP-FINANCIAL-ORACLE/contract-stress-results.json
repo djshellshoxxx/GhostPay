@@ -1,0 +1,21 @@
+{
+  "ops": 10000,
+  "checkpointEvery": 500,
+  "successes": 6166,
+  "reverts": 3834,
+  "outcomes": {
+    "success": 6166,
+    "InvalidMetadata": 1941,
+    "InsufficientBalance": 543,
+    "SlippageExceeded": 983,
+    "ArithmeticOverflow": 301,
+    "ZeroAmount": 66
+  },
+  "digest": "50bf7e6beb7b791d12a79316d339d0b15af6c0c9418509f95c1570f126781818",
+  "resumedAt": 5000,
+  "resumedStateJsonBytes": 148551734,
+  "resumedDigestEqual": true,
+  "referenceMs": 263944,
+  "totalMs": 471157,
+  "rssMb": 568
+}
