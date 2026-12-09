@@ -279,9 +279,10 @@ export function getSessionPublic(): SessionPublic | undefined {
 
 /**
  * How freshly installed keys can be recovered: generated keys exist nowhere else yet, and hex imported without its signing
- * key loads the spending and viewing keys again, but not the signing key generated for it here (C-R10).
+ * key loads the spending and viewing keys again, but not the signing key generated for it here (C-R10). For vault keys,
+ * `stored` says that the record was read back from this browser's storage after it was decrypted (INV-C07).
  */
-type Origin = { readonly from: 'generated' | 'import' | 'import-new-signer' } | { readonly from: 'vault'; readonly record: string };
+type Origin = { readonly from: 'generated' | 'import' | 'import-new-signer' } | { readonly from: 'vault'; readonly record: string; readonly stored: boolean };
 
 function install(next: SessionSecrets, origin: Origin): SessionPublic {
   let nextSummary: SessionPublic;
@@ -300,7 +301,7 @@ function install(next: SessionSecrets, origin: Origin): SessionPublic {
   current = nextStored;
   const vault = origin.from === 'vault' ? origin.record : undefined;
   const imported = origin.from === 'import' || origin.from === 'import-new-signer';
-  setCustody({ external: origin.from === 'import' ? 'verified' : 'none', paymentKeysExternal: imported, vaultRecord: vault, vaultStored: vault !== undefined, waived: false }, false);
+  setCustody({ external: origin.from === 'import' ? 'verified' : 'none', paymentKeysExternal: imported, vaultRecord: vault, vaultStored: origin.from === 'vault' && origin.stored, waived: false }, false);
   emit();
   return publicSummary;
 }
@@ -574,8 +575,13 @@ export async function exportKeystore(passphrase: string, options: KeystoreOption
 /**
  * Decrypts a keystore and loads it into memory. `from: 'vault'` (keyVault.ts) ties the keys to that vault record for the
  * spending step-up (L1-02); a keystore file is a copy outside this browser (L1-01).
+ *
+ * Decrypting takes seconds, and another tab can delete or replace the vault record meanwhile (INV-C07). Vault keys count
+ * as saved in this browser only when `vaultStillStored`, asked after the decrypt and before the keys are installed,
+ * confirms the record. Without that (no callback, a missing or different record, an unreadable store) they are installed
+ * as unsaved, with the step-up armed. They are installed either way: they may be the only copy left.
  */
-export async function importKeystore(text: string, passphrase: string, signal?: AbortSignal, from: 'file' | 'vault' = 'file'): Promise<SessionPublic> {
+export async function importKeystore(text: string, passphrase: string, signal?: AbortSignal, from: 'file' | 'vault' = 'file', vaultStillStored?: () => Promise<boolean>): Promise<SessionPublic> {
   const assertOpen = (): void => { if (signal?.aborted === true) throw new UserFacingError({ key: 'error.session.theKeystoreImportWasClosed' }); };
   assertOpen();
   checkSessionExpiry();
@@ -585,13 +591,22 @@ export async function importKeystore(text: string, passphrase: string, signal?: 
   let viewing: SecretScalar | undefined;
   let signing: SecretScalar | undefined;
   try {
+    let stored = false;
+    if (from === 'vault' && vaultStillStored !== undefined) {
+      // The decrypted bytes wait on one storage read. A suspension or a wipe meanwhile clears them at once, and the
+      // revision check below then refuses to use them. An unreadable store confirms nothing.
+      const copies = [secrets.spendingKey, secrets.viewingKey, secrets.signingKey];
+      asyncSecretCopies.add(copies);
+      try { stored = (await vaultStillStored()) === true; } catch { stored = false; } finally { asyncSecretCopies.delete(copies); }
+    }
+    // No await from here to install(): the checks and the confirmed flag describe the same instant.
     assertOpen();
     checkSessionExpiry();
     if (sessionRevision !== revision) throw new UserFacingError({ key: 'error.session.sellerKeysChangedWhileTheKeystoreWasUnlockingTryAgain' });
     spending = secretScalarFromBytes(secrets.spendingKey);
     viewing = secretScalarFromBytes(secrets.viewingKey);
     signing = secretScalarFromBytes(secrets.signingKey);
-    return install({ keys: keySetFromScalars(spending, viewing), signingKey: signing }, from === 'vault' ? { from: 'vault', record: text } : { from: 'import' });
+    return install({ keys: keySetFromScalars(spending, viewing), signingKey: signing }, from === 'vault' ? { from: 'vault', record: text, stored } : { from: 'import' });
   } catch (e) {
     if (e instanceof UserFacingError) throw e;
     throw new UserFacingError({ key: 'error.session.theKeystoreContainsInvalidKeys' });

@@ -40,6 +40,93 @@ function cheapKeystoreExport(): void {
   vi.spyOn(keySession, 'exportKeystore').mockImplementation((passphrase) => actual(passphrase, { N: 1 << 14 }));
 }
 
+describe('INV-C07: the backup gate rests on a vault record that is still in this browser', () => {
+  const PASSPHRASE = 'violet comet maple lantern';
+  const mainNav = (): HTMLElement => screen.getByRole('navigation', { name: 'Main' });
+
+  it.each(['focus', 'visibilitychange'] as const)('closes once the vault copy is gone, on the next %s of the tab', async (signal) => {
+    const pub = generateSession();
+    await saveEncryptedVault(PASSPHRASE, { N: 1 << 14 });
+    expect(getSessionBackup()).toMatchObject({ verified: true });
+    const user = await open();
+    // Verified by the saved vault: the meta-address is shared without the waiver.
+    expect(await screen.findByText(pub.metaAddress)).toBeTruthy();
+    // Another tab deletes the vault. This tab holds the stale claim until it is focused or shown again (C-R12).
+    await vaultStore.delete((await vaultStore.get())!);
+    expect(getSessionBackup()).toMatchObject({ verified: true });
+    act(() => { (signal === 'focus' ? window : document).dispatchEvent(new Event(signal)); });
+    await waitFor(() => { expect(screen.queryByText(pub.metaAddress)).toBeNull(); });
+    expect(getSessionBackup()).toMatchObject({ verified: false, vaultStepUp: true });
+    expect(screen.getByText('Back up these seller keys first')).toBeTruthy();
+    expect(screen.getByText('These seller keys have no backup')).toBeTruthy();
+    // Create invoice is behind the same gate.
+    await user.click(within(mainNav()).getByRole('button', { name: 'Create invoice' }));
+    expect(await screen.findByLabelText(/To continue without a backup/)).toBeTruthy();
+  });
+
+  it('re-reads the vault when it mounts on a stale claim, and stays open while the copy exists', async () => {
+    generateSession();
+    await saveEncryptedVault(PASSPHRASE, { N: 1 << 14 });
+    const reads = vi.spyOn(vaultStore, 'get');
+    const settled = (): Promise<void> => act(async () => { await new Promise<void>((resolve) => { setTimeout(resolve, 0); }); });
+    const user = userEvent.setup();
+    renderApp(makeServices());
+    // The copy exists: the gate reads the vault when it mounts and Create invoice opens without the waiver.
+    await user.click(within(mainNav()).getByRole('button', { name: 'Create invoice' }));
+    await waitFor(() => { expect(reads).toHaveBeenCalled(); });
+    await settled();
+    expect(screen.queryByLabelText(/To continue without a backup/)).toBeNull();
+    // It reads again when the tab's visibility changes, and stays open: an intact copy never closes the gate.
+    const before = reads.mock.calls.length;
+    act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+    await waitFor(() => { expect(reads.mock.calls.length).toBeGreaterThan(before); });
+    await settled();
+    expect(screen.queryByLabelText(/To continue without a backup/)).toBeNull();
+    expect(getSessionBackup()).toMatchObject({ verified: true });
+    // Deleted elsewhere while this tab shows another view: the gate reads the vault when it mounts again, and closes.
+    await user.click(within(mainNav()).getByRole('button', { name: 'Settings' }));
+    await vaultStore.delete((await vaultStore.get())!);
+    expect(getSessionBackup()).toMatchObject({ verified: true });
+    await user.click(within(mainNav()).getByRole('button', { name: 'Create invoice' }));
+    expect(await screen.findByLabelText(/To continue without a backup/)).toBeTruthy();
+    expect(getSessionBackup()).toMatchObject({ verified: false, vaultStepUp: true });
+  });
+
+  it('an unlock whose record disappears while it is decrypted loads the keys behind the gate and says they have no backup', async () => {
+    const original = generateSession();
+    await saveEncryptedVault(PASSPHRASE, { N: 1 << 14 });
+    clearSession();
+    // The record vanishes right after the unlock has read it, before the decrypt finishes.
+    let armed = false;
+    setKeyVaultStoreForTests({
+      get: async () => {
+        const value = await vaultStore.get();
+        if (armed && value !== undefined) { armed = false; await vaultStore.delete(value); }
+        return value;
+      },
+      putIfEmpty: (ciphertext, stillCurrent) => vaultStore.putIfEmpty(ciphertext, stillCurrent),
+      delete: (expected) => vaultStore.delete(expected),
+    });
+    const user = await open();
+    await user.type(await screen.findByLabelText('Vault passphrase'), PASSPHRASE);
+    armed = true;
+    const seen: (boolean | undefined)[] = [];
+    const stop = keySession.subscribeSessionBackup(() => { seen.push(getSessionBackup()?.verified); });
+    await user.click(screen.getByRole('button', { name: 'Unlock saved vault' }));
+    await waitFor(() => { expect(getSessionPublic()?.metaAddress).toBe(original.metaAddress); }, { timeout: 30_000 });
+    stop();
+    // Loaded, but never shown as backed up, not even for a moment: the banner and the gate say so, and the meta-address
+    // stays behind the gate.
+    expect(seen).not.toContain(true);
+    expect(getSessionBackup()).toMatchObject({ backedUp: false, verified: false, vaultStepUp: true });
+    expect(await screen.findByText('These seller keys have no backup')).toBeTruthy();
+    expect(screen.getByText('Back up these seller keys first')).toBeTruthy();
+    expect(screen.queryByText(original.metaAddress)).toBeNull();
+    // The vault section is read again for every key change: nothing is left to unlock.
+    await waitFor(() => { expect(screen.queryByRole('button', { name: 'Unlock saved vault' })).toBeNull(); });
+  });
+});
+
 describe('Seller keys', () => {
   it('offers explicit encrypted-vault unlock after reload and never stores the passphrase', async () => {
     const original = generateSession();

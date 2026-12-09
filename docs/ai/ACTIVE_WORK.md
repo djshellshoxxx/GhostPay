@@ -5908,3 +5908,21 @@ capacity-filler hunk of `apps/web/src/lib/reconciliationVault.invoices.test.ts` 
 Acceptance: test-first regressions for idempotent archive without rewrite, single archived receipt per payment,
 signature re-verification of imported receipts, conflict-safe import merge; deterministic fuzz and stress tests; ux-vault
 and dependent web/CLI reconciliation tests, typecheck and lint on the exact head. Draft PR only; no merge, deploy or lease.
+
+## GP-INV-C07 — Vault unlock confirms the stored record; backup gate re-reads it (2026-12-09 UTC)
+
+Worker: Claude Fable cloud session `session_01KtKj8iDnzbSdk9hWQX5UAQ`, on the owner's instruction of 2026-12-09. Implements WP-3 of
+`docs/handoffs/GP-SYSTEM-INVARIANTS/FABLE_RESOLUTION.md` (PR #937, finding `INV-C07` of PR #925) plus a backup-gate recheck.
+Branch: `fix/gp-inv-c07-vault-record-confirm`. Base: `origin/main` `1366f40c47fc4d61b10b6eb48916d1d34b628e5f`.
+
+Owned paths: `apps/web/src/lib/session.ts` (`Origin`, `install`, `importKeystore` only), `apps/web/src/lib/keyVault.ts`
+(the return of `unlockEncryptedVault` only), `apps/web/src/views/SellerKeys.tsx` (`BackupGate` only), new tests in
+`session.test.ts`, `keyVault.test.ts` and `SellerKeys.test.tsx`, `apps/web/DEVIATIONS.md` item 11, this entry.
+
+Overlap read on 2026-12-09: #886 edits other functions of `session.ts` and `keyVault.ts`; #906 edits other lines of
+`SellerKeys.tsx` and `SellerKeys.test.tsx` and other items of `apps/web/DEVIATIONS.md`; #914 touches none of these files.
+`INV-C06` (`waiveSessionBackup`, routed to #914) is not touched. Antigravity does not need to start WP-3.
+
+Acceptance: invariants SI-P3-a to SI-P3-d of the resolution each have a named test; the new tests fail on the base and pass on
+the head; the listed mutants are killed; a gate that rests on a vault record re-reads it on mount, focus and visibility
+change; typecheck, lint and the web unit suite pass locally; full CI is green before merge. No new user-facing string.

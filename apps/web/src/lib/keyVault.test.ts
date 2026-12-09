@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { clearSession, exportKeystore, generateSession, getSessionBackup, getSessionPublic, importKeystore, importSession, markKeystoreDownloaded, captureSessionGuard, verifyDownloadedBackup, withSessionSecrets } from './session';
+import { clearSession, exportKeystore, generateSession, getSessionBackup, getSessionPublic, importKeystore, importSession, markKeystoreDownloaded, captureSessionGuard, sessionVaultRecord, subscribeSessionBackup, verifyDownloadedBackup, withSessionSecrets } from './session';
 import {
   authorizeEncryptedVault,
   authorizeKeyExport,
@@ -411,5 +411,86 @@ describe('L1-01: only keys with a copy elsewhere may be wiped', () => {
     // Explicitly confirmed destructive replacement remains available.
     await unlockEncryptedVault(PASS, store, undefined, { replaceUnsavedKeys: true });
     expect(getSessionPublic()?.metaAddress).toBe(replacement.metaAddress);
+  });
+});
+
+describe('INV-C07: a vault unlock confirms the record after decrypting it', () => {
+  /** A store that answers the unlock's first read with `ciphertext` and every later read with `later()`: the decrypt runs in between. */
+  const racingStore = (ciphertext: string, later: () => Promise<string | undefined>): KeyVaultStore => {
+    let reads = 0;
+    return {
+      get: () => { reads += 1; return reads === 1 ? Promise.resolve(ciphertext) : later(); },
+      putIfEmpty: () => Promise.reject(new Error('unused')),
+      delete: () => Promise.reject(new Error('unused')),
+    };
+  };
+  const savedVault = async (): Promise<{ readonly ciphertext: string; readonly metaAddress: string }> => {
+    const saved = new MemoryKeyVaultStore();
+    const { metaAddress } = generateSession();
+    await saveEncryptedVault(PASS, { N: 1 << 14 }, saved);
+    const ciphertext = (await saved.get())!;
+    clearSession();
+    return { ciphertext, metaAddress };
+  };
+  /** Every `verified` value a backup subscriber sees while `run` is pending. */
+  const observed = async (run: () => Promise<unknown>): Promise<readonly (boolean | undefined)[]> => {
+    const seen: (boolean | undefined)[] = [];
+    const stop = subscribeSessionBackup(() => { seen.push(getSessionBackup()?.verified); });
+    try { await run(); } finally { stop(); }
+    return seen;
+  };
+  const unsaved = { backedUp: false, verified: false, vaultStepUp: true };
+
+  it('loads the keys as unsaved, step-up armed, when the record is deleted or replaced while it is decrypted', async () => {
+    const { ciphertext, metaAddress } = await savedVault();
+    const other = await savedVault();
+    for (const after of [undefined, other.ciphertext]) {
+      clearSession();
+      // The unlock resolves: the keys may now be the only copy, so they are neither refused nor cleared.
+      const seen = await observed(async () => {
+        await expect(unlockEncryptedVault(PASS, racingStore(ciphertext, () => Promise.resolve(after)))).resolves.toMatchObject({ metaAddress });
+      });
+      expect(getSessionPublic()?.metaAddress).toBe(metaAddress);
+      expect(getSessionBackup()).toMatchObject(unsaved);
+      // The step-up stays bound to the record whose passphrase was just proven (L1-02).
+      expect(sessionVaultRecord()).toBe(ciphertext);
+      // No subscriber ever saw these keys as backed up.
+      expect(seen).not.toContain(true);
+    }
+  });
+
+  it('loads the keys as unsaved when the record cannot be read again', async () => {
+    const { ciphertext, metaAddress } = await savedVault();
+    const failing = racingStore(ciphertext, () => Promise.reject(new Error('storage')));
+    await expect(unlockEncryptedVault(PASS, failing)).resolves.toMatchObject({ metaAddress });
+    expect(getSessionBackup()).toMatchObject(unsaved);
+    expect(sessionVaultRecord()).toBe(ciphertext);
+    expect(await loadedKeysRecoverable(failing)).toBe(false);
+  });
+
+  it('counts the keys as saved when the same record is still stored, without a transient unsaved state', async () => {
+    const { ciphertext, metaAddress } = await savedVault();
+    const seen = await observed(() => unlockEncryptedVault(PASS, racingStore(ciphertext, () => Promise.resolve(ciphertext))));
+    expect(getSessionPublic()?.metaAddress).toBe(metaAddress);
+    expect(getSessionBackup()).toMatchObject({ backedUp: true, verified: true, vaultStepUp: true });
+    expect(seen).not.toContain(false);
+    expect(seen).toContain(true);
+  });
+
+  it('installs nothing when the keys are wiped during the confirming read', async () => {
+    const { ciphertext } = await savedVault();
+    const wiping = racingStore(ciphertext, () => { clearSession(); return Promise.resolve(ciphertext); });
+    await expect(unlockEncryptedVault(PASS, wiping)).rejects.toThrow(/changed while the keystore was unlocking/);
+    expect(getSessionPublic()).toBeUndefined();
+    expect(getSessionBackup()).toBeUndefined();
+  });
+
+  it('confirms the record only after the decrypt: a wrong passphrase never reads it again', async () => {
+    const { ciphertext } = await savedVault();
+    let later = 0;
+    const store = racingStore(ciphertext, () => { later += 1; return Promise.resolve(ciphertext); });
+    await expect(unlockEncryptedVault('not the passphrase', store)).rejects.toThrow();
+    expect(later).toBe(0);
+    expect(getSessionPublic()).toBeUndefined();
   });
 });
