@@ -2,11 +2,12 @@ import { secp256k1 } from '@noble/curves/secp256k1.js';
 import { bytesToNumberBE, numberToBytesBE } from '@noble/curves/utils.js';
 import { hexToBytes } from '@noble/hashes/utils.js';
 import { describe, expect, it } from 'vitest';
+import { SecretBox } from '@ghostpay/secret-box';
 import { privateKeyToAccount } from 'viem/accounts';
 import { CURVE_ORDER, eip191Digest, personalMessage, toHex } from '../encoding.js';
 import { parseEnvelope, serializeEnvelope } from '../envelope.js';
 import { SelectiveDisclosureError } from '../types.js';
-import { ADDRESS, PK, SECRET, context } from '../testutil/fixtures.testutil.js';
+import { ADDRESS, PK, SECRET, SECRET_BOX, context } from '../testutil/fixtures.testutil.js';
 import { createKeyPossession, keyPossessionStatement as mod } from './keyPossession.js';
 
 const ID = 'ghostpay.sd.key-possession';
@@ -19,7 +20,7 @@ const sigOf = (b: Record<string, unknown>): Uint8Array => hexToBytes((b['signatu
 const withSig = (b: Record<string, unknown>, sig: Uint8Array): Record<string, unknown> => ({ ...b, signature: toHex(sig) });
 
 describe('key-possession', () => {
-  const text = createKeyPossession(SECRET, context());
+  const text = createKeyPossession(SECRET_BOX, context());
   const good = body(text);
 
   it('positive', () => {
@@ -94,11 +95,11 @@ describe('key-possession', () => {
       try { f(); } catch (e) { return (e as SelectiveDisclosureError).code; }
       return 'none';
     };
-    expect(code(() => createKeyPossession(new Uint8Array(31), context()))).toBe('BAD_SECRET');
-    expect(code(() => createKeyPossession(new Uint8Array(32), context()))).toBe('BAD_SECRET');
+    expect(code(() => createKeyPossession(SecretBox.copyOf(new Uint8Array(31)), context()))).toBe('BAD_SECRET');
+    expect(code(() => createKeyPossession(SecretBox.copyOf(new Uint8Array(32)), context()))).toBe('BAD_SECRET');
     expect(code(() => createKeyPossession('x' as never, context()))).toBe('BAD_SECRET');
-    expect(code(() => createKeyPossession(SECRET, context({ audience: '' })))).toBe('BAD_INPUT');
-    expect(code(() => createKeyPossession(SECRET, context({ expiresAt: 1 })))).toBe('BAD_INPUT');
+    expect(code(() => createKeyPossession(SECRET_BOX, context({ audience: '' })))).toBe('BAD_INPUT');
+    expect(code(() => createKeyPossession(SECRET_BOX, context({ expiresAt: 1 })))).toBe('BAD_INPUT');
   });
   it('differential: viem signMessage verifies', async () => {
     const acct = privateKeyToAccount(PK);
