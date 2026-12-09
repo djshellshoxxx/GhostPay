@@ -5931,3 +5931,15 @@ Acceptance:
 - Regression, seeded fuzz, bounded stress, mutation, and native Playwright browser tests run with exact commands, seeds, counts, timings, and actual outcomes recorded.
 - Production defects routed to active owners or escalated in `docs/handoffs/GP-SYSTEM-INVARIANTS/FABLE_HANDOFF.md` only when escalation criteria are met.
 - Typecheck, lint, affected Vitest (coverage + nocov), build/bundle scan, and secret scan pass on final head.
+
+## GP-SYSTEM-INVARIANTS-B — Specialist correctness review of escalated invariants (2026-12-09 UTC)
+
+Worker: Claude Code (`GP-SYSTEM-INVARIANTS-B`, specialist reasoning). Branch: `nodata/eloquent-fermat-buu9nz`, based on `test/gp-system-invariants-a` `322aea16d0f55081ab2a32462120c73a9388ad2c`. Base: `origin/main` `e0ddf7598fdadd266a674d96f9126107174cbea1`; every cited production file is byte-identical on `origin/main` `1366f40c47fc4d61b10b6eb48916d1d34b628e5f`.
+
+Owned paths:
+- `docs/handoffs/GP-SYSTEM-INVARIANTS/FABLE_RESOLUTION.md` (new; repair specifications, acceptance tests, model corrections, owner decisions).
+- This additive claim in `docs/ai/ACTIVE_WORK.md`.
+
+Not touched: production code, tests, harness, model sources, other `GP-SYSTEM-INVARIANTS-A` files (corrections are specified for Antigravity to apply), peer PR branches (#885, #898, #900, #907, #908, #914, #920), CI, dependencies, stopped products (F01/F02/F04/F08/F09/F11/F12/F13/F14/P07). No merge, deployment, live RPC or real funds.
+
+Acceptance: each escalated problem `FABLE-P1`..`FABLE-P6` resolved (decision, invariant, repair specification, ordering/atomicity, regression and integration tests, mutation controls, owner routing) or explicitly blocked or routed; preliminary model reviewed with targeted corrections; unresolved owner decisions listed; no unrun check reported as passed. Draft PR into `test/gp-system-invariants-a` only.
