@@ -305,4 +305,52 @@ describe('Pay request-file intake', () => {
     expect(screen.queryByRole('heading', { name: 'Review payment' })).toBeNull();
     expect(app.setFragment).not.toHaveBeenCalled();
   });
+
+  it('keeps a staged request preview and pasted QR text when file selection is cancelled or hidden', async () => {
+    const { fragment } = await makeParsed({ token: 'native', tokenAmount: '0.5' });
+    const { discoverWallets, createRpc } = await openInput();
+    selectFile(requestFile(fragment));
+    await screen.findByRole('button', { name: 'Open request file' });
+    fireEvent.change(screen.getByLabelText('Payment request file'), { target: { files: [] } });
+    expect(screen.getByRole('button', { name: 'Open request file' })).toBeTruthy();
+    expect(screen.getByText('Request file is ready for review.')).toBeTruthy();
+
+    const pasted = within(screen.getByRole('region', { name: 'Invoice QR import' })).getByLabelText<HTMLTextAreaElement>('Or paste QR text');
+    fireEvent.change(pasted, { target: { value: 'draft qr text' } });
+    fireEvent.change(screen.getByLabelText('Payment request file'), { target: { files: [] } });
+    expect(within(screen.getByRole('region', { name: 'Invoice QR import' })).getByLabelText<HTMLTextAreaElement>('Or paste QR text').value).toBe('draft qr text');
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    selectFile(requestFile(fragment));
+    expect(within(screen.getByRole('region', { name: 'Invoice QR import' })).getByLabelText<HTMLTextAreaElement>('Or paste QR text').value).toBe('draft qr text');
+    expect(discoverWallets).not.toHaveBeenCalled();
+    expect(createRpc).not.toHaveBeenCalled();
+  });
+
+  it('rejects multi-file selection and oversized embedded fragments inside a <=24 KiB wrapper without wallet access', async () => {
+    const { fragment } = await makeParsed({ token: 'native', tokenAmount: '0.5' });
+    const { discoverWallets, createRpc } = await openInput();
+    selectFile(requestFile(fragment));
+    await screen.findByRole('button', { name: 'Open request file' });
+
+    const first = requestFile(fragment);
+    const second = requestFile(fragment);
+    fireEvent.change(screen.getByLabelText('Payment request file'), { target: { files: [first, second] } });
+    expect(await screen.findByText('Cannot read this request file. Choose a valid GhostPay request file.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Open request file' })).toBeNull();
+
+    const oversizedFragment = invoices.FRAGMENT_PREFIX + invoices.encodeBase64Url(new Uint8Array(invoices.MAX_DECODED_BYTES + 1));
+    const oversizedWrapper = JSON.stringify({
+      format: invoices.PAYMENT_REQUEST_FILE_FORMAT,
+      version: invoices.PAYMENT_REQUEST_FILE_VERSION,
+      fragment: oversizedFragment,
+    });
+    expect(oversizedWrapper.length).toBeLessThanOrEqual(invoices.MAX_PAYMENT_REQUEST_FILE_BYTES);
+    const file = new File([bytes(oversizedWrapper)], 'oversized-fragment.gpr.json', { type: 'application/json' });
+    Object.defineProperty(file, 'arrayBuffer', { value: () => Promise.resolve(bytes(oversizedWrapper)) });
+    selectFile(file);
+    expect(await screen.findByText('The invoice link is larger than the 16 KiB limit and was rejected.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Open request file' })).toBeNull();
+    expect(discoverWallets).not.toHaveBeenCalled();
+    expect(createRpc).not.toHaveBeenCalled();
+  });
 });

@@ -1,3 +1,15 @@
+# Payment-request file import boundary hardening — 2026-12-08
+
+Worker: Antigravity. Branch `fix/payment-request-file-import-hardening`;
+base `c421830afb2082118ca07a249b7d805ab302dc95`. Owned paths:
+`packages/invoice-schema/src/{requestFile.ts,requestFile.test.ts,requestFile.fuzz.test.ts}`,
+`apps/web/src/components/PaymentRequestFileInput.tsx` (imports, `choose` handler, and `i18n-use` comment only; JSX lines 155–166 untouched to stay disjoint from PR #841),
+`apps/web/src/components/PaymentRequestFileInput.{test,stress.test}.tsx`,
+`apps/web/src/views/Pay.requestFile.test.tsx`, `apps/web/e2e/payment-request-file.spec.ts`, and this entry.
+Overlap check: open PRs #871–#884 are disjoint; PR #841/#766 touches only JSX `<ControlTip>` wrappers in `PaymentRequestFileInput.tsx`; PR #850 touches `packages/invoice-schema/package.json`; PR #835 touches `text-hygiene.test.ts`. Integration lock `automation/ghostpay-integration-lock` (generation 81, `codex-ghostpay-f483cf413900`) is respected and never bypassed.
+Out of scope: C01, C06, FHE, ZK, scanner, vault, recovery, wallet authorization, settlement, `Pay.tsx`, `json.ts`, `envelope.ts`, `schema.ts`, locale JSON catalogs, `securityKeys.ts`, `DEVIATIONS.md`.
+Acceptance: failing regressions before fixes for confirmed boundary defects; 25,000-case seeded fuzz suite; 1,000-attempt bounded local stress suite; unit, integration, Chromium E2E QA (desktop full/lean, 375px mobile viewport, keyboard accessibility), independent security and correctness audits, unchanged coverage thresholds, typecheck, lint, i18n check, secret scan, and hosted CI.
+
 # GP-RELEASE-INTEGRITY: Offline release verification and supply-chain qualification — 2026-12-08
 
 Worker: Antigravity (`GP-RELEASE-INTEGRITY`). Branch `feat/gp-release-integrity`; base
