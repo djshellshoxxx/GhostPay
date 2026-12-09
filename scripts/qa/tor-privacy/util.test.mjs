@@ -35,3 +35,11 @@ test('Firefox (no isolation key): app hosts are app, Mozilla/Google background h
   assert.equal(appViolation(rec('rpc.torqa-synthetic.example'), 'localhost', 4000, opts), true); // off-origin app traffic is a violation unless marked consented
   assert.equal(appViolation(rec('push.services.mozilla.com'), 'localhost', 4000, opts), false);
 });
+test('straceBaselineKey ignores CDN address rotation inside a /16 but not kind or port', async () => {
+  const { straceBaselineKey: k } = await import('./lib/util.mjs');
+  assert.equal(k({ kind: 'direct-connection', ip: '151.101.1.91', port: 443 }), k({ kind: 'direct-connection', ip: '151.101.193.91', port: 443 }));
+  assert.notEqual(k({ kind: 'direct-connection', ip: '151.101.1.91', port: 443 }), k({ kind: 'direct-connection', ip: '151.101.1.91', port: 80 }));
+  assert.notEqual(k({ kind: 'direct-connection', ip: '151.101.1.91', port: 443 }), k({ kind: 'direct-connection', ip: '203.0.113.7', port: 443 }));
+  assert.notEqual(k({ kind: 'dns', ip: '203.0.113.53', port: 53 }), k({ kind: 'direct-connection', ip: '203.0.113.53', port: 53 }));
+  assert.equal(k({ kind: 'direct-connection', ip: '2001:db8::1', port: 443 }), '' + 'direct-connection|443|2001:db8::1');
+});

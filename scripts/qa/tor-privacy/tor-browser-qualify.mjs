@@ -4,7 +4,7 @@
 // Tor network. GhostPay needs Tor Browser COMPATIBILITY only: nothing here runs, bundles or requires a Tor client, proxy, onion
 // service or I2P router. See README.md.
 // Usage: xvfb-run -a node scripts/qa/tor-privacy/tor-browser-qualify.mjs [--browser tor-browser|firefox-esr]
-//        [--origin onion|pages-https|localhost] [--levels Standard,Safer,Safest] [--no-controls] [--artifact DIR] [--tag NAME]
+//        [--origin onion|pages-https|localhost] [--profile lean|full] [--levels Standard,Safer,Safest] [--no-controls] [--artifact DIR] [--tag NAME]
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -12,7 +12,7 @@ import { resolveInstall, resolveFirefoxInstall, AUTOMATION_PREFS, probePrefPlan 
 import { runLevel, caseIds, ORIGINS } from './lib/level-run.mjs';
 import { runControls } from './lib/controls.mjs';
 import { createTestPki, describeCert, PAGES_HOST, RPC_HOST } from './lib/tls-fixture.mjs';
-import { sha256File, syntheticOnion } from './lib/util.mjs';
+import { sha256File, syntheticOnion, straceBaselineKey } from './lib/util.mjs';
 
 const args = process.argv.slice(2);
 const opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
@@ -23,6 +23,7 @@ if (!process.env.DISPLAY && !process.env.TORQA_REEXEC) {
 const die = (m) => { console.error(m); process.exit(2); };
 const need = (n) => process.env[n] || die(`missing env ${n} (see README.md)`);
 const kind = opt('--browser', 'tor-browser'); if (!['tor-browser', 'firefox-esr'].includes(kind)) die(`bad --browser ${kind}`);
+const artifactProfile = opt('--profile', 'lean'); if (!['lean', 'full'].includes(artifactProfile)) die(`bad --profile ${artifactProfile}`);
 const origin = opt('--origin', 'onion'); if (!ORIGINS.includes(origin)) die(`bad --origin ${origin}`);
 if (origin === 'localhost' && kind === 'tor-browser') die('--origin localhost is only for --browser firefox-esr');
 const tor = kind === 'tor-browser';
@@ -39,13 +40,13 @@ const ONION = process.env.TORQA_ONION ?? syntheticOnion(0x38);
 
 const walk = (d, base = d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name), base) : [{ path: path.relative(base, path.join(d, e.name)), sha256: sha256File(path.join(d, e.name)) }]));
 const report = {
-  runId, startedAt: new Date().toISOString(), kind, origin,
+  runId, startedAt: new Date().toISOString(), kind, origin, artifactProfile,
   browser: { name: tor ? 'Tor Browser' : 'Firefox ESR (NOT Tor Browser)', version: null, buildId: null, tarSha256: tor ? process.env.TORQA_TB_TAR_SHA256 ?? null : process.env.TORQA_FIREFOX_TAR_SHA256 ?? null, gdSha256: process.env.TORQA_GD_TAR_SHA256 ?? null, binarySha256: sha256File(install.bin), geckodriverBinarySha256: sha256File(install.geckodriver) },
   artifact: { dir: artifact, files: walk(artifact).sort((a, b) => a.path.localeCompare(b.path)) },
   syntheticOnion: origin === 'onion' ? ONION : null, levels: [], controls: [], prefPlan: null, tlsFixture: null,
   environmentAutomation: Object.entries(AUTOMATION_PREFS('<per-run download dir>')).map(([k, v]) => ({ item: k, value: v })),
 };
-log(`run ${runId} kind=${kind} origin=${origin} artifact=${artifact} files=${report.artifact.files.length}`);
+log(`run ${runId} kind=${kind} origin=${origin} profile=${artifactProfile} artifact=${artifact} files=${report.artifact.files.length}`);
 let pki = null;
 try {
   if (origin === 'pages-https') {
@@ -58,14 +59,14 @@ try {
   log(`pref plan: restore ${Object.keys(probe.plan.setToDefault).length}, clear ${probe.plan.clearAfterStart.length}, counts ${JSON.stringify(probe.before.counts)}`);
   for (const level of levels) {
     log(`level ${level}`);
-    const res = await runLevel({ kind, level: tor ? level : 'Standard', origin, install, artifact, onion: ONION, runDir, log, plan: probe.plan, pki });
+    const res = await runLevel({ kind, level: tor ? level : 'Standard', origin, artifactProfile, install, artifact, onion: ONION, runDir, log, plan: probe.plan, pki });
     report.browser.version = res.browserVersion?.version ?? report.browser.version; report.browser.buildId = res.browserVersion?.buildID ?? report.browser.buildId;
     report.browser.name = tor ? `Tor Browser (${res.browserVersion?.name ?? 'Firefox'} base)` : `Firefox ESR ${res.browserVersion?.version ?? ''} (NOT Tor Browser)`;
-    const base = new Set((probe.idleStraceFindings ?? []).map((f) => `${f.kind}|${f.ip}|${f.port}`));
-    res.straceVsIdleBaseline = res.straceFindings.flatMap((s) => s.findings.map((f) => ({ session: s.session, kind: f.kind, ip: f.ip, port: f.port, alsoInIdleBrowserBaseline: base.has(`${f.kind}|${f.ip}|${f.port}`) })));
+    const base = new Set((probe.idleStraceFindings ?? []).map(straceBaselineKey));
+    res.straceVsIdleBaseline = res.straceFindings.flatMap((s) => s.findings.map((f) => ({ session: s.session, kind: f.kind, ip: f.ip, port: f.port, alsoInIdleBrowserBaseline: base.has(straceBaselineKey(f)) })));
     report.levels.push(res);
   }
-  if (!args.includes('--no-controls')) for (const level of levels) report.controls.push(...await runControls({ install, kind, level: tor ? level : 'Standard', plan: probe.plan, runDir, log }));
+  if (!args.includes('--no-controls')) for (const level of levels) report.controls.push(...await runControls({ install, kind, level: tor ? level : 'Standard', plan: probe.plan, baseline: probe.idleStraceFindings ?? [], runDir, log }));
 } finally {
   const { writeReports } = await import('./lib/report.mjs');
   writeReports(runDir, report, caseIds(tor ? 'TB' : 'FF'));

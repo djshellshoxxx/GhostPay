@@ -126,6 +126,19 @@ findings, controls) and `summary.md`. Temporary profiles are deleted; processes 
   synthetic TLS JSON-RPC server, so the authorized control completes end to end: 0 requests before consent, `eth_chainId`
   answered and "Connected" shown after the Test click, 0 requests after the RPC URL is cleared and saved.
 
+## Other notes
+
+- `--profile full` (with `--artifact <full build>`): the full build has more nav buttons than the lean build (12 vs 9); `LOAD`
+  records the count instead of expecting 9.
+- Plain Firefox makes its own direct DNS/TLS connections even when idle. The probe launch records an **idle-browser baseline**
+  (SOCKS destinations and strace findings with no page loaded); strace findings are compared with it (`straceVsIdleBaseline`, by
+  kind, port and IPv4 /16) and the Firefox controls subtract it. Tor Browser showed zero strace findings in every session.
+- `TB-QR-DECODE` enlarges the QR element only when the natural-size screenshot cannot be decoded (module pitch below 3 px for long
+  links); both attempts are recorded. `TB-QR-IMAGE` is `NOT APPLICABLE` when the image was decoded but the app refuses the
+  non-HTTPS invoice link of an http origin.
+- The lean artifact in use has `pagesOrigin: null` in `build-info.json`, so the app shows its hosting-origin warning and keeps
+  payments disabled even on the HTTPS GitHub Pages host name. Wallet payment flows are therefore not exercised.
+
 ## What is and is not proven
 
 Proven (for the tested build and Tor Browser version): the artifact loads and runs from an `.onion` HTTP origin at the

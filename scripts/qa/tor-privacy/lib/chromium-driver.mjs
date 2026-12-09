@@ -85,7 +85,7 @@ export function parsePs(text, marker) {
   const out = [];
   for (const line of String(text).split('\n')) {
     const m = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(.*)$/.exec(line); if (!m) continue;
-    if (!marker || m[5].includes(marker)) out.push({ pid: Number(m[1]), ppid: Number(m[2]), etimes: Number(m[3]), rssKb: Number(m[4]), args: m[5].slice(0, 160) });
+    if (!marker || m[5].includes(marker)) out.push({ pid: Number(m[1]), ppid: Number(m[2]), etimes: Number(m[3]), rssKb: Number(m[4]), args: m[5].slice(0, 4000) });
   }
   return out;
 }
@@ -149,6 +149,19 @@ export function listProcs(marker) {
   try { return parsePs(execFileSync('ps', ['-eo', 'pid=,ppid=,etimes=,rss=,args='], { encoding: 'utf8', maxBuffer: 1 << 24 }), marker); } catch { return []; }
 }
 
+/** Processes whose args contain any marker, plus all their descendants (isolated from other workers' browsers on the same host). */
+export function descendantsOf(procs, markers) {
+  const ids = new Set(procs.filter((p) => markers.some((m) => p.args.includes(m))).map((p) => p.pid));
+  for (let grew = true; grew;) { grew = false; for (const p of procs) if (!ids.has(p.pid) && ids.has(p.ppid)) { ids.add(p.pid); grew = true; } }
+  return procs.filter((p) => ids.has(p.pid));
+}
+export const listProcsTree = (markers) => descendantsOf(listProcs(''), [].concat(markers));
+/** Polls until no process of the marker tree remains; returns {leftover, settleMs}. */
+export async function waitTreeGone(markers, timeoutMs = 8000) {
+  const t = Date.now(); let left = [];
+  for (;;) { left = listProcsTree(markers); if (!left.length || Date.now() - t > timeoutMs) break; await new Promise((r) => setTimeout(r, 200)); }
+  return { leftover: left, settleMs: Date.now() - t };
+}
 /** Polls until no process matching `marker` outside `baseline` (Set of pids) remains; returns {leftover, settleMs}. */
 export async function waitProcsGone(marker, baseline, timeoutMs = 8000) {
   const t = Date.now(); let left = [];
@@ -263,9 +276,9 @@ export async function downloadVia(P, buttonName, destPath, { timeoutMs = 120000 
   const [dl] = await Promise.all([P.page.waitForEvent('download', { timeout: timeoutMs }), P.click(buttonName)]);
   await dl.saveAs(destPath); return { path: destPath, bytes: fs.statSync(destPath).size, suggested: dl.suggestedFilename() };
 }
-export async function makeKeystoreBackup(P, destPath) {
+export async function makeKeystoreBackup(P, destPath, opts) {
   await P.fill('Passphrase (at least 14 characters)', PASSPHRASE); await P.fill('Repeat passphrase', PASSPHRASE);
-  return downloadVia(P, 'Download encrypted keystore', destPath);
+  return downloadVia(P, 'Download encrypted keystore', destPath, opts);
 }
 export async function restoreKeystore(P, file) {
   await P.nav('Seller keys');

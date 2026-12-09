@@ -8,7 +8,7 @@ import { startStaticServer } from './static-server.mjs';
 import { launchBrowser, readPrefs, clearPrefs } from './tor-browser.mjs';
 import { createPageDriver } from './page-driver.mjs';
 import { readCspConsole, resetConsole, summariseStrace } from './level-run.mjs';
-import { syntheticOnion, classifySocks } from './util.mjs';
+import { syntheticOnion, classifySocks, straceBaselineKey } from './util.mjs';
 
 const TESTNET_IP = '203.0.113.7'; // RFC 5737 documentation address: never routable
 const nav = async (wd, url, ms = 9000) => { try { await wd.url(url, ms); } catch { /* load may time out or fail by design */ } };
@@ -27,7 +27,9 @@ async function withBrowser(opts, fn) {
   } finally { await tb?.close().catch(() => {}); await so.close(); }
 }
 
-export async function runControls({ install, kind = 'tor-browser', level = 'Standard', plan = null, runDir, log }) {
+export async function runControls({ install, kind = 'tor-browser', level = 'Standard', plan = null, baseline = [], runDir, log }) {
+  // plain Firefox makes its own direct connections even when idle (see the idle baseline): they are not the page and not the mutation
+  const baseKeys = new Set(baseline.map(straceBaselineKey)); const fresh = (fs) => fs.filter((f) => !baseKeys.has(straceBaselineKey(f)));
   const controls = [];
   // 1. CSP console reader positive control (synthetic page with a restrictive CSP and deliberate violations)
   {
@@ -49,8 +51,8 @@ export async function runControls({ install, kind = 'tor-browser', level = 'Stan
   try {
     const r = await withBrowser({ install, kind, level, plan, runDir, label: 'control-proxied' }, async ({ tb }) => { await nav(tb.wd, `http://${TESTNET_IP}:81/`); await new Promise((x) => setTimeout(x, 1500)); return {}; });
     const viaSocks = r.socks.filter((s) => s.host === TESTNET_IP);
-    const ok = viaSocks.length > 0 && r.strace.findings.length === 0;
-    controls.push(base('CTRL-PROXIED-NOT-FLAGGED', 'negative-control', { expected: 'connect to a non-origin host goes through SOCKS (refused) and strace reports zero direct-connection/DNS findings', observed: { socksRecordsForTarget: viaSocks.map((s) => `${s.host}:${s.port} ${s.decision}`), straceFindings: r.strace.findings.length, straceDestinations: r.strace.destinationsSeen }, result: ok ? 'NOT FLAGGED (correct)' : 'UNEXPECTED' }));
+    const ok = viaSocks.length > 0 && fresh(r.strace.findings).length === 0;
+    controls.push(base('CTRL-PROXIED-NOT-FLAGGED', 'negative-control', { expected: 'connect to a non-origin host goes through SOCKS (refused) and strace reports zero direct-connection/DNS findings', observed: { socksRecordsForTarget: viaSocks.map((s) => `${s.host}:${s.port} ${s.decision}`), straceFindings: r.strace.findings.length, straceFindingsNotInIdleBaseline: fresh(r.strace.findings).length, straceDestinations: r.strace.destinationsSeen }, result: ok ? 'NOT FLAGGED (correct)' : 'UNEXPECTED' }));
   } catch (e) { controls.push(base('CTRL-PROXIED-NOT-FLAGGED', 'negative-control', { result: 'BLOCKED', error: String(e.message).slice(0, 300) })); }
   log(`control CTRL-PROXIED-NOT-FLAGGED: ${controls.at(-1).result}`);
   // 3a. attempted mutation: Tor Browser enforces its proxy, so network.proxy.type=0 is ineffective (recorded as an observation)
@@ -59,13 +61,13 @@ export async function runControls({ install, kind = 'tor-browser', level = 'Stan
       const pref = (await readPrefs(tb.wd, ['network.proxy.type']))['network.proxy.type'];
       await nav(tb.wd, `http://${TESTNET_IP}:81/`); await new Promise((x) => setTimeout(x, 1500)); return { proxyTypeAfterStart: pref };
     });
-    controls.push(base('CTRL-MUTATION-PROXY-TYPE-0', 'mutation', { label: 'MUTATION attempt (network.proxy.type=0 in user.js), CONTROL-ONLY', expected: 'would let traffic bypass the proxy', observed: { proxyTypeAfterStart: r.out.proxyTypeAfterStart, socksRecordsForTarget: r.socks.filter((s) => s.host === TESTNET_IP).length, straceFindings: r.strace.findings.length }, result: kind === 'firefox-esr' ? (r.strace.findings.length ? 'DETECTED (detector works; plain Firefox honours proxy.type=0)' : 'NOT DETECTED') : (r.out.proxyTypeAfterStart === 1 && r.strace.findings.length === 0 ? 'INEFFECTIVE: Tor Browser forced network.proxy.type back to 1 and kept using the SOCKS proxy (observation, not a detector test)' : 'UNEXPECTED') }));
+    controls.push(base('CTRL-MUTATION-PROXY-TYPE-0', 'mutation', { label: 'MUTATION attempt (network.proxy.type=0 in user.js), CONTROL-ONLY', expected: 'would let traffic bypass the proxy', observed: { proxyTypeAfterStart: r.out.proxyTypeAfterStart, socksRecordsForTarget: r.socks.filter((s) => s.host === TESTNET_IP).length, straceFindings: r.strace.findings.length }, result: kind === 'firefox-esr' ? (fresh(r.strace.findings).length ? 'DETECTED (detector works; plain Firefox honours proxy.type=0)' : 'NOT DETECTED') : (r.out.proxyTypeAfterStart === 1 && r.strace.findings.length === 0 ? 'INEFFECTIVE: Tor Browser forced network.proxy.type back to 1 and kept using the SOCKS proxy (observation, not a detector test)' : 'UNEXPECTED') }));
   } catch (e) { controls.push(base('CTRL-MUTATION-PROXY-TYPE-0', 'mutation', { result: 'BLOCKED', error: String(e.message).slice(0, 300) })); }
   log(`control CTRL-MUTATION-PROXY-TYPE-0: ${controls.at(-1).result}`);
   // 3b. MUTATION: exempt the target from the proxy (network.proxy.no_proxies_on) -> the direct connection MUST be flagged
   try {
     const r = await withBrowser({ install, kind, level, plan, runDir, label: 'control-MUTATION-direct', mutations: { 'network.proxy.no_proxies_on': TESTNET_IP } }, async ({ tb }) => { await nav(tb.wd, `http://${TESTNET_IP}:81/`); await new Promise((x) => setTimeout(x, 1500)); return {}; });
-    const hit = r.strace.findings.filter((f) => f.ip === TESTNET_IP && f.kind === 'direct-connection');
+    const hit = fresh(r.strace.findings).filter((f) => f.ip === TESTNET_IP && f.kind === 'direct-connection');
     controls.push(base('CTRL-MUTATION-DIRECT-CONNECT', 'mutation', { label: `MUTATION (network.proxy.no_proxies_on=${TESTNET_IP}), CONTROL-ONLY, never a qualification result`, expected: `strace flags a direct connect to ${TESTNET_IP}`, observed: { findings: r.strace.findings.map((f) => `${f.kind} ${f.ip}:${f.port}`), socksRecordsForTarget: r.socks.filter((s) => s.host === TESTNET_IP).length }, result: hit.length ? 'DETECTED (detector works)' : 'NOT DETECTED' }));
   } catch (e) { controls.push(base('CTRL-MUTATION-DIRECT-CONNECT', 'mutation', { result: 'BLOCKED', error: String(e.message).slice(0, 300) })); }
   log(`control CTRL-MUTATION-DIRECT-CONNECT: ${controls.at(-1).result}`);

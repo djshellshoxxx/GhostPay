@@ -42,7 +42,7 @@ const statusOf = async (id, fn) => {
  * One browser run: {kind: 'tor-browser'|'firefox-esr', level (Tor Browser only), origin: 'onion'|'pages-https'|'localhost'}.
  * pki: result of createTestPki() for pages-https. plan: pref restore plan (probePrefPlan). Fresh profile, observer and servers per call.
  */
-export async function runLevel({ kind = 'tor-browser', level = 'Standard', origin = 'onion', install, artifact, onion, runDir, log, plan = null, pki = null }) {
+export async function runLevel({ kind = 'tor-browser', level = 'Standard', origin = 'onion', artifactProfile = 'lean', install, artifact, onion, runDir, log, plan = null, pki = null }) {
   const t0 = Date.now(); const tor = kind === 'tor-browser'; const PFX = tor ? 'TB' : 'FF'; const levelName = tor ? level : 'Firefox ESR (no levels)';
   const st = origin === 'pages-https'
     ? await startStaticServer({ root: artifact, tls: pki.leaves[PAGES_HOST], mountPath: PAGES_MOUNT })
@@ -65,7 +65,7 @@ export async function runLevel({ kind = 'tor-browser', level = 'Standard', origi
     tb = await launch('main');
     sessions.push({ label: 'main', tb });
     const prefs = tb.prefs; const expected = tor ? LEVELS[level] : null;
-    const ctx = { kind, level, origin, onion: O.host, appPort: O.port, base: O.base, hostHeader: O.hostHeader, appKeys: [O.host], cls, tb, wd: tb.wd, P: createPageDriver(tb.wd), so, st, rpc, allow, state: {}, runDir };
+    const ctx = { kind, level, origin, artifactProfile, onion: O.host, appPort: O.port, base: O.base, hostHeader: O.hostHeader, appKeys: [O.host], cls, tb, wd: tb.wd, P: createPageDriver(tb.wd), so, st, rpc, allow, state: {}, runDir };
     const pd = summarisePrefDiff(tb.prefDiff);
     add('PREFS', { status: pd.verdict, evidence: { counts: pd.counts, restoredToDefaultBranchValue: Object.keys(tb.restoredPrefs).sort(), clearedBecauseNoDefaultExists: tb.clearedPrefs, securityResidual: pd.securityResidual, caImported: tb.caImported }, reason: pd.verdict === 'PASS' ? 'no security/permission/privacy/fingerprinting/JS/NoScript pref differs from the browser default branch after start (remaining differences are automation, Tor Browser level-managed or bookkeeping; see prefDiff table)' : `${pd.securityResidual.length} security-relevant pref(s) still differ from the default branch: harness FAIL` });
     // Tor Browser's own verdict: security_custom=true means the controlled prefs do not (yet) match the slider level.
@@ -94,6 +94,7 @@ export async function runLevel({ kind = 'tor-browser', level = 'Standard', origi
         add('QR-IMAGE', await statusOf('TB-QR-IMAGE', () => C.caseQrImage(ctx)));
         add('IMPORT', await statusOf('TB-IMPORT', () => C.caseImport(ctx)));
         add('BACKUP', await statusOf('TB-BACKUP', () => C.caseBackup(ctx)));
+        add('IDLE', await statusOf('TB-IDLE', () => C.caseIdle(ctx)));
         // restore in a NEW clean profile (second launch, same observer)
         if (!ctx.state.backupPath) { add('RESTORE', { status: 'BLOCKED', evidence: {}, reason: 'no backup file' }); add('CSP-RESTORE', { status: 'BLOCKED', evidence: {}, reason: 'no restore session' }); }
         else {
@@ -116,7 +117,6 @@ export async function runLevel({ kind = 'tor-browser', level = 'Standard', origi
         add('UNSUPPORTED', await statusOf('TB-UNSUPPORTED', () => C.caseUnsupported(ctx)));
         add('LOCK', await statusOf('TB-LOCK', () => C.caseLock(ctx)));
         add('RPC-CONSENT', await statusOf('TB-RPC-CONSENT', () => C.caseRpcConsent(ctx)));
-        add('IDLE', await statusOf('TB-IDLE', () => C.caseIdle(ctx)));
       }
       // CSP last: covers every view visited above
       add('CSP', await statusOf('TB-CSP', () => cspCase(ctx, artifact, st, level, tor)));

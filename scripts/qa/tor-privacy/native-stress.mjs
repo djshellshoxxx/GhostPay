@@ -55,10 +55,17 @@ export function finalizeUnauth(u, netlogPath, rig) {
   } catch (e) { u.netlogError = trunc(e.message, 100); u.count += 1; u.appInitiatedOffOrigin = ['net-log unreadable: failing closed']; }
   return u;
 }
-async function snapshot(pages, track, baselinePids) {
+async function snapshot(pages, track, markers) {
+  if (track) await settlePending(track);
   const heaps = []; for (const p of pages) { try { heaps.push(await C.heapUsed(p)); } catch { heaps.push(null); } }
-  const procs = C.listProcs('chrome').filter((p) => !baselinePids.has(p.pid));
+  const procs = C.listProcsTree(markers);
   return { heapBytes: heaps, pendingPageRequests: track ? track.pending() : null, chromeProcesses: procs.length, chromeRssKb: procs.reduce((a, p) => a + p.rssKb, 0) };
+}
+/** Waits (bounded) for in-flight page requests to settle so "pending at end" is not a load-time race; returns {pendingBeforeSettle, pending, settleMs}. */
+export async function settlePending(track, timeoutMs = 3000) {
+  const t = Date.now(); const before = track.pending();
+  while (track.pending() > 0 && Date.now() - t < timeoutMs) await sleep(50);
+  return { pendingBeforeSettle: before, pending: track.pending(), settleMs: Date.now() - t };
 }
 const tmpProfiles = () => { try { return fs.readdirSync(os.tmpdir()).filter((f) => /^playwright_chromiumdev_profile-/.test(f)).length; } catch { return null; } };
 const R = (status, evidence, reason = '') => ({ status, evidence, reason });
@@ -74,23 +81,23 @@ const newCrContext = async (cr, track0) => { const ctx = await cr.browser.newCon
 
 // ------------------------------------------------------------------------------------------------ step 1
 async function step1(rig, pw, runDir, cycles) {
-  const baseline = new Set(C.listProcs('chrome').map((p) => p.pid)); const tmp0 = tmpProfiles(); const rows = [];
+  const tmp0 = tmpProfiles(); const rows = [];
   for (let i = 0; i < cycles; i++) {
     const m = markRig(rig); const t0 = Date.now();
     const cr = await C.launchChromium({ pw, observerPort: rig.so.port, spki: rig.cert.spki, runDir, label: `c${i}`, bg: false }); const launchMs = Date.now() - t0;
     const ctx = await cr.browser.newContext(); const track = C.trackRequests(ctx, `${rig.origin}/`); const page = await ctx.newPage(); const P = C.createPwDriver(page);
     const t1 = Date.now(); await C.openApp(P, rig.origin); const loadMs = Date.now() - t1;
-    const heap = await C.heapUsed(page); const procs = C.listProcs('chrome').filter((p) => !baseline.has(p.pid));
-    const u = unauthorizedSince(rig, track, m); const pending = track.pending();
+    const heap = await C.heapUsed(page); const procs = C.listProcsTree([cr.work]);
+    const u = unauthorizedSince(rig, track, m); const sp = await settlePending(track); const pending = sp.pending;
     const t2 = Date.now(); await ctx.close(); await cr.close(); const closeMs = Date.now() - t2; finalizeUnauth(u, cr.netlogPath, rig);
-    const gone = await C.waitProcsGone('chrome', baseline);
-    rows.push({ i, launchMs, loadMs, closeMs, wallMs: Date.now() - t0, heapBytes: heap, procsWhileOpen: procs.length, rssKbWhileOpen: procs.reduce((a, p) => a + p.rssKb, 0), pendingAtEnd: pending, leftoverAfterClose: gone.leftover.length, settleMs: gone.settleMs, unauthorized: u.count, chromiumInternalHosts: u.chromiumInternalHosts, ...(u.count ? { unauthorizedDetail: u } : {}) });
+    const gone = await C.waitTreeGone([cr.work]);
+    rows.push({ i, launchMs, loadMs, closeMs, wallMs: Date.now() - t0, heapBytes: heap, procsWhileOpen: procs.length, rssKbWhileOpen: procs.reduce((a, p) => a + p.rssKb, 0), pendingBeforeSettle: sp.pendingBeforeSettle, pendingAtEnd: pending, leftoverAfterClose: gone.leftover.length, settleMs: gone.settleMs, unauthorized: u.count, chromiumInternalHosts: u.chromiumInternalHosts, ...(u.count ? { unauthorizedDetail: u } : {}) });
     fs.rmSync(cr.work, { recursive: true, force: true });
     if ((i + 1) % 10 === 0) console.error(`    cycle ${i + 1}/${cycles}`);
   }
   const col = (k) => rows.map((r) => r[k]);
   const ev = { cycles: rows.length, launchMs: C.summarize(col('launchMs')), loadMs: C.summarize(col('loadMs')), closeMs: C.summarize(col('closeMs')), heapBytes: C.summarize(col('heapBytes')), rssKbWhileOpen: C.summarize(col('rssKbWhileOpen')),
-    heapSlopeBytesPerCycle: C.slope(col('heapBytes')), loadMsSlopePerCycle: C.slope(col('loadMs')), leftoverProcessesTotal: col('leftoverAfterClose').reduce((a, b) => a + b, 0), pendingRequestsMax: Math.max(...col('pendingAtEnd')), unauthorizedTotal: col('unauthorized').reduce((a, b) => a + b, 0), chromiumInternalHostsSeen: [...new Set(rows.flatMap((r) => r.chromiumInternalHosts ?? []))],
+    heapSlopeBytesPerCycle: C.slope(col('heapBytes')), loadMsSlopePerCycle: C.slope(col('loadMs')), leftoverProcessesTotal: col('leftoverAfterClose').reduce((a, b) => a + b, 0), pendingRequestsMax: Math.max(...col('pendingAtEnd')), pendingBeforeSettleMax: Math.max(...col('pendingBeforeSettle')), unauthorizedTotal: col('unauthorized').reduce((a, b) => a + b, 0), chromiumInternalHostsSeen: [...new Set(rows.flatMap((r) => r.chromiumInternalHosts ?? []))],
     playwrightTmpProfilesBeforeAfter: [tmp0, tmpProfiles()], perCycle: rows };
   const bad = ev.leftoverProcessesTotal || ev.unauthorizedTotal || ev.pendingRequestsMax;
   return R(bad ? 'FAIL' : 'PASS', ev, bad ? 'leftover process, pending request or unauthorized traffic in a cycle' : `${rows.length} launch/load/close cycles: 0 leftover processes, 0 pending requests, 0 unauthorized network effects`);
@@ -98,7 +105,6 @@ async function step1(rig, pw, runDir, cycles) {
 
 // ------------------------------------------------------------------------------------------------ step 2
 async function step2(rig, pw, runDir, total = 100, tabs = 5) {
-  const baseline = new Set(C.listProcs('chrome').map((p) => p.pid));
   const cr = await C.launchChromium({ pw, observerPort: rig.so.port, spki: rig.cert.spki, runDir, label: 'concurrent', bg: false });
   const ctx = await cr.browser.newContext(); const track = C.trackRequests(ctx, `${rig.origin}/`); const m = markRig(rig, track);
   const pages = []; const Ps = [];
@@ -123,16 +129,15 @@ async function step2(rig, pw, runDir, total = 100, tabs = 5) {
   const wall = Date.now() - t0; await sleep(500);
   const alerts = []; for (const p of pages) alerts.push(...await p.evaluate(() => [...document.querySelectorAll('[role=alert]')].map((a) => a.textContent.trim().slice(0, 100))));
   const responsive = []; for (const p of pages) responsive.push(await p.evaluate(() => document.readyState).catch(() => 'dead'));
-  const snap = await snapshot(pages, track, baseline); const u = unauthorizedSince(rig, track, m);
+  const snap = await snapshot(pages, track, [cr.work]); const u = unauthorizedSince(rig, track, m);
   const ev = { tabs, offlineOnlineToggles: stats.toggles, invoicesCreated: stats.ok, failures: stats.failed.slice(0, 10), iterationMs: C.summarize(stats.durMs), wallMs: wall, heapBytesBeforeAfter: [heapBefore, snap.heapBytes], pendingAtEnd: snap.pendingPageRequests, requestsFailedWhileOffline: track.failures.length, openPages: ctx.pages().length, chromeProcessesWhileOpen: snap.chromeProcesses, alertsVisible: alerts, pagesResponsive: responsive, unauthorized: u };
-  await ctx.close(); await cr.close(); finalizeUnauth(u, cr.netlogPath, rig); const gone = await C.waitProcsGone('chrome', baseline); ev.leftoverAfterClose = gone.leftover.length;
+  await ctx.close(); await cr.close(); finalizeUnauth(u, cr.netlogPath, rig); const gone = await C.waitTreeGone([cr.work]); ev.leftoverAfterClose = gone.leftover.length;
   const bad = stats.failed.length || u.count || gone.leftover.length || snap.pendingPageRequests || responsive.some((s) => s !== 'complete');
   return R(bad ? 'FAIL' : 'PASS', ev, bad ? 'failure, pending request, leftover process or unauthorized traffic' : `${stats.ok}/${stats.toggles} invoices created across ${tabs} tabs while toggling offline/online; no unauthorized traffic`);
 }
 
 // ------------------------------------------------------------------------------------------------ step 3
 async function step3(rig, pw, runDir, cycles = 50) {
-  const baseline = new Set(C.listProcs('chrome').map((p) => p.pid));
   const cr = await C.launchChromium({ pw, observerPort: rig.so.port, spki: rig.cert.spki, runDir, label: 'freeze', bg: false });
   const ctx = await cr.browser.newContext(); const track = C.trackRequests(ctx, `${rig.origin}/`); const page = await ctx.newPage(); const P = C.createPwDriver(page);
   try {
@@ -153,11 +158,11 @@ async function step3(rig, pw, runDir, cycles = 50) {
     const stillInFlightAfterCycles = rig.rpc.state.answered === answeredAtStart;
     const outcome1 = await testing; rig.rpc.state.delayMs = 0; await sleep(300);
     const responsive = await page.evaluate(() => document.readyState).catch(() => 'dead');
-    const stillKeys = await P.run(`return [...document.querySelectorAll('code')].some(c=>/^st:eth:0x/.test(c.textContent))`).catch(() => null);
-    const rx1 = rig.rpc.state.received; const outcome2 = await C.testRpc(P, { timeoutMs: 20000 }).catch((e) => `error: ${e.message}`); await sleep(300);
-    const snap = await snapshot([page], track, baseline); const u = unauthorizedSince(rig, track, m, { rpcAllowed: true });
+    await P.nav('Seller keys'); const stillKeys = await P.run(`return [...document.querySelectorAll('code')].some(c=>/^st:eth:0x/.test(c.textContent))`).catch(() => null);
+    await C.setRpcUrl(P, `https://${C.RPC_HOST}`); const rx1 = rig.rpc.state.received; const outcome2 = await C.testRpc(P, { timeoutMs: 20000 }).catch((e) => `error: ${e.message}`); await sleep(300);
+    const snap = await snapshot([page], track, [cr.work]); const u = unauthorizedSince(rig, track, m, { rpcAllowed: true });
     const ev = { freezeResumeCycles: frozenOk, cycleMs: C.summarize(times), requestInFlightWhenCyclingStarted: inFlightAt, requestStillInFlightAfterCycles: stillInFlightAfterCycles, outcomeOfInFlightTest: outcome1, outcomeOfSecondTest: outcome2, rpcRequestsTotal: rig.rpc.state.received - rx0, rpcRequestsFirstTest: rx1 - rx0, pageStateAfter: responsive, keysStillLoaded: stillKeys, metaAddressNotLogged: !!keys, heapBytesBeforeAfter: [heap0, snap.heapBytes[0]], pendingAtEnd: snap.pendingPageRequests, chromeProcesses: snap.chromeProcesses, unauthorizedBeyondConsentedRpc: u, cdpError: cdpErr };
-    await ctx.close(); await cr.close(); finalizeUnauth(u, cr.netlogPath, rig); const gone = await C.waitProcsGone('chrome', baseline); ev.leftoverAfterClose = gone.leftover.length;
+    await ctx.close(); await cr.close(); finalizeUnauth(u, cr.netlogPath, rig); const gone = await C.waitTreeGone([cr.work]); ev.leftoverAfterClose = gone.leftover.length;
     if (cdpErr && !frozenOk) return R('BLOCKED', ev, `Page.setWebLifecycleState unavailable: ${trunc(cdpErr)}`);
     const bad = frozenOk < cycles || responsive !== 'complete' || u.count || ev.rpcRequestsTotal !== 2 || ev.rpcRequestsFirstTest !== 1 || outcome2 !== 'connected' || snap.pendingPageRequests || gone.leftover.length;
     return R(bad ? 'FAIL' : 'PASS', ev, bad ? 'unexpected request count, unresponsive page, pending request or unauthorized traffic' : `${frozenOk} frozen/active cycles during an in-flight synthetic RPC: one request only (no retry), page recovered, second Test connected, 0 unauthorized`);
@@ -183,62 +188,67 @@ async function saveVault(P, page, timeoutMs = 90000) {
 }
 const alertsOf = (page) => page.evaluate(() => [...document.querySelectorAll('[role=alert],[role=status],.notice,.error')].map((a) => a.textContent.replace(/\s+/g, ' ').trim().slice(0, 160)).filter(Boolean));
 async function step4(rig, pw, runDir) {
-  const baseline = new Set(C.listProcs('chrome').map((p) => p.pid));
   const cr = await C.launchChromium({ pw, observerPort: rig.so.port, spki: rig.cert.spki, runDir, label: 'quota', bg: false });
   const ctx = await cr.browser.newContext({ acceptDownloads: true }); const track = C.trackRequests(ctx, `${rig.origin}/`); const page = await ctx.newPage(); const P = C.createPwDriver(page);
-  const m = markRig(rig, track); const dl = path.join(runDir, 'quota-downloads'); fs.mkdirSync(dl, { recursive: true });
+  const m = markRig(rig, track); const dl = path.join(runDir, 'quota-downloads'); fs.mkdirSync(dl, { recursive: true }); const SETTINGS_KEY = 'ghostpay.settings.v1';
+  const idbDump = (pg) => pg.evaluate(`(${IDB_DUMP_JS})()`);
+  const fillBoth = async (pg) => ({ local: await pg.evaluate(`(${FILL_JS})('localStorage')`), session: await pg.evaluate(`(${FILL_JS})('sessionStorage')`) });
+  const reasons = []; const ev = {};
   try {
+    // ---- phase A (no vault): settings record in localStorage, then fill both stores to quota, then settings save / invoice / backup export
     await C.openApp(P, rig.origin); await C.generateKeys(P);
-    // existing records: saved settings (localStorage) and the encrypted vault (IndexedDB)
     await C.setRpcUrl(P, `https://${C.RPC_HOST}/`); await P.click('Save settings'); await sleep(400);
-    const vault = await saveVault(P, page); const SETTINGS_KEY = 'ghostpay.settings.v1';
-    const s0 = await page.evaluate((k) => localStorage.getItem(k), SETTINGS_KEY); const idb0 = JSON.stringify(await page.evaluate(`(${IDB_DUMP_JS})()`));
-    const before = { settingsBytes: s0?.length ?? null, settingsSha: s0 ? await sha(page, s0) : null, vaultSaved: vault.saved, vaultSha: await sha(page, idb0) };
-    const fillL = await page.evaluate(`(${FILL_JS})('localStorage')`); const fillS = await page.evaluate(`(${FILL_JS})('sessionStorage')`);
-    // attempt 1: save changed settings (a longer value cannot fit)
-    await C.setRpcUrl(P, `https://${C.RPC_HOST}/${'a'.repeat(400)}`); await P.click('Save settings'); await sleep(800);
+    const s0 = await page.evaluate((k) => localStorage.getItem(k), SETTINGS_KEY);
+    ev.existingSettingsRecord = { bytes: s0?.length ?? null, sha256: s0 ? await sha(page, s0) : null };
+    ev.filled = await fillBoth(page);
+    await C.setRpcUrl(P, `https://${C.RPC_HOST}/${'a'.repeat(400)}`); await P.click('Save settings'); await sleep(800); // a longer value cannot fit
     const alertsSettings = await alertsOf(page); const s1 = await page.evaluate((k) => localStorage.getItem(k), SETTINGS_KEY);
-    const settingsIntact = s1 === s0; const settingsErrorShown = alertsSettings.some((t) => /stor|quota|save|saved|could not|failed|full|space/i.test(t));
-    // attempt 2: create an invoice (drafts/destination reuse use sessionStorage) and export the backup (file only)
-    await P.nav('Seller keys'); let invoiceOk = false; let invoiceErr = null; let link = null;
-    try { link = await createInvoiceFresh(P, 'Torqa quota invoice', null); invoiceOk = link.startsWith(`${rig.origin}/#gpi=v1.`); } catch (e) { invoiceErr = trunc(e.message); }
-    const alertsInvoice = await alertsOf(page);
-    await P.nav('Seller keys'); let backup = null; let backupErr = null;
-    try { const f = await C.makeKeystoreBackup(P, path.join(dl, 'ghostpay-keystore.json')); const j = JSON.parse(fs.readFileSync(f.path, 'utf8')); backup = { bytes: f.bytes, ciphertext: typeof j.ciphertext === 'string', leaksPassphrase: fs.readFileSync(f.path, 'utf8').includes(C.PASSPHRASE) }; } catch (e) { backupErr = trunc(e.message); }
-    const idb1 = JSON.stringify(await page.evaluate(`(${IDB_DUMP_JS})()`)); const vaultIntact = idb1 === idb0;
-    const lsKeysAfter = await page.evaluate(() => Object.keys(localStorage).filter((k) => !k.startsWith('__torqa_fill_')));
-    await page.evaluate(() => { for (const s of [localStorage, sessionStorage]) for (const k of Object.keys(s)) if (k.startsWith('__torqa_fill_')) s.removeItem(k); });
-    // attempt 3: IndexedDB quota exhaustion on a fresh context via CDP Storage.overrideQuotaForOrigin; no partial vault may remain
-    const ctx2 = await cr.browser.newContext(); const p2 = await ctx2.newPage(); const P2 = C.createPwDriver(p2); let idbQuota = null;
+    const errAlert = alertsSettings.find((t) => /Browser storage is unavailable|could not|failed|quota|full/i.test(t)); ev.settingsSave = { errorText: errAlert ? trunc(errAlert, 120) : null, errorShown: !!errAlert, existingRecordIntact: s1 === s0 };
+    await P.nav('Seller keys'); let link = null;
+    try { link = await createInvoiceFresh(P, 'Torqa quota invoice', null); ev.invoiceCreate = { ok: link.startsWith(`${rig.origin}/#gpi=v1.`), alerts: (await alertsOf(page)).slice(0, 3) }; } catch (e) { ev.invoiceCreate = { ok: false, error: trunc(e.message) }; }
+    await P.nav('Seller keys');
+    try { const f = await C.makeKeystoreBackup(P, path.join(dl, 'ghostpay-keystore.json'), { timeoutMs: 30000 }); const raw = fs.readFileSync(f.path, 'utf8'); const j = JSON.parse(raw); ev.backupExport = { bytes: f.bytes, ciphertext: typeof j.ciphertext === 'string', leaksPassphrase: raw.includes(C.PASSPHRASE) }; } catch (e) { ev.backupExport = { error: trunc(e.message) }; }
+    ev.lsKeysAfterA = (await page.evaluate(() => Object.keys(localStorage))).filter((k) => !k.startsWith('__torqa_fill_'));
+    if (!ev.filled.local.full) reasons.push('localStorage could not be filled to quota (control invalid)');
+    if (!ev.settingsSave.existingRecordIntact) reasons.push('existing settings record changed or lost');
+    if (!ev.settingsSave.errorShown) reasons.push('no visible error when the settings save could not be stored');
+    if (!ev.backupExport.ciphertext || ev.backupExport.leaksPassphrase) reasons.push('backup export failed under quota');
+    if (!ev.invoiceCreate.ok) reasons.push('invoice creation failed under quota');
+    // ---- phase B (vault): fresh context, save the encrypted vault (IndexedDB), then fill storage and check the record is untouched
+    const ctxB = await cr.browser.newContext(); const trackB = C.trackRequests(ctxB, `${rig.origin}/`); const pB = await ctxB.newPage(); const PB = C.createPwDriver(pB);
     try {
-      await C.openApp(P2, rig.origin); await C.generateKeys(P2);
-      const bcdp = await ctx2.newCDPSession(p2); let override = 'ok';
-      try { await bcdp.send('Storage.overrideQuotaForOrigin', { origin: rig.origin, quotaSize: 1 }); } catch (e) { override = `unavailable: ${trunc(e.message, 100)}`; }
-      const v2 = override === 'ok' ? await saveVault(P2, p2, 100000) : null; const d2 = override === 'ok' ? await p2.evaluate(`(${IDB_DUMP_JS})()`).catch(() => null) : null;
-      const left = d2 ? !!(d2.vault && d2.vault !== '[]') : null;
-      idbQuota = { override, attemptSaved: v2?.saved ?? null, quotaFailureInduced: v2 ? !v2.saved : null, errorShown: v2 && !v2.saved ? v2.alerts.length > 0 : null, alerts: v2?.alerts?.slice(0, 3) ?? [], recordPresentAfter: left,
-        note: v2?.saved ? 'NOT RUN: Storage.overrideQuotaForOrigin(quotaSize 1) did not make IndexedDB reject the write (record was saved); IndexedDB quota exhaustion could not be induced here' : undefined };
-      await bcdp.send('Storage.overrideQuotaForOrigin', { origin: rig.origin }).catch(() => {});
-    } catch (e) { idbQuota = { error: trunc(e.message) }; } finally { await ctx2.close(); }
-    const snap = await snapshot([page], track, baseline); const u = unauthorizedSince(rig, track, m); await ctx.close().catch(() => {}); await cr.close(); finalizeUnauth(u, cr.netlogPath, rig);
-    const ev = { existingRecords: before, localStorageFilled: fillL, sessionStorageFilled: fillS, settingsSave: { alertsShown: alertsSettings.slice(0, 4), errorShown: settingsErrorShown, existingRecordIntact: settingsIntact }, invoiceCreate: { ok: invoiceOk, error: invoiceErr, alerts: alertsInvoice.slice(0, 3) }, backupExport: backup ?? { error: backupErr }, vaultRecordIntact: vaultIntact, localStorageKeysAfter: lsKeysAfter, indexedDbQuota: idbQuota, heapBytes: snap.heapBytes, pendingAtEnd: snap.pendingPageRequests, unauthorized: u };
-    const reasons = [];
-    if (!fillL.full) reasons.push('localStorage could not be filled to quota (control invalid)');
-    if (!settingsIntact) reasons.push('existing settings record changed or lost');
-    if (!vaultIntact) reasons.push('vault record changed or lost');
-    if (!settingsErrorShown) reasons.push('no visible error when the settings save could not be stored');
-    if (!backup || backup.leaksPassphrase) reasons.push('backup export failed under quota');
-    if (idbQuota?.quotaFailureInduced && idbQuota.recordPresentAfter) reasons.push('partial vault left after quota failure');
-    if (idbQuota?.quotaFailureInduced && !idbQuota.errorShown) reasons.push('no visible error for IndexedDB quota failure');
-    if (!before.vaultSaved) reasons.push('vault could not be saved before the quota test (control invalid)');
+      await C.openApp(PB, rig.origin); await C.generateKeys(PB);
+      const v = await saveVault(PB, pB, 100000); const idb0 = JSON.stringify(await idbDump(pB));
+      await C.setRpcUrl(PB, `https://${C.RPC_HOST}/`); await PB.click('Save settings'); await sleep(400);
+      const fb = await fillBoth(pB); await C.setRpcUrl(PB, `https://${C.RPC_HOST}/${'b'.repeat(400)}`); await PB.click('Save settings'); await sleep(800);
+      const idb1 = JSON.stringify(await idbDump(pB));
+      ev.vault = { savedBeforeFill: v.saved, filled: fb, recordIntactAfterFill: idb1 === idb0, recordSha256: await sha(pB, idb0), settingsAlerts: (await alertsOf(pB)).filter((t) => /Browser storage is unavailable/.test(t)).length };
+      if (!v.saved) reasons.push('vault could not be saved (control invalid)');
+      if (idb1 !== idb0) reasons.push('vault record changed or lost');
+      // attempt to induce IndexedDB quota failure on a third fresh context
+      const ctxC = await cr.browser.newContext(); const pC = await ctxC.newPage(); const PC = C.createPwDriver(pC);
+      try {
+        await C.openApp(PC, rig.origin); await C.generateKeys(PC);
+        const cdp = await ctxC.newCDPSession(pC); let override = 'ok';
+        try { await cdp.send('Storage.overrideQuotaForOrigin', { origin: rig.origin, quotaSize: 1 }); } catch (e) { override = `unavailable: ${trunc(e.message, 100)}`; }
+        const v2 = override === 'ok' ? await saveVault(PC, pC, 100000) : null; const d2 = override === 'ok' ? await idbDump(pC).catch(() => null) : null;
+        const left = d2 ? !!(d2.vault && d2.vault !== '[]') : null;
+        ev.indexedDbQuota = { override, attemptSaved: v2?.saved ?? null, quotaFailureInduced: v2 ? !v2.saved : null, errorShown: v2 && !v2.saved ? v2.alerts.length > 0 : null, alerts: v2?.alerts?.slice(0, 3) ?? [], recordPresentAfter: left,
+          status: v2?.saved ? 'NOT RUN' : v2 ? 'RUN' : 'NOT RUN', note: v2?.saved ? 'Storage.overrideQuotaForOrigin(quotaSize 1) did not make IndexedDB reject the write (record was saved): IndexedDB quota exhaustion could not be induced in this environment' : undefined };
+        if (v2 && !v2.saved && (left || !ev.indexedDbQuota.errorShown)) reasons.push('IndexedDB quota failure left a partial record or showed no error');
+      } finally { await ctxC.close().catch(() => {}); }
+      ev.pendingAtEndVaultContext = trackB.pending();
+    } finally { await ctxB.close().catch(() => {}); }
+    const snap = await snapshot([page], track, [cr.work]); const u = unauthorizedSince(rig, track, m);
+    await ctx.close().catch(() => {}); await cr.close(); finalizeUnauth(u, cr.netlogPath, rig);
+    Object.assign(ev, { heapBytes: snap.heapBytes, pendingAtEnd: snap.pendingPageRequests, unauthorized: u });
     if (u.count) reasons.push('unauthorized network effect');
-    return R(reasons.length ? 'FAIL' : 'PASS', ev, reasons.length ? reasons.join('; ') : 'storage full: errors visible, existing records intact, backup export still works, no unauthorized traffic');
+    return R(reasons.length ? 'FAIL' : 'PASS', ev, reasons.length ? reasons.join('; ') : 'storage full: errors visible, existing settings and vault records intact, invoice and backup export still work, no unauthorized traffic');
   } finally { await ctx.close().catch(() => {}); await cr.close(); }
 }
 
 // ------------------------------------------------------------------------------------------------ step 5
 async function step5(rig, pw, runDir) {
-  const baseline = new Set(C.listProcs('chrome').map((p) => p.pid));
   const cr = await C.launchChromium({ pw, observerPort: rig.so.port, spki: rig.cert.spki, runDir, label: 'download', bg: false });
   const ctx = await cr.browser.newContext({ acceptDownloads: true }); const track = C.trackRequests(ctx, `${rig.origin}/`); const page = await ctx.newPage(); const P = C.createPwDriver(page);
   const m = markRig(rig, track); const dl = path.join(runDir, 'download-retry'); fs.mkdirSync(dl, { recursive: true });
@@ -267,7 +277,7 @@ async function step5(rig, pw, runDir) {
     const raw = fs.readFileSync(f.path, 'utf8'); let env = null; try { const j = JSON.parse(raw); env = { kdf: j.kdf, hasCiphertext: typeof j.ciphertext === 'string' && j.ciphertext.length > 40 }; } catch { env = null; }
     await P.attach('Downloaded keystore file', f.path); await P.fill('Keystore passphrase', C.PASSPHRASE); await P.click('Verify backup');
     let verified = true; try { await P.waitFor(`norm(document.body.innerText).includes('Backup verified')`, { timeoutMs: 120000 }); } catch { verified = false; }
-    const snap = await snapshot([page], track, baseline); const u = unauthorizedSince(rig, track, m); await ctx.close().catch(() => {}); await cr.close(); finalizeUnauth(u, cr.netlogPath, rig);
+    const snap = await snapshot([page], track, [cr.work]); const u = unauthorizedSince(rig, track, m); await ctx.close().catch(() => {}); await cr.close(); finalizeUnauth(u, cr.netlogPath, rig);
     const ev = { abortedAttempts: aborts, stateAfterAbort, retry: { bytes: f.bytes, envelope: env, leaksPassphrase: raw.includes(C.PASSPHRASE), verifiedInApp: verified }, heapBytes: snap.heapBytes, pendingAtEnd: snap.pendingPageRequests, unauthorized: u,
       limitation: 'the keystore is a local blob: URL, so it cannot be throttled or truncated by a network route; the interruption is Browser.setDownloadBehavior deny (the browser refuses/cancels the download), not a mid-stream network abort' };
     const appSaysDownloaded = aborts.every((a) => /downloaded/i.test(a.appStatus)); ev.appStatusClaimsDownloadedAfterBrowserCancelled = appSaysDownloaded;
@@ -278,10 +288,9 @@ async function step5(rig, pw, runDir) {
 
 // ------------------------------------------------------------------------------------------------ step 6
 async function step6(rig, pw, runDir, repeats = 5) {
-  const baseline = new Set(C.listProcs('chrome').map((p) => p.pid));
   const cr = await C.launchChromium({ pw, observerPort: rig.so.port, spki: rig.cert.spki, runDir, label: 'revoke', bg: false });
   const ctx = await cr.browser.newContext(); const track = C.trackRequests(ctx, `${rig.origin}/`); const page = await ctx.newPage(); const P = C.createPwDriver(page);
-  const m = markRig(rig, track); const rows = [];
+  const m = markRig(rig, track); const rows = []; const rs0 = { ...rig.rpc.state };
   try {
     await C.openApp(P, rig.origin);
     for (let i = 0; i < repeats; i++) {
@@ -299,8 +308,8 @@ async function step6(rig, pw, runDir, repeats = 5) {
     rig.rpc.state.delayMs = 0;
     // after all rounds: quiet period, then count
     const rxEnd = rig.rpc.state.received; await sleep(3000);
-    const snap = await snapshot([page], track, baseline); const u = unauthorizedSince(rig, track, m, { rpcAllowed: true }); await ctx.close().catch(() => {}); await cr.close(); finalizeUnauth(u, cr.netlogPath, rig);
-    const ev = { rounds: rows, requestsAfterQuiet3s: rig.rpc.state.received - rxEnd, rpcServerInflightAtEnd: rig.rpc.state.received - rig.rpc.state.answered - rig.rpc.state.aborted, heapBytes: snap.heapBytes, pendingAtEnd: snap.pendingPageRequests, unauthorizedBeyondConsentedRpc: u,
+    const snap = await snapshot([page], track, [cr.work]); const u = unauthorizedSince(rig, track, m, { rpcAllowed: true }); await ctx.close().catch(() => {}); await cr.close(); finalizeUnauth(u, cr.netlogPath, rig);
+    const ev = { rounds: rows, requestsAfterQuiet3s: rig.rpc.state.received - rxEnd, rpcServerInflightAtEnd: (rig.rpc.state.received - rs0.received) - (rig.rpc.state.answered - rs0.answered) - (rig.rpc.state.aborted - rs0.aborted), heapBytes: snap.heapBytes, pendingAtEnd: snap.pendingPageRequests, unauthorizedBeyondConsentedRpc: u,
       note: 'the server answer for each revoked request is still sent (the harness cannot recall it); the check is that the app shows no result from it and issues no further request' };
     const bad = rows.some((r) => !r.requestWasInFlightAtRevoke || r.newRequestsAfterRevoke || r.newConnectionsAfterRevoke || r.requestsThisRound !== 1 || r.connectedShownAfterDiscard) || ev.requestsAfterQuiet3s || u.count || snap.pendingPageRequests;
     return R(bad ? 'FAIL' : 'PASS', ev, bad ? 'a result was shown after revocation, or a request/connection followed it' : `${rows.length} revocations during an in-flight RPC: answer discarded (no Connected shown), 0 further requests or connections`);
@@ -316,27 +325,31 @@ async function step7(runDir, artifact, cycles) {
   const launch = TB.launchBrowser ?? TB.launchTorBrowser; if (!launch) return R('BLOCKED', {}, 'lib/tor-browser.mjs exports neither launchBrowser nor launchTorBrowser');
   const install = TB.resolveInstall({ tbDir, geckodriver: gd }); const onion = U.syntheticOnion(0x41);
   const st = await startStaticServer({ root: artifact }); const so = await startSocksObserver({ allow: { [`${onion}:80`]: { port: st.port } } });
-  const marker = 'firefox.real'; const baseline = new Set(C.listProcs(marker).map((p) => p.pid)); const rows = [];
+  const rows = []; const kind = (p) => (/geckodriver/.test(p.args.split(' ')[0] ?? '') || /geckodriver --port/.test(p.args) ? 'geckodriver' : /(^|\/)strace /.test(p.args) ? 'strace' : /-contentproc/.test(p.args) ? 'firefox-content' : 'firefox-main');
   try {
     for (let i = 0; i < cycles; i++) {
-      const t0 = Date.now(); const m = so.records.length; let b; let row = { i };
+      const t0 = Date.now(); const m = so.records.length; let b; let row = { i }; const markers = [path.join(runDir, `tbc${i}-`)];
       try {
-        b = await launch({ kind: 'tor-browser', install, level: null, socksPort: so.port, runDir, label: `tbc${i}` }); row.launchMs = Date.now() - t0;
+        b = await launch({ kind: 'tor-browser', install, level: null, socksPort: so.port, runDir, label: `tbc${i}` }); row.launchMs = Date.now() - t0; markers.push(`--port ${b.ports.geckodriver} `);
         const t1 = Date.now(); await b.wd.url(`http://${onion}/`);
         for (let k = 0; k < 120; k++) { if (await b.wd.execute(`return !!document.querySelector('nav button')`).catch(() => false)) break; await sleep(250); }
         row.loadMs = Date.now() - t1; row.navRendered = await b.wd.execute(`return document.querySelectorAll('nav button').length`);
-        row.procsWhileOpen = C.listProcs(marker).filter((p) => !baseline.has(p.pid)).length;
+        row.procsWhileOpen = C.listProcsTree(markers).length;
       } catch (e) { row.error = trunc(e.message, 200); }
       const t2 = Date.now(); if (b) await b.close().catch(() => {}); row.quitMs = Date.now() - t2;
-      const gone = await C.waitProcsGone(marker, baseline, 15000); row.leftoverAfterQuit = gone.leftover.length; row.settleMs = gone.settleMs;
+      const gone = await C.waitTreeGone(markers, 15000); row.leftoverAfterQuit = gone.leftover.length; row.settleMs = gone.settleMs;
+      row.leftoverKinds = gone.leftover.reduce((a, p) => { const k = kind(p); a[k] = (a[k] ?? 0) + 1; return a; }, {});
+      for (const p of gone.leftover) { try { process.kill(p.pid, 'SIGKILL'); } catch { /* already gone */ } } // reap so cycles stay independent (after being counted)
       const recs = so.records.slice(m); row.appViolations = recs.filter((r) => U.appViolation(r, onion)).length; row.browserInternal = recs.filter((r) => U.classifySocks(r, [onion]) === 'browser-internal').map((r) => `${r.host}:${r.port}`);
       row.wallMs = Date.now() - t0; rows.push(row); console.error(`    tor cycle ${i + 1}/${cycles} nav=${row.navRendered} err=${row.error ?? '-'}`);
     }
   } finally { await so.close(); await st.close(); }
-  const ev = { cycles: rows.length, launchMs: C.summarize(rows.map((r) => r.launchMs)), loadMs: C.summarize(rows.map((r) => r.loadMs)), quitMs: C.summarize(rows.map((r) => r.quitMs)), errors: rows.filter((r) => r.error).map((r) => r.error), leftoverProcessesTotal: rows.reduce((a, r) => a + (r.leftoverAfterQuit ?? 0), 0), appViolationsTotal: rows.reduce((a, r) => a + (r.appViolations ?? 0), 0), browserInternalHosts: [...new Set(rows.flatMap((r) => r.browserInternal))], perCycle: rows,
+  const ev = { cycles: rows.length, launchMs: C.summarize(rows.map((r) => r.launchMs)), loadMs: C.summarize(rows.map((r) => r.loadMs)), quitMs: C.summarize(rows.map((r) => r.quitMs)), errors: rows.filter((r) => r.error).map((r) => r.error), leftoverProcessesTotal: rows.reduce((a, r) => a + (r.leftoverAfterQuit ?? 0), 0), leftoverKindsTotal: rows.reduce((a, r) => { for (const [k, v] of Object.entries(r.leftoverKinds ?? {})) a[k] = (a[k] ?? 0) + v; return a; }, {}), appViolationsTotal: rows.reduce((a, r) => a + (r.appViolations ?? 0), 0), browserInternalHosts: [...new Set(rows.flatMap((r) => r.browserInternal))], perCycle: rows,
     note: 'Tor Browser default security level, observer stands in for the Tor network; a Tor-network result is not claimed' };
-  const bad = ev.errors.length || ev.leftoverProcessesTotal || ev.appViolationsTotal || rows.some((r) => r.navRendered !== 9);
-  return R(bad ? 'FAIL' : 'PASS', ev, bad ? 'launch error, wrong render, leftover process or app violation' : `${rows.length} Tor Browser launch/quit cycles: app rendered every time, 0 leftover processes, 0 app-origin violations`);
+  const k = ev.leftoverKindsTotal; const browserLeft = (k['firefox-main'] ?? 0) + (k['firefox-content'] ?? 0); ev.browserProcessesLeftover = browserLeft; ev.orphanedGeckodriverProcesses = k.geckodriver ?? 0;
+  ev.harnessFinding = ev.orphanedGeckodriverProcesses ? 'lib/tor-browser.mjs close() sends SIGTERM to the strace wrapper only; geckodriver (its traced child) survives as an orphan (ppid 1) after every cycle. This is test plumbing, not Tor Browser or the app; the orphans were reaped by this step after being counted.' : null;
+  const bad = ev.errors.length || browserLeft || ev.appViolationsTotal || rows.some((r) => r.navRendered !== 9);
+  return R(bad ? 'FAIL' : 'PASS', ev, bad ? 'launch error, wrong render, leftover browser process or app violation' : `${rows.length} Tor Browser launch/quit cycles: app rendered every time, 0 leftover browser processes, 0 app-origin violations${ev.orphanedGeckodriverProcesses ? `; HARNESS FINDING: ${ev.orphanedGeckodriverProcesses} orphaned geckodriver processes (lib/tor-browser.mjs close)` : ''}`);
 }
 
 // ------------------------------------------------------------------------------------------------ main

@@ -23,12 +23,13 @@ const AUTOMATION = [
   /^extensions\.pictureinpicture\./, /^termsofuse\.|^browser\.termsofuse\./, /^idle\.lastDailyNotification$/, /^captchadetection\./,
 ];
 // Tor Browser security-level managed prefs (SecurityLevel.sys.mjs): the level itself, JS/WASM/JIT, SVG/MathML, media, fonts, NoScript.
-const TB_LEVEL = [/^browser\.security_level\./, /^javascript\.(enabled|options\.)/, /^(svg|mathml)\.disabled$/, /^media\.(webaudio\.enabled|mp3\.enabled)$/, /^gfx\.font_rendering\.graphite\.enabled$/, /^noscript\./];
+const TB_LEVEL = [/^browser\.security_level\./, /^javascript\.(enabled|options\.)/, /^(svg|mathml)\.disabled$/, /^media\.(webaudio\.enabled|mp3\.enabled)$/, /^gfx\.font_rendering\.(graphite|opentype_svg)\.enabled$/, /^noscript\./];
 const BOOKKEEPING = [
   /(^|\.)(last[A-Za-z]*|migrat[A-Za-z]*|first[Rr]un[A-Za-z]*|didForceSize|was_ever_enabled|ever_enabled(_pbm)?|pending|[Vv]ersion|storeID|profileId|databaseSchema|signatureCheckpoint|cachedClientID|cachedProfileGroupID|cachedUsageProfile\w*|lastEpoch|state|uuids|activeThemeID|persistedActions|couldRestoreSession\.count|handlerService\.defaultHandlersVersion)(\.|$)/,
   /^extensions\.(webextensions\.(ExtensionStorageIDB|uuids)|pendingOperations|installDistroAddons|colorway|blocklist\.pingCountVersion|getAddons)/,
   /^(distribution|doh-rollout|pdfjs|basebrowser|torbrowser|gecko\.handlerService)\./, /^browser\.(uiCustomization|proton|pagethumbnails|webapps|download\.viewableInternally)/,
-  /\bhas(Migrated|UserInteracted)\w*/, /^privacy\.sanitize\.pending$/, /^app\.update\.lastUpdateTime\./, /^browser\.urlbar\.(quicksuggest|placeholderName)/,
+  /\bhas(Migrated|UserInteracted)\w*/, /^privacy\.clearOnShutdown_v2\./, // written by Tor Browser's own graceful restart (appears only after the security-level restart), direction = clear more
+   /^privacy\.sanitize\.pending$/, /^app\.update\.lastUpdateTime\./, /^browser\.urlbar\.(quicksuggest|placeholderName)/,
   /^intl\.language_notification\.shown$/, /^sidebar\./, /^toolkit\.profiles\./, /^idle\./, /^media\.gmp\.storage/, /^network\.cookie\.(CHIPS|validation)/, /^dom\.security\.https_only_mode_ever_enabled/,
 ];
 // Security / permission / privacy / fingerprinting / JavaScript / NoScript relevant (checked after the automation and level lists).

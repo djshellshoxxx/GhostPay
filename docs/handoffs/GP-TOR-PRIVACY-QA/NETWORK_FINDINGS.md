@@ -28,4 +28,38 @@ service or I2P router). This lane records them and edits none of them.
 | NF-3 | Info | No SRI on same-origin module/style tags (`crossorigin` only). Same-origin assets on one static host; SRI would not add protection against the host itself. | same |
 | NF-4 | Info | No `wasm-unsafe-eval`: WebAssembly cannot compile under this CSP in Chromium or Gecko. Relevant to Tor Browser Safer (WASM off) only if a feature needs WASM. | same |
 
-Further findings from the native runs, fuzz campaigns and independent review are appended below as they are verified.
+
+## Independent review findings (Milestone I)
+
+This is an AI-assisted review, not a professional audit or certification. Four Opus lenses ran: network and consent, browser
+boundary, storage and recovery, and disclosures and evidence. Each finding then went to two or three independent skeptics,
+who were told to refute it. 25 findings were raised: 17 confirmed and 8 rejected. Severity is the skeptics' consensus. "Lean
+reachable" means the path runs in the shipped lean Pages artifact. That artifact has no deployment manifest, so Scan, Pay and
+Sweep stop before any network request. The app source matches main: all findings except QA-EVID-* are pinned to main `b40f2eca`
+(unchanged at `e0ddf759`). This lane edits none of these runtime files. Each row names a suggested owner and acceptance test.
+
+| ID | Sev | Lean reachable | Finding | Location | Route to | Acceptance test |
+|---|---|---|---|---|---|---|
+| STOR-TOR-VAULT-01 | Medium | Yes | A vault kept only in browser storage counts as a "verified" backup (`verified = external === 'verified' \|\| vaultStored`). That opens BackupGate and hides the no-backup banner. The idle lock then disposes the keys because `loadedKeysRecoverable()` is true, and the beforeunload guard goes away. Tor Browser is always in private browsing, and private windows behave the same: closing the browser or New Identity discards IndexedDB, leaving no copy of the seller keys for invoices already issued. A skeptic reproduced it in Tor Browser 16.0.4. The project's own docs say a browser vault is not a backup. | `apps/web/src/lib/session.ts:169-170`, `keyVault.ts` `loadedKeysRecoverable`, `AppShell.tsx` `finishLock` | Session/vault core. Present unchanged on #886 head `765eb16a` (session.ts:187-188). Idle-lock policy is C03 (#914 `appLock.ts`). | After `saveEncryptedVault` with no export, `getSessionBackup().verified === false` and BackupGate still gates. With only a vault, the idle lock suspends and does not `clearSession()`. |
+| NET-01 | Low | No | A scan that is already starting can open the second RPC (`eth_chainId`, up to 3 sends) after another tab turned it off or set a required local proxy. The route guard is attached only after `getSecondaryRpc` resolves, and that call uses the stale React closure. | `apps/web/src/views/Scan.tsx:251-257` (main); #886 head `Scan.tsx:292-298` | C01 scanner (#886) | Change the setting during the primary open; `createRpc` is never called with the second URL; the scan ends `routeChanged`. |
+| NET-02 | Low | No | The Settings-RPC scan route reuses the cached app client. Its built-in retries (reconnect `eth_chainId` plus the retried call) are not checked against a route revoked during back-off. | `apps/web/src/lib/scanPrivacy.ts:797-798` (main); #886 `:895-896` | C01 scanner (#886) | Counting transport; revoke on the first failing send; 0 sends after revocation. |
+| NET-03 | Low | No | Cancel or idle lock during payment verification: receipt and transaction lookups for the matched payment can still go to the second provider. #886 wraps the second client with `withSignal` (`scanClient.ts:214`), which may close this; the owner should confirm with the test. | `apps/web/src/lib/scanClient.ts:528` (main) | C01 scanner (#886) | Abort while the primary receipt is pending; the secondary receives 0 requests after the abort. |
+| PRIV-DOC-01 | Low | Doc linked from the Pages banner | `docs/pages/README.md:50` says a required private path with "Tor Browser" blocks the scan when that path is missing. The page cannot detect Tor; `planScan` returns ready with `useSecondary=true`. `tor-rpc-compatibility.md:26` already records this discrepancy. | `docs/pages/README.md:50` | Pages docs owner (coordinator) | Doc assertion; `planScan(tor-browser, requireProxy)` pinned ready with `useSecondary=true`. This lane's `scanPrivacy.torqa.test.ts` already pins the code side. |
+| BSB-01 | Low | Text ships; sweep is gated | The privacy matrix says the direct-sweep record is tab-scoped sessionStorage. Since `9646cb3c` it is persistent localStorage. | `apps/web/privacy.html:93` | Privacy-page owner (coordinator); sweep journal is C12 | Test that the "Sweep, direct" row names localStorage. |
+| BSB-03 | Low | No | The signed-invoice-link textarea on the receipt panel leaves spellcheck on. A cloud spellchecker could receive the invoice key. | `apps/web/src/components/ReceiptPanel.tsx:285` | C01/C10 receipt panel (#886) | Render test: `spellcheck="false"`. |
+| PRIV-UI-03 | Low | Yes | The privacy page does not say that other GitHub Pages sites of the same account share this origin's storage. | `apps/web/privacy.html:106`, `scripts/pages/build-pages.sh` | Pages build owner (coordinator) | `verify-pages-site.mjs` requires the shared-origin warning when the origin is shared. |
+| BSB-04 | Info | Yes | No JS frame guard: the Pages artifact can be framed (meta CSP cannot set `frame-ancestors`). Low impact today: no manifest, and the wallet origin gate refuses. | `apps/web/src/AppShell.tsx:435` | Pages hosting owner (decision) | Framed load shows an "open directly" notice. |
+| BSB-05 | Info | Yes | A camera permission granted for QR import applies to every Pages site of the account. This is not disclosed. | `packages/qr-exchange/src/camera.ts:125` | QR input owner (#890) | Banner or camera hint mentions the shared origin. |
+| TORQA-1 | Low | No | `requireApproval` with a throwing `assertCurrent` getter throws an untyped error rather than the typed cancellation. It still fails closed. | `apps/web/src/lib/walletDisclosure.ts:69` | #894 (edits `walletDisclosure.ts`, not `requireApproval`) | `requireApproval(Object.defineProperty({}, 'assertCurrent', { get() { throw new Error('x') } }))` throws the typed cancel. This lane's `walletDisclosure.torqa.test.ts` holds it as `it.fails`. |
+
+Lane-evidence findings QA-EVID-01, -02, -03, -05, -06, -07 and -08 concern this lane's own harness and ledger. They were fixed in this
+PR; see TEST_RESULTS.md.
+
+Rejected after skeptic votes, with the reason in brief:
+- NET-04 and PRIV-UI-01 (the "hides your IP" wording): the rendered panel states the condition next to it.
+- BSB-02 ("open the approved site"): the published workflow sets the Pages origin, so the notice does not show there.
+- BSB-06 (`wss:` in connect-src): no security value; consent gates egress.
+- PRIV-UI-02: the user is told the truth where they choose the option.
+- PRIV-UI-04: the wallet row is accurate and the build discloses it elsewhere.
+- QA-EVID-04: the controls are labelled.
+- QA-EVID-09: the fuzz report records its seeds and scale.

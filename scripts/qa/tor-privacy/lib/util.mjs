@@ -61,3 +61,9 @@ export const trunc = (s, n = 300) => (String(s).length > n ? `${String(s).slice(
  * Safe Browsing, captive portal, push, remote settings) is recognised by DESTINATION only. Anything else fails closed.
  */
 export const FIREFOX_INTERNAL_HOSTS = /(^|\.)(mozilla\.(com|org|net)|mozaws\.net|mozgcp\.net|firefox\.com|googleapis\.com|google\.com|gstatic\.com|digicert\.com|cloudflare-dns\.com|mozilla-ohttp\.fastly-edge\.com)$/;
+
+/**
+ * Key used to compare a strace finding with the idle-browser baseline: kind, port and (for IPv4) the /16 network, because CDN
+ * addresses such as Fastly's rotate between launches while the browser-internal behaviour stays the same.
+ */
+export const straceBaselineKey = (f) => `${f.kind}|${f.port}|${/^\d+\.\d+\./.test(f.ip) ? f.ip.split('.').slice(0, 2).join('.') : f.ip}`;

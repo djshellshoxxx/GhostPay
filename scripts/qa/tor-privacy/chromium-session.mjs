@@ -2,7 +2,7 @@
 // Chromium socket-level qualification session (Milestone C/E). TEST HARNESS ONLY: results are Chromium results, never Tor
 // Browser results. Chromium (Playwright) is routed through the test-only SOCKS5 observer (Chromium resolves names remotely
 // for socks5), the whole process tree runs under `strace -f` (connect/sendto/sendmsg/sendmmsg) and the scripted session
-// mirrors lib/cases.mjs. See README "Chromium session" for the documented test plumbing.
+// mirrors lib/cases.mjs. The documented test plumbing is in the header of lib/chromium-driver.mjs and in report.json (plumbing).
 //
 //   node scripts/qa/tor-privacy/chromium-session.mjs [--artifact DIR] [--full-artifact DIR] [--out DIR] [--only lean|full|nobg]
 // env: TORQA_ARTIFACT (lean), TORQA_FULL_ARTIFACT, TORQA_RUNS_DIR, TORQA_PLAYWRIGHT, TORQA_CHROMIUM_EXE
@@ -28,7 +28,6 @@ export async function runOne({ name, artifact, bg, lean, runDir, pw, log = conso
   const originHP = `localhost:${st.port}`; const origin = `http://${originHP}`;
   const allow = { [originHP]: { port: st.port }, [`${C.RPC_HOST}:443`]: { port: rpc.port }, 'rpc2.torqa-synthetic.example:443': { port: rpc2.port } };
   const so = await startSocksObserver({ allow });
-  const baselinePids = new Set(C.listProcs('chrome').map((p) => p.pid));
   const t0 = Date.now();
   const cr = await C.launchChromium({ pw, observerPort: so.port, spki: cert.spki, runDir: dir, label: 'main', strace: true, bg });
   const ctx = await cr.browser.newContext({ acceptDownloads: true });
@@ -164,7 +163,7 @@ export async function runOne({ name, artifact, bg, lean, runDir, pw, log = conso
   });
   await sleep(1500);
   await ctx.close(); await cr.close();
-  const gone = await C.waitProcsGone('chrome', baselinePids);
+  const gone = await C.waitTreeGone([cr.work]);
 
   // ------------------------------------------------------------- network judgement
   let strace = { available: fs.existsSync(cr.stracePath) };

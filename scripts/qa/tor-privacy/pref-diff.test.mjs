@@ -57,3 +57,8 @@ test('a security pref the harness restored but the browser set again is browser-
   assert.deepEqual(d.securityResidual.map((r) => r.name), ['security.fileuri.strict_origin_policy']);
   assert.equal(classifyPref(e('privacy.bounceTrackingProtection.hasMigratedUserActivationData', true, false)), 'bookkeeping');
 });
+test('Safer/Safest level-managed and restart-written prefs are not security residue', () => {
+  assert.equal(classifyPref(e('gfx.font_rendering.opentype_svg.enabled', false, true), { kind: 'tor-browser' }), 'tb-security-level');
+  assert.equal(classifyPref(e('privacy.clearOnShutdown_v2.formdata', true, false), { kind: 'tor-browser' }), 'bookkeeping');
+  assert.equal(classifyPref(e('privacy.resistFingerprinting', false, true), { kind: 'tor-browser' }), 'security'); // never excused
+});

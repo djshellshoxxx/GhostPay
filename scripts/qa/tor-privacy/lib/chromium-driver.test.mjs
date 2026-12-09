@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { median, percentile, summarize, slope, classifyObserverRecords, parseNetLogRequests, classifyNetLog, hostPort, parsePs, straceWrapperScript, offOriginRequests, BG_NETWORK_ARGS } from './chromium-driver.mjs';
+import { median, percentile, summarize, slope, classifyObserverRecords, parseNetLogRequests, classifyNetLog, hostPort, parsePs, descendantsOf, straceWrapperScript, offOriginRequests, BG_NETWORK_ARGS } from './chromium-driver.mjs';
 import { parseStrace, classifyDestinations } from './strace-parser.mjs';
 
 test('median/percentile/summarize handle empty, odd, even and non-finite input', () => {
@@ -41,6 +41,13 @@ test('classifyNetLog strips query strings from reported URLs', () => {
 test('parsePs filters by marker and parses numeric columns', () => {
   const t = '  100     1   50  2048 /opt/pw/chrome --type=renderer\n  101   100    5   100 sleep 1\n garbage\n  102   100    7  4096 /opt/pw/chrome --type=gpu --x';
   const p = parsePs(t, 'pw/chrome'); assert.deepEqual(p.map((x) => x.pid), [100, 102]); assert.equal(p[0].rssKb, 2048); assert.equal(parsePs(t, '').length, 3);
+});
+test('descendantsOf picks marker matches and their whole subtree, not unrelated browsers', () => {
+  const ps = [{ pid: 1, ppid: 0, args: 'init' }, { pid: 10, ppid: 1, args: 'chrome --log-net-log=/run/a/netlog.json' }, { pid: 11, ppid: 10, args: 'chrome --type=zygote' }, { pid: 12, ppid: 11, args: 'chrome --type=renderer' },
+    { pid: 20, ppid: 1, args: 'chrome --log-net-log=/run/b/netlog.json' }, { pid: 21, ppid: 20, args: 'chrome --type=gpu' }, { pid: 30, ppid: 1, args: 'geckodriver --port 4444 --binary x' }];
+  assert.deepEqual(descendantsOf(ps, ['/run/a/']).map((p) => p.pid), [10, 11, 12]);
+  assert.deepEqual(descendantsOf(ps, ['/run/a/', '--port 4444 ']).map((p) => p.pid), [10, 11, 12, 30]);
+  assert.deepEqual(descendantsOf(ps, ['/nope']), []);
 });
 test('straceWrapperScript traces only network syscalls with no payload and quotes the executable', () => {
   const s = straceWrapperScript("/opt/it's/chrome");

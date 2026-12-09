@@ -56,6 +56,7 @@ async function createInvoice(ctx, description = 'Torqa synthetic service') {
   return P.value('Link');
 }
 
+/** The lean build has 9 nav buttons; the full build has more. A full-profile run records the count instead of expecting 9. */
 export async function caseLoad(ctx) {
   const m = mark(ctx); const pages = {};
   for (const p of ['/', '/index.html', '/help.html', '/privacy.html']) {
@@ -67,7 +68,8 @@ export async function caseLoad(ctx) {
   const d = since(ctx, m);
   const notOk = d.staticReqs.filter((r) => r.status !== 200);
   const ev = { pages, staticStatuses: d.staticReqs.map((r) => `${r.method} ${r.path} ${r.status}`), navButtons: pages['/'].nav };
-  if (pages['/'].nav !== LEAN_NAV.length) return fail(ev, `expected ${LEAN_NAV.length} nav buttons, saw ${pages['/'].nav}`);
+  if (ctx.artifactProfile === 'full') ev.fullProfileNavButtons = `${pages['/'].nav} (lean build: ${LEAN_NAV.length})`;
+  if (ctx.artifactProfile !== 'full' && pages['/'].nav !== LEAN_NAV.length) return fail(ev, `expected ${LEAN_NAV.length} nav buttons, saw ${pages['/'].nav}`);
   if (notOk.length) return fail(ev, `non-200 static responses: ${notOk.map((r) => r.path).join(', ')}`);
   return pass(ev, `secureContext=${pages['/'].secure} subtle=${pages['/'].subtle} wasm=${pages['/'].wasm}`);
 }
@@ -180,6 +182,7 @@ export async function caseBackup(ctx) {
   await P.click('Verify backup');
   await waitStatus(ctx, ['Backup verified'], 120000);
   ev.verifiedInApp = true; ev.appSocksViolations = since(ctx, m).appViolations.map(brief);
+  ctx.state.verifiedPageAlive = true; // TB-IDLE continues in this page
   if (!env || !env.hasCiphertext || env.kdf !== 'scrypt' || leaksPass || hexKeys) return fail(ev, 'downloaded backup is not a well-formed ciphertext envelope');
   if (ev.appSocksViolations.length) return fail(ev, 'off-origin app connection during backup');
   return pass(ev, 'encrypted keystore (scrypt/AES-GCM envelope) downloaded and verified in-app; passphrase and keys absent from file');
@@ -400,31 +403,39 @@ export async function caseQrImage(ctx) {
   const { P, wd } = ctx; const m = mark(ctx);
   if (!ctx.state.qrPng) return blocked('no QR PNG from TB-QR-DECODE');
   await openApp(ctx); await P.nav('Pay'); await openScanPanel(ctx);
-  const MSGS = ['No QR code was found in that image.', 'That image could not be opened.', 'That file is not a supported image.', 'That image is larger than 10 MiB.'];
+  // the app's own strings: camera.file.* (image problems) and camera.status.* (decoded text delivered / refused)
+  const MSGS = ['No QR code was found in that image.', 'That image could not be opened.', 'That file is not a supported image.', 'That image is larger than 10 MiB.', 'QR text accepted.', 'That QR text was not accepted.', 'That QR text could not be used.'];
   await P.attach('Read a QR from an image', ctx.state.qrPng, { exact: false });
   let outcome = null; const end = Date.now() + 30000;
   while (Date.now() < end && !outcome) {
     await P.sleep(500);
     const t = await P.mainText();
-    if (/Review payment/.test(t)) outcome = { kind: 'opened-review' };
-    else { const hit = MSGS.find((x) => t.includes(x)); if (hit) outcome = { kind: 'app-message', message: hit }; }
+    const hit = MSGS.find((x) => t.includes(x));
+    if (/Review payment/.test(t)) outcome = { kind: 'opened-review', message: hit ?? null };
+    else if (hit) outcome = { kind: hit === 'QR text accepted.' ? 'accepted' : 'app-message', message: hit };
   }
+  const regions = await P.run(`return [...document.querySelectorAll('main [role=status],main [role=alert],main .notice')].map(n=>norm(n.textContent)).filter(Boolean).map(t=>t.slice(0,200))`);
   const canvasProbe = await wd.execute(`try{const c=document.createElement('canvas');c.width=c.height=8;const x=c.getContext('2d');x.fillStyle='#000';x.fillRect(0,0,8,8);const d=x.getImageData(0,0,8,8).data;return {allZeroOrWhite:[...d].every(v=>v===0||v===255), sample:[...d.slice(0,8)]}}catch(e){return {error:String(e.message).slice(0,120)}}`);
   const text = await P.mainText();
-  const ev = { outcome: outcome ?? { kind: 'no-result-within-30s' }, appMessageVerbatim: outcome?.message ?? null, mainTextExcerpt: trunc(text, 240), canvasGetImageDataProbe: canvasProbe, appSocksViolations: since(ctx, m).appViolations.map(brief), note: 'Tor Browser canvas fingerprinting protection (RFP) is NOT altered by the harness; a FAIL is a compatibility finding' };
-  if (outcome?.kind === 'opened-review') return pass(ev, 'the QR image was read by the app and the review view opened');
-  return fail(ev, outcome ? `app reported: "${outcome.message}"` : 'the app produced no result for the QR image within 30 s');
+  const ev = { imageFile: path.basename(ctx.state.qrPng), outcome: outcome ?? { kind: 'no-result-within-30s' }, appMessageVerbatim: outcome?.message ?? null, statusRegionsAtEnd: regions, mainTextExcerpt: trunc(text, 240), canvasGetImageDataProbe: canvasProbe, appSocksViolations: since(ctx, m).appViolations.map(brief), note: 'Tor Browser canvas fingerprinting protection (RFP) is NOT altered by the harness; a FAIL is a compatibility finding' };
+  if (outcome?.message === 'That QR text was not accepted.' && !ctx.base.startsWith('https://')) return { status: 'NOT APPLICABLE', evidence: ev, reason: 'the image was decoded and its text delivered, but the app refuses invoice links that are not HTTPS at its own host ("Use an exact GhostPay v1 fragment or an HTTPS invoice link"); acceptance cannot be shown on an http origin (app safeguard, not a browser result)' };
+  if (outcome?.kind === 'opened-review' || outcome?.kind === 'accepted') return pass(ev, `the QR image was read by the app ("${outcome.message ?? 'review view opened'}")`);
+  return fail(ev, outcome ? `app reported: "${outcome.message}"` : `the app produced none of its result messages within 30 s (status regions: ${regions.join(' | ') || 'none'})`);
 }
 
-/** TB-IDLE: the idle lock minimum is 1 minute (settings.ts accepts 1..240): configure 1, verify a keystore copy, stay idle, expect the wipe. */
+/**
+ * TB-IDLE: the idle lock minimum is 1 minute (settings.ts accepts 1..240). Runs right after TB-BACKUP, in the same page, whose
+ * keys now have a downloaded and in-app verified keystore (a copy survives, so the idle lock may wipe). Sets 1 minute, gives no
+ * input, expects the wipe, then restores the default 15 so later cases are not locked mid-flow. (A second keystore download
+ * in one Tor Browser session at Safer produces no new file, so the case does not re-download.)
+ */
 export async function caseIdle(ctx) {
-  const { P, wd } = ctx;
-  await openApp(ctx); await P.nav('Settings');
+  const { P } = ctx;
+  if (!ctx.state.verifiedPageAlive) return blocked('no page with verified-backup keys from TB-BACKUP');
+  await P.nav('Settings');
   const label = 'Idle lock after minutes';
   await P.fill(label, '1', { exact: false }); await P.click('Save settings'); await P.sleep(600);
   const saved = await P.value(label, false);
-  const b = await caseBackup(ctx); // fresh keys + downloaded keystore verified in-app => a copy survives, so the idle lock may wipe
-  if (b.status !== 'PASS') return blocked(`could not prepare verified keys for the idle test: ${b.reason}`, { backup: b.status });
   const t0 = Date.now(); const m = mark(ctx);
   // no input events from here on; WebDriver script reads are not user activity
   let wiped = null;
@@ -435,9 +446,12 @@ export async function caseIdle(ctx) {
     else if (/Seller keys wiped from memory and local tags locked after inactivity/.test(t)) wiped = 'live-region';
   }
   const elapsed = Math.round((Date.now() - t0) / 1000);
+  await P.nav('Seller keys'); // the full build stays on the Settings view after the wipe; the key state is judged where the keys live
   const keysGone = await P.run(`return !!btn('Generate new keys',true) && ![...document.querySelectorAll('code')].some(c=>/^st:eth:0x/.test(c.textContent))`);
   const d = since(ctx, m);
   const ev = { configuredMinutes: saved, appMinimumMinutes: 1, waitedSeconds: elapsed, wipeSignal: wiped, keysGoneFromView: keysGone, requestsWhileIdle: { app: d.app.map(brief), static: d.staticReqs.length }, notice: trunc((await P.text()).match(/Seller keys were wiped[^.]*\./)?.[0] ?? '', 200) };
+  ctx.state.verifiedPageAlive = false;
+  try { await P.nav('Settings'); await P.fill(label, '15', { exact: false }); await P.click('Save settings'); ev.lockRestoredTo15 = true; } catch { ev.lockRestoredTo15 = false; }
   if (!wiped) return fail(ev, 'no wipe signal within 150 s although the idle lock was set to 1 minute with a verified backup');
   if (!keysGone) return fail(ev, 'wipe notice shown but keys still displayed');
   if (d.appViolations.length) return fail(ev, 'off-origin connection while idle');
