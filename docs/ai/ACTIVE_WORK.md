@@ -1,3 +1,19 @@
+# GP-FHE-FINAL: P13 external FHE research, donor qualification, real TFHE arithmetic and completion matrix — 2026-12-09
+
+Worker: Claude Code session `session_01KtKj8iCVbnyARX3qqCgTwg` (lead plus workflow subagents). Branch `nodata/eager-maxwell-ysloxr`;
+base `origin/main` `1366f40c` (#915). Owned paths (all new or additive): `packages/confidential-amounts/native/tfhe-arith/**`
+(standalone Rust qualification crate, not an npm workspace, not shipped), `docs/future/modules/P13-confidential-amounts/research-20261209/**`,
+`docs/future/modules/P13-confidential-amounts/evidence/tfhe-arith-20261209*`, `docs/handoffs/P13_FHE_FINAL_20261209.md`,
+additive rows in `THIRD_PARTY.md` sections 4/5 only, and this entry. Not owned, not edited: `packages/confidential-amounts/src/**`,
+`qualification/*.mjs`, `package.json`, `DEVIATIONS.md`, `manifest/**`, contracts, `apps/**`, workflows, and every path claimed by
+open PRs #901 (P13-CV), #902 (SDK boundaries), #922 (audit fixes), #936 (TFHE soak), #866 (D1-D8), #882, #872/#442.
+Acceptance: external research over at least 25 verified repositories with at least 10 detailed and executed where feasible
+(exact SHAs, licences, observed test results); native tfhe-rs (pinned to the WASM version GhostPay bundles) differential
+qualification of the CT-1 router and ERC-7984 settlement arithmetic against an independent oracle, with recorded case counts
+and negatives; requirement-by-requirement P13 completion matrix computed from explicit inventories; findings recorded, not
+silently fixed in another worker's paths. P13 stays dormant, settlement disabled, testnet only; no contract, dependency (npm),
+workflow or activation change; integration lease not taken; no merge to main.
+
 # GP-P13-CV confidential settlement verification (P13) — 2026-12-09
 
 Worker: Claude Code feature lead, run `GP-P13-CV`, session `nodata/ecstatic-edison-63nu1t` (coordinator model `claude-opus-5-5`; subagent models are recorded per run in the mission ledger). Branch `nodata/ecstatic-edison-63nu1t` (one branch, one draft tracking PR; no extra branches). Base main `ed1f19d13cb45c31cc42dff7f79a1c326bfa1cb3`.

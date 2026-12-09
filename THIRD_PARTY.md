@@ -848,6 +848,7 @@ Reachable only through `devDependencies`. None of these is shipped in `apps/web/
 | Bitshala `silent-pay` (JS/TS BIP-352) | not checked here | Named in `docs/MULTICHAIN_SPEC.md` as a differential-test reference only | **Not installed and not used** (`packages/btc-silent-payments/DEVIATIONS.md`). Its authors describe it as experimental. Do not add it as a dependency without a register entry. |
 | `bitcoin/bips` | see above | Source of test vectors | Data only. |
 | ERC-5564 / ERC-6538 / EIP-2612 / EIP-712 / EIP-1167 / ERC-4337 text | CC0 | Specifications implemented or referenced | No code taken, except the CC0 announcer above. |
+| Zama `tfhe` (tfhe-rs) =1.5.3 crate with `tfhe-zk-pok` =0.8.0 (crates.io, `Cargo.lock` in the crate; 107-crate closure) | BSD-3-Clause-Clear (crate `LICENSE`, SHA-256 `5ac91e74…d1ab`): grants **no patent rights**; Zama states commercial use of its FHE technology needs a patent licence | Qualification-only Rust crate `packages/confidential-amounts/native/tfhe-arith` runs CT-1 router and ERC-7984 settlement arithmetic on real TFHE ciphertexts against an independent oracle (GP-FHE-FINAL, 2026-12-09) | Not an npm workspace, not built by CI, never shipped or imported. Same library version as the WASM already bundled by `@fhevm/sdk` 0.13.2 under the optional `@zama-fhe/sdk` 3.7.1 dependency, so it adds no new runtime exposure. The patent position for any commercial activation is an open owner decision. The other closure licences are permissive (see the crate README). |
 
 ## 5. Not covered by this register
 
