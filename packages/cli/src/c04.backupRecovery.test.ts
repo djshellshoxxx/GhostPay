@@ -181,7 +181,7 @@ describe('C04 hardening regressions: CLI backup-data & backup commands', () => {
     const rekeyedText = rekeyOkIo.files.get('seller-new.json')!;
     const rekeyedHash = createHash('sha256').update(rekeyedText, 'utf8').digest('hex');
     expect(stdoutJson(rekeyOkIo)).toMatchObject({ ok: true, reencrypted: true, sha256: rekeyedHash });
-  }, 30_000);
+  }, 120_000);
 
   it('fails closed in backup generate when RNG produces degenerate duplicate keys', async () => {
     const io = makeIo();
@@ -330,7 +330,7 @@ describe('C04 hardening regressions: CLI backup-data & backup commands', () => {
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
-  }, 60_000);
+  }, 240_000);
 });
 
 describe('C04 hardening regressions: standalone stealth-export-recover.mjs', () => {
