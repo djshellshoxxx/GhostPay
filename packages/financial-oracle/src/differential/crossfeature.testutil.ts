@@ -2,7 +2,7 @@
 // Production packages are imported read-only. Fixture values are copied from packages/chain-adapters/src/fixtures.testutil.ts
 // (that file is not exported), using only synthetic keys and obviously fake deployment addresses.
 import {
-  assertPreviewMatchesCalldata, buildPaymentTx, createClient, createEvmAdapter, decodePaymentCalldata, findChain, ghostPayRouterAbi, validateManifest,
+  ChainAdapterError, assertPreviewMatchesCalldata, buildPaymentTx, createClient, createEvmAdapter, decodePaymentCalldata, findChain, ghostPayRouterAbi, validateManifest,
   type ChainAdapter, type ChainConfig, type PaymentTx, type RpcTransport,
 } from '@ghostpay/chain-adapters';
 import { buildNativeMetadata, deriveStealthPayment, encodeMetaAddress, generateKeySet, parseMetadata, type DerivedStealthPayment, type StealthKeySet } from '@ghostpay/core-crypto';
@@ -10,10 +10,13 @@ import { createInvoice, signInvoice, type Invoice, type ParsedInvoice } from '@g
 import { createReconciliationApi, summarizeInvoicePayments, type VaultRecord } from '@ghostpay/ux-vault/portable';
 import { secp256k1 } from '@noble/curves/secp256k1.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
+import { appendFileSync, mkdirSync } from 'node:fs';
+import { join } from 'node:path';
 import fc from 'fast-check';
 import { decodeFunctionData, encodeFunctionData, getAddress } from 'viem';
 import { expect } from 'vitest';
-import { tryCall } from './vectors.testutil.js';
+import { LocalizedTypeError } from '../../../../apps/web/src/lib/errors.js';
+import { receiptBindingForInvoice } from '../../../../apps/web/src/lib/receipts.js';
 import { ORACLE_MAX_GROSS, ORACLE_MAX_NET, oracleRouterFee } from '../oracle/router.js';
 import { expectedInvoiceGross, expectedInvoiceNet, settlementStatus, type FeePolicy } from '../oracle/ledger.js';
 import { UINT256_MAX } from '../oracle/spec.js';
@@ -93,6 +96,29 @@ export function oracleSelfConsistent(amount: bigint, policy: FeePolicy, t: Terms
   return t.fee === oracleRouterFee(t.gross) && t.gross - t.fee === t.net && (policy === 'payer_pays' ? t.net === amount : t.gross === amount);
 }
 
+
+/** Raw-error call wrapper (tryCall flattens the error to a string; the specific refusal needs the thrown object). */
+export type Attempt<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: unknown };
+export function attempt<T>(fn: () => T): Attempt<T> {
+  try { return { ok: true, value: fn() }; } catch (error) { return { ok: false, error }; }
+}
+/** Asserts a ChainAdapterError with the exact code and a message ending in the given detail (`CODE: detail`). */
+export function expectChainError(err: unknown, code: 'INVALID_INPUT' | 'PREVIEW_MISMATCH', detail: string, ctx: string): void {
+  expect(err instanceof ChainAdapterError, `${ctx}: expected ChainAdapterError, got ${String(err)}`).toBe(true);
+  const e = err as ChainAdapterError;
+  expect({ code: e.code, message: e.message }, ctx).toEqual({ code, message: `${code}: ${detail}` });
+}
+/** Asserts the web LocalizedTypeError carries the given catalog key. */
+export function expectLocalizedKey(err: unknown, key: string, ctx: string): void {
+  expect(err instanceof LocalizedTypeError, `${ctx}: expected LocalizedTypeError, got ${String(err)}`).toBe(true);
+  expect((err as LocalizedTypeError).translation.key, ctx).toBe(key);
+}
+/** Exact refusal of an amount with no oracle gross: payer_pays hits grossForNet, seller_pays hits the router gross bound. */
+export const UNREPRESENTABLE_DETAIL: Record<FeePolicy, string> = { payer_pays: 'net too large', seller_pays: 'gross out of range' };
+
+/** FIN-F01 evidence: how production behaved at payer_pays ORACLE_MAX_NET (which path, and what it did). */
+export const finF01Observed: Record<string, 'returned-oracle-value' | 'refused-net-too-large'> = {};
+
 /** Known discrepancy FIN-F01: production grossForNet refuses the single representable net ORACLE_MAX_NET. */
 export const FIN_F01_NET = ORACLE_MAX_NET;
 
@@ -125,24 +151,26 @@ export function checkAdapterPath(adapter: ChainAdapter, amount: bigint, policy: 
   const o = oracleTerms(amount, policy);
   if (o !== null) expect(oracleSelfConsistent(amount, policy, o)).toBe(true);
   const inv = invoiceFor(amount, policy, token);
-  const req = tryCall(() => adapter.buildPaymentRequest(inv));
+  const req = attempt(() => adapter.buildPaymentRequest(inv));
   if (o === null) {
-    // (5) unrepresentable: no request, hence no payment.
+    // (5) unrepresentable: no request, hence no payment; the refusal is the specific range error.
     expect(req.ok, `adapter produced a request for unrepresentable ${policy} ${amount}`).toBe(false);
+    if (!req.ok) expectChainError(req.error, 'INVALID_INPUT', UNREPRESENTABLE_DETAIL[policy], `adapter unrepresentable ${policy} ${amount}`);
     return 'unrepresentable-refused';
   }
   if (!req.ok) {
     // Documented FIN-F01: production refuses the one representable net ORACLE_MAX_NET (fails closed, no value change).
-    expect(policy === 'payer_pays' && amount === FIN_F01_NET, `adapter refused representable ${policy} ${amount}: ${req.error}`).toBe(true);
+    expect(policy === 'payer_pays' && amount === FIN_F01_NET, `adapter refused representable ${policy} ${amount}`).toBe(true);
+    expectChainError(req.error, 'INVALID_INPUT', 'net too large', `FIN-F01 adapter ${amount}`);
+    finF01Observed['adapter'] = 'refused-net-too-large';
     return 'FIN-F01';
   }
+  if (policy === 'payer_pays' && amount === FIN_F01_NET) finF01Observed['adapter'] = 'returned-oracle-value';
   const r = req.value;
   expect({ gross: r.grossAmount, net: r.netAmount, fee: r.feeAmount }, `buildPaymentRequest ${policy} ${amount}`).toEqual(o);
   expect(r.asset).toBe(token);
-  const built = tryCall(() => r.build({ deadline: DEADLINE }));
-  expect(built.ok, `build() failed for representable ${policy} ${amount}: ${built.ok ? '' : built.error}`).toBe(true);
-  if (!built.ok) return 'ok';
-  expectTxMatchesOracle(built.value.tx, built.value.preview, o, token);
+  const built = r.build({ deadline: DEADLINE });
+  expectTxMatchesOracle(built.tx, built.preview, o, token);
   return 'ok';
 }
 
@@ -174,9 +202,12 @@ export function expectTxMatchesOracle(tx: PaymentTx, preview: Built['preview'], 
   }
 }
 
-export function buildRouter(grossAmount: bigint, token: string, minNet?: bigint): Built {
+/** A second, independent stealth payment: same seller, different one-time address (for the stale-stealth check). */
+export const PAYMENT_ALT: DerivedStealthPayment = deriveStealthPayment(META);
+
+export function buildRouter(grossAmount: bigint, token: string, minNet?: bigint, over: { readonly payment?: DerivedStealthPayment; readonly deadline?: bigint } = {}): Built {
   return buildPaymentTx({
-    chain: SEPOLIA, deployment, invoice: { chainId: SEPOLIA_ID, token }, payment: PAYMENT, grossAmount, deadline: DEADLINE,
+    chain: SEPOLIA, deployment, invoice: { chainId: SEPOLIA_ID, token }, payment: over.payment ?? PAYMENT, grossAmount, deadline: over.deadline ?? DEADLINE,
     ...(minNet === undefined ? {} : { minNet }),
   });
 }
@@ -187,9 +218,12 @@ export function checkRouterPath(amount: bigint, policy: FeePolicy, token: TokenC
   if (o === null) {
     // No oracle gross exists. Seller-pays amounts above the bound must be refused as a gross by builder AND decoder.
     if (policy === 'seller_pays') {
-      expect(tryCall(() => buildRouter(amount, token)).ok, `buildPaymentTx accepted unrepresentable gross ${amount}`).toBe(false);
-      const forged: PaymentTx = { to: deployment.router, data: encodeNativeForged(amount), value: amount };
-      expect(tryCall(() => decodePaymentCalldata(forged, SEPOLIA_ID)).ok, `decode accepted unrepresentable gross ${amount}`).toBe(false);
+      const built = attempt(() => buildRouter(amount, token));
+      expect(built.ok, `buildPaymentTx accepted unrepresentable gross ${amount}`).toBe(false);
+      if (!built.ok) expectChainError(built.error, 'INVALID_INPUT', 'gross', `buildPaymentTx unrepresentable gross ${amount}`);
+      const decoded = attempt(() => decodePaymentCalldata(forgedNativeTx(amount, amount - 1n), SEPOLIA_ID));
+      expect(decoded.ok, `decode accepted unrepresentable gross ${amount}`).toBe(false);
+      if (!decoded.ok) expectChainError(decoded.error, 'PREVIEW_MISMATCH', 'gross out of range', `decode forged gross ${amount}`);
     }
     return;
   }
@@ -197,16 +231,26 @@ export function checkRouterPath(amount: bigint, policy: FeePolicy, token: TokenC
   expectTxMatchesOracle(b.tx, b.preview, o, token);
 }
 
-function encodeNativeForged(gross: bigint): `0x${string}` {
-  const meta = hexOf(buildNativeMetadata(PAYMENT.viewTag, gross > 1n ? gross - 1n : 1n));
-  return encodeLooseTyped('payNative', [PAYMENT.stealthAddress, 1n, DEADLINE, hexOf(PAYMENT.ephemeralPublicKey), meta]);
+/** Control for the forged-calldata refusals: the same fixture with an in-bounds gross and the oracle net decodes successfully. */
+export function forgedControl(gross: bigint): void {
+  const net = gross - oracleRouterFee(gross);
+  const preview = decodePaymentCalldata(forgedNativeTx(gross, net), SEPOLIA_ID);
+  expect({ gross: preview.gross, net: preview.net, fee: preview.fee, value: preview.value }, `forged control gross ${gross}`).toEqual({ gross, net, fee: gross - net, value: gross });
+}
+
+/** Hand-encoded payNative calldata with an explicit gross (msg.value) and metadata net, bypassing every builder bound. */
+export function forgedNativeTx(gross: bigint, metaNet: bigint): PaymentTx {
+  const meta = hexOf(buildNativeMetadata(PAYMENT.viewTag, metaNet));
+  const data = encodeLooseTyped('payNative', [PAYMENT.stealthAddress, 1n, DEADLINE, hexOf(PAYMENT.ephemeralPublicKey), meta]);
+  return { to: deployment.router, data, value: gross };
 }
 function encodeLooseTyped(fn: string, args: readonly unknown[]): `0x${string}` {
   return (encodeFunctionData as unknown as (p: { abi: typeof ghostPayRouterAbi; functionName: string; args: readonly unknown[] }) => `0x${string}`)({ abi: ghostPayRouterAbi, functionName: fn, args });
 }
 
-export type StaleKind = 'amount' | 'policy' | 'token' | 'minNet';
-export const staleKindArb: fc.Arbitrary<StaleKind> = fc.constantFrom('amount', 'policy', 'token', 'minNet');
+export type StaleKind = 'amount' | 'policy' | 'token' | 'minNet' | 'stealth' | 'deadline';
+export const STALE_KINDS: readonly StaleKind[] = ['amount', 'policy', 'token', 'minNet', 'stealth', 'deadline'];
+export const staleKindArb: fc.Arbitrary<StaleKind> = fc.constantFrom(...STALE_KINDS);
 
 /**
  * Stale-terms guard: a preview approved for terms T2 must not validate calldata built for T1 unless the two are
@@ -219,13 +263,16 @@ export function checkStaleTerms(amount: bigint, policy: FeePolicy, token: TokenC
   let t2 = t1;
   let token2: TokenChoice = token;
   let minNet2: bigint | undefined;
+  const over: { payment?: DerivedStealthPayment; deadline?: bigint } = {};
   if (kind === 'amount') {
     const a2 = amount + (delta === 0n ? 1n : delta);
     if (a2 < 1n || a2 > UINT256_MAX) return 'skipped';
     const t = oracleTerms(a2, policy);
     if (t === null) {
       // The second terms cannot be built at all: no preview, hence nothing to authorize.
-      expect(tryCall(() => buildRouter(policy === 'seller_pays' ? a2 : t1.gross + 1n + ORACLE_MAX_GROSS, token)).ok).toBe(false);
+      const refused = attempt(() => buildRouter(policy === 'seller_pays' ? a2 : t1.gross + 1n + ORACLE_MAX_GROSS, token));
+      expect(refused.ok, `stale amount ${a2}: unrepresentable terms were built`).toBe(false);
+      if (!refused.ok) expectChainError(refused.error, 'INVALID_INPUT', 'gross', `stale amount ${a2} unrepresentable`);
       return 'skipped';
     }
     t2 = t;
@@ -235,19 +282,38 @@ export function checkStaleTerms(amount: bigint, policy: FeePolicy, token: TokenC
     t2 = t;
   } else if (kind === 'token') {
     token2 = TOKENS[(TOKENS.indexOf(token) + 1 + Number(delta < 0n ? -delta : delta) % 2) % TOKENS.length] as TokenChoice;
-  } else {
+  } else if (kind === 'minNet') {
     if (t1.net < 2n) return 'skipped';
     const lower = delta < 0n ? -delta : delta;
     minNet2 = t1.net - 1n - (lower % (t1.net - 1n > 1_000_000n ? 1_000_000n : t1.net - 1n));
+  } else if (kind === 'stealth') {
+    over.payment = PAYMENT_ALT;
+  } else {
+    over.deadline = DEADLINE + 1n + (delta < 0n ? -delta : delta);
   }
-  const b2 = buildRouter(t2.gross, token2, minNet2);
-  const identical = t1.gross === t2.gross && token === token2 && minNet2 === undefined;
-  const verdict = tryCall(() => { assertPreviewMatchesCalldata(b2.preview, b1.tx, SEPOLIA_ID); });
+  const b2 = buildRouter(t2.gross, token2, minNet2, over);
+  const identical = t1.gross === t2.gross && token === token2 && minNet2 === undefined && kind !== 'stealth' && kind !== 'deadline';
+  const verdict = attempt(() => { assertPreviewMatchesCalldata(b2.preview, b1.tx, SEPOLIA_ID); });
   expect(verdict.ok, `stale ${kind}: preview for T2 ${verdict.ok ? 'accepted' : 'rejected'} calldata of T1 (identical terms: ${identical})`).toBe(identical);
-  // Tampered previews of the same calldata never validate (fee, net, gross, value and minNet shown to the payer).
-  for (const bad of [{ fee: b1.preview.fee + 1n }, { net: b1.preview.net + 1n }, { gross: b1.preview.gross + 1n }, { value: b1.preview.value + 1n }, { minNet: b1.preview.minNet + 1n }]) {
-    expect(tryCall(() => { assertPreviewMatchesCalldata({ ...b1.preview, ...bad }, b1.tx, SEPOLIA_ID); }).ok, `tampered ${Object.keys(bad)[0]}`).toBe(false);
+  if (!verdict.ok) {
+    // The refusal is PREVIEW_MISMATCH naming the changed field (the first differing one in the guard's comparison order).
+    const expected: Record<StaleKind, readonly string[]> = {
+      amount: ['gross'], policy: ['gross'], token: token === 'native' || token2 === 'native' ? ['method'] : ['token'],
+      minNet: ['minNet'], stealth: ['stealth'], deadline: ['deadline'],
+    };
+    expect(verdict.error instanceof ChainAdapterError, `stale ${kind}: not a ChainAdapterError`).toBe(true);
+    const e = verdict.error as ChainAdapterError;
+    expect(e.code, `stale ${kind}`).toBe('PREVIEW_MISMATCH');
+    expect(expected[kind].map((f) => `PREVIEW_MISMATCH: field ${f}`), `stale ${kind} ${amount} ${policy} ${token}->${token2}`).toContain(e.message);
   }
+  // Tampered previews of the same calldata never validate (fee, net, gross, value and minNet shown to the payer).
+  for (const [field, bad] of [['fee', { fee: b1.preview.fee + 1n }], ['net', { net: b1.preview.net + 1n }], ['gross', { gross: b1.preview.gross + 1n }], ['value', { value: b1.preview.value + 1n }], ['minNet', { minNet: b1.preview.minNet + 1n }]] as const) {
+    const tampered = attempt(() => { assertPreviewMatchesCalldata({ ...b1.preview, ...bad }, b1.tx, SEPOLIA_ID); });
+    expect(tampered.ok, `tampered ${field}`).toBe(false);
+    if (!tampered.ok) expectChainError(tampered.error, 'PREVIEW_MISMATCH', `field ${field}`, `tampered ${field}`);
+  }
+  // Positive control: the untouched preview validates the same calldata.
+  assertPreviewMatchesCalldata(b1.preview, b1.tx, SEPOLIA_ID);
   return 'compared';
 }
 
@@ -267,20 +333,26 @@ function vaultRecord(n: number, amount: bigint, asset: string, linkedDigest: str
   };
   return { ...base, id: `${SELLER_KEY_ID}:${String(SEPOLIA_ID)}:${transactionHash}:${stealthAddress}:${blockHash}:0` };
 }
+/** How many reconciliation cases hit each oracle settlement status (proves partial/over-payment were exercised). */
+export const reconStatusCounts: Record<string, number> = { paid: 0, partial: 0, overpaid: 0 };
 const STATUS_TO_SUMMARY = { partial: 'below', paid: 'equal', overpaid: 'above' } as const;
 
 export function checkReconciliationPath(amount: bigint, policy: FeePolicy, token: TokenChoice): Tag {
   const o = oracleTerms(amount, policy);
   const inv = invoiceFor(amount, policy, token);
-  const reg = tryCall(() => recon.registrationFromInvoice(inv, (NOW + 1) * 1000));
+  const reg = attempt(() => recon.registrationFromInvoice(inv, (NOW + 1) * 1000));
   if (o === null) {
     expect(reg.ok, `registration accepted unrepresentable ${policy} ${amount}`).toBe(false);
+    if (!reg.ok) expectChainError(reg.error, 'INVALID_INPUT', UNREPRESENTABLE_DETAIL[policy], `registration unrepresentable ${policy} ${amount}`);
     return 'unrepresentable-refused';
   }
   if (!reg.ok) {
-    expect(policy === 'payer_pays' && amount === FIN_F01_NET, `registration refused representable ${policy} ${amount}: ${reg.error}`).toBe(true);
+    expect(policy === 'payer_pays' && amount === FIN_F01_NET, `registration refused representable ${policy} ${amount}`).toBe(true);
+    expectChainError(reg.error, 'INVALID_INPUT', 'net too large', `FIN-F01 registration ${amount}`);
+    finF01Observed['registration'] = 'refused-net-too-large';
     return 'FIN-F01';
   }
+  if (policy === 'payer_pays' && amount === FIN_F01_NET) finF01Observed['registration'] = 'returned-oracle-value';
   const registered = reg.value;
   expect(registered.expectedNetMinorUnits, `registered expected net ${policy} ${amount}`).toBe(o.net.toString());
   const received = new Set<bigint>([o.net, o.net + 1n]);
@@ -291,6 +363,7 @@ export function checkReconciliationPath(amount: bigint, policy: FeePolicy, token
   for (const r of received) {
     const status = settlementStatus(r, o.net);
     if (status === 'unpaid') continue;
+    reconStatusCounts[status] = (reconStatusCounts[status] ?? 0) + 1;
     const linked = vaultRecord(n++, r, token, registered.invoiceDigest);
     const summary = summarizeInvoicePayments(registered, [linked], SCOPE);
     expect(summary, `summary received ${r} expected ${o.net}`).toMatchObject({ kind: STATUS_TO_SUMMARY[status], expectedMinorUnits: o.net.toString(), observedMinorUnits: r.toString() });
@@ -305,6 +378,7 @@ export function checkReconciliationPath(amount: bigint, policy: FeePolicy, token
 }
 
 /** (4) web receiptBindingForInvoice expected net. */
+export const WEB_NOW_S = 1_800_000_100;
 export function parsedInvoice(amount: bigint, policy: FeePolicy): ParsedInvoice {
   const signed = signInvoice(invoiceFor(amount, policy, 'native'), SIGNER_SECRET);
   return { ...signed, verification: { signatureValid: true, signerPinned: false }, trust: 'valid-signature', encrypted: false, passphraseProtected: false };
@@ -316,4 +390,53 @@ export function scanMatchFor(net: bigint): unknown {
     announcement: { schemeId: 1n, stealthAddress: PAYMENT.stealthAddress, ephemeralPublicKey: hexOf(PAYMENT.ephemeralPublicKey), metadata: metadataHex, transactionHash: `0x${'b'.repeat(64)}` },
     metadata: parseMetadata(metadataHex),
   };
+}
+
+/**
+ * Web receiptBindingForInvoice against the oracle net. The signed invoice, the scan match and the call closure are all
+ * built OUTSIDE the guarded call (a setup failure is a test failure); only receiptBindingForInvoice itself is attempted.
+ * Representable: the exact net binds (positive control) and net+-1 is refused with receipt.validation.sellerAmountMismatch.
+ * Unrepresentable: the grossForNet / routerSplit INVALID_INPUT refusal.
+ */
+export function checkWebBinding(amount: bigint, policy: FeePolicy): Tag {
+  const parsed = parsedInvoice(amount, policy);
+  const bindWith = (metadataNet: bigint): (() => string) => {
+    const match = scanMatchFor(metadataNet) as never;
+    return () => receiptBindingForInvoice(parsed, match, parsed.invoice.signer, SYNTHETIC_KEYS, WEB_NOW_S).amountMinorUnits;
+  };
+  const n = expectedInvoiceNet(amount, policy);
+  if (n === null) {
+    const r = attempt(bindWith(amount));
+    expect(r.ok, `web accepted unrepresentable ${policy} ${amount}`).toBe(false);
+    if (!r.ok) expectChainError(r.error, 'INVALID_INPUT', UNREPRESENTABLE_DETAIL[policy], `web unrepresentable ${policy} ${amount}`);
+    return 'unrepresentable-refused';
+  }
+  const control = attempt(bindWith(n));
+  let tag: Tag = 'ok';
+  if (control.ok) {
+    expect(control.value, `web bound net for ${policy} ${amount}`).toBe(n.toString());
+    if (policy === 'payer_pays' && amount === FIN_F01_NET) finF01Observed['web'] = 'returned-oracle-value';
+  } else {
+    expect(policy === 'payer_pays' && amount === FIN_F01_NET, `web refused representable ${policy} ${amount}`).toBe(true);
+    expectChainError(control.error, 'INVALID_INPUT', 'net too large', `FIN-F01 web ${amount}`);
+    finF01Observed['web'] = 'refused-net-too-large';
+    tag = 'FIN-F01';
+  }
+  for (const wrong of n > 1n ? [n + 1n, n - 1n] : [n + 1n]) {
+    const r = attempt(bindWith(wrong));
+    expect(r.ok, `web ${policy} ${amount} accepted metadata net ${wrong} (oracle net ${n})`).toBe(false);
+    if (r.ok) continue;
+    // FIN-F01 refusal precedes the amount comparison, so the same refusal is the specific error there.
+    if (tag === 'FIN-F01') expectChainError(r.error, 'INVALID_INPUT', 'net too large', `FIN-F01 web ${amount} net ${wrong}`);
+    else expectLocalizedKey(r.error, 'receipt.validation.sellerAmountMismatch', `web ${policy} ${amount} net ${wrong}`);
+  }
+  return tag;
+}
+
+/** Appends the FIN-F01 observation (which behaviour production showed) to the evidence directory, when one is configured. */
+export function recordFinF01(source: string, extra: Record<string, unknown> = {}): void {
+  const dir = process.env['FIN_ORACLE_EVIDENCE_DIR'];
+  if (dir === undefined || dir === '') return;
+  mkdirSync(dir, { recursive: true });
+  appendFileSync(join(dir, 'fin-f01.jsonl'), `${JSON.stringify({ source, finding: 'FIN-F01', observed: finF01Observed, ...extra })}\n`);
 }

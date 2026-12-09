@@ -19,7 +19,7 @@ const outDir = args.includes('--out') ? resolve(args[args.indexOf('--out') + 1])
 const TS = (ws) => ({ cmd: 'npm', args: ['run', 'build', '-w', ws] });
 const FORGE = { cmd: 'forge', args: ['build'], cwd: join(root, 'packages/contracts') };
 const DIFF_TS = ['src/differential/fees.differential.test.ts', 'src/fuzz/fees.fuzz.test.ts'];
-const ANVIL = ['src/differential/router.anvil.test.ts', 'src/differential/sweep.anvil.test.ts'];
+const ANVIL = ['src/differential/router.anvil.test.ts', 'src/differential/sweep.anvil.test.ts', 'src/differential/policyRouter.anvil.test.ts'];
 const CROSS = ['src/differential/crossfeature.test.ts', 'src/fuzz/crossfeature.fuzz.test.ts'];
 
 /** Each mutant: exact single-occurrence replacement in one production file. */
@@ -50,6 +50,12 @@ const MUTANTS = [
     find: '        fee = gross * FEE_BPS / BPS;', replace: '        fee = (gross * FEE_BPS + BPS - 1) / BPS;', build: FORGE, tests: ANVIL },
   { id: 'S02', what: 'contract FEE_BPS 26 (Solidity)', file: 'packages/contracts/src/GhostPayRouter.sol',
     find: '    uint256 public constant FEE_BPS = 25;', replace: '    uint256 public constant FEE_BPS = 26;', build: FORGE, tests: ANVIL },
+  { id: 'S03', what: 'sweep relayer accepts fee == amount (Solidity)', file: 'packages/contracts/src/GhostPaySweepRelayer.sol',
+    find: '        if (s.amount <= s.fee) revert InvalidAmount();', replace: '        if (s.amount < s.fee) revert InvalidAmount();', build: FORGE, tests: ['src/differential/sweep.anvil.test.ts'] },
+  { id: 'S04', what: 'policy router fee rounds up (Solidity)', file: 'packages/contracts/src/GhostPayPolicyRouter.sol',
+    find: '        fee = gross * FEE_BPS / BPS;', replace: '        fee = (gross * FEE_BPS + BPS - 1) / BPS;', build: FORGE, tests: ['src/differential/policyRouter.anvil.test.ts'] },
+  { id: 'M12', what: 'receipt binding accepts an overpaid seller amount (web)', file: 'apps/web/src/lib/receipts.ts',
+    find: '  if (match.metadata.netAmount !== expected) throw', replace: '  if (match.metadata.netAmount < expected) throw', build: null, tests: CROSS },
 ];
 
 function run(cmd, argv, cwd, env = {}) {

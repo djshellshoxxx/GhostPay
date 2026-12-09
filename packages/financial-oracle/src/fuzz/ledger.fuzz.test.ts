@@ -1,5 +1,9 @@
-// Campaign L: model-based stateful fuzz of ConservationLedger (L-1..L-4) plus a differential of production duplicate
-// handling (chain-adapters dedupeClaims / claimPairKey) against the oracle ledger's credited set (L-2).
+// Campaign L has two parts, and only the second compares against production:
+//  1. ORACLE SELF-CONSISTENCY (L-1..L-4): the ConservationLedger is oracle code (src/oracle/ledger.ts), not production. It is driven
+//     with random sequences and checked after every step against an independent shadow model and a restated settlement rule. This finds
+//     oracle bugs only; it proves nothing about production.
+//  2. dedupeClaims DIFFERENTIAL (L-2): production duplicate handling (chain-adapters dedupeClaims / claimPairKey) against the oracle
+//     ledger's credited set.
 import { claimPairKey, dedupeClaims, type ClaimedPayment } from '@ghostpay/chain-adapters';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
@@ -26,7 +30,9 @@ type Op =
   | { readonly t: 'open'; readonly id: string; readonly amount: bigint; readonly policy: FeePolicy }
   | { readonly t: 'pay'; readonly payer: string; readonly stealth: string; readonly feeRecipient: string; readonly gross: bigint; readonly minNet: bigint; readonly allowance: bigint | undefined }
   | { readonly t: 'sweep'; readonly owner: string; readonly destination: string; readonly feeTo: string; readonly amount: bigint; readonly fee: bigint }
-  | { readonly t: 'credit'; readonly id: string; readonly key: string; readonly net: bigint };
+  | { readonly t: 'credit'; readonly id: string; readonly key: string; readonly net: bigint; readonly rel: 'arb' | 'exact' | 'half' | 'over' }
+  /** Router payment whose metadata net differs from the computed net: must revert with InvalidMetadata and change nothing. */
+  | { readonly t: 'badmeta'; readonly payer: string; readonly stealth: string; readonly feeRecipient: string; readonly gross: bigint; readonly kind: 'plus1' | 'minus1' | 'zero' | 'max' };
 
 const opArb: fc.Arbitrary<Op> = fc.oneof(
   { arbitrary: fc.record({ t: fc.constant('open' as const), id: fc.constantFrom(...INVOICES), amount: amountArb, policy: fc.constantFrom<FeePolicy>('payer_pays', 'seller_pays') }), weight: 3 },
@@ -38,7 +44,8 @@ const opArb: fc.Arbitrary<Op> = fc.oneof(
     weight: 5,
   },
   { arbitrary: fc.record({ t: fc.constant('sweep' as const), owner: acct, destination: acct, feeTo: acct, amount: amountArb, fee: amountArb }), weight: 3 },
-  { arbitrary: fc.record({ t: fc.constant('credit' as const), id: fc.constantFrom(...INVOICES), key: fc.constantFrom(...KEYS), net: amountArb }), weight: 5 },
+  { arbitrary: fc.record({ t: fc.constant('credit' as const), id: fc.constantFrom(...INVOICES), key: fc.constantFrom(...KEYS), net: amountArb, rel: fc.constantFrom('arb' as const, 'exact' as const, 'half' as const, 'over' as const) }), weight: 6 },
+  { arbitrary: fc.record({ t: fc.constant('badmeta' as const), payer: acct, stealth: acct, feeRecipient: acct, gross: amountArb, kind: fc.constantFrom('plus1' as const, 'minus1' as const, 'zero' as const, 'max' as const) }), weight: 2 },
 );
 
 const initialArb = fc.tuple(...ACCOUNTS.map(() => fc.oneof(fc.constant(0n), fc.bigInt({ min: 0n, max: 10n ** 6n }), fc.bigInt({ min: 0n, max: 10n ** 24n }), fc.bigInt({ min: 0n, max: UINT256_MAX / 4n })))).map((vs) => Object.fromEntries(ACCOUNTS.map((a, i) => [a, vs[i] ?? 0n])));
@@ -60,13 +67,23 @@ function statusOf(received: bigint, expected: bigint): string {
   return 'paid';
 }
 
-function runSequence(initial: Readonly<Record<string, bigint>>, ops: readonly Op[]): { readonly reverts: number; readonly dups: number; readonly credits: number } {
+/** What a sequence actually exercised; the campaign asserts every counter is non-zero so a dead branch cannot hide. */
+interface SeqStats {
+  routerSuccess: number;
+  sweepSuccess: number;
+  reverts: number;
+  dups: number;
+  credits: number;
+  badMetadata: number;
+  status: Record<'unpaid' | 'partial' | 'paid' | 'overpaid', number>;
+}
+const newSeqStats = (): SeqStats => ({ routerSuccess: 0, sweepSuccess: 0, reverts: 0, dups: 0, credits: 0, badMetadata: 0, status: { unpaid: 0, partial: 0, paid: 0, overpaid: 0 } });
+
+function runSequence(initial: Readonly<Record<string, bigint>>, ops: readonly Op[], acc: SeqStats): void {
   const ledger = new ConservationLedger(initial);
   const shadow: Shadow = { balances: new Map(ACCOUNTS.map((a) => [a, initial[a] ?? 0n] as const)), invoices: new Map() };
   const supply = sum(shadow.balances);
   let reverts = 0;
-  let dups = 0;
-  let credits = 0;
   const move = (from: string, to: string, amount: bigint): void => {
     shadow.balances.set(from, (shadow.balances.get(from) ?? 0n) - amount);
     shadow.balances.set(to, (shadow.balances.get(to) ?? 0n) + amount);
@@ -94,6 +111,7 @@ function runSequence(initial: Readonly<Record<string, bigint>>, ops: readonly Op
           move(op.payer, op.feeRecipient, out.feeRecipientCredit);
           move(op.payer, op.stealth, out.stealthCredit);
           expect(out.feeRecipientCredit + out.stealthCredit).toBe(out.payerDebit);
+          acc.routerSuccess += 1;
         } else {
           reverts += 1;
           expect(sameBalances(snapshot(ledger), before), 'reverted router payment changed a balance').toBe(true);
@@ -108,6 +126,7 @@ function runSequence(initial: Readonly<Record<string, bigint>>, ops: readonly Op
           move(op.owner, op.destination, out.destinationCredit);
           move(op.owner, op.feeTo, out.feeToCredit);
           expect(out.destinationCredit + out.feeToCredit).toBe(out.ownerDebit);
+          acc.sweepSuccess += 1;
         } else {
           reverts += 1;
           expect(sameBalances(snapshot(ledger), before), 'reverted sweep changed a balance').toBe(true);
@@ -116,14 +135,38 @@ function runSequence(initial: Readonly<Record<string, bigint>>, ops: readonly Op
       }
       case 'credit': {
         const inv = shadow.invoices.get(op.id);
-        const wantOk = inv !== undefined && op.net > 0n && !inv.keys.has(op.key);
-        expect(ledger.credit(op.id, op.key, op.net)).toBe(wantOk);
+        // `rel` makes the exact / partial / over-payment statuses reachable: the amount is stated relative to the expected net
+        const net = inv === undefined || op.rel === 'arb' ? op.net : op.rel === 'exact' ? inv.expected : op.rel === 'half' ? inv.expected / 2n : inv.expected + 1n;
+        const wantOk = inv !== undefined && net > 0n && !inv.keys.has(op.key);
+        expect(ledger.credit(op.id, op.key, net)).toBe(wantOk);
         if (wantOk && inv !== undefined) {
           inv.keys.add(op.key);
-          inv.received += op.net;
-          credits += 1;
-        } else if (inv?.keys.has(op.key) === true) dups += 1;
+          inv.received += net;
+          acc.credits += 1;
+        } else if (inv?.keys.has(op.key) === true) acc.dups += 1;
         expect(sameBalances(snapshot(ledger), before), 'credit moved a balance').toBe(true);
+        break;
+      }
+      case 'badmeta': {
+        // The ledger model has no metadata input (its router path always carries the correct net), so the mismatched call is evaluated
+        // against the oracle router rule and applied to the shadow: a revert, with no balance change on either side.
+        const fee = op.gross > 0n ? oracleRouterFee(op.gross) : 0n;
+        const net = op.gross - fee;
+        const wrongNet = op.kind === 'plus1' ? net + 1n : op.kind === 'minus1' ? net - 1n : op.kind === 'zero' ? 0n : UINT256_MAX;
+        const metadataNet = wrongNet === net || wrongNet < 0n ? net + 1n : wrongNet;
+        const base = { gross: op.gross, minNet: 0n, payerBalance: before.get(op.payer) ?? 0n };
+        const good = expectRouterPayment({ ...base, metadataNet: net });
+        const bad = expectRouterPayment({ ...base, metadataNet });
+        expect(metadataNet).not.toBe(net);
+        if (op.gross > 0n && op.gross <= ORACLE_MAX_GROSS && metadataNet <= UINT256_MAX) {
+          expect(bad.kind, `metadata ${metadataNet} != net ${net} must revert`).toBe('revert');
+          if (bad.kind === 'revert') expect(bad.violations).toContain('InvalidMetadata');
+          // when the payment would otherwise succeed, InvalidMetadata is the ONLY reason it reverts
+          if (good.kind === 'success' && bad.kind === 'revert') expect(bad.violations).toEqual(['InvalidMetadata']);
+          acc.badMetadata += 1;
+        }
+        expect(bad.kind === 'success', 'a mismatched-metadata payment must never succeed').toBe(false);
+        expect(sameBalances(snapshot(ledger), before), 'mismatched metadata changed a balance').toBe(true);
         break;
       }
     }
@@ -139,23 +182,32 @@ function runSequence(initial: Readonly<Record<string, bigint>>, ops: readonly Op
     for (const [id, inv] of shadow.invoices) {
       expect(ledger.received(id), `received(${id})`).toBe(inv.received);
       expect(ledger.status(id), `status(${id})`).toBe(statusOf(inv.received, inv.expected));
+      acc.status[statusOf(inv.received, inv.expected) as keyof SeqStats['status']] += 1;
     }
     expect(ledger.received('never-opened')).toBeNull();
     expect(ledger.status('never-opened')).toBeNull();
   }
   expect(ledger.reverted).toBe(reverts);
-  return { reverts, dups, credits };
+  acc.reverts += reverts;
 }
 
-describe('L-2/L-3/L-4 stateful conservation ledger (25,000 sequences full budget)', () => {
-  it('after every step balances are conserved and non-negative, reverts change nothing, duplicate payment keys credit once, status follows the rule', () => {
-    campaign('L-ledger-sequences', 140, 25_000, fc.tuple(initialArb, fc.array(opArb, { minLength: 1, maxLength: 40 })), ([initial, ops]) => {
-      runSequence(initial, ops);
+describe('L-2/L-3/L-4 oracle self-consistency: ConservationLedger (oracle code) vs an independent shadow model (25,000 sequences full budget)', () => {
+  it('after every step balances are conserved and non-negative, reverts (including mismatched metadata) change nothing, duplicate payment keys credit once, status follows the rule; every branch is exercised', () => {
+    const acc = newSeqStats();
+    campaign('L-oracle-self-consistency-sequences', 140, 25_000, fc.tuple(initialArb, fc.array(opArb, { minLength: 1, maxLength: 40 })), ([initial, ops]) => {
+      runSequence(initial, ops, acc);
     });
+    expect(acc.routerSuccess, 'no router payment ever succeeded').toBeGreaterThan(0);
+    expect(acc.sweepSuccess, 'no sweep ever succeeded').toBeGreaterThan(0);
+    expect(acc.reverts, 'no router payment or sweep ever reverted').toBeGreaterThan(0);
+    expect(acc.credits, 'no payment was ever credited').toBeGreaterThan(0);
+    expect(acc.dups, 'no duplicate payment key was ever replayed').toBeGreaterThan(0);
+    expect(acc.badMetadata, 'no mismatched-metadata router step was checked').toBeGreaterThan(0);
+    for (const s of ['unpaid', 'partial', 'paid', 'overpaid'] as const) expect(acc.status[s], `status ${s} never occurred`).toBeGreaterThan(0);
   });
 
   it('settlement walk: partial, exact, over-payment and duplicate discovery of the same payment (L-2, L-3)', () => {
-    campaign('L-settlement-walk', 141, 5_000, fc.tuple(fc.bigInt({ min: 400n, max: 10n ** 20n }), fc.constantFrom<FeePolicy>('payer_pays', 'seller_pays'), fc.array(fc.tuple(fc.constantFrom(...KEYS), fc.bigInt({ min: 1n, max: 10n ** 20n })), { minLength: 1, maxLength: 12 })), ([amount, policy, pays]) => {
+    campaign('L-oracle-self-consistency-settlement-walk', 141, 5_000, fc.tuple(fc.bigInt({ min: 400n, max: 10n ** 20n }), fc.constantFrom<FeePolicy>('payer_pays', 'seller_pays'), fc.array(fc.tuple(fc.constantFrom(...KEYS), fc.bigInt({ min: 1n, max: 10n ** 20n })), { minLength: 1, maxLength: 12 })), ([amount, policy, pays]) => {
       const l = new ConservationLedger({});
       expect(l.openInvoice('i', amount, policy)).toBe(true);
       const expected = expectedInvoiceNet(amount, policy);
@@ -208,7 +260,7 @@ function toClaim(log: LogSpec, upper: boolean): ClaimedPayment {
   } as unknown as ClaimedPayment;
 }
 
-describe('L-2 production duplicate discovery vs the oracle ledger credited set (20,000 full budget)', () => {
+describe('L-2 dedupeClaims differential: production duplicate discovery vs the oracle ledger credited set (20,000 full budget)', () => {
   const logArb: fc.Arbitrary<LogSpec> = fc.record({
     pair: fc.integer({ min: 0, max: 3 }),
     blockHash: fc.constantFrom(...[1, 2, 3, 4].map((n) => hex(n * 7919, 64))),
@@ -217,7 +269,8 @@ describe('L-2 production duplicate discovery vs the oracle ledger credited set (
   });
 
   it('one credit per distinct router log whatever the repetition, casing or order; non-router replays never credit', () => {
-    campaign('L-dedupe-vs-ledger', 142, 20_000, fc.tuple(fc.array(logArb, { minLength: 0, maxLength: 12 }), fc.array(fc.boolean(), { minLength: 12, maxLength: 12 }), fc.nat(5)), ([logs0, casing, repeats]) => {
+    const seen = { duplicates: 0, routerLogs: 0, nonRouterKept: 0, mixedPairs: 0 };
+    campaign('L-dedupeClaims-differential', 142, 20_000, fc.tuple(fc.array(logArb, { minLength: 0, maxLength: 12 }), fc.array(fc.boolean(), { minLength: 12, maxLength: 12 }), fc.nat(5)), ([logs0, casing, repeats]) => {
       // A log is one on-chain event: it has exactly one (pair, router flag); keep the first spec per (blockHash, logIndex).
       const universe = new Map<string, LogSpec>();
       for (const l of logs0) if (!universe.has(`${l.blockHash}:${String(l.logIndex)}`)) universe.set(`${l.blockHash}:${String(l.logIndex)}`, l);
@@ -257,11 +310,19 @@ describe('L-2 production duplicate discovery vs the oracle ledger credited set (
       for (const c of nonRouterOut) expect(pairsWithRouter.has(claimPairKey(c))).toBe(false);
       // accounting and idempotence
       expect(out.duplicates).toBe(discovered.length - out.items.length);
+      if (out.duplicates > 0) seen.duplicates += 1;
+      if (oracleKeys.size > 0) seen.routerLogs += 1;
+      if (nonRouterOut.length > 0) seen.nonRouterKept += 1;
+      if (pairsWithRouter.size > 0 && [...pairsAll].some((k) => !pairsWithRouter.has(k))) seen.mixedPairs += 1;
       expect(dedupeClaims(out.items).items).toEqual(out.items);
       expect(dedupeClaims(out.items).duplicates).toBe(0);
       // order independence of what can be credited
       const reversed = dedupeClaims([...discovered].reverse()).items.filter((c) => c.viaRouter).map((c) => `${c.announcement.blockHash.toLowerCase()}:${String(c.announcement.logIndex)}`);
       expect(new Set(reversed)).toEqual(oracleKeys);
     });
+    expect(seen.duplicates, 'no case produced a duplicate').toBeGreaterThan(0);
+    expect(seen.routerLogs, 'no case carried a router log').toBeGreaterThan(0);
+    expect(seen.nonRouterKept, 'no case kept a non-router item').toBeGreaterThan(0);
+    expect(seen.mixedPairs, 'no case mixed router and non-router pairs').toBeGreaterThan(0);
   });
 });
