@@ -13,6 +13,7 @@ import path from 'node:path';
 import net from 'node:net';
 import { spawn } from 'node:child_process';
 import { createWebDriver } from './webdriver.mjs';
+import { classifyPrefDiff, restorePlan, summarisePrefDiff } from './pref-diff.mjs';
 
 export const LEVELS = Object.freeze({ Standard: 4, Safer: 2, Safest: 1 });
 export const READBACK_PREFS = Object.freeze([
@@ -50,24 +51,56 @@ export function resolveInstall({ tbDir, geckodriver }) {
  * opts: install, level (key of LEVELS or null = leave Tor Browser default), socksPort, allowedPorts (extra), runDir, label,
  *       mutations ({pref:value}, CONTROL-ONLY runs), profileDir (reuse an existing profile dir name for restore? no: always fresh).
  */
-export async function launchTorBrowser({ install, level, socksPort, runDir, label, mutations = {}, extraAllowedPorts = [] }) {
+export const BROWSER_KINDS = Object.freeze(['tor-browser', 'firefox-esr']);
+/** Resolves the Firefox ESR install (plain Firefox, NOT Tor Browser) used for the Firefox compatibility run. */
+export function resolveFirefoxInstall({ firefoxBin, geckodriver }) {
+  for (const [what, p] of [['Firefox ESR binary', firefoxBin ?? ''], ['geckodriver', geckodriver ?? '']]) if (!p || !fs.existsSync(p)) throw new Error(`${what} not found at ${p || '(unset)'}; set TORQA_FIREFOX_BIN / TORQA_GECKODRIVER`);
+  return { bin: firefoxBin, prof: null, geckodriver };
+}
+/**
+ * Test plumbing for plain Firefox ESR (NOT Tor Browser settings): send everything, including localhost, through the SOCKS
+ * observer with remote DNS, and quiet update/telemetry background traffic. No security, privacy or permission pref is touched.
+ */
+export const firefoxPlumbingPrefs = (socksPort) => ({
+  'network.proxy.type': 1, 'network.proxy.socks': '127.0.0.1', 'network.proxy.socks_port': socksPort, 'network.proxy.socks_remote_dns': true,
+  'network.proxy.socks_version': 5, 'network.proxy.no_proxies_on': '', 'network.proxy.allow_hijacking_localhost': true,
+  'app.update.auto': false, 'app.update.enabled': false, 'app.update.service.enabled': false, 'datareporting.policy.dataSubmissionEnabled': false,
+  'datareporting.healthreport.uploadEnabled': false, 'toolkit.telemetry.enabled': false, 'toolkit.telemetry.unified': false,
+  'browser.shell.checkDefaultBrowser': false, 'browser.startup.homepage_override.mstone': 'ignore', 'startup.homepage_welcome_url': '',
+  'browser.aboutwelcome.enabled': false, 'browser.newtabpage.activity-stream.feeds.telemetry': false, 'browser.newtabpage.activity-stream.telemetry': false,
+});
+const BLANK_START = { 'browser.startup.page': 0 };
+
+/**
+ * Launches geckodriver (under strace) + browser. Returns {wd, prefs, prefDiff, stracePath, ports, downloadDir, close()}.
+ * opts: kind ('tor-browser' | 'firefox-esr'), install, level (Tor Browser only; key of LEVELS or null), socksPort, runDir, label,
+ *       mutations ({pref:value}, CONTROL-ONLY runs), restorePrefs ({pref:value}: default-branch values computed by a probe run),
+ *       trustCaDerB64 (test CA imported at runtime into the profile cert DB: environment trust augmentation, not a pref).
+ */
+export async function launchBrowser({ kind = 'tor-browser', install, level, socksPort, runDir, label, mutations = {}, restorePrefs = {}, plan = null, extraAllowedPorts = [], trustCaDerB64 = null, trustLeavesDerB64 = {} }) {
+  if (!BROWSER_KINDS.includes(kind)) throw new Error(`bad browser kind ${kind}`);
+  const tor = kind === 'tor-browser';
   const gdPort = await freePort(); const mPort = await freePort(); const wsPort = await freePort(); const ctlPort = await freePort();
   const work = fs.mkdtempSync(path.join(runDir, `${label}-`));
   const profile = path.join(work, 'profile'); const downloadDir = path.join(work, 'downloads'); fs.mkdirSync(downloadDir);
-  fs.cpSync(install.prof, profile, { recursive: true });
-  let userJs = prefLine('network.proxy.socks_port', socksPort);
-  if (level) userJs += prefLine('browser.security_level.security_slider', LEVELS[level]);
-  for (const [k, v] of Object.entries(AUTOMATION_PREFS(downloadDir))) if (/^(browser\.download|browser\.helperApps)/.test(k)) userJs += prefLine(k, v);
-  for (const [k, v] of Object.entries(mutations)) userJs += prefLine(k, v);
-  fs.appendFileSync(path.join(profile, 'user.js'), userJs);
+  if (tor) fs.cpSync(install.prof, profile, { recursive: true }); else fs.mkdirSync(profile);
+  // Every pref goes through moz:firefoxOptions.prefs: geckodriver merges its own defaults OVER a pre-existing user.js, but the
+  // capability prefs override geckodriver's defaults. remote.prefs.recommended=false stops Marionette applying its automation prefs.
+  // dom.file.createInChild: the one Marionette recommended pref kept; WebDriver file uploads (backup/import cases) fail without it.
+  const prefs = { 'remote.prefs.recommended': false, 'dom.file.createInChild': true, ...(tor ? { 'network.proxy.socks_port': socksPort } : firefoxPlumbingPrefs(socksPort)), ...BLANK_START };
+  if (tor && level) prefs['browser.security_level.security_slider'] = LEVELS[level];
+  for (const [k, v] of Object.entries(AUTOMATION_PREFS(downloadDir))) if (/^(browser\.download|browser\.helperApps)/.test(k)) prefs[k] = v;
+  const restored = { ...restorePrefs, ...(plan?.setToDefault ?? {}) };
+  Object.assign(prefs, restored, mutations);
   const stracePath = path.join(work, 'strace.txt'); const gdLog = path.join(work, 'geckodriver.log');
-  const env = { ...process.env, TOR_PROVIDER: 'none', TOR_SKIP_LAUNCH: '1', TOR_SOCKS_HOST: '127.0.0.1', TOR_SOCKS_PORT: String(socksPort) };
+  const env = tor ? { ...process.env, TOR_PROVIDER: 'none', TOR_SKIP_LAUNCH: '1', TOR_SOCKS_HOST: '127.0.0.1', TOR_SOCKS_PORT: String(socksPort) } : { ...process.env };
   // -s 0: no payload bytes; -v: do not abbreviate sendmmsg arrays (their msg_name holds the UDP destination).
   const proc = spawn('strace', ['-f', '-qq', '-v', '-s', '0', '-e', 'trace=connect,sendto,sendmsg,sendmmsg', '-o', stracePath, install.geckodriver,
     '--port', String(gdPort), '--marionette-port', String(mPort), '--websocket-port', String(wsPort), '--binary', install.bin],
   { stdio: ['ignore', 'pipe', 'pipe'], env });
   const logFd = fs.openSync(gdLog, 'a'); proc.stdout.on('data', (d) => fs.writeSync(logFd, d)); proc.stderr.on('data', (d) => fs.writeSync(logFd, d));
-  const wd = createWebDriver(`http://127.0.0.1:${gdPort}`);
+  const gdBase = `http://127.0.0.1:${gdPort}`;
+  const wd = createWebDriver(gdBase);
   const ports = { geckodriver: gdPort, marionette: mPort, websocket: wsPort, torControlDummy: ctlPort, socks: socksPort };
   let closed = false;
   const close = async () => {
@@ -80,37 +113,66 @@ export async function launchTorBrowser({ install, level, socksPort, runDir, labe
   try {
     for (let i = 0; i < 50; i++) { try { await wd.status(); break; } catch { if (i === 49) throw new Error('geckodriver did not start'); await new Promise((r) => setTimeout(r, 200)); } }
     const start = () => wd.newSession({ alwaysMatch: { browserName: 'firefox', acceptInsecureCerts: false, 'moz:firefoxOptions': {
-      binary: install.bin, args: ['-profile', profile, '-remote-allow-system-access'],
-      env: { TOR_SKIP_LAUNCH: '1', TOR_SOCKS_HOST: '127.0.0.1', TOR_SOCKS_PORT: String(socksPort), TOR_CONTROL_PORT: String(ctlPort) } } } });
+      binary: install.bin, args: ['-profile', profile, '-remote-allow-system-access'], prefs,
+      ...(tor ? { env: { TOR_SKIP_LAUNCH: '1', TOR_SOCKS_HOST: '127.0.0.1', TOR_SOCKS_PORT: String(socksPort), TOR_CONTROL_PORT: String(ctlPort) } } : {}) } } });
     await start();
     // Tor Browser applies a level that differs from the profile's startup values only after a restart: the first start
     // writes the controlled prefs, marks the session custom and asks for a restart (SecurityLevel.sys.mjs requireRestart).
     // Restart once with the same profile, as a user would, so the tested session starts clean (security_custom=false).
     let restartedToApplyLevel = false;
-    if (level && (await readPrefs(wd, ['browser.security_level.security_custom']))['browser.security_level.security_custom'] === true) {
+    if (tor && level && (await readPrefs(wd, ['browser.security_level.security_custom']))['browser.security_level.security_custom'] === true) {
       await wd.deleteSession(); // graceful quit: prefs.js is written before geckodriver answers
       await start(); restartedToApplyLevel = true;
     }
+    let caImported = null;
+    if (trustCaDerB64) caImported = await importTestCa(wd, trustCaDerB64, { leaves: trustLeavesDerB64 });
+    if (plan?.clearAfterStart?.length) await clearPrefs(wd, plan.clearAfterStart);
     const version = await readVersion(wd);
-    const prefs = await readPrefs(wd);
-    const prefDelta = await readPrefDelta(wd, path.join(profile, 'user.js'));
+    const prefsRead = await readPrefs(wd);
+    const userValued = await readUserValuedPrefs(wd);
     await wd.setContext('content');
-    return { wd, prefs, prefDelta, restartedToApplyLevel, version, stracePath, work, ports, downloadDir, allowedPorts: new Set([gdPort, mPort, wsPort, ctlPort, socksPort, ...extraAllowedPorts]), close };
+    const harnessNames = new Set(Object.keys(prefs).filter((k) => !(k in restored) && !(k in mutations)));
+    const prefDiff = classifyPrefDiff(userValued, { kind, automationNames: harnessNames, restoredNames: new Set([...Object.keys(restored), ...(plan?.clearAfterStart ?? [])]) });
+    return { kind, wd, prefs: prefsRead, userValued, prefDiff, restoredPrefs: restored, clearedPrefs: plan?.clearAfterStart ?? [], restartedToApplyLevel, version, stracePath, work, ports, gdBase, downloadDir, caImported, harnessPrefs: prefs, allowedPorts: new Set([gdPort, mPort, wsPort, ctlPort, socksPort, ...extraAllowedPorts]), close };
   } catch (e) { await close(); throw e; }
 }
+/** Removes user values (no default-branch value exists to restore) right after start, so the pref is back to its unset state. */
+export async function clearPrefs(wd, names) {
+  await wd.setContext('chrome');
+  try { return await wd.execute(`for (const n of arguments[0]) Services.prefs.clearUserPref(n); return arguments[0].length`, [[...names]]); } finally { await wd.setContext('content'); }
+}
+export const launchTorBrowser = (o) => launchBrowser({ ...o, kind: 'tor-browser' });
 
 /**
- * Disclosure of automation side effects: the user.js geckodriver + the harness wrote (names only; the pristine Tor Browser
- * profile.default has no user.js or prefs.js) and every pref that has a user value at start, with its Tor Browser default.
+ * ENVIRONMENT TRUST AUGMENTATION (not a security-level change). Preferred: import ONLY the harness' synthetic test CA into this
+ * throw-away profile's certificate database (nsIX509CertDB.addCertFromBase64, trust 'C,,') so a local TLS server can stand in
+ * for GitHub Pages. Tor Browser ships security.nocertdb=true (in-memory NSS, no certificate imports): the import fails with
+ * SEC_ERROR_ADDING_CERT and the harness NEVER flips that pref. Fallback for exactly that case: a TEMPORARY per-host certificate
+ * override (nsICertOverrideService, in-memory, like accepting one certificate exception) for each synthetic host, bound to the
+ * exact synthetic leaf. Returns {method, ...} describing what was done; the report states the deviation.
  */
-async function readPrefDelta(wd, userJsPath) {
-  const userJs = fs.existsSync(userJsPath) ? [...fs.readFileSync(userJsPath, 'utf8').matchAll(/user_pref\("([^"]+)"/g)].map((m) => m[1]).sort() : null;
+export async function importTestCa(wd, derB64, { leaves = {} } = {}) {
   await wd.setContext('chrome');
   try {
-    const runtimeUserValued = await wd.execute(`const P=Services.prefs; const D=P.getDefaultBranch('');
-      const g=(b,n)=>{try{const t=b.getPrefType(n);return t==b.PREF_INT?b.getIntPref(n):t==b.PREF_BOOL?b.getBoolPref(n):t==b.PREF_STRING?b.getStringPref(n).slice(0,120):null}catch(e){return null}};
-      return P.getChildList('').filter(n=>P.prefHasUserValue(n)).sort().map(n=>({name:n,value:g(P,n),torBrowserDefault:g(D,n)}))`);
-    return { note: 'user.js = harness prefs + geckodriver defaults; runtimeUserValued also includes Marionette recommended prefs and Tor Browser first-run bookkeeping', userJsPrefNames: userJs, runtimeUserValued };
+    return await wd.execute(`const db=Cc["@mozilla.org/security/x509certdb;1"].getService(Ci.nsIX509CertDB); const out={nocertdb:Services.prefs.getBoolPref('security.nocertdb',false)};
+      try { const c=db.addCertFromBase64(arguments[0],"C,,"); return {...out, method:'ca-import', subject:c.subjectName, sha256:c.sha256Fingerprint, trust:'C,,'}; }
+      catch(e){ out.caImportError=String(e.message||e).replace(/\s+/g,' ').slice(0,160); }
+      if(!out.nocertdb) throw new Error('CA import failed although security.nocertdb is false: '+out.caImportError);
+      out.method='temporary-per-host-certificate-override (CA import impossible: security.nocertdb=true)'; out.overrides=[];
+      for (const [host,b64] of Object.entries(arguments[1])) { const cert=db.constructX509FromBase64(b64); Cc["@mozilla.org/security/certoverride;1"].getService(Ci.nsICertOverrideService).rememberValidityOverride(host,443,{},cert,true); out.overrides.push({host,sha256:cert.sha256Fingerprint}); }
+      out.nocertdbAfter=Services.prefs.getBoolPref('security.nocertdb',false);
+      return out;`, [derB64, leaves]);
+  } finally { await wd.setContext('content'); }
+}
+
+/** Every pref with a user value, with its default-branch value (full, typed). Used for the pref-diff report and the restore probe. */
+export async function readUserValuedPrefs(wd) {
+  await wd.setContext('chrome');
+  try {
+    return await wd.execute(`const P=Services.prefs; const D=P.getDefaultBranch('');
+      const g=(b,n)=>{try{const t=b.getPrefType(n);return t==b.PREF_INT?b.getIntPref(n):t==b.PREF_BOOL?b.getBoolPref(n):t==b.PREF_STRING?b.getStringPref(n):undefined}catch(e){return undefined}};
+      const d=(b,n)=>{try{return b.getPrefType(n)!=0}catch(e){return false}};
+      return P.getChildList('').filter(n=>P.prefHasUserValue(n)).sort().map(n=>({name:n,value:g(P,n)??null,default:g(D,n)??null,hasDefault:D.getPrefType(n)!=0}))`);
   } finally { await wd.setContext('content'); }
 }
 
@@ -125,4 +187,26 @@ export async function readPrefs(wd, names = READBACK_PREFS) {
   try {
     return Object.fromEntries(await wd.execute(`const P=Services.prefs;const g=n=>{try{const t=P.getPrefType(n);return t==P.PREF_INT?P.getIntPref(n):t==P.PREF_BOOL?P.getBoolPref(n):t==P.PREF_STRING?P.getStringPref(n):null}catch(e){return 'ERR'}};return arguments[0].map(n=>[n,g(n)])`, [[...names]]));
   } finally { await wd.setContext('content'); }
+}
+
+/**
+ * Probe launch (throw-away profile, no restore): reads the user-vs-default diff, classifies it and derives the restore plan.
+ * Defaults come from Services.prefs.getDefaultBranch('') of THIS browser build; nothing is hard-coded.
+ */
+export async function probePrefPlan({ kind, install, runDir, idleMs = 8000 }) {
+  const { startSocksObserver } = await import('./socks-observer.mjs');
+  const { parseStrace, classifyDestinations } = await import('./strace-parser.mjs');
+  const so = await startSocksObserver({});
+  let tb;
+  try {
+    tb = await launchBrowser({ kind, install, level: null, socksPort: so.port, runDir, label: `prefprobe-${kind}` });
+    const plan = restorePlan(tb.prefDiff.table);
+    await new Promise((r) => setTimeout(r, idleMs)); // idle browser, no page: what the browser itself does on the network
+    const socksHosts = [...new Set(so.records.map((r) => `${r.host}:${r.port}`))].sort();
+    const result = { plan, before: summarisePrefDiff(tb.prefDiff), version: tb.version, idleSocksDestinations: socksHosts };
+    await tb.close();
+    const { findings } = classifyDestinations(parseStrace(fs.existsSync(tb.stracePath) ? fs.readFileSync(tb.stracePath, 'utf8') : ''), tb.allowedPorts);
+    result.idleStraceFindings = findings.map((f) => ({ kind: f.kind, ip: f.ip, port: f.port }));
+    return result;
+  } finally { await tb?.close().catch(() => {}); await so.close(); }
 }

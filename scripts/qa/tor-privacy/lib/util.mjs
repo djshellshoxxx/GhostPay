@@ -27,21 +27,37 @@ export async function waitForNewFile(dir, before, timeoutMs = 60000) {
   throw new Error('no new download appeared');
 }
 
-/** app = first-party isolation key is this onion; browser = Tor Browser internal ("--unknown--"); other = anything else. */
-export function classifySocks(rec, onions) {
+/**
+ * app = first-party isolation key is this origin host; browser = Tor Browser internal ("--unknown--"); other = anything else.
+ * opts.unkeyed (plain Firefox ESR has no isolation key): records with an empty key are 'app' when their destination is one of
+ * opts.appHosts, 'browser-internal' when the destination matches opts.internalHostPattern, else 'other' (fails closed).
+ */
+export function classifySocks(rec, onions, opts = {}) {
   const key = rec.isolationKey ?? '';
+  if (opts.unkeyed) {
+    if ((opts.appHosts ?? onions).includes(rec.host)) return 'app';
+    if (key === '' && opts.internalHostPattern?.test(rec.host)) return 'browser-internal';
+    return 'other';
+  }
   if (onions.some((o) => key === `${o}:0` || key.startsWith(`${o}:`))) return 'app';
   if (key.startsWith('--unknown--')) return 'browser-internal';
   return 'other';
 }
 /**
- * A connection is acceptable only when it is browser-internal or an app connection to the onion origin on port 80.
- * 'other' (another first-party key, e.g. an app-initiated top-level navigation or popup, or no key at all) fails closed.
+ * A connection is acceptable only when it is browser-internal or an app connection to the origin host on its port (80 for the
+ * onion origin, 443 for HTTPS, the static server port for http://localhost). 'other' (another first-party key, e.g. an
+ * app-initiated top-level navigation or popup, or no key at all) fails closed.
  */
-export const appViolation = (rec, onion) => {
-  const c = classifySocks(rec, [onion]);
-  return c !== 'browser-internal' && !(c === 'app' && rec.host === onion && rec.port === 80);
+export const appViolation = (rec, onion, port = 80, opts = {}) => {
+  const c = classifySocks(rec, [onion], opts);
+  return c !== 'browser-internal' && !(c === 'app' && rec.host === onion && rec.port === port);
 };
 
 export const redact = (s, secrets) => secrets.reduce((acc, x) => (x ? acc.split(x).join('[redacted]') : acc), String(s));
 export const trunc = (s, n = 300) => (String(s).length > n ? `${String(s).slice(0, n)}...` : String(s));
+
+/**
+ * Plain Firefox has no first-party isolation key on SOCKS requests, so browser-internal background traffic (update, telemetry,
+ * Safe Browsing, captive portal, push, remote settings) is recognised by DESTINATION only. Anything else fails closed.
+ */
+export const FIREFOX_INTERNAL_HOSTS = /(^|\.)(mozilla\.(com|org|net)|mozaws\.net|mozgcp\.net|firefox\.com|googleapis\.com|google\.com|gstatic\.com|digicert\.com|cloudflare-dns\.com|mozilla-ohttp\.fastly-edge\.com)$/;

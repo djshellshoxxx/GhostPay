@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { startSocksObserver } from './socks-observer.mjs';
 import { startStaticServer } from './static-server.mjs';
-import { launchTorBrowser, readPrefs } from './tor-browser.mjs';
+import { launchBrowser, readPrefs, clearPrefs } from './tor-browser.mjs';
 import { createPageDriver } from './page-driver.mjs';
 import { readCspConsole, resetConsole, summariseStrace } from './level-run.mjs';
 import { syntheticOnion, classifySocks } from './util.mjs';
@@ -18,7 +18,8 @@ async function withBrowser(opts, fn) {
   const so = await startSocksObserver({ allow: opts.allow ?? {} });
   let tb;
   try {
-    tb = await launchTorBrowser({ install: opts.install, level: 'Standard', socksPort: so.port, runDir: opts.runDir, label: opts.label, mutations: opts.mutations ?? {} });
+    tb = await launchBrowser({ kind: opts.kind, install: opts.install, level: opts.kind === 'tor-browser' ? opts.level : null, socksPort: so.port, runDir: opts.runDir, label: opts.label, mutations: opts.mutations ?? {}, restorePrefs: opts.plan?.setToDefault ?? {} });
+    if (opts.plan?.clearAfterStart?.length) await clearPrefs(tb.wd, opts.plan.clearAfterStart);
     const out = await fn({ tb, so, P: createPageDriver(tb.wd) });
     await tb.close();
     const strace = summariseStrace(tb.stracePath, new Set([...tb.allowedPorts, ...(opts.extraPorts ?? [])]), opts.label);
@@ -26,7 +27,7 @@ async function withBrowser(opts, fn) {
   } finally { await tb?.close().catch(() => {}); await so.close(); }
 }
 
-export async function runControls({ install, runDir, log }) {
+export async function runControls({ install, kind = 'tor-browser', level = 'Standard', plan = null, runDir, log }) {
   const controls = [];
   // 1. CSP console reader positive control (synthetic page with a restrictive CSP and deliberate violations)
   {
@@ -34,7 +35,7 @@ export async function runControls({ install, runDir, log }) {
     fs.writeFileSync(path.join(dir, 'index.html'), '<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src \'self\'; img-src \'self\'; style-src \'self\'; script-src \'self\'"><title>csp control</title><img src="https://blocked.torqa-synthetic.example/x.png"><link rel="stylesheet" href="https://blocked.torqa-synthetic.example/a.css"><script>window.__inlineRan=1</script><p>control</p>');
     const st = await startStaticServer({ root: dir });
     try {
-      const r = await withBrowser({ install, runDir, label: 'control-csp', allow: { [`${onion}:80`]: { host: '127.0.0.1', port: st.port } }, extraPorts: [st.port] }, async ({ tb, P }) => {
+      const r = await withBrowser({ install, kind, level, plan, runDir, label: 'control-csp', allow: { [`${onion}:80`]: { host: '127.0.0.1', port: st.port } }, extraPorts: [st.port] }, async ({ tb, P }) => {
         await resetConsole(tb.wd); await tb.wd.url(`http://${onion}/`); await P.sleep(2500);
         return { violations: await readCspConsole(tb.wd), inlineScriptRan: await tb.wd.execute('return window.__inlineRan===1') };
       });
@@ -46,7 +47,7 @@ export async function runControls({ install, runDir, log }) {
   }
   // 2. negative control: a proxied navigation to a non-origin IP is refused by the observer and NOT flagged by strace
   try {
-    const r = await withBrowser({ install, runDir, label: 'control-proxied' }, async ({ tb }) => { await nav(tb.wd, `http://${TESTNET_IP}:81/`); await new Promise((x) => setTimeout(x, 1500)); return {}; });
+    const r = await withBrowser({ install, kind, level, plan, runDir, label: 'control-proxied' }, async ({ tb }) => { await nav(tb.wd, `http://${TESTNET_IP}:81/`); await new Promise((x) => setTimeout(x, 1500)); return {}; });
     const viaSocks = r.socks.filter((s) => s.host === TESTNET_IP);
     const ok = viaSocks.length > 0 && r.strace.findings.length === 0;
     controls.push(base('CTRL-PROXIED-NOT-FLAGGED', 'negative-control', { expected: 'connect to a non-origin host goes through SOCKS (refused) and strace reports zero direct-connection/DNS findings', observed: { socksRecordsForTarget: viaSocks.map((s) => `${s.host}:${s.port} ${s.decision}`), straceFindings: r.strace.findings.length, straceDestinations: r.strace.destinationsSeen }, result: ok ? 'NOT FLAGGED (correct)' : 'UNEXPECTED' }));
@@ -54,16 +55,16 @@ export async function runControls({ install, runDir, log }) {
   log(`control CTRL-PROXIED-NOT-FLAGGED: ${controls.at(-1).result}`);
   // 3a. attempted mutation: Tor Browser enforces its proxy, so network.proxy.type=0 is ineffective (recorded as an observation)
   try {
-    const r = await withBrowser({ install, runDir, label: 'control-MUTATION-proxytype0', mutations: { 'network.proxy.type': 0 } }, async ({ tb }) => {
+    const r = await withBrowser({ install, kind, level, plan, runDir, label: 'control-MUTATION-proxytype0', mutations: { 'network.proxy.type': 0 } }, async ({ tb }) => {
       const pref = (await readPrefs(tb.wd, ['network.proxy.type']))['network.proxy.type'];
       await nav(tb.wd, `http://${TESTNET_IP}:81/`); await new Promise((x) => setTimeout(x, 1500)); return { proxyTypeAfterStart: pref };
     });
-    controls.push(base('CTRL-MUTATION-PROXY-TYPE-0', 'mutation', { label: 'MUTATION attempt (network.proxy.type=0 in user.js), CONTROL-ONLY', expected: 'would let traffic bypass the proxy', observed: { proxyTypeAfterStart: r.out.proxyTypeAfterStart, socksRecordsForTarget: r.socks.filter((s) => s.host === TESTNET_IP).length, straceFindings: r.strace.findings.length }, result: r.out.proxyTypeAfterStart === 1 && r.strace.findings.length === 0 ? 'INEFFECTIVE: Tor Browser forced network.proxy.type back to 1 and kept using the SOCKS proxy (observation, not a detector test)' : 'UNEXPECTED' }));
+    controls.push(base('CTRL-MUTATION-PROXY-TYPE-0', 'mutation', { label: 'MUTATION attempt (network.proxy.type=0 in user.js), CONTROL-ONLY', expected: 'would let traffic bypass the proxy', observed: { proxyTypeAfterStart: r.out.proxyTypeAfterStart, socksRecordsForTarget: r.socks.filter((s) => s.host === TESTNET_IP).length, straceFindings: r.strace.findings.length }, result: kind === 'firefox-esr' ? (r.strace.findings.length ? 'DETECTED (detector works; plain Firefox honours proxy.type=0)' : 'NOT DETECTED') : (r.out.proxyTypeAfterStart === 1 && r.strace.findings.length === 0 ? 'INEFFECTIVE: Tor Browser forced network.proxy.type back to 1 and kept using the SOCKS proxy (observation, not a detector test)' : 'UNEXPECTED') }));
   } catch (e) { controls.push(base('CTRL-MUTATION-PROXY-TYPE-0', 'mutation', { result: 'BLOCKED', error: String(e.message).slice(0, 300) })); }
   log(`control CTRL-MUTATION-PROXY-TYPE-0: ${controls.at(-1).result}`);
   // 3b. MUTATION: exempt the target from the proxy (network.proxy.no_proxies_on) -> the direct connection MUST be flagged
   try {
-    const r = await withBrowser({ install, runDir, label: 'control-MUTATION-direct', mutations: { 'network.proxy.no_proxies_on': TESTNET_IP } }, async ({ tb }) => { await nav(tb.wd, `http://${TESTNET_IP}:81/`); await new Promise((x) => setTimeout(x, 1500)); return {}; });
+    const r = await withBrowser({ install, kind, level, plan, runDir, label: 'control-MUTATION-direct', mutations: { 'network.proxy.no_proxies_on': TESTNET_IP } }, async ({ tb }) => { await nav(tb.wd, `http://${TESTNET_IP}:81/`); await new Promise((x) => setTimeout(x, 1500)); return {}; });
     const hit = r.strace.findings.filter((f) => f.ip === TESTNET_IP && f.kind === 'direct-connection');
     controls.push(base('CTRL-MUTATION-DIRECT-CONNECT', 'mutation', { label: `MUTATION (network.proxy.no_proxies_on=${TESTNET_IP}), CONTROL-ONLY, never a qualification result`, expected: `strace flags a direct connect to ${TESTNET_IP}`, observed: { findings: r.strace.findings.map((f) => `${f.kind} ${f.ip}:${f.port}`), socksRecordsForTarget: r.socks.filter((s) => s.host === TESTNET_IP).length }, result: hit.length ? 'DETECTED (detector works)' : 'NOT DETECTED' }));
   } catch (e) { controls.push(base('CTRL-MUTATION-DIRECT-CONNECT', 'mutation', { result: 'BLOCKED', error: String(e.message).slice(0, 300) })); }
@@ -71,10 +72,11 @@ export async function runControls({ install, runDir, log }) {
   // 4. MUTATION: proxy exemption for one host + DNS enabled -> a port-53 destination MUST be flagged as DNS
   try {
     const host = 'dns-control.torqa-synthetic.example';
-    const r = await withBrowser({ install, runDir, label: 'control-MUTATION-dns', mutations: { 'network.proxy.no_proxies_on': host, 'network.dns.disabled': false } }, async ({ tb }) => { await nav(tb.wd, `https://${host}/`); await new Promise((x) => setTimeout(x, 1500)); return {}; });
+    const r = await withBrowser({ install, kind, level, plan, runDir, label: 'control-MUTATION-dns', mutations: { 'network.proxy.no_proxies_on': host, 'network.dns.disabled': false } }, async ({ tb }) => { await nav(tb.wd, `https://${host}/`); await new Promise((x) => setTimeout(x, 1500)); return {}; });
     const dns = r.strace.findings.filter((f) => f.kind === 'dns');
     controls.push(base('CTRL-MUTATION-DNS', 'mutation', { label: 'MUTATION (proxy exemption for one host + network.dns.disabled=false), CONTROL-ONLY, never a qualification result', expected: 'a port-53 destination is flagged as a DNS finding', observed: { findings: r.strace.findings.map((f) => `${f.kind} ${f.ip}:${f.port}`) }, result: dns.length ? 'DETECTED (detector works)' : 'NOT DETECTED' }));
   } catch (e) { controls.push(base('CTRL-MUTATION-DNS', 'mutation', { result: 'BLOCKED', error: String(e.message).slice(0, 300) })); }
   log(`control CTRL-MUTATION-DNS: ${controls.at(-1).result}`);
+  for (const c of controls) { c.browser = kind; c.level = kind === 'tor-browser' ? level : 'n/a (Firefox has no security levels)'; }
   return controls;
 }

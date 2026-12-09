@@ -2,6 +2,7 @@
 // Records every request {seq, tMs, method, host, path, status}. Optionally answers a deterministic synthetic JSON-RPC
 // endpoint (positive control only). Path traversal safe: decoded, normalised, symlink-resolved and confined to root.
 import http from 'node:http';
+import https from 'node:https';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -26,16 +27,29 @@ export function resolveSafe(root, urlPath) {
 
 /** Deterministic synthetic JSON-RPC answers (no real chain). */
 export function syntheticRpc(req) {
-  const results = { eth_chainId: '0x14a34', net_version: '84532', eth_blockNumber: '0x10', web3_clientVersion: 'ghostpay-torqa-synthetic/1' };
+  const results = { eth_chainId: '0x14a34', net_version: '84532', eth_blockNumber: '0x10', web3_clientVersion: 'ghostpay-torqa-synthetic/1', eth_gasPrice: '0x3b9aca00', eth_syncing: false, net_listening: true };
   const id = req?.id ?? null;
   if (req && req.method in results) return { jsonrpc: '2.0', id, result: results[req.method] };
   return { jsonrpc: '2.0', id, error: { code: -32601, message: 'synthetic: method not found' } };
 }
 
-export async function startStaticServer({ root, port = 0, rpcPath = null, maxRecords = 5000 } = {}) {
+/** Strips a GitHub-Pages style project mount ('/GhostPay') from a URL; returns {redirect} for the bare mount, {url} inside it, or null outside. */
+export function stripMount(mount, url) {
+  if (!mount) return { url };
+  const pathname = url.split('?')[0];
+  if (pathname === mount) return { redirect: `${mount}/` };
+  if (!pathname.startsWith(`${mount}/`)) return null;
+  return { url: url.slice(mount.length) };
+}
+
+/**
+ * opts.tls {key, cert}: serve HTTPS (test CA issued leaf; see tls-fixture.mjs). opts.mountPath: serve the artifact under a
+ * sub-path like GitHub Pages project sites ('/GhostPay'); nothing outside it exists. No extra headers are ever added.
+ */
+export async function startStaticServer({ root, port = 0, rpcPath = null, maxRecords = 5000, tls = null, mountPath = null } = {}) {
   if (!root || !fs.statSync(root).isDirectory()) throw new Error('artifact root is not a directory');
   const requests = []; let seq = 0; const t0 = Date.now();
-  const server = http.createServer((req, res) => {
+  const handler = (req, res) => {
     const rec = { seq: seq++, tMs: Date.now() - t0, method: req.method, host: req.headers.host ?? '', path: req.url ?? '', status: 0 };
     if (requests.length < maxRecords) requests.push(rec);
     const done = (status, body, headers = {}) => { rec.status = status; res.writeHead(status, headers); res.end(req.method === 'HEAD' ? undefined : body); };
@@ -51,10 +65,14 @@ export async function startStaticServer({ root, port = 0, rpcPath = null, maxRec
       return;
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') return done(405, 'method not allowed', { allow: 'GET, HEAD' });
-    const file = resolveSafe(root, req.url ?? '/');
+    const m = stripMount(mountPath, req.url ?? '/');
+    if (!m) return done(404, 'not found', { 'content-type': 'text/plain' });
+    if (m.redirect) return done(301, '', { location: m.redirect });
+    const file = resolveSafe(root, m.url);
     if (!file) return done(404, 'not found', { 'content-type': 'text/plain' });
     done(200, fs.readFileSync(file), { 'content-type': TYPES[path.extname(file)] ?? 'application/octet-stream' });
-  });
+  };
+  const server = tls ? https.createServer({ key: tls.key, cert: tls.cert }, handler) : http.createServer(handler);
   await new Promise((res, rej) => { server.once('error', rej); server.listen(port, '127.0.0.1', res); });
   return { port: server.address().port, requests, close: () => new Promise((r) => { server.closeAllConnections?.(); server.close(r); }) };
 }

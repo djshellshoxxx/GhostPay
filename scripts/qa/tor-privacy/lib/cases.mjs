@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { classifySocks, appViolation, listFiles, waitForNewFile, sha256File, trunc } from './util.mjs';
+import { decodeQrFromPng } from './qr-decode.mjs';
 
 export const PASSPHRASE = 'torqa synthetic passphrase violet comet'; // synthetic, test-only; redacted from all output
 export const LEAN_NAV = ['Home', 'Seller keys', 'Create invoice', 'Pay', 'Scan and receive', 'Sweep', 'Public registry', 'Settings', 'About and privacy'];
@@ -17,14 +18,14 @@ const blocked = (reason, evidence = {}) => ({ status: 'BLOCKED', evidence, reaso
 export const mark = (ctx) => ({ so: ctx.so.records.length, st: ctx.st.requests.length });
 export function since(ctx, m) {
   const socks = ctx.so.records.slice(m.so);
-  const app = socks.filter((r) => classifySocks(r, [ctx.onion]) === 'app');
+  const app = socks.filter((r) => classifySocks(r, ctx.appKeys, ctx.cls) === 'app');
   // appViolations covers every record (not only app-keyed ones): an 'other' first-party key fails closed.
-  return { app, appViolations: socks.filter((r) => appViolation(r, ctx.onion)), browserInternal: socks.filter((r) => classifySocks(r, [ctx.onion]) === 'browser-internal'), staticReqs: ctx.st.requests.slice(m.st) };
+  return { app, appViolations: socks.filter((r) => appViolation(r, ctx.onion, ctx.appPort, ctx.cls)), browserInternal: socks.filter((r) => classifySocks(r, ctx.appKeys, ctx.cls) === 'browser-internal'), staticReqs: ctx.st.requests.slice(m.st) };
 }
 const brief = (r) => `${r.host}:${r.port}[${r.decision}]`;
 
 async function openApp(ctx, p = '/') {
-  await ctx.wd.url(`http://${ctx.onion}${p}`);
+  await ctx.wd.url(`${ctx.base}${p}`);
   await ctx.P.waitFor(`document.querySelector('nav button')`, { timeoutMs: 30000, what: 'app nav rendered' });
 }
 /** Opens the collapsed "Scan an invoice QR or open a request file" panel on Pay if it is not already open. */
@@ -58,7 +59,7 @@ async function createInvoice(ctx, description = 'Torqa synthetic service') {
 export async function caseLoad(ctx) {
   const m = mark(ctx); const pages = {};
   for (const p of ['/', '/index.html', '/help.html', '/privacy.html']) {
-    await ctx.wd.url(`http://${ctx.onion}${p}`);
+    await ctx.wd.url(`${ctx.base}${p}`);
     await ctx.P.waitFor(`document.readyState==='complete' && document.body && document.body.innerText.length>20`, { timeoutMs: 30000, what: `${p} rendered` });
     pages[p] = await ctx.wd.execute(`return {title:document.title, textLen:document.body.innerText.length, secure:isSecureContext, wasm:typeof WebAssembly, subtle:!!(crypto&&crypto.subtle), nav:document.querySelectorAll('nav button').length}`);
   }
@@ -72,18 +73,18 @@ export async function caseLoad(ctx) {
 }
 
 export async function caseAssets(ctx) {
-  await ctx.wd.url(`http://${ctx.onion}/`); await ctx.P.waitFor(`document.querySelector('nav button')`, { timeoutMs: 30000 });
+  await ctx.wd.url(`${ctx.base}/`); await ctx.P.waitFor(`document.querySelector('nav button')`, { timeoutMs: 30000 });
   await ctx.P.sleep(1500);
   const entries = await ctx.wd.execute(`return performance.getEntriesByType('resource').map(e=>({n:e.name,t:e.initiatorType}))`);
-  const origin = `http://${ctx.onion}`;
+  const origin = ctx.base;
   const foreign = entries.filter((e) => !e.n.startsWith(`${origin}/`) && !e.n.startsWith('data:') && !e.n.startsWith('blob:'));
   const kinds = {}; for (const e of entries) kinds[e.t] = (kinds[e.t] ?? 0) + 1;
-  const appRecs = ctx.so.records.filter((r) => classifySocks(r, [ctx.onion]) === 'app');
-  const bad = ctx.so.records.filter((r) => appViolation(r, ctx.onion));
+  const appRecs = ctx.so.records.filter((r) => classifySocks(r, ctx.appKeys, ctx.cls) === 'app');
+  const bad = ctx.so.records.filter((r) => appViolation(r, ctx.onion, ctx.appPort, ctx.cls));
   const staticHosts = [...new Set(ctx.st.requests.map((r) => r.host))];
   const ev = { resourceEntries: entries.length, byInitiator: kinds, foreignResources: foreign.map((e) => trunc(e.n, 120)), appSocksTotal: appRecs.length, appSocksNonOrigin: bad.map(brief), staticHosts };
-  if (foreign.length || bad.length || staticHosts.some((h) => h !== `${ctx.onion}`)) return fail(ev, 'a resource or connection left the onion origin');
-  return pass(ev, 'all subresources same-origin; every app-isolated SOCKS connect targeted the onion origin on port 80');
+  if (foreign.length || bad.length || staticHosts.some((h) => h !== ctx.hostHeader)) return fail(ev, 'a resource or connection left the app origin');
+  return pass(ev, 'all subresources same-origin; every app-isolated SOCKS connect targeted the app origin host and port');
 }
 
 export async function caseNav(ctx) {
@@ -108,7 +109,7 @@ export async function caseInvoiceAndQr(ctx) {
   ctx.state.meta = await generateKeys(ctx);
   const link = await createInvoice(ctx);
   ctx.state.link = link;
-  const linkOk = link.startsWith(`http://${ctx.onion}/#gpi=v1.`);
+  const linkOk = (() => { try { const u = new URL(link); return u.origin === new URL(ctx.base).origin && u.pathname.startsWith(new URL(ctx.base).pathname) && u.hash.startsWith('#gpi=v1.'); } catch { return false; } })();
   await P.click('Copy link'); await P.sleep(600);
   const copied = await P.hasText('Copied');
   const files = {};
@@ -122,7 +123,7 @@ export async function caseInvoiceAndQr(ctx) {
   const reqText = fs.readFileSync(ctx.state.requestPath, 'utf8');
   let reqFormat = null; try { const j = JSON.parse(reqText); reqFormat = { format: j.format, version: j.version, fragmentMatchesLink: j.fragment === new URL(link).hash }; } catch { reqFormat = 'not-json'; }
   const d = since(ctx, m);
-  const inv = { linkOnOnionOrigin: linkOk, linkLength: link.length, copyFeedbackShown: copied, files, requestFile: reqFormat, appSocksViolations: d.appViolations.map(brief) };
+  const inv = { linkOnAppOrigin: linkOk, linkLength: link.length, copyFeedbackShown: copied, files, requestFile: reqFormat, appSocksViolations: d.appViolations.map(brief) };
   let invoice;
   if (!linkOk || reqFormat === 'not-json' || reqFormat.fragmentMatchesLink !== true) invoice = fail(inv, 'invoice link or request file malformed');
   else if (d.appViolations.length) invoice = fail(inv, 'off-origin app connection while creating the invoice');
@@ -197,7 +198,7 @@ export async function caseRestore(ctx2, backupPath, expectedMeta) {
   const ev = { sameMetaAddressAsOriginal: meta === expectedMeta, newProfileLocalStorageKeysAtLoad: fresh.ls, appSocksViolations: since(ctx2, m).appViolations.map(brief) };
   if (!ev.sameMetaAddressAsOriginal) return fail(ev, 'restored identity differs');
   if (ev.appSocksViolations.length) return fail(ev, 'off-origin app connection during restore');
-  return pass(ev, 'backup restored in a fresh Tor Browser profile; public meta-address identical');
+  return pass(ev, 'backup restored in a fresh browser profile; public meta-address identical');
 }
 
 export async function caseOffline(ctx) {
@@ -215,7 +216,7 @@ export async function caseOffline(ctx) {
     await P.waitFor(`[...document.querySelectorAll('code')].some(c=>/^st:eth:0x/.test(c.textContent))`, { timeoutMs: 120000, what: 'recovery with network refused' });
     const meta = await ctx.wd.execute(`return [...document.querySelectorAll('code')].find(c=>/^st:eth:0x/.test(c.textContent)).textContent`);
     // a fresh navigation must now fail: there is no installable offline shell
-    let reloadFailed = false; try { await ctx.wd.url(`http://${ctx.onion}/`, 15000); await P.sleep(500); reloadFailed = !(await ctx.wd.execute(`return !!document.querySelector('nav button')`)); } catch { reloadFailed = true; }
+    let reloadFailed = false; try { await ctx.wd.url(`${ctx.base}/`, 15000); await P.sleep(500); reloadFailed = !(await ctx.wd.execute(`return !!document.querySelector('nav button')`)); } catch { reloadFailed = true; }
     const d = since(ctx, m);
     const ev = { recoveredMetaMatches: meta === ctx.state.backupMeta, socksWhileRefusing: d.app.map(brief), freshNavigationWhileOfflineFailed: reloadFailed, staticRequestsWhileOffline: d.staticReqs.length };
     if (!ev.recoveredMetaMatches) return fail(ev, 'offline recovery did not reproduce the identity');
@@ -299,13 +300,13 @@ export async function caseLock(ctx) {
 }
 
 export async function caseRpcConsent(ctx) {
-  const { P } = ctx; const HOST = 'rpc.torqa-synthetic.example';
+  const { P } = ctx; const HOST = 'rpc.torqa-synthetic.example'; const live = !!ctx.rpc; // live: the observer routes HOST:443 to a synthetic TLS JSON-RPC server
   await openApp(ctx);
   const m0 = mark(ctx);
   await P.nav('Settings'); await P.sleep(3000);
-  const pre = ctx.so.records.filter((r) => r.host === HOST).length;
+  const pre = ctx.so.records.filter((r) => r.host === HOST).length; const preSrv = ctx.rpc?.requests.length ?? 0;
   await P.fill('Base Sepolia RPC URL', `https://${HOST}`); await P.sleep(3000);
-  const typed = ctx.so.records.filter((r) => r.host === HOST).length;
+  const typed = ctx.so.records.filter((r) => r.host === HOST).length; const typedSrv = ctx.rpc?.requests.length ?? 0;
   // http .onion RPC must be rejected without any request
   await P.fill('Base Sepolia RPC URL', 'http://example.onion/rpc'); await P.click('Test Base Sepolia'); await P.sleep(2000);
   const httpText = await P.mainText();
@@ -319,26 +320,135 @@ export async function caseRpcConsent(ctx) {
   const afterConsent = ctx.so.records.filter((r) => r.host === HOST);
   ctx.state.consentedSeqs = afterConsent.map((r) => r.seq);
   const result = /Connected/.test(resText) ? 'connected' : 'failed';
+  const answered = (ctx.rpc?.requests ?? []).filter((r) => r.method === 'POST').map((r) => `${r.rpcMethod} -> ${r.status}`);
+  const preflights = (ctx.rpc?.requests ?? []).filter((r) => r.method === 'OPTIONS').length;
   await P.fill('Base Sepolia RPC URL', ''); await P.click('Save settings'); await P.sleep(500);
-  const mRev = ctx.so.records.length;
+  const mRev = ctx.so.records.length; const srvRev = ctx.rpc?.requests.length ?? 0;
   await P.sleep(10000);
-  const afterRevoke = ctx.so.records.slice(mRev).filter((r) => r.host === HOST);
+  const afterRevoke = ctx.so.records.slice(mRev).filter((r) => r.host === HOST); const srvAfterRevoke = (ctx.rpc?.requests.length ?? 0) - srvRev;
   const d = since(ctx, m0);
-  const consentRecs = afterConsent.map((r) => ({ host: r.host, port: r.port, decision: r.decision, firstParty: classifySocks(r, [ctx.onion]) }));
-  const ev = { attemptsBeforeAnyConsent: pre, attemptsAfterTypingUrl: typed, httpOnionRejectedWithoutRequest: httpRejected && afterHttp === 0, attemptsAfterExplicitTest: consentRecs, testOutcomeShownToUser: result, attemptsInTenSecondsAfterRevoke: afterRevoke.length, otherAppViolations: d.appViolations.filter((r) => r.host !== HOST).map(brief) };
-  if (pre || typed) return fail(ev, 'RPC contacted before explicit test');
+  const consentRecs = afterConsent.map((r) => ({ host: r.host, port: r.port, decision: r.decision, firstParty: classifySocks(r, ctx.appKeys, ctx.cls) }));
+  const ev = { mode: live ? 'authorized positive control: observer routes the synthetic RPC host to a local TLS JSON-RPC server (Base Sepolia, chainId 84532)' : 'observer refuses the synthetic RPC host (no server behind it)', attemptsBeforeAnyConsent: pre, rpcServerRequestsBeforeConsent: preSrv, attemptsAfterTypingUrl: typed, rpcServerRequestsAfterTyping: typedSrv, httpOnionRejectedWithoutRequest: httpRejected && afterHttp === 0, attemptsAfterExplicitTest: consentRecs, testOutcomeShownToUser: result, rpcServerAnswered: answered, corsPreflights: preflights, attemptsInTenSecondsAfterRevoke: afterRevoke.length, rpcServerRequestsAfterRevoke: srvAfterRevoke, otherAppViolations: d.appViolations.filter((r) => r.host !== HOST).map(brief) };
+  if (pre || typed || preSrv || typedSrv) return fail(ev, 'RPC contacted before explicit test');
   if (!consentRecs.length) return fail(ev, 'explicit test produced no request (consent flow not exercised)');
-  if (consentRecs.some((r) => r.decision !== 'refused')) return fail(ev, 'observer expected to refuse');
-  if (afterRevoke.length) return fail(ev, 'RPC contacted after the setting was cleared');
+  if (live) {
+    if (consentRecs.some((r) => r.decision !== 'routed')) return fail(ev, 'observer expected to route the synthetic RPC host');
+    if (result !== 'connected' || !answered.some((a) => a.startsWith('eth_chainId -> 200'))) return fail(ev, 'authorized RPC test did not complete end to end (expected Connected and an answered eth_chainId)');
+  } else if (consentRecs.some((r) => r.decision !== 'refused')) return fail(ev, 'observer expected to refuse');
+  if (afterRevoke.length || srvAfterRevoke) return fail(ev, 'RPC contacted after the setting was cleared');
   if (ev.otherAppViolations.length) return fail(ev, 'other off-origin app connection');
-  return pass(ev, 'zero RPC attempts before the explicit Test; the attempt appears only after it and was refused by the observer; none after the URL was cleared');
+  return pass(ev, live ? 'zero RPC attempts before the explicit Test; after it the synthetic RPC answered and the app showed Connected; none after the URL was cleared' : 'zero RPC attempts before the explicit Test; the attempt appears only after it and was refused by the observer; none after the URL was cleared');
+}
+
+/**
+ * Element screenshot of the invoice QR through geckodriver (png on disk), or null when no QR graphic is on the page.
+ * scaleTo: when set, the element is temporarily resized (CSS width/height, integer pixels per module) for the shot and restored.
+ */
+async function screenshotInvoiceQr(ctx, file, scaleTo = null) {
+  const { wd } = ctx;
+  const found = await wd.execute(`document.querySelectorAll('[data-torqa-qr]').forEach(e=>e.removeAttribute('data-torqa-qr')); const m=document.querySelector('main'); const c=[...m.querySelectorAll('svg,canvas,img')].filter(s=>{const r=s.getBoundingClientRect(); return r.width>80&&Math.abs(r.width-r.height)<4}); if(!c.length) return null; const e=c[0]; e.setAttribute('data-torqa-qr','1'); if(arguments[0]){ e.dataset.torqaOld='1'; e.style.width=arguments[0]+'px'; e.style.height=arguments[0]+'px'; e.style.maxWidth='none'; } e.scrollIntoView({block:'center'}); const r=e.getBoundingClientRect(); const vb=e.getAttribute&&e.getAttribute('viewBox'); return {tag:e.tagName,w:Math.round(r.width),h:Math.round(r.height),viewBox:vb,dpr:window.devicePixelRatio}`, [scaleTo]);
+  if (!found) return null;
+  const id = await wd.find('css selector', '[data-torqa-qr="1"]');
+  const r = await fetch(`${ctx.tb.gdBase}/session/${wd.sessionId}/element/${id}/screenshot`, { signal: AbortSignal.timeout(30000) });
+  const j = await r.json(); if (!r.ok || typeof j.value !== 'string') throw new Error(`element screenshot failed: ${JSON.stringify(j).slice(0, 160)}`);
+  fs.writeFileSync(file, Buffer.from(j.value, 'base64'));
+  // CSSOM only: setAttribute('style') would itself be blocked by the page CSP (style-src-attr) and logged as a violation
+  if (scaleTo) await wd.execute(`const e=document.querySelector('[data-torqa-qr="1"]'); if(e){ e.style.width=''; e.style.height=''; e.style.maxWidth=''; delete e.dataset.torqaOld }`);
+  return { ...found, bytes: fs.statSync(file).size, sha256: sha256File(file) };
+}
+
+/**
+ * TB-QR-DECODE: element screenshot of the displayed invoice QR (PNG) decoded in Node with jsqr; must equal the copied link.
+ * First at the natural on-page size; if jsqr cannot read that, once more with the same element resized to an integer number of
+ * pixels per module (the vector graphic is unchanged). Both outcomes are recorded.
+ */
+export async function caseQrDecode(ctx) {
+  const { P } = ctx;
+  if (!ctx.state.link) return blocked('no invoice link from TB-INVOICE');
+  await openApp(ctx); ctx.state.meta = await generateKeys(ctx);
+  const link = await createInvoice(ctx);
+  const dir = ctx.tb.work; const attempts = [];
+  await P.sleep(500);
+  const tryOnce = async (name, scaleTo) => {
+    const file = path.join(dir, `invoice-qr-${name}.png`);
+    const shot = await screenshotInvoiceQr(ctx, file, scaleTo);
+    if (!shot) return null;
+    let dec; try { dec = decodeQrFromPng(fs.readFileSync(file)); } catch (e) { return { name, file, shot, error: String(e.message).slice(0, 200) }; }
+    return { name, file, shot, imageSize: `${dec.width}x${dec.height}`, decoded: dec.text !== null, equalsCopiedLink: dec.text === link, decodedLength: dec.text?.length ?? null, jsqr: dec.reason ?? (dec.paddedQuietZone ? 'decoded after adding a white quiet zone' : 'decoded') };
+  };
+  let a = await tryOnce('natural', null);
+  if (!a) return fail({}, 'no square QR graphic (svg/canvas/img) found on the invoice view');
+  attempts.push(a);
+  if (a.error) return blocked(`PNG decode failed: ${a.error}`, { attempts });
+  if (!a.equalsCopiedLink) {
+    const modules = Number((a.shot.viewBox ?? '').split(/\s+/)[2]) || 0;
+    // the whole element must fit in the viewport (an element screenshot is clipped to it): integer pixels per module, at most ~640 px
+    const target = modules ? modules * Math.max(3, Math.floor(640 / modules)) : 600;
+    const b = await tryOnce('scaled', target); if (b) attempts.push(b);
+    if (b && !b.error && b.equalsCopiedLink) { a = { ...b, naturalSizeAlsoDecoded: false }; }
+  }
+  const best = attempts.find((x) => x.equalsCopiedLink);
+  const ev = { copiedLinkLength: link.length, linkOnAppOrigin: link.startsWith(`${ctx.base}/#gpi=v1.`), attempts: attempts.map(({ file, ...x }) => x), decodedAtNaturalSize: !!attempts[0]?.equalsCopiedLink, decodedEqualsCopiedLink: !!best };
+  ctx.state.qrPng = best?.file ?? attempts[0].file; ctx.state.qrLink = link;
+  if (!best) return fail(ev, attempts.every((x) => !x.decoded) ? 'jsqr could not decode the invoice QR element screenshot (natural or scaled)' : 'decoded QR text differs from the copied link');
+  if (!ev.decodedAtNaturalSize) return pass(ev, `the invoice QR decodes to exactly the copied link only after the element is enlarged to ${best.imageSize}; at its natural on-page size (${attempts[0].imageSize}) jsqr could not read it (module pitch too small for this link length)`);
+  return pass(ev, 'invoice QR element screenshot decodes (jsqr, Node) to exactly the copied invoice link at its natural on-page size');
+}
+
+/** TB-QR-IMAGE: import that QR image through the app's own "Read a QR from an image" control, under the browser's canvas protections. */
+export async function caseQrImage(ctx) {
+  const { P, wd } = ctx; const m = mark(ctx);
+  if (!ctx.state.qrPng) return blocked('no QR PNG from TB-QR-DECODE');
+  await openApp(ctx); await P.nav('Pay'); await openScanPanel(ctx);
+  const MSGS = ['No QR code was found in that image.', 'That image could not be opened.', 'That file is not a supported image.', 'That image is larger than 10 MiB.'];
+  await P.attach('Read a QR from an image', ctx.state.qrPng, { exact: false });
+  let outcome = null; const end = Date.now() + 30000;
+  while (Date.now() < end && !outcome) {
+    await P.sleep(500);
+    const t = await P.mainText();
+    if (/Review payment/.test(t)) outcome = { kind: 'opened-review' };
+    else { const hit = MSGS.find((x) => t.includes(x)); if (hit) outcome = { kind: 'app-message', message: hit }; }
+  }
+  const canvasProbe = await wd.execute(`try{const c=document.createElement('canvas');c.width=c.height=8;const x=c.getContext('2d');x.fillStyle='#000';x.fillRect(0,0,8,8);const d=x.getImageData(0,0,8,8).data;return {allZeroOrWhite:[...d].every(v=>v===0||v===255), sample:[...d.slice(0,8)]}}catch(e){return {error:String(e.message).slice(0,120)}}`);
+  const text = await P.mainText();
+  const ev = { outcome: outcome ?? { kind: 'no-result-within-30s' }, appMessageVerbatim: outcome?.message ?? null, mainTextExcerpt: trunc(text, 240), canvasGetImageDataProbe: canvasProbe, appSocksViolations: since(ctx, m).appViolations.map(brief), note: 'Tor Browser canvas fingerprinting protection (RFP) is NOT altered by the harness; a FAIL is a compatibility finding' };
+  if (outcome?.kind === 'opened-review') return pass(ev, 'the QR image was read by the app and the review view opened');
+  return fail(ev, outcome ? `app reported: "${outcome.message}"` : 'the app produced no result for the QR image within 30 s');
+}
+
+/** TB-IDLE: the idle lock minimum is 1 minute (settings.ts accepts 1..240): configure 1, verify a keystore copy, stay idle, expect the wipe. */
+export async function caseIdle(ctx) {
+  const { P, wd } = ctx;
+  await openApp(ctx); await P.nav('Settings');
+  const label = 'Idle lock after minutes';
+  await P.fill(label, '1', { exact: false }); await P.click('Save settings'); await P.sleep(600);
+  const saved = await P.value(label, false);
+  const b = await caseBackup(ctx); // fresh keys + downloaded keystore verified in-app => a copy survives, so the idle lock may wipe
+  if (b.status !== 'PASS') return blocked(`could not prepare verified keys for the idle test: ${b.reason}`, { backup: b.status });
+  const t0 = Date.now(); const m = mark(ctx);
+  // no input events from here on; WebDriver script reads are not user activity
+  let wiped = null;
+  while (Date.now() - t0 < 150000 && !wiped) {
+    await P.sleep(5000);
+    const t = await P.text();
+    if (/Seller keys were wiped from memory after 1 minute without activity/.test(t)) wiped = 'notice';
+    else if (/Seller keys wiped from memory and local tags locked after inactivity/.test(t)) wiped = 'live-region';
+  }
+  const elapsed = Math.round((Date.now() - t0) / 1000);
+  const keysGone = await P.run(`return !!btn('Generate new keys',true) && ![...document.querySelectorAll('code')].some(c=>/^st:eth:0x/.test(c.textContent))`);
+  const d = since(ctx, m);
+  const ev = { configuredMinutes: saved, appMinimumMinutes: 1, waitedSeconds: elapsed, wipeSignal: wiped, keysGoneFromView: keysGone, requestsWhileIdle: { app: d.app.map(brief), static: d.staticReqs.length }, notice: trunc((await P.text()).match(/Seller keys were wiped[^.]*\./)?.[0] ?? '', 200) };
+  if (!wiped) return fail(ev, 'no wipe signal within 150 s although the idle lock was set to 1 minute with a verified backup');
+  if (!keysGone) return fail(ev, 'wipe notice shown but keys still displayed');
+  if (d.appViolations.length) return fail(ev, 'off-origin connection while idle');
+  return pass(ev, `idle lock (1 minute, the app minimum) wiped verified-backup keys after ${elapsed} s of inactivity with no network activity`);
 }
 
 /** Safest: JavaScript disabled -> the app cannot run; record compatibility only. */
 export async function caseSafest(ctx) {
   const { wd, P } = ctx; const m = mark(ctx); const pages = {};
   for (const p of ['/', '/help.html', '/privacy.html']) {
-    await wd.url(`http://${ctx.onion}${p}`); await P.sleep(2000);
+    await wd.url(`${ctx.base}${p}`); await P.sleep(2000);
     pages[p] = await wd.execute(`return {title:document.title, text:document.body?document.body.innerText.replace(/\\s+/g,' ').trim().slice(0,260):'', navButtons:document.querySelectorAll('nav button').length, noscriptPresent:!!document.querySelector('noscript')}`).catch((e) => ({ error: e.message }));
   }
   const d = since(ctx, m);

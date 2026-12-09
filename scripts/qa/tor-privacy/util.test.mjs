@@ -16,3 +16,22 @@ test('classifySocks separates app, browser-internal and other isolation keys', (
   assert.equal(appViolation({ isolationKey: '', host: o, port: 80 }, o), true);
 });
 test('redact removes secrets everywhere', () => assert.equal(redact('a SECRET b SECRET', ['SECRET']), 'a [redacted] b [redacted]'));
+test('appViolation honours the origin port (HTTPS 443, localhost static port)', () => {
+  assert.equal(appViolation({ isolationKey: 'djshellshoxxx.github.io:0', host: 'djshellshoxxx.github.io', port: 443 }, 'djshellshoxxx.github.io', 443), false);
+  assert.equal(appViolation({ isolationKey: 'djshellshoxxx.github.io:0', host: 'djshellshoxxx.github.io', port: 80 }, 'djshellshoxxx.github.io', 443), true);
+  assert.equal(appViolation({ isolationKey: 'djshellshoxxx.github.io:0', host: 'rpc.torqa-synthetic.example', port: 443 }, 'djshellshoxxx.github.io', 443), true);
+});
+test('Firefox (no isolation key): app hosts are app, Mozilla/Google background hosts are browser-internal, everything else fails closed', async () => {
+  const { FIREFOX_INTERNAL_HOSTS } = await import('./lib/util.mjs');
+  const opts = { unkeyed: true, appHosts: ['localhost', 'rpc.torqa-synthetic.example'], internalHostPattern: FIREFOX_INTERNAL_HOSTS };
+  const rec = (host, port = 443) => ({ isolationKey: '', host, port });
+  assert.equal(classifySocks(rec('localhost', 4000), ['localhost'], opts), 'app');
+  assert.equal(classifySocks(rec('detectportal.firefox.com', 80), ['localhost'], opts), 'browser-internal');
+  assert.equal(classifySocks(rec('safebrowsing.googleapis.com'), ['localhost'], opts), 'browser-internal');
+  assert.equal(classifySocks(rec('evilmozilla.org.attacker.example'), ['localhost'], opts), 'other');
+  assert.equal(classifySocks(rec('tracker.example'), ['localhost'], opts), 'other');
+  assert.equal(appViolation(rec('tracker.example'), 'localhost', 4000, opts), true);
+  assert.equal(appViolation(rec('localhost', 4000), 'localhost', 4000, opts), false);
+  assert.equal(appViolation(rec('rpc.torqa-synthetic.example'), 'localhost', 4000, opts), true); // off-origin app traffic is a violation unless marked consented
+  assert.equal(appViolation(rec('push.services.mozilla.com'), 'localhost', 4000, opts), false);
+});

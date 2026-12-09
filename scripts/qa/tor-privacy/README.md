@@ -12,7 +12,8 @@ observer as its SOCKS proxy. The observer records every CONNECT (host, port, and
 its first-party isolation key), routes exactly one synthetic `.onion:80` name to a local static file server and refuses
 everything else with reply `0x02`. The synthetic onion name has a valid v3 checksum but no service behind it.
 
-The harness does not touch Tor Browser's proxy, isolation, fingerprinting, JavaScript or NoScript settings. The only pref it
+The harness does not weaken any Tor Browser proxy, isolation, fingerprinting, JavaScript or NoScript setting (it restores
+automation-induced differences to the default branch, see below). The only pref it
 sets for the security level is `browser.security_level.security_slider` (4 Standard, 2 Safer, 1 Safest), the documented
 level setting. Tor Browser applies a level that differs from the profile's startup values only after a restart (until then
 it marks the session `security_custom=true`), so for Safer and Safest the harness quits and restarts the browser once on the
@@ -21,12 +22,57 @@ report; if the slider does not match or `browser.security_level.security_custom`
 and nothing dependent is forced. Download-directory prefs, the SOCKS port and xvfb are
 listed in the report as `environmentAutomation`.
 
-WebDriver automation itself is not pref-neutral: geckodriver writes its default prefs into `user.js` and Marionette applies
-its recommended automation prefs at start (`remote.prefs.recommended`). Some are security-relevant, for example
-`dom.disable_open_during_load=false` (popup blocker off), `security.fileuri.strict_origin_policy=false`,
-`dom.input_events.security.minNumTicks=0`, `security.notification_enable_delay=0`, `dom.permissions.testing.enabled=true`
-and `extensions.autoDisableScopes=0`. Every pref that differs from the Tor Browser default at start is recorded per level in
-`report.json` (`prefsDifferingFromTorBrowserDefaults`).
+### Automation pref neutralization
+
+WebDriver automation is not pref-neutral by itself: geckodriver writes default prefs and Marionette applies recommended
+automation prefs at start (for example `dom.disable_open_during_load=false`, `security.fileuri.strict_origin_policy=false`,
+`dom.input_events.security.minNumTicks=0`, `dom.permissions.testing.enabled=true`, `extensions.autoDisableScopes=0`).
+The harness therefore:
+
+1. sets `remote.prefs.recommended=false` (through `moz:firefoxOptions.prefs`, which geckodriver applies over its own defaults);
+2. runs one **probe launch** per run, reads every user-valued pref and its default-branch value
+   (`Services.prefs.getDefaultBranch('')`, chrome context; nothing is hard-coded) and classifies the difference
+   (`lib/pref-diff.mjs`: `equal-to-default`, `automation`, `tb-security-level`, `bookkeeping`, `security`, `other`);
+3. writes every `security`-class pref back to its **default-branch value** through `moz:firefoxOptions.prefs`; a security-class pref
+   that has no default-branch value is cleared right after start (`clearUserPref`, i.e. back to unset);
+4. after start of every session (also the restore session) re-reads and re-classifies the diff. Any `security`-class
+   difference that remains is reported as case `TB-PREFS` / `FF-PREFS` = **FAIL** (harness FAIL). The full non-equal table is
+   in `report.json` (`levels[].prefDiff.table`) and the counts in `summary.md`.
+
+Tor Browser's own security-level machinery (`browser.security_level.*`, `javascript.*`, `svg.disabled`, media, NoScript) is
+classified `tb-security-level` and checked through `security_slider`/`security_custom`, never rewritten.
+
+## Origin variants
+
+| `--origin` | meaning |
+|---|---|
+| `onion` (default) | synthetic v3 `.onion` over plain HTTP, observer routes `<onion>:80`. No trust change. Baseline. |
+| `pages-https` | the production path: `https://djshellshoxxx.github.io/GhostPay/` (artifact served under `/GhostPay/` with no extra headers) over a TLS server whose leaf is issued at run time by a **synthetic test CA** (openssl, CA key deleted after signing). The observer routes `djshellshoxxx.github.io:443` and `rpc.torqa-synthetic.example:443` to local TLS servers. The second one is a deterministic synthetic JSON-RPC server for Base Sepolia (chainId 84532) with CORS for the app origin, so the authorized RPC positive control completes end to end. |
+| `localhost` | Firefox ESR only: `http://localhost:<port>`, sent through the SOCKS observer (`network.proxy.allow_hijacking_localhost`, empty `no_proxies_on`; test plumbing). |
+
+**Environment trust augmentation (pages-https).** The test CA is imported into the throw-away test profile only
+(`nsIX509CertDB.addCertFromBase64`, trust `C,,`). This is not a security-level change; production uses GitHub's real
+certificate. **Tor Browser ships `security.nocertdb=true`**: certificate imports fail with `SEC_ERROR_ADDING_CERT`. The harness
+does not flip that pref. For Tor Browser it falls back to a temporary (in-memory) per-host certificate override bound to the
+exact synthetic leaf of each of the two synthetic hosts; the report records which method was used (`environmentTrustAugmentation`).
+
+## Firefox ESR (`--browser firefox-esr`)
+
+Plain Firefox ESR (env `TORQA_FIREFOX_BIN`, same geckodriver, empty fresh profile) for a compatibility comparison. **These are not
+Tor Browser results.** Test plumbing prefs: `network.proxy.type=1`, SOCKS to the observer, `socks_remote_dns=true`,
+`socks_version=5`, quiet update/telemetry prefs. Firefox has no security levels (run once), no first-party isolation key on SOCKS
+(an empty key; background traffic is recognised by destination, `FIREFOX_INTERNAL_HOSTS`, everything else fails closed) and no Tor
+fingerprinting protections. Cases carry the `FF-` prefix.
+
+## Cases
+
+`PREFS` (pref neutralization verdict), `LOAD`, `ASSETS`, `CSP`, `CSP-RESTORE` (CSP console in the restore profile), `NAV`, `INVOICE`,
+`QR` (QR drawn), `QR-DECODE` (element screenshot PNG of the invoice QR, decoded in Node with `jsqr` after a minimal PNG decode via
+`zlib`; must equal the copied link), `QR-IMAGE` (the same image imported through the app's "Read a QR from an image" control
+under the browser's canvas protections; the harness never alters resist-fingerprinting settings, a FAIL is a compatibility
+finding), `IMPORT`, `BACKUP`, `RESTORE`, `OFFLINE`, `WALLET`, `UNSUPPORTED`, `LOCK`, `RPC-CONSENT`, `IDLE` (the app's idle lock
+minimum is 1 minute: configured, verified-backup keys, no input, wipe expected). Statuses: PASS FAIL BLOCKED NOT RUN NOT APPLICABLE.
+Controls run at every Tor Browser level (and for Firefox ESR once).
 
 ## Prerequisites (user supplied)
 
@@ -42,6 +88,7 @@ and `extensions.autoDisableScopes=0`. Every pref that differs from the Tor Brows
 | `TORQA_ARTIFACT` | artifact directory (`index.html` at its root) |
 | `TORQA_RUNS_DIR` | output root (default `./torqa-runs`); each run writes `<runId>/` |
 | `TORQA_TB_TAR_SHA256`, `TORQA_GD_TAR_SHA256` | optional, recorded in the report |
+| `TORQA_FIREFOX_BIN`, `TORQA_FIREFOX_TAR_SHA256` | Firefox ESR binary (only for `--browser firefox-esr`), optional archive sha256 |
 | `TORQA_ONION` | optional synthetic onion name (default: a generated valid-checksum name) |
 
 ## Commands
@@ -50,6 +97,9 @@ and `extensions.autoDisableScopes=0`. Every pref that differs from the Tor Brows
 export TORQA_TB_DIR=... TORQA_GECKODRIVER=... TORQA_ARTIFACT=... TORQA_RUNS_DIR=/tmp/torqa-runs
 node scripts/qa/tor-privacy/tor-browser-qualify.mjs                     # all levels + detector controls (re-execs under xvfb-run)
 node scripts/qa/tor-privacy/tor-browser-qualify.mjs --levels Safer --no-controls
+node scripts/qa/tor-privacy/tor-browser-qualify.mjs --origin pages-https                  # production path, synthetic TLS (see Origin variants)
+node scripts/qa/tor-privacy/tor-browser-qualify.mjs --browser firefox-esr --origin localhost   # needs TORQA_FIREFOX_BIN; NOT Tor Browser
+node scripts/qa/tor-privacy/tor-browser-qualify.mjs --origin pages-https --artifact <full-build-dir> --levels Standard --no-controls
 node --test scripts/qa/tor-privacy/*.test.mjs                            # unit tests (no browser needed)
 ```
 
@@ -71,8 +121,10 @@ findings, controls) and `summary.md`. Temporary profiles are deleted; processes 
 - Controls (never counted as a qualification pass): a proxied navigation is not flagged; a **mutation** run with
   `network.proxy.type=0` (and one with DNS enabled) in a separate control-only profile must be flagged; a synthetic page with a
   restrictive CSP proves the CSP console reader sees violations.
-- RPC consent: the lean build only accepts `https:` RPC endpoints, so the positive control is that an attempt to a synthetic
-  `https` host appears only after the in-app **Test** click and is refused by the observer.
+- RPC consent: the lean build only accepts `https:` RPC endpoints. Onion origin: an attempt to a synthetic `https` host appears
+  only after the in-app **Test** click and is refused by the observer. `pages-https` origin: the observer routes that host to the
+  synthetic TLS JSON-RPC server, so the authorized control completes end to end: 0 requests before consent, `eth_chainId`
+  answered and "Connected" shown after the Test click, 0 requests after the RPC URL is cleared and saved.
 
 ## What is and is not proven
 
