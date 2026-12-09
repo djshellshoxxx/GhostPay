@@ -398,6 +398,10 @@ describe('bindEvidence', () => {
     expect(await code(() => s.reg.bindEvidence(R1, 0, TX1, EV1))).toBe('P13_RECORD_INVALID');
     expect(await code(() => s.reg.bindEvidence(R1, CHAIN, 'x', EV1))).toBe('P13_RECORD_INVALID');
     expect(await code(() => s.reg.bindEvidence(R1, CHAIN, TX1, 'x'))).toBe('P13_RECORD_INVALID');
+    // A well-formed key with another digest tag is a malformed argument, not a conflict.
+    const before = await s.reg.get(R1);
+    expect(await code(() => s.reg.bindEvidence(R1, CHAIN, TX1, `keccak256:${EV1.slice(7)}`))).toBe('P13_RECORD_INVALID');
+    expect(await s.reg.get(R1)).toEqual(before);
   });
 });
 

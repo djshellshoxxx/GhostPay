@@ -455,6 +455,7 @@ describe('registry capacity (entry cap binds before the 1 MiB sealed bound, wors
     log(`largest canonical entry per phase (16-digit chain id): ${JSON.stringify(sizes)}`);
     expect(Math.max(...Object.values(sizes))).toBe(sizes['bound']);
     expect(sizes['cancelled']).toBeLessThan(sizes['bound'] as number);
+    expect([sizes['bound'], sizes['cancelled']]).toEqual([462, 362]);
     expect(sealedLength(Array.from({ length: LIMITS.registryEntries }, (_v, i) => maxEntry(i)), worstGeneration)).toBe(948_342); // 2048 bound entries (462 bytes each plus a comma), generation 2^53-1: headroom 100,234 below 1,048,576
     expect(capFull).toBeGreaterThan(1000);
     expect(capMin).toBeGreaterThanOrEqual(capFull);
