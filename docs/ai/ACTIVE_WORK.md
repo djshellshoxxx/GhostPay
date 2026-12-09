@@ -1,3 +1,44 @@
+# Feature C04 active work claim — 2026-12-08 Pacific
+
+- Feature: C04 (Encrypted backups and independent recovery — disjoint core)
+- Status: `[IN_PROGRESS]`
+- Worker: Antigravity (Wave 6)
+- Branch: `feat/c04-encrypted-backups-independent-recovery`
+- Worktree: `/home/antigravity/djshellshoxxx/GhostPay-c04`
+- Base SHA: `e0ddf7598fdadd266a674d96f9126107174cbea1`
+- Owned production paths:
+  - `packages/ux-vault/src/keystore-portable.ts`
+  - `packages/ux-vault/src/tag-archive-portable.ts`
+  - `apps/web/src/lib/tagArchive.ts`
+  - `packages/cli/src/backup-data.ts`
+  - `packages/cli/src/commands/backup.ts`
+  - `scripts/recovery/stealth-export-recover.mjs`
+- Owned test, QA, and handoff paths:
+  - `packages/ux-vault/src/c04.backupRecovery.test.ts`
+  - `packages/cli/src/c04.backupRecovery.test.ts`
+  - `apps/web/src/lib/c04.backupRecovery.test.ts`
+  - `apps/web/src/lib/c04.backupRecovery.fuzz.nocov.test.ts`
+  - `apps/web/e2e/c04-backup-recovery.spec.ts`
+  - `docs/ai/ACTIVE_WORK.md`
+  - `docs/handoffs/C04_BACKUP_INDEPENDENT_RECOVERY_20261208.md`
+  - `docs/handoffs/c04-evidence/summary.json`
+- Explicitly untouched boundaries:
+  - `packages/ux-vault/src/{backup,envelope,stealth-export-portable,vault}.ts` (`#914`/`#919`/`#886`)
+  - `apps/web/src/lib/{paymentKeyExport,stealthExport}.ts` (`#919`/`#886`)
+  - `scripts/recovery/stealth-export-recover.test.mjs` (`#919`)
+  - `apps/web/src/components/{SecretBackup,StealthExportArchive,StealthExportRecovery}.tsx` (`#906`)
+  - `apps/web/locales/*.json`, `apps/web/src/i18n/securityKeys.ts`
+  - Respects `docs/ai/STOP_WORK_20261125.md` (`F01/F02/F04/F08/F09/F11/F12/F13/F14/P07` excluded; `P13/P14` dormant) and `automation/ghostpay-integration-lock` (gen 81; PR stays unmerged)
+- Documentation verification note: Context7 MCP unavailable in VM; library APIs verified against lockfile-pinned `node_modules` and workspace sources.
+- Acceptance criteria:
+  - Non-string / non-Uint8Array input fail-closed guards and identical spending/viewing public-key check before KDF work in `keystore-portable.ts`
+  - Non-Uint8Array / invalid-contents guards and pre-KDF abort/passphrase refusal in `tag-archive-portable.ts`
+  - Key-slice zeroization isolation, 32-byte viewing key validation, and pre-KDF mode/abort guards in `tagArchive.ts`
+  - Bounded pre-decode byte-length caps, unsupported future keystore classification (`BACKUP_UNSUPPORTED_VERSION`), and non-Uint8Array refusal in `packages/cli/src/backup-data.ts`
+  - Pairwise spending/viewing/signing key independence in `backup create`/`generate`, resolved in-place `--in` === `--out` refusal in `backup rekey` (`OVERWRITE_REFUSED`), pre-write validation, and output `sha256` digests in `packages/cli/src/commands/backup.ts`
+  - Hardened `deriveFromAnnouncement` key bounds, bounded strict-JSON inline `--scan-announcement`, and 4096-byte piped/TTY passphrase cap with chunk wiping in `scripts/recovery/stealth-export-recover.mjs`
+  - Affected unit/coverage suites across `@ghostpay/ux-vault`, `@ghostpay/cli`, `@ghostpay/web`, standalone Node recovery scripts, `110,000`-case `nocov` fuzz campaign, Chrome Playwright `full`/`lean` E2E verification, and independent read-only AI audit + repair loop
+
 # P13-TFHE-QA qualification infrastructure, evidence reconciliation, and QA hardening — 2026-12-08
 
 Worker: Antigravity execution worker (mission `P13-TFHE-QA`). Branch `qual/p13-tfhe-qa-hardening-20261208`
