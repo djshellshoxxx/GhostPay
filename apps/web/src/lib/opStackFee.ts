@@ -17,11 +17,16 @@ export const OP_STACK_GAS_PRICE_ORACLE = '0x420000000000000000000000000000000000
  * and blob fee can rise before inclusion. The unused part stays at the one-time address.
  */
 export const OP_STACK_FEE_RESERVE_MULTIPLIER = 2n;
+const MAX_UINT256 = (1n << 256n) - 1n;
+const MAX_ORACLE_SUM = MAX_UINT256 / OP_STACK_FEE_RESERVE_MULTIPLIER;
 
 const gasPriceOracleAbi = [
   { type: 'function', name: 'getL1Fee', stateMutability: 'view', inputs: [{ name: '_data', type: 'bytes' }], outputs: [{ name: '', type: 'uint256' }] },
   { type: 'function', name: 'getOperatorFee', stateMutability: 'view', inputs: [{ name: '_gasUsed', type: 'uint256' }], outputs: [{ name: '', type: 'uint256' }] },
 ] as const;
+
+const isUint256 = (v: unknown): v is bigint => typeof v === 'bigint' && v >= 0n && v <= MAX_UINT256;
+const oracleReadError = (): UserFacingError => new UserFacingError({ key: 'error.sweep.couldNotReadTheL1DataFeeFromThisChain' });
 
 async function readFeeOracle(rpc: Rpc, data: Hex): Promise<bigint> {
   const raw = await rpc.request('eth_call', [{ to: OP_STACK_GAS_PRICE_ORACLE, data }, 'latest']);
@@ -44,6 +49,9 @@ async function readOperatorFee(rpc: Rpc, gas: bigint): Promise<bigint> {
 
 /** Fee fields a direct sweep signs for an `eth_gasPrice` reading: twice the price as the cap, a tenth as the tip. */
 export function sweepFeeFields(gasPrice: bigint): { readonly maxFeePerGas: bigint; readonly maxPriorityFeePerGas: bigint } {
+  if (typeof gasPrice !== 'bigint' || gasPrice < 0n || gasPrice > MAX_UINT256 / 2n) {
+    throw new RangeError('Invalid gas price.');
+  }
   const maxFeePerGas = gasPrice * 2n;
   const tip = gasPrice / 10n;
   return { maxFeePerGas, maxPriorityFeePerGas: tip > maxFeePerGas ? maxFeePerGas : tip };
@@ -70,14 +78,35 @@ export interface SweepTxFields {
  *   unknown, so nothing is signed (or quoted).
  */
 export async function sweepFeeReserve(rpc: Rpc, tx: SweepTxFields): Promise<bigint> {
+  if (typeof tx !== 'object' || tx === null || Array.isArray(tx)) throw oracleReadError();
   if (findChain(tx.chainId)?.opStack !== true) return 0n;
   try {
-    const unsignedTx = serializeTransaction({ type: 'eip1559', ...tx });
+    if (typeof rpc !== 'object' || rpc === null || typeof rpc.request !== 'function') throw new Error('invalid rpc');
+    if (typeof tx.nonce !== 'number' || !Number.isSafeInteger(tx.nonce) || tx.nonce < 0) throw new Error('invalid nonce');
+    if (!isUint256(tx.gas) || tx.gas === 0n) throw new Error('invalid gas');
+    if (!isUint256(tx.maxFeePerGas) || !isUint256(tx.maxPriorityFeePerGas) || tx.maxPriorityFeePerGas > tx.maxFeePerGas) {
+      throw new Error('invalid fees');
+    }
+    if (!isUint256(tx.value)) throw new Error('invalid value');
+    if (typeof tx.to !== 'string' || !/^0x[0-9a-fA-F]{40}$/.test(tx.to)) throw new Error('invalid recipient');
+    if (typeof tx.data !== 'string' || !/^0x(?:[0-9a-fA-F]{2})*$/.test(tx.data)) throw new Error('invalid data');
+    const unsignedTx = serializeTransaction({
+      type: 'eip1559',
+      chainId: tx.chainId,
+      nonce: tx.nonce,
+      maxFeePerGas: tx.maxFeePerGas,
+      maxPriorityFeePerGas: tx.maxPriorityFeePerGas,
+      gas: tx.gas,
+      to: tx.to,
+      value: tx.value,
+      data: tx.data,
+    });
     const l1 = await readFeeOracle(rpc, encodeFunctionData({ abi: gasPriceOracleAbi, functionName: 'getL1Fee', args: [unsignedTx] }));
     const operator = await readOperatorFee(rpc, tx.gas);
+    if (l1 > MAX_ORACLE_SUM || operator > MAX_ORACLE_SUM - l1) throw new Error('oracle overflow');
     return (l1 + operator) * OP_STACK_FEE_RESERVE_MULTIPLIER;
   } catch {
-    throw new UserFacingError({ key: 'error.sweep.couldNotReadTheL1DataFeeFromThisChain' });
+    throw oracleReadError();
   }
 }
 
