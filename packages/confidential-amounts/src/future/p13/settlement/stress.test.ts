@@ -1,6 +1,6 @@
 /**
  * GP-P13-CV bounded stress at each spec section 7 limit, with timings asserted against generous budgets and printed.
- * Covers: receipt logs (1024 / 1025), log data (4096 / 4097) and topics (4 / 5), input proof (S = 16 / 17, 4096 / 4097
+ * Covers: receipt logs (1024 / 1025), log data (4096 / 4097) and topics (4 / 5), input proof (S = 32 / 33, 4096 / 4097
  * bytes), registry capacity under the 1 MiB sealed bound with the real AES-GCM sealer, 300 interleaved registry
  * operations from three registry objects under seeded CAS contention, and an oversized statement.
  * Mock-chain fixtures and mock signer keys only; nothing secret is printed.
@@ -29,6 +29,7 @@ const now = (): number => performance.now();
 const ms = (t: number): string => `${t.toFixed(1)} ms`;
 const word = (n: number): string => `0x${n.toString(16).padStart(64, '0')}`;
 const sha = (n: string): string => `sha256:${n.repeat(64)}`;
+const kec = (n: string): string => `keccak256:${n.repeat(64)}`;
 const UINT64_OK = { min: 0n, max: UINT64_MAX };
 const secret = (v: bigint): SecretAmount => SecretAmount.from(v, UINT64_OK);
 const rngAddr = seededBytes(0xa11c);
@@ -62,7 +63,7 @@ function evidenceFixture() {
   const terms = protocolFixedTerms('seller_pays');
   const proof = hexBytes(p.inputProof);
   const { statement, amounts } = lockPayerStatement({
-    invoiceDigest: sha('1'),
+    invoiceDigest: kec('1'),
     invoiceExpiresAt: Number(deadline) + 1,
     feePolicy: 'seller_pays',
     assetDigest: sha('2'),
@@ -88,7 +89,7 @@ function evidenceFixture() {
   const net = gross - gross / 400n;
   const { expectation } = buildSellerExpectation({
     pins,
-    invoiceDigest: sha('1'),
+    invoiceDigest: kec('1'),
     stealth: p.stealth,
     ephemeralPubKey: p.ephemeralPubKey,
     viewTag: p.viewTag,
@@ -232,7 +233,7 @@ describe('receipt log bounds (spec 5.1, 7): 1024 logs, 4096 data bytes, 4 topics
 // Input proof bounds
 // ---------------------------------------------------------------------------------------------------------------------
 
-describe('input proof bounds (spec 4, 7): S = 16 / 17 signatures, 4096 / 4097 bytes', () => {
+describe('input proof bounds (spec 4, 7): S = 32 / 33 signatures, 4096 / 4097 bytes', () => {
   const p = ct1Payment('seller-pays-1e6');
   const pins = ct1Pins(0);
   const iv = pins.inputVerification as NonNullable<typeof pins.inputVerification>;
@@ -265,16 +266,16 @@ describe('input proof bounds (spec 4, 7): S = 16 / 17 signatures, 4096 / 4097 by
     throw new Error('expected a refusal');
   };
 
-  it('S = 16 (layout-valid, synthetic) parses; S = 17 and S = 0 are refused with the signature-count message', () => {
+  it('S = 32 (layout-valid, synthetic) parses; S = 33 and S = 0 are refused with the signature-count message', () => {
     const t = now();
     const parsed = parseInputProof(synthetic(LIMITS.signers), expectArg);
     log(`parseInputProof S=${String(LIMITS.signers)} (${String(synthetic(LIMITS.signers).length)} bytes): ${ms(now() - t)}`);
-    expect(parsed.signatures).toHaveLength(16);
+    expect(parsed.signatures).toHaveLength(32);
     expect(parsed.handles).toEqual([p.amountHandle]);
-    const e17 = refusalOf(() => parseInputProof(synthetic(LIMITS.signers + 1), expectArg));
-    expect(e17).toBeInstanceOf(P13Error);
-    expect(e17.code).toBe('P13_RECORD_INVALID');
-    expect(e17.message).toBe('unsupported signature count');
+    const e33 = refusalOf(() => parseInputProof(synthetic(LIMITS.signers + 1), expectArg));
+    expect(e33).toBeInstanceOf(P13Error);
+    expect(e33.code).toBe('P13_RECORD_INVALID');
+    expect(e33.message).toBe('unsupported signature count');
     expect(refusalOf(() => parseInputProof(synthetic(0), expectArg)).message).toBe('unsupported signature count');
     // S = 62 is the largest count whose bytes (4065) fit the size gate: still a count refusal; S = 63 (4130 bytes) is a size refusal
     expect(synthetic(62).length).toBeLessThanOrEqual(LIMITS.inputProofBytes);
@@ -286,20 +287,20 @@ describe('input proof bounds (spec 4, 7): S = 16 / 17 signatures, 4096 / 4097 by
   it('4096-byte inputs pass the size gate (and fail the layout); 4097 bytes and 0 bytes fail the size gate', () => {
     const at = new Uint8Array(LIMITS.inputProofBytes);
     at[0] = 1;
-    at[1] = 16;
+    at[1] = 32;
     expect(refusalOf(() => parseInputProof(at, expectArg)).message).toBe('input proof length mismatch');
     const allZero = new Uint8Array(LIMITS.inputProofBytes);
     expect(refusalOf(() => parseInputProof(allZero, expectArg)).message).toBe('unsupported handle count');
     const over = new Uint8Array(LIMITS.inputProofBytes + 1);
     over[0] = 1;
-    over[1] = 16;
+    over[1] = 32;
     expect(refusalOf(() => parseInputProof(over, expectArg)).message).toBe('input proof length out of range');
     expect(refusalOf(() => parseInputProof(new Uint8Array(0), expectArg)).message).toBe('input proof length out of range');
     expect(refusalOf(() => parseInputProof(new Uint8Array(1 << 20), expectArg)).message).toBe('input proof length out of range');
   });
 
-  it('16 mock coprocessor signers with threshold 16 attest `ok` on 16 signatures and `failed` on 15; time printed', async () => {
-    const accounts = Array.from({ length: 16 }, (_v, i) => privateKeyToAccount(`0x${Buffer.from(seededBytes(0x7000 + i)(32)).toString('hex')}`));
+  it('32 mock coprocessor signers with threshold 32 attest `ok` on 32 signatures and `failed` on 31; time printed', async () => {
+    const accounts = Array.from({ length: 32 }, (_v, i) => privateKeyToAccount(`0x${Buffer.from(seededBytes(0x7000 + i)(32)).toString('hex')}`));
     const hash = hashTypedData({
       domain: { name: 'InputVerification', version: '1', chainId: iv.domain.chainId, verifyingContract: iv.domain.verifyingContract as `0x${string}` },
       types: {
@@ -322,17 +323,17 @@ describe('input proof bounds (spec 4, 7): S = 16 / 17 signatures, 4096 / 4097 by
         return raw;
       }),
     );
-    const bigPins = { ...pins, inputVerification: { ...iv, signers: accounts.map((a) => a.address.toLowerCase()), threshold: 16 } };
+    const bigPins = { ...pins, inputVerification: { ...iv, signers: accounts.map((a) => a.address.toLowerCase()), threshold: 32 } };
     const ctx = { payer: p.payer.toLowerCase(), router: pins.router, chainId: 31337 };
     const t = now();
     const ok = await verifyInputAttestation(parseInputProof(layout(sigs), expectArg), ctx, bigPins);
     const dt = now() - t;
-    log(`verifyInputAttestation, 16 signatures / 16 pinned signers: ${ok} in ${ms(dt)}`);
+    log(`verifyInputAttestation, 32 signatures / 32 pinned signers: ${ok} in ${ms(dt)}`);
     expect(ok).toBe('ok');
     expect(dt).toBeLessThan(5_000);
-    expect(await verifyInputAttestation(parseInputProof(layout(sigs.slice(0, 15)), expectArg), ctx, bigPins)).toBe('failed');
+    expect(await verifyInputAttestation(parseInputProof(layout(sigs.slice(0, 31)), expectArg), ctx, bigPins)).toBe('failed');
     const tampered = sigs.map((s) => new Uint8Array(s));
-    const last = tampered[15] as Uint8Array;
+    const last = tampered[31] as Uint8Array;
     last[10] = (last[10] as number) ^ 1;
     expect(await verifyInputAttestation(parseInputProof(layout(tampered), expectArg), ctx, bigPins)).toBe('failed');
   });
@@ -742,7 +743,7 @@ describe('statement size bound (spec 7: statement JSON <= 64 KiB)', () => {
     const pins = ct1Pins(0);
     const deadline = BigInt(p.deadline);
     const { statement } = lockPayerStatement({
-      invoiceDigest: sha('1'),
+      invoiceDigest: kec('1'),
       invoiceExpiresAt: Number(deadline) + 1,
       feePolicy: 'seller_pays',
       assetDigest: sha('2'),

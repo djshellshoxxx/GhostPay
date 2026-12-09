@@ -342,6 +342,56 @@ describe('sampleFeeRatePpm', () => {
   });
 });
 
+describe('sampleFeeTerms: typed-argument misuse is a P13Error, not a foreign TypeError [CW-9]', () => {
+  const refusalOf = (fn: () => unknown): { code?: string; message?: string; name?: string } => {
+    try {
+      fn();
+    } catch (e) {
+      return e as { code?: string; message?: string; name?: string };
+    }
+    throw new Error('expected a refusal');
+  };
+  it('a non-function rng is refused with P13_INTERNAL and a fixed message', () => {
+    for (const rng of [undefined, null, 5, 'rng', {}]) {
+      const e = refusalOf(() => sampleFeeTerms(SecretAmount.from(5000n), 'payer_pays', rng as never));
+      expect(e.name).toBe('P13Error');
+      expect(e.code).toBe('P13_INTERNAL');
+      expect(e.message).toBe('rng missing');
+    }
+  });
+  it('a Proxy-wrapped, prototype-only fake or plain amount is refused with P13_RECORD_INVALID; overrides are never called', () => {
+    let calls = 0;
+    const s = scripted([0, 0]);
+    const fakes: unknown[] = [
+      new Proxy(SecretAmount.from(5000n), {}),
+      Object.create(SecretAmount.prototype),
+      { reveal: (f: (v: bigint) => unknown) => (calls++, f(5000n)) },
+      5000n,
+      null,
+    ];
+    for (const amount of fakes) {
+      const e = refusalOf(() => sampleFeeTerms(amount as SecretAmount, 'payer_pays', s.rng));
+      expect(e.name).toBe('P13Error');
+      expect(e.code).toBe('P13_RECORD_INVALID');
+      expect(e.message).toBe('expected a secret amount');
+    }
+    expect(calls).toBe(0);
+    expect(s.calls()).toBe(0);
+  });
+  it('a reveal override on a genuine secret is never called, and a disposed secret is refused', () => {
+    let calls = 0;
+    const liar = SecretAmount.from(5000n);
+    Object.setPrototypeOf(liar, (Object.create(SecretAmount.prototype, { reveal: { value: (fn: (v: bigint) => unknown) => (calls++, fn(1n)) } }) as object));
+    
+    // the override would report dust (1 <= 1111); the intrinsic reads the real 5000, so sampling proceeds
+    expect(sampleFeeTerms(liar, 'payer_pays', () => Uint8Array.of(0, 0)).rateSource).toBe('sampled');
+    expect(calls).toBe(0);
+    const dead = SecretAmount.from(5000n);
+    dead.dispose();
+    expect(codeOf(() => sampleFeeTerms(dead, 'payer_pays', () => Uint8Array.of(0, 0)))).toBe('P13_SECRET_DISPOSED');
+  });
+});
+
 describe('sampleFeeTerms', () => {
   it('samples once, labels the terms sampled and derives responsibility from the policy', () => {
     const s = scripted([5, 0]);

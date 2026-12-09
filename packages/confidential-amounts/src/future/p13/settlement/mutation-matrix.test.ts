@@ -88,6 +88,7 @@ interface Ev {
 }
 
 const sha = (n: string): string => `sha256:${n.repeat(64)}`;
+const kec = (n: string): string => `keccak256:${n.repeat(64)}`;
 const RECORD_ID = '00112233445566778899aabbccddeeff';
 const UINT64_OK = { min: 0n, max: UINT64_MAX };
 const secret = (v: bigint): SecretAmount => SecretAmount.from(v, UINT64_OK);
@@ -113,7 +114,7 @@ function buildFx(label: Label): Fx {
   const terms = protocolFixedTerms(feePolicy);
   const proof = hexBytes(p.inputProof);
   const { statement, amounts } = lockPayerStatement({
-    invoiceDigest: sha('1'),
+    invoiceDigest: kec('1'),
     invoiceExpiresAt: Number(deadline) + 1,
     feePolicy,
     assetDigest: sha('2'),
@@ -137,7 +138,7 @@ function buildFx(label: Label): Fx {
   });
   const { expectation } = buildSellerExpectation({
     pins,
-    invoiceDigest: sha('1'),
+    invoiceDigest: kec('1'),
     stealth: p.stealth,
     ephemeralPubKey: p.ephemeralPubKey,
     viewTag: p.viewTag,

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { manifestForChain } from '../../../manifest.js';
 import { toResult } from '../errors.js';
 import { ct1Pins } from './ct1-fixture.testutil.js';
 import { LIMITS } from './model.js';
@@ -8,12 +9,31 @@ const codeOf = (fn: () => unknown): string => {
   const r = toResult(fn);
   return r.ok ? 'ok' : r.code;
 };
+const messageOf = (fn: () => unknown): string => {
+  try {
+    fn();
+  } catch (e) {
+    return (e as Error).message;
+  }
+  return 'ok';
+};
 const raw = (): Record<string, unknown> => JSON.parse(JSON.stringify(ct1Pins())) as Record<string, unknown>;
 const iv = (r: Record<string, unknown>): Record<string, unknown> => r['inputVerification'] as Record<string, unknown>;
 /** Pins as a reviewed public-chain read: reviewed provenance and a reviewed-chain-read input verification source. */
 const reviewed = (r: Record<string, unknown>): Record<string, unknown> => {
   r['provenance'] = 'reviewed';
   (iv(r)['source'] as Record<string, unknown>)['kind'] = 'reviewed-chain-read';
+  return r;
+};
+/** Moves pins to Sepolia and sets the four values the CT-1 manifest holds to that chain's manifest entry. */
+const onSepolia = (r: Record<string, unknown>): Record<string, unknown> => {
+  const m = manifestForChain(11155111);
+  r['chainId'] = 11155111;
+  r['executor'] = m.protocol.coprocessor.toLowerCase();
+  r['acl'] = m.protocol.acl.toLowerCase();
+  const d = iv(r)['domain'] as Record<string, unknown>;
+  d['chainId'] = m.gatewayChainId;
+  d['verifyingContract'] = m.gateway.inputVerification.toLowerCase();
   return r;
 };
 const addr = (n: number): string => `0x${n.toString(16).padStart(40, '0')}`;
@@ -33,8 +53,8 @@ describe('decodeSettlementPins', () => {
     }
     expect(decodeSettlementPins(ct1Pins(0, { executor: false })).executor).toBeNull();
     expect(decodeSettlementPins(ct1Pins(0, { inputVerification: false })).inputVerification).toBeNull();
-    const withAcl = { ...raw(), acl: addr(0xac1) };
-    expect(decodeSettlementPins(withAcl).acl).toBe(addr(0xac1));
+    const manifestAcl = manifestForChain(31337).protocol.acl.toLowerCase();
+    expect(decodeSettlementPins({ ...raw(), acl: manifestAcl }).acl).toBe(manifestAcl);
   });
 
   it('is detached from the source object (later mutation does not change the decoded copy)', () => {
@@ -50,7 +70,7 @@ describe('decodeSettlementPins', () => {
     for (const chainId of [1, 8453, 10, 137, 42161, 56, 31338]) {
       expect(codeOf(() => decodeSettlementPins({ ...raw(), chainId }))).toBe('P13_NETWORK_REFUSED');
     }
-    expect(codeOf(() => decodeSettlementPins(reviewed({ ...raw(), chainId: 11155111 })))).toBe('ok');
+    expect(codeOf(() => decodeSettlementPins(reviewed(onSepolia(raw()))))).toBe('ok');
     for (const chainId of [0, -1, 31337.5, '31337', null, 2 ** 53, Number.NaN]) {
       expect(codeOf(() => decodeSettlementPins({ ...raw(), chainId }))).toBe('P13_MANIFEST_MISMATCH');
     }
@@ -172,7 +192,7 @@ describe('decodeSettlementPins: R1-SEC-11 distinct pinned addresses and mock pro
   /** Fixture pins with every optional slot filled by its own distinct address. */
   const full = (): Record<string, unknown> => {
     const r = raw();
-    r['acl'] = addr(0xac1);
+    r['acl'] = manifestForChain(31337).protocol.acl.toLowerCase();
     iv(r)['signers'] = [(iv(r)['signers'] as string[])[0], addr(0x5192)];
     return r;
   };
@@ -187,7 +207,11 @@ describe('decodeSettlementPins: R1-SEC-11 distinct pinned addresses and mock pro
       for (const b of SLOTS.slice(i + 1)) {
         const r = full();
         b.set(r, a.get(r));
-        expect(codeOf(() => decodeSettlementPins(r)), `${a.name} == ${b.name}`).toBe('P13_MANIFEST_MISMATCH');
+        // the distinctness rule runs before the manifest comparison, so a coincidence is always reported as one
+        const message = messageOf(() => decodeSettlementPins(r));
+        // two equal signers are refused by the signer-set rule itself; every other coincidence by the pinned-address rule
+        const own = a.name === 'signer 0' && b.name === 'signer 1' ? 'signers must be distinct addresses within the supported count' : 'pinned addresses must be distinct';
+        expect(message, `${a.name} == ${b.name}`).toBe(own);
         pairs++;
       }
     }
@@ -212,7 +236,7 @@ describe('decodeSettlementPins: R1-SEC-11 distinct pinned addresses and mock pro
 
   it('mock-fixture provenance is only valid on the local test chain 31337', () => {
     expect(codeOf(() => decodeSettlementPins({ ...raw(), chainId: 11155111 }))).toBe('P13_MANIFEST_MISMATCH');
-    expect(codeOf(() => decodeSettlementPins(reviewed({ ...raw(), chainId: 11155111 })))).toBe('ok');
+    expect(codeOf(() => decodeSettlementPins(reviewed(onSepolia(raw()))))).toBe('ok');
     expect(codeOf(() => decodeSettlementPins({ ...raw(), provenance: 'reviewed' }))).toBe('ok');
     expect(codeOf(() => decodeSettlementPins(raw()))).toBe('ok');
   });
@@ -221,6 +245,7 @@ describe('decodeSettlementPins: R1-SEC-11 distinct pinned addresses and mock pro
 describe('inputVerification.source.kind follows the same chain rule as provenance', () => {
   const withSource = (chainId: number, kind: string, provenance: string): Record<string, unknown> => {
     const r = raw();
+    if (chainId === 11155111) onSepolia(r);
     r['chainId'] = chainId;
     r['provenance'] = provenance;
     (iv(r)['source'] as Record<string, unknown>)['kind'] = kind;
@@ -237,6 +262,64 @@ describe('inputVerification.source.kind follows the same chain rule as provenanc
   });
 });
 
+describe('decodeSettlementPins: agreement with the CT-1 manifest entry of the same chain (MM-04)', () => {
+  const MSG = [
+    'input verification domain differs from the manifest',
+    'executor differs from the manifest',
+    'acl differs from the manifest',
+  ];
+  const mismatchOf = (r: Record<string, unknown>): string => {
+    try {
+      decodeSettlementPins(r);
+    } catch (e) {
+      const err = e as Error & { code?: string };
+      expect(err.code).toBe('P13_MANIFEST_MISMATCH');
+      return err.message;
+    }
+    return 'ok';
+  };
+  const dom = (r: Record<string, unknown>): Record<string, unknown> => iv(r)['domain'] as Record<string, unknown>;
+
+  it('positive: lowercase pins equal to the mixed-case manifest values decode on 31337 and on Sepolia, acl optional', () => {
+    const m = manifestForChain(31337);
+    // the manifest entries are checksummed (mixed case) while pins are lowercase: the comparison is case-insensitive
+    expect(m.protocol.coprocessor).not.toBe(m.protocol.coprocessor.toLowerCase());
+    expect(m.gateway.inputVerification).not.toBe(m.gateway.inputVerification.toLowerCase());
+    expect(mismatchOf(raw())).toBe('ok');
+    expect(mismatchOf({ ...raw(), acl: m.protocol.acl.toLowerCase() })).toBe('ok');
+    expect(mismatchOf(reviewed(onSepolia(raw())))).toBe('ok');
+  });
+  it('input verification domain chain id differing from the manifest gateway chain id is refused', () => {
+    const r = raw();
+    dom(r)['chainId'] = 1;
+    expect(mismatchOf(r)).toBe(MSG[0]);
+  });
+  it('input verification verifying contract differing from the manifest gateway contract is refused', () => {
+    const r = raw();
+    dom(r)['verifyingContract'] = addr(0x1234);
+    expect(mismatchOf(r)).toBe(MSG[0]);
+    const s = reviewed(onSepolia(raw()));
+    dom(s)['verifyingContract'] = manifestForChain(31337).gateway.inputVerification.toLowerCase(); // the other chain's contract
+    expect(mismatchOf(s)).toBe(MSG[0]);
+  });
+  it('a non-null executor differing from the manifest coprocessor is refused; null is allowed', () => {
+    expect(mismatchOf({ ...raw(), executor: addr(0x1234) })).toBe(MSG[1]);
+    expect(mismatchOf({ ...raw(), executor: null })).toBe('ok');
+  });
+  it('a non-null acl differing from the manifest acl is refused; null is allowed', () => {
+    expect(mismatchOf({ ...raw(), acl: addr(0xac1) })).toBe(MSG[2]);
+    expect(mismatchOf({ ...raw(), acl: null })).toBe('ok');
+  });
+  it('null input verification skips the domain comparison', () => {
+    expect(mismatchOf({ ...raw(), inputVerification: null })).toBe('ok');
+  });
+  it('messages are fixed and never echo the offending address', () => {
+    const r = raw();
+    dom(r)['verifyingContract'] = addr(0xabcdef);
+    expect(mismatchOf(r)).not.toMatch(/abcdef|0x/i);
+  });
+});
+
 describe('settlementPinsDigest', () => {
   it('is a stable sha256 digest that changes with every pinned field', () => {
     const base = settlementPinsDigest(decodeSettlementPins(ct1Pins()));
@@ -246,17 +329,17 @@ describe('settlementPinsDigest', () => {
     expect(settlementPinsDigest(decodeSettlementPins(ct1Pins(0, { executor: false })))).not.toBe(base);
     expect(settlementPinsDigest(decodeSettlementPins(ct1Pins(0, { inputVerification: false })))).not.toBe(base);
     const variants: ((r: Record<string, unknown>) => void)[] = [
-      (r) => ((r['chainId'] = 11155111), reviewed(r)),
+      (r) => void reviewed(onSepolia(r)),
       (r) => (r['router'] = addr(7)),
       (r) => (r['token'] = addr(7)),
       (r) => (r['announcer'] = addr(7)),
       (r) => (r['feeRecipient'] = addr(7)),
-      (r) => (r['acl'] = addr(7)),
+      (r) => (r['acl'] = manifestForChain(31337).protocol.acl.toLowerCase()), // null -> the manifest value
       (r) => (r['provenance'] = 'reviewed'),
       (r) => (iv(r)['threshold'] = 1),
       (r) => ((iv(r)['source'] as Record<string, unknown>)['blockNumber'] = 5),
-      (r) => ((iv(r)['domain'] as Record<string, unknown>)['chainId'] = 1),
     ];
+    // The domain chain id, verifying contract, executor and acl are tied to the manifest (they vary with the chain only).
     const digests = new Set<string>([base]);
     for (const v of variants) {
       const r = raw();

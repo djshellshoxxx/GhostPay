@@ -54,7 +54,7 @@ const p = ct1Payment('seller-pays-1e6');
 const pins = ct1Pins(0);
 const terms = protocolFixedTerms('seller_pays');
 const locked = lockPayerStatement({
-  invoiceDigest: `sha256:${'11'.repeat(32)}`,
+  invoiceDigest: `keccak256:${'11'.repeat(32)}`,
   invoiceExpiresAt: Number(p.deadline) + 10,
   feePolicy: 'seller_pays',
   assetDigest: `sha256:${'22'.repeat(32)}`,
@@ -124,7 +124,7 @@ describe('settlement decoders refuse a prototype-supplied required key', () => {
   it('decodeSellerExpectation', () => {
     const { expectation } = buildSellerExpectation({
       pins,
-      invoiceDigest: `sha256:${'11'.repeat(32)}`,
+      invoiceDigest: `keccak256:${'11'.repeat(32)}`,
       stealth: p.stealth,
       ephemeralPubKey: p.ephemeralPubKey,
       viewTag: p.viewTag,

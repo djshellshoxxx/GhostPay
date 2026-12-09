@@ -52,6 +52,8 @@ const bytesArb = (n: number): fc.Arbitrary<Uint8Array> => fc.uint8Array({ minLen
 const hexArb = (n: number): fc.Arbitrary<string> => bytesArb(n).map(hexOf);
 const addressArb = hexArb(20).map((h) => `0x${h}`).filter((a) => !/^0x0{40}$/.test(a));
 const digestArb = hexArb(32).map((h) => `sha256:${h}`);
+/** The P13 core invoice digest form. */
+const invoiceDigestArb = hexArb(32).map((h) => `keccak256:${h}`);
 const decimalArb = fc.oneof(
   fc.bigInt({ min: 0n, max: 10n ** 12n }),
   fc.bigInt({ min: 0n, max: MAX_U256 }),
@@ -132,7 +134,7 @@ const feeTermsOf = (g: Gen): ReturnType<typeof protocolFixedTerms> => protocolFi
 function inputOf(g: Gen, over: Partial<LockPayerStatementInput> = {}): LockPayerStatementInput {
   const deadline = BigInt(g.now + g.deadlineOff);
   return {
-    invoiceDigest: g.digests[0],
+    invoiceDigest: g.digests[0].replace('sha256:', 'keccak256:'),
     invoiceExpiresAt: g.now + g.deadlineOff + g.expiresExtra,
     feePolicy: g.policy,
     assetDigest: g.digests[1],
@@ -192,9 +194,10 @@ describe('statement properties: round trip and digest', () => {
     make: (o) => mk(get(o, path)).map((v) => [v]),
   });
   const MUTS: readonly Mut[] = [
-    ...(['assetDigest', 'planDigest', 'disclosureDigest', 'invoiceDigest', 'pinsDigest', 'inputProofDigest'] as const).map((k) =>
+    ...(['assetDigest', 'planDigest', 'disclosureDigest', 'pinsDigest', 'inputProofDigest'] as const).map((k) =>
       single(k, [k], (orig) => differs(digestArb, orig as string)),
     ),
+    single('invoiceDigest', ['invoiceDigest'], (orig) => differs(invoiceDigestArb, orig as string)),
     ...(['gross', 'net', 'fee'] as const).map((k) => single(`commitments.${k}`, ['commitments', k], (orig) => differs(digestArb, orig as string))),
     single('recordId', ['recordId'], (orig) => differs(hexArb(16), orig as string)),
     ...(['router', 'token', 'announcer', 'feeRecipient', 'payer', 'stealth'] as const).map((k) => single(k, [k], (orig) => differs(addressArb, orig as string))),

@@ -9,6 +9,7 @@ import type { P13ProtocolId } from '../asset.js';
 import type { SecretAmount } from '../secret.js';
 import { copyUint8 } from './bytes.js';
 import { ownRecord } from './own-record.js';
+import { revealSecret } from './secret-read.js';
 import { assertInDomain } from '../units.js';
 import {
   CT1_ROUTER_RATE_PPM,
@@ -87,7 +88,8 @@ export function sampleFeeRatePpm(rng: (n: number) => Uint8Array): number {
 /**
  * Samples D5 terms for one intent. Amounts at or below `SAMPLED_MIN_AMOUNT_EXCLUSIVE` are refused before any rng call
  * so a rate is never resampled and no intent can be stuck (interim OD-3 rule).
- * @throws {P13Error} `P13_FEE_UNSUPPORTED` for a dust amount or an unknown fee policy.
+ * @throws {P13Error} `P13_FEE_UNSUPPORTED` for a dust amount or an unknown fee policy, `P13_RECORD_INVALID` for an amount
+ * that is not a genuine secret amount, `P13_INTERNAL` for a missing rng.
  */
 export function sampleFeeTerms(
   amount: SecretAmount,
@@ -95,7 +97,8 @@ export function sampleFeeTerms(
   rng: (n: number) => Uint8Array,
 ): FeeTermsV1 {
   const responsibility = responsibilityFor(feePolicy);
-  const dust = amount.reveal((v) => v <= SAMPLED_MIN_AMOUNT_EXCLUSIVE);
+  check(typeof rng === 'function', 'P13_INTERNAL', 'rng missing');
+  const dust = revealSecret(amount, (v) => v <= SAMPLED_MIN_AMOUNT_EXCLUSIVE, 'P13_RECORD_INVALID');
   check(!dust, 'P13_FEE_UNSUPPORTED', 'amount too small for sampled fee terms');
   return freezeTerms({
     schema: TERMS_SCHEMA,

@@ -16,7 +16,7 @@ const p = ct1Payment('seller-pays-1e6');
 function input(over: Partial<LockPayerStatementInput>, calls: number[]): LockPayerStatementInput {
   const inner = seededBytes(11);
   return {
-    invoiceDigest: `sha256:${'11'.repeat(32)}`,
+    invoiceDigest: `keccak256:${'11'.repeat(32)}`,
     invoiceExpiresAt: Number(p.deadline) + 10,
     feePolicy: 'seller_pays',
     assetDigest: `sha256:${'22'.repeat(32)}`,

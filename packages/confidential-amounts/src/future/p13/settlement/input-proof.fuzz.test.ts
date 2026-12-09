@@ -12,7 +12,7 @@ const LABELS: Ct1FixturePayment['label'][] = [
   'seller-pays-1e6', 'payer-pays-net-1e6', 'fee-boundary-400', 'zero-fee-399', 'silent-zero-insufficient', 'second-payer', 'other-router-token',
 ];
 const CHAIN = 31337;
-const N = 0xffffffffffffffffffffffffffffffffbaaedce6af48a03bbfd25e8cd0364141n;
+const N = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n;
 const HALF_N = N >> 1n;
 const toHex = (b: Uint8Array): string => `0x${Buffer.from(b).toString('hex')}`;
 const big = (b: Uint8Array, from: number, to: number): bigint => BigInt(toHex(b.slice(from, to)));
@@ -39,7 +39,7 @@ function modelAccepts(b: Uint8Array, expectHandle: string): boolean {
   if (b.length < 2 || b.length > 4096) return false;
   const h = b[0] as number;
   const s = b[1] as number;
-  if (h !== 1 || s < 1 || s > 16) return false;
+  if (h !== 1 || s < 1 || s > 32) return false;
   if (b.length !== 2 + 32 * h + 65 * s + 1) return false;
   if (b[b.length - 1] !== 0) return false;
   const hd = b.slice(2, 34);
@@ -101,7 +101,7 @@ describe('input proof fuzz: parseInputProof never throws anything but a P13_RECO
 
   const SEED2 = 130402;
   it(`arbitrary bytes with a plausible header and exact length reach the deeper rules (seed ${SEED2})`, () => {
-    const body = fc.integer({ min: 0, max: 18 }).chain((s) =>
+    const body = fc.integer({ min: 0, max: 34 }).chain((s) =>
       fc
         .tuple(fc.uint8Array({ minLength: 32, maxLength: 32 }), fc.uint8Array({ minLength: 65 * s, maxLength: 65 * s }), fc.constantFrom(0, 0, 0, 1, 255))
         .map(([hd, sigs, extra]) => Uint8Array.from([1, s, ...hd, ...sigs, extra])),
@@ -112,7 +112,7 @@ describe('input proof fuzz: parseInputProof never throws anything but a P13_RECO
         const r = refusal(() => parseInputProof(bytes, FIX.expect));
         expect(r !== undefined).toBe(!modelAccepts(bytes, FIX.expect.amountHandle));
         if (r !== undefined) expectRefused(r);
-        if (bytes[1] !== 0 && (bytes[1] as number) <= 16 && bytes[bytes.length - 1] === 0) deep++;
+        if (bytes[1] !== 0 && (bytes[1] as number) <= 32 && bytes[bytes.length - 1] === 0) deep++;
       }),
       { seed: SEED2, numRuns: 2000 },
     );
@@ -151,7 +151,7 @@ describe('input proof fuzz: parseInputProof never throws anything but a P13_RECO
         return rv > 0n && rv < N && sv > 0n && sv <= HALF_N;
       })
       .map(([r, s, v]) => Uint8Array.from([...r, ...s, v]));
-    const proofArb = fc.tuple(fc.uint8Array({ minLength: 21, maxLength: 21 }), fc.array(sigArb, { minLength: 1, maxLength: 16 })).map(([tail, sigs]) => {
+    const proofArb = fc.tuple(fc.uint8Array({ minLength: 21, maxLength: 21 }), fc.array(sigArb, { minLength: 1, maxLength: 32 })).map(([tail, sigs]) => {
       const handle = Uint8Array.from([...tail, 0, ...hexBytes(CHAIN.toString(16).padStart(16, '0')), 5, 0]);
       return { handle, sigs, bytes: Uint8Array.from([1, sigs.length, ...handle, ...sigs.flatMap((s) => [...s]), 0]) };
     });
@@ -173,7 +173,7 @@ describe('input proof fuzz: parseInputProof never throws anything but a P13_RECO
           edit((c) => (c[0] = 2)),
           edit((c) => (c[0] = 0)),
           edit((c) => (c[1] = 0)),
-          edit((c) => (c[1] = 17)),
+          edit((c) => (c[1] = 33)),
           edit((c) => (c[c.length - 1] = 1)),
           edit((c) => (c[sigAt + 64] = [0, 1, 26, 29, 255][posSeed % 5] as number)),
           edit((c) => c.fill(0, sigAt, sigAt + 32)), // r = 0
@@ -322,12 +322,12 @@ describe('input proof fuzz: verifyInputAttestation on random signatures', () => 
   const SEED = 130421;
   it(`random 65-byte low-s signatures under the real fixture domain never attest (seed ${SEED})`, async () => {
     await fc.assert(
-      fc.asyncProperty(labelArb, fc.array(sigHexArb, { minLength: 1, maxLength: 16 }), fc.boolean(), async (label, sigs, withReal) => {
+      fc.asyncProperty(labelArb, fc.array(sigHexArb, { minLength: 1, maxLength: 32 }), fc.boolean(), async (label, sigs, withReal) => {
         const fx = fixtureOf(label);
         const real = parseInputProof(fx.bytes, fx.expect);
         expect(await control(label)).toBe('ok'); // decisive control
         const distinct = [...new Set(sigs)];
-        const signatures = withReal ? [...real.signatures, ...distinct].slice(0, 16) : distinct;
+        const signatures = withReal ? [...real.signatures, ...distinct].slice(0, 32) : distinct;
         const parsed: ParsedInputProof = { handles: real.handles, signatures, extraData: '0x00' };
         const res = await verifyInputAttestation(parsed, fx.ctx, fx.pins);
         // withReal: every signature must recover to a pinned signer, so random companions still fail it

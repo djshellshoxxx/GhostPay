@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
+import { secp256k1 } from '@noble/curves/secp256k1.js';
 import { hashTypedData } from 'viem';
+import { MAX_INPUT_PROOF_SIGNERS } from '../../../backends/zama-artifacts.js';
 import { privateKeyToAccount, setSignEntropy, sign } from 'viem/accounts';
 import { parseInputProof, verifyInputAttestation } from './input-proof.js';
 import type { ParsedInputProof } from './input-proof.js';
 import { ct1Fixture, ct1Payment, ct1Pins, deploymentIndexOf, hexBytes } from './ct1-fixture.testutil.js';
 import type { Ct1FixturePayment } from './ct1-fixture.testutil.js';
-import type { SettlementPinsV1 } from './model.js';
+import { LIMITS, type SettlementPinsV1 } from './model.js';
 
 // Scope note (spec section 4): these are CLIENT rules, stricter than InputVerifier.sol. On-chain, duplicate signers
 // are tolerated, verification stops at the threshold, H/S go to 255, extraData is any bytes, and chain/type are
@@ -16,7 +18,8 @@ const LABELS: Ct1FixturePayment['label'][] = [
   'seller-pays-1e6', 'payer-pays-net-1e6', 'fee-boundary-400', 'zero-fee-399',
   'silent-zero-insufficient', 'second-payer', 'other-router-token',
 ];
-const N = 0xffffffffffffffffffffffffffffffffbaaedce6af48a03bbfd25e8cd0364141n;
+const N = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n;
+const HALF_N = N >> 1n;
 const CHAIN = 31337;
 // Layout of the single-handle, single-signature fixture proofs.
 const HANDLE0 = 2;
@@ -96,17 +99,28 @@ describe('parseInputProof: decisive negatives (positive first, then one mutation
     out[out.length - 1] = 0;
     expectInvalid(out);
   });
-  it('S = 17 with a matching total length', () => {
+  /** Layout-valid proof with `count` distinct signatures (copies of the real one, first byte varied). */
+  function withCount(count: number): Uint8Array {
     const { bytes } = base();
-    const out = new Uint8Array(2 + 32 + 65 * 17 + 1);
+    const out = new Uint8Array(2 + 32 + 65 * count + 1);
     out.set(bytes.subarray(0, SIG0));
-    out[1] = 17;
-    for (let i = 0; i < 17; i++) {
+    out[1] = count;
+    for (let i = 0; i < count; i++) {
       const sig = bytes.slice(SIG0, SIG0 + 65);
       sig[0] = (sig[0] as number) ^ i; // keep them distinct so only the count is at fault
       out.set(sig, SIG0 + 65 * i);
     }
-    expectInvalid(out);
+    return out;
+  }
+  it('S = 32 (the main-side bound) parses; S = 33 with a matching total length is refused', () => {
+    expect(parseInputProof(withCount(32), base().expect).signatures).toHaveLength(32);
+    expect(withCount(32).length).toBe(35 + 65 * 32); // 2115 bytes, inside the 4096-byte bound
+    expectInvalid(withCount(33));
+  });
+  it('LIMITS.signers equals main MAX_INPUT_PROOF_SIGNERS (settlement runtime code does not import backends)', () => {
+    expect(LIMITS.signers).toBe(MAX_INPUT_PROOF_SIGNERS);
+    expect(LIMITS.signers).toBe(32);
+    expect(35 + 65 * LIMITS.signers + 0).toBeLessThanOrEqual(LIMITS.inputProofBytes);
   });
   it('length + 1 and length - 1', () => {
     const { bytes } = base();
@@ -164,19 +178,33 @@ describe('parseInputProof: decisive negatives (positive first, then one mutation
     expectInvalid(mutated((b) => { b.fill(0, SIG0, SIG0 + 32); }));
     expectInvalid(mutated((b) => { b.set(bigToBytes(N), SIG0); }));
   });
+  it('the test group order equals the independent noble value (@noble/curves 2.4.0)', () => {
+    // secp256k1.Point.Fn.ORDER: node_modules/@noble/curves/secp256k1.js:22 (`n: BigInt('0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141')`)
+    expect(N).toBe(secp256k1.Point.Fn.ORDER);
+    expect(N).toBe(0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n);
+  });
+  it('r boundary vectors around the true n: n-1 passes the r check; n, n+1 and n + 2^128 - 1 (the old wrongly accepted band) are refused', () => {
+    const withR = (r: bigint): Uint8Array => mutated((b) => { b.set(bigToBytes(r), SIG0); });
+    expect(() => parseInputProof(withR(N - 1n), base().expect)).not.toThrow();
+    for (const r of [N, N + 1n, N + 2n ** 128n - 1n, N + 2n ** 128n - 2n]) expectInvalid(withR(r));
+  });
+  it('s boundary vectors: floor(n/2) passes; floor(n/2)+1 and floor(n/2)+2^127 (the old wrongly accepted band) are refused', () => {
+    const withS = (v: bigint): Uint8Array => mutated((b) => { b.set(bigToBytes(v), SIG0 + 32); });
+    expect(() => parseInputProof(withS(HALF_N), base().expect)).not.toThrow();
+    for (const v of [HALF_N + 1n, HALF_N + 2n ** 127n, N - 1n]) expectInvalid(withS(v));
+  });
   it('s = 0', () => expectInvalid(mutated((b) => { b.fill(0, SIG0 + 32, SIG0 + 64); })));
-  it('high-s malleated signature (s = n - s, v flipped) is refused by parse and never attests', async () => {
+  it('high-s malleated signature (s = n - s, v flipped) is refused by parse', () => {
     const { bytes, expect: ex } = base();
     const parsed = parseInputProof(bytes, ex);
     const s = readBig(bytes, SIG0 + 32, SIG0 + 64);
     const malleated = bytes.slice();
     malleated.set(bigToBytes(N - s), SIG0 + 32);
     malleated[SIG0 + 64] = bytes[SIG0 + 64] === 27 ? 28 : 27;
+    expect(N - s).toBeGreaterThan(HALF_N); // a genuine twin: the original is low-s, so the twin is high-s
     expectInvalid(malleated);
-    // defense in depth: even a hand-built parsed value carrying the malleated signature does not attest.
-    const hex = '0x' + Buffer.from(malleated.slice(SIG0, SIG0 + 65)).toString('hex');
-    const forged: ParsedInputProof = { ...parsed, signatures: [hex] };
-    expect(await verifyInputAttestation(forged, ctxOf('seller-pays-1e6'), ct1Pins(0))).toBe('failed');
+    // control: the original passes. Parse is the low-s gate; verifyInputAttestation recovers signers only.
+    expect(parseInputProof(bytes, ex).signatures).toEqual(parsed.signatures);
   });
   it('duplicated signature (S = 2, same signature twice)', () => {
     const { bytes } = base();

@@ -34,6 +34,8 @@ const ADDRESS_RE = /^0x[0-9a-f]{40}$/;
 const ANY_CASE_ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
 const WORD_RE = /^0x[0-9a-f]{64}$/;
 const DIGEST_RE = /^sha256:[0-9a-f]{64}$/;
+/** The P13 core invoice digest form, identical to `record.ts` KECCAK_RE and `invoice.ts`. */
+const INVOICE_DIGEST_RE = /^keccak256:[0-9a-f]{64}$/;
 const RECORD_ID_RE = /^[0-9a-f]{32}$/;
 const DECIMAL_RE = /^(?:0|[1-9][0-9]{0,77})$/;
 const EPHEMERAL_RE = /^0x0[23][0-9a-f]{64}$/;
@@ -62,6 +64,10 @@ function nonzeroAddress(value: unknown): string {
 
 function digestField(value: unknown): Digest {
   return matchString(value, DIGEST_RE, BAD);
+}
+
+function invoiceDigestField(value: unknown): Digest {
+  return matchString(value, INVOICE_DIGEST_RE, BAD);
 }
 
 function decimalField(value: unknown): string {
@@ -124,6 +130,7 @@ export function amountCommitment(label: 'gross' | 'net' | 'fee', value: SecretAm
 
 /** Everything `lockPayerStatement` needs. `pins` is the reviewed pin set; `rng` is an injected CSPRNG. */
 export interface LockPayerStatementInput {
+  /** The stored P13 plan/record `invoiceDigest`: `keccak256:` + 64 lowercase hex. `terms.ts` carries the same 32 bytes as `0x` + 64 hex. */
   readonly invoiceDigest: Digest;
   /** Invoice `expiresAt` (unix seconds); the invoice is expired at `now >= expiresAt`. */
   readonly invoiceExpiresAt: number;
@@ -210,7 +217,7 @@ export function decodePayerStatement(value: unknown): PayerSettlementStatementV1
     assetDigest: digestField(r['assetDigest']),
     planDigest: digestField(r['planDigest']),
     disclosureDigest: digestField(r['disclosureDigest']),
-    invoiceDigest: digestField(r['invoiceDigest']),
+    invoiceDigest: invoiceDigestField(r['invoiceDigest']),
     recordId: matchString(r['recordId'], RECORD_ID_RE, BAD),
     pinsDigest: digestField(r['pinsDigest']),
     router,
@@ -314,7 +321,7 @@ export function lockPayerStatement(input: LockPayerStatementInput): {
   const pins = decodeSettlementPins(i.pins);
   const feeTerms = enforceableFeeTerms(i.feeTerms);
   check(feeTerms.responsibility === responsibilityFor(i.feePolicy), 'P13_FEE_UNSUPPORTED', 'fee responsibility does not match the fee policy');
-  check(i.amount instanceof SecretAmount, BAD, 'amount must be a SecretAmount');
+  check(isSecretInstance(i.amount), BAD, 'amount must be a SecretAmount');
   // The intrinsic length is bounded before copying, so an oversize, length-lying or re-prototyped array is never duplicated.
   const proof = copyUint8(i.inputProof, 1, LIMITS.inputProofBytes, BAD);
   // The proof must parse and carry exactly the authorized handle, so a statement that can never bind is not locked.
@@ -325,10 +332,15 @@ export function lockPayerStatement(input: LockPayerStatementInput): {
   check(i.deadline > BigInt(nowSec) && i.deadline <= BigInt(expiresAt) - 1n, 'P13_STALE', 'deadline outside the invoice validity window');
   check(i.maxBufferWei >= 0n && i.maxBufferWei <= MAX_UINT256, 'P13_AMOUNT_RANGE', 'buffer outside the supported range');
   check(typeof i.rng === 'function', 'P13_INTERNAL', 'rng missing');
-  const amounts = i.amount.reveal((a) => {
-    const split = splitTransferred(grossForAmount(a, feeTerms), feeTerms);
-    return { gross: SecretAmount.from(split.gross), net: SecretAmount.from(split.net), fee: SecretAmount.from(split.fee, ZERO_OK) };
-  });
+  // Brand-checked intrinsic read: a Proxy, subclass or prototype override of `reveal` is never called.
+  const amounts = revealSecret(
+    i.amount,
+    (a) => {
+      const split = splitTransferred(grossForAmount(a, feeTerms), feeTerms);
+      return { gross: SecretAmount.from(split.gross), net: SecretAmount.from(split.net), fee: SecretAmount.from(split.fee, ZERO_OK) };
+    },
+    BAD,
+  );
   // Validate every caller field on a placeholder draft first, so a malformed request consumes no randomness.
   const build = (intentNonce: string, commitments: AmountCommitments): PayerSettlementStatementV1 =>
     decodePayerStatement({
@@ -433,6 +445,7 @@ export function checkCalldataBinding(s: PayerSettlementStatementV1, tx: unknown,
 /** Fields of a seller expectation that come from the seller's own scan of the announcement. */
 export interface SellerExpectationInput {
   readonly pins: SettlementPinsV1;
+  /** The stored P13 plan/record `invoiceDigest`: `keccak256:` + 64 lowercase hex. `terms.ts` carries the same 32 bytes as `0x` + 64 hex. */
   readonly invoiceDigest: Digest;
   readonly stealth: string;
   readonly ephemeralPubKey: string;
@@ -455,7 +468,7 @@ function sellerRecord(r: Readonly<Record<string, unknown>>): SellerExpectationV1
     router,
     token,
     announcer,
-    invoiceDigest: digestField(r['invoiceDigest']),
+    invoiceDigest: invoiceDigestField(r['invoiceDigest']),
     stealth,
     ephemeralPubKey: matchString(r['ephemeralPubKey'], EPHEMERAL_RE, BAD),
     viewTag: matchString(r['viewTag'], VIEW_TAG_RE, BAD),

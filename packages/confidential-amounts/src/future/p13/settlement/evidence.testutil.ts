@@ -43,6 +43,7 @@ export const LABELS: Label[] = [
   'other-router-token',
 ];
 const sha = (n: string): string => `sha256:${n.repeat(64)}`;
+const kec = (n: string): string => `keccak256:${n.repeat(64)}`;
 const RECORD_ID = '00112233445566778899aabbccddeeff';
 const UINT64_OK = { min: 0n, max: UINT64_MAX };
 export const secret = (v: bigint): SecretAmount => SecretAmount.from(v, UINT64_OK);
@@ -73,7 +74,7 @@ export function buildCase(label: Label, over: { pins?: SettlementPinsV1; proof?:
   const terms = protocolFixedTerms(feePolicy);
   const proof = over.proof ?? hexBytes(p.inputProof);
   const locked = lockPayerStatement({
-    invoiceDigest: sha('1'),
+    invoiceDigest: kec('1'),
     invoiceExpiresAt: Number(deadline) + 1,
     feePolicy,
     assetDigest: sha('2'),
@@ -103,7 +104,7 @@ export function buildCase(label: Label, over: { pins?: SettlementPinsV1; proof?:
       : decodePayerStatement({ ...locked.statement, inputProofDigest: `sha256:${sha256(over.proof).slice(2)}` });
   const { expectation } = buildSellerExpectation({
     pins,
-    invoiceDigest: sha('1'),
+    invoiceDigest: kec('1'),
     stealth: p.stealth,
     ephemeralPubKey: p.ephemeralPubKey,
     viewTag: p.viewTag,

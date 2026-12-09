@@ -28,12 +28,13 @@ const codeOf = (fn: () => unknown): string => {
 const p = ct1Payment('seller-pays-1e6');
 const deadline = BigInt(p.deadline);
 const sha = (n: string): string => `sha256:${n.repeat(64)}`;
+const kec = (n: string): string => `keccak256:${n.repeat(64)}`;
 const sampled = (ratePpm: number): FeeTermsV1 => ({ ...protocolFixedTerms('seller_pays'), ratePpm, rateSource: 'sampled' });
 
 function lockInput(over: Partial<LockPayerStatementInput> = {}, calls?: number[]): LockPayerStatementInput {
   const inner = seededBytes(5);
   return {
-    invoiceDigest: sha('1'),
+    invoiceDigest: kec('1'),
     invoiceExpiresAt: Number(deadline) + 1,
     feePolicy: 'seller_pays',
     assetDigest: sha('2'),
@@ -81,7 +82,7 @@ describe('R1-SEC-08: fee terms the protocol cannot enforce are refused at every 
   it('buildSellerExpectation and decodeSellerExpectation refuse sampled terms', () => {
     const input = {
       pins: ct1Pins(0),
-      invoiceDigest: sha('1'),
+      invoiceDigest: kec('1'),
       stealth: p.stealth,
       ephemeralPubKey: p.ephemeralPubKey,
       viewTag: p.viewTag,
