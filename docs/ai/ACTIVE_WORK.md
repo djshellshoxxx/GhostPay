@@ -1,3 +1,39 @@
+# Feature C13 active work claim — 2026-12-08 Pacific
+
+- Feature: C13 (Masking, retention, print-target lifecycle, download-name neutralization, and address-reuse controls — disjoint core)
+- Status: `[IN_PROGRESS]`
+- Worker: Antigravity (Wave 5)
+- Branch: `feat/c13-masking-retention-print-reuse`
+- Worktree: `/home/antigravity/djshellshoxxx/GhostPay-c13`
+- Base SHA: `b40f2eca49318539a3c118d5a5bc797d7bd08f25`
+- Owned production paths:
+  - `apps/web/src/lib/destinationReuse.ts`
+  - `apps/web/src/lib/metadataRetention.ts`
+  - `apps/web/src/lib/useInvoicePreviewRetention.ts`
+  - `apps/web/src/lib/usePrintTarget.ts`
+  - `apps/web/src/lib/downloadNames.ts`
+- Owned test, QA, and handoff paths:
+  - `apps/web/src/lib/c13.privacyControls.test.tsx`
+  - `apps/web/src/lib/c13.privacyControls.fuzz.nocov.test.tsx`
+  - `apps/web/e2e/c13-privacy-controls.spec.ts`
+  - `docs/ai/ACTIVE_WORK.md`
+  - `docs/handoffs/C13_MASKING_RETENTION_PRINT_REUSE_20261208.md`
+  - `docs/handoffs/c13-evidence/summary.json`
+- Explicitly untouched boundaries:
+  - `apps/web/src/lib/clipboardPrivacy.ts` (preserve accepted `#874`/`#893` clipboard safeguards)
+  - `apps/web/src/lib/privacyMode.tsx` (`#904`)
+  - `apps/web/src/components/{DestinationReuseNotice,MetadataRetentionControls,PrivacyControls,PrintableBill}.tsx` (`#906`)
+  - `apps/web/src/lib/sanitize.ts` (`#894`), `apps/web/e2e/print-targets.spec.ts` (`#841`), `packages/address-safety/*` (`#909`), `packages/ux-privacy/*` (`#906`), locales, and `securityKeys.ts`
+  - Respects `docs/ai/STOP_WORK_20261125.md` (`F01/F02/F04/F08/F09/F11/F12/F13/F14/P07` excluded; `P13/P14` dormant) and `automation/ghostpay-integration-lock` (gen 81 / `#907`; PR stays unmerged)
+- Documentation verification note: Context7 MCP unavailable in VM; library APIs verified against lockfile-pinned `node_modules` and workspace sources.
+- Acceptance criteria:
+  - Strict JSON parsing (`parseStrictJson`), UTF-8 size caps, duplicate/extra entry hygiene, array guards, and storage write read-back verification in `destinationReuse.ts` (`return notice ?? 'unavailable'` preserved on quota/readback errors)
+  - Prototype-safe `isRetentionScope`, UTF-8 size caps, callable listener guard, `changed()` re-entry depth cap, and no-op `changed()` suppression on failed non-disposed `clear()` in `metadataRetention.ts`
+  - Valid `scope` and callable `clear` guards, post-cleanup `active` flag, and listener method guards in `useInvoicePreviewRetention.ts`
+  - Type-checked `onFinished`, headless `window.print` guard, `pagehide` and `subscribeAppLock` auto-revocation, error-isolated cleanup, and safe print-error recovery (`finish(true)`) in `usePrintTarget.ts`
+  - Bounded `requested.slice(-8)` extension matching in `downloadNames.ts`
+  - Affected 13-file Vitest unit/component suite + V8 coverage, `110,000`-case `nocov` fuzz campaign, Chrome Playwright `full` and `lean` E2E verification, `typecheck`/`lint`/`build:full`/`build:lean`/security scans, and independent read-only AI audit + repair loop
+
 # Isolated review branch for privacy acceptance tests — 2026-12-05 Pacific
 
 Worker: ChatGPT root. Review branch `test/privacy-acceptance-p12-20261205`; exact parent `9cf9b3d2eecb54f983c22a8d7dd533f03d9daaa3`. This branch preserves the existing candidate and its owner. Owned paths remain the recorded additive test/runner and narrowly reproduced repair scopes below; additionally own docs/handoffs/P12_PRIVACY_ACCEPTANCE_20261205.md and docs/handoffs/privacy-security-20261205/p12-verification.json (renamed from PRIVACY_SECURITY_TESTS_20261205.md and verification.json when #831 merged main, whose FHE handoff keeps those names). Acceptance: retain actual red/green and bounded local stress evidence, build/typecheck/lint checks, unchanged release/dormancy gates and explicit blocked completion statuses. Review submission is authorized by the user's request to create these tests; no main merge, deployment, integration-lease takeover or modification of the parent branch. The unexecuted fresh-proof expansion draft is preserved outside active test discovery and excluded from passing totals.
