@@ -5,10 +5,17 @@ import { CT1_INFO, ZamaBackend, type ZamaSdkPort, type ZamaSession } from './bac
 import { createZamaSdkPort, loadZamaSdk, type ZamaSdkModules } from './backends/zama-sdk.js';
 import { NOT_PROTECTED_KEYS } from './copy.js';
 import { CtError } from './errors.js';
+import { CT1_MANIFEST, type CtManifest } from './manifest.js';
 import { DEST, NOW, PAYER, ROUTER, STEALTH, STEALTH_KEY, TOKEN, makeSigner, payParams } from './fixtures.testutil.js';
+import type { StealthSigner } from './types.js';
 
 const H: Hex = `0x${'ab'.repeat(32)}`;
 const PROOF: Hex = '0xfeedbeef';
+/** The shipped manifest pins no GhostPay contract (fail closed); these tests pin ROUTER and TOKEN on every chain. */
+const PINNED: CtManifest = {
+  ...CT1_MANIFEST,
+  chains: Object.fromEntries(Object.entries(CT1_MANIFEST.chains).map(([k, c]) => [k, { ...c, ghostpay: { router: ROUTER, tokens: [TOKEN] } }])),
+};
 
 interface Rec {
   opens: { chainId: number; stealthKey?: Hex }[];
@@ -50,7 +57,7 @@ describe('CT-1 Zama backend (injected port)', () => {
 
   it('encrypts client-side for (router, payer) and builds payConfidential calldata', async () => {
     const { port, rec } = fakePort();
-    const b = new ZamaBackend(port);
+    const b = new ZamaBackend(port, PINNED);
     const p = payParams({ chainId: 11155111, gross: 123_456n, bufferWei: 9n });
     const tx = await b.buildPayCalldata(p);
     expect(rec.encrypted).toEqual([{ contractAddress: ROUTER, userAddress: PAYER, value: 123_456n }]);
@@ -64,9 +71,11 @@ describe('CT-1 Zama backend (injected port)', () => {
     expect(tx.data.includes((123_456n).toString(16).padStart(8, '0'))).toBe(false);
   });
 
-  it('closes the session even if encryption fails', async () => {
+  it('closes the session even if encryption fails, and does not leak the cause', async () => {
     const { port, rec } = fakePort({ encrypt: () => Promise.reject(new Error('boom')) });
-    await expect(new ZamaBackend(port).encryptAmount({ chainId: 11155111, contract: ROUTER, user: PAYER, amount: 1n })).rejects.toThrow('boom');
+    const err = await new ZamaBackend(port, PINNED).encryptAmount({ chainId: 11155111, contract: ROUTER, user: PAYER, amount: 1n }).catch((e: unknown) => e);
+    expect(err).toMatchObject({ code: 'BACKEND_UNAVAILABLE' });
+    expect((err as Error).message).not.toContain('boom');
     expect(rec.closed).toBe(1);
   });
 
@@ -103,20 +112,20 @@ describe('CT-1 Zama backend (injected port)', () => {
 
   it('finalizeUnwrap fetches the public proof', async () => {
     const { port, rec } = fakePort();
-    const tx = await new ZamaBackend(port).finalizeUnwrap({ chainId: 11155111, token: TOKEN, requestId: H });
+    const tx = await new ZamaBackend(port, PINNED).finalizeUnwrap({ chainId: 11155111, token: TOKEN, requestId: H });
     expect(decodeFunctionData({ abi: TOKEN_ABI, data: tx.data }).args).toEqual([H, 55n, PROOF]);
     expect(rec.closed).toBe(1);
   });
 
   it('finalizeUnwrap maps failures to PROOF_UNAVAILABLE', async () => {
     const { port } = fakePort({ decryptPublic: () => Promise.reject(new Error('x')) });
-    await expect(new ZamaBackend(port).finalizeUnwrap({ chainId: 11155111, token: TOKEN, requestId: H })).rejects.toMatchObject({ code: 'PROOF_UNAVAILABLE' });
+    await expect(new ZamaBackend(port, PINNED).finalizeUnwrap({ chainId: 11155111, token: TOKEN, requestId: H })).rejects.toMatchObject({ code: 'PROOF_UNAVAILABLE' });
     const { port: p2 } = fakePort({ decryptPublic: () => Promise.reject(new CtError('ACL_DENIED', 'x')) });
-    await expect(new ZamaBackend(p2).finalizeUnwrap({ chainId: 11155111, token: TOKEN, requestId: H })).rejects.toMatchObject({ code: 'ACL_DENIED' });
+    await expect(new ZamaBackend(p2, PINNED).finalizeUnwrap({ chainId: 11155111, token: TOKEN, requestId: H })).rejects.toMatchObject({ code: 'ACL_DENIED' });
   });
 
   it('pure builders', () => {
-    const b = new ZamaBackend(fakePort().port);
+    const b = new ZamaBackend(fakePort().port, PINNED);
     const op = b.buildSetOperator({ chainId: 11155111, token: TOKEN, operator: ROUTER, until: NOW + 900, nowSec: NOW });
     expect(op.to).toBe(TOKEN);
     expect(() => b.buildSetOperator({ chainId: 11155111, token: TOKEN, operator: ROUTER, until: NOW + 901, nowSec: NOW })).toThrow(/within 900/);
@@ -146,6 +155,87 @@ describe('CT-1 Zama backend (injected port)', () => {
     await expect(b.userDecrypt({ chainId: 11155111, contract: TOKEN, handle: '0x1', signer: makeSigner() })).rejects.toMatchObject({ code: 'INVALID_INPUT' });
     await expect(b.finalizeUnwrap({ chainId: 11155111, token: TOKEN, requestId: '0x1' })).rejects.toMatchObject({ code: 'INVALID_INPUT' });
     expect(rec.opens).toEqual([]);
+  });
+});
+
+describe('CT-1 operation input snapshots', () => {
+  it('checks the same operator that is encoded when given a changing accessor', () => {
+    let reads = 0;
+    const input = {
+      chainId: 11155111, token: TOKEN, until: NOW + 60, nowSec: NOW,
+      get operator() { reads++; return reads === 1 ? DEST : ROUTER; },
+    };
+    expect(() => new ZamaBackend(fakePort().port, PINNED).buildSetOperator(input))
+      .toThrow(expect.objectContaining({ code: 'MANIFEST_MISMATCH' }));
+    expect(reads).toBe(1);
+  });
+
+  it('keeps the checked decrypt handle and chain while waiting for the signer', async () => {
+    let release!: () => void;
+    const ready = new Promise<void>((resolve) => { release = resolve; });
+    const signer: StealthSigner = {
+      address: STEALTH,
+      withKey: async (fn) => { await ready; return fn(STEALTH_KEY); },
+    };
+    const decryptValue = vi.fn(() => Promise.resolve(777n));
+    const { port, rec } = fakePort({ decryptValue });
+    const checkHandle = vi.fn();
+    port.checkHandle = checkHandle;
+    const input = { chainId: 11155111, contract: TOKEN, handle: H, signer };
+    const pending = new ZamaBackend(port).userDecrypt(input);
+    Object.assign(input, { chainId: 1, contract: DEST, handle: '0x1' });
+    release();
+    await expect(pending).resolves.toBe(777n);
+    expect(checkHandle).toHaveBeenCalledExactlyOnceWith(H);
+    expect(rec.opens).toEqual([{ chainId: 11155111, stealthKey: STEALTH_KEY }]);
+    expect(decryptValue).toHaveBeenCalledExactlyOnceWith({ handle: H, contractAddress: TOKEN });
+  });
+
+  it('uses one checked unwrap request through decryption and calldata construction', async () => {
+    const input = { chainId: 11155111, token: TOKEN, requestId: H };
+    const decryptPublic = vi.fn(() => {
+      input.requestId = `0x${'cc'.repeat(32)}`;
+      return Promise.resolve({ cleartext: 55n, decryptionProof: PROOF });
+    });
+    const { port } = fakePort({ decryptPublic });
+    const checkHandle = vi.fn();
+    port.checkHandle = checkHandle;
+    const pending = new ZamaBackend(port, PINNED).finalizeUnwrap(input);
+    input.requestId = `0x${'dd'.repeat(32)}`;
+    const tx = await pending;
+    expect(checkHandle).toHaveBeenCalledExactlyOnceWith(H);
+    expect(decryptPublic).toHaveBeenCalledExactlyOnceWith(H);
+    expect(decodeFunctionData({ abi: TOKEN_ABI, data: tx.data }).args).toEqual([H, 55n, PROOF]);
+  });
+
+  it('binds payment calldata to the validated terms across encryption', async () => {
+    const { port, rec } = fakePort();
+    const input = { ...payParams({ chainId: 11155111, gross: 700n, bufferWei: 9n }) };
+    const original = { ...input };
+    const pending = new ZamaBackend(port, PINNED).buildPayCalldata(input);
+    Object.assign(input, {
+      router: DEST, token: DEST, stealth: PAYER, payer: DEST, gross: 9_000n,
+      deadline: original.deadline + 1n, bufferWei: 99n, viewTag: 1,
+      ephemeralPubKey: `0x03${'22'.repeat(32)}`,
+    });
+    const tx = await pending;
+    expect(tx.to).toBe(ROUTER);
+    expect(tx.value).toBe(original.bufferWei);
+    expect(decodeFunctionData({ abi: ROUTER_ABI, data: tx.data }).args).toEqual([
+      TOKEN, STEALTH, H, PROOF, original.deadline, original.bufferWei, original.ephemeralPubKey, '0xab',
+    ]);
+    expect(rec.encrypted).toEqual([{ contractAddress: ROUTER, userAddress: PAYER, value: original.gross }]);
+  });
+
+  it('encrypts the validated amount while opening a session', async () => {
+    const { port, rec } = fakePort();
+    const input = { chainId: 11155111, contract: ROUTER, user: PAYER, amount: 7n };
+    const pending = new ZamaBackend(port, PINNED).encryptAmount(input);
+    Object.assign(input, { chainId: 1, contract: DEST, user: DEST, amount: -1n });
+    await pending;
+    expect(rec.opens).toEqual([{ chainId: 11155111 }]);
+    expect(rec.encrypted).toEqual([{ contractAddress: ROUTER, userAddress: PAYER, value: 7n }]);
+    expect(rec.closed).toBe(1);
   });
 });
 
@@ -244,6 +334,60 @@ describe('createZamaSdkPort (glue over @zama-fhe/sdk, loader injected)', () => {
     const s = await port.open({ chainId: 11155111 });
     await expect(s.decryptValue({ handle: H, contractAddress: TOKEN })).rejects.toMatchObject({ code: 'DECRYPT_FAILED' });
     await expect(s.encrypt({ contractAddress: ROUTER, userAddress: PAYER, value: 1n })).rejects.toMatchObject({ code: 'DECRYPT_FAILED' });
+  });
+
+  it('fenced sessions: every RPC request and permit signature checks the fence; sends, transactions and messages are refused', async () => {
+    const realViem = await import('viem');
+    const realAccounts = await import('viem/accounts');
+    const { modules, calls } = fakeModules();
+    const rpc: string[] = [];
+    const httpOpts: unknown[] = [];
+    const m = {
+      ...modules,
+      accounts: realAccounts,
+      viem: {
+        ...realViem,
+        http: (url: string, o?: unknown) => {
+          httpOpts.push([url, o]);
+          return () => ({ request: ({ method }: { method: string }) => (rpc.push(method), Promise.resolve('0xaa36a7')) });
+        },
+      },
+    } as unknown as ZamaSdkModules;
+    let allow = true;
+    let fences = 0;
+    const fence = (): void => {
+      fences += 1;
+      if (!allow) throw new CtError('SESSION_LOCKED', 'session is locked');
+    };
+    const port = createZamaSdkPort({ rpcUrls: { 11155111: 'http://rpc.invalid' }, runtime: 'node', load: () => Promise.resolve(m) });
+    await port.open({ chainId: 11155111, stealthKey: STEALTH_KEY, fence });
+    const cfg = calls['config']?.[0] as {
+      chains: { network: { request: (a: { method: string; params?: unknown }) => Promise<unknown> } }[];
+      walletClient: import('viem').WalletClient;
+      publicClient: import('viem').PublicClient;
+    };
+    const provider = cfg.chains[0]!.network;
+    expect(httpOpts).toEqual([['http://rpc.invalid', { retryCount: 0 }]]); // no default (retrying) transport is built
+    expect(await provider.request({ method: 'eth_chainId' })).toBe('0xaa36a7');
+    expect(await cfg.publicClient.getChainId()).toBe(11155111); // viem clients use the same fenced provider
+    for (const method of ['eth_sendRawTransaction', 'eth_sendTransaction', 'eth_sign', 'eth_signTypedData_v4', 'personal_sign', 'wallet_addEthereumChain']) {
+      await expect(provider.request({ method, params: [] })).rejects.toMatchObject({ code: 'CAPABILITY_REFUSED' });
+    }
+    expect(rpc).toEqual(['eth_chainId', 'eth_chainId']);
+    const account = cfg.walletClient.account!;
+    expect(account.address).toBe(realAccounts.privateKeyToAccount(STEALTH_KEY).address);
+    const typed = { domain: { name: 'x', chainId: 11155111 }, types: { T: [{ name: 'a', type: 'uint256' }] }, primaryType: 'T', message: { a: 1n } } as const;
+    expect(await cfg.walletClient.signTypedData({ account, ...typed })).toBe(await realAccounts.privateKeyToAccount(STEALTH_KEY).signTypedData(typed));
+    await expect(cfg.walletClient.signMessage({ account, message: 'x' })).rejects.toMatchObject({ code: 'CAPABILITY_REFUSED' });
+    await expect(account.signTransaction!({ chainId: 11155111, to: TOKEN, value: 0n, gas: 21000n, maxFeePerGas: 1n, maxPriorityFeePerGas: 1n, nonce: 0 })).rejects.toMatchObject({
+      code: 'CAPABILITY_REFUSED',
+    });
+    const before = fences;
+    allow = false; // lease revoked mid-operation
+    await expect(provider.request({ method: 'eth_call', params: [] })).rejects.toMatchObject({ code: 'SESSION_LOCKED' });
+    await expect(cfg.walletClient.signTypedData({ account, ...typed })).rejects.toMatchObject({ code: 'SESSION_LOCKED' });
+    expect(fences).toBe(before + 2);
+    expect(rpc).toEqual(['eth_chainId', 'eth_chainId']); // nothing reached the RPC after revocation
   });
 
   it('the real loader resolves all pinned SDK entry points (no network)', async () => {
