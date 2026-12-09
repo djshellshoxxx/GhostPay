@@ -6,6 +6,7 @@ import { assignRelayers, DIRECT_RELAYER_ID } from './relayerSelect.js';
 import {
   HopError,
   MAX_LEG_FEE_BPS,
+  MAX_RELAYER_ID_LENGTH,
   type CryptoLike,
   type HopAddressSource,
   type HopLeg,
@@ -14,6 +15,7 @@ import {
 } from './types.js';
 
 const BPS = 10_000n;
+const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
 
 /** Default `hops` for a handoff mode (HOP-POOL-1): 0 with a pool exit, else 2. */
 export function defaultHops(handoff: 'none' | 'pool-exit'): 0 | 2 {
@@ -66,7 +68,13 @@ export async function planHops(
   }
   const source = getAddress(input.source);
   const token = getAddress(input.token);
-  const now = deps.nowMs();
+  // Values written into the plan must survive parsePlan (HOPS-E-5): integer clock, bounded relayer ids.
+  const clock = deps.nowMs();
+  if (!Number.isFinite(clock) || clock < 0) throw new HopError('INVALID_INPUT', 'clock');
+  const now = Math.floor(clock);
+  if (input.relayerSelection !== 'direct' && !input.relayers.every((r) => typeof r.id === 'string' && r.id.length > 0 && r.id.length <= MAX_RELAYER_ID_LENGTH)) {
+    throw new HopError('INVALID_INPUT', 'relayer id');
+  }
   const k = input.hops;
   const relayerIds = assignRelayers(input.relayers, input.relayerSelection, k, deps.rng);
   const delays = drawDelays(k, d, deps.rng);
@@ -78,6 +86,8 @@ export async function planHops(
     if (last && input.finalDestination.kind === 'external') {
       if (!isAddress(input.finalDestination.address, { strict: false })) throw new HopError('INVALID_INPUT', 'external address');
       const a = getAddress(input.finalDestination.address);
+      // Tokens sent to the token contract or the zero address are lost (HOPS-FIN-4).
+      if (a === token || a === ZERO_ADDRESS) throw new HopError('INVALID_INPUT', 'external address');
       if (seen.has(a)) throw new HopError('ADDRESS_REUSE', 'destination repeats an earlier address');
       seen.add(a);
       dests.push({ address: a, index: null });
@@ -122,9 +132,9 @@ export async function planHops(
     from = dest.address;
     fromIndex = dest.index ?? -1;
   }
-  if (k > 0) {
-    const total = ((input.sourceBalance - amount) * BPS) / input.sourceBalance;
-    if (total > BigInt(input.maxTotalFeeBps)) throw new HopError('FEE_CAP', 'total modelled fee above limit');
+  // Exact comparison, no floor division (HOPS-FIN-7).
+  if (k > 0 && (input.sourceBalance - amount) * BPS > BigInt(input.maxTotalFeeBps) * input.sourceBalance) {
+    throw new HopError('FEE_CAP', 'total modelled fee above limit');
   }
   const plan: HopPlan = {
     id: newPlanId(deps.rng),
@@ -141,6 +151,7 @@ export async function planHops(
     relayerSelection: input.relayerSelection,
     relayerCount: new Set(input.relayers.map((r) => r.id)).size,
     externalDestination: k > 0 && input.finalDestination.kind === 'external',
+    maxTotalFeeBps: input.maxTotalFeeBps,
   };
   validatePlan(plan);
   return plan;
@@ -150,7 +161,7 @@ export async function planHops(
  * Structural validation (HOP-REQ-2, 3, 12). Throws on any violation; returns normally otherwise.
  *
  * @param plan Plan to check.
- * @throws {HopError} `CONSOLIDATION`, `ADDRESS_REUSE`, `ILLEGAL_TRANSITION`, `NOT_ACKED`, `INVALID_INPUT`, `AMOUNT_TOO_SMALL`.
+ * @throws {HopError} `CONSOLIDATION`, `ADDRESS_REUSE`, `ILLEGAL_TRANSITION`, `NOT_ACKED`, `INVALID_INPUT` (also for a non-checksummed address), `AMOUNT_TOO_SMALL`.
  */
 export function validatePlan(plan: HopPlan): void {
   assertTestnet(plan.chainId);
@@ -158,6 +169,19 @@ export function validatePlan(plan: HopPlan): void {
   const k = plan.legs.length;
   if (k > 4 || (k === 0 && plan.handoff !== 'pool-exit')) throw new HopError('INVALID_INPUT', 'hop count');
   if (plan.relayerSelection === 'direct' && k !== 1) throw new HopError('ILLEGAL_TRANSITION', 'direct requires one hop');
+  // Addresses must be canonical (EIP-55 checksummed, as planHops and parsePlan produce), so letter
+  // case cannot hide an address reuse from the string comparisons below (HOPS-EXT-2).
+  const canonical = (a: unknown): boolean => typeof a === 'string' && isAddress(a, { strict: false }) && getAddress(a) === a;
+  if (![plan.source, plan.token, ...plan.legs.flatMap((l) => [l.from, l.to])].every(canonical)) {
+    throw new HopError('INVALID_INPUT', 'address not canonical');
+  }
+  // No leg may start from or send to the zero address or the token contract (HOPS-FIN-4 on every
+  // validated plan, including parsed ones; the sweep contract does not refuse destination == token).
+  if (plan.source === ZERO_ADDRESS || plan.legs.some((l) => l.from === ZERO_ADDRESS || l.to === ZERO_ADDRESS || l.to === plan.token)) {
+    throw new HopError('INVALID_INPUT', 'zero or token address in a leg');
+  }
+  const cap = plan.maxTotalFeeBps;
+  if (cap !== undefined && (!Number.isInteger(cap) || cap < 0 || cap > 10_000)) throw new HopError('INVALID_INPUT', 'maxTotalFeeBps');
   const seen = new Set<string>([plan.source]);
   let prevTo = plan.source;
   let prevOut: bigint | null = null;

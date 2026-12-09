@@ -3,7 +3,7 @@ import { makePlan } from './helpers.testutil.js';
 import { runHopLeg, resumePlan } from './execute.js';
 import { isComplete } from './machine.js';
 import { serializePlan, assertNoPresign } from './store.js';
-import type { HopPlan } from './types.js';
+import { DEADLINE_SKEW_S, type HopPlan } from './types.js';
 
 // The existing SimEnv is a local ledger/relayer fake; sweep and permit signing still use real package code.
 const SEEDS = [0x484f5001, 0x484f5002, 0x484f5003, 0x484f5004] as const;
@@ -54,7 +54,7 @@ describe('multi-leg interruption stress', () => {
             expect(env.zeroized.length).toBe(scopesBefore);
             current = (await resumePlan(plan.id, env.deps()))!;
             expect(current.legs[legIndex]!.state).toBe('signing');
-            env.nowMs = Number(persisted.legs[legIndex]!.deadlineS! + 1n) * 1000;
+            env.nowMs = Number(persisted.legs[legIndex]!.deadlineS! + BigInt(DEADLINE_SKEW_S) + 1n) * 1000;
             current = (await resumePlan(plan.id, env.deps()))!;
             expect(current.legs[legIndex]).not.toHaveProperty('nonce');
             await runHopLeg(current, legIndex, env.deps());

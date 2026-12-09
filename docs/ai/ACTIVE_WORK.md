@@ -5908,3 +5908,10 @@ capacity-filler hunk of `apps/web/src/lib/reconciliationVault.invoices.test.ts` 
 Acceptance: test-first regressions for idempotent archive without rewrite, single archived receipt per payment,
 signature re-verification of imported receipts, conflict-safe import merge; deterministic fuzz and stress tests; ux-vault
 and dependent web/CLI reconciliation tests, typecheck and lint on the exact head. Draft PR only; no merge, deploy or lease.
+
+## GP-HOPS-FINAL — Claude Code worker, `@ghostpay/hops` qualification (2026-12-09 UTC)
+
+Worker: Claude Code (session `01KtKj8k6w3K4uQ4AojzctK3`). Branch: `nodata/laughing-ride-iz0niv`. Base: main `b40f2eca49318539a3c118d5a5bc797d7bd08f25`. Preflight: #907 matrix lists `hops-delayed-forwarding` with no live owner; no open PR, branch or ACTIVE_WORK claim touches `packages/hops/**` (searched 2026-12-09: open PRs for `packages/hops`, `delayed forwarding`, `e2e.anvil`; remote refs for hop/forward). Not the integration coordinator; merges nothing without lease/owner authorization.
+Owned paths: `packages/hops/**` (src, tests, fixtures, `vitest.config.ts`, README, DEVIATIONS), `docs/remote/privacy-specs/hops.md` (status notes only), `docs/handoffs/GP-HOPS-FINAL/**`, this claim.
+Not touched: `packages/contracts/**`, `apps/relayer/**`, `packages/chain-adapters/**`, `apps/web/**`, core payment journal, vault, Sweep UI, other workers' recovery code, stopped products. No new contracts, live service, mainnet, deployment or activation; hops stays a dormant, Weak-labelled, testnet-only library.
+Acceptance: (1) `packages/hops/test/e2e.anvil.test.ts` runs a 3-leg plan with two relayer keys against the real `GhostPaySweepRelayer` and mock `PermitToken` on local anvil (31337), verifying signatures, permits, nonces, balances, fees and receipts, with negative controls; (2) financial, authorization and recovery findings each get a failing regression first, then a fix; (3) seeded fuzz and stress campaigns with recorded counts and seeds; (4) package test/typecheck/lint/build green with coverage thresholds unchanged; (5) evidence in `docs/handoffs/GP-HOPS-FINAL/`.

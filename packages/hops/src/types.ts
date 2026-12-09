@@ -21,7 +21,9 @@ export type HopErrorCode =
   | 'ADDRESS_REUSE'
   | 'QUOTE_STALE'
   | 'NOT_DUE'
-  | 'DIRECT_UNSUPPORTED';
+  | 'DIRECT_UNSUPPORTED'
+  | 'ATTEMPT_PENDING'
+  | 'ATTEMPT_LIMIT';
 
 /** Error carrying a stable {@link HopErrorCode}. */
 export class HopError extends Error {
@@ -100,6 +102,25 @@ export interface HopPlanInput {
   readonly stage?: 'pre-pool' | 'post-exit';
 }
 
+/**
+ * An earlier signed order of a leg that was put back to `due` (or failed) without a confirmed outcome.
+ * Kept as evidence: if it lands late, the leg is confirmed from it instead of being signed again.
+ */
+export interface HopAttempt {
+  readonly nonce: bigint;
+  readonly deadlineS: bigint;
+  readonly txHash?: Hex;
+  /** Order amount and relayer fee (absent in plans written before the fee record existed). */
+  readonly amount?: bigint;
+  readonly fee?: bigint;
+}
+
+/** Most orders one leg may ever sign (current plus `attempts`); `parsePlan` refuses more (HOPS-E-2). */
+export const MAX_ATTEMPTS = 64;
+
+/** Relayer id length bound shared by `planHops` and `parsePlan` (HOPS-E-5). */
+export const MAX_RELAYER_ID_LENGTH = 128;
+
 /** One forwarding leg. Contains addresses, indices and amounts only: never keys or signatures. */
 export interface HopLeg {
   readonly index: number;
@@ -119,6 +140,14 @@ export interface HopLeg {
   /** Unix seconds deadline of the order being signed or submitted (not a signature). */
   readonly deadlineS?: bigint;
   readonly txHash?: Hex;
+  /**
+   * Amount and relayer fee of the current order, persisted with its nonce before signing. On a
+   * confirmed leg they describe the order that landed when it is known (HOPS-E-3).
+   */
+  readonly amount?: bigint;
+  readonly fee?: bigint;
+  /** Earlier unconfirmed orders of this leg (oldest first). Absent in plans written before GP-HOPS-FINAL. */
+  readonly attempts?: readonly HopAttempt[];
 }
 
 /** Persistable plan. */
@@ -137,20 +166,44 @@ export interface HopPlan {
   readonly relayerSelection: 'rotate' | 'same' | 'direct';
   readonly relayerCount: number;
   readonly externalDestination: boolean;
+  /**
+   * User total-fee limit, re-enforced at signing against the realised fees. Absent in plans written
+   * before GP-HOPS-FINAL: those were checked against their own limit at planning time only, so the
+   * executor enforces just the per-leg limit for them instead of guessing a limit (HOPS-E-4).
+   */
+  readonly maxTotalFeeBps?: number;
 }
 
 /** State machine events. */
 export type HopEvent =
   | { readonly type: 'tick'; readonly nowMs: number }
-  | { readonly type: 'beginSigning'; readonly leg: number; readonly nonce: bigint; readonly deadlineS: bigint }
-  | { readonly type: 'submitted'; readonly leg: number; readonly txHash: Hex }
-  | { readonly type: 'confirmed'; readonly leg: number; readonly nowMs: number }
+  | {
+      readonly type: 'beginSigning';
+      readonly leg: number;
+      readonly nonce: bigint;
+      readonly deadlineS: bigint;
+      readonly amount?: bigint;
+      readonly fee?: bigint;
+    }
+  /** `txHash` is omitted when the relayer returned none that is well formed; the nonce is the evidence. */
+  | { readonly type: 'submitted'; readonly leg: number; readonly txHash?: Hex }
+  /** `nonce`: the order observed as landed, when known; it becomes the leg's current order. */
+  | { readonly type: 'confirmed'; readonly leg: number; readonly nowMs: number; readonly nonce?: bigint }
   | { readonly type: 'revertToDue'; readonly leg: number }
   | { readonly type: 'fail'; readonly leg: number }
   | { readonly type: 'retry'; readonly leg: number }
   | { readonly type: 'cancel'; readonly leg: number };
 
-/** Persistence port. Implementations must store plans exactly as {@link serializePlan} produces. */
+/**
+ * Persistence port. Implementations must store plans exactly as {@link serializePlan} produces.
+ *
+ * @remarks Interface contract (GP-HOPS-FINAL, HOPS-REC-1/2): `save` must be durable when it resolves
+ * (the executor signs only after the `signing` state is saved) and `load` must return the latest
+ * resolved `save`. The executor serialises its own calls per plan id inside one JavaScript realm and
+ * re-reads the stored plan before signing. It cannot exclude a second realm (another tab, worker or
+ * process): an implementation shared across realms must provide that exclusion itself, for example
+ * by running every call for a plan id under one Web Lock, or the app must run hops in one realm only.
+ */
 export interface PlanStore {
   save(plan: HopPlan): Promise<void>;
   load(id: string): Promise<HopPlan | null>;
@@ -182,7 +235,13 @@ export interface RelayerClient {
 /** Chain read port. No writes. */
 export interface ChainReader {
   tokenBalance(token: Address, owner: Address): Promise<bigint>;
-  /** `GhostPaySweepRelayer.nonceUsed(owner, nonce)`. */
+  /**
+   * `GhostPaySweepRelayer.nonceUsed(owner, nonce)`.
+   *
+   * @remarks A `true` answer is final for the executor (the leg becomes `confirmed`), so read it at a
+   * block the caller treats as final for its chain (`safe`/`finalized` on public testnets); a nonce
+   * is only set in the same transaction that moved the tokens (contract `_authorize` + `_execute`).
+   */
   nonceUsed(owner: Address, nonce: bigint): Promise<boolean>;
   readonly permitReader: PermitReader;
 }
@@ -211,5 +270,10 @@ export const DEFAULT_MAX_TOTAL_FEE_BPS = 500;
 export const MAX_LEG_FEE_BPS = 300;
 /** Order deadline window in seconds. */
 export const DEADLINE_WINDOW_S = 900;
+/**
+ * Margin after an order deadline before the executor treats it as unable to land: covers the
+ * wall clock running ahead of `block.timestamp` and RPC lag (GP-HOPS-FINAL, HOPS-REC-4).
+ */
+export const DEADLINE_SKEW_S = 300;
 /** Overdue notice threshold (HOP-UX-4). */
 export const OVERDUE_MS = 3_600_000;
