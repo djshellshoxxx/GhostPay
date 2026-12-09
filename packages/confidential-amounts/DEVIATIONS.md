@@ -396,7 +396,9 @@ Spec: `docs/future/modules/P13-confidential-amounts/SPEC.md`; record: `.../IMPLE
   `0x00`, and it also checks signatures against pinned signers when the pins carry a signer set; (b) P13-37/P13-38:
   settlement pins are a second reviewed input for what the manifest lacks (router, token, announcer, fee recipient,
   signer set, threshold), and the pin values the manifest has (gateway chain id, input-verification contract,
-  coprocessor, ACL) must equal it; (c) P13-45: the registry keeps its own `(chainId, txHash)` uniqueness beside the
+  coprocessor, ACL, and a GhostPay router or tokens once pinned) must equal it, so a later change to those manifest
+  values makes statements locked under the old pins fail verification with `P13_MANIFEST_MISMATCH` (manual review);
+  (c) P13-45: the registry keeps its own `(chainId, txHash)` uniqueness beside the
   record store's per-namespace claim; (d) P13-52: the registry key `p13-settle:<namespace>/registry` is a fourth key
   class, so wiring it into the same IndexedDB store needs that class added to the browser key-class check, or a
   separate store; (e) statement, expectation and registry use the core `keccak256:` invoice digest. D5 randomized fees

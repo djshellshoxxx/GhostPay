@@ -213,9 +213,13 @@ carries, for both chains, `gatewayChainId` 10901, `gateway.inputVerification` an
 `@zama-fhe/sdk` 3.7.1 presets, not reviewed against a chain), `protocol.coprocessor` and `protocol.acl`.
 `decodeSettlementPins` requires, case-insensitively, `inputVerification.domain.chainId == gatewayChainId`,
 `domain.verifyingContract == gateway.inputVerification`, `executor == protocol.coprocessor` and
-`acl == protocol.acl` when present, else `P13_MANIFEST_MISMATCH` (final review MM-04). Still in no manifest: the router,
+`acl == protocol.acl` when present, and, once the manifest pins a GhostPay router or tokens, `router` equal to it and
+`token` one of them (no-ops with the shipped manifest), else `P13_MANIFEST_MISMATCH` (final review MM-04, closure
+review FE-4). Still in no manifest: the router,
 token, announcer and fee recipient (`ghostpay.router: null`, `tokens: []`), the coprocessor signer sets, the threshold
-and code hashes (B5).
+and code hashes (B5). Because both verifiers decode the pins on every call, a later change to one of those manifest
+values strands statements locked under the old pins: verification throws `P13_MANIFEST_MISMATCH` instead of returning
+a verdict, so such a payment needs manual review (fails closed).
 `feeRecipient` is bound but cannot be checked per payment (fees stay in the router until the epoch flush); the
 router enforces only `stealth != FEE_RECIPIENT`.
 
@@ -362,7 +366,7 @@ keeps record ids, tx hashes and digests out of plaintext storage). `invoiceDiges
 (section 3.1) and `statementDigest` and `evidenceKeyDigest` the `sha256:` form, at `reserve` and at decode, so one
 invoice cannot be reserved under two spellings. Key classes: in a KvPort shared with main's P13 record store the
 registry key is a fourth class beside the record keys, the `tx-<digest>` settlement-claim keys and the sealed
-`claim-salt` (P13-45). Main's browser qualification asserts exactly those three classes in its store (P13-52), so
+`claim-salt` (P13-45, P13-46). Main's browser qualification asserts exactly those three classes in its store (P13-52), so
 wiring the registry into the same store must add the registry class to that check, or give the registry its own
 KvPort; DEVIATIONS P13-53 records this. Document:
 `{ schema: 'ghostpay.p13.settlement-registry/v1', generation, entries: [{recordId, invoiceDigest, statementDigest,
@@ -419,16 +423,18 @@ has established that nothing was broadcast.
 
 Writes retry CAS a bounded number of times (8) with a re-read; a lost acknowledgment resolves by re-reading.
 Crash order with the P13 record store: registry first, record second. `compareWithRecord(entry, recordState)` returns
-`consistent`, `record-behind` (the record write is still pending) or `manual-review` (any other pair, e.g. `released`
-vs `verified`, or a `released` entry without a tx against a record that names a broadcast: since P13-45 a `reverted`
-record always holds a tx); nothing is repaired automatically:
+`consistent`, `record-behind` (the record write is still pending) or `manual-review` (any other pair, e.g. `bound`
+vs `cancelled`, or a `released` entry without a tx against a record that names a broadcast: since P13-45 the store
+refuses an update to `reverted` without a tx hash, and a record imported from an older backup that lacks one also
+compares as `manual-review`). A malformed entry or record state is `P13_RECORD_INVALID`. Nothing is repaired
+automatically:
 
 | Registry phase | `consistent` record states | `record-behind` record states |
 |---|---|---|
 | `locked`, `signing` | `authorized` | `reviewed` |
 | `submitted` | `submitted`, `unknown` | `authorized`, `verified` (a reorg: `verified -> submitted` is a lifecycle edge) |
 | `bound` | `verified` | `submitted`, `unknown`, `reverted` (a re-included tx: `released -> bound` is written first, then the record moves `reverted -> submitted -> verified`) |
-| `released` holding a tx | `reverted` | `submitted`, `unknown`, `authorized`, `reviewed` |
+| `released` holding a tx | `reverted` | `submitted`, `unknown`, `authorized`, `verified` (`release(..., 'reverted')` moves a `bound` entry straight to `released`; the record then moves `verified -> submitted -> reverted`) |
 | `released` without a tx (abandoned or tombstone) | `cancelled` | `authorized`, `reviewed` |
 | `manual-review` | none | none |
 

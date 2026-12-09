@@ -12,11 +12,18 @@ Claim: [ACTIVE_WORK.md](../../ai/ACTIVE_WORK.md) entry "GP-P13-CV". P13 stays do
 | M1 adversarial spec reviewer | `fable` alias (workflow `wf_de19153d-f19`) | did not author the spec; read-only |
 | M1 correctness / oracle reviewer | `claude-opus-5-5` (workflow `wf_de19153d-f19`) | did not author the spec or oracle; read-only |
 | M2 implementers W-A, W-B, W-C2 | `sonnet` alias, effort high (workflows `wf_5d2a1e7a-06f`, `wf_e420cabc-ed3`) | one worktree each (`/home/user/wt-p13cv/{A,B,C}`), disjoint owned files, local branches only |
-| M2 implementer W-C1, independent tester W-D | `sonnet` alias, effort high (workflow `wf_54dcabdd-07a`) | W-D tests against the spec, did not write the code |
+| M2 implementer W-C1, separate tester W-D | `sonnet` alias, effort high (workflow `wf_54dcabdd-07a`) | W-D tests against the spec, did not write the code |
 | M3 testers W-Q1 (mutation matrix, stress), W-Q2 (Chromium QA) | `sonnet` alias | wrote tests only; harness under `docs/agent-results/p13-cv/tools/browser-qa/` |
-| M3 independent review R1 (security, 15 lenses) | `fable` alias (workflow `wf_4794aae6-8ad`, 41 agents incl. verifiers) | did not author the code; read-only |
-| M3 independent review R2 (spec conformance, test quality) | `claude-opus-5-5` (same workflow) | did not author the code; read-only |
+| M3 separate AI review R1 (security, 15 lenses) | `fable` alias (workflow `wf_4794aae6-8ad`, 41 agents incl. verifiers) | did not author the code; read-only |
+| M3 separate AI review R2 (spec conformance, test quality) | `claude-opus-5-5` (same workflow) | did not author the code; read-only |
 | M3 fix rounds W-E, W-S, W-R (round 1), W-E2, W-S2, W-R2 (round 2), W-R3 (round 3), B and D (round 4) | `sonnet` alias implementers and fixers; `fable` alias per-fix reviewers (workflows `wf_2636814f-b25`, `wf_a8db86c8-d12`, `wf_ce077df6-94f`, `wf_bdaa30bc-968`, `wf_a107b861-de3`) | one worktree each, disjoint owned files; coordinator integrates |
+| M3 final pre-merge review (claims, follow-ups, interaction lenses) | `fable` alias reviewers; `claude-opus-5-5` verifiers for the 10 blocking findings (workflow `wf_c620f952-041`) | did not author the code; read-only |
+| M3 closure review of round 4 (closure, fresh-eyes code, claims lenses) | `fable` alias reviewers; `claude-opus-5-5` verifiers for every blocking or minor finding (workflow `wf_1ddc8d2f-f50`) | did not author the code; read-only; first review of the coordinator follow-ups `c641191a2` |
+| M3 round 5 worker, reviewer, fixer | `sonnet` alias worker and fixer, `fable` alias reviewer (workflow `wf_63975b80-aa8`) | one worktree, local branch only |
+
+Worker commits carry the session's `Co-Authored-By` trailer because every brief told workers to use it; this table,
+not the trailer, records the model that wrote each change. Every review in this ledger was AI-assisted, by separate
+agents that did not write the code; there was no independent human or third-party review and no audit.
 
 Context7: unavailable in this session (the MCP server requires authorization). Library facts are taken from the
 installed packages pinned in `package-lock.json`, with file:line citations.
@@ -97,15 +104,15 @@ decode-time invoice uniqueness check but still block new reservations (spec s6 u
 recover a different address under viem/noble, and the parser refuses them first. Open for M3: `lockPayerStatement`
 draws randomness before address/handle validation (no output retained on failure).
 
-M2 round 2: evidence composition W-C1 `51a7fa238`; independent vectors and property/fuzz suites W-D `bb2d558e8`;
+M2 round 2: evidence composition W-C1 `51a7fa238`; separately written vectors and property/fuzz suites W-D `bb2d558e8`;
 own-data decoders `d6a81999a`; validate-before-rng `9172d8c9c` (closes the M2 open item).
 
-## M3 audit, fuzz, stress and QA
+## M3 review, fuzz, stress and QA
 
 Seeds (all fixed in source, read from the test files at `2634746a5`): fee-terms properties `130201..130207`,
 `130211..130215`, `130221..130223` (15); statement properties `130301..130304`, `130311..130312`, `130321..130325`
 (11); input-proof fuzz `130401..130404`, `130411`, `130421..130422`, `130431..130432` (9); registry model fuzz
-`0x130c01..03` in two modes (fresh and stale views), 2000 steps each, plus 8 extra stale-mode seeds `0x770005`,
+`0x130c01..03` in two modes (lockstep and stale views), 2000 steps each, plus 8 extra stale-mode seeds `0x770005`,
 `0x770016`, `0x77001d`, `0x770028`, `0x77002b`, `0x77002e`, `0x770031`, `0x770036`; stress CAS contention
 `0x13c0de01..03`, stress sealer rng `0x5ea1`, stress addresses `0xa11c`, signer keys `0x7000 + i`; mutation matrix rng
 `seededBytes(1)` and address `0x5eed`; registry unit `0x1313`; crash recovery `0xc13`; vectors `0x2500`; fee-terms
@@ -126,7 +133,7 @@ the remaining two reviews re-run in `wf_ce077df6-94f`): W-E2 `6c14ea6d1` (decisi
 intrinsic proof bytes, shared `evidence.testutil.ts`), W-S2 `73b7f6a6b` + fixup `d49077269` (every caller byte read
 through `copyUint8` incl. the fee sampler, mock source only on 31337, non-zero rng draws), W-R2 `11d5407a5`
 (descent rule, late hash kept, idempotent prune, `compareWithRecord(submitted, verified)` record-behind, isolated
-crash-recovery classification, measured `LIMITS` bound). Independent reviews: W-E2 0 blocking; W-S2 1 blocking
+crash-recovery classification, measured `LIMITS` bound). Separate AI-assisted reviews: W-E2 0 blocking; W-S2 1 blocking
 (sampler rng read, fixed in `d49077269`); W-R2 0 blocking, 4 non-blocking registry items taken into round 3.
 Small non-blocking items fixed by the coordinator in `1bc9c8ef7` (seller Proxy trap counter, kills a caller-code
 mutant; rng exception documented; comment and title fixes).
@@ -151,12 +158,12 @@ shuffle-safe ordering for the mutation matrix. Spec section 6 rewritten in `c4eb
 Package at `a7faf99dd`: 77 vitest files / 2092 tests pass, coverage 99.6/97.58/100/99.96.
 
 Final pre-merge review (`wf_c620f952-041`; three `fable` alias lenses for claims, follow-ups and interaction with
-main's P13 port, each finding checked by a `claude-opus-5-5` verifier; read-only, did not author the code): 31
+main's P13 port; each blocking finding checked by a `claude-opus-5-5` verifier, 10 of 31; read-only, did not author the code): 31
 findings, 10 blocking (some overlap): a wrong secp256k1 group order in `input-proof.ts` (MM-01: the constant was
 `n + 2^128`, so `r` in `[n, n + 2^128)` and a band of high `s` passed the parser; the tests copied the same constant),
 statement `invoiceDigest` refusing the core `keccak256:` form while the registry accepted both spellings (FU-1/MM-03),
 worst-case registry sizes computed with `sha256:` invoice digests only (FU-2), a stale spec sentence on the manifest
-gateway (MM-02), a stale ledger (FU-3, CW-1, CW-2, MM-12) and a stale PR description draft (CW-3, CW-4).
+gateway (MM-02), a stale ledger (FU-3, CW-1, CW-2; also the minor MM-12) and a stale PR description draft (CW-3, CW-4).
 
 Fix round 4 (`wf_a107b861-de3`): worker B `277a3eedf` (correct `n`, checked against `@noble/curves` 2.4.0
 `secp256k1.Point.Fn.ORDER`, with boundary vectors at `n`, `n - 1`, `n/2`, `n/2 + 1` and the old wrongly accepted
@@ -168,7 +175,9 @@ review fixes `4286a0223` (a decisive `bindEvidence` digest-form test, size pins)
 follow-ups `c641191a2`, `2634746a5`: `verifyInputAttestation` applies the parse `v`/`r`/`s` rules (a hand-built
 parsed value with the high-s twin attested `ok` once `n` was right), a `released` entry holding a tx is consistent
 only with `reverted`, manifest lookup as a P13 error, `@throws` text, model and spec sizes, browser harness on
-`keccak256:` invoice digests. Every new rule was checked by putting the old code back: at least one test fails.
+`keccak256:` invoice digests. Every new rule except the manifest lookup was checked by putting the old code back (at
+least one test fails); the manifest-lookup branch was unreachable then (both CT-1 chains have entries) and gets a
+mocked-manifest test in round 5.
 Spec revision 3 and DEVIATIONS P13-53 in `b20dc6762`. Measured worst case: `bound` entry 462 bytes (463 with comma),
 tombstone 362, 2048 entries at generation 2^53 - 1 seal to 948,342 bytes, 100,234 bytes under the cap.
 Package at `c641191a2` (unchanged by the doc-only `2634746a5`): typecheck 0, lint 0, `npm test` 26 node tests + 77
