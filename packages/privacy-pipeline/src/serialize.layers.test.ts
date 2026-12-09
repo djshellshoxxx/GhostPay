@@ -78,6 +78,19 @@ describe('privacy-layer import refusal', () => {
     expect(sanitizePipeline(raw)).toBeNull();
     expect(JSON.stringify(raw)).toBe(before);
   });
+
+  it.each(['__proto__', 'constructor', 'toString', 'hasOwnProperty'])(
+    'refuses a parsed %s transport key without touching any prototype',
+    (key) => {
+      const raw: unknown = JSON.parse(
+        `{"layers":{"transport":{${JSON.stringify(key)}:"tor-socks"}}}`,
+      );
+      const layers = (raw as { layers: unknown }).layers;
+      expect(sanitizePipeline({ ...pipeline(), layers })).toBeNull();
+      expect(Object.prototype).not.toHaveProperty('tor-socks');
+      expect(Object.getPrototypeOf({})).toBe(Object.prototype);
+    },
+  );
 });
 
 describe('privacy-layer v1 compatibility', () => {
