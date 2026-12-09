@@ -1,26 +1,64 @@
+import { createHmac, randomBytes } from 'node:crypto';
 import { MAX_VALUE, contextOf, type WithdrawProofCalldata, type Withdrawal } from '@ghostpay/pool-sdk';
 import { verify as proverVerify, type Groth16Proof } from '@ghostpay/pool-prover';
-import { GuardedBreaker, LossBudget, TokenBucketLimiter, classifyRelayOutcome, type RelayResultClass } from '@ghostpay/relayer-guard';
+import {
+  GuardedBreaker,
+  LossBudget,
+  TokenBucketLimiter,
+  classifyRelayOutcome,
+  groupOfBucketKey,
+  monotonicNow,
+  type Clock,
+  type LossSource,
+  type RelayResultClass,
+} from '@ghostpay/relayer-guard';
 import { getAddress, zeroAddress, type Address, type Hex } from 'viem';
 import type { ChainPort } from './chain.js';
 import type { PoolEntry, RelayerConfig } from './config.js';
 import { RelayerError, SimulationRevert } from './errors.js';
 import { nullLogger, type Logger } from './log.js';
-import { feeCap, minAcceptableFee, quoteFee } from './quote.js';
+import { feeCap, l1Fee, maxQuoteGasPrice, maxSendGas, minAcceptableFee, quoteFee } from './quote.js';
 import type { QuoteRequest, RelayRequest } from './validate.js';
 
+/** One pool in `/v1/info`, with its per-pool quote inputs (integers as decimal strings). */
+export interface InfoPool {
+  readonly chainId: number;
+  readonly pool: Address;
+  /** Fee-asset units per wei of cost, `num/den`. */
+  readonly rate: { readonly num: string; readonly den: string };
+  /** L1 data fee allowance per withdraw, wei ("0" off the OP stack). */
+  readonly l1FeeWei: string;
+  /** Highest gas price (wei) the relayer quotes and relays at for this pool; above it `/v1/quote` answers 503. */
+  readonly maxQuoteGasPrice: string;
+}
 
-/** `/v1/info` body. */
+/**
+ * `/v1/info` body. Carries every input of the quote (SP-REL-5), so a client can recompute a quoted fee:
+ * `ceil((gasEstimate * min(gasPrice, maxGasPrice) + l1FeeWei) * (10000 + marginBps) * rate.num / (10000 * rate.den))`.
+ */
 export interface InfoResponse {
   readonly chainIds: number[];
-  readonly pools: { chainId: number; pool: Address }[];
+  readonly pools: InfoPool[];
   readonly relayer: Address;
   readonly feeTo: Address;
   readonly maxFeeBps: number;
   readonly marginBps: number;
   readonly slackBps: number;
   readonly gasEstimate: string;
+  readonly maxGasPrice: string;
   readonly version: string;
+}
+
+/**
+ * Default loss budget: `lossPerKeyWei` per source and per abuse group, `lossGlobalWei` across all, one-hour windows,
+ * and a quarter of the global limit kept for sources that have not lost money in the window (`cleanReserve`, as in
+ * `apps/relayer`, audit L5-02), so repeat losers cannot exhaust it for everyone.
+ */
+export function defaultLossBudget(cfg: RelayerConfig, now: Clock = monotonicNow): LossBudget {
+  return new LossBudget(
+    { windowMs: 3_600_000, perKeyLimit: cfg.lossPerKeyWei, globalLimit: cfg.lossGlobalWei, maxKeys: 10_000, cleanReserve: cfg.lossGlobalWei / 4n },
+    now,
+  );
 }
 
 /** Converts calldata-layout proof back to snarkjs JSON for local verification. */
@@ -51,6 +89,10 @@ export interface ServiceDeps {
   readonly verifyProof?: ProofVerifier;
   readonly breaker?: GuardedBreaker;
   readonly limiter?: TokenBucketLimiter;
+  /**
+   * Overrides {@link defaultLossBudget}. Its per-key limit must not be below `config.lossPerKeyWei`, which sets the
+   * highest gas price quoted ({@link maxQuoteGasPrice}); a lower limit refuses relays the relayer quoted.
+   */
   readonly lossBudget?: LossBudget;
   readonly logger?: Logger;
   readonly receiptTimeoutMs?: number;
@@ -75,8 +117,9 @@ export interface CallContext {
  * HTTP-agnostic relayer core (SP-REL-1..3, SP-REL-5).
  *
  * Order of checks in {@link relay}: rate limit, allowlist, relayer/feeTo binding, fee window,
- * deadline, proof/withdrawal consistency, context binding, chain state (root, nullifier), local
- * proof verification, loss budget, breaker, simulation, send. Cheap checks first; the pool's own
+ * gas price ceiling, deadline, proof/withdrawal consistency, context binding, chain state (root, nullifier), local
+ * proof verification, loss budget (client network and group, nullifier, recipient); then in the per-chain lane:
+ * breaker, live gas price, deadline again, simulation, loss reservation, send. Cheap checks first; the pool's own
  * checks remain the authority, the relayer only avoids spending gas on requests that cannot succeed.
  *
  * @security Never signs anything but `withdraw`. Never stores a request. Logs only allowlisted fields.
@@ -91,6 +134,8 @@ export class PoolRelayerService {
   private readonly lanes = new Map<number, Promise<unknown>>();
   private readonly admitted = new Map<number, number>();
   private readonly maxQueue: number;
+  /** Per-process random key for the note and recipient loss-budget keys; never leaves memory. */
+  private readonly lossKeySalt = randomBytes(32);
 
   public constructor(private readonly d: ServiceDeps) {
     const maxQueue = d.maxQueue === undefined ? 32 : d.maxQueue;
@@ -106,7 +151,7 @@ export class PoolRelayerService {
     }
     this.breaker = d.breaker ?? new GuardedBreaker({ windowSize: 20, minSamples: 5, failureRatio: 0.5, cooldownMs: 30_000, probeTimeoutMs: 60_000 });
     this.limiter = d.limiter ?? new TokenBucketLimiter({ ratePerSecond: 1, burst: 20, maxKeys: 10_000 });
-    this.loss = d.lossBudget ?? new LossBudget({ windowMs: 3_600_000, perKeyLimit: 10n ** 16n, globalLimit: 10n ** 17n, maxKeys: 10_000 });
+    this.loss = d.lossBudget ?? defaultLossBudget(d.config);
   }
 
   private entry(chainId: number, pool: Address): PoolEntry {
@@ -130,13 +175,20 @@ export class PoolRelayerService {
     const first = [...this.d.chains.values()][0] as ChainPort;
     return {
       chainIds: [...new Set(this.cfg.pools.map((p) => p.chainId))],
-      pools: this.cfg.pools.map((p) => ({ chainId: p.chainId, pool: p.pool })),
+      pools: this.cfg.pools.map((p) => ({
+        chainId: p.chainId,
+        pool: p.pool,
+        rate: { num: p.rate.num.toString(), den: p.rate.den.toString() },
+        l1FeeWei: l1Fee(p).toString(),
+        maxQuoteGasPrice: maxQuoteGasPrice(this.cfg, p).toString(),
+      })),
       relayer: first.relayerAddress,
       feeTo: this.cfg.feeTo,
       maxFeeBps: this.cfg.maxFeeBps,
       marginBps: this.cfg.marginBps,
       slackBps: this.cfg.slackBps,
       gasEstimate: this.cfg.gasEstimate.toString(),
+      maxGasPrice: this.cfg.maxGasPrice.toString(),
       version: this.cfg.version,
     };
   }
@@ -176,7 +228,8 @@ export class PoolRelayerService {
     const pool = this.entry(q.chainId, q.pool);
     const chain = this.port(q.chainId);
     const [gasPrice, ts] = await this.guarded(() => Promise.all([chain.getGasPrice(), chain.blockTimestamp()]));
-    if (gasPrice > this.cfg.maxGasPrice) throw new RelayerError(503, 'gas_price_too_high');
+    // Never quote a fee whose worst-case send a clean client's loss budget could not admit (relayer-2).
+    if (gasPrice > maxQuoteGasPrice(this.cfg, pool)) throw new RelayerError(503, 'gas_price_too_high');
     const fee = quoteFee(this.cfg, pool, gasPrice);
     if (fee > feeCap(this.cfg, q.withdrawnValue)) throw new RelayerError(400, 'value_too_small');
     return { relayer: chain.relayerAddress, feeTo: this.cfg.feeTo, relayerFee: fee.toString(), deadline: (ts + BigInt(this.cfg.quoteTtlSeconds)).toString() };
@@ -198,6 +251,24 @@ export class PoolRelayerService {
     const s = await chain.readScope(pool);
     this.scopes.set(k, s);
     return s;
+  }
+
+  private lossTag(s: string): string {
+    return createHmac('sha256', this.lossKeySalt).update(s).digest('hex').slice(0, 32);
+  }
+
+  /**
+   * Loss-budget sources of one relay (relayer-1, as `apps/relayer` L5-02): the client network bucket in its abuse group
+   * (IPv4 /24, IPv6 /48), the note's nullifier and the recipient. A request whose transaction reverts on-chain leaves
+   * its nullifier unspent; keyed only by client it could be replayed from many networks. Nullifier and recipient enter
+   * the table only as a keyed hash under a per-process random key.
+   */
+  private lossSources(chainId: number, pool: Address, w: Withdrawal, nullifier: bigint, clientKey: string): LossSource[] {
+    return [
+      { key: `net:${clientKey}`, group: `net:${groupOfBucketKey(clientKey)}`, kind: 'net' },
+      { key: `nf:${this.lossTag(`${String(chainId)}:${pool}:${nullifier.toString()}`)}`, kind: 'nf' },
+      { key: `dst:${this.lossTag(w.recipient.toLowerCase())}`, kind: 'dst' },
+    ];
   }
 
   /** Serialises send operations per chain so hot-key nonces never collide. */
@@ -247,7 +318,8 @@ export class PoolRelayerService {
     if (pValue === 0n || w.relayerFee > pValue || w.relayerFee > feeCap(this.cfg, pValue)) return fail(400, 'fee_too_high');
 
     const [gasPrice, ts, scope] = await this.guarded(() => Promise.all([chain.getGasPrice(), chain.blockTimestamp(), this.scopeOf(chain, entry.pool)]));
-    if (gasPrice > this.cfg.maxGasPrice) return fail(503, 'gas_price_too_high');
+    const maxPrice = maxQuoteGasPrice(this.cfg, entry);
+    if (gasPrice > maxPrice) return fail(503, 'gas_price_too_high');
     if (w.relayerFee < minAcceptableFee(this.cfg, quoteFee(this.cfg, entry, gasPrice))) return fail(400, 'fee_too_low');
     if (w.deadline < ts + BigInt(this.cfg.minDeadlineSeconds)) return fail(400, 'deadline_too_soon');
     if (contextOf(w, scope) !== pContext) return fail(400, 'context_mismatch');
@@ -259,7 +331,8 @@ export class PoolRelayerService {
     const verifier: ProofVerifier = this.d.verifyProof ?? ((p, s) => proverVerify('withdraw', this.d.vkey, p, s));
     if (!(await verifier(toSnarkjsProof(r.proof), ps.map(String)))) return fail(400, 'invalid_proof');
 
-    if (!this.loss.allows(ctx.clientKey)) return fail(429, 'loss_budget_exhausted');
+    const sources = this.lossSources(r.chainId, entry.pool, w, pNullifier, ctx.clientKey);
+    if (!this.loss.allowsAll(sources)) return fail(429, 'loss_budget_exhausted');
 
     return this.lane(r.chainId, async () => {
       const st: { klass: RelayResultClass } = { klass: 'rpc_error' };
@@ -267,9 +340,14 @@ export class PoolRelayerService {
       try {
         await this.breaker.run(
           async () => {
-            const liveGasPrice = await chain.getGasPrice();
-            if (liveGasPrice > this.cfg.maxGasPrice) {
+            const [liveGasPrice, liveTs] = await Promise.all([chain.getGasPrice(), chain.blockTimestamp()]);
+            if (liveGasPrice > maxPrice) {
               st.klass = 'gas_price_too_high';
+              return;
+            }
+            // Queue time can consume the deadline margin checked at admission: refuse before anything is spent (relayer-3).
+            if (w.deadline < liveTs + BigInt(this.cfg.minDeadlineSeconds)) {
+              st.klass = 'invalid_request';
               return;
             }
             if (w.relayerFee < minAcceptableFee(this.cfg, quoteFee(this.cfg, entry, liveGasPrice))) {
@@ -287,12 +365,13 @@ export class PoolRelayerService {
               st.klass = 'rpc_error';
               throw e;
             }
-            if (gasLimit > (this.cfg.gasEstimate * BigInt(this.cfg.gasCapBps)) / 10_000n) {
+            if (gasLimit > maxSendGas(this.cfg)) {
               st.klass = 'gas_limit_too_high';
               return;
             }
-            const reserved = gasLimit * liveGasPrice;
-            const reservation = this.loss.reserve(ctx.clientKey, reserved);
+            // Worst case: the gas limit at the send price plus the L1 data fee allowance (OP stack, relayer-4).
+            const reserved = gasLimit * liveGasPrice + l1Fee(entry);
+            const reservation = this.loss.reserveAll(sources, reserved);
             if (reservation === null) {
               st.klass = 'loss_budget_exhausted';
               return;
@@ -341,6 +420,7 @@ export class PoolRelayerService {
         throw new RelayerError(open ? 503 : 502, open ? 'breaker_open' : st.klass);
       }
       if (st.klass === 'gas_price_too_high') return fail(503, 'gas_price_too_high');
+      if (st.klass === 'invalid_request') return fail(400, 'deadline_too_soon');
       if (st.klass === 'quote_invalid') return fail(400, 'fee_too_low');
       if (st.klass === 'loss_budget_exhausted') return fail(429, 'loss_budget_exhausted');
       if (st.klass === 'gas_limit_too_high') return fail(400, 'gas_too_high');

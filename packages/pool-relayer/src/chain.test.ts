@@ -10,6 +10,8 @@ interface Mode {
   estimate: 'ok' | 'revert' | 'down';
   receipt: 'ok' | 'reverted' | 'none';
   chainId: string;
+  /** OP-stack receipt field (relayer-4); omitted when undefined. */
+  l1Fee?: string | undefined;
 }
 const mode: Mode = { estimate: 'ok', receipt: 'ok', chainId: '0x7a69' };
 const H32: Hex = `0x${'11'.repeat(32)}`;
@@ -45,7 +47,7 @@ function result(method: string, params: unknown[]): { result?: unknown; error?: 
       return { result: H32 };
     case 'eth_getTransactionReceipt':
       if (mode.receipt === 'none') return { result: null };
-      return { result: { transactionHash: H32, blockHash: H32, blockNumber: '0x10', transactionIndex: '0x0', from: DEST, to: POOL, cumulativeGasUsed: '0x5', gasUsed: '0x5', effectiveGasPrice: '0x2', status: mode.receipt === 'ok' ? '0x1' : '0x0', logs: [], logsBloom: `0x${'00'.repeat(256)}`, type: '0x2', contractAddress: null } };
+      return { result: { transactionHash: H32, blockHash: H32, blockNumber: '0x10', transactionIndex: '0x0', from: DEST, to: POOL, cumulativeGasUsed: '0x5', gasUsed: '0x5', effectiveGasPrice: '0x2', status: mode.receipt === 'ok' ? '0x1' : '0x0', logs: [], logsBloom: `0x${'00'.repeat(256)}`, type: '0x2', contractAddress: null, ...(mode.l1Fee === undefined ? {} : { l1Fee: mode.l1Fee }) } };
     default:
       return { error: { code: -32601, message: 'method not found' } };
   }
@@ -110,5 +112,21 @@ describe('viem chain port (fake JSON-RPC node)', () => {
     await expect(c.simulateWithdraw(POOL, r.withdrawal, r.proof)).rejects.not.toBeInstanceOf(SimulationRevert);
     mode.estimate = 'ok';
     expect(seen.length).toBeGreaterThan(5);
+  });
+  it('relayer-4: adds the receipt L1 data fee to the cost; an OP-stack receipt without a valid one fails closed', async () => {
+    const op = createViemChainPort({ chainId: 84532, rpcUrl: url, account });
+    mode.receipt = 'ok';
+    mode.l1Fee = '0x3e8';
+    expect(await op.waitForReceipt(H32, 2000)).toEqual({ status: 'success', costWei: 5n * 2n + 1000n });
+    mode.receipt = 'reverted';
+    expect(await op.waitForReceipt(H32, 2000)).toEqual({ status: 'reverted', costWei: 5n * 2n + 1000n });
+    mode.receipt = 'ok';
+    expect((await mk().waitForReceipt(H32, 2000)).costWei).toBe(1010n);
+    mode.l1Fee = undefined;
+    expect(await op.waitForReceipt(H32, 2000)).toEqual({ status: 'timeout', costWei: 0n });
+    expect(await mk().waitForReceipt(H32, 2000)).toEqual({ status: 'success', costWei: 10n });
+    mode.l1Fee = 'zz';
+    expect(await op.waitForReceipt(H32, 2000)).toEqual({ status: 'timeout', costWei: 0n });
+    mode.l1Fee = undefined;
   });
 });

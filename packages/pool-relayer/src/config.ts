@@ -7,7 +7,16 @@ export interface PoolEntry {
   readonly pool: Address;
   /** Fee conversion: fee-asset units per 1 wei of gas cost, as `num/den`. Native pools: 1/1. */
   readonly rate: { readonly num: bigint; readonly den: bigint };
+  /**
+   * Operator-set L1 data fee allowance per withdraw, wei (default 0). Required (> 0) on OP-stack chains
+   * ({@link OP_STACK_CHAIN_IDS}), where the sender also pays an L1 data fee that `gasUsed * gasPrice` leaves out.
+   * Added to the quote and to the loss reservation; the receipt's real L1 fee is what the loss budget settles.
+   */
+  readonly l1FeeWei?: bigint;
 }
+
+/** Allowlisted chains that charge an L1 data fee on top of L2 gas (OP stack: Base Sepolia). */
+export const OP_STACK_CHAIN_IDS: readonly number[] = Object.freeze([84532]);
 
 /** Relayer configuration (no secrets: the signing key is held by the {@link ChainPort}). */
 export interface RelayerConfig {
@@ -33,6 +42,14 @@ export interface RelayerConfig {
   readonly port: number;
   readonly trustedProxies: readonly string[];
   readonly version: string;
+  /**
+   * Loss budget (unreimbursed gas), wei per one-hour window: limit per source (client network bucket, its abuse group,
+   * note nullifier, recipient). Also bounds the gas price the relayer quotes at: one worst-case send
+   * (`gasEstimate * gasCapBps` gas plus `l1FeeWei`) must fit in it.
+   */
+  readonly lossPerKeyWei: bigint;
+  /** Loss budget across all sources, wei per window; a quarter of it is kept for sources with no loss yet. */
+  readonly lossGlobalWei: bigint;
 }
 
 /** Defaults. */
@@ -48,12 +65,15 @@ export const DEFAULTS = Object.freeze({
   host: '127.0.0.1',
   port: 8788,
   version: '0.1.0',
+  lossPerKeyWei: 10n ** 16n,
+  lossGlobalWei: 10n ** 17n,
 });
 
 /**
  * Validates and normalises a config.
  *
- * @throws Error on any invalid field, or any chain outside {31337, 11155111, 84532}.
+ * @throws Error on any invalid field, any chain outside {31337, 11155111, 84532}, an OP-stack pool without an
+ *   `l1FeeWei` allowance, or a per-key loss limit that cannot cover one worst-case withdraw.
  */
 export function buildConfig(c: Partial<RelayerConfig> & Pick<RelayerConfig, 'pools' | 'feeTo'>): RelayerConfig {
   const cfg: RelayerConfig = {
@@ -69,6 +89,11 @@ export function buildConfig(c: Partial<RelayerConfig> & Pick<RelayerConfig, 'poo
   for (const p of cfg.pools) {
     if (!POOL_CHAIN_IDS.includes(p.chainId)) throw new Error(`config: chain ${String(p.chainId)} is not a supported testnet`);
     if (p.rate.num <= 0n || p.rate.den <= 0n) throw new Error('config: rate must be positive');
+    if (p.l1FeeWei !== undefined && p.l1FeeWei < 0n) throw new Error('config: l1FeeWei must be >= 0');
+    // Fail closed: without an L1 data fee allowance an OP-stack relay is under-quoted and under-reserved (relayer-4).
+    if (OP_STACK_CHAIN_IDS.includes(p.chainId) && (p.l1FeeWei ?? 0n) <= 0n) {
+      throw new Error(`config: chain ${String(p.chainId)} is OP-stack and needs l1FeeWei > 0 (L1 data fee allowance per withdraw, wei)`);
+    }
     const k = `${String(p.chainId)}:${p.pool}`;
     if (seen.has(k)) throw new Error('config: duplicate pool');
     seen.add(k);
@@ -78,6 +103,13 @@ export function buildConfig(c: Partial<RelayerConfig> & Pick<RelayerConfig, 'poo
   if (!Number.isInteger(cfg.slackBps) || cfg.slackBps < 0 || cfg.slackBps > 5000) throw new Error('config: slackBps must be 0..5000');
   if (cfg.gasEstimate <= 0n || cfg.maxGasPrice <= 0n) throw new Error('config: gas values must be positive');
   if (!Number.isInteger(cfg.gasCapBps) || cfg.gasCapBps < 10_000 || cfg.gasCapBps > 100_000) throw new Error('config: gasCapBps must be 10000..100000');
+  if (cfg.lossPerKeyWei <= 0n) throw new Error('config: lossPerKeyWei must be positive');
+  if (cfg.lossGlobalWei < cfg.lossPerKeyWei) throw new Error('config: lossGlobalWei must be >= lossPerKeyWei');
+  // A clean client must be able to reserve one worst-case send at some gas price, or nothing is relayable (relayer-2).
+  const maxSendGas = (cfg.gasEstimate * BigInt(cfg.gasCapBps)) / 10_000n;
+  for (const p of cfg.pools) {
+    if (maxSendGas + (p.l1FeeWei ?? 0n) > cfg.lossPerKeyWei) throw new Error('config: lossPerKeyWei cannot cover one worst-case withdraw');
+  }
   if (!Number.isInteger(cfg.quoteTtlSeconds) || cfg.quoteTtlSeconds < 1) throw new Error('config: quoteTtlSeconds must be >= 1');
   if (!Number.isInteger(cfg.minDeadlineSeconds) || cfg.minDeadlineSeconds < 0 || cfg.minDeadlineSeconds > cfg.quoteTtlSeconds) throw new Error('config: minDeadlineSeconds must be 0..quoteTtlSeconds');
   if (!Number.isInteger(cfg.port) || cfg.port < 0 || cfg.port > 65535) throw new Error('config: port out of range');
