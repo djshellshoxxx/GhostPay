@@ -83,9 +83,9 @@ export function createFaultableStorage(initial?: ReadonlyMap<string, string>): F
  */
 export interface DeferredKeyVaultStore extends KeyVaultStore {
   ciphertext: string | undefined;
-  failNextGet?: Error;
-  failNextPut?: Error;
-  failNextDelete?: Error;
+  failNextGet?: Error | undefined;
+  failNextPut?: Error | undefined;
+  failNextDelete?: Error | undefined;
   holdNextGet(): Deferred<void>;
   holdNextPut(): Deferred<void>;
   holdNextDelete(): Deferred<void>;

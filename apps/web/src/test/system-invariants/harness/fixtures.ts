@@ -5,7 +5,7 @@
  */
 
 import { grossForNet, routerSplit, type Address, type Hex, type ScannedAnnouncement } from '@ghostpay/chain-adapters';
-import { buildErc20Metadata, buildNativeMetadata, deriveStealthPayment } from '@ghostpay/core-crypto';
+import { buildErc20Metadata, buildNativeMetadata, deriveStealthPayment, parseMetadata } from '@ghostpay/core-crypto';
 import type { ParsedInvoice } from '@ghostpay/invoice-schema';
 import type { KeystoreOptions } from '../../../lib/keystore';
 import type { ScanMatch } from '../../../lib/scanClient';
@@ -13,7 +13,7 @@ import { getSessionPublic } from '../../../lib/session';
 import { FAKE_ROUTER } from '../../fakeManifest';
 import { makeParsed, NOW, USDC_84532 } from '../../invoiceFixtures';
 
-export const FAST_SCRYPT: KeystoreOptions = Object.freeze({ scrypt: { N: 16384, r: 8, p: 1 } });
+export const FAST_SCRYPT: KeystoreOptions = Object.freeze({ N: 16384 });
 export const SYNTHETIC_PASSPHRASE = 'correct horse battery staple test';
 export const SYNTHETIC_PAYER: Address = '0x5555555555555555555555555555555555555555';
 export const SYNTHETIC_DESTINATION: Address = '0x7777777777777777777777777777777777777777';
@@ -95,10 +95,7 @@ export async function createSyntheticSettlementFixture(opts: {
     viaRouter: opts.viaRouter ?? true,
     tagMatches: true,
     receipt: opts.receiptStatus ?? 'verified',
-    metadata:
-      token === 'native'
-        ? { kind: 'native', viewTag: stealth.viewTag[0] ?? 0, netAmount: split.net }
-        : { kind: 'erc20', viewTag: stealth.viewTag[0] ?? 0, token, netAmount: split.net },
+    metadata: parseMetadata(metadataBytes),
   };
 
   return {

@@ -560,13 +560,11 @@ describe('GP-SYSTEM-INVARIANTS preliminary regressions (12 categories)', () => {
     await expect(
       exportEncryptedPayment(
         fixture.match,
-        SYNTHETIC_PASSPHRASE,
         { kind: 'vault', passphrase: SYNTHETIC_PASSPHRASE },
-        synth.rpc,
-        undefined,
-        FAST_SCRYPT,
+        SYNTHETIC_PASSPHRASE,
+        { rpc: synth.rpc, ...FAST_SCRYPT },
       ),
-    ).rejects.toThrow();
+    ).rejects.toThrow(/contract|code|smart/i);
   });
 
   // 12. Cross-session isolation
@@ -579,7 +577,7 @@ describe('GP-SYSTEM-INVARIANTS preliminary regressions (12 categories)', () => {
     const draftSlotA = draftSlot(sellerA);
     const sealedA = await sealDraft(
       draftSlotA,
-      { ...blankDraft(84532, USDC_84532), tokenAmount: '42', minimalMetadata: false },
+      { ...blankDraft(84532), token: USDC_84532, tokenAmount: '42', minimalMetadata: false },
     );
 
     // Switch to Seller B
@@ -602,7 +600,7 @@ describe('GP-SYSTEM-INVARIANTS preliminary regressions (12 categories)', () => {
     const wallet = createControllableWallet();
     let allow = true;
     const session: WalletSession = {
-      wallet: { id: 'mock', name: 'Mock', provider: wallet },
+      wallet: { id: 'mock', name: 'Mock', kind: 'eip6963', provider: wallet },
       account: SYNTHETIC_PAYER,
       chainId: 84532,
       disclosure: () => {

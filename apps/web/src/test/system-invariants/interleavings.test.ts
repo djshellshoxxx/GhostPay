@@ -94,11 +94,11 @@ describe('GP-SYSTEM-INVARIANTS deterministic interleavings and candidate probes'
     });
 
     const wallet = createControllableWallet();
-    const tx = { to: FAKE_ROUTER, data: '0xdeadbeef', value: 0n };
+    const tx = { to: FAKE_ROUTER, data: '0xdeadbeef' as Hex, value: 0n };
     const gate = createBarrier(2);
 
     const makeSession = (id: string): WalletSession => ({
-      wallet: { id, name: id, provider: wallet },
+      wallet: { id, name: id, kind: 'eip6963', provider: wallet },
       account: SYNTHETIC_PAYER,
       chainId: 84532,
       disclosure: async () => {
@@ -192,7 +192,7 @@ describe('GP-SYSTEM-INVARIANTS deterministic interleavings and candidate probes'
     const unmount = ctrl.mount();
     ctrl.allowPresentation(true);
     const session: WalletSession = {
-      wallet: { id: 'mock', name: 'Mock', provider: wallet },
+      wallet: { id: 'mock', name: 'Mock', kind: 'eip6963', provider: wallet },
       account: SYNTHETIC_PAYER,
       chainId: 84532,
       disclosure: ctrl.request,
@@ -288,9 +288,9 @@ describe('GP-SYSTEM-INVARIANTS deterministic interleavings and candidate probes'
     const sendGate = wallet.deferNextSend();
     const synth = createSyntheticRpc({ chainId: 84532, headBlock: 200n });
 
-    const tx = { to: FAKE_ROUTER, data: '0x1234', value: 0n };
+    const tx = { to: FAKE_ROUTER, data: '0x1234' as Hex, value: 0n };
     const session: WalletSession = {
-      wallet: { id: 'mock', name: 'Mock', provider: wallet },
+      wallet: { id: 'mock', name: 'Mock', kind: 'eip6963', provider: wallet },
       account: SYNTHETIC_PAYER,
       chainId: 84532,
     };
@@ -408,12 +408,17 @@ describe('GP-SYSTEM-INVARIANTS deterministic interleavings and candidate probes'
   });
 
   it('INV-C09 [REFUTED on relayer feeTo normalization]: getSweepQuote accepts lowercase relayer feeTo because requestQuote checksums it', async () => {
+    const owner: Address = '0x2222222222222222222222222222222222222222';
     const target = {
       chainId: 84532,
-      owner: '0x2222222222222222222222222222222222222222' as Address,
+      owner,
       token: USDC_84532 as Address,
-      ephemeralPublicKey: new Uint8Array(33),
-      announcementId: 'ann-1',
+      announcement: {
+        schemeId: 1n,
+        stealthAddress: owner,
+        ephemeralPublicKey: `0x02${'11'.repeat(32)}`,
+        metadata: '0x00',
+      },
     };
     const fakeFetch = () =>
       Promise.resolve(

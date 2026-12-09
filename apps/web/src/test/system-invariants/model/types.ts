@@ -221,9 +221,9 @@ export type SystemAction =
   | { readonly type: 'mark_keystore_downloaded' }
   | { readonly type: 'verify_downloaded_backup'; readonly matchesLoaded: boolean }
   | { readonly type: 'waive_backup' }
-  | { readonly type: 'save_vault'; readonly vaultId: string; readonly passphraseHash: string; readonly stepUpPassphraseHash?: string; readonly capturedRevision: number }
-  | { readonly type: 'unlock_vault'; readonly passphraseHash: string; readonly replaceUnsavedKeys?: boolean }
-  | { readonly type: 'delete_vault'; readonly expectedVaultId: string; readonly passphraseHash?: string }
+  | { readonly type: 'save_vault'; readonly vaultId: string; readonly passphraseHash: string; readonly stepUpPassphraseHash?: string | undefined; readonly capturedRevision: number }
+  | { readonly type: 'unlock_vault'; readonly passphraseHash: string; readonly replaceUnsavedKeys?: boolean | undefined }
+  | { readonly type: 'delete_vault'; readonly expectedVaultId: string; readonly passphraseHash?: string | undefined }
   | { readonly type: 'create_invoice'; readonly invoice: ModelInvoice }
   | { readonly type: 'mount_disclosure'; readonly allowed: boolean }
   | { readonly type: 'set_disclosure_allowed'; readonly allowed: boolean }
