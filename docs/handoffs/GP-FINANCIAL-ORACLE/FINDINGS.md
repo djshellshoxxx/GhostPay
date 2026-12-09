@@ -10,10 +10,10 @@ Each confirmed production finding is routed to its existing owner; nothing here 
 
 | Id | Sev | Scope | Finding | Reproduction | Owner |
 |---|---|---|---|---|---|
-| FIN-F01 | low | core-beta | `grossForNet(net(MAX_ROUTER_GROSS))` throws `INVALID_INPUT net too large` although `MAX_ROUTER_GROSS` delivers that net exactly. Cause: `packages/chain-adapters/src/fees.ts:87` rejects the first estimate `ceil(400N/399) = G*+1` before the downward correction at `:88`. Only this single net (about 4.62e75 base units) is affected; it fails closed. | `src/differential/fees.differential.test.ts` "FIN-F01"; `grossForNet(4620104360568916197400482301846647523345472388159058505174357601915733872634n)` | #796 / #897 (C05) |
-| FIN-F02 | info | core-beta | `fees.ts:76` says the minimal gross "may deliver more than `net` by at most 1 base unit". The oracle proves and tests that it delivers **exactly** `net` for every representable net (invariant N-2: `net(g)` is surjective). Wording only. | `src/oracle/oracle.test.ts` (40,000-net brute force), campaign E2 | #897 (C05 owns `fees.ts`) |
-| FIN-F06 | low | shared-core (library) | `@ghostpay/ux-fiat` `parseUnits` bounds results by 78 decimal digits (`decimal.ts:3` "uint256-sized", check `absBig(amount) >= 10^78` at `:25`), but 10^78 - 1 is about 8.6 times 2^256 - 1. It returns the exact value for text above uint256, e.g. `parseUnits('9'.repeat(78), 0) = 10^78 - 1`; every other production parser refuses. No app imports `@ghostpay/ux-fiat` today (repository grep), so the value cannot reach a payment; a uint256 ABI encoder would also refuse it. | `src/differential/decimal.differential.test.ts` "FIN-F06" (pins current behaviour; flips when fixed); 642 occurrences in the full-scale decimal campaigns | #566 (fiat conversion, shared-core exact parsing and integer bounds) |
-| FIN-F05 | low | dormant | `@ghostpay/payer-sponsor` `routerFee` (`routerTargets.ts:84`) keeps its own fee copy with no `MAX_ROUTER_GROSS` guard, so it returns a fee for a gross where both routers revert. Not wired into apps; on-chain revert is the backstop. | `src/dormant/payerSponsorFee.test.ts` | #878 (PH-1..PH-4) |
+| FIN-F01 | low | core-beta | `grossForNet(net(MAX_ROUTER_GROSS))` throws `INVALID_INPUT net too large` although `MAX_ROUTER_GROSS` delivers that net exactly. Cause: `packages/chain-adapters/src/fees.ts:87` rejects the first estimate `ceil(400N/399) = G*+1` before the downward correction at `:88`. Only this single net (about 4.62e75 base units) is affected; it fails closed. Every consumer inherits the refusal: adapter, reconciliation registration and web receipt binding (140 + 24 full-scale fuzz hits, all refused). | `src/differential/fees.differential.test.ts` "FIN-F01"; `grossForNet(4620104360568916197400482301846647523345472388159058505174357601915733872634n)` | open #796 and #897 (C05) both already remove the early bound check; the oracle tests accept either outcome and record which |
+| FIN-F02 | info | core-beta (+ dormant copy) | The claim that the minimal gross "may deliver more than `net` by at most 1 base unit" is false: the oracle proves and tests that it delivers **exactly** `net` for every representable net (invariant N-2: `net(g)` is surjective). The sentence appears at `chain-adapters/src/fees.ts:77`, `chain-adapters/DEVIATIONS.md:16` and `ux-fees/src/preview.ts:187`, where it justifies an informational warning that can never fire (`ux-fees` is dormant). Wording only. | `src/oracle/oracle.test.ts` (40,000-net brute force), campaign E2 (100,000 cases) | `fees.ts` wording is already corrected in open #796 and #897 (C05); `DEVIATIONS.md:16` is not touched by either and goes to the same C05 owner; `ux-fees` text is dormant (informational) |
+| FIN-F06 | info | stopped (F13 library) | `@ghostpay/ux-fiat` `parseUnits` bounds results by 78 decimal digits (`decimal.ts:3` "uint256-sized", check `absBig(amount) >= 10^78` at `:25`), but 10^78 - 1 is about 8.6 times 2^256 - 1. It returns the exact value for text above uint256, e.g. `parseUnits('9'.repeat(78), 0) = 10^78 - 1`; every other production parser refuses. `ux-fiat` is preserved F13 code (STOP_WORK F13, permanently archived; requirement PARSE-UXFIAT-01 is `stopped`) and no app imports it (repository grep), so the value cannot reach a payment. | `src/dormant/uxFiatDecimal.test.ts` "FIN-F06" (pins current behaviour; flips when fixed); isolated from the beta suites | No live owner (F13 archived, #566 closed). Integration coordinator decision; if shared-core exact-amount parsing needs a uint256 bound, that is separate core work, not F13 repair |
+| FIN-F05 | low | dormant | `@ghostpay/payer-sponsor` `routerFee` (`routerTargets.ts:84`) keeps its own fee copy with no `MAX_ROUTER_GROSS` guard, so it returns a fee for a gross where both routers revert; it is also used internally by `assertRouterPayCanSucceed` (`:226`). Not wired into apps; on-chain revert is the backstop. | `src/dormant/payerSponsorFee.test.ts` | No owner of `routerTargets.ts`: open #878 is the adjacent live payer-sponsor PR but does not touch this file. Integration coordinator decision (dormant) |
 
 ## Owner decisions (spec gaps, no defect claimed)
 
@@ -39,6 +39,15 @@ Each confirmed production finding is routed to its existing owner; nothing here 
 1,600 mined cases on GhostPayRouter, GhostPaySweepRelayer and GhostPayPolicyRouter: no disagreement with the oracle
 (DIFFERENTIAL_RESULTS.md).
 
+## Independent audit (milestone H)
+
+Five independent reviewers (oracle mathematics, false-pass risk, evidence integrity, scope compliance, finding
+re-verification), each finding then attacked by two refuters (61 agents, `wf_eda70a94-abd`). AI-assisted review, not a
+professional audit. 28 raw findings: **23 confirmed** (after refutation, severities: 0 high, 2 medium-or-low,
+13 low, 8 info), **5 refuted**. None is a production defect; FIN-F02, FIN-F05 and FIN-F06 were corrected above from
+the re-verification lens. Disposition of each confirmed item is in the table below (AUDIT_FIXES pending until the fix
+workflow lands).
+
 ## Pending
 
-Mutation results and the independent audit are recorded here when they finish.
+Mutation results are recorded here when they finish.

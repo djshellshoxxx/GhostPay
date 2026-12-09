@@ -1,19 +1,30 @@
 # GP-FINANCIAL-ORACLE status
 
-Base: `origin/main` `b40f2eca`. Branch: `nodata/bold-goodall-3c93rp`. Updated per checkpoint.
+Base: `origin/main` `b40f2eca`. Branch: `nodata/bold-goodall-3c93rp`. Draft PR:
+[djshellshoxxx/GhostPay#918](https://github.com/djshellshoxxx/GhostPay/pull/918). Updated per checkpoint (2026-12-09).
+AI-assisted engineering work, not a professional audit or certification.
 
-| Milestone | State |
-|---|---|
-| Ownership reconciliation | DONE (claim in `docs/ai/ACTIVE_WORK.md`) |
-| A requirement inventory | DONE: 68 rows (42 core-beta, 14 dormant, 10 unclear, 2 stopped), REQUIREMENTS.md |
-| B independent oracle | IN PROGRESS |
-| C contract differential | NOT RUN |
-| D cross-feature consistency | NOT RUN |
-| E fuzz | NOT RUN |
-| F mutation | NOT RUN |
-| G stress | NOT RUN |
-| H independent audit | NOT RUN |
-| I QA | NOT RUN |
+States: PASS (ran, all required checks green), FAIL, BLOCKED (cannot run here; owner action named), NOT RUN,
+NOT APPLICABLE. A skipped required test is never a pass.
+
+| Milestone | State | Evidence |
+|---|---|---|
+| Ownership reconciliation | PASS | claim in `docs/ai/ACTIVE_WORK.md`; owners listed below |
+| A requirement inventory | PASS | REQUIREMENTS.md, requirements.json: 68 rows (42 core-beta, 14 dormant, 10 unclear, 2 stopped) |
+| B independent oracle | PASS | `src/oracle/**` (exact integers and rationals, no production imports, no floats); 100% line and function coverage |
+| C contract differential | PASS locally / BLOCKED in hosted CI | DIFFERENTIAL_RESULTS.md: 1,600 mined cases on 3 compiled contracts, 0 disagreements. Hosted CI skips the anvil suites for this workspace (CI owner action) |
+| D cross-feature consistency | PASS | DIFFERENTIAL_RESULTS.md, FUZZ_RESULTS.md (X1, X2); stale terms refused per field |
+| E fuzz | PASS | FUZZ_RESULTS.md: 17 campaigns, 750,000 cases at full budget, 0 failures |
+| F mutation | IN PROGRESS | runner hardened after the audit; campaign runs alone after the audit fixes land |
+| G stress | PASS locally | STRESS_RESULTS.md: 400,000 model ops with SIGKILL and resume; 10,000 mined payments with dump/load resume |
+| H independent audit | DONE, fixes IN PROGRESS | FINDINGS.md "Independent audit": 23 confirmed (none a production defect), 5 refuted |
+| I QA | NOT RUN (final) | runs on the final head: typecheck, lint, test with coverage, package-map check, secret scan, hosted CI |
+
+## Production findings (routed, not fixed here)
+
+FIN-F01 (low, core-beta, fails closed) and FIN-F02 (info): both already addressed in open #796/#897 except
+`chain-adapters/DEVIATIONS.md:16`. FIN-F05 (low, dormant) and FIN-F06 (info, stopped F13 library): no live owner,
+integration coordinator decision. Owner decisions FIN-D01..D04. See FINDINGS.md.
 
 ## Ownership reconciliation (2026-12-09)
 
@@ -26,3 +37,6 @@ Base: `origin/main` `b40f2eca`. Branch: `nodata/bold-goodall-3c93rp`. Updated pe
   router. It is not independent of production arithmetic (it imports `routerFee`/`routerSplit`); this mission adds the third,
   independent leg and reuses its anvil start pattern.
 - No existing independent financial oracle found (searched tree, open PRs, remote refs for oracle/financial/differential).
+- No production, contract, CI workflow or other-owner file is modified by this branch (verified with `git diff --stat
+  origin/main...HEAD`; only `packages/financial-oracle/**`, `docs/handoffs/GP-FINANCIAL-ORACLE/**`, the package-lock
+  workspace entry, the package map row and the ACTIVE_WORK claim).

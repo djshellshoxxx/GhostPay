@@ -1,14 +1,21 @@
 # GP-FINANCIAL-ORACLE worker ledger
 
 Lead: Claude Code session `session_01KtKj8ketR5Y5CmFonedqi8` (configured model Opus 5.5). Subagents ran through the
-Workflow tool with the model selectors `haiku` and `sonnet`; no Fable or separate Opus selector was used unless a row
-says so. All workers wrote only their listed files and never committed; the lead reviewed, ran and committed.
+Workflow tool. "inherit" means the session model (Opus); `sonnet` and `haiku` were explicit selectors. No Fable worker
+was used. All workers wrote only their listed files and never committed; the lead reviewed, ran and committed.
 
 | Workflow / run | Worker | Model | Owned files | Result |
 |---|---|---|---|---|
 | `wf_af514c87-5bc` inventory | 5 area inventories | haiku | none (read-only) | 68 requirement rows |
 | `wf_af514c87-5bc` inventory | 5 area critics | sonnet | none (read-only) | citations spot-checked, rows corrected/added |
-| lead | oracle, fee differential, E1-E3 campaigns, stress, mutation runner | lead | `src/oracle/**`, `src/isolation.test.ts`, `src/differential/{fees.differential.test.ts,vectors.testutil.ts}`, `src/fuzz/{campaign.testutil.ts,fees.fuzz.test.ts}`, `src/stress/**`, `src/dormant/**`, `scripts/**`, docs | committed |
-| `wf_33000af2-b1a` anvil differential | implementer + skeptic | sonnet | `src/differential/{anvil.testutil.ts,router.anvil.test.ts,sweep.anvil.test.ts,policyRouter.anvil.test.ts}` | in progress |
-| `wf_c923e19a-f58` cross-feature/decimal/stateful | worker 1 + skeptic | sonnet | `src/fuzz/{decimal,ledger}.fuzz.test.ts`, `src/differential/decimal.differential.test.ts` | in progress |
-| `wf_c923e19a-f58` cross-feature/decimal/stateful | worker 2 + skeptic | sonnet | `src/differential/crossfeature{.test,.testutil}.ts`, `src/fuzz/crossfeature.fuzz.test.ts` | in progress |
+| lead | oracle, fee differential, E1-E3 campaigns, stress, mutation runner, docs | lead | `src/oracle/**`, `src/isolation.test.ts`, `src/differential/{fees.differential.test.ts,vectors.testutil.ts}`, `src/fuzz/{campaign.testutil.ts,fees.fuzz.test.ts}`, `src/stress/**`, `src/dormant/**`, `scripts/**`, docs | committed |
+| `wf_33000af2-b1a` anvil differential | implementer + skeptic | sonnet | `src/differential/{anvil.testutil.ts,router,sweep,policyRouter .anvil.test.ts}` | 65 passed; skeptic: no false pass, 6 minor gaps; lead closed them (`c233f289`) |
+| `wf_c923e19a-f58` cross-feature/decimal/stateful | worker 1 + skeptic | sonnet | `src/fuzz/{decimal,ledger}.fuzz.test.ts`, `src/differential/decimal.differential.test.ts` | committed `b9be5692`; skeptic found 7 false-pass risks |
+| `wf_c923e19a-f58` cross-feature/decimal/stateful | worker 2 + skeptic | sonnet | `src/differential/crossfeature{.test,.testutil}.ts`, `src/fuzz/crossfeature.fuzz.test.ts` | committed `b9be5692`; skeptic found 5 false-pass risks |
+| `wf_afaad73c-600` review fixes | 2 fixers + 2 skeptics | sonnet | worker 1 and worker 2 files | all risks closed or documented; 39 tests; committed `6205ec3f` |
+| `wf_eda70a94-abd` independent audit (H) | 5 lens auditors + 2 refuters per finding (61 agents) | inherit (Opus) | none (read-only) | 23 confirmed, 5 refuted; FINDINGS.md |
+| `wf_ff7c2aad-0a1` audit fixes | 6 fixers + 6 skeptics | inherit / sonnet | disjoint: ledger+isolation; decimal+dormant ux-fiat; mutation runner; stress+README; anvil tests; requirements | in progress |
+
+Worker summaries (three sentences or fewer each) are in the workflow journals under
+`~/.claude/projects/-home-user-GhostPay/<session>/subagents/workflows/<run>/journal.jsonl` on the lead's machine; the
+results that matter are folded into the result documents in this directory.

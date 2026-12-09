@@ -52,10 +52,14 @@ Cross-feature fuzz (`src/fuzz/crossfeature.fuzz.test.ts`) and decimal fuzz are r
 - Policy router: buffer and permit entry points are not exercised; the native overflow bound is not reachable for the
   same reason as above.
 - CLI `fixedNetAmount` is module-private; only a static source-shape guard compares it with the web path.
-- **Hosted CI does not run the anvil suites for this workspace.** `.github/workflows/ci.yml` gives `ANVIL_BIN` and
-  `REQUIRE_ANVIL=1` only to `packages/chain-adapters` and `packages/policy-scheme`, so in CI these suites skip.
-  A skip is not a pass: the on-chain evidence above is local. Wiring this workspace into the anvil group is a shared
-  CI workflow change and needs the CI owner (see NEXT_STEPS.md).
+- **Hosted CI does not run the on-chain suites for this workspace today.** In `.github/workflows/ci.yml` the `ts-test`
+  job installs anvil in every shard, but runs `forge build` and sets `REQUIRE_ANVIL=1` only for the shard containing
+  `packages/chain-adapters` or `packages/policy-scheme` (currently `rest-1`). This workspace lands in `rest-2`, where
+  the contract artifacts are missing, so the anvil suites and the contract stress skip and CI still passes. The outcome
+  depends on shard placement: a workspace added or removed upstream can move this package into `rest-1`, where the
+  suites would run, but still without `REQUIRE_ANVIL=1`. A skip is not a pass: the on-chain evidence above is local.
+  Adding this workspace to the anvil condition is a shared CI change for the CI owner (exact patch in NEXT_STEPS.md;
+  the whole default suite with anvil takes about 50 s).
 
 ## Discrepancies
 
