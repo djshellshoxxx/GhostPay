@@ -20,12 +20,21 @@
  * and DEVIATIONS C.15): they are pinned below as unrefined, which proves nothing about their enforcement.
  *
  * The profile package is read from its built `dist` (its package `main`), so it must be built first
- * (`npm run build:libs`, or `npm run build -w @ghostpay/privacy-profiles`). Staleness is checked by content (ids and
- * keys of `rules.ts` against the loaded `RULES`), not by file mtime: the CI setup action restores every package's
+ * (`npm run build:libs`, or `npm run build -w @ghostpay/privacy-profiles`). Staleness is checked by content (`rules.ts`
+ * against the loaded `RULES`), not by file mtime: the CI setup action restores every package's
  * `dist` from a cache keyed on the sources, so a restored `dist` is older than the freshly checked-out `src` and an
- * mtime comparison would fail on every cache hit.
+ * mtime comparison would fail on every cache hit. Staleness is checked on the fields this file consumes: rule id, key,
+ * kind, code and `then.ack`. `when`, `then` predicates other than `ack`, and `specRef` are not compared.
  */
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -272,38 +281,85 @@ function canonicalKey(r: RuleDef): string {
 }
 
 /**
- * Rule id -> key id read from the text of `rules.ts` (`{ id: 'R-xx', ... key: err('x') | warn('x') ... }`). A rule
- * whose key cannot be read is left out, so the comparison in {@link staleRules} fails closed if the layout changes.
+ * The fields of a profile rule that this file consumes (`profileSeverity` reads `kind`, `code` and `then.ack`;
+ * `canonicalKey` and the key checks read `key` and `then.ack`), as read from the text of `rules.ts`.
  */
-function sourceRuleKeys(text: string): Map<string, string> {
-  const out = new Map<string, string>();
+interface SourceRule {
+  readonly key: string;
+  readonly kind: string;
+  readonly code: string | null;
+  readonly ack: string | null;
+}
+
+/** The same fields taken from a loaded `RuleDef` (the built `dist`). */
+type LoadedRule = Pick<RuleDef, 'id' | 'kind' | 'code' | 'then' | 'key'>;
+
+const STALE_FIELDS = ['key', 'kind', 'code', 'ack'] as const;
+
+/**
+ * Rule id -> {@link SourceRule} read from the text of `rules.ts`, one chunk per `{ id: 'R-xx', ... }` entry:
+ * `key: err('x') | warn('x')`, `kind: '...'`, `code: '...'` (absent -> null) and `then: { ack: '...' }` (absent ->
+ * null). A rule whose key or kind cannot be read is left out, so the comparison in {@link staleRules} fails closed if
+ * the layout changes. A `code` or `then.ack` written in some other layout reads as null and so also fails closed
+ * against a loaded rule that has one.
+ */
+function sourceRules(text: string): Map<string, SourceRule> {
+  const out = new Map<string, SourceRule>();
   for (const chunk of text.split(/(?=\bid: 'R-\d{2}')/)) {
     const id = /^id: '(R-\d{2})'/.exec(chunk)?.[1];
     const key = /\bkey: (err|warn)\('([^']+)'\)/.exec(chunk);
-    if (id !== undefined && key !== null) out.set(id, `privacy.${key[1] ?? ''}.${key[2] ?? ''}`);
+    const kind = /\bkind: '([^']+)'/.exec(chunk)?.[1];
+    if (id === undefined || key === null || kind === undefined) continue;
+    out.set(id, {
+      key: `privacy.${key[1] ?? ''}.${key[2] ?? ''}`,
+      kind,
+      code: /\bcode: '([^']+)'/.exec(chunk)?.[1] ?? null,
+      ack: /\bthen: \{\s*ack: '([^']+)'/.exec(chunk)?.[1] ?? null,
+    });
   }
   return out;
 }
 
-/** Where the loaded rules (the built `dist`) differ from the `rules.ts` text in rule ids or key ids; [] when they agree. */
-function staleRules(sourceText: string, loaded: readonly { id: string; key: string }[]): string[] {
-  const fromSource = sourceRuleKeys(sourceText);
+/**
+ * Where the loaded rules (the built `dist`) differ from the `rules.ts` text in rule ids or in the key, kind, code or
+ * `then.ack` of a rule; [] when they agree.
+ */
+function staleRules(sourceText: string, loaded: readonly LoadedRule[]): string[] {
+  const fromSource = sourceRules(sourceText);
   const out: string[] = [];
   for (const r of loaded) {
-    const k = fromSource.get(r.id);
-    if (k === undefined) out.push(`${r.id}: in dist, not read from rules.ts`);
-    else if (k !== r.key) out.push(`${r.id}: key ${r.key} in dist, ${k} in rules.ts`);
+    const s = fromSource.get(r.id);
+    if (s === undefined) {
+      out.push(`${r.id}: in dist, not read from rules.ts`);
+      continue;
+    }
+    const dist: SourceRule = {
+      key: r.key,
+      kind: r.kind,
+      code: r.code ?? null,
+      ack: r.then !== undefined && 'ack' in r.then ? r.then.ack : null,
+    };
+    for (const f of STALE_FIELDS)
+      if (dist[f] !== s[f])
+        out.push(`${r.id}: ${f} ${dist[f] ?? 'none'} in dist, ${s[f] ?? 'none'} in rules.ts`);
   }
   for (const id of fromSource.keys())
     if (!loaded.some((r) => r.id === id)) out.push(`${id}: in rules.ts, not in dist`);
   return out;
 }
 
+const SOURCE_FILE = /\.[cm]?[jt]sx?$/;
+const TEST_FILE = /\.test\.[cm]?[jt]sx?$/;
+
 /**
- * Files under `root` (recursively) that are not tests and mention the profile package: `.ts` and `.tsx`, test files
- * (`*.test.ts`, `*.test.tsx`) excluded. Matches the bare package name, so it covers `@ghostpay/privacy-profiles` and
- * relative paths into `packages/privacy-profiles` (`../../privacy-profiles/src/...`) in imports, requires and
- * comments alike. Returns paths relative to `root` with `/` separators, plus how many files were scanned.
+ * Files under `root` (recursively) that are not tests and mention the profile package: any `.ts`, `.tsx`, `.js`,
+ * `.jsx`, `.mts`, `.cts`, `.mjs` or `.cjs` file, test files (`*.test.<those extensions>`) excluded. Matches the bare
+ * package name, so it covers `@ghostpay/privacy-profiles` and relative paths into `packages/privacy-profiles`
+ * (`../../privacy-profiles/src/...`) in imports, requires and comments alike. Returns paths relative to `root` with
+ * `/` separators, plus how many files were scanned.
+ *
+ * Symbolic links are not followed: a `Dirent` for a link is neither `isFile()` nor `isDirectory()`, so a linked file
+ * or directory is skipped, not scanned. `src` holds no links; a link into it would hide a mention from this scan.
  */
 function profileMentions(root: string): { scanned: number; mentions: string[] } {
   const mentions: string[] = [];
@@ -312,7 +368,7 @@ function profileMentions(root: string): { scanned: number; mentions: string[] } 
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
       const path = rel === '' ? entry.name : `${rel}/${entry.name}`;
       if (entry.isDirectory()) walk(join(dir, entry.name), path);
-      else if (entry.isFile() && /\.tsx?$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name)) {
+      else if (entry.isFile() && SOURCE_FILE.test(entry.name) && !TEST_FILE.test(entry.name)) {
         scanned += 1;
         if (readFileSync(join(dir, entry.name), 'utf8').includes('privacy-profiles')) mentions.push(path);
       }
@@ -336,41 +392,110 @@ describe('PL-7 parity with @ghostpay/privacy-profiles RULES: data sanity', () =>
     for (const id of ids) expect(id).toMatch(/^R-\d{2}$/);
   });
 
-  it('the loaded RULES (built dist) match the ids and keys in privacy-profiles src/rules.ts', () => {
+  it('the loaded RULES (built dist) match the ids, keys, kinds, codes and ack keys in privacy-profiles src/rules.ts', () => {
     const rulesSource = join(here, '..', '..', 'privacy-profiles', 'src', 'rules.ts');
     expect(
       staleRules(readFileSync(rulesSource, 'utf8'), RULES),
-      'privacy-profiles dist is stale, or the rules.ts layout changed: rebuild with `npm run build -w @ghostpay/privacy-profiles`, or update sourceRuleKeys',
+      'privacy-profiles dist is stale, or the rules.ts layout changed: rebuild with `npm run build -w @ghostpay/privacy-profiles`, or update sourceRules',
     ).toEqual([]);
   });
 
-  it('staleRules reports a renamed key, a missing rule and an extra rule (synthetic)', () => {
+  describe('staleRules (synthetic rules.ts text)', () => {
     const text = [
       "{ id: 'R-01', kind: 'conflict', key: err('a') },",
       "{ id: 'R-02', kind: 'warn', when: {},",
       "    key: warn('b'), specRef: 'new' },",
       "{ id: 'R-03', kind: 'conflict' },",
+      "{ id: 'R-04', kind: 'requires', when: {}, then: { ack: 'privacy.ack.x' }, code: 'E_ACK_MISSING', key: err('ackMissing.x') },",
+      "{ id: 'R-05', kind: 'requires', when: {}, then: { cap: 'c' }, code: 'E_CAPABILITY', key: err('requires.c') },",
     ].join('\n');
-    expect([...sourceRuleKeys(text)]).toEqual([
-      ['R-01', 'privacy.err.a'],
-      ['R-02', 'privacy.warn.b'],
-    ]);
-    expect(
-      staleRules(text, [
-        { id: 'R-01', key: 'privacy.err.a' },
-        { id: 'R-02', key: 'privacy.warn.b' },
-      ]),
-    ).toEqual([]);
-    expect(
-      staleRules(text, [
-        { id: 'R-01', key: 'privacy.err.renamed' },
-        { id: 'R-03', key: 'privacy.err.c' },
-      ]),
-    ).toEqual([
-      'R-01: key privacy.err.renamed in dist, privacy.err.a in rules.ts',
-      'R-03: in dist, not read from rules.ts',
-      'R-02: in rules.ts, not in dist',
-    ]);
+    const loaded = (): LoadedRule[] => [
+      { id: 'R-01', kind: 'conflict', key: 'privacy.err.a' },
+      { id: 'R-02', kind: 'warn', key: 'privacy.warn.b' },
+      {
+        id: 'R-04',
+        kind: 'requires',
+        then: { ack: 'privacy.ack.x' },
+        code: 'E_ACK_MISSING',
+        key: 'privacy.err.ackMissing.x',
+      },
+      {
+        id: 'R-05',
+        kind: 'requires',
+        then: { cap: 'multi-relayer' },
+        code: 'E_CAPABILITY',
+        key: 'privacy.err.requires.c',
+      },
+    ];
+    const withRule = (id: string, patch: Partial<LoadedRule>): LoadedRule[] =>
+      loaded().map((r) => (r.id === id ? { ...r, ...patch } : r));
+
+    it('sourceRules reads key, kind, code and then.ack per rule, and leaves out a rule with no readable key', () => {
+      expect([...sourceRules(text)]).toEqual([
+        ['R-01', { key: 'privacy.err.a', kind: 'conflict', code: null, ack: null }],
+        ['R-02', { key: 'privacy.warn.b', kind: 'warn', code: null, ack: null }],
+        [
+          'R-04',
+          { key: 'privacy.err.ackMissing.x', kind: 'requires', code: 'E_ACK_MISSING', ack: 'privacy.ack.x' },
+        ],
+        ['R-05', { key: 'privacy.err.requires.c', kind: 'requires', code: 'E_CAPABILITY', ack: null }],
+      ]);
+    });
+
+    it('agrees when id, key, kind, code and ack all match', () => {
+      expect(staleRules(text, loaded())).toEqual([]);
+    });
+
+    it('reports a renamed key, a missing rule and an extra rule', () => {
+      expect(
+        staleRules(text, [
+          { id: 'R-01', kind: 'conflict', key: 'privacy.err.renamed' },
+          { id: 'R-03', kind: 'conflict', key: 'privacy.err.c' },
+        ]),
+      ).toEqual([
+        'R-01: key privacy.err.renamed in dist, privacy.err.a in rules.ts',
+        'R-03: in dist, not read from rules.ts',
+        'R-02: in rules.ts, not in dist',
+        'R-04: in rules.ts, not in dist',
+        'R-05: in rules.ts, not in dist',
+      ]);
+    });
+
+    it('reports a changed kind (conflict -> warn with dist not rebuilt)', () => {
+      expect(staleRules(text, withRule('R-01', { kind: 'warn' }))).toEqual([
+        'R-01: kind warn in dist, conflict in rules.ts',
+      ]);
+    });
+
+    it('reports a changed, added or removed code', () => {
+      expect(staleRules(text, withRule('R-05', { code: 'E_WRONG_ASSET' }))).toEqual([
+        'R-05: code E_WRONG_ASSET in dist, E_CAPABILITY in rules.ts',
+      ]);
+      expect(staleRules(text, withRule('R-01', { code: 'E_CONFLICT' }))).toEqual([
+        'R-01: code E_CONFLICT in dist, none in rules.ts',
+      ]);
+      const noCode = loaded().map((r): LoadedRule => {
+        const copy: { -readonly [K in keyof LoadedRule]: LoadedRule[K] } = { ...r };
+        delete copy.code;
+        return copy;
+      });
+      expect(staleRules(text, noCode)).toEqual([
+        'R-04: code none in dist, E_ACK_MISSING in rules.ts',
+        'R-05: code none in dist, E_CAPABILITY in rules.ts',
+      ]);
+    });
+
+    it('reports a changed, added or removed then.ack', () => {
+      expect(staleRules(text, withRule('R-04', { then: { ack: 'privacy.ack.y' } }))).toEqual([
+        'R-04: ack privacy.ack.y in dist, privacy.ack.x in rules.ts',
+      ]);
+      expect(staleRules(text, withRule('R-04', { then: { cap: 'multi-relayer' } }))).toEqual([
+        'R-04: ack none in dist, privacy.ack.x in rules.ts',
+      ]);
+      expect(staleRules(text, withRule('R-05', { then: { ack: 'privacy.ack.z' } }))).toEqual([
+        'R-05: ack privacy.ack.z in dist, none in rules.ts',
+      ]);
+    });
   });
 
   it('the severity read from each profile rule agrees with its key family', () => {
@@ -620,6 +745,43 @@ describe('dormant boundary: the profile package is a development dependency only
         scanned: 4,
         mentions: ['lib/dyn.ts', 'lib/nested/deep.ts', 'lib/rel.tsx'],
       });
+    });
+
+    it('also scans .js, .mjs, .cjs, .jsx, .mts and .cts source and still skips every *.test.* variant', () => {
+      const imp = "import '@ghostpay/privacy-profiles';\n";
+      const root = tree({
+        'a.js': imp,
+        'b.mjs': imp,
+        'c.cjs': "require('../../privacy-profiles/dist/index.js');\n",
+        'd.jsx': imp,
+        'e.mts': imp,
+        'f.cts': imp,
+        'clean.mjs': 'export {};\n',
+        'a.test.js': imp,
+        'b.test.mjs': imp,
+        'c.test.cjs': imp,
+        'd.test.jsx': imp,
+        'e.test.mts': imp,
+        'f.test.cts': imp,
+        'g.test.tsx': imp,
+        'notes.md': imp,
+        'data.json': imp,
+      });
+      expect(profileMentions(root)).toEqual({
+        scanned: 7,
+        mentions: ['a.js', 'b.mjs', 'c.cjs', 'd.jsx', 'e.mts', 'f.cts'],
+      });
+    });
+
+    it('does not follow symbolic links (a linked file or directory is not scanned)', () => {
+      const root = tree({
+        'real/ok.ts': 'export {};\n',
+        'outside/leak.ts': "import '@ghostpay/privacy-profiles';\n",
+      });
+      symlinkSync(join(root, 'outside', 'leak.ts'), join(root, 'real', 'link.ts'));
+      symlinkSync(join(root, 'outside'), join(root, 'real', 'linkdir'), 'dir');
+      // Only `real` is scanned: `real/link.ts` and `real/linkdir` are links, so neither is read.
+      expect(profileMentions(join(root, 'real'))).toEqual({ scanned: 1, mentions: [] });
     });
 
     it('reports nothing for a clean tree', () => {
