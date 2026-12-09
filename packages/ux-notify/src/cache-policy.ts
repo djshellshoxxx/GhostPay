@@ -1,4 +1,4 @@
-import { isRecord, readOwn, readStringArray } from './common.js';
+import { isRecord, readOwn, readStringArray, safeArrayLength } from './common.js';
 import { hasUnsafeTextChars } from './redact.js';
 import { hasSensitiveQuery, hasUrlCredentials } from './urlsafety.js';
 
@@ -225,38 +225,60 @@ export function planFallback(i: FallbackInput): FallbackAction {
   }
 }
 
-/** Validate that every precache URL is itself cacheable under the policy. Returns offenders. */
-export function auditPrecache(cfg: CachePolicyConfig, paths: string[]): string[] {
-  if (!Array.isArray(paths) || !isRecord(cfg)) return [];
+function allPathsAsOffenders(paths: unknown): string[] {
+  const len = safeArrayLength(paths);
+  if (len === null) return [''];
+  const arr = paths as readonly unknown[];
   const offenders: string[] = [];
-  let origin: unknown;
-  try {
-    origin = readOwn(cfg, 'origin');
-  } catch {
-    return [];
-  }
-  if (typeof origin !== 'string') return [];
-  for (let idx = 0; idx < paths.length; idx++) {
-    let p: unknown;
+  for (let idx = 0; idx < len; idx++) {
     try {
-      if (!Object.hasOwn(paths, idx)) {
+      if (!Object.hasOwn(arr, idx)) {
         offenders.push('');
         continue;
       }
-      p = paths[idx];
+      const p: unknown = arr[idx];
+      offenders.push(typeof p === 'string' ? p : '');
     } catch {
       offenders.push('');
-      continue;
-    }
-    if (typeof p !== 'string' || !p.startsWith('/') || p.startsWith('//')) {
-      offenders.push(typeof p === 'string' ? p : '');
-      continue;
-    }
-    if (!classifyRequest(cfg, { url: origin + p, method: 'GET', mode: 'no-cors' }).cacheable) {
-      offenders.push(p);
     }
   }
-  return offenders;
+  return offenders.length > 0 ? offenders : [''];
+}
+
+/** Validate that every precache URL is itself cacheable under the policy. Returns offenders. */
+export function auditPrecache(cfg: CachePolicyConfig, paths: string[]): string[] {
+  try {
+    const len = safeArrayLength(paths);
+    if (len === null) return [''];
+    if (!isRecord(cfg)) return allPathsAsOffenders(paths);
+    const origin = readOwn(cfg, 'origin');
+    if (typeof origin !== 'string' || origin === '') return allPathsAsOffenders(paths);
+
+    const offenders: string[] = [];
+    for (let idx = 0; idx < len; idx++) {
+      let p: unknown;
+      try {
+        if (!Object.hasOwn(paths, idx)) {
+          offenders.push('');
+          continue;
+        }
+        p = paths[idx];
+      } catch {
+        offenders.push('');
+        continue;
+      }
+      if (typeof p !== 'string' || !p.startsWith('/') || p.startsWith('//')) {
+        offenders.push(typeof p === 'string' ? p : '');
+        continue;
+      }
+      if (!classifyRequest(cfg, { url: origin + p, method: 'GET', mode: 'no-cors' }).cacheable) {
+        offenders.push(p);
+      }
+    }
+    return offenders;
+  } catch {
+    return allPathsAsOffenders(paths);
+  }
 }
 
 /** Cache bucket name for a version. */
@@ -266,19 +288,24 @@ export function cacheName(version: string): string {
 
 /** Existing cache names this app owns but which are not the current one (safe to delete). */
 export function obsoleteCaches(existing: string[], currentVersion: string): string[] {
-  if (!Array.isArray(existing) || typeof currentVersion !== 'string') return [];
-  const cur = cacheName(currentVersion);
-  const out: string[] = [];
-  for (let i = 0; i < existing.length; i++) {
-    try {
-      if (!Object.hasOwn(existing, i)) continue;
-      const n: unknown = existing[i];
-      if (typeof n === 'string' && n.startsWith('app-static-') && n !== cur) out.push(n);
-    } catch {
-      continue;
+  try {
+    const len = safeArrayLength(existing);
+    if (len === null || typeof currentVersion !== 'string') return [];
+    const cur = cacheName(currentVersion);
+    const out: string[] = [];
+    for (let i = 0; i < len; i++) {
+      try {
+        if (!Object.hasOwn(existing, i)) continue;
+        const n: unknown = existing[i];
+        if (typeof n === 'string' && n.startsWith('app-static-') && n !== cur) out.push(n);
+      } catch {
+        continue;
+      }
     }
+    return out;
+  } catch {
+    return [];
   }
-  return out;
 }
 
 /* ---------------------------------------------------------------- updates */

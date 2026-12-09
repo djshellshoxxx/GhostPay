@@ -11,8 +11,9 @@ export const fail = (error: string): { readonly ok: false; readonly error: strin
 
 /** True for plain non-array, non-null objects (`Object.prototype` or `null` prototype). */
 export function isRecord(v: unknown): v is Record<string, unknown> {
-  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false;
+  if (typeof v !== 'object' || v === null) return false;
   try {
+    if (Array.isArray(v)) return false;
     const proto: unknown = Object.getPrototypeOf(v);
     return proto === Object.prototype || proto === null;
   } catch {
@@ -43,17 +44,33 @@ export function readOwn(o: Record<string, unknown>, key: string): unknown {
 }
 
 /**
+ * Return dense/array length safely inside try/catch (handles revoked Proxies and `.length` traps).
+ * @internal
+ */
+export function safeArrayLength(v: unknown): number | null {
+  try {
+    if (!Array.isArray(v)) return null;
+    const len: unknown = v.length;
+    return typeof len === 'number' && Number.isSafeInteger(len) && len >= 0 ? len : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Copy a dense array of strings, rejecting sparse holes, non-arrays, non-strings,
- * or throwing accessors.
+ * or throwing accessors / revoked Proxies.
  * @internal
  */
 export function readStringArray(v: unknown): string[] | null {
-  if (!Array.isArray(v)) return null;
+  const len = safeArrayLength(v);
+  if (len === null) return null;
   try {
+    const arr = v as readonly unknown[];
     const out: string[] = [];
-    for (let i = 0; i < v.length; i++) {
-      if (!Object.hasOwn(v, i)) return null;
-      const item: unknown = v[i];
+    for (let i = 0; i < len; i++) {
+      if (!Object.hasOwn(arr, i)) return null;
+      const item: unknown = arr[i];
       if (typeof item !== 'string') return null;
       out.push(item);
     }

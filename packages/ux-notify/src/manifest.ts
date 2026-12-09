@@ -310,7 +310,14 @@ function clonePlainOwn(v: unknown): unknown {
   const out: Record<string, unknown> = {};
   for (const k of Object.getOwnPropertyNames(v)) {
     const val = readOwn(v, k);
-    if (val !== undefined) out[k] = val;
+    if (val !== undefined) {
+      Object.defineProperty(out, k, {
+        value: val,
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
+    }
   }
   return out;
 }

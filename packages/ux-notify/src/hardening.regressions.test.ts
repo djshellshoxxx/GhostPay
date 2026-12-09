@@ -10,6 +10,7 @@ import {
   dueNotificationInputs,
   generateManifest,
   hasSensitiveQuery,
+  hasUnsafeTextChars,
   hasUrlCredentials,
   intIn,
   isRecord,
@@ -22,6 +23,7 @@ import {
   planFallback,
   reminderToNotificationInput,
   renderRecord,
+  replaceLoneSurrogates,
   sanitizeLabel,
   shouldStoreResponse,
   validateManifest,
@@ -853,5 +855,164 @@ describe('reminder-bridge hardening regressions', () => {
         records: [],
       }),
     ).toEqual({ ok: false, error: 'snapshot_shape' });
+  });
+});
+
+describe('security review follow-up regressions', () => {
+  it('handles revoked Proxies and throwing Proxy .length traps across common, cache-policy, reminder-bridge, and NotificationQueue', () => {
+    const revObj = Proxy.revocable({}, {});
+    revObj.revoke();
+    const revArr = Proxy.revocable([] as string[], {});
+    revArr.revoke();
+
+    expect(() => isRecord(revObj.proxy)).not.toThrow();
+    expect(isRecord(revObj.proxy)).toBe(false);
+    expect(() => isRecord(revArr.proxy)).not.toThrow();
+    expect(isRecord(revArr.proxy)).toBe(false);
+
+    const throwingLenArr = new Proxy([] as string[], {
+      get(_target, prop) {
+        if (prop === 'length') throw new Error('length trap');
+        return undefined;
+      },
+    });
+    expect(() => classifyRequest({ ...cfg, apiPrefixes: revArr.proxy }, { url: `${ORIGIN}/assets/a-12345678.js`, method: 'GET' })).not.toThrow();
+    expect(classifyRequest({ ...cfg, apiPrefixes: throwingLenArr }, { url: `${ORIGIN}/assets/a-12345678.js`, method: 'GET' }).cacheable).toBe(false);
+
+    expect(() => auditPrecache(cfg, revArr.proxy)).not.toThrow();
+    expect(auditPrecache(cfg, revArr.proxy)).toEqual(['']);
+    expect(() => auditPrecache(cfg, throwingLenArr)).not.toThrow();
+    expect(auditPrecache(cfg, throwingLenArr)).toEqual(['']);
+
+    expect(() => obsoleteCaches(revArr.proxy, '1.0.0')).not.toThrow();
+    expect(obsoleteCaches(revArr.proxy, '1.0.0')).toEqual([]);
+    expect(() => obsoleteCaches(throwingLenArr, '1.0.0')).not.toThrow();
+    expect(obsoleteCaches(throwingLenArr, '1.0.0')).toEqual([]);
+
+    expect(() => dueNotificationInputs(revArr.proxy as never, 1000)).not.toThrow();
+    expect(dueNotificationInputs(revArr.proxy as never, 1000)).toEqual([]);
+    expect(() => dueNotificationInputs(throwingLenArr as never, 1000)).not.toThrow();
+    expect(dueNotificationInputs(throwingLenArr as never, 1000)).toEqual([]);
+
+    const throwingQueueCfg = {
+      now: () => 1_700_000_000_000,
+      get discreet(): boolean {
+        throw new Error('cfg getter trap');
+      },
+    };
+    expect(() => new NotificationQueue(throwingQueueCfg)).not.toThrow();
+    const q = new NotificationQueue(throwingQueueCfg);
+    expect(q.discreet).toBe(true);
+    expect(q.push({ kind: 'sync_issue', dedupeKey: 'x' })).toEqual({ outcome: 'rejected', reason: 'clock' });
+  });
+
+  it('auditPrecache fails closed when cfg is invalid or origin is unreadable/non-string', () => {
+    expect(auditPrecache(null as never, ['/offline.html', '/assets/a-12345678.js'])).toEqual([
+      '/offline.html',
+      '/assets/a-12345678.js',
+    ]);
+    expect(
+      auditPrecache(
+        {
+          ...cfg,
+          get origin(): string {
+            throw new Error('origin trap');
+          },
+        },
+        ['/offline.html'],
+      ),
+    ).toEqual(['/offline.html']);
+    expect(auditPrecache({ ...cfg, origin: 123 as never }, ['/offline.html'])).toEqual(['/offline.html']);
+    expect(auditPrecache(null as never, [])).toEqual(['']);
+    expect(auditPrecache({ ...cfg, origin: '' }, null as never)).toEqual(['']);
+  });
+
+  it('renderRecord snapshots record fields once, resists throwing getters, and validates count/fields', () => {
+    const validRec: NotificationRecord = {
+      id: 'n1',
+      kind: 'payment_received',
+      dedupeKeys: ['k'],
+      priority: 'normal',
+      params: { amount: '50', asset: 'USDC', label: 'Alice' },
+      count: 1,
+      createdAt: 1000,
+      updatedAt: 1000,
+      expiresAt: 2000,
+      read: false,
+      alerted: false,
+    };
+
+    const throwingRec = {
+      ...validRec,
+      get count(): number {
+        throw new Error('count trap');
+      },
+    };
+    expect(() => renderRecord(throwingRec as never, 'inapp', false, 'Notification')).not.toThrow();
+    expect(renderRecord(throwingRec as never, 'inapp', false, 'Notification')).toMatchObject({
+      title: 'Notification',
+      body: 'Open the app to see more.',
+      redacted: true,
+      args: {},
+      surface: 'lockscreen',
+    });
+
+    let countReads = 0;
+    const toctouRec: NotificationRecord = {
+      ...validRec,
+      get count() {
+        countReads += 1;
+        return countReads === 1 ? 1 : 99;
+      },
+    };
+    const rendered = renderRecord(toctouRec, 'inapp', false, 'Notification');
+    expect(countReads).toBe(1);
+    expect(rendered.count).toBe(1);
+    expect(rendered.title).toBe('Payment received');
+
+    const stringCountRec = { ...validRec, count: '99' as unknown as number };
+    const safeFromBadCount = renderRecord(stringCountRec, 'inapp', false, 'Notification');
+    expect(safeFromBadCount.redacted).toBe(true);
+    expect(safeFromBadCount.title).toBe('Notification');
+    expect(safeFromBadCount.args).toEqual({});
+  });
+
+  it('urlsafety decodes ASCII/UTF-8 around invalid %80-%FF, flags Bearer+secret, and detects JWTs in query keys', () => {
+    expect(hasSensitiveQuery('?%74%6F%6B%65%6E%FF=1')).toBe(true);
+    expect(hasSensitiveQuery('?%FF%74%6F%6B%65%6E=1')).toBe(true);
+    expect(hasSensitiveQuery('?%C3%A9%74oken%FF=1')).toBe(true);
+    expect(hasSensitiveQuery('?%C3%74oken%FF=1')).toBe(true);
+    expect(hasSensitiveQuery('?v=Bearer+secret')).toBe(true);
+    expect(hasSensitiveQuery('?eyJhbGciOiJub25lIn0.eyJhIjoxfQ.=1')).toBe(true);
+    // Still preserves redact.test.ts malformed %E0%A4%A expectation
+    expect(hasSensitiveQuery('?a=%E0%A4%A')).toBe(false);
+    expect(hasSensitiveQuery('?%E0%A4%A=1')).toBe(false);
+  });
+
+  it('redact non-string guards and manifest clonePlainOwn __proto__ safety', () => {
+    expect(hasUnsafeTextChars(null as never)).toBe(true);
+    expect(replaceLoneSurrogates(null as never)).toBe('');
+
+    const protoIcon = JSON.parse(
+      '{"src":"/icons/192.png","sizes":"192x192","type":"image/png","__proto__":{"polluted":true}}',
+    ) as { src: string; sizes: string; type: string };
+    const gen = generateManifest({
+      name: 'Wallet',
+      shortName: 'Wallet',
+      themeColor: '#000',
+      backgroundColor: '#fff',
+      icons: [
+        protoIcon,
+        { src: '/icons/512.png', sizes: '512x512', type: 'image/png' },
+        { src: '/icons/mask.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+      ],
+    });
+    expect(gen.ok).toBe(true);
+    if (gen.ok) {
+      const cloned = gen.manifest.icons[0]!;
+      expect(Object.getPrototypeOf(cloned)).toBe(Object.prototype);
+      expect(Object.hasOwn(cloned, '__proto__')).toBe(true);
+      expect(({} as { polluted?: boolean }).polluted).toBeUndefined();
+    }
   });
 });

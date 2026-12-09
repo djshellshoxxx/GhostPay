@@ -30,6 +30,7 @@ const UNSAFE_CHARS_RE = /[\u0000-\u001f\u007f-\u009f\u180e\u2028\u2029]|\p{Cf}/g
 
 /** @internal Replace unpaired UTF-16 surrogates with spaces while keeping valid pairs intact. */
 export function replaceLoneSurrogates(s: string, replacement = ' '): string {
+  if (typeof s !== 'string') return '';
   let out = '';
   for (let i = 0; i < s.length; i++) {
     const c = s.charCodeAt(i);
@@ -52,6 +53,7 @@ export function replaceLoneSurrogates(s: string, replacement = ' '): string {
 
 /** @internal True if `s` contains control, bidi/format chars, line separators, or lone surrogates. */
 export function hasUnsafeTextChars(s: string): boolean {
+  if (typeof s !== 'string') return true;
   UNSAFE_CHARS_RE.lastIndex = 0;
   if (UNSAFE_CHARS_RE.test(s)) return true;
   for (let i = 0; i < s.length; i++) {

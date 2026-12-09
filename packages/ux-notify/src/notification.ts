@@ -213,6 +213,25 @@ const TEMPLATES: Record<NotificationKind, Template> = {
 const LOCK_BODY = 'Open the app to see more.';
 const GENERIC_TITLE = 'Notification';
 
+function genericLockView(): NotificationView {
+  return {
+    id: '',
+    kind: 'security_alert',
+    priority: 'normal',
+    count: 1,
+    read: true,
+    createdAt: 0,
+    updatedAt: 0,
+    title: GENERIC_TITLE,
+    body: LOCK_BODY,
+    titleKey: 'notify.lockscreen.title',
+    bodyKey: 'notify.lockscreen.body',
+    args: {},
+    surface: 'lockscreen',
+    redacted: true,
+  };
+}
+
 /**
  * Render a record for a surface.
  *
@@ -227,58 +246,51 @@ export function renderRecord(
   discreet: boolean,
   lockLabel: string,
 ): NotificationView {
-  const safeSurface: Surface = surface === 'inapp' ? 'inapp' : 'lockscreen';
-  const safeDiscreet = discreet !== false;
-  const t = isRecord(r) && typeof r.kind === 'string' && Object.hasOwn(TEMPLATES, r.kind)
-    ? TEMPLATES[r.kind]
-    : undefined;
-  if (!t) {
-    return {
-      id: '',
-      kind: 'security_alert',
-      priority: 'normal',
-      count: 1,
-      read: true,
-      createdAt: 0,
-      updatedAt: 0,
-      title: GENERIC_TITLE,
-      body: LOCK_BODY,
-      titleKey: 'notify.lockscreen.title',
-      bodyKey: 'notify.lockscreen.body',
-      args: {},
-      surface: 'lockscreen',
-      redacted: true,
+  try {
+    if (!isRecord(r)) return genericLockView();
+    const id = readOwn(r, 'id');
+    const kind = readOwn(r, 'kind');
+    const priority = readOwn(r, 'priority');
+    const count = readOwn(r, 'count');
+    const read = readOwn(r, 'read');
+    const createdAt = readOwn(r, 'createdAt');
+    const updatedAt = readOwn(r, 'updatedAt');
+    const rawParams = readOwn(r, 'params');
+
+    if (
+      typeof id !== 'string' ||
+      !DEDUPE_KEY_RE.test(id) ||
+      typeof kind !== 'string' ||
+      !Object.hasOwn(TEMPLATES, kind) ||
+      typeof priority !== 'string' ||
+      !(PRIORITIES as readonly string[]).includes(priority) ||
+      !intIn(count, 1, MAX_COUNT) ||
+      typeof read !== 'boolean' ||
+      !intIn(createdAt, 0, MAX_TS) ||
+      !intIn(updatedAt, 0, MAX_TS)
+    ) {
+      return genericLockView();
+    }
+
+    const validKind = kind as NotificationKind;
+    const t = TEMPLATES[validKind];
+    const safeSurface: Surface = surface === 'inapp' ? 'inapp' : 'lockscreen';
+    const safeDiscreet = discreet !== false;
+    const safeCount = normZero(count);
+    const base = {
+      id,
+      kind: validKind,
+      priority: priority as Priority,
+      count: safeCount,
+      read,
+      createdAt: normZero(createdAt),
+      updatedAt: normZero(updatedAt),
+      surface: safeSurface,
     };
-  }
-  const base = {
-    id: r.id,
-    kind: r.kind,
-    priority: r.priority,
-    count: r.count,
-    read: r.read,
-    createdAt: r.createdAt,
-    updatedAt: r.updatedAt,
-    surface: safeSurface,
-  };
-  if (safeSurface === 'lockscreen') {
-    return {
-      ...base,
-      title: typeof lockLabel === 'string' && lockLabel.trim() === 'Inbox' ? 'Inbox' : GENERIC_TITLE,
-      body: LOCK_BODY,
-      titleKey: 'notify.lockscreen.title',
-      bodyKey: 'notify.lockscreen.body',
-      args: {},
-      redacted: true,
-    };
-  }
-  if (safeDiscreet) {
-    const title = r.count > 1 ? t.multiTitle : t.title;
-    const body = t.discreetBody;
-    if (containsSensitive(title) || containsSensitive(body)) {
-      /* c8 ignore next 2 -- templates are static; guard is defence in depth */
+    if (safeSurface === 'lockscreen') {
       return {
         ...base,
-        title: GENERIC_TITLE,
+        title: typeof lockLabel === 'string' && lockLabel.trim() === 'Inbox' ? 'Inbox' : GENERIC_TITLE,
         body: LOCK_BODY,
         titleKey: 'notify.lockscreen.title',
         bodyKey: 'notify.lockscreen.body',
@@ -286,47 +298,65 @@ export function renderRecord(
         redacted: true,
       };
     }
-    return {
-      ...base,
-      title,
-      body,
-      titleKey: t.titleKey,
-      bodyKey: t.bodyKey + 'Discreet',
-      args: {},
-      redacted: true,
-    };
+    if (safeDiscreet) {
+      const title = safeCount > 1 ? t.multiTitle : t.title;
+      const body = t.discreetBody;
+      if (containsSensitive(title) || containsSensitive(body)) {
+        /* c8 ignore next 2 -- templates are static; guard is defence in depth */
+        return {
+          ...base,
+          title: GENERIC_TITLE,
+          body: LOCK_BODY,
+          titleKey: 'notify.lockscreen.title',
+          bodyKey: 'notify.lockscreen.body',
+          args: {},
+          redacted: true,
+        };
+      }
+      return {
+        ...base,
+        title,
+        body,
+        titleKey: t.titleKey,
+        bodyKey: t.bodyKey + 'Discreet',
+        args: {},
+        redacted: true,
+      };
+    }
+    const args: Record<string, string> = {};
+    if (safeCount > 1) {
+      args['count'] = String(safeCount);
+      return {
+        ...base,
+        title: `${safeCount} ${t.multiTitle.toLowerCase()}`,
+        body: 'Open the app for details.',
+        titleKey: t.titleKey + 'Multi',
+        bodyKey: 'notify.multi.body',
+        args,
+        redacted: false,
+      };
+    }
+    const safeParams = validateParams(rawParams);
+    const p = safeParams.ok ? safeParams.value : {};
+    const parts: string[] = [];
+    if (p.amount !== undefined) {
+      const a = p.asset !== undefined ? `${p.amount} ${p.asset}` : p.amount;
+      args['amount'] = a;
+      parts.push(a);
+    }
+    if (p.label !== undefined) {
+      args['label'] = p.label;
+      parts.push(p.label);
+    }
+    if (p.address !== undefined) {
+      args['address'] = maskAddress(p.address);
+      parts.push(args['address']);
+    }
+    const body = parts.length > 0 ? parts.join(' · ') : 'Open the app for details.';
+    return { ...base, title: t.title, body, titleKey: t.titleKey, bodyKey: t.bodyKey, args, redacted: false };
+  } catch {
+    return genericLockView();
   }
-  const args: Record<string, string> = {};
-  if (r.count > 1) {
-    args['count'] = String(r.count);
-    return {
-      ...base,
-      title: `${r.count} ${t.multiTitle.toLowerCase()}`,
-      body: 'Open the app for details.',
-      titleKey: t.titleKey + 'Multi',
-      bodyKey: 'notify.multi.body',
-      args,
-      redacted: false,
-    };
-  }
-  const safeParams = validateParams(r.params);
-  const p = safeParams.ok ? safeParams.value : {};
-  const parts: string[] = [];
-  if (p.amount !== undefined) {
-    const a = p.asset !== undefined ? `${p.amount} ${p.asset}` : p.amount;
-    args['amount'] = a;
-    parts.push(a);
-  }
-  if (p.label !== undefined) {
-    args['label'] = p.label;
-    parts.push(p.label);
-  }
-  if (p.address !== undefined) {
-    args['address'] = maskAddress(p.address);
-    parts.push(args['address']);
-  }
-  const body = parts.length > 0 ? parts.join(' · ') : 'Open the app for details.';
-  return { ...base, title: t.title, body, titleKey: t.titleKey, bodyKey: t.bodyKey, args, redacted: false };
 }
 
 /**
@@ -345,22 +375,53 @@ export class NotificationQueue {
   private readonly lockLabel: string;
 
   constructor(cfg: QueueConfig) {
-    const validCfg = isRecord(cfg);
-    const rawNow = validCfg ? readOwn(cfg, 'now') : undefined;
-    this.now = typeof rawNow === 'function' ? (rawNow as () => number) : () => Number.NaN;
-    const rawDiscreet = validCfg ? readOwn(cfg, 'discreet') : undefined;
-    this.discreetMode = rawDiscreet !== false; // privacy-by-default
+    let nowFn: () => number = () => Number.NaN;
+    let discreet = true;
+    let quietHours: QuietHours | null = null;
+    let maxSize = 50;
+    let windowMs = 60_000;
+    let ttl = 7 * DAY;
+    let lockLabel = GENERIC_TITLE;
+
     this.quiet = null;
-    const rawQuiet = validCfg ? readOwn(cfg, 'quietHours') : undefined;
-    if (rawQuiet !== undefined && rawQuiet !== null) this.setQuietHours(rawQuiet as QuietHours);
-    const rawMaxSize = validCfg ? readOwn(cfg, 'maxSize') : undefined;
-    this.maxSize = intIn(rawMaxSize, 1, 1000) ? rawMaxSize : 50;
-    const rawWindow = validCfg ? readOwn(cfg, 'coalesceWindowMs') : undefined;
-    this.windowMs = intIn(rawWindow, 0, DAY) ? normZero(rawWindow) : 60_000;
-    const rawTtl = validCfg ? readOwn(cfg, 'defaultTtlMs') : undefined;
-    this.ttl = intIn(rawTtl, 1, 365 * DAY) ? rawTtl : 7 * DAY;
-    const rawLockLabel = validCfg ? readOwn(cfg, 'lockScreenLabel') : undefined;
-    this.lockLabel = typeof rawLockLabel === 'string' ? rawLockLabel : GENERIC_TITLE;
+    try {
+      if (isRecord(cfg)) {
+        const rawNow = readOwn(cfg, 'now');
+        const rawDiscreet = readOwn(cfg, 'discreet');
+        const rawQuiet = readOwn(cfg, 'quietHours');
+        const rawMaxSize = readOwn(cfg, 'maxSize');
+        const rawWindow = readOwn(cfg, 'coalesceWindowMs');
+        const rawTtl = readOwn(cfg, 'defaultTtlMs');
+        const rawLockLabel = readOwn(cfg, 'lockScreenLabel');
+
+        nowFn = typeof rawNow === 'function' ? (rawNow as () => number) : () => Number.NaN;
+        discreet = rawDiscreet !== false; // privacy-by-default
+        if (rawQuiet !== undefined && rawQuiet !== null) {
+          this.setQuietHours(rawQuiet as QuietHours);
+          quietHours = this.quiet;
+        }
+        maxSize = intIn(rawMaxSize, 1, 1000) ? rawMaxSize : 50;
+        windowMs = intIn(rawWindow, 0, DAY) ? normZero(rawWindow) : 60_000;
+        ttl = intIn(rawTtl, 1, 365 * DAY) ? rawTtl : 7 * DAY;
+        lockLabel = typeof rawLockLabel === 'string' ? rawLockLabel : GENERIC_TITLE;
+      }
+    } catch {
+      nowFn = () => Number.NaN;
+      discreet = true;
+      quietHours = null;
+      maxSize = 50;
+      windowMs = 60_000;
+      ttl = 7 * DAY;
+      lockLabel = GENERIC_TITLE;
+    }
+
+    this.now = nowFn;
+    this.discreetMode = discreet;
+    this.quiet = quietHours;
+    this.maxSize = maxSize;
+    this.windowMs = windowMs;
+    this.ttl = ttl;
+    this.lockLabel = lockLabel;
   }
 
   get discreet(): boolean {

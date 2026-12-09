@@ -1,4 +1,4 @@
-import { fail, intIn, isRecord, normZero, ok, onlyKeys, readOwn, type Result } from './common.js';
+import { fail, intIn, isRecord, normZero, ok, onlyKeys, readOwn, safeArrayLength, type Result } from './common.js';
 import type { NotificationInput, Priority } from './notification.js';
 import { PRIORITIES, validateParams } from './notification.js';
 
@@ -114,22 +114,27 @@ export function dueNotificationInputs(
   list: readonly ScheduledReminder[],
   nowMs: number,
 ): NotificationInput[] {
-  if (!Array.isArray(list) || !isValidNowMs(nowMs)) return [];
-  const items: Array<{ dueAtMs: number; id: string; input: NotificationInput }> = [];
-  for (let idx = 0; idx < list.length; idx++) {
-    let raw: unknown;
-    try {
-      if (!Object.hasOwn(list, idx)) continue;
-      raw = list[idx];
-    } catch {
-      continue;
+  try {
+    const len = safeArrayLength(list);
+    if (len === null || !isValidNowMs(nowMs)) return [];
+    const items: Array<{ dueAtMs: number; id: string; input: NotificationInput }> = [];
+    for (let idx = 0; idx < len; idx++) {
+      let raw: unknown;
+      try {
+        if (!Object.hasOwn(list, idx)) continue;
+        raw = list[idx];
+      } catch {
+        continue;
+      }
+      const v = validateScheduledReminder(raw);
+      if (!v.ok) continue;
+      const input = toNotificationInput(v.value, nowMs);
+      if (input) items.push({ dueAtMs: v.value.dueAtMs, id: v.value.id, input });
     }
-    const v = validateScheduledReminder(raw);
-    if (!v.ok) continue;
-    const input = toNotificationInput(v.value, nowMs);
-    if (input) items.push({ dueAtMs: v.value.dueAtMs, id: v.value.id, input });
+    return items
+      .sort((a, b) => a.dueAtMs - b.dueAtMs || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+      .map((x) => x.input);
+  } catch {
+    return [];
   }
-  return items
-    .sort((a, b) => a.dueAtMs - b.dueAtMs || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
-    .map((x) => x.input);
 }
