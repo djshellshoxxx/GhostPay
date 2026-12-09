@@ -639,7 +639,7 @@ export function createSettlementRegistry(deps: SettlementRegistryDeps): Settleme
  * `authorized` and `reviewed`, and is `manual-review` against every state that names a broadcast.
  * @throws {P13Error} `P13_RECORD_INVALID` for an entry that fails the stored-entry decode (not an own-data object with
  * the exact keys, unknown phase, missing or malformed tx, a locked or signing entry with a tx) or a record state that
- * is not a P13 state.
+ * is not a P13 state. An accessor or Proxy trap on the entry runs, and an exception it throws propagates unchanged.
  */
 export function compareWithRecord(entry: RegistryEntryV1, recordState: P13State): RegistryComparison {
   // A hand-built or stale-shape argument is decoded like a stored entry first, so a malformed one is a P13Error.

@@ -420,15 +420,18 @@ has established that nothing was broadcast.
 Writes retry CAS a bounded number of times (8) with a re-read; a lost acknowledgment resolves by re-reading.
 Crash order with the P13 record store: registry first, record second. `compareWithRecord(entry, recordState)` returns
 `consistent`, `record-behind` (the record write is still pending) or `manual-review` (any other pair, e.g. `released`
-vs `verified`, or a `released` entry without a tx against a record that names a broadcast: since P13-45 a `reverted`
-record always holds a tx); nothing is repaired automatically:
+holding a tx vs `cancelled` or `reviewed`, or a `released` entry without a tx against a record that names a broadcast: since P13-45 a `reverted`
+record always holds a tx); nothing is repaired automatically. The function first decodes the entry like a stored one and
+checks the record state, so a malformed entry or a value that is not a P13 state throws `P13_RECORD_INVALID`. The one
+remaining deliberate `manual-review` lag is `(submitted, reverted)`, which needs two registry writes
+(`released -> bound -> release(reorged)`) with no record catch-up:
 
 | Registry phase | `consistent` record states | `record-behind` record states |
 |---|---|---|
 | `locked`, `signing` | `authorized` | `reviewed` |
 | `submitted` | `submitted`, `unknown` | `authorized`, `verified` (a reorg: `verified -> submitted` is a lifecycle edge) |
 | `bound` | `verified` | `submitted`, `unknown`, `reverted` (a re-included tx: `released -> bound` is written first, then the record moves `reverted -> submitted -> verified`) |
-| `released` holding a tx | `reverted` | `submitted`, `unknown`, `authorized`, `reviewed` |
+| `released` holding a tx | `reverted` | `submitted`, `unknown`, `authorized`, `verified` (`release(reverted)` from `bound`: the record moves `verified -> submitted -> reverted`) |
 | `released` without a tx (abandoned or tombstone) | `cancelled` | `authorized`, `reviewed` |
 | `manual-review` | none | none |
 
