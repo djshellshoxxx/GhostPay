@@ -34,8 +34,9 @@ verdict this module returns is `state: 'verified'` with `trust: 'trust-based'`; 
 | R9 | randomized confidential fee 900..3199 ppm | none: divisor is the constant 400 | n/a | n/a | **BLOCKED** (section 8, B1) |
 
 The fee binds only payments made through the router. A payer can always bypass it with a direct
-`confidentialTransfer` to the stealth address (ADR-0013); such a transfer has no router event, so section 5 reports
-`unverified-source` and never treats it as a settled fee-bearing payment.
+`confidentialTransfer` to the stealth address (ADR-0013); such a transfer is not a call to the pinned router, so the
+receipt identity check of section 5.2 fails and both views report `unknown`/`binding-mismatch`; it is never treated as
+a settled fee-bearing payment (review R2-SC-1).
 
 A successful SDK call, a handle, a decryption alone or a matching hash is never positive evidence.
 
@@ -153,6 +154,10 @@ invoiceDigest, stealth, ephemeralPubKey, viewTag, feeTerms, expectedNet: SecretA
 (the seller derives the stealth key from them; a mismatch means the payment is not for this seller). The payer is
 taken from `receipt.from`. A seller verdict does **not** cover: payer identity, the authorized gross, the input
 proof, `t`, or conservation (the seller has no ACL on `t`).
+A seller verdict binds the evidence, not the invoice: `invoiceDigest` is carried for the caller's records and
+`expectedNet` is caller policy outside `subjectDigest`; neither is on chain. The seller must accept each
+`evidenceKeyDigest` at most once (one transaction never settles two invoices); the registry's unique
+`(chainId, txHash)` supports that check (review R1-SEC-09).
 
 ### 3.3 Pins (`SettlementPinsV1`, reviewed input)
 
@@ -268,7 +273,10 @@ Verdict (private, never serialized to public output):
 `{ state, reason, view: 'payer'|'seller', subjectDigest, evidenceKeyDigest, retryable, trust:
 'trust-based', checks: { receipt, calldata, announcement, symbolic, inputProof, decryption, finality } }` with
 `CheckResult = 'ok'|'failed'|'unpinned'|'pin-stale'|'caller-attested'|'not-run'|'not-applicable'`.
-`evidenceKeyDigest = digestOf({chainId, txHash})` contains no handle. `verified` requires `receipt`, `announcement`,
+`evidenceKeyDigest = digestOf({chainId, txHash})` contains no handle, but it is computed from public data and is
+therefore equivalent to the transaction hash for anyone who enumerates router transactions: it is private data
+(sealed storage only, never logged or exported). The sealed registry's length reveals the entry count and phase steps
+to a local storage observer; size padding is a recorded follow-up (review R1-SEC-14). `verified` requires `receipt`, `announcement`,
 `symbolic`, `finality` = `ok`, `decryption` = `caller-attested`, and for the payer `calldata` = `ok` and `inputProof`
 ∈ {`ok`, `unpinned`}; UI must show every non-`ok` check.
 
