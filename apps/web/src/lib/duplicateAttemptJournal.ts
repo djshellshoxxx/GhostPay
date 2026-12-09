@@ -1,7 +1,7 @@
 import { parseStrictJson } from '@ghostpay/invoice-schema';
 import { keccak256, toBytes } from 'viem/utils';
 import { UserFacingError } from './errors';
-import { updateJournalSnapshot } from './attemptJournalStorage';
+import { readJournalSnapshot, updateJournalSnapshot } from './attemptJournalStorage';
 
 export const ATTEMPT_JOURNAL_KEY = 'ghostpay.wallet-attempts.v1';
 export const DUPLICATE_ATTEMPT_MESSAGE = 'error.duplicateAttemptJournal.aPreviousWalletAttemptForThisActionAlreadyExistsIn';
@@ -737,6 +737,86 @@ export function addReplacement(id: string, originalHash: string, nonce: number, 
   assertCompletionCapacity(updated);
   write(updated, store);
   return next;
+}
+
+export type JournalCopyStatus = 'absent' | 'readable' | 'invalid' | 'over-limit' | 'unavailable';
+
+/** QA-I1: read-only status summary per journal store, free of record identifiers, hashes, or secrets. */
+export interface AttemptJournalDiagnostic {
+  readonly mirror: JournalCopyStatus;
+  readonly mirrorChars?: number;
+  readonly mirrorRecords?: number;
+  readonly snapshot: JournalCopyStatus;
+  readonly snapshotRecords?: number;
+  readonly legacy: JournalCopyStatus;
+  /** True only when all copies are absent/readable and their merged union + unsaved hashes fit within stored bounds. */
+  readonly complete: boolean;
+}
+
+function classifyCopy(raw: unknown): { readonly status: JournalCopyStatus; readonly records?: readonly WalletAttempt[] } {
+  if (raw === null || raw === undefined) return { status: 'absent' };
+  if (typeof raw !== 'string' || raw.length > 4 * MAX_BYTES) return { status: 'invalid' };
+  let data: unknown;
+  try { data = parseStrictJson(raw); } catch { return { status: 'invalid' }; }
+  if (!Array.isArray(data) || !data.every(validAttempt) || new Set(data.map((a) => a.id)).size !== data.length) {
+    return { status: 'invalid' };
+  }
+  const over = data.length > MAX_ATTEMPTS || raw.length > MAX_BYTES || new TextEncoder().encode(raw).byteLength > MAX_BYTES;
+  return { status: over ? 'over-limit' : 'readable', records: data };
+}
+
+function readCopy(read: () => unknown): ReturnType<typeof classifyCopy> {
+  let raw: unknown;
+  try { raw = read(); } catch { return { status: 'unavailable' }; }
+  return classifyCopy(raw);
+}
+
+/**
+ * Non-destructive QA-I1 diagnostic of the durable journal copies. Acquires no lock, writes/migrates nothing,
+ * does not create the IndexedDB database, and returns only statuses and counts. Never unblocks a send.
+ */
+export async function diagnoseAttemptJournal(): Promise<AttemptJournalDiagnostic> {
+  const mirror = readCopy(() => window.localStorage.getItem(ATTEMPT_JOURNAL_KEY));
+  let mirrorChars: number | undefined;
+  try {
+    const raw: unknown = window.localStorage.getItem(ATTEMPT_JOURNAL_KEY);
+    if (typeof raw === 'string') mirrorChars = raw.length;
+  } catch { /* mirror already marked unavailable or absent */ }
+  const legacy = readCopy(() => window.sessionStorage.getItem(ATTEMPT_JOURNAL_KEY));
+  let snapshot: ReturnType<typeof classifyCopy>;
+  try {
+    if (typeof indexedDB === 'undefined') snapshot = { status: 'unavailable' };
+    else snapshot = classifyCopy(await readJournalSnapshot());
+  } catch {
+    snapshot = { status: 'unavailable' };
+  }
+  const copies = [mirror, snapshot, legacy];
+  let complete = copies.every((copy) => copy.status === 'absent' || copy.status === 'readable');
+  if (complete) {
+    try {
+      const stored = copies.reduce<readonly WalletAttempt[]>((union, copy) => mergeRecords(union, copy.records ?? []), []);
+      const finalUnion = mergeRecords(stored, readReturnedAttempts());
+      const finalRaw = JSON.stringify(finalUnion);
+      if (
+        finalUnion.length > MAX_ATTEMPTS ||
+        finalRaw.length > MAX_BYTES ||
+        new TextEncoder().encode(finalRaw).byteLength > MAX_BYTES
+      ) {
+        complete = false;
+      }
+    } catch {
+      complete = false;
+    }
+  }
+  return {
+    mirror: mirror.status,
+    ...(mirrorChars === undefined ? {} : { mirrorChars }),
+    ...(mirror.records === undefined ? {} : { mirrorRecords: mirror.records.length }),
+    snapshot: snapshot.status,
+    ...(snapshot.records === undefined ? {} : { snapshotRecords: snapshot.records.length }),
+    legacy: legacy.status,
+    complete,
+  };
 }
 
 /** Calls `listener` on this tab's journal writes and on other tabs' `storage` events for the journal key. */
