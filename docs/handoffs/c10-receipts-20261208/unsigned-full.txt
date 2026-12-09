@@ -1,0 +1,218 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+ RUN  v5.0.5 /workspace/scratch/0d3243ee1417/GhostPay-c10/packages/ux-receipts
+      Coverage enabled with v8
+
+ ✓ src/verify.c10-options.test.ts > C10 unsigned receipt verification operation options > retains the initial clock while asynchronous hashing is pending 12ms
+ ✓ src/verify.c10-options.test.ts > C10 unsigned receipt verification operation options > retains the initial allowed clock skew while hashing is pending 13ms
+ ✓ src/verify.c10-options.test.ts > C10 unsigned receipt verification operation options > does not redirect an in-flight verification to a replacement provider 5ms
+ ✓ src/verify.c10-options.test.ts > C10 unsigned receipt verification operation options > retains the original lookup method and its receiver while hashing is pending 5ms
+ ✓ src/verify.c10-options.test.ts > C10 unsigned receipt verification operation options > contains a throwing lookup acquisition without claiming the verifier was absent 4ms
+ ✓ src/verify.c10-options.test.ts > C10 unsigned receipt verification operation options > contains a throwing verifier accessor as unavailable evidence 3ms
+ ✓ src/verify.c10-options.test.ts > C10 unsigned receipt verification operation options > does not silently treat present malformed verifier 0 as not checked 1ms
+ ✓ src/verify.c10-options.test.ts > C10 unsigned receipt verification operation options > does not silently treat present malformed verifier 1 as not checked 5ms
+ ✓ src/verify.c10-options.test.ts > C10 unsigned receipt verification operation options > does not silently treat present malformed verifier 2 as not checked 0ms
+ ✓ src/verify.c10-options.test.ts > C10 unsigned receipt verification operation options > does not silently treat present malformed verifier 3 as not checked 4ms
+ ✓ src/verify.c10-options.test.ts > C10 unsigned receipt verification operation options > does not invoke either original or replacement lookup for invalid inputs 1ms
+ ✓ src/verify.receipt-snapshot.test.ts > verifyReceipt receipt snapshot > queries the transaction whose receipt was digested 51ms
+ ✓ src/verify.receipt-snapshot.test.ts > verifyReceipt receipt snapshot > compares the original amount even if the input changes during lookup 11ms
+ ✓ src/verify.receipt-snapshot.test.ts > verifyReceipt receipt snapshot > compares the original nested asset symbol during lookup 11ms
+ ✓ src/verify.receipt-snapshot.test.ts > verifyReceipt receipt snapshot > does not accept an invalid initial digest replaced while hashing 8ms
+ ✓ src/verify.receipt-snapshot.test.ts > verifyReceipt receipt snapshot > preserves ordinary object and JSON verification 12ms
+ ✓ src/verify.receipt-snapshot.test.ts > verifyReceipt receipt snapshot > preserves the distinction between absent and explicitly undefined asset 4ms
+ ✓ src/core.test.ts > canonicalJson > sorts keys and strips whitespace 4ms
+ ✓ src/core.test.ts > canonicalJson > is insertion-order independent 69ms
+ ✓ src/core.test.ts > canonicalJson > round-trips through JSON.parse 73ms
+ ✓ src/verify.invalid-facts.test.ts > receipt verifier rejects malformed chain confirmation evidence > does not report a chain-confirmed receipt for nonboolean confirmed=yes 61ms
+ ✓ src/verify.invalid-facts.test.ts > receipt verifier rejects malformed chain confirmation evidence > does not report a chain-confirmed receipt for nonboolean confirmed=1 20ms
+ ✓ src/verify.invalid-facts.test.ts > receipt verifier rejects malformed chain confirmation evidence > does not report a chain-confirmed receipt for nonboolean confirmed=null 1ms
+ ✓ src/verify.invalid-facts.test.ts > receipt verifier rejects malformed chain confirmation evidence > does not report a chain-confirmed receipt for nonboolean confirmed=undefined 12ms
+ ✓ src/verify.invalid-facts.test.ts > receipt verifier rejects malformed chain confirmation evidence > does not throw when a found response has facts=null 1ms
+ ✓ src/verify.lookup-boundary.test.ts > receipt chain verifier runtime lookup boundary > fails closed for null top-level lookup responses 22ms
+ ✓ src/verify.lookup-boundary.test.ts > receipt chain verifier runtime lookup boundary > fails closed for undefined top-level lookup responses 16ms
+ ✓ src/verify.lookup-boundary.test.ts > receipt chain verifier runtime lookup boundary > fails closed for number top-level lookup responses 2ms
+ ✓ src/verify.lookup-boundary.test.ts > receipt chain verifier runtime lookup boundary > fails closed for boolean top-level lookup responses 8ms
+ ✓ src/verify.lookup-boundary.test.ts > receipt chain verifier runtime lookup boundary > fails closed for array top-level lookup responses 1ms
+ ✓ src/verify.lookup-boundary.test.ts > receipt chain verifier runtime lookup boundary > fails closed for string top-level lookup responses 2ms
+ ✓ src/verify.lookup-boundary.test.ts > receipt chain verifier runtime lookup boundary > fails closed for numeric amount in found evidence 1ms
+ ✓ src/verify.lookup-boundary.test.ts > receipt chain verifier runtime lookup boundary > fails closed for null amount in found evidence 1ms
+ ✓ src/verify.lookup-boundary.test.ts > receipt chain verifier runtime lookup boundary > fails closed for numeric asset in found evidence 2ms
+ ✓ src/verify.lookup-boundary.test.ts > receipt chain verifier runtime lookup boundary > fails closed for numeric sender in found evidence 1ms
+ ✓ src/verify.lookup-boundary.test.ts > receipt chain verifier runtime lookup boundary > fails closed for array recipient in found evidence 1ms
+ ✓ src/verify.lookup-boundary.test.ts > receipt chain verifier runtime lookup boundary > fails closed for null recipient in found evidence 1ms
+ ✓ src/verify.lookup-boundary.test.ts > receipt chain verifier runtime lookup boundary > retains valid corroboration, unconfirmed, tx-exists-only and not-found outcomes 3ms
+ ✓ src/verify.receipt-snapshot.test.ts > verifyReceipt receipt snapshot > never queries a chain for an invalid digest 9ms
+ ✓ src/verify.accessor-boundary.test.ts > chain verifier contains throwing adapter evidence accessors > treats a throwing lookup status getter as unavailable 21ms
+ ✓ src/verify.accessor-boundary.test.ts > chain verifier contains throwing adapter evidence accessors > treats a throwing found-facts getter as unavailable 13ms
+ ✓ src/verify.accessor-boundary.test.ts > chain verifier contains throwing adapter evidence accessors > treats a throwing confirmed getter as unavailable 2ms
+ ✓ src/verify.accessor-boundary.test.ts > chain verifier contains throwing adapter evidence accessors > treats a throwing amountBase getter as unavailable 2ms
+ ✓ src/verify.accessor-boundary.test.ts > chain verifier contains throwing adapter evidence accessors > treats a throwing assetSymbol getter as unavailable 12ms
+ ✓ src/verify.accessor-boundary.test.ts > chain verifier contains throwing adapter evidence accessors > treats a throwing sender getter as unavailable 1ms
+ ✓ src/verify.accessor-boundary.test.ts > chain verifier contains throwing adapter evidence accessors > treats a throwing recipient getter as unavailable 2ms
+ ✓ src/verify.accessor-boundary.test.ts > chain verifier contains throwing adapter evidence accessors > treats a throwing lookup proxy as unavailable 19ms
+ ✓ src/verify.accessor-boundary.test.ts > chain verifier contains throwing adapter evidence accessors > reads each lookup accessor exactly once (RCPT-L2) 18ms
+ ✓ src/core.test.ts > canonicalJson > rejects float 1ms
+ ✓ src/core.test.ts > canonicalJson > rejects NaN 0ms
+ ✓ src/core.test.ts > canonicalJson > rejects Infinity 0ms
+ ✓ src/core.test.ts > canonicalJson > rejects undefined 0ms
+ ✓ src/core.test.ts > canonicalJson > rejects bigint 0ms
+ ✓ src/core.test.ts > canonicalJson > rejects function 0ms
+ ✓ src/core.test.ts > canonicalJson > rejects symbol 0ms
+ ✓ src/core.test.ts > canonicalJson > rejects date 0ms
+ ✓ src/core.test.ts > canonicalJson > rejects map 0ms
+ ✓ src/core.test.ts > canonicalJson > rejects cycles via depth limit 2ms
+ ✓ src/core.test.ts > canonicalJson > accepts null-prototype objects 0ms
+ ✓ src/core.test.ts > sha256Hex > matches known vectors 12ms
+ ✓ src/core.test.ts > sha256Hex > throws NO_WEBCRYPTO when subtle missing 12ms
+ ✓ src/core.test.ts > formatAmount > 1500000/6 1ms
+ ✓ src/core.test.ts > formatAmount > 1/6 1ms
+ ✓ src/core.test.ts > formatAmount > 1000000/6 0ms
+ ✓ src/core.test.ts > formatAmount > 5/0 0ms
+ ✓ src/core.test.ts > formatAmount > 123456789012345678901234567890/18 0ms
+ ✓ src/core.test.ts > formatAmount > rejects bad input 1ms
+ ✓ src/core.test.ts > addresses > forms 1ms
+ ✓ src/core.test.ts > addresses > rejects truncation 0/4 0ms
+ ✓ src/core.test.ts > addresses > rejects truncation 6/0 0ms
+ ✓ src/core.test.ts > addresses > rejects truncation 1/2 0ms
+ ✓ src/core.test.ts > addresses > rejects truncation 17/1 0ms
+ ✓ src/core.test.ts > addresses > rejects truncation 1/17 0ms
+ ✓ src/core.test.ts > addresses > rejects truncation 20/2 0ms
+ ✓ src/core.test.ts > addresses > rejects non-addresses 0ms
+ ✓ src/core.test.ts > addresses > matches 9ms
+ ✓ src/core.test.ts > addresses > truncation never reveals more than half 49ms
+ ✓ src/core.test.ts > secret detection > flags hex-256 3ms
+ ✓ src/core.test.ts > secret detection > flags hex-256 1ms
+ ✓ src/receipt.test.ts > validateRecord > accepts a good record 14ms
+ ✓ src/receipt.test.ts > validateRecord > FORBIDDEN_FIELD for viewingKey 4ms
+ ✓ src/receipt.test.ts > validateRecord > FORBIDDEN_FIELD for spendingKey 0ms
+ ✓ src/receipt.test.ts > validateRecord > FORBIDDEN_FIELD for stealthPrivateKey 0ms
+ ✓ src/receipt.test.ts > validateRecord > FORBIDDEN_FIELD for seed 0ms
+ ✓ src/receipt.test.ts > validateRecord > FORBIDDEN_FIELD for mnemonic 0ms
+ ✓ src/receipt.test.ts > validateRecord > FORBIDDEN_FIELD for secret 0ms
+ ✓ src/receipt.test.ts > validateRecord > UNKNOWN_FIELD for others, and does not echo value 1ms
+ ✓ src/receipt.test.ts > validateRecord > rejects bad createdAt 0ms
+ ✓ src/receipt.test.ts > validateRecord > rejects bad chain 0ms
+ ✓ src/receipt.test.ts > validateRecord > rejects bad amountBase 0ms
+ ✓ src/receipt.test.ts > validateRecord > rejects bad amountBase 0ms
+ ✓ src/receipt.test.ts > validateRecord > rejects bad amountBase 0ms
+ ✓ src/receipt.test.ts > validateRecord > rejects bad txHash 0ms
+ ✓ src/receipt.test.ts > validateRecord > rejects bad txHash 0ms
+ ✓ src/receipt.test.ts > validateRecord > rejects bad sender 0ms
+ ✓ src/receipt.test.ts > validateRecord > rejects bad recipient 0ms
+ ✓ src/receipt.test.ts > validateRecord > rejects bad recipientKind 0ms
+ ✓ src/receipt.test.ts > validateRecord > rejects bad memo 4ms
+ ✓ src/receipt.test.ts > validateRecord > rejects bad memo 0ms
+ ✓ src/receipt.test.ts > validateRecord > rejects bad asset 0ms
+ ✓ src/receipt.test.ts > validateRecord > rejects bad asset 0ms
+ ✓ src/receipt.test.ts > validateRecord > rejects bad asset 0ms
+ ✓ src/receipt.test.ts > validateRecord > rejects bad asset 0ms
+ ✓ src/receipt.test.ts > validateRecord > rejects bad asset 0ms
+ ✓ src/receipt.test.ts > validateRecord > rejects non-objects 7ms
+ ✓ src/receipt.test.ts > validateRecord > memo optional 0ms
+ ✓ src/receipt.test.ts > validatePolicy > accepts presets 1ms
+ ✓ src/receipt.test.ts > validatePolicy > rejects null 0ms
+ ✓ src/receipt.test.ts > validatePolicy > rejects {"time":"x","chain":true,"amount":true,"memo":true,"txHash":true,"sender":"full","recipient":"full"} 0ms
+ ✓ src/receipt.test.ts > validatePolicy > rejects {"time":"exact","chain":true,"amount":true,"memo":"yes","txHash":true,"sender":"full","recipient":"full"} 5ms
+ ✓ src/receipt.test.ts > validatePolicy > rejects {"time":"exact","chain":true,"amount":true,"memo":true,"txHash":true,"sender":"partial","recipient":"full"} 2ms
+ ✓ src/receipt.test.ts > validatePolicy > rejects {"time":"exact","chain":true,"amount":true,"memo":true,"txHash":true,"sender":"full","recipient":{"head":"a","tail":1}} 0ms
+ ✓ src/receipt.test.ts > createReceipt > minimal reveals only day 20ms
+ ✓ src/receipt.test.ts > createReceipt > standard truncates addresses, hides memo and tx 3ms
+ ✓ src/receipt.test.ts > createReceipt > full reveals everything but has no key fields 3ms
+ ✓ src/receipt.test.ts > createReceipt > digest equals SHA-256 of canonical body 2ms
+ ✓ src/receipt.test.ts > createReceipt > is deterministic 4ms
+ ✓ src/receipt.test.ts > createReceipt > time hidden; memo requested but absent => not listed 5ms
+ ✓ src/receipt.test.ts > createReceipt > refuses secret-like revealed memo 0 22ms
+ ✓ src/verify.invalid-facts.test.ts > receipt verifier rejects malformed chain confirmation evidence > does not throw when a found response has facts=undefined 16ms
+ ✓ src/verify.invalid-facts.test.ts > receipt verifier rejects malformed chain confirmation evidence > retains actual boolean confirmation and amount matching semantics 20ms
+ ✓ src/verify.accessor-boundary.test.ts > chain verifier contains throwing adapter evidence accessors > uses the value read once, even when a getter changes between reads (RCPT-L2) 10ms
+ ✓ src/verify.accessor-boundary.test.ts > chain verifier contains throwing adapter evidence accessors > preserves valid chain corroboration and an explicit not-found outcome 34ms
+ ✓ src/core.test.ts > secret detection > flags extended-private-key 0ms
+ ✓ src/core.test.ts > secret detection > flags stealth-meta-address 0ms
+ ✓ src/core.test.ts > secret detection > flags key-word 0ms
+ ✓ src/core.test.ts > secret detection > flags key-word 0ms
+ ✓ src/core.test.ts > secret detection > flags seed-word 0ms
+ ✓ src/core.test.ts > secret detection > flags mnemonic-shaped 0ms
+ ✓ src/core.test.ts > secret detection > does not flag ordinary memos 1ms
+ ✓ src/core.test.ts > secret detection > does not flag 65 hex run as 256-bit boundary 0ms
+ ✓ src/core.test.ts > validators > dates 1ms
+ ✓ src/core.test.ts > validators > memo 0ms
+ ✓ src/core.test.ts > validators > sanitize + forbidden names 1ms
+ ✓ src/receipt.test.ts > createReceipt > refuses secret-like revealed memo 1 5ms
+ ✓ src/receipt.test.ts > createReceipt > refuses secret-like revealed memo 2 1ms
+ ✓ src/receipt.test.ts > createReceipt > secret-like memo is fine when memo withheld 1ms
+ ✓ src/receipt.test.ts > createReceipt > rejects bad truncation 1ms
+ ✓ src/receipt.test.ts > createReceipt > withheld values never appear in output (property) 68ms
+ ✓ src/receipt.test.ts > parseReceipt > accepts string and object 1ms
+ ✓ src/receipt.test.ts > parseReceipt > rejects bad json / size / non-object 1ms
+ ✓ src/receipt.test.ts > parseReceipt > flags key material and unknown fields 3ms
+ ✓ src/receipt.test.ts > parseReceipt > flags structural problems 3ms
+ ✓ src/receipt.test.ts > verifyReceipt > self-consistent without verifier: honest verdict 2ms
+ ✓ src/receipt.test.ts > verifyReceipt > forged-but-consistent receipt passes self check (documented limitation) 2ms
+ ✓ src/receipt.test.ts > verifyReceipt > forged receipt is caught by chain facts 1ms
+ ✓ src/receipt.test.ts > verifyReceipt > detects tampering 2ms
+ ✓ src/receipt.test.ts > verifyReceipt > detects tampering via redacted list and string input 1ms
+ ✓ src/receipt.test.ts > verifyReceipt > invalid shape short-circuits 0ms
+ ✓ src/receipt.test.ts > verifyReceipt > flags future date only when nowMs injected 4ms
+ ✓ src/receipt.test.ts > verifyReceipt > chain confirmed on matching facts 7ms
+ ✓ src/receipt.test.ts > verifyReceipt > truncated addresses are compared by head/tail 3ms
+ ✓ src/receipt.test.ts > verifyReceipt > mismatch beats confirmed 2ms
+ ✓ src/receipt.test.ts > verifyReceipt > mismatched asset 1ms
+ ✓ src/receipt.test.ts > verifyReceipt > unconfirmed / exists-only / not_found / unavailable / throws 4ms
+ ✓ src/receipt.test.ts > verifyReceipt > not_checkable adds caveat 1ms
+ ✓ src/receipt.test.ts > render > text, standard 1ms
+ ✓ src/receipt.test.ts > render > text, full with custom labels 3ms
+ ✓ src/receipt.test.ts > render > sanitizes hostile content in hand-built receipts 3ms
+ ✓ src/receipt.test.ts > render > json canonical and pretty both re-verify 6ms
+ ✓ src/receipt.test.ts > analyzeDisclosure > minimal 1ms
+ ✓ src/receipt.test.ts > analyzeDisclosure > standard 1ms
+ ✓ src/receipt.test.ts > analyzeDisclosure > full, stealth 3ms
+ ✓ src/receipt.test.ts > analyzeDisclosure > public recipient, tx hash without chain, secret memo 1ms
+ ✓ src/receipt.test.ts > analyzeDisclosure > tx hash with only truncated addresses is caution 1ms
+ ✓ src/receipt.test.ts > analyzeDisclosure > memo warning skipped when no memo 1ms
+ ✓ src/address.case.test.ts > EVM receipt address truncation round-trip > matches its own default truncation case-insensitively 4ms
+ ✓ src/address.case.test.ts > EVM receipt address truncation round-trip > matches its own short 0-prefix truncation case-insensitively 1ms
+ ✓ src/address.case.test.ts > EVM receipt address truncation round-trip > matches its own upper-case 0X prefix case-insensitively 0ms
+ ✓ src/address.case.test.ts > EVM receipt address truncation round-trip > matches its own long suffix case-insensitively 0ms
+ ✓ src/address.case.test.ts > EVM receipt address truncation round-trip > does not match different EVM recipients with the same prefix 0ms
+ ✓ src/address.case.test.ts > EVM receipt address truncation round-trip > preserves case-sensitive truncation for non-0x addresses 0ms
+ ✓ src/address.case.test.ts > EVM receipt address truncation round-trip > preserves full-address EVM case folding and non-EVM case sensitivity 0ms
+ ✓ src/canonical.sparse.test.ts > canonicalJson sparse arrays > rejects one omitted element rather than silently dropping or invalidly emitting slots 3ms
+ ✓ src/canonical.sparse.test.ts > canonicalJson sparse arrays > rejects two omitted elements rather than silently dropping or invalidly emitting slots 1ms
+ ✓ src/canonical.sparse.test.ts > canonicalJson sparse arrays > rejects interior omitted element rather than silently dropping or invalidly emitting slots 0ms
+ ✓ src/canonical.sparse.test.ts > canonicalJson sparse arrays > rejects trailing omitted element rather than silently dropping or invalidly emitting slots 0ms
+ ✓ src/canonical.sparse.test.ts > canonicalJson sparse arrays > rejects sparse nested array rather than silently dropping or invalidly emitting slots 0ms
+ ✓ src/canonical.sparse.test.ts > canonicalJson sparse arrays > rejects sparse deeply nested array rather than silently dropping or invalidly emitting slots 0ms
+ ✓ src/canonical.sparse.test.ts > canonicalJson sparse arrays > retains dense JSON array representations, including explicit null 0ms
+ ✓ src/canonical.sparse.test.ts > canonicalJson sparse arrays > continues to reject explicitly undefined array entries 0ms
+ ✓ src/canonical.sparse.test.ts > canonicalJson sparse arrays > preserves canonical object-key ordering for arrays nested in objects 1ms
+stdout | src/verify.c10-qualification.test.ts > C10 unsigned receipt generated boundaries and bounded concurrency > checks 10,000 seeded lookup, mutation, failure and digest-boundary cases
+C10_UNSIGNED_GENERATED {"seed":202375169,"cases":10000,"counts":[992,991,1004,1014,657,674,667,676,806,845,852,822],"queries":9155,"fetchCalls":0}
+
+ ✓ src/verify.c10-qualification.test.ts > C10 unsigned receipt generated boundaries and bounded concurrency > checks 10,000 seeded lookup, mutation, failure and digest-boundary cases 3510ms
+stdout | src/verify.c10-qualification.test.ts > C10 unsigned receipt generated boundaries and bounded concurrency > completes 10,000 real-digest import/export verifications with bounded, reordered replies
+C10_UNSIGNED_STRESS {"operations":10000,"concurrency":[1,2,5,10,25],"maxOutstanding":25,"pending":0,"counts":{"confirmed":2500,"unconfirmed":2500,"not_found":2500,"unavailable":2500},"elapsedMs":2760,"heapStart":32233808,"heapEnd":21434928,"peakHeap":61228888,"rssStart":125841408,"rssEnd":140546048,"peakRss":140652544,"fetchCalls":0}
+
+ ✓ src/verify.c10-qualification.test.ts > C10 unsigned receipt generated boundaries and bounded concurrency > completes 10,000 real-digest import/export verifications with bounded, reordered replies 2765ms
+
+ Test Files  10 passed (10)
+      Tests  184 passed (184)
+   Start at  17:04:30
+   Duration  7.95s (tests 58%, transform 29%, import 9%, worker 4%)
+
+ % Coverage report from v8
+--------------|---------|----------|---------|---------|-------------------
+File          | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s 
+--------------|---------|----------|---------|---------|-------------------
+All files     |   99.76 |    98.32 |   98.14 |   99.69 |                   
+ disclose.ts  |     100 |    98.78 |     100 |     100 | 81                
+ errors.ts    |      80 |      100 |      50 |      80 | 34                
+ parse.ts     |     100 |    98.79 |     100 |     100 | 49                
+ render.ts    |     100 |    77.27 |     100 |     100 | 43-51             
+--------------|---------|----------|---------|---------|-------------------
+
+=============================== Coverage summary ===============================
+Statements   : 99.76% ( 424/425 )
+Branches     : 98.32% ( 410/417 )
+Functions    : 98.14% ( 53/54 )
+Lines        : 99.69% ( 326/327 )
+================================================================================

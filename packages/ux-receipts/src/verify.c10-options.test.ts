@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createReceipt, PRESETS } from './disclose.js';
 import { record } from './fixtures.testutil.js';
-import { verifyReceipt, type ChainLookupResult, type ChainVerifier } from './verify.js';
+import { verifyReceipt, type ChainLookupResult, type ChainVerifier, type VerifyOptions } from './verify.js';
 
 const createdAtMs = Date.parse('2026-03-04T05:06:07.089Z');
 const makeReceipt = () => createReceipt(record({ chain: 'eip155:11155111' }), PRESETS.full);
@@ -57,6 +57,60 @@ describe('C10 unsigned receipt verification operation options', () => {
     verifier.lookup = replacement;
     expect((await pending).chain.status).toBe('not_found');
     expect(originalCalls).toBe(1);
+    expect(replacement).not.toHaveBeenCalled();
+  });
+
+  it('contains a throwing lookup acquisition without claiming the verifier was absent', async () => {
+    const receipt = await makeReceipt();
+    let reads = 0;
+    const verifier = {
+      get lookup(): ChainVerifier['lookup'] {
+        reads += 1;
+        throw new Error('synthetic adapter acquisition failure');
+      },
+    };
+    const report = await verifyReceipt(receipt, { verifier });
+    expect(reads).toBe(1);
+    expect(report.chain.status).toBe('unavailable');
+    expect(report.verdict).toBe('self_consistent_unverified');
+    expect(report.caveats).toContain('chain_unavailable');
+    expect(report.caveats).not.toContain('chain_not_checked');
+  });
+
+  it('contains a throwing verifier accessor as unavailable evidence', async () => {
+    const receipt = await makeReceipt();
+    const options: VerifyOptions = {
+      get verifier(): ChainVerifier {
+        throw new Error('synthetic provider acquisition failure');
+      },
+    };
+    const report = await verifyReceipt(receipt, options);
+    expect(report.chain.status).toBe('unavailable');
+    expect(report.caveats).toContain('chain_unavailable');
+  });
+
+  it.each([null, {}, { lookup: undefined }, { lookup: 7 }])(
+    'does not silently treat present malformed verifier %# as not checked',
+    async (verifier) => {
+      const report = await verifyReceipt(await makeReceipt(), {
+        verifier: verifier as unknown as ChainVerifier,
+      });
+      expect(report.chain.status).toBe('unavailable');
+      expect(report.caveats).toContain('chain_unavailable');
+    },
+  );
+
+  it('does not invoke either original or replacement lookup for invalid inputs', async () => {
+    const receipt = await makeReceipt();
+    const original = vi.fn(missing);
+    const replacement = vi.fn(corroborated);
+    const options = { verifier: { lookup: original } };
+    const malformed = verifyReceipt('{invalid JSON', options);
+    const invalidDigest = verifyReceipt({ ...receipt, amount: '42' }, options);
+    options.verifier = { lookup: replacement };
+    expect((await malformed).verdict).toBe('invalid');
+    expect((await invalidDigest).verdict).toBe('invalid');
+    expect(original).not.toHaveBeenCalled();
     expect(replacement).not.toHaveBeenCalled();
   });
 });
