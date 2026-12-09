@@ -18,7 +18,8 @@ export const mark = (ctx) => ({ so: ctx.so.records.length, st: ctx.st.requests.l
 export function since(ctx, m) {
   const socks = ctx.so.records.slice(m.so);
   const app = socks.filter((r) => classifySocks(r, [ctx.onion]) === 'app');
-  return { app, appViolations: app.filter((r) => appViolation(r, ctx.onion)), browserInternal: socks.filter((r) => classifySocks(r, [ctx.onion]) === 'browser-internal'), staticReqs: ctx.st.requests.slice(m.st) };
+  // appViolations covers every record (not only app-keyed ones): an 'other' first-party key fails closed.
+  return { app, appViolations: socks.filter((r) => appViolation(r, ctx.onion)), browserInternal: socks.filter((r) => classifySocks(r, [ctx.onion]) === 'browser-internal'), staticReqs: ctx.st.requests.slice(m.st) };
 }
 const brief = (r) => `${r.host}:${r.port}[${r.decision}]`;
 
@@ -78,7 +79,7 @@ export async function caseAssets(ctx) {
   const foreign = entries.filter((e) => !e.n.startsWith(`${origin}/`) && !e.n.startsWith('data:') && !e.n.startsWith('blob:'));
   const kinds = {}; for (const e of entries) kinds[e.t] = (kinds[e.t] ?? 0) + 1;
   const appRecs = ctx.so.records.filter((r) => classifySocks(r, [ctx.onion]) === 'app');
-  const bad = appRecs.filter((r) => appViolation(r, ctx.onion));
+  const bad = ctx.so.records.filter((r) => appViolation(r, ctx.onion));
   const staticHosts = [...new Set(ctx.st.requests.map((r) => r.host))];
   const ev = { resourceEntries: entries.length, byInitiator: kinds, foreignResources: foreign.map((e) => trunc(e.n, 120)), appSocksTotal: appRecs.length, appSocksNonOrigin: bad.map(brief), staticHosts };
   if (foreign.length || bad.length || staticHosts.some((h) => h !== `${ctx.onion}`)) return fail(ev, 'a resource or connection left the onion origin');
@@ -232,15 +233,16 @@ export async function caseWallet(ctx) {
   await wd.execute(`window.__torqa={n:0}; window.addEventListener('eip6963:requestProvider',()=>{window.__torqa.n++})`);
   const consentId = await wd.execute(`const c=[...document.querySelectorAll('main input[type=checkbox]')][0]; if(!c) return false; if(!c.checked) c.click(); return true`);
   if (!consentId) return blocked('registry consent checkbox not found (UI changed?)');
-  await P.click('Find wallets', { exact: false });
-  await P.waitFor(`/no .*wallet/i.test(document.querySelector('main').innerText) || /wallet/i.test((document.querySelector('[role=alert],.notice')||{}).textContent||'')`, { timeoutMs: 10000, what: 'no-wallet notice' }).catch(() => {});
-  const txt = await P.mainText();
+  await P.click('Find wallets', { exact: true });
+  // the app's own string (registry.noWallet), rendered as a .notice only after discovery resolves with no wallet
+  const NO_WALLET = 'No browser wallet found.';
+  await P.waitFor(`[...document.querySelectorAll('main .notice')].some(n=>norm(n.textContent).includes(arguments[0]))`, { timeoutMs: 15000, args: [NO_WALLET], what: 'no-wallet notice' }).catch(() => {});
+  const notices = await P.run(`return [...document.querySelectorAll('main .notice')].map(n=>norm(n.textContent)).filter(t=>t.includes(arguments[0]))`, [NO_WALLET]);
   const probe = await wd.execute(`return {requestProviderEvents:window.__torqa.n, windowEthereum:typeof window.ethereum, windowSolana:typeof window.solana}`);
   const d = since(ctx, m);
-  const sentence = (txt.match(/[^.]*\bwallet[^.]*\./gi) ?? []).filter((s) => /no |not |install|found/i.test(s)).slice(0, 3).map((s) => trunc(s.trim(), 160));
-  const ev = { ...probe, noWalletSentences: sentence, appSocksViolations: d.appViolations.map(brief), staticRequests: d.staticReqs.length };
+  const ev = { ...probe, noWalletNotice: notices.map((t) => trunc(t, 160)), appSocksViolations: d.appViolations.map(brief), staticRequests: d.staticReqs.length };
   if (probe.windowEthereum !== 'undefined') return blocked('unexpected injected provider', ev);
-  if (!sentence.length) return fail(ev, 'no truthful no-wallet message found after Find wallets');
+  if (!notices.length) return fail(ev, `the no-wallet notice "${NO_WALLET}" did not appear within 15 s of Find wallets`);
   if (d.appViolations.length) return fail(ev, 'wallet detection caused an off-origin connection');
   return pass(ev, 'truthful no-wallet state; the page issued discovery only in-page; zero provider/network requests');
 }
@@ -261,8 +263,10 @@ export async function caseUnsupported(ctx) {
   await openScanPanel(ctx);
   await P.attach('Payment request file', bad); await P.sleep(1500);
   const afterBad = await P.mainText();
-  out.badFileRefused = /not|invalid|rejected|cannot|unsupported|could not/i.test(afterBad.replace(/Payment request file/g, '')) && !/Review payment/.test(afterBad);
+  // the app's own refusal strings (requestFile.invalid / requestFile.rejected / requestFile.tooLarge)
+  out.badFileMessage = ['Cannot read this request file.', 'Request file was not accepted.', 'Request file exceeds the 24 KiB size limit.'].find((t) => afterBad.includes(t)) ?? null;
   out.badFileOpenedReview = /Review payment/.test(afterBad);
+  out.badFileRefused = !!out.badFileMessage && !out.badFileOpenedReview;
   out.wasm = await wd.execute(`return typeof WebAssembly`);
   const d = since(ctx, m); out.appSocksViolations = d.appViolations.map(brief);
   if (out.badFileOpenedReview) return fail(out, 'garbage request file was opened');
@@ -305,7 +309,7 @@ export async function caseRpcConsent(ctx) {
   // http .onion RPC must be rejected without any request
   await P.fill('Base Sepolia RPC URL', 'http://example.onion/rpc'); await P.click('Test Base Sepolia'); await P.sleep(2000);
   const httpText = await P.mainText();
-  const httpRejected = /https|HTTPS|secure/i.test(httpText);
+  const httpRejected = httpText.includes('RPC URL rejected'); // error.settings.rPCURLRejectedUseHttpsOrWssWithNoUsername
   const afterHttp = ctx.so.records.filter((r) => r.host === HOST || r.host === 'example.onion').length;
   await P.fill('Base Sepolia RPC URL', `https://${HOST}`);
   await P.click('Test Base Sepolia');

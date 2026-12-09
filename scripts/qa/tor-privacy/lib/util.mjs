@@ -34,8 +34,14 @@ export function classifySocks(rec, onions) {
   if (key.startsWith('--unknown--')) return 'browser-internal';
   return 'other';
 }
-/** App connection is acceptable only when it targets the onion origin on port 80. */
-export const appViolation = (rec, onion) => classifySocks(rec, [onion]) === 'app' && !(rec.host === onion && rec.port === 80);
+/**
+ * A connection is acceptable only when it is browser-internal or an app connection to the onion origin on port 80.
+ * 'other' (another first-party key, e.g. an app-initiated top-level navigation or popup, or no key at all) fails closed.
+ */
+export const appViolation = (rec, onion) => {
+  const c = classifySocks(rec, [onion]);
+  return c !== 'browser-internal' && !(c === 'app' && rec.host === onion && rec.port === 80);
+};
 
 export const redact = (s, secrets) => secrets.reduce((acc, x) => (x ? acc.split(x).join('[redacted]') : acc), String(s));
 export const trunc = (s, n = 300) => (String(s).length > n ? `${String(s).slice(0, n)}...` : String(s));

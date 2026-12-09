@@ -3,7 +3,10 @@
 //   * network.proxy.socks_port -> the test SOCKS observer (stands in for the Tor network),
 //   * browser.security_level.security_slider (4 Standard / 2 Safer / 1 Safest): the documented security-level setting,
 //   * download automation prefs (environment automation only, listed in the report).
-// No other security-related pref is set or forced. Run under xvfb-run (headless crashes GFX).
+// The harness sets no other pref, but geckodriver writes its own default prefs into user.js and Marionette applies its
+// "recommended" automation prefs at start (remote.prefs.recommended); some of those are security-relevant (for example
+// dom.disable_open_during_load, security.fileuri.strict_origin_policy, dom.input_events.security.*). Every pref that differs
+// from the Tor Browser default at start is recorded (prefDelta) so the report discloses it. Run under xvfb-run.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -13,7 +16,7 @@ import { createWebDriver } from './webdriver.mjs';
 
 export const LEVELS = Object.freeze({ Standard: 4, Safer: 2, Safest: 1 });
 export const READBACK_PREFS = Object.freeze([
-  'browser.security_level.security_slider', 'javascript.enabled', 'javascript.options.wasm', 'javascript.options.ion', 'javascript.options.baselinejit',
+  'browser.security_level.security_slider', 'browser.security_level.security_custom', 'javascript.enabled', 'javascript.options.wasm', 'javascript.options.ion', 'javascript.options.baselinejit',
   'javascript.options.native_regexp', 'svg.disabled', 'media.webaudio.enabled', 'media.mp3.enabled', 'gfx.font_rendering.graphite.enabled',
   'dom.security.https_only_mode', 'network.proxy.type', 'network.proxy.socks_remote_dns', 'network.proxy.socks_port', 'network.dns.disabled',
   'privacy.resistFingerprinting', 'extensions.torlauncher.start_tor', 'permissions.default.camera', 'permissions.default.microphone',
@@ -24,6 +27,7 @@ export const AUTOMATION_PREFS = (downloadDir) => ({
   'browser.download.always_ask_before_handling_new_types': false, 'browser.helperApps.neverAsk.saveToDisk': 'application/json,application/octet-stream,text/plain',
   'network.proxy.socks_port': '<observer port>', 'TOR_* env': 'TOR_PROVIDER=none TOR_SKIP_LAUNCH=1 TOR_SOCKS_HOST=127.0.0.1 TOR_SOCKS_PORT=<observer port>',
   'geckodriver': '--allow-system-access / -remote-allow-system-access (read prefs in chrome context only)', 'display': 'xvfb-run (virtual display)',
+  'geckodriver/Marionette automation prefs': 'geckodriver default prefs in user.js and Marionette recommended prefs at start (remote.prefs.recommended=true), e.g. dom.disable_open_during_load=false, security.fileuri.strict_origin_policy=false, dom.input_events.security.minNumTicks=0, extensions.autoDisableScopes=0; full list per level in prefsDifferingFromTorBrowserDefaults',
 });
 
 export async function freePort() {
@@ -58,7 +62,8 @@ export async function launchTorBrowser({ install, level, socksPort, runDir, labe
   fs.appendFileSync(path.join(profile, 'user.js'), userJs);
   const stracePath = path.join(work, 'strace.txt'); const gdLog = path.join(work, 'geckodriver.log');
   const env = { ...process.env, TOR_PROVIDER: 'none', TOR_SKIP_LAUNCH: '1', TOR_SOCKS_HOST: '127.0.0.1', TOR_SOCKS_PORT: String(socksPort) };
-  const proc = spawn('strace', ['-f', '-qq', '-s', '0', '-e', 'trace=connect,sendto', '-o', stracePath, install.geckodriver,
+  // -s 0: no payload bytes; -v: do not abbreviate sendmmsg arrays (their msg_name holds the UDP destination).
+  const proc = spawn('strace', ['-f', '-qq', '-v', '-s', '0', '-e', 'trace=connect,sendto,sendmsg,sendmmsg', '-o', stracePath, install.geckodriver,
     '--port', String(gdPort), '--marionette-port', String(mPort), '--websocket-port', String(wsPort), '--binary', install.bin],
   { stdio: ['ignore', 'pipe', 'pipe'], env });
   const logFd = fs.openSync(gdLog, 'a'); proc.stdout.on('data', (d) => fs.writeSync(logFd, d)); proc.stderr.on('data', (d) => fs.writeSync(logFd, d));
@@ -74,14 +79,39 @@ export async function launchTorBrowser({ install, level, socksPort, runDir, labe
   };
   try {
     for (let i = 0; i < 50; i++) { try { await wd.status(); break; } catch { if (i === 49) throw new Error('geckodriver did not start'); await new Promise((r) => setTimeout(r, 200)); } }
-    await wd.newSession({ alwaysMatch: { browserName: 'firefox', acceptInsecureCerts: false, 'moz:firefoxOptions': {
+    const start = () => wd.newSession({ alwaysMatch: { browserName: 'firefox', acceptInsecureCerts: false, 'moz:firefoxOptions': {
       binary: install.bin, args: ['-profile', profile, '-remote-allow-system-access'],
       env: { TOR_SKIP_LAUNCH: '1', TOR_SOCKS_HOST: '127.0.0.1', TOR_SOCKS_PORT: String(socksPort), TOR_CONTROL_PORT: String(ctlPort) } } } });
+    await start();
+    // Tor Browser applies a level that differs from the profile's startup values only after a restart: the first start
+    // writes the controlled prefs, marks the session custom and asks for a restart (SecurityLevel.sys.mjs requireRestart).
+    // Restart once with the same profile, as a user would, so the tested session starts clean (security_custom=false).
+    let restartedToApplyLevel = false;
+    if (level && (await readPrefs(wd, ['browser.security_level.security_custom']))['browser.security_level.security_custom'] === true) {
+      await wd.deleteSession(); // graceful quit: prefs.js is written before geckodriver answers
+      await start(); restartedToApplyLevel = true;
+    }
     const version = await readVersion(wd);
     const prefs = await readPrefs(wd);
+    const prefDelta = await readPrefDelta(wd, path.join(profile, 'user.js'));
     await wd.setContext('content');
-    return { wd, prefs, version, stracePath, work, ports, downloadDir, allowedPorts: new Set([gdPort, mPort, wsPort, ctlPort, socksPort, ...extraAllowedPorts]), close };
+    return { wd, prefs, prefDelta, restartedToApplyLevel, version, stracePath, work, ports, downloadDir, allowedPorts: new Set([gdPort, mPort, wsPort, ctlPort, socksPort, ...extraAllowedPorts]), close };
   } catch (e) { await close(); throw e; }
+}
+
+/**
+ * Disclosure of automation side effects: the user.js geckodriver + the harness wrote (names only; the pristine Tor Browser
+ * profile.default has no user.js or prefs.js) and every pref that has a user value at start, with its Tor Browser default.
+ */
+async function readPrefDelta(wd, userJsPath) {
+  const userJs = fs.existsSync(userJsPath) ? [...fs.readFileSync(userJsPath, 'utf8').matchAll(/user_pref\("([^"]+)"/g)].map((m) => m[1]).sort() : null;
+  await wd.setContext('chrome');
+  try {
+    const runtimeUserValued = await wd.execute(`const P=Services.prefs; const D=P.getDefaultBranch('');
+      const g=(b,n)=>{try{const t=b.getPrefType(n);return t==b.PREF_INT?b.getIntPref(n):t==b.PREF_BOOL?b.getBoolPref(n):t==b.PREF_STRING?b.getStringPref(n).slice(0,120):null}catch(e){return null}};
+      return P.getChildList('').filter(n=>P.prefHasUserValue(n)).sort().map(n=>({name:n,value:g(P,n),torBrowserDefault:g(D,n)}))`);
+    return { note: 'user.js = harness prefs + geckodriver defaults; runtimeUserValued also includes Marionette recommended prefs and Tor Browser first-run bookkeeping', userJsPrefNames: userJs, runtimeUserValued };
+  } finally { await wd.setContext('content'); }
 }
 
 async function readVersion(wd) {

@@ -12,11 +12,21 @@ observer as its SOCKS proxy. The observer records every CONNECT (host, port, and
 its first-party isolation key), routes exactly one synthetic `.onion:80` name to a local static file server and refuses
 everything else with reply `0x02`. The synthetic onion name has a valid v3 checksum but no service behind it.
 
-No security setting of Tor Browser is weakened. The only pref set for the security level is
-`browser.security_level.security_slider` (4 Standard, 2 Safer, 1 Safest), the documented level setting. After start every
-relevant pref is read back (chrome context) into the report; if the level does not take effect the level is reported
-BLOCKED and nothing dependent is forced. Download-directory prefs, the SOCKS port and xvfb are listed in the report as
-`environmentAutomation`.
+The harness does not touch Tor Browser's proxy, isolation, fingerprinting, JavaScript or NoScript settings. The only pref it
+sets for the security level is `browser.security_level.security_slider` (4 Standard, 2 Safer, 1 Safest), the documented
+level setting. Tor Browser applies a level that differs from the profile's startup values only after a restart (until then
+it marks the session `security_custom=true`), so for Safer and Safest the harness quits and restarts the browser once on the
+same profile, as a user would after the restart prompt. After start every relevant pref is read back (chrome context) into the
+report; if the slider does not match or `browser.security_level.security_custom` is not `false`, the level is reported BLOCKED
+and nothing dependent is forced. Download-directory prefs, the SOCKS port and xvfb are
+listed in the report as `environmentAutomation`.
+
+WebDriver automation itself is not pref-neutral: geckodriver writes its default prefs into `user.js` and Marionette applies
+its recommended automation prefs at start (`remote.prefs.recommended`). Some are security-relevant, for example
+`dom.disable_open_during_load=false` (popup blocker off), `security.fileuri.strict_origin_policy=false`,
+`dom.input_events.security.minNumTicks=0`, `security.notification_enable_delay=0`, `dom.permissions.testing.enabled=true`
+and `extensions.autoDisableScopes=0`. Every pref that differs from the Tor Browser default at start is recorded per level in
+`report.json` (`prefsDifferingFromTorBrowserDefaults`).
 
 ## Prerequisites (user supplied)
 
@@ -51,10 +61,13 @@ findings, controls) and `summary.md`. Temporary profiles are deleted; processes 
 
 - SOCKS records with isolation key `<onion>:0` are **app** traffic: any destination other than the onion origin on port 80 is a
   FAIL. Records with `--unknown--:0` are **browser-internal** (for example the OnionAlias list fetch from securedrop.org:443);
-  they are listed as environment observations, not app findings.
-- geckodriver runs under `strace -f -e trace=connect,sendto`. Every AF_INET/AF_INET6 destination that is not loopback on an
-  expected port (observer, static server, geckodriver, marionette, websocket, dummy Tor control port) is a *direct-connection*
-  finding, any port 53 is a *DNS* finding. AF_UNIX is ignored.
+  they are listed as environment observations, not app findings. Any other key (another first party, for example after an
+  app-initiated navigation or popup, or no key) fails closed and is listed as `otherIsolationKeyConnections`.
+- geckodriver runs under `strace -f -v -s 0 -e trace=connect,sendto,sendmsg,sendmmsg` (no payload bytes). Every
+  AF_INET/AF_INET6 destination that is not loopback on an expected port (observer, geckodriver, marionette, websocket, dummy
+  Tor control port; not the static server, which only the observer reaches) is a *direct-connection* finding, any port 53 is
+  a *DNS* finding. AF_UNIX is ignored, so name resolution through nscd or systemd-resolved over a UNIX socket is not seen
+  (the raw `strace.txt` shows glibc's nscd socket attempt and whether it failed); `io_uring` sends are not traced.
 - Controls (never counted as a qualification pass): a proxied navigation is not flagged; a **mutation** run with
   `network.proxy.type=0` (and one with DNS enabled) in a separate control-only profile must be flagged; a synthetic page with a
   restrictive CSP proves the CSP console reader sees violations.

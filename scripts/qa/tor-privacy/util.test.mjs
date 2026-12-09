@@ -11,5 +11,8 @@ test('classifySocks separates app, browser-internal and other isolation keys', (
   assert.equal(appViolation({ isolationKey: `${o}:0`, host: 'x.example', port: 443 }, o), true);
   assert.equal(appViolation({ isolationKey: `${o}:0`, host: o, port: 80 }, o), false);
   assert.equal(appViolation({ isolationKey: '--unknown--:0', host: 'securedrop.org', port: 443 }, o), false);
+  // another first party (e.g. an app-initiated navigation away) or a missing key fails closed
+  assert.equal(appViolation({ isolationKey: 'elsewhere.example:0', host: 'elsewhere.example', port: 443 }, o), true);
+  assert.equal(appViolation({ isolationKey: '', host: o, port: 80 }, o), true);
 });
 test('redact removes secrets everywhere', () => assert.equal(redact('a SECRET b SECRET', ['SECRET']), 'a [redacted] b [redacted]'));

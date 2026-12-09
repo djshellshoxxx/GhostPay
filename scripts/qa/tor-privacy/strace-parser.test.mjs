@@ -23,6 +23,16 @@ test('classifyDestinations: allowed loopback ports pass; direct, DNS and unliste
   assert.equal(allowed, 2);
   assert.deepEqual(findings.map((f) => `${f.kind} ${f.ip}:${f.port}`), ['direct-connection 203.0.113.7:443', 'dns fd00::1:53', 'dns 127.0.0.53:53', 'loopback-unlisted 127.0.0.1:40000']);
 });
+test('parseStrace sees unconnected UDP sends via sendmsg and every entry of sendmmsg (real strace 6.8 -v -s 0 lines)', () => {
+  const lines = [
+    '10713 sendmsg(3, {msg_name={sa_family=AF_INET, sin_port=htons(53), sin_addr=inet_addr("203.0.113.7")}, msg_namelen=16, msg_iov=[...], msg_iovlen=1, msg_controllen=0, msg_flags=0}, 0) = 1',
+    '11273 sendmmsg(3, [{msg_hdr={msg_name={sa_family=AF_INET, sin_port=htons(53), sin_addr=inet_addr("203.0.113.7")}, msg_namelen=16, msg_iov=[{iov_base=""..., iov_len=1}], msg_iovlen=1, msg_controllen=0, msg_flags=0}, msg_len=1}, {msg_hdr={msg_name={sa_family=AF_INET, sin_port=htons(443), sin_addr=inet_addr("203.0.113.9")}, msg_namelen=16, msg_iov=[{iov_base=""..., iov_len=1}], msg_iovlen=1, msg_controllen=0, msg_flags=0}, msg_len=1}], 2, 0) = 2',
+    '12 sendmsg(4, {msg_name=NULL, msg_namelen=0, msg_iov=[...], msg_iovlen=1, msg_controllen=0, msg_flags=0}, MSG_NOSIGNAL) = 9',
+  ].join('\n');
+  const d = parseStrace(lines);
+  assert.deepEqual(d.map((x) => `${x.syscall} ${x.ip}:${x.port}`), ['sendmsg 203.0.113.7:53', 'sendmmsg 203.0.113.7:53', 'sendmmsg 203.0.113.9:443']);
+  assert.deepEqual(classifyDestinations(d, new Set()).findings.map((f) => `${f.kind} ${f.ip}:${f.port}`), ['dns 203.0.113.7:53', 'dns 203.0.113.7:53', 'direct-connection 203.0.113.9:443']);
+});
 test('classifyDestinations de-duplicates and reports nothing for a clean trace', () => {
   const line = '1 connect(1, {sa_family=AF_INET, sin_port=htons(8), sin_addr=inet_addr("8.8.8.8")}, 16) = 0\n';
   assert.equal(classifyDestinations(parseStrace(line.repeat(5)), new Set()).findings.length, 1);
