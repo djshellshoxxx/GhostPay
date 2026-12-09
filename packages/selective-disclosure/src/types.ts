@@ -199,7 +199,7 @@ export type DisclosedValues =
       readonly statement: 'ghostpay.sd.invoice-fields';
       readonly issuerPublicKey: HexString;
       readonly holderPublicKey: HexString;
-      readonly invoiceDigest: HexString;
+      readonly invoiceCommitment: HexString;
       readonly fields: readonly { readonly path: string; readonly value: FieldValue }[];
     }
   | { readonly statement: 'ghostpay.sd.key-possession'; readonly address: HexString };

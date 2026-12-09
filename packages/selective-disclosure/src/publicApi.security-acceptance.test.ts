@@ -149,7 +149,7 @@ describe('P12 public API acceptance: typed evidence and alternative presentation
       statement: S2,
       issuerPublicKey: pubHex(7),
       holderPublicKey: pubHex(9),
-      invoiceDigest: `0x${bytesToHex(invoiceDigest(issued.invoice))}`,
+      invoiceCommitment: issued.attestation.payload.invoiceCommitment,
       fields: [{ path: 'feePolicy', value: issued.invoice.feePolicy }, { path: 'token', value: issued.invoice.token }],
     });
     expect(invoicePresentation).not.toContain(issued.invoice.memo);
@@ -185,7 +185,9 @@ describe('P12 public API acceptance: typed evidence and alternative presentation
   it('refuses openings transplanted between fresh issuances of the same invoice, issuer and holder', async () => {
     const first = issueInvoice();
     const second = issueInvoice();
-    expect(first.attestation.payload.invoiceDigest).toBe(second.attestation.payload.invoiceDigest);
+    expect(first.invoiceOpening.invoiceDigest).toBe(`0x${bytesToHex(invoiceDigest(first.invoice))}`);
+    expect(second.invoiceOpening.invoiceDigest).toBe(first.invoiceOpening.invoiceDigest);
+    expect(first.attestation.payload.invoiceCommitment).not.toBe(second.attestation.payload.invoiceCommitment);
     const firstText = present(first, ['memo']);
     const secondText = present(second, ['memo']);
     const firstEnvelope = JSON.parse(firstText) as { body: { disclosures: unknown[]; holderSignature: string } };

@@ -185,7 +185,15 @@ disclosed (path, value) pairs open commitments in that set; holder key H present
 - **Issuer rule (normative).** The issuer computes every digest itself from validated leaves, one leaf per path
   (duplicate paths: BAD_INPUT), and never signs caller-supplied digests.
 - `fieldDigest = sha256(utf8("GhostPay/sd/invoice-fields/field/v1\0") || salt32 || utf8(canonicalize([path, value])))`.
-- Attestation payload: `{ statement, version, issuerPublicKey, holderPublicKey, invoiceDigest, fieldDigests, issuedAt, expiresAt }`
+- `invoiceCommitment = sha256(utf8("GhostPay/sd/invoice-fields/invoice/v1\0") || invoiceSalt32 || invoiceDigest32)`, where
+  `invoiceDigest` is the `@ghostpay/invoice-schema` signing digest and `invoiceSalt` is a fresh CSPRNG value per
+  attestation. The issuer returns `invoiceOpening = { salt, invoiceDigest }` to the holder with the field openings;
+  it is never part of a presentation. `checkInvoiceCommitment(commitment, opening)` lets a holder who chooses to
+  reveal the opening out of band prove which invoice the attestation covers. The raw digest is not signed into the
+  payload (P12F-004): it is an unsalted hash of the whole invoice, so a verifier who learns every other field could
+  enumerate a hidden low-entropy field (e.g. `tax.rateBps`, ≤ 10,001 candidates) against it, and anyone holding the
+  invoice could link every presentation to it.
+- Attestation payload: `{ statement, version, issuerPublicKey, holderPublicKey, invoiceCommitment, fieldDigests, issuedAt, expiresAt }`
   with `fieldDigests` sorted ascending, unique, 1..128 entries, padded with random decoys to a multiple of 8. The issuer rejects (RNG_FAILURE) any repeated salt, and any
   decoy equal to a salt, a field digest or another decoy.
   Issuer signature over `keccak256(utf8("GhostPay/sd/invoice-fields/attestation/v1\0") || utf8(canonicalize(payload)))`.
@@ -201,8 +209,9 @@ disclosed (path, value) pairs open commitments in that set; holder key H present
 - Established: `issuer-attested-fields`, `holder-presentation-binding`, `audience-challenge-binding`.
 - Not established: invoice paid, invoice unexpired or valid under `invoice-schema` rules, issuer real-world identity
   (only possession of the pinned key), values of undisclosed fields, absence of other fields.
-- Disclosed: disclosed paths/values, total commitment count (rounded to 8), `invoiceDigest`, issuer and holder keys.
-  The issuer signature, `invoiceDigest` and holder key make all presentations of one attestation linkable.
+- Disclosed: disclosed paths/values, total commitment count (rounded to 8), `invoiceCommitment`, issuer and holder keys.
+  The issuer signature, `invoiceCommitment` and holder key make all presentations of one attestation linkable. Separate
+  attestations of the same invoice carry different commitments, so they are not linkable by the invoice alone.
 - Read-only adapter: `invoiceFieldLeaves(invoice)` flattens a validated `@ghostpay/invoice-schema` `Invoice`.
 
 ### S3 `ghostpay.sd.key-possession` v1 — method `signature`
@@ -236,7 +245,7 @@ observer (only if the caller transmits envelopes; this package performs no I/O),
 | Signature malleability | low-s, canonical r/s/v (v in {27,28}), canonical field paths and NFC/control-free strings | — |
 | Information leakage via errors | fixed reason codes, no echo, no logging | Timing is not constant-time on verify (public data only) |
 | Witness leakage on prove | secrets accepted only as `SecretBox` (section 7), temporaries zeroized best effort, no logging | JS cannot guarantee memory erasure; `bigint` scalars cannot be wiped |
-| Linkability | documented in each statement | Disclosed M, invoiceDigest, holder key, tx hash correlate |
+| Linkability | documented in each statement | Disclosed M, invoiceCommitment, holder key, tx hash correlate |
 | Signing-oracle confusion | EIP-191 prefix + statement header; raw digests domain-separated | A wallet user can still be phished into signing a GhostPay statement |
 
 ## 5. Resource bounds

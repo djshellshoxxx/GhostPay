@@ -22,5 +22,6 @@ export {
   invoiceFieldLeaves,
   createInvoiceFieldAttestation,
   presentInvoiceFields,
+  checkInvoiceCommitment,
 } from './statements/invoiceFields.js';
 export { keyPossessionStatement, createKeyPossession } from './statements/keyPossession.js';

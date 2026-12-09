@@ -79,6 +79,14 @@ the address through `normalizeStealthAddress` explicitly (was lowercase only by 
 missing backfill of existing `apps/web` per-payment exports, and permanent reservations are documented as app-side
 residuals in DESIGN section 7 (open, block mounting).
 
+### R-D3: GP-P12-FINAL finding P12F-004 (S2 unsalted invoice digest)
+
+| # | Sev | Finding | Resolution + regression |
+|---|---|---|---|
+| P12F-004 | low | The S2 payload signed the raw `invoice-schema` digest, an unsalted hash of the whole invoice. A verifier shown every field but one low-entropy leaf (e.g. `tax.rateBps`) could enumerate it against the digest; anyone holding the invoice could link every presentation to it | Payload carries a salted `invoiceCommitment` instead; the holder keeps `invoiceOpening` and can check it with `checkInvoiceCommitment`. Tests: `invoiceFields.test.ts` "invoice commitment (P12F-004)" (digest absent with all-but-one disclosed, two issuances unlinkable, malformed openings rejected) |
+
+Reported by another review session as a reproducible finding; the fix is this package's. Not an audit.
+
 ## Not done
 
 - Human or professional cryptographic audit.
