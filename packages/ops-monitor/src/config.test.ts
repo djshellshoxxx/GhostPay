@@ -79,9 +79,13 @@ describe('parseOpsConfig', () => {
       base({ release: { mirrors: ['https://169.254.169.254'], sha256sumsFile: '/s', files: ['a'] } }),
       base({ release: { mirrors: ['https://127.0.0.1'], sha256sumsFile: '/s', files: ['a'] } }),
       base({ release: { mirrors: ['https://pay.example.org?q=1'], sha256sumsFile: '/s', files: ['a'] } }),
+      base({ release: { mirrors: ['https://localhost../'], sha256sumsFile: '/s', files: ['a'] } }),
+      base({ release: { mirrors: ['https://metadata.google.internal../'], sha256sumsFile: '/s', files: ['a'] } }),
+      base({ release: { mirrors: ['https://[::127.0.0.1]'], sha256sumsFile: '/s', files: ['a'] } }),
       base({ release: { mirrors: ['https://pay.example.org', 'https://pay.example.org'], sha256sumsFile: '/s', files: ['a'] } }),
       base({ release: { mirrors: ['https://pay.example.org'], sha256sumsFile: '/s', files: ['/etc/passwd'] } }),
       base({ release: { mirrors: ['https://pay.example.org'], sha256sumsFile: '/s', files: ['a\\b'] } }),
+      base({ release: { mirrors: ['https://pay.example.org'], sha256sumsFile: '/s', files: ['%2e%2e/secret'] } }),
       base({ output: { stateFile: '/tmp/st\x00.json' } }),
       base({ relayer: { chainId: 84532, address: ADDR, balanceFloorWei: '1', maxNonceGap: 1, dailyUnreimbursedCapWei: '1', metricsTokenEnv: 'TOK' } }),
     ];

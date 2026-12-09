@@ -170,5 +170,30 @@ describe('privacy: subjects are configured addresses or URLs only', () => {
     expect(() => validateFetchUrl('http://[::1', 'testUrl')).toThrow();
     expect(hasUnsafeCredentialsOrInvalidUrl('http://[::1')).toBe(true);
   });
+
+  it('rejects IPv4-compat, SIIT, and reserved IPv6 CIDRs in isPublicIp and redacts password-only credentials in sanitizeMonitorText', async () => {
+    const { isPublicIp, sanitizeMonitorText, validateFetchUrl } = await import('./url.js');
+    for (const badIp of [
+      '::7f00:1',
+      '::127.0.0.1',
+      '::169.254.169.254',
+      '::ffff:0:127.0.0.1',
+      '::ffff:127.0.0.1',
+      '::ffff:8.8.8.8',
+      '2001:10::1',
+      '2001:2::1',
+      '3fff::1',
+      '5f00::1',
+    ]) {
+      expect(isPublicIp(badIp), badIp).toBe(false);
+    }
+    expect(isPublicIp('2606:4700:4700::1111')).toBe(true);
+    expect(() => validateFetchUrl('http://localhost../metrics', 'm')).toThrow();
+    expect(() => validateFetchUrl('https://metadata.google.internal../metrics', 'm')).toThrow();
+
+    expect(sanitizeMonitorText('boom https://:secret@example.com/path')).toBe('boom https://[REDACTED]@example.com/path');
+    expect(sanitizeMonitorText('boom wss://:tok@example.com/ws')).toBe('boom wss://[REDACTED]@example.com/ws');
+    expect(sanitizeMonitorText('boom https://u:p@example.com/a')).toBe('boom https://[REDACTED]@example.com/a');
+  });
 });
 

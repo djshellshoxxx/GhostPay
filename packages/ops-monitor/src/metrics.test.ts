@@ -155,5 +155,9 @@ describe('parsePrometheusText', () => {
     ]) {
       expect(() => parsePrometheusText(bad)).toThrow(MonitorError);
     }
+
+    const padded = `${' '.repeat(1000)}m_trim 42${'\t'.repeat(1000)}\n`;
+    const parsedPadded = parsePrometheusText(padded);
+    expect(parsedPadded.samples[0]?.numericValue).toBe(42);
   });
 });

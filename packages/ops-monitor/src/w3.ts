@@ -1,7 +1,7 @@
 import { requireConfig } from './errors.js';
 import { fetchBytes, sha256Hex } from './fetcher.js';
 import type { Finding, Probe } from './types.js';
-import { hasUnsafeCredentialsOrInvalidUrl } from './url.js';
+import { hasUnsafeMirrorUrl } from './url.js';
 import { errTag, mk } from './util.js';
 
 const MAX_SHA256SUMS_BYTES = 2 * 1024 * 1024;
@@ -9,7 +9,7 @@ const CONTROL_CHARS = /[\x00-\x1f\x7f]/; // eslint-disable-line no-control-regex
 
 function isSafeRelativeFilePath(path: string): boolean {
   if (path === '' || path.length > 512 || CONTROL_CHARS.test(path)) return false;
-  if (path.startsWith('/') || path.includes('\\') || path.includes('?') || path.includes('#')) return false;
+  if (path.startsWith('/') || path.includes('\\') || path.includes('?') || path.includes('#') || path.includes('%')) return false;
   const segments = path.split('/');
   return !segments.some((seg) => seg === '' || seg === '.' || seg === '..');
 }
@@ -70,8 +70,8 @@ export const w3Probe: Probe = {
     }
     const out: Finding[] = [];
     for (const mirror of rel.mirrors) {
-      if (hasUnsafeCredentialsOrInvalidUrl(mirror)) {
-        out.push(mk('W3', 'warn', 'monitor', 'mirror URL is invalid or contains credentials'));
+      if (hasUnsafeMirrorUrl(mirror)) {
+        out.push(mk('W3', 'warn', 'monitor', 'mirror URL is invalid or unsafe'));
         continue;
       }
       let bad = 0;

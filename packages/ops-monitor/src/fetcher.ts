@@ -28,10 +28,14 @@ export async function defaultFetch(
     ...(headers === undefined ? {} : { headers }),
     signal: AbortSignal.timeout(10_000),
   });
+  if (!r.ok) {
+    try { void r.body?.cancel().catch(() => undefined); } catch { /* Best-effort body cleanup on HTTP error. */ }
+  }
   return {
     ok: r.ok,
     status: r.status,
     async arrayBuffer(): Promise<ArrayBuffer> {
+      if (!r.ok) throw new MonitorError('FETCH_FAILED', 'http status');
       const declared = r.headers.get('content-length');
       if (declared !== null && /^[0-9]+$/.test(declared) && Number(declared) > cap) {
         // Refuse before reading, but also stop a body the caller will never consume.
@@ -75,10 +79,12 @@ export async function fetchBytes(rel: ReleaseConfig, base: string, path: string)
   // An injected fetch is operator-controlled; the built-in network client must
   // apply this cap before allocating the complete untrusted response.
   const f: FetchLike = rel.fetch ?? ((target) => defaultFetch(target, max));
-  // Scan only the suffix; an unanchored /+ followed by $ retries long internal slash runs.
+  // Scan only the edges; an unanchored /+ regex retries long internal slash runs.
   let baseEnd = base.length;
   while (baseEnd > 0 && base[baseEnd - 1] === '/') baseEnd -= 1;
-  const url = `${base.slice(0, baseEnd)}/${path.replace(/^\/+/, '')}`;
+  let pathStart = 0;
+  while (pathStart < path.length && path[pathStart] === '/') pathStart += 1;
+  const url = `${base.slice(0, baseEnd)}/${path.slice(pathStart)}`;
   let buf: ArrayBuffer;
   try {
     const res = await f(url);

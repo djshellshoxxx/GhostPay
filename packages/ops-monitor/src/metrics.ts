@@ -186,7 +186,11 @@ export function parsePrometheusText(text: string): ParsedPrometheus {
 
   for (const rawLine of lines) {
     if (rawLine.length > MAX_METRICS_LINE_LEN) failMetrics('metrics line too long');
-    const line = rawLine.replace(/^[ \t]+|[ \t]+$/g, '');
+    let lineStart = 0;
+    while (lineStart < rawLine.length && (rawLine[lineStart] === ' ' || rawLine[lineStart] === '\t')) lineStart += 1;
+    let lineEnd = rawLine.length;
+    while (lineEnd > lineStart && (rawLine[lineEnd - 1] === ' ' || rawLine[lineEnd - 1] === '\t')) lineEnd -= 1;
+    const line = rawLine.slice(lineStart, lineEnd);
     if (line === '') continue;
 
     if (line.startsWith('#')) {

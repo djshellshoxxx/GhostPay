@@ -101,7 +101,7 @@ function envName(v: unknown, path: string): string {
 }
 
 function isRelativeReleaseFile(s: string): boolean {
-  if (s.startsWith('/') || s.includes('\\') || s.includes('?') || s.includes('#')) return false;
+  if (s.startsWith('/') || s.includes('\\') || s.includes('?') || s.includes('#') || s.includes('%')) return false;
   return !s.split('/').some((seg) => seg === '' || seg === '.' || seg === '..');
 }
 

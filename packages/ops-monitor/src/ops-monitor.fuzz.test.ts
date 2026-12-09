@@ -224,7 +224,7 @@ describe('@ghostpay/ops-monitor seeded 10,000-case fuzz suite', () => {
     );
   });
 
-  it('class 3 (2,000 runs, seed 202612093): parseOpsConfig, parseArgs, and stateFile/CLI validation', async () => {
+  it('class 3a (1,500 runs, seed 202612093): parseOpsConfig and parseArgs validation invariants', () => {
     const validBase = () => ({
       chains: [{ chainId: 84532, rpcUrlEnvs: ['RPC_A', 'RPC_B'], manifestFile: '/m/84532.json', tokens: [A.pToken] }],
       release: { mirrors: ['https://pay.example.org'], sha256sumsFile: '/SHA256SUMS', files: ['index.html'] },
@@ -236,14 +236,19 @@ describe('@ghostpay/ops-monitor seeded 10,000-case fuzz suite', () => {
     const badMirror = fc.constantFrom(
       'http://pay.example.org',
       'https://u:p@pay.example.org',
+      'https://:p@pay.example.org',
       'https://169.254.169.254',
       'https://127.0.0.1',
       'https://[::ffff:127.0.0.1]',
+      'https://[::127.0.0.1]',
+      'https://[::ffff:0:127.0.0.1]',
+      'https://localhost../',
+      'https://metadata.google.internal../',
       'https://pay.example.org?q=1',
       'https://internal.corp',
       'not-a-url',
     );
-    const badFile = fc.constantFrom('../etc/passwd', '/abs', 'a\\b', 'a?b', 'a#b', 'a\x00b', '');
+    const badFile = fc.constantFrom('../etc/passwd', '%2e%2e/etc/passwd', '/abs', 'a\\b', 'a?b', 'a#b', 'a\x00b', '');
 
     fc.assert(
       fc.property(
@@ -290,8 +295,9 @@ describe('@ghostpay/ops-monitor seeded 10,000-case fuzz suite', () => {
       ),
       { seed: SEED_BASE + 3, numRuns: 1500 },
     );
+  });
 
-    // 500 seeded stateFile CLI fuzz runs
+  it('class 3b (500 runs, seed 202612120): runCli stateFile persistence and prototype isolation', async () => {
     const stateNoise = fc.oneof(
       fc.string({ maxLength: 160 }),
       fc.constant('{"__proto__":1e20,"constructor":9999999999999}'),
@@ -303,7 +309,7 @@ describe('@ghostpay/ops-monitor seeded 10,000-case fuzz suite', () => {
         const files = new Map<string, string>([
           ['/m/84532.json', SIGNED_MANIFEST],
           ['/cfg.json', JSON.stringify({
-            chains: [{ chainId: 84532, rpcUrlEnvs: ['RPC_A', 'RPC_B'], manifestFile: '/m/84532.json' }],
+            chains: [{ chainId: 84532, rpcUrlEnvs: ['RPC_A'], manifestFile: '/m/84532.json' }],
             output: { webhookUrlEnv: 'HOOK', stateFile: '/st.json', dedupeMinutes: 60 },
           })],
           ['/st.json', stText],
@@ -326,7 +332,6 @@ describe('@ghostpay/ops-monitor seeded 10,000-case fuzz suite', () => {
         };
         const code = await runCli(['--config', '/cfg.json'], {
           RPC_A: 'https://rpc-a.example/k1',
-          RPC_B: 'https://rpc-b.example/k2',
           HOOK: 'https://hooks.example/alert',
         }, deps);
         expect([0, 1, 2, 3]).toContain(code);

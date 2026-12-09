@@ -1,4 +1,5 @@
-import { readFile, rename, unlink, writeFile } from 'node:fs/promises';
+import { randomBytes } from 'node:crypto';
+import { readFile, rename, stat, unlink, writeFile } from 'node:fs/promises';
 import {
   createClient,
   findChain,
@@ -28,6 +29,7 @@ import { createW6Probe } from './w6.js';
 export type ExitCode = 0 | 1 | 2 | 3;
 
 const MAX_CONFIG_BYTES = 256 * 1024;
+const MAX_MANIFEST_BYTES = 1024 * 1024;
 const MAX_SUMS_BYTES = 2 * 1024 * 1024;
 const MAX_STATE_BYTES = 1024 * 1024;
 const METRICS_TOKEN_SHAPE = /^[A-Za-z0-9._~+/=-]{1,512}$/;
@@ -35,7 +37,7 @@ const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
 /** Seams for tests; defaults use the real file system, network and clock. */
 export interface CliDeps {
-  readonly readText: (path: string) => Promise<string>;
+  readonly readText: (path: string, maxBytes?: number) => Promise<string>;
   readonly writeAtomic: (path: string, text: string) => Promise<void>;
   /** Compressed secp256k1 public keys, configured by GHOSTPAY_RELEASE_PUBKEYS. */
   readonly releaseKeys?: readonly string[] | undefined;
@@ -52,11 +54,17 @@ export interface CliDeps {
 
 /** @internal Real file system, network and clock; exported for tests. */
 export const defaultDeps: CliDeps = {
-  readText: (p) => readFile(p, 'utf8'),
+  readText: async (p, maxBytes = MAX_SUMS_BYTES) => {
+    const info = await stat(p);
+    if (!info.isFile() || info.size > maxBytes) {
+      throw new MonitorError('INVALID_CONFIG', 'file exceeds maximum size');
+    }
+    return readFile(p, 'utf8');
+  },
   writeAtomic: async (p, text) => {
-    const tmp = `${p}.${String(process.pid)}.tmp`;
+    const tmp = `${p}.${String(process.pid)}.${randomBytes(6).toString('hex')}.tmp`;
     try {
-      await writeFile(tmp, text, { mode: 0o600 });
+      await writeFile(tmp, text, { mode: 0o600, flag: 'wx' });
       await rename(tmp, p);
     } catch (e) {
       await unlink(tmp).catch(() => undefined);
@@ -70,6 +78,7 @@ export const defaultDeps: CliDeps = {
   },
   postJson: async (url, body) => {
     const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body, redirect: 'error', signal: AbortSignal.timeout(10_000) });
+    try { void r.body?.cancel().catch(() => undefined); } catch { /* Best-effort body cleanup. */ }
     return r.ok;
   },
   fetchMetrics: async (url, bearerToken) => {
@@ -124,7 +133,7 @@ async function buildContext(cfg: OpsConfig, env: Env, d: CliDeps): Promise<{ ctx
   const manifests: DeploymentManifest[] = [];
   const manifestCopies: Record<number, string> = {};
   for (const c of cfg.chains) {
-    const text = await d.readText(c.manifestFile);
+    const text = readBoundedText(await d.readText(c.manifestFile, MAX_MANIFEST_BYTES), MAX_MANIFEST_BYTES, 'manifest');
     // Authenticate the structured manifest before trusting it; no configured key always fails closed.
     // The on-chain read-back is the W1 probe, which pages on any mismatch.
     try {
@@ -149,7 +158,7 @@ async function buildContext(cfg: OpsConfig, env: Env, d: CliDeps): Promise<{ ctx
   }
   let release: MonitorContext['release'];
   if (cfg.release !== undefined) {
-    const sha256sums = readBoundedText(await d.readText(cfg.release.sha256sumsFile), MAX_SUMS_BYTES, 'sha256sumsFile');
+    const sha256sums = readBoundedText(await d.readText(cfg.release.sha256sumsFile, MAX_SUMS_BYTES), MAX_SUMS_BYTES, 'sha256sumsFile');
     release = { mirrors: cfg.release.mirrors, sha256sums, files: cfg.release.files, manifestCopies, ...(d.fetchFile === undefined ? {} : { fetch: d.fetchFile }) };
   }
   const ctx: MonitorContext = { rpcs, manifests, now: d.now(), ...(release === undefined ? {} : { release }) };
@@ -246,7 +255,7 @@ async function loadState(path: string | undefined, d: CliDeps): Promise<Map<stri
   const state = createDedupeState();
   if (path === undefined) return state;
   try {
-    const text = await d.readText(path);
+    const text = await d.readText(path, MAX_STATE_BYTES);
     if (typeof text !== 'string' || text.length > MAX_STATE_BYTES || Buffer.byteLength(text, 'utf8') > MAX_STATE_BYTES) {
       return state;
     }
@@ -304,7 +313,7 @@ export async function runCli(argv: readonly string[], env: Env, deps: Partial<Cl
   let findings: Finding[];
   let cfg: OpsConfig;
   try {
-    const rawConfig = readBoundedText(await d.readText(args.config), MAX_CONFIG_BYTES, 'config');
+    const rawConfig = readBoundedText(await d.readText(args.config, MAX_CONFIG_BYTES), MAX_CONFIG_BYTES, 'config');
     cfg = parseOpsConfig(JSON.parse(rawConfig) as unknown);
     const { ctx, probes } = await buildContext(cfg, env, d);
     findings = await runOnce(probes, ctx);

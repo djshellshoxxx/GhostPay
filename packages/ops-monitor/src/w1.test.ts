@@ -131,10 +131,28 @@ describe('W1', () => {
       expect(f).toHaveLength(1);
     });
 
-    it('refuses credentialed mirror URLs without leaking secrets in subject', async () => {
-      const f = await run({ ...rel(() => copy), mirrors: ['https://user:topsecret@m1.example'] });
+    it('refuses credentialed, query/fragment, private, and non-loopback http mirror URLs without fetching or leaking secrets', async () => {
+      let fetched = 0;
+      const guarded = (mirrors: string[]): ReleaseConfig => ({
+        ...rel(() => copy),
+        mirrors,
+        fetch: () => {
+          fetched += 1;
+          return Promise.resolve({ ok: true, status: 200, arrayBuffer: () => Promise.resolve(new ArrayBuffer(0)) });
+        },
+      });
+      const f = await run(guarded([
+        'https://user:topsecret@m1.example',
+        'https://:topsecret2@m1.example',
+        'https://m1.example?q=1',
+        'https://m1.example#frag',
+        'https://169.254.169.254',
+        'https://metadata.google.internal..',
+        'http://remote.example',
+      ]));
       const bad = f.filter((x) => x.severity === 'warn');
-      expect(bad.length).toBeGreaterThan(0);
+      expect(bad).toHaveLength(7);
+      expect(fetched).toBe(0);
       expect(JSON.stringify(f)).not.toContain('topsecret');
     });
   });

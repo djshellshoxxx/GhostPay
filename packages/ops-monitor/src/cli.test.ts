@@ -4,7 +4,7 @@ import { secp256k1 } from '@noble/curves/secp256k1.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { canonicalManifestJson, loadDeployment, manifestDigest, manifestSigningBytes, verifyTextManifestSignature, type ReleaseKey, type RpcClient } from '@ghostpay/chain-adapters';
 import { keccak256, toBytes } from 'viem';
-import { mkdtempSync, readFileSync, readdirSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -172,6 +172,18 @@ describe('runCli', () => {
       'https://127.0.0.1/hook',
       'https://[::ffff:127.0.0.1]/hook',
       'https://localhost/hook',
+      'https://localhost../hook',
+      'https://metadata.google.internal../hook',
+      'https://metadata.google.internal./hook',
+      'https://.example.com/hook',
+      'https://a..example.com/hook',
+      'https://[::127.0.0.1]/hook',
+      'https://[::169.254.169.254]/hook',
+      'https://[::ffff:0:127.0.0.1]/hook',
+      'https://[2001:10::1]/hook',
+      'https://[2001:2::1]/hook',
+      'https://[3fff::1]/hook',
+      'https://[5f00::1]/hook',
       'https://internal.corp/hook',
     ]) {
       const r = rig({ files });
@@ -384,18 +396,27 @@ describe('runCli', () => {
 });
 
 describe('default dependencies (real file system and network)', () => {
-  it('writes atomically with mode 600 and reads back, leaving no temp file', async () => {
+  it('writes atomically with mode 600 using a unique temp path and reads back, ignoring predictable .pid.tmp', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'gp-ops-'));
     const f = join(dir, 'x.prom');
+    const decoy = `${f}.${String(process.pid)}.tmp`;
+    writeFileSync(decoy, 'decoy');
     await defaultDeps.writeAtomic(f, 'one');
     await defaultDeps.writeAtomic(f, 'two');
     expect(await defaultDeps.readText(f)).toBe('two');
-    expect(readdirSync(dir)).toEqual(['x.prom']);
+    expect(readFileSync(decoy, 'utf8')).toBe('decoy');
+    expect(readdirSync(dir).sort()).toEqual(['x.prom', `x.prom.${String(process.pid)}.tmp`].sort());
     expect(readFileSync(f, 'utf8')).toBe('two');
     await expect(defaultDeps.readText(join(dir, 'missing'))).rejects.toThrow();
+
+    const bigManifest = join(dir, 'big.json');
+    writeFileSync(bigManifest, 'x'.repeat(1024 * 1024 + 1));
+    await expect(defaultDeps.readText(bigManifest, 1024 * 1024)).rejects.toMatchObject({ code: 'INVALID_CONFIG' });
+    const bigManifestRig = rig({ files: { '/m/84532.json': 'x'.repeat(1024 * 1024 + 1) } });
+    expect(await runCli(['--config', '/cfg.json'], ENV, bigManifestRig.deps)).toBe(3);
   });
 
-  it('posts JSON without following redirects and fetches metrics with bearer token and byte cap', async () => {
+  it('posts JSON without following redirects, cancels response body, and fetches metrics with bearer token and byte cap', async () => {
     const seen: string[] = [];
     const srv = createServer((req, res) => {
       let b = '';
@@ -417,6 +438,19 @@ describe('default dependencies (real file system and network)', () => {
     await expect(defaultDeps.postJson(`${base}/redirect`, '{}')).rejects.toThrow();
     expect(await defaultDeps.fetchMetrics?.(`${base}/metrics`, 'tok123')).toContain('relayer_breaker_state');
     await expect(defaultDeps.fetchMetrics?.(`${base}/metrics`, 'wrong')).rejects.toMatchObject({ code: 'FETCH_FAILED' });
+
+    const postCancelSpy = vi.fn(() => Promise.resolve());
+    const postMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+      ok: false,
+      status: 500,
+      body: { cancel: postCancelSpy },
+    } as unknown as Response);
+    try {
+      expect(await defaultDeps.postJson('https://hooks.example/x', '{}')).toBe(false);
+      expect(postCancelSpy).toHaveBeenCalledOnce();
+    } finally {
+      postMock.mockRestore();
+    }
 
     const invalidUtf8 = createServer((_req, res) => {
       res.writeHead(200).end(Buffer.from([0xff, 0xfe, 0xfd]));

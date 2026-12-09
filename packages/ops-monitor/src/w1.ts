@@ -2,7 +2,7 @@ import type { DeploymentManifest, RpcClient } from '@ghostpay/chain-adapters';
 import { keccak256 } from 'viem';
 import { fetchBytes, sha256Hex } from './fetcher.js';
 import type { Finding, MonitorContext, Probe } from './types.js';
-import { hasUnsafeCredentialsOrInvalidUrl } from './url.js';
+import { hasUnsafeMirrorUrl } from './url.js';
 import { clientsFor, errTag, ethCall, mk, selector, wordToAddress, wordToBigint } from './util.js';
 
 const HEX_CODE = /^0x(?:[0-9a-fA-F]{2})*$/;
@@ -82,8 +82,8 @@ async function checkMirrors(ctx: MonitorContext): Promise<Finding[]> {
   if (rel === undefined || copies === undefined) return [];
   const out: Finding[] = [];
   for (const mirror of rel.mirrors) {
-    if (hasUnsafeCredentialsOrInvalidUrl(mirror)) {
-      out.push(mk('W1', 'warn', 'monitor', 'mirror URL is invalid or contains credentials'));
+    if (hasUnsafeMirrorUrl(mirror)) {
+      out.push(mk('W1', 'warn', 'monitor', 'mirror URL is invalid or unsafe'));
       continue;
     }
     for (const m of ctx.manifests) {

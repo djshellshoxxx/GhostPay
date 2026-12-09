@@ -51,7 +51,12 @@ describe('release asset URL joining', () => {
 });
 
 describe('default release fetch streaming byte cap', () => {
-  function installStream(chunks: readonly Uint8Array[], contentLength?: string, onCancel?: () => void): { mockRestore(): void } {
+  function installStream(
+    chunks: readonly Uint8Array[],
+    contentLength?: string,
+    onCancel?: () => void,
+    resMeta: { readonly status?: number; readonly ok?: boolean } = {},
+  ): { mockRestore(): void } {
     let index = 0;
     const arrayBuffer = vi.fn(() => Promise.resolve(new ArrayBuffer(0)));
     const body = new ReadableStream<Uint8Array>({
@@ -66,7 +71,7 @@ describe('default release fetch streaming byte cap', () => {
       cancel() { onCancel?.(); },
     }, { highWaterMark: 0 });
     const headers = new Headers(contentLength === undefined ? undefined : { 'content-length': contentLength });
-    const response = { ok: true, status: 200, headers, body, arrayBuffer } as unknown as Response;
+    const response = { ok: resMeta.ok ?? true, status: resMeta.status ?? 200, headers, body, arrayBuffer } as unknown as Response;
     const mock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(response);
     return mock;
   }
@@ -190,6 +195,18 @@ describe('default release fetch streaming byte cap', () => {
       expect(new Uint8Array(await r.arrayBuffer())).toEqual(new Uint8Array([1, 2]));
     } finally {
       streamMock.mockRestore();
+    }
+  });
+
+  it('cancels response body on non-ok HTTP status in defaultFetch', async () => {
+    const canceled = vi.fn();
+    const mock = installStream([new Uint8Array(2)], undefined, canceled, { status: 404, ok: false });
+    try {
+      const r = await defaultFetch('https://mirror.example/missing', 1024);
+      expect(r.ok).toBe(false);
+      expect(canceled).toHaveBeenCalledOnce();
+    } finally {
+      mock.mockRestore();
     }
   });
 });
