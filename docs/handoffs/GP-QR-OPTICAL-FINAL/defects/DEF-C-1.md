@@ -1,6 +1,6 @@
 # DEF-C-1: `scanFromVideo` keeps polling forever after every camera track has ended
 
-- Source SHA: `1366f40c47fc4d61b10b6eb48916d1d34b628e5f` (origin/main), `packages/qr-exchange/src/camera.ts` (`packages/qr-exchange/src/camera.ts` is byte-identical on the lane checkpoint commit `091464b4`).
+- Source SHA: `1366f40c47fc4d61b10b6eb48916d1d34b628e5f` (origin/main), `packages/qr-exchange/src/camera.ts` (`git diff 1366f40c HEAD -- packages/qr-exchange/src/camera.ts` is empty at the lane HEAD).
 - Found by: lane C native-browser qualification, check `e1-camera-interruption` (FAIL on Chromium, Firefox and WebKit).
 - Severity: **low-medium** (availability/UX only). No confidentiality or integrity impact: the tracks are not leaked (`stopCamera` / abort still stop them and detach `srcObject`), nothing leaves the device, and no payload is ever mis-decoded.
 - Reachability: real, no attacker needed. Unplugging a USB camera, revoking the permission at OS level, or another application taking an exclusive camera can make the browser end the `MediaStreamTrack` (`readyState === 'ended'`, `ended` event; exact behavior differs per browser and OS, so each case is a physical-device item, UNVERIFIED here). `scanFromVideo` never looks at `readyState`, so the returned promise stays pending, one read attempt per `intervalMs` (120 ms by default) against the frozen last frame, until the caller aborts. `apps/web/src/components/CameraImporter.tsx` has no `ended` listener either, so the UI keeps showing the scanning state over a frozen frame until the user presses Stop.
@@ -99,9 +99,11 @@ Notes on the diff:
 
 - `readyState` is optional on `MediaTrackLike`, so existing callers and test doubles that omit it keep the current behavior (never "all ended").
 - The throw happens inside the existing `try`/`finally` of `scanFromVideo`, so the existing cleanup (`stopVideo`) still runs and the tracks are stopped and detached before the rejection is observed.
-- `CAMERA_UNAVAILABLE` is already a documented `QrExchangeErrorCode` and already has a UI string in the consumer. `CameraImporter.tsx` needs no new copy; it only has to treat a rejected scan the same way it treats a failed start.
+- `CAMERA_UNAVAILABLE` is already a documented `QrExchangeErrorCode` and already has a UI string in the consumer. `CameraImporter.tsx` already catches a rejected `scanFromVideo`, shows `cameraMessage(error)` and sets `running` to false (`apps/web/src/components/CameraImporter.tsx`, the `catch`/`finally` after `await scanFromVideo(...)`), so no consumer change is needed for the rejection to surface.
 - A consumer that prefers an event-driven UI can additionally listen for `ended` on the tracks; the polling check is the minimum that makes the library itself safe for any caller.
 
 ## Verification of the proposed diff
 
-The diff was applied to a copy of `src` under the git-excluded `packages/_mut-C/FIX1`, compiled with `tsc`, and the runner was pointed at it with `--dist`. Result is recorded in `docs/handoffs/GP-QR-OPTICAL-FINAL/evidence/browser/negative-controls.md` (control `FIX1`): `e1-camera-interruption` is expected to PASS and the cleanup checks (`f1-track-cleanup`, `i1-cancel-scan-latency`, `l1-resource-cleanup`) must stay PASS. The copy was removed afterwards.
+The diff was applied to a copy of `src` under the git-excluded `packages/_mut-C/fix1`, compiled with `tsc`, and the runner was pointed at it with `--dist` (`negative-controls.mjs`, control `FIX1`). Result in `docs/handoffs/GP-QR-OPTICAL-FINAL/evidence/browser/negative-controls.md`: with the fix applied `e1-camera-interruption` passes in Chromium, and `f1-track-cleanup`, `i1-cancel-scan-latency` and `l1-resource-cleanup` still pass. The copy was removed afterwards; `packages/qr-exchange/src` was not edited. Only Chromium was run for FIX1; the same change is engine-neutral (it reads `MediaStreamTrack.readyState`), but Firefox and WebKit were not re-run with it.
+
+Not covered by the fix or the check: whether `readyState` becomes `'ended'` for a real unplug or preemption in each browser (browsers differ; this lane could not test it). That is checklist case L4 and stays UNVERIFIED; an event-driven `ended` listener in `CameraImporter` would be the belt to this braces.

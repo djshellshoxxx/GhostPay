@@ -33,6 +33,8 @@ const MUTATIONS = [
   { id: 'M8', title: 'decodeQrImage leaks the ImageBitmap (close() removed)', file: 'readers.ts', from: '      bitmap.close();', to: '      void bitmap;', only: 'i2', expectFail: ['i2-cancel-decode-image'] },
   { id: 'M9', title: 'jsQR decoder always returns null', file: 'readers.ts', from: '      return r === null ? null : r.data;', to: '      void r; return null;', only: 'b1,b2', expectFail: ['b1-jsqr-decode', 'b2-default-reader-fallback'], runnerTimeoutMs: 200_000 },
   { id: 'M10', title: 'scan loop ignores abort (never checks signal)', file: 'camera.ts', from: '    while (signal?.aborted !== true) {', to: '    while (true) {', only: 'i1', expectFail: ['i1-cancel-scan-latency'], runnerTimeoutMs: 200_000 },
+  { id: 'M12', title: 'canvas grabber keeps every frame (ImageData) alive: native-memory leak with flat DOM', file: 'readers.ts', from: '      return ctx.getImageData(0, 0, w, h);', to: "      const kept = ctx.getImageData(0, 0, w, h);\n      ((globalThis as unknown as { __leak?: unknown[] }).__leak ??= []).push(kept);\n      return kept;", only: 'j1', lifecycle: 700, expectFail: ['j1-lifecycle-loop'], expectFailureMatching: /PSS still growing/, runnerTimeoutMs: 420_000 },
+  { id: 'M13', title: 'canvas grabber keeps every canvas element alive (DOM-node leak)', file: 'readers.ts', from: '      canvas ??= makeCanvas();', to: "      canvas ??= makeCanvas();\n      ((globalThis as unknown as { __leak?: unknown[] }).__leak ??= []).push(canvas);", only: 'j1', lifecycle: 200, expectFail: ['j1-lifecycle-loop'], expectFailureMatching: /DOM nodes grew/, runnerTimeoutMs: 300_000 },
   { id: 'M11', title: 'vendored jsQR missing from dist (precondition)', file: undefined, only: 'b1', expectRunnerExit: 2, afterBuild: (dist) => rmSync(join(dist, 'vendor'), { recursive: true, force: true }) },
   {
     id: 'FIX1', title: 'DEF-C-1 proposed fix: scanFromVideo ends when every camera track has ended', kind: 'fix', only: 'e1,f1,i1,l1', expectPass: ['e1-camera-interruption', 'f1-track-cleanup', 'i1-cancel-scan-latency', 'l1-resource-cleanup'],
@@ -97,7 +99,7 @@ function main() {
         build(m, dir);
         const run = runQualification(m, dir, scratch);
         const checks = Object.fromEntries((run.matrix?.checks ?? []).map((c) => [c.id, c.engines[m.engine ?? 'chromium']]));
-        for (const id of entry.targetChecks) entry.observed[id] = checks[id] === undefined ? 'not-run' : `${checks[id].status}${checks[id].failures?.[0] ? `: ${checks[id].failures[0].slice(0, 160)}` : ''}`;
+        for (const id of entry.targetChecks) entry.observed[id] = checks[id] === undefined ? 'not-run' : `${checks[id].status}${checks[id].failures?.length ? `: ${checks[id].failures.slice(0, 3).map((f) => f.slice(0, 200)).join(' / ')}` : ''}`;
         entry.runnerExit = run.exit;
         if (m.expectRunnerExit !== undefined) {
           entry.verdict = run.exit === m.expectRunnerExit ? 'DETECTED' : 'MISSED';
@@ -107,9 +109,9 @@ function main() {
           entry.verdict = bad.length === 0 ? 'FIX-VERIFIED' : 'FIX-NOT-VERIFIED';
           entry.notes = bad.length ? `not passing: ${bad.join(', ')}` : 'all target checks pass with the fix applied';
         } else {
-          const missed = (m.expectFail ?? []).filter((id) => checks[id]?.status !== 'fail');
+          const missed = (m.expectFail ?? []).filter((id) => checks[id]?.status !== 'fail' || (m.expectFailureMatching !== undefined && !(checks[id].failures ?? []).some((f) => m.expectFailureMatching.test(f))));
           entry.verdict = missed.length === 0 ? 'DETECTED' : 'MISSED';
-          entry.notes = missed.length ? `runner did not report fail for: ${missed.join(', ')}` : 'runner reported fail for every targeted check';
+          entry.notes = missed.length ? `runner did not report the expected fail for: ${missed.join(', ')}` : `runner reported fail for every targeted check${m.expectFailureMatching ? ` (including ${m.expectFailureMatching})` : ''}`;
         }
       } catch (e) {
         entry.notes = String(e.message).slice(0, 600);

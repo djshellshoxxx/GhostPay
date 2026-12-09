@@ -309,7 +309,7 @@ async function main() {
       'Chromium camera = fake capture device playing a Y4M file; Firefox camera = built-in synthetic pattern; WebKit camera = Playwright mock device. None has autofocus, exposure, glare, motion blur, low light, real permission UI or real unplug.',
       'Where a check needs QR content in a camera frame and the engine device cannot show it, canvas.captureStream() replaces getUserMedia (labelled SUBSTITUTE). That proves decode/lifecycle logic on a real MediaStream/<video>, not a camera.',
       'Camera-in-use, unplug and OS-level revocation cannot be produced here: those paths use injected getUserMedia errors (stub) or hand-fired track events (emulated).',
-      'Memory trend: Chromium uses CDP (forced GC + Runtime.getHeapUsage); every engine also gets browser-process-tree PSS (smaps_rollup) from /proc. Thresholds are coarse leak detectors, not a memory budget.',
+      'Memory trend: Chromium uses CDP (forced GC + Runtime.getHeapUsage, flat-heap/DOM/listener criteria); every engine also gets post-GC browser-process-tree PSS (smaps_rollup) from /proc. The PSS criterion is the slope over the last 40 % of the run (<= 0.25 MiB/iteration), because browsers fill bounded caches during warm-up (see LANE_C_BROWSER.md: drawImage(<video>) ramps the Chromium renderer by about 0.19 MiB per call to a ceiling, with no @ghostpay code involved). Thresholds are coarse leak detectors, not a memory budget.',
       'Page-level network guard only: browser-internal traffic (updates, telemetry, safe-browsing) is not visible to page.route.',
     ],
   };
@@ -520,17 +520,21 @@ async function main() {
       await h.page.evaluate(() => window.QA.installGum());
       if (engine.startsWith('chromium')) { try { cdp = await h.ctx.newCDPSession(h.page); await cdp.send('Performance.enable'); } catch { cdp = undefined; } }
       const sample = async (done) => {
-        const tree = sampleProcessTree();
-        const s = { done, rssKiB: tree?.totalKiB };
-        if (tree !== undefined) s.pssMiBByProcess = Object.fromEntries(Object.entries(tree.byProcess).map(([k, v]) => [k, Math.round(v / 1024)]));
+        // Pre-GC reading shows what the browser holds while garbage is still pending; the reported figure (rssKiB) is
+        // taken after a forced GC (Chromium) and a short settle, so it is the memory the page really retains.
+        const s = { done, rssKiBPreGc: sampleRssKiB() };
         if (cdp) {
           try {
             await cdp.send('HeapProfiler.collectGarbage');
             s.heapUsed = (await cdp.send('Runtime.getHeapUsage')).usedSize;
             const m = Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((x) => [x.name, x.value]));
             s.nodes = m.Nodes; s.listeners = m.JSEventListeners; s.documents = m.Documents;
+            await sleep(300);
           } catch (e) { s.cdpError = String(e.message).slice(0, 100); }
         }
+        const tree = sampleProcessTree();
+        s.rssKiB = tree?.totalKiB;
+        if (tree !== undefined) s.pssMiBByProcess = Object.fromEntries(Object.entries(tree.byProcess).map(([k, v]) => [k, Math.round(v / 1024)]));
         samples.push(s);
       };
       const t0 = Date.now();
@@ -557,7 +561,8 @@ async function main() {
       const post = samples.slice(1);
       const first = post[0];
       const final = post.at(-1);
-      let trend = 'no heap API';
+      let trend = cdp ? '' : 'no JS-heap API in this engine';
+      let pssTail = NaN;
       if (cdp && first?.heapUsed !== undefined && final?.heapUsed !== undefined) {
         const growth = final.heapUsed - first.heapUsed;
         const sl = slope(post.map((s) => s.done), post.map((s) => s.heapUsed));
@@ -567,9 +572,16 @@ async function main() {
         if (final.listeners - first.listeners > 50) fails.push(`JS event listeners grew by ${final.listeners - first.listeners} (> 50)`);
       }
       if (first?.rssKiB !== undefined && final?.rssKiB !== undefined) {
+        // Browser-side native memory (post-GC process-tree PSS). A browser ramps up while its caches fill, so total
+        // growth since the start is reported but is not the criterion: the criterion is the slope over the last 40 %
+        // of the run (at least the last 3 samples). A leak keeps growing; a bounded cache stops.
         const g = (final.rssKiB - first.rssKiB) / 1024;
-        trend += `${cdp ? '; ' : ''}browser process-tree PSS ${(first.rssKiB / 1024).toFixed(0)} -> ${(final.rssKiB / 1024).toFixed(0)} MiB (${g >= 0 ? '+' : ''}${g.toFixed(0)} MiB)`;
-        if (g > 400) fails.push(`browser process-tree PSS grew ${g.toFixed(0)} MiB (> 400 MiB)`);
+        const tailFrom = 0.6 * last.done;
+        let tail = post.filter((s) => s.done >= tailFrom);
+        if (tail.length < 3) tail = post.slice(-3);
+        pssTail = tail.length >= 3 ? slope(tail.map((s) => s.done), tail.map((s) => s.rssKiB / 1024)) : NaN;
+        trend += `${trend ? '; ' : ''}browser process-tree PSS after GC ${(first.rssKiB / 1024).toFixed(0)} -> ${(final.rssKiB / 1024).toFixed(0)} MiB (${g >= 0 ? '+' : ''}${g.toFixed(0)} MiB since iteration ${first.done}); tail slope ${Number.isFinite(pssTail) ? pssTail.toFixed(3) : 'n/a'} MiB/iteration over iterations ${tail[0]?.done}-${tail.at(-1)?.done}`;
+        if (Number.isFinite(pssTail) && pssTail > 0.25) fails.push(`browser process-tree PSS still growing at the end of the run: ${pssTail.toFixed(2)} MiB/iteration over iterations ${tail[0].done}-${tail.at(-1).done} (> 0.25); leak or warm-up not finished, run more cycles and compare --lifecycle-variant raw`);
       }
       report.lifecycle[engine] = {
         iterations: last.done, requested: n, durationMs,
@@ -577,6 +589,7 @@ async function main() {
         liveTracksAfter: last.liveTracks, failures: last.failureCount, firstFailures: failures.slice(0, 5),
         tracksCreated: last.tracksCreated, gumCalls: last.gumCalls, videosInDom: last.videosInDom,
         mode: info.camera === 'native-qr' ? 'real getUserMedia on the virtual camera; even iterations end on a decoded QR, odd ones by abort after 2 reads' : info.camera === 'native-pattern' ? 'real getUserMedia on the engine fake/mock device (pattern, no QR); every iteration ends by abort after 2 reads' : 'canvas.captureStream SUBSTITUTE; even iterations end on a decoded QR, odd by abort',
+        pssTailSlopeMiBPerIteration: Number.isFinite(pssTail) ? +pssTail.toFixed(4) : null, variant: params.lifeVariant,
         trendSummary: trend, samples,
       };
       return {

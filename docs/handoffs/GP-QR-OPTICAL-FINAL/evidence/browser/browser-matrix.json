@@ -1,10 +1,10 @@
 {
   "schema": "ghostpay.qr-exchange.native-browser.v1",
-  "generatedAt": "2026-12-09T12:40:49.262Z",
+  "generatedAt": "2026-12-09T13:07:28.359Z",
   "date": "2026-12-09",
   "command": "node packages/qr-exchange/qualification/native-browser.mjs --engines chromium,firefox,webkit",
   "source": {
-    "sha": "091464b4c07b768922828635c58f18def8d7867e",
+    "sha": "2af596824f3f13885c4479788d78e034ae2aa3df",
     "base": "1366f40c47fc4d61b10b6eb48916d1d34b628e5f"
   },
   "node": "v22.23.5",
@@ -38,7 +38,7 @@
       "executable": "/opt/pw-browsers/chromium",
       "env": {
         "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
-        "origin": "http://127.0.0.1:43647",
+        "origin": "http://127.0.0.1:37067",
         "isSecureContext": true,
         "hasMediaDevices": true,
         "hasGetUserMedia": true,
@@ -75,7 +75,7 @@
       "executable": "playwright-registry",
       "env": {
         "userAgent": "Mozilla/5.0 (X11; Linux x86_64; rv:157.0) Gecko/20100101 Firefox/157.0",
-        "origin": "http://127.0.0.1:43647",
+        "origin": "http://127.0.0.1:37067",
         "isSecureContext": true,
         "hasMediaDevices": true,
         "hasGetUserMedia": true,
@@ -108,7 +108,7 @@
       "executable": "playwright-registry",
       "env": {
         "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15",
-        "origin": "http://127.0.0.1:43647",
+        "origin": "http://127.0.0.1:37067",
         "isSecureContext": true,
         "hasMediaDevices": true,
         "hasGetUserMedia": true,
@@ -148,7 +148,7 @@
           },
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 221
+          "durationMs": 265
         },
         "firefox": {
           "status": "pass",
@@ -164,7 +164,7 @@
           },
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 747
+          "durationMs": 694
         },
         "webkit": {
           "status": "pass",
@@ -180,7 +180,7 @@
           },
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 404
+          "durationMs": 299
         }
       }
     },
@@ -198,7 +198,7 @@
           "data": {},
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 217
+          "durationMs": 197
         },
         "firefox": {
           "status": "unavailable",
@@ -209,7 +209,7 @@
           "data": {},
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 505
+          "durationMs": 410
         },
         "webkit": {
           "status": "unavailable",
@@ -220,7 +220,7 @@
           "data": {},
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 392
+          "durationMs": 311
         }
       }
     },
@@ -271,7 +271,7 @@
           },
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 568
+          "durationMs": 465
         },
         "firefox": {
           "status": "pass",
@@ -315,7 +315,7 @@
           },
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 724
+          "durationMs": 710
         },
         "webkit": {
           "status": "pass",
@@ -359,7 +359,7 @@
           },
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 801
+          "durationMs": 553
         }
       }
     },
@@ -379,7 +379,7 @@
           },
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 469
+          "durationMs": 438
         },
         "firefox": {
           "status": "pass",
@@ -392,7 +392,7 @@
           },
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 604
+          "durationMs": 563
         },
         "webkit": {
           "status": "pass",
@@ -405,7 +405,7 @@
           },
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 862
+          "durationMs": 683
         }
       }
     },
@@ -423,7 +423,7 @@
           "data": {},
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 392
+          "durationMs": 395
         },
         "firefox": {
           "status": "pass",
@@ -434,7 +434,7 @@
           "data": {},
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 626
+          "durationMs": 560
         },
         "webkit": {
           "status": "pass",
@@ -445,7 +445,7 @@
           "data": {},
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 695
+          "durationMs": 678
         }
       }
     },
@@ -472,7 +472,7 @@
             "/dist/errors.js:200",
             "/dist/base64url.js:200"
           ],
-          "durationMs": 439
+          "durationMs": 447
         },
         "firefox": {
           "status": "pass",
@@ -492,7 +492,7 @@
             "/dist/errors.js:200",
             "/dist/base64url.js:200"
           ],
-          "durationMs": 759
+          "durationMs": 615
         },
         "webkit": {
           "status": "pass",
@@ -512,7 +512,7 @@
             "/dist/errors.js:200",
             "/dist/base64url.js:200"
           ],
-          "durationMs": 678
+          "durationMs": 603
         }
       }
     },
@@ -540,7 +540,7 @@
             "/dist/base64url.js:200",
             "/dist/vendor/jsqr-1.4.0.mjs:200"
           ],
-          "durationMs": 441
+          "durationMs": 505
         },
         "firefox": {
           "status": "pass",
@@ -555,13 +555,13 @@
             "/dist/camera.js:200",
             "/dist/readers.js:200",
             "/dist/generate.js:200",
-            "/dist/multipart.js:200",
             "/dist/assembler.js:200",
             "/dist/errors.js:200",
+            "/dist/multipart.js:200",
             "/dist/base64url.js:200",
             "/dist/vendor/jsqr-1.4.0.mjs:200"
           ],
-          "durationMs": 656
+          "durationMs": 689
         },
         "webkit": {
           "status": "pass",
@@ -582,7 +582,7 @@
             "/dist/base64url.js:200",
             "/dist/vendor/jsqr-1.4.0.mjs:200"
           ],
-          "durationMs": 773
+          "durationMs": 688
         }
       }
     },
@@ -603,7 +603,7 @@
           },
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 369
+          "durationMs": 397
         },
         "firefox": {
           "status": "pass",
@@ -617,7 +617,7 @@
           },
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 1943
+          "durationMs": 2255
         },
         "webkit": {
           "status": "pass",
@@ -631,7 +631,7 @@
           },
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 494
+          "durationMs": 415
         }
       }
     },
@@ -651,7 +651,7 @@
           },
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 363
+          "durationMs": 398
         },
         "firefox": {
           "status": "pass",
@@ -664,7 +664,7 @@
           },
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 2134
+          "durationMs": 2220
         },
         "webkit": {
           "status": "unavailable",
@@ -693,7 +693,7 @@
           },
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 236
+          "durationMs": 195
         },
         "firefox": {
           "status": "pass",
@@ -706,7 +706,7 @@
           },
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 501
+          "durationMs": 571
         },
         "webkit": {
           "status": "pass",
@@ -719,7 +719,7 @@
           },
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 416
+          "durationMs": 382
         }
       }
     },
@@ -736,13 +736,13 @@
           "assertions": 3,
           "data": {
             "isSecureContext": false,
-            "origin": "http://insecure.test:43647",
+            "origin": "http://insecure.test:37067",
             "hasMediaDevices": false,
             "code": "CAMERA_INSECURE"
           },
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 219
+          "durationMs": 224
         },
         "firefox": {
           "status": "pass",
@@ -752,13 +752,13 @@
           "assertions": 3,
           "data": {
             "isSecureContext": false,
-            "origin": "http://insecure.test:43647",
+            "origin": "http://insecure.test:37067",
             "hasMediaDevices": false,
             "code": "CAMERA_INSECURE"
           },
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 1344
+          "durationMs": 1180
         },
         "webkit": {
           "status": "pass",
@@ -768,13 +768,13 @@
           "assertions": 3,
           "data": {
             "isSecureContext": false,
-            "origin": "http://insecure.test:43647",
+            "origin": "http://insecure.test:37067",
             "hasMediaDevices": false,
             "code": "CAMERA_INSECURE"
           },
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 345
+          "durationMs": 318
         }
       }
     },
@@ -790,12 +790,12 @@
           "failures": [],
           "assertions": 2,
           "data": {
-            "origin": "http://127.0.0.1:43647",
+            "origin": "http://127.0.0.1:37067",
             "isSecureContext": true
           },
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 204
+          "durationMs": 185
         },
         "firefox": {
           "status": "pass",
@@ -804,12 +804,12 @@
           "failures": [],
           "assertions": 2,
           "data": {
-            "origin": "http://127.0.0.1:43647",
+            "origin": "http://127.0.0.1:37067",
             "isSecureContext": true
           },
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 538
+          "durationMs": 507
         },
         "webkit": {
           "status": "pass",
@@ -818,12 +818,12 @@
           "failures": [],
           "assertions": 2,
           "data": {
-            "origin": "http://127.0.0.1:43647",
+            "origin": "http://127.0.0.1:37067",
             "isSecureContext": true
           },
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 418
+          "durationMs": 302
         }
       }
     },
@@ -841,7 +841,7 @@
           "data": {},
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 243
+          "durationMs": 200
         },
         "firefox": {
           "status": "pass",
@@ -852,7 +852,7 @@
           "data": {},
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 503
+          "durationMs": 532
         },
         "webkit": {
           "status": "pass",
@@ -863,7 +863,7 @@
           "data": {},
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 347
+          "durationMs": 295
         }
       }
     },
@@ -884,7 +884,7 @@
           },
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 924
+          "durationMs": 954
         },
         "firefox": {
           "status": "pass",
@@ -898,7 +898,7 @@
           },
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 959
+          "durationMs": 943
         },
         "webkit": {
           "status": "pass",
@@ -912,7 +912,7 @@
           },
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 1860
+          "durationMs": 1567
         }
       }
     },
@@ -923,7 +923,7 @@
       "engines": {
         "chromium": {
           "status": "fail",
-          "notes": "scanFromVideo kept polling for 3 s after every track ended (40 reads); it ends only when the caller aborts. Cleanup after abort is correct.",
+          "notes": "scanFromVideo kept polling for 3 s after every track ended (41 reads); it ends only when the caller aborts. Cleanup after abort is correct.",
           "fidelity": "emulated+virtual-camera",
           "failures": [
             "scanFromVideo ends by itself after every camera track ended (3 s budget): expected \"settled\", got \"still-running\""
@@ -939,21 +939,21 @@
               "srcObjectIsNull": false
             },
             "settledWithin3sOfTrackEnd": false,
-            "readsInThe3sAfterTrackEnded": 40,
+            "readsInThe3sAfterTrackEnded": 41,
             "before": {
               "reads": 15,
               "readyState": 4,
               "w": 640
             },
-            "settleMsAfterAbort": 1
+            "settleMsAfterAbort": 0.6
           },
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 4704
+          "durationMs": 4618
         },
         "firefox": {
           "status": "fail",
-          "notes": "scanFromVideo kept polling for 3 s after every track ended (34 reads); it ends only when the caller aborts. Cleanup after abort is correct.",
+          "notes": "scanFromVideo kept polling for 3 s after every track ended (35 reads); it ends only when the caller aborts. Cleanup after abort is correct.",
           "fidelity": "SUBSTITUTE+emulated",
           "failures": [
             "scanFromVideo ends by itself after every camera track ended (3 s budget): expected \"settled\", got \"still-running\""
@@ -969,9 +969,9 @@
               "srcObjectIsNull": false
             },
             "settledWithin3sOfTrackEnd": false,
-            "readsInThe3sAfterTrackEnded": 34,
+            "readsInThe3sAfterTrackEnded": 35,
             "before": {
-              "reads": 15,
+              "reads": 14,
               "readyState": 4,
               "w": 640
             },
@@ -979,7 +979,7 @@
           },
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 4898
+          "durationMs": 4878
         },
         "webkit": {
           "status": "fail",
@@ -1001,7 +1001,7 @@
             "settledWithin3sOfTrackEnd": false,
             "readsInThe3sAfterTrackEnded": 37,
             "before": {
-              "reads": 14,
+              "reads": 15,
               "readyState": 3,
               "w": 640
             },
@@ -1009,7 +1009,7 @@
           },
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 4983
+          "durationMs": 4793
         }
       }
     },
@@ -1027,7 +1027,7 @@
           "data": {},
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 1728
+          "durationMs": 1746
         },
         "firefox": {
           "status": "pass",
@@ -1038,7 +1038,7 @@
           "data": {},
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 1697
+          "durationMs": 1606
         },
         "webkit": {
           "status": "pass",
@@ -1049,7 +1049,7 @@
           "data": {},
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 2542
+          "durationMs": 2358
         }
       }
     },
@@ -1074,7 +1074,7 @@
           },
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 640
+          "durationMs": 699
         },
         "firefox": {
           "status": "pass",
@@ -1092,7 +1092,7 @@
           },
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 962
+          "durationMs": 861
         },
         "webkit": {
           "status": "pass",
@@ -1110,7 +1110,7 @@
           },
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 1585
+          "durationMs": 1254
         }
       }
     },
@@ -1131,7 +1131,7 @@
           },
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 409
+          "durationMs": 483
         },
         "firefox": {
           "status": "pass",
@@ -1145,7 +1145,7 @@
           },
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 675
+          "durationMs": 593
         },
         "webkit": {
           "status": "pass",
@@ -1159,7 +1159,7 @@
           },
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 600
+          "durationMs": 518
         }
       }
     },
@@ -1180,7 +1180,7 @@
           },
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 349
+          "durationMs": 510
         },
         "firefox": {
           "status": "pass",
@@ -1194,7 +1194,7 @@
           },
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 570
+          "durationMs": 556
         },
         "webkit": {
           "status": "pass",
@@ -1208,7 +1208,7 @@
           },
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 608
+          "durationMs": 447
         }
       }
     },
@@ -1229,7 +1229,7 @@
           },
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 386
+          "durationMs": 384
         },
         "firefox": {
           "status": "pass",
@@ -1243,7 +1243,7 @@
           },
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 812
+          "durationMs": 643
         },
         "webkit": {
           "status": "pass",
@@ -1257,7 +1257,7 @@
           },
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 569
+          "durationMs": 471
         }
       }
     },
@@ -1275,7 +1275,7 @@
           "data": {},
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 240
+          "durationMs": 233
         },
         "firefox": {
           "status": "pass",
@@ -1286,7 +1286,7 @@
           "data": {},
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 1811
+          "durationMs": 1854
         },
         "webkit": {
           "status": "pass",
@@ -1297,7 +1297,7 @@
           "data": {},
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 334
+          "durationMs": 289
         }
       }
     },
@@ -1317,7 +1317,7 @@
           },
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 676
+          "durationMs": 611
         },
         "firefox": {
           "status": "pass",
@@ -1330,7 +1330,7 @@
           },
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 929
+          "durationMs": 860
         },
         "webkit": {
           "status": "pass",
@@ -1343,7 +1343,7 @@
           },
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 1432
+          "durationMs": 1188
         }
       }
     },
@@ -1364,7 +1364,7 @@
           },
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 371
+          "durationMs": 355
         },
         "firefox": {
           "status": "pass",
@@ -1378,7 +1378,7 @@
           },
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 690
+          "durationMs": 525
         },
         "webkit": {
           "status": "pass",
@@ -1392,7 +1392,7 @@
           },
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 583
+          "durationMs": 467
         }
       }
     },
@@ -1410,7 +1410,7 @@
           "data": {},
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 259
+          "durationMs": 215
         },
         "firefox": {
           "status": "pass",
@@ -1421,7 +1421,7 @@
           "data": {},
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 500
+          "durationMs": 433
         },
         "webkit": {
           "status": "pass",
@@ -1432,7 +1432,7 @@
           "data": {},
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 371
+          "durationMs": 273
         }
       }
     },
@@ -1450,7 +1450,7 @@
           "data": {},
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 285
+          "durationMs": 268
         },
         "firefox": {
           "status": "pass",
@@ -1461,7 +1461,7 @@
           "data": {},
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 534
+          "durationMs": 407
         },
         "webkit": {
           "status": "pass",
@@ -1472,7 +1472,7 @@
           "data": {},
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 513
+          "durationMs": 405
         }
       }
     },
@@ -1490,7 +1490,7 @@
           "data": {},
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 217
+          "durationMs": 205
         },
         "firefox": {
           "status": "pass",
@@ -1501,7 +1501,7 @@
           "data": {},
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 518
+          "durationMs": 398
         },
         "webkit": {
           "status": "pass",
@@ -1512,7 +1512,7 @@
           "data": {},
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 437
+          "durationMs": 295
         }
       }
     },
@@ -1530,7 +1530,7 @@
           "data": {},
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 289
+          "durationMs": 281
         },
         "firefox": {
           "status": "pass",
@@ -1541,7 +1541,7 @@
           "data": {},
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 588
+          "durationMs": 464
         },
         "webkit": {
           "status": "pass",
@@ -1552,7 +1552,7 @@
           "data": {},
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 509
+          "durationMs": 346
         }
       }
     },
@@ -1563,48 +1563,48 @@
       "engines": {
         "chromium": {
           "status": "pass",
-          "notes": "42 MP BMP outcome: TOO_LARGE after 398 ms (engine decoded it and the post-decode cap refused it).",
+          "notes": "42 MP BMP outcome: TOO_LARGE after 245 ms (engine decoded it and the post-decode cap refused it).",
           "fidelity": "real",
           "failures": [],
           "assertions": 1,
           "data": {
-            "ms": 398,
+            "ms": 245,
             "code": "TOO_LARGE",
             "value": "threw"
           },
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 600
+          "durationMs": 471
         },
         "firefox": {
           "status": "pass",
-          "notes": "42 MP BMP outcome: TOO_LARGE after 218 ms (engine decoded it and the post-decode cap refused it).",
+          "notes": "42 MP BMP outcome: TOO_LARGE after 181 ms (engine decoded it and the post-decode cap refused it).",
           "fidelity": "real",
           "failures": [],
           "assertions": 1,
           "data": {
-            "ms": 218,
+            "ms": 181,
             "code": "TOO_LARGE",
             "value": "threw"
           },
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 682
+          "durationMs": 617
         },
         "webkit": {
           "status": "pass",
-          "notes": "42 MP BMP outcome: TOO_LARGE after 312 ms (engine decoded it and the post-decode cap refused it).",
+          "notes": "42 MP BMP outcome: TOO_LARGE after 248 ms (engine decoded it and the post-decode cap refused it).",
           "fidelity": "real",
           "failures": [],
           "assertions": 1,
           "data": {
-            "ms": 312,
+            "ms": 248,
             "code": "TOO_LARGE",
             "value": "threw"
           },
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 751
+          "durationMs": 513
         }
       }
     },
@@ -1615,7 +1615,7 @@
       "engines": {
         "chromium": {
           "status": "pass",
-          "notes": "Scan abort latency (default reader, 120 ms interval): p50 0.8 ms, max 1 ms; abort inside a 400 ms read settled in 250.6 ms.",
+          "notes": "Scan abort latency (default reader, 120 ms interval): p50 0.8 ms, max 1 ms; abort inside a 400 ms read settled in 250.4 ms.",
           "fidelity": "virtual-camera",
           "failures": [],
           "assertions": 27,
@@ -1626,15 +1626,15 @@
               "p95": 1,
               "max": 1
             },
-            "slowReaderMs": 250.6
+            "slowReaderMs": 250.4
           },
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 5537
+          "durationMs": 5463
         },
         "firefox": {
           "status": "pass",
-          "notes": "Scan abort latency (default reader, 120 ms interval): p50 0 ms, max 1 ms; abort inside a 400 ms read settled in 244 ms.",
+          "notes": "Scan abort latency (default reader, 120 ms interval): p50 0 ms, max 1 ms; abort inside a 400 ms read settled in 250 ms.",
           "fidelity": "SUBSTITUTE",
           "failures": [],
           "assertions": 27,
@@ -1645,15 +1645,15 @@
               "p95": 1,
               "max": 1
             },
-            "slowReaderMs": 244
+            "slowReaderMs": 250
           },
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 5013
+          "durationMs": 4752
         },
         "webkit": {
           "status": "pass",
-          "notes": "Scan abort latency (default reader, 120 ms interval): p50 54 ms, max 55 ms; abort inside a 400 ms read settled in 308 ms.",
+          "notes": "Scan abort latency (default reader, 120 ms interval): p50 54 ms, max 54 ms; abort inside a 400 ms read settled in 305 ms.",
           "fidelity": "SUBSTITUTE",
           "failures": [],
           "assertions": 27,
@@ -1661,14 +1661,14 @@
             "defaultInterval": {
               "runs": 12,
               "p50": 54,
-              "p95": 55,
-              "max": 55
+              "p95": 54,
+              "max": 54
             },
-            "slowReaderMs": 308
+            "slowReaderMs": 305
           },
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 6641
+          "durationMs": 6252
         }
       }
     },
@@ -1686,16 +1686,16 @@
           "data": {
             "latencyMs": {
               "pre-aborted": 0.5,
-              "abort-in-createImageBitmap": 3.8,
-              "abort-in-native-detect": 3,
-              "decoder-throws": 7,
-              "happy-path": 84.7,
-              "abort-timer-big-image": 2.2
+              "abort-in-createImageBitmap": 3.5,
+              "abort-in-native-detect": 3.8,
+              "decoder-throws": 5.7,
+              "happy-path": 81.1,
+              "abort-timer-big-image": 2
             }
           },
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 448
+          "durationMs": 434
         },
         "firefox": {
           "status": "pass",
@@ -1705,17 +1705,17 @@
           "assertions": 19,
           "data": {
             "latencyMs": {
-              "pre-aborted": 0,
-              "abort-in-createImageBitmap": 5,
+              "pre-aborted": 1,
+              "abort-in-createImageBitmap": 2,
               "abort-in-native-detect": 4,
-              "decoder-throws": 6,
-              "happy-path": 95,
+              "decoder-throws": 4,
+              "happy-path": 82,
               "abort-timer-big-image": 1
             }
           },
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 802
+          "durationMs": 638
         },
         "webkit": {
           "status": "pass",
@@ -1725,17 +1725,17 @@
           "assertions": 19,
           "data": {
             "latencyMs": {
-              "pre-aborted": 5,
-              "abort-in-createImageBitmap": 8,
+              "pre-aborted": 2,
+              "abort-in-createImageBitmap": 7,
               "abort-in-native-detect": 7,
               "decoder-throws": 24,
-              "happy-path": 128,
-              "abort-timer-big-image": 3
+              "happy-path": 111,
+              "abort-timer-big-image": 5
             }
           },
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 1371
+          "durationMs": 1143
         }
       }
     },
@@ -1764,7 +1764,7 @@
           },
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 4166
+          "durationMs": 4151
         },
         "firefox": {
           "status": "pass",
@@ -1786,7 +1786,7 @@
           },
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 5734
+          "durationMs": 5357
         },
         "webkit": {
           "status": "pass",
@@ -1796,8 +1796,8 @@
           "assertions": 24,
           "data": {
             "timers": {
-              "created": 35,
-              "fired": 34,
+              "created": 36,
+              "fired": 35,
               "cleared": 1,
               "live": 0
             },
@@ -1808,7 +1808,7 @@
           },
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 4594
+          "durationMs": 4632
         }
       }
     },
@@ -1818,41 +1818,37 @@
       "title": "Repeated start -> scan -> stop lifecycle loop (leaks, heap/PSS trend)",
       "engines": {
         "chromium": {
-          "status": "fail",
-          "notes": "1000 start->scan->stop cycles in 144.3 s (p50 140 ms, p95 171 ms). Live tracks after loop 0; videos left 0; getUserMedia calls 1000. JS heap after GC: 2.2 -> 2.4 MiB (slope 0.21 KiB/iter); DOM nodes 22 -> 22; listeners 15 -> 15; browser process-tree PSS 613 -> 1047 MiB (+434 MiB).",
-          "fidelity": "virtual-camera",
-          "failures": [
-            "browser process-tree PSS grew 434 MiB (> 400 MiB)"
-          ],
-          "assertions": 6,
-          "data": {
-            "iterations": 1000
-          },
-          "durationMs": 144562
-        },
-        "firefox": {
           "status": "pass",
-          "notes": "200 start->scan->stop cycles in 25.8 s (p50 124 ms, p95 158 ms). Live tracks after loop 0; videos left 0; getUserMedia calls 200. no heap APIbrowser process-tree PSS 933 -> 1039 MiB (+105 MiB).",
+          "notes": "1000 start->scan->stop cycles in 148.8 s (p50 137 ms, p95 162 ms). Live tracks after loop 0; videos left 0; getUserMedia calls 1000. JS heap after GC: 2.2 -> 2.3 MiB (slope 0.15 KiB/iter); DOM nodes 22 -> 22; listeners 15 -> 15; browser process-tree PSS after GC 594 -> 979 MiB (+385 MiB since iteration 50); tail slope 0.000 MiB/iteration over iterations 600-1000.",
           "fidelity": "virtual-camera",
           "failures": [],
           "assertions": 6,
           "data": {
-            "iterations": 200
+            "iterations": 1000
           },
-          "durationMs": 26437
+          "durationMs": 148995
         },
-        "webkit": {
-          "status": "fail",
-          "notes": "200 start->scan->stop cycles in 70.0 s (p50 347 ms, p95 388 ms). Live tracks after loop 0; videos left 0; getUserMedia calls 200. no heap APIbrowser process-tree PSS 635 -> 1239 MiB (+604 MiB).",
+        "firefox": {
+          "status": "pass",
+          "notes": "400 start->scan->stop cycles in 47.0 s (p50 114 ms, p95 131 ms). Live tracks after loop 0; videos left 0; getUserMedia calls 400. no JS-heap API in this engine; browser process-tree PSS after GC 941 -> 1046 MiB (+105 MiB since iteration 50); tail slope -0.113 MiB/iteration over iterations 250-400.",
           "fidelity": "virtual-camera",
-          "failures": [
-            "browser process-tree PSS grew 604 MiB (> 400 MiB)"
-          ],
+          "failures": [],
           "assertions": 6,
           "data": {
-            "iterations": 200
+            "iterations": 400
           },
-          "durationMs": 70394
+          "durationMs": 47479
+        },
+        "webkit": {
+          "status": "pass",
+          "notes": "400 start->scan->stop cycles in 131.8 s (p50 326 ms, p95 362 ms). Live tracks after loop 0; videos left 0; getUserMedia calls 400. no JS-heap API in this engine; browser process-tree PSS after GC 516 -> 565 MiB (+49 MiB since iteration 50); tail slope 0.101 MiB/iteration over iterations 250-400.",
+          "fidelity": "virtual-camera",
+          "failures": [],
+          "assertions": 6,
+          "data": {
+            "iterations": 400
+          },
+          "durationMs": 132066
         }
       }
     },
@@ -1869,9 +1865,9 @@
           "assertions": 0,
           "data": {
             "before": {
-              "now": 1049,
+              "now": 1022,
               "reads": 14,
-              "lastReadAt": 1030,
+              "lastReadAt": 1004,
               "events": [],
               "live": 1,
               "visibility": "visible",
@@ -1880,9 +1876,9 @@
               "paused": false
             },
             "after": {
-              "now": 4777,
-              "reads": 76,
-              "lastReadAt": 4772,
+              "now": 4732,
+              "reads": 75,
+              "lastReadAt": 4687,
               "events": [],
               "live": 1,
               "visibility": "visible",
@@ -1891,13 +1887,13 @@
               "paused": false
             },
             "end": {
-              "settleMs": 1,
+              "settleMs": 0.9,
               "ok": true,
               "live": 0,
               "srcObjectNull": true
             }
           },
-          "durationMs": 4981
+          "durationMs": 4859
         },
         "firefox": {
           "status": "unavailable",
@@ -1926,7 +1922,7 @@
       "engines": {
         "chromium": {
           "status": "pass",
-          "notes": "Events are SYNTHETIC (dispatched by the page; document.visibilityState overridden), not a real tab hide. The library has no visibility handling: 10 read(s) happened while emulated-hidden, 10 after emulated-visible; callers (apps/web CameraImporter) own the stop-on-hidden policy. Abort afterwards settled in 0.9 ms with 0 live tracks.",
+          "notes": "Events are SYNTHETIC (dispatched by the page; document.visibilityState overridden), not a real tab hide. The library has no visibility handling: 10 read(s) happened while emulated-hidden, 10 after emulated-visible; callers (apps/web CameraImporter) own the stop-on-hidden policy. Abort afterwards settled in 1 ms with 0 live tracks.",
           "fidelity": "emulated+virtual-camera",
           "failures": [],
           "assertions": 2,
@@ -1937,13 +1933,13 @@
               "live": 1
             },
             "end": {
-              "settleMs": 0.9,
+              "settleMs": 1,
               "ok": true,
               "live": 0,
               "srcObjectNull": true
             }
           },
-          "durationMs": 2150
+          "durationMs": 2101
         },
         "firefox": {
           "status": "pass",
@@ -1964,28 +1960,28 @@
               "srcObjectNull": true
             }
           },
-          "durationMs": 2382
+          "durationMs": 2453
         },
         "webkit": {
           "status": "pass",
-          "notes": "Events are SYNTHETIC (dispatched by the page; document.visibilityState overridden), not a real tab hide. The library has no visibility handling: 9 read(s) happened while emulated-hidden, 9 after emulated-visible; callers (apps/web CameraImporter) own the stop-on-hidden policy. Abort afterwards settled in 56 ms with 0 live tracks.",
+          "notes": "Events are SYNTHETIC (dispatched by the page; document.visibilityState overridden), not a real tab hide. The library has no visibility handling: 10 read(s) happened while emulated-hidden, 9 after emulated-visible; callers (apps/web CameraImporter) own the stop-on-hidden policy. Abort afterwards settled in 54 ms with 0 live tracks.",
           "fidelity": "emulated+virtual-camera",
           "failures": [],
           "assertions": 2,
           "data": {
             "em": {
-              "readsWhileEmulatedHidden": 9,
+              "readsWhileEmulatedHidden": 10,
               "readsAfterEmulatedShow": 9,
               "live": 1
             },
             "end": {
-              "settleMs": 56,
+              "settleMs": 54,
               "ok": true,
               "live": 0,
               "srcObjectNull": true
             }
           },
-          "durationMs": 2459
+          "durationMs": 2303
         }
       }
     },
@@ -2006,9 +2002,9 @@
               "hidden": false
             },
             "snap": {
-              "now": 2287,
-              "reads": 35,
-              "lastReadAt": 2277,
+              "now": 2258,
+              "reads": 34,
+              "lastReadAt": 2202,
               "events": [],
               "live": 1,
               "visibility": "visible",
@@ -2017,13 +2013,13 @@
               "paused": false
             },
             "end": {
-              "settleMs": 1.2,
+              "settleMs": 0.9,
               "ok": true,
               "live": 0,
               "srcObjectNull": true
             }
           },
-          "durationMs": 2901
+          "durationMs": 2866
         },
         "firefox": {
           "status": "unavailable",
@@ -2037,9 +2033,9 @@
               "hidden": false
             },
             "snap": {
-              "now": 2571,
+              "now": 2567,
               "reads": 39,
-              "lastReadAt": 2547,
+              "lastReadAt": 2560,
               "events": [],
               "live": 1,
               "visibility": "visible",
@@ -2054,7 +2050,7 @@
               "srcObjectNull": true
             }
           },
-          "durationMs": 3445
+          "durationMs": 3438
         },
         "webkit": {
           "status": "unavailable",
@@ -2068,9 +2064,9 @@
               "hidden": false
             },
             "snap": {
-              "now": 2531,
-              "reads": 36,
-              "lastReadAt": 2503,
+              "now": 2395,
+              "reads": 35,
+              "lastReadAt": 2348,
               "events": [],
               "live": 1,
               "visibility": "visible",
@@ -2079,13 +2075,13 @@
               "paused": false
             },
             "end": {
-              "settleMs": 55,
+              "settleMs": 56,
               "ok": true,
               "live": 0,
               "srcObjectNull": true
             }
           },
-          "durationMs": 3312
+          "durationMs": 3177
         }
       }
     },
@@ -2109,7 +2105,7 @@
               }
             ]
           },
-          "durationMs": 291
+          "durationMs": 199
         },
         "firefox": {
           "status": "pass",
@@ -2126,7 +2122,7 @@
               }
             ]
           },
-          "durationMs": 516
+          "durationMs": 442
         },
         "webkit": {
           "status": "pass",
@@ -2143,7 +2139,7 @@
               }
             ]
           },
-          "durationMs": 331
+          "durationMs": 310
         }
       }
     },
@@ -2154,7 +2150,7 @@
       "engines": {
         "chromium": {
           "status": "pass",
-          "notes": "16 KiB / 55 parts at 4 display fps through canvas.captureStream (SUBSTITUTE for a camera) and jsQR/native reader: assembled in 13.4 s.",
+          "notes": "16 KiB / 55 parts at 4 display fps through canvas.captureStream (SUBSTITUTE for a camera) and jsQR/native reader: assembled in 13.5 s.",
           "fidelity": "SUBSTITUTE",
           "failures": [],
           "assertions": 6,
@@ -2163,19 +2159,19 @@
             "chunks": 55,
             "maxChunkChars": 437,
             "displayFps": 4,
-            "durationMs": 13436,
+            "durationMs": 13472,
             "distinctTexts": 55,
-            "reads": 285,
+            "reads": 301,
             "addErrors": 0,
             "completed": true
           },
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 14518
+          "durationMs": 14428
         },
         "firefox": {
           "status": "pass",
-          "notes": "16 KiB / 55 parts at 4 display fps through canvas.captureStream (SUBSTITUTE for a camera) and jsQR/native reader: assembled in 13.6 s.",
+          "notes": "16 KiB / 55 parts at 4 display fps through canvas.captureStream (SUBSTITUTE for a camera) and jsQR/native reader: assembled in 13.5 s.",
           "fidelity": "SUBSTITUTE",
           "failures": [],
           "assertions": 6,
@@ -2184,15 +2180,15 @@
             "chunks": 55,
             "maxChunkChars": 437,
             "displayFps": 4,
-            "durationMs": 13601,
+            "durationMs": 13547,
             "distinctTexts": 55,
-            "reads": 259,
+            "reads": 278,
             "addErrors": 0,
             "completed": true
           },
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 15327
+          "durationMs": 15505
         },
         "webkit": {
           "status": "pass",
@@ -2205,15 +2201,15 @@
             "chunks": 55,
             "maxChunkChars": 437,
             "displayFps": 4,
-            "durationMs": 13374,
+            "durationMs": 13364,
             "distinctTexts": 55,
-            "reads": 314,
+            "reads": 321,
             "addErrors": 0,
             "completed": true
           },
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 14659
+          "durationMs": 14455
         }
       }
     },
@@ -2224,7 +2220,7 @@
       "engines": {
         "chromium": {
           "status": "pass",
-          "notes": "16 KiB / 55 parts at 2 display fps through canvas.captureStream (SUBSTITUTE for a camera) and jsQR/native reader: assembled in 27.0 s.",
+          "notes": "16 KiB / 55 parts at 2 display fps through canvas.captureStream (SUBSTITUTE for a camera) and jsQR/native reader: assembled in 26.9 s.",
           "fidelity": "SUBSTITUTE",
           "failures": [],
           "assertions": 6,
@@ -2233,15 +2229,15 @@
             "chunks": 55,
             "maxChunkChars": 437,
             "displayFps": 2,
-            "durationMs": 26951,
+            "durationMs": 26932,
             "distinctTexts": 55,
-            "reads": 620,
+            "reads": 631,
             "addErrors": 0,
             "completed": true
           },
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 27922
+          "durationMs": 27849
         },
         "firefox": {
           "status": "pass",
@@ -2254,19 +2250,19 @@
             "chunks": 55,
             "maxChunkChars": 437,
             "displayFps": 2,
-            "durationMs": 27063,
+            "durationMs": 27107,
             "distinctTexts": 55,
-            "reads": 540,
+            "reads": 595,
             "addErrors": 0,
             "completed": true
           },
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 29208
+          "durationMs": 28895
         },
         "webkit": {
           "status": "pass",
-          "notes": "16 KiB / 55 parts at 2 display fps through canvas.captureStream (SUBSTITUTE for a camera) and jsQR/native reader: assembled in 26.9 s.",
+          "notes": "16 KiB / 55 parts at 2 display fps through canvas.captureStream (SUBSTITUTE for a camera) and jsQR/native reader: assembled in 27.0 s.",
           "fidelity": "SUBSTITUTE",
           "failures": [],
           "assertions": 6,
@@ -2275,15 +2271,15 @@
             "chunks": 55,
             "maxChunkChars": 437,
             "displayFps": 2,
-            "durationMs": 26872,
+            "durationMs": 26974,
             "distinctTexts": 55,
-            "reads": 656,
+            "reads": 660,
             "addErrors": 0,
             "completed": true
           },
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 27973
+          "durationMs": 28055
         }
       }
     },
@@ -2303,15 +2299,15 @@
             "chunks": 64,
             "maxChunkChars": 720,
             "displayFps": 4,
-            "durationMs": 15736,
+            "durationMs": 15719,
             "distinctTexts": 64,
-            "reads": 325,
+            "reads": 350,
             "addErrors": 0,
             "completed": true
           },
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 17382
+          "durationMs": 17113
         },
         "firefox": {
           "status": "pass",
@@ -2324,19 +2320,19 @@
             "chunks": 64,
             "maxChunkChars": 720,
             "displayFps": 4,
-            "durationMs": 15822,
+            "durationMs": 15813,
             "distinctTexts": 64,
-            "reads": 279,
+            "reads": 295,
             "addErrors": 0,
             "completed": true
           },
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 18916
+          "durationMs": 18380
         },
         "webkit": {
           "status": "pass",
-          "notes": "32 KiB / 64 parts at 4 display fps through canvas.captureStream (SUBSTITUTE for a camera) and jsQR/native reader: assembled in 15.7 s.",
+          "notes": "32 KiB / 64 parts at 4 display fps through canvas.captureStream (SUBSTITUTE for a camera) and jsQR/native reader: assembled in 15.8 s.",
           "fidelity": "SUBSTITUTE",
           "failures": [],
           "assertions": 6,
@@ -2345,15 +2341,15 @@
             "chunks": 64,
             "maxChunkChars": 720,
             "displayFps": 4,
-            "durationMs": 15729,
+            "durationMs": 15819,
             "distinctTexts": 64,
-            "reads": 342,
+            "reads": 352,
             "addErrors": 0,
             "completed": true
           },
           "pageErrors": 0,
           "consoleErrors": 0,
-          "durationMs": 17783
+          "durationMs": 17385
         }
       }
     },
@@ -2372,7 +2368,7 @@
             "externalRequests": 0,
             "control": "blocked:TypeError"
           },
-          "durationMs": 351
+          "durationMs": 246
         },
         "firefox": {
           "status": "pass",
@@ -2384,7 +2380,7 @@
             "externalRequests": 0,
             "control": "blocked:TypeError"
           },
-          "durationMs": 813
+          "durationMs": 867
         },
         "webkit": {
           "status": "pass",
@@ -2396,7 +2392,7 @@
             "externalRequests": 0,
             "control": "blocked:TypeError"
           },
-          "durationMs": 450
+          "durationMs": 495
         }
       }
     }
@@ -2405,11 +2401,11 @@
     "chromium": {
       "iterations": 1000,
       "requested": 1000,
-      "durationMs": 144258,
+      "durationMs": 148774,
       "iterMs": {
-        "p50": 140.2,
-        "p95": 171.20499999999998,
-        "max": 291.1
+        "p50": 137.35000000000002,
+        "p95": 161.51,
+        "max": 215.8
       },
       "liveTracksAfter": 0,
       "failures": 0,
@@ -2418,255 +2414,569 @@
       "gumCalls": 1000,
       "videosInDom": 0,
       "mode": "real getUserMedia on the virtual camera; even iterations end on a decoded QR, odd ones by abort after 2 reads",
-      "trendSummary": "JS heap after GC: 2.2 -> 2.4 MiB (slope 0.21 KiB/iter); DOM nodes 22 -> 22; listeners 15 -> 15; browser process-tree PSS 613 -> 1047 MiB (+434 MiB)",
+      "pssTailSlopeMiBPerIteration": 0.0002,
+      "variant": "library",
+      "trendSummary": "JS heap after GC: 2.2 -> 2.3 MiB (slope 0.15 KiB/iter); DOM nodes 22 -> 22; listeners 15 -> 15; browser process-tree PSS after GC 594 -> 979 MiB (+385 MiB since iteration 50); tail slope 0.000 MiB/iteration over iterations 600-1000",
       "samples": [
         {
           "done": 0,
-          "rssKiB": 527318,
-          "heapUsed": 1456396,
+          "rssKiBPreGc": 527421,
+          "heapUsed": 1456736,
           "nodes": 22,
           "listeners": 15,
-          "documents": 1
+          "documents": 1,
+          "rssKiB": 529747,
+          "pssMiBByProcess": {
+            "chrome": 190,
+            "chromium:utility": 132,
+            "chromium:zygote": 68,
+            "chromium:gpu-process": 64,
+            "chromium:renderer": 63
+          }
         },
         {
           "done": 50,
-          "rssKiB": 627554,
-          "heapUsed": 2312728,
+          "rssKiBPreGc": 644165,
+          "heapUsed": 2314488,
           "nodes": 22,
           "listeners": 15,
-          "documents": 1
+          "documents": 1,
+          "rssKiB": 608357,
+          "pssMiBByProcess": {
+            "chrome": 188,
+            "chromium:utility": 132,
+            "chromium:zygote": 67,
+            "chromium:gpu-process": 65,
+            "chromium:renderer": 142
+          }
         },
         {
           "done": 100,
-          "rssKiB": 704276,
-          "heapUsed": 2319284,
+          "rssKiBPreGc": 689902,
+          "heapUsed": 2319240,
           "nodes": 22,
           "listeners": 15,
-          "documents": 1
+          "documents": 1,
+          "rssKiB": 668782,
+          "pssMiBByProcess": {
+            "chrome": 188,
+            "chromium:utility": 132,
+            "chromium:zygote": 67,
+            "chromium:gpu-process": 63,
+            "chromium:renderer": 202
+          }
         },
         {
           "done": 150,
-          "rssKiB": 762153,
-          "heapUsed": 2322444,
+          "rssKiBPreGc": 762074,
+          "heapUsed": 2320432,
           "nodes": 22,
           "listeners": 15,
-          "documents": 1
+          "documents": 1,
+          "rssKiB": 732034,
+          "pssMiBByProcess": {
+            "chrome": 189,
+            "chromium:utility": 133,
+            "chromium:zygote": 67,
+            "chromium:gpu-process": 65,
+            "chromium:renderer": 261
+          }
         },
         {
           "done": 200,
-          "rssKiB": 832121,
-          "heapUsed": 2327080,
+          "rssKiBPreGc": 813122,
+          "heapUsed": 2321424,
           "nodes": 22,
           "listeners": 15,
-          "documents": 1
+          "documents": 1,
+          "rssKiB": 791674,
+          "pssMiBByProcess": {
+            "chrome": 189,
+            "chromium:utility": 133,
+            "chromium:zygote": 67,
+            "chromium:gpu-process": 64,
+            "chromium:renderer": 320
+          }
         },
         {
           "done": 250,
-          "rssKiB": 887282,
-          "heapUsed": 2335476,
+          "rssKiBPreGc": 869383,
+          "heapUsed": 2327592,
           "nodes": 22,
           "listeners": 15,
-          "documents": 1
+          "documents": 1,
+          "rssKiB": 848139,
+          "pssMiBByProcess": {
+            "chrome": 187,
+            "chromium:utility": 131,
+            "chromium:zygote": 67,
+            "chromium:gpu-process": 64,
+            "chromium:renderer": 379
+          }
         },
         {
           "done": 300,
-          "rssKiB": 946629,
-          "heapUsed": 2364848,
+          "rssKiBPreGc": 941639,
+          "heapUsed": 2354784,
           "nodes": 22,
           "listeners": 15,
-          "documents": 1
+          "documents": 1,
+          "rssKiB": 905743,
+          "pssMiBByProcess": {
+            "chrome": 185,
+            "chromium:utility": 131,
+            "chromium:zygote": 68,
+            "chromium:gpu-process": 63,
+            "chromium:renderer": 438
+          }
         },
         {
           "done": 350,
-          "rssKiB": 1016016,
-          "heapUsed": 2372848,
+          "rssKiBPreGc": 978395,
+          "heapUsed": 2357288,
           "nodes": 22,
           "listeners": 15,
-          "documents": 1
+          "documents": 1,
+          "rssKiB": 965903,
+          "pssMiBByProcess": {
+            "chrome": 186,
+            "chromium:utility": 131,
+            "chromium:zygote": 68,
+            "chromium:gpu-process": 63,
+            "chromium:renderer": 496
+          }
         },
         {
           "done": 400,
-          "rssKiB": 1048037,
-          "heapUsed": 2382264,
+          "rssKiBPreGc": 1032772,
+          "heapUsed": 2363556,
           "nodes": 22,
           "listeners": 15,
-          "documents": 1
+          "documents": 1,
+          "rssKiB": 1004808,
+          "pssMiBByProcess": {
+            "chrome": 186,
+            "chromium:utility": 131,
+            "chromium:zygote": 68,
+            "chromium:gpu-process": 63,
+            "chromium:renderer": 534
+          }
         },
         {
           "done": 450,
-          "rssKiB": 1045925,
-          "heapUsed": 2388336,
+          "rssKiBPreGc": 1030869,
+          "heapUsed": 2369376,
           "nodes": 22,
           "listeners": 15,
-          "documents": 1
+          "documents": 1,
+          "rssKiB": 1006921,
+          "pssMiBByProcess": {
+            "chrome": 186,
+            "chromium:utility": 131,
+            "chromium:zygote": 68,
+            "chromium:gpu-process": 65,
+            "chromium:renderer": 533
+          }
         },
         {
           "done": 500,
-          "rssKiB": 1055475,
-          "heapUsed": 2398304,
+          "rssKiBPreGc": 1015341,
+          "heapUsed": 2377848,
           "nodes": 22,
           "listeners": 15,
-          "documents": 1
+          "documents": 1,
+          "rssKiB": 1002573,
+          "pssMiBByProcess": {
+            "chrome": 186,
+            "chromium:utility": 131,
+            "chromium:zygote": 68,
+            "chromium:gpu-process": 63,
+            "chromium:renderer": 532
+          }
         },
         {
           "done": 550,
-          "rssKiB": 1054747,
-          "heapUsed": 2442916,
+          "rssKiBPreGc": 1033645,
+          "heapUsed": 2420608,
           "nodes": 22,
           "listeners": 15,
-          "documents": 1
+          "documents": 1,
+          "rssKiB": 1004605,
+          "pssMiBByProcess": {
+            "chrome": 186,
+            "chromium:utility": 131,
+            "chromium:zygote": 68,
+            "chromium:gpu-process": 65,
+            "chromium:renderer": 531
+          }
         },
         {
           "done": 600,
-          "rssKiB": 1062369,
-          "heapUsed": 2453408,
+          "rssKiBPreGc": 1015641,
+          "heapUsed": 2427504,
           "nodes": 22,
           "listeners": 15,
-          "documents": 1
+          "documents": 1,
+          "rssKiB": 1003917,
+          "pssMiBByProcess": {
+            "chrome": 186,
+            "chromium:utility": 131,
+            "chromium:zygote": 68,
+            "chromium:gpu-process": 63,
+            "chromium:renderer": 533
+          }
         },
         {
           "done": 650,
-          "rssKiB": 1057955,
-          "heapUsed": 2460572,
+          "rssKiBPreGc": 1033944,
+          "heapUsed": 2432492,
           "nodes": 22,
           "listeners": 15,
-          "documents": 1
+          "documents": 1,
+          "rssKiB": 1005404,
+          "pssMiBByProcess": {
+            "chrome": 186,
+            "chromium:utility": 131,
+            "chromium:zygote": 68,
+            "chromium:gpu-process": 65,
+            "chromium:renderer": 532
+          }
         },
         {
           "done": 700,
-          "rssKiB": 1057039,
-          "heapUsed": 2466720,
+          "rssKiBPreGc": 1035736,
+          "heapUsed": 2427924,
           "nodes": 22,
           "listeners": 15,
-          "documents": 1
+          "documents": 1,
+          "rssKiB": 1003848,
+          "pssMiBByProcess": {
+            "chrome": 186,
+            "chromium:utility": 131,
+            "chromium:zygote": 68,
+            "chromium:gpu-process": 64,
+            "chromium:renderer": 532
+          }
         },
         {
           "done": 750,
-          "rssKiB": 1062823,
-          "heapUsed": 2474416,
+          "rssKiBPreGc": 1016756,
+          "heapUsed": 2432676,
           "nodes": 22,
           "listeners": 15,
-          "documents": 1
+          "documents": 1,
+          "rssKiB": 1006088,
+          "pssMiBByProcess": {
+            "chrome": 186,
+            "chromium:utility": 131,
+            "chromium:zygote": 68,
+            "chromium:gpu-process": 64,
+            "chromium:renderer": 534
+          }
         },
         {
           "done": 800,
-          "rssKiB": 1062923,
-          "heapUsed": 2475996,
+          "rssKiBPreGc": 1039972,
+          "heapUsed": 2432752,
           "nodes": 22,
           "listeners": 15,
-          "documents": 1
+          "documents": 1,
+          "rssKiB": 1004012,
+          "pssMiBByProcess": {
+            "chrome": 186,
+            "chromium:utility": 131,
+            "chromium:zygote": 68,
+            "chromium:gpu-process": 63,
+            "chromium:renderer": 533
+          }
         },
         {
           "done": 850,
-          "rssKiB": 1067467,
-          "heapUsed": 2479360,
+          "rssKiBPreGc": 1020676,
+          "heapUsed": 2432804,
           "nodes": 22,
           "listeners": 15,
-          "documents": 1
+          "documents": 1,
+          "rssKiB": 1001900,
+          "pssMiBByProcess": {
+            "chrome": 186,
+            "chromium:utility": 131,
+            "chromium:zygote": 68,
+            "chromium:gpu-process": 63,
+            "chromium:renderer": 531
+          }
         },
         {
           "done": 900,
-          "rssKiB": 1086075,
-          "heapUsed": 2480968,
+          "rssKiBPreGc": 1026396,
+          "heapUsed": 2432752,
           "nodes": 22,
           "listeners": 15,
-          "documents": 1
+          "documents": 1,
+          "rssKiB": 1007848,
+          "pssMiBByProcess": {
+            "chrome": 186,
+            "chromium:utility": 131,
+            "chromium:zygote": 68,
+            "chromium:gpu-process": 65,
+            "chromium:renderer": 534
+          }
         },
         {
           "done": 950,
-          "rssKiB": 1074095,
-          "heapUsed": 2482548,
+          "rssKiBPreGc": 1042156,
+          "heapUsed": 2432752,
           "nodes": 22,
           "listeners": 15,
-          "documents": 1
+          "documents": 1,
+          "rssKiB": 1005760,
+          "pssMiBByProcess": {
+            "chrome": 186,
+            "chromium:utility": 131,
+            "chromium:zygote": 68,
+            "chromium:gpu-process": 64,
+            "chromium:renderer": 533
+          }
         },
         {
           "done": 1000,
-          "rssKiB": 1071639,
-          "heapUsed": 2484160,
+          "rssKiBPreGc": 1022780,
+          "heapUsed": 2432804,
           "nodes": 22,
           "listeners": 15,
-          "documents": 1
+          "documents": 1,
+          "rssKiB": 1002836,
+          "pssMiBByProcess": {
+            "chrome": 186,
+            "chromium:utility": 131,
+            "chromium:zygote": 68,
+            "chromium:gpu-process": 63,
+            "chromium:renderer": 531
+          }
         }
       ]
     },
     "firefox": {
-      "iterations": 200,
-      "requested": 200,
-      "durationMs": 25782,
+      "iterations": 400,
+      "requested": 400,
+      "durationMs": 46998,
       "iterMs": {
-        "p50": 124,
-        "p95": 158.04999999999998,
-        "max": 276
+        "p50": 114,
+        "p95": 131.04999999999995,
+        "max": 182
       },
       "liveTracksAfter": 0,
       "failures": 0,
       "firstFailures": [],
-      "tracksCreated": 200,
-      "gumCalls": 200,
+      "tracksCreated": 400,
+      "gumCalls": 400,
       "videosInDom": 0,
       "mode": "real getUserMedia on the engine fake/mock device (pattern, no QR); every iteration ends by abort after 2 reads",
-      "trendSummary": "no heap APIbrowser process-tree PSS 933 -> 1039 MiB (+105 MiB)",
+      "pssTailSlopeMiBPerIteration": -0.1127,
+      "variant": "library",
+      "trendSummary": "no JS-heap API in this engine; browser process-tree PSS after GC 941 -> 1046 MiB (+105 MiB since iteration 50); tail slope -0.113 MiB/iteration over iterations 250-400",
       "samples": [
         {
           "done": 0,
-          "rssKiB": 825636
+          "rssKiBPreGc": 827438,
+          "rssKiB": 827638,
+          "pssMiBByProcess": {
+            "firefox": 607,
+            "firefox:content": 201
+          }
         },
         {
           "done": 50,
-          "rssKiB": 955592
+          "rssKiBPreGc": 963518,
+          "rssKiB": 963518,
+          "pssMiBByProcess": {
+            "firefox": 611,
+            "firefox:content": 330
+          }
         },
         {
           "done": 100,
-          "rssKiB": 1003519
+          "rssKiBPreGc": 1007222,
+          "rssKiB": 1007222,
+          "pssMiBByProcess": {
+            "firefox": 607,
+            "firefox:content": 376
+          }
         },
         {
           "done": 150,
-          "rssKiB": 1063358
+          "rssKiBPreGc": 1065286,
+          "rssKiB": 1065286,
+          "pssMiBByProcess": {
+            "firefox": 608,
+            "firefox:content": 432
+          }
         },
         {
           "done": 200,
-          "rssKiB": 1063503
+          "rssKiBPreGc": 1064822,
+          "rssKiB": 1064822,
+          "pssMiBByProcess": {
+            "firefox": 610,
+            "firefox:content": 430
+          }
+        },
+        {
+          "done": 250,
+          "rssKiBPreGc": 1085334,
+          "rssKiB": 1085334,
+          "pssMiBByProcess": {
+            "firefox": 612,
+            "firefox:content": 448
+          }
+        },
+        {
+          "done": 300,
+          "rssKiBPreGc": 1080260,
+          "rssKiB": 1080260,
+          "pssMiBByProcess": {
+            "firefox": 610,
+            "firefox:content": 445
+          }
+        },
+        {
+          "done": 350,
+          "rssKiBPreGc": 1066501,
+          "rssKiB": 1066501,
+          "pssMiBByProcess": {
+            "firefox": 609,
+            "firefox:content": 432
+          }
+        },
+        {
+          "done": 400,
+          "rssKiBPreGc": 1070678,
+          "rssKiB": 1070678,
+          "pssMiBByProcess": {
+            "firefox": 608,
+            "firefox:content": 437
+          }
         }
       ]
     },
     "webkit": {
-      "iterations": 200,
-      "requested": 200,
-      "durationMs": 70010,
+      "iterations": 400,
+      "requested": 400,
+      "durationMs": 131807,
       "iterMs": {
-        "p50": 347,
-        "p95": 388.19999999999993,
-        "max": 613
+        "p50": 325.5,
+        "p95": 362,
+        "max": 472
       },
       "liveTracksAfter": 0,
       "failures": 0,
       "firstFailures": [],
-      "tracksCreated": 200,
-      "gumCalls": 200,
+      "tracksCreated": 400,
+      "gumCalls": 400,
       "videosInDom": 0,
       "mode": "real getUserMedia on the engine fake/mock device (pattern, no QR); every iteration ends by abort after 2 reads",
-      "trendSummary": "no heap APIbrowser process-tree PSS 635 -> 1239 MiB (+604 MiB)",
+      "pssTailSlopeMiBPerIteration": 0.1006,
+      "variant": "library",
+      "trendSummary": "no JS-heap API in this engine; browser process-tree PSS after GC 516 -> 565 MiB (+49 MiB since iteration 50); tail slope 0.101 MiB/iteration over iterations 250-400",
       "samples": [
         {
           "done": 0,
-          "rssKiB": 337422
+          "rssKiBPreGc": 330586,
+          "rssKiB": 330586,
+          "pssMiBByProcess": {
+            "bash": 1,
+            "MiniBrowser": 104,
+            "WPEWebProcess": 186,
+            "WPENetworkProcess": 31
+          }
         },
         {
           "done": 50,
-          "rssKiB": 650505
+          "rssKiBPreGc": 528212,
+          "rssKiB": 528212,
+          "pssMiBByProcess": {
+            "bash": 1,
+            "MiniBrowser": 102,
+            "WPEWebProcess": 381,
+            "WPENetworkProcess": 31
+          }
         },
         {
           "done": 100,
-          "rssKiB": 855645
+          "rssKiBPreGc": 537852,
+          "rssKiB": 537396,
+          "pssMiBByProcess": {
+            "bash": 1,
+            "MiniBrowser": 102,
+            "WPEWebProcess": 390,
+            "WPENetworkProcess": 31
+          }
         },
         {
           "done": 150,
-          "rssKiB": 1084565
+          "rssKiBPreGc": 561836,
+          "rssKiB": 561836,
+          "pssMiBByProcess": {
+            "bash": 1,
+            "MiniBrowser": 102,
+            "WPEWebProcess": 414,
+            "WPENetworkProcess": 31
+          }
         },
         {
           "done": 200,
-          "rssKiB": 1268725
+          "rssKiBPreGc": 565604,
+          "rssKiB": 564664,
+          "pssMiBByProcess": {
+            "bash": 1,
+            "MiniBrowser": 103,
+            "WPEWebProcess": 416,
+            "WPENetworkProcess": 31
+          }
+        },
+        {
+          "done": 250,
+          "rssKiBPreGc": 565613,
+          "rssKiB": 565613,
+          "pssMiBByProcess": {
+            "bash": 2,
+            "MiniBrowser": 103,
+            "WPEWebProcess": 416,
+            "WPENetworkProcess": 31
+          }
+        },
+        {
+          "done": 300,
+          "rssKiBPreGc": 565105,
+          "rssKiB": 565105,
+          "pssMiBByProcess": {
+            "bash": 1,
+            "MiniBrowser": 103,
+            "WPEWebProcess": 416,
+            "WPENetworkProcess": 31
+          }
+        },
+        {
+          "done": 350,
+          "rssKiBPreGc": 579305,
+          "rssKiB": 579305,
+          "pssMiBByProcess": {
+            "bash": 1,
+            "MiniBrowser": 103,
+            "WPEWebProcess": 430,
+            "WPENetworkProcess": 31
+          }
+        },
+        {
+          "done": 400,
+          "rssKiBPreGc": 578077,
+          "rssKiB": 578053,
+          "pssMiBByProcess": {
+            "bash": 1,
+            "MiniBrowser": 104,
+            "WPEWebProcess": 428,
+            "WPENetworkProcess": 31
+          }
         }
       ]
     }
@@ -2690,14 +3000,14 @@
     "Chromium camera = fake capture device playing a Y4M file; Firefox camera = built-in synthetic pattern; WebKit camera = Playwright mock device. None has autofocus, exposure, glare, motion blur, low light, real permission UI or real unplug.",
     "Where a check needs QR content in a camera frame and the engine device cannot show it, canvas.captureStream() replaces getUserMedia (labelled SUBSTITUTE). That proves decode/lifecycle logic on a real MediaStream/<video>, not a camera.",
     "Camera-in-use, unplug and OS-level revocation cannot be produced here: those paths use injected getUserMedia errors (stub) or hand-fired track events (emulated).",
-    "Memory trend: Chromium uses CDP (forced GC + Runtime.getHeapUsage); every engine also gets browser-process-tree PSS (smaps_rollup) from /proc. Thresholds are coarse leak detectors, not a memory budget.",
+    "Memory trend: Chromium uses CDP (forced GC + Runtime.getHeapUsage, flat-heap/DOM/listener criteria); every engine also gets post-GC browser-process-tree PSS (smaps_rollup) from /proc. The PSS criterion is the slope over the last 40 % of the run (<= 0.25 MiB/iteration), because browsers fill bounded caches during warm-up (see LANE_C_BROWSER.md: drawImage(<video>) ramps the Chromium renderer by about 0.19 MiB per call to a ceiling, with no @ghostpay code involved). Thresholds are coarse leak detectors, not a memory budget.",
     "Page-level network guard only: browser-internal traffic (updates, telemetry, safe-browsing) is not visible to page.route."
   ],
   "totals": {
     "perEngine": {
       "chromium": {
-        "pass": 35,
-        "fail": 2,
+        "pass": 36,
+        "fail": 1,
         "unavailable": 3,
         "not-applicable": 0
       },
@@ -2708,15 +3018,15 @@
         "not-applicable": 0
       },
       "webkit": {
-        "pass": 34,
-        "fail": 2,
+        "pass": 35,
+        "fail": 1,
         "unavailable": 4,
         "not-applicable": 0
       }
     },
     "overall": {
-      "pass": 105,
-      "fail": 5,
+      "pass": 107,
+      "fail": 3,
       "unavailable": 10,
       "not-applicable": 0
     }
@@ -2728,7 +3038,7 @@
     "controlAttempted": 3,
     "controlBlocked": 3
   },
-  "lifecycleTotal": 1400,
+  "lifecycleTotal": 1800,
   "serverRequests": {
     "total": 1746,
     "byPathStatus": {
@@ -2741,9 +3051,9 @@
       "GET /dist/assembler.js 200": 120,
       "GET /dist/errors.js 200": 120,
       "GET /node_modules/qrcode-generator/dist/qrcode.mjs 200": 120,
+      "GET /dist/base64url.js 200": 120,
       "GET /node_modules/@noble/hashes/sha2.js 200": 120,
       "GET /node_modules/@noble/hashes/utils.js 200": 120,
-      "GET /dist/base64url.js 200": 120,
       "GET /node_modules/@noble/hashes/_md.js 200": 120,
       "GET /node_modules/@noble/hashes/_u64.js 200": 120,
       "GET /dist/vendor/jsqr-1.4.0.mjs 200": 66

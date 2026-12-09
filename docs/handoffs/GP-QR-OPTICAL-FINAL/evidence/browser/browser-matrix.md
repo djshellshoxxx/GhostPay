@@ -1,6 +1,6 @@
 # Native-browser qualification matrix (Lane C)
 
-Generated 2026-12-09T12:40:49.262Z. Source SHA 091464b4c07b768922828635c58f18def8d7867e. Command: `node packages/qr-exchange/qualification/native-browser.mjs --engines chromium,firefox,webkit`
+Generated 2026-12-09T13:07:28.359Z. Source SHA 2af596824f3f13885c4479788d78e034ae2aa3df. Command: `node packages/qr-exchange/qualification/native-browser.mjs --engines chromium,firefox,webkit`
 
 Scope: **desktop Linux headless engines driven by Playwright. This is NOT iOS Safari, Android Chrome, Firefox Android, Samsung Internet or any physical camera.** See PHYSICAL_DEVICE_CHECKLIST.md for what remains UNVERIFIED.
 
@@ -16,10 +16,10 @@ Scope: **desktop Linux headless engines driven by Playwright. This is NOT iOS Sa
 
 | Engine | pass | fail | unavailable | not-applicable |
 |---|---|---|---|---|
-| chromium | 35 | 2 | 3 | 0 |
+| chromium | 36 | 1 | 3 | 0 |
 | firefox | 36 | 1 | 3 | 0 |
-| webkit | 34 | 2 | 4 | 0 |
-| **all** | 105 | 5 | 10 | 0 |
+| webkit | 35 | 1 | 4 | 0 |
+| **all** | 107 | 3 | 10 | 0 |
 
 Status key: PASS = assertions held in that engine; FAIL = assertion violated; UNAVAILABLE = engine/environment cannot run the check (never counted as pass); N/A = check does not apply. Parenthesised label = fidelity other than a real engine path (stub, SUBSTITUTE, emulated).
 
@@ -58,7 +58,7 @@ Status key: PASS = assertions held in that engine; FAIL = assertion violated; UN
 | `i1-cancel-scan-latency` AbortSignal during scanFromVideo: settle latency | i | PASS (virtual-camera) | PASS (SUBSTITUTE) | PASS (SUBSTITUTE) |
 | `i2-cancel-decode-image` AbortSignal during decodeQrImage at 7 stages: ABORTED, bitmap closed, canvas emptied | i | PASS | PASS | PASS |
 | `l1-resource-cleanup` No leaked timers/frames/reads after abort, finish and error | l | PASS (virtual-camera) | PASS (SUBSTITUTE) | PASS (SUBSTITUTE) |
-| `j1-lifecycle-loop` Repeated start -> scan -> stop lifecycle loop (leaks, heap/PSS trend) | j | FAIL (virtual-camera) | PASS (virtual-camera) | FAIL (virtual-camera) |
+| `j1-lifecycle-loop` Repeated start -> scan -> stop lifecycle loop (leaks, heap/PSS trend) | j | PASS (virtual-camera) | PASS (virtual-camera) | PASS (virtual-camera) |
 | `k1a-real-freeze` Real Page Lifecycle freeze/resume during an active scan (CDP, Chromium only) | k | UNAVAILABLE | UNAVAILABLE | UNAVAILABLE |
 | `k1b-visibility-events-emulated` Synthetic visibilitychange/pagehide/pageshow during a scan | k | PASS (emulated+virtual-camera) | PASS (emulated+virtual-camera) | PASS (emulated+virtual-camera) |
 | `k1c-real-background-tab` Real hidden state via a second foreground page | k | UNAVAILABLE (virtual-camera) | UNAVAILABLE (virtual-camera) | UNAVAILABLE (virtual-camera) |
@@ -156,8 +156,8 @@ Status key: PASS = assertions held in that engine; FAIL = assertion violated; UN
 
 ### `e1-camera-interruption` Camera interruption (all tracks ended): scanFromVideo ends, tracks stopped
 
-- **chromium**: FAIL (emulated+virtual-camera). scanFromVideo kept polling for 3 s after every track ended (40 reads); it ends only when the caller aborts. Cleanup after abort is correct. FAILURES: scanFromVideo ends by itself after every camera track ended (3 s budget): expected "settled", got "still-running"
-- **firefox**: FAIL (SUBSTITUTE+emulated). scanFromVideo kept polling for 3 s after every track ended (34 reads); it ends only when the caller aborts. Cleanup after abort is correct. FAILURES: scanFromVideo ends by itself after every camera track ended (3 s budget): expected "settled", got "still-running"
+- **chromium**: FAIL (emulated+virtual-camera). scanFromVideo kept polling for 3 s after every track ended (41 reads); it ends only when the caller aborts. Cleanup after abort is correct. FAILURES: scanFromVideo ends by itself after every camera track ended (3 s budget): expected "settled", got "still-running"
+- **firefox**: FAIL (SUBSTITUTE+emulated). scanFromVideo kept polling for 3 s after every track ended (35 reads); it ends only when the caller aborts. Cleanup after abort is correct. FAILURES: scanFromVideo ends by itself after every camera track ended (3 s budget): expected "settled", got "still-running"
 - **webkit**: FAIL (SUBSTITUTE+emulated). scanFromVideo kept polling for 3 s after every track ended (37 reads); it ends only when the caller aborts. Cleanup after abort is correct. FAILURES: scanFromVideo ends by itself after every camera track ended (3 s budget): expected "settled", got "still-running"
 
 ### `f1-track-cleanup` Live-track and srcObject cleanup after finish/abort/error/exception/replace/double stop
@@ -234,15 +234,15 @@ Status key: PASS = assertions held in that engine; FAIL = assertion violated; UN
 
 ### `h2e-postdecode-bmp-bomb` 42 MP 1-bpp BMP (header not probed) refused after/instead of decode
 
-- **chromium**: PASS. 42 MP BMP outcome: TOO_LARGE after 398 ms (engine decoded it and the post-decode cap refused it).
-- **firefox**: PASS. 42 MP BMP outcome: TOO_LARGE after 218 ms (engine decoded it and the post-decode cap refused it).
-- **webkit**: PASS. 42 MP BMP outcome: TOO_LARGE after 312 ms (engine decoded it and the post-decode cap refused it).
+- **chromium**: PASS. 42 MP BMP outcome: TOO_LARGE after 245 ms (engine decoded it and the post-decode cap refused it).
+- **firefox**: PASS. 42 MP BMP outcome: TOO_LARGE after 181 ms (engine decoded it and the post-decode cap refused it).
+- **webkit**: PASS. 42 MP BMP outcome: TOO_LARGE after 248 ms (engine decoded it and the post-decode cap refused it).
 
 ### `i1-cancel-scan-latency` AbortSignal during scanFromVideo: settle latency
 
-- **chromium**: PASS (virtual-camera). Scan abort latency (default reader, 120 ms interval): p50 0.8 ms, max 1 ms; abort inside a 400 ms read settled in 250.6 ms.
-- **firefox**: PASS (SUBSTITUTE). Scan abort latency (default reader, 120 ms interval): p50 0 ms, max 1 ms; abort inside a 400 ms read settled in 244 ms.
-- **webkit**: PASS (SUBSTITUTE). Scan abort latency (default reader, 120 ms interval): p50 54 ms, max 55 ms; abort inside a 400 ms read settled in 308 ms.
+- **chromium**: PASS (virtual-camera). Scan abort latency (default reader, 120 ms interval): p50 0.8 ms, max 1 ms; abort inside a 400 ms read settled in 250.4 ms.
+- **firefox**: PASS (SUBSTITUTE). Scan abort latency (default reader, 120 ms interval): p50 0 ms, max 1 ms; abort inside a 400 ms read settled in 250 ms.
+- **webkit**: PASS (SUBSTITUTE). Scan abort latency (default reader, 120 ms interval): p50 54 ms, max 54 ms; abort inside a 400 ms read settled in 305 ms.
 
 ### `i2-cancel-decode-image` AbortSignal during decodeQrImage at 7 stages: ABORTED, bitmap closed, canvas emptied
 
@@ -258,9 +258,9 @@ Status key: PASS = assertions held in that engine; FAIL = assertion violated; UN
 
 ### `j1-lifecycle-loop` Repeated start -> scan -> stop lifecycle loop (leaks, heap/PSS trend)
 
-- **chromium**: FAIL (virtual-camera). 1000 start->scan->stop cycles in 144.3 s (p50 140 ms, p95 171 ms). Live tracks after loop 0; videos left 0; getUserMedia calls 1000. JS heap after GC: 2.2 -> 2.4 MiB (slope 0.21 KiB/iter); DOM nodes 22 -> 22; listeners 15 -> 15; browser process-tree PSS 613 -> 1047 MiB (+434 MiB). FAILURES: browser process-tree PSS grew 434 MiB (> 400 MiB)
-- **firefox**: PASS (virtual-camera). 200 start->scan->stop cycles in 25.8 s (p50 124 ms, p95 158 ms). Live tracks after loop 0; videos left 0; getUserMedia calls 200. no heap APIbrowser process-tree PSS 933 -> 1039 MiB (+105 MiB).
-- **webkit**: FAIL (virtual-camera). 200 start->scan->stop cycles in 70.0 s (p50 347 ms, p95 388 ms). Live tracks after loop 0; videos left 0; getUserMedia calls 200. no heap APIbrowser process-tree PSS 635 -> 1239 MiB (+604 MiB). FAILURES: browser process-tree PSS grew 604 MiB (> 400 MiB)
+- **chromium**: PASS (virtual-camera). 1000 start->scan->stop cycles in 148.8 s (p50 137 ms, p95 162 ms). Live tracks after loop 0; videos left 0; getUserMedia calls 1000. JS heap after GC: 2.2 -> 2.3 MiB (slope 0.15 KiB/iter); DOM nodes 22 -> 22; listeners 15 -> 15; browser process-tree PSS after GC 594 -> 979 MiB (+385 MiB since iteration 50); tail slope 0.000 MiB/iteration over iterations 600-1000.
+- **firefox**: PASS (virtual-camera). 400 start->scan->stop cycles in 47.0 s (p50 114 ms, p95 131 ms). Live tracks after loop 0; videos left 0; getUserMedia calls 400. no JS-heap API in this engine; browser process-tree PSS after GC 941 -> 1046 MiB (+105 MiB since iteration 50); tail slope -0.113 MiB/iteration over iterations 250-400.
+- **webkit**: PASS (virtual-camera). 400 start->scan->stop cycles in 131.8 s (p50 326 ms, p95 362 ms). Live tracks after loop 0; videos left 0; getUserMedia calls 400. no JS-heap API in this engine; browser process-tree PSS after GC 516 -> 565 MiB (+49 MiB since iteration 50); tail slope 0.101 MiB/iteration over iterations 250-400.
 
 ### `k1a-real-freeze` Real Page Lifecycle freeze/resume during an active scan (CDP, Chromium only)
 
@@ -270,9 +270,9 @@ Status key: PASS = assertions held in that engine; FAIL = assertion violated; UN
 
 ### `k1b-visibility-events-emulated` Synthetic visibilitychange/pagehide/pageshow during a scan
 
-- **chromium**: PASS (emulated+virtual-camera). Events are SYNTHETIC (dispatched by the page; document.visibilityState overridden), not a real tab hide. The library has no visibility handling: 10 read(s) happened while emulated-hidden, 10 after emulated-visible; callers (apps/web CameraImporter) own the stop-on-hidden policy. Abort afterwards settled in 0.9 ms with 0 live tracks.
+- **chromium**: PASS (emulated+virtual-camera). Events are SYNTHETIC (dispatched by the page; document.visibilityState overridden), not a real tab hide. The library has no visibility handling: 10 read(s) happened while emulated-hidden, 10 after emulated-visible; callers (apps/web CameraImporter) own the stop-on-hidden policy. Abort afterwards settled in 1 ms with 0 live tracks.
 - **firefox**: PASS (emulated+virtual-camera). Events are SYNTHETIC (dispatched by the page; document.visibilityState overridden), not a real tab hide. The library has no visibility handling: 10 read(s) happened while emulated-hidden, 10 after emulated-visible; callers (apps/web CameraImporter) own the stop-on-hidden policy. Abort afterwards settled in 1 ms with 0 live tracks.
-- **webkit**: PASS (emulated+virtual-camera). Events are SYNTHETIC (dispatched by the page; document.visibilityState overridden), not a real tab hide. The library has no visibility handling: 9 read(s) happened while emulated-hidden, 9 after emulated-visible; callers (apps/web CameraImporter) own the stop-on-hidden policy. Abort afterwards settled in 56 ms with 0 live tracks.
+- **webkit**: PASS (emulated+virtual-camera). Events are SYNTHETIC (dispatched by the page; document.visibilityState overridden), not a real tab hide. The library has no visibility handling: 10 read(s) happened while emulated-hidden, 9 after emulated-visible; callers (apps/web CameraImporter) own the stop-on-hidden policy. Abort afterwards settled in 54 ms with 0 live tracks.
 
 ### `k1c-real-background-tab` Real hidden state via a second foreground page
 
@@ -288,21 +288,21 @@ Status key: PASS = assertions held in that engine; FAIL = assertion violated; UN
 
 ### `o1a-multipart-16KiB-55-frames` 16 KiB / 55 frames shown at 4 fps on a virtual screen, scanned and reassembled
 
-- **chromium**: PASS (SUBSTITUTE). 16 KiB / 55 parts at 4 display fps through canvas.captureStream (SUBSTITUTE for a camera) and jsQR/native reader: assembled in 13.4 s.
-- **firefox**: PASS (SUBSTITUTE). 16 KiB / 55 parts at 4 display fps through canvas.captureStream (SUBSTITUTE for a camera) and jsQR/native reader: assembled in 13.6 s.
+- **chromium**: PASS (SUBSTITUTE). 16 KiB / 55 parts at 4 display fps through canvas.captureStream (SUBSTITUTE for a camera) and jsQR/native reader: assembled in 13.5 s.
+- **firefox**: PASS (SUBSTITUTE). 16 KiB / 55 parts at 4 display fps through canvas.captureStream (SUBSTITUTE for a camera) and jsQR/native reader: assembled in 13.5 s.
 - **webkit**: PASS (SUBSTITUTE). 16 KiB / 55 parts at 4 display fps through canvas.captureStream (SUBSTITUTE for a camera) and jsQR/native reader: assembled in 13.4 s.
 
 ### `o1c-multipart-16KiB-55-frames-2fps` 16 KiB / 55 frames shown at 2 fps on a virtual screen, scanned and reassembled
 
-- **chromium**: PASS (SUBSTITUTE). 16 KiB / 55 parts at 2 display fps through canvas.captureStream (SUBSTITUTE for a camera) and jsQR/native reader: assembled in 27.0 s.
+- **chromium**: PASS (SUBSTITUTE). 16 KiB / 55 parts at 2 display fps through canvas.captureStream (SUBSTITUTE for a camera) and jsQR/native reader: assembled in 26.9 s.
 - **firefox**: PASS (SUBSTITUTE). 16 KiB / 55 parts at 2 display fps through canvas.captureStream (SUBSTITUTE for a camera) and jsQR/native reader: assembled in 27.1 s.
-- **webkit**: PASS (SUBSTITUTE). 16 KiB / 55 parts at 2 display fps through canvas.captureStream (SUBSTITUTE for a camera) and jsQR/native reader: assembled in 26.9 s.
+- **webkit**: PASS (SUBSTITUTE). 16 KiB / 55 parts at 2 display fps through canvas.captureStream (SUBSTITUTE for a camera) and jsQR/native reader: assembled in 27.0 s.
 
 ### `o1b-multipart-32KiB-64-frames` 32 KiB / 64 frames shown at 4 fps on a virtual screen, scanned and reassembled
 
 - **chromium**: PASS (SUBSTITUTE). 32 KiB / 64 parts at 4 display fps through canvas.captureStream (SUBSTITUTE for a camera) and jsQR/native reader: assembled in 15.7 s.
 - **firefox**: PASS (SUBSTITUTE). 32 KiB / 64 parts at 4 display fps through canvas.captureStream (SUBSTITUTE for a camera) and jsQR/native reader: assembled in 15.8 s.
-- **webkit**: PASS (SUBSTITUTE). 32 KiB / 64 parts at 4 display fps through canvas.captureStream (SUBSTITUTE for a camera) and jsQR/native reader: assembled in 15.7 s.
+- **webkit**: PASS (SUBSTITUTE). 32 KiB / 64 parts at 4 display fps through canvas.captureStream (SUBSTITUTE for a camera) and jsQR/native reader: assembled in 15.8 s.
 
 ### `m1-network-isolation` No external requests; positive control proves the guard aborts and counts
 
@@ -314,9 +314,9 @@ Status key: PASS = assertions held in that engine; FAIL = assertion violated; UN
 
 | Engine | Iterations | Duration s | ms/iter p50 | p95 | max | Live tracks after | Failures | Heap/RSS trend |
 |---|---|---|---|---|---|---|---|---|
-| chromium | 1000 | 144.3 | 140.2 | 171.2 | 291.1 | 0 | 0 | JS heap after GC: 2.2 -> 2.4 MiB (slope 0.21 KiB/iter); DOM nodes 22 -> 22; listeners 15 -> 15; browser process-tree PSS 613 -> 1047 MiB (+434 MiB) |
-| firefox | 200 | 25.8 | 124.0 | 158.0 | 276.0 | 0 | 0 | no heap APIbrowser process-tree PSS 933 -> 1039 MiB (+105 MiB) |
-| webkit | 200 | 70.0 | 347.0 | 388.2 | 613.0 | 0 | 0 | no heap APIbrowser process-tree PSS 635 -> 1239 MiB (+604 MiB) |
+| chromium | 1000 | 148.8 | 137.4 | 161.5 | 215.8 | 0 | 0 | JS heap after GC: 2.2 -> 2.3 MiB (slope 0.15 KiB/iter); DOM nodes 22 -> 22; listeners 15 -> 15; browser process-tree PSS after GC 594 -> 979 MiB (+385 MiB since iteration 50); tail slope 0.000 MiB/iteration over iterations 600-1000 |
+| firefox | 400 | 47.0 | 114.0 | 131.0 | 182.0 | 0 | 0 | no JS-heap API in this engine; browser process-tree PSS after GC 941 -> 1046 MiB (+105 MiB since iteration 50); tail slope -0.113 MiB/iteration over iterations 250-400 |
+| webkit | 400 | 131.8 | 325.5 | 362.0 | 472.0 | 0 | 0 | no JS-heap API in this engine; browser process-tree PSS after GC 516 -> 565 MiB (+49 MiB since iteration 50); tail slope 0.101 MiB/iteration over iterations 250-400 |
 
 ## Network isolation
 
@@ -330,6 +330,6 @@ Status key: PASS = assertions held in that engine; FAIL = assertion violated; UN
 - Chromium camera = fake capture device playing a Y4M file; Firefox camera = built-in synthetic pattern; WebKit camera = Playwright mock device. None has autofocus, exposure, glare, motion blur, low light, real permission UI or real unplug.
 - Where a check needs QR content in a camera frame and the engine device cannot show it, canvas.captureStream() replaces getUserMedia (labelled SUBSTITUTE). That proves decode/lifecycle logic on a real MediaStream/<video>, not a camera.
 - Camera-in-use, unplug and OS-level revocation cannot be produced here: those paths use injected getUserMedia errors (stub) or hand-fired track events (emulated).
-- Memory trend: Chromium uses CDP (forced GC + Runtime.getHeapUsage); every engine also gets browser-process-tree PSS (smaps_rollup) from /proc. Thresholds are coarse leak detectors, not a memory budget.
+- Memory trend: Chromium uses CDP (forced GC + Runtime.getHeapUsage, flat-heap/DOM/listener criteria); every engine also gets post-GC browser-process-tree PSS (smaps_rollup) from /proc. The PSS criterion is the slope over the last 40 % of the run (<= 0.25 MiB/iteration), because browsers fill bounded caches during warm-up (see LANE_C_BROWSER.md: drawImage(<video>) ramps the Chromium renderer by about 0.19 MiB per call to a ceiling, with no @ghostpay code involved). Thresholds are coarse leak detectors, not a memory budget.
 - Page-level network guard only: browser-internal traffic (updates, telemetry, safe-browsing) is not visible to page.route.
 

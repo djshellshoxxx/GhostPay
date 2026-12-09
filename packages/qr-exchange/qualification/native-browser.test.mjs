@@ -27,9 +27,11 @@ test('parseArgs defaults and options', () => {
   const d = parseArgs([]);
   assert.deepEqual(d.engines, ['chromium', 'firefox', 'webkit']);
   assert.equal(d.lifecycle, 1000);
-  assert.equal(d.lifecycleOther, 200);
+  assert.equal(d.lifecycleOther, 400);
   assert.equal(d.dist, undefined);
-  const o = parseArgs(['--engines', 'webkit,chromium,webkit', '--lifecycle', '5', '--lifecycle-other', '0', '--skip-build', '--only', 'f1,h', '--dist', '/x/dist']);
+  assert.equal(d.lifecycleVariant, 'library');
+  const o = parseArgs(['--engines', 'webkit,chromium,webkit', '--lifecycle', '5', '--lifecycle-other', '0', '--skip-build', '--only', 'f1,h', '--dist', '/x/dist', '--lifecycle-variant', 'raw']);
+  assert.equal(o.lifecycleVariant, 'raw');
   assert.deepEqual(o.engines, ['webkit', 'chromium']);
   assert.equal(o.lifecycle, 5);
   assert.equal(o.lifecycleOther, 0);
@@ -46,6 +48,7 @@ test('parseArgs rejects bad input', () => {
   assert.throws(() => parseArgs(['--lifecycle', '999999']), /must be/);
   assert.throws(() => parseArgs(['--lifecycle']), /needs a value/);
   assert.throws(() => parseArgs(['--lifecycle', '--skip-build']), /needs a value/);
+  assert.throws(() => parseArgs(['--lifecycle-variant', 'fast']), /unknown lifecycle variant/);
   assert.throws(() => parseArgs(['--nope']), /unknown option/);
 });
 

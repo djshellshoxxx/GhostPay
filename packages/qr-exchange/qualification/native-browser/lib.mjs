@@ -11,7 +11,7 @@ export const DEFAULT_ENGINES = Object.freeze(['chromium', 'firefox', 'webkit']);
 const USAGE = `Usage: node packages/qr-exchange/qualification/native-browser.mjs [options]
   --engines a,b,c          chromium,firefox,webkit (default) or chromium-shell (headless shell, optional)
   --lifecycle N            start->scan->stop cycles on chromium (default 1000; 0 skips)
-  --lifecycle-other N      cycles on firefox/webkit/chromium-shell (default 200; 0 skips)
+  --lifecycle-other N      cycles on firefox/webkit/chromium-shell (default 400; 0 skips)
   --lifecycle-variant V    library (default) | library-retain | raw (control loop with no @ghostpay/qr-exchange code)
   --out DIR                evidence directory (default docs/handoffs/GP-QR-OPTICAL-FINAL/evidence/browser)
   --only id1,id2           run only checks whose id starts with one of these prefixes
@@ -33,7 +33,7 @@ export function parseArgs(argv) {
   const opts = {
     engines: [...DEFAULT_ENGINES],
     lifecycle: 1000,
-    lifecycleOther: 200,
+    lifecycleOther: 400,
     lifecycleVariant: 'library',
     out: undefined,
     only: undefined,
