@@ -1,3 +1,12 @@
+# GP-C10 ordinary signed receipt qualification — 2026-12-08 Pacific
+
+Worker: ChatGPT GP-C10. Branch `feat/c10-signed-receipt-qualification-20261208`; base `71c839a071dd6d10291ed3cbeb7c11f7413599c1`. Isolated worktree `GhostPay-c10`.
+Owned paths: `packages/invoice-schema/src/receipts.ts`; new `packages/invoice-schema/src/receipts.c10*.test.ts` and associated C10 test fixture; new C10-only tests in `packages/ux-receipts/src/`; new `apps/web/e2e/receipt-c10*.spec.ts`, `apps/web/playwright.c10.config.ts` and C10-only test helpers if needed; `docs/handoffs/C10_RECEIPTS_20261208.md`, `docs/handoffs/c10-receipts-20261208/` and this additive claim. Any additional production repair needs a reproduced defect and refreshed ownership first.
+Acceptance: preserve the canonical signed format and fixed vector; reject ambiguous/accessor objects without signing or leaking supplied values; one verified snapshot feeds invoice binding and export; synthetic bounded fuzz/stress and actual full/lean browser checks with exact counts; independent review; no false settlement/authenticity claims. Preserve existing tests and coverage gates.
+Dependencies, not owned: #796 fee arithmetic/callers; #873 archive/recovery; #831/#861/#884 P12; #885 authorization; #894 hardening; #886 C01 receiving, web receipts library/tests, ReceiptPanel, Pay/wallet/session/scanner, chain adapters and vault sources. Do not modify their owned files. Existing integration coordinator and held lease remain untouched; no authority takeover, release, deployment, contract, new network service or stopped-product activation. Full C10 remains unqualified until mandatory dependencies and combined acceptance pass.
+
+---
+
 # P13 QA follow-ups (chromium override, wording guard, outage and reorg tests) — 2026-12-06
 
 Worker: Claude Code subagent (session `session_01Tj2YczVEL7dFDp2upxf3hR`). Branch `claude/epic-pascal-a3b053`;
