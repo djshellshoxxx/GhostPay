@@ -60,7 +60,7 @@ interface ParsedMhEntry {
 function parseMhCatalogueEntries(): ReadonlyMap<string, ParsedMhEntry> {
   const src = readFileSync(MH_CATALOGUE_PATH, 'utf8');
   const entries = new Map<string, ParsedMhEntry>();
-  const lineRe = /^\s*'(MH-[A-Z0-9-]+)':\s*row\((['"])((?:\\.|(?!\2).)*)\2,\s*(?:true|false),\s*(['"])((?:\\.|(?!\4).)*)\4,\s*(.+)\),\s*$/gm;
+  const lineRe = /^\s*'(MH-[A-Z0-9-]+)':\s*row\((['"])((?:\\.|(?!\2)[^\\])*)\2,\s*(?:true|false),\s*(['"])((?:\\.|(?!\4)[^\\])*)\4,\s*(.+)\),\s*$/gm;
   for (const m of src.matchAll(lineRe)) {
     const id = m[1];
     const title = m[3];
@@ -119,6 +119,8 @@ function failCheck(cond: boolean, msg: string): asserts cond {
   }
 }
 
+const NORMATIVE_ID_RE = /^[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+$/;
+
 function assertSpecInvariants(optionId: OptionId, valDef: ValueDef): void {
   const { file, ids } = valDef.specRef;
   failCheck(file.endsWith('.md'), `${optionId}=${valDef.value} specRef.file must be markdown`);
@@ -126,6 +128,7 @@ function assertSpecInvariants(optionId: OptionId, valDef: ValueDef): void {
   failCheck(new Set(ids).size === ids.length, `${optionId}=${valDef.value} duplicate specRef.ids`);
 
   for (const id of ids) {
+    failCheck(NORMATIVE_ID_RE.test(id), `${optionId}=${valDef.value} specRef id ${id} must match uppercase normative pattern`);
     failCheck(hasNormativeToken(file, id), `${optionId}=${valDef.value} token ${id} missing in ${file}`);
     if (id.startsWith('MH-')) {
       failCheck(file === 'metadata-hardening.md', `${optionId}=${valDef.value} ${id} must cite metadata-hardening.md`);
@@ -258,15 +261,15 @@ describe('GP47 semantic regression & cross-catalogue specRef audit', () => {
 
     expect(findValue('sweep.exitGas', 'buffer').specRef).toEqual({
       file: 'shielded-pool.md',
-      ids: ['DepositGas'],
+      ids: ['SP-EXIT'],
     });
     expect(findValue('sweep.exitGas', 'permit-sponsored').specRef).toEqual({
       file: 'shielded-pool.md',
-      ids: ['SP-CON-8', 'DepositGas'],
+      ids: ['SP-CON-8'],
     });
 
     expect(findValue('sweep.hopRelayers', 'rotate').specRef.ids).toEqual(['HOP-REQ-11', 'HOP-RLY-1']);
-    expect(findValue('sweep.hopRelayers', 'same').specRef.ids).toEqual(['HOP-REQ-11']);
+    expect(findValue('sweep.hopRelayers', 'same').specRef.ids).toEqual(['HOP-REQ-11', 'HOP-RLY-1']);
     expect(findValue('sweep.hopRelayers', 'direct').specRef.ids).toEqual(['HOP-REQ-12']);
 
     expect(findValue('sweep.poolSubmit', 'relayer').specRef.ids).toEqual(['SP-REL']);

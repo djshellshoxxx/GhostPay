@@ -327,7 +327,7 @@ const OPTION_INPUTS: readonly OIn[] = [
     dnh: ['hops:every-hop-followable', ...DNH_CHAIN],
     values: [
       { v: 'rotate', ids: ['HOP-REQ-11', 'HOP-RLY-1'], trust: [] },
-      { v: 'same', ids: ['HOP-REQ-11'], trust: ['sweep-relayer'], w: ['singleRelayerSeesAllHops'] },
+      { v: 'same', ids: ['HOP-REQ-11', 'HOP-RLY-1'], trust: ['sweep-relayer'], w: ['singleRelayerSeesAllHops'] },
       { v: 'direct', ids: ['HOP-REQ-12'], w: ['gasFundingLink'] },
     ],
   },
@@ -439,8 +439,8 @@ const OPTION_INPUTS: readonly OIn[] = [
     dnh: DNH_POOL,
     active: { opt: 'sweep.exit', in: [...POOL_EXITS] },
     values: [
-      { v: 'buffer', ids: ['DepositGas'] },
-      { v: 'permit-sponsored', ids: ['SP-CON-8', 'DepositGas'], req: ['pool-relayer'], assets: ['erc20-permit'], trust: ['pool-relayer'] },
+      { v: 'buffer', ids: ['SP-EXIT'] },
+      { v: 'permit-sponsored', ids: ['SP-CON-8'], req: ['pool-relayer'], assets: ['erc20-permit'], trust: ['pool-relayer'] },
       { v: 'topup', ids: ['EP-GEN'], file: 'external-pools.md', w: ['gasFundingLink'] },
       { v: 'eip7702', ids: ['PH-3'], file: 'payer-hiding.md', req: ['eip7702'], mat: 'spike-gated', w: ['persistent7702Delegate'] },
     ],
