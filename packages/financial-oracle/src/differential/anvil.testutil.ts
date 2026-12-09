@@ -320,9 +320,10 @@ function txParams(tx: TxRequest): Record<string, string> {
   return p;
 }
 
-export function startAnvil(): Promise<Anvil> {
+/** Start a local anvil; `extraArgs` are appended (e.g. `['--load-state', file]` to resume a dumped chain). */
+export function startAnvil(extraArgs: readonly string[] = []): Promise<Anvil> {
   return new Promise((resolveP, reject) => {
-    const proc = spawn(ANVIL_BIN, ['--port', '0', '--host', '127.0.0.1', '--chain-id', String(CHAIN_ID)], { stdio: ['ignore', 'pipe', 'pipe'] });
+    const proc = spawn(ANVIL_BIN, ['--port', '0', '--host', '127.0.0.1', '--chain-id', String(CHAIN_ID), ...extraArgs], { stdio: ['ignore', 'pipe', 'pipe'] });
     let buf = '';
     const timer = setTimeout(() => {
       proc.kill('SIGKILL');

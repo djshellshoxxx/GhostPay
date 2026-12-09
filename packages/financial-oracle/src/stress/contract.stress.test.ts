@@ -1,10 +1,12 @@
 // Milestone G (contract leg): a long, non-isolated sequence of router payments on a local anvil, checked against
-// cumulative oracle totals, plus interrupt/resume through anvil_dumpState / anvil_loadState.
+// cumulative oracle totals, plus interrupt/resume: anvil_dumpState, kill, then a fresh anvil started with --load-state.
 // Synthetic funds on a local anvil only. FIN_CONTRACT_STRESS_OPS (default 300), FIN_CONTRACT_STRESS_OUT (evidence dir).
 // Skips without anvil/artifacts unless REQUIRE_ANVIL=1, which turns that into a failure (a skip is not a pass).
 import { createHash } from 'node:crypto';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { gunzipSync } from 'node:zlib';
 import { encodeFunctionData, type Abi, type Address, type Hex } from 'viem';
 import { describe, expect, it } from 'vitest';
 import { ORACLE_MAX_GROSS, expectRouterPayment, oracleRouterFee } from '../oracle/router.js';
@@ -197,7 +199,11 @@ describe('contract workload stress: sequential router payments on anvil vs cumul
     // Interrupted: run half, dump state, kill anvil, load state into a fresh anvil, continue.
     const half = Math.floor(OPS / 2);
     const a2 = await startAnvil();
-    let dumped: Hex;
+    // anvil_dumpState returns gzip-compressed JSON as hex. At thousands of ops it is too large to send back through
+    // anvil_loadState ("Invalid request"), so the resumed anvil reads it as a --load-state file instead.
+    const stateDir = mkdtempSync(join(tmpdir(), 'gp-fin-cstress-'));
+    const stateFile = join(stateDir, 'state.json');
+    let stateBytes: number;
     const resumed = freshModel();
     let w2: World;
     let start2: Record<string, bigint>;
@@ -205,18 +211,21 @@ describe('contract workload stress: sequential router payments on anvil vs cumul
       w2 = await deployWorld(a2);
       start2 = await startBalances(w2);
       await runRange(w2, resumed, 0, half, start2);
-      dumped = await a2.rpc<Hex>('anvil_dumpState');
+      const dumped = await a2.rpc<Hex>('anvil_dumpState');
+      const json = gunzipSync(Buffer.from(dumped.slice(2), 'hex'));
+      stateBytes = json.length;
+      writeFileSync(stateFile, json);
     } finally {
       a2.stop();
     }
-    const a3 = await startAnvil();
+    const a3 = await startAnvil(['--load-state', stateFile]);
     try {
-      expect(await a3.rpc<boolean>('anvil_loadState', [dumped])).toBe(true);
       const w3: World = { ...w2, anvil: a3 };
       await checkpoint(w3, resumed, start2);
       await runRange(w3, resumed, half, OPS, start2);
     } finally {
       a3.stop();
+      rmSync(stateDir, { recursive: true, force: true });
     }
     expect(resumed.digest).toBe(ref.digest);
     expect(resumed.successes).toBe(ref.successes);
@@ -231,6 +240,7 @@ describe('contract workload stress: sequential router payments on anvil vs cumul
       outcomes: Object.fromEntries(ref.rules),
       digest: ref.digest,
       resumedAt: half,
+      resumedStateJsonBytes: stateBytes,
       resumedDigestEqual: true,
       referenceMs: Math.round(tRef),
       totalMs: ms,
