@@ -234,7 +234,10 @@ With `pins.executor`, among executor logs (each count exactly one unless noted):
   handle);
 - `f`, `n` pass the structural handle check; `f`, `n`, `t`, `h` pairwise distinct.
 The counts for `FheDiv`/`FheSub` are over `caller == router` (the token emits its own `FheSub`s). Unpinned executor:
-`symbolic: 'unpinned'`, which caps the verdict at `unknown` (`unverified-source`). The graph proves which operations
+`symbolic: 'unpinned'`, which caps the verdict at `unknown` (`unverified-source`, not retryable). The cap (also
+ applied for a `pin-stale` input attestation) replaces only `delivered` and the retryable reasons; a definitive
+failure (`binding-mismatch`, `ambiguous-logs`, `zero-delivery`, `underpaid`, `conservation-mismatch`) is reported as is.
+The seller view also binds `tx.chainId`. The graph proves which operations
 the executor logged, not their values (R4).
 
 ### 5.4 Decryption binding (V-DEC)
