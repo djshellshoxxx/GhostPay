@@ -9,6 +9,9 @@ import {
 } from '../differential/crossfeature.testutil.js';
 import { campaign } from './campaign.testutil.js';
 
+// At FIN_ORACLE_SCALE=1, X1 takes about 120-150 s on 4 shared cores; the property is synchronous, so this is a wall budget only.
+const FULL_SCALE_TIMEOUT_MS = 900_000;
+
 describe('F-CROSS cross-feature amount agreement (25,000 full budget)', () => {
   let adapter: Awaited<ReturnType<typeof makeAdapter>>;
   beforeAll(async () => { adapter = await makeAdapter(); });
@@ -40,7 +43,7 @@ describe('F-CROSS cross-feature amount agreement (25,000 full budget)', () => {
     expect(tagCounts['FIN-F01']).toBe(hits.registration);
     recordFinF01('fuzz:X1-crossfeature-main', { finInputs: hits.inputs, adapterRefusals: hits.adapter, registrationRefusals: hits.registration, observed: { ...finF01Observed } });
     console.info(`X1 FIN-F01 inputs=${hits.inputs} adapterRefusals=${hits.adapter} registrationRefusals=${hits.registration}`);
-  });
+  }, FULL_SCALE_TIMEOUT_MS);
 
   it('web receiptBindingForInvoice expected net equals the oracle net, net+-1 is refused with sellerAmountMismatch (full 5,000 case budget; signed invoices, synthetic keys)', () => {
     const arb = fc.tuple(amountArb, policyArb);
@@ -54,5 +57,5 @@ describe('F-CROSS cross-feature amount agreement (25,000 full budget)', () => {
     expect(hits.refusals === 0 || hits.refusals === hits.inputs, `web FIN-F01 refusals ${hits.refusals} of ${hits.inputs}`).toBe(true);
     recordFinF01('fuzz:X2-web-receipt-binding', { finInputs: hits.inputs, webRefusals: hits.refusals });
     console.info(`X2 FIN-F01 inputs=${hits.inputs} webRefusals=${hits.refusals}`);
-  });
+  }, FULL_SCALE_TIMEOUT_MS);
 });
