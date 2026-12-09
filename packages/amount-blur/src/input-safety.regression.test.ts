@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { AmountBlurError } from './errors.js';
 import { MAX_PAYMENT_ID_LENGTH, matchSplitGroup, type FoundPayment, type GroupQuery } from './group.js';
 import { seeded } from './rng.testutil.js';
-import { assertDistinctPartKeys, planSplit, remainingAfter, type PlanOptions } from './split.js';
+import { assertDistinctPartKeys, planSplit, remainingAfter, reviewPlan, type PlanOptions } from './split.js';
+import { pickBufferPart, assertPlanInvariants, totalsOf } from './fees.js';
+import { shuffle } from './random.js';
+import { snapUp } from './grid.js';
 
 // GP-AMTSHAPE-FINAL regressions D1-D4. Each case failed on base b40f2eca before its repair
 // (evidence: docs/handoffs/GP-AMTSHAPE-FINAL/FINDINGS.md). Synthetic inputs only.
@@ -198,5 +201,163 @@ describe('D4: assertDistinctPartKeys validates formats so reuse cannot hide behi
 
   it('rejects a non-array argument', () => {
     expect(code(() => assertDistinctPartKeys('x' as unknown as typeof ok))).toBe('INVALID_INPUT');
+  });
+});
+
+describe('R1: reviewPlan checks the stated totals and figures against the plan parts', () => {
+  const plan = planSplit(plain());
+  const k = plan.parts.length;
+  const rewrite = (o: Record<string, unknown>) => ({ ...plan, ...o });
+
+  it('still reviews a real planSplit plan with the same figures', () => {
+    const r = reviewPlan(plan);
+    expect(r).toEqual({
+      walletPrompts: k,
+      extraGasParts: k - 1,
+      grossTotal: plan.grossTotal,
+      feeTotal: plan.feeTotal,
+      netTotal: plan.netTotal,
+      feeDeltaBase: r.feeDeltaBase,
+      overpayNet: plan.overpayNet,
+    });
+    expect(r.feeDeltaBase >= 0n && r.feeDeltaBase <= BigInt(k - 1)).toBe(true);
+  });
+
+  it('refuses self-consistent totals that differ from the parts', () => {
+    const forged = rewrite({ grossTotal: 2n, feeTotal: 0n, netTotal: 2n, overpayNet: 0n });
+    expect(code(() => reviewPlan(forged))).toBe('INVALID_INPUT');
+  });
+
+  it('refuses a single wrong stated total', () => {
+    expect(code(() => reviewPlan(rewrite({ grossTotal: plan.grossTotal + 1n, feeTotal: plan.feeTotal + 1n })))).toBe('INVALID_INPUT');
+    expect(code(() => reviewPlan(rewrite({ feeTotal: plan.feeTotal + 1n, netTotal: plan.netTotal - 1n })))).toBe('INVALID_INPUT');
+  });
+
+  it('refuses parts replaced by empty objects with matching extraGasParts', () => {
+    const empties = plan.parts.map(() => ({}));
+    expect(code(() => reviewPlan(rewrite({ parts: empties })))).toBe('INVALID_INPUT');
+    expect(
+      code(() => reviewPlan({ parts: [{}, {}], extraGasParts: 1, grossTotal: 1000n, feeTotal: 5n, netTotal: 995n, overpayNet: 0n } as never)),
+    ).toBe('INVALID_INPUT');
+    expect(
+      code(() => reviewPlan({ parts: [{}, {}], extraGasParts: 1, grossTotal: 4000n, feeTotal: 0n, netTotal: 4000n, overpayNet: 123456n } as never)),
+    ).toBe('INVALID_INPUT');
+  });
+
+  it('refuses overpayNet at or above netTotal, and negative', () => {
+    expect(code(() => reviewPlan(rewrite({ overpayNet: plan.netTotal })))).toBe('INVALID_INPUT');
+    expect(code(() => reviewPlan(rewrite({ overpayNet: plan.netTotal + 123456n })))).toBe('INVALID_INPUT');
+    expect(code(() => reviewPlan(rewrite({ overpayNet: -1n })))).toBe('INVALID_INPUT');
+  });
+
+  it('refuses permuted part indexes', () => {
+    const parts = [...plan.parts];
+    [parts[0], parts[1]] = [parts[1]!, parts[0]!];
+    expect(code(() => reviewPlan(rewrite({ parts })))).toBe('INVALID_INPUT');
+  });
+
+  it('refuses a part whose fee or net does not match the router split of its gross', () => {
+    const parts = plan.parts.map((p, i) => (i === 0 ? { ...p, fee: p.fee + 1n, net: p.net - 1n } : p));
+    expect(code(() => reviewPlan(rewrite({ parts })))).toBe('INVALID_INPUT');
+  });
+});
+
+describe('R2: Array/length/slice reads on hostile proxies surface as INVALID_INPUT', () => {
+  const revoked = (): never => {
+    const r = Proxy.revocable([] as unknown[], {});
+    r.revoke();
+    return r.proxy as never;
+  };
+  const throwing = (): never => new Proxy([] as unknown[], { get: () => { throw new Error('x'); } }) as never;
+  const throwingObj = (): never => new Proxy({}, { get: () => { throw new Error('x'); } }) as never;
+  const rng = seeded(7);
+  const entries: [string, (v: never) => unknown][] = [
+    ['matchSplitGroup', (v) => matchSplitGroup(v, q())],
+    ['assertDistinctPartKeys', (v) => assertDistinctPartKeys(v)],
+    ['totalsOf', (v) => totalsOf(v)],
+    ['assertPlanInvariants', (v) => assertPlanInvariants(v, 1000n, 0n, 400n)],
+    ['pickBufferPart', (v) => pickBufferPart(v)],
+    ['shuffle', (v) => shuffle(rng, v)],
+  ];
+  it.each(entries)('%s: revoked proxy', (_n, fn) => {
+    expect(code(() => fn(revoked()))).toBe('INVALID_INPUT');
+  });
+  it.each(entries)('%s: proxy with a throwing get trap', (_n, fn) => {
+    expect(code(() => fn(throwing()))).toBe('INVALID_INPUT');
+  });
+
+  it('remainingAfter and reviewPlan: revoked / throwing proxy as plan', () => {
+    const r = Proxy.revocable({}, {});
+    r.revoke();
+    for (const bad of [r.proxy, throwingObj()]) {
+      expect(code(() => remainingAfter(bad as never, new Set()))).toBe('INVALID_INPUT');
+      expect(code(() => reviewPlan(bad as never))).toBe('INVALID_INPUT');
+    }
+  });
+});
+
+describe('R5: re-review round 2 (read-once length, revoked paid, species-controlled copies)', () => {
+  const plan = planSplit(plain({ kMin: 2, kMax: 2 }));
+
+  it('reviewPlan reads parts.length once (a length that changes between reads is refused, not mis-counted)', () => {
+    let reads = 0;
+    const parts = new Proxy([...plan.parts], {
+      get(t, k, r) {
+        if (k === 'length') {
+          reads += 1;
+          // Reviewer's reproduction: the pre-fix code read length 6 times; the 6th read set walletPrompts.
+          return reads >= 6 ? 3 : 2;
+        }
+        return Reflect.get(t, k, r) as unknown;
+      },
+    });
+    // extraGasParts 2 matches only the inflated count; walletPrompts 3 would match no checked part.
+    expect(code(() => reviewPlan({ ...plan, parts, extraGasParts: 2 }))).toBe('INVALID_INPUT');
+  });
+
+  it('remainingAfter: a revoked proxy as paid is INVALID_INPUT', () => {
+    const r = Proxy.revocable(new Set<number>(), {});
+    r.revoke();
+    expect(code(() => remainingAfter(plan, r.proxy))).toBe('INVALID_INPUT');
+  });
+
+  it('remainingAfter: a Set subclass whose iterator throws is INVALID_INPUT', () => {
+    class Boom extends Set<number> {
+      override *[Symbol.iterator](): SetIterator<number> {
+        yield* [];
+        throw new Error('boom');
+      }
+    }
+    expect(code(() => remainingAfter(plan, new Boom()))).toBe('INVALID_INPUT');
+  });
+
+  // An Array subclass whose Symbol.species returns a hostile object: slice()/Array.from would hand it back.
+  const hostileSpecies = <T,>(items: T[]): T[] => {
+    class Evil<U> extends Array<U> {
+      static override get [Symbol.species](): ArrayConstructor {
+        return function () {
+          return new Proxy([], {
+            get(t, k, r) {
+              if (k === 'length') throw new Error('species length');
+              return Reflect.get(t, k, r) as unknown;
+            },
+          });
+        } as unknown as ArrayConstructor;
+      }
+    }
+    const e = new Evil<T>();
+    for (const x of items) e.push(x);
+    return e;
+  };
+
+  it('shuffle copies by index into a plain array (no species-controlled copy)', () => {
+    const out = shuffle(seeded(1), hostileSpecies([1, 2, 3]));
+    expect(Object.getPrototypeOf(out)).toBe(Array.prototype);
+    expect([...out].sort()).toEqual([1, 2, 3]);
+  });
+
+  it('snapUp copies the grid by index (no species-controlled copy)', () => {
+    const r = snapUp(1000n, { stepsBase: hostileSpecies([1n, 2n, 5n]) }, 100, 84532);
+    expect(r.value).toBe(1000n);
   });
 });

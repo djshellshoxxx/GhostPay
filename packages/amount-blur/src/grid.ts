@@ -57,7 +57,15 @@ function snapshotGrid(grid: Grid): readonly bigint[] {
     const obj = requireObject(grid, 'grid');
     const raw = readProp(obj, 'stepsBase');
     if (!Array.isArray(raw)) fail('INVALID_INPUT', 'grid stepsBase must be an array');
-    return raw.slice() as unknown[];
+    // Copy by index into a plain array: slice() would let a subclass's Symbol.species choose the result.
+    const listed: readonly unknown[] = raw;
+    const n = listed.length;
+    const copy: unknown[] = [];
+    for (let i = 0; i < n; i += 1) {
+      if (!Object.hasOwn(listed, i)) fail('INVALID_INPUT', 'grid must be ascending and positive');
+      copy.push(listed[i]);
+    }
+    return copy;
   });
   if (s.length === 0) fail('INVALID_INPUT', 'grid empty');
   const out: bigint[] = [];

@@ -87,14 +87,16 @@ export function matchSplitGroup(found: readonly FoundPayment[], q: GroupQuery): 
   const toleranceBps = requireInt(query.toleranceBps, 0, 10_000, 'toleranceBps');
   const windowSec = requireInt(query.windowSec, 0, 365 * 86_400, 'windowSec');
   const minParts = requireInt(query.minParts ?? 2, 1, MAX_GROUP_PARTS, 'minParts');
-  if (!Array.isArray(found)) fail('INVALID_INPUT', 'found must be an array');
 
   const seen = new Set<string>();
   const payments: FoundPayment[] = guardRead(() => {
+    const listed: unknown = found;
+    if (!Array.isArray(listed)) fail('INVALID_INPUT', 'found must be an array');
+    const arr: readonly unknown[] = listed;
     const out: FoundPayment[] = [];
-    for (let i = 0; i < found.length; i += 1) {
-      if (!Object.hasOwn(found, i)) fail('INVALID_INPUT', 'payment missing');
-      const obj = requireObject(found[i], 'payment');
+    for (let i = 0; i < arr.length; i += 1) {
+      if (!Object.hasOwn(arr, i)) fail('INVALID_INPUT', 'payment missing');
+      const obj = requireObject(arr[i], 'payment');
       const id = readProp(obj, 'id');
       const tok = readProp(obj, 'token');
       const net = readProp(obj, 'net');

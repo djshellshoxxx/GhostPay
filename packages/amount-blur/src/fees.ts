@@ -43,12 +43,14 @@ export interface Totals {
 }
 
 function snapshotSplits(parts: readonly RouterSplit[]): RouterSplit[] {
-  if (!Array.isArray(parts)) fail('INVALID_INPUT', 'parts must be an array');
   return guardRead(() => {
+    const listed: unknown = parts;
+    if (!Array.isArray(listed)) fail('INVALID_INPUT', 'parts must be an array');
+    const arr: readonly unknown[] = listed;
     const out: RouterSplit[] = [];
-    for (let i = 0; i < parts.length; i += 1) {
-      if (!Object.hasOwn(parts, i)) fail('INVALID_INPUT', 'part missing');
-      const obj = requireObject(parts[i], 'part');
+    for (let i = 0; i < arr.length; i += 1) {
+      if (!Object.hasOwn(arr, i)) fail('INVALID_INPUT', 'part missing');
+      const obj = requireObject(arr[i], 'part');
       const gross = readProp(obj, 'gross');
       const fee = readProp(obj, 'fee');
       const net = readProp(obj, 'net');
@@ -138,12 +140,15 @@ export function assertPlanInvariants(
  * @returns Index into `parts`.
  */
 export function pickBufferPart(parts: readonly PlannedPart[]): number {
-  if (!Array.isArray(parts) || parts.length === 0) fail('INVALID_INPUT', 'no parts');
   const grosses = guardRead(() => {
+    const listed: unknown = parts;
+    if (!Array.isArray(listed)) fail('INVALID_INPUT', 'no parts');
+    const arr: readonly unknown[] = listed;
+    if (arr.length === 0) fail('INVALID_INPUT', 'no parts');
     const out: bigint[] = [];
-    for (let i = 0; i < parts.length; i += 1) {
-      if (!Object.hasOwn(parts, i)) fail('INVALID_INPUT', 'part missing');
-      const obj = requireObject(parts[i], 'part');
+    for (let i = 0; i < arr.length; i += 1) {
+      if (!Object.hasOwn(arr, i)) fail('INVALID_INPUT', 'part missing');
+      const obj = requireObject(arr[i], 'part');
       const gross = readProp(obj, 'gross');
       if (typeof gross !== 'bigint' || gross < 0n) fail('INVALID_INPUT', 'part gross invalid');
       out.push(gross);

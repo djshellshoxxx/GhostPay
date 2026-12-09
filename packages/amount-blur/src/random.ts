@@ -1,4 +1,4 @@
-import { AmountBlurError, fail } from './errors.js';
+import { AmountBlurError, fail, guardRead } from './errors.js';
 
 /** Injected CSPRNG. Same shape as `RandomSource` in invoice-schema. */
 export type RandomSource = Pick<Crypto, 'getRandomValues'>;
@@ -69,10 +69,16 @@ export function randomInt(random: RandomSource, lo: number, hi: number): number 
  * @returns Uniformly shuffled copy.
  */
 export function shuffle<T>(random: RandomSource, items: readonly T[]): T[] {
-  const check: unknown = items;
-  if (!Array.isArray(check)) fail('INVALID_INPUT', 'items must be an array');
+  const out = guardRead(() => {
+    const check: unknown = items;
+    if (!Array.isArray(check)) fail('INVALID_INPUT', 'items must be an array');
+    // Copy by index into a plain array: slice() would let a subclass's Symbol.species choose the result.
+    const n = items.length;
+    const copy: T[] = [];
+    for (let i = 0; i < n; i += 1) copy.push(items[i] as T);
+    return copy;
+  });
   assertRandomSource(random);
-  const out = items.slice();
   for (let i = out.length - 1; i > 0; i -= 1) {
     const j = Number(randomBelow(random, BigInt(i + 1)));
     const a = out[i] as T;

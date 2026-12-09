@@ -1,4 +1,4 @@
-import { MAX_ROUTER_GROSS, grossForNet } from '@ghostpay/chain-adapters';
+import { MAX_ROUTER_GROSS, grossForNet, type RouterSplit } from '@ghostpay/chain-adapters';
 import { assertTestnetChain, fail, guardRead, readProp, requireInt, requireObject } from './errors.js';
 import {
   ABS_MIN_PART_BASE,
@@ -355,16 +355,42 @@ export interface PlanReview {
 /**
  * Figures the review screen must show before the first wallet prompt.
  *
+ * Checked before anything is returned: the plan and every part are read once into a snapshot
+ * (a throwing or revoked proxy is refused as `INVALID_INPUT`); each part index equals its
+ * position; each part's fee and net equal the router split of its gross; the stated
+ * `grossTotal`, `feeTotal` and `netTotal` equal the sums over the parts; `extraGasParts` is
+ * `k - 1`; `feeDeltaBase` lies in `0..k-1`; and `overpayNet` lies in `0..netTotal-1` (the
+ * invoice net is at least 1). A rebuilt or edited plan that breaks any of these is refused.
+ *
  * @param plan A plan from {@link planSplit}.
  * @returns Review numbers.
+ * @throws {AmountBlurError} `INVALID_INPUT` when the plan fails any check above.
  */
 export function reviewPlan(plan: SplitPlan): PlanReview {
   const snap = guardRead(() => {
     const obj = requireObject(plan, 'plan');
-    const parts = readProp(obj, 'parts');
-    if (!Array.isArray(parts)) fail('INVALID_INPUT', 'plan parts must be an array');
+    const listed: unknown = readProp(obj, 'parts');
+    if (!Array.isArray(listed)) fail('INVALID_INPUT', 'plan parts must be an array');
+    const parts: readonly unknown[] = listed;
+    // Length is read once: a Proxy could report a different count on each read.
+    const n = parts.length;
+    const rawParts: { index: unknown; gross: unknown; fee: unknown; net: unknown }[] = [];
+    // Read each part once; an oversized list is validated (and refused) after the count check below.
+    if (n >= 2 && n <= HARD_MAX_PARTS) {
+      for (let i = 0; i < n; i += 1) {
+        if (!Object.hasOwn(parts, i)) fail('INVALID_INPUT', 'plan part missing');
+        const pObj = requireObject(parts[i], 'part');
+        rawParts.push({
+          index: readProp(pObj, 'index'),
+          gross: readProp(pObj, 'gross'),
+          fee: readProp(pObj, 'fee'),
+          net: readProp(pObj, 'net'),
+        });
+      }
+    }
     return {
-      len: parts.length,
+      rawParts,
+      len: n,
       extraGasParts: readProp(obj, 'extraGasParts'),
       grossTotal: readProp(obj, 'grossTotal'),
       feeTotal: readProp(obj, 'feeTotal'),
@@ -388,13 +414,30 @@ export function reviewPlan(plan: SplitPlan): PlanReview {
   ) {
     fail('INVALID_INPUT', 'plan totals invalid');
   }
+  const splits: RouterSplit[] = snap.rawParts.map((p, i) => {
+    // planSplit numbers parts by position; anything else is a rebuilt or tampered plan.
+    if (p.index !== i) fail('INVALID_INPUT', 'plan part index does not match its position');
+    if (typeof p.gross !== 'bigint' || typeof p.fee !== 'bigint' || typeof p.net !== 'bigint') {
+      fail('INVALID_INPUT', 'part amounts invalid');
+    }
+    const s = splitPart(p.gross);
+    if (p.fee !== s.fee || p.net !== s.net) fail('INVALID_INPUT', 'part fee or net does not match its gross');
+    return { gross: p.gross, fee: p.fee, net: p.net };
+  });
+  const sums = totalsOf(splits);
+  if (sums.grossTotal !== snap.grossTotal || sums.feeTotal !== snap.feeTotal || sums.netTotal !== snap.netTotal) {
+    fail('INVALID_INPUT', 'plan totals do not match its parts');
+  }
+  const feeDeltaBase = feeDelta(snap.grossTotal, snap.feeTotal);
+  if (feeDeltaBase < 0n || feeDeltaBase > BigInt(snap.len - 1)) fail('INVALID_INPUT', 'fee delta outside 0..k-1');
+  if (snap.overpayNet >= snap.netTotal) fail('INVALID_INPUT', 'overpay not below net total');
   return {
     walletPrompts: snap.len,
     extraGasParts,
     grossTotal: snap.grossTotal,
     feeTotal: snap.feeTotal,
     netTotal: snap.netTotal,
-    feeDeltaBase: feeDelta(snap.grossTotal, snap.feeTotal),
+    feeDeltaBase,
     overpayNet: snap.overpayNet,
   };
 }
@@ -436,13 +479,16 @@ export function remainingAfter(plan: SplitPlan, paid: ReadonlySet<number>): Plan
     }
     return out;
   });
-  // A Map or a Set-like object is refused rather than read as "nothing paid".
-  if (!(paid instanceof Set)) fail('INVALID_INPUT', 'paid must be a Set');
-  const paidSet = new Set<number>();
-  for (const i of paid) {
-    const idx = requireInt(i, 0, parts.length - 1, 'paid index');
-    paidSet.add(idx);
-  }
+  const paidSet = guardRead(() => {
+    // A Map or a Set-like object is refused rather than read as "nothing paid". The check and the
+    // iteration run inside guardRead: a revoked Proxy or a throwing Set subclass is INVALID_INPUT.
+    if (!(paid instanceof Set)) fail('INVALID_INPUT', 'paid must be a Set');
+    const out = new Set<number>();
+    for (const i of paid) {
+      out.add(requireInt(i, 0, parts.length - 1, 'paid index'));
+    }
+    return out;
+  });
   let paidGross = 0n;
   let unpaidGross = 0n;
   const unpaidIndexes: number[] = [];
@@ -464,12 +510,14 @@ export function remainingAfter(plan: SplitPlan, paid: ReadonlySet<number>): Plan
  * @throws {AmountBlurError} `INVALID_INPUT` for a malformed value or when any address or key repeats.
  */
 export function assertDistinctPartKeys(parts: readonly { readonly stealthAddress: string; readonly ephemeralPubKey: string }[]): void {
-  if (!Array.isArray(parts)) fail('INVALID_INPUT', 'parts must be an array');
   const snap = guardRead(() => {
+    const listed: unknown = parts;
+    if (!Array.isArray(listed)) fail('INVALID_INPUT', 'parts must be an array');
+    const arr: readonly unknown[] = listed;
     const out: { stealthAddress: string; ephemeralPubKey: string }[] = [];
-    for (let i = 0; i < parts.length; i += 1) {
-      if (!Object.hasOwn(parts, i)) fail('INVALID_INPUT', 'part missing');
-      const obj = requireObject(parts[i], 'part');
+    for (let i = 0; i < arr.length; i += 1) {
+      if (!Object.hasOwn(arr, i)) fail('INVALID_INPUT', 'part missing');
+      const obj = requireObject(arr[i], 'part');
       const stealthAddress = readProp(obj, 'stealthAddress');
       const ephemeralPubKey = readProp(obj, 'ephemeralPubKey');
       // GP-AMTSHAPE D4: exact formats, so reuse cannot hide behind a missing `0x` or another encoding.
