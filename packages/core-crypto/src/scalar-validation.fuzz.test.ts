@@ -53,17 +53,40 @@ const FAKE_U8_32 = fakeU8({ length: 32 });
 const FAKE_U8_1 = fakeU8({ length: 1, 0: 7 });
 const FAKE_U8_57 = fakeU8({ length: 57 });
 
+const TYPED_ARRAY_PROTO = Reflect.getPrototypeOf(Uint8Array.prototype) as object;
+const TYPED_ARRAY_TAG = (
+  Reflect.getOwnPropertyDescriptor(TYPED_ARRAY_PROTO, Symbol.toStringTag) as {
+    readonly get: (this: unknown) => string | undefined;
+  }
+).get;
+const TYPED_ARRAY_LENGTH = (
+  Reflect.getOwnPropertyDescriptor(TYPED_ARRAY_PROTO, 'length') as {
+    readonly get: (this: unknown) => number;
+  }
+).get;
+const TYPED_ARRAY_BUFFER = (
+  Reflect.getOwnPropertyDescriptor(TYPED_ARRAY_PROTO, 'buffer') as {
+    readonly get: (this: unknown) => ArrayBufferLike;
+  }
+).get;
+const ARRAY_BUFFER_BYTE_LENGTH = (
+  Reflect.getOwnPropertyDescriptor(ArrayBuffer.prototype, 'byteLength') as {
+    readonly get: (this: unknown) => number;
+  }
+).get;
+
 function isRealUint8Array(value: unknown): value is Uint8Array {
-  return (
-    ArrayBuffer.isView(value) &&
-    !(value instanceof DataView) &&
-    Object.prototype.toString.call(value) === '[object Uint8Array]' &&
-    value.constructor?.name !== 'Uint8ClampedArray'
-  );
+  if (!ArrayBuffer.isView(value) || TYPED_ARRAY_TAG.call(value) !== 'Uint8Array') return false;
+  try {
+    ARRAY_BUFFER_BYTE_LENGTH.call(TYPED_ARRAY_BUFFER.call(value));
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function isCanonicalScalarOracle(candidate: unknown): candidate is Uint8Array {
-  if (!isRealUint8Array(candidate) || candidate.length !== 32) return false;
+  if (!isRealUint8Array(candidate) || TYPED_ARRAY_LENGTH.call(candidate) !== 32) return false;
   const v = bytesToNumberBE(candidate);
   return v >= 1n && v < CURVE_ORDER;
 }
@@ -370,7 +393,7 @@ describe('core-crypto reproducible boundary fuzz (13,000 generated cases, fixed 
     expect(cases).toBe(500);
   });
 
-  it('rejects getter-mutating key containers in deriveStealthSecret (TOCTOU guard)', () => {
+  it('snapshots getter-mutating key containers once in deriveStealthSecret (TOCTOU guard)', () => {
     let reads = 0;
     const zero = new Uint8Array(32) as SecretScalar;
     const trickKeys = {
@@ -380,9 +403,13 @@ describe('core-crypto reproducible boundary fuzz (13,000 generated cases, fixed 
       },
       spendingSecret: keys.spendingSecret,
     };
-    const code = errorCode(() => deriveStealthSecret(goodAnn, trickKeys));
-    expect(code === 'INVALID_SCALAR' || code === 'NO_THROW').toBe(true);
-    // Ensure a consistent snapshot: if `trickKeys.viewingSecret` returned valid on read 1, it MUST be used consistently (not fail later or read zero).
+    const derivedViewCode = errorCode(() => {
+      const s = deriveStealthSecret(goodAnn, trickKeys);
+      zeroize(s);
+    });
+    expect(derivedViewCode).toBe('NO_THROW');
+    expect(reads).toBe(1);
+
     let spendReads = 0;
     const trickSpend = {
       viewingSecret: keys.viewingSecret,
@@ -392,10 +419,12 @@ describe('core-crypto reproducible boundary fuzz (13,000 generated cases, fixed 
       },
     };
     const out = deriveStealthSecret(goodAnn, trickSpend);
+    const refOut = deriveStealthSecret(goodAnn, keys);
     try {
-      expect(unsafeRevealSecret(out)).toEqual(unsafeRevealSecret(deriveStealthSecret(goodAnn, keys)));
+      expect(spendReads).toBe(1);
+      expect(unsafeRevealSecret(out)).toEqual(unsafeRevealSecret(refOut));
     } finally {
-      zeroize(out);
+      zeroize(out, refOut);
     }
   });
 });

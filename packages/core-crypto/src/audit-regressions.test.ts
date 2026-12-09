@@ -1,3 +1,4 @@
+import vm from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
 import { numberToBytesBE } from '@noble/curves/utils.js';
@@ -148,6 +149,202 @@ describe('core-crypto audit regressions (AUD-P1-05, AUD-P3-01)', () => {
       });
     } finally {
       zeroize(out);
+    }
+  });
+
+  it('rejects detached Uint8Array buffers cleanly without non-crypto exceptions', () => {
+    const abScalar = new ArrayBuffer(32);
+    new Uint8Array(abScalar).set(numberToBytesBE(7n, 32));
+    const detachedScalar = new Uint8Array(abScalar);
+    structuredClone(abScalar, { transfer: [abScalar] });
+
+    expect(isScalarBytes(detachedScalar)).toBe(false);
+    expect(isZeroized(detachedScalar)).toBe(false);
+    expect(errorCode(() => secretScalarFromBytes(detachedScalar))).toBe('INVALID_SCALAR');
+    expect(errorCode(() => unsafeRevealSecret(detachedScalar as never))).toBe('INVALID_SCALAR');
+
+    const abPoint = new ArrayBuffer(33);
+    new Uint8Array(abPoint).set(keys.spendingPublicKey);
+    const detachedPoint = new Uint8Array(abPoint);
+    structuredClone(abPoint, { transfer: [abPoint] });
+    expect(errorCode(() => parseCompressedPoint(detachedPoint))).toBe('INVALID_POINT');
+
+    const abMeta = new ArrayBuffer(57);
+    new Uint8Array(abMeta).set(goodMetadata);
+    const detachedMeta = new Uint8Array(abMeta);
+    structuredClone(abMeta, { transfer: [abMeta] });
+    expect(errorCode(() => parseMetadata(detachedMeta))).toBe('INVALID_METADATA');
+
+    const abTag = new ArrayBuffer(1);
+    new Uint8Array(abTag)[0] = 7;
+    const detachedTag = new Uint8Array(abTag);
+    structuredClone(abTag, { transfer: [abTag] });
+    expect(errorCode(() => buildNativeMetadata(detachedTag, 1n))).toBe('INVALID_VIEW_TAG');
+  });
+
+  it('ignores poisoned Symbol.iterator and overridden .length / index properties on Uint8Array', () => {
+    const poisonedPoint = new Uint8Array(33);
+    Object.defineProperty(poisonedPoint, Symbol.iterator, {
+      value: () => keys.spendingPublicKey.values(),
+      configurable: true,
+    });
+    expect(errorCode(() => parseCompressedPoint(poisonedPoint))).toBe('INVALID_POINT');
+
+    const poisonedMeta = new Uint8Array(57);
+    Object.defineProperty(poisonedMeta, Symbol.iterator, {
+      value: () => goodMetadata.values(),
+      configurable: true,
+    });
+    expect(errorCode(() => parseMetadata(poisonedMeta))).toBe('INVALID_METADATA');
+
+    const nonZeroSpoofLen = new Uint8Array(32);
+    nonZeroSpoofLen[1] = 1;
+    Object.defineProperty(nonZeroSpoofLen, 'length', { value: 1, configurable: true });
+    expect(isZeroized(nonZeroSpoofLen)).toBe(false);
+
+    class SubclassSpoofLen extends Uint8Array {
+      public override get length(): number {
+        return 1;
+      }
+    }
+    const subSpoof = new SubclassSpoofLen(32);
+    subSpoof[31] = 1;
+    expect(isZeroized(subSpoof)).toBe(false);
+
+    const spoofedBufferU8 = new SubclassSpoofLen(32);
+    spoofedBufferU8[31] = 1;
+    Object.defineProperty(spoofedBufferU8, 'buffer', { value: new ArrayBuffer(32), configurable: true });
+    Object.defineProperty(spoofedBufferU8, 'byteOffset', { value: 0, configurable: true });
+    expect(isZeroized(spoofedBufferU8)).toBe(false);
+    expect(isScalarBytes(spoofedBufferU8)).toBe(true);
+
+    const proxied = new Proxy(new Uint8Array(32).fill(1), {});
+    expect(isScalarBytes(proxied)).toBe(false);
+    expect(isZeroized(proxied)).toBe(false);
+    expect(errorCode(() => secretScalarFromBytes(proxied))).toBe('INVALID_SCALAR');
+    expect(errorCode(() => unsafeRevealSecret(proxied as never))).toBe('INVALID_SCALAR');
+
+    const overLongScalar = new Uint8Array(33);
+    overLongScalar[31] = 1;
+    Object.defineProperty(overLongScalar, 'length', { value: 32, configurable: true });
+    expect(isScalarBytes(overLongScalar)).toBe(false);
+    expect(errorCode(() => secretScalarFromBytes(overLongScalar))).toBe('INVALID_SCALAR');
+    expect(errorCode(() => unsafeRevealSecret(overLongScalar as never))).toBe('INVALID_SCALAR');
+
+    const overLongTag = new Uint8Array([7, 9]);
+    Object.defineProperty(overLongTag, 'length', { value: 1, configurable: true });
+    expect(errorCode(() => buildNativeMetadata(overLongTag, 1n))).toBe('INVALID_VIEW_TAG');
+  });
+
+  it('rejects SharedArrayBuffer views and forged Symbol.toStringTag while accepting cross-realm Uint8Array and Buffer', () => {
+    const sabScalar = new Uint8Array(new SharedArrayBuffer(32));
+    sabScalar.set(numberToBytesBE(7n, 32));
+    const crossSabScalar = vm.runInNewContext(
+      '(() => { const b = new Uint8Array(new SharedArrayBuffer(32)); b[31] = 7; return b; })()',
+    ) as Uint8Array;
+    for (const sab of [sabScalar, crossSabScalar]) {
+      expect(isScalarBytes(sab)).toBe(false);
+      expect(isZeroized(sab)).toBe(false);
+      expect(errorCode(() => secretScalarFromBytes(sab))).toBe('INVALID_SCALAR');
+      expect(errorCode(() => unsafeRevealSecret(sab as never))).toBe('INVALID_SCALAR');
+    }
+    const sabPoint = new Uint8Array(new SharedArrayBuffer(33));
+    sabPoint.set(keys.spendingPublicKey);
+    expect(errorCode(() => parseCompressedPoint(sabPoint))).toBe('INVALID_POINT');
+    const sabMeta = new Uint8Array(new SharedArrayBuffer(57));
+    sabMeta.set(goodMetadata);
+    expect(errorCode(() => parseMetadata(sabMeta))).toBe('INVALID_METADATA');
+    const sabTag = new Uint8Array(new SharedArrayBuffer(1));
+    sabTag[0] = 7;
+    expect(errorCode(() => buildNativeMetadata(sabTag, 1n))).toBe('INVALID_VIEW_TAG');
+
+    const forgedTagPlain = { [Symbol.toStringTag]: 'Uint8Array', length: 32 };
+    const forgedTagDv = new DataView(new ArrayBuffer(32));
+    Object.defineProperty(forgedTagDv, Symbol.toStringTag, { value: 'Uint8Array' });
+    const forgedTagInt8 = new Int8Array(32).fill(1);
+    Object.defineProperty(forgedTagInt8, Symbol.toStringTag, { value: 'Uint8Array' });
+    for (const forged of [forgedTagPlain, forgedTagDv, forgedTagInt8]) {
+      expect(isScalarBytes(forged as never)).toBe(false);
+      expect(isZeroized(forged as never)).toBe(false);
+      expect(errorCode(() => secretScalarFromBytes(forged as never))).toBe('INVALID_SCALAR');
+      expect(errorCode(() => unsafeRevealSecret(forged as never))).toBe('INVALID_SCALAR');
+    }
+
+    const crossRealmScalar = vm.runInNewContext(
+      '(() => { const b = new Uint8Array(32); b[31] = 9; return b; })()',
+    ) as Uint8Array;
+    const crossRealmPoint = vm.runInNewContext(
+      `Uint8Array.from(${JSON.stringify(Array.from(keys.spendingPublicKey))})`,
+    ) as Uint8Array;
+    const crossRealmMeta = vm.runInNewContext(
+      `Uint8Array.from(${JSON.stringify(Array.from(goodMetadata))})`,
+    ) as Uint8Array;
+    const crossRealmTag = vm.runInNewContext('Uint8Array.of(9)') as Uint8Array;
+    const sCross = secretScalarFromBytes(crossRealmScalar);
+    try {
+      expect(unsafeRevealSecret(sCross)).toEqual(numberToBytesBE(9n, 32));
+      expect(parseCompressedPoint(crossRealmPoint)).toEqual(keys.spendingPublicKey);
+      expect(parseMetadata(crossRealmMeta).netAmount).toBe(123_456n);
+      expect(buildNativeMetadata(crossRealmTag, 1n)[0]).toBe(9);
+    } finally {
+      zeroize(sCross);
+    }
+
+    const nodeBufScalar = Buffer.from(numberToBytesBE(11n, 32));
+    const sBuf = secretScalarFromBytes(nodeBufScalar);
+    try {
+      expect(unsafeRevealSecret(sBuf)).toEqual(numberToBytesBE(11n, 32));
+    } finally {
+      zeroize(sBuf);
+    }
+  });
+
+  it('snapshots viewingSecret and spendingSecret before parseAnnouncement against announcement-getter TOCTOU zeroize', () => {
+    const viewRaw = unsafeRevealSecret(keys.viewingSecret);
+    const spendRaw = unsafeRevealSecret(keys.spendingSecret);
+    const mutableView = secretScalarFromBytes(viewRaw);
+    const mutableSpend = secretScalarFromBytes(spendRaw);
+    zeroize(viewRaw, spendRaw);
+
+    const annMutatingView = {
+      schemeId: 1n,
+      stealthAddress: goodAnn.stealthAddress,
+      ephemeralPublicKey: goodAnn.ephemeralPublicKey,
+      get metadata(): string {
+        zeroize(mutableView);
+        return goodAnn.metadata;
+      },
+    };
+    try {
+      expect(checkAnnouncement(annMutatingView, mutableView, keys.spendingPublicKey)).toEqual({
+        matches: true,
+        stealthAddress: derived.stealthAddress,
+      });
+    } finally {
+      zeroize(mutableView);
+    }
+
+    const view2Raw = unsafeRevealSecret(keys.viewingSecret);
+    const mutableView2 = secretScalarFromBytes(view2Raw);
+    zeroize(view2Raw);
+    const annMutatingBoth = {
+      schemeId: 1n,
+      stealthAddress: goodAnn.stealthAddress,
+      ephemeralPublicKey: goodAnn.ephemeralPublicKey,
+      get metadata(): string {
+        zeroize(mutableView2, mutableSpend);
+        return goodAnn.metadata;
+      },
+    };
+    const out = deriveStealthSecret(annMutatingBoth, {
+      viewingSecret: mutableView2,
+      spendingSecret: mutableSpend,
+    });
+    const refOut = deriveStealthSecret(goodAnn, keys);
+    try {
+      expect(unsafeRevealSecret(out)).toEqual(unsafeRevealSecret(refOut));
+    } finally {
+      zeroize(mutableView2, mutableSpend, out, refOut);
     }
   });
 });

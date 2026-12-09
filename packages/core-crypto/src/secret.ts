@@ -74,16 +74,48 @@ class SecretBytes extends Uint8Array<ArrayBuffer> {
   }
 }
 
-const TYPED_ARRAY_TAG = (
-  Reflect.getOwnPropertyDescriptor(
-    Reflect.getPrototypeOf(Uint8Array.prototype) as object,
-    Symbol.toStringTag,
-  ) as { readonly get: (this: unknown) => string | undefined }
-).get;
+const TYPED_ARRAY_PROTO = Reflect.getPrototypeOf(Uint8Array.prototype) as object;
 
-/** @internal True for genuine `Uint8Array` views (including `SecretBytes` and cross-realm views). */
+function getIntrinsicGetter<T>(proto: object, prop: PropertyKey): (this: unknown) => T {
+  return (Reflect.getOwnPropertyDescriptor(proto, prop) as { readonly get: (this: unknown) => T }).get;
+}
+
+const TYPED_ARRAY_TAG = getIntrinsicGetter<string | undefined>(TYPED_ARRAY_PROTO, Symbol.toStringTag);
+const TYPED_ARRAY_LENGTH = getIntrinsicGetter<number>(TYPED_ARRAY_PROTO, 'length');
+const TYPED_ARRAY_BYTE_OFFSET = getIntrinsicGetter<number>(TYPED_ARRAY_PROTO, 'byteOffset');
+const TYPED_ARRAY_BUFFER = getIntrinsicGetter<ArrayBufferLike>(TYPED_ARRAY_PROTO, 'buffer');
+const ARRAY_BUFFER_BYTE_LENGTH = getIntrinsicGetter<number>(ArrayBuffer.prototype, 'byteLength');
+
+function isUnsharedArrayBuffer(buf: unknown): boolean {
+  try {
+    ARRAY_BUFFER_BYTE_LENGTH.call(buf);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** @internal True for genuine unshared `Uint8Array` views (including `SecretBytes`, `Buffer`, and cross-realm views). */
 export function isByteArray(value: unknown): value is Uint8Array {
-  return ArrayBuffer.isView(value) && TYPED_ARRAY_TAG.call(value) === 'Uint8Array';
+  if (!ArrayBuffer.isView(value) || TYPED_ARRAY_TAG.call(value) !== 'Uint8Array') return false;
+  return isUnsharedArrayBuffer(TYPED_ARRAY_BUFFER.call(value));
+}
+
+/** @internal Reads intrinsic `%TypedArray%.prototype.length` (returns `0` on non-Uint8Array, SharedArrayBuffer, or detached buffers). */
+export function byteLengthOf(bytes: unknown): number {
+  if (!isByteArray(bytes)) return 0;
+  return TYPED_ARRAY_LENGTH.call(bytes);
+}
+
+/** @internal Validates `isByteArray(bytes)` and intrinsic length `expectedLen`, returning a detached-safe private copy. */
+export function copyCanonicalBytes(bytes: unknown, expectedLen: number): Uint8Array | null {
+  if (!isByteArray(bytes)) return null;
+  const len = TYPED_ARRAY_LENGTH.call(bytes);
+  if (len !== expectedLen) return null;
+  const view = new Uint8Array(TYPED_ARRAY_BUFFER.call(bytes), TYPED_ARRAY_BYTE_OFFSET.call(bytes), len);
+  const copy = new Uint8Array(len);
+  copy.set(view);
+  return copy;
 }
 
 /** @internal Wrap raw bytes (already validated) as a redacting secret. Copies. */
@@ -95,8 +127,10 @@ export function wrapSecret(bytes: Uint8Array): SecretScalar {
 
 /** @internal True when `bytes` is a canonical scalar encoding in [1, n-1]. */
 export function isScalarBytes(bytes: Uint8Array): boolean {
-  if (!isByteArray(bytes) || bytes.length !== 32) return false;
-  const v = bytesToNumberBE(bytes);
+  const copy = copyCanonicalBytes(bytes, 32);
+  if (copy === null) return false;
+  const v = bytesToNumberBE(copy);
+  zeroize(copy);
   return v >= 1n && v < CURVE_ORDER;
 }
 
@@ -114,14 +148,16 @@ export function isScalarBytes(bytes: Uint8Array): boolean {
  * @testVector scheme1-001
  */
 export function secretScalarFromBytes(bytes: Uint8Array): SecretScalar {
-  if (!isByteArray(bytes) || bytes.length !== 32) fail('INVALID_SCALAR');
-  const s = new SecretBytes(32);
-  s.set(bytes);
-  if (!isScalarBytes(s)) {
-    zeroize(s);
+  const copy = copyCanonicalBytes(bytes, 32);
+  if (copy === null) fail('INVALID_SCALAR');
+  const v = bytesToNumberBE(copy);
+  if (v < 1n || v >= CURVE_ORDER) {
+    zeroize(copy);
     fail('INVALID_SCALAR');
   }
-  return s as unknown as SecretScalar;
+  const secret = wrapSecret(copy);
+  zeroize(copy);
+  return secret;
 }
 
 /**
@@ -138,9 +174,10 @@ export function secretScalarFromBytes(bytes: Uint8Array): SecretScalar {
  * @security The copy is unprotected; callers own its confidentiality.
  */
 export function unsafeRevealSecret(secret: SecretScalar): Uint8Array {
-  if (!isByteArray(secret) || secret.length !== 32) fail('INVALID_SCALAR');
-  const copy = new Uint8Array(secret);
-  if (!isScalarBytes(copy)) {
+  const copy = copyCanonicalBytes(secret, 32);
+  if (copy === null) fail('INVALID_SCALAR');
+  const v = bytesToNumberBE(copy);
+  if (v < 1n || v >= CURVE_ORDER) {
     zeroize(copy);
     fail('INVALID_SCALAR');
   }
@@ -171,9 +208,11 @@ export function zeroize(...buffers: readonly Uint8Array[]): void {
  * @security Never copies or returns secret bytes; scans every byte without short-circuiting.
  */
 export function isZeroized(bytes: Uint8Array): boolean {
-  if (!isByteArray(bytes) || bytes.length === 0) return false;
+  const len = byteLengthOf(bytes);
+  if (len === 0) return false;
+  const view = new Uint8Array(TYPED_ARRAY_BUFFER.call(bytes), TYPED_ARRAY_BYTE_OFFSET.call(bytes), len);
   let acc = 0;
-  for (let i = 0; i < bytes.length; i++) acc |= bytes[i] as number;
+  for (let i = 0; i < len; i++) acc |= view[i] as number;
   return acc === 0;
 }
 
@@ -190,8 +229,8 @@ export function isZeroized(bytes: Uint8Array): boolean {
  * @testVector scheme1-001
  */
 export function parseCompressedPoint(bytes: Uint8Array): CompressedPoint {
-  if (!isByteArray(bytes) || bytes.length !== 33) fail('INVALID_POINT');
-  const copy = Uint8Array.from(bytes);
+  const copy = copyCanonicalBytes(bytes, 33);
+  if (copy === null) fail('INVALID_POINT');
   if (copy[0] !== 0x02 && copy[0] !== 0x03) fail('INVALID_POINT');
   try {
     secp256k1.Point.fromBytes(copy);

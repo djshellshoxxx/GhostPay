@@ -2,7 +2,7 @@ import { bytesToHex } from '@noble/hashes/utils.js';
 import { getAddress } from 'viem/utils';
 import { fail } from './errors.js';
 import { assertAddress, strictHexToBytes, type Address } from './hex.js';
-import { isByteArray } from './secret.js';
+import { copyCanonicalBytes } from './secret.js';
 
 /** ERC-20 `transfer(address,uint256)` selector. */
 export const ERC20_TRANSFER_SELECTOR = 'a9059cbb';
@@ -26,7 +26,13 @@ export interface ParsedMetadata {
 }
 
 function tagByte(viewTag: number | Uint8Array): number {
-  const v = typeof viewTag === 'number' ? viewTag : isByteArray(viewTag) && viewTag.length === 1 ? viewTag[0] : undefined;
+  let v: number | undefined;
+  if (typeof viewTag === 'number') {
+    v = viewTag;
+  } else {
+    const copy = copyCanonicalBytes(viewTag, 1);
+    if (copy !== null) v = copy[0];
+  }
   if (v === undefined || !Number.isInteger(v) || v < 0 || v > 255) return fail('INVALID_VIEW_TAG');
   return v;
 }
@@ -97,9 +103,7 @@ export function parseMetadata(metadata: Uint8Array | string): ParsedMetadata {
   const bytes =
     typeof metadata === 'string'
       ? strictHexToBytes(metadata, 'INVALID_METADATA')
-      : isByteArray(metadata)
-        ? Uint8Array.from(metadata)
-        : fail('INVALID_METADATA');
+      : (copyCanonicalBytes(metadata, METADATA_LENGTH) ?? fail('INVALID_METADATA'));
   if (bytes.length !== METADATA_LENGTH) return fail('INVALID_METADATA');
   const hex = bytesToHex(bytes);
   const selector = hex.slice(2, 10);
