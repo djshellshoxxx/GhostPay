@@ -26,11 +26,12 @@ Decision vocabulary: `FIX_BEFORE_BETA` (repair required before the testnet beta 
 | Finding | Severity | Decision | Owner route | Acceptance flip |
 |---|---|---|---|---|
 | FABLE-P1 (`INV-C08`) sweep journal | Medium | `FIX_BEFORE_BETA` | follow-up PR stacked on #920 (C12) | `INV-C08`: tab B's production `beginSweepAttempt` rejects `error.sweepState.pending`; lagging tab keeps other owners' locks |
-| FABLE-P2 (`INV-C02`) | _pending_ | | #885 (C06) | |
+| FABLE-P2-A (`INV-C02`) post-disclosure re-check | Low | `ACCEPT_DOCUMENTED_LIMIT` (60 s TTL already enforced at send) | #885 (C06) docs | `INV-C02` equalities relabelled accepted limit; new 61 s sibling refuses, zero sends |
+| FABLE-P2-B (`INV-C02`) buffer calldata guard skip | Medium-Low (defence in depth) | `FIX_BEFORE_BETA` | #885 (C06) + `pay.ts` (head recheck) | `txGuard.test.ts:180` flips to refusal; new buffer-review and value-binding tests |
 | FABLE-P3 (`INV-C07`) vault unlock | Low | `FIX_BEFORE_BETA` (ordering); deletion after confirming read `ACCEPT_DOCUMENTED_LIMIT` | standalone PR (not #914: it does not touch `keyVault.ts`/`session.ts`) | `INV-C07`: `verified` is `false` and `vaultStepUp` `true` when `unlockEncryptedVault` resolves |
 | FABLE-P4 (`INV-C01`) receipt timing | Medium | `FIX_BEFORE_BETA` (ADR-0026 block-time window); late-accepted receipts `POLICY_CLARIFICATION_NEEDED` (refuse meanwhile) | C10 owner #898/#900 or standalone | `INV-C01`: on-time match binds after expiry; late and missing block time refuse |
 | FABLE-P4-B (new) one payment, many bound receipts | Medium | `FIX_BEFORE_BETA` (consult vault link and archive); new durable index `POLICY_CLARIFICATION_NEEDED` | C10 owner #898/#900 | new test: second invoice refused for one payment |
-| FABLE-P5 (`INV-C03`) | _pending_ | | #908 (C07) | |
+| FABLE-P5 (`INV-C03`) replacement masking | Low | `FIX_BEFORE_BETA` (mined replacement only); both-pending stays `pending`; fallback `ACCEPT_DOCUMENTED_LIMIT` | #908 (C07) or small follow-up | `INV-C03`: new step — replacement with canonical receipt while original still served ⇒ `replaced` + `confirmed` |
 | FABLE-P6 (`FABLE-INV-06`) scanner pin | Q1 Low; Q2 Medium (availability) | Q1 `ACCEPT_DOCUMENTED_LIMIT` (+R1 hardening); Q2 `FIX_BEFORE_BETA` visibility only (R2); dismissal `POLICY_CLARIFICATION_NEEDED` | core scanner + ux-vault owners | characterisation `reconciliationVault.replay.fuzz.test.ts:369-396` unchanged; new R1/R2 tests |
 
 ## 2. Findings
@@ -158,7 +159,128 @@ Playwright, one context, two pages, real IndexedDB and Web Locks, mocked RPC and
 - Ordering 7: `abandonSweepAttempt` may run only in the execution that committed the lock and only before the network-call statement; any error raised from or after that statement never abandons or resolves to `refused` (except the relayer pre-broadcast rule).
 - Ordering 8: no `await` other than the IndexedDB transaction runs inside the sweep lock; signing, quote, simulation and RPC reads stay outside.
 
-<!-- P2 -->
+## FABLE-P2 — Post-disclosure gas/simulation window is a bounded limit; buffer calldata guard skip is the real gap (`FABLE-INV-02` / `INV-C02`)
+
+| Field | Value |
+|---|---|
+| Severity | **Low** for the post-disclosure window (worst case: seller's sweep gas is short, tokens wait at the stealth address; no loss, no revert). **Medium-Low** for `'skipped-buffer'` (defence-in-depth hole on the only router path where `msg.value` is payer money given away with `refund: 'none'`; needs a prior bug to matter, none found). |
+| Decision | Split. **P2-A** (gas/eth_call re-check after disclosure): `ACCEPT_DOCUMENTED_LIMIT`. **P2-B** (`txGuard.ts:188` skip): `FIX_BEFORE_BETA`. No owner policy call needed. |
+| Owner / boundary | PR #885 (C06) owner: `apps/web/src/lib/txGuard.ts`, `txGuard.test.ts`, `apps/web/DEVIATIONS.md`. `apps/web/src/lib/pay.ts` + `pay.test.ts` (ownership of `pay.ts` unverified; coordinator confirms no open PR conflict). Out of scope: `packages/tx-review` (keeps refusing the selector, L-04), `wallet.ts`, journal lock, `submitTx`/INV-C04, contracts. |
+| Affected source | `payExec.ts:325-352`; `txGuard.ts:176-188`; `pay.ts:342-357,363-368,409-448`; `wallet.ts:540-603`; `packages/chain-adapters/src/router.ts:251-258,300-301,355-358`; `packages/tx-review/src/decode.ts:114`, `review.ts:46,76-95` |
+
+**Coordinator verification (all confirmed at current head):** `guard()` contains `assertPreparedBufferFresh` and is re-run after each RPC step and handed to `submitTx` as the pre-send check (`payExec.ts:326-348`); inside `sendViaWallet` the check runs after disclosure approval, after `recheckWallet`, inside the journal update and immediately before `eth_sendTransaction` (`wallet.ts:562-565,576-578,596-600`); spec 13 requires "Re-estimate at confirm; reject quote older than 60 s" and lists "fee spike after inclusion (documented)" (`docs/specs/13-gas-buffer-v2.md:9,14`); the skip returns on `preview.method` (`txGuard.ts:176-188`); the live re-estimate is a lower bound only (`pay.ts:352-356`); policy cap applies at build time (`pay.ts:411-426`). `decodePaymentCalldata`, `reviewPolicy`, `builtBufferQuotes` and `assertBufferWithinPolicy` exist; `refuseWith` and `BUFFER_SELECTOR` do **not** (see additions).
+
+### Requirement and counterexample check
+- What the buffer is: payer-funded `msg.value`, forwarded unchanged to the seller's stealth address, no fee (`docs/CONTRACTS_SPEC.md:21-22,32`; `router.ts:81`). The seller's later direct sweep spends it as gas. Refund is fixed at none (`docs/specs/13-gas-buffer-v2.md:10`).
+- If insufficient: the payment still succeeds. The seller's sweep is underfunded until gas falls or the seller funds gas another way (a linkage cost). Stuck funds, not loss, not revert.
+- Spec text: "Re-estimate at confirm; reject quote older than 60 s; cap at invoice `maxBufferWei`; ... never auto-submit." (`13-gas-buffer-v2.md:9`). Threats: "fee spike after inclusion (documented)" (`:14`).
+- The evidence bundle's wording "must hold for the payment about to be broadcast" appears in neither spec. `tx-review.md:7` requires decode-and-compare "Before any wallet prompt or local signature"; `:50` says "Simulation is never a security proof".
+- "At confirm" is implemented as "before the wallet is asked" (`pay.ts:338-340`), with the TTL as the staleness bound (`pay.ts:359-368`). The probe's 100x spike at 30 s is inside that bound.
+- The TTL is enforced after disclosure. `guard` is passed as `assertCurrent` (`payExec.ts:347`), wrapped by `walletAuthority.assert` (`wallet.ts:525-526`), and `check()` runs after approval (`:563`), after `recheckWallet` (`:565`), under the lock before `beginAttempt` (`:599`), and synchronously before the provider call (`:577-578`). `guard` includes `assertPreparedBufferFresh` and `assertReadyToSend` (`payExec.ts:326-332`).
+- Disclosure may wait 120 s (`walletDisclosure.ts:9`) against a 60 s TTL (`pay.ts:221`): a slow review is refused with "Nothing was sent", which is fail-closed and true.
+
+### Root cause
+- P2-A: not a defect. The sweep happens at an arbitrary later time, so a spike 30 s before broadcast is indistinguishable from the accepted "spike after inclusion".
+- Once `eth_sendTransaction` starts, the wallet prompt cannot be cancelled by the page (`wallet.ts:540`) and lasts up to the 20-minute router deadline (`pay.ts:378`). A post-disclosure re-check cannot close that larger window.
+- Headroom: the quote is 2x `eth_gasPrice` (`opStackFee.ts:46-47`) times 1.2 (`fees.ts:22`); the re-estimate refuses drift above that 20 % (`pay.ts:345-356`).
+- P2-B: `guardRouterPayment` dispatches on `preview.method` and returns before any policy check (`txGuard.ts:188`); `txGuard.test.ts:180` shows a non-buffer transaction with a relabelled preview waved through.
+- `assertReadyToSend` covers, for a buffer payment: preview equals calldata on all `COMPARED` fields including `value` and `maxBufferWei`, canonical re-encode, `1 <= value <= maxBufferWei`, manifest router, chain, invoice token, gross/fee/net (`pay.ts:436-448`; `router.ts:253,300-301,355-358`).
+- Not covered at send: token allowlist and deadline window (`review.ts:92-93`), and any upper bound on `tx.value`. Cap and seller policy are checked only in `buildFinal` (`pay.ts:413`); `assertBufferStillSufficient` is a lower bound (`pay.ts:352-356`).
+- The skip is not in `apps/web/DEVIATIONS.md`; `tx-review.md` acceptance says every signing call site passes review.
+
+### Minimized failing trace
+P2-B (needs a prior build/state bug; none found on main, unverified beyond `buildFinal`):
+1. A `BuiltPayment` has method `payERC20WithBuffer`, self-consistent preview and calldata, `tx.value = V'` different from the quote (for example above `MAX_BUFFER_WEI`), `maxBufferWei >= V'`.
+2. `assertReadyToSend` passes: `value` is compared only preview to calldata.
+3. `guardRouterPayment` returns `'skipped-buffer'`.
+4. `assertBufferStillSufficient` passes (`needed <= V'`).
+5. The wallet is asked to send `V'`; the router forwards it to the stealth address, no refund.
+
+### Required invariant
+- **SI-P2-a** (documented limit): at the synchronous step that calls `eth_sendTransaction`, the buffer quote is younger than `BUFFER_QUOTE_TTL_SECONDS`, and the live re-estimate ran once after that quote and before the wallet was asked. No RPC runs between disclosure approval and the provider call.
+- **SI-P2-b**: no router payment reaches the wallet without a decode of the final bytes checked against manifest router, token allowlist, deadline window and the reviewed preview. Dispatch is on the calldata selector, never on `preview.method`.
+- **SI-P2-c**: for a buffer payment, `tx.value === quote.bufferWei === preview.maxBufferWei`, within `MAX_BUFFER_WEI` and the invoice `bufferPolicy`, re-asserted in every `guard()` call. A buffer quote exists if and only if the method is `payERC20WithBuffer`.
+
+### Alternatives considered
+| Option | Safety | Liveness/UX | Privacy/metadata | Complexity | Verdict |
+|---|---|---|---|---|---|
+| (a) Accept TTL bound, document | Meets spec 13; residual is the accepted spike class | Unchanged | No new RPC | Docs + test | **Chosen (P2-A)** |
+| (b) One `eth_gasPrice`/`eth_call` after approval, before the lock | Narrows 60 s to RPC latency; wallet prompt and mempool window (up to 20 min) remain | Latency and a new refusal after approval | Extra provider-visible call timed to the approval click; `eth_call` re-sends from/to/calldata | New await before `check()` | Rejected: cost without meaningful gain |
+| (c) Re-check inside the journal lock | Same as (b) | Lock held across network I/O | Same as (b) | Violates JRNL-L1 (`duplicateAttemptJournal.ts:102`) | Rejected |
+| (d) Decode the buffer selector in `packages/tx-review` | Strongest independence | None | None | Package change, L-04 re-review | Deferred |
+| (e) App-level buffer guard in `txGuard.ts` + value binding in `pay.ts` | Closes SI-P2-b/c | None | None | ~40 lines, no new i18n | **Chosen (P2-B)** |
+
+### Repair specification
+`txGuard.ts`, replacing line 188; return type becomes `'reviewed' | 'reviewed-buffer'`. The only production caller ignores the return (`payExec.ts:335`).
+```ts
+const isBuffer = tx.data.slice(0, 10).toLowerCase() === BUFFER_SELECTOR; // derived once from ghostPayRouterAbi
+if (!isBuffer) {
+  if (preview.method === 'payERC20WithBuffer') refuseWith(['FIELD_MISMATCH_method']);
+  /* existing guardTx path, unchanged */ return 'reviewed';
+}
+let d; try { d = decodePaymentCalldata(tx, preview.chainId); }
+catch { throw new UserFacingError({ key: 'error.txGuard.reviewFailed', values: { code: 'MALFORMED_CALLDATA' } }); }
+const policy = reviewPolicy(manifest, preview.chainId); const reasons = [];
+if (!eq(tx.to, manifest.router) || !eq(preview.router, manifest.router)) reasons.push('UNKNOWN_TO');
+if (d.token === 'native' || !policy.tokens.get(preview.chainId)?.has(d.token)) reasons.push('TOKEN_NOT_ALLOWLISTED'); // case-insensitive
+if (d.deadline <= BigInt(now)) reasons.push('DEADLINE_EXPIRED');
+else if (d.deadline > BigInt(now) + BigInt(policy.maxDeadlineSeconds)) reasons.push('DEADLINE_BEYOND_POLICY');
+for (const k of ['method','chainId','token','stealth','gross','minNet','fee','deadline','metadata','ephemeralPublicKey'])
+  if (!same(d[k], preview[k])) reasons.push(`FIELD_MISMATCH_${k}`);
+if (tx.value < 1n || tx.value > d.maxBufferWei) reasons.push('VALUE_UNEXPECTED');
+if (reasons.length > 0) refuseWith(reasons);   // existing key error.txGuard.reviewRefused
+return 'reviewed-buffer';
+```
+`pay.ts` `assertReadyToSend`, after line 447 (`pay.ts:42` already imports `txGuard`; the reverse import would be a cycle):
+```ts
+const quote = builtBufferQuotes.get(built);
+if ((p.method === 'payERC20WithBuffer') !== (quote !== undefined)) throw blockedAmounts();
+if (quote !== undefined) {
+  if (built.tx.value !== quote.bufferWei || p.maxBufferWei !== quote.bufferWei) throw blockedAmounts();
+  assertBufferWithinPolicy(built.tx.value, inv);
+}
+```
+- `blockedAmounts` reuses `error.pay.blockedAmountsDifferFromTheReviewedAmounts`. `buildFinal` already sets `maxBufferWei = bufferWei` (`pay.ts:425`), so legitimate builds pass.
+- `apps/web/DEVIATIONS.md` item 12: add that buffer payments are reviewed by an app-level guard because tx-review refuses the selector, and record SI-P2-a with the 60 s bound and the unbounded wallet-prompt residual.
+- Reason-code spellings are proposals; match existing `ReasonCode` strings. The selector-derivation helper is unverified.
+
+### Ordering and atomicity guarantees
+- No new `await`; both additions are synchronous.
+- The `pay.ts` check runs in every `guard()`, including immediately before the provider call. The `txGuard` check runs once before disclosure, as today, which suffices because `sendViaWallet` freezes `to/data/value` before any await (`wallet.ts:549`).
+- Journal unchanged: a refusal before `beginAttempt` leaves no record; one inside `invoke` takes the existing `removeUnsentAttempt` path (`wallet.ts:612-620`).
+- No interaction with INV-C04 or with #885's `guardPermit`.
+
+### Regression tests
+- `txGuard.test.ts`: flip line 180 to `toThrow(/FIELD_MISMATCH_method/)`.
+- `txGuard.test.ts`, new "reviews a buffer payment's final bytes": a real buffer build returns `'reviewed-buffer'`; throws for manifest router changed (`UNKNOWN_TO`), `now = deadline` (`DEADLINE_EXPIRED`), `now = deadline - 1801` (`DEADLINE_BEYOND_POLICY`), preview `stealth`/`gross`/`metadata` altered (`FIELD_MISMATCH_*`), `value: 0n`, and a non-buffer preview with buffer calldata.
+- `pay.test.ts`, new "binds the buffer value to its quote at send": a built payment with `tx.value + 1n` and matching re-encoded preview makes `assertReadyToSend` throw; a v2 invoice with `maxWei` below the value throws.
+- Probe INV-C02: keep the two call-count equalities and relabel `[ACCEPTED LIMIT / SI-P2-a]`. Add a sibling: advance 61 s before `ctrl.approve`, then expect rejection with `error.pay.theGasBufferQuoteExpiredBeforeSendingNothingWasSent`, `wallet.sendCount() === 0`, and no journal record for the action.
+
+### Mutation controls
+| Mutant | Killing test |
+|---|---|
+| Restore `return 'skipped-buffer'` | "reviews a buffer payment's final bytes" (also fails on current main: negative control) |
+| Dispatch on `preview.method` | Non-buffer preview with buffer calldata case |
+| Drop the deadline upper bound | `DEADLINE_BEYOND_POLICY` case |
+| Drop `tx.value !== quote.bufferWei` | `pay.test.ts` binding test (fails on current main) |
+| Remove `assertPreparedBufferFresh` from `guard` | 61 s probe sibling |
+| Drop the allowlist check | Add a case with an unlisted token in calldata and preview |
+
+### Integration tests
+- `erc20Flow.testutil.ts` `prepareAndSend(setup, buffer)`: still exactly one send; `eth_gasPrice` and `eth_call` counts unchanged from main.
+- Anvil buffer end-to-end needs Foundry (blocked in this VM).
+
+### Remaining risks and assumptions
+- SI-P2-a residual: a spike inside the 60 s window or during the wallet prompt can underfund the seller's sweep (the documented spike class).
+- State changes after simulation (allowance, balance) can cause an on-chain revert that costs the payer gas. The wallet's own estimate is the last check.
+- The new guard shares `decodePaymentCalldata` with `assertReadyToSend`: it adds policy, not decoder independence.
+- Not run: no tests executed by this review.
+
+**Coordinator additions.**
+- Dispatch: do not add a selector constant. Decode the final calldata with `decodeFunctionData({ abi: ghostPayRouterAbi, data: tx.data })` exactly as `packages/chain-adapters/src/router.ts:230-232` does (or reuse `decodePaymentCalldata`) and branch on the decoded function name; `preview.method` is only compared, never trusted. `refuseWith` stands for the refusal construction `guardTx` already uses in `txGuard.ts`; reuse it and the existing `ReasonCode` spellings.
+- Ownership: #885 (C06) owns `txGuard.ts`/`payExec.ts`; the only `pay.ts` claim found is historical (`docs/ai/ACTIVE_WORK.md:2670`, 2026-11-16). Re-check open-PR heads for `pay.ts` before editing.
+- P2-A wording for `apps/web/DEVIATIONS.md` and the release notes: "The gas-buffer quote is re-estimated before the wallet is asked and refused if older than 60 seconds. A gas-price rise after that point, including while the wallet prompt is open, can leave the seller's later sweep underfunded; the payment itself is unaffected and no funds are lost."
+
 
 ## FABLE-P3 — Vault copy is marked stored from a pre-scrypt read (`FABLE-INV-04` / `INV-C07`)
 | Field | Value |
@@ -383,7 +505,108 @@ In `interleavings.test.ts`: for one observation, `exact` from `proposeInvoiceMat
 - Reorg after issuance: no surface today (agent finding, consistent with MR-10). Not a beta blocker because `verified` already requires finality depth; record as a remaining risk for C10.
 
 
-<!-- P5 -->
+## FABLE-P5 — Early `pending` hides a mined linked replacement on an inconsistent RPC (`FABLE-INV-05` / `INV-C03`)
+
+| Field | Value |
+|---|---|
+| Severity | **Low** — stale but safe-direction status. The row reads "Pending" while a linked replacement already has a canonical receipt. It self-heals when the RPC catches up, and admission stays blocked either way. |
+| Decision | `FIX_BEFORE_BETA` for the mined-replacement case (one-line restructure). The both-pending `pending` answer is intentional and stays. If the owner cannot land it, fall back to `ACCEPT_DOCUMENTED_LIMIT`; nothing unsafe ships. |
+| Owner / boundary | PR #908 (C07) owner, or a small follow-up since #908 does not touch the file: `apps/web/src/lib/attemptStatus.ts`, `attemptStatus.test.ts`. Optional: `WalletAttempts.tsx`, `WalletAttempts.status.test.tsx`, `apps/web/locales/{en,es,ja,ar}.json`. Out of scope: `duplicateAttemptJournal.ts`, admission rules, `linkReplacement`. |
+| Affected source | `attemptStatus.ts:126-145,147-175`; `WalletAttempts.tsx:16-36,100`; `duplicateAttemptJournal.ts:398,486-502` |
+
+**Coordinator verification (all confirmed at current head):** early return before the replacement probe (`attemptStatus.ts:160-169`); `resolveReplacements` iterates linked hashes only, returns `mismatch` on a non-replacing hash, a mined `replaced` only with a canonical outcome, `unusable()` on an inclusion without receipt, otherwise a pending `replaced` (`attemptStatus.ts:126-145`); errors map to `rpc-error` (`attemptStatus.ts:181-186`); admission refuses any record with the same key whatever its resolution (`duplicateAttemptJournal.ts:395-398`), so the masked state cannot admit a duplicate payment. The handoff's first probe assertion (both pending ⇒ `pending`) is intended behaviour, not a defect.
+
+### Requirement and counterexample check
+- SYS-08: `resolveAttempt` "verifies canonical block hash, tx/receipt field digest, nonce consumption, and same-sender/nonce/chain replacements" (`docs/handoffs/GP-SYSTEM-INVARIANTS/REQUIREMENTS.md:33`).
+- REV-L4: a confirmed cancel must not read as the original confirming (`docs/engineering/SECURITY_FINDINGS.md:25`).
+- Q1, both pending at one nonce: `pending` for the original is truthful. Either transaction can still be mined, and `replaced` before inclusion would overstate. The matching UI string says only "The RPC sees the transaction without a verified receipt" (`apps/web/locales/en.json:1192`). The probe's first assertion describes correct behaviour.
+- Q2, lagging or load-balanced RPC: the node serves the original as pending and `latest` nonce `<= nonce`, while the replacement has a canonical receipt. Line 166 returns `pending` and never reaches `resolveReplacements` (line 169). This is the real defect: a canonical receipt for the same sender, nonce and chain proves the original cannot be mined in that chain, yet the row says pending.
+- `'latest'` is the right tag (`attemptStatus.ts:87-89`): it counts mined transactions, so `latest > nonce` means consumed. `'pending'` would include the mempool and prove nothing. Keep it.
+- Original not found with a replacement receipt: already handled (control reaches line 169).
+
+### Root cause
+Line 166 treats "original visible and nonce not consumed per `latest`" as terminal, assuming one RPC answers consistently. The replacement probe is reachable only when the original has vanished or the nonce count has moved.
+
+### Minimized failing trace
+1. Record: `hash = H`, `nonce = 7`, `replacements = [R]` (`addReplacement`, `duplicateAttemptJournal.ts:498`).
+2. RPC: `getTransactionByHash(H)` returns pending; `getTransactionReceipt(H)` returns null; `getTransactionCount(account, 'latest')` returns 7.
+3. Same RPC: `getTransactionByHash(R)` is included in block B, with a canonical receipt for R in B and head `>= B`.
+4. `resolveAttempt` returns `{ state: 'pending', reorged: false, nonce: 7 }`.
+5. Expected: `{ state: 'replaced', hash: R, kind, outcome: { state: 'confirmed' | 'reverted', ... } }`.
+
+### Required invariant
+- **SI-P5-a**: if any linked replacement has a canonical receipt, verified by `replaces` and `canonicalOutcome`, the resolution is `replaced` with that mined outcome, whatever the original's mempool visibility or the `latest` count.
+- **SI-P5-b**: while the original is visible, unmined, and no linked replacement has a canonical receipt, the state is `pending`. It is never `replaced` with a pending outcome.
+- **SI-P5-c**: a linked replacement that fails `replaces`, or whose answers are unusable, yields `mismatch` (field `replacement`) or `rpc-error` whether or not the original is visible. Same result as after the original drops.
+- **SI-P5-d**: no extra RPC call when the record has no replacements.
+
+### Alternatives considered
+| Option | Safety | Liveness/UX | Privacy/metadata | Complexity | Verdict |
+|---|---|---|---|---|---|
+| Keep as is | Safe direction | Stale "Pending" on a lagging RPC | None | 0 | Acceptable fallback only |
+| Always return `resolveReplacements` first | Reports `replaced`/pending while the original can still be mined: false certainty | Confusing | Same calls | Small | Rejected (breaks SI-P5-b) |
+| Consult replacements before returning `pending`; promote only a mined outcome | Receipt-backed only | Correct sooner | Extra `getTransactionByHash`/`getTransactionReceipt` per linked hash, to the same RPC that already saw those hashes in `linkReplacement` (`attemptStatus.ts:212`), only on a user "check" click | ~6 lines, no type change | **Chosen** |
+| Above plus optional `competing` field and one UI sentence | Same | Acknowledges the link | Same | Additive field, 4 locales | Optional |
+
+### Repair specification
+Replace `attemptStatus.ts:166`:
+```ts
+if (await accountNonce(rpc, attempt.account) <= BigInt(nonce)) {
+  // An inconsistent node can still show the original while a linked replacement already has a canonical receipt.
+  const linked = await resolveReplacements(rpc, attempt, nonce);   // zero RPC calls when there are no replacements
+  if (linked === undefined) return { state: 'pending', reorged, nonce };
+  if (linked.state !== 'replaced' || linked.outcome.state !== 'pending') return linked; // mined replacement, or mismatch
+  return { state: 'pending', reorged, nonce };                      // SI-P5-b
+}
+```
+- `unusable()` thrown inside `resolveReplacements` still becomes `rpc-error` in `resolveAttempt` (`:184-186`).
+- State transitions for original visible and unmined, `latest <= nonce`:
+
+| Linked replacement answer | Before | After |
+|---|---|---|
+| None linked | `pending` | `pending` |
+| Pending | `pending` | `pending` |
+| Canonical receipt | `pending` | `replaced` + mined outcome |
+| Fails `replaces` | `pending` | `mismatch` (`replacement`) |
+| Included without receipt, or canonical receipt without transaction | `pending` | `rpc-error` |
+| Not found | `pending` | `pending` |
+
+- UI: no change required. Every state is already rendered (`WalletAttempts.tsx:16-36`), including the hash line at `:100`.
+- Optional indicator: add `readonly competing?: { readonly hash: Hex; readonly kind: 'same-call' | 'different-call' | 'unknown-call' }` to the `pending` variant, set only in the last branch. Append one sentence in `statusText` under a new key in all four locales.
+- Wording rules for that sentence: say that a linked replacement is also visible and unmined, and that only one of the two can be included. Do not say "replaced", "cancelled", "will", or that nothing was paid. Keep "check your wallet before retrying". Ship the field and the UI together or not at all.
+
+### Ordering and atomicity guarantees
+- Read-only apart from the existing best-effort nonce save. No journal lock is involved.
+- Interleaving: if the original is mined between its fetch and the replacement fetches, the replacement cannot gain a canonical receipt at the same nonce (barring a reorg), so the result is a stale `pending` that corrects on the next check. No false `replaced`.
+- `canonicalOutcome` still requires block-hash equality at height and `tx.inclusion` equal to the receipt (`:78-85`).
+
+### Regression tests
+Target `apps/web/src/lib/attemptStatus.test.ts`:
+- "reports a mined linked replacement although the original is still served as pending": the trace above; `toMatchObject({ state: 'replaced', hash: R1, outcome: { state: 'confirmed' } })`. Repeat with status 0 and expect `reverted`.
+- "keeps pending while the original and a linked replacement are both unmined": `toEqual({ state: 'pending', reorged: false, nonce: 7 })`.
+- "does not query replacements when none are linked": the count of `eth_getTransactionByHash` calls equals 1.
+- "alarms on a mismatching linked replacement while the original is visible": `{ state: 'mismatch', field: 'replacement' }`.
+- "treats a replacement reported mined without a receipt as rpc-error while the original is visible": `{ state: 'rpc-error' }`.
+- Probe INV-C03: keep both existing assertions (the first becomes the SI-P5-b pin; relabel from CONFIRMED defect to intended). Before `txs.delete(HASH_ORIG)`, add a third step: give `HASH_REPL` an inclusion block and a canonical receipt, leave `HASH_ORIG` pending and the nonce at 7, and expect `state: 'replaced'` with `outcome.state: 'confirmed'`. Whether `createSyntheticRpc` supports receipt and block fixtures is unverified.
+
+### Mutation controls
+| Mutant | Killing test |
+|---|---|
+| Revert to the original line 166 | "reports a mined linked replacement..." (fails on current main: negative control) |
+| Return `linked` unconditionally | "keeps pending while both are unmined" |
+| Swallow `mismatch` (return pending) | "alarms on a mismatching linked replacement..." |
+| Call `resolveReplacements` before the nonce comparison for all records | Unchanged existing tests plus the call-count test |
+
+### Integration tests
+- `WalletAttempts.status.test.tsx`: with a `replaced` + confirmed `different-call` resolution while the original is still listed, the row shows `walletAttempts.replacedDifferent` and the replacement hash, and never `walletAttempts.confirmed` alone (REV-L4 pin).
+
+### Remaining risks and assumptions
+- Q3, duplicate payment: the masked state does not push toward a second payment. Admission refuses any existing record for the key regardless of resolution (`duplicateAttemptJournal.ts:398`). The only path to a retry is the "clear" button, behind `walletAttempts.confirmClear` (`en.json:1205`), identical for every state.
+- The fix surfaces "different call ... original action did not run in this transaction; check your wallet before retrying" earlier, but only on a canonical receipt, and the UI holds at "Included" until `finalityDepth` (`WalletAttempts.tsx:22-25`). A reorg that un-mines the replacement remains possible below that depth, as on main.
+- Not addressed: an RPC that reports both the original and the replacement as mined at one nonce returns the original's outcome at line 164 without looking at replacements.
+- Extra RPC calls per check are bounded by `MAX_REPLACEMENTS` (8).
+- Not run: no tests executed by this review. Existing tests at `attemptStatus.test.ts:172-244` are expected to pass unchanged; unverified.
+
 
 ## FABLE-P6 — Fresh-scan floor clamp is safe; retry pin is an unbounded, invisible liveness cost (`FABLE-INV-06`)
 | Field | Value |
