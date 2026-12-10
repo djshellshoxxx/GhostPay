@@ -30,6 +30,8 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(cd "$here/.." && pwd)"
 signers="$repo_root/.github/release-signers/allowed_signers"
 pgp_keys="$repo_root/.github/release-signers/pgp-keys.asc"
+saw_allowed_signers=0
+saw_pgp_keys=0
 revocation_file=""
 ancestor_of=""
 _gpvt_tmp=""
@@ -53,8 +55,8 @@ usage() { sed -n '4,11p' "$0" >&2; exit 2; }
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
-    --allowed-signers) [ "$#" -ge 2 ] || usage; signers="$2"; shift 2 ;;
-    --pgp-keys) [ "$#" -ge 2 ] || usage; pgp_keys="$2"; shift 2 ;;
+    --allowed-signers) [ "$#" -ge 2 ] || usage; signers="$2"; saw_allowed_signers=1; shift 2 ;;
+    --pgp-keys) [ "$#" -ge 2 ] || usage; pgp_keys="$2"; saw_pgp_keys=1; shift 2 ;;
     --revocation-file) [ "$#" -ge 2 ] || usage; revocation_file="$2"; shift 2 ;;
     --ancestor-of) [ "$#" -ge 2 ] || usage; ancestor_of="$2"; shift 2 ;;
     -h|--help) usage ;;
@@ -66,6 +68,13 @@ done
 [ "$#" -eq 2 ] || usage
 tag="$1"; want="$2"
 
+if [ "$saw_allowed_signers" -eq 1 ] && [ "$saw_pgp_keys" -eq 0 ]; then
+  pgp_keys=""
+fi
+if [ "$saw_pgp_keys" -eq 1 ] && [ "$saw_allowed_signers" -eq 0 ]; then
+  signers=""
+fi
+
 if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z][0-9A-Za-z.-]*)?$ ]] || [[ "$tag" == *..* ]]; then
   fail "'$tag' is not a release tag name (expected vMAJOR.MINOR.PATCH[-PRERELEASE])"
 fi
@@ -76,8 +85,12 @@ fi
 git --no-replace-objects rev-parse --git-dir >/dev/null 2>&1 || fail "not inside a git repository"
 
 # Reject symlinks on explicit or default trust roots and revocation files.
-[ ! -L "$signers" ] || fail "allowed-signers file $signers must not be a symlink"
-[ ! -L "$pgp_keys" ] || fail "pgp-keys file $pgp_keys must not be a symlink"
+if [ -n "$signers" ]; then
+  [ ! -L "$signers" ] || fail "allowed-signers file $signers must not be a symlink"
+fi
+if [ -n "$pgp_keys" ]; then
+  [ ! -L "$pgp_keys" ] || fail "pgp-keys file $pgp_keys must not be a symlink"
+fi
 if [ -n "$revocation_file" ]; then
   [ -f "$revocation_file" ] && [ ! -L "$revocation_file" ] || fail "revocation file $revocation_file must be a regular non-symlink file"
 fi

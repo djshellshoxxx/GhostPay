@@ -6173,3 +6173,29 @@ Worker: Codex. Branch `feature/p11-offline-policy-review`, main base `b4e7ff157e
 - Worker: Codex, GP-CONSOLIDATION-FINAL coordinator-backed branch qualification. Branch `fix/policy-flag-env-20261203`; base `f0706d1b2abf710273f16cd1fa333c718a2c1cc3`; retained donor `4bb790aaf931294955a3e7c8ad966826b1d07605`.
 - Owned paths are `apps/web/src/features/policy/flag.ts`, its regression test, and this additive entry. Keep the existing default-off flag and contain unrelated values in the full build. Scheme 2 remains experimental and outside beta.
 - Historical local qualification on `63d44d1afbcd195d1d466d69c5b27851e2ea4da3` confirmed that the original full build embedded an unused synthetic value and the repaired build omitted it. Targeted flag tests, focused type and lint checks, and direct lean artifact checks passed on that historical candidate. Full web typecheck and the Pages wrapper did not complete there. Hosted exact-head review and checks remain pending.
+
+---
+
+## Release verification security hardening — 2026-12-10 UTC
+
+Worker: Antigravity (`release-sec` lane). Branch: `fix/release-verify-security-hardening`. Base SHA: `origin/main` `3fca20d7db963753aaff8d9001b7731c336c81cb`.
+
+Owned paths:
+- `scripts/release/verify-release-core.mjs`
+- `scripts/release/verify-release.mjs`
+- `scripts/verify-tag.sh`
+- `.github/actions/release-verify/selftest.sh`
+- `scripts/tests/release-integrity-security.test.mjs`
+- `scripts/tests/release-integrity-offline.test.mjs` (update tag-only expectation cleanly if authenticity verdict contract separates tag vs artifact signatures)
+- `docs/operators/release-and-verify.md` (align tag-only vs `--require-authenticity` wording if needed)
+- This additive claim in `docs/ai/ACTIVE_WORK.md`.
+
+Zero open PR overlap verified against all open PRs. Do not touch stopped/dormant features (`F01`/`F02`/`F04`/`F08`/`F09`/`F11`/`F12`/`F13`/`F14`/`P07`, `F05`/`F10`, `P12`/`P13`/`P14`).
+
+Acceptance:
+- Signed git tag without detached artifact signature (`--signature`/`--manifest-signature`) reports tag verification separately and never sets `authenticity = 'verified'` or satisfies `--require-authenticity`.
+- `scripts/verify-tag.sh` does not silently fall back to `.github/release-signers/pgp-keys.asc` (or default `allowed_signers`) when explicit `--allowed-signers` (or `--pgp-keys`) is supplied without the other.
+- `validateSbom` recursively verifies all SBOM dependency components (`sbom.components`, nested `c.components`, `metadata.component.components`) regardless of `type` against lockfile integrity, requires well-formed even-length hex SHA-512 digests matching all reported `sha-512` entries, and refuses missing/mismatched hashes.
+- `verifySignedPolicy` enforces optional monotonic `generatedAt` floor (`--policy-min-generated-at`), optional `--require-policy-expiry`, and preserves `status: 'failed'` ahead of stale `latestVersion` warnings; CLI rejects dangling `--tag`/`--ancestor-of` without `--verify-tag` and `--policy-sig`/`--policy-min-generated-at`/`--require-policy-expiry` without `--policy`; `sanitizeDiagnosticText` strips ANSI/OSC escapes, Unicode Bidi controls, newlines, and control bytes; `ssh-keygen -Y` avoids large stdin EPIPE via scoped temp payload file fd; `.github/actions/release-verify/selftest.sh` passes end-to-end.
+- Verified after final review fixes: `bash .github/actions/release-verify/selftest.sh` EXIT 0, `node --test scripts/tests/release-*.test.mjs` `148/148` PASS (`0` fail, `0` skip), `bash scripts/scan-secrets.sh` PASS, `node scripts/agent/package-map.mjs --check` PASS, independent security re-review PASS (`0` Critical/High/Medium).
+
