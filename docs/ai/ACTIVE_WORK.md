@@ -6089,6 +6089,15 @@ Acceptance: `postOverTunnel` sets `host: bare` on `tls.connect` (while omitting 
 - Owned paths are the archival PR-status section of `docs/ai/STOP_WORK_20261125.md` and this additive entry only.
 - Acceptance is to cite the December 3 owner decisions and December 10 PR closures, verify preserved source and frozen refs, and keep the ten November 25 exclusions and manifest intact.
 
+
+## Future Privacy Feature 1: Real RFC 9180 HPKE + RFC 9458 OHTTP + `./ohttp` browser subpath — 2026-12-10
+
+- Worker: `antigravity-future-privacy-20261210`
+- Branch: `feat/future-ohttp-real-hpke`
+- Base SHA: `3cdb8da1` (`origin/main`)
+- Owned paths: `packages/net-transport/src/{bhttp.ts,hpke.ts,ohttp-browser.ts,index.ts,hpke.test.ts,hpke.fuzz.test.ts,hpke.stress.test.ts,ohttp.e2e.test.ts}`, `packages/net-transport/{package.json,README.md}`, and this claim in `docs/ai/ACTIVE_WORK.md`.
+- Explicitly untouched: `packages/net-transport/src/{browser.ts,browser.test.ts}`, `apps/web/**`, `package-lock.json`, stopped/deferred products.
+- Acceptance criteria: WebCrypto X25519 + HKDF-SHA256 + AES-128/256-GCM RFC 9180 Base HPKE (`createWebCryptoOhttpHpke`), RFC 9458 Appendix A + RFC 9180 A.1.1/A.1.2 exact test vectors, RFC 7748 low-order point rejection, opt-in RFC 9292 §3.6 truncated empty section support preserving strict defaults, zero-`node:` browser `./ohttp` subpath, >= 10k fuzz + stress + E2E loopback tests, >= 95/90/95/95 V8 coverage, lint/typecheck/build/secret-scan clean.
 ## GP-SYSTEM-INVARIANTS-A — System invariants preparation, deterministic harness, qualification and Fable handoff (2026-12-09 UTC)
 
 Worker: Antigravity (`GP-SYSTEM-INVARIANTS-A`). Branch: `test/gp-system-invariants-a`. Worktree: `/home/antigravity/worktrees/gp-system-invariants`. Base: `origin/main` `b40f2eca49318539a3c118d5a5bc797d7bd08f25`.
