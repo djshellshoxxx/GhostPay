@@ -34,6 +34,9 @@ function announce(): void {
 
 /** Refresh the current scope from encrypted storage; broadcasts contain no private data. */
 export function subscribeReconciliationChanges(refresh: () => void): () => void {
+  if (typeof window === 'undefined' || typeof document === 'undefined' || typeof refresh !== 'function') {
+    return () => undefined;
+  }
   let channel: BroadcastChannel | undefined;
   if (typeof BroadcastChannel !== 'undefined') {
     try {
@@ -69,11 +72,27 @@ export class IdbReconciliationVaultStore implements ReconciliationVaultStore {
   private dbPromise: Promise<IDBDatabase> | undefined;
   private db(): Promise<IDBDatabase> {
     if (this.dbPromise) return this.dbPromise;
+    if (typeof globalThis.indexedDB === 'undefined') {
+      return Promise.reject(new UserFacingError({ key: 'error.reconciliationVault.encryptedReconciliationStorageIsUnavailable' }));
+    }
     let settled = false;
     const pending = new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open('ghostpay-reconciliation-encrypted', 1);
+      const fail = (message: MessageDescriptor): void => {
+        if (settled) return;
+        settled = true;
+        reject(new UserFacingError(message));
+      };
+      let request: IDBOpenDBRequest;
+      try {
+        request = indexedDB.open('ghostpay-reconciliation-encrypted', 1);
+      } catch {
+        fail({ key: 'error.reconciliationVault.encryptedReconciliationStorageIsUnavailable' });
+        return;
+      }
       request.onupgradeneeded = () => {
-        request.result.createObjectStore('vaults');
+        if (!request.result.objectStoreNames.contains('vaults')) {
+          request.result.createObjectStore('vaults');
+        }
       };
       request.onsuccess = () => {
         const db = request.result;
@@ -92,11 +111,6 @@ export class IdbReconciliationVaultStore implements ReconciliationVaultStore {
           if (this.dbPromise === pending) this.dbPromise = undefined;
         };
         resolve(db);
-      };
-      const fail = (message: MessageDescriptor): void => {
-        if (settled) return;
-        settled = true;
-        reject(new UserFacingError(message));
       };
       request.onerror = () => fail({ key: 'error.reconciliationVault.encryptedReconciliationStorageIsUnavailable' });
       request.onblocked = () =>
@@ -126,13 +140,20 @@ export class IdbReconciliationVaultStore implements ReconciliationVaultStore {
     }
   }
   public read(key: string): Promise<string | null> {
+    if (typeof key !== 'string' || key.length === 0) {
+      return Promise.reject(new UserFacingError({ key: 'error.reconciliationVault.encryptedReconciliationStorageCouldNotBeRead' }));
+    }
     return this.withDb((db) => new Promise((resolve, reject) => {
       const tx = db.transaction('vaults', 'readonly');
       const request = tx.objectStore('vaults').get(key);
       let value: string | null = null;
       request.onsuccess = () => {
         if (request.result === undefined) value = null;
-        else if (typeof request.result === 'string' && request.result.length <= MAX_VAULT_BYTES)
+        else if (
+          typeof request.result === 'string' &&
+          request.result.length <= MAX_VAULT_BYTES &&
+          new TextEncoder().encode(request.result).byteLength <= MAX_VAULT_BYTES
+        )
           value = request.result;
         else tx.abort();
       };
@@ -147,7 +168,18 @@ export class IdbReconciliationVaultStore implements ReconciliationVaultStore {
     next: string,
     guard: () => void,
   ): Promise<boolean> {
-    if (next.length > MAX_VAULT_BYTES) fail({ key: 'error.reconciliationVault.encryptedReconciliationDataExceedsItsSafetyLimit' });
+    if (
+      typeof key !== 'string' ||
+      key.length === 0 ||
+      (expected !== null && typeof expected !== 'string') ||
+      typeof next !== 'string' ||
+      typeof guard !== 'function'
+    ) {
+      return Promise.reject(new UserFacingError({ key: 'error.reconciliationVault.encryptedReconciliationWriteDidNotCommit' }));
+    }
+    if (next.length > MAX_VAULT_BYTES || new TextEncoder().encode(next).byteLength > MAX_VAULT_BYTES) {
+      return Promise.reject(new UserFacingError({ key: 'error.reconciliationVault.encryptedReconciliationDataExceedsItsSafetyLimit' }));
+    }
     return this.withDb((db) => new Promise((resolve, reject) => {
       guard();
       const tx = db.transaction('vaults', 'readwrite');
