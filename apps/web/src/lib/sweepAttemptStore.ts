@@ -69,10 +69,11 @@ export interface SweepAttemptStore {
   resolve(from: SweepLock, next: SweepLock): Promise<SweepResolveOutcome>;
   /**
    * Releases a lock this execution committed but never handed off (SI-P1-d i): by compare-and-swap, restores `previous`
-   * (the lock a re-sign replaced) or deletes the key. A foreign or changed lock is left alone. Never throws.
+   * (the lock a re-sign replaced), else the record this lock replaced when `begin` committed it (a resolved outcome),
+   * else deletes the key. A foreign or changed lock is left alone. Never throws.
    */
   abandon(lock: SweepLock, previous?: SweepLock): Promise<void>;
-  /** Unconditional per-key write under the lock (tests and tooling); a failure latches the journal broken. */
+  /** Unconditional per-key write under the lock (tests and tooling only; no production caller). Fails like every operation. */
   record(attempt: SweepLock): Promise<void>;
   /** Advisory view of the lock for (chain, owner). */
   get(chainId: number, owner: string): SweepLock | undefined;
@@ -96,6 +97,8 @@ class SweepMirrorWriteError extends SweepJournalUnavailableError {
     super();
   }
 }
+
+type JournalOp<T> = (draft: Map<string, SweepLock>, context: { readonly snapshotMissing: boolean }) => T;
 
 interface Committed<T> {
   readonly result: T;
@@ -135,7 +138,19 @@ export function createSweepAttemptStore(access: SweepJournalAccess): SweepAttemp
   let refreshing: Promise<void> | undefined;
   let refreshAgain = false;
 
-  const notify = (): void => { for (const l of listeners) l(); };
+  let hydrating = false;
+  let notifyQueued = false;
+  const notifyNow = (): void => { for (const l of listeners) l(); };
+  // Hydration runs inside a React getSnapshot (render): its notifications are deferred so no subscriber updates while
+  // another component renders.
+  const notify = (): void => {
+    if (!hydrating) { notifyNow(); return; }
+    if (notifyQueued) return;
+    notifyQueued = true;
+    queueMicrotask(() => { notifyQueued = false; notifyNow(); });
+  };
+  /** The record each committed lock replaced (by object identity), so an abandon without `previous` restores it. */
+  const replacedBy = new WeakMap<SweepLock, SweepLock>();
 
   const latchBroken = (): void => {
     if (broken) return;
@@ -169,7 +184,7 @@ export function createSweepAttemptStore(access: SweepJournalAccess): SweepAttemp
   }
 
   /** The lock body: one IndexedDB transaction, then the synchronous mirror write. No other await. */
-  async function lockedUpdate<T>(op: (draft: Map<string, SweepLock>) => T, storage: SweepJournalStorage): Promise<Committed<T>> {
+  async function lockedUpdate<T>(op: JournalOp<T>, storage: SweepJournalStorage): Promise<Committed<T>> {
     const mirror = readSweepAttempts(storage);
     const legacy = access.legacy();
     let legacyRaw: string | null = null;
@@ -187,7 +202,7 @@ export function createSweepAttemptStore(access: SweepJournalAccess): SweepAttemp
         const authority = saved === undefined ? undefined : parseSweepJournal(saved);
         const draft = new Map<string, SweepLock>();
         for (const a of reconcileSweepJournals(authority, mirror, legacyLocks)) draft.set(keyOf(a), a);
-        const result = op(draft);
+        const result = op(draft, { snapshotMissing: saved === undefined });
         return { result, snapshot: encodeSweepJournal([...draft.values()]) };
       }, database);
     } catch (e) {
@@ -211,7 +226,7 @@ export function createSweepAttemptStore(access: SweepJournalAccess): SweepAttemp
   }
 
   /** Runs `op` on the reconciled authoritative journal under the sweep Web Lock and commits its changes. */
-  async function withJournal<T>(op: (draft: Map<string, SweepLock>) => T): Promise<Committed<T>> {
+  async function withJournal<T>(op: JournalOp<T>): Promise<Committed<T>> {
     const locks = lockManager();
     const storage = access.storage();
     if (storage === undefined) throw new SweepJournalStoreUnreachableError();
@@ -225,7 +240,7 @@ export function createSweepAttemptStore(access: SweepJournalAccess): SweepAttemp
           throw error;
         }
       });
-    } catch (error) {
+    } catch {
       // A failure of the lock manager itself (no Web Locks, wait timeout, abort) is the unavailable class.
       if (inner !== undefined) throw inner.error;
       throw new SweepJournalStoreUnreachableError();
@@ -241,17 +256,17 @@ export function createSweepAttemptStore(access: SweepJournalAccess): SweepAttemp
   async function refreshOnce(): Promise<void> {
     const gen = generation;
     try {
-      const committed = await withJournal(() => undefined);
-      if (gen !== generation) return;
-      // Today's vanished-lock rule, judged against the authority: with no snapshot, the reconciled view (the mirror)
-      // lacking an unresolved lock this tab holds is never read as "no pending attempt".
-      if (committed.snapshotMissing) {
+      const committed = await withJournal((draft, { snapshotMissing }) => {
+        // Today's vanished-lock rule, judged against the authority: with no snapshot, the reconciled view (the mirror)
+        // lacking an unresolved lock this tab holds is never read as "no pending attempt". The transaction aborts, so
+        // nothing without that lock is committed (the invalid class latches below).
+        if (!snapshotMissing || gen !== generation) return;
         for (const [key, held] of memory) {
           if (!isUnresolvedSweepLock(held)) continue;
-          const now = committed.records.find((r) => keyOf(r) === key);
-          if (now === undefined || !sameSweepAttempt(held, now)) { latchBroken(); return; }
+          const now = draft.get(key);
+          if (now === undefined || !sameSweepAttempt(held, now)) throw new SweepJournalUnavailableError();
         }
-      }
+      });
       apply(committed.records, gen);
     } catch (error) {
       failed(error, gen);
@@ -314,7 +329,8 @@ export function createSweepAttemptStore(access: SweepJournalAccess): SweepAttemp
   function hydrate(): void {
     if (hydrated) return;
     hydrated = true;
-    loadMirror();
+    hydrating = true;
+    try { loadMirror(); } finally { hydrating = false; }
     if (!listening && access.listen !== undefined) {
       listening = true;
       access.listen((key) => { store.handleStorageEvent(key); });
@@ -352,6 +368,7 @@ export function createSweepAttemptStore(access: SweepJournalAccess): SweepAttemp
           }
           draft.delete(key);
           draft.set(key, lock);
+          if (existing !== undefined) replacedBy.set(lock, existing);
           return { lock };
         });
       } catch (error) {
@@ -373,7 +390,7 @@ export function createSweepAttemptStore(access: SweepJournalAccess): SweepAttemp
         start = toSweepLock(from);
         outcome = toSweepLock(next);
       } catch {
-        return 'changed';
+        return 'unavailable';
       }
       const key = keyOf(start);
       if (keyOf(outcome) !== key) return 'changed';
@@ -398,7 +415,8 @@ export function createSweepAttemptStore(access: SweepJournalAccess): SweepAttemp
       const gen = generation;
       try {
         const own = toSweepLock(lock);
-        const restore = previous === undefined ? undefined : toSweepLock(previous);
+        const replaced = previous ?? replacedBy.get(lock);
+        const restore = replaced === undefined ? undefined : toSweepLock(replaced);
         const key = keyOf(own);
         if (restore !== undefined && keyOf(restore) !== key) return;
         const committed = await withJournal((draft) => {
@@ -424,12 +442,8 @@ export function createSweepAttemptStore(access: SweepJournalAccess): SweepAttemp
         });
         apply(committed.records, gen);
       } catch (error) {
+        // The invalid class latches (as every operation); the unavailable class records nothing and never latches.
         failed(error, gen);
-        if (gen === generation) {
-          memory.set(keyOf(lock), lock);
-          latchBroken();
-          notify();
-        }
       }
     },
 

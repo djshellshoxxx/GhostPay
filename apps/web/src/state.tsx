@@ -133,16 +133,18 @@ export function isSweepJournalBroken(): boolean {
   return sweepStore.isBroken();
 }
 
+const subscribeSweepAttempts = (listener: () => void): (() => void) => sweepStore.subscribe(listener);
+
 /** The latest sweep attempt from this stealth address, if any. */
 export function useSweepAttempt(chainId: number | undefined, owner: string | undefined): SweepLock | undefined {
   return useSyncExternalStore(
-    sweepStore.subscribe,
+    subscribeSweepAttempts,
     () => (chainId === undefined || owner === undefined ? undefined : getSweepAttempt(chainId, owner)),
   );
 }
 
 export function useSweepJournalBroken(): boolean {
-  return useSyncExternalStore(sweepStore.subscribe, isSweepJournalBroken);
+  return useSyncExternalStore(subscribeSweepAttempts, isSweepJournalBroken);
 }
 
 /**

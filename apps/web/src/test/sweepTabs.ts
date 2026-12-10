@@ -67,10 +67,10 @@ async function openSnapshotDb(factory: IDBFactory): Promise<IDBDatabase> {
   return request(open);
 }
 
-export function createSweepOrigin(): SweepOrigin {
+export function createSweepOrigin(opts: { readonly fastIndexedDb?: boolean } = {}): SweepOrigin {
   const shared = new Map<string, string>();
   const locks = createTestLocks();
-  const idb = memoryIndexedDb();
+  const idb = memoryIndexedDb(opts.fastIndexedDb === true ? { schedule: (run) => { setImmediate(run); } } : {});
   const tabs: { readonly tab: SweepTab; readonly dropEvents: boolean }[] = [];
 
   const broadcast = (from: SweepTab, key: string): void => {

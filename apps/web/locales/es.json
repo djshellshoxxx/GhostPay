@@ -231,6 +231,7 @@
     "sweep.note.noRpc": "No hay ningún RPC configurado para esta cadena, por lo que no se comprobó el estado. El resultado sigue siendo desconocido.",
     "sweep.note.checkFailed": "La comprobación del estado falló. El resultado sigue siendo desconocido; vuelve a comprobarlo más tarde.",
     "sweep.note.lockChanged": "El registro de este barrido cambió durante la comprobación del estado, por lo que no se aplicó el resultado. Vuelve a comprobarlo.",
+    "sweep.note.checkNotRecorded": "Se comprobó el estado, pero el resultado no se pudo registrar en este navegador (el barrido necesita Web Locks e IndexedDB). El barrido puede seguir pendiente y la firma sigue desactivada. Vuelve a intentarlo.",
     "sweep.resign.hint": "Usa esta opción solo si lo más probable es que la red nunca aceptara esta transacción (tu RPC falló al entregarla o ya no informa de ninguna transacción registrada). La sustitución va al destino introducido arriba con el mismo nonce {nonce}, por lo que como máximo una de ellas podrá incluirse; Comprobar estado busca cada una. No aumenta la comisión, así que no acelera una transacción que la red ya tenga.",
     "sweep.resign.limit": "Se alcanzó el límite de sustituciones. Comprueba las transacciones registradas hasta resolver su resultado; la firma sigue bloqueada.",
     "sweep.note.rpcForgot": "El RPC configurado ya no informa de ninguna transacción registrada. Esto no demuestra que se hayan descartado en todas partes. Cuando esté disponible abajo, una sustitución usa el mismo nonce; un nuevo barrido sigue bloqueado.",

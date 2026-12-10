@@ -37,6 +37,8 @@ function prng(seed: number): () => number {
 }
 
 interface Violation { readonly seed: number; readonly step: number; readonly what: string }
+/** Executed operation counts per kind (reported, so the campaign size is evidence rather than a nominal target). */
+const counts = new Map<string, number>();
 
 type Op =
   | { readonly kind: 'begin'; readonly tab: number; readonly lock: SweepLock; readonly resign: boolean }
@@ -60,7 +62,7 @@ async function snapshotLocks(origin: SweepOrigin): Promise<readonly SweepLock[] 
 async function scenario(seed: number, opts: { readonly mutantNoLock?: boolean; readonly steps?: number } = {}): Promise<Violation[]> {
   const rnd = prng(seed);
   const pick = <T>(xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)]!;
-  const origin = createSweepOrigin();
+  const origin = createSweepOrigin({ fastIndexedDb: true });
   vi.stubGlobal('indexedDB', origin.indexedDB);
   const violations: Violation[] = [];
   let unreachable = false;
@@ -104,6 +106,7 @@ async function scenario(seed: number, opts: { readonly mutantNoLock?: boolean; r
       if (op.kind === 'begin') targeted.add(keyOf(op.lock.owner));
       if (op.kind === 'resolve' || op.kind === 'abandon') targeted.add(keyOf(op.owner));
     }
+    for (const op of burst) counts.set(op.kind + (unreachable ? ':unreachable' : ''), (counts.get(op.kind + (unreachable ? ':unreachable' : '')) ?? 0) + 1);
     const results = await Promise.allSettled(burst.map(async (op) => {
       const t = op.kind === 'tamper' ? undefined : tabs[op.tab]!;
       switch (op.kind) {
@@ -175,6 +178,7 @@ describe('FABLE-P1 seeded model fuzz (lightweight)', () => {
     const all: Violation[] = [];
     for (let i = 0; i < RUNS; i += 1) all.push(...await scenario(SEED + i));
     if (all.length > 0) console.error('sweep journal fuzz violations', all.slice(0, 5));
+    console.info('sweep journal fuzz', JSON.stringify({ seed: SEED, runs: RUNS, ops: Object.fromEntries([...counts].sort()) }));
     expect(all).toEqual([]);
   }, 600_000);
 
@@ -187,7 +191,7 @@ describe('FABLE-P1 seeded model fuzz (lightweight)', () => {
 
 describe('FABLE-P1 stress (lightweight)', () => {
   it('100 concurrent same-key begins from 4 tabs admit exactly one per round, 25 rounds', async () => {
-    const origin = createSweepOrigin();
+    const origin = createSweepOrigin({ fastIndexedDb: true });
     vi.stubGlobal('indexedDB', origin.indexedDB);
     const tabs = Array.from({ length: 4 }, (_, i) => origin.openTab({ lagging: i % 2 === 1 }));
     for (const t of tabs) await t.store.refresh();
@@ -204,7 +208,7 @@ describe('FABLE-P1 stress (lightweight)', () => {
   }, 600_000);
 
   it('100 interruption cycles: a mirror write killed after the commit always leaves the lock blocking after reload', async () => {
-    const origin = createSweepOrigin();
+    const origin = createSweepOrigin({ fastIndexedDb: true });
     vi.stubGlobal('indexedDB', origin.indexedDB);
     for (let cycle = 0; cycle < 100; cycle += 1) {
       const tab = origin.openTab();

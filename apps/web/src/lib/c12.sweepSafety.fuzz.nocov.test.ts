@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { ChainAdapterError, type RpcClient } from '@ghostpay/chain-adapters';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { memoryIndexedDb } from '../test/memoryIndexedDb';
 import { watchDestinationWallet } from './destinationWalletScope';
 import { UserFacingError } from './errors';
 import { sweepFeeFields, sweepFeeReserve, type SweepTxFields } from './opStackFee';
@@ -24,6 +25,7 @@ import {
   getSweepAttempt,
   isSweepJournalBroken,
   recordSweepAttempt,
+  refreshSweepAttemptsForTests,
   resetSweepAttemptsForTests,
   resolveSweepAttempt,
 } from '../state';
@@ -460,12 +462,17 @@ describe('C12 110,000-case seeded sweep safety fuzz & stress suite', () => {
     expect(totalTriggered).toBeGreaterThan(5000);
   });
 
-  it('[seed=2026120845] 15,000 state sweep-lock CAS, replacement, and reload hydration rounds preserve mutual exclusion', () => {
+  it('[seed=2026120845] 15,000 state sweep-lock CAS, replacement, and reload hydration rounds preserve mutual exclusion', async () => {
     const rng = createRng(2026120845);
+    // Same rounds and assertions; a faster in-memory IndexedDB scheduler keeps the awaited transactions affordable.
+    vi.stubGlobal('indexedDB', memoryIndexedDb({ schedule: (run) => { setImmediate(run); } }));
+    resetSweepAttemptsForTests();
+    await refreshSweepAttemptsForTests();
 
     for (let i = 0; i < 15_000; i += 1) {
       if (i % 50 === 0) {
         resetSweepAttemptsForTests();
+        await refreshSweepAttemptsForTests();
       }
       const owner = makeOwner((i % 12) + 1);
       const chainId = 84532;
@@ -481,9 +488,9 @@ describe('C12 110,000-case seeded sweep safety fuzz & stress suite', () => {
           status: rng() < 0.5 ? 'unknown-after-handoff' : 'submitted',
         };
         if (existing !== undefined && isUnresolvedSweepLock(existing)) {
-          expect(() => beginSweepAttempt(next)).toThrow(/pending/);
+          await expect(beginSweepAttempt(next)).rejects.toThrow(/pending/);
         } else {
-          const stored = beginSweepAttempt(next);
+          const stored = await beginSweepAttempt(next);
           expect(stored.expectedHash).toBe(next.expectedHash);
         }
       } else if (op === 1 && existing !== undefined) {
@@ -499,11 +506,11 @@ describe('C12 110,000-case seeded sweep safety fuzz & stress suite', () => {
         const hashCount = existing.otherHashes?.length ?? 0;
         const addsNewHash = existing.expectedHash !== hash && !(existing.otherHashes ?? []).includes(hash);
         if (!eligible) {
-          expect(() => beginSweepAttempt(replacement, existing)).toThrow(/changed/);
+          await expect(beginSweepAttempt(replacement, existing)).rejects.toThrow(/changed/);
         } else if (addsNewHash && hashCount >= MAX_OTHER_HASHES) {
-          expect(() => beginSweepAttempt(replacement, existing)).toThrow(/replaced too many times/);
+          await expect(beginSweepAttempt(replacement, existing)).rejects.toThrow(/replaced too many times/);
         } else {
-          const updated = beginSweepAttempt(replacement, existing);
+          const updated = await beginSweepAttempt(replacement, existing);
           expect(updated.expectedHash).toBe(hash);
           expect((updated.otherHashes ?? []).length).toBeLessThanOrEqual(MAX_OTHER_HASHES);
         }
@@ -511,9 +518,9 @@ describe('C12 110,000-case seeded sweep safety fuzz & stress suite', () => {
         // Stale CAS must fail without changing stored lock
         const stale: SweepLock = { ...existing, expectedHash: makeHash(999_999) };
         if (stale.expectedHash !== existing.expectedHash) {
-          expect(resolveSweepAttempt(stale, { ...existing, status: 'included' })).toBe(false);
+          expect(await resolveSweepAttempt(stale, { ...existing, status: 'included' })).toBe('changed');
         } else {
-          expect(resolveSweepAttempt(existing, { ...existing, status: 'included' })).toBe(true);
+          expect(await resolveSweepAttempt(existing, { ...existing, status: 'included' })).toBe('recorded');
         }
       } else if (op === 3) {
         // Reload simulation preserves persisted locks
@@ -521,16 +528,21 @@ describe('C12 110,000-case seeded sweep safety fuzz & stress suite', () => {
         resetSweepAttemptsForTests({ keepStorage: true });
         expect(getSweepAttempt(chainId, owner)).toEqual(snap);
         expect(isSweepJournalBroken()).toBe(false);
+        // The hydrating authoritative refresh must confirm the mirror's view without latching.
+        await refreshSweepAttemptsForTests();
+        expect(getSweepAttempt(chainId, owner)).toEqual(snap);
+        expect(isSweepJournalBroken()).toBe(false);
       } else {
         // Resolve current lock cleanly when unresolved
         if (existing !== undefined && isUnresolvedSweepLock(existing)) {
           const nextStatus: SweepLockStatus = rng() < 0.5 ? 'included' : 'reverted';
-          expect(resolveSweepAttempt(existing, { ...existing, status: nextStatus })).toBe(true);
+          expect(await resolveSweepAttempt(existing, { ...existing, status: nextStatus })).toBe('recorded');
           expect(getSweepAttempt(chainId, owner)?.status).toBe(nextStatus);
         } else if (existing !== undefined) {
-          recordSweepAttempt({ ...existing, status: 'replaced' });
+          await recordSweepAttempt({ ...existing, status: 'replaced' });
         }
       }
     }
-  });
+    // Every operation is now an awaited Web Lock + IndexedDB transaction (FABLE-P1); allow more than the 60 s default.
+  }, 600_000);
 });

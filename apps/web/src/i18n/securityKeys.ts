@@ -1285,6 +1285,7 @@ export const SECURITY_KEY_GROUPS = {
     'sweep.note.noRpc',
     'sweep.note.checkFailed',
     'sweep.note.lockChanged',
+    'sweep.note.checkNotRecorded',
     'sweep.resign.hint',
     'sweep.resign.limit',
     'sweep.note.rpcForgot',

@@ -8,6 +8,10 @@ import { ORIGIN } from './helpers';
 
 export const SWEEP_RPC = 'https://rpc.sweep.e2e.test';
 export const SWEEP_JOURNAL = 'ghostpay.sweep-attempts.v1';
+/** Authoritative sweep journal (FABLE-P1): one IndexedDB value, the JSON text of the lock array. */
+export const SWEEP_SNAPSHOT_DATABASE = 'ghostpay-sweep-attempt-journal';
+const SWEEP_SNAPSHOT_STORE = 'journal';
+const SWEEP_SNAPSHOT_KEY = 'snapshot';
 export const DESTINATION = '0x6666666666666666666666666666666666666666';
 const ORACLE = '0x420000000000000000000000000000000000000f';
 const CODE: Readonly<Record<string, Hex>> = {
@@ -37,16 +41,83 @@ export function readSweepJournal(page: Page): Promise<JournalLock[]> {
   return page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? '[]') as JournalLock[], SWEEP_JOURNAL);
 }
 
+/**
+ * Reads the authoritative IndexedDB sweep snapshot through `page`'s origin. A missing database, store or value reads as
+ * `[]` (a pre-snapshot build has none). The reader never creates the database: an upgrade it would trigger is aborted,
+ * so the app's own first open still creates the store. It opens a short readonly transaction and closes at once.
+ */
+export async function readSweepSnapshot(page: Page): Promise<JournalLock[]> {
+  const text = await page.evaluate(({ database, store, key }) => new Promise<string | null>((resolve, reject) => {
+    const request = indexedDB.open(database);
+    request.onupgradeneeded = () => { request.transaction?.abort(); };
+    request.onblocked = () => { reject(new Error('sweep snapshot open blocked')); };
+    request.onerror = (event) => {
+      event.preventDefault();
+      // AbortError: the database did not exist and the aborted upgrade deleted it again.
+      if (request.error?.name === 'AbortError') resolve(null);
+      else reject(new Error(`sweep snapshot open failed: ${request.error?.name ?? 'unknown'}`));
+    };
+    request.onsuccess = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains(store)) { db.close(); resolve(null); return; }
+      const read = db.transaction(store, 'readonly').objectStore(store).get(key);
+      read.onsuccess = () => {
+        db.close();
+        const value: unknown = read.result;
+        if (value === undefined) resolve(null);
+        else if (typeof value === 'string') resolve(value);
+        else reject(new Error('sweep snapshot is not JSON text'));
+      };
+      read.onerror = () => { db.close(); reject(new Error('sweep snapshot read failed')); };
+    };
+  }), { database: SWEEP_SNAPSHOT_DATABASE, store: SWEEP_SNAPSHOT_STORE, key: SWEEP_SNAPSHOT_KEY });
+  return text === null ? [] : JSON.parse(text) as JournalLock[];
+}
+
+export interface SweepPayment {
+  readonly owner: string;
+  readonly asset: string;
+  readonly amount: bigint;
+}
+
+/** Checks that `raw` is the actual direct ERC-20 sweep of `payment` to {@link DESTINATION}, signed by its stealth key. */
+export async function expectDirectSweepRaw(raw: Hex, payment: SweepPayment): Promise<void> {
+  if (!isEip1559Raw(raw)) throw new Error('Expected an EIP-1559 direct sweep transaction.');
+  const tx = parseTransaction(raw);
+  expect(tx.chainId).toBe(84532);
+  expect(tx.nonce).toBe(0);
+  expect(tx.to?.toLowerCase()).toBe(payment.asset.toLowerCase());
+  expect(tx.value ?? 0n).toBe(0n);
+  expect((await recoverTransactionAddress({ serializedTransaction: raw })).toLowerCase()).toBe(payment.owner.toLowerCase());
+  const transfer = decodeFunctionData({ abi: erc20, data: tx.data ?? '0x' });
+  expect(transfer.functionName).toBe('transfer');
+  expect(transfer.args[0].toLowerCase()).toBe(DESTINATION.toLowerCase());
+  expect(transfer.args[1]).toBe(payment.amount);
+}
+
+export interface SweepNetworkOptions {
+  /** `first` (default) holds only the first raw-broadcast request until `releaseBroadcast`; `none` holds nothing. */
+  readonly hold?: 'first' | 'none';
+  /**
+   * Replaces the single-page handoff assertions (which read `page`): runs at the raw-broadcast boundary, before the
+   * reply, for every eth_sendRawTransaction request. Multi-page specs record evidence here and assert in the test body.
+   */
+  readonly onHandoff?: (raw: Hex) => Promise<void>;
+}
+
 /** Authored RPC evidence only: actual built Worker, signing and journal code remain untouched. */
-export async function installSweepNetwork(context: BrowserContext, page: Page, outcome: 'success' | 'unknown') {
+export async function installSweepNetwork(context: BrowserContext, page: Page, outcome: 'success' | 'unknown', options: SweepNetworkOptions = {}) {
+  const hold = options.hold ?? 'first';
   const state = {
-    evidence: undefined as { txHash: string; transaction: unknown; receipt: unknown } | undefined,
+    evidence: [] as { txHash: string; transaction: unknown; receipt: unknown }[],
+    payments: [] as SweepPayment[],
     logs: [] as unknown[],
     owner: '',
     asset: '',
     amount: 0n,
     raws: [] as Hex[],
     handoffLocks: [] as JournalLock[][],
+    handoffSnapshots: [] as JournalLock[][],
     methods: [] as string[],
     unexpected: [] as string[],
     mined: false,
@@ -102,15 +173,15 @@ export async function installSweepNetwork(context: BrowserContext, page: Page, o
       }
       case 'eth_getTransactionByHash': {
         const hash = String(body.params[0]).toLowerCase();
-        const evidence = state.evidence;
-        if (evidence !== undefined && hash === evidence.txHash.toLowerCase()) return reply(evidence.transaction);
+        const evidence = state.evidence.find((e) => e.txHash.toLowerCase() === hash);
+        if (evidence !== undefined) return reply(evidence.transaction);
         const known = state.raws.some((raw) => keccak256(raw) === hash);
         return reply(outcome === 'success' && known ? { hash } : null);
       }
       case 'eth_getTransactionReceipt': {
         const hash = String(body.params[0]).toLowerCase();
-        const evidence = state.evidence;
-        if (evidence !== undefined && hash === evidence.txHash.toLowerCase()) return reply(evidence.receipt);
+        const evidence = state.evidence.find((e) => e.txHash.toLowerCase() === hash);
+        if (evidence !== undefined) return reply(evidence.receipt);
         const raw = state.raws.find((candidate) => keccak256(candidate) === hash);
         return reply(state.mined && raw !== undefined ? { transactionHash: hash, status: '0x1' } : null);
       }
@@ -118,40 +189,50 @@ export async function installSweepNetwork(context: BrowserContext, page: Page, o
         const raw = body.params[0] as Hex;
         if (!isEip1559Raw(raw)) throw new Error('Expected an EIP-1559 direct sweep transaction.');
         state.raws.push(raw);
-        // Observe storage at the real raw-broadcast boundary, before replying to the actual directSweep request.
-        const locks = await readSweepJournal(page);
-        state.handoffLocks.push(locks);
-        expect(locks).toHaveLength(1);
-        expect(Object.keys(locks[0] ?? {}).sort((a, b) => {
-          if (a < b) return -1;
-          if (a > b) return 1;
-          return 0;
-        })).toEqual(['chainId', 'expectedHash', 'nonce', 'owner', 'status']);
-        expect(locks[0]).toEqual({ chainId: 84532, owner: state.owner, nonce: 0, expectedHash: keccak256(raw), status: 'unknown-after-handoff' });
-        const tx = parseTransaction(raw);
-        expect(tx.chainId).toBe(84532);
-        expect(tx.nonce).toBe(0);
-        expect(tx.to?.toLowerCase()).toBe(state.asset.toLowerCase());
-        expect(tx.value ?? 0n).toBe(0n);
-        expect((await recoverTransactionAddress({ serializedTransaction: raw })).toLowerCase()).toBe(state.owner.toLowerCase());
-        const transfer = decodeFunctionData({ abi: erc20, data: tx.data ?? '0x' });
-        expect(transfer.functionName).toBe('transfer');
-        expect(transfer.args[0].toLowerCase()).toBe(DESTINATION.toLowerCase());
-        expect(transfer.args[1]).toBe(state.amount);
+        const first = state.raws.length === 1;
+        if (options.onHandoff !== undefined) {
+          await options.onHandoff(raw);
+        } else {
+          // Observe storage at the real raw-broadcast boundary, before replying to the actual directSweep request.
+          const locks = await readSweepJournal(page);
+          state.handoffLocks.push(locks);
+          // SI-P1-c: the authoritative IndexedDB snapshot, not only the localStorage mirror, already holds the lock.
+          const snapshot = await readSweepSnapshot(page);
+          state.handoffSnapshots.push(snapshot);
+          expect(locks).toHaveLength(1);
+          expect(Object.keys(locks[0] ?? {}).sort((a, b) => {
+            if (a < b) return -1;
+            if (a > b) return 1;
+            return 0;
+          })).toEqual(['chainId', 'expectedHash', 'nonce', 'owner', 'status']);
+          expect(locks[0]).toEqual({ chainId: 84532, owner: state.owner, nonce: 0, expectedHash: keccak256(raw), status: 'unknown-after-handoff' });
+          expect(snapshot).toEqual(locks);
+          await expectDirectSweepRaw(raw, { owner: state.owner, asset: state.asset, amount: state.amount });
+        }
         // The generic RPC client may retry the same raw bytes after a transport failure. Hold only the first request;
         // transport retries must not become a fresh signature or nonce, and are counted separately by the spec.
-        if (state.raws.length === 1) await new Promise<void>((resolve) => { state.releaseBroadcast = resolve; });
-        return outcome === 'success' ? reply(keccak256(raw)) : route.abort('connectionreset');
+        if (hold === 'first' && first) await new Promise<void>((resolve) => { state.releaseBroadcast = resolve; });
+        try {
+          return await (outcome === 'success' ? reply(keccak256(raw)) : route.abort('connectionreset'));
+        } catch (error) {
+          // A multi-page spec may close the page that owns a held request before releasing it.
+          if (route.request().frame().page().isClosed()) return undefined;
+          throw error;
+        }
       }
       default:
         state.unexpected.push(body.method);
         return reply(null);
     }
   });
-  return {
-    state,
-    setPayment(metaAddress: string) {
-      const mine = makeLog({ announcer: FAKE_ANNOUNCER, metaAddress, block: 120, index: 1, caller: FAKE_ROUTER, amount: 5_000_000n });
+  /** Authored payments to `metaAddress`, one fresh stealth address each (blocks 120, 121, ...); replaces any earlier set. */
+  function setPayments(metaAddress: string, count: number) {
+    state.logs = [];
+    state.evidence = [];
+    state.payments = [];
+    const made = [];
+    for (let i = 0; i < count; i += 1) {
+      const mine = makeLog({ announcer: FAKE_ANNOUNCER, metaAddress, block: 120 + i, index: 1, caller: FAKE_ROUTER, amount: 5_000_000n });
       const [ephemeral, metadata] = decodeAbiParameters([{ type: 'bytes' }, { type: 'bytes' }], mine.log.data as Hex);
       const parsed = parseMetadata(metadata);
       if (parsed.kind !== 'erc20') throw new Error('ERC20 fixture required');
@@ -159,11 +240,22 @@ export async function installSweepNetwork(context: BrowserContext, page: Page, o
       const txHash = mine.log.transactionHash as string;
       const transfer = { address: parsed.token.toLowerCase(), topics: [TRANSFER, word(payer), word(mine.stealthAddress)], data: word(parsed.netAmount.toString(16)), blockNumber: mine.log.blockNumber, blockHash: mine.log.blockHash, transactionHash: txHash, logIndex: '0x0' };
       const common = { to: FAKE_ROUTER, from: payer, blockHash: mine.log.blockHash, blockNumber: mine.log.blockNumber };
-      state.logs = [mine.log, transfer];
+      state.logs.push(mine.log, transfer);
       state.owner = mine.stealthAddress;
       state.asset = parsed.token;
       state.amount = parsed.netAmount;
-      state.evidence = { txHash, transaction: { ...common, hash: txHash, value: '0x0', input: encodeFunctionData({ abi: ghostPayRouterAbi, functionName: 'payERC20', args: [parsed.token, mine.stealthAddress as Address, grossForNet(parsed.netAmount), parsed.netAmount, 9999999999n, ephemeral, metadata] }) }, receipt: { ...common, status: '0x1', transactionHash: txHash, logs: [transfer, mine.log] } };
+      state.payments.push({ owner: mine.stealthAddress, asset: parsed.token, amount: parsed.netAmount });
+      state.evidence.push({ txHash, transaction: { ...common, hash: txHash, value: '0x0', input: encodeFunctionData({ abi: ghostPayRouterAbi, functionName: 'payERC20', args: [parsed.token, mine.stealthAddress as Address, grossForNet(parsed.netAmount), parsed.netAmount, 9999999999n, ephemeral, metadata] }) }, receipt: { ...common, status: '0x1', transactionHash: txHash, logs: [transfer, mine.log] } });
+      made.push(mine);
+    }
+    return made;
+  }
+  return {
+    state,
+    setPayments,
+    setPayment(metaAddress: string) {
+      const [mine] = setPayments(metaAddress, 1);
+      if (mine === undefined) throw new Error('payment fixture missing');
       return mine;
     },
   };

@@ -252,6 +252,97 @@ describe('FABLE-P1: ordering, release and memory', () => {
     origin.shared.delete(SWEEP_JOURNAL_KEY);
     await a.store.refresh();
     expect(a.store.isBroken()).toBe(true);
+    // The refresh aborted: nothing without the lock was committed.
+    expect(await origin.readSnapshot()).toBeUndefined();
+  });
+
+  it('begin resolves only after the transaction oncomplete fired (O3, deferred commit)', async () => {
+    const real = origin.indexedDB;
+    let release = (): void => undefined;
+    const gate = new Promise<void>((r) => { release = r; });
+    let gated = 0;
+    const wrapDb = (db: IDBDatabase): IDBDatabase => new Proxy(db, {
+      get(d, p) {
+        if (p === 'transaction') {
+          return (...args: unknown[]) => {
+            const tx = (d.transaction as (...x: unknown[]) => IDBTransaction)(...args);
+            let handler: (() => void) | null = null;
+            Object.defineProperty(tx, 'oncomplete', {
+              configurable: true,
+              set(fn: (() => void) | null) { handler = fn; },
+              get() { return () => { gated += 1; void gate.then(() => handler?.()); }; },
+            });
+            return tx;
+          };
+        }
+        const v = Reflect.get(d, p) as unknown;
+        return typeof v === 'function' ? (v as (...x: unknown[]) => unknown).bind(d) : v;
+      },
+    });
+    vi.stubGlobal('indexedDB', {
+      open(name: string, version?: number) {
+        const request = real.open(name, version);
+        return new Proxy(request, { get(t, p) { return p === 'result' ? wrapDb(t.result) : Reflect.get(t, p) as unknown; }, set(t, p, v) { return Reflect.set(t, p, v); } });
+      },
+    });
+    const a = origin.openTab({ locks: () => origin.locks });
+    let settled = false;
+    const begun = a.store.begin(L_A).then((l) => { settled = true; return l; });
+    await vi.waitFor(() => { expect(gated).toBeGreaterThan(0); });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(settled).toBe(false);
+    release();
+    await expect(begun).resolves.toEqual(L_A);
+  });
+
+  it('abandon without `previous` restores the resolved record the lock replaced', async () => {
+    const a = origin.openTab();
+    await a.store.begin(L_A);
+    expect(await a.store.resolve(L_A, { ...L_A, status: 'included' })).toBe('recorded');
+    const lock = await a.store.begin(L_B);
+    await a.store.abandon(lock);
+    expect(journalRecords(await origin.readSnapshot())).toEqual([{ ...L_A, status: 'included' }]);
+  });
+
+  it('caps: 64 unresolved locks refuse a 65th with the too-many key without latching; a resolved record is evicted first', async () => {
+    const a = origin.openTab();
+    const owner = (i: number): `0x${string}` => `0x${(i + 1).toString(16).padStart(40, '0')}`;
+    for (let i = 0; i < 64; i += 1) await a.store.begin({ chainId: CHAIN, owner: owner(i), nonce: i, expectedHash: `0x${(i + 1).toString(16).padStart(64, '0')}`, status: 'unknown-after-handoff' });
+    const extra: SweepLock = { chainId: CHAIN, owner: owner(100), nonce: 1, expectedHash: HASH_3, status: 'unknown-after-handoff' };
+    await expect(a.store.begin(extra)).rejects.toMatchObject({ translation: { key: 'error.sweepAttemptJournal.tooManySweepsAreStillPendingInThisTabCheck' } });
+    expect(a.store.isBroken()).toBe(false);
+    const first = a.store.get(CHAIN, owner(0))!;
+    expect(await a.store.resolve(first, { ...first, status: 'included' })).toBe('recorded');
+    await a.store.begin(extra);
+    const keys = journalKeys(await origin.readSnapshot());
+    expect(keys).toHaveLength(64);
+    expect(keys).not.toContain(`${String(CHAIN)}:${owner(0)}`);
+    expect(keys).toContain(`${String(CHAIN)}:${owner(100)}`);
+  });
+
+  it('discard returns false and deletes nothing when IndexedDB cannot be opened', async () => {
+    const a = origin.openTab();
+    await a.store.begin(L_A);
+    const { installOpenFactory } = await import('./test/fakeIndexedDb');
+    const factory = installOpenFactory();
+    const discarding = a.store.discard();
+    await vi.waitFor(() => { expect(factory.requests).toHaveLength(1); });
+    factory.requests[0]!.onerror?.();
+    expect(await discarding).toBe(false);
+    expect(journalRecords(origin.shared.get(SWEEP_JOURNAL_KEY))).toEqual([{ ...L_A }]);
+    vi.stubGlobal('indexedDB', origin.indexedDB);
+    expect(journalRecords(await origin.readSnapshot())).toEqual([{ ...L_A }]);
+  });
+
+  it('an unresolved mirror lock over a resolved snapshot record re-blocks, and a status-check resolve clears it', async () => {
+    const a = origin.openTab();
+    await a.store.begin(L_A);
+    await a.store.resolve(L_A, { ...L_A, status: 'included' });
+    const oldBuild: SweepLock = { ...L_A, nonce: 1, expectedHash: HASH_3 };
+    origin.shared.set(SWEEP_JOURNAL_KEY, JSON.stringify([oldBuild]));
+    await expect(a.store.begin(L_B)).rejects.toMatchObject({ translation: { key: PENDING } });
+    expect(await a.store.resolve(oldBuild, { ...oldBuild, status: 'replaced' })).toBe('recorded');
+    await expect(a.store.begin(L_B)).resolves.toEqual(L_B);
   });
 
   it('no navigator.locks: hydrate causes no unhandled rejection and does not latch', async () => {
@@ -259,6 +350,133 @@ describe('FABLE-P1: ordering, release and memory', () => {
     expect(a.store.get(CHAIN, OWNER1)).toBeUndefined();
     await a.store.refresh();
     expect(a.store.isBroken()).toBe(false);
+  });
+
+  it('record() under an unreachable store never latches broken (R1/B3)', async () => {
+    const a = origin.openTab({ locks: () => { throw new Error('no Web Locks'); } });
+    await a.store.record(L_A);
+    expect(a.store.isBroken()).toBe(false);
+    expect(a.store.get(CHAIN, OWNER1)).toBeUndefined();
+    expect(await origin.readSnapshot()).toBeUndefined();
+  });
+
+  it('hydrate defers subscriber notifications via a microtask (never notifies synchronously during getSnapshot)', async () => {
+    const a = origin.openTab();
+    await a.store.begin(L_A);
+    let syncCalls = 0;
+    let inGet = false;
+    let totalCalls = 0;
+    const unsub = a.store.subscribe(() => {
+      totalCalls += 1;
+      if (inGet) syncCalls += 1;
+    });
+    a.store.reset({ keepStorage: true });
+    inGet = true;
+    expect(a.store.get(CHAIN, OWNER1)).toEqual(L_A);
+    inGet = false;
+    expect(syncCalls).toBe(0);
+    await Promise.resolve();
+    expect(totalCalls).toBeGreaterThan(0);
+    unsub();
+  });
+
+  it('refresh coalesces concurrent calls and reset during an in-flight refresh drops stale apply', async () => {
+    const a = origin.openTab();
+    const b = origin.openTab();
+    await a.store.refresh();
+    const holdLock = async (): Promise<{ release: () => void; done: Promise<void> }> => {
+      let entered!: () => void;
+      const ready = new Promise<void>((r) => { entered = r; });
+      let release!: () => void;
+      const done = origin.locks.request(LOCK_NAME, () => new Promise<void>((r) => { release = r; entered(); }));
+      await ready;
+      return { release, done };
+    };
+    const h1 = await holdLock();
+    const before = origin.locks.granted(LOCK_NAME);
+    const p1 = a.store.refresh();
+    const p2 = a.store.refresh();
+    expect(p2).toBe(p1);
+    h1.release();
+    await h1.done;
+    await p1;
+    // One in-flight refresh plus one coalesced re-run (not unbounded).
+    expect(origin.locks.granted(LOCK_NAME) - before).toBe(2);
+
+    // Reset while a refresh is queued on the lock: the old generation's result must not land in memory.
+    await b.store.begin(L_A);
+    const h2 = await holdLock();
+    const stale = a.store.refresh();
+    a.store.reset(); // wipes storage & increments generation
+    h2.release();
+    await h2.done;
+    await stale;
+    expect(a.store.get(CHAIN, OWNER1)).toBeUndefined();
+  });
+
+  it('two store instances driving real directSweep for the same owner broadcast exactly once', async () => {
+    const { deriveStealthPayment } = await import('@ghostpay/core-crypto');
+    const { encodeAbiParameters, keccak256 } = await import('viem/utils');
+    const { clearSession, generateSession } = await import('./lib/session');
+    const { directSweep, OP_STACK_GAS_PRICE_ORACLE } = await import('./lib/sweep');
+    const { fakeManifest } = await import('./test/fakeManifest');
+    const { mockRpc } = await import('./test/mockRpc');
+
+    const pub = generateSession();
+    try {
+      const p = deriveStealthPayment(pub.metaAddress);
+      const target = {
+        chainId: CHAIN,
+        token: '0x036CbD53842c5426634e7929541eC2318f3dCF7e' as const,
+        owner: p.stealthAddress,
+        announcement: {
+          schemeId: 1n,
+          stealthAddress: p.stealthAddress,
+          ephemeralPublicKey: `0x${Array.from(p.ephemeralPublicKey, (b) => b.toString(16).padStart(2, '0')).join('')}` as const,
+          metadata: `0x${Array.from(p.viewTag, (b) => b.toString(16).padStart(2, '0')).join('')}` as const,
+        },
+      };
+      const sendSpy = vi.fn((raw: `0x${string}`) => Promise.resolve(keccak256(raw)));
+      const noFee = encodeAbiParameters([{ type: 'uint256' }], [0n]);
+      const base = mockRpc(CHAIN, (method, params) => {
+        switch (method) {
+          case 'eth_gasPrice': return '0x3b9aca00';
+          case 'eth_getTransactionCount': return '0x0';
+          case 'eth_getBalance': return `0x${(10n ** 17n).toString(16)}`;
+          case 'eth_estimateGas': return '0xc350';
+          case 'eth_call':
+            return (params[0] as { to?: unknown } | undefined)?.to === OP_STACK_GAS_PRICE_ORACLE ? noFee : `0x${'0'.repeat(63)}1`;
+          default: throw new Error(method);
+        }
+      });
+      const rpc = {
+        ...base,
+        request: (m: string, params: readonly unknown[]): Promise<unknown> =>
+          (m === 'eth_sendRawTransaction' ? sendSpy(params[0] as `0x${string}`) : base.request(m, params)),
+      };
+      const manifest = fakeManifest(CHAIN);
+      const a = origin.openTab();
+      const b = origin.openTab({ lagging: true });
+      expect(b.store.get(CHAIN, p.stealthAddress)).toBeUndefined();
+      const runOn = (store: typeof a.store) => directSweep({
+        target,
+        manifest,
+        destination: OWNER2,
+        amount: 777n,
+        rpc,
+        nowSeconds: 1_800_000_000,
+        onBeforeHandoff: async (attempt) => { await store.begin(attempt); },
+      });
+      const results = await Promise.allSettled([runOn(a.store), runOn(b.store)]);
+      expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+      expect(results.map(keyOf).filter((k) => k !== undefined)).toEqual([PENDING]);
+      expect(sendSpy).toHaveBeenCalledTimes(1);
+      const snapshot = journalRecords(await origin.readSnapshot());
+      expect(snapshot).toHaveLength(1);
+      expect(snapshot[0]).toMatchObject({ chainId: CHAIN, owner: p.stealthAddress, nonce: 0, status: 'unknown-after-handoff' });
+    } finally {
+      clearSession();
+    }
   });
 });
 

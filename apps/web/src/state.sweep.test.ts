@@ -194,7 +194,7 @@ describe('durable, cross-tab sweep journal (REC-P1-03, FABLE-P1)', () => {
     await expect(beginSweepAttempt(other)).rejects.toMatchObject({ translation: { key: 'error.sweepState.pending' } });
   });
 
-  it('a storage event updates this tab without a decision being made', async () => {
+  it('a storage event updates this tab without a decision being made', () => {
     expect(getSweepAttempt(84532, OWNER)).toBeUndefined();
     window.localStorage.setItem(SWEEP_JOURNAL_KEY, JSON.stringify([lock]));
     storageEvent(SWEEP_JOURNAL_KEY);
