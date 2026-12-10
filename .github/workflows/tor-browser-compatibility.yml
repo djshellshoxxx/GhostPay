@@ -41,7 +41,15 @@ jobs:
           sparse-checkout: scripts/qa/tor-privacy
           persist-credentials: false
       - name: Install test display and connection tracing
-        run: sudo apt-get update && sudo apt-get install -y xvfb xauth strace libnss3-tools
+        run: |
+          sudo apt-get update && sudo apt-get install -y xvfb xauth strace libnss3-tools
+          mkdir -p "$RUNNER_TEMP/trace-tools"
+          cat > "$RUNNER_TEMP/trace-tools/strace" <<'SH'
+          #!/bin/sh
+          exec /usr/bin/strace --decode-pids=comm --decode-fds=socket "$@"
+          SH
+          chmod +x "$RUNNER_TEMP/trace-tools/strace"
+          echo "$RUNNER_TEMP/trace-tools" >> "$GITHUB_PATH"
       - name: Verify and extract Tor Browser and geckodriver
         working-directory: ${{ runner.temp }}
         run: |
@@ -64,7 +72,10 @@ jobs:
           TEST_ORIGIN: ${{ matrix.origin }}
         run: |
           xvfb-run -a node tor-qa-source/scripts/qa/tor-privacy/tor-browser-qualify.mjs --origin "$TEST_ORIGIN"
-          node --input-type=module - "$TORQA_RUNS_DIR"/*/report.json <<'JS'
+      - name: Check detector controls
+        if: ${{ !cancelled() }}
+        run: |
+          node --input-type=module - "$RUNNER_TEMP"/tor-results/*/report.json <<'JS'
           import { readFileSync } from 'node:fs';
           import { controlsExitCode } from './tor-qa-source/scripts/qa/tor-privacy/lib/report.mjs';
           const report = JSON.parse(readFileSync(process.argv[2], 'utf8'));
@@ -73,9 +84,35 @@ jobs:
             if (code !== 0) throw new Error(`Tor Browser ${level} network controls failed qualification (code ${code})`);
           }
           JS
-          if [ "$TEST_ORIGIN" = onion ]; then
-            xvfb-run -a node scripts/qa/tor-onion-fragment-qr.mjs "$TORQA_RUNS_DIR"/*/report.json
-          fi
+      - name: Open a signed onion fragment QR in Standard and Safer
+        if: ${{ !cancelled() && matrix.origin == 'onion' }}
+        env:
+          TORQA_ARTIFACT: ${{ runner.temp }}/tor-pages/site
+          TORQA_TB_DIR: ${{ runner.temp }}/tor-browser
+          TORQA_GECKODRIVER: ${{ runner.temp }}/geckodriver
+          TORQA_RUNS_DIR: ${{ runner.temp }}/tor-results
+        run: xvfb-run -a node scripts/qa/tor-onion-fragment-qr.mjs "$TORQA_RUNS_DIR"/*/report.json
+      - name: Attribute loopback port zero observations
+        if: ${{ !cancelled() }}
+        run: |
+          python3 - <<'PYTHON'
+          import os, pathlib, re
+          from collections import Counter
+          cases = Counter()
+          for trace in (pathlib.Path(os.environ['RUNNER_TEMP']) / 'tor-results').rglob('strace.txt'):
+              if 'control-' in trace.parent.name:
+                  continue
+              for line in trace.open(errors='replace'):
+                  if 'sin_port=htons(0), sin_addr=inet_addr("127.0.0.1")' not in line:
+                      continue
+                  process = re.search(r'^\s*\d+<([\w.-]+)>', line)
+                  call = re.search(r'\b(connect|sendto|sendmsg|sendmmsg)\(', line)
+                  socket = re.search(r'<(TCP|UDP|TCPv6|UDPv6)(?:[:\[])', line)
+                  outcome = re.search(r'\)\s+=\s+(-?\d+(?: [A-Z_]+)?)', line)
+                  cases[tuple(m.group(1) if m else 'unknown' for m in (process, call, socket, outcome))] += 1
+          for observation, count in sorted(cases.items()):
+              print(f'loopback port 0: {observation}, count={count}')
+          PYTHON
       - name: Retain qualification summaries
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
