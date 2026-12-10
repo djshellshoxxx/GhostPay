@@ -6167,3 +6167,9 @@ Acceptance: each escalated problem `FABLE-P1`..`FABLE-P6` resolved (decision, in
 ## P11 offline invoice and timing policy review — 2026-12-10
 
 Worker: Codex. Branch `feature/p11-offline-policy-review`, main base `b4e7ff157efadf82139ae7f6e8b4c522c96f2851`. Own `packages/metadata-timing-policy/**`, its workspace lock entries and this appended claim. Source specification `future/p11-metadata-timing-policy@7af8c93e`. Accept when an authenticated v1/v2 invoice has a deterministic disclosure-only preview and a separately reviewed unsigned projection, and sampled timing legs are validated against reviewed jitter and invoice/quote horizons. Verify real schema and scheduler interoperability, stale plan and economic bindings, malformed input and offline operation. Standalone and dormant. No edits to #946 metadata hardening, #913 amount blur, F03, T01, web, contracts or deployed services.
+
+## Policy flag build-environment containment — 2026-12-10
+
+- Worker: Codex, GP-CONSOLIDATION-FINAL coordinator-backed branch qualification. Branch `fix/policy-flag-env-20261203`; base `f0706d1b2abf710273f16cd1fa333c718a2c1cc3`; retained donor `4bb790aaf931294955a3e7c8ad966826b1d07605`.
+- Owned paths are `apps/web/src/features/policy/flag.ts`, its regression test, and this additive entry. Keep the existing default-off flag and contain unrelated values in the full build. Scheme 2 remains experimental and outside beta.
+- Historical local qualification on `63d44d1afbcd195d1d466d69c5b27851e2ea4da3` confirmed that the original full build embedded an unused synthetic value and the repaired build omitted it. Targeted flag tests, focused type and lint checks, and direct lean artifact checks passed on that historical candidate. Full web typecheck and the Pages wrapper did not complete there. Hosted exact-head review and checks remain pending.
