@@ -8,9 +8,18 @@ import { CtError } from './errors.js';
 import { CT1_MANIFEST, type CtManifest } from './manifest.js';
 import { DEST, NOW, PAYER, ROUTER, STEALTH, STEALTH_KEY, TOKEN, makeSigner, payParams } from './fixtures.testutil.js';
 import type { StealthSigner } from './types.js';
+import { evidence, fakeChains, publicDecryption } from './backends/zama.testutil.js';
 
-const H: Hex = `0x${'ab'.repeat(32)}`;
-const PROOF: Hex = '0xfeedbeef';
+/** Known-answer CT-1 evidence (P13-15): ZamaBackend checks every handle and proof structurally. */
+const { handle: H, inputProof: PROOF } = evidence(11155111);
+/** A computed euint64 handle of Sepolia (an unwrap request id) and its KMS public-decryption proof. */
+const { handle: REQ, decryptionProof: DPROOF } = publicDecryption(11155111);
+/** A synthetic verified key (the real ~50 MB key is never fetched in tests). */
+const KEY = {
+  publicKeyBytes: { id: 'pk', bytes: new Uint8Array([1, 2, 3]) },
+  crsBytes: { id: 'crs', capacity: 2048 as const, bytes: new Uint8Array([4, 5, 6]) },
+  metadata: { relayerUrl: 'https://relayer.testnet.zama.org', chainId: 11155111 },
+};
 /** The shipped manifest pins no GhostPay contract (fail closed); these tests pin ROUTER and TOKEN on every chain. */
 const PINNED: CtManifest = {
   ...CT1_MANIFEST,
@@ -18,7 +27,7 @@ const PINNED: CtManifest = {
 };
 
 interface Rec {
-  opens: { chainId: number; stealthKey?: Hex }[];
+  opens: { chainId: number; stealthKey?: Hex; purpose?: string }[];
   encrypted: { contractAddress: string; userAddress: string; value: bigint }[];
   closed: number;
 }
@@ -34,7 +43,7 @@ function fakePort(over: Partial<ZamaSession> = {}): { port: ZamaSdkPort; rec: Re
           return Promise.resolve({ handle: H, inputProof: PROOF });
         },
         decryptValue: () => Promise.resolve(777n),
-        decryptPublic: () => Promise.resolve({ cleartext: 55n, decryptionProof: PROOF }),
+        decryptPublic: () => Promise.resolve({ cleartext: 55n, decryptionProof: DPROOF }),
         close: () => {
           rec.closed++;
         },
@@ -85,7 +94,7 @@ describe('CT-1 Zama backend (injected port)', () => {
     const v = await new ZamaBackend(port).userDecrypt({ chainId: 11155111, contract: TOKEN, handle: H, signer });
     expect(v).toBe(777n);
     expect(signer.calls).toBe(1);
-    expect(rec.opens).toEqual([{ chainId: 11155111, stealthKey: STEALTH_KEY }]);
+    expect(rec.opens).toEqual([{ chainId: 11155111, stealthKey: STEALTH_KEY, purpose: 'decrypt' }]);
     expect(rec.closed).toBe(1);
   });
 
@@ -112,16 +121,17 @@ describe('CT-1 Zama backend (injected port)', () => {
 
   it('finalizeUnwrap fetches the public proof', async () => {
     const { port, rec } = fakePort();
-    const tx = await new ZamaBackend(port, PINNED).finalizeUnwrap({ chainId: 11155111, token: TOKEN, requestId: H });
-    expect(decodeFunctionData({ abi: TOKEN_ABI, data: tx.data }).args).toEqual([H, 55n, PROOF]);
+    const tx = await new ZamaBackend(port, PINNED).finalizeUnwrap({ chainId: 11155111, token: TOKEN, requestId: REQ });
+    expect(decodeFunctionData({ abi: TOKEN_ABI, data: tx.data }).args).toEqual([REQ, 55n, DPROOF]);
+    expect(rec.opens).toEqual([{ chainId: 11155111, purpose: 'decrypt' }]);
     expect(rec.closed).toBe(1);
   });
 
   it('finalizeUnwrap maps failures to PROOF_UNAVAILABLE', async () => {
     const { port } = fakePort({ decryptPublic: () => Promise.reject(new Error('x')) });
-    await expect(new ZamaBackend(port, PINNED).finalizeUnwrap({ chainId: 11155111, token: TOKEN, requestId: H })).rejects.toMatchObject({ code: 'PROOF_UNAVAILABLE' });
+    await expect(new ZamaBackend(port, PINNED).finalizeUnwrap({ chainId: 11155111, token: TOKEN, requestId: REQ })).rejects.toMatchObject({ code: 'PROOF_UNAVAILABLE' });
     const { port: p2 } = fakePort({ decryptPublic: () => Promise.reject(new CtError('ACL_DENIED', 'x')) });
-    await expect(new ZamaBackend(p2, PINNED).finalizeUnwrap({ chainId: 11155111, token: TOKEN, requestId: H })).rejects.toMatchObject({ code: 'ACL_DENIED' });
+    await expect(new ZamaBackend(p2, PINNED).finalizeUnwrap({ chainId: 11155111, token: TOKEN, requestId: REQ })).rejects.toMatchObject({ code: 'ACL_DENIED' });
   });
 
   it('pure builders', () => {
@@ -187,15 +197,15 @@ describe('CT-1 operation input snapshots', () => {
     release();
     await expect(pending).resolves.toBe(777n);
     expect(checkHandle).toHaveBeenCalledExactlyOnceWith(H);
-    expect(rec.opens).toEqual([{ chainId: 11155111, stealthKey: STEALTH_KEY }]);
+    expect(rec.opens).toEqual([{ chainId: 11155111, stealthKey: STEALTH_KEY, purpose: 'decrypt' }]);
     expect(decryptValue).toHaveBeenCalledExactlyOnceWith({ handle: H, contractAddress: TOKEN });
   });
 
   it('uses one checked unwrap request through decryption and calldata construction', async () => {
-    const input = { chainId: 11155111, token: TOKEN, requestId: H };
+    const input = { chainId: 11155111, token: TOKEN, requestId: REQ };
     const decryptPublic = vi.fn(() => {
       input.requestId = `0x${'cc'.repeat(32)}`;
-      return Promise.resolve({ cleartext: 55n, decryptionProof: PROOF });
+      return Promise.resolve({ cleartext: 55n, decryptionProof: DPROOF });
     });
     const { port } = fakePort({ decryptPublic });
     const checkHandle = vi.fn();
@@ -203,9 +213,9 @@ describe('CT-1 operation input snapshots', () => {
     const pending = new ZamaBackend(port, PINNED).finalizeUnwrap(input);
     input.requestId = `0x${'dd'.repeat(32)}`;
     const tx = await pending;
-    expect(checkHandle).toHaveBeenCalledExactlyOnceWith(H);
-    expect(decryptPublic).toHaveBeenCalledExactlyOnceWith(H);
-    expect(decodeFunctionData({ abi: TOKEN_ABI, data: tx.data }).args).toEqual([H, 55n, PROOF]);
+    expect(checkHandle).toHaveBeenCalledExactlyOnceWith(REQ);
+    expect(decryptPublic).toHaveBeenCalledExactlyOnceWith(REQ);
+    expect(decodeFunctionData({ abi: TOKEN_ABI, data: tx.data }).args).toEqual([REQ, 55n, DPROOF]);
   });
 
   it('binds payment calldata to the validated terms across encryption', async () => {
@@ -254,9 +264,11 @@ describe('createZamaSdkPort (glue over @zama-fhe/sdk, loader injected)', () => {
         }),
         decryptPublicValues: vi.fn((i: unknown) => {
           calls['pub']?.push(i);
-          return Promise.resolve({ clearValues: { [H]: 9n }, decryptionProof: PROOF, abiEncodedClearValues: '0x' });
+          return Promise.resolve({ clearValues: { [H]: 9n }, decryptionProof: DPROOF, abiEncodedClearValues: '0x' });
         }),
       },
+      // The SDK key cache read-back (P13-25c): it holds the key the session was configured with.
+      relayer: { fetchFheEncryptionKeyBytes: vi.fn(() => Promise.resolve(KEY)) },
       terminate: vi.fn(() => calls['terminate']?.push(1)),
     };
     const modules = {
@@ -275,7 +287,7 @@ describe('createZamaSdkPort (glue over @zama-fhe/sdk, loader injected)', () => {
           return c;
         },
       },
-      chains: { sepolia: { id: 11155111 }, hardhat: { id: 31337 } },
+      chains: fakeChains(),
       relayer: { make: () => ({ type: 'fake' }) },
       viem: {
         defineChain: (c: unknown) => c,
@@ -290,7 +302,7 @@ describe('createZamaSdkPort (glue over @zama-fhe/sdk, loader injected)', () => {
 
   it('builds a memory-storage, telemetry-off config and wraps encrypt/decrypt', async () => {
     const { modules, calls, zama } = fakeModules();
-    const port = createZamaSdkPort({ rpcUrls: { 11155111: 'http://rpc.invalid' }, runtime: 'node', load: () => Promise.resolve(modules) });
+    const port = createZamaSdkPort({ rpcUrls: { 11155111: 'http://rpc.invalid' }, runtime: 'node', load: () => Promise.resolve(modules), relayer: { fheEncryptionKey: KEY } });
     const s = await port.open({ chainId: 11155111, stealthKey: STEALTH_KEY });
     const cfg = calls['config']?.[0] as Record<string, unknown>;
     expect(cfg['telemetry']).toBe(false);
@@ -302,7 +314,7 @@ describe('createZamaSdkPort (glue over @zama-fhe/sdk, loader injected)', () => {
     expect(await s.encrypt({ contractAddress: ROUTER, userAddress: PAYER, value: 5n })).toEqual({ handle: H, inputProof: PROOF });
     expect(calls['encrypt']?.[0]).toEqual({ values: [{ type: 'euint64', value: 5n }], contractAddress: ROUTER, userAddress: PAYER });
     expect(await s.decryptValue({ handle: H, contractAddress: TOKEN })).toBe(42n);
-    expect(await s.decryptPublic(H)).toEqual({ cleartext: 9n, decryptionProof: PROOF });
+    expect(await s.decryptPublic(H)).toEqual({ cleartext: 9n, decryptionProof: DPROOF });
     s.close();
     expect(zama.terminate).toHaveBeenCalledTimes(1);
   });
@@ -326,14 +338,22 @@ describe('createZamaSdkPort (glue over @zama-fhe/sdk, loader injected)', () => {
     expect(load).not.toHaveBeenCalled();
   });
 
-  it('rejects unexpected decrypted value types and empty encryption results', async () => {
+  it('rejects unexpected decrypted value types and empty encryption results; unpinned Sepolia encryption fails closed', async () => {
     const { modules, zama } = fakeModules();
     zama.decryption.decryptValues.mockResolvedValueOnce({ [H]: 'text' as unknown as bigint });
-    zama.encrypt.mockResolvedValueOnce({ encryptedValues: [], inputProof: PROOF });
     const port = createZamaSdkPort({ rpcUrls: { 11155111: 'http://rpc.invalid' }, runtime: 'web', load: () => Promise.resolve(modules) });
     const s = await port.open({ chainId: 11155111 });
     await expect(s.decryptValue({ handle: H, contractAddress: TOKEN })).rejects.toMatchObject({ code: 'DECRYPT_FAILED' });
-    await expect(s.encrypt({ contractAddress: ROUTER, userAddress: PAYER, value: 1n })).rejects.toMatchObject({ code: 'DECRYPT_FAILED' });
+    // No verified key: the SDK is never asked to fetch a relayer-named one (P13-18).
+    await expect(s.encrypt({ contractAddress: ROUTER, userAddress: PAYER, value: 1n })).rejects.toMatchObject({ code: 'ARTIFACT_UNPINNED' });
+    expect(zama.encrypt).not.toHaveBeenCalled();
+    // An encryption without a handle is an encryption failure (P13-26), not a decryption one.
+    zama.encrypt.mockResolvedValueOnce({ encryptedValues: [], inputProof: PROOF });
+    const local = createZamaSdkPort({ rpcUrls: { 31337: 'http://127.0.0.1:8545' }, runtime: 'web', load: () => Promise.resolve(modules) });
+    await expect((await local.open({ chainId: 31337 })).encrypt({ contractAddress: ROUTER, userAddress: PAYER, value: 1n })).rejects.toMatchObject({
+      code: 'BACKEND_UNAVAILABLE',
+      message: 'encryption returned no handle',
+    });
   });
 
   it('fenced sessions: every RPC request and permit signature checks the fence; sends, transactions and messages are refused', async () => {

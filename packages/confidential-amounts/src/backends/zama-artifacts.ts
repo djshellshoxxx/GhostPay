@@ -1,4 +1,6 @@
 import type { Hex } from 'viem';
+import { UINT64_MAX } from '../abi.js';
+import { assertProofBytes, MAX_PROOF_BYTES } from '../calldata.js';
 import { CtError, requireInput } from '../errors.js';
 
 /**
@@ -75,7 +77,7 @@ export const CT1_FHE_KEY_PINS: Readonly<Record<number, FheKeyPin>> = Object.free
   11155111: Object.freeze({
     chainId: 11155111,
     relayerUrl: 'https://relayer.testnet.zama.org',
-    origins: [],
+    origins: Object.freeze([]),
     publicKey: null,
     crs: null,
     tfhe: '1.5.3',
@@ -292,28 +294,160 @@ export async function loadVerifiedFheKey(
 export const FHE_TYPE_EUINT64 = 5;
 /** Ciphertext handle version the pinned SDK produces. */
 export const FHE_HANDLE_VERSION = 0;
-/** Upper bound on an input proof returned by the SDK for one euint64 (bytes). Real proofs are a few hundred bytes. */
-export const MAX_INPUT_PROOF_BYTES = 64 * 1024;
+/** Index byte (offset 21) of every computed handle (`@fhevm/host-contracts` 0.10.0 `FHEVMExecutor.sol` `_appendMetadataToPrehandle`). */
+export const FHE_COMPUTED_HANDLE_INDEX = 0xff;
+/** Upper bound on an input proof returned by the SDK for one euint64 (bytes): the calldata bound {@link MAX_PROOF_BYTES}. */
+export const MAX_INPUT_PROOF_BYTES = MAX_PROOF_BYTES;
+/**
+ * Reviewed upper bound on coprocessor signatures in one input proof. The format allows 255 (u8 header,
+ * `InputVerifier.sol`); the local mock uses 1. The live Sepolia signer count was not read: recheck at live qualification.
+ */
+export const MAX_INPUT_PROOF_SIGNERS = 32;
+/** Reviewed upper bound on KMS signatures in one public-decryption proof (u8 header, `KMSVerifier.sol`). Not read live either. */
+export const MAX_DECRYPTION_PROOF_SIGNERS = 32;
+
+/** Which handles {@link assertSdkHandle} accepts: a fresh input (index != 0xff), a computed result (index 0xff), or either. */
+export type SdkHandleKind = 'input' | 'computed' | 'any';
 
 /**
- * Checks an SDK-produced handle before it is used: 32 bytes, euint64, the expected chain, the pinned version and,
- * for fresh inputs, a non-computed index. A wrong type, chain or version is `RESPONSE_INVALID`.
+ * Checks a handle before it is used: 32 bytes, euint64, the expected chain, the pinned version and the index kind
+ * (`input`: not a computed index; `computed`: index 0xff, e.g. an unwrap request id; `any`). The default code is
+ * `RESPONSE_INVALID` (an SDK response); callers checking their own input pass `INVALID_INPUT`.
  */
-export function assertSdkHandle(handle: unknown, o: { chainId: number; input: boolean }): asserts handle is Hex {
+export function assertSdkHandle(
+  handle: unknown,
+  o: { chainId: number; kind: SdkHandleKind; code?: 'RESPONSE_INVALID' | 'INVALID_INPUT' },
+): asserts handle is Hex {
+  const code = o.code ?? 'RESPONSE_INVALID';
   if (typeof handle !== 'string' || !/^0x[0-9a-fA-F]{64}$/.test(handle)) {
-    throw new CtError('RESPONSE_INVALID', 'SDK returned a malformed handle');
+    throw new CtError(code, 'SDK returned a malformed handle');
   }
   const b = (i: number): number => parseInt(handle.slice(2 + i * 2, 4 + i * 2), 16);
   const chain = BigInt(`0x${handle.slice(2 + 22 * 2, 2 + 30 * 2)}`);
-  if (chain !== BigInt(o.chainId)) throw new CtError('RESPONSE_INVALID', 'SDK handle is bound to another chain');
-  if (b(30) !== FHE_TYPE_EUINT64) throw new CtError('RESPONSE_INVALID', 'SDK handle has the wrong ciphertext type');
-  if (b(31) !== FHE_HANDLE_VERSION) throw new CtError('RESPONSE_INVALID', 'SDK handle has an unsupported version');
-  if (o.input && b(21) === 255) throw new CtError('RESPONSE_INVALID', 'SDK input handle is a computed handle');
+  if (chain !== BigInt(o.chainId)) throw new CtError(code, 'SDK handle is bound to another chain');
+  if (b(30) !== FHE_TYPE_EUINT64) throw new CtError(code, 'SDK handle has the wrong ciphertext type');
+  if (b(31) !== FHE_HANDLE_VERSION) throw new CtError(code, 'SDK handle has an unsupported version');
+  if (o.kind === 'input' && b(21) === FHE_COMPUTED_HANDLE_INDEX) throw new CtError(code, 'SDK input handle is a computed handle');
+  if (o.kind === 'computed' && b(21) !== FHE_COMPUTED_HANDLE_INDEX) throw new CtError(code, 'handle is not a computed handle');
 }
 
-/** Checks an SDK input proof: non-empty, even-length hex, at most {@link MAX_INPUT_PROOF_BYTES}. */
+/** Checks an SDK input proof: non-empty, even-length hex, at most {@link MAX_INPUT_PROOF_BYTES} (the cheap pre-filter). */
 export function assertInputProof(proof: unknown): asserts proof is Hex {
-  if (typeof proof !== 'string' || !/^0x(?:[0-9a-fA-F]{2})+$/.test(proof) || (proof.length - 2) / 2 > MAX_INPUT_PROOF_BYTES) {
+  try {
+    assertProofBytes(proof, 'input proof');
+  } catch {
     throw new CtError('RESPONSE_INVALID', 'SDK returned a malformed input proof');
   }
+}
+
+/** @internal Rejects a decrypted value outside euint64 (a malformed or malicious response). The value is never echoed. */
+export function assertUint64(v: unknown): bigint {
+  if (typeof v !== 'bigint' || v < 0n || v > UINT64_MAX) throw new CtError('RESPONSE_INVALID', 'SDK returned an out-of-range value');
+  return v;
+}
+
+// ---- Evidence structure (P13-15). Each rule mirrors a check of the pinned on-chain verifiers or the exact bytes the
+// pinned SDK emits (`@fhevm/host-contracts` 0.10.0 `InputVerifier.sol`, `KMSVerifier.sol`; `@fhevm/sdk` 0.13.2
+// `coprocessor/InputProof-p.js`, `kms/PublicDecryptionProof-p.js`, `kms/kmsExtraData-p.js`; OpenZeppelin `ECDSA.sol`).
+// Structural only: no signature is recovered, no signer set or threshold is checked and the ZK proof of knowledge never
+// reaches GhostPay. A proof that passes here can still be refused on-chain.
+
+/** secp256k1 group order n (SEC 2 v2, section 2.4.1). */
+const SECP256K1_N = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n;
+/** OpenZeppelin ECDSA low-s bound: `s > n/2` is refused (`InvalidSignatureS`). */
+const SECP256K1_HALF_N = SECP256K1_N >> 1n;
+const HANDLE_BYTES = 32;
+const SIGNATURE_BYTES = 65;
+/** The only input-proof extraData the real SDK emits (`coprocessor/encrypt.js` `hardCodedExtraData`). The cleartext
+ * runtime appends the PLAINTEXT values instead (`modules/encrypt/mock.js`), which would put the amount in calldata. */
+const INPUT_PROOF_EXTRA_DATA = 0x00;
+/** KMS extraData v1: `0x01 || contextId` (33 bytes, `kmsExtraData-p.js`); v0 is empty; v2 is not emitted by SDK 0.13.2. */
+const KMS_EXTRA_DATA_V1 = 0x01;
+const KMS_EXTRA_DATA_V1_BYTES = 33;
+
+/** @internal Decodes `0x` hex of at most `maxBytes` bytes (length checked before the pattern) or throws `RESPONSE_INVALID`. */
+function responseBytes(value: unknown, maxBytes: number, what: string): Uint8Array {
+  if (typeof value !== 'string' || value.length > 2 + 2 * maxBytes || !/^0x(?:[0-9a-fA-F]{2})+$/.test(value)) {
+    throw new CtError('RESPONSE_INVALID', `SDK returned a malformed ${what}`);
+  }
+  const out = new Uint8Array((value.length - 2) / 2);
+  for (let i = 0; i < out.length; i++) out[i] = parseInt(value.slice(2 + 2 * i, 4 + 2 * i), 16);
+  return out;
+}
+
+/** @internal Big-endian unsigned integer of `b`. */
+function uint(b: Uint8Array): bigint {
+  let n = 0n;
+  for (const x of b) n = (n << 8n) | BigInt(x);
+  return n;
+}
+
+/**
+ * @internal The signature rules OpenZeppelin `ECDSA.recover` and the ecrecover precompile enforce, checked without
+ * recovering: `v` in {27, 28}, `0 < r < n`, `0 < s <= n/2` (low-s), and no two byte-identical signatures (a repeat is not
+ * counted on-chain). Two different signatures by one signer are NOT detected here (that needs recovery).
+ */
+function assertSignatures(b: Uint8Array, start: number, count: number, what: string): void {
+  const seen = new Set<string>();
+  for (let j = 0; j < count; j++) {
+    const sig = b.subarray(start + SIGNATURE_BYTES * j, start + SIGNATURE_BYTES * (j + 1));
+    const r = uint(sig.subarray(0, 32));
+    const s = uint(sig.subarray(32, 64));
+    const v = sig[64];
+    if (v !== 27 && v !== 28) throw new CtError('RESPONSE_INVALID', `${what} signature has an invalid recovery byte`);
+    if (r === 0n || r >= SECP256K1_N) throw new CtError('RESPONSE_INVALID', `${what} signature has an invalid r`);
+    if (s === 0n || s > SECP256K1_HALF_N) throw new CtError('RESPONSE_INVALID', `${what} signature is not low-s`);
+    const key = Array.from(sig).join(',');
+    if (seen.has(key)) throw new CtError('RESPONSE_INVALID', `${what} signatures must be distinct`);
+    seen.add(key);
+  }
+}
+
+/**
+ * Checks the `{ handle, inputProof }` an encrypting session returned for GhostPay's single `euint64` and returns a copy.
+ * Handle: {@link assertSdkHandle} kind `input` of `chainId`, index 0 (one value per request). Proof
+ * (`u8 numHandles | u8 numSigners | bytes32 handles[] | bytes65 signatures[] | extraData`): `numHandles == 1`,
+ * `1 <= numSigners <=` {@link MAX_INPUT_PROOF_SIGNERS}, length exactly `35 + 65 * numSigners`, extraData exactly `0x00`
+ * (refuses cleartext-runtime proofs, which carry the plaintext amount), the embedded handle equals `handle`, and the
+ * signature rules above.
+ * @throws {CtError} `RESPONSE_INVALID` (also for a missing or non-object result). No byte of the evidence is echoed.
+ */
+export function assertInputEvidence(evidence: unknown, chainId: number): { handle: Hex; inputProof: Hex } {
+  if (typeof evidence !== 'object' || evidence === null) throw new CtError('RESPONSE_INVALID', 'encryption returned no evidence');
+  const { handle, inputProof } = evidence as { handle?: unknown; inputProof?: unknown };
+  assertSdkHandle(handle, { chainId, kind: 'input' });
+  if (parseInt(handle.slice(2 + 21 * 2, 4 + 21 * 2), 16) !== 0) throw new CtError('RESPONSE_INVALID', 'SDK input handle is not the first input');
+  const maxBytes = 2 + HANDLE_BYTES + SIGNATURE_BYTES * MAX_INPUT_PROOF_SIGNERS + 1;
+  const b = responseBytes(inputProof, maxBytes, 'input proof');
+  if (b[0] !== 1) throw new CtError('RESPONSE_INVALID', 'input proof must carry exactly one handle');
+  const numSigners = b[1] ?? 0;
+  if (numSigners < 1 || numSigners > MAX_INPUT_PROOF_SIGNERS) throw new CtError('RESPONSE_INVALID', 'input proof signer count is out of range');
+  const sigStart = 2 + HANDLE_BYTES;
+  if (b.length !== sigStart + SIGNATURE_BYTES * numSigners + 1) throw new CtError('RESPONSE_INVALID', 'input proof length does not match its signer count');
+  if (b[b.length - 1] !== INPUT_PROOF_EXTRA_DATA) throw new CtError('RESPONSE_INVALID', 'input proof extraData must be exactly 0x00');
+  const want = handle.slice(2).toLowerCase();
+  for (let i = 0; i < HANDLE_BYTES; i++) {
+    if (b[2 + i] !== parseInt(want.slice(2 * i, 2 * i + 2), 16)) throw new CtError('RESPONSE_INVALID', 'input proof does not carry the encrypted handle');
+  }
+  assertSignatures(b, sigStart, numSigners, 'input proof');
+  return { handle, inputProof: inputProof as Hex };
+}
+
+/**
+ * Checks a KMS public-decryption proof (`u8 numSigners | bytes65 signatures[] | extraData`) as the pinned SDK builds it:
+ * `1 <= numSigners <=` {@link MAX_DECRYPTION_PROOF_SIGNERS}, the signature rules above, and extraData exactly empty
+ * (KMS v0) or `0x01 || contextId` with `contextId != 0` (v1). v2 is refused: SDK 0.13.2 never emits it.
+ * @throws {CtError} `RESPONSE_INVALID`. The cleartext is not bound to the signatures here.
+ */
+export function assertDecryptionProof(proof: unknown): asserts proof is Hex {
+  const b = responseBytes(proof, 1 + SIGNATURE_BYTES * MAX_DECRYPTION_PROOF_SIGNERS + KMS_EXTRA_DATA_V1_BYTES, 'decryption proof');
+  const numSigners = b[0] ?? 0;
+  if (numSigners < 1 || numSigners > MAX_DECRYPTION_PROOF_SIGNERS) throw new CtError('RESPONSE_INVALID', 'decryption proof signer count is out of range');
+  const extraStart = 1 + SIGNATURE_BYTES * numSigners;
+  if (b.length < extraStart) throw new CtError('RESPONSE_INVALID', 'decryption proof is truncated');
+  const extra = b.subarray(extraStart);
+  const v0 = extra.length === 0;
+  const v1 = extra.length === KMS_EXTRA_DATA_V1_BYTES && extra[0] === KMS_EXTRA_DATA_V1 && uint(extra.subarray(1)) !== 0n;
+  if (!v0 && !v1) throw new CtError('RESPONSE_INVALID', 'decryption proof extraData is not a supported KMS context encoding');
+  assertSignatures(b, 1, numSigners, 'decryption proof');
 }

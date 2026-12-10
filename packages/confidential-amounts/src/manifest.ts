@@ -2,8 +2,20 @@ import { getAddress, isAddress, keccak256, type Address, type Hex } from 'viem';
 import { CtError, requireInput } from './errors.js';
 import type { CtBackendId } from './types.js';
 
+/**
+ * @internal Freezes `v` and every object or array it holds. The exported guards and pins are read at every entry point,
+ * so a caller that pushes to or reassigns one of them must not reopen a mainnet or swap a pinned address.
+ */
+function deepFreeze<T>(v: T): T {
+  if (typeof v === 'object' && v !== null && !Object.isFrozen(v)) {
+    for (const k of Reflect.ownKeys(v)) deepFreeze((v as Record<PropertyKey, unknown>)[k]);
+    Object.freeze(v);
+  }
+  return v;
+}
+
 /** Chain ids on which real funds exist. Refused everywhere in this package (CT-PAY-5). */
-export const MAINNET_CHAIN_IDS: readonly number[] = [1, 10, 56, 137, 8453, 42161];
+export const MAINNET_CHAIN_IDS: readonly number[] = deepFreeze([1, 10, 56, 137, 8453, 42161]);
 
 /** One pinned chain entry of the CT-1 manifest. */
 export interface CtChainManifest {
@@ -15,6 +27,13 @@ export interface CtChainManifest {
   readonly relayerUrl: string;
   /** Zama gateway chain id. */
   readonly gatewayChainId: number;
+  /**
+   * Gateway contracts the SDK uses as EIP-712 verifying contracts (`@zama-fhe/sdk` chain preset fields
+   * `verifyingContractAddressDecryption` and `verifyingContractAddressInputVerification`). They decide which domain the
+   * stealth key signs user-decrypt permits for and which domain coprocessor and KMS signatures are checked against, so
+   * the SDK preset must agree with them at session open.
+   */
+  readonly gateway: { readonly decryption: Address; readonly inputVerification: Address };
   /** Zama protocol contracts (addresses only; no deployments of GhostPay contracts exist). */
   readonly protocol: {
     readonly acl: Address;
@@ -46,11 +65,12 @@ const ZERO_HASHES = { acl: null, coprocessor: null, kmsVerifier: null, inputVeri
 /**
  * Pinned CT-1 manifest. Protocol addresses were read from `@fhevm/solidity` 0.11.1 `ZamaConfig.sol`
  * and `@zama-fhe/sdk` 3.7.0 `chains` preset on 2026-10-21 (both agree); `manifest.test.ts` re-checks
- * them against the currently pinned `@zama-fhe/sdk` 3.7.1. Code hashes are NOT pinned: no RPC was
+ * them against the currently pinned `@zama-fhe/sdk` 3.7.1, from whose presets the gateway verifying contracts were
+ * copied. Code hashes are NOT pinned: no RPC was
  * reachable from the build sandbox [UNVERIFIED]. No GhostPay router or token is pinned, so every
  * CT-1 builder of `ZamaBackend` refuses with this manifest (fail closed).
  */
-export const CT1_MANIFEST: CtManifest = {
+export const CT1_MANIFEST: CtManifest = deepFreeze({
   backend: 'ct1-zama',
   version: 1,
   chains: {
@@ -59,6 +79,7 @@ export const CT1_MANIFEST: CtManifest = {
       name: 'Ethereum Sepolia',
       relayerUrl: 'https://relayer.testnet.zama.org',
       gatewayChainId: 10901,
+      gateway: { decryption: '0x5D8BD78e2ea6bbE41f26dFe9fdaEAa349e077478', inputVerification: '0x483b9dE06E4E4C7D35CCf5837A1668487406D955' },
       protocol: {
         acl: '0xf0Ffdc93b7E186bC2f8CB3dAA75D86d1930A433D',
         coprocessor: '0x92C920834Ec8941d2C77D188936E1f7A6f49c127',
@@ -74,6 +95,7 @@ export const CT1_MANIFEST: CtManifest = {
       name: 'Local Hardhat (fhEVM mock)',
       relayerUrl: '',
       gatewayChainId: 10901,
+      gateway: { decryption: '0x5ffdaAB0373E62E2ea2944776209aEf29E631A64', inputVerification: '0x812b06e1CDCE800494b79fFE4f925A504a9A9810' },
       protocol: {
         acl: '0x50157CFfD6bBFA2DECe204a89ec419c23ef5755D',
         coprocessor: '0xe3a9105a3a932253A70F126eb1E3b589C643dD24',
@@ -88,17 +110,18 @@ export const CT1_MANIFEST: CtManifest = {
   provenance: [
     '@fhevm/solidity 0.11.1 config/ZamaConfig.sol (ACL, Coprocessor, KMSVerifier for 11155111 and 31337)',
     '@zama-fhe/sdk 3.7.0 dist/esm/chains-*.js sepolia and hardhat presets (inputVerifier, gatewayChainId 10901, registry, relayerUrl)',
+    '@zama-fhe/sdk 3.7.1 dist/esm/chains-*.js sepolia and hardhat presets (gateway verifyingContractAddressDecryption and verifyingContractAddressInputVerification)',
     'codeHashes: not pinned, no RPC reachable from the build sandbox',
   ],
-};
+});
 
 /** Chains each backend may be used on. */
-export const BACKEND_CHAINS: Readonly<Record<CtBackendId, readonly number[]>> = {
+export const BACKEND_CHAINS: Readonly<Record<CtBackendId, readonly number[]>> = deepFreeze({
   'ct1-zama': [11155111, 31337],
   'ct2-fhenix': [],
   'ct3-inco': [],
   'ctm-cleartext': [31337],
-};
+});
 
 /**
  * Chain guard used at every exported entry point (CT-PAY-4, CT-PAY-5).

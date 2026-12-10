@@ -31,6 +31,10 @@ export type P13Code =
   | 'P13_RECORD_CONFLICT'
   | 'P13_RECORD_ROLLBACK'
   | 'P13_RECORD_LIMIT'
+  | 'P13_TERMS_INVALID'
+  | 'P13_TERMS_MISMATCH'
+  | 'P13_MODE_UNAVAILABLE'
+  | 'P13_MODE_MISMATCH'
   | 'P13_INTERNAL';
 
 /** COMMON section 3 result shape. */

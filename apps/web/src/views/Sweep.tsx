@@ -18,7 +18,7 @@ import { captureSessionGuard, captureSessionVersionGuard, getSessionBackup, subs
 import { browserStorage, loadScanPrivacy, privatePathForbidsDirect } from '../lib/scanPrivacy';
 import { loadSettings } from '../lib/settings';
 import { useServices } from '../lib/services';
-import { beginSweepAttempt, getSweepAttempt, isSweepJournalBroken, resolveSweepAttempt, useApp, useSweepAttempt, useSweepJournalBroken } from '../state';
+import { beginSweepAttempt, discardSweepJournalAfterReview, getSweepAttempt, isSweepJournalBroken, resolveSweepAttempt, retrySweepJournalRead, useApp, useSweepAttempt, useSweepJournalBroken, useSweepJournalProblem } from '../state';
 import { MAX_OTHER_HASHES, SweepJournalUnavailableError } from '../lib/sweepAttemptJournal';
 import { SOURCE_TRANSLATOR, useI18nOptional } from '../i18n/context';
 import type { MessageKey } from '../i18n/catalog';
@@ -92,6 +92,8 @@ function SweepPanel(): ReactNode {
   // GP-SWEEP-OUTCOME-01: app-session record of the last direct sweep from this address; survives navigation.
   const attempt = useSweepAttempt(chainId, sel?.match.stealthAddress);
   const journalBroken = useSweepJournalBroken();
+  const journalProblem = useSweepJournalProblem();
+  const [discardStep, setDiscardStep] = useState<'idle' | 'confirm' | 'failed'>('idle');
   const signingLocked = journalBroken || (attempt !== undefined && isUnresolvedAttempt(attempt));
   const [checking, setChecking] = useState(false);
   const [checkNote, setCheckNote] = useState<DisplayMessage | undefined>(undefined);
@@ -532,7 +534,25 @@ function SweepPanel(): ReactNode {
       {busy && vaultPhase === 'authorizing' && <button type="button" className="btn" onClick={cancelVaultCheck}>{t('sweep.cancelVault')}</button>}
       {error !== undefined && <Notice kind="error">{displayMessage(error, t)}</Notice>}
       {dryRunSkipped && <Notice kind="warn">{t('sweep.dryRunUnavailable')}</Notice>}
-      {journalBroken && <Notice kind="warn" title={t('sweep.journalBroken.title')}>{t('sweep.journalBroken.body')}</Notice>}
+      {journalBroken && (
+        <Notice kind="warn" title={t('sweep.journalBroken.title')}>
+          {t(journalProblem === 'write-failed' ? 'sweep.journalBroken.bodyWrite' : 'sweep.journalBroken.body')}
+          {discardStep === 'failed' && <p role="alert">{t('sweep.journalBroken.discardFailed')}</p>}
+          <p>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                if (journalProblem === 'write-failed') { setDiscardStep(retrySweepJournalRead() ? 'idle' : 'failed'); return; }
+                if (discardStep !== 'confirm') { setDiscardStep('confirm'); return; }
+                setDiscardStep(discardSweepJournalAfterReview() !== undefined ? 'idle' : 'failed');
+              }}
+            >
+              {t(journalProblem === 'write-failed' ? 'sweep.journalBroken.retry' : discardStep === 'confirm' ? 'sweep.journalBroken.confirm' : 'sweep.journalBroken.discard')}
+            </button>
+          </p>
+        </Notice>
+      )}
       {attempt !== undefined && (
         <Notice
           kind={attempt.status === 'submitted' || attempt.status === 'included' ? 'ok' : 'warn'}
@@ -581,4 +601,4 @@ function SweepPanel(): ReactNode {
   );
 }
 
-// i18n-use: sweep.announceBroadcast sweep.announceRelayer sweep.asset sweep.attempt.executed sweep.attempt.expired sweep.attempt.expiredBody sweep.attempt.included sweep.attempt.refused sweep.attempt.refusedBody sweep.attempt.relayerHashUnverified sweep.attempt.replaced sweep.attempt.replacedBody sweep.attempt.reverted sweep.attempt.unknown sweep.attempt.unknownDirect sweep.attempt.unknownRelayed sweep.balanceOnChain sweep.balanceRead.button sweep.balanceNotRead sweep.balanceRead.noRpc sweep.balanceRead.note sweep.balanceRead.warning sweep.balanceUnknown sweep.cancelVault sweep.chain sweep.checkExplorer sweep.checkStatus sweep.choosePayment sweep.copyHash sweep.destination.label sweep.dryRunUnavailable sweep.feeLegend sweep.getQuote sweep.goToScan sweep.importQr sweep.journalBroken.body sweep.journalBroken.title sweep.keysGone sweep.modeDirect sweep.modeRelayer sweep.noManifest sweep.note.checkFailed sweep.note.lockChanged sweep.note.noRpc sweep.note.pendingDirect sweep.note.pendingRelayed sweep.note.rpcForgot sweep.oneTimeAddress sweep.payerFollow.body sweep.payerFollow.title sweep.paymentsDisabledChain sweep.pendingBlocksSigning sweep.permit.directFallback sweep.permit.withFallback sweep.relayerFee sweep.relayerNeeds sweep.reviewChanged sweep.routeChanged sweep.resign.button sweep.resign.hint sweep.resign.limit sweep.resign.nothingPending sweep.signDirect sweep.signRelayer sweep.submitted sweep.title sweep.tokenFallback sweep.tokenNotAllowed sweep.txHash sweep.vaultCancelled sweep.vaultCancelledKeys sweep.vaultChecking sweep.vaultError sweep.vaultPass.hint sweep.vaultPass.label sweep.working sweep.youReceive
+// i18n-use: sweep.announceBroadcast sweep.announceRelayer sweep.asset sweep.attempt.executed sweep.attempt.expired sweep.attempt.expiredBody sweep.attempt.included sweep.attempt.refused sweep.attempt.refusedBody sweep.attempt.relayerHashUnverified sweep.attempt.replaced sweep.attempt.replacedBody sweep.attempt.reverted sweep.attempt.unknown sweep.attempt.unknownDirect sweep.attempt.unknownRelayed sweep.balanceOnChain sweep.balanceRead.button sweep.balanceNotRead sweep.balanceRead.noRpc sweep.balanceRead.note sweep.balanceRead.warning sweep.balanceUnknown sweep.cancelVault sweep.chain sweep.checkExplorer sweep.checkStatus sweep.choosePayment sweep.copyHash sweep.destination.label sweep.dryRunUnavailable sweep.feeLegend sweep.getQuote sweep.goToScan sweep.importQr sweep.journalBroken.body sweep.journalBroken.bodyWrite sweep.journalBroken.retry sweep.journalBroken.confirm sweep.journalBroken.discard sweep.journalBroken.discardFailed sweep.journalBroken.title sweep.keysGone sweep.modeDirect sweep.modeRelayer sweep.noManifest sweep.note.checkFailed sweep.note.lockChanged sweep.note.noRpc sweep.note.pendingDirect sweep.note.pendingRelayed sweep.note.rpcForgot sweep.oneTimeAddress sweep.payerFollow.body sweep.payerFollow.title sweep.paymentsDisabledChain sweep.pendingBlocksSigning sweep.permit.directFallback sweep.permit.withFallback sweep.relayerFee sweep.relayerNeeds sweep.reviewChanged sweep.routeChanged sweep.resign.button sweep.resign.hint sweep.resign.limit sweep.resign.nothingPending sweep.signDirect sweep.signRelayer sweep.submitted sweep.title sweep.tokenFallback sweep.tokenNotAllowed sweep.txHash sweep.vaultCancelled sweep.vaultCancelledKeys sweep.vaultChecking sweep.vaultError sweep.vaultPass.hint sweep.vaultPass.label sweep.working sweep.youReceive

@@ -28,6 +28,7 @@ export class PoolTree {
   /** Appends a leaf (a commitment, including change commitments of value 0). */
   public insert(leaf: bigint): void {
     assertField(leaf, 'leaf');
+    if (leaf === 0n) fail('INVALID_INPUT', 'leaf must be non-zero');
     if (this.imt.size >= 2 ** MAX_TREE_DEPTH) fail('INVALID_INPUT', 'tree full');
     this.imt.insert(leaf);
   }
@@ -74,7 +75,7 @@ export class PoolTree {
     let cur = i;
     for (let l = 0; l < this.imt.depth; l++) {
       siblings.push((cur & 1) === 1 || cur + 1 < levelSize ? (compressed.shift() as bigint) : 0n);
-      cur >>= 1;
+      cur >>>= 1;
       levelSize = Math.ceil(levelSize / 2);
     }
     while (siblings.length < MAX_TREE_DEPTH) siblings.push(0n);

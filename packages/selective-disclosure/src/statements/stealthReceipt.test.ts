@@ -5,6 +5,7 @@ import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
 import { checkAnnouncement, secretScalarFromBytes, type CompressedPoint } from '@ghostpay/core-crypto';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
+import { SecretBox } from '@ghostpay/secret-box';
 import { proveDleq } from '../dleq.js';
 import { createVerifier } from '../verify.js';
 import { CURVE_ORDER, parseHex } from '../encoding.js';
@@ -21,12 +22,15 @@ import {
 import { SelectiveDisclosureError, type StealthReceiptExpectations, type StatementCheck } from '../types.js';
 import {
   computeFactsDigest,
-  createStealthReceipt,
+  buildStealthReceiptWithAux,
   stealthReceiptStatement as stmt,
   type StealthReceiptFacts,
 } from './stealthReceipt.js';
 
 const f = makeStealthFixture();
+const issue = (input: Parameters<typeof buildStealthReceiptWithAux>[0], aux?: Uint8Array): string =>
+  buildStealthReceiptWithAux(input, aux).envelope;
+const box = (b: Uint8Array): SecretBox => SecretBox.copyOf(b, { wipeSource: false });
 const numberToBytes32 = (n: bigint): Uint8Array => numberToBytesBE(n, 32);
 const G = secp256k1.Point.BASE;
 const crypto_only = (fx: StealthFixture = f): StealthReceiptExpectations => ({
@@ -89,11 +93,9 @@ describe('S1 positive', () => {
     });
   });
   it('issuance is deterministic with fixed aux', () => {
-    expect(createStealthReceipt(f.input)).toBe(f.envelope);
-    expect(createStealthReceipt({ ...f.input, aux: undefined })).not.toBe(f.envelope);
-    expect(
-      run((JSON.parse(createStealthReceipt({ ...f.input, aux: undefined })) as { body: unknown }).body).ok,
-    ).toBe(true);
+    expect(issue(f.input, f.aux)).toBe(f.envelope);
+    expect(issue(f.input)).not.toBe(f.envelope);
+    expect(run((JSON.parse(issue(f.input)) as { body: unknown }).body).ok).toBe(true);
   });
   it('pinned payee match adds claim', () => {
     const r = run(clone(), {
@@ -128,13 +130,13 @@ describe('S1 positive', () => {
     const pSpendFake = Q.subtract(G.multiply(h));
     const input = {
       ...f.input,
-      viewingSecret,
-      stealthSecret: numberToBytes32(q),
+      viewingSecret: box(viewingSecret),
+      stealthSecret: box(numberToBytes32(q)),
       spendingPublicKey: `0x${bytesToHex(pSpendFake.toBytes(true))}` as const,
       viewingPublicKey: `0x${bytesToHex(G.multiply(x).toBytes(true))}` as const,
       ephemeralPublicKey: `0x${bytesToHex(Rf.toBytes(true))}` as const,
     };
-    const body = (JSON.parse(createStealthReceipt(input)) as { body: unknown }).body;
+    const body = (JSON.parse(issue(input)) as { body: unknown }).body;
     const unpinned = stmt.check(body, { chainId: f.chainId, evidence: { mode: 'crypto-only' } });
     expect(unpinned.ok).toBe(true);
     if (unpinned.ok) {
@@ -346,7 +348,7 @@ describe('S1 negatives', () => {
       f.spendingSecret,
       secp256k1.Point.fromBytes(hexToBytes(facts.ephemeralPublicKey.slice(2))),
       computeFactsDigest(facts),
-      f.input.aux,
+      f.aux,
     );
     b.dleq = { c: `0x${bytesToHex(wrong.c)}`, s: `0x${bytesToHex(wrong.s)}` };
     expect(reason(run(b))).toBe('PROOF_INVALID');
@@ -692,41 +694,41 @@ describe('S1 issuer', () => {
   };
   it('BAD_SECRET for wrong viewing/stealth secrets (no secret in message)', () => {
     const other = numberToBytesBE(12345n, 32);
-    expect(code(() => createStealthReceipt({ ...f.input, viewingSecret: other }))).toBe('BAD_SECRET');
-    expect(code(() => createStealthReceipt({ ...f.input, stealthSecret: other }))).toBe('BAD_SECRET');
-    expect(code(() => createStealthReceipt({ ...f.input, stealthSecret: f.spendingSecret }))).toBe(
+    expect(code(() => issue({ ...f.input, viewingSecret: box(other) }))).toBe('BAD_SECRET');
+    expect(code(() => issue({ ...f.input, stealthSecret: box(other) }))).toBe('BAD_SECRET');
+    expect(code(() => issue({ ...f.input, stealthSecret: box(f.spendingSecret) }))).toBe(
       'BAD_SECRET',
     );
-    expect(code(() => createStealthReceipt({ ...f.input, viewingSecret: new Uint8Array(32) }))).toBe(
+    expect(code(() => issue({ ...f.input, viewingSecret: box(new Uint8Array(32)) }))).toBe(
       'BAD_SECRET',
     );
-    expect(code(() => createStealthReceipt({ ...f.input, stealthSecret: new Uint8Array(5) }))).toBe(
+    expect(code(() => issue({ ...f.input, stealthSecret: box(new Uint8Array(5)) }))).toBe(
       'BAD_SECRET',
     );
     expect(
-      code(() => createStealthReceipt({ ...f.input, viewingSecret: numberToBytesBE(CURVE_ORDER, 32) })),
+      code(() => issue({ ...f.input, viewingSecret: box(numberToBytesBE(CURVE_ORDER, 32)) })),
     ).toBe('BAD_SECRET');
   });
   it('BAD_INPUT for bad fields and contexts', () => {
     const i = f.input;
-    expect(code(() => createStealthReceipt({ ...i, chainId: 0 }))).toBe('BAD_INPUT');
-    expect(code(() => createStealthReceipt({ ...i, chainId: 1.5 }))).toBe('BAD_INPUT');
-    expect(code(() => createStealthReceipt({ ...i, logIndex: -1 }))).toBe('BAD_INPUT');
-    expect(code(() => createStealthReceipt({ ...i, txHash: '0x12' }))).toBe('BAD_INPUT');
-    expect(code(() => createStealthReceipt({ ...i, ephemeralPublicKey: `0x${'00'.repeat(33)}` }))).toBe(
+    expect(code(() => issue({ ...i, chainId: 0 }))).toBe('BAD_INPUT');
+    expect(code(() => issue({ ...i, chainId: 1.5 }))).toBe('BAD_INPUT');
+    expect(code(() => issue({ ...i, logIndex: -1 }))).toBe('BAD_INPUT');
+    expect(code(() => issue({ ...i, txHash: '0x12' }))).toBe('BAD_INPUT');
+    expect(code(() => issue({ ...i, ephemeralPublicKey: `0x${'00'.repeat(33)}` }))).toBe(
       'BAD_INPUT',
     );
-    expect(code(() => createStealthReceipt({ ...i, spendingPublicKey: '0x02' }))).toBe('BAD_INPUT');
-    expect(code(() => createStealthReceipt({ ...i, viewingPublicKey: `0x${'00'.repeat(33)}` }))).toBe(
+    expect(code(() => issue({ ...i, spendingPublicKey: '0x02' }))).toBe('BAD_INPUT');
+    expect(code(() => issue({ ...i, viewingPublicKey: `0x${'00'.repeat(33)}` }))).toBe(
       'BAD_INPUT',
     );
-    expect(code(() => createStealthReceipt({ ...i, context: testContext({ audience: '' }) }))).toBe(
+    expect(code(() => issue({ ...i, context: testContext({ audience: '' }) }))).toBe(
       'BAD_INPUT',
     );
-    expect(code(() => createStealthReceipt({ ...i, context: testContext({ expiresAt: 1 }) }))).toBe(
+    expect(code(() => issue({ ...i, context: testContext({ expiresAt: 1 }) }))).toBe(
       'BAD_INPUT',
     );
-    expect(code(() => createStealthReceipt({ ...i, aux: new Uint8Array(3) }))).toBe('BAD_INPUT');
+    expect(code(() => issue(i, new Uint8Array(3)))).toBe('BAD_INPUT');
   });
   it('different chain/log/context produce receipts that verify only for their own facts', () => {
     const g = makeStealthFixture('p12-s1', {
