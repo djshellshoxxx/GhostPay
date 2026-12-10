@@ -35,3 +35,8 @@ Current global unique-actionable work and completed behavioral coverage remain u
 On December 10 the independently fetched GitHub merge ref for [#961](https://github.com/djshellshoxxx/GhostPay/pull/961#issuecomment-7580195379) passed the package build, typecheck, lint and all 150 tests, including 10,000 deterministic fuzz cases. Its tree `8e098befca8b59cf40b7a6ac7b32cb0ce8ff51bd` matched the PR head and used landed main `f0706d1b2abf710273f16cd1fa333c718a2c1cc3`. Hosted CI remained pending. The [#965 candidate](https://github.com/djshellshoxxx/GhostPay/pull/965) reproduced and fixed emission of an unrelated build value; its combined tree was `9008f317948f5e984487f77b0c032a8677c55776` on the same main. Both candidates require actual CI and a fresh tree check at merge time.
 
 [Subsequent qualification evidence](qualification-followup.md) records the post-merge reference check, hosted Pages build and local OP fee and browser crash results.
+
+
+## Current-main refresh after C09
+
+Main advanced through [#938](https://github.com/djshellshoxxx/GhostPay/pull/938) to `3cdb8da1f0bd8988d3c6de13e31575b199557095` under integration-lock generation 83, which was released. The landed tree differs from the green PR head only in the two coordination documents reconciled at merge. Main push checks remain pending. [#961](https://github.com/djshellshoxxx/GhostPay/pull/961#issuecomment-7581274303) is refreshed onto that main with an exact tested tree; no merge lease has been acquired. #965 remains preserved for serial refresh after #961.
