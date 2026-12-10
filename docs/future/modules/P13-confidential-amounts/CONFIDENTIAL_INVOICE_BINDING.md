@@ -17,9 +17,22 @@ The seller signs the Keccak-256 digest of the UTF-8 domain `GhostPay/confidentia
 
 `signConfidentialInvoice` takes the unsigned invoice, selected confidential mode, asset and seller signing key, and returns the envelope as `signedInvoice` alongside `terms`. The only invoice signature it produces covers the confidential envelope. Reading the base fields as an ordinary request cannot produce an independently verified ordinary invoice. The issuing and receiving paths allow the P13 local development chain (31337) and Ethereum Sepolia (11155111).
 
+## Encrypted standalone file
+
+The internal `createConfidentialRequestFileCodec(transportKey)` takes a dedicated non-extractable WebCrypto AES-256-GCM key established separately by both endpoints. Its `seal(request)` validates the envelope and sidecar before encrypting the canonical UTF-8 JSON of the object with exactly the keys `signedInvoice` and `terms`. Its `open(fileBytes)` authenticates the encrypted bytes, strictly decodes UTF-8 and JSON, and verifies the complete signed request before returning it. Senders and receivers must already possess the same key. The codec provides no key-exchange or passphrase protocol.
+
+| Bytes in order | Encoding |
+| --- | --- |
+| Public version header | UTF-8 `GhostPay/confidential-request/v1\n` ending in one line feed |
+| IV | Fresh 12-byte nonce from the existing P13 WebCrypto AES-GCM sealer |
+| Encrypted body | Ciphertext of the complete canonical JSON request |
+| Authentication tag | 16-byte GCM tag. The exact public header bytes are associated data |
+
+The entire file, including the header, IV and tag, is limited to 16,384 bytes. Key material travels separately. Callers handling untrusted streams should apply this limit while reading. Export emits only encrypted request files. Ordinary request-file and QR encoders require an ordinary invoice signature and cannot encode this format. The encrypted exchange lives entirely in dormant P13 code.
+
 ## Mode resolution
 
-Pass the decoded envelope and sidecar separately to `resolveInvoicePrivacyMode(signedInvoice, terms)`. For JSON transport, apply the enclosing transport's size limit and strict JSON parsing before mode resolution. `bindTermsToInvoice` returns the verified mode, signer and asset when the sidecar is present.
+Pass the authenticated envelope and sidecar returned by the file codec separately to `resolveInvoicePrivacyMode(signedInvoice, terms)`. `bindTermsToInvoice` returns the verified mode, signer and asset when the sidecar is present.
 
 | Signed request | Received sidecar | Resolver result |
 | --- | --- | --- |

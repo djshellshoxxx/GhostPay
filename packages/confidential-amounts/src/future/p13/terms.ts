@@ -50,6 +50,12 @@ export interface SignedConfidentialInvoice {
   readonly signature: string;
 }
 
+/** The two authenticated parts exchanged inside a protected confidential request. */
+export interface ConfidentialRequest {
+  readonly signedInvoice: SignedConfidentialInvoice;
+  readonly terms: ConfidentialTerms;
+}
+
 /** Protocol and pinned manifest the terms refer to (`null` in the terms for the standard mode). */
 export interface TermsAsset {
   readonly protocolId: string;
@@ -244,7 +250,7 @@ export function signConfidentialInvoice(
   mode: Exclude<PrivacyModeId, 'standard'>,
   asset: TermsAsset,
   signingKey: Uint8Array,
-): { readonly signedInvoice: SignedConfidentialInvoice; readonly terms: ConfidentialTerms } {
+): ConfidentialRequest {
   check(mode === 'confidential-fhe' || mode === 'shielded-zk', INVALID, 'a confidential mode is required');
   let clean: Invoice;
   try {
@@ -265,16 +271,18 @@ export function signConfidentialInvoice(
   return { signedInvoice: { schema: CONFIDENTIAL_INVOICE_SCHEMA, invoice: clean, termsDigest, signature }, terms };
 }
 
-/** Capture the exact wire shape once. Both envelope fields must be present together. Verify before returning the copy. */
-function verifiedInvoice(value: unknown): { invoice: Invoice; termsDigest: string | undefined } {
-  let committed: { invoice: Invoice; termsDigest: string };
+interface VerifiedInvoice { invoice: Invoice; signature: string; termsDigest: string | undefined }
+
+/** Verify the captured wire shape. Both binding fields must be present together. */
+function verifiedInvoice(value: unknown): VerifiedInvoice {
+  let committed: VerifiedInvoice;
   try {
     const raw = exactRecord(value, ['invoice', 'signature'], ['schema', 'termsDigest'], INCOMPATIBLE);
     const signature = matchString(raw['signature'], SIGNATURE, INCOMPATIBLE);
     const inv = validateInvoice(raw['invoice']);
     if (!Object.hasOwn(raw, 'schema') && !Object.hasOwn(raw, 'termsDigest')) {
       check(verifyInvoiceSignature({ invoice: inv, signature }), INCOMPATIBLE, 'invoice signature invalid');
-      return { invoice: inv, termsDigest: undefined };
+      return { invoice: inv, signature, termsDigest: undefined };
     }
     check(raw['schema'] === CONFIDENTIAL_INVOICE_SCHEMA, INCOMPATIBLE, 'unknown confidential invoice schema');
     const termsDigest = matchString(raw['termsDigest'], COMMITMENT, INCOMPATIBLE);
@@ -282,7 +290,7 @@ function verifiedInvoice(value: unknown): { invoice: Invoice; termsDigest: strin
       lowS: true, prehash: false,
     });
     check(ok, INCOMPATIBLE, 'confidential invoice signature invalid');
-    committed = { invoice: inv, termsDigest };
+    committed = { invoice: inv, signature, termsDigest };
   } catch {
     return fail(INCOMPATIBLE, 'invoice does not verify');
   }
@@ -295,9 +303,10 @@ function verifiedInvoice(value: unknown): { invoice: Invoice; termsDigest: strin
  * and chain. A confidential envelope additionally requires its exact committed sidecar and a confidential mode.
  * @throws {P13Error} Invalid invoice, invalid terms or mismatch.
  */
-export function bindTermsToInvoice(terms: unknown, signedInvoice: unknown): BoundPrivacyMode {
+function verifiedBinding(terms: unknown, signedInvoice: unknown): { t: ConfidentialTerms; verified: VerifiedInvoice } {
   const t = verifiedTerms(terms);
-  const { invoice: inv, termsDigest } = verifiedInvoice(signedInvoice);
+  const verified = verifiedInvoice(signedInvoice);
+  const { invoice: inv, termsDigest } = verified;
   const signer = inv.signer;
   const digest = `0x${bytesToHex(invoiceDigest(inv))}`;
   const chainId = inv.chainId;
@@ -307,7 +316,22 @@ export function bindTermsToInvoice(terms: unknown, signedInvoice: unknown): Boun
   if (termsDigest !== undefined) {
     check(t.privacyMode !== 'standard' && digestOf(t) === termsDigest, 'P13_TERMS_MISMATCH', 'invoice requires its committed confidential terms');
   }
+  return { t, verified };
+}
+
+/** The verified mode, asset and seller key for either accepted invoice format. */
+export function bindTermsToInvoice(terms: unknown, signedInvoice: unknown): BoundPrivacyMode {
+  const { t } = verifiedBinding(terms, signedInvoice);
   return Object.freeze({ privacyMode: t.privacyMode, asset: t.asset, signerPublicKey: t.signerPublicKey });
+}
+
+/** Return only the verified copies of a committed envelope and its exact sidecar, for import or export. */
+export function verifyConfidentialRequest(value: unknown): ConfidentialRequest {
+  const req = exactRecord(value, ['signedInvoice', 'terms'], [], INCOMPATIBLE);
+  const { t, verified } = verifiedBinding(req['terms'], req['signedInvoice']);
+  const { invoice, signature, termsDigest } = verified;
+  check(termsDigest !== undefined, INCOMPATIBLE, 'a committed confidential invoice is required');
+  return { signedInvoice: { schema: CONFIDENTIAL_INVOICE_SCHEMA, invoice, signature, termsDigest }, terms: t };
 }
 
 function modeWithoutTerms(signedInvoice: unknown): PrivacyModeId {
