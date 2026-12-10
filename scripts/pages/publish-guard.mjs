@@ -71,7 +71,16 @@ export async function assessPublish({ event, ref, deploy, sha, adr, approvedOrig
     if (scheduled && live.manifestsSha256 !== EMPTY_MANIFESTS) return skip('live-payments');
     if (!(await services.isAncestor(live.commit, sha))) return skip('rollback');
   }
+  // Recheck last so another push during CI, live metadata or ancestry reads cannot make this decision stale.
+  if (await services.latestMain() !== sha) return skip('stale');
   return { publish: true, reason: 'eligible', siteUrl };
+}
+
+export function assertServedDemo(info, sha, origin) {
+  validateBuildInfo(info, origin);
+  if (!SHA.test(sha) || info.commit !== sha || info.manifestsSha256 !== EMPTY_MANIFESTS) {
+    throw Error('The served scheduled demo does not match the expected SHA and no-payment manifest digest.');
+  }
 }
 
 export function assertScheduledDemo(evidence, sha, origin) {
@@ -101,7 +110,13 @@ async function json(url, headers, { allow404 = false, limit = 262_144 } = {}) {
   catch { throw Error('Deployment metadata is not valid JSON.'); }
 }
 
-function githubServices({ GITHUB_API_URL, GITHUB_REPOSITORY, GITHUB_RUN_ID, GH_TOKEN }) {
+function readLiveBuild(siteUrl, check) {
+  const url = new URL('build-info.json', siteUrl);
+  url.searchParams.set('check', check);
+  return json(url, { 'cache-control': 'no-cache' }, { allow404: true, limit: 8192 });
+}
+
+function githubServices({ GITHUB_API_URL, GITHUB_REPOSITORY, GITHUB_RUN_ID, GH_TOKEN }, phase) {
   // This workflow publishes to GitHub.com Pages only. Keep the token on the API origin.
   if (GITHUB_API_URL !== 'https://api.github.com' || !/^[\w.-]+\/[\w.-]+$/.test(GITHUB_REPOSITORY) || !GH_TOKEN) {
     throw Error('Expected the GitHub.com API and a scoped workflow token.');
@@ -114,11 +129,7 @@ function githubServices({ GITHUB_API_URL, GITHUB_REPOSITORY, GITHUB_RUN_ID, GH_T
     latestMain: async () => (await api('branches/main')).commit?.sha,
     latestCi: async (sha) => (await api(`actions/workflows/ci.yml/runs?branch=main&event=push&head_sha=${sha}&per_page=1`)).workflow_runs,
     pagesSite: () => api('pages'),
-    readLive: (siteUrl) => {
-      const url = new URL('build-info.json', siteUrl);
-      url.searchParams.set('check', GITHUB_RUN_ID);
-      return json(url, { 'cache-control': 'no-cache' }, { allow404: true, limit: 8192 });
-    },
+    readLive: (siteUrl) => readLiveBuild(siteUrl, `${GITHUB_RUN_ID}-${phase}`),
     isAncestor: async (deployed, target) => {
       // Changed files appear only on page one. Request a bounded page of the comparison.
       const comparison = await api(`compare/${deployed}...${target}?per_page=1&page=2`);
@@ -139,11 +150,18 @@ async function main([command, evidencePath, buildInfoPath], env) {
     }
     return;
   }
-  if (command !== 'plan' && command !== 'final') throw Error('Expected publish-guard.mjs plan, final, or demo.');
+  if (command === 'verify-live-demo') {
+    const origin = parseApprovedOrigin(env.APPROVED_ORIGIN);
+    const siteUrl = validateSite({ build_type: 'workflow', html_url: env.PAGE_URL }, origin);
+    assertServedDemo(await readLiveBuild(siteUrl, `${env.GITHUB_RUN_ID}-smoke`), env.GITHUB_SHA, origin);
+    console.log('Public scheduled-demo metadata matches the expected SHA and empty manifest digest.');
+    return;
+  }
+  if (command !== 'plan' && command !== 'final') throw Error('Expected publish-guard.mjs plan, final, demo, or verify-live-demo.');
   const result = await assessPublish({
     event: env.GITHUB_EVENT_NAME, ref: env.GITHUB_REF, sha: env.GITHUB_SHA, deploy: env.DEPLOY,
     adr: readFileSync(ADR, 'utf8'), approvedOrigin: env.APPROVED_ORIGIN,
-  }, githubServices(env));
+  }, githubServices(env, command));
   if (command === 'final' && result.publish && result.siteUrl !== env.EXPECTED_PAGE_URL) {
     throw Error('The approved Pages URL changed while this deployment was waiting.');
   }

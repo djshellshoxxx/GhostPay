@@ -419,3 +419,9 @@ jobs:
             exit 1
           fi
           node scripts/pages/smoke.mjs "$PAGE_URL" --approved-origin "$APPROVED_ORIGIN" --commit "$GITHUB_SHA" --timeout-s 600
+      - name: Verify the published scheduled demo manifest
+        if: github.event_name == 'schedule'
+        env:
+          APPROVED_ORIGIN: ${{ vars.GHOSTPAY_PAGES_ORIGIN }}
+          PAGE_URL: ${{ needs.publish-plan.outputs.site_url }}
+        run: node scripts/pages/publish-guard.mjs verify-live-demo

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { assessPublish, assertScheduledDemo } from './publish-guard.mjs';
+import { assessPublish, assertScheduledDemo, assertServedDemo } from './publish-guard.mjs';
 
 const sha = 'a'.repeat(40);
 const newer = 'b'.repeat(40);
@@ -47,6 +47,13 @@ test('only the current main SHA and latest exact push CI can publish', async () 
   assert.equal((await assessPublish(input, services({ runs: [] }))).reason, 'ci');
 });
 
+test('rechecks main after CI, Pages and live ancestry reads', async () => {
+  let probes = 0;
+  const movingMain = { ...services(), latestMain: async () => (++probes === 1 ? sha : newer) };
+  assert.equal((await assessPublish(input, movingMain)).reason, 'stale');
+  assert.equal(probes, 2);
+});
+
 test('uses GitHub Actions only and pins the approved origin', async () => {
   await assert.rejects(assessPublish({ ...input, approvedOrigin: '' }, services()), /hosting origin/);
   for (const pages of [
@@ -76,4 +83,11 @@ test('scheduled publishing requires exact independent lean evidence with no enab
     { profile: 'full' }, { paymentsEnabledChainIds: [84532] }, { paymentsEnabledChainIds: undefined },
     { manifestsSha256: 'c'.repeat(64) },
   ]) assert.throws(() => assertScheduledDemo({ ...evidence, ...delta }, sha, origin), /scheduled demo/);
+});
+
+test('public smoke confirms the scheduled commit and excludes a manifest mismatch', () => {
+  const served = { ...live, commit: sha };
+  assert.doesNotThrow(() => assertServedDemo(served, sha, origin));
+  assert.throws(() => assertServedDemo(live, sha, origin), /expected SHA/);
+  assert.throws(() => assertServedDemo({ ...served, manifestsSha256: 'c'.repeat(64) }, sha, origin), /no-payment manifest digest/);
 });
