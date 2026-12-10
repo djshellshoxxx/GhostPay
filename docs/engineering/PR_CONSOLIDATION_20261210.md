@@ -33,8 +33,21 @@ open PR: **243** (cleanup candidates only; nothing deleted, deletion needs owner
 
 Only two non-draft, clean, base-`main`, unclaimed, non-stopped PRs have no failing check: #770 (23 files, 337 commits behind) and #778 (3 files,
 "owner decision" Pages release record: **not a merge candidate**, it records a release decision and the beta hold stays). Hosted CI on a head
-that is hundreds of commits behind is not evidence for the merged tree. #770 is being qualified locally against current main; a verdict is recorded
-below when done. Draft but clean near-misses (#205, #212, #786) are not eligible while draft.
+that is hundreds of commits behind is not evidence for the merged tree. Draft but clean near-misses (#205, #212, #786) are not eligible while draft.
+
+### #770 verdict: NEEDS-OWNER-UPDATE (not merged)
+
+Qualified locally by a Sonnet reviewer in a throwaway worktree, merge commit of PR head `0a158a511` into main `49300d812` (reported, not
+independently re-run by the lead). No merge conflicts. Affected checks on the merged tree: typecheck pass, lint pass, `apps/web` unit tests
+364 files / 4903 tests pass (49 skipped), coverage thresholds met, nocov pass, i18n/catalog/wording tests 197 pass, secret scan OK. Hunks are docs
+and static HTML, additive locale keys, and UI-only behavior in Settings, ReceiptPanel and CreateInvoice; no signing, payment, key, sweep, scan or
+recovery logic, no stopped-product path, no new anonymity or audit claim. The reviewer checked the new help and privacy wording against source.
+Not run: Playwright e2e (no browsers installed in the worker environment), so the PR's new static-help specs and five renamed selector specs are unverified.
+
+Why it was not merged: (1) hosted CI at the PR head ran at stale base `0934ea094`, not on the merged tree, and updating the PR branch is the
+owner's to do; (2) merging it first would newly conflict with #906 (`help.html`, `privacy.html`, `ReceiptPanel.tsx`, `CreateInvoice.tsx`,
+`Settings.tsx`; #906 carries a Settings downgrade confirmation, `formatIsoMillis` and https-only RPC wording) and with #897 (`CreateInvoice.tsx`).
+Owner decision: land #770 first and have the #906 owner re-resolve, or hold #770 until #906 lands.
 
 ## Superseded (close candidates after a human check)
 
