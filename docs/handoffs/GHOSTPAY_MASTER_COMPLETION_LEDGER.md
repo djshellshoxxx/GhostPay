@@ -7,6 +7,14 @@
 [Pages copy-action inventory](../privacy/clipboard-actions.md). The remaining-action candidate stacks on #553. Combined release-candidate qualification and independent review are pending.
 
 
+## Issue #286 status (2026-12-10)
+
+All five items have merged source on main `7886e1d2`: masking #708, clipboard #668/#687/#874 (closeout #893), account,
+vault and session revocation #691 with idle lock #689, account-scoped history inside the mask #691, exports and
+notifications #675. The remaining lifecycle gap, a deliberate lock that reaches every tab, is on branch
+`claude/gifted-carson-byghco` ([handoff](PRIVACY_UX_286_FINAL_20261210.md)). Integration evidence is not release
+qualification: the deferred stress, cross-browser, native-review and audit work in that handoff stays open.
+
 ## Current status (2026-11-18 consolidation)
 
 This section is the present-tense status. The 2026-11-16 content below it is retained as source-pinned history for
