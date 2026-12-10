@@ -2,8 +2,8 @@ import { createContext, useContext, useSyncExternalStore } from 'react';
 import type { RpcClient } from '@ghostpay/chain-adapters';
 import type { ScanMatch } from './lib/scanClient';
 import type { SweepLock } from './lib/sweep';
-import { UserFacingError } from './lib/errors';
-import { browserSweepStorage, legacySweepStorage, MAX_OTHER_HASHES, migrateLegacySweepJournal, readSweepAttempts, SWEEP_JOURNAL_KEY, sweepAttemptKey, SweepJournalUnavailableError, toSweepLock, writeSweepAttempt } from './lib/sweepAttemptJournal';
+import { browserSweepStorage, legacySweepStorage } from './lib/sweepAttemptJournal';
+import { createSweepAttemptStore } from './lib/sweepAttemptStore';
 import type { SessionPublic } from './lib/session';
 import type { Settings } from './lib/settings';
 import type { MessageKey } from './i18n/sourceCatalog';
@@ -68,69 +68,20 @@ export function useApp(): AppState {
 /*
  * App-session holder for sweep attempts (GP-SWEEP-OUTCOME-01). It lives above route-local view state so that
  * navigating away and back cannot re-arm signing after an uncertain broadcast. It holds only the public descriptor
- * (never key material). Every record is written through to the durable journal (localStorage), so a reload, a restart
- * or another tab keeps signing disarmed; the journal is re-read before each decision and on `storage` events. If the journal cannot be read or
- * written, signing is disarmed for the rest of this page session instead of trusting memory alone. Direct sweeps
- * persist the lock before handoff (beginSweepAttempt); relayed sweeps likewise persist an order-bound lock before
- * contacting the relayer, then add the returned transaction hash when available.
+ * (never key material). The per-tab logic is the store in lib/sweepAttemptStore.ts; these exports delegate to the one
+ * browser instance of this page. Direct sweeps persist the lock before handoff (beginSweepAttempt); relayed sweeps
+ * likewise persist an order-bound lock before contacting the relayer, then add the returned transaction hash.
  */
-const sweepAttempts = new Map<string, SweepLock>();
-const sweepAttemptListeners = new Set<() => void>();
-let sweepJournalHydrated = false;
-let sweepJournalBroken = false;
-let sweepStorageListening = false;
-
-function notifySweepAttempts(): void {
-  for (const l of sweepAttemptListeners) l();
-}
-
-/**
- * Re-reads the durable journal into memory (after merging a legacy tab-scoped one). Entries that did not change keep
- * their object identity so `useSyncExternalStore` snapshots stay stable. Throws on any storage or format problem, and
- * when an unresolved lock held in memory is gone from storage: that is never read as "no pending attempt".
- * Returns whether memory changed.
- */
-function loadSweepAttempts(): boolean {
-  const storage = browserSweepStorage();
-  if (storage === undefined) return false;
-  const legacy = legacySweepStorage();
-  if (legacy !== undefined) migrateLegacySweepJournal(storage, legacy);
-  const next = new Map<string, SweepLock>();
-  for (const a of readSweepAttempts(storage)) {
-    const key = sweepAttemptKey(a.chainId, a.owner);
-    const prev = sweepAttempts.get(key);
-    next.set(key, prev !== undefined && sameLock(prev, a) ? prev : a);
-  }
-  for (const [key, prev] of sweepAttempts) if (!next.has(key) && isUnresolved(prev)) throw new SweepJournalUnavailableError();
-  const changed = next.size !== sweepAttempts.size || [...next].some(([key, a]) => sweepAttempts.get(key) !== a);
-  if (changed) {
-    sweepAttempts.clear();
-    for (const [key, a] of next) sweepAttempts.set(key, a);
-  }
-  return changed;
-}
-
-/** Picks up what another tab recorded. A journal that cannot be read disarms signing; it is never ignored. */
-function refreshSweepAttempts(): void {
-  let changed: boolean;
-  try { changed = loadSweepAttempts(); } catch { changed = !sweepJournalBroken; sweepJournalBroken = true; }
-  if (changed) notifySweepAttempts();
-}
-
-function hydrateSweepAttempts(): void {
-  if (sweepJournalHydrated) return;
-  sweepJournalHydrated = true;
-  try { loadSweepAttempts(); } catch { sweepJournalBroken = true; }
-  if (typeof window !== 'undefined' && !sweepStorageListening) {
-    sweepStorageListening = true;
-    // Another tab wrote (or cleared) the shared journal: `key === null` is `localStorage.clear()`.
-    window.addEventListener('storage', (e) => { if (e.key === null || e.key === SWEEP_JOURNAL_KEY) refreshSweepAttempts(); });
-  }
-}
+const sweepStore = createSweepAttemptStore({
+  storage: browserSweepStorage,
+  legacy: legacySweepStorage,
+  // Another tab wrote (or cleared) the shared journal: `key === null` is `localStorage.clear()`.
+  listen: (handler) => { if (typeof window !== 'undefined') window.addEventListener('storage', (e) => { handler(e.key); }); },
+});
 
 /**
  * Persists the lock BEFORE the signed bytes leave the page and returns the lock as recorded. Throws (and records
- * nothing) when the tab journal cannot hold it, so the caller aborts without broadcasting.
+ * nothing) when the journal cannot hold it, so the caller aborts without broadcasting.
  *
  * `replaces` is passed only by a same-nonce re-sign of a direct sweep whose handoff outcome is unknown (L2-F2): the new
  * lock takes over exactly that lock (compare-and-swap) and only with the same owner nonce, so at most one of the
@@ -138,71 +89,12 @@ function hydrateSweepAttempts(): void {
  * be the one mined. A submitted lock (the node accepted its transaction) and any other unresolved lock still refuse.
  */
 export function beginSweepAttempt(attempt: SweepLock, replaces?: SweepLock): SweepLock {
-  hydrateSweepAttempts();
-  refreshSweepAttempts();
-  if (sweepJournalBroken) throw new SweepJournalUnavailableError();
-  // Re-checked here, after the signing awaits, so a lock taken meanwhile is never overwritten.
-  const key = sweepAttemptKey(attempt.chainId, attempt.owner);
-  const existing = sweepAttempts.get(key);
-  let lock = toSweepLock(attempt);
-  if (replaces !== undefined) {
-    if (existing === undefined || sweepAttemptKey(replaces.chainId, replaces.owner) !== key || !sameLock(existing, toSweepLock(replaces)) || !sameNonceReplacement(existing, attempt)) {
-      throw new UserFacingError({ key: 'error.sweepState.replacementChanged' });
-    }
-    const otherHashes = [...(existing.otherHashes ?? []), ...(existing.expectedHash === undefined ? [] : [existing.expectedHash])].filter((h) => h !== lock.expectedHash);
-    if (otherHashes.length > MAX_OTHER_HASHES) {
-      throw new UserFacingError({ key: 'error.sweepState.replacementLimit' });
-    }
-    lock = { ...lock, ...(otherHashes.length === 0 ? {} : { otherHashes }) };
-  } else if (existing !== undefined && isUnresolved(existing)) {
-    throw new UserFacingError({ key: 'error.sweepState.pending' });
-  }
-  const storage = browserSweepStorage();
-  if (storage === undefined) throw new SweepJournalUnavailableError();
-  try {
-    writeSweepAttempt(lock, storage);
-  } catch (e) {
-    if (e instanceof SweepJournalUnavailableError) { sweepJournalBroken = true; notifySweepAttempts(); }
-    throw e;
-  }
-  sweepAttempts.set(key, lock);
-  notifySweepAttempts();
-  return lock;
+  return sweepStore.begin(attempt, replaces);
 }
 
 /** Records an outcome after handoff. Memory always keeps it; a failed write disarms signing for this page. */
 export function recordSweepAttempt(attempt: SweepLock): void {
-  hydrateSweepAttempts();
-  sweepAttempts.set(sweepAttemptKey(attempt.chainId, attempt.owner), toSweepLock(attempt));
-  try {
-    const storage = browserSweepStorage();
-    if (storage !== undefined) writeSweepAttempt(attempt, storage);
-  } catch {
-    sweepJournalBroken = true;
-  }
-  notifySweepAttempts();
-}
-
-function isUnresolved(a: SweepLock): boolean {
-  return a.status === 'submitted' || a.status === 'unknown-after-handoff';
-}
-
-/**
- * Only a direct lock (an owner nonce, no relayed order) whose handoff outcome is unknown may be replaced, and only with
- * that same nonce. A submitted transaction was accepted by the node, which would refuse a replacement without a fee bump.
- */
-function sameNonceReplacement(existing: SweepLock, next: SweepLock): boolean {
-  return existing.status === 'unknown-after-handoff' && existing.order === undefined && next.order === undefined && existing.nonce !== undefined && next.nonce === existing.nonce;
-}
-
-function sameLock(a: SweepLock, b: SweepLock): boolean {
-  return a.status === b.status
-    && a.nonce === b.nonce
-    && a.expectedHash?.toLowerCase() === b.expectedHash?.toLowerCase()
-    && (a.otherHashes ?? []).join().toLowerCase() === (b.otherHashes ?? []).join().toLowerCase()
-    && a.order?.relayer.toLowerCase() === b.order?.relayer.toLowerCase()
-    && a.order?.nonce === b.order?.nonce
-    && a.order?.deadline === b.order?.deadline;
+  sweepStore.record(attempt);
 }
 
 /**
@@ -211,40 +103,28 @@ function sameLock(a: SweepLock, b: SweepLock): boolean {
  * Returns false (and records nothing) when the lock changed meanwhile.
  */
 export function resolveSweepAttempt(from: SweepLock, next: SweepLock): boolean {
-  hydrateSweepAttempts();
-  refreshSweepAttempts();
-  const current = sweepAttempts.get(sweepAttemptKey(from.chainId, from.owner));
-  if (current === undefined || !sameLock(current, toSweepLock(from))) return false;
-  recordSweepAttempt(next);
-  return true;
+  return sweepStore.resolve(from, next);
 }
 
 export function getSweepAttempt(chainId: number, owner: string): SweepLock | undefined {
-  hydrateSweepAttempts();
-  return sweepAttempts.get(sweepAttemptKey(chainId, owner));
+  return sweepStore.get(chainId, owner);
 }
 
 /** True when the tab's sweep journal could not be read or written; signing must stay disarmed. */
 export function isSweepJournalBroken(): boolean {
-  hydrateSweepAttempts();
-  return sweepJournalBroken;
+  return sweepStore.isBroken();
 }
 
-const subscribeSweepAttempts = (listener: () => void): (() => void) => {
-  sweepAttemptListeners.add(listener);
-  return () => { sweepAttemptListeners.delete(listener); };
-};
-
-/** The latest direct-sweep attempt from this stealth address in this tab, if any. */
+/** The latest sweep attempt from this stealth address, if any. */
 export function useSweepAttempt(chainId: number | undefined, owner: string | undefined): SweepLock | undefined {
   return useSyncExternalStore(
-    subscribeSweepAttempts,
+    sweepStore.subscribe,
     () => (chainId === undefined || owner === undefined ? undefined : getSweepAttempt(chainId, owner)),
   );
 }
 
 export function useSweepJournalBroken(): boolean {
-  return useSyncExternalStore(subscribeSweepAttempts, isSweepJournalBroken);
+  return useSyncExternalStore(sweepStore.subscribe, isSweepJournalBroken);
 }
 
 /**
@@ -253,31 +133,12 @@ export function useSweepJournalBroken(): boolean {
  * leaves signing disarmed) when the record cannot be removed.
  */
 export function discardSweepJournalAfterReview(): boolean {
-  try {
-    const storage = browserSweepStorage();
-    const legacy = legacySweepStorage();
-    (storage as Storage | undefined)?.removeItem(SWEEP_JOURNAL_KEY);
-    legacy?.removeItem(SWEEP_JOURNAL_KEY);
-    if (storage?.getItem(SWEEP_JOURNAL_KEY) != null || legacy?.getItem(SWEEP_JOURNAL_KEY) != null) return false;
-  } catch {
-    return false;
-  }
-  sweepAttempts.clear();
-  sweepJournalBroken = false;
-  notifySweepAttempts();
-  return true;
+  return sweepStore.discard();
 }
 
 /** Clears memory and, unless `keepStorage` (simulates a page reload), the durable journal. */
 export function resetSweepAttemptsForTests(opts: { readonly keepStorage?: boolean } = {}): void {
-  sweepAttempts.clear();
-  sweepJournalHydrated = false;
-  sweepJournalBroken = false;
-  if (opts.keepStorage !== true && typeof window !== 'undefined') {
-    window.localStorage.removeItem(SWEEP_JOURNAL_KEY);
-    window.sessionStorage.removeItem(SWEEP_JOURNAL_KEY);
-  }
-  notifySweepAttempts();
+  sweepStore.reset(opts);
 }
 
-// i18n-use: app.nav.home app.nav.seller app.nav.create app.nav.pay app.nav.scan app.nav.sweep app.nav.btc app.nav.solana app.nav.tron app.nav.registry app.nav.policy app.nav.settings app.nav.about error.sweepState.replacementChanged error.sweepState.replacementLimit error.sweepState.pending
+// i18n-use: app.nav.home app.nav.seller app.nav.create app.nav.pay app.nav.scan app.nav.sweep app.nav.btc app.nav.solana app.nav.tron app.nav.registry app.nav.policy app.nav.settings app.nav.about
