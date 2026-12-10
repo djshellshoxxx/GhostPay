@@ -113,11 +113,22 @@ describe('pin-dependent paths', () => {
     expect((await c.seller(ev)).reason).toBe('underpaid');
   });
 
-  it('unpinned inputVerification is allowed: verified with inputProof reported as unpinned', async () => {
+  it('requires a pinned input attestation for a verified payer delivery', async () => {
     const c = buildCase('seller-pays-1e6', { pins: ct1Pins(0, { inputVerification: false }) });
     const v = await c.payer(c.evidence('payer'));
-    expect(v).toMatchObject({ state: 'verified', reason: 'delivered' });
-    expect(v.checks.inputProof).toBe('unpinned');
+    expect(v).toMatchObject({ state: 'unknown', reason: 'unverified-source', retryable: false, checks: { inputProof: 'unpinned' } });
+    expect(await c.seller(c.evidence('seller'))).toMatchObject({ state: 'verified', checks: { inputProof: 'not-applicable' } });
+  });
+
+  it('requires refreshed trust data when payer input signers are missing, even if confirmations or decryptions are pending', async () => {
+    const c = buildCase('seller-pays-1e6', { pins: ct1Pins(0, { inputVerification: false }) });
+    const few = c.evidence('payer');
+    few.chain.headNumber = few.receipt!.blockNumber;
+    const none = c.evidence('payer');
+    none.decryptions = [];
+    for (const evidence of [few, none]) {
+      expect(await c.payer(evidence)).toMatchObject({ state: 'unknown', reason: 'unverified-source', retryable: false, checks: { inputProof: 'unpinned' } });
+    }
   });
 
   it('pin-stale input verification caps the verdict; a fresh enough pin passes', async () => {

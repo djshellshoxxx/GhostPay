@@ -384,14 +384,15 @@ async function evaluate(s: Subject, raw: unknown): Promise<SettlementVerdict> {
       checks.decryption = 'failed';
       r = 'binding-mismatch';
     }
-    if ((checks.symbolic === 'unpinned' || checks.inputProof === 'pin-stale') && RETRYABLE.has(r)) r = 'unverified-source';
+    const missingTrust = checks.symbolic === 'unpinned' || checks.inputProof === 'unpinned' || checks.inputProof === 'pin-stale';
+    if (missingTrust && RETRYABLE.has(r)) r = 'unverified-source';
     const required =
       checks.receipt === 'ok' &&
       checks.announcement === 'ok' &&
       checks.symbolic === 'ok' &&
       checks.finality === 'ok' &&
       checks.decryption === 'caller-attested' &&
-      (view === 'seller' || (checks.calldata === 'ok' && (checks.inputProof === 'ok' || checks.inputProof === 'unpinned')));
+      (view === 'seller' || (checks.calldata === 'ok' && checks.inputProof === 'ok'));
     if (r === 'delivered' && !required) r = 'unverified-source';
     return Object.freeze({
       state: r === 'delivered' ? ('verified' as const) : r === 'reverted' ? ('reverted' as const) : ('unknown' as const),

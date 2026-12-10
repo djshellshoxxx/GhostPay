@@ -1,6 +1,6 @@
 # P13 settlement verification: executable specification (GP-P13-CV)
 
-Status: **specification revision 3, aligned with the code after M3 review rounds 1-4, 2026-12-09.** Reviews were
+Status: **specification revision 4, payer input-attestation requirement, 2026-12-10.** Reviews were
 AI-assisted, by separate agents that did not write the code; there was no independent human or third-party review.
 Dormant library design. P13 stays
 default off and `P13_SETTLEMENT_DISABLED` is unchanged. Nothing here activates P13, changes a contract, circuit,
@@ -27,7 +27,7 @@ verdict this module returns is `state: 'verified'` with `trust: 'trust-based'`; 
 
 | # | Relation | Producer | Enforcement point | Trust assumption | Client check |
 |---|---|---|---|---|---|
-| R1 | `encGross` is a well-formed `euint64` input bound to (payer, router, chain) | payer wasm; the ZKPoK goes to the relayer only | `InputVerifier.verifyInput`: threshold coprocessor EIP-712 signatures | coprocessors verify the ZKPoK (assumption: not visible in any installed source); signer set, threshold and `InputVerifier` are mutable/upgradeable by the ACL owner | **V-IP** (payer only): bounded parse, handle metadata, optional signature re-verification against pins |
+| R1 | `encGross` is a well-formed `euint64` input bound to (payer, router, chain) | payer wasm; the ZKPoK goes to the relayer only | `InputVerifier.verifyInput`: threshold coprocessor EIP-712 signatures | coprocessors verify the ZKPoK (assumption: not visible in any installed source); signer set, threshold and `InputVerifier` are mutable/upgradeable by the ACL owner | **V-IP** (payer only): bounded parse, handle metadata, signature verification against pins required for payer delivery |
 | R2 | `encGross` encrypts the authorized gross | payer | nobody else | payer device | payer only: the plaintext came from the locked statement |
 | R3 | transferred `t == gross` | token `FHE.select(balance >= gross, gross, 0)` | not guaranteed: silent zero transfer by design | KMS decryption honesty | **V-DEC** payer: attested `dec(t) == gross` |
 | R4 | `fee == floor(t/400)`, `n == t - fee` | router FHE ops on `t` | executor events, immutable router constant 400 | coprocessor honesty for values; `FHEVMExecutor` (event emitter) is UUPS-upgradeable by the ACL owner | **V-SYM** full symbolic chain (section 5.3) |
@@ -316,7 +316,7 @@ With `pins.executor`, among executor logs (each count exactly one unless noted):
 - `f`, `n` pass the structural handle check; `f`, `n`, `t`, `h` pairwise distinct.
 The counts for `FheDiv`/`FheSub` are over `caller == router` (the token emits its own `FheSub`s). Unpinned executor:
 `symbolic: 'unpinned'`, which caps the verdict at `unknown` (`unverified-source`, not retryable). The cap (also
- applied for a `pin-stale` input attestation) replaces only `delivered` and the retryable reasons; a definitive
+applied when payer input attestation is `unpinned` or `pin-stale`) replaces only `delivered` and the retryable reasons; a definitive
 failure (`binding-mismatch`, `ambiguous-logs`, `zero-delivery`, `underpaid`, `conservation-mismatch`) is reported as is.
 The seller view also binds `tx.chainId`. The graph proves which operations
 the executor logged, not their values (R4).
@@ -355,8 +355,8 @@ Verdict (private, never serialized to public output):
 therefore equivalent to the transaction hash for anyone who enumerates router transactions: it is private data
 (sealed storage only, never logged or exported). The sealed registry's length reveals the entry count and phase steps
 to a local storage observer; size padding is a recorded follow-up (review R1-SEC-14). `verified` requires `receipt`, `announcement`,
-`symbolic`, `finality` = `ok`, `decryption` = `caller-attested`, and for the payer `calldata` = `ok` and `inputProof`
-∈ {`ok`, `unpinned`}; UI must show every non-`ok` check.
+`symbolic`, `finality` = `ok`, `decryption` = `caller-attested`, and for the payer both `calldata` and `inputProof` = `ok`. The seller lacks the payer’s proof and reports `inputProof: 'not-applicable'`.
+The UI must show each check. Receipt verdicts describe post-submission evidence. The signing and settlement gate stays closed.
 
 ## 6. Local reservation and evidence registry
 
