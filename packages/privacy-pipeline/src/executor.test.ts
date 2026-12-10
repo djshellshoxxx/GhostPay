@@ -521,10 +521,11 @@ describe('reconcile, retry and failure handling (EX-3, EX-4, EX-7)', () => {
     const r = rig('seller', [s('recv.stealth'), s('hygiene.sweep')], { layers });
     r.chain.autoConfirm = false;
     await r.ex.start(r.run, r.acks);
+    const promptsBeforeResume = r.confirmer.seen.filter((c) => c.kind === 'CP-5').length;
     r.confirmer.decline.add('CP-5');
     const paused = await r.ex.resume(r.run.id);
     expect(paused.pauseReason).toBe('direct-read-declined');
-    expect(r.confirmer.seen.filter((c) => c.kind === 'CP-5')).toHaveLength(1);
+    expect(r.confirmer.seen.filter((c) => c.kind === 'CP-5')).toHaveLength(promptsBeforeResume + 1);
     expect(r.confirmer.seen.find((c) => c.kind === 'CP-5')?.keys).toContain(
       'privacy.warn.directReadsRevealAddress',
     );

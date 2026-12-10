@@ -42,6 +42,17 @@ Everything the spec flags `[new]` is implemented as specified and listed first. 
 12. Hashing uses `@noble/hashes` (already pinned), not an injected port (PL-1 left this open).
 13. Chain matrix text differs from the spec table in three cells, all documented in `matrix.test.ts` (typing blocks `ct.wrap -> pool.deposit` and `ct.wrap -> pay.from-pool` before any rule; default wrap dwell equals the minimum so C-15 needs a shorter dwell; a confidential receipt may be delayed before `ct.sweep`).
 14. `src/testutil/fakeDrivers.ts` is `src/fakeDrivers.testutil.ts` so the existing coverage exclude applies.
+15. CP-5 consent is held per executor operation (one `resume`, `advance` or `abort` call), not per run. A front end that polls a pending payment with `advance()` is asked again on every poll. This is deliberate: no direct read reuses an approval from an earlier operation or another plan hash.
+16. Privacy-layer import is stricter than the original field-dropping convention in chaining section 9:
+    explicitly malformed containers, unsupported mode/profile values and unknown transport purposes
+    reject the import instead of silently selecting defaults. This follows the newer owner instruction
+    preserving qualified settings with no silent downgrades. Omitted/undefined v1 fields still default;
+    recognized values, unrelated metadata filtering and valid saved-run hashes remain unchanged.
+    The layers object and its transport map must be plain objects (prototype `Object.prototype` or
+    `null`); only their own fields are read, so a Map, Date or inherited field cannot stand in for a route.
+17. A CP-4 quote-drift approval is refused with `E_PLAN_HASH` when the stored pipeline no longer matches
+    its approved hash, checked before the dialog and again after it. Reconciliation hashes one plain copy
+    of the pipeline and reads CP-5 and read-address route decisions from that copy only.
 
 ## D. Mutation check (spec 10.6)
 

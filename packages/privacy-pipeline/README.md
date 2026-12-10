@@ -36,7 +36,7 @@ Presets never contain hops, `ct.unwrap`, PayJoin or a second pool; acks are neve
 | EX-1 | `signing` plus `intentKey` is saved before the driver (and so the sign port) is reached | `executor.test.ts` |
 | EX-2 | run state holds references only; no field named like a signature, raw tx, key, seed or secret | `executor.test.ts`, `serialize.test.ts` |
 | EX-3 | `instanceId = sha256(pipelineId | lineagePath | stepIndex)`; every `signing`/`submitted` instance calls `reconcile()` first on resume; `submit` is repeated for one intent key only after `not-started` | crash injection at every save, both before and after, plus driver-level crashes before and after the effect |
-| EX-4 | reconcile reads follow the `verification` layer; a direct read asks first (CP-5) | `executor.test.ts` |
+| EX-4 | every reconcile read (resume, settle, ambiguous submit, pending poll, abort) follows the `verification` layer; a direct read asks first (CP-5, bound to the plan hash, valid for one operation); a non-direct `read-address` route passes its self-test before each read; a decline or failure pauses the run | `executor.test.ts`, `executor.consent.test.ts` |
 | EX-5 | resume order: self-tests, reconcile, due computation; overdue (> 1 h) steps are listed; realised delays are recorded and never re-drawn | `executor.test.ts` |
 | EX-6 | abort never moves funds; refused while an effect may exist; reports each lineage holding with its emergency exits | `executor.test.ts` |
 | EX-7 | lineages are independent; a terminal failure skips its descendants only; run ends `partial` | `executor.test.ts` |
@@ -59,6 +59,20 @@ The guarantee "one submit per intent key" holds only if the driver's `submit` is
 ## Owner-review items
 
 See `DEVIATIONS.md`.
+
+## Importing privacy settings
+
+`sanitizePipeline` and `sanitizeRun` refuse explicitly malformed privacy-layer containers, unsupported
+mode/profile values and unknown transport purposes. They return `null` instead of replacing requested
+controls with default or direct routes. Layer containers must be plain objects, and only their own
+fields count. Missing or `undefined` layer fields retain the existing v1
+defaults, and recognized settings are copied unchanged. Capability, environment and self-test checks
+still belong to validation; recognizing a profile does not qualify its availability.
+
+Unrelated metadata continues to be dropped. Valid saved-run formats and plan hashes are unchanged;
+invalid controls are not repaired to make a stored hash match. Import refusal does not alter the input,
+so callers must retain unsupported records rather than overwrite them with a downgraded plan. This
+strict privacy-control boundary follows the owner's no-silent-downgrade clarification; see deviation 16.
 
 ## Use
 

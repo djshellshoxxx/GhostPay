@@ -1,3 +1,25 @@
+# GP-CONSOLIDATE: privacy mask survives denied browser storage (donor `fix/privacy-mode-storage-denial-20261201`) — 2026-12-09
+
+Worker: Claude Code GP-CONSOLIDATE (session `session_01KtKj8jJ8xMg1XU198BSWNc`). Branch `nodata/funny-ramanujan-gw0z08`;
+base main `ed1f19d13cb45c31cc42dff7f79a1c326bfa1cb3`. Donor head `b661c47c0e253000579ec2538965375968d9cdca` (Codex, 2026-12-01,
+no PR) merged with ancestry preserved; donor ref untouched. Registered with the lead coordinator
+(session `session_01KtKj8js7qBC4HdfskFxjiV`); not part of lead batch 3. Owned paths: `apps/web/src/lib/privacyMode.tsx`
+(`readPrivacyMode` only), `apps/web/src/lib/privacyMode.storage-denial.test.tsx`, `docs/agent-results/gp-consolidate/`,
+this entry. Not touched: QR readers (#890 owns), invoice link (#845/#897), lead batch 3, C01/C05/C06/C10/P12/P13/P14.
+Acceptance: regression fails on main and passes with the fix; existing privacyMode, masking and shell suites pass;
+web typecheck, lint and coverage thresholds unchanged; independent review; exact-head hosted CI green. Owner merges.
+Addendum (same branch and PR #904): runtime commit `dc93fcc9` from Codex donor `fix/pipeline-consent-qualification-20261201`
+(no PR), cherry-picked with `-x`; donor ref untouched. Additional owned paths: `packages/privacy-pipeline/src/executor.ts`
+(reconciliation gate only), `executor.test.ts` (one expectation), new `executor.consent.test.ts`. Dormant PoC; no app
+importer; nothing activated. #860 also edits `executor.ts` (`doDue`); a trial merge has no code conflict.
+Addendum 2: runtime commit `09bbf83d` from Codex donor `fix/privacy-import-layers-20261201` (no PR), cherry-picked with
+`-x`. Additional owned paths: `packages/privacy-pipeline/src/serialize.ts` (`sanitizeLayers`, `sanitizePipeline`),
+`serialize.test.ts`, new `serialize.layers.test.ts`, README import section, DEVIATIONS item 16.
+Addendum 3 (review fixes on #904): same owned files; `executor.ts` CP-4 drift branch and reconcile snapshot,
+`serialize.ts` plain-object layer check, DEVIATIONS item 17.
+
+---
+
 # GP-P13-CV confidential settlement verification (P13) — 2026-12-09
 
 Worker: Claude Code feature lead, run `GP-P13-CV`, session `nodata/ecstatic-edison-63nu1t` (coordinator model `claude-opus-5-5`; subagent models are recorded per run in the mission ledger). Branch `nodata/ecstatic-edison-63nu1t` (one branch, one draft tracking PR; no extra branches). Base main `ed1f19d13cb45c31cc42dff7f79a1c326bfa1cb3`.
@@ -5899,6 +5921,14 @@ Worker: Antigravity agent. Branch: `agent/scanner-fuzz-nocov`. Base: `3e4c0f77ed
 Owned paths: `apps/web/src/lib/scannerCore.fuzz*.test.ts`, the matching note in `scripts/dev/README.md`, this claim.
 Not touched: product code, FHE #414, P12 receipts, P14 ZK, stopped products.
 Acceptance: the one-million-log fuzz runs only in the no-coverage pass (`vitest.nocov.config.ts`), uses a hex lookup table and a 360 s limit, and passes locally on 2 vCPUs; `scannerCore.ts` coverage thresholds stay met via `scannerCore.test.ts`.
+
+## Core privacy — storage-getter denial preserves masking (2026-12-01)
+
+- Worker: Codex feature-discovery worker, coordinated by current core-completion chat. Branch `fix/privacy-mode-storage-denial-20261201`; base main `0934ea094cb1db90293b74d2d1e9d9324e09a883`.
+- Own only `apps/web/src/lib/privacyMode.tsx`, its focused storage-denial regression (and existing privacyMode tests if necessary), this additive entry and `docs/handoffs/PRIVACY_MODE_STORAGE_DENIAL_20261201.md`. No component, dependency, workflow, contract, activation or chain change.
+- Observed from exact base source: a saved mask reads true, but a throwing `window.localStorage` getter is caught by `storage()` and becomes false in `readPrivacyMode()`. This contradicts the existing masking acceptance for unreadable preferences. Existing tests cover throwing `getItem` only.
+- Acceptance: native Vitest regression fails before repair; denied browser storage stays masked; no-window fallback and readable absent/0 remain off; invalid/1 and getItem denial stay masked; explicit unsaved in-memory choices and persistence return values remain intact; restoring storage reads the saved preference when there is no override. Exercise the preference hook/provider consumer and adjacent masking suites, typecheck, lint and lean build with CI-aligned Node 22.23.5. Independent review and hosted exact-head CI remain coordinator-owned; no remote write, integration lock or main merge by this worker.
+- Local checkpoint: regression-only native suite produced four expected failures before the runtime edit; the corrected new/original/privacy-boundary/shell suites passed 35 of 35 (4 files), Node 22.23.5, one worker. An original-suite fork-start timeout in the initial RED invocation remains recorded separately. Further heavy qualification is coordinated serially; no hosted or release pass is claimed.
 
 ## Seller receipt archive durability and recovery — 2026-12-08 UTC
 
