@@ -91,3 +91,8 @@ The authoritative integration-lock ref remained released generation 85 throughou
 ## #961 post-merge main gate closed
 
 Post-merge main `80c884153344ca6041dbe71d01dd9238abe161fd` completed 32/32 successful checks with zero failures, skips or pending jobs. The three push workflows—CI, Hosting kit, and Push on main—completed successfully. This closes the #961 current-main gate. The authoritative integration lock remains normally released at generation 86 on `a0254b40a4747c800a5f27e787a4975abec68a5f`. #965 may now be recomposed against this exact main after ownership and conflict checks; separately owned #971 and #974 remain untouched. Payments-enabled beta remains NO-GO.
+
+
+## #965 published current-main candidate
+
+[#965](https://github.com/djshellshoxxx/GhostPay/pull/965#issuecomment-7594538453) advanced non-force to `11b213a1566a6cd3ef83801783e399e01552ed52`, with parents its prior reviewed head and verified main `80c884153344ca6041dbe71d01dd9238abe161fd`. Its head and GitHub merge ref share exact tree `bbc777a655955055e415e569239b204ad30fb872`. The delta from main is limited to the two policy-flag files and the additive ownership entry. On the exact composition, the actual Vite emitted-bundle regression passed 3/3, web typecheck passed, focused lint passed and `git diff --check` passed using tool versions matching the current lockfile. A fresh root dependency install exhausted the local runner filesystem and is excluded; no full local workspace build is claimed. Hosted exact-head checks are running, with the PR-only release-gate skip accounted but not counted as a pass. No lease or merge is claimed. Separately owned #971 and #974 remain untouched. Payments-enabled beta remains NO-GO.
