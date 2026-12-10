@@ -1,6 +1,7 @@
 /** Test fixtures for the activity layer (never bundled; excluded from coverage by the `.testutil.ts` pattern). */
 import type { ReconciliationRecord } from '@ghostpay/ux-vault/portable';
 import type { AttemptResolution } from '../attemptStatus';
+import type { ActivityRow } from './types';
 import type { WalletAttempt } from '../duplicateAttemptJournal';
 import { createMapContext, type MapContext, type MapContextOptions } from './map';
 
@@ -78,4 +79,15 @@ export function context(options: Partial<MapContextOptions> = {}): MapContext {
   const made = createMapContext({ scope: { sellerKeyId: SELLER, account: ACCOUNT, chainIds: [SEPOLIA, BASE_SEPOLIA, 999_999] }, ...options });
   if (!made.ok) throw new Error(`test context: ${made.reason}`);
   return made.ctx;
+}
+
+/** A fully populated presentation row for query and scope tests; `overrides` replaces any field. */
+export function makeRow(overrides: Partial<Mutable<ActivityRow>> = {}): ActivityRow {
+  return {
+    id: 'in:row-1', sourceId: 'row-1', direction: 'incoming', kind: 'payment', chainId: SEPOLIA, assetKey: 'native',
+    amount: { kind: 'unknown' }, fee: { kind: 'not-applicable' }, status: 'observed',
+    statusSource: { kind: 'reconciliation-evidence', evidenceStatus: 'verified-at-scan', provenance: undefined, finalityAsserted: false },
+    time: { kind: 'block', seconds: 1_700_000_000 }, txRef: TX, invoiceRef: undefined, ordinal: 0, privacyMode: 'stealth',
+    verification: 'verified-at-scan', provenance: undefined, scopeKey: 'scope', ...overrides,
+  };
 }
