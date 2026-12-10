@@ -1,5 +1,5 @@
 import type { ScannedAnnouncement } from '@ghostpay/chain-adapters';
-import type { ParsedMetadata } from '@ghostpay/core-crypto';
+import { parseCompressedPoint, type ParsedMetadata } from '@ghostpay/core-crypto';
 import { parseStrictJson, invoiceDigest, receiptJson, validateReceiptPayload, verifyReceipt, type Invoice, type SignedReceipt } from '@ghostpay/invoice-schema';
 import { grossForNet, routerNet } from '@ghostpay/chain-adapters';
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
@@ -168,7 +168,7 @@ proposals(current?: readonly ReconciliationRecord[]): Promise<ReadonlyMap<string
 registerInvoice(value: RegisteredInvoice): Promise<void>;
 removeInvoice(invoiceDigest: string): Promise<void>;
 clearInvoices(): Promise<void>;
-archiveReceipt(receipt: SignedReceipt, archivedAt?: number): Promise<void>;
+archiveReceipt(receipt: SignedReceipt, archivedAt?: number, expectedSignerPublicKey?: string): Promise<void>;
 removeReceipt(signature: string): Promise<void>;
 clearReceipts(): Promise<void>;
 exportReceipts(): Promise<string>;
@@ -178,7 +178,7 @@ exportEncrypted(): Promise<string>;
 previewImport(text: string): Promise<ReconciliationImportPreview>;
 activateImport(preview: ReconciliationImportPreview): Promise<void>;
 }
-export type ReconciliationVaultConstructor = new (store: ReconciliationVaultStore, scope: ReconciliationScope, sessionGuard: () => void, now?: () => number) => ReconciliationVaultHandle;
+export type ReconciliationVaultConstructor = new (store: ReconciliationVaultStore, scope: ReconciliationScope, sessionGuard: () => void, now?: () => number, signerPublicKey?: string) => ReconciliationVaultHandle;
 
 
 export interface VerifiedReconciliationMatch {
@@ -494,6 +494,16 @@ function assertScope(scope: ReconciliationScope): void {
   if (!object(scope) || !/^[a-f0-9]{64}$/.test(scope.sellerKeyId) || !Number.isSafeInteger(scope.chainId) || scope.chainId <= 0)
     fail({ key: 'error.reconciliationVault.invalidReconciliationScope' });
 }
+function assertSignerPublicKey(signerPublicKey: string): string {
+  if (typeof signerPublicKey !== 'string' || !/^(02|03)[0-9a-f]{64}$/.test(signerPublicKey))
+    fail({ key: 'error.reconciliationVault.invalidReconciliationScope' });
+  try {
+    parseCompressedPoint(hexToBytes(signerPublicKey));
+  } catch {
+    fail({ key: 'error.reconciliationVault.invalidReconciliationScope' });
+  }
+  return signerPublicKey;
+}
 
 function parseEnvelope(text: string, scope: ReconciliationScope): Envelope {
   if (typeof text !== 'string')
@@ -762,6 +772,7 @@ class ReconciliationVault {
   private base: CryptoKey | undefined;
   private revision = 0;
   private readonly scope: ReconciliationScope;
+  private readonly signerPublicKey: string | undefined;
   private readonly previews = new WeakMap<
     ReconciliationImportPreview,
     { readonly text: string; readonly revision: number }
@@ -771,9 +782,11 @@ class ReconciliationVault {
     scope: ReconciliationScope,
     private readonly sessionGuard: () => void,
     private readonly now: () => number = () => Date.now(),
+    signerPublicKey?: string,
   ) {
     assertScope(scope);
     this.scope = Object.freeze({ ...scope });
+    this.signerPublicKey = signerPublicKey === undefined ? undefined : assertSignerPublicKey(signerPublicKey);
   }
   private guard(revision = this.revision): void {
     this.sessionGuard();
@@ -1307,9 +1320,21 @@ class ReconciliationVault {
    * again is a no-op without a write, so a full or failing store cannot report an already durable receipt as lost. A
    * different receipt for an already archived payment is refused: the archive keeps one authoritative receipt per payment.
    */
-  public async archiveReceipt(receipt: SignedReceipt, archivedAt = this.now()): Promise<void> {
+  public async archiveReceipt(
+    receipt: SignedReceipt,
+    archivedAt = this.now(),
+    expectedSignerPublicKey?: string,
+  ): Promise<void> {
+    const boundSigner =
+      expectedSignerPublicKey === undefined
+        ? this.signerPublicKey
+        : assertSignerPublicKey(expectedSignerPublicKey);
+    if (this.signerPublicKey !== undefined && boundSigner !== this.signerPublicKey)
+      fail({ key: 'error.reconciliationVault.archivedReceiptHasAnotherScope' });
     if (!object(receipt) || !verifyReceipt(receipt)) fail({ key: 'error.reconciliationVault.onlyAValidSignedReceiptCanBeArchived' });
     const entry = validateArchivedReceipt({ receipt: { ...receipt }, archivedAt }, this.scope);
+    if (boundSigner !== undefined && entry.receipt.signerPublicKey !== boundSigner)
+      fail({ key: 'error.reconciliationVault.archivedReceiptHasAnotherScope' });
     await this.change((document) => {
       if (document.receipts.some((r) => receiptId(r.receipt) === receiptId(entry.receipt))) return document;
       if (document.saturated) throw new UserFacingError(READ_ONLY_MESSAGE);

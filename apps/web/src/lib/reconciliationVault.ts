@@ -245,7 +245,7 @@ export async function createCurrentReconciliationVault(
     checkpointKeyId(session.spendingPublicKey, session.viewingPublicKey) !== sellerKeyId
   )
     fail({ key: 'error.reconciliationVault.theCurrentSellerScopeChanged' });
-  const vault = new ReconciliationVault(browserStore, { chainId, sellerKeyId }, guard);
+  const vault = new ReconciliationVault(browserStore, { chainId, sellerKeyId }, guard, undefined, session.signerPublicKey);
   try {
     await vault.unlock(revealViewingKey());
     guard();
