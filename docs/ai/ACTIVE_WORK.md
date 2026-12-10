@@ -1,3 +1,11 @@
+# GP-TXREVIEW-GUARD grep-enforced send-path guard for apps/web (tx-review spec section 5) — 2026-12-10
+
+Worker: Claude Code session `01Tj2Yd1isQhzSvvs9EjgW48`. Branch `claude/tx-review-send-guard-20261210`. Base main `67ba8a92e`.
+Owned paths: new `scripts/check-tx-review-guard.mjs` (pure checker plus CLI), new `scripts/tests/tx-review-send-guard.test.mjs` (repo scan plus synthetic self-tests), `packages/tx-review/DEVIATIONS.md` item 1 only, this entry.
+Not touched: `apps/**` product code (read-only inventory), `packages/tx-review/src/**`, workflows (`ci.yml` already runs `scripts/tests/*.test.mjs`), dependencies, lockfiles.
+Scope: spec `docs/remote/specs/tx-review.md` section 5 asks that every wallet send/sign call site in `apps/web` passes through `assertReviewed`, enforced by a grep check in CI. This adds a grep-level check (not data-flow). Call sites that are not guarded are listed in `KNOWN_UNGUARDED` with a reason; they are not hidden and not fixed here.
+Acceptance: `node --test scripts/tests/tx-review-send-guard.test.mjs` green including all synthetic self-tests; repo scan reports no unlisted send/sign primitive; `bash scripts/scan-secrets.sh` clean; no product code changed.
+
 # Wave 7 C09 encrypted history and invoice reconciliation — 2026-12-09 [MERGE_READY]
 
 Worker: Antigravity execution worker (Wave 7 C09). Branch `feat/c09-encrypted-history-reconciliation`
