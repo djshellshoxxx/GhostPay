@@ -1,8 +1,10 @@
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
+import { fail } from './errors.js';
 
 /** Address families handled by this package. */
 export type RecipientKind = 'evm' | 'btc' | 'silent-payment' | 'solana' | 'tron';
+const KINDS: ReadonlySet<string> = new Set(['evm', 'btc', 'silent-payment', 'solana', 'tron']);
 
 /**
  * Canonical recipient plus data for lookalike / poisoning defences in the UI.
@@ -22,6 +24,9 @@ export interface RecipientInfo {
 
 /** Builds a {@link RecipientInfo}. */
 export function recipientInfo(kind: RecipientKind, canonical: string): RecipientInfo {
+  if (!KINDS.has(kind) || typeof canonical !== 'string' || canonical.length === 0 || canonical.length > 256) {
+    return fail('INVALID_INPUT');
+  }
   const body = kind === 'evm' ? canonical.slice(2) : canonical;
   const groups = body.match(/.{1,4}/g) ?? [];
   const display = (kind === 'evm' ? '0x' : '') + groups.join(' ');
