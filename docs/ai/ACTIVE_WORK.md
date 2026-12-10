@@ -1,3 +1,11 @@
+# GP-HAIKU-MAINTENANCE: apps/web README source-path corrections (Team A, documentation only) — 2026-12-10
+
+- Worker: Claude Code Haiku-maintenance lead (`GP-HAIKU-MAINTENANCE`). Read-only Haiku PR classifier runs in parallel and writes nothing.
+- Branch: `claude/sharp-edison-0ear1g`; base `origin/main` `49300d812`. Integration lock `automation/ghostpay-integration-lock` (`dc94104b`) not touched.
+- Owned paths: `apps/web/README.md` only (lines 31–35: `lib/…` and `features/…` references made `src/`-relative to match the README's other entries).
+- Not touched: every path claimed by the entries below; `packages/pool-prover/**` (P14 claim; its README and DEVIATIONS link to a handoff absent from main, reported to owner); `docs/handoffs/P13_TFHE_QA_20261208.md` (its missing evidence lives on the open P13 QA branch); historical `docs/COMPLETION_PLAN.md`, `docs/HANDOFF.md` and `docs/agent-results/**`.
+- Acceptance: every corrected path resolves under `apps/web/`; repo-wide relative-link scan shows no new breaks; `git diff --check` clean; no code or test change.
+
 # Sweep journal discard scope follow-up (REC-P1-03 / #928 section D) — 2026-12-10
 
 Worker: Claude Code (session `session_01Tj2YczVXC1n2huDojjfkNa`). Branch `claude/gifted-goldberg-2mqwh5`; base `16f13a44`.
