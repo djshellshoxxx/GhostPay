@@ -1,16 +1,11 @@
 {
   "format": "ghostpay-integration-lock/1",
-  "status": "released",
-  "owner": "codex-ghostpay-f483cf413900",
-  "token": "2cc65f67ac128094137db5c2f62295ad",
-  "generation": 81,
-  "base_sha": "1556904e770c8320edf888e0f9027cb7365281c5",
-  "acquired_at": "2026-12-04T06:00:26.053Z",
-  "heartbeat_at": "2026-12-04T07:10:54.002Z",
-  "expires_at": "2026-12-04T08:40:54.002Z",
-  "transport": "git-ref-nonforce-cas",
-  "purpose": "Owner-authorized integration of qualified existing work and source-pinned safety fixes, with no release or activation.",
-  "released_at": "2026-12-09T11:05:14.000Z",
-  "released_by": "claude-integration-lead",
-  "release_authorization": "Owner-authorized recorded release of expired generation 81 (expired 2026-12-04T08:40:54.002Z, last heartbeat 2026-12-04T07:10:54.002Z). Authorized in Claude Code session session_01KtKj8js7qBC4HdfskFxjiV on 2026-12-09; the holder was unreachable and the CLI refuses takeover by design."
+  "status": "held",
+  "owner": "codex-gp-consolidation-final-20261210-0804",
+  "token": "73da847d-ba8d-4884-b8c8-df0293b16afe",
+  "generation": 82,
+  "base_sha": "bc5382a2dcc93f2a1680101774b7a9ba5e687ae0",
+  "acquired_at": "2026-12-10T08:16:23.490Z",
+  "heartbeat_at": "2026-12-10T08:16:23.490Z",
+  "expires_at": "2026-12-10T09:16:23.490Z"
 }
