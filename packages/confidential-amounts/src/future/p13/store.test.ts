@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { toResult, toResultAsync } from './errors.js';
 import { assetDigest } from './asset.js';
 import { createAesGcmSealer, generateRecordKey } from './cipher.js';
@@ -388,5 +388,28 @@ describe('backup export and recovery', () => {
     kv.raw.set(`${NS}/${record().recordId}`, Uint8Array.from([9, 9, 9]));
     expect((await store.importBackup(backup)).conflicts).toBe(1);
     expect(kv.raw.get(`${NS}/${record().recordId}`)).toEqual(Uint8Array.from([9, 9, 9]));
+  });
+});
+
+
+describe('record cap with a database-wide count', () => {
+  it('avoids reading every key on ordinary inserts and checks the exact namespace at the boundary', async () => {
+    const { kv, sealer } = await setup();
+    const keys = vi.fn(kv.keys);
+    const store = new ConfidentialRecordStore({ ...kv, keys, totalKeys: () => Promise.resolve(kv.raw.size) }, sealer, NS, { maxRecords: 2 });
+    await store.create(record());
+    expect(keys).not.toHaveBeenCalled();
+    kv.raw.set('other-namespace/metadata', new Uint8Array(1));
+    await store.create(record({ recordId: '1'.repeat(32) }));
+    expect(keys).toHaveBeenCalledOnce();
+    expect(await codeOfAsync(() => store.create(record({ recordId: '2'.repeat(32) })))).toBe('P13_RECORD_LIMIT');
+    expect(keys).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([NaN, -1, 0.5])('falls back to the exact cap when the count is malformed (%s)', async (count) => {
+    const { kv, sealer } = await setup();
+    const store = new ConfidentialRecordStore({ ...kv, totalKeys: () => Promise.resolve(count) }, sealer, NS, { maxRecords: 1 });
+    await store.create(record());
+    expect(await codeOfAsync(() => store.create(record({ recordId: '3'.repeat(32) })))).toBe('P13_RECORD_LIMIT');
   });
 });

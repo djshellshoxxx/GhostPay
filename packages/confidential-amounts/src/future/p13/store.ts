@@ -43,6 +43,8 @@ export interface KvPort {
   get(key: string): Promise<Uint8Array | undefined>;
   /** Replaces the value iff the stored bytes equal `expected` (`undefined` = absent). Returns false otherwise. */
   compareAndSet(key: string, expected: Uint8Array | undefined, next: Uint8Array): Promise<boolean>;
+  /** Optional exact count of all keys, including other namespaces and metadata. Never use a cached estimate. */
+  totalKeys?(): Promise<number>;
   /** Keys starting with `prefix`, any order. */
   keys(prefix: string): Promise<readonly string[]>;
 }
@@ -387,7 +389,11 @@ export class ConfidentialRecordStore {
     // An id this session has already seen is never created again, even if its stored entry has disappeared: the
     // write would commit a revision 1 over a possible effect and then fail the watermark check.
     check(!this.#highWater.has(r.recordId), 'P13_RECORD_CONFLICT', 'record id already exists');
-    check((await this.#ownKeys()).length < this.#maxRecords, 'P13_RECORD_LIMIT', 'record cap reached');
+    // The database-wide count upper-bounds this namespace. Keep the exact check near the limit and for legacy ports.
+    const total = await this.#kv.totalKeys?.();
+    if (total === undefined || !Number.isSafeInteger(total) || total < 0 || total >= this.#maxRecords) {
+      check((await this.#ownKeys()).length < this.#maxRecords, 'P13_RECORD_LIMIT', 'record cap reached');
+    }
     const env = await this.#seal(r);
     guard?.();
     const ok = await this.#kv.compareAndSet(this.#key(r.recordId), undefined, env);

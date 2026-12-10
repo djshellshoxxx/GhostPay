@@ -279,15 +279,15 @@ eq('T06-verify-extra-keys', TM, T_TERMS, "exactRecord(value, [...PAYLOAD_KEYS, '
 m('T07-verify-result', TM, T_TERMS, 'const ok = secp256k1.verify(hexToBytes(signature), confidentialTermsDigest(payload)', 'const ok = !secp256k1.verify(hexToBytes(signature), confidentialTermsDigest(payload)', 'snapshot: signature verdict inverted');
 m('T08-verify-const-true', TM, T_TERMS, "    const ok = secp256k1.verify(hexToBytes(signature), confidentialTermsDigest(payload), hexToBytes(payload.signerPublicKey), {\n      prehash: false,\n      lowS: true,\n    });", '    const ok = true;', 'snapshot: signature always accepted after shape checks');
 m('T09-domain', TM, T_TERMS, "export const CONFIDENTIAL_TERMS_DOMAIN = 'GhostPay/confidential-terms/v1\\n';", "export const CONFIDENTIAL_TERMS_DOMAIN = '';", 'domain separator removed');
-m('T10-bind-verify', TM, T_TERMS, '  const t = verifiedTerms(terms);\n  let signer: string;', '  const t = terms as ConfidentialTerms;\n  let signer: string;', 'bind: terms signature not verified (caller object used)');
-m('T11-bind-invsig', TM, T_TERMS, "if (!verifyInvoiceSignature({ invoice: inv, signature: signedInvoice.signature })) throw new P13Error('P13_INVOICE_INCOMPATIBLE', 'invoice signature invalid');", '', 'bind: invoice signature not verified');
+m('T10-bind-verify', TM, T_TERMS, '  const t = verifiedTerms(terms);\n  const { invoice: inv, termsDigest } = verifiedInvoice(signedInvoice);', '  const t = terms as ConfidentialTerms;\n  const { invoice: inv, termsDigest } = verifiedInvoice(signedInvoice);', 'bind: terms signature not verified (caller object used)');
+m('T11-bind-invsig', TM, T_TERMS, "check(verifyInvoiceSignature({ invoice: inv, signature }), INCOMPATIBLE, 'invoice signature invalid');", '', 'bind: invoice signature not verified');
 m('T12-bind-signer', TM, T_TERMS, "  check(t.signerPublicKey === signer, 'P13_TERMS_MISMATCH', 'terms are signed by another key');\n", '', 'bind: terms signer need not be the invoice signer');
 m('T13-bind-digest', TM, T_TERMS, "  check(t.invoiceDigest === digest, 'P13_TERMS_MISMATCH', 'terms are for another invoice');\n", '', 'bind: invoice digest not compared');
 m('T14-bind-chain', TM, T_TERMS, "  check(t.chainId === chainId, 'P13_TERMS_MISMATCH', 'terms are for another chain');\n", '', 'bind: chain id not compared');
-eq('T15-bind-signer-case', TM, T_TERMS, 'signer = inv.signer.toLowerCase();', 'signer = inv.signer;', 'bind: signer compared case-sensitively (uppercase invoice signer refused)',
+eq('T15-bind-signer-case', TM, T_TERMS, 'const signer = inv.signer;', 'const signer = inv.signer.toLowerCase();', 'bind: normalize an already canonical signer before comparison',
   'inv is the copy returned by validateInvoice, whose signer must match PUBKEY_RE /^(?:02|03)[0-9a-f]{64}$/ (invoice-schema schema.ts), so it is already lower case and toLowerCase() never changes it.');
 m('T16-bind-digest-flip', TM, T_TERMS, 'check(t.invoiceDigest === digest,', 'check(t.invoiceDigest !== digest,', 'bind: digest compare flipped');
-m('T17-bind-validate', TM, T_TERMS, '    const inv = validateInvoice(signedInvoice.invoice);\n', '    const inv = signedInvoice.invoice as ReturnType<typeof validateInvoice>;\n', 'bind: invoice not validated');
+m('T17-bind-validate', TM, T_TERMS, '    const inv = validateInvoice(raw[\'invoice\']);\n', '    const inv = raw[\'invoice\'] as ReturnType<typeof validateInvoice>;\n', 'bind: invoice not validated');
 m('T18-notshielded-fhe', TM, T_TERMS, "const NOT_SHIELDED = ['ct1-zama', 'ctm-cleartext'];", "const NOT_SHIELDED = ['ctm-cleartext'];", "NOT_SHIELDED loses 'ct1-zama'");
 m('T19-notshielded-cleartext', TM, T_TERMS, "const NOT_SHIELDED = ['ct1-zama', 'ctm-cleartext'];", "const NOT_SHIELDED = ['ct1-zama'];", "NOT_SHIELDED loses 'ctm-cleartext'");
 m('T20-notshielded-empty', TM, T_TERMS, "const NOT_SHIELDED = ['ct1-zama', 'ctm-cleartext'];", 'const NOT_SHIELDED: string[] = [];', 'NOT_SHIELDED empty');
