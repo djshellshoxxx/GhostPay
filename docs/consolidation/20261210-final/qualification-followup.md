@@ -80,3 +80,11 @@ The existing two-test donor `af949058e6449e837c19b47fb4d4afd518f434d8` staged cl
 - Post-merge main: 32/32 successful checks, zero failures, skips or pending jobs in [run 48573613450](https://github.com/djshellshoxxx/GhostPay/actions/runs/48573613450) plus successful hosting-kit.
 - Lock ref stayed `63ea1670eed8ed04061520fda88bb87215e11259`, released generation 85, with no #983/#984 acquire/assert/release record. Main remains unprotected and has no rulesets.
 - #961 current head `73c1e3810b78d44992d57418f948bd200c31b54e` and merge ref `4e9a24a0aeaa5300e5b36af61f58555936f576ae` have exact tree `a7aad21ca341fe1f343080c02beeb32025a931b0`. Exact-tree build, typecheck, lint and 150/150 tests passed; fresh hosted checks are running. No #961 lease or merge.
+
+
+## #961 lock, merge and resulting-main gate
+
+- Acquired lock generation 86 at `e49df156c8a65af7977898dee2c2ff4462f76565`, owner `codex-gp-consolidation-final-961`, base `8fd88005739c43f4d2ce7014eb870b8ad556ac81`, head `73c1e3810b78d44992d57418f948bd200c31b54e`, asserted tree `a7aad21ca341fe1f343080c02beeb32025a931b0`.
+- Under lease: main/head refs unchanged; PR mergeable; GitHub merge ref `4e9a24a0aeaa5300e5b36af61f58555936f576ae` had the asserted tree; checks were 40 success, three skips, one neutral, zero failures or pending; main was unprotected and rulesets were absent.
+- Merged with expected head at `80c884153344ca6041dbe71d01dd9238abe161fd`. Parents are the asserted main and head; landed tree is exactly `a7aad21ca341fe1f343080c02beeb32025a931b0`.
+- Released generation 86 non-force at `a0254b40a4747c800a5f27e787a4975abec68a5f`. Initial post-merge main accounting is one success, two in progress and 27 queued, with no observed failure. #965 remains held until resulting main is fully verified.
