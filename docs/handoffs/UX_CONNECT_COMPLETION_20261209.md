@@ -1,9 +1,9 @@
 # `@ghostpay/ux-connect` Completion, Security Hardening & Qualification Handoff
 
 - **Mission:** `GP-CORE-INDEPENDENT`
-- **Branch:** `feat/ux-connect-wallet-security`
-- **Base `origin/main`:** `27b2acd0ea2098636ec3c8c69916eb649faa5bf1`
-- **Status:** `MILESTONE_1_BASELINE` (in progress)
+- **PR / Branch:** `#949` / `feat/ux-connect-wallet-security`
+- **Base `origin/main`:** `ff5588a695ba99ef70371540a12f297da212af27` (initially branched from `27b2acd0ea2098636ec3c8c69916eb649faa5bf1`)
+- **Status:** `MILESTONE_8_QUALIFIED` (ready for Milestone 9 hosted CI verification & merge)
 - **Authoritative Specs:**
   - `docs/remote/usability/specs/smart-wallet-compat.md` (`SMART-1`..`SMART-5`, `T-1`..`T-3`)
   - `docs/remote/usability/specs/hw-signer.md` (`HWSIG-1`..`HWSIG-4`, `T-1`..`T-2`)
@@ -11,74 +11,40 @@
   - `docs/remote/usability/wiring/ux-connect.md`
 - **Stop-Work & Architectural Compliance:**
   - Respects `docs/ai/STOP_WORK_20261125.md` (`F01/F02/F04/F08/F09/F11/F12/F13/F14/P07` excluded; `P13/P14/F18` untouched).
-  - Non-custodial, client-side pure ESM TypeScript, zero runtime dependencies added, no hard-coded relay or project ID, no backend/relayer/DB/contract changes, static GitHub Pages & Tor/HTTPS compatible.
-  - Remains cleanly decoupled from `apps/web` to preserve zero file overlap with active workers (`C01`–`C13`, `#906`, `#907`, `#925`).
+  - Pure client-side ESM TypeScript, zero runtime dependencies added, no hard-coded relay or project ID, no backend/relayer/DB/contract changes, static GitHub Pages & Tor/HTTPS compatible.
+  - `apps/web` intentionally untouched (library remains dormant until post-merge single-session wiring per `docs/remote/usability/wiring/ux-connect.md`), maintaining zero overlap across all open PRs.
 
-## 1. Baseline Status (Verified on `27b2acd0e`)
+## 1. Delivered Implementation (`packages/ux-connect/`)
 
-- `npm run typecheck --workspace @ghostpay/ux-connect`: PASS
-- `npm run lint --workspace @ghostpay/ux-connect`: PASS
-- `npm run build --workspace @ghostpay/ux-connect`: PASS
-- `npm test --workspace @ghostpay/ux-connect`: **8/8 files, 173/173 tests PASS**
-  - V8 coverage: `99.63%` statements, `99.34%` branches, `100%` functions, `100%` lines (thresholds: `95/90/95/95`).
-- Context7 MCP documentation queried for lockfile-pinned `vitest@5.0.5` (`/vitest-dev/vitest`) and `fast-check@4.10.2` (`/dubzzz/fast-check`).
+1. **Opt-In WalletConnect v2 EIP-1193 Provider (`src/wcprovider.ts`, `WALLE-1`..`WALLE-4`, `T-1`..`T-4`):**
+   - Transport-injected `createWcProvider` with `WcProviderError`, `WcEip1193Provider`, `WcRelayTransport`, and optional inbound `onEvent` (`accountsChanged`, `chainChanged`, `disconnect`).
+   - Snapshots `RelaySettings` once and enforces `relayGate(settings) === 'ok'` with zero transport calls before opt-in (`T-4`).
+   - Strict 5-method allowlist returning `{ code: 4200 }` (`T-1`); strict per-request response-ID binding (`SEC-01`), chain/origin/account/signature validation (`T-2`/`T-3`), validated `AbortSignal` cancellation, bad-clock isolation, re-entrancy-safe `close()` cleanup, and pairing-URI secret clearing.
+2. **Hardware Signer Boundary & Reviewed Signing Orchestrator (`src/signer.ts`, `HWSIG-1`, `HWSIG-2`, `HWSIG-4`):**
+   - `createInMemorySigner`: copies 32-byte key into closure, checks secp256k1 key range `1 <= key < N`, wipes ephemeral call copies in `finally`, catches 32-byte key-return bugs via 65-byte low-s signature validation (`HWSIG-2`), and zeroizes on `destroy()`.
+   - `createGuardedSigner`: builds and freezes `SignSession` / `SigningDisplay` *before* user review and signs ONLY the frozen snapshotted request (blocking TOCTOU and Proxy `get`-trap smuggling), enforces explicit `blindSigningAcked: true` on `display.blind || warnings.includes('nested-structure')`, checks expiry & canonical low-s signature before racing `recoverAddress` against abort/destroy, and discards late signatures.
+3. **Smart-Wallet Pending Proposal Resolution Lifecycle (`src/compat.ts`, `SMART-1`..`SMART-5`):**
+   - `createPendingWait`, `resolvePendingProposal`, `advancePendingWait`: enforces `SMART-3` (off-chain `safeTxHash` / `userOpHash` cannot confirm/revert until resolved to a single 32-byte `txHash`), rejects pre-resolution receipts and equivocation, transitions resolved proposals to `'waiting'`, and fails counterfactual contract/4337/async wallets safe to `approve` + unbounded polling.
+4. **Hardening Across `src/hex.ts`, `src/compat.ts`, `src/hwsigner.ts`, `src/wcsession.ts`:**
+   - Plain-object deep-freeze cloning with depth/node/string-byte caps, strict `uint256` Permit parsing, `EIP712Domain` field enforcement, `U+2028`/`U+2029`/BiDi/invisible-padding display hygiene, non-recursive `redactPairingUri` across queries/fragments/nested deep links, and SSRF-hardened `relayGate` blocking private/CGNAT/multicast/reserved IPv4, shorthand IPs, `localhost`/`*.localhost`/`*.local`/`*.internal`/`*.arpa` while preserving `.onion`.
+5. **Documentation (`packages/ux-connect/DEVIATIONS.md`, `packages/ux-connect/README.md`):**
+   - Records spec deviations and unverified device/relay/Tor boundaries honestly.
 
-## 2. Exact Missing Spec Functionality & Confirmed Baseline Defects
+## 2. Qualification Evidence (Machine-Readable: `docs/handoffs/ux-connect-evidence/summary.json`)
 
-### Missing Spec Functionality
-1. **WalletConnect v2 Opt-In EIP-1193 Provider Adapter (`wcprovider.ts`, `wallet-connect.md` `WALLE-1`..`WALLE-4`, `wiring/ux-connect.md:45`):**
-   - Pure transport-injected `createWcProvider` exposing an EIP-1193 compatible surface (`request`, `on`, `removeListener`, `close`, `uri`, `redactedUri`, `activeChain`, `session`).
-   - Enforces `relayGate(settings) === 'ok'` before any transport connect (`T-4`), strict 5-method allowlist returning `{ code: 4200 }` (`T-1`), session/origin/chain/account/signature validation (`T-2`/`T-3`), per-request timeout + `AbortSignal` cancellation, replay rejection, bounded concurrency, and fail-closed `close()` cleanup.
-2. **Hardware Signer Boundary & Reviewed Signing Orchestrator (`signer.ts`, `hw-signer.md` `HWSIG-1`, `HWSIG-2`, `HWSIG-4`):**
-   - `createGuardedSigner`: builds and validates `SigningDisplay` before invoking any underlying `Signer`, enforces explicit review + blind-signing confirmation when `display.blind === true`, enforces session timeouts & `AbortSignal` cancellation, discards late signatures, validates 65-byte low-s signatures & optional recovered address, classifies errors safely, and fails closed after `destroy()`.
-   - `createInMemorySigner`: closure-held 32-byte key copy with zero key exposure (`HWSIG-2`), output signature validation catching accidental key return, and explicit zeroization on `destroy()`.
-3. **Smart-Wallet Pending Proposal Resolution Lifecycle (`compat.ts`, `smart-wallet-compat.md` `SMART-2`, `SMART-3`):**
-   - `createPendingWait`, `resolvePendingProposal`, `advancePendingWait`: enforces that off-chain `safeTxHash` / `userOpHash` proposals cannot reach `'confirmed'` or `'reverted'` until resolved to a single validated 32-byte `txHash` (preventing hash-substitution/equivocation and premature payment confirmation).
-4. **Package Deviations Record (`packages/ux-connect/DEVIATIONS.md`):**
-   - Required by all three specs; records verified vs unverified device/relay boundaries honestly.
+| Milestone | Scope / Command | Commit | Verified Result |
+|---|---|---|---|
+| **M1 Baseline** | `npm test --workspace @ghostpay/ux-connect` on `27b2acd0e` | `4a96b4580` | 8/8 files, 173/173 tests, V8 99.63/99.34/100/100% |
+| **M2–M3 Functional & Integration** | `typecheck`, `lint`, `build`, `test --coverage` | `97faeed2d`, `babb2d6c9`, `2f8911ca1` | Red-first TDD across all hardening + new modules; 173/173 baseline preserved |
+| **M4 Stress Campaign** | `src/ux-connect.stress.test.ts` | `153b4adb2` -> `56ab58e28` | **30,500 ops** (`10k` compat + `10k` hwsigner + `5k` wcsession + `500` signer + `5k` async WcProvider), **0 failures**, `4.80s` |
+| **M5 Fuzz Campaign** | `src/ux-connect.fuzz.test.ts` (`fast-check@4.10.2`) | `153b4adb2` -> `56ab58e28` | **51,000 seeded cases** (`2026120901`..`2026120906`, incl. `1,000` stateful model sequences), **0 failures**, `13.55s` |
+| **M6 Security & M7 Bug Audits** | Separate read-only subagents (`9229f417`, `a35b80e5`) + Independent Re-Audit (`674d63ad`) | `c9dac9d00`, `157d0bf66`, `56ab58e28` | **PASS** — all Critical/High/Medium findings closed across 3 rounds (`0 Critical, 0 High, 0 Medium` remaining); 14 audit regression suites added |
+| **Full Package Gate** | `typecheck`, `lint`, `build`, `test --coverage`, `ci:scan-secrets` | `56ab58e28` | **15/15 files, 234/234 tests PASS**, V8 **95.40% stmts / 93.08% branch / 99.36% funcs / 97.32% lines** (thresholds `95/90/95/95`), secret scan exit `0` |
+| **M8 Native Browser QA** | `node packages/ux-connect/scripts/browser-qa.mjs` | `56ab58e28` | **84/84 PASS** across native **Chromium `156.0.8078.4`**, **Firefox `157.0`**, **WebKit `27.2`** × desktop `1280x800` & mobile `375x812`, keyboard `Tab`+`Enter`, offline mode (`setOffline(true)`), strict CSP, **0 console errors, 0 page errors, 0 external requests** |
 
-### Confirmed Baseline Security & Correctness Defects (to Fix via Red-First TDD)
-1. **`hwsigner.ts` — Prototype lookup & `BigInt` DoS / precision-loss chainId spoofing (`parseTypedData`):**
-   - `!(primaryType in types)` allows inherited prototype keys (`toString`, `constructor`).
-   - `r.chainId` not validated as positive safe integer.
-   - `Number(BigInt(dc))` has no length cap (CPU DoS) and silently rounds integers above `Number.MAX_SAFE_INTEGER`.
-   - Object-form `typedData` lacks depth/node-count/circular-reference and `__proto__` own-key guards.
-   - `domain.verifyingContract` is not address-validated when present.
-2. **`hwsigner.ts` — Clear-signing line injection, BiDi spoofing & hex Permit bypass (`describeTx`, `describeTypedData`):**
-   - Unsanitized `\n`, `\r`, control chars, and Unicode BiDi overrides (`\u202E`, `\p{Cf}`) in `domain.name`, `primaryType`, message keys/values, `nativeSymbol`, `tokenSymbol` allow spoofing hardware review lines in `display.text`.
-   - Hex `Permit.value` (e.g. `0xffff...` or `0x8000...`) and DAI-style `allowed: true` bypass `unlimited-approval` detection.
-   - Invalid `opts.tokenDecimals` throws `RangeError` instead of returning `Result.err`.
-   - Runtime non-object `TxSignRequest` / `TypedDataSignRequest` throws instead of returning `Result.err`.
-3. **`hwsigner.ts` — Clock `NaN`/rollback expiry bypass & `expectedAddress` omission bypass (`advance`, `createSignSession`, `classifyHwError`):**
-   - Non-finite or rolled-back `nowMs` in `advance` makes `nowMs >= deadlineMs` false, bypassing expiry.
-   - Providing `expectedAddress` while omitting `ev.from` skips account verification; non-string `ev.from` throws `TypeError`.
-   - Unbounded `raw.message` in `classifyHwError` allows large-string allocation/split DoS.
-4. **`wcsession.ts` — `parseChainId` null cast, clock `NaN` bypasses, JSON-RPC response framing, tx bounds, URI redaction, `relayGate` URL validation:**
-   - `validateParams` / `checkResult` cast `parseChainId(chain) as number`, crashing or matching `null` on invalid chains.
-   - `settleSession` skips validation of `nowSec`, `requested`, duplicate chains/methods/accounts, and array bounds.
-   - `validateParams` (`eth_signTypedData_v4`) lacks `Object.hasOwn(types, primaryType)`, depth/proto guards, and safe `chainId` parsing; (`eth_sendTransaction`) lacks `MAX_DATA_BYTES`, `maxPriorityFeePerGas <= maxFeePerGas`, zero-gas refusal, `nonce` safe-int bound, and conflicting `gas`/`gasLimit` refusal.
-   - `buildRequest` lacks `ttlMs` upper bound and pending table capacity cap (`MAX_PENDING_REQUESTS`).
-   - `acceptResponse` fails to validate `nowMs` (`NaN` bypasses expiry), checks prototype chain via `'error' in r`, allows responses with both or neither `error`/`result`, and leaves raw control/BiDi chars in `error.message`.
-   - `sweepExpired` fails open on `NaN` `nowMs`.
-   - `parsePairingUri` allows `#fragment` smuggling in `methods`; `redactPairingUri` is case-sensitive and misses percent-encoded `symKey`.
-   - `relayGate` regex accepts invalid hostnames (`wss://...`, `wss://-bad`), invalid ports (`:0`, `:99999`), path traversal (`..`), and unbounded URLs.
-5. **`compat.ts` — Bytecode DoS, EIP-7702 zero-address delegation, matrix spoofing & `evaluateWait` `NaN` hang:**
-   - `classifyAccount` has no bytecode length bound and classifies `0xef0100` + 20 zero bytes as `'delegated-eoa'`.
-   - `validateMatrix` has no profile-count cap and allows control/BiDi characters in wallet names.
-   - `evaluateWait` hangs on `NaN` / negative / non-finite `elapsedMs`.
-   - `assessAccount` throws if `rdns` is non-string at runtime.
-6. **`hex.ts` — Runtime `formatUnits` guard & shared sanitization/uint256 helpers.**
+## 3. Honest Verification Boundaries & Remaining Limitations
 
-## 3. Ownership Boundaries & Definition of Done
-
-- **Owned:** `packages/ux-connect/**`, `docs/handoffs/UX_CONNECT_COMPLETION_20261209.md`, `docs/handoffs/ux-connect-evidence/summary.json`, additive claim in `docs/ai/ACTIVE_WORK.md`.
-- **Definition of Done:**
-  1. Red-first TDD tests for all confirmed defects and all missing spec functionality.
-  2. All 173 existing tests pass unchanged + full new unit/integration/negative/boundary/state-transition/cancellation/concurrency suites pass with >= 95/90/95/95 V8 coverage.
-  3. Dedicated stress suite (`>= 25,000` operations) with recorded metrics.
-  4. Dedicated seeded `fast-check` fuzz suite (`>= 50,000` generated cases) with reproducible seeds.
-  5. Independent security audit (separate read-only reviewer subagent) with all Critical/High/Medium findings fixed and verified.
-  6. Independent correctness/bug audit (separate read-only reviewer subagent) against all three specs with all findings fixed and verified.
-  7. Native browser QA executing compiled ESM bundle in real Chromium, Firefox, and WebKit (desktop + mobile viewport, offline/degraded mode, strict CSP, zero network egress), with honest boundary notes for Tor Browser / physical hardware devices / live relays.
-  8. Clean `typecheck`, `lint`, `build`, `ci:scan-secrets`, `package-map`, and green hosted GitHub Actions CI on exact merge candidate.
-  9. Re-verified ownership & zero regressions, merged into `main`, post-merge CI verified, and branch/worktree cleanup.
+- **Not executed locally:** Native Tor Browser binary (not installed locally; pure client-side ESM, strict CSP, zero external egress, and `.onion` relay acceptance are verified), physical hardware wallets (Ledger/Trezor/GridPlus), live WalletConnect v2 relay, and live Safe/ERC-4337 testnet transactions.
+- **Internal audits:** AI-assisted independent security and correctness audits do not replace an external human security audit.
+- **Dormant library boundary:** `apps/web` is intentionally untouched to keep zero overlap with active web lanes; post-merge wiring follows `docs/remote/usability/wiring/ux-connect.md`.
+- **Residual Low items:** Minor defense-in-depth notes (e.g., canonical JSON re-serialization vs forwarding raw validated JSON in `wcsession.ts`, exposing opt-in `requirePeerUrl` on `createWcProvider`) are non-blocking and documented for future hardening.
