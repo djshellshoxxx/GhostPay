@@ -42,3 +42,11 @@ The existing two-test donor `af949058e6449e837c19b47fb4d4afd518f434d8` staged cl
 - Independent `git merge-tree --write-tree 7886e1d22ab5ba51174d010c1f02989c06dbafd5 66baa4a796e583027a24bafb706f92f14a590725` returned `6a317bf3859c8544f55d8f6d5bf7987b848ce2bf`, identical to main commit `b4e7ff157efadf82139ae7f6e8b4c522c96f2851`. The source-head check accounting is 42 success, three conditional skips and one neutral queue result.
 - Main has five completed successful checks. CI jobs `changes` and `secrets-and-egress` remain queued in run 48527867911; this is a pending external check, not a reported failure.
 - The not-yet-published #961/current-main composition is `bed033e651b9362e82f4f245c10204e4f66af0f5`. On that exact tree, npm workspace build, typecheck, lint and 150/150 tests passed across 13 files. Coverage was 97.40% statements, 96.85% branches, 98.05% functions and 98.82% lines. The first pnpm invocation executed no test because it rejected the reused symlinked task-state directory; it is not counted as a test failure or pass.
+
+
+## #961 exact published head
+
+- Branch head: `8c0447aa33823e74991ec6e0e5185dcb571a3c38`; parents: prior reviewed head `752e52aaa501c66815ceeb436ce34d912772bb1e` and main `b4e7ff157efadf82139ae7f6e8b4c522c96f2851`.
+- Head tree: `bed033e651b9362e82f4f245c10204e4f66af0f5`. GitHub merge ref `2c9cf9c4bc74d3c556bd5a8122959f291c82f18e` has the same tree.
+- Local exact-tree qualification: build, typecheck and lint passed; 13/13 files and 150/150 tests passed, including 10,000 deterministic fuzz cases. Coverage remained 97.40% statements, 96.85% branches, 98.05% functions and 98.82% lines.
+- Initial hosted accounting: one conditional PR-only release-gate skip, eleven queued checks and one queue check in progress. Merge remains gated on complete hosted evidence, complete current-main CI, a fresh ref/tree assertion, and normal non-force integration-lock acquire/assert/release.
