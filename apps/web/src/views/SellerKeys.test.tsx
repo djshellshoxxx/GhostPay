@@ -407,7 +407,7 @@ describe('Seller keys', () => {
     expect(screen.queryByRole('button', { name: 'Cancel verification' })).toBeNull();
     expect(screen.queryByText(/File read. Checking whether the keys|Backup verified:/)).toBeNull();
     expect(screen.getByLabelText('Keystore passphrase')).toHaveProperty('value', '');
-    // The saved vault is a proven copy, the cancelled download is not: nothing recorded the file as verified.
+    // The saved vault is local. A cancelled download supplies no evidence of an external backup.
     expect(keySession.sessionHasExternalCopy()).toBe(false);
     // A failed unlock does not disable Verify backup either.
     await user.type(screen.getByLabelText('Vault passphrase'), 'wrong passphrase here');

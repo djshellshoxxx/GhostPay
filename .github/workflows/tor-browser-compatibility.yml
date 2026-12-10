@@ -62,6 +62,15 @@ jobs:
           TEST_ORIGIN: ${{ matrix.origin }}
         run: |
           xvfb-run -a node tor-qa-source/scripts/qa/tor-privacy/tor-browser-qualify.mjs --origin "$TEST_ORIGIN"
+          node --input-type=module - "$TORQA_RUNS_DIR"/*/report.json <<'JS'
+          import { readFileSync } from 'node:fs';
+          import { controlsExitCode } from './tor-qa-source/scripts/qa/tor-privacy/lib/report.mjs';
+          const report = JSON.parse(readFileSync(process.argv[2], 'utf8'));
+          for (const level of ['Standard', 'Safer', 'Safest']) {
+            const code = controlsExitCode(report.controls.filter(control => control.level === level));
+            if (code !== 0) throw new Error(`Tor Browser ${level} network controls failed qualification (code ${code})`);
+          }
+          JS
       - name: Retain qualification summaries
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

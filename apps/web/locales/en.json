@@ -351,7 +351,7 @@
     "backupGate.waiverPhrase": "continue without backup",
     "backupGate.waive": "Continue without a backup",
     "app.backup.title": "These seller keys have no backup",
-    "app.backup.body": "Download the encrypted keystore and verify it outside browser storage. Closing a private session or clearing site data can remove the only copy. Until you have a verified backup, the idle lock retains the keys for encrypted recovery.",
+    "app.backup.body": "Save the encrypted keystore outside this browser, then select that file in GhostPay to verify it. Closing a private session or clearing site data can remove the only copy. Until you have a verified backup, the idle lock retains the keys for encrypted recovery.",
     "app.backup.signerOnly.title": "The invoice-signing key has no backup",
     "app.backup.signerOnly.body": "Payments to your meta-address stay sweepable with the spending and viewing keys you imported. The invoice-signing key was generated in this browser. Back it up outside this browser so that losing browser data does not prevent you from signing receipts.",
     "app.backup.action": "Back up now",

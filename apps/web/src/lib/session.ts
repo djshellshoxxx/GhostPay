@@ -320,7 +320,7 @@ export interface ImportedHex {
   readonly viewingKeyHex: string;
   /**
    * Optional: when omitted a fresh invoice-signing key is generated (it is a separate key by design, ADR-0002). That key
-   * exists only in this tab, so the keys count as unsaved until a keystore download or a vault save (C-R6); since the hex
+   * exists only in this tab, so the signer still needs an external backup after a vault save (C-R6); since the hex
    * loads the spending and viewing keys again, only the signing key is reported missing, and the idle lock wipes them (C-R10).
    */
   readonly signingKeyHex?: string;
