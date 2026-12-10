@@ -1,3 +1,13 @@
+# GP-INVOICE-INTEGRITY: invoice lifecycle specification and independent authorization-binding qualification — 2026-12-10
+
+- Worker: Claude Code, session `session_01Tj2Yd1Nqe53kcw5RF5TACg`. Branch `claude/sharp-lamport-jvb51x` (one branch, one draft PR). Base main `05a2925f`.
+- Ownership finding (M0): the invoice lifecycle is already split across active lanes: C05 signed invoices/amounts/fees (#897), C06 wallet authorization (#885, composes #847/#856), C07 durable attempts and duplicate prevention (#908), C09 encrypted history and invoice matching (#938), C13 retention/masking (#924), C10 receipts (#898/#900), REC-P1-04 re-trace (#928), draft resume race (#894), GP-FINANCIAL-ORACLE (#918), GP-SYSTEM-INVARIANTS (#925/#942), integration batches (#952/#906). This lane takes none of their paths.
+- Owned paths (new files only, plus this entry): `docs/engineering/INVOICE_LIFECYCLE_SPEC_20261210.md`, `apps/web/src/lib/invoiceIntegrity.qualification.test.ts`, `apps/web/src/lib/invoiceIntegrity.fuzz.nocov.test.ts`, `docs/handoffs/GP_INVOICE_INTEGRITY_20261210.md`.
+- Not touched: every production source file, `Pay.tsx`, `pay.ts`, `payExec.ts`, `txGuard.ts`, `duplicateAttemptJournal.ts`, `packages/invoice-schema/src/**`, `packages/payment-uri/**`, `packages/ux-vault/**`, reconciliation, drafts, locales, workflows, dependencies, contracts, P12/P13/P14, all ten stopped products. A defect found here is reported to the owning lane, not fixed across its boundary.
+- Acceptance: M1 specification with source-pinned status per lifecycle requirement, lifecycle model, invalid and security-sensitive transitions, locally enforceable versus chain-enforced versus advisory guarantees, owner map and open owner decisions; an independent test-only qualification with oracles that do not reuse the code under test (manual ABI word decoding, own decimal conversion, own payable-until rule) covering calldata tamper, cross-invoice rebind, re-parse invalidation, expiry and deadline bounds under backward and forward clocks, encoding-equivalent duplicate keys and authenticated-field coverage; seeded fuzz of at least 100,000 cases and a 10,000-operation stress pass; a recorded temporary-mutation campaign, all mutations reverted; typecheck, lint and affected tests run with recorded outcomes. No merge to main by this lane.
+
+---
+
 # GP-CORE-INDEPENDENT: `@ghostpay/ux-connect` completion, security hardening and qualification — 2026-12-09 (COMPLETE / MERGE CANDIDATE)
 
 - Worker: Antigravity (`GP-CORE-INDEPENDENT`).
