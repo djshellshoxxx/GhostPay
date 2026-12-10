@@ -153,18 +153,19 @@ export interface AttemptStatusResult {
 export function statusFromAttempt(hasHash: boolean, resolution: unknown): AttemptStatusResult {
   const attempt = ATTEMPT_STATUS_TO_ACTIVITY[hasHash ? 'submitted' : 'unknown'];
   if (resolution === undefined) return { status: attempt, resolution: 'unresolved', reorged: false };
-  const state = typeof resolution === 'object' && resolution !== null ? (resolution as { state?: unknown }).state : undefined;
+  let state: unknown;
+  let reorged: unknown;
+  try {
+    if (typeof resolution === 'object' && resolution !== null) ({ state, reorged } = resolution as { state?: unknown; reorged?: unknown });
+  } catch {
+    // A throwing getter leaves `state` unset: the resolution is then untrusted like any other malformed one.
+  }
   const mapped = lookup<ActivityStatus>(RESOLUTION_STATE_TO_ACTIVITY, state);
-  if (mapped === undefined) {
-    return { status: 'unknown', resolution: hasHash ? 'invalid' : 'ignored', reorged: false };
-  }
+  if (mapped === undefined) return { status: 'unknown', resolution: hasHash ? 'invalid' : 'ignored', reorged: false };
   const tag = state as AttemptResolutionTag;
-  if (!hasHash) {
-    return { status: 'unknown', resolution: tag === 'no-hash' ? 'no-hash' : 'ignored', reorged: false };
-  }
+  if (!hasHash) return { status: 'unknown', resolution: tag === 'no-hash' ? 'no-hash' : 'ignored', reorged: false };
   if (tag === 'no-hash') return { status: 'unknown', resolution: 'ignored', reorged: false };
   if (tag === 'not-found' || tag === 'pending') {
-    const reorged = (resolution as { reorged?: unknown }).reorged;
     if (typeof reorged !== 'boolean') return { status: 'unknown', resolution: 'invalid', reorged: false };
     // A receipt was seen in a block that is no longer canonical: the facts changed, so it needs a human decision.
     if (reorged) return { status: 'needs-reconciliation', resolution: tag, reorged: true };

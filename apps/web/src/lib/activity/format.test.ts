@@ -92,15 +92,15 @@ describe('sanitizeSymbol', () => {
     expect(sanitizeSymbol('ETH')).toEqual({ text: 'ETH', flagged: false });
   });
   it.each([
-    ['zero-width', 'US​DC'],
-    ['zero-width joiner', 'U‍SDC'],
-    ['bidi override', 'U‮SDC'],
-    ['bidi isolate', '⁦USDC⁩'],
+    ['zero-width', 'US\u200bDC'],
+    ['zero-width joiner', 'U\u200dSDC'],
+    ['bidi override', 'U\u202eSDC'],
+    ['bidi isolate', '\u2066USDC\u2069'],
     ['control char', 'US\u0007DC'],
     ['NUL', 'U\u0000SDC'],
-    ['BOM', '﻿USDC'],
+    ['BOM', '\ufeffUSDC'],
     ['tag character', 'US\u{E0041}DC'],
-    ['private use', 'USDC'],
+    ['private use', 'US\ue000DC'],
     ['mixed script (Cyrillic es)', 'USDС'],
     ['mixed script (Greek omicron)', 'ETHΟ'],
   ])('flags and makes visible: %s', (_name, raw) => {
@@ -110,7 +110,7 @@ describe('sanitizeSymbol', () => {
     expect(out?.text).not.toBe(raw);
   });
   it('shows a hidden character as a visible code-point marker', () => {
-    expect(sanitizeSymbol('US​DC')?.text).toContain('U+200B');
+    expect(sanitizeSymbol('US\u200bDC')?.text).toContain('U+200B');
   });
   it('turns a line break or tab into a flagged space', () => {
     const out = sanitizeSymbol('US\nD\tC');
@@ -144,7 +144,7 @@ describe('buildExactAmount', () => {
     });
   });
   it('keeps a flagged symbol visible and marked', () => {
-    const out = buildExactAmount(5n, 6, 'US​DC');
+    const out = buildExactAmount(5n, 6, 'US\u200bDC');
     expect(out?.symbolFlagged).toBe(true);
     expect(out?.symbol).toContain('U+200B');
     expect(out?.exact).toBe('0.000005');
