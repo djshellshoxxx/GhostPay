@@ -10,6 +10,7 @@ import {
   getSessionPublic,
   importKeystore,
   sessionHasExternalCopy,
+  sessionHasStoredVault,
   sessionVaultRecord,
   verifyVaultForCurrentSession,
   verifyCredentialForCurrentSession,
@@ -344,7 +345,7 @@ export async function saveEncryptedVault(passphrase: string, options: KeystoreOp
  */
 export async function unlockEncryptedVault(passphrase: string, store: KeyVaultStore = activeStore(), signal?: AbortSignal, options: { readonly replaceUnsavedKeys?: boolean } = {}): Promise<SessionPublic> {
   if (signal?.aborted === true) throw new UserFacingError({ key: 'error.keyVault.theKeystoreImportWasClosed' });
-  if (getSessionBackup()?.verified === false && options.replaceUnsavedKeys !== true) {
+  if (getSessionBackup()?.verified === false && !sessionHasStoredVault() && options.replaceUnsavedKeys !== true) {
     throw new UserFacingError({ key: 'error.keyVault.theSellerKeysLoadedNowHaveNoBackupAndUnlocking' });
   }
   const unchanged = captureSessionVersionGuard();
@@ -355,7 +356,7 @@ export async function unlockEncryptedVault(passphrase: string, store: KeyVaultSt
   const tied = sessionVaultRecord();
   if (tied !== undefined && ciphertext !== tied) forgetSessionVaultCopy(tied);
   if (ciphertext === undefined) throw new UserFacingError({ key: 'error.keyVault.noEncryptedSellerVaultIsSavedInThisBrowser' });
-  if (getSessionBackup()?.verified === false && options.replaceUnsavedKeys !== true) {
+  if (getSessionBackup()?.verified === false && !sessionHasStoredVault() && options.replaceUnsavedKeys !== true) {
     throw new UserFacingError({ key: 'error.keyVault.theSellerKeysLoadedNowHaveNoBackupAndUnlocking' });
   }
   return importKeystore(ciphertext, passphrase, signal, 'vault');
@@ -384,8 +385,9 @@ export async function authorizeEncryptedVault(passphrase: string, store: KeyVaul
  */
 export async function loadedKeysRecoverable(store: KeyVaultStore = activeStore()): Promise<boolean> {
   const backup = getSessionBackup();
-  if (backup === undefined || !backup.backedUp) return false;
+  if (backup === undefined) return false;
   if (sessionHasExternalCopy()) return true;
+  if (!sessionHasStoredVault()) return false;
   const record = sessionVaultRecord();
   if (record === undefined) return false;
   let stored: string | undefined;

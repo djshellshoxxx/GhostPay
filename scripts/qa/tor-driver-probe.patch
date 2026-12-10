@@ -1,0 +1,18 @@
+--- a/scripts/qa/tor-privacy/lib/level-run.mjs
++++ b/scripts/qa/tor-privacy/lib/level-run.mjs
+@@ -0,0 +1 @@
++import { browserTrace } from './tor-driver-probe.mjs';
+@@ -39 +40 @@
+-  const dests = parseStrace(text);
++  const dests = parseStrace(browserTrace(text, stracePath));
+--- a/scripts/qa/tor-privacy/lib/tor-browser.mjs
++++ b/scripts/qa/tor-privacy/lib/tor-browser.mjs
+@@ -0,0 +1 @@
++import { browserTrace } from './tor-driver-probe.mjs';
+@@ -79 +80,2 @@
+-  return { cmd: 'strace', args: ['-f', '-qq', '-v', '-s', '0', '-e', 'trace=connect,sendto,sendmsg,sendmmsg', '-o', stracePath, install.geckodriver,
++  return { cmd: 'strace', args: ['-f', '-qq', '-v', '-s', '0', '-e', 'trace=connect,sendto,sendmsg,sendmmsg', '-o', stracePath,
++    '/bin/sh', '-c', 'umask 077; printf "%s" "$$" > "$1" || exit 1; shift; exec "$@"', 'tor-qa-driver', stracePath + '.driver-pid', install.geckodriver,
+@@ -268 +270 @@
+-    const { findings } = classifyDestinations(parseStrace(fs.existsSync(tb.stracePath) ? fs.readFileSync(tb.stracePath, 'utf8') : ''), tb.allowedPorts);
++    const { findings } = classifyDestinations(parseStrace(browserTrace(fs.existsSync(tb.stracePath) ? fs.readFileSync(tb.stracePath, 'utf8') : '', tb.stracePath)), tb.allowedPorts);

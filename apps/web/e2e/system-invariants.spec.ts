@@ -10,7 +10,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { configureRpc, mockNetwork, type SentTx } from './flowMocks';
-import { createInvoice, generateKeys, openFresh, ORIGIN } from './helpers';
+import { acknowledgeBackupWaiver, createInvoice, generateKeys, openFresh, ORIGIN } from './helpers';
 import { approveWalletDisclosures } from './walletDisclosure';
 
 test.setTimeout(120_000);
@@ -106,6 +106,7 @@ test('B1. actual IndexedDB vault survives browser reload and rejects wrong passp
 
   await page.getByLabel('Vault passphrase').fill(pass);
   await page.getByRole('button', { name: 'Unlock saved vault' }).click();
+  await acknowledgeBackupWaiver(page);
   await expect(page.getByText(metaAddress, { exact: true })).toBeVisible({ timeout: 30_000 });
 });
 

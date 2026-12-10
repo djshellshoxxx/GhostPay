@@ -9,7 +9,6 @@
 import type {
   ExternalEffect,
   ModelAttemptRecord,
-  ModelCustody,
   ModelInvoice,
   ModelKeySet,
   ModelMutationToggles,
@@ -58,8 +57,10 @@ export function createInitialModelState(initialWallMs = 1_750_000_000_000): Mode
   };
 }
 
-export function isSessionBackupVerified(custody: ModelCustody | undefined): boolean {
-  return custody !== undefined && (custody.external === 'verified' || custody.vaultStored);
+export function hasRecoverableCopyForUnlock(state: ModelSystemState): boolean {
+  const custody = state.session.custody;
+  return custody?.external === 'verified' ||
+    (custody?.vaultStored === true && custody.vaultRecordId !== undefined && state.persistedVault?.id === custody.vaultRecordId);
 }
 
 export function isUnresolvedSweepStatus(status: ModelSweepLock['status']): boolean {
@@ -280,7 +281,7 @@ export function stepSystemModel(
       if (
         toggles.disableSoleCopyProtection !== true &&
         state.session.mode !== 'empty' &&
-        !isSessionBackupVerified(state.session.custody) &&
+        !hasRecoverableCopyForUnlock(state) &&
         action.replaceUnsavedKeys !== true
       ) {
         return refuse(state, 'unsaved_keys_protected');
