@@ -1,6 +1,10 @@
 import { Base64UrlError } from './errors.js';
 
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+const ALPHABET_BYTES = Uint8Array.from(ALPHABET, (char) => char.charCodeAt(0));
+// Each 12 KiB of input produces 16 KiB of ASCII, on a complete three-byte boundary.
+const INPUT_CHUNK_BYTES = 12 * 1024;
+const asciiDecoder = new TextDecoder();
 const LOOKUP: Int16Array = (() => {
   const t = new Int16Array(128).fill(-1);
   for (let i = 0; i < ALPHABET.length; i++) t[ALPHABET.charCodeAt(i)] = i;
@@ -18,22 +22,30 @@ const LOOKUP: Int16Array = (() => {
  * @testVector base64url-roundtrip
  */
 export function encodeBase64Url(bytes: Uint8Array): string {
-  let out = '';
-  let i = 0;
-  for (; i + 2 < bytes.length; i += 3) {
-    const n = ((bytes[i] as number) << 16) | ((bytes[i + 1] as number) << 8) | (bytes[i + 2] as number);
-    out +=
-      ALPHABET[(n >> 18) & 63]! + ALPHABET[(n >> 12) & 63]! + ALPHABET[(n >> 6) & 63]! + ALPHABET[n & 63]!;
+  const rest = bytes.length % 3;
+  const end = bytes.length - rest;
+  const chunk = new Uint8Array((Math.min(end, INPUT_CHUNK_BYTES) / 3) * 4);
+  const parts: string[] = [];
+  for (let start = 0; start < end; start += INPUT_CHUNK_BYTES) {
+    const stop = Math.min(start + INPUT_CHUNK_BYTES, end);
+    let written = 0;
+    for (let i = start; i < stop; i += 3) {
+      const n = (bytes[i]! << 16) | (bytes[i + 1]! << 8) | bytes[i + 2]!;
+      chunk[written++] = ALPHABET_BYTES[n >> 18]!;
+      chunk[written++] = ALPHABET_BYTES[(n >> 12) & 63]!;
+      chunk[written++] = ALPHABET_BYTES[(n >> 6) & 63]!;
+      chunk[written++] = ALPHABET_BYTES[n & 63]!;
+    }
+    parts.push(asciiDecoder.decode(chunk.subarray(0, written)));
   }
-  const rest = bytes.length - i;
   if (rest === 1) {
-    const n = (bytes[i] as number) << 16;
-    out += ALPHABET[(n >> 18) & 63]! + ALPHABET[(n >> 12) & 63]!;
+    const n = bytes[end]! << 16;
+    parts.push(ALPHABET[n >> 18]! + ALPHABET[(n >> 12) & 63]!);
   } else if (rest === 2) {
-    const n = ((bytes[i] as number) << 16) | ((bytes[i + 1] as number) << 8);
-    out += ALPHABET[(n >> 18) & 63]! + ALPHABET[(n >> 12) & 63]! + ALPHABET[(n >> 6) & 63]!;
+    const n = (bytes[end]! << 16) | (bytes[end + 1]! << 8);
+    parts.push(ALPHABET[n >> 18]! + ALPHABET[(n >> 12) & 63]! + ALPHABET[(n >> 6) & 63]!);
   }
-  return out;
+  return parts.join('');
 }
 
 /**
