@@ -34,8 +34,9 @@ export interface InclusionRef {
 export type FinalityStatus = 'unknown' | 'reorged' | 'included' | 'accepted' | 'final';
 
 /**
- * The protocol marker covering the inclusion: `finalized`, else `safe`, else `none`. `unavailable` when the node gave
- * no `finalized` block (unsupported tag, not yet finalized, or a failed read): nothing is then said about it.
+ * The protocol marker covering the inclusion: `finalized`, else `safe`, else `none` (`none` also when the `safe` tag
+ * gave no answer: only a covering marker is ever reported). `unavailable` when there is no usable `finalized` block:
+ * an unsupported tag, none yet, a failed read, or markers dropped as skewed against the head. Nothing is then said.
  */
 export type ProtocolMarker = 'unavailable' | 'none' | 'safe' | 'finalized';
 
@@ -129,9 +130,10 @@ const unknownOf = (inclusion: InclusionRef, policy: FinalityPolicy, reason: Fina
  *
  * @remarks Reads, in this order: the block at the height, `finalized`, `safe` (only when `finalized` does not cover
  * the height), the head, and the block at the height again. The fixed order makes an honest node's answers
- * monotone (head is read after the markers), so `finalized <= safe <= head` must hold; a violation, a malformed
- * marker, a marker naming another block at the height, a head outside `[height, MAX_PLAUSIBLE_HEAD]`, a block that
- * changes between the two reads, or a failed block/head read gives `unknown`. A different canonical hash gives
+ * monotone (head is read after the markers), so `finalized <= safe <= head` should hold; when it does not (backends
+ * behind one endpoint can be skewed) the markers are dropped and only the depth counts. A malformed marker, a marker
+ * naming another block at the height, a head outside `[height, MAX_PLAUSIBLE_HEAD]`, a block that changes between the
+ * two reads, or a failed block/head read gives `unknown`. A different canonical hash gives
  * `reorged`. A cancelled signal is thrown, never turned into a status.
  *
  * @param client Verified client; must be on `policy.chainId`.
@@ -196,13 +198,24 @@ export async function assessInclusion(client: RpcClient, inclusion: InclusionRef
     if (await blockHashAt() !== first) throw new Unknown('changed-during-read');
     if (head > MAX_PLAUSIBLE_HEAD) throw new Unknown('implausible-head');
     if (head < inclusion.blockNumber) throw new Unknown('head-behind-inclusion');
+    // A marker naming another block at the inclusion height contradicts the inclusion itself.
     for (const m of [finalized, safe]) {
-      if (m === null) continue;
-      if (m.number > head) throw new Unknown('marker-contradiction');
-      if (m.number === inclusion.blockNumber && m.hash !== inclusion.blockHash) throw new Unknown('marker-contradiction');
+      if (m !== null && m.number === inclusion.blockNumber && m.hash !== inclusion.blockHash) throw new Unknown('marker-contradiction');
     }
-    if (finalized !== null && safe !== null && safe.number < finalized.number) throw new Unknown('marker-contradiction');
-    const protocol: ProtocolMarker = finalized === null ? 'unavailable' : covered(finalized) ? 'finalized' : covered(safe) ? 'safe' : 'none';
+    // Skew between backends behind one endpoint (a marker above the head, safe below finalized) makes the markers
+    // unusable, not the inclusion: they are dropped, which can only lower the answer.
+    let fin = finalized;
+    let saf = safe;
+    if (fin !== null && fin.number > head) {
+      fin = null;
+      saf = null;
+    }
+    if (saf !== null && saf.number > head) saf = null;
+    if (fin !== null && saf !== null && saf.number < fin.number) {
+      fin = null;
+      saf = null;
+    }
+    const protocol: ProtocolMarker = fin === null ? 'unavailable' : covered(fin) ? 'finalized' : covered(saf) ? 'safe' : 'none';
     const confirmations = head - inclusion.blockNumber + 1n;
     const deep = confirmations >= BigInt(policy.depth);
     const status: FinalityStatus = !deep ? 'included' : protocol === 'finalized' ? 'final' : 'accepted';
@@ -216,17 +229,17 @@ export async function assessInclusion(client: RpcClient, inclusion: InclusionRef
 }
 
 /**
- * Combines one assessment per provider into the weakest answer: any `unknown` is `unknown`; `reorged` only when all
+ * Combines one assessment per provider (each from {@link assessInclusion}; inputs are not re-validated) into the
+ * weakest answer: any `unknown` is `unknown`; `reorged` only when all
  * agree; a mix of `reorged` and canonical is `unknown` (`providers-disagree`); otherwise the lowest status, depth and
  * marker. The most permissive answer is never chosen.
  *
- * @throws {ChainAdapterError} `INVALID_INPUT` when the assessments are about different inclusions or policies.
+ * @throws {ChainAdapterError} `INVALID_INPUT` when the list is empty or the assessments are about different inclusions
+ *   or policies.
  */
 export function combineAssessments(list: readonly FinalityAssessment[]): FinalityAssessment {
   const first = list[0];
-  if (first === undefined) {
-    return { status: 'unknown', inclusion: { blockNumber: 0n, blockHash: `0x${'0'.repeat(64)}` }, confirmations: 0n, requiredDepth: 0, protocol: 'unavailable', reason: 'no-providers' };
-  }
+  if (first === undefined) return fail('INVALID_INPUT', 'no assessments to combine');
   for (const a of list) {
     if (a.inclusion.blockNumber !== first.inclusion.blockNumber || a.inclusion.blockHash !== first.inclusion.blockHash || a.requiredDepth !== first.requiredDepth) {
       fail('INVALID_INPUT', 'assessments describe different inclusions or policies');

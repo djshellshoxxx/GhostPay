@@ -183,9 +183,6 @@ describe('assessInclusion', () => {
     ['the block disappears on the re-read', { block: (n, call) => (call === 0 ? hashAt(n) : null) }, 'changed-during-read'],
     ['the head is below the inclusion', { head: 99n, finalized: tag(50n), safe: tag(60n) }, 'head-behind-inclusion'],
     ['the head is implausible', { head: MAX_PLAUSIBLE_HEAD + 1n }, 'implausible-head'],
-    ['the finalized marker is ahead of the head', { head: 140n, finalized: tag(150n) }, 'marker-contradiction'],
-    ['the safe marker is ahead of the head', { head: 140n, finalized: tag(90n), safe: tag(150n) }, 'marker-contradiction'],
-    ['the safe marker is behind the finalized marker', { finalized: tag(90n), safe: tag(80n) }, 'marker-contradiction'],
     ['the finalized marker names another block at the inclusion height', { finalized: tag(100n, hashAt(100n, 'e')) }, 'marker-contradiction'],
     ['the safe marker names another block at the inclusion height', { finalized: tag(90n), safe: tag(100n, hashAt(100n, 'e')) }, 'marker-contradiction'],
     ['the finalized marker is malformed', { finalized: { number: '0x96', hash: 'nope' } }, 'malformed-marker'],
@@ -195,6 +192,31 @@ describe('assessInclusion', () => {
   ])('fails closed to unknown when %s', async (_name, over, reason) => {
     const a = await assessInclusion(fake(over), INC, POLICY);
     expect(a).toEqual({ status: 'unknown', inclusion: INC, confirmations: 0n, requiredDepth: 10, protocol: 'unavailable', reason });
+  });
+
+  it('drops a marker skewed against the head (load-balanced backends) instead of failing the inclusion', async () => {
+    // finalized read from a backend ahead of the one answering the head: no protocol claim, the depth still counts.
+    const ahead = await assessInclusion(fake({ head: 140n, finalized: tag(150n) }), INC, POLICY);
+    expect(ahead).toMatchObject({ status: 'accepted', protocol: 'unavailable', confirmations: 41n });
+    // safe ahead of the head: safe is ignored, the finalized answer stands.
+    const safeAhead = await assessInclusion(fake({ head: 140n, finalized: tag(90n), safe: tag(150n) }), INC, POLICY);
+    expect(safeAhead).toMatchObject({ status: 'accepted', protocol: 'none' });
+    // safe behind finalized: the pair is inconsistent, so neither marker is used.
+    const inverted = await assessInclusion(fake({ finalized: tag(90n), safe: tag(80n) }), INC, POLICY);
+    expect(inverted).toMatchObject({ status: 'accepted', protocol: 'unavailable' });
+    // Never final from a dropped marker, whatever the depth.
+    const deep = await assessInclusion(fake({ head: 140n, finalized: tag(141n) }), INC, { chainId: CHAIN_ID, depth: 1 });
+    expect(deep.status).toBe('accepted');
+  });
+
+  it('handles the genesis block and a head equal to the inclusion height', async () => {
+    const genesis = { blockNumber: 0n, blockHash: hashAt(0n) };
+    await expect(assessInclusion(fake({ head: 0n, finalized: tag(0n), safe: tag(0n) }), genesis, { chainId: CHAIN_ID, depth: 1 }))
+      .resolves.toMatchObject({ status: 'final', confirmations: 1n, protocol: 'finalized' });
+    await expect(assessInclusion(fake({ head: 100n, finalized: tag(99n), safe: tag(100n) }), INC, { chainId: CHAIN_ID, depth: 1 }))
+      .resolves.toMatchObject({ status: 'accepted', confirmations: 1n, protocol: 'safe' });
+    await expect(assessInclusion(fake({ head: 100n, finalized: tag(99n), safe: tag(100n) }), INC, { chainId: CHAIN_ID, depth: 2 }))
+      .resolves.toMatchObject({ status: 'included', confirmations: 1n });
   });
 
   it('binds the client to the policy chain', async () => {
@@ -244,8 +266,8 @@ const assessment = (over: Partial<FinalityAssessment>): FinalityAssessment => ({
 });
 
 describe('combineAssessments', () => {
-  it('needs at least one provider', () => {
-    expect(combineAssessments([])).toMatchObject({ status: 'unknown', reason: 'no-providers' });
+  it('refuses an empty list instead of inventing an inclusion', () => {
+    expect(() => combineAssessments([])).toThrowError(/INVALID_INPUT/);
   });
 
   it('returns the weakest status, depth and marker, never the most permissive answer', () => {
