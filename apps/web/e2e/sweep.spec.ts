@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { keccak256 } from 'viem';
 import { generateKeys } from './helpers';
 import { auditAccessibility, retainAccessibilityAudit } from './accessibility-audit';
-import { DESTINATION, installSweepNetwork, readSweepJournal, SWEEP_RPC } from './sweep-network';
+import { DESTINATION, installSweepNetwork, readSweepJournal, readSweepSnapshot, SWEEP_RPC } from './sweep-network';
 
 // Real production-cost vault KDF on save, action step-up and reload unlock. No KDF/signing substitution.
 // Additional default-rule axe checkpoints run inside the same real signing and reload journey.
@@ -74,6 +74,11 @@ for (const outcome of ['success', 'unknown'] as const) {
     await sign(page).click();
     // The route deliberately holds the real signed raw transaction while the UI is busy and the journal is durable.
     await slowExpect.poll(() => network.state.handoffLocks.length).toBe(1);
+    // SI-P1-c: at the raw-broadcast boundary the authoritative IndexedDB snapshot already held exactly this lock.
+    await slowExpect.poll(() => network.state.handoffSnapshots.length).toBe(1);
+    const heldRaw = network.state.raws[0];
+    if (heldRaw === undefined) throw new Error('Expected the held raw transaction');
+    expect(network.state.handoffSnapshots[0]).toEqual([{ chainId: 84532, owner: mine.stealthAddress, nonce: 0, expectedHash: keccak256(heldRaw), status: 'unknown-after-handoff' }]);
     const working = sweep(page).getByRole('status').filter({ hasText: 'Working…' });
     await expect(working).toBeVisible();
     await expect(sign(page)).toBeDisabled();
@@ -100,6 +105,7 @@ for (const outcome of ['success', 'unknown'] as const) {
     await expect(sign(page)).toBeDisabled();
     await expect(sweep(page).getByLabel('Vault passphrase (required for each sweep action)')).toHaveValue('');
     await expect.poll(() => readSweepJournal(page)).toMatchObject([{ nonce: 0, expectedHash, status: outcome === 'success' ? 'submitted' : 'unknown-after-handoff' }]);
+    expect(await readSweepSnapshot(page)).toEqual(await readSweepJournal(page)); // The mirror follows the authority.
     await sweep(page).getByRole('button', { name: 'Check status', exact: true }).click();
     await expect(sweep(page).getByRole('button', { name: 'Check status', exact: true })).toBeEnabled();
     await expect(sign(page)).toBeDisabled(); // An absent receipt does not erase the lock.

@@ -11,7 +11,7 @@ import { ServicesContext, type Services } from '../lib/services';
 import { DEFAULT_SETTINGS, SETTINGS_KEY } from '../lib/settings';
 import * as sweepLib from '../lib/sweep';
 import { SWEEP_JOURNAL_KEY } from '../lib/sweepAttemptJournal';
-import { AppContext, beginSweepAttempt, getSweepAttempt, resetSweepAttemptsForTests, type AppState } from '../state';
+import { AppContext, beginSweepAttempt, getSweepAttempt, refreshSweepAttemptsForTests, resetSweepAttemptsForTests, type AppState } from '../state';
 import { FAKE_FEE_RECIPIENT, FAKE_SWEEP_RELAYER } from '../test/fakeManifest';
 import { backedManifest, withManifestChain } from '../test/manifestChain';
 import { makeServices } from '../test/render';
@@ -41,11 +41,14 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
-beforeEach(() => {
+beforeEach(async () => {
+  // Drain a refresh the previous test left in flight, so it cannot write the mirror after storage is cleared.
+  await refreshSweepAttemptsForTests();
   clearSession();
   window.localStorage.clear();
-  window.localStorage.clear();
+  window.sessionStorage.clear();
   resetSweepAttemptsForTests();
+  await refreshSweepAttemptsForTests();
   setKeyVaultStoreForTests(new MemoryKeyVaultStore());
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); clearSession(); setKeyVaultStoreForTests(undefined); });
@@ -289,7 +292,7 @@ describe('Sweep relayed signing context', () => {
     const dispatched = vi.fn();
     const submitted = vi.spyOn(sweepLib, 'relayedSweep').mockImplementation(async (input) => {
       await gate.promise;
-      input.onBeforeHandoff?.(ORDER);
+      await input.onBeforeHandoff?.(ORDER);
       dispatched();
       return HASH;
     });
@@ -306,8 +309,8 @@ describe('Sweep relayed signing context', () => {
     const m = mount();
     await reviewedQuote(m);
     const response = deferred<string>();
-    vi.spyOn(sweepLib, 'relayedSweep').mockImplementation((input) => {
-      input.onBeforeHandoff?.(ORDER);
+    vi.spyOn(sweepLib, 'relayedSweep').mockImplementation(async (input) => {
+      await input.onBeforeHandoff?.(ORDER);
       return response.promise;
     });
     fireEvent.click(screen.getByRole('button', { name: SIGN }));
@@ -319,7 +322,8 @@ describe('Sweep relayed signing context', () => {
       await Promise.resolve();
     });
     await settle();
-    expect(getSweepAttempt(CHAIN, OWNER)).toMatchObject({ chainId: CHAIN, owner: OWNER, order: ORDER, status: outcome });
+    // The outcome is recorded by an awaited compare-and-swap on the durable journal after the response settles.
+    await waitFor(() => { expect(getSweepAttempt(CHAIN, OWNER)).toMatchObject({ chainId: CHAIN, owner: OWNER, order: ORDER, status: outcome }); });
     expect(getSweepAttempt(CHAIN, OWNER)?.expectedHash).toBe(outcome === 'submitted' ? HASH : undefined);
   });
 });
@@ -342,7 +346,7 @@ function directResult(input: sweepLib.DirectSweepInput): sweepLib.DirectSweepRes
 async function reviewedDirect(m: ReturnType<typeof mount>, resign: boolean): Promise<void> {
   await ready(m);
   fireEvent.click(screen.getByLabelText(/^Directly/));
-  if (resign) act(() => { beginSweepAttempt(ORIGINAL_DIRECT_LOCK); });
+  if (resign) await act(async () => { await beginSweepAttempt(ORIGINAL_DIRECT_LOCK); });
   await settle();
   expect(screen.getByRole<HTMLButtonElement>('button', { name: resign ? RESIGN : DIRECT }).disabled).toBe(false);
 }
@@ -354,8 +358,8 @@ describe.each(['direct', 'same-nonce replacement'] as const)('Sweep %s signing c
   it('submits an unchanged review and retains the original replacement hash', async () => {
     const m = mount();
     await reviewedDirect(m, resign);
-    const submitted = vi.spyOn(sweepLib, 'directSweep').mockImplementation((input) => {
-      input.onBeforeHandoff?.(directAttempt(input));
+    const submitted = vi.spyOn(sweepLib, 'directSweep').mockImplementation(async (input) => {
+      await input.onBeforeHandoff?.(directAttempt(input));
       return Promise.resolve(directResult(input));
     });
     fireEvent.click(screen.getByRole('button', { name: action }));
@@ -403,7 +407,7 @@ describe.each(['direct', 'same-nonce replacement'] as const)('Sweep %s signing c
     const dispatched = vi.fn();
     const submitted = vi.spyOn(sweepLib, 'directSweep').mockImplementation(async (input) => {
       await gate.promise;
-      input.onBeforeHandoff?.(directAttempt(input));
+      await input.onBeforeHandoff?.(directAttempt(input));
       dispatched();
       return directResult(input);
     });
@@ -422,8 +426,8 @@ describe.each(['direct', 'same-nonce replacement'] as const)('Sweep %s signing c
     const m = mount();
     await reviewedDirect(m, resign);
     const response = deferred<sweepLib.DirectSweepResult>();
-    const submitted = vi.spyOn(sweepLib, 'directSweep').mockImplementation((input) => {
-      input.onBeforeHandoff?.(directAttempt(input));
+    const submitted = vi.spyOn(sweepLib, 'directSweep').mockImplementation(async (input) => {
+      await input.onBeforeHandoff?.(directAttempt(input));
       return response.promise;
     });
     fireEvent.click(screen.getByRole('button', { name: action }));
@@ -437,7 +441,8 @@ describe.each(['direct', 'same-nonce replacement'] as const)('Sweep %s signing c
       await Promise.resolve();
     });
     await settle();
-    expect(getSweepAttempt(CHAIN, OWNER)).toMatchObject({ chainId: CHAIN, owner: OWNER, nonce: 7, expectedHash: HASH, status: outcome });
+    // The outcome is recorded by an awaited compare-and-swap on the durable journal after the response settles.
+    await waitFor(() => { expect(getSweepAttempt(CHAIN, OWNER)).toMatchObject({ chainId: CHAIN, owner: OWNER, nonce: 7, expectedHash: HASH, status: outcome }); });
     expect(getSweepAttempt(CHAIN, OWNER)?.otherHashes).toEqual(resign ? [...ORIGINAL_DIRECT_LOCK.otherHashes!, ORIGINAL_DIRECT_LOCK.expectedHash] : undefined);
     if (outcome === 'unknown-after-handoff') expect(screen.getByText(/could not dry.run/i)).toBeTruthy();
   });
@@ -492,8 +497,8 @@ describe('Sweep review-change messaging and read availability', () => {
   it.each(['balance refresh', 'app lock'] as const)('retains relayed handoff evidence after a %s following handoff', async (event) => {
     const m = mount();
     await reviewedQuote(m);
-    vi.spyOn(sweepLib, 'relayedSweep').mockImplementation((input) => {
-      input.onBeforeHandoff?.(ORDER);
+    vi.spyOn(sweepLib, 'relayedSweep').mockImplementation(async (input) => {
+      await input.onBeforeHandoff?.(ORDER);
       return Promise.resolve(HASH);
     });
     fireEvent.click(screen.getByRole('button', { name: SIGN }));
@@ -577,9 +582,9 @@ describe.each(REPLACED)('Sweep after another tab replaced %s', (_name, patch) =>
   it('hands off no direct sweep when the change lands while signing', async () => {
     const m = mount();
     await reviewedDirect(m, false);
-    vi.spyOn(sweepLib, 'directSweep').mockImplementation((input) => {
+    vi.spyOn(sweepLib, 'directSweep').mockImplementation(async (input) => {
       otherTabSaves(m, patch);
-      input.onBeforeHandoff?.(directAttempt(input));
+      await input.onBeforeHandoff?.(directAttempt(input));
       return Promise.resolve(directResult(input));
     });
     fireEvent.click(screen.getByRole('button', { name: DIRECT }));

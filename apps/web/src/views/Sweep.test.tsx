@@ -19,13 +19,16 @@ import { FAKE_CODE, backedManifest, withManifestChain } from '../test/manifestCh
 import { chainWithLogs } from '../test/mockChain';
 import { makeServices, renderApp } from '../test/render';
 
-beforeEach(() => {
+beforeEach(async () => {
+  // Drain a refresh the previous test left in flight, so it cannot write the mirror after storage is cleared.
+  await appState.refreshSweepAttemptsForTests();
   clearSession();
   vaultStore = new MemoryKeyVaultStore();
   setKeyVaultStoreForTests(vaultStore);
   window.localStorage.clear();
-  window.localStorage.clear();
+  window.sessionStorage.clear();
   appState.resetSweepAttemptsForTests();
+  await appState.refreshSweepAttemptsForTests();
   window.history.replaceState(null, '', '/');
 });
 
@@ -513,8 +516,9 @@ describe('Sweep', () => {
     expect(window.localStorage.getItem(SWEEP_JOURNAL_KEY)).toBe('{not json');
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Sign and broadcast directly' }).disabled).toBe(true);
     await user.click(screen.getByRole('button', { name: 'Confirm: I checked the address, discard the record' }));
-    expect(window.localStorage.getItem(SWEEP_JOURNAL_KEY)).toBeNull();
-    expect(screen.queryByText('Signing disabled until the sweep record is reviewed')).toBeNull();
+    // The discard is an awaited transaction on the durable journal under the sweep Web Lock.
+    await waitFor(() => { expect(window.localStorage.getItem(SWEEP_JOURNAL_KEY)).toBeNull(); });
+    await waitFor(() => { expect(screen.queryByText('Signing disabled until the sweep record is reviewed')).toBeNull(); });
     await waitFor(() => { expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Sign and broadcast directly' }).disabled).toBe(false); });
   });
 
@@ -600,7 +604,9 @@ describe('Sweep', () => {
       expect((await screen.findByRole('alert')).textContent).toMatch(/not hold enough native coin for the network fee, including the L1 data fee/);
       expect(sink.raws).toHaveLength(0);
       expect(screen.queryByText('Outcome unknown')).toBeNull();
-      expect(window.localStorage.getItem(SWEEP_JOURNAL_KEY)).toBeNull();
+      // The authoritative journal is mirrored after every commit (FABLE-P1), so an empty journal reads as `[]`, not as a
+      // missing key: what matters is that no lock was recorded.
+      expect(JSON.parse(window.localStorage.getItem(SWEEP_JOURNAL_KEY) ?? '[]')).toEqual([]);
       expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Sign and broadcast directly' }).disabled).toBe(false);
     });
 
@@ -644,12 +650,12 @@ describe('Sweep', () => {
       await user.click(screen.getByRole('button', { name: 'Sign and broadcast directly' }));
       await screen.findByText('Outcome unknown');
       const lock = (JSON.parse(window.localStorage.getItem(SWEEP_JOURNAL_KEY) ?? '[]') as import('../lib/sweep').SweepLock[])[0]!;
-      act(() => { appState.recordSweepAttempt({ ...lock, otherHashes: [1, 2, 3].map((n) => `0x${n.toString(16).padStart(64, '0')}` as const) }); });
+      await act(async () => { await appState.recordSweepAttempt({ ...lock, otherHashes: [1, 2, 3].map((n) => `0x${n.toString(16).padStart(64, '0')}` as const) }); });
       expect(screen.queryByRole('button', { name: RESIGN })).toBeNull();
       expect(screen.getByText(/Replacement limit reached/)).toBeTruthy();
       // A submitted-at-cap lock can become uncertain again, but still cannot gain another hash slot.
       sink.pendingAbsent = true;
-      act(() => { appState.recordSweepAttempt({ ...appState.getSweepAttempt(lock.chainId, lock.owner)!, status: 'submitted' }); });
+      await act(async () => { await appState.recordSweepAttempt({ ...appState.getSweepAttempt(lock.chainId, lock.owner)!, status: 'submitted' }); });
       await user.click(screen.getByRole('button', { name: 'Check status' }));
       expect(await screen.findByText(/The configured RPC no longer reports/)).toBeTruthy();
       expect(screen.queryByRole('button', { name: RESIGN })).toBeNull();
@@ -678,7 +684,8 @@ describe('Sweep', () => {
       expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Sign and broadcast directly' }).disabled).toBe(true);
       sink.gasPrice = '0x77359400';
       await user.click(screen.getByRole('button', { name: RESIGN }));
-      await waitFor(() => { expect(sink.raws).toHaveLength(2); });
+      expect((await screen.findAllByText('Submitted')).length).toBeGreaterThan(0);
+      expect(sink.raws).toHaveLength(2);
       expect(parseTransaction(sink.raws![1] as `0x${string}`).nonce).toBe(parseTransaction(sink.raws![0] as `0x${string}`).nonce);
       // Even after recovery, the earlier transaction can still be the one mined.
       sink.mined = 0;
@@ -766,6 +773,9 @@ describe('Sweep', () => {
       await fill(user);
       await user.click(screen.getByRole('button', { name: 'Sign and broadcast directly' }));
       expect(await screen.findByText('Outcome unknown')).toBeTruthy();
+      // The replacement must differ from the first transaction, so a new lock has to be persisted: an identical re-sign
+      // adds nothing to the journal (the authoritative record already holds it and the mirror already matches).
+      sink.gasPrice = '0x77359400';
       const proto = Object.getPrototypeOf(window.localStorage) as Storage;
       const descriptor = Object.getOwnPropertyDescriptor(proto, 'setItem')!;
       const original = descriptor.value as (this: Storage, k: string, v: string) => void;
@@ -1018,7 +1028,8 @@ describe('Sweep', () => {
       const sink: RawSink = { calls: [] };
       const user = await submitRelayed(quoteThen(() => Promise.resolve(new Response(JSON.stringify({ txHash: `0x${'36'.repeat(32)}` }), { status: 200 }))), sink);
       expect((await screen.findAllByText('Submitted')).length).toBeGreaterThan(0);
-      expect(screen.getByText(/reported by the relayer, not verified/)).toBeTruthy();
+      // The relayer's hash is recorded on the lock by an awaited compare-and-swap after the response.
+      expect(await screen.findByText(/reported by the relayer, not verified/)).toBeTruthy();
       expect(window.localStorage.getItem(SWEEP_JOURNAL_KEY)).toContain('"order"');
       expect(await directDisabled(user)).toBe(true);
       sink.blockTimestamp = 1_800_000_010;

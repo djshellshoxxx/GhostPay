@@ -25,7 +25,7 @@ interface Transaction {
   abort(): void;
 }
 
-const later = (run: () => void): void => { setTimeout(run, 0); };
+const defaultLater = (run: () => void): void => { setTimeout(run, 0); };
 
 function stringKey(key: IDBValidKey): string {
   if (typeof key !== 'string') throw new DOMException('Only string keys are supported here.', 'DataError');
@@ -39,7 +39,9 @@ function stringKey(key: IDBValidKey): string {
  * IdbReconciliationVaultStore and storedHistoryChains call, plus deleteDatabase and databases() for the browser
  * self-check's temporary probe database, nothing more.
  */
-export function memoryIndexedDb(): IDBFactory {
+export function memoryIndexedDb(options: { readonly schedule?: (run: () => void) => void } = {}): IDBFactory {
+  // Long seeded fuzz suites pass a faster scheduler (setImmediate); the default keeps one timer task per step.
+  const later = options.schedule ?? defaultLater;
   const databases = new Map<string, Database>();
 
   const transaction = (db: Database, scope: string | readonly string[], mode: IDBTransactionMode = 'readonly'): Transaction => {

@@ -11,7 +11,7 @@ import { clearSession } from '../lib/session';
 import { DEFAULT_SETTINGS, SETTINGS_KEY } from '../lib/settings';
 import * as sweepLib from '../lib/sweep';
 import { SWEEP_JOURNAL_KEY } from '../lib/sweepAttemptJournal';
-import { beginSweepAttempt, getSweepAttempt, resetSweepAttemptsForTests, useApp } from '../state';
+import { beginSweepAttempt, getSweepAttempt, refreshSweepAttemptsForTests, resetSweepAttemptsForTests, useApp } from '../state';
 import { generateWaivedSession } from '../test/keys';
 import { backedManifest, withManifestChain } from '../test/manifestChain';
 import { makeServices, renderWith } from '../test/render';
@@ -43,12 +43,15 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
-beforeEach(() => {
+beforeEach(async () => {
+  // Drain a refresh the previous test left in flight, so it cannot write the mirror after storage is cleared.
+  await refreshSweepAttemptsForTests();
   clearSession();
   localStorage.clear();
   localStorage.clear();
   history.replaceState(null, '', '/');
   resetSweepAttemptsForTests();
+  await refreshSweepAttemptsForTests();
   setKeyVaultStoreForTests(new MemoryKeyVaultStore());
   generateWaivedSession();
   localStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...DEFAULT_SETTINGS, rpcUrls: { [String(CHAIN)]: 'https://rpc.test/' } }));
@@ -82,7 +85,7 @@ describe('Sweep presentation revocation and retained outcomes', () => {
   it.each(['manual', 'idle', 'session replacement'] as const)('clears selection and draft credentials on %s while retaining an unresolved sweep', async (change) => {
     // Only the presence of an encrypted record is needed to render this draft field; no authorization is requested.
     vi.spyOn(keyVault, 'readEncryptedVault').mockResolvedValue('opaque encrypted vault record');
-    const original = beginSweepAttempt({ chainId: CHAIN, owner: OWNER, nonce: 7, expectedHash: HASH, status: 'unknown-after-handoff' });
+    const original = await beginSweepAttempt({ chainId: CHAIN, owner: OWNER, nonce: 7, expectedHash: HASH, status: 'unknown-after-handoff' });
     const journal = localStorage.getItem(SWEEP_JOURNAL_KEY);
     const direct = vi.spyOn(sweepLib, 'directSweep');
     const m = mount();
@@ -143,15 +146,16 @@ describe('Sweep presentation revocation and retained outcomes', () => {
       chainId: CHAIN, owner: OWNER, nonce: 7, destination: DESTINATION, asset: TOKEN,
       amount: 5_000_000n, expectedHash: HASH, status: 'unknown-after-handoff',
     };
-    const direct = vi.spyOn(sweepLib, 'directSweep').mockImplementation((input) => {
-      input.onBeforeHandoff?.(attempted);
+    const direct = vi.spyOn(sweepLib, 'directSweep').mockImplementation(async (input) => {
+      await input.onBeforeHandoff?.(attempted);
       return result.promise;
     });
     const m = mount();
     await ready();
     fireEvent.click(screen.getByRole('button', { name: DIRECT }));
     await waitFor(() => { expect(direct).toHaveBeenCalledOnce(); });
-    expect(getSweepAttempt(CHAIN, OWNER)).toMatchObject({ expectedHash: HASH, status: 'unknown-after-handoff' });
+    // The lock is committed asynchronously (durable journal) before the handoff continues.
+    await waitFor(() => { expect(getSweepAttempt(CHAIN, OWNER)).toMatchObject({ expectedHash: HASH, status: 'unknown-after-handoff' }); });
     const readCalls = m.request.mock.calls.length;
     act(() => { notifyAppLock('manual'); });
     await act(async () => {
@@ -164,7 +168,8 @@ describe('Sweep presentation revocation and retained outcomes', () => {
     expect(document.body.textContent).not.toContain(HASH);
     expect(screen.queryByText('Sweep broadcast.')).toBeNull();
     expect(screen.queryByText(/Synthetic response ended/)).toBeNull();
-    expect(getSweepAttempt(CHAIN, OWNER)).toMatchObject({ expectedHash: HASH, nonce: 7, status });
+    // The outcome is recorded by an awaited compare-and-swap on the durable journal after the result settles.
+    await waitFor(() => { expect(getSweepAttempt(CHAIN, OWNER)).toMatchObject({ expectedHash: HASH, nonce: 7, status }); });
     expect(localStorage.getItem(SWEEP_JOURNAL_KEY)).toContain(HASH);
     expect(localStorage.getItem(SWEEP_JOURNAL_KEY)).toContain(status);
     expect(m.request).toHaveBeenCalledTimes(readCalls);
