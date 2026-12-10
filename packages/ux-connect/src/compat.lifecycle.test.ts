@@ -139,5 +139,31 @@ describe('PendingRef proposal resolution lifecycle (SMART-2 / SMART-3)', () => {
     const rollbackTimeout = advancePendingWait(eoa.value, { receipt: 'none' }, 500);
     expect(rollbackTimeout.ok && rollbackTimeout.value.status).toBe('timed-out');
     expect(advancePendingWait(eoa.value, { receipt: 'success' }, NaN).ok).toBe(false);
+    expect(createPendingWait(null as unknown as Parameters<typeof createPendingWait>[0]).ok).toBe(false);
+    expect(
+      createPendingWait({
+        kind: 'txHash',
+        hash: TX_HASH_A,
+        policy: { timeoutMs: -1, intervalMs: 1000, label: 'confirming', cancellable: true },
+        createdAtMs: 0,
+      }).ok,
+    ).toBe(false);
+    expect(
+      createPendingWait({
+        kind: 'txHash',
+        hash: TX_HASH_A,
+        policy: { timeoutMs: null, intervalMs: 0, label: 'awaiting-signers', cancellable: true },
+        createdAtMs: 0,
+      }).ok,
+    ).toBe(false);
+    expect(
+      createPendingWait({
+        kind: 'txHash',
+        hash: TX_HASH_A,
+        policy: { timeoutMs: null, intervalMs: 1000, label: 'bad' as 'confirming', cancellable: true },
+        createdAtMs: 0,
+      }).ok,
+    ).toBe(false);
+    expect(advancePendingWait(eoa.value, { receipt: 'bad' as 'none' }, 2_000).ok).toBe(false);
   });
 });

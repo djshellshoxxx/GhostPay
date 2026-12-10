@@ -6,7 +6,13 @@ import {
   pollPolicy,
   validateMatrix,
 } from './compat.js';
-import { formatUnits } from './hex.js';
+import {
+  formatUnits,
+  parseSafePositiveChainId,
+  parseStrictUint256,
+  sanitizeDisplayText,
+  validateObjectGraph,
+} from './hex.js';
 import {
   advance,
   classifyHwError,
@@ -106,6 +112,36 @@ describe('hex hardening regressions', () => {
   it('formatUnits rejects non-bigint value at runtime with TypeError', () => {
     expect(() => formatUnits('100' as unknown as bigint, 6)).toThrow(TypeError);
     expect(() => formatUnits(100 as unknown as bigint, 6)).toThrow(TypeError);
+  });
+
+  it('sanitizeDisplayText, parseSafePositiveChainId, parseStrictUint256, and validateObjectGraph handle all boundaries', () => {
+    expect(sanitizeDisplayText(123)).toBe('');
+    expect(sanitizeDisplayText('abc\ndef', -5)).toBe('abc def');
+    expect(parseSafePositiveChainId('1')).toBe(1);
+    expect(parseSafePositiveChainId('9007199254740993')).toBeNull();
+    expect(parseSafePositiveChainId('0x0')).toBeNull();
+    expect(parseSafePositiveChainId('0x1fffffffffffff')).toBe(Number.MAX_SAFE_INTEGER);
+    expect(parseSafePositiveChainId('0x20000000000000')).toBeNull();
+    expect(parseSafePositiveChainId({})).toBeNull();
+
+    expect(parseStrictUint256(0n)).toBe(0n);
+    expect(parseStrictUint256(-1n)).toBeNull();
+    expect(parseStrictUint256(42)).toBe(42n);
+    expect(parseStrictUint256(1.5)).toBeNull();
+    expect(parseStrictUint256('0x10')).toBe(16n);
+    expect(parseStrictUint256('9'.repeat(78))).toBeNull();
+    expect(parseStrictUint256('bad')).toBeNull();
+    expect(parseStrictUint256(null)).toBeNull();
+
+    // Depth, node count, array, custom class prototype, null-prototype objects.
+    let deep: Record<string, unknown> = { leaf: 1 };
+    for (let i = 0; i < 20; i++) deep = { next: deep };
+    expect(validateObjectGraph(deep, 16, 2048)).toBe(false);
+    expect(validateObjectGraph({ a: [1, 2, 3] }, 16, 2)).toBe(false);
+    expect(validateObjectGraph({ d: new Date() }, 16, 2048)).toBe(false);
+    const nullProto = Object.create(null) as Record<string, unknown>;
+    nullProto['ok'] = [1, 2];
+    expect(validateObjectGraph(nullProto, 16, 2048)).toBe(true);
   });
 });
 

@@ -134,9 +134,9 @@ export function validateObjectGraph(root: unknown, maxDepth = 16, maxNodes = 204
 
   function walk(node: unknown, depth: number): boolean {
     if (depth > maxDepth) return false;
-    if (typeof node !== 'object' || node === null) return true;
     nodes += 1;
     if (nodes > maxNodes) return false;
+    if (typeof node !== 'object' || node === null) return true;
     if (ancestors.has(node)) return false;
     ancestors.add(node);
     try {

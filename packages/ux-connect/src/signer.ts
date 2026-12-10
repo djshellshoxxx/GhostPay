@@ -34,6 +34,19 @@ import {
   type TypedDataSignRequest,
 } from './hwsigner.js';
 
+/** Error subclass carrying a structured {@link HwError} taxonomy payload. */
+export class HwSignerError extends Error implements HwError {
+  readonly code: HwError['code'];
+  readonly retryable: boolean;
+
+  constructor(detail: HwError) {
+    super(detail.message);
+    this.name = 'HwSignerError';
+    this.code = detail.code;
+    this.retryable = detail.retryable;
+  }
+}
+
 /** Signer with explicit lifecycle revocation and zeroization. */
 export interface ManagedSigner extends Signer {
   isDestroyed(): boolean;
@@ -76,7 +89,7 @@ export function createInMemorySigner(opts: InMemorySignerOptions): Result<Manage
     req: TReq,
     fn: (r: TReq, key: Uint8Array) => Promise<string> | string,
   ): Promise<string> {
-    if (destroyed) throw hwError('device-disconnected');
+    if (destroyed) throw new HwSignerError(hwError('device-disconnected'));
     const ephemeral = new Uint8Array(secret);
     let rawSig: unknown;
     try {
@@ -84,24 +97,24 @@ export function createInMemorySigner(opts: InMemorySignerOptions): Result<Manage
     } finally {
       ephemeral.fill(0);
     }
-    if (destroyed) throw hwError('device-disconnected');
+    if (destroyed) throw new HwSignerError(hwError('device-disconnected'));
     const checked = validateSignature(rawSig);
-    if (!checked.ok) throw hwError('malformed-signature');
+    if (!checked.ok) throw new HwSignerError(hwError('malformed-signature'));
     return checked.value;
   }
 
   const signer: ManagedSigner = Object.freeze({
     address,
     async signTransaction(req: TxSignRequest): Promise<string> {
-      if (destroyed) throw hwError('device-disconnected');
+      if (destroyed) throw new HwSignerError(hwError('device-disconnected'));
       const v = validateTxRequest(req);
-      if (!v.ok) throw hwError('unknown');
+      if (!v.ok) throw new HwSignerError(hwError('unknown'));
       return runWithSecret(v.value, signTxFn);
     },
     async signTypedData(req: TypedDataSignRequest): Promise<string> {
-      if (destroyed) throw hwError('device-disconnected');
+      if (destroyed) throw new HwSignerError(hwError('device-disconnected'));
       const v = parseTypedData(req);
-      if (!v.ok) throw hwError('unknown');
+      if (!v.ok) throw new HwSignerError(hwError('unknown'));
       return runWithSecret(req, signTdFn);
     },
     isDestroyed(): boolean {

@@ -119,16 +119,18 @@ describe('createInMemorySigner (HWSIG-1 / HWSIG-2)', () => {
 describe('createGuardedSigner (HWSIG-4 / T-2)', () => {
   it('builds and validates display BEFORE calling signer, and signs on approval', async () => {
     const order: string[] = [];
+    const signTxMock = vi.fn(() => {
+      order.push('signTransaction');
+      return Promise.resolve(SIG);
+    });
+    const signTdMock = vi.fn(() => {
+      order.push('signTypedData');
+      return Promise.resolve(SIG);
+    });
     const inner: Signer = {
       address: ADDR_A,
-      signTransaction: vi.fn(async () => {
-        order.push('signTransaction');
-        return SIG;
-      }),
-      signTypedData: vi.fn(async () => {
-        order.push('signTypedData');
-        return SIG;
-      }),
+      signTransaction: signTxMock,
+      signTypedData: signTdMock,
     };
     let now = 10_000;
     const created = createGuardedSigner({
@@ -155,12 +157,12 @@ describe('createGuardedSigner (HWSIG-4 / T-2)', () => {
     now += 1000;
     const r2 = await created.value.sign(typed());
     expect(r2.ok).toBe(true);
-    expect(inner.signTypedData).toHaveBeenCalledTimes(1);
+    expect(signTdMock).toHaveBeenCalledTimes(1);
   });
 
   it('refuses signing without calling underlying signer when review declines or blind signing is unacknowledged', async () => {
-    const signTransaction = vi.fn(async () => SIG);
-    const inner: Signer = { address: ADDR_A, signTransaction, signTypedData: vi.fn(async () => SIG) };
+    const signTransaction = vi.fn(() => Promise.resolve(SIG));
+    const inner: Signer = { address: ADDR_A, signTransaction, signTypedData: vi.fn(() => Promise.resolve(SIG)) };
 
     const declined = createGuardedSigner({
       signer: inner,
@@ -208,7 +210,7 @@ describe('createGuardedSigner (HWSIG-4 / T-2)', () => {
         resolveLate = r;
         markEntered();
       }),
-      signTypedData: async () => { throw { code: 4001, message: 'User rejected on Ledger' }; },
+      signTypedData: () => Promise.reject(Object.assign(new Error('User rejected on Ledger'), { code: 4001 })),
     };
 
     const created = createGuardedSigner({
@@ -242,11 +244,11 @@ describe('createGuardedSigner (HWSIG-4 / T-2)', () => {
     // Clock advances past deadline during signing -> expired + lateSignatureDiscarded.
     const slow: Signer = {
       address: ADDR_A,
-      signTransaction: async () => {
+      signTransaction: () => {
         now += 20_000;
-        return SIG;
+        return Promise.resolve(SIG);
       },
-      signTypedData: async () => SIG,
+      signTypedData: () => Promise.resolve(SIG),
     };
     const slowGuarded = createGuardedSigner({
       signer: slow,
@@ -264,7 +266,7 @@ describe('createGuardedSigner (HWSIG-4 / T-2)', () => {
 
     // Wrong recovered account -> rejected with wrong-account.
     const wrongAcct = createGuardedSigner({
-      signer: { address: ADDR_A, signTransaction: async () => SIG, signTypedData: async () => SIG },
+      signer: { address: ADDR_A, signTransaction: () => Promise.resolve(SIG), signTypedData: () => Promise.resolve(SIG) },
       nowMs: () => now,
       review: () => ({ approved: true }),
       recoverAddress: () => ADDR_B,
@@ -276,9 +278,211 @@ describe('createGuardedSigner (HWSIG-4 / T-2)', () => {
 
     // Destroyed guarded signer fails closed.
     created.value.destroy();
+    created.value.destroy(); // idempotent
     expect(created.value.isDestroyed()).toBe(true);
     const afterDestroy = await created.value.sign(tx());
     expect(afterDestroy.ok).toBe(false);
     if (!afterDestroy.ok) expect(afterDestroy.error.code).toBe('device-disconnected');
+  });
+
+  it('validates factory options, handles review errors/expiry/destroy/abort, recoverAddress throw, and full InMemorySigner integration', async () => {
+    const validInner: Signer = {
+      address: ADDR_A,
+      signTransaction: () => Promise.resolve(SIG),
+      signTypedData: () => Promise.resolve(SIG),
+    };
+    expect(createGuardedSigner(null as unknown as Parameters<typeof createGuardedSigner>[0]).ok).toBe(false);
+    expect(
+      createGuardedSigner({ signer: { address: 'bad' } as unknown as Signer, review: () => ({ approved: true }), nowMs: () => 1 }).ok,
+    ).toBe(false);
+    expect(
+      createGuardedSigner({ signer: validInner, review: null as unknown as () => { approved: true }, nowMs: () => 1 }).ok,
+    ).toBe(false);
+    expect(
+      createGuardedSigner({ signer: validInner, review: () => ({ approved: true }), nowMs: null as unknown as () => number }).ok,
+    ).toBe(false);
+    expect(
+      createGuardedSigner({ signer: validInner, review: () => ({ approved: true }), nowMs: () => 1, timeoutMs: 1 }).ok,
+    ).toBe(false);
+    expect(
+      createGuardedSigner({
+        signer: validInner,
+        review: () => ({ approved: true }),
+        nowMs: () => 1,
+        nextId: 'bad' as unknown as () => string,
+      }).ok,
+    ).toBe(false);
+    expect(
+      createGuardedSigner({
+        signer: validInner,
+        review: () => ({ approved: true }),
+        nowMs: () => 1,
+        recoverAddress: 'bad' as unknown as () => string,
+      }).ok,
+    ).toBe(false);
+
+    // createInMemorySigner bad options & error inside callback still wipes ephemeral key.
+    expect(createInMemorySigner(null as unknown as Parameters<typeof createInMemorySigner>[0]).ok).toBe(false);
+    expect(
+      createInMemorySigner({
+        address: ADDR_A,
+        privateKey: new Uint8Array(32).fill(9),
+        signTransactionWithKey: null as unknown as () => string,
+        signTypedDataWithKey: () => SIG,
+      }).ok,
+    ).toBe(false);
+    const leakedKeys: Uint8Array[] = [];
+    const throwingMem = createInMemorySigner({
+      address: ADDR_A,
+      privateKey: new Uint8Array(32).fill(9),
+      signTransactionWithKey: (_r, k) => {
+        leakedKeys.push(k);
+        throw new Error('boom');
+      },
+      signTypedDataWithKey: () => SIG,
+    });
+    if (!throwingMem.ok) throw new Error(throwingMem.error);
+    await expect(throwingMem.value.signTransaction(tx())).rejects.toThrow('boom');
+    expect(leakedKeys[0]?.every((b) => b === 0)).toBe(true);
+    await expect(throwingMem.value.signTypedData(typed({ domain: { chainId: 999 } }))).rejects.toMatchObject({
+      code: 'unknown',
+    });
+    throwingMem.value.destroy();
+    throwingMem.value.destroy(); // idempotent
+
+    // Destroy mid-async signing in createInMemorySigner fails closed.
+    let resolveAsyncSign!: (v: string) => void;
+    const asyncMem = createInMemorySigner({
+      address: ADDR_A,
+      privateKey: new Uint8Array(32).fill(5),
+      signTransactionWithKey: () => new Promise<string>((r) => { resolveAsyncSign = r; }),
+      signTypedDataWithKey: () => SIG,
+    });
+    if (!asyncMem.ok) throw new Error(asyncMem.error);
+    const pendingMem = asyncMem.value.signTransaction(tx());
+    asyncMem.value.destroy();
+    resolveAsyncSign(SIG);
+    await expect(pendingMem).rejects.toMatchObject({ code: 'device-disconnected' });
+
+    // Guarded signer: pre-aborted signal, invalid request, throwing clock, review throw, review timeout, destroy during review/sign, recoverAddress throw.
+    let clk = 10_000;
+    const guarded = createGuardedSigner({
+      signer: validInner,
+      nowMs: () => clk,
+      timeoutMs: 10_000,
+      nextId: () => 'custom-1',
+      review: () => ({ approved: true }),
+    });
+    if (!guarded.ok) throw new Error(guarded.error);
+    const preAborted = new AbortController();
+    preAborted.abort();
+    expect((await guarded.value.sign(tx(), { signal: preAborted.signal })).ok).toBe(false);
+    expect((await guarded.value.sign(tx({ chainId: 0 }))).ok).toBe(false);
+
+    const throwingClock = createGuardedSigner({
+      signer: validInner,
+      nowMs: () => { throw new Error('clock broken'); },
+      review: () => ({ approved: true }),
+    });
+    if (!throwingClock.ok) throw new Error(throwingClock.error);
+    expect((await throwingClock.value.sign(tx())).ok).toBe(false);
+
+    const reviewThrows = createGuardedSigner({
+      signer: validInner,
+      nowMs: () => clk,
+      review: () => Promise.reject(new Error('device is locked')),
+    });
+    if (!reviewThrows.ok) throw new Error(reviewThrows.error);
+    const rt = await reviewThrows.value.sign(tx());
+    expect(rt.ok).toBe(false);
+    if (!rt.ok) expect(rt.error.code).toBe('device-locked');
+
+    const reviewExpires = createGuardedSigner({
+      signer: validInner,
+      nowMs: () => clk,
+      timeoutMs: 10_000,
+      review: () => {
+        clk += 15_000;
+        return { approved: true };
+      },
+    });
+    if (!reviewExpires.ok) throw new Error(reviewExpires.error);
+    const re = await reviewExpires.value.sign(tx());
+    expect(re.ok).toBe(false);
+    if (!re.ok) expect(re.error.code).toBe('timeout');
+
+    // Abort and destroy during async review.
+    let resolveRev!: (d: { approved: true }) => void;
+    const asyncRevGuarded = createGuardedSigner({
+      signer: validInner,
+      nowMs: () => clk,
+      review: () => new Promise((r) => { resolveRev = r; }),
+    });
+    if (!asyncRevGuarded.ok) throw new Error(asyncRevGuarded.error);
+    const acRev = new AbortController();
+    const pRevAbort = asyncRevGuarded.value.sign(tx(), { signal: acRev.signal });
+    acRev.abort();
+    expect((await pRevAbort).ok).toBe(false);
+    resolveRev({ approved: true });
+
+    const pRevDestroy = asyncRevGuarded.value.sign(tx());
+    asyncRevGuarded.value.destroy();
+    const rd = await pRevDestroy;
+    expect(rd.ok).toBe(false);
+    if (!rd.ok) expect(rd.error.code).toBe('device-disconnected');
+
+    // Destroy during async sign.
+    let resolveSign!: (s: string) => void;
+    let enteredSign!: () => void;
+    const onEntered = new Promise<void>((r) => { enteredSign = r; });
+    const destroyMidSign = createGuardedSigner({
+      signer: {
+        address: ADDR_A,
+        signTransaction: () => new Promise<string>((r) => { resolveSign = r; enteredSign(); }),
+        signTypedData: () => Promise.resolve(SIG),
+      },
+      nowMs: () => clk,
+      review: () => ({ approved: true }),
+    });
+    if (!destroyMidSign.ok) throw new Error(destroyMidSign.error);
+    const pSignDestroy = destroyMidSign.value.sign(tx());
+    await onEntered;
+    destroyMidSign.value.destroy();
+    const sd = await pSignDestroy;
+    expect(sd.ok).toBe(false);
+    if (!sd.ok) expect(sd.error.code).toBe('device-disconnected');
+    resolveSign(SIG);
+
+    // recoverAddress throwing fails closed with wrong-account.
+    const recThrows = createGuardedSigner({
+      signer: validInner,
+      nowMs: () => clk,
+      review: () => ({ approved: true }),
+      recoverAddress: () => { throw new Error('ecrecover failed'); },
+    });
+    if (!recThrows.ok) throw new Error(recThrows.error);
+    const recRes = await recThrows.value.sign(tx());
+    expect(recRes.ok).toBe(false);
+    if (!recRes.ok) expect(recRes.error.code).toBe('wrong-account');
+
+    // End-to-end integration: createInMemorySigner -> createGuardedSigner.
+    const mem = createInMemorySigner({
+      address: ADDR_A,
+      privateKey: new Uint8Array(32).fill(0xab),
+      signTransactionWithKey: () => SIG,
+      signTypedDataWithKey: () => SIG,
+    });
+    if (!mem.ok) throw new Error(mem.error);
+    const e2e = createGuardedSigner({
+      signer: mem.value,
+      nowMs: () => clk,
+      review: (d) => ({ approved: d.lines.some((l) => l.value === ADDR_B) }),
+      recoverAddress: () => ADDR_A,
+    });
+    if (!e2e.ok) throw new Error(e2e.error);
+    const okRes = await e2e.value.sign(tx(), { displayOpts: { nativeSymbol: 'ETH' } });
+    expect(okRes.ok).toBe(true);
+    mem.value.destroy();
+    e2e.value.destroy();
   });
 });
