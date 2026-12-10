@@ -31,6 +31,10 @@ export function summarizeInvoicePayments(
   return createInvoicePaymentSummarizer(records, scope)(invoice);
 }
 
+function isArrayValue(value: unknown): boolean {
+  return Array.isArray(value);
+}
+
 /** Validate/index a scope once, so rendering many registrations does not repeatedly scan the whole vault. */
 export function createInvoicePaymentSummarizer(
   records: readonly VaultRecord[],
@@ -41,12 +45,15 @@ export function createInvoicePaymentSummarizer(
   let chainId: number;
   try {
     if (
+      typeof scope !== 'object' || scope === null || !isArrayValue(records) ||
       !/^[0-9a-f]{64}$/.test(scope.sellerKeyId) || !Number.isSafeInteger(scope.chainId) || scope.chainId <= 0 ||
       records.length > MAX_RECONCILIATION_RECORDS
     ) return unavailable;
     chainId = scope.chainId;
     const seen = new Map<string, string>();
-    for (const value of records) {
+    for (const raw of records) {
+      if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return unavailable;
+      const value = { ...raw };
       if (
         value.sellerKeyId !== scope.sellerKeyId || value.chainId !== chainId ||
         value.provenance !== 'live-scan' || value.evidenceStatus !== 'verified-at-scan'

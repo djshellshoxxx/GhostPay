@@ -20,6 +20,7 @@ const DEC = /^(0|[1-9][0-9]*)(?:\.([0-9]+))?$/;
 export function parseDecimal(s: string, maxScale: number, max: bigint): Decimal {
   // Match the 0–77 atomic precision domain enforced by toAtomic and formatAtomic.
   if (!Number.isInteger(maxScale) || maxScale < 0 || maxScale > 77) return fail('INVALID_AMOUNT');
+  if (typeof max !== 'bigint' || max <= 0n) return fail('INVALID_AMOUNT');
   if (typeof s !== 'string' || s.length > 100) return fail('INVALID_AMOUNT');
   const m = DEC.exec(s);
   if (!m) return fail('INVALID_AMOUNT');
@@ -35,8 +36,14 @@ export function parseDecimal(s: string, maxScale: number, max: bigint): Decimal 
 /** Converts a {@link Decimal} to integer atomic units; rejects values needing more than `decimals` places. */
 export function toAtomic(d: Decimal, decimals: number): bigint {
   if (!Number.isInteger(decimals) || decimals < 0 || decimals > 77) return fail('INVALID_AMOUNT');
-  if (d.scale > decimals) return fail('INVALID_AMOUNT');
-  return d.mantissa * 10n ** BigInt(decimals - d.scale);
+  if (typeof d !== 'object' || d === null) return fail('INVALID_AMOUNT');
+  const mantissa = d.mantissa;
+  const scale = d.scale;
+  if (typeof mantissa !== 'bigint' || mantissa <= 0n || !Number.isInteger(scale) || scale < 0 || scale > 77) {
+    return fail('INVALID_AMOUNT');
+  }
+  if (scale > decimals) return fail('INVALID_AMOUNT');
+  return mantissa * 10n ** BigInt(decimals - scale);
 }
 
 /** Formats a non-negative integer of atomic units as a canonical decimal string. */
