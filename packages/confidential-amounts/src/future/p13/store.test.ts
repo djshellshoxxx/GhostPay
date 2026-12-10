@@ -391,11 +391,10 @@ describe('backup export and recovery', () => {
   });
 });
 
-
 describe('record cap with a database-wide count', () => {
   it('avoids reading every key on ordinary inserts and checks the exact namespace at the boundary', async () => {
     const { kv, sealer } = await setup();
-    const keys = vi.fn(kv.keys);
+    const keys = vi.fn((prefix: string) => kv.keys(prefix));
     const store = new ConfidentialRecordStore({ ...kv, keys, totalKeys: () => Promise.resolve(kv.raw.size) }, sealer, NS, { maxRecords: 2 });
     await store.create(record());
     expect(keys).not.toHaveBeenCalled();

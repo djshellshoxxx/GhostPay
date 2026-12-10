@@ -235,7 +235,10 @@ describe('P13-07 qualification composition: construction', () => {
     let fetches = 0;
     const deps = {
       authority: authority(), port: p.make,
-      fetch: async () => { fetches++; throw new Error('key host unavailable'); },
+      fetch: () => {
+        fetches++;
+        return Promise.reject(new Error('key host unavailable'));
+      },
     };
     const c = await createQualificationComposition(recovery, deps);
     expect(c.capabilities.encrypt).toBe('refused');

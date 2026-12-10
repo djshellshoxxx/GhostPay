@@ -1,0 +1,31 @@
+{
+  "requested": true,
+  "status": "passed",
+  "browserVersion": "156.0.8078.4",
+  "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.8078.4 Safari/537.36",
+  "crossOriginIsolated": false,
+  "wasmVerified": true,
+  "wasmSha256": "dd349c2e34834527890a80e1b70bf5ee57a02aabb7f65e32a1bca654db9201ec",
+  "wasmFetchVerifyInitMs": 108,
+  "encryptProveU64Ms": 10816,
+  "provenListBytes": 18794,
+  "nodeVerifiedAndDecrypted": true,
+  "nodeTamperedBrowserProofRefused": true,
+  "browserNegativeTruncatedRefused": true,
+  "jsHeapUsedMB": 3.2,
+  "egressLoopbackOnly": true,
+  "egressBlockedCount": 0,
+  "egressOrigins": [
+    "http://127.0.0.1:<ephemeral>"
+  ],
+  "servedPaths": [
+    "/",
+    "/crs.bin",
+    "/meta.bin",
+    "/pk.bin",
+    "/startWorkers.js",
+    "/tfhe.js",
+    "/tfhe_bg.wasm"
+  ],
+  "reason": null
+}

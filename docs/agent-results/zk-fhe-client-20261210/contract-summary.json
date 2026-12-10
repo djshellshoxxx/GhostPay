@@ -1,0 +1,171 @@
+{
+  "referenceTree": "8e9c8e019c5576d7a6e7c34ddd4aadc3a427d448",
+  "donorMatrixHead": "439803c81de9062e7143798e4da6df94fea393c2",
+  "solc": {
+    "version": "0.8.28+commit.7893614a",
+    "sha256": "9a0fb7e0db2c0641dbae1c5cc645dc686820c83af516226abb1c0a2f76636f25",
+    "releaseManifest": "https://binaries.soliditylang.org/linux-amd64/list.json"
+  },
+  "forgeVersion": "1.7.1",
+  "hardhatVersion": "2.29.2",
+  "testExecution": "single CPU, filtered tests; local synthetic contracts only",
+  "pool": {
+    "passingPerSuite": {
+      "zk-real": 2,
+      "zk-contract": 14,
+      "zk-native": 2,
+      "zk-pool-fuzz": 2,
+      "zk-vector": 4,
+      "zk-registry": 3,
+      "zk-permit": 4,
+      "zk-tree": 5,
+      "zk-invariants-retry": 3
+    },
+    "fuzzRunsPerProperty": 256,
+    "fuzzPropertyCount": 4,
+    "invariants": {
+      "properties": [
+        "nullifierSet",
+        "valueConservation",
+        "rootHistory"
+      ],
+      "runsPerProperty": 32,
+      "callsPerProperty": 800,
+      "seed": "0x0539",
+      "reverts": 0,
+      "selectors": [
+        "deposit",
+        "depositMany",
+        "withdraw",
+        "ragequit",
+        "warp"
+      ]
+    },
+    "positiveOnlyFixture": {
+      "checked": "positive assertions for real withdrawal and depositor recovery",
+      "insideTestGas": {
+        "withdrawWithAsp": 445413,
+        "ragequit": 251322
+      }
+    },
+    "devCeremony": true
+  },
+  "ct1": {
+    "compiledFiles": 37,
+    "abi": {
+      "GhostPayConfidentialRouter": {
+        "entries": 32,
+        "committedAbiSha256": "e68ae5d2644d7860584fff3c081835dbf3f041a40febf691875d66ec55d26ab9"
+      },
+      "GhostPayTestConfidentialToken": {
+        "entries": 53,
+        "committedAbiSha256": "d821f3e827434f83fc5df4453dc983ce084f4afc5bb48ed539ea5b86f6978baa"
+      },
+      "MockERC20": {
+        "entries": 20,
+        "committedAbiSha256": "61e92eeb2bc1a54241d1356deee59417e2b17a58a696632e62571efa9cdeec61"
+      }
+    },
+    "passingHardhatBatches": {
+      "ct-inv-retry-1337": 1,
+      "ct-router": 16,
+      "ct-inv-944": 1,
+      "ct-fuzz-small-18101": 1,
+      "ct-fuzz-small-18103": 1,
+      "ct-fuzz-1337": 1,
+      "ct-fuzz-small-18108": 1,
+      "ct-fuzz-small-18105": 1,
+      "ct-chain-guard": 9,
+      "ct-fresh-generator": 1,
+      "ct-fuzz-small-18102": 1,
+      "ct-gas": 1,
+      "ct-fuzz-small-18104": 1,
+      "ct-fuzz-small-18106": 1,
+      "ct-fuzz-small-18107": 1,
+      "ct-boundaries": 1
+    },
+    "randomPaymentSeedsAndCounts": {
+      "18101": 10,
+      "18103": 10,
+      "1337": 25,
+      "18108": 5,
+      "18105": 10,
+      "18102": 10,
+      "18104": 10,
+      "18106": 10,
+      "18107": 10
+    },
+    "totalRandomPayments": 100,
+    "boundaryGrossAmounts": 11,
+    "freshFixture": {
+      "chainId": 31337,
+      "routerTokenPairs": 2,
+      "transactions": 7,
+      "logs": 244,
+      "mockSigners": 1,
+      "threshold": 1,
+      "digest": "8f58902a0838f069e378cea7b2490b1be271dbfcc9b7c9411bc753478d8efff9",
+      "payerSellerVerdicts": 14,
+      "deliveredTransactions": 6,
+      "zeroDeliveryTransactions": 1
+    },
+    "earlierResourceFailures": "Combined 100-payment process and some individual batches ended with SIGKILL; only clean successful runs count."
+  },
+  "committedFileSha256": {
+    "packages/pool-contracts/test/fixtures/proofs/pool-e2e.json": "533ab309e912823e6d176611f1e1b99bbbd3ef949a6344e202a62496dae0bb7c",
+    "packages/pool-circuits/verifiers/WithdrawVerifier.sol": "52aca71b04bfa3867ab708d5841099dab0ab780d1a17a463e3995e0af7582315",
+    "packages/pool-circuits/verifiers/RagequitVerifier.sol": "531984c9f884db28fd5af71b90c446ed74fb578ea3ed0cd7cee8ec7bc0ebb1b8",
+    "test-vectors/shielded-pool.json": "91d7273600e16332a697e95ac8c383571e9ad5c42a5d593372533dab22d57e21",
+    "packages/confidential-amounts/src/future/p13/settlement/fixtures/ct1-mock-v1.json": "2d291edc14475fda5cdf01fc05d99fe6e481552a7117fa86f9c45ed91ddc284f",
+    "packages/confidential-contracts/contracts/GhostPayConfidentialRouter.sol": "d95e13066550c17ab5ccc9ecf958b6143d1bc7b9118f92cd4f4155cdf2b71610",
+    "packages/confidential-contracts/contracts/GhostPayTestConfidentialToken.sol": "b3ca61d91f1f373bf2b0b174f9c63efe1f1f17f6c6db167caf0d98ab1c3e2171"
+  },
+  "scratchHarnessSha256": {
+    "RealProof.t.sol": "3c430307884dab96bdc62bac9145bf7127fca20d35feb6a7edeab7d8b8cc8879",
+    "GhostPayShieldedPool.invariant.t.sol": "5bb3e0eec3b24f9e6d37547f4801901f5297416c61c31c2d35299126ad7e0a45"
+  },
+  "logsSha256": {
+    "ct-boundaries.log": "e291ce82570029ed8c9cb7a8f4bb35f5ab2989e179b4cb6e385af730bdb163ea",
+    "ct-chain-guard.log": "a14d0dc773127aa4db8cc491ea42b51cf52fac2dfa01a50306d792ec74443c65",
+    "ct-compile.log": "704a59055ddee842321439912dc55360aba0431d95bb1e766e9980b177d2efce",
+    "ct-corpus-status.log": "fec9cd290f66d63a6f7ba4c07499adf3e2c5258e17eed68fd6ec05db79330c90",
+    "ct-extra-status.log": "000523b4b2dccfe4b02640bb83f45466a1b3f634189ecb3cc6c5059df3012943",
+    "ct-fresh-client.log": "40908071c8a7a717d9177d5f383ad3afb6378f4c709fb8a2de4ae6d2fe46bc8d",
+    "ct-fresh-generator.log": "7353051e419d67cfc4f30049338c0528d7aafd8ee879a50b9e0cf0654e426f81",
+    "ct-fuzz-1337.log": "72ecdee06c2a378e8d7cb4bab278edcc21f8c48724195028bc7f8349ba5d49ea",
+    "ct-fuzz-2026.log": "1ae7a45e68c882cae67daffd217b8379825b7771bb8e5cd61c211f8e70cf1940",
+    "ct-fuzz-31337.log": "826df03a4f32e2cc03904b34fc7d0879b2fbd90e1793cf40f80dc6c6afd8f2bc",
+    "ct-fuzz-944.log": "e7e983187403f2ecce3cd9781037d3daee95e93720a25dc695686c6b834d277d",
+    "ct-fuzz-retry-2026.log": "1ae7a45e68c882cae67daffd217b8379825b7771bb8e5cd61c211f8e70cf1940",
+    "ct-fuzz-retry-31337.log": "826df03a4f32e2cc03904b34fc7d0879b2fbd90e1793cf40f80dc6c6afd8f2bc",
+    "ct-fuzz-retry-944.log": "e7e983187403f2ecce3cd9781037d3daee95e93720a25dc695686c6b834d277d",
+    "ct-fuzz-small-18101.log": "a45846fd571b88c38f56c56101f21823b0f7de00bad1f3e72366bccae17d4caa",
+    "ct-fuzz-small-18102.log": "f70ef446a004fa2aa1585ae07ff74bbcb561a44671bf426f7405e62267fe4f33",
+    "ct-fuzz-small-18103.log": "4766843e8a80bdc8db2c37537195a9b5ae93028910b70a63ee012572c9670312",
+    "ct-fuzz-small-18104.log": "4c807a2fffbf7f645a5fe39916d5bc33e823164ce7c0bf6d94de96e1d67aca8c",
+    "ct-fuzz-small-18105.log": "5d6bc9eb5dcdcd7369262b2bcda5760753658997f64aef5b536961b901f1fe44",
+    "ct-fuzz-small-18106.log": "5cd7fc318a50e24076f23f3a642198375b88f2e62869c2451ca4bf6dc88eb7e0",
+    "ct-fuzz-small-18107.log": "76d6b40f58b7332112097e6bda7eaee215dede395f57e3faf74082494354eb26",
+    "ct-fuzz-small-18108.log": "99c3949444c59653662799f681303fb7fd66ab64e8e95fe8f20bb8a66076b2ee",
+    "ct-gas.log": "b8034a651496a9ced7894a003b7a292191a8bb31a93c56f4d10782af1bd294bc",
+    "ct-inv-1337.log": "e71bcaf0a98dc0ff8696f58842459b6704176532da0d126f838be28790ccb042",
+    "ct-inv-944.log": "634f2c4919c66d65f4b82a7672fd9406854b2ade6879c075bf77fb86babef33e",
+    "ct-inv-retry-1337.log": "155d34b22f3a5121416658999a77e2c06f064340f5d490178e9de10296d63081",
+    "ct-process.log": "c63967f8f1a1c6a17e2f68162bea4e95e7beb859d3094c8ede2869dde44dbad8",
+    "ct-retry-status.log": "64a3f8f24b5cae93cc40f77d96f940f3ca42baba1a66dcbea57f32ef5878da1f",
+    "ct-router.log": "79a6b42f701152cb79ed8e2e4fdfad566abb5a6624f0ce01b0095aa4726796bb",
+    "ct-run.log": "9a31ce188e6f80dee36d2ec222df9aeb7b7ea5554d0b52352b670c9cc56a1002",
+    "zk-contract.log": "6a4db6678a64de532a5095990a87bf7d7a826d8a052eb84c680c7e943af216a5",
+    "zk-invariants-retry.log": "e7834c590e5e4acddb3450c2590c823cf1027f9c8adcaeef64b11ba30db15f27",
+    "zk-invariants.log": "6c7d6f65b58b2d5dd81c3afae5530f085e7d944c7755dcd2f87a1de67d745bf6",
+    "zk-native.log": "be19278e4f93aa9df83534be49100365c5a5323563595254bee01040769363bd",
+    "zk-permit.log": "e3d043cb20f5ecedf06672f850e7551ecad94c57634ec955e164bf59976c9352",
+    "zk-pool-fuzz.log": "85f9ee99bbf97c1108faa8d22cb8cb72149e1ef93d72c62ceeb2299de9a5adbf",
+    "zk-process.log": "104fc3f16240ab41f5d735d1030c9166d42063d39662320742cb652dd78b4541",
+    "zk-real.log": "3acb9a919333ad4aa7bfd7d00a8757710bd7855992afc85f04f9209017390678",
+    "zk-registry.log": "e0d047e6afbdd555c540bf0cc932bec11799ee73e27bb4f17a6b7463d5abb979",
+    "zk-run.log": "c955502be1eaea5c7b186a38aa91604421eebf2007188c12e25fc370e5c84e50",
+    "zk-tree.log": "f52994a46b554dfae7263e907aa4f2321dd853459201aa1649f9157182f79f8c",
+    "zk-vector.log": "d1667c103bcdb2d7da8b4cdfc22afc98e14826b39e9e586aa10c07e6d351ee20"
+  }
+}
