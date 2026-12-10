@@ -172,9 +172,35 @@ describe('assessInclusion', () => {
     expect(rpc.calls).not.toContain('eth_getBlockByNumber:safe');
   });
 
-  it('reports reorged when the canonical hash at the height differs', async () => {
-    const a = await assessInclusion(fake({ block: (n) => hashAt(n, 'c') }), INC, POLICY);
+  it('reports reorged only when two reads agree on another canonical hash at the height', async () => {
+    const rpc = fake({ block: (n) => hashAt(n, 'c') });
+    const a = await assessInclusion(rpc, INC, POLICY);
     expect(a).toEqual({ status: 'reorged', inclusion: INC, confirmations: 0n, requiredDepth: 10, protocol: 'unavailable', reason: 'reorged' });
+    expect(rpc.calls).toEqual(['getBlock:100', 'getBlock:100']);
+    // One stale read (a lagging backend) is not a reorganization.
+    for (const second of [hashAt(100n), hashAt(100n, 'd'), null]) {
+      await expect(assessInclusion(fake({ block: (n, call) => (call === 0 ? hashAt(n, 'c') : second) }), INC, POLICY))
+        .resolves.toMatchObject({ status: 'unknown', reason: 'changed-during-read' });
+    }
+    await expect(assessInclusion(fake({ block: (n, call) => (call === 0 ? hashAt(n, 'c') : new Error('down')) }), INC, POLICY))
+      .resolves.toMatchObject({ status: 'unknown', reason: 'rpc-error' });
+  });
+
+  it('cross-checks a covering marker above the height against the numbered block at its height', async () => {
+    const rpc = fake({ finalized: tag(150n) });
+    await expect(assessInclusion(rpc, INC, POLICY)).resolves.toMatchObject({ status: 'final', protocol: 'finalized' });
+    expect(rpc.calls).toEqual(['getBlock:100', 'eth_getBlockByNumber:finalized', 'eth_blockNumber', 'getBlock:150', 'getBlock:100']);
+    // A backend on another fork answers the numbered reads: the marker does not belong to the chain the block was read from.
+    const fork = (n: bigint): Hex => (n === 100n ? hashAt(n) : hashAt(n, 'f'));
+    await expect(assessInclusion(fake({ block: fork }), INC, POLICY)).resolves.toMatchObject({ status: 'unknown', reason: 'marker-contradiction' });
+    await expect(assessInclusion(fake({ block: (n) => (n === 150n ? null : hashAt(n)) }), INC, POLICY)).resolves.toMatchObject({ status: 'unknown', reason: 'marker-contradiction' });
+    await expect(assessInclusion(fake({ block: (n) => (n === 150n ? new Error('down') : hashAt(n)) }), INC, POLICY)).resolves.toMatchObject({ status: 'unknown', reason: 'rpc-error' });
+    // The safe marker is checked the same way when it is the covering one.
+    const safeRpc = fake({ finalized: tag(90n), safe: tag(120n) });
+    await expect(assessInclusion(safeRpc, INC, POLICY)).resolves.toMatchObject({ status: 'accepted', protocol: 'safe' });
+    expect(safeRpc.calls).toContain('getBlock:120');
+    await expect(assessInclusion(fake({ finalized: tag(90n), safe: tag(120n), block: (n) => (n === 120n ? hashAt(n, 'f') : hashAt(n)) }), INC, POLICY))
+      .resolves.toMatchObject({ status: 'unknown', reason: 'marker-contradiction' });
   });
 
   it.each<[string, Partial<FakeState>, string]>([
@@ -254,6 +280,16 @@ describe('assessInclusion', () => {
     expect(rpc.calls).toEqual(['getBlock:100', 'eth_getBlockByNumber:finalized']);
   });
 
+  it('sends no request once cancelled, even when the cancel lands between two reads', async () => {
+    const ctl = new AbortController();
+    // The cancel fires after the finalized answer was taken but before the next read is issued.
+    const rpc = fake({ finalized: () => { setTimeout(() => { ctl.abort(new Error('late')); }, 0); return tag(150n); } });
+    const slow = rpc.blockNumber.bind(rpc);
+    rpc.blockNumber = () => new Promise((r) => { setTimeout(r, 5); }).then(slow);
+    await expect(assessInclusion(rpc, INC, POLICY, { signal: ctl.signal })).rejects.toThrowError('late');
+    expect(rpc.calls).not.toContain('getBlock:150');
+  });
+
   it('propagates a cancel raised by a failing read instead of reporting an RPC error', async () => {
     const ctl = new AbortController();
     const rpc = fake({ head: () => { ctl.abort(new Error('gone')); return new Error('aborted fetch'); } });
@@ -292,6 +328,20 @@ describe('combineAssessments', () => {
     const reorged = assessment({ status: 'reorged', confirmations: 0n, protocol: 'unavailable', reason: 'reorged' });
     expect(combineAssessments([reorged, reorged])).toEqual(reorged);
     expect(combineAssessments([assessment({}), reorged])).toMatchObject({ status: 'unknown', reason: 'providers-disagree', confirmations: 0n });
+  });
+
+  it('refuses values it does not know and internally inconsistent assessments (fail closed)', () => {
+    const forged = [
+      assessment({ status: 'pending' as never }),
+      assessment({ protocol: 'bogus' as never }),
+      assessment({ status: 'final', confirmations: 5n }),
+      assessment({ status: 'final', protocol: 'safe' }),
+      assessment({ status: 'accepted', confirmations: 9n, protocol: 'none' }),
+      assessment({ status: 'included', confirmations: 10n, protocol: 'none' }),
+      assessment({ confirmations: -1n }),
+      assessment({ status: 'unknown', confirmations: 3n, protocol: 'unavailable', reason: 'rpc-error' }),
+    ];
+    for (const bad of forged) expect(() => combineAssessments([assessment({}), bad])).toThrowError(/INVALID_INPUT/);
   });
 
   it('refuses to combine answers about different inclusions', () => {

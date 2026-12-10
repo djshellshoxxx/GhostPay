@@ -110,9 +110,22 @@ describe('resolveAttempt', () => {
     c.txs.set(H, tx(H));
     mined(c, H, 90n);
     c.canonical.set(90n, blockHash(91n));
+    // The node puts the transaction back in the pool and keeps a stale receipt: a consistent picture of a reorg.
+    c.txs.set(H, tx(H));
     await expect(resolveAttempt(c.rpc, attempt())).resolves.toEqual({ state: 'pending', reorged: true, nonce: 7 });
     c.txs.delete(H);
     await expect(resolveAttempt(c.rpc, attempt())).resolves.toEqual({ state: 'not-found', reorged: true });
+  });
+
+  it('never reports a reorganization (or a consumed nonce) when the transaction and receipt still agree on the block', async () => {
+    const c = chain();
+    c.txs.set(H, tx(H));
+    mined(c, H, 90n);
+    // Transaction and receipt both say block 90 with its hash; only the block read disagrees (a stale backend). Telling
+    // the user the payment was replaced could make them pay twice, so the answer is unusable instead.
+    c.canonical.set(90n, blockHash(91n));
+    c.latestNonce = 9n;
+    await expect(resolveAttempt(c.rpc, attempt())).resolves.toEqual({ state: 'rpc-error' });
   });
 
   it('reports a missing block at the receipt height as an RPC error, not as a proven reorganization', async () => {
@@ -132,15 +145,21 @@ describe('resolveAttempt', () => {
     // Depth reached, finalized marker still behind the receipt: accepted, never final.
     c.finalized = blockAt(80n);
     c.safe = blockAt(95n);
+    c.canonical.set(95n, blockHash(95n));
     await expect(resolveAttempt(c.rpc, attempt())).resolves.toMatchObject({ state: 'confirmed', confirmations: 211n, finality: { status: 'accepted', protocol: 'safe' } });
-    // The finalized marker covers it: final.
+    // The finalized marker covers it (and the node's block at its height agrees): final.
     c.finalized = blockAt(120n);
+    c.canonical.set(120n, blockHash(120n));
     await expect(resolveAttempt(c.rpc, attempt())).resolves.toMatchObject({ state: 'confirmed', finality: { status: 'final', protocol: 'finalized' } });
     // A finalized block naming another hash at the receipt height contradicts the receipt.
     c.finalized = { ...blockAt(90n), hash: blockHash(91n) };
     await expect(resolveAttempt(c.rpc, attempt())).resolves.toEqual({ state: 'rpc-error' });
-    // A finalized marker above the head is impossible on an honest node.
+    // A finalized marker above the head (skewed backends) is dropped: depth only, never final.
     c.finalized = blockAt(301n);
+    await expect(resolveAttempt(c.rpc, attempt())).resolves.toMatchObject({ state: 'confirmed', finality: { status: 'accepted', protocol: 'unavailable' } });
+    // A covering marker whose height the node's numbered block contradicts belongs to another chain.
+    c.finalized = blockAt(120n);
+    c.canonical.set(120n, blockHash(121n));
     await expect(resolveAttempt(c.rpc, attempt())).resolves.toEqual({ state: 'rpc-error' });
     // A malformed marker is not read as "unsupported".
     c.finalized = { number: '0x78', hash: 'nope' };
@@ -159,8 +178,9 @@ describe('resolveAttempt', () => {
     const c = chain();
     c.txs.set(H, tx(H));
     mined(c, H, 90n);
+    // The first read at the height sees the receipt's block; every later one sees a replacement.
     let reads = 0;
-    c.onBlockRead = (n) => { if (n === 90n && ++reads === 2) c.canonical.set(90n, blockHash(91n)); };
+    c.onBlockRead = (n) => { if (n === 90n) c.canonical.set(90n, blockHash(++reads > 1 ? 91n : 90n)); };
     await expect(resolveAttempt(c.rpc, attempt())).resolves.toEqual({ state: 'rpc-error' });
   });
 
@@ -271,6 +291,10 @@ describe('resolveAttempt', () => {
     c.receipts.set(R1, receipt(R1, 90n, { status: '0x0' }));
     await expect(resolveAttempt(c.rpc, record)).resolves.toMatchObject({ state: 'replaced', hash: R1, outcome: { state: 'reverted' } });
     c.canonical.set(90n, blockHash(91n));
+    // Transaction and receipt still name block 90: an inconsistent node, never a reorg.
+    await expect(resolveAttempt(c.rpc, record)).resolves.toEqual({ state: 'rpc-error' });
+    // Back in the pool with a stale receipt: a consistent reorg, so the consumed nonce is the evidence.
+    c.txs.set(R1, tx(R1));
     await expect(resolveAttempt(c.rpc, record)).resolves.toEqual({ state: 'nonce-consumed', nonce: 7, accountNonce: 8n });
     c.txs.delete(R1);
     c.receipts.delete(R1);

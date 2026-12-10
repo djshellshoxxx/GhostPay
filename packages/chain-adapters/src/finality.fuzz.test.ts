@@ -52,8 +52,11 @@ interface World {
   readonly depth: number;
   readonly hash: Hex;
   readonly other: Hex;
+  /** First read of the block at the inclusion height, and every later read of it. */
   readonly b1: BlockRead;
   readonly b2: BlockRead;
+  /** Read of the block at the covering marker's height: `same` returns the hash the marker named. */
+  readonly mk: BlockRead;
   readonly finalized: Tag;
   readonly safe: Tag;
   readonly head: bigint | 'error';
@@ -67,6 +70,7 @@ const worldArb: fc.Arbitrary<World> = fc
     other: hashArb,
     b1: fc.constantFrom<BlockRead>('same', 'same', 'same', 'same', 'other', 'null', 'error'),
     b2: fc.constantFrom<BlockRead>('same', 'same', 'same', 'same', 'same', 'other', 'null', 'error'),
+    mk: fc.constantFrom<BlockRead>('same', 'same', 'same', 'same', 'same', 'other', 'null', 'error'),
   })
   .filter((w) => w.hash !== w.other)
   .chain((w) => fc.record({
@@ -106,15 +110,24 @@ function node(w: World, chainId = CHAIN_ID): RpcClient & { readonly calls: strin
       calls.push('head');
       return w.head === 'error' ? Promise.reject(new Error('down')) : Promise.resolve(w.head);
     },
-    getBlock: (n): Promise<BlockRef | null> => {
+    getBlock: (k): Promise<BlockRef | null> => {
       calls.push('block');
-      const read = blockReads++ === 0 ? w.b1 : w.b2;
+      const atInclusion = k === w.n;
+      const read = atInclusion ? (blockReads++ === 0 ? w.b1 : w.b2) : w.mk;
       if (read === 'error') return Promise.reject(new Error('down'));
       if (read === 'null') return Promise.resolve(null);
-      return Promise.resolve({ number: n, hash: read === 'same' ? w.hash : w.other, parentHash: w.other });
+      const named = markerHashAt(w, k);
+      const hash = atInclusion ? (read === 'same' ? w.hash : w.other) : read === 'same' ? named : named === w.hash ? w.other : w.hash;
+      return Promise.resolve({ number: k, hash, parentHash: w.other });
     },
     getLogs: () => Promise.reject(new Error('unused')),
   };
+}
+
+/** The hash a valid marker at height `k` names (the fake chain's numbered block there, when it agrees). */
+function markerHashAt(w: World, k: bigint): Hex {
+  for (const t of [w.finalized, w.safe]) if (t.kind === 'valid' && t.number === k) return t.sameHash ? w.hash : w.other;
+  return w.other;
 }
 
 interface Expected { readonly status: FinalityStatus; readonly protocol?: ProtocolMarker; readonly reason?: string }
@@ -124,7 +137,8 @@ function model(w: World): Expected {
   const bad = (reason: string): Expected => ({ status: reason === 'reorged' ? 'reorged' : 'unknown', reason });
   if (w.b1 === 'error') return bad('rpc-error');
   if (w.b1 === 'null') return bad('block-missing');
-  if (w.b1 === 'other') return bad('reorged');
+  // Another hash at the height: a reorganization only when the second read names that same other hash.
+  if (w.b1 === 'other') return bad(w.b2 === 'other' ? 'reorged' : w.b2 === 'error' ? 'rpc-error' : 'changed-during-read');
   // Markers: null or error = no marker; junk = untrustworthy answer.
   // A marker number above MAX_PLAUSIBLE_HEAD is as untrustworthy as junk.
   const junk = (t: Tag): boolean => t.kind === 'junk' || (t.kind === 'valid' && t.number > MAX_PLAUSIBLE_HEAD);
@@ -134,17 +148,22 @@ function model(w: World): Expected {
   if (safeRead && junk(w.safe)) return bad('malformed-marker');
   let safe = safeRead && w.safe.kind === 'valid' ? w.safe : undefined;
   if (w.head === 'error') return bad('rpc-error');
-  if (w.b2 !== 'same') return bad(w.b2 === 'error' ? 'rpc-error' : 'changed-during-read');
-  if (w.head > MAX_PLAUSIBLE_HEAD) return bad('implausible-head');
-  if (w.head < w.n) return bad('head-behind-inclusion');
   const head = w.head;
-  // A marker naming another block at the inclusion height contradicts the inclusion itself.
-  const conflicts = (m: { readonly number: bigint; readonly sameHash: boolean } | undefined): boolean => m !== undefined && m.number === w.n && !m.sameHash;
-  if (conflicts(fin) || conflicts(safe)) return bad('marker-contradiction');
+  const markers = [fin, safe];
   // Skew between backends (marker above the head, safe below finalized) makes the marker unusable, not the inclusion.
   if (fin !== undefined && fin.number > head) { fin = undefined; safe = undefined; }
   if (safe !== undefined && safe.number > head) safe = undefined;
   if (fin !== undefined && safe !== undefined && safe.number < fin.number) { fin = undefined; safe = undefined; }
+  const covering = fin !== undefined && fin.number >= w.n ? fin : safe !== undefined && safe.number >= w.n ? safe : undefined;
+  const crossRead = covering !== undefined && covering.number > w.n;
+  if (crossRead && w.mk === 'error') return bad('rpc-error');
+  if (w.b2 !== 'same') return bad(w.b2 === 'error' ? 'rpc-error' : 'changed-during-read');
+  if (head > MAX_PLAUSIBLE_HEAD) return bad('implausible-head');
+  if (head < w.n) return bad('head-behind-inclusion');
+  // A marker naming another block at the inclusion height contradicts the inclusion itself.
+  if (markers.some((m) => m !== undefined && m.number === w.n && !m.sameHash)) return bad('marker-contradiction');
+  // The covering marker must name the hash the node's numbered block at its height has.
+  if (crossRead && w.mk !== 'same') return bad('marker-contradiction');
   const protocol: ProtocolMarker = fin === undefined ? 'unavailable' : fin.number >= w.n ? 'finalized' : safe !== undefined && safe.number >= w.n ? 'safe' : 'none';
   const deep = head - w.n + 1n >= BigInt(w.depth);
   return { status: !deep ? 'included' : protocol === 'finalized' ? 'final' : 'accepted', protocol };
@@ -175,6 +194,7 @@ describe('finality properties', () => {
       if (a.status === 'final' || a.status === 'accepted' || a.status === 'included') {
         expect(w.b1).toBe('same');
         expect(w.b2).toBe('same');
+        if (a.protocol === 'finalized' || a.protocol === 'safe') expect(w.mk === 'same' || (w.finalized.kind === 'valid' && w.finalized.number === w.n) || (w.safe.kind === 'valid' && w.safe.number === w.n)).toBe(true);
         expect(typeof w.head === 'bigint' && w.head >= w.n && w.head <= MAX_PLAUSIBLE_HEAD).toBe(true);
         expect(a.confirmations).toBe((w.head as bigint) - w.n + 1n);
         expect(a.status === 'included').toBe(a.confirmations < BigInt(w.depth));
@@ -185,13 +205,13 @@ describe('finality properties', () => {
       }
       if (w.finalized.kind === 'null' || w.finalized.kind === 'error') expect(a.status).not.toBe('final');
       // At most five reads, and the safe tag only when the finalized marker exists and does not cover the block.
-      expect(rpc.calls.length).toBeLessThanOrEqual(5);
+      expect(rpc.calls.length).toBeLessThanOrEqual(6);
       if (rpc.calls.includes('eth_getBlockByNumber:safe')) expect(w.finalized.kind === 'valid' && w.finalized.number < w.n).toBe(true);
     }), { numRuns: RUNS, seed: SEED + 1 });
   });
 
   it('stops at once when cancelled at any read and never reports a status afterwards (P3)', async () => {
-    await fc.assert(fc.asyncProperty(worldArb, fc.integer({ min: 0, max: 5 }), async (w, stopAt) => {
+    await fc.assert(fc.asyncProperty(worldArb, fc.integer({ min: 0, max: 6 }), async (w, stopAt) => {
       const ctl = new AbortController();
       const inner = node(w);
       let reads = 0;

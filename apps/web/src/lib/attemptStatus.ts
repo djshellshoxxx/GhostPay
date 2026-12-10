@@ -89,10 +89,15 @@ async function fetchReceipt(rpc: RpcClient, hash: string, tx?: Observed): Promis
 async function canonicalOutcome(rpc: RpcClient, receipt: Receipt, tx?: Observed): Promise<MinedOutcome | undefined> {
   const chain = findChain(rpc.chainId);
   if (chain === undefined) return unusable();
+  const sameBlock = tx?.inclusion !== undefined && tx.inclusion.blockHash === receipt.blockHash && tx.inclusion.blockNumber === receipt.blockNumber;
+  if (tx?.inclusion !== undefined && !sameBlock) return unusable();
   const finality = await assessInclusion(rpc, { blockNumber: receipt.blockNumber, blockHash: receipt.blockHash }, finalityPolicy(chain));
-  if (finality.status === 'reorged') return undefined;
+  // A reorganization is believed only when the transaction is no longer reported in that block. If the transaction and
+  // its receipt still agree on it, a different block read is an inconsistent node: saying "reorged" (and then perhaps
+  // "nonce consumed") could make the user pay again.
+  if (finality.status === 'reorged') return sameBlock ? unusable() : undefined;
   if (finality.status === 'unknown') return unusable();
-  if (tx !== undefined && (tx.inclusion?.blockHash !== receipt.blockHash || tx.inclusion.blockNumber !== receipt.blockNumber)) return unusable();
+  if (tx !== undefined && !sameBlock) return unusable();
   return { state: receipt.status, blockNumber: receipt.blockNumber, blockHash: receipt.blockHash, confirmations: finality.confirmations, finality };
 }
 

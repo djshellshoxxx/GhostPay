@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Controlled mutation check for the finality assessment and its wallet-attempt integration. Each mutation is applied
 // to the source in place, the focused suites run, and the original text is always written back (finally). A mutation
-// counts as killed when the suites fail. Run from the repository root:
+// counts as killed when the suites fail. The checks before and after each read back each other up on purpose, so a
+// mutant that removes only one of them is expected to survive; removing both must be killed. Run from the root:
 //   node packages/chain-adapters/scripts/finality-mutations.mjs [--json out.json]
 // The web suite imports chain-adapters from dist, so web mutations target apps/web source only.
 import { execFileSync } from 'node:child_process';
@@ -14,19 +15,25 @@ const ATT = 'apps/web/src/lib/attemptStatus.ts';
 
 const mutations = [
   ['chain id check removed', FIN, "if (client.chainId !== policy.chainId) fail('CHAIN_MISMATCH', 'client and finality policy target different chains');\n  const { signal }", 'const { signal }'],
-  ['marker coverage off by one', FIN, 'm !== null && m.number >= inclusion.blockNumber', 'm !== null && m.number > inclusion.blockNumber'],
+  ['marker coverage off by one', FIN, 'm !== null && m.number >= n;', 'm !== null && m.number > n;'],
   ['final without finalized marker', FIN, "protocol === 'finalized' ? 'final' : 'accepted'", "protocol !== 'unavailable' ? 'final' : 'accepted'"],
-  ['second block read ignored', FIN, "if (await blockHashAt() !== first) throw new Unknown('changed-during-read');", 'await blockHashAt();'],
+  ['second block read ignored', FIN, "if (await hashAt(n) !== first) throw new Unknown('changed-during-read');", 'await hashAt(n);'],
+  ['reorged from a single read', FIN, "throw new Unknown(await hashAt(n) === first ? 'reorged' : 'changed-during-read');", "throw new Unknown('reorged');"],
+  ['covering marker not cross-checked', FIN, "if (covering !== null && markerSeen !== undefined && markerSeen !== covering.hash) throw new Unknown('marker-contradiction');", ''],
+  ['combine accepts forged assessments', FIN, "if (!wellFormed(a)) fail('INVALID_INPUT', 'not an assessment produced by assessInclusion');", ''],
+  ['no cancel check before a read', FIN, '  const step = async <T>(read: () => Promise<T>): Promise<T> => {\n    signal?.throwIfAborted();', '  const step = async <T>(read: () => Promise<T>): Promise<T> => {'],
+  ['both cancel checks around a read removed', FIN, '    signal?.throwIfAborted();\n    try {\n      const value = await read();\n      signal?.throwIfAborted();\n      return value;', '    try {\n      const value = await read();\n      return value;'],
   ['combine picks the strongest status', FIN, '< STATUS_RANK[weakest.status as keyof typeof STATUS_RANK]', '> STATUS_RANK[weakest.status as keyof typeof STATUS_RANK]'],
   ['missing finalized tag counted as finalized', FIN, "fin === null ? 'unavailable'", "fin === null ? 'finalized'"],
   ['head plausibility removed', FIN, "if (head > MAX_PLAUSIBLE_HEAD) throw new Unknown('implausible-head');", ''],
   ['cancel not checked after a read', FIN, 'const value = await read();\n      signal?.throwIfAborted();', 'const value = await read();'],
   ['across stops at a reorged answer', FIN, "if (a.status === 'unknown') break;", "if (a.status === 'unknown' || a.status === 'reorged') break;"],
   ['provider disagreement accepted', FIN, "if (reorged > 0) return unknownOf(first.inclusion, policy, 'providers-disagree');", ''],
-  ['marker hash conflict ignored', FIN, 'if (m !== null && m.number === inclusion.blockNumber && m.hash !== inclusion.blockHash)', 'if (m !== null && m.number === inclusion.blockNumber && m.hash === `0x${"z".repeat(64)}`)'],
+  ['marker hash conflict ignored', FIN, 'if (m !== null && m.number === n && m.hash !== inc.blockHash)', 'if (m !== null && m.number === n && m.hash === `0x${"z".repeat(64)}`)'],
   ['skewed finalized marker kept', FIN, 'if (fin !== null && fin.number > head) {', 'if (fin !== null && fin.number > head + 1_000_000n) {'],
   ['depth threshold off by one', FIN, 'confirmations >= BigInt(policy.depth)', 'confirmations > BigInt(policy.depth)'],
   ['combine keeps the largest depth', FIN, 'if (a.confirmations < confirmations)', 'if (a.confirmations > confirmations)'],
+  ['attempt: stale block read believed over tx and receipt', ATT, "if (finality.status === 'reorged') return sameBlock ? unusable() : undefined;", "if (finality.status === 'reorged') return undefined;"],
   ['attempt: unknown finality accepted', ATT, "if (finality.status === 'unknown') return unusable();", ''],
   ['attempt: receipt hash binding removed', ATT, "if (typeof o['transactionHash'] !== 'string' || o['transactionHash'].toLowerCase() !== hash) return unusable();", ''],
 ];
