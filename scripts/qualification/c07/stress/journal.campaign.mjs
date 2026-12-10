@@ -80,6 +80,23 @@ function pair() {
 }
 const asTab = (t, run) => windows.run(t, run);
 const locked = (t, run) => asTab(t, () => journal.withAttemptJournal(run));
+function admitWithCallback(t, payment, afterCommit) {
+  return asTab(t, () =>
+    journal.withAttemptJournal(
+      (store) => journal.beginAttempt(payment, store),
+      {},
+      (draft) => {
+        // Observe the wallet dispatch boundary while the committing tab still owns the lock.
+        afterCommit();
+        assert.ok(t.locks.isHeld(journal.ATTEMPT_JOURNAL_LOCK));
+        const saved = journal.readAttempts(t.localStorage).filter((record) => record.id === draft.id);
+        assert.equal(saved.length, 1);
+        assert.equal(saved[0].key, payment.key);
+        assert.equal(saved[0].status, 'unknown');
+      },
+    ),
+  );
+}
 function safeSnapshot(t, payment, expectedStatus, expectedHash) {
   return locked(t, (store) => {
     const records = journal.readAttempts(store);
@@ -130,6 +147,7 @@ const stats = {
     expectedCalls: 0,
     actualCalls: 0,
   },
+  recoveryDispatch: { commitCallbacks: 0, expectedCalls: 0, actualCalls: 0 },
   unresolvedAfterInterruption: 0,
   capacity: {},
   memory: [],
@@ -177,12 +195,16 @@ async function recoveryCampaign() {
     let calls = 0,
       expectedCalls = 0,
       status = 'unknown';
-    const admit = (t) => locked(t, (store) => journal.beginAttempt(payment, store));
+    let callbacks = 0;
+    const admit = (t, authorized = true) =>
+      admitWithCallback(t, payment, () => {
+        callbacks++;
+        if (authorized) calls++;
+      });
     let draft;
     switch (mode) {
       case 0:
         await admit(first);
-        calls++;
         expectedCalls = 1;
         stats.recovery.lostResponse++;
         break;
@@ -193,7 +215,6 @@ async function recoveryCampaign() {
         break;
       case 2:
         draft = await admit(first);
-        calls++;
         expectedCalls = 1;
         await locked(first, (store) => journal.finishAttempt(draft, tx, store));
         status = 'submitted';
@@ -210,14 +231,13 @@ async function recoveryCampaign() {
         stats.recovery.deniedBeforeIDBOpen++;
         break;
       case 4:
-        draft = await admit(first);
+        draft = await admit(first, false);
         await locked(first, (store) => journal.removeUnsentAttempt(draft, store));
         status = 'empty';
         stats.recovery.withdrawnBeforeWallet++;
         break;
       case 5:
         draft = await admit(first);
-        calls++;
         expectedCalls = 1;
         first.localStorage.failWrites = true;
         await assert.rejects(
@@ -232,22 +252,27 @@ async function recoveryCampaign() {
         stats.recovery.retainedHashRetry++;
         break;
     }
+    // A quota failure can leave an IDB record; either failure must suppress dispatch.
+    const expectedCallbacks = expectedCalls + (mode === 4 ? 1 : 0);
+    assert.equal(callbacks, expectedCallbacks);
+    assert.equal(calls, expectedCalls);
     assert.equal(restarted.localStorage.getItem(key), null);
     const before = performance.now();
     const observed = await safeSnapshot(restarted, payment, status, status === 'submitted' ? tx : undefined);
     recoveryLatencies.push(performance.now() - before);
     if (status === 'empty') {
       await admit(restarted);
-      calls++;
       expectedCalls++;
+      assert.equal(callbacks, expectedCallbacks + 1);
       await safeSnapshot(restarted, payment, 'unknown');
     } else {
-      await assert.rejects(async () => {
-        await admit(restarted);
-        calls++;
-      }, duplicate);
+      await assert.rejects(admit(restarted), duplicate);
+      assert.equal(callbacks, expectedCallbacks);
     }
     assert.equal(calls, expectedCalls);
+    stats.recoveryDispatch.commitCallbacks += callbacks;
+    stats.recoveryDispatch.actualCalls += calls;
+    stats.recoveryDispatch.expectedCalls += expectedCalls;
     if (observed === 'unknown') stats.unresolvedAfterInterruption++;
     if (i % 2000 === 0) sample('recovery ' + i);
   }
@@ -267,14 +292,18 @@ async function contentions() {
       ];
     if (reverse) actors.reverse();
     const outcomes = await Promise.allSettled(
-      actors.map(async ([t, payment, idx]) => {
-        await locked(t, (store) => journal.beginAttempt(payment, store));
-        calls[idx]++;
-      }),
+      actors.map(([t, payment, idx]) =>
+        admitWithCallback(t, payment, () => {
+          calls[idx]++;
+        }),
+      ),
     );
     const successful = outcomes.filter((v) => v.status === 'fulfilled').length;
     assert.equal(successful, independent ? 2 : 1);
-    for (const outcome of outcomes) if (outcome.status === 'rejected') assert.ok(duplicate(outcome.reason));
+    for (const [order, outcome] of outcomes.entries()) {
+      if (outcome.status === 'rejected') assert.ok(duplicate(outcome.reason));
+      assert.equal(calls[actors[order][2]], outcome.status === 'fulfilled' ? 1 : 0);
+    }
     const expected = independent ? 2 : 1;
     assert.equal(calls[0] + calls[1], expected);
     assert.equal(await locked(a, (store) => journal.readAttempts(store).length), expected);

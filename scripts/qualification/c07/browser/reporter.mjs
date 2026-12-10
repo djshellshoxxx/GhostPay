@@ -1,13 +1,27 @@
-import { completeMatrix } from './contract.mjs';
+import { browsers, completeMatrix, viewports } from './contract.mjs';
 
 export default class C07MatrixReporter {
+  printsToStdio() { return true; }
+
   onBegin(_config, suite) {
     this.suite = suite;
   }
 
   onEnd(result) {
-    if (result.status !== 'passed') return;
-    if (!this.suite || !completeMatrix(this.suite.allTests())) {
+    const tests = this.suite?.allTests() ?? [];
+    for (const engine of browsers) {
+      for (const size of Object.keys(viewports)) {
+        const lane = engine + '-' + size;
+        const cases = tests.filter(test => test.parent.project()?.name === lane);
+        const passed = cases.filter(test => test.outcome() === 'expected' && test.results[0]?.status === 'passed');
+        console.log(`C07 ${lane}: ${passed.length}/${cases.length} passed`);
+      }
+    }
+    if (result.status !== 'passed') {
+      console.error('C07 browser matrix did not pass. Runner status:', result.status);
+      return;
+    }
+    if (!completeMatrix(tests)) {
       console.error('C07 browser matrix incomplete. All 24 required executions must pass once.');
       return { status: 'failed' };
     }
