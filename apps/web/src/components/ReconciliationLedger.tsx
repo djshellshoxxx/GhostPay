@@ -587,6 +587,8 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
                   const backupId = ++backupRevision.current;
                   setPreview(undefined);
                   if (file === undefined) return;
+                  setBackup('');
+                  setError(undefined);
                   if (file.size > MAX_VAULT_BYTES) {
                     setError(new UserFacingError({ key: 'ledger.ui.encryptedReconciliationBackupExceedsItsSafetyLimit' }));
                     return;

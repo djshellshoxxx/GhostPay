@@ -6,10 +6,28 @@ Owned paths: new `packages/chain-adapters/src/finality.ts` and its `finality*.te
 Not touched: every file listed above as live-owned, contracts, workflows, dependencies, lockfiles, stopped or dormant features, consolidation ledgers of #907/#952/#906/#380 (classification is recorded in this branch's doc only).
 Scope: research item EVM-1 (`docs/research/2026-11-03-claude-handoff/01-evm-payment-correctness.md`): separate inclusion, GhostPay's accepted depth and the protocol `finalized` marker; declared per-chain policy; unsupported or contradictory tags never yield an unlabelled finality claim; multi-provider results combine to the weakest; implausible heads fail closed. Integrated into the payer wallet-attempt resolver only; seller-side `payments.ts` adoption is offered to its owner as an interface, not edited.
 Acceptance: red-first unit tests, seeded property fuzz (at least 100 000 cases) against an independent reference model, bounded stress (at least 10 000 assessments), recorded mutation checks, unchanged coverage thresholds, typecheck, lint, independent AI-assisted security and bug reviews (not an audit), hosted CI green. No merge without an owner or integration-lease decision.
-Status (2026-12-10): implemented and qualified on this branch (draft PR #955); evidence in the doc above. Awaiting hosted CI and an owner or lease decision.
+Status (2026-12-10): implemented and qualified on this branch (draft PR #955); evidence in the doc above. Owner approved merge once hosted CI is green (2026-12-10).
 
 ---
 
+# Wave 7 C09 encrypted history and invoice reconciliation — 2026-12-09 [MERGE_READY]
+
+Worker: Antigravity execution worker (Wave 7 C09). Branch `feat/c09-encrypted-history-reconciliation`
+(worktree `/home/antigravity/djshellshoxxx/GhostPay-c09`); base `1366f40c47fc4d61b10b6eb48916d1d34b628e5f`; PR `#938`;
+final engineering SHA `25be2f6d13ce8076a1bd5afa0b66efe4c399463a` (core code & V8 runs verified on `3c176b12fa61c9b62b6834ffbb423a436177f154`).
+Owned production files: `packages/ux-vault/src/reconciliation-portable.ts`, `packages/ux-vault/src/reconciliation-amounts.ts`,
+`packages/ux-vault/src/seller-scope.ts`, `apps/web/src/lib/reconciliationVault.ts`,
+`apps/web/src/lib/reconciliationLedger.ts`, `packages/cli/src/commands/history.ts`,
+`packages/cli/src/reconcile-session.ts`, `packages/ux-flow/src/reconcile.ts`.
+Owned test/handoff files: `packages/ux-vault/src/c09.reconciliation.test.ts`, `packages/ux-flow/src/c09.reconcile.test.ts`,
+`packages/cli/src/c09.historyReconcile.test.ts`, `apps/web/src/lib/c09.reconciliation.test.ts`,
+`apps/web/src/lib/c09.reconciliation.fuzz.nocov.test.ts`, `apps/web/e2e/c09-encrypted-history-reconciliation.spec.ts`,
+`docs/handoffs/C09_ENCRYPTED_HISTORY_RECONCILIATION_20261209.md`, `docs/handoffs/c09-evidence/summary.json`, this entry.
+Zero overlap with all open PRs; untouched boundaries: `ReconciliationLedger.tsx`, `ReconciliationLedger.invoices.test.tsx`,
+`reconciliationVault.invoices.test.ts`, `reconciliation-import.p12f.test.ts`, `reconciliation.p12f.testutil.ts`,
+`commands/reconcile.ts`, `reconcile-command.test.ts`, `reconciliation-fees.test.ts`, locales, `securityKeys.ts`, stopped/dormant features.
+Context7 note: Context7 MCP unavailable in VM; APIs verified against lockfile-pinned `node_modules` and workspace source.
+Evidence: V8 unit/regression (`ux-vault` 52/52, `ux-flow` 33/33, `cli` 66/66, `web` 93/93 including invoices & replay fuzz), 110k-case `nocov` fuzz (6/6, seeds `2026120900`–`2026120905`), `typecheck`, `lint`, `ci:scan-secrets`, `ci:check-tx-origin`, `full`/`lean` Vite builds & Chrome Playwright E2E (3/3 `full`, 3/3 `lean`), independent AI audit (`0 Crit, 2 High, 3 Med, 4 Low, 1 Info` — all actionable findings fixed via RED->GREEN; AI audit is NOT equivalent to independent third-party professional security audit). `EXTERNAL_QUALIFICATION_BLOCKED` for Firefox/WebKit/Tor/physical device QA, live testnet QA, and third-party audit. Hold PR `#938` unmerged per integration lock.
 # Sweep journal discard scope follow-up (REC-P1-03 / #928 section D) — 2026-12-10
 
 Worker: Claude Code (session `session_01Tj2YczVXC1n2huDojjfkNa`). Branch `claude/gifted-goldberg-2mqwh5`; base `16f13a44`.
@@ -6077,3 +6095,43 @@ Owned paths: `packages/net-transport/src/{request,settings,profiles}.ts`,
 `packages/net-transport/src/audit-regressions.test.ts`, and this claim.
 Acceptance: `postOverTunnel` sets `host: bare` on `tls.connect` (while omitting SNI `servername` for IPs), `validateRpcMode('quorum', ...)` rejects duplicate/trailing-dot hosts across any number of URLs, and `runProbe` cancels cleanly on `AbortSignal`.
 
+## Owner archive closure record — 2026-12-10
+
+- Worker: Codex, GP-CONSOLIDATION-FINAL archive documentation lane. Branch `docs/owner-archive-closure-20261210`; base `bc5382a2dcc93f2a1680101774b7a9ba5e687ae0`.
+- Owned paths are the archival PR-status section of `docs/ai/STOP_WORK_20261125.md` and this additive entry only.
+- Acceptance is to cite the December 3 owner decisions and December 10 PR closures, verify preserved source and frozen refs, and keep the ten November 25 exclusions and manifest intact.
+
+## GP-SYSTEM-INVARIANTS-A — System invariants preparation, deterministic harness, qualification and Fable handoff (2026-12-09 UTC)
+
+Worker: Antigravity (`GP-SYSTEM-INVARIANTS-A`). Branch: `test/gp-system-invariants-a`. Worktree: `/home/antigravity/worktrees/gp-system-invariants`. Base: `origin/main` `b40f2eca49318539a3c118d5a5bc797d7bd08f25`.
+
+Owned paths (100% disjoint, test-only and evidence-only):
+- `apps/web/src/test/system-invariants/**` (independent system model, deterministic async/tab/storage/network/crash scheduler, fault injectors, oracle bridge, unit/regression tests `*.test.ts`, seeded fuzz/stress suites `*.nocov.test.ts`, and guard-mutation tests)
+- `apps/web/e2e/system-invariants.spec.ts` (native browser E2E for real IndexedDB, cross-tab coordination, reload recovery, download/import, and wallet authorization)
+- `scripts/qa/system-invariants/**` (standalone mutation runner, local-contract/Anvil probe runner, and `verification.json` generator)
+- `docs/handoffs/GP-SYSTEM-INVARIANTS/**` (`STATUS.md`, `REQUIREMENTS.md`, `SYSTEM_MODEL.md`, `INVARIANTS.md`, `FINDINGS.md`, `TEST_RESULTS.md`, `WORKER_LEDGER.md`, `verification.json`, `NEXT_STEPS.md`, `FABLE_HANDOFF.md`, and compact per-problem evidence bundles if escalated)
+- This additive claim in `docs/ai/ACTIVE_WORK.md`.
+
+Reconciled active peer PRs and claims (read-only, untouched here): #380 (authoritative consolidation ledger / integration authority), #907 (`GP-PARALLEL-COMPLETION` coordinator), #908 (C07 durable payment attempts), #914 (C03 encrypted vaults and session locking), #920 (C12 sweep safety, journal, OP Stack fee, destination scope), #918 (`GP-FINANCIAL-ORACLE`, independent financial arithmetic oracle; reused conceptually/interface-compatibly without duplicating arithmetic or modifying `package-lock.json`), #916 (`GP-TOR-PRIVACY-QA`), #897 (C05 signed invoices and fees), #885 (C06 wallet authorization), #898/#900 (C10 ordinary signed receipts), #919 (recovery stealth export key-before-dedupe and unsupported-version refusal), plus GP27-GP45/GP80 privacy/qualification references.
+
+Not touched: production code, contracts, shared dependencies (`package.json`, `package-lock.json`), `vite.config.ts`, `playwright.config.ts`, `PACKAGE_MAP.md`, CI workflows, stopped products (F01/F02/F04/F08/F09/F11/F12/F13/F14/P07), dormant modules, or any other worker's branch/files. Integration authority (#380/#907) respected; no merge to `main`, no deployment, no live RPC or real-funds testing.
+
+Acceptance:
+- All 12 supported payment-lifecycle stages mapped in a source-pinned requirement-to-test matrix.
+- Test-only independent system model derived from authoritative specs with straightforward invariants verified and ambiguous/hard invariants marked `FABLE_REVIEW_REQUIRED`.
+- Deterministic test harness (scheduler, deferred promises, barriers, fake clocks, multi-tab, session revision, duplicate/reordered callbacks, storage/network faults, crash/restart, synthetic fixtures) excluded from production artifacts (`npm run build` + bundle scan verified).
+- Regression, seeded fuzz, bounded stress, mutation, and native Playwright browser tests run with exact commands, seeds, counts, timings, and actual outcomes recorded.
+- Production defects routed to active owners or escalated in `docs/handoffs/GP-SYSTEM-INVARIANTS/FABLE_HANDOFF.md` only when escalation criteria are met.
+- Typecheck, lint, affected Vitest (coverage + nocov), build/bundle scan, and secret scan pass on final head.
+
+## GP-SYSTEM-INVARIANTS-B — Specialist correctness review of escalated invariants (2026-12-09 UTC)
+
+Worker: Claude Code (`GP-SYSTEM-INVARIANTS-B`, specialist reasoning). Branch: `nodata/eloquent-fermat-buu9nz`, based on `test/gp-system-invariants-a` `322aea16d0f55081ab2a32462120c73a9388ad2c`. Base: `origin/main` `e0ddf7598fdadd266a674d96f9126107174cbea1`; every cited production file is byte-identical on `origin/main` `1366f40c47fc4d61b10b6eb48916d1d34b628e5f`.
+
+Owned paths:
+- `docs/handoffs/GP-SYSTEM-INVARIANTS/FABLE_RESOLUTION.md` (new; repair specifications, acceptance tests, model corrections, owner decisions).
+- This additive claim in `docs/ai/ACTIVE_WORK.md`.
+
+Not touched: production code, tests, harness, model sources, other `GP-SYSTEM-INVARIANTS-A` files (corrections are specified for Antigravity to apply), peer PR branches (#885, #898, #900, #907, #908, #914, #920), CI, dependencies, stopped products (F01/F02/F04/F08/F09/F11/F12/F13/F14/P07). No merge, deployment, live RPC or real funds.
+
+Acceptance: each escalated problem `FABLE-P1`..`FABLE-P6` resolved (decision, invariant, repair specification, ordering/atomicity, regression and integration tests, mutation controls, owner routing) or explicitly blocked or routed; preliminary model reviewed with targeted corrections; unresolved owner decisions listed; no unrun check reported as passed. Draft PR into `test/gp-system-invariants-a` only.

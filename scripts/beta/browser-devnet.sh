@@ -11,6 +11,7 @@
 #      chain and signs it with the public Playwright test key (refuses unless loopback + chain 84532 + anvil);
 #   5. Playwright builds the app with that manifest and runs the devnet spec; anvil is torn down on exit.
 #
+# BROWSER_DEVNET_MODE=reconciliation runs the chain-backed encrypted-vault expiry/reorg test in Node.
 # Public anvil dev keys only (local, world-known, no value). Exit status is Playwright's (or the first failing step's).
 # Env: BROWSER_DEVNET_PORT (8546), BROWSER_DEVNET_WEB_PORT (4174), BROWSER_DEVNET_KEEP=1 keeps the temp dir.
 #
@@ -36,7 +37,7 @@ die() { echo "browser-devnet: $*" >&2; exit 1; }
 [ "$PORT" != "8545" ] || die "port 8545 is reserved for scripts/devnet; use another BROWSER_DEVNET_PORT"
 [ "$WEB_PORT" != "4173" ] || die "web port 4173 is used by the mocked Playwright suite; use another BROWSER_DEVNET_WEB_PORT"
 MODE="${BROWSER_DEVNET_MODE:-default}"
-case "$MODE" in default|pages) ;; *) die "unknown BROWSER_DEVNET_MODE '$MODE' (expected default or pages)" ;; esac
+case "$MODE" in default|pages|reconciliation) ;; *) die "unknown BROWSER_DEVNET_MODE '$MODE' (expected default, pages or reconciliation)" ;; esac
 PAGES_PORT="${BROWSER_DEVNET_PAGES_PORT:-4175}"
 if [ "$MODE" = "pages" ]; then
   case "$PAGES_PORT" in 4173|4174) die "pages port $PAGES_PORT belongs to another Playwright suite; use another BROWSER_DEVNET_PAGES_PORT" ;; esac
@@ -100,7 +101,9 @@ echo "== sign the devnet manifest with the public Playwright test key"
 node "$ROOT/apps/web/e2e/devnet/prepare-devnet-manifest.mjs" --rpc "$RPC_URL" --broadcast "$BROADCAST" \
   --artifacts "$WORK/forge-out" --out-dir "$WORK/deployments" --state "$WORK/devnet.json"
 
-if [ "$MODE" = "pages" ]; then
+if [ "$MODE" = "reconciliation" ]; then
+  node "$ROOT/apps/web/e2e/devnet/reconciliation-chain.mjs" "$WORK/devnet.json"
+elif [ "$MODE" = "pages" ]; then
   echo "== playwright (GitHub Pages artifact on http://localhost:$PAGES_PORT/GhostPay/ against $RPC_URL)"
   cd "$ROOT/apps/web"
   GHOSTPAY_DEVNET_STATE="$WORK/devnet.json" GHOSTPAY_PAGES_OUT="$WORK/pages" GHOSTPAY_PAGES_WEB_PORT="$PAGES_PORT" \
