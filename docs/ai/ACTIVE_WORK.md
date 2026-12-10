@@ -6123,3 +6123,12 @@ Owned paths:
 Not touched: production code, tests, harness, model sources, other `GP-SYSTEM-INVARIANTS-A` files (corrections are specified for Antigravity to apply), peer PR branches (#885, #898, #900, #907, #908, #914, #920), CI, dependencies, stopped products (F01/F02/F04/F08/F09/F11/F12/F13/F14/P07). No merge, deployment, live RPC or real funds.
 
 Acceptance: each escalated problem `FABLE-P1`..`FABLE-P6` resolved (decision, invariant, repair specification, ordering/atomicity, regression and integration tests, mutation controls, owner routing) or explicitly blocked or routed; preliminary model reviewed with targeted corrections; unresolved owner decisions listed; no unrun check reported as passed. Draft PR into `test/gp-system-invariants-a` only.
+
+## Future Privacy Feature 2: Two-server BGI-16 DPF-PIR (`dpf-pir-v1`) & `./browser` — 2026-12-10
+
+- Worker: `antigravity-future-privacy-20261210`
+- Branch: `feat/future-dpf-pir-v1`
+- Base SHA: `7886e1d2` (`origin/main`)
+- Owned paths: `packages/pir-two-server/src/{dpf.ts,dpf.test.ts,dpf.fuzz.test.ts,dpf.stress.test.ts,server.ts,http.ts,client.ts,browser.ts,index.ts}`, `packages/pir-two-server/{package.json,README.md}`, `packages/scan-source/src/{pir2.ts,pir2.dpf.test.ts}`, and this claim in `docs/ai/ACTIVE_WORK.md`.
+- Explicitly untouched: `packages/pir-two-server/src/honesty.ts`, `packages/scan-source/src/{claims,index}.ts`, `apps/web/**`, `package-lock.json`, stopped/deferred products.
+- Acceptance criteria: Two-server BGI-16 DPF (`dpfDepth`, `dpfKeyBytes` 379B for 2^20 pages vs 131,072B XOR), streaming O(depth) `dpfAnswer` & `PirServer.answerDpf`, `POST /v1/pir-dpf` HTTP route, fail-closed `PirProtocol = 'dpf-pir-v1'` in `PirClient` & `createPir2Source` (zero silent downgrade), zero-`node:` `@ghostpay/pir-two-server/browser` subpath, >= 15k fuzz + stress + E2E tests, >= 95/90/95/95 V8 coverage, lint/typecheck/build/secret-scan clean.
