@@ -1,3 +1,4 @@
+import { readArtifactResponse } from './artifactResponse.js';
 import { ProverError, type ArtifactLoader } from './prover.js';
 
 const LOOPBACK = /^(localhost|127\.0\.0\.1|\[::1\])$/;
@@ -20,7 +21,7 @@ export function createBrowserArtifactLoader(baseUrl: string, fetchFn: typeof fet
         credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error', cache: 'no-store',
       });
       if (!response.ok || response.redirected) throw new Error('response');
-      return new Uint8Array(await response.arrayBuffer());
+      return await readArtifactResponse(response);
     } catch {
       throw new ProverError('ARTIFACT_LOAD', 'could not load browser circuit artifact');
     }

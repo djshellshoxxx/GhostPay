@@ -6065,3 +6065,8 @@ Owned paths: `packages/net-transport/src/{request,settings,profiles}.ts`,
 `packages/net-transport/src/audit-regressions.test.ts`, and this claim.
 Acceptance: `postOverTunnel` sets `host: bare` on `tls.connect` (while omitting SNI `servername` for IPs), `validateRpcMode('quorum', ...)` rejects duplicate/trailing-dot hosts across any number of URLs, and `runProbe` cancels cleanly on `AbortSignal`.
 
+
+## ZK prover browser artifacts and FHE decryption qualification, 2026-12-10
+- Worker: Codex. Branch `feature/zk-fhe-client-qualification-20261210`. Base `bc5382a2dcc93f2a1680101774b7a9ba5e687ae0`.
+- Own the bounded artifact response reader for the browser prover and the confidential-amounts qualification composition's decrypt-only entry point, their regressions and verification record. Reuse the existing Groth16 and Zama SDKs. Verify browser/Node byte limits, key-host-independent recovery, consent and lease boundaries, real local cryptography, stress and package QA. Preserve the independent work in #944 and #945 and all release gates.
+- Additional owned paths: dormant P13 signed confidential invoice and terms acceptance under `packages/confidential-amounts/src/future/p13/`, and P14 browser note-index reservations under the isolated pool/browser qualification paths. Preserve ordinary invoice compatibility, reject stripped confidential intent, serialize and durably reserve indexes before local transaction preparation, and exercise secure fail-closed recovery paths. No public router, contract or deployment is authorized by this claim.

@@ -124,6 +124,29 @@ describe('browser artifact loading', () => {
     expect(body).not.toHaveBeenCalled();
   });
 
+  it('refuses an oversized declaration without allocating the body', async () => {
+    const cancel = vi.fn(() => Promise.reject(new Error('stream cancellation failed')));
+    const res = new Response(new ReadableStream({ pull(controller) { controller.close(); }, cancel }, { highWaterMark: 0 }), { headers: { 'Content-Length': String(64 * 1024 * 1024 + 1) } });
+    const fetchFn = vi.fn<typeof fetch>().mockResolvedValue(res);
+    await expectLoadError(createBrowserArtifactLoader(BASE, fetchFn)('/proof.wasm'));
+    expect(cancel).toHaveBeenCalledOnce();
+  });
+
+  it('counts streamed bytes even when the advertised length is smaller', async () => {
+    const block = new Uint8Array(1024 * 1024);
+    const cancel = vi.fn(() => Promise.reject(new Error('stream cancellation failed')));
+    let emitted = 0;
+    const res = new Response(new ReadableStream({
+      pull(controller) {
+        if (++emitted <= 67) controller.enqueue(block);
+        else controller.close();
+      },
+      cancel,
+    }), { headers: { 'Content-Length': '1' } });
+    await expectLoadError(createBrowserArtifactLoader(BASE, vi.fn<typeof fetch>().mockResolvedValue(res))('/withdraw.zkey'));
+    expect(cancel).toHaveBeenCalledOnce();
+  });
+
   it('sanitizes rejected fetch errors', async () => {
     const fetchFn = vi.fn<typeof fetch>().mockRejectedValue(new Error(PRIVATE_DETAIL));
     await expectLoadError(createBrowserArtifactLoader(BASE, fetchFn)('/proof.wasm'));
@@ -135,8 +158,9 @@ describe('browser artifact loading', () => {
   });
 
   it('sanitizes body decoding errors', async () => {
-    const failedBody = response();
-    vi.spyOn(failedBody, 'arrayBuffer').mockRejectedValue(new Error(PRIVATE_DETAIL));
+    const failedBody = new Response(new ReadableStream({
+      start(controller) { controller.error(new Error(PRIVATE_DETAIL)); },
+    }));
     const fetchFn = vi.fn<typeof fetch>().mockResolvedValue(failedBody);
     await expectLoadError(createBrowserArtifactLoader(BASE, fetchFn)('/proof.wasm'));
   });
