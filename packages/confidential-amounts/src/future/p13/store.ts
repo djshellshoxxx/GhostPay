@@ -551,27 +551,31 @@ export class ConfidentialRecordStore {
    * @throws {P13Error} `P13_RECORD_LIMIT` above {@link MAX_BACKUP_RECORDS}: use {@link exportBackupPages}.
    */
   public async exportBackup(): Promise<BackupV1> {
-    const pages = await this.exportBackupPages(MAX_BACKUP_RECORDS);
-    check(pages.length <= 1, 'P13_RECORD_LIMIT', 'too many records for one backup; export pages');
-    return pages[0] ?? { schema: 'ghostpay.confidential-backup/v1', namespace: this.#namespace, records: [] };
+    const [page] = await this.#exportPages(MAX_BACKUP_RECORDS, false);
+    return page;
   }
 
   /** Exports every stored envelope as backups of at most `pageSize` records, each importable on its own. */
   public async exportBackupPages(pageSize: number = MAX_BACKUP_RECORDS): Promise<readonly BackupV1[]> {
     intIn(pageSize, 1, MAX_BACKUP_RECORDS, 'P13_RECORD_LIMIT');
+    return this.#exportPages(pageSize, true);
+  }
+
+  async #exportPages(pageSize: number, allowMorePages: boolean): Promise<[BackupV1, ...BackupV1[]]> {
     const keys = await this.#ownKeys();
-    const pages: BackupV1[] = [];
+    const page = (records: string[]): BackupV1 => ({ schema: 'ghostpay.confidential-backup/v1', namespace: this.#namespace, records });
     let records: string[] = [];
+    const pages: [BackupV1, ...BackupV1[]] = [page(records)];
     for (const key of keys) {
       const env = await this.#kv.get(key);
       if (env === undefined) continue;
-      records.push(encodeBase64Url(env));
       if (records.length === pageSize) {
-        pages.push({ schema: 'ghostpay.confidential-backup/v1', namespace: this.#namespace, records });
+        check(allowMorePages, 'P13_RECORD_LIMIT', 'too many records for one backup; export pages');
         records = [];
+        pages.push(page(records));
       }
+      records.push(encodeBase64Url(env));
     }
-    if (records.length > 0 || pages.length === 0) pages.push({ schema: 'ghostpay.confidential-backup/v1', namespace: this.#namespace, records });
     return pages;
   }
 
