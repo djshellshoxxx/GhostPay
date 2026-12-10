@@ -6,6 +6,17 @@ Acceptance: import a real invoice screenshot with canvas readback unavailable, r
 
 # Wave 7 C09 encrypted history and invoice reconciliation — 2026-12-09 [MERGE_READY]
 
+## Offline public release verification in restricted environments (issue #980)
+
+Worker: Codex. Branch `fix/offline-pgp-public-import-980`. Base `b4e7ff157efadf82139ae7f6e8b4c522c96f2851`.
+Owned paths: the detached PGP public-key import in `scripts/release/verify-release-core.mjs`,
+a new public-fixture test and its fixture files under `scripts/tests/`, and this entry.
+Acceptance: a pinned public certificate verifies an intact detached signature without an agent.
+Changed bytes, an unrelated signer, expired credentials and revoked certificates (including
+mixed revisions in either order) fail closed. Preserve the existing signing integration tests.
+The originating release-verifier PR #889 is merged.
+
+
 Worker: Antigravity execution worker (Wave 7 C09). Branch `feat/c09-encrypted-history-reconciliation`
 (worktree `/home/antigravity/djshellshoxxx/GhostPay-c09`); base `1366f40c47fc4d61b10b6eb48916d1d34b628e5f`; PR `#938`;
 final engineering SHA `25be2f6d13ce8076a1bd5afa0b66efe4c399463a` (core code & V8 runs verified on `3c176b12fa61c9b62b6834ffbb423a436177f154`).
