@@ -31,12 +31,49 @@ function prng(seed: number): () => number {
   };
 }
 
-function customErrorName(err: unknown): string {
-  const e = err as { shortMessage?: string; message?: string; data?: string };
-  const msg = e?.shortMessage ?? e?.message ?? String(err);
-  const custom = /reverted with custom error '([A-Za-z0-9_]+)\(/.exec(msg);
-  if (custom?.[1]) return custom[1];
-  return msg;
+export function customErrorName(err: unknown, ifaces: readonly { parseError(data: string): { name: string } | null }[] = []): string {
+  const e = err as {
+    shortMessage?: string;
+    message?: string;
+    reason?: string;
+    data?: unknown;
+    error?: { data?: unknown; message?: string };
+    info?: { error?: { data?: unknown; message?: string } };
+  };
+  const nestedDataObj = (v: unknown): { data?: unknown; message?: unknown } | undefined =>
+    typeof v === "object" && v !== null ? (v as { data?: unknown; message?: unknown }) : undefined;
+  const rawSources = [e?.data, e?.error?.data, e?.info?.error?.data];
+  const texts = [
+    e?.shortMessage,
+    e?.message,
+    e?.reason,
+    e?.error?.message,
+    e?.info?.error?.message,
+    ...rawSources.map((r) => nestedDataObj(r)?.message),
+  ].filter((s): s is string => typeof s === "string" && s.length > 0);
+  for (const t of texts) {
+    const custom = /reverted with custom error '([A-Za-z0-9_]+)\(/.exec(t);
+    if (custom?.[1]) return custom[1];
+  }
+  const hexCandidates: string[] = [];
+  for (const raw of [...rawSources, ...rawSources.map((r) => nestedDataObj(r)?.data)]) {
+    if (typeof raw === "string" && /^0x[0-9a-fA-F]{8,}$/.test(raw)) hexCandidates.push(raw);
+  }
+  for (const t of texts) {
+    const m = /return data:\s*(0x[0-9a-fA-F]{8,})/.exec(t);
+    if (m?.[1]) hexCandidates.push(m[1]);
+  }
+  for (const hex of hexCandidates) {
+    for (const iface of ifaces) {
+      try {
+        const parsed = iface.parseError(hex);
+        if (parsed?.name) return parsed.name;
+      } catch {
+        // try next interface
+      }
+    }
+  }
+  return texts[0] ?? (String(err) || "UnknownError");
 }
 
 interface PendingUnwrap {
@@ -378,7 +415,7 @@ describe("P13 differential corpus: Hardhat fhEVM vs CleartextLedger (CT-1 vs CT-
             evmNetHandle = cp?.args.netHandle as string | undefined;
             evmOk = true;
           } catch (err) {
-            evmErr = customErrorName(err);
+            evmErr = customErrorName(err, [d.router.interface, d.token.interface, d.underlying.interface]);
           }
 
           let ledgerOk = false;
@@ -394,6 +431,7 @@ describe("P13 differential corpus: Hardhat fhEVM vs CleartextLedger (CT-1 vs CT-
 
           expect(evmOk, `${ctx} outcome parity: evmErr=${evmErr} ledgerErr=${ledgerErr}`).to.equal(ledgerOk);
           if (!evmOk) {
+            expect(evmErr.length).to.be.greaterThan(0);
             expect(ledgerErr).to.contain(evmErr);
           } else if (evmNetHandle && ledgerNetHandle) {
             expect(await isAllowed(evmNetHandle, routerAddr)).to.equal(ledger.isAllowed(ledgerNetHandle, routerAddr));
@@ -410,7 +448,7 @@ describe("P13 differential corpus: Hardhat fhEVM vs CleartextLedger (CT-1 vs CT-
             await (await d.router.flushFees(tokenAddr)).wait();
             evmOk = true;
           } catch (err) {
-            evmErr = customErrorName(err);
+            evmErr = customErrorName(err, [d.router.interface, d.token.interface, d.underlying.interface]);
           }
 
           let ledgerOk = false;
@@ -423,7 +461,10 @@ describe("P13 differential corpus: Hardhat fhEVM vs CleartextLedger (CT-1 vs CT-
           }
 
           expect(evmOk, `${ctx} flush parity: evmErr=${evmErr} ledgerErr=${ledgerErr}`).to.equal(ledgerOk);
-          if (!evmOk) expect(ledgerErr).to.contain(evmErr);
+          if (!evmOk) {
+            expect(evmErr.length).to.be.greaterThan(0);
+            expect(ledgerErr).to.contain(evmErr);
+          }
         } else if (choice < 92) {
           const idx = randInt(0, 1);
           const signer = signers[idx]!;
@@ -512,5 +553,43 @@ describe("P13 differential corpus: Hardhat fhEVM vs CleartextLedger (CT-1 vs CT-
 
       expect(ethers.isAddress(routerAddr)).to.equal(true);
     }
+  });
+
+  it("extracts custom error names across named errors, return data, nested objects, token/underlying interfaces, and safe fallback", async () => {
+    const RouterFactory = await ethers.getContractFactory("GhostPayConfidentialRouter");
+    const TokenFactory = await ethers.getContractFactory("GhostPayTestConfidentialToken");
+    const UnderlyingFactory = await ethers.getContractFactory("MockERC20");
+    const ifaces = [RouterFactory.interface, TokenFactory.interface, UnderlyingFactory.interface];
+    const notOpSelector = RouterFactory.interface.getError("NotOperator")!.selector;
+    const tokenSelector = TokenFactory.interface.getError("ERC7984InvalidSender")!.selector;
+
+    expect(
+      customErrorName({ message: "execution reverted: reverted with custom error 'Expired()'" }, ifaces),
+    ).to.equal("Expired");
+    expect(
+      customErrorName(
+        { shortMessage: `VM Exception while processing transaction: reverted with an unrecognized custom error (return data: ${notOpSelector})` },
+        ifaces,
+      ),
+    ).to.equal("NotOperator");
+    expect(
+      customErrorName(
+        { error: { data: { data: notOpSelector, message: "nested" } } },
+        ifaces,
+      ),
+    ).to.equal("NotOperator");
+    expect(
+      customErrorName(
+        { shortMessage: "VM Exception", data: `${tokenSelector}${"0".repeat(64)}` },
+        ifaces,
+      ),
+    ).to.equal("ERC7984InvalidSender");
+    expect(
+      customErrorName(
+        { shortMessage: "reverted with unknown selector", data: "0x12345678" },
+        ifaces,
+      ),
+    ).to.equal("reverted with unknown selector");
+    expect(customErrorName({ toString: () => "" }, ifaces)).to.equal("UnknownError");
   });
 });

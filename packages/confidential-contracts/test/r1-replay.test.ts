@@ -9,7 +9,6 @@ import {
   deployAll,
   encryptGross,
   fundedWallet,
-  pay,
   wrapFor,
 } from "./helpers";
 
