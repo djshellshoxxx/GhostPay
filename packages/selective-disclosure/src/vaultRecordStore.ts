@@ -77,9 +77,9 @@ const decoder = new TextDecoder('utf-8', { fatal: true });
 const badInput = (): SelectiveDisclosureError => new SelectiveDisclosureError('BAD_INPUT');
 const corrupt = (): SelectiveDisclosureError => new SelectiveDisclosureError('RECORD_STORE_CORRUPT');
 
-function checkText(s: unknown, maxBytes: number, minBytes: number): Uint8Array {
+function checkText(s: unknown, maxBytes: number, minBytes: number): Uint8Array<ArrayBuffer> {
   if (typeof s !== 'string' || LONE_SURROGATE_RE.test(s)) throw badInput();
-  const b = utf8ToBytes(s);
+  const b = new Uint8Array(utf8ToBytes(s));
   if (b.length < minBytes || b.length > maxBytes) throw badInput();
   return b;
 }
@@ -147,7 +147,7 @@ export class EncryptedAtomicRecordStore implements AtomicRecordStore {
     try {
       // useAsync lends a fresh copy of the root key and wipes it when this callback settles.
       const keys = await rootKey.useAsync(async (raw) => {
-        const base = await crypto.subtle.importKey('raw', raw, 'HKDF', false, ['deriveKey']);
+        const base = await crypto.subtle.importKey('raw', raw as Uint8Array<ArrayBuffer>, 'HKDF', false, ['deriveKey']);
         return {
           aes: await derive(base, 'enc', { name: 'AES-GCM', length: 256 }, ['encrypt', 'decrypt']),
           mac: await derive(base, 'key', { name: 'HMAC', hash: 'SHA-256', length: 256 }, ['sign']),
@@ -235,11 +235,11 @@ export class EncryptedAtomicRecordStore implements AtomicRecordStore {
     return { deleted, kept, skipped };
   }
 
-  private async storageKeyOfBytes(k: Uint8Array): Promise<string> {
+  private async storageKeyOfBytes(k: Uint8Array<ArrayBuffer>): Promise<string> {
     return VAULT_STORAGE_KEY_PREFIX + base64url(new Uint8Array(await crypto.subtle.sign('HMAC', this.mac, k)));
   }
 
-  private aad(storageKey: string): Uint8Array {
+  private aad(storageKey: string): Uint8Array<ArrayBuffer> {
     return new Uint8Array([...AAD_PREFIX, ...this.namespaceBytes, 0, ...utf8ToBytes(storageKey)]);
   }
 
@@ -265,17 +265,18 @@ export class EncryptedAtomicRecordStore implements AtomicRecordStore {
   /** Strict decode. `expectedKey` undefined (sweep): the embedded key must hash to `storageKey` instead. */
   private async decode(raw: unknown, storageKey: string, expectedKey: string | undefined): Promise<{ key: string; value: string }> {
     if (!(raw instanceof Uint8Array)) throw corrupt();
+    const blob = raw as Uint8Array<ArrayBuffer>;
     if (raw.length < MIN_BLOB || raw.length > VAULT_MAX_BLOB_BYTES || (raw.length - HEADER - TAG_LEN) % BLOCK !== 0) {
       throw corrupt();
     }
     if (raw[0] !== VERSION) throw corrupt();
-    let plain: Uint8Array;
+    let plain: Uint8Array<ArrayBuffer>;
     try {
       plain = new Uint8Array(
         await crypto.subtle.decrypt(
-          { name: 'AES-GCM', iv: raw.slice(1, HEADER), additionalData: this.aad(storageKey) },
+          { name: 'AES-GCM', iv: blob.slice(1, HEADER), additionalData: this.aad(storageKey) },
           this.aes,
-          raw.slice(HEADER),
+          blob.slice(HEADER),
         ),
       );
     } catch {

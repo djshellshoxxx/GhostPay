@@ -25,7 +25,7 @@ const b64url = (b: Uint8Array): string => Buffer.from(b).toString('base64url');
 async function specStorageKey(fill: number, ns: string, key: string): Promise<string> {
   return `sdr1.${b64url(new Uint8Array(await crypto.subtle.sign('HMAC', (await specKeys(fill, ns)).mac, enc.encode(key))))}`;
 }
-function specPlain(key: string, value: string): Uint8Array {
+function specPlain(key: string, value: string): Uint8Array<ArrayBuffer> {
   const k = enc.encode(key);
   const v = enc.encode(value);
   const raw = new Uint8Array(2 + k.length + 2 + v.length);
@@ -196,7 +196,7 @@ describe('EncryptedAtomicRecordStore input validation', () => {
   it('rejects bad construction input', async () => {
     const backend = new MemoryCasBackend();
     const mk = (o: Record<string, unknown>) =>
-      EncryptedAtomicRecordStore.create({ backend, rootKey: rootKey(), namespace: NS, ...o } as never);
+      EncryptedAtomicRecordStore.create({ backend, rootKey: rootKey(), namespace: NS, ...o });
     expect(await code(mk({ namespace: '' }))).toBe('BAD_INPUT');
     expect(await code(mk({ namespace: 'n'.repeat(257) }))).toBe('BAD_INPUT');
     expect(await code(mk({ namespace: 'a\ud800' }))).toBe('BAD_INPUT');
@@ -465,7 +465,7 @@ describe('sweepExpiredReplayRecords', () => {
     }
     await expect(store.sweepExpiredReplayRecords(1_000, 2)).rejects.toThrow(); // more than limit records
     expect(backend.data.size).toBe(5);
-    backend.keys = async () => 'x' as unknown as string[];
+    backend.keys = () => Promise.resolve('x' as unknown as string[]);
     expect(await code(store.sweepExpiredReplayRecords(1_000, 10))).toBe('BAD_INPUT');
   });
 });
