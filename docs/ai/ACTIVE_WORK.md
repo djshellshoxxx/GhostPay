@@ -1,4 +1,5 @@
-# REC-P1-04 late-payment and expiry qualification on a real local chain — 2026-12-10 [CLAIMED]
+# REC-P1-04 late-payment and expiry qualification on a real local chain — 2026-12-10 [MERGE_READY]
+Evidence: new tests 10/10 with `REQUIRE_ANVIL=1` (anvil 1.10.1); negative controls red; related suites 17 files / 193 tests green; web `tsc --noEmit` and eslint on the new files clean; `ci:scan-secrets` OK. Handoff: `docs/handoffs/REC_P1_04_LATE_EXPIRY_QUALIFICATION_20261210.md`.
 
 Worker: Antigravity (session `bd7f2e97`). Branch `test/rec-p1-04-late-expiry-qualification-20261210`; base `3cdb8da1f0bd8988d3c6de13e31575b199557095`.
 Scope: close the two REC-P1-04 qualification limits recorded by #928 (lane B): the seller-side late-payment and reorg
