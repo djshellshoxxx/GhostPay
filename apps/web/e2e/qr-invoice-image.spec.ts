@@ -30,9 +30,12 @@ test('reads the QR rendered by Create invoice and rejects damaged images and uns
   const open = page.getByRole('button', { name: 'Open scanned invoice' });
   const invoice = { name: 'invoice.png', mimeType: 'image/png', buffer: png };
   // Tor Browser can deny or randomize canvas readback. The selected PNG must still yield the signed invoice.
-  const originalReadback = await page.evaluateHandle(() => CanvasRenderingContext2D.prototype.getImageData);
-  await page.evaluate(() => {
-    CanvasRenderingContext2D.prototype.getImageData = () => { throw new Error('Canvas readback unavailable'); };
+  const restoreReadback = await page.evaluateHandle(() => {
+    const prototype = CanvasRenderingContext2D.prototype;
+    const descriptor = Object.getOwnPropertyDescriptor(prototype, 'getImageData');
+    if (!descriptor) throw new Error('Missing canvas readback method');
+    prototype.getImageData = () => { throw new Error('Canvas readback unavailable'); };
+    return () => { Object.defineProperty(prototype, 'getImageData', descriptor); };
   });
   await file.setInputFiles(invoice);
   await expect(page.getByText(/Chain 84532\. The embedded key signed this invoice/)).toBeVisible();
@@ -43,8 +46,8 @@ test('reads the QR rendered by Create invoice and rejects damaged images and uns
   await expect(open).toHaveCount(0);
 
   // Other image encodings retain the platform's normal decoding path.
-  await page.evaluate(original => { CanvasRenderingContext2D.prototype.getImageData = original; }, originalReadback);
-  await originalReadback.dispose();
+  await restoreReadback.evaluate(restore => { restore(); });
+  await restoreReadback.dispose();
   const unsupported = qrcode(0, 'M');
   unsupported.addData('bitcoin:bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq');
   unsupported.make();
