@@ -227,6 +227,18 @@ describe('GuardedBreaker.run', () => {
     expect(b.state).toBe('half_open');
     expect(b.tryAcquire()?.probe).toBe(true);
   });
+
+  it('allows { validated: true } probes past maxNeutralProbes and closes on success (BH-01)', async () => {
+    const { b, clock } = make({ maxNeutralProbes: 5 });
+    b.trip();
+    clock.t += OPTS.cooldownMs;
+    for (let i = 0; i < 6; i++) {
+      await expect(b.run(() => Promise.resolve('n'), () => 'neutral', { validated: true })).resolves.toBe('n');
+      expect(b.state).toBe('half_open');
+    }
+    await expect(b.run(() => Promise.resolve('ok'), () => 'success', { validated: true })).resolves.toBe('ok');
+    expect(b.state).toBe('closed');
+  });
 });
 
 describe('classifyRelayOutcome', () => {
