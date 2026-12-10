@@ -215,7 +215,7 @@ describe('encrypted reconciliation UI', () => {
     fireEvent.change(fileInput, { target: { files: [{ size: 64, text: () => read }] } });
     expect(input.value).toBe('');
     expect(preview.disabled).toBe(true);
-    await act(async () => { failRead(); });
+    await act(async () => { failRead(); await read.catch(() => undefined); });
     expect(screen.queryByText(/private-file-path/)).toBeNull();
     expect(preview.disabled).toBe(true);
 

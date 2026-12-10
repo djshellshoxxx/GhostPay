@@ -110,7 +110,7 @@ describe('C09 encrypted reconciliation guards & seller isolation', () => {
     expect(reads).toBe(4);
     expect(await vault.exportEncrypted()).toBe(otherCommit);
     expect((await vault.read())[0]?.evidenceStatus).toBe('verified-at-scan');
-    await vault.invalidateFrom(100n, [], async () => orphan);
+    await vault.invalidateFrom(100n, [], () => Promise.resolve(orphan));
     expect((await vault.read())[0]?.evidenceStatus).toBe('invalidated-after-reorg');
   });
 
