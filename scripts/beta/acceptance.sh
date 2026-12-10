@@ -8,6 +8,8 @@
 #   browser  scripts/beta/browser-devnet.sh    the BUILT web app in Chromium against its own anvil (chain 84532 alias)
 #
 # Usage: bash scripts/beta/acceptance.sh [--stages lib,cli,browser] [--skip-build]   (--skip-build skips build:libs only)
+# ACCEPTANCE OK requires all three stages and the default Chromium journey. Subsets and the opt-in Pages
+# browser journey report SELECTED STAGES OK. Run Node reconciliation directly with browser-devnet.sh.
 # Needs: node >= 22, npm ci done, foundry (anvil/forge/cast) on PATH or in ~/.foundry/bin, solc 0.8.28 available to
 # forge, and the pre-installed Chromium for the browser stage. Exit status is non-zero if any selected stage fails.
 # Writes a source-pinned summary to scripts/beta/.state/acceptance-<UTC>.log (gitignored state directory).
@@ -37,6 +39,14 @@ done
 has() { local s; for s in "${want[@]}"; do [ "$s" = "$1" ] && return 0; done; return 1; }
 
 die() { printf 'ACCEPTANCE ERROR: %s\n' "$*" >&2; exit 2; }
+browser_stage=browser
+if has browser; then
+  case "${BROWSER_DEVNET_MODE:-default}" in
+    default) ;;
+    pages) browser_stage='browser (pages)' ;;
+    *) die "BROWSER_DEVNET_MODE=$BROWSER_DEVNET_MODE cannot qualify the browser stage. Use default or pages. For reconciliation, run scripts/beta/browser-devnet.sh directly." ;;
+  esac
+fi
 command -v node >/dev/null || die "node not found"
 [ "$(node -p 'Number(process.versions.node.split(".")[0])')" -ge 22 ] || die "node >= 22 required"
 for t in anvil forge cast; do command -v "$t" >/dev/null || die "$t not found (install the pinned Foundry, see .github/actions/setup-forge)"; done
@@ -107,12 +117,18 @@ if has lib || has cli; then
 fi
 has lib && run_stage lib node "$ROOT/scripts/devnet/e2e.mjs"
 has cli && run_stage cli node "$ROOT/scripts/beta/cli-devnet.e2e.mjs"
-has browser && run_stage browser bash "$ROOT/scripts/beta/browser-devnet.sh"
+has browser && run_stage "$browser_stage" bash "$ROOT/scripts/beta/browser-devnet.sh"
 
 {
   echo "== summary (commit $head_sha)"
   printf '%s\n' "${results[@]}"
-  [ "$fail" = "0" ] && echo "ACCEPTANCE OK" || echo "ACCEPTANCE FAILED"
+  if [ "$fail" != "0" ]; then
+    echo "ACCEPTANCE FAILED"
+  elif has lib && has cli && has browser && [ "$browser_stage" = browser ]; then
+    echo "ACCEPTANCE OK"
+  else
+    echo "SELECTED STAGES OK"
+  fi
   echo "log: $LOG"
 } | tee -a "$LOG"
 exit "$fail"
