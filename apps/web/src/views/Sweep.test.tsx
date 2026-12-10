@@ -508,14 +508,26 @@ describe('Sweep', () => {
     await screen.findByText('5 USDC');
     await user.click(screen.getByLabelText(/Directly/));
     await user.type(screen.getByLabelText('Destination address (your own wallet)'), DEST);
-    await user.click(screen.getByRole('button', { name: 'Discard the sweep record' }));
+    await user.click(screen.getByRole('button', { name: 'Discard the unreadable sweep record' }));
     // One click only asks for confirmation: the record is still there and signing is still disarmed.
     expect(window.localStorage.getItem(SWEEP_JOURNAL_KEY)).toBe('{not json');
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Sign and broadcast directly' }).disabled).toBe(true);
-    await user.click(screen.getByRole('button', { name: 'Confirm: I checked the address, discard the record' }));
+    await user.click(screen.getByRole('button', { name: 'Confirm: I checked every address I swept from, discard the unreadable part' }));
     expect(window.localStorage.getItem(SWEEP_JOURNAL_KEY)).toBeNull();
     expect(screen.queryByText('Signing disabled until the sweep record is reviewed')).toBeNull();
     await waitFor(() => { expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Sign and broadcast directly' }).disabled).toBe(false); });
+  });
+
+  it('discarding the unreadable part keeps the saved lock of another address in the journal', async () => {
+    const other = { chainId: 84532, owner: '0x6666666666666666666666666666666666666666', nonce: 2, expectedHash: `0x${'b2'.repeat(32)}`, status: 'submitted' };
+    window.localStorage.setItem(SWEEP_JOURNAL_KEY, JSON.stringify([other, { chainId: 'bad' }]));
+    appState.resetSweepAttemptsForTests({ keepStorage: true });
+    const user = await toSweep({ raw: { calls: [] } });
+    await screen.findByText('5 USDC');
+    await user.click(screen.getByRole('button', { name: 'Discard the unreadable sweep record' }));
+    await user.click(screen.getByRole('button', { name: 'Confirm: I checked every address I swept from, discard the unreadable part' }));
+    expect(JSON.parse(window.localStorage.getItem(SWEEP_JOURNAL_KEY) ?? '[]')).toEqual([other]);
+    expect(screen.queryByText('Signing disabled until the sweep record is reviewed')).toBeNull();
   });
 
   it('GP-SWEEP-OUTCOME-01: the lock is persisted before handoff, so a reload during a pending send stays disarmed; resolving it re-arms', async () => {
@@ -1066,6 +1078,10 @@ describe('Sweep', () => {
         Object.defineProperty(proto, 'setItem', descriptor);
       }
       expect(posted).toEqual(['https://relay.test/v1/quote']);
+      // A failed write offers a re-read of the saved record, not a discard; nothing is removed.
+      expect(screen.queryByRole('button', { name: 'Discard the unreadable sweep record' })).toBeNull();
+      await user.click(screen.getByRole('button', { name: 'Re-read the saved record' }));
+      expect(screen.queryByText('Signing disabled until the sweep record is reviewed')).toBeNull();
     });
   });
 });
