@@ -120,7 +120,19 @@ export async function qualifyBrowserChain({ root, browser, origin, fixtures, req
       p.on('worker', w => { workers++; w.on('close', () => closed++); });
       // Wrong chain is refused before a key or transaction is generated.
       await assert.rejects(p.evaluate(payload => window.startChainQualification(payload), { chainId: 1, pool, token }), /local chain only/);
-      signer = getAddress(await p.evaluate(payload => window.startChainQualification(payload), { chainId: 31337, pool, token }));
+      const localScope = { chainId: 31337, pool, token };
+      const overlapping = await p.evaluate(async payload => {
+        const results = await Promise.allSettled([window.startChainQualification(payload), window.startChainQualification(payload)]);
+        return results.map(result => result.status);
+      }, localScope);
+      assert.deepEqual(overlapping, ['fulfilled', 'rejected']);
+      // End a disposable session while preparation is pending. It must return no signed bytes.
+      await assert.rejects(p.evaluate(() => {
+        const pending = window.signChainDeposit({ nonce: 0, gasPrice: 1n });
+        window.dispatchEvent(new Event('pagehide'));
+        return pending;
+      }), /abort|journal|snapshot/i);
+      signer = getAddress(await p.evaluate(payload => window.startChainQualification(payload), localScope));
       assert.notEqual(signer, wallet.account.address);
       assert.notEqual(signer, recipient);
       await receipt(await wallet.sendTransaction({ to: signer, value: 10n ** 18n }));

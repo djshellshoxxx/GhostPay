@@ -703,6 +703,7 @@ export function createMemoryKv(): KvPort & { readonly raw: Map<string, Uint8Arra
       if (same) raw.set(key, Uint8Array.from(next));
       return Promise.resolve(same);
     },
+    totalKeys: () => Promise.resolve(raw.size),
     keys: (prefix) => Promise.resolve([...raw.keys()].filter((k) => k.startsWith(prefix))),
   };
 }
