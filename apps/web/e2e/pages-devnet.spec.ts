@@ -6,7 +6,8 @@ import { dirname, join } from 'node:path';
 import {
   FRAGMENT_PREFIX, canonicalize, decodeBase64Url, encodeBase64Url, invoiceDigest as calculateInvoiceDigest, parseFragment,
 } from '@ghostpay/invoice-schema';
-import { ANNOUNCEMENT_TOPIC, decodePaymentCalldata, tokensForChain, type Hex } from '@ghostpay/chain-adapters';
+import { ANNOUNCEMENT_TOPIC, buildPaymentTx, decodePaymentCalldata, findChain, loadDeployment, tokensForChain, type Hex } from '@ghostpay/chain-adapters';
+import { deriveStealthPayment } from '@ghostpay/core-crypto';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { getAddress, keccak256, parseTransaction, recoverTransactionAddress, toHex, type Address } from 'viem';
 import { verifyReceipt } from '../src/lib/receipts';
@@ -1159,6 +1160,58 @@ test.describe('GitHub Pages artifact: refusals', () => {
       net.expectClean();
     } finally {
       await c.close();
+    }
+  });
+
+  test('seller accepts a verified transfer at exact expiry and rescans after its inclusion is replaced', async ({ browser, baseURL }) => {
+    const net = new PagesNetwork(dn, siteOrigin(baseURL));
+    const context = await newContext(browser, baseURL, net);
+    const initialChain = await anvil.call<string>('evm_snapshot');
+    try {
+      const seller = await quickSeller(context);
+      const link = await createPagesInvoice(seller, baseURL ?? '', {
+        description: 'External payer at the invoice deadline', register: true, expiryHours: 1,
+      });
+      const { invoice, verification } = await parseFragment(new URL(link).hash);
+      expect(verification.signatureValid).toBe(true);
+      const chain = findChain(84532);
+      if (chain === undefined) throw new Error('Missing Base Sepolia fixture chain');
+      const { tx } = buildPaymentTx({
+        chain, deployment: loadDeployment(readFileSync(join(dn.deploymentsDir, '84532.json'), 'utf8'), 84532),
+        invoice, payment: deriveStealthPayment(invoice.metaAddress), grossAmount: PRICE,
+        deadline: BigInt(invoice.expiresAt + 60),
+      });
+      const beforePayment = await anvil.call<string>('evm_snapshot');
+      await anvil.automine(false);
+      await anvil.call('evm_setNextBlockTimestamp', [invoice.expiresAt]);
+      const hash = await anvil.call<Hex>('eth_sendTransaction', [{
+        from: ACCOUNTS.expiryPayer, to: tx.to, value: toHex(tx.value), data: tx.data,
+      }]);
+      await anvil.call('evm_mine');
+      await anvil.automine(true);
+      const receipt = await anvil.receipt(hash);
+      if (receipt?.status !== '0x1') throw new Error('Expected a successful local router transfer');
+      const block = await anvil.call<{ timestamp: Hex }>('eth_getBlockByNumber', [receipt.blockNumber, false]);
+      expect(Number(BigInt(block.timestamp))).toBe(invoice.expiresAt);
+      await anvil.mine(FINALITY + 1);
+
+      await scanFromZero(seller, false);
+      const history = ledger(seller);
+      await history.getByRole('button', { name: 'Unlock encrypted reconciliation vault' }).click();
+      await expect(history.getByText('Verified late payment accepted by seller.', { exact: true })).toHaveCount(0);
+      await history.getByRole('button', { name: 'Accept late payment for this invoice' }).click();
+      await expect(history.getByText('Verified late payment accepted by seller.', { exact: true })).toBeVisible();
+
+      expect(await anvil.call('evm_revert', [beforePayment])).toBe(true);
+      await anvil.mine(FINALITY + 3);
+      expect(await anvil.receipt(hash)).toBeNull();
+      await scanFromZero(seller, true);
+      await expect(history.getByText('Reorg invalidated earlier payment evidence. Verify again before relying on this invoice.', { exact: true })).toBeVisible();
+      net.expectClean();
+    } finally {
+      await anvil.automine(true);
+      await anvil.call('evm_revert', [initialChain]);
+      await context.close();
     }
   });
 

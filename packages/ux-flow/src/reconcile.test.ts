@@ -119,15 +119,15 @@ describe('transition', () => {
       'INVALID_TRANSITION',
     );
   });
-  it('expire only after expiresAt; late payment flagged', () => {
-    expect(code(() => transition(inv(1), { type: 'expire', now: 5000 }))).toBe('INVALID_TRANSITION');
-    const e = transition(inv(1), { type: 'expire', now: 5001 });
+  it('expires at the deadline and marks payments at the deadline late', () => {
+    expect(code(() => transition(inv(1), { type: 'expire', now: 4999 }))).toBe('INVALID_TRANSITION');
+    const e = transition(inv(1), { type: 'expire', now: 5000 });
     expect(e.status).toBe('expired');
     expect(code(() => transition(e, { type: 'expire', now: 9999 }))).toBe('INVALID_TRANSITION');
     const p = transition(e, { type: 'payment', transfer: tr(1, 1_000_000n, { observedAt: 6000 }) });
     expect(p.status).toBe('paid');
     expect(p.late).toBe(true);
-    const q = transition(inv(2), { type: 'payment', transfer: tr(2, 1_000_000n, { observedAt: 5001 }) });
+    const q = transition(inv(2), { type: 'payment', transfer: tr(2, 1_000_000n, { observedAt: 5000 }) });
     expect(q.late).toBe(true);
     expect(transition(inv(3), { type: 'payment', transfer: tr(3, 1_000_000n) }).late).toBeUndefined();
   });
@@ -206,12 +206,12 @@ describe('reconcile (heuristic)', () => {
       tr(1, 1_000_000n, { chainId: 1 }),
       tr(1, 1_000_000n, { token: 'dai' }),
       tr(1, 1_000_000n, { observedAt: 999 }),
-      tr(1, 1_000_000n, { observedAt: 5001 }),
+      tr(1, 1_000_000n, { observedAt: 5000 }),
     ]) {
       expect(reconcile(base, [t]).outcomes[0]).toEqual({ kind: 'unmatched', txHash: h(1) });
     }
     expect(reconcile(base, [tr(1, 1_000_000n, { observedAt: 1000 })]).outcomes[0]?.kind).toBe('suggested');
-    expect(reconcile(base, [tr(2, 1_000_000n, { observedAt: 5000 })]).outcomes[0]?.kind).toBe('suggested');
+    expect(reconcile(base, [tr(2, 1_000_000n, { observedAt: 5000 })]).outcomes[0]?.kind).toBe('unmatched');
   });
   it('partial and over are never heuristically matched', () => {
     expect(reconcile([inv(1)], [tr(1, 400_000n)]).outcomes[0]?.kind).toBe('unmatched');
