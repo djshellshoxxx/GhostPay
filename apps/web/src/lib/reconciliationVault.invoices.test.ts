@@ -528,6 +528,23 @@ describe('late payments in the encrypted reconciliation vault', () => {
     expect([...store.data.values()][0]).not.toContain(invoice.invoiceDigest.slice(2));
   });
 
+  it('restores an accepted late decision from an encrypted backup as history only, never as current credit (REC-P1-04)', async () => {
+    const source = await unlocked();
+    const invoice = registrationFromInvoice(testInvoice(), 1);
+    await source.registerInvoice(invoice);
+    const late = rec(1, { blockTimestamp: String(invoice.expiresAt) });
+    await source.observeInvoicePayments([late]);
+    await source.confirmProposal(late, invoice.invoiceDigest, { current: [late], acceptLate: true });
+    expect(summarizeInvoicePayments(invoice, await source.read(), scope).kind).toBe('equal');
+
+    const restored = await unlocked();
+    await restored.activateImport(await restored.previewImport(await source.exportEncrypted()));
+    const records = await restored.read();
+    expect(records).toMatchObject([{ id: late.id, invoiceDigest: invoice.invoiceDigest, lateAcceptedAt: decisionTime, provenance: 'imported-history' }]);
+    // A restored decision is historical annotation: it never counts toward the invoice total until a current scan verifies it.
+    expect(summarizeInvoicePayments(invoice, records, scope).kind).toBe('unlinked');
+  });
+
   it('withholds ambiguous amount/asset/chain/association and conflicting inclusions', async () => {
     const vault = await unlocked();
     const invoice = registrationFromInvoice(testInvoice(), 1);

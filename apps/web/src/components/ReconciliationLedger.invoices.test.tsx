@@ -283,6 +283,20 @@ describe('receipt archive UI', () => {
 });
 
 describe('late transfer status and decisions', () => {
+  it('labels an invoice past its expiry with no observation as expired, and a valid one as not yet linked (REC-P1-04)', async () => {
+    // Display state only: the label follows the local clock; it never proves that no payment arrived or reverses one.
+    await vault.registerInvoice({ ...invoice(1), expiresAt: nowSeconds - 1 });
+    await vault.registerInvoice(invoice(2));
+    await open({ matches: [] });
+    const card = (digest: string): HTMLElement => screen.getAllByText(digest).map((node) => node.closest('li.card'))
+      .find((li): li is HTMLLIElement => li !== null && li.textContent?.includes('base units of') === true)!;
+    await waitFor(() => expect(card(invoice(1).invoiceDigest).textContent).toContain('Expired. No matching observation is recorded for this invoice.'));
+    expect(card(invoice(1).invoiceDigest).textContent).not.toContain('No linked observation');
+    expect(card(invoice(2).invoiceDigest).textContent).toContain('No linked observation');
+    expect(card(invoice(2).invoiceDigest).textContent).not.toContain('Expired.');
+    expect(screen.queryByRole('button', { name: 'Accept late payment for this invoice' })).toBeNull();
+  });
+
   it('shows pending and unresolved candidates with a replacement warning and no accept action', async () => {
     const registered = { ...invoice(1), expiresAt: nowSeconds - 1 };
     await vault.registerInvoice(registered);
