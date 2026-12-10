@@ -1,0 +1,71 @@
+name: Tor Browser compatibility
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/tor-browser-compatibility.yml'
+      - 'packages/qr-exchange/src/readers.ts'
+      - 'packages/qr-exchange/src/pngFrame.ts'
+      - 'apps/web/src/lib/session.ts'
+      - 'apps/web/src/lib/keyVault.ts'
+      - 'apps/web/src/AppShell.tsx'
+
+permissions:
+  contents: read
+
+jobs:
+  qualify:
+    name: Tor Browser 16.0.4 / ${{ matrix.origin }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        origin: [pages-https, onion]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-node-libs
+        with:
+          save-cache: 'false'
+      - name: Build the static Pages artifact
+        run: bash scripts/pages/build-pages.sh "$RUNNER_TEMP/tor-pages"
+      - name: Load the reviewed qualification harness from PR 916
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 3cdf8c4f247dc8f03b130c0775e71eb2e3e2a4a0
+          path: tor-qa-source
+          sparse-checkout: scripts/qa/tor-privacy
+          persist-credentials: false
+      - name: Install test display and connection tracing
+        run: sudo apt-get update && sudo apt-get install -y xvfb xauth strace libnss3-tools
+      - name: Verify and extract Tor Browser and geckodriver
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -eu
+          for archive in tor-browser-linux-x86_64-16.0.4.tar.xz geckodriver-linux-x86_64-16.0.4.tar.xz; do
+            curl --fail --silent --show-error --location --retry 2 --proto '=https' --proto-redir '=https' -O "https://dist.torproject.org/torbrowser/16.0.4/$archive"
+          done
+          sha256sum --check <<'SUMS'
+          8c2a2a21b697264e5e6fdd9d0646429db14672d2c0d0b4dae3b5c93dca121855  tor-browser-linux-x86_64-16.0.4.tar.xz
+          edb9451774895a2ec21935da3ba8cafbebbbc3cd2d671b03a328f48b24739d7c  geckodriver-linux-x86_64-16.0.4.tar.xz
+          SUMS
+          tar -xf tor-browser-linux-x86_64-16.0.4.tar.xz
+          tar -xf geckodriver-linux-x86_64-16.0.4.tar.xz
+      - name: Exercise Standard, Safer and Safest on the local fixture
+        env:
+          TORQA_ARTIFACT: ${{ runner.temp }}/tor-pages/site
+          TORQA_TB_DIR: ${{ runner.temp }}/tor-browser
+          TORQA_GECKODRIVER: ${{ runner.temp }}/geckodriver
+          TORQA_RUNS_DIR: ${{ runner.temp }}/tor-results
+          TEST_ORIGIN: ${{ matrix.origin }}
+        run: |
+          xvfb-run -a node tor-qa-source/scripts/qa/tor-privacy/tor-browser-qualify.mjs --origin "$TEST_ORIGIN"
+      - name: Retain qualification summaries
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tor-browser-${{ matrix.origin }}
+          path: ${{ runner.temp }}/tor-results/*/summary.md
+          if-no-files-found: error

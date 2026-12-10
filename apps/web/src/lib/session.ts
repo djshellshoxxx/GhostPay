@@ -70,10 +70,10 @@ interface Custody {
 
 /** React-facing summary of the custody state; it holds no ciphertext. */
 export interface SessionBackup {
-  /** A copy of the loaded keys exists outside this tab's memory. Unconfirmed copies stay retained, with authority suspended, at idle. */
+  /** An external copy has been imported or downloaded. A vault in this browser profile is not an external backup. */
   readonly backedUp: boolean;
   /**
-   * That copy is proven: imported keys, a vault record whose passphrase the user chose or proved, or a downloaded keystore
+   * That copy is proven: imported keys or a downloaded keystore
    * verified against the loaded keys. A download alone is `backedUp` but not `verified`, and the idle lock keeps the keys
    * until it is (GP-PAGES-02).
    */
@@ -166,8 +166,8 @@ export function getSessionBackup(): SessionBackup | undefined {
 
 function setCustody(next: Custody | undefined, notify: boolean): void {
   custody = next;
-  const backedUp = next !== undefined && (next.external !== 'none' || next.vaultStored);
-  const verified = next !== undefined && (next.external === 'verified' || next.vaultStored);
+  const backedUp = next !== undefined && next.external !== 'none';
+  const verified = next?.external === 'verified';
   const summary = next === undefined ? undefined : { backedUp, verified, signerOnly: !backedUp && next.paymentKeysExternal, waived: next.waived, vaultStepUp: next.vaultRecord !== undefined };
   const same = summary?.backedUp === backupSummary?.backedUp && summary?.verified === backupSummary?.verified && summary?.signerOnly === backupSummary?.signerOnly && summary?.waived === backupSummary?.waived && summary?.vaultStepUp === backupSummary?.vaultStepUp;
   if (same && (summary === undefined) === (backupSummary === undefined)) return;
@@ -201,6 +201,11 @@ export function sessionVaultRecord(): string | undefined {
 /** True when a proven copy exists outside this browser profile (imported keys, or a downloaded keystore verified against them). */
 export function sessionHasExternalCopy(): boolean {
   return custody?.external === 'verified';
+}
+
+/** A same-profile copy may permit a deliberate unlock after the exact record has been rechecked. */
+export function sessionHasStoredVault(): boolean {
+  return custody?.vaultStored === true;
 }
 
 /** True when a keystore was downloaded but never verified against the loaded keys (GP-PAGES-02). */
