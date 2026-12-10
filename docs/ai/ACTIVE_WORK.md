@@ -125,6 +125,11 @@ package build/test/typecheck/lint plus `apps/web` `sweep`/`displayText` tests an
 Worker: `GP-ANTIGRAVITY-PARALLEL Lane D3`. Branch `feat/ops-monitor-hardening-and-fuzz`; base SHA `b40f2eca49318539a3c118d5a5bc797d7bd08f25` (`origin/main`).
 Owned paths: `packages/ops-monitor/**` and this additive claim. Out of scope: `apps/relayer/**`, `apps/web/**`, contracts, workflows.
 Acceptance: distinguish W2 RPC/transport errors from unsupported getters (fail-closed/explicit diagnostic); parse real relayer `/metrics` Prometheus exposition for W4 budget/loss metrics cleanly without fabricating absent metrics and fail closed on malformed/NaN/negative/oversized metrics; harden W1–W6, `toWebhook`, Prometheus formatter/parser, URL/SSRF/secret-redaction guards, and `stateFile` persistence/dedupe; TDD red-green regression tests for each fixed defect; deterministic seeded 10,000-case fuzz test (`packages/ops-monitor/src/ops-monitor.fuzz.test.ts`); updated `packages/ops-monitor/DEVIATIONS.md`; build, test (coverage thresholds intact), typecheck, lint, and secret scan green on branch without push.
+# `@ghostpay/ux-export` security audit, hardening, and 10,000-case fuzzing — 2026-12-09
+
+Worker: `GP-ANTIGRAVITY-PARALLEL Lane D6`. Branch `fix/ux-export-hardening-and-fuzz`; base SHA `b40f2eca49318539a3c118d5a5bc797d7bd08f25`.
+Owned paths: `packages/ux-export/**` (excluding `packages/ux-export/src/import.fuzz.test.ts`, reserved for PR `#906`) and this additive `docs/ai/ACTIVE_WORK.md` claim.
+Acceptance: deep security/correctness audit across all `packages/ux-export/src/*.ts` modules; strict TDD fixes (failing regression test before each production fix) preserving existing caller/test compatibility; deterministic seeded 10,000-case fuzz test in `packages/ux-export/src/ux-export.hardening.fuzz.test.ts` (never creating or touching `import.fuzz.test.ts`); zero `node:*` runtime imports in production `src/`; `@ghostpay/ux-export` build, test (coverage thresholds intact), typecheck, lint, and `scripts/scan-secrets.sh` passing.
 
 ---
 
