@@ -1,0 +1,33 @@
+# GP-AMTSHAPE-FINAL final QA after review rounds 1-2, 2026-12-09T07:51:07Z
+HEAD 2f405fee3c97025c4ac92c659c0cc9977bb722ec + uncommitted fuzz/stress/partial test and ledger changes
+
+## package tests with coverage, anvil enforced
+cmd: ANVIL_BIN=/root/.foundry/bin/anvil REQUIRE_ANVIL=1 npm test (packages/amount-blur)
+ Test Files  21 passed (21)
+      Tests  252 passed (252)
+   Duration  13.57s (tests 78%, import 19%, transform 1%, worker 1%)
+All files    |   98.24 |    97.37 |     100 |   99.65 |                   
+exit=0
+
+## typecheck / lint / build (packages/amount-blur)
+typecheck exit=0
+lint exit=0
+build exit=0
+
+## secret scan
+OK: no committed env files or key material found.
+exit=0
+
+## affected-check selection
+Changed files: 57
+Directly changed workspaces: packages/amount-blur
+Affected workspaces (1): packages/amount-blur
+Libraries to build first (3): packages/core-crypto packages/invoice-schema packages/chain-adapters
+Foundry projects: -
+Node script tests: no
+
+## workflow pins (no .github change in this branch)
+(empty = no workflow change; check-actions-pinned NOT APPLICABLE)
+
+## shared code untouched
+(empty = untouched)

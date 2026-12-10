@@ -1,0 +1,12 @@
+$ ANVIL_BIN=/root/.foundry/bin/anvil REQUIRE_ANVIL=1 npx vitest run src/router.anvil.integration.test.ts --coverage=false
+Wed Dec  9 07:15:43 UTC 2026
+727339eddd92d8b660d82ea34b4a71e3e6b39471
+
+ RUN  v5.0.5 /home/user/GhostPay/packages/amount-blur
+
+
+ Test Files  1 passed (1)
+      Tests  4 passed (4)
+   Start at  07:15:43
+   Duration  1.30s (tests 57%, import 34%, transform 8%)
+
