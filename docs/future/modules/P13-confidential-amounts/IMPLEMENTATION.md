@@ -139,3 +139,19 @@ decoding and local crypto qualification verdicts. The record schema and settleme
 See [P13_FHE_CONTINUATION_20261204.md](../../../handoffs/P13_FHE_CONTINUATION_20261204.md) for source pins,
 parallel review, current executed evidence and remaining full-feature gates. The nine new GP-FP proposals remain
 future-only. Local crypto/browser success does not establish live settlement or external-audit qualification.
+
+## 12. December 6-8 state (dormant on main)
+
+The P13 stack is on main (#862, tests #863, QA follow-ups #868) and stays dormant: nothing is exported, no app
+imports it, and the settlement gate returns `P13_SETTLEMENT_DISABLED`. `confidential-amounts` at main `c421830a`:
+40 test files, 708 tests, coverage 99.32% statements / 96.68% branches (thresholds unchanged). This is local evidence
+only, not an external audit.
+
+Added since section 11: `he-params.ts` (HE-standard parameter validator, table from OpenFHE `stdlatticeparms.cpp`,
+see [OPENFHE-EVALUATION.md](OPENFHE-EVALUATION.md)), seeded fuzz and stress tests, A07 outage-recovery tests, A09
+lifecycle scenarios, and fixes recorded as P13-29, P13-30 and P13-31 in the package `DEVIATIONS.md`.
+
+Open, and not closable from a sandbox: the QA gaps in [P13-07-QUALIFICATION.md](P13-07-QUALIFICATION.md) (A01, A03,
+A05, A07 beyond local, A08), the empty Sepolia key/CRS pins (Q-ART-1) and the owner decisions D1-D8 (section 8; draft
+#866 proposes answers and decides nothing). Next engineering step after D1 and D4: runbook steps 1-6 in
+P13-07-QUALIFICATION.md, each needing the named authorization.
