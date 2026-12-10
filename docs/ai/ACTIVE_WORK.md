@@ -103,6 +103,11 @@ Acceptance: `typecheck`, `lint`, `build`, `vitest` (thresholds preserved), downs
 Worker: Antigravity autonomous auditor (`fix/audit-btc-payjoin-sighash-queue`, base `c421830afb2082118ca07a249b7d805ab302dc95`).
 Owned paths: `packages/btc-payjoin/src/{sender/checks,receiver/checks,receiver/contribute,transport/v1-http,uri,audit-regressions.test}.ts` and this entry.
 Acceptance: `typecheck`, `lint`, `build`, `vitest` (thresholds preserved), `scan-secrets.sh`, independent `pro` review `APPROVED`.
+# Railgun async entropy & artifact pin verification fix — 2026-12-08
+
+Worker: Antigravity autonomous auditor. Branch `fix/audit-railgun-entropy-artifacts`; base `c421830afb2082118ca07a249b7d805ab302dc95`.
+Owned paths: `packages/external-pools-railgun/src/{derive,adapter,index,fakes.testutil,anvil.integration.test,audit-regressions.test}.ts`; this entry.
+Acceptance: async `openWallet` receives non-zero HKDF entropy wiped on settle; sync `withEntropy` rejects thenables safely; `verifyArtifacts` rejects missing/empty `artifactSha256` and runs `assertArtifactHashes` before signing/openWallet/populate; typecheck, lint, build, coverage tests (`95/90/95/95` thresholds untouched) and secret scan pass; independent `pro` review `APPROVED`; draft PR only (external lease `generation81` respected).
 
 ---
 
