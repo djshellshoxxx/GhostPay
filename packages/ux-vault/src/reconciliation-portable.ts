@@ -906,7 +906,7 @@ class ReconciliationVault {
     this.guard(revision);
     return { text, document: text === null ? empty() : await this.decrypt(text) };
   }
-  private async change(update: (document: Document) => Document, actionGuard: () => void = () => undefined, skipUnchanged = false): Promise<void> {
+  private async change(update: (document: Document) => Document | Promise<Document>, actionGuard: () => void = () => undefined, skipUnchanged = false): Promise<void> {
     if (typeof actionGuard !== 'function') fail({ key: 'error.reconciliationVault.reconciliationVaultActionBecameStale' });
     const revision = this.revision;
     const guard = (): void => {
@@ -918,7 +918,8 @@ class ReconciliationVault {
     for (let attempt = 0; attempt < 4; attempt++) {
       const { text, document } = await this.snapshot();
       guard();
-      const updated = update(document);
+      const updated = await update(document);
+      guard();
       if (skipUnchanged && updated === document) return;
       const next = await this.encrypt(updated);
       guard();
@@ -1364,41 +1365,40 @@ class ReconciliationVault {
       return record;
     });
     const revision = this.revision;
-    const { document: before } = await this.snapshot();
-    this.guard(revision);
-    // Already invalid observations stay invalid; only the valid ones need their block checked.
-    const heights = new Set(
-      [...before.records.filter((r) => r.evidenceStatus !== 'invalidated-after-reorg'), ...observedRecords]
-        .filter((r) => BigInt(r.blockNumber) >= block)
-        .map((r) => r.blockNumber),
-    );
-    const canonical = new Map<string, string>();
-    // A few heights at a time: every height must be read before anything is written, and after the first failed read
-    // no further read starts; the in-flight ones settle before the failure is reported, and nothing is written.
-    const queue = [...heights];
-    const failures: unknown[] = [];
-    const reader = async (): Promise<void> => {
-      for (let height = queue.shift(); height !== undefined && failures.length === 0; height = queue.shift()) {
-        try {
-          const hash = await canonicalHash(BigInt(height));
-          this.guard(revision);
-          if (typeof hash !== 'string' || !/^0x[0-9a-fA-F]{64}$/.test(hash)) fail({ key: 'error.reconciliationVault.invalidCanonicalBlockHash' });
-          canonical.set(height, hash.toLowerCase());
-        } catch (error) {
-          failures.push(error);
-        }
-      }
-    };
-    await Promise.all(Array.from({ length: Math.min(CANONICAL_READS_IN_FLIGHT, queue.length) }, reader));
-    if (failures.length > 0) throw failures[0];
-    // Records added meanwhile (no checked height) are fresh live observations and stay as they are.
-    const replaced = (r: ReconciliationRecord): boolean => {
-      const hash = canonical.get(r.blockNumber);
-      return BigInt(r.blockNumber) >= block && hash !== undefined && hash !== r.blockHash;
-    };
-    const at = this.now();
     let saturated = false;
-    await this.change((document) => {
+    // Read canonical hashes against the same snapshot used for the write. A competing
+    // writer changes the ciphertext, so CAS retries also verify any newly added heights.
+    await this.change(async (document) => {
+      // Already invalid observations stay invalid; only the valid ones need their block checked.
+      const heights = new Set(
+        [...document.records.filter((r) => r.evidenceStatus !== 'invalidated-after-reorg'), ...observedRecords]
+          .filter((r) => BigInt(r.blockNumber) >= block)
+          .map((r) => r.blockNumber),
+      );
+      const canonical = new Map<string, string>();
+      // A few heights at a time: every height must be read before anything is written, and after the first failed read
+      // no further read starts; the in-flight ones settle before the failure is reported, and nothing is written.
+      const queue = [...heights];
+      const failures: unknown[] = [];
+      const reader = async (): Promise<void> => {
+        for (let height = queue.shift(); height !== undefined && failures.length === 0; height = queue.shift()) {
+          try {
+            const hash = await canonicalHash(BigInt(height));
+            this.guard(revision);
+            if (typeof hash !== 'string' || !/^0x[0-9a-fA-F]{64}$/.test(hash)) fail({ key: 'error.reconciliationVault.invalidCanonicalBlockHash' });
+            canonical.set(height, hash.toLowerCase());
+          } catch (error) {
+            failures.push(error);
+          }
+        }
+      };
+      await Promise.all(Array.from({ length: Math.min(CANONICAL_READS_IN_FLIGHT, queue.length) }, reader));
+      if (failures.length > 0) throw failures[0];
+      const replaced = (r: ReconciliationRecord): boolean => {
+        const hash = canonical.get(r.blockNumber);
+        return BigInt(r.blockNumber) >= block && hash !== undefined && hash !== r.blockHash;
+      };
+      const at = this.now();
       const cutoff = mergeCutoffs(cutoffOf(document), { from: block, at });
       const records = document.records.map((r): VaultRecord => (replaced(r) ? invalidated(r) : r));
       const tombstones = [

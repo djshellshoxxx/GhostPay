@@ -49,7 +49,48 @@ function encryptRawText(plaintext: string, target: ReconciliationScope = scope, 
   return JSON.stringify({ ...header, ciphertext: encrypted.toString('hex') });
 }
 
+const verifiedRecord: ReconciliationRecord = {
+  version: 1,
+  ...scope,
+  transactionHash: `0x${'4'.repeat(64)}`,
+  blockNumber: '100',
+  blockHash: `0x${'5'.repeat(64)}`,
+  logIndex: 0,
+  stealthAddress: `0x${'6'.repeat(40)}`,
+  asset: 'native',
+  amountMinorUnits: '100',
+  viewTagMatched: true,
+  blockTimestamp: '1500',
+  recordedAt: 1_700_000_000_000,
+  evidenceStatus: 'verified-at-scan',
+  evidenceSource: 'verified-router-scan',
+  id: `${scope.sellerKeyId}:${scope.chainId}:0x${'4'.repeat(64)}:0x${'6'.repeat(40)}:0x${'5'.repeat(64)}:0`,
+};
+
 describe('C09 encrypted reconciliation guards & seller isolation', () => {
+  it('checks heights added by a second vault during reorg verification', async () => {
+    const store = new MemoryCasStore();
+    const vault = await openVault(store);
+    const other = await openVault(store);
+    await vault.save(verifiedRecord);
+    const txHash = `0x${'7'.repeat(64)}`;
+    const concurrent = {
+      ...verifiedRecord, blockNumber: '101', transactionHash: txHash,
+      id: verifiedRecord.id.replace(verifiedRecord.transactionHash, txHash),
+    };
+    let added = false;
+    await vault.invalidateFrom(100n, [], async (height) => {
+      if (!added) {
+        added = true;
+        await other.save(concurrent);
+      }
+      return height === 100n ? verifiedRecord.blockHash : `0x${'8'.repeat(64)}`;
+    });
+    const records = await other.read();
+    expect(records.find((r) => r.id === verifiedRecord.id)?.evidenceStatus).toBe('verified-at-scan');
+    expect(records.find((r) => r.id === concurrent.id)?.evidenceStatus).toBe('invalidated-after-reorg');
+  });
+
   it('checkpointKeyId fails closed on non-string or empty seller keys', () => {
     expect(() => checkpointKeyId('', '03bb')).toThrow(TypeError);
     expect(() => checkpointKeyId('02aa', '')).toThrow(TypeError);
@@ -221,23 +262,7 @@ describe('C09 encrypted reconciliation guards & seller isolation', () => {
     const raceStore = new MemoryCasStore();
     const raceVault = await openVault(raceStore, { now: () => 1_700_000_000_000 });
     await raceVault.registerInvoice(invoice);
-    const missingRec: ReconciliationRecord = {
-      version: 1,
-      ...scope,
-      transactionHash: `0x${'4'.repeat(64)}`,
-      blockNumber: '100',
-      blockHash: `0x${'5'.repeat(64)}`,
-      logIndex: 0,
-      stealthAddress: `0x${'6'.repeat(40)}`,
-      asset: 'native',
-      amountMinorUnits: '100',
-      viewTagMatched: true,
-      blockTimestamp: '1500',
-      recordedAt: 1_700_000_000_000,
-      evidenceStatus: 'verified-at-scan',
-      evidenceSource: 'verified-router-scan',
-      id: `${scope.sellerKeyId}:${scope.chainId}:0x${'4'.repeat(64)}:0x${'6'.repeat(40)}:0x${'5'.repeat(64)}:0`,
-    };
+    const missingRec = verifiedRecord;
     await raceVault.save(missingRec);
     await expect(
       raceVault.observeInvoicePayments([], 'bad-guard' as unknown as () => void, {
