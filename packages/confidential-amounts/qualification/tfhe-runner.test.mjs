@@ -3,11 +3,14 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { test } from 'node:test';
 import {
   QualificationError,
+  loadVerifiedPinnedWasm,
 } from './tfhe-provenance.mjs';
 import {
+  createRealTfheEngine,
   parseRunnerArgs,
   refusedWithDiagnostic,
 } from './tfhe-runner.mjs';
@@ -196,4 +199,33 @@ test('parseRunnerArgs rejects conflicting --require-clean and --allow-dirty and 
       }),
     TypeError,
   );
+});
+
+test('an invalid cached CRS is rejected before allocating a local TFHE server key', async (t) => {
+  let tfheDir;
+  try {
+    ({ tfheDir } = loadVerifiedPinnedWasm({}));
+  } catch (err) {
+    if (err.code !== 'MODULE_NOT_FOUND') throw err;
+    return t.skip('optional TFHE SDK unavailable');
+  }
+  const dir = mkdtempSync(join(tmpdir(), 'p13-crs-before-key-'));
+  const tfhe = await import(pathToFileURL(join(tfheDir, 'tfhe.js')).href);
+  const newServerKey = tfhe.TfheServerKey.new;
+  let allocations = 0;
+  try {
+    tfhe.TfheServerKey.new = () => {
+      allocations++;
+      throw new Error('unexpected server key allocation');
+    };
+    writeFileSync(join(dir, 'crs-64.bin'), 'invalid local fixture');
+    await assert.rejects(
+      createRealTfheEngine({ outDir: dir, crsBits: 64, cachedCrsSha256: '0'.repeat(64) }),
+      (err) => err.code === 'CRS_HASH_MISMATCH',
+    );
+    assert.equal(allocations, 0);
+  } finally {
+    tfhe.TfheServerKey.new = newServerKey;
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

@@ -181,10 +181,6 @@ export async function createRealTfheEngine({ repoRoot = DEFAULT_REPO_ROOT, outDi
   const pk = tfhe.TfheCompactPublicKey.new(ck);
   const localKeygenMs = ms(t);
 
-  t = performance.now();
-  tfhe.set_server_key(tfhe.TfheServerKey.new(ck));
-  const localServerKeyMs = ms(t);
-
   const crsFilename = `crs-${crsBits}.bin`;
   const crsFile = resolveSafeChild(outDir, crsFilename);
   let crs;
@@ -211,9 +207,36 @@ export async function createRealTfheEngine({ repoRoot = DEFAULT_REPO_ROOT, outDi
   const crsSha256 = sha256Hex(crsBytes);
   const pkBytes = pk.safe_serialize(LIMIT);
 
+  const setup = {
+    status: 'passed',
+    wasmInitMs,
+    localKeygenMs,
+    localServerKeyMs: null,
+    crsSource,
+    crsLoadOrGenerateMs,
+    crsSha256,
+    sizes: { publicKey: pkBytes.length, crs: crsBytes.length, provenList: null },
+  };
+
+  // Encryption and proof generation need only the compact public key. Keep the large
+  // evaluation key out of memory until the first expansion or negative verification.
+  const prepareVerification = () => {
+    if (setup.localServerKeyMs !== null) return;
+    const start = performance.now();
+    const key = tfhe.TfheServerKey.new(ck);
+    try {
+      tfhe.set_server_key(key);
+      setup.localServerKeyMs = ms(start);
+    } finally {
+      // set_server_key borrows this handle and installs its own key in the WASM runtime.
+      key.free();
+    }
+  };
+
   const verifyDecrypt = (provenBytes, meta) => {
     const list = deserializeStrictProvenList(tfhe, provenBytes, LIMIT);
     if (list.len() !== 1) throw new Error('unexpected list length');
+    prepareVerification();
     const exp = list.verify_and_expand(crs, pk, meta);
     return exp.get_uint64(0).decrypt(ck);
   };
@@ -226,6 +249,8 @@ export async function createRealTfheEngine({ repoRoot = DEFAULT_REPO_ROOT, outDi
   };
 
   const runNegativeSuite = async ({ sampleProofBytes, sampleMeta, seed, onCheck, signalCheck = null }) => {
+    // A setup failure must propagate independently of the expected proof refusals.
+    prepareVerification();
     const contract = sampleMeta.subarray(0, 20);
     const user = sampleMeta.subarray(20, 40);
     const acl = sampleMeta.subarray(40, 60);
@@ -333,20 +358,8 @@ export async function createRealTfheEngine({ repoRoot = DEFAULT_REPO_ROOT, outDi
     wasmMeta,
     crsBytes,
     pkBytes,
-    setup: {
-      status: 'passed',
-      wasmInitMs,
-      localKeygenMs,
-      localServerKeyMs,
-      crsSource,
-      crsLoadOrGenerateMs,
-      crsSha256,
-      sizes: {
-        publicKey: pkBytes.length,
-        crs: crsBytes.length,
-        provenList: null,
-      },
-    },
+    setup,
+    prepareVerification,
     encryptProve,
     verifyDecrypt,
     runNegativeSuite,
@@ -601,6 +614,8 @@ export async function runTfheQualification(
               if (interruptedSignal) break;
               break;
             }
+            // Keep one-time key setup separate from the reported verification timing.
+            engine.prepareVerification?.();
             const tVer = performance.now();
             const decrypted = await engine.verifyDecrypt(proofBytes, meta, { roundIndex });
             const verifyExpandDecryptMs = ms(tVer);

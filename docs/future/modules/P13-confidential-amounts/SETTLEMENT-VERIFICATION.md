@@ -281,6 +281,38 @@ carrier (re-prototyped `BigInt64Array`/`Float64Array`/`Uint16Array`, Proxy, prot
 `<= 4`; log data `<= 4096` bytes; `decryptions <= 2`.
 `DecryptionEvidence = {handle, contractAddress, value: SecretAmount, source: 'user-decrypt'}`.
 
+#### Reading evidence through an approved RPC provider (LC-12b)
+
+The dormant `settlement/rpc-evidence.ts` entry point is `verifySettlementFromRpc(options, subject)`. Show
+`settlementReadDisclosure({endpoint, chainId, transactionHash, minConfirmations})` locally and pass its
+`digestOf(...)` as `approvedDigest` only after approval. The digest binds the exact normalized destination, chain,
+transaction, confirmation depth and disclosure text. The provider can link the hash and block lookups with the
+requester's network address and timing. The caller supplies an HTTP transport and an abort signal tied to the
+session and its approval. Local chain 31337 requires a loopback destination.
+
+The reader checks the provider's chain before disclosing the hash and again before returning the snapshot. It obtains
+the transaction and logs by the requested hash, binds their block and transaction index to the receipt, and checks
+the transaction's position in the canonical block. It follows parent hashes through the requested confirmation depth
+and re-reads the canonical block at that depth. Finality here means the requested confirmation depth. These checks also gate a reverted verdict. The provider remains
+trusted to report canonical headers and transaction contents honestly. New reorgs can occur after the read.
+
+The subject supplies the locked payer statement and amounts, or the seller expectation and expected net, along with
+local user-decryption evidence (an empty array is valid). The payer path reads the input proof from the bounded
+calldata and delegates authorization and proof checks to `verifyPayerEvidence`. The seller path delegates to
+`verifySellerEvidence`. The result retains the verifier's trust and mock-fixture limitations.
+
+A missing receipt yields `unknown/no-receipt`. Insufficient confirmations, an orphaned receipt, conflicting branches
+or a changed anchor raise retryable `P13_STALE`. Cancellation raises `P13_CANCELLED`. Malformed data and transport
+failures produce fixed-text errors. An operation has a 30-second deadline, a 2 MiB limit per response, a 32 MiB total response budget and at most
+`minConfirmations + 6` sequential reads. The reader uses the installed viem HTTP RPC helper with a required injected
+transport, omitted credentials, redirects refused, and no cache or request retries. JSON decoding follows viem and the platform JSON parser, which retains the last duplicate object member. Verification checks the resulting values.
+
+The committed regression suite is `src/future/p13/settlement/rpc-evidence.test.ts` in `@ghostpay/confidential-amounts`.
+A separate local run on 2026-12-10 generated seven fresh Hardhat fhEVM mock payments with the existing CT-1 fixture
+generator. A temporary loopback HTTP bridge forwarded the five read methods to that same Hardhat provider. All 14
+payer and seller verdicts matched the fixture verifier over 126 actual JSON-RPC reads at depth three. The bridge and
+the freshly generated fixture were temporary qualification inputs.
+
 ### 5.2 Receipt identity and log extraction (V-RCPT)
 
 1. `receipt.status == 1`, `receipt.transactionHash == tx.hash`, `receipt.from == tx.from`, `receipt.to == router`.

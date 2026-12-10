@@ -30,7 +30,7 @@ describe('P13 settlement verification boundary (GP-P13-CV)', () => {
     for (const { f, text } of sources) {
       for (const m of text.matchAll(/from '([^']+)'/g)) {
         const spec = m[1] ?? '';
-        expect(spec === 'viem' || spec === '@ghostpay/invoice-schema' || spec.startsWith('.'), `${f}: ${spec}`).toBe(true);
+        expect(spec === 'viem' || (f === 'rpc-evidence.ts' && spec === 'viem/utils') || spec === '@ghostpay/invoice-schema' || spec.startsWith('.'), `${f}: ${spec}`).toBe(true);
       }
     }
   });
