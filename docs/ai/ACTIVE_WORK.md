@@ -6084,3 +6084,10 @@ Acceptance: `postOverTunnel` sets `host: bare` on `tls.connect` (while omitting 
 - Codex client QA, branch `feature/zk-fhe-client-qualification-20261210`, base `64b91bd5ada38e8000f113ec25b515dde4d4f6c2`. Own the shared invoice-schema base64url encoder and its tests for confidential record exports. Preserve canonical bytes, verify chunk boundaries against an independent oracle and exercise large exports with a bounded heap.
 - Local implementation, independent code review, stress and browser QA are recorded in [the qualification report](../agent-results/zk-fhe-client-20261210/QUALIFICATION.md). Public settlement remains blocked by the outstanding release decisions.
 - Codex client QA, branch `feature/zk-fhe-client-qualification-20261210`, base `9995e64bc55ecf111025f4e6bb80b6bbd84858ab`. Own the confidential record store's single-page export and focused store tests. Bound reads and encoding at the first excess envelope, including when enumerated records disappear, and preserve paged recovery behavior.
+
+
+## P14 branded browser evidence, December 10, 2026
+
+Worker: Codex, isolated evidence branch `qa/p14-branded-browser-20261210`. Base and qualification subject: `ab7a125f13b4b852d9190b11925ee3634c22c50a` from #963. Coordination record: #801.
+
+Owned paths: this additive entry and `.github/workflows/p14-branded-browser-evidence.yml` on this evidence branch. Acceptance: run the unchanged pinned commitment, withdrawal, negative controls, cancellation, encrypted recovery and cross-tab index tests in full Google Chrome Stable using synthetic development fixtures. Publish results and limitations to #801. #945, #963, #816, product code, integration policy and release approvals retain their existing owners.

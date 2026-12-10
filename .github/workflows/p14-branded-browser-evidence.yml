@@ -1,0 +1,72 @@
+name: P14 branded browser evidence
+
+on:
+  push:
+    branches: [qa/p14-branded-browser-20261210]
+    paths: ['.github/workflows/p14-branded-browser-evidence.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  google-chrome:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    env:
+      POOL_BROWSER_ENGINE: chromium
+      POOL_BROWSER_EXECUTABLE: /opt/google/chrome/chrome
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ab7a125f13b4b852d9190b11925ee3634c22c50a
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Verify subject, browser identity and fixture pins
+        run: |
+          set -eu
+          test "$(git rev-parse HEAD)" = ab7a125f13b4b852d9190b11925ee3634c22c50a
+          dpkg-query -W google-chrome-stable
+          "$POOL_BROWSER_EXECUTABLE" --version | grep -E '^Google Chrome [0-9]+[.]'
+          sha256sum "$POOL_BROWSER_EXECUTABLE"
+          sha256sum --check --strict --quiet packages/pool-circuits/scripts/browser-proof-pins.sha256
+      - name: Install locked dependencies and build the client
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund --include-workspace-root=false \
+            -w @ghostpay/pool-circuits -w @ghostpay/pool-sdk -w @ghostpay/pool-prover \
+            -w @ghostpay/secret-box -w @ghostpay/core-crypto -w @ghostpay/web
+          npm run build -w @ghostpay/secret-box -w @ghostpay/core-crypto -w @ghostpay/pool-prover -w @ghostpay/pool-sdk
+      - name: Verify Chromium-family cross-tab reservations in the installed Google Chrome
+        run: node packages/pool-sdk/scripts/qualify-browser-indices.mjs
+      - name: Regenerate and verify development fixtures
+        env:
+          POOL_CEREMONY_CONTRIBUTE: '0'
+        run: |
+          set -eu
+          bash packages/pool-circuits/scripts/install-circom.sh
+          export CIRCOM="$PWD/packages/pool-circuits/.tools/circom"
+          npm run build:circuits -w @ghostpay/pool-circuits
+          git diff --exit-code -- packages/pool-circuits
+          npm run check:verifiers -w @ghostpay/pool-circuits
+      - name: Run pinned proof, cancellation and encrypted recovery fixture in Google Chrome Stable
+        run: |
+          set -eu
+          # Select Playwright's branded channel outside the hash-pinned repository harness.
+          cat > "$RUNNER_TEMP/p14-google-chrome.cjs" <<'NODE'
+          const { createRequire } = require('node:module');
+          const { join } = require('node:path');
+          const { execFileSync } = require('node:child_process');
+          const assert = require('node:assert/strict');
+          const { chromium } = createRequire(join(process.cwd(), 'package.json'))('@playwright/test');
+          const launch = chromium.launch.bind(chromium);
+          chromium.launch = async (options = {}) => {
+            const browser = await launch({ ...options, channel: 'chrome' });
+            const brand = execFileSync(process.env.POOL_BROWSER_EXECUTABLE, ['--version'], { encoding: 'utf8' }).trim();
+            assert.equal(brand, 'Google Chrome ' + browser.version());
+            console.log('Verified installed browser:', brand);
+            return browser;
+          };
+          NODE
+          node --require "$RUNNER_TEMP/p14-google-chrome.cjs" packages/pool-circuits/scripts/run-browser-proof-qualification.mjs
