@@ -50,3 +50,10 @@ The existing two-test donor `af949058e6449e837c19b47fb4d4afd518f434d8` staged cl
 - Head tree: `bed033e651b9362e82f4f245c10204e4f66af0f5`. GitHub merge ref `2c9cf9c4bc74d3c556bd5a8122959f291c82f18e` has the same tree.
 - Local exact-tree qualification: build, typecheck and lint passed; 13/13 files and 150/150 tests passed, including 10,000 deterministic fuzz cases. Coverage remained 97.40% statements, 96.85% branches, 98.05% functions and 98.82% lines.
 - Initial hosted accounting: one conditional PR-only release-gate skip, eleven queued checks and one queue check in progress. Merge remains gated on complete hosted evidence, complete current-main CI, a fresh ref/tree assertion, and normal non-force integration-lock acquire/assert/release.
+
+
+## Hosted CI progression after #961 publication
+
+- Current main: 23 success, two in progress, five queued, zero observed failures in [run 48527867911](https://github.com/djshellshoxxx/GhostPay/actions/runs/48527867911).
+- #961 exact head: 15 success, one neutral Mergify queue result, three conditional skips and 23 queued full-CI jobs. The skips are PR-only release gates plus Pages deploy and post-deploy smoke; canonical Pages build and verification, beta acceptance, hosting-kit, CLI qualification, CodeQL, secrets-and-egress and changes succeeded.
+- Merge remains blocked on both complete matrices, fresh ref/tree assertions, and normal non-force lock acquire/assert/release. Main is unprotected and no repository rulesets are present, so the coordination lock remains the authoritative integration control.

@@ -57,3 +57,8 @@ Main advanced through [#925](https://github.com/djshellshoxxx/GhostPay/pull/925)
 ## #961 published current-main candidate
 
 [#961](https://github.com/djshellshoxxx/GhostPay/pull/961#issuecomment-7585749020) advanced non-force to `8c0447aa33823e74991ec6e0e5185dcb571a3c38`, with parents its reviewed head `752e52aaa501c66815ceeb436ce34d912772bb1e` and current main `b4e7ff157efadf82139ae7f6e8b4c522c96f2851`. The head tree and GitHub merge-ref tree are both `bed033e651b9362e82f4f245c10204e4f66af0f5`. Independent build, typecheck, lint and 150/150 tests already passed on that exact tree. Fresh hosted checks are queued; the single observed skip is the PR-only release-gate branch and is not counted as a pass. Current-main CI has eight successes, one job in progress and twenty-one queued, with no observed failure. No integration lease has been acquired and no merge is claimed.
+
+
+## Hosted progression for #961 candidate
+
+Current-main CI on `b4e7ff157efadf82139ae7f6e8b4c522c96f2851` has 23 successful checks, two in progress and five queued, with no failure. The exact #961 head `8c0447aa33823e74991ec6e0e5185dcb571a3c38` has 15 successful checks, one neutral queue result and three accounted conditional skips; 23 full-CI jobs remain queued. Pages, beta acceptance, hosting-kit, CLI qualification and CodeQL have succeeded. These are progressing external checks, not a merge-ready state. The lock remains released generation 84 and no lease was acquired.
