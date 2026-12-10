@@ -1,0 +1,500 @@
+{
+  "qualificationSubject": "ab7a125f13b4b852d9190b11925ee3634c22c50a",
+  "torBrowser": {
+    "origins": {
+      "source": "ab7a125f13b4b852d9190b11925ee3634c22c50a",
+      "dist": {
+        "version": "16.0.4",
+        "architecture": "linux-x86_64",
+        "channel": "release"
+      },
+      "engine": "153.9.0",
+      "prefs": {
+        "rfp": true,
+        "rfpDefault": true,
+        "slider": 4,
+        "custom": false,
+        "automationRecommended": false,
+        "javascript": true,
+        "wasm": true,
+        "proxyPortMatch": true,
+        "proxyType": 1
+      },
+      "acceptInsecureCerts": false,
+      "origins": [
+        {
+          "name": "http-onion",
+          "navigationControl": true,
+          "pageState": {
+            "originMatches": true,
+            "secureContext": true,
+            "worker": "function",
+            "wasm": "object",
+            "hasFixture": true
+          },
+          "tests": [
+            {
+              "kind": "commitment",
+              "code": "ARTIFACT_LOAD",
+              "durationMs": 262,
+              "artifactRequests": 0
+            },
+            {
+              "kind": "withdraw",
+              "code": "ARTIFACT_LOAD",
+              "durationMs": 261,
+              "artifactRequests": 0
+            }
+          ],
+          "trafficDelta": {
+            "requests": 5,
+            "artifacts": 0,
+            "artifactCredentialHeaders": 0,
+            "proxyRouted": 1,
+            "proxyRefused": 0
+          }
+        },
+        {
+          "name": "http-loopback",
+          "navigationControl": true,
+          "pageState": {
+            "originMatches": true,
+            "secureContext": true,
+            "worker": "function",
+            "wasm": "object",
+            "hasFixture": true
+          },
+          "tests": [
+            {
+              "kind": "commitment",
+              "code": "RETURNED",
+              "durationMs": 1716,
+              "independentVerificationWithTamperControl": true,
+              "artifactRequests": 2
+            },
+            {
+              "kind": "withdraw",
+              "code": "RETURNED",
+              "durationMs": 8054,
+              "independentVerificationWithTamperControl": true,
+              "artifactRequests": 2
+            }
+          ],
+          "trafficDelta": {
+            "requests": 11,
+            "artifacts": 4,
+            "artifactCredentialHeaders": 0,
+            "proxyRouted": 3,
+            "proxyRefused": 0
+          }
+        }
+      ]
+    },
+    "freshProcessRecovery": {
+      "source": "ab7a125f13b4b852d9190b11925ee3634c22c50a",
+      "dist": {
+        "version": "16.0.4",
+        "architecture": "linux-x86_64",
+        "channel": "release"
+      },
+      "engine": "153.9.0",
+      "origin": "HTTP loopback through a local SOCKS observer",
+      "pinnedFixturePage": "unmodified",
+      "profiles": 2,
+      "freshBrowserProcesses": 2,
+      "defaultStandardPrefsBoth": {
+        "rfp": true,
+        "rfpDefault": true,
+        "slider": 4,
+        "custom": false,
+        "automationRecommended": false,
+        "javascript": true,
+        "wasm": true,
+        "proxyPortMatch": true,
+        "proxyType": 1
+      },
+      "acceptInsecureCerts": false,
+      "freshCanaryVerified": true,
+      "exportMs": 237,
+      "exportArtifactRequests": 0,
+      "negativeControls": [
+        {
+          "control": "corrupt-seed",
+          "outcome": "STORE_CORRUPT",
+          "artifactRequests": 0
+        },
+        {
+          "control": "corrupt-notes",
+          "outcome": "STORE_CORRUPT",
+          "artifactRequests": 0
+        },
+        {
+          "control": "changed-statement",
+          "outcome": "statement-mismatch",
+          "artifactRequests": 0
+        }
+      ],
+      "validRecoveredProofs": [
+        "commitment",
+        "withdraw"
+      ],
+      "independentVerifications": 2,
+      "tamperedSignalRejections": 2,
+      "positiveArtifactRequests": 4,
+      "positiveArtifactCredentialHeaders": 0,
+      "restoreAndProveMs": 8638
+    },
+    "responseHeaderCsp": {
+      "origin": "HTTP loopback through isolated SOCKS observer",
+      "sha": "ab7a125f13b4b852d9190b11925ee3634c22c50a",
+      "releasePolicySource": "apps/web/public/_headers",
+      "responsePolicyAppliedTo": "HTML, JS and worker responses",
+      "fixturePolicySource": "packages/pool-circuits/scripts/run-browser-proof-qualification.mjs",
+      "browser": {
+        "version": "16.0.4",
+        "architecture": "linux-x86_64",
+        "channel": "release"
+      },
+      "engine": "153.9.0",
+      "prefs": {
+        "rfp": true,
+        "rfpDefault": true,
+        "slider": 4,
+        "custom": false,
+        "automationRecommended": false,
+        "javascript": true,
+        "wasm": true,
+        "proxyPortMatch": true,
+        "proxyType": 1
+      },
+      "acceptInsecureCerts": false,
+      "results": [
+        {
+          "policy": "release",
+          "circuit": "commitment",
+          "ms": 265,
+          "outcome": "PROVE_FAILED",
+          "artifactRequests": 2,
+          "credentialOrReferrerHeaders": 0,
+          "wasmCspDiagnostics": 1
+        },
+        {
+          "policy": "release",
+          "circuit": "withdraw",
+          "ms": 516,
+          "outcome": "PROVE_FAILED",
+          "artifactRequests": 2,
+          "credentialOrReferrerHeaders": 0,
+          "wasmCspDiagnostics": 1
+        },
+        {
+          "policy": "fixture",
+          "circuit": "commitment",
+          "ms": 774,
+          "outcome": "RETURNED",
+          "artifactRequests": 2,
+          "credentialOrReferrerHeaders": 0,
+          "wasmCspDiagnostics": 0,
+          "independentVerificationAndTamperControl": true
+        },
+        {
+          "policy": "fixture",
+          "circuit": "withdraw",
+          "ms": 7212,
+          "outcome": "RETURNED",
+          "artifactRequests": 2,
+          "credentialOrReferrerHeaders": 0,
+          "wasmCspDiagnostics": 0,
+          "independentVerificationAndTamperControl": true
+        }
+      ]
+    }
+  },
+  "pinnedFixtureBundleSha256": {
+    "assets/__vite-browser-external-kL3QdxIA.js": "97c7989be8ccaae7f63ef534712f60244762c2c4f8751f1f4d2f13ea767882fa",
+    "assets/browser.esm-DEFrp79G.js": "dd726a3b9fc7e2f9851d3625dc43541007e4fff511d734eebc3a62676f70c568",
+    "assets/browser.esm-DT69LXkN.js": "9976beb729933982ecf014d7f6b23cfb92985e37b6a726c3e252308ee43ef21c",
+    "assets/index-C_S6-dqy.js": "091d008a071bfbc960d71253748f9dd03868c51819e0a8ed125ac04382345ad5",
+    "assets/worker-BjAveTbL.js": "81a7f558748d4b0a2ebb681c783966a44f2aa8eb71daf0999f0c9ac22f339f9b",
+    "index.html": "9e47b83b9fce2a7dbc47d3bfe52963f3e38f521c4856da572d245fcc25c140ee"
+  },
+  "proofStress": [
+    {
+      "browser": "156.0.8078.4",
+      "source": "ab7a125f13b4b852d9190b11925ee3634c22c50a",
+      "pins": 16,
+      "affinity": "6,7",
+      "seed": "repository-pinned synthetic fixture"
+    },
+    {
+      "scenario": "same-page-parallel",
+      "kinds": [
+        "commitment",
+        "commitment"
+      ],
+      "ms": 2241
+    },
+    {
+      "scenario": "same-page-parallel",
+      "kinds": [
+        "commitment",
+        "withdraw"
+      ],
+      "ms": 5978
+    },
+    {
+      "scenario": "cancel-one-sibling-survives-and-restart",
+      "cancelKind": "commitment",
+      "siblingKind": "withdraw",
+      "ms": 6277,
+      "abortMs": 0.6000000014901161
+    },
+    {
+      "scenario": "cancel-one-sibling-survives-and-restart",
+      "cancelKind": "withdraw",
+      "siblingKind": "commitment",
+      "ms": 2205,
+      "abortMs": 0.3999999985098839
+    },
+    {
+      "scenario": "same-page-parallel",
+      "kinds": [
+        "commitment",
+        "commitment"
+      ],
+      "ms": 1046
+    },
+    {
+      "scenario": "same-page-parallel",
+      "kinds": [
+        "withdraw",
+        "commitment"
+      ],
+      "ms": 5761
+    },
+    {
+      "scenario": "cancel-one-sibling-survives-and-restart",
+      "cancelKind": "commitment",
+      "siblingKind": "withdraw",
+      "ms": 6137,
+      "abortMs": 0.3999999985098839
+    },
+    {
+      "scenario": "cancel-one-sibling-survives-and-restart",
+      "cancelKind": "withdraw",
+      "siblingKind": "commitment",
+      "ms": 2086,
+      "abortMs": 0.3999999985098839
+    },
+    {
+      "outcome": "PASS",
+      "rounds": 8,
+      "peak": 2,
+      "started": 20,
+      "closed": 20,
+      "verified": 16,
+      "alteredSignalRejections": 16,
+      "aborted": 4,
+      "requests": 40,
+      "violations": 0,
+      "wallMs": 32237
+    }
+  ],
+  "nativeProofAndIndexRuns": [
+    {
+      "product": "Chromium Headless Shell",
+      "version": "156.0.8078.4",
+      "commitmentMs": 698,
+      "withdrawMs": 5043,
+      "negativeArtifactControls": 8,
+      "workerCancellation": "ABORTED, zero late replies and independently verified restart",
+      "freshContextEncryptedRecovery": "passed",
+      "sdkSyntheticHistory": "spent original, change 34, next index 2",
+      "crossTab": {
+        "tabs": 4,
+        "uniqueIndices": 51
+      }
+    },
+    {
+      "product": "Firefox",
+      "version": "157.0",
+      "commitmentMs": 954,
+      "withdrawMs": 7189,
+      "negativeArtifactControls": 8,
+      "workerCancellation": "ABORTED, zero late replies and independently verified restart",
+      "freshContextEncryptedRecovery": "passed",
+      "sdkSyntheticHistory": "spent original, change 34, next index 2",
+      "crossTab": {
+        "tabs": 4,
+        "uniqueIndices": 51
+      }
+    },
+    {
+      "product": "WebKit",
+      "version": "27.2",
+      "commitmentMs": 545,
+      "withdrawMs": 5192,
+      "negativeArtifactControls": 8,
+      "workerCancellation": "ABORTED, zero late replies and independently verified restart",
+      "freshContextEncryptedRecovery": "passed",
+      "sdkSyntheticHistory": "spent original, change 34, next index 2",
+      "crossTab": {
+        "tabs": 4,
+        "uniqueIndices": 51
+      }
+    }
+  ],
+  "integrity": {
+    "fixtureAndHarnessPins": 16,
+    "circuitManifestEntries": 10,
+    "regeneratedSolidityVerifierBodies": 2,
+    "reexportedVerificationKeys": 2,
+    "identicalIndependentLocalBuilds": 2,
+    "bundleFilesPerBuild": 6
+  },
+  "tests": {
+    "oracleAndFixtures": {
+      "tests": 32,
+      "passed": 32,
+      "seconds": 0.761
+    },
+    "poolProver": {
+      "tests": 205,
+      "passed": 205,
+      "seconds": 6.01,
+      "propertyGeneratorRuns": 800,
+      "seeds": [
+        2026120811,
+        2026120812,
+        2026120813
+      ]
+    },
+    "poolSdk": {
+      "tests": 287,
+      "passed": 287,
+      "seconds": 33.97,
+      "priorAttempt": {
+        "passed": 281,
+        "total": 287,
+        "workerSignal": "SIGKILL",
+        "seconds": 104.04
+      }
+    },
+    "selectedCircuits": {
+      "files": 4,
+      "tests": 8,
+      "passed": 8,
+      "seconds": 41.32,
+      "requiredRealArtifacts": true,
+      "properties": [
+        {
+          "seed": 2026120831,
+          "runs": 30
+        },
+        {
+          "seed": 2026120832,
+          "runs": 30
+        }
+      ]
+    }
+  },
+  "testScope": {
+    "network": "loopback and local SOCKS observer. Development artifacts.",
+    "paidNetworkTransactions": 0,
+    "newContractDeployments": 0,
+    "freshProcessTorRecoverySource": "synthetic encrypted seed and note records",
+    "torSecurityLevel": "Standard",
+    "verifier": "separate host process using the same snarkjs 0.7.6 implementation",
+    "torDistributionSignature": {
+      "primaryFingerprint": "EF6E286DDA85EA2A4BA7DE684E2C6E8793298290",
+      "subkeyFingerprint": "022DA248432D2A0E0F54E65E316C1FACD62D07D9"
+    },
+    "androidOrIosDevices": 0,
+    "professionalAuditsPerformed": 0,
+    "publicTestnetSettlement": "unverified",
+    "chromeLocalAttempt": "Google Chrome Stable 159.0.8154.58 could not create its Unix-domain socket. Use hosted job for full-browser results."
+  },
+  "sourceReferences": {
+    "priorDormantEngineering": "https://github.com/djshellshoxxx/GhostPay/pull/896",
+    "candidate": "https://github.com/djshellshoxxx/GhostPay/pull/963",
+    "auditCandidate": "https://github.com/djshellshoxxx/GhostPay/pull/945",
+    "coordination": "https://github.com/djshellshoxxx/GhostPay/issues/801#issuecomment-7592708297",
+    "googleChromeJob": "https://github.com/djshellshoxxx/GhostPay/actions/runs/48592390470/job/149315590620",
+    "transportObserver": "https://github.com/djshellshoxxx/GhostPay/blob/3cdf8c4f247dc8f03b130c0775e71eb2e3e2a4a0/scripts/qa/tor-privacy/lib/socks-observer.mjs"
+  },
+  "transportAndStorage": {
+    "focusedAcceptance": [
+      {
+        "scenario": "artifact-connection-interrupted",
+        "code": "ARTIFACT_LOAD",
+        "canonicalMessage": true,
+        "fullProve": 0,
+        "workersClosed": 1,
+        "serverRequests": [
+          "/artifacts/commitment/wasm",
+          "/artifacts/commitment/zkey"
+        ],
+        "contextRequestEvents": [
+          "/artifacts/commitment/wasm",
+          "/artifacts/commitment/zkey"
+        ],
+        "contextFailureEvents": [
+          "/artifacts/commitment/zkey"
+        ],
+        "partialResponses": 1,
+        "bytesSentBeforeDisconnect": 1024
+      },
+      {
+        "scenario": "same-page-transport-restored",
+        "proofVerified": 1,
+        "alteredSignalRejections": 1,
+        "freshWorkerClosed": true,
+        "serverRequests": [
+          "/artifacts/commitment/wasm",
+          "/artifacts/commitment/zkey"
+        ],
+        "contextRequestEvents": [
+          "/artifacts/commitment/wasm",
+          "/artifacts/commitment/zkey"
+        ]
+      },
+      {
+        "scenario": "controlled-IndexedDB-API-unavailable",
+        "code": "STORE_CORRUPT",
+        "canonicalMessage": true,
+        "canary": null,
+        "newWorkerCount": 0,
+        "artifactRequests": 0
+      },
+      {
+        "outcome": "PASS",
+        "browser": "156.0.8078.4",
+        "wallMs": 2297,
+        "violations": []
+      }
+    ],
+    "nativeQuota": "The zero-quota override reported active, but did not cause the small journal write to fail. Actual disk-full recovery remains unverified in native Chrome."
+  },
+  "googleChrome": {
+    "product": "Google Chrome Stable",
+    "version": "158.0.8127.88",
+    "executableSha256": "4d7a44aee38b1a1aa1f8d52b13b76208c6230098dc9a29b47a65d3f3a9c42998",
+    "proofs": {
+      "commitmentMs": 439,
+      "withdrawMs": 4642
+    },
+    "negativeArtifactControls": 8,
+    "cancellation": "ABORTED; zero late replies; verified fresh proof",
+    "freshContextEncryptedRecovery": "passed",
+    "crossTab": {
+      "tabs": 4,
+      "uniqueIndices": 51
+    },
+    "qualificationWorkflowCommit": "818af97bf94aa07ef3094938b02f4834b4b593c0",
+    "run": 48592390470,
+    "job": 149315590620,
+    "conclusion": "success"
+  },
+  "mainAtStart": "8fd88005739c43f4d2ce7014eb870b8ad556ac81",
+  "mainRechecked": "80c884153344ca6041dbe71d01dd9238abe161fd"
+}

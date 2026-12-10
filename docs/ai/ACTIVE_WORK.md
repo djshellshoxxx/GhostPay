@@ -6091,3 +6091,5 @@ Acceptance: `postOverTunnel` sets `host: bare` on `tls.connect` (while omitting 
 Worker: Codex, isolated evidence branch `qa/p14-branded-browser-20261210`. Base and qualification subject: `ab7a125f13b4b852d9190b11925ee3634c22c50a` from #963. Coordination record: #801.
 
 Owned paths: this additive entry and `.github/workflows/p14-branded-browser-evidence.yml` on this evidence branch. Acceptance: run the unchanged pinned commitment, withdrawal, negative controls, cancellation, encrypted recovery and cross-tab index tests in full Google Chrome Stable using synthetic development fixtures. Publish results and limitations to #801. #945, #963, #816, product code, integration policy and release approvals retain their existing owners.
+
+The source-pinned handoff and sanitized receipts for this scope are in `docs/qualification/p14-branded-browser-20261210/` on this evidence branch. This run owns those evidence files only in addition to the paths above.
