@@ -2,8 +2,20 @@ import { getAddress, isAddress, keccak256, type Address, type Hex } from 'viem';
 import { CtError, requireInput } from './errors.js';
 import type { CtBackendId } from './types.js';
 
+/**
+ * @internal Freezes `v` and every object or array it holds. The exported guards and pins are read at every entry point,
+ * so a caller that pushes to or reassigns one of them must not reopen a mainnet or swap a pinned address.
+ */
+function deepFreeze<T>(v: T): T {
+  if (typeof v === 'object' && v !== null && !Object.isFrozen(v)) {
+    for (const k of Reflect.ownKeys(v)) deepFreeze((v as Record<PropertyKey, unknown>)[k]);
+    Object.freeze(v);
+  }
+  return v;
+}
+
 /** Chain ids on which real funds exist. Refused everywhere in this package (CT-PAY-5). */
-export const MAINNET_CHAIN_IDS: readonly number[] = [1, 10, 56, 137, 8453, 42161];
+export const MAINNET_CHAIN_IDS: readonly number[] = deepFreeze([1, 10, 56, 137, 8453, 42161]);
 
 /** One pinned chain entry of the CT-1 manifest. */
 export interface CtChainManifest {
@@ -58,7 +70,7 @@ const ZERO_HASHES = { acl: null, coprocessor: null, kmsVerifier: null, inputVeri
  * reachable from the build sandbox [UNVERIFIED]. No GhostPay router or token is pinned, so every
  * CT-1 builder of `ZamaBackend` refuses with this manifest (fail closed).
  */
-export const CT1_MANIFEST: CtManifest = {
+export const CT1_MANIFEST: CtManifest = deepFreeze({
   backend: 'ct1-zama',
   version: 1,
   chains: {
@@ -101,15 +113,15 @@ export const CT1_MANIFEST: CtManifest = {
     '@zama-fhe/sdk 3.7.1 dist/esm/chains-*.js sepolia and hardhat presets (gateway verifyingContractAddressDecryption and verifyingContractAddressInputVerification)',
     'codeHashes: not pinned, no RPC reachable from the build sandbox',
   ],
-};
+});
 
 /** Chains each backend may be used on. */
-export const BACKEND_CHAINS: Readonly<Record<CtBackendId, readonly number[]>> = {
+export const BACKEND_CHAINS: Readonly<Record<CtBackendId, readonly number[]>> = deepFreeze({
   'ct1-zama': [11155111, 31337],
   'ct2-fhenix': [],
   'ct3-inco': [],
   'ctm-cleartext': [31337],
-};
+});
 
 /**
  * Chain guard used at every exported entry point (CT-PAY-4, CT-PAY-5).

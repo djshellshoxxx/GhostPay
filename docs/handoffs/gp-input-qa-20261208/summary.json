@@ -1,0 +1,153 @@
+{
+  "mission": "GP-INPUT-QA",
+  "dateUtc": "2026-12-08",
+  "branch": "qa/gp-input-qa-20261208",
+  "baseCommit": "c421830afb2082118ca07a249b7d805ab302dc95",
+  "prNumber": 890,
+  "prUrl": "https://github.com/djshellshoxxx/GhostPay/pull/890",
+  "mergeStatus": "OPEN_DRAFT_HANDED_TO_INTEGRATOR",
+  "integrationLockUntouched": {
+    "ref": "refs/heads/automation/ghostpay-integration-lock",
+    "oid": "2878d92f2278defdabfed3c5f6515305f7cfe322"
+  },
+  "environment": {
+    "os": "Ubuntu 24.04 Linux",
+    "node": "v22.23.5",
+    "browsers": {
+      "chromium": "chromium-1255",
+      "firefox": "firefox-1572",
+      "webkit": "webkit-2388",
+      "torBrowser": "UNQUALIFIED",
+      "physicalCameras": "UNQUALIFIED"
+    }
+  },
+  "ownedPackages": [
+    "packages/payment-uri",
+    "packages/qr-exchange"
+  ],
+  "reservedFilesUntouched": [
+    "packages/payment-uri/src/invoice-link.ts",
+    "packages/payment-uri/src/addresses.ts",
+    "packages/payment-uri/DEVIATIONS.md",
+    "packages/payment-uri/src/fuzz.test.ts",
+    "packages/payment-uri/src/negative.test.ts",
+    "apps/web/**",
+    "packages/cli/**"
+  ],
+  "bugsFixed": [
+    { "id": "BUG-URI-01", "file": "packages/payment-uri/src/decimal.ts", "summary": "Validate parseDecimal max cap (>0n); snapshot Decimal fields once in toAtomic." },
+    { "id": "BUG-URI-02", "file": "packages/payment-uri/src/eip681.ts", "summary": "Reject leading-zero exponents in parseEip681Number; validate opts and snapshot expectedChainId/params." },
+    { "id": "BUG-URI-03", "file": "packages/payment-uri/src/text.ts", "summary": "Reject U+FEFF/format chars (\\p{Cf}) and non-ASCII space separators (\\p{Zs} != 0x20); guard maxBytes and hasMixedScript." },
+    { "id": "BUG-URI-04", "file": "packages/payment-uri/src/bitcoin.ts", "summary": "Enforce strict BOLT11 case-consistency/charset and cross-check BIP-21 amount vs BOLT11 embedded amount." },
+    { "id": "BUG-URI-05", "file": "packages/payment-uri/src/{solana,tron,eip3770,parse,query,recipient}.ts", "summary": "Enforce non-null object/array guards, MAX_URI_LENGTH in pctEncode/pctDecode/parseQuery, single-read snapshots, recipientInfo validation." },
+    { "id": "BUG-QR-01", "file": "packages/qr-exchange/src/assembler.ts", "summary": "Enforce post-completion CHUNK_CONFLICT, finite now(), clock-rollback SESSION_EXPIRED reset, reset() #lastActivity=0." },
+    { "id": "BUG-QR-02", "file": "packages/qr-exchange/src/seller.ts", "summary": "Reject uppercase hex in parsePublicMetaQr; replace .trim() with trimAscii; reject unpaired surrogates/non-strings." },
+    { "id": "BUG-QR-03", "file": "packages/qr-exchange/src/settings-exchange.ts", "summary": "Reject authority @, backslash, and trailing empty query in floorUrl; Object.hasOwn in validateDeviceSettings." },
+    { "id": "BUG-QR-04", "file": "packages/qr-exchange/src/readers.ts", "summary": "Bound maxBytes/maxDim, harden imageHeaderDimensions Uint8Array + JPEG SOF >= 7 pre-decode bomb check, guard malformed native BarcodeDetector results." },
+    { "id": "BUG-QR-05", "file": "packages/qr-exchange/src/{multipart,base64url,camera}.ts", "summary": "Add runtime type/option bounds on crc32Ascii, sessionIdOf, encodeMultipart, b64urlDecode, startCamera, scanFromVideo." }
+  ],
+  "reservedDefectsReported": [
+    {
+      "file": "packages/payment-uri/src/invoice-link.ts",
+      "owner": "PR #845 (fix/lib-contract-bughunt-20261203)",
+      "findings": [
+        "buildInvoiceLink('https://a', '#gpi=v1.AAAA', '.example/pay') produces 'https://a.example/pay#gpi=v1.AAAA' (host suffix confusion).",
+        "Case-insensitive /i on LINK accepts #GPI=V1. (addressed in PR #845).",
+        "Non-canonical base64url trailing pad bits not verified (DEVIATIONS.md item 10)."
+      ]
+    },
+    {
+      "file": "packages/payment-uri/src/addresses.ts",
+      "owner": "PR #846 (fix/btc-bughunt-20261203)",
+      "findings": [
+        "parseBtcAddress checks HRP prefix before first '1', accepting checksum-valid bc1x... (addressed in PR #846)."
+      ]
+    },
+    {
+      "file": "apps/web/src/components/CameraImporter.tsx",
+      "owner": "apps/web",
+      "findings": [
+        "Lines 220 & 238: TextDecoder('utf-8', { fatal: true }) omits ignoreBOM: true and .trim() strips non-ASCII whitespace before qrClassify."
+      ]
+    }
+  ],
+  "checks": {
+    "redBaseline": {
+      "artifact": "docs/handoffs/gp-input-qa-20261208/red-baseline.json",
+      "paymentUri": { "passed": 2, "failed": 11, "total": 13 },
+      "qrExchange": { "passed": 1, "failed": 9, "total": 10 }
+    },
+    "affectedTypecheckAndLint": {
+      "command": "node scripts/agent/affected.mjs --base origin/main --run --checks typecheck,lint",
+      "status": "PASS",
+      "affectedWorkspaces": ["apps/web", "packages/cli", "packages/payment-uri", "packages/qr-exchange"],
+      "librariesBuilt": 25
+    },
+    "packageSuites": {
+      "paymentUri": {
+        "command": "npm test -w @ghostpay/payment-uri",
+        "filesPassed": 18,
+        "testsPassed": 308,
+        "coverage": { "stmts": 97.28, "branches": 96.85, "funcs": 100, "lines": 99.07 }
+      },
+      "qrExchange": {
+        "command": "npm test -w @ghostpay/qr-exchange",
+        "filesPassed": 16,
+        "testsPassed": 290,
+        "coverage": { "stmts": 97.74, "branches": 95.65, "funcs": 100, "lines": 99.51 }
+      }
+    },
+    "dependentSuitesReadOnly": {
+      "appsWebQr": { "filesPassed": 9, "testsPassed": 124 },
+      "packagesCliQr": { "filesPassed": 2, "testsPassed": 66 },
+      "appsWebPlaywrightE2eChromium": { "command": "npx playwright test --config=playwright.config.ts --project=desktop e2e/qr-camera.spec.ts e2e/qr-camera-multipart.spec.ts e2e/qr-invoice-image.spec.ts", "passed": 6, "skipped": 0 }
+    },
+    "securityAndReleaseGates": {
+      "scanSecrets": "PASS",
+      "packageMapCheck": "PASS",
+      "leanCoreAndReleaseExclusions": "23/23 PASS"
+    },
+    "fuzz": {
+      "artifact": "docs/handoffs/gp-input-qa-20261208/fuzz-results.json",
+      "command": "node packages/payment-uri/qualification/fuzz-input-qa.mjs",
+      "totalRuns": 735000,
+      "unexpectedErrors": 0,
+      "invariantViolations": 0,
+      "fetchAttempts": 0,
+      "campaigns": {
+        "paymentUriMutations": { "runs": 250000, "seed": "0x47505501" },
+        "qrPayloadMutations": { "runs": 250000, "seed": "0x47505102" },
+        "malformedMultipartSequences": { "runs": 100000, "seed": "0x47504d03" },
+        "amountDecimalBoundaries": { "runs": 50000, "seed": "0x47504104" },
+        "unicodeAndEncoding": { "runs": 50000, "seed": "0x47504505" },
+        "malformedInvoiceFragments": { "runs": 25000, "seed": "0x47504906" },
+        "crossSessionContamination": { "runs": 10000, "seed": "0x47505307" }
+      }
+    },
+    "stress": {
+      "artifact": "docs/handoffs/gp-input-qa-20261208/stress-results.json",
+      "command": "node packages/qr-exchange/qualification/stress-input-qa.mjs --soak-seconds 60",
+      "fetchAttempts": 0,
+      "lightweight1mOps": { "ops": 1000000, "durationMs": 108247.93, "opsPerSec": 9238, "p50Us": 6.58, "p95Us": 8.47, "p99Us": 36.84, "maxUs": 539.9 },
+      "multipart10kReconstructions": { "completed": 10000, "totalFrames": 351997, "durationMs": 11116.81 },
+      "concurrentIsolatedSessions": { "assemblers": 128, "imageAsync": 32, "cameraAsync": 32, "durationMs": 29.48, "cleanupAllZeroLeaks": true },
+      "corruptedFrameFlood": { "rejected": 100000, "durationMs": 3125.97, "completedAfterFlood": true },
+      "sustainedSoak": { "durationMs": 60001.05, "ops": 3286503, "opsPerSec": 54774, "oneHourSoakStatus": "INCOMPLETE_RESOURCE_BOUNDED" }
+    },
+    "crossEngineQa": {
+      "artifact": "docs/handoffs/gp-input-qa-20261208/qa-results.json",
+      "command": "node packages/qr-exchange/qualification/browser-qa.mjs",
+      "engines": {
+        "node": "PASS",
+        "chromium": "PASS",
+        "firefox": "PASS",
+        "webkit": "PASS",
+        "torBrowser": "UNQUALIFIED",
+        "physicalCameras": "UNQUALIFIED"
+      },
+      "parityVectors": "21/21",
+      "externalRequests": 0,
+      "pageErrors": 0
+    }
+  }
+}

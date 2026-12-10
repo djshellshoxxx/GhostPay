@@ -1,0 +1,97 @@
+{
+  "baseSha": "c421830afb2082118ca07a249b7d805ab302dc95",
+  "paymentUri": {
+    "numTotalTests": 13,
+    "numPassedTests": 2,
+    "numFailedTests": 11,
+    "failed": [
+      {
+        "title": "GP-INPUT-QA Step 2 red-phase regressions (@ghostpay/payment-uri) BUG-URI-01: decimal.ts cap/type validation and getter TOCTOU rejects non-bigint/non-positive max cap in parseDecimal instead of bypassing upper bound",
+        "err": "AssertionError: expected PaymentUriError(INVALID_AMOUNT): expected undefined to be an instance of PaymentUriError"
+      },
+      {
+        "title": "GP-INPUT-QA Step 2 red-phase regressions (@ghostpay/payment-uri) BUG-URI-01: decimal.ts cap/type validation and getter TOCTOU rejects invalid Decimal objects, non-positive mantissa, invalid scale and getter TOCTOU in toAtomic/solanaAtomic",
+        "err": "AssertionError: expected PaymentUriError(INVALID_AMOUNT): expected TypeError: Cannot read properties of null… to be an instance of PaymentUriError"
+      },
+      {
+        "title": "GP-INPUT-QA Step 2 red-phase regressions (@ghostpay/payment-uri) BUG-URI-02: eip681.ts leading-zero exponents, option bounds and getter TOCTOU rejects leading-zero scientific exponents while retaining valid canonical exponents",
+        "err": "AssertionError: expected PaymentUriError(INVALID_AMOUNT): expected undefined to be an instance of PaymentUriError"
+      },
+      {
+        "title": "GP-INPUT-QA Step 2 red-phase regressions (@ghostpay/payment-uri) BUG-URI-02: eip681.ts leading-zero exponents, option bounds and getter TOCTOU rejects null/non-object inputs and options, and snapshots expectedChainId once",
+        "err": "AssertionError: expected PaymentUriError(INVALID_INPUT): expected TypeError: Cannot read properties of null… to be an instance of PaymentUriError"
+      },
+      {
+        "title": "GP-INPUT-QA Step 2 red-phase regressions (@ghostpay/payment-uri) BUG-URI-03: text.ts Unicode format/confusable space rejection and maxBytes guard rejects Cf format chars and non-ASCII space separators while keeping ASCII space and ordinary Unicode",
+        "err": "AssertionError: expected PaymentUriError(UNSAFE_TEXT): expected undefined to be an instance of PaymentUriError"
+      },
+      {
+        "title": "GP-INPUT-QA Step 2 red-phase regressions (@ghostpay/payment-uri) BUG-URI-03: text.ts Unicode format/confusable space rejection and maxBytes guard rejects invalid maxBytes bounds and handles non-string hasMixedScript safely",
+        "err": "AssertionError: expected PaymentUriError(INVALID_INPUT): expected undefined to be an instance of PaymentUriError"
+      },
+      {
+        "title": "GP-INPUT-QA Step 2 red-phase regressions (@ghostpay/payment-uri) BUG-URI-04: bitcoin.ts strict BOLT11 syntax, BIP-21/BOLT11 amount conflict and builder snapshots rejects mixed-case, missing-1 separator and invalid bech32 chars in BOLT11",
+        "err": "AssertionError: expected PaymentUriError(INVALID_ADDRESS): expected undefined to be an instance of PaymentUriError"
+      },
+      {
+        "title": "GP-INPUT-QA Step 2 red-phase regressions (@ghostpay/payment-uri) BUG-URI-04: bitcoin.ts strict BOLT11 syntax, BIP-21/BOLT11 amount conflict and builder snapshots rejects conflicting BIP-21 amount vs BOLT11 amount and accepts exact matches across multipliers",
+        "err": "AssertionError: expected PaymentUriError(INVALID_AMOUNT): expected undefined to be an instance of PaymentUriError"
+      },
+      {
+        "title": "GP-INPUT-QA Step 2 red-phase regressions (@ghostpay/payment-uri) BUG-URI-04: bitcoin.ts strict BOLT11 syntax, BIP-21/BOLT11 amount conflict and builder snapshots rejects null options/params and snapshots buildBitcoinUri fields once",
+        "err": "AssertionError: expected PaymentUriError(INVALID_INPUT): expected TypeError: Cannot read properties of null… to be an instance of PaymentUriError"
+      },
+      {
+        "title": "GP-INPUT-QA Step 2 red-phase regressions (@ghostpay/payment-uri) BUG-URI-05: runtime boundary & snapshot hardening across solana/tron/eip3770/parse/query/recipient snapshots buildSolanaPay fields once and rejects non-array references or null params",
+        "err": "AssertionError: expected PaymentUriError(INVALID_INPUT): expected TypeError: Cannot read properties of null… to be an instance of PaymentUriError"
+      },
+      {
+        "title": "GP-INPUT-QA Step 2 red-phase regressions (@ghostpay/payment-uri) BUG-URI-05: runtime boundary & snapshot hardening across solana/tron/eip3770/parse/query/recipient rejects null params/options in tron, eip3770, parse, query and recipientInfo",
+        "err": "AssertionError: expected PaymentUriError(INVALID_INPUT): expected TypeError: Cannot read properties of null… to be an instance of PaymentUriError"
+      }
+    ]
+  },
+  "qrExchange": {
+    "numTotalTests": 10,
+    "numPassedTests": 1,
+    "numFailedTests": 9,
+    "failed": [
+      {
+        "title": "GP-INPUT-QA Step 2 red-phase regressions (@ghostpay/qr-exchange) BUG-QR-01: Assembler post-completion conflict, non-finite clock and rollback handling rejects post-completion forged conflicting chunks with CHUNK_CONFLICT while accepting identical repeats",
+        "err": "AssertionError: expected 'NO_THROW' to be 'CHUNK_CONFLICT' // Object.is equality"
+      },
+      {
+        "title": "GP-INPUT-QA Step 2 red-phase regressions (@ghostpay/qr-exchange) BUG-QR-01: Assembler post-completion conflict, non-finite clock and rollback handling rejects non-finite clock values and resets incomplete state on clock rollback",
+        "err": "AssertionError: expected 'NO_THROW' to be 'BAD_INPUT' // Object.is equality"
+      },
+      {
+        "title": "GP-INPUT-QA Step 2 red-phase regressions (@ghostpay/qr-exchange) BUG-QR-02: seller.ts strict casing, non-ASCII whitespace, BOM, surrogates and runtime boundaries rejects uppercase hex meta-addresses instead of silently repairing them in parsePublicMetaQr",
+        "err": "AssertionError: expected 'NO_THROW' to be 'BAD_INPUT' // Object.is equality"
+      },
+      {
+        "title": "GP-INPUT-QA Step 2 red-phase regressions (@ghostpay/qr-exchange) BUG-QR-02: seller.ts strict casing, non-ASCII whitespace, BOM, surrogates and runtime boundaries rejects BOM, non-ASCII whitespace, unpaired surrogates and invalid runtime types",
+        "err": "AssertionError: expected 'NO_THROW' to be 'BAD_INPUT' // Object.is equality"
+      },
+      {
+        "title": "GP-INPUT-QA Step 2 red-phase regressions (@ghostpay/qr-exchange) BUG-QR-03: settings-exchange.ts authority/backslash/query URL checks & prototype safety rejects empty userinfo, backslashes and empty query delimiters in URLs",
+        "err": "AssertionError: expected 'NO_THROW' to be 'INVALID_SETTINGS_EXCHANGE' // Object.is equality"
+      },
+      {
+        "title": "GP-INPUT-QA Step 2 red-phase regressions (@ghostpay/qr-exchange) BUG-QR-03: settings-exchange.ts authority/backslash/query URL checks & prototype safety ignores prototype properties in validateDeviceSettings and rejects surrogates/null inputs",
+        "err": "AssertionError: expected 'https://evil.example/' to be undefined"
+      },
+      {
+        "title": "GP-INPUT-QA Step 2 red-phase regressions (@ghostpay/qr-exchange) BUG-QR-04: readers.ts option bounds, JPEG SOF length, null detections & decoder errors rejects null options, bad maxBytes/maxDim bounds and bad createCanvasGrabber maxDim",
+        "err": "TypeError: Cannot destructure property 'signal' of 'options' as it is null."
+      },
+      {
+        "title": "GP-INPUT-QA Step 2 red-phase regressions (@ghostpay/qr-exchange) BUG-QR-04: readers.ts option bounds, JPEG SOF length, null detections & decoder errors fails closed on null imageHeaderDimensions input, short JPEG SOF, hostile slice, null BarcodeDetector results and throwing decoders",
+        "err": "TypeError: Cannot read properties of null (reading '0')"
+      },
+      {
+        "title": "GP-INPUT-QA Step 2 red-phase regressions (@ghostpay/qr-exchange) BUG-QR-05: multipart, base64url and camera runtime boundaries rejects null/invalid arguments safely with typed QrExchangeError",
+        "err": "TypeError: Cannot read properties of null (reading 'chunkChars')"
+      }
+    ]
+  }
+}

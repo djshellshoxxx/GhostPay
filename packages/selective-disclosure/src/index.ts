@@ -17,6 +17,7 @@ export {
   type ReceiptIssuanceRegistry,
 } from './exportGuard.js';
 export { DurableReceiptIssuanceRegistry, type AtomicRecordStore } from './durableRegistry.js';
+export { DurableReplayStore, DURABLE_REPLAY_KEY_PREFIX } from './durableReplay.js';
 export {
   invoiceFieldsStatement,
   invoiceFieldLeaves,
