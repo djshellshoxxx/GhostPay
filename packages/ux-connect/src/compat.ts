@@ -6,7 +6,16 @@
  * UNVERIFIED: no real Safe / 4337 / EIP-7702 wallet was exercised. Flags come
  * from an injected table that the host app must maintain and test on devices.
  */
-import { err, hasUnsafeDisplayChars, isBytes32, isRecord, ok, type Result } from './hex.js';
+import {
+  err,
+  hasUnsafeDisplayChars,
+  isBytes32,
+  isRecord,
+  isSafeNonNegativeInt,
+  isSafePositiveInt,
+  ok,
+  type Result,
+} from './hex.js';
 
 /** Maximum accepted eth_getCode hex string length (256 KiB bytecode, >10x EIP-170). */
 export const MAX_BYTECODE_HEX_CHARS = 2 + 256 * 1024 * 2;
@@ -185,6 +194,111 @@ export function parsePendingRef(kind: unknown, hash: unknown): Result<PendingRef
 
 /** True when the reference can be verified directly on chain. */
 export const isVerifiable = (ref: PendingRef): boolean => ref.kind === 'txHash';
+
+/** Immutable lifecycle state tracking an on-chain txHash or off-chain proposal (SMART-2 / SMART-3). */
+export interface PendingWaitSession {
+  readonly initialRef: PendingRef;
+  /** Present only once the submission is backed by a verified 32-byte on-chain txHash. */
+  readonly verifiableTxHash: string | null;
+  readonly policy: PollPolicy;
+  readonly createdAtMs: number;
+  readonly resolvedAtMs: number | null;
+  readonly status: WaitState;
+}
+
+const TERMINAL_WAIT_STATES = new Set<WaitState>(['confirmed', 'reverted', 'stopped', 'dropped', 'timed-out']);
+
+function isValidPollPolicy(policy: unknown): policy is PollPolicy {
+  if (!isRecord(policy)) return false;
+  const { timeoutMs, intervalMs, label, cancellable } = policy;
+  if (timeoutMs !== null && !isSafePositiveInt(timeoutMs)) return false;
+  if (!isSafePositiveInt(intervalMs)) return false;
+  if (label !== 'awaiting-signers' && label !== 'confirming') return false;
+  return cancellable === true;
+}
+
+/**
+ * Start a tracked wait session for a `txHash`, `safeTxHash`, or `userOpHash`.
+ * Off-chain proposal references remain unverifiable until explicitly resolved
+ * to a 32-byte `txHash` via {@link resolvePendingProposal}.
+ */
+export function createPendingWait(input: {
+  kind: unknown;
+  hash: unknown;
+  policy: PollPolicy;
+  createdAtMs: number;
+}): Result<PendingWaitSession> {
+  if (!isRecord(input)) return err('bad pending wait input');
+  const parsed = parsePendingRef(input.kind, input.hash);
+  if (!parsed.ok) return parsed;
+  if (!isValidPollPolicy(input.policy)) return err('invalid poll policy');
+  if (!isSafeNonNegativeInt(input.createdAtMs)) return err('bad clock');
+  const verifiable = parsed.value.kind === 'txHash';
+  return ok({
+    initialRef: parsed.value,
+    verifiableTxHash: verifiable ? parsed.value.hash : null,
+    policy: input.policy,
+    createdAtMs: input.createdAtMs,
+    resolvedAtMs: verifiable ? input.createdAtMs : null,
+    status: input.policy.label === 'awaiting-signers' ? 'awaiting-signers' : 'waiting',
+  });
+}
+
+/**
+ * Bind an off-chain Safe / ERC-4337 proposal to its resolved on-chain `txHash`.
+ * Rejects terminal sessions, invalid hashes, rolled-back clocks, and hash
+ * equivocation (attempting to re-bind to a different `txHash`).
+ */
+export function resolvePendingProposal(
+  session: PendingWaitSession,
+  txHash: unknown,
+  nowMs: number,
+): Result<PendingWaitSession> {
+  if (TERMINAL_WAIT_STATES.has(session.status)) return err('pending wait session already terminal');
+  if (!isBytes32(txHash)) return err('hash must be 32 bytes');
+  if (!isSafeNonNegativeInt(nowMs) || nowMs < session.createdAtMs) return err('bad clock');
+  const normalized = txHash.toLowerCase();
+  if (session.verifiableTxHash !== null) {
+    if (session.verifiableTxHash === normalized) return ok(session);
+    return err('pending proposal already resolved to a different txHash');
+  }
+  return ok({
+    ...session,
+    verifiableTxHash: normalized,
+    resolvedAtMs: nowMs,
+  });
+}
+
+/**
+ * Advance a pending wait session with a new observation.
+ * Terminal states are sticky. Enforces SMART-3: a receipt observation (`success`
+ * or `reverted`) is refused while `verifiableTxHash` is null.
+ */
+export function advancePendingWait(
+  session: PendingWaitSession,
+  obs: WaitObservation,
+  nowMs: number,
+): Result<PendingWaitSession> {
+  if (TERMINAL_WAIT_STATES.has(session.status)) return ok(session);
+  if (
+    !isRecord(obs) ||
+    (obs.receipt !== 'none' && obs.receipt !== 'success' && obs.receipt !== 'reverted')
+  ) {
+    return err('invalid wait observation');
+  }
+  if (obs.receipt !== 'none') {
+    if (session.verifiableTxHash === null) {
+      return err('cannot finalize unresolved proposal without a verified txHash');
+    }
+    if (!isSafeNonNegativeInt(nowMs) || nowMs < session.createdAtMs) {
+      return err('bad clock');
+    }
+  }
+  const elapsedMs =
+    isSafeNonNegativeInt(nowMs) && nowMs >= session.createdAtMs ? nowMs - session.createdAtMs : NaN;
+  const status = evaluateWait(session.policy, elapsedMs, obs);
+  return ok({ ...session, status });
+}
 
 /** Observation fed to {@link evaluateWait}. */
 export interface WaitObservation {
