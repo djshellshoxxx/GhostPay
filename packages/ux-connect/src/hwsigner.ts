@@ -7,6 +7,7 @@
  * common vendor behaviour and were never tested against a real device.
  */
 import {
+  cloneFrozenObjectGraph,
   err,
   formatUnits,
   isAddress,
@@ -18,7 +19,6 @@ import {
   parseSafePositiveChainId,
   parseStrictUint256,
   sanitizeDisplayText,
-  validateObjectGraph,
   validateSignature,
   type Result,
 } from './hex.js';
@@ -54,23 +54,93 @@ export type SignRequest = TxSignRequest | TypedDataSignRequest;
 const U64 = 0xffff_ffff_ffff_ffffn;
 const U256 = (1n << 256n) - 1n;
 const MAX_DATA_BYTES = 128 * 1024;
+const MAX_DATA_HEX_CHARS = 2 + MAX_DATA_BYTES * 2;
 const MAX_TYPED_BYTES = 64 * 1024;
 const MAX_ERROR_MSG_CHARS = 2048;
 const MAX_ERROR_CODE_CHARS = 64;
+const MAX_TYPED_FIELD_DISPLAY = 200;
 
-/** Validate a transaction request (shape and bounds only). */
+const RESERVED_TYPED_LABELS = new Set([
+  'Network chain id',
+  'App / contract',
+  'Verifying contract',
+  'Message type',
+]);
+
+function readOwnDataProp(obj: Record<string, unknown>, key: string): Result<unknown> {
+  try {
+    if (!Object.hasOwn(obj, key)) return err(`missing ${key}`);
+    const desc = Object.getOwnPropertyDescriptor(obj, key);
+    if (desc === undefined || 'get' in desc || 'set' in desc) return err(`accessor ${key}`);
+    return ok(desc.value);
+  } catch {
+    return err(`hostile ${key}`);
+  }
+}
+
+/** Validate and snapshot a transaction request into a frozen immutable copy (blocks TOCTOU mutation). */
 export function validateTxRequest(r: TxSignRequest): Result<TxSignRequest> {
-  if (!isRecord(r) || r.kind !== 'transaction') return err('bad tx request');
-  if (!isSafePositiveInt(r.chainId)) return err('bad chainId');
-  if (!isAddress(r.to)) return err('bad to');
-  if (!isHexData(r.data) || (r.data.length - 2) / 2 > MAX_DATA_BYTES) return err('bad data');
-  if (typeof r.value !== 'bigint' || r.value < 0n || r.value > U256) return err('bad value');
-  if (!isSafeNonNegativeInt(r.nonce)) return err('bad nonce');
-  if (typeof r.gasLimit !== 'bigint' || r.gasLimit <= 0n || r.gasLimit > U64) return err('bad gasLimit');
-  if (typeof r.maxFeePerGas !== 'bigint' || r.maxFeePerGas < 0n || r.maxFeePerGas > U256) return err('bad maxFeePerGas');
-  if (typeof r.maxPriorityFeePerGas !== 'bigint' || r.maxPriorityFeePerGas < 0n || r.maxPriorityFeePerGas > r.maxFeePerGas)
+  if (!isRecord(r)) return err('bad tx request');
+  const kindR = readOwnDataProp(r, 'kind');
+  const chainR = readOwnDataProp(r, 'chainId');
+  const toR = readOwnDataProp(r, 'to');
+  const valueR = readOwnDataProp(r, 'value');
+  const dataR = readOwnDataProp(r, 'data');
+  const nonceR = readOwnDataProp(r, 'nonce');
+  const gasR = readOwnDataProp(r, 'gasLimit');
+  const maxFeeR = readOwnDataProp(r, 'maxFeePerGas');
+  const maxPrioR = readOwnDataProp(r, 'maxPriorityFeePerGas');
+  if (
+    !kindR.ok ||
+    !chainR.ok ||
+    !toR.ok ||
+    !valueR.ok ||
+    !dataR.ok ||
+    !nonceR.ok ||
+    !gasR.ok ||
+    !maxFeeR.ok ||
+    !maxPrioR.ok
+  ) {
+    return err('bad tx request');
+  }
+  const kind = kindR.value;
+  const chainId = chainR.value;
+  const to = toR.value;
+  const value = valueR.value;
+  const data = dataR.value;
+  const nonce = nonceR.value;
+  const gasLimit = gasR.value;
+  const maxFeePerGas = maxFeeR.value;
+  const maxPriorityFeePerGas = maxPrioR.value;
+
+  if (kind !== 'transaction') return err('bad tx request');
+  if (!isSafePositiveInt(chainId)) return err('bad chainId');
+  if (!isAddress(to)) return err('bad to');
+  if (typeof data !== 'string' || data.length > MAX_DATA_HEX_CHARS || !isHexData(data)) return err('bad data');
+  if (typeof value !== 'bigint' || value < 0n || value > U256) return err('bad value');
+  if (!isSafeNonNegativeInt(nonce)) return err('bad nonce');
+  if (typeof gasLimit !== 'bigint' || gasLimit <= 0n || gasLimit > U64) return err('bad gasLimit');
+  if (typeof maxFeePerGas !== 'bigint' || maxFeePerGas < 0n || maxFeePerGas > U256) return err('bad maxFeePerGas');
+  if (
+    typeof maxPriorityFeePerGas !== 'bigint' ||
+    maxPriorityFeePerGas < 0n ||
+    maxPriorityFeePerGas > maxFeePerGas
+  )
     return err('priority fee exceeds max fee');
-  return ok(r);
+
+  return ok(
+    Object.freeze({
+      kind: 'transaction',
+      chainId,
+      to,
+      value,
+      data,
+      nonce,
+      gasLimit,
+      maxFeePerGas,
+      maxPriorityFeePerGas,
+    }),
+  );
 }
 
 interface ParsedTyped {
@@ -78,13 +148,34 @@ interface ParsedTyped {
   readonly primaryType: string;
   readonly types: Record<string, unknown>;
   readonly message: Record<string, unknown>;
+  readonly frozenTypedData: Record<string, unknown>;
 }
 
-/** Parse + structurally validate EIP-712 JSON; domain.chainId must equal the request chainId. */
+function validateEip712FieldList(arr: unknown): boolean {
+  if (!Array.isArray(arr) || arr.length > 128) return false;
+  for (const item of arr) {
+    if (!isRecord(item)) return false;
+    if (typeof item['name'] !== 'string' || item['name'].length === 0 || item['name'].length > 128) return false;
+    if (typeof item['type'] !== 'string' || item['type'].length === 0 || item['type'].length > 128) return false;
+  }
+  return true;
+}
+
+/**
+ * Parse, validate, and deep-freeze EIP-712 JSON; domain.chainId must equal request.chainId,
+ * and if `types.EIP712Domain` is present it must declare `chainId` (and `verifyingContract`
+ * whenever `domain.verifyingContract` is supplied).
+ */
 export function parseTypedData(r: TypedDataSignRequest): Result<ParsedTyped> {
-  if (!isRecord(r) || r.kind !== 'typedData') return err('bad typed data request');
-  if (!isSafePositiveInt(r.chainId)) return err('bad chainId');
-  let v: unknown = r.typedData;
+  if (!isRecord(r)) return err('bad typed data request');
+  const kindR = readOwnDataProp(r, 'kind');
+  const chainR = readOwnDataProp(r, 'chainId');
+  const tdR = readOwnDataProp(r, 'typedData');
+  if (!kindR.ok || !chainR.ok || !tdR.ok || kindR.value !== 'typedData') return err('bad typed data request');
+  const chainId = chainR.value;
+  if (!isSafePositiveInt(chainId)) return err('bad chainId');
+
+  let v: unknown = tdR.value;
   if (typeof v === 'string') {
     if (v.length > MAX_TYPED_BYTES) return err('typed data too large');
     try {
@@ -93,18 +184,37 @@ export function parseTypedData(r: TypedDataSignRequest): Result<ParsedTyped> {
       return err('typed data is not JSON');
     }
   }
-  if (!validateObjectGraph(v, 16, 2048)) return err('typed data structure invalid');
-  if (!isRecord(v)) return err('typed data must be an object');
-  const { domain, primaryType, types, message } = v;
+  const cloned = cloneFrozenObjectGraph(v, 16, 2048, MAX_TYPED_BYTES);
+  if (!cloned.ok) return err('typed data structure invalid');
+  const root = cloned.value;
+  if (!isRecord(root)) return err('typed data must be an object');
+  const { domain, primaryType, types, message } = root;
   if (!isRecord(domain) || !isRecord(types) || !isRecord(message)) return err('missing domain/types/message');
-  if (typeof primaryType !== 'string' || primaryType.length === 0 || primaryType.length > 128 || !Object.hasOwn(types, primaryType))
+  if (
+    typeof primaryType !== 'string' ||
+    primaryType.length === 0 ||
+    primaryType.length > 128 ||
+    !Object.hasOwn(types, primaryType)
+  )
     return err('primaryType not in types');
-  if (!Array.isArray(types[primaryType])) return err('primaryType definition invalid');
+  if (!validateEip712FieldList(types[primaryType])) return err('primaryType definition invalid');
   const vc = domain['verifyingContract'];
   if (vc !== undefined && !isAddress(vc)) return err('bad verifyingContract');
+
+  // If EIP712Domain type is explicitly specified, it MUST bind chainId (and verifyingContract if present).
+  if (Object.hasOwn(types, 'EIP712Domain')) {
+    const domFields = types['EIP712Domain'];
+    if (!validateEip712FieldList(domFields)) return err('bad EIP712Domain type');
+    const fieldNames = new Set((domFields as readonly Record<string, unknown>[]).map((f) => f['name']));
+    if (!fieldNames.has('chainId')) return err('EIP712Domain must declare chainId');
+    if (vc !== undefined && !fieldNames.has('verifyingContract')) {
+      return err('EIP712Domain must declare verifyingContract');
+    }
+  }
+
   const n = parseSafePositiveChainId(domain['chainId']);
-  if (n !== r.chainId) return err('chain-mismatch');
-  return ok({ domain, primaryType, types, message });
+  if (n !== chainId) return err('chain-mismatch');
+  return ok({ domain, primaryType, types, message, frozenTypedData: root });
 }
 
 export type DisplayWarning =
@@ -147,8 +257,16 @@ function decodeAddrAmount(data: string): { addr: string; amount: bigint } | null
 }
 
 function finish(title: string, lines: DisplayLine[], warnings: DisplayWarning[]): SigningDisplay {
-  const blind = warnings.includes('blind-signing');
-  return { title, lines, warnings, blind, text: lines.map((l) => `${l.label}: ${l.value}`).join('\n') };
+  const frozenLines = Object.freeze(lines.map((l) => Object.freeze({ ...l })));
+  const frozenWarnings = Object.freeze([...warnings]);
+  const blind = frozenWarnings.includes('blind-signing');
+  return Object.freeze({
+    title,
+    lines: frozenLines,
+    warnings: frozenWarnings,
+    blind,
+    text: frozenLines.map((l) => `${l.label}: ${l.value}`).join('\n'),
+  });
 }
 
 /**
@@ -165,8 +283,10 @@ export function describeTx(
   r: TxSignRequest,
   opts: { nativeSymbol?: string; tokenDecimals?: number; tokenSymbol?: string } = {},
 ): Result<SigningDisplay> {
+  if (!isRecord(opts)) return err('bad display options');
   const v = validateTxRequest(r);
   if (!v.ok) return v;
+  const tx = v.value;
   if (
     opts.tokenDecimals !== undefined &&
     (!Number.isInteger(opts.tokenDecimals) || opts.tokenDecimals < 0 || opts.tokenDecimals > 77)
@@ -174,12 +294,12 @@ export function describeTx(
     return err('bad tokenDecimals');
   }
   const sym = sanitizeDisplayText(opts.nativeSymbol, 24).trim() || 'ETH';
-  const data = r.data.toLowerCase();
+  const data = tx.data.toLowerCase();
   const warnings: DisplayWarning[] = [];
   const lines: DisplayLine[] = [
-    { label: 'Network chain id', value: String(r.chainId) },
-    { label: 'To', value: r.to.toLowerCase() },
-    { label: 'Amount', value: `${formatUnits(r.value, 18)} ${sym}` },
+    { label: 'Network chain id', value: String(tx.chainId) },
+    { label: 'To', value: tx.to.toLowerCase() },
+    { label: 'Amount', value: `${formatUnits(tx.value, 18)} ${sym}` },
   ];
   if (data !== '0x') {
     const sel = data.slice(0, 10);
@@ -211,12 +331,12 @@ export function describeTx(
         { label: 'Calldata bytes', value: String((data.length - 2) / 2) },
       );
     }
-    if (r.value > 0n) warnings.push('value-with-data');
+    if (tx.value > 0n) warnings.push('value-with-data');
   }
   lines.push(
-    { label: 'Max fee per gas (wei)', value: r.maxFeePerGas.toString() },
-    { label: 'Gas limit', value: r.gasLimit.toString() },
-    { label: 'Nonce', value: String(r.nonce) },
+    { label: 'Max fee per gas (wei)', value: tx.maxFeePerGas.toString() },
+    { label: 'Gas limit', value: tx.gasLimit.toString() },
+    { label: 'Nonce', value: String(tx.nonce) },
   );
   return ok(finish('Confirm transaction on your device', lines, warnings));
 }
@@ -230,7 +350,8 @@ function scalar(v: unknown): string | null {
 /**
  * Build the review text for EIP-712 data. Permit gets a dedicated layout;
  * other primary types list top-level scalar fields and flag nesting.
- * All displayed text is sanitized against newline and BiDi spoofing.
+ * All displayed text is sanitized against newline/BiDi spoofing, header-label
+ * collisions are disambiguated, and truncated values flag `blind-signing`.
  */
 export function describeTypedData(r: TypedDataSignRequest): Result<SigningDisplay> {
   const p = parseTypedData(r);
@@ -238,10 +359,10 @@ export function describeTypedData(r: TypedDataSignRequest): Result<SigningDispla
   const { domain, primaryType, message } = p.value;
   const warnings: DisplayWarning[] = [];
   const rawName = scalar(domain['name']);
-  const appName = rawName === null ? '(unnamed)' : sanitizeDisplayText(rawName, 120) || '(unnamed)';
+  const appName = rawName === null ? '(unnamed)' : sanitizeDisplayText(rawName, 120).trim() || '(unnamed)';
   const rawContract = scalar(domain['verifyingContract']);
   const contractValue = rawContract === null ? '(none)' : rawContract.toLowerCase();
-  const safePrimaryType = sanitizeDisplayText(primaryType, 120) || '(unknown)';
+  const safePrimaryType = sanitizeDisplayText(primaryType, 120).trim() || '(unknown)';
   const lines: DisplayLine[] = [
     { label: 'Network chain id', value: String(r.chainId) },
     { label: 'App / contract', value: appName },
@@ -249,20 +370,37 @@ export function describeTypedData(r: TypedDataSignRequest): Result<SigningDispla
     { label: 'Message type', value: safePrimaryType },
   ];
   for (const [k, raw] of Object.entries(message)) {
-    const safeKey = sanitizeDisplayText(k, 120) || '(field)';
+    const cleanedKey = sanitizeDisplayText(k, 120).trim() || '(field)';
+    const safeKey = RESERVED_TYPED_LABELS.has(cleanedKey) ? `Field: ${cleanedKey}` : cleanedKey;
     const s = scalar(raw);
     if (s === null) {
       warnings.push('nested-structure');
       lines.push({ label: safeKey, value: '(nested data, see device)' });
       continue;
     }
-    const cleanVal = /^0x[0-9a-fA-F]{40}$/.test(s) ? s.toLowerCase() : sanitizeDisplayText(s, 200);
+    let cleanVal: string;
+    if (/^0x[0-9a-fA-F]{40}$/.test(s)) {
+      cleanVal = s.toLowerCase();
+    } else {
+      const fullClean = sanitizeDisplayText(s, MAX_TYPED_FIELD_DISPLAY + 1);
+      if (Array.from(fullClean).length > MAX_TYPED_FIELD_DISPLAY) {
+        cleanVal = Array.from(fullClean).slice(0, MAX_TYPED_FIELD_DISPLAY - 1).join('') + '…';
+        warnings.push('blind-signing');
+      } else {
+        cleanVal = fullClean;
+      }
+    }
     lines.push({ label: safeKey, value: cleanVal });
     if (primaryType === 'Permit' && k === 'value') {
       const parsedVal = parseStrictUint256(raw);
-      if (parsedVal !== null && parsedVal >= UNLIMITED) warnings.push('unlimited-approval');
+      if (parsedVal === null) {
+        // Non-canonical, float/scientific, padded, or unparseable Permit value fails closed.
+        warnings.push('unlimited-approval', 'blind-signing');
+      } else if (parsedVal >= UNLIMITED) {
+        warnings.push('unlimited-approval');
+      }
     }
-    if (primaryType === 'Permit' && k === 'allowed' && raw === true) {
+    if (primaryType === 'Permit' && k === 'allowed' && raw !== false) {
       warnings.push('unlimited-approval');
     }
   }
@@ -317,59 +455,63 @@ export interface HwError {
   readonly message: string;
 }
 
-const HW_ERRORS: Record<HwErrorCode, HwError> = {
-  'user-rejected': {
+const HW_ERRORS: Record<HwErrorCode, HwError> = Object.freeze({
+  'user-rejected': Object.freeze({
     code: 'user-rejected',
     retryable: true,
     message: 'You declined on the device. Nothing was signed.',
-  },
-  'device-locked': { code: 'device-locked', retryable: true, message: 'Unlock the device, then try again.' },
-  'app-not-open': {
+  }),
+  'device-locked': Object.freeze({
+    code: 'device-locked',
+    retryable: true,
+    message: 'Unlock the device, then try again.',
+  }),
+  'app-not-open': Object.freeze({
     code: 'app-not-open',
     retryable: true,
     message: 'Open the Ethereum app on the device, then try again.',
-  },
-  'blind-signing-disabled': {
+  }),
+  'blind-signing-disabled': Object.freeze({
     code: 'blind-signing-disabled',
     retryable: true,
     message: 'The device needs blind signing enabled for this request.',
-  },
-  'device-disconnected': {
+  }),
+  'device-disconnected': Object.freeze({
     code: 'device-disconnected',
     retryable: true,
     message: 'The device disconnected. Reconnect and try again.',
-  },
-  timeout: {
+  }),
+  timeout: Object.freeze({
     code: 'timeout',
     retryable: true,
     message: 'No answer from the device in time. Nothing was signed.',
-  },
-  'unsupported-method': {
+  }),
+  'unsupported-method': Object.freeze({
     code: 'unsupported-method',
     retryable: false,
     message: 'This wallet does not support this kind of signature.',
-  },
-  'chain-mismatch': {
+  }),
+  'chain-mismatch': Object.freeze({
     code: 'chain-mismatch',
     retryable: false,
     message: 'The wallet is on a different network than this request.',
-  },
-  'wrong-account': {
+  }),
+  'wrong-account': Object.freeze({
     code: 'wrong-account',
     retryable: false,
     message: 'The signature came from a different account than expected.',
-  },
-  'malformed-signature': {
+  }),
+  'malformed-signature': Object.freeze({
     code: 'malformed-signature',
     retryable: false,
     message: 'The wallet returned an invalid signature. It was discarded.',
-  },
-  unknown: {
+  }),
+  unknown: Object.freeze({
     code: 'unknown',
     retryable: false,
     message: 'The wallet reported an error GhostPay does not recognise.',
-  },
-};
+  }),
+});
 
 /** Look up a taxonomy entry. */
 export const hwError = (code: HwErrorCode): HwError => HW_ERRORS[code];
@@ -385,17 +527,35 @@ function isAppNotOpenMessage(message: string): boolean {
 
 /**
  * Map a raw wallet/transport error ({code, message}) to the taxonomy.
+ * Recognizes structured {@link HwErrorCode} codes first so internal `HwSignerError`
+ * instances are never downgraded to `'unknown'`.
  * Codes: EIP-1193 4001 rejected, 4200 unsupported, 4900/4901 disconnected;
  * Ledger-style status words as hex strings. UNVERIFIED against devices.
  */
 export function classifyHwError(raw: unknown): HwError {
-  const o = isRecord(raw) ? raw : {};
+  let rawCode: unknown;
+  let rawMessage: unknown;
+  if (isRecord(raw)) {
+    try {
+      rawCode = raw['code'];
+    } catch {
+      rawCode = undefined;
+    }
+    try {
+      rawMessage = raw['message'];
+    } catch {
+      rawMessage = undefined;
+    }
+  }
   const code =
-    typeof o['code'] === 'number' || typeof o['code'] === 'string'
-      ? String(o['code']).slice(0, MAX_ERROR_CODE_CHARS).toLowerCase()
+    typeof rawCode === 'number' || typeof rawCode === 'string'
+      ? String(rawCode).slice(0, MAX_ERROR_CODE_CHARS).toLowerCase()
       : '';
+  if (code !== '' && Object.hasOwn(HW_ERRORS, code)) {
+    return HW_ERRORS[code as HwErrorCode];
+  }
   const msg =
-    typeof o['message'] === 'string' ? o['message'].slice(0, MAX_ERROR_MSG_CHARS).toLowerCase() : '';
+    typeof rawMessage === 'string' ? rawMessage.slice(0, MAX_ERROR_MSG_CHARS).toLowerCase() : '';
   if (code === '4001' || code === '5000' || code === '0x6985' || /reject|denied|declin|cancel/.test(msg))
     return HW_ERRORS['user-rejected'];
   if (code === '0x5515' || /locked/.test(msg)) return HW_ERRORS['device-locked'];
@@ -430,7 +590,11 @@ export const MIN_TIMEOUT_MS = 10_000;
 export const MAX_TIMEOUT_MS = 600_000;
 export const DEFAULT_TIMEOUT_MS = 120_000;
 
-/** Start a session. The display is built (and validated) up front, so a user can never be asked to sign something that was not reviewed (HWSIG-4). */
+/**
+ * Start a session. The request is snapshotted & frozen and the display is built
+ * (and validated) up front, so a user can never be asked to sign something that
+ * was not reviewed or mutated after review (HWSIG-4).
+ */
 export function createSignSession(input: {
   id: string;
   request: SignRequest;
@@ -444,16 +608,36 @@ export function createSignSession(input: {
     return err('timeout out of range');
   if (typeof input.id !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(input.id)) return err('bad id');
   if (!isSafeNonNegativeInt(input.nowMs) || !Number.isSafeInteger(input.nowMs + t)) return err('bad clock');
-  const d = describeRequest(input.request, input.displayOpts);
-  if (!d.ok) return d;
-  return ok({
-    id: input.id,
-    request: input.request,
-    display: d.value,
-    createdAtMs: input.nowMs,
-    deadlineMs: input.nowMs + t,
-    status: 'awaiting-device',
-  });
+  if (!isRecord(input.request)) return err('bad sign request');
+
+  let frozenRequest: SignRequest;
+  let displayRes: Result<SigningDisplay>;
+  if (input.request.kind === 'transaction') {
+    const v = validateTxRequest(input.request);
+    if (!v.ok) return v;
+    frozenRequest = v.value;
+    displayRes = describeTx(frozenRequest, input.displayOpts);
+  } else {
+    const p = parseTypedData(input.request);
+    if (!p.ok) return p;
+    frozenRequest = Object.freeze({
+      kind: 'typedData' as const,
+      chainId: input.request.chainId,
+      typedData: p.value.frozenTypedData,
+    });
+    displayRes = describeTypedData(frozenRequest);
+  }
+  if (!displayRes.ok) return displayRes;
+  return ok(
+    Object.freeze({
+      id: input.id,
+      request: frozenRequest,
+      display: displayRes.value,
+      createdAtMs: input.nowMs,
+      deadlineMs: input.nowMs + t,
+      status: 'awaiting-device',
+    }),
+  );
 }
 
 export type SignEvent =
@@ -472,30 +656,30 @@ export type SignEvent =
 export function advance(s: SignSession, ev: SignEvent, nowMs: number, expectedAddress?: string): SignSession {
   if (s.status !== 'awaiting-device') {
     return ev.type === 'signature' && !s.lateSignatureDiscarded && s.status !== 'signed'
-      ? { ...s, lateSignatureDiscarded: true }
+      ? Object.freeze({ ...s, lateSignatureDiscarded: true })
       : s;
   }
   const expired = !isSafeNonNegativeInt(nowMs) || nowMs < s.createdAtMs || nowMs >= s.deadlineMs;
   if (expired) {
-    return {
+    return Object.freeze({
       ...s,
       status: 'expired',
       error: HW_ERRORS['timeout'],
       ...(ev.type === 'signature' ? { lateSignatureDiscarded: true } : {}),
-    };
+    });
   }
   if (ev.type === 'tick') return s;
-  if (ev.type === 'error') return { ...s, status: 'failed', error: classifyHwError(ev.raw) };
+  if (ev.type === 'error') return Object.freeze({ ...s, status: 'failed', error: classifyHwError(ev.raw) });
   const v = validateSignature(ev.signature);
-  if (!v.ok) return { ...s, status: 'failed', error: HW_ERRORS['malformed-signature'] };
+  if (!v.ok) return Object.freeze({ ...s, status: 'failed', error: HW_ERRORS['malformed-signature'] });
   if (expectedAddress !== undefined) {
     if (
       !isAddress(expectedAddress) ||
       !isAddress(ev.from) ||
       ev.from.toLowerCase() !== expectedAddress.toLowerCase()
     ) {
-      return { ...s, status: 'failed', error: HW_ERRORS['wrong-account'] };
+      return Object.freeze({ ...s, status: 'failed', error: HW_ERRORS['wrong-account'] });
     }
   }
-  return { ...s, status: 'signed', signature: v.value };
+  return Object.freeze({ ...s, status: 'signed', signature: v.value });
 }

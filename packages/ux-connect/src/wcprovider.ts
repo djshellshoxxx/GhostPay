@@ -7,6 +7,7 @@
  */
 import {
   err,
+  isAddress,
   isHexQuantity,
   isRecord,
   isSafeNonNegativeInt,
@@ -19,11 +20,9 @@ import {
   buildProposal,
   buildRequest,
   DEFAULT_REQUEST_TTL_MS,
-  emptyPending,
   MAX_SESSION_TTL_SEC,
   parseOrigin,
   parsePairingUri,
-  redactPairingUri,
   relayGate,
   RpcCodes,
   settleSession,
@@ -40,6 +39,12 @@ export type WcProviderEvent = 'chainChanged' | 'accountsChanged' | 'disconnect';
 
 const ALLOWED_PROVIDER_EVENTS = new Set<WcProviderEvent>(['chainChanged', 'accountsChanged', 'disconnect']);
 const MAX_LISTENERS_PER_EVENT = 32;
+
+/** Validated wallet-initiated lifecycle events delivered by an injected transport. */
+export type WcTransportInboundEvent =
+  | { readonly type: 'accountsChanged'; readonly accounts: readonly string[] }
+  | { readonly type: 'chainChanged'; readonly chainId: string }
+  | { readonly type: 'disconnect' };
 
 export interface WcConnectResult {
   readonly uri: string;
@@ -69,6 +74,8 @@ export interface WcRelayTransport {
     readonly signal?: AbortSignal;
   }): Promise<WcSendResult>;
   disconnect(topic: string): Promise<void>;
+  /** Optional inbound wallet lifecycle event subscription (unsubscribed on `close()`). */
+  onEvent?: (listener: (event: WcTransportInboundEvent) => void) => (() => void) | void;
 }
 
 export interface WcProviderOptions {
@@ -111,12 +118,23 @@ export class WcProviderError extends Error implements RpcError {
   }
 }
 
+const noop = (): void => undefined;
+
 function rpcErr(code: number, message: string): RpcError {
   return { code, message };
 }
 
 function providerErr(error: RpcError): WcProviderError {
   return new WcProviderError(error.code, error.message);
+}
+
+function isUserRejectedError(e: unknown): boolean {
+  if (!isRecord(e)) return false;
+  try {
+    return e['code'] === RpcCodes.userRejected;
+  } catch {
+    return false;
+  }
 }
 
 type SendRace<T> =
@@ -138,23 +156,33 @@ async function safeDisconnect(transport: WcRelayTransport, topic: unknown): Prom
  * Establish a validated opt-in WalletConnect v2 EIP-1193 provider session.
  *
  * @security
- * - WALLE-3 / WALLE-4: enforces `relayGate(settings) === 'ok'` before calling `transport.connect`.
+ * - WALLE-3 / WALLE-4: snapshots settings once and enforces `relayGate(settings) === 'ok'`
+ *   before calling `transport.connect`.
  * - WALLE-1: rejects non-allowlisted methods with `{ code: 4200 }` without contacting the transport.
- * - WALLE-2: validates every request/response against session chains, accounts, topic, origin,
- *   expiry, replay, 32-byte hashes, and canonical 65-byte low-s signatures.
- * - Session-only: keeps state in memory and wipes pairing URI/secret on `close()`.
+ * - WALLE-2: enforces strict per-request response-ID binding, snapshots/freezes params, and validates
+ *   every response against session chains, accounts, topic, origin, expiry, replay, 32-byte hashes,
+ *   and canonical 65-byte low-s signatures.
+ * - Session-only: keeps state in memory and performs best-effort reference clearing of pairing URI on `close()`.
  */
 export async function createWcProvider(
   opts: WcProviderOptions,
 ): Promise<Result<WcEip1193Provider, RpcError>> {
-  if (!isRecord(opts)) return err(rpcErr(RpcCodes.invalidParams, 'bad provider options'));
+  if (!isRecord(opts) || !isRecord(opts.settings))
+    return err(rpcErr(RpcCodes.invalidParams, 'bad provider options'));
 
-  const gate = relayGate(opts.settings);
+  // Snapshot settings fields once to avoid getter TOCTOU between relayGate and connect.
+  const settingsSnapshot: RelaySettings = {
+    optedIn: opts.settings.optedIn,
+    disclosureAcked: opts.settings.disclosureAcked,
+    relayUrl: opts.settings.relayUrl,
+    projectId: opts.settings.projectId,
+  };
+  const gate = relayGate(settingsSnapshot);
   if (gate !== 'ok') {
     return err(rpcErr(RpcCodes.invalidParams, `relay-gate:${gate}`));
   }
-  const relayUrl = opts.settings.relayUrl as string;
-  const projectId = opts.settings.projectId as string;
+  const relayUrl = settingsSnapshot.relayUrl as string;
+  const projectId = settingsSnapshot.projectId as string;
 
   if (parseOrigin(opts.origin, { allowInsecureLocalhost: true }) !== opts.origin) {
     return err(rpcErr(RpcCodes.invalidParams, 'bad origin'));
@@ -195,12 +223,14 @@ export async function createWcProvider(
 
   let connected: WcConnectResult;
   try {
-    const connectWork = transport.connect({
-      relayUrl,
-      projectId,
-      proposal: proposal.value,
-      ...(opts.signal !== undefined ? { signal: opts.signal } : {}),
-    });
+    const connectWork = Promise.resolve(
+      transport.connect({
+        relayUrl,
+        projectId,
+        proposal: proposal.value,
+        ...(opts.signal !== undefined ? { signal: opts.signal } : {}),
+      }),
+    );
     if (opts.signal !== undefined) {
       const sig = opts.signal;
       connected = await new Promise<WcConnectResult>((resolve, reject) => {
@@ -210,6 +240,14 @@ export async function createWcProvider(
           settled = true;
           reject(new WcProviderError(RpcCodes.userRejected, 'connection cancelled'));
         };
+        if (sig.aborted) {
+          onAbort();
+          void connectWork.then(
+            (val) => safeDisconnect(transport, isRecord(val) ? val.topic : undefined),
+            noop,
+          );
+          return;
+        }
         sig.addEventListener('abort', onAbort, { once: true });
         connectWork.then(
           (val) => {
@@ -225,6 +263,10 @@ export async function createWcProvider(
             sig.removeEventListener('abort', onAbort);
             if (settled) return;
             settled = true;
+            if (isUserRejectedError(e)) {
+              reject(new WcProviderError(RpcCodes.userRejected, 'connection cancelled'));
+              return;
+            }
             reject(e instanceof Error ? e : new Error('transport connect failed'));
           },
         );
@@ -233,7 +275,7 @@ export async function createWcProvider(
       connected = await connectWork;
     }
   } catch (e: unknown) {
-    if (isRecord(e) && e['code'] === RpcCodes.userRejected) {
+    if (isUserRejectedError(e)) {
       return err(rpcErr(RpcCodes.userRejected, 'connection cancelled'));
     }
     return err(rpcErr(RpcCodes.disconnected, 'relay connection failed'));
@@ -268,11 +310,16 @@ export async function createWcProvider(
 
   const session = settled.value;
   let pairingUri = connected.uri;
-  let redactedUri = redactPairingUri(connected.uri);
+  // Build canonical redacted URI from parsed components rather than raw untrusted string.
+  let redactedUri =
+    `wc:${parsedUri.value.topic}@2?relay-protocol=${parsedUri.value.relayProtocol}&symKey=REDACTED` +
+    (parsedUri.value.expiryTimestamp !== null ? `&expiryTimestamp=${parsedUri.value.expiryTimestamp}` : '');
   let activeChain = session.chains[0] as string;
-  let pending: PendingTable = emptyPending;
+  let pending: PendingTable = new Map<number, PendingRequest>();
   let nextReqId = 1;
   let closed = false;
+  let closePromise: Promise<void> | null = null;
+  let unsubscribeInbound: (() => void) | undefined;
 
   const closeListeners = new Set<() => void>();
   const listeners = new Map<WcProviderEvent, Set<(payload: unknown) => void>>([
@@ -329,7 +376,76 @@ export async function createWcProvider(
     });
   }
 
-  const provider: WcEip1193Provider = {
+  function closeSession(): Promise<void> {
+    if (closePromise !== null) return closePromise;
+    closed = true;
+    pairingUri = '';
+    redactedUri = '';
+    pending = new Map<number, PendingRequest>();
+    if (unsubscribeInbound !== undefined) {
+      try {
+        unsubscribeInbound();
+      } catch {
+        // Best-effort unsubscribe.
+      }
+      unsubscribeInbound = undefined;
+    }
+    for (const fn of [...closeListeners]) {
+      fn();
+    }
+    closeListeners.clear();
+    emit('disconnect', rpcErr(RpcCodes.disconnected, 'session closed'));
+    for (const bucket of listeners.values()) {
+      bucket.clear();
+    }
+    closePromise = safeDisconnect(transport, session.topic);
+    return closePromise;
+  }
+
+  if (typeof transport.onEvent === 'function') {
+    try {
+      const unsub = transport.onEvent((event) => {
+        if (closed || !isRecord(event)) return;
+        if (event.type === 'disconnect') {
+          void closeSession();
+          return;
+        }
+        if (event.type === 'chainChanged' && isHexQuantity(event.chainId)) {
+          const hex = event.chainId.toLowerCase();
+          const caip = `eip155:${BigInt(hex)}`;
+          if (session.chains.includes(caip)) {
+            activeChain = caip;
+            emit('chainChanged', hex);
+          }
+          return;
+        }
+        if (event.type === 'accountsChanged' && Array.isArray(event.accounts)) {
+          const allowed = new Set(
+            session.accounts
+              .filter((a) => a.startsWith(activeChain + ':'))
+              .map((a) => a.slice(activeChain.length + 1)),
+          );
+          const valid: string[] = [];
+          const seen = new Set<string>();
+          for (const a of event.accounts) {
+            if (isAddress(a)) {
+              const low = a.toLowerCase();
+              if (allowed.has(low) && !seen.has(low)) {
+                seen.add(low);
+                valid.push(low);
+              }
+            }
+          }
+          if (valid.length > 0) emit('accountsChanged', valid);
+        }
+      });
+      if (typeof unsub === 'function') unsubscribeInbound = unsub;
+    } catch {
+      // Optional event subscription failure does not corrupt established session.
+    }
+  }
+
+  const provider: WcEip1193Provider = Object.freeze({
     get uri(): string {
       return closed ? '' : pairingUri;
     },
@@ -373,7 +489,11 @@ export async function createWcProvider(
       const signal = args.signal;
       if (signal?.aborted) throw new WcProviderError(RpcCodes.userRejected, 'request cancelled');
 
+      // Validate clock BEFORE sweeping so a transient NaN clock never wipes healthy in-flight requests.
       const now = safeNow();
+      if (!isSafeNonNegativeInt(now)) {
+        throw new WcProviderError(RpcCodes.invalidParams, 'bad request clock');
+      }
       const swept = sweepExpired(pending, now);
       pending = swept.pending;
 
@@ -398,6 +518,17 @@ export async function createWcProvider(
       pending = built.value.pending;
       const outgoing = built.value.request;
 
+      // Capture validated switch-chain target up front from frozen outgoing params.
+      let switchTargetHex: string | null = null;
+      let switchTargetChain: string | null = null;
+      if (outgoing.method === 'wallet_switchEthereumChain') {
+        const firstParam = outgoing.params[0];
+        if (isRecord(firstParam) && isHexQuantity(firstParam['chainId'])) {
+          switchTargetHex = firstParam['chainId'].toLowerCase();
+          switchTargetChain = `eip155:${BigInt(switchTargetHex)}`;
+        }
+      }
+
       const sendWork = Promise.resolve().then(() =>
         transport.send({
           topic: session.topic,
@@ -408,18 +539,21 @@ export async function createWcProvider(
       );
       const raced = await raceSend(sendWork, signal);
 
-      if (raced.kind === 'closed') {
+      if (raced.kind === 'closed' || closed) {
         removePendingId(id);
-        void sendWork.then(() => undefined, () => undefined);
+        void sendWork.then(noop, noop);
         throw new WcProviderError(RpcCodes.disconnected, 'session closed');
       }
       if (raced.kind === 'aborted') {
         removePendingId(id);
-        void sendWork.then(() => undefined, () => undefined);
+        void sendWork.then(noop, noop);
         throw new WcProviderError(RpcCodes.userRejected, 'request cancelled');
       }
       if (raced.kind === 'error') {
         removePendingId(id);
+        if (isUserRejectedError(raced.error)) {
+          throw new WcProviderError(RpcCodes.userRejected, 'request rejected');
+        }
         throw new WcProviderError(RpcCodes.disconnected, 'transport send failed');
       }
 
@@ -428,13 +562,27 @@ export async function createWcProvider(
         removePendingId(id);
         throw new WcProviderError(RpcCodes.invalidParams, 'malformed response');
       }
+      // Enforce strict per-request ID binding BEFORE touching shared pending table (blocks SEC-01/BUG-01).
+      if (!isRecord(envelope.response) || envelope.response['id'] !== id) {
+        removePendingId(id);
+        throw new WcProviderError(RpcCodes.invalidParams, 'response id mismatch');
+      }
+
+      const responseNow = safeNow();
+      if (!pending.has(id)) {
+        if (!isSafeNonNegativeInt(responseNow) || responseNow >= outgoing.expiresAtMs) {
+          throw new WcProviderError(RpcCodes.invalidParams, 'request expired');
+        }
+        throw new WcProviderError(RpcCodes.invalidParams, 'no such pending request');
+      }
 
       const accepted = acceptResponse({
         session,
         topic: session.topic,
         response: envelope.response,
         pending,
-        nowMs: safeNow(),
+        nowMs: responseNow,
+        expectedId: id,
         ...(envelope.peerUrl !== undefined ? { peerUrl: envelope.peerUrl } : {}),
       });
       if (!accepted.ok) {
@@ -450,34 +598,25 @@ export async function createWcProvider(
       if (outcome.kind === 'rejected') {
         throw providerErr(outcome.error);
       }
+      if (outcome.id !== id || outcome.method !== outgoing.method) {
+        throw new WcProviderError(RpcCodes.invalidParams, 'response id mismatch');
+      }
 
-      if (outgoing.method === 'wallet_switchEthereumChain') {
-        const firstParam = outgoing.params[0];
-        if (isRecord(firstParam) && isHexQuantity(firstParam['chainId'])) {
-          const targetHex = firstParam['chainId'].toLowerCase();
-          activeChain = `eip155:${BigInt(targetHex)}`;
-          emit('chainChanged', targetHex);
-        }
+      if (
+        outgoing.method === 'wallet_switchEthereumChain' &&
+        switchTargetHex !== null &&
+        switchTargetChain !== null &&
+        session.chains.includes(switchTargetChain)
+      ) {
+        activeChain = switchTargetChain;
+        emit('chainChanged', switchTargetHex);
       }
       return outcome.value;
     },
-    async close(): Promise<void> {
-      if (closed) return;
-      closed = true;
-      pairingUri = '';
-      redactedUri = '';
-      pending = emptyPending;
-      for (const fn of [...closeListeners]) {
-        fn();
-      }
-      closeListeners.clear();
-      emit('disconnect', rpcErr(RpcCodes.disconnected, 'session closed'));
-      for (const bucket of listeners.values()) {
-        bucket.clear();
-      }
-      await safeDisconnect(transport, session.topic);
+    close(): Promise<void> {
+      return closeSession();
     },
-  };
+  });
 
   return ok(provider);
 }

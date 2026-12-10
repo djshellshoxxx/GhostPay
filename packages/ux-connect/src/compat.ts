@@ -1,7 +1,7 @@
 /**
  * Smart-contract wallet compatibility: account classification, capability
- * matrix and payment-path decisions. Pure; all chain data (eth_getCode result,
- * wallet profile table) is injected by the caller.
+ * matrix, payment-path decisions, and pending proposal resolution lifecycle.
+ * Pure; all chain data (eth_getCode result, wallet profile table) is injected.
  *
  * UNVERIFIED: no real Safe / 4337 / EIP-7702 wallet was exercised. Flags come
  * from an injected table that the host app must maintain and test on devices.
@@ -114,19 +114,21 @@ export function validateMatrix(input: unknown): Result<readonly WalletProfile[]>
       if (t !== true && t !== false && t !== 'unknown') return err(`bad flag ${k} for ${id}`);
       tri[k] = t;
     }
-    out.push({
-      id,
-      ...(rd !== undefined ? { rdns: rd } : {}),
-      name,
-      kind: kind as WalletProfile['kind'],
-      eip1271: tri['eip1271'] as Tri,
-      eip4337: tri['eip4337'] as Tri,
-      eip5792: tri['eip5792'] as Tri,
-      typedDataV4: tri['typedDataV4'] as Tri,
-      asyncConfirmation: tri['asyncConfirmation'] as Tri,
-    });
+    out.push(
+      Object.freeze({
+        id,
+        ...(rd !== undefined ? { rdns: rd } : {}),
+        name,
+        kind: kind as WalletProfile['kind'],
+        eip1271: tri['eip1271'] as Tri,
+        eip4337: tri['eip4337'] as Tri,
+        eip5792: tri['eip5792'] as Tri,
+        typedDataV4: tri['typedDataV4'] as Tri,
+        asyncConfirmation: tri['asyncConfirmation'] as Tri,
+      }),
+    );
   }
-  return ok(out);
+  return ok(Object.freeze(out));
 }
 
 /** Look up a profile by rdns (exact, case-insensitive). Never fuzzy-matches names. */
@@ -134,9 +136,11 @@ export function lookupProfile(
   matrix: readonly WalletProfile[],
   rdns: string | undefined,
 ): WalletProfile | undefined {
-  if (typeof rdns !== 'string' || rdns.length === 0 || rdns.length > 256) return undefined;
+  if (!Array.isArray(matrix) || typeof rdns !== 'string' || rdns.length === 0 || rdns.length > 256)
+    return undefined;
   const k = rdns.toLowerCase();
-  return matrix.find((p) => p.rdns === k);
+  const list: readonly WalletProfile[] = matrix;
+  return list.find((p) => typeof p.rdns === 'string' && p.rdns.toLowerCase() === k);
 }
 
 /** Payment path. */
@@ -167,9 +171,11 @@ export interface PollPolicy {
 export function pollPolicy(isContract: boolean, eoaTimeoutMs = 180_000): PollPolicy {
   if (!Number.isSafeInteger(eoaTimeoutMs) || eoaTimeoutMs <= 0)
     throw new RangeError('eoaTimeoutMs must be a positive integer');
-  return isContract
-    ? { timeoutMs: null, intervalMs: 15_000, label: 'awaiting-signers', cancellable: true }
-    : { timeoutMs: eoaTimeoutMs, intervalMs: 3_000, label: 'confirming', cancellable: true };
+  return Object.freeze(
+    isContract
+      ? { timeoutMs: null, intervalMs: 15_000, label: 'awaiting-signers', cancellable: true }
+      : { timeoutMs: eoaTimeoutMs, intervalMs: 3_000, label: 'confirming', cancellable: true },
+  );
 }
 
 /** What a multisig / 4337 wallet handed back after "sending". */
@@ -189,7 +195,7 @@ export function parsePendingRef(kind: unknown, hash: unknown): Result<PendingRef
   if (kind !== 'txHash' && kind !== 'safeTxHash' && kind !== 'userOpHash')
     return err('invalid pending reference kind');
   if (!isBytes32(hash)) return err('hash must be 32 bytes');
-  return ok({ kind, hash: hash.toLowerCase() });
+  return ok(Object.freeze({ kind, hash: hash.toLowerCase() }));
 }
 
 /** True when the reference can be verified directly on chain. */
@@ -207,6 +213,15 @@ export interface PendingWaitSession {
 }
 
 const TERMINAL_WAIT_STATES = new Set<WaitState>(['confirmed', 'reverted', 'stopped', 'dropped', 'timed-out']);
+const ALL_WAIT_STATES = new Set<WaitState>([
+  'waiting',
+  'awaiting-signers',
+  'confirmed',
+  'reverted',
+  'stopped',
+  'dropped',
+  'timed-out',
+]);
 
 function isValidPollPolicy(policy: unknown): policy is PollPolicy {
   if (!isRecord(policy)) return false;
@@ -215,6 +230,21 @@ function isValidPollPolicy(policy: unknown): policy is PollPolicy {
   if (!isSafePositiveInt(intervalMs)) return false;
   if (label !== 'awaiting-signers' && label !== 'confirming') return false;
   return cancellable === true;
+}
+
+function isValidPendingWaitSession(session: unknown): session is PendingWaitSession {
+  if (!isRecord(session)) return false;
+  if (!isValidPollPolicy(session['policy'])) return false;
+  const createdAtMs = session['createdAtMs'];
+  if (!isSafeNonNegativeInt(createdAtMs)) return false;
+  const status = session['status'];
+  if (typeof status !== 'string' || !ALL_WAIT_STATES.has(status as WaitState)) return false;
+  const vtx = session['verifiableTxHash'];
+  if (vtx !== null && !isBytes32(vtx)) return false;
+  const resAt = session['resolvedAtMs'];
+  if (resAt !== null && (!isSafeNonNegativeInt(resAt) || resAt < createdAtMs))
+    return false;
+  return true;
 }
 
 /**
@@ -234,19 +264,22 @@ export function createPendingWait(input: {
   if (!isValidPollPolicy(input.policy)) return err('invalid poll policy');
   if (!isSafeNonNegativeInt(input.createdAtMs)) return err('bad clock');
   const verifiable = parsed.value.kind === 'txHash';
-  return ok({
-    initialRef: parsed.value,
-    verifiableTxHash: verifiable ? parsed.value.hash : null,
-    policy: input.policy,
-    createdAtMs: input.createdAtMs,
-    resolvedAtMs: verifiable ? input.createdAtMs : null,
-    status: input.policy.label === 'awaiting-signers' ? 'awaiting-signers' : 'waiting',
-  });
+  return ok(
+    Object.freeze({
+      initialRef: parsed.value,
+      verifiableTxHash: verifiable ? parsed.value.hash : null,
+      policy: Object.freeze({ ...input.policy }),
+      createdAtMs: input.createdAtMs,
+      resolvedAtMs: verifiable ? input.createdAtMs : null,
+      status: !verifiable && input.policy.label === 'awaiting-signers' ? 'awaiting-signers' : 'waiting',
+    }),
+  );
 }
 
 /**
  * Bind an off-chain Safe / ERC-4337 proposal to its resolved on-chain `txHash`.
- * Rejects terminal sessions, invalid hashes, rolled-back clocks, and hash
+ * Transitions `'awaiting-signers'` to `'waiting'` (now waiting for on-chain receipt).
+ * Rejects malformed/terminal sessions, invalid hashes, rolled-back clocks, and hash
  * equivocation (attempting to re-bind to a different `txHash`).
  */
 export function resolvePendingProposal(
@@ -254,31 +287,37 @@ export function resolvePendingProposal(
   txHash: unknown,
   nowMs: number,
 ): Result<PendingWaitSession> {
+  if (!isValidPendingWaitSession(session)) return err('invalid pending wait session');
   if (TERMINAL_WAIT_STATES.has(session.status)) return err('pending wait session already terminal');
   if (!isBytes32(txHash)) return err('hash must be 32 bytes');
   if (!isSafeNonNegativeInt(nowMs) || nowMs < session.createdAtMs) return err('bad clock');
   const normalized = txHash.toLowerCase();
   if (session.verifiableTxHash !== null) {
-    if (session.verifiableTxHash === normalized) return ok(session);
+    if (session.verifiableTxHash.toLowerCase() === normalized) return ok(session);
     return err('pending proposal already resolved to a different txHash');
   }
-  return ok({
-    ...session,
-    verifiableTxHash: normalized,
-    resolvedAtMs: nowMs,
-  });
+  return ok(
+    Object.freeze({
+      ...session,
+      verifiableTxHash: normalized,
+      resolvedAtMs: nowMs,
+      status: 'waiting',
+    }),
+  );
 }
 
 /**
  * Advance a pending wait session with a new observation.
  * Terminal states are sticky. Enforces SMART-3: a receipt observation (`success`
- * or `reverted`) is refused while `verifiableTxHash` is null.
+ * or `reverted`) is refused while `verifiableTxHash` is null or timestamped before
+ * `resolvedAtMs`.
  */
 export function advancePendingWait(
   session: PendingWaitSession,
   obs: WaitObservation,
   nowMs: number,
 ): Result<PendingWaitSession> {
+  if (!isValidPendingWaitSession(session)) return err('invalid pending wait session');
   if (TERMINAL_WAIT_STATES.has(session.status)) return ok(session);
   if (
     !isRecord(obs) ||
@@ -286,18 +325,22 @@ export function advancePendingWait(
   ) {
     return err('invalid wait observation');
   }
+  const clockValid = isSafeNonNegativeInt(nowMs) && nowMs >= session.createdAtMs;
   if (obs.receipt !== 'none') {
     if (session.verifiableTxHash === null) {
       return err('cannot finalize unresolved proposal without a verified txHash');
     }
-    if (!isSafeNonNegativeInt(nowMs) || nowMs < session.createdAtMs) {
+    if (!clockValid || (session.resolvedAtMs !== null && nowMs < session.resolvedAtMs)) {
       return err('bad clock');
     }
+  } else if (!clockValid && session.policy.timeoutMs === null && obs.dropped !== true && obs.userStopped !== true) {
+    return err('bad clock');
   }
-  const elapsedMs =
-    isSafeNonNegativeInt(nowMs) && nowMs >= session.createdAtMs ? nowMs - session.createdAtMs : NaN;
-  const status = evaluateWait(session.policy, elapsedMs, obs);
-  return ok({ ...session, status });
+  const elapsedMs = clockValid ? nowMs - session.createdAtMs : NaN;
+  const rawStatus = evaluateWait(session.policy, elapsedMs, obs);
+  const status: WaitState =
+    rawStatus === 'awaiting-signers' && session.verifiableTxHash !== null ? 'waiting' : rawStatus;
+  return ok(Object.freeze({ ...session, status }));
 }
 
 /** Observation fed to {@link evaluateWait}. */
@@ -350,8 +393,8 @@ export interface CompatReport {
 
 /**
  * Combine on-chain code (authoritative) with an injected profile (advisory).
- * Chain data wins on conflict; invalid code falls back to the safe "approve"
- * path, which works for every account type.
+ * Chain data wins on conflict; invalid code and counterfactual smart-contract
+ * wallet profiles fall back to the safe "approve" path and unbounded polling.
  */
 export function assessAccount(input: {
   code: unknown;
@@ -362,7 +405,11 @@ export function assessAccount(input: {
   const kind = classifyAccount(input.code);
   const profile = lookupProfile(input.matrix, input.rdns);
   const warnings: CompatWarning[] = [];
-  const isContract = kind === 'contract' || kind === 'invalid';
+  const isContractCode = kind === 'contract' || kind === 'invalid';
+  const isCounterfactualContract = profile?.kind === 'contract' || profile?.eip4337 === true;
+  const treatAsContractForPath = isContractCode || isCounterfactualContract;
+  const treatAsAsyncPoll = isContractCode || isCounterfactualContract || profile?.asyncConfirmation === true;
+
   if (kind === 'invalid') warnings.push('invalid-code');
   if (kind === 'delegated-eoa') warnings.push('delegated-account');
   if (profile === undefined) warnings.push('unknown-wallet');
@@ -373,21 +420,27 @@ export function assessAccount(input: {
       profile.kind !== 'unknown'
     )
       warnings.push('profile-kind-mismatch');
-    if (profile.typedDataV4 !== true && input.token.permit && !isContract) warnings.push('no-typed-data');
+    if (
+      profile.typedDataV4 !== true &&
+      input.token.permit &&
+      input.token.native !== true &&
+      !treatAsContractForPath
+    )
+      warnings.push('no-typed-data');
   }
   const permitOk = input.token.permit && (profile === undefined || profile.typedDataV4 === true);
   const path = choosePath({
-    isContract,
+    isContract: treatAsContractForPath,
     tokenPermit: permitOk,
     ...(input.token.native !== undefined ? { native: input.token.native } : {}),
   });
   if (path === 'approve') warnings.push('two-transactions');
-  return {
+  return Object.freeze({
     accountKind: kind,
     path,
-    poll: pollPolicy(isContract),
+    poll: pollPolicy(treatAsAsyncPoll),
     profile,
     canBatch: path === 'approve' && profile?.eip5792 === true,
-    warnings,
-  };
+    warnings: Object.freeze(warnings),
+  });
 }

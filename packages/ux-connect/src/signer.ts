@@ -10,6 +10,7 @@ import {
   err,
   isAddress,
   isRecord,
+  isValidSecp256k1PrivateKey,
   ok,
   validateSignature,
   type Result,
@@ -47,7 +48,7 @@ export class HwSignerError extends Error implements HwError {
   }
 }
 
-/** Signer with explicit lifecycle revocation and zeroization. */
+/** Signer with explicit lifecycle revocation and best-effort key zeroization. */
 export interface ManagedSigner extends Signer {
   isDestroyed(): boolean;
   destroy(): void;
@@ -64,23 +65,30 @@ export interface InMemorySignerOptions {
  * Create a closure-isolated in-memory signer (HWSIG-1, HWSIG-2).
  *
  * @security
- * - Defensively copies the 32-byte secret so caller zeroization does not break signing.
- * - Passes only a fresh ephemeral key copy to each signing call and wipes it in `finally`.
+ * - Copies the 32-byte secret first, then validates `1 <= key < secp256k1.n` on the copy
+ *   (preventing TOCTOU against SharedArrayBuffer-backed inputs).
+ * - Passes only a fresh ephemeral key copy to each signing call and performs best-effort
+ *   `Uint8Array.fill(0)` zeroization in `finally`.
  * - Rejects any output that is not a valid canonical 65-byte low-s signature, preventing
  *   accidental 32-byte secret disclosure across the `Signer` boundary.
- * - `destroy()` overwrites the internal key buffer and fails all subsequent calls closed.
+ * - Maps callback exceptions into `HwSignerError` so raw internal errors never leak.
+ * - `destroy()` performs best-effort `fill(0)` on the closure buffer and fails future calls closed.
  */
 export function createInMemorySigner(opts: InMemorySignerOptions): Result<ManagedSigner> {
   if (!isRecord(opts)) return err('bad signer options');
   if (!isAddress(opts.address)) return err('bad signer address');
   if (!(opts.privateKey instanceof Uint8Array) || opts.privateKey.length !== 32)
     return err('privateKey must be 32 bytes');
-  if (opts.privateKey.every((b) => b === 0)) return err('privateKey must be non-zero');
   if (typeof opts.signTransactionWithKey !== 'function' || typeof opts.signTypedDataWithKey !== 'function')
     return err('signing callbacks are required');
 
-  const address = opts.address.toLowerCase();
   const secret = new Uint8Array(opts.privateKey);
+  if (!isValidSecp256k1PrivateKey(secret)) {
+    secret.fill(0);
+    return err('privateKey out of secp256k1 range');
+  }
+
+  const address = opts.address.toLowerCase();
   const signTxFn = opts.signTransactionWithKey;
   const signTdFn = opts.signTypedDataWithKey;
   let destroyed = false;
@@ -94,6 +102,8 @@ export function createInMemorySigner(opts: InMemorySignerOptions): Result<Manage
     let rawSig: unknown;
     try {
       rawSig = await fn(req, ephemeral);
+    } catch (e: unknown) {
+      throw e instanceof HwSignerError ? e : new HwSignerError(classifyHwError(e));
     } finally {
       ephemeral.fill(0);
     }
@@ -114,8 +124,15 @@ export function createInMemorySigner(opts: InMemorySignerOptions): Result<Manage
     async signTypedData(req: TypedDataSignRequest): Promise<string> {
       if (destroyed) throw new HwSignerError(hwError('device-disconnected'));
       const v = parseTypedData(req);
-      if (!v.ok) throw new HwSignerError(hwError('unknown'));
-      return runWithSecret(req, signTdFn);
+      if (!v.ok) {
+        throw new HwSignerError(hwError(v.error === 'chain-mismatch' ? 'chain-mismatch' : 'unknown'));
+      }
+      const frozenReq: TypedDataSignRequest = Object.freeze({
+        kind: 'typedData',
+        chainId: req.chainId,
+        typedData: v.value.frozenTypedData,
+      });
+      return runWithSecret(frozenReq, signTdFn);
     },
     isDestroyed(): boolean {
       return destroyed;
@@ -169,11 +186,23 @@ type RaceOutcome<T> =
   | { readonly kind: 'aborted' }
   | { readonly kind: 'destroyed' };
 
+function isValidAbortSignal(s: unknown): s is AbortSignal {
+  return (
+    isRecord(s) &&
+    typeof s['aborted'] === 'boolean' &&
+    typeof s['addEventListener'] === 'function' &&
+    typeof s['removeEventListener'] === 'function'
+  );
+}
+
 /**
- * Wrap any {@link Signer} with mandatory upfront display validation, user review,
- * blind-signing confirmation gating, session timeout enforcement, cancellation,
- * late-signature discard, and low-s / account verification (HWSIG-2, HWSIG-4).
+ * Wrap any {@link Signer} with mandatory upfront display validation, immutable
+ * request snapshotting, user review, blind-signing/nested-structure confirmation
+ * gating, session timeout enforcement, cancellation, late-signature discard,
+ * and low-s / account verification (HWSIG-2, HWSIG-4).
  */
+const noop = (): void => undefined;
+
 export function createGuardedSigner(opts: GuardedSignerOptions): Result<GuardedSigner> {
   if (!isRecord(opts)) return err('bad guarded signer options');
   if (
@@ -250,95 +279,150 @@ export function createGuardedSigner(opts: GuardedSignerOptions): Result<GuardedS
       },
     ): Promise<GuardedSignResult> {
       if (destroyed) return { ok: false, error: hwError('device-disconnected') };
-      const signal = callOpts?.signal;
+      if (callOpts !== undefined && !isRecord(callOpts)) return { ok: false, error: hwError('unknown') };
+      const rawSignal = callOpts?.signal;
+      if (rawSignal !== undefined && !isValidAbortSignal(rawSignal)) {
+        return { ok: false, error: hwError('unknown') };
+      }
+      const signal = rawSignal;
       if (signal?.aborted) return { ok: false, error: hwError('user-rejected') };
 
+      let sessionId: string;
+      try {
+        sessionId = nextId();
+      } catch {
+        return { ok: false, error: hwError('unknown') };
+      }
+
       const created = createSignSession({
-        id: nextId(),
+        id: sessionId,
         request,
         nowMs: safeNow(),
         timeoutMs,
         ...(callOpts?.displayOpts !== undefined ? { displayOpts: callOpts.displayOpts } : {}),
       });
-      if (!created.ok) return { ok: false, error: hwError('unknown') };
-
-      let session = created.value;
-
-      let decision: ReviewDecision;
-      try {
-        const racedReview = await raceCancellation(
-          Promise.resolve().then(() => review(session.display, request)),
-          signal,
-        );
-        if (racedReview.kind === 'destroyed') {
-          session = advance(session, { type: 'error', raw: { code: 4900 } }, safeNow());
-          return { ok: false, error: hwError('device-disconnected'), session };
-        }
-        if (racedReview.kind === 'aborted') {
-          session = advance(session, { type: 'error', raw: { code: 4001 } }, safeNow());
-          return { ok: false, error: hwError('user-rejected'), session };
-        }
-        if (racedReview.kind === 'error') {
-          session = advance(session, { type: 'error', raw: racedReview.error }, safeNow());
-          return { ok: false, error: session.error ?? hwError('unknown'), session };
-        }
-        decision = racedReview.value;
-      } catch (e: unknown) {
-        session = advance(session, { type: 'error', raw: e }, safeNow());
-        return { ok: false, error: session.error ?? hwError('unknown'), session };
+      if (!created.ok) {
+        return {
+          ok: false,
+          error: hwError(created.error === 'chain-mismatch' ? 'chain-mismatch' : 'unknown'),
+        };
       }
 
-      // Re-check session deadline before invoking the underlying signer.
+      // From here on, operate ONLY on the frozen snapshotted session.request (blocks TOCTOU mutation).
+      let session = created.value;
+      const frozenRequest = session.request;
+
+      const racedReview = await raceCancellation(
+        Promise.resolve().then(() => review(session.display, frozenRequest)),
+        signal,
+      );
+      if (racedReview.kind === 'destroyed') {
+        session = advance(session, { type: 'error', raw: { code: 4900 } }, safeNow());
+        return { ok: false, error: session.error ?? hwError('device-disconnected'), session };
+      }
+      if (racedReview.kind === 'aborted') {
+        session = advance(session, { type: 'error', raw: { code: 4001 } }, safeNow());
+        return { ok: false, error: session.error ?? hwError('user-rejected'), session };
+      }
+      if (racedReview.kind === 'error') {
+        session = advance(session, { type: 'error', raw: racedReview.error }, safeNow());
+        return { ok: false, error: session.error ?? hwError('unknown'), session };
+      }
+      const decision = racedReview.value;
+
+      // Re-check revocation, abort, and deadline before invoking the underlying signer.
+      if (destroyed) {
+        session = advance(session, { type: 'error', raw: { code: 4900 } }, safeNow());
+        return { ok: false, error: session.error ?? hwError('device-disconnected'), session };
+      }
+      if (signal?.aborted) {
+        session = advance(session, { type: 'error', raw: { code: 4001 } }, safeNow());
+        return { ok: false, error: session.error ?? hwError('user-rejected'), session };
+      }
       const afterReviewTick = advance(session, { type: 'tick' }, safeNow());
       if (afterReviewTick.status === 'expired') {
         return { ok: false, error: hwError('timeout'), session: afterReviewTick };
       }
       if (!isRecord(decision) || decision.approved !== true) {
         session = advance(session, { type: 'error', raw: { code: 4001 } }, safeNow());
-        return { ok: false, error: hwError('user-rejected'), session };
+        return { ok: false, error: session.error ?? hwError('user-rejected'), session };
       }
-      if (session.display.blind && decision.blindSigningAcked !== true) {
+      const requiresBlindAck =
+        session.display.blind || session.display.warnings.includes('nested-structure');
+      if (requiresBlindAck && decision.blindSigningAcked !== true) {
         session = advance(session, { type: 'error', raw: { code: '0x6a80' } }, safeNow());
-        return { ok: false, error: hwError('blind-signing-disabled'), session };
+        return { ok: false, error: session.error ?? hwError('blind-signing-disabled'), session };
       }
 
       const rawWork = Promise.resolve().then(() =>
-        request.kind === 'transaction' ? signer.signTransaction(request) : signer.signTypedData(request),
+        frozenRequest.kind === 'transaction'
+          ? signer.signTransaction(frozenRequest)
+          : signer.signTypedData(frozenRequest),
       );
       const racedSign = await raceCancellation(rawWork, signal);
 
       if (racedSign.kind === 'destroyed') {
         session = advance(session, { type: 'error', raw: { code: 4900 } }, safeNow());
-        // Swallow any late settlement so late signatures never become unhandled rejections.
-        void rawWork.then(() => undefined, () => undefined);
-        return { ok: false, error: hwError('device-disconnected'), session };
+        void rawWork.then(noop, noop);
+        return { ok: false, error: session.error ?? hwError('device-disconnected'), session };
       }
       if (racedSign.kind === 'aborted') {
         session = advance(session, { type: 'error', raw: { code: 4001 } }, safeNow());
-        void rawWork.then(() => undefined, () => undefined);
-        return { ok: false, error: hwError('user-rejected'), session };
+        void rawWork.then(noop, noop);
+        return { ok: false, error: session.error ?? hwError('user-rejected'), session };
       }
       if (racedSign.kind === 'error') {
         session = advance(session, { type: 'error', raw: racedSign.error }, safeNow());
         return { ok: false, error: session.error ?? classifyHwError(racedSign.error), session };
       }
 
+      // Check expiry and canonical signature shape BEFORE invoking optional recoverAddress.
+      const preRecTick = advance(session, { type: 'tick' }, safeNow());
+      if (preRecTick.status === 'expired') {
+        session = advance(session, { type: 'signature', signature: racedSign.value }, safeNow());
+        return { ok: false, error: session.error ?? hwError('timeout'), session };
+      }
+      const checkedSig = validateSignature(racedSign.value);
+      if (!checkedSig.ok) {
+        session = advance(session, { type: 'signature', signature: racedSign.value }, safeNow());
+        return { ok: false, error: session.error ?? hwError('malformed-signature'), session };
+      }
+
       let recoveredFrom: string | undefined;
       if (recoverAddress !== undefined) {
-        try {
-          const rec = await recoverAddress(request, racedSign.value);
-          recoveredFrom = typeof rec === 'string' ? rec : undefined;
-        } catch {
-          session = advance(session, { type: 'signature', signature: racedSign.value }, safeNow(), address);
+        const recWork = Promise.resolve().then(() => recoverAddress(frozenRequest, checkedSig.value));
+        const racedRec = await raceCancellation(recWork, signal);
+        if (racedRec.kind === 'destroyed') {
+          session = advance(session, { type: 'error', raw: { code: 4900 } }, safeNow());
+          void recWork.then(noop, noop);
+          return { ok: false, error: session.error ?? hwError('device-disconnected'), session };
+        }
+        if (racedRec.kind === 'aborted') {
+          session = advance(session, { type: 'error', raw: { code: 4001 } }, safeNow());
+          void recWork.then(noop, noop);
+          return { ok: false, error: session.error ?? hwError('user-rejected'), session };
+        }
+        if (racedRec.kind === 'error') {
+          session = advance(session, { type: 'signature', signature: checkedSig.value }, safeNow(), address);
           return { ok: false, error: session.error ?? hwError('wrong-account'), session };
         }
+        recoveredFrom = typeof racedRec.value === 'string' ? racedRec.value : undefined;
+      }
+
+      if (destroyed) {
+        session = advance(session, { type: 'error', raw: { code: 4900 } }, safeNow());
+        return { ok: false, error: session.error ?? hwError('device-disconnected'), session };
+      }
+      if (signal?.aborted) {
+        session = advance(session, { type: 'error', raw: { code: 4001 } }, safeNow());
+        return { ok: false, error: session.error ?? hwError('user-rejected'), session };
       }
 
       session = advance(
         session,
         {
           type: 'signature',
-          signature: racedSign.value,
+          signature: checkedSig.value,
           ...(recoveredFrom !== undefined ? { from: recoveredFrom } : {}),
         },
         safeNow(),

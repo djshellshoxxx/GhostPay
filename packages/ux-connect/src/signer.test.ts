@@ -342,10 +342,10 @@ describe('createGuardedSigner (HWSIG-4 / T-2)', () => {
       signTypedDataWithKey: () => SIG,
     });
     if (!throwingMem.ok) throw new Error(throwingMem.error);
-    await expect(throwingMem.value.signTransaction(tx())).rejects.toThrow('boom');
+    await expect(throwingMem.value.signTransaction(tx())).rejects.toMatchObject({ code: 'unknown' });
     expect(leakedKeys[0]?.every((b) => b === 0)).toBe(true);
     await expect(throwingMem.value.signTypedData(typed({ domain: { chainId: 999 } }))).rejects.toMatchObject({
-      code: 'unknown',
+      code: 'chain-mismatch',
     });
     throwingMem.value.destroy();
     throwingMem.value.destroy(); // idempotent
