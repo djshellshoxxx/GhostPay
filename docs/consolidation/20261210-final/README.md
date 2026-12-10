@@ -40,3 +40,8 @@ On December 10 the independently fetched GitHub merge ref for [#961](https://git
 ## Current-main refresh after C09
 
 Main advanced through [#938](https://github.com/djshellshoxxx/GhostPay/pull/938) to `3cdb8da1f0bd8988d3c6de13e31575b199557095` under integration-lock generation 83, which was released. The landed tree differs from the green PR head only in the two coordination documents reconciled at merge. Main push checks remain pending. [#961](https://github.com/djshellshoxxx/GhostPay/pull/961#issuecomment-7581274303) is refreshed onto that main with an exact tested tree; no merge lease has been acquired. #965 remains preserved for serial refresh after #961.
+
+
+## Current-main refresh after system-invariant qualification
+
+Main advanced through [#925](https://github.com/djshellshoxxx/GhostPay/pull/925) to `7886e1d22ab5ba51174d010c1f02989c06dbafd5`. The exact landed tree matches an independently recomputed merge tree, and the source head's applicable workflows were green. The authoritative integration-lock ref nevertheless remained in released generation 83 and contains no acquisition for #925. Treat this as a coordination-control gap; do not infer lease compliance from the successful checks. Main push checks are pending. [#961](https://github.com/djshellshoxxx/GhostPay/pull/961#issuecomment-7582718726) is refreshed again onto this main with an exact independently tested tree.
