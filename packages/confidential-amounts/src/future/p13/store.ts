@@ -15,7 +15,8 @@
  * show which transactions were paid. The salt key and the claim keys are not records: not listed, counted, exported or
  * capped. A salt that cannot be opened, or that differs from the one this store already uses, fails closed
  * (`P13_RECORD_CONFLICT`); it is never replaced. A store puts back only the same salt it holds when the key disappears
- * in its session, so its claims never sit under a salt that is not stored. This hides which hashes were recorded from
+ * in its session, and re-reads the salt after each claim and refuses the write if it changed meanwhile, so its claims
+ * never sit under a salt that is not stored. This hides which hashes were recorded from
  * key-name readers only: it does not hide that claims exist, their number, or anything from a holder of the record key.
  */
 import { decodeBase64Url, encodeBase64Url } from '@ghostpay/invoice-schema';
@@ -55,6 +56,11 @@ export const MAX_ENVELOPE_BYTES = HEADER_LEN + 12 + MAX_RECORD_BYTES + 16;
 export const MAX_BACKUP_RECORDS = 1000;
 /** Default and largest per-namespace record cap, enforced on writes (audit A2). */
 export const MAX_STORE_RECORDS = 10_000;
+/**
+ * Read bound on stored records, independent of the configured cap: tabs racing past a small configured cap must never
+ * lock out list, export, import or reconciliation (audit FZ-04).
+ */
+const MAX_READ_RECORDS = 2 * MAX_STORE_RECORDS;
 // No '/' so one namespace can never be a key prefix of another (`ns/` + 32 hex is the only key shape).
 const NAMESPACE_RE = /^[a-z0-9][a-z0-9:_-]{0,127}$/;
 const RECORD_ID_RE = /^[0-9a-f]{32}$/;
@@ -181,14 +187,16 @@ export class ConfidentialRecordStore {
   /**
    * Keys of exactly this namespace (`ns/<32 hex>`), sorted. The claim keys (`ns/tx-<digest>`) and the claim salt key
    * (`ns/claim-salt`) are not record keys and are never returned, so they are not listed, counted, exported or capped.
-   * Reads tolerate up to twice the write cap (tabs racing past the cap, older data) so inspection, export and
-   * reconciliation never lock out; beyond that only a storage writer could have put the records there, and the read is
-   * refused as hostile.
+   * The configured cap is best-effort under concurrent tabs: `create` counts before its compare-and-set, so tabs that all
+   * count before any of them writes can each pass and overshoot it. Reads therefore use a fixed bound
+   * ({@link MAX_READ_RECORDS}, twice the largest cap) that does not depend on the configured cap, so inspection, export,
+   * import and reconciliation never lock out (audit FZ-04); beyond it only a storage writer could have put the records
+   * there, and the read is refused as hostile. Writes that add records still enforce the configured cap.
    */
   async #ownKeys(): Promise<string[]> {
     const prefix = `${this.#namespace}/`;
     const keys = (await this.#kv.keys(prefix)).filter((k) => k.startsWith(prefix) && RECORD_ID_RE.test(k.slice(prefix.length)));
-    check(keys.length <= 2 * this.#maxRecords, 'P13_RECORD_LIMIT', 'too many records');
+    check(keys.length <= MAX_READ_RECORDS, 'P13_RECORD_LIMIT', 'too many records');
     return keys.sort();
   }
 
@@ -235,6 +243,26 @@ export class ConfidentialRecordStore {
     const seen = this.#highWater.get(r.recordId)?.revision ?? 0;
     check(r.revision >= seen, 'P13_RECORD_ROLLBACK', 'record revision went backwards');
     this.#remember(r, env);
+  }
+
+  /**
+   * Opens a stored envelope read from `key` and observes it. A revision below the watermark can be an ordinary in-flight
+   * read: another operation of this store committed a newer revision between the read and the open (audit FZ-03). The
+   * key is then read once more; the newer stored envelope is returned if it is at or above the watermark. Only a stored
+   * revision still below the watermark is a rollback (`P13_RECORD_ROLLBACK`). Returns the envelope actually opened.
+   */
+  async #openStored(key: string, recordId: string, env: Uint8Array): Promise<{ record: ConfidentialRecordV1; env: Uint8Array }> {
+    const r = await this.#open(env, recordId);
+    const seen = this.#highWater.get(recordId);
+    if (seen === undefined || r.revision >= seen.revision) {
+      this.#remember(r, env);
+      return { record: r, env };
+    }
+    const again = await this.#kv.get(key);
+    check(again !== undefined, 'P13_RECORD_ROLLBACK', 'record revision went backwards');
+    const newer = await this.#open(again, recordId);
+    this.#observe(newer, again);
+    return { record: newer, env: again };
   }
 
   #saltKey(): string {
@@ -311,14 +339,42 @@ export class ConfidentialRecordStore {
   async #claimTx(txHash: string, recordId: string): Promise<boolean> {
     const key = await this.#claimKey(txHash);
     const aad = new TextEncoder().encode(`${CLAIM_DOMAIN}${key}`);
-    if (await this.#kv.compareAndSet(key, undefined, await this.#sealer.seal(aad, hexToBytes(recordId)))) return true;
+    if (await this.#kv.compareAndSet(key, undefined, await this.#sealer.seal(aad, hexToBytes(recordId)))) {
+      await this.#assertSaltStill();
+      return true;
+    }
     const held = await this.#kv.get(key);
     if (held === undefined) return false; // vanished between the two calls: let the caller retry rather than assume
+    let mine: boolean;
     try {
-      return equalBytes(await this.#sealer.open(aad, held), hexToBytes(recordId));
+      mine = equalBytes(await this.#sealer.open(aad, held), hexToBytes(recordId));
     } catch {
       return false; // unreadable claim: keep it, refuse
     }
+    if (mine) await this.#assertSaltStill();
+    return mine;
+  }
+
+  /**
+   * Closes the check-then-use window of the claim salt (audit FZ-01): the salt is resolved before the claim key is
+   * written, so the salt key may have disappeared meanwhile and another tab may have created a new salt and claimed the
+   * same hash under it. After the claim, the stored salt must still be the one this store claimed under; otherwise the
+   * claim is refused (`P13_RECORD_CONFLICT`) before the record is written. The orphan claim key stays (claims are never
+   * released; it only ever refuses).
+   */
+  async #assertSaltStill(): Promise<void> {
+    const known = this.#salt;
+    const stored = await this.#kv.get(this.#saltKey());
+    check(known !== undefined && stored !== undefined, 'P13_RECORD_CONFLICT', 'claim salt changed');
+    if (equalBytes(stored, known.env)) return;
+    // Another envelope of the same salt (a tab that put it back) is still the same salt.
+    let value: Uint8Array;
+    try {
+      value = await this.#sealer.open(new TextEncoder().encode(`${SALT_DOMAIN}${this.#saltKey()}`), stored);
+    } catch {
+      return fail('P13_RECORD_CONFLICT', 'claim salt changed');
+    }
+    check(equalBytes(value, known.value), 'P13_RECORD_CONFLICT', 'claim salt changed');
   }
 
   /** Stores a new record (revision 1, state `prepared`). @throws `P13_RECORD_CONFLICT` if the id exists. */
@@ -336,7 +392,9 @@ export class ConfidentialRecordStore {
     guard?.();
     const ok = await this.#kv.compareAndSet(this.#key(r.recordId), undefined, env);
     check(ok, 'P13_RECORD_CONFLICT', 'record id already exists');
-    this.#observe(r, env);
+    // Committed: another operation of this store may already have observed a newer revision (audit FZ-02), so only
+    // raise the watermark, never check it here.
+    this.#remember(r, env);
     return summarize(r);
   }
 
@@ -345,9 +403,7 @@ export class ConfidentialRecordStore {
     matchString(recordId, RECORD_ID_RE, 'P13_RECORD_INVALID');
     const env = await this.#kv.get(this.#key(recordId));
     if (env === undefined) return undefined;
-    const r = await this.#open(env, recordId);
-    this.#observe(r, env);
-    return r;
+    return (await this.#openStored(this.#key(recordId), recordId, env)).record;
   }
 
   /**
@@ -376,14 +432,18 @@ export class ConfidentialRecordStore {
       ...(raw['evidence'] !== undefined ? { evidence: decodeEvidence(raw['evidence']) } : {}),
     };
     const key = this.#key(recordId);
-    const env = await this.#kv.get(key);
-    check(env !== undefined, 'P13_RECORD_INVALID', 'record not found');
-    const cur = await this.#open(env, recordId);
-    this.#observe(cur, env);
+    const read = await this.#kv.get(key);
+    check(read !== undefined, 'P13_RECORD_INVALID', 'record not found');
+    // `env` is the envelope actually opened: it is the compare-and-set expectation below.
+    const { record: cur, env } = await this.#openStored(key, recordId, read);
     if (cur.revision !== expectedRevision) fail('P13_RECORD_CONFLICT', 'record changed concurrently', true);
     assertTransition(cur.state, patch.state);
     if (patch.state === 'verified') check(patch.evidence?.reason === 'delivered', 'P13_TRANSITION', 'verified needs delivery evidence');
     if (patch.state === 'reverted') check(patch.evidence?.reason === 'reverted', 'P13_TRANSITION', 'reverted needs revert evidence');
+    // Only a record that may have had an on-chain effect can record (and so permanently claim) a transaction hash:
+    // unsent or cancelled local work must never squat the claim of the record that paid (audit SB-01).
+    if (patch.evidence?.txHash !== undefined)
+      check(mayHaveEffect(patch.state), 'P13_TRANSITION', 'a record without a possible effect cannot record a transaction');
     check(Number.isSafeInteger(patch.updatedAt) && patch.updatedAt >= cur.updatedAt, 'P13_RECORD_INVALID', 'time went backwards');
     // A recorded transaction hash is permanent: later evidence may never replace it, so the import rule (audit A1) can
     // treat any changed or missing hash as real divergence. Terminal evidence (verified/reverted) must name that hash
@@ -420,7 +480,8 @@ export class ConfidentialRecordStore {
       check(await this.#claimTx(txHash, recordId), 'P13_RECORD_CONFLICT', 'transaction already belongs to another record');
     const ok = await this.#kv.compareAndSet(key, env, nextEnv);
     if (!ok) fail('P13_RECORD_CONFLICT', 'record changed concurrently', true);
-    this.#observe(next, nextEnv);
+    // Committed: never report it as a rollback because this store already observed a newer revision (audit FZ-02).
+    this.#remember(next, nextEnv);
     return next;
   }
 
@@ -432,8 +493,8 @@ export class ConfidentialRecordStore {
       const env = await this.#kv.get(key);
       if (env === undefined) continue;
       try {
-        const r = await this.#open(env, key.slice(this.#namespace.length + 1));
-        this.#observe(r, env);
+        // A same-store write racing this read is re-read, not reported (audit FZ-03); a genuine rollback stays `corrupt`.
+        const { record: r } = await this.#openStored(key, key.slice(this.#namespace.length + 1), env);
         out.push({ status: 'ok', summary: summarize(r) });
       } catch {
         out.push({ status: 'corrupt', key });
@@ -548,8 +609,14 @@ export class ConfidentialRecordStore {
     for (const { env, record } of staged) {
       const key = this.#key(record.recordId);
       const incomingTx = record.evidence?.txHash;
-      const existing = await this.#kv.get(key);
-      if (existing === undefined) {
+      // A record that cannot have had an on-chain effect never records a transaction hash (audit SB-01): such a backup
+      // entry (written before that rule) is a conflict and never claims its hash.
+      if (incomingTx !== undefined && !mayHaveEffect(record.state)) {
+        conflicts += 1;
+        continue;
+      }
+      const stored = await this.#kv.get(key);
+      if (stored === undefined) {
         // Storage disappearance must not erase what this session already learned about a possible effect: apply the
         // same rules as against a local copy, to the last envelope this session observed for the id.
         if (!(await this.#acceptsAfterLoss(record, env)) || (incomingTx !== undefined && !(await this.#claimTx(incomingTx, record.recordId)))) {
@@ -564,9 +631,10 @@ export class ConfidentialRecordStore {
         continue;
       }
       let current: ConfidentialRecordV1 | undefined;
+      let existing = stored;
       try {
-        current = await this.#open(existing, record.recordId);
-        this.#observe(current, existing);
+        // `existing` is the envelope actually opened (a same-store write racing this read is re-read once).
+        ({ record: current, env: existing } = await this.#openStored(key, record.recordId, stored));
       } catch {
         current = undefined; // unreadable or rolled-back local copy: keep it, report a conflict, do not overwrite
       }

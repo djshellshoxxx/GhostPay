@@ -26,7 +26,10 @@ describe('wire', () => {
   });
   it('strict parsing', () => {
     const wire = withdrawalToWire(w);
-    for (const bad of [null, 5, { ...wire, recipient: 'x' }, { ...wire, relayerFee: '-1' }, { ...wire, relayerFee: 5 }, { ...wire, announce: '0xzz' }, { ...wire, announce: 5 }, { ...wire, deadline: '01' }]) {
+    const maxU256 = ((1n << 256n) - 1n).toString();
+    const overU256 = (1n << 256n).toString();
+    expect(parseWithdrawalWire({ ...wire, deadline: maxU256 }).deadline).toBe((1n << 256n) - 1n);
+    for (const bad of [null, 5, { ...wire, recipient: 'x' }, { ...wire, relayerFee: '-1' }, { ...wire, relayerFee: 5 }, { ...wire, relayerFee: overU256 }, { ...wire, announce: '0xzz' }, { ...wire, announce: 5 }, { ...wire, deadline: '01' }, { ...wire, deadline: overU256 }]) {
       expect(() => parseWithdrawalWire(bad)).toThrow();
     }
     const p = proofToWire(proof);

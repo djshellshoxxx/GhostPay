@@ -6,6 +6,24 @@ Not touched: `apps/**`, `packages/ux-vault/**`, contracts, workflows, every othe
 Scope: library-only `EncryptedAtomicRecordStore` (AtomicRecordStore over AES-GCM ciphertext CAS backend, HKDF-derived keys, HMAC storage keys, padded records) plus `IndexedDbCasBackend` and an expired-replay sweep. P12 stays dormant: no app import, no mount (`scripts/tests/p12-dormancy.test.mjs` must stay green). Not an audit; mount still needs the D1 owner decision.
 Acceptance: failing-first unit, fuzz, fake-indexeddb, fault-injection and integration tests; unchanged coverage thresholds, typecheck, lint, dormancy test, package-map check, secret scan.
 
+# GP-CORE-INDEPENDENT: `@ghostpay/ux-connect` completion, security hardening and qualification — 2026-12-09 (COMPLETE / MERGE CANDIDATE)
+
+- Worker: Antigravity (`GP-CORE-INDEPENDENT`).
+- Branch: `feat/ux-connect-wallet-security` (PR `#949`, worktree `C:\Users\new\Desktop\newghostpay\wt-ux-connect-20261209`).
+- Base SHA: `ff5588a695ba99ef70371540a12f297da212af27` (`origin/main`, initially branched from `27b2acd0ea2098636ec3c8c69916eb649faa5bf1`).
+- Integration lock status re-verified (`2026-12-10`): `origin/automation/ghostpay-integration-lock` released `2026-12-09T11:05:14Z` (generation 81).
+- Overlap re-check (`2026-12-10`): zero active PRs (including `#948`, `#950`, `C01`–`C13`, `#906`, `#907`, P12/P13/P14, system-invariants) touch `packages/ux-connect/**`.
+- Owned paths:
+  - `packages/ux-connect/src/{hex,compat,hwsigner,wcsession,wcprovider,signer,index}.ts`
+  - `packages/ux-connect/src/{hardening.regressions,compat.lifecycle,signer,wcprovider,ux-connect.fuzz,ux-connect.stress,audit.remediation}.test.ts`
+  - `packages/ux-connect/scripts/browser-qa.mjs`
+  - `packages/ux-connect/{README.md,DEVIATIONS.md}`
+  - `docs/handoffs/UX_CONNECT_COMPLETION_20261209.md`
+  - `docs/handoffs/ux-connect-evidence/summary.json`
+  - `docs/ai/ACTIVE_WORK.md` (this entry; reservation released upon merge of PR `#949`)
+- Explicitly untouched: `apps/**`, `package.json`, `package-lock.json`, `.github/**`, `.claude/**`, `contracts/**`, every other `packages/*`, all stopped/archived features (`F01/F02/F04/F08/F09/F11/F12/F13/F14/P07`), dormant `P13/P14/F18`. Zero new dependencies; `apps/web` stays untouched (library remains dormant until post-merge single-session wiring per `docs/remote/usability/wiring/ux-connect.md`).
+- Scope & Qualification Summary: completed `createWcProvider` (WALLE-1..4), `createGuardedSigner` & `createInMemorySigner` (HWSIG-1/2/4), `PendingWaitSession` proposal-to-txHash lifecycle (SMART-1..5), `DEVIATIONS.md`, and TDD security/correctness hardening. Verified: `15/15` test files (`234/234` tests incl. `173` baseline unchanged, `30,500` stress ops, `51,000` seeded `fast-check` fuzz cases), V8 `95.40/93.08/99.36/97.32%`, independent Security + Bug audits & Re-Audit PASS (`0 Critical, 0 High, 0 Medium`), native Chromium/Firefox/WebKit QA (`84/84` desktop+mobile, online+offline, strict CSP, `0` egress), `ci:scan-secrets` PASS.
+
 ---
 
 # GP-P12-REPLAY durable single-use replay store (P12, dormant) — 2026-12-10
@@ -81,6 +99,7 @@ Acceptance: journal in `localStorage`; legacy `sessionStorage` journal merged on
 and on `storage` events; no durable tombstone; explicit two-step discard for an unreadable record; tests for each; affected checks
 run with recorded outcomes. No contract, dependency, workflow or relayer change. Limit recorded: no Web Locks on the sync path.
 
+
 # Payment-request file import boundary hardening — 2026-12-08
 
 Worker: Antigravity. Branch `fix/payment-request-file-import-hardening`;
@@ -92,6 +111,38 @@ base `c421830afb2082118ca07a249b7d805ab302dc95`. Owned paths:
 Overlap check: open PRs #871–#884 are disjoint; PR #841/#766 touches only JSX `<ControlTip>` wrappers in `PaymentRequestFileInput.tsx`; PR #850 touches `packages/invoice-schema/package.json`; PR #835 touches `text-hygiene.test.ts`. Integration lock `automation/ghostpay-integration-lock` (generation 81, `codex-ghostpay-f483cf413900`) is respected and never bypassed.
 Out of scope: C01, C06, FHE, ZK, scanner, vault, recovery, wallet authorization, settlement, `Pay.tsx`, `json.ts`, `envelope.ts`, `schema.ts`, locale JSON catalogs, `securityKeys.ts`, `DEVIATIONS.md`.
 Acceptance: failing regressions before fixes for confirmed boundary defects; 25,000-case seeded fuzz suite; 1,000-attempt bounded local stress suite; unit, integration, Chromium E2E QA (desktop full/lean, 375px mobile viewport, keyboard accessibility), independent security and correctness audits, unchanged coverage thresholds, typecheck, lint, i18n check, secret scan, and hosted CI.
+
+# P14 ZK shielded payments Round-2 QA & Fuzz (`qa2`) — 2026-12-08
+
+Worker: Antigravity agent (`agent/zk-shielded-payments-qa2`), branched from `agent/zk-shielded-payments`
+(`3d782c6ca5091e5feabb168699e5efda661d3520`; base `origin/main` `c421830afb2082118ca07a249b7d805ab302dc95`).
+Owned paths: `docs/agent-results/zk-p14/**`, `packages/pool-sdk/src/zk20.qa2.fuzz.test.ts`,
+`packages/pool-relayer/src/zk20.qa2.fuzz.test.ts`, plus narrow fixes for any newly reproduced defect.
+Constraints: Preserves `agent/zk-shielded-payments`, `main`, Solidity contracts, pinned artifacts, `#414`, P12, `#380`, and all 10 stopped products. P14 remains dormant; no `main` merge, deploy, or activation.
+
+---
+
+# P14 ZK shielded payments (ZK01–ZK20) — 2026-12-07
+
+Worker: Antigravity execution agent with specialized subagents. Branch `agent/zk-shielded-payments` in worktree
+`../ghostpay-zk`; base `origin/main` `c421830afb2082118ca07a249b7d805ab302dc95`.
+Owned paths: `docs/agent-results/zk-p14/**`, `packages/pool-circuits/**`, `packages/pool-contracts/**`,
+`packages/pool-prover/**`, `packages/pool-sdk/**`, `packages/pool-relayer/**`, dormant
+`apps/web/src/features/future/p14-shielded/**`, `scripts/pages/verify-pages-site{.mjs,.test.mjs}`
+(dormancy/GPL-bundling guards); this additive entry.
+Non-overlap: Preserves donor branches/PRs (`#816`, `#859`, `#799`–`#805`, `fix/pool-sync-startup-lows-20261203`),
+Gemini FHE event logs (`#414` / `packages/confidential-amounts`), Opus P12 receipt history
+(`packages/selective-disclosure`), `#380` integration lease, and all ten stopped products
+(`F01/F02/F04/F08/F09/F11/F12/F13/F14/P07`). P14 remains dormant and disabled in `apps/web` lean/production
+routes; no `pool-prover`/`snarkjs` bytes in Pages artifacts. No `main` merge, no force push, no contract deployment,
+no invented proof systems.
+Acceptance: Sequential checkpoints ZK01–ZK20 recorded in `docs/agent-results/zk-p14/`; red-green TDD tests;
+real Circom/snarkjs/Foundry/Anvil/Playwright (Chromium/Firefox/WebKit) verification distinguished from mocks and
+blocked external gates (dev ceremony C-1, GPL licensing owner decision, external cryptographic audit);
+full audit (ZK15), seeded fuzz (ZK16), stress (ZK17), multi-engine QA (ZK18), independent bug hunt (ZK19),
+and independent security audit (ZK20).
+
+---
 
 # P13 QA follow-ups (chromium override, wording guard, outage and reorg tests) — 2026-12-06
 

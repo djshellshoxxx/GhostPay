@@ -77,7 +77,7 @@ export const CT1_FHE_KEY_PINS: Readonly<Record<number, FheKeyPin>> = Object.free
   11155111: Object.freeze({
     chainId: 11155111,
     relayerUrl: 'https://relayer.testnet.zama.org',
-    origins: [],
+    origins: Object.freeze([]),
     publicKey: null,
     crs: null,
     tfhe: '1.5.3',
