@@ -391,7 +391,8 @@ describe('the claim key is keyed by a per-namespace random salt (R3-01)', () => 
     await store.update(ID_B, b, { state: 'submitted', updatedAt: NOW, evidence: { txHash: OTHER_TX } });
     // Every claim reads the salt key, so a salt lost or replaced in this session is noticed (P13-29 port fix); the
     // stored bytes are compared with the envelope this store last saw, so an unchanged salt is not opened again.
-    expect(calls).toEqual({ saltGet: 2, saltCas: 1 });
+    // Each claim also re-reads the salt after its claim write (audit FZ-01), so two claims make four reads.
+    expect(calls).toEqual({ saltGet: 4, saltCas: 1 });
   });
 
   it('two stores racing to create the salt converge on one salt and claim consistently', async () => {
