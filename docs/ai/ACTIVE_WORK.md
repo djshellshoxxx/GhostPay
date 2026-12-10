@@ -1,3 +1,9 @@
+## C07 supplemental qualification — 2026-12-10
+
+Worker: Codex C07 qualification. Branch `qa/c07-supplemental-20261210`, parent #908 at `eae5cbe2b692a185013ee1c63be5e0ae4cdc959c`. Main at claim: `3fca20d7db963753aaff8d9001b7731c336c81cb`. A separate branch is necessary to publish replayable qualification without changing another worker’s branch. The owner retained existing production ownership on December 10.
+
+Owned additions: `scripts/qualification/c07/**` and this additive entry. Acceptance: execute the journal’s modeled state, interruption and multi-context campaigns with exact counts, enforce complete Playwright results for the four named C07 cases per required browser/project and identify missing evidence. Record SHA, runner configuration, native versus simulated coverage, and open fund-safety findings. The #908 journal and UI owners retain production repair, #971 retains chain restart and replacement coverage, and #955 retains finality.
+
 # [MERGE_READY] C07 — Durable payment attempts and duplicate prevention — 2026-12-08
 
 Status (`7e8eba8c` + docs): Red `#800` baseline (`51` fails) -> `23/23` suites (`510/510`), scoped V8 `94.11/91.18/97.95/99.12%`, `120,100` `nocov` fuzz cases (`2026120820`–`25`), Chrome `full`/`lean` `4/4`, AI audit repaired (`3debf2c5`, not professional audit), `typecheck`/`lint`/`build`/`ci:scan-secrets`/`ci:check-tx-origin` passed. External blockers & `#886` caller hook deferral recorded in `docs/handoffs/C07_DURABLE_PAYMENT_ATTEMPTS_20261208.md`.
