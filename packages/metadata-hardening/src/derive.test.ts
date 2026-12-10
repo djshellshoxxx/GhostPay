@@ -5,6 +5,19 @@ import { deriveChainKeys, deriveInvoiceKeyRange, deriveInvoiceKeys, publicKeyHex
 import { MetadataHardeningError } from './guard.js';
 import { SEED } from './testutil.testutil.js';
 
+function codeOf(fn: () => unknown): string {
+  try {
+    fn();
+  } catch (e) {
+    if (e instanceof MetadataHardeningError) return e.code;
+    throw e;
+  }
+  return 'NO_THROW';
+}
+
+/** Non-repeating test seed of `n` bytes (1, 2, 3, ...). */
+const seedOfLength = (n: number): Uint8Array => Uint8Array.from({ length: n }, (_, i) => (i % 255) + 1);
+
 describe('MH-ID-1 per-invoice keys', () => {
   it('is deterministic and distinct per index', () => {
     const a = deriveInvoiceKeys(SEED, 0);
@@ -68,6 +81,42 @@ describe('MH-ID-1 per-invoice keys', () => {
   });
 });
 
+describe('seed checks (CR-7 length, CR-8 repeated byte)', () => {
+  it('needs a seed of 32 to 64 bytes at every entry point', () => {
+    for (const n of [0, 31, 65, 1024]) {
+      expect(codeOf(() => deriveInvoiceKeys(seedOfLength(n), 0))).toBe('INVALID_INPUT');
+      expect(codeOf(() => deriveInvoiceKeyRange(seedOfLength(n), 0, 0))).toBe('INVALID_INPUT');
+      expect(codeOf(() => deriveChainKeys(seedOfLength(n), 31337))).toBe('INVALID_INPUT');
+    }
+    for (const n of [32, 33, 64]) {
+      expect(deriveInvoiceKeys(seedOfLength(n), 0).metaAddress).toMatch(/^st:eth:0x[0-9a-f]{132}$/);
+    }
+  });
+  it('rejects a seed that repeats one byte (all 0x00, all 0xff, ...) at every entry point (CR-8)', () => {
+    for (const [length, byte] of [[32, 0x00], [32, 0xff], [32, 0x07], [48, 0x01], [64, 0x5a]] as const) {
+      const seed = new Uint8Array(length).fill(byte);
+      expect(codeOf(() => deriveInvoiceKeys(seed, 0))).toBe('INVALID_INPUT');
+      expect(codeOf(() => deriveInvoiceKeyRange(seed, 0, 0))).toBe('INVALID_INPUT');
+      expect(codeOf(() => deriveChainKeys(seed, 31337))).toBe('INVALID_INPUT');
+    }
+    // One differing byte anywhere is enough: the check is not a prefix test.
+    for (const at of [0, 15, 31]) {
+      const seed = new Uint8Array(32).fill(0x07);
+      seed[at] = 0x08;
+      expect(codeOf(() => deriveInvoiceKeys(seed, 0))).toBe('NO_THROW');
+    }
+  });
+  it('a range equals the single-key derivations and leaves the seed untouched', () => {
+    const seed = SEED.slice();
+    const opts = { chainId: 84532, signerMode: 'per-chain' } as const;
+    const range = deriveInvoiceKeyRange(seed, 255, 4, opts);
+    const single = [255, 256, 257, 258].map((i) => deriveInvoiceKeys(SEED, i, opts));
+    expect(range.map((k) => k.metaAddress)).toEqual(single.map((k) => k.metaAddress));
+    expect(range.map((k) => publicKeyHex(k.signer.publicKey))).toEqual(single.map((k) => publicKeyHex(k.signer.publicKey)));
+    expect(seed).toEqual(SEED);
+  });
+});
+
 describe('signer modes and linkability copy', () => {
   it('long-lived signer is shared across indices and says so', () => {
     const a = deriveInvoiceKeys(SEED, 0, { signerMode: 'long-lived' });
@@ -87,6 +136,13 @@ describe('signer modes and linkability copy', () => {
   });
   it('per-invoice warns about signer pinning', () => {
     expect(deriveInvoiceKeys(SEED, 0).linkability.join(' ')).toMatch(/pin/);
+  });
+  it('the chain key says every invoice using it shares its meta-address and signer', () => {
+    for (const chainId of [31337, 11155111, 84532]) {
+      const copy = deriveChainKeys(SEED, chainId).linkability.join(' ');
+      expect(copy).toMatch(/All invoices that use this chain key share one meta-address and one signer key/);
+      expect(copy).toMatch(/same router and payer wallet/);
+    }
   });
 });
 
@@ -110,6 +166,20 @@ describe('MH-ID-2 per-chain keys', () => {
     };
     expect(checkAnnouncement(ann, a.keys.viewingSecret, a.keys.spendingPublicKey).matches).toBe(true);
     expect(checkAnnouncement(ann, b.keys.viewingSecret, b.keys.spendingPublicKey).matches).toBe(false);
+  });
+  it('the chain-level key is not the key of any invoice index (spec k_c: index absent)', () => {
+    for (const chainId of [31337, 11155111, 84532]) {
+      const chainKey = deriveChainKeys(SEED, chainId);
+      const invoices = deriveInvoiceKeyRange(SEED, 0, 16, { chainId });
+      expect(invoices.map((k) => k.metaAddress)).not.toContain(chainKey.metaAddress);
+      expect(invoices.map((k) => publicKeyHex(k.signer.publicKey))).not.toContain(publicKeyHex(chainKey.signer.publicKey));
+      expect(chainKey.chainId).toBe(chainId);
+      expect(chainKey).not.toHaveProperty('index');
+      // The signer is the per-chain one, shared with per-chain invoice keys on the same chain.
+      const perChain = deriveInvoiceKeys(SEED, 5, { chainId, signerMode: 'per-chain' });
+      expect(publicKeyHex(chainKey.signer.publicKey)).toBe(publicKeyHex(perChain.signer.publicKey));
+      expect(chainKey.signerMode).toBe('per-chain');
+    }
   });
   it('refuses mainnet and unknown chains', () => {
     expect(() => deriveChainKeys(SEED, 1)).toThrowError(/testnet/);

@@ -31,12 +31,12 @@ describe('MH-WEB-2 CSP', () => {
   it('builds a deduplicated, sorted connect-src with no unsafe keywords', () => {
     const csp = buildCsp(['https://b.example', 'https://a.example/', 'https://b.example', 'wss://c.example', 'http://127.0.0.1:8545']);
     expect(csp).toBe(
-      "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' http://127.0.0.1:8545 https://a.example https://b.example wss://c.example",
+      "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' http://127.0.0.1:8545 https://a.example https://b.example wss://c.example; object-src 'none'; base-uri 'none'; form-action 'none'; worker-src 'self'",
     );
     expect(csp).not.toMatch(/unsafe-|\*/);
   });
   it('with no origins only allows self', () => {
-    expect(buildCsp([])).toMatch(/connect-src 'self'$/);
+    expect(buildCsp([])).toMatch(/connect-src 'self'; object-src/);
   });
   it('rejects wildcards, paths, creds, plain http remote, junk, too many', () => {
     for (const bad of ['https://*.example', 'https://a.example/rpc', 'https://u:p@a.example', 'http://a.example', 'ftp://a.example', 'https://a.example?x=1', 'https://a.example#f', 'not a url']) {

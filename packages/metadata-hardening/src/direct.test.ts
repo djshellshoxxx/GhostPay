@@ -25,9 +25,9 @@ const announceAbi = parseAbi(['function announce(uint256,address,bytes,bytes)'])
 const erc20Abi = parseAbi(['function transfer(address,uint256) returns (bool)']);
 
 describe('MH-FEE-1 buildDirectPayment', () => {
-  it('erc20: transfer to stealth then announce(1, ...) on the announcer, never the router', () => {
+  it('erc20: announce(1, ...) on the announcer then transfer to stealth, never the router', () => {
     const r = buildDirectPayment(base);
-    const [t, a] = r.calls;
+    const [a, t] = r.calls;
     expect(t.to).toBe(TOKEN);
     expect(t.data.slice(0, 10)).toBe('0xa9059cbb');
     const td = decodeFunctionData({ abi: erc20Abi, data: t.data as `0x${string}` });
@@ -43,8 +43,8 @@ describe('MH-FEE-1 buildDirectPayment', () => {
   });
   it('native: value transfer to stealth address, empty data', () => {
     const r = buildDirectPayment({ ...base, asset: { kind: 'native' } });
-    expect(r.calls[0]).toEqual({ label: 'transfer', to: pay.stealthAddress, data: '0x', value: 1_000_000n });
-    expect(r.calls[1].value).toBe(0n);
+    expect(r.calls[1]).toEqual({ label: 'transfer', to: pay.stealthAddress, data: '0x', value: 1_000_000n });
+    expect(r.calls[0].value).toBe(0n);
   });
   it('57-byte metadata also allowed for direct payments', () => {
     expect(() => buildDirectPayment({ ...base, metadata: new Uint8Array(57) })).not.toThrow();

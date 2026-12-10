@@ -1,4 +1,4 @@
-import { hkdf } from '@noble/hashes/hkdf.js';
+import { expand, extract } from '@noble/hashes/hkdf.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, concatBytes } from '@noble/hashes/utils.js';
 import {
@@ -11,10 +11,14 @@ import {
   type StealthKeySet,
 } from '@ghostpay/core-crypto';
 import { assertTestnetChain, MetadataHardeningError, requireInput } from './guard.js';
+import { bytesLength, checkRecord, isBytes, snapshotBytes } from './validate.js';
 
 const enc = new TextEncoder();
 const MAX_RANGE = 10_000;
 const U32_MAX = 0xffff_ffff;
+/** Seed length bounds: at least the 256-bit security level, at most one SHA-256 block of input. */
+const MIN_SEED_BYTES = 32;
+const MAX_SEED_BYTES = 64;
 
 /**
  * Which key the invoice `signer` comes from.
@@ -54,11 +58,56 @@ export interface InvoiceKeys {
   readonly linkability: readonly string[];
 }
 
-function checkSeed(seed: Uint8Array): void {
-  requireInput(seed instanceof Uint8Array && seed.length >= 32, 'seed must be at least 32 bytes');
+/** Result of {@link deriveChainKeys}: one key set for a chain, not tied to an invoice index. */
+export interface ChainKeys {
+  readonly chainId: number;
+  /** `st:eth:0x...` meta-address of every invoice that uses this chain key. */
+  readonly metaAddress: string;
+  readonly keys: StealthKeySet;
+  /** The per-chain signer: the same key `deriveInvoiceKeys` gives with `signerMode: 'per-chain'`. */
+  readonly signer: SignerKey;
+  readonly signerMode: 'per-chain';
+  /** Honest UI strings: what still links invoices (PO-COR-4, spec MH-ID-1 R5). */
+  readonly linkability: readonly string[];
 }
 
+/**
+ * Validated private copy of the seed. It is copied once through the intrinsic length and integer
+ * indexing (an own iterator, a subclass `length` getter or an own property cannot change it), and
+ * the copy is what is checked and derived from. The caller must wipe it.
+ */
+function seedCopy(seed: Uint8Array): Uint8Array {
+  requireInput(isBytes(seed), 'seed must be 32 to 64 bytes');
+  const len = bytesLength(seed);
+  requireInput(len >= MIN_SEED_BYTES && len <= MAX_SEED_BYTES, 'seed must be 32 to 64 bytes');
+  const copy = snapshotBytes(seed);
+  // One byte repeated (all 0x00, all 0xff, ...) is a placeholder or a broken RNG, not entropy. Every
+  // byte is folded in, so the time taken does not depend on where the seed first differs.
+  const first = copy[0] as number;
+  let diff = 0;
+  for (let i = 1; i < copy.length; i++) diff |= (copy[i] as number) ^ first;
+  if (diff === 0) {
+    copy.fill(0);
+    throw new MetadataHardeningError('INVALID_INPUT', 'seed must not repeat a single byte');
+  }
+  return copy;
+}
+
+/**
+ * HKDF-Extract of the seed (salt absent, i.e. 32 zero bytes), once per call. Each block is then an
+ * HKDF-Expand from this PRK: the same bytes as a full HKDF per block, without hashing the seed again.
+ * The caller must wipe the result.
+ */
+function rootKey(copy: Uint8Array): Uint8Array {
+  // `copy` comes from seedCopy: a this-realm Uint8Array the caller's buffer cannot change.
+  return extract(sha256, copy);
+}
+
+const SIGNER_MODES: readonly string[] = ['per-invoice', 'per-chain', 'long-lived'];
+
+/** Big-endian u32 of the HKDF info. Refuses, never wraps, a value outside 0..2^32-1 (chain id, index, block). */
 function u32(n: number): Uint8Array {
+  requireInput(Number.isInteger(n) && n >= 0 && n <= U32_MAX, 'derivation field out of u32 range');
   const b = new Uint8Array(4);
   new DataView(b.buffer).setUint32(0, n, false);
   return b;
@@ -72,17 +121,18 @@ function infoFor(role: string, chainId: number | undefined, index: number | unde
 }
 
 /**
- * Deterministic byte stream: block j = HKDF-SHA256(seed, info || u32be(j)). Fed to core-crypto's
- * own rejection sampler through its `RandomSource` hook, so no curve code is duplicated here.
+ * Deterministic byte stream: block j = HKDF-SHA256(seed, info || u32be(j)), computed as
+ * HKDF-Expand(prk, info || u32be(j)). Fed to core-crypto's own rejection sampler through its
+ * `RandomSource` hook, so no curve code is duplicated here.
  */
-function streamRng(seed: Uint8Array, info: Uint8Array): RandomSource {
+function streamRng(prk: Uint8Array, info: Uint8Array): RandomSource {
   let counter = 0;
   return {
     getRandomValues<T extends ArrayBufferView | null>(array: T): T {
       if (array === null) return array;
       const view = new Uint8Array(array.buffer, array.byteOffset, array.byteLength);
       for (let off = 0; off < view.length; off += 32) {
-        const block = hkdf(sha256, seed, undefined, concatBytes(info, u32(counter++)), 32);
+        const block = expand(sha256, prk, concatBytes(info, u32(counter++)), 32);
         view.set(block.subarray(0, Math.min(32, view.length - off)), off);
         block.fill(0);
       }
@@ -91,18 +141,28 @@ function streamRng(seed: Uint8Array, info: Uint8Array): RandomSource {
   };
 }
 
-function deriveKeySet(seed: Uint8Array, role: string, chainId: number | undefined, index: number | undefined): StealthKeySet {
-  return generateKeySet(streamRng(seed, infoFor(role, chainId, index)));
+function deriveKeySet(prk: Uint8Array, role: string, chainId: number | undefined, index: number | undefined): StealthKeySet {
+  return generateKeySet(streamRng(prk, infoFor(role, chainId, index)));
 }
 
-function deriveSigner(seed: Uint8Array, mode: SignerMode, chainId: number | undefined, index: number): SignerKey {
-  let ks: StealthKeySet;
-  if (mode === 'per-invoice') ks = deriveKeySet(seed, 'signer', chainId, index);
-  else if (mode === 'per-chain') ks = deriveKeySet(seed, 'signer', chainId, undefined);
-  else ks = deriveKeySet(seed, 'signer', undefined, undefined);
+/** Signer key pair: the first scalar of its own `signer` stream (the second is drawn and wiped). */
+function signerAt(prk: Uint8Array, chainId: number | undefined, index: number | undefined): SignerKey {
+  const ks = deriveKeySet(prk, 'signer', chainId, index);
   zeroize(ks.viewingSecret);
   return { publicKey: ks.spendingPublicKey, secret: ks.spendingSecret };
 }
+
+function deriveSigner(prk: Uint8Array, mode: SignerMode, chainId: number | undefined, index: number): SignerKey {
+  if (mode === 'per-invoice') return signerAt(prk, chainId, index);
+  if (mode === 'per-chain') return signerAt(prk, chainId, undefined);
+  return signerAt(prk, undefined, undefined);
+}
+
+const PER_CHAIN_SIGNER_LINK = 'Invoices on the same chain still share one signer key, so they stay linkable through it.';
+const CHAIN_KEY_LINK =
+  'All invoices that use this chain key share one meta-address and one signer key, so they stay linkable through either. Invoices on other chains get other keys, which only stops linking them by key.';
+const PAYMENT_LINK =
+  'Payments still use the same router and payer wallet; sweeps to one destination re-link them; an out-of-band channel carrying two invoices links them.';
 
 /**
  * MH-ID-1 / MH-ID-2: derives the key set, meta-address and signer for invoice number `index`.
@@ -117,7 +177,7 @@ function deriveSigner(seed: Uint8Array, mode: SignerMode, chainId: number | unde
  * two invoices, timing. With `signerMode: 'long-lived'` or `'per-chain'` invoices stay linkable
  * through the shared signer (see `linkability`).
  *
- * @param seed At least 32 bytes of seed entropy held by the seller's encrypted keystore.
+ * @param seed 32 to 64 bytes of seed entropy held by the seller's encrypted keystore; not one byte repeated.
  * @param index Invoice index, integer in [0, 2^32-1].
  * @param options Chain scoping and signer mode.
  * @throws {MetadataHardeningError} `INVALID_INPUT`, `UNSUPPORTED_CHAIN`.
@@ -125,27 +185,46 @@ function deriveSigner(seed: Uint8Array, mode: SignerMode, chainId: number | unde
  * root secret: store only encrypted. Legacy random keys cannot be derived retroactively.
  */
 export function deriveInvoiceKeys(seed: Uint8Array, index: number, options: DeriveOptions = {}): InvoiceKeys {
-  checkSeed(seed);
-  requireInput(Number.isInteger(index) && index >= 0 && index <= U32_MAX, 'index out of range');
+  const copy = seedCopy(seed);
+  try {
+    requireInput(Number.isInteger(index) && index >= 0 && index <= U32_MAX, 'index out of range');
+    const { chainId, signerMode } = checkOptions(options);
+    const prk = rootKey(copy);
+    try {
+      return derive(prk, index, chainId, signerMode);
+    } finally {
+      prk.fill(0);
+    }
+  } finally {
+    copy.fill(0);
+  }
+}
+
+/** Validates and defaults the option bag; shared so an empty range is checked exactly like a single key. */
+function checkOptions(options: DeriveOptions): { chainId: number | undefined; signerMode: SignerMode } {
+  checkRecord(options, 'options');
   const { chainId } = options;
   if (chainId !== undefined) assertTestnetChain(chainId);
-  const signerMode = options.signerMode ?? 'per-invoice';
+  const signerMode = options.signerMode === undefined ? 'per-invoice' : options.signerMode;
+  requireInput(SIGNER_MODES.includes(signerMode), 'unknown signer mode');
   if (signerMode === 'per-chain' && chainId === undefined) {
     throw new MetadataHardeningError('INVALID_INPUT', 'per-chain signer needs a chain id');
   }
-  const keys = deriveKeySet(seed, 'stealth', chainId, index);
-  const signer = deriveSigner(seed, signerMode, chainId, index);
+  return { chainId, signerMode };
+}
+
+function derive(prk: Uint8Array, index: number, chainId: number | undefined, signerMode: SignerMode): InvoiceKeys {
+  const keys = deriveKeySet(prk, 'stealth', chainId, index);
+  const signer = deriveSigner(prk, signerMode, chainId, index);
   const linkability: string[] = [];
   if (signerMode === 'long-lived') {
     linkability.push('All invoices from this seller still share one signer key, so they stay linkable through it.');
   } else if (signerMode === 'per-chain') {
-    linkability.push('Invoices on the same chain still share one signer key, so they stay linkable through it.');
+    linkability.push(PER_CHAIN_SIGNER_LINK);
   } else {
     linkability.push('Buyers cannot pin this seller by signer: each invoice has a new signer key.');
   }
-  linkability.push(
-    'Payments still use the same router and payer wallet; sweeps to one destination re-link them; an out-of-band channel carrying two invoices links them.',
-  );
+  linkability.push(PAYMENT_LINK);
   return {
     index,
     chainId,
@@ -157,9 +236,41 @@ export function deriveInvoiceKeys(seed: Uint8Array, index: number, options: Deri
   };
 }
 
-/** MH-ID-2 convenience: per-chain keys for invoice index 0 combined with per-chain signer. */
-export function deriveChainKeys(seed: Uint8Array, chainId: number): InvoiceKeys {
-  return deriveInvoiceKeys(seed, 0, { chainId, signerMode: 'per-chain' });
+/**
+ * MH-ID-2 on its own: the chain-level key set and per-chain signer for `chainId`.
+ *
+ * @remarks The spec's `k_c = HKDF(seed, "ghostpay/mh/chain/v1" || u32be(chainId))`: the invoice index is
+ * absent from the HKDF info, so this is never the key of an invoice index
+ * (`deriveInvoiceKeys(seed, i, { chainId })`). The signer is the per-chain one, the same key
+ * `deriveInvoiceKeys` gives with `signerMode: 'per-chain'`.
+ *
+ * Does NOT hide: every invoice that uses this key shares its meta-address and signer, so they stay
+ * linkable to each other (see `linkability`); it only separates chains.
+ *
+ * @throws {MetadataHardeningError} `INVALID_INPUT`, `UNSUPPORTED_CHAIN`.
+ * @security As for {@link deriveInvoiceKeys}: never persist or log `keys`/`signer.secret`.
+ */
+export function deriveChainKeys(seed: Uint8Array, chainId: number): ChainKeys {
+  const copy = seedCopy(seed);
+  try {
+    assertTestnetChain(chainId);
+    const prk = rootKey(copy);
+    try {
+      const keys = deriveKeySet(prk, 'stealth', chainId, undefined);
+      return {
+        chainId,
+        metaAddress: encodeMetaAddress(keys),
+        keys,
+        signer: signerAt(prk, chainId, undefined),
+        signerMode: 'per-chain',
+        linkability: [CHAIN_KEY_LINK, PAYMENT_LINK],
+      };
+    } finally {
+      prk.fill(0);
+    }
+  } finally {
+    copy.fill(0);
+  }
 }
 
 /**
@@ -174,14 +285,26 @@ export function deriveInvoiceKeyRange(
   count: number,
   options: DeriveOptions = {},
 ): InvoiceKeys[] {
-  requireInput(Number.isInteger(count) && count >= 0 && count <= MAX_RANGE, 'count out of range');
-  requireInput(Number.isInteger(from) && from >= 0 && from + count - 1 <= U32_MAX, 'range out of bounds');
-  const out: InvoiceKeys[] = [];
-  for (let i = 0; i < count; i++) out.push(deriveInvoiceKeys(seed, from + i, options));
-  return out;
+  const copy = seedCopy(seed);
+  try {
+    const { chainId, signerMode } = checkOptions(options);
+    requireInput(Number.isInteger(count) && count >= 0 && count <= MAX_RANGE, 'count out of range');
+    requireInput(Number.isInteger(from) && from >= 0 && from <= U32_MAX && from + count - 1 <= U32_MAX, 'range out of bounds');
+    const prk = rootKey(copy);
+    try {
+      const out: InvoiceKeys[] = [];
+      for (let i = 0; i < count; i++) out.push(derive(prk, from + i, chainId, signerMode));
+      return out;
+    } finally {
+      prk.fill(0);
+    }
+  } finally {
+    copy.fill(0);
+  }
 }
 
-/** Hex form of a public key, for tests and display. */
+/** Hex form of a public key, for tests and display. Reads the intrinsic length and bytes once. */
 export function publicKeyHex(k: CompressedPoint): string {
-  return bytesToHex(k);
+  requireInput(isBytes(k) && bytesLength(k) === 33, 'public key must be 33 bytes');
+  return bytesToHex(snapshotBytes(k));
 }
