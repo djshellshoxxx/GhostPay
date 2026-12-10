@@ -33,3 +33,5 @@ Current global unique-actionable work and completed behavioral coverage remain u
 ## Follow-up qualification
 
 On December 10 the independently fetched GitHub merge ref for [#961](https://github.com/djshellshoxxx/GhostPay/pull/961#issuecomment-7580195379) passed the package build, typecheck, lint and all 150 tests, including 10,000 deterministic fuzz cases. Its tree `8e098befca8b59cf40b7a6ac7b32cb0ce8ff51bd` matched the PR head and used landed main `f0706d1b2abf710273f16cd1fa333c718a2c1cc3`. Hosted CI remained pending. The [#965 candidate](https://github.com/djshellshoxxx/GhostPay/pull/965) reproduced and fixed emission of an unrelated build value; its combined tree was `9008f317948f5e984487f77b0c032a8677c55776` on the same main. Both candidates require actual CI and a fresh tree check at merge time.
+
+[Subsequent qualification evidence](qualification-followup.md) records the post-merge reference check, hosted Pages build and local OP fee and browser crash results.
