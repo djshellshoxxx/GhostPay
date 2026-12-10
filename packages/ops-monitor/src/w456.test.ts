@@ -53,9 +53,103 @@ describe('W4', () => {
       { balanceWei: -1n },
       { dailyUnreimbursedCapWei: 0n },
       { unreimbursedGasWeiToday: -1n },
+      { chainId: 0 },
+      { address: 'not-an-address' },
     ]) {
       await expect(run(bad)).rejects.toMatchObject({ code: 'INVALID_CONFIG' });
     }
+  });
+
+  it('fails closed when unreimbursedGasWeiToday is omitted without relayerMetrics, and respects live relayerMetrics signals', async () => {
+    const noMetrics = await createW4Probe(() => ({
+      chainId: 1,
+      address: A.hot,
+      balanceWei: 10n ** 18n,
+      balanceFloorWei: 10n ** 17n,
+      latestNonce: 5,
+      pendingNonce: 5,
+      maxNonceGap: 2,
+      dailyUnreimbursedCapWei: 100n,
+    })).run(dummy([]));
+    expect(noMetrics).toEqual([expect.objectContaining({ severity: 'warn', subject: A.hot })]);
+
+    const healthyLive = await createW4Probe(() => ({
+      chainId: 1,
+      address: A.hot,
+      balanceWei: 10n ** 18n,
+      balanceFloorWei: 10n ** 17n,
+      latestNonce: 5,
+      pendingNonce: 5,
+      maxNonceGap: 2,
+      dailyUnreimbursedCapWei: 100n,
+      relayerMetrics: {
+        chainId: 1,
+        breakerState: 0,
+        dailyBudgetUsedWei: 10n,
+        dailyBudgetRemainingWei: 90n,
+        hotBalanceWei: undefined,
+        gasSpentWeiTotal: 10n,
+        lossWeiTotal: undefined,
+        minedRevertsTotal: undefined,
+        lossBudgetDeniedTotal: undefined,
+        lossBudgetOverflowTotal: undefined,
+        quoteBudgetDeniedTotal: undefined,
+      },
+    })).run(dummy([]));
+    expect(healthyLive).toEqual([expect.objectContaining({ severity: 'info', subject: A.hot })]);
+    expect(healthyLive[0]?.detail).toContain('loss counter absent');
+
+    const degradedLive = await createW4Probe(() => ({
+      chainId: 1,
+      address: A.hot,
+      balanceWei: 10n ** 18n,
+      balanceFloorWei: 10n ** 17n,
+      latestNonce: 5,
+      pendingNonce: 5,
+      maxNonceGap: 2,
+      dailyUnreimbursedCapWei: 100n,
+      relayerMetrics: {
+        chainId: 1,
+        breakerState: 2,
+        dailyBudgetUsedWei: 100n,
+        dailyBudgetRemainingWei: 0n,
+        hotBalanceWei: 100n,
+        gasSpentWeiTotal: 100n,
+        lossWeiTotal: undefined,
+        minedRevertsTotal: 1n,
+        lossBudgetDeniedTotal: 1n,
+        lossBudgetOverflowTotal: 1n,
+        quoteBudgetDeniedTotal: 1n,
+      },
+    })).run(dummy([]));
+    expect(degradedLive.filter((x) => x.severity === 'page')).toHaveLength(2);
+    expect(degradedLive.filter((x) => x.severity === 'warn')).toHaveLength(4);
+
+    const halfOpen = await createW4Probe(() => ({
+      chainId: 1,
+      address: A.hot,
+      balanceWei: 10n ** 18n,
+      balanceFloorWei: 10n ** 17n,
+      latestNonce: 5,
+      pendingNonce: 5,
+      maxNonceGap: 2,
+      dailyUnreimbursedCapWei: 100n,
+      unreimbursedGasWeiToday: 0n,
+      relayerMetrics: {
+        chainId: 1,
+        breakerState: 1,
+        dailyBudgetUsedWei: 0n,
+        dailyBudgetRemainingWei: 100n,
+        hotBalanceWei: undefined,
+        gasSpentWeiTotal: undefined,
+        lossWeiTotal: 0n,
+        minedRevertsTotal: undefined,
+        lossBudgetDeniedTotal: undefined,
+        lossBudgetOverflowTotal: undefined,
+        quoteBudgetDeniedTotal: undefined,
+      },
+    })).run(dummy([]));
+    expect(halfOpen).toEqual([expect.objectContaining({ severity: 'warn', detail: 'relayer circuit breaker is half_open' })]);
   });
 });
 
@@ -100,9 +194,26 @@ describe('W5', () => {
       { baselinePerBlock: 1, windowBlocks: 5001 },
       { baselinePerBlock: 1, warnFactor: 5, pageFactor: 2 },
       { baselinePerBlock: 1, schemeIds: [] },
+      { baselinePerBlock: 1, minFeeShare: Number.NaN },
+      { baselinePerBlock: 1, minFeeShare: -0.1 },
+      { baselinePerBlock: 1, minFeeShare: 1.5 },
+      { baselinePerBlock: 1, pageFactor: Number.POSITIVE_INFINITY },
+      { baselinePerBlock: 1, schemeIds: [1n, 1n] },
+      { baselinePerBlock: 1, schemeIds: [-1n] },
     ]) {
       expect(() => createW5Probe(o)).toThrow();
     }
+  });
+  it('ignores removed logs and rejects negative head', async () => {
+    const spamWithRemoved = new FakeRpc({
+      head: 1000n,
+      handler: () => null,
+      logs: () => Array.from({ length: 1000 }, () => ({ removed: true } as RpcLog)),
+    });
+    const f = await p.run(dummy([spamWithRemoved]));
+    expect(f[0]?.severity).toBe('info');
+    const negHead = new FakeRpc({ head: -1n, handler: () => null, logs: () => [] });
+    expect((await p.run(dummy([negHead])))[0]?.severity).toBe('warn');
   });
 });
 
@@ -158,5 +269,22 @@ describe('W6', () => {
   });
   it('validates confirmations', () => {
     expect(() => createW6Probe({ confirmations: -1 })).toThrow();
+    expect(() => createW6Probe({ confirmations: Number.NaN })).toThrowError(/INVALID_CONFIG|confirmations/);
+    expect(() => createW6Probe({ confirmations: 1.5 })).toThrowError(/INVALID_CONFIG|confirmations/);
+  });
+
+  it('does not leak arbitrary eth_chainId payload text and normalizes block hash hex case', async () => {
+    const secretNode = new FakeRpc({
+      head: 100n,
+      blockHash: () => GOOD,
+      handler: () => 'https://provider.invalid/secret-api-key',
+    });
+    const f = await p.run(dummy([node({}), secretNode]));
+    expect(f.some((x) => x.severity === 'warn')).toBe(true);
+    expect(JSON.stringify(f)).not.toContain('secret-api-key');
+
+    const upper = await p.run(dummy([node({ hash: GOOD.toLowerCase() }), node({ hash: `0x${GOOD.slice(2).toUpperCase()}` })]));
+    expect(upper).toEqual([expect.objectContaining({ severity: 'info' })]);
   });
 });
+

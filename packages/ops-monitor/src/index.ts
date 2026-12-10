@@ -22,7 +22,17 @@ export { createW5Probe } from './w5.js';
 export type { W5Options } from './w5.js';
 export { createW6Probe } from './w6.js';
 export type { W6Options } from './w6.js';
-export { toPrometheus, toWebhook, createDedupeState } from './output.js';
+export {
+  MAX_METRICS_BYTES,
+  MAX_METRICS_LINES,
+  MAX_METRICS_LINE_LEN,
+  MAX_METRICS_SERIES,
+  parsePrometheusText,
+  parseUint256SampleValue,
+  extractRelayerChainMetrics,
+} from './metrics.js';
+export type { MetricType, PrometheusSample, ParsedPrometheus, RelayerChainMetrics } from './metrics.js';
+export { toPrometheus, toWebhook, createDedupeState, MAX_DEDUPE_ENTRIES } from './output.js';
 export type { DedupeState } from './output.js';
 export { parseOpsConfig } from './config.js';
 export type { OpsConfig, OpsChainConfig, OpsRelayerConfig, Env } from './config.js';

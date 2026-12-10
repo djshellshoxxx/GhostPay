@@ -121,6 +121,42 @@ describe('W3', () => {
   it('missing release config warns', async () => {
     expect((await run(undefined))[0]).toMatchObject({ severity: 'warn', subject: 'monitor' });
   });
+
+  it('rejects conflicting duplicate entries in SHA256SUMS', () => {
+    const badSums = `${sha256Hex('a')}  index.html\n${sha256Hex('b')}  ./index.html\n`;
+    expect(() => parseSha256Sums(badSums)).toThrow();
+  });
+
+  it('warns without leaking credentials on unsafe mirror URLs and rejects traversal or percent-encoded files', async () => {
+    let fetches = 0;
+    const f = await run({
+      mirrors: [
+        'https://user:secret-token@mirror.example',
+        'https://mirror.example?q=1',
+        'https://mirror.example#frag',
+        'https://169.254.169.254',
+        'http://remote.example',
+      ],
+      sha256sums: sums,
+      files: ['index.html'],
+      fetch: () => {
+        fetches += 1;
+        return Promise.resolve({ ok: true, status: 200, arrayBuffer: () => Promise.resolve(new TextEncoder().encode(INDEX).buffer) });
+      },
+    });
+    expect(f.filter((x) => x.severity === 'warn')).toHaveLength(5);
+    expect(fetches).toBe(0);
+    expect(JSON.stringify(f)).not.toContain('secret-token');
+
+    const badPaths = await run({
+      mirrors: ['https://mirror.example'],
+      sha256sums: `${sums}${sha256Hex(INDEX)}  %2e%2e/secret.js\n`,
+      files: ['../secret.js', '%2e%2e/secret.js'],
+      fetch: () => Promise.resolve({ ok: true, status: 200, arrayBuffer: () => Promise.resolve(new TextEncoder().encode(INDEX).buffer) }),
+    });
+    expect(badPaths.every((x) => x.severity === 'warn')).toBe(true);
+    expect(parseSha256Sums(`${sha256Hex(INDEX)}  %2e%2e/secret.js\n`).size).toBe(0);
+  });
 });
 
 describe('fetchBytes URL joining', () => {

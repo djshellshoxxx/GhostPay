@@ -1,10 +1,10 @@
 import { createHash } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { secp256k1 } from '@noble/curves/secp256k1.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { canonicalManifestJson, loadDeployment, manifestDigest, manifestSigningBytes, verifyTextManifestSignature, type ReleaseKey, type RpcClient } from '@ghostpay/chain-adapters';
 import { keccak256, toBytes } from 'viem';
-import { mkdtempSync, readFileSync, readdirSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -91,6 +91,8 @@ describe('parseArgs', () => {
     expect(parseArgs(['--config'])).toBeUndefined();
     expect(parseArgs(['--config', '--dry-run'])).toBeUndefined();
     expect(parseArgs(['--config', 'a.json', '--exec', 'rm'])).toBeUndefined();
+    expect(parseArgs(['--config', ''])).toBeUndefined();
+    expect(parseArgs(['--config', 'a.json', '--config', 'b.json'])).toBeUndefined();
   });
 });
 
@@ -159,16 +161,43 @@ describe('runCli', () => {
     expect(r.err.join('\n')).toContain('webhook delivery failed');
   });
 
-  it('refuses a webhook env var that is not an https URL without credentials', async () => {
+  it('refuses a webhook env var that is not a public https URL without credentials', async () => {
     const files = { '/cfg.json': CONFIG({ output: { webhookUrlEnv: 'HOOK', stateFile: '/st.json' } }) };
-    for (const bad of [undefined, 'http://hooks.example/x', 'https://u:p@hooks.example/x', 'not a url']) {
+    for (const bad of [
+      undefined,
+      'http://hooks.example/x',
+      'https://u:p@hooks.example/x',
+      'not a url',
+      'https://169.254.169.254/latest',
+      'https://127.0.0.1/hook',
+      'https://[::ffff:127.0.0.1]/hook',
+      'https://localhost/hook',
+      'https://localhost../hook',
+      'https://metadata.google.internal../hook',
+      'https://metadata.google.internal./hook',
+      'https://.example.com/hook',
+      'https://a..example.com/hook',
+      'https://[::127.0.0.1]/hook',
+      'https://[::169.254.169.254]/hook',
+      'https://[::ffff:0:127.0.0.1]/hook',
+      'https://[2001:10::1]/hook',
+      'https://[2001:2::1]/hook',
+      'https://[3fff::1]/hook',
+      'https://[5f00::1]/hook',
+      'https://internal.corp/hook',
+    ]) {
       const r = rig({ files });
       expect(await runCli(['--config', '/cfg.json'], { ...ENV, HOOK: bad }, r.deps)).toBe(3);
       expect(r.posts).toHaveLength(0);
     }
   });
 
-  it('tolerates a corrupt state file and reports an unwritable output as exit 3', async () => {
+  it('refuses duplicate normalized RPC URLs on the same chain', async () => {
+    const r = rig();
+    expect(await runCli(['--config', '/cfg.json'], { ...ENV, RPC_B: ENV.RPC_A }, r.deps)).toBe(3);
+  });
+
+  it('tolerates a corrupt, prototype-polluting, or future-skewed state file and reports an unwritable output as exit 3', async () => {
     const files = { '/cfg.json': CONFIG({ output: { webhookUrlEnv: 'HOOK', stateFile: '/st.json' } }), '/st.json': '{not json' };
     const r = rig({ files, handler: healthy({ codes: { [A.router]: '0x6000' } }) });
     expect(await runCli(['--config', '/cfg.json'], ENV, r.deps)).toBe(2);
@@ -176,6 +205,13 @@ describe('runCli', () => {
     expect(await runCli(['--config', '/cfg.json'], ENV, { ...w.deps, writeAtomic: () => Promise.reject(new Error('EROFS')) })).toBe(3);
     const arrayState = rig({ files: { ...files, '/st.json': '[1]' } });
     expect(await runCli(['--config', '/cfg.json'], ENV, arrayState.deps)).toBe(0);
+    const poisoned = rig({
+      files: { ...files, '/st.json': '{"__proto__": 1900000000000, "W1|84532|0x2222222222222222222222222222222222222222|page": 9999999999999}' },
+      handler: healthy({ codes: { [A.router]: '0x6000' } }),
+    });
+    expect(await runCli(['--config', '/cfg.json'], ENV, poisoned.deps)).toBe(2);
+    expect(poisoned.posts).toHaveLength(1);
+    expect(poisoned.files.get('/st.json')).not.toContain('__proto__');
   });
 
   it('exits 3 for a missing config, bad JSON, a missing RPC variable and a wrong-chain manifest', async () => {
@@ -277,21 +313,110 @@ describe('runCli', () => {
     await runCli(['--config', '/cfg.json'], ENV, bad.deps);
     expect(bad.out.join('\n')).toMatch(/warn W4 .*monitor|warn W4/);
   });
+
+  it('scrapes real relayer /metrics for W4 loss/budget/denial/breaker reporting without fabricating absent counters', async () => {
+    const base = healthy({});
+    const healthyRpc: ReturnType<typeof healthy> = (m, p) => {
+      if (m === 'eth_getBalance') return '0xde0b6b3a7640000'; // 1 ETH
+      if (m === 'eth_getTransactionCount') return '0x5';
+      return base(m, p);
+    };
+    const relCfg = {
+      chainId: CHAIN,
+      address: A.hot,
+      balanceFloorWei: '1000',
+      maxNonceGap: 2,
+      dailyUnreimbursedCapWei: '100',
+      metricsUrlEnv: 'METRICS_URL',
+      metricsTokenEnv: 'METRICS_TOKEN',
+    };
+    const cfgFiles = { '/cfg.json': CONFIG({ relayer: relCfg }) };
+    const envWithMetrics = { ...ENV, METRICS_URL: 'http://127.0.0.1:9464/metrics', METRICS_TOKEN: 't'.repeat(32) };
+
+    // 1. Live healthy relayer with no reverts yet (relayer_loss_wei_total absent, gauges present) -> exit 0
+    const seenAuth: (string | undefined)[] = [];
+    const liveHealthy = rig({ files: cfgFiles, handler: healthyRpc });
+    const codeHealthy = await runCli(['--config', '/cfg.json'], envWithMetrics, {
+      ...liveHealthy.deps,
+      fetchMetrics: (_u, tok) => {
+        seenAuth.push(tok);
+        return Promise.resolve([
+          '# TYPE relayer_breaker_state gauge',
+          'relayer_breaker_state{chain_id="84532"} 0',
+          '# TYPE relayer_daily_budget_used_wei gauge',
+          'relayer_daily_budget_used_wei{chain_id="84532"} 0',
+          '# TYPE relayer_daily_budget_remaining_wei gauge',
+          'relayer_daily_budget_remaining_wei{chain_id="84532"} 500',
+        ].join('\n'));
+      },
+    });
+    expect(codeHealthy).toBe(0);
+    expect(seenAuth).toEqual(['t'.repeat(32)]);
+    expect(liveHealthy.out.join('\n')).toContain('loss counter absent');
+
+    // 2. Relayer loss reaches cap + loss budget denied -> exit 2 (page) and warn
+    const capHit = rig({ files: cfgFiles, handler: healthyRpc });
+    const codeCap = await runCli(['--config', '/cfg.json'], envWithMetrics, {
+      ...capHit.deps,
+      fetchMetrics: () =>
+        Promise.resolve([
+          'relayer_breaker_state{chain_id="84532"} 0',
+          'relayer_daily_budget_remaining_wei{chain_id="84532"} 100',
+          'relayer_loss_wei_total{chain_id="84532"} 100',
+          'relayer_loss_budget_denied_total{chain_id="84532"} 2',
+        ].join('\n')),
+    });
+    expect(codeCap).toBe(2);
+    expect(capHit.out.join('\n')).toContain('reached daily cap');
+    expect(capHit.out.join('\n')).toContain('loss budget denials observed (2)');
+
+    // 3. Malformed / NaN / negative / oversized / empty metrics fail closed (warn), preserving low-balance page
+    for (const badBody of [
+      'relayer_breaker_state{chain_id="84532"} NaN\n',
+      'relayer_loss_wei_total{chain_id="84532"} -1\nrelayer_breaker_state{chain_id="84532"} 0\n',
+      'relayer_loss_wei_total{chain_id="84532"} 1e+99\nrelayer_breaker_state{chain_id="84532"} 0\n',
+      '# empty',
+    ]) {
+      const lowBal = rig({
+        files: cfgFiles,
+        handler: (m, p) => (m === 'eth_getBalance' ? '0x1' : healthyRpc(m, p)),
+      });
+      const codeBad = await runCli(['--config', '/cfg.json'], envWithMetrics, {
+        ...lowBal.deps,
+        fetchMetrics: () => Promise.resolve(badBody),
+      });
+      expect(codeBad).toBe(2); // low balance page is NOT masked
+      expect(lowBal.out.join('\n')).toContain('relayer metrics unavailable');
+    }
+
+    // 4. Rejects non-loopback http metrics URL or missing/invalid metrics token before probes run
+    expect(await runCli(['--config', '/cfg.json'], { ...envWithMetrics, METRICS_URL: 'http://remote.example/metrics' }, rig({ files: cfgFiles }).deps)).toBe(3);
+    expect(await runCli(['--config', '/cfg.json'], { ...envWithMetrics, METRICS_TOKEN: 'bad\ntoken' }, rig({ files: cfgFiles }).deps)).toBe(3);
+  });
 });
 
 describe('default dependencies (real file system and network)', () => {
-  it('writes atomically with mode 600 and reads back, leaving no temp file', async () => {
+  it('writes atomically with mode 600 using a unique temp path and reads back, ignoring predictable .pid.tmp', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'gp-ops-'));
     const f = join(dir, 'x.prom');
+    const decoy = `${f}.${String(process.pid)}.tmp`;
+    writeFileSync(decoy, 'decoy');
     await defaultDeps.writeAtomic(f, 'one');
     await defaultDeps.writeAtomic(f, 'two');
     expect(await defaultDeps.readText(f)).toBe('two');
-    expect(readdirSync(dir)).toEqual(['x.prom']);
+    expect(readFileSync(decoy, 'utf8')).toBe('decoy');
+    expect(readdirSync(dir).sort()).toEqual(['x.prom', `x.prom.${String(process.pid)}.tmp`].sort());
     expect(readFileSync(f, 'utf8')).toBe('two');
     await expect(defaultDeps.readText(join(dir, 'missing'))).rejects.toThrow();
+
+    const bigManifest = join(dir, 'big.json');
+    writeFileSync(bigManifest, 'x'.repeat(1024 * 1024 + 1));
+    await expect(defaultDeps.readText(bigManifest, 1024 * 1024)).rejects.toMatchObject({ code: 'INVALID_CONFIG' });
+    const bigManifestRig = rig({ files: { '/m/84532.json': 'x'.repeat(1024 * 1024 + 1) } });
+    expect(await runCli(['--config', '/cfg.json'], ENV, bigManifestRig.deps)).toBe(3);
   });
 
-  it('posts JSON without following redirects', async () => {
+  it('posts JSON without following redirects, cancels response body, and fetches metrics with bearer token and byte cap', async () => {
     const seen: string[] = [];
     const srv = createServer((req, res) => {
       let b = '';
@@ -299,7 +424,10 @@ describe('default dependencies (real file system and network)', () => {
       req.on('end', () => {
         seen.push(`${req.headers['content-type'] ?? ''}|${b}`);
         if (req.url === '/redirect') res.writeHead(302, { location: '/ok' }).end();
-        else res.writeHead(req.url === '/fail' ? 500 : 200).end('{}');
+        else if (req.url === '/metrics') {
+          if (req.headers.authorization !== 'Bearer tok123') res.writeHead(401).end();
+          else res.writeHead(200).end('relayer_breaker_state{chain_id="1"} 0\n');
+        } else res.writeHead(req.url === '/fail' ? 500 : 200).end('{}');
       });
     });
     await new Promise<void>((r) => srv.listen(0, '127.0.0.1', r));
@@ -308,13 +436,57 @@ describe('default dependencies (real file system and network)', () => {
     expect(seen[0]).toBe('application/json|{"a":1}');
     expect(await defaultDeps.postJson(`${base}/fail`, '{}')).toBe(false);
     await expect(defaultDeps.postJson(`${base}/redirect`, '{}')).rejects.toThrow();
+    expect(await defaultDeps.fetchMetrics?.(`${base}/metrics`, 'tok123')).toContain('relayer_breaker_state');
+    await expect(defaultDeps.fetchMetrics?.(`${base}/metrics`, 'wrong')).rejects.toMatchObject({ code: 'FETCH_FAILED' });
+
+    const postCancelSpy = vi.fn(() => Promise.resolve());
+    const postMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+      ok: false,
+      status: 500,
+      body: { cancel: postCancelSpy },
+    } as unknown as Response);
+    try {
+      expect(await defaultDeps.postJson('https://hooks.example/x', '{}')).toBe(false);
+      expect(postCancelSpy).toHaveBeenCalledOnce();
+    } finally {
+      postMock.mockRestore();
+    }
+
+    const invalidUtf8 = createServer((_req, res) => {
+      res.writeHead(200).end(Buffer.from([0xff, 0xfe, 0xfd]));
+    });
+    await new Promise<void>((r) => invalidUtf8.listen(0, '127.0.0.1', r));
+    const badBase = `http://127.0.0.1:${String((invalidUtf8.address() as AddressInfo).port)}`;
+    await expect(defaultDeps.fetchMetrics?.(`${badBase}/metrics`)).rejects.toMatchObject({ code: 'FETCH_FAILED' });
+    await new Promise<void>((r) => invalidUtf8.close(() => r()));
     await new Promise<void>((r) => srv.close(() => r()));
   });
 
-  it('refuses a chain the adapters do not know and exposes a wall clock', async () => {
+  it('refuses a chain the adapters do not know, constructs known RPCs, cleans failed writeAtomic, and skips oversized stateFile', async () => {
     await expect(defaultDeps.createRpc(999_999, 'https://rpc.example')).rejects.toThrow();
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ jsonrpc: '2.0', id: 1, result: '0x14a34' }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      }),
+    );
+    try {
+      const knownRpc = await defaultDeps.createRpc(84532, 'https://rpc.example');
+      expect(knownRpc.chainId).toBe(84532);
+    } finally {
+      fetchSpy.mockRestore();
+    }
+    await expect(defaultDeps.writeAtomic('/nonexistent-dir-gp-ops-test/out.prom', 'x')).rejects.toThrow();
     expect(defaultDeps.now()).toBeGreaterThan(1_700_000_000_000);
     defaultDeps.stdout('');
     defaultDeps.stderr('');
+
+    const hugeStateRig = rig({
+      files: {
+        '/cfg.json': CONFIG({ output: { prometheusFile: '/out.prom', stateFile: '/state.json' } }),
+        '/state.json': 'x'.repeat(1024 * 1024 + 50),
+      },
+    });
+    expect(await runCli(['--config', '/cfg.json'], ENV, hugeStateRig.deps)).toBe(0);
   });
 });

@@ -2,6 +2,7 @@ import type { DeploymentManifest, RpcClient } from '@ghostpay/chain-adapters';
 import { keccak256 } from 'viem';
 import { fetchBytes, sha256Hex } from './fetcher.js';
 import type { Finding, MonitorContext, Probe } from './types.js';
+import { hasUnsafeMirrorUrl } from './url.js';
 import { clientsFor, errTag, ethCall, mk, selector, wordToAddress, wordToBigint } from './util.js';
 
 const HEX_CODE = /^0x(?:[0-9a-fA-F]{2})*$/;
@@ -44,7 +45,7 @@ async function checkGetter(
   }
 }
 
-async function checkChain(rpc: RpcClient, m: DeploymentManifest): Promise<Finding[]> {
+async function checkClient(rpc: RpcClient, m: DeploymentManifest): Promise<Finding[]> {
   const jobs: Promise<Finding | null>[] = [
     checkCode(rpc, m, 'router', m.router, m.bytecodeHashes.router),
     checkCode(rpc, m, 'sweepRelayer', m.sweepRelayer, m.bytecodeHashes.sweepRelayer),
@@ -59,7 +60,19 @@ async function checkChain(rpc: RpcClient, m: DeploymentManifest): Promise<Findin
       checkGetter(rpc, m, m.policy.factory, 'FEE_RECIPIENT', m.policy.feeRecipient),
     );
   }
-  const out = (await Promise.all(jobs)).filter((f): f is Finding => f !== null);
+  return (await Promise.all(jobs)).filter((f): f is Finding => f !== null);
+}
+
+async function checkChain(rpcs: readonly RpcClient[], m: DeploymentManifest): Promise<Finding[]> {
+  const perClient = await Promise.all(rpcs.map((rpc) => checkClient(rpc, m)));
+  const out: Finding[] = [];
+  const seen = new Set<string>();
+  for (const f of perClient.flat()) {
+    const key = JSON.stringify([f.severity, f.subject, f.detail]);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(f);
+  }
   return out.length > 0 ? out : [mk('W1', 'info', m.router, 'on-chain code and getters match the manifest', m.chainId)];
 }
 
@@ -69,10 +82,15 @@ async function checkMirrors(ctx: MonitorContext): Promise<Finding[]> {
   if (rel === undefined || copies === undefined) return [];
   const out: Finding[] = [];
   for (const mirror of rel.mirrors) {
+    if (hasUnsafeMirrorUrl(mirror)) {
+      out.push(mk('W1', 'warn', 'monitor', 'mirror URL is invalid or unsafe'));
+      continue;
+    }
     for (const m of ctx.manifests) {
-      const copy = copies[m.chainId];
+      const chainKey = String(m.chainId);
+      const copy = Object.hasOwn(copies, chainKey) ? copies[m.chainId] : undefined;
       if (copy === undefined) continue;
-      const path = `deployments/${String(m.chainId)}.json`;
+      const path = `deployments/${chainKey}.json`;
       try {
         const served = sha256Hex(await fetchBytes(rel, mirror, path));
         if (served !== sha256Hex(copy)) {
@@ -90,22 +108,26 @@ async function checkMirrors(ctx: MonitorContext): Promise<Finding[]> {
 
 /**
  * W1 manifest drift: runtime code keccak, `FEE_RECIPIENT()`, `FEE_BPS()`, `ANNOUNCER()` and the served
- * `deployments/<chainId>.json` against the release manifest.
+ * `deployments/<chainId>.json` against the release manifest across all configured RPC providers.
  *
- * @security Read-only (`eth_getCode`, `eth_call`, GET). A lying single provider can hide drift; run W6
- * and give each chain at least two independent clients. Findings carry only manifest addresses and mirror URLs.
+ * @security Read-only (`eth_getCode`, `eth_call`, GET). Queries every configured client on a chain so a
+ * single lying provider cannot hide drift; still pair with W6. Findings carry only manifest addresses and sanitized mirror URLs.
  */
 export const w1Probe: Probe = {
   id: 'W1',
   async run(ctx) {
     const out: Finding[] = [];
     for (const m of ctx.manifests) {
-      const [rpc] = clientsFor(ctx.rpcs, m.chainId);
-      if (rpc === undefined) {
+      if (!Number.isSafeInteger(m.chainId) || m.chainId < 1) {
+        out.push(mk('W1', 'warn', 'monitor', 'manifest has invalid chainId'));
+        continue;
+      }
+      const cs = clientsFor(ctx.rpcs, m.chainId);
+      if (cs.length === 0) {
         out.push(mk('W1', 'warn', m.router, 'no RPC client configured for this chain', m.chainId));
         continue;
       }
-      out.push(...(await checkChain(rpc, m)));
+      out.push(...(await checkChain(cs, m)));
     }
     out.push(...(await checkMirrors(ctx)));
     return out;

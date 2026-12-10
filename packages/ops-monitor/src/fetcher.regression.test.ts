@@ -51,7 +51,12 @@ describe('release asset URL joining', () => {
 });
 
 describe('default release fetch streaming byte cap', () => {
-  function installStream(chunks: readonly Uint8Array[], contentLength?: string, onCancel?: () => void): { mockRestore(): void } {
+  function installStream(
+    chunks: readonly Uint8Array[],
+    contentLength?: string,
+    onCancel?: () => void,
+    resMeta: { readonly status?: number; readonly ok?: boolean } = {},
+  ): { mockRestore(): void } {
     let index = 0;
     const arrayBuffer = vi.fn(() => Promise.resolve(new ArrayBuffer(0)));
     const body = new ReadableStream<Uint8Array>({
@@ -66,7 +71,7 @@ describe('default release fetch streaming byte cap', () => {
       cancel() { onCancel?.(); },
     }, { highWaterMark: 0 });
     const headers = new Headers(contentLength === undefined ? undefined : { 'content-length': contentLength });
-    const response = { ok: true, status: 200, headers, body, arrayBuffer } as unknown as Response;
+    const response = { ok: resMeta.ok ?? true, status: resMeta.status ?? 200, headers, body, arrayBuffer } as unknown as Response;
     const mock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(response);
     return mock;
   }
@@ -142,4 +147,67 @@ describe('default release fetch streaming byte cap', () => {
       mock.mockRestore();
     }
   });
+
+  it('rejects NaN, Infinity, negative, or fractional maxBytes instead of disabling the byte cap', async () => {
+    for (const badMax of [Number.NaN, Number.POSITIVE_INFINITY, -1, 1.5]) {
+      await expect(defaultFetch('https://mirror.example/asset', badMax)).rejects.toMatchObject({ code: 'INVALID_CONFIG' });
+      await expect(
+        fetchBytes({ mirrors: [], sha256sums: '', files: [], maxBytes: badMax }, 'https://mirror.example', 'a.js'),
+      ).rejects.toMatchObject({ code: 'INVALID_CONFIG' });
+    }
+  });
+
+  it('rejects credentialed or non-https remote URLs in defaultFetch', async () => {
+    for (const badUrl of ['https://user:secret@mirror.example/a', 'file:///etc/passwd', 'http://remote.example/a']) {
+      await expect(defaultFetch(badUrl)).rejects.toMatchObject({ code: 'INVALID_CONFIG' });
+    }
+  });
+
+  it('handles null body and ignores undefined stream chunks cleanly', async () => {
+    const nullMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 200 }));
+    try {
+      const r = await defaultFetch('https://mirror.example/empty', 1024);
+      expect((await r.arrayBuffer()).byteLength).toBe(0);
+    } finally {
+      nullMock.mockRestore();
+    }
+
+    let step = 0;
+    const reader = {
+      read: () => {
+        step += 1;
+        if (step === 1) return Promise.resolve({ done: false, value: undefined });
+        if (step === 2) return Promise.resolve({ done: false, value: new Uint8Array([1, 2]) });
+        return Promise.resolve({ done: true, value: undefined });
+      },
+      cancel: () => Promise.resolve(),
+      releaseLock: () => undefined,
+    };
+    const fakeRes = {
+      ok: true,
+      status: 200,
+      headers: new Headers(),
+      body: { getReader: () => reader },
+    } as unknown as Response;
+    const streamMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(fakeRes);
+    try {
+      const r = await defaultFetch('https://mirror.example/chunks', 1024);
+      expect(new Uint8Array(await r.arrayBuffer())).toEqual(new Uint8Array([1, 2]));
+    } finally {
+      streamMock.mockRestore();
+    }
+  });
+
+  it('cancels response body on non-ok HTTP status in defaultFetch', async () => {
+    const canceled = vi.fn();
+    const mock = installStream([new Uint8Array(2)], undefined, canceled, { status: 404, ok: false });
+    try {
+      const r = await defaultFetch('https://mirror.example/missing', 1024);
+      expect(r.ok).toBe(false);
+      expect(canceled).toHaveBeenCalledOnce();
+    } finally {
+      mock.mockRestore();
+    }
+  });
 });
+
