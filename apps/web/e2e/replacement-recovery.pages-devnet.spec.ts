@@ -19,7 +19,7 @@ const scenarios = [
 ] as const;
 
 for (const { name, account, paysInvoice } of scenarios) {
-  test(`wallet history verifies a same-nonce ${name} after a payer browser restart`, async ({ browser, baseURL, launchOptions }) => {
+  test(`wallet history verifies a same-nonce ${name} after a payer browser restart`, async ({ playwright, baseURL, launchOptions }) => {
     if (baseURL === undefined || !baseURL.endsWith(PAGES_BASE)) throw new Error('Expected the built /GhostPay/ Pages site.');
     const devnet = loadDevnet();
     const anvil = new Anvil(devnet.rpcUrl);
@@ -29,9 +29,9 @@ for (const { name, account, paysInvoice } of scenarios) {
     const payerProfile = mkdtempSync(join(tmpdir(), 'ghostpay-payer-replacement-'));
     const initialWallet = new PagesWallet(anvil, account);
     const recoveredWallet = new PagesWallet(anvil, account);
-    let sellerContext: BrowserContext | undefined;
     let payerContext: BrowserContext | undefined;
     let replacementHash: Hex | undefined;
+    const description = `Pages replacement recovery: ${name}`;
 
     // The expiry case in the other Pages spec advances this shared local chain. Start each browser
     // from the current chain time so the real router can evaluate the invoice and payment deadlines.
@@ -40,19 +40,36 @@ for (const { name, account, paysInvoice } of scenarios) {
       await context.clock.install({ time: new Date(Math.max(Date.now(), Number(BigInt(block.timestamp)) * 1000)) });
       await network.install(context);
     };
-    const launchPayer = (): Promise<BrowserContext> => browser.browserType().launchPersistentContext(payerProfile, {
+    const launchPayer = (): Promise<BrowserContext> => playwright.chromium.launchPersistentContext(payerProfile, {
       ...launchOptions, headless: true, baseURL, serviceWorkers: 'block',
     });
+    const createInvoice = async (): Promise<string> => {
+      const sellerBrowser = await playwright.chromium.launch({ ...launchOptions, headless: true });
+      try {
+        const context = await sellerBrowser.newContext({ baseURL, serviceWorkers: 'block' });
+        await installNetworkAndClock(context);
+        const seller = await context.newPage();
+        await openSite(seller);
+        await generateKeys(seller);
+        return await createPagesInvoice(seller, baseURL, { description });
+      } finally {
+        await sellerBrowser.close();
+      }
+    };
+    const restoreChain = async (): Promise<void> => {
+      try {
+        // An unsuccessful assertion can leave a transaction waiting to mine.
+        const hashes = [...initialWallet.hashes, ...recoveredWallet.hashes];
+        if (replacementHash !== undefined) hashes.push(replacementHash);
+        for (const hash of hashes) await anvil.call('anvil_dropTransaction', [hash]);
+      } finally {
+        const reverted = await anvil.call<boolean>('evm_revert', [initialChain]).finally(() => anvil.automine(wasAutomining));
+        expect(reverted).toBe(true);
+      }
+    };
 
     try {
-      sellerContext = await browser.newContext({ baseURL, serviceWorkers: 'block' });
-      await installNetworkAndClock(sellerContext);
-      const seller = await sellerContext.newPage();
-      await openSite(seller);
-      await generateKeys(seller);
-      const description = `Pages replacement recovery: ${name}`;
-      const invoice = await createPagesInvoice(seller, baseURL, { description });
-
+      const invoice = await createInvoice();
       payerContext = await launchPayer();
       await installNetworkAndClock(payerContext);
       const payer = await payerContext.newPage();
@@ -134,10 +151,15 @@ for (const { name, account, paysInvoice } of scenarios) {
       const row = history.getByRole('listitem').filter({ hasText: originalHash });
       await expect(row).toBeVisible();
       await expect(row).not.toContainText(replacementHash);
+      const connectionReads = network.calls.slice(recoveryReadsStart);
+      expect(connectionReads.filter(({ method }) =>
+        method === 'eth_getTransactionByHash' || method === 'eth_getTransactionReceipt')).toEqual([]);
 
       await row.getByRole('button', { name: 'Check status on my RPC' }).click();
       const status = row.getByRole('status');
-      await expect(status).toContainText('the account has already used its nonce');
+      await expect(status).toHaveText(/^(?:This transaction is not visible, but the account has already used its nonce|Outcome unknown\.)/);
+      await expect(status).not.toContainText(/confirmed execution|included in a canonical block/i);
+      await expect.poll(() => walletJournal(recovered)).toMatchObject([originalAttempt]);
       await row.getByText('Link a replacement transaction', { exact: true }).click();
       await row.getByLabel('Replacement transaction hash').fill(replacementHash);
       await row.getByRole('button', { name: 'Verify and link' }).click();
@@ -150,7 +172,7 @@ for (const { name, account, paysInvoice } of scenarios) {
       const linkedAttempt = { ...originalAttempt, replacements: [replacementHash] };
       await expect.poll(() => walletJournal(recovered)).toMatchObject([linkedAttempt]);
 
-      // Recovery reads only the connected payer's nonce and the supplied transaction evidence.
+      // The manual check and link must limit transaction and nonce lookups to this evidence.
       const recoveryReads = network.calls.slice(recoveryReadsStart);
       const txReads = recoveryReads.filter(({ method }) => method === 'eth_getTransactionByHash' || method === 'eth_getTransactionReceipt');
       expect(new Set(txReads.map(({ params }) => params[0]))).toEqual(new Set([originalHash, replacementHash]));
@@ -166,29 +188,20 @@ for (const { name, account, paysInvoice } of scenarios) {
       await expect(recovered.getByText('A previous wallet attempt for this action already exists in this browser profile.', { exact: false })).toBeVisible();
       expect(initialWallet.sends).toHaveLength(1);
       expect(recoveredWallet.requests).not.toContain('eth_sendTransaction');
-      expect(network.sentRaw).toHaveLength(0);
+      expect(network.methods).not.toContain('eth_sendTransaction');
+      expect(network.methods).not.toContain('eth_sendRawTransaction');
       await expect.poll(() => walletJournal(recovered)).toMatchObject([linkedAttempt]);
       expect(await anvil.nonce(account)).toBe(nonce + 1);
+      const pendingNonce = await anvil.call<Hex>('eth_getTransactionCount', [account, 'pending']);
+      expect(BigInt(pendingNonce)).toBe(BigInt(nonce + 1));
       expect(await anvil.balance(payment.stealth)).toBe(received);
       expect(await anvil.balance(devnet.feeRecipient)).toBe(feeBefore + feePaid);
       network.expectClean();
     } finally {
       try {
-        await Promise.all([payerContext?.close(), sellerContext?.close()]);
+        await payerContext?.close();
       } finally {
-        try {
-          try {
-            // An unsuccessful assertion can leave a transaction waiting to mine.
-            const hashes = [...initialWallet.hashes, ...recoveredWallet.hashes];
-            if (replacementHash !== undefined) hashes.push(replacementHash);
-            for (const hash of hashes) await anvil.call('anvil_dropTransaction', [hash]);
-          } finally {
-            expect(await anvil.call('evm_revert', [initialChain])).toBe(true);
-          }
-        } finally {
-          try { await anvil.automine(wasAutomining); }
-          finally { rmSync(payerProfile, { recursive: true, force: true }); }
-        }
+        await restoreChain().finally(() => rmSync(payerProfile, { recursive: true, force: true }));
       }
     }
   });
