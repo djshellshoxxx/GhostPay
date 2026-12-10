@@ -44,6 +44,22 @@ jobs:
         run: node ../../node_modules/vitest/vitest.mjs run --maxWorkers=1 src/future/p13/settlement/evidence.test.ts
       - name: Exercise settlement receipts in installed Google Chrome
         run: node docs/agent-results/p13-cv/tools/browser-qa/run.mjs --browser chrome --output "${{ runner.temp }}/p13-chrome.json"
+      - name: Verify receipt provenance before upload
+        shell: bash
+        env:
+          EXPECTED_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          node --input-type=module - <<'JS'
+          import assert from 'node:assert/strict';
+          import { readFileSync } from 'node:fs';
+          import { join } from 'node:path';
+          const receipt = JSON.parse(readFileSync(join(process.env.RUNNER_TEMP, 'p13-chrome.json'), 'utf8'));
+          assert.equal(receipt.provenance.commit, process.env.EXPECTED_REVISION);
+          assert.equal(receipt.provenance.dirty, false);
+          assert.equal(receipt.platform, process.platform);
+          assert.equal(receipt.target, 'chrome');
+          assert.match(receipt.provenance.bundleSha256, /^[0-9a-f]{64}$/);
+          JS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: p13-chrome-${{ matrix.os }}
