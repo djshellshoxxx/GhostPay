@@ -27,6 +27,13 @@ const CRC_TABLE: Uint32Array = (() => {
   return t;
 })();
 
+/** CRC-32 over file bytes, using the same IEEE polynomial as a multipart frame. */
+export function crc32Bytes(bytes: Uint8Array): number {
+  let crc = 0xffffffff;
+  for (const byte of bytes) crc = CRC_TABLE[(crc ^ byte) & 255]! ^ (crc >>> 8);
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
 /** CRC-32 (IEEE) over the ASCII characters of `s`. Detects scan corruption; it is NOT authentication. */
 export function crc32Ascii(s: string): number {
   if (typeof s !== 'string') throw new QrExchangeError('BAD_INPUT');

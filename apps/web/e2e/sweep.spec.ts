@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { keccak256 } from 'viem';
-import { generateKeys } from './helpers';
+import { acknowledgeBackupWaiver, generateKeys } from './helpers';
 import { auditAccessibility, retainAccessibilityAudit } from './accessibility-audit';
 import { DESTINATION, installSweepNetwork, readSweepJournal, SWEEP_RPC } from './sweep-network';
 
@@ -109,6 +109,7 @@ for (const outcome of ['success', 'unknown'] as const) {
     await nav(page).getByRole('button', { name: 'Seller keys' }).click();
     await keys(page).getByLabel('Vault passphrase', { exact: true }).fill(PASS);
     await keys(page).getByRole('button', { name: 'Unlock saved vault' }).click();
+    await acknowledgeBackupWaiver(page);
     await slowExpect(keys(page).locator('code', { hasText: meta })).toBeVisible();
     await nav(page).getByRole('button', { name: 'Sweep', exact: true }).click();
     await expect(page.getByText('Choose a payment to sweep from Scan and receive.', { exact: true })).toBeVisible();

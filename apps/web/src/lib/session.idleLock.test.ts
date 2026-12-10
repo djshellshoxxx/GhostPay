@@ -164,7 +164,7 @@ describe('idle lock revokes session authority before retaining or disposing keys
     expect(session.isSessionSuspended()).toBe(true);
   });
 
-  it('revokes operations while a vault recoverability read is still pending', async () => {
+  it('revokes authority immediately and retains the keys after the local vault read completes', async () => {
     const stored = deferred<string | undefined>();
     const record = 'opaque encrypted vault test record';
     const store: KeyVaultStore = {
@@ -185,7 +185,8 @@ describe('idle lock revokes session authority before retaining or disposing keys
     } finally {
       await act(async () => { stored.resolve(record); await stored.promise; });
     }
-    expect(session.hasSession()).toBe(false);
+    expect(session.hasSession()).toBe(true);
+    expect(session.isSessionSuspended()).toBe(true);
   });
 
   it('retains and protects a vault-only copy when storage fails, without calling it an unverified download', async () => {
@@ -201,8 +202,8 @@ describe('idle lock revokes session authority before retaining or disposing keys
     await expire();
     expect(session.hasSession()).toBe(true);
     expect(session.isSessionSuspended()).toBe(true);
-    expect(session.getSessionBackup()?.verified).toBe(true);
-    expect(document.querySelector('[role="status"][aria-live]')?.textContent).toMatch(/recoverable copy could not be confirmed/i);
+    expect(session.getSessionBackup()?.verified).toBe(false);
+    expect(document.querySelector('[role="status"][aria-live]')?.textContent).toMatch(/no backup yet/i);
     const leaving = new Event('beforeunload', { cancelable: true });
     window.dispatchEvent(leaving);
     expect(leaving.defaultPrevented).toBe(true);
@@ -303,7 +304,7 @@ describe('idle lock revokes session authority before retaining or disposing keys
     await expire();
     expect(() => session.captureSessionGuard()).toThrow(/locked after inactivity/);
     await saveEncryptedVault(PASS, COST, store);
-    expect(session.getSessionBackup()).toMatchObject({ verified: true, vaultStepUp: true });
+    expect(session.getSessionBackup()).toMatchObject({ verified: false, vaultStepUp: true });
     expect(session.isSessionSuspended()).toBe(true);
     await expect(authorizeEncryptedVault(PASS, store)).rejects.toThrow(/locked after inactivity/);
     await expect(unlockEncryptedVault(PASS, store)).resolves.toEqual(publicKeys);

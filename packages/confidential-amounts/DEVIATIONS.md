@@ -466,3 +466,5 @@ Spec: `docs/future/modules/P13-confidential-amounts/SPEC.md`; record: `.../IMPLE
   (`residual.audit-FZ-01.test.ts`). (4) Only states with a possible effect may record a transaction hash: `update`
   refuses with `P13_TRANSITION`, and `importBackup` counts such an entry as a conflict and never claims it (SB-01).
   Stored records of the old shape still load.
+
+- **P13-57 Payer delivery requires a pinned input attestation.** Revision 4 of the dormant settlement verifier reports `unknown/unverified-source` when the payer’s input signer pins are missing. Fetching more confirmations or retrying decryption cannot supply the missing trust data. Reorganized receipts still yield `reorged` so the registry can return a bound entry to submitted. Definitive payment failures retain their reason. The seller’s receipt checks and the settlement activation gate retain their existing behavior.

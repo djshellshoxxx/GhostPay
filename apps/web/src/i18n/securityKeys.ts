@@ -1874,6 +1874,8 @@ export const SECURITY_KEY_GROUPS = {
     'create.registration.ok',
     'create.registration.error',
     'create.qr.caption',
+    'create.qr.onionImport',
+    'create.qr.fragmentCaption',
     'create.buffer.label',
     'create.buffer.off',
     'create.buffer.declined',

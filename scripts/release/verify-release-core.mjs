@@ -1634,6 +1634,26 @@ function removeScopedTempDir(dir) {
   activeTempDirs.delete(dir);
 }
 
+// GnuPG 2.4 can finish merging a public certificate, then fail while
+// checking whether its secret key is available. Replay the *same snapshot*
+// through the ordinary importer so revocation and expiry updates still merge.
+// Verification requires a successful import even on this recovery path.
+function importPinnedPgpKeys(pubFile, env) {
+  const args = ['--batch', '--quiet', '--no-autostart', '--import', pubFile];
+  const options = { env: { ...env, LC_ALL: 'C' }, encoding: 'utf8', stdio: ['ignore', 'ignore', 'pipe'] };
+  try {
+    execFileSync('gpg', args, options);
+  } catch (error) {
+    const diagnostics = (error.stderr ?? '').trim().split(/\r?\n/);
+    const denied = /^gpg: can't connect to the gpg-agent: (?:Operation not permitted|Permission denied)$/;
+    if (error.status !== 2 || !diagnostics.some(line => denied.test(line)) ||
+        !diagnostics.every(line => denied.test(line) || line === 'gpg: no gpg-agent running in this session')) {
+      throw error;
+    }
+    execFileSync('gpg', args, options);
+  }
+}
+
 /**
  * Verify a detached SSH or PGP signature over payloadBytes against an external trust root.
  */
@@ -1791,7 +1811,7 @@ export function verifyDetachedSignature({
     writeFileSync(sigFile, sigSnap.bytes, { mode: 0o600 });
     writeFileSync(dataFile, payloadBytes, { mode: 0o600 });
 
-    execFileSync('gpg', ['--batch', '--quiet', '--no-autostart', '--import', pubFile], { env: gEnv, stdio: ['ignore', 'ignore', 'pipe'] });
+    importPinnedPgpKeys(pubFile, gEnv);
     const colons = execFileSync('gpg', ['--batch', '--no-autostart', '--with-colons', '--fingerprint'], { env: gEnv, encoding: 'utf8' });
     const pinned = [];
     let expectFpr = false;
@@ -1809,6 +1829,7 @@ export function verifyDetachedSignature({
       stdio: ['pipe', 'ignore', 'pipe'],
     });
     let statusOut;
+    let verifyFailed = false;
     try {
       statusOut = execFileSync('gpg', ['--batch', '--no-autostart', '--status-fd', '1', '--verify', sigFile, dataFile], {
         env: gEnv,
@@ -1816,14 +1837,17 @@ export function verifyDetachedSignature({
         stdio: ['ignore', 'pipe', 'pipe'],
       });
     } catch (e) {
-      const combined = `${e.stdout || ''}\n${e.stderr || ''}`;
-      if (/^\[GNUPG:\]\s*(?:EXPKEYSIG|REVKEYSIG)/m.test(combined)) {
-        return { ok: false, format: 'pgp', principal: null, fingerprint: null, revoked: /REVKEYSIG/m.test(combined), error: 'PGP signature uses expired or revoked key' };
-      }
-      return { ok: false, format: 'pgp', principal: null, fingerprint: null, error: 'PGP detached signature verification failed' };
+      statusOut = e.stdout ?? '';
+      verifyFailed = true;
     }
-    if (/^\[GNUPG:\]\s*(?:BADSIG|ERRSIG|EXPSIG|EXPKEYSIG|REVKEYSIG)/m.test(statusOut)) {
-      return { ok: false, format: 'pgp', principal: null, fingerprint: null, error: 'PGP signature is bad, expired, or revoked' };
+    // GnuPG can report REVKEYSIG or EXPKEYSIG alongside VALIDSIG and exit 0.
+    const revoked = /^\[GNUPG:\] REVKEYSIG\b/m.test(statusOut);
+    if (revoked || /^\[GNUPG:\] (?:EXPSIG|EXPKEYSIG)\b/m.test(statusOut)) {
+      return { ok: false, format: 'pgp', principal: null, fingerprint: null, revoked,
+        error: revoked ? 'PGP signing key is revoked' : 'PGP signature or signing key has expired' };
+    }
+    if (verifyFailed || /^\[GNUPG:\] (?:BADSIG|ERRSIG)\b/m.test(statusOut)) {
+      return { ok: false, format: 'pgp', principal: null, fingerprint: null, error: 'PGP detached signature verification failed' };
     }
     if (!/^\[GNUPG:\]\s*GOODSIG\b/m.test(statusOut)) {
       return { ok: false, format: 'pgp', principal: null, fingerprint: null, error: 'no GOODSIG status from gpg' };
