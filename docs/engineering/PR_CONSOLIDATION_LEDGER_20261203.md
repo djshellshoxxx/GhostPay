@@ -246,3 +246,5 @@ owner/scope decision; the stealth-export e2e case "wipe keys while the master KD
 
 Main bug fixed by #836: `createWindowedScanClient` allocated its window list without a bound (out of memory on a
 `MAX_SAFE_INTEGER` range) and could not be cancelled. Other bugs found on main: [BUG_HUNT_20261203.md](BUG_HUNT_20261203.md).
+
+See also the [2026-12-10 classification](PR_CONSOLIDATION_20261210.md) (Team B C1 evidence, 241 open PRs).
