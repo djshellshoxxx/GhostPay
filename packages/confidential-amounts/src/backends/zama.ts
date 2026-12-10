@@ -23,6 +23,7 @@ import {
   type CtManifest,
 } from '../manifest.js';
 import { assertHandle } from '../metadata.js';
+import { assertDecryptionProof, assertInputEvidence, assertSdkHandle, assertUint64 } from './zama-artifacts.js';
 import type { ConfidentialBackend, CtBackendInfo, CtEncryptedInput, CtPayParams, CtTx, StealthSigner } from '../types.js';
 
 const ID = 'ct1-zama';
@@ -60,13 +61,40 @@ export interface ZamaSession {
   close(): void;
 }
 
+/**
+ * What a session is for. Only `encrypt` needs the FHE public key and CRS; a `decrypt` session (user decryption, unwrap
+ * finalisation) never receives them and refuses to encrypt.
+ */
+export type ZamaSessionPurpose = 'encrypt' | 'decrypt';
+
+/** Options of {@link ZamaSdkPort.open}. */
+export interface ZamaOpenOptions {
+  readonly chainId: number;
+  /** Signer key of user-decrypt permits, already unsealed by the caller. */
+  readonly stealthKey?: Hex;
+  /**
+   * Alternative to `stealthKey`, only for a port with {@link ZamaSdkPort.opensWithSigner}: the port calls
+   * `signer.withKey` itself, once the session may run, and keeps the key inside that callback until the session closes.
+   */
+  readonly signer?: StealthSigner;
+  readonly fence?: () => void;
+  readonly purpose?: ZamaSessionPurpose;
+}
+
 /** Opens {@link ZamaSession}s. The default implementation wraps `@zama-fhe/sdk`; tests inject fakes. */
 export interface ZamaSdkPort {
   /**
    * Opens a session. `stealthKey` (if given) is the signer of user-decrypt permits. `fence` (if given) is called before
    * every JSON-RPC request and every signature the SDK makes, and throws to stop the step (P13-07 lease checks).
+   * `purpose` absent (or anything but `decrypt`) means an encrypting session: fail closed, it needs the pinned key.
    */
-  open(o: { chainId: number; stealthKey?: Hex; fence?: () => void }): Promise<ZamaSession>;
+  open(o: ZamaOpenOptions): Promise<ZamaSession>;
+  /**
+   * `true` when `open` accepts {@link ZamaOpenOptions.signer} and unseals the key itself, only once it may run the
+   * session (for example after a session-authority lease is granted). `ZamaBackend` then passes the signer instead of
+   * an unsealed key. Ports without it never receive `signer`.
+   */
+  readonly opensWithSigner?: boolean;
   /**
    * Optional check of a non-zero ciphertext handle (chain, type, version) before the stealth key is unsealed or a
    * session is opened. Throws to refuse the handle.
@@ -81,7 +109,7 @@ export interface ZamaSdkPort {
  */
 async function withSession<T>(
   port: ZamaSdkPort,
-  o: { chainId: number; stealthKey?: Hex },
+  o: { chainId: number; stealthKey?: Hex; signer?: StealthSigner; purpose?: ZamaSessionPurpose },
   fn: (s: ZamaSession) => Promise<T>,
   code: CtErrorCode,
   message: string,
@@ -137,7 +165,13 @@ export class ZamaBackend implements ConfidentialBackend {
     return manifestForChain(chainId, this.#manifest);
   }
 
-  /** @inheritdoc @throws {CtError} also `MANIFEST_MISMATCH` unless `contract` is the pinned router or a pinned token. */
+  /**
+   * @inheritdoc
+   * @throws {CtError} also `MANIFEST_MISMATCH` unless `contract` is the pinned router or a pinned token, and
+   * `RESPONSE_INVALID` unless the session returned structurally valid CT-1 evidence for `chainId`
+   * (`assertInputEvidence`: one euint64 input handle of this chain, extraData `0x00`, low-s signatures). Cleartext-runtime
+   * proofs, which carry the plaintext amount, are refused here, so they never reach `payConfidential` calldata.
+   */
   public async encryptAmount(p: { chainId: number; contract: Address; user: Address; amount: bigint }): Promise<CtEncryptedInput> {
     const { chainId, contract, user, amount } = p;
     const entry = this.#entry(chainId);
@@ -148,7 +182,7 @@ export class ZamaBackend implements ConfidentialBackend {
     return withSession(
       this.#port,
       { chainId },
-      (s) => s.encrypt({ contractAddress, userAddress, value: amount }),
+      async (s) => assertInputEvidence(await s.encrypt({ contractAddress, userAddress, value: amount }), chainId),
       'BACKEND_UNAVAILABLE',
       'client-side encryption failed',
     );
@@ -180,7 +214,11 @@ export class ZamaBackend implements ConfidentialBackend {
     return tx;
   }
 
-  /** @inheritdoc */
+  /**
+   * @inheritdoc A non-zero handle must be a euint64 handle of `chainId` (version 0) before the key is unsealed or a
+   * session opens (`INVALID_INPUT`); a returned value outside `[0, 2^64 - 1]` is `RESPONSE_INVALID`. On a port with
+   * `opensWithSigner` the key is unsealed by the port, after it may run the session (lease granted).
+   */
   public async userDecrypt(p: { chainId: number; contract: Address; handle: Hex; signer: StealthSigner }): Promise<bigint> {
     const { chainId, contract, handle, signer } = p;
     assertCtChain(chainId, ID);
@@ -188,16 +226,19 @@ export class ZamaBackend implements ConfidentialBackend {
     const contractAddress = parseAddress(contract, 'contract');
     parseAddress(signer.address, 'signer');
     if (BigInt(handle) === 0n) return 0n;
+    assertSdkHandle(handle, { chainId, kind: 'any', code: 'INVALID_INPUT' });
     this.#port.checkHandle?.(handle);
-    return signer.withKey((key) =>
+    const run = (key: { stealthKey: Hex } | { signer: StealthSigner }): Promise<bigint> =>
       withSession(
         this.#port,
-        { chainId, stealthKey: key },
-        (s) => s.decryptValue({ handle, contractAddress }),
+        { chainId, ...key, purpose: 'decrypt' },
+        async (s) => assertUint64(await s.decryptValue({ handle, contractAddress })),
         'DECRYPT_FAILED',
         'user decryption failed',
-      ),
-    );
+      );
+    // A port that gates sessions (GuardedZamaPort) unseals the key itself, only after its lease is granted (SA-04).
+    if (this.#port.opensWithSigner === true) return run({ signer });
+    return signer.withKey((stealthKey) => run({ stealthKey }));
   }
 
   /** @inheritdoc The token must be pinned. */
@@ -218,20 +259,28 @@ export class ZamaBackend implements ConfidentialBackend {
     return tx;
   }
 
-  /** @inheritdoc Validates the request id and the pinned token before opening a relayer session. */
+  /**
+   * @inheritdoc Validates the request id (a computed euint64 handle of `chainId`, `INVALID_INPUT`) and the pinned token
+   * before opening a relayer session, then the returned evidence before encoding: the KMS decryption proof structure
+   * (`assertDecryptionProof`) and the cleartext range, both `RESPONSE_INVALID`.
+   */
   public async finalizeUnwrap(p: { chainId: number; token: Address; requestId: Hex }): Promise<CtTx> {
     const { chainId, token: tokenInput, requestId } = p;
     const entry = this.#entry(chainId);
     assertHandle(requestId, 'requestId');
+    assertSdkHandle(requestId, { chainId, kind: 'computed', code: 'INVALID_INPUT' });
     const token = parseNonZeroAddress(tokenInput, 'token');
     assertManifestToken(entry, token);
     this.#port.checkHandle?.(requestId);
     return withSession(
       this.#port,
-      { chainId },
+      { chainId, purpose: 'decrypt' },
       async (s) => {
-        const { cleartext, decryptionProof } = await s.decryptPublic(requestId);
-        return encodeFinalizeUnwrap({ token, requestId, cleartext, decryptionProof });
+        const out: unknown = await s.decryptPublic(requestId);
+        if (typeof out !== 'object' || out === null) throw new CtError('RESPONSE_INVALID', 'public decryption returned no evidence');
+        const { cleartext, decryptionProof } = out as { cleartext?: unknown; decryptionProof?: unknown };
+        assertDecryptionProof(decryptionProof);
+        return encodeFinalizeUnwrap({ token, requestId, cleartext: assertUint64(cleartext), decryptionProof });
       },
       'PROOF_UNAVAILABLE',
       'public decryption proof unavailable',

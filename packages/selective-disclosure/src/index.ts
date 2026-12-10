@@ -7,11 +7,22 @@ export { createVerifier } from './verify.js';
 export { parseEnvelope, serializeEnvelope } from './envelope.js';
 export { MemoryReplayStore, replayKey } from './replay.js';
 export { stealthReceiptStatement, createStealthReceipt, computeFactsDigest } from './statements/stealthReceipt.js';
-export { proveDleq, verifyDleq } from './dleq.js';
+export { verifyDleq } from './dleq.js';
+export {
+  EphemeralTestReceiptIssuanceRegistry,
+  normalizeStealthAddress,
+  reserveStealthKeyExport,
+  type ExportMark,
+  type IssueMark,
+  type ReceiptIssuanceRegistry,
+} from './exportGuard.js';
+export { DurableReceiptIssuanceRegistry, type AtomicRecordStore } from './durableRegistry.js';
+export { DurableReplayStore, DURABLE_REPLAY_KEY_PREFIX } from './durableReplay.js';
 export {
   invoiceFieldsStatement,
   invoiceFieldLeaves,
   createInvoiceFieldAttestation,
   presentInvoiceFields,
+  checkInvoiceCommitment,
 } from './statements/invoiceFields.js';
 export { keyPossessionStatement, createKeyPossession } from './statements/keyPossession.js';

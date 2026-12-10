@@ -16,7 +16,7 @@
 | `chain-solana` | Dual-key ed25519 stealth address derive/scan/spend for Solana (testnet proof of concept). | - | cli | - |
 | `chain-tron` | Tron address codec, secp256k1 stealth (ERC-5564 scheme 1 maths) and TRC-20 transfer builders (testnet proof of concept). | core-crypto | cli | - |
 | `cli` | GhostPay command line: invoices, webhooks, schedules, splits, batch payouts, exports, sandbox, doctor. Offline by default. | btc-silent-payments, chain-adapters, chain-solana, chain-tron, core-crypto, i18n, invoice-schema, merchant-billing, merchant-hooks, merchant-ledger, merchant-multisig, qr-exchange, sandbox, ux-vault | - | test:compiled |
-| `confidential-amounts` | GhostPay confidential-amount backends: ConfidentialBackend interface, pinned testnet manifest, CT-M cleartext test double, CT-1 Zama fhEVM adapter, metadata codec, decrypt scheduler. Testnet only (31337, 11155111). | invoice-schema | - | test:browser, qualify:tfhe-local, qualify:browser-artifacts |
+| `confidential-amounts` | GhostPay confidential-amount backends: ConfidentialBackend interface, pinned testnet manifest, CT-M cleartext test double, CT-1 Zama fhEVM adapter, metadata codec, decrypt scheduler. Testnet only (31337, 11155111). | invoice-schema | - | test:browser, qualify:tfhe-local, qualify:tfhe-verify, qualify:tfhe-reconcile, qualify:tfhe-fuzz, qualify:tfhe-stress, qualify:browser-artifacts, qualify:fuzz, qualify:mutation |
 | `confidential-contracts` | GhostPay CT-1 proof of concept: confidential checkout router for ERC-7984 tokens on the Zama fhEVM. Testnet only (31337, 11155111). Hardhat + fhEVM mock; not Foundry (see DEVIATIONS.md). | - | - | compile, test:quick, lint:sol, abi |
 | `core-crypto` | ERC-5564 scheme-1 stealth address engine for GhostPay (ADR-0001). | - | apps/web, chain-adapters, chain-tron, cli, hops, hygiene, metadata-hardening, policy-scheme, pool-sdk, qr-exchange, selective-disclosure, tron-adapter, ux-vault | - |
 | `donation` | Optional, itemised developer donation: rate validation, amount computation, review view-model, post-payment transfer builders. | - | - | - |
@@ -40,10 +40,10 @@
 | `pir-two-server` | Two-server XOR PIR for private log-page retrieval (testnet PoC). | - | scan-source | - |
 | `plugin-api` | GhostPay plugin/extension API for privacy options: manifest validation, capability-scoped sandbox, deny-by-default permissions, deterministic registry. | - | - | - |
 | `policy-scheme` | GhostPay scheme 0x47500002 (policy-guarded stealth account): derivation, limits tree, CREATE2 prediction, scanner, EIP-712 and calldata (experimental, ADR-0014). | core-crypto | apps/web | gen-abi, gen-vectors |
-| `pool-circuits` | circom 2.2.3 + snarkjs Groth16 circuits for the GhostPay testnet shielded pool (withdraw, ragequit). INSECURE DEV CEREMONY. GPL-3.0 toolchain isolated here (OWNER DECISION on repo licence). | - | - | build:circuits, check:verifiers, gen:vectors |
-| `pool-prover` | Local Groth16 prover wrapper (snarkjs) for the GhostPay testnet shielded pool. GPL-3.0 isolated package (OWNER DECISION on repo licence). | - | pool-relayer | - |
+| `pool-circuits` | circom 2.2.3 + snarkjs Groth16 circuits for the GhostPay testnet shielded pool (withdraw, ragequit). INSECURE DEV CEREMONY. GPL-3.0 toolchain isolated here (OWNER DECISION on repo licence). | pool-prover, pool-sdk | - | build:circuits, check:verifiers, gen:vectors |
+| `pool-prover` | Local Groth16 prover wrapper (snarkjs) for the GhostPay testnet shielded pool. GPL-3.0 isolated package (OWNER DECISION on repo licence). | - | pool-circuits, pool-relayer | - |
 | `pool-relayer` | Withdrawal relayer for the GhostPay testnet shielded pool: HTTP-agnostic core plus a node:http entry (testnet only). | pool-prover, pool-sdk, relayer-guard | - | start |
-| `pool-sdk` | Client SDK for the GhostPay testnet shielded pool: notes, Poseidon commitments, local Merkle tree, event sync, withdraw inputs, encrypted note storage (testnet only). | core-crypto, secret-box | pool-relayer | - |
+| `pool-sdk` | Client SDK for the GhostPay testnet shielded pool: notes, Poseidon commitments, local Merkle tree, event sync, withdraw inputs, encrypted note storage (testnet only). | core-crypto, secret-box | pool-circuits, pool-relayer | - |
 | `privacy-pipeline` | Privacy pipeline planner, validator and executor chaining privacy steps (testnet PoC). | - | - | - |
 | `privacy-profiles` | Privacy option catalogue, presets, compatibility rules and honest labels (testnet PoC). | - | - | - |
 | `qr-exchange` | Multipart QR transfer (chunk, reassemble, verify) and camera scanning behind small interfaces for moving data between computer and phone. | core-crypto, invoice-schema | apps/web, cli | - |
@@ -51,8 +51,8 @@
 | `sandbox` | GhostPay sandbox / test mode: deterministic in-memory mock chain, faucet, clock and fault injection. | - | cli, ux-sandbox | - |
 | `scan-source` | Scan source abstraction: range, indexer, pir2, light-client (testnet PoC). | pir-two-server | apps/web | pretypecheck, pretest |
 | `sdk` | GhostPay typed SDK: client, invoice builder and verification, typed events, React hook factories. | invoice-schema | - | emit:schema |
-| `secret-box` | Closure-held secret bytes with scoped, best-effort zeroization and move semantics for GhostPay key handling. | - | apps/web, external-pools, payer-sponsor, pool-sdk | - |
-| `selective-disclosure` | GhostPay P12 (experimental, dormant): typed selective-disclosure statements and a local verifier. Not mounted in any app. | core-crypto, invoice-schema | - | - |
+| `secret-box` | Closure-held secret bytes with scoped, best-effort zeroization and move semantics for GhostPay key handling. | - | apps/web, external-pools, payer-sponsor, pool-sdk, selective-disclosure | - |
+| `selective-disclosure` | GhostPay P12 (experimental, dormant): typed selective-disclosure statements and a local verifier. Not mounted in any app. | core-crypto, invoice-schema, secret-box | - | - |
 | `solana-stealth` | Proof of concept: dual-key ed25519 stealth payments (SOL + SPL) and Solana ChainAdapter for GhostPay (ADR-0017). Not audited. | - | apps/web | vectors |
 | `tron-adapter` | Proof of concept: TRON (TRX + TRC-20) stealth payments and ChainAdapter for GhostPay, reusing ERC-5564 scheme-1 secp256k1 derivation (ADR-0019). Not audited. Nile testnet only. | core-crypto | apps/web | vectors |
 | `tx-review` | Pre-sign transaction and typed-data decoder with allowlist review (closed intents, reason codes). | chain-adapters | apps/web | - |

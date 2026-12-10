@@ -92,7 +92,9 @@ Order of checks (any failure stops; later steps never run):
    challenge; if the store clock has already passed the retention bound the store refuses and the result is
    `indeterminate` (fail closed). Already consumed -> `invalid` REPLAYED;
    store unavailable, throwing, returning anything else, a retention that is not a safe integer, or not answering
-   within `replayTimeoutMs` -> `indeterminate` REPLAY_STORE_UNAVAILABLE. `MemoryReplayStore` clocks return unix
+   within `replayTimeoutMs` -> `indeterminate` REPLAY_STORE_UNAVAILABLE. A store that answers after the timeout may
+   still have consumed the key (P12F-020): after any `indeterminate` the prover must obtain a **new challenge**, and a
+   REPLAYED result for a retry after `indeterminate` is not evidence of an attack. `MemoryReplayStore` clocks return unix
    **seconds**; it fails closed (`unavailable`) on a non-integer clock or when `retainUntilSec <= clock()` (e.g. a
    millisecond clock). **Front-running:** the key is not bound to the prover, so anyone holding a
    valid proof for the same challenge/audience can consume it first and the honest presenter then sees REPLAYED.
@@ -150,6 +152,13 @@ where P_view = p_view·G."
   equals keccak256(S)[0] (view tag), `final` true. Port exceptions or a timeout map to `indeterminate`. Timeout default
   10 s, max 60 s (`timeoutMs`). `logIndex` is the log's index as returned by JSON-RPC receipts / `eth_getLogs`
   (position within the block, not within the transaction).
+- **DLEQ scope (R1-01).** The DLEQ challenge hashes G, P_view, R, S, the commitments and the
+  `StealthReceiptFacts` digest, not the audience or challenge. Freshness and audience binding come only from the stealth-key signature over the context. A DLEQ
+  proof can therefore be copied into another envelope for the same facts; that proves nothing new (S is already
+  disclosed for that payment), but a v2 may add a context digest to the transcript.
+- **Re-announcement residual (R1-09, suspected).** Anyone can emit an Announcement that reuses another payer's R for
+  the same stealth address Q, so one Q can carry more than one announcement. The verifier checks the announcement
+  named in the envelope only. A mounting app must warn or refuse when the address has more than one announcement.
 - **Fabrication boundary.** Without a pinned payee, a Q-owner can fabricate M' = (Q − H(S')·G, x'·G) for any chosen
   S' = x'·R, and every check passes: derivation and DLEQ then prove nothing about any real meta-address. So:
   - Established (valid, always): `stealth-key-control-at-issuance`, `audience-challenge-binding`.
@@ -185,7 +194,22 @@ disclosed (path, value) pairs open commitments in that set; holder key H present
 - **Issuer rule (normative).** The issuer computes every digest itself from validated leaves, one leaf per path
   (duplicate paths: BAD_INPUT), and never signs caller-supplied digests.
 - `fieldDigest = sha256(utf8("GhostPay/sd/invoice-fields/field/v1\0") || salt32 || utf8(canonicalize([path, value])))`.
-- Attestation payload: `{ statement, version, issuerPublicKey, holderPublicKey, invoiceDigest, fieldDigests, issuedAt, expiresAt }`
+- `invoiceCommitment = sha256(utf8("GhostPay/sd/invoice-fields/invoice/v1\0") || invoiceSalt32 || invoiceDigest32)`, where
+  `invoiceDigest` is the `@ghostpay/invoice-schema` signing digest and `invoiceSalt` is a fresh CSPRNG value per
+  attestation. The issuer returns `invoiceOpening = { salt, invoiceDigest }` to the holder with the field openings;
+  it is never part of a presentation. `checkInvoiceCommitment(commitment, opening)` lets a holder who chooses to
+  reveal the opening out of band prove which invoice the attestation covers. **Holder warning (R1-05):** whoever
+  receives the opening learns the raw digest, which restores the P12F-004 enumeration of hidden low-entropy fields
+  and links every presentation of that attestation to the invoice. The opening plus the attestation is also
+  transferable (R1-08): anyone holding both can show the correspondence without the holder key, so treat the
+  opening as a secret.
+- **Pre-release format change (R1-06).** The v1 payload originally carried `invoiceDigest`; it was replaced by
+  `invoiceCommitment` before any release, without a version bump, because v1 never shipped. Anything produced with
+  the old field fails BODY_SCHEMA. The old shape must never ship. The raw digest is not signed into the
+  payload (P12F-004): it is an unsalted hash of the whole invoice, so a verifier who learns every other field could
+  enumerate a hidden low-entropy field (e.g. `tax.rateBps`, ≤ 10,001 candidates) against it, and anyone holding the
+  invoice could link every presentation to it.
+- Attestation payload: `{ statement, version, issuerPublicKey, holderPublicKey, invoiceCommitment, fieldDigests, issuedAt, expiresAt }`
   with `fieldDigests` sorted ascending, unique, 1..128 entries, padded with random decoys to a multiple of 8. The issuer rejects (RNG_FAILURE) any repeated salt, and any
   decoy equal to a salt, a field digest or another decoy.
   Issuer signature over `keccak256(utf8("GhostPay/sd/invoice-fields/attestation/v1\0") || utf8(canonicalize(payload)))`.
@@ -199,10 +223,12 @@ disclosed (path, value) pairs open commitments in that set; holder key H present
 - `presentInvoiceFields` verifies the issuer signature over the attestation before signing (SIGNATURE_INVALID) and
   only ever throws `SelectiveDisclosureError`.
 - Established: `issuer-attested-fields`, `holder-presentation-binding`, `audience-challenge-binding`.
-- Not established: invoice paid, invoice unexpired or valid under `invoice-schema` rules, issuer real-world identity
-  (only possession of the pinned key), values of undisclosed fields, absence of other fields.
-- Disclosed: disclosed paths/values, total commitment count (rounded to 8), `invoiceDigest`, issuer and holder keys.
-  The issuer signature, `invoiceDigest` and holder key make all presentations of one attestation linkable.
+- Not established: invoice paid, invoice unexpired or valid under `invoice-schema` rules, invoice correspondence (the
+  verifier cannot open `invoiceCommitment`; R1-04), issuer real-world identity (only possession of the pinned key),
+  values of undisclosed fields, absence of other fields.
+- Disclosed: disclosed paths/values, total commitment count (rounded to 8), `invoiceCommitment`, issuer and holder keys.
+  The issuer signature, `invoiceCommitment` and holder key make all presentations of one attestation linkable. Separate
+  attestations of the same invoice carry different commitments, so they are not linkable by the invoice alone.
 - Read-only adapter: `invoiceFieldLeaves(invoice)` flattens a validated `@ghostpay/invoice-schema` `Invoice`.
 
 ### S3 `ghostpay.sd.key-possession` v1 — method `signature`
@@ -235,8 +261,8 @@ observer (only if the caller transmits envelopes; this package performs no I/O),
 | Oversized/hostile input | pre-parse size caps, strict JSON, fixed list bounds | CPU per verify is bounded (≤ 3 scalar mults per S1 + recovery) |
 | Signature malleability | low-s, canonical r/s/v (v in {27,28}), canonical field paths and NFC/control-free strings | — |
 | Information leakage via errors | fixed reason codes, no echo, no logging | Timing is not constant-time on verify (public data only) |
-| Witness leakage on prove | secrets accepted as `Uint8Array`, temporaries zeroized best effort, no logging | JS cannot guarantee memory erasure |
-| Linkability | documented in each statement | Disclosed M, invoiceDigest, holder key, tx hash correlate |
+| Witness leakage on prove | secrets accepted only as `SecretBox` (section 7), temporaries zeroized best effort, no logging | JS cannot guarantee memory erasure; `bigint` scalars cannot be wiped |
+| Linkability | documented in each statement | Disclosed M, invoiceCommitment, holder key, tx hash correlate |
 | Signing-oracle confusion | EIP-191 prefix + statement header; raw digests domain-separated | A wallet user can still be phished into signing a GhostPay statement |
 
 ## 5. Resource bounds
@@ -253,3 +279,120 @@ S1 verify: 2 double-scalar multiplications, 1 single multiplication, 1 recovery,
 | View-grade (no control signature) receipts | Anyone holding the view key could issue them; deferred until a reviewed delegation/watch-only design exists. |
 | Payer-side receipts (proof of knowing r) | Requires persisted ephemeral r; recovery and storage design not in P12 scope. |
 | Shielded payment receipts | P14-owned note/nullifier semantics; P12 must not touch P14 circuits or SDKs. |
+
+## 7. Pre-mount hardening (L1, L2, I4; normative)
+
+Pre-mount requirements outside L1/L2/I4: a durable verifier `ReplayStore` meeting the `types.ts` contract
+(R1-07; `DurableReplayStore`, closed as library code, see below), a durable atomic issuance-registry adapter
+(`DurableReceiptIssuanceRegistry`, L2), and the S1 re-announcement check (R1-09, open). The app must still supply the
+`AtomicRecordStore` over its encrypted vault; nothing here is mounted.
+
+### R1-07 Durable single-use replay store
+
+`DurableReplayStore(store, namespace, clock)` implements `ReplayStore` over the same injected `AtomicRecordStore` port
+as L2. A consumed key is stored as `v1:<expiresAtSec>` under a domain-separated hash of (namespace, replay key) and is
+held until that bound (`clock()` in unix seconds). `consumed` needs a successful compare-and-swap and a read-back; a
+longer later bound extends the record, never shortens it; an unparseable record is never replaced (`unavailable`). A
+lost acknowledgement or interrupted write reports `unavailable` and may leave the key consumed, so the retry of the same
+proof reports `already-consumed` (fail closed; the prover needs a fresh challenge).
+
+- Residuals: the port cannot enumerate, so expired records are reclaimed only when the same key is consumed again and the
+  app owns any vault-level sweep of `DURABLE_REPLAY_KEY_PREFIX` records; the namespace must be stable across backup,
+  restore and reload; an audience is still an unauthenticated label; a stale-clock or mis-unit clock is refused, not
+  corrected; replay protection is per vault, not global.
+- Not mounted: no app code imports the package (`scripts/tests/p12-dormancy.test.mjs`).
+
+### L1 Secrets are `SecretBox`
+
+`createStealthReceipt` (`viewingSecret`, `stealthSecret`), `createKeyPossession` (`secret`),
+`createInvoiceFieldAttestation` (`issuerSecret`) and `presentInvoiceFields` (`holderSecret`) take a
+`SecretBox` from `@ghostpay/secret-box`, never a `Uint8Array`. Anything else (raw bytes, strings, a disposed box)
+fails with `BAD_SECRET` and the value is never echoed.
+
+- Bytes are read only inside `box.use(...)`, which lends a copy and wipes it afterwards. The box is **not**
+  consumed: the caller keeps ownership and must dispose it.
+- Derived byte buffers (shared secret `S` bytes, proof scalars, signatures, S2 salts and decoys) are registered in a
+  `SecretScope` and wiped when it closes, on success and on every error path. The DLEQ nonce `aux` and its hash
+  input are wiped inside `proveDleq`.
+- Residual: `bigint` temporaries (`p_view`, `q`, the nonce `k`, scalars) are immutable in JavaScript and cannot be
+  wiped. They live until garbage collection. Zeroization is best effort (see secret-box `wipe`).
+- Every issuer output object passes `assertNoSecretBox` before serialization (defense in depth; failure is
+  `BAD_INPUT`).
+
+### L2 Export guard for S1 (shared-secret disclosure)
+
+A stealth receipt discloses `S`, so its holder knows `h = H(S)`. Whoever also learns that payment's stealth private
+key `q = p_spend + h` recovers the payee's spending key `p_spend` (every payment, not just this one). Receipt
+issuance and per-payment key export are therefore mutually exclusive per stealth address.
+
+Scope limit: the guard only stops a **receipt-derived** `h` from meeting an exported `q`. The payer (who chose the
+ephemeral key and so computed `S`) and anyone holding the viewing key already know `h` for that payment. Exporting a
+per-payment key is therefore a spend-key exposure toward them regardless of receipts; the guard does not change that.
+
+- The guard is keyed on the **stealth address only**. `q` controls the same address on every EVM chain, so a chain
+  id never distinguishes two payments here. Addresses are accepted as lowercase or checksummed hex and normalized to
+  lowercase (`normalizeStealthAddress`); anything else is `BAD_INPUT`.
+- `ReceiptIssuanceRegistry { markIssued(address): 'recorded' | 'already-exported';
+  markExported(address): 'recorded' | 'already-issued' }`, async. For one address the two calls MUST be atomic with
+  respect to each other and durable before resolving; each is idempotent for its own kind. Whichever is marked first
+  wins, so both orders (receipt then export, export then receipt) and a concurrent race are refused. A
+  check-then-record design cannot give this: an export check could always run between issuance and its record.
+- `EphemeralTestReceiptIssuanceRegistry(capacity = 10000)`: bounded, never evicts, `REGISTRY_UNAVAILABLE` for a new address
+  at capacity (fail closed). In-memory only: tests and single-session use; it does not meet the durability rule.
+- `createStealthReceipt` is **async** and requires `acknowledgeSpendKeyExposureRisk: true` (the literal; anything
+  else is `BAD_INPUT`) and a `registry`. It builds the envelope, then awaits `markIssued`; the envelope is returned
+  only after `'recorded'`. `'already-exported'` gives `RECEIPT_BLOCKED`; a throw, rejection or any other answer gives
+  `REGISTRY_UNAVAILABLE`. In every failure case no envelope is returned.
+- `reserveStealthKeyExport(registry, { stealthAddress })` validates the address before consulting the registry, then
+  awaits `markExported`: `'already-issued'` gives `EXPORT_BLOCKED`; a throw, rejection or any other answer gives
+  `REGISTRY_UNAVAILABLE` (also blocking). Resolving means the export is reserved and later receipts are refused.
+
+**App-side hook (MUST).** Every path that exports, reveals or sweeps-by-key a per-payment stealth private key must
+call `reserveStealthKeyExport` once per address and honour the throw before any key leaves the guard. On main today
+those paths are `StealthExportPayment` (single payment), `StealthExportArchive` (bulk: reserve every selected address
+first and refuse the whole archive if any reservation fails), `StealthExportRecovery`, and the shared helper
+`apps/web/src/lib/paymentKeyExport.ts`. A new export path added later inherits the same rule. The app must supply a
+**durable**, atomic registry (for example one IndexedDB readwrite transaction per mark). The package's
+`EphemeralTestReceiptIssuanceRegistry` is in-memory and loses its marks on reload, which would silently re-allow the
+other direction; it is for tests and benchmarks only. The package cannot enforce this for code that bypasses it; it is
+a guardrail, not a boundary. A receipt holder who copied `S` before the registry existed is out of scope.
+
+**Durable registry (dormant, package-side).** `DurableReceiptIssuanceRegistry(store, namespace)` implements the registry
+over an app-supplied `AtomicRecordStore` (`get`, `compareAndSwap(key, expected|null, next)`; one atomic transaction,
+durable before it resolves, for example the vault's IndexedDB compare-and-swap adapter). A mark resolves `recorded` only
+after the swap succeeds and a read-back returns the exact record, so a lost acknowledgement is retried idempotently and a
+store that drops a write fails closed (`REGISTRY_UNAVAILABLE`). A record it did not write (corrupt, other type, unknown
+schema version) is never overwritten and blocks both kinds for that address. Keys are domain-separated (not secret) hashes of (namespace,
+address) under `ghostpay/sd/receipt-registry/v1/`; values are the fixed labels `v1:issued` and `v1:exported`. `namespace`
+is the account/vault scope, fixed at construction, and MUST be stable across restore (derive it from the seed identity):
+a new namespace starts empty and resets the exclusion. Because keys are guessable hashes and values reveal the kind, the caller must keep the store in encrypted vault
+storage; `get` must resolve `null` for absent keys; store timeouts are the app's job. The caller must also close the per-device, backfill and encoding residuals below; this class does not.
+
+**Residuals the app must close before mounting (from review R-D2):**
+
+- *Per-device marks.* `q` derives from the seed, but marks live where the registry lives. A restore on another
+  device, cleared site data or browser storage eviction starts with no marks and would allow the second direction.
+  The app must either sync marks with the wallet backup, request persistent storage, or treat an empty registry on a
+  restored wallet as "unknown" and refuse both receipt issuance and per-payment export until marks are recovered.
+- *No backfill.* `apps/web` already exports per-payment stealth keys without this guard, through every path listed
+  above (`StealthExportPayment`, `StealthExportArchive`, `StealthExportRecovery`, `paymentKeyExport.ts`). Before
+  receipts are enabled, every past export through any of them must be recorded with `markExported`, or receipt
+  issuance must stay disabled for addresses whose export history is unknown. Master-key export (`StealthExportMaster`)
+  is a separate disclosure of `p_spend` itself and is not covered by this per-address guard.
+- *Tron and other address encodings.* Normalization happens only in `normalizeStealthAddress`, which accepts
+  `0x` + 40 hex digits and nothing else. The Tron proof of concept derives its stealth key with the same
+  `@ghostpay/core-crypto` scheme-1 code, so one `q` controls both the EVM address and the Tron address `0x41 || same
+  20 bytes` (shown as base58check). The app must key a Tron payment on those 20 bytes in `0x` form: a base58 or
+  `41`-prefixed string is `BAD_INPUT` (fails closed), and keying it any other way would split one key across two
+  registry entries.
+- *Reservations are permanent.* `reserveStealthKeyExport` is called before the export and cannot be undone; a
+  cancelled export still blocks receipts for that address. This fails closed by design. Release is not offered,
+  because the package cannot know whether the key was already shown.
+
+### I4 No public randomness injection
+
+Salts, decoys and the DLEQ nonce `aux` always come from the platform CSPRNG. The public
+`createInvoiceFieldAttestation` and `createStealthReceipt` reject an `rng` or `aux` key with `BAD_INPUT`;
+`proveDleq` is no longer exported. Deterministic tests use module-internal seams that `index.ts` does not
+re-export: `createInvoiceFieldAttestationWithRng` (invoiceFields.ts), `buildStealthReceiptWithAux`
+(stealthReceipt.ts, sync, does not record issuance) and `proveDleq(..., aux)` (dleq.ts). A test pins this.
