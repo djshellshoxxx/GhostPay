@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // Controlled mutation check for the finality assessment and its wallet-attempt integration. Each mutation is applied
 // to the source in place, the focused suites run, and the original text is always written back (finally). A mutation
-// counts as killed when the suites fail. The checks before and after each read back each other up on purpose, so a
-// mutant that removes only one of them is expected to survive; removing both must be killed. Run from the root:
+// counts as killed when the suites fail. One survivor is expected: "cancel not checked after a read" is an equivalent
+// mutant, because the next read's check, every catch path and the check before returning raise the same cancel and no
+// request is sent; removing the check before a read lets a request leave after a cancel and is killed. Run from root:
 //   node packages/chain-adapters/scripts/finality-mutations.mjs [--json out.json]
 // The web suite imports chain-adapters from dist, so web mutations target apps/web source only.
 import { execFileSync } from 'node:child_process';
@@ -20,6 +21,7 @@ const mutations = [
   ['second block read ignored', FIN, "if (await hashAt(n) !== first) throw new Unknown('changed-during-read');", 'await hashAt(n);'],
   ['reorged from a single read', FIN, "throw new Unknown(await hashAt(n) === first ? 'reorged' : 'changed-during-read');", "throw new Unknown('reorged');"],
   ['covering marker not cross-checked', FIN, "if (covering !== null && markerSeen !== undefined && markerSeen !== covering.hash) throw new Unknown('marker-contradiction');", ''],
+  ['combine accepts any required depth', FIN, "if (!Number.isSafeInteger(a.requiredDepth) || a.requiredDepth < 1) return false;", ''],
   ['combine accepts forged assessments', FIN, "if (!wellFormed(a)) fail('INVALID_INPUT', 'not an assessment produced by assessInclusion');", ''],
   ['no cancel check before a read', FIN, '  const step = async <T>(read: () => Promise<T>): Promise<T> => {\n    signal?.throwIfAborted();', '  const step = async <T>(read: () => Promise<T>): Promise<T> => {'],
   ['both cancel checks around a read removed', FIN, '    signal?.throwIfAborted();\n    try {\n      const value = await read();\n      signal?.throwIfAborted();\n      return value;', '    try {\n      const value = await read();\n      return value;'],

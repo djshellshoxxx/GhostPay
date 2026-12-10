@@ -290,6 +290,35 @@ describe('assessInclusion', () => {
     expect(rpc.calls).not.toContain('getBlock:150');
   });
 
+  it('never issues a read once cancelled, wherever the cancel lands (microtask sweep)', async () => {
+    // The cancel is fired after 0..79 microtask turns, so it lands inside reads and in the gaps between them. Each
+    // read records whether it was issued after the cancel; none may be (no request leaves after the user cancels).
+    let cancelled = 0;
+    for (let turns = 0; turns < 80; turns++) {
+      const ctl = new AbortController();
+      const rpc = fake();
+      const late: string[] = [];
+      const note = (name: string): void => { if (ctl.signal.aborted) late.push(name); };
+      const request = rpc.request.bind(rpc);
+      const blockNumber = rpc.blockNumber.bind(rpc);
+      const getBlock = rpc.getBlock.bind(rpc);
+      rpc.request = (m, p) => { note(m); return request(m, p); };
+      rpc.blockNumber = () => { note('eth_blockNumber'); return blockNumber(); };
+      rpc.getBlock = (n) => { note(`getBlock:${n.toString()}`); return getBlock(n); };
+      let tick = Promise.resolve();
+      for (let i = 0; i < turns; i++) tick = tick.then(() => undefined);
+      void tick.then(() => { ctl.abort(new Error('sweep')); });
+      const outcome = await assessInclusion(rpc, INC, POLICY, { signal: ctl.signal }).then(
+        (a) => a.status,
+        (e: unknown) => (e instanceof Error ? e.message : 'other'),
+      );
+      expect(late, `cancel after ${turns.toString()} turns`).toEqual([]);
+      expect(['final', 'sweep']).toContain(outcome);
+      if (outcome === 'sweep') cancelled++;
+    }
+    expect(cancelled).toBeGreaterThan(0);
+  });
+
   it('propagates a cancel raised by a failing read instead of reporting an RPC error', async () => {
     const ctl = new AbortController();
     const rpc = fake({ head: () => { ctl.abort(new Error('gone')); return new Error('aborted fetch'); } });
@@ -342,6 +371,10 @@ describe('combineAssessments', () => {
       assessment({ status: 'unknown', confirmations: 3n, protocol: 'unavailable', reason: 'rpc-error' }),
     ];
     for (const bad of forged) expect(() => combineAssessments([assessment({}), bad])).toThrowError(/INVALID_INPUT/);
+  });
+
+  it.each([0, -1, 1.5, Number.NaN])('refuses a lone assessment whose required depth is %s (a zero depth would make anything final)', (requiredDepth) => {
+    expect(() => combineAssessments([assessment({ requiredDepth })])).toThrowError(/INVALID_INPUT/);
   });
 
   it('refuses to combine answers about different inclusions', () => {
