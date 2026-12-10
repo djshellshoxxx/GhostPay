@@ -6133,3 +6133,24 @@ Owned paths:
 Not touched: production code, tests, harness, model sources, other `GP-SYSTEM-INVARIANTS-A` files (corrections are specified for Antigravity to apply), peer PR branches (#885, #898, #900, #907, #908, #914, #920), CI, dependencies, stopped products (F01/F02/F04/F08/F09/F11/F12/F13/F14/P07). No merge, deployment, live RPC or real funds.
 
 Acceptance: each escalated problem `FABLE-P1`..`FABLE-P6` resolved (decision, invariant, repair specification, ordering/atomicity, regression and integration tests, mutation controls, owner routing) or explicitly blocked or routed; preliminary model reviewed with targeted corrections; unresolved owner decisions listed; no unrun check reported as passed. Draft PR into `test/gp-system-invariants-a` only.
+
+## GP-SYSTEM-INVARIANTS-WP7 — Apply MR-01..MR-16 model corrections and differential oracle (2026-12-10 UTC)
+
+Worker: Antigravity (`GP-SYSTEM-INVARIANTS-WP7`). Branch: `feat/wp7-system-invariants-model`. Base: `origin/main` `b4e7ff157efadf82139ae7f6e8b4c522c96f2851`.
+Owned paths:
+- `apps/web/src/test/system-invariants/model/**` (apply model corrections `MR-01`..`MR-16` per `docs/handoffs/GP-SYSTEM-INVARIANTS/FABLE_RESOLUTION.md` §3-4)
+- `apps/web/src/test/system-invariants/attemptStatus.differential.test.ts` (`MR-01` exhaustive `repl.length <= 2` differential harness vs `resolveAttempt` with explicit pre-WP-5 known-divergence block for `attemptStatus.ts:166`)
+- `apps/web/src/test/system-invariants/interleavings.test.ts` (additive `+60s` `INV-C02` characterization sibling only; leave `INV-C07` lines untouched for `#964`)
+- `apps/web/src/test/system-invariants/{model.test,mutation.test,lifecycle.fuzz.nocov.test}.ts` (test & mutation coverage for `MR-01`..`MR-16`)
+- `scripts/qa/system-invariants/mutation.mjs` (report all model guard mutants)
+- `docs/handoffs/GP-SYSTEM-INVARIANTS/{SYSTEM_MODEL,INVARIANTS,FINDINGS,WORKER_LEDGER,STATUS,TEST_RESULTS,NEXT_STEPS}.md` (sync docs with `MR-01`..`MR-16`, note `FABLE-INV-01..06` `"specified in FABLE_RESOLUTION.md, fix pending WP-n"`, keep existing `[CONFIRMED]` probe assertions intact on `main`).
+- This additive claim in `docs/ai/ACTIVE_WORK.md`.
+
+Not touched: production modules (`apps/web/src/lib/**`, `apps/web/src/components/**`, `packages/**`), `package.json`, `package-lock.json`, CI workflows, stopped/deferred products (`F01/F02/F04/F08/F09/F11/F12/F13/F14/P07`, `F05/F10`), or dormant FHE/ZK routes. Probe expectations for `INV-C01`, `INV-C03`, `INV-C07`, `INV-C08` remain intact on `main` because WP-1..WP-5 production repairs are unmerged.
+
+Acceptance:
+- `MR-01`..`MR-16` implemented cleanly in `apps/web/src/test/system-invariants/model/**` with zero production imports (`isolation.test.ts` passes).
+- `attemptStatus.differential.test.ts` exhaustively tests `repl.length <= 2` domain and pins the exact pre-WP-5 divergence on `attemptStatus.ts:166`.
+- `INV-C02` `+60s` characterization sibling passes alongside existing `INV-C02` probe.
+- Guard mutation suite (`mutation.test.ts` & `mutation.mjs`) kills 100% of mutants.
+- Typecheck, ESLint, `system-invariants` Vitest + fuzz + stress suites, `vite build` + `scan-bundle.mjs`, `package-map.mjs --check`, and `scan-secrets.sh` pass cleanly.

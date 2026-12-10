@@ -3,18 +3,20 @@
  * client-side privacy payment and recovery lifecycle.
  *
  * No production module is imported here. Every guard models an authoritative
- * specification requirement (docs/specs/, docs/product/, docs/engineering/).
+ * specification requirement (docs/specs/, docs/product/, docs/engineering/,
+ * and docs/handoffs/GP-SYSTEM-INVARIANTS/FABLE_RESOLUTION.md MR-01..MR-16).
  */
 
 import type {
   ExternalEffect,
   ModelAttemptRecord,
-  ModelCustody,
   ModelInvoice,
   ModelKeySet,
   ModelMutationToggles,
   ModelObservation,
   ModelReceiptRecord,
+  ModelResolveSubmittedInput,
+  ModelResolveSubmittedResult,
   ModelSweepLock,
   ModelSystemState,
   SystemAction,
@@ -24,14 +26,19 @@ import type {
 export const MODEL_DISCLOSURE_TTL_MS = 120_000;
 export const MODEL_MAX_ATTEMPTS = 128;
 export const MODEL_MAX_REPLACEMENTS = 8;
+export const MODEL_MAX_SWEEP_ATTEMPTS = 64;
 export const MODEL_MAX_SWEEP_OTHER_HASHES = 3;
 export const MODEL_MAX_TOMBSTONES = 2_000;
+export const MODEL_ROUTER_FEE_BPS = 25n;
+export const MODEL_BPS_DENOM = 10_000n;
 
 export function createInitialModelState(initialWallMs = 1_750_000_000_000): ModelSystemState {
   return {
     clock: { wallMs: initialWallMs, monotonicMs: 0 },
     session: { mode: 'empty', revision: 0, keys: undefined, custody: undefined },
     persistedVault: undefined,
+    pendingVaultUnlock: undefined,
+    pendingVaultSave: undefined,
     invoices: {},
     walletAuth: {
       mounted: false,
@@ -46,24 +53,150 @@ export function createInitialModelState(initialWallMs = 1_750_000_000_000): Mode
     scanner: {
       checkpointNextBlock: 0n,
       checkpointLastHash: undefined,
+      anchorless: false,
       persistenceFloor: 0n,
+      pinnedRetryBlock: undefined,
+      resumed: false,
+      reconciliationVaultUnreadable: false,
       dualRpcDisagreement: false,
     },
     observations: {},
     tombstones: 0,
     receipts: {},
     sweepLocks: {},
+    sweepTabLocks: {},
+    sweepTabMirrorStale: false,
     sweepJournalBroken: false,
     recoveryExports: [],
   };
 }
 
-export function isSessionBackupVerified(custody: ModelCustody | undefined): boolean {
-  return custody !== undefined && (custody.external === 'verified' || custody.vaultStored);
+/**
+ * MR-02 / INV-04: Vault recoverability requires either verified external backup
+ * or BOTH tab-local cache claiming vaultStored AND matching durable shared `persistedVault`.
+ */
+export function hasRecoverableCopyForUnlock(state: ModelSystemState): boolean {
+  const custody = state.session.custody;
+  if (custody === undefined) return false;
+  if (custody.authority.external === 'verified') return true;
+  return (
+    custody.cache.vaultStored &&
+    custody.cache.vaultRecordId !== undefined &&
+    state.persistedVault?.id === custody.cache.vaultRecordId
+  );
 }
 
 export function isUnresolvedSweepStatus(status: ModelSweepLock['status']): boolean {
   return status === 'submitted' || status === 'unknown-after-handoff';
+}
+
+export function attemptTupleKey(chainId: number, account: string, actionKey: string): string {
+  return `${chainId}:${account.toLowerCase()}:${actionKey}`;
+}
+
+export function expectedRouterFee(gross: bigint): bigint {
+  return (gross * MODEL_ROUTER_FEE_BPS) / MODEL_BPS_DENOM;
+}
+
+/**
+ * MR-01: Pure specification-derived reference classifier for submitted payment
+ * attempts (`FABLE-P5` / WP-5 target semantics). Never suppresses a linked
+ * active replacement behind a still-pending mempool original tx.
+ */
+export function resolveSubmittedModel(input: ModelResolveSubmittedInput): ModelResolveSubmittedResult {
+  let origReorged = false;
+  switch (input.original) {
+    case 'confirmed-canonical':
+      return { state: 'confirmed' };
+    case 'reverted-canonical':
+      return { state: 'reverted' };
+    case 'pending-mismatch':
+      return { state: 'mismatch' };
+    case 'confirmed-noncanonical':
+    case 'reverted-noncanonical':
+      origReorged = true;
+      break;
+    case 'rpc-error':
+      return { state: 'rpc-error' };
+    case 'missing':
+    case 'pending-same-digest':
+      break;
+  }
+
+  if (input.nonceKnown && input.replacements.length > 0) {
+    let firstPending:
+      | { readonly hash: string; readonly kind: 'same-call' | 'different-call' }
+      | undefined;
+
+    for (const r of input.replacements) {
+      switch (r.obs) {
+        case 'confirmed-same-call':
+          return { state: 'replaced', hash: r.hash, kind: 'same-call', outcomeState: 'confirmed' };
+        case 'confirmed-different-call':
+          return { state: 'replaced', hash: r.hash, kind: 'different-call', outcomeState: 'confirmed' };
+        case 'reverted-same-call':
+          return { state: 'replaced', hash: r.hash, kind: 'same-call', outcomeState: 'reverted' };
+        case 'reverted-different-call':
+          return { state: 'replaced', hash: r.hash, kind: 'different-call', outcomeState: 'reverted' };
+        case 'confirmed-noncanonical':
+        case 'reverted-noncanonical':
+          // Orphaned fork replacement is not canonical yet; fall through without setting origReorged.
+          break;
+        case 'pending-same-call':
+          firstPending ??= { hash: r.hash, kind: 'same-call' };
+          break;
+        case 'pending-different-call':
+          firstPending ??= { hash: r.hash, kind: 'different-call' };
+          break;
+        case 'rpc-error':
+          return { state: 'rpc-error' };
+        case 'missing':
+          break;
+      }
+    }
+
+    if (firstPending !== undefined) {
+      return { state: 'replaced', hash: firstPending.hash, kind: firstPending.kind, outcomeState: 'pending' };
+    }
+  }
+
+  const effectiveNonceKnown =
+    input.nonceKnown || input.original === 'pending-same-digest' || origReorged;
+  if (effectiveNonceKnown) {
+    if (input.accountNonceRelation === 'unknown') {
+      return { state: 'rpc-error' };
+    }
+    if (input.accountNonceRelation === 'gt-nonce') {
+      return { state: 'nonce-consumed' };
+    }
+  }
+
+  if (origReorged) {
+    return { state: 'pending', reorged: true };
+  }
+  if (input.original === 'pending-same-digest') {
+    return { state: 'pending', reorged: false };
+  }
+  return { state: 'not-found' };
+}
+
+export function computePinnedRetryBlock(
+  observations: Readonly<Record<string, ModelObservation>>,
+  invoices: Readonly<Record<string, ModelInvoice>>,
+): bigint | undefined {
+  let minBlock: bigint | undefined;
+  const invList = Object.values(invoices);
+  for (const obs of Object.values(observations)) {
+    if (obs.status !== 'unverified-at-scan') continue;
+    const isCandidate = invList.some(
+      (inv) => inv.chainId === obs.chainId && inv.asset === obs.asset && inv.netMinorUnits === obs.netMinorUnits,
+    );
+    const replayable =
+      obs.linkedInvoiceDigest !== undefined || (obs.verifiedRouterEvidence === true && isCandidate);
+    if (!replayable) continue;
+    if (minBlock === undefined || obs.blockNumber < minBlock) minBlock = obs.blockNumber;
+  }
+  return minBlock;
 }
 
 function refuse(state: ModelSystemState, reason: string, effects: readonly ExternalEffect[] = []): TransitionResult {
@@ -122,11 +255,16 @@ export function stepSystemModel(
           revision: state.session.revision + 1,
           keys: action.keys,
           custody: {
-            external: 'none',
-            paymentKeysExternal: false,
-            vaultRecordId: undefined,
-            vaultStored: false,
-            waived: false,
+            authority: {
+              external: 'none',
+              paymentKeysExternal: false,
+              vaultStepUpRecordId: undefined,
+              waived: false,
+            },
+            cache: {
+              vaultRecordId: undefined,
+              vaultStored: false,
+            },
           },
         },
       });
@@ -143,11 +281,16 @@ export function stepSystemModel(
           revision: state.session.revision + 1,
           keys: action.keys,
           custody: {
-            external: action.fullExternal ? 'verified' : 'none',
-            paymentKeysExternal: action.paymentKeysExternal || action.fullExternal,
-            vaultRecordId: undefined,
-            vaultStored: false,
-            waived: false,
+            authority: {
+              external: action.fullExternal ? 'verified' : 'none',
+              paymentKeysExternal: action.paymentKeysExternal || action.fullExternal,
+              vaultStepUpRecordId: undefined,
+              waived: false,
+            },
+            cache: {
+              vaultRecordId: undefined,
+              vaultStored: false,
+            },
           },
         },
       });
@@ -186,13 +329,16 @@ export function stepSystemModel(
       if (state.session.mode === 'empty' || state.session.custody === undefined) {
         return refuse(state, 'no_session');
       }
-      const nextExternal = state.session.custody.external === 'verified' ? 'verified' : 'unverified';
+      const nextExternal = state.session.custody.authority.external === 'verified' ? 'verified' : 'unverified';
       return accept(
         {
           ...state,
           session: {
             ...state.session,
-            custody: { ...state.session.custody, external: nextExternal },
+            custody: {
+              ...state.session.custody,
+              authority: { ...state.session.custody.authority, external: nextExternal },
+            },
           },
         },
         [{ kind: 'file_download', target: 'keystore' }],
@@ -200,7 +346,6 @@ export function stepSystemModel(
     }
 
     case 'verify_downloaded_backup': {
-      // Allowed while active or suspended (captureSessionBackupGuard)
       if (state.session.mode === 'empty' || state.session.custody === undefined) {
         return refuse(state, 'no_session');
       }
@@ -211,7 +356,10 @@ export function stepSystemModel(
         ...state,
         session: {
           ...state.session,
-          custody: { ...state.session.custody, external: 'verified' },
+          custody: {
+            ...state.session.custody,
+            authority: { ...state.session.custody.authority, external: 'verified' },
+          },
         },
       });
     }
@@ -227,9 +375,82 @@ export function stepSystemModel(
         ...state,
         session: {
           ...state.session,
-          custody: { ...state.session.custody, waived: true },
+          custody: {
+            ...state.session.custody,
+            authority: { ...state.session.custody.authority, waived: true },
+          },
         },
       });
+    }
+
+    case 'begin_save_vault': {
+      if (state.pendingVaultSave !== undefined) {
+        return refuse(state, 'save_vault_busy');
+      }
+      if (state.session.mode === 'empty' || state.session.keys === undefined || state.session.custody === undefined) {
+        return refuse(state, 'no_session');
+      }
+      if (action.capturedRevision !== state.session.revision) {
+        return refuse(state, 'stale_session_revision');
+      }
+      if (state.persistedVault !== undefined) {
+        return refuse(state, 'vault_already_exists');
+      }
+      if (state.session.custody.authority.vaultStepUpRecordId !== undefined) {
+        if (action.stepUpPassphraseHash === undefined || action.stepUpPassphraseHash === '') {
+          return refuse(state, 'vault_step_up_required');
+        }
+      }
+      return accept({
+        ...state,
+        pendingVaultSave: {
+          id: action.opId,
+          vaultId: action.vaultId,
+          passphraseHash: action.passphraseHash,
+          stepUpPassphraseHash: action.stepUpPassphraseHash,
+          capturedRevision: action.capturedRevision,
+        },
+      });
+    }
+
+    case 'finish_save_vault': {
+      const pending = state.pendingVaultSave;
+      if (pending === undefined || pending.id !== action.opId) {
+        return refuse(state, 'no_pending_save_vault');
+      }
+      const clearedState: ModelSystemState = { ...state, pendingVaultSave: undefined };
+      if (
+        clearedState.session.mode === 'empty' ||
+        clearedState.session.keys === undefined ||
+        clearedState.session.custody === undefined ||
+        pending.capturedRevision !== clearedState.session.revision
+      ) {
+        return refuse(clearedState, 'stale_session_revision');
+      }
+      if (clearedState.persistedVault !== undefined) {
+        return refuse(clearedState, 'vault_already_exists');
+      }
+      const record = {
+        id: pending.vaultId,
+        metaAddress: clearedState.session.keys.metaAddress,
+        signerPublicKey: clearedState.session.keys.signerPublicKey,
+        passphraseHash: pending.passphraseHash,
+        keys: clearedState.session.keys,
+      };
+      return accept(
+        {
+          ...clearedState,
+          persistedVault: record,
+          session: {
+            ...clearedState.session,
+            custody: {
+              authority: { ...clearedState.session.custody.authority, vaultStepUpRecordId: record.id },
+              cache: { vaultRecordId: record.id, vaultStored: true },
+            },
+          },
+        },
+        [{ kind: 'idb_commit', target: 'keyVault', detail: record.id }],
+      );
     }
 
     case 'save_vault': {
@@ -242,8 +463,7 @@ export function stepSystemModel(
       if (state.persistedVault !== undefined) {
         return refuse(state, 'vault_already_exists');
       }
-      // L1-02: keys already tied to a vault require step-up passphrase before re-saving
-      if (state.session.custody.vaultRecordId !== undefined) {
+      if (state.session.custody.authority.vaultStepUpRecordId !== undefined) {
         if (action.stepUpPassphraseHash === undefined || action.stepUpPassphraseHash === '') {
           return refuse(state, 'vault_step_up_required');
         }
@@ -262,9 +482,14 @@ export function stepSystemModel(
           session: {
             ...state.session,
             custody: {
-              ...state.session.custody,
-              vaultRecordId: record.id,
-              vaultStored: true,
+              authority: {
+                ...state.session.custody.authority,
+                vaultStepUpRecordId: record.id,
+              },
+              cache: {
+                vaultRecordId: record.id,
+                vaultStored: true,
+              },
             },
           },
         },
@@ -272,15 +497,90 @@ export function stepSystemModel(
       );
     }
 
+    case 'begin_unlock_vault': {
+      if (state.pendingVaultUnlock !== undefined) {
+        return refuse(state, 'unlock_vault_busy');
+      }
+      if (state.persistedVault === undefined) {
+        return refuse(state, 'no_vault');
+      }
+      if (
+        toggles.disableSoleCopyProtection !== true &&
+        state.session.mode !== 'empty' &&
+        !hasRecoverableCopyForUnlock(state) &&
+        action.replaceUnsavedKeys !== true
+      ) {
+        return refuse(state, 'unsaved_keys_protected');
+      }
+      if (state.persistedVault.passphraseHash !== action.passphraseHash) {
+        return refuse(state, 'wrong_passphrase');
+      }
+      return accept({
+        ...state,
+        pendingVaultUnlock: {
+          id: action.opId,
+          vaultRecordId: state.persistedVault.id,
+          passphraseHash: action.passphraseHash,
+          capturedRevision: state.session.revision,
+          replaceUnsavedKeys: action.replaceUnsavedKeys === true,
+        },
+      });
+    }
+
+    case 'finish_unlock_vault': {
+      const pending = state.pendingVaultUnlock;
+      if (pending === undefined || pending.id !== action.opId) {
+        return refuse(state, 'no_pending_unlock_vault');
+      }
+      const cleared: ModelSystemState = { ...state, pendingVaultUnlock: undefined };
+      const vault = cleared.persistedVault;
+      const sessionChangedToUnsaved =
+        cleared.session.mode !== 'empty' &&
+        cleared.session.revision !== pending.capturedRevision &&
+        !hasRecoverableCopyForUnlock(cleared) &&
+        !pending.replaceUnsavedKeys;
+      if (toggles.disableSoleCopyProtection !== true && sessionChangedToUnsaved) {
+        return refuse(cleared, 'unsaved_keys_protected');
+      }
+      const verifyPresent = action.verifyVaultPresentAtFinish !== false;
+      if (verifyPresent && (vault === undefined || vault.id !== pending.vaultRecordId)) {
+        return refuse(cleared, 'vault_deleted_during_unlock');
+      }
+      const keys = vault?.keys ?? cleared.session.keys;
+      if (keys === undefined) {
+        return refuse(cleared, 'vault_deleted_during_unlock');
+      }
+      const present = vault !== undefined && vault.id === pending.vaultRecordId;
+      return accept({
+        ...cleared,
+        session: {
+          mode: 'active',
+          revision: cleared.session.revision + 1,
+          keys,
+          custody: {
+            authority: {
+              external: 'none',
+              paymentKeysExternal: false,
+              vaultStepUpRecordId: pending.vaultRecordId,
+              waived: false,
+            },
+            cache: {
+              vaultRecordId: present ? pending.vaultRecordId : undefined,
+              vaultStored: present,
+            },
+          },
+        },
+      });
+    }
+
     case 'unlock_vault': {
       if (state.persistedVault === undefined) {
         return refuse(state, 'no_vault');
       }
-      // L1-01 & GP-PAGES-02: never overwrite unverified sole-copy keys without explicit confirmation
       if (
         toggles.disableSoleCopyProtection !== true &&
         state.session.mode !== 'empty' &&
-        !isSessionBackupVerified(state.session.custody) &&
+        !hasRecoverableCopyForUnlock(state) &&
         action.replaceUnsavedKeys !== true
       ) {
         return refuse(state, 'unsaved_keys_protected');
@@ -295,11 +595,16 @@ export function stepSystemModel(
           revision: state.session.revision + 1,
           keys: state.persistedVault.keys,
           custody: {
-            external: 'none',
-            paymentKeysExternal: false,
-            vaultRecordId: state.persistedVault.id,
-            vaultStored: true,
-            waived: false,
+            authority: {
+              external: 'none',
+              paymentKeysExternal: false,
+              vaultStepUpRecordId: state.persistedVault.id,
+              waived: false,
+            },
+            cache: {
+              vaultRecordId: state.persistedVault.id,
+              vaultStored: true,
+            },
           },
         },
       });
@@ -312,23 +617,30 @@ export function stepSystemModel(
       const sameAsLoaded =
         state.session.keys !== undefined &&
         state.persistedVault.metaAddress === state.session.keys.metaAddress;
-      if (sameAsLoaded && action.passphraseHash !== state.persistedVault.passphraseHash) {
+      if (!action.crossTab && sameAsLoaded && action.passphraseHash !== state.persistedVault.passphraseHash) {
         return refuse(state, 'delete_loaded_vault_requires_passphrase');
       }
       const nextCustody =
         state.session.custody === undefined
           ? undefined
-          : state.session.custody.vaultRecordId === action.expectedVaultId
-            ? {
-                ...state.session.custody,
-                vaultStored: false,
-                // L1-02: step-up stays armed even after deletion unless mutated
-                vaultRecordId:
-                  toggles.disableVaultStepUpPersistence === true
-                    ? undefined
-                    : state.session.custody.vaultRecordId,
-              }
-            : state.session.custody;
+          : action.crossTab
+            ? state.session.custody // cross-tab delete leaves Tab 1 cache stale until re-check
+            : state.session.custody.cache.vaultRecordId === action.expectedVaultId ||
+                state.session.custody.authority.vaultStepUpRecordId === action.expectedVaultId
+              ? {
+                  authority: {
+                    ...state.session.custody.authority,
+                    vaultStepUpRecordId:
+                      toggles.disableVaultStepUpPersistence === true
+                        ? undefined
+                        : state.session.custody.authority.vaultStepUpRecordId,
+                  },
+                  cache: {
+                    ...state.session.custody.cache,
+                    vaultStored: false,
+                  },
+                }
+              : state.session.custody;
       return accept(
         {
           ...state,
@@ -352,6 +664,9 @@ export function stepSystemModel(
       }
       if (inv.grossMinorUnits !== inv.netMinorUnits + inv.feeMinorUnits) {
         return refuse(state, 'fee_conservation_violated');
+      }
+      if (inv.feeMinorUnits !== expectedRouterFee(inv.grossMinorUnits)) {
+        return refuse(state, 'fee_schedule_violated');
       }
       if (inv.minimalMetadata && inv.hasMemoOrItems) {
         return refuse(state, 'minimal_metadata_leaked');
@@ -436,7 +751,9 @@ export function stepSystemModel(
       const wallExpired = state.clock.wallMs - p.startedWallMs >= MODEL_DISCLOSURE_TTL_MS;
       const monoExpired = state.clock.monotonicMs - p.startedMonotonicMs >= MODEL_DISCLOSURE_TTL_MS;
       const clockRegressed = state.clock.wallMs < p.observedWallMs || state.clock.monotonicMs < p.observedMonotonicMs;
+      const guardDisabled = toggles.disablePendingDisclosureClockGuard === true;
       if (
+        !guardDisabled &&
         toggles.disableDisclosureExpiry !== true &&
         (p.aborted || wallExpired || monoExpired || clockRegressed || p.revision !== state.walletAuth.revision)
       ) {
@@ -524,9 +841,10 @@ export function stepSystemModel(
         return refuse(state, 'stale_wallet_approval');
       }
       const existingList = Object.values(state.attempts);
+      const tuple = attemptTupleKey(inv.chainId, state.walletAuth.connectedAccount, action.actionKey);
       if (
         toggles.disableDuplicateAttemptBlock !== true &&
-        existingList.some((a) => a.actionKey === action.actionKey)
+        existingList.some((a) => attemptTupleKey(a.chainId, a.account, a.actionKey) === tuple)
       ) {
         return refuse(state, 'duplicate_attempt');
       }
@@ -544,6 +862,7 @@ export function stepSystemModel(
         kind: 'payment',
         txDigest: action.txDigest,
         status: 'unknown',
+        durableStatus: 'unknown',
         hash: undefined,
         nonce: undefined,
         replacements: [],
@@ -576,16 +895,17 @@ export function stepSystemModel(
           return refuse(state, 'hash_immutable');
         }
       }
+      const persisted = action.persistFails !== true;
       const updated: ModelAttemptRecord = {
         ...existing,
         status: 'submitted',
+        durableStatus: persisted ? 'submitted' : existing.durableStatus,
         hash: normalized,
-        unsavedReturnedHash: action.persistFails === true,
+        unsavedReturnedHash: !persisted,
       };
-      const effects: ExternalEffect[] =
-        action.persistFails === true
-          ? []
-          : [{ kind: 'idb_commit', target: 'attemptJournal', detail: `${existing.id}:${normalized}` }];
+      const effects: ExternalEffect[] = persisted
+        ? [{ kind: 'idb_commit', target: 'attemptJournal', detail: `${existing.id}:${normalized}` }]
+        : [];
       return accept({ ...state, attempts: { ...state.attempts, [existing.id]: updated } }, effects);
     }
 
@@ -593,7 +913,9 @@ export function stepSystemModel(
       if (action.persistFails === true) return refuse(state, 'persist_failed');
       const nextAttempts: Record<string, ModelAttemptRecord> = {};
       for (const [id, rec] of Object.entries(state.attempts)) {
-        nextAttempts[id] = rec.unsavedReturnedHash ? { ...rec, unsavedReturnedHash: false } : rec;
+        nextAttempts[id] = rec.unsavedReturnedHash
+          ? { ...rec, unsavedReturnedHash: false, durableStatus: 'submitted' }
+          : rec;
       }
       return accept(
         { ...state, attempts: nextAttempts },
@@ -604,7 +926,8 @@ export function stepSystemModel(
     case 'remove_unsent_attempt': {
       const existing = state.attempts[action.id];
       if (existing === undefined) return accept(state);
-      if (existing.status !== 'unknown' || existing.providerInvoked) {
+      const blockInvoked = toggles.disablePostCrashInvokedProtection === true ? false : existing.providerInvoked;
+      if (existing.status !== 'unknown' || blockInvoked) {
         return refuse(state, 'cannot_rollback_invoked_or_submitted');
       }
       const nextAttempts = { ...state.attempts };
@@ -671,7 +994,7 @@ export function stepSystemModel(
         return accept(
           {
             ...state,
-            attempts: { ...state.attempts, [existing.id]: { ...existing, observedOutcome: 'pending' } },
+            attempts: { ...state.attempts, [existing.id]: { ...existing, observedOutcome: 'pending', reorged: true } },
           },
           [{ kind: 'rpc_read', target: 'resolveAttempt', detail: 'non_canonical_downgraded' }],
         );
@@ -679,14 +1002,80 @@ export function stepSystemModel(
       return accept(
         {
           ...state,
-          attempts: { ...state.attempts, [existing.id]: { ...existing, observedOutcome: action.outcome } },
+          attempts: { ...state.attempts, [existing.id]: { ...existing, observedOutcome: action.outcome, reorged: false } },
         },
         [{ kind: 'rpc_read', target: 'resolveAttempt', detail: action.outcome }],
       );
     }
 
+    case 'resolve_submitted_chain': {
+      const existing = state.attempts[action.id];
+      if (existing === undefined) return refuse(state, 'attempt_not_found');
+      if (existing.hash === undefined) return refuse(state, 'no_hash');
+      const res = resolveSubmittedModel(action.chainView);
+      const outcomeMap: Record<ModelResolveSubmittedResult['state'], ModelAttemptRecord['observedOutcome']> = {
+        'no-hash': 'no-hash',
+        confirmed: 'confirmed',
+        reverted: 'reverted',
+        pending: 'pending',
+        mismatch: 'mismatch',
+        'nonce-consumed': 'nonce-consumed',
+        replaced: 'replaced',
+        'not-found': 'not-found',
+        'rpc-error': 'rpc-error',
+      };
+      return accept(
+        {
+          ...state,
+          attempts: {
+            ...state.attempts,
+            [existing.id]: {
+              ...existing,
+              observedOutcome: outcomeMap[res.state],
+              reorged: res.state === 'pending' ? res.reorged : false,
+            },
+          },
+        },
+        [{ kind: 'rpc_read', target: 'resolveSubmitted', detail: res.state }],
+      );
+    }
+
+    case 'set_reconciliation_vault_unreadable': {
+      return accept({
+        ...state,
+        scanner: { ...state.scanner, reconciliationVaultUnreadable: action.unreadable },
+      });
+    }
+
+    case 'reload_scanner_cursor': {
+      const drop = action.uppercaseBlockHashDropped;
+      return accept({
+        ...state,
+        scanner: {
+          ...state.scanner,
+          checkpointLastHash: drop ? undefined : state.scanner.checkpointLastHash,
+          anchorless: drop || state.scanner.checkpointLastHash === undefined,
+          resumed: !drop && state.scanner.checkpointNextBlock > 0n,
+        },
+      });
+    }
+
     case 'scan_page': {
       if (action.dualRpcDisagrees) {
+        if (toggles.disableScannerReorgPinClamp === true) {
+          return accept(
+            {
+              ...state,
+              scanner: {
+                ...state.scanner,
+                dualRpcDisagreement: true,
+                checkpointNextBlock: action.nextBlock,
+                checkpointLastHash: action.blockHash.toLowerCase(),
+              },
+            },
+            [{ kind: 'rpc_read', target: 'scan_page', detail: 'mutated_dual_rpc_advance' }],
+          );
+        }
         return accept(
           {
             ...state,
@@ -695,7 +1084,7 @@ export function stepSystemModel(
           [{ kind: 'rpc_read', target: 'scan_page', detail: 'dual_rpc_disagreement' }],
         );
       }
-      const nextObservations =
+      const nextObservations: Record<string, ModelObservation> =
         action.observation === undefined
           ? state.observations
           : {
@@ -706,15 +1095,44 @@ export function stepSystemModel(
                 lateAccepted: state.observations[action.observation.id]?.lateAccepted ?? false,
               },
             };
-      const canAdvance = action.nextBlock >= state.scanner.persistenceFloor;
+      if (action.finalizedThrough !== undefined) {
+        for (const [id, obs] of Object.entries(nextObservations)) {
+          if (
+            obs.blockNumber > action.finalizedThrough &&
+            obs.status === 'verified-at-scan' &&
+            (obs.linkedInvoiceDigest !== undefined || obs.verifiedRouterEvidence === true)
+          ) {
+            nextObservations[id] = { ...obs, status: 'unverified-at-scan' };
+          }
+        }
+      }
+      const pin = computePinnedRetryBlock(nextObservations, state.invoices);
+      const resumed = action.resumed ?? state.scanner.resumed;
+      const clampFloor = !resumed ? state.scanner.persistenceFloor : state.scanner.persistenceFloor;
+      const abovePin = pin !== undefined && action.nextBlock > pin;
+      const clampedTarget =
+        abovePin && pin !== undefined ? pin : action.nextBlock;
+      const blockedByVault = state.scanner.reconciliationVaultUnreadable;
+      const canAdvance =
+        toggles.disableScannerReorgPinClamp === true ||
+        (!blockedByVault && clampedTarget >= clampFloor && clampedTarget >= state.scanner.checkpointNextBlock);
+      const nextBlock = canAdvance ? clampedTarget : state.scanner.checkpointNextBlock;
+      const nextHash = canAdvance
+        ? action.anchorlessReload === true
+          ? undefined
+          : action.blockHash.toLowerCase()
+        : state.scanner.checkpointLastHash;
       return accept(
         {
           ...state,
           scanner: {
             ...state.scanner,
             dualRpcDisagreement: false,
-            checkpointNextBlock: canAdvance ? action.nextBlock : state.scanner.checkpointNextBlock,
-            checkpointLastHash: canAdvance ? action.blockHash.toLowerCase() : state.scanner.checkpointLastHash,
+            resumed,
+            pinnedRetryBlock: pin,
+            checkpointNextBlock: nextBlock,
+            checkpointLastHash: nextHash,
+            anchorless: nextHash === undefined,
           },
           observations: nextObservations,
         },
@@ -734,6 +1152,7 @@ export function stepSystemModel(
         }
       }
       const nextFloor = action.blockNumber < state.scanner.persistenceFloor ? action.blockNumber : state.scanner.persistenceFloor;
+      const pin = computePinnedRetryBlock(nextObservations, state.invoices);
       return accept({
         ...state,
         tombstones: state.tombstones + addedTombstones,
@@ -741,7 +1160,9 @@ export function stepSystemModel(
           ...state.scanner,
           checkpointNextBlock: action.blockNumber,
           checkpointLastHash: action.canonicalHash.toLowerCase(),
+          anchorless: false,
           persistenceFloor: nextFloor,
+          pinnedRetryBlock: pin,
         },
         observations: nextObservations,
       });
@@ -764,7 +1185,6 @@ export function stepSystemModel(
       ) {
         return refuse(state, 'invoice_already_reserved');
       }
-      // Late observation (settled at or after expiresAt) requires explicit acceptLate
       const isLate = obs.blockTimestamp >= inv.expiresAt;
       if (isLate && action.acceptLate !== true) {
         return refuse(state, 'late_observation_requires_explicit_accept');
@@ -790,13 +1210,25 @@ export function stepSystemModel(
       if (obs === undefined || inv === undefined || state.session.keys === undefined) {
         return refuse(state, 'missing_receipt_inputs');
       }
-      if (obs.status !== 'verified-at-scan' || !obs.viaRouter) return refuse(state, 'unverified_observation');
+      if (obs.status !== 'verified-at-scan' || !obs.viaRouter) {
+        if (toggles.disableLateReceiptRefusal !== true) return refuse(state, 'unverified_observation');
+      }
+      // OD-1: late-accepted settlements never receive a bound receipt.
+      if (toggles.disableLateReceiptRefusal !== true && (obs.lateAccepted || obs.blockTimestamp >= inv.expiresAt)) {
+        return refuse(state, 'late_payment_receipt_disallowed_od1');
+      }
       if (inv.signerPublicKey !== state.session.keys.signerPublicKey || inv.metaAddress !== state.session.keys.metaAddress) {
         return refuse(state, 'receipt_signer_mismatch');
       }
       const nowSec = Math.floor(state.clock.wallMs / 1000);
-      if (action.allowExpiredSettled !== true && nowSec >= inv.expiresAt) {
-        return refuse(state, 'receipt_invoice_expired_wall_clock');
+      const mode = action.windowMode ?? 'wall-clock';
+      if (toggles.disableLateReceiptRefusal !== true) {
+        if (mode === 'wall-clock' && nowSec >= inv.expiresAt) {
+          return refuse(state, 'receipt_invoice_expired_wall_clock');
+        }
+        if (mode === 'block-time' && obs.blockTimestamp >= inv.expiresAt) {
+          return refuse(state, 'receipt_settlement_expired_block_time');
+        }
       }
       if (
         toggles.disableReceiptAmountBinding !== true &&
@@ -806,11 +1238,13 @@ export function stepSystemModel(
       }
       const receipt: ModelReceiptRecord = {
         invoiceDigest: inv.digest,
+        observationId: obs.id,
         chainId: inv.chainId,
         asset: inv.asset,
         amountMinorUnits: obs.netMinorUnits,
         txHash: obs.txHash.toLowerCase(),
         stealthAddress: obs.stealthAddress.toLowerCase(),
+        metaAddress: inv.metaAddress,
         signerPublicKey: inv.signerPublicKey,
         issuedAt: nowSec,
         bound: true,
@@ -829,7 +1263,12 @@ export function stepSystemModel(
         return refuse(state, 'sweep_journal_broken');
       }
       if (!action.destinationSafe) return refuse(state, 'unsafe_sweep_destination');
-      const existing = state.sweepLocks[action.key];
+      // MR-15: Direct sweeps must carry a concrete nonce.
+      if (action.mode === 'direct' && action.nonce === undefined) {
+        return refuse(state, 'direct_sweep_requires_nonce');
+      }
+      const viewLocks = action.mirrorLag === true ? state.sweepTabLocks : state.sweepLocks;
+      const existing = viewLocks[action.key];
       if (existing !== undefined && isUnresolvedSweepStatus(existing.status)) {
         const canReplace =
           action.replaceSameNonce === true &&
@@ -849,13 +1288,22 @@ export function stepSystemModel(
           status: 'submitted',
           otherHashes: [...existing.otherHashes, action.expectedHash.toLowerCase()],
         };
+        const nextShared = { ...state.sweepLocks, [action.key]: nextLock };
         return accept(
-          { ...state, sweepLocks: { ...state.sweepLocks, [action.key]: nextLock } },
+          {
+            ...state,
+            sweepLocks: nextShared,
+            sweepTabLocks: action.mirrorLag === true ? state.sweepTabLocks : nextShared,
+            sweepTabMirrorStale: action.mirrorLag === true ? true : state.sweepTabMirrorStale,
+          },
           [
             { kind: 'storage_write', target: 'sweepJournal', detail: action.key },
             { kind: 'broadcast_tx', target: 'sweep', detail: action.expectedHash },
           ],
         );
+      }
+      if (existing === undefined && Object.keys(state.sweepLocks).length >= MODEL_MAX_SWEEP_ATTEMPTS) {
+        return refuse(state, 'sweep_journal_capacity_exceeded');
       }
       const nextLock: ModelSweepLock = {
         key: action.key,
@@ -867,8 +1315,14 @@ export function stepSystemModel(
         otherHashes: [],
         status: 'submitted',
       };
+      const nextShared = { ...state.sweepLocks, [action.key]: nextLock };
       return accept(
-        { ...state, sweepLocks: { ...state.sweepLocks, [action.key]: nextLock } },
+        {
+          ...state,
+          sweepLocks: nextShared,
+          sweepTabLocks: action.mirrorLag === true ? state.sweepTabLocks : nextShared,
+          sweepTabMirrorStale: action.mirrorLag === true ? true : state.sweepTabMirrorStale,
+        },
         [
           { kind: 'storage_write', target: 'sweepJournal', detail: action.key },
           { kind: 'broadcast_tx', target: 'sweep', detail: action.expectedHash ?? 'relayed' },
@@ -877,16 +1331,34 @@ export function stepSystemModel(
     }
 
     case 'resolve_sweep': {
+      // MR-16: Broken sweep journal fails closed for resolution too unless reviewed/discarded.
+      if (toggles.disableSweepBrokenResolveGuard !== true && state.sweepJournalBroken) {
+        return refuse(state, 'sweep_journal_broken');
+      }
       const existing = state.sweepLocks[action.key];
       if (existing === undefined) return refuse(state, 'sweep_lock_not_found');
       if (!isUnresolvedSweepStatus(existing.status)) return refuse(state, 'sweep_lock_already_terminal');
+      if (action.status === 'replaced' && existing.mode !== 'direct') {
+        return refuse(state, 'relayed_sweep_cannot_be_replaced');
+      }
+      const updated = { ...existing, status: action.status };
+      const nextShared = { ...state.sweepLocks, [action.key]: updated };
       return accept(
         {
           ...state,
-          sweepLocks: { ...state.sweepLocks, [action.key]: { ...existing, status: action.status } },
+          sweepLocks: nextShared,
+          sweepTabLocks: state.sweepTabMirrorStale ? state.sweepTabLocks : nextShared,
         },
         [{ kind: 'storage_write', target: 'sweepJournal', detail: `${action.key}:${action.status}` }],
       );
+    }
+
+    case 'sync_sweep_mirror': {
+      return accept({
+        ...state,
+        sweepTabLocks: state.sweepLocks,
+        sweepTabMirrorStale: false,
+      });
     }
 
     case 'corrupt_sweep_journal': {
@@ -896,7 +1368,7 @@ export function stepSystemModel(
     case 'discard_sweep_journal': {
       if (!action.confirmedReview) return refuse(state, 'discard_requires_two_step_review');
       return accept(
-        { ...state, sweepLocks: {}, sweepJournalBroken: false },
+        { ...state, sweepLocks: {}, sweepTabLocks: {}, sweepTabMirrorStale: false, sweepJournalBroken: false },
         [{ kind: 'storage_write', target: 'sweepJournal', detail: 'discard_after_review' }],
       );
     }
@@ -921,20 +1393,22 @@ export function stepSystemModel(
     }
 
     case 'crash_and_restart': {
-      // Crash wipes volatile in-memory state: session keys, pending disclosures,
-      // wallet connection, and any returned hash that never committed durably.
+      // MR-05 / MR-06: Crash wipes volatile session, async vault ops, pending disclosures,
+      // tab mirror caches, and uncommitted returned hashes while retaining durable journal records
+      // and preserving `providerInvoked` uncertainty.
       const survivingAttempts: Record<string, ModelAttemptRecord> = {};
       for (const [id, rec] of Object.entries(state.attempts)) {
-        if (rec.unsavedReturnedHash) {
-          // Pre-broadcast `unknown` record survived IDB commit; unsaved hash in memory is lost.
+        if (rec.durableStatus === 'unknown') {
           survivingAttempts[id] = {
             ...rec,
             status: 'unknown',
+            durableStatus: 'unknown',
             hash: undefined,
             nonce: undefined,
             replacements: [],
             unsavedReturnedHash: false,
             observedOutcome: 'no-hash',
+            reorged: false,
           };
         } else {
           survivingAttempts[id] = rec;
@@ -948,6 +1422,8 @@ export function stepSystemModel(
           keys: undefined,
           custody: undefined,
         },
+        pendingVaultUnlock: undefined,
+        pendingVaultSave: undefined,
         walletAuth: {
           mounted: false,
           presentationAllowed: false,
@@ -958,6 +1434,8 @@ export function stepSystemModel(
           lastApproval: undefined,
         },
         attempts: survivingAttempts,
+        sweepTabLocks: state.sweepLocks,
+        sweepTabMirrorStale: false,
       });
     }
   }

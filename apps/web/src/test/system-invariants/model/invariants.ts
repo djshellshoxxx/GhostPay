@@ -1,10 +1,19 @@
 /**
- * Straightforward executable system invariants (INV-01..INV-20) and explicit
- * registry of genuinely ambiguous or high-complexity invariants marked
- * FABLE_REVIEW_REQUIRED (FABLE-INV-01..FABLE-INV-06).
+ * Executable system invariants (INV-01..INV-20) updated per MR-01..MR-16, plus
+ * the explicit registry of FABLE_REVIEW_REQUIRED items (FABLE-INV-01..FABLE-INV-06)
+ * carrying resolution status `"specified in FABLE_RESOLUTION.md, fix pending WP-n"`.
  */
 
-import { isSessionBackupVerified, MODEL_MAX_ATTEMPTS, MODEL_MAX_REPLACEMENTS, MODEL_MAX_SWEEP_OTHER_HASHES } from './transitions';
+import {
+  attemptTupleKey,
+  expectedRouterFee,
+  hasRecoverableCopyForUnlock,
+  MODEL_DISCLOSURE_TTL_MS,
+  MODEL_MAX_ATTEMPTS,
+  MODEL_MAX_REPLACEMENTS,
+  MODEL_MAX_SWEEP_ATTEMPTS,
+  MODEL_MAX_SWEEP_OTHER_HASHES,
+} from './transitions';
 import type {
   FableInvariantEntry,
   InvariantViolation,
@@ -18,6 +27,7 @@ export const FABLE_REVIEW_INVARIANTS: readonly FableInvariantEntry[] = Object.fr
     id: 'FABLE-INV-01',
     title: 'Cross-process localStorage linearizability gap for sweep locks and scan checkpoints',
     classification: 'FABLE_REVIEW_REQUIRED',
+    resolutionStatus: 'specified in FABLE_RESOLUTION.md, fix pending WP-1',
     stages: [9, 12],
     summary:
       'Synchronous localStorage-only sweep locks (REC-P1-03) and scan checkpoint CAS lack Web Locks and IndexedDB strict durability; two renderer processes with stale localStorage caches can pass local CAS checks concurrently.',
@@ -32,6 +42,7 @@ export const FABLE_REVIEW_INVARIANTS: readonly FableInvariantEntry[] = Object.fr
     id: 'FABLE-INV-02',
     title: 'Post-disclosure / pre-broadcast gas-buffer and simulation TOCTOU window in sendPayment',
     classification: 'FABLE_REVIEW_REQUIRED',
+    resolutionStatus: 'specified in FABLE_RESOLUTION.md, fix pending WP-2',
     stages: [5, 7],
     summary:
       'guardRouterPayment, assertBufferStillSufficient, and simulateCall execute before the up-to-120s wallet disclosure wait and 20s journal lock wait; inside sendViaWallet invoke() only deadline/buffer-freshness and recheckWallet re-run.',
@@ -44,9 +55,10 @@ export const FABLE_REVIEW_INVARIANTS: readonly FableInvariantEntry[] = Object.fr
     id: 'FABLE-INV-03',
     title: 'Wall-clock invoice expiry rejection in receiptBindingForInvoice vs settled/late-accepted reconciliation',
     classification: 'FABLE_REVIEW_REQUIRED',
+    resolutionStatus: 'specified in FABLE_RESOLUTION.md, fix pending WP-4 (OD-1: late-accepted excluded)',
     stages: [10, 11],
     summary:
-      'reconciliation-portable evaluates on-time settlement using blockTimestamp < expiresAt and allows explicit acceptLate confirmation, whereas receiptBindingForInvoice rejects whenever wall-clock nowSeconds >= invoice.expiresAt, blocking receipt issuance for on-time payments scanned after expiry and for late-accepted payments.',
+      'reconciliation-portable evaluates on-time settlement using blockTimestamp < expiresAt (OD-1: late-accepted payments do not get a bound receipt), whereas wall-clock checks in receiptBindingForInvoice currently block receipts for on-time payments scanned after expiry.',
     sourceRefs: [
       'apps/web/src/lib/receipts.ts:90-96',
       'apps/web/src/components/ReceiptPanel.tsx:161,192',
@@ -57,9 +69,10 @@ export const FABLE_REVIEW_INVARIANTS: readonly FableInvariantEntry[] = Object.fr
     id: 'FABLE-INV-04',
     title: 'Cross-tab vault deletion during async scrypt unlock window',
     classification: 'FABLE_REVIEW_REQUIRED',
+    resolutionStatus: 'specified in FABLE_RESOLUTION.md, fix pending WP-3',
     stages: [2, 3],
     summary:
-      'If Tab 2 deletes the IndexedDB vault while Tab 1 is awaiting scrypt decryption inside unlockEncryptedVault -> importKeystore, Tab 1 installs keys with vaultStored=true, verified=true until a later readEncryptedVault or loadedKeysRecoverable check.',
+      'If Tab 2 deletes the IndexedDB vault while Tab 1 is awaiting scrypt decryption inside unlockEncryptedVault -> importKeystore, Tab 1 cache temporarily indicates vaultStored until a later readEncryptedVault or loadedKeysRecoverable recheck.',
     sourceRefs: [
       'apps/web/src/lib/keyVault.ts:345-362,385-400',
       'apps/web/src/lib/session.ts:578-595',
@@ -69,6 +82,7 @@ export const FABLE_REVIEW_INVARIANTS: readonly FableInvariantEntry[] = Object.fr
     id: 'FABLE-INV-05',
     title: 'Pending mempool original tx masking user-linked pending replacement tx',
     classification: 'FABLE_REVIEW_REQUIRED',
+    resolutionStatus: 'specified in FABLE_RESOLUTION.md, fix pending WP-5',
     stages: [8],
     summary:
       'attemptStatus.ts:166 returns { state: "pending" } whenever the original tx is still returned by RPC and accountNonce <= nonce, bypassing resolveReplacements even when a valid pending replacement hash is already linked.',
@@ -80,9 +94,10 @@ export const FABLE_REVIEW_INVARIANTS: readonly FableInvariantEntry[] = Object.fr
     id: 'FABLE-INV-06',
     title: 'Scanner !resumed retryFrom floor clamp and unreadable-vault checkpoint interaction (LATE-M1)',
     classification: 'FABLE_REVIEW_REQUIRED',
+    resolutionStatus: 'specified in FABLE_RESOLUTION.md, fix pending WP-6',
     stages: [9, 10],
     summary:
-      'When !resumed (no saved cursor) and vault records already exist below finalizedThrough, retryFrom does not lower persistenceFloor and persistable clamps next >= floor; combined with LATE-M1 unreadable-vault fail-closed checkpoint blocking, crash-resumption guarantees require formal verification.',
+      'When !resumed (no saved cursor) and vault records already exist below finalizedThrough, retryFrom does not lower persistenceFloor and persistable clamps next >= floor; combined with LATE-M1 unreadable-vault fail-closed checkpoint blocking.',
     sourceRefs: [
       'apps/web/src/lib/scanClient.ts:613-623,785-800',
       'docs/engineering/SECURITY_FINDINGS.md:31',
@@ -131,24 +146,35 @@ export function checkSystemInvariants(
     fail('INV-03', `Action ${action.type} succeeded while session was suspended.`);
   }
 
-  // INV-04: Sole-copy unverified keys never overwritten on unlock without explicit confirmation
+  // INV-04: Sole-copy unverified keys never overwritten on unlock without explicit confirmation (MR-02 / MR-09)
   if (
-    action.type === 'unlock_vault' &&
+    (action.type === 'unlock_vault' || action.type === 'begin_unlock_vault') &&
     result.ok &&
     prev.session.mode !== 'empty' &&
-    !isSessionBackupVerified(prev.session.custody) &&
+    !hasRecoverableCopyForUnlock(prev) &&
     action.replaceUnsavedKeys !== true
   ) {
     fail('INV-04', 'Unverified sole-copy keys were overwritten without replaceUnsavedKeys=true.');
   }
+  if (
+    action.type === 'finish_unlock_vault' &&
+    result.ok &&
+    prev.pendingVaultUnlock !== undefined &&
+    prev.session.mode !== 'empty' &&
+    prev.session.revision !== prev.pendingVaultUnlock.capturedRevision &&
+    !hasRecoverableCopyForUnlock(prev) &&
+    !prev.pendingVaultUnlock.replaceUnsavedKeys
+  ) {
+    fail('INV-04', 'finish_unlock_vault overwrote newly created unverified keys.');
+  }
 
-  // INV-05: Vault step-up remains armed across vault deletion within the same session (L1-02)
+  // INV-05: Vault step-up authority remains armed across same-tab vault deletion within the same session (L1-02 / MR-02)
   if (
     action.type === 'delete_vault' &&
     result.ok &&
-    prev.session.custody?.vaultRecordId !== undefined &&
+    prev.session.custody?.authority.vaultStepUpRecordId !== undefined &&
     next.session.revision === prev.session.revision &&
-    next.session.custody?.vaultRecordId === undefined
+    next.session.custody?.authority.vaultStepUpRecordId === undefined
   ) {
     fail('INV-05', 'Deleting persisted vault disarmed session vault step-up (L1-02 violation).');
   }
@@ -157,57 +183,99 @@ export function checkSystemInvariants(
   if (
     action.type === 'mark_keystore_downloaded' &&
     result.ok &&
-    prev.session.custody?.external === 'none' &&
-    next.session.custody?.external === 'verified'
+    prev.session.custody?.authority.external === 'none' &&
+    next.session.custody?.authority.external === 'verified'
   ) {
     fail('INV-06', 'mark_keystore_downloaded directly marked backup verified without verification.');
   }
 
-  // INV-07: Invoice fee conservation and minimal metadata honesty
+  // INV-07: Invoice fee conservation, policy schedule, minimal metadata, and cross-feature consistency (MR-11)
   for (const inv of Object.values(next.invoices)) {
+    if (inv.grossMinorUnits <= 0n || inv.netMinorUnits <= 0n || inv.feeMinorUnits < 0n) {
+      fail('INV-07', `Invoice ${inv.digest} has non-positive or negative amounts.`);
+    }
     if (inv.grossMinorUnits !== inv.netMinorUnits + inv.feeMinorUnits) {
       fail('INV-07', `Invoice ${inv.digest} violates gross === net + fee.`);
+    }
+    if (inv.feeMinorUnits !== expectedRouterFee(inv.grossMinorUnits)) {
+      fail('INV-07', `Invoice ${inv.digest} fee disagrees with 25 bps router split.`);
     }
     if (inv.minimalMetadata && inv.hasMemoOrItems) {
       fail('INV-07', `Invoice ${inv.digest} has minimalMetadata=true with memo or line items.`);
     }
   }
+  for (const obs of Object.values(next.observations)) {
+    if (obs.linkedInvoiceDigest !== undefined) {
+      const inv = next.invoices[obs.linkedInvoiceDigest];
+      if (inv !== undefined && obs.netMinorUnits !== inv.netMinorUnits) {
+        fail('INV-07', `Linked observation ${obs.id} net differs from invoice ${inv.digest}.`);
+      }
+    }
+  }
 
-  // INV-08: Wallet disclosure pending bound and clock non-regression
+  // INV-08: Wallet disclosure pending/approval clock non-regression, expiry, and revision binding (MR-07)
+  if (action.type === 'approve_disclosure' && result.ok) {
+    const p = prev.walletAuth.pending;
+    if (p === undefined) {
+      fail('INV-08', 'approve_disclosure succeeded without a matching pending prompt.');
+    } else if (
+      p.aborted ||
+      !prev.walletAuth.mounted ||
+      !prev.walletAuth.presentationAllowed ||
+      p.revision !== prev.walletAuth.revision ||
+      prev.clock.wallMs < p.observedWallMs ||
+      prev.clock.monotonicMs < p.observedMonotonicMs ||
+      prev.clock.wallMs - p.startedWallMs >= MODEL_DISCLOSURE_TTL_MS ||
+      prev.clock.monotonicMs - p.startedMonotonicMs >= MODEL_DISCLOSURE_TTL_MS
+    ) {
+      fail('INV-08', 'approve_disclosure approved an expired, aborted, stale-revision, or clock-regressed prompt.');
+    }
+  }
   if (action.type === 'begin_payment_attempt' && result.ok) {
     const appr = prev.walletAuth.lastApproval;
     if (appr === undefined) {
       fail('INV-08', 'Payment attempt began without wallet disclosure approval.');
     } else if (
+      !prev.walletAuth.mounted ||
+      !prev.walletAuth.presentationAllowed ||
+      appr.revision !== prev.walletAuth.revision ||
       prev.clock.wallMs < appr.observedWallMs ||
       prev.clock.monotonicMs < appr.observedMonotonicMs ||
-      prev.clock.wallMs - appr.approvedWallMs >= 120_000 ||
-      prev.clock.monotonicMs - appr.approvedMonotonicMs >= 120_000
+      prev.clock.wallMs - appr.approvedWallMs >= MODEL_DISCLOSURE_TTL_MS ||
+      prev.clock.monotonicMs - appr.approvedMonotonicMs >= MODEL_DISCLOSURE_TTL_MS
     ) {
-      fail('INV-08', 'Payment attempt began with expired or clock-regressed approval.');
+      fail('INV-08', 'Payment attempt began with expired, revoked, or clock-regressed approval.');
     }
   }
 
-  // INV-09: Every broadcast_tx for payment is preceded by an idb_commit in the same step
+  // INV-09: Every broadcast_tx (payment or sweep) is preceded by durable commit in strict order (MR-13)
   if (action.type === 'begin_payment_attempt' && result.ok) {
     const broadcastIdx = result.effects.findIndex((e) => e.kind === 'broadcast_tx');
     const commitIdx = result.effects.findIndex((e) => e.kind === 'idb_commit');
     if (broadcastIdx >= 0 && (commitIdx < 0 || commitIdx > broadcastIdx)) {
-      fail('INV-09', 'broadcast_tx occurred without prior durable attempt journal commit.');
+      fail('INV-09', 'Payment broadcast_tx occurred without prior durable attempt journal commit.');
+    }
+  }
+  if (action.type === 'begin_sweep' && result.ok) {
+    const broadcastIdx = result.effects.findIndex((e) => e.kind === 'broadcast_tx');
+    const commitIdx = result.effects.findIndex((e) => e.kind === 'storage_write');
+    if (broadcastIdx >= 0 && (commitIdx < 0 || commitIdx > broadcastIdx)) {
+      fail('INV-09', 'Sweep broadcast_tx occurred without prior durable sweep lock write.');
     }
   }
 
-  // INV-10: At most one active attempt per actionKey and bounded count
+  // INV-10: At most one active attempt per (chainId, account, actionKey) tuple and bounded count <= 128 (MR-12)
   const attempts = Object.values(next.attempts);
   if (attempts.length > MODEL_MAX_ATTEMPTS) {
     fail('INV-10', `Attempt journal exceeded cap (${attempts.length} > ${MODEL_MAX_ATTEMPTS}).`);
   }
-  const seenKeys = new Set<string>();
+  const seenTuples = new Set<string>();
   for (const a of attempts) {
-    if (seenKeys.has(a.actionKey)) {
-      fail('INV-10', `Duplicate active attempt for actionKey ${a.actionKey}.`);
+    const tuple = attemptTupleKey(a.chainId, a.account, a.actionKey);
+    if (seenTuples.has(tuple)) {
+      fail('INV-10', `Duplicate active attempt for (chainId, account, actionKey) tuple ${tuple}.`);
     }
-    seenKeys.add(a.actionKey);
+    seenTuples.add(tuple);
   }
 
   // INV-11: Submitted hash immutability (except crash_and_restart dropping unsaved in-memory hash)
@@ -222,7 +290,7 @@ export function checkSystemInvariants(
     }
   }
 
-  // INV-12: remove_unsent_attempt never removes an invoked or submitted attempt
+  // INV-12: remove_unsent_attempt never removes an invoked (including post-crash) or submitted attempt (MR-05)
   if (action.type === 'remove_unsent_attempt' && result.ok) {
     const prevRec = prev.attempts[action.id];
     if (prevRec !== undefined && (prevRec.providerInvoked || prevRec.status === 'submitted')) {
@@ -263,13 +331,30 @@ export function checkSystemInvariants(
     fail('INV-15', `Attempt ${action.id} accepted mined outcome without canonical block-hash match.`);
   }
 
-  // INV-16: Dual-RPC disagreement never advances scanner checkpoint
-  if (
-    action.type === 'scan_page' &&
-    action.dualRpcDisagrees &&
-    next.scanner.checkpointNextBlock !== prev.scanner.checkpointNextBlock
-  ) {
-    fail('INV-16', 'Scanner checkpoint advanced despite dual-RPC disagreement.');
+  // INV-16: Dual-RPC disagreement, LATE-M1 unreadable vault, floor clamp, and replay pin hold scanner checkpoint (MR-08)
+  if (action.type === 'scan_page') {
+    if (action.dualRpcDisagrees && next.scanner.checkpointNextBlock !== prev.scanner.checkpointNextBlock) {
+      fail('INV-16', 'Scanner checkpoint advanced despite dual-RPC disagreement.');
+    }
+    if (
+      prev.scanner.reconciliationVaultUnreadable &&
+      next.scanner.checkpointNextBlock > prev.scanner.checkpointNextBlock
+    ) {
+      fail('INV-16', 'Scanner checkpoint advanced while reconciliation vault was unreadable (LATE-M1).');
+    }
+    if (
+      next.scanner.pinnedRetryBlock !== undefined &&
+      next.scanner.checkpointNextBlock > next.scanner.pinnedRetryBlock &&
+      next.scanner.checkpointNextBlock > prev.scanner.checkpointNextBlock
+    ) {
+      fail('INV-16', 'Scanner checkpoint advanced past replayable unverified retry pin.');
+    }
+    if (
+      next.scanner.checkpointNextBlock < prev.scanner.persistenceFloor &&
+      next.scanner.checkpointNextBlock > prev.scanner.checkpointNextBlock
+    ) {
+      fail('INV-16', 'Scanner checkpoint advanced below persistenceFloor.');
+    }
   }
 
   // INV-17: At most one non-tombstoned live observation linked per invoice
@@ -283,38 +368,82 @@ export function checkSystemInvariants(
     if (count > 1) fail('INV-17', `Invoice ${digest} has ${count} active non-tombstoned linked observations.`);
   }
 
-  // INV-18: Bound receipts match invoice terms exactly
+  // INV-18: Bound receipts bind verified non-late settlement, invoice terms, stealthAddress, txHash, metaAddress (MR-10)
   for (const r of Object.values(next.receipts)) {
     const inv = next.invoices[r.invoiceDigest];
+    const obs = next.observations[r.observationId];
     if (inv === undefined) {
       fail('INV-18', `Bound receipt references unknown invoice ${r.invoiceDigest}.`);
     } else if (
       r.chainId !== inv.chainId ||
       r.asset !== inv.asset ||
       r.amountMinorUnits !== inv.netMinorUnits ||
-      r.signerPublicKey !== inv.signerPublicKey
+      r.signerPublicKey !== inv.signerPublicKey ||
+      r.metaAddress !== inv.metaAddress
     ) {
       fail('INV-18', `Bound receipt for ${r.invoiceDigest} disagrees with invoice terms.`);
     }
+    if (obs === undefined) {
+      fail('INV-18', `Bound receipt references missing observation ${r.observationId}.`);
+    } else {
+      if (obs.lateAccepted || obs.blockTimestamp >= (inv?.expiresAt ?? 0)) {
+        fail('INV-18', `Bound receipt issued for late settlement ${obs.id} (OD-1 violation).`);
+      }
+      if (action.type === 'issue_bound_receipt' && (obs.status !== 'verified-at-scan' || !obs.viaRouter)) {
+        fail('INV-18', `Bound receipt issued for unverified/non-router observation ${obs.id}.`);
+      }
+      if (
+        r.txHash !== obs.txHash.toLowerCase() ||
+        r.stealthAddress !== obs.stealthAddress.toLowerCase() ||
+        r.amountMinorUnits !== obs.netMinorUnits
+      ) {
+        fail('INV-18', `Bound receipt for ${r.invoiceDigest} disagrees with observation ${obs.id}.`);
+      }
+    }
   }
 
-  // INV-19: Sweep journal broken latch blocks new sweeps and bounds otherHashes
-  if (action.type === 'begin_sweep' && result.ok && prev.sweepJournalBroken) {
-    fail('INV-19', 'begin_sweep succeeded while sweepJournalBroken latch was active.');
+  // INV-19: Sweep journal broken latch blocks begin AND resolve (MR-16), cap <= 64, direct requires nonce, otherHashes <= 3 (MR-03/04/15)
+  if ((action.type === 'begin_sweep' || action.type === 'resolve_sweep') && result.ok && prev.sweepJournalBroken) {
+    fail('INV-19', `${action.type} succeeded while sweepJournalBroken latch was active.`);
   }
-  for (const lock of Object.values(next.sweepLocks)) {
+  const sweepLocks = Object.values(next.sweepLocks);
+  if (sweepLocks.length > MODEL_MAX_SWEEP_ATTEMPTS) {
+    fail('INV-19', `Sweep journal exceeded cap (${sweepLocks.length} > ${MODEL_MAX_SWEEP_ATTEMPTS}).`);
+  }
+  for (const lock of sweepLocks) {
     if (lock.otherHashes.length > MODEL_MAX_SWEEP_OTHER_HASHES) {
       fail('INV-19', `Sweep lock ${lock.key} exceeded MAX_OTHER_HASHES.`);
     }
+    if (lock.mode === 'direct' && lock.nonce === undefined) {
+      fail('INV-19', `Direct sweep lock ${lock.key} has undefined nonce.`);
+    }
+    if (lock.mode === 'relayed' && lock.status === 'replaced') {
+      fail('INV-19', `Relayed sweep lock ${lock.key} entered replaced state.`);
+    }
   }
 
-  // INV-20: Crash/restart clears all volatile session and wallet disclosure state while preserving durable vault
+  // INV-20: Crash/restart clears volatile memory, async vault windows, and mirror lag while preserving durable store (MR-05/06/09)
   if (action.type === 'crash_and_restart') {
-    if (next.session.mode !== 'empty' || next.session.keys !== undefined || next.walletAuth.pending !== undefined) {
-      fail('INV-20', 'crash_and_restart left volatile session or pending disclosure state in memory.');
+    if (
+      next.session.mode !== 'empty' ||
+      next.session.keys !== undefined ||
+      next.walletAuth.pending !== undefined ||
+      next.pendingVaultUnlock !== undefined ||
+      next.pendingVaultSave !== undefined ||
+      next.sweepTabMirrorStale
+    ) {
+      fail('INV-20', 'crash_and_restart left volatile session, disclosure, pending vault op, or sweep mirror lag active.');
     }
     if (prev.persistedVault !== next.persistedVault) {
       fail('INV-20', 'crash_and_restart altered persisted vault.');
+    }
+    for (const [id, prevRec] of Object.entries(prev.attempts)) {
+      const nextRec = next.attempts[id];
+      if (nextRec === undefined) {
+        fail('INV-20', `crash_and_restart lost durable attempt record ${id}.`);
+      } else if (nextRec.providerInvoked !== prevRec.providerInvoked) {
+        fail('INV-20', `crash_and_restart lost providerInvoked uncertainty flag on attempt ${id}.`);
+      }
     }
   }
 

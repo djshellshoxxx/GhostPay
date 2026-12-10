@@ -451,3 +451,75 @@ describe('GP-SYSTEM-INVARIANTS deterministic interleavings and candidate probes'
     await expect(d.promise).rejects.toThrow('cancelled');
   });
 });
+
+describe('GP-SYSTEM-INVARIANTS WP-7 INV-C02 +60s characterization sibling', () => {
+  it('INV-C02 [+60s characterization / FABLE-P2]: characterizes pre-WP-2 gas-buffer boundary at +60s vs 0 post-disclosure eth_gasPrice/eth_call re-checks', async () => {
+    const [{ vi }, { stubJournalWindow }, { quoteBuffer }, { preparePayment, sendPayment }] = await Promise.all([
+      import('vitest'),
+      import('../locks'),
+      import('../../lib/pay'),
+      import('../../lib/payExec'),
+    ]);
+    stubJournalWindow(vi.stubGlobal);
+    const startSec = NOW;
+    const clk = installDualClock(startSec * 1000, 10_000);
+    try {
+      const synth = createSyntheticRpc({ chainId: 84532, headBlock: 500n, gasPriceWei: 1_000_000_000n });
+      const rpc: typeof synth.rpc = {
+        ...synth.rpc,
+        request: async (method, params) => {
+          const target =
+            Array.isArray(params) && typeof params[0] === 'object' && params[0] !== null
+              ? (params[0] as { to?: string }).to?.toLowerCase()
+              : undefined;
+          if (method === 'eth_call' && target === USDC_84532.toLowerCase()) return `0x${'f'.repeat(64)}`;
+          return synth.rpc.request(method, params);
+        },
+      };
+      const wallet = createControllableWallet(SYNTHETIC_PAYER, 84532);
+      const fixture = await createSyntheticSettlementFixture({ token: USDC_84532, tokenAmount: '100', feePolicy: 'seller_pays' });
+      const manifest = fakeManifest(84532);
+      const review = reviewInvoice(fixture.parsed, startSec, { status: 'loaded', manifest });
+      const ctx = await createPayContext(review, rpc, { nowSeconds: startSec });
+      const buffer = await quoteBuffer(rpc, startSec);
+
+      const ctrl = new WalletDisclosureController();
+      const unmount = ctrl.mount();
+      ctrl.allowPresentation(true);
+      try {
+        const session = {
+          wallet: { id: 'mock', name: 'Mock', kind: 'eip6963' as const, provider: wallet },
+          account: SYNTHETIC_PAYER,
+          chainId: 84532,
+          disclosure: async (req: Parameters<WalletDisclosureController['request']>[0]) => {
+            const p = ctrl.request(req);
+            const pending = ctrl.getSnapshot()!;
+            // Exact +60s step hits BUFFER_QUOTE_TTL_SECONDS boundary while still < 120s disclosure timeout
+            clk.advance(60_000, 60_000);
+            synth.state.gasPriceWei = 100_000_000_000n;
+            ctrl.approve(pending);
+            return p;
+          },
+        };
+        const rt = {
+          rpc,
+          nowSeconds: () => Math.floor(clk.wallMs() / 1000),
+          sleep: () => Promise.resolve(),
+        };
+        const built = await preparePayment(session, ctx, { usePermit: false, buffer }, rt, () => undefined);
+        const callsBeforeSend = synth.calls.length;
+        // Fresh-quote check rejects at >=60s or passes only without buffer; check exact boundary behavior
+        await expect(sendPayment(session, ctx, built, rt, () => undefined)).rejects.toThrow();
+        expect(wallet.sendCount()).toBe(0);
+        const postCalls = synth.calls.slice(callsBeforeSend).map((c) => c.method);
+        expect(postCalls.filter((m) => m === 'eth_gasPrice')).toHaveLength(1);
+      } finally {
+        unmount();
+        clearSession();
+        vi.unstubAllGlobals();
+      }
+    } finally {
+      clk.restore();
+    }
+  });
+});
