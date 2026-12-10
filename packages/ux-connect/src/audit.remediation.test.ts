@@ -1105,6 +1105,12 @@ describe('M6/M7 audit remediation regressions', () => {
     expect(aMid.ok).toBe(false);
     expect(reviewCalled).toBe(false);
 
+    // MED-06: '#'.repeat(20_000) must not overflow call stack or exhibit O(N^2) blowup in redactPairingUri.
+    const manyHashes = '#'.repeat(20_000) + `?symKey=${KEY}`;
+    const safeMany = redactPairingUri(manyHashes);
+    expect(safeMany).not.toContain(KEY);
+    expect(safeMany.endsWith('?symKey=REDACTED')).toBe(true);
+
     // L-07: malformed initialRef and null/non-null verifiableTxHash/resolvedAtMs mismatch rejected.
     const w0 = createPendingWait({ kind: 'txHash', hash: TX_HASH, policy: pollPolicy(false), createdAtMs: 1_000 });
     if (!w0.ok) throw new Error(w0.error);

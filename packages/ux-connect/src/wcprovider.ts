@@ -436,7 +436,7 @@ export async function createWcProvider(
           }
           return;
         }
-        if (event.type === 'accountsChanged' && Array.isArray(event.accounts) && event.accounts.length <= 64) {
+        if (event.type === 'accountsChanged' && Array.isArray(event.accounts) && event.accounts.length <= 128) {
           const allowed = new Set(
             session.accounts
               .filter((a) => a.startsWith(activeChain + ':'))

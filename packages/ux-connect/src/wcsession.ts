@@ -731,16 +731,14 @@ function redactParamList(segment: string, depth: number): string {
 }
 
 function redactPairingUriInner(uri: string, depth: number): string {
-  const hashIdx = uri.indexOf('#');
-  const beforeHash = hashIdx === -1 ? uri : uri.slice(0, hashIdx);
-  const fragment = hashIdx === -1 ? '' : '#' + redactPairingUriInner(uri.slice(hashIdx + 1), depth);
-  const qIdx = beforeHash.indexOf('?');
-  if (qIdx === -1) {
-    return redactParamList(beforeHash, depth) + fragment;
-  }
-  const prefix = beforeHash.slice(0, qIdx + 1);
-  const query = beforeHash.slice(qIdx + 1);
-  return prefix + redactParamList(query, depth) + fragment;
+  return uri
+    .split('#')
+    .map((part) => {
+      const qIdx = part.indexOf('?');
+      if (qIdx === -1) return redactParamList(part, depth);
+      return part.slice(0, qIdx + 1) + redactParamList(part.slice(qIdx + 1), depth);
+    })
+    .join('#');
 }
 
 /**
