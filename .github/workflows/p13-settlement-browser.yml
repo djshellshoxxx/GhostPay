@@ -1,0 +1,52 @@
+name: P13 settlement receipt verification
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/p13-settlement-browser.yml'
+      - 'docs/agent-results/p13-cv/tools/browser-qa/**'
+      - 'packages/confidential-amounts/src/**'
+      - 'packages/confidential-amounts/package.json'
+      - 'packages/invoice-schema/src/**'
+      - 'packages/invoice-schema/package.json'
+      - 'package-lock.json'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: p13-settlement-browser-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  browser:
+    name: P13 Google Chrome (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund -w "@ghostpay/invoice-schema" -w "@ghostpay/confidential-amounts"
+      - run: npm run build -w "@ghostpay/invoice-schema"
+      - name: Run payer and seller evidence suite
+        working-directory: packages/confidential-amounts
+        run: node ../../node_modules/vitest/vitest.mjs run --maxWorkers=1 src/future/p13/settlement/evidence.test.ts
+      - name: Exercise settlement receipts in installed Google Chrome
+        run: node docs/agent-results/p13-cv/tools/browser-qa/run.mjs --browser chrome --output "${{ runner.temp }}/p13-chrome.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: p13-chrome-${{ matrix.os }}
+          path: ${{ runner.temp }}/p13-chrome.json
+          if-no-files-found: error
+          retention-days: 14
