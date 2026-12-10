@@ -131,6 +131,22 @@ describe('pin-dependent paths', () => {
     }
   });
 
+  it('retains the chain reorg signal with missing or stale trust data', async () => {
+    for (const [pins, minPinBlock] of [[ct1Pins(0, { inputVerification: false }), 0], [ct1Pins(0), 1], [ct1Pins(0, { executor: false }), 0]] as const) {
+      const c = buildCase('seller-pays-1e6', { pins });
+      const ev = c.evidence('payer');
+      ev.chain.canonicalHashAtReceiptHeight = `0x${'99'.repeat(32)}`;
+      expect(await c.payer(ev, { minPinBlock })).toMatchObject({ state: 'unknown', reason: 'reorged', retryable: true });
+    }
+  });
+
+  it('retains a definitive zero-delivery verdict when payer input signers are missing', async () => {
+    const c = buildCase('silent-zero-insufficient', { pins: ct1Pins(0, { inputVerification: false }) });
+    expect(await c.payer(c.evidence('payer'))).toMatchObject({
+      state: 'unknown', reason: 'zero-delivery', retryable: false, checks: { inputProof: 'unpinned' },
+    });
+  });
+
   it('pin-stale input verification caps the verdict; a fresh enough pin passes', async () => {
     const c = buildCase('seller-pays-1e6');
     const stale = await c.payer(c.evidence('payer'), { minPinBlock: 1 });

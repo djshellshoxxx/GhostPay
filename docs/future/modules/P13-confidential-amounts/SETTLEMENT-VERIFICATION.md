@@ -316,7 +316,7 @@ With `pins.executor`, among executor logs (each count exactly one unless noted):
 - `f`, `n` pass the structural handle check; `f`, `n`, `t`, `h` pairwise distinct.
 The counts for `FheDiv`/`FheSub` are over `caller == router` (the token emits its own `FheSub`s). Unpinned executor:
 `symbolic: 'unpinned'`, which caps the verdict at `unknown` (`unverified-source`, not retryable). The cap (also
-applied when payer input attestation is `unpinned` or `pin-stale`) replaces only `delivered` and the retryable reasons; a definitive
+applied when payer input attestation is `unpinned` or `pin-stale`) replaces `delivered`, `confirmations`, and `not-decrypted`. A reorganization still yields `reorged` so the registry can demote a bound record. A definitive
 failure (`binding-mismatch`, `ambiguous-logs`, `zero-delivery`, `underpaid`, `conservation-mismatch`) is reported as is.
 The seller view also binds `tx.chainId`. The graph proves which operations
 the executor logged, not their values (R4).

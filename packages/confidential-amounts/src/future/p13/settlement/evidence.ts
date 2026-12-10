@@ -385,7 +385,8 @@ async function evaluate(s: Subject, raw: unknown): Promise<SettlementVerdict> {
       r = 'binding-mismatch';
     }
     const missingTrust = checks.symbolic === 'unpinned' || checks.inputProof === 'unpinned' || checks.inputProof === 'pin-stale';
-    if (missingTrust && RETRYABLE.has(r)) r = 'unverified-source';
+    // A reorg must reach the registry even when the input or executor has no trusted pin.
+    if (missingTrust && (r === 'confirmations' || r === 'not-decrypted')) r = 'unverified-source';
     const required =
       checks.receipt === 'ok' &&
       checks.announcement === 'ok' &&

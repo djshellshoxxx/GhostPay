@@ -1,21 +1,31 @@
 #!/usr/bin/env node
 // GP-P13-CV M3 browser QA runner. Bundles harness.ts with Vite, serves it from 127.0.0.1 with a self-only CSP, drives
-// Chromium through five phases (pipeline over the 7 real mock fixtures, sealed registry over IndexedDB with a reload,
+// the selected browser through five phases (pipeline over the 7 real mock fixtures, sealed registry over IndexedDB with a reload,
 // two-tab reservation race, stress, egress/console) and writes a SANITIZED summary (counts and states only) to
-// docs/agent-results/p13-cv/browser-qa-result.json. Local only; no network beyond loopback.
-// Usage: node docs/agent-results/p13-cv/tools/browser-qa/run.mjs   (GHOSTPAY_CHROMIUM=/path/to/chrome to override)
+// a per-browser result file. The default Chromium run keeps its historical filename.
+// Usage: node docs/agent-results/p13-cv/tools/browser-qa/run.mjs [--browser chromium|firefox|webkit|chrome] [--output FILE]
+// GHOSTPAY_CHROMIUM overrides only the Chromium executable. The chrome target requires installed Google Chrome.
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium } from '@playwright/test';
+import { parseArgs } from 'node:util';
+import { chromium, firefox, webkit } from '@playwright/test';
 import { build } from 'vite';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '../../../../..');
-const resultPath = join(root, 'docs/agent-results/p13-cv/browser-qa-result.json');
+const { values } = parseArgs({ options: { browser: { type: 'string', default: 'chromium' }, output: { type: 'string' } } });
+const target = values.browser;
+if (!['chromium', 'firefox', 'webkit', 'chrome'].includes(target)) throw new Error('Unsupported browser target');
+const filename = target === 'chromium' ? 'browser-qa-result.json' : `browser-qa-result-${target}.json`;
+const resultPath = values.output ? resolve(values.output) : join(root, 'docs/agent-results/p13-cv', filename);
+const revision = spawnSync('git', ['rev-parse', '--verify', 'HEAD'], { cwd: root, encoding: 'utf8' });
+const status = spawnSync('git', ['status', '--porcelain'], { cwd: root, encoding: 'utf8' });
 const out = mkdtempSync(join(tmpdir(), 'p13cv-browser-qa-'));
 const CSP = "default-src 'self'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'";
 const ROUNDS = 25;
@@ -47,9 +57,10 @@ try {
       rollupOptions: { output: { codeSplitting: false } },
     },
   });
+  const bundle = readFileSync(join(out, 'harness.js'));
   const files = {
     '/': ['text/html', '<!doctype html><meta charset="utf-8"><title>P13-CV QA</title><script type="module" src="/harness.js"></script>'],
-    '/harness.js': ['text/javascript', readFileSync(join(out, 'harness.js'), 'utf8')],
+    '/harness.js': ['text/javascript', bundle],
   };
   server = createServer((req, res) => {
     if (req.url === '/favicon.ico') {
@@ -66,7 +77,10 @@ try {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const origin = `http://127.0.0.1:${server.address().port}`;
 
-  browser = await chromium.launch({ ...(executablePath ? { executablePath } : {}), args: ['--no-sandbox'] });
+  if (target === 'firefox') browser = await firefox.launch();
+  else if (target === 'webkit') browser = await webkit.launch();
+  else if (target === 'chrome') browser = await chromium.launch({ channel: 'chrome' });
+  else browser = await chromium.launch({ ...(executablePath ? { executablePath } : {}), args: ['--no-sandbox'] });
   const context = await browser.newContext();
   const page = await context.newPage();
   const requests = [];
@@ -187,6 +201,13 @@ try {
   const summary = {
     schema: 'ghostpay.p13cv.browser-qa-result/v1',
     note: 'Sanitized: states, reasons, counts and timings only. Mock-chain fixtures; local integrity and RPC/caller-trusted verdicts, not live-chain proof.',
+    provenance: {
+      commit: revision.status === 0 ? revision.stdout.trim() : null,
+      dirty: status.status === 0 ? status.stdout.length > 0 : null,
+      bundleSha256: createHash('sha256').update(bundle).digest('hex'),
+    },
+    platform: process.platform,
+    target,
     browser: browser.version(),
     node: process.version,
     phase1: { fixtures: perFixture, verdictTally: tally, negatives: neg },
