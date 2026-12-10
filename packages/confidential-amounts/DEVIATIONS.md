@@ -408,7 +408,8 @@ Spec: `docs/future/modules/P13-confidential-amounts/SPEC.md`; record: `.../IMPLE
   adopted by a fresh store, which then cannot see claims made under the original salt; a store that already holds a salt
   refuses it.
 - **P13-51 Mutation testing.** `scripts/mutate-security.mjs` runs only against a separate disposable git worktree and
-  refuses any file inside the checkout holding the script. One exact single-match mutant at a time, restored on exit,
+  refuses any file inside the checkout holding the script, and any file inside a git main working tree whichever copy
+  of the script runs (audit SB-03; linked worktrees and plain non-git copies stay allowed). One exact single-match mutant at a time, restored on exit,
   signal or crash; a mutant is killed only by a failed test, and collection failures, timeouts and invalid anchors fail
   the run. Every survivor must be declared equivalent with a written argument. Fixed refusal messages are part of the
   contract and are pinned by killer tests in `security.mutants.test.ts`. Final run: 291 mutants, 283 killed, 8 declared
@@ -416,7 +417,9 @@ Spec: `docs/future/modules/P13-confidential-amounts/SPEC.md`; record: `.../IMPLE
 - **P13-52 Browser storage checks.** The browser qualification asserts the exact IndexedDB key classes (record keys,
   settlement-claim keys and the sealed claim salt only), that the key store holds only the record key, and that the paid
   transaction hash appears in no stored key or value in either letter case. `P13_BROWSER_STRESS` must be a positive
-  decimal integer or the run is refused before any build. Residual: the leak check has no planted-leak negative control.
+  decimal integer from 1 to 10,000 (the store record cap) or the run is refused before any build; the stress phase
+  exports and restores every backup page (audit QA-02). Residuals: the leak check has no committed planted-leak negative
+  control, and it looks for the hash as hex text only (not raw bytes, base64 or UTF-16; audit QA-03, no leak found).
 - **P13-53 Dormant settlement verification library (GP-P13-CV).** `src/future/p13/settlement/` is not exported and no
   app imports it. It implements `docs/future/modules/P13-confidential-amounts/SETTLEMENT-VERIFICATION.md`: fee terms,
   the payer statement and seller expectation, an input-proof parser and attestation check, payer and seller evidence
@@ -432,3 +435,34 @@ Spec: `docs/future/modules/P13-confidential-amounts/SPEC.md`; record: `.../IMPLE
   class, so wiring it into the same IndexedDB store needs that class added to the browser key-class check, or a
   separate store; (e) statement, expectation and registry use the core `keccak256:` invoice digest. D5 randomized fees
   are BLOCKED on CT-1 (spec section 8). Not audited; the reviews were AI-assisted.
+
+## P13 audit fixes (2026-12-09, `docs/future/modules/P13-confidential-amounts/AUDIT_20261209.md`, AI-assisted)
+
+- **P13-54 Input, pins and copy.** (1) `validatePayParams` requires `bufferWei` to be a bigint in uint256 and `deadline`
+  a bigint, before any encryption or input proof (SA-01). (2) `MAINNET_CHAIN_IDS`, `BACKEND_CHAINS`, `CT1_MANIFEST` and
+  the key-pin `origins` are deep-frozen (SA-03); pinned digests are unchanged. (3) `createZamaSdkPort` refuses
+  `moduleVersions` other than the `ZAMA_SDK_PROVENANCE` WASM pins with `INVALID_INPUT` before loading the SDK (SA-05).
+  (4) New NOT-protected copy key `CT_NP_FEE_RECIPIENT` (spec R-4); `CT_NP_DECRYPTORS` and `CT_HIDES_AMOUNT_ONLY` name
+  the fee recipient (SA-06). The router NatSpec now states the single-payment residual too (comment only, approved by the
+  owner 2026-12-09; no logic change). (5) `findForbiddenWording` normalises (NFKC, format characters removed),
+  bans derived forms (`anonym*`, `untraceab*`, `unlinkab*`, `private*`, `mix*`, `encrypted-amount`) and reports any
+  non-ASCII character other than typographic punctuation (SB-02, QA-01). `hosted` is still not banned: the relayer
+  disclosure uses it; owner decision.
+- **P13-55 Stealth key unsealed only under a lease.** `ZamaSdkPort` may declare `opensWithSigner`; `ZamaBackend` then
+  passes the signer instead of an unsealed key. `GuardedZamaPort` unseals only after its lease is granted and checked,
+  re-checks the lease after unsealing, and holds the key until the session closes. A signer failure maps to
+  `DECRYPT_FAILED` with a fixed message (SA-04). Plain ports, including `createZamaSdkPort`, keep the old path.
+- **P13-56 Store concurrency.** (1) A successful create or update compare-and-set only raises the high-water mark; a
+  read below it re-reads once before reporting `P13_RECORD_ROLLBACK` (FZ-02, FZ-03). `list` still reports a genuine
+  rollback as `corrupt`. (2) The configured record cap is best-effort under concurrent tabs; reads are bounded by
+  `MAX_READ_RECORDS` (2 x 10,000), so an overshoot never locks out list, export, import or reconcile (FZ-04).
+  (3) A claim re-reads the claim salt after its claim write and fails closed with `P13_RECORD_CONFLICT` if it changed;
+  the claim is left in place (FZ-01). This narrows but does not close the race. If the salt key is deleted from outside
+  the app while two fresh tabs claim, the second tab's check of existing claims can be out of date, and both records
+  can commit one hash (`salt-removal-race`, case 866 of 100,000). The "lost salt fails closed" rule of P13-46 holds only
+  for a store that already holds the salt. Owner decision 2026-12-09: accepted as a residual for now and tracked as a
+  blocker before settlement activation. It must be closed together with the settlement verification library (P13-53) and the
+  external monotonic store (P13-7 / D6), not by a claim-format change made here. A deleted claim key is still the documented P13-45 storage-loss residual
+  (`residual.audit-FZ-01.test.ts`). (4) Only states with a possible effect may record a transaction hash: `update`
+  refuses with `P13_TRANSITION`, and `importBackup` counts such an entry as a conflict and never claims it (SB-01).
+  Stored records of the old shape still load.

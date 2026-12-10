@@ -23,8 +23,65 @@ export interface RelayerQuote {
   readonly deadline: bigint;
 }
 
+const MAX_RESPONSE_BYTES = 64 * 1024;
+
 /** Minimal fetch type. */
-export type FetchLike = (url: string, init: { method: string; headers: Record<string, string>; body?: string; signal?: AbortSignal }) => Promise<{ status: number; text(): Promise<string> }>;
+export type FetchLike = (
+  url: string,
+  init: {
+    method: string;
+    headers: Record<string, string>;
+    body?: string;
+    signal?: AbortSignal;
+    redirect: 'error';
+    credentials: 'omit';
+    referrerPolicy: 'no-referrer';
+    cache: 'no-store';
+  },
+) => Promise<{
+  status: number;
+  redirected?: boolean;
+  body?: ReadableStream<Uint8Array> | null;
+  text(): Promise<string>;
+}>;
+
+async function readBoundedText(
+  res: { body?: ReadableStream<Uint8Array> | null; text(): Promise<string> },
+  maxBytes: number,
+): Promise<string> {
+  const stream = res.body;
+  if (stream !== undefined && stream !== null) {
+    const reader = stream.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > maxBytes) {
+          try { await reader.cancel(); } catch { /* ignore */ }
+          return fail('RELAYER_ERROR', 'relayer response too large');
+        }
+        chunks.push(value);
+      }
+    } finally {
+      reader.releaseLock();
+    }
+    const merged = new Uint8Array(total);
+    let offset = 0;
+    for (const c of chunks) {
+      merged.set(c, offset);
+      offset += c.byteLength;
+    }
+    return new TextDecoder().decode(merged);
+  }
+  const text = await res.text();
+  if (text.length > maxBytes || new TextEncoder().encode(text).byteLength > maxBytes) {
+    return fail('RELAYER_ERROR', 'relayer response too large');
+  }
+  return text;
+}
 
 function parseUrl(s: string): URL {
   try {
@@ -49,21 +106,36 @@ export class PoolRelayerClient {
   private readonly timeoutMs: number;
 
   public constructor(baseUrl: string, opts: { fetch?: FetchLike; timeoutMs?: number } = {}) {
+    if (typeof opts !== 'object' || opts === null || Array.isArray(opts)) fail('INVALID_INPUT', 'invalid client options');
     const u = parseUrl(baseUrl);
     if (u.protocol !== 'https:' && !(u.protocol === 'http:' && LOCAL.test(u.hostname))) fail('INVALID_INPUT', 'relayer url must be https (or http on loopback)');
     if (u.username !== '' || u.password !== '') fail('INVALID_INPUT', 'relayer url must not contain credentials');
+    const timeoutMs = opts.timeoutMs ?? 30_000;
+    if (typeof timeoutMs !== 'number' || !Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 300_000) {
+      fail('INVALID_INPUT', 'timeoutMs must be an integer between 1 and 300000');
+    }
     this.base = u.origin;
     this.fetchFn = opts.fetch ?? ((url, init) => fetch(url, init));
-    this.timeoutMs = opts.timeoutMs ?? 30_000;
+    this.timeoutMs = timeoutMs;
   }
 
   private async call(method: 'GET' | 'POST', path: string, body?: unknown): Promise<unknown> {
     const ctl = new AbortController();
     const t = setTimeout(() => ctl.abort(), this.timeoutMs);
     try {
-      const init = { method, headers: { 'content-type': 'application/json' }, signal: ctl.signal, ...(body === undefined ? {} : { body: JSON.stringify(body) }) };
+      const init = {
+        method,
+        headers: { 'content-type': 'application/json' },
+        signal: ctl.signal,
+        redirect: 'error' as const,
+        credentials: 'omit' as const,
+        referrerPolicy: 'no-referrer' as const,
+        cache: 'no-store' as const,
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      };
       const res = await this.fetchFn(this.base + path, init);
-      const text = await res.text();
+      if (res.redirected === true) return fail('RELAYER_ERROR', 'relayer response was redirected');
+      const text = await readBoundedText(res, MAX_RESPONSE_BYTES);
       let j: unknown;
       try {
         j = JSON.parse(text);
@@ -75,6 +147,9 @@ export class PoolRelayerClient {
         const inner = typeof e === 'object' && e !== null ? (e as { code?: unknown }).code : e;
         const code = typeof inner === 'string' ? inner : 'error';
         return fail('RELAYER_ERROR', `relayer refused: ${code.slice(0, 64)}`);
+      }
+      if (typeof j !== 'object' || j === null || Array.isArray(j)) {
+        return fail('RELAYER_ERROR', 'relayer returned non-object JSON');
       }
       return j;
     } catch (e) {
@@ -90,17 +165,19 @@ export class PoolRelayerClient {
     const o = (await this.call('GET', '/v1/info')) as Record<string, unknown>;
     const pools = o['pools'];
     if (!Array.isArray(pools) || !Array.isArray(o['chainIds']) || typeof o['maxFeeBps'] !== 'number' || typeof o['version'] !== 'string') return fail('RELAYER_ERROR', 'bad /v1/info');
-    const chainIds = (o['chainIds'] as unknown[]).map((c) => {
+    const chainIds = Array.from(o['chainIds'] as unknown[], (c) => {
       if (typeof c !== 'number') return fail('RELAYER_ERROR', 'bad chain id');
       assertPoolChain(c);
       return c;
     });
     return {
       chainIds,
-      pools: pools.map((p: { chainId?: unknown; pool?: unknown }) => {
-        if (typeof p.chainId !== 'number') return fail('RELAYER_ERROR', 'bad pool entry');
-        assertPoolChain(p.chainId);
-        return { chainId: p.chainId, pool: parseAddress(p.pool, 'pool') };
+      pools: Array.from(pools as unknown[], (p) => {
+        if (typeof p !== 'object' || p === null || Array.isArray(p)) return fail('RELAYER_ERROR', 'bad pool entry');
+        const entry = p as Record<string, unknown>;
+        if (typeof entry['chainId'] !== 'number') return fail('RELAYER_ERROR', 'bad pool entry');
+        assertPoolChain(entry['chainId']);
+        return { chainId: entry['chainId'], pool: parseAddress(entry['pool'], 'pool') };
       }),
       relayer: parseAddress(o['relayer'], 'relayer'),
       feeTo: parseAddress(o['feeTo'], 'feeTo'),
