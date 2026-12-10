@@ -194,8 +194,7 @@ interface Case {
   evidence: (view: 'payer' | 'seller', tamperH?: boolean) => Record<string, unknown>;
 }
 
-function buildCase(p: FixturePayment): Case {
-  const pins = pinsFor(p.label === 'other-router-token' ? 1 : 0);
+function buildCase(p: FixturePayment, pins = pinsFor(p.label === 'other-router-token' ? 1 : 0)): Case {
   const payerPays = p.label === 'payer-pays-net-1e6';
   const feePolicy = payerPays ? 'payer_pays' : 'seller_pays';
   const terms = protocolFixedTerms(feePolicy);
@@ -313,9 +312,20 @@ async function phase1(): Promise<{ summary: Record<string, unknown>; carry: Carr
   const negSeller = buildCase(fx.payments.find((x) => x.label === 'seller-pays-1e6') as FixturePayment);
   const tamperedPayer = await payerVerdict(negPayer, true);
   const tamperedSeller = await sellerVerdict(negSeller, true);
+  const unpinned = buildCase(neg.p, { ...neg.pins, inputVerification: null });
+  const orphaned = unpinned.evidence('payer');
+  orphaned.chain = { headNumber: unpinned.p.receipt.blockNumber + 2, minConfirmations: 3, canonicalHashAtReceiptHeight: `0x${'99'.repeat(32)}` };
+  const pinResult = (v: SettlementVerdict) => ({ state: v.state, reason: v.reason, inputProof: v.checks.inputProof, retryable: v.retryable });
+  const pinControls = {
+    pinnedPayer: pinResult(positivePayer),
+    unpinnedPayer: pinResult(await payerVerdict(unpinned)),
+    unpinnedReorg: pinResult(await verifyPayerEvidence(unpinned.statement, unpinned.amounts, orphaned, unpinned.pins)),
+    unpinnedSeller: pinResult(await sellerVerdict(unpinned)),
+  };
   return {
     summary: {
       fixtures,
+      pinControls,
       negatives: {
         controlPayer: { state: positivePayer.state, reason: positivePayer.reason },
         controlSeller: { state: positiveSeller.state, reason: positiveSeller.reason },

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { clearSession, exportKeystore, generateSession, getSessionBackup, getSessionPublic, importKeystore, importSession, markKeystoreDownloaded, captureSessionGuard, verifyDownloadedBackup, withSessionSecrets } from './session';
+import { sessionHasStoredVault, clearSession, exportKeystore, generateSession, getSessionBackup, getSessionPublic, importKeystore, importSession, markKeystoreDownloaded, captureSessionGuard, verifyDownloadedBackup, withSessionSecrets } from './session';
 import {
   authorizeEncryptedVault,
   authorizeKeyExport,
@@ -286,7 +286,8 @@ describe('C-R2: a vault copy removed outside this tab is noticed when storage is
     const record = (await store.get())!;
     clearSession();
     await unlockEncryptedVault(PASS, store);
-    expect(getSessionBackup()).toMatchObject({ backedUp: true, vaultStepUp: true });
+    expect(sessionHasStoredVault()).toBe(true);
+    expect(getSessionBackup()).toMatchObject({ backedUp: false, verified: false, vaultStepUp: true });
     return record;
   }
 
@@ -295,6 +296,7 @@ describe('C-R2: a vault copy removed outside this tab is noticed when storage is
     const record = await unlockedFromVault(store);
     await store.delete(record);                         // another tab, or cleared site data
     expect(await readEncryptedVault(store)).toBeUndefined();
+    expect(sessionHasStoredVault()).toBe(false);
     expect(getSessionBackup()).toMatchObject({ backedUp: false, vaultStepUp: true });
     await expect(authorizeEncryptedVault('', store)).rejects.toThrow(/Wrong passphrase/);
   });
@@ -304,9 +306,10 @@ describe('C-R2: a vault copy removed outside this tab is noticed when storage is
     const record = await unlockedFromVault(store);
     const unreadable: KeyVaultStore = { get: () => Promise.reject(new Error('blocked')), putIfEmpty: () => Promise.resolve(), delete: () => Promise.resolve() };
     expect(await authorizeKeyExport(PASS, unreadable)).toBeTypeOf('function');
-    expect(getSessionBackup()?.backedUp).toBe(true);
+    expect(sessionHasStoredVault()).toBe(true);
     await store.delete(record);
     expect(await authorizeKeyExport(PASS, store)).toBeTypeOf('function');
+    expect(sessionHasStoredVault()).toBe(false);
     expect(getSessionBackup()).toMatchObject({ backedUp: false, vaultStepUp: true });
   });
 
@@ -321,7 +324,8 @@ describe('C-R2: a vault copy removed outside this tab is noticed when storage is
     await saveEncryptedVault(PASS, { N: 1 << 14 }, store);
     release(undefined);                                 // what the read saw between the delete and the new save
     await reading;
-    expect(getSessionBackup()).toMatchObject({ backedUp: true, vaultStepUp: true });
+    expect(sessionHasStoredVault()).toBe(true);
+    expect(getSessionBackup()).toMatchObject({ backedUp: false, verified: false, vaultStepUp: true });
   });
 });
 
@@ -347,7 +351,7 @@ describe('L1-01: only keys with a copy elsewhere may be wiped', () => {
     await store.delete((await store.get())!);
     generateSession();                                  // the step-up armed by that read belongs to the previous keys (L1-02)
     await saveEncryptedVault(PASS, { N: 1 << 14 }, store);
-    expect(getSessionBackup()?.backedUp).toBe(true);
+    expect(sessionHasStoredVault()).toBe(true);
     expect(await loadedKeysRecoverable(store)).toBe(true);
     const record = (await store.get())!;
     await store.delete(record);                         // removed by another tab: the only copy is gone
@@ -374,7 +378,8 @@ describe('L1-01: only keys with a copy elsewhere may be wiped', () => {
     expect(getSessionPublic()).toBe(unsaved);
     await unlockEncryptedVault(PASS, store, undefined, { replaceUnsavedKeys: true });
     expect(getSessionPublic()?.metaAddress).toBe(saved.metaAddress);
-    expect(getSessionBackup()).toMatchObject({ backedUp: true, vaultStepUp: true });
+    expect(sessionHasStoredVault()).toBe(true);
+    expect(getSessionBackup()).toMatchObject({ backedUp: false, verified: false, vaultStepUp: true });
   });
 
   it('does not treat an unverified keystore download as permission to replace loaded keys', async () => {
