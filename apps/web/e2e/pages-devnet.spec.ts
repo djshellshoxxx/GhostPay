@@ -10,7 +10,7 @@ import { ANNOUNCEMENT_TOPIC, decodePaymentCalldata, tokensForChain, type Hex } f
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { getAddress, keccak256, parseTransaction, recoverTransactionAddress, toHex, type Address } from 'viem';
 import { verifyReceipt } from '../src/lib/receipts';
-import { generateKeys, openFresh } from './helpers';
+import { acknowledgeBackupWaiver, generateKeys, openFresh } from './helpers';
 import { ANVIL_ACCOUNTS, APP_RPC, Anvil, loadDevnet, type DevnetState } from './devnet/chain';
 import { identityOf, keysView, nav, receiptPanel, reviewToFinalCheck, scan, scanMatches, sweepJournal, sweepView, walletJournal } from './devnet/ui';
 import {
@@ -673,6 +673,7 @@ test.describe.serial('GitHub Pages artifact on a real devnet', () => {
     await keysView(sp).getByLabel('Vault passphrase').fill(VAULT_PASS);
     await keysView(sp).getByRole('button', { name: 'Unlock saved vault' }).click();
     await expect(keysView(sp).getByText('Encrypted vault unlocked. Seller keys are back in memory.', { exact: true })).toBeVisible({ timeout: 60_000 });
+    await acknowledgeBackupWaiver(sp);
     expect(await identityOf(sp)).toEqual(identity);
     expect(sha256((await readSellerVault(sp)) ?? '')).toBe(vaultDigest);
     expect(await webStorageContains(sp, VAULT_PASS)).toBe(false);
