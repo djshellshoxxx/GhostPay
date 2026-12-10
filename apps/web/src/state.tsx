@@ -2,8 +2,9 @@ import { createContext, useContext, useSyncExternalStore } from 'react';
 import type { RpcClient } from '@ghostpay/chain-adapters';
 import type { ScanMatch } from './lib/scanClient';
 import type { SweepLock } from './lib/sweep';
-import { browserSweepStorage, legacySweepStorage } from './lib/sweepAttemptJournal';
-import { createSweepAttemptStore } from './lib/sweepAttemptStore';
+import { browserSweepStorage, legacySweepStorage, SWEEP_JOURNAL_DATABASE } from './lib/sweepAttemptJournal';
+import { browserAttemptLocks } from './lib/duplicateAttemptJournal';
+import { createSweepAttemptStore, type SweepResolveOutcome } from './lib/sweepAttemptStore';
 import type { SessionPublic } from './lib/session';
 import type { Settings } from './lib/settings';
 import type { MessageKey } from './i18n/sourceCatalog';
@@ -75,6 +76,10 @@ export function useApp(): AppState {
 const sweepStore = createSweepAttemptStore({
   storage: browserSweepStorage,
   legacy: legacySweepStorage,
+  // Bounded wait (20 s); missing Web Locks or a timeout refuse with the store-unreachable error. Never nested with the
+  // wallet journal lock: no sweep path calls sendViaWallet or withAttemptJournal.
+  locks: () => browserAttemptLocks(),
+  database: SWEEP_JOURNAL_DATABASE,
   // Another tab wrote (or cleared) the shared journal: `key === null` is `localStorage.clear()`.
   listen: (handler) => { if (typeof window !== 'undefined') window.addEventListener('storage', (e) => { handler(e.key); }); },
 });
@@ -87,23 +92,36 @@ const sweepStore = createSweepAttemptStore({
  * lock takes over exactly that lock (compare-and-swap) and only with the same owner nonce, so at most one of the
  * transactions can be mined. The new lock keeps the hashes of the transactions it replaces (B-R5): any of them may still
  * be the one mined. A submitted lock (the node accepted its transaction) and any other unresolved lock still refuse.
+ *
+ * Resolves only after the authoritative IndexedDB transaction completed under the sweep Web Lock (FABLE-P1 SI-P1-a, c),
+ * so a lock is durable and linearized across tabs before any signed bytes leave the page.
  */
-export function beginSweepAttempt(attempt: SweepLock, replaces?: SweepLock): SweepLock {
+export function beginSweepAttempt(attempt: SweepLock, replaces?: SweepLock): Promise<SweepLock> {
   return sweepStore.begin(attempt, replaces);
 }
 
-/** Records an outcome after handoff. Memory always keeps it; a failed write disarms signing for this page. */
-export function recordSweepAttempt(attempt: SweepLock): void {
-  sweepStore.record(attempt);
+/** Unconditional write of one lock (tests and tooling). A failed write disarms signing for this page. */
+export function recordSweepAttempt(attempt: SweepLock): Promise<void> {
+  return sweepStore.record(attempt);
 }
 
 /**
  * Compare-and-swap for status-check results: records `next` only while the stored lock for the same (chain, owner) is
  * still the one the check started from. A check that resolves after a newer lock was taken must not overwrite it.
- * Returns false (and records nothing) when the lock changed meanwhile.
+ * `'changed'`: the lock changed meanwhile, nothing recorded. `'unavailable'`: the journal could not be reached or is
+ * invalid; the durable lock is unchanged (still unresolved). Never rejects.
  */
-export function resolveSweepAttempt(from: SweepLock, next: SweepLock): boolean {
+export function resolveSweepAttempt(from: SweepLock, next: SweepLock): Promise<SweepResolveOutcome> {
   return sweepStore.resolve(from, next);
+}
+
+/**
+ * Releases the lock this execution committed when it then decided not to hand anything off (the review or quote changed
+ * during the awaited begin): restores `previous` (the lock a re-sign replaced) or deletes the key, by compare-and-swap.
+ * Only before the network call; never after an error raised from or after it (FABLE-P1 Ordering 7). Never rejects.
+ */
+export function abandonSweepAttempt(lock: SweepLock, previous?: SweepLock): Promise<void> {
+  return sweepStore.abandon(lock, previous);
 }
 
 export function getSweepAttempt(chainId: number, owner: string): SweepLock | undefined {
@@ -130,10 +148,15 @@ export function useSweepJournalBroken(): boolean {
 /**
  * The user's explicit decision to drop an unreadable or invalid sweep record after checking the address on a block
  * explorer. Removes the durable journal and any legacy tab copy, clears memory and re-arms signing. Returns false (and
- * leaves signing disarmed) when the record cannot be removed.
+ * leaves signing disarmed) when the record cannot be removed, including where Web Locks or IndexedDB are missing.
  */
-export function discardSweepJournalAfterReview(): boolean {
+export function discardSweepJournalAfterReview(): Promise<boolean> {
   return sweepStore.discard();
+}
+
+/** Settles one authoritative refresh of this page's sweep journal (tests). */
+export function refreshSweepAttemptsForTests(): Promise<void> {
+  return sweepStore.refresh();
 }
 
 /** Clears memory and, unless `keepStorage` (simulates a page reload), the durable journal. */

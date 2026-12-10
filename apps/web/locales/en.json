@@ -1945,6 +1945,7 @@
     "error.sweep.theStealthAddressDoesNotHoldEnoughNativeCoinFor": "The stealth address does not hold enough native coin for the network fee, including the L1 data fee. Use the relayer, or send a small amount of native coin to it first.",
     "error.sweepAttemptJournal.theSweepAttemptRecordInThisTabIsUnavailableOr": "The saved sweep attempt record is unavailable or invalid. Signing stays disarmed; a sweep may still be pending. Check the address on a block explorer, then discard the record to sign again.",
     "error.sweepAttemptJournal.tooManySweepsAreStillPendingInThisTabCheck": "Too many sweeps are still pending. Check their status before signing another.",
+    "error.sweepAttemptJournal.storeUnreachable": "The sweep attempt record could not be reached in this browser, so nothing was sent and no result was recorded. Sweeping needs Web Locks and IndexedDB. Try again, or sweep from a browser profile that allows site storage.",
     "error.payExec.aPermitPaymentNeedsAnRPCToReadTheToken": "A permit payment needs an RPC to read the token. Configure one in Settings or use approval.",
     "error.payExec.approvingATokenNeedsAnRPCForThisChainConfigure": "Approving a token needs an RPC for this chain. Configure one in Settings.",
     "error.payExec.theApprovalWasNotConfirmedNothingWasPaid": "The approval was not confirmed. Nothing was paid.",

@@ -1945,6 +1945,7 @@
     "error.sweep.theStealthAddressDoesNotHoldEnoughNativeCoinFor": "La dirección sigilosa no tiene suficiente moneda nativa para la comisión de red, incluida la comisión de datos de L1. Usa el retransmisor o envíale primero una pequeña cantidad de moneda nativa.",
     "error.sweepAttemptJournal.theSweepAttemptRecordInThisTabIsUnavailableOr": "El registro guardado de intentos de barrido no está disponible o no es válido. La firma sigue desactivada; puede haber un barrido pendiente. Comprueba la dirección en un explorador de bloques y luego descarta el registro para volver a firmar.",
     "error.sweepAttemptJournal.tooManySweepsAreStillPendingInThisTabCheck": "Hay demasiados barridos pendientes. Comprueba su estado antes de firmar otro.",
+    "error.sweepAttemptJournal.storeUnreachable": "No se pudo acceder al registro de intentos de barrido en este navegador, así que no se envió nada ni se registró ningún resultado. El barrido necesita Web Locks e IndexedDB. Vuelve a intentarlo o barre desde un perfil de navegador que permita el almacenamiento del sitio.",
     "error.payExec.aPermitPaymentNeedsAnRPCToReadTheToken": "Un pago con permit necesita un RPC para leer el token. Configura uno en Ajustes o usa una aprobación.",
     "error.payExec.approvingATokenNeedsAnRPCForThisChainConfigure": "Aprobar un token necesita un RPC para esta cadena. Configura uno en Ajustes.",
     "error.payExec.theApprovalWasNotConfirmedNothingWasPaid": "La aprobación no se confirmó. No se pagó nada.",

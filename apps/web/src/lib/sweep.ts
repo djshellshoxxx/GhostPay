@@ -164,9 +164,14 @@ export interface RelayedSweepInput {
   readonly assertReviewCurrent?: () => void;
   /**
    * Called with the signed order's on-chain identity immediately before it is posted to the relayer. It must persist
-   * the lock; if it throws, nothing is posted and the error propagates.
+   * the lock (durably, before it resolves); if it throws or rejects, nothing is posted and the error propagates.
    */
-  readonly onBeforeHandoff?: (order: RelayedOrderRef) => void;
+  readonly onBeforeHandoff?: (order: RelayedOrderRef) => void | Promise<void>;
+  /**
+   * Called when the review or quote changed while `onBeforeHandoff` was awaited, so nothing is posted: releases the lock
+   * the hook committed. Never called once the network call started (FABLE-P1 Ordering 7).
+   */
+  readonly onHandoffAbandoned?: () => Promise<void>;
 }
 
 function defaultNonce(): bigint {
@@ -259,7 +264,16 @@ export async function relayedSweep(i: RelayedSweepInput): Promise<string> {
     // already have accepted the signed order even if the seller session was locked while the request was in flight.
     assertCurrent();
     checkQuote();
-    i.onBeforeHandoff?.({ relayer: i.manifest.sweepRelayer, nonce: order.nonce, deadline: Number(deadline) });
+    await i.onBeforeHandoff?.({ relayer: i.manifest.sweepRelayer, nonce: order.nonce, deadline: Number(deadline) });
+    // The awaited lock may have waited for another tab: recheck, and release the lock if this order is not posted.
+    try {
+      assertCurrent();
+      checkQuote();
+    } catch (error) {
+      await i.onHandoffAbandoned?.().catch(() => undefined);
+      throw error;
+    }
+    // The next statement is the network call; nothing may throw in between.
     return await submitSweep(
       i.relayerUrl,
       {
@@ -299,9 +313,14 @@ export interface DirectSweepInput {
   readonly assertReviewCurrent?: () => void;
   /**
    * Called with the `unknown-after-handoff` attempt immediately before the signed bytes are handed to the RPC. It must
-   * persist the lock; if it throws, nothing is broadcast and the error propagates.
+   * persist the lock (durably, before it resolves); if it throws or rejects, nothing is broadcast and the error propagates.
    */
-  readonly onBeforeHandoff?: (attempt: DirectSweepAttempt) => void;
+  readonly onBeforeHandoff?: (attempt: DirectSweepAttempt) => void | Promise<void>;
+  /**
+   * Called when the review changed while `onBeforeHandoff` was awaited, so nothing is broadcast: releases the lock the
+   * hook committed. Never called once the network call started (FABLE-P1 Ordering 7).
+   */
+  readonly onHandoffAbandoned?: () => Promise<void>;
 }
 
 /**
@@ -678,7 +697,15 @@ export async function directSweep(i: DirectSweepInput): Promise<DirectSweepResul
     const attempt: DirectSweepAttempt = { chainId, owner, nonce, destination: i.destination, asset: token, amount: sent, expectedHash, status: 'unknown-after-handoff' };
     // Last pre-handoff checkpoint: a failure up to here means the signed bytes never left this page.
     assertCurrent();
-    i.onBeforeHandoff?.(attempt);
+    await i.onBeforeHandoff?.(attempt);
+    // The awaited lock may have waited for another tab: recheck, and release the lock if nothing is broadcast.
+    try {
+      assertCurrent();
+    } catch (error) {
+      await i.onHandoffAbandoned?.().catch(() => undefined);
+      throw error;
+    }
+    // The next statement is the network call; nothing may throw in between.
     let hash: unknown;
     try {
       hash = await i.rpc.request('eth_sendRawTransaction', [raw]);

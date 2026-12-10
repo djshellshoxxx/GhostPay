@@ -4,9 +4,9 @@ const STORE = 'journal';
 const SNAPSHOT = 'snapshot';
 const OPEN_TIMEOUT_MS = 10_000;
 
-function openJournal(): Promise<IDBDatabase> {
+function openJournal(database: string): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DATABASE, 1);
+    const request = indexedDB.open(database, 1);
     let failed = false;
     const refuse = (): void => {
       failed = true;
@@ -27,8 +27,10 @@ function openJournal(): Promise<IDBDatabase> {
 
 export async function updateJournalSnapshot<T>(
   update: (saved: unknown) => { readonly result: T; readonly snapshot: string },
+  /** The wallet journal's database by default; the sweep journal keeps its own (FABLE-P1). */
+  database: string = DATABASE,
 ): Promise<{ readonly result: T; readonly snapshot: string }> {
-  const db = await openJournal();
+  const db = await openJournal(database);
   try {
     return await new Promise((resolve, reject) => {
       const tx = db.transaction(STORE, 'readwrite', { durability: 'strict' });

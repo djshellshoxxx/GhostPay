@@ -3,7 +3,7 @@ import { deriveStealthPayment, type PublicAnnouncement } from '@ghostpay/core-cr
 import { recoverTransactionAddress } from 'viem';
 import { encodeAbiParameters, encodeFunctionResult, keccak256, parseAbi, recoverAddress, parseTransaction, decodeFunctionData } from 'viem/utils';
 import { encodeFunctionData } from 'viem/utils';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FAKE_ANNOUNCER, FAKE_FEE_RECIPIENT, FAKE_ROUTER, FAKE_SWEEP_RELAYER, fakeManifest } from '../test/fakeManifest';
 import { mockRpc } from '../test/mockRpc';
 import { clearSession, generateSession } from './session';
@@ -239,6 +239,72 @@ describe('relayedSweep (EIP-712 sweep + ERC-2612 permit, signed in memory)', () 
     expect(events).toEqual([]);
   });
 
+  describe('FABLE-P1: the awaited lock hook', () => {
+    const relayedInput = (events: string[], fetchError?: Error) => ({
+      target, manifest, destination: DEST, amount: 1_000_000n,
+      quote: { fee: 5000n, feeTo: FEE_TO, expiresAt: NOW + 60, quoteToken: 'tok' },
+      relayerUrl: 'https://relay.test',
+      rpc: mockRpc(84532, (_m, params) => {
+        const data = (params[0] as { data: string }).data;
+        if (data.startsWith('0x06fdde03')) return encodeFunctionResult({ abi: erc20MetadataAbi, functionName: 'name', result: 'USDC' });
+        if (data.startsWith('0x7ecebe00')) return encodeFunctionResult({ abi: erc2612PermitAbi, functionName: 'nonces', result: 4n });
+        return eip712DomainSeparator({ name: 'USDC', version: '2', chainId: 84532, verifyingContract: TOKEN });
+      }),
+      nowSeconds: () => NOW, randomNonce: () => 42n,
+      fetchFn: (): Promise<Response> => {
+        events.push('post');
+        return fetchError === undefined ? Promise.resolve(new Response(JSON.stringify({ txHash: `0x${'12'.repeat(32)}` }))) : Promise.reject(fetchError);
+      },
+    });
+
+    it('handoff waits for an async onBeforeHandoff, and posts nothing when it rejects', async () => {
+      const events: string[] = [];
+      let resolveHook = (): void => undefined;
+      const pending = relayedSweep({ ...relayedInput(events), onBeforeHandoff: () => new Promise<void>((r) => { events.push('lock'); resolveHook = r; }) });
+      await vi.waitFor(() => { expect(events).toEqual(['lock']); });
+      await new Promise((r) => setTimeout(r, 20));
+      expect(events).toEqual(['lock']);
+      resolveHook();
+      await pending;
+      expect(events).toEqual(['lock', 'post']);
+
+      events.length = 0;
+      await expect(relayedSweep({ ...relayedInput(events), onBeforeHandoff: () => Promise.reject(new Error('journal unreachable')) })).rejects.toThrow('journal unreachable');
+      expect(events).toEqual([]);
+    });
+
+    it('review or quote change during the awaited hook: nothing posted, onHandoffAbandoned called once', async () => {
+      for (const change of ['review', 'quote'] as const) {
+        const events: string[] = [];
+        let now = NOW;
+        let current = true;
+        const abandoned = vi.fn(() => Promise.resolve());
+        await expect(relayedSweep({
+          ...relayedInput(events),
+          nowSeconds: () => now,
+          assertReviewCurrent: () => { if (!current) throw new Error('review changed'); },
+          onBeforeHandoff: async () => {
+            events.push('lock');
+            await Promise.resolve();
+            if (change === 'review') current = false;
+            else now = NOW + 61;
+          },
+          onHandoffAbandoned: abandoned,
+        })).rejects.toThrow();
+        expect(events).toEqual(['lock']);
+        expect(abandoned).toHaveBeenCalledTimes(1);
+      }
+    });
+
+    it('an error from submitSweep never calls onHandoffAbandoned', async () => {
+      const events: string[] = [];
+      const abandoned = vi.fn(() => Promise.resolve());
+      await expect(relayedSweep({ ...relayedInput(events, new Error('socket closed')), onBeforeHandoff: () => Promise.resolve(), onHandoffAbandoned: abandoned })).rejects.toThrow();
+      expect(events).toEqual(['post']);
+      expect(abandoned).not.toHaveBeenCalled();
+    });
+  });
+
   it('wipes the stealth key even when submission fails', async () => {
     const rpc = mockRpc(84532, () => {
       throw new Error('rpc down');
@@ -417,6 +483,43 @@ describe('GP-SWEEP-OUTCOME-01: a direct sweep keeps its expected hash across an 
       expectedHash: keccak256(sent.raw!),
       nonce: 7,
     });
+  });
+
+  it('FABLE-P1: the direct handoff waits for an async onBeforeHandoff and broadcasts nothing when it rejects', async () => {
+    const sent: { raw?: `0x${string}`; sends: number } = { sends: 0 };
+    const rpc = balanceRpc(sent, (raw) => Promise.resolve(keccak256(raw)));
+    let resolveHook = (): void => undefined;
+    let hooked = false;
+    const pending = directSweep({ target, manifest, destination: DEST, amount: 777n, rpc, nowSeconds: NOW, onBeforeHandoff: () => new Promise<void>((r) => { hooked = true; resolveHook = r; }) });
+    await vi.waitFor(() => { expect(hooked).toBe(true); });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(sent.sends).toBe(0);
+    resolveHook();
+    await pending;
+    expect(sent.sends).toBe(1);
+    await expect(directSweep({ target, manifest, destination: DEST, amount: 777n, rpc, nowSeconds: NOW, onBeforeHandoff: () => Promise.reject(new Error('journal unreachable')) })).rejects.toThrow('journal unreachable');
+    expect(sent.sends).toBe(1);
+  });
+
+  it('FABLE-P1: a review change during the awaited direct hook broadcasts nothing and abandons once; a send error never abandons', async () => {
+    const sent: { raw?: `0x${string}`; sends: number } = { sends: 0 };
+    const rpc = balanceRpc(sent, (raw) => Promise.resolve(keccak256(raw)));
+    let current = true;
+    const abandoned = vi.fn(() => Promise.resolve());
+    await expect(directSweep({
+      target, manifest, destination: DEST, amount: 777n, rpc, nowSeconds: NOW,
+      assertReviewCurrent: () => { if (!current) throw new Error('review changed'); },
+      onBeforeHandoff: async () => { await Promise.resolve(); current = false; },
+      onHandoffAbandoned: abandoned,
+    })).rejects.toThrow('review changed');
+    expect(sent.sends).toBe(0);
+    expect(abandoned).toHaveBeenCalledTimes(1);
+
+    const failing = balanceRpc(sent, () => Promise.reject(new ChainAdapterError('RPC_FAILURE', 'connection reset after write')));
+    const notAbandoned = vi.fn(() => Promise.resolve());
+    await expect(directSweep({ target, manifest, destination: DEST, amount: 777n, rpc: failing, nowSeconds: NOW, onBeforeHandoff: () => Promise.resolve(), onHandoffAbandoned: notAbandoned })).rejects.toThrow();
+    expect(sent.sends).toBe(1);
+    expect(notAbandoned).not.toHaveBeenCalled();
   });
 
   it('a successful send reports a submitted descriptor; pre-handoff failures carry no descriptor', async () => {

@@ -1,4 +1,5 @@
 import { createSweepAttemptStore, type SweepAttemptStore } from '../lib/sweepAttemptStore';
+import type { AttemptLockManager } from '../lib/duplicateAttemptJournal';
 import type { SweepLock } from '../lib/sweep';
 import { createTestLocks, type TestLockManager } from './locks';
 import { memoryIndexedDb } from './memoryIndexedDb';
@@ -28,6 +29,8 @@ export interface SweepTab {
   readonly legacy: MemoryStorage & { readonly map: Map<string, string> };
   /** Storage-event handlers this tab's store registered (production: `window` `storage` event). */
   readonly storageListeners: ((key: string | null) => void)[];
+  /** Delivers one `storage` event to this tab (for a tab that drops them). */
+  deliver(key: string | null): void;
 }
 
 export interface SweepOrigin {
@@ -35,7 +38,7 @@ export interface SweepOrigin {
   readonly indexedDB: IDBFactory;
   /** The origin's real `localStorage` contents. */
   readonly shared: Map<string, string>;
-  openTab(opts?: { readonly lagging?: boolean; readonly dropEvents?: boolean }): SweepTab;
+  openTab(opts?: { readonly lagging?: boolean; readonly dropEvents?: boolean; readonly locks?: () => AttemptLockManager }): SweepTab;
   /** Reads the authoritative IndexedDB snapshot text (undefined when none was ever committed). */
   readSnapshot(): Promise<string | undefined>;
   /** Overwrites the IndexedDB snapshot (malformed-snapshot tests). */
@@ -110,11 +113,11 @@ export function createSweepOrigin(): SweepOrigin {
       const store = createSweepAttemptStore({
         storage: () => storage,
         legacy: () => legacy,
-        locks: () => locks,
+        locks: opts.locks ?? (() => locks),
         database: SWEEP_TEST_DATABASE,
         listen: (handler) => { storageListeners.push(handler); },
       });
-      tab = { store, storage, legacy, storageListeners };
+      tab = { store, storage, legacy, storageListeners, deliver: (key) => { for (const l of storageListeners) l(key); } };
       tabs.push({ tab, dropEvents: opts.dropEvents ?? lagging });
       return tab;
     },

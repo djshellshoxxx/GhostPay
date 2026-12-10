@@ -614,6 +614,7 @@ export const SECURITY_KEY_GROUPS = {
     'error.sweep.theStealthAddressDoesNotHoldEnoughNativeCoinFor',
     'error.sweepAttemptJournal.theSweepAttemptRecordInThisTabIsUnavailableOr',
     'error.sweepAttemptJournal.tooManySweepsAreStillPendingInThisTabCheck',
+    'error.sweepAttemptJournal.storeUnreachable',
     'error.payExec.aPermitPaymentNeedsAnRPCToReadTheToken',
     'error.payExec.approvingATokenNeedsAnRPCForThisChainConfigure',
     'error.payExec.theApprovalWasNotConfirmedNothingWasPaid',

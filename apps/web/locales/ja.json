@@ -1945,6 +1945,7 @@
     "error.sweep.theStealthAddressDoesNotHoldEnoughNativeCoinFor": "ステルスアドレスに、L1 データ手数料を含むネットワーク手数料に足りるネイティブコインがありません。リレイヤーを使うか、先に少額のネイティブコインを送ってください。",
     "error.sweepAttemptJournal.theSweepAttemptRecordInThisTabIsUnavailableOr": "保存されたスイープ試行記録が利用できないか無効です。署名は無効のままで、スイープが保留中の可能性があります。ブロックエクスプローラーでアドレスを確認し、記録を破棄してから再度署名してください。",
     "error.sweepAttemptJournal.tooManySweepsAreStillPendingInThisTabCheck": "保留中のスイープが多すぎます。別のスイープに署名する前に、それらの状態を確認してください。",
+    "error.sweepAttemptJournal.storeUnreachable": "このブラウザーでスイープ試行記録にアクセスできなかったため、何も送信されず、結果も記録されていません。スイープには Web Locks と IndexedDB が必要です。もう一度試すか、サイトデータの保存を許可するブラウザープロファイルからスイープしてください。",
     "error.payExec.aPermitPaymentNeedsAnRPCToReadTheToken": "permit による支払いには、トークンを読み取るための RPC が必要です。設定で RPC を構成するか、承認を使ってください。",
     "error.payExec.approvingATokenNeedsAnRPCForThisChainConfigure": "トークンを承認するには、このチェーンの RPC が必要です。設定で構成してください。",
     "error.payExec.theApprovalWasNotConfirmedNothingWasPaid": "承認は確定しませんでした。何も支払われていません。",

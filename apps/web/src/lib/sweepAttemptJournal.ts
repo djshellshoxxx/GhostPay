@@ -4,14 +4,15 @@ import { UserFacingError } from './errors';
 import type { RelayedOrderRef, SweepLock, SweepLockStatus } from './sweep';
 
 /*
- * Durable persistence for sweep signing locks (GP-SWEEP-OUTCOME-01 follow-up; REC-P1-03). The journal lives in
- * `localStorage`, so a lock survives a reload, a restart and a new tab, and every tab of the origin sees the same
- * locks (state.tsx re-reads it before each decision and on `storage` events). A journal that a previous build kept in
- * this tab's `sessionStorage` is merged in once and then removed ({@link migrateLegacySweepJournal}). Reads and writes
- * stay synchronous, so the check-then-write is atomic inside one tab but is not a cross-process lock: a browser that
- * caches `localStorage` per process can still show a stale value to a second tab for a moment (recorded limit; the
- * wallet journal closes that gap with IndexedDB and Web Locks). Only what the lock needs is stored (chain, stealth owner, nonce, expected hash and the other hashes signed for
- * that nonce, relayed order nonce/deadline/contract, status): never key material, destination or amount.
+ * Durable persistence for sweep signing locks (GP-SWEEP-OUTCOME-01 follow-up; REC-P1-03; FABLE-P1 / INV-C08). The
+ * authority is an IndexedDB snapshot ({@link SWEEP_JOURNAL_DATABASE}) read and written in one `strict` transaction under
+ * this browser's exclusive Web Lock {@link SWEEP_JOURNAL_LOCK} (sweepAttemptStore.ts); `localStorage`
+ * ({@link SWEEP_JOURNAL_KEY}) is a mirror written after each commit, so a lock survives a reload, a restart and a new
+ * tab and every tab sees the same locks. The mirror and its `storage` events are advisory only: a browser that caches
+ * `localStorage` per process can show a stale value to a second tab, but admission is decided on the snapshot. A
+ * journal that a previous build kept in this tab's `sessionStorage` is merged in once and then removed. Stored fields
+ * are unchanged: only what the lock needs (chain, stealth owner, nonce, expected hash and the other hashes signed for
+ * that nonce, relayed order nonce/deadline/contract, status), never key material, destination or amount.
  *
  * Fail closed: an unreadable, oversized or malformed journal disarms signing until the user resolves it (reviews the
  * address, then discards the record in the Sweep view); it is never silently treated as "no pending attempt". Unresolved locks are never evicted.
@@ -258,6 +259,11 @@ export function inspectSweepJournal(storage: SweepJournalStorage): SweepJournalI
   }
   let raw: unknown;
   try { raw = storage.getItem(SWEEP_JOURNAL_KEY); } catch { return { status: 'corrupt', reason: 'storage-error' }; }
+  return inspectSweepJournalText(raw);
+}
+
+/** Classifies one stored journal value (`null`: none); never throws. */
+export function inspectSweepJournalText(raw: unknown): SweepJournalInspection {
   if (raw === null) return { status: 'empty' };
   if (typeof raw !== 'string') return { status: 'corrupt', reason: 'non-string' };
   if (raw === TOMBSTONE) return { status: 'corrupt', reason: 'tombstone' };
@@ -365,4 +371,95 @@ export function migrateLegacySweepJournal(storage: SweepJournalStorage, legacy: 
   }
 }
 
-// i18n-use: error.sweepAttemptJournal.theSweepAttemptRecordInThisTabIsUnavailableOr error.sweepAttemptJournal.tooManySweepsAreStillPendingInThisTabCheck
+/** Exclusive Web Lock that serializes every sweep journal read-modify-write across this browser's tabs (FABLE-P1). */
+export const SWEEP_JOURNAL_LOCK = 'ghostpay:durable-sweep-attempts:v1';
+/** IndexedDB database whose `strict` snapshot is the authoritative sweep journal; `localStorage` is its mirror. */
+export const SWEEP_JOURNAL_DATABASE = 'ghostpay-sweep-attempt-journal';
+
+/**
+ * The journal could not be reached: no Web Locks or IndexedDB, the lock wait timed out, the database open failed, timed
+ * out or was blocked, or the transaction aborted. Nothing was handed off or recorded; the next operation retries. This is
+ * the *unavailable* class: it never latches the journal as broken and never offers discard ({@link SweepJournalUnavailableError}
+ * is the *invalid* class).
+ */
+export class SweepJournalStoreUnreachableError extends UserFacingError {
+  public constructor() {
+    super({ key: 'error.sweepAttemptJournal.storeUnreachable' });
+    this.name = 'SweepJournalStoreUnreachableError';
+  }
+}
+
+/** Parses journal text (snapshot, mirror or legacy copy) with the stored codec and caps; throws the invalid class. */
+export function parseSweepJournal(raw: unknown): readonly SweepLock[] {
+  const inspection = inspectSweepJournalText(raw);
+  if (inspection.status === 'empty') return [];
+  if (inspection.status === 'valid') return inspection.locks;
+  throw new SweepJournalUnavailableError();
+}
+
+/**
+ * True when `local` and `authority` are the same signing attempt: both relayed with the same contract, order nonce and
+ * deadline; or both direct with the same owner nonce (both absent counts: a legacy hash-only lock) and `local`'s
+ * expected hash among the hashes `authority` records. A relayed lock and a direct one are never the same attempt.
+ */
+export function sameSweepAttempt(local: SweepLock, authority: SweepLock): boolean {
+  if (local.order !== undefined || authority.order !== undefined) {
+    if (local.order === undefined || authority.order === undefined) return false;
+    return local.order.relayer.toLowerCase() === authority.order.relayer.toLowerCase()
+      && local.order.nonce === authority.order.nonce
+      && local.order.deadline === authority.order.deadline;
+  }
+  if (local.nonce !== authority.nonce || local.expectedHash === undefined) return false;
+  const hash = local.expectedHash.toLowerCase();
+  return hash === authority.expectedHash?.toLowerCase() || (authority.otherHashes ?? []).some((h) => h.toLowerCase() === hash);
+}
+
+/**
+ * Merges the authoritative snapshot (`undefined`: none committed yet, or evicted) with this tab's `localStorage` mirror
+ * and the legacy tab copy, per key, oldest first. The snapshot is the authority: a key it lacks adopts the mirror's
+ * record (never lose a lock); the same attempt, or a resolved mirror record, keeps the snapshot's; an unresolved mirror
+ * record for a different attempt replaces a resolved snapshot record (an older build's tab wrote it; it re-blocks until
+ * a status check clears it); two unresolved different attempts throw {@link SweepJournalUnavailableError}. Legacy
+ * records follow {@link migrateLegacySweepJournal}'s rules.
+ */
+export function reconcileSweepJournals(
+  authority: readonly SweepLock[] | undefined,
+  mirror: readonly SweepLock[],
+  legacy: readonly SweepLock[],
+): SweepLock[] {
+  const merged = new Map<string, SweepLock>();
+  for (const a of authority ?? []) merged.set(sweepAttemptKey(a.chainId, a.owner), a);
+  for (const local of mirror) {
+    const key = sweepAttemptKey(local.chainId, local.owner);
+    const held = merged.get(key);
+    if (held === undefined) merged.set(key, local);
+    else if (sameSweepAttempt(local, held) || !isUnresolvedSweepLock(local)) continue;
+    else if (!isUnresolvedSweepLock(held)) merged.set(key, local);
+    else throw new SweepJournalUnavailableError();
+  }
+  for (const old of legacy) {
+    const key = sweepAttemptKey(old.chainId, old.owner);
+    const held = merged.get(key);
+    if (held === undefined) merged.set(key, old);
+    else if (!sameStored(held, old) && (isUnresolvedSweepLock(held) || isUnresolvedSweepLock(old))) throw new SweepJournalUnavailableError();
+  }
+  return [...merged.values()];
+}
+
+/**
+ * Encodes the journal, oldest first. Over {@link MAX_SWEEP_ATTEMPTS} records or the byte cap, the oldest resolved
+ * records are dropped first; an unresolved record is never dropped, and a journal that still does not fit throws
+ * {@link SweepJournalUnavailableError}.
+ */
+export function encodeSweepJournal(records: readonly SweepLock[]): string {
+  const list = [...records];
+  for (;;) {
+    const text = JSON.stringify(list.map(encode));
+    if (list.length <= MAX_SWEEP_ATTEMPTS && text.length <= MAX_BYTES && utf8Bytes(text) <= MAX_BYTES) return text;
+    const idx = list.findIndex((a) => !isUnresolvedSweepLock(a));
+    if (idx < 0) throw new SweepJournalUnavailableError();
+    list.splice(idx, 1);
+  }
+}
+
+// i18n-use: error.sweepAttemptJournal.theSweepAttemptRecordInThisTabIsUnavailableOr error.sweepAttemptJournal.tooManySweepsAreStillPendingInThisTabCheck error.sweepAttemptJournal.storeUnreachable

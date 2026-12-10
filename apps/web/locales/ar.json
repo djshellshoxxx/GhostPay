@@ -1945,6 +1945,7 @@
     "error.sweep.theStealthAddressDoesNotHoldEnoughNativeCoinFor": "لا يحتوي العنوان الخفي على ما يكفي من العملة الأصلية لرسوم الشبكة، بما في ذلك رسوم بيانات L1. استخدم المُرحِّل، أو أرسل إليه مبلغًا صغيرًا من العملة الأصلية أولًا.",
     "error.sweepAttemptJournal.theSweepAttemptRecordInThisTabIsUnavailableOr": "سجل محاولات تحويل الرصيد المحفوظ غير متاح أو غير صالح. يبقى التوقيع معطّلًا وقد يكون هناك تحويل معلّق. تحقق من العنوان في مستكشف الكتل ثم تجاهل السجل لتتمكن من التوقيع مجددًا.",
     "error.sweepAttemptJournal.tooManySweepsAreStillPendingInThisTabCheck": "عدد كبير جدًا من عمليات تحويل الرصيد لا يزال معلّقًا. تحقق من حالتها قبل توقيع عملية أخرى.",
+    "error.sweepAttemptJournal.storeUnreachable": "تعذّر الوصول إلى سجل محاولات تحويل الرصيد في هذا المتصفح، لذلك لم يُرسَل شيء ولم تُسجَّل أي نتيجة. يتطلب تحويل الرصيد Web Locks وIndexedDB. حاول مجددًا، أو حوّل الرصيد من ملف تعريف متصفح يسمح بتخزين بيانات الموقع.",
     "error.payExec.aPermitPaymentNeedsAnRPCToReadTheToken": "تحتاج دفعة permit إلى RPC لقراءة الرمز. أعدّ واحدًا في الإعدادات أو استخدم الموافقة.",
     "error.payExec.approvingATokenNeedsAnRPCForThisChainConfigure": "تحتاج الموافقة على رمز إلى RPC لهذه السلسلة. أعدّ واحدًا في الإعدادات.",
     "error.payExec.theApprovalWasNotConfirmedNothingWasPaid": "لم يتم تأكيد الموافقة. لم يُدفع أي شيء.",
