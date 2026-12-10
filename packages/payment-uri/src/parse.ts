@@ -30,7 +30,7 @@ export interface ParseOptions {
  * (reject, do not repair). Unknown schemes are rejected, never passed through.
  */
 export function parsePaymentUri(text: string, opts: ParseOptions = {}): ParsedPayload {
-  if (typeof text !== 'string') return fail('INVALID_INPUT');
+  if (typeof text !== 'string' || typeof opts !== 'object' || opts === null) return fail('INVALID_INPUT');
   if (text.length === 0) return fail('INVALID_INPUT');
   if (/^https?:\/\//i.test(text))
     return { kind: 'invoice-link', value: parseInvoiceLink(text, opts.invoiceLink) };

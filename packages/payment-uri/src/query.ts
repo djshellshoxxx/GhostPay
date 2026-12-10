@@ -19,6 +19,7 @@ const enc = new TextEncoder();
 export function pctEncode(s: string): string {
   // TypeScript types disappear at the JavaScript boundary; TextEncoder otherwise coerces values.
   if (typeof s !== 'string') return fail('INVALID_INPUT');
+  if (s.length > MAX_URI_LENGTH) return fail('TOO_LONG');
   // With the Unicode flag, a valid high/low pair is one scalar, but an unpaired surrogate still matches.
   if (/[\uD800-\uDFFF]/u.test(s)) return fail('INVALID_ENCODING');
   let out = '';
@@ -32,6 +33,7 @@ export function pctEncode(s: string): string {
 /** Strict percent-decoder: only `%XX` escapes, valid UTF-8, `+` is not allowed raw, result must be non-empty. */
 export function pctDecode(s: string): string {
   if (typeof s !== 'string') return fail('INVALID_INPUT');
+  if (s.length > MAX_URI_LENGTH) return fail('TOO_LONG');
   if (!RAW_OK.test(s) || s.includes('+')) return fail('INVALID_ENCODING');
   const bytes: number[] = [];
   for (let i = 0; i < s.length; i++) {
@@ -76,8 +78,12 @@ export interface QueryOptions {
  * With `foldKeys` the returned keys are lowercased.
  */
 export function parseQuery(q: string, opts: QueryOptions): QueryParam[] {
-  if (typeof q !== 'string') return fail('INVALID_INPUT');
+  if (typeof q !== 'string' || typeof opts !== 'object' || opts === null || typeof opts.foldKeys !== 'boolean') {
+    return fail('INVALID_INPUT');
+  }
+  if (q.length > MAX_URI_LENGTH) return fail('TOO_LONG');
   const max = opts.maxParams ?? 16;
+  if (!Number.isSafeInteger(max) || max < 1 || max > 256) return fail('INVALID_INPUT');
   const parts = q.split('&');
   if (parts.length > max) return fail('INVALID_QUERY');
   const seen = new Set<string>();
@@ -125,8 +131,14 @@ export function splitUri(uri: unknown): SplitUri {
 
 /** Builds `key=value` pairs, percent-encoded, joined by `&`. */
 export function buildQuery(pairs: readonly (readonly [string, string])[]): string {
-  return pairs.map(([k, v]) => {
+  if (!Array.isArray(pairs)) return fail('INVALID_INPUT');
+  return (pairs as readonly unknown[]).map((entry) => {
+    if (!Array.isArray(entry) || entry.length < 2) return fail('INVALID_INPUT');
+    const tuple = entry as readonly unknown[];
+    const k = tuple[0];
+    const v = tuple[1];
     if (typeof k !== 'string' || !KEY.test(k)) return fail('INVALID_QUERY');
+    if (typeof v !== 'string') return fail('INVALID_INPUT');
     return `${k}=${pctEncode(v)}`;
   }).join('&');
 }
