@@ -34,3 +34,11 @@ The existing two-test donor `af949058e6449e837c19b47fb4d4afd518f434d8` staged cl
 - [Current-main post-merge checks](https://github.com/djshellshoxxx/GhostPay/actions/runs/48521601927) are pending and have no observed failure at this checkpoint.
 - [#961](https://github.com/djshellshoxxx/GhostPay/pull/961#issuecomment-7582718726) was advanced non-force to `752e52aaa501c66815ceeb436ce34d912772bb1e`. GitHub merge ref `0034cd9aa0a4c8665fca71568360752afe6c18c8` and the independently tested local candidate share tree `45bd2e5ac030d82c38a97388813e52887d237e19`. Package build, typecheck, lint and 150/150 tests passed, including the 10,000-case deterministic fuzz suite. Fresh exact-head workflows are pending; no lease was acquired and no merge is claimed.
 - #965 remains preserved. Against this main its only merge conflict is the additive `docs/ai/ACTIVE_WORK.md` record. It stays serialized behind #961 and will not be refreshed until #961 and resulting main are verified.
+
+
+## Current-main exactness after #960
+
+- The authoritative lock record at `5811b52bba1a93d5f27bf0c725d5aa3839e7e280` is released generation 84, owner `codex-p13-verifier-960`; it records acquisition at base `7886e1d22ab5ba51174d010c1f02989c06dbafd5` and release after the merge.
+- Independent `git merge-tree --write-tree 7886e1d22ab5ba51174d010c1f02989c06dbafd5 66baa4a796e583027a24bafb706f92f14a590725` returned `6a317bf3859c8544f55d8f6d5bf7987b848ce2bf`, identical to main commit `b4e7ff157efadf82139ae7f6e8b4c522c96f2851`. The source-head check accounting is 42 success, three conditional skips and one neutral queue result.
+- Main has five completed successful checks. CI jobs `changes` and `secrets-and-egress` remain queued in run 48527867911; this is a pending external check, not a reported failure.
+- The not-yet-published #961/current-main composition is `bed033e651b9362e82f4f245c10204e4f66af0f5`. On that exact tree, npm workspace build, typecheck, lint and 150/150 tests passed across 13 files. Coverage was 97.40% statements, 96.85% branches, 98.05% functions and 98.82% lines. The first pnpm invocation executed no test because it rejected the reused symlinked task-state directory; it is not counted as a test failure or pass.

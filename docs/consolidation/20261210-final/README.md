@@ -45,3 +45,10 @@ Main advanced through [#938](https://github.com/djshellshoxxx/GhostPay/pull/938)
 ## Current-main refresh after system-invariant qualification
 
 Main advanced through [#925](https://github.com/djshellshoxxx/GhostPay/pull/925) to `7886e1d22ab5ba51174d010c1f02989c06dbafd5`. The exact landed tree matches an independently recomputed merge tree, and the source head's applicable workflows were green. The authoritative integration-lock ref nevertheless remained in released generation 83 and contains no acquisition for #925. Treat this as a coordination-control gap; do not infer lease compliance from the successful checks. Main push checks are pending. [#961](https://github.com/djshellshoxxx/GhostPay/pull/961#issuecomment-7582718726) is refreshed again onto this main with an exact independently tested tree.
+
+
+## Current-main refresh after dormant P13 verification
+
+[#960](https://github.com/djshellshoxxx/GhostPay/pull/960) merged to main at `b4e7ff157efadf82139ae7f6e8b4c522c96f2851` under integration-lock generation 84, which is released at `5811b52bba1a93d5f27bf0c725d5aa3839e7e280`. Its landed tree `6a317bf3859c8544f55d8f6d5bf7987b848ce2bf` exactly matches an independent merge-tree of prior main `7886e1d22ab5ba51174d010c1f02989c06dbafd5` and source head `66baa4a796e583027a24bafb706f92f14a590725`. The source head recorded 42 successes, three conditional Pages/release-gate skips and one neutral queue result. Current-main push evidence has five successes; the CI changes and secrets-and-egress jobs remain queued, so post-merge verification is not complete.
+
+[#961](https://github.com/djshellshoxxx/GhostPay/pull/961) remains at reviewed head `752e52aaa501c66815ceeb436ce34d912772bb1e`. An exact local composition with current main has tree `bed033e651b9362e82f4f245c10204e4f66af0f5`; package build, typecheck, lint and all 150 tests passed, including the 10,000-case deterministic fuzz suite. It has not been published because current-main CI is still queued; no merge lease has been acquired and no merge is claimed. #965 remains serialized behind #961. The separately owned payer-recovery lane at #971 was observed but not touched.
