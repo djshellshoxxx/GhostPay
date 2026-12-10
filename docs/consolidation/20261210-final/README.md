@@ -86,3 +86,8 @@ The authoritative integration-lock ref remained released generation 85 throughou
 ## #961 exact integration
 
 [#961](https://github.com/djshellshoxxx/GhostPay/pull/961#issuecomment-7592563541) completed 40 successful checks, three accounted conditional skips and one neutral queue result on exact head `73c1e3810b78d44992d57418f948bd200c31b54e`. Under normally acquired integration-lock generation 86, all main/head/tree/check assertions passed. The PR merged with expected-head enforcement at `80c884153344ca6041dbe71d01dd9238abe161fd`; its landed tree `a7aad21ca341fe1f343080c02beeb32025a931b0` exactly matches the independently tested head and GitHub merge-ref tree. The lock was released non-force at `a0254b40a4747c800a5f27e787a4975abec68a5f`. Post-merge main checks are running, so #965 remains serialized.
+
+
+## #961 post-merge main gate closed
+
+Post-merge main `80c884153344ca6041dbe71d01dd9238abe161fd` completed 32/32 successful checks with zero failures, skips or pending jobs. The three push workflows—CI, Hosting kit, and Push on main—completed successfully. This closes the #961 current-main gate. The authoritative integration lock remains normally released at generation 86 on `a0254b40a4747c800a5f27e787a4975abec68a5f`. #965 may now be recomposed against this exact main after ownership and conflict checks; separately owned #971 and #974 remain untouched. Payments-enabled beta remains NO-GO.
