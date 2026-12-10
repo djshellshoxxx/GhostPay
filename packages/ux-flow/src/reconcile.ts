@@ -169,8 +169,8 @@ function statusFor(inv: Invoice, paid: bigint, tol: Tolerance): InvoiceStatus {
  *
  * - suggest: open -> suggested
  * - payment: open|suggested|partial|expired|paid|overpaid -> partial|paid|overpaid (never from cancelled/swept)
- *   A repeat of an already-applied txHash is a no-op. Payment after expiry sets `late`.
- * - expire: open|suggested|partial -> expired, only when now > expiresAt
+ *   A repeat of an already-applied txHash is a no-op. Payment at or after expiry sets `late`.
+ * - expire: open|suggested|partial -> expired, when now >= expiresAt
  * - cancel: open|suggested -> cancelled (partial invoices hold money and cannot be cancelled)
  * - sweep: paid|overpaid -> swept
  *
@@ -206,14 +206,14 @@ export function transition(inv: Invoice, ev: InvoiceEvent, tol: Tolerance = NO_T
       const { suggestedTx: _s, ...rest } = next;
       void _s;
       const out: Invoice = ev.confirmed === true ? { ...rest, confirmedTx: t.txHash } : rest;
-      return inv.status === 'expired' || inv.late === true || t.observedAt > inv.expiresAt
+      return inv.status === 'expired' || inv.late === true || t.observedAt >= inv.expiresAt
         ? { ...out, late: true }
         : out;
     }
     case 'expire': {
       assertTime(ev.now);
       if (inv.status !== 'open' && inv.status !== 'suggested' && inv.status !== 'partial') return bad();
-      if (ev.now <= inv.expiresAt) return bad();
+      if (ev.now < inv.expiresAt) return bad();
       return { ...inv, status: 'expired' };
     }
     case 'cancel': {
@@ -255,7 +255,7 @@ export interface ReconcileResult {
  * Heuristic matching of observed transfers to open invoices (PAYRE-1, PAYRE-5).
  *
  * A transfer is a candidate for an `open` invoice with the same chainId and token, observed within
- * [issuedAt, expiresAt], whose amount is exact or within tolerance. Exactly one candidate yields a `suggested`
+ * [issuedAt, expiresAt), whose amount is exact or within tolerance. Exactly one candidate yields a `suggested`
  * invoice (no money applied, never confirmed); several yield `ambiguous` and change nothing. Partial/over amounts are
  * never heuristically matched: they require a payer proof via {@link confirm}. Transfers are processed in
  * (observedAt, chainId, txHash) order so the result is independent of input order.
@@ -276,7 +276,15 @@ export function reconcile(
     if (nonces.has(i.nonce)) throw new FlowError('DUPLICATE_ID');
     nonces.add(i.nonce);
   }
-  for (const t of transfers) assertTransfer(t);
+  const observations = new Map<string, Transfer>();
+  for (const transfer of transfers) {
+    assertTransfer(transfer);
+    const key = `${transfer.chainId}:${transfer.txHash}`;
+    const previous = observations.get(key);
+    if (previous && (previous.amount !== transfer.amount || previous.token !== transfer.token))
+      throw new FlowError('DUPLICATE_ID');
+    observations.set(key, transfer);
+  }
   const sorted = [...transfers].sort(
     (a, b) =>
       a.observedAt - b.observedAt ||
@@ -297,7 +305,7 @@ export function reconcile(
     seen.add(key);
     const fits = (i: Invoice): AmountClass | null => {
       if (i.chainId !== t.chainId || i.token !== t.token) return null;
-      if (t.observedAt < i.issuedAt || t.observedAt > i.expiresAt) return null;
+      if (t.observedAt < i.issuedAt || t.observedAt >= i.expiresAt) return null;
       const c = classifyAmount(i.expected, t.amount, tol);
       return c === 'exact' || c === 'tolerated' ? c : null;
     };
@@ -418,7 +426,14 @@ export function confirm(
   const inv = invoices.find((i) => i.nonce === p.nonce);
   if (inv === undefined) return { ok: false, error: 'UNKNOWN_INVOICE' };
   if (inv.confirmedTx !== undefined) return { ok: false, error: 'ALREADY_CONFIRMED' };
-  const t = transfers.find((x) => x.chainId === p.chainId && x.txHash === p.txHash);
+  let t: Transfer | undefined;
+  for (const observed of transfers) {
+    if (observed.chainId !== p.chainId || observed.txHash !== p.txHash) continue;
+    if (t && (observed.amount !== t.amount || observed.token !== t.token))
+      return { ok: false, error: 'MISMATCH' };
+    // The same transfer can be observed repeatedly. Match reconcile's earliest observation.
+    if (!t || observed.observedAt < t.observedAt) t = observed;
+  }
   if (t === undefined) return { ok: false, error: 'NOT_FOUND' };
   if (t.chainId !== inv.chainId || t.token !== inv.token) return { ok: false, error: 'MISMATCH' };
   if (invoices.some((i) => i.chainId === t.chainId && i.txs.includes(t.txHash)))

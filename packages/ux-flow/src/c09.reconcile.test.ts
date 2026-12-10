@@ -65,6 +65,27 @@ describe('C09 ux-flow reconcile fail-closed validation', () => {
     expect(flowCode(() => reconcile([inv(1), inv(1)], []))).toBe('DUPLICATE_ID');
   });
 
+  it('excludes the expiry instant from heuristic matching and retains the preceding instant', () => {
+    const invoice = inv(1);
+    for (const [offset, expected] of [[-1, 'suggested'], [0, 'unmatched']] as const) {
+      const transfer = { ...tr(1), observedAt: invoice.expiresAt + offset };
+      expect(reconcile([invoice], [transfer]).outcomes[0]?.kind).toBe(expected);
+    }
+  });
+
+  it('rejects conflicting transfer facts in both orders and accepts identical repeated observations', () => {
+    const invoice = inv(1);
+    const transfer = tr(1);
+    const proof = { nonce: invoice.nonce, chainId: invoice.chainId, txHash: transfer.txHash };
+    for (const conflict of [{ ...transfer, amount: 500n }, { ...transfer, token: 'eth' }]) {
+      for (const observations of [[transfer, conflict], [conflict, transfer]]) {
+        expect(flowCode(() => reconcile([invoice], observations))).toBe('DUPLICATE_ID');
+        expect(confirm([invoice], proof, observations)).toEqual({ ok: false, error: 'MISMATCH' });
+      }
+    }
+    expect(confirm([invoice], proof, [transfer, { ...transfer }])).toMatchObject({ ok: true });
+  });
+
   it('confirm fails closed on non-array inputs, malformed object proof, or duplicate invoice nonces', () => {
     expect(flowCode(() => confirm('bad' as unknown as readonly Invoice[], { nonce: nonce(1), chainId: 8453, txHash: h(1) }, []))).toBe('BAD_INVOICE');
     expect(flowCode(() => confirm([inv(1), inv(1)], { nonce: nonce(1), chainId: 8453, txHash: h(1) }, []))).toBe('DUPLICATE_ID');
