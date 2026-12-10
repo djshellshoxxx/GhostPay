@@ -6133,3 +6133,22 @@ Owned paths:
 Not touched: production code, tests, harness, model sources, other `GP-SYSTEM-INVARIANTS-A` files (corrections are specified for Antigravity to apply), peer PR branches (#885, #898, #900, #907, #908, #914, #920), CI, dependencies, stopped products (F01/F02/F04/F08/F09/F11/F12/F13/F14/P07). No merge, deployment, live RPC or real funds.
 
 Acceptance: each escalated problem `FABLE-P1`..`FABLE-P6` resolved (decision, invariant, repair specification, ordering/atomicity, regression and integration tests, mutation controls, owner routing) or explicitly blocked or routed; preliminary model reviewed with targeted corrections; unresolved owner decisions listed; no unrun check reported as passed. Draft PR into `test/gp-system-invariants-a` only.
+
+## P13-CONTRACTS-R1-DIFF — Hardhat R-1 replay & CleartextLedger differential qualification (2026-12-10 UTC)
+
+Worker: Antigravity. Branch: `feat/p13-contracts-r1-differential`. Base SHA: `origin/main` `b4e7ff157efadf82139ae7f6e8b4c522c96f2851`.
+
+Owned paths:
+- `packages/confidential-contracts/test/r1-replay.test.ts` (new)
+- `packages/confidential-contracts/test/differential.test.ts` (new)
+- `packages/confidential-contracts/DEVIATIONS.md` (additive execution/Anvil status note if needed)
+- `packages/confidential-amounts/DEVIATIONS.md` (surgical `P13-49(1)` status update only)
+- `docs/handoffs/P13_CONTRACTS_R1_DIFF_20261210.md` (new)
+- This additive claim in `docs/ai/ACTIVE_WORK.md`.
+
+Zero open PR overlap verified (`gh pr list --state open` shows 0 files touching `confidential-contracts` or `confidential-amounts/DEVIATIONS.md`). Testnet-only FHE qualification; no mainnet activation, no Solidity contract edits, no `package.json`/`package-lock.json`/`PACKAGE_MAP.md` edits, no merge to `main`.
+
+Acceptance:
+- `R-1` tests prove `finalizeUnwrap` rejects empty/malformed `decryptionProof` without consuming valid pending requests, rejects post-consumption empty-proof and replay attacks, and `payConfidential` rejects empty `inputProof` and cross-call/cross-sender handle replay on `solc 0.8.28` + `@fhevm/hardhat-plugin`.
+- Seeded differential corpus executes identical wrap/operator/payConfidential/flushFees/unwrap/finalizeUnwrap sequences across Hardhat fhEVM and `@ghostpay/confidential-amounts` `CleartextLedger`, verifying exact decrypted balances, fee accrual, conservation, ACL parity, and error boundaries.
+- `npm run test:quick -w @ghostpay/confidential-contracts` (incl. `r1-replay.test.ts` and `differential.test.ts`), `npm run typecheck -w @ghostpay/confidential-contracts`, `node scripts/agent/package-map.mjs --check`, `bash scripts/scan-secrets.sh`, and `npm run ci:check-tx-origin` pass with honest `Anvil` pending status recorded.

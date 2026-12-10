@@ -390,9 +390,7 @@ Spec: `docs/future/modules/P13-confidential-amounts/SPEC.md`; record: `.../IMPLE
   `future/p13/terms.ts` (already used elsewhere in the repository at that version); `boundary.test.ts` now requires every
   bare production import to be an exactly pinned runtime dependency and allows noble subpaths only from `terms.ts`.
   `THIRD_PARTY.md` lists the package as a user of both.
-- **P13-49 Not run and not ported.** (1) The Hardhat suite on solc 0.8.28, the R-1 empty-proof replay test and the
-  on-chain differential corpus were not run; R-1 stays unverified (source reading suggests a replay reverts with
-  `SenderNotAllowedToUseHandle`). (2) The earlier branch's differential test against the `@fhevm/sdk` 0.13.2 parsers and
+- **P13-49 Partially resolved (2026-12-10); items (2)–(4) remain.** (1) Executed on `solc 0.8.28` + `@fhevm/hardhat-plugin`: `packages/confidential-contracts/test/r1-replay.test.ts` (verifies `finalizeUnwrap` rejects empty `'0x'` and corrupted proofs before consumption without consuming the pending request, rejects post-consumption empty-proof and replay attacks, and `payConfidential` rejects empty/truncated `inputProof`, cross-sender replay, and post-ACL-grant `'0x'` empty-proof handle reuse) and `packages/confidential-contracts/test/differential.test.ts` (boundary errors + `12` seeded multi-actor traces across Hardhat fhEVM and `CleartextLedger` verifying decrypted balance, fee, conservation, underlying, and ACL parity), alongside `npm run test:quick -w @ghostpay/confidential-contracts` (with `chainGuard.test.ts` pending when Foundry `anvil` is absent locally). (2) The earlier branch's differential test against the `@fhevm/sdk` 0.13.2 parsers and
   its generator script (`scripts/gen-ct1-kat.mjs`) were not ported: `@fhevm/sdk` is not a declared dependency of the
   package, so only the generated vectors are used. (3) Open timeouts on the plain `ZamaBackend` (see P13-41). (4) The
   earlier fuzz ledger, mutation and benchmark evidence is not carried over; it was measured against different code.
