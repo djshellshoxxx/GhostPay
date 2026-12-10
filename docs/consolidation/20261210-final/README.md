@@ -101,3 +101,8 @@ Post-merge main `80c884153344ca6041dbe71d01dd9238abe161fd` completed 32/32 succe
 ## #965 exact integration
 
 [#965](https://github.com/djshellshoxxx/GhostPay/pull/965#issuecomment-7595267476) completed 37 successful checks, three accounted conditional skips and two neutral external/queue results on exact head `11b213a1566a6cd3ef83801783e399e01552ed52`. Independent evidence review found no scope, security or correctness objection. Under normally acquired integration-lock generation 87, all main/head/tree/check/protection assertions passed. The PR merged with expected-head enforcement at `3fca20d7db963753aaff8d9001b7731c336c81cb`; its landed tree `bbc777a655955055e415e569239b204ad30fb872` exactly matches the reviewed head and GitHub merge-ref tree. The lock was released non-force at `5bca32561fa48437c433afee7aada38dd6db579f`. Post-merge main checks are running, so no subsequent queue slot is claimed. Separately owned #971 and #974 remain untouched. Payments-enabled beta remains NO-GO.
+
+
+## #965 post-merge main gate closed
+
+Post-merge main `3fca20d7db963753aaff8d9001b7731c336c81cb` completed 32/32 successful checks with zero failures, skips or pending jobs. Its landed tree remains `bbc777a655955055e415e569239b204ad30fb872`, exactly matching the reviewed #965 head and GitHub merge-ref tree. The authoritative integration lock remains normally released at generation 87 on `5bca32561fa48437c433afee7aada38dd6db579f`. This closes the #965 current-main gate. Separately owned #971 and #974 require their own current-main refresh and qualification; no ownership transfer is recorded. Payments-enabled beta remains NO-GO.
