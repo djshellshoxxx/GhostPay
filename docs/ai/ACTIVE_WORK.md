@@ -6071,3 +6071,7 @@ Acceptance: `postOverTunnel` sets `host: bare` on `tls.connect` (while omitting 
 - Owned paths are the archival PR-status section of `docs/ai/STOP_WORK_20261125.md` and this additive entry only.
 - Acceptance is to cite the December 3 owner decisions and December 10 PR closures, verify preserved source and frozen refs, and keep the ten November 25 exclusions and manifest intact.
 
+
+## GP-CONSOLIDATION-FINAL inventory ledger — 2026-12-10
+
+The coordinator owns `docs/consolidation/20261210-final/` on `ledger/gp-consolidation-final-20261210`, based on `f0706d1b2abf710273f16cd1fa333c718a2c1cc3`. Acceptance requires paginated PR and ref snapshots, exact source SHAs, explicit relationships, evidence links and a capture window. The live coordination discussion remains #380.

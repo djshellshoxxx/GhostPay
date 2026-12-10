@@ -1,0 +1,31 @@
+# GhostPay consolidation ledger
+
+The tables record the state observed during the capture window in `metrics.json`. A new head, review, or repository decision requires a fresh check before integration. The [live coordinator discussion](https://github.com/djshellshoxxx/GhostPay/pull/380) carries subsequent checkpoints.
+
+| File | Contents |
+|---|---|
+| `branches.tsv` | One row per remote branch, the exact commit, reachable-history test, associated open PRs, disposition and its basis. |
+| `pull-requests.tsv` | Every paginated PR, including drafts and closed-unmerged changes. Records exact head, target, latest known disposition and source links. The CI columns refer to the separately identified preflight SHA. |
+| `metrics.json` | Capture times, pagination, repository totals and disposition counts. |
+
+The initial ten-page PR census contained 947 PRs, including 236 open and 304 closed without merge. The two branch enumeration routes agreed on 1,107 names and 1,066 distinct tips at `bc5382a2dcc93f2a1680101774b7a9ba5e687ae0`. The 537 proper ancestors, three strictly ahead, 563 diverged, three disconnected and `main` account for all 1,107 refs. Subsequent totals appear in the refreshed tables. A reachable commit proves ancestry. Current behavior and any later reverts require source or test verification.
+
+All 304 original closed-unmerged heads were available as Git objects at their recorded SHAs. Of these, 166 were reachable from initial main, 13 had no unique non-merge patch in the comparison, and 125 required further semantic or ownership review. Historical evidence is retained when Git cannot establish the disposition. No result in this ledger authorizes branch deletion.
+
+The initial 236-PR exact-head check returned 143 conflicts and 102 heads with at least one failed check. The combined status endpoint reported success on all 236. Those statuses did not clear the failed checks. The check inventory also records 189 drafts and zero formal current-head approvals. Required checks, recorded independent reviews, and actual runner results are inspected per candidate.
+
+## Executed dispositions
+
+- Thirteen PRs closed as archived or deferred under D-G1a/b/c and D8b. The fourteen-PR archive record includes the separate D7c supersession of #787. All fourteen source refs and all thirty-four frozen archive refs were verified. The records landed through [#962](https://github.com/djshellshoxxx/GhostPay/pull/962) at `f0706d1b2abf710273f16cd1fa333c718a2c1cc3`.
+- [#760](https://github.com/djshellshoxxx/GhostPay/pull/760#issuecomment-7579669918) closed after independent verification of its successor #833 and the separate retained QA branch.
+- [#87](https://github.com/djshellshoxxx/GhostPay/pull/87#issuecomment-7579871830) closed under D6b after the current major-update group reproduced both earlier compile failures. The source was backed up at `archive/deferred/pr87-majors-20261210`. After Dependabot deleted its own source branch, the coordinator restored that branch at the same SHA.
+
+## Integration and ownership
+
+- [#961](https://github.com/djshellshoxxx/GhostPay/pull/961) carries the original #930 notification hardening commit and preserves its branch. The current-main composition retains the complete ownership ledger. Independent package qualification executed 150 tests including 10,000 seeded cases. Hosted CI and post-merge evidence must correspond to the eventual merge tree.
+- [#958](https://github.com/djshellshoxxx/GhostPay/pull/958#issuecomment-7579884902) preserves ten donor heads. The merged tree ran the seven amount-blur router differential tests. The signing-guard handoff and the metrics endpoint trust review remain open.
+- [#869](https://github.com/djshellshoxxx/GhostPay/pull/869#issuecomment-7579794122) remains the generator owner's lane. Its original changes landed in #933, but a separate repair still fixes three failing tests. Preserve the current dependency and licensing annotations during adoption.
+- [#936](https://github.com/djshellshoxxx/GhostPay/pull/936#issuecomment-7579939242) and #902 share a provenance file. The 245-round receipt verifies on its historical commit and fails the expected-commit check against the composed fixture. Keep current-head and release qualification separate.
+- [#959](https://github.com/djshellshoxxx/GhostPay/pull/959#issuecomment-7579702607) remains with its draft owner for a verified README glob correction. #938's reconciliation writer was active during the census. #840 remains sequenced after #906, and #783 after #790. The [dated decisions](https://github.com/djshellshoxxx/GhostPay/blob/d57edadaf8f98a9ea32d4d65333d5501afff0843/docs/engineering/OWNER_DECISIONS_20261203.md) and current handoffs govern.
+
+Current global unique-actionable work and completed behavioral coverage remain unquantified. Duplicate branch pointers, historic patch matches, and mock tests must not be counted as independently qualified features. Payments-enabled beta remains NO-GO under its release tracker.
