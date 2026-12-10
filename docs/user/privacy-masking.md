@@ -30,6 +30,20 @@ reappear when you reveal. Privacy mode does not lock your vault, wipe keys or ch
 A wallet request review appears only while details are revealed. If masking resumes during a review, the review is
 cancelled and nothing reaches your wallet; reveal again and repeat the action.
 
+## Locking GhostPay in every tab
+
+While seller keys are loaded, **Lock now** sits next to the privacy switch. It locks the tab you are in at once and
+asks every other GhostPay tab of this browser profile to lock too. Each tab runs the same lock as the idle lock:
+
+- protected operations stop and local tags lock;
+- seller keys are wiped from memory only when a copy survives the wipe (all three imported keys, a verified keystore
+  or a saved browser vault). Keys without such a copy stay loaded, with a warning, until you back them up;
+- encrypted vaults, keystore files, wallet attempt records and sweep records are never deleted.
+
+A tab that was asleep, frozen or kept in the browser's back/forward cache locks when it becomes active again. The
+request carries a random value only, never keys, addresses or amounts. Other browser profiles, private windows and
+other browsers are not reached. A second request has nothing to lock in a tab that is still locked and untouched.
+
 ## Limits
 
 - Privacy mode covers GhostPay's own page only. Browser address bars and menus, wallet extension windows, operating

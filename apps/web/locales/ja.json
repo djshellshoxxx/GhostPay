@@ -2648,6 +2648,16 @@
     "app.idle.suspended.body": "保護された操作はロックされています。販売者の鍵に既存の保管庫のパスフレーズが設定されていない場合、ロックされていない端末を操作できる人は誰でも、自分で選んだパスフレーズで鍵を書き出し、別の場所で復元できます。席を離れるときは端末をロックしてください。鍵を復元するには、ブラウザに暗号化された保管庫を保存してロックを解除するか、キーストアをダウンロードして検証してから、メモリ内の鍵を消去し、そのキーストアを読み込んでください。保管庫に紐付いた鍵には引き続きその保管庫のパスフレーズが必要です。",
     "error.session.lockedBackupOnly": "操作がないためセッションがロックされています。保持された販売者の鍵をバックアップまたは検証した後、再度読み込んで続行してください。",
     "app.idle.keptUnconfirmed": "操作がないためローカルタグがロックされました。復元可能なコピーを確認できないため、販売者の鍵を保持しています。",
-    "app.idle.keptSigner": "無操作のためローカルタグをロックしました。請求書署名鍵のバックアップがないため、販売者の鍵は読み込んだままです。"
+    "app.idle.keptSigner": "無操作のためローカルタグをロックしました。請求書署名鍵のバックアップがないため、販売者の鍵は読み込んだままです。",
+    "app.lock.now": "Lock now",
+    "app.lock.nowHint": "Locks GhostPay in every tab of this browser: protected operations stop and local tags lock. Seller keys are wiped from memory only when a copy survives the wipe; keys without a backup stay loaded, with a warning.",
+    "app.lock.tagsLocked": "GhostPay locked. Local tags locked.",
+    "app.lock.wiped": "GhostPay locked. Seller keys wiped from memory and local tags locked.",
+    "app.lock.kept": "GhostPay locked. Local tags locked. Seller keys stay loaded because they have no backup yet.",
+    "app.lock.keptUnverified": "GhostPay locked. Local tags locked. Seller keys stay loaded because their downloaded backup is not verified yet.",
+    "app.lock.keptUnconfirmed": "GhostPay locked. Local tags locked. Seller keys are retained because a recoverable copy could not be confirmed.",
+    "app.lock.keptSigner": "GhostPay locked. Local tags locked. Seller keys stay loaded because the invoice-signing key has no backup.",
+    "app.lock.wipedNotice": "Seller keys were wiped from memory when GhostPay was locked. Load them again under Seller keys from your keystore file, the browser vault or your hex keys.",
+    "app.lock.suspended.title": "Session locked"
   }
 }
