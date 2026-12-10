@@ -1,11 +1,12 @@
 {
   "format": "ghostpay-integration-lock/1",
-  "status": "held",
+  "status": "released",
   "owner": "codex-p13-verifier-960",
   "token": "c79ebaaafe819bb7e5a9f60fc77ae376",
   "generation": 84,
   "base_sha": "7886e1d22ab5ba51174d010c1f02989c06dbafd5",
   "acquired_at": "2026-12-10T10:42:38.973Z",
   "heartbeat_at": "2026-12-10T10:42:38.973Z",
-  "expires_at": "2026-12-10T12:12:39.110Z"
+  "expires_at": "2026-12-10T12:12:39.110Z",
+  "released_at": "2026-12-10T10:43:09.823Z"
 }
