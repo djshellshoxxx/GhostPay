@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/tor-browser-compatibility.yml'
       - 'scripts/qa/tor-onion-fragment-qr.mjs'
+      - 'scripts/qa/tor-driver-probe.*'
       - 'packages/qr-exchange/src/readers.ts'
       - 'packages/qr-exchange/src/pngFrame.ts'
       - 'apps/web/src/lib/session.ts'
@@ -40,6 +41,11 @@ jobs:
           path: tor-qa-source
           sparse-checkout: scripts/qa/tor-privacy
           persist-credentials: false
+      - name: Verify driver attribution and apply it to the pinned harness
+        run: |
+          node --test scripts/qa/tor-driver-probe.test.mjs
+          cp scripts/qa/tor-driver-probe.mjs tor-qa-source/scripts/qa/tor-privacy/lib/
+          git -C tor-qa-source apply --unidiff-zero ../scripts/qa/tor-driver-probe.patch
       - name: Install test display and connection tracing
         run: |
           sudo apt-get update && sudo apt-get install -y xvfb xauth strace libnss3-tools
