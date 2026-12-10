@@ -31,11 +31,17 @@ export interface SellerPairingSource {
 }
 
 function bad(): never { throw new PublicSellerError(); }
+function trimAscii(text: string): string {
+  return text.replace(/^[ \t\n\r]+|[ \t\n\r]+$/g, '');
+}
 /** `normalize` (export) sorts and de-duplicates; import requires the list already strictly ascending. */
 function chains(value: unknown, normalize: boolean, allowedChainIds: readonly number[]): readonly number[] {
+  if (!Array.isArray(allowedChainIds)) return bad();
   if (!Array.isArray(value) || value.length > MAX_PAIRING_CHAINS) return bad();
   const ids = value as unknown[];
-  for (const id of ids) if (typeof id !== 'number' || !Number.isSafeInteger(id) || !allowedChainIds.includes(id)) return bad();
+  for (const id of ids) {
+    if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0 || !allowedChainIds.includes(id)) return bad();
+  }
   const numbers = ids as number[];
   if (normalize) return [...new Set(numbers)].sort((a, b) => a - b);
   for (let i = 1; i < numbers.length; i += 1) if (numbers[i - 1]! >= numbers[i]!) return bad();
@@ -64,14 +70,17 @@ function validate(meta: unknown, signer: unknown, ids: unknown, normalize: boole
 }
 
 export function exportSellerPairing(source: SellerPairingSource, chainIds: readonly number[], allowedChainIds: readonly number[]): string {
+  if (typeof source !== 'object' || source === null) return bad();
   const c = validate(source.metaAddress, source.signerPublicKey, chainIds, true, allowedChainIds);
   return JSON.stringify({ format: SELLER_PAIRING_FORMAT, v: SELLER_PAIRING_VERSION, metaAddress: c.metaAddress, signerPublicKey: c.signerPublicKey, chainIds: c.chainIds, check: checkOf(c) });
 }
 
 export function parseSellerPairing(text: string, allowedChainIds: readonly number[]): SellerPairingConfig {
+  if (typeof text !== 'string' || !Array.isArray(allowedChainIds)) return bad();
+  if (/\p{Cs}/u.test(text)) return bad();
   if (text.length > MAX_SELLER_PAIRING_BYTES || new TextEncoder().encode(text).byteLength > MAX_SELLER_PAIRING_BYTES) return bad();
   let parsed: unknown;
-  try { parsed = parseStrictJson(text.trim()); } catch { return bad(); }
+  try { parsed = parseStrictJson(trimAscii(text)); } catch { return bad(); }
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed) || Object.keys(parsed).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)).join('|') !== KEYS) return bad();
   const o = parsed as Record<string, unknown>;
   if (o['format'] !== SELLER_PAIRING_FORMAT || o['v'] !== SELLER_PAIRING_VERSION) return bad();
@@ -88,19 +97,21 @@ export function compareToLoaded(c: SellerPairingConfig, loaded: SellerPairingSou
 
 /** Only public scheme-1 keys. This parser never performs a registry action or accepts arbitrary URLs. */
 export function parsePublicMetaQr(text: string): string {
-  const bad = (): never => { throw new QrExchangeError('BAD_INPUT'); };
-  if (text.length > 1024 || new TextEncoder().encode(text).byteLength > 1024) return bad();
-  let candidate: unknown = text.trim();
+  const failBad = (): never => { throw new QrExchangeError('BAD_INPUT'); };
+  if (typeof text !== 'string' || /\p{Cs}/u.test(text)) return failBad();
+  if (text.length > 1024 || new TextEncoder().encode(text).byteLength > 1024) return failBad();
+  let candidate: unknown = trimAscii(text);
   try {
     if ((candidate as string).startsWith('{')) {
       const value = parseStrictJson(candidate as string);
-      if (typeof value !== 'object' || value === null || Array.isArray(value) || Object.keys(value).sort().join('|') !== 'format|metaAddress|v') return bad();
+      if (typeof value !== 'object' || value === null || Array.isArray(value) || Object.keys(value).sort().join('|') !== 'format|metaAddress|v') return failBad();
       const object = value as Record<string, unknown>;
-      if (object['format'] !== 'ghostpay-public-meta' || object['v'] !== 1) return bad();
+      if (object['format'] !== 'ghostpay-public-meta' || object['v'] !== 1) return failBad();
       candidate = object['metaAddress'];
     }
-    if (typeof candidate !== 'string' || candidate.length !== 141) return bad();
-    return encodeMetaAddress(decodeMetaAddress(candidate));
-  } catch { return bad(); }
+    if (typeof candidate !== 'string' || candidate.length !== 141) return failBad();
+    if (encodeMetaAddress(decodeMetaAddress(candidate)) !== candidate) return failBad();
+    return candidate;
+  } catch { return failBad(); }
 }
 

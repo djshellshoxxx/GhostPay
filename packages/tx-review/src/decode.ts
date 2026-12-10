@@ -75,7 +75,14 @@ function decodeStrict(abi: Abi, data: Hex): Strict {
     return 'MALFORMED_CALLDATA';
   }
   const args = decoded.args ?? [];
-  const canonical = encodeFunctionData({ abi, functionName: decoded.functionName, args }).toLowerCase();
+  let canonical: string;
+  try {
+    canonical = encodeFunctionData({ abi, functionName: decoded.functionName, args }).toLowerCase();
+  } catch {
+    // viem decodes small uintN words without a range check (a uint8 `v` of 256 decodes); a value it cannot encode back
+    // is non-canonical, never a thrown error (decodeTx never throws; same handling as chain-adapters/router.ts).
+    return 'NON_CANONICAL_CALLDATA';
+  }
   const lower = data.toLowerCase();
   if (lower === canonical) return { name: decoded.functionName, args };
   return lower.length > canonical.length && lower.startsWith(canonical) ? 'TRAILING_BYTES' : 'NON_CANONICAL_CALLDATA';

@@ -28,6 +28,7 @@ export function b64urlEncode(bytes: Uint8Array): string {
 
 /** Strict decoder: no padding, no whitespace, canonical trailing bits only (so encode(decode(x)) === x). */
 export function b64urlDecode(text: string): Uint8Array {
+  if (typeof text !== 'string') throw new QrExchangeError('BAD_CHUNK');
   const len = text.length;
   if (len === 0 || len % 4 === 1) throw new QrExchangeError('BAD_CHUNK');
   const vals = new Array<number>(len);
