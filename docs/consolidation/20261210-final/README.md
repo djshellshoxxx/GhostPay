@@ -74,3 +74,10 @@ Current-main CI on `b4e7ff157efadf82139ae7f6e8b4c522c96f2851` has 23 successful 
 ## #964 post-merge main gate closed
 
 Post-merge main `956256d73c3afe8a15d60fb746b5ec9034836815` completed 32/32 successful checks with zero failures, skips or pending jobs. This closes the #964 current-main gate. #961 remains at exact refreshed head `8c50d76b8ad60e82cd5a337368a828bfda4107ea` with its new hosted matrix in progress; no lease or merge.
+
+
+## Current-main transitions through #983 and #984
+
+Main advanced through [#983](https://github.com/djshellshoxxx/GhostPay/pull/983) at `48ae7dc2771a1ffe1722ad19f6194a2891642136` and [#984](https://github.com/djshellshoxxx/GhostPay/pull/984) at `8fd88005739c43f4d2ce7014eb870b8ad556ac81`. Independent merge-tree results exactly match landed trees `7a23251a63fe8efc2ed43cf99051d17ec3c34c14` and `3365bc9b094e475ce52ef1e665600f43af468dc7`. Source checks recorded 31 successes plus one neutral for #983, and 46 successes plus three accounted conditional skips for #984. Resulting main completed 32/32 successful checks with zero failures or skips.
+
+The authoritative integration-lock ref remained released generation 85 throughout both merges and contains no acquisition for #983 or #984. This is a coordination-control gap despite exact trees and green checks. [#961](https://github.com/djshellshoxxx/GhostPay/pull/961#issuecomment-7590861689) advanced non-force to `73c1e3810b78d44992d57418f948bd200c31b54e`; head and merge-ref tree are exactly `a7aad21ca341fe1f343080c02beeb32025a931b0`. Build, typecheck, lint and 150/150 tests passed. Fresh hosted checks are running; no lease or merge.

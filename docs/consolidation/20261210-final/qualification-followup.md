@@ -71,3 +71,12 @@ The existing two-test donor `af949058e6449e837c19b47fb4d4afd518f434d8` staged cl
 ## #964 main CI completion
 
 [Main workflow 48563328681](https://github.com/djshellshoxxx/GhostPay/actions/runs/48563328681) and the hosting-kit workflow completed successfully. Combined post-merge accounting for `956256d73c3afe8a15d60fb746b5ec9034836815` is 32 successes, zero failures, zero skips and zero pending checks. #961's new exact-head matrix remains the only immediate integration gate.
+
+
+## #983/#984 transition and #961 exact refresh
+
+- #983: main `48ae7dc2771a1ffe1722ad19f6194a2891642136`, source head `c13f29af04b93186746277f4386ab8145be8d456`, exact landed/merge-tree `7a23251a63fe8efc2ed43cf99051d17ec3c34c14`; 31 source-head successes and one neutral.
+- #984: main `8fd88005739c43f4d2ce7014eb870b8ad556ac81`, source head `2d7130fbc05e91b8b3db9e575cfb82592b313636`, exact landed/merge-tree `3365bc9b094e475ce52ef1e665600f43af468dc7`; 46 source-head successes and three conditional skips (Pages deploy, post-deploy smoke and the PR-only release-gate branch).
+- Post-merge main: 32/32 successful checks, zero failures, skips or pending jobs in [run 48573613450](https://github.com/djshellshoxxx/GhostPay/actions/runs/48573613450) plus successful hosting-kit.
+- Lock ref stayed `63ea1670eed8ed04061520fda88bb87215e11259`, released generation 85, with no #983/#984 acquire/assert/release record. Main remains unprotected and has no rulesets.
+- #961 current head `73c1e3810b78d44992d57418f948bd200c31b54e` and merge ref `4e9a24a0aeaa5300e5b36af61f58555936f576ae` have exact tree `a7aad21ca341fe1f343080c02beeb32025a931b0`. Exact-tree build, typecheck, lint and 150/150 tests passed; fresh hosted checks are running. No #961 lease or merge.
