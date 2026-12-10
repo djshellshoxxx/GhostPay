@@ -5919,3 +5919,8 @@ capacity-filler hunk of `apps/web/src/lib/reconciliationVault.invoices.test.ts` 
 Acceptance: test-first regressions for idempotent archive without rewrite, single archived receipt per payment,
 signature re-verification of imported receipts, conflict-safe import merge; deterministic fuzz and stress tests; ux-vault
 and dependent web/CLI reconciliation tests, typecheck and lint on the exact head. Draft PR only; no merge, deploy or lease.
+
+## Claim: hygiene docs and tooling (audit L-2 to L-5), 2026-12-06
+Worker: hygiene recovery (GP-QUICK-CLOSE-869). Branch: `finish/hygiene-869-20261209` (recovers #869 head `a152ba3`, original author branch untouched). Base: `origin/main` `1366f40`.
+Owned paths: `THIRD_PARTY.md` (zama sdk row only), `docs/ai/HANDOFF.md` (npm audit bullet only), `CLAUDE.md` (Setup section only), `packages/btc-silent-payments/src/scan/proto/indexing_server_pb.ts`, `packages/btc-silent-payments/proto/blindbit/README.md` (generator command only).
+Acceptance: zama row matches lockfile 3.7.1 with licence owner-decision note; handoff audit result re-run; CLAUDE.md lists fetch-entrypoint and SOLC_BIN; unused eslint directive removed and generator step documented; `btc-silent-payments` lint exit 0; `scripts/scan-secrets.sh` exit 0. No contract, runtime dependency or coverage change.

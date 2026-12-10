@@ -21,6 +21,9 @@ npm exec --package=@bufbuild/buf@1.75.0 --package=@bufbuild/protoc-gen-es@2.17.0
   buf generate packages/btc-silent-payments/proto/blindbit \
   --path packages/btc-silent-payments/proto/blindbit/indexing_server.proto \
   --template '{"version":"v2","plugins":[{"local":"protoc-gen-es","out":"packages/btc-silent-payments/src/scan/proto","opt":["target=ts"]}]}'
+# protoc-gen-es emits a blanket `/* eslint-disable */` line that the workspace lint reports as unused (warning).
+# Strip it after every regeneration (checked-in file has no such line):
+sed -i '/^\/\* eslint-disable \*\/$/d' packages/btc-silent-payments/src/scan/proto/indexing_server_pb.ts
 ```
 
 The adapter uses only binary unary `GetInfo`, `GetBlockHashByHeight` and `GetFullBlock`.
