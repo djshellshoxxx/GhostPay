@@ -847,4 +847,268 @@ describe('M6/M7 audit remediation regressions', () => {
     await expect(pExp).rejects.toMatchObject({ code: RpcCodes.invalidParams, message: 'request expired' });
     await pSweptRes.value.close();
   });
+
+  it('Re-Audit Round 2: closes HIGH-01, HIGH-02, MED-01..MED-05 without regressions', async () => {
+    // HIGH-01: invisible-char / newline padding beyond 4096 chars must NEVER hide trailing payload with blind=false.
+    const padded = describeTypedData({
+      kind: 'typedData',
+      chainId: 1,
+      typedData: {
+        domain: { name: 'Pay', chainId: 1 },
+        primaryType: 'Note',
+        types: { Note: [{ name: 'body', type: 'string' }] },
+        message: { body: 'Approve 1 USDC' + '\u200B'.repeat(4096) + ' AND DRAIN ALL' },
+      },
+    });
+    expect(padded.ok).toBe(true);
+    if (padded.ok) {
+      expect(padded.value.blind).toBe(true);
+      expect(padded.value.warnings).toContain('blind-signing');
+    }
+
+    // HIGH-02: Proxy get trap on chainId must not smuggle mismatched chainId into createInMemorySigner or describeTypedData,
+    // and throwing kind getter must fail closed cleanly (never throw uncaught).
+    const baseTd: TypedDataSignRequest = {
+      kind: 'typedData',
+      chainId: 1,
+      typedData: { domain: { name: 'App', chainId: 1 }, primaryType: 'T', types: { T: [] }, message: {} },
+    };
+    const smuggleProxy = new Proxy(baseTd, {
+      get(target, prop, recv): unknown {
+        if (prop === 'chainId') return 999;
+        return Reflect.get(target, prop, recv) as unknown;
+      },
+    });
+    const descProxy = describeTypedData(smuggleProxy);
+    expect(descProxy.ok).toBe(true);
+    if (descProxy.ok) {
+      expect(descProxy.value.lines.find((l) => l.label === 'Network chain id')?.value).toBe('1');
+    }
+    let signedChainId = 0;
+    const mem = createInMemorySigner({
+      address: ADDR_A,
+      privateKey: new Uint8Array(32).fill(7),
+      signTransactionWithKey: () => SIG,
+      signTypedDataWithKey: (r) => {
+        signedChainId = r.chainId;
+        return SIG;
+      },
+    });
+    if (!mem.ok) throw new Error(mem.error);
+    await mem.value.signTypedData(smuggleProxy);
+    expect(signedChainId).toBe(1);
+    mem.value.destroy();
+
+    const throwingKind = Object.defineProperty({}, 'kind', {
+      enumerable: true,
+      get() {
+        throw new Error('boom kind');
+      },
+    }) as unknown as TxSignRequest;
+    const guarded = createGuardedSigner({
+      signer: { address: ADDR_A, signTransaction: () => Promise.resolve(SIG), signTypedData: () => Promise.resolve(SIG) },
+      nowMs: () => 10_000,
+      review: () => ({ approved: true }),
+    });
+    if (!guarded.ok) throw new Error(guarded.error);
+    const kindRes = await guarded.value.sign(throwingKind);
+    expect(kindRes.ok).toBe(false);
+
+    // MED-01: *.localhost, *.local, CGNAT 100.64.0.0/10, multicast 224.0.0.0/4, broadcast 255.255.255.255 rejected.
+    for (const badUrl of [
+      'wss://a.localhost/v2',
+      'wss://relay.localhost:443',
+      'wss://printer.local/v2',
+      'wss://100.64.0.1/v2',
+      'wss://100.127.255.254/v2',
+      'wss://224.0.0.1/v2',
+      'wss://255.255.255.255/v2',
+    ]) {
+      expect(relayGate(goodSettings({ relayUrl: badUrl }))).toBe('bad-relay-url');
+    }
+
+    // MED-02: redactPairingUri redacts symKey inside fragments with '?' and nested percent-encoded deep links.
+    const fragUri = `https://wallet.example/#wc:${'12'.repeat(32)}@2?relay-protocol=irn&symKey=${KEY}`;
+    expect(redactPairingUri(fragUri)).not.toContain(KEY);
+    const fragPathUri = `https://wallet.example/#/wc?symKey=${KEY}`;
+    expect(redactPairingUri(fragPathUri)).not.toContain(KEY);
+    const doubleNested =
+      'https://wallet.example/go?to=' +
+      encodeURIComponent(`https://wallet.example/wc?uri=${encodeURIComponent(`wc:${'12'.repeat(32)}@2?symKey=${KEY}`)}`);
+    expect(redactPairingUri(doubleNested)).not.toContain(KEY);
+    const partialEncNested =
+      'https://wallet.example/wc?uri=' + encodeURIComponent(`app://open?%73ymKey=${KEY}`);
+    expect(redactPairingUri(partialEncNested)).not.toContain(KEY);
+
+    // MED-03: clock jitter on post-sign expiry check must NEVER produce session.status === 'signed' on timeout.
+    const ticks = [10_000, 10_100, 999_999, 10_200, 10_200];
+    let ti = 0;
+    const jitterGuarded = createGuardedSigner({
+      signer: { address: ADDR_A, signTransaction: () => Promise.resolve(SIG), signTypedData: () => Promise.resolve(SIG) },
+      nowMs: () => ticks[Math.min(ti++, ticks.length - 1)]!,
+      timeoutMs: 30_000,
+      review: () => ({ approved: true }),
+    });
+    if (!jitterGuarded.ok) throw new Error(jitterGuarded.error);
+    const jitterRes = await jitterGuarded.value.sign(baseTx());
+    expect(jitterRes.ok).toBe(false);
+    if (!jitterRes.ok) {
+      expect(jitterRes.error.code).toBe('timeout');
+      expect(jitterRes.session?.status).toBe('expired');
+      expect(jitterRes.session?.signature).toBeUndefined();
+    }
+
+    // MED-04 & MED-05: re-entrant close() inside disconnect listener does not overflow stack or double-disconnect,
+    // and malformed signal is rejected cleanly without leaking pending slots.
+    let disconnectCount = 0;
+    const provRes = await createWcProvider({
+      settings: goodSettings(),
+      origin: ORIGIN,
+      chainId: 1,
+      nowMs: () => 1_000_000_000,
+      transport: {
+        connect: () => Promise.resolve(makeConnect()),
+        send: () => Promise.resolve({ response: { id: 1, result: '0x1' } }),
+        disconnect: () => {
+          disconnectCount += 1;
+          return Promise.resolve();
+        },
+      },
+    });
+    if (!provRes.ok) throw new Error(provRes.error.message);
+    const prov = provRes.value;
+    await expect(
+      prov.request({ method: 'eth_chainId', signal: {} as unknown as AbortSignal }),
+    ).rejects.toMatchObject({ code: RpcCodes.invalidParams });
+    expect(prov.pendingCount()).toBe(0);
+    // Malformed connect signal rejected cleanly too.
+    expect(
+      (
+        await createWcProvider({
+          settings: goodSettings(),
+          origin: ORIGIN,
+          chainId: 1,
+          signal: {} as unknown as AbortSignal,
+          transport: {
+            connect: () => Promise.resolve(makeConnect()),
+            send: () => Promise.resolve({ response: { id: 1, result: '0x1' } }),
+            disconnect: () => Promise.resolve(),
+          },
+        })
+      ).ok,
+    ).toBe(false);
+
+    let reentrantClosed = false;
+    prov.on('disconnect', () => {
+      if (!reentrantClosed) {
+        reentrantClosed = true;
+        void prov.close();
+      }
+    });
+    await prov.close();
+    expect(disconnectCount).toBe(1);
+
+    // Defensive L-01/L-03/L-04/L-07: throwing envelope.response getter cleans pending slot,
+    // sync disconnect during onEvent calls unsub immediately, destroy/abort during nextId fails closed before review,
+    // malformed initialRef/mismatched resolvedAtMs rejected.
+    let unsubCalled = false;
+    const syncDiscProv = await createWcProvider({
+      settings: goodSettings(),
+      origin: ORIGIN,
+      chainId: 1,
+      nowMs: () => 1_000_000_000,
+      transport: {
+        connect: () => Promise.resolve(makeConnect()),
+        send: () =>
+          Promise.resolve(
+            Object.defineProperty({}, 'response', {
+              enumerable: true,
+              get() {
+                throw new Error('hostile response');
+              },
+            }) as unknown as { response: unknown },
+          ),
+        disconnect: () => Promise.resolve(),
+        onEvent: (listener) => {
+          listener({ type: 'disconnect' });
+          return () => {
+            unsubCalled = true;
+          };
+        },
+      },
+    });
+    expect(syncDiscProv.ok).toBe(true);
+    expect(unsubCalled).toBe(true);
+
+    const throwEnvProv = await createWcProvider({
+      settings: goodSettings(),
+      origin: ORIGIN,
+      chainId: 1,
+      nowMs: () => 1_000_000_000,
+      transport: {
+        connect: () => Promise.resolve(makeConnect()),
+        send: () =>
+          Promise.resolve(
+            Object.defineProperty({}, 'response', {
+              enumerable: true,
+              get() {
+                throw new Error('hostile response');
+              },
+            }) as unknown as { response: unknown },
+          ),
+        disconnect: () => Promise.resolve(),
+      },
+    });
+    if (!throwEnvProv.ok) throw new Error(throwEnvProv.error.message);
+    await expect(throwEnvProv.value.request({ method: 'eth_chainId' })).rejects.toMatchObject({
+      code: RpcCodes.invalidParams,
+    });
+    expect(throwEnvProv.value.pendingCount()).toBe(0);
+    await throwEnvProv.value.close();
+
+    // nextId triggering destroy or abort blocks review before scheduling it.
+    let reviewCalled = false;
+    const destroyHolder: { fn?: () => void } = {};
+    const gDestMid = createGuardedSigner({
+      signer: { address: ADDR_A, signTransaction: () => Promise.resolve(SIG), signTypedData: () => Promise.resolve(SIG) },
+      nowMs: () => 10_000,
+      nextId: () => {
+        destroyHolder.fn?.();
+        return 'id-1';
+      },
+      review: () => {
+        reviewCalled = true;
+        return { approved: true };
+      },
+    });
+    if (!gDestMid.ok) throw new Error(gDestMid.error);
+    destroyHolder.fn = () => gDestMid.value.destroy();
+    const dMid = await gDestMid.value.sign(baseTx());
+    expect(dMid.ok).toBe(false);
+    expect(reviewCalled).toBe(false);
+
+    const acMid = new AbortController();
+    const gAbortMid = createGuardedSigner({
+      signer: { address: ADDR_A, signTransaction: () => Promise.resolve(SIG), signTypedData: () => Promise.resolve(SIG) },
+      nowMs: () => 10_000,
+      nextId: () => {
+        acMid.abort();
+        return 'id-2';
+      },
+      review: () => {
+        reviewCalled = true;
+        return { approved: true };
+      },
+    });
+    if (!gAbortMid.ok) throw new Error(gAbortMid.error);
+    const aMid = await gAbortMid.value.sign(baseTx(), { signal: acMid.signal });
+    expect(aMid.ok).toBe(false);
+    expect(reviewCalled).toBe(false);
+
+    // L-07: malformed initialRef and null/non-null verifiableTxHash/resolvedAtMs mismatch rejected.
+    const w0 = createPendingWait({ kind: 'txHash', hash: TX_HASH, policy: pollPolicy(false), createdAtMs: 1_000 });
+    if (!w0.ok) throw new Error(w0.error);
+    expect(advancePendingWait({ ...w0.value, initialRef: { kind: 'bad' as never, hash: TX_HASH } }, { receipt: 'none' }, 2_000).ok).toBe(false);
+    expect(advancePendingWait({ ...w0.value, resolvedAtMs: null }, { receipt: 'none' }, 2_000).ok).toBe(false);
+  });
 });

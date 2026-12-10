@@ -688,6 +688,16 @@ function safeDecodeComponent(s: string): string {
   }
 }
 
+function decodeComponentIteratively(s: string, rounds = 3): string {
+  let cur = s;
+  for (let i = 0; i < rounds; i++) {
+    const next = safeDecodeComponent(cur);
+    if (next === cur) break;
+    cur = next;
+  }
+  return cur;
+}
+
 function redactParamList(segment: string, depth: number): string {
   return segment
     .split('&')
@@ -696,14 +706,23 @@ function redactParamList(segment: string, depth: number): string {
       if (eq === -1) return pair;
       const rawKey = pair.slice(0, eq);
       const rawVal = pair.slice(eq + 1);
-      const decodedKey = safeDecodeComponent(rawKey).replace(/^\?+/, '').toLowerCase();
+      const decodedKey = decodeComponentIteratively(rawKey).replace(/^\?+/, '').toLowerCase();
       if (decodedKey === 'symkey') {
         return 'symKey=REDACTED';
       }
-      if (depth < 2 && rawVal.length > 0) {
+      if (depth < 3 && rawVal.length > 0) {
         const decodedVal = safeDecodeComponent(rawVal);
-        if (/symkey=/i.test(decodedVal) || /sym%4b%65%79=|sym%6b%65%79=/i.test(decodedVal) || decodedVal.startsWith('wc:')) {
-          return `${rawKey}=${encodeURIComponent(redactPairingUriInner(decodedVal, depth + 1))}`;
+        if (
+          decodedVal !== rawVal ||
+          decodedVal.startsWith('wc:') ||
+          decodedVal.includes('?') ||
+          decodedVal.includes('#') ||
+          /symkey/i.test(decodedVal)
+        ) {
+          const redacted = redactPairingUriInner(decodedVal, depth + 1);
+          if (redacted !== decodedVal) {
+            return `${rawKey}=${encodeURIComponent(redacted)}`;
+          }
         }
       }
       return pair;
@@ -714,7 +733,7 @@ function redactParamList(segment: string, depth: number): string {
 function redactPairingUriInner(uri: string, depth: number): string {
   const hashIdx = uri.indexOf('#');
   const beforeHash = hashIdx === -1 ? uri : uri.slice(0, hashIdx);
-  const fragment = hashIdx === -1 ? '' : '#' + redactParamList(uri.slice(hashIdx + 1), depth);
+  const fragment = hashIdx === -1 ? '' : '#' + redactPairingUriInner(uri.slice(hashIdx + 1), depth);
   const qIdx = beforeHash.indexOf('?');
   if (qIdx === -1) {
     return redactParamList(beforeHash, depth) + fragment;
@@ -755,8 +774,10 @@ function isBlockedIpv4Host(host: string): boolean {
   if (!m) return false;
   const a = Number(m[1]);
   const b = Number(m[2]);
-  // Reject unspecified (0.0.0.0/8), loopback (127.0.0.0/8), RFC1918 (10/8, 172.16/12, 192.168/16), link-local/metadata (169.254/16).
-  if (a === 0 || a === 127 || a === 10) return true;
+  // Reject unspecified (0/8), loopback (127/8), RFC1918 (10/8, 172.16/12, 192.168/16),
+  // RFC6598 CGNAT (100.64/10), link-local/metadata (169.254/16), multicast/reserved/broadcast (224/4, 240/4).
+  if (a === 0 || a === 127 || a === 10 || a >= 224) return true;
+  if (a === 100 && b >= 64 && b <= 127) return true;
   if (a === 169 && b === 254) return true;
   if (a === 172 && b >= 16 && b <= 31) return true;
   if (a === 192 && b === 168) return true;
@@ -806,6 +827,15 @@ function isValidWssRelayUrl(raw: string): boolean {
   if (host.length === 0 || host.length > 253 || host.endsWith('.')) return false;
   const labels = host.split('.');
   if (labels.length < 2 || labels.some((l) => !HOST_LABEL_RE.test(l))) return false;
+  if (
+    host === 'localhost' ||
+    host.endsWith('.localhost') ||
+    host.endsWith('.local') ||
+    host.endsWith('.internal') ||
+    host.endsWith('.arpa')
+  ) {
+    return false;
+  }
   if (isBlockedIpv4Host(host)) return false;
   if (u.pathname !== '/' && u.pathname !== '' && (!RELAY_PATH_RE.test(u.pathname) || u.pathname.split('/').some((seg) => seg === '.' || seg === '..'))) {
     return false;

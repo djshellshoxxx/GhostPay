@@ -144,6 +144,7 @@ export function validateTxRequest(r: TxSignRequest): Result<TxSignRequest> {
 }
 
 interface ParsedTyped {
+  readonly chainId: number;
   readonly domain: Record<string, unknown>;
   readonly primaryType: string;
   readonly types: Record<string, unknown>;
@@ -214,7 +215,7 @@ export function parseTypedData(r: TypedDataSignRequest): Result<ParsedTyped> {
 
   const n = parseSafePositiveChainId(domain['chainId']);
   if (n !== chainId) return err('chain-mismatch');
-  return ok({ domain, primaryType, types, message, frozenTypedData: root });
+  return ok({ chainId, domain, primaryType, types, message, frozenTypedData: root });
 }
 
 export type DisplayWarning =
@@ -287,9 +288,10 @@ export function describeTx(
   const v = validateTxRequest(r);
   if (!v.ok) return v;
   const tx = v.value;
+  const tokenDecimals = opts.tokenDecimals;
   if (
-    opts.tokenDecimals !== undefined &&
-    (!Number.isInteger(opts.tokenDecimals) || opts.tokenDecimals < 0 || opts.tokenDecimals > 77)
+    tokenDecimals !== undefined &&
+    (!Number.isInteger(tokenDecimals) || tokenDecimals < 0 || tokenDecimals > 77)
   ) {
     return err('bad tokenDecimals');
   }
@@ -307,8 +309,8 @@ export function describeTx(
     if (dec !== null) {
       const tsym = sanitizeDisplayText(opts.tokenSymbol, 24).trim() || 'tokens';
       const amt =
-        opts.tokenDecimals !== undefined
-          ? `${formatUnits(dec.amount, opts.tokenDecimals)} ${tsym}`
+        tokenDecimals !== undefined
+          ? `${formatUnits(dec.amount, tokenDecimals)} ${tsym}`
           : `${dec.amount.toString()} (base units)`;
       if (sel === SEL_TRANSFER) {
         lines.push(
@@ -356,7 +358,7 @@ function scalar(v: unknown): string | null {
 export function describeTypedData(r: TypedDataSignRequest): Result<SigningDisplay> {
   const p = parseTypedData(r);
   if (!p.ok) return p;
-  const { domain, primaryType, message } = p.value;
+  const { chainId, domain, primaryType, message } = p.value;
   const warnings: DisplayWarning[] = [];
   const rawName = scalar(domain['name']);
   const appName = rawName === null ? '(unnamed)' : sanitizeDisplayText(rawName, 120).trim() || '(unnamed)';
@@ -364,7 +366,7 @@ export function describeTypedData(r: TypedDataSignRequest): Result<SigningDispla
   const contractValue = rawContract === null ? '(none)' : rawContract.toLowerCase();
   const safePrimaryType = sanitizeDisplayText(primaryType, 120).trim() || '(unknown)';
   const lines: DisplayLine[] = [
-    { label: 'Network chain id', value: String(r.chainId) },
+    { label: 'Network chain id', value: String(chainId) },
     { label: 'App / contract', value: appName },
     { label: 'Verifying contract', value: contractValue },
     { label: 'Message type', value: safePrimaryType },
@@ -383,11 +385,13 @@ export function describeTypedData(r: TypedDataSignRequest): Result<SigningDispla
       cleanVal = s.toLowerCase();
     } else {
       const fullClean = sanitizeDisplayText(s, MAX_TYPED_FIELD_DISPLAY + 1);
+      const paddedObfuscation = s.length > 4096;
       if (Array.from(fullClean).length > MAX_TYPED_FIELD_DISPLAY) {
         cleanVal = Array.from(fullClean).slice(0, MAX_TYPED_FIELD_DISPLAY - 1).join('') + '…';
         warnings.push('blind-signing');
       } else {
         cleanVal = fullClean;
+        if (paddedObfuscation) warnings.push('blind-signing');
       }
     }
     lines.push({ label: safeKey, value: cleanVal });
@@ -414,7 +418,11 @@ export function describeRequest(
   opts?: Parameters<typeof describeTx>[1],
 ): Result<SigningDisplay> {
   if (!isRecord(r)) return err('bad sign request');
-  return r.kind === 'transaction' ? describeTx(r, opts) : describeTypedData(r);
+  const kindR = readOwnDataProp(r, 'kind');
+  if (!kindR.ok) return err('bad sign request');
+  return kindR.value === 'transaction'
+    ? describeTx(r as TxSignRequest, opts)
+    : describeTypedData(r as TypedDataSignRequest);
 }
 
 /** Short user-facing explanation of why a kind of signature is risky. */
@@ -610,19 +618,22 @@ export function createSignSession(input: {
   if (!isSafeNonNegativeInt(input.nowMs) || !Number.isSafeInteger(input.nowMs + t)) return err('bad clock');
   if (!isRecord(input.request)) return err('bad sign request');
 
+  const kindR = readOwnDataProp(input.request, 'kind');
+  if (!kindR.ok) return err('bad sign request');
+
   let frozenRequest: SignRequest;
   let displayRes: Result<SigningDisplay>;
-  if (input.request.kind === 'transaction') {
-    const v = validateTxRequest(input.request);
+  if (kindR.value === 'transaction') {
+    const v = validateTxRequest(input.request as TxSignRequest);
     if (!v.ok) return v;
     frozenRequest = v.value;
     displayRes = describeTx(frozenRequest, input.displayOpts);
   } else {
-    const p = parseTypedData(input.request);
+    const p = parseTypedData(input.request as TypedDataSignRequest);
     if (!p.ok) return p;
     frozenRequest = Object.freeze({
       kind: 'typedData' as const,
-      chainId: input.request.chainId,
+      chainId: p.value.chainId,
       typedData: p.value.frozenTypedData,
     });
     displayRes = describeTypedData(frozenRequest);

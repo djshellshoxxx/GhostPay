@@ -129,7 +129,7 @@ export function createInMemorySigner(opts: InMemorySignerOptions): Result<Manage
       }
       const frozenReq: TypedDataSignRequest = Object.freeze({
         kind: 'typedData',
-        chainId: req.chainId,
+        chainId: v.value.chainId,
         typedData: v.value.frozenTypedData,
       });
       return runWithSecret(frozenReq, signTdFn);
@@ -236,8 +236,14 @@ export function createGuardedSigner(opts: GuardedSignerOptions): Result<GuardedS
     work: Promise<T>,
     signal: AbortSignal | undefined,
   ): Promise<RaceOutcome<T>> {
-    if (destroyed) return Promise.resolve({ kind: 'destroyed' });
-    if (signal?.aborted) return Promise.resolve({ kind: 'aborted' });
+    if (destroyed) {
+      void work.then(noop, noop);
+      return Promise.resolve({ kind: 'destroyed' });
+    }
+    if (signal?.aborted) {
+      void work.then(noop, noop);
+      return Promise.resolve({ kind: 'aborted' });
+    }
 
     return new Promise<RaceOutcome<T>>((resolve) => {
       let settled = false;
@@ -311,6 +317,14 @@ export function createGuardedSigner(opts: GuardedSignerOptions): Result<GuardedS
       // From here on, operate ONLY on the frozen snapshotted session.request (blocks TOCTOU mutation).
       let session = created.value;
       const frozenRequest = session.request;
+      if (destroyed) {
+        session = advance(session, { type: 'error', raw: { code: 4900 } }, safeNow());
+        return { ok: false, error: session.error ?? hwError('device-disconnected'), session };
+      }
+      if (signal?.aborted) {
+        session = advance(session, { type: 'error', raw: { code: 4001 } }, safeNow());
+        return { ok: false, error: session.error ?? hwError('user-rejected'), session };
+      }
 
       const racedReview = await raceCancellation(
         Promise.resolve().then(() => review(session.display, frozenRequest)),
@@ -377,9 +391,11 @@ export function createGuardedSigner(opts: GuardedSignerOptions): Result<GuardedS
       }
 
       // Check expiry and canonical signature shape BEFORE invoking optional recoverAddress.
-      const preRecTick = advance(session, { type: 'tick' }, safeNow());
+      // Snapshot clock once so clock jitter cannot transition an expired session into 'signed'.
+      const postSignNow = safeNow();
+      const preRecTick = advance(session, { type: 'tick' }, postSignNow);
       if (preRecTick.status === 'expired') {
-        session = advance(session, { type: 'signature', signature: racedSign.value }, safeNow());
+        session = advance(preRecTick, { type: 'signature', signature: racedSign.value }, postSignNow);
         return { ok: false, error: session.error ?? hwError('timeout'), session };
       }
       const checkedSig = validateSignature(racedSign.value);

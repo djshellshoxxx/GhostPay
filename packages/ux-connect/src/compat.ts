@@ -234,6 +234,8 @@ function isValidPollPolicy(policy: unknown): policy is PollPolicy {
 
 function isValidPendingWaitSession(session: unknown): session is PendingWaitSession {
   if (!isRecord(session)) return false;
+  const initRef = session['initialRef'];
+  if (!isRecord(initRef) || !parsePendingRef(initRef['kind'], initRef['hash']).ok) return false;
   if (!isValidPollPolicy(session['policy'])) return false;
   const createdAtMs = session['createdAtMs'];
   if (!isSafeNonNegativeInt(createdAtMs)) return false;
@@ -242,6 +244,7 @@ function isValidPendingWaitSession(session: unknown): session is PendingWaitSess
   const vtx = session['verifiableTxHash'];
   if (vtx !== null && !isBytes32(vtx)) return false;
   const resAt = session['resolvedAtMs'];
+  if ((vtx === null) !== (resAt === null)) return false;
   if (resAt !== null && (!isSafeNonNegativeInt(resAt) || resAt < createdAtMs))
     return false;
   return true;

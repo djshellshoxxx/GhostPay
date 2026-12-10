@@ -65,8 +65,9 @@ export function hasUnsafeDisplayChars(s: string): boolean {
 export function sanitizeDisplayText(v: unknown, maxLen = 200): string {
   if (typeof v !== 'string') return '';
   const limit = isSafeNonNegativeInt(maxLen) ? Math.min(maxLen, 4096) : 200;
-  // Bound input slice before regex work so hostile megabyte strings cannot stall.
-  const bounded = v.slice(0, Math.max(limit * 4, 4096));
+  // Bound input slice before regex work so hostile megabyte strings cannot stall,
+  // while staying large enough (>= 64 KiB) that valid EIP-712 fields cannot hide text via padding.
+  const bounded = v.slice(0, Math.max(limit * 4, 65_536));
   const singleLine = bounded.replace(/[\r\n\t\u2028\u2029]+/g, ' ');
   const cleaned = singleLine.replace(UNSAFE_DISPLAY_GLOBAL, '');
   return Array.from(cleaned).slice(0, limit).join('');

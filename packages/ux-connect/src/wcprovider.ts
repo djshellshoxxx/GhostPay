@@ -120,6 +120,15 @@ export class WcProviderError extends Error implements RpcError {
 
 const noop = (): void => undefined;
 
+function isValidAbortSignal(sig: unknown): sig is AbortSignal {
+  return (
+    isRecord(sig) &&
+    typeof sig['aborted'] === 'boolean' &&
+    typeof sig['addEventListener'] === 'function' &&
+    typeof sig['removeEventListener'] === 'function'
+  );
+}
+
 function rpcErr(code: number, message: string): RpcError {
   return { code, message };
 }
@@ -206,6 +215,9 @@ export async function createWcProvider(
   const nowFn = opts.nowMs ?? (() => Date.now());
   if (typeof nowFn !== 'function') {
     return err(rpcErr(RpcCodes.invalidParams, 'bad clock'));
+  }
+  if (opts.signal !== undefined && !isValidAbortSignal(opts.signal)) {
+    return err(rpcErr(RpcCodes.invalidParams, 'bad signal'));
   }
   if (opts.signal?.aborted) {
     return err(rpcErr(RpcCodes.userRejected, 'connection cancelled'));
@@ -382,6 +394,11 @@ export async function createWcProvider(
     pairingUri = '';
     redactedUri = '';
     pending = new Map<number, PendingRequest>();
+    let resolveClose!: () => void;
+    // Assign closePromise BEFORE invoking teardown hooks or disconnect listeners to block re-entrancy.
+    closePromise = new Promise<void>((resolve) => {
+      resolveClose = resolve;
+    });
     if (unsubscribeInbound !== undefined) {
       try {
         unsubscribeInbound();
@@ -398,7 +415,7 @@ export async function createWcProvider(
     for (const bucket of listeners.values()) {
       bucket.clear();
     }
-    closePromise = safeDisconnect(transport, session.topic);
+    void safeDisconnect(transport, session.topic).then(resolveClose);
     return closePromise;
   }
 
@@ -419,7 +436,7 @@ export async function createWcProvider(
           }
           return;
         }
-        if (event.type === 'accountsChanged' && Array.isArray(event.accounts)) {
+        if (event.type === 'accountsChanged' && Array.isArray(event.accounts) && event.accounts.length <= 64) {
           const allowed = new Set(
             session.accounts
               .filter((a) => a.startsWith(activeChain + ':'))
@@ -439,7 +456,17 @@ export async function createWcProvider(
           if (valid.length > 0) emit('accountsChanged', valid);
         }
       });
-      if (typeof unsub === 'function') unsubscribeInbound = unsub;
+      if (typeof unsub === 'function') {
+        if (closed) {
+          try {
+            unsub();
+          } catch {
+            // Best-effort unsubscribe when disconnect fired synchronously during registration.
+          }
+        } else {
+          unsubscribeInbound = unsub;
+        }
+      }
     } catch {
       // Optional event subscription failure does not corrupt established session.
     }
@@ -486,7 +513,11 @@ export async function createWcProvider(
     }): Promise<unknown> {
       if (closed) throw new WcProviderError(RpcCodes.disconnected, 'session closed');
       if (!isRecord(args)) throw new WcProviderError(RpcCodes.invalidParams, 'malformed request');
-      const signal = args.signal;
+      const rawSignal = args.signal;
+      if (rawSignal !== undefined && !isValidAbortSignal(rawSignal)) {
+        throw new WcProviderError(RpcCodes.invalidParams, 'bad signal');
+      }
+      const signal = rawSignal;
       if (signal?.aborted) throw new WcProviderError(RpcCodes.userRejected, 'request cancelled');
 
       // Validate clock BEFORE sweeping so a transient NaN clock never wipes healthy in-flight requests.
@@ -563,7 +594,18 @@ export async function createWcProvider(
         throw new WcProviderError(RpcCodes.invalidParams, 'malformed response');
       }
       // Enforce strict per-request ID binding BEFORE touching shared pending table (blocks SEC-01/BUG-01).
-      if (!isRecord(envelope.response) || envelope.response['id'] !== id) {
+      let respObj: unknown;
+      let respId: unknown;
+      let peerUrl: unknown;
+      try {
+        respObj = envelope.response;
+        respId = isRecord(respObj) ? respObj['id'] : undefined;
+        peerUrl = envelope.peerUrl;
+      } catch {
+        removePendingId(id);
+        throw new WcProviderError(RpcCodes.invalidParams, 'malformed response');
+      }
+      if (!isRecord(respObj) || respId !== id) {
         removePendingId(id);
         throw new WcProviderError(RpcCodes.invalidParams, 'response id mismatch');
       }
@@ -579,11 +621,11 @@ export async function createWcProvider(
       const accepted = acceptResponse({
         session,
         topic: session.topic,
-        response: envelope.response,
+        response: respObj,
         pending,
         nowMs: responseNow,
         expectedId: id,
-        ...(envelope.peerUrl !== undefined ? { peerUrl: envelope.peerUrl } : {}),
+        ...(peerUrl !== undefined ? { peerUrl } : {}),
       });
       if (!accepted.ok) {
         removePendingId(id);
