@@ -330,7 +330,11 @@ swap). Library code only; nothing mounts it.
   timing; enumeration for the sweep is O(records) and bounded by `limit`; `namespace` and `rootKey` must be stable across
   backup, restore and reload, and `rootKey` must come from the unlocked vault session, independent of other vault keys
   (the HKDF salt and `info` give domain separation, not independence if the same root is reused elsewhere); a lost
-  acknowledgement is unknown state, so consumers fail closed; mounting still needs the D1 owner decision.
+  acknowledgement is unknown state, so consumers fail closed; `deleteDatabase` or clearing site data from another tab or
+  the browser silently wipes every replay and registry mark, and the store then writes into a fresh empty database (the
+  backend cannot detect this; the app must treat a vault with marks but an empty record database as suspect); a database
+  upgraded to a newer version by another tab or build is refused (never downgraded) with a distinct reload error;
+  mounting still needs the D1 owner decision.
 
 ### L1 Secrets are `SecretBox`
 

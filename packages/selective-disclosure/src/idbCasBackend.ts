@@ -99,7 +99,15 @@ export class IndexedDbCasBackend implements CiphertextCasBackend {
         resolve(open.result);
       };
       open.onerror = (): void => {
-        reject(new Error('IndexedDB unavailable'));
+        // Diagnostics only: a newer schema (another tab or build upgraded the database) is still refused, never
+        // reopened or downgraded; the distinct message just tells the user to reload instead of "unavailable".
+        reject(
+          new Error(
+            open.error?.name === 'VersionError'
+              ? 'IndexedDB record store: upgraded by a newer version; reload'
+              : 'IndexedDB unavailable',
+          ),
+        );
       };
     });
     this.dbPromise = pending;
@@ -135,7 +143,9 @@ export class IndexedDbCasBackend implements CiphertextCasBackend {
     const key = checkStorageKey(storageKey);
     const exp = checkBytes(expected, true);
     const nxt = checkBytes(next, true);
-    const nextBuffer = nxt === null ? null : nxt.slice().buffer; // own copy: never alias the caller's memory
+    // Own exact-size copy: never alias the caller's memory. new Uint8Array(view) copies only the viewed bytes (a Node
+    // Buffer's slice() is a view of its shared pool, so slice().buffer would be the whole pool).
+    const nextBuffer = nxt === null ? null : new Uint8Array(nxt).buffer;
     const db = await this.db();
     return new Promise<boolean>((resolve, reject) => {
       const tx = db.transaction(STORE, 'readwrite', { durability: 'strict' });

@@ -469,3 +469,35 @@ describe('sweepExpiredReplayRecords', () => {
     expect(await code(store.sweepExpiredReplayRecords(1_000, 10))).toBe('BAD_INPUT');
   });
 });
+
+describe('forged blobs with a valid AEAD tag (mutation-review regressions)', () => {
+  it('get: value length above the maximum is corrupt even when padding is otherwise minimal', async () => {
+    const { store, backend } = await make();
+    const sk = await store.storageKeyFor('a');
+    backend.data.set(sk, await specEncrypt(7, NS, 'a', 'x'.repeat(1025), sk));
+    expect(await code(store.get('a'))).toBe('RECORD_STORE_CORRUPT');
+    backend.data.set(sk, await specEncrypt(7, NS, 'a', 'x'.repeat(1024), sk)); // control
+    expect(await store.get('a')).toBe('x'.repeat(1024));
+  });
+
+  it('sweep: a blob whose embedded key does not hash to its slot is skipped, never deleted', async () => {
+    const { store, backend } = await make();
+    const slot = await store.storageKeyFor('some-other-key');
+    const replayKey = `${DURABLE_REPLAY_KEY_PREFIX_FOR_TEST}${'ab'.repeat(32)}`;
+    backend.data.set(slot, await specEncrypt(7, NS, replayKey, 'v1:5', slot));
+    expect(await store.sweepExpiredReplayRecords(1_000, 10)).toEqual({ deleted: 0, kept: 0, skipped: 1 });
+    expect(backend.data.has(slot)).toBe(true);
+    // control: the same record in its own slot is an expired replay record and is deleted
+    const own = await specStorageKey(7, NS, replayKey);
+    backend.data.delete(slot);
+    backend.data.set(own, await specEncrypt(7, NS, replayKey, 'v1:5', own));
+    expect(await store.sweepExpiredReplayRecords(1_000, 10)).toEqual({ deleted: 1, kept: 0, skipped: 0 });
+  });
+
+  it('sweep: an empty embedded key (key length 0) is corrupt even in the slot HMAC(empty) names', async () => {
+    const { store, backend } = await make();
+    const slot = await specStorageKey(7, NS, '');
+    backend.data.set(slot, await specEncrypt(7, NS, '', 'v', slot));
+    expect(await store.sweepExpiredReplayRecords(1_000, 10)).toEqual({ deleted: 0, kept: 0, skipped: 1 });
+  });
+});

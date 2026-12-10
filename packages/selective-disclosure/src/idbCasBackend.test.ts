@@ -1,6 +1,7 @@
 import { SecretBox } from '@ghostpay/secret-box';
 import { IDBFactory } from 'fake-indexeddb';
-import { describe, expect, it } from 'vitest';
+import { IDBDatabase } from 'fake-indexeddb';
+import { describe, expect, it, vi } from 'vitest';
 import { DurableReceiptIssuanceRegistry } from './durableRegistry.js';
 import { DurableReplayStore } from './durableReplay.js';
 import { IndexedDbCasBackend } from './idbCasBackend.js';
@@ -301,5 +302,66 @@ describe('IndexedDbCasBackend integration with the encrypted store and consumers
     expect(await replay.consume(rk(1), 200)).toBe('unavailable');
     const reg = new DurableReceiptIssuanceRegistry(store, 'ns');
     await expect(reg.markIssued(`0x${'cd'.repeat(20)}`)).rejects.toBeInstanceOf(SelectiveDisclosureError);
+  });
+});
+
+describe('IndexedDbCasBackend review regressions (P12 security review)', () => {
+  it('writes with strict durability on every readwrite transaction', async () => {
+    const spy = vi.spyOn(IDBDatabase.prototype, 'transaction');
+    try {
+      const be = new IndexedDbCasBackend({ idbFactory: new IDBFactory() });
+      await be.compareAndSwap(SK, null, b(1));
+      const rw = spy.mock.calls.filter((c) => c[1] === 'readwrite');
+      expect(rw.length).toBeGreaterThan(0);
+      for (const c of rw) expect(c[2]).toEqual({ durability: 'strict' });
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('stores exactly the viewed bytes of a pooled Node Buffer, not the whole pool', async () => {
+    const be = new IndexedDbCasBackend({ idbFactory: new IDBFactory() });
+    await be.compareAndSwap(SK, null, Buffer.from([1, 2, 3])); // small Buffers share one 8 KiB pool; slice() is a view
+    expect(await be.get(SK)).toEqual(b(1, 2, 3));
+  });
+
+  it('keys() refuses a non-string key planted in the object store', async () => {
+    const f = new IDBFactory();
+    const be = new IndexedDbCasBackend({ idbFactory: f });
+    await be.compareAndSwap(SK, null, b(1));
+    await new Promise<void>((resolve, reject) => {
+      const open = f.open('ghostpay-sd-records-v1', 1);
+      open.onsuccess = (): void => {
+        const db = open.result;
+        const tx = db.transaction('records', 'readwrite');
+        tx.objectStore('records').put(b(9), 42);
+        tx.oncomplete = (): void => {
+          db.close();
+          resolve();
+        };
+        tx.onerror = (): void => reject(new Error('plant failed'));
+      };
+    });
+    await expect(be.keys(10)).rejects.toThrow();
+  });
+
+  it('F-IDB-VERSION: a newer schema version gives a distinct, retryable error and is never downgraded', async () => {
+    const f = new IDBFactory();
+    await new Promise<void>((resolve, reject) => {
+      const open = f.open('ghostpay-sd-records-v1', 2);
+      open.onupgradeneeded = (): void => {
+        open.result.createObjectStore('records');
+      };
+      open.onsuccess = (): void => {
+        open.result.close();
+        resolve();
+      };
+      open.onerror = (): void => reject(new Error('setup failed'));
+    });
+    const be = new IndexedDbCasBackend({ idbFactory: f });
+    const msg = 'IndexedDB record store: upgraded by a newer version; reload';
+    await expect(be.get(SK)).rejects.toThrow(msg);
+    await expect(be.compareAndSwap(SK, null, b(1))).rejects.toThrow(msg); // retried, still refused, never writes
+    await expect(be.keys(10)).rejects.toThrow(msg);
   });
 });
