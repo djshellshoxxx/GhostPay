@@ -10,10 +10,10 @@ name: Pages
 #   pull_request       validation only: Pages verifier/server tests, the Pages artifact build + independent site
 #                      verification, and the real-chain browser acceptance of that artifact under /GhostPay/ on anvil.
 #                      Typecheck, lint, unit and mocked browser tests already run in ci.yml for the same PR.
-#   workflow_dispatch  on main only, with deploy=true: the full release gate (typecheck, lint, web unit tests, mocked
-#                      lean browser suite, Pages acceptance), then publish and a post-deployment smoke test.
-# Nothing deploys automatically. Deployment needs: Settings > Pages > Source = "GitHub Actions", and the
-# `github-pages` environment restricted to main (with required reviewers if the owner wants a second approval).
+#   schedule          Twice daily, on current main only: publish a payments-disabled demo if every gate passes.
+#   workflow_dispatch  on main only, with deploy=true: the same full sequencing and protected Pages environment.
+# Publishing always needs reviewed ADR-0029 acceptance, successful CI on the exact main SHA, GitHub Actions as
+# the Pages source, and the existing `github-pages` environment. A scheduled run never enables payments.
 # Payments stay disabled on every chain unless reviewed, release-signed TESTNET manifests are committed under
 # apps/web/deployments/ and the repository variable GHOSTPAY_RELEASE_PUBKEYS lists the verifying public keys;
 # scripts/pages/build-pages.sh refuses any mainnet manifest.
@@ -31,6 +31,8 @@ on:
       - "package-lock.json"
       - "tsconfig.base.json"
       - "!**/*.md"
+  schedule:
+    - cron: '17 0,12 * * *'
   workflow_dispatch:
     inputs:
       deploy:
@@ -41,36 +43,59 @@ on:
 permissions:
   contents: read
 
-# Superseded PR validation runs are cancelled; a dispatched (publishing) run is never cancelled.
+# PR validation may be cancelled. Scheduled and manual main runs share a lock through post-deployment smoke.
 concurrency:
   group: pages-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  publish-plan:
+    name: Check Pages publishing eligibility
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.deploy))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      pages: read
+    outputs:
+      publish: ${{ steps.eligibility.outputs.publish }}
+      site_url: ${{ steps.eligibility.outputs.site_url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+      - name: Verify the owner gate, current SHA, push CI and published build
+        id: eligibility
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPLOY: ${{ inputs.deploy }}
+          APPROVED_ORIGIN: ${{ vars.GHOSTPAY_PAGES_ORIGIN }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          node scripts/pages/publish-guard.mjs plan
+
   site:
     name: Build and verify the Pages site
+    needs: publish-plan
+    if: ${{ !cancelled() && !failure() && (github.event_name != 'schedule' || needs.publish-plan.outputs.publish == 'true') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
       contents: read
     outputs:
-      publish: ${{ steps.mode.outputs.publish }}
       archive_name: ${{ steps.mode.outputs.archive_name }}
       archive_id: ${{ steps.archive.outputs.artifact_id }}
       evidence_id: ${{ steps.evidence.outputs.artifact-id }}
     steps:
       - id: mode
-        env:
-          EVENT: ${{ github.event_name }}
-          REF: ${{ github.ref }}
-          DEPLOY: ${{ inputs.deploy }}
-        run: |
-          echo "archive_name=github-pages-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
-          if [ "$EVENT" = workflow_dispatch ] && [ "$REF" = refs/heads/main ] && [ "$DEPLOY" = true ]; then
-            echo "publish=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "publish=false" >> "$GITHUB_OUTPUT"
-          fi
+        run: echo "archive_name=github-pages-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -168,8 +193,6 @@ jobs:
           path: ${{ runner.temp }}/pages
           if-no-files-found: error
           retention-days: 14
-      - if: steps.mode.outputs.publish == 'true'
-        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - name: Package the deployment artifact
         id: archive
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
@@ -180,7 +203,8 @@ jobs:
 
   verify-archive:
     name: Verify the uploaded Pages deployment tar
-    needs: site
+    needs: [site, publish-plan]
+    if: ${{ !cancelled() && !failure() && needs.site.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -221,12 +245,21 @@ jobs:
             exit 1
           fi
           grep -Fx -- ' - .nojekyll: listed file missing or unsafe' "$RUNNER_TEMP/regression.log"
+      - name: Prove the verified scheduled artifact cannot enable payments
+        if: github.event_name == 'schedule'
+        env:
+          APPROVED_ORIGIN: ${{ vars.GHOSTPAY_PAGES_ORIGIN || format('https://{0}.github.io', github.repository_owner) }}
+        run: |
+          node scripts/pages/publish-guard.mjs demo \
+            "$RUNNER_TEMP/retained-build/evidence/pages-evidence.json" "$RUNNER_TEMP/extracted/build-info.json"
 
   # The Pages artifact rebuilt with a devnet manifest signed by the public Playwright test key and driven in Chromium
   # against real contracts on a local anvil chain (84532 alias), served under /GhostPay/ by a header-less static server
   # like GitHub Pages. Test build only: it is never published.
   acceptance:
     name: Pages artifact on anvil (browser)
+    needs: publish-plan
+    if: ${{ !cancelled() && !failure() && (github.event_name != 'schedule' || needs.publish-plan.outputs.publish == 'true') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
@@ -263,7 +296,8 @@ jobs:
   # Release gate for a publishing run only (ci.yml runs the same checks on every PR).
   release-gates:
     name: Release gates (typecheck, lint, unit, mocked lean browser suite)
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy
+    needs: publish-plan
+    if: needs.publish-plan.outputs.publish == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
@@ -307,8 +341,8 @@ jobs:
 
   deploy:
     name: Deploy to GitHub Pages
-    needs: [site, verify-archive, acceptance, release-gates]
-    if: needs.site.outputs.publish == 'true'
+    needs: [publish-plan, site, verify-archive, acceptance, release-gates]
+    if: needs.publish-plan.outputs.publish == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     # Job-level group: two publishing runs never overlap and neither is cancelled.
@@ -316,6 +350,8 @@ jobs:
       group: pages-deploy
       cancel-in-progress: false
     permissions:
+      contents: read
+      actions: read
       pages: write
       id-token: write
     environment:
@@ -324,14 +360,35 @@ jobs:
     outputs:
       page_url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+      - name: Recheck freshness, CI and live metadata after the environment wait
+        id: freshness
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPLOY: ${{ inputs.deploy }}
+          APPROVED_ORIGIN: ${{ vars.GHOSTPAY_PAGES_ORIGIN }}
+          EXPECTED_PAGE_URL: ${{ needs.publish-plan.outputs.site_url }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          node scripts/pages/publish-guard.mjs final
       - id: deployment
+        if: steps.freshness.outputs.publish == 'true'
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
         with:
           artifact_name: ${{ needs.site.outputs.archive_name }}
 
   smoke:
     name: Post-deployment smoke test
-    needs: deploy
+    needs: [publish-plan, deploy]
+    if: needs.deploy.outputs.page_url != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -353,7 +410,12 @@ jobs:
         env:
           APPROVED_ORIGIN: ${{ vars.GHOSTPAY_PAGES_ORIGIN || format('https://{0}.github.io', github.repository_owner) }}
           PAGE_URL: ${{ needs.deploy.outputs.page_url }}
+          EXPECTED_PAGE_URL: ${{ needs.publish-plan.outputs.site_url }}
         run: |
           set -euo pipefail
           case "$PAGE_URL" in */) ;; *) PAGE_URL="$PAGE_URL/" ;; esac
+          if [ "$PAGE_URL" != "$EXPECTED_PAGE_URL" ]; then
+            echo "The deployment URL differs from the site verified in preflight." >&2
+            exit 1
+          fi
           node scripts/pages/smoke.mjs "$PAGE_URL" --approved-origin "$APPROVED_ORIGIN" --commit "$GITHUB_SHA" --timeout-s 600

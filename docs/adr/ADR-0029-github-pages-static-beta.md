@@ -2,6 +2,10 @@
 
 Status: **Proposed (2026-11-12).** Needs the owner's acceptance. Until it is accepted, ADR-0015 (hosting gating) still governs and the Pages workflow must not be dispatched with `deploy: true`.
 
+Scheduled demos: **Proposed.**
+
+An accepted hosting ADR alone does not authorize a timer. The owner may separately accept scheduled payments-disabled demos by setting this line to `Scheduled demos: Accepted (YYYY-MM-DD, name)` in a reviewed pull request. This does not authorize testnet payments or production.
+
 ## Context
 
 The owner's GitHub Pages release directive (2026-11-12) makes one static, client-side EVM testnet beta on GitHub Pages the only release target: no GhostPay backend, relayer, database or scheduled job. ADR-0015 says no public instance is operated "until all of [five gates] exist", and that enabling publication needs a new ADR. This is that ADR.
