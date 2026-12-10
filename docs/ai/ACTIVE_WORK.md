@@ -1,8 +1,18 @@
+# `@ghostpay/ux-notify` redaction hardening and 10k fuzzing — 2026-12-09
+
+Worker: `GP-ANTIGRAVITY-PARALLEL Lane B5`. Branch `fix/ux-notify-redaction-hardening-and-fuzz`; base `origin/main` `b40f2eca49318539a3c118d5a5bc797d7bd08f25` (merged `origin/main` `608fad6f8914bbc1e13f2f8c1298a6b66ddd6575`).
+Owned paths: `packages/ux-notify/**` excluding `packages/ux-notify/src/redact.test.ts` (reserved for PR `#906`), plus this additive `docs/ai/ACTIVE_WORK.md` claim.
+Acceptance: deep security & bug audit of `packages/ux-notify/src/{cache-policy,common,index,manifest,notification,redact,reminder-bridge,urlsafety}.ts`; TDD failing regressions in `packages/ux-notify/src/hardening.regressions.test.ts` before minimal fixes; deterministic seeded 10,000-case fuzz suite in `packages/ux-notify/src/ux-notify.fuzz.test.ts`; zero `node:*` imports in `src/`; `packages/ux-notify/src/redact.test.ts` untouched; build, test (with coverage thresholds), typecheck, lint, and `scripts/scan-secrets.sh` passing; local commit only (no push).
+
+---
+
 # Tor Browser compatibility for invoice QR import and recoverable seller keys — 2026-12-10
 
 Worker: Codex. Branch `fix/tor-browser-import-and-recovery`. Base `bc5382a2dcc93f2a1680101774b7a9ba5e687ae0`.
 Owns the selected-file QR reader, its regression tests, the external-backup and idle-disposal decisions, focused tests and Pages Tor guidance.
 Acceptance: import a real invoice screenshot with canvas readback unavailable, retain vault-only keys under idle suspension, verify independent recovery and check the static beta in Tor Browser. Reuse #916's qualification harness and preserve its evidence and the #886/#914 branches.
+
+---
 
 # Wave 7 C09 encrypted history and invoice reconciliation — 2026-12-09 [MERGE_READY]
 
@@ -33,6 +43,9 @@ Zero overlap with all open PRs; untouched boundaries: `ReconciliationLedger.tsx`
 `commands/reconcile.ts`, `reconcile-command.test.ts`, `reconciliation-fees.test.ts`, locales, `securityKeys.ts`, stopped/dormant features.
 Context7 note: Context7 MCP unavailable in VM; APIs verified against lockfile-pinned `node_modules` and workspace source.
 Evidence: V8 unit/regression (`ux-vault` 52/52, `ux-flow` 33/33, `cli` 66/66, `web` 93/93 including invoices & replay fuzz), 110k-case `nocov` fuzz (6/6, seeds `2026120900`–`2026120905`), `typecheck`, `lint`, `ci:scan-secrets`, `ci:check-tx-origin`, `full`/`lean` Vite builds & Chrome Playwright E2E (3/3 `full`, 3/3 `lean`), independent AI audit (`0 Crit, 2 High, 3 Med, 4 Low, 1 Info` — all actionable findings fixed via RED->GREEN; AI audit is NOT equivalent to independent third-party professional security audit). `EXTERNAL_QUALIFICATION_BLOCKED` for Firefox/WebKit/Tor/physical device QA, live testnet QA, and third-party audit. Hold PR `#938` unmerged per integration lock.
+
+---
+
 # Sweep journal discard scope follow-up (REC-P1-03 / #928 section D) — 2026-12-10
 
 Worker: Claude Code (session `session_01Tj2YczVXC1n2huDojjfkNa`). Branch `claude/gifted-goldberg-2mqwh5`; base `16f13a44`.

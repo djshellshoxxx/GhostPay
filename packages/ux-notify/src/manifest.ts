@@ -1,4 +1,5 @@
-import { isRecord } from './common.js';
+import { isRecord, readOwn, readStringArray } from './common.js';
+import { hasUnsafeTextChars } from './redact.js';
 import { hasSensitiveQuery } from './urlsafety.js';
 
 export interface ManifestIcon {
@@ -96,17 +97,19 @@ function pathIssue(v: unknown): string | null {
   if (!v.startsWith('/') || v.startsWith('//') || v.includes('\\') || v.includes('#'))
     return 'not_same_origin_path';
   // eslint-disable-next-line no-control-regex
-  if (/[\u0000- \u007f]/.test(v)) return 'invalid_url';
+  if (/[\u0000- \u007f]/.test(v) || hasUnsafeTextChars(v)) return 'invalid_url';
   const qi = v.indexOf('?');
   const path = qi === -1 ? v : v.slice(0, qi);
-  if (path.split('/').some((s) => s === '..' || s === '.') || /%2e|%2f|%5c/i.test(path))
+  if (/%00/i.test(path)) return 'invalid_url';
+  if (path.split('/').some((s) => s === '..' || s === '.') || /%2e|%2f|%5c|%25(?:2e|2f|5c)/i.test(path))
     return 'path_traversal';
   if (qi !== -1 && hasSensitiveQuery(v.slice(qi))) return 'sensitive_query';
   return null;
 }
 
 function inScope(url: string, scope: string): boolean {
-  const p = url.split('?')[0] ?? url;
+  const qi = url.indexOf('?');
+  const p = qi === -1 ? url : url.slice(0, qi);
   const s = scope.endsWith('/') ? scope : scope + '/';
   return p === scope || p.startsWith(s);
 }
@@ -116,78 +119,117 @@ export function validateManifest(input: unknown): ManifestIssue[] {
   const issues: ManifestIssue[] = [];
   const err = (path: string, code: string): void => void issues.push({ severity: 'error', path, code });
   const warn = (path: string, code: string): void => void issues.push({ severity: 'warning', path, code });
-  if (!isRecord(input)) return [{ severity: 'error', path: '', code: 'not_object' }];
+  try {
+    if (!isRecord(input)) return [{ severity: 'error', path: '', code: 'not_object' }];
 
-  for (const k of Object.keys(input)) {
-    if (FORBIDDEN.includes(k)) err(k, 'privacy_forbidden_member');
-    else if (!KNOWN.includes(k)) warn(k, 'unknown_member');
-  }
-  const name = input['name'];
-  if (typeof name !== 'string' || name.trim() === '' || name.length > 45) err('name', 'invalid_name');
-  const sn = input['short_name'];
-  if (typeof sn !== 'string' || sn.trim() === '' || sn.length > 12) err('short_name', 'invalid_short_name');
-  const desc = input['description'];
-  if (desc !== undefined && (typeof desc !== 'string' || desc.length > 300))
-    err('description', 'invalid_description');
-
-  for (const f of ['start_url', 'scope', 'id'] as const) {
-    const code = pathIssue(input[f]);
-    if (code) err(f, code);
-  }
-  const su = input['start_url'],
-    sc = input['scope'];
-  if (
-    typeof su === 'string' &&
-    typeof sc === 'string' &&
-    pathIssue(su) === null &&
-    pathIssue(sc) === null &&
-    !inScope(su, sc)
-  ) {
-    err('start_url', 'start_url_outside_scope');
-  }
-
-  if (typeof input['display'] !== 'string' || !DISPLAYS.includes(input['display']))
-    err('display', 'invalid_display');
-  else if (input['display'] === 'browser') warn('display', 'not_installable_display');
-  const or = input['orientation'];
-  if (or !== undefined && or !== 'any' && or !== 'portrait' && or !== 'landscape')
-    err('orientation', 'invalid_orientation');
-  for (const f of ['background_color', 'theme_color']) {
-    const c = input[f];
-    if (typeof c !== 'string' || !HEX.test(c)) err(f, 'invalid_color');
-  }
-  const lang = input['lang'];
-  if (typeof lang !== 'string' || !/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(lang)) err('lang', 'invalid_lang');
-  const dir = input['dir'];
-  if (dir !== 'ltr' && dir !== 'rtl' && dir !== 'auto') err('dir', 'invalid_dir');
-
-  const cats = input['categories'];
-  if (
-    cats !== undefined &&
-    (!Array.isArray(cats) ||
-      cats.length > 10 ||
-      !cats.every((c) => typeof c === 'string' && /^[a-z]{2,24}$/.test(c)))
-  )
-    err('categories', 'invalid_categories');
-
-  checkIcons(input['icons'], err, warn);
-
-  const sh = input['shortcuts'];
-  if (sh !== undefined) {
-    if (!Array.isArray(sh) || sh.length > 4) err('shortcuts', 'invalid_shortcuts');
-    else {
-      (sh as unknown[]).forEach((s, i) => {
-        const p = `shortcuts[${i}]`;
-        if (!isRecord(s) || typeof s['name'] !== 'string' || s['name'] === '' || s['name'].length > 45)
-          return err(p, 'invalid_shortcut');
-        const code = pathIssue(s['url']);
-        if (code) return err(`${p}.url`, code);
-        if (typeof sc === 'string' && pathIssue(sc) === null && !inScope(s['url'] as string, sc))
-          err(`${p}.url`, 'shortcut_outside_scope');
-      });
+    for (const k of Object.getOwnPropertyNames(input)) {
+      if (FORBIDDEN.includes(k)) err(k, 'privacy_forbidden_member');
+      else if (!KNOWN.includes(k)) warn(k, 'unknown_member');
     }
+    const name = readOwn(input, 'name');
+    if (typeof name !== 'string' || hasUnsafeTextChars(name) || name.trim() === '' || name.length > 45)
+      err('name', 'invalid_name');
+    const sn = readOwn(input, 'short_name');
+    if (typeof sn !== 'string' || hasUnsafeTextChars(sn) || sn.trim() === '' || sn.length > 12)
+      err('short_name', 'invalid_short_name');
+    const desc = readOwn(input, 'description');
+    if (desc !== undefined && (typeof desc !== 'string' || hasUnsafeTextChars(desc) || desc.length > 300))
+      err('description', 'invalid_description');
+
+    const su = readOwn(input, 'start_url');
+    const sc = readOwn(input, 'scope');
+    const id = readOwn(input, 'id');
+    for (const [f, val] of [
+      ['start_url', su],
+      ['scope', sc],
+      ['id', id],
+    ] as const) {
+      const code = pathIssue(val);
+      if (code) err(f, code);
+    }
+    if (
+      typeof su === 'string' &&
+      typeof sc === 'string' &&
+      pathIssue(su) === null &&
+      pathIssue(sc) === null &&
+      !inScope(su, sc)
+    ) {
+      err('start_url', 'start_url_outside_scope');
+    }
+
+    const display = readOwn(input, 'display');
+    if (typeof display !== 'string' || !DISPLAYS.includes(display)) err('display', 'invalid_display');
+    else if (display === 'browser') warn('display', 'not_installable_display');
+
+    const or = readOwn(input, 'orientation');
+    if (or !== undefined && or !== 'any' && or !== 'portrait' && or !== 'landscape')
+      err('orientation', 'invalid_orientation');
+
+    for (const f of ['background_color', 'theme_color'] as const) {
+      const c = readOwn(input, f);
+      if (typeof c !== 'string' || !HEX.test(c)) err(f, 'invalid_color');
+    }
+
+    const lang = readOwn(input, 'lang');
+    if (
+      typeof lang !== 'string' ||
+      lang.length > 35 ||
+      !/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(lang)
+    )
+      err('lang', 'invalid_lang');
+
+    const dir = readOwn(input, 'dir');
+    if (dir !== 'ltr' && dir !== 'rtl' && dir !== 'auto') err('dir', 'invalid_dir');
+
+    const catsRaw = readOwn(input, 'categories');
+    if (catsRaw !== undefined) {
+      const cats = readStringArray(catsRaw);
+      if (cats === null || cats.length > 10 || !cats.every((c) => /^[a-z]{2,24}$/.test(c)))
+        err('categories', 'invalid_categories');
+    }
+
+    checkIcons(readOwn(input, 'icons'), err, warn);
+
+    const sh = readOwn(input, 'shortcuts');
+    if (sh !== undefined) {
+      if (!Array.isArray(sh) || sh.length > 4) err('shortcuts', 'invalid_shortcuts');
+      else {
+        for (let i = 0; i < sh.length; i++) {
+          const p = `shortcuts[${i}]`;
+          if (!Object.hasOwn(sh, i)) {
+            err(p, 'invalid_shortcut');
+            continue;
+          }
+          const s: unknown = sh[i];
+          if (!isRecord(s)) {
+            err(p, 'invalid_shortcut');
+            continue;
+          }
+          const sName = readOwn(s, 'name');
+          if (
+            typeof sName !== 'string' ||
+            hasUnsafeTextChars(sName) ||
+            sName.trim() === '' ||
+            sName.length > 45
+          ) {
+            err(p, 'invalid_shortcut');
+            continue;
+          }
+          const sUrl = readOwn(s, 'url');
+          const code = pathIssue(sUrl);
+          if (code) {
+            err(`${p}.url`, code);
+            continue;
+          }
+          if (typeof sc === 'string' && pathIssue(sc) === null && !inScope(sUrl as string, sc))
+            err(`${p}.url`, 'shortcut_outside_scope');
+        }
+      }
+    }
+    return issues;
+  } catch {
+    return [{ severity: 'error', path: '', code: 'not_object' }];
   }
-  return issues;
 }
 
 function checkIcons(
@@ -199,37 +241,63 @@ function checkIcons(
   let has192 = false,
     has512 = false,
     maskable = false;
-  (icons as unknown[]).forEach((ic, i) => {
+  for (let i = 0; i < icons.length; i++) {
     const p = `icons[${i}]`;
-    if (!isRecord(ic)) return err(p, 'invalid_icon');
-    const code = pathIssue(ic['src']);
-    if (code) return err(`${p}.src`, code);
-    const src = (ic['src'] as string).split('?')[0] as string;
+    if (!Object.hasOwn(icons, i)) {
+      err(p, 'invalid_icon');
+      continue;
+    }
+    const ic: unknown = icons[i];
+    if (!isRecord(ic)) {
+      err(p, 'invalid_icon');
+      continue;
+    }
+    const rawSrc = readOwn(ic, 'src');
+    const code = pathIssue(rawSrc);
+    if (code) {
+      err(`${p}.src`, code);
+      continue;
+    }
+    const srcStr = rawSrc as string;
+    const qi = srcStr.indexOf('?');
+    const src = qi === -1 ? srcStr : srcStr.slice(0, qi);
     const ext = src.slice(src.lastIndexOf('.') + 1).toLowerCase();
-    const mime = ICON_TYPES[ext];
-    if (mime === undefined) return err(`${p}.src`, 'icon_extension');
-    if (ic['type'] !== mime) return err(`${p}.type`, 'icon_type_mismatch');
-    const sizes = ic['sizes'];
-    const m = typeof sizes === 'string' ? /^(\d{2,4})x(\d{2,4})$/.exec(sizes) : null;
-    if (!(sizes === 'any' && ext === 'svg') && (!m || m[1] !== m[2])) return err(`${p}.sizes`, 'icon_sizes');
+    const mime = Object.hasOwn(ICON_TYPES, ext) ? ICON_TYPES[ext] : undefined;
+    if (mime === undefined) {
+      err(`${p}.src`, 'icon_extension');
+      continue;
+    }
+    if (readOwn(ic, 'type') !== mime) {
+      err(`${p}.type`, 'icon_type_mismatch');
+      continue;
+    }
+    const sizes = readOwn(ic, 'sizes');
+    const m = typeof sizes === 'string' ? /^([1-9]\d{1,3})x([1-9]\d{1,3})$/.exec(sizes) : null;
+    if (!(sizes === 'any' && ext === 'svg') && (!m || m[1] !== m[2])) {
+      err(`${p}.sizes`, 'icon_sizes');
+      continue;
+    }
+    const rawPurpose = readOwn(ic, 'purpose');
     const purposes =
-      ic['purpose'] === undefined
+      rawPurpose === undefined
         ? ['any']
-        : typeof ic['purpose'] === 'string'
-          ? ic['purpose'].split(/[\t\n\f\r ]+/).filter(Boolean)
+        : typeof rawPurpose === 'string'
+          ? rawPurpose.split(/[\t\n\f\r ]+/).filter(Boolean)
           : [];
     if (
       purposes.length === 0 ||
       !purposes.every((x) => x === 'any' || x === 'maskable' || x === 'monochrome')
-    )
-      return err(`${p}.purpose`, 'icon_purpose');
+    ) {
+      err(`${p}.purpose`, 'icon_purpose');
+      continue;
+    }
     const px = m ? Number(m[1]) : 0;
     if (purposes.includes('maskable')) maskable = true;
     if (purposes.includes('any') && ext === 'png') {
       if (px >= 192) has192 = true;
       if (px >= 512) has512 = true;
     }
-  });
+  }
   if (!has192 || !has512) err('icons', 'missing_required_icon_sizes');
   if (!maskable) warn('icons', 'no_maskable_icon');
 }
@@ -237,26 +305,88 @@ function checkIcons(
 export type GenerateResult =
   { ok: true; manifest: WebManifest; warnings: ManifestIssue[] } | { ok: false; issues: ManifestIssue[] };
 
+function clonePlainOwn(v: unknown): unknown {
+  if (!isRecord(v)) return v;
+  const out: Record<string, unknown> = {};
+  for (const k of Object.getOwnPropertyNames(v)) {
+    const val = readOwn(v, k);
+    if (val !== undefined) {
+      Object.defineProperty(out, k, {
+        value: val,
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
+    }
+  }
+  return out;
+}
+
 /** Build a manifest and validate it; refuses to return an invalid one. */
 export function generateManifest(o: ManifestOptions): GenerateResult {
-  const startUrl = o.startUrl ?? '/';
-  const manifest: WebManifest = {
-    id: o.id ?? startUrl,
-    name: o.discreetIdentity?.name ?? o.name,
-    short_name: o.discreetIdentity?.shortName ?? o.shortName,
-    start_url: startUrl,
-    scope: o.scope ?? '/',
-    display: o.display ?? 'standalone',
-    background_color: o.backgroundColor,
-    theme_color: o.themeColor,
-    lang: o.lang ?? 'en',
-    dir: o.dir ?? 'auto',
-    icons: o.icons.map((i) => ({ ...i })),
-  };
-  if (o.description !== undefined && o.discreetIdentity === undefined) manifest.description = o.description;
-  if (o.shortcuts) manifest.shortcuts = o.shortcuts.map((s) => ({ ...s }));
-  const issues = validateManifest(manifest);
-  return issues.some((i) => i.severity === 'error')
-    ? { ok: false, issues }
-    : { ok: true, manifest, warnings: issues };
+  try {
+    if (!isRecord(o)) return { ok: false, issues: [{ severity: 'error', path: '', code: 'not_object' }] };
+    const rawStartUrl = readOwn(o, 'startUrl');
+    const startUrl = (rawStartUrl ?? '/') as string;
+    const rawIcons = readOwn(o, 'icons');
+    if (!Array.isArray(rawIcons))
+      return { ok: false, issues: [{ severity: 'error', path: 'icons', code: 'invalid_icons' }] };
+    const iconsCopy: ManifestIcon[] = [];
+    for (let i = 0; i < rawIcons.length; i++) {
+      if (!Object.hasOwn(rawIcons, i))
+        return { ok: false, issues: [{ severity: 'error', path: `icons[${i}]`, code: 'invalid_icon' }] };
+      iconsCopy.push(clonePlainOwn(rawIcons[i]) as ManifestIcon);
+    }
+
+    const rawDiscreet = readOwn(o, 'discreetIdentity');
+    const hasDiscreet = rawDiscreet !== undefined;
+    let discreetName: unknown;
+    let discreetShort: unknown;
+    if (hasDiscreet) {
+      if (!isRecord(rawDiscreet))
+        return { ok: false, issues: [{ severity: 'error', path: 'name', code: 'invalid_name' }] };
+      discreetName = readOwn(rawDiscreet, 'name');
+      discreetShort = readOwn(rawDiscreet, 'shortName');
+    }
+
+    const manifest: WebManifest = {
+      id: (readOwn(o, 'id') ?? startUrl) as string,
+      name: (hasDiscreet ? discreetName : readOwn(o, 'name')) as string,
+      short_name: (hasDiscreet ? discreetShort : readOwn(o, 'shortName')) as string,
+      start_url: startUrl,
+      scope: (readOwn(o, 'scope') ?? '/') as string,
+      display: (readOwn(o, 'display') ?? 'standalone') as WebManifest['display'],
+      background_color: readOwn(o, 'backgroundColor') as string,
+      theme_color: readOwn(o, 'themeColor') as string,
+      lang: (readOwn(o, 'lang') ?? 'en') as string,
+      dir: (readOwn(o, 'dir') ?? 'auto') as WebManifest['dir'],
+      icons: iconsCopy,
+    };
+
+    const rawDesc = readOwn(o, 'description');
+    if (rawDesc !== undefined && !hasDiscreet) manifest.description = rawDesc as string;
+
+    const rawShortcuts = readOwn(o, 'shortcuts');
+    if (rawShortcuts !== undefined) {
+      if (!Array.isArray(rawShortcuts))
+        return { ok: false, issues: [{ severity: 'error', path: 'shortcuts', code: 'invalid_shortcuts' }] };
+      const shCopy: ManifestShortcut[] = [];
+      for (let i = 0; i < rawShortcuts.length; i++) {
+        if (!Object.hasOwn(rawShortcuts, i))
+          return {
+            ok: false,
+            issues: [{ severity: 'error', path: `shortcuts[${i}]`, code: 'invalid_shortcut' }],
+          };
+        shCopy.push(clonePlainOwn(rawShortcuts[i]) as ManifestShortcut);
+      }
+      manifest.shortcuts = shCopy;
+    }
+
+    const issues = validateManifest(manifest);
+    return issues.some((i) => i.severity === 'error')
+      ? { ok: false, issues }
+      : { ok: true, manifest, warnings: issues };
+  } catch {
+    return { ok: false, issues: [{ severity: 'error', path: '', code: 'not_object' }] };
+  }
 }
