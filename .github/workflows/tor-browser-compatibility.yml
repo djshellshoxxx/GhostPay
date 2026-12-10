@@ -4,11 +4,13 @@ on:
   pull_request:
     paths:
       - '.github/workflows/tor-browser-compatibility.yml'
+      - 'scripts/qa/tor-onion-fragment-qr.mjs'
       - 'packages/qr-exchange/src/readers.ts'
       - 'packages/qr-exchange/src/pngFrame.ts'
       - 'apps/web/src/lib/session.ts'
       - 'apps/web/src/lib/keyVault.ts'
       - 'apps/web/src/AppShell.tsx'
+      - 'apps/web/src/views/CreateInvoice.tsx'
 
 permissions:
   contents: read
@@ -71,6 +73,9 @@ jobs:
             if (code !== 0) throw new Error(`Tor Browser ${level} network controls failed qualification (code ${code})`);
           }
           JS
+          if [ "$TEST_ORIGIN" = onion ]; then
+            xvfb-run -a node scripts/qa/tor-onion-fragment-qr.mjs "$TORQA_RUNS_DIR"/*/report.json
+          fi
       - name: Retain qualification summaries
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
