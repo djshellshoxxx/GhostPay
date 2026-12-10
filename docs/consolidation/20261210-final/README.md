@@ -62,3 +62,10 @@ Main advanced through [#925](https://github.com/djshellshoxxx/GhostPay/pull/925)
 ## Hosted progression for #961 candidate
 
 Current-main CI on `b4e7ff157efadf82139ae7f6e8b4c522c96f2851` has 23 successful checks, two in progress and five queued, with no failure. The exact #961 head `8c0447aa33823e74991ec6e0e5185dcb571a3c38` has 15 successful checks, one neutral queue result and three accounted conditional skips; 23 full-CI jobs remain queued. Pages, beta acceptance, hosting-kit, CLI qualification and CodeQL have succeeded. These are progressing external checks, not a merge-ready state. The lock remains released generation 84 and no lease was acquired.
+
+
+## Current-main refresh after Tor qualification
+
+[#964](https://github.com/djshellshoxxx/GhostPay/pull/964) merged under acquired/released integration-lock generation 85 to main `956256d73c3afe8a15d60fb746b5ec9034836815`. Its landed tree `eb1f4654a502adcc7e3135b26afee55252d0e63e` exactly matches an independent merge-tree of prior main and source head `e06c7f2fc50c07fadf42282847db1d7c708d6978`. Post-merge main has 30 successful checks and one web-test job in progress, with no failure.
+
+[#961](https://github.com/djshellshoxxx/GhostPay/pull/961#issuecomment-7589002000) advanced non-force to `8c50d76b8ad60e82cd5a337368a828bfda4107ea`. Its head and GitHub merge ref `a891a246ec5b265533aae178b5cd79e779169bf5` share exact tree `5632b5f6224228af724ebce93f25c0f8cb046214`. Build, typecheck, lint and all 150 tests passed on that tree, including 10,000 deterministic fuzz cases. Fresh hosted checks are queued; no lease was acquired and no merge is claimed.

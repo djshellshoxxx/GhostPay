@@ -57,3 +57,12 @@ The existing two-test donor `af949058e6449e837c19b47fb4d4afd518f434d8` staged cl
 - Current main: 23 success, two in progress, five queued, zero observed failures in [run 48527867911](https://github.com/djshellshoxxx/GhostPay/actions/runs/48527867911).
 - #961 exact head: 15 success, one neutral Mergify queue result, three conditional skips and 23 queued full-CI jobs. The skips are PR-only release gates plus Pages deploy and post-deploy smoke; canonical Pages build and verification, beta acceptance, hosting-kit, CLI qualification, CodeQL, secrets-and-egress and changes succeeded.
 - Merge remains blocked on both complete matrices, fresh ref/tree assertions, and normal non-force lock acquire/assert/release. Main is unprotected and no repository rulesets are present, so the coordination lock remains the authoritative integration control.
+
+
+## #964 transition and #961 exact refresh
+
+- Lock generation 85 was acquired and released by `codex-tor-browser-964`; authoritative lock ref is `63ea1670eed8ed04061520fda88bb87215e11259`.
+- Main `956256d73c3afe8a15d60fb746b5ec9034836815` has parents prior main `b4e7ff157efadf82139ae7f6e8b4c522c96f2851` and #964 head `e06c7f2fc50c07fadf42282847db1d7c708d6978`. Independent merge-tree and landed tree are both `eb1f4654a502adcc7e3135b26afee55252d0e63e`.
+- #964 does not touch `packages/ux-notify/**`. #961's only composition conflict was the additive `docs/ai/ACTIVE_WORK.md` record; both ownership entries were preserved.
+- #961 current head `8c50d76b8ad60e82cd5a337368a828bfda4107ea` and merge ref `a891a246ec5b265533aae178b5cd79e779169bf5` have exact tree `5632b5f6224228af724ebce93f25c0f8cb046214`. Exact-tree build, typecheck, lint and 150/150 tests passed; coverage stayed 97.40% statements, 96.85% branches, 98.05% functions and 98.82% lines.
+- Current-main CI is 30/31 successful with only `ts-test (web)` running. Fresh #961 hosted checks are queued. No #961 lease or merge.
