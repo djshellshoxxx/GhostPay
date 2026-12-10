@@ -1,6 +1,6 @@
 /**
- * Strict hex / address / signature validators shared by the connect modules.
- * Pure functions, no I/O.
+ * Strict hex / address / signature validators and display-text hygiene helpers
+ * shared by the connect modules. Pure functions, no I/O.
  *
  * @security Every value that crosses a trust boundary (wallet responses,
  * links, imported JSON) is validated here before any other module trusts it.
@@ -18,6 +18,43 @@ export const err = <E>(error: E): { readonly ok: false; readonly error: E } => (
 /** True for non-null, non-array objects. */
 export function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+/** True for safe non-negative integers (suitable for timestamps, nonces, counts). */
+export function isSafeNonNegativeInt(v: unknown): v is number {
+  return typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
+}
+
+/** True for safe strictly-positive integers (suitable for EVM chain IDs and positive IDs). */
+export function isSafePositiveInt(v: unknown): v is number {
+  return typeof v === 'number' && Number.isSafeInteger(v) && v > 0;
+}
+
+/**
+ * Control, format (BiDi overrides, zero-width), private-use and Unicode tag
+ * characters that can spoof hardware-wallet review lines or wallet labels.
+ */
+// eslint-disable-next-line no-control-regex
+const UNSAFE_DISPLAY_CHAR = /[\u0000-\u001f\u007f-\u009f]|\p{Cf}|\p{Co}|[\u{E0000}-\u{E007F}]/u;
+// eslint-disable-next-line no-control-regex
+const UNSAFE_DISPLAY_GLOBAL = /[\u0000-\u001f\u007f-\u009f]|\p{Cf}|\p{Co}|[\u{E0000}-\u{E007F}]/gu;
+
+/** True if a string contains control, BiDi/format, private-use, or Unicode tag characters. */
+export function hasUnsafeDisplayChars(s: string): boolean {
+  return UNSAFE_DISPLAY_CHAR.test(s);
+}
+
+/**
+ * Strip control, newline, BiDi/format, private-use, and Unicode tag characters
+ * so untrusted strings cannot inject fake review lines or reorder displayed text.
+ */
+export function sanitizeDisplayText(v: unknown, maxLen = 200): string {
+  if (typeof v !== 'string') return '';
+  const limit = isSafeNonNegativeInt(maxLen) ? maxLen : 200;
+  // Bound input slice before regex work so hostile megabyte strings cannot stall.
+  const bounded = v.slice(0, Math.max(limit * 4, 4096));
+  const singleLine = bounded.replace(/[\r\n\t]+/g, ' ');
+  return singleLine.replace(UNSAFE_DISPLAY_GLOBAL, '').slice(0, limit);
 }
 
 /** 0x-prefixed (lowercase or uppercase) hex of any even length, including "0x". */
@@ -43,6 +80,85 @@ export function isHexQuantity(v: unknown): v is string {
 /** Parse a QUANTITY to bigint, or null if invalid. */
 export function quantityToBigInt(v: unknown): bigint | null {
   return isHexQuantity(v) ? BigInt(v) : null;
+}
+
+const MAX_SAFE_BI = BigInt(Number.MAX_SAFE_INTEGER);
+const U256_MAX = (1n << 256n) - 1n;
+
+/**
+ * Strictly parse a positive EIP-155 chain ID (safe integer or bounded decimal/hex string)
+ * without precision loss above `Number.MAX_SAFE_INTEGER` or unbounded BigInt parsing.
+ */
+export function parseSafePositiveChainId(v: unknown): number | null {
+  if (typeof v === 'number') return isSafePositiveInt(v) ? v : null;
+  if (typeof v !== 'string') return null;
+  if (/^[1-9][0-9]{0,15}$/.test(v)) {
+    const bi = BigInt(v);
+    return bi > 0n && bi <= MAX_SAFE_BI ? Number(bi) : null;
+  }
+  if (/^0x[0-9a-fA-F]{1,16}$/.test(v)) {
+    const bi = BigInt(v);
+    return bi > 0n && bi <= MAX_SAFE_BI ? Number(bi) : null;
+  }
+  return null;
+}
+
+/**
+ * Strictly parse a uint256 scalar from bigint, safe non-negative integer,
+ * decimal string, or 0x-prefixed hex string. Returns null on overflow or malformed input.
+ */
+export function parseStrictUint256(v: unknown): bigint | null {
+  if (typeof v === 'bigint') return v >= 0n && v <= U256_MAX ? v : null;
+  if (typeof v === 'number') return isSafeNonNegativeInt(v) ? BigInt(v) : null;
+  if (typeof v !== 'string') return null;
+  if (/^[0-9]{1,78}$/.test(v)) {
+    const bi = BigInt(v);
+    return bi <= U256_MAX ? bi : null;
+  }
+  if (/^0x[0-9a-fA-F]{1,64}$/.test(v)) {
+    const bi = BigInt(v);
+    return bi <= U256_MAX ? bi : null;
+  }
+  return null;
+}
+
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+/**
+ * Verify an untrusted JSON/object value is acyclic, within depth and node bounds,
+ * and carries no prototype-polluting own keys (`__proto__`, `constructor`, `prototype`).
+ */
+export function validateObjectGraph(root: unknown, maxDepth = 16, maxNodes = 2048): boolean {
+  let nodes = 0;
+  const ancestors = new Set<object>();
+
+  function walk(node: unknown, depth: number): boolean {
+    if (depth > maxDepth) return false;
+    if (typeof node !== 'object' || node === null) return true;
+    nodes += 1;
+    if (nodes > maxNodes) return false;
+    if (ancestors.has(node)) return false;
+    ancestors.add(node);
+    try {
+      if (Array.isArray(node)) {
+        for (let i = 0; i < node.length; i += 1) {
+          if (!walk(node[i], depth + 1)) return false;
+        }
+        return true;
+      }
+      const proto: unknown = Object.getPrototypeOf(node);
+      if (proto !== Object.prototype && proto !== null) return false;
+      for (const key of Object.keys(node)) {
+        if (FORBIDDEN_KEYS.has(key)) return false;
+        if (!walk((node as Record<string, unknown>)[key], depth + 1)) return false;
+      }
+      return true;
+    } finally {
+      ancestors.delete(node);
+    }
+  }
+
+  return walk(root, 0);
 }
 
 /** secp256k1 group order. */
@@ -73,6 +189,7 @@ export function validateSignature(sig: unknown): Result<string> {
 
 /** Format an integer amount with `decimals` as an exact decimal string (no rounding). */
 export function formatUnits(value: bigint, decimals: number): string {
+  if (typeof value !== 'bigint') throw new TypeError('value must be a bigint');
   if (!Number.isInteger(decimals) || decimals < 0 || decimals > 77)
     throw new RangeError('decimals out of range');
   const neg = value < 0n;

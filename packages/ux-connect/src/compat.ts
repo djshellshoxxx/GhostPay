@@ -6,7 +6,15 @@
  * UNVERIFIED: no real Safe / 4337 / EIP-7702 wallet was exercised. Flags come
  * from an injected table that the host app must maintain and test on devices.
  */
-import { err, isBytes32, isRecord, ok, type Result } from './hex.js';
+import { err, hasUnsafeDisplayChars, isBytes32, isRecord, ok, type Result } from './hex.js';
+
+/** Maximum accepted eth_getCode hex string length (256 KiB bytecode, >10x EIP-170). */
+export const MAX_BYTECODE_HEX_CHARS = 2 + 256 * 1024 * 2;
+/** Maximum wallet profiles allowed in a single compatibility matrix. */
+export const MAX_MATRIX_PROFILES = 256;
+
+const ZERO_DELEGATION_BODY = 'ef0100' + '00'.repeat(20);
+const RDNS_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/i;
 
 /** Result of classifying `eth_getCode`. */
 export type AccountKind = 'eoa' | 'contract' | 'delegated-eoa' | 'invalid';
@@ -14,15 +22,19 @@ export type AccountKind = 'eoa' | 'contract' | 'delegated-eoa' | 'invalid';
 /**
  * Classify the bytecode returned by eth_getCode.
  * "0x" and "0x0" are EOAs (SMART-4). EIP-7702 delegation designators
- * (0xef0100 + 20 bytes) are EOAs that can still ecrecover. Malformed input is
- * "invalid" (never silently an EOA).
+ * (0xef0100 + non-zero 20-byte address) are EOAs that can still ecrecover.
+ * Zero-address delegation (`0xef0100` + 20 zero bytes) and oversized or
+ * malformed inputs are "invalid" (never silently an EOA).
  */
 export function classifyAccount(code: unknown): AccountKind {
-  if (typeof code !== 'string' || !/^0x[0-9a-fA-F]*$/.test(code)) return 'invalid';
+  if (typeof code !== 'string' || code.length > MAX_BYTECODE_HEX_CHARS || !/^0x[0-9a-fA-F]*$/.test(code))
+    return 'invalid';
   const body = code.slice(2).toLowerCase();
   if (body === '' || body === '0') return 'eoa';
   if (body.length % 2 !== 0) return 'invalid';
-  if (body.length === 46 && body.startsWith('ef0100')) return 'delegated-eoa';
+  if (body.length === 46 && body.startsWith('ef0100')) {
+    return body === ZERO_DELEGATION_BODY ? 'invalid' : 'delegated-eoa';
+  }
   return 'contract';
 }
 
@@ -57,9 +69,10 @@ export interface WalletProfile {
 const PROFILE_KINDS = new Set(['eoa', 'hardware-eoa', 'contract', 'unknown']);
 const TRI_KEYS = ['eip1271', 'eip4337', 'eip5792', 'typedDataV4', 'asyncConfirmation'] as const;
 
-/** Validate an injected matrix (shape, duplicate ids / rdns). */
+/** Validate an injected matrix (shape, bounds, display hygiene, duplicate ids / rdns). */
 export function validateMatrix(input: unknown): Result<readonly WalletProfile[]> {
   if (!Array.isArray(input)) return err('matrix must be an array');
+  if (input.length > MAX_MATRIX_PROFILES) return err('matrix exceeds maximum profile count');
   const ids = new Set<string>();
   const rdnss = new Set<string>();
   const out: WalletProfile[] = [];
@@ -69,11 +82,19 @@ export function validateMatrix(input: unknown): Result<readonly WalletProfile[]>
     if (typeof id !== 'string' || !/^[a-z0-9._-]{1,64}$/.test(id)) return err('bad profile id');
     if (ids.has(id)) return err(`duplicate id ${id}`);
     ids.add(id);
-    if (typeof name !== 'string' || name.length === 0 || name.length > 80) return err(`bad name for ${id}`);
+    if (
+      typeof name !== 'string' ||
+      name.length === 0 ||
+      name.length > 80 ||
+      name.trim().length === 0 ||
+      hasUnsafeDisplayChars(name)
+    )
+      return err(`bad name for ${id}`);
     if (typeof kind !== 'string' || !PROFILE_KINDS.has(kind)) return err(`bad kind for ${id}`);
     let rd: string | undefined;
     if (rdns !== undefined) {
-      if (typeof rdns !== 'string' || !/^[a-z0-9.-]{3,128}$/i.test(rdns)) return err(`bad rdns for ${id}`);
+      if (typeof rdns !== 'string' || rdns.length < 3 || rdns.length > 128 || !RDNS_RE.test(rdns))
+        return err(`bad rdns for ${id}`);
       rd = rdns.toLowerCase();
       if (rdnss.has(rd)) return err(`duplicate rdns ${rd}`);
       rdnss.add(rd);
@@ -104,7 +125,7 @@ export function lookupProfile(
   matrix: readonly WalletProfile[],
   rdns: string | undefined,
 ): WalletProfile | undefined {
-  if (rdns === undefined) return undefined;
+  if (typeof rdns !== 'string' || rdns.length === 0 || rdns.length > 256) return undefined;
   const k = rdns.toLowerCase();
   return matrix.find((p) => p.rdns === k);
 }
@@ -176,13 +197,21 @@ export interface WaitObservation {
 export type WaitState =
   'waiting' | 'awaiting-signers' | 'confirmed' | 'reverted' | 'stopped' | 'dropped' | 'timed-out';
 
-/** Pure wait-state transition for a pending payment. */
+/**
+ * Pure wait-state transition for a pending payment.
+ * Fails closed to `'timed-out'` when a finite timeout policy sees a corrupted,
+ * negative, or non-finite elapsed duration.
+ */
 export function evaluateWait(policy: PollPolicy, elapsedMs: number, obs: WaitObservation): WaitState {
   if (obs.receipt === 'success') return 'confirmed';
   if (obs.receipt === 'reverted') return 'reverted';
   if (obs.dropped === true) return 'dropped';
   if (obs.userStopped === true) return 'stopped';
-  if (policy.timeoutMs !== null && elapsedMs >= policy.timeoutMs) return 'timed-out';
+  if (policy.timeoutMs !== null) {
+    if (typeof elapsedMs !== 'number' || !Number.isFinite(elapsedMs) || elapsedMs < 0 || elapsedMs >= policy.timeoutMs) {
+      return 'timed-out';
+    }
+  }
   return policy.label === 'awaiting-signers' ? 'awaiting-signers' : 'waiting';
 }
 

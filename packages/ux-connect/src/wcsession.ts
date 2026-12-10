@@ -9,13 +9,18 @@
  */
 import {
   err,
+  hasUnsafeDisplayChars,
   isAddress,
   isBytes32,
   isHexData,
   isHexQuantity,
   isRecord,
+  isSafeNonNegativeInt,
   ok,
+  parseSafePositiveChainId,
   quantityToBigInt,
+  sanitizeDisplayText,
+  validateObjectGraph,
   validateSignature,
   type Result,
 } from './hex.js';
@@ -39,6 +44,7 @@ export function isAllowedMethod(m: unknown): m is AllowedMethod {
 export const RpcCodes = {
   userRejected: 4001,
   unsupportedMethod: 4200,
+  disconnected: 4900,
   wcUnsupportedChains: 5100,
   wcUnsupportedMethods: 5101,
   wcUnsupportedAccounts: 5102,
@@ -75,7 +81,7 @@ export function parseAccount(a: unknown): { chain: string; address: string } | n
  * when explicitly allowed); no credentials; no path-confusion.
  */
 export function parseOrigin(url: unknown, opts: { allowInsecureLocalhost?: boolean } = {}): string | null {
-  if (typeof url !== 'string' || url.length > 2048) return null;
+  if (typeof url !== 'string' || url.length > 2048 || hasUnsafeDisplayChars(url)) return null;
   let u: URL;
   try {
     u = new URL(url);
@@ -122,11 +128,15 @@ export interface Session {
 
 export const MAX_SESSION_TTL_SEC = 7 * 24 * 3600;
 export const DEFAULT_REQUEST_TTL_MS = 300_000;
+export const MAX_PENDING_REQUESTS = 64;
+export const MAX_SESSION_CHAINS = 32;
+export const MAX_SESSION_METHODS = 32;
+export const MAX_SESSION_ACCOUNTS = 128;
 
 /**
  * Validate the wallet's settlement against what we requested and produce a
  * Session. Extra chains/methods the wallet added are rejected (chains) or
- * stripped (methods); every required thing must be present.
+ * stripped (methods); duplicates are removed; every required thing must be present.
  */
 export function settleSession(input: {
   topic: unknown;
@@ -137,6 +147,8 @@ export function settleSession(input: {
   nowSec: number;
   expirySec: unknown;
 }): Result<Session, RpcError> {
+  if (!isRecord(input) || !isSafeNonNegativeInt(input.nowSec))
+    return err({ code: RpcCodes.invalidParams, message: 'bad clock' });
   const topic = input.topic;
   if (typeof topic !== 'string' || !/^[0-9a-f]{64}$/.test(topic))
     return err({ code: RpcCodes.invalidParams, message: 'bad topic' });
@@ -147,6 +159,14 @@ export function settleSession(input: {
     return err({ code: RpcCodes.invalidParams, message: 'session already expired' });
   if (exp > input.nowSec + MAX_SESSION_TTL_SEC)
     return err({ code: RpcCodes.invalidParams, message: 'session lifetime too long' });
+  if (
+    !isRecord(input.requested) ||
+    !isRecord(input.requested.eip155) ||
+    !Array.isArray(input.requested.eip155.chains) ||
+    !Array.isArray(input.requested.eip155.methods)
+  ) {
+    return err({ code: RpcCodes.invalidParams, message: 'bad requested namespace' });
+  }
   const s = isRecord(input.settled) ? input.settled['eip155'] : undefined;
   if (
     !isRecord(s) ||
@@ -156,31 +176,58 @@ export function settleSession(input: {
   ) {
     return err({ code: RpcCodes.wcUnsupportedChains, message: 'missing eip155 namespace' });
   }
-  const wantChains = input.requested.eip155.chains;
-  const chains = s['chains'] as unknown[];
-  if (chains.length === 0 || chains.some((c) => typeof c !== 'string' || !wantChains.includes(c))) {
+  const rawChains = s['chains'] as unknown[];
+  const rawMethods = s['methods'] as unknown[];
+  const rawAccounts = s['accounts'] as unknown[];
+  if (rawChains.length === 0 || rawChains.length > MAX_SESSION_CHAINS)
     return err({ code: RpcCodes.wcUnsupportedChains, message: 'chains not requested' });
+  if (rawMethods.length > MAX_SESSION_METHODS)
+    return err({ code: RpcCodes.wcUnsupportedMethods, message: 'too many methods' });
+  if (rawAccounts.length === 0 || rawAccounts.length > MAX_SESSION_ACCOUNTS)
+    return err({ code: RpcCodes.wcUnsupportedAccounts, message: 'bad account count' });
+
+  const wantChains = input.requested.eip155.chains;
+  const chains: string[] = [];
+  const seenChains = new Set<string>();
+  for (const c of rawChains) {
+    if (typeof c !== 'string' || parseChainId(c) === null || !wantChains.includes(c))
+      return err({ code: RpcCodes.wcUnsupportedChains, message: 'chains not requested' });
+    if (!seenChains.has(c)) {
+      seenChains.add(c);
+      chains.push(c);
+    }
   }
-  const methods = (s['methods'] as unknown[]).filter(
-    (m): m is AllowedMethod => isAllowedMethod(m) && input.requested.eip155.methods.includes(m),
-  );
+
+  const methods: AllowedMethod[] = [];
+  const seenMethods = new Set<AllowedMethod>();
+  for (const m of rawMethods) {
+    if (isAllowedMethod(m) && input.requested.eip155.methods.includes(m) && !seenMethods.has(m)) {
+      seenMethods.add(m);
+      methods.push(m);
+    }
+  }
   for (const m of ['eth_sendTransaction', 'eth_chainId'] as const) {
-    if (input.requested.eip155.methods.includes(m) && !methods.includes(m))
+    if (input.requested.eip155.methods.includes(m) && !seenMethods.has(m))
       return err({ code: RpcCodes.wcUnsupportedMethods, message: `wallet did not grant ${m}` });
   }
+
   const accounts: string[] = [];
-  for (const a of s['accounts'] as unknown[]) {
+  const seenAccounts = new Set<string>();
+  for (const a of rawAccounts) {
     const p = parseAccount(a);
-    if (p === null || !chains.includes(p.chain))
+    if (p === null || !seenChains.has(p.chain))
       return err({ code: RpcCodes.wcUnsupportedAccounts, message: 'bad account' });
-    accounts.push(`${p.chain}:${p.address}`);
+    const norm = `${p.chain}:${p.address}`;
+    if (!seenAccounts.has(norm)) {
+      seenAccounts.add(norm);
+      accounts.push(norm);
+    }
   }
-  if (accounts.length === 0) return err({ code: RpcCodes.wcUnsupportedAccounts, message: 'no accounts' });
   return ok({
     topic,
     origin: input.origin,
     peerOrigin: input.peerUrl === undefined ? null : parseOrigin(input.peerUrl),
-    chains: chains as string[],
+    chains,
     accounts,
     methods,
     createdAtSec: input.nowSec,
@@ -188,8 +235,9 @@ export function settleSession(input: {
   });
 }
 
-/** True at or after expiry. */
-export const isSessionExpired = (s: Session, nowSec: number): boolean => nowSec >= s.expirySec;
+/** True at or after expiry, or on invalid/non-finite/negative clock (fail closed). */
+export const isSessionExpired = (s: Session, nowSec: number): boolean =>
+  typeof nowSec !== 'number' || !Number.isFinite(nowSec) || nowSec < 0 || nowSec >= s.expirySec;
 
 const TX_KEYS = new Set([
   'from',
@@ -205,6 +253,9 @@ const TX_KEYS = new Set([
 ]);
 const QTY_KEYS = ['value', 'gas', 'gasLimit', 'maxFeePerGas', 'maxPriorityFeePerGas', 'nonce'] as const;
 const MAX_TYPED = 64 * 1024;
+const MAX_TX_DATA_BYTES = 128 * 1024;
+const U64_MAX = 0xffff_ffff_ffff_ffffn;
+const MAX_SAFE_BI = BigInt(Number.MAX_SAFE_INTEGER);
 
 function bad(message: string): Result<never, RpcError> {
   return err({ code: RpcCodes.invalidParams, message });
@@ -217,7 +268,8 @@ export function validateParams(
   method: AllowedMethod,
   params: unknown,
 ): Result<readonly unknown[], RpcError> {
-  const chainNum = parseChainId(chain) as number;
+  const chainNum = parseChainId(chain);
+  if (chainNum === null) return err({ code: RpcCodes.wcUnsupportedChains, message: 'invalid chain' });
   const raw: unknown = params === undefined ? [] : params;
   if (!Array.isArray(raw)) return bad('params must be an array');
   const list: readonly unknown[] = raw;
@@ -251,16 +303,20 @@ export function validateParams(
       } catch {
         return bad('typed data is not JSON');
       }
+      if (!validateObjectGraph(t, 16, 2048)) return bad('malformed typed data');
       if (
         !isRecord(t) ||
         !isRecord(t['domain']) ||
         !isRecord(t['types']) ||
         !isRecord(t['message']) ||
-        typeof t['primaryType'] !== 'string'
+        typeof t['primaryType'] !== 'string' ||
+        !Object.hasOwn(t['types'], t['primaryType']) ||
+        !Array.isArray(t['types'][t['primaryType']])
       )
         return bad('malformed typed data');
-      const dc: unknown = t['domain']['chainId'];
-      const dn = typeof dc === 'string' && /^(0x[0-9a-fA-F]+|[0-9]+)$/.test(dc) ? Number(BigInt(dc)) : dc;
+      const vc: unknown = t['domain']['verifyingContract'];
+      if (vc !== undefined && !isAddress(vc)) return bad('bad verifyingContract');
+      const dn = parseSafePositiveChainId(t['domain']['chainId']);
       if (dn !== chainNum) return bad('typed data chain does not match request chain');
       return ok(list);
     }
@@ -271,8 +327,19 @@ export function validateParams(
       if (!isAddress(tx['from']) || !accountsOnChain.includes(tx['from'].toLowerCase()))
         return bad('from is not a session account');
       if (!isAddress(tx['to'])) return bad('to is required (no contract creation)');
-      if (tx['data'] !== undefined && !isHexData(tx['data'])) return bad('bad data');
+      if (tx['data'] !== undefined && (!isHexData(tx['data']) || (tx['data'].length - 2) / 2 > MAX_TX_DATA_BYTES))
+        return bad('bad data');
       for (const k of QTY_KEYS) if (tx[k] !== undefined && !isHexQuantity(tx[k])) return bad(`bad ${k}`);
+      const gas = tx['gas'] !== undefined ? quantityToBigInt(tx['gas']) : null;
+      const gasLimit = tx['gasLimit'] !== undefined ? quantityToBigInt(tx['gasLimit']) : null;
+      if (gas !== null && (gas <= 0n || gas > U64_MAX)) return bad('bad gas');
+      if (gasLimit !== null && (gasLimit <= 0n || gasLimit > U64_MAX)) return bad('bad gasLimit');
+      if (gas !== null && gasLimit !== null && gas !== gasLimit) return bad('conflicting gas and gasLimit');
+      const maxFee = tx['maxFeePerGas'] !== undefined ? quantityToBigInt(tx['maxFeePerGas']) : null;
+      const maxPrio = tx['maxPriorityFeePerGas'] !== undefined ? quantityToBigInt(tx['maxPriorityFeePerGas']) : null;
+      if (maxFee !== null && maxPrio !== null && maxPrio > maxFee) return bad('priority fee exceeds max fee');
+      const nonce = tx['nonce'] !== undefined ? quantityToBigInt(tx['nonce']) : null;
+      if (nonce !== null && nonce > MAX_SAFE_BI) return bad('bad nonce');
       if (tx['chainId'] !== undefined && quantityToBigInt(tx['chainId']) !== BigInt(chainNum))
         return bad('tx chainId does not match request chain');
       return ok(list);
@@ -294,9 +361,9 @@ export type PendingTable = ReadonlyMap<number, PendingRequest>;
 export const emptyPending: PendingTable = new Map();
 
 /**
- * Build an outgoing request. Order of checks: session expiry, origin
+ * Build an outgoing request. Order of checks: clock, session expiry, origin
  * binding, chain membership, method allowlist (unknown methods are rejected
- * with 4200 and never serialised), method granted by wallet, params.
+ * with 4200 and never serialised), method granted by wallet, capacity/id/ttl, params.
  *
  * @security Origin binding: a session restored in, or driven from, a
  * different origin than the one that created it is refused.
@@ -313,7 +380,7 @@ export function buildRequest(input: {
   ttlMs?: number;
 }): Result<{ request: PendingRequest; pending: PendingTable }, RpcError> {
   const { session: s } = input;
-  if (!Number.isSafeInteger(input.nowMs) || input.nowMs < 0) return bad('bad request clock');
+  if (!isSafeNonNegativeInt(input.nowMs)) return bad('bad request clock');
   if (isSessionExpired(s, Math.floor(input.nowMs / 1000)))
     return err({ code: RpcCodes.wcUnsupportedAccounts, message: 'session expired' });
   if (input.origin !== s.origin) return err({ code: RpcCodes.invalidParams, message: 'origin mismatch' });
@@ -323,10 +390,17 @@ export function buildRequest(input: {
     return err({ code: RpcCodes.unsupportedMethod, message: 'method not allowed' });
   if (!s.methods.includes(input.method))
     return err({ code: RpcCodes.wcUnsupportedMethods, message: 'method not granted by wallet' });
+  if (input.pending.size >= MAX_PENDING_REQUESTS) return bad('too many pending requests');
   if (!Number.isSafeInteger(input.id) || input.id <= 0 || input.pending.has(input.id))
     return bad('bad or duplicate request id');
   const ttl = input.ttlMs ?? DEFAULT_REQUEST_TTL_MS;
-  if (!Number.isSafeInteger(ttl) || ttl <= 0) return bad('bad ttl');
+  if (
+    !Number.isSafeInteger(ttl) ||
+    ttl <= 0 ||
+    ttl > MAX_SESSION_TTL_SEC * 1000 ||
+    !Number.isSafeInteger(input.nowMs + ttl)
+  )
+    return bad('bad ttl');
   const p = validateParams(s, input.chain, input.method, input.params);
   if (!p.ok) return p;
   const expiresAtMs = Math.min(input.nowMs + ttl, s.expirySec * 1000);
@@ -367,20 +441,28 @@ export function acceptResponse(input: {
   peerUrl?: unknown;
 }): Result<{ outcome: WcOutcome; pending: PendingTable }, RpcError> {
   const { session: s, response: r } = input;
+  if (!isSafeNonNegativeInt(input.nowMs)) return bad('bad response clock');
   if (input.topic !== s.topic) return bad('topic mismatch');
   if (input.peerUrl !== undefined && s.peerOrigin !== null && parseOrigin(input.peerUrl) !== s.peerOrigin)
     return bad('peer origin changed');
-  if (!isRecord(r) || typeof r['id'] !== 'number') return bad('malformed response');
+  if (!isRecord(r) || typeof r['id'] !== 'number' || !Number.isSafeInteger(r['id']))
+    return bad('malformed response');
+  const hasError = Object.hasOwn(r, 'error');
+  const hasResult = Object.hasOwn(r, 'result');
+  if (hasError === hasResult) return bad('malformed response');
   const id = r['id'];
   const req = input.pending.get(id);
   if (req === undefined) return bad('no such pending request');
   const rest = new Map(input.pending);
   rest.delete(id);
   if (input.nowMs >= req.expiresAtMs) return ok({ outcome: { kind: 'expired', id }, pending: rest });
-  if ('error' in r) {
+  if (hasError) {
     const e = r['error'];
-    const code = isRecord(e) && typeof e['code'] === 'number' ? e['code'] : RpcCodes.userRejected;
-    const message = isRecord(e) && typeof e['message'] === 'string' ? e['message'].slice(0, 200) : 'rejected';
+    const code = isRecord(e) && typeof e['code'] === 'number' && Number.isSafeInteger(e['code'])
+      ? e['code']
+      : RpcCodes.userRejected;
+    const rawMsg = isRecord(e) && typeof e['message'] === 'string' ? e['message'] : '';
+    const message = sanitizeDisplayText(rawMsg, 200) || 'rejected';
     return ok({ outcome: { kind: 'rejected', id, error: { code, message } }, pending: rest });
   }
   const v = checkResult(s, req, r['result']);
@@ -389,7 +471,8 @@ export function acceptResponse(input: {
 }
 
 function checkResult(s: Session, req: PendingRequest, result: unknown): Result<unknown, RpcError> {
-  const chainNum = parseChainId(req.chain) as number;
+  const chainNum = parseChainId(req.chain);
+  if (chainNum === null) return err({ code: RpcCodes.wcUnsupportedChains, message: 'chain-mismatch' });
   switch (req.method) {
     case 'eth_chainId':
       return isHexQuantity(result) && BigInt(result) === BigInt(chainNum)
@@ -419,11 +502,14 @@ function checkResult(s: Session, req: PendingRequest, result: unknown): Result<u
   }
 }
 
-/** Drop expired entries; returns the new table and the ids that expired. */
+/** Drop expired entries; fails closed (expires all) if `nowMs` is malformed. */
 export function sweepExpired(
   pending: PendingTable,
   nowMs: number,
 ): { pending: PendingTable; expired: readonly number[] } {
+  if (!isSafeNonNegativeInt(nowMs)) {
+    return { pending: new Map(), expired: [...pending.keys()] };
+  }
   const next = new Map<number, PendingRequest>();
   const expired: number[] = [];
   for (const [id, r] of pending) {
@@ -444,7 +530,8 @@ export interface PairingUri {
 
 /** Strictly parse "wc:<topic>@2?relay-protocol=irn&symKey=<64 hex>[&expiryTimestamp=N]". */
 export function parsePairingUri(uri: unknown): Result<PairingUri> {
-  if (typeof uri !== 'string' || uri.length > 1024) return err('bad uri');
+  if (typeof uri !== 'string' || uri.length > 1024 || hasUnsafeDisplayChars(uri) || uri.includes('#'))
+    return err('bad uri');
   const m = /^wc:([0-9a-f]{64})@2\?(.+)$/.exec(uri);
   if (!m) return err('not a v2 pairing uri');
   const q = new URLSearchParams(m[2]);
@@ -459,6 +546,12 @@ export function parsePairingUri(uri: unknown): Result<PairingUri> {
   const key = q.get('symKey');
   if (relay !== 'irn') return err('unsupported relay protocol');
   if (key === null || !/^[0-9a-f]{64}$/.test(key)) return err('bad symKey');
+  const methodsParam = q.get('methods');
+  if (
+    methodsParam !== null &&
+    (methodsParam.length === 0 || methodsParam.length > 256 || !/^[A-Za-z0-9_]+(?:,[A-Za-z0-9_]+)*$/.test(methodsParam))
+  )
+    return err('bad methods parameter');
   const e = q.get('expiryTimestamp');
   let expiry: number | null = null;
   if (e !== null) {
@@ -474,9 +567,37 @@ export function parsePairingUri(uri: unknown): Result<PairingUri> {
   });
 }
 
-/** Safe-to-log form of a pairing URI (secret removed). */
+function safeDecodeComponent(s: string): string {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
+  }
+}
+
+/** Safe-to-log form of a pairing URI (secret removed regardless of key casing or percent-encoding). */
 export function redactPairingUri(uri: string): string {
-  return uri.replace(/symKey=[^&]*/g, 'symKey=REDACTED');
+  if (typeof uri !== 'string') return '';
+  const qIdx = uri.indexOf('?');
+  if (qIdx === -1) return uri.replace(/symkey=[^&#]*/gi, 'symKey=REDACTED');
+  const prefix = uri.slice(0, qIdx + 1);
+  const rest = uri.slice(qIdx + 1);
+  const hashIdx = rest.indexOf('#');
+  const query = hashIdx === -1 ? rest : rest.slice(0, hashIdx);
+  const fragment = hashIdx === -1 ? '' : rest.slice(hashIdx);
+  const redacted = query
+    .split('&')
+    .map((pair) => {
+      const eq = pair.indexOf('=');
+      if (eq === -1) return pair;
+      const rawKey = pair.slice(0, eq);
+      if (safeDecodeComponent(rawKey).toLowerCase() === 'symkey') {
+        return 'symKey=REDACTED';
+      }
+      return pair;
+    })
+    .join('&');
+  return prefix + redacted + fragment;
 }
 
 /** Opt-in state held by the host. */
@@ -493,16 +614,49 @@ export const CURRENT_DISCLOSURE_VERSION = 1;
 export type RelayGate =
   'ok' | 'not-opted-in' | 'disclosure-required' | 'relay-not-configured' | 'bad-relay-url' | 'bad-project-id';
 
+const HOST_LABEL_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i;
+const RELAY_PATH_RE = /^\/[A-Za-z0-9._~/-]*$/;
+
+function isValidWssRelayUrl(raw: string): boolean {
+  if (raw.length === 0 || raw.length > 2048 || hasUnsafeDisplayChars(raw) || /\s/.test(raw)) return false;
+  if (!raw.startsWith('wss://')) return false;
+  const withoutScheme = raw.slice('wss://'.length);
+  const slashIdx = withoutScheme.indexOf('/');
+  const rawAuthority = slashIdx === -1 ? withoutScheme : withoutScheme.slice(0, slashIdx);
+  const rawPath = slashIdx === -1 ? '' : withoutScheme.slice(slashIdx);
+  if (rawPath !== '' && (!RELAY_PATH_RE.test(rawPath) || rawPath.split('/').includes('..'))) return false;
+  if (rawAuthority.includes('@')) return false;
+  const colonIdx = rawAuthority.lastIndexOf(':');
+  if (colonIdx !== -1) {
+    const portStr = rawAuthority.slice(colonIdx + 1);
+    if (!/^[1-9][0-9]{0,4}$/.test(portStr)) return false;
+    const portNum = Number(portStr);
+    if (portNum < 1 || portNum > 65535) return false;
+  }
+  let u: URL;
+  try {
+    u = new URL(raw);
+  } catch {
+    return false;
+  }
+  if (u.protocol !== 'wss:' || u.username !== '' || u.password !== '' || u.search !== '' || u.hash !== '')
+    return false;
+  const host = u.hostname;
+  if (host.length === 0 || host.length > 253 || host.endsWith('.')) return false;
+  const labels = host.split('.');
+  if (labels.some((l) => !HOST_LABEL_RE.test(l))) return false;
+  return true;
+}
+
 /**
  * Gate before ANY relay connection (WALLE-3, WALLE-4). No default relay or
  * project id exists in this package; both must come from the user.
  */
 export function relayGate(s: RelaySettings): RelayGate {
-  if (!s.optedIn) return 'not-opted-in';
+  if (!isRecord(s) || s.optedIn !== true) return 'not-opted-in';
   if (s.disclosureAcked !== CURRENT_DISCLOSURE_VERSION) return 'disclosure-required';
   if (s.relayUrl === null || s.projectId === null) return 'relay-not-configured';
-  if (!/^wss:\/\/[A-Za-z0-9.-]+(:[0-9]{1,5})?(\/[A-Za-z0-9._~/-]*)?$/.test(s.relayUrl))
-    return 'bad-relay-url';
-  if (!/^[0-9a-f]{32}$/.test(s.projectId)) return 'bad-project-id';
+  if (typeof s.relayUrl !== 'string' || !isValidWssRelayUrl(s.relayUrl)) return 'bad-relay-url';
+  if (typeof s.projectId !== 'string' || !/^[0-9a-f]{32}$/.test(s.projectId)) return 'bad-project-id';
   return 'ok';
 }
