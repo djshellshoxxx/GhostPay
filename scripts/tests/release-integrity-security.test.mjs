@@ -849,7 +849,7 @@ test('18. CLI rejects dangling flags and strips OSC/ANSI/bidi/newlines from diag
   const { sanitizeDiagnosticText } = await import('../release/verify-release-core.mjs');
   const cleaned = sanitizeDiagnosticText('bad \x1b]8;;https://evil.test\x07link\x1b[31mANSI\x1b[0m\u202ebidi\x00null\x07bell\r\nFAIL  forged');
   assert.equal(/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/.test(cleaned), false);
-  assert.equal(cleaned.includes('https://evil.test'), false);
+  assert.equal(cleaned, 'bad linkANSIbidinullbell FAIL  forged');
 
   withRelease({}, (rel) => {
     const rTag = runVerify(rel, ['--tag', 'v1.2.3']);
