@@ -1,4 +1,4 @@
-import { fail, intIn, isRecord, ok, onlyKeys, type Result } from './common.js';
+import { fail, intIn, isRecord, normZero, ok, onlyKeys, readOwn, safeArrayLength, type Result } from './common.js';
 import type { NotificationInput, Priority } from './notification.js';
 import { PRIORITIES, validateParams } from './notification.js';
 
@@ -24,6 +24,11 @@ export interface ScheduledReminder {
 
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const DAY = 86_400_000;
+const MAX_TS = 8.64e15;
+
+function isValidNowMs(nowMs: unknown): nowMs is number {
+  return typeof nowMs === 'number' && Number.isFinite(nowMs) && nowMs >= 0 && nowMs <= MAX_TS;
+}
 
 /** Strictly validate an untrusted reminder (e.g. imported schedule). */
 export function validateScheduledReminder(x: unknown): Result<ScheduledReminder> {
@@ -31,22 +36,33 @@ export function validateScheduledReminder(x: unknown): Result<ScheduledReminder>
     if (
       !isRecord(x) ||
       !onlyKeys(x, ['v', 'id', 'dueAtMs', 'label', 'amount', 'asset', 'address', 'priority', 'graceMs']) ||
-      x['v'] !== 1
+      readOwn(x, 'v') !== 1
     )
       return fail('reminder_shape');
-    if (typeof x['id'] !== 'string' || !ID_RE.test(x['id'])) return fail('reminder_id');
-    if (!intIn(x['dueAtMs'], 0, 8.64e15)) return fail('reminder_due');
-    const params = validateParams({ ...pick(x, ['label', 'amount', 'asset', 'address']) });
-    if (!params.ok) return params;
-    const out: ScheduledReminder = { v: 1, id: x['id'], dueAtMs: x['dueAtMs'], ...params.value };
-    if (x['priority'] !== undefined) {
-      if (typeof x['priority'] !== 'string' || !(PRIORITIES as readonly string[]).includes(x['priority']))
-        return fail('reminder_priority');
-      out.priority = x['priority'] as Priority;
+    const id = readOwn(x, 'id');
+    if (typeof id !== 'string' || !ID_RE.test(id)) return fail('reminder_id');
+    const dueAtMs = readOwn(x, 'dueAtMs');
+    if (!intIn(dueAtMs, 0, MAX_TS)) return fail('reminder_due');
+
+    const rawParams: Record<string, unknown> = {};
+    for (const k of ['label', 'amount', 'asset', 'address'] as const) {
+      const val = readOwn(x, k);
+      if (val !== undefined) rawParams[k] = val;
     }
-    if (x['graceMs'] !== undefined) {
-      if (!intIn(x['graceMs'], 0, 365 * DAY)) return fail('reminder_grace');
-      out.graceMs = x['graceMs'];
+    const params = validateParams(rawParams);
+    if (!params.ok) return params;
+
+    const out: ScheduledReminder = { v: 1, id, dueAtMs: normZero(dueAtMs), ...params.value };
+    const priority = readOwn(x, 'priority');
+    if (priority !== undefined) {
+      if (typeof priority !== 'string' || !(PRIORITIES as readonly string[]).includes(priority))
+        return fail('reminder_priority');
+      out.priority = priority as Priority;
+    }
+    const graceMs = readOwn(x, 'graceMs');
+    if (graceMs !== undefined) {
+      if (!intIn(graceMs, 0, 365 * DAY)) return fail('reminder_grace');
+      out.graceMs = normZero(graceMs);
     }
     return ok(out);
   } catch {
@@ -54,15 +70,31 @@ export function validateScheduledReminder(x: unknown): Result<ScheduledReminder>
   }
 }
 
-function pick(o: Record<string, unknown>, keys: string[]): Record<string, unknown> {
-  const r: Record<string, unknown> = {};
-  for (const k of keys) if (o[k] !== undefined) r[k] = o[k];
-  return r;
-}
-
 /** True when `now` is within [dueAtMs, dueAtMs+grace]. */
 export function isReminderDue(r: ScheduledReminder, nowMs: number): boolean {
-  return nowMs >= r.dueAtMs && nowMs <= r.dueAtMs + (r.graceMs ?? DAY);
+  if (!isValidNowMs(nowMs)) return false;
+  const v = validateScheduledReminder(r);
+  if (!v.ok) return false;
+  const rem = v.value;
+  return nowMs >= rem.dueAtMs && nowMs <= rem.dueAtMs + (rem.graceMs ?? DAY);
+}
+
+function toNotificationInput(rem: ScheduledReminder, nowMs: number): NotificationInput | null {
+  const grace = rem.graceMs ?? DAY;
+  if (nowMs < rem.dueAtMs || nowMs > rem.dueAtMs + grace) return null;
+  const params: NotificationInput['params'] = {};
+  if (rem.label !== undefined) params.label = rem.label;
+  if (rem.amount !== undefined) params.amount = rem.amount;
+  if (rem.asset !== undefined) params.asset = rem.asset;
+  if (rem.address !== undefined) params.address = rem.address;
+  return {
+    kind: 'reminder_due',
+    dedupeKey: `reminder:${rem.id}:${rem.dueAtMs}`,
+    coalesceKey: 'reminder_due',
+    priority: rem.priority ?? 'normal',
+    params,
+    ttlMs: Math.min(365 * DAY, Math.max(1, Math.ceil(rem.dueAtMs + grace - nowMs))),
+  };
 }
 
 /**
@@ -71,20 +103,10 @@ export function isReminderDue(r: ScheduledReminder, nowMs: number): boolean {
  * occurrence but a repeated poll of the same occurrence does not.
  */
 export function reminderToNotificationInput(r: ScheduledReminder, nowMs: number): NotificationInput | null {
-  if (!isReminderDue(r, nowMs)) return null;
-  const params: NotificationInput['params'] = {};
-  if (r.label !== undefined) params.label = r.label;
-  if (r.amount !== undefined) params.amount = r.amount;
-  if (r.asset !== undefined) params.asset = r.asset;
-  if (r.address !== undefined) params.address = r.address;
-  return {
-    kind: 'reminder_due',
-    dedupeKey: `reminder:${r.id}:${r.dueAtMs}`,
-    coalesceKey: 'reminder_due',
-    priority: r.priority ?? 'normal',
-    params,
-    ttlMs: Math.max(1, r.dueAtMs + (r.graceMs ?? DAY) - nowMs),
-  };
+  if (!isValidNowMs(nowMs)) return null;
+  const v = validateScheduledReminder(r);
+  if (!v.ok) return null;
+  return toNotificationInput(v.value, nowMs);
 }
 
 /** Inputs for all currently due reminders, ordered by due time then id. */
@@ -92,10 +114,27 @@ export function dueNotificationInputs(
   list: readonly ScheduledReminder[],
   nowMs: number,
 ): NotificationInput[] {
-  return [...list]
-    .sort((a, b) => a.dueAtMs - b.dueAtMs || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
-    .flatMap((r) => {
-      const i = reminderToNotificationInput(r, nowMs);
-      return i ? [i] : [];
-    });
+  try {
+    const len = safeArrayLength(list);
+    if (len === null || !isValidNowMs(nowMs)) return [];
+    const items: Array<{ dueAtMs: number; id: string; input: NotificationInput }> = [];
+    for (let idx = 0; idx < len; idx++) {
+      let raw: unknown;
+      try {
+        if (!Object.hasOwn(list, idx)) continue;
+        raw = list[idx];
+      } catch {
+        continue;
+      }
+      const v = validateScheduledReminder(raw);
+      if (!v.ok) continue;
+      const input = toNotificationInput(v.value, nowMs);
+      if (input) items.push({ dueAtMs: v.value.dueAtMs, id: v.value.id, input });
+    }
+    return items
+      .sort((a, b) => a.dueAtMs - b.dueAtMs || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+      .map((x) => x.input);
+  } catch {
+    return [];
+  }
 }
