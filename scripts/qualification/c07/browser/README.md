@@ -4,7 +4,7 @@ Run from the repository root with the lockfile dependencies, built workspace lib
 
 ```sh
 node --test scripts/qualification/c07/browser/contract.test.mjs
-GHOSTPAY_LOCAL_BUILD_PROFILE=lean node node_modules/playwright/cli.js test --config scripts/qualification/c07/browser/playwright.config.mts
+GHOSTPAY_LOCAL_BUILD_PROFILE=lean node node_modules/playwright/cli.js test --config scripts/qualification/c07/browser/playwright.config.mjs
 ```
 
 Use `GHOSTPAY_LOCAL_BUILD_PROFILE=full` for the full Pages profile. Optional `GHOSTPAY_CHROMIUM`, `GHOSTPAY_FIREFOX` and `GHOSTPAY_WEBKIT` select a compatible executable for the correspondingly named engine. The browser proxy permits loopback only. The unchanged C07 spec provides the synthetic wallet and RPC.

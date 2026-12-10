@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url';
-import { defineConfig, type BrowserName } from '@playwright/test';
-import base from '../../../../apps/web/playwright.config';
+import { defineConfig } from '@playwright/test';
+import base from '../../../../apps/web/playwright.config.ts';
 import { browsers, viewports } from './contract.mjs';
 
 const webDir = fileURLToPath(new URL('../../../../apps/web/', import.meta.url));
@@ -19,7 +19,7 @@ export default defineConfig({
   expect: base.expect,
   use: { baseURL: base.use?.baseURL, serviceWorkers: 'block', trace: 'off' },
   reporter: [[fileURLToPath(new URL('./reporter.mjs', import.meta.url))]],
-  projects: browsers.flatMap((browserName: BrowserName) =>
+  projects: browsers.flatMap(browserName =>
     Object.entries(viewports).map(([size, viewport]) => ({
       name: `${browserName}-${size}`,
       use: {
