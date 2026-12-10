@@ -126,7 +126,7 @@ The focused additions preserve the exact Maximum gas order, pool exit/source/amo
 - App layer (F18 section 10, slices 2 to 5): `apps/web/src/features/privacy-modes/` review reducer, accessible dependency and cost UI, saved variants, tab conflict handling. Not started; not in this package.
 - FEE01 quotes and consent for paid modules; this package has none and cannot grant it.
 - Live capability observations, expiry and re-checks at action time (F18 AC11, AC12): the caller supplies capabilities; nothing is verified here.
-- `@ghostpay/privacy-pipeline` keeps its own copy of the rules; run its PL-7 check against `RULES`.
+- `@ghostpay/privacy-pipeline` keeps its own copy of the rules. Its PL-7 parity check against `RULES` now exists (`packages/privacy-pipeline/src/profileParity.test.ts`, test-only devDependency, dormant): refinement existence, severity at least as strict, key family, and pinned exhaustive classification of every chain rule and every profile rule. Still not covered: parity of the local restatement's conditions with the `when` predicates, rules with no local restatement (R-02, R-41..R-46), app wiring, live providers and activation.
 - Exact-context end-to-end evidence for Shielded and Maximum (F18 AC06). Until it exists both are `unqualified`.
 - Vitest 5.1.0 (draft PR 278 bumps the devDependencies): tests here ran on 5.0.5.
 

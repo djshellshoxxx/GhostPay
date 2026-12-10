@@ -61,7 +61,7 @@ Any non-default value with a chain id outside 31337, 11155111, 84532 (or a Bitco
 - Capability names for spike-gated items (`eip7702`, `erc4337-entrypoint`) depend on payer-hiding spike results (spec Q4).
 - External standards cited by the spec (RFC 2119 / 8174) could not be fetched in the build sandbox.
 - No UI wiring done; see `docs/remote/privacy-specs/wiring/privacy-profiles.md`.
-- Nothing in the repository imports this package yet, and `@ghostpay/privacy-pipeline` keeps its own copy of the rules (its README names the drift risk). Running its PL-7 check against `RULES` is an integration step, not done here.
+- No application or runtime code imports this package. `@ghostpay/privacy-pipeline` keeps its own copy of the rules and now has a test-only parity check (PL-7, `packages/privacy-pipeline/src/profileParity.test.ts`; this package is a devDependency there, no runtime import). The check compares rule metadata of each declared chain-rule refinement against `RULES` (the profile rule exists, the chain rule is at least as strict, the key family matches) and fails when a rule is added or removed on either side without being classified. It does NOT prove that the pipeline's local restatement fires on the same conditions as the `when` predicates here, that every `RULES` entry is restated there (R-02 and R-41..R-46 are not tagged in `profile.ts`), or anything about app wiring, live providers or activation: no `apps/web` code uses either package.
 - Coverage numbers and test counts: see COMPLETION.md; rerun `npx vitest run --coverage`.
 
 ## Tests
