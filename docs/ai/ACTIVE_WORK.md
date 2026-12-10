@@ -6,6 +6,26 @@ Owned paths: new `apps/web/src/lib/sweepJournalSalvage.ts`, the sweep section of
 Not touched: `sweepAttemptJournal.ts` (open PR #920 edits it). Acceptance: red tests first; a discard keeps readable locks of other
 addresses; a failed write offers a re-read, never a discard; read path stays fail closed; affected checks run. No dependency, contract or workflow change.
 
+# GP-CORE-INDEPENDENT: `@ghostpay/ux-connect` completion, security hardening and qualification — 2026-12-09 (COMPLETE / MERGE CANDIDATE)
+
+- Worker: Antigravity (`GP-CORE-INDEPENDENT`).
+- Branch: `feat/ux-connect-wallet-security` (PR `#949`, worktree `C:\Users\new\Desktop\newghostpay\wt-ux-connect-20261209`).
+- Base SHA: `ff5588a695ba99ef70371540a12f297da212af27` (`origin/main`, initially branched from `27b2acd0ea2098636ec3c8c69916eb649faa5bf1`).
+- Integration lock status re-verified (`2026-12-10`): `origin/automation/ghostpay-integration-lock` released `2026-12-09T11:05:14Z` (generation 81).
+- Overlap re-check (`2026-12-10`): zero active PRs (including `#948`, `#950`, `C01`–`C13`, `#906`, `#907`, P12/P13/P14, system-invariants) touch `packages/ux-connect/**`.
+- Owned paths:
+  - `packages/ux-connect/src/{hex,compat,hwsigner,wcsession,wcprovider,signer,index}.ts`
+  - `packages/ux-connect/src/{hardening.regressions,compat.lifecycle,signer,wcprovider,ux-connect.fuzz,ux-connect.stress,audit.remediation}.test.ts`
+  - `packages/ux-connect/scripts/browser-qa.mjs`
+  - `packages/ux-connect/{README.md,DEVIATIONS.md}`
+  - `docs/handoffs/UX_CONNECT_COMPLETION_20261209.md`
+  - `docs/handoffs/ux-connect-evidence/summary.json`
+  - `docs/ai/ACTIVE_WORK.md` (this entry; reservation released upon merge of PR `#949`)
+- Explicitly untouched: `apps/**`, `package.json`, `package-lock.json`, `.github/**`, `.claude/**`, `contracts/**`, every other `packages/*`, all stopped/archived features (`F01/F02/F04/F08/F09/F11/F12/F13/F14/P07`), dormant `P13/P14/F18`. Zero new dependencies; `apps/web` stays untouched (library remains dormant until post-merge single-session wiring per `docs/remote/usability/wiring/ux-connect.md`).
+- Scope & Qualification Summary: completed `createWcProvider` (WALLE-1..4), `createGuardedSigner` & `createInMemorySigner` (HWSIG-1/2/4), `PendingWaitSession` proposal-to-txHash lifecycle (SMART-1..5), `DEVIATIONS.md`, and TDD security/correctness hardening. Verified: `15/15` test files (`234/234` tests incl. `173` baseline unchanged, `30,500` stress ops, `51,000` seeded `fast-check` fuzz cases), V8 `95.40/93.08/99.36/97.32%`, independent Security + Bug audits & Re-Audit PASS (`0 Critical, 0 High, 0 Medium`), native Chromium/Firefox/WebKit QA (`84/84` desktop+mobile, online+offline, strict CSP, `0` egress), `ci:scan-secrets` PASS.
+
+---
+
 # GP-P12-REPLAY durable single-use replay store (P12, dormant) — 2026-12-10
 
 Worker: Claude Code, session `01Tj2YczzQGuhH55WwZEGALC`, branch `claude/focused-pascal-7rghwc` (one branch, one draft PR). Base main `27b2acd0`.

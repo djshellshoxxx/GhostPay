@@ -1,0 +1,114 @@
+{
+  "schemaVersion": 1,
+  "mission": "GP-CORE-INDEPENDENT",
+  "package": "@ghostpay/ux-connect",
+  "branch": "feat/ux-connect-wallet-security",
+  "pr": 949,
+  "baseMainSha": "ff5588a695ba99ef70371540a12f297da212af27",
+  "initialBaseMainSha": "27b2acd0ea2098636ec3c8c69916eb649faa5bf1",
+  "verifiedSourceSha": "56ab58e28",
+  "generatedAtUtc": "2026-12-10T04:19:00Z",
+  "status": "QUALIFIED_MERGE_CANDIDATE",
+  "scopeCompliance": {
+    "zeroNewRuntimeDependencies": true,
+    "appsWebUntouched": true,
+    "dormantUntilPostMergeWiring": true,
+    "stopWorkDirective20261125Respected": true,
+    "nonCustodialStaticPagesCompatible": true,
+    "secretScanExitCode": 0
+  },
+  "checks": {
+    "typecheck": "PASS",
+    "lint": "PASS",
+    "build": "PASS",
+    "unitAndIntegration": {
+      "testFiles": 15,
+      "testsPassed": 234,
+      "testsFailed": 0,
+      "baselineTestsPreserved": 173,
+      "durationSeconds": 14.66
+    },
+    "coverageV8": {
+      "statements": 95.4,
+      "branches": 93.08,
+      "functions": 99.36,
+      "lines": 97.32,
+      "thresholds": {
+        "statements": 95,
+        "branches": 90,
+        "functions": 95,
+        "lines": 95
+      }
+    }
+  },
+  "stressCampaign": {
+    "file": "packages/ux-connect/src/ux-connect.stress.test.ts",
+    "totalOperations": 30500,
+    "breakdown": {
+      "smartWalletAndPendingRef": 10000,
+      "clearSigningAndSignSessions": 10000,
+      "walletConnectSessionsAndTableSaturation": 5000,
+      "signerInitSignCancelDestroy": 500,
+      "concurrentAsyncWcProviderRpc": 5000
+    },
+    "failures": 0,
+    "durationSeconds": 4.803
+  },
+  "fuzzCampaign": {
+    "file": "packages/ux-connect/src/ux-connect.fuzz.test.ts",
+    "engine": "fast-check@4.10.2",
+    "totalCases": 51000,
+    "seeds": [
+      { "suite": "hex-low-s-display-hygiene", "cases": 10000, "seed": 2026120901 },
+      { "suite": "compat-smart-1-2-3-lifecycle", "cases": 10000, "seed": 2026120902 },
+      { "suite": "hwsigner-clear-signing-permit-expiry", "cases": 10000, "seed": 2026120903 },
+      { "suite": "wcsession-allowlist-params-responses-clock", "cases": 10000, "seed": 2026120904 },
+      { "suite": "uri-redaction-secrecy-and-relay-gate", "cases": 10000, "seed": 2026120905 },
+      { "suite": "wcsession-pending-table-model-commands", "cases": 1000, "seed": 2026120906 }
+    ],
+    "failures": 0,
+    "durationSeconds": 13.545
+  },
+  "independentAudits": {
+    "securityAudit": {
+      "reviewerSubagentId": "9229f417-fa04-4995-bb29-e9a81c757e4a",
+      "initialFindings": { "critical": 1, "high": 5, "medium": 6, "low": 3, "info": 1 },
+      "remediationCommit": "c9dac9d00"
+    },
+    "bugAndSpecAudit": {
+      "reviewerSubagentId": "a35b80e5-e934-4e8e-8559-03ee4ba66002",
+      "initialFindings": { "critical": 1, "high": 6, "medium": 11, "low": 2, "info": 1 },
+      "remediationCommit": "c9dac9d00"
+    },
+    "independentReAudit": {
+      "reviewerSubagentId": "674d63ad-df4d-46a9-9c8f-490492f70224",
+      "round2FindingsClosed": { "high": 2, "medium": 5, "commit": "157d0bf66" },
+      "round3RegressionClosed": { "medium": 1, "id": "MED-06", "commit": "56ab58e28" },
+      "finalVerdict": "PASS",
+      "remainingCritical": 0,
+      "remainingHigh": 0,
+      "remainingMedium": 0,
+      "note": "Internal AI-assisted independent audits do not replace an external human security audit."
+    }
+  },
+  "nativeBrowserQa": {
+    "script": "packages/ux-connect/scripts/browser-qa.mjs",
+    "csp": "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'none'; img-src data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+    "totalChecksPassed": 84,
+    "totalChecksRun": 84,
+    "externalRequestsObserved": 0,
+    "consoleErrors": 0,
+    "pageErrors": 0,
+    "engines": [
+      { "engine": "chromium", "version": "156.0.8078.4", "viewports": ["1280x800", "375x812"], "online": "14/14", "offline": "14/14", "keyboardTrigger": true, "ok": true },
+      { "engine": "firefox", "version": "157.0", "viewports": ["1280x800", "375x812"], "online": "14/14", "offline": "14/14", "keyboardTrigger": true, "ok": true },
+      { "engine": "webkit", "version": "27.2", "viewports": ["1280x800", "375x812"], "online": "14/14", "offline": "14/14", "keyboardTrigger": true, "ok": true }
+    ],
+    "notExecutedLocally": [
+      "Tor Browser native runtime (not installed in local environment; pure client-side ESM, strict CSP, zero external egress, and .onion relay URL acceptance verified)",
+      "Physical hardware wallets (Ledger, Trezor, GridPlus Lattice1) — pure signing boundary and mock transport verified only",
+      "Live WalletConnect v2 relay and live Safe/ERC-4337 testnet transactions — mock relay transport verified only",
+      "apps/web UI wiring (intentionally deferred to a dedicated post-merge wiring session per docs/remote/usability/wiring/ux-connect.md)"
+    ]
+  }
+}
