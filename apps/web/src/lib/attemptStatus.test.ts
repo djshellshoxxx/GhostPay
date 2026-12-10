@@ -37,6 +37,11 @@ interface Chain {
   head: bigint;
   latestNonce: bigint;
   fail?: string;
+  /** Answers for the `finalized` and `safe` tags; absent means the node returns `null` (tag not resolvable). */
+  finalized?: unknown;
+  safe?: unknown;
+  /** Called on every numbered block read, to change the chain between reads. */
+  onBlockRead?: (n: bigint) => void;
 }
 function chain(chainId = CHAIN): Chain {
   const c: Chain = {
@@ -47,6 +52,9 @@ function chain(chainId = CHAIN): Chain {
         case 'eth_getTransactionByHash': return c.txs.get(params[0] as string) ?? null;
         case 'eth_getTransactionReceipt': return c.receipts.get(params[0] as string) ?? null;
         case 'eth_getBlockByNumber': {
+          if (params[0] === 'finalized') return c.finalized ?? null;
+          if (params[0] === 'safe') return c.safe ?? null;
+          c.onBlockRead?.(params[0] as bigint);
           const h = c.canonical.get(params[0] as bigint);
           return h === undefined ? null : { hash: h, parentHash: `0x${'0'.repeat(64)}` };
         }
@@ -89,7 +97,10 @@ describe('resolveAttempt', () => {
     const c = chain();
     c.txs.set(H, tx(H));
     mined(c, H, 90n);
-    await expect(resolveAttempt(c.rpc, attempt())).resolves.toEqual({ state: 'confirmed', blockNumber: 90n, blockHash: blockHash(90n), confirmations: 11n, nonce: 7 });
+    await expect(resolveAttempt(c.rpc, attempt())).resolves.toEqual({
+      state: 'confirmed', blockNumber: 90n, blockHash: blockHash(90n), confirmations: 11n, nonce: 7,
+      finality: { status: 'included', inclusion: { blockNumber: 90n, blockHash: blockHash(90n) }, confirmations: 11n, requiredDepth: 100, protocol: 'unavailable' },
+    });
     mined(c, H, 90n, { status: '0x0' });
     await expect(resolveAttempt(c.rpc, attempt())).resolves.toMatchObject({ state: 'reverted', blockNumber: 90n, confirmations: 11n });
   });
@@ -100,10 +111,64 @@ describe('resolveAttempt', () => {
     mined(c, H, 90n);
     c.canonical.set(90n, blockHash(91n));
     await expect(resolveAttempt(c.rpc, attempt())).resolves.toEqual({ state: 'pending', reorged: true, nonce: 7 });
-    c.canonical.delete(90n);
-    await expect(resolveAttempt(c.rpc, attempt())).resolves.toEqual({ state: 'pending', reorged: true, nonce: 7 });
     c.txs.delete(H);
     await expect(resolveAttempt(c.rpc, attempt())).resolves.toEqual({ state: 'not-found', reorged: true });
+  });
+
+  it('reports a missing block at the receipt height as an RPC error, not as a proven reorganization', async () => {
+    const c = chain();
+    c.txs.set(H, tx(H));
+    mined(c, H, 90n);
+    c.canonical.delete(90n);
+    await expect(resolveAttempt(c.rpc, attempt())).resolves.toEqual({ state: 'rpc-error' });
+  });
+
+  it('keeps the accepted depth apart from the finalized marker (EVM-1)', async () => {
+    const c = chain();
+    c.txs.set(H, tx(H));
+    mined(c, H, 90n);
+    c.head = 300n;
+    const blockAt = (n: bigint): Record<string, unknown> => ({ number: `0x${n.toString(16)}`, hash: blockHash(n), parentHash: blockHash(n - 1n) });
+    // Depth reached, finalized marker still behind the receipt: accepted, never final.
+    c.finalized = blockAt(80n);
+    c.safe = blockAt(95n);
+    await expect(resolveAttempt(c.rpc, attempt())).resolves.toMatchObject({ state: 'confirmed', confirmations: 211n, finality: { status: 'accepted', protocol: 'safe' } });
+    // The finalized marker covers it: final.
+    c.finalized = blockAt(120n);
+    await expect(resolveAttempt(c.rpc, attempt())).resolves.toMatchObject({ state: 'confirmed', finality: { status: 'final', protocol: 'finalized' } });
+    // A finalized block naming another hash at the receipt height contradicts the receipt.
+    c.finalized = { ...blockAt(90n), hash: blockHash(91n) };
+    await expect(resolveAttempt(c.rpc, attempt())).resolves.toEqual({ state: 'rpc-error' });
+    // A finalized marker above the head is impossible on an honest node.
+    c.finalized = blockAt(301n);
+    await expect(resolveAttempt(c.rpc, attempt())).resolves.toEqual({ state: 'rpc-error' });
+    // A malformed marker is not read as "unsupported".
+    c.finalized = { number: '0x78', hash: 'nope' };
+    await expect(resolveAttempt(c.rpc, attempt())).resolves.toEqual({ state: 'rpc-error' });
+  });
+
+  it('refuses an implausible head instead of counting it as confirmations', async () => {
+    const c = chain();
+    c.txs.set(H, tx(H));
+    mined(c, H, 90n);
+    c.head = 10_000_000_001n;
+    await expect(resolveAttempt(c.rpc, attempt())).resolves.toEqual({ state: 'rpc-error' });
+  });
+
+  it('refuses a receipt whose block changes while it is being checked', async () => {
+    const c = chain();
+    c.txs.set(H, tx(H));
+    mined(c, H, 90n);
+    let reads = 0;
+    c.onBlockRead = (n) => { if (n === 90n && ++reads === 2) c.canonical.set(90n, blockHash(91n)); };
+    await expect(resolveAttempt(c.rpc, attempt())).resolves.toEqual({ state: 'rpc-error' });
+  });
+
+  it('refuses a receipt on a chain missing from the chain table', async () => {
+    const c = chain(999_999);
+    c.txs.set(H, tx(H, { chainId: undefined }));
+    mined(c, H, 90n);
+    await expect(resolveAttempt(c.rpc, attempt({ chainId: 999_999, txDigest: attemptTxDigest(999_999, ACCOUNT, TO, DATA, 5n) }))).resolves.toEqual({ state: 'rpc-error' });
   });
 
   it.each([
@@ -175,7 +240,7 @@ describe('resolveAttempt', () => {
     c.txs.set(R1, tx(R1, { input: DATA }));
     mined(c, R1, 95n);
     await expect(resolveAttempt(c.rpc, attempt({ nonce: 7, replacements: [R1] }))).resolves.toEqual({
-      state: 'replaced', hash: R1, kind: 'same-call', outcome: { state: 'confirmed', blockNumber: 95n, blockHash: blockHash(95n), confirmations: 6n },
+      state: 'replaced', hash: R1, kind: 'same-call', outcome: { state: 'confirmed', blockNumber: 95n, blockHash: blockHash(95n), confirmations: 6n, finality: expect.objectContaining({ status: 'included', confirmations: 6n }) as unknown },
     });
     c.txs.set(R1, tx(R1, { to: ACCOUNT, input: '0x', value: '0x0' }));
     mined(c, R1, 95n);
