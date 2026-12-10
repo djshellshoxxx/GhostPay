@@ -1292,6 +1292,8 @@ export const SECURITY_KEY_GROUPS = {
     'sweep.dryRunUnavailable',
     'sweep.journalBroken.title',
     'sweep.journalBroken.body',
+    'sweep.journalBroken.bodyWrite',
+    'sweep.journalBroken.retry',
     'sweep.journalBroken.discard',
     'sweep.journalBroken.confirm',
     'sweep.journalBroken.discardFailed',
