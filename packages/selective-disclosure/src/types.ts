@@ -274,7 +274,7 @@ export interface StatementModule<S extends StatementId = StatementId> {
 
 /** Error thrown by issuer-side (prove/create) APIs. Message never contains input or secret data. */
 export class SelectiveDisclosureError extends Error {
-  public constructor(public readonly code: ReasonCode | 'BAD_INPUT' | 'BAD_SECRET' | 'RNG_FAILURE' | 'EXPORT_BLOCKED' | 'RECEIPT_BLOCKED' | 'REGISTRY_UNAVAILABLE') {
+  public constructor(public readonly code: ReasonCode | 'BAD_INPUT' | 'BAD_SECRET' | 'RNG_FAILURE' | 'EXPORT_BLOCKED' | 'RECEIPT_BLOCKED' | 'REGISTRY_UNAVAILABLE' | 'RECORD_STORE_CORRUPT') {
     super(`Selective disclosure operation failed (${code}).`);
     this.name = 'SelectiveDisclosureError';
   }
