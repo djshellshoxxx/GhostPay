@@ -1,0 +1,58 @@
+{
+  "differential": {
+    "seed": 2970353665,
+    "numRuns": 10000,
+    "executions": 10000,
+    "ms": 30403
+  },
+  "differentialCoverage": {
+    "nonEmpty": 2534,
+    "truncatedCases": 61,
+    "cappedCases": 531,
+    "emptyPool": 314,
+    "minPartsOne": 1203,
+    "maxCandidates": 256,
+    "totalCandidates": 238258
+  },
+  "mutantKills": {
+    "nonMinimal": "1612/10000",
+    "looseMinimal": "1207/10000",
+    "tolExclusive": "1318/10000",
+    "windowStrict": "300/10000",
+    "oldestFirst": "40/10000",
+    "caseSensitiveToken": "2528/10000",
+    "cap255": "532/10000",
+    "cap257": "531/10000",
+    "includeZeroNet": "97/10000",
+    "minPartsIgnored": "2386/10000",
+    "sizeOnlyOrder": "1680/10000",
+    "maxParts9": "181/10000",
+    "noTruncatedFlag": "61/10000",
+    "idTieDescending": "38/10000",
+    "sumBelowExpectedAllowed": "2250/10000"
+  },
+  "worstCase": {
+    "seed": 2970353666,
+    "numRuns": 1000,
+    "executions": 1000,
+    "ms": 16344
+  },
+  "worstCaseStats": {
+    "maxMs": 34,
+    "cappedCases": 365
+  },
+  "duplicateIds": {
+    "seed": 2970353667,
+    "numRuns": 2000,
+    "executions": 2000,
+    "ms": 351
+  },
+  "duplicateIdCaseVariants": 1025,
+  "idLengths": {
+    "seed": 2970353668,
+    "numRuns": 2000,
+    "executions": 2000,
+    "ms": 41
+  },
+  "totalMs": 47237
+}
