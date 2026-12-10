@@ -1,3 +1,14 @@
+# GP-RPC-TRUST-FINAL F1: RPC finality policy and payer attempt integration (EVM-1) — 2026-12-10
+
+Worker: Claude Code lead, session `01Tj2Yd1yzjKdpSyof1Fo5w4`, branch `claude/quirky-hopper-25407u` (one branch, one draft PR). Base main `05a2925f`.
+Ownership evidence (2026-12-10): 239 open PRs listed, touched paths of the 174 updated since 2026-11-25 scanned. RPC core files are live-owned: `packages/chain-adapters/src/{rpc,payments,adapter,logs}.ts`, `packages/net-transport/src/fetchTransport.ts`, `apps/web/src/lib/{wallet,payExec,scanPrivacy,scanClient}.ts` and `components/WalletAttempts.tsx` by #886 (C01, cancellation and receipt checks) and #906 (batch 3); `verify.ts`/`deepscan.ts` and scan discovery by #940 (C08); send path by #951; sweep by #920/#947; journal by #908. No open PR touches `apps/web/src/lib/attemptStatus*.ts`, `packages/chain-adapters/src/index.ts` or a finality module.
+Owned paths: new `packages/chain-adapters/src/finality.ts` and its `finality*.test.ts`, one export line in `packages/chain-adapters/src/index.ts`, `apps/web/src/lib/attemptStatus.ts` and `attemptStatus*.test.ts`, new `docs/engineering/RPC_TRUST_FINALITY_20261210.md` (threat model, RPC inventory, donor containment, evidence), this entry.
+Not touched: every file listed above as live-owned, contracts, workflows, dependencies, lockfiles, stopped or dormant features, consolidation ledgers of #907/#952/#906/#380 (classification is recorded in this branch's doc only).
+Scope: research item EVM-1 (`docs/research/2026-11-03-claude-handoff/01-evm-payment-correctness.md`): separate inclusion, GhostPay's accepted depth and the protocol `finalized` marker; declared per-chain policy; unsupported or contradictory tags never yield an unlabelled finality claim; multi-provider results combine to the weakest; implausible heads fail closed. Integrated into the payer wallet-attempt resolver only; seller-side `payments.ts` adoption is offered to its owner as an interface, not edited.
+Acceptance: red-first unit tests, seeded property fuzz (at least 100 000 cases) against an independent reference model, bounded stress (at least 10 000 assessments), recorded mutation checks, unchanged coverage thresholds, typecheck, lint, independent AI-assisted security and bug reviews (not an audit), hosted CI green. No merge without an owner or integration-lease decision.
+
+---
+
 # GP-CORE-INDEPENDENT: `@ghostpay/ux-connect` completion, security hardening and qualification — 2026-12-09 (COMPLETE / MERGE CANDIDATE)
 
 - Worker: Antigravity (`GP-CORE-INDEPENDENT`).
