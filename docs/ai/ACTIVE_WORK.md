@@ -6123,3 +6123,15 @@ Owned paths:
 Not touched: production code, tests, harness, model sources, other `GP-SYSTEM-INVARIANTS-A` files (corrections are specified for Antigravity to apply), peer PR branches (#885, #898, #900, #907, #908, #914, #920), CI, dependencies, stopped products (F01/F02/F04/F08/F09/F11/F12/F13/F14/P07). No merge, deployment, live RPC or real funds.
 
 Acceptance: each escalated problem `FABLE-P1`..`FABLE-P6` resolved (decision, invariant, repair specification, ordering/atomicity, regression and integration tests, mutation controls, owner routing) or explicitly blocked or routed; preliminary model reviewed with targeted corrections; unresolved owner decisions listed; no unrun check reported as passed. Draft PR into `test/gp-system-invariants-a` only.
+
+## GP-PRIVACY-UX-FINAL — #286 manual app lock and cross-tab lock (2026-12-10 UTC)
+
+Worker: Claude Code lead (session `01Tj2Ycy893MRmPEWEZa3okL`). Branch: `claude/gifted-carson-byghco`, base main `7886e1d22ab5ba51174d010c1f02989c06dbafd5`.
+
+M0 inventory (source and merged-PR evidence on that base): item 1 masking merged (#708, `privacyMode.tsx`, `SensitiveContent.tsx`); item 2 clipboard merged (#668, #687, #874, closeout #893); item 3 account/vault/session revocation merged (#691, idle lock #689); item 4 history: account-gated `WalletAttempts` (#691) inside the global mask; item 5 exports and notifications merged (#675). Remaining gap: the seller session has no deliberate lock (only idle lock or wipe; `AppLockReason` `'manual'` is unused) and a lock in one tab does not reach other tabs.
+
+Owned paths: `apps/web/src/lib/appLock.ts` and new tests beside it; the idle-lock effect and header lock control in `apps/web/src/AppShell.tsx`; new `apps/web/src/components/LockNowButton.tsx` and tests; additive `app.lock.*` keys in the four locale catalogs, `sourceCatalog.ts` if required, and the `securityKeys.ts` group plus its test; `docs/user/privacy-masking.md` lock section; a new handoff; issue #286 checkpoints and the completion ledger entry.
+
+Not touched: `privacyMode.tsx` storage read (#904), `packages/ux-notify/**` (#930/#961), C13 paths (#924), clipboard helpers, Pay/Sweep/Scan internals, stopped products, contracts, dependencies, workflows.
+
+Acceptance: "Lock now" runs the existing idle-lock path (suspend authority, lock tags, notify views, custody-checked wipe that keeps sole copies); every other same-origin GhostPay tab runs its own custody-checked lock; no encrypted backup, vault, journal or sole-copy key is erased; red-then-green regressions; web typecheck, lint and tests; hosted CI green at the exact head.
