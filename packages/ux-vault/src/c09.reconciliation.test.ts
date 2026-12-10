@@ -91,6 +91,29 @@ describe('C09 encrypted reconciliation guards & seller isolation', () => {
     expect(records.find((r) => r.id === concurrent.id)?.evidenceStatus).toBe('invalidated-after-reorg');
   });
 
+  it('reports an unresolved reorg when competing commits exhaust CAS retries', async () => {
+    const store = new MemoryCasStore();
+    const vault = await openVault(store);
+    const other = await openVault(store);
+    await vault.save(verifiedRecord);
+    let otherCommit = '';
+    let reads = 0;
+    const orphan = `0x${'8'.repeat(64)}`;
+    await expect(vault.invalidateFrom(100n, [], async () => {
+      reads++;
+      await other.clearInvoices();
+      otherCommit = await other.exportEncrypted();
+      return orphan;
+    })).rejects.toMatchObject({
+      translation: { key: 'error.reconciliationVault.reconciliationDataChangedInAnotherTabReloadAndTryAgain' },
+    });
+    expect(reads).toBe(4);
+    expect(await vault.exportEncrypted()).toBe(otherCommit);
+    expect((await vault.read())[0]?.evidenceStatus).toBe('verified-at-scan');
+    await vault.invalidateFrom(100n, [], async () => orphan);
+    expect((await vault.read())[0]?.evidenceStatus).toBe('invalidated-after-reorg');
+  });
+
   it('checkpointKeyId fails closed on non-string or empty seller keys', () => {
     expect(() => checkpointKeyId('', '03bb')).toThrow(TypeError);
     expect(() => checkpointKeyId('02aa', '')).toThrow(TypeError);
