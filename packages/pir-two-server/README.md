@@ -51,3 +51,9 @@ Teaching-grade scheme: O(n * pageBytes) work per query, query size n bits; testn
   single-view uniformity, not formally proven.
 - No constant-time claims (data is public; query bits are not secret from the client's own process).
 - Bandwidth/latency on a real Sepolia slice not measured (spec milestone M6).
+
+## Two-Server DPF-PIR (`dpf-pir-v1`) & `./browser` Subpath
+
+- `dpfGen`, `dpfAnswer`, `dpfCombine`, `dpfEvalFull`, `dpfDepth`, and `dpfKeyBytes` implement two-server BGI-16 Distributed Point Function PIR over domain-separated SHA-256 PRG (`"ghostpay:dpf-prg:v1\0"`), reducing 2^20 query size from 131,072 bytes (`xor-pir-v1`) to 379 bytes with O(depth) streaming server memory.
+- `PirServer.answerDpf`, `POST /v1/pir-dpf`, `createHttpLink`, `PirClient.open({ protocol: 'dpf-pir-v1' })`, and `createPir2Source({ protocol: 'dpf-pir-v1' })` fail closed (`INVALID_ARGUMENT`) if either server lacks DPF support — never silently downgrading to `xor-pir-v1`.
+- `@ghostpay/pir-two-server/browser` exposes browser-safe DPF/XOR client, manifest, and server primitives without `node:http`.

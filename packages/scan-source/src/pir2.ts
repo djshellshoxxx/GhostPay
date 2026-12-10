@@ -1,4 +1,4 @@
-import { PirClient, PirError, createHttpLink, pagesForRange, type RandomBytes } from '@ghostpay/pir-two-server';
+import { PirClient, PirError, createHttpLink, pagesForRange, type PirProtocol, type RandomBytes } from '@ghostpay/pir-two-server';
 import { ScanSourceError, requireArg } from './errors.js';
 import { assertTestnetChainId } from './guard.js';
 import type { FetchRequest, FetchResult, HttpTransport, PublicLogSource } from './types.js';
@@ -27,6 +27,8 @@ export interface Pir2SourceOptions {
   /** Testing only: accept two servers of one operator (no privacy). */
   readonly allowSameOperatorNoPrivacy?: boolean;
   readonly schemeId?: bigint;
+  /** PIR wire protocol selector (`xor-pir-v1` default or `dpf-pir-v1`). */
+  readonly protocol?: PirProtocol;
 }
 
 /**
@@ -65,6 +67,7 @@ export function createPir2Source(o: Pir2SourceOptions): PublicLogSource {
           ...(o.epoch ? { pagesPerEpoch: o.epoch.pagesPerEpoch } : {}),
           ...(o.rand ? { rand: o.rand } : {}),
           ...(o.allowSameOperatorNoPrivacy === true ? { allowSameOperatorNoPrivacy: true } : {}),
+          ...(o.protocol ? { protocol: o.protocol } : {}),
         });
         const m = client.manifest;
         const from = padded.from > BigInt(m.fromBlock) ? padded.from : BigInt(m.fromBlock);
