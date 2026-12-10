@@ -1,13 +1,22 @@
 # GP-RPC-TRUST-FINAL F1: RPC finality policy and payer attempt integration (EVM-1) — 2026-12-10
 
-Worker: Claude Code lead, session `01Tj2Yd1yzjKdpSyof1Fo5w4`, branch `claude/quirky-hopper-25407u` (one branch, one draft PR). Base main `05a2925f`.
+Worker: Claude Code lead, session `01Tj2Yd1yzjKdpSyof1Fo5w4`, branch `claude/quirky-hopper-25407u` (one branch, one draft PR). Base main `05a2925f`; main `bc5382a2` merged in.
 Ownership evidence (2026-12-10): 239 open PRs listed, touched paths of the 174 updated since 2026-11-25 scanned. RPC core files are live-owned: `packages/chain-adapters/src/{rpc,payments,adapter,logs}.ts`, `packages/net-transport/src/fetchTransport.ts`, `apps/web/src/lib/{wallet,payExec,scanPrivacy,scanClient}.ts` and `components/WalletAttempts.tsx` by #886 (C01, cancellation and receipt checks) and #906 (batch 3); `verify.ts`/`deepscan.ts` and scan discovery by #940 (C08); send path by #951; sweep by #920/#947; journal by #908. No open PR touches `apps/web/src/lib/attemptStatus*.ts`, `packages/chain-adapters/src/index.ts` or a finality module.
-Owned paths: new `packages/chain-adapters/src/finality.ts` and its `finality*.test.ts`, one export line in `packages/chain-adapters/src/index.ts`, `apps/web/src/lib/attemptStatus.ts` and `attemptStatus*.test.ts`, new `docs/engineering/RPC_TRUST_FINALITY_20261210.md` (threat model, RPC inventory, donor containment, evidence), this entry.
+Owned paths: new `packages/chain-adapters/src/finality.ts` and its `finality*.test.ts`, one export line in `packages/chain-adapters/src/index.ts`, `packages/chain-adapters/scripts/finality-mutations.mjs` (mutation harness), one mock-RPC fixture line in `apps/web/src/components/WalletAttempts.test.tsx`, `apps/web/src/lib/attemptStatus.ts` and `attemptStatus*.test.ts`, new `docs/engineering/RPC_TRUST_FINALITY_20261210.md` (threat model, RPC inventory, donor containment, evidence), this entry.
 Not touched: every file listed above as live-owned, contracts, workflows, dependencies, lockfiles, stopped or dormant features, consolidation ledgers of #907/#952/#906/#380 (classification is recorded in this branch's doc only).
 Scope: research item EVM-1 (`docs/research/2026-11-03-claude-handoff/01-evm-payment-correctness.md`): separate inclusion, GhostPay's accepted depth and the protocol `finalized` marker; declared per-chain policy; unsupported or contradictory tags never yield an unlabelled finality claim; multi-provider results combine to the weakest; implausible heads fail closed. Integrated into the payer wallet-attempt resolver only; seller-side `payments.ts` adoption is offered to its owner as an interface, not edited.
 Acceptance: red-first unit tests, seeded property fuzz (at least 100 000 cases) against an independent reference model, bounded stress (at least 10 000 assessments), recorded mutation checks, unchanged coverage thresholds, typecheck, lint, independent AI-assisted security and bug reviews (not an audit), hosted CI green. No merge without an owner or integration-lease decision.
+Status (2026-12-10): implemented and qualified on this branch (draft PR #955); evidence in the doc above. Awaiting hosted CI and an owner or lease decision.
 
 ---
+
+# Sweep journal discard scope follow-up (REC-P1-03 / #928 section D) — 2026-12-10
+
+Worker: Claude Code (session `session_01Tj2YczVXC1n2huDojjfkNa`). Branch `claude/gifted-goldberg-2mqwh5`; base `16f13a44`.
+Owned paths: new `apps/web/src/lib/sweepJournalSalvage.ts`, the sweep section of `apps/web/src/state.tsx`, the journal notice in
+`apps/web/src/views/Sweep.tsx`, their tests, sweep journal locale keys and `securityKeys.ts` rows, register row REC-P1-03, this entry.
+Not touched: `sweepAttemptJournal.ts` (open PR #920 edits it). Acceptance: red tests first; a discard keeps readable locks of other
+addresses; a failed write offers a re-read, never a discard; read path stays fail closed; affected checks run. No dependency, contract or workflow change.
 
 # GP-CORE-INDEPENDENT: `@ghostpay/ux-connect` completion, security hardening and qualification — 2026-12-09 (COMPLETE / MERGE CANDIDATE)
 
@@ -48,6 +57,9 @@ Not touched: `packages/confidential-amounts/qualification/**`, `.github/workflow
 Overlap check (2026-12-09): 201 open PRs scanned; no open PR touches the owned paths.
 Scope: conservation, confidential-fee correctness, authorization binding and settlement-evidence verification for P13, built as dormant library code. Settlement stays disabled (`P13_SETTLEMENT_DISABLED`); no activation, app import, contract/circuit/protocol change, deployment, live network or real funds. Requirements the approved protocol cannot enforce (notably the randomized 0.0900%-0.3199% fee on the fixed 25 bp router, and protocol-level intent replay protection) are recorded BLOCKED with an exact approval request, not implemented as if enforced.
 Acceptance: executable specification reviewed by separate AI agents before implementation; decisive negative controls; real positives from the local fhEVM mock chain for plumbing, labelled as such; mutation of every bound field; seeded property/model fuzz with recorded seeds; bounded stress; unchanged coverage thresholds, typecheck, lint, secret scan; separate AI-assisted adversarial review (not an audit, no human or third-party review); hosted CI green before integration. Ledger: `docs/agent-results/p13-cv/`.
+# GP-TX-DECODE-01 transaction decoder fail-closed — 2026-12-08
+
+Worker: Antigravity. Branch `fix/gp-tx-decode-01`; base `c421830afb2082118ca07a249b7d805ab302dc95`. Owned paths: `packages/tx-review/src/decode.ts` (one try/catch), `packages/tx-review/src/decode.{uint8-range,fuzz,fail-closed}.test.ts`, `docs/handoffs/GP_TX_DECODE_01.md`; this entry. Reuses the tx-review part of PR #845 (owner untouched; its payment-uri changes are NOT taken). Acceptance: failing regression on main, `encodeFunctionData` errors return `NON_CANONICAL_CALLDATA`, >=10,000 seeded fuzz cases, stress, tx-review package checks with recorded outcomes. No contract, dependency, signing-policy or app change.
 
 ---
 
@@ -62,6 +74,11 @@ Owned paths: `packages/confidential-amounts/qualification/tfhe-*.mjs`, `packages
 additive item `P13-32` in `packages/confidential-amounts/DEVIATIONS.md`, new `docs/handoffs/P13_TFHE_QA_20261208.md`, this entry.
 Non-overlapping with open PRs `#882` (`IMPLEMENTATION.md`), `#866` (`ADR-P13-01-protocol.md`, `OWNER-DECISIONS.md`), `#869` (`HANDOFF.md`, `THIRD_PARTY.md`, `CLAUDE.md`), `#820` (`ci.yml`), `#843`/`#835`/`#864`, and PR `#380` external integration lease (gen 81). No edits to `packages/confidential-amounts/src/**`, contracts, or app code.
 Acceptance: recover and reconcile historical 2026-12-04 TFHE receipts without fabricating missing data; implement TDD-verified v2 schema, SHA-256 integrity, exact commit/lockfile/dep/WASM provenance binding, atomic checkpointing, lock-guarded resumability without duplicate round counting, bounded sanitized diagnostics, deterministic PRNG/seeds, multi-browser + offline CI runner, and machine/human summaries; execute functional, security, fuzz (100k malformed, 1k receipt corruption, 100 real crypto negatives), browser/runtime QA, and bounded resumable stress tests (50 interrupt/recovery, concurrency 1/2/4/8, 100 real rounds, sustained workload check); pass independent source review and package/CI gates; keep P13 dormant and settlement disabled; hand off verified PR without taking over integration lease or advancing GP sequence.
+# fix(payer-sponsor): reserve worst-case loss atomically, pass validated breaker flag, validate calldata and bound HTTP streams — 2026-12-08
+
+Worker: Antigravity autonomous auditor (`fix/audit-payer-sponsor-budget-breaker-http`, base `c421830afb2082118ca07a249b7d805ab302dc95`).
+Owned paths: `packages/payer-sponsor/src/sponsor/{service,http,workerB.test,audit-regressions.test}.ts` and this entry.
+Acceptance: `typecheck`, `lint`, `build`, `vitest` (thresholds preserved; Anvil e2e skipped), `scan-secrets.sh`, independent `pro` review `APPROVED`.
 
 ---
 
@@ -144,6 +161,45 @@ real Circom/snarkjs/Foundry/Anvil/Playwright (Chromium/Firefox/WebKit) verificat
 blocked external gates (dev ceremony C-1, GPL licensing owner decision, external cryptographic audit);
 full audit (ZK15), seeded fuzz (ZK16), stress (ZK17), multi-engine QA (ZK18), independent bug hunt (ZK19),
 and independent security audit (ZK20).
+
+---
+# GP-INPUT-QA — Payment URI and QR input security qualification — 2026-12-08
+
+Worker: Antigravity (`GP-INPUT-QA`). Branch `qa/gp-input-qa-20261208` in isolated worktree `/home/antigravity/worktrees/gp-input-qa`; base `origin/main` `c421830afb2082118ca07a249b7d805ab302dc95`. No existing remote branch was reused because active open PRs (#294, #835, #845, #846) and archived/donor branches already own those refs (#294 fix is already merged on `main` via `bb3a25db`).
+Owned paths:
+- `packages/payment-uri/src/{decimal,eip681,text,bitcoin,solana,tron,eip3770,parse,query,recipient}.ts`
+- `packages/payment-uri/src/input-qa.{regressions,fuzz}.test.ts`
+- `packages/payment-uri/qualification/fuzz-input-qa.mjs`
+- `packages/qr-exchange/src/{assembler,seller,settings-exchange,readers,multipart,base64url,camera}.ts`
+- `packages/qr-exchange/src/input-qa.{regressions,fuzz}.test.ts`
+- `packages/qr-exchange/qualification/{stress-input-qa,browser-qa}.mjs`
+- `docs/handoffs/GP_INPUT_QA_20261208.md`, `docs/handoffs/gp-input-qa-20261208/**`, this additive claim.
+Explicitly excluded/reserved paths (not modified): `packages/payment-uri/src/invoice-link.ts` (#845), `packages/payment-uri/src/addresses.ts` (#846), `packages/payment-uri/DEVIATIONS.md` (#845/#846), `packages/payment-uri/src/{fuzz,negative}.test.ts` (#835), `apps/web/**`, `packages/cli/**`, `packages/invoice-schema/**`, package manifests/lockfiles, `.github/**`.
+Acceptance: red-to-green regressions for all confirmed in-scope parser defects; all package typecheck/lint/build/tests pass with unchanged coverage thresholds (`95/90/95/95`); deterministic seeded fuzzing (250k URI, 250k QR, 100k multipart, 50k amount, 50k Unicode/encoding, 25k invoice fragment, 10k cross-session); bounded stress suite (1M lightweight ops, 10k multipart, concurrent sessions, max payloads, repeated cancel/reset, corrupted floods, 60s soak with 1h soak honestly recorded as resource-bounded); cross-engine Node/Chromium/Firefox/WebKit QA separating decoder vs parser behavior with Tor Browser/physical devices recorded unqualified; no network/logging/auto-signing leaks; November 25 stop-work directive preserved; draft PR only, no integration-lease takeover or `main` merge.
+# GP-RELEASE-INTEGRITY: Offline release verification and supply-chain qualification — 2026-12-08
+
+Worker: Antigravity (`GP-RELEASE-INTEGRITY`). Branch `feat/gp-release-integrity`; base
+`c421830afb2082118ca07a249b7d805ab302dc95` (`main`); dedicated worktree `GhostPay-release-integrity`.
+Owned paths:
+- New modules and harnesses: `scripts/release/verify-release-core.mjs`, `scripts/release/verify-release.mjs`,
+  `scripts/release/fuzz-release-integrity.mjs`, `scripts/release/stress-release-integrity.mjs`.
+- Hardened existing scripts: `scripts/verify-release.sh`, `scripts/verify-tag.sh`, `scripts/gen-release-manifest.mjs`,
+  `scripts/normalize-sbom.mjs`, `scripts/repro-check.sh`, `.github/actions/release-verify/verify.sh`.
+- New release tests: `scripts/tests/release-integrity-security.test.mjs`,
+  `scripts/tests/release-integrity-offline.test.mjs`, `scripts/tests/release-normalize-sbom.test.mjs`,
+  `scripts/tests/release-repro-check.test.mjs`.
+- Documentation and evidence: `docs/operators/release-and-verify.md`,
+  `docs/operators/release-candidate-qualification.md`, `docs/developer/release-and-repro.md`,
+  `docs/handoffs/GP_RELEASE_INTEGRITY_20261208.md`, `docs/handoffs/gp-release-integrity-20261208/**`, and this additive entry.
+Explicitly unowned and untouched: `scripts/release-build.sh` (open held PR #636), `.github/workflows/release.yml`
+(#870/#209), `scripts/release/verify-release-exclusions.mjs` & `scripts/tests/release-exclusions.test.mjs` (#820),
+`scripts/tests/release-core-retention.test.mjs` (#815), PR #380, `automation/ghostpay-integration-lock` (held at
+generation 81), `apps/**`, and `packages/**`.
+Acceptance: failing security reproductions precede fixes; zero external signing key auto-trust from artifact directory;
+integrity/authenticity/reproducibility/security qualification clearly separated; 150k seeded fuzz suite + stress/soak
+suite pass with sanitized evidence; dual clean-directory `repro-check.sh --head` byte-identical; all `release-*.test.mjs`
+and workflow/hardening/secret/pinned-action gates pass; no production payment code or existing gate weakened; draft PR
+only until authorized coordinator/owner integration.
 
 ---
 
@@ -5999,3 +6055,25 @@ and dependent web/CLI reconciliation tests, typecheck and lint on the exact head
 Worker: hygiene recovery (GP-QUICK-CLOSE-869). Branch: `finish/hygiene-869-20261209` (recovers #869 head `a152ba3`, original author branch untouched). Base: `origin/main` `1366f40`.
 Owned paths: `THIRD_PARTY.md` (zama sdk row only), `docs/ai/HANDOFF.md` (npm audit bullet only), `CLAUDE.md` (Setup section only), `packages/btc-silent-payments/src/scan/proto/indexing_server_pb.ts`, `packages/btc-silent-payments/proto/blindbit/README.md` (generator command only).
 Acceptance: zama row matches lockfile 3.7.1 with licence owner-decision note; handoff audit result re-run; CLAUDE.md lists fetch-entrypoint and SOLC_BIN; unused eslint directive removed and generator step documented; `btc-silent-payments` lint exit 0; `scripts/scan-secrets.sh` exit 0. No contract, runtime dependency or coverage change.
+## pir-two-server URL normalization, HTTP lifecycle & abort cleanup (AUD-P2-08) — 2026-12-08
+
+Worker: Antigravity independent-audit. Branch: `fix/audit-pir-two-server-url-http`.
+Base: `c421830afb2082118ca07a249b7d805ab302dc95`.
+Owned paths: `packages/pir-two-server/src/{client,http}.ts`,
+`packages/pir-two-server/src/audit-regressions.test.ts`, and this claim.
+Acceptance: `parseUrl` normalizes trailing-dot hosts linearly and rejects empty hosts; `createHttpLink` rejects URL credentials, query strings and fragments; `startPirHttpServer` guards invalid URLs with 400, terminates error/aborted request streams cleanly, and sets slowloris socket timeouts.
+## scan-source quorum bounds, coverage shrink & setHash stack fix (AUD-P1-09, AUD-P3-02) — 2026-12-08
+
+Worker: Antigravity independent-audit. Branch: `fix/audit-scan-source-quorum-sethash`.
+Base: `c421830afb2082118ca07a249b7d805ab302dc95`.
+Owned paths: `packages/scan-source/src/{quorum,validate}.ts`,
+`packages/scan-source/src/quorum.audit-regressions.test.ts`, and this claim.
+Acceptance: `createQuorumSource` enforces testnet chainId, block range bounds, fails closed with `OUT_OF_RANGE` / `SOURCE_DISAGREE` on lagging or shrunk coverages, compares head hashes case-insensitively, and `setHash` hashes >=140k announcements without call-stack overflow.
+## net-transport TLS IP-SAN host, quorum host distinctness & probe abort (AUD-P1-08, AUD-P3-04) — 2026-12-08
+
+Worker: Antigravity independent-audit. Branch: `fix/audit-net-transport-tls-quorum-probe`.
+Base: `c421830afb2082118ca07a249b7d805ab302dc95`.
+Owned paths: `packages/net-transport/src/{request,settings,profiles}.ts`,
+`packages/net-transport/src/audit-regressions.test.ts`, and this claim.
+Acceptance: `postOverTunnel` sets `host: bare` on `tls.connect` (while omitting SNI `servername` for IPs), `validateRpcMode('quorum', ...)` rejects duplicate/trailing-dot hosts across any number of URLs, and `runProbe` cancels cleanly on `AbortSignal`.
+

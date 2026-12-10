@@ -98,8 +98,10 @@ runner built these exact bytes from that repository and workflow; **SHA256SUMS**
 Use a machine and network other than the one that serves or runs the app.
 
 1. Get the maintainers' public key fingerprint from an independent channel (not the same page as the download), and
-   write your own allowed-signers file from it: `<principal> namespaces="git" ssh-ed25519 AAAA...` (compare
-   `ssh-keygen -lf` of that key with the published fingerprint).
+   write your own allowed-signers file from it:
+   - For signed Git tags (default assets): `<principal> namespaces="git" ssh-ed25519 AAAA...`
+   - If also verifying an optional detached signature (`SHA256SUMS.sig`) or signed policy JSON, include the corresponding namespaces: `<principal> namespaces="git,ghostpay-release,ghostpay-release-policy" ssh-ed25519 AAAA...`
+   (compare `ssh-keygen -lf` of that key with the published fingerprint).
 2. Clone the source and verify the tag:
    ```
    git clone <repo-url> ghostpay && cd ghostpay
@@ -112,17 +114,26 @@ Use a machine and network other than the one that serves or runs the app.
    (must say `Good "git" signature for <principal>`; "No principal matched" means the key is not the pinned one).
    Also compare your file with `.github/release-signers/allowed_signers` at the tag: a difference is a red flag.
 3. Download `ghostpay-web-v1.2.3.tar.gz`, `SHA256SUMS`, `sbom.cdx.json`, `release-manifest.json` into one directory.
-4. Run the checker with the commit from step 2 (needs bash >= 4, tar, sha256sum or shasum, node or python3):
-   ```
+4. Run the offline checker with the commit from step 2:
+   ```bash
    bash scripts/verify-release.sh ghostpay-web-v1.2.3.tar.gz SHA256SUMS "$commit" release-manifest.json
    ```
-   It fails on any of: a hash mismatch of tarball, SBOM or manifest against `SHA256SUMS` or the manifest; a
-   `SHA256SUMS` that omits the manifest or the SBOM, or lists files the manifest does not; a missing manifest or
-   SBOM; a manifest commit other than `$commit`; a manifest version that does not match the tarball name or is not
-   a release tag; a manifest whose `channel` is not `release` (development builds, and manifests from before the
-   channel field existed); an archive with absolute paths, `..`, symlinks, hardlinks or special files, anything
-   outside the `ghostpay-web/` top-level directory, source maps, or no `index.html`. Then it prints the remaining
-   manual checklist. The manifest argument is required (audit L7-M2): a 3-argument call is a usage error.
+   Or invoke the cross-platform Node.js CLI directly against the signed tag and cloned repository (Linux, macOS, and Windows; requires Node.js >= 22):
+   ```bash
+   node scripts/release/verify-release.mjs \
+     --strict-bundle --strict-dir --require-authenticity \
+     --allowed-signers ~/ghostpay_allowed_signers \
+     --verify-tag --repo . --ancestor-of refs/remotes/origin/main \
+     --lockfile package-lock.json \
+     --report release-verification-report.json \
+     ghostpay-web-v1.2.3.tar.gz SHA256SUMS "$commit" release-manifest.json
+   ```
+   If detached signatures are also published separately (`release.yml` / `release-build.sh` rely on signed Git tags + OIDC attestations and do not emit `SHA256SUMS.sig`), add `--signature SHA256SUMS.sig` (and `ghostpay-release` in `--allowed-signers` `namespaces=`), plus optional `--policy <file> --policy-sig <file.sig>` (`ghostpay-release-policy`).
+   - `scripts/verify-release.sh` delegates to `scripts/release/verify-release.mjs` when Node.js is available (compatible with macOS default Bash 3.2 and Linux) and falls back to hardened `python3 -I` (`GP_VERIFY_JSON=python3`) for 4-argument consistency checks.
+   - Integrity checks fail on: duplicate JSON keys or type coercion in `release-manifest.json`; missing/tampered/unexpected artifacts; `SHA256SUMS` omissions, duplicates, CR/CRLF, or unsafe filenames; `development` or pre-channel manifests; contradictory `sourceTree`/`channelReasons`; non-CycloneDX or metadata-mismatched `sbom.cdx.json`; symlinks on any input file; and archive attacks (traversal, colons/backslashes, duplicate or case-colliding entries, symlinks/hardlinks/devices, setuid/setgid, decompression bombs, source maps, `sourceMappingURL`, inline HTML scripts/handlers, broken local asset references, leaked anvil/secret strings, or mismatched `build-info.json`).
+   - Authenticity & policy checks: signing keys and trust roots (`--allowed-signers`, `--pgp-keys`, `--revocation-file`) must live **outside** the downloaded artifact directory (never trust a key bundled with the download). Unsigned checksums report `authenticity=unverified` and fail under `--require-authenticity`. Pass `--policy` + `--policy-sig` (signed under SSH namespace `ghostpay-release-policy`) to enforce rollback/downgrade (`minimumVersion`), release/signer revocations, and stale-release warnings (`latestVersion`, `expiresAt`, turned into failures by `--fail-on-stale`).
+   - Diagnostics (`--json` or `--report FILE`): emits a sanitized JSON report stripping host home directories, usernames, and directory prefixes, and separately reports `integrity`, `authenticity`, `reproducibility` (when `--compare-repro` is passed), `policyStatus`, and `securityQualification` (`not-established-offline`).
+   - The manifest argument is required (audit L7-M2): a 3-argument call is a usage error.
 5. Verify the attestation, pinned to the tag and the release workflow:
    ```
    gh attestation verify ghostpay-web-v1.2.3.tar.gz --repo <owner>/<repo> \
@@ -134,7 +145,7 @@ Use a machine and network other than the one that serves or runs the app.
    same pinned command when given `verify-attestation: 'true'`, `tag: v1.2.3` and `expected-commit: <40-hex-commit>`;
    it fails if `tag` is missing or not a plain release tag.
 6. Optional but strongest: rebuild at the tag with `VERSION=v1.2.3 bash scripts/release-build.sh` and compare the
-   tarball sha256 with the release. Reproducibility is only claimed for the same Node/npm major and a Linux GNU
+   tarball sha256 with the release (or pass `--compare-repro <second-build-dir>` to `verify-release.mjs`). Reproducibility is only claimed for the same Node/npm major and a Linux GNU
    toolchain; it has not been tested across operating systems.
 7. Compare what your host **serves**: extract the tarball and `sha256sum` each file, then fetch each served file with
    `curl` from another machine and compare. Compare `deployments/*.json` addresses (router, announcer, fee recipient)
@@ -159,10 +170,13 @@ caught by any of this; check addresses independently.
 | Script | Use |
 |---|---|
 | `scripts/release-build.sh` | Deterministic build and packaging (`npm ci --ignore-scripts`, `build:libs`, web build with bundle scan, tar, SBOM, manifest, `SHA256SUMS`). |
-| `scripts/repro-check.sh [--head\|--worktree]` | Two builds in separate clean directories; non-zero exit and a file diff on any difference. |
-| `scripts/verify-release.sh` | End-user verification of a downloaded release (see above). |
-| `scripts/verify-tag.sh` | Cryptographic tag verification against a pinned trust root (`.github/release-signers/`), plus tag-to-commit binding and optional `--ancestor-of`. Used by `release.yml`. |
-| `scripts/tests/release-*.test.mjs` | `node --test` coverage for the scripts above (fake release in a temp dir; throw-away SSH/PGP keys). |
+| `scripts/repro-check.sh [--head\|--worktree] [--compare-against DIR] [--json FILE]` | Two builds in separate clean directories; non-zero exit and a file diff on any difference, optional external dir parity and JSON output. |
+| `scripts/verify-release.sh` | Cross-platform shell wrapper dispatching to `scripts/release/verify-release.mjs` (Node.js) or hardened `python3 -I` fallback. |
+| `scripts/release/verify-release.mjs`, `scripts/release/verify-release-core.mjs` | Zero-dependency offline release verifier (strict JSON, bounded archive/bundle inspection, external SSH/PGP signatures, signed policy, lockfile provenance, sanitized reports). |
+| `scripts/verify-tag.sh` | Cryptographic tag verification against a pinned trust root (`.github/release-signers/`, `--revocation-file`), tag-to-commit binding (`GIT_NO_REPLACE_OBJECTS=1`), and optional `--ancestor-of`. Used by `release.yml`. |
+| `scripts/release/fuzz-release-integrity.mjs` | Deterministic seeded fuzz runner (150k cases across manifests, checksums, archives, paths, and signatures/policies). |
+| `scripts/release/stress-release-integrity.mjs` | Concurrency, large-inventory/bomb, fault-injection, temp-cleanup, and bounded sustained soak harness (`--soak-seconds 3600` for 1-hour runs). |
+| `scripts/tests/release-*.test.mjs` | `node --test` coverage for release verification, tag checks, manifest generation, SBOM normalization, repro checks, security audit regressions, and offline qualification. |
 | `scripts/check-actions-pinned.sh` | Fails unless every `uses:` is a 40-hex SHA with a `# vX.Y.Z` comment. |
 | `scripts/scan-secrets.sh` | Committed env-file and key-material scan (used by CI and release). |
 | `scripts/gen-release-manifest.mjs`, `scripts/normalize-sbom.mjs` | Helpers for `release-build.sh`. |

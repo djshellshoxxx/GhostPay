@@ -29,12 +29,14 @@ const CRC_TABLE: Uint32Array = (() => {
 
 /** CRC-32 (IEEE) over the ASCII characters of `s`. Detects scan corruption; it is NOT authentication. */
 export function crc32Ascii(s: string): number {
+  if (typeof s !== 'string') throw new QrExchangeError('BAD_INPUT');
   let c = 0xffffffff;
   for (let i = 0; i < s.length; i++) c = (CRC_TABLE[(c ^ s.charCodeAt(i)) & 255] ?? 0) ^ (c >>> 8);
   return (c ^ 0xffffffff) >>> 0;
 }
 
 export function sessionIdOf(payload: Uint8Array): string {
+  if (!(payload instanceof Uint8Array)) throw new QrExchangeError('BAD_INPUT');
   return bytesToHex(sha256(payload).subarray(0, SESSION_HEX_LEN / 2));
 }
 
@@ -77,6 +79,7 @@ export interface EncodeOptions {
 export function encodeMultipart(payload: Uint8Array, options: EncodeOptions = {}): string[] {
   if (!(payload instanceof Uint8Array) || payload.length === 0) throw new QrExchangeError('BAD_INPUT');
   if (payload.length > MAX_PAYLOAD_BYTES) throw new QrExchangeError('TOO_LARGE');
+  if (typeof options !== 'object' || options === null) throw new QrExchangeError('BAD_INPUT');
   const explicit = options.chunkChars;
   if (explicit !== undefined && (!Number.isInteger(explicit) || explicit < MIN_CHUNK_CHARS || explicit > MAX_CHUNK_CHARS)) {
     throw new QrExchangeError('BAD_INPUT');

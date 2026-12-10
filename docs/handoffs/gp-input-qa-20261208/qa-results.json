@@ -1,0 +1,898 @@
+{
+  "mission": "GP-INPUT-QA",
+  "timestampUtc": "2026-12-08T19:09:18.042Z",
+  "node": {
+    "engine": "node",
+    "version": "v22.23.5",
+    "status": "PASS",
+    "parserParity": {
+      "passed": 21,
+      "total": 21,
+      "cases": [
+        {
+          "id": "eip681_valid",
+          "ok": true,
+          "kind": "eip681",
+          "passed": true
+        },
+        {
+          "id": "eip3770_valid",
+          "ok": true,
+          "kind": "eip3770",
+          "passed": true
+        },
+        {
+          "id": "btc_valid",
+          "ok": true,
+          "kind": "bitcoin",
+          "passed": true
+        },
+        {
+          "id": "sol_valid",
+          "ok": true,
+          "kind": "solana-pay",
+          "passed": true
+        },
+        {
+          "id": "tron_valid",
+          "ok": true,
+          "kind": "tron",
+          "passed": true
+        },
+        {
+          "id": "link_valid",
+          "ok": true,
+          "kind": "invoice-link",
+          "passed": true
+        },
+        {
+          "id": "uri_bolt11_conflict",
+          "ok": false,
+          "code": "INVALID_AMOUNT",
+          "passed": true
+        },
+        {
+          "id": "uri_eip681_lead0_exp",
+          "ok": false,
+          "code": "INVALID_AMOUNT",
+          "passed": true
+        },
+        {
+          "id": "uri_unsafe_cf",
+          "ok": false,
+          "code": "UNSAFE_TEXT",
+          "passed": true
+        },
+        {
+          "id": "uri_double_enc",
+          "ok": false,
+          "code": "INVALID_AMOUNT",
+          "passed": true
+        },
+        {
+          "id": "uri_null_byte",
+          "ok": false,
+          "code": "INVALID_ENCODING",
+          "passed": true
+        },
+        {
+          "id": "uri_redirect_creds",
+          "ok": false,
+          "code": "INVALID_LINK",
+          "passed": true
+        },
+        {
+          "id": "qr_chunk_valid",
+          "ok": true,
+          "index": 0,
+          "total": 5,
+          "passed": true
+        },
+        {
+          "id": "qr_chunk_bad_crc",
+          "ok": false,
+          "code": "BAD_CHUNK",
+          "passed": true
+        },
+        {
+          "id": "qr_meta_valid",
+          "ok": true,
+          "passed": true
+        },
+        {
+          "id": "qr_meta_upper_reject",
+          "ok": false,
+          "code": "BAD_INPUT",
+          "passed": true
+        },
+        {
+          "id": "qr_meta_bom_reject",
+          "ok": false,
+          "code": "BAD_INPUT",
+          "passed": true
+        },
+        {
+          "id": "qr_pairing_valid",
+          "ok": true,
+          "passed": true
+        },
+        {
+          "id": "qr_settings_v1_valid",
+          "ok": true,
+          "passed": true
+        },
+        {
+          "id": "qr_settings_v2_valid",
+          "ok": true,
+          "passed": true
+        },
+        {
+          "id": "qr_settings_v2_auth_at",
+          "ok": false,
+          "code": "INVALID_SETTINGS_EXCHANGE",
+          "passed": true
+        }
+      ]
+    },
+    "multipartRoundTripOk": true
+  },
+  "browsers": [
+    {
+      "engine": "chromium",
+      "status": "PASS",
+      "privacy": {
+        "externalRequests": [],
+        "pageErrors": []
+      },
+      "hadNativeBarcodeDetector": false,
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+      "parserParity": {
+        "passed": 21,
+        "total": 21,
+        "cases": [
+          {
+            "id": "eip681_valid",
+            "ok": true,
+            "kind": "eip681",
+            "passed": true
+          },
+          {
+            "id": "eip3770_valid",
+            "ok": true,
+            "kind": "eip3770",
+            "passed": true
+          },
+          {
+            "id": "btc_valid",
+            "ok": true,
+            "kind": "bitcoin",
+            "passed": true
+          },
+          {
+            "id": "sol_valid",
+            "ok": true,
+            "kind": "solana-pay",
+            "passed": true
+          },
+          {
+            "id": "tron_valid",
+            "ok": true,
+            "kind": "tron",
+            "passed": true
+          },
+          {
+            "id": "link_valid",
+            "ok": true,
+            "kind": "invoice-link",
+            "passed": true
+          },
+          {
+            "id": "uri_bolt11_conflict",
+            "ok": false,
+            "code": "INVALID_AMOUNT",
+            "passed": true
+          },
+          {
+            "id": "uri_eip681_lead0_exp",
+            "ok": false,
+            "code": "INVALID_AMOUNT",
+            "passed": true
+          },
+          {
+            "id": "uri_unsafe_cf",
+            "ok": false,
+            "code": "UNSAFE_TEXT",
+            "passed": true
+          },
+          {
+            "id": "uri_double_enc",
+            "ok": false,
+            "code": "INVALID_AMOUNT",
+            "passed": true
+          },
+          {
+            "id": "uri_null_byte",
+            "ok": false,
+            "code": "INVALID_ENCODING",
+            "passed": true
+          },
+          {
+            "id": "uri_redirect_creds",
+            "ok": false,
+            "code": "INVALID_LINK",
+            "passed": true
+          },
+          {
+            "id": "qr_chunk_valid",
+            "ok": true,
+            "index": 0,
+            "total": 5,
+            "passed": true
+          },
+          {
+            "id": "qr_chunk_bad_crc",
+            "ok": false,
+            "code": "BAD_CHUNK",
+            "passed": true
+          },
+          {
+            "id": "qr_meta_valid",
+            "ok": true,
+            "passed": true
+          },
+          {
+            "id": "qr_meta_upper_reject",
+            "ok": false,
+            "code": "BAD_INPUT",
+            "passed": true
+          },
+          {
+            "id": "qr_meta_bom_reject",
+            "ok": false,
+            "code": "BAD_INPUT",
+            "passed": true
+          },
+          {
+            "id": "qr_pairing_valid",
+            "ok": true,
+            "passed": true
+          },
+          {
+            "id": "qr_settings_v1_valid",
+            "ok": true,
+            "passed": true
+          },
+          {
+            "id": "qr_settings_v2_valid",
+            "ok": true,
+            "passed": true
+          },
+          {
+            "id": "qr_settings_v2_auth_at",
+            "ok": false,
+            "code": "INVALID_SETTINGS_EXCHANGE",
+            "passed": true
+          }
+        ]
+      },
+      "imageDecoderAndParserSeparation": [
+        {
+          "id": "clean",
+          "decoderDecoded": true,
+          "decoderExactMatch": true,
+          "decoderError": null,
+          "parserVerdict": "ACCEPTED_EXACT",
+          "failClosedSafe": true
+        },
+        {
+          "id": "rotated_90",
+          "decoderDecoded": true,
+          "decoderExactMatch": true,
+          "decoderError": null,
+          "parserVerdict": "ACCEPTED_EXACT",
+          "failClosedSafe": true
+        },
+        {
+          "id": "rotated_180",
+          "decoderDecoded": true,
+          "decoderExactMatch": true,
+          "decoderError": null,
+          "parserVerdict": "ACCEPTED_EXACT",
+          "failClosedSafe": true
+        },
+        {
+          "id": "rotated_270",
+          "decoderDecoded": true,
+          "decoderExactMatch": true,
+          "decoderError": null,
+          "parserVerdict": "ACCEPTED_EXACT",
+          "failClosedSafe": true
+        },
+        {
+          "id": "rotated_5deg",
+          "decoderDecoded": true,
+          "decoderExactMatch": true,
+          "decoderError": null,
+          "parserVerdict": "ACCEPTED_EXACT",
+          "failClosedSafe": true
+        },
+        {
+          "id": "rotated_15deg",
+          "decoderDecoded": true,
+          "decoderExactMatch": true,
+          "decoderError": null,
+          "parserVerdict": "ACCEPTED_EXACT",
+          "failClosedSafe": true
+        },
+        {
+          "id": "reduced_contrast_medium",
+          "decoderDecoded": true,
+          "decoderExactMatch": true,
+          "decoderError": null,
+          "parserVerdict": "ACCEPTED_EXACT",
+          "failClosedSafe": true
+        },
+        {
+          "id": "reduced_contrast_severe",
+          "decoderDecoded": false,
+          "decoderExactMatch": false,
+          "decoderError": null,
+          "parserVerdict": "SKIPPED_NO_DECODE",
+          "failClosedSafe": true
+        },
+        {
+          "id": "partial_obstruction_10pct_ecc_m",
+          "decoderDecoded": true,
+          "decoderExactMatch": true,
+          "decoderError": null,
+          "parserVerdict": "ACCEPTED_EXACT",
+          "failClosedSafe": true
+        },
+        {
+          "id": "heavy_obstruction_45pct_wipe",
+          "decoderDecoded": false,
+          "decoderExactMatch": false,
+          "decoderError": null,
+          "parserVerdict": "SKIPPED_NO_DECODE",
+          "failClosedSafe": true
+        }
+      ],
+      "multipartImageWorkflow": {
+        "chunksEncoded": 5,
+        "chunksDecoded": 5,
+        "interruptedResetWorked": true,
+        "invalidFrameCode": "BAD_CHUNK",
+        "mixedSessionCode": "SESSION_MISMATCH",
+        "duplicateAndOutOfOrderComplete": true,
+        "reassembledMatchesExact": true
+      }
+    },
+    {
+      "engine": "firefox",
+      "status": "PASS",
+      "privacy": {
+        "externalRequests": [],
+        "pageErrors": []
+      },
+      "hadNativeBarcodeDetector": false,
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64; rv:159.0) Gecko/20100101 Firefox/159.0",
+      "parserParity": {
+        "passed": 21,
+        "total": 21,
+        "cases": [
+          {
+            "id": "eip681_valid",
+            "ok": true,
+            "kind": "eip681",
+            "passed": true
+          },
+          {
+            "id": "eip3770_valid",
+            "ok": true,
+            "kind": "eip3770",
+            "passed": true
+          },
+          {
+            "id": "btc_valid",
+            "ok": true,
+            "kind": "bitcoin",
+            "passed": true
+          },
+          {
+            "id": "sol_valid",
+            "ok": true,
+            "kind": "solana-pay",
+            "passed": true
+          },
+          {
+            "id": "tron_valid",
+            "ok": true,
+            "kind": "tron",
+            "passed": true
+          },
+          {
+            "id": "link_valid",
+            "ok": true,
+            "kind": "invoice-link",
+            "passed": true
+          },
+          {
+            "id": "uri_bolt11_conflict",
+            "ok": false,
+            "code": "INVALID_AMOUNT",
+            "passed": true
+          },
+          {
+            "id": "uri_eip681_lead0_exp",
+            "ok": false,
+            "code": "INVALID_AMOUNT",
+            "passed": true
+          },
+          {
+            "id": "uri_unsafe_cf",
+            "ok": false,
+            "code": "UNSAFE_TEXT",
+            "passed": true
+          },
+          {
+            "id": "uri_double_enc",
+            "ok": false,
+            "code": "INVALID_AMOUNT",
+            "passed": true
+          },
+          {
+            "id": "uri_null_byte",
+            "ok": false,
+            "code": "INVALID_ENCODING",
+            "passed": true
+          },
+          {
+            "id": "uri_redirect_creds",
+            "ok": false,
+            "code": "INVALID_LINK",
+            "passed": true
+          },
+          {
+            "id": "qr_chunk_valid",
+            "ok": true,
+            "index": 0,
+            "total": 5,
+            "passed": true
+          },
+          {
+            "id": "qr_chunk_bad_crc",
+            "ok": false,
+            "code": "BAD_CHUNK",
+            "passed": true
+          },
+          {
+            "id": "qr_meta_valid",
+            "ok": true,
+            "passed": true
+          },
+          {
+            "id": "qr_meta_upper_reject",
+            "ok": false,
+            "code": "BAD_INPUT",
+            "passed": true
+          },
+          {
+            "id": "qr_meta_bom_reject",
+            "ok": false,
+            "code": "BAD_INPUT",
+            "passed": true
+          },
+          {
+            "id": "qr_pairing_valid",
+            "ok": true,
+            "passed": true
+          },
+          {
+            "id": "qr_settings_v1_valid",
+            "ok": true,
+            "passed": true
+          },
+          {
+            "id": "qr_settings_v2_valid",
+            "ok": true,
+            "passed": true
+          },
+          {
+            "id": "qr_settings_v2_auth_at",
+            "ok": false,
+            "code": "INVALID_SETTINGS_EXCHANGE",
+            "passed": true
+          }
+        ]
+      },
+      "imageDecoderAndParserSeparation": [
+        {
+          "id": "clean",
+          "decoderDecoded": true,
+          "decoderExactMatch": true,
+          "decoderError": null,
+          "parserVerdict": "ACCEPTED_EXACT",
+          "failClosedSafe": true
+        },
+        {
+          "id": "rotated_90",
+          "decoderDecoded": true,
+          "decoderExactMatch": true,
+          "decoderError": null,
+          "parserVerdict": "ACCEPTED_EXACT",
+          "failClosedSafe": true
+        },
+        {
+          "id": "rotated_180",
+          "decoderDecoded": true,
+          "decoderExactMatch": true,
+          "decoderError": null,
+          "parserVerdict": "ACCEPTED_EXACT",
+          "failClosedSafe": true
+        },
+        {
+          "id": "rotated_270",
+          "decoderDecoded": true,
+          "decoderExactMatch": true,
+          "decoderError": null,
+          "parserVerdict": "ACCEPTED_EXACT",
+          "failClosedSafe": true
+        },
+        {
+          "id": "rotated_5deg",
+          "decoderDecoded": true,
+          "decoderExactMatch": true,
+          "decoderError": null,
+          "parserVerdict": "ACCEPTED_EXACT",
+          "failClosedSafe": true
+        },
+        {
+          "id": "rotated_15deg",
+          "decoderDecoded": true,
+          "decoderExactMatch": true,
+          "decoderError": null,
+          "parserVerdict": "ACCEPTED_EXACT",
+          "failClosedSafe": true
+        },
+        {
+          "id": "reduced_contrast_medium",
+          "decoderDecoded": true,
+          "decoderExactMatch": true,
+          "decoderError": null,
+          "parserVerdict": "ACCEPTED_EXACT",
+          "failClosedSafe": true
+        },
+        {
+          "id": "reduced_contrast_severe",
+          "decoderDecoded": false,
+          "decoderExactMatch": false,
+          "decoderError": null,
+          "parserVerdict": "SKIPPED_NO_DECODE",
+          "failClosedSafe": true
+        },
+        {
+          "id": "partial_obstruction_10pct_ecc_m",
+          "decoderDecoded": true,
+          "decoderExactMatch": true,
+          "decoderError": null,
+          "parserVerdict": "ACCEPTED_EXACT",
+          "failClosedSafe": true
+        },
+        {
+          "id": "heavy_obstruction_45pct_wipe",
+          "decoderDecoded": false,
+          "decoderExactMatch": false,
+          "decoderError": null,
+          "parserVerdict": "SKIPPED_NO_DECODE",
+          "failClosedSafe": true
+        }
+      ],
+      "multipartImageWorkflow": {
+        "chunksEncoded": 5,
+        "chunksDecoded": 5,
+        "interruptedResetWorked": true,
+        "invalidFrameCode": "BAD_CHUNK",
+        "mixedSessionCode": "SESSION_MISMATCH",
+        "duplicateAndOutOfOrderComplete": true,
+        "reassembledMatchesExact": true
+      }
+    },
+    {
+      "engine": "webkit",
+      "status": "PASS",
+      "privacy": {
+        "externalRequests": [],
+        "pageErrors": []
+      },
+      "hadNativeBarcodeDetector": false,
+      "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15",
+      "parserParity": {
+        "passed": 21,
+        "total": 21,
+        "cases": [
+          {
+            "id": "eip681_valid",
+            "ok": true,
+            "kind": "eip681",
+            "passed": true
+          },
+          {
+            "id": "eip3770_valid",
+            "ok": true,
+            "kind": "eip3770",
+            "passed": true
+          },
+          {
+            "id": "btc_valid",
+            "ok": true,
+            "kind": "bitcoin",
+            "passed": true
+          },
+          {
+            "id": "sol_valid",
+            "ok": true,
+            "kind": "solana-pay",
+            "passed": true
+          },
+          {
+            "id": "tron_valid",
+            "ok": true,
+            "kind": "tron",
+            "passed": true
+          },
+          {
+            "id": "link_valid",
+            "ok": true,
+            "kind": "invoice-link",
+            "passed": true
+          },
+          {
+            "id": "uri_bolt11_conflict",
+            "ok": false,
+            "code": "INVALID_AMOUNT",
+            "passed": true
+          },
+          {
+            "id": "uri_eip681_lead0_exp",
+            "ok": false,
+            "code": "INVALID_AMOUNT",
+            "passed": true
+          },
+          {
+            "id": "uri_unsafe_cf",
+            "ok": false,
+            "code": "UNSAFE_TEXT",
+            "passed": true
+          },
+          {
+            "id": "uri_double_enc",
+            "ok": false,
+            "code": "INVALID_AMOUNT",
+            "passed": true
+          },
+          {
+            "id": "uri_null_byte",
+            "ok": false,
+            "code": "INVALID_ENCODING",
+            "passed": true
+          },
+          {
+            "id": "uri_redirect_creds",
+            "ok": false,
+            "code": "INVALID_LINK",
+            "passed": true
+          },
+          {
+            "id": "qr_chunk_valid",
+            "ok": true,
+            "index": 0,
+            "total": 5,
+            "passed": true
+          },
+          {
+            "id": "qr_chunk_bad_crc",
+            "ok": false,
+            "code": "BAD_CHUNK",
+            "passed": true
+          },
+          {
+            "id": "qr_meta_valid",
+            "ok": true,
+            "passed": true
+          },
+          {
+            "id": "qr_meta_upper_reject",
+            "ok": false,
+            "code": "BAD_INPUT",
+            "passed": true
+          },
+          {
+            "id": "qr_meta_bom_reject",
+            "ok": false,
+            "code": "BAD_INPUT",
+            "passed": true
+          },
+          {
+            "id": "qr_pairing_valid",
+            "ok": true,
+            "passed": true
+          },
+          {
+            "id": "qr_settings_v1_valid",
+            "ok": true,
+            "passed": true
+          },
+          {
+            "id": "qr_settings_v2_valid",
+            "ok": true,
+            "passed": true
+          },
+          {
+            "id": "qr_settings_v2_auth_at",
+            "ok": false,
+            "code": "INVALID_SETTINGS_EXCHANGE",
+            "passed": true
+          }
+        ]
+      },
+      "imageDecoderAndParserSeparation": [
+        {
+          "id": "clean",
+          "decoderDecoded": true,
+          "decoderExactMatch": true,
+          "decoderError": null,
+          "parserVerdict": "ACCEPTED_EXACT",
+          "failClosedSafe": true
+        },
+        {
+          "id": "rotated_90",
+          "decoderDecoded": true,
+          "decoderExactMatch": true,
+          "decoderError": null,
+          "parserVerdict": "ACCEPTED_EXACT",
+          "failClosedSafe": true
+        },
+        {
+          "id": "rotated_180",
+          "decoderDecoded": true,
+          "decoderExactMatch": true,
+          "decoderError": null,
+          "parserVerdict": "ACCEPTED_EXACT",
+          "failClosedSafe": true
+        },
+        {
+          "id": "rotated_270",
+          "decoderDecoded": true,
+          "decoderExactMatch": true,
+          "decoderError": null,
+          "parserVerdict": "ACCEPTED_EXACT",
+          "failClosedSafe": true
+        },
+        {
+          "id": "rotated_5deg",
+          "decoderDecoded": true,
+          "decoderExactMatch": true,
+          "decoderError": null,
+          "parserVerdict": "ACCEPTED_EXACT",
+          "failClosedSafe": true
+        },
+        {
+          "id": "rotated_15deg",
+          "decoderDecoded": true,
+          "decoderExactMatch": true,
+          "decoderError": null,
+          "parserVerdict": "ACCEPTED_EXACT",
+          "failClosedSafe": true
+        },
+        {
+          "id": "reduced_contrast_medium",
+          "decoderDecoded": true,
+          "decoderExactMatch": true,
+          "decoderError": null,
+          "parserVerdict": "ACCEPTED_EXACT",
+          "failClosedSafe": true
+        },
+        {
+          "id": "reduced_contrast_severe",
+          "decoderDecoded": false,
+          "decoderExactMatch": false,
+          "decoderError": null,
+          "parserVerdict": "SKIPPED_NO_DECODE",
+          "failClosedSafe": true
+        },
+        {
+          "id": "partial_obstruction_10pct_ecc_m",
+          "decoderDecoded": true,
+          "decoderExactMatch": true,
+          "decoderError": null,
+          "parserVerdict": "ACCEPTED_EXACT",
+          "failClosedSafe": true
+        },
+        {
+          "id": "heavy_obstruction_45pct_wipe",
+          "decoderDecoded": false,
+          "decoderExactMatch": false,
+          "decoderError": null,
+          "parserVerdict": "SKIPPED_NO_DECODE",
+          "failClosedSafe": true
+        }
+      ],
+      "multipartImageWorkflow": {
+        "chunksEncoded": 5,
+        "chunksDecoded": 5,
+        "interruptedResetWorked": true,
+        "invalidFrameCode": "BAD_CHUNK",
+        "mixedSessionCode": "SESSION_MISMATCH",
+        "duplicateAndOutOfOrderComplete": true,
+        "reassembledMatchesExact": true
+      }
+    }
+  ],
+  "unqualifiedEnvironments": [
+    {
+      "environment": "Tor Browser",
+      "status": "UNQUALIFIED",
+      "reason": "Authorized Tor Browser runtime unavailable in offline VM sandbox."
+    },
+    {
+      "environment": "Physical mobile cameras (iOS Safari / Android Chrome)",
+      "status": "UNQUALIFIED",
+      "reason": "Physical device hardware unavailable in sandbox."
+    }
+  ],
+  "existingWebE2e": {
+    "runner": "apps/web/playwright.config.ts (--project=desktop, chromium-1255 virtual camera & QR image)",
+    "stats": {
+      "startTime": "2026-12-08T19:09:36.502Z",
+      "duration": 87205.72,
+      "expected": 6,
+      "skipped": 0,
+      "unexpected": 0,
+      "flaky": 0
+    },
+    "specs": [
+      {
+        "title": "a multi-part invoice QR is assembled from looping parts, previewed locally and opens only the ordinary review",
+        "file": "qr-camera-multipart.spec.ts",
+        "ok": true,
+        "status": "passed",
+        "durationMs": 10704
+      },
+      {
+        "title": "camera starts only on click, decodes the public seller config, previews it untrusted and stops the camera",
+        "file": "qr-camera.spec.ts",
+        "ok": true,
+        "status": "passed",
+        "durationMs": 1718
+      },
+      {
+        "title": "scans the virtual camera with jsQR when the native detector rejects video frames",
+        "file": "qr-camera.spec.ts",
+        "ok": true,
+        "status": "passed",
+        "durationMs": 1432
+      },
+      {
+        "title": "stopping, navigating away and reopening never leaves a live camera track",
+        "file": "qr-camera.spec.ts",
+        "ok": true,
+        "status": "passed",
+        "durationMs": 1746
+      },
+      {
+        "title": "a denied camera falls back to paste with a clear message and no preview",
+        "file": "qr-camera.spec.ts",
+        "ok": true,
+        "status": "passed",
+        "durationMs": 1103
+      },
+      {
+        "title": "reads the QR rendered by Create invoice and rejects damaged images and unsupported QR payloads",
+        "file": "qr-invoice-image.spec.ts",
+        "ok": true,
+        "status": "passed",
+        "durationMs": 3249
+      }
+    ]
+  }
+}
