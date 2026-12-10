@@ -34,6 +34,11 @@ Owned paths: `packages/confidential-amounts/qualification/tfhe-*.mjs`, `packages
 additive item `P13-32` in `packages/confidential-amounts/DEVIATIONS.md`, new `docs/handoffs/P13_TFHE_QA_20261208.md`, this entry.
 Non-overlapping with open PRs `#882` (`IMPLEMENTATION.md`), `#866` (`ADR-P13-01-protocol.md`, `OWNER-DECISIONS.md`), `#869` (`HANDOFF.md`, `THIRD_PARTY.md`, `CLAUDE.md`), `#820` (`ci.yml`), `#843`/`#835`/`#864`, and PR `#380` external integration lease (gen 81). No edits to `packages/confidential-amounts/src/**`, contracts, or app code.
 Acceptance: recover and reconcile historical 2026-12-04 TFHE receipts without fabricating missing data; implement TDD-verified v2 schema, SHA-256 integrity, exact commit/lockfile/dep/WASM provenance binding, atomic checkpointing, lock-guarded resumability without duplicate round counting, bounded sanitized diagnostics, deterministic PRNG/seeds, multi-browser + offline CI runner, and machine/human summaries; execute functional, security, fuzz (100k malformed, 1k receipt corruption, 100 real crypto negatives), browser/runtime QA, and bounded resumable stress tests (50 interrupt/recovery, concurrency 1/2/4/8, 100 real rounds, sustained workload check); pass independent source review and package/CI gates; keep P13 dormant and settlement disabled; hand off verified PR without taking over integration lease or advancing GP sequence.
+# fix(payer-sponsor): reserve worst-case loss atomically, pass validated breaker flag, validate calldata and bound HTTP streams — 2026-12-08
+
+Worker: Antigravity autonomous auditor (`fix/audit-payer-sponsor-budget-breaker-http`, base `c421830afb2082118ca07a249b7d805ab302dc95`).
+Owned paths: `packages/payer-sponsor/src/sponsor/{service,http,workerB.test,audit-regressions.test}.ts` and this entry.
+Acceptance: `typecheck`, `lint`, `build`, `vitest` (thresholds preserved; Anvil e2e skipped), `scan-secrets.sh`, independent `pro` review `APPROVED`.
 
 ---
 

@@ -31,10 +31,13 @@ describe('worker B: sponsor lifecycle', () => {
     let n = 2n;
     let denied = false;
     for (let i = 0; i < 200 && !denied; i++) {
-      await h.svc.submitRelay(CTX, await req(h, n++)).catch(() => undefined);
-      denied = !h.loss.allows(CTX.bucket);
+      const rejected = await h.svc.submitRelay(CTX, await req(h, n++)).then(() => null, (e: unknown) => e as { code: string });
+      denied = !h.loss.allows(CTX.bucket) || rejected?.code === 'BUDGET_EXCEEDED';
     }
     expect(denied).toBe(true);
+    const totalCharged = h.loss.charge(CTX.bucket, 0n);
+    expect(totalCharged).toBeGreaterThan(9n * 10n ** 15n);
+    expect(totalCharged).toBeLessThanOrEqual(10n ** 16n);
   });
 
   it('never runs two sends at once on one chain (shared hot-key nonce)', async () => {
