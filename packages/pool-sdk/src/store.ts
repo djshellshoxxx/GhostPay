@@ -1,6 +1,5 @@
-import { hkdf } from '@noble/hashes/hkdf.js';
 import { scrypt } from '@noble/hashes/scrypt.js';
-import { sha256 } from '@noble/hashes/sha2.js';
+import { b64, unb64, sealPoolEnvelope, openPoolEnvelope } from './poolEnvelope.js';
 import { SecretBox, type RandomSource } from '@ghostpay/secret-box';
 import { getAddress, type Address } from 'viem';
 import { assertPoolChain } from './chain.js';
@@ -47,29 +46,6 @@ export const MAX_SEED_BYTES = 1024;
 const IV_BYTES = 12;
 const SALT_BYTES = 16;
 
-// Standard padded base64, identical to v1 exports, without a Node-only Buffer global.
-// Use a loop rather than a spread so larger note stores do not exceed argument limits.
-const b64 = (u: Uint8Array): string => {
-  let binary = '';
-  for (const byte of u) binary += String.fromCharCode(byte);
-  return btoa(binary);
-};
-const unb64 = (s: string): Uint8Array<ArrayBuffer> => {
-  const binary = atob(s);
-  const out = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i);
-  return out;
-};
-
-async function storeKey(withSeed: WithSeed, usage: KeyUsage[]): Promise<CryptoKey> {
-  const raw = withSeed((seed) => hkdf(sha256, seed, STORE_SALT, new Uint8Array(0), 32));
-  try {
-    return await globalThis.crypto.subtle.importKey('raw', raw, 'AES-GCM', false, usage);
-  } finally {
-    raw.fill(0);
-  }
-}
-
 /**
  * Encrypts note records (AES-256-GCM, key = HKDF of the seed) for storage (SP-SDK-2).
  *
@@ -88,12 +64,7 @@ export async function sealNotes(withSeed: WithSeed, records: readonly NoteRecord
   } catch {
     return fail('INVALID_INPUT', 'invalid note record');
   }
-  const key = await storeKey(withSeed, ['encrypt']);
-  const iv = new Uint8Array(IV_BYTES);
-  rng.getRandomValues(iv);
-  const pt = new TextEncoder().encode(JSON.stringify({ v: 1, records: valid }));
-  const ct = new Uint8Array(await globalThis.crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: AAD }, key, pt));
-  const out = JSON.stringify({ v: 1, iv: b64(iv), ct: b64(ct) });
+  const out = await sealPoolEnvelope(withSeed, STORE_SALT, AAD, { v: 1, records: valid }, rng);
   // Export-only size guard: unreachable while MAX_NOTE_RECORDS maximal records fit within it.
   /* c8 ignore next */
   if (out.length > MAX_NOTE_STORE_CHARS) fail('INVALID_INPUT', 'note store too large');
@@ -108,14 +79,7 @@ export async function sealNotes(withSeed: WithSeed, records: readonly NoteRecord
 export async function openNotes(withSeed: WithSeed, blob: string): Promise<NoteRecord[]> {
   try {
     // No size or count ceiling: earlier v1 exports had none. Work is linear in the caller-held input.
-    if (typeof blob !== 'string') throw new Error('type');
-    const o = JSON.parse(blob) as { v?: unknown; iv?: unknown; ct?: unknown };
-    if (typeof o !== 'object' || o === null || o.v !== 1 || typeof o.iv !== 'string' || typeof o.ct !== 'string') throw new Error('shape');
-    const iv = unb64(o.iv);
-    if (iv.length !== IV_BYTES) throw new Error('iv');
-    const key = await storeKey(withSeed, ['decrypt']);
-    const pt = await globalThis.crypto.subtle.decrypt({ name: 'AES-GCM', iv, additionalData: AAD }, key, unb64(o.ct));
-    const inner = JSON.parse(new TextDecoder().decode(pt)) as { v?: unknown; records?: unknown };
+    const inner = await openPoolEnvelope(withSeed, STORE_SALT, AAD, blob) as { v?: unknown; records?: unknown };
     if (typeof inner !== 'object' || inner === null || inner.v !== 1 || !Array.isArray(inner.records)) throw new Error('shape');
     return (inner.records as unknown[]).map(validateRecord);
   } catch {

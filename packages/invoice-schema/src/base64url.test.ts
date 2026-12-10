@@ -13,6 +13,13 @@ describe('base64url', () => {
       { numRuns: 300 },
     );
   });
+  it.each([12 * 1024, 24 * 1024])('matches Node on offset views around the %i-byte chunk boundary', (boundary) => {
+    const backing = Uint8Array.from({ length: boundary + 8 }, (_, i) => i & 255);
+    for (let length = boundary - 2; length <= boundary + 3; length++) {
+      const view = backing.subarray(3, 3 + length);
+      expect(encodeBase64Url(view)).toBe(Buffer.from(view).toString('base64url'));
+    }
+  });
   it('rejects padding, std alphabet, whitespace, non-ASCII, impossible lengths', () => {
     for (const bad of ['QQ==', 'QQ=', 'a+b/', 'a b', 'ab\n', 'é', 'A', 'AAAAA', '\u0000AAA', 'ab\u{1F600}']) {
       expect(() => decodeBase64Url(bad)).toThrow(Base64UrlError);

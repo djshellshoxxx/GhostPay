@@ -14,6 +14,7 @@ import { createZamaSdkPort } from '../backends/zama-sdk.js';
 import {
   assertDecryptionProof,
   assertInputEvidence,
+  assertKeyPin,
   assertSdkHandle,
   assertUint64,
   CT1_FHE_KEY_PINS,
@@ -48,6 +49,12 @@ export const QUALIFICATION_CAPABILITIES = Object.freeze({
   telemetry: 'off',
 } as const);
 
+const SDK_RETRIES =
+  'Relayer: each POST and each status poll is attempted at most 3 times in total on a network error (2 further ' +
+  'attempts, 1 s apart); HTTP 429 replies and pending jobs are retried after Retry-After, up to 1,440 rounds, until ' +
+  'the request timeout. These cannot be disabled with the pinned SDK. JSON-RPC: no retries (this adapter sets ' +
+  'retryCount 0).';
+
 /**
  * Who receives what during a qualification run (source inspection of `@zama-fhe/sdk` 3.7.1 and `@fhevm/sdk` 0.13.2).
  * Its digest is the consent value {@link QualificationConfig.disclosureDigest} must carry. The digest identifies
@@ -73,18 +80,34 @@ export const QUALIFICATION_DISCLOSURE = Object.freeze({
     }),
     Object.freeze({ who: 'Pinned key hosts', fields: 'IP address and timing of the key and CRS downloads (no cookies, no referrer).' }),
   ]),
-  retries:
-    'Relayer: each POST and each status poll is attempted at most 3 times in total on a network error (2 further ' +
-    'attempts, 1 s apart); HTTP 429 replies and pending jobs are retried after Retry-After, up to 1,440 rounds, until ' +
-    'the request timeout. These cannot be disabled with the pinned SDK. JSON-RPC: no retries (this adapter sets ' +
-    'retryCount 0). Key hosts: one request each, no retries.',
+  retries: SDK_RETRIES + ' Key hosts: one request each, no retries.',
   notProvided:
     'Per-request network isolation (separate Tor circuit per job) is not available and is not applied. The SDK\'s own ' +
     'relayer requests follow redirects and parse responses without a size bound; only the key downloads are bounded.',
 });
 
+const RECOVERY_DISCLOSURE = Object.freeze({
+  version: 1,
+  recipients: Object.freeze([
+    Object.freeze({
+      who: 'Zama relayer (manifest relayer origin)',
+      fields: 'IP address and timing; SDK name/version headers. User decryption: stealth address, handles, contract addresses, signed permit and transport public key. Public decryption: handle. Status polls repeat the job id.',
+    }),
+    QUALIFICATION_DISCLOSURE.recipients[1]!,
+    QUALIFICATION_DISCLOSURE.recipients[2]!,
+  ]),
+  retries: SDK_RETRIES + ' No encryption key or CRS download.',
+  notProvided: 'Per-request transport isolation is unavailable. SDK relayer requests follow redirects and parse responses without a size bound.',
+});
+
+/** Use this same disclosure for display and for the purpose-bound consent digest. */
+export function qualificationDisclosure(purpose?: 'decrypt-only') {
+  return purpose === 'decrypt-only' ? RECOVERY_DISCLOSURE : QUALIFICATION_DISCLOSURE;
+}
+
 /** The endpoints a run contacts. Part of the consent: a changed endpoint changes the digest and needs new consent. */
 export interface QualificationDestinations {
+  readonly purpose?: 'decrypt-only';
   readonly chainId: number;
   readonly rpcUrl: string;
   readonly relayerUrl: string;
@@ -96,12 +119,17 @@ export interface QualificationDestinations {
  * required consent value. Consent given for one RPC, relayer or key host does not carry over to another.
  */
 export function qualificationDisclosureDigest(d: QualificationDestinations): Promise<string> {
-  const destinations = { chainId: d.chainId, rpcUrl: d.rpcUrl, relayerUrl: d.relayerUrl, keyOrigins: [...d.keyOrigins] };
-  return sha256Hex(new TextEncoder().encode(JSON.stringify({ disclosure: QUALIFICATION_DISCLOSURE, destinations })));
+  const destinations = {
+    chainId: d.chainId, rpcUrl: d.rpcUrl, relayerUrl: d.relayerUrl, keyOrigins: [...d.keyOrigins],
+    ...(d.purpose === 'decrypt-only' ? { purpose: d.purpose } : {}),
+  };
+  return sha256Hex(new TextEncoder().encode(JSON.stringify({ disclosure: qualificationDisclosure(d.purpose), destinations })));
 }
 
 /** Configuration of one composition. Snapshotted (deep-copied and frozen) before the first await. */
 export interface QualificationConfig {
+  /** Use the reviewed chain configuration for recovery without downloading the public encryption key or CRS. */
+  readonly purpose?: 'decrypt-only';
   readonly marker: typeof QUALIFICATION_ONLY;
   readonly chainId: number;
   readonly rpcUrl: string;
@@ -120,7 +148,7 @@ export interface QualificationConfig {
 export interface QualificationDeps {
   readonly authority: SessionAuthority;
   readonly fetch: ArtifactFetch;
-  readonly port?: (pins: { fheEncryptionKey: VerifiedFheKey; timeout: number }) => ZamaSdkPort;
+  readonly port?: (pins: { fheEncryptionKey?: VerifiedFheKey; timeout: number }) => ZamaSdkPort;
   readonly clock?: AuthorityClock;
 }
 
@@ -157,6 +185,7 @@ export class GuardedZamaPort implements ZamaSdkPort {
   readonly #requestTimeoutMs: number;
   readonly #signal: AbortSignal | undefined;
   readonly #kind: LeaseKind;
+  readonly #decryptOnly: boolean;
 
   public constructor(o: {
     inner: ZamaSdkPort;
@@ -164,6 +193,7 @@ export class GuardedZamaPort implements ZamaSdkPort {
     chainId: number;
     requestTimeoutMs: number;
     kind: LeaseKind;
+    decryptOnly?: boolean;
     signal?: AbortSignal;
   }) {
     this.#inner = o.inner;
@@ -172,6 +202,7 @@ export class GuardedZamaPort implements ZamaSdkPort {
     this.#requestTimeoutMs = o.requestTimeoutMs;
     this.#signal = o.signal;
     this.#kind = o.kind;
+    this.#decryptOnly = o.decryptOnly === true;
   }
 
   /** Handle layout check (chain, euint64, version) run by `ZamaBackend` before the key is unsealed or a lease taken. */
@@ -192,6 +223,9 @@ export class GuardedZamaPort implements ZamaSdkPort {
       requireInput(stealthKey === undefined || signer === undefined, 'give either a stealth key or a signer, not both');
       // Only an explicit `decrypt` is forwarded; anything else stays an encrypting session (fail closed).
       const purpose = o.purpose === 'decrypt' ? 'decrypt' : undefined;
+      if (this.#decryptOnly && purpose !== 'decrypt') {
+        throw new CtError('CAPABILITY_REFUSED', 'encryption is unavailable in a decrypt-only session');
+      }
       input = { chainId, ...(stealthKey === undefined ? {} : { stealthKey }), ...(purpose === undefined ? {} : { purpose }) };
     } catch (e) {
       if (e instanceof CtError) throw e;
@@ -296,6 +330,7 @@ export class GuardedZamaPort implements ZamaSdkPort {
     const call = <T>(fn: () => Promise<T>): (() => Promise<T>) => () => track((async () => fn())());
     return {
       encrypt: async (p) => {
+        if (this.#decryptOnly) throw new CtError('CAPABILITY_REFUSED', 'encryption is unavailable in a decrypt-only session');
         const r = await guarded(lease, call(() => s.encrypt(p, ro())));
         return assertInputEvidence(r, this.#chainId);
       },
@@ -357,7 +392,7 @@ async function guarded<T>(
 
 /** The composition: a {@link ZamaBackend} (manifest checks) over a {@link GuardedZamaPort} (authority and pins). */
 export interface QualificationComposition {
-  readonly capabilities: typeof QUALIFICATION_CAPABILITIES;
+  readonly capabilities: Omit<typeof QUALIFICATION_CAPABILITIES, 'encrypt'> & { readonly encrypt: 'qualification-only' | 'refused' };
   /** Backend for one operation; `signal` cancels it. Each call to this returns a fresh guarded backend. */
   backend(kind: LeaseKind, signal?: AbortSignal): ZamaBackend;
   /** Always throws `CAPABILITY_REFUSED`: per-job transport isolation is not available with this SDK. */
@@ -367,7 +402,8 @@ export interface QualificationComposition {
 /**
  * Builds the composition. Validates and snapshots `config` before any await, then downloads and verifies the pinned
  * FHE key under a lease (refused with `ARTIFACT_UNPINNED` while no reviewed pin exists). The key bytes are public data;
- * they are kept in memory for this composition only and never persisted.
+ * they are kept in memory for this composition only and never persisted. A decrypt-only composition checks the same
+ * reviewed pins and authority, and opens only decrypt sessions. It fetches neither encryption artifact.
  */
 export async function createQualificationComposition(
   config: QualificationConfig,
@@ -382,6 +418,7 @@ export async function createQualificationComposition(
     requireInput(config.marker === QUALIFICATION_ONLY, 'qualification marker is required');
     cfg = snapshot(config);
     requireInput(cfg.marker === QUALIFICATION_ONLY, 'qualification marker is required'); // the snapshot, not a second read
+    requireInput(cfg.purpose === undefined || cfg.purpose === 'decrypt-only', 'unknown qualification purpose');
     assertCtChain(cfg.chainId, 'ct1-zama');
     requireInput(cfg.chainId !== 31337, 'the local mock chain is not a qualification target');
     manifestForChain(cfg.chainId, cfg.manifest);
@@ -397,7 +434,8 @@ export async function createQualificationComposition(
       chainId: cfg.chainId,
       rpcUrl: cfg.rpcUrl,
       relayerUrl,
-      keyOrigins: pins[cfg.chainId]?.origins ?? [],
+      keyOrigins: cfg.purpose === 'decrypt-only' ? [] : pins[cfg.chainId]?.origins ?? [],
+      ...(cfg.purpose === undefined ? {} : { purpose: cfg.purpose }),
     };
     if (cfg.disclosureDigest !== (await qualificationDisclosureDigest(destinations))) {
       throw new CtError('CAPABILITY_REFUSED', 'the current disclosure was not acknowledged for these destinations');
@@ -407,27 +445,32 @@ export async function createQualificationComposition(
     throw new CtError('INVALID_INPUT', 'qualification config is invalid');
   }
   const authority = deps.authority;
-  const key = await authority.run('artifact', (lease) =>
-    guarded(lease, () => loadVerifiedFheKey(cfg.chainId, { fetch: deps.fetch, signal: lease.signal, pins })),
-  );
-  const pin = pins[cfg.chainId] as FheKeyPin;
+  const pin = pins[cfg.chainId];
+  const decryptOnly = cfg.purpose === 'decrypt-only';
+  const { key, moduleVersions } = await authority.run('artifact', async (lease) => {
+    if (!pin) throw new CtError('ARTIFACT_UNPINNED', 'no reviewed FHE key pin for this chain');
+    // Recovery must enforce the same reviewed-pin prerequisite, even without a download.
+    if (decryptOnly) assertKeyPin(pin, cfg.chainId);
+    const key = decryptOnly ? undefined : await guarded(lease, () => loadVerifiedFheKey(cfg.chainId, { fetch: deps.fetch, signal: lease.signal, pins }));
+    return { key, moduleVersions: { tfhe: pin.tfhe, kms: pin.kms, checkCompatibility: 'throw' as const } };
+  });
+  const relayer = { ...(key === undefined ? {} : { fheEncryptionKey: key }), timeout: cfg.requestTimeoutMs };
   const inner =
-    deps.port?.({ fheEncryptionKey: key, timeout: cfg.requestTimeoutMs }) ??
+    deps.port?.(relayer) ??
     createZamaSdkPort({
       rpcUrls: { [cfg.chainId]: cfg.rpcUrl },
       runtime: cfg.runtime,
       manifest: cfg.manifest,
       relayer: {
-        fheEncryptionKey: key,
-        moduleVersions: { tfhe: pin.tfhe, kms: pin.kms, checkCompatibility: 'throw' },
-        timeout: cfg.requestTimeoutMs,
+        ...relayer,
+        moduleVersions,
       },
     });
   return {
-    capabilities: QUALIFICATION_CAPABILITIES,
+    capabilities: decryptOnly ? Object.freeze({ ...QUALIFICATION_CAPABILITIES, encrypt: 'refused' as const }) : QUALIFICATION_CAPABILITIES,
     backend: (kind, signal) =>
       new ZamaBackend(
-        new GuardedZamaPort({ inner, authority, chainId: cfg.chainId, requestTimeoutMs: cfg.requestTimeoutMs, kind, ...(signal ? { signal } : {}) }),
+        new GuardedZamaPort({ inner, authority, decryptOnly, chainId: cfg.chainId, requestTimeoutMs: cfg.requestTimeoutMs, kind, ...(signal ? { signal } : {}) }),
         cfg.manifest,
       ),
     requestTransportIsolation: () => {

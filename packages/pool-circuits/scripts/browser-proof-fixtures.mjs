@@ -66,7 +66,7 @@ export const REQUIRED_PINS = [
   `${PKG}/SHA256SUMS`, `${PKG}/ceremony/transcript.txt`, `${PKG}/vkeys/commitment.vkey.json`, `${PKG}/vkeys/withdraw32.vkey.json`,
   `${PKG}/verifiers/RagequitVerifier.sol`, `${PKG}/verifiers/WithdrawVerifier.sol`, `${PKG}/verifiers/SELECTORS.txt`, VECTORS,
   `${PKG}/scripts/browser-proof-fixtures.mjs`, `${PKG}/scripts/browser-proof-acceptance.mjs`,
-  `${PKG}/scripts/run-browser-proof-qualification.mjs`, `${PKG}/scripts/browser-chain-qualification.mjs`,
+  `${PKG}/scripts/build-browser-proof-page.mjs`, `${PKG}/scripts/run-browser-proof-qualification.mjs`, `${PKG}/scripts/browser-chain-qualification.mjs`,
   `${PKG}/scripts/browser-proof-page/index.html`, `${PKG}/scripts/browser-proof-page/main.mjs`,
   'packages/pool-relayer/src/e2e.anvil.test.ts',
 ];

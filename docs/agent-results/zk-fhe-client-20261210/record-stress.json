@@ -1,0 +1,45 @@
+[
+  {
+    "kind": "note",
+    "name": "audit.resources.store-10k",
+    "file": "src/future/p13/stress.audit-resources.test.ts",
+    "createMs": 5454,
+    "createBucketsMs": [
+      500,
+      438,
+      420,
+      1062,
+      468,
+      433,
+      402,
+      929,
+      410,
+      394
+    ],
+    "lastToFirstBucketRatio": 0.79,
+    "listMs": 2375,
+    "exportMs": 134,
+    "importMs": 2387,
+    "reconcileMs": 4742,
+    "claim200Ms": 392,
+    "storedMiB": 11.2,
+    "heapBeforeMiB": 24.7,
+    "heapAfterMiB": 113.3
+  },
+  {
+    "kind": "note",
+    "name": "audit.resources.hostile-values",
+    "file": "src/future/p13/stress.audit-resources.test.ts",
+    "listMs": 22,
+    "exportMs": 54
+  },
+  {
+    "kind": "note",
+    "name": "audit.resources.backup-page",
+    "file": "src/future/p13/stress.audit-resources.test.ts",
+    "importMs": 219,
+    "hostileMs": 4,
+    "hostileHeapDeltaMiB": 0.3,
+    "b64": 4
+  }
+]

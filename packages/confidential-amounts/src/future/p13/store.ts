@@ -43,6 +43,8 @@ export interface KvPort {
   get(key: string): Promise<Uint8Array | undefined>;
   /** Replaces the value iff the stored bytes equal `expected` (`undefined` = absent). Returns false otherwise. */
   compareAndSet(key: string, expected: Uint8Array | undefined, next: Uint8Array): Promise<boolean>;
+  /** Optional exact count of all keys, including other namespaces and metadata. Never use a cached estimate. */
+  totalKeys?(): Promise<number>;
   /** Keys starting with `prefix`, any order. */
   keys(prefix: string): Promise<readonly string[]>;
 }
@@ -387,7 +389,11 @@ export class ConfidentialRecordStore {
     // An id this session has already seen is never created again, even if its stored entry has disappeared: the
     // write would commit a revision 1 over a possible effect and then fail the watermark check.
     check(!this.#highWater.has(r.recordId), 'P13_RECORD_CONFLICT', 'record id already exists');
-    check((await this.#ownKeys()).length < this.#maxRecords, 'P13_RECORD_LIMIT', 'record cap reached');
+    // The database-wide count upper-bounds this namespace. Keep the exact check near the limit and for legacy ports.
+    const total = await this.#kv.totalKeys?.();
+    if (total === undefined || !Number.isSafeInteger(total) || total < 0 || total >= this.#maxRecords) {
+      check((await this.#ownKeys()).length < this.#maxRecords, 'P13_RECORD_LIMIT', 'record cap reached');
+    }
     const env = await this.#seal(r);
     guard?.();
     const ok = await this.#kv.compareAndSet(this.#key(r.recordId), undefined, env);
@@ -545,27 +551,31 @@ export class ConfidentialRecordStore {
    * @throws {P13Error} `P13_RECORD_LIMIT` above {@link MAX_BACKUP_RECORDS}: use {@link exportBackupPages}.
    */
   public async exportBackup(): Promise<BackupV1> {
-    const pages = await this.exportBackupPages(MAX_BACKUP_RECORDS);
-    check(pages.length <= 1, 'P13_RECORD_LIMIT', 'too many records for one backup; export pages');
-    return pages[0] ?? { schema: 'ghostpay.confidential-backup/v1', namespace: this.#namespace, records: [] };
+    const [page] = await this.#exportPages(MAX_BACKUP_RECORDS, false);
+    return page;
   }
 
   /** Exports every stored envelope as backups of at most `pageSize` records, each importable on its own. */
   public async exportBackupPages(pageSize: number = MAX_BACKUP_RECORDS): Promise<readonly BackupV1[]> {
     intIn(pageSize, 1, MAX_BACKUP_RECORDS, 'P13_RECORD_LIMIT');
+    return this.#exportPages(pageSize, true);
+  }
+
+  async #exportPages(pageSize: number, allowMorePages: boolean): Promise<[BackupV1, ...BackupV1[]]> {
     const keys = await this.#ownKeys();
-    const pages: BackupV1[] = [];
+    const page = (records: string[]): BackupV1 => ({ schema: 'ghostpay.confidential-backup/v1', namespace: this.#namespace, records });
     let records: string[] = [];
+    const pages: [BackupV1, ...BackupV1[]] = [page(records)];
     for (const key of keys) {
       const env = await this.#kv.get(key);
       if (env === undefined) continue;
-      records.push(encodeBase64Url(env));
       if (records.length === pageSize) {
-        pages.push({ schema: 'ghostpay.confidential-backup/v1', namespace: this.#namespace, records });
+        check(allowMorePages, 'P13_RECORD_LIMIT', 'too many records for one backup; export pages');
         records = [];
+        pages.push(page(records));
       }
+      records.push(encodeBase64Url(env));
     }
-    if (records.length > 0 || pages.length === 0) pages.push({ schema: 'ghostpay.confidential-backup/v1', namespace: this.#namespace, records });
     return pages;
   }
 
@@ -697,6 +707,7 @@ export function createMemoryKv(): KvPort & { readonly raw: Map<string, Uint8Arra
       if (same) raw.set(key, Uint8Array.from(next));
       return Promise.resolve(same);
     },
+    totalKeys: () => Promise.resolve(raw.size),
     keys: (prefix) => Promise.resolve([...raw.keys()].filter((k) => k.startsWith(prefix))),
   };
 }

@@ -14,6 +14,7 @@ import {
   QUALIFICATION_CAPABILITIES,
   QUALIFICATION_DISCLOSURE,
   QUALIFICATION_ONLY,
+  qualificationDisclosure,
   qualificationDisclosureDigest,
   type QualificationConfig,
 } from './composition.js';
@@ -222,6 +223,50 @@ describe('P13-07 qualification composition: construction', () => {
     expect(await code(createQualificationComposition(cfg({ keyPins }), { authority: authority(), fetch: counting, port: make }))).toBe('ARTIFACT_MISMATCH');
     expect(fetched).toBe(0);
     expect(ctl.pins).toHaveLength(0);
+  });
+
+  it('recovers during a key-host outage under decrypt-only consent and refuses every encrypt entry', async () => {
+    const decryptOnly = { ...DEST, purpose: 'decrypt-only' as const, keyOrigins: [] };
+    const disclosure = qualificationDisclosure('decrypt-only');
+    expect(disclosure.recipients.map(r => r.who)).not.toContain('Pinned key hosts');
+    expect(disclosure.retries).toContain('No encryption key or CRS download');
+    const recovery = cfg({ purpose: 'decrypt-only', disclosureDigest: await qualificationDisclosureDigest(decryptOnly) });
+    const p = port();
+    let fetches = 0;
+    const deps = {
+      authority: authority(), port: p.make,
+      fetch: () => {
+        fetches++;
+        return Promise.reject(new Error('key host unavailable'));
+      },
+    };
+    const c = await createQualificationComposition(recovery, deps);
+    expect(c.capabilities.encrypt).toBe('refused');
+    expect(p.ctl.pins).toEqual([{ timeout: 1000 }]);
+    expect(await c.backend('user-decrypt').userDecrypt({ chainId: SEPOLIA, contract: TOKEN, handle: EV.handle, signer: makeSigner() })).toBe(42n);
+    await c.backend('public-decrypt').finalizeUnwrap({ chainId: SEPOLIA, token: TOKEN, requestId: REQ.handle });
+    for (const kind of ['encrypt', 'user-decrypt', 'public-decrypt', 'artifact'] as const) {
+      expect(await code(c.backend(kind).encryptAmount(encryptArgs))).toBe('CAPABILITY_REFUSED');
+    }
+    expect(p.ctl.opens).toBe(2);
+    expect(await code(createQualificationComposition({ ...recovery, disclosureDigest: DIGEST }, deps))).toBe('CAPABILITY_REFUSED');
+    expect(await code(createQualificationComposition(cfg({ disclosureDigest: recovery.disclosureDigest }), deps))).toBe('CAPABILITY_REFUSED');
+    expect(await code(createQualificationComposition({ ...recovery, purpose: 'unknown' as never }, deps))).toBe('INVALID_INPUT');
+    deps.authority.lock();
+    expect(await code(createQualificationComposition(recovery, deps))).toBe('SESSION_LOCKED');
+    expect(await code(createQualificationComposition({ ...recovery, keyPins: {} }, deps))).toBe('SESSION_LOCKED');
+    expect(fetches).toBe(0);
+  });
+
+  it('enforces the recovery capability on the direct guarded SDK session', async () => {
+    const p = port();
+    const guarded = new GuardedZamaPort({ inner: p.make({}), authority: authority(), chainId: SEPOLIA,
+      requestTimeoutMs: 1000, kind: 'user-decrypt', decryptOnly: true });
+    const session = await guarded.open({ chainId: SEPOLIA, purpose: 'decrypt' });
+    try {
+      expect(await code(session.encrypt({ contractAddress: ROUTER, userAddress: PAYER, value: 1000n }))).toBe('CAPABILITY_REFUSED');
+      expect(p.ctl.calls).toHaveLength(0);
+    } finally { session.close(); }
   });
 
   it('passes the verified key and timeout to the port and states its capabilities honestly', async () => {

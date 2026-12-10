@@ -1,17 +1,11 @@
 /**
- * Signed confidential terms: a seller-signed statement of the privacy mode an invoice must be paid in, bound to the
- * invoice by its digest. The invoice format is unchanged (v1/v2 invoices reject unknown keys and a new field would
- * change `invoiceDigest`), so the mode travels in a separate object modelled on `packages/invoice-schema/src/receipts.ts`:
- * a distinct domain string, canonical JSON, `keccak256(domain || canonical)`, secp256k1 ECDSA with deterministic
- * low-s signatures, a compressed signer public key, an exact key allow-list and lowercase-only hex.
+ * Seller-signed privacy terms for ordinary invoices and the dormant confidential invoice envelope.
+ * Sidecars sign the base invoice digest, chain, mode, asset and invoice-signing key. The confidential envelope signs
+ * the full invoice and the sidecar digest, allowing the payer to detect a missing sidecar. Ordinary v1/v2 signatures
+ * preserve the legacy removable-sidecar behavior.
  *
- * Primitives: `@noble/curves` secp256k1 (sign / verify, `prehash: false`, `lowS: true`), `@noble/hashes` keccak_256,
- * and invoice-schema `canonicalize`, `invoiceDigest`, `verifyInvoiceSignature`, `signerPublicKeyHex` (ADR-0004).
- * No custom cryptography.
- *
- * Security notes: a valid signature proves control of the signer key, not seller identity or a payment. Absent terms
- * mean a standard payment, but terms that are present and fail are never read as absent. A payer never settles in a
- * mode other than the bound one ({@link assertSettlementMode}).
+ * Both formats use domains distinct from ordinary invoices, canonical invoice-schema JSON, Keccak-256 and
+ * deterministic low-s secp256k1 ECDSA from noble (ADR-0004). The signature authenticates the embedded key.
  *
  * Snapshot rule: terms are decoded once into a frozen plain copy (`snapshotTerms`). Verification, binding, export and
  * mode resolution read only that copy and return copies of it, never the caller's object, so a hostile object (for
@@ -27,10 +21,13 @@ import {
   signerPublicKeyHex,
   validateInvoice,
   verifyInvoiceSignature,
-  type SignedInvoice,
+  type Invoice,
 } from '@ghostpay/invoice-schema';
-import { check, fail, P13Error } from './errors.js';
-import { exactRecord, intIn, matchString } from './strict.js';
+import { check, fail } from './errors.js';
+import { intIn, matchString } from './strict.js';
+import { ownRecord as exactRecord } from './settlement/own-record.js';
+import { digestOf } from './asset.js';
+import { BACKEND_CHAINS } from '../../manifest.js';
 import { isPrivacyModeId, selectableModes, type PrivacyModeDescriptor, type PrivacyModeId } from './modes.js';
 
 /** Domain separation: distinct from `GhostPay.Invoice.v1\0`, `GhostPay/receipt/v1\n` and the merchant-profile domain. */
@@ -39,6 +36,25 @@ export const CONFIDENTIAL_TERMS_DOMAIN = 'GhostPay/confidential-terms/v1\n';
 export const CONFIDENTIAL_TERMS_SCHEMA = 'ghostpay.confidential-terms/v1';
 /** Largest accepted serialized terms (bytes), as for receipts. */
 export const MAX_TERMS_JSON_BYTES = 65_536;
+
+const CONFIDENTIAL_INVOICE_DOMAIN = 'GhostPay/confidential-invoice/v1\n';
+const CONFIDENTIAL_INVOICE_SCHEMA = 'ghostpay.confidential-invoice/v1';
+const INCOMPATIBLE = 'P13_INVOICE_INCOMPATIBLE';
+const COMMITMENT = /^sha256:[0-9a-f]{64}$/;
+
+/** Standalone confidential request. The sole invoice signature authenticates the envelope in its own domain. */
+export interface SignedConfidentialInvoice {
+  readonly schema: typeof CONFIDENTIAL_INVOICE_SCHEMA;
+  readonly invoice: Invoice;
+  readonly termsDigest: string;
+  readonly signature: string;
+}
+
+/** The two authenticated parts exchanged inside a protected confidential request. */
+export interface ConfidentialRequest {
+  readonly signedInvoice: SignedConfidentialInvoice;
+  readonly terms: ConfidentialTerms;
+}
 
 /** Protocol and pinned manifest the terms refer to (`null` in the terms for the standard mode). */
 export interface TermsAsset {
@@ -213,44 +229,123 @@ export function parseConfidentialTerms(text: string): ConfidentialTerms {
   return verifiedTerms(parsed);
 }
 
-/**
- * Binds verified terms to the invoice they were made for: the invoice signature must verify, the terms signer must be
- * the invoice signer, and the invoice digest and chain must be equal. Returns the bound mode and a frozen copy of the
- * asset, both taken from the verified snapshot of `terms`, never from the caller's object.
- * @throws {P13Error} `P13_TERMS_INVALID` (terms fail), `P13_INVOICE_INCOMPATIBLE` (invoice invalid or its signature
- * fails), `P13_TERMS_MISMATCH` (other signer, invoice or chain).
- */
-export function bindTermsToInvoice(terms: unknown, signedInvoice: SignedInvoice): BoundPrivacyMode {
-  const t = verifiedTerms(terms);
-  let signer: string;
-  let digest: string;
-  let chainId: number;
-  try {
-    const inv = validateInvoice(signedInvoice.invoice);
-    if (!verifyInvoiceSignature({ invoice: inv, signature: signedInvoice.signature })) throw new P13Error('P13_INVOICE_INCOMPATIBLE', 'invoice signature invalid');
-    signer = inv.signer.toLowerCase();
-    digest = `0x${bytesToHex(invoiceDigest(inv))}`;
-    chainId = inv.chainId;
-  } catch {
-    return fail('P13_INVOICE_INCOMPATIBLE', 'invoice does not verify');
-  }
-  check(t.signerPublicKey === signer, 'P13_TERMS_MISMATCH', 'terms are signed by another key');
-  check(t.invoiceDigest === digest, 'P13_TERMS_MISMATCH', 'terms are for another invoice');
-  check(t.chainId === chainId, 'P13_TERMS_MISMATCH', 'terms are for another chain');
-  return Object.freeze({ privacyMode: t.privacyMode, asset: t.asset, signerPublicKey: t.signerPublicKey });
+/** Digest of an already validated envelope payload. The base invoice has no ordinary invoice signature. */
+function envelopeDigest(invoice: Invoice, termsDigest: string): Uint8Array {
+  const canonical = canonicalize({ schema: CONFIDENTIAL_INVOICE_SCHEMA, invoice, termsDigest });
+  return keccak_256(concatBytes(utf8ToBytes(CONFIDENTIAL_INVOICE_DOMAIN), utf8ToBytes(canonical)));
+}
+
+/** P13 accepts both modes only on its local development chain and Sepolia. */
+function checkEnvelopeChain(invoice: Invoice): void {
+  check(BACKEND_CHAINS['ct1-zama'].includes(invoice.chainId), 'P13_NETWORK_REFUSED', 'unsupported confidential invoice network');
 }
 
 /**
- * The privacy mode an invoice requires: `standard` only when no terms exist (`undefined`). Terms that are present are
- * bound or refused; a failure is never read as "no terms", so a broken or foreign terms object cannot downgrade.
- *
- * Limit: absent terms are not authenticated. The signed invoice does not commit to terms existing (its format is
- * unchanged), so removing the terms in transit makes the invoice standard, and nothing here can tell. Only present
- * terms are bound; binding their absence needs a field inside what the seller signs.
- * @throws {P13Error} as {@link bindTermsToInvoice}.
+ * Issues a confidential invoice from an unsigned v1/v2 invoice. The sidecar authenticates the invoice digest, chain,
+ * signer, mode and asset. The envelope authenticates the invoice and SHA-256 of the entire canonical signed sidecar.
+ * Neither signature verifies as an ordinary invoice signature. Issuing another set of terms creates a new envelope.
  */
-export function resolveInvoicePrivacyMode(signedInvoice: SignedInvoice, terms: unknown): PrivacyModeId {
-  if (terms === undefined) return 'standard';
+export function signConfidentialInvoice(
+  invoice: Invoice,
+  mode: Exclude<PrivacyModeId, 'standard'>,
+  asset: TermsAsset,
+  signingKey: Uint8Array,
+): ConfidentialRequest {
+  check(mode === 'confidential-fhe' || mode === 'shielded-zk', INVALID, 'a confidential mode is required');
+  let clean: Invoice;
+  try {
+    clean = validateInvoice(invoice);
+  } catch {
+    return fail(INCOMPATIBLE, 'invoice does not validate');
+  }
+  checkEnvelopeChain(clean);
+  const terms = signConfidentialTerms({
+    invoiceDigest: `0x${bytesToHex(invoiceDigest(clean))}`,
+    chainId: clean.chainId,
+    privacyMode: mode,
+    asset,
+  }, signingKey);
+  check(terms.signerPublicKey === clean.signer, INCOMPATIBLE, 'invoice signer does not match');
+  const termsDigest = digestOf(terms);
+  const signature = bytesToHex(secp256k1.sign(envelopeDigest(clean, termsDigest), signingKey, { lowS: true, prehash: false }));
+  return { signedInvoice: { schema: CONFIDENTIAL_INVOICE_SCHEMA, invoice: clean, termsDigest, signature }, terms };
+}
+
+interface VerifiedInvoice { invoice: Invoice; signature: string; termsDigest: string | undefined }
+
+/** Verify the captured wire shape. Both binding fields must be present together. */
+function verifiedInvoice(value: unknown): VerifiedInvoice {
+  let committed: VerifiedInvoice;
+  try {
+    const raw = exactRecord(value, ['invoice', 'signature'], ['schema', 'termsDigest'], INCOMPATIBLE);
+    const signature = matchString(raw['signature'], SIGNATURE, INCOMPATIBLE);
+    const inv = validateInvoice(raw['invoice']);
+    if (!Object.hasOwn(raw, 'schema') && !Object.hasOwn(raw, 'termsDigest')) {
+      check(verifyInvoiceSignature({ invoice: inv, signature }), INCOMPATIBLE, 'invoice signature invalid');
+      return { invoice: inv, signature, termsDigest: undefined };
+    }
+    check(raw['schema'] === CONFIDENTIAL_INVOICE_SCHEMA, INCOMPATIBLE, 'unknown confidential invoice schema');
+    const termsDigest = matchString(raw['termsDigest'], COMMITMENT, INCOMPATIBLE);
+    const ok = secp256k1.verify(hexToBytes(signature), envelopeDigest(inv, termsDigest), hexToBytes(inv.signer), {
+      lowS: true, prehash: false,
+    });
+    check(ok, INCOMPATIBLE, 'confidential invoice signature invalid');
+    committed = { invoice: inv, signature, termsDigest };
+  } catch {
+    return fail(INCOMPATIBLE, 'invoice does not verify');
+  }
+  checkEnvelopeChain(committed.invoice);
+  return committed;
+}
+
+/**
+ * Accepts legacy and committed invoices. Verifies the sidecar and invoice signatures, their signer, invoice digest
+ * and chain. A confidential envelope additionally requires its exact committed sidecar and a confidential mode.
+ * @throws {P13Error} Invalid invoice, invalid terms or mismatch.
+ */
+function verifiedBinding(terms: unknown, signedInvoice: unknown): { t: ConfidentialTerms; verified: VerifiedInvoice } {
+  const t = verifiedTerms(terms);
+  const verified = verifiedInvoice(signedInvoice);
+  const { invoice: inv, termsDigest } = verified;
+  const signer = inv.signer;
+  const digest = `0x${bytesToHex(invoiceDigest(inv))}`;
+  const chainId = inv.chainId;
+  check(t.signerPublicKey === signer, 'P13_TERMS_MISMATCH', 'terms are signed by another key');
+  check(t.invoiceDigest === digest, 'P13_TERMS_MISMATCH', 'terms are for another invoice');
+  check(t.chainId === chainId, 'P13_TERMS_MISMATCH', 'terms are for another chain');
+  if (termsDigest !== undefined) {
+    check(t.privacyMode !== 'standard' && digestOf(t) === termsDigest, 'P13_TERMS_MISMATCH', 'invoice requires its committed confidential terms');
+  }
+  return { t, verified };
+}
+
+/** The verified mode, asset and seller key for either accepted invoice format. */
+export function bindTermsToInvoice(terms: unknown, signedInvoice: unknown): BoundPrivacyMode {
+  const { t } = verifiedBinding(terms, signedInvoice);
+  return Object.freeze({ privacyMode: t.privacyMode, asset: t.asset, signerPublicKey: t.signerPublicKey });
+}
+
+/** Return only the verified copies of a committed envelope and its exact sidecar, for import or export. */
+export function verifyConfidentialRequest(value: unknown): ConfidentialRequest {
+  const req = exactRecord(value, ['signedInvoice', 'terms'], [], INCOMPATIBLE);
+  const { t, verified } = verifiedBinding(req['terms'], req['signedInvoice']);
+  const { invoice, signature, termsDigest } = verified;
+  check(termsDigest !== undefined, INCOMPATIBLE, 'a committed confidential invoice is required');
+  return { signedInvoice: { schema: CONFIDENTIAL_INVOICE_SCHEMA, invoice, signature, termsDigest }, terms: t };
+}
+
+function modeWithoutTerms(signedInvoice: unknown): PrivacyModeId {
+  const verified = verifiedInvoice(signedInvoice);
+  check(verified.termsDigest === undefined, INVALID, 'the signed invoice requires its terms');
+  return 'standard';
+}
+
+/**
+ * Resolves only authenticated invoices. For legacy v1/v2 signatures, absent terms still mean standard. A confidential
+ * envelope authenticates the existence of its terms, so deleting the sidecar, the commitment or both is refused.
+ */
+export function resolveInvoicePrivacyMode(signedInvoice: unknown, terms: unknown): PrivacyModeId {
+  if (terms === undefined) return modeWithoutTerms(signedInvoice);
   return bindTermsToInvoice(terms, signedInvoice).privacyMode;
 }
 

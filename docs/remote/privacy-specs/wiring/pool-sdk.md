@@ -6,6 +6,8 @@ ceremony** (anyone can forge proofs); see `wiring/pool-circuits.md`.
 
 Contracts of record: `packages/pool-contracts` (pool ABI = spec 6.1), circuits of record: `packages/pool-circuits/INTERFACE.md`.
 
+For browser index allocation, the [browser planner](../../../packages/pool-sdk/BROWSER.md) supersedes the manual `nextIndex` steps in this historical wiring sketch. Both the isolated browser SDK journey and the disposable local-chain signing fixture use this planner.
+
 ## 1. Package roles and dependency rules
 
 | Package | Licence status | Imports | Must not be imported by |

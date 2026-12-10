@@ -1,4 +1,5 @@
 import { createProverWorker, proveInWorker } from '@ghostpay/pool-prover';
+import { createBrowserPoolWallet } from '@ghostpay/pool-sdk/browser';
 // Test fixture only. The runner passes synthetic inputs; do not log witness or proof material.
 window.qualifyProof = request => proveInWorker(request, { timeoutMs: 180_000 });
 
@@ -140,10 +141,10 @@ function sdkOriginal(access, synced) {
 }
 window.runSdkJourneyProof = async artifacts => {
   sdkCheck(typeof globalThis.Buffer === 'undefined', 'unexpected Node global');
-  const box = createPoolSeed();
+  const { seed: box, planner } = await createBrowserPoolWallet({ wallet: sdkDepositor, chainId: recoveryChain, pool: recoveryPool, signal: new AbortController().signal });
   const access = fn => box.use(fn);
   try {
-    const deposit = planDeposit(access, recoveryChain, recoveryPool, 0, 55n);
+    const deposit = await planner.planDeposit(55n);
     sdkCheck(deposit.index === 0 && /^0x[0-9a-f]+$/i.test(deposit.data), 'deposit plan');
     const events = sdkDepositEvents(deposit.precommitment);
     const root = sdkDepositRoot(events);
@@ -161,7 +162,7 @@ window.runSdkJourneyProof = async artifacts => {
     try {
       await sdkReject(() => prepareWithdrawal({ ...args, withSeed: fn => other.use(fn) }), 'INVALID_INPUT', 'note does not match recovery seed and index');
     } finally { other.dispose(); }
-    const prepared = prepareWithdrawal(args);
+    const prepared = await planner.prepareWithdrawal(args, nextIndex);
     sdkCheck(prepared.changeNote.index === 1 && prepared.changeNote.value === 34n && prepared.changeNote.label === 9n, 'change plan');
     const expected = prepared.expectedSignals.map(String);
     sdkCheck(expected[0] === noteCommitment(prepared.changeNote).toString() && expected[1] === nullifierHash(note.nullifier).toString() && expected[2] === '21' && expected[3] === root.toString() && expected[8] === prepared.context.toString(), 'prepared public statement');
@@ -228,33 +229,53 @@ function chainMirror(pool, events, head, root) {
   sdkCheck(mirror.tree.root() === root, 'local chain event root');
   return mirror;
 }
-function chainSign(account, to, data, nonce, gasPrice) {
-  sdkCheck(Number.isSafeInteger(nonce) && nonce >= 0 && typeof gasPrice === 'bigint' && gasPrice > 0n, 'local transaction parameters');
-  return account.signTransaction({ type: 'legacy', chainId: 31337, to, data, nonce, gasPrice, gas: 3_000_000n, value: 0n });
+function closeChainSession(s) {
+  s.controller.abort();
+  s.box?.dispose();
+  if (chainSession === s) chainSession = undefined;
 }
-window.startChainQualification = ({ chainId, pool, token }) => {
+window.addEventListener('pagehide', () => { if (chainSession) closeChainSession(chainSession); });
+async function chainSign(s, to, data, nonce, gasPrice) {
+  s.controller.signal.throwIfAborted();
+  sdkCheck(Number.isSafeInteger(nonce) && nonce >= 0 && typeof gasPrice === 'bigint' && gasPrice > 0n, 'local transaction parameters');
+  const signed = await s.account.signTransaction({ type: 'legacy', chainId: 31337, to, data, nonce, gasPrice, gas: 3_000_000n, value: 0n });
+  s.controller.signal.throwIfAborted();
+  return signed;
+}
+window.startChainQualification = async ({ chainId, pool, token }) => {
   sdkCheck(!chainSession && chainId === 31337, 'local chain only');
   const account = privateKeyToAccount(generatePrivateKey());
   pool = getAddress(pool);
   token = getAddress(token);
   sdkCheck(pool !== token && pool !== account.address && token !== account.address, 'local fixture addresses');
-  chainSession = { account, pool, token, box: createPoolSeed(), funded: false };
-  return account.address;
+  const s = { account, pool, token, controller: new AbortController(), stage: 'opening' };
+  chainSession = s;
+  try {
+    const { seed, planner } = await createBrowserPoolWallet({ wallet: account.address, chainId, pool, signal: s.controller.signal });
+    s.box = seed; s.planner = planner;
+    s.controller.signal.throwIfAborted();
+    s.stage = 'ready';
+    return account.address;
+  } catch (error) { closeChainSession(s); throw error; }
 };
 window.signChainDeposit = async ({ nonce, gasPrice }) => {
   const s = chainSession;
-  sdkCheck(s && !s.funded, 'deposit signing state');
-  const access = fn => s.box.use(fn);
-  const deposit = planDeposit(access, 31337, s.pool, 0, 55n);
-  const approve = encodeFunctionData({ abi: erc20Abi, functionName: 'approve', args: [s.pool, 55n] });
-  const approval = await chainSign(s.account, s.token, approve, nonce, gasPrice);
-  const signed = await chainSign(s.account, s.pool, deposit.data, nonce + 1, gasPrice);
-  s.funded = true;
-  return { approval, signed, precommitment: deposit.precommitment };
+  sdkCheck(s?.stage === 'ready', 'deposit signing state');
+  s.stage = 'deposit';
+  try {
+    const deposit = await s.planner.planDeposit(55n);
+    const approve = encodeFunctionData({ abi: erc20Abi, functionName: 'approve', args: [s.pool, 55n] });
+    const approval = await chainSign(s, s.token, approve, nonce, gasPrice);
+    const signed = await chainSign(s, s.pool, deposit.data, nonce + 1, gasPrice);
+    s.controller.signal.throwIfAborted();
+    s.stage = 'funded';
+    return { approval, signed, precommitment: deposit.precommitment };
+  } catch (error) { closeChainSession(s); throw error; }
 };
 window.signChainWithdrawal = async ({ events, head, root, scope, deadline, nonce, gasPrice, artifacts }) => {
   const s = chainSession;
-  sdkCheck(s?.funded, 'withdrawal signing state');
+  sdkCheck(s?.stage === 'funded', 'withdrawal signing state');
+  s.stage = 'withdrawal';
   const access = fn => s.box.use(fn);
   try {
     const mirror = chainMirror(s.pool, events, head, root);
@@ -263,18 +284,19 @@ window.signChainWithdrawal = async ({ events, head, root, scope, deadline, nonce
     sdkCheck(recovered.notes.length === 1 && recovered.nextIndex === 1 && note.index === 0 &&
       note.value === 55n && note.spent === false && mirror.deposits.length === 1 &&
       mirror.deposits[0].depositor === s.account.address, 'local chain deposit recovery');
-    const prepared = prepareWithdrawal({ option: 'SP-EXIT', withSeed: access, synced: mirror, note,
+    const prepared = await s.planner.prepareWithdrawal({ option: 'SP-EXIT', synced: mirror, note,
       scope, withdrawnValue: 21n, recipient: chainRecipient, submitter: { kind: 'self', submitter: s.account.address },
-      asp: { kind: 'none' }, deadline, newIndex: recovered.nextIndex, crowdConfirmed: true });
+      asp: { kind: 'none' }, deadline, crowdConfirmed: true }, recovered.nextIndex);
     const expected = prepared.expectedSignals.map(String);
-    const proof = await proveInWorker({ kind: 'withdraw', chainId: 31337, inputs: prepared.inputs, expectedSignals: expected, artifacts }, { timeoutMs: 180_000 });
+    const proof = await proveInWorker({ kind: 'withdraw', chainId: 31337, inputs: prepared.inputs, expectedSignals: expected, artifacts }, { timeoutMs: 180_000, signal: s.controller.signal });
     const calldata = toCalldataProof(proof.proof, proof.publicSignals, 9);
     assertSignals(prepared.expectedSignals, calldata);
-    const signed = await chainSign(s.account, s.pool, encodeWithdrawCall(prepared.withdrawal, calldata), nonce, gasPrice);
+    const signed = await chainSign(s, s.pool, encodeWithdrawCall(prepared.withdrawal, calldata), nonce, gasPrice);
     const seed = await exportSeedEncrypted(access, chainPassphrase);
+    s.controller.signal.throwIfAborted();
     localStorage.setItem('local-chain-recovery-canary', 'source');
     return { signed, seed, expected, proof };
-  } finally { s.box.dispose(); chainSession = undefined; }
+  } finally { closeChainSession(s); }
 };
 window.restoreChainQualification = async ({ pool, events, head, root, seed }) => {
   sdkCheck(localStorage.getItem('local-chain-recovery-canary') === null && !chainSession && typeof globalThis.Buffer === 'undefined', 'local chain fresh restore context');

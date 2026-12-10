@@ -1,10 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { toResult, toResultAsync } from './errors.js';
 import { assetDigest } from './asset.js';
 import { createAesGcmSealer, generateRecordKey } from './cipher.js';
 import { CTM_ASSET, NOW, seededBytes } from './fixtures.testutil.js';
 import { amountsFromGross, decodeRecord, encodeRecord, summarize, type ConfidentialRecordV1 } from './record.js';
-import { ConfidentialRecordStore, createMemoryKv, type BackupV1 } from './store.js';
+import { ConfidentialRecordStore, MAX_BACKUP_RECORDS, createMemoryKv, type BackupV1 } from './store.js';
 
 const GROSS = 15_000_037n; // fee 37500, net 14962537: distinctive digits for leak scans
 const NS = 'p13:profile-1:eip155-31337';
@@ -321,6 +321,29 @@ describe('reload and interrupted operations', () => {
 });
 
 describe('backup export and recovery', () => {
+  it('stops before encoding the first excess envelope and skips keys that disappeared after enumeration', async () => {
+    const { kv, sealer } = await setup();
+    const keys = Array.from({ length: MAX_BACKUP_RECORDS + 4 }, (_, i) => `${NS}/${i.toString(16).padStart(32, '0')}`);
+    const envelopes = new Map(keys.map((key, i) => [key, Uint8Array.of(i & 255)]));
+    envelopes.delete(keys[0]!);
+    const firstExcess = envelopes.get(keys[MAX_BACKUP_RECORDS + 1]!)!;
+    const readLength = vi.fn(() => 1);
+    Object.defineProperty(firstExcess, 'length', { get: readLength });
+    const get = vi.fn((key: string) => Promise.resolve(envelopes.get(key)));
+    const store = new ConfidentialRecordStore({ ...kv, keys: () => Promise.resolve(keys), get }, sealer, NS);
+
+    expect(await codeOfAsync(() => store.exportBackup())).toBe('P13_RECORD_LIMIT');
+    expect(get.mock.calls.map(([key]) => key)).toEqual(keys.slice(0, MAX_BACKUP_RECORDS + 2));
+    expect(readLength).not.toHaveBeenCalled();
+
+    const pages = await store.exportBackupPages();
+    const expected = keys.slice(1).map((_, i) => Buffer.from([(i + 1) & 255]).toString('base64url'));
+    expect(pages.map((page) => page.records)).toEqual([expected.slice(0, MAX_BACKUP_RECORDS), expected.slice(MAX_BACKUP_RECORDS)]);
+
+    for (const key of keys.slice(MAX_BACKUP_RECORDS + 1)) envelopes.delete(key);
+    expect(await store.exportBackup()).toEqual(pages[0]);
+  });
+
   it('exports ciphertext only and restores into a fresh store with the same key', async () => {
     const { key, store } = await setup();
     await store.create(record());
@@ -388,5 +411,27 @@ describe('backup export and recovery', () => {
     kv.raw.set(`${NS}/${record().recordId}`, Uint8Array.from([9, 9, 9]));
     expect((await store.importBackup(backup)).conflicts).toBe(1);
     expect(kv.raw.get(`${NS}/${record().recordId}`)).toEqual(Uint8Array.from([9, 9, 9]));
+  });
+});
+
+describe('record cap with a database-wide count', () => {
+  it('avoids reading every key on ordinary inserts and checks the exact namespace at the boundary', async () => {
+    const { kv, sealer } = await setup();
+    const keys = vi.fn((prefix: string) => kv.keys(prefix));
+    const store = new ConfidentialRecordStore({ ...kv, keys, totalKeys: () => Promise.resolve(kv.raw.size) }, sealer, NS, { maxRecords: 2 });
+    await store.create(record());
+    expect(keys).not.toHaveBeenCalled();
+    kv.raw.set('other-namespace/metadata', new Uint8Array(1));
+    await store.create(record({ recordId: '1'.repeat(32) }));
+    expect(keys).toHaveBeenCalledOnce();
+    expect(await codeOfAsync(() => store.create(record({ recordId: '2'.repeat(32) })))).toBe('P13_RECORD_LIMIT');
+    expect(keys).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([NaN, -1, 0.5])('falls back to the exact cap when the count is malformed (%s)', async (count) => {
+    const { kv, sealer } = await setup();
+    const store = new ConfidentialRecordStore({ ...kv, totalKeys: () => Promise.resolve(count) }, sealer, NS, { maxRecords: 1 });
+    await store.create(record());
+    expect(await codeOfAsync(() => store.create(record({ recordId: '3'.repeat(32) })))).toBe('P13_RECORD_LIMIT');
   });
 });

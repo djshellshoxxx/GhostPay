@@ -355,8 +355,8 @@ describe('confidential terms: invoice binding', () => {
     const badSig = { ...s, signature: s.signature.replace(/^./, (c) => (c === '0' ? '1' : '0')) };
     expect(code(() => bindTermsToInvoice(t, badSig))).toBe('P13_INVOICE_INCOMPATIBLE');
     expect(code(() => bindTermsToInvoice(t, { invoice: { ...s.invoice, nonce: 'x' }, signature: s.signature }))).toBe('P13_INVOICE_INCOMPATIBLE');
-    expect(code(() => bindTermsToInvoice(t, null as never))).toBe('P13_INVOICE_INCOMPATIBLE');
-    expect(code(() => bindTermsToInvoice(t, {} as never))).toBe('P13_INVOICE_INCOMPATIBLE');
+    expect(code(() => bindTermsToInvoice(t, null))).toBe('P13_INVOICE_INCOMPATIBLE');
+    expect(code(() => bindTermsToInvoice(t, {}))).toBe('P13_INVOICE_INCOMPATIBLE');
     // Terms signed by a key that is not the invoice signer, on an invoice that names that other key.
     const otherSeller = signInvoice(sampleInvoice({ signer: OTHER_PUB }, 7), OTHER);
     const byFirst = sign('standard', otherSeller, SELLER);

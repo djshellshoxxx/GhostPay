@@ -8,7 +8,7 @@ is not the pool option chunk.
 - `verify(kind, vkey, proof, publicSignals)`: false on any problem (fail closed); used by the relayer as a cheap pre-check.
 - `loadArtifacts`: loads wasm and zkey (https, loopback http, `file:`, absolute path; HTTP redirects are refused), requires the loader to return a `Uint8Array`, checks SHA-256 against the supplied hashes and requires a ceremony label `INSECURE-LOCAL` or `TESTNET-CEREMONY` (SP-CIR-7). No hash, no proof.
 - `proveInWorker(request, { signal?, timeoutMs?, workerFactory? })`: dedicated browser Worker with cancellation, a deadline, checked replies and cleanup on every terminal path.
-- `createBrowserArtifactLoader(baseUrl, fetchFn?)`: same-origin HTTPS or loopback HTTP artifact reads, without cookies, referrers or redirects. Relative URLs resolve against `baseUrl`.
+- `createBrowserArtifactLoader(baseUrl, fetchFn?)`: same-origin HTTPS or loopback HTTP artifact reads, without cookies, referrers or redirects. Each decoded network artifact is limited to 64 MiB before the prover checks its digest. Relative URLs resolve against `baseUrl`.
 - `handleWorkerRequest` + `src/worker.ts`: browser Worker protocol (`{ id, req }` in, `{ id, ok, result | code }` out). The browser entry uses the browser loader; direct Node callers retain filesystem loading through `prove`.
 - `readProveResult`: checks and copies proof/public-signal shapes and optional expected signals; this is not cryptographic proof verification.
 - `terminateProver()`: stops ffjavascript threads so a Node process can exit.

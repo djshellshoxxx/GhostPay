@@ -36,3 +36,12 @@ npm run typecheck && npm run lint && npm test   # from this directory; vitest wi
 ```
 
 Deviations and open items: [`DEVIATIONS.md`](./DEVIATIONS.md). Integration steps: [`docs/remote/privacy-specs/wiring/confidential-tokens.md`](../../docs/remote/privacy-specs/wiring/confidential-tokens.md).
+
+
+### Decryption during an encryption key-host outage
+
+In the internal qualification composition, set `purpose` to `decrypt-only` and obtain consent using
+`qualificationDisclosureDigest` with that purpose, the approved RPC and relayer, and an empty
+`keyOrigins` list. Recovery still requires the reviewed chain and key-pin configuration and an unlocked session.
+The composition skips the encryption public key and CRS downloads and refuses encryption. User and public
+decryption still depend on the disclosed RPC, relayer and KMS.

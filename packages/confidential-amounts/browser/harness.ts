@@ -69,6 +69,9 @@ function idbKv(db: IDBDatabase): KvPort {
       await done(tx);
       return same;
     },
+    totalKeys() {
+      return req(db.transaction('kv', 'readonly').objectStore('kv').count());
+    },
     async keys(prefix) {
       const tx = db.transaction('kv', 'readonly');
       const all = (await req(tx.objectStore('kv').getAllKeys())) as string[];

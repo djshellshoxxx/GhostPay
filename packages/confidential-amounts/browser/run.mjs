@@ -4,13 +4,13 @@
 // storage, wrong-key refusal, backup restore and zero third-party egress. Local only; no network beyond loopback.
 // Usage: npm run test:browser -w @ghostpay/confidential-amounts   (GHOSTPAY_CHROMIUM=/path/to/chrome to override)
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
-import { build } from 'vite';
 
 /** Stress size: P13_BROWSER_STRESS, when set, must be a positive decimal integer; anything else is refused before any work. */
 function stressSize(raw) {
@@ -26,7 +26,8 @@ function stressSize(raw) {
 const STRESS_N = stressSize(process.env.P13_BROWSER_STRESS);
 
 const here = dirname(fileURLToPath(import.meta.url));
-const out = mkdtempSync(join(tmpdir(), 'p13-browser-'));
+const tempDir = mkdtempSync(join(tmpdir(), 'p13-browser-'));
+const out = join(tempDir, 'bundle');
 const CSP = "default-src 'self'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'";
 
 const candidates = [process.env.GHOSTPAY_CHROMIUM, '/opt/pw-browsers/chromium-1194/chrome-linux/chrome', '/opt/pw-browsers/chromium'];
@@ -35,18 +36,8 @@ const executablePath = candidates.find((p) => typeof p === 'string' && existsSyn
 let server;
 let browser;
 try {
-  await build({
-    configFile: false,
-    root: here,
-    logLevel: 'warn',
-    build: {
-      outDir: out,
-      emptyOutDir: true,
-      minify: false,
-      target: 'es2022',
-      lib: { entry: join(here, 'harness.ts'), formats: ['es'], fileName: () => 'harness.js' },
-    },
-  });
+  // Release the bundler's native and JS heaps before Chromium starts its IndexedDB stress run.
+  execFileSync(process.execPath, [join(here, 'build-harness.mjs'), out], { stdio: 'inherit' });
   const files = {
     '/': ['text/html', '<!doctype html><meta charset="utf-8"><title>P13</title><script type="module" src="/harness.js"></script>'],
     '/harness.js': ['text/javascript', readFileSync(join(out, 'harness.js'), 'utf8')],
@@ -147,5 +138,5 @@ try {
 } finally {
   await browser?.close();
   server?.close();
-  rmSync(out, { recursive: true, force: true });
+  rmSync(tempDir, { recursive: true, force: true });
 }

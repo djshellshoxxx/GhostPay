@@ -19,35 +19,19 @@ verifyContentPins(root);
 const source = execFileSync('git', ['-C', root, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
 const fixtures = loadBrowserProofFixtures(root, source);
 assert.deepEqual(fixtures.map(f => f.kind), ['commitment', 'withdraw']);
-const { build } = await import('vite');
 const { chromium, firefox, webkit } = await import('@playwright/test');
 const browserType = { chromium, firefox, webkit }[browserName];
 const { terminateProver } = await import('@ghostpay/pool-prover');
-const out = mkdtempSync(join(tmpdir(), 'ghostpay-local-proofs-'));
+const tempDir = mkdtempSync(join(tmpdir(), 'ghostpay-local-proofs-'));
+const out = join(tempDir, 'bundle');
 let server;
 let browser;
 const provingMarker = 'qualification: real fullProve invoked';
-let instrumented = 0;
-// Only instrument the disposable worker bundle; no source/package or release build changes.
-// Signal after invoking the real engine, not at fetch, worker creation or an arbitrary delay.
-const provingMarkerPlugin = () => ({
-  name: 'local-proof-entry-marker',
-  enforce: 'pre',
-  transform(code, id) {
-    if (!id.replaceAll('\\', '/').endsWith('/pool-prover/dist/prover.js')) return;
-    const start = 'return groth16.fullProve(';
-    const end = 'undefined, undefined, singleThread === true ? { singleThread: true } : undefined);';
-    assert.equal(code.split(start).length, 2, 'Expected exact fullProve entry');
-    assert.equal(code.split(end).length, 2, 'Expected exact fullProve options');
-    instrumented++;
-    return code.replace(start, 'const pending = groth16.fullProve(')
-      .replace(end, end + '\nconsole.info(' + JSON.stringify(provingMarker) + ');\nreturn pending;');
-  }
-});
 try {
-  await build({ configFile: false, root: fileURLToPath(new URL('./browser-proof-page/', import.meta.url)),
-    publicDir: false, base: './', build: { outDir: out, emptyOutDir: true, target: 'es2022', sourcemap: false }, worker: { format: 'es', plugins: () => [provingMarkerPlugin()] } });
-  assert.equal(instrumented, 1, 'Expected one instrumented dedicated worker module');
+  // Release Vite's native and JavaScript heaps before starting a browser or its proof workers.
+  execFileSync(process.execPath, [
+    fileURLToPath(new URL('./build-browser-proof-page.mjs', import.meta.url)), out,
+  ], { stdio: 'inherit' });
   const files = new Map();
   function collect(dir, prefix = '') {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -371,7 +355,7 @@ try {
     try { if (browser) await browser.close(); }
     finally {
       try { if (server?.listening) { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); } }
-      finally { rmSync(out, { recursive: true, force: true }); }
+      finally { rmSync(tempDir, { recursive: true, force: true }); }
     }
   }
 }

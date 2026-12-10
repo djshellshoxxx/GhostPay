@@ -42,6 +42,7 @@ const SRC = {
   calldata: 'src/calldata.ts',
   sdk: 'src/backends/zama-sdk.ts',
   terms: 'src/future/p13/terms.ts',
+  confidentialFile: 'src/future/p13/confidentialInvoiceFile.ts',
   modes: 'src/future/p13/modes.ts',
   copy: 'src/copy.ts',
   store: 'src/future/p13/store.ts',
@@ -56,7 +57,7 @@ const T_ART = ['src/backends/zama-evidence.test.ts', 'src/backends/zama-artifact
 const T_ZAMA = ['src/backends/zama-evidence.test.ts', 'src/zama.test.ts', 'src/zama.manifest.test.ts', Q_CT1];
 const T_CALL = ['src/calldata.test.ts', 'src/zama.test.ts', 'src/cleartext.test.ts', Q_CT1];
 const T_SDK = ['src/backends/zama-sdk.pins.test.ts', 'src/zama.manifest.test.ts', 'src/backends/zama-sdk.security-acceptance.test.ts', Q_SDK];
-const T_TERMS = ['src/future/p13/terms.test.ts', Q_TERMS];
+const T_TERMS = ['src/future/p13/terms.test.ts', 'src/future/p13/confidentialInvoice.test.ts', 'src/future/p13/confidentialInvoiceFile.test.ts', Q_TERMS];
 const T_MODES = ['src/future/p13/modes.test.ts', 'src/future/p13/terms.test.ts', Q_TERMS];
 const T_COPY = ['src/misc.test.ts', 'src/future/p13/modes.test.ts'];
 const T_STORE = ['src/future/p13/settlement-claims.test.ts', 'src/future/p13/store.test.ts', Q_CLAIMS];
@@ -279,15 +280,15 @@ eq('T06-verify-extra-keys', TM, T_TERMS, "exactRecord(value, [...PAYLOAD_KEYS, '
 m('T07-verify-result', TM, T_TERMS, 'const ok = secp256k1.verify(hexToBytes(signature), confidentialTermsDigest(payload)', 'const ok = !secp256k1.verify(hexToBytes(signature), confidentialTermsDigest(payload)', 'snapshot: signature verdict inverted');
 m('T08-verify-const-true', TM, T_TERMS, "    const ok = secp256k1.verify(hexToBytes(signature), confidentialTermsDigest(payload), hexToBytes(payload.signerPublicKey), {\n      prehash: false,\n      lowS: true,\n    });", '    const ok = true;', 'snapshot: signature always accepted after shape checks');
 m('T09-domain', TM, T_TERMS, "export const CONFIDENTIAL_TERMS_DOMAIN = 'GhostPay/confidential-terms/v1\\n';", "export const CONFIDENTIAL_TERMS_DOMAIN = '';", 'domain separator removed');
-m('T10-bind-verify', TM, T_TERMS, '  const t = verifiedTerms(terms);\n  let signer: string;', '  const t = terms as ConfidentialTerms;\n  let signer: string;', 'bind: terms signature not verified (caller object used)');
-m('T11-bind-invsig', TM, T_TERMS, "if (!verifyInvoiceSignature({ invoice: inv, signature: signedInvoice.signature })) throw new P13Error('P13_INVOICE_INCOMPATIBLE', 'invoice signature invalid');", '', 'bind: invoice signature not verified');
+m('T10-bind-verify', TM, T_TERMS, '  const t = verifiedTerms(terms);\n  const verified = verifiedInvoice(signedInvoice);', '  const t = terms as ConfidentialTerms;\n  const verified = verifiedInvoice(signedInvoice);', 'bind: terms signature not verified (caller object used)');
+m('T11-bind-invsig', TM, T_TERMS, "check(verifyInvoiceSignature({ invoice: inv, signature }), INCOMPATIBLE, 'invoice signature invalid');", '', 'bind: invoice signature not verified');
 m('T12-bind-signer', TM, T_TERMS, "  check(t.signerPublicKey === signer, 'P13_TERMS_MISMATCH', 'terms are signed by another key');\n", '', 'bind: terms signer need not be the invoice signer');
 m('T13-bind-digest', TM, T_TERMS, "  check(t.invoiceDigest === digest, 'P13_TERMS_MISMATCH', 'terms are for another invoice');\n", '', 'bind: invoice digest not compared');
 m('T14-bind-chain', TM, T_TERMS, "  check(t.chainId === chainId, 'P13_TERMS_MISMATCH', 'terms are for another chain');\n", '', 'bind: chain id not compared');
-eq('T15-bind-signer-case', TM, T_TERMS, 'signer = inv.signer.toLowerCase();', 'signer = inv.signer;', 'bind: signer compared case-sensitively (uppercase invoice signer refused)',
+eq('T15-bind-signer-case', TM, T_TERMS, 'const signer = inv.signer;', 'const signer = inv.signer.toLowerCase();', 'bind: normalize an already canonical signer before comparison',
   'inv is the copy returned by validateInvoice, whose signer must match PUBKEY_RE /^(?:02|03)[0-9a-f]{64}$/ (invoice-schema schema.ts), so it is already lower case and toLowerCase() never changes it.');
 m('T16-bind-digest-flip', TM, T_TERMS, 'check(t.invoiceDigest === digest,', 'check(t.invoiceDigest !== digest,', 'bind: digest compare flipped');
-m('T17-bind-validate', TM, T_TERMS, '    const inv = validateInvoice(signedInvoice.invoice);\n', '    const inv = signedInvoice.invoice as ReturnType<typeof validateInvoice>;\n', 'bind: invoice not validated');
+m('T17-bind-validate', TM, T_TERMS, '    const inv = validateInvoice(raw[\'invoice\']);\n', '    const inv = raw[\'invoice\'] as ReturnType<typeof validateInvoice>;\n', 'bind: invoice not validated');
 m('T18-notshielded-fhe', TM, T_TERMS, "const NOT_SHIELDED = ['ct1-zama', 'ctm-cleartext'];", "const NOT_SHIELDED = ['ctm-cleartext'];", "NOT_SHIELDED loses 'ct1-zama'");
 m('T19-notshielded-cleartext', TM, T_TERMS, "const NOT_SHIELDED = ['ct1-zama', 'ctm-cleartext'];", "const NOT_SHIELDED = ['ct1-zama'];", "NOT_SHIELDED loses 'ctm-cleartext'");
 m('T20-notshielded-empty', TM, T_TERMS, "const NOT_SHIELDED = ['ct1-zama', 'ctm-cleartext'];", 'const NOT_SHIELDED: string[] = [];', 'NOT_SHIELDED empty');
@@ -361,6 +362,12 @@ m('T64-snapshot-asset-copy', TM, T_TERMS, 'asset: payload.asset === null ? null 
 m('T65-snapshot-payload-copy', TM, T_TERMS, 'validatePayload(Object.fromEntries(PAYLOAD_KEYS.map((key) => [key, o[key]])))', 'validatePayload(value)', 'snapshot: payload validated from the caller object, not from the captured fields');
 m('T66-snapshot-digest-input', TM, T_TERMS, 'confidentialTermsDigest(payload), hexToBytes(payload.signerPublicKey)', 'confidentialTermsDigest(value as ConfidentialTermsPayload), hexToBytes(payload.signerPublicKey)', 'snapshot: signature checked over a digest of the caller object');
 m('T67-resolve-uses-bound', TM, T_TERMS, '  return bindTermsToInvoice(terms, signedInvoice).privacyMode;', '  return (terms as ConfidentialTerms).privacyMode;', 'resolve: mode read from the caller object, terms never bound');
+m('T68-commitment-required', TM, T_TERMS, "check(verified.termsDigest === undefined, INVALID, 'the signed invoice requires its terms');", '', 'committed invoice accepts an omitted sidecar');
+m('T69-commitment-equality', TM, T_TERMS, "t.privacyMode !== 'standard' && digestOf(t) === termsDigest", "t.privacyMode !== 'standard'", 'committed invoice accepts a different seller-signed sidecar');
+m('T70-confidential-signature', TM, T_TERMS, "check(ok, INCOMPATIBLE, 'confidential invoice signature invalid');", '', 'confidential envelope signature verdict ignored');
+m('T71-file-accepts-legacy', TM, T_TERMS, "check(termsDigest !== undefined, INCOMPATIBLE, 'a committed confidential invoice is required');", '', 'protected request accepts a legacy removable-sidecar invoice');
+m('T72-file-byte-limit', SRC.confidentialFile, T_TERMS, "bytes.byteLength <= maxPlaintext", "text.length <= maxPlaintext", 'protected export measures UTF-16 units instead of UTF-8 bytes');
+m('T73-file-strict-utf8', SRC.confidentialFile, T_TERMS, 'fatal: true, ignoreBOM: true', 'fatal: false, ignoreBOM: true', 'protected import replaces malformed UTF-8 in signed text');
 m('ST01-update-verdict-hash', SRC.store, T_STORE, "    if (settles(patch.state)) check(txHash !== undefined, 'P13_TRANSITION', 'a verdict needs a recorded transaction hash');\n", '', 'update: verified or reverted without a transaction hash accepted');
 m('ST02-update-claim-ignored', SRC.store, T_STORE, "check(await this.#claimTx(txHash, recordId), 'P13_RECORD_CONFLICT', 'transaction already belongs to another record');", 'await this.#claimTx(txHash, recordId);', 'update: claim result ignored (another record may settle the same hash)');
 m('ST03-update-claim-never', SRC.store, T_STORE, "check(await this.#claimTx(txHash, recordId), 'P13_RECORD_CONFLICT', 'transaction already belongs to another record');", 'void txHash;', 'update: the transaction is never claimed');

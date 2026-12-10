@@ -1,0 +1,82 @@
+{
+  "sourceCommit": "64b91bd5ada38e8000f113ec25b515dde4d4f6c2",
+  "bundleSha256": "c4562dee3a82cc50dd8d39b688566f4cdae23469fd71e9eb893754e6d0cd8817",
+  "timestamp": "2026-12-10T08:51:44.540Z",
+  "browsers": [
+    {
+      "engine": "chromium",
+      "version": "156.0.8078.4",
+      "algorithm": "AES-GCM",
+      "keyBits": 256,
+      "extractable": false,
+      "results": [
+        {
+          "mode": "confidential-fhe",
+          "sealedBytes": 1704,
+          "roundTrip": true,
+          "tamper": "P13_RECORD_AUTH",
+          "wrongKey": "P13_RECORD_AUTH"
+        },
+        {
+          "mode": "shielded-zk",
+          "sealedBytes": 1704,
+          "roundTrip": true,
+          "tamper": "P13_RECORD_AUTH",
+          "wrongKey": "P13_RECORD_AUTH"
+        }
+      ],
+      "localFulfilledRequests": 2,
+      "externalRequests": 0
+    },
+    {
+      "engine": "firefox",
+      "version": "157.0",
+      "algorithm": "AES-GCM",
+      "keyBits": 256,
+      "extractable": false,
+      "results": [
+        {
+          "mode": "confidential-fhe",
+          "sealedBytes": 1704,
+          "roundTrip": true,
+          "tamper": "P13_RECORD_AUTH",
+          "wrongKey": "P13_RECORD_AUTH"
+        },
+        {
+          "mode": "shielded-zk",
+          "sealedBytes": 1704,
+          "roundTrip": true,
+          "tamper": "P13_RECORD_AUTH",
+          "wrongKey": "P13_RECORD_AUTH"
+        }
+      ],
+      "localFulfilledRequests": 2,
+      "externalRequests": 0
+    },
+    {
+      "engine": "webkit",
+      "version": "27.2",
+      "algorithm": "AES-GCM",
+      "keyBits": 256,
+      "extractable": false,
+      "results": [
+        {
+          "mode": "confidential-fhe",
+          "sealedBytes": 1704,
+          "roundTrip": true,
+          "tamper": "P13_RECORD_AUTH",
+          "wrongKey": "P13_RECORD_AUTH"
+        },
+        {
+          "mode": "shielded-zk",
+          "sealedBytes": 1704,
+          "roundTrip": true,
+          "tamper": "P13_RECORD_AUTH",
+          "wrongKey": "P13_RECORD_AUTH"
+        }
+      ],
+      "localFulfilledRequests": 2,
+      "externalRequests": 0
+    }
+  ]
+}
