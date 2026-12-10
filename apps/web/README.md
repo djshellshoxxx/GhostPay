@@ -29,7 +29,7 @@ Defined in `src/App.tsx` and `src/views/`:
 Imported from the other packages (non-test files only):
 
 - `@ghostpay/chain-adapters`, `@ghostpay/core-crypto`, `@ghostpay/invoice-schema`: EVM invoices, keys, signing and router transactions.
-- `@ghostpay/btc-silent-payments`: the Bitcoin view (`src/features/btc/*.ts`).
+- `@ghostpay/btc-silent-payments`: the Bitcoin view (`src/features/btc/BtcView.tsx`, `src/features/btc/*.ts`).
 - `@ghostpay/secret-box`: `src/lib/session.ts`.
 - `@ghostpay/tx-review`: `src/lib/sweep.ts`, `src/lib/txGuard.ts`.
 - `@ghostpay/address-safety`: `src/lib/sweep.ts`, `src/lib/displayText.ts`.
