@@ -6065,6 +6065,12 @@ Owned paths: `packages/net-transport/src/{request,settings,profiles}.ts`,
 `packages/net-transport/src/audit-regressions.test.ts`, and this claim.
 Acceptance: `postOverTunnel` sets `host: bare` on `tls.connect` (while omitting SNI `servername` for IPs), `validateRpcMode('quorum', ...)` rejects duplicate/trailing-dot hosts across any number of URLs, and `runProbe` cancels cleanly on `AbortSignal`.
 
+## Owner archive closure record — 2026-12-10
+
+- Worker: Codex, GP-CONSOLIDATION-FINAL archive documentation lane. Branch `docs/owner-archive-closure-20261210`; base `bc5382a2dcc93f2a1680101774b7a9ba5e687ae0`.
+- Owned paths are the archival PR-status section of `docs/ai/STOP_WORK_20261125.md` and this additive entry only.
+- Acceptance is to cite the December 3 owner decisions and December 10 PR closures, verify preserved source and frozen refs, and keep the ten November 25 exclusions and manifest intact.
+
 
 ## ZK prover browser artifacts and FHE decryption qualification, 2026-12-10
 - Worker: Codex. Branch `feature/zk-fhe-client-qualification-20261210`. Base `bc5382a2dcc93f2a1680101774b7a9ba5e687ae0`.
