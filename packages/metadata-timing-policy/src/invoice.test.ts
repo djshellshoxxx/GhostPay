@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { canonicalize, createInvoice, encodeBase64Url, encodeFragment, FRAGMENT_PREFIX,
   parseFragment, signInvoice, verifyInvoiceSignature, type Invoice } from '@ghostpay/invoice-schema';
-import { prepareReviewedInvoice, reviewInvoice, type InvoicePolicy } from './index.js';
+import { prepareReviewedInvoice, reissueEncodingOptions, reviewInvoice, type InvoicePolicy } from './index.js';
 
 import { key, policy, publicKey, sample } from './fixture.testutil.js';
 const { signer } = policy;
@@ -25,6 +25,7 @@ describe('offline signed-invoice policy', () => {
       expect(review.emptied).toEqual(['lineItems']);
       expect(review.regenerated).toEqual(['nonce', 'signature']);
       expect(review.protection).toBe(protection);
+      expect([review, review.retained, review.omitted, review.emptied, review.regenerated, review.warnings].every(Object.isFrozen)).toBe(true);
       const summary = JSON.stringify(review);
       for (const secret of ['PRIVATE', invoice.metaAddress, signer, input, passphrase, invoice.nonce]) expect(summary).not.toContain(secret);
       const prepared = await prepareReviewedInvoice(input, policy, review.digest, options);
@@ -39,11 +40,21 @@ describe('offline signed-invoice policy', () => {
       const original = await parseFragment(input, options);
       expect(original.invoice).toEqual(invoice);
       expect(verifyInvoiceSignature({ invoice: projected, signature: original.signature })).toBe(false);
-      const result = await parseFragment(await encodeFragment(signInvoice(projected, key), encoding), { ...options, requirePinnedSigner: true, pinnedSigners: [signer] });
+      const outputOptions = reissueEncodingOptions(prepared.protection, options.passphrase);
+      const result = await parseFragment(await encodeFragment(signInvoice(projected, key), outputOptions), { ...options, requirePinnedSigner: true, pinnedSigners: [signer] });
+      expect(result.encrypted).toBe(protection !== 'plaintext');
+      expect(result.passphraseProtected).toBe(protection === 'passphrase');
       expect(result.invoice).toEqual(projected);
       expect(result.trust).toBe('trusted-seller');
       expect(network).not.toHaveBeenCalled();
     } finally { network.mockRestore(); }
+  });
+
+  it('fails closed before encoding when the requested passphrase is absent or the protection level is unknown', () => {
+    for (const missing of [undefined, '']) expect(() => reissueEncodingOptions('passphrase', missing)).toThrow('PASSPHRASE_REQUIRED');
+    for (const mode of ['plaintext', 'key-in-link'] as const)
+      expect(() => reissueEncodingOptions(mode, passphrase)).toThrow('INVALID_POLICY');
+    expect(() => reissueEncodingOptions('future-mode' as 'plaintext')).toThrow('INVALID_POLICY');
   });
 
   it('preserves version 2 buffer/fee terms, distinguishes already empty fields and compatible projection', async () => {
@@ -92,6 +103,13 @@ describe('offline signed-invoice policy', () => {
     const input = await encodeFragment(signInvoice(invoice, key), { encrypt: true });
     const approved = await reviewInvoice(input, policy);
     await expect(reviewInvoice(input, policy, { signal: AbortSignal.abort() })).rejects.toMatchObject({ code: 'CANCELLED' });
+    const failing = new AbortController();
+    const failures = [
+      reviewInvoice('invalid', policy, { signal: failing.signal }),
+      prepareReviewedInvoice('invalid', policy, approved.digest, { signal: failing.signal }),
+    ];
+    failing.abort();
+    for (const failure of failures) await expect(failure).rejects.toMatchObject({ code: 'CANCELLED' });
     const controller = new AbortController();
     const pending = prepareReviewedInvoice(input, policy, approved.digest, { signal: controller.signal });
     controller.abort();

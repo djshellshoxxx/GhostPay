@@ -60,7 +60,10 @@ function inspectTiming(text: string, nowMs: number, reviewedAtMs: number) {
         sampledTime < nowMs) throw new PolicyReviewError('OUTSIDE_WINDOW');
     return sampledTime;
   });
-  return { digest: digestPlan('timing', [reviewedAtMs, plan]), reviewedAtMs, dueAtMs, expiresAtMs: expiryMs, warning: 'PUBLIC_TIMING_REMAINS_VISIBLE' as const };
+  return Object.freeze({
+    digest: digestPlan('timing', [reviewedAtMs, plan]), reviewedAtMs,
+    dueAtMs: Object.freeze(dueAtMs), expiresAtMs: expiryMs, warning: 'PUBLIC_TIMING_REMAINS_VISIBLE' as const,
+  });
 }
 
 export function reviewTiming(text: string, nowMs: number) {

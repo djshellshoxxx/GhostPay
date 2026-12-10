@@ -5,7 +5,7 @@ import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
 export const POLICY_REVISION = 'ghostpay.metadata-timing-policy/v1' as const;
 
 type ReviewErrorCode = 'INVALID_POLICY' | 'INVALID_PLAN' | 'WRONG_CHAIN' | 'CANCELLED'
-  | 'REVIEW_REQUIRED' | 'EXPIRED' | 'OUTSIDE_WINDOW' | 'CLOCK_ROLLBACK';
+  | 'PASSPHRASE_REQUIRED' | 'REVIEW_REQUIRED' | 'EXPIRED' | 'OUTSIDE_WINDOW' | 'CLOCK_ROLLBACK';
 
 export class PolicyReviewError extends Error {
   public constructor(public readonly code: ReviewErrorCode) {

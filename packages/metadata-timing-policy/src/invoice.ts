@@ -1,5 +1,5 @@
 import { ALLOWED_CHAIN_IDS } from '@ghostpay/amount-blur';
-import { createInvoice, parseFragment, type Invoice } from '@ghostpay/invoice-schema';
+import { createInvoice, parseFragment, type EncodeOptions, type Invoice } from '@ghostpay/invoice-schema';
 import { checkReviewed, digestPlan, PolicyReviewError, POLICY_REVISION } from './review.js';
 
 export interface InvoicePolicy {
@@ -58,31 +58,51 @@ async function inspect(fragment: string, policy: InvoicePolicy, options: OpenOpt
   }
   const protection = parsed.passphraseProtected ? 'passphrase' : parsed.encrypted ? 'key-in-link' : 'plaintext';
   // The authenticated fragment binds all original bytes, including its encryption mode and signature.
-  const review = {
+  const review = Object.freeze({
     digest: digestPlan('invoice', [chainId, signer, sessionEpoch, mode, fragment]),
-    retained, omitted, emptied, regenerated: ['nonce', 'signature'] as const, protection,
-    warnings: ['RECIPIENT_SEES_RETAINED_FIELDS', 'REISSUE_DOES_NOT_REVOKE_SOURCE'] as const,
-  } as const;
+    retained: Object.freeze(retained), omitted: Object.freeze(omitted), emptied: Object.freeze(emptied),
+    regenerated: Object.freeze(['nonce', 'signature'] as const), protection,
+    warnings: Object.freeze(['RECIPIENT_SEES_RETAINED_FIELDS', 'REISSUE_DOES_NOT_REVOKE_SOURCE'] as const),
+  });
   return { invoice, review };
 }
 
 /** Local field IDs and source protection only. No private values, key or fragment are returned. */
 export async function reviewInvoice(fragment: string, policy: InvoicePolicy, options: OpenOptions = {}) {
   const { signal } = options;
-  const { review } = await inspect(fragment, policy, options);
-  checkActive(signal);
-  return review;
+  try {
+    return (await inspect(fragment, policy, options)).review;
+  } finally {
+    checkActive(signal);
+  }
 }
 
 /** Reopen the current input under the current policy, then create a fresh unsigned invoice for the issuer. */
 export async function prepareReviewedInvoice(fragment: string, policy: InvoicePolicy, approvedDigest: string, options: OpenOptions = {}) {
   const { signal } = options;
-  const { review, invoice } = await inspect(fragment, policy, options);
-  checkActive(signal);
+  let inspected: Awaited<ReturnType<typeof inspect>>;
+  try {
+    inspected = await inspect(fragment, policy, options);
+  } finally {
+    checkActive(signal);
+  }
+  const { review, invoice } = inspected;
   checkReviewed(review.digest, approvedDigest);
   // Apply precisely the actions reported by the review. The old signature is never copied.
   const projection = { ...invoice };
   if (review.omitted.includes('memo')) delete projection.memo;
   if (review.emptied.includes('lineItems')) projection.lineItems = [];
   return { unsignedInvoice: createInvoice(projection), protection: review.protection };
+}
+
+/** Translate the reviewed protection level into the existing issuer's encoding options. */
+export function reissueEncodingOptions(protection: 'plaintext' | 'key-in-link' | 'passphrase', passphrase?: string): EncodeOptions {
+  if (protection === 'passphrase') {
+    if (typeof passphrase !== 'string' || passphrase.length === 0) throw new PolicyReviewError('PASSPHRASE_REQUIRED');
+    return { encrypt: true, passphrase };
+  }
+  if (passphrase !== undefined) throw new PolicyReviewError('INVALID_POLICY');
+  if (protection === 'key-in-link') return { encrypt: true };
+  if (protection === 'plaintext') return { encrypt: false };
+  throw new PolicyReviewError('INVALID_POLICY');
 }

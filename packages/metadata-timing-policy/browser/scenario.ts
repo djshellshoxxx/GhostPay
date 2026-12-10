@@ -1,5 +1,5 @@
 import { createInvoice, encodeFragment, parseFragment, signInvoice, verifyInvoiceSignature } from '@ghostpay/invoice-schema';
-import { checkReviewedTiming, prepareReviewedInvoice, reviewInvoice, reviewTiming, POLICY_REVISION } from '../dist/index.js';
+import { checkReviewedTiming, prepareReviewedInvoice, reissueEncodingOptions, reviewInvoice, reviewTiming, POLICY_REVISION } from '../dist/index.js';
 import { key, policy, sample } from '../src/fixture.testutil.js';
 
 export async function run() {
@@ -7,7 +7,7 @@ export async function run() {
   const input = await encodeFragment(original, { encrypt: true });
   const preview = await reviewInvoice(input, policy);
   const prepared = await prepareReviewedInvoice(input, policy, preview.digest);
-  const reopened = await parseFragment(await encodeFragment(signInvoice(prepared.unsignedInvoice, key), { encrypt: true }),
+  const reopened = await parseFragment(await encodeFragment(signInvoice(prepared.unsignedInvoice, key), reissueEncodingOptions(prepared.protection)),
     { requirePinnedSigner: true, pinnedSigners: [policy.signer] });
   const draft = reopened.invoice;
   const economics = 'sha256:' + '1'.repeat(64);

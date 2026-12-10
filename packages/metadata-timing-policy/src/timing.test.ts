@@ -14,6 +14,7 @@ describe('offline bounded timing review', () => {
     const independent = createHash('sha256').update(canonicalize([POLICY_REVISION, 'timing', [900, plan]])).digest('hex');
     expect(r.digest).toBe('sha256:' + independent);
     expect(r.dueAtMs).toEqual([1000, 1300]);
+    expect(Object.isFrozen(r) && Object.isFrozen(r.dueAtMs)).toBe(true);
     expect(r.expiresAtMs).toBe(1301);
     expect(reviewTiming(JSON.stringify(Object.fromEntries(Object.entries(plan).reverse())), 900)).toEqual(r);
     expect(checkReviewedTiming(json(), 1000, r)).toEqual(r);
