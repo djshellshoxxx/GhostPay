@@ -126,6 +126,12 @@ try {
   }
   assert.deepEqual(tally, { verified: 12, zeroDelivery: 2 });
   assert.equal(carry.entries.length, 6);
+  assert.deepEqual(p1.pinControls, {
+    pinnedPayer: { state: 'verified', reason: 'delivered', inputProof: 'ok', retryable: false },
+    unpinnedPayer: { state: 'unknown', reason: 'unverified-source', inputProof: 'unpinned', retryable: false },
+    unpinnedReorg: { state: 'unknown', reason: 'reorged', inputProof: 'unpinned', retryable: true },
+    unpinnedSeller: { state: 'verified', reason: 'delivered', inputProof: 'not-applicable', retryable: false },
+  });
   const neg = p1.negatives;
   assert.deepEqual(neg.controlPayer, { state: 'verified', reason: 'delivered' });
   assert.deepEqual(neg.controlSeller, { state: 'verified', reason: 'delivered' });
@@ -210,7 +216,7 @@ try {
     target,
     browser: browser.version(),
     node: process.version,
-    phase1: { fixtures: perFixture, verdictTally: tally, negatives: neg },
+    phase1: { fixtures: perFixture, verdictTally: tally, negatives: neg, pinControls: p1.pinControls },
     phase2: {
       registered: carry.entries.length,
       transitions: w.transitions,
