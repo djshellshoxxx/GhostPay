@@ -1,3 +1,24 @@
+# GP-CORE-INDEPENDENT: `@ghostpay/ux-connect` completion, security hardening and qualification — 2026-12-09
+
+- Worker: Antigravity (`GP-CORE-INDEPENDENT`).
+- Branch: `feat/ux-connect-wallet-security` (worktree `C:\Users\new\Desktop\newghostpay\wt-ux-connect-20261209`).
+- Base SHA: `27b2acd0ea2098636ec3c8c69916eb649faa5bf1` (`origin/main`).
+- Integration lock status verified at start: `origin/automation/ghostpay-integration-lock` released `2026-12-09T11:05:14Z` (generation 81).
+- Overlap check (2026-12-09): all 200 open PRs and Dec 8–10 active branches scanned; zero active PRs touch `packages/ux-connect/**` (disjoint from C01–C13, `#906` Consolidation Batch 3, `#907` lanes A–G, P12/P13/P14, and system-invariants).
+- Owned paths:
+  - `packages/ux-connect/src/{hex,compat,hwsigner,wcsession,wcprovider,signer,index}.ts`
+  - `packages/ux-connect/src/{hardening.regressions,compat.lifecycle,signer,wcprovider,ux-connect.fuzz,ux-connect.stress}.test.ts`
+  - `packages/ux-connect/scripts/browser-qa.mjs`
+  - `packages/ux-connect/{README.md,DEVIATIONS.md}`
+  - `docs/handoffs/UX_CONNECT_COMPLETION_20261209.md`
+  - `docs/handoffs/ux-connect-evidence/summary.json`
+  - `docs/ai/ACTIVE_WORK.md` (this entry)
+- Explicitly untouched: `apps/**`, `package.json`, `package-lock.json`, `.github/**`, `.claude/**`, `contracts/**`, every other `packages/*`, all stopped/archived features (`F01/F02/F04/F08/F09/F11/F12/F13/F14/P07`), dormant `P13/P14/F18`. Zero new dependencies; `apps/web` stays untouched (library remains dormant until post-merge single-session wiring per `docs/remote/usability/wiring/ux-connect.md`).
+- Scope: complete missing spec functionality (`createWcProvider` EIP-1193 opt-in WalletConnect adapter per `wallet-connect.md` WALLE-1..4; `createGuardedSigner` & `createInMemorySigner` reviewed signing boundary per `hw-signer.md` HWSIG-1/2/4; `PendingRef` proposal-to-txHash resolution lifecycle per `smart-wallet-compat.md` SMART-1..5), repair confirmed security/correctness defects across `hex.ts`/`compat.ts`/`hwsigner.ts`/`wcsession.ts` via TDD red-green regressions, and qualify with functional/integration tests, >= 25,000-op stress suite, >= 50,000-case seeded `fast-check` fuzz suite, independent security and bug audits, native Chromium/Firefox/WebKit browser ESM QA, full hosted CI, and merge to `main`.
+- Acceptance: all existing 173 tests preserved; every fix and feature has red-first TDD tests; coverage meets/exceeds package 95/90/95/95 thresholds; typecheck, lint, build, secret scan, package-map check, and hosted CI green on exact merge head; security and bug audit Critical/High/Medium findings resolved; honest reporting of browser/device verification boundaries.
+
+---
+
 # GP-P13-CV confidential settlement verification (P13) — 2026-12-09
 
 Worker: Claude Code feature lead, run `GP-P13-CV`, session `nodata/ecstatic-edison-63nu1t` (coordinator model `claude-opus-5-5`; subagent models are recorded per run in the mission ledger). Branch `nodata/ecstatic-edison-63nu1t` (one branch, one draft tracking PR; no extra branches). Base main `ed1f19d13cb45c31cc42dff7f79a1c326bfa1cb3`.
