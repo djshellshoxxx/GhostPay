@@ -71,3 +71,15 @@ resets when site data is cleared).
 - "Simultaneous" CAS relies on two `page.evaluate` calls dispatched together; real interleaving varied (win ratios differ per run).
 - Timings are from a shared sandbox VM, indicative only.
 - Fixed clock per tab (`setNow`), no real time passing.
+
+## Re-run after review fixes (2026-12-10, lead)
+
+Head after `e694968ce` (F-01 Buffer copy, F-02 VersionError diagnostic) plus lead fixes F-03 (sweep refuses a millisecond
+clock) and F-04 (sweep skips foreign storage keys). Scenario 7 criteria changed to the intended policy: after another
+tab upgrades the database, code that knows schema v1 must refuse without hanging and name the cause; it must not reopen
+a newer schema (same rule as `apps/web/src/lib/idbStore.ts`). Recovery without reload is not a goal.
+
+Command: `node packages/selective-disclosure/scripts/browser-qa/run.mjs --engines=chromium`, exit 0. Chromium
+158.0.8127.88: s1-s7 pass, s8 skipped (quota). Scenario 7a every call rejects with
+`IndexedDB record store: upgraded by a newer version; reload`; 7b (database deleted by another tab) recreates an empty
+store, recorded as a DESIGN.md residual. Firefox and WebKit were not run (not installed here).

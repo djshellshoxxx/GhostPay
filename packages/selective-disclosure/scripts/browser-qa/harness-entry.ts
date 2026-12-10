@@ -11,7 +11,7 @@ const toHex = (buf) =>
   Array.from(new Uint8Array(buf))
     .map((b) => b.toString(16).padStart(2, '0'))
     .join('');
-const errName = (e) => (e && (e.code || e.name)) || String(e);
+const errName = (e) => (e && (e.code || (e.message ? `${e.name}: ${e.message}` : e.name))) || String(e);
 let backend,
   store,
   replay,

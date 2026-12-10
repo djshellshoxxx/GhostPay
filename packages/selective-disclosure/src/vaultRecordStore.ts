@@ -68,6 +68,11 @@ export const VAULT_MAX_BLOB_BYTES = HEADER + MAX_PADDED + TAG_LEN;
 const MIN_BLOB = HEADER + BLOCK + TAG_LEN;
 const MAX_NAMESPACE_LENGTH = 256;
 const MAX_SWEEP_LIMIT = 1_000_000;
+/** Largest accepted sweep time (2106-02-07 in unix seconds). A millisecond clock (`Date.now()`) is refused, never read as
+ * a far-future second that would expire every replay mark at once. */
+const MAX_SWEEP_NOW_SEC = 2 ** 32 - 1;
+/** Exact shape of a storage key this store writes: prefix + unpadded base64url of a 32-byte HMAC. */
+const STORAGE_KEY_RE = /^sdr1\.[A-Za-z0-9_-]{43}$/;
 const SALT = utf8ToBytes('GhostPay/sd/vault-record/v1');
 const AAD_PREFIX = utf8ToBytes('GhostPay/sd/vault-record/v1\0');
 const LONE_SURROGATE_RE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
@@ -191,11 +196,12 @@ export class EncryptedAtomicRecordStore implements AtomicRecordStore {
    * `DurableReplayStore` reclaims them (`bound <= nowSec`). A record that does not decode, or a replay record whose
    * value is not canonical, counts as `skipped` and is never touched. Registry records and live replay records count
    * as `kept`. Each delete swaps the exact blob read for `null`, so a record another tab extended meanwhile is `kept`.
-   * `nowSec` MUST come from the same clock the `DurableReplayStore` uses. Throws `BAD_INPUT` for a bad `nowSec` or
-   * `limit`; the backend throws when it holds more than `limit` records (nothing is deleted then).
+   * `nowSec` MUST come from the same clock the `DurableReplayStore` uses, in unix SECONDS. Throws `BAD_INPUT` for a bad
+   * `nowSec` (including any value above 2^32 - 1, which catches a millisecond clock) or `limit`; storage keys not in this
+   * store's format count as `skipped` and are never read; the backend throws when it holds more than `limit` records (nothing is deleted then).
    */
   public async sweepExpiredReplayRecords(nowSec: number, limit: number): Promise<SweepResult> {
-    if (!Number.isSafeInteger(nowSec) || nowSec < 0) throw badInput();
+    if (!Number.isSafeInteger(nowSec) || nowSec < 0 || nowSec > MAX_SWEEP_NOW_SEC) throw badInput();
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > MAX_SWEEP_LIMIT) throw badInput();
     const storageKeys = await this.backend.keys(limit);
     if (!Array.isArray(storageKeys) || storageKeys.length > limit) throw badInput();
@@ -203,6 +209,12 @@ export class EncryptedAtomicRecordStore implements AtomicRecordStore {
     let kept = 0;
     let skipped = 0;
     for (const sk of storageKeys) {
+      // A key this store cannot have written (another app, a future format) is skipped, never read or deleted, so one
+      // foreign entry cannot make every sweep fail.
+      if (typeof sk !== 'string' || !STORAGE_KEY_RE.test(sk)) {
+        skipped += 1;
+        continue;
+      }
       const raw = await this.backend.get(sk);
       if (raw === null) {
         skipped += 1; // vanished since listing

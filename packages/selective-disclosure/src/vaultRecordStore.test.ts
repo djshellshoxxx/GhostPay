@@ -458,6 +458,32 @@ describe('sweepExpiredReplayRecords', () => {
     expect((await store.sweepExpiredReplayRecords(1_000, 100)).skipped).toBe(1);
   });
 
+  it('refuses a millisecond clock (F-03): Date.now() must not wipe every replay mark', async () => {
+    const { store, backend } = await seeded();
+    for (const n of [Date.now(), 2 ** 32]) {
+      expect(await code(store.sweepExpiredReplayRecords(n, 100))).toBe('BAD_INPUT');
+    }
+    expect(backend.data.size).toBe(5);
+    // The largest accepted second (2106-02-07) still sweeps.
+    expect((await store.sweepExpiredReplayRecords(2 ** 32 - 1, 100)).deleted).toBeGreaterThan(0);
+  });
+
+  it('skips storage keys that are not this format without asking the backend (F-04)', async () => {
+    const { store, backend } = await seeded();
+    const orig = backend.keys.bind(backend);
+    const foreign = ['other-app-key', 'sdr1.' + 'A'.repeat(60), 'sdr1.short', 'sdr1.' + '+'.repeat(43)];
+    backend.keys = async (l) => [...(await orig(l)), ...foreign];
+    const origGet = backend.get.bind(backend);
+    const asked: string[] = [];
+    backend.get = async (k) => {
+      asked.push(k);
+      return origGet(k);
+    };
+    const r = await store.sweepExpiredReplayRecords(50, 100);
+    expect(r.skipped).toBe(foreign.length);
+    expect(asked.some((k) => foreign.includes(k))).toBe(false);
+  });
+
   it('validates arguments and propagates backend failures without deleting', async () => {
     const { store, backend } = await seeded();
     for (const [n, l] of [[-1, 10], [1.5, 10], [NaN, 10], [1, 0], [1, 0.5], [1, 2_000_000]] as const) {

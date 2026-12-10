@@ -346,12 +346,17 @@ const scenarios = {
       out.deleteDb = { del, after, recreate, hang: after.err === 'HANG' };
     }
     const noHang = !out.upgrade.hang && !out.deleteDb.hang;
+    // Policy (same as apps/web/src/lib/idbStore.ts): code that knows schema v1 must never reopen a newer schema, so
+    // after another tab upgrades the DB this tab must refuse, without hanging, with the distinct reload diagnostic.
+    const DIAG = 'upgraded by a newer version';
+    const refusedClearly = [out.upgrade.first, out.upgrade.second, out.upgrade.cas].every(
+      (x) => typeof x.err === 'string' && x.err.includes(DIAG),
+    );
     return {
-      pass: noHang && out.upgrade.recovered,
+      pass: noHang && refusedClearly && !out.upgrade.recovered,
       noHang,
-      finding: out.upgrade.recovered
-        ? null
-        : 'FINDING: after a higher-version open by another tab, this backend (DB_VERSION=1 hardcoded) re-opens with version 1 and gets VersionError; every later call rejects permanently until page reload',
+      refusedClearly,
+      note: 'refusing a newer schema is intended (fail closed until reload); 7b deleteDb loses all marks (DESIGN.md residual)',
       ...out,
     };
   },
