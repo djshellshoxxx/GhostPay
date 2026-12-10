@@ -66,3 +66,8 @@ The existing two-test donor `af949058e6449e837c19b47fb4d4afd518f434d8` staged cl
 - #964 does not touch `packages/ux-notify/**`. #961's only composition conflict was the additive `docs/ai/ACTIVE_WORK.md` record; both ownership entries were preserved.
 - #961 current head `8c50d76b8ad60e82cd5a337368a828bfda4107ea` and merge ref `a891a246ec5b265533aae178b5cd79e779169bf5` have exact tree `5632b5f6224228af724ebce93f25c0f8cb046214`. Exact-tree build, typecheck, lint and 150/150 tests passed; coverage stayed 97.40% statements, 96.85% branches, 98.05% functions and 98.82% lines.
 - Current-main CI is 30/31 successful with only `ts-test (web)` running. Fresh #961 hosted checks are queued. No #961 lease or merge.
+
+
+## #964 main CI completion
+
+[Main workflow 48563328681](https://github.com/djshellshoxxx/GhostPay/actions/runs/48563328681) and the hosting-kit workflow completed successfully. Combined post-merge accounting for `956256d73c3afe8a15d60fb746b5ec9034836815` is 32 successes, zero failures, zero skips and zero pending checks. #961's new exact-head matrix remains the only immediate integration gate.

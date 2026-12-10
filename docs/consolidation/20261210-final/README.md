@@ -69,3 +69,8 @@ Current-main CI on `b4e7ff157efadf82139ae7f6e8b4c522c96f2851` has 23 successful 
 [#964](https://github.com/djshellshoxxx/GhostPay/pull/964) merged under acquired/released integration-lock generation 85 to main `956256d73c3afe8a15d60fb746b5ec9034836815`. Its landed tree `eb1f4654a502adcc7e3135b26afee55252d0e63e` exactly matches an independent merge-tree of prior main and source head `e06c7f2fc50c07fadf42282847db1d7c708d6978`. Post-merge main has 30 successful checks and one web-test job in progress, with no failure.
 
 [#961](https://github.com/djshellshoxxx/GhostPay/pull/961#issuecomment-7589002000) advanced non-force to `8c50d76b8ad60e82cd5a337368a828bfda4107ea`. Its head and GitHub merge ref `a891a246ec5b265533aae178b5cd79e779169bf5` share exact tree `5632b5f6224228af724ebce93f25c0f8cb046214`. Build, typecheck, lint and all 150 tests passed on that tree, including 10,000 deterministic fuzz cases. Fresh hosted checks are queued; no lease was acquired and no merge is claimed.
+
+
+## #964 post-merge main gate closed
+
+Post-merge main `956256d73c3afe8a15d60fb746b5ec9034836815` completed 32/32 successful checks with zero failures, skips or pending jobs. This closes the #964 current-main gate. #961 remains at exact refreshed head `8c50d76b8ad60e82cd5a337368a828bfda4107ea` with its new hosted matrix in progress; no lease or merge.
