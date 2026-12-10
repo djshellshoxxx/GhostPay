@@ -1,3 +1,18 @@
+# REC-P1-04 late-payment and expiry qualification on a real local chain — 2026-12-10 [CLAIMED]
+
+Worker: Antigravity (session `bd7f2e97`). Branch `test/rec-p1-04-late-expiry-qualification-20261210`; base `3cdb8da1f0bd8988d3c6de13e31575b199557095`.
+Scope: close the two REC-P1-04 qualification limits recorded by #928 (lane B): the seller-side late-payment and reorg
+journeys only ran against a simulated chain, and the create-form late-payment advisory had no test. Test and evidence only;
+a minimal product fix only if a new test exposes a defect (recorded here).
+Owned paths (all new): `apps/web/src/lib/erc20LatePayment.anvil.test.ts`, `apps/web/src/views/CreateInvoice.lateAdvisory.test.tsx`,
+`docs/handoffs/REC_P1_04_LATE_EXPIRY_QUALIFICATION_20261210.md`, this entry.
+Not touched: `docs/audits/fund-recovery-register-20261203.md` and `docs/ai/HANDOFF.md` (#928 edits them),
+`ReconciliationLedger.invoices.test.tsx`, `reconciliationVault.invoices.test.ts`, `reconciliation-portable.ts`, locales, stopped products.
+Acceptance: on anvil with real router/announcer/token code, a router payment cannot be mined after the invoice deadline and stays
+unpaid; a payment whose block time is at or after `expiresAt` is never an exact proposal and is linked only by an explicit
+late acceptance on verified evidence; the last payable second still proposes exact; a reorg that removes an accepted late payment
+invalidates it; the create form renders the advisory before submit. Web typecheck, lint and the new tests (with `REQUIRE_ANVIL=1`) pass.
+
 # Wave 7 C09 encrypted history and invoice reconciliation — 2026-12-09 [MERGE_READY]
 
 Worker: Antigravity execution worker (Wave 7 C09). Branch `feat/c09-encrypted-history-reconciliation`
