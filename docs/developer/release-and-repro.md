@@ -49,28 +49,53 @@ tool versions and so is **not** part of the reproducibility comparison.
 ## 3. Proving reproducibility
 
 ```bash
-bash scripts/repro-check.sh --head        # clone HEAD into two different directories and build both
-bash scripts/repro-check.sh --worktree    # copy tracked + untracked-not-ignored files (to test uncommitted changes)
-KEEP=1 VERSION=repro bash scripts/repro-check.sh --head    # keep temp dirs for inspection
+bash scripts/repro-check.sh --head                              # clone HEAD into two different directories and build both
+bash scripts/repro-check.sh --head --json repro-evidence.json   # also emit atomic JSON digest summary
+bash scripts/repro-check.sh --head --compare-against ./out-dir  # compare against an external release dir
+bash scripts/repro-check.sh --worktree                          # copy tracked + untracked-not-ignored files
+KEEP=1 VERSION=repro bash scripts/repro-check.sh --head         # keep temp dirs for inspection
 ```
 
-It builds in `.../a-first/ghostpay` and `.../b-second/nested/ghostpay` with the same `SOURCE_DATE_EPOCH` and compares the
-tarball and SBOM hashes (`SAME`/`DIFF`), prints a `diff -rq` of the extracted trees on mismatch, and exits non-zero. Claim
-scope: same Node/npm major and a Linux GNU toolchain only; not tested across operating systems.
+It builds in `.../a-first/ghostpay` and `.../b-second/nested/GhostPay-repro` with the same `SOURCE_DATE_EPOCH`,
+verifies `commit` and `lockfile.sha256` match across both manifests, and compares the raw tarball and SBOM bytes
+(`SAME`/`DIFF`), printing a `diff -rq` of the safely extracted trees on mismatch and exiting non-zero. Claim scope:
+same Node/npm major and a Linux GNU toolchain only; not tested across operating systems.
 
-## 4. Verifying a download (developer view)
+## 4. Verifying a download and running offline qualification tests (developer view)
 
 ```bash
 bash scripts/verify-release.sh ghostpay-web-v1.2.3.tar.gz SHA256SUMS <40-hex-commit> release-manifest.json
+node scripts/release/verify-release.mjs --strict-bundle --strict-dir --lockfile package-lock.json \
+  --allowed-signers <external-allowed-signers> --signature SHA256SUMS.sig \
+  --policy policy.json --policy-sig policy.json.sig --require-authenticity \
+  --report verification-report.json \
+  ghostpay-web-v1.2.3.tar.gz SHA256SUMS <40-hex-commit> release-manifest.json
 gh attestation verify ghostpay-web-v1.2.3.tar.gz --repo <owner>/<repo>
-git verify-tag v1.2.3 && git rev-parse v1.2.3^{commit}
+bash scripts/verify-tag.sh --allowed-signers <external-allowed-signers> v1.2.3 <40-hex-commit>
 ```
 
-`verify-release.sh` checks the tarball hash against `SHA256SUMS`, every other listed file next to it, the manifest commit and
-tarball hash, and archive sanity (single top-level directory, no absolute/parent paths, no source maps, `index.html` present). It
-needs only bash, tar and sha256sum (node or python3 to read the manifest). It proves consistency, **not authenticity**:
-authenticity comes from the signed tag (key fingerprint published out of band; none exists yet), the attestation and an
-independent rebuild. The in-app release-hash widget is informational only.
+`scripts/release/verify-release-core.mjs` + `scripts/release/verify-release.mjs` (used by `scripts/verify-release.sh`
+whenever Node.js is available, with a hardened `python3 -I` fallback) check `SHA256SUMS`, strict RFC 8259
+duplicate-key-free `release-manifest.json` (no type coercion, release-channel and `sourceTree` consistency),
+CycloneDX SBOM integrity and optional lockfile provenance, bounded in-memory `.tar.gz` inspection (no disk
+extraction; blocks decompression bombs, traversal, colons/backslashes, duplicate/case-colliding paths, links,
+setuid/setgid, source maps, `sourceMappingURL`, unsafe HTML, broken local asset refs, leaked keys, and bad
+`build-info.json`), external-only trust roots, optional detached SSH/PGP signatures, signed downgrade/revocation/stale
+policies, and sanitized privacy-preserving JSON reports. Verification separates **integrity**, **authenticity**,
+**reproducibility**, and **security qualification** (`not-established-offline`).
+
+Offline test, fuzz, and stress qualification harnesses:
+
+```bash
+node --test scripts/tests/release-*.test.mjs
+node scripts/release/fuzz-release-integrity.mjs --seed 20261208
+node scripts/release/stress-release-integrity.mjs --seed 20261208 --soak-seconds 3600
+```
+
+Platform verification note: native execution is verified on Linux x86_64; macOS (Bash 3.2, `shasum`, `O_NOFOLLOW`
+snapshot paths) and Windows (forbidden characters, reserved device names, fallback without POSIX `O_NOFOLLOW`) are
+covered via compatibility checks on Linux rather than native macOS/Windows hardware. The in-app release-hash widget
+is informational only.
 
 ## 5. Cutting a release (maintainers)
 

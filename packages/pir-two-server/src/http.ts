@@ -25,21 +25,32 @@ function readBody(req: IncomingMessage, max: number): Promise<Uint8Array | undef
     const chunks: Buffer[] = [];
     let size = 0;
     let done = false;
+    const finish = (v: Uint8Array | undefined): void => {
+      if (done) return;
+      done = true;
+      resolve(v);
+    };
     req.on('data', (c: Buffer) => {
+      if (done) return;
       size += c.length;
-      if (size > max && !done) {
-        done = true;
-        resolve(undefined);
+      if (size > max) {
+        finish(undefined);
         req.destroy();
         return;
       }
       chunks.push(c);
     });
     req.on('end', () => {
-      if (!done) resolve(new Uint8Array(Buffer.concat(chunks)));
+      finish(new Uint8Array(Buffer.concat(chunks)));
+    });
+    req.on('aborted', () => {
+      finish(undefined);
+    });
+    req.on('close', () => {
+      if (!req.complete) finish(undefined);
     });
     req.on('error', () => {
-      if (!done) resolve(undefined);
+      finish(undefined);
     });
   });
 }
@@ -56,11 +67,18 @@ export async function createPirHttpServer(pir: PirServer, opts: PirHttpOptions =
   assertTestnetChainId(pir.manifest.chainId);
   const manifestBody = JSON.stringify(pir.manifest);
   const server: Server = createServer((req, res) => {
-    const url = new URL(req.url ?? '/', 'http://localhost');
     const fail = (status: number): void => {
+      if (res.writableEnded || res.destroyed) return;
       res.writeHead(status, OCTET);
       res.end(Buffer.from([0]));
     };
+    let url: URL;
+    try {
+      url = new URL(req.url ?? '/', 'http://localhost');
+    } catch {
+      fail(400);
+      return;
+    }
     if (req.method === 'GET' && url.pathname === '/v1/manifest') {
       const cid = url.searchParams.get('chainId');
       if (cid !== null && cid !== String(pir.manifest.chainId)) return fail(404);
@@ -83,6 +101,9 @@ export async function createPirHttpServer(pir: PirServer, opts: PirHttpOptions =
     }
     fail(404);
   });
+  server.requestTimeout = 10_000;
+  server.headersTimeout = 5_000;
+  server.keepAliveTimeout = 2_000;
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject);
     server.listen(opts.port ?? 0, opts.host ?? '127.0.0.1', () => {

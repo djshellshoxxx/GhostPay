@@ -20,10 +20,17 @@ export interface SnarkjsProof {
 }
 
 const DEC = /^(0|[1-9][0-9]{0,77})$/;
+const MAX_UINT256 = (1n << 256n) - 1n;
 
 function big(s: unknown, name: string): bigint {
   if (typeof s !== 'string' || !DEC.test(s)) return fail('INVALID_INPUT', `${name} is not a decimal string`);
   return BigInt(s);
+}
+
+function uint256(s: unknown, name: string): bigint {
+  const v = big(s, name);
+  if (v > MAX_UINT256) fail('INVALID_INPUT', `${name} exceeds uint256`);
+  return v;
 }
 
 function field(s: unknown, name: string): bigint {
@@ -51,7 +58,7 @@ export function toCalldataProof(proof: SnarkjsProof, publicSignals: readonly str
       [field(b1[1], 'pi_b10'), field(b1[0], 'pi_b11')],
     ],
     pC: [field(c[0], 'pi_c0'), field(c[1], 'pi_c1')],
-    pubSignals: publicSignals.map((s, i) => field(s, `signal${String(i)}`)),
+    pubSignals: Array.from(publicSignals, (s, i) => field(s, `signal${String(i)}`)),
   };
 }
 
@@ -98,9 +105,9 @@ export function parseWithdrawalWire(v: unknown): Withdrawal {
   return {
     recipient: addr(o['recipient'], 'recipient'),
     relayer: addr(o['relayer'], 'relayer'),
-    relayerFee: big(o['relayerFee'], 'relayerFee'),
+    relayerFee: uint256(o['relayerFee'], 'relayerFee'),
     feeTo: addr(o['feeTo'], 'feeTo'),
-    deadline: big(o['deadline'], 'deadline'),
+    deadline: uint256(o['deadline'], 'deadline'),
     aspPublisher: addr(o['aspPublisher'], 'aspPublisher'),
     announce: announce as Hex,
   };
@@ -121,7 +128,7 @@ export function parseProofWire(v: unknown, n: number): WithdrawProofCalldata {
     if (!Array.isArray(r) || r.length !== 2) return fail('INVALID_INPUT', `${name} has wrong shape`);
     return [field(r[0], name), field(r[1], name)];
   };
-  return { pA: row(pA, 'pA'), pB: [row(pB[0], 'pB0'), row(pB[1], 'pB1')], pC: row(pC, 'pC'), pubSignals: ps.map((s, i) => field(s, `signal${String(i)}`)) };
+  return { pA: row(pA, 'pA'), pB: [row(pB[0], 'pB0'), row(pB[1], 'pB1')], pC: row(pC, 'pC'), pubSignals: Array.from(ps, (s, i) => field(s, `signal${String(i)}`)) };
 }
 
 /** Throws unless `chainId` is allowed; re-exported for relayer parsers. */
