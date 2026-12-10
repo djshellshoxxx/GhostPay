@@ -63,6 +63,16 @@ Not touched: `packages/confidential-amounts/qualification/**`, `.github/workflow
 Overlap check (2026-12-09): 201 open PRs scanned; no open PR touches the owned paths.
 Scope: conservation, confidential-fee correctness, authorization binding and settlement-evidence verification for P13, built as dormant library code. Settlement stays disabled (`P13_SETTLEMENT_DISABLED`); no activation, app import, contract/circuit/protocol change, deployment, live network or real funds. Requirements the approved protocol cannot enforce (notably the randomized 0.0900%-0.3199% fee on the fixed 25 bp router, and protocol-level intent replay protection) are recorded BLOCKED with an exact approval request, not implemented as if enforced.
 Acceptance: executable specification reviewed by separate AI agents before implementation; decisive negative controls; real positives from the local fhEVM mock chain for plumbing, labelled as such; mutation of every bound field; seeded property/model fuzz with recorded seeds; bounded stress; unchanged coverage thresholds, typecheck, lint, secret scan; separate AI-assisted adversarial review (not an audit, no human or third-party review); hosted CI green before integration. Ledger: `docs/agent-results/p13-cv/`.
+# GP-P13-CONSERVATION-FINAL — payer input attestation and verifier qualification (2026-12-10)
+
+Codex, branch `codex/p13-conservation-final-20261210`, base `bc5382a2dcc93f2a1680101774b7a9ba5e687ae0`.
+Owns the dormant settlement evidence verdict, its tests and seeded qualification campaign, the corresponding settlement specification, deviation and evidence record. Also owns the browser qualification harness and `.github/workflows/p13-settlement-browser.yml` for native Windows and macOS Google Chrome receipts. Package qualification also covers the SDK handle length bound and the SB-03 primary-checkout test fixture.
+Acceptance requires a payer delivery verdict to have a pinned input attestation, preserved seller and definitive failure semantics, independent review, and reproducible qualification counts. P13 settlement stays disabled.
+#901, #905, #888 and #922 are merged. #858 was incorporated through #863. #850 (dependency updates), #859 (withdrawal prover), #866 (owner decisions), #902 (SDK boundary), #936 (soak), #944 (native arithmetic) and #885 (wallet authorization) retain their existing owners and scopes. #949 wallet connectivity is merged.
+Baseline: the payer/seller evidence suite passed 24/24 on the base. The standalone fee oracle passed 34,523,064 assertions. The integration ref recorded generation 81 released. Gate ownership must be rechecked before integration.
+
+---
+
 # GP-TX-DECODE-01 transaction decoder fail-closed — 2026-12-08
 
 Worker: Antigravity. Branch `fix/gp-tx-decode-01`; base `c421830afb2082118ca07a249b7d805ab302dc95`. Owned paths: `packages/tx-review/src/decode.ts` (one try/catch), `packages/tx-review/src/decode.{uint8-range,fuzz,fail-closed}.test.ts`, `docs/handoffs/GP_TX_DECODE_01.md`; this entry. Reuses the tx-review part of PR #845 (owner untouched; its payment-uri changes are NOT taken). Acceptance: failing regression on main, `encodeFunctionData` errors return `NON_CANONICAL_CALLDATA`, >=10,000 seeded fuzz cases, stress, tx-review package checks with recorded outcomes. No contract, dependency, signing-policy or app change.
