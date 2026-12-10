@@ -1,0 +1,149 @@
+{
+  "seed": 2026121017,
+  "smoke": false,
+  "node": "v24.22.3",
+  "platform": "linux",
+  "arch": "x64",
+  "method": "Production journal and storage adapter. In-process lock and IndexedDB fixtures. Independent expected field and call-count checks. Zero-delay IDB model tasks use setImmediate. No browser, wallet, chain, finality, RPC or physical crash evidence.",
+  "lifecycle": {
+    "admissions": 25000,
+    "hashes": 25000,
+    "nonces": 25000,
+    "replacements": 25000
+  },
+  "recovery": {
+    "lostResponse": 1679,
+    "afterMirrorFailure": 1678,
+    "submittedAfterStaleRead": 1641,
+    "deniedBeforeIDBOpen": 1629,
+    "withdrawnBeforeWallet": 1729,
+    "retainedHashRetry": 1644
+  },
+  "contention": {
+    "sameScope": 800,
+    "independentKeys": 200,
+    "winnersA": 385,
+    "winnersB": 415,
+    "expectedCalls": 1200,
+    "actualCalls": 1200
+  },
+  "recoveryDispatch": {
+    "commitCallbacks": 10051,
+    "expectedCalls": 8322,
+    "actualCalls": 8322
+  },
+  "unresolvedAfterInterruption": 3357,
+  "capacity": {
+    "highWaterRecords": 128,
+    "deniedWhileFull": 256,
+    "definiteUnsentSlotsReused": 256,
+    "outstandingHashesRecorded": 128,
+    "peakSerializedChars": 52929
+  },
+  "memory": [
+    {
+      "phase": "baseline",
+      "rssBytes": 116035584,
+      "heapUsedBytes": 38126296
+    },
+    {
+      "phase": "lifecycles 5000",
+      "rssBytes": 154832896,
+      "heapUsedBytes": 64168616
+    },
+    {
+      "phase": "lifecycles 10000",
+      "rssBytes": 154963968,
+      "heapUsedBytes": 53715352
+    },
+    {
+      "phase": "lifecycles 15000",
+      "rssBytes": 158896128,
+      "heapUsedBytes": 39845640
+    },
+    {
+      "phase": "lifecycles 20000",
+      "rssBytes": 158896128,
+      "heapUsedBytes": 58279312
+    },
+    {
+      "phase": "lifecycles 25000",
+      "rssBytes": 159289344,
+      "heapUsedBytes": 44151192
+    },
+    {
+      "phase": "lifecycles complete",
+      "rssBytes": 159289344,
+      "heapUsedBytes": 44151856
+    },
+    {
+      "phase": "recovery 2000",
+      "rssBytes": 217223168,
+      "heapUsedBytes": 81785728
+    },
+    {
+      "phase": "recovery 4000",
+      "rssBytes": 218529792,
+      "heapUsedBytes": 75514072
+    },
+    {
+      "phase": "recovery 6000",
+      "rssBytes": 220626944,
+      "heapUsedBytes": 59133400
+    },
+    {
+      "phase": "recovery 8000",
+      "rssBytes": 220626944,
+      "heapUsedBytes": 86976432
+    },
+    {
+      "phase": "recovery 10000",
+      "rssBytes": 219959296,
+      "heapUsedBytes": 62191464
+    },
+    {
+      "phase": "recoveryCampaign complete",
+      "rssBytes": 219959296,
+      "heapUsedBytes": 62195552
+    },
+    {
+      "phase": "contentions complete",
+      "rssBytes": 219959296,
+      "heapUsedBytes": 79405448
+    },
+    {
+      "phase": "capacity complete",
+      "rssBytes": 248139776,
+      "heapUsedBytes": 78760168
+    },
+    {
+      "phase": "load end after GC",
+      "rssBytes": 248139776,
+      "heapUsedBytes": 38643680
+    },
+    {
+      "phase": "cooldown after GC",
+      "rssBytes": 93196288,
+      "heapUsedBytes": 37022424
+    }
+  ],
+  "lifecyclesMs": 2359.226858,
+  "recoveryCampaignMs": 3267.9360789999996,
+  "contentionsMs": 214.33538300000055,
+  "capacityMs": 1129.0767500000002,
+  "recoveryModelMs": {
+    "p50": 0.04219199999988632,
+    "p95": 0.11291800000026342,
+    "max": 9.222477000000254
+  },
+  "totalMs": 6991.704757,
+  "sourceDigests": {
+    "apps/web/src/lib/duplicateAttemptJournal.ts": "cea73d5ff6b1b32ac035180d8a33e33cc818aa5b4538e0ab520f0ccce8ee7e41",
+    "apps/web/src/lib/attemptJournalStorage.ts": "292ca0ee01fec431032ea71edc9449584140912446f2f46c10ae00f215f568ac",
+    "apps/web/src/test/locks.ts": "221846d256f6b9088c726e1ce10847bb9c86e6a9ac9c84858e80085b0a0bb536",
+    "apps/web/src/test/memoryIndexedDb.ts": "1b4e537607e566adbbc7508f7a8b117c4fc1210a1bc1782046862762de35bfe1",
+    "package-lock.json": "6fb997a2aa7fc1213f9446acc09e7fb6e39eb8df597be7213329b65f89134a4b",
+    "scripts/qualification/c07/stress/journal.campaign.mjs": "4647ee6720ebf0cdb8adaacbc32ebd20bd405192592b1112fd3823a1b1fc45b0",
+    "scripts/qualification/c07/stress/vitest.config.mjs": "b6995f2e63015db0433c2786e38373ccd54786f48fcdead6e4609dd7aa8f47bc"
+  }
+}

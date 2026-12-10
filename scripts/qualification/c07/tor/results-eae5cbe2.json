@@ -1,0 +1,69 @@
+{
+  "candidate": "eae5cbe2b692a185013ee1c63be5e0ae4cdc959c",
+  "harnessCommit": "3cdf8c4f247dc8f03b130c0775e71eb2e3e2a4a0",
+  "launches": [
+    {
+      "prefs": {
+        "standard": true,
+        "resistFingerprinting": true,
+        "privateBrowsing": true,
+        "automationPrefsOff": true,
+        "localProxy": true
+      },
+      "engine": "153.9.0",
+      "cleanExit": true
+    },
+    {
+      "prefs": {
+        "standard": true,
+        "resistFingerprinting": true,
+        "privateBrowsing": true,
+        "automationPrefsOff": true,
+        "localProxy": true
+      },
+      "engine": "153.9.0",
+      "cleanExit": true
+    }
+  ],
+  "checks": {
+    "securePage": true,
+    "migration": true,
+    "disconnectedMask": true,
+    "mirrorRecovery": true,
+    "sameProfileRestart": false
+  },
+  "observations": {
+    "migrated": {
+      "mirror": 2,
+      "legacy": null
+    },
+    "beforeRestart": {
+      "exists": true,
+      "outcomes": [
+        "unknown",
+        "submitted"
+      ]
+    },
+    "mirrorBeforePay": {
+      "mirror": null,
+      "legacy": null
+    },
+    "snapshotBeforePay": {
+      "exists": false
+    },
+    "canarySurvived": false,
+    "afterRestart": {
+      "exists": true,
+      "outcomes": []
+    },
+    "warnsAfterRestart": false
+  },
+  "distSha256": "b8095a1fed09be25e3412f61c5e2e7aaf8158c78646b2dbcacaae1acc3d9eb6c",
+  "torVersion": "16.0.4",
+  "socks": {
+    "routed": 8,
+    "denied": 2,
+    "dropped": 0
+  },
+  "durationSeconds": 9.366
+}
