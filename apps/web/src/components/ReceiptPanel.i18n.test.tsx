@@ -36,7 +36,7 @@ describe('ReceiptPanel locale changes', () => {
     render(<I18nProvider initialPreference="en" onIssue={() => undefined}><SwitchLocale /><ReceiptPanel match={match()} sellerSignerPublicKey={seller.signerPublicKey} profile="full" /></I18nProvider>);
     await user.type(screen.getByLabelText('Invoice digest (entered manually)'), `0x${'d'.repeat(64)}`);
     await user.click(screen.getByRole('button', { name: 'Sign receipt' }));
-    const json = screen.getByLabelText<HTMLTextAreaElement>('Signed receipt JSON').value;
+    const json = (await screen.findByLabelText<HTMLTextAreaElement>('Signed receipt JSON')).value;
     await user.click(screen.getByRole('button', { name: 'Spanish fixture' }));
     await waitFor(() => { expect(screen.getAllByText(es.messages['receipt.network'])).toHaveLength(2); });
     expect(screen.getByText(SOURCE_CATALOG.messages['receipt.attestation'] ?? '')).toBeTruthy();

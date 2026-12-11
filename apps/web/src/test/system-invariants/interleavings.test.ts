@@ -130,7 +130,7 @@ describe('GP-SYSTEM-INVARIANTS deterministic interleavings and candidate probes'
     expect(wallet.sendCount()).toBe(1);
   });
 
-  it('INV-C01 [CONFIRMED / FABLE-INV-03]: receiptBindingForInvoice rejects on-time reconciled payment scanned after expiry and late-accepted payment', async () => {
+  it('INV-C01 [FIXED / FABLE-P4]: receiptBindingForInvoice binds on-time reconciled payment scanned after expiry and rejects late-accepted payment', async () => {
     const fixture = await createSyntheticSettlementFixture({ token: USDC_84532, tokenAmount: '100', feePolicy: 'seller_pays' });
     const inv = fixture.parsed.invoice;
     const pub = getSessionPublic()!;
@@ -160,18 +160,22 @@ describe('GP-SYSTEM-INVARIANTS deterministic interleavings and candidate probes'
     const proposal = proposeInvoiceMatch(onTimeObs, [reg], [onTimeObs]);
     expect(proposal.kind).toBe('exact');
 
-    // Same on-time settlement fails receiptBindingForInvoice when seller wall-clock nowSeconds >= expiresAt
-    expect(() =>
-      withSessionSecrets((s) =>
-        receiptBindingForInvoice(fixture.parsed, fixture.match, pub.signerPublicKey, s.keys, inv.expiresAt + 120),
-      ),
-    ).toThrow(/expired/i);
-
-    // Whereas before expiresAt it succeeds on the exact same match
+    // After FABLE-P4 fix: receiptBindingForInvoice binds on-time settlement using canonical blockTimestamp regardless of wall clock
     const bound = withSessionSecrets((s) =>
-      receiptBindingForInvoice(fixture.parsed, fixture.match, pub.signerPublicKey, s.keys, inv.expiresAt - 1),
+      receiptBindingForInvoice(fixture.parsed, fixture.match, pub.signerPublicKey, s.keys),
     );
     expect(bound.amountMinorUnits).toBe(fixture.expectedNet.toString());
+
+    // Late settlement (blockTimestamp >= expiresAt) is refused even when wall clock has not expired
+    const lateMatch = {
+      ...fixture.match,
+      announcement: { ...fixture.match.announcement, blockTimestamp: String(inv.expiresAt) },
+    };
+    expect(() =>
+      withSessionSecrets((s) =>
+        receiptBindingForInvoice(fixture.parsed, lateMatch, pub.signerPublicKey, s.keys),
+      ),
+    ).toThrow(/expiry/i);
   });
 
   it('INV-C02 [CONFIRMED / FABLE-INV-02]: sendPayment does not re-check eth_gasPrice or eth_call after the wallet disclosure wait', async () => {
