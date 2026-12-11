@@ -233,7 +233,11 @@ async function readExactly(
       n += r.value.byteLength;
     }
   } finally {
-    reader.cancel().catch(() => undefined);
+    try {
+      void Promise.resolve(reader.cancel()).catch(() => undefined);
+    } catch {
+      // Best-effort stream cleanup must not mask download or validation results.
+    }
   }
   if (n !== size) throw new CtError('ARTIFACT_MISMATCH', 'artifact size mismatch');
   return out;

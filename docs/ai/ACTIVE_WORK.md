@@ -6287,3 +6287,23 @@ Acceptance:
 - `apps/web/src/features/btc/BtcView.tsx` replaces float `BigInt(Math.round(Number(amount) * 1e8))` with exact strict decimal parsing (`parseUnits(amount, 8)` + `<= 2_100_000_000_000_000n`), never silently rounding sub-satoshi decimals or losing precision.
 - Regression tests fail before fixes and pass after fixes, plus `@ghostpay/btc-silent-payments` full tests/build/typecheck and `@ghostpay/web` BTC tests/typecheck/lint pass; independent security review PASS (0 Critical/High/Medium).
 
+## Minimal FHE security & compatibility regression fixes — 2026-12-11 UTC
+
+Worker: Antigravity (`fhe-hardening` lane). Branch: `fix/fhe-confidential-hardening`. Base SHA: `origin/main` `5517b129afdecf709dd45cb4c8855435b1704246`.
+
+Scope & owner compliance: Strictly scoped to minimal documented security and compatibility regression fixes under PR `#990` (`docs/ai/OWNER_ZK_FIRST_20261210.md` — no new FHE/hybrid development, no new contracts, no activation). Remains dormant and excluded from `lean` GitHub Pages builds.
+
+Owned paths:
+- `packages/confidential-amounts/src/future/p13/strict.ts` (`Object.create(null)`, `Object.hasOwn`, `Object.freeze`)
+- `packages/confidential-amounts/src/backends/zama.ts` (`withSession` timeout + late-session close, `signer.withKey` non-`CtError` error redaction)
+- `packages/confidential-amounts/src/backends/zama-sdk.ts` (`timeout` forwarding on HTTP transport + bounded `assertKeyInUse`)
+- `packages/confidential-amounts/src/backends/zama-artifacts.ts` (sync-throw guard on `reader.cancel()`)
+- `packages/confidential-amounts/src/calldata.ts` (single-read getter snapshotting across `encode*` / `validatePayParams`)
+- `packages/confidential-amounts/src/backends/cleartext.ts` & `packages/confidential-amounts/src/backends/ledger.ts` (zero-handle short-circuit before `withKey`, single-read inputs, lowercase handle normalization, duplicate `deployToken` refusal)
+- `packages/confidential-amounts/src/hardening.regressions.test.ts` (new RED-first regression test suite)
+- `packages/confidential-contracts/echidna/EchidnaConfidentialRouter.sol` (`ROUTER.epochStart(TOKEN)` compatibility fix)
+- This additive claim in `docs/ai/ACTIVE_WORK.md`.
+
+Zero open PR overlap verified (`#902`, `#936`, `#944`, `#963`, `#982`, `#990`, and active ZK/core PRs untouched).
+
+

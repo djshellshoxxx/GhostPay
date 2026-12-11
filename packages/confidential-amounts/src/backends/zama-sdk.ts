@@ -151,6 +151,9 @@ export function relayerOptions(r: ZamaRelayerPins | undefined): Record<string, u
 function snapshotRelayerPins(pins: ZamaRelayerPins | undefined, withKey: boolean): ZamaRelayerPins | undefined {
   if (pins === undefined) return undefined;
   const { fheEncryptionKey, moduleVersions, timeout } = pins;
+  if (timeout !== undefined) {
+    requireInput(Number.isSafeInteger(timeout) && timeout > 0 && timeout <= 2_147_483_647, 'relayer timeout must be a positive integer ms');
+  }
   if (moduleVersions !== undefined) {
     // Only the provenance-pinned WASM modules may be selected (P13-29); the SDK would otherwise load any version it
     // bundles, including prereleases no pin covers. Checked before load(), so a refusal never reaches the SDK.
@@ -317,12 +320,24 @@ function assertPresetMatchesManifest(preset: unknown, chainId: number, e: EntryS
  * replace the verified key; this detects it. With the verified key installed the read is local; with an empty cache the
  * SDK fetches under its own request timeout. Errors carry fixed text only.
  */
+const DEFAULT_KEY_READBACK_TIMEOUT_MS = 30_000;
+const KEY_READBACK_TIMEOUTS = new WeakMap<object, number>();
+
 async function assertKeyInUse(zama: { readonly relayer: { fetchFheEncryptionKeyBytes(): Promise<unknown> } }, key: VerifiedFheKey): Promise<void> {
+  const timeoutMs = KEY_READBACK_TIMEOUTS.get(zama) ?? DEFAULT_KEY_READBACK_TIMEOUT_MS;
   let raw: unknown;
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    raw = await zama.relayer.fetchFheEncryptionKeyBytes();
+    raw = await Promise.race([
+      zama.relayer.fetchFheEncryptionKeyBytes(),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('FHE key read-back timed out')), timeoutMs);
+      }),
+    ]);
   } catch {
     throw new CtError('BACKEND_UNAVAILABLE', 'could not read back the FHE key material in use');
+  } finally {
+    clearTimeout(timer);
   }
   const r = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
   const bytesOf = (part: unknown): Uint8Array => {
@@ -377,11 +392,12 @@ const REFUSED_RPC = /^(eth_send|eth_sign|personal_|wallet_|eth_accounts$|eth_req
  */
 function fencedSigner(
   m: SdkModules,
-  rpc: { readonly url: string; readonly chain: import('viem').Chain },
+  rpc: { readonly url: string; readonly chain: import('viem').Chain; readonly timeout?: number },
   key: import('viem').PrivateKeyAccount,
   fence: () => void,
 ): { provider: FencedProvider; account: import('viem').LocalAccount } {
-  const raw = m.viem.http(rpc.url, { retryCount: 0 })({ chain: rpc.chain, retryCount: 0 });
+  const httpOpts = rpc.timeout === undefined ? { retryCount: 0 } : { retryCount: 0, timeout: rpc.timeout };
+  const raw = m.viem.http(rpc.url, httpOpts)({ chain: rpc.chain, ...httpOpts });
   const refused = (): CtError => new CtError('CAPABILITY_REFUSED', 'transactions and message signatures are refused');
   const provider: FencedProvider = {
     request: async (args) => {
@@ -439,9 +455,10 @@ async function openSession(load: (runtime: 'node' | 'web' | 'cleartext') => Prom
   // throw-away key that never signs anything bound to a user address.
   const account0 = m.accounts.privateKeyToAccount(stealthKey ?? m.accounts.generatePrivateKey());
   // With a fence (P13-07 qualification) the SDK and viem share one fenced EIP-1193 provider; otherwise plain HTTP.
-  const f = fence === undefined ? undefined : fencedSigner(m, { url: rpcUrl, chain: viemChain }, account0, fence);
+  const timeout = pins?.timeout;
+  const f = fence === undefined ? undefined : fencedSigner(m, { url: rpcUrl, chain: viemChain, ...(timeout === undefined ? {} : { timeout }) }, account0, fence);
   const network: string | FencedProvider = f?.provider ?? rpcUrl;
-  const transport = f === undefined ? m.viem.http(rpcUrl) : m.viem.custom(f.provider, { retryCount: 0 });
+  const transport = f === undefined ? (timeout === undefined ? m.viem.http(rpcUrl) : m.viem.http(rpcUrl, { timeout })) : m.viem.custom(f.provider, { retryCount: 0 });
   const account: import('viem').Account = f?.account ?? account0;
   const chain = { ...preset, network, relayerUrl: entry.relayerUrl };
   const publicClient = m.viem.createPublicClient({ chain: viemChain, transport });
@@ -456,6 +473,7 @@ async function openSession(load: (runtime: 'node' | 'web' | 'cleartext') => Prom
     telemetry: false,
   });
   const zama = new m.sdk.ZamaSDK(config);
+  if (timeout !== undefined) KEY_READBACK_TIMEOUTS.set(zama, timeout);
   // The SDK key cache ignores a supplied key when an entry for the relayer exists, so the verified key injected above
   // says nothing about the key the SDK will use: read it back once per session, before the first encrypt.
   let keyInUse: Promise<void> | undefined;
