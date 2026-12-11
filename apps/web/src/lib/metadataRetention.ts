@@ -12,14 +12,21 @@ export const RETENTION_POLICIES = {
 } as const;
 export type RetentionScope = keyof typeof RETENTION_POLICIES;
 interface ReadStorage { getItem(key: string): string | null }
-interface WriteStorage { setItem(key: string, value: string): void }
+interface WriteStorage { setItem(key: string, value: string): void; getItem?(key: string): string | null }
+const MAX_POLICY_BYTES = 128;
+const POLICY_ENCODER = new TextEncoder();
 const validDelay = (value: unknown): value is RetentionDelay => value === 0 || value === 300_000 || value === 900_000 || value === 3_600_000;
 
+export function isRetentionScope(value: unknown): value is RetentionScope {
+  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(RETENTION_POLICIES, value);
+}
+
 export function readRetentionDelay(storage?: ReadStorage, scope: RetentionScope = 'invoice'): RetentionDelay {
+  if (!isRetentionScope(scope)) return 0;
   try {
     const raw = (storage ?? globalThis.localStorage).getItem(RETENTION_POLICIES[scope].key);
     // A retention policy is tiny untrusted input; ambiguous or oversized data must never enable deletion.
-    if (raw === null || raw.length > 128) return 0;
+    if (raw === null || raw.length > MAX_POLICY_BYTES || POLICY_ENCODER.encode(raw).byteLength > MAX_POLICY_BYTES) return 0;
     const value: unknown = parseStrictJson(raw);
     if (typeof value !== 'object' || value === null || Array.isArray(value)) return 0;
     const record = value as Record<string, unknown>;
@@ -28,11 +35,18 @@ export function readRetentionDelay(storage?: ReadStorage, scope: RetentionScope 
 }
 
 export function writeRetentionDelay(delay: RetentionDelay, storage?: WriteStorage, scope: RetentionScope = 'invoice'): boolean {
-  if (!validDelay(delay)) return false;
+  if (!validDelay(delay) || !isRetentionScope(scope)) return false;
   try {
     const policy = RETENTION_POLICIES[scope];
-    (storage ?? globalThis.localStorage).setItem(policy.key, JSON.stringify({ delay }));
-    if (typeof window !== 'undefined') window.dispatchEvent(new Event(policy.event));
+    const targetStorage = storage ?? globalThis.localStorage;
+    const serialized = JSON.stringify({ delay });
+    targetStorage.setItem(policy.key, serialized);
+    if (typeof targetStorage.getItem === 'function' && targetStorage.getItem(policy.key) !== serialized) {
+      return false;
+    }
+    if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+      window.dispatchEvent(new Event(policy.event));
+    }
     return true;
   } catch { return false; }
 }
@@ -51,16 +65,24 @@ export class InvoicePreviewRetention {
   private revision = 0;
   // Withdrawn callbacks still reserve capacity until their synchronous cleanup succeeds or fails.
   private clearing = 0;
+  private notifyDepth = 0;
   public readonly getRevision = (): number => this.revision;
   public readonly subscribe = (listener: () => void): (() => void) => {
+    if (typeof listener !== 'function') return () => {};
     this.listeners.add(listener);
     return () => { this.listeners.delete(listener); };
   };
   private changed(): void {
     this.revision++;
-    for (const listener of [...this.listeners]) {
-      if (!this.listeners.has(listener)) continue;
-      try { listener(); } catch { /* A failed observer must not orphan a registration or stop cleanup. */ }
+    if (this.notifyDepth >= 8) return;
+    this.notifyDepth++;
+    try {
+      for (const listener of [...this.listeners]) {
+        if (!this.listeners.has(listener)) continue;
+        try { listener(); } catch { /* A failed observer must not orphan a registration or stop cleanup. */ }
+      }
+    } finally {
+      this.notifyDepth--;
     }
   }
   public register(clear: (reason: RetentionReason) => void, createdAt = Date.now()): () => void {
@@ -93,18 +115,25 @@ export class InvoicePreviewRetention {
   private clear(entries: readonly Entry[], reason: RetentionReason): Extract<RetentionResult, { kind: 'cleared' }> {
     let count = 0;
     let failed = 0;
+    let mutated = false;
     for (const entry of entries) {
       if (!this.entries.has(entry)) continue;
+      const revBefore = this.revision;
       // Withdraw ownership before invoking the synchronous view adapter: reentrant cleanup cannot replay it.
       this.entries.delete(entry);
       this.clearing++;
-      try { entry.clear(reason); entry.disposed = true; count++; }
+      try { entry.clear(reason); entry.disposed = true; count++; mutated = true; }
       catch {
-        if (!entry.disposed) this.entries.add(entry);
+        if (!entry.disposed) {
+          this.entries.add(entry);
+          if (this.revision !== revBefore) mutated = true;
+        } else {
+          mutated = true;
+        }
         failed++;
       } finally { this.clearing--; }
     }
-    if (entries.length > 0) this.changed();
+    if (mutated) this.changed();
     return { kind: 'cleared', count, failed };
   }
 }
