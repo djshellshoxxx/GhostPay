@@ -19,6 +19,15 @@ export {
 export { DurableReceiptIssuanceRegistry, type AtomicRecordStore } from './durableRegistry.js';
 export { DurableReplayStore, DURABLE_REPLAY_KEY_PREFIX } from './durableReplay.js';
 export {
+  EncryptedAtomicRecordStore,
+  VAULT_MAX_BLOB_BYTES,
+  VAULT_STORAGE_KEY_PREFIX,
+  type CiphertextCasBackend,
+  type EncryptedAtomicRecordStoreOptions,
+  type SweepResult,
+} from './vaultRecordStore.js';
+export { IndexedDbCasBackend, type IndexedDbCasBackendOptions } from './idbCasBackend.js';
+export {
   invoiceFieldsStatement,
   invoiceFieldLeaves,
   createInvoiceFieldAttestation,

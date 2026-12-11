@@ -313,6 +313,40 @@ proof reports `already-consumed` (fail closed; the prover needs a fresh challeng
   corrected; replay protection is per vault, not global.
 - Not mounted: no app code imports the package (`scripts/tests/p12-dormancy.test.mjs`).
 
+### Encrypted vault record store (pre-mount)
+
+`EncryptedAtomicRecordStore.create({ backend, rootKey, namespace })` implements `AtomicRecordStore` over a
+`CiphertextCasBackend` (exact-bytes compare-and-swap, durable before it resolves, `keys(limit)` throws above the limit).
+`IndexedDbCasBackend` is the IndexedDB backend (one `records` store, one strict-durability `readwrite` transaction per
+swap). Library code only; nothing mounts it.
+
+- Keys: WebCrypto HKDF-SHA256 over the 32-byte `rootKey` (a `SecretBox`), salt `"GhostPay/sd/vault-record/v1"`,
+  `info = "enc\0" || namespace` for AES-256-GCM and `"key\0" || namespace` for HMAC-SHA-256, both non-extractable.
+- Storage key: `"sdr1." || base64url(HMAC(kKey, utf8(logicalKey)))` (full 32 bytes). The backend never sees a logical key.
+- Plaintext: `u16be(len k) || k || u16be(len v) || v`, zero-padded to a multiple of 256 bytes. Limits: key 1..512 UTF-8
+  bytes, value 0..1024 bytes, no lone surrogates (`BAD_INPUT`, storage untouched).
+- Blob: `0x01 || iv(12, fresh per write) || AES-GCM(ciphertext || tag)`; AAD =
+  `"GhostPay/sd/vault-record/v1\0" || namespace || 0x00 || storageKey`. Decode is strict: version, length bounds and
+  multiple, tag, minimal zero padding, and embedded key equal to the requested key. Any failure throws
+  `RECORD_STORE_CORRUPT`; a record that fails decode is never overwritten.
+- `compareAndSwap` is two-phase because WebCrypto is async and cannot run inside one IndexedDB transaction: read the old
+  blob, decrypt and compare with `expected`, encrypt `next` under a fresh IV, then swap the exact old blob for the new one
+  in the backend. Ciphertext equality is the version check; fresh IVs make an ABA rewrite distinguishable.
+- `sweepExpiredReplayRecords(nowSec, limit)` enumerates the backend, decodes each record and deletes only
+  `DURABLE_REPLAY_KEY_PREFIX` records whose value is exactly `v1:<safe int>` with `bound <= nowSec` (the
+  `DurableReplayStore` reclaim rule), by swapping the exact blob read for `null`. Registry, live, undecodable and
+  non-canonical records are never deleted. `nowSec` must come from the clock the replay store uses.
+- Residuals: random 96-bit IVs bound writes to well under 2^32 per key (the registry and replay stores write a few times
+  per key); the backend sees record count, blob size class (one 256-byte block for registry and replay records) and write
+  timing; enumeration for the sweep is O(records) and bounded by `limit`; `namespace` and `rootKey` must be stable across
+  backup, restore and reload, and `rootKey` must come from the unlocked vault session, independent of other vault keys
+  (the HKDF salt and `info` give domain separation, not independence if the same root is reused elsewhere); a lost
+  acknowledgement is unknown state, so consumers fail closed; `deleteDatabase` or clearing site data from another tab or
+  the browser silently wipes every replay and registry mark, and the store then writes into a fresh empty database (the
+  backend cannot detect this; the app must treat a vault with marks but an empty record database as suspect); a database
+  upgraded to a newer version by another tab or build is refused (never downgraded) with a distinct reload error;
+  mounting still needs the D1 owner decision.
+
 ### L1 Secrets are `SecretBox`
 
 `createStealthReceipt` (`viewingSecret`, `stealthSecret`), `createKeyPossession` (`secret`),
