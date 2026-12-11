@@ -1761,6 +1761,7 @@ export const SECURITY_KEY_GROUPS = {
     'pay.approval.enough',
     'pay.approval.excess',
     'pay.approval.excessAlert',
+    'pay.approval.partial',
     'pay.approval.now',
     'pay.approval.revoke',
     'pay.final.sendApprove',

@@ -1125,6 +1125,7 @@
     "pay.approval.enough": "El router ya tiene asignación suficiente. Este pago no modifica una asignación existente mayor; puedes revocarla en tu billetera.",
     "pay.approval.excessAlert": "Tu cartera aprobó más de lo solicitado. Revisa la autorización antes de continuar.",
     "pay.approval.excess": "{#b}Tu billetera concedió {granted} {symbol}, más de los {need} solicitados.{/b} Revócala a menos que quisieras permitir más.",
+    "pay.approval.partial": "La asignación restante es de {granted} {symbol}. Revócala antes de volver a aprobar este pago.",
     "pay.approval.now": "Asignación actual: {granted} {symbol}. Si te detienes antes del pago, quítala:",
     "pay.approval.revoke": "Revocar la aprobación",
     "pay.final.sendApprove": "Aprobar exactamente y luego enviar el pago en mi billetera",

@@ -1,0 +1,339 @@
+// @vitest-environment jsdom
+import { screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { clearAllApprovalGenerations } from '../lib/approvalGeneration';
+import { readAttempts } from '../lib/duplicateAttemptJournal';
+import { clearSession } from '../lib/session';
+import { SETTINGS_KEY } from '../lib/settings';
+import type { Services } from '../lib/services';
+import type { WalletInfo } from '../lib/wallet';
+import { FAKE_ROUTER } from '../test/fakeManifest';
+import { makeParsed } from '../test/invoiceFixtures';
+import { backedManifest, withManifestChain } from '../test/manifestChain';
+import { mockRpc } from '../test/mockRpc';
+import { MockWallet } from '../test/mockWallet';
+import { makeServices, renderApp, setHash } from '../test/render';
+import { useAutoApprovedWalletDisclosures } from '../test/walletDisclosure';
+
+beforeEach(() => {
+  clearAllApprovalGenerations();
+  clearSession();
+  window.localStorage.clear();
+  window.sessionStorage.clear();
+  setHash('');
+});
+
+useAutoApprovedWalletDisclosures();
+
+const APPROVE = 'Approve exactly, then send payment in my wallet';
+const SEND = 'Send payment in my wallet';
+const USDC = '0x036cbd53842c5426634e7929541ec2318f3dcf7e';
+const GROSS_AMOUNT = 100_000_000n;
+const loaded = (id: number): Services['loadManifest'] => () => Promise.resolve({ status: 'loaded', manifest: backedManifest(id) });
+const walletInfo = (w: MockWallet): WalletInfo => ({ id: 'mock', name: 'Mock Wallet', kind: 'eip6963', provider: w });
+
+function word(v: bigint): string {
+  return `0x${v.toString(16).padStart(64, '0')}`;
+}
+
+async function openPreparedErc20(opts: {
+  wallet: MockWallet;
+  rpcHandler: Parameters<typeof mockRpc>[1];
+}) {
+  const { parsed, fragment } = await makeParsed();
+  window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' } }));
+  const rpc = mockRpc(84532, opts.rpcHandler);
+  setHash(fragment);
+  renderApp(makeServices({
+    loadManifest: loaded(84532),
+    createRpc: () => Promise.resolve(withManifestChain(rpc)),
+    discoverWallets: () => Promise.resolve([walletInfo(opts.wallet)]),
+  }));
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole('button', { name: 'Continue' }, { timeout: 5000 }));
+  await user.click(await screen.findByRole('button', { name: /Connect Mock Wallet/ }, { timeout: 5000 }));
+  await user.click(await screen.findByRole('button', { name: 'Prepare payment' }, { timeout: 5000 }));
+  return { user, parsed };
+}
+
+describe('Pay: M02 ERC-20 allowance correctness across all 8 states', () => {
+  it('1. Zero allowance -> prompts exact approval (never unlimited) then sends payment', async () => {
+    const wallet = new MockWallet();
+    let allowance = 0n;
+    const { user } = await openPreparedErc20({
+      wallet,
+      rpcHandler: (method, params) => {
+        const s = wallet.sent;
+        if (method === 'eth_call') return word(allowance);
+        if (method === 'eth_getTransactionByHash') {
+          if (s === undefined) return null;
+          if (String(s['to']).toLowerCase() === USDC) allowance = BigInt(`0x${String(s['data']).slice(-64)}`);
+          return { hash: params[0], from: s['from'], to: s['to'], input: s['data'], value: s['value'], chainId: '0x14a34' };
+        }
+        if (method === 'eth_getTransactionReceipt') return { transactionHash: params[0], status: '0x1', blockNumber: '0x64', to: s?.['to'] };
+        if (method === 'eth_gasPrice') return '0x3b9aca00';
+        if (method === 'eth_estimateGas') return '0xfde8';
+        throw new Error(`unexpected ${method}`);
+      },
+    });
+    await screen.findByRole('heading', { name: 'Final check before your wallet' }, { timeout: 5000 });
+    await user.click(screen.getByRole('button', { name: APPROVE }));
+    await screen.findByRole('heading', { name: 'Submitted' }, { timeout: 5000 });
+    const txs = wallet.calls.filter((c) => c.method === 'eth_sendTransaction').map((c) => (c.params as [{ to: string; data: string }])[0]);
+    expect(txs).toHaveLength(2);
+    expect(txs[0]?.to.toLowerCase()).toBe(USDC);
+    // Exact integer token amount requested, never MaxUint256 (fff...fff).
+    const needHex = GROSS_AMOUNT.toString(16).padStart(64, '0');
+    expect(txs[0]?.data.endsWith(needHex)).toBe(true);
+    expect(txs[0]?.data).not.toContain('ffffffffffffffffffffffffffffffff');
+    expect(txs[1]?.to.toLowerCase()).toBe(FAKE_ROUTER.toLowerCase());
+  }, 30_000);
+
+  it('2. Pre-existing partial allowance blocks Send/Approve until verified Revoke, then allows exact approval', async () => {
+    const wallet = new MockWallet();
+    let allowance = 1n; // 0.000001 USDC pre-existing partial allowance
+    const { user } = await openPreparedErc20({
+      wallet,
+      rpcHandler: (method, params) => {
+        const s = wallet.sent;
+        if (method === 'eth_call') return word(allowance);
+        if (method === 'eth_getTransactionByHash') {
+          if (s === undefined) return null;
+          if (String(s['to']).toLowerCase() === USDC) allowance = BigInt(`0x${String(s['data']).slice(-64)}`);
+          return { hash: params[0], from: s['from'], to: s['to'], input: s['data'], value: s['value'], chainId: '0x14a34' };
+        }
+        if (method === 'eth_getTransactionReceipt') return { transactionHash: params[0], status: '0x1', blockNumber: '0x64', to: s?.['to'] };
+        if (method === 'eth_gasPrice') return '0x3b9aca00';
+        if (method === 'eth_estimateGas') return '0xfde8';
+        throw new Error(`unexpected ${method}`);
+      },
+    });
+    await screen.findByRole('heading', { name: 'Final check before your wallet' }, { timeout: 5000 });
+    expect(screen.getByText(/remaining allowance is 0\.000001 USDC/i)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: APPROVE })).toBeNull();
+    expect(screen.queryByRole('button', { name: SEND })).toBeNull();
+    expect(wallet.calls.filter((c) => c.method === 'eth_sendTransaction')).toHaveLength(0);
+
+    await user.click(screen.getByRole('button', { name: 'Revoke approval' }));
+    const approveBtn = await screen.findByRole('button', { name: APPROVE }, { timeout: 5000 });
+    expect(allowance).toBe(0n);
+
+    await user.click(approveBtn);
+    await screen.findByRole('heading', { name: 'Submitted' }, { timeout: 5000 });
+    expect(allowance).toBe(GROSS_AMOUNT);
+    expect(wallet.calls.filter((c) => c.method === 'eth_sendTransaction')).toHaveLength(3);
+  }, 30_000);
+
+  it('3. Exact pre-existing allowance skips approval and submits payment directly', async () => {
+    const wallet = new MockWallet();
+    const { user } = await openPreparedErc20({
+      wallet,
+      rpcHandler: (method, params) => {
+        const s = wallet.sent;
+        if (method === 'eth_call') return word(GROSS_AMOUNT);
+        if (method === 'eth_getTransactionByHash') {
+          return s === undefined ? null : { hash: params[0], from: s['from'], to: s['to'], input: s['data'], value: s['value'], chainId: '0x14a34' };
+        }
+        if (method === 'eth_getTransactionReceipt') return { transactionHash: params[0], status: '0x1', blockNumber: '0x64', to: s?.['to'] };
+        if (method === 'eth_gasPrice') return '0x3b9aca00';
+        if (method === 'eth_estimateGas') return '0xfde8';
+        throw new Error(`unexpected ${method}`);
+      },
+    });
+    await screen.findByRole('heading', { name: 'Final check before your wallet' }, { timeout: 5000 });
+    expect(screen.queryByRole('button', { name: APPROVE })).toBeNull();
+    await user.click(screen.getByRole('button', { name: SEND }));
+    await screen.findByRole('heading', { name: 'Submitted' }, { timeout: 5000 });
+    const txs = wallet.calls.filter((c) => c.method === 'eth_sendTransaction').map((c) => (c.params as [{ to: string }])[0]);
+    expect(txs).toHaveLength(1);
+    expect(txs[0]?.to.toLowerCase()).toBe(FAKE_ROUTER.toLowerCase());
+  }, 30_000);
+
+  it('4. Excessive allowance: skips re-approve for existing excess and alerts with Revoke when wallet over-grants', async () => {
+    const wallet = new MockWallet();
+    let allowance = 0n;
+    const { user } = await openPreparedErc20({
+      wallet,
+      rpcHandler: (method, params) => {
+        const s = wallet.sent;
+        if (method === 'eth_call') {
+          const call = params[0] as { to?: string };
+          // Fail dry-run only to pause after excessive grant and verify excessAlert + Revoke before send.
+          if (call.to?.toLowerCase() === FAKE_ROUTER.toLowerCase()) throw new Error('execution reverted');
+          return word(allowance);
+        }
+        if (method === 'eth_getTransactionByHash') {
+          if (s === undefined) return null;
+          if (String(s['to']).toLowerCase() === USDC) allowance = GROSS_AMOUNT * 5n;
+          return { hash: params[0], from: s['from'], to: s['to'], input: s['data'], value: s['value'], chainId: '0x14a34' };
+        }
+        if (method === 'eth_getTransactionReceipt') return { transactionHash: params[0], status: '0x1', blockNumber: '0x64', to: s?.['to'] };
+        if (method === 'eth_gasPrice') return '0x3b9aca00';
+        if (method === 'eth_estimateGas') return '0xfde8';
+        throw new Error(`unexpected ${method}`);
+      },
+    });
+    await screen.findByRole('heading', { name: 'Final check before your wallet' }, { timeout: 5000 });
+    await user.click(screen.getByRole('button', { name: APPROVE }));
+    await screen.findByText(/Your wallet approved more than requested/i, undefined, { timeout: 5000 });
+    expect(screen.getByRole('button', { name: 'Revoke approval' })).toBeTruthy();
+  }, 30_000);
+
+  it('5. Unknown or malformed allowance word fails closed at Prepare and never offers Send', async () => {
+    const wallet = new MockWallet();
+    await openPreparedErc20({
+      wallet,
+      rpcHandler: (method) => {
+        if (method === 'eth_call') return '0x01';
+        throw new Error(`unexpected ${method}`);
+      },
+    });
+    await screen.findByText(/unexpected allowance/i, undefined, { timeout: 5000 });
+    expect(screen.queryByRole('heading', { name: 'Final check before your wallet' })).toBeNull();
+    expect(screen.queryByRole('button', { name: SEND })).toBeNull();
+    expect(screen.queryByRole('button', { name: APPROVE })).toBeNull();
+    expect(wallet.calls.filter((c) => c.method === 'eth_sendTransaction')).toHaveLength(0);
+  }, 30_000);
+
+  it('6. Failed allowance read on Prepare fails closed cleanly', async () => {
+    const wallet = new MockWallet();
+    await openPreparedErc20({
+      wallet,
+      rpcHandler: (method) => {
+        if (method === 'eth_call') throw new Error('allowance RPC timeout');
+        throw new Error(`unexpected ${method}`);
+      },
+    });
+    const alerts = await screen.findAllByRole('alert', undefined, { timeout: 5000 });
+    expect(alerts.length).toBeGreaterThan(0);
+    expect(screen.queryByRole('heading', { name: 'Final check before your wallet' })).toBeNull();
+    expect(wallet.calls.filter((c) => c.method === 'eth_sendTransaction')).toHaveLength(0);
+  }, 30_000);
+
+  it('7a. Externally modified allowance between Prepare and Send (0 -> partial) refuses grantApproval and requires Revoke', async () => {
+    const wallet = new MockWallet();
+    let allowance = 0n;
+    const { user } = await openPreparedErc20({
+      wallet,
+      rpcHandler: (method) => {
+        if (method === 'eth_call') return word(allowance);
+        if (method === 'eth_gasPrice') return '0x3b9aca00';
+        if (method === 'eth_estimateGas') return '0xfde8';
+        throw new Error(`unexpected ${method}`);
+      },
+    });
+    await screen.findByRole('heading', { name: 'Final check before your wallet' }, { timeout: 5000 });
+    allowance = 5n;
+    await user.click(screen.getByRole('button', { name: APPROVE }));
+    expect((await screen.findAllByText(/remaining allowance is 0\.000005 USDC/i, undefined, { timeout: 5000 })).length).toBeGreaterThanOrEqual(1);
+    expect(wallet.calls.filter((c) => c.method === 'eth_sendTransaction')).toHaveLength(0);
+    expect(screen.getByRole('button', { name: 'Revoke approval' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: SEND })).toBeNull();
+  }, 30_000);
+
+  it('7b. Externally modified allowance (0 -> exact) refuses stale Approve and updates preview to Send', async () => {
+    const wallet = new MockWallet();
+    let allowance = 0n;
+    const { user } = await openPreparedErc20({
+      wallet,
+      rpcHandler: (method) => {
+        if (method === 'eth_call') return word(allowance);
+        if (method === 'eth_gasPrice') return '0x3b9aca00';
+        if (method === 'eth_estimateGas') return '0xfde8';
+        throw new Error(`unexpected ${method}`);
+      },
+    });
+    await screen.findByRole('heading', { name: 'Final check before your wallet' }, { timeout: 5000 });
+    allowance = GROSS_AMOUNT;
+    await user.click(screen.getByRole('button', { name: APPROVE }));
+    await screen.findByText(/can no longer be paid as reviewed/i, undefined, { timeout: 5000 });
+    expect(wallet.calls.filter((c) => c.method === 'eth_sendTransaction')).toHaveLength(0);
+    expect(await screen.findByRole('button', { name: SEND })).toBeTruthy();
+  }, 30_000);
+
+  it('7c. Externally revoked allowance (exact -> 0) refuses Send before wallet prompt', async () => {
+    const wallet = new MockWallet();
+    let allowance = GROSS_AMOUNT;
+    const { user } = await openPreparedErc20({
+      wallet,
+      rpcHandler: (method) => {
+        if (method === 'eth_call') return word(allowance);
+        if (method === 'eth_gasPrice') return '0x3b9aca00';
+        if (method === 'eth_estimateGas') return '0xfde8';
+        throw new Error(`unexpected ${method}`);
+      },
+    });
+    await screen.findByRole('heading', { name: 'Final check before your wallet' }, { timeout: 5000 });
+    allowance = 0n;
+    await user.click(screen.getByRole('button', { name: SEND }));
+    await screen.findByText(/can no longer be paid as reviewed/i, undefined, { timeout: 5000 });
+    expect(wallet.calls.filter((c) => c.method === 'eth_sendTransaction')).toHaveLength(0);
+    expect(await screen.findByRole('button', { name: APPROVE })).toBeTruthy();
+  }, 30_000);
+
+  it('7d. Externally reduced allowance (exact -> partial) refuses Send and requires Revoke', async () => {
+    const wallet = new MockWallet();
+    let allowance = GROSS_AMOUNT;
+    const { user } = await openPreparedErc20({
+      wallet,
+      rpcHandler: (method) => {
+        if (method === 'eth_call') return word(allowance);
+        if (method === 'eth_gasPrice') return '0x3b9aca00';
+        if (method === 'eth_estimateGas') return '0xfde8';
+        throw new Error(`unexpected ${method}`);
+      },
+    });
+    await screen.findByRole('heading', { name: 'Final check before your wallet' }, { timeout: 5000 });
+    allowance = 2n;
+    await user.click(screen.getByRole('button', { name: SEND }));
+    expect((await screen.findAllByText(/remaining allowance is 0\.000002 USDC/i, undefined, { timeout: 5000 })).length).toBeGreaterThanOrEqual(1);
+    expect(wallet.calls.filter((c) => c.method === 'eth_sendTransaction')).toHaveLength(0);
+    expect(screen.getByRole('button', { name: 'Revoke approval' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: SEND })).toBeNull();
+  }, 30_000);
+
+  it('8a. Reverted approval tx moves to fail-closed recovery and never blindly retries', async () => {
+    const wallet = new MockWallet();
+    const { user } = await openPreparedErc20({
+      wallet,
+      rpcHandler: (method, params) => {
+        const s = wallet.sent;
+        if (method === 'eth_call') return word(0n);
+        if (method === 'eth_getTransactionByHash') {
+          return s === undefined ? null : { hash: params[0], from: s['from'], to: s['to'], input: s['data'], value: s['value'], chainId: '0x14a34' };
+        }
+        if (method === 'eth_getTransactionReceipt') return { transactionHash: params[0], status: '0x0', blockNumber: '0x64', to: s?.['to'] };
+        if (method === 'eth_gasPrice') return '0x3b9aca00';
+        if (method === 'eth_estimateGas') return '0xfde8';
+        throw new Error(`unexpected ${method}`);
+      },
+    });
+    await screen.findByRole('heading', { name: 'Final check before your wallet' }, { timeout: 5000 });
+    await user.click(screen.getByRole('button', { name: APPROVE }));
+    await screen.findByRole('heading', { name: 'Approval sent, verifying' }, { timeout: 5000 });
+    await screen.findByText(/approval was not confirmed/i, undefined, { timeout: 5000 });
+    expect(wallet.calls.filter((c) => c.method === 'eth_sendTransaction')).toHaveLength(1);
+  }, 30_000);
+
+  it('8b. Ambiguous or rejected approval tx records unknown outcome and blocks duplicate repeat', async () => {
+    const wallet = new MockWallet({ rejectSend: true });
+    const { user } = await openPreparedErc20({
+      wallet,
+      rpcHandler: (method) => {
+        if (method === 'eth_call') return word(0n);
+        if (method === 'eth_gasPrice') return '0x3b9aca00';
+        if (method === 'eth_estimateGas') return '0xfde8';
+        throw new Error(`unexpected ${method}`);
+      },
+    });
+    await screen.findByRole('heading', { name: 'Final check before your wallet' }, { timeout: 5000 });
+    await user.click(screen.getByRole('button', { name: APPROVE }));
+    await screen.findByText(/rejected the request/i, undefined, { timeout: 5000 });
+    expect(readAttempts().map((a) => [a.kind, a.status])).toEqual([['approval', 'unknown']]);
+
+    await user.click(screen.getByRole('button', { name: APPROVE }));
+    await screen.findByText(/previous wallet attempt for this action already exists/i, undefined, { timeout: 5000 });
+    expect(wallet.calls.filter((c) => c.method === 'eth_sendTransaction')).toHaveLength(1);
+  }, 30_000);
+});

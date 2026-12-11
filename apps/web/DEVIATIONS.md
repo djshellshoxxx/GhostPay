@@ -265,11 +265,29 @@ wallet, a real chain or a real RPC provider; all of that is mocked.
     profile boundaries remain: the full profile includes Bitcoin, the lean Pages profile intentionally excludes it.
     Exact tests, independent AI-assisted review and remaining qualification limits are recorded in
     `docs/handoffs/btc-spent-20261118/README.md`.
+26. **Wallet review, permit nonce validation, partial-allowance containment, and stale recovery (C06, PRs #847/#856).**
+    Checkout authorizations are bound to `(chainId, account, invoiceDigest, token, spender, amount, settings)` and
+    verified revoke generations (`apps/web/src/lib/approvalGeneration.ts`). Verified post-revoke approval generations
+    remain in memory (`MAX_GENERATIONS = 64`), survive settings-change review resets, and clear automatically on app lock,
+    wallet-session change, or checkout `forget()`; a cross-reload or post-eviction browser restart relies on ordinary on-chain
+    allowance reads (so a fresh tab does not bypass the per-invoice duplicate journal for an earlier generation, whereas same-session
+    reapproval after a verified revoke starts a new `txGuard`/journal generation and blocks repeats within that generation).
+    ERC-20 allowances are classified strictly from exact integer base units (`zero`, `partial`, `exact`, `excessive`, `classifyAllowance`);
+    unknown/malformed RPC allowance words fail closed, and any partial pre-existing or post-approval allowance (`0 < have < need`)
+    blocks payment and additional approval until a verified `approve(router, 0)` revoke completes. Live allowance (`revalidateAllowance`)
+    and router deadline/gas-buffer freshness (`PreparedPaymentStaleError`, `assertBufferStillSufficient`) are rechecked before every
+    approval and payment signature without rewriting prepared calldata. ERC-2612 `nonces(owner)` and `DOMAIN_SEPARATOR()` reads
+    require canonical 32-byte hex words (`/^0x[0-9a-fA-F]{64}$/`), `guardPermit` validates permit typed data against the manifest router
+    before signing, and `sendPayment` revalidates live permit state via `classifyPermit` without silent downgrade (`already_allowed` refuses
+    so explicit fallback Prepare + separate wallet disclosures are required). During `onSend` failure recovery, `returnToReview()`,
+    `PreparedPaymentStaleError`, and `PermitRejectedError` resets are suppressed unless attempt-journal readability and absence are
+    positively verified (`OFFLINE-JOURNAL-UNKNOWN-20261204`). During a stale buffer drop with confirmed approval, the `Revoke approval`
+    panel remains available outside `'busy'` and `'waiting'` delay phases and returns to review/ready upon completion.
 
 ## Coverage exclusions (thresholds 90/85/90/90 are NOT lowered)
-Test files named `*.nocov.test.*` run in a second pass without coverage (`vitest.nocov.config.ts`, chained in `npm test`). Only the
-150-case tag-archive fuzz (`src/lib/tagArchive.fuzz.nocov.test.ts`) does: v8 block coverage deoptimises scrypt ~10x (measured 13.9 s
-uncovered vs >120 s covered). Its cases, 120 s deadline and KDF cost are unchanged, and `tagArchive.ts` is still covered by `tagArchive.test.ts`.
+Test files named `*.nocov.test.*` run in a second pass without coverage (`vitest.nocov.config.ts`, chained in `npm test`):
+- `src/lib/tagArchive.fuzz.nocov.test.ts` (150-case tag-archive fuzz): v8 block coverage deoptimises scrypt ~10x (measured 13.9 s uncovered vs >120 s covered). Its cases, 120 s deadline and KDF cost are unchanged, and `tagArchive.ts` is still covered by `tagArchive.test.ts`.
+- `src/lib/c06.fuzz.nocov.test.ts` (10 properties × 10,000 cases = 100,000 aggregate cases), `src/lib/c06.stress.nocov.test.ts` (1,000 lifecycle iterations + concurrency 2/5/10/25), and `src/views/Pay.stress.nocov.test.tsx` (25 React/jsdom checkout stress cycles): high-iteration fuzz and stress workloads run uncovered via `vitest.nocov.config.ts`, while every C06 production file (`approvalGeneration.ts`, `pay.ts`, `payExec.ts`, `txGuard.ts`, `transactionOutcome.ts`, `Pay.tsx`) remains measured under `90/85/90/90` thresholds via covered suites.
 Excluded from the coverage denominator, each with its own evidence instead:
 - `src/main.tsx`: bootstraps React with real globals (exercised by every e2e test).
 - `src/lib/scanner.worker.ts`: a 10-line `onmessage` forwarder; all logic is in `scannerCore.ts` (tested in-process, including a source scan
