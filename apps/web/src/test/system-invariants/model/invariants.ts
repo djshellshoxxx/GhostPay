@@ -4,7 +4,7 @@
  * FABLE_REVIEW_REQUIRED (FABLE-INV-01..FABLE-INV-06).
  */
 
-import { isSessionBackupVerified, MODEL_MAX_ATTEMPTS, MODEL_MAX_REPLACEMENTS, MODEL_MAX_SWEEP_OTHER_HASHES } from './transitions';
+import { hasRecoverableCopyForUnlock, MODEL_MAX_ATTEMPTS, MODEL_MAX_REPLACEMENTS, MODEL_MAX_SWEEP_OTHER_HASHES } from './transitions';
 import type {
   FableInvariantEntry,
   InvariantViolation,
@@ -59,7 +59,7 @@ export const FABLE_REVIEW_INVARIANTS: readonly FableInvariantEntry[] = Object.fr
     classification: 'FABLE_REVIEW_REQUIRED',
     stages: [2, 3],
     summary:
-      'If Tab 2 deletes the IndexedDB vault while Tab 1 is awaiting scrypt decryption inside unlockEncryptedVault -> importKeystore, Tab 1 installs keys with vaultStored=true, verified=true until a later readEncryptedVault or loadedKeysRecoverable check.',
+      'If Tab 2 deletes the IndexedDB vault while Tab 1 is awaiting scrypt decryption inside unlockEncryptedVault -> importKeystore, Tab 1 can temporarily show a stored vault until it rechecks the record. The independent backup remains unverified throughout.',
     sourceRefs: [
       'apps/web/src/lib/keyVault.ts:345-362,385-400',
       'apps/web/src/lib/session.ts:578-595',
@@ -136,7 +136,7 @@ export function checkSystemInvariants(
     action.type === 'unlock_vault' &&
     result.ok &&
     prev.session.mode !== 'empty' &&
-    !isSessionBackupVerified(prev.session.custody) &&
+    !hasRecoverableCopyForUnlock(prev) &&
     action.replaceUnsavedKeys !== true
   ) {
     fail('INV-04', 'Unverified sole-copy keys were overwritten without replaceUnsavedKeys=true.');

@@ -246,7 +246,8 @@ function boundedText(text: string | null | undefined): string | null {
 }
 
 /**
- * Reads one QR code from an image file entirely on this device: the platform decodes the file into a bitmap
+ * Reads one QR code from an image file entirely on this device. RGB(A) PNG screenshots can be read directly
+ * from selected file bytes without canvas readback. Otherwise the platform decodes the file into a bitmap
  * (createImageBitmap, no object URL, nothing uploaded), then BarcodeDetector or a downscaled canvas + jsQR reads it.
  * Limits are enforced before decoding (MIME, MAX_IMAGE_BYTES, and MAX_IMAGE_PIXELS from a PNG/GIF/JPEG/WebP header)
  * and after (MAX_IMAGE_PIXELS on the decoded bitmap for every format, downscale to maxDim).
@@ -272,10 +273,10 @@ export async function decodeQrImage(source: ImageFileLike, options: DecodeImageO
   if (size > maxBytes) throw new QrExchangeError('TOO_LARGE');
   throwIfAborted(signal);
   const env: DecodeImageEnv = options.env ?? globalThis;
-  if (typeof env !== 'object' || env === null || typeof env.createImageBitmap !== 'function') throw new QrExchangeError('SCAN_FAILED');
+  if (typeof env !== 'object' || env === null) throw new QrExchangeError('SCAN_FAILED');
   // Refuse a declared decompression bomb before the platform decoder allocates it (formats it can read).
   if (typeof source.slice === 'function') {
-    let header: Uint8Array;
+    let header: Uint8Array<ArrayBuffer>;
     try {
       header = new Uint8Array(await source.slice(0, Math.min(size, HEADER_PROBE_BYTES)).arrayBuffer());
     } catch {
@@ -286,7 +287,31 @@ export async function decodeQrImage(source: ImageFileLike, options: DecodeImageO
     const declared = imageHeaderDimensions(header);
     if (declared === null) throw new QrExchangeError('SCAN_FAILED');
     if (declared !== undefined && declared.width * declared.height > MAX_IMAGE_PIXELS) throw new QrExchangeError('TOO_LARGE');
+    if (type === 'image/png' && declared && header[24] === 8 && (header[25] === 2 || header[25] === 6) &&
+        header[28] === 0 && env.BarcodeDetector === undefined) {
+      const { width, height } = declared;
+      const scale = Math.min(1, maxDim / Math.max(width, height));
+      try {
+        const bytes = header.length === size ? header : new Uint8Array(await source.slice(0, size).arrayBuffer());
+        throwIfAborted(signal);
+        if (bytes.length === size) {
+          const { screenshotPngFrame } = await import('./pngFrame.js');
+          const frame = await screenshotPngFrame(bytes, width, height,
+            Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)), signal);
+          throwIfAborted(signal);
+          if (frame) {
+            const decoder = options.decoder ?? await loadJsQrDecoder();
+            throwIfAborted(signal);
+            return boundedText(decoder.decode(frame));
+          }
+        }
+      } catch {
+        throwIfAborted(signal);
+        throw new QrExchangeError('SCAN_FAILED');
+      }
+    }
   }
+  if (typeof env.createImageBitmap !== 'function') throw new QrExchangeError('SCAN_FAILED');
   let bitmap: ImageBitmapLike;
   try {
     bitmap = await env.createImageBitmap(source as never);

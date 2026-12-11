@@ -1,0 +1,7 @@
+GREEN (fixed src, same tests)
+cmd: npx vitest run src/input-safety.regression.test.ts src/hardening.regressions.test.ts src/split.test.ts src/fees.test.ts src/group.test.ts src/random.test.ts src/partial-payment.test.ts src/schedule.test.ts --coverage=false
+Wed Dec  9 07:13:26 UTC 2026
+727339eddd92d8b660d82ea34b4a71e3e6b39471
+ Test Files  8 passed (8)
+      Tests  147 passed (147)
+typecheck: clean; lint: clean

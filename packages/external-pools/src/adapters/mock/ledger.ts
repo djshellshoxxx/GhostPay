@@ -1,5 +1,6 @@
-import { keccak256, concatHex, toHex, pad, type Address, type Hex } from 'viem';
+import { isAddress, keccak256, concatHex, toHex, pad, type Address, type Hex } from 'viem';
 import { fail } from '../../errors.js';
+import { assertChainAllowed } from '../../guard.js';
 import { asHex } from '../../hex.js';
 import type { AssetId, LogLike, PreparedTx, TxReceiptLike } from '../../types.js';
 
@@ -62,6 +63,7 @@ export class MockPoolLedger {
    * @param amount Amount to add.
    */
   public fund(addr: Address, asset: AssetId, amount: bigint): void {
+    if (typeof amount !== 'bigint' || amount < 0n) fail('INVALID_INPUT', 'negative fund amount');
     const k = this.bal(addr, asset);
     this.balances.set(k, (this.balances.get(k) ?? 0n) + amount);
   }
@@ -73,6 +75,7 @@ export class MockPoolLedger {
 
   /** Mines `n` blocks. */
   public mine(n = 1): void {
+    if (typeof n !== 'number' || !Number.isInteger(n) || n < 0) fail('INVALID_INPUT', 'invalid block count');
     this.blockNumber += BigInt(n);
   }
 
@@ -104,9 +107,20 @@ export class MockPoolLedger {
    * @returns A receipt with `confirmations` 0 (call {@link receiptFor} later for more).
    */
   public execute(tx: PreparedTx): TxReceiptLike {
-    if (tx.to.toLowerCase() !== MOCK_POOL_ADDRESS.toLowerCase()) fail('INVALID_INPUT', 'not a mock pool transaction');
+    assertChainAllowed(tx.chainId);
+    if (typeof tx.from !== 'string' || !isAddress(tx.from, { strict: false })) fail('INVALID_INPUT', 'invalid sender address');
+    if (typeof tx.to !== 'string' || tx.to.toLowerCase() !== MOCK_POOL_ADDRESS.toLowerCase()) {
+      fail('INVALID_INPUT', 'not a mock pool transaction');
+    }
+    if (typeof tx.data !== 'string' || !/^0x[0-9a-fA-F]+$/.test(tx.data) || tx.data.length < 4) {
+      fail('INVALID_INPUT', 'malformed mock calldata');
+    }
     const data = tx.data.slice(2);
     const sel = data.slice(0, 2);
+    if (sel !== '01' && sel !== '02') return fail('INVALID_INPUT', 'unknown mock selector');
+    if (sel === '01' && data.length !== 170) return fail('INVALID_INPUT', 'malformed mock deposit calldata');
+    if (sel === '02' && data.length !== 66) return fail('INVALID_INPUT', 'malformed mock ragequit calldata');
+
     this.blockNumber += 1n;
     this.txCounter += 1n;
     const txHash = pad(toHex(this.txCounter), { size: 32 });
@@ -136,16 +150,13 @@ export class MockPoolLedger {
       };
       return { transactionHash: txHash, blockNumber: this.blockNumber, from: tx.from, to: MOCK_POOL_ADDRESS, status: 'success', logs: [log], confirmations: 0 };
     }
-    if (sel === '02') {
-      const commitment = asHex(`0x${data.slice(2, 66)}`);
-      const d = this.find(commitment);
-      if (d === undefined || d.spent) fail('NOTE_STATE', 'unknown or spent commitment');
-      if (d.depositor.toLowerCase() !== tx.from.toLowerCase()) fail('DEPOSITOR_MISMATCH', 'only the original depositor can ragequit');
-      d.spent = true;
-      this.fund(d.depositor, d.asset, d.amount);
-      return { transactionHash: txHash, blockNumber: this.blockNumber, from: tx.from, to: MOCK_POOL_ADDRESS, status: 'success', logs: [], confirmations: 0 };
-    }
-    return fail('INVALID_INPUT', 'unknown mock selector');
+    const commitment = asHex(`0x${data.slice(2, 66)}`);
+    const d = this.find(commitment);
+    if (d === undefined || d.spent) fail('NOTE_STATE', 'unknown or spent commitment');
+    if (d.depositor.toLowerCase() !== tx.from.toLowerCase()) fail('DEPOSITOR_MISMATCH', 'only the original depositor can ragequit');
+    d.spent = true;
+    this.fund(d.depositor, d.asset, d.amount);
+    return { transactionHash: txHash, blockNumber: this.blockNumber, from: tx.from, to: MOCK_POOL_ADDRESS, status: 'success', logs: [], confirmations: 0 };
   }
 
   /** @returns The same receipt with `confirmations` set to the blocks mined since inclusion. */
@@ -161,6 +172,9 @@ export class MockPoolLedger {
    */
   public relayedExit(commitment: Hex, destination: Address, feeBps: number): { net: bigint; fee: bigint; txHash: Hex } {
     if (!this.relayerOnline) throw new MockOperatorDown('relayer');
+    if (typeof feeBps !== 'number' || !Number.isInteger(feeBps) || Object.is(feeBps, -0) || feeBps < 0 || feeBps > 10_000) {
+      return fail('INVALID_INPUT', 'invalid feeBps');
+    }
     const d = this.find(commitment);
     if (d === undefined || d.spent) return fail('NOTE_STATE', 'unknown or spent commitment');
     if (!this.isApproved(commitment)) return fail('NOTE_STATE', 'commitment is not on the approval list');
