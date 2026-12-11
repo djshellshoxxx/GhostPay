@@ -6369,3 +6369,11 @@ main push CI, immutable archive verification, current SHA recheck before publish
 and the existing post-deployment smoke. ADR-0029 is still proposed; no public
 deployment is authorized by this change. Test and hand off the gates without
 claiming a live release.
+## Future Privacy Feature 3: P08 Local Payment Linkability Analysis Engine (`@ghostpay/hygiene`) — 2026-12-10
+
+- Worker: `antigravity-future-privacy-20261210`
+- Branch: `feat/future-p08-linkability-analysis`
+- Base SHA: `7886e1d2` (`origin/main`)
+- Owned paths: `packages/hygiene/src/{linkability.ts,linkability.test.ts,linkability.fuzz.test.ts,linkability.stress.test.ts,index.ts}`, `packages/hygiene/{DEVIATIONS.md,README.md}`, and this claim in `docs/ai/ACTIVE_WORK.md`.
+- Explicitly untouched: `apps/web/**`, `package-lock.json`, `packages/hygiene/src/future/**` (never created), all other workspaces, stopped/deferred products.
+- Acceptance criteria: Implement `LinkabilityProvider` (`P08-A01`..`P08-A10`) per `future/p08-linkability-analysis` SPEC & `COMMON.md`: EIP-55 EVM normalization + chain namespace distinction, intentional repeat disclosure vs reuse, consolidation + common funder correlation, missing-history unknown coverage, public intermediary / fee-recipient / shielded-exit residual explanations, canonical SHA-256 ack invalidation, imported/reorged provenance caps, closed finite explanation/mitigation catalogs with zero network calls or secret/alias egress, O(L + H) indexed bounds (`1,000` legs, `10,000` history, `100` findings, `4 MiB`), chunked `AbortSignal` / deadline / `sessionFence` / `profileId` cancellation isolation, >= 15k fuzz + 1k x 10k stress (< 250ms), >= 95/90/95/95 V8 coverage.
