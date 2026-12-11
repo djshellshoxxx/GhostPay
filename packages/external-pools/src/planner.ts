@@ -1,8 +1,13 @@
+import { isAddress } from 'viem';
+import { assertAccounting } from './accounting.js';
 import { fail } from './errors.js';
 import { assertChainAllowed } from './guard.js';
 import type { AdapterRegistry } from './registry.js';
 import type { EntryQuote, ExitRouteId, ExitRouteInfo, PreparedTx, RouteRequest } from './types.js';
 import type { Vault } from './vault.js';
+
+const MAX_UINT256 = (1n << 256n) - 1n;
+const HEX_BYTES = /^0x(?:[0-9a-fA-F]{2})*$/;
 
 /** One ordered step of a plan. */
 export interface PlanStep {
@@ -34,16 +39,18 @@ export interface PlanOptions {
  * Builds an ordered, unsigned plan for sweeping through a pool route.
  *
  * `routeId` has no default: `undefined` throws (EP-GEN-7). `'none'` returns today's direct sweep (EP-0 control,
- * EP-INT-1) and touches no adapter. For pool routes the chain is checked first (EP-GEN-1), the route must be
- * registered with a manifest entry, its `health()` must say `active` (EP-GEN-5), every prepared transaction must
- * come from S1 (EP-PP-1 generalised) and the chain id must match.
+ * EP-INT-1) and touches no adapter. For pool routes the chain is checked first (EP-GEN-1), request fields and
+ * S1 signer identity are validated, the route must be registered with a manifest entry, its `health()` must say
+ * `active` (EP-GEN-5), entry quote accounting must conserve value, every prepared transaction must be valid
+ * and come from S1 (EP-PP-1 generalised), and the chain id must match.
  *
  * @param registry Adapter registry.
  * @param req Route request.
  * @param routeId Explicit route.
  * @param opts Options.
  * @returns A plan whose `entryEnabled` is true only when `acknowledged` is true.
- * @throws ExternalPoolError ROUTE_REQUIRED, CHAIN_NOT_ALLOWED, ROUTE_NOT_AVAILABLE, POOL_NOT_ACTIVE, NOT_SUPPORTED, DEPOSITOR_MISMATCH, SCOPE_INCOMPLETE.
+ * @throws ExternalPoolError ROUTE_REQUIRED, CHAIN_NOT_ALLOWED, ROUTE_NOT_AVAILABLE, POOL_NOT_ACTIVE, NOT_SUPPORTED,
+ *   DEPOSITOR_MISMATCH, SCOPE_INCOMPLETE, INVALID_INPUT, ACCOUNTING_MISMATCH, SDK_OUTPUT_REJECTED.
  * @security Never selects or switches a route on its own (spec G2, EP-GEN-7).
  */
 export async function planRoute(
@@ -62,9 +69,35 @@ export async function planRoute(
       entryEnabled: true,
     };
   }
+  if (typeof req !== 'object' || req === null) return fail('INVALID_INPUT', 'route request must be an object');
   assertChainAllowed(req.chainId);
+  if (typeof req.amount !== 'bigint' || req.amount <= 0n || req.amount > MAX_UINT256) {
+    return fail('INVALID_INPUT', 'amount must be in 1..2^256-1');
+  }
+  if (req.asset !== 'native' && (typeof req.asset !== 'string' || !isAddress(req.asset, { strict: false }))) {
+    return fail('INVALID_INPUT', 'invalid request asset');
+  }
+  if (req.destination !== 'derive-fresh' && (typeof req.destination !== 'string' || !isAddress(req.destination, { strict: false }))) {
+    return fail('INVALID_INPUT', 'invalid request destination');
+  }
+  if (
+    typeof req.stealth !== 'object' ||
+    req.stealth === null ||
+    typeof req.stealth.address !== 'string' ||
+    !isAddress(req.stealth.address, { strict: false }) ||
+    typeof req.stealth.signer !== 'object' ||
+    req.stealth.signer === null ||
+    typeof req.stealth.signer.address !== 'string' ||
+    !isAddress(req.stealth.signer.address, { strict: false }) ||
+    req.stealth.signer.address.toLowerCase() !== req.stealth.address.toLowerCase()
+  ) {
+    return fail('DEPOSITOR_MISMATCH', 'stealth signer does not match the one-time address');
+  }
+
   const adapter = registry.get(routeId, req.chainId);
+  if (adapter.id !== routeId) return fail('ROUTE_UNKNOWN', 'adapter route id mismatch');
   const info = adapter.info();
+  if (info.id !== routeId) return fail('ROUTE_UNKNOWN', 'adapter info route id mismatch');
   if (!info.available) return fail('ROUTE_NOT_AVAILABLE', info.unavailableReason ?? 'route is not available');
   const h = await adapter.health(req.chainId);
   if (h.lifecycle !== 'active') {
@@ -74,11 +107,51 @@ export async function planRoute(
   const sup = await adapter.supports({ chainId: req.chainId, asset: req.asset });
   if (!sup.supported) return fail('NOT_SUPPORTED', sup.reason ?? 'asset not supported');
   if (sup.minAmount !== undefined && req.amount < sup.minAmount) return fail('NOT_SUPPORTED', 'amount is below the pool minimum');
+
   const quote = await adapter.quoteEntry(req);
+  if (
+    typeof quote !== 'object' ||
+    quote === null ||
+    quote.routeId !== routeId ||
+    quote.chainId !== req.chainId ||
+    quote.asset !== req.asset ||
+    quote.amount !== req.amount
+  ) {
+    return fail('INVALID_INPUT', 'entry quote does not match the request');
+  }
+  assertAccounting(req.amount, quote.creditedAmount, quote.feeAmount);
+
   const txs = await adapter.prepareEntry(req, quote);
-  for (const tx of txs) {
-    if (tx.from.toLowerCase() !== req.stealth.address.toLowerCase()) return fail('DEPOSITOR_MISMATCH', 'prepared transaction is not sent from the one-time address');
+  if (!Array.isArray(txs) || txs.length === 0) return fail('INVALID_INPUT', 'adapter prepared no entry transactions');
+  let totalValue = 0n;
+  for (let i = 0; i < txs.length; i++) {
+    if (!Object.hasOwn(txs, i)) return fail('INVALID_INPUT', 'prepared transactions array is sparse');
+    const tx = txs[i];
+    if (typeof tx !== 'object' || tx === null) return fail('INVALID_INPUT', 'prepared transaction must be an object');
+    if (tx.kind !== undefined && tx.kind !== 'approve' && tx.kind !== 'deposit' && tx.kind !== 'shield') {
+      return fail('SDK_OUTPUT_REJECTED', 'unexpected prepared transaction kind for entry');
+    }
+    if (
+      typeof tx.from !== 'string' ||
+      !isAddress(tx.from, { strict: false }) ||
+      tx.from.toLowerCase() !== req.stealth.address.toLowerCase()
+    ) {
+      return fail('DEPOSITOR_MISMATCH', 'prepared transaction is not sent from the one-time address');
+    }
     if (tx.chainId !== req.chainId) return fail('CHAIN_NOT_ALLOWED', 'prepared transaction targets a different chain');
+    if (typeof tx.to !== 'string' || !isAddress(tx.to, { strict: false })) {
+      return fail('INVALID_INPUT', 'prepared transaction target is invalid');
+    }
+    if (typeof tx.data !== 'string' || !HEX_BYTES.test(tx.data)) {
+      return fail('INVALID_INPUT', 'prepared transaction calldata is invalid');
+    }
+    if (typeof tx.value !== 'bigint' || tx.value < 0n) {
+      return fail('ACCOUNTING_MISMATCH', 'prepared transaction value must be a non-negative bigint');
+    }
+    totalValue += tx.value;
+    if (totalValue > req.amount) {
+      return fail('ACCOUNTING_MISMATCH', 'prepared transaction value exceeds request amount');
+    }
   }
   const steps: PlanStep[] = txs.map((tx) => ({
     kind: tx.kind === 'approve' ? 'approve' : tx.kind === 'shield' ? 'shield' : 'deposit',

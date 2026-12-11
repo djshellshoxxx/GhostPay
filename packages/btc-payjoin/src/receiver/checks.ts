@@ -110,6 +110,7 @@ export async function checkOriginal(psbtB64: string, ctx: ReceiverContext): Prom
   const fee = psbtFee(tx);
   const vsize = tx.vsize;
   const minRate = ctx.minOriginalFeeRate ?? 1;
+  if (!Number.isFinite(minRate) || minRate < 0) fail('uri_invalid', 'invalid minOriginalFeeRate');
   if (fee * 1_000_000n < BigInt(Math.ceil(minRate * 1_000_000)) * BigInt(vsize)) fail('feerate_below_min');
 
   let paymentIndex = -1;
