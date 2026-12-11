@@ -1,4 +1,4 @@
-import { bigintIn, ceilDiv, formatUnits, intIn, msg, symbolOf, type MessageRef } from './amount.js';
+import { bigintIn, ceilDiv, formatTotalUnits, formatUnits, intIn, msg, symbolOf, type MessageRef } from './amount.js';
 import { fail } from './errors.js';
 
 /** Mirrors `FeeStatus` of packages/chain-adapters (copied, not imported). */
@@ -164,10 +164,7 @@ function feeOf(gross: bigint, bps: number): bigint {
 function grossFor(net: bigint, bps: number): bigint {
   if (bps === 0) return net;
   const denom = BPS - BigInt(bps);
-  let g = ceilDiv(net * BPS, denom);
-  while (g > 1n && g - 1n - feeOf(g - 1n, bps) >= net) g -= 1n;
-  while (g - feeOf(g, bps) < net) g += 1n;
-  return g;
+  return ((net - 1n) * BPS) / denom + 1n;
 }
 
 function shortAddr(a: string): string {
@@ -389,7 +386,7 @@ export function buildFeePrivacyPreview(input: FeePreviewInput): FeePrivacyPrevie
       symbol: asset.symbol,
       decimals: asset.decimals,
       amount: sum,
-      display: formatUnits(sum, asset.decimals),
+      display: formatTotalUnits(sum, asset.decimals),
     });
   };
   add(input.asset, gross);

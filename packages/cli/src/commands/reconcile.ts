@@ -4,7 +4,7 @@ import type { Ctx } from '../ctx.js';
 import { failError, usageError } from '../io.js';
 import { secretOpts } from '../secrets.js';
 import { MemoryReconciliationStore, readBackup, reconciliationApi, sha256Text, withBackupErrors } from '../backup-data.js';
-import { configuredChain, MANIFEST_OPTS, ONLINE_OPTS } from '../payment-context.js';
+import { chainBoundary, configuredChain, MANIFEST_OPTS, ONLINE_OPTS } from '../payment-context.js';
 import { record } from '../payment-input.js';
 import { currentObservations, freshCanonicalContext, immutableOutput, loadSeller, operatorVault, unchangedInput, unchangedObservations } from '../reconcile-session.js';
 import { historyState } from './history.js';
@@ -81,7 +81,7 @@ async function register(ctx: Ctx, a: Parsed): Promise<number> {
         throw failError('INVOICE_SIGNATURE_INVALID', 'only an invoice with a valid seller signature can be registered.');
       if (invoice.signer !== op.seller!.signer || invoice.metaAddress !== op.seller!.metaAddress || invoice.chainId !== op.input.scope.chainId)
         throw failError('INVOICE_SCOPE_MISMATCH', 'invoice signer, recipient keys or chain do not match this authenticated seller scope.');
-      const registration = reconciliationApi.registrationFromInvoice(invoice, ctx.io.nowSeconds() * 1000);
+      const registration = await chainBoundary(() => reconciliationApi.registrationFromInvoice(invoice, ctx.io.nowSeconds() * 1000));
       await op.vault.registerInvoice(registration);
       await unchangedInput(ctx, a, op.input);
       await ctx.writeOut(a, await op.vault.exportEncrypted());

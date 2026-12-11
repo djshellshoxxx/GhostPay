@@ -112,6 +112,7 @@ const CURRENCY_RE = /^[A-Z]{3}$/;
 const SOURCE_RE = /^[a-z0-9][a-z0-9._:-]{0,63}$/;
 const NONCE_RE = /^[0-9a-f]{32}$/;
 const ADDRESS_RE = /^0x[0-9a-f]{40}$/;
+const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
 const META_RE = /^st:eth:0x([0-9a-f]{132})$/;
 const PUBKEY_RE = /^(?:02|03)[0-9a-f]{64}$/;
 const MAX_UINT256 = (1n << 256n) - 1n;
@@ -135,6 +136,7 @@ function record(
   const proto: unknown = Object.getPrototypeOf(v);
   if (proto !== null && proto !== Object.prototype) return fail(path);
   const rec = v as Record<string, unknown>;
+  if (Reflect.ownKeys(rec).some((k) => typeof k !== 'string')) return fail(path);
   for (const k of Object.keys(rec)) if (!allowed.includes(k)) return fail(path);
   for (const k of required)
     if (!(k in rec) || rec[k] === undefined) return fail(path === '$' ? k : `${path}.${k}`);
@@ -275,6 +277,7 @@ export function validateInvoice(value: unknown): Invoice {
 
   const tokenRaw = r['token'];
   const token = tokenRaw === 'native' ? 'native' : matching(tokenRaw, 'token', ADDRESS_RE);
+  if (token === ZERO_ADDRESS) fail('token');
 
   const ap = record(r['amountPolicy'], 'amountPolicy', ['mode', 'tokenAmount'], ['mode']);
   let amountPolicy: AmountPolicy;

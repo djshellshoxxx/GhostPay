@@ -387,6 +387,20 @@ Worker: ChatGPT root. Review branch `test/privacy-acceptance-p12-20261205`; exac
 User requested separately runnable F18, P13, shielded-pool, combined FHE/ZK, and P12 completion tests. Worker: ChatGPT root, with ci_integration_audit owning P12 tests and other existing reviewers reviewing independent lanes. Existing branch `future/p12-selective-disclosure-isolated`, source `9cf9b3d2eecb54f983c22a8d7dd533f03d9daaa3`. Owned paths: packages/selective-disclosure/src/**/*.security-acceptance.test.ts; new standalone qualification tests and handoff; this additive claim. Preserve other owners and the integration lease. No new remote branch, main merge, production activation, live provider testing or real funds. Tests must distinguish bounded cryptographic/security evidence from application completion. Missing production wiring, ceremony, audit, artifact or recovery evidence remains BLOCKED or UNVERIFIED; no skipped required test is a pass. Existing source, dependency and activation changes need separate reproduced-defect scope. Run targeted and complete affected package checks plus independent review.
 
 ---
+# C05 — Signed invoices, exact amounts and ordinary fees — 2026-12-08 [MERGE_READY]
+
+Worker: Antigravity autonomous completion. Branch `feat/c05-signed-invoices-fees` (PR `#897`);
+base `71c839a071dd6d10291ed3cbeb7c11f7413599c1` (`origin/main`), merged `79389d42ad60d58017e002f5ce031f0ebdddaf4c`, engineering HEAD `ad58c35eedd61c9574bbd81c4820277a280093f8`. Owned paths:
+- `packages/chain-adapters/src/fees.ts`, `packages/chain-adapters/src/fees.test.ts`, new `packages/chain-adapters/src/fee-callers.regression.test.ts` (recovered from #796 `ce2b3418`);
+- `packages/payment-uri/src/invoice-link.ts`, `packages/payment-uri/DEVIATIONS.md`, new `packages/payment-uri/src/invoice-link.fragment-case.test.ts` (recovered from #845 invoice-link half only; `packages/tx-review/src/decode.ts` untouched, owned by #891);
+- `packages/invoice-schema/src/{schema,sign}.ts`, new `packages/invoice-schema/src/c05.validation.test.ts` (`requestFile.ts` untouched, owned by #887);
+- `packages/ux-fees/src/{amount,preview}.ts`, new `packages/ux-fees/src/preview.c05.test.ts`;
+- `apps/web/src/views/CreateInvoice.tsx` (stale signed-invoice invalidation on edit only, `G03-D1`), new `apps/web/src/views/CreateInvoice.stale.test.tsx` (`invoiceCreate.ts`, `useInvoiceDraft.ts`, `pay.ts`, `Pay.tsx`, `locales/*.json` untouched, owned by #886/#885/#894);
+- CLI `run()`/`receipt`/`reconcile` `ChainAdapterError` boundary fixes: `packages/cli/src/{payment-context,run,commands/receipt,commands/reconcile}.ts` and `reconcile-command.test.ts`;
+- new caller boundary tests recovered from #796: `apps/web/src/lib/{pay,receipts}.feeBoundary.test.ts`, `packages/ux-vault/src/reconciliation-fees.test.ts`, `packages/cli/src/receipt-fee-boundary.test.ts`, `packages/amount-blur/src/split.feeBoundary.test.ts`;
+- qualification/QA/handoff artifacts: `apps/web/src/lib/c05.signedInvoicesFees.fuzz.nocov.test.ts`, `apps/web/e2e/c05-signed-invoices.spec.ts`, `docs/handoffs/C05_SIGNED_INVOICES_FEES_20261208.md`, `docs/handoffs/c05-evidence/summary.json`, and this entry.
+Context7 limitation: Context7 MCP is unavailable in this VM; dependency APIs (`viem@2.57.13`, `vitest@5.0.5`, `@playwright/test@1.64.1`, `fast-check@4.10.2`, `@noble/curves@2.4.0`, `@noble/hashes@2.4.0`) verified against lockfile-pinned `node_modules` and workspace sources.
+Status: `IMPLEMENTATION_COMPLETE=true`, `AUDIT_COMPLETE=true` (internal AI audit; external professional audit blocked), `QA_COMPLETE=true` (Chrome desktop + 375x667 mobile, full & lean), `MERGE_READY=true`, `INTEGRATED=false`, `FULLY_QUALIFIED=false` (`EXTERNAL_QUALIFICATION_BLOCKED`: local `anvil` absent [22 skipped in `chain-adapters`], Firefox/WebKit/Tor Browser/physical mobile hardware unavailable, professional audit unavailable, integration lock held by `codex-ghostpay-f483cf413900`). Do not self-merge.
 
 # P13 FHE + ZK security fixes ported onto main — 2026-12-09
 

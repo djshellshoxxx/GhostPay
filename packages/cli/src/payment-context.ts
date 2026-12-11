@@ -17,16 +17,19 @@ const MAX_RPC_CALLS = 256;
 const MAX_RPC_BYTES = 16 * 1024 * 1024;
 const RPC_DEADLINE_MS = 60_000;
 
+/** Map typed chain-adapter failures to sanitized CLI errors without leaking provider payloads. */
+export function chainAdapterErrorToCli(error: ChainAdapterError): CliError {
+  const kind = ['RPC_FAILURE', 'RESPONSE_TOO_LARGE'].includes(error.code) ? 'network'
+    : ['RPC_URL_REJECTED', 'CHAIN_MISMATCH', 'INVALID_MANIFEST', 'DEPLOYMENT_UNVERIFIED'].includes(error.code) ? 'config'
+      : error.code === 'CHAIN_DISABLED' ? 'unsupported' : 'fail';
+  return new CliError(kind, error.code, `chain operation rejected (${error.code}).`);
+}
+
 /** Sanitize library/provider failures without leaking their response bodies or endpoints. */
 export async function chainBoundary<T>(operation: () => Promise<T> | T): Promise<T> {
   try { return await operation(); } catch (error) {
     if (error instanceof CliError) throw error;
-    if (error instanceof ChainAdapterError) {
-      const kind = ['RPC_FAILURE', 'RESPONSE_TOO_LARGE'].includes(error.code) ? 'network'
-        : ['RPC_URL_REJECTED', 'CHAIN_MISMATCH', 'INVALID_MANIFEST', 'DEPLOYMENT_UNVERIFIED'].includes(error.code) ? 'config'
-          : error.code === 'CHAIN_DISABLED' ? 'unsupported' : 'fail';
-      throw new CliError(kind, error.code, `chain operation rejected (${error.code}).`);
-    }
+    if (error instanceof ChainAdapterError) throw chainAdapterErrorToCli(error);
     // A retired recipient format has one fix (ask for the current one), so its code and the library's fixed,
     // value-free message reach the user; every other chain failure stays generic.
     if ((error instanceof SolanaStealthError || error instanceof TronError) && error.code === 'LEGACY_META_ADDRESS')
