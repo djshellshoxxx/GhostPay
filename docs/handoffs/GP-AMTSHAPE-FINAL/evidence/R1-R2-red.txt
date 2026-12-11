@@ -1,0 +1,35 @@
+RED (pre-fix src at HEAD, new tests)
+cmd: npx vitest run src/input-safety.regression.test.ts --coverage=false
+Wed Dec  9 07:12:36 UTC 2026
+727339eddd92d8b660d82ea34b4a71e3e6b39471
+      Tests  14 failed | 32 passed (46)
+     × assertDistinctPartKeys: revoked proxy 1ms
+     × assertPlanInvariants: revoked proxy 0ms
+     × matchSplitGroup: revoked proxy 2ms
+     × pickBufferPart: proxy with a throwing get trap 0ms
+     × pickBufferPart: revoked proxy 1ms
+     × refuses a part whose fee or net does not match the router split of its gross 1ms
+     × refuses a single wrong stated total 1ms
+     × refuses overpayNet at or above netTotal, and negative 1ms
+     × refuses parts replaced by empty objects with matching extraGasParts 0ms
+     × refuses permuted part indexes 1ms
+     × refuses self-consistent totals that differ from the parts 7ms
+     × shuffle: proxy with a throwing get trap 0ms
+     × shuffle: revoked proxy 1ms
+     × totalsOf: revoked proxy 1ms
+ FAIL  src/input-safety.regression.test.ts > R1: reviewPlan checks the stated totals and figures against the plan parts > refuses a part whose fee or net does not match the router split of its gross
+ FAIL  src/input-safety.regression.test.ts > R1: reviewPlan checks the stated totals and figures against the plan parts > refuses a single wrong stated total
+ FAIL  src/input-safety.regression.test.ts > R1: reviewPlan checks the stated totals and figures against the plan parts > refuses overpayNet at or above netTotal, and negative
+ FAIL  src/input-safety.regression.test.ts > R1: reviewPlan checks the stated totals and figures against the plan parts > refuses parts replaced by empty objects with matching extraGasParts
+ FAIL  src/input-safety.regression.test.ts > R1: reviewPlan checks the stated totals and figures against the plan parts > refuses permuted part indexes
+ FAIL  src/input-safety.regression.test.ts > R1: reviewPlan checks the stated totals and figures against the plan parts > refuses self-consistent totals that differ from the parts
+ FAIL  src/input-safety.regression.test.ts > R2: Array/length/slice reads on hostile proxies surface as INVALID_INPUT > assertDistinctPartKeys: revoked proxy
+ FAIL  src/input-safety.regression.test.ts > R2: Array/length/slice reads on hostile proxies surface as INVALID_INPUT > assertPlanInvariants: revoked proxy
+ FAIL  src/input-safety.regression.test.ts > R2: Array/length/slice reads on hostile proxies surface as INVALID_INPUT > matchSplitGroup: revoked proxy
+ FAIL  src/input-safety.regression.test.ts > R2: Array/length/slice reads on hostile proxies surface as INVALID_INPUT > pickBufferPart: proxy with a throwing get trap
+ FAIL  src/input-safety.regression.test.ts > R2: Array/length/slice reads on hostile proxies surface as INVALID_INPUT > pickBufferPart: revoked proxy
+ FAIL  src/input-safety.regression.test.ts > R2: Array/length/slice reads on hostile proxies surface as INVALID_INPUT > shuffle: proxy with a throwing get trap
+ FAIL  src/input-safety.regression.test.ts > R2: Array/length/slice reads on hostile proxies surface as INVALID_INPUT > shuffle: revoked proxy
+ FAIL  src/input-safety.regression.test.ts > R2: Array/length/slice reads on hostile proxies surface as INVALID_INPUT > totalsOf: revoked proxy
+ Test Files  1 failed (1)
+⎯⎯⎯⎯⎯⎯ Failed Tests 14 ⎯⎯⎯⎯⎯⎯⎯

@@ -1,4 +1,4 @@
-import { fail, intIn, isRecord, ok, onlyKeys, type Result } from './common.js';
+import { fail, intIn, isRecord, normZero, ok, onlyKeys, readOwn, type Result } from './common.js';
 import { containsAddress, containsSensitive, maskAddress, sanitizeLabel } from './redact.js';
 
 /** Notification kinds. Each has a fixed template; callers never supply prose. */
@@ -107,6 +107,9 @@ export interface QueueSnapshot {
 
 const DEDUPE_KEY_RE = /^[\w:.-]{1,128}$/;
 const MAX_DEDUPE_KEYS = 20;
+const MAX_SEQ = 999_999_999_999_999;
+const MAX_COUNT = 1_000_000;
+const MAX_TS = 8.64e15;
 const AMOUNT_RE = /^\d{1,30}(\.\d{1,18})?$/;
 const ASSET_RE = /^[A-Z0-9]{2,10}$/;
 const ADDR_RE = /^[A-Za-z0-9]{12,128}$/;
@@ -115,27 +118,35 @@ const DAY = 86_400_000;
 /** Validate user-facing parameters strictly (they may derive from untrusted links). */
 export function validateParams(p: unknown): Result<NotificationParams> {
   if (p === undefined) return ok({});
-  if (!isRecord(p) || !onlyKeys(p, ['amount', 'asset', 'address', 'label'])) return fail('params_shape');
-  const out: NotificationParams = {};
-  if (p['amount'] !== undefined) {
-    if (typeof p['amount'] !== 'string' || !AMOUNT_RE.test(p['amount'])) return fail('params_amount');
-    out.amount = p['amount'];
+  try {
+    if (!isRecord(p) || !onlyKeys(p, ['amount', 'asset', 'address', 'label'])) return fail('params_shape');
+    const out: NotificationParams = {};
+    const amount = readOwn(p, 'amount');
+    if (amount !== undefined) {
+      if (typeof amount !== 'string' || !AMOUNT_RE.test(amount)) return fail('params_amount');
+      out.amount = amount;
+    }
+    const asset = readOwn(p, 'asset');
+    if (asset !== undefined) {
+      if (typeof asset !== 'string' || !ASSET_RE.test(asset)) return fail('params_asset');
+      out.asset = asset;
+    }
+    const address = readOwn(p, 'address');
+    if (address !== undefined) {
+      if (typeof address !== 'string' || !ADDR_RE.test(address)) return fail('params_address');
+      out.address = address;
+    }
+    const label = readOwn(p, 'label');
+    if (label !== undefined) {
+      if (typeof label !== 'string' || label.length > 200) return fail('params_label');
+      const l = sanitizeLabel(label);
+      // @security a label that is itself an address is dropped, never displayed.
+      if (l !== '' && !containsAddress(l)) out.label = l;
+    }
+    return ok(out);
+  } catch {
+    return fail('params_shape');
   }
-  if (p['asset'] !== undefined) {
-    if (typeof p['asset'] !== 'string' || !ASSET_RE.test(p['asset'])) return fail('params_asset');
-    out.asset = p['asset'];
-  }
-  if (p['address'] !== undefined) {
-    if (typeof p['address'] !== 'string' || !ADDR_RE.test(p['address'])) return fail('params_address');
-    out.address = p['address'];
-  }
-  if (p['label'] !== undefined) {
-    if (typeof p['label'] !== 'string' || p['label'].length > 200) return fail('params_label');
-    const l = sanitizeLabel(p['label']);
-    // @security a label that is itself an address is dropped, never displayed.
-    if (l !== '' && !containsAddress(l)) out.label = l;
-  }
-  return ok(out);
 }
 
 interface Template {
@@ -202,6 +213,25 @@ const TEMPLATES: Record<NotificationKind, Template> = {
 const LOCK_BODY = 'Open the app to see more.';
 const GENERIC_TITLE = 'Notification';
 
+function genericLockView(): NotificationView {
+  return {
+    id: '',
+    kind: 'security_alert',
+    priority: 'normal',
+    count: 1,
+    read: true,
+    createdAt: 0,
+    updatedAt: 0,
+    title: GENERIC_TITLE,
+    body: LOCK_BODY,
+    titleKey: 'notify.lockscreen.title',
+    bodyKey: 'notify.lockscreen.body',
+    args: {},
+    surface: 'lockscreen',
+    redacted: true,
+  };
+}
+
 /**
  * Render a record for a surface.
  *
@@ -216,36 +246,51 @@ export function renderRecord(
   discreet: boolean,
   lockLabel: string,
 ): NotificationView {
-  const t = TEMPLATES[r.kind];
-  const base = {
-    id: r.id,
-    kind: r.kind,
-    priority: r.priority,
-    count: r.count,
-    read: r.read,
-    createdAt: r.createdAt,
-    updatedAt: r.updatedAt,
-    surface,
-  };
-  if (surface === 'lockscreen') {
-    return {
-      ...base,
-      title: typeof lockLabel === 'string' && lockLabel.trim() === 'Inbox' ? 'Inbox' : GENERIC_TITLE,
-      body: LOCK_BODY,
-      titleKey: 'notify.lockscreen.title',
-      bodyKey: 'notify.lockscreen.body',
-      args: {},
-      redacted: true,
+  try {
+    if (!isRecord(r)) return genericLockView();
+    const id = readOwn(r, 'id');
+    const kind = readOwn(r, 'kind');
+    const priority = readOwn(r, 'priority');
+    const count = readOwn(r, 'count');
+    const read = readOwn(r, 'read');
+    const createdAt = readOwn(r, 'createdAt');
+    const updatedAt = readOwn(r, 'updatedAt');
+    const rawParams = readOwn(r, 'params');
+
+    if (
+      typeof id !== 'string' ||
+      !DEDUPE_KEY_RE.test(id) ||
+      typeof kind !== 'string' ||
+      !Object.hasOwn(TEMPLATES, kind) ||
+      typeof priority !== 'string' ||
+      !(PRIORITIES as readonly string[]).includes(priority) ||
+      !intIn(count, 1, MAX_COUNT) ||
+      typeof read !== 'boolean' ||
+      !intIn(createdAt, 0, MAX_TS) ||
+      !intIn(updatedAt, 0, MAX_TS)
+    ) {
+      return genericLockView();
+    }
+
+    const validKind = kind as NotificationKind;
+    const t = TEMPLATES[validKind];
+    const safeSurface: Surface = surface === 'inapp' ? 'inapp' : 'lockscreen';
+    const safeDiscreet = discreet !== false;
+    const safeCount = normZero(count);
+    const base = {
+      id,
+      kind: validKind,
+      priority: priority as Priority,
+      count: safeCount,
+      read,
+      createdAt: normZero(createdAt),
+      updatedAt: normZero(updatedAt),
+      surface: safeSurface,
     };
-  }
-  if (discreet) {
-    const title = r.count > 1 ? t.multiTitle : t.title;
-    const body = t.discreetBody;
-    if (containsSensitive(title) || containsSensitive(body)) {
-      /* c8 ignore next 2 -- templates are static; guard is defence in depth */
+    if (safeSurface === 'lockscreen') {
       return {
         ...base,
-        title: GENERIC_TITLE,
+        title: typeof lockLabel === 'string' && lockLabel.trim() === 'Inbox' ? 'Inbox' : GENERIC_TITLE,
         body: LOCK_BODY,
         titleKey: 'notify.lockscreen.title',
         bodyKey: 'notify.lockscreen.body',
@@ -253,45 +298,65 @@ export function renderRecord(
         redacted: true,
       };
     }
-    return {
-      ...base,
-      title,
-      body,
-      titleKey: t.titleKey,
-      bodyKey: t.bodyKey + 'Discreet',
-      args: {},
-      redacted: true,
-    };
+    if (safeDiscreet) {
+      const title = safeCount > 1 ? t.multiTitle : t.title;
+      const body = t.discreetBody;
+      if (containsSensitive(title) || containsSensitive(body)) {
+        /* c8 ignore next 2 -- templates are static; guard is defence in depth */
+        return {
+          ...base,
+          title: GENERIC_TITLE,
+          body: LOCK_BODY,
+          titleKey: 'notify.lockscreen.title',
+          bodyKey: 'notify.lockscreen.body',
+          args: {},
+          redacted: true,
+        };
+      }
+      return {
+        ...base,
+        title,
+        body,
+        titleKey: t.titleKey,
+        bodyKey: t.bodyKey + 'Discreet',
+        args: {},
+        redacted: true,
+      };
+    }
+    const args: Record<string, string> = {};
+    if (safeCount > 1) {
+      args['count'] = String(safeCount);
+      return {
+        ...base,
+        title: `${safeCount} ${t.multiTitle.toLowerCase()}`,
+        body: 'Open the app for details.',
+        titleKey: t.titleKey + 'Multi',
+        bodyKey: 'notify.multi.body',
+        args,
+        redacted: false,
+      };
+    }
+    const safeParams = validateParams(rawParams);
+    const p = safeParams.ok ? safeParams.value : {};
+    const parts: string[] = [];
+    if (p.amount !== undefined) {
+      const a = p.asset !== undefined ? `${p.amount} ${p.asset}` : p.amount;
+      args['amount'] = a;
+      parts.push(a);
+    }
+    if (p.label !== undefined) {
+      args['label'] = p.label;
+      parts.push(p.label);
+    }
+    if (p.address !== undefined) {
+      args['address'] = maskAddress(p.address);
+      parts.push(args['address']);
+    }
+    const body = parts.length > 0 ? parts.join(' · ') : 'Open the app for details.';
+    return { ...base, title: t.title, body, titleKey: t.titleKey, bodyKey: t.bodyKey, args, redacted: false };
+  } catch {
+    return genericLockView();
   }
-  const args: Record<string, string> = {};
-  if (r.count > 1) {
-    args['count'] = String(r.count);
-    return {
-      ...base,
-      title: `${r.count} ${t.multiTitle.toLowerCase()}`,
-      body: 'Open the app for details.',
-      titleKey: t.titleKey + 'Multi',
-      bodyKey: 'notify.multi.body',
-      args,
-      redacted: false,
-    };
-  }
-  const parts: string[] = [];
-  if (r.params.amount !== undefined) {
-    const a = r.params.asset !== undefined ? `${r.params.amount} ${r.params.asset}` : r.params.amount;
-    args['amount'] = a;
-    parts.push(a);
-  }
-  if (r.params.label !== undefined) {
-    args['label'] = r.params.label;
-    parts.push(r.params.label);
-  }
-  if (r.params.address !== undefined) {
-    args['address'] = maskAddress(r.params.address);
-    parts.push(args['address']);
-  }
-  const body = parts.length > 0 ? parts.join(' · ') : 'Open the app for details.';
-  return { ...base, title: t.title, body, titleKey: t.titleKey, bodyKey: t.bodyKey, args, redacted: false };
 }
 
 /**
@@ -310,25 +375,60 @@ export class NotificationQueue {
   private readonly lockLabel: string;
 
   constructor(cfg: QueueConfig) {
-    this.now = cfg.now;
-    this.discreetMode = cfg.discreet ?? true; // privacy-by-default
+    let nowFn: () => number = () => Number.NaN;
+    let discreet = true;
+    let quietHours: QuietHours | null = null;
+    let maxSize = 50;
+    let windowMs = 60_000;
+    let ttl = 7 * DAY;
+    let lockLabel = GENERIC_TITLE;
+
     this.quiet = null;
-    if (cfg.quietHours) this.setQuietHours(cfg.quietHours);
-    this.maxSize = cfg.maxSize !== undefined && intIn(cfg.maxSize, 1, 1000) ? cfg.maxSize : 50;
-    this.windowMs =
-      cfg.coalesceWindowMs !== undefined && intIn(cfg.coalesceWindowMs, 0, DAY)
-        ? cfg.coalesceWindowMs
-        : 60_000;
-    this.ttl =
-      cfg.defaultTtlMs !== undefined && intIn(cfg.defaultTtlMs, 1, 365 * DAY) ? cfg.defaultTtlMs : 7 * DAY;
-    this.lockLabel = cfg.lockScreenLabel ?? GENERIC_TITLE;
+    try {
+      if (isRecord(cfg)) {
+        const rawNow = readOwn(cfg, 'now');
+        const rawDiscreet = readOwn(cfg, 'discreet');
+        const rawQuiet = readOwn(cfg, 'quietHours');
+        const rawMaxSize = readOwn(cfg, 'maxSize');
+        const rawWindow = readOwn(cfg, 'coalesceWindowMs');
+        const rawTtl = readOwn(cfg, 'defaultTtlMs');
+        const rawLockLabel = readOwn(cfg, 'lockScreenLabel');
+
+        nowFn = typeof rawNow === 'function' ? (rawNow as () => number) : () => Number.NaN;
+        discreet = rawDiscreet !== false; // privacy-by-default
+        if (rawQuiet !== undefined && rawQuiet !== null) {
+          this.setQuietHours(rawQuiet as QuietHours);
+          quietHours = this.quiet;
+        }
+        maxSize = intIn(rawMaxSize, 1, 1000) ? rawMaxSize : 50;
+        windowMs = intIn(rawWindow, 0, DAY) ? normZero(rawWindow) : 60_000;
+        ttl = intIn(rawTtl, 1, 365 * DAY) ? rawTtl : 7 * DAY;
+        lockLabel = typeof rawLockLabel === 'string' ? rawLockLabel : GENERIC_TITLE;
+      }
+    } catch {
+      nowFn = () => Number.NaN;
+      discreet = true;
+      quietHours = null;
+      maxSize = 50;
+      windowMs = 60_000;
+      ttl = 7 * DAY;
+      lockLabel = GENERIC_TITLE;
+    }
+
+    this.now = nowFn;
+    this.discreetMode = discreet;
+    this.quiet = quietHours;
+    this.maxSize = maxSize;
+    this.windowMs = windowMs;
+    this.ttl = ttl;
+    this.lockLabel = lockLabel;
   }
 
   get discreet(): boolean {
     return this.discreetMode;
   }
   setDiscreet(on: boolean): void {
-    this.discreetMode = on;
+    this.discreetMode = on !== false;
   }
 
   /** Set quiet hours; returns false (unchanged) on invalid input. null clears. */
@@ -337,105 +437,152 @@ export class NotificationQueue {
       this.quiet = null;
       return true;
     }
-    if (
-      !intIn(q.startMinute, 0, 1439) ||
-      !intIn(q.endMinute, 0, 1439) ||
-      !intIn(q.utcOffsetMinutes, -840, 840)
-    )
+    try {
+      if (!isRecord(q) || !onlyKeys(q, ['startMinute', 'endMinute', 'utcOffsetMinutes'])) return false;
+      const startMinute = readOwn(q, 'startMinute');
+      const endMinute = readOwn(q, 'endMinute');
+      const utcOffsetMinutes = readOwn(q, 'utcOffsetMinutes');
+      if (
+        !intIn(startMinute, 0, 1439) ||
+        !intIn(endMinute, 0, 1439) ||
+        !intIn(utcOffsetMinutes, -840, 840)
+      )
+        return false;
+      this.quiet = {
+        startMinute: normZero(startMinute),
+        endMinute: normZero(endMinute),
+        utcOffsetMinutes: normZero(utcOffsetMinutes),
+      };
+      return true;
+    } catch {
       return false;
-    this.quiet = { ...q };
-    return true;
+    }
+  }
+
+  private readClock(): number | null {
+    try {
+      const t = this.now();
+      if (typeof t !== 'number' || !Number.isFinite(t) || t < 0 || t > MAX_TS) return null;
+      return normZero(Math.floor(t));
+    } catch {
+      return null;
+    }
   }
 
   /** True when the injected clock is inside quiet hours (start==end means none). */
   isQuietNow(): boolean {
     const q = this.quiet;
     if (q === null || q.startMinute === q.endMinute) return false;
-    const m = (((Math.floor(this.now() / 60_000) + q.utcOffsetMinutes) % 1440) + 1440) % 1440;
+    const t = this.readClock();
+    if (t === null) return true;
+    const m = (((Math.floor(t / 60_000) + q.utcOffsetMinutes) % 1440) + 1440) % 1440;
     return q.startMinute < q.endMinute
       ? m >= q.startMinute && m < q.endMinute
       : m >= q.startMinute || m < q.endMinute;
   }
 
   private live(): NotificationRecord[] {
-    const t = this.now();
+    const t = this.readClock();
+    if (t === null) return [];
     return this.records.filter((r) => r.expiresAt > t);
   }
 
   /** Drop expired entries. Returns how many were removed. */
   purgeExpired(): number {
+    const t = this.readClock();
+    if (t === null) return 0;
     const before = this.records.length;
-    this.records = this.live();
+    this.records = this.records.filter((r) => r.expiresAt > t);
     return before - this.records.length;
   }
 
   push(input: NotificationInput): PushOutcome {
     this.purgeExpired();
-    if (!isRecord(input) || !NOTIFICATION_KINDS.includes(input.kind))
+    const t = this.readClock();
+    if (t === null) return { outcome: 'rejected', reason: 'clock' };
+    let kind: unknown;
+    let dedupeKey: unknown;
+    let coalesceKey: unknown;
+    let priorityRaw: unknown;
+    let paramsRaw: unknown;
+    let ttlRaw: unknown;
+    try {
+      if (!isRecord(input)) return { outcome: 'rejected', reason: 'kind' };
+      kind = readOwn(input, 'kind');
+      dedupeKey = readOwn(input, 'dedupeKey');
+      coalesceKey = readOwn(input, 'coalesceKey');
+      priorityRaw = readOwn(input, 'priority');
+      paramsRaw = readOwn(input, 'params');
+      ttlRaw = readOwn(input, 'ttlMs');
+    } catch {
       return { outcome: 'rejected', reason: 'kind' };
-    if (typeof input.dedupeKey !== 'string' || !DEDUPE_KEY_RE.test(input.dedupeKey))
+    }
+
+    if (typeof kind !== 'string' || !(NOTIFICATION_KINDS as readonly string[]).includes(kind))
+      return { outcome: 'rejected', reason: 'kind' };
+    const validKind = kind as NotificationKind;
+    if (typeof dedupeKey !== 'string' || !DEDUPE_KEY_RE.test(dedupeKey))
       return { outcome: 'rejected', reason: 'dedupe_key' };
-    if (
-      input.coalesceKey !== undefined &&
-      (typeof input.coalesceKey !== 'string' || !DEDUPE_KEY_RE.test(input.coalesceKey))
-    )
+    if (coalesceKey !== undefined && (typeof coalesceKey !== 'string' || !DEDUPE_KEY_RE.test(coalesceKey)))
       return { outcome: 'rejected', reason: 'coalesce_key' };
-    const priority = input.priority ?? 'normal';
-    if (!PRIORITIES.includes(priority)) return { outcome: 'rejected', reason: 'priority' };
-    const params = validateParams(input.params);
+    const priority = priorityRaw === undefined ? 'normal' : priorityRaw;
+    if (typeof priority !== 'string' || !(PRIORITIES as readonly string[]).includes(priority))
+      return { outcome: 'rejected', reason: 'priority' };
+    const validPriority = priority as Priority;
+    const params = validateParams(paramsRaw);
     if (!params.ok) return { outcome: 'rejected', reason: params.error };
-    const ttl = input.ttlMs ?? this.ttl;
+    const ttl = ttlRaw === undefined ? this.ttl : ttlRaw;
     if (!intIn(ttl, 1, 365 * DAY)) return { outcome: 'rejected', reason: 'ttl' };
 
-    const t = this.now();
-    const dup = this.records.find((r) => r.dedupeKeys.includes(input.dedupeKey));
+    const dup = this.records.find((r) => r.dedupeKeys.includes(dedupeKey));
     if (dup) {
-      if (RANK[priority] > RANK[dup.priority]) {
-        dup.priority = priority;
+      if (RANK[validPriority] > RANK[dup.priority]) {
+        dup.priority = validPriority;
         dup.alerted = false;
       }
       return { outcome: 'deduped', id: dup.id };
     }
 
-    if (input.coalesceKey !== undefined) {
+    if (typeof coalesceKey === 'string') {
       const target = this.records.find(
         (r) =>
           !r.read &&
-          r.kind === input.kind &&
-          r.coalesceKey === input.coalesceKey &&
+          r.kind === validKind &&
+          r.coalesceKey === coalesceKey &&
           t - r.updatedAt <= this.windowMs,
       );
       if (target) {
-        target.count += 1;
+        target.count = Math.min(MAX_COUNT, target.count + 1);
         target.updatedAt = t;
-        target.expiresAt = Math.max(target.expiresAt, t + ttl);
+        target.expiresAt = Math.min(MAX_TS, Math.max(target.expiresAt, t + ttl));
         target.params = params.value;
-        target.dedupeKeys = [...target.dedupeKeys, input.dedupeKey].slice(-MAX_DEDUPE_KEYS);
-        if (RANK[priority] > RANK[target.priority]) {
-          target.priority = priority;
+        target.dedupeKeys = [...target.dedupeKeys, dedupeKey].slice(-MAX_DEDUPE_KEYS);
+        if (RANK[validPriority] > RANK[target.priority]) {
+          target.priority = validPriority;
           target.alerted = false;
         }
         return { outcome: 'coalesced', id: target.id };
       }
     }
 
-    if (this.records.length >= this.maxSize && !this.evictFor(priority))
+    if (this.seq >= MAX_SEQ) return { outcome: 'rejected', reason: 'queue_full' };
+    if (this.records.length >= this.maxSize && !this.evictFor(validPriority))
       return { outcome: 'rejected', reason: 'queue_full' };
     this.seq += 1;
     const rec: NotificationRecord = {
       id: `n${this.seq}`,
-      kind: input.kind,
-      dedupeKeys: [input.dedupeKey],
-      priority,
+      kind: validKind,
+      dedupeKeys: [dedupeKey],
+      priority: validPriority,
       params: params.value,
       count: 1,
       createdAt: t,
       updatedAt: t,
-      expiresAt: t + ttl,
+      expiresAt: Math.min(MAX_TS, t + ttl),
       read: false,
       alerted: false,
     };
-    if (input.coalesceKey !== undefined) rec.coalesceKey = input.coalesceKey;
+    if (typeof coalesceKey === 'string') rec.coalesceKey = coalesceKey;
     this.records.push(rec);
     return { outcome: 'added', id: rec.id };
   }
@@ -530,100 +677,110 @@ export class NotificationQueue {
   restore(data: unknown): Result<number> {
     const parsed = parseSnapshot(data);
     if (!parsed.ok) return parsed;
-    this.records = parsed.value.records.slice(-this.maxSize);
+    const t = this.readClock();
+    const live = t === null ? parsed.value.records : parsed.value.records.filter((r) => r.expiresAt > t);
+    this.records = live.slice(-this.maxSize);
     this.seq = parsed.value.seq;
-    this.purgeExpired();
     return ok(this.records.length);
   }
 }
 
 /** Validate a stored snapshot. */
 export function parseSnapshot(data: unknown): Result<QueueSnapshot> {
-  if (!isRecord(data) || !onlyKeys(data, ['v', 'seq', 'records']) || data['v'] !== 1)
+  try {
+    if (!isRecord(data) || !onlyKeys(data, ['v', 'seq', 'records']) || readOwn(data, 'v') !== 1)
+      return fail('snapshot_shape');
+    const seq = readOwn(data, 'seq');
+    const recs = readOwn(data, 'records');
+    if (!intIn(seq, 0, MAX_SEQ) || !Array.isArray(recs) || recs.length > 1000) return fail('snapshot_shape');
+    const safeSeq = normZero(seq);
+    const out: NotificationRecord[] = [];
+    const ids = new Set<string>();
+    for (let i = 0; i < recs.length; i++) {
+      if (!Object.hasOwn(recs, i)) return fail('record_shape');
+      const raw: unknown = recs[i];
+      if (
+        !isRecord(raw) ||
+        !onlyKeys(raw, [
+          'id',
+          'kind',
+          'dedupeKeys',
+          'coalesceKey',
+          'priority',
+          'params',
+          'count',
+          'createdAt',
+          'updatedAt',
+          'expiresAt',
+          'read',
+          'alerted',
+        ])
+      )
+        return fail('record_shape');
+      const id = readOwn(raw, 'id');
+      const kind = readOwn(raw, 'kind');
+      const dedupeKeys = readOwn(raw, 'dedupeKeys');
+      const coalesceKey = readOwn(raw, 'coalesceKey');
+      const priority = readOwn(raw, 'priority');
+      const count = readOwn(raw, 'count');
+      const createdAt = readOwn(raw, 'createdAt');
+      const updatedAt = readOwn(raw, 'updatedAt');
+      const expiresAt = readOwn(raw, 'expiresAt');
+      const read = readOwn(raw, 'read');
+      const alerted = readOwn(raw, 'alerted');
+      const rawParams = readOwn(raw, 'params');
+
+      if (
+        typeof id !== 'string' ||
+        !/^n[1-9]\d{0,14}$/.test(id) ||
+        ids.has(id) ||
+        Number(id.slice(1)) > safeSeq
+      )
+        return fail('record_id');
+      ids.add(id);
+      if (typeof kind !== 'string' || !(NOTIFICATION_KINDS as readonly string[]).includes(kind))
+        return fail('record_kind');
+      if (typeof priority !== 'string' || !(PRIORITIES as readonly string[]).includes(priority))
+        return fail('record_priority');
+      if (!Array.isArray(dedupeKeys) || dedupeKeys.length < 1 || dedupeKeys.length > MAX_DEDUPE_KEYS)
+        return fail('record_keys');
+      const clonedKeys: string[] = [];
+      for (let kIdx = 0; kIdx < dedupeKeys.length; kIdx++) {
+        if (!Object.hasOwn(dedupeKeys, kIdx)) return fail('record_keys');
+        const k: unknown = dedupeKeys[kIdx];
+        if (typeof k !== 'string' || !DEDUPE_KEY_RE.test(k)) return fail('record_keys');
+        clonedKeys.push(k);
+      }
+      if (coalesceKey !== undefined && (typeof coalesceKey !== 'string' || !DEDUPE_KEY_RE.test(coalesceKey)))
+        return fail('record_keys');
+      if (
+        !intIn(count, 1, MAX_COUNT) ||
+        !intIn(createdAt, 0, MAX_TS) ||
+        !intIn(updatedAt, 0, MAX_TS) ||
+        !intIn(expiresAt, 0, MAX_TS)
+      )
+        return fail('record_numbers');
+      if (typeof read !== 'boolean' || typeof alerted !== 'boolean') return fail('record_flags');
+      const params = validateParams(rawParams);
+      if (!params.ok) return params;
+      const rec: NotificationRecord = {
+        id,
+        kind: kind as NotificationKind,
+        dedupeKeys: clonedKeys,
+        priority: priority as Priority,
+        params: params.value,
+        count,
+        createdAt: normZero(createdAt),
+        updatedAt: normZero(updatedAt),
+        expiresAt: normZero(expiresAt),
+        read,
+        alerted,
+      };
+      if (typeof coalesceKey === 'string') rec.coalesceKey = coalesceKey;
+      out.push(rec);
+    }
+    return ok({ v: 1, seq: safeSeq, records: out });
+  } catch {
     return fail('snapshot_shape');
-  const seq = data['seq'];
-  const recs = data['records'];
-  if (!intIn(seq, 0, Number.MAX_SAFE_INTEGER) || !Array.isArray(recs) || recs.length > 1000)
-    return fail('snapshot_shape');
-  const out: NotificationRecord[] = [];
-  const ids = new Set<string>();
-  for (const raw of recs as unknown[]) {
-    if (
-      !isRecord(raw) ||
-      !onlyKeys(raw, [
-        'id',
-        'kind',
-        'dedupeKeys',
-        'coalesceKey',
-        'priority',
-        'params',
-        'count',
-        'createdAt',
-        'updatedAt',
-        'expiresAt',
-        'read',
-        'alerted',
-      ])
-    )
-      return fail('record_shape');
-    const {
-      id,
-      kind,
-      dedupeKeys,
-      coalesceKey,
-      priority,
-      count,
-      createdAt,
-      updatedAt,
-      expiresAt,
-      read,
-      alerted,
-    } = raw;
-    if (
-      typeof id !== 'string' ||
-      !/^n\d{1,15}$/.test(id) ||
-      ids.has(id) ||
-      Number(id.slice(1)) > seq
-    ) return fail('record_id');
-    ids.add(id);
-    if (typeof kind !== 'string' || !(NOTIFICATION_KINDS as readonly string[]).includes(kind))
-      return fail('record_kind');
-    if (typeof priority !== 'string' || !(PRIORITIES as readonly string[]).includes(priority))
-      return fail('record_priority');
-    if (
-      !Array.isArray(dedupeKeys) ||
-      dedupeKeys.length < 1 ||
-      dedupeKeys.length > MAX_DEDUPE_KEYS ||
-      !dedupeKeys.every((k) => typeof k === 'string' && DEDUPE_KEY_RE.test(k))
-    )
-      return fail('record_keys');
-    if (coalesceKey !== undefined && (typeof coalesceKey !== 'string' || !DEDUPE_KEY_RE.test(coalesceKey)))
-      return fail('record_keys');
-    if (
-      !intIn(count, 1, 1_000_000) ||
-      !intIn(createdAt, 0, 8.64e15) ||
-      !intIn(updatedAt, 0, 8.64e15) ||
-      !intIn(expiresAt, 0, 8.64e15)
-    )
-      return fail('record_numbers');
-    if (typeof read !== 'boolean' || typeof alerted !== 'boolean') return fail('record_flags');
-    const params = validateParams(raw['params']);
-    if (!params.ok) return params;
-    const rec: NotificationRecord = {
-      id,
-      kind: kind as NotificationKind,
-      dedupeKeys: dedupeKeys as string[],
-      priority: priority as Priority,
-      params: params.value,
-      count,
-      createdAt,
-      updatedAt,
-      expiresAt,
-      read,
-      alerted,
-    };
-    if (coalesceKey !== undefined) rec.coalesceKey = coalesceKey;
-    out.push(rec);
   }
-  return ok({ v: 1, seq, records: out });
 }

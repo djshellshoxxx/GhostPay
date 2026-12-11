@@ -1,4 +1,4 @@
-import { assertTestnetChain, fail, requireInt } from './errors.js';
+import { assertTestnetChain, fail, guardRead, readProp, requireInt, requireObject } from './errors.js';
 import { randomInt, type RandomSource } from './random.js';
 
 /** Inputs of {@link planSchedule}. */
@@ -30,15 +30,32 @@ const RETRIES = 200;
  * @throws {AmountBlurError} `INVALID_INPUT`, `HORIZON_TOO_SHORT`, `RANDOM_FAILED`, `CHAIN_NOT_ALLOWED`.
  */
 export function planSchedule(o: ScheduleOptions): readonly number[] {
-  assertTestnetChain(o.chainId);
-  const k = requireInt(o.k, 1, 8, 'k');
-  const gapMin = requireInt(o.gapMinSec, 0, MAX_SEC, 'gapMinSec');
-  const gapMax = requireInt(o.gapMaxSec, 0, MAX_SEC, 'gapMaxSec');
-  const horizon = requireInt(o.horizonSec, 0, MAX_SEC, 'horizonSec');
-  const firstSec = requireInt(o.firstOffsetSec ?? 0, 0, MAX_SEC, 'firstOffsetSec');
+  const snap = guardRead(() => {
+    const obj = requireObject(o, 'schedule options');
+    return {
+      chainId: readProp(obj, 'chainId') as number,
+      k: readProp(obj, 'k'),
+      gapMinSec: readProp(obj, 'gapMinSec'),
+      gapMaxSec: readProp(obj, 'gapMaxSec'),
+      horizonSec: readProp(obj, 'horizonSec'),
+      firstOffsetSec: readProp(obj, 'firstOffsetSec'),
+      random: readProp(obj, 'random') as RandomSource,
+    };
+  });
+  assertTestnetChain(snap.chainId);
+  const k = requireInt(snap.k, 1, 8, 'k');
+  const gapMin = requireInt(snap.gapMinSec, 0, MAX_SEC, 'gapMinSec');
+  const gapMax = requireInt(snap.gapMaxSec, 0, MAX_SEC, 'gapMaxSec');
+  const horizon = requireInt(snap.horizonSec, 0, MAX_SEC, 'horizonSec');
+  const firstSec = requireInt(snap.firstOffsetSec ?? 0, 0, MAX_SEC, 'firstOffsetSec');
   if (gapMax < gapMin) fail('INVALID_INPUT', 'gapMaxSec below gapMinSec');
   if (k > 1 && gapMax < 1) fail('INVALID_INPUT', 'gapMaxSec must be positive for several parts');
   if (firstSec > gapMax) fail('INVALID_INPUT', 'firstOffsetSec above gapMaxSec');
+  guardRead(() => {
+    if (snap.random === null || typeof snap.random !== 'object' || typeof snap.random.getRandomValues !== 'function') {
+      fail('RANDOM_FAILED', 'random source failed');
+    }
+  }, 'RANDOM_FAILED', 'random source failed');
   const lo = Math.max(1, gapMin * 1000);
   const hi = gapMax * 1000;
   const first = firstSec * 1000;
@@ -48,7 +65,7 @@ export function planSchedule(o: ScheduleOptions): readonly number[] {
     const out: number[] = [first];
     let t = first;
     for (let i = 1; i < k; i += 1) {
-      t += randomInt(o.random, lo, hi);
+      t += randomInt(snap.random, lo, hi);
       out.push(t);
     }
     if (t <= horizonMs) return Object.freeze(out);

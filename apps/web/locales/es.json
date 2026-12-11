@@ -871,6 +871,8 @@
     "create.link.label": "Enlace",
     "create.link.copy": "Copiar enlace",
     "create.qr.caption": "Código QR con el enlace de la factura",
+    "create.qr.onionImport": "Usar un código QR para importar la factura en GhostPay desde un sitio onion",
+    "create.qr.fragmentCaption": "Código QR con el fragmento firmado de la factura",
     "create.qr.multipartNote": "Esta factura es demasiado larga para un solo código QR, así que se muestra en {total} partes. El pagador debe escanear todas las partes con «Scan an invoice QR or open a request file» de GhostPay; las apps de cámara normales no leen códigos de varias partes. El enlace de arriba sigue funcionando por sí solo.",
     "create.buffer.label": "Política de margen de gas",
     "create.buffer.off": "Sin política (factura estándar)",

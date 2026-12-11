@@ -871,6 +871,8 @@
     "create.link.label": "الرابط",
     "create.link.copy": "نسخ الرابط",
     "create.qr.caption": "رمز QR يحتوي على رابط الفاتورة",
+    "create.qr.onionImport": "استخدم رمز QR لاستيراد الفاتورة داخل GhostPay على موقع onion",
+    "create.qr.fragmentCaption": "رمز QR يحتوي على جزء الفاتورة الموقّع",
     "create.qr.multipartNote": "هذه الفاتورة أطول من أن تتسع في رمز QR واحد، لذا تُعرض في {total} أجزاء. يجب على الدافع مسح كل جزء باستخدام «Scan an invoice QR or open a request file» في GhostPay؛ لا تستطيع تطبيقات الكاميرا العادية قراءة الرموز متعددة الأجزاء. يظل الرابط أعلاه صالحًا وحده.",
     "create.buffer.label": "سياسة هامش الغاز",
     "create.buffer.off": "بلا سياسة (فاتورة قياسية)",

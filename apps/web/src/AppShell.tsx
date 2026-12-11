@@ -236,7 +236,8 @@ export function AppShell(props: AppShellProps): ReactNode {
       };
       void loadedKeysRecoverable().then((recoverable) => {
         if (!stillCurrent()) return;
-        if (!recoverable) { retainedNotice(reason); return; }
+        // Browser storage may disappear on New Identity or when the last private window closes.
+        if (!recoverable || !sessionHasExternalCopy()) { retainedNotice(reason); return; }
         clearSession();
         setIdleWipedAfterMinutes(reason === 'idle' ? minutes : undefined);
         setLockWiped(reason !== 'idle');
@@ -358,7 +359,7 @@ export function AppShell(props: AppShellProps): ReactNode {
 
   // A cached local-vault copy can disappear in another tab before this tab learns about it. Closing is synchronous:
   // protect loaded keys unless a full verified copy exists outside this browser profile (SEC-40). Check custody at
-  // the event, because verifying an external copy need not change a summary already marked verified by a local vault.
+  // the event so a verification or wallet switch takes effect immediately.
   const loadedKeys = session !== undefined;
   useEffect(() => {
     if (!loadedKeys) return;
