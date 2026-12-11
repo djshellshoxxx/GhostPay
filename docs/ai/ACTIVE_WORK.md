@@ -6287,3 +6287,25 @@ Acceptance:
 - `apps/web/src/features/btc/BtcView.tsx` replaces float `BigInt(Math.round(Number(amount) * 1e8))` with exact strict decimal parsing (`parseUnits(amount, 8)` + `<= 2_100_000_000_000_000n`), never silently rounding sub-satoshi decimals or losing precision.
 - Regression tests fail before fixes and pass after fixes, plus `@ghostpay/btc-silent-payments` full tests/build/typecheck and `@ghostpay/web` BTC tests/typecheck/lint pass; independent security review PASS (0 Critical/High/Medium).
 
+---
+
+## FABLE WP-2 gas-buffer calldata policy guard & send-time quote binding (SI-P2-a..c) — 2026-12-11 UTC
+
+Worker: Antigravity (`fable-wp2` lane). Branch: `fix/fable-wp2-buffer-tx-guard`. Base SHA: `origin/main` `5517b129`.
+
+Owned paths:
+- `apps/web/src/lib/txGuard.ts` (`guardRouterPayment` decode & policy verification for `payERC20WithBuffer`)
+- `apps/web/src/lib/txGuard.test.ts` (appended buffer-guard tests + flipped line 180)
+- `apps/web/src/lib/pay.ts` (`assertReadyToSend` buffer value / maxBufferWei / quote iff / policy checks)
+- `apps/web/src/lib/pay.test.ts` (appended `assertReadyToSend` buffer binding tests)
+- `apps/web/src/test/system-invariants/interleavings.test.ts` (`INV-C02` lines 177-281 only)
+- `apps/web/DEVIATIONS.md` (item 12 `SI-P2-a` / app-level guard note)
+- This additive claim in `docs/ai/ACTIVE_WORK.md`.
+
+Verified semantically non-conflicting across open PRs (with trivial import/context-boundary rebase adjacency noted): PR `#991` (adds `guardPermit` import/tests in `txGuard.ts`/`txGuard.test.ts` and `PreparedPaymentStaleError` in `pay.ts` lines 35, 349-368, 496-515; preserves `translation.key`), PR `#992` (`INV-C05`), PR `#993` (`WP-4` `INV-C01`), PR `#994` (`WP-5` `INV-C03`), PR `#981` (appends line 451+ of `interleavings.test.ts`), and PR `#955`. Keeps stopped/dormant features untouched and keeps `packages/tx-review` unchanged (`L-04`).
+
+Acceptance (`docs/handoffs/GP-SYSTEM-INVARIANTS/FABLE_RESOLUTION.md#L174-L320`):
+- `SI-P2-b`: `guardRouterPayment` decodes final calldata first via `decodePaymentCalldata` and enforces router, allowlisted token, deadline window, fee-share cap, and preview field equality on `payERC20WithBuffer` without `'skipped-buffer'` (`rg skipped-buffer apps/*/src packages/*/src` empty).
+- `SI-P2-c`: `assertReadyToSend` enforces buffer-quote <-> method iff, `built.tx.value === quote.bufferWei === p.maxBufferWei`, and `assertBufferWithinPolicy(built.tx.value, inv)`.
+- `SI-P2-a`: Documented in `apps/web/DEVIATIONS.md` item 12; `INV-C02` tightened + +60s TTL expiration sibling passes. Red-green regression tests, `txGuard*`/`pay*`/`Pay*` tests, typecheck, lint, and independent review pass.
+
