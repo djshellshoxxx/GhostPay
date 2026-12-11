@@ -47,12 +47,17 @@ test('a lock from another tab keeps a sole copy loaded and suspended', async ({ 
   await locker.goto('/');
   await holder.goto('/');
   await importKnownKeys(locker);
-  const meta = await generateKeys(holder);
+  await generateKeys(holder);
   await lockNow(locker).click();
   await expectLockedAndWiped(locker);
-  await expect(holder.getByText('Session locked', { exact: true })).toBeVisible();
-  await expect(holder.getByText('Session locked after inactivity')).toHaveCount(0);
-  await expect(metaAddress(holder)).toHaveText(meta);
+  // A Notice title is rendered as "<icon> <title><sr-only colon>", so match the whole title element, not exact text.
+  await expect(holder.locator('.notice-title').filter({ hasText: /Session locked:$/ })).toBeVisible();
+  await expect(holder.locator('.notice-title').filter({ hasText: /Session locked after inactivity/ })).toHaveCount(0);
+  // Suspended authority hides the meta-address (SellerKeys), but the sole copy stays loaded: it was not wiped, and the
+  // encrypted-backup form that only renders for loaded keys is still offered.
+  await expect(metaAddress(holder)).toHaveCount(0);
+  await expect(holder.getByText(/Seller keys were wiped from memory/)).toHaveCount(0);
+  await expect(holder.getByRole('heading', { name: 'Back up (encrypted)' })).toBeVisible();
   await expect(lockNow(holder)).toHaveCount(0);
   await expect(holder.getByText('These seller keys have no backup')).toBeVisible();
 });
