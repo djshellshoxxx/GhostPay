@@ -18,7 +18,7 @@ import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { foundry } from 'viem/chains';
 import { RailgunAdapter } from './adapter.js';
 import { railgunAbi } from './abi.js';
-import { FakeWallet, shieldCalldata } from './fakes.testutil.js';
+import { FakeWallet, TEST_ARTIFACT_DIGESTS, shieldCalldata } from './fakes.testutil.js';
 
 const OUT = process.env['RG_CONTRACTS_OUT'];
 const ANVIL = process.env['ANVIL_BIN'] ?? '/home/user/tools/anvil';
@@ -88,10 +88,11 @@ describe.skipIf(!ready && !required)('shield against the real RailgunSmartWallet
     const code = (await pub.getCode({ address: proxy })) ?? '0x';
     const manifest = parseManifest({
       schema: 1, retrieved: '2026-10-21',
-      entries: [{ route: 'railgun', chainId: 31337, status: 'verified', contracts: { proxy }, codeHashes: { proxy: keccak256(code) }, sources: ['local anvil deployment of Railgun-Privacy/contract 36bcf5e'] }],
+      entries: [{ route: 'railgun', chainId: 31337, status: 'verified', contracts: { proxy }, codeHashes: { proxy: keccak256(code) }, artifactSha256: TEST_ARTIFACT_DIGESTS, sources: ['local anvil deployment of Railgun-Privacy/contract 36bcf5e'] }],
     });
     const reader = createViemChainReader(() => pub);
     const fake = new FakeWallet();
+    fake.digests = { ...TEST_ARTIFACT_DIGESTS };
     fake.shieldTo = proxy;
     const adapter = new RailgunAdapter({ manifest, chain: reader, wallet: fake });
     const req = makeRequest({ chainId: 31337, asset: token, amount: 1_000_000n, stealth: { address: s1.address, signer: { address: s1.address, signMessage: (m) => wallet(s1).signMessage({ message: m }) } }, rootSeed: makeSeed(8) });

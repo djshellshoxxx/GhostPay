@@ -1,0 +1,9 @@
+cmd: cd packages/amount-blur && npx vitest run src/meter.test.ts --coverage=false
+Wed Dec  9 07:12:02 UTC 2026
+be213e2b1561155f64e39f3deb90630b750e0fc8
+ ❯ src/meter.test.ts (15 tests | 1 failed) 26ms
+     × flags positive claims that an unrelated negation used to exempt 11ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  src/meter.test.ts > copy lint (AB-H2) negation scope > flags positive claims that an unrelated negation used to exempt
+ Test Files  1 failed (1)
+      Tests  1 failed | 14 passed (15)

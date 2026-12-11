@@ -1,0 +1,9 @@
+cmd: AMTSHAPE_FUZZ=full AMTSHAPE_FUZZ_REPORT=/home/user/GhostPay/docs/handoffs/GP-AMTSHAPE-FINAL/evidence/fuzz-post-merge npx vitest run src/financial.fuzz.test.ts src/matching.fuzz.test.ts src/payment-state.fuzz.test.ts --coverage=false
+Wed Dec  9 07:23:14 UTC 2026
+727339eddd92d8b660d82ea34b4a71e3e6b39471
+ ❯ src/financial.fuzz.test.ts (15 tests | 1 failed) 35296ms
+     × all 22 entry points: junk is a typed refusal or a valid result, never a raw error or a hang (50000 runs) 1995ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+ Test Files  1 failed | 2 passed (3)
+      Tests  1 failed | 25 passed (26)
+   Duration  55.88s (tests 99%, import 1%)

@@ -1,11 +1,12 @@
 import { formatUnits } from './amount.js';
 import { ExportError } from './errors.js';
+import { assertPlainObject, readOwn, readOwnSlot } from './guards.js';
 import { cleanText, neutralizeFormula, quoteField, utf8Length, type InvalidTextPolicy } from './text.js';
-import { formatTimestamp, type DateFormat } from './time.js';
+import { assertDateFormat, formatTimestamp, type DateFormat } from './time.js';
 import {
   DEFAULT_COLUMNS,
   resolveColumns,
-  validateRow,
+  snapshotRow,
   type ColumnSpec,
   type LedgerRow,
   type ResolvedColumn,
@@ -38,19 +39,83 @@ export interface ExportOptions {
   readonly invalidText?: InvalidTextPolicy;
 }
 
-function posInt(v: number | undefined, def: number, name: string): number {
-  const n = v ?? def;
-  if (!Number.isSafeInteger(n) || n < 1)
+function posInt(v: unknown, def: number, name: string): number {
+  const n = v === undefined ? def : v;
+  if (typeof n !== 'number' || !Number.isSafeInteger(n) || n < 1) {
     throw new ExportError('INVALID_OPTION', `${name} must be a positive integer`);
+  }
   return n;
+}
+
+export function validateInvalidTextPolicy(v: unknown): InvalidTextPolicy {
+  const p = v === undefined ? 'throw' : v;
+  if (p !== 'throw' && p !== 'replace') {
+    throw new ExportError('INVALID_OPTION', 'invalidText must be throw or replace');
+  }
+  return p;
+}
+
+export function validateOptionalBoolean(v: unknown, name: string): boolean {
+  if (v === undefined) return false;
+  if (typeof v !== 'boolean') {
+    throw new ExportError('INVALID_OPTION', `${name} must be a boolean`);
+  }
+  return v;
+}
+
+function snapshotFields(
+  fields: unknown,
+  expectedCount: number | undefined,
+  lengthErrorCode: 'INVALID_OPTION' | 'INVALID_ROW',
+  rowNo?: number,
+): string[] {
+  if (!Array.isArray(fields)) {
+    throw new ExportError(
+      lengthErrorCode,
+      expectedCount === undefined
+        ? 'header must contain at least one field'
+        : 'record has a different field count than the header',
+      rowNo,
+    );
+  }
+  let len: number;
+  try {
+    len = fields.length;
+  } catch {
+    throw new ExportError(
+      lengthErrorCode,
+      expectedCount === undefined
+        ? 'header must contain at least one field'
+        : 'record has a different field count than the header',
+      rowNo,
+    );
+  }
+  if (expectedCount === undefined ? len === 0 : len !== expectedCount) {
+    throw new ExportError(
+      lengthErrorCode,
+      expectedCount === undefined
+        ? 'header must contain at least one field'
+        : 'record has a different field count than the header',
+      rowNo,
+    );
+  }
+  const snap: string[] = [];
+  for (let i = 0; i < len; i++) {
+    const v = readOwnSlot(fields, i, 'INVALID_TEXT', 'expected string text', rowNo);
+    if (typeof v !== 'string') {
+      throw new ExportError('INVALID_TEXT', 'expected string text', rowNo, i + 1);
+    }
+    snap.push(v);
+  }
+  return snap;
 }
 
 /**
  * Low-level chunk accumulator enforcing size limits. Shared by the ledger and
  * summary generators, in sync and async flavours.
  *
- * @security Limits are checked before a chunk is released, so a hostile or
- * runaway source cannot make the producer emit unbounded output.
+ * @security Limits are checked before state is mutated or a chunk is released,
+ * so a hostile or runaway source cannot make the producer emit unbounded output.
  */
 export class ChunkWriter {
   private parts: string[] = [];
@@ -58,6 +123,7 @@ export class ChunkWriter {
   private bytes = 0;
   private rows = 0;
   private started = false;
+  private fieldCount: number | undefined;
   readonly eolText: string;
   private readonly maxRows: number;
   private readonly maxBytes: number;
@@ -65,16 +131,25 @@ export class ChunkWriter {
   private readonly bom: boolean;
 
   constructor(o: Pick<ExportOptions, 'maxRows' | 'maxBytes' | 'chunkChars' | 'bom' | 'eol'>) {
-    this.maxRows = posInt(o.maxRows, DEFAULT_MAX_ROWS, 'maxRows');
-    this.maxBytes = posInt(o.maxBytes, DEFAULT_MAX_BYTES, 'maxBytes');
-    this.chunkChars = posInt(o.chunkChars, DEFAULT_CHUNK_CHARS, 'chunkChars');
-    this.bom = o.bom === true;
-    this.eolText = o.eol === 'lf' ? '\n' : '\r\n';
+    assertPlainObject(o, 'INVALID_OPTION', 'options must be an object');
+    const maxRowsRaw = readOwn(o, 'maxRows', 'INVALID_OPTION', 'invalid export options');
+    const maxBytesRaw = readOwn(o, 'maxBytes', 'INVALID_OPTION', 'invalid export options');
+    const chunkCharsRaw = readOwn(o, 'chunkChars', 'INVALID_OPTION', 'invalid export options');
+    const bomRaw = readOwn(o, 'bom', 'INVALID_OPTION', 'invalid export options');
+    const eolRaw = readOwn(o, 'eol', 'INVALID_OPTION', 'invalid export options');
+
+    this.maxRows = posInt(maxRowsRaw, DEFAULT_MAX_ROWS, 'maxRows');
+    this.maxBytes = posInt(maxBytesRaw, DEFAULT_MAX_BYTES, 'maxBytes');
+    this.chunkChars = posInt(chunkCharsRaw, DEFAULT_CHUNK_CHARS, 'chunkChars');
+    this.bom = validateOptionalBoolean(bomRaw, 'bom');
+    if (eolRaw !== undefined && eolRaw !== 'crlf' && eolRaw !== 'lf') {
+      throw new ExportError('INVALID_OPTION', 'eol must be crlf or lf');
+    }
+    this.eolText = eolRaw === 'lf' ? '\n' : '\r\n';
   }
 
-  private add(text: string): void {
-    this.bytes += utf8Length(text);
-    if (this.bytes > this.maxBytes) throw new ExportError('LIMIT_BYTES', 'export exceeds maxBytes');
+  private addChecked(text: string, addBytes: number): void {
+    this.bytes += addBytes;
     this.parts.push(text);
     this.chars += text.length;
   }
@@ -87,18 +162,26 @@ export class ChunkWriter {
   /** Writes the header record (first call only). */
   header(fields: readonly string[]): string | undefined {
     if (this.started) throw new ExportError('INVALID_OPTION', 'header already written');
+    const snap = snapshotFields(fields, undefined, 'INVALID_OPTION');
+    const lineText = (this.bom ? '\uFEFF' : '') + this.line(snap);
+    const addBytes = utf8Length(lineText);
+    if (this.bytes + addBytes > this.maxBytes) throw new ExportError('LIMIT_BYTES', 'export exceeds maxBytes');
     this.started = true;
-    if (this.bom) this.add('﻿');
-    this.add(this.line(fields));
+    this.fieldCount = snap.length;
+    this.addChecked(lineText, addBytes);
     return this.take();
   }
 
   /** Writes one data record; returns a chunk when the buffer is full. */
   row(fields: readonly string[]): string | undefined {
     if (!this.started) throw new ExportError('INVALID_OPTION', 'header must be written first');
+    const snap = snapshotFields(fields, this.fieldCount, 'INVALID_ROW', this.rows + 2);
+    if (this.rows + 1 > this.maxRows) throw new ExportError('LIMIT_ROWS', 'export exceeds maxRows');
+    const lineText = this.line(snap);
+    const addBytes = utf8Length(lineText);
+    if (this.bytes + addBytes > this.maxBytes) throw new ExportError('LIMIT_BYTES', 'export exceeds maxBytes');
     this.rows++;
-    if (this.rows > this.maxRows) throw new ExportError('LIMIT_ROWS', 'export exceeds maxRows');
-    this.add(this.line(fields));
+    this.addChecked(lineText, addBytes);
     return this.take();
   }
 
@@ -113,7 +196,11 @@ export class ChunkWriter {
   private line(fields: readonly string[]): string {
     // A single empty field must be quoted or the record is indistinguishable from a blank line.
     const force = fields.length === 1 && fields[0] === '';
-    return fields.map((f) => quoteField(f, force)).join(',') + this.eolText;
+    const quoted: string[] = [];
+    for (let i = 0; i < fields.length; i++) {
+      quoted.push(quoteField(fields[i] as string, force));
+    }
+    return quoted.join(',') + this.eolText;
   }
 }
 
@@ -127,55 +214,118 @@ export class LedgerEncoder {
   private n = 0;
 
   constructor(o: ExportOptions = {}) {
-    this.columns = resolveColumns(o.columns ?? DEFAULT_COLUMNS);
-    this.writer = new ChunkWriter(o);
-    this.dateFormat = o.dateFormat ?? 'iso';
-    this.trim = o.trimZeros === true;
-    this.policy = o.invalidText ?? 'throw';
+    assertPlainObject(o, 'INVALID_OPTION', 'options must be an object');
+    const columnsRaw = readOwn(o, 'columns', 'INVALID_OPTION', 'invalid export options');
+    const dateFormatRaw = readOwn(o, 'dateFormat', 'INVALID_OPTION', 'invalid export options');
+    const trimRaw = readOwn(o, 'trimZeros', 'INVALID_OPTION', 'invalid export options');
+    const policyRaw = readOwn(o, 'invalidText', 'INVALID_OPTION', 'invalid export options');
+    const maxRowsRaw = readOwn(o, 'maxRows', 'INVALID_OPTION', 'invalid export options');
+    const maxBytesRaw = readOwn(o, 'maxBytes', 'INVALID_OPTION', 'invalid export options');
+    const chunkCharsRaw = readOwn(o, 'chunkChars', 'INVALID_OPTION', 'invalid export options');
+    const bomRaw = readOwn(o, 'bom', 'INVALID_OPTION', 'invalid export options');
+    const eolRaw = readOwn(o, 'eol', 'INVALID_OPTION', 'invalid export options');
+
+    this.columns = resolveColumns((columnsRaw as readonly ColumnSpec[] | undefined) ?? DEFAULT_COLUMNS);
+    this.writer = new ChunkWriter({
+      ...(maxRowsRaw !== undefined ? { maxRows: maxRowsRaw as number } : {}),
+      ...(maxBytesRaw !== undefined ? { maxBytes: maxBytesRaw as number } : {}),
+      ...(chunkCharsRaw !== undefined ? { chunkChars: chunkCharsRaw as number } : {}),
+      ...(bomRaw !== undefined ? { bom: bomRaw as boolean } : {}),
+      ...(eolRaw !== undefined ? { eol: eolRaw as 'crlf' | 'lf' } : {}),
+    });
+    const df = dateFormatRaw === undefined ? 'iso' : dateFormatRaw;
+    assertDateFormat(df);
+    this.dateFormat = df;
+    this.trim = validateOptionalBoolean(trimRaw, 'trimZeros');
+    this.policy = validateInvalidTextPolicy(policyRaw);
   }
 
-  private text(v: string, col: number): string {
-    return neutralizeFormula(cleanText(v, this.policy, this.n + 1, col));
+  private text(v: string, rowNo: number, col: number): string {
+    return neutralizeFormula(cleanText(v, this.policy, rowNo, col));
   }
 
   headerFields(): string[] {
-    return this.columns.map((c, i) => this.text(c.header, i + 1));
+    const seen = Object.create(null) as Record<string, true>;
+    const headers: string[] = [];
+    for (let i = 0; i < this.columns.length; i++) {
+      const h = this.text(this.columns[i]!.header, 1, i + 1);
+      if (Object.hasOwn(seen, h)) {
+        throw new ExportError('INVALID_OPTION', 'duplicate column');
+      }
+      seen[h] = true;
+      headers.push(h);
+    }
+    return headers;
   }
 
   rowFields(r: LedgerRow): string[] {
+    const rowNo = this.n + 2;
+    const s = snapshotRow(r, rowNo);
     this.n++;
-    validateRow(r, this.n + 1);
     return this.columns.map((c, i) => {
       const col = i + 1;
       switch (c.key) {
         case 'id':
-          return this.text(r.id, col);
+          return this.text(s.id, rowNo, col);
         case 'timestamp':
-          return formatTimestamp(r.timestampMs, this.dateFormat);
+          return formatTimestamp(s.timestampMs, this.dateFormat);
         case 'direction':
-          return r.direction;
+          return s.direction;
         case 'chain':
-          return this.text(r.chain, col);
+          return this.text(s.chain, rowNo, col);
         case 'asset':
-          return this.text(r.asset, col);
+          return this.text(s.asset, rowNo, col);
         case 'decimals':
-          return String(r.decimals);
+          return String(s.decimals);
         case 'amount':
-          return formatUnits(r.amount, r.decimals, this.trim);
+          return formatUnits(s.amount, s.decimals, this.trim);
         case 'signed_amount':
-          return formatUnits(r.direction === 'out' ? -r.amount : r.amount, r.decimals, this.trim);
+          return formatUnits(s.direction === 'out' ? -s.amount : s.amount, s.decimals, this.trim);
         case 'fee':
-          return formatUnits(r.fee, r.decimals, this.trim);
+          return formatUnits(s.fee, s.decimals, this.trim);
         case 'counterparty':
-          return this.text(r.counterparty, col);
+          return this.text(s.counterparty, rowNo, col);
         case 'tx_hash':
-          return this.text(r.txHash, col);
+          return this.text(s.txHash, rowNo, col);
         case 'memo':
-          return this.text(r.memo, col);
+          return this.text(s.memo, rowNo, col);
         case 'status':
-          return r.status;
+          return s.status;
       }
     });
+  }
+}
+
+function assertSyncIterable(rows: unknown): asserts rows is Iterable<LedgerRow> {
+  if (rows === null || (typeof rows !== 'object' && typeof rows !== 'string')) {
+    throw new ExportError('INVALID_OPTION', 'rows must be iterable');
+  }
+  let iter: unknown;
+  try {
+    iter = (rows as Iterable<LedgerRow>)[Symbol.iterator];
+  } catch {
+    throw new ExportError('INVALID_OPTION', 'rows must be iterable');
+  }
+  if (typeof iter !== 'function') {
+    throw new ExportError('INVALID_OPTION', 'rows must be iterable');
+  }
+}
+
+function assertAsyncOrSyncIterable(rows: unknown): asserts rows is AsyncIterable<LedgerRow> | Iterable<LedgerRow> {
+  if (rows === null || (typeof rows !== 'object' && typeof rows !== 'string')) {
+    throw new ExportError('INVALID_OPTION', 'rows must be iterable');
+  }
+  const obj = rows as { [Symbol.asyncIterator]?: unknown; [Symbol.iterator]?: unknown };
+  let asyncIter: unknown;
+  let syncIter: unknown;
+  try {
+    asyncIter = obj[Symbol.asyncIterator];
+    syncIter = obj[Symbol.iterator];
+  } catch {
+    throw new ExportError('INVALID_OPTION', 'rows must be iterable');
+  }
+  if (typeof asyncIter !== 'function' && typeof syncIter !== 'function') {
+    throw new ExportError('INVALID_OPTION', 'rows must be iterable');
   }
 }
 
@@ -185,35 +335,43 @@ export class LedgerEncoder {
  * @security Every text cell is validated, formula-neutralised and RFC 4180
  * quoted; numeric cells come only from bigint/number formatting.
  */
-export function* csvChunks(
+export function csvChunks(
   rows: Iterable<LedgerRow>,
   options: ExportOptions = {},
 ): Generator<string, void, undefined> {
+  assertSyncIterable(rows);
   const enc = new LedgerEncoder(options);
-  const first = enc.writer.header(enc.headerFields());
-  if (first !== undefined) yield first;
-  for (const r of rows) {
-    const c = enc.writer.row(enc.rowFields(r));
-    if (c !== undefined) yield c;
-  }
-  const rest = enc.writer.flush();
-  if (rest !== '') yield rest;
+  const headers = enc.headerFields();
+  return (function* (): Generator<string, void, undefined> {
+    const first = enc.writer.header(headers);
+    if (first !== undefined) yield first;
+    for (const r of rows) {
+      const c = enc.writer.row(enc.rowFields(r));
+      if (c !== undefined) yield c;
+    }
+    const rest = enc.writer.flush();
+    if (rest !== '') yield rest;
+  })();
 }
 
 /** Async-iterable variant of {@link csvChunks} (e.g. paged storage reads). */
-export async function* csvChunksAsync(
+export function csvChunksAsync(
   rows: AsyncIterable<LedgerRow> | Iterable<LedgerRow>,
   options: ExportOptions = {},
 ): AsyncGenerator<string, void, undefined> {
+  assertAsyncOrSyncIterable(rows);
   const enc = new LedgerEncoder(options);
-  const first = enc.writer.header(enc.headerFields());
-  if (first !== undefined) yield first;
-  for await (const r of rows) {
-    const c = enc.writer.row(enc.rowFields(r));
-    if (c !== undefined) yield c;
-  }
-  const rest = enc.writer.flush();
-  if (rest !== '') yield rest;
+  const headers = enc.headerFields();
+  return (async function* (): AsyncGenerator<string, void, undefined> {
+    const first = enc.writer.header(headers);
+    if (first !== undefined) yield first;
+    for await (const r of rows) {
+      const c = enc.writer.row(enc.rowFields(r));
+      if (c !== undefined) yield c;
+    }
+    const rest = enc.writer.flush();
+    if (rest !== '') yield rest;
+  })();
 }
 
 /** Convenience: whole CSV as one string (subject to the same limits). */
