@@ -373,6 +373,13 @@ Owned paths:
 Explicitly untouched (active worker boundaries): `apps/web/src/lib/{wallet,payExec,txGuard,reconciliationPresence,reconciliationVault}.ts`, `apps/web/src/components/WalletAttempts.tsx`, `apps/web/src/views/{Pay,Scan}.tsx`, `apps/web/locales/*.json`, `apps/web/src/i18n/securityKeys.ts`, stopped/archived features (`F01/F02/F04/F08/F09/F11/F12/F13/F14/P07`).
 Context7 limitation: Context7 MCP is unavailable in this VM; IndexedDB/Web Locks/Vitest/fast-check/Playwright APIs verified against lockfile-pinned `node_modules` and workspace sources.
 Acceptance: red-to-green reproduction of `#800` journal recovery & capacity bounds, `wallet.finalAccount.test.ts` & `WalletPrivacy.lifecycle.test.tsx` kept green (no `wallet.ts` modification), read-only `readJournalSnapshot`/`diagnoseAttemptJournal` without DB creation or storage mutation, 120k seeded fuzz suite (`nocov`), Chrome E2E QA (full & lean), independent read-only audit, unchanged coverage thresholds (`90/85/90/90`), typecheck, lint, full/lean builds, secret scan; do not merge to `main` (integration lock respected).
+# Targeted accessibility state E2E fixes (PR #871) — 2026-12-09
+
+Worker: GP-ANTIGRAVITY-PARALLEL Lane D. Branch `test/a11y-targeted-states-20261207` (PR `#871`);
+base SHA `b40f2eca49318539a3c118d5a5bc797d7bd08f25`. Owned paths: `apps/web/e2e/accessibility-targeted-states.spec.ts`
+and this additive claim. Acceptance: all three accessibility targeted-state tests pass reliably in both `full` and `lean`
+builds without weakening any accessibility assertion; no production `apps/web/src/**` edits unless a confirmed a11y bug
+is found; web typecheck, lint, and builds pass and results are recorded honestly.
 
 ---
 
