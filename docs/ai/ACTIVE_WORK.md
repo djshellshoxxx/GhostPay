@@ -6254,3 +6254,24 @@ Worker: Codex. Branch `feature/p11-offline-policy-review`, main base `b4e7ff157e
 - Worker: Codex, GP-CONSOLIDATION-FINAL coordinator-backed branch qualification. Branch `fix/policy-flag-env-20261203`; base `f0706d1b2abf710273f16cd1fa333c718a2c1cc3`; retained donor `4bb790aaf931294955a3e7c8ad966826b1d07605`.
 - Owned paths are `apps/web/src/features/policy/flag.ts`, its regression test, and this additive entry. Keep the existing default-off flag and contain unrelated values in the full build. Scheme 2 remains experimental and outside beta.
 - Historical local qualification on `63d44d1afbcd195d1d466d69c5b27851e2ea4da3` confirmed that the original full build embedded an unused synthetic value and the repaired build omitted it. Targeted flag tests, focused type and lint checks, and direct lean artifact checks passed on that historical candidate. Full web typecheck and the Pages wrapper did not complete there. Hosted exact-head review and checks remain pending.
+
+---
+
+## BTC P2A destination refusal & strict amount parsing — 2026-12-10 UTC
+
+Worker: Antigravity (`btc-p2a` lane). Branch: `fix/btc-p2a-and-amount-parsing`. Base SHA: `origin/main` `3fca20d7db963753aaff8d9001b7731c336c81cb`.
+
+Owned paths:
+- `packages/btc-silent-payments/src/spend.ts`
+- `packages/btc-silent-payments/src/spend.p2a-destination.test.ts` (new regression test)
+- `apps/web/src/features/btc/BtcView.tsx`
+- `apps/web/src/features/btc/BtcView.amount.test.tsx` (new regression test)
+- This additive claim in `docs/ai/ACTIVE_WORK.md`.
+
+Zero open PR overlap verified (`C06`/`C01` and all open PRs leave `btc-silent-payments/src/spend.ts` and `apps/web/src/features/btc/BtcView.tsx` untouched). Keep mainnet disabled and all stopped/dormant features untouched.
+
+Acceptance:
+- `packages/btc-silent-payments/src/spend.ts` rejects Pay-to-Anchor (`p2a`, e.g. `tb1pfees9rn5nz` / `bc1pfeessrawgf`) and non-spendable destination types via `SPENDABLE_DEST_TYPES` allowlist (`wpkh`, `wsh`, `tr`, `pkh`, `sh`) in `previewSweep`, `buildSpendTransaction`, `buildSpendTransactionWithSigner`, UI `checkDestination`, and raw PSBT output verification inside `SoftwareSilentPaymentSigner.signSpend`.
+- `apps/web/src/features/btc/BtcView.tsx` replaces float `BigInt(Math.round(Number(amount) * 1e8))` with exact strict decimal parsing (`parseUnits(amount, 8)` + `<= 2_100_000_000_000_000n`), never silently rounding sub-satoshi decimals or losing precision.
+- Regression tests fail before fixes and pass after fixes, plus `@ghostpay/btc-silent-payments` full tests/build/typecheck and `@ghostpay/web` BTC tests/typecheck/lint pass; independent security review PASS (0 Critical/High/Medium).
+
