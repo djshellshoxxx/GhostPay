@@ -8,6 +8,9 @@ import type { Vault } from './vault.js';
 
 const MAX_UINT256 = (1n << 256n) - 1n;
 const HEX_BYTES = /^0x(?:[0-9a-fA-F]{2})*$/;
+const ZERO_ADDR = '0x0000000000000000000000000000000000000000';
+const isNonZeroAddress = (v: unknown): v is string =>
+  typeof v === 'string' && isAddress(v, { strict: false }) && v.toLowerCase() !== ZERO_ADDR;
 
 /** One ordered step of a plan. */
 export interface PlanStep {
@@ -74,24 +77,14 @@ export async function planRoute(
   if (typeof req.amount !== 'bigint' || req.amount <= 0n || req.amount > MAX_UINT256) {
     return fail('INVALID_INPUT', 'amount must be in 1..2^256-1');
   }
-  if (req.asset !== 'native' && (typeof req.asset !== 'string' || !isAddress(req.asset, { strict: false }))) {
+  if (!isNonZeroAddress(req.stealth?.address) || !isNonZeroAddress(req.stealth?.signer?.address) || req.stealth.signer.address.toLowerCase() !== req.stealth.address.toLowerCase()) {
+    return fail('DEPOSITOR_MISMATCH', 'stealth signer does not match the one-time address');
+  }
+  if (req.asset !== 'native' && !isNonZeroAddress(req.asset)) {
     return fail('INVALID_INPUT', 'invalid request asset');
   }
-  if (req.destination !== 'derive-fresh' && (typeof req.destination !== 'string' || !isAddress(req.destination, { strict: false }))) {
+  if (req.destination !== 'derive-fresh' && !isNonZeroAddress(req.destination)) {
     return fail('INVALID_INPUT', 'invalid request destination');
-  }
-  if (
-    typeof req.stealth !== 'object' ||
-    req.stealth === null ||
-    typeof req.stealth.address !== 'string' ||
-    !isAddress(req.stealth.address, { strict: false }) ||
-    typeof req.stealth.signer !== 'object' ||
-    req.stealth.signer === null ||
-    typeof req.stealth.signer.address !== 'string' ||
-    !isAddress(req.stealth.signer.address, { strict: false }) ||
-    req.stealth.signer.address.toLowerCase() !== req.stealth.address.toLowerCase()
-  ) {
-    return fail('DEPOSITOR_MISMATCH', 'stealth signer does not match the one-time address');
   }
 
   const adapter = registry.get(routeId, req.chainId);
@@ -132,14 +125,13 @@ export async function planRoute(
       return fail('SDK_OUTPUT_REJECTED', 'unexpected prepared transaction kind for entry');
     }
     if (
-      typeof tx.from !== 'string' ||
-      !isAddress(tx.from, { strict: false }) ||
+      !isNonZeroAddress(tx.from) ||
       tx.from.toLowerCase() !== req.stealth.address.toLowerCase()
     ) {
       return fail('DEPOSITOR_MISMATCH', 'prepared transaction is not sent from the one-time address');
     }
     if (tx.chainId !== req.chainId) return fail('CHAIN_NOT_ALLOWED', 'prepared transaction targets a different chain');
-    if (typeof tx.to !== 'string' || !isAddress(tx.to, { strict: false })) {
+    if (!isNonZeroAddress(tx.to)) {
       return fail('INVALID_INPUT', 'prepared transaction target is invalid');
     }
     if (typeof tx.data !== 'string' || !HEX_BYTES.test(tx.data)) {
@@ -147,6 +139,9 @@ export async function planRoute(
     }
     if (typeof tx.value !== 'bigint' || tx.value < 0n) {
       return fail('ACCOUNTING_MISMATCH', 'prepared transaction value must be a non-negative bigint');
+    }
+    if ((req.asset !== 'native' || tx.kind === 'approve') && tx.value !== 0n) {
+      return fail('ACCOUNTING_MISMATCH', 'non-native or approve entry tx must carry zero native value');
     }
     totalValue += tx.value;
     if (totalValue > req.amount) {
