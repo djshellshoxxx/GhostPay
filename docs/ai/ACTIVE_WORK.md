@@ -25,6 +25,11 @@ to reconcile a same-call speed-up and a different-call cancellation after restar
 replacement references, the resulting transfer and fees, and the absence of a second payment request.
 PRs #800/#821/#908 own journal work, #885/#886 own wallet and checkout callers, and #955 owns finality.
 PR #665 supplies independent synthetic-chain evidence. Preserve all of those branches and claims.
+# Core beta acceptance stage evidence — 2026-12-10
+
+Worker: Codex. Branch `codex/beta-acceptance-stage-evidence`, base `b4e7ff157efadf82139ae7f6e8b4c522c96f2851`.
+Owned paths: `scripts/beta/acceptance.sh`, `scripts/tests/beta-acceptance-stages.test.mjs` and this entry.
+Acceptance: a browser pass requires a browser-capable mode, partial runs identify their coverage, and failed stages fail the command. Test the command with isolated stage fixtures and check the local-chain journey separately.
 
 # Wave 7 C09 encrypted history and invoice reconciliation — 2026-12-09 [MERGE_READY]
 
