@@ -14,6 +14,18 @@ Acceptance: import a real invoice screenshot with canvas readback unavailable, r
 
 ---
 
+# Payer recovery after a wallet replacement and browser restart (2026-12-10)
+
+Worker: Codex, GP-PAYMENT-RECOVERY-FINAL. Branch `test/payer-replacement-recovery-20261210`.
+Base: `7886e1d22ab5ba51174d010c1f02989c06dbafd5`. Owns the new
+`apps/web/e2e/replacement-recovery.pages-devnet.spec.ts`, the matching
+`docs/handoffs/PAYER_REPLACEMENT_RECOVERY_20261210.md`, and this entry.
+Acceptance: use the existing Pages checkout, wallet history, persistent Chromium profile and loopback Anvil
+to reconcile a same-call speed-up and a different-call cancellation after restart. Verify the original and
+replacement references, the resulting transfer and fees, and the absence of a second payment request.
+PRs #800/#821/#908 own journal work, #885/#886 own wallet and checkout callers, and #955 owns finality.
+PR #665 supplies independent synthetic-chain evidence. Preserve all of those branches and claims.
+
 # Wave 7 C09 encrypted history and invoice reconciliation — 2026-12-09 [MERGE_READY]
 
 ## Offline public release verification in restricted environments (issue #980)
