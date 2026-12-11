@@ -35,6 +35,7 @@ import {
   getSessionBackup,
   getSessionPublic,
   isSessionSuspended,
+  sessionHasStoredVault,
   suspendSession,
   waiveSessionBackup,
   withSessionSecrets,
@@ -357,7 +358,7 @@ describe('GP-SYSTEM-INVARIANTS deterministic interleavings and candidate probes'
     expect(getSessionBackup()?.waived).toBe(true);
   });
 
-  it('INV-C07 [CONFIRMED / FABLE-INV-04]: cross-tab vault deletion during async unlockEncryptedVault briefly marks verified=true until loadedKeysRecoverable re-checks', async () => {
+  it('INV-C07 [CONFIRMED / FABLE-INV-04]: a deleted vault can temporarily appear stored and never verifies an independent backup', async () => {
     const store = createDeferredKeyVaultStore();
     setKeyVaultStoreForTests(store);
 
@@ -378,10 +379,11 @@ describe('GP-SYSTEM-INVARIANTS deterministic interleavings and candidate probes'
     store.ciphertext = undefined;
 
     await unlockP;
-    // Actual origin/main behavior: Tab 1 temporarily believes vaultStored=true, verified=true
-    expect(getSessionBackup()?.verified).toBe(true);
-    // Next explicit recoverability check detects deletion and corrects verified -> false (fail-safe at idle lock)
+    expect(sessionHasStoredVault()).toBe(true);
+    expect(getSessionBackup()?.verified).toBe(false);
+    // The next record check discovers the deletion, while the independent-backup status stays unverified.
     expect(await loadedKeysRecoverable(store)).toBe(false);
+    expect(sessionHasStoredVault()).toBe(false);
     expect(getSessionBackup()?.verified).toBe(false);
     expect(getSessionBackup()?.vaultStepUp).toBe(true);
   });

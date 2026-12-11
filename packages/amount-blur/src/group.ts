@@ -1,4 +1,4 @@
-import { assertTestnetChain, fail, requireInt } from './errors.js';
+import { assertTestnetChain, fail, guardRead, readProp, requireInt, requireObject } from './errors.js';
 
 /** A payment the seller's scanner found. */
 export interface FoundPayment {
@@ -36,6 +36,21 @@ export const MAX_GROUP_CANDIDATES = 16;
 export const MAX_GROUP_PARTS = 8;
 /** Returned candidate bound. */
 export const MAX_RETURNED_CANDIDATES = 256;
+/** Longest accepted payment id or token string (bounds comparison work; a tx hash plus log index fits). */
+export const MAX_PAYMENT_ID_LENGTH = 256;
+
+function compareCodeUnits(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+function compareIdLists(a: readonly string[], b: readonly string[]): number {
+  if (a.length !== b.length) return a.length - b.length;
+  for (let i = 0; i < a.length; i += 1) {
+    const cmp = compareCodeUnits(a[i] as string, b[i] as string);
+    if (cmp !== 0) return cmp;
+  }
+  return 0;
+}
 
 /**
  * Proposes sets of found payments that could be the parts of one split invoice.
@@ -48,27 +63,74 @@ export const MAX_RETURNED_CANDIDATES = 256;
  * @param found Scanner results (unique ids).
  * @param q Query.
  * @returns Candidate id sets.
- * @throws {AmountBlurError} `INVALID_INPUT`, `CHAIN_NOT_ALLOWED`.
+ * Ids must be unique ignoring letter case; ids and tokens are 1..{@link MAX_PAYMENT_ID_LENGTH} chars.
+ * @throws {AmountBlurError} `INVALID_INPUT` (including ids repeating ignoring case and over-long ids or
+ * tokens), `CHAIN_NOT_ALLOWED`.
  */
 export function matchSplitGroup(found: readonly FoundPayment[], q: GroupQuery): GroupMatch {
-  assertTestnetChain(q.chainId);
-  if (typeof q.expectedNet !== 'bigint' || q.expectedNet < 1n) fail('INVALID_INPUT', 'expectedNet must be positive');
-  requireInt(q.toleranceBps, 0, 10_000, 'toleranceBps');
-  requireInt(q.windowSec, 0, 365 * 86_400, 'windowSec');
-  const minParts = requireInt(q.minParts ?? 2, 1, MAX_GROUP_PARTS, 'minParts');
-  const seen = new Set<string>();
-  for (const f of found) {
-    if (seen.has(f.id)) fail('INVALID_INPUT', 'duplicate payment id');
-    seen.add(f.id);
-    if (typeof f.net !== 'bigint' || f.net < 0n || !Number.isFinite(f.blockTime)) fail('INVALID_INPUT', 'payment fields');
+  const query = guardRead(() => {
+    const obj = requireObject(q, 'query');
+    return {
+      chainId: readProp(obj, 'chainId') as number,
+      token: readProp(obj, 'token'),
+      expectedNet: readProp(obj, 'expectedNet'),
+      toleranceBps: readProp(obj, 'toleranceBps'),
+      windowSec: readProp(obj, 'windowSec'),
+      minParts: readProp(obj, 'minParts'),
+    };
+  });
+  assertTestnetChain(query.chainId);
+  if (typeof query.token !== 'string' || query.token.trim().length === 0 || query.token.length > MAX_PAYMENT_ID_LENGTH) {
+    fail('INVALID_INPUT', 'token invalid');
   }
-  const token = q.token.toLowerCase();
-  const pool = found
+  if (typeof query.expectedNet !== 'bigint' || query.expectedNet < 1n) fail('INVALID_INPUT', 'expectedNet must be positive');
+  const toleranceBps = requireInt(query.toleranceBps, 0, 10_000, 'toleranceBps');
+  const windowSec = requireInt(query.windowSec, 0, 365 * 86_400, 'windowSec');
+  const minParts = requireInt(query.minParts ?? 2, 1, MAX_GROUP_PARTS, 'minParts');
+
+  const seen = new Set<string>();
+  const payments: FoundPayment[] = guardRead(() => {
+    const listed: unknown = found;
+    if (!Array.isArray(listed)) fail('INVALID_INPUT', 'found must be an array');
+    const arr: readonly unknown[] = listed;
+    const out: FoundPayment[] = [];
+    for (let i = 0; i < arr.length; i += 1) {
+      if (!Object.hasOwn(arr, i)) fail('INVALID_INPUT', 'payment missing');
+      const obj = requireObject(arr[i], 'payment');
+      const id = readProp(obj, 'id');
+      const tok = readProp(obj, 'token');
+      const net = readProp(obj, 'net');
+      const blockTime = readProp(obj, 'blockTime');
+      if (typeof id !== 'string' || id.length === 0 || id.length > MAX_PAYMENT_ID_LENGTH) fail('INVALID_INPUT', 'payment id');
+      // GP-AMTSHAPE D2a: compare ignoring letter case, so one hex tx id seen from two sources
+      // (checksummed and lowercase) is rejected instead of being counted twice in a group.
+      const key = id.toLowerCase();
+      if (seen.has(key)) fail('INVALID_INPUT', 'duplicate payment id');
+      seen.add(key);
+      if (
+        typeof tok !== 'string' ||
+        tok.trim().length === 0 ||
+        tok.length > MAX_PAYMENT_ID_LENGTH ||
+        typeof net !== 'bigint' ||
+        net < 0n ||
+        typeof blockTime !== 'number' ||
+        !Number.isFinite(blockTime) ||
+        blockTime < 0
+      ) {
+        fail('INVALID_INPUT', 'payment fields');
+      }
+      out.push({ id, token: tok, net, blockTime: blockTime === 0 ? 0 : blockTime });
+    }
+    return out;
+  });
+
+  const token = query.token.toLowerCase();
+  const pool = payments
     .filter((f) => f.token.toLowerCase() === token && f.net > 0n)
-    .sort((a, b) => b.blockTime - a.blockTime || (a.id < b.id ? -1 : 1));
+    .sort((a, b) => b.blockTime - a.blockTime || compareCodeUnits(a.id, b.id));
   const truncated = pool.length > MAX_GROUP_CANDIDATES;
   const cand = pool.slice(0, MAX_GROUP_CANDIDATES);
-  const hi = (q.expectedNet * BigInt(10_000 + q.toleranceBps)) / 10_000n;
+  const hi = (query.expectedNet * BigInt(10_000 + toleranceBps)) / 10_000n;
   const out: string[][] = [];
   const n = cand.length;
   for (let mask = 1; mask < 1 << n; mask += 1) {
@@ -87,11 +149,11 @@ export function matchSplitGroup(found: readonly FoundPayment[], q: GroupQuery): 
       if (c.blockTime > tMax) tMax = c.blockTime;
     }
     if (count < minParts || count > MAX_GROUP_PARTS) continue;
-    if (sum < q.expectedNet || sum > hi || tMax - tMin > q.windowSec) continue;
-    if (sum - minNet >= q.expectedNet) continue;
-    out.push(cand.filter((_, i) => (mask & (1 << i)) !== 0).map((c) => c.id).sort());
+    if (sum < query.expectedNet || sum > hi || tMax - tMin > windowSec) continue;
+    if (sum - minNet >= query.expectedNet) continue;
+    out.push(cand.filter((_, i) => (mask & (1 << i)) !== 0).map((c) => c.id).sort(compareCodeUnits));
   }
-  out.sort((a, b) => a.length - b.length || a.join('\u0000').localeCompare(b.join('\u0000')));
+  out.sort(compareIdLists);
   const capped = out.length > MAX_RETURNED_CANDIDATES;
   return { candidates: capped ? out.slice(0, MAX_RETURNED_CANDIDATES) : out, truncated, capped };
 }

@@ -72,7 +72,7 @@ export const FABLE_REVIEW_INVARIANTS: readonly FableInvariantEntry[] = Object.fr
     resolutionStatus: 'specified in FABLE_RESOLUTION.md, fix pending WP-3',
     stages: [2, 3],
     summary:
-      'If Tab 2 deletes the IndexedDB vault while Tab 1 is awaiting scrypt decryption inside unlockEncryptedVault -> importKeystore, Tab 1 cache temporarily indicates vaultStored until a later readEncryptedVault or loadedKeysRecoverable recheck.',
+      'If Tab 2 deletes the IndexedDB vault while Tab 1 is awaiting scrypt decryption inside unlockEncryptedVault -> importKeystore, Tab 1 cache temporarily indicates vaultStored until a later readEncryptedVault or loadedKeysRecoverable recheck. The independent backup remains unverified throughout.',
     sourceRefs: [
       'apps/web/src/lib/keyVault.ts:345-362,385-400',
       'apps/web/src/lib/session.ts:578-595',

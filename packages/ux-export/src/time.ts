@@ -6,6 +6,13 @@ export const MAX_TIMESTAMP_MS = 253_402_300_799_999;
 /** Supported date column formats. `date` and `unix` are lossy (day / second). */
 export type DateFormat = 'iso' | 'date' | 'unix';
 
+/** Throws unless `format` is one of `'iso' | 'date' | 'unix'`. */
+export function assertDateFormat(format: unknown): asserts format is DateFormat {
+  if (format !== 'iso' && format !== 'date' && format !== 'unix') {
+    throw new ExportError('INVALID_OPTION', 'unknown date format');
+  }
+}
+
 /** Throws unless `ms` is a safe integer within 0..MAX_TIMESTAMP_MS. */
 export function assertTimestamp(ms: number): void {
   if (!Number.isSafeInteger(ms) || ms < 0 || ms > MAX_TIMESTAMP_MS) {
@@ -15,6 +22,7 @@ export function assertTimestamp(ms: number): void {
 
 /** Formats epoch milliseconds in UTC. Never uses the local time zone. */
 export function formatTimestamp(ms: number, format: DateFormat = 'iso'): string {
+  assertDateFormat(format);
   assertTimestamp(ms);
   if (format === 'unix') return String(Math.floor(ms / 1000));
   const iso = new Date(ms).toISOString();
@@ -48,6 +56,8 @@ function utc(y: number, mo: number, d: number, h = 0, mi = 0, s = 0, ms = 0): nu
  * ISO must end in `Z` (UTC); offsets and local times are rejected.
  */
 export function parseTimestamp(text: string, format: DateFormat = 'iso'): number {
+  assertDateFormat(format);
+  if (typeof text !== 'string') throw new ExportError('INVALID_DATE', 'timestamp must be a string');
   if (text.length > 40) throw new ExportError('INVALID_DATE', 'timestamp too long');
   if (format === 'unix') {
     if (!/^(0|[1-9]\d{0,12})$/.test(text))
