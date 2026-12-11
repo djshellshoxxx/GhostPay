@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * Non-destructive critical-guard mutation runner for GP-SYSTEM-INVARIANTS-A.
- * Executes the 12-mutant critical-guard suite without touching any production
+ * Non-destructive critical-guard mutation runner for GP-SYSTEM-INVARIANTS.
+ * Executes all critical-guard mutants without touching any production
  * file in the working tree and prints a structured JSON summary.
  */
 

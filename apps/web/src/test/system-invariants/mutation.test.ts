@@ -1,7 +1,7 @@
 /**
- * Critical-guard mutation suite: disables each of the 12 critical safety guards
+ * Critical-guard mutation suite: disables each critical safety guard
  * in the independent system model one at a time and proves that `checkSystemInvariants`
- * kills 100% (12/12) of mutants on targeted witness sequences.
+ * kills 100% (17/17) of mutants on targeted witness sequences.
  */
 
 import { describe, expect, it } from 'vitest';
@@ -112,6 +112,16 @@ const MUTANT_CASES: readonly MutantCase[] = [
     ],
   },
   {
+    name: 'disablePendingDisclosureClockGuard',
+    expectedInvariant: 'INV-08',
+    sequence: [
+      { type: 'mount_disclosure', allowed: true },
+      { type: 'request_disclosure', id: 'd1', method: 'eth_sendTransaction' },
+      { type: 'tick_clock', deltaWallMs: MODEL_DISCLOSURE_TTL_MS + 1, deltaMonotonicMs: MODEL_DISCLOSURE_TTL_MS + 1 },
+      { type: 'approve_disclosure', id: 'd1' },
+    ],
+  },
+  {
     name: 'disableDuplicateAttemptBlock',
     expectedInvariant: 'INV-10',
     sequence: [
@@ -210,6 +220,29 @@ const MUTANT_CASES: readonly MutantCase[] = [
     ],
   },
   {
+    name: 'disablePostCrashInvokedProtection',
+    expectedInvariant: 'INV-12',
+    sequence: [
+      { type: 'generate_session', keys: KEYS_A },
+      { type: 'create_invoice', invoice: INV_1 },
+      { type: 'mount_disclosure', allowed: true },
+      { type: 'wallet_connect', account: '0x1111111111111111111111111111111111111111', chainId: 84532 },
+      { type: 'request_disclosure', id: 'd1', method: 'eth_sendTransaction' },
+      { type: 'approve_disclosure', id: 'd1' },
+      {
+        type: 'begin_payment_attempt',
+        id: 'a1',
+        invoiceDigest: INV_1.digest,
+        actionKey: '0xk1',
+        txDigest: '0xd1',
+        approvalId: 'd1',
+        invokeProvider: true,
+      },
+      { type: 'crash_and_restart' },
+      { type: 'remove_unsent_attempt', id: 'a1' },
+    ],
+  },
+  {
     name: 'disableReconciliationReservation',
     expectedInvariant: 'INV-17',
     sequence: [
@@ -286,6 +319,42 @@ const MUTANT_CASES: readonly MutantCase[] = [
     ],
   },
   {
+    name: 'disableLateReceiptRefusal',
+    expectedInvariant: 'INV-18',
+    sequence: [
+      { type: 'generate_session', keys: KEYS_A },
+      { type: 'create_invoice', invoice: INV_1 },
+      {
+        type: 'scan_page',
+        nextBlock: 101n,
+        blockHash: `0x${'1'.repeat(64)}`,
+        dualRpcDisagrees: false,
+        observation: {
+          id: 'obs-late-mut',
+          chainId: 84532,
+          txHash: `0x${'d'.repeat(64)}`,
+          stealthAddress: '0x2222222222222222222222222222222222222222',
+          asset: 'native',
+          netMinorUnits: 9_975n,
+          blockNumber: 100n,
+          blockHash: `0x${'1'.repeat(64)}`,
+          blockTimestamp: INV_1.expiresAt + 30,
+          viaRouter: true,
+          status: 'verified-at-scan',
+        },
+      },
+      { type: 'confirm_reconciliation_match', observationId: 'obs-late-mut', invoiceDigest: INV_1.digest, acceptLate: true },
+      { type: 'issue_bound_receipt', observationId: 'obs-late-mut', invoiceDigest: INV_1.digest, windowMode: 'block-time' },
+    ],
+  },
+  {
+    name: 'disableScannerReorgPinClamp',
+    expectedInvariant: 'INV-16',
+    sequence: [
+      { type: 'scan_page', nextBlock: 50n, blockHash: `0x${'1'.repeat(64)}`, dualRpcDisagrees: true },
+    ],
+  },
+  {
     name: 'disableSweepBrokenLatch',
     expectedInvariant: 'INV-19',
     sequence: [
@@ -303,9 +372,28 @@ const MUTANT_CASES: readonly MutantCase[] = [
       },
     ],
   },
+  {
+    name: 'disableSweepBrokenResolveGuard',
+    expectedInvariant: 'INV-19',
+    sequence: [
+      { type: 'generate_session', keys: KEYS_A },
+      {
+        type: 'begin_sweep',
+        key: '84532:0x2222222222222222222222222222222222222222',
+        chainId: 84532,
+        owner: '0x2222222222222222222222222222222222222222',
+        mode: 'direct',
+        nonce: 0,
+        expectedHash: `0x${'c'.repeat(64)}`,
+        destinationSafe: true,
+      },
+      { type: 'corrupt_sweep_journal' },
+      { type: 'resolve_sweep', key: '84532:0x2222222222222222222222222222222222222222', status: 'included' },
+    ],
+  },
 ];
 
-describe('Critical-guard mutation suite (12/12 kill target)', () => {
+describe('Critical-guard mutation suite (17/17 kill target)', () => {
   it('unmutated model passes every witness sequence with zero invariant violations', () => {
     for (const tc of MUTANT_CASES) {
       let state = createInitialModelState(1_750_000_000_000);
