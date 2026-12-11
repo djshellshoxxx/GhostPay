@@ -627,10 +627,16 @@ describe('security hardening regressions (note data, bounds, ASP/proof binding, 
     await expect(r.adapter.quoteExit(note, { destination: D1, maxFeeBps: Number.NaN })).rejects.toMatchObject({ code: 'INVALID_INPUT' });
     await expect(r.adapter.quoteExit(note, { destination: D1, maxFeeBps: 10_001 })).rejects.toMatchObject({ code: 'INVALID_INPUT' });
 
-    // Clock returning NaN must fail closed as expired
+    // A NaN clock cannot stamp a note: recordEntry fails closed through roundToHour (EP-VAULT-6, INVALID_INPUT)
     const nanClockRig = rig({ deps: { clock: () => Number.NaN } });
-    const nNan = await nanClockRig.enter();
-    await expect(nanClockRig.adapter.quoteExit(nNan, { destination: D1 })).rejects.toMatchObject({ code: 'RELAYER_REJECTED' });
+    await expect(nanClockRig.enter()).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+
+    // A clock that turns NaN after entry must fail closed as expired when quoting the exit
+    let lateClock = 1_700_000_000_000;
+    const lateNanRig = rig({ deps: { clock: () => lateClock } });
+    const nNan = await lateNanRig.enter();
+    lateClock = Number.NaN;
+    await expect(lateNanRig.adapter.quoteExit(nNan, { destination: D1 })).rejects.toMatchObject({ code: 'RELAYER_REJECTED' });
 
     // Non-canonical withdrawalData (trailing bytes) rejected cleanly
     const exitQ = await r.adapter.quoteExit(note, { destination: D1 });
