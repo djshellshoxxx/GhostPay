@@ -1,0 +1,64 @@
+{
+  "milestone": "M3",
+  "seed": 20261208,
+  "environment": {
+    "os": "linux-x64",
+    "node": "v22.23.5",
+    "offline": true
+  },
+  "elapsedMs": 13503,
+  "totals": {
+    "cases": 150000,
+    "rejected": 150000,
+    "positiveControlsPassed": 50,
+    "unexpectedAccepts": 0,
+    "crashes": 0
+  },
+  "targets": [
+    {
+      "target": "manifest",
+      "cases": 100000,
+      "rejected": 100000,
+      "controls": 21,
+      "unexpectedAcceptsCount": 0,
+      "crashesCount": 0,
+      "minimizedFailures": []
+    },
+    {
+      "target": "checksums",
+      "cases": 25000,
+      "rejected": 25000,
+      "controls": 11,
+      "unexpectedAcceptsCount": 0,
+      "crashesCount": 0,
+      "minimizedFailures": []
+    },
+    {
+      "target": "archive-metadata",
+      "cases": 10000,
+      "rejected": 10000,
+      "controls": 11,
+      "unexpectedAcceptsCount": 0,
+      "crashesCount": 0,
+      "minimizedFailures": []
+    },
+    {
+      "target": "filenames-paths",
+      "cases": 10000,
+      "rejected": 10000,
+      "controls": 6,
+      "unexpectedAcceptsCount": 0,
+      "crashesCount": 0,
+      "minimizedFailures": []
+    },
+    {
+      "target": "signatures-metadata",
+      "cases": 5000,
+      "rejected": 5000,
+      "controls": 1,
+      "unexpectedAcceptsCount": 0,
+      "crashesCount": 0,
+      "minimizedFailures": []
+    }
+  ]
+}

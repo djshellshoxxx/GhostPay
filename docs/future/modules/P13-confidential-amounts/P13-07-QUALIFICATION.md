@@ -170,3 +170,46 @@ Each step needs the authorization named in it. None was given or assumed here.
    sanitized HAR/egress, artifact hashes, provider versions, receipts and P13-10 evidence. Repeat each negative case
    live once (no bulk load against the provider).
 6. Independent re-review, then update this record.
+
+## 2026-12-08 P13-TFHE-QA qualification infrastructure & evidence hardening
+
+See [docs/handoffs/P13_TFHE_QA_20261208.md](../../../handoffs/P13_TFHE_QA_20261208.md) and `DEVIATIONS.md` item `P13-32`.
+Without modifying `packages/confidential-amounts/src/**` or activating FHE settlement (`P13_SETTLEMENT_DISABLED`), the
+TFHE local qualification harness (`packages/confidential-amounts/qualification/tfhe-*.mjs`) was hardened and reconciled:
+
+- **Historical evidence reconciliation:** [`reconciliation-20261208.{json,md}`](evidence/reconciliation-20261208.md) preserves
+  and classifies `p13-07-tfhe-local-20261204.json` (`LEGACY_INCOMPLETE_SCHEMA_V0`, rejected by `assertTfheQualification` due to
+  missing top-level `nodeVerifiedAndDecrypted`) and `continuation-20261204-tfhe-local.json` (`LEGACY_UNVERSIONED_STALE`,
+  unpinned v0 schema, ephemeral localhost port leak, missing `seed`/commit/lockfile bindings), plus shallow-clone-safe
+  [`browser-artifacts-20261208.json`](evidence/browser-artifacts-20261208.json). Historical JSONs remain untouched.
+- **Hardened v2 qualification tooling:** Schema `ghostpay.p13.tfhe-local-qualification/v2`, SHA-256 integrity sealing and
+  `tfhe-verify.mjs`, exact git-commit/lockfile/SDK/TFHE-v1.5.3-WASM provenance pins, canonical strict proven-list
+  deserialization (`deserializeStrictProvenList`) containing the upstream `tfhe` v1.5.3 `safe_deserialize` trailing-byte
+  acceptance (`paddedProof` defect found during fuzzing), atomic round checkpointing with lock-guarded `--resume`, bounded
+  sanitized diagnostics, deterministic SHA-256 seeds, `SharedArrayBuffer` atomic worker stop flags, and an offline CI
+  workflow (`.github/workflows/p13-tfhe-qualification.yml`).
+- **Published 2026-12-08 local evidence (local disposable keys & 64-bit CRS only; zero real funds or live relayer/KMS/RPC):**
+  - Fuzzing ([`tfhe-fuzz-20261208.{json,md}`](evidence/tfhe-fuzz-20261208.md), seed `20261208a1b2c3d4e5f60718293a4b5c`):
+    `100,000` lightweight malformed inputs, `1,000` receipt corruptions, `100` real TFHE cryptographic negatives + `4`
+    boundary controls (`0` failures post-fix; pre-fix finding archived at
+    [`tfhe-fuzz-padded-proof-finding-20261208.{json,md}`](evidence/tfhe-fuzz-padded-proof-finding-20261208.md)).
+  - Runtime & Browser QA ([`tfhe-runtime-browser-qa-20261208.{json,md}`](evidence/tfhe-runtime-browser-qa-20261208.md)):
+    verified real TFHE WASM on Node `v22.23.5` + Chromium `159.0.8154.6` ([`tfhe-local-20261208.{json,md}`](evidence/tfhe-local-20261208.md)),
+    Firefox `159.0` ([`tfhe-local-firefox-20261208.json`](evidence/tfhe-local-firefox-20261208.json)),
+    WebKit `27.2` ([`tfhe-local-webkit-20261208.json`](evidence/tfhe-local-webkit-20261208.json)), and
+    Node `v24.23.0` + Chromium `159.0.8154.6` ([`tfhe-local-node24-20261208.json`](evidence/tfhe-local-node24-20261208.json)),
+    plus `npm run test:browser -w @ghostpay/confidential-amounts` (Chrome `158.0.8127.36`, `25/25` two-tab CAS races, `0`
+    foreign requests). Tor Browser remains explicitly **`unqualified`** (absent in VM; Chromium never substituted).
+  - Stress & Fault Injection: `50/50` interrupt/recovery scenarios
+    ([`tfhe-interrupt-recovery-20261208.{json,md}`](evidence/tfhe-interrupt-recovery-20261208.md): `45` synthetic + `5` real
+    TFHE-WASM `SIGTERM`/`SIGINT`/`SIGKILL`), concurrency `1, 2, 4, 8`
+    ([`tfhe-concurrency-20261208.{json,md}`](evidence/tfhe-concurrency-20261208.md): `1/1`, `2/2`, `4/4`, `8/8` passed,
+    `342–2,541 MB` RSS), and `100/100` bounded resumable real TFHE rounds
+    ([`tfhe-stress-100rounds-20261208.{json,md}`](evidence/tfhe-stress-100rounds-20261208.md): `7` slices, `resumeCount=6`,
+    `0` duplicates/failures, `879–909 MB` RSS, `8/8` negative checks).
+  - Sustained 2-hour soak ([`tfhe-sustained-assessment-20261208.{json,md}`](evidence/tfhe-sustained-assessment-20261208.md)):
+    marked **`partial`** (`499.9 s` longest uninterrupted single-process slice under the ~600s host limit; `5,728 s`
+    cumulative post-fix measured real TFHE execution).
+
+**Unchanged live gates:** `P13-07-A01` (Sepolia 2048-bit key/CRS, relayer, KMS, RPC), `P13-07-A05` (independent external
+audit), Tor Browser execution, and an uninterrupted 2-hour soak remain open/blocked, and **P13 FHE settlement remains disabled**.

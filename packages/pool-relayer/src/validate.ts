@@ -1,4 +1,4 @@
-import { PoolSdkError, parseAddress, parseChainId, parseProofWire, parseWithdrawalWire, type WithdrawProofCalldata, type Withdrawal } from '@ghostpay/pool-sdk';
+import { MAX_VALUE, PoolSdkError, parseAddress, parseChainId, parseProofWire, parseWithdrawalWire, type WithdrawProofCalldata, type Withdrawal } from '@ghostpay/pool-sdk';
 import type { Address } from 'viem';
 import { invalid } from './errors.js';
 
@@ -37,7 +37,9 @@ export function parseQuoteRequest(body: unknown): QuoteRequest {
   return wrap(() => {
     const v = o['withdrawnValue'];
     if (typeof v !== 'string' || !/^[1-9][0-9]{0,38}$/.test(v)) throw invalid('bad_field');
-    return { chainId: parseChainId(o['chainId']), pool: parseAddress(o['pool'], 'pool'), withdrawnValue: BigInt(v) };
+    const withdrawnValue = BigInt(v);
+    if (withdrawnValue > MAX_VALUE) throw invalid('bad_field');
+    return { chainId: parseChainId(o['chainId']), pool: parseAddress(o['pool'], 'pool'), withdrawnValue };
   });
 }
 

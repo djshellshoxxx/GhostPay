@@ -1,7 +1,7 @@
 import type { Address, Hex } from 'viem';
 import { CtError, requireInput, type CtErrorCode } from '../errors.js';
 import { assertCtChain, CT1_MANIFEST, manifestForChain, type CtChainManifest, type CtManifest } from '../manifest.js';
-import { MAX_FHE_ARTIFACT_BYTES, type VerifiedFheKey } from './zama-artifacts.js';
+import { MAX_FHE_ARTIFACT_BYTES, ZAMA_SDK_PROVENANCE, type VerifiedFheKey } from './zama-artifacts.js';
 import type { ZamaRequestOptions, ZamaSdkPort, ZamaSession } from './zama.js';
 
 /** Relayer options P13-07 sets (subset of `@zama-fhe/sdk` 3.7.1 `RelayerOptions`). */
@@ -151,6 +151,15 @@ export function relayerOptions(r: ZamaRelayerPins | undefined): Record<string, u
 function snapshotRelayerPins(pins: ZamaRelayerPins | undefined, withKey: boolean): ZamaRelayerPins | undefined {
   if (pins === undefined) return undefined;
   const { fheEncryptionKey, moduleVersions, timeout } = pins;
+  if (moduleVersions !== undefined) {
+    // Only the provenance-pinned WASM modules may be selected (P13-29); the SDK would otherwise load any version it
+    // bundles, including prereleases no pin covers. Checked before load(), so a refusal never reaches the SDK.
+    const { tfhe, kms, checkCompatibility } = moduleVersions;
+    requireInput(
+      tfhe === ZAMA_SDK_PROVENANCE.tfheWasm.version && kms === ZAMA_SDK_PROVENANCE.kmsWasm.version && checkCompatibility === 'throw',
+      'module versions must match the pinned FHE WASM provenance',
+    );
+  }
   let key: VerifiedFheKey | undefined;
   // A decrypt-purpose session never receives the key: decryption does not use it (P13-25).
   if (fheEncryptionKey !== undefined && withKey) {

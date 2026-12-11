@@ -84,7 +84,7 @@ export class V1HttpTransport implements PayjoinTransport {
     const listen = this.opts.listen;
     if (listen === undefined) fail('transport_failed', 'no listener configured');
     const replyTimeout = this.opts.replyTimeoutMs ?? 30_000;
-    const queue: IncomingOriginal[] = [];
+    const queue: { readonly req: IncomingOriginal; readonly isSettled: () => boolean }[] = [];
     const maxPending = this.opts.maxPending ?? 16;
     let parked = 0;
     let closed = false;
@@ -106,29 +106,35 @@ export class V1HttpTransport implements PayjoinTransport {
       parked++;
       return new Promise<HttpResponseLike>((resolve) => {
         let settled = false;
+        const entry: { readonly req: IncomingOriginal; readonly isSettled: () => boolean } = {
+          isSettled: () => settled,
+          req: {
+            originalPsbt: req.body.trim(),
+            params,
+            reply(p) {
+              settle(
+                typeof p === 'string'
+                  ? { status: 200, headers: { ...CORS, 'Content-Type': 'text/plain' }, body: p }
+                  : errorResponse(p.error),
+              );
+              return Promise.resolve();
+            },
+          },
+        };
         const settle = (r2: HttpResponseLike): void => {
           if (!settled) {
             settled = true;
             parked--;
             clearTimeout(timer);
+            const idx = queue.indexOf(entry);
+            if (idx >= 0) queue.splice(idx, 1);
             resolve(r2);
           }
         };
         const timer = setTimeout(() => {
           settle(errorResponse('unavailable'));
         }, replyTimeout);
-        queue.push({
-          originalPsbt: req.body.trim(),
-          params,
-          reply(p) {
-            settle(
-              typeof p === 'string'
-                ? { status: 200, headers: { ...CORS, 'Content-Type': 'text/plain' }, body: p }
-                : errorResponse(p.error),
-            );
-            return Promise.resolve();
-          },
-        });
+        queue.push(entry);
       });
     };
 
@@ -148,7 +154,13 @@ export class V1HttpTransport implements PayjoinTransport {
     }
     return {
       uri,
-      poll: () => Promise.resolve(queue.shift() ?? null),
+      poll: () => {
+        while (queue.length > 0) {
+          const next = queue.shift() as { readonly req: IncomingOriginal; readonly isSettled: () => boolean };
+          if (!next.isSettled()) return Promise.resolve(next.req);
+        }
+        return Promise.resolve(null);
+      },
       async close() {
         closed = true;
         await listener.close();
@@ -160,7 +172,7 @@ export class V1HttpTransport implements PayjoinTransport {
     assertNetwork(uri.network);
     const f = this.opts.fetch ?? (globalThis as { fetch?: typeof fetch }).fetch;
     if (f === undefined) fail('transport_failed', 'no fetch');
-    if (validatePjUrl(uri.pj) !== 1) fail('uri_invalid', 'v1 transport needs a v1 pj url');
+    if (uri.pj.includes('#') || validatePjUrl(uri.pj) !== 1) fail('uri_invalid', 'v1 transport needs a v1 pj url');
     const url = `${uri.pj}${uri.pj.includes('?') ? '&' : '?'}${serializeParams(params)}`;
     const timeout = this.opts.requestTimeoutMs ?? 30_000;
     const result: Promise<{ proposalPsbt: string } | { error: PayjoinErrorCode }> = (async () => {
@@ -172,8 +184,8 @@ export class V1HttpTransport implements PayjoinTransport {
           redirect: 'error',
           signal: AbortSignal.timeout(timeout),
         });
-        const text = await res.text();
-        if (text.length > MAX_PSBT_BASE64) return { error: 'transport_failed' as const };
+        const text = await readBoundedText(res, MAX_PSBT_BASE64);
+        if (text === null || text.length > MAX_PSBT_BASE64) return { error: 'transport_failed' as const };
         if (res.status === 200) return { proposalPsbt: text.trim() };
         let remote: unknown;
         try {
@@ -188,4 +200,38 @@ export class V1HttpTransport implements PayjoinTransport {
     })();
     return Promise.resolve({ poll: () => result });
   }
+}
+
+async function readBoundedText(res: Response, maxBytes: number): Promise<string | null> {
+  const lenHeader = res.headers.get('content-length');
+  if (lenHeader !== null && /^\d+$/.test(lenHeader.trim()) && Number(lenHeader.trim()) > maxBytes) {
+    await res.body?.cancel().catch(() => undefined);
+    return null;
+  }
+  if (res.body === null) {
+    const text = await res.text();
+    return text.length > maxBytes ? null : text;
+  }
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (value !== undefined) {
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => undefined);
+        return null;
+      }
+      chunks.push(value);
+    }
+  }
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const c of chunks) {
+    out.set(c, offset);
+    offset += c.byteLength;
+  }
+  return new TextDecoder().decode(out);
 }

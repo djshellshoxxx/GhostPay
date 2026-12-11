@@ -81,6 +81,7 @@ function InvoiceForm({ supportedOnly }: { readonly supportedOnly: boolean }): Re
   const [passphraseAgain, setPassphraseAgain] = useState('');
   const [error, setError] = useState<DisplayMessage | undefined>(undefined);
   const [created, setCreated] = useState<CreatedInvoice | undefined>(undefined);
+  const [useFragmentQr, setUseFragmentQr] = useState(false);
   // Opt-in, off by default: keeps minimized invoice fields in the encrypted reconciliation vault for local matching.
   const [registerForMatching, setRegisterForMatching] = useState(false);
   const [registration, setRegistration] = useState<{ readonly kind: 'busy' | 'ok' } | { readonly kind: 'error'; readonly message: DisplayMessage } | undefined>(undefined);
@@ -138,9 +139,11 @@ function InvoiceForm({ supportedOnly }: { readonly supportedOnly: boolean }): Re
   const { amountMode: effectiveAmountMode, bufferMode: effectiveBufferMode } = shownTerms(draft, draftForm);
   const bufferChoicesAvailable = token !== 'native';
   const visibleCreated = created !== undefined && supportsInvoice(created.invoice, supportedOnly) ? created : undefined;
-  // A link too long for one QR is offered as GhostPay multi-part codes; otherwise one code that any camera app opens.
-  // (Not a hook: this follows an early return. Splitting is local and cheap.)
-  const linkParts = visibleCreated === undefined ? undefined : linkPartsFor(visibleCreated.link);
+  // On HTTP onion mirrors the scanner accepts a signed fragment, while the full link opens in Tor Browser.
+  const onionMirror = visibleCreated?.link.startsWith('http://') === true && new URL(visibleCreated.link).hostname.endsWith('.onion');
+  const fragmentQr = onionMirror && useFragmentQr;
+  const qrText = fragmentQr ? visibleCreated?.fragment : visibleCreated?.link;
+  const linkParts = qrText === undefined ? undefined : linkPartsFor(qrText);
 
   const registerCreated = (invoice: Invoice): void => {
     const run = ++registrationRun.current;
@@ -427,11 +430,15 @@ function InvoiceForm({ supportedOnly }: { readonly supportedOnly: boolean }): Re
           <p><CopyButton text={visibleCreated.link} label={t('create.link.copy')} autoClearAfterMs={app.settings.invoiceLinkClipboardDelaySec * 1_000} /></p>
           <DownloadInvoiceLink link={visibleCreated.link} />
           <PaymentRequestDownload fragment={visibleCreated.fragment} />
+          {onionMirror && <label className="check">
+            <input type="checkbox" checked={useFragmentQr} onChange={(event) => { setUseFragmentQr(event.target.checked); }} />
+            {t('create.qr.onionImport')}
+          </label>}
           {linkParts !== undefined && <p className="hint">{t('create.qr.multipartNote', { total: linkParts.length })}</p>}
           <QrFrame
             kind={visibleCreated.encrypted && !visibleCreated.passphraseProtected ? 'bearer' : 'shareable'}
-            text={visibleCreated.link}
-            caption={t('create.qr.caption')}
+            text={fragmentQr ? visibleCreated.fragment : visibleCreated.link}
+            caption={fragmentQr ? t('create.qr.fragmentCaption') : t('create.qr.caption')}
             {...(linkParts === undefined ? {} : { chunks: linkParts })}
           />
         </div>

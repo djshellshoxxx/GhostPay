@@ -44,8 +44,38 @@ export function assertTestnetChain(chainId: number): void {
   }
 }
 
-/** @internal Integer in range check. */
+/** @internal Integer in range check (normalizes -0 to 0). */
 export function requireInt(v: unknown, min: number, max: number, what: string): number {
   if (typeof v !== 'number' || !Number.isSafeInteger(v) || v < min || v > max) fail('INVALID_INPUT', `${what} out of range`);
+  return v === 0 ? 0 : v;
+}
+
+/** @internal Non-null object check. */
+export function requireObject(v: unknown, what: string): object {
+  if (v === null || typeof v !== 'object') fail('INVALID_INPUT', `${what} must be an object`);
   return v;
 }
+
+/**
+ * @internal Reads a property once, ignoring properties inherited from `Object.prototype`
+ * to prevent prototype pollution while still supporting custom prototypes.
+ */
+export function readProp(obj: object, key: PropertyKey): unknown {
+  let cur: object | null = obj;
+  while (cur !== null && cur !== Object.prototype) {
+    if (Object.hasOwn(cur, key)) return Reflect.get(obj, key, obj);
+    cur = Object.getPrototypeOf(cur) as object | null;
+  }
+  return undefined;
+}
+
+/** @internal Executes a property-reading callback, converting non-AmountBlurError throws to typed errors. */
+export function guardRead<T>(fn: () => T, code: AmountBlurErrorCode = 'INVALID_INPUT', message = 'invalid input'): T {
+  try {
+    return fn();
+  } catch (err) {
+    if (err instanceof AmountBlurError) throw err;
+    return fail(code, message);
+  }
+}
+
