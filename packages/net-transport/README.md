@@ -58,3 +58,10 @@ No HPKE library is added. `OhttpHpke` is an injected interface (KEM/KDF/AEAD, ke
 ```bash
 npm run typecheck && npm run lint && npm test   # from this directory (needs @ghostpay/net-harness built: npm run build in packages/net-harness)
 ```
+
+## Real RFC 9180 HPKE, RFC 9458 OHTTP, RFC 9292 BHTTP & `./ohttp` Subpath
+
+- `createWebCryptoOhttpHpke()` provides a real RFC 9180 Base-mode `DHKEM(X25519, HKDF-SHA256)` + `HKDF-SHA256` + `AES-128-GCM` / `AES-256-GCM` implementation of `OhttpHpke` backed by WebCrypto `SubtleCrypto` (`X25519`, `AES-GCM`) and `@noble/hashes` HKDF-SHA256.
+- All-zero X25519 shared secrets (RFC 7748 §6.1 low-order points) fail closed with `NetTransportError('OHTTP_DECAP')`; temporary key material is zeroized in `finally` blocks.
+- `decodeBhttpRequest` / `decodeBhttpResponse` keep strict known-length validation by default and accept `{ allowTruncatedZeros: true }` to handle RFC 9292 §3.6 omitted trailing empty sections (`headers`, `content`, `trailers`).
+- `@ghostpay/net-transport/ohttp` exposes OHTTP framing, BHTTP, and `createWebCryptoOhttpHpke` with zero `node:` imports for browser bundles (`@ghostpay/net-transport/browser` remains unchanged).

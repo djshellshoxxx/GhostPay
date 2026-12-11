@@ -135,21 +135,28 @@ export function encodeBhttpRequest(r: BhttpRequest, padTo = 0): Uint8Array {
   return cat([body, new Uint8Array(padded - body.length)]);
 }
 
+/** Options for binary HTTP decoding. */
+export interface BhttpDecodeOptions {
+  /** RFC 9292 §3.6: treat omitted trailing empty sections (`headers`, `content`, `trailers`) at EOF as zero bytes. Default `false`. */
+  readonly allowTruncatedZeros?: boolean;
+}
+
 /**
  * Decodes a known-length binary HTTP request. Indeterminate-length messages (framing 2) are rejected.
  *
  * @throws {NetTransportError} `OHTTP_FRAMING`.
  */
-export function decodeBhttpRequest(b: Uint8Array): BhttpRequest {
+export function decodeBhttpRequest(b: Uint8Array, opts?: BhttpDecodeOptions): BhttpRequest {
+  const allowTrunc = opts?.allowTruncatedZeros === true;
   const c = new Cursor(b);
   if (c.varint() !== 0) throw framing();
   const method = c.str();
   const scheme = c.str();
   const authority = c.str();
   const path = c.str();
-  const headers = readFields(c);
-  const content = c.lp();
-  readFields(c); // trailers: parsed for well-formedness, ignored
+  const headers = allowTrunc && c.left === 0 ? [] : readFields(c);
+  const content = allowTrunc && c.left === 0 ? new Uint8Array(0) : c.lp();
+  if (!(allowTrunc && c.left === 0)) readFields(c); // trailers: parsed for well-formedness, ignored
   if (!c.allZeroRest()) throw framing();
   return { method, scheme, authority, path, headers, content };
 }
@@ -166,7 +173,8 @@ export function encodeBhttpResponse(r: BhttpResponse, padTo = 0): Uint8Array {
  *
  * @throws {NetTransportError} `OHTTP_FRAMING`.
  */
-export function decodeBhttpResponse(b: Uint8Array): BhttpResponse {
+export function decodeBhttpResponse(b: Uint8Array, opts?: BhttpDecodeOptions): BhttpResponse {
+  const allowTrunc = opts?.allowTruncatedZeros === true;
   const c = new Cursor(b);
   if (c.varint() !== 1) throw framing();
   let status = c.varint();
@@ -175,9 +183,9 @@ export function decodeBhttpResponse(b: Uint8Array): BhttpResponse {
     status = c.varint();
   }
   if (status < 200 || status > 599) throw framing();
-  const headers = readFields(c);
-  const content = c.lp();
-  readFields(c);
+  const headers = allowTrunc && c.left === 0 ? [] : readFields(c);
+  const content = allowTrunc && c.left === 0 ? new Uint8Array(0) : c.lp();
+  if (!(allowTrunc && c.left === 0)) readFields(c);
   if (!c.allZeroRest()) throw framing();
   return { status, headers, content };
 }

@@ -6227,6 +6227,15 @@ Ownership check (2026-12-09T06:00Z): 208 open PRs and their file lists read. #90
 Owned paths: new `packages/amount-blur/src/*.{differential.anvil,fuzz,stress,regression,partial}.test.ts`, new `packages/amount-blur/src/*.testutil.ts`, narrowly repaired `packages/amount-blur/src/{split,group,fees,grid,schedule}.ts` (only for a confirmed defect with a failing regression first), `packages/amount-blur/{README,DEVIATIONS}.md`, `docs/handoffs/GP-AMTSHAPE-FINAL/**`, this claim.
 Not touched: `packages/chain-adapters/**`, `packages/contracts/**` (compiled artifacts read only), `split.feeBoundary.test.ts`, CI workflows, apps, C05/C06/C07/FHE/ZK/Hops/recovery paths, stopped products. Fee policy unchanged. Package stays dormant, default-off, testnet-only.
 Acceptance: differential anvil harness against the compiled `GhostPayRouter` and an independent oracle (closes DEVIATIONS 9 and README Unverified bullet 3); seeded fuzz and stress campaigns with recorded counts; failing regression before every repair; independent review; package typecheck/lint/build/test with unchanged coverage thresholds; ledger in `docs/handoffs/GP-AMTSHAPE-FINAL/`. Merge only through the integration coordinator.
+
+## Future Privacy Feature 1: Real RFC 9180 HPKE + RFC 9458 OHTTP + `./ohttp` browser subpath — 2026-12-10
+
+- Worker: `antigravity-future-privacy-20261210`
+- Branch: `feat/future-ohttp-real-hpke`
+- Base SHA: `3cdb8da1` (`origin/main`)
+- Owned paths: `packages/net-transport/src/{bhttp.ts,hpke.ts,ohttp-browser.ts,index.ts,hpke.test.ts,hpke.fuzz.test.ts,hpke.stress.test.ts,ohttp.e2e.test.ts}`, `packages/net-transport/{package.json,README.md}`, and this claim in `docs/ai/ACTIVE_WORK.md`.
+- Explicitly untouched: `packages/net-transport/src/{browser.ts,browser.test.ts}`, `apps/web/**`, `package-lock.json`, stopped/deferred products.
+- Acceptance criteria: WebCrypto X25519 + HKDF-SHA256 + AES-128/256-GCM RFC 9180 Base HPKE (`createWebCryptoOhttpHpke`), RFC 9458 Appendix A + RFC 9180 A.1.1/A.1.2 exact test vectors, RFC 7748 low-order point rejection, opt-in RFC 9292 §3.6 truncated empty section support preserving strict defaults, zero-`node:` browser `./ohttp` subpath, >= 10k fuzz + stress + E2E loopback tests, >= 95/90/95/95 V8 coverage, lint/typecheck/build/secret-scan clean.
 ## GP-SYSTEM-INVARIANTS-A — System invariants preparation, deterministic harness, qualification and Fable handoff (2026-12-09 UTC)
 
 Worker: Antigravity (`GP-SYSTEM-INVARIANTS-A`). Branch: `test/gp-system-invariants-a`. Worktree: `/home/antigravity/worktrees/gp-system-invariants`. Base: `origin/main` `b40f2eca49318539a3c118d5a5bc797d7bd08f25`.
