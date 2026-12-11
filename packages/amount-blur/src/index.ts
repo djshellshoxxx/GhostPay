@@ -20,7 +20,7 @@ export {
 export type { Totals } from './fees.js';
 export { estimateCrowd, honestyMeter } from './meter.js';
 export type { CrowdEstimateInput, CrowdLabel, HonestyMeter, HonestyInput } from './meter.js';
-export { matchSplitGroup, MAX_GROUP_CANDIDATES, MAX_GROUP_PARTS, MAX_RETURNED_CANDIDATES } from './group.js';
+export { matchSplitGroup, MAX_GROUP_CANDIDATES, MAX_GROUP_PARTS, MAX_RETURNED_CANDIDATES, MAX_PAYMENT_ID_LENGTH } from './group.js';
 export type { FoundPayment, GroupQuery, GroupMatch } from './group.js';
 export { ABCopy, AB_NOT_PROTECTED, findForbiddenWords } from './copy.js';
 export type { ABCopyKey } from './copy.js';

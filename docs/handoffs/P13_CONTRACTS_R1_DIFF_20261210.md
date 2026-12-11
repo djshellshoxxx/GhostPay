@@ -1,8 +1,8 @@
 # P13 Confidential Contracts R-1 & Differential Qualification (2026-12-10)
 
 - **Branch:** `feat/p13-contracts-r1-differential` (PR `#982`)
-- **Initial Base (`origin/main`):** `b4e7ff157efadf82139ae7f6e8b4c522c96f2851` (merged current `origin/main` `3fca20d7` at `ef71a3e7`)
-- **Scope:** Close gap `P13-49(1)` in `packages/confidential-amounts/DEVIATIONS.md` by adding and executing real `solc 0.8.28` + `@fhevm/hardhat-plugin` tests for `R-1` (empty-proof, corrupted-proof, and handle/proof replay defenses) and the on-chain vs `CleartextLedger` differential corpus, without altering Solidity contracts, package manifests, or dormant activation status. Fixed Hardhat `ProviderError` / unrecognized custom error hex decoding in `customErrorName` (`differential.test.ts`) so raw revert selectors decode cleanly across `GhostPayConfidentialRouter`, `GhostPayConfidentialToken`, and `MockERC20`.
+- **Initial Base (`origin/main`):** `b4e7ff157efadf82139ae7f6e8b4c522c96f2851` (merged `origin/main` `5517b129`)
+- **Scope:** Close gap `P13-49(1)` in `packages/confidential-amounts/DEVIATIONS.md` by adding and executing real `solc 0.8.28` + `@fhevm/hardhat-plugin` tests for `R-1` (empty-proof, corrupted-proof, and handle/proof replay defenses) and the on-chain vs `CleartextLedger` differential corpus, without altering Solidity contracts, package manifests, or dormant activation status. Fixed Hardhat `ProviderError` / unrecognized custom error hex decoding in `customErrorName` (`differential.test.ts`) so raw revert selectors decode cleanly across `GhostPayConfidentialRouter`, `GhostPayTestConfidentialToken`, and `MockERC20`.
 
 ## Added Tests
 

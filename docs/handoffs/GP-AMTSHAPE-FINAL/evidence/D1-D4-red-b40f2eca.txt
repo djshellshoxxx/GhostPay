@@ -1,0 +1,53 @@
+ × src/input-safety.regression.test.ts > D1: planSplit reads every option once (stale or mutated caller input) > an accessor that changes invoiceNet after validation cannot produce a negative overpay 8ms
+ × src/input-safety.regression.test.ts > D1: planSplit reads every option once (stale or mutated caller input) > a random source that mutates the options object mid-plan does not change the plan inputs 2ms
+ × src/input-safety.regression.test.ts > D1: planSplit reads every option once (stale or mutated caller input) > rejects a non-object options argument with a typed error 3ms
+ × src/input-safety.regression.test.ts > D2: matchSplitGroup payment identifiers and input types > rejects ids that differ only by letter case (one payment observed twice) 1ms
+ × src/input-safety.regression.test.ts > D2: matchSplitGroup payment identifiers and input types > rejects ids longer than MAX_PAYMENT_ID_LENGTH before any search (bounded work) 1ms
+ ✓ src/input-safety.regression.test.ts > D2: matchSplitGroup payment identifiers and input types > accepts ids at the maximum length and stays fast with a full 16-payment pool 107ms
+ × src/input-safety.regression.test.ts > D2: matchSplitGroup payment identifiers and input types > rejects a query with token undefined as INVALID_INPUT 2ms
+ × src/input-safety.regression.test.ts > D2: matchSplitGroup payment identifiers and input types > rejects a query with token number as INVALID_INPUT 1ms
+ × src/input-safety.regression.test.ts > D2: matchSplitGroup payment identifiers and input types > rejects a query with token empty as INVALID_INPUT 1ms
+ × src/input-safety.regression.test.ts > D2: matchSplitGroup payment identifiers and input types > rejects a payment with numeric id as INVALID_INPUT 1ms
+ × src/input-safety.regression.test.ts > D2: matchSplitGroup payment identifiers and input types > rejects a payment with empty id as INVALID_INPUT 1ms
+ × src/input-safety.regression.test.ts > D2: matchSplitGroup payment identifiers and input types > rejects a payment with numeric token as INVALID_INPUT 0ms
+ × src/input-safety.regression.test.ts > D2: matchSplitGroup payment identifiers and input types > rejects a payment with null entry as INVALID_INPUT 1ms
+ × src/input-safety.regression.test.ts > D2: matchSplitGroup payment identifiers and input types > rejects a non-array payment list and a non-object query 1ms
+ × src/input-safety.regression.test.ts > D2: matchSplitGroup payment identifiers and input types > reads each payment field once: an accessor cannot inflate a candidate after validation 0ms
+ × src/input-safety.regression.test.ts > D3: remainingAfter rejects malformed progress and tampered plans with typed errors > rejects a paid list that is not a Set 1ms
+ × src/input-safety.regression.test.ts > D3: remainingAfter rejects malformed progress and tampered plans with typed errors > rejects a plan whose part indexes do not match their positions 0ms
+ ✓ src/input-safety.regression.test.ts > D4: assertDistinctPartKeys validates formats so reuse cannot hide behind a variant > still accepts distinct well-formed keys 1ms
+ × src/input-safety.regression.test.ts > D4: assertDistinctPartKeys validates formats so reuse cannot hide behind a variant > rejects address without 0x as INVALID_INPUT 0ms
+ × src/input-safety.regression.test.ts > D4: assertDistinctPartKeys validates formats so reuse cannot hide behind a variant > rejects empty address as INVALID_INPUT 0ms
+ × src/input-safety.regression.test.ts > D4: assertDistinctPartKeys validates formats so reuse cannot hide behind a variant > rejects short address as INVALID_INPUT 0ms
+ × src/input-safety.regression.test.ts > D4: assertDistinctPartKeys validates formats so reuse cannot hide behind a variant > rejects key without 0x as INVALID_INPUT 0ms
+ × src/input-safety.regression.test.ts > D4: assertDistinctPartKeys validates formats so reuse cannot hide behind a variant > rejects uncompressed key prefix as INVALID_INPUT 0ms
+ × src/input-safety.regression.test.ts > D4: assertDistinctPartKeys validates formats so reuse cannot hide behind a variant > rejects empty key as INVALID_INPUT 0ms
+ × src/input-safety.regression.test.ts > D4: assertDistinctPartKeys validates formats so reuse cannot hide behind a variant > rejects numeric key as INVALID_INPUT 1ms
+ × src/input-safety.regression.test.ts > D4: assertDistinctPartKeys validates formats so reuse cannot hide behind a variant > rejects a non-array argument 1ms
+⎯⎯⎯⎯⎯⎯ Failed Tests 24 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  src/input-safety.regression.test.ts > D1: planSplit reads every option once (stale or mutated caller input) > an accessor that changes invoiceNet after validation cannot produce a negative overpay
+ FAIL  src/input-safety.regression.test.ts > D1: planSplit reads every option once (stale or mutated caller input) > a random source that mutates the options object mid-plan does not change the plan inputs
+ FAIL  src/input-safety.regression.test.ts > D1: planSplit reads every option once (stale or mutated caller input) > rejects a non-object options argument with a typed error
+ FAIL  src/input-safety.regression.test.ts > D2: matchSplitGroup payment identifiers and input types > rejects ids that differ only by letter case (one payment observed twice)
+ FAIL  src/input-safety.regression.test.ts > D2: matchSplitGroup payment identifiers and input types > rejects ids longer than MAX_PAYMENT_ID_LENGTH before any search (bounded work)
+ FAIL  src/input-safety.regression.test.ts > D2: matchSplitGroup payment identifiers and input types > rejects a query with token undefined as INVALID_INPUT
+ FAIL  src/input-safety.regression.test.ts > D2: matchSplitGroup payment identifiers and input types > rejects a query with token number as INVALID_INPUT
+ FAIL  src/input-safety.regression.test.ts > D2: matchSplitGroup payment identifiers and input types > rejects a query with token empty as INVALID_INPUT
+ FAIL  src/input-safety.regression.test.ts > D2: matchSplitGroup payment identifiers and input types > rejects a payment with numeric id as INVALID_INPUT
+ FAIL  src/input-safety.regression.test.ts > D2: matchSplitGroup payment identifiers and input types > rejects a payment with empty id as INVALID_INPUT
+ FAIL  src/input-safety.regression.test.ts > D2: matchSplitGroup payment identifiers and input types > rejects a payment with numeric token as INVALID_INPUT
+ FAIL  src/input-safety.regression.test.ts > D2: matchSplitGroup payment identifiers and input types > rejects a payment with null entry as INVALID_INPUT
+ FAIL  src/input-safety.regression.test.ts > D2: matchSplitGroup payment identifiers and input types > rejects a non-array payment list and a non-object query
+ FAIL  src/input-safety.regression.test.ts > D2: matchSplitGroup payment identifiers and input types > reads each payment field once: an accessor cannot inflate a candidate after validation
+ FAIL  src/input-safety.regression.test.ts > D3: remainingAfter rejects malformed progress and tampered plans with typed errors > rejects a paid list that is not a Set
+ FAIL  src/input-safety.regression.test.ts > D3: remainingAfter rejects malformed progress and tampered plans with typed errors > rejects a plan whose part indexes do not match their positions
+ FAIL  src/input-safety.regression.test.ts > D4: assertDistinctPartKeys validates formats so reuse cannot hide behind a variant > rejects address without 0x as INVALID_INPUT
+ FAIL  src/input-safety.regression.test.ts > D4: assertDistinctPartKeys validates formats so reuse cannot hide behind a variant > rejects empty address as INVALID_INPUT
+ FAIL  src/input-safety.regression.test.ts > D4: assertDistinctPartKeys validates formats so reuse cannot hide behind a variant > rejects short address as INVALID_INPUT
+ FAIL  src/input-safety.regression.test.ts > D4: assertDistinctPartKeys validates formats so reuse cannot hide behind a variant > rejects key without 0x as INVALID_INPUT
+ FAIL  src/input-safety.regression.test.ts > D4: assertDistinctPartKeys validates formats so reuse cannot hide behind a variant > rejects uncompressed key prefix as INVALID_INPUT
+ FAIL  src/input-safety.regression.test.ts > D4: assertDistinctPartKeys validates formats so reuse cannot hide behind a variant > rejects empty key as INVALID_INPUT
+ FAIL  src/input-safety.regression.test.ts > D4: assertDistinctPartKeys validates formats so reuse cannot hide behind a variant > rejects numeric key as INVALID_INPUT
+ FAIL  src/input-safety.regression.test.ts > D4: assertDistinctPartKeys validates formats so reuse cannot hide behind a variant > rejects a non-array argument
+ Test Files  1 failed (1)
+      Tests  24 failed | 2 passed (26)

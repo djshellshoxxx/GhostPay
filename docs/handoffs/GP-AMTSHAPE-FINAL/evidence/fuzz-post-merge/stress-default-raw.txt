@@ -1,0 +1,10 @@
+
+ RUN  v5.0.5 /home/user/GhostPay/packages/amount-blur
+
+AMTSHAPE_STRESS {"repeatedCalculations":{"ms":281,"heapDeltaMb":8,"heapPeakGrowthMb":14,"plansPlanned":4500,"invalidPlans":0},"maxInputs":{"ms":26,"heapDeltaMb":-6,"heapPeakGrowthMb":0,"plans":200},"denomGreedy":{"ms":35,"heapDeltaMb":11,"heapPeakGrowthMb":11,"n":300,"tally":{"CAP_EXCEEDED":200,"OK":100}},"groupHistory1e4":{"ms":36,"heapDeltaMb":5,"heapPeakGrowthMb":5,"payments":10000},"groupHistory1e5":{"ms":99,"heapDeltaMb":7,"heapPeakGrowthMb":7,"payments":100000,"candidates":1,"capped":false},"remainingAfter":{"ms":32,"heapDeltaMb":-8,"heapPeakGrowthMb":0,"calls":10000},"invalidBurst":{"ms":102,"heapDeltaMb":3,"heapPeakGrowthMb":3,"calls":10000,"failuresByCode":{"INVALID_INPUT":7222,"CHAIN_NOT_ALLOWED":1111,"PART_BELOW_FLOOR":1111,"HORIZON_TOO_SHORT":556},"notRejected":0},"worstCase16Equal":{"ms":362,"heapDeltaMb":-18,"heapPeakGrowthMb":0,"reps":10},"maxLengthIds":{"ms":123,"heapDeltaMb":15,"heapPeakGrowthMb":15,"reps":5,"idLength":256},"total":{"ms":1314}}
+
+ Test Files  2 passed (2)
+      Tests  32 passed (32)
+   Start at  07:22:31
+   Duration  1.93s (tests 58%, import 33%, transform 9%)
+

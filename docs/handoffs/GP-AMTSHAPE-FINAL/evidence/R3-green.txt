@@ -1,0 +1,6 @@
+cmd: cd packages/amount-blur && npx vitest run src/meter.test.ts src/hygiene.test.ts src/hardening.regressions.test.ts src/partial-payment.test.ts src/amount-blur.fuzz.test.ts src/financial.fuzz.test.ts --coverage=false
+Wed Dec  9 07:14:09 UTC 2026
+727339eddd92d8b660d82ea34b4a71e3e6b39471
+ Test Files  6 passed (6)
+      Tests  74 passed (74)
+typecheck: pass; eslint on copy.ts and meter.test.ts: pass

@@ -1,0 +1,11 @@
+GP-AMTSHAPE-FINAL final QA at 13ca8c2d (2026-12-09, Linux, 4 vCPU, Node v22.23.5, Foundry v1.8.5 forge 51a52c59)
+
+npm run build -w packages/amount-blur            PASS (tsc, exit 0)
+npm run typecheck -w packages/amount-blur        PASS
+npm run lint -w packages/amount-blur             PASS
+bash scripts/scan-secrets.sh                     PASS ("OK: no committed env files or key material found.")
+node scripts/agent/affected.mjs --base b40f2eca  affected workspaces: packages/amount-blur only; Foundry projects: none; node script tests: no
+forge test --match-contract GhostPayRouter       PASS 82/82 (unit 70, fuzz 11, invariant 1) in packages/contracts (unchanged)
+sha256 GhostPayRouter.sol                        cc2fbfcc6c221ace6e7b888ca9bb3ca7886d0898dc33d40804dd3839067bffc8 (matches DIFFERENTIAL.md)
+sha256 out/GhostPayRouter.sol/GhostPayRouter.json 330af56825a7697a503a24db14d5b3e4e48f75031b22f5b07b76dfffc25e7f11 (matches DIFFERENTIAL.md)
+bash scripts/check-actions-pinned.sh             NOT APPLICABLE (no workflow change)
