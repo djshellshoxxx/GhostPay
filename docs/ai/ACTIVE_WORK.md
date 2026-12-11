@@ -1,4 +1,5 @@
 # `@ghostpay/ux-notify` redaction hardening and 10k fuzzing — 2026-12-09
+# GP-P12-REANNOUNCE S1 re-announcement check (P12, dormant) — 2026-12-10
 
 Worker: `GP-ANTIGRAVITY-PARALLEL Lane B5`. Branch `fix/ux-notify-redaction-hardening-and-fuzz`; base `origin/main` `b40f2eca49318539a3c118d5a5bc797d7bd08f25` (merged `origin/main` `608fad6f8914bbc1e13f2f8c1298a6b66ddd6575`).
 Owned paths: `packages/ux-notify/**` excluding `packages/ux-notify/src/redact.test.ts` (reserved for PR `#906`), plus this additive `docs/ai/ACTIVE_WORK.md` claim.
@@ -52,6 +53,7 @@ Owned paths: new `packages/selective-disclosure/src/{vaultRecordStore,idbCasBack
 Not touched: `apps/**`, `packages/ux-vault/**`, contracts, workflows, every other package, `durableRegistry.ts`/`durableReplay.ts` (read-only reuse).
 Scope: library-only `EncryptedAtomicRecordStore` (AtomicRecordStore over AES-GCM ciphertext CAS backend, HKDF-derived keys, HMAC storage keys, padded records) plus `IndexedDbCasBackend` and an expired-replay sweep. P12 stays dormant: no app import, no mount (`scripts/tests/p12-dormancy.test.mjs` must stay green). Not an audit; mount still needs the D1 owner decision.
 Acceptance: failing-first unit, fuzz, fake-indexeddb, fault-injection and integration tests; unchanged coverage thresholds, typecheck, lint, dormancy test, package-map check, secret scan.
+---
 
 # Wave 7 C09 encrypted history and invoice reconciliation — 2026-12-09 [MERGE_READY]
 
