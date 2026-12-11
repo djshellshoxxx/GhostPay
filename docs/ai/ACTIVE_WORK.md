@@ -6357,3 +6357,15 @@ Supplementary Codex coordinator. Base main `b4e7ff157efadf82139ae7f6e8b4c522c96f
 P10 inspection milestone. The branch-local public entry is `inspection.ts`. It compares immutable signed bytes, the recovered signer, the transaction chain, the reviewed service and limits. Supported offline envelopes are replay-protected legacy, EIP-2930 and EIP-1559. A protocol-neutral JSON-RPC acknowledgement can establish only that the response echoed the expected hash. The module has no application import, dispatch method, storage, RPC client or fallback route.
 
 Verified locally with Node 24.22.3 and Vitest 5.0.5: 23/23 focused tests, including 10,000 deterministic expiry cases and 512 seeded response cases. An independent offline review found and helped correct wrong-chain/unsigned-envelope acceptance and missing cancellation state. The corrected inspector also enforces EIP-2 low-s and rechecks observations after signer recovery. Integration, end-to-end qualification and release remain held for the P02 consent, wallet and durable journal owners, an approved provider and independent candidate review. Reference: PR #976.
+## GP-PAGES-AUTO-DEPLOY — 2026-12-10
+
+Worker: Dot. Branch `dot/gp-pages-auto-deploy`; exact base
+`7886e1d22ab5ba51174d010c1f02989c06dbafd5`. Owned files:
+`.github/workflows/pages.yml`, `scripts/pages/publish-guard{,.test}.mjs`,
+`docs/pages/README.md`, the proposed scheduling line in ADR-0029, this ledger entry and the Pages timer implementation plan.
+Do not change app, contracts, dependency locks, release decision, Pages settings,
+or any data/feature flags. Acceptance: guarded 12-hour demo-only trigger, exact
+main push CI, immutable archive verification, current SHA recheck before publish,
+and the existing post-deployment smoke. ADR-0029 is still proposed; no public
+deployment is authorized by this change. Test and hand off the gates without
+claiming a live release.
