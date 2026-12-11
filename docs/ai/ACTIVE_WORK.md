@@ -6287,3 +6287,26 @@ Acceptance:
 - `apps/web/src/features/btc/BtcView.tsx` replaces float `BigInt(Math.round(Number(amount) * 1e8))` with exact strict decimal parsing (`parseUnits(amount, 8)` + `<= 2_100_000_000_000_000n`), never silently rounding sub-satoshi decimals or losing precision.
 - Regression tests fail before fixes and pass after fixes, plus `@ghostpay/btc-silent-payments` full tests/build/typecheck and `@ghostpay/web` BTC tests/typecheck/lint pass; independent security review PASS (0 Critical/High/Medium).
 
+---
+
+## Priority 3 ZK package hardening (`pool-circuits`, `pool-prover/workerClient`, `pool-sdk/asp+tree`, `external-pools`, `external-pools-railgun`) — 2026-12-11 UTC
+
+Worker: Antigravity (`zk-hardening` lane). Branch: `fix/zk-railgun-and-sdk-hardening`. Base SHA: `origin/main` `5517b129`.
+
+Owned paths:
+- `packages/pool-circuits/src/{constants.ts, calldata.ts, index.ts}`, `packages/pool-circuits/test/calldata.fuzz.test.ts` (new)
+- `packages/pool-prover/src/workerClient.ts`, `packages/pool-prover/src/workerClient.hardening.test.ts` (new) — excludes `prover.ts` & `browserArtifacts.ts` owned by PRs `#945` / `#963`
+- `packages/pool-sdk/src/asp.ts`, `packages/pool-sdk/src/asp-tree.hardening.test.ts` (new) — excludes `flows.ts`, `notes.ts`, `sync.ts`, `store.ts`, `withdrawal.ts`, `relayerClient.ts` owned by PRs `#945` / `#963`
+- `packages/external-pools/src/{planner.ts, manifest.ts}`, `packages/external-pools/src/planner-manifest.hardening.test.ts` (new)
+- `packages/external-pools-railgun/{package.json, src/{validate.ts (new), derive.ts, adapter.ts, derive.test.ts (new), railgun.fuzz.test.ts (new)}}`
+- This additive claim in `docs/ai/ACTIVE_WORK.md`.
+
+Verified zero overlap with PRs `#926` (`external-pools-privacypools`), `#945` (`pool-circuits/test/witness.test.ts`, `prover.ts`, `pool-relayer/*`, `pool-sdk/{flows,notes,sync,store,withdrawal,relayerClient}`), `#963` (`pool-prover/prover.ts`, `pool-prover/browserArtifacts.ts`, `pool-sdk/store.ts`), and `#879` (`pool-relayer/service.ts`), plus all core web WP PRs (`#991`–`#995`, `#955`, `#981`, `#988`). Keeps ZK dormant and excluded from lean Pages builds.
+
+Acceptance:
+- `toVerifierCalldata`: plain-object/dense-array checks, canonical decimal strings, `< BN254_BASE_FIELD` on proof coordinates and `< SNARK_SCALAR_FIELD` on public signals.
+- `proveInWorker`: single-read plain-object snapshot & `SharedArrayBuffer`/Proxy/non-plain-object rejection before `workerFactory` (`BAD_REQUEST`).
+- `pool-sdk`: `verifyAspSet` plain-object/`__proto__`/`generatedAtBlock`/dense-unique-`labels` checks; `buildAspTree` duplicate label refusal while preserving `PoolTree.insert` state-tree commitment semantics.
+- `external-pools`: `planRoute` zero native `value` on ERC-20/approve + zeroAddress refusals; `manifest.ts` `relayerUrl` query/hash/trailing-dot/empty-host + `assertSameAddress` zeroAddress refusals.
+- `external-pools-railgun`: `validate.ts` + `derive.ts` SAB/Proxy/intrinsic wipe hardening + `adapter.ts` input/bounds/JSON/receipt/exit/recovery validation + `derive.test.ts` + 5,000-case seeded `railgun.fuzz.test.ts`. Red-green verification, workspace typecheck/lint/tests, lean `@ghostpay/web` bundle check, and independent code review pass.
+

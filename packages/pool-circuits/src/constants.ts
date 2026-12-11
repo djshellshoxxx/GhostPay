@@ -4,6 +4,10 @@ import { fail } from './errors.js';
 export const SNARK_SCALAR_FIELD =
   21888242871839275222246405745257275088548364400416034343698204186575808495617n;
 
+/** BN254 base field prime `q` (bounds Groth16 G1/G2 proof coordinates). */
+export const BN254_BASE_FIELD =
+  21888242871839275222246405745257275088696311157297823662689037894645226208583n;
+
 /** Maximum LeanIMT depth compiled into `Withdraw(32)`. */
 export const MAX_TREE_DEPTH = 32;
 
