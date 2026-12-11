@@ -99,6 +99,19 @@ export async function createPirHttpServer(pir: PirServer, opts: PirHttpOptions =
       });
       return;
     }
+    if (req.method === 'POST' && url.pathname === '/v1/pir-dpf') {
+      void readBody(req, pir.dpfKeyLength).then((body) => {
+        if (body?.length !== pir.dpfKeyLength) return fail(400);
+        try {
+          const ans = pir.answerDpf(body);
+          res.writeHead(200, OCTET);
+          res.end(Buffer.from(ans));
+        } catch {
+          fail(400);
+        }
+      });
+      return;
+    }
     fail(404);
   });
   server.requestTimeout = 10_000;

@@ -6377,3 +6377,11 @@ claiming a live release.
 - Owned paths: `packages/hygiene/src/{linkability.ts,linkability.test.ts,linkability.fuzz.test.ts,linkability.stress.test.ts,index.ts}`, `packages/hygiene/{DEVIATIONS.md,README.md}`, and this claim in `docs/ai/ACTIVE_WORK.md`.
 - Explicitly untouched: `apps/web/**`, `package-lock.json`, `packages/hygiene/src/future/**` (never created), all other workspaces, stopped/deferred products.
 - Acceptance criteria: Implement `LinkabilityProvider` (`P08-A01`..`P08-A10`) per `future/p08-linkability-analysis` SPEC & `COMMON.md`: EIP-55 EVM normalization + chain namespace distinction, intentional repeat disclosure vs reuse, consolidation + common funder correlation, missing-history unknown coverage, public intermediary / fee-recipient / shielded-exit residual explanations, canonical SHA-256 ack invalidation, imported/reorged provenance caps, closed finite explanation/mitigation catalogs with zero network calls or secret/alias egress, O(L + H) indexed bounds (`1,000` legs, `10,000` history, `100` findings, `4 MiB`), chunked `AbortSignal` / deadline / `sessionFence` / `profileId` cancellation isolation, >= 15k fuzz + 1k x 10k stress (< 250ms), >= 95/90/95/95 V8 coverage.
+## Future Privacy Feature 2: Two-server BGI-16 DPF-PIR (`dpf-pir-v1`) & `./browser` — 2026-12-10
+
+- Worker: `antigravity-future-privacy-20261210`
+- Branch: `feat/future-dpf-pir-v1`
+- Base SHA: `7886e1d2` (`origin/main`)
+- Owned paths: `packages/pir-two-server/src/{dpf.ts,dpf.test.ts,dpf.fuzz.test.ts,dpf.stress.test.ts,server.ts,http.ts,client.ts,browser.ts,index.ts}`, `packages/pir-two-server/{package.json,README.md}`, `packages/scan-source/src/{pir2.ts,pir2.dpf.test.ts}`, and this claim in `docs/ai/ACTIVE_WORK.md`.
+- Explicitly untouched: `packages/pir-two-server/src/honesty.ts`, `packages/scan-source/src/{claims,index}.ts`, `apps/web/**`, `package-lock.json`, stopped/deferred products.
+- Acceptance criteria: Two-server BGI-16 DPF (`dpfDepth`, `dpfKeyBytes` 379B for 2^20 pages vs 131,072B XOR), streaming O(depth) `dpfAnswer` & `PirServer.answerDpf`, `POST /v1/pir-dpf` HTTP route, fail-closed `PirProtocol = 'dpf-pir-v1'` in `PirClient` & `createPir2Source` (zero silent downgrade), zero-`node:` `@ghostpay/pir-two-server/browser` subpath, >= 15k fuzz + stress + E2E tests, >= 95/90/95/95 V8 coverage, lint/typecheck/build/secret-scan clean.
