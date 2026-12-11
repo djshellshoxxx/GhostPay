@@ -23,14 +23,14 @@ export function exactRecord(
   check(ownKeys.length <= required.length + optional.length, code, 'unexpected key');
   check(ownKeys.every((k) => typeof k === 'string'), code, 'unexpected symbol key');
   const descriptors = Object.getOwnPropertyDescriptors(value);
-  const out: Record<string, unknown> = {};
+  const out = Object.create(null) as Record<string, unknown>;
   for (const [key, d] of Object.entries(descriptors)) {
     check(required.includes(key) || optional.includes(key), code, 'unexpected key');
     check('value' in d && d.enumerable === true, code, 'accessor or hidden property');
     out[key] = d.value;
   }
-  for (const key of required) check(key in out, code, 'missing key');
-  return out;
+  for (const key of required) check(Object.hasOwn(out, key), code, 'missing key');
+  return Object.freeze(out);
 }
 
 /** Dense array of data elements, at most `max` long. */

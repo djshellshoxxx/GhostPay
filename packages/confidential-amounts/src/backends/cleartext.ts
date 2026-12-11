@@ -34,9 +34,10 @@ export class CleartextBackend implements ConfidentialBackend {
   /** @inheritdoc */
   public encryptAmount(p: { chainId: number; contract: Address; user: Address; amount: bigint }): Promise<CtEncryptedInput> {
     try {
-      assertCtChain(p.chainId, ID);
-      assertAmount(p.amount, 'amount', true);
-      const { handle, inputProof } = this.ledger.registerInput(parseAddress(p.user, 'user'), parseAddress(p.contract, 'contract'), p.amount);
+      const { chainId, contract, user, amount } = p;
+      assertCtChain(chainId, ID);
+      assertAmount(amount, 'amount', true);
+      const { handle, inputProof } = this.ledger.registerInput(parseAddress(user, 'user'), parseAddress(contract, 'contract'), amount);
       return Promise.resolve({ handle, inputProof });
     } catch (e) {
       return Promise.reject(e instanceof Error ? e : new Error(String(e)));
@@ -45,46 +46,64 @@ export class CleartextBackend implements ConfidentialBackend {
 
   /** @inheritdoc */
   public async buildPayCalldata(p: CtPayParams): Promise<CtTx> {
-    assertCtChain(p.chainId, ID);
-    const enc = await this.encryptAmount({ chainId: p.chainId, contract: p.router, user: p.payer, amount: p.gross });
-    return encodePayConfidential(p, { handle: enc.handle, inputProof: enc.inputProof });
+    const input: CtPayParams = {
+      chainId: p.chainId,
+      router: p.router,
+      token: p.token,
+      stealth: p.stealth,
+      gross: p.gross,
+      deadline: p.deadline,
+      bufferWei: p.bufferWei,
+      ephemeralPubKey: p.ephemeralPubKey,
+      viewTag: p.viewTag,
+      payer: p.payer,
+    };
+    assertCtChain(input.chainId, ID);
+    const enc = await this.encryptAmount({ chainId: input.chainId, contract: input.router, user: input.payer, amount: input.gross });
+    return encodePayConfidential(input, { handle: enc.handle, inputProof: enc.inputProof });
   }
 
   /** @inheritdoc */
   public buildSetOperator(p: { chainId: number; token: Address; operator: Address; until: number; nowSec: number }): CtTx {
-    assertCtChain(p.chainId, ID);
-    return encodeSetOperator(p);
+    const { chainId, token, operator, until, nowSec } = p;
+    assertCtChain(chainId, ID);
+    return encodeSetOperator({ token, operator, until, nowSec });
   }
 
   /** @inheritdoc */
   public async userDecrypt(p: { chainId: number; contract: Address; handle: Hex; signer: StealthSigner }): Promise<bigint> {
-    assertCtChain(p.chainId, ID);
-    assertHandle(p.handle, 'handle', true);
-    const contract = parseAddress(p.contract, 'contract');
-    const address = parseAddress(p.signer.address, 'signer');
+    const { chainId, contract: rawContract, handle, signer } = p;
+    assertCtChain(chainId, ID);
+    assertHandle(handle, 'handle', true);
+    const contract = parseAddress(rawContract, 'contract');
+    const address = parseAddress(signer.address, 'signer');
+    if (BigInt(handle) === 0n) return 0n;
     // Exercise the same scoped-key path as the real backend so key handling is covered in tests.
-    return p.signer.withKey(() => Promise.resolve(this.ledger.userDecrypt(p.handle, address, contract)));
+    return signer.withKey(() => Promise.resolve(this.ledger.userDecrypt(handle, address, contract)));
   }
 
   /** @inheritdoc */
   public buildConfidentialTransfer(p: { chainId: number; token: Address; to: Address; amountHandle: Hex }): CtTx {
-    assertCtChain(p.chainId, ID);
-    return encodeConfidentialTransfer(p);
+    const { chainId, token, to, amountHandle } = p;
+    assertCtChain(chainId, ID);
+    return encodeConfidentialTransfer({ token, to, amountHandle });
   }
 
   /** @inheritdoc */
   public buildUnwrap(p: { chainId: number; token: Address; from: Address; to: Address; amountHandle: Hex }): CtTx {
-    assertCtChain(p.chainId, ID);
-    return encodeUnwrap(p);
+    const { chainId, token, from, to, amountHandle } = p;
+    assertCtChain(chainId, ID);
+    return encodeUnwrap({ token, from, to, amountHandle });
   }
 
   /** @inheritdoc */
   public finalizeUnwrap(p: { chainId: number; token: Address; requestId: Hex }): Promise<CtTx> {
     try {
-      assertCtChain(p.chainId, ID);
-      assertHandle(p.requestId, 'requestId');
-      const { cleartext, proof } = this.ledger.publicDecrypt(p.requestId);
-      return Promise.resolve(encodeFinalizeUnwrap({ token: p.token, requestId: p.requestId, cleartext, decryptionProof: proof }));
+      const { chainId, token, requestId } = p;
+      assertCtChain(chainId, ID);
+      assertHandle(requestId, 'requestId');
+      const { cleartext, proof } = this.ledger.publicDecrypt(requestId);
+      return Promise.resolve(encodeFinalizeUnwrap({ token, requestId, cleartext, decryptionProof: proof }));
     } catch (e) {
       return Promise.reject(e instanceof Error ? e : new Error(String(e)));
     }

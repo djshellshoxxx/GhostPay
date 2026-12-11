@@ -77,14 +77,27 @@ export function assertOperatorWindow(until: number, nowSec: number): void {
 
 /** Encodes `setOperator(operator, until)` after the CT-PAY-2 window check. */
 export function encodeSetOperator(p: { token: Address; operator: Address; until: number; nowSec: number }): CtTx {
-  const token = parseNonZeroAddress(p.token, 'token');
-  const operator = parseNonZeroAddress(p.operator, 'operator');
-  assertOperatorWindow(p.until, p.nowSec);
-  return { to: token, data: encodeFunctionData({ abi: TOKEN_ABI, functionName: 'setOperator', args: [operator, p.until] }), value: 0n };
+  const { token: rawToken, operator: rawOperator, until, nowSec } = p;
+  const token = parseNonZeroAddress(rawToken, 'token');
+  const operator = parseNonZeroAddress(rawOperator, 'operator');
+  assertOperatorWindow(until, nowSec);
+  return { to: token, data: encodeFunctionData({ abi: TOKEN_ABI, functionName: 'setOperator', args: [operator, until] }), value: 0n };
 }
 
 /** Validates {@link CtPayParams} (everything except the chain guard) and returns normalised, non-zero addresses. */
-export function validatePayParams(p: CtPayParams): { router: Address; token: Address; stealth: Address; payer: Address } {
+export function validatePayParams(raw: CtPayParams): { router: Address; token: Address; stealth: Address; payer: Address } {
+  const p: CtPayParams = {
+    chainId: raw.chainId,
+    router: raw.router,
+    token: raw.token,
+    stealth: raw.stealth,
+    gross: raw.gross,
+    deadline: raw.deadline,
+    bufferWei: raw.bufferWei,
+    ephemeralPubKey: raw.ephemeralPubKey,
+    viewTag: raw.viewTag,
+    payer: raw.payer,
+  };
   const router = parseNonZeroAddress(p.router, 'router');
   const token = parseNonZeroAddress(p.token, 'token');
   const stealth = parseNonZeroAddress(p.stealth, 'stealth');
@@ -104,7 +117,20 @@ export function validatePayParams(p: CtPayParams): { router: Address; token: Add
  * `INVALID_INPUT` on malformed or zero addresses, a malformed or zero handle, and an empty, malformed or oversize
  * `inputProof` ({@link assertProofBytes}).
  */
-export function encodePayConfidential(p: CtPayParams, enc: { handle: Hex; inputProof: Hex }): CtTx {
+export function encodePayConfidential(rawP: CtPayParams, rawEnc: { handle: Hex; inputProof: Hex }): CtTx {
+  const p: CtPayParams = {
+    chainId: rawP.chainId,
+    router: rawP.router,
+    token: rawP.token,
+    stealth: rawP.stealth,
+    gross: rawP.gross,
+    deadline: rawP.deadline,
+    bufferWei: rawP.bufferWei,
+    ephemeralPubKey: rawP.ephemeralPubKey,
+    viewTag: rawP.viewTag,
+    payer: rawP.payer,
+  };
+  const enc = { handle: rawEnc.handle, inputProof: rawEnc.inputProof };
   assertAnyCtChain(p.chainId);
   const { router, token, stealth } = validatePayParams(p);
   assertHandle(enc.handle, 'encrypted gross');
@@ -122,7 +148,8 @@ export function encodePayConfidential(p: CtPayParams, enc: { handle: Hex; inputP
 }
 
 /** Encodes `confidentialTransfer(to, handle)` (the caller must be ACL-allowed on the handle). Zero `to`, token or handle is refused. */
-export function encodeConfidentialTransfer(p: { token: Address; to: Address; amountHandle: Hex }): CtTx {
+export function encodeConfidentialTransfer(raw: { token: Address; to: Address; amountHandle: Hex }): CtTx {
+  const p = { token: raw.token, to: raw.to, amountHandle: raw.amountHandle };
   assertHandle(p.amountHandle, 'amountHandle');
   return {
     to: parseNonZeroAddress(p.token, 'token'),
@@ -132,7 +159,8 @@ export function encodeConfidentialTransfer(p: { token: Address; to: Address; amo
 }
 
 /** Encodes `unwrap(from, to, handle)`. @security The unwrapped amount becomes PUBLIC at `finalizeUnwrap`. */
-export function encodeUnwrap(p: { token: Address; from: Address; to: Address; amountHandle: Hex }): CtTx {
+export function encodeUnwrap(raw: { token: Address; from: Address; to: Address; amountHandle: Hex }): CtTx {
+  const p = { token: raw.token, from: raw.from, to: raw.to, amountHandle: raw.amountHandle };
   assertHandle(p.amountHandle, 'amountHandle');
   return {
     to: parseNonZeroAddress(p.token, 'token'),
@@ -150,7 +178,8 @@ export function encodeUnwrap(p: { token: Address; from: Address; to: Address; am
  * @throws {CtError} `INVALID_INPUT` on a malformed or zero request id or token, an out-of-range cleartext, and an
  * empty, malformed or oversize `decryptionProof` ({@link assertProofBytes}).
  */
-export function encodeFinalizeUnwrap(p: { token: Address; requestId: Hex; cleartext: bigint; decryptionProof: Hex }): CtTx {
+export function encodeFinalizeUnwrap(raw: { token: Address; requestId: Hex; cleartext: bigint; decryptionProof: Hex }): CtTx {
+  const p = { token: raw.token, requestId: raw.requestId, cleartext: raw.cleartext, decryptionProof: raw.decryptionProof };
   assertHandle(p.requestId, 'requestId');
   assertAmount(p.cleartext, 'cleartext', true);
   assertProofBytes(p.decryptionProof, 'decryptionProof');
