@@ -6591,3 +6591,12 @@ PR branches covered (disjoint unowned files only):
 - `fix/audit-cli-billing-i18n-scan-hardening` (8E-2): `packages/i18n/src/ux/{catalog,catalog.audit-regressions.test}.ts`, `packages/cli/src/commands/{export,export.audit-regressions.test}.ts`, `packages/merchant-billing/src/{csv,csv.audit-regressions.test}.ts`, `packages/btc-silent-payments/src/scan/{blindbit,blindbit.audit-regressions.test}.ts`, `packages/chain-evm-extra/src/{cli-lib,cli-lib.audit-regressions.test}.ts`.
 Acceptance: per-PR local verification, independent `pro`/`flash` review, secret scan clean, and full hosted CI green on each PR before merge. Held PRs (`#877`, `#879`, `#881`) remain draft with own claims for coordinator integration.
 
+## apps/web unowned hardening (AUD-P2-09..11, AUD-P3-07..09) — 2026-12-08
+
+Worker: Antigravity independent-audit. Branch: `fix/audit-web-unowned-hardening`.
+Base: `c421830afb2082118ca07a249b7d805ab302dc95`.
+Owned paths: `apps/web/public/ghostpay-embed-v2.js`, `apps/web/scripts/embed-sri.{mjs,d.mts}`,
+`apps/web/src/lib/{useInvoiceDraft,sanitize,walletDisclosure,qrClassify}.ts`,
+`apps/web/src/features/policy/{withdrawalState,guard}.ts`, new isolated test files
+`apps/web/src/{embedSri.audit.test.ts,lib/useInvoiceDraft.audit.test.tsx,lib/webAuditRegressions.test.ts,features/policy/policyAuditRegressions.test.ts}`, and this claim.
+Acceptance: `useInvoiceDraft` guards stale async `resume()` and resets on slot change; `sanitizeDisplayText` handles controls (`\r`), default-ignorables, surrogates, and NFC; `ghostpay-embed-v2.js` guards detached DOM and external overlay removal cleanly; `prepareWalletSignature` rejects duplicate/prototype keys and depth `>=32`; `classifyQrText` rejects `U+00AD`/`U+061C`/`U+180E`/tag block; `withdrawalState`/`guard` compare hex quantities numerically and sort account events; `emitEmbedSri` emits optional `v2` SRI artifact.
