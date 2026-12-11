@@ -48,8 +48,11 @@ async function createPlatformDetector(ctor: BarcodeDetectorCtorLike | undefined)
 }
 
 function firstBoundedText(found: readonly { readonly rawValue: string }[]): string | null {
-  for (const detection of found) {
-    const text = boundedText(detection.rawValue);
+  if (!Array.isArray(found)) return null;
+  for (const detection of found as readonly unknown[]) {
+    if (typeof detection !== 'object' || detection === null) continue;
+    const rawValue = (detection as { readonly rawValue?: unknown }).rawValue;
+    const text = boundedText(typeof rawValue === 'string' ? rawValue : null);
     if (text !== null) return text;
   }
   return null;
@@ -68,6 +71,9 @@ export async function createPlatformReader(ctor: BarcodeDetectorCtorLike | undef
 
 /** Downscaling canvas grabber; the canvas never leaves memory and is not attached to the page. */
 export function createCanvasGrabber(makeCanvas: () => Canvas2dLike, maxDim = 800): FrameGrabber {
+  if (typeof makeCanvas !== 'function' || !Number.isSafeInteger(maxDim) || maxDim <= 0 || maxDim > MAX_IMAGE_DIM) {
+    throw new QrExchangeError('BAD_INPUT');
+  }
   let canvas: Canvas2dLike | null = null;
   return {
     grab(video) {
@@ -164,6 +170,7 @@ export const HEADER_PROBE_BYTES = 256 * 1024;
  * post-decode pixel check); `null` for a recognised format whose header is truncated or declares a zero size.
  */
 export function imageHeaderDimensions(b: Uint8Array): { readonly width: number; readonly height: number } | null | undefined {
+  if (!(b instanceof Uint8Array)) return null;
   const at = (i: number): number => b[i] ?? -1;
   const be16 = (i: number): number => (at(i) << 8) | at(i + 1);
   const le16 = (i: number): number => at(i) | (at(i + 1) << 8);
@@ -194,7 +201,9 @@ export function imageHeaderDimensions(b: Uint8Array): { readonly width: number; 
       const length = be16(i + 2);
       if (length < 2) return null;
       // SOF0..SOF15 except DHT (C4), JPG (C8) and DAC (CC) carry the frame size: P, Y (height), X (width).
-      if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) return dims(be16(i + 7), be16(i + 5), i + 9);
+      if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+        return length < 7 ? null : dims(be16(i + 7), be16(i + 5), i + 9);
+      }
       if (marker === 0xda || marker === 0xd9) return null; // scan data before any frame header
       i += 2 + length;
     }
@@ -237,7 +246,8 @@ function boundedText(text: string | null | undefined): string | null {
 }
 
 /**
- * Reads one QR code from an image file entirely on this device: the platform decodes the file into a bitmap
+ * Reads one QR code from an image file entirely on this device. RGB(A) PNG screenshots can be read directly
+ * from selected file bytes without canvas readback. Otherwise the platform decodes the file into a bitmap
  * (createImageBitmap, no object URL, nothing uploaded), then BarcodeDetector or a downscaled canvas + jsQR reads it.
  * Limits are enforced before decoding (MIME, MAX_IMAGE_BYTES, and MAX_IMAGE_PIXELS from a PNG/GIF/JPEG/WebP header)
  * and after (MAX_IMAGE_PIXELS on the decoded bitmap for every format, downscale to maxDim).
@@ -246,28 +256,62 @@ function boundedText(text: string | null | undefined): string | null {
  * and decoded text are never logged.
  */
 export async function decodeQrImage(source: ImageFileLike, options: DecodeImageOptions = {}): Promise<string | null> {
+  if (typeof options !== 'object' || options === null) throw new QrExchangeError('BAD_INPUT');
+  const maxBytes = options.maxBytes ?? MAX_IMAGE_BYTES;
+  if (!Number.isSafeInteger(maxBytes) || maxBytes <= 0 || maxBytes > MAX_IMAGE_BYTES) {
+    throw new QrExchangeError('BAD_INPUT');
+  }
+  const maxDim = options.maxDim ?? MAX_IMAGE_DIM;
+  if (!Number.isSafeInteger(maxDim) || maxDim <= 0 || maxDim > MAX_IMAGE_DIM) {
+    throw new QrExchangeError('BAD_INPUT');
+  }
   const { signal } = options;
   const type = typeof source === 'object' && source !== null && typeof source.type === 'string' ? source.type.toLowerCase() : '';
   if (!IMAGE_MIME_RE.test(type) || type === 'image/svg+xml') throw new QrExchangeError('BAD_INPUT');
   const size = source.size;
   if (!Number.isSafeInteger(size) || size <= 0) throw new QrExchangeError('BAD_INPUT');
-  if (size > (options.maxBytes ?? MAX_IMAGE_BYTES)) throw new QrExchangeError('TOO_LARGE');
+  if (size > maxBytes) throw new QrExchangeError('TOO_LARGE');
   throwIfAborted(signal);
   const env: DecodeImageEnv = options.env ?? globalThis;
-  if (typeof env.createImageBitmap !== 'function') throw new QrExchangeError('SCAN_FAILED');
+  if (typeof env !== 'object' || env === null) throw new QrExchangeError('SCAN_FAILED');
   // Refuse a declared decompression bomb before the platform decoder allocates it (formats it can read).
   if (typeof source.slice === 'function') {
-    let header: Uint8Array;
+    let header: Uint8Array<ArrayBuffer>;
     try {
       header = new Uint8Array(await source.slice(0, Math.min(size, HEADER_PROBE_BYTES)).arrayBuffer());
     } catch {
       throw new QrExchangeError('SCAN_FAILED');
     }
+    if (header.length > HEADER_PROBE_BYTES) throw new QrExchangeError('SCAN_FAILED');
     throwIfAborted(signal);
     const declared = imageHeaderDimensions(header);
     if (declared === null) throw new QrExchangeError('SCAN_FAILED');
     if (declared !== undefined && declared.width * declared.height > MAX_IMAGE_PIXELS) throw new QrExchangeError('TOO_LARGE');
+    if (type === 'image/png' && declared && header[24] === 8 && (header[25] === 2 || header[25] === 6) &&
+        header[28] === 0 && env.BarcodeDetector === undefined) {
+      const { width, height } = declared;
+      const scale = Math.min(1, maxDim / Math.max(width, height));
+      try {
+        const bytes = header.length === size ? header : new Uint8Array(await source.slice(0, size).arrayBuffer());
+        throwIfAborted(signal);
+        if (bytes.length === size) {
+          const { screenshotPngFrame } = await import('./pngFrame.js');
+          const frame = await screenshotPngFrame(bytes, width, height,
+            Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)), signal);
+          throwIfAborted(signal);
+          if (frame) {
+            const decoder = options.decoder ?? await loadJsQrDecoder();
+            throwIfAborted(signal);
+            return boundedText(decoder.decode(frame));
+          }
+        }
+      } catch {
+        throwIfAborted(signal);
+        throw new QrExchangeError('SCAN_FAILED');
+      }
+    }
   }
+  if (typeof env.createImageBitmap !== 'function') throw new QrExchangeError('SCAN_FAILED');
   let bitmap: ImageBitmapLike;
   try {
     bitmap = await env.createImageBitmap(source as never);
@@ -278,22 +322,26 @@ export async function decodeQrImage(source: ImageFileLike, options: DecodeImageO
   try {
     throwIfAborted(signal);
     const { width, height } = bitmap;
-    if (!(width > 0 && height > 0)) throw new QrExchangeError('SCAN_FAILED');
+    if (!Number.isFinite(width) || !Number.isFinite(height) || !(width > 0 && height > 0)) {
+      throw new QrExchangeError('SCAN_FAILED');
+    }
     if (width * height > MAX_IMAGE_PIXELS) throw new QrExchangeError('TOO_LARGE');
     const detector = await createPlatformDetector(env.BarcodeDetector);
     if (detector !== null) {
       let found: readonly { readonly rawValue: string }[] = [];
       try {
-        found = await detector.detect(bitmap);
+        const raw = await detector.detect(bitmap);
+        found = Array.isArray(raw) ? raw : [];
       } catch {
         /* fall back to jsQR below */
       }
       throwIfAborted(signal);
-      if (found.length > 0) return firstBoundedText(found);
+      const nativeText = firstBoundedText(found);
+      if (found.length > 0) return nativeText;
     }
     const doc = env.document;
     if (doc === undefined) throw new QrExchangeError('SCAN_FAILED');
-    const scale = Math.min(1, (options.maxDim ?? MAX_IMAGE_DIM) / Math.max(width, height));
+    const scale = Math.min(1, maxDim / Math.max(width, height));
     const w = Math.max(1, Math.round(width * scale));
     const h = Math.max(1, Math.round(height * scale));
     canvas = doc.createElement('canvas') as Canvas2dLike;
@@ -305,7 +353,11 @@ export async function decodeQrImage(source: ImageFileLike, options: DecodeImageO
     const frame = ctx.getImageData(0, 0, w, h);
     const decoder = options.decoder ?? (await loadJsQrDecoder());
     throwIfAborted(signal);
-    return boundedText(decoder.decode(frame));
+    try {
+      return boundedText(decoder.decode(frame));
+    } catch {
+      throw new QrExchangeError('SCAN_FAILED');
+    }
   } finally {
     if (canvas !== null) {
       canvas.width = 0;

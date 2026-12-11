@@ -1,0 +1,339 @@
+{
+  "date": "2026-12-09",
+  "seedNote": "fixed seed 12092026 for every property",
+  "totalExecutedCases": 12000016,
+  "properties": [
+    {
+      "property": "audit.concurrency.cap-race",
+      "file": "packages/confidential-amounts/src/future/p13/stress.audit-cap-race.test.ts",
+      "class": "stateful-or-crypto",
+      "runs": 2,
+      "skips": 0,
+      "seed": 12092026,
+      "wallMs": 55,
+      "target": 100000,
+      "result": "FAIL (counterexample, see findings)"
+    },
+    {
+      "property": "audit.concurrency.claims-race",
+      "file": "packages/confidential-amounts/src/future/p13/stress.audit-concurrency.test.ts",
+      "class": "stateful-or-crypto",
+      "runs": 100000,
+      "skips": 0,
+      "seed": 12092026,
+      "wallMs": 1071620,
+      "target": 100000,
+      "result": "pass"
+    },
+    {
+      "property": "audit.concurrency.create-same-id",
+      "file": "packages/confidential-amounts/src/future/p13/stress.audit-concurrency.test.ts",
+      "class": "stateful-or-crypto",
+      "runs": 100000,
+      "skips": 0,
+      "seed": 12092026,
+      "wallMs": 305318,
+      "target": 100000,
+      "result": "pass"
+    },
+    {
+      "property": "audit.concurrency.faults",
+      "file": "packages/confidential-amounts/src/future/p13/stress.audit-concurrency.test.ts",
+      "class": "stateful-or-crypto",
+      "runs": 100000,
+      "skips": 0,
+      "seed": 12092026,
+      "wallMs": 1069337,
+      "target": 100000,
+      "result": "pass"
+    },
+    {
+      "property": "audit.concurrency.salt-removal-race",
+      "file": "packages/confidential-amounts/src/future/p13/stress.audit-concurrency.test.ts",
+      "class": "stateful-or-crypto",
+      "runs": 14,
+      "skips": 0,
+      "seed": 12092026,
+      "wallMs": 145,
+      "target": 100000,
+      "result": "FAIL (counterexample, see findings)"
+    },
+    {
+      "property": "audit.concurrency.single-store-burst",
+      "file": "packages/confidential-amounts/src/future/p13/stress.audit-concurrency.test.ts",
+      "class": "stateful-or-crypto",
+      "runs": 100000,
+      "skips": 0,
+      "seed": 12092026,
+      "wallMs": 1206569,
+      "target": 100000,
+      "result": "pass"
+    },
+    {
+      "property": "audit.parsers.decryption-proof.random",
+      "file": "packages/confidential-amounts/src/fuzz.audit-parsers.test.ts",
+      "class": "cheap-pure",
+      "runs": 1000000,
+      "skips": 0,
+      "seed": 12092026,
+      "wallMs": 15038,
+      "target": 1000000,
+      "result": "pass"
+    },
+    {
+      "property": "audit.parsers.decryption-proof.structured",
+      "file": "packages/confidential-amounts/src/fuzz.audit-parsers.test.ts",
+      "class": "cheap-pure",
+      "runs": 1000000,
+      "skips": 0,
+      "seed": 12092026,
+      "wallMs": 49883,
+      "target": 1000000,
+      "result": "pass"
+    },
+    {
+      "property": "audit.parsers.handle",
+      "file": "packages/confidential-amounts/src/fuzz.audit-parsers.test.ts",
+      "class": "cheap-pure",
+      "runs": 1000000,
+      "skips": 0,
+      "seed": 12092026,
+      "wallMs": 19351,
+      "target": 1000000,
+      "result": "pass"
+    },
+    {
+      "property": "audit.parsers.input-evidence.random",
+      "file": "packages/confidential-amounts/src/fuzz.audit-parsers.test.ts",
+      "class": "cheap-pure",
+      "runs": 1000000,
+      "skips": 0,
+      "seed": 12092026,
+      "wallMs": 20694,
+      "target": 1000000,
+      "result": "pass"
+    },
+    {
+      "property": "audit.parsers.input-evidence.structured",
+      "file": "packages/confidential-amounts/src/fuzz.audit-parsers.test.ts",
+      "class": "cheap-pure",
+      "runs": 1000000,
+      "skips": 0,
+      "seed": 12092026,
+      "wallMs": 40978,
+      "target": 1000000,
+      "result": "pass"
+    },
+    {
+      "property": "audit.parsers.parse-address",
+      "file": "packages/confidential-amounts/src/fuzz.audit-parsers.test.ts",
+      "class": "cheap-pure",
+      "runs": 1000000,
+      "skips": 0,
+      "seed": 12092026,
+      "wallMs": 60030,
+      "target": 1000000,
+      "result": "pass"
+    },
+    {
+      "property": "audit.parsers.proof-bytes",
+      "file": "packages/confidential-amounts/src/fuzz.audit-parsers.test.ts",
+      "class": "cheap-pure",
+      "runs": 1000000,
+      "skips": 0,
+      "seed": 12092026,
+      "wallMs": 150753,
+      "target": 1000000,
+      "result": "pass"
+    },
+    {
+      "property": "audit.parsers.uint64",
+      "file": "packages/confidential-amounts/src/fuzz.audit-parsers.test.ts",
+      "class": "cheap-pure",
+      "runs": 1000000,
+      "skips": 0,
+      "seed": 12092026,
+      "wallMs": 9289,
+      "target": 1000000,
+      "result": "pass"
+    },
+    {
+      "property": "audit.records.backup-import-malformed",
+      "file": "packages/confidential-amounts/src/future/p13/fuzz.audit-records.test.ts",
+      "class": "stateful-or-crypto",
+      "runs": 100000,
+      "skips": 0,
+      "seed": 12092026,
+      "wallMs": 50057,
+      "target": 100000,
+      "result": "pass"
+    },
+    {
+      "property": "audit.records.decode-mutation",
+      "file": "packages/confidential-amounts/src/future/p13/fuzz.audit-records.test.ts",
+      "class": "cheap-pure",
+      "runs": 1000000,
+      "skips": 0,
+      "seed": 12092026,
+      "wallMs": 128639,
+      "target": 1000000,
+      "result": "pass"
+    },
+    {
+      "property": "audit.records.decode-random",
+      "file": "packages/confidential-amounts/src/future/p13/fuzz.audit-records.test.ts",
+      "class": "cheap-pure",
+      "runs": 1000000,
+      "skips": 0,
+      "seed": 12092026,
+      "wallMs": 25304,
+      "target": 1000000,
+      "result": "pass"
+    },
+    {
+      "property": "audit.store.model-commands",
+      "file": "packages/confidential-amounts/src/future/p13/fuzz.audit-store-model.test.ts",
+      "class": "stateful-or-crypto",
+      "runs": 100000,
+      "skips": 0,
+      "seed": 12092026,
+      "wallMs": 2218381,
+      "target": 100000,
+      "result": "pass"
+    },
+    {
+      "property": "audit.terms.malleability",
+      "file": "packages/confidential-amounts/src/future/p13/fuzz.audit-terms.test.ts",
+      "class": "stateful-or-crypto",
+      "runs": 100000,
+      "skips": 0,
+      "seed": 12092026,
+      "wallMs": 115453,
+      "target": 100000,
+      "result": "pass"
+    },
+    {
+      "property": "audit.terms.parse-text-mutation",
+      "file": "packages/confidential-amounts/src/future/p13/fuzz.audit-terms.test.ts",
+      "class": "stateful-or-crypto",
+      "runs": 100000,
+      "skips": 0,
+      "seed": 12092026,
+      "wallMs": 64579,
+      "target": 100000,
+      "result": "pass"
+    },
+    {
+      "property": "audit.terms.payload-validation",
+      "file": "packages/confidential-amounts/src/future/p13/fuzz.audit-terms.test.ts",
+      "class": "stateful-or-crypto",
+      "runs": 100000,
+      "skips": 0,
+      "seed": 12092026,
+      "wallMs": 49863,
+      "target": 100000,
+      "result": "pass"
+    },
+    {
+      "property": "audit.terms.settlement-mode-table",
+      "file": "packages/confidential-amounts/src/future/p13/fuzz.audit-terms.test.ts",
+      "class": "cheap-pure",
+      "runs": 1000000,
+      "skips": 0,
+      "seed": 12092026,
+      "wallMs": 17170,
+      "target": 1000000,
+      "result": "pass"
+    },
+    {
+      "property": "audit.terms.sign-verify-differential",
+      "file": "packages/confidential-amounts/src/future/p13/fuzz.audit-terms.test.ts",
+      "class": "stateful-or-crypto",
+      "runs": 100000,
+      "skips": 0,
+      "seed": 12092026,
+      "wallMs": 819760,
+      "target": 100000,
+      "result": "pass"
+    }
+  ],
+  "measurements": [
+    {
+      "kind": "note",
+      "name": "audit.parsers.huge-inputs-ms",
+      "file": "src/fuzz.audit-parsers.test.ts",
+      "proofBytes.huge": 0.08,
+      "decryption.huge": 0.03,
+      "input.huge": 0.06,
+      "handle.huge": 10.75,
+      "proofBytes.odd": 0.03,
+      "decryption.odd": 0.02,
+      "input.odd": 0.04,
+      "handle.odd": 16.54,
+      "proofBytes.bad": 0.03,
+      "decryption.bad": 0.03,
+      "input.bad": 0.03,
+      "handle.bad": 12.1,
+      "decryption.max-signers": 4.92,
+      "decryption.33-signers": 0.76,
+      "proofBytes.cap": 0.29
+    },
+    {
+      "kind": "note",
+      "name": "audit.concurrency.single-store-burst.false-rollbacks",
+      "file": "src/future/p13/stress.audit-concurrency.test.ts",
+      "burstRollbacks": 1151
+    },
+    {
+      "kind": "note",
+      "name": "audit.concurrency.claims-race.false-rollbacks",
+      "file": "src/future/p13/stress.audit-concurrency.test.ts",
+      "falseRollbacks": 598,
+      "wins": 116671,
+      "conflicts": 79770
+    },
+    {
+      "kind": "note",
+      "name": "audit.resources.store-10k",
+      "file": "src/future/p13/stress.audit-resources.test.ts",
+      "createMs": 22705,
+      "createBucketsMs": [
+        829,
+        1287,
+        1501,
+        1713,
+        2072,
+        2417,
+        2645,
+        3045,
+        3453,
+        3743
+      ],
+      "lastToFirstBucketRatio": 4.52,
+      "listMs": 2069,
+      "exportMs": 885,
+      "importMs": 2902,
+      "reconcileMs": 3827,
+      "claim200Ms": 455,
+      "storedMiB": 11.2,
+      "heapBeforeMiB": 22.4,
+      "heapAfterMiB": 499.7
+    },
+    {
+      "kind": "note",
+      "name": "audit.resources.hostile-values",
+      "file": "src/future/p13/stress.audit-resources.test.ts",
+      "listMs": 12,
+      "exportMs": 891
+    },
+    {
+      "kind": "note",
+      "name": "audit.resources.backup-page",
+      "file": "src/future/p13/stress.audit-resources.test.ts",
+      "importMs": 277,
+      "hostileMs": 3,
+      "hostileHeapDeltaMiB": 0.3,
+      "b64": 4
+    }
+  ]
+}

@@ -28,3 +28,22 @@ test('empty or unset overrides fall back to the Playwright default', () => {
   assert.deepEqual(chromiumLaunchOptions({}, has()), {});
   assert.deepEqual(chromiumLaunchOptions({ P13_CHROMIUM: '', GHOSTPAY_CHROMIUM: '' }, has('')), {});
 });
+
+test('resolveBrowserLaunch rejects directory paths and refuses Chromium binary under P13_TOR_BROWSER', async (t) => {
+  const { resolveBrowserLaunch } = await import('./browser-path.mjs');
+  const { mkdtempSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const dir = mkdtempSync(join(tmpdir(), 'p13-bpath-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+
+  const torDir = resolveBrowserLaunch('tor-browser', { P13_TOR_BROWSER: dir });
+  assert.equal(torDir.available, false);
+
+  const torFakeChrome = resolveBrowserLaunch(
+    'tor-browser',
+    { P13_TOR_BROWSER: '/usr/bin/google-chrome' },
+    { exists: () => true, isExecutableFile: () => true },
+  );
+  assert.equal(torFakeChrome.available, false);
+});

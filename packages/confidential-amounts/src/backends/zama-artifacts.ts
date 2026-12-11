@@ -77,7 +77,7 @@ export const CT1_FHE_KEY_PINS: Readonly<Record<number, FheKeyPin>> = Object.free
   11155111: Object.freeze({
     chainId: 11155111,
     relayerUrl: 'https://relayer.testnet.zama.org',
-    origins: [],
+    origins: Object.freeze([]),
     publicKey: null,
     crs: null,
     tfhe: '1.5.3',
@@ -319,7 +319,7 @@ export function assertSdkHandle(
   o: { chainId: number; kind: SdkHandleKind; code?: 'RESPONSE_INVALID' | 'INVALID_INPUT' },
 ): asserts handle is Hex {
   const code = o.code ?? 'RESPONSE_INVALID';
-  if (typeof handle !== 'string' || !/^0x[0-9a-fA-F]{64}$/.test(handle)) {
+  if (typeof handle !== 'string' || handle.length !== 66 || !/^0x[0-9a-fA-F]{64}$/.test(handle)) {
     throw new CtError(code, 'SDK returned a malformed handle');
   }
   const b = (i: number): number => parseInt(handle.slice(2 + i * 2, 4 + i * 2), 16);

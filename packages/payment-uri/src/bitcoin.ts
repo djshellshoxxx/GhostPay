@@ -7,8 +7,21 @@ import { checkText, hasMixedScript, MAX_LABEL_BYTES, MAX_MESSAGE_BYTES } from '.
 
 const MAX_SATS = 2_100_000_000_000_000n;
 const KNOWN = new Set(['amount', 'label', 'message', 'sp', 'lightning']);
-const BOLT11 = /^ln(bc|tb|bcrt)[0-9]*[a-z0-9]{50,1500}$/;
+const BOLT11 = /^ln(bcrt|bc|tb)(?:([1-9][0-9]*)([munp])?)?1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{50,1500}$/;
 const ORDER: readonly BtcNetwork[] = ['main', 'test', 'regtest'];
+
+function bolt11Sats(digits: string | undefined, mult: string | undefined): bigint | null | undefined {
+  if (digits === undefined) return undefined;
+  if (digits.length > 20) return fail('INVALID_AMOUNT');
+  const n = BigInt(digits);
+  if (mult === undefined) return n * 100_000_000n;
+  if (mult === 'm') return n * 100_000n;
+  if (mult === 'u') return n * 100n;
+  if (mult === 'n') return n % 10n === 0n ? n / 10n : null;
+  if (mult === 'p') return n % 10_000n === 0n ? n / 10_000n : null;
+  /* c8 ignore next */
+  return fail('INVALID_AMOUNT');
+}
 
 /** Parsed BIP-21 / BIP-321 request (with BIP-352 `sp`). */
 export interface BitcoinRequest {
@@ -44,6 +57,9 @@ export interface BitcoinParseOptions {
  * most 8 places, > 0 and <= 21,000,000 BTC. All instructions present must be compatible with one network.
  */
 export function parseBitcoinUri(uri: string, opts: BitcoinParseOptions = {}): BitcoinRequest {
+  if (typeof opts !== 'object' || opts === null) return fail('INVALID_INPUT');
+  const expectedNetwork = opts.expectedNetwork;
+  if (expectedNetwork !== undefined && !ORDER.includes(expectedNetwork)) return fail('INVALID_INPUT');
   const { scheme, rest, query } = splitUri(uri);
   if (scheme !== 'bitcoin') return fail('INVALID_SCHEME');
   const params = query === undefined ? [] : parseQuery(query, { foldKeys: true });
@@ -75,20 +91,29 @@ export function parseBitcoinUri(uri: string, opts: BitcoinParseOptions = {}): Bi
     silentPayment = recipientInfo('silent-payment', s.address);
     allowed.push(s.network === 'main' ? ['main'] : ['test', 'regtest']);
   }
-  const ln = vals.get('lightning')?.toLowerCase();
-  if (ln !== undefined) {
-    if (!BOLT11.test(ln)) return fail('INVALID_ADDRESS');
-    allowed.push(ln.startsWith('lnbcrt') ? ['regtest'] : ln.startsWith('lnbc') ? ['main'] : ['test']);
+  const rawLn = vals.get('lightning');
+  let ln: string | undefined;
+  let lnSats: bigint | null | undefined;
+  if (rawLn !== undefined) {
+    const lowerLn = rawLn.toLowerCase();
+    if (rawLn !== lowerLn && rawLn !== rawLn.toUpperCase()) return fail('INVALID_ADDRESS');
+    const m = BOLT11.exec(lowerLn);
+    if (!m) return fail('INVALID_ADDRESS');
+    ln = lowerLn;
+    lnSats = bolt11Sats(m[2], m[3]);
+    if (lnSats !== undefined && lnSats !== null && lnSats > MAX_SATS) return fail('AMOUNT_OVERFLOW');
+    const netPrefix = m[1];
+    allowed.push(netPrefix === 'bcrt' ? ['regtest'] : netPrefix === 'bc' ? ['main'] : ['test']);
   }
   if (allowed.length === 0) return fail('INVALID_QUERY');
   const common = ORDER.filter((n) => allowed.every((a) => a.includes(n)));
   if (common.length === 0) return fail('NETWORK_MISMATCH');
-  const expectedNetwork = opts.expectedNetwork;
   if (expectedNetwork !== undefined && !common.includes(expectedNetwork))
     return fail('NETWORK_MISMATCH');
   const network = expectedNetwork ?? common[0]!;
   const am = vals.get('amount');
   const amountSats = am === undefined ? undefined : toAtomic(parseDecimal(am, 8, MAX_SATS), 8);
+  if (amountSats !== undefined && lnSats !== undefined && lnSats !== amountSats) return fail('INVALID_AMOUNT');
   const label = vals.has('label') ? checkText(vals.get('label'), MAX_LABEL_BYTES) : undefined;
   const message = vals.has('message') ? checkText(vals.get('message'), MAX_MESSAGE_BYTES) : undefined;
   return {
@@ -118,27 +143,32 @@ export interface BuildBitcoinParams {
  * is required; they must be on compatible networks. Output re-parses to the same values.
  */
 export function buildBitcoinUri(p: BuildBitcoinParams): string {
-  if (p.address === undefined && p.silentPayment === undefined) return fail('INVALID_ADDRESS');
+  if (typeof p !== 'object' || p === null) return fail('INVALID_INPUT');
+  const rawAddress = p.address;
+  const rawSp = p.silentPayment;
+  const amountSats = p.amountSats;
+  const rawLabel = p.label;
+  const rawMessage = p.message;
+  if (rawAddress === undefined && rawSp === undefined) return fail('INVALID_ADDRESS');
   let head = '';
   let net: BtcNetwork | undefined;
-  if (p.address !== undefined) {
-    const a = parseBtcAddress(p.address);
+  if (rawAddress !== undefined) {
+    const a = parseBtcAddress(rawAddress);
     head = a.address;
     net = a.network;
   }
   const pairs: [string, string][] = [];
-  if (p.silentPayment !== undefined) {
-    const s = parseSilentPaymentAddress(p.silentPayment);
+  if (rawSp !== undefined) {
+    const s = parseSilentPaymentAddress(rawSp);
     if (net !== undefined && (net === 'main') !== (s.network === 'main')) return fail('NETWORK_MISMATCH');
     pairs.push(['sp', s.address]);
   }
-  const amountSats = p.amountSats;
   if (amountSats !== undefined) {
     if (typeof amountSats !== 'bigint' || amountSats <= 0n || amountSats > MAX_SATS)
       return fail('INVALID_AMOUNT');
     pairs.push(['amount', formatAtomic(amountSats, 8)]);
   }
-  if (p.label !== undefined) pairs.push(['label', checkText(p.label, MAX_LABEL_BYTES)]);
-  if (p.message !== undefined) pairs.push(['message', checkText(p.message, MAX_MESSAGE_BYTES)]);
+  if (rawLabel !== undefined) pairs.push(['label', checkText(rawLabel, MAX_LABEL_BYTES)]);
+  if (rawMessage !== undefined) pairs.push(['message', checkText(rawMessage, MAX_MESSAGE_BYTES)]);
   return boundBuiltUri(`bitcoin:${head}${pairs.length === 0 ? '' : `?${buildQuery(pairs)}`}`);
 }

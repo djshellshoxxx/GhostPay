@@ -12,11 +12,13 @@ export const D1: Address = getAddress('0x222222222222222222222222222222222222222
 export const D2: Address = getAddress('0x3333333333333333333333333333333333333333');
 export const NPK: Hex = `0x${'00'.repeat(31)}07`;
 
+export const TEST_ARTIFACT_DIGESTS = { 'railgun-prover.zkey': 'a'.repeat(64) } as const;
+
 export function manifestFor(over: Record<string, unknown> = {}): PoolManifest {
   return parseManifest({
     schema: 1,
     retrieved: '2026-10-21',
-    entries: [{ route: 'railgun', chainId: 31337, status: 'verified', contracts: { proxy: PROXY }, codeHashes: { proxy: keccak256(PROXY_CODE) }, sources: ['test'], ...over }],
+    entries: [{ route: 'railgun', chainId: 31337, status: 'verified', contracts: { proxy: PROXY }, codeHashes: { proxy: keccak256(PROXY_CODE) }, artifactSha256: TEST_ARTIFACT_DIGESTS, sources: ['test'], ...over }],
   });
 }
 
@@ -55,6 +57,7 @@ export class FakeWallet implements RailgunWalletPort {
   public broadcasts: PopulatedTx[] = [];
   public scanned: ScannedShield[] = [];
   public scanError: Error | undefined;
+  public shieldCalls: Parameters<RailgunWalletPort['populateShield']>[0][] = [];
   public unshieldCalls: Parameters<RailgunWalletPort['populateUnshield']>[0][] = [];
   public signatures: Hex[] = [];
   public keys: Hex[] = [];
@@ -74,6 +77,7 @@ export class FakeWallet implements RailgunWalletPort {
     return Promise.resolve({ walletId: this.walletId, railgunAddress: '0zk-test-address' });
   }
   public populateShield(a: Parameters<RailgunWalletPort['populateShield']>[0]): Promise<PopulatedTx> {
+    this.shieldCalls.push(a);
     return Promise.resolve({ to: this.shieldTo, value: this.shieldValue, data: this.shieldData?.(a.token, a.amount) ?? shieldCalldata(a.token, a.amount) });
   }
   public owns = true;
@@ -130,6 +134,7 @@ export function rig(over: { manifest?: PoolManifest; fees?: { shield: bigint; un
     },
   };
   const wallet = new FakeWallet();
+  wallet.digests = { ...TEST_ARTIFACT_DIGESTS };
   const clock = { now: 1_700_000_000_000 };
   const transport: ExitTransport = { fetch: (() => Promise.reject(new Error('Railgun adapter must not use fetch'))), now: () => clock.now };
   const req = makeRequest({ chainId: 31337, asset: TOKEN, amount: 1_000_000n, rootSeed: makeSeed(4), destination: D1 });

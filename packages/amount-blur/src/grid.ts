@@ -1,5 +1,5 @@
 import { MAX_ROUTER_GROSS } from '@ghostpay/chain-adapters';
-import { assertTestnetChain, fail, requireInt } from './errors.js';
+import { assertTestnetChain, fail, guardRead, readProp, requireInt, requireObject } from './errors.js';
 
 /** Ascending list of positive step sizes in token base units. */
 export interface Grid {
@@ -26,8 +26,13 @@ const MANTISSAS = [1n, 2n, 5n] as const;
  */
 export function denominationSet(decimals: number, opts?: { readonly minExp?: number; readonly maxExp?: number }): Grid {
   requireInt(decimals, 0, 36, 'decimals');
-  const minExp = opts?.minExp === undefined ? Math.max(0, decimals - 2) : requireInt(opts.minExp, 0, 80, 'minExp');
-  const maxExp = opts?.maxExp === undefined ? decimals + 4 : requireInt(opts.maxExp, 0, 80, 'maxExp');
+  const [rawMinExp, rawMaxExp] = guardRead(() => {
+    if (opts === undefined) return [undefined, undefined] as const;
+    const obj = requireObject(opts, 'opts');
+    return [readProp(obj, 'minExp'), readProp(obj, 'maxExp')] as const;
+  });
+  const minExp = rawMinExp === undefined ? Math.max(0, decimals - 2) : requireInt(rawMinExp, 0, 80, 'minExp');
+  const maxExp = rawMaxExp === undefined ? decimals + 4 : requireInt(rawMaxExp, 0, 80, 'maxExp');
   if (maxExp < minExp) fail('INVALID_INPUT', 'maxExp below minExp');
   const steps: bigint[] = [];
   for (let e = minExp; e <= maxExp; e += 1) {
@@ -47,14 +52,32 @@ export function gridFor(decimals: number): Grid {
   return denominationSet(decimals);
 }
 
-function assertGrid(grid: Grid): void {
-  const s = grid.stepsBase;
+function snapshotGrid(grid: Grid): readonly bigint[] {
+  const s = guardRead(() => {
+    const obj = requireObject(grid, 'grid');
+    const raw = readProp(obj, 'stepsBase');
+    if (!Array.isArray(raw)) fail('INVALID_INPUT', 'grid stepsBase must be an array');
+    // Copy by index into a plain array: slice() would let a subclass's Symbol.species choose the result.
+    const listed: readonly unknown[] = raw;
+    const n = listed.length;
+    const copy: unknown[] = [];
+    for (let i = 0; i < n; i += 1) {
+      if (!Object.hasOwn(listed, i)) fail('INVALID_INPUT', 'grid must be ascending and positive');
+      copy.push(listed[i]);
+    }
+    return copy;
+  });
   if (s.length === 0) fail('INVALID_INPUT', 'grid empty');
+  const out: bigint[] = [];
   let prev = 0n;
-  for (const v of s) {
+  for (let i = 0; i < s.length; i += 1) {
+    if (!Object.hasOwn(s, i)) fail('INVALID_INPUT', 'grid must be ascending and positive');
+    const v = s[i];
     if (typeof v !== 'bigint' || v <= prev) fail('INVALID_INPUT', 'grid must be ascending and positive');
     prev = v;
+    out.push(v);
   }
+  return out;
 }
 
 /**
@@ -76,10 +99,10 @@ export function snapUp(gross: bigint, grid: Grid, maxBps: number, chainId: numbe
   assertTestnetChain(chainId);
   if (typeof gross !== 'bigint' || gross < 1n || gross > MAX_ROUTER_GROSS) fail('INVALID_INPUT', 'gross out of range');
   requireInt(maxBps, 0, 500, 'maxBps');
-  assertGrid(grid);
+  const steps = snapshotGrid(grid);
   const cap = (gross * BigInt(maxBps)) / 10_000n;
-  for (let i = grid.stepsBase.length - 1; i >= 0; i -= 1) {
-    const s = grid.stepsBase[i] as bigint;
+  for (let i = steps.length - 1; i >= 0; i -= 1) {
+    const s = steps[i] as bigint;
     const v = ((gross + s - 1n) / s) * s;
     if (v - gross <= cap && v <= MAX_ROUTER_GROSS) return { value: v, rounded: v !== gross };
   }

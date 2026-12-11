@@ -241,6 +241,35 @@ Spec: `docs/future/modules/P13-confidential-amounts/SPEC.md`; record: `.../IMPLE
   `reverted`): a verdict about the old chain view stayed on a pending record. Leaving `verified` or `reverted` now
   keeps only the recorded `txHash` unless the patch supplies evidence. Regression failed before the fix. Summaries
   never carried evidence and `interpretEvidence` was not affected; no pin, rule or threshold was changed.
+- **P13-32 P13-TFHE-QA qualification infrastructure, evidence reconciliation, and runner hardening (2026-12-08).**
+  Without modifying `src/**`, contracts, or apps, the TFHE local qualification runner under `qualification/tfhe-*.mjs` was
+  hardened to schema `ghostpay.p13.tfhe-local-qualification/v2` with SHA-256 receipt integrity, commit/lockfile/WASM
+  provenance binding, atomic round checkpointing, lock-guarded resumability, sanitized diagnostics, deterministic PRNG IDs,
+  Chromium/Firefox/WebKit real-WASM execution, Tor Browser explicit unqualified status, and an offline CI workflow
+  (`.github/workflows/p13-tfhe-qualification.yml`). Five confirmed in-scope defects were reproduced and fixed by TDD:
+  (1) `tfhe-reconcile.mjs` failed in shallow CI git checkouts (`git log` ambiguity); fixed by checking
+  `git rev-parse --is-shallow-repository` and degrading commit-log provenance cleanly to `null` instead of fabricating SHAs.
+  (2) Fuzzing (`tfhe-fuzz-padded-proof-finding-20261208.json`, seed `20261208a1b2c3d4e5f60718293a4b5c`, iterations 85–89)
+  exposed upstream `@fhevm/sdk`/`tfhe` v1.5.3 `ProvenCompactCiphertextList.safe_deserialize` silently ignoring trailing bytes
+  (`proof || pad`, 1–4,096 B). Fixed in qualification verification via canonical `deserializeStrictProvenList` (requiring
+  round-trip `safe_serialize` length/byte equality) and added `paddedProof` as an eighth mandatory negative check; upstream
+  non-canonical acceptance is reported to P13 production owners in `docs/handoffs/P13_TFHE_QA_20261208.md`.
+  (3) Concurrent worker threads and HTTP server keep-alive sockets prevented natural Node process exit in `tfhe-runner.mjs` /
+  `tfhe-browser.mjs`; fixed via explicit `parentPort.close()`, `worker.terminate()` on batch settle, and
+  `server.closeIdleConnections()`/`closeAllConnections()`.
+  (4) Sequential synchronous WASM execution starved `SIGTERM`/`SIGINT` delivery (`exit 0` instead of `143`/`130` under fault
+  injection); fixed with macrotask signal yields before/between round stages and in negative checks.
+  (5) Budget stops (`--duration-seconds`) via `postMessage({ type: 'stop' })` alone did not interrupt synchronous multi-round
+  worker loops; fixed by propagating an atomic `SharedArrayBuffer` `stopFlag` into `tfhe-worker.mjs` alongside 15 ms inter-stage
+  event-loop yields. An independent AI-assisted source audit on commit `1ed9a726` identified seven further hardening items
+  (requiring `paddedProof` in `REQUIRED_NEGATIVE_CHECKS_V2`, adding an exclusive `.recover` guard to close stale-lock TOCTOU
+  races, rejecting vacuous zero/empty counts in fuzz/stress CLIs, pinning `@fhevm/sdk` integrity and rejecting conflicting
+  `--require-clean`/`--allow-dirty`, latching `maxRssMB` stops, rethrowing `TypeError` in `refusedWithDiagnostic` + logging
+  validation failures, and rejecting proxies/non-enumerable keys/oversized checkpoints/non-executable browser binaries), and PR `#888`
+  Graphify P2 review fixes closed the remaining interrupt-recovery resume kind/count validation, concurrent fuzz/stress writer locking,
+  and incomplete-run stale report cleanup gaps, all resolved with Red-Green tests (`83/83` Node qualification tests). All 2026-12-08 runs
+  used disposable keys and 64-bit local CRS only; Tor Browser remains unqualified, 2-hour uninterrupted soak remains `partial`, and P13
+  settlement stays disabled (`P13_SETTLEMENT_DISABLED`).
 - **Port onto main, 2026-12-09.** Items P13-33 to P13-49 re-apply the fixes of the earlier phase C-F branch (ref
   `backup/p13-phaseF-20261203`, last commit `5cba3062`; that branch's numbers P13-15 to P13-33 are different items from
   main's P13-15 to P13-31 and are not used here) on top of main's verified-key, fence and relayer-pin design. P13-32 is
@@ -379,7 +408,8 @@ Spec: `docs/future/modules/P13-confidential-amounts/SPEC.md`; record: `.../IMPLE
   adopted by a fresh store, which then cannot see claims made under the original salt; a store that already holds a salt
   refuses it.
 - **P13-51 Mutation testing.** `scripts/mutate-security.mjs` runs only against a separate disposable git worktree and
-  refuses any file inside the checkout holding the script. One exact single-match mutant at a time, restored on exit,
+  refuses any file inside the checkout holding the script, and any file inside a git main working tree whichever copy
+  of the script runs (audit SB-03; linked worktrees and plain non-git copies stay allowed). One exact single-match mutant at a time, restored on exit,
   signal or crash; a mutant is killed only by a failed test, and collection failures, timeouts and invalid anchors fail
   the run. Every survivor must be declared equivalent with a written argument. Fixed refusal messages are part of the
   contract and are pinned by killer tests in `security.mutants.test.ts`. Final run: 291 mutants, 283 killed, 8 declared
@@ -387,4 +417,54 @@ Spec: `docs/future/modules/P13-confidential-amounts/SPEC.md`; record: `.../IMPLE
 - **P13-52 Browser storage checks.** The browser qualification asserts the exact IndexedDB key classes (record keys,
   settlement-claim keys and the sealed claim salt only), that the key store holds only the record key, and that the paid
   transaction hash appears in no stored key or value in either letter case. `P13_BROWSER_STRESS` must be a positive
-  decimal integer or the run is refused before any build. Residual: the leak check has no planted-leak negative control.
+  decimal integer from 1 to 10,000 (the store record cap) or the run is refused before any build; the stress phase
+  exports and restores every backup page (audit QA-02). Residuals: the leak check has no committed planted-leak negative
+  control, and it looks for the hash as hex text only (not raw bytes, base64 or UTF-16; audit QA-03, no leak found).
+- **P13-53 Dormant settlement verification library (GP-P13-CV).** `src/future/p13/settlement/` is not exported and no
+  app imports it. It implements `docs/future/modules/P13-confidential-amounts/SETTLEMENT-VERIFICATION.md`: fee terms,
+  the payer statement and seller expectation, an input-proof parser and attestation check, payer and seller evidence
+  verifiers and a sealed local registry. Differences from the entries above: (a) P13-33: the module has its own
+  input-proof parser with the same 1..32 signer bound, `v`/`r`/`s` rules, duplicate refusal and `extraData` exactly
+  `0x00`, and it also checks signatures against pinned signers when the pins carry a signer set; (b) P13-37/P13-38:
+  settlement pins are a second reviewed input for what the manifest lacks (router, token, announcer, fee recipient,
+  signer set, threshold), and the pin values the manifest has (gateway chain id, input-verification contract,
+  coprocessor, ACL, and a GhostPay router or tokens once pinned) must equal it, so a later change to those manifest
+  values makes statements locked under the old pins fail verification with `P13_MANIFEST_MISMATCH` (manual review);
+  (c) P13-45: the registry keeps its own `(chainId, txHash)` uniqueness beside the
+  record store's per-namespace claim; (d) P13-52: the registry key `p13-settle:<namespace>/registry` is a fourth key
+  class, so wiring it into the same IndexedDB store needs that class added to the browser key-class check, or a
+  separate store; (e) statement, expectation and registry use the core `keccak256:` invoice digest. D5 randomized fees
+  are BLOCKED on CT-1 (spec section 8). Not audited; the reviews were AI-assisted.
+
+## P13 audit fixes (2026-12-09, `docs/future/modules/P13-confidential-amounts/AUDIT_20261209.md`, AI-assisted)
+
+- **P13-54 Input, pins and copy.** (1) `validatePayParams` requires `bufferWei` to be a bigint in uint256 and `deadline`
+  a bigint, before any encryption or input proof (SA-01). (2) `MAINNET_CHAIN_IDS`, `BACKEND_CHAINS`, `CT1_MANIFEST` and
+  the key-pin `origins` are deep-frozen (SA-03); pinned digests are unchanged. (3) `createZamaSdkPort` refuses
+  `moduleVersions` other than the `ZAMA_SDK_PROVENANCE` WASM pins with `INVALID_INPUT` before loading the SDK (SA-05).
+  (4) New NOT-protected copy key `CT_NP_FEE_RECIPIENT` (spec R-4); `CT_NP_DECRYPTORS` and `CT_HIDES_AMOUNT_ONLY` name
+  the fee recipient (SA-06). The router NatSpec now states the single-payment residual too (comment only, approved by the
+  owner 2026-12-09; no logic change). (5) `findForbiddenWording` normalises (NFKC, format characters removed),
+  bans derived forms (`anonym*`, `untraceab*`, `unlinkab*`, `private*`, `mix*`, `encrypted-amount`) and reports any
+  non-ASCII character other than typographic punctuation (SB-02, QA-01). `hosted` is still not banned: the relayer
+  disclosure uses it; owner decision.
+- **P13-55 Stealth key unsealed only under a lease.** `ZamaSdkPort` may declare `opensWithSigner`; `ZamaBackend` then
+  passes the signer instead of an unsealed key. `GuardedZamaPort` unseals only after its lease is granted and checked,
+  re-checks the lease after unsealing, and holds the key until the session closes. A signer failure maps to
+  `DECRYPT_FAILED` with a fixed message (SA-04). Plain ports, including `createZamaSdkPort`, keep the old path.
+- **P13-56 Store concurrency.** (1) A successful create or update compare-and-set only raises the high-water mark; a
+  read below it re-reads once before reporting `P13_RECORD_ROLLBACK` (FZ-02, FZ-03). `list` still reports a genuine
+  rollback as `corrupt`. (2) The configured record cap is best-effort under concurrent tabs; reads are bounded by
+  `MAX_READ_RECORDS` (2 x 10,000), so an overshoot never locks out list, export, import or reconcile (FZ-04).
+  (3) A claim re-reads the claim salt after its claim write and fails closed with `P13_RECORD_CONFLICT` if it changed;
+  the claim is left in place (FZ-01). This narrows but does not close the race. If the salt key is deleted from outside
+  the app while two fresh tabs claim, the second tab's check of existing claims can be out of date, and both records
+  can commit one hash (`salt-removal-race`, case 866 of 100,000). The "lost salt fails closed" rule of P13-46 holds only
+  for a store that already holds the salt. Owner decision 2026-12-09: accepted as a residual for now and tracked as a
+  blocker before settlement activation. It must be closed together with the settlement verification library (P13-53) and the
+  external monotonic store (P13-7 / D6), not by a claim-format change made here. A deleted claim key is still the documented P13-45 storage-loss residual
+  (`residual.audit-FZ-01.test.ts`). (4) Only states with a possible effect may record a transaction hash: `update`
+  refuses with `P13_TRANSITION`, and `importBackup` counts such an entry as a conflict and never claims it (SB-01).
+  Stored records of the old shape still load.
+
+- **P13-57 Payer delivery requires a pinned input attestation.** Revision 4 of the dormant settlement verifier reports `unknown/unverified-source` when the payer’s input signer pins are missing. Fetching more confirmations or retrying decryption cannot supply the missing trust data. Reorganized receipts still yield `reorged` so the registry can return a bound entry to submitted. Definitive payment failures retain their reason. The seller’s receipt checks and the settlement activation gate retain their existing behavior.
