@@ -355,6 +355,24 @@ Owned paths:
 Explicitly untouched (active worker & stop-work boundaries): `apps/web/src/lib/{sweep,pay,txGuard,relayerClient,wallet}.ts`, `apps/web/src/views/Sweep.tsx`, `apps/web/src/state.tsx`, `apps/web/e2e/{sweep.spec.ts,sweep-network.ts}`, `apps/web/locales/*.json`, `apps/web/src/i18n/securityKeys.ts`, `packages/chain-adapters/*`, `packages/tx-review/*`, `packages/address-safety/*`, `packages/contracts/*`, stopped/archived features (`F01/F02/F04/F08/F09/F11/F12/F13/F14/P07`), integration lock (`automation/ghostpay-integration-lock` gen 81).
 Context7 limitation: Context7 MCP is unavailable in this VM; `vitest@5.0.5`, `fast-check@4.10.2`, `@playwright/test@1.64.1`, `viem@2.57.13`, and Web Storage / EIP-1193 APIs verified against lockfile-pinned `node_modules` and workspace sources.
 Status (`2026-12-08`, engineering HEAD `46038f5b`, pre-docs): `IMPLEMENTATION_COMPLETE` (disjoint C12 core; caller hardening in `state.tsx`/`sweep.ts`/`Sweep.tsx` deferred for post-`#906`/`#886`/`#842`), `AUDIT_COMPLETE` (internal AI `59798e9993086fe7a0cb1c10333ece28`: 0 Crit/High, 2 Med, 4 Low repaired & re-verified; NOT equivalent to professional audit), `QA_COMPLETE` (Chrome desktop `full` 6/6, `lean` 4/4), `MERGE_READY`; `INTEGRATED=false`; `FULLY_QUALIFIED=false` (`EXTERNAL_QUALIFICATION_BLOCKED`: Firefox/WebKit/Tor/physical mobile/real OP Stack oracle/professional audit/deferred caller hardening/integration lock). Verified on `46038f5b`: `@ghostpay/web` 14/14 (456/456, V8 `96.12/95.84/100/98.84%`), 110,000-case `nocov` fuzz (6/6, seeds `2026120840`–`45`, `37.05s`), `typecheck`/`lint`/`full` (1109 modules, 21 files)/`lean` (870 modules, 19 files)/`ci:scan-secrets`/`ci:check-tx-origin` (40 Solidity files), without merging to `main`. See [C12_SWEEP_SAFETY_20261208.md](file:///home/antigravity/djshellshoxxx/GhostPay-c12/docs/handoffs/C12_SWEEP_SAFETY_20261208.md).
+# [MERGE_READY] C07 — Durable payment attempts and duplicate prevention — 2026-12-08
+
+Status (`7e8eba8c` + docs): Red `#800` baseline (`51` fails) -> `23/23` suites (`510/510`), scoped V8 `94.11/91.18/97.95/99.12%`, `120,100` `nocov` fuzz cases (`2026120820`–`25`), Chrome `full`/`lean` `4/4`, AI audit repaired (`3debf2c5`, not professional audit), `typecheck`/`lint`/`build`/`ci:scan-secrets`/`ci:check-tx-origin` passed. External blockers & `#886` caller hook deferral recorded in `docs/handoffs/C07_DURABLE_PAYMENT_ATTEMPTS_20261208.md`.
+
+Worker: Antigravity autonomous completion. Branch `feat/c07-durable-payment-attempts`; base `b40f2eca49318539a3c118d5a5bc797d7bd08f25` (`origin/main`).
+Owned paths:
+- `apps/web/src/lib/duplicateAttemptJournal.ts` (recovering `#800` completion-capacity budgeting, exact-ID 129-union recovery, `txDigest` retention, `inspectAttemptJournalMirror`, throwing-`localStorage` unload guard; plus `#821` QA-I1 `diagnoseAttemptJournal` read-only snapshot check)
+- `apps/web/src/lib/attemptJournalStorage.ts` (recovering `#821` `openExistingJournal` / `readJournalSnapshot` with `OPEN_TIMEOUT_MS` late-success leak fix)
+- `apps/web/src/lib/attemptStatus.ts` (audit & fix only if defect confirmed)
+- `apps/web/src/lib/duplicateAttemptJournal.policy.test.ts` (recovered from `#800`)
+- `apps/web/src/lib/walletJournal.adversarial.test.ts` (recovered `#800` additions)
+- `apps/web/src/lib/duplicateAttemptJournal.c07.test.ts`
+- `apps/web/src/lib/c07.attemptJournal.fuzz.nocov.test.ts`
+- `apps/web/e2e/c07-durable-attempts.spec.ts`
+- `docs/handoffs/C07_DURABLE_PAYMENT_ATTEMPTS_20261208.md`, `docs/handoffs/c07-evidence/summary.json`, and this entry.
+Explicitly untouched (active worker boundaries): `apps/web/src/lib/{wallet,payExec,txGuard,reconciliationPresence,reconciliationVault}.ts`, `apps/web/src/components/WalletAttempts.tsx`, `apps/web/src/views/{Pay,Scan}.tsx`, `apps/web/locales/*.json`, `apps/web/src/i18n/securityKeys.ts`, stopped/archived features (`F01/F02/F04/F08/F09/F11/F12/F13/F14/P07`).
+Context7 limitation: Context7 MCP is unavailable in this VM; IndexedDB/Web Locks/Vitest/fast-check/Playwright APIs verified against lockfile-pinned `node_modules` and workspace sources.
+Acceptance: red-to-green reproduction of `#800` journal recovery & capacity bounds, `wallet.finalAccount.test.ts` & `WalletPrivacy.lifecycle.test.tsx` kept green (no `wallet.ts` modification), read-only `readJournalSnapshot`/`diagnoseAttemptJournal` without DB creation or storage mutation, 120k seeded fuzz suite (`nocov`), Chrome E2E QA (full & lean), independent read-only audit, unchanged coverage thresholds (`90/85/90/90`), typecheck, lint, full/lean builds, secret scan; do not merge to `main` (integration lock respected).
 
 ---
 
