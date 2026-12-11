@@ -895,8 +895,10 @@ function parseCursor(text: string): ScanCursor | undefined {
   const o = JSON.parse(text) as { nextBlock?: unknown; last?: { number?: unknown; hash?: unknown } };
   if (typeof o.nextBlock !== 'string' || !/^\d{1,20}$/.test(o.nextBlock)) return undefined;
   const last = o.last;
-  if (last !== undefined && typeof last.number === 'string' && /^\d{1,20}$/.test(last.number) && typeof last.hash === 'string' && /^0x[0-9a-f]{64}$/.test(last.hash)) {
-    return { nextBlock: BigInt(o.nextBlock), last: { number: BigInt(last.number), hash: last.hash as `0x${string}` } };
+  // Block hashes are compared case-insensitively everywhere (sameCursor, reorg checks). A cursor saved with uppercase hex
+  // (INV-C05) keeps its reorg anchor and is normalised to lowercase on read.
+  if (last !== undefined && typeof last.number === 'string' && /^\d{1,20}$/.test(last.number) && typeof last.hash === 'string' && /^0x[0-9a-fA-F]{64}$/.test(last.hash)) {
+    return { nextBlock: BigInt(o.nextBlock), last: { number: BigInt(last.number), hash: last.hash.toLowerCase() as `0x${string}` } };
   }
   return { nextBlock: BigInt(o.nextBlock) };
 }
@@ -905,7 +907,7 @@ function parseCursor(text: string): ScanCursor | undefined {
 const UNREADABLE: unique symbol = Symbol('unreadable checkpoint slot');
 
 const encodeCursor = (cursor: ScanCursor): string =>
-  JSON.stringify({ nextBlock: cursor.nextBlock.toString(), ...(cursor.last === undefined ? {} : { last: { number: cursor.last.number.toString(), hash: cursor.last.hash } }) });
+  JSON.stringify({ nextBlock: cursor.nextBlock.toString(), ...(cursor.last === undefined ? {} : { last: { number: cursor.last.number.toString(), hash: cursor.last.hash.toLowerCase() } }) });
 
 /**
  * Whether verifying this router announcement reaches the network: the same conditions `verifyClaimedPayment` checks

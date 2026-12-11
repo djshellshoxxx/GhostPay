@@ -328,7 +328,7 @@ describe('GP-SYSTEM-INVARIANTS deterministic interleavings and candidate probes'
     expect(saved[0]?.nonce).toBeUndefined();
   });
 
-  it('INV-C05 [CONFIRMED]: localCheckpointStore drops last reorg anchor when block hash contains uppercase hex', () => {
+  it('INV-C05 [FIXED]: localCheckpointStore keeps the last reorg anchor when the block hash contains uppercase hex', () => {
     const pub = generateSession();
     const keyId = checkpointKeyId(pub.spendingPublicKey, pub.viewingPublicKey);
     const backing = new Map<string, string>();
@@ -343,9 +343,15 @@ describe('GP-SYSTEM-INVARIANTS deterministic interleavings and candidate probes'
     const upperHash: Hex = `0x${'AB'.repeat(32)}`;
     store.save(84532, keyId, { nextBlock: 500n, last: { number: 499n, hash: upperHash } });
     const reloaded = store.load(84532, keyId);
-    // Actual origin/main behavior (scanClient.ts:898 vs 908): nextBlock survives, but last reorg anchor is silently dropped!
     expect(reloaded?.nextBlock).toBe(500n);
-    expect(reloaded?.last).toBeUndefined();
+    expect(reloaded?.last).toEqual({ number: 499n, hash: upperHash.toLowerCase() });
+    // A slot written with uppercase hex by an earlier build also loads with its anchor.
+    const [name] = [...backing.keys()];
+    backing.set(name!, JSON.stringify({ nextBlock: '600', last: { number: '599', hash: upperHash } }));
+    expect(store.load(84532, keyId)?.last).toEqual({ number: 599n, hash: upperHash.toLowerCase() });
+    // Compare-and-swap against the anchor still matches regardless of case.
+    store.save(84532, keyId, { nextBlock: 700n, last: { number: 699n, hash: `0x${'cd'.repeat(32)}` } }, { nextBlock: 600n, last: { number: 599n, hash: upperHash } });
+    expect(store.load(84532, keyId)?.nextBlock).toBe(700n);
   });
 
   it('INV-C06 [CONFIRMED]: waiveSessionBackup succeeds while session is suspended', () => {
