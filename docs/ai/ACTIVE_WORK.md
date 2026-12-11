@@ -6558,3 +6558,22 @@ claiming a live release.
 - Owned paths: `packages/pir-two-server/src/{dpf.ts,dpf.test.ts,dpf.fuzz.test.ts,dpf.stress.test.ts,server.ts,http.ts,client.ts,browser.ts,index.ts}`, `packages/pir-two-server/{package.json,README.md}`, `packages/scan-source/src/{pir2.ts,pir2.dpf.test.ts}`, and this claim in `docs/ai/ACTIVE_WORK.md`.
 - Explicitly untouched: `packages/pir-two-server/src/honesty.ts`, `packages/scan-source/src/{claims,index}.ts`, `apps/web/**`, `package-lock.json`, stopped/deferred products.
 - Acceptance criteria: Two-server BGI-16 DPF (`dpfDepth`, `dpfKeyBytes` 379B for 2^20 pages vs 131,072B XOR), streaming O(depth) `dpfAnswer` & `PirServer.answerDpf`, `POST /v1/pir-dpf` HTTP route, fail-closed `PirProtocol = 'dpf-pir-v1'` in `PirClient` & `createPir2Source` (zero silent downgrade), zero-`node:` `@ghostpay/pir-two-server/browser` subpath, >= 15k fuzz + stress + E2E tests, >= 95/90/95/95 V8 coverage, lint/typecheck/build/secret-scan clean.
+## Independent Audit PRs Batch Claims (Fix 1–2, 4A, 5, 6B, 7, 8A–8E-2) — 2026-12-08
+
+Worker: Antigravity independent-audit. Base: `ed1f19d1`.
+PR branches covered (disjoint unowned files only):
+- PR #875 (`fix/audit-railgun-entropy-artifacts`): `packages/external-pools-railgun/src/{derive,adapter,index,fakes.testutil,anvil.integration.test,audit-regressions.test}.ts`.
+- PR #876 (`fix/audit-btc-payjoin-sighash-queue`): `packages/btc-payjoin/src/{uri,sender/checks,receiver/checks,receiver/contribute,transport/v1-http,audit-regressions.test}.ts`.
+- PR #878 (`fix/audit-payer-sponsor-budget-breaker-http`): `packages/payer-sponsor/src/sponsor/{http,service,workerB.test,audit-regressions.test}.ts`.
+- PR #880 (`fix/audit-net-transport-tls-quorum-probe`): `packages/net-transport/src/{request,settings,profiles,audit-regressions.test}.ts`.
+- PR #883 (`fix/audit-pir-two-server-url-http`): `packages/pir-two-server/src/{client,http,audit-regressions.test}.ts`.
+- PR #894 (`fix/audit-web-unowned-hardening`): `apps/web/public/ghostpay-embed-v2.js`, `apps/web/scripts/embed-sri.{mjs,d.mts}`, `apps/web/src/lib/{useInvoiceDraft,sanitize,walletDisclosure,qrClassify}.ts`, `apps/web/src/features/policy/{withdrawalState,guard}.ts`, `apps/web/src/{embedSri.audit.test.ts,lib/useInvoiceDraft.audit.test.tsx,lib/webAuditRegressions.test.ts,features/policy/policyAuditRegressions.test.ts}`.
+- `fix/audit-address-safety-invoice-schema` (8A): `packages/address-safety/src/{address,meta,text,audit-regressions.test}.ts`, `packages/invoice-schema/src/{merchantProfile,merchantProfile.audit.test}.ts`.
+- `fix/audit-chain-adapters-permit-verify` (8B): `packages/chain-adapters/src/{permit,verify,registry,verify.test,audit-regressions.test}.ts`.
+- `fix/audit-ux-vault-portable-hardening` (8C): `packages/ux-vault/src/{keystore-portable,tag-archive-portable,portable.audit-regressions.test}.ts`.
+- `fix/audit-plugin-sdk-tron-hardening` (8D-1): `packages/plugin-api/src/{registry,audit-regressions.test}.ts`, `packages/sdk/src/{merchant,merchant.audit-regressions.test}.ts`, `packages/tron-adapter/src/{scan,audit-regressions.test}.ts`.
+- `fix/audit-pools-hops-blur-hygiene` (8D-2): `packages/external-pools/src/{vault,vault.audit-regressions.test}.ts`, `packages/external-pools-privacypools/src/{relayer,adapter,audit-regressions.test}.ts`, `packages/hops/src/{execute,plan,store,audit-regressions.test}.ts`, `packages/amount-blur/src/{split,split.audit-regressions.test}.ts`, `packages/hygiene/src/{verify,buffer,audit-regressions.test}.ts`.
+- `fix/audit-relayer-ops-monitor` (8E-1): `apps/relayer/src/{metrics,abuse,clientip,metricsServer,audit-regressions.test}.ts`, `packages/ops-monitor/src/{w2,w6,audit-regressions.test}.ts`.
+- `fix/audit-cli-billing-i18n-scan-hardening` (8E-2): `packages/i18n/src/ux/{catalog,catalog.audit-regressions.test}.ts`, `packages/cli/src/commands/{export,export.audit-regressions.test}.ts`, `packages/merchant-billing/src/{csv,csv.audit-regressions.test}.ts`, `packages/btc-silent-payments/src/scan/{blindbit,blindbit.audit-regressions.test}.ts`, `packages/chain-evm-extra/src/{cli-lib,cli-lib.audit-regressions.test}.ts`.
+Acceptance: per-PR local verification, independent `pro`/`flash` review, secret scan clean, and full hosted CI green on each PR before merge. Held PRs (`#877`, `#879`, `#881`) remain draft with own claims for coordinator integration.
+
