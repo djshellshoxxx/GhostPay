@@ -663,3 +663,330 @@ test('12. HTML attribute tokenization, UTF-8 decoding, and Python/Action verifie
     });
   }
 });
+
+test('14. signed git tag alone does not mark artifact authenticity verified or satisfy --require-authenticity', async () => {
+  const { verifyRelease } = await import('../release/verify-release-core.mjs');
+  const extDir = mkdtempSync(join(workRoot, 'tag-only-'));
+  const signers = join(extDir, 'allowed_signers');
+  writeFileSync(signers, 'rel@ghostpay.example namespaces="git,ghostpay-release" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMockKeyData123456789012345678901234567890\n');
+  withRelease({}, (rel) => {
+    const resTagOnly = verifyRelease({
+      tarballPath: join(rel.dir, rel.tarball),
+      sumsPath: join(rel.dir, 'SHA256SUMS'),
+      expectedCommit: COMMIT,
+      manifestPath: join(rel.dir, 'release-manifest.json'),
+      lockfilePath: join(repo, 'package-lock.json'),
+      allowedSignersPath: signers,
+      verifyTag: true,
+      repoDir: extDir,
+      verifyTagRunner: () => ({ ok: true, format: 'ssh', principal: 'rel@ghostpay.example', fingerprint: 'SHA256:mock' }),
+    });
+    assert.equal(resTagOnly.ok, true, resTagOnly.errors.join('; '));
+    assert.equal(resTagOnly.verdicts.tagAuthenticity, 'verified');
+    assert.notEqual(resTagOnly.verdicts.authenticity, 'verified');
+    assert.equal(resTagOnly.verdicts.authenticity, 'unverified');
+
+    const resReqAuth = verifyRelease({
+      tarballPath: join(rel.dir, rel.tarball),
+      sumsPath: join(rel.dir, 'SHA256SUMS'),
+      expectedCommit: COMMIT,
+      manifestPath: join(rel.dir, 'release-manifest.json'),
+      lockfilePath: join(repo, 'package-lock.json'),
+      allowedSignersPath: signers,
+      verifyTag: true,
+      repoDir: extDir,
+      requireAuthenticity: true,
+      verifyTagRunner: () => ({ ok: true, format: 'ssh', principal: 'rel@ghostpay.example', fingerprint: 'SHA256:mock' }),
+    });
+    assert.equal(resReqAuth.ok, false);
+    assert.equal(resReqAuth.verdicts.tagAuthenticity, 'verified');
+    assert.equal(resReqAuth.verdicts.authenticity, 'failed');
+  });
+});
+
+test('15. verify-tag.sh with explicit --allowed-signers does not fall back to default repo pgp-keys.asc', (t) => {
+  if (!HAS_GPG) { t.skip('gpg missing'); return; }
+  const tmpRepo = mkdtempSync(join(workRoot, 'vt-fallback-'));
+  const gpgHome = mkdtempSync(join(workRoot, 'vt-gpg-'));
+  spawnSync('chmod', ['700', gpgHome]);
+  const gEnv = { ...process.env, GNUPGHOME: gpgHome };
+  const batch = [
+    '%no-protection',
+    'Key-Type: eddsa',
+    'Key-Curve: ed25519',
+    'Name-Real: Fallback Trap Key',
+    'Name-Email: trap@example.invalid',
+    'Expire-Date: 0',
+    '%commit',
+  ].join('\n');
+  assert.equal(spawnSync('gpg', ['--batch', '--gen-key'], { input: `${batch}\n`, env: gEnv }).status, 0);
+  const pubArmored = spawnSync('gpg', ['--batch', '--armor', '--export', 'trap@example.invalid'], { encoding: 'utf8', env: gEnv });
+  assert.equal(pubArmored.status, 0);
+
+  mkdirSync(join(tmpRepo, 'scripts'), { recursive: true });
+  mkdirSync(join(tmpRepo, '.github', 'release-signers'), { recursive: true });
+  writeFileSync(join(tmpRepo, 'scripts', 'verify-tag.sh'), readFileSync(VERIFY_TAG));
+  writeFileSync(join(tmpRepo, '.github', 'release-signers', 'allowed_signers'), '');
+  writeFileSync(join(tmpRepo, '.github', 'release-signers', 'pgp-keys.asc'), pubArmored.stdout);
+  const customSshSigners = join(workRoot, 'custom_ssh_signers');
+  writeFileSync(customSshSigners, 'rel@example namespaces="git" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMockKeyData123456789012345678901234567890\n');
+
+  const runGit = (args, extraEnv = {}) => spawnSync('git', args, { cwd: tmpRepo, encoding: 'utf8', env: { ...process.env, ...extraEnv } });
+  assert.equal(runGit(['init', '-b', 'main']).status, 0);
+  assert.equal(runGit(['config', 'user.email', 'trap@example.invalid']).status, 0);
+  assert.equal(runGit(['config', 'user.name', 'Trap']).status, 0);
+  assert.equal(runGit(['add', '.']).status, 0);
+  assert.equal(runGit(['commit', '-m', 'init']).status, 0);
+  const head = runGit(['rev-parse', 'HEAD']).stdout.trim();
+  const fpOut = spawnSync('gpg', ['--batch', '--with-colons', '--fingerprint'], { encoding: 'utf8', env: gEnv }).stdout;
+  const fpr = fpOut.split('\n').find((l) => l.startsWith('fpr:'))?.split(':')[9];
+  assert.ok(fpr);
+  assert.equal(runGit(['-c', 'gpg.format=openpgp', 'tag', '-s', '-u', fpr, 'v1.0.0', '-m', 'PGP tag'], gEnv).status, 0);
+
+  try {
+    // Passing --allowed-signers ONLY must NOT consult repo default pgp-keys.asc for a PGP-signed tag.
+    const res = spawnSync('bash', [join(tmpRepo, 'scripts', 'verify-tag.sh'), '--allowed-signers', customSshSigners, 'v1.0.0', head], {
+      cwd: tmpRepo,
+      encoding: 'utf8',
+    });
+    assert.notEqual(res.status, 0, 'verify-tag.sh must fail closed when --allowed-signers is set without --pgp-keys on a PGP tag');
+
+    // Symmetric check: passing --pgp-keys ONLY must NOT consult default repo allowed_signers for an SSH-signed tag.
+    if (HAS_SSH) {
+      const sshKey = join(workRoot, 'vt_ssh_only_ed25519');
+      assert.equal(spawnSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', 'ssh@only', '-f', sshKey]).status, 0);
+      writeFileSync(join(tmpRepo, '.github', 'release-signers', 'allowed_signers'), `ssh@only namespaces="git" ${readFileSync(`${sshKey}.pub`, 'utf8').trim()}\n`);
+      assert.equal(runGit(['commit', '--allow-empty', '-m', 'empty']).status, 0);
+      assert.equal(runGit(['-c', 'gpg.format=ssh', '-c', `user.signingkey=${sshKey}`, 'tag', '-s', 'v1.0.1', '-m', 'SSH tag']).status, 0);
+      const sshHead = runGit(['rev-parse', 'HEAD']).stdout.trim();
+      const emptyPgp = join(workRoot, 'empty-pgp.asc');
+      writeFileSync(emptyPgp, pubArmored.stdout);
+      const resSsh = spawnSync('bash', [join(tmpRepo, 'scripts', 'verify-tag.sh'), '--pgp-keys', emptyPgp, 'v1.0.1', sshHead], {
+        cwd: tmpRepo,
+        encoding: 'utf8',
+      });
+      assert.notEqual(resSsh.status, 0, 'verify-tag.sh must fail closed when --pgp-keys is set without --allowed-signers on an SSH tag');
+    }
+  } finally {
+    spawnSync('gpgconf', ['--homedir', gpgHome, '--kill', 'gpg-agent']);
+  }
+});
+
+test('16. validateSbom verifies non-library components and requires sha512 hashes when lockfile records integrity', async () => {
+  const { validateSbom } = await import('../release/verify-release-core.mjs');
+  const depBytes = Buffer.from('module.exports = 1;\n');
+  const lockBytes = Buffer.from(JSON.stringify({
+    name: 'ghostpay-monorepo',
+    lockfileVersion: 3,
+    packages: {
+      '': { name: 'ghostpay-monorepo', version: '0.1.0' },
+      'node_modules/tiny-dep': {
+        version: '1.0.0',
+        integrity: `sha512-${createHash('sha512').update(depBytes).digest('base64')}`,
+      },
+    },
+  }));
+  const lockSha = sha256(lockBytes);
+
+  // Non-library component ("framework") absent from lockfile must be rejected.
+  const evilTypeRes = validateSbom(Buffer.from(JSON.stringify({
+    bomFormat: 'CycloneDX',
+    specVersion: '1.5',
+    components: [{ type: 'framework', name: 'unpinned-fw', version: '1.0.0' }],
+  })), { lockfileSha256: lockSha, lockfileBytes: lockBytes });
+  assert.equal(evilTypeRes.ok, false);
+
+  // Library component present in lockfile with integrity but omitting SBOM hashes must be rejected.
+  const omittedHashRes = validateSbom(Buffer.from(JSON.stringify({
+    bomFormat: 'CycloneDX',
+    specVersion: '1.5',
+    components: [{ type: 'library', name: 'tiny-dep', version: '1.0.0' }],
+  })), { lockfileSha256: lockSha, lockfileBytes: lockBytes });
+  assert.equal(omittedHashRes.ok, false);
+});
+
+test('17. verifySignedPolicy supports monotonic generatedAt floor and optional required expiresAt', async () => {
+  const { verifySignedPolicy } = await import('../release/verify-release-core.mjs');
+  if (!HAS_SSH) return;
+  const dir = mkdtempSync(join(workRoot, 'pol-floor-'));
+  const key = join(dir, 'pol_ed25519');
+  assert.equal(spawnSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', 'pol@test', '-f', key]).status, 0);
+  const pub = readFileSync(`${key}.pub`, 'utf8').trim();
+  const signers = join(dir, 'allowed_signers');
+  writeFileSync(signers, `pol@test namespaces="git,ghostpay-release,ghostpay-release-policy" ${pub}\n`);
+
+  const polPath = join(dir, 'policy.json');
+  const sigPath = join(dir, 'policy.json.sig');
+  writeFileSync(polPath, JSON.stringify({
+    schemaVersion: 1,
+    generatedAt: '2026-12-01T00:00:00Z',
+    minimumVersion: 'v1.0.0',
+  }));
+  assert.equal(spawnSync('ssh-keygen', ['-Y', 'sign', '-f', key, '-n', 'ghostpay-release-policy', polPath]).status, 0);
+
+  const staleGenRes = verifySignedPolicy({
+    policyPath: polPath,
+    policySigPath: sigPath,
+    allowedSignersPath: signers,
+    version: 'v1.2.3',
+    commit: COMMIT,
+    minGeneratedAtMs: Date.parse('2026-12-05T00:00:00Z'),
+  });
+  assert.equal(staleGenRes.ok, false);
+
+  const noExpiryRes = verifySignedPolicy({
+    policyPath: polPath,
+    policySigPath: sigPath,
+    allowedSignersPath: signers,
+    version: 'v1.2.3',
+    commit: COMMIT,
+    requireExpiry: true,
+  });
+  assert.equal(noExpiryRes.ok, false);
+});
+
+test('18. CLI rejects dangling flags and strips OSC/ANSI/bidi/newlines from diagnostics', async () => {
+  const { sanitizeDiagnosticText } = await import('../release/verify-release-core.mjs');
+  const cleaned = sanitizeDiagnosticText('bad \x1b]8;;https://evil.test\x07link\x1b[31mANSI\x1b[0m\u202ebidi\x00null\x07bell\r\nFAIL  forged');
+  assert.equal(/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/.test(cleaned), false);
+  assert.equal(cleaned, 'bad linkANSIbidinullbell FAIL  forged');
+
+  withRelease({}, (rel) => {
+    const rTag = runVerify(rel, ['--tag', 'v1.2.3']);
+    assert.notEqual(rTag.status, 0);
+    const rAnc = runVerify(rel, ['--ancestor-of', 'refs/heads/main']);
+    assert.notEqual(rAnc.status, 0);
+    const sigFile = join(workRoot, 'dangling.sig');
+    writeFileSync(sigFile, 'dummy');
+    const rPolSig = runVerify(rel, ['--policy-sig', sigFile]);
+    assert.notEqual(rPolSig.status, 0);
+    const rMinGen = runVerify(rel, ['--policy-min-generated-at', '2026-12-05T00:00:00Z']);
+    assert.notEqual(rMinGen.status, 0);
+    const rReqExp = runVerify(rel, ['--require-policy-expiry']);
+    assert.notEqual(rReqExp.status, 0);
+  });
+});
+
+test('19. composite action release-verify selftest.sh passes', () => {
+  if (!HAS_PYTHON) return;
+  const selftest = join(repo, '.github', 'actions', 'release-verify', 'selftest.sh');
+  const res = spawnSync('bash', [selftest], { encoding: 'utf8' });
+  assert.equal(res.status, 0, `${res.stdout}\n${res.stderr}`);
+});
+
+test('20. validateSbom rejects nested components absent from lockfile, malformed hex sha512, and conflicting duplicate hashes', async () => {
+  const { validateSbom } = await import('../release/verify-release-core.mjs');
+  const validHex = createHash('sha512').update('pkg').digest('hex');
+  const validB64 = Buffer.from(validHex, 'hex').toString('base64');
+  const lockBytes = Buffer.from(JSON.stringify({
+    name: 'ghostpay-monorepo',
+    lockfileVersion: 3,
+    packages: {
+      '': { name: 'ghostpay-monorepo', version: '0.1.0' },
+      'node_modules/tiny-dep': { version: '1.0.0', integrity: `sha512-${validB64}` },
+    },
+  }));
+  const lockSha = sha256(lockBytes);
+
+  // Nested inside sbom.components[i].components
+  const nestedRes = validateSbom(Buffer.from(JSON.stringify({
+    bomFormat: 'CycloneDX',
+    specVersion: '1.5',
+    components: [{
+      type: 'library',
+      name: 'tiny-dep',
+      version: '1.0.0',
+      hashes: [{ alg: 'SHA-512', content: validHex }],
+      components: [{ type: 'library', name: 'hidden-dep', version: '9.9.9' }],
+    }],
+  })), { lockfileSha256: lockSha, lockfileBytes: lockBytes });
+  assert.equal(nestedRes.ok, false);
+
+  // Nested inside metadata.component.components
+  const metaNestedRes = validateSbom(Buffer.from(JSON.stringify({
+    bomFormat: 'CycloneDX',
+    specVersion: '1.5',
+    metadata: { component: { type: 'application', name: 'ghostpay', version: '0.1.0', components: [{ type: 'library', name: 'hidden-meta-dep', version: '1.0.0' }] } },
+    components: [],
+  })), { lockfileSha256: lockSha, lockfileBytes: lockBytes });
+  assert.equal(metaNestedRes.ok, false);
+
+  // Trailing non-hex chars in sha512 content
+  const trailingJunkRes = validateSbom(Buffer.from(JSON.stringify({
+    bomFormat: 'CycloneDX',
+    specVersion: '1.5',
+    components: [{ type: 'library', name: 'tiny-dep', version: '1.0.0', hashes: [{ alg: 'SHA-512', content: `${validHex}zzzz` }] }],
+  })), { lockfileSha256: lockSha, lockfileBytes: lockBytes });
+  assert.equal(trailingJunkRes.ok, false);
+
+  // Duplicate conflicting SHA-512 entries
+  const dupConflictRes = validateSbom(Buffer.from(JSON.stringify({
+    bomFormat: 'CycloneDX',
+    specVersion: '1.5',
+    components: [{
+      type: 'library',
+      name: 'tiny-dep',
+      version: '1.0.0',
+      hashes: [
+        { alg: 'SHA-512', content: validHex },
+        { alg: 'SHA-512', content: '00'.repeat(64) },
+      ],
+    }],
+  })), { lockfileSha256: lockSha, lockfileBytes: lockBytes });
+  assert.equal(dupConflictRes.ok, false);
+});
+
+test('21. verifySignedPolicy keeps status failed when hard policy errors co-occur with stale latestVersion', async () => {
+  const { verifySignedPolicy } = await import('../release/verify-release-core.mjs');
+  if (!HAS_SSH) return;
+  const dir = mkdtempSync(join(workRoot, 'pol-prec-'));
+  const key = join(dir, 'pol_ed25519');
+  assert.equal(spawnSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', 'pol@test', '-f', key]).status, 0);
+  const pub = readFileSync(`${key}.pub`, 'utf8').trim();
+  const signers = join(dir, 'allowed_signers');
+  writeFileSync(signers, `pol@test namespaces="git,ghostpay-release,ghostpay-release-policy" ${pub}\n`);
+
+  const polPath = join(dir, 'policy.json');
+  const sigPath = join(dir, 'policy.json.sig');
+  writeFileSync(polPath, JSON.stringify({
+    schemaVersion: 1,
+    generatedAt: '2026-12-01T00:00:00Z',
+    minimumVersion: 'v1.0.0',
+    latestVersion: 'v9.9.9',
+  }));
+  assert.equal(spawnSync('ssh-keygen', ['-Y', 'sign', '-f', key, '-n', 'ghostpay-release-policy', polPath]).status, 0);
+
+  const res = verifySignedPolicy({
+    policyPath: polPath,
+    policySigPath: sigPath,
+    allowedSignersPath: signers,
+    version: 'v1.2.3',
+    commit: COMMIT,
+    minGeneratedAtMs: Date.parse('2026-12-05T00:00:00Z'),
+  });
+  assert.equal(res.ok, false);
+  assert.equal(res.status, 'failed');
+});
+
+test('22. verifyDetachedSignature verifies >64KiB payload via fd stdin without EPIPE', async () => {
+  const { verifyDetachedSignature } = await import('../release/verify-release-core.mjs');
+  if (!HAS_SSH) return;
+  const dir = mkdtempSync(join(workRoot, 'big-sig-'));
+  const key = join(dir, 'big_ed25519');
+  assert.equal(spawnSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', 'big@test', '-f', key]).status, 0);
+  const pub = readFileSync(`${key}.pub`, 'utf8').trim();
+  const signers = join(dir, 'allowed_signers');
+  writeFileSync(signers, `big@test namespaces="ghostpay-release" ${pub}\n`);
+  const payload = Buffer.alloc(96 * 1024, 0x41);
+  const dataPath = join(dir, 'big.bin');
+  writeFileSync(dataPath, payload);
+  assert.equal(spawnSync('ssh-keygen', ['-Y', 'sign', '-f', key, '-n', 'ghostpay-release', dataPath]).status, 0);
+  const res = verifyDetachedSignature({
+    payloadBytes: payload,
+    signaturePath: `${dataPath}.sig`,
+    allowedSignersPath: signers,
+    namespace: 'ghostpay-release',
+  });
+  assert.equal(res.ok, true, res.error);
+});
+
