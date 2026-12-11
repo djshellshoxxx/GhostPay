@@ -29,6 +29,16 @@ export const REQUIRED_NEGATIVE_CHECKS = Object.freeze([
 ]);
 
 export const REQUIRED_NEGATIVE_CHECKS_V2 = Object.freeze([...REQUIRED_NEGATIVE_CHECKS, 'paddedProof']);
+export const REQUIRED_NEGATIVE_EXPECTATIONS_V2 = Object.freeze({
+  wrongUser: true,
+  wrongContract: true,
+  wrongChain: true,
+  tamperedProof: true,
+  truncated: true,
+  paddedProof: true,
+  wrongPublicKey: true,
+  kindIsUint64: false,
+});
 
 export const DEFAULT_LOCAL_LIMITS = Object.freeze([
   'Uses a local disposable keypair and local compact PKE CRS (default 64-bit capacity), not Sepolia capacity 2048.',
@@ -61,11 +71,18 @@ export function assertPlainData(value, path = '$', depth = 0, seen = new Set()) 
   }
   seen.add(value);
   if (Array.isArray(value)) {
+    if (Object.getPrototypeOf(value) !== Array.prototype) {
+      throw new QualificationError('MALFORMED_RECEIPT', `non-plain array prototype at ${path}`);
+    }
     for (const key of Reflect.ownKeys(value)) {
       if (typeof key === 'symbol') {
         throw new QualificationError('MALFORMED_RECEIPT', `symbol property disallowed at ${path}`);
       }
       if (key === 'length') continue;
+      const idx = Number(key);
+      if (!Number.isSafeInteger(idx) || idx < 0 || idx >= value.length || String(idx) !== key) {
+        throw new QualificationError('MALFORMED_RECEIPT', `non-index array property disallowed at ${path}.${key}`);
+      }
       const desc = Object.getOwnPropertyDescriptor(value, key);
       if (!desc || !desc.enumerable || !('value' in desc)) {
         throw new QualificationError('MALFORMED_RECEIPT', `non-enumerable or accessor array property disallowed at ${path}.${key}`);
@@ -160,12 +177,23 @@ export function verifyReceiptIntegrity(receipt) {
   if (
     !integ ||
     typeof integ !== 'object' ||
+    Array.isArray(integ) ||
+    Object.getPrototypeOf(integ) !== Object.prototype ||
     integ.algorithm !== 'sha256' ||
     integ.canonicalVersion !== 1 ||
     typeof integ.digest !== 'string' ||
     !/^[0-9a-f]{64}$/.test(integ.digest)
   ) {
     throw new QualificationError('RECEIPT_INTEGRITY_MISMATCH', 'receipt integrity envelope missing or malformed');
+  }
+  const integKeys = Reflect.ownKeys(integ).sort();
+  if (
+    integKeys.length !== 3 ||
+    integKeys[0] !== 'algorithm' ||
+    integKeys[1] !== 'canonicalVersion' ||
+    integKeys[2] !== 'digest'
+  ) {
+    throw new QualificationError('RECEIPT_INTEGRITY_MISMATCH', 'receipt integrity envelope contains unexpected keys');
   }
   const expectedHex = computeReceiptDigest(receipt);
   const actualBuf = Buffer.from(integ.digest, 'hex');

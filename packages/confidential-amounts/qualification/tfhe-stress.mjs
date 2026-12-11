@@ -6,7 +6,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import * as nodeFs from 'node:fs';
-import { join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   acquireRunLock,
@@ -14,6 +14,7 @@ import {
   readRegularJsonFile,
   removeRegularFileIfExists,
   resolveSafeChild,
+  writeBytesAtomic,
   writeJsonAtomic,
   writeTextAtomic,
 } from './tfhe-checkpoint.mjs';
@@ -28,10 +29,14 @@ import { verifyReceiptFile } from './tfhe-verify.mjs';
 const DEFAULT_REPO_ROOT = resolve(fileURLToPath(new URL('../../..', import.meta.url)));
 
 function copyVerifiedCrs(srcPath, destDir) {
+  const st = nodeFs.lstatSync(srcPath);
+  if (st.isSymbolicLink() || !st.isFile()) {
+    throw new QualificationError('CRS_HASH_MISMATCH', 'cached CRS path must be a regular non-symlink file');
+  }
   const bytes = nodeFs.readFileSync(srcPath);
   const absDest = assertSafeDir(destDir);
-  const destPath = resolveSafeChild(absDest, 'crs-64.bin');
-  nodeFs.writeFileSync(destPath, bytes);
+  resolveSafeChild(absDest, 'crs-64.bin');
+  writeBytesAtomic(absDest, 'crs-64.bin', bytes);
   return sha256Hex(bytes);
 }
 
@@ -41,7 +46,7 @@ function waitForCheckpointRounds(ckptPath, minRounds, timeoutMs = 15_000) {
     const timer = setInterval(() => {
       try {
         if (nodeFs.existsSync(ckptPath)) {
-          const parsed = JSON.parse(nodeFs.readFileSync(ckptPath, 'utf8'));
+          const parsed = readRegularJsonFile(ckptPath, { code: 'CHECKPOINT_CORRUPT' });
           if ((parsed.node?.completedRounds ?? 0) >= minRounds) {
             clearInterval(timer);
             resolveWait(parsed);
@@ -75,7 +80,7 @@ export async function runInterruptRecoveryBatch({
   seed,
   crsCachePath = null,
   repoRoot = DEFAULT_REPO_ROOT,
-  allowDirty = true,
+  allowDirty = false,
 }) {
   if (!Number.isSafeInteger(syntheticCount) || syntheticCount < 0 || !Number.isSafeInteger(realCryptoCount) || realCryptoCount < 0) {
     throw new QualificationError('INVALID_ARGS', '--synthetic and --real must be non-negative safe integers');
@@ -94,6 +99,9 @@ export async function runInterruptRecoveryBatch({
   const lock = acquireRunLock(absOut, { runId: `stress-ir-${randomUUID()}`, recoverStale: true });
   try {
     const provenance = captureProvenance({ repoRoot, verifyWasm: true });
+    if (!allowDirty && provenance.gitDirty) {
+      throw new QualificationError('DIRTY_WORKING_TREE', 'working tree is dirty; pass --allow-dirty for local runs or commit changes');
+    }
     const ckptPath = resolveSafeChild(absOut, 'interrupt-recovery-checkpoint.json');
 
     removeRegularFileIfExists(absOut, 'interrupt-recovery-report.json');
@@ -103,8 +111,9 @@ export async function runInterruptRecoveryBatch({
     const harnessPath = resolveSafeChild(absOut, 'synthetic-harness.mjs');
     const runnerUrl = new URL('./tfhe-runner.mjs', import.meta.url).href;
     const provUrl = new URL('./tfhe-provenance.mjs', import.meta.url).href;
-    nodeFs.writeFileSync(
-      harnessPath,
+    writeTextAtomic(
+      absOut,
+      'synthetic-harness.mjs',
       `
 import { parseRunnerArgs, runTfheQualification } from ${JSON.stringify(runnerUrl)};
 import { PINNED_WASM } from ${JSON.stringify(provUrl)};
@@ -138,8 +147,11 @@ process.exit(res.exitCode);
       if (ckpt.seed !== normSeed) {
         throw new QualificationError('SEED_MISMATCH', `interrupt-recovery checkpoint seed ${ckpt.seed} differs from ${normSeed}`);
       }
-      if (ckpt.gitCommit && ckpt.gitCommit !== provenance.gitCommit) {
-        throw new QualificationError('COMMIT_MISMATCH', `interrupt-recovery checkpoint commit ${ckpt.gitCommit} differs from ${provenance.gitCommit}`);
+      if (ckpt.gitCommit !== provenance.gitCommit) {
+        throw new QualificationError('COMMIT_MISMATCH', `interrupt-recovery checkpoint commit ${String(ckpt.gitCommit)} differs from ${provenance.gitCommit}`);
+      }
+      if (ckpt.lockfileSha256 !== provenance.lockfileSha256) {
+        throw new QualificationError('LOCKFILE_MISMATCH', 'interrupt-recovery checkpoint lockfile SHA-256 differs from current');
       }
       if (ckpt.syntheticCount !== syntheticCount || ckpt.realCryptoCount !== realCryptoCount) {
         throw new QualificationError(
@@ -177,6 +189,7 @@ process.exit(res.exitCode);
         schema: 'ghostpay.p13.tfhe-interrupt-recovery/v1',
         seed: normSeed,
         gitCommit: provenance.gitCommit,
+        lockfileSha256: provenance.lockfileSha256,
         syntheticCount,
         realCryptoCount,
         completedCount: scenarios.length,
@@ -212,7 +225,7 @@ process.exit(res.exitCode);
         if (sig === 'SIGTERM' && exit1.code !== 143) throw new Error(`expected 143, got ${exit1.code}`);
         if (sig === 'SIGINT' && exit1.code !== 130) throw new Error(`expected 130, got ${exit1.code}`);
 
-        const ckptMid = JSON.parse(nodeFs.readFileSync(join(scenarioDir, 'tfhe-checkpoint.json'), 'utf8'));
+        const ckptMid = readRegularJsonFile(join(scenarioDir, 'tfhe-checkpoint.json'), { code: 'CHECKPOINT_CORRUPT' });
         const roundsBefore = ckptMid.node.completedRounds;
 
         const res2 = spawnSync(
@@ -221,7 +234,7 @@ process.exit(res.exitCode);
           { encoding: 'utf8', timeout: 15_000 },
         );
         if (res2.status !== 0) throw new Error(`resume exited ${res2.status}: ${res2.stderr}`);
-        const finalRec = JSON.parse(nodeFs.readFileSync(join(scenarioDir, 'tfhe-local.json'), 'utf8'));
+        const finalRec = readRegularJsonFile(join(scenarioDir, 'tfhe-local.json'), { code: 'MALFORMED_RECEIPT' });
         if (finalRec.node.completedRounds !== 6 || finalRec.node.rounds.length !== 6) {
           throw new Error(`unexpected final round count ${finalRec.node.completedRounds}`);
         }
@@ -366,7 +379,7 @@ process.exit(res.exitCode);
         if (sig === 'SIGTERM' && exit1.code !== 143) throw new Error(`expected exit 143, got ${exit1.code}`);
         if (sig === 'SIGINT' && exit1.code !== 130) throw new Error(`expected exit 130, got ${exit1.code}`);
 
-        const mid = JSON.parse(nodeFs.readFileSync(join(scenarioDir, 'tfhe-checkpoint.json'), 'utf8'));
+        const mid = readRegularJsonFile(join(scenarioDir, 'tfhe-checkpoint.json'), { code: 'CHECKPOINT_CORRUPT' });
         const roundsBefore = mid.node.completedRounds;
 
         const res2 = spawnSync(
@@ -381,7 +394,7 @@ process.exit(res.exitCode);
           requireClean: !allowDirty,
           checkCurrentRepo: true,
         });
-        const finalRec = JSON.parse(nodeFs.readFileSync(join(scenarioDir, 'tfhe-local.json'), 'utf8'));
+        const finalRec = readRegularJsonFile(join(scenarioDir, 'tfhe-local.json'), { code: 'MALFORMED_RECEIPT' });
         if (finalRec.node.completedRounds !== 2 || finalRec.node.rounds.length !== 2) {
           throw new Error(`expected 2 deduplicated real rounds, got ${finalRec.node.completedRounds}`);
         }
@@ -494,6 +507,9 @@ export async function runConcurrencyBatch({
     removeRegularFileIfExists(absOut, 'concurrency-report.json');
     removeRegularFileIfExists(absOut, 'concurrency-report.md');
     const provenance = captureProvenance({ repoRoot, verifyWasm: true });
+    if (!allowDirty && provenance.gitDirty) {
+      throw new QualificationError('DIRTY_WORKING_TREE', 'working tree is dirty; pass --allow-dirty for local runs or commit changes');
+    }
     const ckptPath = resolveSafeChild(absOut, 'concurrency-checkpoint.json');
 
     let results = [];
@@ -505,10 +521,36 @@ export async function runConcurrencyBatch({
       if (ckpt.seed !== normSeed) {
         throw new QualificationError('SEED_MISMATCH', `concurrency checkpoint seed ${ckpt.seed} differs from ${normSeed}`);
       }
-      if (ckpt.gitCommit && ckpt.gitCommit !== provenance.gitCommit) {
-        throw new QualificationError('COMMIT_MISMATCH', `concurrency checkpoint commit ${ckpt.gitCommit} differs from ${provenance.gitCommit}`);
+      if (ckpt.gitCommit !== provenance.gitCommit) {
+        throw new QualificationError('COMMIT_MISMATCH', `concurrency checkpoint commit ${String(ckpt.gitCommit)} differs from ${provenance.gitCommit}`);
       }
-      results = Array.isArray(ckpt.results) ? [...ckpt.results] : [];
+      if (ckpt.lockfileSha256 !== provenance.lockfileSha256) {
+        throw new QualificationError('LOCKFILE_MISMATCH', 'concurrency checkpoint lockfile SHA-256 differs from current');
+      }
+      if (ckpt.maxRssMB !== maxRssMB) {
+        throw new QualificationError(
+          'RESUME_PARAM_MISMATCH',
+          `concurrency checkpoint maxRssMB=${ckpt.maxRssMB} differs from requested ${maxRssMB}`,
+        );
+      }
+      if (!Array.isArray(ckpt.results)) {
+        throw new QualificationError('CHECKPOINT_CORRUPT', 'concurrency checkpoint results missing');
+      }
+      const levelSet = new Set(levels);
+      const seenLevels = new Set();
+      for (const r of ckpt.results) {
+        if (!Number.isSafeInteger(r?.concurrency) || !levelSet.has(r.concurrency)) {
+          throw new QualificationError(
+            'RESUME_PARAM_MISMATCH',
+            `saved concurrency level ${r?.concurrency} is incompatible with requested levels`,
+          );
+        }
+        if (seenLevels.has(r.concurrency)) {
+          throw new QualificationError('DUPLICATE_RESULT', `duplicate concurrency level ${r.concurrency} in checkpoint`);
+        }
+        seenLevels.add(r.concurrency);
+      }
+      results = [...ckpt.results];
     }
 
   const doneLevels = new Set(results.map((r) => r.concurrency));
@@ -589,6 +631,8 @@ export async function runConcurrencyBatch({
       schema: 'ghostpay.p13.tfhe-concurrency/v1',
       seed: normSeed,
       gitCommit: provenance.gitCommit,
+      lockfileSha256: provenance.lockfileSha256,
+      maxRssMB,
       results,
     });
   }
@@ -612,6 +656,7 @@ export async function runConcurrencyBatch({
     }
 
     const allPassed = results.every((r) => r.status === 'passed' && r.verified === true);
+    const hasFailed = results.some((r) => r.status === 'failed' || r.verified === false);
     const report = {
       schema: 'ghostpay.p13.tfhe-concurrency/v1',
       kind: 'concurrency',
@@ -619,7 +664,7 @@ export async function runConcurrencyBatch({
       seed: normSeed,
       maxRssMB,
       provenance,
-      status: allPassed ? 'passed' : 'partial',
+      status: allPassed ? 'passed' : hasFailed ? 'failed' : 'partial',
       exitCode: allPassed ? 0 : 1,
       results,
     };
@@ -632,9 +677,10 @@ export async function runConcurrencyBatch({
 }
 
 export function formatStressMarkdown(report) {
+  const dateLabel = (report.recordedAt ?? '').slice(0, 10) || 'unknown';
   if (report.kind === 'interrupt-recovery') {
     const lines = [
-      '# P13 TFHE Interruption and Recovery Stress Report (2026-12-08)',
+      `# P13 TFHE Interruption and Recovery Stress Report (${dateLabel})`,
       '',
       `- **Status:** \`${report.status}\``,
       `- **Seed:** \`${report.seed}\``,
@@ -666,7 +712,7 @@ export function formatStressMarkdown(report) {
   }
 
   const lines = [
-    '# P13 TFHE Worker Concurrency Matrix Report (2026-12-08)',
+    `# P13 TFHE Worker Concurrency Matrix Report (${dateLabel})`,
     '',
     `- **Status:** \`${report.status}\``,
     `- **Seed:** \`${report.seed}\``,
@@ -687,7 +733,7 @@ export function formatStressMarkdown(report) {
 const isMain = process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url));
 if (isMain) {
   const parseStrictInt = (flag, raw, min, max) => {
-    if (typeof raw !== 'string' || !/^-?\d+$/.test(raw.trim())) {
+    if (typeof raw !== 'string' || raw.startsWith('--') || !/^-?\d+$/.test(raw.trim())) {
       throw new QualificationError('INVALID_ARGS', `${flag} requires an integer in [${min}, ${max}]`);
     }
     const n = Number(raw.trim());
@@ -696,30 +742,65 @@ if (isMain) {
     }
     return n;
   };
+  const requireValue = (flag, raw) => {
+    if (typeof raw !== 'string' || raw.trim() === '' || raw.startsWith('-')) {
+      throw new QualificationError('INVALID_ARGS', `${flag} requires a value`);
+    }
+    return raw;
+  };
   try {
     const args = process.argv.slice(2);
-    const opt = (flag, d) => {
-      const idx = args.indexOf(flag);
-      return idx >= 0 ? args[idx + 1] : d;
-    };
-    const mode = opt('--mode', '');
-    const outDir = opt('--out', '/tmp/p13-tfhe-stress');
-    const seed = normalizeSeed(opt('--seed', generateSeed()));
-    const crsCachePath = opt('--crs-cache', null);
-    const jsonOut = opt('--json-out', null);
-    const mdOut = opt('--md-out', null);
-    const allowDirty = args.includes('--allow-dirty');
-    const resume = args.includes('--resume');
+    let mode = '';
+    let outDir = '/tmp/p13-tfhe-stress';
+    let seedRaw;
+    let crsCachePath = null;
+    let jsonOut = null;
+    let mdOut = null;
+    let allowDirty = false;
+    let requireClean = false;
+    let resume = false;
+    let syntheticRaw = '45';
+    let realRaw = '5';
+    let maxRealRaw = null;
+    let maxScenRaw = null;
+    let levelsRaw = '1,2,4,8';
+    let maxLevelsRaw = null;
+    let maxRssRaw = '6000';
+
+    for (let i = 0; i < args.length; i += 1) {
+      const a = args[i];
+      if (a === '--mode') mode = requireValue(a, args[++i]);
+      else if (a === '--out') outDir = requireValue(a, args[++i]);
+      else if (a === '--seed') seedRaw = requireValue(a, args[++i]);
+      else if (a === '--crs-cache') crsCachePath = requireValue(a, args[++i]);
+      else if (a === '--json-out') jsonOut = requireValue(a, args[++i]);
+      else if (a === '--md-out') mdOut = requireValue(a, args[++i]);
+      else if (a === '--allow-dirty') allowDirty = true;
+      else if (a === '--require-clean') requireClean = true;
+      else if (a === '--resume') resume = true;
+      else if (a === '--synthetic') syntheticRaw = requireValue(a, args[++i]);
+      else if (a === '--real') realRaw = requireValue(a, args[++i]);
+      else if (a === '--max-real-per-run') maxRealRaw = requireValue(a, args[++i]);
+      else if (a === '--max-scenarios-per-run') maxScenRaw = requireValue(a, args[++i]);
+      else if (a === '--levels') levelsRaw = requireValue(a, args[++i]);
+      else if (a === '--max-levels-per-run') maxLevelsRaw = requireValue(a, args[++i]);
+      else if (a === '--max-rss-mb') maxRssRaw = requireValue(a, args[++i]);
+      else {
+        throw new QualificationError('INVALID_ARGS', `unknown or unexpected argument: ${a}`);
+      }
+    }
+    if (requireClean && allowDirty) {
+      throw new QualificationError('INVALID_ARGS', 'cannot combine --require-clean and --allow-dirty');
+    }
+    const seed = normalizeSeed(seedRaw ?? generateSeed());
 
     let report;
     if (mode === 'interrupt-recovery') {
-      const syntheticCount = parseStrictInt('--synthetic', opt('--synthetic', '45'), 0, 1000);
-      const realCryptoCount = parseStrictInt('--real', opt('--real', '5'), 0, 100);
+      const syntheticCount = parseStrictInt('--synthetic', syntheticRaw, 0, 1000);
+      const realCryptoCount = parseStrictInt('--real', realRaw, 0, 100);
       if (syntheticCount + realCryptoCount < 1) {
         throw new QualificationError('INVALID_ARGS', 'interrupt-recovery requires synthetic + real >= 1');
       }
-      const maxRealRaw = opt('--max-real-per-run', null);
-      const maxScenRaw = opt('--max-scenarios-per-run', null);
       report = await runInterruptRecoveryBatch({
         outDir,
         syntheticCount,
@@ -733,10 +814,6 @@ if (isMain) {
         allowDirty,
       });
     } else if (mode === 'concurrency') {
-      const levelsRaw = opt('--levels', '1,2,4,8');
-      if (typeof levelsRaw !== 'string' || levelsRaw.trim() === '') {
-        throw new QualificationError('INVALID_ARGS', '--levels requires a non-empty comma-separated list');
-      }
       const levels = [];
       for (const tok of levelsRaw.split(',')) {
         const trimmed = tok.trim();
@@ -749,8 +826,7 @@ if (isMain) {
       if (levels.length === 0) {
         throw new QualificationError('INVALID_ARGS', '--levels must include at least one valid level in [1, 8]');
       }
-      const maxLevelsRaw = opt('--max-levels-per-run', null);
-      const maxRssMB = parseStrictInt('--max-rss-mb', opt('--max-rss-mb', '6000'), 256, 65_536);
+      const maxRssMB = parseStrictInt('--max-rss-mb', maxRssRaw, 256, 65_536);
       report = await runConcurrencyBatch({
         outDir,
         levels,
@@ -769,11 +845,11 @@ if (isMain) {
     if (report.status !== 'incomplete') {
       if (jsonOut) {
         const p = resolve(jsonOut);
-        writeJsonAtomic(resolve(p, '..'), p.split('/').pop(), report);
+        writeJsonAtomic(dirname(p), basename(p), report);
       }
       if (mdOut) {
         const p = resolve(mdOut);
-        writeTextAtomic(resolve(p, '..'), p.split('/').pop(), formatStressMarkdown(report));
+        writeTextAtomic(dirname(p), basename(p), formatStressMarkdown(report));
       }
     }
     process.stdout.write(`${JSON.stringify({ mode, status: report.status, exitCode: report.exitCode ?? null })}\n`);
