@@ -6173,3 +6173,16 @@ Worker: Codex. Branch `feature/p11-offline-policy-review`, main base `b4e7ff157e
 - Worker: Codex, GP-CONSOLIDATION-FINAL coordinator-backed branch qualification. Branch `fix/policy-flag-env-20261203`; base `f0706d1b2abf710273f16cd1fa333c718a2c1cc3`; retained donor `4bb790aaf931294955a3e7c8ad966826b1d07605`.
 - Owned paths are `apps/web/src/features/policy/flag.ts`, its regression test, and this additive entry. Keep the existing default-off flag and contain unrelated values in the full build. Scheme 2 remains experimental and outside beta.
 - Historical local qualification on `63d44d1afbcd195d1d466d69c5b27851e2ea4da3` confirmed that the original full build embedded an unused synthetic value and the repaired build omitted it. Targeted flag tests, focused type and lint checks, and direct lean artifact checks passed on that historical candidate. Full web typecheck and the Pages wrapper did not complete there. Hosted exact-head review and checks remain pending.
+
+## Core payment functional fixes, parallel lanes — 2026-12-11
+
+Worker: Claude Code lead (session `blissful-johnson`). Branch `claude/blissful-johnson-y6bahs`; base `origin/main` `3fca20d7db963753aaff8d9001b7731c336c81cb`.
+Scope: functional payment, reconciliation and scanner correctness only; no privacy-package activation, no stopped product, no contract change.
+Owned paths by lane (lanes run in isolated worktrees and are merged here by the lead):
+- B (lead): `apps/web/src/lib/scanClient.ts` `parseCursor`/`encodeCursor` only (INV-C05), its probe in `apps/web/src/test/system-invariants/interleavings.test.ts`, the INV-C05 row of `docs/handoffs/GP-SYSTEM-INVARIANTS/FINDINGS.md`.
+- C: `packages/payment-uri/src/{eip681,eip3770,decimal,parse,query,recipient,text,errors}.ts`, `packages/invoice-schema/src/{expiry,json,requestFile,errors}.ts` and their tests (excludes `addresses.ts`, `invoice-link.ts` owned by #845/#846).
+- D: `apps/web/src/lib/reconciliationMatch.ts`, `apps/web/src/lib/reconciliationLedger.ts`, `packages/ux-flow/src/reconcile.ts`, `packages/ux-receipts/src/{amount,digest,render,address,warnings}.ts` and tests (excludes `receipts.ts`/`ReceiptPanel.tsx`, C10 #898/#900).
+- E: `packages/chain-adapters/src/{router,quote,permit,deployments,deploymentsVerify,deploymentsSignature}.ts` and tests (no Foundry project).
+- F: WP-6 (FABLE-P6 R1 + R2 + coordinator addition, SCAN-PIN-1 limit) per `docs/handoffs/GP-SYSTEM-INVARIANTS/FABLE_RESOLUTION.md`: `scanClient.ts` (`ScanParams.resumed`, `pinnedAt`), `views/Scan.tsx`, keys `scan.pinned`/`scan.pinned.unknown` in locales and `i18n/securityKeys.ts`, read-only outstanding-retry query in `packages/ux-vault/src/reconciliation-portable.ts`, `docs/engineering/SECURITY_FINDINGS.md` row `SCAN-PIN-1`. R3 (OD-3) not built.
+Not taken (already owned): bug-hunt #3-#5 (#847/#885), INV-C04 (#885/#908), INV-C06 (#914).
+Acceptance: each fix has a regression test that fails on the base; touched workspaces pass test, typecheck and lint; affected checks run; full CI on the draft PR. Anvil/Foundry absent in this container: anvil tests skip and are reported as not run.
