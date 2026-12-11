@@ -6327,3 +6327,8 @@ Acceptance:
 - `R-1` tests prove `finalizeUnwrap` rejects empty/malformed `decryptionProof` without consuming valid pending requests, rejects post-consumption empty-proof and replay attacks, and `payConfidential` rejects empty `inputProof` and cross-call/cross-sender handle replay on `solc 0.8.28` + `@fhevm/hardhat-plugin`.
 - Seeded differential corpus executes identical wrap/operator/payConfidential/flushFees/unwrap/finalizeUnwrap sequences across Hardhat fhEVM and `@ghostpay/confidential-amounts` `CleartextLedger`, verifying exact decrypted balances, fee accrual, conservation, ACL parity, and error boundaries.
 - Final commit verification: `npm run test:quick -w @ghostpay/confidential-contracts` (42 passing, 9 `anvil`-pending in `chainGuard.test.ts`), `npm run typecheck -w @ghostpay/confidential-contracts`, `node scripts/agent/package-map.mjs --check`, `bash scripts/scan-secrets.sh`, and `npm run ci:check-tx-origin` PASS.
+## Pages preview request-log privacy, 2026-12-10
+
+- Worker: Codex. Branch `fix/pages-preview-private-request-logs-20261210`, base `b4e7ff157efadf82139ae7f6e8b4c522c96f2851`.
+- Owned paths: `scripts/pages/serve-pages.mjs` and `scripts/pages/serve-pages.test.mjs`, plus this additive claim. The 233 open PRs inspected have no changed-file overlap on these two paths.
+- Acceptance: when local preview request logging is enabled, expose only the HTTP method and response status. Check success, redirect, missing-file and method-refusal responses with synthetic request data. Keep response behavior and the default disabled log setting.
