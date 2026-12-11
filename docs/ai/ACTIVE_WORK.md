@@ -6287,3 +6287,21 @@ Acceptance:
 - `apps/web/src/features/btc/BtcView.tsx` replaces float `BigInt(Math.round(Number(amount) * 1e8))` with exact strict decimal parsing (`parseUnits(amount, 8)` + `<= 2_100_000_000_000_000n`), never silently rounding sub-satoshi decimals or losing precision.
 - Regression tests fail before fixes and pass after fixes, plus `@ghostpay/btc-silent-payments` full tests/build/typecheck and `@ghostpay/web` BTC tests/typecheck/lint pass; independent security review PASS (0 Critical/High/Medium).
 
+---
+
+## FABLE WP-5 resolveReplacements before accountNonce pending exit (SI-P5-a..d) — 2026-12-11 UTC
+
+Worker: Antigravity (`fable-wp5` lane). Branch: `fix/fable-wp5-replacement-before-nonce`. Base SHA: `origin/main` `5517b129`.
+
+Owned paths:
+- `apps/web/src/lib/attemptStatus.ts` (`resolveSubmitted` lines 166-172 only)
+- `apps/web/src/lib/attemptStatus.test.ts` (appended `SI-P5-a..d` regression tests)
+- `apps/web/src/test/system-invariants/interleavings.test.ts` (`INV-C03` lines 235-323 only)
+- This additive claim in `docs/ai/ACTIVE_WORK.md`.
+
+Verified line-level disjointness from PR `#955` (`canonicalOutcome` finality markers at lines 1-110 of `attemptStatus.ts`, and our reorged-original test resets the unmined pool tx after `mined` to remain semantically compatible with `#955`'s strict reorg check), PR `#981` (appends `attemptStatus.differential.test.ts` / line 451+ of `interleavings.test.ts`; note `#981`'s `resolveSubmittedModel` omitted `SI-P5-b` and will need aligning to `FABLE_RESOLUTION.md`), PR `#992` (`INV-C05`), PR `#993` (`INV-C01`), and `#908`. Keeps stopped/dormant features untouched.
+
+Acceptance (`docs/handoffs/GP-SYSTEM-INVARIANTS/FABLE_RESOLUTION.md#L597-L695`):
+- `SI-P5-a..d`: Inside `accountNonce <= BigInt(nonce)`, probe `resolveReplacements` (zero extra RPC calls when `replacements` empty), promote any decisive result (mined canonical replacement, `mismatch`, or `rpc-error`), and return `{ state: 'pending', reorged, nonce }` while every linked replacement is still pending/non-canonical/unknown (`SI-P5-b`).
+- All 10 `FABLE_RESOLUTION.md` regression/pin/negative-control cases + `INV-C03` step 3 probe pass red-then-green; journal, attemptStatus, WalletAttempts, Pay, system-invariant, typecheck, lint, and independent review pass.
+
