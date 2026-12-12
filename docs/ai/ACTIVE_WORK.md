@@ -6180,6 +6180,14 @@ and dependent web/CLI reconciliation tests, typecheck and lint on the exact head
 Worker: hygiene recovery (GP-QUICK-CLOSE-869). Branch: `finish/hygiene-869-20261209` (recovers #869 head `a152ba3`, original author branch untouched). Base: `origin/main` `1366f40`.
 Owned paths: `THIRD_PARTY.md` (zama sdk row only), `docs/ai/HANDOFF.md` (npm audit bullet only), `CLAUDE.md` (Setup section only), `packages/btc-silent-payments/src/scan/proto/indexing_server_pb.ts`, `packages/btc-silent-payments/proto/blindbit/README.md` (generator command only).
 Acceptance: zama row matches lockfile 3.7.1 with licence owner-decision note; handoff audit result re-run; CLAUDE.md lists fetch-entrypoint and SOLC_BIN; unused eslint directive removed and generator step documented; `btc-silent-payments` lint exit 0; `scripts/scan-secrets.sh` exit 0. No contract, runtime dependency or coverage change.
+
+## Claim: GP-ACTIVITY-HISTORY-FINAL (core activity-history presentation), 2026-12-10
+Worker: Claude Code lead (Team A feature completion, Team B consolidation). Branch: `claude/vibrant-bardeen-mn6l4l`. Base: `origin/main` `05a2925fa`.
+Owned paths (NEW files only): `apps/web/src/lib/activity/**`, `apps/web/src/components/ActivityHistory*`, `docs/handoffs/ACTIVITY_HISTORY_*`, `docs/agent-results/activity-history/**`, this entry.
+Not touched (actively owned elsewhere, verified by file-overlap scan of 241 open PRs on 2026-12-10): `ReconciliationLedger.tsx`, `WalletAttempts.tsx`, `TransactionStatusLine.tsx`, `ReceiptPanel.tsx`, `InvoicePaymentSummary.tsx`, `BroadcastReference.tsx`, `features/registry/**`, `views/Scan.tsx`, `views/Pay.tsx` (#906, #886, #852, #587), `lib/reconciliationLedger.ts`, `lib/reconciliationVault.ts` (#938), `packages/ux-export` (#921), `packages/ux-receipts` (#898, #900), `packages/merchant-ledger` (F04 stopped), `packages/ux-vault`, `apps/web/locales/**` and `i18n/**` until a wiring phase is cleared.
+Scope: pure, typed, dormant presentation layer over existing authoritative records (ReconciliationRecord, WalletAttempt/AttemptResolution): row view-model, exact bigint amount formatting, status mapping with no invented state, deterministic filter/sort/search, formula-safe CSV. No network, storage write, telemetry, dependency, contract or route change. No wiring into views until #906/#886/#938 land. Stopped products and dormant P12/P13 untouched.
+Acceptance: unknown amount/time/status never shown as zero/unpaid/failed; submitted never shown as finalized; no floating point on financial values; seeded fuzz >= 25,000 cases, stress >= 10,000 operations, mutation checks; web typecheck, lint, unit tests green on the exact head. Draft PR only.
+
 ## pir-two-server URL normalization, HTTP lifecycle & abort cleanup (AUD-P2-08) — 2026-12-08
 
 Worker: Antigravity independent-audit. Branch: `fix/audit-pir-two-server-url-http`.
