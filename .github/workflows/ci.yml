@@ -365,6 +365,9 @@ jobs:
           GHOSTPAY_GHOSTID_SCENARIO: ${{ matrix.scenario }}
           GHOSTPAY_LOCAL_BUILD_PROFILE: ${{ matrix.scenario == 'lean-with-flag' && 'lean' || 'full' }}
           VITE_GHOSTID_OFFLINE_REVIEW: ${{ matrix.scenario == 'default-full' && '0' || '1' }}
+          # The lean build refuses stopped-product flags; this test-only override lets lean-with-flag prove the picker
+          # stays absent anyway. build-pages.sh (env -i) never passes it, so no Pages artifact can be built with it.
+          GHOSTPAY_LEAN_EXCLUSION_TEST_ALLOW_FLAGS: ${{ matrix.scenario == 'lean-with-flag' && '1' || '' }}
           PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ runner.temp }}/ghostid-${{ matrix.scenario }}.json
         run: |
           set -euo pipefail
@@ -635,6 +638,10 @@ jobs:
         run: bash scripts/scan-secrets.sh
       - name: Every action is pinned to a full SHA with a version comment
         run: bash scripts/check-actions-pinned.sh
+      # Static only (dependency-free, also runs on docs-only PRs, where the manifest usually changes). The `--run`
+      # mode that executes every cited test and lean browser spec is a local/release step (scripts/release/).
+      - name: Shared-core privacy retention manifest (AGENTS.md owner clarification)
+        run: node scripts/release/verify-core-privacy-retention.mjs
       - name: No tx.origin in Solidity sources (spec 04)
         run: bash scripts/check-tx-origin.sh
       - name: Proxy header configs match apps/web/public/_headers (static, no network)

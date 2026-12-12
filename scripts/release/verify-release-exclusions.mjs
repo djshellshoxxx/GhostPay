@@ -7,12 +7,14 @@
 // build guard also uses, so the build and this check cannot drift apart.
 //
 // Usage: node scripts/release/verify-release-exclusions.mjs <ghostpay-lean-build.json> [<site-dir>]
-// The site-dir check only sees emitted file names (Vite hashes chunk names), so the module report is the primary proof.
+// With a site-dir it also checks emitted file names and, through emitted-content-scan.mjs, the emitted text itself:
+// stopped-product names, routes and build-flag names in HTML, JavaScript, JSON/locale catalogs and shipped pages.
 // Exit 0 with a one-line summary when clean; exit 1 listing every problem otherwise.
 import { lstatSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { STOPPED_PRODUCTS, stoppedProductForModule } from '../../apps/web/scripts/stoppedProducts.mjs';
+import { scanSiteContent } from './emitted-content-scan.mjs';
 
 function describe(product) {
   return `${product.id} ${product.name} (${product.status})`;
@@ -70,6 +72,12 @@ export function checkReportExclusions(report) {
   if (report === null || typeof report !== 'object' || Array.isArray(report)) return { problems: ['lean report is not an object'], modules: 0 };
   if (report.format !== 'ghostpay-lean-build/1') problems.push('lean report has an unexpected format');
   if (report.profile !== 'lean') problems.push('release exclusions are only verified for the lean profile');
+  // A lean build that admitted a stopped-product activation flag through the test-only override is never release
+  // evidence (apps/web/scripts/localBuildProfile.mjs ALLOW_FLAGS_ENV). Any value of the marker, even malformed, refuses.
+  if (Object.hasOwn(report, 'exclusionTestOverride')) {
+    const flags = Array.isArray(report.exclusionTestOverride) ? report.exclusionTestOverride.map(String).join(', ') : 'malformed marker';
+    problems.push(`lean report was built with the exclusion-test override admitting stopped-product activation flag(s): ${flags}`);
+  }
   const groups = reportGroups(report, problems);
   let modules = 0;
   let appModules = 0;
@@ -167,11 +175,19 @@ export function verifyReleaseExclusions(reportPath, siteDir) {
   try {
     report = JSON.parse(readFileSync(reportPath, 'utf8'));
   } catch (e) {
-    return { problems: [`cannot read lean report: ${e instanceof Error ? e.message : String(e)}`], modules: 0, files: 0 };
+    // Same result shape as a successful read, so the CLI reports this as a problem instead of crashing.
+    return { problems: [`cannot read lean report: ${e instanceof Error ? e.message : String(e)}`], modules: 0, files: 0, textFiles: 0, unusedAllow: [] };
   }
   const fromReport = checkReportExclusions(report);
   const fromSite = siteDir === undefined ? { problems: [], files: 0 } : checkSiteExclusions(siteDir, report);
-  return { problems: [...fromReport.problems, ...fromSite.problems], modules: fromReport.modules, files: fromSite.files };
+  const content = siteDir === undefined ? { problems: [], unusedAllow: [], files: 0 } : scanSiteContent(siteDir);
+  return {
+    problems: [...fromReport.problems, ...fromSite.problems, ...content.problems],
+    modules: fromReport.modules,
+    files: fromSite.files,
+    textFiles: content.files,
+    unusedAllow: content.unusedAllow,
+  };
 }
 
 /** True when this file is the process entry point, also when invoked through a symlink or a relative path. */
@@ -190,12 +206,17 @@ if (isMain()) {
     console.error('usage: verify-release-exclusions.mjs <ghostpay-lean-build.json> [<site-dir>]');
     process.exit(2);
   }
-  const { problems, modules, files } = verifyReleaseExclusions(reportPath, siteDir);
+  const { problems, modules, files, textFiles, unusedAllow } = verifyReleaseExclusions(reportPath, siteDir);
+  // A stale allowlist entry is reported, not fatal: the copy it reviewed is gone, which never exposes a product.
+  for (const entry of unusedAllow) console.warn(`warning: content allowlist entry matched nothing (remove it): ${entry}`);
   if (problems.length > 0) {
     console.error('Release-exclusion verification FAILED:');
     for (const p of problems) console.error(` - ${p}`);
     process.exit(1);
   }
   const ids = STOPPED_PRODUCTS.map((p) => p.id).join(', ');
-  console.log(`Release exclusions verified: ${String(modules)} rendered modules${siteDir === undefined ? '' : ` and ${String(files)} site files`} contain no ${ids} module.`);
+  const checked = siteDir === undefined
+    ? ' (report only: no site directory given, so no emitted file or text was checked)'
+    : `; ${String(textFiles)} emitted text files carry no unreviewed stopped-product name, route or build flag`;
+  console.log(`Release exclusions verified: ${String(modules)} rendered modules${siteDir === undefined ? '' : ` and ${String(files)} site files`} contain no ${ids} module${checked}.`);
 }
