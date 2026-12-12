@@ -181,3 +181,17 @@ The currently published merge ref `292b884557cc27006cb8c64e93bd925a0b02be45` is 
 No handoff or takeover is authorized. #974 remains owned and ineligible for merge until its owner obtains fresh required hosted CI and Pages validation on the exact current combination, applicable independent review, and verification of GitHub Pages source and publisher protections, then performs the recorded exact-tree assertion, normal non-force lease acquire/assert/release and post-main verification. Elapsed time and this local evidence do not transfer ownership.
 
 Main and released integration-lock generation 88 remain unchanged; no lease was acquired, no source branch was changed, no source ref was deleted and nothing was deployed. Existing #819 decisions, #991 composition failures, other owned lanes, missing branch protections/rulesets, scheduled research credential failure and prior lease-compliance gaps remain. With no actionable unowned lane, consolidation pauses. Payments-enabled beta remains NO-GO.
+
+
+<!-- gp-final-nightly-49009147316 -->
+## Exact-main Nightly: five fresh passes; existing #819 Mythril gate remains red
+
+[Nightly run 49009147316](https://github.com/djshellshoxxx/GhostPay/actions/runs/49009147316) executed on exact current main `2dc73377bb61f8286cd8b8de7eed9911cf85dfb4`. Five of six jobs passed: Slither, the production/development dependency audit and installed-package provenance check, two byte-identical clean builds, the unchanged Echidna analyzer runner, and Forge fuzzing at 100,000 runs. These are fresh bounded qualification receipts for that commit, not release approval.
+
+The `contract-analysis / mythril` job failed after the unchanged full runner completed. Artifact `contract-analysis-mythril-2dc73377…` (artifact ID `16633013799`, archive digest `sha256:626eed084f555ef00bb9a329fc7eb3dd68a84e5b6b98316e5d584bb9815ea5b9`) records the requested and checked-out commit as exact current main, `runnerExitCode: 1`, a complete non-truncated 283,658-byte report and report digest `sha256:9d0741a4a9f211727b4a41f477e980c12f0e882da48490bf3e2aae980996f5da`.
+
+The report contains the same 11 unique findings already mapped to draft [#819](https://github.com/djshellshoxxx/GhostPay/pull/819): eight low and three medium findings, corresponding to R1–R7, R9–R11 and R13. They include the three low timestamp-dependence findings, the existing low exception-state finding, and the seven PolicyAccountFactory/OpenZeppelin call/state findings. No new finding class or changed owner decision was identified. The failed job therefore remains a real failed gate; it is not converted to a pass by the other five successful jobs.
+
+Skip accounting: the run has six jobs, five successful and one failed. Three individual steps were skipped: the Echidna installer in the Mythril matrix cell, the Mythril installer in the Echidna matrix cell, and the setup-python post step after the failed Mythril runner. These are conditional/cleanup skips, not successful tests.
+
+No #819 owner decision was repeated or inferred. Main remains unprotected with zero repository rulesets; the integration lock remains normally released at generation 88 on `783e8a6630ea5a4b847180daee598cfccff06df3`. No integration lease was acquired, no source branch was changed, no source ref was deleted and nothing was deployed. Existing #991 failures, separately owned lanes, scheduled-research credential failure and prior lease-compliance gaps remain. No actionable unowned handoff exists, so consolidation pauses and the payments-enabled beta remains NO-GO.
