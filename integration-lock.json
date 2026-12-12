@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-integration-lock/1",
-  "status": "acquired",
+  "status": "released",
   "owner": "claude-gp-privacy-ux-final-972",
   "token": "claude-286-972-1797042238-aca9efc6c428",
   "generation": 88,
@@ -9,5 +9,7 @@
   "merge_tree_sha": "48fa90d7ba84e4df4f22d653a2749046f33f8fe5",
   "acquired_at": "2026-12-12T02:23:58.000Z",
   "heartbeat_at": "2026-12-12T02:23:58.000Z",
-  "expires_at": "2026-12-12T03:53:58.000Z"
+  "expires_at": "2026-12-12T03:53:58.000Z",
+  "merged_sha": "803cddea11fe54f4c7357660c17f4b9e41b58ca2",
+  "released_at": "2026-12-12T02:24:14.000Z"
 }
