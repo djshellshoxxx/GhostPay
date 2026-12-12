@@ -1,4 +1,4 @@
-import { ChainAdapterError, FEE_SCHEDULE, tokensForChain, type Address, type DeploymentManifest, type Hex, type RpcClient } from '@ghostpay/chain-adapters';
+import { ChainAdapterError, FEE_SCHEDULE, decodePaymentCalldata, tokensForChain, type Address, type DeploymentManifest, type Hex, type RpcClient } from '@ghostpay/chain-adapters';
 import {
   ReviewRefusedError,
   TxReviewError,
@@ -6,6 +6,7 @@ import {
   decodeTx,
   decodeTypedData,
   type Intent,
+  type ReasonCode,
   type ReviewContext,
   type ReviewPolicy,
   type TxInput,
@@ -174,38 +175,74 @@ export interface ReviewablePayment {
  * Reviews the router payment about to be sent: the calldata bytes are decoded and compared with the preview the user
  * saw, then checked against the manifest router, the token allowlist, the fee cap and the deadline window.
  *
- * @remarks `payERC20WithBuffer` is not decodable by tx-review (deliberately, haiku L-04), so buffer payments keep only
- * the existing preview/calldata comparison of `assertReadyToSend`.
+ * @remarks Dispatch follows the function decoded from the final calldata, never `preview.method`. Because
+ * `@ghostpay/tx-review` intentionally refuses the buffer selector (`L-04`), decoded `payERC20WithBuffer` calls are
+ * verified here against the same manifest/token/deadline/fee-cap/preview rules before reaching the wallet.
  *
- * @returns `'reviewed'`, or `'skipped-buffer'` for a buffer payment.
+ * @returns `'reviewed'` or `'reviewed-buffer'`.
  */
 export function guardRouterPayment(
   tx: { readonly to: Address; readonly data: Hex; readonly value: bigint },
   preview: ReviewablePayment,
   manifest: DeploymentManifest,
   now: number,
-): 'reviewed' | 'skipped-buffer' {
-  if (preview.method === 'payERC20WithBuffer') return 'skipped-buffer';
-  guardTx(
-    { chainId: preview.chainId, to: tx.to, data: tx.data, value: tx.value },
-    {
-      kind: 'router_payment',
-      method: preview.method as 'payERC20' | 'payERC20WithPermit' | 'payNative',
-      chainId: preview.chainId,
-      router: preview.router,
-      token: preview.token,
-      stealth: preview.stealth,
-      gross: preview.gross,
-      minNet: preview.minNet,
-      fee: preview.fee,
-      deadline: preview.deadline,
-      metadata: preview.metadata,
-      ephemeralKey: preview.ephemeralPublicKey,
-    },
-    reviewPolicy(manifest, preview.chainId),
-    now,
-  );
-  return 'reviewed';
+): 'reviewed' | 'reviewed-buffer' {
+  let d: ReturnType<typeof decodePaymentCalldata> | undefined;
+  try {
+    d = decodePaymentCalldata(tx, preview.chainId);
+  } catch {
+    d = undefined;
+  }
+  if (d?.method !== 'payERC20WithBuffer') {
+    // Includes decode failure. tx-review refuses unknown selectors and the buffer selector (BUFFER_PAYMENT_UNSUPPORTED)
+    // and reports a relabelled preview as MISMATCH_METHOD.
+    guardTx(
+      { chainId: preview.chainId, to: tx.to, data: tx.data, value: tx.value },
+      {
+        kind: 'router_payment',
+        method: preview.method as 'payERC20' | 'payERC20WithPermit' | 'payNative',
+        chainId: preview.chainId,
+        router: preview.router,
+        token: preview.token,
+        stealth: preview.stealth,
+        gross: preview.gross,
+        minNet: preview.minNet,
+        fee: preview.fee,
+        deadline: preview.deadline,
+        metadata: preview.metadata,
+        ephemeralKey: preview.ephemeralPublicKey,
+      },
+      reviewPolicy(manifest, preview.chainId),
+      now,
+    );
+    return 'reviewed';
+  }
+  const policy = reviewPolicy(manifest, preview.chainId);
+  const eq = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
+  const same = (a: unknown, b: unknown): boolean => (typeof a === 'string' && typeof b === 'string' ? eq(a, b) : a === b);
+  const token = d.token;
+  let listed = false;
+  for (const t of policy.tokens.get(preview.chainId) ?? []) if (token !== 'native' && eq(t, token)) listed = true;
+  const reasons: ReasonCode[] = [];
+  if (!eq(tx.to, manifest.router) || !eq(preview.router, manifest.router)) reasons.push('UNKNOWN_TO');
+  if (!listed) reasons.push('TOKEN_NOT_ALLOWLISTED');
+  if (d.deadline <= BigInt(now)) reasons.push('DEADLINE_EXPIRED');
+  else if (d.deadline > BigInt(now) + BigInt(policy.maxDeadlineSeconds)) reasons.push('DEADLINE_BEYOND_POLICY');
+  if (d.fee * 10_000n > d.gross * BigInt(policy.feeCaps.maxFeeShareBps)) reasons.push('FEE_SHARE_ABOVE_CAP');
+  const FIELD = {
+    method: 'MISMATCH_METHOD',
+    token: 'MISMATCH_TOKEN',
+    stealth: 'MISMATCH_STEALTH',
+    gross: 'MISMATCH_GROSS',
+    minNet: 'MISMATCH_MIN_NET',
+    fee: 'MISMATCH_FEE',
+    deadline: 'MISMATCH_DEADLINE',
+    metadata: 'MISMATCH_METADATA',
+    ephemeralPublicKey: 'MISMATCH_EPHEMERAL_KEY',
+  } as const;
+  for (const k of Object.keys(FIELD) as (keyof typeof FIELD)[]) if (!same(d[k], preview[k])) reasons.push(FIELD[k]);
+  if (reasons.length > 0) refuse(new ReviewRefusedError(reasons));
+  return 'reviewed-buffer';
 }
 
 // i18n-use: error.txGuard.blockedADryRunOfThisTransactionFailsItWould error.txGuard.blockedADryRunSaysTheTokenRefusesThisTransfer
