@@ -37,6 +37,8 @@ export const APP_LOCK_CHANNEL = 'ghostpay.app-lock.v1';
 export const APP_LOCK_SIGNAL_KEY = 'ghostpay.app-lock.signal.v1';
 const MESSAGE_TYPE = 'ghostpay-app-lock';
 const MAX_SIGNAL_LENGTH = 64;
+/** Enough to dedupe interleaved deliveries of concurrent requests; older nonces are never stored again. */
+const SEEN_LIMIT = 32;
 
 /** `local`: this tab's own Lock control. `remote`: another GhostPay tab of this browser profile. */
 export type AppLockOrigin = 'local' | 'remote';
@@ -44,8 +46,13 @@ type RequestHandler = (origin: AppLockOrigin) => void;
 
 const requestHandlers = new Set<RequestHandler>();
 let attached: { readonly channel: BroadcastChannel | undefined; readonly detach: () => void } | undefined;
-/** The nonce this tab has already acted on, or found when it started listening. Undefined before the first read. */
-let seenSignal: string | null | undefined;
+/** Nonces this tab has sent, acted on, or found stored when it started listening; oldest first. */
+const seenSignals: string[] = [];
+function markSeen(signal: string | null): void {
+  if (signal === null || seenSignals.includes(signal)) return;
+  seenSignals.push(signal);
+  if (seenSignals.length > SEEN_LIMIT) seenSignals.shift();
+}
 
 function localStore(): Storage | undefined {
   try { return typeof window === 'undefined' ? undefined : window.localStorage; } catch { return undefined; }
@@ -66,13 +73,13 @@ function runHandlers(origin: AppLockOrigin): void {
 }
 /** Acts on a nonce once, however many of channel, storage event and return check deliver it. */
 function receive(signal: unknown): void {
-  if (typeof signal !== 'string' || signal.length === 0 || signal.length > MAX_SIGNAL_LENGTH || signal === seenSignal) return;
-  seenSignal = signal;
+  if (typeof signal !== 'string' || signal.length === 0 || signal.length > MAX_SIGNAL_LENGTH || seenSignals.includes(signal)) return;
+  markSeen(signal);
   runHandlers('remote');
 }
 
 function attach(): NonNullable<typeof attached> {
-  seenSignal = readSignal();
+  markSeen(readSignal());
   let channel: BroadcastChannel | undefined;
   try {
     if (typeof BroadcastChannel !== 'undefined') {
@@ -118,7 +125,7 @@ export function onAppLockRequest(handler: RequestHandler): () => void {
     if (!requestHandlers.delete(handler) || requestHandlers.size > 0) return;
     attached?.detach();
     attached = undefined;
-    seenSignal = undefined;
+    seenSignals.length = 0;
   };
 }
 
@@ -129,7 +136,7 @@ export function onAppLockRequest(handler: RequestHandler): () => void {
 export function requestAppLock(): void {
   let signal: string | undefined;
   try { signal = newSignal(); } catch { signal = undefined; }
-  if (signal !== undefined) seenSignal = signal;
+  if (signal !== undefined) markSeen(signal);
   runHandlers('local');
   if (signal === undefined) return;
   try { localStore()?.setItem(APP_LOCK_SIGNAL_KEY, signal); } catch { /* Storage denied: the channel still runs. */ }

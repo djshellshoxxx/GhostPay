@@ -38,9 +38,9 @@ Recoverability is a separate decision:
 
 | Key custody at the check | Result |
 | --- | --- |
-| Verified external copy, or the matching encrypted browser vault is still readable | Dispose the in-memory seller keys and display the existing idle-wipe notice. Use normal import or vault unlock to continue. |
+| Verified external copy (imported keys, or a downloaded keystore verified against them) | Dispose the in-memory seller keys and display the existing idle-wipe notice. Use normal import or vault unlock to continue. |
 | Imported spending/viewing keys with a newly generated, unbacked-up invoice signer | Keep the three keys suspended for encrypted backup. The imported hex recovers the payment keys, but only this session can still export the original invoice signer. Restore from the encrypted backup to use that signer again. |
-| No verified surviving copy, a missing vault, or a vault whose presence cannot be confirmed | Retain the seller keys in memory for encrypted backup and verification only. Display the locked recovery state. Normal protected operations remain disabled. |
+| No verified copy outside this browser profile, including keys whose only copy is the encrypted browser vault (browser storage can disappear, for example on Tor Browser's New Identity) | Retain the seller keys in memory for encrypted backup and verification only. Display the locked recovery state. Normal protected operations remain disabled. |
 
 An unverified download is not proof that a usable file reached disk. An unreadable
 vault is not proof that a recoverable copy exists. A delayed custody answer is ignored

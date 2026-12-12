@@ -2648,7 +2648,7 @@
     "retention.settings.where": "To close previews now, use the preview button on the page that shows them: Create invoice or Pay.",
     "app.idle.suspended.title": "Sesión bloqueada por inactividad",
     "app.idle.suspended.body": "Las operaciones protegidas están bloqueadas. Si estas claves del vendedor no tienen una contraseña de bóveda previa, cualquier persona que use el dispositivo desbloqueado puede exportarlas con una contraseña que elija y restaurarlas en otro lugar. Bloquea el dispositivo cuando te alejes. Para recuperar las claves, guarda y desbloquea una bóveda cifrada en el navegador o descarga y verifica un archivo de claves antes de borrarlas de la memoria e importar el archivo. Las claves vinculadas a una bóveda siguen requiriendo su contraseña.",
-    "error.session.lockedBackupOnly": "La sesión está bloqueada por inactividad. Crea o verifica una copia de las claves del vendedor conservadas y vuelve a cargarlas para continuar.",
+    "error.session.lockedBackupOnly": "La sesión está bloqueada. Crea o verifica una copia de las claves del vendedor conservadas y vuelve a cargarlas para continuar.",
     "app.idle.keptUnconfirmed": "Las etiquetas locales se bloquearon por inactividad. Se conservan las claves del vendedor porque no se pudo confirmar una copia recuperable.",
     "app.idle.keptSigner": "Las etiquetas locales se bloquearon por inactividad. Las claves del vendedor siguen cargadas porque la clave de firma de facturas no tiene copia de seguridad.",
     "app.lock.now": "Lock now",

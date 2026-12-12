@@ -123,6 +123,29 @@ describe('a lock from another tab', () => {
     expect(handler).toHaveBeenCalledExactlyOnceWith('local');
   });
 
+  it('acts once per request even when deliveries of two requests interleave', async () => {
+    const handler = vi.fn();
+    handle(handler);
+    const tab = otherTab();
+    tab.postMessage({ type: 'ghostpay-app-lock', signal: 'interleaved-000001' });
+    tab.postMessage({ type: 'ghostpay-app-lock', signal: 'interleaved-000002' });
+    await settle();
+    storageSignal('interleaved-000001');
+    storageSignal('interleaved-000002');
+    expect(handler).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not lock again on return when this tab could not store its own request', () => {
+    window.localStorage.setItem(APP_LOCK_SIGNAL_KEY, 'stored-before-00001');
+    const handler = vi.fn();
+    handle(handler);
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('full', 'QuotaExceededError'); });
+    requestAppLock();
+    vi.restoreAllMocks();
+    window.dispatchEvent(new Event('focus'));
+    expect(handler).toHaveBeenCalledExactlyOnceWith('local');
+  });
+
   it('stops listening once the last handler unsubscribes', async () => {
     const handler = vi.fn();
     const off = onAppLockRequest(handler);

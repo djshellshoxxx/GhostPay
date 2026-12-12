@@ -36,13 +36,17 @@ While seller keys are loaded, **Lock now** sits next to the privacy switch. It l
 asks every other GhostPay tab of this browser profile to lock too. Each tab runs the same lock as the idle lock:
 
 - protected operations stop and local tags lock;
-- seller keys are wiped from memory only when a copy survives the wipe (all three imported keys, a verified keystore
-  or a saved browser vault). Keys without such a copy stay loaded, with a warning, until you back them up;
+- seller keys are wiped from memory only when a proven copy exists outside this browser profile (imported keys, or a
+  downloaded keystore you verified) and the keys can be loaded again. Other keys, including keys whose only copy is
+  the browser vault, stay in memory but locked, with a warning. To use them again, back them up and load them again as
+  the Seller keys page explains;
 - encrypted vaults, keystore files, wallet attempt records and sweep records are never deleted.
 
-A tab that was asleep, frozen or kept in the browser's back/forward cache locks when it becomes active again. The
-request carries a random value only, never keys, addresses or amounts. Other browser profiles, private windows and
-other browsers are not reached. A second request has nothing to lock in a tab that is still locked and untouched.
+A tab that was asleep, frozen or kept in the browser's back/forward cache locks when it becomes active again, provided
+site storage is allowed. The request carries a random value only, never keys, addresses or amounts. Other browser
+profiles, private windows and other browsers are not reached. A second request has nothing to lock in a tab that is
+still locked and untouched. **Lock now** is not offered while no seller keys are loaded or while the tab is already
+locked.
 
 ## Limits
 
