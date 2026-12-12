@@ -131,6 +131,23 @@ Worker: Antigravity. Branch `fix/gp-tx-decode-01`; base `c421830afb2082118ca07a2
 
 ---
 
+# GP-QR-OPTICAL-FINAL: qr-exchange optical, protocol, browser and security qualification — 2026-12-09
+
+Worker: Claude Code (session `session_01KtKj8j3zui8DKM3GqEbz3t`, lead + 4 lane subagents). Branch `nodata/friendly-hamilton-m45ogz`; base `origin/main` `1366f40c`.
+Owned paths (all NEW files; no existing production file is edited): `packages/qr-exchange/src/optical-*.{test,testutil}.ts`,
+`packages/qr-exchange/src/protocol-model*.{test,testutil}.ts`, `packages/qr-exchange/src/security-qual*.test.ts`,
+`packages/qr-exchange/qualification/native-browser*.mjs` (+ its test), `docs/handoffs/GP-QR-OPTICAL-FINAL/**`, additive
+`packages/qr-exchange/DEVIATIONS.md` rows only for requirements actually resolved, this entry.
+Not touched: `assembler.ts`, `multipart.ts`, `readers.ts`, `camera.ts`, `seller.ts`, `settings-exchange.ts`, `base64url.ts` (owned by open #890 GP-INPUT-QA and #906 consolidation;
+#294 expiry fix is already on main), `qualification/browser-qa.mjs`/`stress-input-qa.mjs` (#890), `*.fuzz-r2.*` (#906), `apps/web/**`, workflows, root manifests, QR classification (#290/#934).
+Acceptance: independent protocol model, seeded optical corpus, native-browser matrix, fuzz (100k/50k/25k/10k) and stress (>=10k lifecycle, >=1k browser) with recorded counts/seeds, negative controls shown by local reverted mutations,
+coverage thresholds unchanged, typecheck/lint/build/secret-scan outcomes recorded, skipped != passed. No wire-protocol, dependency, workflow, contract or backend change. No merge without the integration coordinator (PR #380 lease respected).
+
+---
+
+
+---
+
 # P13-TFHE-QA qualification infrastructure, evidence reconciliation, and QA hardening — 2026-12-08
 
 Worker: Antigravity execution worker (mission `P13-TFHE-QA`). Branch `qual/p13-tfhe-qa-hardening-20261208`

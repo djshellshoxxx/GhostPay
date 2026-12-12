@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>qr-exchange native-browser qualification page</title>
+<!-- Bare specifiers used by dist/ modules, mapped to local files served by native-browser.mjs (no CDN, no bundler). -->
+<script type="importmap">
+{ "imports": {
+  "qrcode-generator": "/node_modules/qrcode-generator/dist/qrcode.mjs",
+  "@noble/hashes/": "/node_modules/@noble/hashes/"
+} }
+</script>
+</head>
+<body>
+<div id="stage"></div>
+<script type="module" src="/harness.mjs"></script>
+</body>
+</html>

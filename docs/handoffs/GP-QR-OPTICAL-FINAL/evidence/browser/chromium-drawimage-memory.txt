@@ -1,0 +1,7 @@
+Chromium 158.0.8127.88 fake capture device, 640x480
+shared-canvas  3000 calls, renderer PSS MiB after GC every 50 calls:
+  78 93 103 113 122 132 141 151 160 170 178 187 197 206 215 225 233 241 249 258 266 275 285 294 302 312 321 331 340 349 359 368 376 386 395 405 414 423 432 440 448 457 467 476 486 495 504 514 523 533 535 536 535 535 534 536 535 536 535 534 536
+fresh-canvas   300 calls, renderer PSS MiB after GC every 50 calls:
+  75 92 103 112 122 131 141
+no-drawImage   300 calls, renderer PSS MiB after GC every 50 calls:
+  77 81 82 83 83 83 83
