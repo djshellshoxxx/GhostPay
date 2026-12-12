@@ -6141,6 +6141,10 @@ Acceptance: a cancelled connection dispatches no further provider reads after th
 chain switch or its first verification read. A live connection still verifies the
 switch and selected account. Test with a local mock provider.
 
+## Claim: hygiene docs and tooling (audit L-2 to L-5), 2026-12-06
+Worker: Haiku hygiene worker. Branch: `claude/hygiene-docs-tooling-1796545912`. Base: `origin/main` `c421830afb2082118ca07a249b7d805ab302dc95`.
+Owned paths: `THIRD_PARTY.md` (zama sdk row only), `docs/ai/HANDOFF.md` (npm audit bullet only), `CLAUDE.md` (Setup section only), `packages/btc-silent-payments/src/scan/proto/indexing_server_pb.ts`, `packages/btc-silent-payments/proto/blindbit/README.md` (generator command only).
+Acceptance: zama row matches lockfile 3.7.1 with licence owner-decision note; handoff audit result re-run; CLAUDE.md lists fetch-entrypoint and SOLC_BIN; unused eslint directive removed and generator step documented; `btc-silent-payments` lint exit 0; `scripts/scan-secrets.sh` exit 0. No contract, runtime dependency or coverage change.
 ## Clipboard protection audit and gap fix (#286 item 2) — 2026-12-07
 
 Worker: Antigravity agent. Branch: `agent/clipboard-protection`. Worktree: `../ghostpay-clipboard`.
