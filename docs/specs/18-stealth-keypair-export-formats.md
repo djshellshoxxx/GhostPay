@@ -241,5 +241,9 @@ discover other stealth payments.
 ## 9. Future migration
 
 A new version gets a new `format` identifier and a new AAD domain; readers never reinterpret an older identifier.
+A reader reports a file whose `format` is another `ghostpay-stealth-{public,keypair,master}-v<digits>` identifier, or
+whose v1 identifier carries another integer `version`, as an unsupported version rather than an invalid file.
+This applies only to files that already pass the strict JSON profile of section 1 (printable ASCII, size and depth
+bounds, duplicate-key and prototype-key rules); a later-version file outside that profile is still reported as an invalid file.
 Raising the scrypt cost only changes header values within the import bounds; raising the bounds is a new reader
 release, documented here first.
