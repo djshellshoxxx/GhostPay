@@ -111,7 +111,7 @@ describe('contract on anvil: createIndexerSource against the light-indexer servi
     /** Canonical announcer logs straight from anvil, decoded independently of the service. */
     const canonical = async (to: bigint): Promise<string[]> => {
       const logs = await reader.announcerLogs(0n, to, announcer);
-      return logs.filter((l) => decodeAnnouncementLog(l) !== undefined).map((l) => `${l.blockHash}:${String(l.logIndex)}`);
+      return logs.filter((l) => decodeAnnouncementLog(l) !== undefined).map((l) => `${l.blockHash}:${String(l.logIndex)}`); // in chain order
     };
     const REQ = (to: bigint) => ({ chainId: 31337, fromBlock: 0n, toBlock: to });
 
@@ -128,7 +128,7 @@ describe('contract on anvil: createIndexerSource against the light-indexer servi
       svc = await serve({ store, chainId: 31337, announcer });
       for (let i = 0; i < 6; i++) await announce(hx(0x10 + i, 20), `0x02${hx(0x20 + i, 32).slice(2)}`, hx(0x30 + i, 1 + i));
       await rpc('evm_mine');
-      await announce(hx(0x40, 20), `0x03${hx(0x41, 32).slice(2)}`, hx(0x42, 5000)); // over the v1 metadata limit: omitted
+      await announce(hx(0x40, 20), `0x03${hx(0x41, 32).slice(2)}`, hx(0x42, 5000)); // over the client's 4096-byte metadata limit: served, the client returns it under `posted`
       // two announcements in one block
       await rpc('evm_setAutomine', [false]);
       const a = await sendAnnounce(hx(0x50, 20), `0x02${hx(0x51, 32).slice(2)}`, '0xab');
@@ -149,12 +149,16 @@ describe('contract on anvil: createIndexerSource against the light-indexer servi
       const tip = await reader.blockNumber();
       const r = await client().fetch(REQ(tip));
       expect(r.coverage).toEqual({ fromBlock: 0n, toBlock: tip });
-      expect(r.announcements.map((x) => x.id)).toEqual(await canonical(tip));
+      const all = (x: { announcements: readonly { id: string; blockNumber: bigint; logIndex: number }[]; posted?: readonly { id: string; blockNumber: bigint; logIndex: number }[] }) =>
+        [...x.announcements, ...(x.posted ?? [])].sort((a, b) => (a.blockNumber < b.blockNumber ? -1 : a.blockNumber > b.blockNumber ? 1 : a.logIndex - b.logIndex)).map((a) => a.id);
+      expect(all(r)).toEqual(await canonical(tip)); // every announcer log, nothing withheld
       expect(r.announcements).toHaveLength(8);
+      expect(r.posted?.map((x) => (x.metadata.length - 2) / 2)).toEqual([5000]);
+      expect(r.rejected).toBeUndefined();
       expect(new Set(r.announcements.map((x) => x.blockNumber)).size).toBe(7); // two share a block
       expect(r.announcements[0]).toMatchObject({ schemeId: 1n, stealthAddress: hx(0x10, 20), caller: FROM, ephemeralPublicKey: `0x02${hx(0x20, 32).slice(2)}`, metadata: hx(0x30, 1) });
       const page = await get(`${svc.url}/v1/logs?chainId=31337&from=0&to=999`);
-      expect(page.json['omitted']).toBe(1);
+      expect(page.json['omitted']).toBe(0);
     });
 
     it('reorg fixture: same-height fork is rejected while stale, then rolled back to the common ancestor', async () => {
@@ -176,7 +180,7 @@ describe('contract on anvil: createIndexerSource against the light-indexer servi
       expect(await ix.syncOnce()).toEqual({ kind: 'rolledBack', ancestor });
       await sync();
       const r = await client().fetch(REQ(oldTip));
-      expect(r.announcements.map((x) => x.id)).toEqual(await canonical(oldTip));
+      expect([...r.announcements, ...(r.posted ?? [])].map((x) => x.id).sort()).toEqual([...(await canonical(oldTip))].sort());
       expect(r.announcements).toHaveLength(10);
       expect(r.announcements.some((x) => oldIds.slice(8).includes(x.id))).toBe(false);
       expect(r.announcements.slice(-2).map((x) => x.stealthAddress)).toEqual([hx(0x70, 20), hx(0x71, 20)]);

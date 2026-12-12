@@ -33,7 +33,7 @@ Operator obligations the code cannot enforce: do not log IPs or per-request line
 
 ## 4. Service-side risks
 
-- Announcer spam: bounded by the record limits (oversized logs are counted in `omitted`, not stored), the page record and byte caps, the window cap, and request-target and header-size caps. Storage still grows with spam inside the limits.
+- Announcer spam: every well-formed log is stored and served, as an RPC read would return it. Responses stay bounded by the page record and byte caps and the window cap; a block too large for one page answers `BLOCK_EXCEEDS_PAGE_LIMIT`, so the reference client's scan of that window fails closed. Storage grows with spam; there is no per-record size limit.
 - Deep reorg beyond `maxReorgDepth`: the store halts (`HALTED`) instead of serving data it cannot reconcile; an operator rebuilds it.
 - Crash mid-write: blocks and their announcements commit in one SQLite transaction (WAL, synchronous FULL), so the index stays at a block boundary.
 - `node:sqlite` is an experimental Node API (ExperimentalWarning on start); a Node upgrade can change it.

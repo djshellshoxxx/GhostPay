@@ -1,6 +1,6 @@
 import { ScanSourceError, createIndexerSource, type IndexerSourceOptions } from '@ghostpay/scan-source';
 import { afterEach, describe, expect, it } from 'vitest';
-import { ANNOUNCER, FakeChain, fakeAnn, fetchTransport, serve } from './fake.testutil.js';
+import { ANNOUNCER, FakeChain, fakeAnn, fetchTransport, hx, serve } from './fake.testutil.js';
 import { Indexer } from './ingest.js';
 import { LogStore } from './store.js';
 import type { ServiceOptions } from './server.js';
@@ -86,6 +86,30 @@ describe('contract: scan-source createIndexerSource against the light-indexer se
   it('a page cut by the record cap fails CONTINUITY in the client: pagination never looks complete', async () => {
     const { client } = await setup({ maxPageSize: 5, defaultPageSize: 5 });
     expect(await code(client({ pageSize: 5 }).fetch(REQ))).toBe('CONTINUITY');
+  });
+  it('what anyone can post is served: odd lengths come back as `posted`, other schemes are skipped, nothing is `rejected`', async () => {
+    const chain = new FakeChain();
+    chain.mine(1999, (n) =>
+      n === 1100n
+        ? [
+            fakeAnn(1),
+            { ...fakeAnn(2), meta: hx(0xcd, 5000) }, // metadata over the client's 4096-byte limit
+            { ...fakeAnn(3), pk: `0x02${'11'.repeat(31)}` }, // 32-byte ephemeral key
+            { ...fakeAnn(4), schemeId: 2n }, // another scheme
+            { ...fakeAnn(5), schemeId: 1n << 64n }, // a scheme id wider than 64 bits
+          ]
+        : [],
+    );
+    const store = LogStore.open(':memory:', { chainId: 31337, announcer: ANNOUNCER, indexedFrom: 0n });
+    const ix = new Indexer({ store, reader: chain, chainId: 31337, announcer: ANNOUNCER, batchBlocks: 1000 });
+    while ((await ix.syncOnce()).kind !== 'idle');
+    const svc = await serve({ store, chainId: 31337, announcer: ANNOUNCER });
+    cleanups.push(() => store.close(), () => svc.close());
+    const r = await createIndexerSource({ chainId: 31337, baseUrl: svc.url, transport: fetchTransport(), secondSource: chain.headSource() }).fetch(REQ);
+    expect(r.announcements.map((a) => a.logIndex)).toEqual([0]);
+    expect(r.posted?.map((a) => a.logIndex)).toEqual([1, 2]);
+    expect(r.rejected).toBeUndefined();
+    expect(r.skipped).toBe(4);
   });
   it('oversized window, oversized page size and off-grid windows are rejected (client sees TRANSPORT)', async () => {
     const { client } = await setup();

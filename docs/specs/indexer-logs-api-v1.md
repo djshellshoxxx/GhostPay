@@ -68,7 +68,7 @@ The reference client sends exactly `chainId`, `from`, `to`, `pageSize`, with `fr
 | `head` | `{number, hash}` | The server's indexed head when the page was built. |
 | `headers` | array | One entry per block of `coverage`, ascending, contiguous. |
 | `announcements` | array | Records of the covered blocks, ordered by `(blockNumber, logIndex)`. |
-| `omitted` | integer | Announcer logs in the covered blocks that are **not** in `announcements` (outside the record limits of section 3.2, or undecodable). Never more than that. |
+| `omitted` | integer | Announcer logs in the covered blocks that are **not** in `announcements` because they could not be decoded (section 3.2). |
 
 All hex is lowercase and 0x-prefixed. Block numbers are decimal strings; `logIndex` is a JSON integer.
 
@@ -78,13 +78,15 @@ For every `i > 0`: `headers[i].number = headers[i-1].number + 1` and `headers[i]
 
 The reference client checks: first header number equals the padded `from`; last header number equals `min(padded to, second-source head)`; the header count matches; parent links; and the window ends and every announcement block hash against its second source. A header gap is a `CONTINUITY` error in the client.
 
-### 3.2 Record limits
+### 3.2 Records
 
-These equal the reference client's structural validation (`scan-source/src/validate.ts`). A log outside them is counted in `omitted`, not served:
+Every well-formed announcer log of a covered block is served, exactly as emitted. The server does not filter by scheme, key length or metadata length, because anyone can post any of these to the announcer:
 
-- `ephemeralPublicKey`: exactly 33 bytes. `metadata`: 1 to 4096 bytes (byte 0 is the view tag; the server does not interpret it).
-- `schemeId`: at most 2^64 - 1 (served as a decimal string; the server does not filter by scheme).
+- `schemeId`: any uint256, served as a decimal string (up to 78 digits).
+- `ephemeralPublicKey`, `metadata`: any length, including empty (byte 0 of the metadata is the view tag; the server does not interpret it).
 - `stealthAddress`, `caller`: the indexed topics, which must be left-padded 20-byte addresses.
+
+The reference client classifies records itself: a scheme-1 record with a 33-byte key and 1..4096-byte metadata is an announcement; one whose only fault is a key or metadata length comes back apart in `posted`; another scheme is skipped. The server must not drop those records, because a page that withheld them would disagree with an RPC read of the same blocks. Only a log that cannot be decoded at all (wrong topic count, dirty address padding, malformed ABI data) is left out and counted in `omitted`. A block whose records are too large for one page is `BLOCK_EXCEEDS_PAGE_LIMIT` (section 4), never a smaller answer.
 
 The server filters logs only by Announcer address and topic 0 (`keccak256("Announcement(uint256,address,address,bytes,bytes)")` = `0x5f0eab8057630ba7676c49b4f21a0231414e79474595be8e4c432fbf6bf0f4e7`).
 

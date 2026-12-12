@@ -144,13 +144,15 @@ describe('Indexer', () => {
     chain.logFilter = (logs) => logs.map((l) => ({ ...l, topics: [hx(2, 32), ...l.topics.slice(1)] }));
     await expect(ix.syncOnce()).rejects.toThrow(/outside the filter/);
   });
-  it('counts records outside the v1 limits as omitted per block instead of storing them', async () => {
+  it('stores what anyone can post (odd lengths) and counts only undecodable logs as omitted', async () => {
     const { chain, store, ix } = setup();
     chain.mine(2, (n) => (n === 2n ? [fakeAnn(1), { ...fakeAnn(2), data: encodeAnnouncementData(`0x02${'11'.repeat(32)}`, hx(1, 5000)) }, { ...fakeAnn(3), data: '0x' }] : []));
     await drain(ix);
-    expect(store.header(2n)?.omitted).toBe(2);
-    expect(store.announcements(0n, 2n, 10)).toHaveLength(1);
-    expect(ix.counters().omitted).toBe(2);
+    expect(store.header(2n)?.omitted).toBe(1);
+    const stored = store.announcements(0n, 2n, 10);
+    expect(stored.map((a) => a.logIndex)).toEqual([0, 1]);
+    expect(stored[1]?.metadata).toBe(hx(1, 5000));
+    expect(ix.counters()).toMatchObject({ omitted: 1, announcements: 2 });
   });
   it('verifies the upstream chain id and validates options', async () => {
     const { chain, ix } = setup();

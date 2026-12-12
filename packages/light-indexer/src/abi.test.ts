@@ -12,21 +12,21 @@ describe('decodeAnnouncementLog', () => {
     const d = decodeAnnouncementLog(base());
     expect(d).toEqual({ schemeId: 1n, stealthAddress: hx(9, 20), caller: hx(0xaa, 20), ephemeralPublicKey: `0x02${hx(9, 32).slice(2)}`, metadata: hx(0xab, 20) });
   });
-  it('accepts the metadata length bounds and a 64-bit scheme id', () => {
-    expect(decodeAnnouncementLog(base({ data: encodeAnnouncementData(`0x03${'22'.repeat(32)}`, hx(1, 4096)) }))?.metadata.length).toBe(2 + 8192);
-    const big = base();
-    expect(decodeAnnouncementLog({ ...big, topics: [big.topics[0] as Hex, `0x${word((1n << 64n) - 1n)}`, big.topics[2] as Hex, big.topics[3] as Hex] })?.schemeId).toBe((1n << 64n) - 1n);
-  });
-  it('omits records outside the v1 limits', () => {
+  it('serves what anyone can post: any key or metadata length and any uint256 scheme id', () => {
     const t = base().topics;
-    const cases: RawLog[] = [
-      base({ data: encodeAnnouncementData(`0x02${'11'.repeat(31)}`, '0xab') }), // 32-byte key
-      base({ data: encodeAnnouncementData(`0x02${'11'.repeat(33)}`, '0xab') }), // 34-byte key
-      base({ data: encodeAnnouncementData(`0x02${'11'.repeat(32)}`, '0x') }), // empty metadata
-      base({ data: encodeAnnouncementData(`0x02${'11'.repeat(32)}`, hx(1, 4097)) }), // oversized metadata
-      base({ topics: [t[0] as Hex, `0x${word(1n << 64n)}`, t[2] as Hex, t[3] as Hex] }), // scheme id > u64
+    const lengths: [Hex, Hex][] = [
+      [`0x02${'11'.repeat(31)}`, '0xab'], // 32-byte key
+      [`0x02${'11'.repeat(33)}`, '0xab'], // 34-byte key
+      [`0x02${'11'.repeat(32)}`, '0x'], // empty metadata
+      [`0x02${'11'.repeat(32)}`, hx(1, 4097)], // over the client's 4096-byte metadata limit
+      ['0x', '0x'], // both empty
     ];
-    for (const c of cases) expect(decodeAnnouncementLog(c)).toBeUndefined();
+    for (const [pk, meta] of lengths) {
+      expect(decodeAnnouncementLog(base({ data: encodeAnnouncementData(pk, meta) })), `${String(pk.length)}/${String(meta.length)}`).toMatchObject({ ephemeralPublicKey: pk, metadata: meta });
+    }
+    const max = (1n << 256n) - 1n;
+    expect(decodeAnnouncementLog(base({ topics: [t[0] as Hex, `0x${word(max)}`, t[2] as Hex, t[3] as Hex] }))?.schemeId).toBe(max);
+    expect(decodeAnnouncementLog(base({ topics: [t[0] as Hex, `0x${word(1n << 64n)}`, t[2] as Hex, t[3] as Hex] }))?.schemeId).toBe(1n << 64n);
   });
   it('rejects malformed topics and data without throwing', () => {
     const t = base().topics;

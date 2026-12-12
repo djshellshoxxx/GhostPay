@@ -6,7 +6,7 @@ export interface StoredHeader {
   readonly number: bigint;
   readonly hash: Hex;
   readonly parentHash: Hex;
-  /** Announcer logs of this block that are not served (outside record limits or undecodable). */
+  /** Announcer logs of this block that are not served because they could not be decoded. */
   readonly omitted: number;
 }
 

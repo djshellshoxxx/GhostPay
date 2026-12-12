@@ -20,11 +20,6 @@ export const STATUS_PATH = '/v1/status';
 /** `keccak256("Announcement(uint256,address,address,bytes,bytes)")`: ERC-5564 Announcer event topic 0. */
 export const ANNOUNCEMENT_TOPIC: Hex = '0x5f0eab8057630ba7676c49b4f21a0231414e79474595be8e4c432fbf6bf0f4e7';
 
-/** Record limits. They equal the reference client's structural checks (`scan-source/src/validate.ts`). */
-export const EPHEMERAL_PUBLIC_KEY_BYTES = 33;
-export const MIN_METADATA_BYTES = 1;
-export const MAX_METADATA_BYTES = 4096;
-export const MAX_SCHEME_ID = (1n << 64n) - 1n;
 /** Block numbers are stored as SQLite integers and served as decimal strings. */
 export const MAX_BLOCK_NUMBER = BigInt(Number.MAX_SAFE_INTEGER);
 /** Request-target length cap (path plus query), in bytes. */
@@ -127,7 +122,7 @@ export interface LogsPage {
   readonly version: typeof WIRE_VERSION;
   readonly chainId: number;
   readonly announcer: Hex;
-  /** Inclusive block span covered by `headers`; every announcement of these blocks that meets the record limits is present. */
+  /** Inclusive block span covered by `headers`; every well-formed announcer log of these blocks is present. */
   readonly coverage: { readonly fromBlock: string; readonly toBlock: string };
   /** Cursor for the next page when a cap cut this page short; `null` otherwise. */
   readonly next: string | null;
@@ -135,7 +130,7 @@ export interface LogsPage {
   readonly head: { readonly number: string; readonly hash: Hex };
   readonly headers: readonly WireHeader[];
   readonly announcements: readonly WireAnnouncement[];
-  /** Announcer logs in the covered blocks that were not served (outside the record limits or undecodable). */
+  /** Announcer logs in the covered blocks that were not served because they could not be decoded. */
   readonly omitted: number;
 }
 
