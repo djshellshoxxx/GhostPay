@@ -6299,3 +6299,23 @@ Acceptance:
 - `apps/web/src/features/btc/BtcView.tsx` replaces float `BigInt(Math.round(Number(amount) * 1e8))` with exact strict decimal parsing (`parseUnits(amount, 8)` + `<= 2_100_000_000_000_000n`), never silently rounding sub-satoshi decimals or losing precision.
 - Regression tests fail before fixes and pass after fixes, plus `@ghostpay/btc-silent-payments` full tests/build/typecheck and `@ghostpay/web` BTC tests/typecheck/lint pass; independent security review PASS (0 Critical/High/Medium).
 
+---
+
+## P13-CONTRACTS-R1-DIFF — Hardhat R-1 replay & CleartextLedger differential qualification (2026-12-10 UTC)
+
+Worker: Antigravity. Branch: `feat/p13-contracts-r1-differential` (PR `#982`). Initial base SHA: `origin/main` `b4e7ff157efadf82139ae7f6e8b4c522c96f2851`; merged `origin/main` `5517b129`.
+
+Owned paths:
+- `packages/confidential-contracts/test/r1-replay.test.ts` (new)
+- `packages/confidential-contracts/test/differential.test.ts` (new + `customErrorName` raw revert decoding fix)
+- `packages/confidential-contracts/DEVIATIONS.md` (additive execution/Anvil status note if needed)
+- `packages/confidential-amounts/DEVIATIONS.md` (surgical `P13-49(1)` status update only)
+- `docs/handoffs/P13_CONTRACTS_R1_DIFF_20261210.md` (new)
+- This additive claim in `docs/ai/ACTIVE_WORK.md`.
+
+Zero open PR overlap verified (`gh pr list --state open` shows 0 files touching `confidential-contracts` or `confidential-amounts/DEVIATIONS.md`). Testnet-only FHE qualification; no mainnet activation, no Solidity contract edits, no `package.json`/`package-lock.json`/`PACKAGE_MAP.md` edits, no merge to `main`.
+
+Acceptance:
+- `R-1` tests prove `finalizeUnwrap` rejects empty/malformed `decryptionProof` without consuming valid pending requests, rejects post-consumption empty-proof and replay attacks, and `payConfidential` rejects empty `inputProof` and cross-call/cross-sender handle replay on `solc 0.8.28` + `@fhevm/hardhat-plugin`.
+- Seeded differential corpus executes identical wrap/operator/payConfidential/flushFees/unwrap/finalizeUnwrap sequences across Hardhat fhEVM and `@ghostpay/confidential-amounts` `CleartextLedger`, verifying exact decrypted balances, fee accrual, conservation, ACL parity, and error boundaries.
+- Final commit verification: `npm run test:quick -w @ghostpay/confidential-contracts` (42 passing, 9 `anvil`-pending in `chainGuard.test.ts`), `npm run typecheck -w @ghostpay/confidential-contracts`, `node scripts/agent/package-map.mjs --check`, `bash scripts/scan-secrets.sh`, and `npm run ci:check-tx-origin` PASS.
