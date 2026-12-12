@@ -1,3 +1,13 @@
+# GP-P12-VAULTSTORE encrypted vault AtomicRecordStore (P12 pre-mount, dormant) — 2026-12-10
+
+Worker: Claude Code, session `01Tj2Yd1isQhzSvvs9EjgW48`, branch `claude/friendly-hopper-tknzv1` (one branch, no PR yet). Base main `ff5588a695ba99ef70371540a12f297da212af27`.
+Owned paths: new `packages/selective-disclosure/src/{vaultRecordStore,idbCasBackend}.ts` and their tests, `src/testutil/memoryCasBackend.testutil.ts`, one export block in `packages/selective-disclosure/src/index.ts`, new subsection "Encrypted vault record store (pre-mount)" in `packages/selective-disclosure/docs/DESIGN.md` section 7, `fake-indexeddb` devDependency in `packages/selective-disclosure/package.json`, `package-lock.json`, `THIRD_PARTY.md` row, `.claude/skills/ghostpay-package-map/PACKAGE_MAP.md` if stale, this entry.
+Not touched: `apps/**`, `packages/ux-vault/**`, contracts, workflows, every other package, `durableRegistry.ts`/`durableReplay.ts` (read-only reuse).
+Scope: library-only `EncryptedAtomicRecordStore` (AtomicRecordStore over AES-GCM ciphertext CAS backend, HKDF-derived keys, HMAC storage keys, padded records) plus `IndexedDbCasBackend` and an expired-replay sweep. P12 stays dormant: no app import, no mount (`scripts/tests/p12-dormancy.test.mjs` must stay green). Not an audit; mount still needs the D1 owner decision.
+Acceptance: failing-first unit, fuzz, fake-indexeddb, fault-injection and integration tests; unchanged coverage thresholds, typecheck, lint, dormancy test, package-map check, secret scan.
+
+---
+
 # `@ghostpay/ux-notify` redaction hardening and 10k fuzzing — 2026-12-09
 
 Worker: `GP-ANTIGRAVITY-PARALLEL Lane B5`. Branch `fix/ux-notify-redaction-hardening-and-fuzz`; base `origin/main` `b40f2eca49318539a3c118d5a5bc797d7bd08f25` (merged `origin/main` `608fad6f8914bbc1e13f2f8c1298a6b66ddd6575`).
