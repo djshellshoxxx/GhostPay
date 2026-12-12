@@ -1,11 +1,12 @@
 import { encodeFunctionData, getAddress, zeroAddress, type Address, type Hex } from 'viem';
 import { poolAbi } from './abi.js';
+import { validateSpPayAnnounce } from './announce.js';
 import { assertPoolChain } from './chain.js';
 import { estimatePoolCrowd } from './crowd.js';
 import { PoolSdkError, fail } from './errors.js';
 import { assertValue } from './field.js';
 import { buildRagequitInputs, buildWithdrawInputs, expectedWithdrawSignals, type RagequitCircuitInputs, type WithdrawCircuitInputs } from './inputs.js';
-import { deriveNoteSecrets, noteCommitment, nullifierHash, precommitment, type Note, type NoteSecrets, type WithSeed } from './notes.js';
+import { commitment, deriveNoteSecrets, noteCommitment, nullifierHash, precommitment, type Note, type NoteSecrets, type WithSeed } from './notes.js';
 import type { SyncedPool } from './sync.js';
 import { contextOf, maxFee, type Withdrawal } from './withdrawal.js';
 import type { WithdrawProofCalldata } from './wire.js';
@@ -85,14 +86,24 @@ export interface PreparedWithdrawal {
  *
  * Guards: chain (`WRONG_CHAIN`), spent note (`NOTE_SPENT`), SP-EXIT recipient (`BAD_RECIPIENT`:
  * zero, the note's depositor, or a forbidden address), fee bound (`FEE_TOO_HIGH`), crowd gate
- * (`CROWD_TOO_SMALL`, SP-SDK-6), stale tree is the caller's `assertRootMatches` (`ROOT_MISMATCH`).
+ * (`CROWD_TOO_SMALL`, SP-SDK-6), known-spent change nullifier or a change index that already holds a
+ * deposit (`INVALID_INPUT`). These are partial checks. The caller must pass `recoverNotes().nextIndex` from a
+ * complete scan as the change index, and must run a fresh `assertRootMatches` check: public events do not reveal an
+ * index used only by a live or zero-value change note. A bounded scan for such reuse is possible future hardening.
  *
  * @security `inputs` and `changeNote` hold spending secrets. Fees are chosen here and bound into the proof.
  */
 export function prepareWithdrawal(a: PrepareWithdrawArgs): PreparedWithdrawal {
   assertPoolChain(a.synced.chainId);
   const { note } = a;
+  if (note.chainId !== a.synced.chainId) fail('WRONG_CHAIN', 'note chain differs from recovery mirror');
+  if (getAddress(note.pool) !== a.synced.pool) fail('INVALID_INPUT', 'note pool differs from recovery mirror');
   if (note.spent === true || a.synced.isSpent(nullifierHash(note.nullifier))) fail('NOTE_SPENT', 'note is already spent');
+  const inputCommitment = noteCommitment(note);
+  const inputPre = precommitment(note);
+  if (a.synced.ragequits.some((r) => r.commitment === inputCommitment || commitment(r.value, r.label, inputPre) === r.commitment)) {
+    fail('NOTE_SPENT', 'note was ragequit');
+  }
   assertValue(a.withdrawnValue, 'withdrawnValue');
   const recipient = getAddress(a.recipient);
   if (recipient === zeroAddress || recipient === a.synced.pool) fail('BAD_RECIPIENT', 'recipient is not a valid destination');
@@ -106,8 +117,16 @@ export function prepareWithdrawal(a: PrepareWithdrawArgs): PreparedWithdrawal {
     fail('INVALID_INPUT', 'SP-PAY needs an announcement');
   }
   const maxBps = a.maxFeeBps ?? 1000n;
+  if (maxBps < 0n || maxBps > 1000n) fail('INVALID_INPUT', 'maxFeeBps out of range');
   const fee = a.submitter.kind === 'relayer' ? a.submitter.fee : 0n;
+  if (fee < 0n) fail('INVALID_INPUT', 'negative relayer fee');
   if (fee > maxFee(a.withdrawnValue, maxBps) || fee > a.withdrawnValue) fail('FEE_TOO_HIGH', 'relayer fee above the allowed maximum');
+  let feeTo: Address = zeroAddress;
+  if (a.submitter.kind === 'relayer' && fee > 0n) {
+    feeTo = getAddress(a.submitter.feeTo);
+    if (feeTo === zeroAddress || feeTo === a.synced.pool) fail('BAD_RECIPIENT', 'feeTo is not a valid recipient');
+  }
+  if (a.option === 'SP-PAY') validateSpPayAnnounce(a.announce as Hex, a.withdrawnValue - fee);
   const crowd = estimatePoolCrowd(a.synced, a.withdrawnValue, a.crowdWindowSec ?? 72 * 3600, a.blockTimeSec === undefined ? {} : { blockTimeSec: a.blockTimeSec });
   if (crowd.deposits < (a.minCrowd ?? 50) && a.crowdConfirmed !== true) fail('CROWD_TOO_SMALL', `only ${String(crowd.deposits)} possible sources; explicit confirmation required`);
 
@@ -115,14 +134,33 @@ export function prepareWithdrawal(a: PrepareWithdrawArgs): PreparedWithdrawal {
     recipient,
     relayer: a.submitter.kind === 'relayer' ? getAddress(a.submitter.relayer) : getAddress(a.submitter.submitter),
     relayerFee: fee,
-    feeTo: a.submitter.kind === 'relayer' && fee > 0n ? getAddress(a.submitter.feeTo) : zeroAddress,
+    feeTo,
     deadline: a.deadline,
     aspPublisher: a.asp.kind === 'publisher' ? getAddress(a.asp.publisher) : zeroAddress,
     announce: a.option === 'SP-PAY' ? (a.announce as Hex) : '0x',
   };
   if (a.asp.kind === 'publisher' && withdrawal.aspPublisher === zeroAddress) fail('INVALID_INPUT', 'publisher is the zero address');
   const context = contextOf(withdrawal, a.scope);
-  const newSecrets: NoteSecrets = deriveNoteSecrets(a.withSeed, a.synced.chainId, a.synced.pool, a.newIndex);
+  // A change note must be recoverable with the same seed as the input note.
+  const newSecrets: NoteSecrets = a.withSeed((seed) => {
+    const scoped: WithSeed = (f) => f(seed);
+    const original = deriveNoteSecrets(scoped, a.synced.chainId, a.synced.pool, note.index);
+    if (original.nullifier !== note.nullifier || original.secret !== note.secret) fail('INVALID_INPUT', 'note does not match recovery seed and index');
+    return deriveNoteSecrets(scoped, a.synced.chainId, a.synced.pool, a.newIndex);
+  });
+  const changePrecommitment = precommitment(newSecrets);
+  // Ragequit logs expose the opened note, not its nullifier hash; check that public tuple too.
+  if (
+    a.synced.isSpent(nullifierHash(newSecrets.nullifier)) ||
+    a.synced.ragequits.some((r) => commitment(r.value, r.label, changePrecommitment) === r.commitment)
+  ) {
+    fail('INVALID_INPUT', 'change note nullifier is already spent');
+  }
+  // Deposited logs expose the precommitment: a change at an index that already holds a deposit would share
+  // that note's nullifier, so spending either one burns the other. (Same-index reuse fails in buildWithdrawInputs.)
+  if (a.newIndex !== note.index && a.synced.deposits.some((d) => d.precommitment === changePrecommitment)) {
+    fail('INVALID_INPUT', 'change index already holds a deposit');
+  }
   const inputs = buildWithdrawInputs({
     note,
     tree: a.synced.tree,

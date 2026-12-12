@@ -1,5 +1,6 @@
-import { expect, test } from '@playwright/test';
+import type { Request } from '@playwright/test';
 import { auditAccessibility, retainAccessibilityAudit } from './accessibility-audit';
+import { expect, test } from './no-real-dns';
 
 test.afterEach(async ({ page }, info) => { await retainAccessibilityAudit(page, info); });
 
@@ -36,8 +37,30 @@ for (const guide of [
 
 test.describe('help without JavaScript', () => {
   test.use({ javaScriptEnabled: false });
+
+  for (const path of ['/help.html', '/privacy.html']) {
+    test(`${path} returns keyboard focus to the heading from the footer`, async ({ page }) => {
+      await page.goto(path);
+      const backToTop = page.getByRole('contentinfo').getByRole('link', { name: 'Back to top', exact: true });
+      await backToTop.press('Enter');
+      const heading = page.getByRole('heading', { level: 1 });
+      await expect(heading).toBeFocused();
+      await expect(heading).toBeInViewport();
+      await page.keyboard.press('Tab');
+      await expect(page.getByRole('navigation', { name: 'Site' }).getByRole('link', { name: 'Open app', exact: true })).toBeFocused();
+    });
+  }
+
   test('the no-JavaScript entry links to usable local help and privacy pages', async ({ page }) => {
     await page.goto('/');
+    await page.keyboard.press('Tab');
+    const skip = page.getByRole('link', { name: 'Skip to main content', exact: true });
+    await expect(skip).toBeFocused();
+    await expect(skip).toBeInViewport();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('main')).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('main').getByRole('link', { name: 'help guide', exact: true })).toBeFocused();
     await expect(page.getByRole('heading', { name: 'This app needs JavaScript', exact: true })).toBeVisible();
     await page.getByRole('navigation', { name: 'Help without JavaScript' }).getByRole('link', { name: /^Help:/ }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Invoices, receipts and recovery', exact: true })).toBeVisible();
@@ -46,6 +69,73 @@ test.describe('help without JavaScript', () => {
     await expect(page.getByRole('heading', { name: 'What stays in this browser', exact: true })).toBeVisible();
   });
 });
+
+for (const javaScriptEnabled of [true, false]) {
+  test.describe(`CDL navigation with JavaScript ${javaScriptEnabled ? 'enabled' : 'disabled'}`, () => {
+    test.use({ javaScriptEnabled });
+
+    test('keeps the app open and contacts CDL only after explicit guide navigation', async ({ context, page, baseURL }) => {
+      if (baseURL === undefined) throw new Error('The CDL navigation test requires a local baseURL');
+      const origin = new URL(baseURL).origin;
+      const destination = 'https://djshellshoxxx.github.io/circuitdriftlabs/';
+      const external: Request[] = [];
+      await context.route('**/*', async (route) => {
+        const request = route.request();
+        if (new URL(request.url()).origin === origin) await route.continue();
+        else {
+          external.push(request);
+          if (request.isNavigationRequest() && request.url() === destination) {
+            // Observe the outbound request without contacting the real CDL website.
+            await route.fulfill({
+              status: 200,
+              contentType: 'text/html',
+              body: '<!doctype html><html><head><title>Local CDL navigation fixture</title><link rel="icon" href="data:,"></head><body>CDL destination fixture</body></html>',
+            });
+          } else await route.abort();
+        }
+      });
+
+      await page.goto('/?cdl-local-marker=1#cdl-local-fragment');
+      const appURL = page.url();
+      // One page footer in both modes: the shared app footer, or the script-free fallback inside <noscript>.
+      await expect(page.getByRole('contentinfo')).toHaveCount(1);
+      const brand = page.getByRole('contentinfo').getByRole('link', { name: 'Circuit Drift Labs (opens in a new tab)', exact: true });
+      await expect(brand).toBeVisible();
+      // With JavaScript the footer is rendered after load, so the local logo may still be decoding here.
+      await expect.poll(() => brand.locator('img').evaluate((image) => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+      await page.waitForLoadState('networkidle');
+      expect(external).toEqual([]);
+
+      const opened = context.waitForEvent('page');
+      await brand.click();
+      const guide = await opened;
+      await expect(guide).toHaveURL(new URL('./help.html#circuit-drift-labs', appURL).href);
+      await expect(guide.getByRole('heading', { level: 3, name: 'Circuit Drift Labs', exact: true })).toBeVisible();
+      await expect(guide.locator('script')).toHaveCount(0);
+      expect(await guide.evaluate(() => window.opener === null)).toBe(true);
+      await guide.waitForLoadState('networkidle');
+      await expect(page).toHaveURL(appURL);
+      expect(external).toEqual([]);
+
+      await guide.getByRole('link', { name: 'Visit Circuit Drift Labs', exact: true }).click();
+      await expect(guide).toHaveURL(destination);
+      await expect(guide).toHaveTitle('Local CDL navigation fixture');
+      expect(external).toHaveLength(1);
+      const request = external[0];
+      if (request === undefined) throw new Error('The deliberate CDL navigation was not observed');
+      expect(request.isNavigationRequest()).toBe(true);
+      expect(request.resourceType()).toBe('document');
+      expect(request.method()).toBe('GET');
+      expect(request.url()).toBe(destination);
+      expect(new URL(request.url()).search).toBe('');
+      expect(new URL(request.url()).hash).toBe('');
+      expect(request.postData()).toBeNull();
+      expect((await request.allHeaders())['referer']).toBeUndefined();
+      await expect(page).toHaveURL(appURL);
+      await guide.close();
+    });
+  });
+}
 
 test.describe('help guide coverage', () => {
   test('the guide covers every required topic and has no inline styles or scripts', async ({ page }) => {
@@ -72,6 +162,29 @@ test.describe('help guide coverage', () => {
     await expect(page.locator('[style]')).toHaveCount(0);
     await expect(page.locator('script')).toHaveCount(0);
     await expect(page.locator('.flow-lanes .flow > li')).toHaveCount(10);
+  });
+
+  test('merchant help preserves ordinary reconciliation without promising excluded products', async ({ page }) => {
+    await page.goto('/help.html');
+    const merchant = page.getByRole('table', { name: 'Merchant capabilities and their status' });
+    for (const [name, notes] of [
+      ['Aggregate merchant dashboard (totals and records)', 'Archived indefinitely; ordinary invoice status and reconciliation remain available'],
+      ['Subscriptions and installments', 'Outside the browser payment and recovery scope'],
+      ['Point-of-sale terminal and NFC', 'Terminal product archived; ordinary invoice QR exchange remains available'],
+    ] as const) {
+      const row = merchant.getByRole('row').filter({
+        has: page.getByRole('rowheader', { name, exact: true }),
+      });
+      await expect(row).toHaveCount(1);
+      await expect(row).toBeVisible();
+      await expect(row.getByRole('cell').first()).toHaveText('Unsupported beta and v1.0');
+      await expect(row.getByRole('cell').last()).toHaveText(notes);
+    }
+    const ledger = merchant.getByRole('row').filter({
+      has: page.getByRole('rowheader', { name: 'Per-invoice payment summary in the scan ledger', exact: true }),
+    });
+    await expect(ledger.getByRole('cell').first()).toHaveText('Implemented Both builds');
+    await expect(page.getByText('Keep aggregate bookkeeping outside the app.', { exact: false })).toContainText('excluded products have no scheduled restart.');
   });
 
   test('the privacy matrix uses only the status labels defined by the guide legend', async ({ page }) => {

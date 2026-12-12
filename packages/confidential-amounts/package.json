@@ -13,17 +13,30 @@
       "default": "./dist/index.js"
     }
   },
-  "files": ["dist", "manifest"],
+  "files": [
+    "dist",
+    "manifest"
+  ],
   "sideEffects": false,
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run --coverage",
+    "test": "node --test qualification/tfhe-prng.test.mjs qualification/tfhe-diagnostics.test.mjs qualification/tfhe-provenance.test.mjs qualification/tfhe-result.test.mjs qualification/tfhe-checkpoint.test.mjs qualification/tfhe-browser.test.mjs qualification/tfhe-summary.test.mjs qualification/tfhe-runner.test.mjs qualification/tfhe-reconcile.test.mjs qualification/tfhe-functional.test.mjs qualification/tfhe-security.test.mjs qualification/tfhe-fuzz.test.mjs qualification/tfhe-stress.test.mjs qualification/chromium-path.test.mjs qualification/browser-artifacts/verify.test.mjs && vitest run --coverage",
     "lint": "eslint --config ../../eslint.config.js src browser",
-    "test:browser": "node browser/run.mjs"
+    "test:browser": "node browser/run.mjs",
+    "qualify:tfhe-local": "node qualification/tfhe-local.mjs",
+    "qualify:tfhe-verify": "node qualification/tfhe-verify.mjs",
+    "qualify:tfhe-reconcile": "node qualification/tfhe-reconcile.mjs",
+    "qualify:tfhe-fuzz": "node qualification/tfhe-fuzz.mjs",
+    "qualify:tfhe-stress": "node qualification/tfhe-stress.mjs",
+    "qualify:browser-artifacts": "npm run build && node qualification/browser-artifacts/run.mjs",
+    "qualify:fuzz": "node scripts/p13-qual-fuzz.mjs",
+    "qualify:mutation": "node scripts/mutate-security.mjs"
   },
   "dependencies": {
     "@ghostpay/invoice-schema": "0.1.0",
+    "@noble/curves": "2.4.0",
+    "@noble/hashes": "2.4.0",
     "viem": "2.57.13"
   },
   "optionalDependencies": {

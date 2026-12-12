@@ -1,0 +1,124 @@
+{
+  "planSplit": {
+    "seed": 2703024129,
+    "numRuns": 100000,
+    "executions": 100000,
+    "ms": 13245
+  },
+  "planSplitOutcomes": {
+    "denom/CAP_EXCEEDED": 18615,
+    "denom/HORIZON_TOO_SHORT": 9565,
+    "denom/HORIZON_after_draft(info)": 14,
+    "denom/PART_BELOW_FLOOR": 17149,
+    "denom/ok": 4794,
+    "split/HORIZON_TOO_SHORT": 9375,
+    "split/PART_BELOW_FLOOR": 16987,
+    "split/ok": 23515
+  },
+  "planSplitI3TopOfRangeRefusals": 0,
+  "snapUp": {
+    "seed": 2703024130,
+    "numRuns": 100000,
+    "executions": 100000,
+    "ms": 2129
+  },
+  "splitPart": {
+    "seed": 2703024131,
+    "numRuns": 100000,
+    "executions": 100000,
+    "ms": 1015
+  },
+  "totalsOf/feeDelta": {
+    "seed": 2703024132,
+    "numRuns": 100000,
+    "executions": 100000,
+    "ms": 1998
+  },
+  "AB-R4-double-snap": {
+    "total": 20000,
+    "exceedsSingleCap": 412
+  },
+  "mutation/plans": {
+    "seed": 2703024134,
+    "numRuns": 20000,
+    "executions": 20000,
+    "ms": 6864
+  },
+  "mutation/planMutantKills": {
+    "part fee+1": "5622/5622",
+    "part net-1": "5622/5622",
+    "part gross+1": "5622/5622",
+    "part gross below floor": "5622/5622",
+    "snapSlackGross-1": "5622/5622",
+    "snapSlackGross+1": "5622/5622",
+    "duplicate index": "5622/5622",
+    "grossTotal+1": "5622/5622",
+    "feeTotal+1": "5622/5622",
+    "netTotal-1": "5622/5622",
+    "overpayNet+1": "5622/5622",
+    "extraGasParts+1": "5622/5622",
+    "drop last part": "5622/5622",
+    "deadline beyond invoice expiry": "5622/5622",
+    "deadline != due + margin": "5622/5622",
+    "due after horizon": "5622/5622",
+    "extra remainder part": "4650/4650",
+    "unfrozen plan": "5622/5622",
+    "wrong invoiceNet (seller short)": "5622/5622",
+    "wrong roundMaxBps authorisation": "3467/3467"
+  },
+  "mutation/validPlans": {
+    "plans": 5622,
+    "plansWithSlack": 3467
+  },
+  "mutation/snapUpKills": {
+    "runs": 20000,
+    "increase +1 over cap": 20000,
+    "wrong rounded flag": 20000,
+    "rounds down": 5830,
+    "off grid": 5830,
+    "finest step instead of coarsest": 7353,
+    "ignores cap": 1744
+  },
+  "mutation/feeKills": {
+    "runs": 20000,
+    "fee rounds up": 19967,
+    "fee off by one": 20000,
+    "net forgets fee": 14756,
+    "fee 24 bps": 14568,
+    "feeDelta operands swapped": 7452
+  },
+  "malformed": {
+    "seed": 2703024137,
+    "numRuns": 50000,
+    "executions": 50000,
+    "ms": 1477
+  },
+  "malformedFirstRawInput": {},
+  "malformedProxyArgsMaterialized": 3838,
+  "malformedPerFunction": {
+    "assertDistinctPartKeys": "calls=2215 ok=443 typed=1772 rawTypeError=0 maxMs=0.1",
+    "assertPlanInvariants": "calls=2341 ok=2 typed=2339 rawTypeError=0 maxMs=0.8",
+    "assertTestnetChain": "calls=2224 ok=1325 typed=899 rawTypeError=0 maxMs=0.2",
+    "defaultMinPartBase": "calls=2252 ok=1438 typed=814 rawTypeError=0 maxMs=0.1",
+    "denominationSet": "calls=2250 ok=393 typed=1857 rawTypeError=0 maxMs=0.1",
+    "estimateCrowd": "calls=2307 ok=735 typed=1572 rawTypeError=0 maxMs=0.2",
+    "feeDelta": "calls=2277 ok=882 typed=1395 rawTypeError=0 maxMs=0.3",
+    "findForbiddenWords": "calls=2320 ok=1425 typed=895 rawTypeError=0 maxMs=1.0",
+    "gridFor": "calls=2219 ok=1400 typed=819 rawTypeError=0 maxMs=0.1",
+    "honestyMeter": "calls=2203 ok=302 typed=1901 rawTypeError=0 maxMs=0.8",
+    "matchSplitGroup": "calls=2243 ok=271 typed=1972 rawTypeError=0 maxMs=0.5",
+    "pickBufferPart": "calls=2298 ok=885 typed=1413 rawTypeError=0 maxMs=0.2",
+    "planSchedule": "calls=2268 ok=523 typed=1745 rawTypeError=0 maxMs=2.5",
+    "planSplit": "calls=2311 ok=79 typed=2232 rawTypeError=0 maxMs=3.0",
+    "randomBelow": "calls=2255 ok=241 typed=2014 rawTypeError=0 maxMs=0.6",
+    "randomInt": "calls=2269 ok=135 typed=2134 rawTypeError=0 maxMs=0.0",
+    "remainingAfter": "calls=2318 ok=41 typed=2277 rawTypeError=0 maxMs=0.2",
+    "reviewPlan": "calls=2297 ok=185 typed=2112 rawTypeError=0 maxMs=1.0",
+    "shuffle": "calls=2308 ok=402 typed=1906 rawTypeError=0 maxMs=0.2",
+    "snapUp": "calls=2302 ok=56 typed=2246 rawTypeError=0 maxMs=0.1",
+    "splitPart": "calls=2323 ok=1424 typed=899 rawTypeError=0 maxMs=0.3",
+    "totalsOf": "calls=2200 ok=965 typed=1235 rawTypeError=0 maxMs=0.1"
+  },
+  "malformedRawErrors": {},
+  "totalMs": 31839
+}

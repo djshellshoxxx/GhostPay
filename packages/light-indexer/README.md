@@ -10,7 +10,7 @@ client does).
 
 - Wire contract: [`docs/specs/indexer-logs-api-v1.md`](../../docs/specs/indexer-logs-api-v1.md)
 - Who learns what: [`docs/threat-model/light-indexer-delta.md`](../../docs/threat-model/light-indexer-delta.md)
-- Decision: ADR-0030 in [`docs/adr/ADR-LOG.md`](../../docs/adr/ADR-LOG.md); departures from the spec: [DEVIATIONS.md](DEVIATIONS.md)
+- Decision: ADR-0031 in [`docs/adr/ADR-LOG.md`](../../docs/adr/ADR-LOG.md); departures from the spec: [DEVIATIONS.md](DEVIATIONS.md)
 
 ## What it does
 

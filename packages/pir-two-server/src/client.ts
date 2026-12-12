@@ -25,11 +25,20 @@ export interface PirServerLink {
   answer(query: Uint8Array): Promise<Uint8Array>;
 }
 
+/** Keep the validated operator identity and its method capabilities together for the client's lifetime. */
+function snapshotLink(link: PirServerLink): PirServerLink {
+  return Object.freeze({
+    origin: link.origin,
+    getManifest: link.getManifest.bind(link),
+    answer: link.answer.bind(link),
+  });
+}
+
 /** Default minimum dummy-padded fetch count per epoch (NP-P-4). */
 export const MIN_PAGES_PER_EPOCH = 4;
 const MAX_MANIFEST_BYTES = 64 * 1024 * 1024;
 
-function parseHost(url: string): string {
+function parseUrl(url: string): { readonly url: URL; readonly host: string } {
   let u: URL;
   try {
     u = new URL(url);
@@ -37,7 +46,16 @@ function parseHost(url: string): string {
     throw new PirError('INVALID_ARGUMENT', 'malformed server url');
   }
   if (u.protocol !== 'https:' && u.protocol !== 'http:') throw new PirError('INVALID_ARGUMENT', 'unsupported url scheme');
-  return u.hostname.toLowerCase();
+  let host = u.hostname.toLowerCase();
+  let end = host.length;
+  while (end > 0 && host[end - 1] === '.') end--;
+  host = host.slice(0, end);
+  if (host === '') throw new PirError('INVALID_ARGUMENT', 'malformed server url');
+  return { url: u, host };
+}
+
+function parseHost(url: string): string {
+  return parseUrl(url).host;
 }
 
 /** Heuristic "registrable" key: IPs and single labels as-is, else the last two labels (no public-suffix list). */
@@ -75,7 +93,21 @@ export function createHttpLink(
   o: { readonly timeoutMs?: number; readonly signal?: AbortSignal } = {},
 ): PirServerLink {
   assertTestnetChainId(chainId);
-  parseHost(baseUrl);
+  const { url: parsed } = parseUrl(baseUrl);
+  const schemeEnd = baseUrl.indexOf('://');
+  const authSlash = schemeEnd >= 0 ? baseUrl.indexOf('/', schemeEnd + 3) : -1;
+  const authority = schemeEnd >= 0 ? baseUrl.slice(schemeEnd + 3, authSlash >= 0 ? authSlash : undefined) : '';
+  if (
+    parsed.username !== '' ||
+    parsed.password !== '' ||
+    authority.includes('@') ||
+    parsed.search !== '' ||
+    parsed.hash !== '' ||
+    baseUrl.includes('?') ||
+    baseUrl.includes('#')
+  ) {
+    throw new PirError('INVALID_ARGUMENT', 'server url must not include credentials, query or fragment');
+  }
   // Walk only the terminal run: an unanchored /\/+$/ expression backtracks quadratically when
   // a long interior run is followed by a non-slash. Keep the configured origin/path bytes unchanged.
   let end = baseUrl.length;
@@ -165,8 +197,15 @@ export class PirClient {
    * @throws PirError `TESTNET_ONLY`, `SAME_OPERATOR`, `MANIFEST_MISMATCH` (servers disagree, wrong chain,
    * head hash differs from the third source), `TRANSPORT`, `INVALID_ARGUMENT`.
    */
-  public static async open(o: PirClientOptions): Promise<PirClient> {
-    assertTestnetChainId(o.chainId);
+  public static async open(input: PirClientOptions): Promise<PirClient> {
+    const chainId = input.chainId;
+    assertTestnetChainId(chainId);
+    const suppliedLinks = input.links;
+    const o: PirClientOptions = Object.freeze({
+      ...input,
+      chainId,
+      links: Object.freeze([snapshotLink(suppliedLinks[0]), snapshotLink(suppliedLinks[1])] as const),
+    });
     const w = o.pagesPerEpoch ?? 8;
     requireArg(Number.isInteger(w) && w >= MIN_PAGES_PER_EPOCH && w <= 4096, 'pagesPerEpoch out of range');
     const pair = validateServerPair(o.links[0].origin, o.links[1].origin, o.allowSameOperatorNoPrivacy === true ? { allowSameOperatorNoPrivacy: true } : {});

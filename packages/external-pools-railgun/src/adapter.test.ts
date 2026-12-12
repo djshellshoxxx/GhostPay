@@ -194,7 +194,7 @@ describe('exit through a broadcaster (EP-RG-5)', () => {
     expect(await code(t.adapter.quoteExit(note, { destination: D1, rootSeed: t.req.rootSeed }))).toBe('FEE_TOO_HIGH');
     t.wallet.broadcasterFee = { feeToken: TOKEN, feeAmount: 5_000n };
     expect(await code(t.adapter.quoteExit(note, { destination: D1, rootSeed: t.req.rootSeed, maxFeeBps: 10 }))).toBe('FEE_TOO_HIGH');
-    expect((await t.adapter.quoteExit(note, { destination: D1, rootSeed: t.req.rootSeed })).feeAmount).toBe(2_493n + 5_000n);
+    expect((await t.adapter.quoteExit(note, { destination: D1, rootSeed: t.req.rootSeed })).feeAmount).toBe(((note.depositedAmount - 5_000n) * 25n) / 10_000n + 5_000n);
     t.wallet.broadcasterFee = { feeToken: TOKEN, feeAmount: -1n };
     expect(await code(t.adapter.quoteExit(note, { destination: D1, rootSeed: t.req.rootSeed }))).toBe('FEE_TOO_HIGH');
     t.wallet.broadcasterFee = undefined;

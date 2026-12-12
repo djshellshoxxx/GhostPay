@@ -7,7 +7,7 @@ import { sha256, stringToBytes } from 'viem';
 import { CT1_MANIFEST, BACKEND_CHAINS, MAINNET_CHAIN_IDS } from '../../manifest.js';
 import { NOT_PROTECTED_KEYS } from '../../copy.js';
 import { check, fail } from './errors.js';
-import { isKnownCopyKey } from './copy.js';
+import { PROTOCOL_COPY, isKnownCopyKey } from './copy.js';
 import { dataArray, exactRecord, intIn, matchString } from './strict.js';
 import { MAX_DECIMALS, formatDecimalUnits, parseDecimalUnits, wrapperUnits, type DecimalUnits } from './units.js';
 
@@ -69,7 +69,7 @@ function manifestFor(protocolId: P13ProtocolId): unknown {
  * asset bound to the old one is refused. Update only together with a reviewed manifest change.
  */
 export const PINNED_MANIFEST_DIGESTS: Readonly<Record<P13ProtocolId, Digest>> = Object.freeze({
-  'ct1-zama': 'sha256:be131b2fcdfd0b0ad3edd5dea760ba9ca9326f7ae18e21b13f25af0eebd32c9e',
+  'ct1-zama': 'sha256:570c59a0f5ddf7f1911ba603bb826620e860abd992cae5782fcbec7a66da2251',
   'ctm-cleartext': 'sha256:26a91931dfc4c30e5057e9a8f827ecad471e6b5abc02046384e75a6f1c4efef3',
 });
 
@@ -152,6 +152,7 @@ export function decodeConfidentialAsset(value: unknown): ConfidentialAssetV1 {
   );
   check(new Set(ids).size === ids.length, 'P13_INVALID_ASSET', 'duplicate trust statement');
   check(ids.every(isKnownCopyKey), 'P13_INVALID_ASSET', 'unknown trust statement');
+  check(ids.every((k) => PROTOCOL_COPY[protocolId].includes(k)), 'P13_INVALID_ASSET', 'trust statement of another protocol');
   check(REQUIRED_TRUST_IDS[protocolId].every((k) => ids.includes(k)), 'P13_INVALID_ASSET', 'missing trust statement');
   return {
     schema: 'ghostpay.confidential-asset/v1',

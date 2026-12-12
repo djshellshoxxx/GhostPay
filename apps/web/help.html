@@ -16,7 +16,7 @@
     <a class="skip" href="#content">Skip to help</a>
     <header class="site-header">
       <div class="brand"><img src="./favicon.svg" width="32" height="32" alt="" />GhostPay</div>
-      <h1>Invoices, receipts and recovery</h1>
+      <h1 id="top" tabindex="-1">Invoices, receipts and recovery</h1>
       <p class="intro">A guide to the web app: what each step does, what it proves, what it does not, and what is still planned. This page works without JavaScript. Keep your app tab open if it holds keys or unsaved work.</p>
     </header>
     <nav class="site-nav" aria-label="Site">
@@ -110,7 +110,7 @@
         <ol>
           <li>Choose a passphrase of at least 14 characters. GhostPay also estimates strength and can refuse weak passphrases; it offers a generated suggestion.</li>
           <li>Store the keystore file and its passphrase in separate protected places.</li>
-          <li>Optionally save the encrypted browser vault. It is a convenience copy in this browser, not a backup: clearing site data removes it.</li>
+          <li>You can also save an encrypted vault in this browser. Tor Browser’s New Identity, closing a private session, or clearing site data can erase it. Keep the verified keystore file outside the browser.</li>
           <li>Keep other backups separate. Tag archives, reconciliation history and public configuration do not replace the keystore.</li>
         </ol>
         <h3>Which backup restores what</h3>
@@ -254,7 +254,7 @@
         <h2 id="devices">9. Share public configuration and settings</h2>
         <p>Public seller configuration can be exported as QR, text or a file. It contains public keys, the supported networks and a check value. Compare the public keys on both devices before you rely on the preview. The check value detects accidental changes. It does not authenticate the sender or prove the data is recent.</p>
         <p>Settings exchange carries preferences by default: the delay range, idle-lock timeout, theme and address-bar clearing. Primary and second-provider RPC URLs, the relayer URL and pinned signer keys are <strong>optional sections</strong>. They are not ticked by default, so review each one before you export. Anything you tick leaves the device in the export file or QR code.</p>
-        <p>Camera use starts only when you request it. If the camera is unavailable or permission is refused, use the file import instead.</p>
+        <p>Camera use starts only when you request it. In Tor Browser, paste the invoice link, open a request file, or choose a PNG screenshot of the invoice QR. Standard and Safer require JavaScript for the interactive app. At Safest, use the static help. Leave canvas and camera protections enabled.</p>
       </section>
 
       <section aria-labelledby="rpc">
@@ -304,7 +304,7 @@
 
       <section aria-labelledby="merchants">
         <h2 id="merchants">12. Merchant guidance</h2>
-        <p>A merchant workflow today is: set up keys and back them up; create one invoice per sale; share it; scan for payments; review matches yourself; keep receipts and exported backups. Plan your bookkeeping outside the app until the features below are available.</p>
+        <p>A merchant workflow today is: set up keys and back them up; create one invoice per sale; share it; scan for payments; review matches yourself; keep receipts and exported backups. Keep aggregate bookkeeping outside the app. GhostPay's beta and v1.0 focus on private payments and recovery; excluded products have no scheduled restart.</p>
         <div class="table-wrap" tabindex="0" role="region" aria-labelledby="merchant-table-caption">
           <table>
             <caption id="merchant-table-caption">Merchant capabilities and their status</caption>
@@ -314,11 +314,11 @@
               <tr><th scope="row">Merchant profile: load a published profile by URL</th><td><span class="status status-implemented">Implemented</span> Full build</td><td>Loads only when you press Load</td></tr>
               <tr><th scope="row">Merchant profile: issue an invoice template</th><td><span class="status status-implemented">Implemented</span> Full build</td><td>Needs the session key to match the profile's signer</td></tr>
               <tr><th scope="row">Publish a merchant profile</th><td><span class="status status-planned">Planned</span></td><td>No reachable publish path in the app</td></tr>
-              <tr><th scope="row">Aggregate merchant dashboard (totals and records)</th><td><span class="status status-planned">Planned</span></td><td>Not in the current interface</td></tr>
-              <tr><th scope="row">Subscriptions and installments</th><td><span class="status status-planned">Planned</span> for the app</td><td>Available in the command-line tools only</td></tr>
+              <tr><th scope="row">Aggregate merchant dashboard (totals and records)</th><td><span class="status status-unsupported">Unsupported</span> beta and v1.0</td><td>Archived indefinitely; ordinary invoice status and reconciliation remain available</td></tr>
+              <tr><th scope="row">Subscriptions and installments</th><td><span class="status status-unsupported">Unsupported</span> beta and v1.0</td><td>Outside the browser payment and recovery scope</td></tr>
               <tr><th scope="row">Webhooks</th><td><span class="status status-planned">Planned</span> delivery</td><td>Command-line tools can sign and verify payloads. The app does not deliver them</td></tr>
               <tr><th scope="row">Refund execution</th><td><span class="status status-unsupported">Unsupported</span></td><td>Refund records can be inspected. GhostPay refuses to execute a refund</td></tr>
-              <tr><th scope="row">Point-of-sale terminal and NFC</th><td><span class="status status-planned">Planned</span></td><td>Library code only. No screen in the app</td></tr>
+              <tr><th scope="row">Point-of-sale terminal and NFC</th><td><span class="status status-unsupported">Unsupported</span> beta and v1.0</td><td>Terminal product archived; ordinary invoice QR exchange remains available</td></tr>
             </tbody>
           </table>
         </div>
@@ -420,6 +420,7 @@
               <tr><th scope="row">Providers disagree</th><td>Check each endpoint and wait for a later check. Removing the secondary provider stops the comparison, so you lose that protection. Do not approve a payment while the disagreement remains.</td></tr>
               <tr><th scope="row">Unknown outcome after sending</th><td>Look up the transaction in your wallet and on the chain before retrying. A second payment can duplicate the first.</td></tr>
               <tr><th scope="row">Storage is unavailable</th><td>Check this browser's site-storage permissions and retry. Export backups before you clear site data.</td></tr>
+              <tr><th scope="row">Browser self-checks show Failed or Unavailable</th><td>Open <em>Browser self-checks</em> at the bottom of the app. <em>Unavailable</em> means this browser does not offer a capability or refuses access to it. <em>Failed</em> means the capability gave a wrong result. Follow the explanation under each result and use a current browser on the app's https:// address. Passed checks do not verify the app's code, your wallet, the RPC provider or any payment.</td></tr>
               <tr><th scope="row">The backup will not unlock</th><td>Use the matching file, the correct passphrase and the right key scope. Public configuration and receipt files cannot restore secret keys.</td></tr>
               <tr><th scope="row">A tooltip or disclosure is hidden</th><td>Use the keyboard or pointer to open it again. Press Escape to close it.</td></tr>
             </tbody>
@@ -439,8 +440,13 @@
           <li><a href="https://github.com/kazuhikoarase/qrcode-generator">qrcode-generator</a>: Kazuhiko Arase; MIT licensed. <a href="https://github.com/cozmo/jsQR">jsQR</a>: Cosmo Wolfe and contributors; Apache-2.0 licensed.</li>
         </ul>
         <p>See the repository's <a href="https://github.com/djshellshoxxx/GhostPay/blob/main/THIRD_PARTY.md">third-party register</a> for the broader dependency inventory. GhostPay's own licensing decision is separate from its dependencies' licenses.</p>
+
+        <h3 id="circuit-drift-labs" tabindex="-1">Circuit Drift Labs</h3>
+        <p>GhostPay is part of Circuit Drift Labs. Visiting the CDL website contacts GitHub Pages, which can see your connection information. The link does not include invoice or key data and sends no referrer.</p>
+        <p>On GitHub Pages, this copy of GhostPay and the CDL website share one web origin, <code>https://djshellshoxxx.github.io</code>, with the account's other Pages sites. Pages on one origin can read the same browser storage. Opening the CDL website in a new tab does not separate them.</p>
+        <p><a href="https://djshellshoxxx.github.io/circuitdriftlabs/" rel="noopener noreferrer">Visit Circuit Drift Labs</a></p>
       </section>
     </main>
-    <footer class="site-footer"><p>English help for the November 2026 product-completion work. Follow the status and verification messages in your installed build.</p><ul><li><a href="./privacy.html">Privacy and local data</a></li><li><a href="#content">Back to top</a></li></ul></footer>
+    <footer class="site-footer"><p>English help for the November 2026 product-completion work. Follow the status and verification messages in your installed build.</p><ul><li><a href="./privacy.html">Privacy and local data</a></li><li><a href="#top">Back to top</a></li></ul><p><a class="cdl-home" href="https://djshellshoxxx.github.io/circuitdriftlabs/" rel="noreferrer"><img src="./cdl-mark.svg" alt="" width="32" height="32" /><span>Circuit Drift Labs</span></a></p></footer>
   </body>
 </html>

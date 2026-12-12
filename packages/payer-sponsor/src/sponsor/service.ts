@@ -30,7 +30,7 @@ import {
   type PackedUserOperation,
 } from '../erc4337/userop.js';
 import { encodeRelayPay } from '../relay/intent.js';
-import { assertRouterPayCanSucceed, decodeAndCheckPayload, type RouterTarget } from '../routerTargets.js';
+import { assertRouterPayCanSucceed, decodeAndCheckPayload, decodeRouterPay, type RouterTarget } from '../routerTargets.js';
 import { ceilDiv, roundUpSigFigs } from '../util.js';
 import { latencyBucket, type SponsorLogEntry } from './log.js';
 import type {
@@ -193,11 +193,7 @@ export class SponsorService {
       if (!cfg.tokens.some((t) => isAddressEqual(t, req.token))) throw new PayerSponsorError('BAD_REQUEST', 'token not accepted');
       if (req.gross <= 0n) throw new PayerSponsorError('BAD_REQUEST', 'gross must be > 0');
       this.assertModeConfigured(cfg, req.mode);
-      this.pruneQuotes();
-      if (this.quotes.size >= this.o.maxQuotes) throw new PayerSponsorError('RATE_LIMITED', 'too many open quotes');
-      let mine = 0;
-      for (const q of this.quotes.values()) if (q.bucket === ctx.bucket) mine++;
-      if (mine >= (this.o.maxQuotesPerBucket ?? 5)) throw new PayerSponsorError('RATE_LIMITED', 'too many open quotes for this client');
+      this.assertQuoteCapacity(ctx.bucket);
       const units = this.o.gasUnits?.[req.mode] ?? DEFAULT_GAS_UNITS[req.mode];
       const gasPrice = await cfg.chain.gasPrice();
       const perEth = await this.o.price(req.chainId, req.token);
@@ -206,6 +202,8 @@ export class SponsorService {
       const feeExact = ceilDiv(costWei * perEth, WEI);
       const sponsorFee = roundUpSigFigs(feeExact, this.o.feeSigFigs ?? 2);
       if (sponsorFee >= req.gross) throw new PayerSponsorError('BAD_REQUEST', 'amount too small for the sponsor fee');
+      // Other requests can fill the table while gas/price reads are pending. Recheck immediately before insertion.
+      this.assertQuoteCapacity(ctx.bucket);
       const quoteId = toHex(this.rand(16));
       const expiresAt = this.now() + this.o.quoteTtlMs;
       this.quotes.set(quoteId, {
@@ -395,6 +393,14 @@ export class SponsorService {
     for (const [id, q] of this.quotes) if (q.expiresAt <= t) this.quotes.delete(id);
   }
 
+  private assertQuoteCapacity(bucket: string): void {
+    this.pruneQuotes();
+    if (this.quotes.size >= this.o.maxQuotes) throw new PayerSponsorError('RATE_LIMITED', 'too many open quotes');
+    let mine = 0;
+    for (const q of this.quotes.values()) if (q.bucket === bucket) mine++;
+    if (mine >= (this.o.maxQuotesPerBucket ?? 5)) throw new PayerSponsorError('RATE_LIMITED', 'too many open quotes for this client');
+  }
+
   private openQuote(id: string, mode: SponsoredMode, chainId: number): StoredQuote {
     const q = this.quotes.get(id);
     if (q === undefined || q.mode !== mode || q.chainId !== chainId) throw new PayerSponsorError('QUOTE_UNKNOWN', 'unknown quote');
@@ -455,7 +461,8 @@ export class SponsorService {
     // The batch must be exactly approve / router call / approve(0) / fee transfer for this quote.
     const fields = { token: q.token, router: req.router.address, routerCalldata: req.routerCalldata, gross: q.gross, sponsorFee: req.sponsorFee, sponsorFeeTo: q.sponsorFeeTo };
     assertPayerCalls(calls, fields);
-    decodeAndCheckPayload(req.router, req.routerCalldata, { token: q.token, stealth: stealthOf(req.routerCalldata), gross: q.gross });
+    const decoded = decodeRouterPay(req.routerCalldata);
+    decodeAndCheckPayload(req.router, req.routerCalldata, { token: q.token, stealth: decoded.stealth, gross: q.gross });
     // R10-1: no inner-call simulation is possible before the owner signs (the account is not deployed
     // and the chain port only simulates from the sponsor), so refuse router calls that cannot succeed
     // by construction. Residual risk: DEVIATIONS.md item 12.
@@ -510,20 +517,31 @@ export class SponsorService {
     quoteId: string,
     fee: ExpectedFee,
   ): Promise<{ value: SubmitResult; txHash: Hex }> {
+    // Authorization/operation validation may await. A quote consumed or expired during that gap grants no send.
+    // Check before acquiring a permit; no await separates this check from the quote deletion below.
+    this.openQuote(quoteId, mode, cfg.chain.chainId);
     if (!this.o.loss.allows(ctx.bucket)) throw new PayerSponsorError('BUDGET_EXCEEDED', 'loss budget exhausted for this client');
-    const permit = this.o.breaker.tryAcquire();
+    const permit = this.o.breaker.tryAcquire({ validated: true });
     if (permit === null) throw new PayerSponsorError('BREAKER_OPEN', 'sponsor temporarily unavailable');
     this.quotes.delete(quoteId); // single use, also when the transaction later fails
     let cls: RelayResultClass = 'rpc_error';
+    const held: { res: ReturnType<LossBudget['reserve']> } = { res: null };
     try {
       const sent = await this.inLane(cfg.chain.chainId, async () => {
         const sim = await cfg.chain.simulate(call);
         if (!sim.ok) return null;
-        cls = 'send_failed';
         const gasLimit = (sim.gas * 12n) / 10n;
         const gasPrice = await cfg.chain.gasPrice();
+        const worst = gasLimit * gasPrice;
+        const res = this.o.loss.reserve(ctx.bucket, worst);
+        if (res === null) {
+          cls = 'loss_budget_exhausted';
+          throw new PayerSponsorError('BUDGET_EXCEEDED', 'loss budget exhausted for this client');
+        }
+        held.res = res;
+        cls = 'send_failed';
         const hash = await cfg.chain.send(call, gasLimit);
-        return { hash, worst: gasLimit * gasPrice };
+        return { hash, worst, res };
       });
       if (sent === null) {
         cls = 'simulation_reverted';
@@ -535,26 +553,28 @@ export class SponsorService {
       try {
         receipt = await cfg.chain.waitForReceipt(txHash);
       } catch {
-        // Broadcast, outcome unknown: it may still be mined. Charge the worst case and hand the hash back.
-        this.o.loss.charge(ctx.bucket, sent.worst);
+        // Broadcast, outcome unknown: it may still be mined. Settle the worst case and hand the hash back.
+        sent.res.settle(sent.worst);
         throw new PayerSponsorError('OUTCOME_UNKNOWN', 'transaction broadcast; outcome not confirmed', txHash);
       }
       if (!receipt.success || !paidFee(receipt.logs, fee)) {
         // A mined revert after a successful simulation means the payer's state changed (front-run or
-        // grief): charge the loss budget and do not poison the breaker (S3-06). A transaction that
+        // grief): settle the loss budget and do not poison the breaker (S3-06). A transaction that
         // succeeded WITHOUT paying the sponsor fee (a stale EIP-7702 authorization makes the call a
         // no-op on a code-less EOA; a failed inner ERC-4337 execution still burns the paymaster
         // deposit) is the same loss and is treated the same way.
         cls = 'mined_revert_state_changed';
-        this.o.loss.charge(ctx.bucket, receipt.gasUsed * receipt.effectiveGasPrice);
+        sent.res.settle(receipt.gasUsed * receipt.effectiveGasPrice);
         throw new RevertedError(txHash);
       }
+      sent.res.release();
       cls = 'confirmed';
       return { value: { txHash }, txHash };
     } catch (e) {
       if (e instanceof PayerSponsorError || e instanceof RevertedError) throw e;
       throw new PayerSponsorError('UNAVAILABLE', `chain error during ${mode}`);
     } finally {
+      held.res?.release();
       permit.settle(classifyRelayOutcome(cls));
     }
   }
@@ -632,9 +652,4 @@ function sameRouter(a: RouterTarget, b: RouterTarget): boolean {
 
 function toHex(b: Uint8Array): string {
   return Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
-}
-
-function stealthOf(calldata: Hex): Address {
-  // word 1 of the head (after the 4-byte selector) is the stealth address for both routers
-  return getAddress(`0x${calldata.slice(10 + 64 + 24, 10 + 128)}`);
 }

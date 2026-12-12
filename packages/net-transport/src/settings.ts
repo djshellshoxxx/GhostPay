@@ -164,6 +164,9 @@ export function validateRpcMode(mode: RpcMode, urls: readonly string[], o: RpcMo
     }
     return validateRpcUrl(u);
   });
-  if (mode === 'quorum' && new Set(out.map((u) => new URL(u).hostname)).size < 2) return invalid('quorum URLs must be on distinct hosts');
+  if (mode === 'quorum') {
+    const hosts = out.map((u) => new URL(u).hostname.toLowerCase().replace(/\.+$/, ''));
+    if (new Set(hosts).size !== out.length) return invalid('quorum URLs must be on distinct hosts');
+  }
   return out;
 }

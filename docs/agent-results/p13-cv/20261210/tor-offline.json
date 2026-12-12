@@ -1,0 +1,49 @@
+{
+  "scope": "offline file fixture smoke, default Tor protections; no egress tracing, transport, browser race or native TFHE qualification",
+  "commit": "d24350e3bbe2bf7821830e3730609c99031b1a54",
+  "bundleSha256": "a4b47548a51d73212751c436b3779de70b74692502db9c776e5871cfdec5dc4f",
+  "distribution": {
+    "version": "16.0.4",
+    "architecture": "linux-x86_64",
+    "channel": "release"
+  },
+  "engine": "153.9.0",
+  "prefs": {
+    "rfp": true,
+    "defaultRfp": true,
+    "customLevel": false,
+    "slider": 4,
+    "automation": false
+  },
+  "results": {
+    "count": 7,
+    "controls": {
+      "pinnedPayer": {
+        "state": "verified",
+        "reason": "delivered",
+        "inputProof": "ok",
+        "retryable": false
+      },
+      "unpinnedPayer": {
+        "state": "unknown",
+        "reason": "unverified-source",
+        "inputProof": "unpinned",
+        "retryable": false
+      },
+      "unpinnedReorg": {
+        "state": "unknown",
+        "reason": "reorged",
+        "inputProof": "unpinned",
+        "retryable": true
+      },
+      "unpinnedSeller": {
+        "state": "verified",
+        "reason": "delivered",
+        "inputProof": "not-applicable",
+        "retryable": false
+      }
+    },
+    "verified": 12,
+    "zeroDelivery": 2
+  }
+}

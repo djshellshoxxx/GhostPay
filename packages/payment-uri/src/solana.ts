@@ -91,23 +91,33 @@ export interface BuildSolanaParams {
 
 /** Builds a Solana Pay transfer-request URI. Output re-parses to the same values. */
 export function buildSolanaPay(p: BuildSolanaParams): string {
+  if (typeof p !== 'object' || p === null) return fail('INVALID_INPUT');
+  const rawRecipient = p.recipient;
+  const rawAmount = p.amount;
+  const rawSplToken = p.splToken;
+  const rawRefs = p.references;
+  const rawLabel = p.label;
+  const rawMessage = p.message;
+  const rawMemo = p.memo;
   const pairs: [string, string][] = [];
-  if (p.amount !== undefined) pairs.push(['amount', parseDecimal(p.amount, MAX_SCALE, BOUND).canonical]);
-  if (p.splToken !== undefined) pairs.push(['spl-token', parseSolanaAddress(p.splToken)]);
-  const refs = p.references ?? [];
+  if (rawAmount !== undefined) pairs.push(['amount', parseDecimal(rawAmount, MAX_SCALE, BOUND).canonical]);
+  if (rawSplToken !== undefined) pairs.push(['spl-token', parseSolanaAddress(rawSplToken)]);
+  if (rawRefs !== undefined && !Array.isArray(rawRefs)) return fail('INVALID_QUERY');
+  const refs: readonly unknown[] = rawRefs ?? [];
   if (refs.length > MAX_REFERENCES) return fail('INVALID_QUERY');
   const seen = new Set<string>();
   // Validate and serialize the same reference snapshot. A mutable/getter-backed array can change
   // between a separate Set uniqueness check and a second iteration over its contents.
   for (const raw of refs) {
+    if (typeof raw !== 'string') return fail('INVALID_ADDRESS');
     const reference = parseSolanaAddress(raw);
     if (seen.has(reference) || seen.size >= MAX_REFERENCES) return fail('INVALID_QUERY');
     seen.add(reference);
     pairs.push(['reference', reference]);
   }
-  if (p.label !== undefined) pairs.push(['label', checkText(p.label, MAX_LABEL_BYTES)]);
-  if (p.message !== undefined) pairs.push(['message', checkText(p.message, MAX_MESSAGE_BYTES)]);
-  if (p.memo !== undefined) pairs.push(['memo', checkText(p.memo, MAX_MEMO_BYTES)]);
-  const head = `solana:${parseSolanaAddress(p.recipient)}`;
+  if (rawLabel !== undefined) pairs.push(['label', checkText(rawLabel, MAX_LABEL_BYTES)]);
+  if (rawMessage !== undefined) pairs.push(['message', checkText(rawMessage, MAX_MESSAGE_BYTES)]);
+  if (rawMemo !== undefined) pairs.push(['memo', checkText(rawMemo, MAX_MEMO_BYTES)]);
+  const head = `solana:${parseSolanaAddress(rawRecipient)}`;
   return boundBuiltUri(pairs.length === 0 ? head : `${head}?${buildQuery(pairs)}`);
 }

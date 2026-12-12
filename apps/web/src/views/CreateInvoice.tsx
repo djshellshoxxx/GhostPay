@@ -1,4 +1,6 @@
+import { InvoiceMetadataChoice, DownloadInvoiceLink } from '../components/InvoiceSharing';
 import { ManifestBanner } from '../components/ManifestBanner';
+import { usePresentationGeneration } from '../components/SessionPresentationBoundary';
 import { findChain, findToken, isQuoteAvailable } from '@ghostpay/chain-adapters';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { BufferPolicy, Invoice } from '@ghostpay/invoice-schema';
@@ -6,6 +8,7 @@ import { CopyButton, Field, Notice } from '../components/Common';
 import { MetadataRetentionControls } from '../components/MetadataRetentionControls';
 import { useManifest } from '../components/Disclosure';
 import { QrFrame } from '../components/QrFrame';
+import { PaymentRequestDownload } from '../components/PaymentRequestDownload';
 import { ContextHelp } from '../components/ContextHelp';
 import { displayMessage, captureUserMessage, type DisplayMessage } from '../lib/errors';
 import { formatUnits } from '../lib/format';
@@ -18,6 +21,8 @@ import { createCurrentReconciliationVault } from '../lib/reconciliationVault';
 import { checkpointKeyId } from '../lib/scanClient';
 import { useServices } from '../lib/services';
 import { useInvoicePreviewRetention } from '../lib/useInvoicePreviewRetention';
+import { emptyItem, shownTerms, type BufferMode, type DraftForm, type FeePolicy } from '../lib/invoiceDraft';
+import { useInvoiceDraft, type InvoiceDraftStatus } from '../lib/useInvoiceDraft';
 import { useApp } from '../state';
 import { SOURCE_TRANSLATOR, useI18nOptional } from '../i18n/context';
 
@@ -27,14 +32,15 @@ function fiatQuoteAvailable(chainId: number, token: string, currency: string): b
   return symbol !== undefined && isQuoteAvailable(chainId, symbol, currency.trim().toUpperCase());
 }
 
-const EMPTY_ITEM: LineItemInput = { description: '', quantity: '1', unitPrice: '' };
-
 const MAX_UINT256 = 2n ** 256n - 1n;
 /** Native coins on supported chains use 18 decimals. */
 const NATIVE_DECIMALS = 18;
 /** The payer safety cap as rendered in the buffer hint and cap error, derived so the copy cannot drift from what pay.ts enforces. */
 const BUFFER_CAP_VALUES = { capWei: MAX_BUFFER_WEI.toString(), capNative: formatUnits(MAX_BUFFER_WEI, NATIVE_DECIMALS) } as const;
-type BufferMode = 'off' | 'declined' | 'range';
+const DRAFT_MESSAGES = {
+  saving: 'create.draft.saving', saved: 'create.draft.saved', saveFailed: 'create.draft.saveFailed',
+  openFailed: 'create.draft.openFailed', removeFailed: 'create.draft.removeFailed',
+} as const satisfies Partial<Record<InvoiceDraftStatus, string>>;
 
 /** Canonical positive decimal wei: ASCII digits only, no sign, padding, exponent or leading zero; at most 2^256-1. */
 function parseWei(raw: string): bigint | undefined {
@@ -48,33 +54,34 @@ function supportsInvoice(invoice: Invoice, supportedOnly: boolean): boolean {
 }
 
 export function CreateInvoice({ supportedOnly = false }: { readonly supportedOnly?: boolean } = {}): ReactNode {
+  const presentation = usePresentationGeneration();
+  const { session } = useApp();
+  const [owner, setOwner] = useState({ session, generation: 0 });
+  // Invoice drafts and retention choices belong to one loaded seller and presentation interval.
+  if (owner.session !== session) setOwner({ session, generation: owner.generation + 1 });
+  return <InvoiceForm key={`${owner.generation}:${presentation}`} supportedOnly={supportedOnly} />;
+}
+
+function InvoiceForm({ supportedOnly }: { readonly supportedOnly: boolean }): ReactNode {
   const app = useApp();
   const i18n = useI18nOptional();
   const t = i18n?.t ?? SOURCE_TRANSLATOR.t;
   const services = useServices();
-  const [chainId, setChainId] = useState<number>(services.chains[0]?.chainId ?? 84532);
-  const [token, setToken] = useState('native');
-  const [currency, setCurrency] = useState('USD');
-  const [items, setItems] = useState<LineItemInput[]>([{ ...EMPTY_ITEM }]);
-  const [taxRate, setTaxRate] = useState('0');
-  const [feePolicy, setFeePolicy] = useState<'payer_pays' | 'seller_pays'>('seller_pays');
-  const [amountMode, setAmountMode] = useState<'fiat_quote' | 'fixed_token'>('fixed_token');
-  const [tokenAmount, setTokenAmount] = useState('');
-  const [expiryHours, setExpiryHours] = useState(24);
-  const [quoteMinutes, setQuoteMinutes] = useState(15);
-  const [slippage, setSlippage] = useState(50);
-  const [memo, setMemo] = useState('');
-  const [bufferMode, setBufferMode] = useState<BufferMode>('off');
-  const [bufferMin, setBufferMin] = useState('');
-  const [bufferMax, setBufferMax] = useState('');
-  const [encrypt, setEncrypt] = useState(false);
-  const [protectWithPassphrase, setProtectWithPassphrase] = useState(false);
+  // Editable form values. They live in this keyed form only, so lock, idle and seller replacement drop them; an opt-in
+  // encrypted copy for this tab is kept only while the seller asks for one (useInvoiceDraft).
+  const draftForm: DraftForm = { supportedOnly, quoteAvailable: (d) => fiatQuoteAvailable(d.chainId, d.token, d.currency) };
+  const editor = useInvoiceDraft(app.session, services.chains[0]?.chainId ?? 84532, services.chains.map((c) => c.chainId),
+    draftForm);
+  const { draft, change } = editor;
+  const { chainId, token, currency, items, taxRate, feePolicy, tokenAmount, expiryHours, quoteMinutes,
+    slippage, minimalMetadata, memo, bufferMin, bufferMax, encrypt, protectWithPassphrase } = draft;
   // The invoice passphrase starts as a generated suggestion (L1-06), shown in clear only while untouched.
   const [suggested, setSuggested] = useState(generatePassphrase);
   const [passphrase, setPassphrase] = useState(suggested);
   const [passphraseAgain, setPassphraseAgain] = useState('');
   const [error, setError] = useState<DisplayMessage | undefined>(undefined);
   const [created, setCreated] = useState<CreatedInvoice | undefined>(undefined);
+  const [useFragmentQr, setUseFragmentQr] = useState(false);
   // Opt-in, off by default: keeps minimized invoice fields in the encrypted reconciliation vault for local matching.
   const [registerForMatching, setRegisterForMatching] = useState(false);
   const [registration, setRegistration] = useState<{ readonly kind: 'busy' | 'ok' } | { readonly kind: 'error'; readonly message: DisplayMessage } | undefined>(undefined);
@@ -111,18 +118,32 @@ export function CreateInvoice({ supportedOnly = false }: { readonly supportedOnl
     );
   }
 
+  if (editor.status === 'available') {
+    return (
+      <section aria-labelledby="inv-h">
+        <h2 id="inv-h">{t('create.title')}</h2>
+        <p>{t('create.draft.available')}</p>
+        <div className="actions">
+          <button type="button" className="btn btn-primary" onClick={editor.resume}>{t('create.draft.resume')}</button>
+          <button type="button" className="btn" onClick={editor.remove}>{t('create.draft.remove')}</button>
+        </div>
+      </section>
+    );
+  }
+  if (editor.status === 'opening') return <p role="status">{t('create.draft.opening')}</p>;
+
   const choices = tokenChoices(chainId);
   const FIAT_QUOTE_AVAILABLE = fiatQuoteAvailable(chainId, token, currency);
-  // Retained full-profile state or a lost feed must never keep fiat mode in this build.
-  const effectiveAmountMode = !supportedOnly && FIAT_QUOTE_AVAILABLE ? amountMode : 'fixed_token';
-  // Payers never offer gas buffers on native-coin invoices, so any policy there (even "declined") would only make the
-  // invoice v2 and unpayable on lean builds for no benefit (ADR-0024). The native coin therefore always means no policy.
+  // The terms shown and submitted, which are also what a saved draft may carry: retained full-profile state or a lost
+  // feed never keeps fiat mode in this build, and the native coin never carries a gas-buffer policy (ADR-0024).
+  const { amountMode: effectiveAmountMode, bufferMode: effectiveBufferMode } = shownTerms(draft, draftForm);
   const bufferChoicesAvailable = token !== 'native';
-  const effectiveBufferMode: BufferMode = bufferChoicesAvailable ? bufferMode : 'off';
   const visibleCreated = created !== undefined && supportsInvoice(created.invoice, supportedOnly) ? created : undefined;
-  // A link too long for one QR is offered as GhostPay multi-part codes; otherwise one code that any camera app opens.
-  // (Not a hook: this follows an early return. Splitting is local and cheap.)
-  const linkParts = visibleCreated === undefined ? undefined : linkPartsFor(visibleCreated.link);
+  // On HTTP onion mirrors the scanner accepts a signed fragment, while the full link opens in Tor Browser.
+  const onionMirror = visibleCreated?.link.startsWith('http://') === true && new URL(visibleCreated.link).hostname.endsWith('.onion');
+  const fragmentQr = onionMirror && useFragmentQr;
+  const qrText = fragmentQr ? visibleCreated?.fragment : visibleCreated?.link;
+  const linkParts = qrText === undefined ? undefined : linkPartsFor(qrText);
 
   const registerCreated = (invoice: Invoice): void => {
     const run = ++registrationRun.current;
@@ -150,6 +171,7 @@ export function CreateInvoice({ supportedOnly = false }: { readonly supportedOnl
   const onSubmit = (e: FormEvent): void => {
     e.preventDefault();
     const run = ++submissionRun.current;
+    const submitted = draft;
     setError(undefined);
     if (protectWithPassphrase && passphrase !== passphraseAgain) {
       setError(t('create.error.passphraseMismatch'));
@@ -181,6 +203,7 @@ export function CreateInvoice({ supportedOnly = false }: { readonly supportedOnl
       quoteTtlMinutes: quoteMinutes,
       maxSlippageBps: slippage,
       memo,
+      minimalMetadata,
       encrypt,
       ...(protectWithPassphrase ? { passphrase } : {}),
       ...(bufferPolicy === undefined ? {} : { bufferPolicy }),
@@ -198,6 +221,7 @@ export function CreateInvoice({ supportedOnly = false }: { readonly supportedOnl
           return;
         }
         setCreated(c);
+        editor.finish(submitted);
         registerCreated(c.invoice);
         setPassphrase('');
         setPassphraseAgain('');
@@ -214,12 +238,19 @@ export function CreateInvoice({ supportedOnly = false }: { readonly supportedOnl
   };
 
   const setItem = (i: number, patch: Partial<LineItemInput>): void => {
-    setItems((prev) => prev.map((it, idx) => (idx === i ? { ...it, ...patch } : it)));
+    change({ items: items.map((it, idx) => (idx === i ? { ...it, ...patch } : it)) });
   };
 
   return (
     <section aria-labelledby="inv-h">
       <h2 id="inv-h">{t('create.title')}</h2>
+      <div className="panel">
+        <p>{t('create.draft.hint')}</p>
+        {editor.status === 'off'
+          ? <button type="button" className="btn" onClick={editor.save}>{t('create.draft.keep')}</button>
+          : <button type="button" className="btn" onClick={editor.remove}>{t('create.draft.remove')}</button>}
+        {editor.status !== 'off' && <p role="status">{t(DRAFT_MESSAGES[editor.status])}</p>}
+      </div>
       <form onSubmit={onSubmit} className="stack" noValidate>
         <fieldset>
           <legend>{t('create.where.legend')}</legend>
@@ -229,8 +260,7 @@ export function CreateInvoice({ supportedOnly = false }: { readonly supportedOnl
                 id={id}
                 value={chainId}
                 onChange={(e) => {
-                  setChainId(Number(e.target.value));
-                  setToken('native');
+                  change({ chainId: Number(e.target.value), token: 'native' });
                 }}
               >
                 {services.chains.map((c) => (
@@ -247,7 +277,7 @@ export function CreateInvoice({ supportedOnly = false }: { readonly supportedOnl
           )}
           <Field label={t('create.token')}>
             {(id) => (
-              <select id={id} value={token} onChange={(e) => { setToken(e.target.value); }}>
+              <select id={id} value={token} onChange={(e) => { change({ token: e.target.value }); }}>
                 {choices.map((c) => (
                   <option key={c.value} value={c.value}>
                     {c.label}
@@ -262,7 +292,7 @@ export function CreateInvoice({ supportedOnly = false }: { readonly supportedOnl
           <legend>{t('create.amount.legend')}</legend>
           <Field label={t('create.pricing')}>
             {(id) => (
-              <select id={id} value={effectiveAmountMode} onChange={(e) => { setAmountMode(!supportedOnly && FIAT_QUOTE_AVAILABLE && e.target.value === 'fiat_quote' ? 'fiat_quote' : 'fixed_token'); }}>
+              <select id={id} value={effectiveAmountMode} onChange={(e) => { change({ amountMode: !supportedOnly && FIAT_QUOTE_AVAILABLE && e.target.value === 'fiat_quote' ? 'fiat_quote' : 'fixed_token' }); }}>
                 <option value="fixed_token">{t('create.pricing.fixed')}</option>
                 {!supportedOnly && <option value="fiat_quote" disabled={!FIAT_QUOTE_AVAILABLE}>
                   {FIAT_QUOTE_AVAILABLE ? t('create.pricing.fiat') : t('create.pricing.fiatUnavailable')}
@@ -272,17 +302,17 @@ export function CreateInvoice({ supportedOnly = false }: { readonly supportedOnl
           </Field>
           {effectiveAmountMode === 'fixed_token' ? (
             <Field label={t('create.tokenAmount')} hint={t('create.tokenAmount.hint')}>
-              {(id, d) => <input id={id} aria-describedby={d} inputMode="decimal" value={tokenAmount} onChange={(e) => { setTokenAmount(e.target.value); }} />}
+              {(id, d) => <input id={id} aria-describedby={d} inputMode="decimal" value={tokenAmount} onChange={(e) => { change({ tokenAmount: e.target.value }); }} />}
             </Field>
           ) : (
             <Notice kind="info">
               {t('create.fiatNotice')}
             </Notice>
           )}
-          <Field label={t('create.currency')}>{(id) => <input id={id} maxLength={3} value={currency} onChange={(e) => { setCurrency(e.target.value); }} />}</Field>
+          <Field label={t('create.currency')}>{(id) => <input id={id} maxLength={3} value={currency} onChange={(e) => { change({ currency: e.target.value }); }} />}</Field>
           <Field label={t('create.feePolicy')}>
             {(id) => (
-              <select id={id} value={feePolicy} onChange={(e) => { setFeePolicy(e.target.value as 'payer_pays' | 'seller_pays'); }}>
+              <select id={id} value={feePolicy} onChange={(e) => { change({ feePolicy: e.target.value as FeePolicy }); }}>
                 <option value="seller_pays">{t('create.feePolicy.seller')}</option>
                 <option value="payer_pays">{t('create.feePolicy.payer')}</option>
               </select>
@@ -292,34 +322,42 @@ export function CreateInvoice({ supportedOnly = false }: { readonly supportedOnl
 
         <fieldset>
           <legend>{t('create.items.legend')}</legend>
+          <InvoiceMetadataChoice minimal={minimalMetadata} onChange={(minimal) => {
+            submissionRun.current++;
+            registrationRun.current++;
+            setCreated(undefined);
+            setRegistration(undefined);
+            setError(undefined);
+            change({ minimalMetadata: minimal });
+          }} />
           {items.map((it, i) => (
             <div className="row" key={i}>
-              <Field label={t('create.item.description', { n: String(i + 1) })}>{(id) => <input id={id} value={it.description} maxLength={200} onChange={(e) => { setItem(i, { description: e.target.value }); }} />}</Field>
+              {!minimalMetadata && <Field label={t('create.item.description', { n: String(i + 1) })}>{(id) => <input id={id} value={it.description} maxLength={200} onChange={(e) => { setItem(i, { description: e.target.value }); }} />}</Field>}
               <Field label={t('create.item.quantity', { n: String(i + 1) })}>{(id) => <input id={id} inputMode="numeric" value={it.quantity} onChange={(e) => { setItem(i, { quantity: e.target.value }); }} />}</Field>
               <Field label={t('create.item.unitPrice', { n: String(i + 1) })}>{(id) => <input id={id} inputMode="decimal" value={it.unitPrice} onChange={(e) => { setItem(i, { unitPrice: e.target.value }); }} />}</Field>
               {items.length > 1 && (
-                <button type="button" className="btn" onClick={() => { setItems((p) => p.filter((_, idx) => idx !== i)); }}>
+                <button type="button" className="btn" onClick={() => { change({ items: items.filter((_, idx) => idx !== i) }); }}>
                   {t('create.item.remove', { n: String(i + 1) })}
                 </button>
               )}
             </div>
           ))}
-          <button type="button" className="btn" onClick={() => { setItems((p) => [...p, { ...EMPTY_ITEM }]); }} disabled={items.length >= 50}>
+          <button type="button" className="btn" onClick={() => { change({ items: [...items, { ...emptyItem }] }); }} disabled={items.length >= 50}>
             {t('create.item.add')}
           </button>
-          <Field label={t('create.taxRate')}>{(id) => <input id={id} inputMode="decimal" value={taxRate} onChange={(e) => { setTaxRate(e.target.value); }} />}</Field>
+          <Field label={t('create.taxRate')}>{(id) => <input id={id} inputMode="decimal" value={taxRate} onChange={(e) => { change({ taxRate: e.target.value }); }} />}</Field>
         </fieldset>
 
         <fieldset>
           <legend>{t('create.validity.legend')}</legend>
-          <Field label={t('create.expiryHours')}>{(id) => <input id={id} type="number" min={1} max={2160} value={expiryHours} onChange={(e) => { setExpiryHours(Number(e.target.value)); }} />}</Field>
-          <Field label={t('create.quoteMinutes')}>{(id) => <input id={id} type="number" min={1} max={1440} value={quoteMinutes} onChange={(e) => { setQuoteMinutes(Number(e.target.value)); }} />}</Field>
-          <Field label={t('create.slippage')}>{(id) => <input id={id} type="number" min={0} max={10000} value={slippage} onChange={(e) => { setSlippage(Number(e.target.value)); }} />}</Field>
+          <Field label={t('create.expiryHours')}>{(id) => <input id={id} type="number" min={1} max={2160} value={expiryHours} onChange={(e) => { change({ expiryHours: Number(e.target.value) }); }} />}</Field>
+          <Field label={t('create.quoteMinutes')}>{(id) => <input id={id} type="number" min={1} max={1440} value={quoteMinutes} onChange={(e) => { change({ quoteMinutes: Number(e.target.value) }); }} />}</Field>
+          <Field label={t('create.slippage')}>{(id) => <input id={id} type="number" min={0} max={10000} value={slippage} onChange={(e) => { change({ slippage: Number(e.target.value) }); }} />}</Field>
           {!supportedOnly && (
             <>
               <Field label={t('create.buffer.label')} hint={t('create.buffer.hint', BUFFER_CAP_VALUES)}>
                 {(id, d) => (
-                  <select id={id} aria-describedby={d} value={effectiveBufferMode} onChange={(e) => { setBufferMode(e.target.value as BufferMode); }}>
+                  <select id={id} aria-describedby={d} value={effectiveBufferMode} onChange={(e) => { change({ bufferMode: e.target.value as BufferMode }); }}>
                     <option value="off">{t('create.buffer.off')}</option>
                     <option value="declined" disabled={!bufferChoicesAvailable}>{t('create.buffer.declined')}</option>
                     <option value="range" disabled={!bufferChoicesAvailable}>{t('create.buffer.range')}</option>
@@ -329,21 +367,21 @@ export function CreateInvoice({ supportedOnly = false }: { readonly supportedOnl
               {!bufferChoicesAvailable && <Notice kind="info">{t('create.buffer.nativeHint')}</Notice>}
               {effectiveBufferMode === 'range' && (
                 <>
-                  <Field label={t('create.buffer.min')}>{(id) => <input id={id} inputMode="numeric" autoComplete="off" value={bufferMin} onChange={(e) => { setBufferMin(e.target.value); }} />}</Field>
-                  <Field label={t('create.buffer.max')}>{(id) => <input id={id} inputMode="numeric" autoComplete="off" value={bufferMax} onChange={(e) => { setBufferMax(e.target.value); }} />}</Field>
+                  <Field label={t('create.buffer.min')}>{(id) => <input id={id} inputMode="numeric" autoComplete="off" value={bufferMin} onChange={(e) => { change({ bufferMin: e.target.value }); }} />}</Field>
+                  <Field label={t('create.buffer.max')}>{(id) => <input id={id} inputMode="numeric" autoComplete="off" value={bufferMax} onChange={(e) => { change({ bufferMax: e.target.value }); }} />}</Field>
                 </>
               )}
               <Notice kind="info">{t('create.buffer.v2Notice')}</Notice>
             </>
           )}
-          <Field label={t('create.memo')}>{(id) => <textarea id={id} rows={2} maxLength={500} value={memo} onChange={(e) => { setMemo(e.target.value); }} />}</Field>
+          {!minimalMetadata && <Field label={t('create.memo')}>{(id) => <textarea id={id} rows={2} maxLength={500} value={memo} onChange={(e) => { change({ memo: e.target.value }); }} />}</Field>}
           <div className="check">
-            <input id="enc" type="checkbox" checked={encrypt} disabled={protectWithPassphrase} onChange={(e) => { setEncrypt(e.target.checked); }} />
-            <label htmlFor="enc">{t('create.encrypt')}</label>
+            <input id="enc" type="checkbox" checked={encrypt} disabled={protectWithPassphrase} onChange={(e) => { change({ encrypt: e.target.checked }); }} />
+            <label htmlFor="enc">{minimalMetadata ? t('create.metadata.bearer') : t('create.encrypt')}</label>
           </div>
-          <p className="hint">{t('create.encrypt.hint')}</p>
+          <p className="hint">{minimalMetadata ? t('create.metadata.bearerHint') : t('create.encrypt.hint')}</p>
           <div className="check">
-            <input id="passphrase-protect" type="checkbox" checked={protectWithPassphrase} onChange={(e) => { setProtectWithPassphrase(e.target.checked); }} />
+            <input id="passphrase-protect" type="checkbox" checked={protectWithPassphrase} onChange={(e) => { change({ protectWithPassphrase: e.target.checked }); }} />
             <label htmlFor="passphrase-protect">{t('create.passphrase.protect')}</label>
           </div>
           {protectWithPassphrase && (
@@ -389,12 +427,18 @@ export function CreateInvoice({ supportedOnly = false }: { readonly supportedOnl
           {registration?.kind === 'ok' && <Notice kind="ok">{t('create.registration.ok')}</Notice>}
           {registration?.kind === 'error' && <Notice kind="warn">{t('create.registration.error', { message: displayMessage(registration.message, t) })}</Notice>}
           <Field label={t('create.link.label')}>{(id) => <textarea id={id} readOnly rows={4} className="mono" value={visibleCreated.link} onFocus={(e) => { e.currentTarget.select(); }} />}</Field>
-          <p><CopyButton text={visibleCreated.link} label={t('create.link.copy')} /></p>
+          <p><CopyButton text={visibleCreated.link} label={t('create.link.copy')} autoClearAfterMs={app.settings.invoiceLinkClipboardDelaySec * 1_000} /></p>
+          <DownloadInvoiceLink link={visibleCreated.link} />
+          <PaymentRequestDownload fragment={visibleCreated.fragment} />
+          {onionMirror && <label className="check">
+            <input type="checkbox" checked={useFragmentQr} onChange={(event) => { setUseFragmentQr(event.target.checked); }} />
+            {t('create.qr.onionImport')}
+          </label>}
           {linkParts !== undefined && <p className="hint">{t('create.qr.multipartNote', { total: linkParts.length })}</p>}
           <QrFrame
             kind={visibleCreated.encrypted && !visibleCreated.passphraseProtected ? 'bearer' : 'shareable'}
-            text={visibleCreated.link}
-            caption={t('create.qr.caption')}
+            text={fragmentQr ? visibleCreated.fragment : visibleCreated.link}
+            caption={fragmentQr ? t('create.qr.fragmentCaption') : t('create.qr.caption')}
             {...(linkParts === undefined ? {} : { chunks: linkParts })}
           />
         </div>

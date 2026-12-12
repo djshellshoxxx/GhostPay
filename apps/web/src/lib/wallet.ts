@@ -1,7 +1,8 @@
 import { parseQuantity, type Address, type Hex } from '@ghostpay/chain-adapters';
 import type { Abi } from 'viem';
 import { getAddress, isAddress, keccak256, toBytes } from 'viem/utils';
-import { attemptTxDigest, beginAttempt, readAttempts, removeUnsentAttempt, browserAttemptStorage, finishAttempt, withAttemptJournal, type AttemptInput, type AttemptLockManager, type AttemptStorage, type JournalAccess, type WalletAttempt } from './duplicateAttemptJournal';
+import { attemptTxDigest, beginAttempt, readAttempts, removeUnsentAttempt, browserAttemptStorage, finishReturnedAttempt, withAttemptJournal, type AttemptInput, type AttemptLockManager, type AttemptStorage, type JournalAccess, type WalletAttempt } from './duplicateAttemptJournal';
+import { assertPagesWalletOrigin } from './pagesOrigin';
 import { UserFacingError } from './errors';
 import { TransactionOutcomeError, WalletRequestRejectedError } from './transactionOutcome';
 import { prepareWalletChainSwitch, prepareWalletConnection, prepareWalletSignature, prepareWalletTransaction, requireApproval, walletRequestParams, type WalletDisclosureApproval, type WalletDisclosureGate, type WalletDisclosureRequest } from './walletDisclosure';
@@ -25,6 +26,8 @@ export interface WalletInfo {
   readonly rdns?: string;
   /** True when a second announcement reused this uuid with a different name or rdns (impersonation attempt, S3-22). */
   readonly conflict?: boolean;
+  /** Browser-discovered wallets must support account, chain and disconnect revocation. */
+  readonly requireLifecycleEvents?: boolean;
   readonly kind: 'eip6963' | 'injected';
   readonly provider: Eip1193Provider;
 }
@@ -94,6 +97,7 @@ export async function discoverWallets(win: WindowLike, waitMs = 150): Promise<re
         id: `6963:${uuid}`,
         name,
         kind: 'eip6963',
+        requireLifecycleEvents: true,
         provider,
         ...(typeof icon === 'string' && icon.length <= MAX_ICON && ICON_RE.test(icon) ? { icon } : {}),
         ...(rdns === undefined ? {} : { rdns }),
@@ -117,7 +121,7 @@ export async function discoverWallets(win: WindowLike, waitMs = 150): Promise<re
   if (list.length === 0) {
     try {
       const injected = win.ethereum;
-      if (isProvider(injected)) list.push({ id: 'injected', name: 'Browser wallet (EIP-1193 injected)', kind: 'injected', provider: injected });
+      if (isProvider(injected)) list.push({ id: 'injected', name: 'Browser wallet (EIP-1193 injected)', kind: 'injected', requireLifecycleEvents: true, provider: injected });
     } catch { /* A hostile injected getter is not an available wallet. */ }
   }
   return list;
@@ -162,6 +166,7 @@ export interface WalletSession {
 }
 
 async function call(p: Eip1193Provider, method: string, params?: readonly unknown[]): Promise<unknown> {
+  assertPagesWalletOrigin();
   try {
     return await p.request(params === undefined ? { method } : { method, params });
   } catch (e) {
@@ -221,7 +226,7 @@ async function readChainId(p: Eip1193Provider, assertCurrent?: () => void): Prom
   // consistently lying provider; the independent RPC check after sending covers that when an RPC is configured.
   let net: unknown;
   try {
-    net = await p.request({ method: 'net_version' });
+    net = await call(p, 'net_version');
   } catch {
     net = undefined;
   }
@@ -240,6 +245,7 @@ export async function connectWallet(
   wallet: WalletInfo, expectedChainId: number, assertCurrent?: () => void, signal?: AbortSignal,
   options?: { readonly disclosure?: WalletDisclosureGate },
 ): Promise<WalletSession> {
+  assertPagesWalletOrigin();
   const disclosure = options?.disclosure;
   const provider = wallet.provider;
   let approval: WalletDisclosureApproval | undefined;
@@ -255,15 +261,15 @@ export async function connectWallet(
     }
     approval?.assertCurrent();
   };
-  // Only a disclosed connection observes the wallet while it connects. Without a gate nothing changes.
-  const stop = disclosure === undefined ? (): void => undefined : observeWalletLifecycle(provider, (event) => {
+  // Browser wallets must remain observable; request-only synthetic/non-browser adapters retain explicit opt-in.
+  const stop = disclosure === undefined && wallet.requireLifecycleEvents !== true ? (): void => undefined : observeWalletLifecycle(provider, (event) => {
     if (event === 'disconnect' || !expectingEvents) changed = true;
-  });
+  }, wallet.requireLifecycleEvents);
   try {
     check();
     if (disclosure !== undefined) approval = await reviewWalletRequest(provider, disclosure, prepareWalletConnection(expectedChainId).disclosure, check, signal);
     check();
-    expectingEvents = disclosure !== undefined;
+    expectingEvents = true;
     const requested = firstAccount(await call(provider, 'eth_requestAccounts'));
     // The approval was used by the request it named; an expiry afterwards cannot take back access already granted.
     approval = undefined;
@@ -284,18 +290,18 @@ export async function connectWallet(
       }
       check();
       try {
-        expectingEvents = disclosure !== undefined;
+        expectingEvents = true;
         await call(provider, 'wallet_switchEthereumChain', switchParams);
       } catch (e) {
         if (e instanceof UserFacingError) throw e;
       }
       approval = undefined;
-      chainId = await readChainId(provider);
+      chainId = await readChainId(provider, check);
       check();
       if (chainId !== expectedChainId) {
         throw new UserFacingError({ key: 'error.wallet.invoiceChainMismatch', values: { chain: String(chainId), expected: String(expectedChainId) } });
       }
-      if (disclosure !== undefined) {
+      if (disclosure !== undefined || wallet.requireLifecycleEvents === true) {
         // A disclosed switch was reviewed for this account: confirm the wallet still reports it afterwards.
         const finalAccount = firstAccount(await call(provider, 'eth_accounts'));
         check();
@@ -313,7 +319,7 @@ export type WalletLifecycleEvent = 'accountsChanged' | 'chainChanged' | 'disconn
  * Bounded, disposable EIP-1193 subscription. Retained callbacks become inert before provider cleanup runs. A provider
  * with neither `on` nor `removeListener` cannot be observed (request-only wallet); one with only half refuses.
  */
-export function observeWalletLifecycle(provider: Eip1193Provider, changed: (event: WalletLifecycleEvent) => void): () => void {
+export function observeWalletLifecycle(provider: Eip1193Provider, changed: (event: WalletLifecycleEvent) => void, required = false): () => void {
   let active = true;
   const bound: { readonly event: WalletLifecycleEvent; readonly listener: () => void }[] = [];
   let remove: Eip1193Provider['removeListener'];
@@ -326,7 +332,7 @@ export function observeWalletLifecycle(provider: Eip1193Provider, changed: (even
   try {
     const add = provider.on;
     remove = provider.removeListener;
-    if (add === undefined && remove === undefined) return dispose;
+    if (!required && add === undefined && remove === undefined) return dispose;
     if (typeof add !== 'function' || typeof remove !== 'function') throw new Error('monitor-unavailable');
     for (const event of ['accountsChanged', 'chainChanged', 'disconnect'] as const) {
       const listener = (): void => { if (active) changed(event); };
@@ -363,18 +369,50 @@ async function reviewWalletRequest(provider: Eip1193Provider, disclose: WalletDi
   }
 }
 
+// Explicit identity rechecks also revoke a view when a provider omits lifecycle events.
+const recheckListeners = new WeakMap<WalletSession, Set<() => void>>();
+export function observeConnectedWallet(session: WalletSession, changed: () => void): () => void {
+  const listeners = recheckListeners.get(session) ?? new Set<() => void>();
+  listeners.add(changed);
+  recheckListeners.set(session, listeners);
+  try {
+    const stop = observeWalletLifecycle(session.wallet.provider, changed, session.wallet.requireLifecycleEvents);
+    return () => { listeners.delete(changed); stop(); };
+  } catch (error) {
+    listeners.delete(changed);
+    throw error;
+  }
+}
+function invalidateWalletIdentity(session: WalletSession): void {
+  for (const listener of [...(recheckListeners.get(session) ?? [])]) {
+    try { listener(); } catch { /* One presentation observer cannot keep another scope live. */ }
+  }
+}
+
 /** Re-reads account and chain immediately before a signature or send. */
 export async function recheckWallet(s: WalletSession, assertCurrent?: () => void): Promise<void> {
   assertCurrent?.();
-  const acct = firstAccount(await call(s.wallet.provider, 'eth_accounts'));
-  assertCurrent?.();
-  if (acct !== s.account) throw new UserFacingError({ key: 'error.wallet.theSelectedWalletAccountChangedReconnectAndReviewAgain' });
+  assertPagesWalletOrigin();
+  const checkAccount = async (): Promise<void> => {
+    const accounts = await call(s.wallet.provider, 'eth_accounts');
+    assertCurrent?.();
+    try {
+      if (firstAccount(accounts) === s.account) return;
+    } catch (error) {
+      invalidateWalletIdentity(s);
+      throw error;
+    }
+    invalidateWalletIdentity(s);
+    throw new UserFacingError({ key: 'error.wallet.theSelectedWalletAccountChangedReconnectAndReviewAgain' });
+  };
+  await checkAccount();
   const chainId = await readChainId(s.wallet.provider, assertCurrent);
   assertCurrent?.();
-  if (chainId !== s.chainId) throw new UserFacingError({ key: 'error.wallet.theWalletNetworkChangedReconnectAndReviewAgain' });
-  const finalAccount = firstAccount(await call(s.wallet.provider, 'eth_accounts'));
-  assertCurrent?.();
-  if (finalAccount !== s.account) throw new UserFacingError({ key: 'error.wallet.theSelectedWalletAccountChangedReconnectAndReviewAgain' });
+  if (chainId !== s.chainId) {
+    invalidateWalletIdentity(s);
+    throw new UserFacingError({ key: 'error.wallet.theWalletNetworkChangedReconnectAndReviewAgain' });
+  }
+  await checkAccount();
 }
 
 export interface TxRequest {
@@ -405,6 +443,8 @@ export interface WalletAttemptOptions {
   readonly storage?: AttemptStorage;
   /** Journal lock; defaults to `navigator.locks` (missing locks refuse before any wallet request). */
   readonly lockManager?: AttemptLockManager;
+  /** Synchronous policy guard using the authoritative journal snapshot. */
+  readonly beforeAttemptStart?: (key: string, storage: AttemptStorage) => void;
   /**
    * The caller already holds `ATTEMPT_JOURNAL_LOCK` around this call (Web Locks are not reentrant, so requesting it
    * again would deadlock): journal writes then run in place. Only for a caller that really holds it.
@@ -458,11 +498,11 @@ function walletAuthority(s: WalletSession, assertCurrent?: () => void): { assert
   const operation = new AbortController();
   const onChanged = (): void => { changed = true; operation.abort(); };
   let stop: () => void;
-  if (s.disclosure !== undefined) {
+  if (s.disclosure !== undefined || s.wallet.requireLifecycleEvents === true) {
     // A shown disclosure must be cancellable by any wallet change: a provider with only one of `on`/`removeListener`
     // refuses, and callbacks become inert before untrusted removal can reenter them. A request-only provider (neither)
     // cannot be observed; the wallet recheck after approval still re-reads its account and network.
-    stop = observeWalletLifecycle(provider, onChanged);
+    stop = observeWalletLifecycle(provider, onChanged, s.wallet.requireLifecycleEvents);
   } else {
     const events = ['accountsChanged', 'chainChanged', 'disconnect'];
     stop = (): void => {
@@ -505,6 +545,7 @@ interface StartedRequest {
 export async function sendViaWallet(s: WalletSession, tx: TxRequest, assertCurrent?: () => void, options?: WalletAttemptOptions): Promise<Hex> {
   // Captured once, before any await: a caller editing `tx` or `options` later cannot change what was reviewed,
   // journaled or sent.
+  assertPagesWalletOrigin();
   const captured: TxRequest = Object.freeze({ to: tx.to, data: tx.data, value: tx.value });
   const attemptOptions = options === undefined ? undefined : Object.freeze({ ...options });
   const disclose = s.disclosure;
@@ -523,7 +564,9 @@ export async function sendViaWallet(s: WalletSession, tx: TxRequest, assertCurre
     await recheckWallet(s, check);
     check();
     const explicitStorage = attemptOptions?.storage;
-    const journaled = explicitStorage !== undefined || browserAttemptStorage() !== undefined;
+    // Keep the real backing-store identity across the wallet prompt; transaction staging stores are ephemeral.
+    const journalStorage = explicitStorage ?? browserAttemptStorage();
+    const journaled = journalStorage !== undefined;
     const input: AttemptInput | undefined = !journaled ? undefined : {
       key: walletAttemptKey(s, captured, attemptOptions), chainId: s.chainId, account: s.account.toLowerCase(), kind: attemptOptions?.kind ?? 'transaction',
       txDigest: attemptTxDigest(s.chainId, s.account, captured.to, captured.data, captured.value),
@@ -542,7 +585,7 @@ export async function sendViaWallet(s: WalletSession, tx: TxRequest, assertCurre
       ...(attemptOptions?.lockManager === undefined ? {} : { lockManager: attemptOptions.lockManager }),
       ...(attemptOptions?.journalLockHeld === true ? { lockHeld: true } : {}),
     };
-    const box: { started?: StartedRequest; abandoned?: boolean; unsent?: WalletAttempt } = {};
+    const box: { started?: StartedRequest; abandoned?: boolean; begun?: WalletAttempt } = {};
     const refuseIfAbandoned = (): void => {
       // A lock manager that settles before running its callback must never start a request this call already refused (QA-1).
       if (box.abandoned === true) throw new UserFacingError({ key: 'error.duplicateAttemptJournal.theWalletAttemptJournalIsUnavailableOrInvalidNoNew' });
@@ -554,20 +597,25 @@ export async function sendViaWallet(s: WalletSession, tx: TxRequest, assertCurre
         await withAttemptJournal((store) => {
           refuseIfAbandoned();
           check();
-          return beginAttempt(input, store);
+          attemptOptions?.beforeAttemptStart?.(input.key, store);
+          // Kept before the commit: if the commit lands but the mirror write after it, or the authority check in invoke(),
+          // then fails, this record was never sent (REV-I5, QA-5). A refused duplicate throws first and is never kept.
+          box.begun = beginAttempt(input, store);
+          return box.begun;
         }, access, (attempt) => {
           refuseIfAbandoned();
           // invoke() throws only from its authority check, before the provider is called: the committed record is unsent.
-          try { box.started = invoke(attempt); } catch (e) { box.unsent = attempt; throw e; }
+          box.started = invoke(attempt);
         });
       } catch (e) {
         if (box.started !== undefined) { /* The provider was invoked: a failing lock wrapper cannot erase the request. */ }
         else {
           box.abandoned = true;
-          const unsent = box.unsent;
+          const unsent = box.begun;
           if (unsent !== undefined) {
-            // Nothing reached the wallet, so the `unknown` record would only block a legitimate retry (QA-5). If removal
-            // fails the record stays: refusing a retry is the safe direction.
+            // Nothing reached the wallet, so the `unknown` record would only block a legitimate retry (QA-5, REV-I5). The
+            // removal matches this record's id, `unknown` status and action, so a commit that never landed, or another
+            // tab's record for the same key, is left alone. If removal fails the record stays: refusing a retry is safe.
             try { await withAttemptJournal((store) => { removeUnsentAttempt(unsent, store); }, access); } catch { /* kept */ }
           }
           throw e;
@@ -590,10 +638,10 @@ export async function sendViaWallet(s: WalletSession, tx: TxRequest, assertCurre
     const normalized = hash.toLowerCase() as Hex;
     const attempt = started.attempt;
     if (attempt !== undefined) {
-      // The hash is recorded under the lock, which another tab may hold across a wallet prompt (policy actions). Never
+      // The hash is recorded under the lock, which a stale client or another browser context may still hold. Never
       // keep a returned hash from the caller meanwhile: after a bounded wait surface it as a broadcast whose follow-up
       // failed, and let the queued write still record it when the lock frees (JRNL-L1).
-      const finishing = withAttemptJournal((store) => { finishAttempt(attempt, normalized, store); }, { ...access, unboundedWait: true });
+      const finishing = finishReturnedAttempt(attempt, normalized, access, journalStorage);
       finishing.catch(() => undefined);
       let timer: ReturnType<typeof setTimeout> | undefined;
       const waited = new Promise<'timeout'>((resolve) => { timer = setTimeout(() => { resolve('timeout'); }, FINISH_WAIT_MS); });
@@ -609,6 +657,7 @@ export async function sendViaWallet(s: WalletSession, tx: TxRequest, assertCurre
 
 /** `eth_signTypedData_v4`; the caller verifies the recovered signer. */
 export async function signTypedDataViaWallet(s: WalletSession, typedDataJson: string, assertCurrent?: () => void): Promise<Hex> {
+  assertPagesWalletOrigin();
   const disclose = s.disclosure;
   const disclosed = disclose === undefined ? undefined : prepareWalletSignature(s.chainId, s.account, typedDataJson);
   const authority = walletAuthority(s, assertCurrent);

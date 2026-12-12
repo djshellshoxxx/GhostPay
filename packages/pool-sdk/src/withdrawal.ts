@@ -49,5 +49,8 @@ export function contextOf(w: Withdrawal, scope: bigint): bigint {
 
 /** Fee in bps of `value`, rounded down. */
 export function maxFee(value: bigint, bps: bigint): bigint {
+  if (typeof value !== 'bigint' || typeof bps !== 'bigint' || value < 0n || bps < 0n || bps > 10_000n) {
+    fail('INVALID_INPUT', 'maxFee arguments out of range');
+  }
   return (value * bps) / 10_000n;
 }

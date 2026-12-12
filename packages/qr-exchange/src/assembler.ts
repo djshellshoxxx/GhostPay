@@ -41,6 +41,8 @@ export class Assembler {
   #done: Uint8Array | null = null;
 
   constructor(options: AssemblerOptions = {}) {
+    if (typeof options !== 'object' || options === null) throw new QrExchangeError('BAD_INPUT');
+    if (options.now !== undefined && typeof options.now !== 'function') throw new QrExchangeError('BAD_INPUT');
     const maxAge = options.maxAgeMs ?? DEFAULT_ASSEMBLY_MAX_AGE_MS;
     if (!Number.isSafeInteger(maxAge) || maxAge <= 0) throw new QrExchangeError('BAD_INPUT');
     this.#maxAgeMs = maxAge;
@@ -63,7 +65,12 @@ export class Assembler {
   add(chunkText: string): AddResult {
     const c = parseChunk(chunkText);
     const now = this.#now();
-    if (this.#session !== null && this.#done === null && now - this.#lastActivity > this.#maxAgeMs) {
+    if (!Number.isFinite(now)) throw new QrExchangeError('BAD_INPUT');
+    if (
+      this.#session !== null &&
+      this.#done === null &&
+      (now < this.#lastActivity || now - this.#lastActivity > this.#maxAgeMs)
+    ) {
       this.reset();
       throw new QrExchangeError('SESSION_EXPIRED');
     }
@@ -74,15 +81,19 @@ export class Assembler {
     } else if (c.session !== this.#session || c.total !== this.#total) {
       throw new QrExchangeError('SESSION_MISMATCH');
     }
-    if (this.#done !== null) return this.#result();
-    this.#lastActivity = now;
     const held = this.#parts[c.index];
+    if (this.#done !== null) {
+      if (held !== c.data) throw new QrExchangeError('CHUNK_CONFLICT');
+      return this.#result();
+    }
     if (held === undefined) {
       this.#parts[c.index] = c.data;
       this.#received++;
     } else if (held !== c.data) {
       throw new QrExchangeError('CHUNK_CONFLICT');
     }
+    // Rejected chunks leave the idle deadline unchanged.
+    this.#lastActivity = now;
     if (this.#received === this.#total) this.#finish();
     return this.#result();
   }
@@ -93,6 +104,7 @@ export class Assembler {
     this.#parts = [];
     this.#received = 0;
     this.#done = null;
+    this.#lastActivity = 0;
   }
 
   #finish(): void {

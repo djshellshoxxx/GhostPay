@@ -7,6 +7,1188 @@
 - Acceptance: service serves `/v1/logs` per a versioned wire contract; indexes only ERC-5564 Announcer events; rollback-safe persistence (block hashes, common-ancestor rollback); bounded window, record count, bytes and block-boundary pagination; oversized/malformed queries rejected; no per-user parameters, no IP or per-request logging. Contract tests run the existing `createIndexerSource` client against the service on anvil (`REQUIRE_ANVIL=1` in CI, skip is not a pass); reorg, malformed request, oversized window and header-gap tests; coverage thresholds; ADR, threat-model delta, DEVIATIONS.md, package map. Unaudited, testnet-only, not deployed.
 
 ---
+# `@ghostpay/ux-notify` redaction hardening and 10k fuzzing — 2026-12-09
+
+Worker: `GP-ANTIGRAVITY-PARALLEL Lane B5`. Branch `fix/ux-notify-redaction-hardening-and-fuzz`; base `origin/main` `b40f2eca49318539a3c118d5a5bc797d7bd08f25` (merged `origin/main` `608fad6f8914bbc1e13f2f8c1298a6b66ddd6575`).
+Owned paths: `packages/ux-notify/**` excluding `packages/ux-notify/src/redact.test.ts` (reserved for PR `#906`), plus this additive `docs/ai/ACTIVE_WORK.md` claim.
+Acceptance: deep security & bug audit of `packages/ux-notify/src/{cache-policy,common,index,manifest,notification,redact,reminder-bridge,urlsafety}.ts`; TDD failing regressions in `packages/ux-notify/src/hardening.regressions.test.ts` before minimal fixes; deterministic seeded 10,000-case fuzz suite in `packages/ux-notify/src/ux-notify.fuzz.test.ts`; zero `node:*` imports in `src/`; `packages/ux-notify/src/redact.test.ts` untouched; build, test (with coverage thresholds), typecheck, lint, and `scripts/scan-secrets.sh` passing; local commit only (no push).
+
+---
+
+# Tor Browser compatibility for invoice QR import and recoverable seller keys — 2026-12-10
+
+Worker: Codex. Branch `fix/tor-browser-import-and-recovery`. Base `bc5382a2dcc93f2a1680101774b7a9ba5e687ae0`.
+Owns the selected-file QR reader, its regression tests, the external-backup and idle-disposal decisions, focused tests and Pages Tor guidance.
+Acceptance: import a real invoice screenshot with canvas readback unavailable, retain vault-only keys under idle suspension, verify independent recovery and check the static beta in Tor Browser. Reuse #916's qualification harness and preserve its evidence and the #886/#914 branches.
+
+---
+
+# Payer recovery after a wallet replacement and browser restart (2026-12-10)
+
+Worker: Codex, GP-PAYMENT-RECOVERY-FINAL. Branch `test/payer-replacement-recovery-20261210`.
+Base: `7886e1d22ab5ba51174d010c1f02989c06dbafd5`. Owns the new
+`apps/web/e2e/replacement-recovery.pages-devnet.spec.ts`, the matching
+`docs/handoffs/PAYER_REPLACEMENT_RECOVERY_20261210.md`, and this entry.
+Acceptance: use the existing Pages checkout, wallet history, persistent Chromium profile and loopback Anvil
+to reconcile a same-call speed-up and a different-call cancellation after restart. Verify the original and
+replacement references, the resulting transfer and fees, and the absence of a second payment request.
+PRs #800/#821/#908 own journal work, #885/#886 own wallet and checkout callers, and #955 owns finality.
+PR #665 supplies independent synthetic-chain evidence. Preserve all of those branches and claims.
+
+# Wave 7 C09 encrypted history and invoice reconciliation — 2026-12-09 [MERGE_READY]
+
+## Offline public release verification in restricted environments (issue #980)
+
+Worker: Codex. Branch `fix/offline-pgp-public-import-980`. Base `b4e7ff157efadf82139ae7f6e8b4c522c96f2851`.
+Owned paths: the detached PGP public-key import in `scripts/release/verify-release-core.mjs`,
+a new public-fixture test and its fixture files under `scripts/tests/`, and this entry.
+Acceptance: a pinned public certificate verifies an intact detached signature without an agent.
+Changed bytes, an unrelated signer, expired credentials and revoked certificates (including
+mixed revisions in either order) fail closed. Preserve the existing signing integration tests.
+The originating release-verifier PR #889 is merged.
+
+
+Worker: Antigravity execution worker (Wave 7 C09). Branch `feat/c09-encrypted-history-reconciliation`
+(worktree `/home/antigravity/djshellshoxxx/GhostPay-c09`); base `1366f40c47fc4d61b10b6eb48916d1d34b628e5f`; PR `#938`;
+final engineering SHA `25be2f6d13ce8076a1bd5afa0b66efe4c399463a` (core code & V8 runs verified on `3c176b12fa61c9b62b6834ffbb423a436177f154`).
+Owned production files: `packages/ux-vault/src/reconciliation-portable.ts`, `packages/ux-vault/src/reconciliation-amounts.ts`,
+`packages/ux-vault/src/seller-scope.ts`, `apps/web/src/lib/reconciliationVault.ts`,
+`apps/web/src/lib/reconciliationLedger.ts`, `packages/cli/src/commands/history.ts`,
+`packages/cli/src/reconcile-session.ts`, `packages/ux-flow/src/reconcile.ts`.
+Owned test/handoff files: `packages/ux-vault/src/c09.reconciliation.test.ts`, `packages/ux-flow/src/c09.reconcile.test.ts`,
+`packages/cli/src/c09.historyReconcile.test.ts`, `apps/web/src/lib/c09.reconciliation.test.ts`,
+`apps/web/src/lib/c09.reconciliation.fuzz.nocov.test.ts`, `apps/web/e2e/c09-encrypted-history-reconciliation.spec.ts`,
+`docs/handoffs/C09_ENCRYPTED_HISTORY_RECONCILIATION_20261209.md`, `docs/handoffs/c09-evidence/summary.json`, this entry.
+Zero overlap with all open PRs; untouched boundaries: `ReconciliationLedger.tsx`, `ReconciliationLedger.invoices.test.tsx`,
+`reconciliationVault.invoices.test.ts`, `reconciliation-import.p12f.test.ts`, `reconciliation.p12f.testutil.ts`,
+`commands/reconcile.ts`, `reconcile-command.test.ts`, `reconciliation-fees.test.ts`, locales, `securityKeys.ts`, stopped/dormant features.
+Context7 note: Context7 MCP unavailable in VM; APIs verified against lockfile-pinned `node_modules` and workspace source.
+Evidence: V8 unit/regression (`ux-vault` 52/52, `ux-flow` 33/33, `cli` 66/66, `web` 93/93 including invoices & replay fuzz), 110k-case `nocov` fuzz (6/6, seeds `2026120900`–`2026120905`), `typecheck`, `lint`, `ci:scan-secrets`, `ci:check-tx-origin`, `full`/`lean` Vite builds & Chrome Playwright E2E (3/3 `full`, 3/3 `lean`), independent AI audit (`0 Crit, 2 High, 3 Med, 4 Low, 1 Info` — all actionable findings fixed via RED->GREEN; AI audit is NOT equivalent to independent third-party professional security audit). `EXTERNAL_QUALIFICATION_BLOCKED` for Firefox/WebKit/Tor/physical device QA, live testnet QA, and third-party audit. Hold PR `#938` unmerged per integration lock.
+
+---
+
+# Sweep journal discard scope follow-up (REC-P1-03 / #928 section D) — 2026-12-10
+
+Worker: Claude Code (session `session_01Tj2YczVXC1n2huDojjfkNa`). Branch `claude/gifted-goldberg-2mqwh5`; base `16f13a44`.
+Owned paths: new `apps/web/src/lib/sweepJournalSalvage.ts`, the sweep section of `apps/web/src/state.tsx`, the journal notice in
+`apps/web/src/views/Sweep.tsx`, their tests, sweep journal locale keys and `securityKeys.ts` rows, register row REC-P1-03, this entry.
+Not touched: `sweepAttemptJournal.ts` (open PR #920 edits it). Acceptance: red tests first; a discard keeps readable locks of other
+addresses; a failed write offers a re-read, never a discard; read path stays fail closed; affected checks run. No dependency, contract or workflow change.
+# GP-P12-REANNOUNCE S1 re-announcement check (P12, dormant) — 2026-12-10
+
+Worker: Claude Code, session `01Tj2YczzQGuhH55WwZEGALC`, branch `claude/focused-pascal-7rghwc` (restarted from main `ff5588a6` after #948 merged; one draft PR). Follows #948.
+Owned paths: `packages/selective-disclosure/src/types.ts` (new optional port method, one claim, one reason code), `src/statements/stealthReceipt.ts` (evidence runner), new `src/statements/stealthReceipt.reannounce.test.ts`, S1 text and R1-09 row in `packages/selective-disclosure/docs/DESIGN.md` and `REVIEW_LOG.md`, this entry.
+Not touched: `apps/**`, other packages, `docs/agent-results/p12-final/**` (#903), contracts, workflows, dependencies.
+Overlap check (2026-12-10): no open PR touched `packages/selective-disclosure/src` on the earlier scan of 240 PRs; re-checked before the push.
+Scope: closes R1-09 as dormant library code, backward compatible (ports without `countAnnouncements` behave exactly as before). No activation, no app import. Not an audit.
+Acceptance: unit and fault tests for count > 1, incomplete, zero, unavailable, malformed, throwing and aborted counters; package coverage thresholds unchanged; typecheck, lint, hosted CI green before merge.
+
+---
+
+# GP-CORE-INDEPENDENT: `@ghostpay/ux-connect` completion, security hardening and qualification — 2026-12-09 (COMPLETE / MERGE CANDIDATE)
+
+- Worker: Antigravity (`GP-CORE-INDEPENDENT`).
+- Branch: `feat/ux-connect-wallet-security` (PR `#949`, worktree `C:\Users\new\Desktop\newghostpay\wt-ux-connect-20261209`).
+- Base SHA: `ff5588a695ba99ef70371540a12f297da212af27` (`origin/main`, initially branched from `27b2acd0ea2098636ec3c8c69916eb649faa5bf1`).
+- Integration lock status re-verified (`2026-12-10`): `origin/automation/ghostpay-integration-lock` released `2026-12-09T11:05:14Z` (generation 81).
+- Overlap re-check (`2026-12-10`): zero active PRs (including `#948`, `#950`, `C01`–`C13`, `#906`, `#907`, P12/P13/P14, system-invariants) touch `packages/ux-connect/**`.
+- Owned paths:
+  - `packages/ux-connect/src/{hex,compat,hwsigner,wcsession,wcprovider,signer,index}.ts`
+  - `packages/ux-connect/src/{hardening.regressions,compat.lifecycle,signer,wcprovider,ux-connect.fuzz,ux-connect.stress,audit.remediation}.test.ts`
+  - `packages/ux-connect/scripts/browser-qa.mjs`
+  - `packages/ux-connect/{README.md,DEVIATIONS.md}`
+  - `docs/handoffs/UX_CONNECT_COMPLETION_20261209.md`
+  - `docs/handoffs/ux-connect-evidence/summary.json`
+  - `docs/ai/ACTIVE_WORK.md` (this entry; reservation released upon merge of PR `#949`)
+- Explicitly untouched: `apps/**`, `package.json`, `package-lock.json`, `.github/**`, `.claude/**`, `contracts/**`, every other `packages/*`, all stopped/archived features (`F01/F02/F04/F08/F09/F11/F12/F13/F14/P07`), dormant `P13/P14/F18`. Zero new dependencies; `apps/web` stays untouched (library remains dormant until post-merge single-session wiring per `docs/remote/usability/wiring/ux-connect.md`).
+- Scope & Qualification Summary: completed `createWcProvider` (WALLE-1..4), `createGuardedSigner` & `createInMemorySigner` (HWSIG-1/2/4), `PendingWaitSession` proposal-to-txHash lifecycle (SMART-1..5), `DEVIATIONS.md`, and TDD security/correctness hardening. Verified: `15/15` test files (`234/234` tests incl. `173` baseline unchanged, `30,500` stress ops, `51,000` seeded `fast-check` fuzz cases), V8 `95.40/93.08/99.36/97.32%`, independent Security + Bug audits & Re-Audit PASS (`0 Critical, 0 High, 0 Medium`), native Chromium/Firefox/WebKit QA (`84/84` desktop+mobile, online+offline, strict CSP, `0` egress), `ci:scan-secrets` PASS.
+
+---
+
+# GP-P12-REPLAY durable single-use replay store (P12, dormant) — 2026-12-10
+
+Worker: Claude Code, session `01Tj2YczzQGuhH55WwZEGALC`, branch `claude/focused-pascal-7rghwc` (one branch, one draft PR). Base main `27b2acd0`.
+Owned paths: new `packages/selective-disclosure/src/durableReplay.ts` and `durableReplay.test.ts`, one export line in `packages/selective-disclosure/src/index.ts`, the pre-mount paragraph in `packages/selective-disclosure/docs/DESIGN.md` section 7, row R1-07 in `packages/selective-disclosure/docs/REVIEW_LOG.md`, this entry.
+Not touched: `apps/**`, `packages/ux-vault/**` (many open PRs), contracts, workflows, dependencies, lockfiles, `docs/agent-results/p12-final/**` (#903), every other package.
+Overlap check (2026-12-10): 240 open PRs scanned by touched path; none touches `packages/selective-disclosure/src` or its docs (#850 and #87 are dependabot bumps of manifests only).
+Scope: closes pre-mount item R1-07 as dormant library code: `DurableReplayStore` implements the existing `ReplayStore` contract over the existing `AtomicRecordStore` port. P12 stays dormant (no app import, no activation, `scripts/tests/p12-dormancy.test.mjs` must stay green). Not an audit.
+Acceptance: unit, fault-injection (lost ack, dropped write, bad CAS type, garbage record), two-tab concurrency and reload tests; unchanged coverage thresholds, typecheck, lint; hosted CI green before merge.
+
+---
+
+# GP-P13-CV confidential settlement verification (P13) — 2026-12-09
+
+Worker: Claude Code feature lead, run `GP-P13-CV`, session `nodata/ecstatic-edison-63nu1t` (coordinator model `claude-opus-5-5`; subagent models are recorded per run in the mission ledger). Branch `nodata/ecstatic-edison-63nu1t` (one branch, one draft tracking PR; no extra branches). Base main `ed1f19d13cb45c31cc42dff7f79a1c326bfa1cb3`.
+Owned paths (new files only): `packages/confidential-amounts/src/future/p13/settlement/**` (planned: `fee-terms.ts`, `statement.ts`, `input-proof.ts`, `evidence.ts`, their unit/vector/model-fuzz/stress/adversarial tests, `*.testutil.ts` and generated `fixtures/*.json`), `docs/future/modules/P13-confidential-amounts/SETTLEMENT-VERIFICATION.md`, `docs/agent-results/p13-cv/**` (ledger, evidence, fixture generator), this entry, and one additive entry P13-53 appended at the end of `packages/confidential-amounts/DEVIATIONS.md` (the repo rule requires a deviation record; checked 2026-12-09 against #888, which adds P13-32 in another hunk: no shared number or text). Integration seams in existing P13 files have one writer (this run) and are listed in the ledger before any edit; none is planned at claim time.
+Not touched: `packages/confidential-amounts/qualification/**`, `.github/workflows/**`, `PACKAGE_MAP.md` and `P13-07-QUALIFICATION.md`/evidence (#888); `IMPLEMENTATION.md`, `OWNER-DECISIONS.md`, `ADR-P13-01-protocol.md` (#866/#882); `packages/pool-*` and P14 (#896); authorization, stealth, invoices/fees, receipts (#885/#886/#897/#898/#900/#873); P12 (#831/#861/#884); `packages/confidential-contracts/**` contracts/tests; `packages/invoice-schema/**`; `apps/**`; dependencies, lockfiles, CI; existing `src/future/p13/*.ts` and `src/backends/**` (read-only reuse); every existing `DEVIATIONS.md` entry. Held #840 untouched. Integration lock `automation/ghostpay-integration-lock` (generation 81, `codex-ghostpay-f483cf413900`) is respected and never touched.
+Overlap check (2026-12-09): 201 open PRs scanned; no open PR touches the owned paths.
+Scope: conservation, confidential-fee correctness, authorization binding and settlement-evidence verification for P13, built as dormant library code. Settlement stays disabled (`P13_SETTLEMENT_DISABLED`); no activation, app import, contract/circuit/protocol change, deployment, live network or real funds. Requirements the approved protocol cannot enforce (notably the randomized 0.0900%-0.3199% fee on the fixed 25 bp router, and protocol-level intent replay protection) are recorded BLOCKED with an exact approval request, not implemented as if enforced.
+Acceptance: executable specification reviewed by separate AI agents before implementation; decisive negative controls; real positives from the local fhEVM mock chain for plumbing, labelled as such; mutation of every bound field; seeded property/model fuzz with recorded seeds; bounded stress; unchanged coverage thresholds, typecheck, lint, secret scan; separate AI-assisted adversarial review (not an audit, no human or third-party review); hosted CI green before integration. Ledger: `docs/agent-results/p13-cv/`.
+# GP-P13-CONSERVATION-FINAL — payer input attestation and verifier qualification (2026-12-10)
+
+Codex, branch `codex/p13-conservation-final-20261210`, base `bc5382a2dcc93f2a1680101774b7a9ba5e687ae0`.
+Owns the dormant settlement evidence verdict, its tests and seeded qualification campaign, the corresponding settlement specification, deviation and evidence record. Also owns the browser qualification harness and `.github/workflows/p13-settlement-browser.yml` for native Windows and macOS Google Chrome receipts. Package qualification also covers the SDK handle length bound and the SB-03 primary-checkout test fixture.
+Acceptance requires a payer delivery verdict to have a pinned input attestation, preserved seller and definitive failure semantics, independent review, and reproducible qualification counts. P13 settlement stays disabled.
+#901, #905, #888 and #922 are merged. #858 was incorporated through #863. #850 (dependency updates), #859 (withdrawal prover), #866 (owner decisions), #902 (SDK boundary), #936 (soak), #944 (native arithmetic) and #885 (wallet authorization) retain their existing owners and scopes. #949 wallet connectivity is merged.
+Baseline: the payer/seller evidence suite passed 24/24 on the base. The standalone fee oracle passed 34,523,064 assertions. The integration ref recorded generation 81 released. Gate ownership must be rechecked before integration.
+
+---
+
+# GP-TX-DECODE-01 transaction decoder fail-closed — 2026-12-08
+
+Worker: Antigravity. Branch `fix/gp-tx-decode-01`; base `c421830afb2082118ca07a249b7d805ab302dc95`. Owned paths: `packages/tx-review/src/decode.ts` (one try/catch), `packages/tx-review/src/decode.{uint8-range,fuzz,fail-closed}.test.ts`, `docs/handoffs/GP_TX_DECODE_01.md`; this entry. Reuses the tx-review part of PR #845 (owner untouched; its payment-uri changes are NOT taken). Acceptance: failing regression on main, `encodeFunctionData` errors return `NON_CANONICAL_CALLDATA`, >=10,000 seeded fuzz cases, stress, tx-review package checks with recorded outcomes. No contract, dependency, signing-policy or app change.
+
+---
+
+# P13-TFHE-QA qualification infrastructure, evidence reconciliation, and QA hardening — 2026-12-08
+
+Worker: Antigravity execution worker (mission `P13-TFHE-QA`). Branch `qual/p13-tfhe-qa-hardening-20261208`
+(worktree `/home/antigravity/worktrees/p13-tfhe-qa-hardening-20261208`); base `c421830afb2082118ca07a249b7d805ab302dc95`.
+Owned paths: `packages/confidential-amounts/qualification/tfhe-*.mjs`, `packages/confidential-amounts/qualification/browser-path.mjs`,
+`packages/confidential-amounts/package.json` (scripts only), `.claude/skills/ghostpay-package-map/PACKAGE_MAP.md` (regenerated),
+`.github/workflows/p13-tfhe-qualification.yml` (new), additive `docs/future/modules/P13-confidential-amounts/evidence/{reconciliation,browser-artifacts,tfhe*}-20261208*`
+(historical 2026-12-04 evidence preserved untouched), additive section in `docs/future/modules/P13-confidential-amounts/P13-07-QUALIFICATION.md`,
+additive item `P13-32` in `packages/confidential-amounts/DEVIATIONS.md`, new `docs/handoffs/P13_TFHE_QA_20261208.md`, this entry.
+Non-overlapping with open PRs `#882` (`IMPLEMENTATION.md`), `#866` (`ADR-P13-01-protocol.md`, `OWNER-DECISIONS.md`), `#869` (`HANDOFF.md`, `THIRD_PARTY.md`, `CLAUDE.md`), `#820` (`ci.yml`), `#843`/`#835`/`#864`, and PR `#380` external integration lease (gen 81). No edits to `packages/confidential-amounts/src/**`, contracts, or app code.
+Acceptance: recover and reconcile historical 2026-12-04 TFHE receipts without fabricating missing data; implement TDD-verified v2 schema, SHA-256 integrity, exact commit/lockfile/dep/WASM provenance binding, atomic checkpointing, lock-guarded resumability without duplicate round counting, bounded sanitized diagnostics, deterministic PRNG/seeds, multi-browser + offline CI runner, and machine/human summaries; execute functional, security, fuzz (100k malformed, 1k receipt corruption, 100 real crypto negatives), browser/runtime QA, and bounded resumable stress tests (50 interrupt/recovery, concurrency 1/2/4/8, 100 real rounds, sustained workload check); pass independent source review and package/CI gates; keep P13 dormant and settlement disabled; hand off verified PR without taking over integration lease or advancing GP sequence.
+# fix(payer-sponsor): reserve worst-case loss atomically, pass validated breaker flag, validate calldata and bound HTTP streams — 2026-12-08
+
+Worker: Antigravity autonomous auditor (`fix/audit-payer-sponsor-budget-breaker-http`, base `c421830afb2082118ca07a249b7d805ab302dc95`).
+Owned paths: `packages/payer-sponsor/src/sponsor/{service,http,workerB.test,audit-regressions.test}.ts` and this entry.
+Acceptance: `typecheck`, `lint`, `build`, `vitest` (thresholds preserved; Anvil e2e skipped), `scan-secrets.sh`, independent `pro` review `APPROVED`.
+# GP-ANTIGRAVITY-PARALLEL Lane A continuation: core-crypto scalar validation & post-zeroization contract (PR #877) — 2026-12-09
+
+Worker: GP-ANTIGRAVITY-PARALLEL Lane A (`fix/audit-core-crypto-scalar-validation`, PR #877; branch head `62d35fae8c1972232945c6f82c23d5997c71dc94` synced with `origin/main` `b40f2eca49318539a3c118d5a5bc797d7bd08f25`).
+Owned paths: `packages/core-crypto/src/{index,keys,metadata,secret,stealth,negative.test,audit-regressions.test,scalar-validation.fuzz.test}.ts`, `packages/hygiene/src/hop-source.test.ts`, and this entry.
+Acceptance: reproduce `packages/hygiene/src/hop-source.test.ts:41` post-zeroization `INVALID_SCALAR` failure first (TDD); keep `AUD-P1-05` and `AUD-P3-01` canonical scalar and `Uint8Array` validation strictly fail-closed (`unsafeRevealSecret` rejects zeroized and non-canonical scalars); provide `isZeroized` inspection helper and align `hop-source.test.ts`; add 10,000+ case fixed-seed boundary fuzz test in `packages/core-crypto/src/`; pass targeted builds, `@ghostpay/core-crypto` (coverage thresholds preserved), `@ghostpay/hygiene`, `@ghostpay/selective-disclosure`, direct callers of `unsafeRevealSecret`, typecheck, lint, and `scripts/scan-secrets.sh`.
+
+---
+
+# fix(core-crypto): enforce canonical scalar and Uint8Array validation across stealth and metadata helpers — 2026-12-08
+
+Worker: Antigravity autonomous auditor (`fix/audit-core-crypto-scalar-validation`, base `c421830afb2082118ca07a249b7d805ab302dc95`).
+Owned paths: `packages/core-crypto/src/{stealth,metadata,secret,negative.test,audit-regressions.test}.ts` and this entry.
+Acceptance: `typecheck`, `lint`, `build`, `vitest` (thresholds preserved), downstream dependents built & tested, `scan-secrets.sh`, independent `pro` review `APPROVED`.
+# fix(btc-payjoin): enforce sender sighash, evict expired queue items, bound streams and URI/fee inputs — 2026-12-08
+
+Worker: Antigravity autonomous auditor (`fix/audit-btc-payjoin-sighash-queue`, base `c421830afb2082118ca07a249b7d805ab302dc95`).
+Owned paths: `packages/btc-payjoin/src/{sender/checks,receiver/checks,receiver/contribute,transport/v1-http,uri,audit-regressions.test}.ts` and this entry.
+Acceptance: `typecheck`, `lint`, `build`, `vitest` (thresholds preserved), `scan-secrets.sh`, independent `pro` review `APPROVED`.
+# Railgun async entropy & artifact pin verification fix — 2026-12-08
+
+Worker: Antigravity autonomous auditor. Branch `fix/audit-railgun-entropy-artifacts`; base `c421830afb2082118ca07a249b7d805ab302dc95`.
+Owned paths: `packages/external-pools-railgun/src/{derive,adapter,index,fakes.testutil,anvil.integration.test,audit-regressions.test}.ts`; this entry.
+Acceptance: async `openWallet` receives non-zero HKDF entropy wiped on settle; sync `withEntropy` rejects thenables safely; `verifyArtifacts` rejects missing/empty `artifactSha256` and runs `assertArtifactHashes` before signing/openWallet/populate; typecheck, lint, build, coverage tests (`95/90/95/95` thresholds untouched) and secret scan pass; independent `pro` review `APPROVED`; draft PR only (external lease `generation81` respected).
+# GP47 catalogue semantic mapping audit & regression fix — 2026-12-09
+
+Worker: `GP-ANTIGRAVITY-PARALLEL Lane C`. Branch `fix/privacy-profiles-gp47-net-mapping`, base SHA `79389d42ad60d58017e002f5ce031f0ebdddaf4c`.
+Owned paths: `packages/privacy-profiles/src/catalogue.ts`, `packages/privacy-profiles/src/catalogue*.test.ts` (and this claim entry in `docs/ai/ACTIVE_WORK.md`).
+Acceptance criteria:
+- Complete audit of `net.rpcMode` (GP47) and all 56 options' `specRef.ids` and `specRef.file` against normative privacy/security specs and `@ghostpay/metadata-hardening` `MH_CATALOGUE`.
+- Strict TDD semantic regression tests and a deterministic fixed-seed `fast-check` property/fuzz test (10,000+ cases) in `packages/privacy-profiles/src/catalogue.semantics.test.ts` failing pre-fix and passing post-fix.
+- Verified build, unit/property tests, typecheck, lint, secret scan, and zero overlap with `#855`/`#860`/`#813`/`#904`/`#906`.
+
+---
+# Address-safety browser parity, hardening and fuzzing (Lane B) — 2026-12-09
+
+Worker: `GP-ANTIGRAVITY-PARALLEL Lane B`. Branch `feat/address-safety-browser-parity`;
+base `origin/main` (`79389d42ad60d58017e002f5ce031f0ebdddaf4c`), merged `origin/main` (`b40f2eca49318539a3c118d5a5bc797d7bd08f25`).
+Owned paths: `packages/address-safety/**` except `packages/address-safety/src/text.test.ts` (reserved for PR #906),
+plus this entry in `docs/ai/ACTIVE_WORK.md`. No changes in `apps/web` or outside the package.
+Acceptance: zero `node:*` imports in `packages/address-safety/src/` and `"types": []` in `tsconfig.build.json`;
+`metaAddressFingerprint` byte-identical to `node:crypto` SHA-256 via `@noble/hashes/sha2.js`; confirmed input-validation,
+`classifyDestination` (`ownStealth`/`feeRecipients`/`recentCounterparties` lookalikes), `payeeTrust` (strict boolean/ASCII signer),
+and `sanitizeDisplayText` (`U+2028`/`U+2029`, `\p{Cf}`, ZWJ/VS16, NFC bounds) gaps covered by failing-first regression tests;
+10,000+ seeded deterministic fuzz suite (`address-safety.fuzz.test.ts`); updated `DEVIATIONS.md` and `README.md`;
+package build/test/typecheck/lint plus `apps/web` `sweep`/`displayText` tests and static browser build green.
+
+# `@ghostpay/ux-export` security audit, hardening, and 10,000-case fuzzing — 2026-12-09
+
+Worker: `GP-ANTIGRAVITY-PARALLEL Lane D6`. Branch `fix/ux-export-hardening-and-fuzz`; base SHA `b40f2eca49318539a3c118d5a5bc797d7bd08f25`.
+Owned paths: `packages/ux-export/**` (excluding `packages/ux-export/src/import.fuzz.test.ts`, reserved for PR `#906`) and this additive `docs/ai/ACTIVE_WORK.md` claim.
+Acceptance: deep security/correctness audit across all `packages/ux-export/src/*.ts` modules; strict TDD fixes (failing regression test before each production fix) preserving existing caller/test compatibility; deterministic seeded 10,000-case fuzz test in `packages/ux-export/src/ux-export.hardening.fuzz.test.ts` (never creating or touching `import.fuzz.test.ts`); zero `node:*` runtime imports in production `src/`; `@ghostpay/ux-export` build, test (coverage thresholds intact), typecheck, lint, and `scripts/scan-secrets.sh` passing.
+# External pools core hardening & 10k fuzzing (Lane B4) — 2026-12-09
+
+Worker: `GP-ANTIGRAVITY-PARALLEL Lane B4`. Branch: `fix/external-pools-hardening-and-fuzz`;
+base `origin/main` (`b40f2eca49318539a3c118d5a5bc797d7bd08f25`). Owned paths: `packages/external-pools/**` and this additive claim.
+Out of scope / untouched: `packages/external-pools-railgun/**` (owned by `#875`), `packages/external-pools-privacypools/**`, `apps/web/**`, activation flags, and unverified Sepolia manifest entries (stay `unverified`).
+Acceptance: deep security & defect audit across `@ghostpay/external-pools`; strict TDD failing regressions before minimal clean fixes; deterministic seeded 10,000-case fuzz suite (`packages/external-pools/src/external-pools.fuzz.test.ts`); `@ghostpay/external-pools` build/test/typecheck/lint and coverage thresholds passing; non-Anvil tests of `@ghostpay/external-pools-railgun` and `@ghostpay/external-pools-privacypools` green; `bash scripts/scan-secrets.sh` clean.
+
+---
+
+# Isolated review branch for privacy acceptance tests — 2026-12-05 Pacific
+
+Worker: ChatGPT root. Review branch `test/privacy-acceptance-p12-20261205`; exact parent `9cf9b3d2eecb54f983c22a8d7dd533f03d9daaa3`. This branch preserves the existing candidate and its owner. Owned paths remain the recorded additive test/runner and narrowly reproduced repair scopes below; additionally own docs/handoffs/P12_PRIVACY_ACCEPTANCE_20261205.md and docs/handoffs/privacy-security-20261205/p12-verification.json (renamed from PRIVACY_SECURITY_TESTS_20261205.md and verification.json when #831 merged main, whose FHE handoff keeps those names). Acceptance: retain actual red/green and bounded local stress evidence, build/typecheck/lint checks, unchanged release/dormancy gates and explicit blocked completion statuses. Review submission is authorized by the user's request to create these tests; no main merge, deployment, integration-lease takeover or modification of the parent branch. The unexecuted fresh-proof expansion draft is preserved outside active test discovery and excluded from passing totals.
+
+---
+
+# P12 independent completion and security tests — 2026-12-05 Pacific
+
+User requested separately runnable F18, P13, shielded-pool, combined FHE/ZK, and P12 completion tests. Worker: ChatGPT root, with ci_integration_audit owning P12 tests and other existing reviewers reviewing independent lanes. Existing branch `future/p12-selective-disclosure-isolated`, source `9cf9b3d2eecb54f983c22a8d7dd533f03d9daaa3`. Owned paths: packages/selective-disclosure/src/**/*.security-acceptance.test.ts; new standalone qualification tests and handoff; this additive claim. Preserve other owners and the integration lease. No new remote branch, main merge, production activation, live provider testing or real funds. Tests must distinguish bounded cryptographic/security evidence from application completion. Missing production wiring, ceremony, audit, artifact or recovery evidence remains BLOCKED or UNVERIFIED; no skipped required test is a pass. Existing source, dependency and activation changes need separate reproduced-defect scope. Run targeted and complete affected package checks plus independent review.
+
+---
+
+# P13 FHE + ZK security fixes ported onto main — 2026-12-09
+
+Worker: Claude Code session `session_01KtKj8k38biDYuHDwoEPjQu` (lead and subagents). Branch `nodata/friendly-hamilton-of2le4`;
+base `origin/main` (`ed1f19d13`, #887); replaces the earlier stacked claim on #844 (old content kept at ref
+`backup/p13-phaseF-20261203`). Owned paths: `packages/confidential-amounts/{package.json,DEVIATIONS.md,manifest/confidential.testnet.json}`,
+`packages/confidential-amounts/src/{calldata,copy,zama,zama.manifest,misc,manifest}*.ts`, `src/backends/**`, `src/qualification/**`,
+`src/future/p13/{modes,terms,store,errors,copy,asset,boundary,settlement-claims,outage.recovery,store.model-fuzz}*.ts`, tooling and
+test scripts the lead lists in the PR, `THIRD_PARTY.md` (two `@noble/*` rows), `package-lock.json` (workspace entry),
+`docs/adr/ADR-0030-p13-confidential-amount-modes.md`, `docs/adr/ADR-LOG.md` (ADR-0030 pointer),
+`docs/future/modules/P13-confidential-amounts/{HYBRID_FHE_ZK_RESEARCH_20261203,PRIVACY_MODES,QUALIFICATION_20261209,IMPLEMENTATION}.md`,
+`docs/handoffs/P13_FHE_ZK_PORT_20261209.md` and this entry. Acceptance: each ported property has a test that failed on main
+first; package suite and coverage thresholds unchanged and passing; typecheck, lint, build, secret scan and package-map check
+run with recorded outcomes; no contract, circuit, workflow or `apps/web` change; P13 stays dormant (not exported, settlement
+refused, testnet only); ADR-0030 stays Proposed; DEVIATIONS items numbered after the highest on main (P13-33 onward; P13-32 is
+open PR #888). Re-check the numbers and the ADR number against main before merge.
+
+# Durable cross-tab sweep attempt journal (REC-P1-03) — 2026-12-09
+
+Worker: Claude Code (session `session_01Tj2YczVXC1n2huDojjfkNa`). Branch `claude/gifted-goldberg-2mqwh5`; base `71c839a0`.
+Owned paths: `apps/web/src/lib/sweepAttemptJournal*.ts`, `apps/web/src/state.tsx` (sweep section) and `state.sweep.test.ts`,
+`apps/web/src/views/Sweep.tsx` and its tests, sweep locale keys, sweep e2e helpers, register row REC-P1-03, handoff line.
+Acceptance: journal in `localStorage`; legacy `sessionStorage` journal merged once, fail closed; lock re-read before every decision
+and on `storage` events; no durable tombstone; explicit two-step discard for an unreadable record; tests for each; affected checks
+run with recorded outcomes. No contract, dependency, workflow or relayer change. Limit recorded: no Web Locks on the sync path.
+
+
+# Payment-request file import boundary hardening — 2026-12-08
+
+Worker: Antigravity. Branch `fix/payment-request-file-import-hardening`;
+base `c421830afb2082118ca07a249b7d805ab302dc95`. Owned paths:
+`packages/invoice-schema/src/{requestFile.ts,requestFile.test.ts,requestFile.fuzz.test.ts}`,
+`apps/web/src/components/PaymentRequestFileInput.tsx` (imports, `choose` handler, and `i18n-use` comment only; JSX lines 155–166 untouched to stay disjoint from PR #841),
+`apps/web/src/components/PaymentRequestFileInput.{test,stress.test}.tsx`,
+`apps/web/src/views/Pay.requestFile.test.tsx`, `apps/web/e2e/payment-request-file.spec.ts`, and this entry.
+Overlap check: open PRs #871–#884 are disjoint; PR #841/#766 touches only JSX `<ControlTip>` wrappers in `PaymentRequestFileInput.tsx`; PR #850 touches `packages/invoice-schema/package.json`; PR #835 touches `text-hygiene.test.ts`. Integration lock `automation/ghostpay-integration-lock` (generation 81, `codex-ghostpay-f483cf413900`) is respected and never bypassed.
+Out of scope: C01, C06, FHE, ZK, scanner, vault, recovery, wallet authorization, settlement, `Pay.tsx`, `json.ts`, `envelope.ts`, `schema.ts`, locale JSON catalogs, `securityKeys.ts`, `DEVIATIONS.md`.
+Acceptance: failing regressions before fixes for confirmed boundary defects; 25,000-case seeded fuzz suite; 1,000-attempt bounded local stress suite; unit, integration, Chromium E2E QA (desktop full/lean, 375px mobile viewport, keyboard accessibility), independent security and correctness audits, unchanged coverage thresholds, typecheck, lint, i18n check, secret scan, and hosted CI.
+
+# P14 ZK shielded payments Round-2 QA & Fuzz (`qa2`) — 2026-12-08
+
+Worker: Antigravity agent (`agent/zk-shielded-payments-qa2`), branched from `agent/zk-shielded-payments`
+(`3d782c6ca5091e5feabb168699e5efda661d3520`; base `origin/main` `c421830afb2082118ca07a249b7d805ab302dc95`).
+Owned paths: `docs/agent-results/zk-p14/**`, `packages/pool-sdk/src/zk20.qa2.fuzz.test.ts`,
+`packages/pool-relayer/src/zk20.qa2.fuzz.test.ts`, plus narrow fixes for any newly reproduced defect.
+Constraints: Preserves `agent/zk-shielded-payments`, `main`, Solidity contracts, pinned artifacts, `#414`, P12, `#380`, and all 10 stopped products. P14 remains dormant; no `main` merge, deploy, or activation.
+
+---
+
+# P14 ZK shielded payments (ZK01–ZK20) — 2026-12-07
+
+Worker: Antigravity execution agent with specialized subagents. Branch `agent/zk-shielded-payments` in worktree
+`../ghostpay-zk`; base `origin/main` `c421830afb2082118ca07a249b7d805ab302dc95`.
+Owned paths: `docs/agent-results/zk-p14/**`, `packages/pool-circuits/**`, `packages/pool-contracts/**`,
+`packages/pool-prover/**`, `packages/pool-sdk/**`, `packages/pool-relayer/**`, dormant
+`apps/web/src/features/future/p14-shielded/**`, `scripts/pages/verify-pages-site{.mjs,.test.mjs}`
+(dormancy/GPL-bundling guards); this additive entry.
+Non-overlap: Preserves donor branches/PRs (`#816`, `#859`, `#799`–`#805`, `fix/pool-sync-startup-lows-20261203`),
+Gemini FHE event logs (`#414` / `packages/confidential-amounts`), Opus P12 receipt history
+(`packages/selective-disclosure`), `#380` integration lease, and all ten stopped products
+(`F01/F02/F04/F08/F09/F11/F12/F13/F14/P07`). P14 remains dormant and disabled in `apps/web` lean/production
+routes; no `pool-prover`/`snarkjs` bytes in Pages artifacts. No `main` merge, no force push, no contract deployment,
+no invented proof systems.
+Acceptance: Sequential checkpoints ZK01–ZK20 recorded in `docs/agent-results/zk-p14/`; red-green TDD tests;
+real Circom/snarkjs/Foundry/Anvil/Playwright (Chromium/Firefox/WebKit) verification distinguished from mocks and
+blocked external gates (dev ceremony C-1, GPL licensing owner decision, external cryptographic audit);
+full audit (ZK15), seeded fuzz (ZK16), stress (ZK17), multi-engine QA (ZK18), independent bug hunt (ZK19),
+and independent security audit (ZK20).
+
+---
+# GP-INPUT-QA — Payment URI and QR input security qualification — 2026-12-08
+
+Worker: Antigravity (`GP-INPUT-QA`). Branch `qa/gp-input-qa-20261208` in isolated worktree `/home/antigravity/worktrees/gp-input-qa`; base `origin/main` `c421830afb2082118ca07a249b7d805ab302dc95`. No existing remote branch was reused because active open PRs (#294, #835, #845, #846) and archived/donor branches already own those refs (#294 fix is already merged on `main` via `bb3a25db`).
+Owned paths:
+- `packages/payment-uri/src/{decimal,eip681,text,bitcoin,solana,tron,eip3770,parse,query,recipient}.ts`
+- `packages/payment-uri/src/input-qa.{regressions,fuzz}.test.ts`
+- `packages/payment-uri/qualification/fuzz-input-qa.mjs`
+- `packages/qr-exchange/src/{assembler,seller,settings-exchange,readers,multipart,base64url,camera}.ts`
+- `packages/qr-exchange/src/input-qa.{regressions,fuzz}.test.ts`
+- `packages/qr-exchange/qualification/{stress-input-qa,browser-qa}.mjs`
+- `docs/handoffs/GP_INPUT_QA_20261208.md`, `docs/handoffs/gp-input-qa-20261208/**`, this additive claim.
+Explicitly excluded/reserved paths (not modified): `packages/payment-uri/src/invoice-link.ts` (#845), `packages/payment-uri/src/addresses.ts` (#846), `packages/payment-uri/DEVIATIONS.md` (#845/#846), `packages/payment-uri/src/{fuzz,negative}.test.ts` (#835), `apps/web/**`, `packages/cli/**`, `packages/invoice-schema/**`, package manifests/lockfiles, `.github/**`.
+Acceptance: red-to-green regressions for all confirmed in-scope parser defects; all package typecheck/lint/build/tests pass with unchanged coverage thresholds (`95/90/95/95`); deterministic seeded fuzzing (250k URI, 250k QR, 100k multipart, 50k amount, 50k Unicode/encoding, 25k invoice fragment, 10k cross-session); bounded stress suite (1M lightweight ops, 10k multipart, concurrent sessions, max payloads, repeated cancel/reset, corrupted floods, 60s soak with 1h soak honestly recorded as resource-bounded); cross-engine Node/Chromium/Firefox/WebKit QA separating decoder vs parser behavior with Tor Browser/physical devices recorded unqualified; no network/logging/auto-signing leaks; November 25 stop-work directive preserved; draft PR only, no integration-lease takeover or `main` merge.
+# GP-RELEASE-INTEGRITY: Offline release verification and supply-chain qualification — 2026-12-08
+
+Worker: Antigravity (`GP-RELEASE-INTEGRITY`). Branch `feat/gp-release-integrity`; base
+`c421830afb2082118ca07a249b7d805ab302dc95` (`main`); dedicated worktree `GhostPay-release-integrity`.
+Owned paths:
+- New modules and harnesses: `scripts/release/verify-release-core.mjs`, `scripts/release/verify-release.mjs`,
+  `scripts/release/fuzz-release-integrity.mjs`, `scripts/release/stress-release-integrity.mjs`.
+- Hardened existing scripts: `scripts/verify-release.sh`, `scripts/verify-tag.sh`, `scripts/gen-release-manifest.mjs`,
+  `scripts/normalize-sbom.mjs`, `scripts/repro-check.sh`, `.github/actions/release-verify/verify.sh`.
+- New release tests: `scripts/tests/release-integrity-security.test.mjs`,
+  `scripts/tests/release-integrity-offline.test.mjs`, `scripts/tests/release-normalize-sbom.test.mjs`,
+  `scripts/tests/release-repro-check.test.mjs`.
+- Documentation and evidence: `docs/operators/release-and-verify.md`,
+  `docs/operators/release-candidate-qualification.md`, `docs/developer/release-and-repro.md`,
+  `docs/handoffs/GP_RELEASE_INTEGRITY_20261208.md`, `docs/handoffs/gp-release-integrity-20261208/**`, and this additive entry.
+Explicitly unowned and untouched: `scripts/release-build.sh` (open held PR #636), `.github/workflows/release.yml`
+(#870/#209), `scripts/release/verify-release-exclusions.mjs` & `scripts/tests/release-exclusions.test.mjs` (#820),
+`scripts/tests/release-core-retention.test.mjs` (#815), PR #380, `automation/ghostpay-integration-lock` (held at
+generation 81), `apps/**`, and `packages/**`.
+Acceptance: failing security reproductions precede fixes; zero external signing key auto-trust from artifact directory;
+integrity/authenticity/reproducibility/security qualification clearly separated; 150k seeded fuzz suite + stress/soak
+suite pass with sanitized evidence; dual clean-directory `repro-check.sh --head` byte-identical; all `release-*.test.mjs`
+and workflow/hardening/secret/pinned-action gates pass; no production payment code or existing gate weakened; draft PR
+only until authorized coordinator/owner integration.
+
+---
+
+# P13 QA follow-ups (chromium override, wording guard, outage and reorg tests) — 2026-12-06
+
+Worker: Claude Code subagent (session `session_01Tj2YczVEL7dFDp2upxf3hR`). Branch `claude/epic-pascal-a3b053`;
+base `63edd26d1d5fc49c4fb907ae5e0d8476639e8182`. Owned paths: `packages/confidential-amounts/qualification/{chromium-path,tfhe-local}.mjs` and its test,
+`src/copy.ts`, `src/misc.test.ts`, `src/future/p13/{store.ts,lifecycle.scenario.test.ts,outage.recovery.test.ts}`,
+`DEVIATIONS.md` (P13-31), the QA gaps section of `P13-07-QUALIFICATION.md`; this entry. Acceptance: each QA claim
+verified before fixing; failing test before each change; thresholds unchanged; affected checks, secret scan and
+package-map check run with recorded outcomes. No dependency, contract, workflow or app change. P13 stays off.
+
+# P13 fuzz and stress tests for dormant FHE client code — 2026-12-06
+
+Worker: Claude Code subagent (session `session_01Tj2YczVEL7dFDp2upxf3hR`). Branch `claude/epic-pascal-a3b053`;
+base `bc9aea65518384437d466b8f42a0b0b5e93636f7`. Owned paths: new `packages/confidential-amounts/src/**/*.fuzz.test.ts`
+files (he-params, store model, zama-artifacts, authority/composition); this entry; a DEVIATIONS.md item only if a
+tiny confirmed defect is fixed. Acceptance: seeded and reproducible (failing seed printed), whole new set under 60 s,
+no duplicate of existing fuzz/stress tests, each test shown to fail under a local mutation (reverted), coverage
+thresholds untouched, no existing test weakened or skipped, affected checks and secret scan run with recorded outcomes.
+Test-only unless a real defect is found. No dependency, contract, workflow, app change. P13 stays off.
+
+# P13 review fixes (store import after storage loss, key pin versions, relayerUrl type) — 2026-12-06
+
+Worker: Claude Code subagent (session `session_01Tj2YczVEL7dFDp2upxf3hR`). Branch `claude/epic-pascal-a3b053`;
+base `3d233bc0f0358162229a9fb569d61c447ee5c83f`. Owned paths: `packages/confidential-amounts/src/future/p13/store.ts`,
+`src/future/p13/store.recovery-integrity.test.ts`, `src/backends/zama-artifacts.ts`, `src/backends/zama-artifacts.test.ts`,
+additive item P13-29 in `packages/confidential-amounts/DEVIATIONS.md`; this entry. Acceptance: each finding reproduced by
+a failing regression before the fix; no existing rule or test weakened; coverage thresholds unchanged; affected checks,
+secret scan and package-map check run with recorded outcomes. No dependency, contract, workflow or app change. P13 stays off.
+
+# P13 dormant HE-standard parameter table check — 2026-12-06
+
+Worker: Claude Code subagent (session `session_01Tj2YczVEL7dFDp2upxf3hR`). Branch `claude/epic-pascal-a3b053`;
+base `1d01937738e638bb03a2d14b027179311179ea5c`. Source: read-only OpenFHE/FHE repository evaluation (same session).
+Owned paths: new `packages/confidential-amounts/src/future/p13/he-params.ts` and `he-params.test.ts`; one assertion in
+`src/future/p13/boundary.test.ts`; additive item P13-28 in `packages/confidential-amounts/DEVIATIONS.md`; one row in
+`THIRD_PARTY.md` section 3; new `docs/future/modules/P13-confidential-amounts/OPENFHE-EVALUATION.md`; this entry.
+Acceptance: 132 table rows equal the OpenFHE source (commit `b59e1f2`, generated and diffed by script); 65536/131072
+rows flagged `extended` and refused without `allowExtended`; out-of-table lookups return `null`; result text passes
+`findForbiddenWording` and never calls parameters secure; BSD-2 notice kept; module has no imports, is not exported,
+not wired into UI, manifest or gate; package coverage thresholds unchanged; affected checks, secret scan and
+package-map check run with recorded outcomes. No dependency, contract, workflow or `apps/web` change. P13 stays off.
+
+# Isolated review branch for privacy acceptance tests — 2026-12-05 Pacific
+
+Worker: ChatGPT root. Review branch `test/privacy-acceptance-fhe-20261205`; exact parent `1d01937738e638bb03a2d14b027179311179ea5c`. This branch preserves the existing candidate and its owner. Owned paths remain the recorded additive test/runner and narrowly reproduced repair scopes below; additionally own docs/handoffs/PRIVACY_SECURITY_TESTS_20261205.md and docs/handoffs/privacy-security-20261205/**. Acceptance: retain actual red/green and bounded local stress evidence, build/typecheck/lint checks, unchanged release/dormancy gates and explicit blocked completion statuses. Review submission is authorized by the user's request to create these tests; no main merge, deployment, integration-lease takeover or modification of the parent branch. The unexecuted fresh-proof expansion draft is preserved outside active test discovery and excluded from passing totals.
+
+---
+
+# Reproduced FHE startup resource cleanup — 2026-12-05 Pacific
+
+Root owns the narrow cleanup in packages/confidential-amounts/src/qualification/composition.ts. Existing bounded local lifecycle regression produced four failing seeds when a lease deadline elapsed while SDK open was pending but its timer callback had not fired. Preserve the resolved session in the cleanup owner before guarded() performs its post-await checkpoint, so rejected startup closes that session before releasing authority. Retain existing cancellation, queue limits, release behavior, pins and disabled capability policy. Run the already-written regression and affected package checks; record outcomes accurately. No further cryptographic stress expansion is assigned by this claim.
+
+---
+
+# Expanded deep privacy stress coverage — 2026-12-05 Pacific
+
+privacy_feature_audit additionally owns new packages/confidential-amounts/src/**/*.security-stress.test.ts files for bounded repeated/overlapping FHE authority, configuration, cancellation and recovery composition; report deterministic seeds and work counts. Any extension of local TFHE qualification only exercises local generated keys/artifacts; no provider or settlement activation.
+
+---
+
+# Repair expectation follow-up
+
+Railgun fee-base repair also owns the single affected expected fee in packages/external-pools-railgun/src/adapter.test.ts. Compute the expected integer result from note minus broadcaster fee; do not loosen the assertion. The environment uses the same lockfile-pinned snarkjs0.7.6 installed in the ZK worktree for an existing Privacy Pools direct-import test; no dependency version or source change.
+
+---
+
+# Reproduced scan quorum and PIR operator-binding repairs — 2026-12-05 Pacific
+
+ci_integration_audit reproduced 2 scanner failures/10 controls and 3 PIR failures/4 controls. Extend narrow repair ownership to packages/scan-source/src/quorum.ts and packages/pir-two-server/src/client.ts. Quorum: reject contradictory hashes at any equal height among successful sources regardless of provider ordering, preserving range/log agreement requirements. PIR: capture both origins and callable getManifest/answer capabilities before the first await; validate and use those same bound callbacks for the client lifetime so later link-object edits cannot silently collapse the two-operator assumption. Preserve method receivers and explicit single-operator test labels. Require exact red-to-green seeded cases, complete affected tests/typecheck/lint/build, and independent review. No provider contact, new endpoints/dependencies, fallback/privacy-claim upgrades or network activation.
+
+---
+
+# Reproduced sponsor race and Railgun accounting repairs — 2026-12-05 Pacific
+
+privacy_feature_audit reproduced sponsor capacity overruns and concurrent reuse of a single PH-3 quote (7 failed cases, 1 positive) plus Railgun quote/execution fee-base divergence (2 failed, 1 positive). Extend ownership narrowly to packages/payer-sponsor/src/sponsor/service.ts and packages/external-pools-railgun/src/adapter.ts. Sponsor acceptance: capacity remains bounded under simultaneous creation and final quote consumption is revalidated synchronously before effects; exactly one successful same-quote execution even when async authorization checks overlap. Railgun acceptance: quoted broadcaster exit conserves note value and matches the existing execute calculation using the amount after broadcaster deduction; self mode retained. Existing protocols, dependency versions, limits, consent, testnet/dormancy gates and externally hosted behavior unchanged. Require retained red logs, seeded stress/positive controls, all affected tests/typecheck/lint/build, and independent review.
+
+---
+
+# Expanded separate privacy tests and stress qualification — 2026-12-05 Pacific
+
+Expanded owner test request: root owns scripts/privacy-completion/**, scripts/privacy-qualification*, scripts/privacy-test-lanes*, scripts/tests/privacy-qualification*, and additive new FHE/ZK stress/combined qualification tests and handoffs. privacy_feature_audit owns new **/*.security-stress.test.ts files in packages/{external-pools,external-pools-privacypools,external-pools-railgun,payer-sponsor,hops,amount-blur,metadata-hardening}. ci_integration_audit owns new **/*.security-stress.test.ts files in packages/{scan-source,pir-two-server}. All stress runs are seeded, bounded, synthetic/local and report iteration counts. Operational indexer/PIR/light-client/external providers are simulated at explicit interfaces; local success is not live-provider or cryptographic certification. No production changes without a separately reproduced and recorded narrow defect scope.
+
+---
+
+# Confirmed FHE SDK boundary repair — 2026-12-05 Pacific
+
+The security acceptance tests reproduced 13 failures and one positive control on source `1d01937738e638bb03a2d14b027179311179ea5c`. Extend `privacy_feature_audit` ownership narrowly to `packages/confidential-amounts/src/backends/zama-sdk.ts`: snapshot runtime and the nested supplied key/CRS, metadata, module-version and timeout configuration before asynchronous loading; defensively copy key byte arrays; check the session fence before loading and after its await, before signer conversion or SDK construction. Preserve fixed-message errors, existing lifecycle/transport policy, manifest/testnet guards, defaults and gate behavior. Require red-to-green evidence, complete affected package tests, typecheck/lint/build and independent review. No payment/contract/fee policy changes, new dependencies, live qualification or activation.
+
+---
+
+# FHE adversarial tests and completion evidence — 2026-12-05 Pacific
+
+Worker: ChatGPT `/root` with `privacy_feature_audit` (FHE implementation tests), `core_feature_audit` (read-only peer review), and independent `ci_integration_audit`. User explicitly requested tests to establish ZK/FHE completion and security. Existing branch: `fix/p13-fhe-continuation-20261204`; exact source base `1d01937738e638bb03a2d14b027179311179ea5c`. This isolated local worktree preserves the current external owner and integration lease; no new remote branch or main merge.
+
+Owned paths: `packages/confidential-amounts/src/**/*.security-acceptance.test.ts`, additive test-only qualification fixtures, `scripts/privacy-qualification*`, `scripts/tests/privacy-qualification*`, and `docs/handoffs/PRIVACY_SECURITY_TESTS_20261205.md`; this additive claim. Root owns qualification tooling and handoff; feature reviewer owns new adversarial test files. Existing production code, proof artifacts, fee policy, dependencies, CI workflows, activation flags and settlement restrictions are outside this test-only scope unless a reproduced defect receives a separately recorded repair scope.
+
+Acceptance: execute existing and new focused tests where the pinned toolchain is available; verify new negative tests detect deliberate invalid inputs or bounded guard mutations; report unavailable tooling and unexecuted tests exactly; distinguish regression pass from missing completion/audit evidence. Completion checks must fail closed for absent, stale or mismatched evidence. Use synthetic local fixtures only. Preserve all excluded products, network gates, recovery read paths and dormant privacy packages. No provider contact, deployed-system attack, real funds, production activation, claim of formal cryptographic security, integration-lock takeover or force push.
+
+---
+
+# P13 artifact-pin binding continuation — 2026-12-04
+
+Offline qualification follow-up: after the execution host recovered, `ghostpay_inventory` additionally owns
+`packages/confidential-amounts/qualification/browser-artifacts/**` for an isolated build/verification fixture
+addressing Q-ART-3. Root owns any package-script wiring and the P13 evidence/documentation. Acceptance: inspect
+the actual locked SDK build output, verify emitted WASM against the existing size/hash pins, inventory worker
+entries and build provenance, and refuse missing, substituted or truncated required artifacts with local
+regressions. This fixture must not import the SDK into an application, contact providers, install new hosted
+services, supply network key pins, or claim live SDK/transport/settlement qualification. Record any unsupported
+build boundary honestly. No change to the nine future-only proposals or production release gates.
+Root also owns the generated `.claude/skills/ghostpay-package-map/PACKAGE_MAP.md` row update required by the new
+qualification script; regenerate it with the repository tool and retain every other workspace row.
+
+Worker: ChatGPT root `fbed73408893`, with `privacy_tech` preparing the narrow artifact helper repair and
+`ghostpay_inventory` independently reviewing mutation regressions. Existing branch
+`fix/p13-fhe-continuation-20261204`; current source `2027bbd6b8180e69a549874c86b2f3315ae4134e` (#857).
+Additional owned paths: `packages/confidential-amounts/src/backends/zama-artifacts.ts`, new
+`src/backends/zama-artifacts.mutation.test.ts`, and additive P13 handoff/deviation evidence.
+The existing qualification composition freezes its configuration; this continuation binds the lower-level
+artifact helpers to their original descriptor, key metadata, fetch function and abort signal across awaits.
+Acceptance: deferred-fetch regressions reject post-validation digest/size/URL substitutions, preserve the
+original CRS destination and returned metadata, and retain the original request options. Original valid
+downloads and unpinned refusal remain supported. Require hosted package tests, typed lint/typecheck/build,
+and independent source review. The execution host was unavailable at claim time, then recovered before the
+18-case failing baseline, repaired artifact suites, final package checks and offline SDK artifact build ran.
+Fresh main remains `7567d0f32f1d8f1a7fe9fe65ae7366fb27539e83`; parent #853 remains `068a010881627ce41faa75cd5e2f77de5d0aae12`.
+Existing parent branches and coordinator ownership are preserved. The nine GP-FP proposals, settlement
+gate, null network pins, and release/deployment restrictions remain unchanged.
+
+# P13 FHE continuation and defensive qualification — 2026-12-04
+
+Worker: ChatGPT root `fbed73408893` with parallel `privacy_tech`, `ghostpay_inventory`, and
+`future_specs_support` agents. Branch `fix/p13-fhe-continuation-20261204`; base
+`068a010881627ce41faa75cd5e2f77de5d0aae12` (open #853). The owner explicitly requested continued
+existing FHE implementation and parallel work after the separate future-only privacy specifications.
+Those nine GP-FP proposals remain held and are not activated by this work.
+
+Owned paths for this continuation: defensive fixes and regression tests in
+`packages/confidential-amounts/src/payment.ts`, `src/payment.provenance.test.ts`,
+`src/qualification/{authority,composition}.ts` and their tests; qualification assertion fixes in
+`packages/confidential-amounts/qualification/{tfhe-local,tfhe-result,tfhe-result.test}.mjs`;
+additive P13 documentation/evidence and this claim.
+Root also owns the package `test` script so the new qualification-result regressions run in ordinary package CI.
+Additional confirmed-defect ownership: root owns `src/backends/zama.ts` and `src/zama.test.ts` for immutable
+operation inputs across SDK awaits; `ghostpay_inventory` owns `src/future/p13/{store,record}.ts` and a new
+`src/future/p13/store.recovery-integrity.test.ts` for same-session rollback and terminal-record invariants.
+`ghostpay_inventory` additionally owns payment provenance after completing recovery; `privacy_tech` owns authority/composition; `future_specs_support` owns the
+qualification runner. Further source ownership will be recorded here before edits.
+
+Overlap: #853 and #844 own the earlier package work; their exact source is retained as the base. This
+isolated follow-up does not push their branches, change their claims, take the integration lease, or merge.
+Acceptance: concrete failures reproduced, focused regressions pass, package tests/typecheck/lint/build
+pass without weaker thresholds, local real-crypto/browser outcomes are accurately enforced and recorded,
+no late operation may cross an invalid session boundary, and provenance rejects malformed input safely.
+Existing settlement gates, unpinned-artifact refusal, testnet limits, and stopped-product exclusions remain.
+No deployment, real funds, new hosted service, protocol activation, or external-audit claim is authorized here.
+
+# P13-07 real FHE SDK execution and truthful transport (qualification adapter) — 2026-12-04 UTC
+
+Worker: Claude Code cloud session on `claude/pensive-faraday-3p9ji9`, stacked on `fix/p13-844-followup-20261203`
+(`689cafd1`, itself on open #844 `d5c08682`). Draft PR only; no merge, no integration lock.
+Owned paths: `packages/confidential-amounts/src/backends/{zama-artifacts.ts,zama-artifacts.test.ts}`, the
+`ZamaRequestOptions`/relayer-pin hunks in `src/backends/{zama.ts,zama-sdk.ts}` and new codes in `src/errors.ts`,
+new `src/qualification/**`, new `qualification/tfhe-local.mjs`, the package `README.md`/`DEVIATIONS.md`/`package.json`
+script line, `docs/future/modules/P13-confidential-amounts/{P13-07-QUALIFICATION.md,evidence/**}`, the regenerated
+package map and this entry. Overlap: #844 and its follow-up touch the same package; this branch carries them unchanged.
+Acceptance: dormant (not exported, no app import, gate still refuses settlement); unpinned keys refused; one SDK lease
+per unlocked session under seeded stress; negative cases fail closed with fixed messages; per-job transport isolation
+refused, not advertised; honest IMPLEMENTED_UNQUALIFIED/BLOCKED verdict. No network, deployment or testnet action.
+
+# CDL branding link privacy repair — 2026-12-02
+
+Worker: ChatGPT `ef9ad3f56150`; reuse the merged `fix/static-guides-back-to-top` branch.
+Base: `b462329e362c6188488ccf550d769e051ee27da2` (CDL branding on main).
+Own only the CDL footer link in `apps/web/index.html`, its local destination in `apps/web/help.html`,
+focused regressions in `apps/web/src/scanBundle.test.ts` and `apps/web/e2e/static-help.spec.ts`,
+this additive claim and `docs/handoffs/CDL_LINK_PRIVACY_20261202.md`.
+Acceptance: reproduce the exact postbuild URL rejection, restore both build profiles without changing
+the scanner/allowlist/CSP, preserve the app tab and no-referrer navigation, and verify that the CDL
+destination is requested only after an explicit click from the script-free guide. Keep all branding
+assets local and all payment/recovery/transport behavior unchanged. Independently review the patch,
+qualify the exact candidate through existing CI, and respect the integration lock before main changes.
+
+Continuation (2026-12-02/03, Claude Code `newghostpay-a5`, same branch and PR #827, merged main `09af80e3`):
+also owns the CDL link in the shared footer of `apps/web/src/AppShell.tsx` (with its `AppShell.i18n.test.tsx`
+row), the `<noscript>` fallback and removal of the second top-level footer in `apps/web/index.html`, the CDL rules
+in `apps/web/public/appearance.css`, the palette expectations in `apps/web/e2e/{print-targets,responsive-pages}.spec.ts`
+and `apps/web/src/lib/qrKinds.test.ts`, the new `apps/web/e2e/cdl-hosting-boundary.spec.ts`, and the `ws` pin
+(`package.json`, `package-lock.json`, `THIRD_PARTY.md`). The `ws`, forced-colours and palette-test commits are
+cherry-picked unchanged from #798 (`1a3a2e40`, `0a35e7ca`, `37fc04d1`); #798's ALLOWED_URLS entry (`3b7b67dc`) is
+deliberately not taken. Acceptance adds: one contentinfo landmark with JavaScript on and off, no duplicate-landmark
+findings, forced-colours audits over every route on all four projects, saved light/dark/system palettes and print
+safety unchanged, Pages-subpath and self-hosted-directory navigation without pre-click CDL contact, and a passing
+`npm audit --omit=dev --audit-level=high`.
+
+# Pages beta qualification and defect repair on main fd5e5911 (landed on 0934ea0) — 2026-11-27 UTC
+
+Worker: Claude (cloud session, read-only clone; no push, no integration lock) on `claude/pages-beta-qual-20261127`
+from main `fd5e591151765b2dafe6345501ca40393e0f176a`. Delivered as a git bundle and patches for an owner push.
+
+Owned paths: `docs/handoffs/PAGES_INTERRUPTED_PAYMENT_VERIFICATION.md` (journal scope row),
+`docs/threat-model/PRIVACY_THREAT_MODEL.md` (wallet-attempt summary sentence), the new record
+`docs/handoffs/CLOUD_PAGES_BETA_QUALIFICATION_20261127.md` and this entry. No code defect was confirmed, so no source
+file changed.
+Acceptance: documentation matches `duplicateAttemptJournal.ts`; the qualification record states commands and real
+outcomes; no source, stopped-product, dependency, contract or workflow change.
+
+# Static guide footer keyboard navigation
+
+Codex owns the page heading and footer link in `apps/web/{help,privacy}.html` and the matching
+regression in `apps/web/e2e/static-help.spec.ts` on `fix/static-guides-back-to-top`.
+Base: `70458ebe3ae4a5502d7c39ae25d37342dbde971b`. With JavaScript disabled, Enter on
+“Back to top” must focus the page heading and the next Tab must focus “Open app” on both guides.
+
+The follow-up on PR #768 starts at `0d7d069da7e0145b8a373e45de150e82744713ca` and adds
+the `<noscript>` navigation in `apps/web/index.html` to this claim. With JavaScript disabled,
+the first Tab must reveal the skip link, Enter must focus main, and the next Tab must reach the inline help guide.
+
+# Recorded low residuals (web) — 2026-11-27 UTC
+
+Worker: local Claude Code worker W7 on the existing merged branch `claude/consolidation-stack-20261126`, fast-forwarded
+to main `3f79c301` (#757); no new branch. Draft PR only: no merge, no integration lock.
+
+Owned paths: `apps/web/public/ghostpay-embed-v2.js` (dialog containment) and `embedV2.test.ts`;
+`apps/web/src/lib/{relayerClient,displayText,pay,scanPrivacy}.ts` (`trustView` and the indexer cross-check bound only);
+`views/Pay.tsx` (signer notice and offline notice only); `lib/scanClient.ts` (fetch cancellation only) and
+`views/Scan.tsx` (passing the run's signal only); their tests; two keys in `locales/*.json` and
+`i18n/securityKeys.ts`; this entry. Overlap: `Pay.tsx` with open #742, separate hunks.
+Acceptance: each fix has a regression test; no payment, journal, privacy or verification guard loosened; no dependency,
+contract, workflow or activation change.
+
+# Defensive fixes W2-1 to W2-3, sweep destination, embed popup, F8 — 2026-11-27 UTC
+
+Worker: local Claude Code worker W2 on the existing merged branch `claude/journal-fuzz-20261126`, fast-forwarded to
+`8a519272` (repair train #724, which holds main `a7f9abf8`), then merged with main `3dba277e` (#728) and `1894b4bb` (#754, tests and docs); no new branch.
+Draft PR only: no merge, no integration lock.
+
+Owned paths: `apps/web/src/{AppShell.tsx,state.tsx}`, `lib/{settings,sweep}.ts`, `lib/scanClient.ts` (reorg clears
+only), `lib/scanPrivacy.ts` (indexer adapter only), `views/{Pay,Settings,Sweep}.tsx`,
+`features/registry/RegistryView.tsx` (settings changes only), their new or extended tests,
+`i18n/securityKeys.ts`; three new keys in `apps/web/locales/*.json`; `apps/web/public/ghostpay-embed-v2.js` (click
+guard) and `embedV2.test.ts`; `packages/scan-source/src/{indexer,types,validate}.ts`;
+`packages/tx-review/src/{review,types}.ts`, `review.test.ts`, `DEVIATIONS.md` item 4;
+`packages/ux-vault/src/tag-archive-portable.ts` (`derive` only) and its new memory test; this entry.
+
+Overlap: #728 (`AppShell.tsx`, `Pay.tsx`, `Settings.tsx`, `scanClient.ts`, `securityKeys.ts`, locale catalogs, this
+file) is merged into this branch with both behaviours kept. The settings-sync shape comes from draft #251, which is left
+untouched; its network-authorization feature is not taken. Not claimed: F5, the
+embed focus trap. Acceptance: each regression fails without its fix and passes with it; hosted CI green on the exact
+head; independent review before any merge.
+
+---
+
+# LATE-L1 reconciliation retry, then #569 masking-test dispositions — 2026-11-27 UTC
+
+Worker: Claude session 01Tj2YczQ3YKPiCBh2nFurEc; branch `claude/loving-brown-v8dlp6` (base main `6bc97fde`, #738).
+Owned paths, LATE-L1: the replay condition in `observeInvoicePayments` of `packages/ux-vault/src/reconciliation-portable.ts`
+(no change to quarantine, matching, records or the vault format), new cases in
+`apps/web/src/lib/reconciliationVault.invoices.test.ts`, the LATE-L1 row of `docs/engineering/SECURITY_FINDINGS.md`,
+and `apps/web/src/lib/reconciliationVault.replay.fuzz.test.ts` (ported from #751 `a27d7b80`; test model repaired per
+review 7221525657).
+Owned paths, #569 follow-up (PR comment 7202318339): new masking regressions under `apps/web/src` and `apps/web/e2e`
+ported from #569 `c30283d2` where main's #708 design applies, a disposition record for each of the six cases, and a
+narrow repair only if a ported case shows a real gap. Also the #355 follow-up (PR comments 7202320570, 7204906392):
+the quick-hide focus regressions ported to `apps/web/src/components/WalletDisclosure.quickHide.test.tsx` and the
+masked focus fallback in `DisclosureDialog` of `apps/web/src/components/WalletDisclosure.tsx`. Not claimed: #569's branch (kept), `privacyMode.tsx` design changes,
+REV-I6, QA-I1, IDLE-M1. LATE-M1 stays claimed by this worker: the owner approved a presence marker (2026-11-27); the first
+fix (`a530f96a`) was held by review 7215494772 for cross-tab serialization and reverted from #742 (`98d99a4f`); a
+redo with per-scope coordination follows in its own PR. Acceptance: LATE-L1 regression red on main and green with the fix; an unlinked candidate
+that was never verified (indirect router call, always `claimed`) is never replayed, so it cannot pin every later
+checkpoint; affected typecheck, lint and tests; hosted CI on the exact head; independent review; merge only under the
+integration lock.
+
+---
+
+# Consolidation stack 2 (#728): repair-train merge, replacement status, qualification port (2026-11-27 UTC)
+
+Worker: newghostpay-e3 worker W1; existing branch `claude/consolidation-stack-20261126`, previous head `298257fd`.
+Merges repair train #724 head `8a519272` (contains main `a7f9abf8`). Owned paths: `resolveReplacements` in
+`apps/web/src/lib/attemptStatus.ts` with its test; ported from donor `nodata/beautiful-heisenberg-25ikdy` (#751,
+read-only): `invoiceDraft*`, `useInvoiceDraft*`, the draft purge in `session.ts`, the draft hint and cover label in the
+four locales, `privacyWording.test.ts`, the two label matches in `Settings.test.tsx`, `docs/pages/README.md`,
+`docs/research/privacy-rpc-call-graph.md`, `docs/user/privacy-limits.md`, the draft, offline-checkout, scan and
+log-paging fuzz tests, the `decodePaymentCalldata` re-encode guard in `packages/chain-adapters/src/router.ts` with its
+fuzz test, `walletDisclosure.callsites.test.ts`; cover cases in `scanClient.checkpoint.test.ts`; this entry. Not taken:
+#665, #742 and the ERC-20 suites. Acceptance: each fix has a regression test that fails without it; all PR checks green
+at the exact head; no gate, dependency, contract or activation change; merge stays with the integration-lock holder.
+Review follow-up on `9222e597` (findings N1-N5): connection-loss handling in `apps/web/src/views/Pay.tsx`, a
+wallet-request notification on `grantApproval` in `apps/web/src/lib/payExec.ts`, and `Pay.offline.test.tsx`,
+`Pay.offlineHandoff.test.tsx` and `Pay.offline.fuzz.test.tsx`. Journal, post-broadcast and terminal behaviour unchanged.
+
+# Consolidation stack 2: current-main merge and payment lifecycle fixes (2026-11-27 UTC)
+
+Worker: newghostpay-67 worker W1; existing branch `claude/consolidation-stack-20261126` (#728), main `3f7fcd0a` merged.
+Owned paths: the terminal-invoice and connection-loss handling in `apps/web/src/views/Pay.tsx` with new
+`Pay.offlineRevocation.test.tsx`, `resolveReplacements` in `apps/web/src/lib/attemptStatus.ts` with its test, the
+cover/ownership cases appended to `apps/web/src/lib/scanClient.checkpoint.test.ts`, and this entry. Not claimed: #744
+(it carries the `scanSpam.ts` estimate fix; merged after it lands). Acceptance: each fix has a regression test that fails
+without it; all PR checks green at the exact head; no gate, dependency, contract or activation change.
+
+# Consolidation stack 2: #696, #717 and audit fixes F2, F3, F7 (2026-11-26 UTC)
+
+Worker: newghostpay-4e (coordinator); existing branch `claude/consolidation-stack-20261126`, base `c7c6349c` (#718).
+Stacks reviewed heads #696 `1b097132` and #717 `367a3b30` plus the independently reviewed source-audit patches F2, F3 and
+F7. Hand resolutions are limited to `apps/web/src/AppShell.tsx` (masking wrapper kept, offline notice added),
+`apps/web/src/i18n/securityKeys.ts` (both key groups kept) and this registry. No new branch, dependency, contract,
+deployment or gate change. Acceptance: full hosted CI and independent re-review at the exact head.
+
+# Offline-aware checkout and opt-in encrypted invoice drafts, successor of #604/#591 (2026-11-26 UTC)
+
+Worker: ghostpay-78 worker; branch `claude/offline-drafts-successor-20261126` from main `194e225c`. Donors (left open,
+untouched): #604 `finish/offline-completion-20261124` `2f2c282e`, #591 `codex/offline-interrupted-invoice` `49862e2d`.
+Their receipt-binding half is already on main via #635 and is not ported. Owned paths: `apps/web/src/lib/browserOnline.ts`,
+`apps/web/src/lib/invoiceDraft{,.test}.ts`, `apps/web/src/lib/useInvoiceDraft{,.test}.ts(x)`, the offline handling in
+`apps/web/src/views/Pay.tsx` and its tests, the offline notice in `apps/web/src/AppShell.tsx`, the draft controls in
+`apps/web/src/views/CreateInvoice.tsx` (inside `InvoiceForm`), `apps/web/e2e/offline-session.spec.ts`, the offline notes
+in `docs/pages/README.md`, additive `app.offline`, `pay.offlineCheck`, `pay.retryCheck` and `create.draft.*` keys in the
+four locales and `apps/web/src/i18n/securityKeys.ts`, this entry.
+Continued by newghostpay-4e/features2 after that worker's machine crashed: also the interrupted wallet request cases in
+`apps/web/e2e/flows.spec.ts`; merged with current main. #710 (separate worker) also edits `Pay.tsx` and is not included.
+Acceptance: offline checkout fails closed and recovers only through an explicit retry; drafts are opt-in, tab-local,
+encrypted under the loaded seller's viewing key, strictly validated, refused for a chain or token the build does not
+offer or money terms the form would change (kept rather than converted), never store passphrases and never resurrect memo or line
+descriptions for a minimal-metadata draft; returned wallet hashes and unknown outcomes survive a connection loss; no new
+workspace dependency; hosted CI green at the exact head.
+
+# Cover lookups (#696): merge of main `e7e98109` and review follow-up — newghostpay-4e/features2 (2026-11-26 UTC)
+
+Worker: newghostpay-4e/features2, successor after a machine crash. Branch `claude/w-match-cover-20261125`, head
+`cb119fa1` merged with main `e7e98109` (#624, docs only; the sole conflict was this file, resolved as a union).
+Owned paths: the #696 entries below and this entry. Acceptance: independent review (worker "reviewer2") addressed,
+hosted CI green at the exact head.
+
+# Cover lookups (#696): integration and review follow-up (2026-11-26 UTC)
+
+Worker: newghostpay-7d/features, successor of the cut-off ghostpay-78 worker below. Branch
+`claude/w-match-cover-20261125`; its main `194e225c` merge `bb03c9a9` verified (only ACTIVE_WORK conflicted; catalogs
+and `securityKeys.ts` complete) and pushed. Owned paths: the ghostpay-78 entry below and this entry.
+Acceptance: independent review (worker "reviewer") addressed, current main merged, hosted CI green at the exact head.
+
+# Cover lookups (#696): third independent review and finish (2026-11-26 UTC)
+
+Worker: ghostpay-78 worker, continuing `newghostpay-77`'s parked branch `claude/w-match-cover-20261125`; base main
+`194e225c` merged (ACTIVE_WORK union). Owned paths: the #696 files (`apps/web/src/lib/matchCover.ts`, the cover hunks of
+`scanClient.ts`, `scanSpam.ts`, `Settings.tsx`, `Scan.tsx`, their tests, the three `scanLanes` catalog keys) and this
+entry. Acceptance: independent security/correctness review of cover v3 against the security invariants (opt-in, fail
+closed on unreadable settings, derived-key cleanup, no new egress, honest limits, route guard and #691 revocation, no
+anonymity wording); confirmed defects fixed with failing-then-passing tests; hosted CI green at the exact head.
+
+# Cover lookups (#696): successor work after the second review (2026-11-26 UTC)
+
+Worker: Claude Code session `newghostpay-77`, continuing `newghostpay-ae`'s parked branch `claude/w-match-cover-20261125`
+(confirmed unclaimed by peers); main `e1d0eb0f` merged. Owned paths: the #696 files below plus `Scan.tsx`'s route guard
+and the unreadable state of the scan-lane store. The second independent review rejected v2; design v3 and its limits:
+`docs/handoffs/MATCH_COVER_20261125.md`. Acceptance: the review's findings fixed or disclosed, regression tests that
+fail without them, a third independent review, hosted CI green on the exact head.
+
+# Cover lookups for matched router payments (owner-approved, opt-in) — 2026-11-25 UTC
+
+Worker: Claude Code session `newghostpay-ae`. Branch `claude/w-match-cover-20261125`, base main `1bea3df3`. The owner approved this slice in this session (new capability, off by default). W3 (ghostpay-backup-60) confirmed it is outside W3/P14 scope; ghostpay-42 informed.
+Problem: verifying a matched router payment sends receipt and transaction lookups that no non-matching announcement gets, so the RPC (and a second RPC) learn which announcements matched (docs/research/privacy-rpc-call-graph.md items 2-3).
+Owned paths: new `apps/web/src/lib/matchCover.ts` (+ tests), the per-page verification loop and an optional `matchCover` parameter in `apps/web/src/lib/scanClient.ts`, `matchCover` in `apps/web/src/lib/scanSpam.ts` scan-lane settings, the checkbox in `Settings.tsx`, the parameter and disclosure line in `Scan.tsx`, three `scanLanes`/`settings.scanLanes` catalog keys, an optional passthrough in `src/test/disclosureHarness.ts`, `src/lib/scanDisclosure.cover.test.ts`, the privacy-limits paragraph, call-graph Phase 8 note, this entry and a handoff.
+Not owned: `packages/chain-adapters` verification (unchanged), checkpoint/reorg logic, anything in #575/#546/#625/#653 beyond the loop hunk.
+Acceptance: off by default and byte-identical behaviour when off; real verification and its order unchanged; decoys through the same verification path on both providers with results discarded; deterministic decoys per payment and window from a viewing-key-derived secret; measured request shapes; truthful disclosure of what remains visible; full hosted CI; independent review.
+
+# Audit fixes F1-F4, F6, F7, F9 (permit clock, router buffer, HTTP 413 scan, sweep destination, embed focus, transfer estimate) — 2026-11-27 UTC
+
+Worker: local Claude Code maintenance/audit session on the existing merged branch
+`claude/a11y-reflow-checkvisibility-20261126` (fast-forwarded to main `3c324239`; no new branch). Owned paths:
+`apps/web/src/lib/payExec.ts` (final build time in `preparePayment` only) and its test;
+`packages/tx-review/src/{review,types}.ts`, `review.test.ts`, `DEVIATIONS.md` item 4;
+`apps/web/public/ghostpay-embed-v2.js` (`openFrame`) and `apps/web/src/embedV2.test.ts`;
+`packages/chain-adapters/src/{router,logs}.ts` and their tests; one comment in
+`packages/invoice-schema/src/passphrase.ts`; `apps/web/src/lib/scanSpam.ts` (`estimateSimilarTransfers` only) and its
+test; this entry. F9 is the duplicate-record defect recorded in review on #696 and #728. F2, F3 and F7 are the same
+changes already carried by draft #728, which stays open and untouched. Not claimed: refusing the fee recipient inside tx-review (the web check already
+refuses it), F5, F8. Acceptance: each new regression fails without its fix and passes with it; hosted CI green on the
+exact head; merge under the integration lock.
+
+---
+
+# P14 consolidation closure and residual handoff — 2026-11-27 UTC
+
+Coordinator `d81aef3d1ca8`; branch `finish/p14-consolidation-handoff-20261127-d81a`.
+Base: qualified F3 candidate `7a8e88d7083905013d0af310c845ba0c5f352dcb`; F3 integration
+and resulting-main gates remain pending at claim time. This is a documentation-only continuation.
+
+Implementation closure: #745/F2, #747/F4 and #749/F3 are merged, with 41/32/32 successful
+resulting-main checks respectively. Their owned runtime/test paths are released by this
+coordinator; the historical entries below are retained. F1 and every other worker’s ownership
+remain intact. Only the four documentation paths below remain owned until this checkpoint’s
+final verification comment closes them and records the explicit integration-lease release.
+
+Owned paths: this additive coordination entry; append-only updates to
+`docs/GHOSTPAY_CONSOLIDATION_TRACKER.md` and
+`docs/handoffs/P14_INDEXER_COMPLETION_20261127.md`; new
+`docs/consolidation/branch-completion-20261127/closed-residual-dispositions.json`.
+No runtime or other owner's path is claimed.
+
+Acceptance: retain all 61 source-pinned residual dispositions and their semantic evidence,
+distinguish represented/stopped/owned/dependent work, record actual P14 merge/check results,
+preserve local work and frozen refs, and leave exact resumption/lock-release evidence.
+Validate JSON/source-row consistency, document links, secret and whitespace checks; qualify
+the documentation candidate through normal gates after F3 resulting-main verification.
+Current owners of #744/#748/#728/#724/#632/#248/#243 and other unresolved work retain control.
+This checkpoint does not assert global semantic completion or authorize stopped work.
+
+---
+
+# P14 F3: source-bound indexer completion caveat (2026-11-27 UTC)
+
+Worker: ChatGPT coordinator `d81aef3d1ca8`; branch `finish/p14-indexer-completion-20261127-d81a`.
+Current incorporated main `6b323a99df1238cb5ebe7248528cc7bce5140e80` contains #745 and #747.
+#745's 41 resulting-main checks passed; #747's resulting-main checks are running. This branch
+retains prerequisite #747 head `1308f18574c78bdfd5602337c1c27a2c87a27d34` through ordinary ancestry.
+Complete qualification and verify each preceding main integration before merging the next queue item.
+Provenance: P14 #658 head `9aed3886693270524beb118685e5947469899c43`, tested evidence source
+`2ab3b243a57bb4e917fb6b9848f78a2a4347d312`, Spec 10 and the evidence matrix's open F3 finding.
+This is an incomplete integrated contract, not newly recovered unmerged donor code.
+
+Ownership refresh includes #728 `298257fd251cf0dd64dc80a92198d296672a6cab` and #724
+`2085ef4483d6387c4301a48c625e9e74c1042c4e`. Neither changes the completion/caveat keys or
+implements F3. Preserve their route/cover guards, checkpoint, auto-rescan and archive hunks, #720's
+manifest work, and all unrelated catalog additions. F1's claim explicitly excludes F2-F4.
+
+Owned paths: `apps/web/src/views/Scan.tsx` completion descriptors, completion announcement and its
+extraction annotation only; additive `scan.done.indexerCaveat` in `apps/web/locales/en.json`,
+`es.json`, `ja.json`, `ar.json` and the existing security-key group; new
+`apps/web/src/views/Scan.indexerCompletion.test.tsx`; new
+`apps/web/e2e/scan-indexer-completion.spec.ts`; F3 evidence-matrix entry,
+`docs/handoffs/P14_INDEXER_COMPLETION_20261127.md`, append-only tracker update and this claim.
+Runtime/catalog worker owns only the runtime/key files; unit worker owns only the new component test;
+browser worker owns only the new E2E test. Each uses a separate worktree; the coordinator alone integrates.
+
+Integration repair: the coordinator also owns only the two existing global Cancelled assertion sites
+in `apps/web/src/views/Scan.test.tsx` (three cases). Fresh #720/#724/#728 source/claim/comment review
+confirms these queries and their safety cases are unclaimed; #720's manifest tests remain untouched.
+Scope them to the visible outcome and correct live announcement, preserving every existing safety check.
+
+Acceptance: append an honest announcement-omission caveat using the plan captured for that run
+(`plan.indexerUrl`), with the same non-sensitive text in the accessible completion announcement.
+Retain the existing outcome/counts, cancelled/limit/error semantics, evidence status, checkpoints,
+route guards and automatic recheck policy. RPC completion has no indexer-specific caveat; later
+settings/locale changes never relabel the captured source, rescan or write a checkpoint.
+Catalog entries remain machine drafts under the existing security-key English fallback/native-review
+gate. Use real local mocked scan/omission fixtures and bounded Chromium/Firefox/WebKit desktop/mobile
+layout coverage, including RTL. No new provider service, verifier, chain, contract, default-mode change,
+experimental activation, dependency upgrade or stopped-product work is included.
+
+---
+
+# P14 F4: truthful scanner completion for late-payment review (2026-11-27 UTC)
+
+Worker: ChatGPT coordinator `d81aef3d1ca8`; branch `finish/p14-caught-up-20261127-d81a`, base main
+`9ae770203d69d23bdc8735912dfe98af5944d4d6`. Provenance: P14 #658 / `claude/priv-t02-rpc-disclosure`,
+source `9aed3886693270524beb118685e5947469899c43`; PRIV-06 test source
+`28725635c3c1f2f56a609533515115c6c4ec27b5`. This finishes an already-integrated incomplete
+contract; it is not newly recovered unmerged functionality. The F1 claim explicitly excludes F2-F4.
+The 154-PR inventory plus newly updated #745/#746/#744/#380/#726 were checked for these hunks:
+all eleven open runtime heads retain the misleading terminal calculation; no checkpoint-test or
+new seller-test path conflict was found. Existing #696/#728 cover/replay ownership and #720 manifest
+test ownership remain intact. PR #745 is separately implemented and awaiting its current hosted gates.
+
+Owned paths: only the `ScanProgress.caughtUp` comment and terminal progress expression in
+`apps/web/src/lib/scanClient.ts`; lag/boundary/recovery cases in
+`apps/web/src/lib/scanClient.checkpoint.test.ts`; new `apps/web/src/views/Scan.caughtUp.test.tsx`;
+the F4 evidence-matrix entry, `docs/handoffs/P14_CAUGHT_UP_COMPLETION_20261127.md`, an append-only
+consolidation-tracker entry and this claim. Runtime `Scan.tsx` and existing `Scan.test.tsx` are not owned.
+
+Acceptance: the flag requires an untruncated fetch and a cursor beyond that page's observed primary head.
+Secondary lag of one block, exactly finality depth and more than that depth reports false; no-secondary,
+equal-head and ahead-secondary controls retain true. Existing fetch bounds, records, checkpoint replay
+tails, discrepancy handling, lag diagnostics and terminal loop break remain unchanged. A real mocked
+late-payment journey retains verified evidence but withholds acceptance while the secondary is one block
+behind; an explicit rescan of the payment range after catch-up restores the existing seller-confirmed
+verification/acceptance journey. Use synthetic fixtures and a deterministic clock; preserve all existing
+failure-path assertions and release gates. This flag proves neither log completeness nor durable storage.
+No new chain, contract, service, experimental activation or stopped-product work is authorized by this claim.
+
+---
+
+# P14 F2: truthful light-source evidence label (2026-11-27 UTC)
+
+Worker: ChatGPT coordinator `d81aef3d1ca8`; branch `finish/core-branch-completion-20261127-d81a`, base main
+`9ae770203d69d23bdc8735912dfe98af5944d4d6`. This finishes an explicitly unclaimed follow-up of integrated P14
+(#658 / `claude/priv-t02-rpc-disclosure`), not a claim of newly recovered unmerged functionality. The current F1
+ownership entry explicitly leaves F2-F4 unclaimed. All 154 open PR heads were compared with main for the owned
+runtime paths; no source overlap was found. Old inherited README changes are not imported; the light-client row
+does not overlap their PIR/padded-range documentation edits.
+Owned paths: `packages/scan-source/src/light.ts` (evidence label/comment), `types.ts` (LightClient flag documentation),
+`composite.test.ts`, `light.evidence.test.ts`, and the light-client integrity row in `packages/scan-source/README.md`;
+the F2 row in `docs/research/privacy-evidence-matrix-2026-11-10.md`,
+`docs/handoffs/P14_LIGHT_EVIDENCE_COMPLETION_20261127.md`, an append-only consolidation-tracker update and this entry.
+Acceptance: a capability flag never advertises log-inclusion proof; successful header checks preserve every returned
+record and coverage value; invalid/missing/mismatched headers and unsupported chains still fail with the existing
+errors; omission and inclusion remain explicitly unverified; existing complete scan-source tests, typecheck, lint,
+build and affected app evidence checks pass; exact-candidate hosted gates and independent review precede integration.
+No proof verifier, backend, dependency, contract, chain expansion, light-client activation or privacy guarantee.
+Original donor and archive refs are unchanged. No integration lock is held by this worker.
+
+---
+
+# Browser self-check: mobile WebKit qualification (2026-11-26 UTC)
+
+Worker: Claude Code session on branch `nodata/fervent-mendel-ybw0va` (restarted from main `8c0b110d`). The two
+earlier self-check entries below are complete: #703 merged as `6c3acdd5` and #719 merged as `5b65ca3a`. Owned paths:
+`apps/web/playwright.mobile.config.ts` (testMatch and grep only), the path filter of
+`.github/workflows/mobile-browser-qualification.yml`, one row of `docs/handoffs/MOBILE_BROWSER_QUALIFICATION.md`, the
+follow-up list in `docs/handoffs/BROWSER_SELF_CHECKS_COMPLETION_20261126.md`, this entry. Acceptance: the existing
+`browser-checks.spec.ts` passes unchanged in the four mobile engine projects (two WebKit, two Chromium) for lean and
+full builds in hosted CI; no other spec, workflow step, permission or dependency changes.
+
+# REV-I5: roll back an unsent wallet attempt when the journal mirror write fails after the IndexedDB commit — 2026-11-26 UTC
+
+Worker: Claude session 01KtKj8kHRL9fZ7vjE4teVQN; branch `nodata/tender-mccarthy-a61kj6` (restarted from main `8c0b110d` after #723
+merged). Owned paths: the attempt bookkeeping in `apps/web/src/lib/wallet.ts` around `beginAttempt` (no change to the lock,
+the journal format or `duplicateAttemptJournal.ts`), one new regression next to the existing mirror-failure case in
+`apps/web/src/lib/walletJournal.adversarial.test.ts`, the REV-I5 row of `docs/engineering/SECURITY_FINDINGS.md`. Reuses the
+existing QA-5 rollback (`removeUnsentAttempt`). Not claimed: REV-I6, QA-I1, LATE-M1 (needs an owner design decision on a
+vault-presence marker), LATE-L1. Acceptance: the regression fails on main and passes with the fix; no wallet request is
+ever started for the rolled-back record; a record whose request reached the provider is never removed; web typecheck,
+lint, full tests; hosted CI; merge under the integration lock.
+
+---
+
+# P14 finding F1: scan checkpoint ownership (mitigates stale-run overwrites of a newer checkpoint) — 2026-11-26 UTC
+
+Worker: Claude session 01KtKj8kHRL9fZ7vjE4teVQN; branch `nodata/tender-mccarthy-a61kj6` (base main `601f2095`). Owned paths:
+`apps/web/src/lib/scanClient.ts` (checkpoint save guard and `localCheckpointStore.save` only), new
+`apps/web/src/lib/scanClient.checkpointOwnership.test.ts`, the two PRIV-06 `it.fails` cases in
+`apps/web/src/lib/scanClient.checkpoint.test.ts`, the replay-tail recording wrapper in `apps/web/src/lib/scanClient.test.ts`
+(forwards the new `expected` argument), the F1 rows of `docs/research/privacy-evidence-matrix-2026-11-10.md`,
+`apps/web/DEVIATIONS.md` (if needed) and `docs/handoffs/SCAN_CHECKPOINT_OWNERSHIP_20261126.md`. Overlap: #696 edits other
+regions of `scanClient.ts` (cover lookups); rebase/merge whichever lands second. Also owned: the `checkpointSeen` argument
+in `apps/web/src/views/Scan.tsx` (one line) and one regression in `apps/web/src/views/Scan.test.tsx`. Not claimed: F2-F4,
+other `Scan.tsx` changes; #725 owns `scanCursorSlot.ts`. Also `apps/web/src/i18n/LanguagePicker.test.tsx` (test timing only:
+the #696 hunk ported verbatim plus the same wait in the sibling case; it failed this PR's hosted `ts-test (web)`).
+Acceptance: both PRIV-06 expected-fail regressions pass as plain tests; a scan that owns the slot can still move its own
+checkpoint backward (reorg, replay, user restart); non-persisting stores keep today's behaviour; seeded multi-writer store
+fuzz; web typecheck, lint, tests and build; full hosted CI; independent review; merge only under the integration lock.
+
+---
+# Browser self-check: IndexedDB availability probe (2026-11-26 UTC)
+
+Worker: Claude Code session on branch `nodata/fervent-mendel-ybw0va` (restarted from main `e7e98109` after #703
+merged). Follow-up recorded in `docs/handoffs/BROWSER_SELF_CHECKS_COMPLETION_20261126.md`. Owned paths: the same
+self-check files as the #703 entry plus `apps/web/src/test/memoryIndexedDb.ts` (additive `deleteDatabase` and
+`databases` for tests only). Acceptance: a fourth local check opens a uniquely named temporary IndexedDB database,
+writes and reads one non-secret record, closes and deletes it; refused or missing IndexedDB reports unavailable, a
+wrong read, failed delete or no response within the deadline reports failed; nothing is left behind; no change to
+any existing IndexedDB store, vault, record format or network behaviour.
+
+# Stack #718: P13 backup test fixture correction (2026-11-26 UTC)
+
+Worker: newghostpay-4e (coordinator); branch `claude/consolidation-stack-20261126`. CI run 45832769192 failed once at
+`packages/confidential-amounts/src/future/p13/store.test.ts` because the "corrupt" record could equal the valid one
+(about 1 run in 64); the stack was held for a fixture correction. Owned path: that test only. The edit now changes a
+middle character to a different one and asserts it differs; every reject and no-write assertion is kept. No P13 runtime,
+dependency, contract or activation change. Acceptance: full hosted CI and independent re-review on the new head.
+
+# #706 journal model fuzzing — newghostpay-4e/features2 (2026-11-26 UTC)
+
+Worker: newghostpay-4e/features2, successor after a machine crash. Branch `claude/journal-fuzz-20261126`, local head
+`17d55c90` plus this change, merged with main `e7e98109`. Owned paths: `apps/web/src/lib/duplicateAttemptJournal.fuzz.test.ts`,
+#706's other paths and this entry. #710 (separate worker) also edits `duplicateAttemptJournal.ts` and adds
+`returned.fuzz`/`returned.stress` tests; this change edits no production file.
+Acceptance: the 2026-11-26T07:03:35Z review points (independent expected-state model, exact membership, deterministic
+sensitivity checks, schema refusal separated from schema-valid edits); every hosted check green at the exact head;
+independent review.
+
+## Post-#691/#692 journal fuzzing and audit fix — 2026-11-26 (ghostpay-backup-60)
+
+- Worker: Claude Code session `ghostpay-backup-60`. Branch `claude/journal-fuzz-20261126`, base main `e1d0eb0f7c8688ae280f774f36e01e08d2435deb`.
+- Owns: `apps/web/src/lib/duplicateAttemptJournal.fuzz.test.ts` (new seeded model fuzz: never-overwrite hash, duplicate refusal, malformed journal fails closed; a seeded mutant that overwrites hashes is caught), `apps/web/src/lib/duplicateAttemptJournal.clearUnsaved.test.ts` (new), the `clearAttempt` guard in `duplicateAttemptJournal.ts`, one new error key in four catalogs plus `securityKeys.ts`, and two rows in `docs/engineering/SECURITY_FINDINGS.md` (JRNL-L4 fixed; IDLE-M1 recorded as an accepted-design residual risk awaiting an owner decision, not changed).
+- Acceptance: the new regression is red before and green after; neighboring journal, policy, wallet-attempt and i18n suites pass; lint is clean; hosted CI is green on the exact head. No change to idle/recovery behavior, thresholds, dependencies, workflows or contracts.
+
+# #707 integration with main `e7e98109` — newghostpay-4e/features2 (2026-11-26 UTC)
+
+Worker: newghostpay-4e/features2, successor of the workers below after a machine crash. Branch
+`claude/p0-keys-m2b-successor-20261126`, head `9d373b2b` merged with main `e7e98109` (#624, docs only; the sole conflict
+was this file, resolved as a union). Owned paths: #707's owned paths below and this entry.
+Acceptance: every hosted check green at the exact head; independent review.
+
+# #707 CI repair — newghostpay-7d/features (2026-11-26 UTC)
+
+Worker: newghostpay-7d/features, successor of the cut-off ghostpay-78 worker below. Branch
+`claude/p0-keys-m2b-successor-20261126`, head `13bb8ffc`. Owned paths: #707's owned paths below and this entry.
+Change: removed the `exact` role-query option (TS2769, which failed the web build in four hosted checks) from
+`SellerKeys.stealthExport.test.tsx`; a string accessible name already matches exactly, so the assertion is unchanged.
+Acceptance: every hosted check green at the exact head.
+
+# #707 completion — ghostpay-78 worker (2026-11-26 UTC)
+
+Worker: ghostpay-78 worker, finishing PR #707 after its session ended. Branch `claude/p0-keys-m2b-successor-20261126`,
+head `45e4b222` merged with main `194e225c`. Owned paths: #707's owned paths below; the new recovery control's accessible
+name (`stealthExport.open.verify`, and `stealthExport.verify.differentFile` that names it) in the four catalogs and the
+specs/tests that reference it; review fixes in #707's own new source.
+Acceptance: hosted e2e (full/lean), Pages-on-anvil and all other checks green at the exact head; the established
+"Verify backup" keystore control keeps its name and every existing spec passes unchanged.
+
+# M2b P0-KEYS successor — #622 onto current main (2026-11-26 UTC)
+
+Worker: Claude Code session `ghostpay-backup-60` (successor; the #622 cloud coordinator `nifty-bohr` is not reachable locally and ghostpay-42 confirmed no driver). Branch `claude/p0-keys-m2b-successor-20261126` = #622 head `8c7ae937a3ef056cd646c5f2d955f803a5ecb2ce` (ancestry kept, original ref untouched) merged with main `e1d0eb0f`.
+Owned paths: #622's owned paths (entry below) and the merge resolution: four catalogs (union of #622's 44 keys and main), `SellerKeys.tsx` (StealthExportRecovery kept visible because recovery is allowed while idle-suspended; the archive stays hidden while suspended, per main), this entry.
+Acceptance: #622's acceptance below, plus #689 idle suspension: no export or master-key load may bypass suspended authority or the sole-copy replacement confirmation; fresh hosted CI on the exact head; independent review.
+
+# M2b P0-KEYS — archive, master backup and in-app recovery on top of main's individual export (2026-11-24 UTC)
+
+Worker: Claude Worker A (core implementation) under coordinator `session_01Tj2YczsZkZSBgfB5BugRcS` (nifty-bohr).
+Branch: `claude/nifty-bohr-5ra2ap`; exact base main `03695a7b`. Source: PR #372 head `055d33e0` (Spec 18) plus this
+worker's earlier extraction `d7a11357` (kept on `backup/m2-d7a11357`). Extends main's `07722292` individual export; does
+not replace it or its adaptations (`ExportRpc.assertCurrent`, no displayed file names, full credential reset).
+Owned paths: additive parts of `apps/web/src/lib/paymentKeyExport.ts` (archive, master backup, recovered-key holders,
+open/verify) and new tests beside it; `apps/web/src/components/StealthExport{Archive,Master,Recovery}.tsx` and new
+component tests; minimal generalisation of `StealthExportVerification.tsx`; additive mounts in `apps/web/src/views/Scan.tsx`
+(archive) and `SellerKeys.tsx` (master backup, open export; PRs #573/#530 also edit SellerKeys: mounts only); matching
+locale/security keys; a new archive/recovery e2e spec; `docs/engineering/milestones/M2-P0-KEYS.md`.
+Not owned: WalletAttempts*, duplicateAttemptJournal*, reconciliation*, Sweep, relayer, contracts, other docs/engineering files.
+Acceptance: encrypted all-discovered archive and master backup behind re-authentication; recovery of any
+ghostpay-stealth-* file in a fresh session; tampered/wrong-passphrase/oversize/wrong-chain/unknown-format refused; secrets
+wiped; lock/session/chain cancellation; full web, ux-vault and recovery gates; no new endpoint or fallback client.
+
+# Accessibility reflow counts rendered controls only (2026-11-26 UTC)
+
+Continued by worker `newghostpay-7d/small` after the claiming worker was cut off: reviewed the uncommitted one-line predicate change, committed it unchanged and opened the PR. Hosted CI is the gate; no Playwright run on this machine.
+
+Worker: ghostpay-78 worker; branch `claude/a11y-reflow-checkvisibility-20261126` from main `194e225c`. Ports the reflow predicate from open #632/#613 (their other contents untouched; those PRs keep their owners). Owned paths: the `assertReflow` control filter in `apps/web/e2e/accessibility.spec.ts` and this entry.
+Acceptance: the filter uses `element.checkVisibility()` (as main's `responsive-pages.spec.ts` already does) so controls inside a closed `<details>` with stale layout rectangles are not counted; every rendered control is still checked against the same viewport bounds and width rule; no assertion, viewport, tolerance, axe rule or timeout changes; full hosted CI (full/lean e2e, mobile) green at the exact head.
+
+# Multi-part QR note names the renamed import control (2026-11-26 UTC)
+
+Worker: ghostpay-78 worker; branch `claude/multipart-note-copy-20261126` from main `194e225c`. Ports d205fc30 from closed #664 (`claude/fc-integration-20261125`). Owned paths: the `create.qr.multipartNote` value in `apps/web/locales/{en,es,ja,ar}.json` and this entry.
+Acceptance: the note quotes main's exact `requestFile.summary` label "Scan an invoice QR or open a request file" in all four catalogs; only the quoted label changes; `node scripts/i18n/check.mjs` reports 0 errors; the CreateInvoice multi-part test passes; full hosted CI green at the exact head.
+
+# GP-PAGES-04 idle deadline and real page freeze qualification, successor of #582 (2026-11-26 UTC)
+
+Worker: ghostpay-78 worker; branch `claude/idle-sweep-freeze-tests-20261126` from main `194e225c` (#582 `test/gp-pages-04-frozen-page-sweep-resume` stays open and untouched; it was stacked on #544's old base).
+Owned paths: new `apps/web/src/lib/sweep.idleDeadline.test.tsx`, new `apps/web/e2e/idle-freeze.spec.ts`, this entry. Test-only; no product, workflow or dependency change.
+Acceptance: a delayed final Sweep simulation returning at 59,999 ms signs and hands off once, while 60,000 and 60,001 ms reach neither `signDigest` nor the handoff; a real Chromium freeze (CDP `Page.setWebLifecycleState`) for 59,999/60,000/60,001 ms and an early resume followed by a delayed periodic check lock or keep authority accordingly in the existing desktop e2e project (full and lean); hosted CI green at the exact head.
+
+# #637 completion — template import epoch bound (2026-11-26 UTC)
+
+Worker: ghostpay-78 worker; branch `automation/20261125/bug/template-import-epoch-bound` (existing #637 head `02d6a800`) merged with main `194e225c` (no rebase). Owned paths: #637's existing files (`packages/ux-schedule/src/template.ts`, `packages/ux-schedule/src/template.import-epoch.test.ts`, its handoff), the ACTIVE_WORK union resolution and this entry.
+Acceptance: `parseTemplates` rejects `updatedAtMs` above 8.64e15 (the same bound `readClock` enforces), keeps inclusive endpoints and ordinary round trips; `@ghostpay/ux-schedule` tests pass; full hosted CI green at the exact head before the PR is marked ready. No merge, no other branches.
+
+# GP-BUG — Template import accepts nonrepresentable epoch timestamps (2026-11-25 UTC)
+
+Worker: sequential bug-only coordinator; no independent verifier. Branch `automation/20261125/bug/template-import-epoch-bound`; base `c8e131c1402a96b5c9d5cd8dc5ae4f0c02188063`.
+Owned paths: `packages/ux-schedule/src/template.ts`, new `packages/ux-schedule/src/template.import-epoch.test.ts`, additive claim here, and `docs/handoffs/UX_SCHEDULE_TEMPLATE_IMPORT_EPOCH_20261125.md`.
+Discovery: 249 open PRs enumerated and all changed-file lists inspected for these paths; none edits them. Previous template clock rollback PR #565 is merged; preserve its monotone updates. Existing template.test.ts remains untouched. Recheck inventory before any integration.
+Reproduction: exact production blob ffaf6827ff814f40303a5127490caba98ea4c554; parseTemplates accepts 8640000000000001 for both timestamps even though readClock rejects it and JS Date cannot represent it. Minimal acceptance: reject timestamps beyond the same inclusive epoch upper bound as readClock with bad_time; retain valid epoch endpoints, normal imports, monotonic ordering, and atomic list validation. No Pages reachability or funds impact claimed.
+Integration lease generation 20 released, not acquired. GitHub DNS blocked native checkout; use isolated source-hash-matched reproduction and hosted exact-head CI; independent review required before merge. No deployment or shared branch edits.
+
+# #631 completion — negative handled timestamp (2026-11-26 UTC)
+
+Worker: ghostpay-78 worker; branch `automation/20261124T2125Z/bug/schedule-negative-handled` (existing #631 head `bc8fa946`) merged with main `194e225c` (no rebase). Owned paths: #631's existing files (`packages/ux-schedule/src/schedule.ts`, `packages/ux-schedule/src/schedule.negative-handled.test.ts`, its handoff), the ACTIVE_WORK union resolution and this entry.
+Acceptance: `markHandled` rejects negative and non-integer occurrence timestamps; nonnegative monotonic behavior unchanged; `@ghostpay/ux-schedule` tests pass; full hosted CI green at the exact head before the PR is marked ready. No merge, no other branches.
+
+# GP-BUG — Negative handled timestamp breaks recurring schedule evaluation (2026-11-24 UTC)
+
+Worker: sequential BUG-ONLY coordinator, isolated branch `automation/20261124T2125Z/bug/schedule-negative-handled`; base `c8e131c1402a96b5c9d5cd8dc5ae4f0c02188063`.
+Owned paths: `packages/ux-schedule/src/schedule.ts`, new `packages/ux-schedule/src/schedule.negative-handled.test.ts`, this additive ownership claim and `docs/handoffs/UX_SCHEDULE_NEGATIVE_HANDLED_20261124.md`. All 243 open PR changed-file inventories at discovery checked; none contains either product or regression path; no conflicting claim identified in main ACTIVE_WORK. Recheck before integration.
+Evidence: source blob a8161275fd2efd3c4f47a90a90cf9c4d24016e1c: markHandled accepts negative safe integers, producing lastHandledMs=-1 from a new schedule, whereas evaluateRecurrence rejects negative lastHandledMs. Source-body V8 probes show two failures and four controls passing. Acceptance: test-first rejection of negative timestamps for both fresh and already-handled schedules; preserve nonnegative monotonic behavior and normal evaluation. No funds, runtime changes outside this helper, deployment, or dependency changes. Generation-20 integration lease released, not acquired. Local git DNS unavailable; hosted CI and separate independent review remain mandatory. No direct browser reachability claimed.
+
+# #710 independent review follow-up and merge train #704 (2026-11-26 UTC)
+
+Worker: `newghostpay-4e/train2`, continuing the uncommitted work of `newghostpay-7d/train` after a host crash.
+Branches `claude/account-privacy-audit-20261126` (from head `f53e82f1`), `claude/global-masking-286-20261126` (from
+`5996aa49`) and `claude/fc05b-main-20261126` (train, from `bfbf6200`). Owned paths for the follow-up: the
+terminal-marker lines of `apps/web/src/views/Pay.tsx`, `apps/web/src/views/WalletPrivacy.lifecycle.test.tsx`,
+`apps/web/src/components/PrivacyControls.tsx`, `apps/web/src/components/QrFrame.tsx` and their tests,
+`docs/handoffs/ACCOUNT_PRIVACY_AUDIT_20261126.md`, this file's registry rebuild and this entry.
+`duplicateAttemptJournal.ts` is not changed.
+Acceptance: the review findings reproduce in failing tests and pass after the fixes, the existing pending/done
+no-extra-send cases and durable journal evidence are kept, `ACTIVE_WORK.md` differs from main by additions only,
+full hosted CI passes on the exact train head. No deployment, contracts, live wallets or funds.
+
+# FC-05b onto current main: Bitcoin retained-sweep and session pending-spend guards, superseding #669 (2026-11-26 UTC)
+
+Worker: Claude Code session `ghostpay-42`, continuing the orphaned FC round-1 PRs (entry below). Branch
+`claude/fc05b-main-20261126` (PR #704), base main `a9d2a033`, main merged in at `019d5d18`, `e1d0eb0f`, `6c3acdd5`. Input: #669 exact head `8ea606ff`, merged
+`--no-ff` as `a86cc353`. Donor branch and PR untouched. #669's CHANGES-REQUIRED review of the pending-spend guard
+(M1/L1/L2/M2) is addressed in `d22db6fa` (red tests), `ebda107d` (fix) and `b39bfd8e` (independent re-review fixes).
+Owned: `apps/web/src/features/btc/BtcView.tsx` and its pendingSpend/retainedSweep tests, the
+`btc.scan.pendingSpend` key in four locales and `securityKeys.ts`, #669's scanner/state/worker test additions, the
+FC-05b consolidation note, the Bitcoin case of `chainViews.i18n.test.tsx` "keeps an earlier broadcast reference separate", this entry. Stop-work check: full profile only, testnet proof of concept, sweep fund safety.
+No F14 routing or chain-scope change. Acceptance: M1/L2/M2 tests red at `a86cc353` and green at the head; hosted CI
+green at the exact head; merge through the shared lock queue.
+
+# #286 item 1: global sensitive-data masking onto current main (2026-11-26 UTC)
+
+Worker: Claude Code session `ghostpay-68`. Branch `claude/global-masking-286-20261126`, base main
+`e1d0eb0f7c8688ae280f774f36e01e08d2435deb`. Main has no masking module; the donor line (#569 `c30283d2` over #373,
+diverged 2026-11-20 by 319 files) is a mixed historical composition and is not merged. Narrow hand port of its masking
+mechanism (`privacyMode.tsx`, `SensitiveContent.tsx`, `PrivacyControls.tsx`, `PrivacyQuickHide.tsx`; spec
+`docs/privacy-release/v1-01-masking.md` on that line) with `Recovered-from:` trailers; donor refs untouched.
+Owned paths: new `apps/web/src/lib/privacyMode.tsx`, `apps/web/src/components/{SensitiveContent,PrivacyControls,PrivacyQuickHide}.tsx`
+and their tests; the provider/boundary hunks in `apps/web/src/AppShell.tsx`; the masked body of the wallet request
+review in `apps/web/src/components/WalletDisclosure.tsx`; one reveal-revocation line in `apps/web/src/lib/useWalletPrivacy.ts`;
+additive `privacyUx.*` catalog keys and a security-key group; user doc `docs/user/privacy-masking.md`; this entry and a handoff.
+Not owned: Settings model/`settings.ts` (the preference is a separate store so toggling never invalidates in-flight
+payment or Sweep consent bound to saved settings), clipboard (#687), account/vault revocation (#691), private history
+gate (#691), exports (#675), BTC/Solana/TRON PoC views, Pay/Sweep/Scan internals.
+Acceptance: default off; when on, masked routes, the live region and the wallet request review are absent from the
+live document (text, attributes, form values, accessibility tree), not merely blurred; reveal is deliberate, expires
+within 30 s on both clocks, fails closed on clock rollback and is revoked by navigation, lock, session change, hidden
+tab, page exit and wallet invalidation; drafts and sole-copy keys survive masking; unreadable or invalid saved
+preference fails closed to masked; light fuzz of the reveal clock model; web typecheck/lint/tests; hosted CI incl.
+full/lean browser on the exact head. No dependency, workflow, contract, network or deployment change.
+
+# Account/vault/session privacy: light fuzz, stress, QA and bug/security audit (2026-11-26 UTC)
+
+Worker: Claude Code session `ghostpay-68`, on the owner's instruction after reviewing #697/#698 (APPROVE sent to the
+integration coordinator `ghostpay-backup-60`). Branch `claude/account-privacy-audit-20261126`, base #698 head
+`f45025b5f2cfa27f938c10c35490b42768b8ae0a` (= #692 `c7b9badc` + #691 `6b4bbe17` + main `019d5d18`); rebased onto main
+after #697/#698 land. Does not push to or move the #697/#698 integration branches or any donor ref.
+Owned paths: new fuzz/stress test files beside `apps/web/src/lib/duplicateAttemptJournal.ts`,
+`apps/web/src/lib/useWalletPrivacy.ts` and `apps/web/src/components/SessionPresentationBoundary.tsx`; a narrow fix in a
+#691/#692 runtime file only for a defect confirmed by a failing test (reported to the coordinator first); this entry and
+`docs/handoffs/ACCOUNT_PRIVACY_AUDIT_20261126.md`.
+Acceptance: bounded fast-check properties (existing pinned dev dependency, no new packages) and stress cases pass; any
+confirmed defect gets a failing-then-passing regression; assertions, coverage thresholds, timeouts and release gates
+unchanged; affected web typecheck/lint/tests pass locally and full hosted CI passes on the exact head. No deployment,
+contracts, live wallets or funds.
+
+# Seller keystore recovery: audit follow-ups after the #693 close-out (2026-11-26 UTC)
+
+Worker: Claude Code session `newghostpay-77`; branch `claude/keystore-recovery-followups-20261126`, base main `e1d0eb0f`.
+Why: #693 verified complete (no regression). The close-out review and a follow-on audit of the same restore path found
+three gaps (a prompt bug, a restore step that could pass without running, a path filter that missed the spec's inputs).
+Owned paths: `scripts/recovery/stealth-export-recover.mjs` (terminal passphrase prompt only), its tests in
+`scripts/recovery/seller-keystore-recover.test.mjs`, the `paths` filter of
+`.github/workflows/mobile-browser-qualification.yml`, the wrong-passphrase step of
+`apps/web/e2e/devices-mobile-restore.spec.ts`, the header comment of test-only
+`packages/ux-vault/src/keystore-portable.vectors.testutil.ts`, this entry. No application, codec, format, vector or
+dependency change.
+Acceptance: the prompt fix has a regression test that fails without it; the WebKit phone/tablet workflow, with the
+changed restore spec, runs on the exact head; hosted CI green.
+
+# BUG — deterministic unsupported-locale formatter fallback (2026-11-25 local / 2026-11-26 UTC)
+
+Worker: GhostPay bug-only sequential worker. Branch `automation/20261126/bug/i18n-unsupported-locale-fallback`; base `a9d2a033c1055c59765b388a02512c6285764dae`. Owned paths: `packages/i18n/src/ux/format.ts`, new `packages/i18n/src/ux/format.unsupported-locale.test.ts`, this additive claim, new `docs/handoffs/I18N_UNSUPPORTED_LOCALE_FALLBACK_20261126.md`. Scope: existing documented English fallback for unsupported number/date locales; no new feature, amount parsing, fiat integration, network, payment, dependency or release changes. All 223 open PR file inventories from the initial date-partitioned search plus three newly published PRs (#697–699) checked without an overlap in `packages/i18n/src/ux/`; no direct formatter claim in main ACTIVE_WORK. Recheck before integration. Acceptance: test-first deterministic injected non-English default and native source-matched reproduction, preserve supported/invalid locale and RangeError behavior; exact-head CI, independent review and legitimate integration lease required. Baseline isolated Node 22.16.0 with LANG=de_DE.UTF-8: 8/12 probes pass, four fallback failures; four source Git blobs hash-verified. Generation 40 integration lease observed released, not acquired. No other branch writes or merge.
+
+# Security remediation PR #220 — refresh onto main `e7e98109` (2026-11-26 UTC)
+
+Worker: Claude session 01KtKj8hxPXds2YXGcbiFzEw; branch `security/mythril-full-remediation-20261118` (base `5467c158`, merged
+with main `e7e98109`). Owned paths: agent path policy and runner pins in `.github/workflows/*` and
+`.github/actions/setup-forge/action.yml`, `scripts/tests/ghostpay-{automation-hardening,parallel-review-workflow}.test.mjs`,
+`packages/confidential-contracts` (A-3 no-copy forward + ReturnBombStealth test), `packages/core-crypto/src/viewing-key-boundary.test.ts`,
+the `confirm()` doc comment in `packages/ux-flow/src/reconcile.ts` (no code change), `packages/contracts/DEVIATIONS.md` P3 note,
+`docs/audits/security-remediation-20261118.md` and `docs/audits/data/mythril-local-20261118/`. `packages/contracts/src` untouched.
+Not claimed: `classifyAmount` tolerance validation (reported on #220 by the owner account), D-1 payer binding, #213/#217/#212 scopes.
+Acceptance: regression tests fail before / pass after each fix; full hosted CI green on the exact head except the base-wide Mythril gate.
+
+---
+
+# #701 review upkeep (2026-11-26 UTC)
+
+Worker: `newghostpay-4e/reviewer2`; branch `nodata/zen-dirac-vkl84j` (#701), merged with main `e7e98109`. Owned paths:
+this record's "Remaining items" correction, one wording correction in the earlier ghostpay-71 entry below, the
+ACTIVE_WORK union and this entry. Docs only.
+
+# ghostpay-78 worker: #701 account-privacy verification record refresh (2026-11-26 UTC)
+
+Worker: ghostpay-78 worker; branch `nodata/zen-dirac-vkl84j` (#701), base main `194e225c`. Owned paths:
+`docs/handoffs/ACCOUNT_PRIVACY_INDEPENDENT_VERIFICATION_20261126.md`, this entry. Acceptance: re-verified that
+`e1d0eb0f^{tree}` equals `f45025b5^{tree}` (`3dc2d133`), that #697 and #698 are merged and that the recorded push CI runs
+concluded success; main merged in without rebase; docs-only; full hosted CI green on the exact head.
+
+# Docs #624 refresh — engineering trackers against main `194e225c` (2026-11-26 UTC)
+
+Worker: `newghostpay-7d/small`, continuing the cut-off docs worker on branch `claude/keen-volta-8ctx9x`. Owned paths:
+`docs/engineering/ESSENTIAL_FEATURE_MATRIX.md`, `ESSENTIAL_FEATURE_PROGRESS.md`, `FEATURE_INTEGRATION_LOG.md`,
+`REMAINING_WORK.md` and this entry. The cut-off worker's uncommitted matrix edit was a file of NUL bytes only (no text
+to recover), so it was rewritten from the last commit. Docs only; facts checked against git history and GitHub PR and
+run records.
+
+# W4 — #287 privacy-minimal invoice links and exports, successor of #585/#600 on main (2026-11-26 UTC)
+
+Worker: W4 (`ghostpay-backup-60`); branch `claude/privacy-minimal-invoices-successor` from #600 `c8f892f2` (contains #585 `b82be893`; ancestry kept, originals untouched) merged with main `0afab048`.
+Why: the previous W4 (feature-completion-06's subagent) exited before continuing #585/#600; ghostpay-42 and newghostpay-ae confirmed no driver.
+Owned paths: #585/#600's files and the merge resolution in `apps/web/src/views/CreateInvoice.tsx` link row (main's auto-clearing Copy, #585's exact-link .txt download and #688's request-file download, all three kept), this entry.
+Acceptance: minimal mode omits memo and item breakdown after totals are computed; payment and verification fields, canonical serialization, signatures and envelopes unchanged; downloads carry the exact signed link; full hosted CI on the exact head.
+
+# PR #585 native typecheck resumption — 2026-11-24 UTC
+
+Worker: `/root/recover_local_workers`, coordinated by `/root`. Isolated successor branch `resume/privacy-minimal-typecheck-20261124`; exact saved parent #585 `b82be893d3d360064222fafcce8cef2033cd23a5`, main observed `f76904301cff0b24d65ea4e31cbf37d470db4d95`. Own only the invalid role-query option in `apps/web/src/views/CreateInvoice.ordering.test.tsx`, this additive claim, and `docs/handoffs/PR585_NATIVE_TYPECHECK_20261124.md`.
+
+Acceptance: reproduce TS2769 from the unsupported `exact` option, remove only that option after verifying the string accessible-name matcher remains exact, retain every privacy-minimal and stale-result assertion, and run focused native tests plus full web typecheck and scoped typed lint. Preserve all production code, dependencies, schemas and signing/payment behavior. #586, #571, Pay paths and original owner branches remain outside this assignment. Root owns independent review and publication. No merge, deployment or real-funds operation.
+
+---
+
+# Issue 287 invoice metadata minimization
+
+Worker Codex, branch `feature/287-minimal-invoice-sharing`, base `f76904301cff0b24d65ea4e31cbf37d470db4d95`. Own the metadata choice in the Pages invoice builder, Create Invoice and merchant template issuer, their disclosure copy and tests, plus the v1.1 release matrix entry. Keep #553’s clipboard action and #570’s existing export surfaces with their owners. Acceptance covers normal and minimal signed links, local file export and import, absent descriptive fields, preserved payment terms, stale-result invalidation, and tamper rejection in the existing verifier.
+
+---
+# Browser self-check feature completion (2026-11-26 UTC)
+
+Worker: Claude Code session on branch `nodata/fervent-mendel-ybw0va`, base main `019d5d18`. Consolidates the
+existing self-check footer: #395 (`1edc524e`), #402 (`3c9b96d0`) and #412 (`087ecf7e`) are all ancestors of main; no
+other open PR or branch touches these paths. Owned paths: `apps/web/src/lib/browserChecks{,.test}.ts`,
+`apps/web/src/components/BrowserChecks{,.test}.tsx`, the `.browser-checks` rules in `apps/web/src/styles/app.css`,
+`app.checks.*` keys in `apps/web/locales/*.json` and `apps/web/src/i18n/securityKeys.ts`, an additive footer test in
+`apps/web/src/AppLean.test.tsx`, new `apps/web/e2e/browser-checks.spec.ts`, the self-check rows in
+`apps/web/help.html` and `apps/web/privacy.html`, `docs/handoffs/BROWSER_SELF_CHECKS_COMPLETION_20261126.md`, this entry.
+Acceptance: distinct passed/failed/unavailable states, per-check explanations for unsupported capabilities, safe
+handling of absent or throwing browser APIs, same footer in full and lean shells, truthful help/privacy text; web
+unit tests, typecheck, lint and build pass. No change to integrity verification, cryptography, signing, wallets,
+payments, network egress or release gates.
+
+# Owner decision: persistent vault timestamp retention deferred (2026-11-26 UTC)
+
+Recorded by Claude Code session `ghostpay-42`. The owner deferred the persistent half of #287 item 4 until after the
+v1.0 beta: invoice-registration and receipt-archive timestamp cleanup in the encrypted reconciliation vault (#383 →
+#587 → #609). Reason: a v3 → v4/v5 vault format change that older app builds and the CLI cannot open, applied to
+recovery-critical data, for a small privacy gain. No worker may claim or implement it without new owner approval. The
+donor branches and PRs stay open and untouched. The on-screen presentation half is on main (#676). Spec:
+`docs/specs/19-local-metadata-retention.md`. #287 stays open (v1.1).
+
+# Orphaned FC round-1 PRs onto current main: FC-03 and FC-05a (2026-11-26 UTC)
+
+Worker: Claude Code session `ghostpay-42`, on the owner's instruction to finish the orphaned feature-completion PRs
+(coordinator `feature-completion-06` exited before merging candidate #664). Branch: `claude/fc-round1-rest-20261126`,
+base main `1bea3df3`. Inputs merged with `--no-ff` at their exact reviewed heads: #648 FC-03 `a13ab24d`, #661 FC-03-T
+`a2b14ca8`, #656 FC-05a `8e7b1915`, #662 FC-05a-T `22c3cb1d` (each green at its own head; reviews APPROVE or
+APPROVE-WITH-NITS, recorded in `docs/consolidation/feature-completion-20261125/CAMPAIGN.md` on the coordinator branch).
+Already landed by others: #650 (in #688), #663 (in #690), #649 (as #683 by W3). Not in this branch: FC-05b #669, which
+has an unaddressed CHANGES-REQUIRED review on its pending-spend guard; it follows as a separate PR after this lands.
+Stop-work check: no F14 routing, bridging or chain selection; FC-03 adds mainnet refusals to existing PoC libraries,
+FC-05a reduces Bitcoin provider disclosure (consent-only spent checks). Owned: this branch only; donor branches untouched.
+Acceptance: hosted CI green at the exact head; merge through the shared lock queue.
+
+# W3 follow-up to #647: one canonical v1 seller keystore vector (2026-11-26 UTC)
+
+Worker: W3 (`ghostpay-backup-60`); branch `claude/w3-keystore-canonical-vector`; base main `1bea3df3` (#647 merged via #684).
+Owned paths: `packages/ux-vault/src/keystore-portable.vectors.testutil.ts` and `keystore-portable.vectors.test.ts` (test-only), this entry.
+Change: the ux-vault known-answer, fuzz and mobile-restore e2e tests read #647's canonical `test-vectors/seller-keystore-v1.json` instead of a second hard-coded v1 file (agreed with #647's author). No production, vector or format change.
+Acceptance: affected unit tests and the device-restore e2e pass in hosted CI on the exact head.
+
+# SEC-1 follow-up — in-app payment-key warnings name the payer (2026-11-25 UTC)
+
+Worker: Claude Code session `ghostpay-15` (the PR #647 session). Branch `claude/sec1-payer-key-warning`, base main
+`aaa71a112d90fd39f59b40de9f139e9cfdc62d61`. Finding (from the #647 audit): in scheme 1 the payer chose the ephemeral
+secret, so the payer knows the tweak and can compute the master spending key from a revealed one-time key. The
+in-app warnings cover only viewing-key holders. Owned paths: the values of `stealthExport.details.futureDeposits` and
+`stealthExport.raw.confirm.body` in `apps/web/locales/{en,es,ja,ar}.json` (all four hold the same English today), new
+`apps/web/src/i18n/stealthExportPayerWarning.test.ts`, this entry. Not owned: StealthExport components (#622 and
+earlier owners), other locale keys. Acceptance: both warnings name the payer and say never to send the key; no
+catalog keeps a stale English copy; the i18n check has 0 errors; i18n and StealthExportPayment tests pass.
+
+---
+
 # W3 — successor of #649 (FC-02 Sweep balance consent) with stale-consent binding (2026-11-25 UTC)
 
 Worker: W3 (`ghostpay-backup-60`); branch `claude/w3-sweep-consent-successor`, from #649 head `790de53e` (ancestry kept; original branch untouched) merged with main `e2c11634`.
@@ -50,6 +1232,19 @@ Owned paths: `apps/web/src/lib/destinationReuse*.ts`, `apps/web/src/lib/destinat
 Not owned: Sweep balance consent (FC-02, #664), CreateInvoice clipboard and minimal invoices (W4), the payment-attempt journal, scan code.
 Acceptance: advisory only (never blocks or authorizes a wallet action); no RPC, explorer, wallet or telemetry request; no raw address stored; bounded salted session history; denied or full storage degrades to an "unavailable" notice; web typecheck, lint, unit tests, lean build, Playwright reuse case and full hosted CI pass; independent review; merge through the integration lock queue.
 
+# P13 confidential-amounts — fuzz, stress, QA, security audit, bug search — 2026-11-25
+
+> **Superseded (2026-12-03).** This claim's work was ported to main via PR #844 (`privacy/p13-audit-fixes-20261203`);
+> branch `nodata/eloquent-shannon-gfv6t9` / PR #678 is historical.
+
+
+Worker: Claude Code session `nodata/eloquent-shannon-gfv6t9` (restarted from main `69485773` after #642 merged).
+Owned paths: new test files under `packages/confidential-amounts/src/future/p13/` and `packages/confidential-amounts/src/`
+(fuzz/stress/differential only), `packages/confidential-amounts/browser/**`, focused fixes for confirmed findings inside
+`packages/confidential-amounts/src/**`, new `docs/audits/P13_CONFIDENTIAL_AMOUNTS_QA_20261125.md`, this claim.
+Acceptance: deterministic fuzz/property and stress suites pass; two-tab IndexedDB concurrency and stress run in Chromium;
+every confirmed finding has a failing-then-passing regression test; audit report lists findings with severity and status.
+Out of scope: contracts (`confidential-contracts`, PRs #220/#442), apps/web, activation, deployment, other packages.
 
 # P13 confidential amounts — protocol-neutral client core — 2026-11-25
 
@@ -124,6 +1319,50 @@ restore rows in `docs/handoffs/MOBILE_BROWSER_QUALIFICATION.md` and `docs/qr/PHY
 the device-restore section of `docs/user/product-guide.md`, and this entry. No production, crypto-format or workflow-gate changes.
 Acceptance: in Chromium (Pixel, Galaxy Tab, and the default-config iPhone/iPad descriptors) and native WebKit (iPhone SE, iPad Mini) profiles, a fresh device restores the fixed v1 vector keystore and refuses damage and a wrong passphrase. The restored keys survive vault save, reload and unlock. The encrypted backup QR from a separate desktop context restores the same identity, as one code and as out-of-order multi-part codes. Hosted mobile qualification (lean and full) and full CI pass. Physical-device cases stay pending until recorded.
 
+# P0-KEYS — GhostPay-independent recovery of the seller keystore backup (2026-11-25 UTC)
+
+Worker: Claude Code session (Opus 5.5), local worktree `.claude/worktrees/p0-keys-recovery`. Branch
+`claude/p0-keys-independent-recovery`, exact base main `c8e131c1402a96b5c9d5cd8dc5ae4f0c02188063`.
+Gap: the reference recovery script reads only the Spec 18 `ghostpay-stealth-*` files. The seller keystore
+(`ghostpay-keystore.json`, v1, scrypt + AES-256-GCM) can only be opened by GhostPay code itself. This adds an
+independent reader so that file can be verified and used to recover one-time payment keys without GhostPay code,
+the original browser profile, device or storage. The keystore format and the app are unchanged.
+Owned paths: additive seller-keystore reader and `--expected-meta-address` in
+`scripts/recovery/stealth-export-recover.mjs`; new `scripts/recovery/seller-keystore-recover.test.mjs` and
+`scripts/recovery/seller-keystore-recover.fuzz.test.mjs`; new
+`test-vectors/generate-seller-keystore.mjs`, `test-vectors/seller-keystore-v1.json` and their README entry; new
+`docs/specs/18-seller-keystore-v1-format.md`; additive sections in `docs/user/recover-stealth-payment-keys.md`; new
+`apps/web/e2e/independent-keystore-recovery.spec.ts`; this claim; new
+`docs/handoffs/P0_KEYS_INDEPENDENT_KEYSTORE_RECOVERY_20261125.md` (checkpoint).
+Not owned (other workers' scope, not edited): #641, merged into main at `60824005`, seller-keystore verify/restore UI and codec (`SellerKeys.tsx`,
+`session.ts`, `keyVault.ts`, `keystore*.ts`, `portable-errors.ts`, `recovery.spec.ts`, `pages-devnet.spec.ts`,
+`product-guide.md`, locales); #622 archive, master backup and in-app Spec 18 recovery (`paymentKeyExport*`,
+`StealthExport*`, `Scan.tsx`); #635 late reconciliation; #636 merchant dashboard; #588 mobile engines.
+Acceptance: the reader accepts every keystore GhostPay writes (fixed vector and freshly written files from the built
+`@ghostpay/ux-vault` codec, including production N=2^17), and the codec accepts the vector. The reader recovers the same
+one-time keys as the Spec 18 master-backup vectors. Wrong passphrase, tampering, truncation, oversize, unsupported
+versions and another seller's backup are refused with fixed codes. No seller secret is printed; the passphrase is
+never read from argv or the environment. Recovery runs in an isolated directory with only the script and two noble
+packages readable. A browser-downloaded keystore is decoded after its profile is closed. No new dependency,
+primitive, endpoint or contract change.
+
+# W4 — clipboard cleanup (#553 + #580) onto current main — 2026-11-25 UTC
+
+Worker: Claude Code W4 (feature-completion), branch `claude/w4-clipboard-286-main-20261125`. Base: #580 head
+`e68d32d7e424daf7264165987868eb6b891048b2` (contains #553 `068fbc36b80311c107dfd3619d631fca794fac58`) merged with main
+`aaa71a112d90fd39f59b40de9f139e9cfdc62d61`. Donor branches and PRs #553/#580 stay unchanged; superseded only once this merges.
+Owned paths: the merge resolution (`apps/web/src/AppShell.tsx` imports, this file), fixes for defects reproduced on the
+merged head inside the stack's existing paths (`apps/web/src/lib/clipboardPrivacy*`, `apps/web/src/components/{Common,SecretBackup,SensitiveClipboard}*`,
+the clipboard preference in `apps/web/src/{lib/settings*,views/Settings.tsx}`, clipboard locale keys, `apps/web/e2e/{invoice-link,sensitive}-clipboard.spec.ts`,
+`docs/privacy/clipboard-actions.md`), and a new handoff. W4 also coordinates the Create Invoice copy-link row for the
+related #585/#600 privacy-minimal invoice continuation (next task) so both compose with FC-01 #650's request-file download.
+Not owned: #664/#650/#649/#656/#661–#663 branches, Pay/wallet/journal, recovery, provider policy, verification directories.
+Acceptance: opt-in (default Off) cleanup applies to every programmatic copy; newer or different clipboard contents are never
+erased; invoice totals, canonical signatures and verification unchanged; merged head passes focused clipboard suites, web
+typecheck/lint where memory allows (skips recorded), and full hosted CI; handed to W1 for integration (no lock taken, no merge).
+
+---
+
 # P1-LATE stack consolidation onto main — 2026-11-24 UTC
 
 Worker: Claude Code (local, `claude/p1-late-reconciliation`). Base: stack tip PR #625 `694383f7` (contains #533 → #546 → #575 → #599) merged with main `c8e131c1`.
@@ -146,6 +1385,31 @@ Worker: Codex. Branch `fix/seller-linked-payment-reconciliation` starts at #546 
 Own the linked-payment retry and duplicate-observation handling in the portable reconciliation vault, its invoice regressions, the seller assertions in flows.spec.ts and pages-devnet.spec.ts, and the CLI history test fixture that uses that vault. Extend the scanClient.ts page-finality/checkpoint logic and its local scanClient.test.ts fixtures for a retreating tip. Update the reconciliation ADR. The Scan privacy localization fixture has a separate worker and candidate. Leave both parent branches and its test untouched.
 Acceptance: count only distinct verified linked payments, revisit unresolved linked inclusions, withhold credit through interruptions, preserve seller decisions on invalidation, and prove repeated reconciliation and reload against local fixtures. No hosted blockchain, deployment or shared-branch integration.
 
+## FC-01 independent qualification (2026-11-25)
+
+Worker: Claude Code session `focused-meitner-07a9u7`. Branch `nodata/focused-meitner-07a9u7`, a descendant of the FC-01
+head `5543c2a3670ceffc43fd7751edeab74feac4f3e4` (main `5dc05bd6b73effef3d6fd3443a2e2fdde1103d3a`). The owner `fc01`
+was still pushing when this started, so its branch is not edited and integration stays with that owner. Owned
+paths: this subsection, `docs/consolidation/feature-completion-20261125/FC-01-f03-request-file-QUALIFICATION.md` (the owner keeps
+`FC-01-f03-request-file.md`) and the new
+browser regression `apps/web/e2e/payment-request-file-attempt.spec.ts` (file entry versus the #500 journal). No
+production source change. Acceptance: the affected local gates, the six request-file browser scenarios on fresh full and lean
+builds, union and hunk checks against main and the donor, an independent review, and hosted CI recorded against
+exact SHAs. The handoff is left ready for the owner's integration.
+
+# FC-03 — Solana/TRON meta-address and memo interoperability alignment (2026-11-25 UTC)
+
+- Worker: fc03. Branch: `claude/fc03-chain-interop-20261125`. Base: `f18e8c0c949459f6ecbe8d2c6d71ea208a6d160f` (origin/main). Donor: PR #376 head `f717157271fe494eb8094e504e9fec8276d51fcc`, merged with `--no-ff`.
+- Owned paths: the donor's 34 source paths (Solana/TRON libraries, adapters, CLI inspection), this claim, `docs/consolidation/feature-completion-20261125/FC-03-chain-interop.md`, plus follow-up paths `packages/solana-stealth/README.md`, `packages/solana-stealth/src/meta-address.ts`, `packages/solana-stealth/src/stealth.test.ts` and `docs/remote/chain-ports/solana-impl.md`.
+- Excluded: apps/web, contracts, workflows, root manifests/lockfile.
+- Acceptance: Solana/TRON/CLI workspace tests, typecheck and lint pass with coverage thresholds held; web and library vectors agree; TRON build stays fail-closed (`MEMO_NOT_BOUND`); no mainnet enablement. Testnet/proof-of-concept only.
+
+# FC-05a — Bitcoin spent-output detection and private-scan consent (2026-11-25 UTC)
+
+- Worker: fc03 session (feature-completion campaign), task FC-05a. Branch: `claude/fc05a-btc-spentness-20261125`. Base: `60824005b89611aea2b16d3355378eebf072eedb` (origin/main). Donor: PR #244 head `981cc2f4395d2d76c499a5cd46387daaaa3a6b1f` (contains #219 `9617e857`), merged `--no-ff`. PR #254 is NOT merged (FC-05b).
+- Owned paths: `apps/web/src/features/btc/**`, `packages/btc-silent-payments/src/scan/**`, `apps/web/e2e/btc-spent-consent.spec.ts`, `apps/web/e2e/btc-worker.spec.ts`, the donor's locale/securityKeys hunks, this claim, `docs/consolidation/feature-completion-20261125/FC-05a-btc-spentness.md`.
+- Acceptance: unknown never becomes spent or sweepable without complete canonical header-covered coverage; consent revocation stops network use; chain change invalidates evidence; non-BTC paths equal current main unless the feature needs them; `spend.preview.network.test.ts` still present and passing. Full profile only, testnet, proof of concept.
+
 # GP-PAGES-02 seller-keystore backup verification and restoration consolidation (2026-11-24 UTC)
 
 Worker: Claude Code session `ghostpay-backup-60`; branch `claude/backup-recovery`; base main `c8e131c1402a96b5c9d5cd8dc5ae4f0c02188063`.
@@ -161,6 +1425,8 @@ independent verification controller is not. Verify is disabled while an unlock i
 Acceptance: keystore codec typed errors, panel-local verification status that never survives a seller change or a
 file switch, typed deletion of an unrelated or locked vault, leave-page warning without a verified external copy,
 fresh-profile restoration and derived-address consistency; focused unit, typecheck, lint, build and hosted CI.
+
+---
 
 # REV-L2 — checkout with a stale payment-attempt mirror
 
@@ -1133,6 +2399,33 @@ Scope: startup and resumed/runtime local capability checks, displayed at the bot
 Acceptance: deterministic test-first success/failure/storage-cleanup coverage; stale asynchronous run must not supersede newer result; accessible/mobile footer on all routes, all shipped locales; applicable tests/build/lint/CI must pass at final source before integration. Record skipped checks and review requirements; do not merge with unqualified or actively owned large branches.
 Overlap/reconciliation: broad PR #278 touches AppShell and locales; PR #307 touches locales and CSS. Integration PR #380 owns the overarching ledger. This branch claims only scoped additive changes and must be reconciled by integration owner. No integration lock acquired and no main merge attempted.
 
+# Solana/TRON interoperability recovery — 2026-11-21 UTC (HISTORICAL: donor claim, its branch lease is not active; superseded by the FC-03 claim at the top of this file)
+
+Worker: `/root/chain_interop_recovery`, delegated by coordinator `5ceb6203640a-root`.
+Owned branch: `recover/ghostpay-chain-interop-20261121-5ceb`.
+Verified live main/base: `eb59d93cffed7848c4aac37d0e9650b87239c6da`.
+Owned paths: `packages/chain-solana/**`, `packages/chain-tron/**`,
+`test-vectors/meta-address-sol-tron-v1.json`, and the three relevant CLI files
+`packages/cli/src/chain-commands.test.ts`, `packages/cli/src/commands/chain.ts`,
+`packages/cli/src/payment-context.ts`; additive claim and a source-pinned handoff.
+Task: selectively recover existing #211 G5/G5b compatibility and safe request
+construction changes, preserving exact current browser-facing adapter sources.
+Current #211 head `a92658b1ef6b95ff0145b2e1933d0047d51289d5` says its workers
+finished; its original branch remains reserved and unchanged. #218 remains an
+open historical CLI owner, but its three relevant files match current main.
+No existing PR or other worktree is modified. #369 owns separate web TRON adapter
+paths, which are outside this recovery.
+Acceptance: documented Solana/TRON formats and deterministic shared reference
+vectors agree with the browser packages; unsupported unbound TRON construction
+refuses; CLI reports the supported Solana cluster and fixed legacy-format errors.
+Run corrected-source package/CLI coverage, ordinary interoperability properties,
+typecheck, lint and builds. Preserve original assertions and exact donor SHAs.
+Do not execute vulnerability reproductions, construct exploits or send real
+payments. No contracts, fees, custody, dependencies or network policy changes.
+The generation-11 integration lease remains held by `994a0d214fb9-root-r3`.
+This worker has no remote-write, merge, deployment or release authority. Root
+owns independent review, new owned publication and final shared integration gates.
+
 ---
 
 # GP-BUG-13 — stop buffered TRON scan yields after cancellation (2026-11-20)
@@ -1474,6 +2767,27 @@ Out of scope: money movement, backend, contracts, relayer, production deployment
 Status: regression committed first at `2b7cedbd`, repaired at `dbe6e975`, and source-blob-identity Node verification passed (two RED-on-base/GREEN-on-fix scenarios, seven existing controls); isolated source TypeScript check passed. Repository Vitest/lint/build, exact-head hosted CI and independent verification remain pending. See `docs/handoffs/JITTER_EXPIRY_ROLLBACK_20261119.md` (handoff commit `3503075a`).
 
 ---
+
+# Bitcoin spent-output/private-scan completion — 2026-11-18
+
+Worker: ChatGPT coordinator and three independent engineering/review lanes.
+Branch: `chatgpt/btc-spent-private-scan-20261118`.
+Base: initial main `dfc75ef2087fa6463ae59e0818abec01796c578d`, combined with unchanged PR #219
+`9617e8572f9bc414410bd937b0e7718d0c5bd55c` at `e27ce7f60fb0e21788f09df0f188b3b3490bcad2`.
+Integrated main `58d89b39b27a66454ebf392bcd35d5c68b57b2f8` after independent compatibility
+review; only this registry overlapped, and both ownership records are preserved.
+User explicitly authorizes continuation of #219 only; PR #238 overlaps BTC paths and remains a read-only
+comparison/dependency. PR #235 seller checkpoint architecture and other feature owners are out of scope.
+
+| Lane | Owned paths | Acceptance |
+| --- | --- | --- |
+| btc_state | `apps/web/src/features/btc/scan.ts`, Bitcoin scan/state regressions; `packages/btc-silent-payments/src/scan/{scanner,state,resume}*` as needed | Reproduce/fix incomplete evidence, historical, persisted-match and reorg defects; preserve status contract and bounded local scans; no provider checks without consent. |
+| btc_ui | `apps/web/src/features/btc/BtcView*`, `scanWorker*`, `scan.worker.ts`, Bitcoin e2e; BTC-only locale/security-key additions | Explicit/revocable consent, light-mode constraint, stale-session rejection, accurate unknown/incomplete UI and deterministic browser acceptance. |
+| btc_review | Read-only scanner/source/worker/privacy audit; `docs/handoffs/btc-spent-20261118/INDEPENDENT_REVIEW.md` | Independently identify/reproduce source defects and review final fixes, source-pin evidence; no external-audit claim. |
+| coordinator | Bitcoin Esplora/oracle/header source safeguards and regressions; `docs/ai/ACTIVE_WORK.md`, `docs/handoffs/btc-spent-20261118/*`, Spec 12/BTC deviations/user docs | Acceptance matrix, preserve #219 work, qualified integration, bounded validation and performance evidence, reviewable PR. |
+
+No main merge, deployment, publication, transaction signing/construction changes, unrelated dependencies,
+contracts, general checkpoint architecture, or broad consolidation. Tests retain all release gates.
 
 # Browser network isolation: unowned transport gaps — 2026-11-18
 
@@ -2576,6 +3890,41 @@ Owned paths: this additive claim; `packages/ux-fees/src/cheapest.ts`; new `packa
 Finding: existing tie-break allows a preferred or faster chain up to 1% more costly than the minimum; `savingsVsNext = metric(next) - metric(winner)` becomes negative when the next ranked chain is cheaper. This contradicts the nonnegative savings treatment already used for `savingsVsCurrent` and misstates a user-visible quote.
 Acceptance: test first for preference and speed tie-breaks reporting nonnegative zero savings, preserve a positive saving for an actual cheaper winner and unchanged ordering/suggestion logic. Minimal clamp of the existing calculated saving, no new fields or features. Record exact source evidence, hosted CI and all unrun checks; request separate review. Do not change other PR branches or merge/release/deploy/fund-interact.
 Preflight: live main, AGENTS.md/WORKFLOW.md/HANDOFF.md/ACTIVE_WORK.md, #390 exact-head green 5 workflows and 39 checks with zero submitted reviews; #390 mergeable=false; generation-12 metadata lease released at inspected commit `082e754f44944ebb4be283f89176b966bf8f7b4f` (no authority inferred). Prior 267-PR ownership snapshot plus fresh 2026-11-23 open-PR search and changed-file inspections of active broad donors (#238/#246/#262/#264/#278/#504), fee PRs (#421/#423/#425/#462) found no `cheapest.ts` claim. Full fresh 268-PR file-list scan was not completed, so recheck before integration.
+
+## Issue #286 — merge and fuzz the Create Invoice copy action
+
+Worker: Codex on `integrate/invoice-clipboard-286`, from main
+`e0cb4681e453af77bb10be45ba61b4d19579f41b`. Main-targeted integration of
+#293 (6c648770), #297 (04910f65), and #549 (21b1d68c). Own only the clipboard
+helper and its CopyButton integration, invoice-link preference and translations,
+their tests, and this claim. Preserve the owners' existing branch histories.
+Exercise the real button with a mock clipboard, fake time, and seeded copy and
+completion orderings, including an in-flight same-link recopy at the old deadline.
+Verify default-off, unchanged-link clearing, and preservation of newer clipboard text.
+
+## Issue 286 remaining clipboard actions
+
+Worker: Codex, branch `feat/remaining-sensitive-clipboard-286`. Base: PR #553 at `068fbc36b80311c107dfd3619d631fca794fac58`. Main observed at `f76904301cff0b24d65ea4e31cbf37d470db4d95`. Own the shared copy button, confirmed backup copy and associated lock hooks, shared clipboard helper, Settings copy, tests and clipboard documentation on this branch. #553 retains Create Invoice ownership. Reconcile relevant clipboard behavior from broad donor #372 without importing its second preference or other beta features.
+
+Acceptance: every programmatic copy uses #553's saved Off/30/60-second preference and helper. Only matching readable text may be cleared. Cover denied and missing APIs, newer/repeated copies, component unmount, preference revocation and pending native writes with controlled clocks and synthetic clipboards. Preserve backup reveal, auto-hide, confirmation and local recovery. Release qualification requires independent review and testing on an integrated candidate.
+
+## Finish #580 clipboard regression typing — 2026-11-24
+
+Worker: `/root` in the near-finished branch completion task. Isolated branch:
+`finish/clipboard-580-20261124`, based on #580 exact head
+`b634e816a403ac6b07a6685bac575ca683a17cb5`. Main observed at
+`f76904301cff0b24d65ea4e31cbf37d470db4d95`.
+
+Owned paths: the mock return types in `apps/web/src/lib/clipboardPrivacy.test.ts`,
+this additive ownership record, and a dedicated completion handoff. The original
+#580 source remains in history. The #553 branch and all production clipboard code
+are unchanged. Any continuation of #580 requires its observed head to match.
+
+Acceptance: reproduce the two `no-misused-promises` failures from hosted job
+138271835214, retain the actual promise signatures in the mock fixture, pass typed
+lint and the existing five helper/component suites without changing assertions,
+and obtain independent review. Refresh exact heads before publication. Hosted
+qualification remains a separate gate; no release or deployment is included.
 # R37 — Block ambiguous fee-preview asset symbols (2026-11-22)
 
 - Worker: branch consolidation coordinator, isolated from concurrent automation workers.
@@ -3513,6 +4862,40 @@ Hosted mobile run `45338469535` failed in both profiles. All four devices reache
 
 Completion evidence at test-source commit `7d112a5678496d851e8ec22d6603fbb4dec971cf`: original assertion reproduced two failures in the lean Chromium phone/tablet projects; repaired source passed 24/24 selected mobile tests in lean and 24/24 in full across Chromium and native WebKit. Six virtual-camera cases per profile require full Chromium and remain hosted qualification; the first local all-case attempt is explicitly interrupted after one unsupported-camera failure. The changed test passed typed lint, both web builds/typechecks/bundle scans passed, and the secret/whitespace checks passed. Additive evidence is owned under `docs/handoffs/mobile-588-evidence-20261124/`. The coordinator independently reviewed the test correction and found it preserves exact payload verification. Parent branch and production source remain unchanged; no merge or deployment.
 
+## Cloud consolidation lead `ghostpay-6a` — 2026-11-25 UTC
+
+- Worker: Claude Code cloud session `ghostpay-6a` (no home-PC access; peers unreachable by message, so coordination is through this registry, the lock ref and PR text).
+- Branch: `nodata/optimistic-maxwell-epuo8f`; base main `32ae3977b6026991ae0591daf385d3c536e2132f`.
+- Respects: FC campaign (`claude/feature-completion-20261125`, #664, FC-05b #669), W1 (#667, sole merger of W2–W4), W4 (#668, #287 minimal invoices), W5 (#665, exclusive `verification/independent-beta/**`), `ghostpay-15` (#647), `newghostpay-ae` (#670), backup-60, the shared main-merge queue and `automation/ghostpay-integration-lock`. Never takes or renews another holder's lock; joins the queue at its tail.
+- Owned paths (new unless noted): `docs/GHOSTPAY_CONSOLIDATION_TRACKER.md`; `apps/web/scripts/stoppedProducts.mjs`, `scripts/release/verify-release-exclusions.mjs`, `scripts/tests/release-exclusions.test.mjs`; additive guard lines in `apps/web/scripts/localBuildProfile.mjs` and `apps/web/scripts/localBuildProfile.test.mjs`; one additive verification step in `scripts/pages/build-pages.sh`; this entry.
+- Unit REL-EXCL (directive §11, STOP_WORK "exact emitted-artifact exclusion remains a release check"): fail the lean/Pages build and the emitted-artifact check if any module of a stopped or deferred product (F01/F02/F04/F08/F09/F11/F12/F13/F14/P07, `src/features/future/**`) is rendered. Containment only: no product code changed, enabled or removed; shared-core mechanisms untouched.
+- Unit TRACKER: one consolidated, source-pinned inventory of all open PRs (A–K classes) reusing prior censuses (`docs/consolidation/branch-comparison-20261124-68c82b9`, FC `BRANCH_INVENTORY.tsv`, archive manifest) instead of repeating them.
+- Acceptance: new script tests pass; lean web build passes with the guard and fails on a planted stopped-product module; full/lean web typecheck, lint and affected tests pass; hosted CI green at exact head. No dependency, workflow, contract, deployment or product-feature change. No main merge outside the lock queue.
+
+# GP-BUG — Preserve adjacent ICU quoted literals (2026-11-24 UTC)
+
+Worker: sequential BUG-ONLY coordinator, isolated branch `automation/20261124/bug/i18n-adjacent-quoted-literals-r11`; base `03695a7bbb2ad178a729da612bc578ed9a42c4d7`. Own only `apps/web/src/i18n/message.ts`, new `apps/web/src/i18n/message.quoted-literals.test.ts`, additive registry claim and `docs/handoffs/I18N_ADJACENT_QUOTED_LITERALS_20261124.md`. All 237 open PR filename inventories in the dated snapshot through #622 were inspected; no selected source or new test path collision. Six existing broad PRs own message.test.ts; leave it untouched. Main registry had no matching production claim. Existing bigint plural arithmetic issue is separate and out of scope.
+
+Observed failure: stringifyMessage(parseMessage("'{}'")) emits adjacent quote boundaries interpreted as an escaped apostrophe, changing literal {} to {'}. Four of eight direct parser/serializer round-trip probes failed on exact-ref source (type annotations erased for isolated JS execution). Acceptance: regression commit first, group adjacent quoted syntax and apostrophes, preserve ordinary text, literal apostrophes, plural pound, interpolation and nested markup. No dependencies, features, funds, deployment or release. PR #390 already merged, exact head five workflow groups and Snyk succeeded; no submitted review found. Integration lease generation 19 released, not acquired. Full checkout DNS blocked; fresh hosted CI and genuine independent review required before any merge.
+
+---
+
+# GP-BUG — QR intake assembly clock rollback (2026-11-24 UTC)
+
+Worker: sequential BUG-ONLY coordinator (no separate verifier available); isolated branch `automation/20261124/bug/ux-intake-qr-clock-rollback-r11`; base `c8e131c1402a96b5c9d5cd8dc5ae4f0c02188063`.
+Owned paths: `packages/ux-intake/src/qr.ts`, new `packages/ux-intake/src/qr.clock-rollback.test.ts`, this additive branch-only claim and `docs/handoffs/UX_INTAKE_QR_CLOCK_ROLLBACK_20261124.md`. All 238 open PR changed-file lists at discovery were inspected in bounded batches; no overlap on production or proposed new test path; registry inspected for matching claims. Recheck before integration.
+Observed defect: a backward injected clock (1000 -> 999) retains the old incomplete assembly, either mixing old parts or rejecting a new session. Acceptance: test-first two failing rollback cases, discard stale parts on backwards clock, preserve exact TTL boundary, normal progress, duplicate and conflict behavior. No QR format, crypto, payment, dependencies, deployment or release changes. Generation 20 integration lease released, not acquired. Source-hash-matched isolated V8 probes only; full checkout DNS unavailable. Native hosted CI and independent review required before merge.
+
+# GP-BUG — accessible name truncation splits Unicode characters (2026-11-24)
+
+Worker: sequential bug-only coordinator, isolated branch `automation/20261124/bug/i18n-accessible-name-surrogate-r11`, base `c8e131c1402a96b5c9d5cd8dc5ae4f0c02188063`. Own `packages/i18n/src/ux/a11y.ts`, new `packages/i18n/src/ux/a11y.surrogate-boundary.test.ts`, this additive claim, and `docs/handoffs/I18N_ACCESSIBLE_NAME_SURROGATE_20261124.md`. All 239 open PR changed-file inventories checked, no matching a11y source/test paths; no matching main ownership claim found. Existing tests untouched. Source blobs `6cb723a259bfa65992e1c3045d473f83125c1e11` and `c378304ba02359d6bf28efa9b81affe326251e1d` hash-verified: 4/6 baseline probes pass, 2 produce lone high surrogates; proposed fix 6/6. Acceptance: failing test commit first, retain 160-unit cap and ellipsis, preserve whole code points at the truncation boundary, unchanged ordinary names. No dependency, feature, payment, release or deployment changes. Generation 20 lease released, not acquired; independent review and applicable exact-head hosted gates outstanding.
+
+## GP-BUG — preserve Swiss locale prefix in amount parsing (2026-11-24)
+
+Worker: sequential ChatGPT BUG-ONLY coordinator; independent verifier unavailable.
+Branch: `automation/20261124/bug/nl-amount-locale-prefix-r11`, exact base `c8e131c1402a96b5c9d5cd8dc5ae4f0c02188063`.
+Owned paths: `packages/ux-intake/src/nlamount.ts`, new `packages/ux-intake/src/nlamount.locale-prefix.test.ts`, this additive claim, new `docs/handoffs/NL_AMOUNT_LOCALE_PREFIX_20261124.md`. Previous locale snapshot #521 is merged; do not edit the existing nlamount.test.ts owned by #224/#238/#262/#264/#278/#372. All 245 discovered open PR file inventories inspected: no collision for production or new test path. Rechecked live main and today's open PR IDs before claim. No lock acquisition: generation 20 released at 4fe0656517a03cb7a39d4e248187c76ffaa3238a.
+Observed: with the accepted locale tag de-CH-1996 (or de_CH_1996), lookup falls straight to generic de and reads 1.234 USDC as 1234 USDC instead of 1.234 USDC. Exact de-CH works. Source-hash-matched isolated V8 probes reproduced the mismatch; synthetic parser values only, no real wallet/fund or external service operations. Acceptance: regression commit first, prefer most-specific known locale prefix before language fallback, normalize accepted underscore separators, preserve existing locale grammar, ordinary tags, immutable returned descriptors and unknown/malformed rejection. Require fresh hosted gates and independent review; do not merge or deploy while gates are unresolved.
 
 ## Issue #287 — local EVM destination reuse
 
@@ -3527,3 +4910,1389 @@ Scope: destination-history helper/tests, checkout final review, seller sweep des
 - Boundaries: no dependency installation, main integration, remote writes, deployment, browser/real-wallet acceptance claim or release-gate change. This narrow repair does not resolve the address-reuse architecture choice or close #287.
 
 Completion: qualified source `3de310900e0261bbfbc00fa30383ca9afcd094c7` passed the original full web typecheck, seven existing focused tests and scoped typed lint. Pay's emitted JavaScript is byte-identical to #586. Root independently approved the one-line prop annotation and subsequently authorized this worker to publish a draft child targeting `codex/287-local-destination-reuse`, preserving #586 ancestry and #584 unchanged. This bounded publication authorization supersedes only the original claim's no-remote-writes boundary; no main integration, shared lease, deployment or gate change is authorized. Source-pinned evidence: `docs/handoffs/DESTINATION_REUSE_TYPE_COMPLETION_20261124.md`.
+
+
+## 2026-11-25 Pacific — complete reviewed in-scope branches
+
+- Worker: ChatGPT coordinator `/root`, with independent read-only source reviewers.
+- Branch: `finish/in-scope-branches-20261125-8812`; base `8aca5a06a9435dd30e40378ba606da3c68f94863`.
+- Donors: #680 `f1ec352245d8a9bcb9a201a50db0569b1ec31652`, #671 `4f674cdd71706d1c2566f8cb67cc8421fdc89d6a`, #673 `e2bd32c55155f345e52630910135bf32ed1318a0`. Preserve all donor commits and refs.
+- Own only this isolated candidate, additive coordination/handoff records and necessary merge resolutions. All donor nonlog postimages must remain exact; any new behavioral fix needs a separate scoped claim and review.
+- Acceptance: preserve latest main and all ownership entries; retain mandatory shared-core privacy including P14; finish scope/help containment, release-artifact exclusion and the four donor QR/i18n fixes; targeted existing tests, affected typecheck/lint, static Pages build, available browser acceptance, independent source review and fresh combined hosted CI.
+- Integration: re-read main/donor heads and the cooperative lock; use legitimate lock acquisition and ordinary ancestry-preserving merge only after applicable gates pass. No archive-ref deletion, contract change, chain expansion, wallet transaction, release or deployment.
+
+
+## Owner scope landing continuation — 2026-11-25 UTC
+
+- Worker: sequential ChatGPT consolidation coordinator, cycle `20261125T1635Z`. Isolated branch `automation/20261125T1635Z/coordinator/owner-scope-landing`; main `694857731aa96d224ba6f83d2e4cf28d77bc35e3`; existing W1 donor #667 `67a241c7589fd97b085c83efd4bfca4147a4114d`, preserving #659 ancestry.
+- Owned paths: additive ownership claim and exactly the seven documentation/manifest postimages plus the two additive owner/W1 claims from #667. No source, workflows, package, contract, archive-ref or tracker changes. Existing #659/#667 branches remain untouched.
+- Acceptance: exact donor blobs for all seven paths, complete main ownership file retained byte-for-byte as prefix, original freeze/W1 entries retained once, only eight changed paths relative to pinned main. Fresh CI/CodeQL and independent review required; no deployment or main merge authorized by this checkpoint. Lease generation 28 released at preflight; no shared lease acquired.
+
+
+## Owner privacy-beta scope freeze — 2026-11-25
+
+- Worker/coordinator: ChatGPT `/root`; independent read-only scope and privacy reviews: `/root/stop_inventory` and `/root/privacy_product`.
+- Branch: `owner/privacy-beta-scope-20261125`; base main: `595a184b381980a440165832f51a83e8dfd3e8a8`.
+- Owner authorization: stop and archive GhostStore, GhostTeams, GhostTips, merchant dashboard, GhostID, GhostPOS, GhostBridge/P2P-Offramp integration, fiat conversion and P07; retain the earlier F14 stop. Preserve branches, commits and already integrated source; keep stopped products dormant for beta.
+- Owned paths: `AGENTS.md`, `CLAUDE.md`, the scope notice in `README.md`, `docs/ai/STOP_WORK_20261125.md`, `docs/ai/ACTIVE_WORK.md` (this additive entry), `docs/future/privacy-first/README.md`, `docs/archive/feature-freeze-20261125.json`, and `docs/product/PRIVACY_PAYMENT_BETA.md`. No application, contract, dependency or workflow changes.
+- Acceptance: canonical ten-feature directive with shared-core boundaries; exact preserved branch/PR heads; feature-only PRs archived and mixed PRs held; existing integrated code preserved; source-grounded privacy proposal clearly separated from authorized implementation and current release qualification. Verify changed-file scope, links, archive SHA/ref consistency and secret scan; do not claim runtime/build/browser qualification from documentation changes.
+- Parallel ownership: `/root/scope_tracker` owns only the external completion tracker Page. This coordinator owns five existing worker-prompt updates and repository/PR archival metadata. No deployment or publication authorization is implied.
+
+Scope-freeze verification: all 34 new archive refs equal their recorded commits and all 34 original refs are unchanged; 17 feature-only PRs are closed and four mixed/adjacent PRs held. Five saved worker prompts retain schedules and explicitly exclude the archive namespace. Tracker sequence 32 archived 23 launch prompts without changing checkbox states. Independent `/root/scope_tracker` read-only review approved scope, claims, links, counts and preserved commit objects with no material issues. `git diff --check` and `bash scripts/scan-secrets.sh` passed. Documentation/metadata only; no new runtime/build/browser/privacy-audit qualification claimed. Normal PR/CI integration remains the next step.
+
+## W1 reconciliation of #659 with newer main — 2026-11-25
+
+- Worker: Claude Code W1 coordinator (local session `ghostpay-58`). Branch: `claude/w1-reconcile-659-20261125` = #659 head `ea94ba7cf2dd5865da4199ed04294f9a71496798` merged with main `aaa71a112d90fd39f59b40de9f139e9cfdc62d61`. The #659 branch itself is unchanged.
+- Owned paths: the merge resolution of `AGENTS.md` and reconciliation lines in #659's own files (`CLAUDE.md`, `README.md` scope notice, `docs/ai/STOP_WORK_20261125.md`, `docs/future/privacy-first/README.md`, `docs/product/PRIVACY_PAYMENT_BETA.md`) plus this entry. `docs/archive/feature-freeze-20261125.json` is a dated record and stays unchanged.
+- Acceptance: keep both the ten-product stop (#659) and main's mandatory shared-core privacy clarification (`c365dc41`, verbatim). F02/F04 read as archived indefinitely and deferred/disabled for beta/v1.0; P07 stays a separate exclusion; P14 RPC disclosure is in scope and is not F14. Documentation only; no application, contract, dependency or workflow change. Merge only after the integration lock is free and current-head required checks pass.
+
+
+## 2026-11-25 — owner freeze: static help release-scope containment
+
+- Worker: sequential ChatGPT coordinator, cycle `20261125T1241Z`; branch `automation/20261125T1241Z/containment/help-scope`; exact base `32ae3977b6026991ae0591daf385d3c536e2132f`.
+- Owner instruction: ten archived/deferred products excluded from beta/v1.0. Main AGENTS was read; main STOP_WORK file is not yet present (404); read the reviewed #659/#667 candidate documents. No archived-feature development. F04 ordinary per-invoice status/reconciliation and F09 ordinary private QR remain core. No subscriptions program.
+- Own only `apps/web/help.html`, additive `apps/web/e2e/static-help.spec.ts` regression, this claim, and `docs/handoffs/HELP_STOP_SCOPE_20261125.md`. #640 has already merged the #583 responsive/static-help work; #640 explicitly states #583 can be closed. Recent #639/#651/#664/#665/#666/#667/#668 changed-file reads show no overlap with these two paths. Do not touch existing PR branches or archived refs.
+- Evidence: current help blob `750aee1b39d95b6e6d8a0364ab29d8b96bb6cc54` labels the aggregate dashboard and POS as Planned and tells readers to wait for features; subscriptions are also shown as planned in the app. This is obsolete after the explicit stop directive. Acceptance: show excluded status truthfully, no implied restart, preserve ordinary invoice ledger, all original help tests and content unrelated to this scope. Add exact visible-row regression, retain existing status legend and accessibility gates. No runtime/route/config/dependency/workflow edits, no deploy or real funds. Pages PR workflow validates only; deployment is manual on main. Fresh exact-head hosted checks and independent review required; no integration lock acquired by this cycle.
+
+
+### Same candidate — preserve PR #666 payment-key export warning
+
+Independent source review also approved #666 `92ff633176760a513a37cb12e3ef96b0e0cb9d80`. Carry its ancestry, its exact catalog regression and its two exact warning values in all four locale catalogs; retain every other current-main catalog value and its original SEC-1 ownership claim. This is existing payment/recovery safety wording, with no key derivation or export-behavior changes. Acceptance adds the existing export-warning/catalog/component tests and locale validation on the combined tree.
+
+
+### Same candidate — finish PR #647 independent seller-keystore recovery
+
+Independent source review approved #647 `6fd126dbb4d3377ff3cf7d97cfcb426a1e22fee3`. Preserve all ten nonlog donor files byte-for-byte and its existing recovery ownership entries; resolve only the additive work-log conflict. This completes existing independently useful backup verification and payment-key recovery without GhostPay app code. Acceptance: ordinary offline backup compatibility/CLI tests, current application build and locale checks already recorded for the unchanged app tree, source-composition review and fresh combined hosted CI. No new formats, crypto primitives, network discovery, transactions, deployment or product activation.
+
+
+## Privacy profiles D05 completion — November 25, 2026 Pacific
+
+- Worker: ChatGPT `/root/artifact_review`, assigned by the unfinished-branch coordinator. Isolated branch `finish/privacy-profiles-d05-20261125`, base candidate `04b1a5acf6b48313178af85a3217512e57453dd5`; worktree `/workspace/scratch/8812b4211518/GhostPay-d05`.
+- Preserve donor ancestry with normal merges: #644 `94ab256e5285f4009f915be18415bf0146a1242f` and the selected decision record #651 `be04d1167aeb24025f5a4970833ebb2dbb98af70`. Both published heads rechecked unchanged; current main is `8aca5a06a9435dd30e40378ba606da3c68f94863`. Resolve only additive ownership-log conflicts; original branches remain untouched.
+- Own only the selected D05 follow-up in `packages/privacy-profiles/src/presets.ts`, its directly affected package tests/snapshots and package README/DEVIATIONS/COMPLETION documentation, this additive claim and `docs/handoffs/PRIVACY_PROFILES_D05_COMPLETION_20261125.md`.
+- Acceptance: Shielded automatically proposes buffer-funded exit gas only; Maximum keeps its existing advanced preference order; explicit sponsored and EIP-7702 edits retain applicability, capability and consent checks; legacy config and all other preset behavior stay unchanged. Focused regression plus full package typecheck, lint, build and coverage tests must pass without weakening gates or assertions.
+- Scope: standalone configuration library only. No app integration, execution, provider activation, fees, dependency changes, other packages or workflow edits. No further policy decision is needed for D05; #651 already selected it. Existing donor claims and historical evidence remain intact.
+- Publication: local commits and source-pinned handoff only for independent coordinator review. No push, remote mutation, main merge, lock acquisition, deployment or release by this worker. Keep candidate #684 and its active CI untouched.
+
+## 2026-11-25 — privacy-profiles standalone completion (issue 284 / F18 package slice)
+
+- Worker: Claude Code session (single worker, one read-only reviewer agent). Local branch `worktree-privacy-profiles-completion`, published to `nodata/peaceful-faraday-enxrin`. Base/main: `c8e131c1402a96b5c9d5cd8dc5ae4f0c02188063`. Checked 2026-11-25: of the open PRs that mention the package, only draft #278 touches it, and only the devDependency versions in `packages/privacy-profiles/package.json` (vitest 5.1.0); this work does not edit that file.
+- Owned paths: `packages/privacy-profiles/**` (src, tests, snapshots, README, DEVIATIONS, COMPLETION) and this additive claim. Not touched: `packages/metadata-hardening`, confidential amounts, contracts, payment execution, `apps/web`, `packages/privacy-pipeline`.
+- Acceptance: five presets (adds Shielded), versioned config with migration and strict parse, consent review and immutable snapshots, truthful capability descriptions, definition self-validation, fail-closed input guards; typecheck, lint, build and coverage thresholds (95/90/95/95) pass; nothing claimed beyond the package.
+- Out of scope and unclaimed: F18 app layer in `apps/web`, FEE01 quotes, live capability observations, reconciling the pipeline package rules copy.
+
+
+## Privacy-profile configuration decisions — November 24, 2026 Pacific
+
+- Worker: ChatGPT `/root`, session `20d1eadb5dc2`; two read-only configuration reviewers.
+- Branch: `docs/privacy-profile-decisions-20261124`; base main: `f18e8c0c949459f6ecbe8d2c6d71ea208a6d160f`.
+- Owned paths: new `docs/handoffs/PR644_CONFIGURATION_DECISIONS_20261124.md` and this additive claim only.
+- User scope: resolve the configuration choices left by PR #644. Inspect #644 at `94ab256e5285f4009f915be18415bf0146a1242f`, the legacy profile specification, issue #284 and full F18 specification at `5c0f12c5d3373d81ab3fda9095bc3c64b8bd777a`.
+- Acceptance: every named open choice has an explicit selected policy, a distinction between existing behavior and follow-up work, and measurable integration criteria. Verify source references, option/rule names, document links, whitespace and secrets. No runtime test result is implied by a documentation check.
+- Ownership: #644's Claude Code worker owns `packages/privacy-profiles/**`; draft #278 separately touches its devDependencies. Preserve those files and branches. The record covers decisions only, with no application integration, provider activation, fee policy, main merge, deployment or release.
+- Status: decision record complete. Source/path/identifier/link checks, staged whitespace check and secret scan passed; final read-only review approved the documentation scope after a terminology correction. Publish as a draft from this isolated branch; no package implementation or integration claim.
+# Coordinator continuation: completed clipboard handoff and P14 evidence — 2026-11-26 UTC
+
+- Worker: ChatGPT coordinator delegate `branch_triage`; branch `finish/clipboard-p14-20261126`; base the published #685 head `db544fa5e2e28129d6e8e53bb293d72dc08b8c02`.
+- Authorization: the owner's instruction to finish unfinished approved-scope GhostPay branches and the lead coordinator's explicit delegation to compose #668 and #658. This is integration of delivered work, not reassignment of W4's next privacy-minimal-invoice task or W5's independent verifier.
+- Inputs: #668 `74e0c61dd0edddc7bcbc1a963d7f4e2481cdcda1` (W4's completed clipboard handoff to W1, preserving #553/#580 ancestry) and #658 `9aed3886693270524beb118685e5947469899c43` (P14 descriptive RPC disclosure evidence, reviewed by W1). Both live heads rechecked before composition. Original branches remain unchanged.
+- Owned paths: merge reconciliation in this additive registry and `docs/handoffs/GHOSTPAY_MASTER_COMPLETION_LEDGER.md`; a new source-pinned integration handoff; only necessary, independently reviewable composition repairs in these inputs' existing clipboard and descriptive-evidence paths. Preserve all current base records, newest locale additions, shared-core scope and both donor histories.
+- Acceptance: normal ancestry-preserving merges; ordinary focused clipboard/backup and descriptive P14 regressions, relevant typecheck/lint and secret/whitespace checks; no new feature behavior, fuzz/mutation or vulnerability-reproduction campaign. Root owns independent final review, publication, fresh hosted CI and the integration lock. No remote mutations by this delegate.
+- Boundaries: preserve #685 privacy-profile choices; leave W4 minimal invoices, W5 `verification/independent-beta/**`, original donor refs, excluded/deferred products, dependencies and workflows untouched. The P14 addition supplies synthetic evidence only and makes no anonymity, audit, deployed or completeness claim.
+- Result: composed source `222d0708d4a05fb94e4b7b94f14e0811a1ad9b76`, tree `1ce5d98a9b977982ea01e31d09eca519db85e320`, retains both donor ancestries. Focused checks passed (170 web tests and 11 deterministic evidence tests; four randomized properties unrun), both affected typechecks and lint passed, and independent AI source review approved. See `docs/handoffs/CLIPBOARD_P14_INTEGRATION_20261126.md` for exact commands, environment prerequisite, reconciliation and remaining hosted gates. Root retains publication and lock ownership.
+
+# PRIV-T02 RPC disclosure instrumentation and scan-privacy qualification (2026-11-25 UTC)
+
+Worker: Claude Code lead (`priv-lead`) with delegated workers; coordinator branch `claude/priv-t02-rpc-disclosure`; base main `60824005b89611aea2b16d3355378eebf072eedb`.
+Child branches (isolated worktrees, merged by the lead only): `claude/priv-t01-indexer-omission` (PRIV-04), `claude/priv-t07-light-evidence` (PRIV-05), `claude/priv-checkpoint-safety` (PRIV-06).
+Owned paths: new `apps/web/src/test/rpcDisclosure*.ts`, new `apps/web/src/lib/scanDisclosure*.test.ts`, new `packages/scan-source/src/*.omission.test.ts` and `*.evidence.test.ts`, new `apps/web/src/lib/scanClient.checkpoint*.test.ts`, `docs/research/privacy-evidence-matrix-2026-11-10.md`, `docs/research/privacy-rpc-call-graph.md`. Additive-only changes to `packages/scan-source/src/{light,types,index}.ts` if a typed evidence representation is justified.
+Not owned: `apps/web/src/lib/scanClient.ts` and `scannerCore.ts` runtime (many open PRs touch scan paths, e.g. #625, #635, #653); any change there is reported with a failing regression test first and coordinated. No production telemetry, no new runtime dependency, no change to payment verification.
+Acceptance: test-only instrumentation over the existing transport boundaries recording classes not values; scenarios A to J; indexer omission and truncation tests that never expect an undetectable omission to be detected; light-client evidence bounded; checkpoint safety regressions; matrix updated only with evidence actually produced; focused tests, typecheck, lint, hosted CI on the exact head.
+
+# Coordinator continuation: request-file completion — 2026-11-26 UTC
+
+- Worker: ChatGPT `/root/artifact_review`, delegated by the unfinished-branch coordinator. Dedicated branch `finish/request-file-completion-20261126`; isolated worktree `/workspace/scratch/8812b4211518/GhostPay-request-files`; base the stable clipboard/P14 candidate `222d0708d4a05fb94e4b7b94f14e0811a1ad9b76`, itself descending from published #685 `db544fa5e2e28129d6e8e53bb293d72dc08b8c02`.
+- Inputs: #650 `3851f02b04325d417a52b80cc107290f1f434597` and #654 `a75ed0b14e26a0035f3922625d3b1ee3b06447da`, both freshly rechecked. Preserve both by normal merges and keep every original branch and ownership record. The coordinator confirmed succession after the feature-completion driver exited; #650 records explicit owner approval for the signed invoice request-file slice. Current main `29d21c1b2d8f8431115d99338db1667dc585ac16` instructions remain binding.
+- Own only additive merge reconciliation in this registry and `apps/web/src/i18n/securityKeys.ts`; the bounded app-lock cancellation follow-up in `apps/web/src/components/CameraImporter.tsx` and directly affected ordinary lifecycle tests; the real-passphrase timing fix in `apps/web/src/views/Pay.requestFile.test.tsx`; and a new `docs/handoffs/REQUEST_FILE_COMPLETION_20261126.md`. Preserve donor request-file behavior, latest 180-second interop timeout, clipboard policy, P14 evidence, existing locale values and current-main payment/recovery checks.
+- Acceptance: app lock aborts pending camera/paste/image work, stops tracks, clears partial transfer state and prevents automatic restart while keeping D1's textarea node and draft text; real scrypt remains exercised with a bounded per-case wait and total timeout; ordinary focused tests, affected typecheck/lint/build, source preservation, whitespace and secret checks pass. No assertion or coverage weakening.
+- Boundaries: approved request-file interchange and shared-core local privacy only; no broader F03 product, excluded/deferred feature activation, wallet/send/journal redesign, KDF weakening, dependency/workflow change, mutation/fuzz/exploit campaign or deployment. Root owns independent review, publication, combined hosted CI and integration. This worker makes local commits only and no remote mutations.
+
+# FC-01 — F03 signed invoice request-file interchange onto current main
+
+Worker `fc01`, branch `claude/fc01-f03-request-file-20261125`, base main
+`f18e8c0c949459f6ecbe8d2c6d71ea208a6d160f`; donor PR #310 head
+`dad6bc746be13f8a70fcbb4d612a6fe1c01c86ec`, merged with `--no-ff`. Owned paths: the F03 request-file
+components, `requestFileInterop.test.ts`, `Pay.requestFile.test.tsx`, `Pay.invoiceQr.test.tsx`, F03 hunks of
+`apps/web/src/views/{Pay,CreateInvoice}.tsx`, F03 keys in `securityKeys.ts` and the four locale catalogs,
+`apps/web/e2e/payment-request-file.spec.ts`, `packages/invoice-schema/{src/requestFile*,src/index.ts,README.md}`, and
+`docs/consolidation/feature-completion-20261125/FC-01-f03-request-file.md`. Journal and attempt code are excluded.
+Acceptance: file selection never connects a wallet or submits payment; opened requests pass the existing
+signature, signer, passphrase, expiry and review flow and the #500 pre-send checks; hosted CI green.
+
+# F03 current-main reconciliation — 2026-11-20
+
+Coordinator: ChatGPT `/root`; fresh integration reviewer: `f03_main_reconciliation_review`.
+Task branch: `continuation/f03-main-reconciliation-20261120`.
+Feature input: `1de98f6c9371010883253450446e6f7294da84fa` (`future/f03-private-payment-links`, PR #310).
+Main input: `aa3df1cb37274fae73af0ca957183c15c51b62d3`; common base:
+`773a94be1c8328d6fa1720ae48f1b6a2d903f0c5`. Separate source-pinned audit evidence remains
+at `9a0e268034ee2321c5e333c35a3aa1825b1c8f63` on `audit/f03-browser-qualification-20261120`.
+
+Owned changes: combine the additive ownership registries and add
+`docs/future/modules/F03-private-payment-links/round3/` reconciliation evidence/handoff.
+The reviewer owns only `round3/RECONCILIATION_REVIEW.md`; all source is read-only for it.
+Incoming main source/tests/docs are preserved exactly, as is the adopted F03 memo-test blob
+`085bbccd0ad1d434e8c6f67965d7fbdf1fe72d4f`. No unrelated source repair is authorized by this
+claim. Extend ownership before any demonstrated regression requires a fix.
+
+Acceptance: verify actual heads and merge preview, retain every incoming/base ownership entry,
+confirm main ancestry and the exact union of both inputs, inspect the small shared QR/build/profile
+and payment-URI integration surface, run appropriate focused regression gates, and obtain fresh
+independent review. The preview conflicts only in `docs/ai/ACTIVE_WORK.md`. Publish with an
+expected-head lease and retain actual-current-head full/lean browser qualification. Existing
+1de98f6c CI observations remain historical after any integration; no pass transfers automatically.
+No force update, merge to main, live transaction or deployment.
+
+Status: reviewed integration `f0968b9541dbd3234a6b0516023773845c04c4e4`, exact-tree API
+equivalent `7c30385a44d1cac76e9137eea9fc522865ac53f0`. Fresh source/standards/spec checks
+report zero findings. All 15 local commands passed: payment-URI 206 tests/coverage, package
+build/typecheck/lint, shared-web/F03/QR 294 tests, whole-web typecheck, scoped typed lint,
+full/lean static builds and original scans, both six-case collections, and scoped publication
+checks. Command records distinguish raw/normalized console bytes and preserve source pins.
+See `round3/QUALIFICATION.md` under this feature for the executed gates and successor prompt.
+Actual new published-head full/lean browser execution and required CI remain pending.
+
+# PR #310 invoice-file memo browser checks — 2026-11-20
+
+Worker: ChatGPT `/root`; independent read-only reviewer: `/root/memo_review`.
+Task branch: `fix/pr310-invoice-file-memo`; publication target: existing PR #310
+branch `future/f03-private-payment-links`.
+Base: `976d26ee791836c176431c8a5d0b825486f78caf`; observed main:
+`773a94be1c8328d6fa1720ae48f1b6a2d903f0c5`.
+Owned paths: `apps/web/e2e/payment-request-file.spec.ts`, this additive claim,
+and `docs/handoffs/PR310_MEMO_BROWSER_CHECKS_20261120.md`.
+Acceptance: match complete labeled memo text in the payment-review region;
+ensure locked and superseded memo absence checks detect labeled text; pass all
+six invoice-file browser cases in both original full and lean configurations,
+web typecheck and scoped typed lint; retain all existing assertions and gates.
+Evidence: CI run `44692101562`, full job `136181689920` and lean job `136181689927`,
+each failed the same four memo checks. Reinspect the PR head before publication.
+Scope: test assertions only; preserve the F03 implementation and other workers.
+Status: independent source review, full web typecheck, scoped typed lint, original
+full/lean collection (six cases each), secret scan and whitespace check pass.
+Local Chromium is blocked before assertions by socket permissions; hosted full/lean
+browser qualification is required. See `docs/handoffs/PR310_MEMO_BROWSER_CHECKS_20261120.md`.
+
+# F03 payment request interchange — 2026-11-19
+
+Coordinator: ChatGPT `/root`; workers: `request_codec`, `request_browser`, `request_qa`.
+Branch: `future/f03-private-payment-links`.
+Base: `773a94be1c8328d6fa1720ae48f1b6a2d903f0c5` (fresh origin/main clone).
+Authorization: the owner explicitly requested selection and implementation of one future feature,
+continuation of an existing branch if present, and fresh independent audits after completion.
+Git branch inventory and connector search found no existing F03 branch at discovery.
+Owned paths: new invoice-schema request-file module/tests/exports; new browser request-file
+components/tests; minimal CreateInvoice/Pay integration; additive English catalog entries;
+F03 specification, user guide, audit and handoff documents. No dependency, contract or fee changes.
+Acceptance: the same signed envelope round-trips unchanged through URL, QR and bounded JSON file;
+local explicit import preserves signature, signer, chain, expiry and payment review; stale reads
+cannot replace current intent; affected-package gates, browser checks and fresh audits pass.
+Existing invoice, QR and privacy work is preserved. No main merge or deployment is authorized.
+
+Fresh audit generation: `f03_audit_standards`, `f03_audit_spec`, `f03_audit_privacy`.
+Reviewed implementation: `f472030a1d9a993db1ba7a1a33f9a208c28ebf13`.
+Owned audit paths: respectively `docs/future/modules/F03-private-payment-links/audits/`
+`STANDARDS.md`, `SPEC.md`, and `PRIVACY_SECURITY.md`. Production source is read-only
+for all three auditors. Acceptance: full selected-feature source review, actual evidence limits,
+concrete findings and independent follow-up on coordinator repairs. Root owns serial broad gates.
+Audit repair: `f03_audit_spec` additionally owns focused app-lock regression additions in
+`apps/web/src/views/Pay.requestFile.test.tsx`; root owns the minimal production repair.
+Existing implementation is frozen until the new regression demonstrates the reported omission.
+Catalog qualification repair: `f03_audit_standards` additionally owns additive `requestFile.*`
+entries in `apps/web/locales/{ar,es,ja}.json`, using the existing unreviewed-English fallback
+convention, and its report follow-up. The 45 missing-key failures are recorded before edits.
+No existing translation or reviewed-security digest may change. Root owns final catalog check;
+the separate specification/privacy workers independently review this bounded repair.
+Status: selected implementation and fresh audits complete. The shared medium app-lock finding
+is repaired with four independently RED/GREEN regressions; combined focused suite 114/114 and
+full invoice-schema 813/813 with original coverage thresholds pass. Final product checkpoint
+`e543d25fc7f3b65460518f4b3df4c513d34a1215` is published as exact-tree equivalent
+`bd128598f1b4c5291dad5c003a4775ad47bbb888` in draft PR #310. Catalog, typed lint, typecheck,
+full/lean static builds and original bundle scans pass. Actual Chromium execution remains
+blocked locally and hosted checks remain pending. See the source map, audit reports, evidence
+and successor prompt in `docs/future/modules/F03-private-payment-links/{QUALIFICATION,HANDOFF}.md`.
+
+## Request-file claim reconciliation addendum — 2026-11-26 UTC
+
+The #650 merge also conflicts at the existing CopyButton/download adjacency in `apps/web/src/views/CreateInvoice.tsx` after clipboard integration. This coordinator owns only that conflict resolution: retain the clipboard `autoClearAfterMs` prop and add the donor's request-file download control immediately after it. No other CreateInvoice behavior is reassigned or changed.
+
+## Request-file download-name integration addendum — 2026-11-26 UTC
+
+Worker: ChatGPT `/root/artifact_review`, branch `finish/request-file-completion-20261126`,
+following the bounded claim above and the independent source review of `68753b5898a9407aa85ea4ce27baee8c6acdf687`.
+Additional owned paths: `apps/web/src/lib/downloadNames.ts` and
+`apps/web/src/components/PaymentRequestDownload.test.tsx`, only to retain the documented,
+fixed, value-free `ghostpay-request.gpr.json` name through the real shared download helper.
+Acceptance: an ordinary component-to-anchor regression must fail before the allowlist repair
+and pass afterward; preserve all fallback sanitization and existing download behavior.
+The parent coordinator authorized this integration repair. No other filename or download
+policy is changed. Clipboard/P14 source and its completed `66dc4af9f97c3f8898abee1c063921d08291dad9`
+handoff are preserved by normal merge before these edits.
+
+The filename repair additionally owns `apps/web/src/lib/downloadNames.test.ts` solely to
+reconcile its exact fixed-name/call-site audit with the documented `.gpr.json` name and
+the new request-file call. Existing fallback checks remain intact; the randomized property
+is preserved without being run as part of this bounded qualification.
+
+## Completed coordination handoff adoption — 2026-11-26 UTC
+
+Worker/branch: ChatGPT `/root/artifact_review`, `finish/request-file-completion-20261126`.
+The parent coordinator independently approved docs-only PR #686 at
+`487fb19b046966cd2f89ad0b83c17bcb66feea73` for this candidate. Owned path:
+`docs/GHOSTPAY_CONSOLIDATION_TRACKER.md`, only its normal-merge adoption and the correction
+of #673's hosted-check count from all 42 green to 39 successful checks and three intentional
+skips. Preserve all other donor content and ancestry. No product or integration gate changes.
+
+## Wallet-attempt fixture handoff adoption — 2026-11-26 UTC
+
+Worker/branch: ChatGPT `/root/artifact_review`, `finish/request-file-completion-20261126`.
+Base implementation: `7d7b25d4c4079f680c499736d399cdcf3bd13f73`. The parent coordinator
+accepted the newly explicit #686 handoff of test-only PR #595 at
+`534bb3808d0f37dd2e6c1f4aaca7c529d9b2432c`; its #545 parent is already integrated.
+Owned paths: `apps/web/src/components/WalletAttempts.status.test.tsx`, additive ownership
+and the donor `docs/handoffs/WALLET_ATTEMPTS_STATUS_FIXTURE_20261124.md` for normal-merge
+preservation. Port only the awaited real IndexedDB migration, spy restoration and two
+delayed-settlement-after-unmount cases into the current fixture; preserve current #675
+live-region/hash privacy assertions and retain exactly one cleanup. Acceptance: run the
+whole composed fixture, typed lint and typecheck; obtain independent composition review.
+This explicit handoff supersedes the older ownership note only for this bounded test slice.
+No production wallet, journal, status or transaction behavior is changed.
+
+# Recover PR #545 wallet status fixture qualification — 2026-11-24 UTC
+
+Worker: `/root/resume_payment_safety`, delegated by the missed-worker recovery coordinator.
+Branch: `codex/recover-wallet-attempt-status-fixture-20261124`.
+Exact parent: PR #545 `d1e167f1b5372f74506fc104220b9a03cb6a3e92`; #500 remains the journal owner.
+Owned paths: `apps/web/src/components/WalletAttempts.status.test.tsx`, this additive claim, and `docs/handoffs/WALLET_ATTEMPTS_STATUS_FIXTURE_20261124.md`.
+Scope: repair the test lifecycle that allowed an asynchronous journal migration rejection to update React after the jsdom environment was destroyed. Hosted CI run `45311266153`, job `138198190848` passed all 3,057 tests but failed on that unhandled rejection.
+Acceptance: deterministic migration completion and rejection coverage, explicit component cleanup, unchanged status assertions and production code, focused native Vitest and typed ESLint, source-pinned handoff. Preserve #545/#500/#528/#541 branches and integration ownership. No deployment, shared-branch write, new dependencies, real wallets or real funds.
+
+---
+
+## Request-file completion qualification — 2026-11-26 UTC
+
+Worker: ChatGPT `/root/artifact_review`; branch `finish/request-file-completion-20261126`.
+Completed source: `28c45149da4bc0b6f2fc6e82cfcd09b185dc4ff3`, tree
+`89a3c3604005633b74ddfea98b3e567543bd2ab8`; bounded source repair commit
+`7d7b25d4c4079f680c499736d399cdcf3bd13f73`. Clipboard/P14 `66dc4af9`, #650 `3851f02b`,
+#654 `a75ed0b1`, #686 `487fb19b` and #595 `534bb380` ancestry is retained normally.
+
+App-lock cancellation preserves the same QR textarea/draft, fixed request downloads keep
+the documented value-free name, and real-scrypt acceptance has a bounded 120-second wait
+inside a 180-second case. The original 180-second interop donor remains exact. The #595
+fixture preserves all six status/privacy cases, adds its two delayed migration cases and
+has one cleanup. #686's sole donor correction records 39 successful checks and three skips.
+
+Fresh evidence: 12 new regressions failed before repair and passed afterward; 241 focused
+web + 85 request-file codec/interop + 26 composition tests passed (352 distinct selected
+cases). One existing filename fuzz property was deliberately unrun. Library builds,
+web/invoice-schema typecheck/lint, composed fixture typed lint, catalog validation
+(0 errors, 853 fallback warnings), full build and lean build/postbuild scan passed.
+The full browser command reached the server, but all 13 cases failed before assertions
+because the installed Chromium launcher refers to a missing executable. Lean collected
+the same 13 cases without an execution retry. No browser pass is asserted. Secret scan
+passed. Independent source review approved both repair and composed pins; hosted combined
+CI and actual full/lean browser acceptance remain mandatory before parent integration.
+
+Handoff: `docs/handoffs/REQUEST_FILE_COMPLETION_20261126.md`. No remote mutation,
+activation of an excluded product, dependency/workflow change or live transaction was performed by this worker.
+
+## Core idle suspension and sole-signer recovery continuation — 2026-11-26 UTC
+
+- Worker: ChatGPT `/root/branch_triage`, delegated by the unfinished-branch coordinator.
+  Isolated branch `finish/idle-recovery-core-20261126`; canonical F03 base
+  `39cece11afac78212d9f7331aeb1ab1a5fe8d427` (tree
+  `529af494cdd8713b2dd0478f3f528260291bd830`).
+- Authorized core donors: #365 `45ece45defd2a26cfb7f471ea4654ba4d1d2266e`,
+  #544 `4b077d2b13f956cfcf9bce1726f929cca40c7394`, and #577
+  `2363943571de84bfd5da0b3f167699f34eb53ce7`. Preserve their original refs.
+  Port only independently required session suspension and encrypted recovery; do not
+  merge mixed #372 history, restore excluded products, or call a mixed branch completed.
+- Owned paths: `apps/web/src/lib/session.ts`, `apps/web/src/lib/keyVault.ts`,
+  `apps/web/src/AppShell.tsx` idle clock/suspension routing and navigation hunks,
+  `apps/web/src/views/SellerKeys.tsx` suspension visibility hunks, focused session/vault,
+  AppShell/App and SellerKeys regression tests, additive idle/recovery catalog keys in
+  `apps/web/locales/{en,ar,es,ja}.json` and `apps/web/src/i18n/securityKeys{,.test}.ts`,
+  directly affected idle-policy user documentation, this record and a source-pinned handoff.
+- Shared-path agreement: `/root/artifact_review` owns account/privacy presentation
+  revocation and only AppShell's boundary import/provider mounting. It will not change
+  this worker's session/vault APIs, idle effect or suspended routing. Final composition
+  receives independent `/root/help_review` review before root publication.
+- Acceptance: revoke active key authority synchronously at expiry; retain a sole signer
+  or unconfirmed backup in boxed memory for encrypted save/export/verification only;
+  resume ordinary authority only through normal import/unlock; keep stale async results
+  invalid, clock and replacement generations isolated, and current beforeunload protection.
+  Preserve `verifyCredentialForCurrentSession`, raw export credential checks, full vault
+  identity checks, current backup operation ownership, wallet disclosure, clipboard,
+  payment, retention and privacy guards. Retain existing regression coverage and the
+  earlier credential-specific idle cases as well as newer recovery tests.
+- Qualification: bounded ordinary synthetic lifecycle and regression cases, affected
+  library builds, web typecheck/lint and catalog checks. No fuzz/mutation/exploitation
+  campaign, deployed target, real funds, dependency/workflow/contract change or remote
+  publication. Parent owns fresh hosted gates, integration lock and remote merge.
+
+## Core account and vault presentation revocation continuation — 2026-11-26 UTC
+
+- Worker: ChatGPT `/root/artifact_review`, delegated by the unfinished-branch coordinator.
+  Isolated branch `finish/privacy-revocation-core-20261126`; canonical F03 base
+  `39cece11afac78212d9f7331aeb1ab1a5fe8d427`, with the independently owned idle/recovery
+  checkpoint `9816c7c030bd35ec35ec94ff43382ef324fac800` composed before edits.
+- Source donors: #571 `63f40efac175e5ee49563326dbef930aafb14235`, #612
+  `e580fcac85e1e7fc2a42a4c7ea7d5a581418aab8`, #645
+  `3b7351c7f289dc8d4f928a9cefd408d9fcfbb8d7`, #652
+  `724afdcf557178d8b78d841b681f50e99d41935f`, and #655
+  `1dcd5a25130b9db6afc4d224c619cd4dbcf0307c`. Mixed #372
+  `055d33e042c63edf1d5bbbdd7833d3c1ef93733d` is a source reference only; preserve all
+  donor refs and do not merge excluded-product or unreviewed dependency history.
+- Owned implementation: `apps/web/src/components/SessionPresentationBoundary.tsx`,
+  `apps/web/src/lib/useWalletPrivacy.ts`, wallet lifecycle and returned-outcome retention
+  in `lib/wallet.ts` and `lib/duplicateAttemptJournal.ts`, account-scoped
+  `components/WalletAttempts.tsx`, vault access notifications in `lib/tags.ts`, and
+  presentation cleanup in `views/{Pay,CreateInvoice,Scan,Sweep}.tsx`,
+  `components/ReconciliationLedger.tsx`, and `features/registry/RegistryView.tsx`.
+  `features/policy/PolicyPay.tsx` is limited to passing the existing connected wallet to
+  the shared history component; no policy feature behavior or activation is in scope.
+  AppShell ownership is only the boundary import/provider mount; session/keyVault APIs,
+  idle handlers and suspended routing remain `/root/branch_triage`'s work.
+- Supporting scope: focused ordinary regression fixtures adjacent to those paths,
+  additive localized revocation/history text in `apps/web/locales/{en,ar,es,ja}.json`
+  with security classification, this additive ownership log, and source-pinned
+  `docs/handoffs/ACCOUNT_PRIVACY_CORE_COMPLETION_20261126.md`.
+- Acceptance: revoke old account/vault/session presentation and async authority before
+  stale results repaint; preserve D1 QR input, existing disclosure and cryptographic
+  checks, #635 payment outcomes, #683 Sweep controls, clipboard and retention behavior.
+  Keep returned hashes recoverable only to the matching connected account/chain and
+  duplicate-blocking until actual durable journal completion. Preserve the current
+  Web Lock/IndexedDB/mirror journal, nonce/replacement union and unknown blockers.
+  Keep encrypted history and durable bytes intact. Adapt donor assertions to current
+  interfaces with all substantive no-send, concealment and recovery checks retained.
+- Dependency closure, workflows, contracts and product activation stay unchanged;
+  in particular no `@ghostpay/ux-core` dependency or reachability allowlist extension.
+  Qualify with bounded synthetic regressions, affected builds, typecheck, lint and
+  retention/release checks. No fuzz/mutation/exploitation campaigns or live transactions.
+  This worker performs no remote mutation; parent owns independent final review, fresh
+  hosted CI, integration lock and publication.
+
+### Idle recovery acceptance and tag-vault boundary addendum — 2026-11-26 UTC
+
+The same worker owns `apps/web/e2e/idle-session.spec.ts` and the sole-signer idle
+case in `apps/web/e2e/pages-devnet.spec.ts`, preserving ordinary deterministic
+browser acceptance from the pinned donors without merging their older infrastructure.
+Collection/typecheck is local evidence only; browser execution remains a parent gate.
+The continuation also owns `apps/web/src/lib/tags.ts` and a focused
+`apps/web/src/lib/tags.idleSession.test.ts`: the supplied viewing-key buffer must be
+wiped even if the new synchronous expiry check rejects before a storage read, and
+tag unlock must use empty-session-capable active authority rather than a recovery-only
+revision guard. Preserve existing tag formats, stores, retention and tests.
+
+### Idle recovery local handoff — 2026-11-26 UTC
+
+Scoped source `14aa1742a7c4f60fbbb851b55581e532e8961e57`, tree
+`0ad292f2b8eeda5b7d2ca3c3df7a343d843742de`, passed 241 selected ordinary unit
+cases, a focused rerun of the restored signer-only banner assertions, web TypeScript,
+catalog validation (0 errors; 853 draft/fallback warnings) and secret/whitespace
+checks. Initial typed lint required the correction recorded immediately below. Fourteen browser cases were collected only. `/root/help_review`
+approved this exact implementation/tree. Full/lean browser execution, devnet acceptance,
+combined privacy-interface review, fresh hosted checks and integration remain with root.
+See `docs/handoffs/IDLE_RECOVERY_CORE_20261126.md`. Original mixed donor refs remain
+preserved; no whole-backlog or excluded-feature completion is asserted.
+
+Final qualification follow-on: `2936c8e3f91c99b4d86c29f5071f4d0566c938aa`, tree
+`90ca16eb10eb520dfdaafde6d3648b4bc789090c`. Strict lint exposed two unsafe-return
+errors in the donor test's untyped signer spy; the one-line `vi.fn<() => void>()`
+correction then passed the exact sole-signer case, web TypeScript and typed ESLint
+over all changed TS/TSX files with completed zero-exit processes. Runtime source
+remains identical to `0e301a14`; `/root/help_review` extended approval to this exact
+final source/tree after checking that no assertions or production code changed.
+
+
+## Coordinator request-file hosted browser qualification — 2026-11-25 (8812)
+
+- Worker: /root coordinator; branch: fix/request-file-browser-qualification-20261125-8812.
+- Base: published request-file candidate 39cece11afac78212d9f7331aeb1ab1a5fe8d427 (PR #688).
+- Owns: apps/web/e2e/app.spec.ts, apps/web/e2e/devices-mobile-workflows.spec.ts,
+  apps/web/e2e/payment-request-file-attempt.spec.ts, this additive record and
+  docs/handoffs/REQUEST_FILE_BROWSER_QUALIFICATION_20261125.md.
+- Observed gate: hosted lean job 139628238899 failed four cases on the retired QR
+  disclosure label and one case because the request-file wallet fixture had not
+  adopted the current real wallet-disclosure interaction. Full profile is also red.
+- Acceptance: use the current request-file/QR section label, drive the real wallet
+  disclosure controls in both mock-wallet tabs, preserve every existing privacy,
+  camera-denial, invoice-review and duplicate-payment assertion, and require fresh
+  full/lean hosted browser success. Record actual local lint/typecheck/collection.
+- Scope: browser fixtures only; no runtime, policy, dependency, timeout, workflow,
+  deployment, excluded-product activation or donor-ref change. Existing idle and
+  privacy continuation owners keep their separately claimed runtime paths.
+
+### Request-file hosted browser correction result — 8812
+
+At local source 5fa157f509ca2e5bda198bf4b13e427273987bbd, the three claimed browser
+fixtures use the current QR/request summary and the existing real wallet-disclosure
+interaction. Original privacy and duplicate-payment assertions and time limits remain.
+Typed lint and full web typecheck passed; Playwright collected 20 cases without browser
+execution. Both initial hosted profiles had the same five fixture failures, documented
+in docs/handoffs/REQUEST_FILE_BROWSER_QUALIFICATION_20261125.md. Independent source
+review and fresh hosted combined/full/lean qualification remain the promotion gates.
+
+
+### Core presentation concealment regression delegation — 2026-11-26 UTC
+
+- Worker: ChatGPT `/root/artifact_review/concealment_tests`, delegated by
+  `/root/artifact_review`; branch `finish/privacy-concealment-tests-20261126`.
+  Source base `6cea65ce4aa7db69ace0733eceef1b3b8b6df28c`, the composed privacy
+  continuation, with existing owned runtime changes preserved.
+- Own only new focused fixtures: `apps/web/src/lib/tags.revocation.test.ts`,
+  `apps/web/src/views/Scan.tags.revocation.test.tsx`,
+  `apps/web/src/components/ReconciliationLedger.revocation.test.tsx`,
+  `apps/web/src/views/CreateInvoice.revocation.test.tsx`, and
+  `apps/web/src/views/Sweep.revocation.test.tsx`, plus this additive record.
+- Acceptance: access/session/app-lock changes conceal decrypted history, tags and
+  drafts; obsolete asynchronous results cannot repaint a later access interval;
+  encrypted durable bytes and already-recorded sweep outcomes remain intact, with
+  no additional transaction or RPC action caused by revocation.
+- Ordinary deterministic synthetic regressions only. No production changes,
+  dependency/workflow change, experimental activation, fuzz/mutation campaign,
+  remote mutation or broad mixed-donor merge. Parent owns implementation review,
+  combined qualification and integration.
+
+### Core presentation concealment regression result — 2026-11-26 UTC
+
+At test source `14ca56a7d548c151b39a66524827d67fed9f600b` / tree
+`23c1c5970390fffdefe2833b66463eb7d0ab67ea`, five new fixtures add 21 ordinary
+synthetic cases without changing production source or existing assertions:
+
+- TagVault (3): access notifications occur after key install/erase, observer errors
+  do not interrupt lock, obsolete unlocks stay revoked, and encrypted bytes survive.
+- ReconciliationLedger (3): manual/idle lock clears decrypted rows, backup drafts
+  and errors; a late vault-open result is locked; encrypted and legacy records remain.
+- CreateInvoice (5): manual/idle lock and session replacement discard draft fields
+  and passphrases; late construction success/failure does not restore the old invoice.
+- Scan (4): locked tags and drafts disappear; old find/list/save completions cannot
+  overwrite a later access interval; saved encrypted tag records remain recoverable.
+- Sweep (6): presentation revocation scrubs the detached credential field, clears
+  selection and destination, cancels a pending balance read, and preserves submitted
+  or uncertain handoff outcomes. Explicit reselection, balance read and destination
+  entry still leave signing blocked by the retained outcome; no second send occurs.
+
+Qualification completed with zero exits on that source: the five fixtures together
+passed 21/21 with coverage disabled, full web TypeScript passed, and typed ESLint
+over those fixtures passed. `git diff --check` passed. Dependencies were installed
+locally with `npm ci --ignore-scripts --no-audit --no-fund`; unchanged package builds
+were copied from the parent worktree based on the same package source. The initial
+five test failures were exact-label selector mistakes, corrected without runtime or
+acceptance changes. No production gap was found within this bounded test scope.
+Browser execution, full-suite/coverage qualification, independent implementation
+review and hosted checks remain with the parent/coordinator. No remote changes or
+additional donor merges were performed by this delegated worker.
+
+
+## Shared policy journal lock completion — 2026-11-25 Pacific (8812)
+
+Worker: root `chatgpt-8812-branch-completion`. Branch `finish/policy-journal-lock-20261125-8812`; base privacy checkpoint `e8857e0292dd06bed85a17ba49d9f6701979e83c`, pending its separate final source review. Current main is `84b80260b9c16b928e440dd81750d9bfb6cdb2b4`; canonical idle prerequisite is `4af78c8cd3eafe12b20170ccfd3a0313bf0c9fc5` with shared utility #690 ancestry.
+
+Owner seam expressly agreed with `/root/artifact_review`: this task owns only `WalletAttemptOptions.beforeAttemptStart` and its synchronous invocation immediately before `beginAttempt` inside the authoritative journal transaction in `apps/web/src/lib/wallet.ts`. Retained-hash completion, lifecycle and disclosure changes remain with the privacy worker. Also own `apps/web/src/features/policy/withdrawalJournal.ts` and its existing test file, an additive handoff, original donor handoff adoption and directly affected JRNL-L1 status documentation. No other wallet, journal, payment or private-presentation source changes.
+
+Donor: #528 `ff274a08de2a84bcbdf0e373fb607666543554a2`. Its unique current-history delta is limited to these three source/test files and two documentation files. The source snapshot is older than current disclosure/receipt/late-hash controls: retain those newer controls and invoke the hook from captured `attemptOptions`, never substitute the historical wallet file. Prepare and recheck outside the global journal lock, use the existing bounded browser lock manager, and run the synchronous duplicate-policy guard inside the durable begin transaction.
+
+Acceptance: preserve exact current disclosure, transaction snapshot, asynchronous authority, late-hash durability, post-send ownership and receipt-correlation behavior; refuse duplicates and stale sessions before provider invocation; prove another independent send progresses while a policy prompt remains open and bounded lock refusal makes no provider call. Preserve original refs, assertions and all other claims. Use bounded synthetic ordinary regressions, affected typecheck/lint/build and actual full/lean browser qualification; no mutation/fuzz campaign, new dependency, contract change, activation, release or real funds. Final approved privacy and canonical idle/utility inputs must be adopted normally before publication. Independent review, fresh exact-composition hosted CI and cooperative integration lock remain mandatory.
+
+## PR #500 policy wallet lock release — 2026-11-23
+
+- Worker: `/root` (coordinator and implementation owner); isolated from the PR branch.
+- Branch: `codex/ghostpay-policy-lock-release-20261123`; base: PR #500 exact head `d3bbc9aa555fa9f8eaea31ddc8c6d6e5e7a232ea`.
+- Owned paths: `apps/web/src/lib/wallet.ts`, `apps/web/src/features/policy/withdrawalJournal.ts`, its focused test, this claim, and `docs/handoffs/POLICY_WALLET_LOCK_RELEASE_20261123.md`.
+- Finding: `sendPolicyAction` awaited `prepare()` and then the full wallet send under the global attempt journal lock. The full wallet send also performs asynchronous account/chain rechecks before provider invocation, so holding the non-reentrant lock through it blocked unrelated journal work during wallet prompts.
+- Planned correction: perform the existing fast duplicate check before prepare; prepare and wallet rechecks outside the global lock; repeat the policy duplicate guard synchronously inside `sendViaWallet`'s journal-locked start callback immediately before durable attempt creation/provider invocation. Keep the attempt write and provider invocation atomic under the lock; release it while the wallet request is pending; hash persistence still reacquires the journal lock.
+- Acceptance: focused policy and durable wallet journal tests passed (20/20); web typecheck, production build/postbuild scan, scoped ESLint, and diff check passed. The regression proves a distinct wallet send completes through the same lock manager while the policy prompt remains unresolved; existing same-action coverage still proves one provider invocation. Independent review found no blocker and recommends real two-page Web Locks integration coverage. Hosted qualification remains outstanding. No deploy, main merge, or mutation of PR #500. See `docs/handoffs/POLICY_WALLET_LOCK_RELEASE_20261123.md`.
+
+## 2026-11-26 UTC — chatgpt-8812 policy browser continuation (#541)
+
+- Owner: chatgpt-8812-branch-completion. Additive continuation of the completed #541 handoff alongside #528; original refs preserved.
+- Scope: apps/web/e2e/flows.spec.ts, apps/web/e2e/policy-action.fixture.ts, and the policy completion handoff. Preserve every current invoice/disclosure/stale-mirror case and helper; retain the two-tab policy regression using the current production journal.
+- Gates: independent current-composition review, bounded ordinary local checks and fresh hosted full/lean browser qualification before integration. No production fixture exposure, dependency or workflow changes.
+
+## Policy-prompt browser verification
+
+- Worker: Codex, branch `verify/policy-prompt-two-tabs-20261124`, stacked on #528 at `ff274a08de2a84bcbdf0e373fb607666543554a2`. Current #500 is `ad67862f63590fe38410d21b88ebf0e05329da47`. #528 branched at `a23a9f994709e021c479adb0bcc10afcd79fea4b`.
+- Owns the new case in `apps/web/e2e/flows.spec.ts` and its test-only policy fixture. Reuse the injected wallet, invoice checkout and two same-origin pages. While the first policy prompt is pending, the other page must send an unrelated invoice and refuse a duplicate of the policy action. The existing owners retain the journal and integration branches.
+
+## Coordinator idle invoice-expiry browser qualification — 2026-11-26
+
+- Worker: `/root/branch_triage`; branch: `fix/idle-expiry-fixture-20261126`.
+- Base: canonical idle candidate `2a70c04124cba1d8c2d5145ef5a4ba4bcb6c2911`
+  (PR #689); preserve original local `6e7147d1` and all donor refs.
+- Owns: `apps/web/e2e/core-journey.spec.ts`, `apps/web/e2e/pages-devnet.spec.ts`,
+  this additive claim and `docs/handoffs/IDLE_EXPIRY_BROWSER_QUALIFICATION_20261126.md`.
+- Observed gate: the Pages invoice-expiry case and the full/lean core invoice-expiry
+  case advance the browser wall clock beyond the default 15-minute idle deadline.
+  The newly synchronous idle guard revokes the prepared flow before its Send handler
+  can display the separate invoice-expiry refusal. Hosted idle cases otherwise passed.
+- Acceptance: isolate those invoice-expiry fixtures with the supported 240-minute idle
+  setting through the real Settings UI; retain each original clock jump, expiry/refusal
+  assertion, no-wallet-send/journal/submission assertion, on-chain refusal check and
+  timeout. Preserve all idle cases and production guards. Avoid per-load RPC fixture
+  initialization resetting the selected setting before the relevant payment flow.
+- Qualification: exact changed-file typed lint, web typecheck, bounded browser-case
+  collection and source preservation checks locally; execution requires fresh hosted
+  full/lean/Pages gates. No local browser, fuzz/mutation/reproduction campaign, dependency,
+  workflow, runtime or contract change. Root owns independent review and publication.
+
+Root additionally authorizes normal adoption of the independently reviewed shared
+utility candidate #690, `62d8ff681b3ce3916d7aa4639c73437856ef8e48`, into this
+continuation. Reconcile only the additive ownership record, retain both histories,
+all seven exact utility source/test blobs and unchanged idle runtime, and record the
+combined source pin before renewed hosted qualification. No utility source changes.
+
+
+## Shared payment utility completion — 2026-11-25 Pacific (8812)
+
+Worker: `chatgpt-8812-branch-completion` (root). Dedicated branch: `finish/shared-payment-utilities-20261125-8812`. Exact base: canonical request-file candidate `521a917da4dabe02d5e0075e750c7b4ec10e7d5f`; current main observed `edcca81906c304499c436083dec3b598680de188`.
+
+Owned scope: ordinary payment-history CSV text in `packages/ux-export/src/text.ts` and its new leading-BOM regression; local payment-handle diagnostics in `packages/ux-links/src/handle.ts` and its new confusable-case regression; payment receipt evidence snapshot and bounded regression in `packages/ux-receipts/src/verify.ts` and `verify.accessor-boundary.test.ts`; the existing exact-amount boundary regression in `packages/chain-adapters/src/quote.test.ts`; additive source-pinned handoff and donor documentation reconciliation. Donors: #628 `0fe0f06f1f7cd1dde2c4dc849702f0ab4cd509cd`, #634 `898106124f7fc2ae90916a8d62348d0d4dd5e120`, #663 `d05108873af1ab79edee9c22fe01b0a22cf3a213`.
+
+These are independently useful shared payment text, identity-warning and selective-disclosure utilities. This task does not change tip/donation, storefront, dashboard analytics, GhostID profiles, or any stopped-product path. Existing packages remain unmounted; no new dependency, product activation, workflow, protocol, contract or release change. Preserve every current assertion, all source refs, all other ownership claims and the current dependency-closure gate.
+
+Ownership reads: all three exact PR heads remain draft with completed original-worker handoffs; current comments and reviews contain no live edit claim or separate human gate. The current session idle/privacy workers own unrelated app/session paths. Acceptance: independently review the exact composition, execute the bounded existing regression and compatibility suites and affected typecheck/lint/build, confirm no app/package manifest or excluded-product change, then fresh actual-composition hosted CI and legitimate cooperative lock before ordinary integration. Original generated/property campaigns are preserved, not run locally.
+
+---
+
+# GP-BUG — CSV leading BOM data preservation (2026-11-24 UTC)
+
+Worker: sequential BUG-ONLY repair coordinator. Branch `automation/20261124T1821Z/bug/ux-export-leading-bom`; exact main `c8e131c1402a96b5c9d5cd8dc5ae4f0c02188063`. Owned paths: `packages/ux-export/src/text.ts`, new `packages/ux-export/src/text.leading-bom.test.ts`, this additive branch-local claim and `docs/handoffs/UX_EXPORT_LEADING_BOM_20261124.md`. All 240 open PR changed-file lists inspected; no `packages/ux-export/src/text.*` overlap. #616/#617 own encoder paths and #220 owns reconcile.ts; do not touch those paths or branches. Generation 20 lease released at `4fe0656517a03cb7a39d4e248187c76ffaa3238a`, not acquired. Source-matched parser/quoteField probes show initial U+FEFF is dropped from valid custom header when optional file BOM is disabled. Acceptance: preserve leading U+FEFF by quoting the field; keep ordinary, embedded BOM, delimiter/quote handling and explicit file BOM behavior; failing regression before fix, exact-head hosted CI and independent review before integration. No deployment, feature changes or fund/contract interactions.
+
+---
+
+# GP-BUG — uppercase confusable local handle diagnostic (2026-11-25 UTC)
+
+Worker: sequential BUG-ONLY coordinator, isolated branch `automation/20261125T0120Z/bug/ux-links-handle-confusable-case`; base main `c8e131c1402a96b5c9d5cd8dc5ae4f0c02188063`. Owned paths: `packages/ux-links/src/handle.ts`, new `packages/ux-links/src/handle.confusable-case.test.ts`, append-only ownership entry here, and new `docs/handoffs/UX_LINKS_HANDLE_CONFUSABLE_CASE_20261125.md`.
+
+Evidence: baseline source Git blob `c325f1ee544da5f9f75ac7bc400b961deee63033`, recomputed from exact fetched UTF-8 bytes. Capital Cyrillic A and Greek Omicron/Rho are rejected with NON_ASCII instead of the documented CONFUSABLE_NON_ASCII diagnostic, while lower-case counterparts receive the specific reason. All remain rejected; no spoof acceptance, payment impact, or direct Pages reachability asserted. Acceptance: regression first, minimum case-aware lookup in the existing confusable map, preserve ASCII acceptance, reserved checks and ordinary Unicode rejection. Existing handle.test.ts belongs to #224/#238/#262/#264/#278/#372 and is untouched. All 246 discovered open PR changed-file lists checked; no owner of the production or new regression path; active registry checked. Recheck before integration. Integration lease generation 20 released, not acquired. Local checkout DNS blocked; exact source harness only, native CI and separate independent review required. No protocol, feature, dependency, fund or deployment changes.
+
+
+# FC-04 hardening regression tests and receipt follow-ups (2026-11-25)
+
+- Worker: fc02 (Claude Code), branch `claude/fc04-hardening-tests-20261125`, base `origin/main` `595a184b381980a440165832f51a83e8dfd3e8a8`. Owned paths: `packages/chain-adapters/src/quote.test.ts`, `packages/ux-receipts/src/verify.ts`, `packages/ux-receipts/src/verify.accessor-boundary.test.ts`, `docs/consolidation/feature-completion-20261125/FC-04-hardening-tests.md`, this entry.
+- Acceptance: recover the missing #271 quote decimals regression test; close RCPT-L1 and RCPT-L2 test-first; keep coverage thresholds; local only until the coordinator approves a push.
+
+### Idle invoice-expiry fixture qualification result — 2026-11-26
+
+Combined source `18bfb7f937013af77736e5c80a8310d9114b5ffd`, tree
+`40923721a273d5d390749e6f240ab7a8b300cb06`, retains both ownership histories,
+all seven exact utility donor blobs, all idle runtime and every original expiry,
+no-send, clock and timeout assertion. Web TypeScript, both changed-file typed lint,
+15 core/idle plus one Pages case collection, whitespace and committed-secret scan
+all completed successfully. No browser execution is claimed locally. See
+`docs/handoffs/IDLE_EXPIRY_BROWSER_QUALIFICATION_20261126.md` for the original hosted
+failure evidence, real Settings isolation and remaining independent/hosted gates.
+
+### Returned-outcome fixture compatibility addendum — 2026-11-26 UTC
+
+Root explicitly delegates `apps/web/src/lib/walletJournal.adversarial.test.ts` to
+`/root/artifact_review` on the existing privacy branch, base `28f7b3c0b46f5fa360389a1986f51304302901d2`.
+Own only the ordinary default-browser post-send persistence cases and bounded-return
+fixture isolation. Preserve actual IndexedDB/mirror unknown-state assertions, every
+no-send/duplicate-blocking assertion and all seeded scheduling cases unchanged.
+Drain retained fixture outcomes through actual successful persistence after restoring
+the local synthetic fault; do not reset or weaken production retention. Run named
+ordinary affected cases only, with no new seeded/fuzz/mutation campaign. Root owns the
+separate policy-lock continuation and will adopt this reviewed compatibility patch.
+
+## Account/vault presentation revocation local result — 2026-11-26 UTC
+
+Worker `/root/artifact_review`, branch `finish/privacy-revocation-core-20261126`.
+Runtime `28f7b3c0b46f5fa360389a1986f51304302901d2`, tree
+`f37b883abaa3e447555ccef664accd4d117ef2f8`, retains canonical idle/utility candidate `4af78c8c` and the
+independent 21-case concealment delegation by normal merges. Only additive claims
+conflicted. `/root/help_review` approved exact source, assertions and composition.
+
+Final ordinary qualification passed 1,011/1,011 cases in 61 fixtures, changed-file
+strict lint, dependency builds, full/lean web TypeScript/build/artifact scans, four
+unchanged reachability checks and catalogs (0 errors; 874 fallback warnings). Root
+then identified fourteen journal fixture failures in its policy integration run;
+fixture-only `994be97cfb8fc28237b0f99648ca818758129498` preserves raw durable unknown
+state, distinguishes the returned overlay and finishes actual persistence between
+fixtures. Root independently approved that exact repair; 14/14 named ordinary cases,
+typed lint and final full web TypeScript passed. Its remaining 128 cases were not run.
+
+See `docs/handoffs/ACCOUNT_PRIVACY_CORE_COMPLETION_20261126.md` for source pins,
+initial failures, corrections and remaining gates. Global/manual masking and older
+selected-seller foundations are not included. No dependency/workflow/contract/chain
+expansion, excluded-product activation, live transaction or remote mutation occurred.
+Root owns the reviewed #689 fixture follow-on, fresh combined hosted/coverage/browser
+gates, final evidence review, cooperative lock and integration. #528/#604 stay separate.
+
+## Pages expiry clock-origin fixture correction — 2026-11-26
+
+- Worker: `/root/help_review`; branch: `fix/pages-expiry-clock-origin-20261126`.
+- Base: canonical PR #689 head `4af78c8cd3eafe12b20170ccfd3a0313bf0c9fc5`.
+  Root explicitly handed off this remaining hosted Pages failure; the prior idle
+  fixture worker is assisting read-only and the privacy worker owns separate paths.
+- Owns: `apps/web/e2e/pages-devnet.spec.ts`, this additive claim/results entry and
+  `docs/handoffs/PAGES_EXPIRY_CLOCK_QUALIFICATION_20261126.md`.
+- Evidence: Pages run `45741328280`, job `139646779828`, tested merge
+  `11fd6dcb3fa6f041d7eccccdcc1a153f4b58fc03` (this head into main `84b80260`).
+  Sixteen cases passed; expiry stopped at the Send click after the clock jump,
+  with pointer interception followed by a detached button. The final expiry
+  assertion was not reached. Both mocked browser profiles now pass the expiry
+  case and all fourteen idle cases (full 182 passed / 2 skipped; lean 170 / 4).
+- Acceptance: diagnose from actual hosted logs and exact source; correct only the
+  expiry fixture's clock setup, preserve every current assertion, clock jump,
+  timeout, wallet disclosure and idle case, and add a clock-origin assertion if
+  needed to distinguish wall-clock expiry from a fixture-created monotonic rollback.
+  No runtime, dependency, workflow, manifest, contract or excluded-product change.
+- Qualification: bounded local clock diagnostics, exact-file typed lint, web
+  typecheck, browser-case collection, source preservation and secret/whitespace
+  checks. The local browser is unavailable; do not reinstall or probe it. Actual
+  corrected-source browser qualification requires fresh hosted CI. Root owns
+  independent review and publication; this worker will not publish or merge.
+
+### Pages clock-origin fixture result — 2026-11-26
+
+Reviewed source `cb2e5c5ce81b895817ca8da3b1590f2bf04f46a1` and normal current-main
+composition `97f026a7fe92062e97e86ab5a8ae633377cf0b64` share tree
+`ef5f6462918ca57f50d5b6af4fc492d107565f91`. Only four Pages fixture lines were
+added; every original source line and all other fixtures are retained. Web
+TypeScript, exact-file typed lint, collection of 17 Pages and 14 idle cases,
+preservation, secret and whitespace checks completed with zero exits. A bounded
+actual-Playwright clock diagnostic confirmed the monotonic-origin mechanism; it
+did not execute the browser. Root independently approved the source. See
+`docs/handoffs/PAGES_EXPIRY_CLOCK_QUALIFICATION_20261126.md`. Final evidence review
+and fresh corrected-source hosted CI remain required.
+
+### Account privacy final dependency composition — 2026-11-26 UTC
+
+Normal merge `f451c6206f2e0434ec8386b6ca1602a3c82ed969`, tree
+`1f88c12e9247d692ec9d9724892937b1ad0c72b3`, adopts canonical corrected idle #689
+`0ae8a9d1812c28acdc894b3a3ac12b82ef38aaff`. All current ownership text and the 38
+incoming lines are preserved, and both incoming non-log blobs are exact. Approved
+privacy runtime remains unchanged from 28f; only the reviewed four-line Pages fixture
+and its evidence are added. Fresh combined hosted gates remain the coordinator's work.
+
+## Policy journal completion qualification — 2026-11-26 UTC
+
+- Worker: chatgpt-8812-branch-completion, branch `finish/policy-journal-lock-20261125-8812`.
+- Independently approved runtime/default-manager repair: `3c9835afe838a710101ce66eb23a7e492530d328`. Final source composition `f79117395fe04098d1aebd09a36fdacefb955212`, tree `2c3956b95d4bae5fbe0726a2803a7c359737910b`, normally adopts canonical privacy `f8145c1c` and corrected idle `0ae8a9d1`.
+- #528 and #541 whole legitimate donor ancestry retained; current disclosure, frozen arguments, authoritative transaction journal and retained-hash behavior preserved. All current browser suite lines retained.
+- Initial broad check: 314 passes, 14 fixture failures; reviewed privacy compatibility repair994be97 adopted. Final selected policy/journal follow-up: 26 passes, 128 unrelated cases unselected. Default-manager regression failed before correction and passed afterward.
+- Final full web typecheck, changed-file typed lint, full/lean production builds and 20/18-file postbuild scans passed. Unchanged reachability gate4/4; two browser cases collected only. Secret and whitespace checks passed.
+- Source and composition independently approved. Final evidence handoff: `docs/handoffs/POLICY_JOURNAL_COMPLETION_20261125_8812.md`; narrow final evidence review and fresh hosted full/lean/Pages qualification remain required before cooperative-lock integration. No release, deployment or live transaction.
+
+
+## Policy dependency qualification follow-up — 2026-11-26
+
+Worker `/root`, branch `finish/policy-journal-lock-20261125-8812`, canonical base
+`c6f15cfeddaa508c9df646d336ae1b071b3f5b69`. Own additive ledger/handoff updates
+and normal adoption of corrected canonical privacy #691
+`6b4bbe17b436344b05d2942ccb0633de43e43fa0`. Preserve every approved policy runtime
+and unit-test blob and the complete appended #541 browser case while adopting
+all six reviewed privacy fixtures. Require independent exact-composition review
+and fresh hosted gates before cooperative-lock integration. No new runtime,
+dependency, contract, workflow, timeout or gate change.
+
+
+## Account privacy / idle combined qualification — coordinator, 2026-11-26
+
+- Worker: `/root`, session `8812`; branch `fix/account-privacy-qualification-20261126-8812`.
+- Base: canonical #691 `f8145c1cb8d806f1d8b134c159eb00f595e6769a`, which already contains #689 `0ae8a9d1` and main `1bea3df3`.
+- Owned paths: additive coordinator ledger and `docs/handoffs/ACCOUNT_PRIVACY_BROWSER_QUALIFICATION_20261126.md`; compose only independently reviewed TagArchive and owner-history browser fixture commits on their existing owners' source pins.
+- Acceptance: preserve the recovery-only idle model, owner/chain history concealment, real wallet disclosure, original duplicate/no-extra-send/recovery assertions and the Pages monotonic clock correction. No runtime, dependency, workflow, timeout or release gate change is authorized by this composition claim.
+- Qualification: review exact combined blobs and donor ancestry, use the workers' bounded test/lint/type results, then publish a nonforce #691 follow-up and require fresh actual-composition hosted checks. #689 is integrated only through a green combined #691, never claimed independently green. Root owns publication and cooperative-lock integration; original mixed source refs remain unchanged.
+
+## Tag archive idle suspension fixture correction — 2026-11-26 (8812)
+
+- Worker: `/root/branch_triage`; isolated branch `fix/tag-archive-idle-fixture-20261126`.
+- Base: canonical privacy #691 `f8145c1cb8d806f1d8b134c159eb00f595e6769a`.
+- Root handed off hosted #689 web job `139653073679`: C-R11 expects the tag archive
+  form after idle, while the current session is correctly suspended for backup-only
+  recovery. Own only `apps/web/src/components/TagArchive.test.tsx`, this additive
+  claim/result and `docs/handoffs/TAG_ARCHIVE_IDLE_FIXTURE_20261126.md`.
+- Preserve every existing passphrase value/attribute assertion, sole-copy retention,
+  backup-only restrictions and current active-session controls. Add explicit normal
+  restoration before assertions that require the active archive form; no runtime,
+  dependency, workflow, contract, timeout or security-assertion weakening.
+- Qualification: exact hosted-log/source inspection, independent locked install,
+  bounded ordinary fixture plus web typecheck/typed lint. No browser, fuzz, mutation
+  or exploitation campaign. Root independently reviews and integrates the pin with
+  its separate #691 browser-fixture correction; no publication by this worker.
+
+TagArchive local result: fixture source `d012ac99f2b6e94ca6ff1a3ec46ac4b5c30fb497`
+retains every original assertion and all other cases, with no runtime changes.
+The whole ordinary fixture passed 9/9; exact-file typed lint and full web TypeScript
+both exited 0. The existing one-minute idle and 61-second advance are unchanged.
+Root independently approved the exact fixture source with no finding. See
+`docs/handoffs/TAG_ARCHIVE_IDLE_FIXTURE_20261126.md`. Root owns combined #691
+qualification and integration; no remote mutation occurred here.
+
+## Account-scoped history browser fixtures — 2026-11-26
+
+- Worker: `/root/help_review`; branch: `fix/account-history-browser-fixtures-20261126-8812`.
+- Base: canonical PR #691 head `f8145c1cb8d806f1d8b134c159eb00f595e6769a`.
+  Root explicitly delegates the two existing history/reconnect browser cases;
+  root's additive #541 policy case remains on the separate #692 branch.
+- Owns: the two affected cases and narrowly required fixture helpers in
+  `apps/web/e2e/flows.spec.ts`, this additive claim/results entry and
+  `docs/handoffs/ACCOUNT_HISTORY_BROWSER_QUALIFICATION_20261126.md`.
+- Evidence: source inspection found history assertions after account/session
+  replacement or reload without the newly required matching account/network
+  recovery, plus an invoice continuation after the private capability was cleared.
+  Original #691 hosted run `45743729535` remains in progress at claim time;
+  no hosted failure or corrected browser pass is asserted before logs are available.
+- Acceptance: assert concealed history before explicit matching-owner recovery
+  through current wallet disclosures, explicitly reopen the saved invoice for a
+  retry, and retain durable hashes, receipt binding, cross-account duplicate
+  refusal, confirmed clear, and every no-extra-send assertion and timeout.
+  No production, dependency, workflow, contract, chain or excluded-product change.
+- Qualification: exact-file typed lint, web typecheck, browser-case collection,
+  original-assertion preservation and secret/whitespace checks. No browser install
+  or launch locally; fresh hosted qualification and independent root review are
+  required. This worker will not publish or merge.
+
+### Owner-scoped devnet fixture extension — 2026-11-26
+
+Root additionally delegates the same source-proven post-reload history assumptions
+in `apps/web/e2e/devnet-journey.spec.ts` (submitted and pending reload cases) and
+`apps/web/e2e/pages-devnet.spec.ts` (native payment reload case). Extend ownership
+only to those existing cases and their narrow local recovery helpers. Conceal
+history until real matching-owner/network recovery; preserve all nonce, balance,
+hash, receipt, duplicate-refusal and no-extra-send assertions, the exact #689
+four-line clock-origin correction, and all fourteen idle cases. These additional
+fixture paths have no production changes. Qualify their typed lint/typecheck and
+case collection; actual browser execution remains a fresh hosted gate.
+
+### Silent wallet-recheck browser notice — 2026-11-26
+
+Root additionally delegates the existing devnet wrong-chain/final-send case after
+actual job `139654655573` failed its old network-only message assertion. Source
+inspection confirms `recheckWallet` revokes the wallet before throwing, and Pay
+retains the intentional public account/network/provider-change cause notice while
+dropping stale operation state. Both existing plain-invoice silent network/account
+component regressions passed (2 selected, 26 unselected) before any fixture edit.
+Own only that case's obsolete notice assertion and added revocation assertions;
+retain its chain change, no-send, empty-journal, nonce checks and all timeouts.
+No production correction is needed or authorized by this finding.
+
+### Account-history browser fixture local result — 2026-11-26
+
+Fixture source `36917b8920cd6ac478b2efaf15fd4195fc91a6f7`, tree
+`5a9a89efc8f6bf56424921c166c974d466054788`, changes three e2e files only.
+The independently reviewed history correction `0305cd2c` is retained; the only
+additional assertion replacement follows the proven silent-recheck cause notice.
+All original no-send, durable-outcome, receipt, nonce, balance and timeout checks
+remain, with stronger concealment/revocation assertions and real wallet disclosure.
+Web typecheck, affected-file typed lint, secret/whitespace checks and collection
+completed with zero exits: full flows12 + idle14, lean flows11, devnet3, Pages17.
+Two existing silent-mismatch component cases passed; 26 others were unselected.
+No browser bodies ran locally. Actual original #691 hosted failures and the
+combined #689/#691 dependency plan are recorded in
+`docs/handoffs/ACCOUNT_HISTORY_BROWSER_QUALIFICATION_20261126.md`. Root owns final
+independent review, the separate TagArchive composition, fresh hosted qualification
+and integration. No runtime, dependency, workflow, contract or chain change.
+
+## Wallet disclosure/discovery qualification fixtures — 2026-11-26
+
+- Worker: `/root/help_review`, delegated by root on coordinator branch
+  `fix/account-privacy-qualification-20261126-8812`; composed base
+  `ea9ddeecc2e4ab1dca56a4bf467747c67235b0e7`.
+- Owns: `apps/web/src/lib/walletDisclosure.callsites.test.ts`,
+  `apps/web/src/lib/walletDiscovery.hardening.test.ts`, additive results here and
+  the already-claimed coordinator handoff. Runtime stays unchanged.
+- Actual #691 web job `139655022034` reported 4 failures, 4,053 passes, 2 expected
+  failures and 1 skip. The composed TagArchive donor covers one failure. The other
+  three are the old three-file connection inventory, its literal-only disclosure
+  spelling check, and the exact discovery object missing `requireLifecycleEvents`.
+- Source confirms the fourth call in WalletAttempts passes its actual disclosure
+  hook by shorthand; EIP-6963 metadata deliberately requires lifecycle events.
+  Preserve exhaustive four-file enumeration and require a real hook-backed final
+  disclosure option, including the reviewed shorthand. Preserve exact metadata
+  equality and all oversized-input limits; add only the required lifecycle field.
+- Qualification: bounded source-gate and named metadata cases, affected-file typed
+  lint, web typecheck and final composition review. No browser, generated/mutation
+  campaign, production change, remote mutation or integration by this worker.
+
+### Combined account privacy / idle qualification result — 2026-11-26
+
+Root delegated coordinator review and the newly observed wallet-test reconciliation
+to `/root/help_review`. Source `ed5ea96e17333f5ec71380882ce56abb753362a3`, tree
+`3be592cc3f82a713aa3c93d10041c57a9162b3cc`, preserves both normal donor ancestries,
+all four exact prior fixture blobs, both handoffs and the complete ownership history.
+Independent TagArchive review found no issue; all 53 original assertion/idle/timeout
+lines remain. Runtime/configuration, every idle case and the Pages clock case are exact.
+The two additional wallet tests preserve exhaustive four-file consent inventory,
+hook-backed options, exact metadata equality and bounds. The local baseline failed
+3 selected cases; the corrected selection passed 8, with 30 unselected. Typed lint
+and full web TypeScript completed exit 0. Root independently approved that exact
+follow-on. Actual hosted failures, donor results, no-local-browser limits and fresh
+combined #691 requirements are recorded in
+`docs/handoffs/ACCOUNT_PRIVACY_BROWSER_QUALIFICATION_20261126.md`. No production,
+dependency, workflow, contract or chain change, remote mutation or integration occurred.
+
+Policy dependency adoption result: normal source composition `0cfe4e3c` keeps
+the approved runtime/unit blobs and complete policy browser case, while adopting
+all corrected #691 fixtures. Only additive ownership text required reconciliation.
+Fresh exact-composition hosted qualification and the integration lock remain
+required; no new local test run or browser execution is claimed.
+
+## Integration coordinator: #691 then #692 onto current main — 2026-11-26 (ghostpay-backup-60)
+
+- Worker: Claude Code session `ghostpay-backup-60`, sole integration coordinator for #691 and #692 under the owner's integration instruction.
+- Branches: `claude/integrate-691-20261126` = #691 head `6b4bbe17b436344b05d2942ccb0633de43e43fa0` (contains corrected #689 `0ae8a9d1812c28acdc894b3a3ac12b82ef38aaff` and #690) merged with main `a9d2a033` (#693 `0afab048`, #694); `claude/integrate-692-20261126` = #692 head `c7b9badcfaff027e9847f65d10f021111809c48e` merged with the #691 integration head. Source refs of #689/#691/#692 and all donor refs stay unchanged; the older #689 intermediate is not merged separately.
+- Owns: these two integration branches and this additive entry. No runtime, test, threshold, workflow, dependency or contract edits unless a real combination conflict needs one.
+- Actual overlap with main: four locale catalogs and `apps/web/src/i18n/securityKeys.ts` (additive BTC spent-status group); git auto-merged, JSON validated. ACTIVE_WORK union.
+- Acceptance: focused idle, account-revocation, journal-persistence and concurrency regressions; fresh exact-head hosted CI (typecheck, lint, unit, full/lean e2e, Pages, beta) on each combined head; independent composition review; integration lock acquired immediately before each merge with main and heads refreshed. No deployment, contracts or live transactions.
+
+## Independent account-privacy composition verification — 2026-11-26 (ghostpay-71)
+
+- Worker: Claude Code session `ghostpay-71`, branch `nodata/zen-dirac-vkl84j`, base main `019d5d18c8992f63fe77740f75ad04d86d3d9b07`.
+- Owns only this additive entry and `docs/handoffs/ACCOUNT_PRIVACY_INDEPENDENT_VERIFICATION_20261126.md`. Docs only.
+- Does not own, edit, merge, mark ready or take the integration lock for #691/#692/#697/#698; `ghostpay-backup-60` remains their sole integration coordinator (claim above). Original donor refs and #697/#698 heads are untouched.
+- Acceptance: record exact pins, remaining-difference analysis, actual local and hosted evidence for composition #698 `c2427b6f657b8ffd2c595ddb9dd47420480aa239` on main `019d5d18`, and the precise remaining integration steps. No runtime, test, threshold, dependency, workflow, contract or deployment change.
+- Result (2026-11-26): the coordinator merged #697 (`045ac2d3`) and #698 (`e1d0eb0f`) under lock generation 42. Resulting main tree `3dc2d13377e22fe12a1664559c7af6c5f381b257` is identical to the composition verified here; no source difference or defect remains. Main push CI on `e1d0eb0f` was still queued when first read; it later concluded success (run 45769417481, 07:35 UTC).
+
+
+## Privacy preview retention on page return — 2026-11-26 (9d8f)
+
+- Worker: ChatGPT coordinator `/root`, session `9d8f35d3c02b`; branch
+  `finish/privacy-preview-resume-20261126-9d8f`.
+- Base: current main `601f20955b435eede448c6d82d8315705d7e381d`.
+- Continue the merged #676/#681 presentation-only portion of #287 item 4:
+  recheck opted-in invoice/proof preview expiry and reconcile saved preferences
+  on page-history restoration, visibility changes and frozen-page resume.
+- Owns: `apps/web/src/lib/useInvoicePreviewRetention.ts`,
+  `apps/web/src/components/MetadataRetentionControls.tsx`, their focused tests,
+  `apps/web/src/components/PaymentProofQr.retention.test.tsx`,
+  `apps/web/src/views/CreateInvoice.retention.test.tsx`, a separate bounded
+  browser acceptance test if needed, `docs/specs/19-local-metadata-retention.md`,
+  this additive entry and `docs/handoffs/PRIVACY_PREVIEW_RESUME_20261126.md`.
+- Overlap checked against current main and open #696/#717/#718/#719/#722 file lists;
+  none owns these runtime files. Original #676 claim records its completed merge.
+- Acceptance: first supported lifecycle event rechecks expiry without a timer
+  tick; before-deadline and default-off previews remain; fresh saved policy is
+  used after missed storage events; invoice/proof scopes remain independent;
+  stale approvals and replaced previews cannot affect successors; event
+  listeners are removed on unmount; recovery/financial records and exports
+  remain intact. Deterministic synthetic regressions must fail before the
+  repair and pass afterward, followed by relevant typecheck/lint/build and
+  independent review.
+- Persistent vault timestamp retention and vault-format migration remain
+  deferred. No contract, dependency, wallet/network, active-worker branch,
+  privacy-profile activation, release-gate or deployment changes.
+
+## Orphaned-branch consolidation worker: scan checkpoint store refuses suspended sessions — 2026-11-26 (Claude session 01KtKj8j9nvFsJc4iTJPUGGm)
+
+- Worker: orphaned-branch consolidation worker, branch `nodata/clever-meitner-6a8eg0`, base main `601f20955b435eede448c6d82d8315705d7e381d`.
+- Feature 1 (one at a time): recover the unmerged commit `bbdc9a944` (also `d5fe06e7a`, carried by about 60 dormant `automation/*` and `claude/*` donor refs, never merged) onto current main. Main's `sessionViewingKey`/`sessionHolding` in `apps/web/src/lib/scanCursorSlot.ts` still match the key id while the sole-copy session is idle-suspended, so the cached checkpoint store keeps reading, writing and clearing, and an uncached name derivation throws instead of refusing.
+- Owns only `apps/web/src/lib/scanCursorSlot.ts`, `apps/web/src/lib/scanCursorSlot.test.ts` and this entry. No other path, dependency, workflow, contract or chain change. Donor refs are untouched.
+- Not claimed: #689/#691/#692 idle and account-privacy scopes (merged), #718 stack, #609, #707, the integration lock (held by `claude-newghostpay-7d`, generation 48); no merge is attempted until that lock is free.
+- Acceptance: the four regression tests recovered from `bbdc9a944` fail on main `601f2095` and pass with the fix; web typecheck, lint and tests for the affected workspace pass; hosted CI green on the exact head; the lock is acquired immediately before merge.
+
+## Orphaned-branch consolidation worker: QR assembler idle deadline ignores rejected chunks — 2026-11-26 (Claude session 01KtKj8j9nvFsJc4iTJPUGGm)
+
+- Worker: orphaned-branch consolidation worker, branch `nodata/clever-meitner-6a8eg0`, base main `cdddda0bf7beea89ed46c180050a3387336621c8` (feature 1 merged as #725; integration lock generation 52 acquired and released).
+- Feature 2 (one at a time): recover the unmerged donor commits `118ae827a` and `3f135bc46` (also `6b683651e`), carried by dormant `evidence/*` and `automation/*` donor refs. On main, `Assembler.add` in `packages/qr-exchange/src/assembler.ts` refreshes `#lastActivity` before it checks for `CHUNK_CONFLICT`, so a repeated CRC-valid conflicting chunk keeps an incomplete multi-part QR assembly alive indefinitely. The refresh now follows the conflict check; rejected chunks leave the idle deadline unchanged.
+- Owns only `packages/qr-exchange/src/assembler.ts`, `packages/qr-exchange/src/assembler.test.ts` (donor tests plus one seeded model test) and this entry. No dependency, workflow, contract or chain change. Donor refs are untouched.
+- Acceptance: the donor conflict test and the seeded model test fail on main `cdddda0b` and pass with the fix; qr-exchange package tests (14 files) and affected typecheck, lint and tests pass; hosted CI green on the exact head; the integration lock is acquired immediately before merge.
+
+## Orphaned-branch consolidation worker: Sweep signing revalidates the reviewed sweep — 2026-11-26 (Claude session 01KtKj8j9nvFsJc4iTJPUGGm)
+
+- Worker: orphaned-branch consolidation worker, branch `nodata/clever-meitner-6a8eg0`, base main `6209ba4377f858693b54df9d4354c02cc35c4348` (features 1 and 2 merged as #725 and #729; integration lock generations 52 and 53 acquired and released).
+- Feature 3 (one at a time): recover the unmerged donor commits `6ed5c66b5` (also `f2344b379`), `cc192b1e2`, `a603603d` (also `0f22c370`) and the tests `91af62ee2`, `8d7adf85d`, `43199c3fa`, carried by dormant `automation/*` donor refs. On main, `relayedSweep` and `directSweep` in `apps/web/src/lib/sweep.ts` derive the one-time key and sign without revalidating the review the user approved, so a review that was cancelled or changed during an RPC read still reaches the local signature (the view only refuses at the pre-handoff hook), and a native sweep signs whatever `eth_getBalance` returns instead of the reviewed amount. A session that locks before authorization escapes `guard` as an unhandled rejection.
+- Adaptation: the donor `Sweep.tsx` hunk that gated `setError` on unchanged scopes is not taken, because main intentionally shows the "review changed" message (`sweep.reviewChanged`) after such a change.
+- Owns only `apps/web/src/lib/sweep.ts`, `apps/web/src/lib/sweep.test.ts`, `apps/web/src/lib/sweep.reviewAuthority.test.ts` (new), `apps/web/src/views/Sweep.tsx`, `apps/web/src/views/Sweep.quoteLifecycle.test.tsx` and this entry. No dependency, workflow, contract, chain, relayer or locale change. Donor refs are untouched.
+- Acceptance: the 17 recovered tests fail on main `6209ba43` and pass with the fix; all sweep unit and view tests pass; affected typecheck, lint and tests pass; hosted CI green on the exact head; the integration lock is acquired immediately before merge.
+
+## Orphaned-branch consolidation worker: remove the legacy runtime-fetch unsigned-dev manifest loader — 2026-11-26 (Claude session 01KtKj8j9nvFsJc4iTJPUGGm)
+
+- Worker: orphaned-branch consolidation worker, branch `nodata/clever-meitner-6a8eg0`, base main `6e4d2b69cb3f280c7843ace8a059f4fe1ed49ec1` (features 1 to 3 merged as #725, #729 and #731; integration lock generations 52, 53 and 55 acquired and released).
+- Feature 4 (one at a time): recover the unmerged donor commit `c66b63a04` (also `2f0b2de51`, SEC-14 / D-09), carried by dormant `automation/*` and `claude/*` donor refs. On main, `apps/web/src/lib/manifest.ts` still exports `loadManifest`, a runtime fetch of `./deployments/<id>.json` verified with the legacy text scheme that accepts unsigned testnet manifests as `unsigned-dev` and `console.warn`s. Its only callers are tests; the app uses `loadBundledManifest`. It is removed, and `scan-bundle` now fails any build whose JS carries the acceptance warning or the legacy signing domain.
+- Adaptation: the donor test imported `stripComments` from `scan-bundle.mjs`, which main no longer exports (AST scanner since `81614e56`); the test now strips comments with the TypeScript printer. The `unsigned-dev` member stays in the `ManifestState` type for the views' warning of injected test states.
+- Owns only `apps/web/src/lib/manifest.ts`, `apps/web/src/lib/manifest.test.ts`, `apps/web/scripts/scan-bundle.mjs`, `apps/web/src/scanBundle.test.ts`, the audited-`fetch()` list in `apps/web/src/privacyInvariants.test.ts` (three sites become two) with its two references in `docs/threat-model/` and this entry. No dependency, workflow, contract, chain, relayer or locale change. `@ghostpay/chain-adapters` keeps its `verifyTextManifestSignature` export for the relayer and ops-monitor. Donor refs are untouched.
+- Acceptance: the 3 recovered tests fail on main `6e4d2b69` and pass with the change; a real `vite build` passes the extended `scan-bundle` gate; affected typecheck, lint and tests pass; hosted CI green on the exact head; the integration lock is acquired immediately before merge.
+
+## Orphaned-branch consolidation worker: CLI errors no longer echo pasted payment links or raw catalog keys — 2026-11-26 (Claude session 01KtKj8j9nvFsJc4iTJPUGGm)
+
+- Worker: orphaned-branch consolidation worker, branch `nodata/clever-meitner-6a8eg0`, base main `01c72bd586f0f2cfe023857273642f3ee6dedaf6` (features 1 to 4 merged as #725, #729, #731 and #733; integration lock generations 52, 53, 55 and 56 acquired and released).
+- Feature 5 (one at a time): recover the unmerged donor commit `b8e235d78` (R11-4, ported from an unpushed 2026-11-11 commit), which exists only on the dormant donor ref `claude/exciting-brown-7v69cr`. On main, `READ_FAILED` and `WRITE_FAILED` in `packages/cli` quote the whole path option value, so a bearer payment link (`#gpi=` fragment) pasted where a file name belongs lands in stderr and in the JSON error, and `i18n check` prints catalog keys and locale names raw, so a catalog key with terminal escape sequences can drive the terminal. Error text now shows only the quoted basename of a plain local path; URL-like values, fragments, queries, control or format characters and over-long names are replaced by a generic phrase, and `i18n check` escapes keys and locale names.
+- Owns only `packages/cli/src/io.ts`, `packages/cli/src/ctx.ts`, `packages/cli/src/commands/i18n.ts`, `packages/cli/src/untrusted-echo.test.ts` (new), a README note in `packages/cli/README.md` and this entry. No dependency, workflow, contract, chain, web or relayer change. Donor refs are untouched. The other `claude/exciting-brown-7v69cr` commits (R11-1 flag positions, R11-3 malformed observations, reconcile propose, relayer and relayer-guard changes) are not claimed here.
+- Acceptance: 7 of the 8 recovered tests fail on main `01c72bd5` and all pass with the change; CLI package tests (38 files) and affected typecheck, lint and tests pass; hosted CI green on the exact head; the integration lock is acquired immediately before merge.
+
+## Orphaned-branch consolidation worker: reconcile propose reports only freshly verified records as verified — 2026-11-26 (Claude session 01KtKj8j9nvFsJc4iTJPUGGm)
+
+- Worker: orphaned-branch consolidation worker, branch `nodata/clever-meitner-6a8eg0`, base main `b044dd452a932d3446c6155bf97e977b707c4c00` (features 1 to 5 merged as #725, #729, #731, #733 and #734; integration lock generations 52, 53, 55, 56 and 57 acquired and released).
+- Feature 6 (one at a time): recover the unmerged donor commit `0d387b42b` (R11-2, ported from an unpushed 2026-11-11 commit), which exists only on the dormant donor ref `claude/exciting-brown-7v69cr`. On main, `reconcile propose` in `packages/cli` builds proposals from stored plus current records but exports a proposal with `paymentVerifiedAtReview: true` for a stored record that was not among the observations verified in this run, and its listing reports `currentChainVerified: true` beside such a record. `reconcile confirm` still refuses it, so no state changes, but the report is untruthful about what was verified against the chain. `propose --out` now refuses such a record (`CURRENT_EVIDENCE_REQUIRED`, exit 1, no file written), and the listing sets `currentChainVerified` per proposal, true only for freshly verified records, with the top-level flag true only when every listed proposal is.
+- Owns only `packages/cli/src/commands/reconcile.ts`, `packages/cli/src/reconcile-stored-only.test.ts` (new), a README paragraph in `packages/cli/README.md` and this entry. No dependency, workflow, contract, chain, web or relayer change. Donor refs are untouched. The R11-1 global-switch commit on that ref is not claimed here.
+- Acceptance: the 4 recovered tests fail on main `b044dd45` and pass with the change; CLI package tests (39 files) and affected typecheck, lint and tests pass; hosted CI green on the exact head; the integration lock is acquired immediately before merge.
+
+## Orphaned-branch consolidation worker: CLI honours global switches only in flag positions — 2026-11-26 (Claude session 01KtKj8j9nvFsJc4iTJPUGGm)
+
+- Worker: orphaned-branch consolidation worker, branch `nodata/clever-meitner-6a8eg0`, base main `56bc550b27cb48fc88c6d1740e174cb2d9144d59` (features 1 to 6 merged as #725, #729, #731, #733, #734 and #735; integration lock generations 52, 53, 55, 56, 57 and 58 acquired and released).
+- Feature 7 (one at a time): recover the unmerged donor commit `6abf7c324` (R11-1, ported from an unpushed 2026-11-11 commit), which exists only on the dormant donor ref `claude/exciting-brown-7v69cr`. On main, `run()` in `packages/cli` removes `--help`, `-h` and `--version` from anywhere in argv before the command options are parsed, including where the token is the value of a value-taking option. `webhook verify --header --help --json` on a forged body therefore prints help with `ok: true` and exits 0 without checking the HMAC, and the same holds for every command (for example `invoice verify --pin --help`), so a script that trusts the exit status accepts an unverified document. `run()` now resolves the command from the leading words first and hands the rest to `parseArgs` with the command's own option spec; a global switch is recognised only in a flag position, a `--` token directly after a value-taking option is a missing value (exit 2, as main already does for other `--` tokens), `-h` there is that option's value, and nothing after `--` is a switch.
+- Owns only `packages/cli/src/args.ts`, `packages/cli/src/run.ts`, `packages/cli/src/global-switches.test.ts` (new), a README note in `packages/cli/README.md` and this entry. No dependency, workflow, contract, chain, web or relayer change. Donor refs are untouched.
+- Acceptance: 382 of the 390 recovered test cases fail on main `56bc550b` and all pass with the change; CLI package tests (40 files, 979 tests) and affected typecheck, lint and tests pass; hosted CI including the CLI operator qualification on Linux, macOS and Windows green on the exact head; the integration lock is acquired immediately before merge.
+
+## Orphaned-branch consolidation worker: recover two missing regression tests (final account reread, invoice paste focus) — 2026-11-26 (Claude session 01KtKj8j9nvFsJc4iTJPUGGm)
+
+- Worker: orphaned-branch consolidation worker, branch `nodata/clever-meitner-6a8eg0`, base main `8c0b110d8043b8895aae1422226ac6cafdab40a2` (features 1 to 7 merged as #725, #729, #731, #733, #734, #735 and #736; integration lock generations 52, 53, 55, 56, 57, 58 and 59 acquired and released).
+- Feature 8 (one at a time, test-only): recover two regression tests that exist only on dormant donor refs and cover behavior already correct on main. (1) `80d237fe6`: `apps/web/src/lib/wallet.finalAccount.test.ts` pins that the final wallet account reread (`recheckWallet`) rejects a silently changed account before sending, touching the attempt journal or requesting a typed-data signature, and still sends and records one attempt when the account is unchanged. Adapted to main: this node-environment file has no `navigator.locks`, so the success case passes the repo's `createTestLocks()` manager to `sendViaWallet`. A mutation check (turning the refusal at `wallet.ts:402` into a `return`) turns the two refusal tests red. (2) `b1176b395`: `apps/web/e2e/focus-scope.spec.ts` pins the accepted focus scope of the AppShell `[view, fragment]` effect (SEC-30 / R-04): a rejected paste keeps focus on Read, a successful load focuses `main`; it passes against current source in the desktop project.
+- Owns only `apps/web/src/lib/wallet.finalAccount.test.ts` (new), `apps/web/e2e/focus-scope.spec.ts` (new) and this entry. No production, dependency, workflow, contract or chain change. Donor refs are untouched.
+- Acceptance: both tests pass on main `8c0b110d`; the wallet test fails under the mutation above; affected typecheck, lint and tests pass; hosted CI (including e2e full and lean) green on the exact head; the integration lock is acquired immediately before merge.
+
+## Orphaned-branch consolidation worker: close the review gaps in the merged CLI fixes (R11-1, R11-2, R11-4) — 2026-11-27 (Claude session 01KtKj8j9nvFsJc4iTJPUGGm)
+
+- Worker: orphaned-branch consolidation worker, branch `nodata/clever-meitner-6a8eg0`, base main `34a7341dd7cbfa162a842c710f72ac9d0593c5df` (features 1 to 8 merged as #725, #729, #731, #733, #734, #735, #736 and #737; integration lock generations 52, 53, 55 to 60 acquired and released).
+- Feature 9 (one at a time): recover the unmerged donor commit `158bfdf89` ("close the gaps an independent review found in R11-1, R11-2, R11-4"), which exists only on the dormant donor ref `claude/exciting-brown-7v69cr` and fixes holes in the CLI fixes merged as #734, #735 and #736. (1) R11-1, major: when no command matches the leading words, `run()` still scanned the rest of argv for switches, so a mistyped command with an attacker-chosen header value (`webhok verify --header --version --json`, `webhook verifyy --header --help`, `split --total 10 --share --version`, `sandbox chain --seed --help`) printed version or help with `ok: true` and exit 0; only a switch directly behind the words now counts, and the unknown command is reported (exit 2). (2) R11-2, minor: the top-level `currentChainVerified` of `reconcile propose` was true for an empty listing; it is now true only when at least one proposal is listed and every listed proposal is freshly verified. (3) R11-4, minor: `displayPath` echoed `gpi=v1...` (a link fragment pasted without its `#`), other `key=value` text and the last segment of a network path; `=` is no longer an accepted name character and `//host/...` and UNC paths are withheld. README states the rule and the deliberate change that a command line with an error reports the error even when it also asks for help. Follow-up on the same head after an independent scoped review on #734 and #740: `displayPath` also withholds basenames shaped like secret material (a run of 32 or more hex characters, with or without `0x` and when nested, or a long mixed-case base64url token), covered for `READ_FAILED` and `WRITE_FAILED` in human and JSON modes with synthetic values; error codes and ordinary file names are unchanged.
+- Owns only `packages/cli/src/run.ts`, `packages/cli/src/io.ts`, `packages/cli/src/commands/reconcile.ts`, the three CLI test files `global-switches.test.ts`, `reconcile-stored-only.test.ts` and `untrusted-echo.test.ts`, the README rule in `packages/cli/README.md` and this entry. No dependency, workflow, contract, chain, web or relayer change. Donor refs are untouched. The R11-3 commit on that ref has no failing test on main and is not claimed.
+- Acceptance: the 9 new test cases fail on main `34a7341d` and all pass with the change; CLI package tests (40 files, 991 tests) and affected typecheck, lint and tests pass; hosted CI including the CLI operator qualification on Linux, macOS and Windows green on the exact head; the integration lock is acquired immediately before merge.
+
+## Orphaned-branch consolidation worker: saved Sweep attempt journal parsed with the strict JSON parser — 2026-11-27 (Claude session 01KtKj8j9nvFsJc4iTJPUGGm)
+
+- Worker: orphaned-branch consolidation worker, branch `nodata/clever-meitner-6a8eg0`, base main `b8f1c2eef09a823a931ac5c4cff9ae443b82acdb` (features 1 to 9 merged as #725, #729, #731, #733, #734, #735, #736, #737 and #740; integration lock generations 52 to 63 acquired and released by this worker).
+- Feature 10 (one at a time): recover the product change of the unmerged donor commit `81674a63f`, carried by the open draft evidence PR #349 (base `integration/ghostpay-main-recovered-fixes-20261120`, 59,904 added lines of census evidence, last activity 2026-11-21) and not on main. On main, `readSweepAttempts` in `apps/web/src/lib/sweepAttemptJournal.ts` parses the saved Sweep attempt journal with `JSON.parse`, which silently accepts duplicate keys (also escaped duplicates such as `"status"` twice), so a record can say one thing to the validator and another to a later reader. The adjacent wallet journal already uses the shared strict parser. The reader now uses `parseStrictJson` from `@ghostpay/invoice-schema` and keeps the existing `SweepJournalUnavailableError` and the original saved bytes when the state is malformed.
+- Owns only `apps/web/src/lib/sweepAttemptJournal.ts` (3 lines), `apps/web/src/lib/sweepAttemptJournal.strictJson.test.ts` (new) and this entry. No dependency (invoice-schema is already a web dependency), workflow, contract, chain, locale, fee, signing or storage-format change. PR #349 and its donor refs are untouched; the evidence paths in it are not recovered here.
+- Acceptance: 11 of the 12 recovered tests fail on main `b8f1c2ee` and all pass with the change; the 22 related journal, sweep and wallet test files pass; affected typecheck, lint and tests pass; hosted CI green on the exact head; the integration lock is acquired immediately before merge.
+
+## Orphaned-branch consolidation worker: idle-freeze fixture waits for DevToolsActivePort — 2026-11-27 (Claude session 01KtKj8j9nvFsJc4iTJPUGGm)
+
+- Worker: orphaned-branch consolidation worker, branch `nodata/clever-meitner-6a8eg0`, base main `3c324239cd2c0c4d22c547afcc0f67d5e154cc8f` (features 1 to 10 merged as #725, #729, #731, #733, #734, #735, #736, #737, #740 and #741; integration lock generations 52 to 64 acquired and released by this worker).
+- Feature 11 (one at a time, test infrastructure, not from a donor): the `nativePage` fixture of `apps/web/e2e/idle-freeze.spec.ts` (added by `fdb85e71`, merged through #718; its only entry in this ledger is the original owner entry, no open PR or branch claims it) launches Chromium with `--remote-debugging-port=0` and reads `DevToolsActivePort` once, immediately after `launchServer` resolves. Chromium can publish that file slightly later, so the read intermittently fails with `ENOENT` before any page exists. Observed on hosted CI twice on this worker's own PRs (run 45889530142 `e2e (full)` on #731 and run 45913336841 `e2e (lean)` on #740, both signature `idle-freeze.spec.ts:24 ENOENT … DevToolsActivePort`, 180 or 192 other tests passing), each time costing a re-run and hours of runner queue. The fixture now waits, bounded (15 s, 50 ms poll), for the file to exist with a numeric port on its first line; any error other than `ENOENT`, or no port within the bound, still fails the fixture. No freeze assertion, test case, timeout of the test or workflow is changed.
+- Owns only `apps/web/e2e/idle-freeze.spec.ts` (fixture helper) and this entry. No product, dependency, workflow or config change.
+- Acceptance: a deterministic simulation shows the single immediate read fails with `ENOENT` while the helper recovers from a late and from an empty file and still fails loudly for a file never written and for a non-`ENOENT` error; the spec passes 32 of 32 locally (4 cases x 8 repeats); eslint passes; affected typecheck, lint and tests pass; hosted CI green on the exact head; the integration lock is acquired immediately before merge.
+
+## Orphaned-branch consolidation worker: idle-lock and Settings import draft regression tests — 2026-11-27 (Claude session 01KtKj8j9nvFsJc4iTJPUGGm)
+
+- Worker: orphaned-branch consolidation worker, branch `nodata/clever-meitner-6a8eg0`, base main `9ae770203d69d23bdc8735912dfe98af5944d4d6` (features 1 to 11 merged as #725, #729, #731, #733, #734, #735, #736, #737, #740, #741 and #743; integration lock generations 52 to 65 acquired and released by this worker).
+- Feature 12 (one at a time, test-only, recovered from donors `33f21322f` and `925413661`): two regression tests for behaviour already on main. (a) `session.idleLock.test.ts`: after an idle lock, a retained copy with a valid vault credential cannot reach spending, raw-key or viewing-key access (`authorizeEncryptedVault`, `verifyVaultForCurrentSession`, `withSessionSecrets`, `revealViewingKey` all refuse and the raw-access callback never runs). (b) new `Settings.partialImportDrafts.test.tsx` (GP-BUG-04): a preferences-only settings import applies only the selected preferences, keeps unsaved RPC, second RPC, relayer and pinned-signer drafts, does not save them early, and a later explicit save keeps both. Adapted from the donor: main's default theme is already `dark`, so the imported theme is `light` (a `dark` import is a no-op with no Apply button), and the saved relayer URL has no trailing slash.
+- Owns only `apps/web/src/lib/session.idleLock.test.ts` (one case), `apps/web/src/views/Settings.partialImportDrafts.test.tsx` (new) and this entry. No product, dependency, workflow or config change. Not recovered: donor `59baeb77b` (`Scan.test.tsx` unsaved private tag label across lock; passes on main) because an earlier entry above claims a regression in the same file; left for that owner.
+- Acceptance: mutation checks turn both tests red (unconditional `setRelayer` in the import apply path fails the Settings test; `revealViewingKey` bypassing suspension fails the new idle-lock case); the web test files pass; affected typecheck, lint and tests pass; hosted CI green on the exact head; the integration lock is acquired immediately before merge.
+
+
+# GP-BUG — invoice link accepts browser-invalid ASCII IDN hosts (2026-11-26 UTC)
+
+Worker: sequential bug-only coordinator; branch `automation/20261126T2118Z/bug/invoice-link-invalid-host`; base `6e4d2b69cb3f280c7843ace8a059f4fe1ed49ec1`. Owned paths: `packages/payment-uri/src/invoice-link.ts`, new `packages/payment-uri/src/invoice-link.invalid-host.test.ts`, additive claim here, new `docs/handoffs/INVOICE_LINK_INVALID_HOST_20261126.md`. All 151 enumerated open PR changed-file inventories inspected with no overlap in these source/test paths; historical #670 merged. Main and newest PR list refreshed before branch creation. Acceptance: reject invalid punycode hosts via local URL parser, retain valid IDNs, ordinary hosts, default/nondefault port, allowlist and dev IPv4 behavior; no network requests, authentication, feature, dependency, contract, payment, fund, deployment or archived product change. Source-matched standalone Node 22/TS 5.8 baseline 8/12, candidate 12/12. Regression commit precedes production repair; full hosted CI and independent review required; integration lease generation 55 released, not acquired. Native full checkout unavailable (DNS failure).
+
+
+# GP-BUG — #732 exact-head reconciliation (2026-11-26 UTC)
+
+Worker: sequential bug-only coordinator; same owned branch `automation/20261126T2118Z/bug/invoice-link-invalid-host`. Main `b044dd452a932d3446c6155bf97e977b707c4c00`, prior head `0b2649c42bec9617c05965efcc91e3067358d4a2`; current main source blob matches original base; preserve exact regression and production blobs. Prior 151-PR inventory refreshed for all four open PRs updated since 21:18 UTC (#735, #380, #732, #726), no other source overlap; fresh full census attempted but connector call limit prevented completion. Prior five hosted workflows passed at prior head; no independent submitted review. Generation 57 lease released, not acquired. Keep draft, fresh CI and independent review required; no main merge.
+
+
+## BUG-ONLY — exact-payment tolerance validation (2026-11-26 UTC)
+
+Worker: sequential ChatGPT bug-repair coordinator; branch `automation/20261126T1728Z/bug/exact-payment-tolerance`; base `601f20955b435eede448c6d82d8315705d7e381d`. Own only `packages/ux-flow/src/reconcile.ts` (`classifyAmount`), new `packages/ux-flow/src/reconcile.exact-tolerance.test.ts`, this additive claim and `docs/handoffs/UX_FLOW_EXACT_TOLERANCE_20261126.md`. All 170 enumerated open PR changed-file inventories checked for reconcile paths; no overlap. #220 is merged and explicitly excludes this finding from its claim. Ordinary payment reconciliation only, no stopped product or proof authorization changes. Source-derived Node/TypeScript probe: 5 exact-payment invalid-tolerance cases fail, 13 neighboring cases pass. Acceptance: regression committed first, reject invalid tolerance for exact and non-exact amounts with BAD_TOLERANCE, retain exact bigint math and valid classifications; independent review, fresh hosted exact-head CI and legitimate lease required before merge. Lease generation 48 held by `claude-newghostpay-7d`; no takeover or merge. No full local checkout or browser test claimed.
+
+
+## BUG-ONLY — exact supported locale extension negotiation (2026-11-26 UTC)
+
+Worker: ChatGPT bug-repair round, sequential coordinator; no independent verifier. Branch `automation/20261126/bug/i18n-exact-extension-negotiation`, base `194e225cc115f894650b2e9ef3390854241e4143`. Own only `packages/i18n/src/negotiate.ts`, new `packages/i18n/src/negotiate.extensions.test.ts`, this additive claim, and `docs/handoffs/I18N_EXACT_EXTENSION_NEGOTIATION_20261126.md`.
+
+Observed: `negotiateLocale` drops extensions before comparing the exact canonical supported tag; it can select a different locale or mislabel a truncated match as exact. Exact source blobs matched, standalone Node 22/TypeScript 5.8.3 probes 10/14 baseline and 14/14 candidate, strict compilation passed. Acceptance: regression first; exact match before existing truncations, correct `how`, preserve preference order, fallbackChain/truncations, duplicate-q fix, invalid/default behavior and 32 cap. No new feature, dependency, release or payment/contract/network interaction. Historical same-source PR #506 merged; all 203 open PR changed-file lists inspected for negotiate/bcp47 paths, no conflict found, latest PR inventory unchanged before branch creation. Main lease generation 44 released at inspection, not acquired. Keep draft pending independent review and exact-head hosted CI, applicable browser and refreshed ownership. Direct Pages impact unverified.
+
+## Defensive repair train #724 + #732 + #726 + #713 + #715 — 2026-11-27 UTC (newghostpay-67 worker W2)
+
+- Branch: carrier `finish/privacy-preview-resume-20261126-9d8f` (#724). Base main `3f7fcd0a7042eef0f03f1b513bb65f1037998c07`.
+- Composed exact heads: #724 `0d083443fedf397765c5fcd712fb495771e351b3`, #732 `8fc4c2f5ee072b59948dce0ba72e254de6b435cd`, #726 `8e90e154c8e85188202d0425e68bd4e43d22bba2`, #713 `1d9a6b053e98ddb196304e608b23b2d52437dff7`, #715 `1fcadbff48c0840b2ca9ea291f5d849e38a969bd` (merged last; `--no-ff` merges; ACTIVE_WORK conflicts keep both sides).
+- Owns only the composition, this entry and any defect repair found in review. Donor branches are untouched.
+- Acceptance: AI source review of the four runtime diffs and the #715 build-guard diff; all PR checks green on the exact head. No merge into main, no integration lock, no deployment.
+
+# BUG — Share-target payment label ambiguity (2026-11-27 UTC)
+
+Worker: sequential bug-only coordinator; branch `automation/20261127T0420Z/bug/share-payment-label-ambiguity`; base `3c9fc0ab518b8a308716dc87cc860424118718eb`. Owned paths: `packages/ux-intake/src/deeplink.ts`, new `packages/ux-intake/src/deeplink.share-ambiguity.test.ts`, additive claim here and new `docs/handoffs/UX_INTAKE_SHARE_LABEL_AMBIGUITY_20261127.md`.
+All 155 open PR file inventories examined at discovery; none includes either owned source path. #424 is merged; preserve explicit-port rejection. Main unchanged on pre-claim recheck. Observed baseline: five exact Git blobs compiled with strict TypeScript 5.8.3; Node 22.16.0 synthetic probes 13/20 passed, seven label ambiguity failures. Existing display key omits parsed labels; distinct requests overwrite one another. Acceptance: different or absent/present labels yield `ambiguous-share` irrespective of ordering/channel; equal decoded labels still deduplicate; existing address, amount, asset, chain, fragment and warning behavior preserved; labels not added to safe display or logs. No feature, dependency, network or fund changes. Native checkout DNS blocked; hosted exact-head CI and independent review required. Generation 67 held by another worker; no integration lock acquired.
+
+
+# BUG — Preserve checksum diagnostics for duplicate shared payment requests (2026-11-27 UTC)
+
+Worker: sequential bug-only coordinator; branch `automation/20261127T0824Z/bug/share-checksum-warning`; base `1b07cd7b0614a342cc2d1b2ea0238a952957eadb`. Own only `packages/ux-intake/src/deeplink.ts`, new `packages/ux-intake/src/deeplink.share-checksum.test.ts`, this additive claim and new `docs/handoffs/UX_INTAKE_SHARE_CHECKSUM_WARNING_20261127.md`. Prior #748 ownership released in comment 7213490605 after merge. All 156 open file inventories inspected before #748 integration; immediately after merge the partitioned 155-open-PR list is exactly the same minus #748, with no competing parser or new test owner. Preserve all other source and claims.
+Observed: existing duplicate map overwrites an unverified-checksum diagnostic when a later equivalent input has no warning. Independent native verification comment 7210306424 reproduced the pre-existing defect; current main parser and address blobs verified locally in bounded extraction (Git SHA-1 recomputed) with 13/19 baseline vs 19/19 proposed map-loop cases. Acceptance: raw and payment URI duplicate warnings preserved regardless of input order, unflagged duplicates stay unflagged, canonical destination, amount/label identity, safe display and fragment warnings unchanged. Regression-first commit, minimal fix, fresh hosted CI and separate review required. Native checkout DNS blocked; no native test claim. Generation 68 released; no merge authorization until all gates pass. No stopped-feature, dependency, network, fund or release changes.
+
+## Integration of repair train #724 — 2026-11-27 UTC (local coordinator newghostpay-e3)
+
+- Branch: carrier `finish/privacy-preview-resume-20261126-9d8f` (#724), successor to the newghostpay-67 W2 claim (no longer running). Merged main `a7f9abf80f2c9aee9b7d130a9bbc3af1b8131053`; only conflict was this file, both sides kept.
+- Owns only the composition, this entry and any repair needed by hosted CI on the exact head. Acceptance: all PR checks green on the exact head, merge under the integration lock, resulting-main checks green.
+
+## Port of ERC-20 anvil and remaining fuzz suites from #751 — 2026-11-27 UTC (newghostpay-e3, coordinator)
+
+- Branch: existing merged `claude/idle-sweep-freeze-tests-20261126` fast-forwarded to main `3dba277e`; no new branch. Asked for by the #751 owner (comment on #751).
+- Owns only the 12 added test, test-utility and handoff files from `5ba3a468` and this entry. No product, dependency, workflow or config change.
+- Not ported: `reconciliationVault.replay.fuzz.test.ts` (needs #742). Acceptance: hosted CI green on the exact head, including the anvil and recovery jobs.
+
+## Defensive fixes from the second source audit (W4-1..W4-5) — 2026-11-27 UTC (newghostpay-e3 worker W4)
+
+- Branch: existing merged `claude/multipart-note-copy-20261126` (#712) fast-forwarded to main `1894b4bb`; no new branch.
+- Owns only: the payer proof receipt in `apps/web/src/views/Pay.tsx`; non-deep handling of wrong-view-tag records in `packages/ux-vault/src/reconciliation-portable.ts` and the `deep` page flag in `apps/web/src/lib/scanClient.ts`; `apps/web/src/lib/displayText.ts`; observer row 4 (`components/Disclosure.tsx`, four locales, `docs/threat-model/THREAT_MODEL.md`); `key()` in `packages/chain-adapters/src/scanVerify.ts`; their tests; this entry.
+- Shared files, separate hunks: `Pay.tsx`, `scanClient.ts` and locales with `claude/journal-fuzz-20261126` (W2); `Pay.tsx` and `reconciliation-portable.ts` with open #742.
+- Acceptance: each fix has a regression test that fails without it; no tombstone, reorg or depth rule weakened; no dependency, contract, workflow or activation change; draft PR, no merge.
+
+- Coordinator (newghostpay-e3) finished W4 stopped run and added W6-1/W6-2: also owns `StealthExportArchive.tsx` and its test, `securityKeys.ts` (one key), `chain-adapters/src/registryEns.ts` and its test.
+
+
+## BUG-ONLY: deep-link redirect validation order — 2026-11-27
+
+Worker: sequential GhostPay bug-repair coordinator; branch `automation/20261127T1524Z/bug/deeplink-redirect-order`, base `1894b4bbd31f4765e56bd5fb05d51342fc5bd8b7`. Own only `packages/ux-intake/src/deeplink.ts`, new `packages/ux-intake/src/deeplink.redirect-order.test.ts`, this additive entry and `docs/handoffs/DEEPLINK_REDIRECT_ORDER_20261127.md`.
+Ownership: all 146 open PR changed-file inventories in the partitioned snapshot through #755 checked, no matching parser or dedicated test path. Earlier #748/#752 repairs are already merged; preserve them. Rechecked main unchanged and recent open list unchanged. Generation 72 integration lease released, not acquired.
+Observed: R5 requires unsafe redirect parameters to reject the whole HTTPS deep link. The existing invoice-fragment and share-target returns precede validation. Exact local Git blob 30cd209628805ea78436beb2fca1d5e49297bcc8 transpiled with TypeScript 5.8.3, Node 22.16.0, synthetic mocked payload import boundary: 12/18 baseline, 18/18 proposed correction. This is not native full-package Vitest. Acceptance: commit regression first, move existing validation loop before both early returns, retain safe navigation, payload warnings and normal behavior; no dependencies, new functionality, release or deployment. All hosted exact-head checks, independent review, fresh ownership and legitimate lock acquisition required before any merge. All ten stopped workstreams untouched.
+
+
+---
+
+# Bug-only receipt input snapshot — 2026-11-27
+
+Worker: sequential GhostPay bug-repair worker; isolated branch `automation/20261127/bug/receipt-input-snapshot`, base `fd5e591151765b2dafe6345501ca40393e0f176a`. Own only `packages/ux-receipts/src/verify.ts`, new `packages/ux-receipts/src/verify.receipt-snapshot.test.ts`, this additive claim and `docs/handoffs/RECEIPT_INPUT_SNAPSHOT_20261127.md`. All 145 open PR file lists in the refreshed census were checked; no proposed source or new regression path overlaps. Historical source owners #449/#663/#690 merged; #450/#664 closed. Other receipt tests and manifests remain untouched. Original verifier blob `88b696d05bca3f2692e29256285f849458b53bfe` remains unchanged from prior isolated reproduction. Acceptance: regression-first, consistent digest/query/comparison snapshot despite caller mutation during await; preserve valid and invalid receipt semantics, no activation of unmounted utility, no new dependencies or network/fund/contract/deployment work. Prior isolated exact-blob red/green 5/9 to 9/9; no native checkout available. Exact-head hosted CI and genuine independent review required. Generation 76 released, not acquired. Draft only until qualification.
+
+## November 27 audit — Pages deployment archive
+
+Worker `pages` on `audit/nov27-pages-87060`, base `b890a76603b924829fdbe2b4fb2c5626f0cf4e36`. Own the packaging, independent archive verification and deployment dependency in `.github/workflows/pages.yml` and the matching archive regression. Preserve other workers' smoke and origin changes. Acceptance requires a non-publishing build to verify the exact uploaded deployment tar against separately retained build checksums and the full triggering SHA. A tar missing `.nojekyll` must fail. Only the coordinator integrates.
+## November 27 audit · LATE-L1 integration qualification
+
+Worker: Codex, branch `audit/nov27-late-87060`, base `b890a76603b924829fdbe2b4fb2c5626f0cf4e36`.
+Qualify existing PR #742 head `2b4826e01d5238a7f581ddd11f6910df827d465e` against this main.
+Own only this additive claim, resolving integration conflicts and any missing audit regression in the
+reconciliation tests. Preserve the PR's reconciliation and masking changes and all main-side changes.
+Acceptance: ordinary resume rechecks formerly verified unlinked candidates, withholds credit until verification
+and explicit seller acceptance, and permits checkpoints past never-verified candidates. Exercise repeated
+resume, reorg and the merged masking behavior. The audit coordinator handles remote integration.
+## November 27 audit — inventory
+
+Worker: audit coordinator's inventory reviewer, branch `audit/nov27-inventory-87060`, base `b890a76603b924829fdbe2b4fb2c5626f0cf4e36`. Trace individual and archive recovery-export lookups. Own the recovery-export record in docs/privacy/network-egress-inventory.json, its corresponding exposure matrix in docs/privacy/browser-network-isolation.md, and the inventory or export regression needed to establish request counts. Preserve user warnings and authorization.
+## November 27 audit — idle
+
+Worker: audit coordinator's idle reviewer, branch `audit/nov27-idle-87060`, base `b890a76603b924829fdbe2b4fb2c5626f0cf4e36`. Confirm the current IDLE-M1 owner decision and reproduce idle expiry, credential boundaries, encrypted backup and fresh-profile recovery. Own only this claim and focused sole-copy browser acceptance. Preserve custody policy until an explicit owner decision.
+The owner accepted the walk-up encrypted-export risk on November 27. Scope now includes the existing suspended-session warning in all four catalogs, session-security guide, finding and readiness registers, and the independent-keystore browser journey. No custody implementation changes.
+## 2026-11-27 — audit qualification of existing verification harnesses
+
+Codex audit qualification worker, branch `audit/nov27-qualification-87060`, base
+`b890a76603b924829fdbe2b4fb2c5626f0cf4e36`. Own only this additive claim and
+`docs/audits/nov27-qualification.md`. Verify the ERC-20 artifacts from #753,
+exercise the #665 independent verifier on the selected local candidate, and
+trace the elliptic advisory. The original verifier branches remain with their
+respective owners. Use disposable fixtures and record only sanitized results.
+## November 27 audit — approved Pages payment origin
+
+Worker Codex origin, branch `audit/nov27-origin-87060`, base `b890a76603b924829fdbe2b4fb2c5626f0cf4e36`. Own the Pages build origin, lean manifest and wallet gates, smoke origin checks, corresponding workflow arguments, docs and regressions. Preserve the signed manifest, on-chain read-back, shared-testnet decision and explicit local fixture. Acceptance requires zero wallet requests on origin mismatch, working approved-origin payment and manifest-free demo, and an independent post-deployment origin check. Coordinate workflow hunks with the deployment archive worker.
+
+# P13 confidential-amounts audit fixes port — 2026-12-03
+
+Worker: Claude Code session `session_01KtKj8jhVu56dPwVXzJmkdj` (W-L). Branch `privacy/p13-audit-fixes-20261203`, PR #844
+(draft), base main `09af80e3`. Lead `session_01KtKj8js7qBC4HdfskFxjiV` merges.
+Owned paths: `packages/confidential-amounts/**` (audit fixes from #678 and lead-review fixes), its DEVIATIONS/README,
+`docs/audits/P13_CONFIDENTIAL_AMOUNTS_QA_20261125.md`, `docs/handoffs/P13_AUDIT_FIXES_PORT_20261203.md`, this claim.
+Acceptance: package stays dormant (no app importer, shipped manifest pins no contract, mainnet refused); every fix has a
+test that fails without it; full package suite with coverage passes three times locally; thresholds unchanged.
+
+
+## Shielded withdrawal recovery-scope guard — 2026-11-30 UTC
+Worker: shielded engineering continuation coordinator, isolated branch `fix/pool-withdrawal-note-scope-20261130`, base `0934ea094cb1db90293b74d2d1e9d9324e09a883`. Own only `packages/pool-sdk/src/flows.ts`, `packages/pool-sdk/src/flows.test.ts` and this additive claim. Existing six shielded PR file lists and related recovery/consolidation PRs reviewed; no overlap in these two paths. Actual fetched flows.ts blob `091c859dea05f88a18018daeec7f647b8ecee235` function executed with synthetic dependency stubs: 2/5 baseline vs 5/5 candidate. A note with unchanged commitment fields but another chain/pool can enter withdrawal preparation and yield change-note metadata inconsistent with the derivation scope. Acceptance: reject mismatched allowed/unsupported chain and wrong pool before witness/change derivation; retain same-scope behavior and address normalization; no changes to proof generation, contracts, dependencies, activation or stopped scope. Native tests and exact-head CI, genuine independent review and legitimate integration ownership required. Generation 79 held externally; no takeover or donor edits.
+
+
+## Shielded withdrawal recovery seed continuity — 2026-11-30 UTC
+Worker: same shielded continuation coordinator on #808, exact prior head `c70c2a442158c7bee6ec29ceee776e402dd9ef63`; main `0934ea094cb1db90293b74d2d1e9d9324e09a883`. Existing ownership only flows.ts, flows.test.ts and this claim; named shielded and related pool PR file lists refreshed with no other overlap. SP-SDK-1 requires seed-only recovery; preparation currently permits an input note with a different derivation seed/index, stranding change from recovery of the original seed. Acceptance: reject mismatching recovery seed/index before witness generation, derive original and change in one seed scope, preserve valid preparation and recover change from synthetic event history using original seed. Fetched source function with synthetic stubs reproduced wrong seed/index acceptance; native regression-first and hosted exact-head qualification required. No cross-seed transfer feature, new service/contract, live funds, production activation or gate change. Generation 79 externally held; no merge or takeover.
+
+
+## Shielded withdrawal stale ragequit guard — 2026-11-30 UTC
+Worker: shielded engineering continuation coordinator, existing draft #808 branch `fix/pool-withdrawal-note-scope-20261130`, exact starting head `b158441185dda7653c6e02d47b4a9da92165ac42`, main `0934ea094cb1db90293b74d2d1e9d9324e09a883`. Own only flows.ts, flows.test.ts and this additive claim. Fifteen relevant PR changed-file inventories checked; only #808 touches those two paths. Existing synced ragequit events identify the commitment, not a nullifier; the withdrawal guard currently misses a ragequit when the caller retains an older unspent note, despite recovery marking it spent. Acceptance: refuse matching ragequit before seed access/witness construction, allow unrelated ragequit, preserve prior spent/normal behavior. Exact fetched guard with synthetic dependencies: baseline 4/5, candidate 5/5. Native regression-first and exact-head qualification plus genuine independent review required. No integration-lock takeover, contract, dependency, activation, stopped scope or live funds.
+
+
+## Shielded recovery single-seed scan — 2026-11-30 Pacific
+Worker: same sequential shielded continuation coordinator, existing draft #808 `fix/pool-withdrawal-note-scope-20261130`, start `6fecec496f3468a53456d50a8fadf3e50e71d4ef`, main `0934ea094cb1db90293b74d2d1e9d9324e09a883`. Additive bounded ownership: `packages/pool-sdk/src/recover.ts`, new `packages/pool-sdk/src/recover.seed-scope.test.ts`, this entry; preserve all prior #808 paths and other owners. Fifteen relevant PR inventories checked (first 100 files per PR; #380 not exhaustive); no selected path in returned lists or main registry. Exact fetched recovery body blob `686052eded980e0d589b114421855a6c704e3118` with synthetic dependencies: baseline 3/5 vs proposed 5/5. Repeated withSeed access can mix distinct seeds in one recovery operation, include foreign-to-initial-seed notes, miss own notes/change and return wrong nextIndex. Acceptance: derive entire bounded index set under one seed callback, preserve invalid-bound rejection before seed access, normal recovery and spent/change semantics. No seed escape, contract, dependency, service, activation, stopped-scope, funds or gate changes. Regression first; native CI and independent review required; generation 79 externally held, no takeover or main merge. This is not a claim of native or cryptographic qualification.
+# Shielded SDK sync batch preflight — 2026-11-30 UTC
+
+Worker: shielded engineering coordinator, isolated branch `fix/pool-sync-batch-preflight-20261130`, base `0934ea094cb1db90293b74d2d1e9d9324e09a883`.
+Owned paths: `packages/pool-sdk/src/sync.ts`, `packages/pool-sdk/src/sync.test.ts`, and this additive claim only. No overlap with #799/#802/#803/#804/#805 package paths; 184 open PR titles/bodies and related/broad changed-file inventories inspected, not unpublished local workers. Acceptance: reject an event outside the requested block range or an invalid later leaf or capacity-overflow batch before changing existing events, tree or lastBlock; retry valid input without duplicate insertion; preserve valid ordering, empty ranges and non-leaf events. Local stub-based regression plus exact-head native package, lint, typecheck, build and hosted CI; independent review and legitimate integration ownership before merge. No production activation, contracts, services, real funds, chain expansion, or stopped scope. Existing integration lock and all donor refs untouched.
+
+
+## Shielded SDK sync event identity — 2026-11-30 UTC
+
+Worker: continuation of the #807 shielded engineering coordinator's existing claim, branch `fix/pool-sync-batch-preflight-20261130`, prior head `78568f8c5b37759034efd5f3871be80a5dbf32f3`, main `0934ea094cb1db90293b74d2d1e9d9324e09a883`. Same owned `packages/pool-sdk/src/sync.ts`, `sync.test.ts` and additive claim only. Prior hosted CI 27/27 and native SDK 52/52. Regression: repeated block/log positions (including cross-kind and non-leaf events) or invalid log indexes can corrupt event order/mirror before checkpoint; reject complete batch before any mutation. Retain distinct log positions, valid order, retry and prior preflight. Source-transcribed Node stub oracle red 4/12, green 12/12; require actual repository CI and independent review. Integration lock generation 79 externally held; no takeover, production activation or donor changes.
+
+
+## Shielded SDK sync checkpoint preflight — 2026-11-30 UTC
+
+Worker: continuation of #807 shielded engineering coordinator on `fix/pool-sync-batch-preflight-20261130`; main `0934ea094cb1db90293b74d2d1e9d9324e09a883`, prior head `927eb12b6eb5035b964f42291291b6fa32566b6c`. Same owned sync.ts, sync.test.ts and additive registry only. All five prior workflows green, 61 SDK / 24 sync native tests. Acceptance: a reported head below the effective retained recovery checkpoint rejects before changing events/tree/cursor or fetching logs; failed head lookup preserves prior state even with a requested rewind. Valid rewind within depth, exact checkpoint, incremental and fresh predeployment controls retained. Source-transcribed Node stub test red 5/8, green 8/8; native exact-head tests and CI plus independent review required. No lock takeover (generation 79 held), donor changes, activation, contract, service or funds action.
+
+
+## Shielded SDK root-check binding — 2026-11-30 UTC
+
+Worker: continuation of existing #807 shielded engineering coordinator, branch `fix/pool-sync-batch-preflight-20261130`, prior head `6d5651a344649c053d8a67ff268aac236cdf365a`, main `0934ea094cb1db90293b74d2d1e9d9324e09a883`. Same owned `packages/pool-sdk/src/sync.ts`, `sync.test.ts`, additive registry only. Prior exact-head five workflows green, 27 CI jobs, 67 SDK / 30 sync tests. Acceptance: before a known-root lookup verify the RPC chain is the mirror chain (including rejecting another allowed testnet); require literal true and reject if the local root changes during the async lookup. On failed chain lookup no root request; valid matching chain/root and existing false result behavior retained. Source-transcribed JS oracle red 2/10 green 10/10; native exact-head CI and independent review required. This does not authenticate a dishonest RPC or guarantee future root availability. Generation 79 externally held; no takeover, donor edits, stopped features, contract/service/fund operation or activation.
+
+
+## Shielded SDK root-check lint repair — 2026-11-30 UTC
+
+Worker: continuation of existing #807 coordinator on `fix/pool-sync-batch-preflight-20261130`; main `0934ea094cb1db90293b74d2d1e9d9324e09a883`, prior head `4cc1e5e343c19a01d207eceb904b373a96a11a17`. Own only `packages/pool-sdk/src/sync.test.ts` and this additive claim. Exact-head CI 46408198657: 75 native SDK tests including 38 sync pass; ts-lint fails at line 45:76 (`require-await`), aggregate typescript fails. Repair the mock so root mutation happens after an actual await, preserve negative and retry assertions and production source blob. No lint suppression/config change. Require fresh native tests/lint/typecheck/build and independent review; integration lock remains held, no takeover, donor edits or activation.
+
+## Shielded SDK recovery event snapshot — 2026-11-30 UTC
+
+Worker: continuation of existing #807 coordinator on `fix/pool-sync-batch-preflight-20261130`; main `0934ea094cb1db90293b74d2d1e9d9324e09a883`, prior head `d757a6f29e128e2b9c4733c74ac0a6d006a2bfc0`. Owned paths remain sync.ts, sync.test.ts and additive registry. Prior exact-head five workflows green. Acceptance: caller-owned deposit, withdrawal and ragequit objects mutated after append must not rewrite retained event values, spent classification or rollback/rebuilt root. Preserve ordering, batch preflight, retry and non-leaf behavior. Source-transcribed Node stub regression red 1/4 green 4/4; require native package and exact-head CI plus independent review. No lock takeover, new branch, activation, contract/service or funds. Prior 24-path candidate remains historical until updated SDK qualification.
+
+
+## Shielded SDK stale asynchronous log batch — 2026-11-30 UTC
+
+Worker: continuation of the existing #807 coordinator on `fix/pool-sync-batch-preflight-20261130`, main `0934ea094cb1db90293b74d2d1e9d9324e09a883`, prior head `a5a8cded9e369c5624eb6ccea619c9d298cb074c`. Existing owned paths only: `packages/pool-sdk/src/sync.ts`, `sync.test.ts`, additive registry. Prior five workflows green; other five shielded donor changed-file lists and related broad PRs checked without sync path overlap. Acceptance: reject an in-flight log response if the mirror checkpoint advanced or rewound, or the tree was rebuilt at the same checkpoint; do not insert that response or advance the cursor, preserve intervening state, allow stable retry and normal chunking/rewind. Node 22 source-transcribed stub oracle red 2/5, green 5/5, no skips; native tests, exact-head CI and independent review required. This is not a comprehensive concurrency lock or RPC authenticity guarantee. Generation 79 externally held; no integration, activation, new dependencies or donor edits.
+# Bug-only network clock-skew reset — 2026-11-28 UTC
+
+Worker: GhostPay bug-only sequential worker; branch `automation/20261128/bug/netstate-reconnect-clock-skew`; base `70458ebe3ae4a5502d7c39ae25d37342dbde971b`. Owns only `packages/ux-core/src/netstate.ts`, new `packages/ux-core/src/netstate.reconnect.test.ts`, this additive entry and `docs/handoffs/NETSTATE_RECONNECT_CLOCK_SKEW_20261128.md`. All 160 enumerated open PR file inventories checked for netstate paths; no overlap observed, refresh before integration. Source blob `18a29c06d6a33d4023759a5236bb07cfe85ffee2`: on reconnect reachability becomes unknown but old clock-skew evidence still drives summary. Isolated exact-source Node 22.16.0 baseline 8/12 assertions pass. Acceptance: regression-first; invalidate old skew on reconnect, preserve fresh warning and other network status priorities; exact-head CI and independent review required. Existing standalone package only; no new Pages wiring, network probes, feature activation, dependencies, contracts, funds or deployment. Generation 78 integration lease observed released, not acquired. Native repo checkout unavailable (DNS).
+---
+
+# BUG-only: bound browser self-check digest wait — 2026-11-27 Pacific
+
+Worker: GhostPay bug-repair rounds; branch `automation/20261127/bug/browser-digest-deadline`; base `b890a76603b924829fdbe2b4fb2c5626f0cf4e36`. All 152 open PR changed-file inventories inspected and no overlap with `apps/web/src/lib/browserChecks.ts` or `apps/web/src/lib/browserChecks.test.ts`; older #703/#719 self-check claims are merged. Own only those two files, this additive claim and `docs/handoffs/BROWSER_DIGEST_DEADLINE_20261127.md`.
+
+A synthetic pending digest prevents all browser self-check results, including storage diagnostics, from resolving. Reproduced against hash-matched original source (two failing scenarios, five passing controls). Acceptance: a digest that does not settle within the existing five-second probe phase budget is failed, not passed or unavailable; later settlement cannot relabel the outcome; storage diagnostics still proceed and remove their probe; normal digest success, incorrect digest, rejection, thrown error and absence remain unchanged. Preserve IndexedDB phase deadlines, no change to actual cryptography/signing, wallets, payments, data formats, dependencies, deployment, privacy activation or stopped products. Native repository and browser qualification and independent review required before any merge. No integration lock held.
+# Browser self-check: Web Locks readiness — 2026-11-28 Pacific
+
+Worker: ChatGPT coordinator `2302baf8c372`; branch `feat/browser-web-locks-self-check-20261128`.
+Base main: `0934ea094cb1db90293b74d2d1e9d9324e09a883`. Preserves #767's exact head
+`7534b8a656de126bf0f233912ed3b184e3cb1b60` as a merge parent for its existing digest deadline;
+the original branch and PR are untouched.
+
+Owned paths: the additive Web Locks environment, probe and result in `apps/web/src/lib/browserChecks.ts`,
+its existing tests and new `browserChecks.locks.test.ts`; the label/explanation maps in
+`apps/web/src/components/BrowserChecks.tsx` and its tests; `apps/web/e2e/browser-checks.spec.ts`;
+three `app.checks.locks*` keys in the four locale catalogs and their security-key classifications/tests;
+`docs/handoffs/BROWSER_LOCKS_READINESS_20261128.md`; this additive entry.
+
+Acceptance: a unique temporary exclusive lock is acquired and released before reporting pass; absent/inaccessible
+Web Locks reports unavailable; rejection, a malformed acquisition or a stalled request fails within five seconds;
+queued work is aborted at the deadline and late completion cannot change the result. No real payment-journal lock,
+wallet request, payment record or network request is used. The fifth result has an accessible explanation, with
+existing unreviewed-translation safeguards preserved. Existing digest/IndexedDB deadlines remain intact. Verify
+focused regressions, web typecheck/lint, production build and bounded local-browser acceptance before handoff.
+
+Overlap screen: all 176 open PRs were inventoried. #767 is incorporated with ancestry; #766's ControlTip wrappers
+in BrowserChecks are separate from the owned maps; locale/security-key additions must be retained together at
+integration. #783/#790 own separate QA tooling. No payment logic, contract, dependency, release or deployment change.
+No integration lock is held; exact-head CI and independent review gate any later main integration.
+
+---
+
+
+## Browser digest deadline — completion qualification, 2026-11-28 Pacific
+
+Worker: ChatGPT `1aae624cdc9a-root`, with independent read-only source and integration reviewers. Continue existing PR #767 and remote branch `automation/20261127/bug/browser-digest-deadline` from `7534b8a656de126bf0f233912ed3b184e3cb1b60`; local isolated branch `qualification/browser-digest-767-20261128`. Reconcile main `0934ea094cb1db90293b74d2d1e9d9324e09a883`, preserving both ownership histories. Own only a bounded synthetic browser acceptance addition in `apps/web/e2e/browser-checks.spec.ts`, this additive entry, and the existing digest-deadline handoff. Preserve the reviewed runtime and unit-test blobs unchanged.
+
+All 176 current open PR file inventories were reviewed; no competing PR changes the runtime, unit test, or browser spec. PR #766 separately owns tooltip changes to `BrowserChecks.tsx`, which remains untouched. Acceptance: native diagnostic/unit and consumer checks, typecheck, scoped lint and static build; browser proof that a pending known-answer digest reaches failure while both storage probes complete and clean up, and a late correct reply cannot relabel that result; independent source review and exact-head hosted checks. Use only synthetic local fixtures. No wallet, live RPC, funds, deployed-site tests, dependency/workflow changes, archived products or release activation. The generation-79 integration lock remains held by its existing owner; qualification is allowed but no takeover or main merge is claimed.
+## Consolidation worker — held post-sign permit expiry regression (2026-11-29)
+
+- Worker: ChatGPT consolidation continuation, `run29` (root); independent source/ownership review by `review_761`.
+- Branch: `test/permit-postsign-expiry-donor-371d235-20261129`.
+- Base: current main `0934ea094cb1db90293b74d2d1e9d9324e09a883`.
+- Owned paths: `apps/web/src/lib/payExec.test.ts`; this additive claim; `docs/handoffs/PERMIT_POSTSIGN_EXPIRY_DONOR_20261129.md`.
+- Source: preserve `codex/ghostpay-recovered-lean-checkpoint-20261028` at `371d235c3e5926014c00e027196b6aa567ea1b82`; recover only its held post-sign permit preflight expiry test and the optional synthetic RPC gate from `apps/web/src/lib/payExec.test.ts` blob `e9463157d9628cba6027f7abb61f284127dfadaf`.
+- Ownership check: all 174 open PR heads inspected at the payment executor test paths; no equivalent gate/test found. #773, #789 and #784 change neither payment executor path. Historical permit-clock #744 is merged and its head is an ancestor of main. Preserve all other owners and current transport-failure tests.
+- Acceptance: one synthetic permit signature before the held static call; advance to invoice expiry while that call is held; prepared permit method/deadline remain inspected; final send rejects expiry with no additional RPC, no wallet submission and no reserved payment attempt. Deterministic fixture cleanup; no production behavior, dependency, workflow, persisted-data or excluded-product change. Run affected complete suites, typed lint/typecheck and independent source/specification review on the resulting tree.
+- Scope: narrowly recovered shared-core payment regression only. This is not a newly demonstrated product defect or authority to alter permit production behavior. No archived feature activation, deployment, live RPC or real-funds test. Normal hosted checks and the cooperative integration lease still gate any main merge.
+---
+
+# Quick-hide donor #300 test recovery — 2026-11-27 UTC
+
+Worker: consolidation coordinator; isolated branch `test/quick-hide-donor-300-20261127`, base `fd5e591151765b2dafe6345501ca40393e0f176a`. Own only new `apps/web/src/components/PrivacyControls.donor300.test.tsx`, new `docs/handoffs/QUICK_HIDE_300_DISPOSITION_20261127.md` and this additive claim. #760 identifies #300 residual tests as unassigned; #742 owns separate masking and wallet focus files and is untouched. Donor #300 head `137628961463fc5abd8b7927b2efe6b18a0a206a` remains unchanged. Preserve current PrivacyControls implementation; adapt applicable test intent to #708 global reveal design, do not restore PrivateHistory or change product behavior. Exact-head hosted CI and independent review required; no main merge or lease acquisition. All ten exclusions remain binding.
+---
+
+# P12 selective-disclosure proofs — isolated experimental implementation (2026-12-03)
+
+Worker: Claude Code P12 coordinator (session `nodata/magical-darwin-g0cnmp`). Branch `future/p12-selective-disclosure-isolated`; base main `09af80e3412f94eda138c331cc270cfe7b6de1aa`. Reconciled source: spec-only branch `future/p12-selective-disclosure-proofs` `6131e3c2` (no PR, no implementation; spec imported verbatim, branch untouched).
+
+Owned paths (exclusive): `packages/selective-disclosure/**` (new workspace), `docs/future/modules/P12-selective-disclosure-proofs/**`, the additive workspace entry in `package-lock.json`, additive `THIRD_PARTY.md`/package-map rows for the new workspace, `docs/handoffs/P12_SELECTIVE_DISCLOSURE_*.md`, and this entry.
+
+Excluded (not touched): `apps/**`, main, shared CI/workflows, P14 circuits/prover/SDK paths (`packages/pool-*`, PRs #799 #802-#805 #807 #808 #816, issue #801), confidential-payment contracts, `packages/ux-receipts`, `packages/invoice-schema`, `packages/core-crypto` (read-only reuse), F05 receipt-assurance branches (#323 #457).
+
+Acceptance: typed statements S1 stealth receipt (DLEQ + control signature), S2 invoice field selective disclosure (salted commitments), S3 key possession; strict envelope/context/replay verifier; positive and negative tests; differential tests against core-crypto and viem; benchmarks on synthetic data; independent review. Dormant: no app import, no route, no deployment, no fee, no main merge. Blocked items recorded in `packages/selective-disclosure/docs/DESIGN.md` section 6.
+
+## Browser readiness integration (#798 + #767 final) — 2026-12-02 UTC
+
+Worker: Claude Code lead `newghostpay-a5`; existing branch `feat/browser-web-locks-self-check-20261128` (PR #798),
+base main `0934ea094cb1db90293b74d2d1e9d9324e09a883`, prior head `d8ee7ac0`. Merges #767 head
+`2166116bce` with ancestry; its stalled-digest browser test is taken byte-for-byte from #818 `560245e7`, which adapts
+it to the fifth (Web Locks) result. Browser-check runtime, unit tests and component files equal #818's blobs.
+Owned paths: those already claimed by #798 and #767; no new paths. Acceptance: #798 and #767 acceptance above, plus
+exact-head hosted CI (unit, typecheck, lint, full/lean browser E2E) and independent review before main integration.
+#818's other donors stay in #818. No payment, contract, dependency, workflow or stopped-product change.
+
+## Open PR consolidation pass — lead integration (2026-12-03 UTC)
+
+Worker: Claude Code lead (session `nodata/keen-babbage-gklp72`), holder of integration lease generation 80 on
+`automation/ghostpay-integration-lock`. Integrates through PR #832 only (batch 1: #827 #808 #807 #777 #767 #795 #761;
+batch 2: #831 with the P12 M1 replay-retention fix, #798 with its Circuit Drift Labs allowlist entry reverted, #833).
+Canonical per-PR ledger: [`docs/engineering/PR_CONSOLIDATION_LEDGER_20261203.md`](../engineering/PR_CONSOLIDATION_LEDGER_20261203.md).
+Sibling salvage sessions W-A..W-M each own one fresh branch and draft PR as listed there; they do not merge or close
+PRs. Owned paths for the lead: the merge commits above, the ledger, the P12 lead note in
+`docs/handoffs/P12_SELECTIVE_DISCLOSURE_20261203.md`, `docs/engineering/FEATURE_INTEGRATION_LOG.md` entries and this
+claim. HOLD and OWNER DECISION rows (including #829 P04, #830 P06, #800/#821/#822, #819) stay untouched. Acceptance:
+exact-head hosted CI green on #832 before merge, local affected checks plus web build/bundle scan, independent review of
+each merged change; no stopped-product activation, deployment, live RPC or real-funds test.
+---
+
+---
+
+# P12 durable receipt-issuance registry — 2026-12-08
+
+Worker: Antigravity (P12 durable registry). Branch `p12/durable-issuance-registry-20261208`; base `9cf9b3d2eecb54f983c22a8d7dd533f03d9daaa3` (head of `future/p12-selective-disclosure-isolated`, PR #831). Owned paths: new `packages/selective-disclosure/src/durableRegistry*.ts`, `src/testutil/faultStore.testutil.ts`, one export line in `src/index.ts`, DESIGN.md section 7 note, `docs/handoffs/P12_DURABLE_REGISTRY_20261208.md`, this entry. Not owned: #861 tests, #873 seller receipt archive (`packages/ux-vault`), any `apps/**`.
+
+Finding: the only `ReceiptIssuanceRegistry` in the package is `EphemeralTestReceiptIssuanceRegistry`, which loses issuance/export reservations on reload and so silently re-allows the second disclosure direction (DESIGN.md section 7, "durable, atomic registry"). No durable implementation or claim exists on main, #831, #861, #873.
+
+Acceptance: durable registry over an injected atomic compare-and-swap store; reservations survive reload; lost acks, interrupted writes, quota failures, corrupt or unknown-version records fail closed and are never overwritten; namespace isolation; hashed keys and fixed-label values only; seeded fuzz of at least 100000 cases with invariants; mutation checks. P12 stays dormant: no app import, route or wiring. No dependency, contract, workflow or `apps/**` change.
+
+## Wallet cancellation during chain-switch verification — 2026-12-04
+
+Worker: Codex payment. Branch: `fix/wallet-cancel-chain-switch-readback-20261204`.
+Base: `1556904e770c8320edf888e0f9027cb7365281c5`.
+Owned paths: post-switch verification in `apps/web/src/lib/wallet.ts`, its regression
+in `apps/web/src/lib/wallet.disclosure.test.ts`, and this claim.
+Acceptance: a cancelled connection dispatches no further provider reads after the
+chain switch or its first verification read. A live connection still verifies the
+switch and selected account. Test with a local mock provider.
+
+## Clipboard protection audit and gap fix (#286 item 2) — 2026-12-07
+
+Worker: Antigravity agent. Branch: `agent/clipboard-protection`. Worktree: `../ghostpay-clipboard`.
+Base: `c421830afb2082118ca07a249b7d805ab302dc95` (main). Feature already merged via #553, #668, #687; this task audits it and fixes confirmed gaps only.
+Owned paths: `apps/web/src/lib/clipboardPrivacy.ts` and its tests, `docs/agent-results/clipboard/`, this claim.
+Not touched: FHE #414, P12 receipts, P14 ZK, payment, recovery, contracts, stopped products.
+Acceptance: ordinary timed copies survive an unfocused/denied read at expiry by one user-activation retry, never clearing non-matching content; relevant unit, browser, lint, typecheck and build results recorded in `docs/agent-results/clipboard/`.
+
+## Scanner fuzz test local timeout — 2026-12-08
+
+Worker: Antigravity agent. Branch: `agent/scanner-fuzz-nocov`. Base: `3e4c0f77ed5d38ca5cb0a9a8969b6fc008ed2529` (main).
+Owned paths: `apps/web/src/lib/scannerCore.fuzz*.test.ts`, the matching note in `scripts/dev/README.md`, this claim.
+Not touched: product code, FHE #414, P12 receipts, P14 ZK, stopped products.
+Acceptance: the one-million-log fuzz runs only in the no-coverage pass (`vitest.nocov.config.ts`), uses a hex lookup table and a 360 s limit, and passes locally on 2 vCPUs; `scannerCore.ts` coverage thresholds stay met via `scannerCore.test.ts`.
+
+## Seller receipt archive durability and recovery — 2026-12-08 UTC
+
+Worker: Antigravity (receipt-history mission, isolated worktree). Branch `p12-durable-receipts`; base main
+`c421830afb2082118ca07a249b7d805ab302dc95`. Mission label "P12" refers to the existing seller receipt archive in
+the encrypted reconciliation vault, not the dormant P12 selective-disclosure package (#831/#861 untouched).
+Owned paths: receipt-archive hunks of `packages/ux-vault/src/reconciliation-portable.ts` (`archiveReceipt`, receipt
+merge in `mergeImport`, `previewImport`/`activateImport` receipt checks, `exportReceipts`), new
+`packages/ux-vault/src/reconciliation-receipts*{.test,.testutil}.ts`, new
+`docs/handoffs/RECEIPT_ARCHIVE_DURABILITY_20261208.md` and `docs/handoffs/RECEIPT_ARCHIVE_CONTINUATION_PROMPT_20261208.md`,
+new `apps/web/src/components/ReceiptPanel.archive.durability.test.tsx`, new
+`apps/web/e2e/receipt-archive-durability.spec.ts` and `apps/web/e2e/fixtures/receiptArchiveHarness.ts`, the
+capacity-filler hunk of `apps/web/src/lib/reconciliationVault.invoices.test.ts` and the preview assertion in
+`apps/web/src/lib/reconciliationVault.test.ts`, and this entry. Not touched: `apps/web/src/components/ReceiptPanel.tsx`,
+`apps/web/src/components/ReceiptPanel.archive.regeneration.test.tsx`, and `apps/web/src/lib/reconciliationVault.ts`
+(open #818/#821), `ReconciliationLedger.tsx` (#840/#841), confidential-contract event-log work (#414), stopped products.
+#840 (owner decision, do not merge) edits other hunks of the same portable file; reconcile at integration.
+Acceptance: test-first regressions for idempotent archive without rewrite, single archived receipt per payment,
+signature re-verification of imported receipts, conflict-safe import merge; deterministic fuzz and stress tests; ux-vault
+and dependent web/CLI reconciliation tests, typecheck and lint on the exact head. Draft PR only; no merge, deploy or lease.
+
+## Claim: hygiene docs and tooling (audit L-2 to L-5), 2026-12-06
+Worker: hygiene recovery (GP-QUICK-CLOSE-869). Branch: `finish/hygiene-869-20261209` (recovers #869 head `a152ba3`, original author branch untouched). Base: `origin/main` `1366f40`.
+Owned paths: `THIRD_PARTY.md` (zama sdk row only), `docs/ai/HANDOFF.md` (npm audit bullet only), `CLAUDE.md` (Setup section only), `packages/btc-silent-payments/src/scan/proto/indexing_server_pb.ts`, `packages/btc-silent-payments/proto/blindbit/README.md` (generator command only).
+Acceptance: zama row matches lockfile 3.7.1 with licence owner-decision note; handoff audit result re-run; CLAUDE.md lists fetch-entrypoint and SOLC_BIN; unused eslint directive removed and generator step documented; `btc-silent-payments` lint exit 0; `scripts/scan-secrets.sh` exit 0. No contract, runtime dependency or coverage change.
+## pir-two-server URL normalization, HTTP lifecycle & abort cleanup (AUD-P2-08) — 2026-12-08
+
+Worker: Antigravity independent-audit. Branch: `fix/audit-pir-two-server-url-http`.
+Base: `c421830afb2082118ca07a249b7d805ab302dc95`.
+Owned paths: `packages/pir-two-server/src/{client,http}.ts`,
+`packages/pir-two-server/src/audit-regressions.test.ts`, and this claim.
+Acceptance: `parseUrl` normalizes trailing-dot hosts linearly and rejects empty hosts; `createHttpLink` rejects URL credentials, query strings and fragments; `startPirHttpServer` guards invalid URLs with 400, terminates error/aborted request streams cleanly, and sets slowloris socket timeouts.
+## scan-source quorum bounds, coverage shrink & setHash stack fix (AUD-P1-09, AUD-P3-02) — 2026-12-08
+
+Worker: Antigravity independent-audit. Branch: `fix/audit-scan-source-quorum-sethash`.
+Base: `c421830afb2082118ca07a249b7d805ab302dc95`.
+Owned paths: `packages/scan-source/src/{quorum,validate}.ts`,
+`packages/scan-source/src/quorum.audit-regressions.test.ts`, and this claim.
+Acceptance: `createQuorumSource` enforces testnet chainId, block range bounds, fails closed with `OUT_OF_RANGE` / `SOURCE_DISAGREE` on lagging or shrunk coverages, compares head hashes case-insensitively, and `setHash` hashes >=140k announcements without call-stack overflow.
+## net-transport TLS IP-SAN host, quorum host distinctness & probe abort (AUD-P1-08, AUD-P3-04) — 2026-12-08
+
+Worker: Antigravity independent-audit. Branch: `fix/audit-net-transport-tls-quorum-probe`.
+Base: `c421830afb2082118ca07a249b7d805ab302dc95`.
+Owned paths: `packages/net-transport/src/{request,settings,profiles}.ts`,
+`packages/net-transport/src/audit-regressions.test.ts`, and this claim.
+Acceptance: `postOverTunnel` sets `host: bare` on `tls.connect` (while omitting SNI `servername` for IPs), `validateRpcMode('quorum', ...)` rejects duplicate/trailing-dot hosts across any number of URLs, and `runProbe` cancels cleanly on `AbortSignal`.
+
+## Owner archive closure record — 2026-12-10
+
+- Worker: Codex, GP-CONSOLIDATION-FINAL archive documentation lane. Branch `docs/owner-archive-closure-20261210`; base `bc5382a2dcc93f2a1680101774b7a9ba5e687ae0`.
+- Owned paths are the archival PR-status section of `docs/ai/STOP_WORK_20261125.md` and this additive entry only.
+- Acceptance is to cite the December 3 owner decisions and December 10 PR closures, verify preserved source and frozen refs, and keep the ten November 25 exclusions and manifest intact.
+
+## Amount-blur (`AMTSHAPE`) qualification and hardening — 2026-12-09
+
+Worker: `GP-ANTIGRAVITY-PARALLEL Lane B2`. Branch: `feat/amount-blur-qualification-and-hardening`; base SHA `b40f2eca49318539a3c118d5a5bc797d7bd08f25`.
+Owned paths: `packages/amount-blur/**` excluding `packages/amount-blur/src/split.feeBoundary.test.ts` (reserved for PR #897), plus this `docs/ai/ACTIVE_WORK.md` claim.
+Out of scope: `apps/web/**` (keep `@ghostpay/amount-blur` dormant), `packages/chain-adapters/**`, `packages/contracts/**`, `.github/workflows/**`, stopped products.
+Acceptance: audit every function in `packages/amount-blur/src/` for arithmetic, rounding, integer conservation, boundary, prototype/getter, and CSPRNG defects; fix confirmed defects via TDD (failing regression test first); add deterministic differential tests against `@ghostpay/chain-adapters` exact fee math and an Anvil-gated `GhostPayRouter` differential test (`REQUIRE_ANVIL=1`); add a 10,000+ case seeded fuzz suite (`src/amount-blur.fuzz.test.ts`); update `README.md` and `DEVIATIONS.md` truthfully; pass build, test (with unchanged coverage thresholds), typecheck, lint, and secret scan.
+
+# GP-AMTSHAPE-FINAL — amount-blur financial correctness and qualification — 2026-12-09
+
+Worker: Claude Code lead (Opus) with Sonnet/Haiku sub-workers. Branch `nodata/modest-goodall-pci2ph`; base `b40f2eca49318539a3c118d5a5bc797d7bd08f25` (main).
+Ownership check (2026-12-09T06:00Z): 208 open PRs and their file lists read. #907 matrix lists AMTSHAPE with no live owner. Only C05 (#796, #897) touches amount-blur source, via the new `packages/amount-blur/src/split.feeBoundary.test.ts`, and edits `packages/chain-adapters/src/fees.ts`; both stay untouched here. Other matches only bump `packages/amount-blur/package.json`.
+Owned paths: new `packages/amount-blur/src/*.{differential.anvil,fuzz,stress,regression,partial}.test.ts`, new `packages/amount-blur/src/*.testutil.ts`, narrowly repaired `packages/amount-blur/src/{split,group,fees,grid,schedule}.ts` (only for a confirmed defect with a failing regression first), `packages/amount-blur/{README,DEVIATIONS}.md`, `docs/handoffs/GP-AMTSHAPE-FINAL/**`, this claim.
+Not touched: `packages/chain-adapters/**`, `packages/contracts/**` (compiled artifacts read only), `split.feeBoundary.test.ts`, CI workflows, apps, C05/C06/C07/FHE/ZK/Hops/recovery paths, stopped products. Fee policy unchanged. Package stays dormant, default-off, testnet-only.
+Acceptance: differential anvil harness against the compiled `GhostPayRouter` and an independent oracle (closes DEVIATIONS 9 and README Unverified bullet 3); seeded fuzz and stress campaigns with recorded counts; failing regression before every repair; independent review; package typecheck/lint/build/test with unchanged coverage thresholds; ledger in `docs/handoffs/GP-AMTSHAPE-FINAL/`. Merge only through the integration coordinator.
+## GP-SYSTEM-INVARIANTS-A — System invariants preparation, deterministic harness, qualification and Fable handoff (2026-12-09 UTC)
+
+Worker: Antigravity (`GP-SYSTEM-INVARIANTS-A`). Branch: `test/gp-system-invariants-a`. Worktree: `/home/antigravity/worktrees/gp-system-invariants`. Base: `origin/main` `b40f2eca49318539a3c118d5a5bc797d7bd08f25`.
+
+Owned paths (100% disjoint, test-only and evidence-only):
+- `apps/web/src/test/system-invariants/**` (independent system model, deterministic async/tab/storage/network/crash scheduler, fault injectors, oracle bridge, unit/regression tests `*.test.ts`, seeded fuzz/stress suites `*.nocov.test.ts`, and guard-mutation tests)
+- `apps/web/e2e/system-invariants.spec.ts` (native browser E2E for real IndexedDB, cross-tab coordination, reload recovery, download/import, and wallet authorization)
+- `scripts/qa/system-invariants/**` (standalone mutation runner, local-contract/Anvil probe runner, and `verification.json` generator)
+- `docs/handoffs/GP-SYSTEM-INVARIANTS/**` (`STATUS.md`, `REQUIREMENTS.md`, `SYSTEM_MODEL.md`, `INVARIANTS.md`, `FINDINGS.md`, `TEST_RESULTS.md`, `WORKER_LEDGER.md`, `verification.json`, `NEXT_STEPS.md`, `FABLE_HANDOFF.md`, and compact per-problem evidence bundles if escalated)
+- This additive claim in `docs/ai/ACTIVE_WORK.md`.
+
+Reconciled active peer PRs and claims (read-only, untouched here): #380 (authoritative consolidation ledger / integration authority), #907 (`GP-PARALLEL-COMPLETION` coordinator), #908 (C07 durable payment attempts), #914 (C03 encrypted vaults and session locking), #920 (C12 sweep safety, journal, OP Stack fee, destination scope), #918 (`GP-FINANCIAL-ORACLE`, independent financial arithmetic oracle; reused conceptually/interface-compatibly without duplicating arithmetic or modifying `package-lock.json`), #916 (`GP-TOR-PRIVACY-QA`), #897 (C05 signed invoices and fees), #885 (C06 wallet authorization), #898/#900 (C10 ordinary signed receipts), #919 (recovery stealth export key-before-dedupe and unsupported-version refusal), plus GP27-GP45/GP80 privacy/qualification references.
+
+Not touched: production code, contracts, shared dependencies (`package.json`, `package-lock.json`), `vite.config.ts`, `playwright.config.ts`, `PACKAGE_MAP.md`, CI workflows, stopped products (F01/F02/F04/F08/F09/F11/F12/F13/F14/P07), dormant modules, or any other worker's branch/files. Integration authority (#380/#907) respected; no merge to `main`, no deployment, no live RPC or real-funds testing.
+
+Acceptance:
+- All 12 supported payment-lifecycle stages mapped in a source-pinned requirement-to-test matrix.
+- Test-only independent system model derived from authoritative specs with straightforward invariants verified and ambiguous/hard invariants marked `FABLE_REVIEW_REQUIRED`.
+- Deterministic test harness (scheduler, deferred promises, barriers, fake clocks, multi-tab, session revision, duplicate/reordered callbacks, storage/network faults, crash/restart, synthetic fixtures) excluded from production artifacts (`npm run build` + bundle scan verified).
+- Regression, seeded fuzz, bounded stress, mutation, and native Playwright browser tests run with exact commands, seeds, counts, timings, and actual outcomes recorded.
+- Production defects routed to active owners or escalated in `docs/handoffs/GP-SYSTEM-INVARIANTS/FABLE_HANDOFF.md` only when escalation criteria are met.
+- Typecheck, lint, affected Vitest (coverage + nocov), build/bundle scan, and secret scan pass on final head.
+
+## GP-SYSTEM-INVARIANTS-B — Specialist correctness review of escalated invariants (2026-12-09 UTC)
+
+Worker: Claude Code (`GP-SYSTEM-INVARIANTS-B`, specialist reasoning). Branch: `nodata/eloquent-fermat-buu9nz`, based on `test/gp-system-invariants-a` `322aea16d0f55081ab2a32462120c73a9388ad2c`. Base: `origin/main` `e0ddf7598fdadd266a674d96f9126107174cbea1`; every cited production file is byte-identical on `origin/main` `1366f40c47fc4d61b10b6eb48916d1d34b628e5f`.
+
+Owned paths:
+- `docs/handoffs/GP-SYSTEM-INVARIANTS/FABLE_RESOLUTION.md` (new; repair specifications, acceptance tests, model corrections, owner decisions).
+- This additive claim in `docs/ai/ACTIVE_WORK.md`.
+
+Not touched: production code, tests, harness, model sources, other `GP-SYSTEM-INVARIANTS-A` files (corrections are specified for Antigravity to apply), peer PR branches (#885, #898, #900, #907, #908, #914, #920), CI, dependencies, stopped products (F01/F02/F04/F08/F09/F11/F12/F13/F14/P07). No merge, deployment, live RPC or real funds.
+
+Acceptance: each escalated problem `FABLE-P1`..`FABLE-P6` resolved (decision, invariant, repair specification, ordering/atomicity, regression and integration tests, mutation controls, owner routing) or explicitly blocked or routed; preliminary model reviewed with targeted corrections; unresolved owner decisions listed; no unrun check reported as passed. Draft PR into `test/gp-system-invariants-a` only.
+
+## P11 offline invoice and timing policy review — 2026-12-10
+
+Worker: Codex. Branch `feature/p11-offline-policy-review`, main base `b4e7ff157efadf82139ae7f6e8b4c522c96f2851`. Own `packages/metadata-timing-policy/**`, its workspace lock entries and this appended claim. Source specification `future/p11-metadata-timing-policy@7af8c93e`. Accept when an authenticated v1/v2 invoice has a deterministic disclosure-only preview and a separately reviewed unsigned projection, and sampled timing legs are validated against reviewed jitter and invoice/quote horizons. Verify real schema and scheduler interoperability, stale plan and economic bindings, malformed input and offline operation. Standalone and dormant. No edits to #946 metadata hardening, #913 amount blur, F03, T01, web, contracts or deployed services.
+
+## Policy flag build-environment containment — 2026-12-10
+
+- Worker: Codex, GP-CONSOLIDATION-FINAL coordinator-backed branch qualification. Branch `fix/policy-flag-env-20261203`; base `f0706d1b2abf710273f16cd1fa333c718a2c1cc3`; retained donor `4bb790aaf931294955a3e7c8ad966826b1d07605`.
+- Owned paths are `apps/web/src/features/policy/flag.ts`, its regression test, and this additive entry. Keep the existing default-off flag and contain unrelated values in the full build. Scheme 2 remains experimental and outside beta.
+- Historical local qualification on `63d44d1afbcd195d1d466d69c5b27851e2ea4da3` confirmed that the original full build embedded an unused synthetic value and the repaired build omitted it. Targeted flag tests, focused type and lint checks, and direct lean artifact checks passed on that historical candidate. Full web typecheck and the Pages wrapper did not complete there. Hosted exact-head review and checks remain pending.
+
+---
+
+## BTC P2A destination refusal & strict amount parsing — 2026-12-10 UTC
+
+Worker: Antigravity (`btc-p2a` lane). Branch: `fix/btc-p2a-and-amount-parsing`. Base SHA: `origin/main` `3fca20d7db963753aaff8d9001b7731c336c81cb`.
+
+Owned paths:
+- `packages/btc-silent-payments/src/spend.ts`
+- `packages/btc-silent-payments/src/spend.p2a-destination.test.ts` (new regression test)
+- `apps/web/src/features/btc/BtcView.tsx`
+- `apps/web/src/features/btc/BtcView.amount.test.tsx` (new regression test)
+- This additive claim in `docs/ai/ACTIVE_WORK.md`.
+
+Zero open PR overlap verified (`C06`/`C01` and all open PRs leave `btc-silent-payments/src/spend.ts` and `apps/web/src/features/btc/BtcView.tsx` untouched). Keep mainnet disabled and all stopped/dormant features untouched.
+
+Acceptance:
+- `packages/btc-silent-payments/src/spend.ts` rejects Pay-to-Anchor (`p2a`, e.g. `tb1pfees9rn5nz` / `bc1pfeessrawgf`) and non-spendable destination types via `SPENDABLE_DEST_TYPES` allowlist (`wpkh`, `wsh`, `tr`, `pkh`, `sh`) in `previewSweep`, `buildSpendTransaction`, `buildSpendTransactionWithSigner`, UI `checkDestination`, and raw PSBT output verification inside `SoftwareSilentPaymentSigner.signSpend`.
+- `apps/web/src/features/btc/BtcView.tsx` replaces float `BigInt(Math.round(Number(amount) * 1e8))` with exact strict decimal parsing (`parseUnits(amount, 8)` + `<= 2_100_000_000_000_000n`), never silently rounding sub-satoshi decimals or losing precision.
+- Regression tests fail before fixes and pass after fixes, plus `@ghostpay/btc-silent-payments` full tests/build/typecheck and `@ghostpay/web` BTC tests/typecheck/lint pass; independent security review PASS (0 Critical/High/Medium).
+

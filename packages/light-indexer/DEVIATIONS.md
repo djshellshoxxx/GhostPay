@@ -1,6 +1,6 @@
 # Deviations and open points (@ghostpay/light-indexer)
 
-Specs: `docs/remote/privacy-specs/network-privacy.md` 4.7 (`IndexerSource`) and 4.8 (HTTP wire), `docs/specs/10-feature5-stage1-private-scanning.md` section 2. Contract implemented: `docs/specs/indexer-logs-api-v1.md`. Decision: ADR-0030.
+Specs: `docs/remote/privacy-specs/network-privacy.md` 4.7 (`IndexerSource`) and 4.8 (HTTP wire), `docs/specs/10-feature5-stage1-private-scanning.md` section 2. Contract implemented: `docs/specs/indexer-logs-api-v1.md`. Decision: ADR-0031.
 
 1. **Location and storage.** Network-privacy 4.7 places the server reference implementation in `packages/pir-two-server/src/indexer`, sharing the PIR page database. It is a separate workspace with its own SQLite header/announcement store instead: PIR shards are immutable once finalized, while `/v1/logs` must roll back on reorgs, and `pir-two-server` is a PoC excluded from the lean build. No PIR code or data is shared.
 2. **Body size.** Network-privacy 4.8 says all indexer/PIR responses have fixed-size bodies per route (NP-P-5). `/v1/logs` bodies are bounded (`maxResponseBytes`), not padded. The body is a deterministic function of the public window, identical for every client that requests it, so its size does not depend on who asks; padding is kept a PIR property.

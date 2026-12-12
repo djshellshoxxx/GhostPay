@@ -165,7 +165,16 @@ export class PoolRelayerHttpServer {
 
   private async dispatch(c: Ctx): Promise<void> {
     const { req, res } = c;
-    const path = new URL(req.url ?? '/', 'http://relayer.invalid').pathname;
+    const rawUrl = req.url ?? '/';
+    if (!rawUrl.startsWith('/') || rawUrl.startsWith('//')) throw new RelayerError(400, 'bad_request');
+    let path: string;
+    try {
+      const parsed = new URL(rawUrl, 'http://relayer.invalid');
+      if (parsed.origin !== 'http://relayer.invalid') throw new RelayerError(400, 'bad_request');
+      path = parsed.pathname;
+    } catch {
+      throw new RelayerError(400, 'bad_request');
+    }
     if (isRoute(path)) c.route = path;
     const origin = req.headers.origin;
     if (origin !== undefined) {

@@ -178,7 +178,9 @@ describe('Seller keys', () => {
     const user = await open();
     await user.click(screen.getByText('Import existing keys (hex)'));
     const hint = document.getElementById(screen.getByLabelText('Invoice-signing private key (optional)').getAttribute('aria-describedby') ?? '');
-    expect(hint?.textContent).toMatch(/It exists only in this tab until you download the encrypted keystore or save the vault: if the tab closes or the idle lock wipes the keys before then, your hex keys load the spending and viewing keys again, but with a new signing key\./);
+    expect(hint?.textContent).toContain('To keep that signer, save the encrypted vault or download and verify a seller keystore.');
+    expect(hint?.textContent).toContain('Importing the same two hex keys again produces a different signer.');
+    expect(hint?.textContent).not.toMatch(/idle lock wipes/);
   });
 
   it('C-R10: says that only the generated signing key is lost before keys from a hex import are replaced or wiped', async () => {
@@ -333,7 +335,7 @@ describe('Seller keys', () => {
       await user.type(panel.getByLabelText('Keystore passphrase'), pass);
       await user.click(panel.getByRole('button', { name: 'Verify backup' }));
     };
-    expect(getSessionBackup()?.verified).toBe(true);
+    expect(getSessionBackup()?.verified).toBe(false);
     expect(panel.queryByText(/This backup is verified|Backup verified:/)).toBeNull();
     await select(mine);
     expect(await panel.findByText(/^Backup verified:/, {}, { timeout: 15_000 })).toBeTruthy();
@@ -405,7 +407,7 @@ describe('Seller keys', () => {
     expect(screen.queryByRole('button', { name: 'Cancel verification' })).toBeNull();
     expect(screen.queryByText(/File read. Checking whether the keys|Backup verified:/)).toBeNull();
     expect(screen.getByLabelText('Keystore passphrase')).toHaveProperty('value', '');
-    // The saved vault is a proven copy, the cancelled download is not: nothing recorded the file as verified.
+    // The saved vault is local. A cancelled download supplies no evidence of an external backup.
     expect(keySession.sessionHasExternalCopy()).toBe(false);
     // A failed unlock does not disable Verify backup either.
     await user.type(screen.getByLabelText('Vault passphrase'), 'wrong passphrase here');
@@ -502,7 +504,7 @@ describe('Seller keys', () => {
     await user.click(screen.getByRole('button', { name: 'Unlock saved vault' }));
     await user.click(screen.getByRole('button', { name: 'Replace the unsaved keys' }));
     await waitFor(() => { expect(getSessionPublic()?.metaAddress).toBe(saved.metaAddress); }, { timeout: 30_000 });
-    expect(getSessionBackup()).toMatchObject({ backedUp: true, vaultStepUp: true });
+    expect(getSessionBackup()).toMatchObject({ backedUp: false, verified: false, vaultStepUp: true });
   });
 
   it('C-R2: shows the no-backup banner once the vault the keys were unlocked from was deleted in another tab', async () => {
@@ -511,7 +513,8 @@ describe('Seller keys', () => {
     const record = (await vaultStore.get())!;
     clearSession();
     await unlockEncryptedVault('violet comet maple lantern');
-    expect(getSessionBackup()?.backedUp).toBe(true);
+    expect(keySession.sessionHasStoredVault()).toBe(true);
+    expect(getSessionBackup()?.verified).toBe(false);
     await vaultStore.delete(record);
     await open();
     expect(await screen.findByText('These seller keys have no backup')).toBeTruthy();
@@ -532,7 +535,8 @@ describe('Seller keys', () => {
     await act(async () => { await unlockEncryptedVault('violet comet maple lantern'); });
     const pub = getSessionPublic();
     expect(await screen.findByRole('button', { name: 'Wipe keys from memory' })).toBeTruthy();
-    expect(getSessionBackup()?.backedUp).toBe(true);
+    expect(keySession.sessionHasStoredVault()).toBe(true);
+    expect(getSessionBackup()?.verified).toBe(false);
     await vaultStore.delete(record);                    // another tab: the keys in memory are now the only copy
     await user.click(screen.getByRole('button', { name: 'Wipe keys from memory' }));
     expect(await screen.findByText('Wipe keys that have no backup?')).toBeTruthy();
@@ -555,7 +559,8 @@ describe('Seller keys', () => {
     const pub = getSessionPublic();
     const user = await open();
     expect(await screen.findByRole('button', { name: 'Unlock saved vault' })).toBeTruthy();
-    expect(getSessionBackup()?.backedUp).toBe(true);
+    expect(keySession.sessionHasStoredVault()).toBe(true);
+    expect(getSessionBackup()?.verified).toBe(false);
     await vaultStore.delete(record);                    // another tab deletes the loaded keys' only copy ...
     await vaultStore.putIfEmpty(other, () => undefined); // ... and saves a vault holding other keys
     await user.type(screen.getByLabelText('Vault passphrase'), 'amber harbor cobalt meadow');

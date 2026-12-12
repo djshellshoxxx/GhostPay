@@ -137,9 +137,23 @@ test('secret-shaped strings and public anvil keys are refused; curve constants a
 test('lean report: wrong profile, missing workers and excluded modules fail', () => {
   assert.ok(checkLeanReport({ ...REPORT, profile: 'full' }).some((p) => p.includes('lean profile')));
   assert.ok(checkLeanReport({ ...REPORT, workers: [] }).some((p) => p.includes('worker evidence')));
-  for (const id of ['../../apps/relayer/src/server.ts', 'src/features/btc/BtcView.tsx', 'src/features/solana/x.ts', 'src/features/tron/x.ts', 'src/features/policy/PolicyView.tsx', '../../packages/policy-scheme/dist/index.js', '../../node_modules/@ghostpay/chain-solana/dist/index.js', 'node:fs']) {
+  for (const id of ['../../apps/relayer/src/server.ts', 'src/features/btc/BtcView.tsx', 'src/features/solana/x.ts', 'src/features/tron/x.ts', 'src/features/policy/PolicyView.tsx', 'src/features/future/p14-shielded/ShieldedPoolDisclosure.tsx', '../../packages/policy-scheme/dist/index.js', '../../node_modules/@ghostpay/chain-solana/dist/index.js', 'node:fs',
+    '../../node_modules/@ghostpay/pool-prover/dist/worker.js', '../../packages/pool-sdk/dist/index.js',
+    '../../node_modules/snarkjs/build/browser.esm.js', '../../node_modules/ffjavascript/build/browser.esm.js',
+    '../../node_modules/r1csfile/node_modules/ffjavascript/src/f1field.js', '../../node_modules/wasmcurves/index.js',
+    '../../node_modules/wasmbuilder/index.js', '../../node_modules/fastfile/src/fastfile.js', '../../node_modules/r1csfile/src/r1csfile.js',
+    '../../node_modules/@iden3/binfileutils/src/binfileutils.js', '../../node_modules/@iden3/bigarray/src/bigarray.js']) {
     const bad = { ...REPORT, chunks: [{ fileName: 'a.js', modules: [{ id, renderedLength: 1 }] }] };
     assert.ok(checkLeanReport(bad).some((p) => p.includes('excluded module')), id);
+  }
+  // Dormant confidential amounts (P13) and its FHE SDK must never be bundled into the Pages site (#844 review V10 INFO-4).
+  for (const id of ['../../packages/confidential-amounts/dist/index.js', '../../node_modules/@ghostpay/confidential-amounts/dist/payment.js', '../../node_modules/@zama-fhe/sdk/dist/esm/index.js']) {
+    const bad = { ...REPORT, chunks: [{ fileName: 'a.js', modules: [{ id, renderedLength: 1 }] }] };
+    assert.ok(checkLeanReport(bad).some((p) => p.includes('excluded module')), id);
+  }
+  // Names that merely contain an excluded package name are not excluded.
+  for (const id of ['../../node_modules/snarkjs-types/index.js', '../../node_modules/my-ffjavascript/index.js', 'src/lib/wasmcurvesNote.ts', '../../node_modules/fastfile-lite/index.js', '../../node_modules/@iden3/js-crypto/index.js']) {
+    assert.deepEqual(checkLeanReport({ ...REPORT, chunks: [{ fileName: 'a.js', modules: [{ id, renderedLength: 1 }] }] }), [], id);
   }
   // A tree-shaken (zero-length) reference is not rendered code.
   assert.deepEqual(checkLeanReport({ ...REPORT, chunks: [{ fileName: 'a.js', modules: [{ id: 'src/features/btc/x.ts', renderedLength: 0 }] }] }), []);

@@ -3,6 +3,7 @@
  * Data only: no imports of any method package. Copy text lives in the apps, keyed by the ids here.
  * @security Every non-default value carries `privacy.warn.noAnonymity` and a non-empty `doesNotHide` list.
  */
+import { deepFreeze } from './freeze.js';
 import type {
   AckKey,
   Action,
@@ -150,12 +151,11 @@ function netValues(role: 'rpc' | 'relayer'): readonly VIn[] {
   const f = 'network-privacy.md';
   const t = (c: Capability): readonly Capability[] => [c];
   const common = ['contentNotHidden', 'timingNotHidden', 'walletRpcOutsideApp'];
-  const sel = role === 'rpc' ? 'NP-S-1' : 'NP-S-2';
   return [
-    { v: 'direct', ids: ['NP-P-1'], mat: 'existing', str: 'baseline', file: f },
+    { v: 'direct', ids: ['NP-T-2', 'NP-T-1'], mat: 'existing', str: 'baseline', file: f },
     {
       v: 'tor-browser',
-      ids: ['NP-B-4', sel],
+      ids: ['NP-B-4', 'NP-B-1', 'NP-T-1', 'NP-T-5'],
       env: ['web', 'web-onion'],
       req: t('tor-browser-asserted'),
       trust: ['tor-network', 'tor-exit'],
@@ -164,7 +164,7 @@ function netValues(role: 'rpc' | 'relayer'): readonly VIn[] {
     },
     {
       v: 'tor-socks',
-      ids: ['NP-P-2', sel],
+      ids: ['NP-T-3', 'NP-I-1', 'NP-T-5'],
       env: ['node'],
       req: t('tor-socks'),
       trust: ['tor-network', 'tor-exit'],
@@ -173,7 +173,7 @@ function netValues(role: 'rpc' | 'relayer'): readonly VIn[] {
     },
     {
       v: 'onion',
-      ids: ['NP-O-1', sel],
+      ids: ['NP-O-1', 'NP-T-7', 'NP-T-5'],
       env: ['web-onion', 'node'],
       req: t(role === 'rpc' ? 'onion-rpc' : 'onion-relayer'),
       trust: ['tor-network'],
@@ -182,7 +182,7 @@ function netValues(role: 'rpc' | 'relayer'): readonly VIn[] {
     },
     {
       v: 'i2p-outproxy',
-      ids: ['NP-I2P-1', sel],
+      ids: ['NP-I2P-1', 'NP-T-1', 'NP-T-5'],
       env: ['node'],
       req: t('i2p-proxy'),
       trust: ['i2p-outproxy'],
@@ -192,7 +192,7 @@ function netValues(role: 'rpc' | 'relayer'): readonly VIn[] {
     },
     {
       v: 'nym-mixfetch',
-      ids: ['NP-N-1', sel],
+      ids: ['NP-N-1', 'NP-N-2', 'NP-N-3', 'NP-T-5'],
       env: ['web'],
       req: t('nym-build'),
       trust: ['nym-mixnet'],
@@ -202,7 +202,7 @@ function netValues(role: 'rpc' | 'relayer'): readonly VIn[] {
     },
     {
       v: 'nym-socks5',
-      ids: ['NP-N-2', sel],
+      ids: ['NP-N-1', 'NP-N-3', 'NP-T-3', 'NP-T-5'],
       env: ['node'],
       req: t('nym-socks5'),
       trust: ['nym-mixnet'],
@@ -212,7 +212,7 @@ function netValues(role: 'rpc' | 'relayer'): readonly VIn[] {
     },
     {
       v: 'ohttp',
-      ids: ['NP-H-1', sel],
+      ids: ['NP-H-1', 'NP-H-2', 'NP-H-3', 'NP-T-5'],
       req: t(role === 'rpc' ? 'ohttp-gateway-rpc' : 'ohttp-gateway-relayer'),
       trust: ['ohttp-relay', 'ohttp-gateway'],
       w: [...common, 'ohttpNonCollusion'],
@@ -326,8 +326,8 @@ const OPTION_INPUTS: readonly OIn[] = [
     build: 'packages/hops',
     dnh: ['hops:every-hop-followable', ...DNH_CHAIN],
     values: [
-      { v: 'rotate', ids: ['HOP-RLY-1'], trust: [] },
-      { v: 'same', ids: ['HOP-RLY-1'], trust: ['sweep-relayer'], w: ['singleRelayerSeesAllHops'] },
+      { v: 'rotate', ids: ['HOP-REQ-11', 'HOP-RLY-1'], trust: [] },
+      { v: 'same', ids: ['HOP-REQ-11', 'HOP-RLY-1'], trust: ['sweep-relayer'], w: ['singleRelayerSeesAllHops'] },
       { v: 'direct', ids: ['HOP-REQ-12'], w: ['gasFundingLink'] },
     ],
   },
@@ -412,7 +412,7 @@ const OPTION_INPUTS: readonly OIn[] = [
     active: { opt: 'sweep.exit', in: [...POOL_EXITS] },
     values: [
       { v: 'relayer', ids: ['SP-REL'], trust: ['pool-relayer'] },
-      { v: 'self', ids: ['SP-REL'], w: ['gasFundingLink'] },
+      { v: 'self', ids: ['SP-REL', 'SP-UI-4'], w: ['gasFundingLink'] },
     ],
   },
   {
@@ -439,8 +439,8 @@ const OPTION_INPUTS: readonly OIn[] = [
     dnh: DNH_POOL,
     active: { opt: 'sweep.exit', in: [...POOL_EXITS] },
     values: [
-      { v: 'buffer', ids: ['SP-SDK-1'] },
-      { v: 'permit-sponsored', ids: ['SP-SDK-1'], req: ['pool-relayer'], assets: ['erc20-permit'], trust: ['pool-relayer'] },
+      { v: 'buffer', ids: ['SP-EXIT'] },
+      { v: 'permit-sponsored', ids: ['SP-CON-8'], req: ['pool-relayer'], assets: ['erc20-permit'], trust: ['pool-relayer'] },
       { v: 'topup', ids: ['EP-GEN'], file: 'external-pools.md', w: ['gasFundingLink'] },
       { v: 'eip7702', ids: ['PH-3'], file: 'payer-hiding.md', req: ['eip7702'], mat: 'spike-gated', w: ['persistent7702Delegate'] },
     ],
@@ -711,10 +711,10 @@ const OPTION_INPUTS: readonly OIn[] = [
     build: 'packages/net-transport',
     dnh: ['network:rpc-sees-queries', ...DNH_NET],
     values: [
-      { v: 'single', ids: ['NP-S-1'], mat: 'existing' },
-      { v: 'quorum', ids: ['MH-NET-2'], file: 'metadata-hardening.md', req: ['multi-rpc'] },
-      { v: 'own-node', ids: ['MH-NET-3'], file: 'metadata-hardening.md', req: ['own-node'] },
-      { v: 'light-client', ids: ['NP-L-1'], req: ['light-client'], trust: ['light-client-checkpoint'], w: ['lightClientIntegrityOnly'], str: 'integrity-only' },
+      { v: 'single', ids: ['PO-RPC-1'], file: 'security-specs/privacy-ops.md', mat: 'existing' },
+      { v: 'quorum', ids: ['PO-RPC-5', 'NP-S-6'], req: ['multi-rpc'] },
+      { v: 'own-node', ids: ['MH-NET-2'], file: 'metadata-hardening.md', req: ['own-node'] },
+      { v: 'light-client', ids: ['MH-NET-3'], file: 'metadata-hardening.md', req: ['light-client'], trust: ['light-client-checkpoint'], w: ['lightClientIntegrityOnly'], str: 'integrity-only' },
     ],
   },
   {
@@ -739,8 +739,8 @@ const OPTION_INPUTS: readonly OIn[] = [
     build: 'packages/scan-source, packages/pir-two-server',
     dnh: ['network:scan-window', ...DNH_NET],
     values: [
-      { v: 'range', ids: ['NP-S-1'], mat: 'existing' },
-      { v: 'indexer-tor', ids: ['MH-SCAN-1'], file: 'metadata-hardening.md', req: ['tor-indexer'], trust: ['indexer'] },
+      { v: 'range', ids: ['MH-SCAN-1'], file: 'metadata-hardening.md', mat: 'existing' },
+      { v: 'indexer-tor', ids: ['NP-S-7', 'NP-S-1', 'NP-S-2'], req: ['tor-indexer'], trust: ['indexer'] },
       { v: 'pir2', ids: ['MH-SCAN-3'], file: 'metadata-hardening.md', req: ['pir-servers'], trust: ['pir-server-pair'], w: ['pirNonCollusion'] },
       { v: 'light-client', ids: ['NP-L-1'], req: ['light-client'], trust: ['light-client-checkpoint'], w: ['lightClientIntegrityOnly'] },
     ],
@@ -798,7 +798,7 @@ const OPTION_INPUTS: readonly OIn[] = [
       },
       {
         v: 'payjoin-v1',
-        ids: ['BPJ-GEN-1'],
+        ids: ['BPJ-URI-4', 'BPJ-GEN-1'],
         req: ['payjoin-v1-endpoint'],
         w: ['payjoinNoSilentPayment', 'payjoinFallbackBroadcast', 'payjoinUtxoProbing'],
         copy: ['BTC_MODE_INFO'],
@@ -852,15 +852,15 @@ const OPTION_INPUTS: readonly OIn[] = [
   // ---- 7.6 operator, deployment, build scope (not user selectable)
   opsOption('ops.walletFunding', 'relayer-operator', 'metadata-hardening.md', 'MH-WAL-2'),
   opsOption('ops.privateSubmission', 'deployment', 'metadata-hardening.md', 'MH-REL-1', ['private-submission-endpoint']),
-  opsOption('ops.relayerPolicy', 'relayer-operator', 'metadata-hardening.md', 'MH-REL-2'),
-  opsOption('ops.relayerResponsePadding', 'relayer-operator', 'metadata-hardening.md', 'MH-REL-5'),
+  opsOption('ops.relayerPolicy', 'relayer-operator', 'metadata-hardening.md', ['MH-REL-2', 'MH-REL-5']),
+  opsOption('ops.relayerResponsePadding', 'relayer-operator', 'metadata-hardening.md', 'MH-REL-3'),
   opsOption('ops.upstreamTransport', 'relayer-operator', 'network-privacy.md', 'NP-R-1'),
   opsOption('ops.rateLimitBucket', 'relayer-operator', 'security-specs/privacy-ops.md', 'PO-NET-5'),
   opsOption('ops.feeNotTracked', 'deployment', 'metadata-hardening.md', 'MH-FEE-2'),
   opsOption('ops.announceDefaults', 'deployment', 'metadata-hardening.md', 'MH-ANN-1'),
   opsOption('ops.sweepRelayerV2', 'deployment', 'hygiene.md', 'HY-CTR-1'),
   opsOption('ops.webHardening', 'build', 'metadata-hardening.md', ['MH-WEB-1', 'MH-WEB-2', 'MH-WEB-3']),
-  opsOption('ops.buildNetProfile', 'build', 'network-privacy.md', 'NP-P-1'),
+  opsOption('ops.buildNetProfile', 'build', 'network-privacy.md', ['NP-O-1', 'NP-N-2']),
 ];
 
 function opsOption(id: OptionId, scope: Scope, file: string, specId: string | readonly string[], trust: readonly TrustParty[] = []): OIn {
@@ -889,15 +889,18 @@ function buildCatalogue(): Readonly<Record<OptionId, OptionDef>> {
   return out as Readonly<Record<OptionId, OptionDef>>;
 }
 
-/** Every option, keyed by id. */
-export const OPTION_CATALOGUE: Readonly<Record<OptionId, OptionDef>> = buildCatalogue();
+/** Every option, keyed by id. Deeply frozen: the catalogue cannot be edited at run time. */
+export const OPTION_CATALOGUE: Readonly<Record<OptionId, OptionDef>> = deepFreeze(buildCatalogue());
 
 /** Options grouped for display, in catalogue order. */
-export const OPTION_GROUPS: readonly { readonly id: GroupId; readonly options: readonly OptionId[] }[] = (
-  ['sweep', 'pay', 'invoice', 'network', 'btc', 'operator'] as const
-).map((id) => ({ id, options: OPTION_IDS.filter((o) => OPTION_CATALOGUE[o].group === id) }));
+export const OPTION_GROUPS: readonly { readonly id: GroupId; readonly options: readonly OptionId[] }[] = deepFreeze(
+  (['sweep', 'pay', 'invoice', 'network', 'btc', 'operator'] as const).map((id) => ({
+    id,
+    options: OPTION_IDS.filter((o) => OPTION_CATALOGUE[o].group === id),
+  })),
+);
 
 /** Exit values that go through a pool. */
-export const POOL_EXIT_VALUES: readonly string[] = POOL_EXITS;
+export const POOL_EXIT_VALUES: readonly string[] = deepFreeze([...POOL_EXITS]);
 /** Payer modes that call a sponsor. */
-export const SPONSORED_PAYER_MODES: readonly string[] = SPONSORED;
+export const SPONSORED_PAYER_MODES: readonly string[] = deepFreeze([...SPONSORED]);

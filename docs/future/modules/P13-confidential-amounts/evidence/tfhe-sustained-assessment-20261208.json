@@ -1,0 +1,192 @@
+{
+  "schema": "ghostpay.p13.tfhe-sustained-assessment/v1",
+  "recordedAt": "2026-12-08T22:00:11.537Z",
+  "status": "partial",
+  "verdict": "partial-unqualified-for-2h-continuous-soak",
+  "targetContinuousSeconds": 7200,
+  "constraint": "Remote sandbox enforces an approximately 600-second per-command execution ceiling; a 7,200-second single-process uninterrupted run cannot execute in one command inside this container.",
+  "longestSingleProcessSeconds": 499.9,
+  "remainingContinuousSeconds": 6700.1,
+  "resumable100RoundCampaign": {
+    "artifact": "docs/future/modules/P13-confidential-amounts/evidence/tfhe-stress-100rounds-20261208.json",
+    "seed": "20261208100100102026120810010010",
+    "concurrency": 2,
+    "crsBits": 64,
+    "activeExecutionSeconds": 3179.9,
+    "wallSpanSeconds": 3225.9,
+    "remainingCumulativeSecondsFrom100RoundCampaign": 4020.1,
+    "rssPeakMinMB": 879,
+    "rssPeakMaxMB": 909,
+    "rssRangeMB": 30,
+    "memoryGrowthObserved": false,
+    "slices": [
+      {
+        "slice": 1,
+        "startedAt": "2026-12-08T21:03:19.011Z",
+        "completedAt": "2026-12-08T21:09:34.986Z",
+        "elapsedSeconds": 376,
+        "completedRounds": 12,
+        "roundsAdded": 12,
+        "failedRounds": 0,
+        "rssPeakMB": 888,
+        "resumeCount": 0,
+        "status": "incomplete"
+      },
+      {
+        "slice": 2,
+        "startedAt": "2026-12-08T21:09:47.770Z",
+        "completedAt": "2026-12-08T21:17:56.596Z",
+        "elapsedSeconds": 488.8,
+        "completedRounds": 28,
+        "roundsAdded": 16,
+        "failedRounds": 0,
+        "rssPeakMB": 881,
+        "resumeCount": 1,
+        "status": "incomplete"
+      },
+      {
+        "slice": 3,
+        "startedAt": "2026-12-08T21:18:03.256Z",
+        "completedAt": "2026-12-08T21:26:15.864Z",
+        "elapsedSeconds": 492.6,
+        "completedRounds": 43,
+        "roundsAdded": 15,
+        "failedRounds": 0,
+        "rssPeakMB": 909,
+        "resumeCount": 2,
+        "status": "incomplete"
+      },
+      {
+        "slice": 4,
+        "startedAt": "2026-12-08T21:26:22.306Z",
+        "completedAt": "2026-12-08T21:34:21.574Z",
+        "elapsedSeconds": 479.3,
+        "completedRounds": 58,
+        "roundsAdded": 15,
+        "failedRounds": 0,
+        "rssPeakMB": 906,
+        "resumeCount": 3,
+        "status": "incomplete"
+      },
+      {
+        "slice": 5,
+        "startedAt": "2026-12-08T21:34:28.283Z",
+        "completedAt": "2026-12-08T21:42:39.659Z",
+        "elapsedSeconds": 491.4,
+        "completedRounds": 74,
+        "roundsAdded": 16,
+        "failedRounds": 0,
+        "rssPeakMB": 879,
+        "resumeCount": 4,
+        "status": "incomplete"
+      },
+      {
+        "slice": 6,
+        "startedAt": "2026-12-08T21:42:46.298Z",
+        "completedAt": "2026-12-08T21:51:06.216Z",
+        "elapsedSeconds": 499.9,
+        "completedRounds": 90,
+        "roundsAdded": 16,
+        "failedRounds": 0,
+        "rssPeakMB": 881,
+        "resumeCount": 5,
+        "status": "incomplete"
+      },
+      {
+        "slice": 7,
+        "startedAt": "2026-12-08T21:51:13.084Z",
+        "completedAt": "2026-12-08T21:57:04.946Z",
+        "elapsedSeconds": 351.9,
+        "completedRounds": 100,
+        "roundsAdded": 10,
+        "failedRounds": 0,
+        "rssPeakMB": 902,
+        "resumeCount": 6,
+        "status": "passed"
+      }
+    ]
+  },
+  "measuredRealTfheBreakdown": {
+    "postFixMeasuredSeconds": 5728,
+    "preFixFuzzFindingReproducer": {
+      "artifact": "docs/future/modules/P13-confidential-amounts/evidence/tfhe-fuzz-padded-proof-finding-20261208.json",
+      "gitCommit": "93e9a464512c94598ed9d979579270872e8eab20",
+      "seconds": 553.1,
+      "status": "failed"
+    },
+    "totalSavedArtifactSeconds": 6281.1,
+    "runs": [
+      {
+        "artifact": "docs/future/modules/P13-confidential-amounts/evidence/tfhe-stress-100rounds-20261208.json",
+        "label": "100-round real TFHE stress campaign (7 resumable slices, concurrency 2)",
+        "gitCommit": "82a6cc964cf5063f883d576b4d792863f55f05dd",
+        "seconds": 3179.9,
+        "rssPeakMB": 909,
+        "status": "passed"
+      },
+      {
+        "artifact": "docs/future/modules/P13-confidential-amounts/evidence/tfhe-local-20261208.json",
+        "label": "Node v22.23.5 + Chromium (3 rounds, 8 neg, browser)",
+        "gitCommit": "74beff8fd2592cffcec7c4551d6a9c8913de5c55",
+        "seconds": 233.8,
+        "rssPeakMB": 909,
+        "status": "passed"
+      },
+      {
+        "artifact": "docs/future/modules/P13-confidential-amounts/evidence/tfhe-local-firefox-20261208.json",
+        "label": "Node v22.23.5 + Firefox (1 round, 8 neg, browser)",
+        "gitCommit": "74beff8fd2592cffcec7c4551d6a9c8913de5c55",
+        "seconds": 151.9,
+        "rssPeakMB": 347,
+        "status": "passed"
+      },
+      {
+        "artifact": "docs/future/modules/P13-confidential-amounts/evidence/tfhe-local-webkit-20261208.json",
+        "label": "Node v22.23.5 + WebKit (1 round, 8 neg, browser)",
+        "gitCommit": "74beff8fd2592cffcec7c4551d6a9c8913de5c55",
+        "seconds": 148.8,
+        "rssPeakMB": 355,
+        "status": "passed"
+      },
+      {
+        "artifact": "docs/future/modules/P13-confidential-amounts/evidence/tfhe-local-node24-20261208.json",
+        "label": "Node v24.23.0 + Chromium (1 round, 8 neg, browser)",
+        "gitCommit": "74beff8fd2592cffcec7c4551d6a9c8913de5c55",
+        "seconds": 131.8,
+        "rssPeakMB": 390,
+        "status": "passed"
+      },
+      {
+        "artifact": "docs/future/modules/P13-confidential-amounts/evidence/tfhe-concurrency-20261208.json",
+        "label": "Concurrency scaling c=1,2,4,8 (sum of level wallMs)",
+        "gitCommit": "dddd41a199084ce3941895b511a95f844b1cfb27",
+        "seconds": 738.9,
+        "rssPeakMB": 2541,
+        "status": "passed"
+      },
+      {
+        "artifact": "docs/future/modules/P13-confidential-amounts/evidence/tfhe-interrupt-recovery-20261208.json",
+        "label": "5 real TFHE-WASM interrupt/recovery scenarios (excludes 63.2s synthetic scenarios)",
+        "gitCommit": "954e64378d794cb482748c1189bd94cd9c585214",
+        "seconds": 794.9,
+        "rssPeakMB": null,
+        "status": "passed"
+      },
+      {
+        "artifact": "docs/future/modules/P13-confidential-amounts/evidence/tfhe-fuzz-20261208.json",
+        "label": "Fuzz campaign post-fix final batch (100 real crypto negatives, final recorded durationMs)",
+        "gitCommit": "28d5e099c3c5738497d89ea239475101f95fd29e",
+        "seconds": 348,
+        "rssPeakMB": null,
+        "status": "passed"
+      }
+    ],
+    "note": "Multi-batch fuzz prior slices not overwritten into final tfhe-fuzz-20261208.json are intentionally excluded from sums rather than estimated."
+  },
+  "continuationCommand": "node packages/confidential-amounts/qualification/tfhe-local.mjs /tmp/p13-tfhe-soak-2h --runs 250 --crs-bits 64 --concurrency 2 --max-rss-mb 6000 --duration-seconds 7200 --require-clean --seed 20261208720072002026120872007200",
+  "resumeCommand": "node packages/confidential-amounts/qualification/tfhe-local.mjs /tmp/p13-tfhe-soak-2h --resume --runs 250 --crs-bits 64 --concurrency 2 --max-rss-mb 6000 --duration-seconds 7200 --require-clean --seed 20261208720072002026120872007200",
+  "disclosures": [
+    "This assessment reports strictly measured execution timestamps and durations without extrapolating or claiming 2-hour uninterrupted completion.",
+    "All local runs used disposable keys and 64-bit CRS; Sepolia 2048-bit CRS and P13 settlement remain unqualified and disabled."
+  ]
+}

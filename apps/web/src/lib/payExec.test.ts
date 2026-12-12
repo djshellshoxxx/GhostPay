@@ -9,7 +9,7 @@ import { FAKE_ROUTER, fakeManifest } from '../test/fakeManifest';
 import { NOW, USDC_84532, makeParsed } from '../test/invoiceFixtures';
 import { MOCK_ACCOUNT, MockWallet } from '../test/mockWallet';
 import { mockRpc, type MockRpc } from '../test/mockRpc';
-import { createPayContext, permitPreflightReader, permitStateMessage, reviewInvoice, type BufferQuote, type PayContext } from './pay';
+import { DEADLINE_SECONDS, createPayContext, permitPreflightReader, permitStateMessage, reviewInvoice, type BufferQuote, type PayContext } from './pay';
 import { PermitRejectedError, PostBroadcastError, buildReceipt, classifyPayerPermit, grantApproval, planApproval, preparePayment, revokeApproval, sendPayment, submitTx, type ApprovalPlan, type Runtime } from './payExec';
 import { clearSession } from './session';
 import { userMessage } from './errors';
@@ -473,6 +473,45 @@ describe('ERC-20 flows', () => {
     void OWNER;
   });
 
+  it('times a payment rebuilt after a front-run permit from when the wallet answered, not from before the prompt', async () => {
+    const account = privateKeyToAccount(`0x${'cd'.repeat(32)}`);
+    const wallet = new MockWallet({ account: account.address });
+    const { parsed } = await makeParsed();
+    const ctx = await createPayContext(reviewInvoice(parsed, NOW, { status: 'loaded', manifest: fakeManifest(84532) }), undefined, { nowSeconds: NOW });
+    let now = NOW;
+    let allowance = 0n;
+    // Longer than the whole router deadline window: a clock read taken before the prompt yields an expired payment.
+    const promptSeconds = 25 * 60;
+    const signing = winfo({
+      request: async (a) => {
+        if (a.method === 'eth_signTypedData_v4') {
+          const td = JSON.parse((a.params as [string, string])[1]) as { domain: never; types: { Permit: never }; message: Record<string, string> };
+          now += promptSeconds;
+          allowance = ctx.request.grossAmount; // someone else submitted the permit meanwhile
+          return account.signTypedData({
+            domain: td.domain,
+            types: { Permit: td.types.Permit },
+            primaryType: 'Permit',
+            message: { owner: td.message['owner'], spender: td.message['spender'], value: BigInt(td.message['value'] as string), nonce: BigInt(td.message['nonce'] as string), deadline: BigInt(td.message['deadline'] as string) },
+          });
+        }
+        return wallet.request(a);
+      },
+    });
+    const session = await connectWallet(signing, 84532);
+    const rpc = mockRpc(84532, (_m, params) => {
+      const data = (params[0] as { data: string }).data;
+      if (data.startsWith('0x06fdde03')) return encodeFunctionResult({ abi: erc20MetadataAbi, functionName: 'name', result: 'USDC' });
+      if (data.startsWith('0x7ecebe00')) return encodeFunctionResult({ abi: erc2612PermitAbi, functionName: 'nonces', result: 0n });
+      if (data.startsWith('0xdd62ed3e')) return `0x${allowance.toString(16).padStart(64, '0')}`;
+      if (data.startsWith('0xd505accf')) return '0x';
+      return eip712DomainSeparator({ name: 'USDC', version: '2', chainId: 84532, verifyingContract: '0x036CbD53842c5426634e7929541eC2318f3dCF7e' });
+    });
+    const built = await preparePayment(session, ctx, { usePermit: true }, { rpc, nowSeconds: () => now }, noStatus);
+    expect(built.preview.method).toBe('payERC20');
+    expect(built.preview.deadline).toBe(BigInt(NOW + promptSeconds + DEADLINE_SECONDS));
+  });
+
   describe('classifyPayerPermit (spec 04 pre-flight)', () => {
     const USDC = '0x036CbD53842c5426634e7929541eC2318f3dCF7e';
     const permitRpc = (o: { allowance?: bigint; separator?: () => string } = {}) => mockRpc(84532, (_m, params) => {
@@ -598,7 +637,7 @@ describe('permit post-sign pre-flight and fallback ladder (spec 04)', () => {
   const account = privateKeyToAccount(`0x${'cd'.repeat(32)}`);
   const word = (v: bigint): string => `0x${v.toString(16).padStart(64, '0')}`;
 
-  interface TokenState { allowance: bigint; nonce: bigint; permitReverts?: boolean; permitTransportFails?: boolean; onSign?: () => void }
+  interface TokenState { allowance: bigint; nonce: bigint; permitReverts?: boolean; permitTransportFails?: boolean; onSign?: () => void; beforePermitSimulation?: () => Promise<void> }
 
   async function permitSetup(state: TokenState): Promise<{ ctx: PayContext; session: WalletSession; rpc: MockRpc; signs: () => number; wallet: MockWallet }> {
     const wallet = new MockWallet({ account: account.address });
@@ -633,6 +672,7 @@ describe('permit post-sign pre-flight and fallback ladder (spec 04)', () => {
       if (data.startsWith('0xd505accf')) {
         if (state.permitReverts === true) throw new Error('execution reverted');
         if (state.permitTransportFails === true) throw new ChainAdapterError('RPC_FAILURE', 'http 429');
+        if (state.beforePermitSimulation !== undefined) return state.beforePermitSimulation().then(() => '0x');
         return '0x';
       }
       throw new Error('unexpected call');
@@ -663,6 +703,50 @@ describe('permit post-sign pre-flight and fallback ladder (spec 04)', () => {
     const built = await preparePayment(t.session, t.ctx, { usePermit: true }, { rpc: t.rpc, nowSeconds: () => NOW }, noStatus);
     expect(built.preview.method).toBe('payERC20WithPermit');
     expect(t.rpc.calls.some((c) => ((c.params[0] as { data?: string }).data ?? '').startsWith('0xd505accf'))).toBe(true);
+  });
+
+  it('blocks final submission when invoice expiry passes during the post-sign permit preflight', async () => {
+    const journal = stubAttemptJournal();
+    let releaseSimulation!: () => void;
+    let simulationEntered!: () => void;
+    const heldSimulation = new Promise<void>((resolve) => { releaseSimulation = resolve; });
+    const enteredSimulation = new Promise<void>((resolve) => { simulationEntered = resolve; });
+    const t = await permitSetup({
+      allowance: 0n,
+      nonce: 0n,
+      beforePermitSimulation: () => {
+        simulationEntered();
+        return heldSimulation;
+      },
+    });
+    const expiresAt = t.ctx.review.invoice.expiresAt;
+    let now = expiresAt - 60;
+    const rt: Runtime = { rpc: t.rpc, nowSeconds: () => now };
+    const preparing = preparePayment(t.session, t.ctx, { usePermit: true }, rt, noStatus);
+    try {
+      await Promise.race([
+        enteredSimulation,
+        preparing.then(() => { throw new Error('Expected a held post-sign permit simulation'); }),
+      ]);
+      expect(t.signs()).toBe(1);
+
+      // The static permit call is in flight after signing; completing it at expiry must not make a payable send.
+      now = expiresAt;
+      releaseSimulation();
+      const built = await preparing;
+      expect(built.preview.method).toBe('payERC20WithPermit');
+      expect(built.preview.deadline).toBeLessThan(BigInt(expiresAt));
+      const readsAfterPreparation = t.rpc.calls.length;
+
+      await expect(sendPayment(t.session, t.ctx, built, rt, noStatus)).rejects.toThrow(/invoice has expired/);
+      expect(t.rpc.calls).toHaveLength(readsAfterPreparation);
+      expect(t.wallet.calls.filter((call) => call.method === 'eth_sendTransaction')).toHaveLength(0);
+      expect(t.wallet.sent).toBeUndefined();
+      expect(JSON.parse(journal.get(ATTEMPT_JOURNAL_KEY) ?? '[]')).toEqual([]);
+    } finally {
+      releaseSimulation();
+      await preparing.catch(() => undefined);
+    }
   });
 
   it.each([

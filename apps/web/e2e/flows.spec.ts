@@ -1,6 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
 import { createServer, type Server } from 'node:http';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { build } from 'vite';
+import type * as PolicyFixture from './policy-action.fixture';
 import { invoiceDigest as calculateInvoiceDigest, parseFragment } from '@ghostpay/invoice-schema';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import {
@@ -19,7 +22,8 @@ test.afterEach(async ({ page }, info) => {
 
 import { ORIGIN, createInvoice, generateKeys, openFresh } from './helpers';
 import { CORS, RPC, TEST_USDC, configureRpc, mockNetwork, stageVerifiedErc20Payment, type MockNetworkState, type SentTx } from './flowMocks';
-import { approveWalletDisclosures } from './walletDisclosure';
+import { approveWalletDisclosures, shownWalletDisclosures } from './walletDisclosure';
+import { expectMaskedDocument } from './assertMaskedDocument';
 
 interface WalletControls {
   holdSend: boolean;
@@ -27,6 +31,7 @@ interface WalletControls {
   changeAccountOnRecheck: boolean;
   releaseSend(): void;
   changeAccount(): void;
+  restoreAccount(): void;
   replaceProvider(): void;
 }
 
@@ -51,6 +56,10 @@ async function injectWallet(page: Page, state: { sent?: SentTx; sendCalls?: numb
       releaseSend: () => { resolveSend?.(); },
       changeAccount: () => {
         account = '0x6666666666666666666666666666666666666666';
+        for (const listener of listeners.get('accountsChanged') ?? []) listener();
+      },
+      restoreAccount: () => {
+        account = '0x5555555555555555555555555555555555555555';
         for (const listener of listeners.get('accountsChanged') ?? []) listener();
       },
       replaceProvider: () => {
@@ -111,6 +120,16 @@ async function injectWallet(page: Page, state: { sent?: SentTx; sendCalls?: numb
 
 function readJournalMirror(page: Page): Promise<unknown[]> {
   return page.evaluate(() => JSON.parse(localStorage.getItem('ghostpay.wallet-attempts.v1') ?? '[]') as unknown[]);
+}
+
+async function recoverWalletHistory(page: Page): Promise<void> {
+  const attempts = page.getByRole('region', { name: 'Wallet attempt journal' });
+  const shown = await shownWalletDisclosures(page);
+  await attempts.getByLabel('Network for wallet history').selectOption('84532');
+  await expect(attempts.getByLabel('Network for wallet history')).toHaveValue('84532');
+  await attempts.getByRole('button', { name: 'Find wallet for history' }).click();
+  await attempts.getByRole('button', { name: 'Connect E2E Wallet', exact: true }).click();
+  await expect.poll(async () => (await shownWalletDisclosures(page)).slice(shown.length)).toEqual(['eth_requestAccounts']);
 }
 
 async function connectCheckout(page: Page, url: string): Promise<void> {
@@ -265,6 +284,55 @@ test.describe('with a (fake, test-only) manifest, a mock wallet and a mock RPC',
     await expect.poll(() => readJournalMirror(free)).toMatchObject([{ status: 'unknown' }, { status: 'submitted' }]);
   });
 
+  test('refuses a duplicate policy action while an unrelated invoice reaches its wallet before the policy prompt is answered', async ({ page, context }) => {
+    // The Pages checkout runs from the normal build. Serve the policy sender only to these two test pages.
+    const bundle = await build({
+      configFile: false, logLevel: 'silent',
+      build: { write: false, lib: {
+        entry: fileURLToPath(new URL('./policy-action.fixture.ts', import.meta.url)),
+        formats: ['iife'], name: 'policyFixture',
+      } },
+    });
+    const output = Array.isArray(bundle) ? bundle[0] : bundle;
+    if (!output || !('output' in output) || output.output[0]?.type !== 'chunk') throw new Error('Missing policy fixture bundle');
+    const body = output.output[0].code;
+    const policy: { sent?: SentTx; sendCalls?: number } = {};
+    const invoice: { sent?: SentTx; sendCalls?: number } = {};
+    await mockNetwork(context, invoice);
+    await context.route('**/__e2e-policy.js', (route) => route.fulfill({ contentType: 'application/javascript', body }));
+    const tab = await context.newPage();
+    await injectWallet(page, policy);
+    await injectWallet(tab, invoice);
+    await page.goto('/');
+    await generateKeys(page);
+    await prepare(tab, await createInvoice(page));
+    for (const target of [page, tab]) await target.addScriptTag({ url: '/__e2e-policy.js' });
+
+    type TestWindow = typeof window & { __e2eWallet: WalletControls; policyFixture: typeof PolicyFixture };
+    await page.evaluate(() => { (window as TestWindow).__e2eWallet.holdSend = true; });
+    const pending = () => page.evaluate(() => (window as TestWindow).__e2eWallet.pending);
+    const policySend = (target: Page) => target.evaluate(() => (window as TestWindow).policyFixture.send());
+    const original = policySend(page);
+    try {
+      await expect.poll(pending).toBe(true);
+      expect(policy.sent?.data).toBe('0x1234');
+      await tab.getByRole('button', { name: 'Send payment in my wallet' }).click();
+      await expect.poll(() => invoice.sendCalls ?? 0, { message: 'Unrelated invoice reached the mock wallet' }).toBe(1);
+      expect(invoice.sent?.to.toLowerCase()).toBe(FAKE_ROUTER.toLowerCase());
+      expect(BigInt(invoice.sent?.value ?? '0x0')).toBe(500_000_000_000_000_000n);
+      expect(await pending()).toBe(true);
+
+      let duplicateOutcome: string | undefined;
+      void policySend(tab).then((hash) => { duplicateOutcome = hash; }, (error: Error) => { duplicateOutcome = error.message; });
+      await expect.poll(() => duplicateOutcome, { message: 'Duplicate refused while policy prompt is still open' }).toMatch(/earlier policy action/i);
+      expect(await pending()).toBe(true);
+      expect([policy.sendCalls, invoice.sendCalls]).toEqual([1, 1]);
+    } finally {
+      await page.evaluate(() => { (window as TestWindow).__e2eWallet.releaseSend(); });
+      await expect(original).resolves.toBe(`0x${'9'.repeat(64)}`);
+    }
+  });
+
   for (const path of ['permit', 'approval', 'already allowed'] as const) {
     test(`stale checkout mirror blocks the pending invoice (${path}) and allows a different invoice`, async ({ page, context }) => {
       const second: MockNetworkState & { sendCalls?: number; permitCalls?: number } = { usdcCheckout: 'already allowed' };
@@ -376,18 +444,33 @@ test.describe('with a (fake, test-only) manifest, a mock wallet and a mock RPC',
     await expect.poll(journal).toMatchObject([{ status: 'submitted', hash, account: `0x${'5'.repeat(40)}` }]);
     await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Pay', exact: true }).click();
     const attempts = page.getByRole('region', { name: 'Wallet attempt journal' });
-    await expect(attempts).toContainText(hash);
-    await expect(attempts).toContainText('cannot cancel an in-flight wallet request or roll back a transaction');
+    await expect(attempts).toContainText('Connect the relevant wallet account and chain to reveal its attempts.');
+    await expect(attempts).not.toContainText(hash);
+    await expect(attempts).not.toContainText(`0x${'5'.repeat(40)}`);
+    await expect(attempts.getByRole('button', { name: 'Clear this attempt after checking my wallet' })).toHaveCount(0);
     await expect(page.getByText(/Nothing was sent|request (?:was |has been )?cancelled|transaction (?:was |has been )?rolled back/i)).toHaveCount(0);
 
+    // Session replacement cleared the invoice capability. Reopen it explicitly and retry as the other account.
+    await openFresh(page, link);
+    await page.evaluate(() => (window as unknown as { __e2eWallet: WalletControls }).__e2eWallet.changeAccount());
     await page.getByRole('button', { name: 'Continue' }).click();
     await page.getByRole('button', { name: /Connect E2E Wallet/ }).click();
+    await expect(attempts).toContainText('No recorded attempts for this connected account and chain.');
+    await expect(attempts).not.toContainText(hash);
     await page.getByRole('button', { name: 'Prepare payment' }).click();
     await page.getByRole('button', { name: 'Send payment in my wallet' }).click();
     await expect(page.getByRole('alert')).toContainText('previous wallet attempt');
     expect(state.sendCalls).toBe(1);
     await expect.poll(journal).toHaveLength(1);
 
+    // Only an explicit connection to the original account and chain can reveal or clear its retained outcome.
+    await page.evaluate(() => (window as unknown as { __e2eWallet: WalletControls }).__e2eWallet.restoreAccount());
+    await expect(attempts).toContainText('Connect the relevant wallet account and chain to reveal its attempts.');
+    await expect(attempts).not.toContainText(hash);
+    await expect.poll(journal).toMatchObject([{ status: 'submitted', hash, account: `0x${'5'.repeat(40)}`, chainId: 84532 }]);
+    await recoverWalletHistory(page);
+    await expect(attempts).toContainText(hash);
+    await expect(attempts).toContainText('cannot cancel an in-flight wallet request or roll back a transaction');
     const clear = attempts.getByRole('button', { name: 'Clear this attempt after checking my wallet' });
     page.once('dialog', (dialog) => { void dialog.dismiss(); });
     await clear.click();
@@ -400,6 +483,44 @@ test.describe('with a (fake, test-only) manifest, a mock wallet and a mock RPC',
     await expect.poll(journal).toHaveLength(0);
     expect(state.sendCalls).toBe(1); // Clearing itself never starts another wallet request.
   });
+
+  for (const hashReturned of [false, true]) {
+    test(`a connection lost during a wallet request ${hashReturned ? 'keeps its returned hash' : 'leaves its outcome unknown'} and never resends`, async ({ page, context }) => {
+      const state: { sent?: SentTx; sendCalls?: number } = {};
+      await mockNetwork(context, state);
+      await injectWallet(page, state);
+      await configureRpc(page);
+      await page.goto('/');
+      await generateKeys(page);
+      const link = await createInvoice(page);
+      await openFresh(page, link);
+      await page.getByRole('button', { name: 'Continue', exact: true }).click();
+      await page.getByRole('button', { name: /Connect E2E Wallet/ }).click();
+      await page.getByRole('button', { name: 'Prepare payment' }).click();
+      await page.evaluate(() => { (window as unknown as { __e2eWallet: WalletControls }).__e2eWallet.holdSend = true; });
+      await page.getByRole('button', { name: 'Send payment in my wallet' }).click();
+      await expect.poll(() => page.evaluate(() => (window as unknown as { __e2eWallet: WalletControls }).__e2eWallet.pending)).toBe(true);
+
+      await context.setOffline(true);
+      await context.route(`${RPC}/**`, (route) => route.abort('internetdisconnected'));
+      await expect(page.getByText(/Your browser is offline/)).toBeVisible();
+      const hash = `0x${'9'.repeat(64)}`;
+      if (hashReturned) {
+        await page.evaluate(() => { (window as unknown as { __e2eWallet: WalletControls }).__e2eWallet.releaseSend(); });
+        await expect(page.getByRole('heading', { name: 'Payment sent, verifying' })).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Send payment in my wallet' })).toHaveCount(0);
+      }
+      const retained = hashReturned ? { status: 'submitted', hash } : { status: 'unknown' };
+      await expect.poll(() => readJournalMirror(page)).toMatchObject([retained]);
+      await expect(page.getByText(/Status: included in block/)).toHaveCount(0);
+
+      await context.setOffline(false);
+      await openFresh(page, link);
+      await expect.poll(() => readJournalMirror(page)).toMatchObject([retained]);
+      await expect(page.getByText(/Status: included in block/)).toHaveCount(0);
+      expect(state.sendCalls).toBe(1);
+    });
+  }
 
   test('a stale receipt delivered on reconnect cannot settle the payment or change its journal hash', async ({ page, context }) => {
     const state: { sent?: SentTx; sendCalls?: number } = {};
@@ -446,6 +567,10 @@ test.describe('with a (fake, test-only) manifest, a mock wallet and a mock RPC',
     await expect(page.getByRole('button', { name: 'Send payment in my wallet' })).toHaveCount(0);
     await page.reload();
     await page.getByRole('navigation').getByRole('button', { name: 'Pay', exact: true }).click();
+    await expect(journal).toContainText('Connect the relevant wallet account and chain to reveal its attempts.');
+    await expect(journal).not.toContainText(submittedHash);
+    await expect.poll(() => readJournalMirror(page)).toMatchObject([{ status: 'submitted', hash: submittedHash, account: `0x${'5'.repeat(40)}`, chainId: 84532 }]);
+    await recoverWalletHistory(page);
     await expect(journal).toContainText(submittedHash);
     await expect(journal).not.toContainText(wrongHash);
     expect(state.sendCalls).toBe(1);
@@ -470,6 +595,35 @@ test.describe('with a (fake, test-only) manifest, a mock wallet and a mock RPC',
     expect(state.sendCalls ?? 0).toBe(0);
     expect(state.sent).toBeUndefined();
     expect(await page.evaluate(() => window.localStorage.getItem('ghostpay.wallet-attempts.v1'))).toBeNull();
+  });
+
+  // Ported from #569 `c30283d2` (e2e/wallet-disclosure.spec.ts), on main's wallet fixture and auto-approved disclosure.
+  test('a newly revealed checkout cannot inherit the previous wallet’s receipt file', async ({ page, context }) => {
+    const state: { sent?: SentTx; sendCalls?: number } = {};
+    await mockNetwork(context, state);
+    await injectWallet(page, state);
+    await page.goto('/');
+    await generateKeys(page);
+    const link = await createInvoice(page);
+    await connectCheckout(page, link);
+    await expect(page.getByRole('button', { name: 'Prepare payment' })).toBeVisible();
+    const file = page.locator('section[aria-labelledby="seller-receipt-h"] form input[type=file]');
+    const filename = 'private-receipt-account-286.json';
+    await file.setInputFiles({ name: filename, mimeType: 'application/json', buffer: Buffer.from('{}') });
+    expect(await file.evaluate((element: HTMLInputElement) => element.files?.[0]?.name)).toBe(filename);
+    await page.getByRole('banner').getByRole('switch', { name: 'Privacy mode', exact: true }).check();
+    await expectMaskedDocument(page, [filename]);
+    const reveal = page.getByRole('banner').getByRole('button', { name: 'Reveal details for 30 seconds', exact: true });
+    await reveal.click();
+    // Masking keeps the subtree mounted, so the same wallet keeps its selection.
+    expect(await file.evaluate((element: HTMLInputElement) => element.files?.[0]?.name)).toBe(filename);
+    await page.evaluate(() => { (window as unknown as { __e2eWallet: WalletControls }).__e2eWallet.changeAccount(); });
+    await expect(reveal).toBeVisible();
+    await reveal.click();
+    await expect(file).toHaveValue('');
+    expect(await file.evaluate((element: HTMLInputElement) => element.files?.length)).toBe(0);
+    await expectMaskedDocument(page, [filename]);
+    expect(state.sendCalls ?? 0).toBe(0);
   });
 
   test('refuses when the wallet mutates the transaction', async ({ page, context }) => {

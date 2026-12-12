@@ -2,6 +2,8 @@
 
 Read [AGENTS.md](AGENTS.md) first. Then read [docs/ai/WORKFLOW.md](docs/ai/WORKFLOW.md) and the latest [handoff](docs/ai/HANDOFF.md). Check Git state, active PRs and CI before planning or editing.
 
+**Owner stop-work scope (2026-11-25):** read current main [AGENTS.md](AGENTS.md), including its mandatory shared-core privacy clarification, and [the ten-feature freeze](docs/ai/STOP_WORK_20261125.md), including on an older branch. Archived specifications and completion prompts do not authorize continuation. Preserve core payment, privacy and recovery work.
+
 Use isolated task branches/worktrees and explicit ownership. Delegate only independent scopes; reserve integration for the lead worker. Follow repository-specific test commands discovered from the current source. Do not assume documentation proves implementation.
 
 Experimental client-side invoices and stealth-address payments (EVM, plus Bitcoin/Solana/Tron proofs of concept).
@@ -21,6 +23,8 @@ npm ci --ignore-scripts && npm run build:libs
 
 Consumers import other workspaces from `dist/`; rebuild a library before testing its dependents.
 Foundry v1.8.5 (`forge`, `anvil`) is needed for contracts and anvil-backed tests (see `.devcontainer/`).
+- `packages/payer-hiding-contracts` tests need the ERC-4337 EntryPoint source first: `bash packages/payer-hiding-contracts/scripts/fetch-entrypoint.sh` (writes to gitignored `.vendor/`).
+- `packages/chain-adapters` anvil tests need solc 0.8.28: put it on `PATH` or export `SOLC_BIN` to its path (CI uses `$HOME/.svm/0.8.28/solc-0.8.28`). Without it those tests fail under `REQUIRE_ANVIL=1`.
 
 ## Commands
 

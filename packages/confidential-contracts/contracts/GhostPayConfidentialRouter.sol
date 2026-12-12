@@ -25,7 +25,8 @@ import {TestnetOnly} from "./TestnetOnly.sol";
 /// moved. This equals the plaintext router's `floor(t * 25 / 10000)`. Fees stay in the router's
 /// encrypted balance and are flushed to `FEE_RECIPIENT` only after a full `FEE_EPOCH` has elapsed since the first unflushed payment so the
 /// recipient never gets decrypt rights on a single payment's fee (spec 6.3); it only receives the
-/// sum of the fees of at least one full epoch.
+/// sum of the fees of at least one full epoch. Residual (spec R-4): if an epoch holds a single
+/// payment, that sum is that payment's fee and reveals its amount to within 400 base units.
 /// @custom:security Deviations from the spec (documented in DEVIATIONS.md): (1) the set of accepted
 /// tokens is fixed at construction, because a caller-chosen token would receive transient ACL
 /// rights on router-computed handles; (2) the fee epoch of a token starts at the first payment
@@ -142,8 +143,12 @@ contract GhostPayConfidentialRouter is TestnetOnly, ZamaEthereumConfig, Reentran
 
         if (msg.value != 0) {
             // `stealth` is non-zero (checked in `_validate`); the call target is the payer-chosen stealth address.
-            // slither-disable-next-line low-level-calls,missing-zero-check
-            (bool ok,) = stealth.call{value: msg.value}("");
+            // No return data is copied, so a contract payee cannot inflate the payer's gas with a return-data bomb
+            // (the 02 L-01 pattern of GhostPayRouter._sendNative; audit A-3, 2026-11-18).
+            bool ok;
+            assembly ("memory-safe") {
+                ok := call(gas(), stealth, callvalue(), 0, 0, 0, 0)
+            }
             if (!ok) revert NativeTransferFailed();
         }
 

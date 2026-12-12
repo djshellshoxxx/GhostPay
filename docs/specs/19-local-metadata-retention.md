@@ -29,7 +29,13 @@ Source: [issue #287](https://github.com/djshellshoxxx/GhostPay/issues/287) item 
 - Consent for invoice previews never authorizes proof cleanup.
 - Controls sit next to each preview (`MetadataRetentionControls`), with preview, count, confirm and cancel. Settings
   shows the two preferences only (`manual={false}`), because no preview is on screen there. The controls re-read the
-  preference on window focus and drop an open confirmation if the preference changed in another tab.
+  preference on window focus, page-history restoration (`pageshow`), document visibility changes and frozen-page
+  resume. They drop an open confirmation if the preference changed in another tab, including when its storage event
+  was missed while suspended.
+- The same lifecycle events recheck preview age against the current saved preference without waiting for an interval
+  tick. A preview closes only once its own category's opted-in deadline is reached; off, unreadable or revoked
+  preferences do not authorize automatic cleanup. Returning before the deadline does not restart its lifetime.
+  This is cleanup when the page can run again, not background execution while it is suspended.
 - Feedback is accessible: each outcome appears in an always-mounted polite live region; focus returns to the preview
   button after confirm or cancel; an expiry, which happens without user action, is announced next to the closed
   preview (`retention.expired`, `retention.proof.expired`).
@@ -38,9 +44,13 @@ Source: [issue #287](https://github.com/djshellshoxxx/GhostPay/issues/287) item 
 
 ## Not implemented here
 
-- **Persistent timestamp cleanup** (invoice registration time and receipt archive time in the encrypted reconciliation
-  vault; donors #383, #587, #609). It changes the vault document format (older versions cannot open a cleaned vault)
-  and needs its own review against current main's reconciliation code.
+- **Persistent timestamp cleanup: deferred by the owner on 2026-11-26 until after the v1.0 beta.** This would remove
+  the invoice registration time and the receipt archive time from the encrypted reconciliation vault (donors #383,
+  #587, #609, kept open and untouched). It bumps the vault document from v3 to v4/v5, so older app builds and the CLI
+  (which reads the same vault through `packages/ux-vault`) could not open a cleaned vault. It also needs a hand-merge
+  with main's newer reconciliation code. The timestamps already sit inside an encrypted vault. Do not implement or
+  claim it without new owner approval. When it is resumed, it needs its own review of the vault code, CLI
+  compatibility, and checks that backups taken before and after cleanup both restore.
 - **Merchant template issuer adapter.** That screen is full-profile only, beside deferred merchant features, and is
   excluded from the beta.
 - The tab-scoped address-reuse history (`ghostpay.destination-review.v1`, #674) is advisory data. It is cleared when

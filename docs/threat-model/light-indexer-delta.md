@@ -1,6 +1,6 @@
 # Threat-model delta: optional `/v1/logs` reference indexer (`packages/light-indexer`)
 
-Status: **design-level delta, pre-audit, nothing deployed.** It adds one optional party to [THREAT_MODEL.md](THREAT_MODEL.md) section 2 and [PRIVACY_THREAT_MODEL.md](PRIVACY_THREAT_MODEL.md). Contract: [indexer-logs-api-v1.md](../specs/indexer-logs-api-v1.md). Decision: [ADR-0030](../adr/ADR-LOG.md). The service is a reference implementation for self-run or third-party testnet operators; no GhostPay-operated instance exists and the app does not use one by default.
+Status: **design-level delta, pre-audit, nothing deployed.** It adds one optional party to [THREAT_MODEL.md](THREAT_MODEL.md) section 2 and [PRIVACY_THREAT_MODEL.md](PRIVACY_THREAT_MODEL.md). Contract: [indexer-logs-api-v1.md](../specs/indexer-logs-api-v1.md). Decision: [ADR-0031](../adr/ADR-LOG.md). The service is a reference implementation for self-run or third-party testnet operators; no GhostPay-operated instance exists and the app does not use one by default.
 
 The service is **not** private, complete or trustless. It moves the window-range observation from an RPC provider to an indexer operator; it does not remove it.
 

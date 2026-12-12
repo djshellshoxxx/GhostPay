@@ -1,6 +1,6 @@
 # `/v1/logs` public announcement API: wire contract, version 1
 
-Status: **draft contract, testnet only.** The reference service is `packages/light-indexer`: unaudited, not deployed, no GhostPay-operated instance exists. The reference client is `packages/scan-source/src/indexer.ts:createIndexerSource` (unchanged by this contract). Decision record: [ADR-0030](../adr/ADR-LOG.md). Threat-model delta: [light-indexer-delta.md](../threat-model/light-indexer-delta.md).
+Status: **draft contract, testnet only.** The reference service is `packages/light-indexer`: unaudited, not deployed, no GhostPay-operated instance exists. The reference client is `packages/scan-source/src/indexer.ts:createIndexerSource` (unchanged by this contract). Decision record: [ADR-0031](../adr/ADR-LOG.md). Threat-model delta: [light-indexer-delta.md](../threat-model/light-indexer-delta.md).
 
 This contract describes **public** chain data only: ERC-5564 `Announcement` events of one Announcer contract on one chain, plus the block headers of the requested window. Nothing in it is private, complete or trustless. A client must keep cross-checking block hashes against an independent source (its own RPC); the reference client does (NP-S-7).
 

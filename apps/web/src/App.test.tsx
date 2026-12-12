@@ -2,7 +2,7 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { captureSessionGuard, clearSession, generateSession, getSessionPublic, hasSession, importSession, markKeystoreDownloaded, revealViewingKey } from './lib/session';
+import { captureSessionGuard, clearSession, exportKeystore, generateSession, getSessionPublic, hasSession, importKeystore, importSession, isSessionSuspended, markKeystoreDownloaded, revealViewingKey, withSessionSecrets } from './lib/session';
 import { MemoryKeyVaultStore, saveEncryptedVault, setKeyVaultStoreForTests, unlockEncryptedVault } from './lib/keyVault';
 import { SETTINGS_KEY } from './lib/settings';
 import { subscribeAppLock } from './lib/appLock';
@@ -147,23 +147,35 @@ describe('App shell', () => {
     }
   });
 
-  it('C-R10: the idle lock wipes hex keys whose signing key was generated here, and says that this key is gone', async () => {
+  it('retains an unbacked invoice signer for encrypted recovery only after idle', async () => {
+    const services = makeServices();
+    const seller = importSession({ spendingKeyHex: '11'.repeat(32), viewingKeyHex: '22'.repeat(32) });
     setKeyVaultStoreForTests(new MemoryKeyVaultStore());
-    importSession({ spendingKeyHex: '11'.repeat(32), viewingKeyHex: '22'.repeat(32) });
     window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ lockTimeoutMin: 1 }));
+    await services.vault.unlock(revealViewingKey());
     vi.useFakeTimers();
     try {
-      renderApp(makeServices());
-      // The typed hex loads the spending and viewing keys again: only the generated signing key has no copy.
+      const { unmount } = renderApp(services);
       const banner = screen.getByText('The invoice-signing key has no backup').closest('.notice');
       expect(banner?.textContent).toMatch(/Payments to your meta-address stay sweepable with the spending and viewing keys you imported\./);
       expect(banner?.textContent).not.toMatch(/every payment/);
       expect(screen.queryByText('These seller keys have no backup')).toBeNull();
       await act(async () => { await vi.advanceTimersByTimeAsync(61_000); });
-      expect(hasSession()).toBe(false);
-      expect(document.querySelector('[role="status"][aria-live]')?.textContent).toBe('Seller keys wiped from memory and local tags locked after inactivity.');
-      expect(screen.getByText(/Seller keys were wiped from memory after 1 minute without activity/).textContent)
-        .toMatch(/The invoice-signing key generated when the hex keys were imported had no backup and is gone: loading them again generates a new one\./);
+      expect(services.vault.unlocked).toBe(false);
+      expect(isSessionSuspended()).toBe(true);
+      expect(getSessionPublic()).toEqual(seller);
+      const signer = vi.fn<() => void>();
+      expect(() => withSessionSecrets(signer)).toThrow(/session is locked/i);
+      expect(signer).not.toHaveBeenCalled();
+      expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Create invoice' }).disabled).toBe(true);
+      unmount();
+      vi.useRealTimers();
+      const pass = 'violet comet maple lantern';
+      const file = await exportKeystore(pass, { N: 1 << 14 });
+      expect(() => withSessionSecrets(signer)).toThrow(/session is locked/i);
+      clearSession();
+      expect(await importKeystore(file, pass)).toEqual(seller);
+      expect(isSessionSuspended()).toBe(false);
     } finally {
       vi.useRealTimers();
       setKeyVaultStoreForTests(undefined);
@@ -176,7 +188,7 @@ describe('App shell', () => {
     renderApp(makeServices());
     await user.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('button', { name: 'Create invoice' }));
     const gate = screen.getByText('Back up these seller keys first').closest('.notice');
-    expect(gate?.textContent).toMatch(/Payments stay sweepable with the spending and viewing keys you imported, but invoices are signed with an invoice-signing key that exists only in this tab\./);
+    expect(gate?.textContent).toMatch(/Payments stay sweepable with the spending and viewing keys you imported, but the invoice-signing key has no external backup\./);
     expect(gate?.textContent).not.toMatch(/lost for good/);
     expect(screen.queryByRole('button', { name: 'Create invoice link' })).toBeNull();
     await user.type(screen.getByLabelText(/To continue without a backup/), 'continue without backup');
@@ -185,7 +197,7 @@ describe('App shell', () => {
     expect(screen.getByText('The invoice-signing key has no backup')).toBeTruthy();
   });
 
-  it('L1-01: wipes vault-only keys at idle lock while their vault is saved, and keeps them once another tab deleted it', async () => {
+  it('keeps vault-only keys suspended and the backup gate closed before and after local storage is cleared', async () => {
     const store = new MemoryKeyVaultStore();
     setKeyVaultStoreForTests(store);
     generateSession();
@@ -197,9 +209,16 @@ describe('App shell', () => {
     vi.useFakeTimers();
     try {
       renderApp(makeServices());
+      fireEvent.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('button', { name: 'Create invoice' }));
+      expect(screen.getByText('Back up these seller keys first')).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Create invoice link' })).toBeNull();
       await act(async () => { await vi.advanceTimersByTimeAsync(61_000); });
-      expect(hasSession()).toBe(false);
-      expect(document.querySelector('[role="status"][aria-live]')?.textContent).toBe('Seller keys wiped from memory and local tags locked after inactivity.');
+      expect(hasSession()).toBe(true);
+      expect(isSessionSuspended()).toBe(true);
+      const leaving = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(leaving);
+      expect(leaving.defaultPrevented).toBe(true);
+      expect(document.querySelector('[role="status"][aria-live]')?.textContent).toBe('Local tags locked after inactivity. Seller keys stay loaded because they have no backup yet.');
       vi.useRealTimers();
       await act(async () => { await unlockEncryptedVault('violet comet maple lantern'); });
       await store.delete(record);                     // removed from another tab: the keys in memory are the only copy

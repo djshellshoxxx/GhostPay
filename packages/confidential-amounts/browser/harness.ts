@@ -14,6 +14,8 @@ import { ConfidentialRecordStore, type KvPort } from '../src/future/p13/store.js
 const DB = 'ghostpay-p13-qualification';
 const RESTORE_DB = 'ghostpay-p13-qualification-restore';
 const NS = 'p13:qual-profile:eip155-31337';
+/** Paid transaction hash of the submitted record (hex letters included, so a case-folded copy is caught too). */
+const TX_HEX = '7a'.repeat(32);
 const GATE = {
   enabled: true,
   protocolId: 'ctm-cleartext',
@@ -116,7 +118,7 @@ async function phase1(): Promise<{ reviewedId: string; submittedId: string; sett
   // Settlement is not reachable through the gate; the store is driven directly to simulate a future interrupted submit.
   await store.update(submittedId, 1, { state: 'reviewed', updatedAt: NOW });
   await store.update(submittedId, 2, { state: 'authorized', updatedAt: NOW });
-  await store.update(submittedId, 3, { state: 'submitted', updatedAt: NOW, evidence: { txHash: `0x${'77'.repeat(32)}` } });
+  await store.update(submittedId, 3, { state: 'submitted', updatedAt: NOW, evidence: { txHash: `0x${TX_HEX}` } });
   const gate = decideOperation('submit', GATE, 31337);
   db.close();
   return { reviewedId, submittedId, settlementGate: gate.ok ? 'allowed' : gate.code };
@@ -138,6 +140,19 @@ async function phase2(ids: { reviewedId: string; submittedId: string }): Promise
   const tx = db.transaction('kv', 'readonly');
   const values = (await req(tx.objectStore('kv').getAll())) as Uint8Array[];
   const decoder = new TextDecoder('latin1');
+  const keys = (await req(tx.objectStore('kv').getAllKeys())) as string[];
+  // Key classes: record keys, settlement claim keys (salted digests) and the sealed claim salt. Anything else is foreign.
+  const RECORD = /^[0-9a-f]{32}$/;
+  const CLAIM = /^tx-[0-9a-f]{64}$/;
+  const own = keys.filter((k) => k.startsWith(`${NS}/`)).map((k) => k.slice(NS.length + 1));
+  const records = own.filter((k) => RECORD.test(k)).length;
+  const claims = own.filter((k) => CLAIM.test(k)).length;
+  const salts = own.filter((k) => k === 'claim-salt').length;
+  const storedKeys = { records, claims, salts, other: keys.length - records - claims - salts };
+  const keyStore = (await req(db.transaction('keys', 'readonly').objectStore('keys').getAllKeys())) as string[];
+  // The paid transaction hash must not appear in any key or value, in either letter case.
+  const hasTx = (text: string) => text.toLowerCase().includes(TX_HEX);
+  const txLeak = keys.some(hasTx) || keyStore.some(hasTx) || values.some((v) => hasTx(decoder.decode(new Uint8Array(v))));
   const leaks = NEEDLES.filter((n) => values.some((v) => decoder.decode(new Uint8Array(v)).includes(n)));
 
   const wrong = new ConfidentialRecordStore(idbKv(db), createAesGcmSealer(await generateRecordKey()), NS);
@@ -160,6 +175,9 @@ async function phase2(ids: { reviewedId: string; submittedId: string }): Promise
     submittedReason: submitted?.evidence?.reason,
     grossMatches,
     storedValues: values.length,
+    storedKeys,
+    keyStore,
+    txLeak,
     leaks,
     backupLeaks,
     wrongKey: wrongKey.ok ? 'opened' : wrongKey.code,
@@ -170,4 +188,95 @@ async function phase2(ids: { reviewedId: string; submittedId: string }): Promise
   };
 }
 
-Object.assign(globalThis, { p13: { phase1, phase2 }, p13Ready: true });
+const RACE_DB = 'ghostpay-p13-qualification-race';
+const RACE_NS = 'p13:qual-race:eip155-31337';
+
+/** Race setup (one tab): fresh database, persisted key, `n` prepared records. Returns their ids. */
+async function raceSetup(n: number): Promise<string[]> {
+  await req(indexedDB.deleteDatabase(RACE_DB));
+  const db = await openDb(RACE_DB);
+  const key = await generateRecordKey();
+  await saveKey(db, key);
+  const store = new ConfidentialRecordStore(idbKv(db), createAesGcmSealer(key), RACE_NS);
+  const input = { invoice: sampleInvoice(), asset: structuredClone(CTM_ASSET), approved: [CTM_ASSET], gate: GATE, payer: `0x${'0a'.repeat(20)}`, stealth: `0x${'0b'.repeat(20)}`, ctx: ctx(1) };
+  const ids: string[] = [];
+  for (let i = 0; i < n; i++) {
+    const p = await prepareConfidentialPlan(input, deps(store, 1));
+    if (!p.ok) throw new Error('prepare failed');
+    ids.push(p.value.recoveryRef.slice('p13-record:'.length));
+  }
+  db.close();
+  return ids;
+}
+
+/** One tab's attempt to review record `id` at revision 1; resolves to 'ok' or the P13 code. */
+async function raceReview(id: string): Promise<string> {
+  const db = await openDb(RACE_DB);
+  try {
+    const key = await storedKey(db);
+    if (key === undefined) return 'no-key';
+    const store = new ConfidentialRecordStore(idbKv(db), createAesGcmSealer(key), RACE_NS);
+    const r = await reviewPlan(id, 1, GATE, ctx(1), deps(store, 1));
+    return r.ok ? 'ok' : r.code;
+  } finally {
+    db.close();
+  }
+}
+
+/** Final state of record `id` as this tab reads it. */
+async function raceState(id: string): Promise<{ state: string; revision: number } | null> {
+  const db = await openDb(RACE_DB);
+  try {
+    const key = await storedKey(db);
+    if (key === undefined) return null;
+    const r = await new ConfidentialRecordStore(idbKv(db), createAesGcmSealer(key), RACE_NS).load(id);
+    return r === undefined ? null : { state: r.state, revision: r.revision };
+  } finally {
+    db.close();
+  }
+}
+
+/** Browser stress: `n` plans prepared into IndexedDB, exported and restored into a fresh database; timings in ms. */
+async function stress(n: number): Promise<Record<string, number>> {
+  const SDB = 'ghostpay-p13-qualification-stress';
+  const RDB = 'ghostpay-p13-qualification-stress-restore';
+  await req(indexedDB.deleteDatabase(SDB));
+  await req(indexedDB.deleteDatabase(RDB));
+  const db = await openDb(SDB);
+  const key = await generateRecordKey();
+  const ns = 'p13:qual-stress:eip155-31337';
+  const store = new ConfidentialRecordStore(idbKv(db), createAesGcmSealer(key), ns);
+  const input = { invoice: sampleInvoice(), asset: structuredClone(CTM_ASSET), approved: [CTM_ASSET], gate: GATE, payer: `0x${'0a'.repeat(20)}`, stealth: `0x${'0b'.repeat(20)}`, ctx: ctx(1) };
+  const t0 = performance.now();
+  for (let i = 0; i < n; i++) {
+    const p = await prepareConfidentialPlan(input, deps(store, 1));
+    if (!p.ok) throw new Error('prepare failed');
+  }
+  const t1 = performance.now();
+  const listed = (await store.list()).filter((e) => e.status === 'ok').length;
+  // Paged export: one backup page holds at most MAX_BACKUP_RECORDS, so a larger run goes through every page.
+  const pages = await store.exportBackupPages();
+  const t2 = performance.now();
+  const rdb = await openDb(RDB);
+  const restored = new ConfidentialRecordStore(idbKv(rdb), createAesGcmSealer(key), ns);
+  let inserted = 0;
+  for (const page of pages) inserted += (await restored.importBackup(JSON.parse(JSON.stringify(page)))).inserted;
+  const t3 = performance.now();
+  const reconciled = await new ConfidentialRecordStore(idbKv(rdb), createAesGcmSealer(key), ns).reconcileAfterReload(2, NOW + 60);
+  const t4 = performance.now();
+  db.close();
+  rdb.close();
+  return {
+    prepared: n,
+    listed,
+    exported: pages.reduce((sum, page) => sum + page.records.length, 0),
+    inserted,
+    stalePlans: reconciled.stalePlans,
+    prepareMs: Math.round(t1 - t0),
+    listExportMs: Math.round(t2 - t1),
+    importMs: Math.round(t3 - t2),
+    reconcileMs: Math.round(t4 - t3),
+  };
+}
+
+Object.assign(globalThis, { p13: { phase1, phase2, raceSetup, raceReview, raceState, stress }, p13Ready: true });

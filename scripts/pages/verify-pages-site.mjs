@@ -48,7 +48,8 @@ const SECRET_PATTERNS = [
 ];
 
 /** Module paths that must never be rendered into the Pages bundle. */
-const EXCLUDED_MODULE = /(?:^|\/)(?:apps\/relayer\/|src\/features\/(?:btc|solana|tron|policy)\/|(?:packages|node_modules\/@ghostpay)\/(?:btc-silent-payments|btc-family|btc-payjoin|chain-solana|chain-tron|solana-stealth|tron-adapter|policy-scheme|pool-[^/]+|external-pools(?:-[^/]+)?|pir-[^/]+|payer-sponsor|pool-relayer|merchant-billing|merchant-hooks)\/)|^(?:virtual:)?node:/;
+// GPL-3.0 prover dependencies stay out of every published build until the owner's GPL distribution decision (THIRD_PARTY.md section 7).
+const EXCLUDED_MODULE = /(?:^|\/)(?:apps\/relayer\/|src\/features\/(?:btc|solana|tron|policy|future)\/|(?:packages|node_modules\/@ghostpay)\/(?:btc-silent-payments|btc-family|btc-payjoin|chain-solana|chain-tron|solana-stealth|tron-adapter|policy-scheme|pool-[^/]+|external-pools(?:-[^/]+)?|pir-[^/]+|payer-sponsor|pool-relayer|merchant-billing|merchant-hooks|confidential-amounts)\/|node_modules\/(?:@zama-fhe|snarkjs|ffjavascript|wasmcurves|wasmbuilder|fastfile|r1csfile|@iden3\/(?:binfileutils|bigarray))\/)|^(?:virtual:)?node:/;
 
 function walk(dir, root, out, problems) {
   for (const name of readdirSync(dir).sort()) {
@@ -247,6 +248,7 @@ export function verifySite(siteDir, leanReport, o = {}) {
       const info = JSON.parse(readFileSync(join(root, 'build-info.json'), 'utf8'));
       if (info.app !== 'ghostpay-web') problems.push('build-info.json: unexpected app');
       if (o.expectCommit !== undefined && info.commit !== o.expectCommit) problems.push(`build-info.json: commit ${String(info.commit)} != ${o.expectCommit}`);
+      if (o.expectPagesOrigin !== undefined && info.pagesOrigin !== o.expectPagesOrigin) problems.push('build-info.json: hosting origin does not match the approved origin');
       if (o.expectManifestsSha256 !== undefined && info.manifestsSha256 !== o.expectManifestsSha256) problems.push('build-info.json: manifest digest does not match the approved deployments directory');
     } catch {
       problems.push('build-info.json: not valid JSON');

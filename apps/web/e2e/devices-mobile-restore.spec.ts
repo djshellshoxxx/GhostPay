@@ -1,6 +1,6 @@
 import { expect, test, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { KEYSTORE_V1, KEYSTORE_V1_PASSPHRASE } from '../../../packages/ux-vault/src/keystore-portable.vectors.testutil';
-import { generateKeys } from './helpers';
+import { acknowledgeBackupWaiver, generateKeys } from './helpers';
 
 // Restoring seller keys on a phone or tablet from a backup made somewhere else. Runs in the touch-device projects of
 // both Playwright configs (Chromium descriptors, and native WebKit for iPhone/iPad in playwright.mobile.config.ts).
@@ -77,6 +77,8 @@ test('a keystore written by the independent codec restores on this device, refus
   await expect(metaAddress(page)).toHaveCount(0);
   await chooseFile(page, file, { name: 'ghostpay-keystore.json', mimeType: 'application/json', buffer: Buffer.from(KEYSTORE_V1, 'utf8') });
   await decryptAndLoad(page, `${KEYSTORE_V1_PASSPHRASE} typo`);
+  // Choosing a file keeps the previous alert, so first wait for this attempt to finish: a refusal empties the field.
+  await expect(importPanel(page).getByLabel('Passphrase', { exact: true })).toHaveValue('', { timeout: 60_000 });
   await expect(keysView(page).getByRole('alert')).toContainText(WRONG, { timeout: 60_000 });
   await expect(metaAddress(page)).toHaveCount(0);
 
@@ -97,6 +99,7 @@ test('a keystore written by the independent codec restores on this device, refus
   await expect(metaAddress(page)).toHaveCount(0);
   await keysView(page).getByLabel('Vault passphrase', { exact: true }).fill(VAULT_PASS);
   await keysView(page).getByRole('button', { name: 'Unlock saved vault' }).tap();
+  await acknowledgeBackupWaiver(page);
   await expect(metaAddress(page)).toHaveText(VECTOR.meta.metaAddress, { timeout: 90_000 });
   await expect(keysView(page).getByText(VECTOR.meta.signer, { exact: true })).toBeVisible();
   // Keys unlocked from this browser's own vault have no copy known outside the profile in this session, so leaving
