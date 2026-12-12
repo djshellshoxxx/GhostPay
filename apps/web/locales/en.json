@@ -2648,8 +2648,18 @@
     "retention.settings.where": "To close previews now, use the preview button on the page that shows them: Create invoice or Pay.",
     "app.idle.suspended.title": "Session locked after inactivity",
     "app.idle.suspended.body": "Protected operations are locked. If these seller keys have no existing vault passphrase, anyone at the unlocked keyboard can export these keys under a passphrase they choose and restore them elsewhere. Lock your device when you step away. To recover your keys, save and unlock an encrypted browser vault, or download and verify a keystore before wiping and importing it. Keys tied to a vault still require its passphrase.",
-    "error.session.lockedBackupOnly": "The session is locked after inactivity. Back up or verify the retained seller keys, then load them again to continue.",
+    "error.session.lockedBackupOnly": "The session is locked. Back up or verify the retained seller keys, then load them again to continue.",
     "app.idle.keptUnconfirmed": "Local tags locked after inactivity. Seller keys are retained because a recoverable copy could not be confirmed.",
-    "app.idle.keptSigner": "Local tags locked after inactivity. Seller keys stay loaded because the invoice-signing key has no backup."
+    "app.idle.keptSigner": "Local tags locked after inactivity. Seller keys stay loaded because the invoice-signing key has no backup.",
+    "app.lock.now": "Lock now",
+    "app.lock.nowHint": "Locks GhostPay in every tab of this browser: protected operations stop and local tags lock. Seller keys are wiped from memory only when a copy survives the wipe; keys without a backup stay loaded, with a warning.",
+    "app.lock.tagsLocked": "GhostPay locked. Local tags locked.",
+    "app.lock.wiped": "GhostPay locked. Seller keys wiped from memory and local tags locked.",
+    "app.lock.kept": "GhostPay locked. Local tags locked. Seller keys stay loaded because they have no backup yet.",
+    "app.lock.keptUnverified": "GhostPay locked. Local tags locked. Seller keys stay loaded because their downloaded backup is not verified yet.",
+    "app.lock.keptUnconfirmed": "GhostPay locked. Local tags locked. Seller keys are retained because a recoverable copy could not be confirmed.",
+    "app.lock.keptSigner": "GhostPay locked. Local tags locked. Seller keys stay loaded because the invoice-signing key has no backup.",
+    "app.lock.wipedNotice": "Seller keys were wiped from memory when GhostPay was locked. Load them again under Seller keys from your keystore file, the browser vault or your hex keys.",
+    "app.lock.suspended.title": "Session locked"
   }
 }

@@ -14,6 +14,19 @@ export const SECURITY_KEY_GROUPS = {
     'privacyUx.hide',
     'privacyUx.notSaved',
   ],
+  // #286 item 3: a deliberate lock in every tab, and which seller keys it keeps or wipes.
+  deliberateLock: [
+    'app.lock.now',
+    'app.lock.nowHint',
+    'app.lock.tagsLocked',
+    'app.lock.wiped',
+    'app.lock.kept',
+    'app.lock.keptUnverified',
+    'app.lock.keptUnconfirmed',
+    'app.lock.keptSigner',
+    'app.lock.wipedNotice',
+    'app.lock.suspended.title',
+  ],
   // Offline checkout and opt-in encrypted invoice drafts: what still works, what fails closed and what is stored.
   interruptedSession: [
     'app.offline',

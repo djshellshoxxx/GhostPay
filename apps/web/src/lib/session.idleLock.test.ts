@@ -64,14 +64,14 @@ describe('idle lock revokes session authority before retaining or disposing keys
     expect(active).toThrow(/changed during this action/);
     expect(session.captureSessionVersionGuard()).not.toThrow();
     expect(session.captureSessionBackupGuard()).not.toThrow();
-    expect(() => session.captureActiveSessionVersionGuard()).toThrow(/locked after inactivity/);
+    expect(() => session.captureActiveSessionVersionGuard()).toThrow(/The session is locked\. Back up/);
   });
 
   it('checks expiry synchronously before granting payer authority for a retained session', () => {
     session.generateSession();
     const off = session.subscribeSessionExpiryCheck(() => { session.suspendSession(); });
     try {
-      expect(() => session.captureActiveSessionVersionGuard()).toThrow(/locked after inactivity/);
+      expect(() => session.captureActiveSessionVersionGuard()).toThrow(/The session is locked\. Back up/);
       expect(session.isSessionSuspended()).toBe(true);
     } finally {
       off();
@@ -109,7 +109,7 @@ describe('idle lock revokes session authority before retaining or disposing keys
       expect(() => session.suspendSession()).not.toThrow();
       expect(later).toHaveBeenCalledOnce();
       expect(guard).toThrow(/changed during this action/);
-      expect(() => session.revealViewingKey()).toThrow(/locked after inactivity/);
+      expect(() => session.revealViewingKey()).toThrow(/The session is locked\. Back up/);
     } finally {
       offFailing();
       offLater();
@@ -141,7 +141,7 @@ describe('idle lock revokes session authority before retaining or disposing keys
     wall += 60_000;
     act(() => { expect(oldGuard).toThrow(/changed during this action/); });
     expect(session.hasSession()).toBe(true);
-    expect(() => session.revealViewingKey()).toThrow(/locked after inactivity/);
+    expect(() => session.revealViewingKey()).toThrow(/The session is locked\. Back up/);
   });
 
   it('retains a sole copy but invalidates old guards and refuses new private-key operations immediately', async () => {
@@ -154,10 +154,10 @@ describe('idle lock revokes session authority before retaining or disposing keys
 
     expect(oldGuard).toThrow(/changed during this action/);
     expect(oldVersion).toThrow(/changed during this action/);
-    expect(() => session.withSessionSecrets(() => undefined)).toThrow(/locked after inactivity/);
-    await expect(session.withSessionSecretsAsync(() => Promise.resolve(undefined))).rejects.toThrow(/locked after inactivity/);
-    expect(() => session.revealViewingKey()).toThrow(/locked after inactivity/);
-    expect(() => session.captureSessionGuard()).toThrow(/locked after inactivity/);
+    expect(() => session.withSessionSecrets(() => undefined)).toThrow(/The session is locked\. Back up/);
+    await expect(session.withSessionSecretsAsync(() => Promise.resolve(undefined))).rejects.toThrow(/The session is locked\. Back up/);
+    expect(() => session.revealViewingKey()).toThrow(/The session is locked\. Back up/);
+    expect(() => session.captureSessionGuard()).toThrow(/The session is locked\. Back up/);
     expect(session.hasSession()).toBe(true);
     expect(session.getSessionPublic()).toBe(publicKeys);
     expect(session.getSessionBackup()).toBe(backup);
@@ -180,7 +180,7 @@ describe('idle lock revokes session authority before retaining or disposing keys
     try {
       await expire();
       expect(oldGuard).toThrow(/changed during this action/);
-      expect(() => session.withSessionSecrets(() => undefined)).toThrow(/locked after inactivity/);
+      expect(() => session.withSessionSecrets(() => undefined)).toThrow(/The session is locked\. Back up/);
       expect(session.hasSession()).toBe(true);
     } finally {
       await act(async () => { stored.resolve(record); await stored.promise; });
@@ -279,7 +279,7 @@ describe('idle lock revokes session authority before retaining or disposing keys
     const publicKeys = session.generateSession();
     mount();
     await expire();
-    expect(() => session.withSessionSecrets(() => undefined)).toThrow(/locked after inactivity/);
+    expect(() => session.withSessionSecrets(() => undefined)).toThrow(/The session is locked\. Back up/);
     await expect(authorizeKeyExport('')).resolves.toBeUndefined();
     const guard = session.captureSessionBackupGuard();
     const text = await session.exportKeystore(PASS, COST);
@@ -287,7 +287,7 @@ describe('idle lock revokes session authority before retaining or disposing keys
     await session.verifyDownloadedBackup(text, PASS);
     expect(session.getSessionBackup()).toMatchObject({ verified: true });
     expect(session.isSessionSuspended()).toBe(true);
-    expect(() => session.revealViewingKey()).toThrow(/locked after inactivity/);
+    expect(() => session.revealViewingKey()).toThrow(/The session is locked\. Back up/);
     expect(text).not.toContain(PASS);
     const restored = await session.importKeystore(text, PASS);
     expect(restored).toEqual(publicKeys);
@@ -302,11 +302,11 @@ describe('idle lock revokes session authority before retaining or disposing keys
     const publicKeys = session.generateSession();
     mount();
     await expire();
-    expect(() => session.captureSessionGuard()).toThrow(/locked after inactivity/);
+    expect(() => session.captureSessionGuard()).toThrow(/The session is locked\. Back up/);
     await saveEncryptedVault(PASS, COST, store);
     expect(session.getSessionBackup()).toMatchObject({ verified: false, vaultStepUp: true });
     expect(session.isSessionSuspended()).toBe(true);
-    await expect(authorizeEncryptedVault(PASS, store)).rejects.toThrow(/locked after inactivity/);
+    await expect(authorizeEncryptedVault(PASS, store)).rejects.toThrow(/The session is locked\. Back up/);
     await expect(unlockEncryptedVault(PASS, store)).resolves.toEqual(publicKeys);
     expect(session.isSessionSuspended()).toBe(false);
     expect(() => session.captureSessionGuard()).not.toThrow();
@@ -322,12 +322,12 @@ describe('idle lock revokes session authority before retaining or disposing keys
     await expire();
     expect(session.isSessionSuspended()).toBe(true);
     expect(verifiedBeforeExpiry).toThrow(/changed during this action/);
-    await expect(authorizeEncryptedVault(PASS, store)).rejects.toThrow(/locked after inactivity/);
-    await expect(session.verifyVaultForCurrentSession(text, PASS)).rejects.toThrow(/locked after inactivity/);
+    await expect(authorizeEncryptedVault(PASS, store)).rejects.toThrow(/The session is locked\. Back up/);
+    await expect(session.verifyVaultForCurrentSession(text, PASS)).rejects.toThrow(/The session is locked\. Back up/);
     const rawAccess = vi.fn<(secrets: session.SessionSecrets) => void>();
-    expect(() => session.withSessionSecrets(rawAccess)).toThrow(/locked after inactivity/);
+    expect(() => session.withSessionSecrets(rawAccess)).toThrow(/The session is locked\. Back up/);
     expect(rawAccess).not.toHaveBeenCalled();
-    expect(() => session.revealViewingKey()).toThrow(/locked after inactivity/);
+    expect(() => session.revealViewingKey()).toThrow(/The session is locked\. Back up/);
     expect(session.isSessionSuspended()).toBe(true);
   });
 
@@ -336,8 +336,8 @@ describe('idle lock revokes session authority before retaining or disposing keys
     const text = await session.exportKeystore(PASS, COST);
     mount();
     await expire();
-    await expect(requireSecretExportAuthorization({ kind: 'keystore', text, passphrase: PASS })).rejects.toThrow(/locked after inactivity/);
-    await expect(session.verifyCredentialForCurrentSession(text, PASS, 'keystore')).rejects.toThrow(/locked after inactivity/);
+    await expect(requireSecretExportAuthorization({ kind: 'keystore', text, passphrase: PASS })).rejects.toThrow(/The session is locked\. Back up/);
+    await expect(session.verifyCredentialForCurrentSession(text, PASS, 'keystore')).rejects.toThrow(/The session is locked\. Back up/);
   });
 
   it('does not grant spending or raw-key access to a retained copy even with a valid vault credential', async () => {
@@ -350,12 +350,12 @@ describe('idle lock revokes session authority before retaining or disposing keys
     await expire();
     expect(session.isSessionSuspended()).toBe(true);
     expect(verifiedBeforeExpiry).toThrow(/changed during this action/);
-    await expect(authorizeEncryptedVault(PASS, store)).rejects.toThrow(/locked after inactivity/);
-    await expect(session.verifyVaultForCurrentSession(text, PASS)).rejects.toThrow(/locked after inactivity/);
+    await expect(authorizeEncryptedVault(PASS, store)).rejects.toThrow(/The session is locked\. Back up/);
+    await expect(session.verifyVaultForCurrentSession(text, PASS)).rejects.toThrow(/The session is locked\. Back up/);
     const rawAccess = vi.fn((): undefined => undefined);
-    expect(() => session.withSessionSecrets(rawAccess)).toThrow(/locked after inactivity/);
+    expect(() => session.withSessionSecrets(rawAccess)).toThrow(/The session is locked\. Back up/);
     expect(rawAccess).not.toHaveBeenCalled();
-    expect(() => session.revealViewingKey()).toThrow(/locked after inactivity/);
+    expect(() => session.revealViewingKey()).toThrow(/The session is locked\. Back up/);
     expect(session.isSessionSuspended()).toBe(true);
   });
 

@@ -128,6 +128,8 @@ describe('critical translation native-review boundary (IN-3)', () => {
       'sellerKeys.deleteSoleCopy', 'sellerKeys.wipeUnsaved.body', 'sellerKeys.wipeSignerOnly.body', 'app.idle.signerLost',
       'app.idle.keptSigner', 'app.idle.keptUnconfirmed', 'app.idle.suspended.title',
       'app.idle.suspended.body', 'error.session.lockedBackupOnly',
+      'app.lock.nowHint', 'app.lock.kept', 'app.lock.keptSigner', 'app.lock.keptUnverified', 'app.lock.keptUnconfirmed',
+      'app.lock.wipedNotice', 'app.lock.suspended.title',
       'policy.create.keepBody', 'policy.create.alreadySaved', 'policy.account.withdrawal', 'policy.account.cancel',
       'sweep.attempt.unknownDirect', 'sweep.note.pendingDirect', 'settings.outside.title',
       'settings.outside.body', 'errorBoundary.reloadHint', 'ledger.import.invalidated',

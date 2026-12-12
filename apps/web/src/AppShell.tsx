@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { WalletDisclosureProvider } from './components/WalletDisclosure';
 import { SessionPresentationBoundary } from './components/SessionPresentationBoundary';
 import { PrivacyControls } from './components/PrivacyControls';
+import { LockNowButton } from './components/LockNowButton';
 import { SensitiveContent } from './components/SensitiveContent';
 import { PrivacyProvider, usePrivacyModePreference } from './lib/privacyMode';
 import type { RpcClient } from '@ghostpay/chain-adapters';
@@ -28,7 +29,7 @@ import { Notice } from './components/Common';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { BrowserChecks } from './components/BrowserChecks';
 import { CopiedBackupNotice } from './components/SecretBackup';
-import { notifyAppLock } from './lib/appLock';
+import { notifyAppLock, onAppLockRequest, type AppLockReason } from './lib/appLock';
 import { useBrowserOnline } from './lib/browserOnline';
 
 /** How often the idle lock compares the wall clock with the last activity, for devices whose timers paused in sleep (GP-PAGES-04). */
@@ -40,6 +41,8 @@ interface IdleLease {
   activity: IdleObservation | undefined;
   observed: IdleObservation | undefined;
   expired: boolean;
+  /** Why this lease's lock ran: inactivity, or a deliberate lock from this or another tab (#286 item 3). */
+  reason?: AppLockReason;
 }
 
 /** A clock observation is one indivisible sample. Unknown/negative clocks never establish a new lease. */
@@ -119,6 +122,8 @@ export function AppShell(props: AppShellProps): ReactNode {
   const [live, setLive] = useState<string | { readonly key: MessageKey }>('');
   // Show the wipe notice until a new seller is loaded or the user dismisses it.
   const [idleWipedAfterMinutes, setIdleWipedAfterMinutes] = useState<number>();
+  const [lockWiped, setLockWiped] = useState(false);
+  const [lockReason, setLockReason] = useState<AppLockReason>('idle');
   const session = useSyncExternalStore(subscribeSession, getSessionPublic);
   const suspended = useSyncExternalStore(subscribeSession, isSessionSuspended);
   const view = suspended ? 'seller' : profile === 'lean' && !CORE_ORDER.includes(selectedView) ? 'home' : selectedView;
@@ -179,7 +184,7 @@ export function AppShell(props: AppShellProps): ReactNode {
   // Tag keys derived from one seller identity must never serve another: lock local tags whenever keys change (L1-04).
   useEffect(() => subscribeSession(() => {
     services.vault.lock();
-    if (hasSession()) setIdleWipedAfterMinutes(undefined);
+    if (hasSession()) { setIdleWipedAfterMinutes(undefined); setLockWiped(false); }
   }), [services]);
 
   // GP-PAGES-04: expire authority synchronously; custody checks decide only whether retained boxes can be disposed.
@@ -213,13 +218,16 @@ export function AppShell(props: AppShellProps): ReactNode {
       current.observed = now;
       return rolledBack || now.wall - activity.wall >= timeoutMs || now.monotonic - activity.monotonic >= timeoutMs;
     };
-    const retainedNotice = (): void => {
+    const retainedNotice = (reason: AppLockReason): void => {
       const backupState = getSessionBackup();
-      setLive({ key: backupState?.signerOnly === true ? 'app.idle.keptSigner'
-        : backupState?.verified === true ? 'app.idle.keptUnconfirmed'
-        : backupState?.backedUp === true ? 'app.idle.keptUnverified' : 'app.idle.kept' });
+      const idle = reason === 'idle';
+      setLive({ key: backupState?.signerOnly === true ? (idle ? 'app.idle.keptSigner' : 'app.lock.keptSigner')
+        : backupState?.verified === true ? (idle ? 'app.idle.keptUnconfirmed' : 'app.lock.keptUnconfirmed')
+        : backupState?.backedUp === true ? (idle ? 'app.idle.keptUnverified' : 'app.lock.keptUnverified')
+        : idle ? 'app.idle.kept' : 'app.lock.kept' });
     };
     const finishLock = (expected: IdleLease): void => {
+      const reason = expected.reason ?? 'idle';
       const revision = ++lockRevision;
       const unchanged = captureSessionVersionGuard();
       const stillCurrent = (): boolean => {
@@ -229,30 +237,34 @@ export function AppShell(props: AppShellProps): ReactNode {
       void loadedKeysRecoverable().then((recoverable) => {
         if (!stillCurrent()) return;
         // Browser storage may disappear on New Identity or when the last private window closes.
-        if (!recoverable || !sessionHasExternalCopy()) { retainedNotice(); return; }
+        if (!recoverable || !sessionHasExternalCopy()) { retainedNotice(reason); return; }
         clearSession();
-        setIdleWipedAfterMinutes(minutes);
-        setLive({ key: 'app.idle.wiped' });
+        setIdleWipedAfterMinutes(reason === 'idle' ? minutes : undefined);
+        setLockWiped(reason !== 'idle');
+        setLive({ key: reason === 'idle' ? 'app.idle.wiped' : 'app.lock.wiped' });
       }, () => {
         // An unavailable custody check must preserve the copy and the suspended authority, with no unhandled promise.
-        if (stillCurrent()) retainedNotice();
+        if (stillCurrent()) retainedNotice(reason);
       });
     };
-    const lock = (): void => {
+    // A deliberate lock (this tab's Lock now, or another tab's) takes the same path as inactivity (#286 item 3).
+    const lock = (reason: AppLockReason = 'idle'): void => {
       if (!active || current.expired) return;
       const expected = current;
       current.expired = true;
+      current.reason = reason;
       cancelTimer();
       // Revoke the generation before notifying views or awaiting IndexedDB. Pending imports/borrows fail immediately.
       suspendSession();
       services.vault.lock();
-      notifyAppLock('idle');
+      setLockReason(reason);
+      notifyAppLock(reason);
       setMatches([]);
       selectForSweep(undefined);
       setFragment(undefined);
       // A synchronous listener may have installed a new wallet. Never apply the old lock's custody answer to it.
       if (current !== expected || getSessionPublic() !== expected.session) return;
-      if (!hasSession()) { setLive({ key: 'app.idle.tagsLocked' }); return; }
+      if (!hasSession()) { setLive({ key: reason === 'idle' ? 'app.idle.tagsLocked' : 'app.lock.tagsLocked' }); return; }
       finishLock(expected);
     };
     const schedule = (delay: number): void => {
@@ -313,6 +325,7 @@ export function AppShell(props: AppShellProps): ReactNode {
       schedule(timeoutMs);
     };
     const unsubscribeExpiry = subscribeSessionExpiryCheck(check);
+    const unsubscribeRequest = onAppLockRequest(() => { lock('manual'); });
     const unsubscribeSession = subscribeSession(onSession);
     start(previous === current ? observeIdleClocks() : current.activity);
     const interval = setInterval(check, IDLE_CHECK_MS);
@@ -331,6 +344,7 @@ export function AppShell(props: AppShellProps): ReactNode {
       cancelTimer();
       clearInterval(interval);
       unsubscribeExpiry();
+      unsubscribeRequest();
       unsubscribeSession();
       window.removeEventListener('pointerdown', arm, true);
       window.removeEventListener('keydown', arm, true);
@@ -449,12 +463,13 @@ export function AppShell(props: AppShellProps): ReactNode {
           </ul>
         </nav>
         <PrivacyControls />
+        {session !== undefined && !suspended && <LockNowButton onLocked={() => { main.current?.focus(); }} />}
       </header>
       <main id="main" tabIndex={-1} ref={main}>
         <SensitiveContent>{!suspended && props.mainPrelude}</SensitiveContent>
         {!pagesOriginAllowsPayments() && <Notice kind="warn">{t('app.pagesOriginMismatch')}</Notice>}
         {!online && <Notice kind="warn">{t('app.offline')}</Notice>}
-        {suspended && <Notice kind="warn" title={t('app.idle.suspended.title')}>{t('app.idle.suspended.body')}</Notice>}
+        {suspended && <Notice kind="warn" title={t(lockReason === 'idle' ? 'app.idle.suspended.title' : 'app.lock.suspended.title')}>{t('app.idle.suspended.body')}</Notice>}
         {session !== undefined && backup?.backedUp === true && backup.verified === false && (
           <Notice kind="warn" title={t('app.backup.unverified.title')}>
             {t('app.backup.unverified.body')}
@@ -472,6 +487,12 @@ export function AppShell(props: AppShellProps): ReactNode {
           <Notice kind="info">
             {t('app.idle.wipedNotice', { minutes: idleWipedAfterMinutes })}{' '}
             <button type="button" className="btn" onClick={() => { setIdleWipedAfterMinutes(undefined); }}>{t('app.idle.dismiss')}</button>
+          </Notice>
+        )}
+        {session === undefined && lockWiped && (
+          <Notice kind="info">
+            {t('app.lock.wipedNotice')}{' '}
+            <button type="button" className="btn" onClick={() => { setLockWiped(false); }}>{t('app.idle.dismiss')}</button>
           </Notice>
         )}
         <CopiedBackupNotice />
@@ -505,3 +526,4 @@ export function AppShell(props: AppShellProps): ReactNode {
 }
 
 // i18n-use: app.idle.tagsLocked app.idle.kept app.idle.wiped settings.changedElsewhere
+// i18n-use: app.lock.tagsLocked app.lock.kept app.lock.keptSigner app.lock.keptUnconfirmed app.lock.keptUnverified app.lock.wiped app.lock.suspended.title
