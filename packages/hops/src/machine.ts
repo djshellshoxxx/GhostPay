@@ -13,9 +13,12 @@ function setLeg(plan: HopPlan, i: number, patch: Partial<HopLeg>): HopPlan {
 function backToDue(plan: HopPlan, i: number): HopPlan {
   const legs = plan.legs.map((x, idx): HopLeg => {
     if (idx !== i) return x;
-    const { nonce: _n, deadlineS: _d, txHash: _t, ...rest } = x;
-    void _n; void _d; void _t;
-    return { ...rest, state: 'due' };
+    const { nonce: _n, deadlineS: _d, txHash: _t, orderAmount: _a, orderFee: f, destBalanceBefore: _b, ...rest } = x;
+    void _n; void _d; void _t; void _a; void _b;
+    // The order just dropped may still land (DEVIATIONS 14): keep the highest fee ever signed for this leg.
+    const m = rest.maxOrderFee;
+    const maxOrderFee = f === undefined ? m : m === undefined || f > m ? f : m;
+    return maxOrderFee === undefined ? { ...rest, state: 'due' } : { ...rest, state: 'due', maxOrderFee };
   });
   return { ...plan, legs };
 }
@@ -54,8 +57,10 @@ export function reduce(plan: HopPlan, ev: HopEvent): HopPlan {
     case 'beginSigning': {
       expect(l, 'due');
       if (ev.leg > 0 && legAt(plan, ev.leg - 1).state !== 'confirmed') illegal();
-      if (ev.nonce < 0n || ev.deadlineS <= 0n) illegal();
-      return setLeg(plan, ev.leg, { state: 'signing', nonce: ev.nonce, deadlineS: ev.deadlineS });
+      if (ev.nonce < 0n || ev.deadlineS <= 0n || ev.fee < 0n || ev.amount <= ev.fee || ev.destBalance < 0n) illegal();
+      return setLeg(plan, ev.leg, {
+        state: 'signing', nonce: ev.nonce, deadlineS: ev.deadlineS, orderAmount: ev.amount, orderFee: ev.fee, destBalanceBefore: ev.destBalance,
+      });
     }
     case 'submitted':
       expect(l, 'signing');

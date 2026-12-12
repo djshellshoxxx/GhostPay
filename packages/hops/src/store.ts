@@ -104,7 +104,7 @@ export function createSealedPlanStore(blobs: BlobStore, sealer: Sealer): PlanSto
 /** Whitelisted leg keys (anything else is a presign smell). */
 const LEG_KEYS: ReadonlySet<string> = new Set<keyof HopLeg>([
   'index', 'from', 'to', 'fromIndex', 'toIndex', 'delayMs', 'dueAtMs', 'relayerId',
-  'expectedAmountIn', 'expectedFee', 'state', 'nonce', 'deadlineS', 'txHash',
+  'expectedAmountIn', 'expectedFee', 'state', 'nonce', 'deadlineS', 'txHash', 'orderAmount', 'orderFee', 'maxOrderFee', 'destBalanceBefore',
 ]);
 
 /**
@@ -116,7 +116,15 @@ const LEG_KEYS: ReadonlySet<string> = new Set<keyof HopLeg>([
 export function assertNoPresign(plan: HopPlan): void {
   for (const l of plan.legs) {
     for (const k of Object.keys(l)) if (!LEG_KEYS.has(k)) throw new HopError('PRESIGN_FORBIDDEN', 'unexpected leg field');
-    if ((l.state === 'planned' || l.state === 'waiting' || l.state === 'due') && (l.nonce !== undefined || l.txHash !== undefined)) {
+    if (
+      (l.state === 'planned' || l.state === 'waiting' || l.state === 'due') &&
+      (l.nonce !== undefined || l.txHash !== undefined || l.orderAmount !== undefined || l.orderFee !== undefined ||
+        l.destBalanceBefore !== undefined)
+    ) {
+      throw new HopError('PRESIGN_FORBIDDEN', 'signing state on an unsigned leg');
+    }
+    // `maxOrderFee` only exists once an order was dropped, so never on a leg that was not yet due.
+    if ((l.state === 'planned' || l.state === 'waiting') && l.maxOrderFee !== undefined) {
       throw new HopError('PRESIGN_FORBIDDEN', 'signing state on an unsigned leg');
     }
   }

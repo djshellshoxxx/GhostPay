@@ -15,6 +15,18 @@ import {
 
 const BPS = 10_000n;
 
+/**
+ * Total fee in whole bps of the source amount, rounded down: the rule `maxTotalFeeBps` is checked with at plan
+ * time ({@link planHops}) and again at due time (`runHopLeg`).
+ *
+ * @param fees Sum of fees.
+ * @param source Amount entering leg 1.
+ * @returns `floor(fees * 10_000 / source)`.
+ */
+export function totalFeeBps(fees: bigint, source: bigint): bigint {
+  return (fees * BPS) / source;
+}
+
 /** Default `hops` for a handoff mode (HOP-POOL-1): 0 with a pool exit, else 2. */
 export function defaultHops(handoff: 'none' | 'pool-exit'): 0 | 2 {
   return handoff === 'pool-exit' ? 0 : 2;
@@ -123,7 +135,7 @@ export async function planHops(
     fromIndex = dest.index ?? -1;
   }
   if (k > 0) {
-    const total = ((input.sourceBalance - amount) * BPS) / input.sourceBalance;
+    const total = totalFeeBps(input.sourceBalance - amount, input.sourceBalance);
     if (total > BigInt(input.maxTotalFeeBps)) throw new HopError('FEE_CAP', 'total modelled fee above limit');
   }
   const plan: HopPlan = {
@@ -141,6 +153,7 @@ export async function planHops(
     relayerSelection: input.relayerSelection,
     relayerCount: new Set(input.relayers.map((r) => r.id)).size,
     externalDestination: k > 0 && input.finalDestination.kind === 'external',
+    maxTotalFeeBps: input.maxTotalFeeBps,
   };
   validatePlan(plan);
   return plan;

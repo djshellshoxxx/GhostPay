@@ -153,7 +153,9 @@ test('hosting-kit qualification runs for app-only changes and ties the package t
 });
 
 
-test('native workspace shard receives the executable pinned compiler and fails before tests when it is missing', { skip: noJq }, () => {
+// Every workspace with anvil-backed tests in the ts-test rest shards: forge build first, then REQUIRE_ANVIL=1, ANVIL_BIN and
+// SOLC_BIN, so a missing anvil or artifact fails the run instead of skipping the suite.
+for (const workspace of ['packages/chain-adapters', 'packages/policy-scheme', 'packages/hops']) test(`native workspace shard receives the executable pinned compiler and fails before tests when it is missing (${workspace})`, { skip: noJq }, () => {
   const directory = mkdtempSync(join(tmpdir(), 'gp-native-workflow-'));
   try {
     const bin = join(directory, 'bin');
@@ -163,6 +165,8 @@ test('native workspace shard receives the executable pinned compiler and fails b
     writeFileSync(join(bin, 'forge'), `#!/usr/bin/env bash
 set -euo pipefail
 [ "$*" = build ]
+[ "$(basename "$PWD")" = contracts ]
+echo build >> "$TEST_SOLC_ROOT/forge-calls"
 [ "\${STUB_COMPILER:-}" = missing ] && exit 0
 mkdir -p "$TEST_SOLC_ROOT/.svm/0.8.28"
 printf '#!/bin/sh\nexit 0\n' > "$TEST_SOLC_ROOT/.svm/0.8.28/solc-0.8.28"
@@ -171,10 +175,10 @@ chmod +x "$TEST_SOLC_ROOT/.svm/0.8.28/solc-0.8.28"
     writeFileSync(join(bin, 'npm'), `#!/usr/bin/env bash
 set -euo pipefail
 if [ "$1" = query ]; then
-  printf '[{"location":"packages/aaa"},{"location":"packages/chain-adapters"}]\n'
+  printf '[{"location":"packages/aaa"},{"location":"%s"}]\n' "$STUB_WORKSPACE"
   exit 0
 fi
-[ "$*" = 'test -w packages/chain-adapters --if-present' ]
+[ "$*" = "test -w $STUB_WORKSPACE --if-present" ]
 [ "\${REQUIRE_ANVIL:-}" = 1 ]
 [ -x "\${ANVIL_BIN:-}" ]
 [ -x "\${SOLC_BIN:-}" ]
@@ -184,10 +188,11 @@ printf 'native tests invoked\n' >> "$TEST_SOLC_ROOT/calls"
     const script = join(directory, 'unit-tests.sh');
     // Redirect the compiler cache path into the disposable fixture without changing the process home directory.
     writeFileSync(script, stepScript(read('.github/workflows/ci.yml'), 'Unit tests', 'name').replaceAll('$HOME/.svm', '$TEST_SOLC_ROOT/.svm'));
-    const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, GROUP: 'rest-1', TEST_SOLC_ROOT: directory };
+    const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, GROUP: 'rest-1', TEST_SOLC_ROOT: directory, STUB_WORKSPACE: workspace };
     const result = spawnSync('bash', [script], { cwd: directory, env, encoding: 'utf8' });
     assert.equal(result.status, 0, result.stderr || result.stdout);
     assert.equal(readFileSync(join(directory, 'calls'), 'utf8'), 'native tests invoked\n');
+    assert.equal(readFileSync(join(directory, 'forge-calls'), 'utf8'), 'build\n', 'forge build in packages/contracts before the tests');
     rmSync(join(directory, '.svm'), { recursive: true });
     rmSync(join(directory, 'calls'));
     const missing = spawnSync('bash', [script], { cwd: directory, env: { ...env, STUB_COMPILER: 'missing' }, encoding: 'utf8' });

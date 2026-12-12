@@ -173,7 +173,7 @@ jobs:
               needs_contract_artifacts=false
               for ((i = 0; i < ${#args[@]}; i += 2)); do
                 workspace="${args[$((i + 1))]}"
-                if [[ "$workspace" == "packages/chain-adapters" || "$workspace" == "packages/policy-scheme" ]]; then
+                if [[ "$workspace" == "packages/chain-adapters" || "$workspace" == "packages/policy-scheme" || "$workspace" == "packages/hops" ]]; then
                   needs_contract_artifacts=true
                   anvil_args+=(-w "$workspace")
                 else

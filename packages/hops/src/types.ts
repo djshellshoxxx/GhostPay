@@ -118,6 +118,20 @@ export interface HopLeg {
   readonly nonce?: bigint;
   /** Unix seconds deadline of the order being signed or submitted (not a signature). */
   readonly deadlineS?: bigint;
+  /** Amount of the order being signed or submitted (on-chain balance read at signing). Absent on plans stored before it existed. */
+  readonly orderAmount?: bigint;
+  /** Fee of the order being signed or submitted (the relayer quote accepted at due time). Absent on plans stored before it existed. */
+  readonly orderFee?: bigint;
+  /**
+   * Highest `orderFee` of the orders dropped by `revertToDue`/`retry` for this leg (any of them may still land). Kept across
+   * those transitions and counted by the due-time fee ceiling. Absent when no order was dropped, and on plans stored before it existed.
+   */
+  readonly maxOrderFee?: bigint;
+  /**
+   * Token balance of `to` read just before the order being signed (a public chain read). Spec 4.4 recovery confirms the leg from
+   * balances only when `to` grew from it by at least `orderAmount` minus the highest fee signed. Absent on plans stored before it existed.
+   */
+  readonly destBalanceBefore?: bigint;
   readonly txHash?: Hex;
 }
 
@@ -137,12 +151,26 @@ export interface HopPlan {
   readonly relayerSelection: 'rotate' | 'same' | 'direct';
   readonly relayerCount: number;
   readonly externalDestination: boolean;
+  /**
+   * Total fee ceiling the user accepted at plan time (`HopPlanInput.maxTotalFeeBps`), enforced again at due time.
+   * Absent on plans stored before it existed: the executor then uses the modelled total of the plan, which never exceeds the accepted cap.
+   */
+  readonly maxTotalFeeBps?: number;
 }
 
 /** State machine events. */
 export type HopEvent =
   | { readonly type: 'tick'; readonly nowMs: number }
-  | { readonly type: 'beginSigning'; readonly leg: number; readonly nonce: bigint; readonly deadlineS: bigint }
+  | {
+    readonly type: 'beginSigning';
+    readonly leg: number;
+    readonly nonce: bigint;
+    readonly deadlineS: bigint;
+    readonly amount: bigint;
+    readonly fee: bigint;
+    /** Destination token balance read before the source balance (see `HopLeg.destBalanceBefore`). */
+    readonly destBalance: bigint;
+  }
   | { readonly type: 'submitted'; readonly leg: number; readonly txHash: Hex }
   | { readonly type: 'confirmed'; readonly leg: number; readonly nowMs: number }
   | { readonly type: 'revertToDue'; readonly leg: number }
