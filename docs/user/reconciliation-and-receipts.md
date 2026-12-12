@@ -51,6 +51,14 @@ Issue a receipt from an eligible scan result, review the fields, then explicitly
 stores the signed receipt; it never contributes to invoice matching or chain verification. A signature establishes that
 the corresponding private key signed the fields, not the person's identity or independent proof of payment.
 
+Binding a receipt to a signed invoice checks the payment announcement's settled block timestamp against the invoice
+time window (with a local clock-skew allowance before the quote timestamp, and strictly before `expiresAt`). Payments
+settled on time remain bindable even after wall-clock expiry, while late-settled payments or scans without a verified
+block timestamp are refused. Before signing a receipt, GhostPay also checks active encrypted reconciliation vault links
+on this device and refuses to bind or sign a payment already linked to another non-invalidated invoice; if the local
+vault cannot be opened or read, a notice discloses that the vault uniqueness check could not run (the receipt archive
+itself is not checked as a uniqueness conflict at signing time, and this check only sees links stored locally).
+
 The vault deduplicates receipt signatures and keeps at most 500 receipts and 500 invoice registrations per seller and
 chain. The archive offers individual deletion, deletion of all archived receipts, and a plaintext receipt export after
 confirmation. That export reveals payment details; keep it out of shared locations unless you intend to share them.

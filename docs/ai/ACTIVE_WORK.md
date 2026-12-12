@@ -6299,3 +6299,25 @@ Acceptance:
 - `apps/web/src/features/btc/BtcView.tsx` replaces float `BigInt(Math.round(Number(amount) * 1e8))` with exact strict decimal parsing (`parseUnits(amount, 8)` + `<= 2_100_000_000_000_000n`), never silently rounding sub-satoshi decimals or losing precision.
 - Regression tests fail before fixes and pass after fixes, plus `@ghostpay/btc-silent-payments` full tests/build/typecheck and `@ghostpay/web` BTC tests/typecheck/lint pass; independent security review PASS (0 Critical/High/Medium).
 
+---
+
+## FABLE WP-4 bound-receipt payment time window & vault uniqueness — 2026-12-11 UTC
+
+Worker: Antigravity (`fable-wp4` lane). Branch: `fix/fable-wp4-receipt-window-uniqueness`. Base SHA: `origin/main` `5517b129`.
+
+Owned paths:
+- `apps/web/src/lib/receipts.ts`, `apps/web/src/lib/receipts.test.ts`, `apps/web/src/lib/receipts.window.test.ts`
+- `apps/web/src/components/ReceiptPanel.tsx`, `apps/web/src/components/ReceiptPanel.invoice.test.tsx`, `apps/web/src/components/ReceiptPanel.i18n.test.tsx`, `apps/web/src/components/ReceiptPanel.uniqueness.test.tsx`, `apps/web/src/components/ReceiptPanel.archive.test.tsx`, `apps/web/src/components/ReceiptPanel.archive.regeneration.test.tsx`
+- `apps/web/src/lib/erc20Reconcile.anvil.test.ts`, `apps/web/src/lib/erc20Recovery.anvil.test.ts`
+- `apps/web/e2e/core-journey.spec.ts`, `apps/web/e2e/flows.spec.ts`, `apps/web/e2e/print-targets.spec.ts`
+- `apps/web/src/test/system-invariants/harness/fixtures.ts`, `apps/web/src/test/system-invariants/interleavings.test.ts` (`INV-C01` lines 133-176 only), `apps/web/src/test/system-invariants/lifecycle.regressions.test.ts`
+- `apps/web/locales/{en,es,ja,ar}.json`, `apps/web/src/i18n/securityKeys.ts`
+- `docs/user/reconciliation-and-receipts.md`
+- This additive claim in `docs/ai/ACTIVE_WORK.md`.
+
+Verified zero overlap with PR `#991`, PR `#992` (which explicitly excluded `receipts.ts` and `ReceiptPanel.tsx`), `#885`, `#898`, `#900`, `#908`, and `#955`, and PR `#981` (appends only at line 451+ of `interleavings.test.ts`). Keeps stopped/dormant features untouched.
+
+Acceptance:
+- `FABLE-P4`: `receiptBindingForInvoice` drops `nowSeconds` and checks verified `match.announcement.blockTimestamp` against `[quote.timestamp * 1000 - MATCH_CLOCK_SKEW_MS, expiresAt)` (`receipt.validation.paymentTimeUnavailable`, `receipt.validation.paidBeforeInvoice`, `receipt.validation.paidAfterExpiry`).
+- `FABLE-P4-B`: Under `OD-2`/`OD-4` defaults, `ReceiptPanel` checks vault links (`createCurrentReconciliationVault` + `readState()`, without reading the receipt archive) under the `signInFlight` guard (without blocking archive regeneration on `archiveWriteInFlight`), re-checking scan identity, invoice revision, `boundInvoice.guard()`, and signer equality after the await, refusing conflicting active vault links for `(sellerKeyId, chainId, transactionHash, stealthAddress)` with `receipt.error.paymentBoundElsewhere`, and disclosing check status / unreadable vault failure via notice (`OD-2`).
+- Red-green regression tests, full `@ghostpay/web` receipt/i18n tests, typecheck, lint, web build, Chromium e2e receipt specs, and independent read-only security review pass.

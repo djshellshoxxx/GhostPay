@@ -217,7 +217,7 @@ describe('GP-SYSTEM-INVARIANTS preliminary regressions (12 categories)', () => {
       metadata: { ...fixture.match.metadata!, netAmount: fixture.expectedNet - 1n },
     };
     expect(() =>
-      withSessionSecrets((s) => receiptBindingForInvoice(fixture.parsed, tamperedMatch, pub.signerPublicKey, s.keys, NOW)),
+      withSessionSecrets((s) => receiptBindingForInvoice(fixture.parsed, tamperedMatch, pub.signerPublicKey, s.keys)),
     ).toThrow();
   });
 
@@ -472,7 +472,7 @@ describe('GP-SYSTEM-INVARIANTS preliminary regressions (12 categories)', () => {
     const fixture = await createSyntheticSettlementFixture({ token: USDC_84532, tokenAmount: '100', feePolicy: 'seller_pays' });
     const pub = getSessionPublic()!;
     const binding = withSessionSecrets((s) =>
-      receiptBindingForInvoice(fixture.parsed, fixture.match, pub.signerPublicKey, s.keys, NOW),
+      receiptBindingForInvoice(fixture.parsed, fixture.match, pub.signerPublicKey, s.keys),
     );
     const signed = withSessionSecrets((s) =>
       signReceipt(
