@@ -36,8 +36,20 @@ export function fakeAnn(block: number, logIndex: number, metaLen = 1): PackableA
   };
 }
 
-import type { PirServerLink } from './client.js';
+import type { PirHttpTransport, PirServerLink } from './client.js';
 import type { PirServer } from './server.js';
+
+/** Minimal fetch-backed PirHttpTransport for local loopback server tests. */
+export const fetchTransport: PirHttpTransport = {
+  async request(req) {
+    const res = await fetch(req.url, {
+      method: req.method,
+      ...(req.body !== undefined ? { body: Buffer.from(req.body) } : {}),
+      ...(req.signal !== undefined ? { signal: req.signal } : {}),
+    });
+    return { status: res.status, body: new Uint8Array(await res.arrayBuffer()) };
+  },
+};
 
 /** In-memory link to a {@link PirServer}, recording every query it receives. */
 export function localLink(server: PirServer, origin: string, log: Uint8Array[] = []): PirServerLink & { log: Uint8Array[] } {
@@ -48,6 +60,10 @@ export function localLink(server: PirServer, origin: string, log: Uint8Array[] =
     answer: (q) => {
       log.push(new Uint8Array(q));
       return Promise.resolve(server.answer(q));
+    },
+    answerDpf: (k) => {
+      log.push(new Uint8Array(k));
+      return Promise.resolve(server.answerDpf(k));
     },
   };
 }

@@ -1,4 +1,5 @@
 # `@ghostpay/ux-notify` redaction hardening and 10k fuzzing — 2026-12-09
+# GP-P12-REANNOUNCE S1 re-announcement check (P12, dormant) — 2026-12-10
 
 Worker: `GP-ANTIGRAVITY-PARALLEL Lane B5`. Branch `fix/ux-notify-redaction-hardening-and-fuzz`; base `origin/main` `b40f2eca49318539a3c118d5a5bc797d7bd08f25` (merged `origin/main` `608fad6f8914bbc1e13f2f8c1298a6b66ddd6575`).
 Owned paths: `packages/ux-notify/**` excluding `packages/ux-notify/src/redact.test.ts` (reserved for PR `#906`), plus this additive `docs/ai/ACTIVE_WORK.md` claim.
@@ -25,6 +26,34 @@ to reconcile a same-call speed-up and a different-call cancellation after restar
 replacement references, the resulting transfer and fees, and the absence of a second payment request.
 PRs #800/#821/#908 own journal work, #885/#886 own wallet and checkout callers, and #955 owns finality.
 PR #665 supplies independent synthetic-chain evidence. Preserve all of those branches and claims.
+# Core beta acceptance stage evidence — 2026-12-10
+
+Worker: Codex. Branch `codex/beta-acceptance-stage-evidence`, base `b4e7ff157efadf82139ae7f6e8b4c522c96f2851`.
+Owned paths: `scripts/beta/acceptance.sh`, `scripts/tests/beta-acceptance-stages.test.mjs` and this entry.
+Acceptance: a browser pass requires a browser-capable mode, partial runs identify their coverage, and failed stages fail the command. Test the command with isolated stage fixtures and check the local-chain journey separately.
+# REC-P1-04 late-payment and expiry qualification on a real local chain — 2026-12-10 [MERGE_READY]
+Evidence: new tests 10/10 with `REQUIRE_ANVIL=1` (anvil 1.10.1); negative controls red; related suites 17 files / 193 tests green; web `tsc --noEmit` and eslint on the new files clean; `ci:scan-secrets` OK. Handoff: `docs/handoffs/REC_P1_04_LATE_EXPIRY_QUALIFICATION_20261210.md`.
+
+Worker: Antigravity (session `bd7f2e97`). Branch `test/rec-p1-04-late-expiry-qualification-20261210`; base `3cdb8da1f0bd8988d3c6de13e31575b199557095`.
+Scope: close the two REC-P1-04 qualification limits recorded by #928 (lane B): the seller-side late-payment and reorg
+journeys only ran against a simulated chain, and the create-form late-payment advisory had no test. Test and evidence only;
+a minimal product fix only if a new test exposes a defect (recorded here).
+Owned paths (all new): `apps/web/src/lib/erc20LatePayment.anvil.test.ts`, `apps/web/src/views/CreateInvoice.lateAdvisory.test.tsx`,
+`docs/handoffs/REC_P1_04_LATE_EXPIRY_QUALIFICATION_20261210.md`, this entry.
+Not touched: `docs/audits/fund-recovery-register-20261203.md` and `docs/ai/HANDOFF.md` (#928 edits them),
+`ReconciliationLedger.invoices.test.tsx`, `reconciliationVault.invoices.test.ts`, `reconciliation-portable.ts`, locales, stopped products.
+Acceptance: on anvil with real router/announcer/token code, a router payment cannot be mined after the invoice deadline and stays
+unpaid; a payment whose block time is at or after `expiresAt` is never an exact proposal and is linked only by an explicit
+late acceptance on verified evidence; the last payable second still proposes exact; a reorg that removes an accepted late payment
+invalidates it; the create form renders the advisory before submit. Web typecheck, lint and the new tests (with `REQUIRE_ANVIL=1`) pass.
+# GP-P12-VAULTSTORE encrypted vault AtomicRecordStore (P12 pre-mount, dormant) — 2026-12-10
+
+Worker: Claude Code, session `01Tj2Yd1isQhzSvvs9EjgW48`, branch `claude/friendly-hopper-tknzv1` (one branch, no PR yet). Base main `ff5588a695ba99ef70371540a12f297da212af27`.
+Owned paths: new `packages/selective-disclosure/src/{vaultRecordStore,idbCasBackend}.ts` and their tests, `src/testutil/memoryCasBackend.testutil.ts`, one export block in `packages/selective-disclosure/src/index.ts`, new subsection "Encrypted vault record store (pre-mount)" in `packages/selective-disclosure/docs/DESIGN.md` section 7, `fake-indexeddb` devDependency in `packages/selective-disclosure/package.json`, `package-lock.json`, `THIRD_PARTY.md` row, `.claude/skills/ghostpay-package-map/PACKAGE_MAP.md` if stale, this entry.
+Not touched: `apps/**`, `packages/ux-vault/**`, contracts, workflows, every other package, `durableRegistry.ts`/`durableReplay.ts` (read-only reuse).
+Scope: library-only `EncryptedAtomicRecordStore` (AtomicRecordStore over AES-GCM ciphertext CAS backend, HKDF-derived keys, HMAC storage keys, padded records) plus `IndexedDbCasBackend` and an expired-replay sweep. P12 stays dormant: no app import, no mount (`scripts/tests/p12-dormancy.test.mjs` must stay green). Not an audit; mount still needs the D1 owner decision.
+Acceptance: failing-first unit, fuzz, fake-indexeddb, fault-injection and integration tests; unchanged coverage thresholds, typecheck, lint, dormancy test, package-map check, secret scan.
+---
 
 # Wave 7 C09 encrypted history and invoice reconciliation — 2026-12-09 [MERGE_READY]
 
@@ -128,8 +157,76 @@ Baseline: the payer/seller evidence suite passed 24/24 on the base. The standalo
 # GP-TX-DECODE-01 transaction decoder fail-closed — 2026-12-08
 
 Worker: Antigravity. Branch `fix/gp-tx-decode-01`; base `c421830afb2082118ca07a249b7d805ab302dc95`. Owned paths: `packages/tx-review/src/decode.ts` (one try/catch), `packages/tx-review/src/decode.{uint8-range,fuzz,fail-closed}.test.ts`, `docs/handoffs/GP_TX_DECODE_01.md`; this entry. Reuses the tx-review part of PR #845 (owner untouched; its payment-uri changes are NOT taken). Acceptance: failing regression on main, `encodeFunctionData` errors return `NON_CANONICAL_CALLDATA`, >=10,000 seeded fuzz cases, stress, tx-review package checks with recorded outcomes. No contract, dependency, signing-policy or app change.
+# GP-SECRETBOX-BROWSER native browser qualification of `@ghostpay/secret-box` — 2026-12-09
+
+Worker: Antigravity (mission `GP-SECRETBOX-BROWSER`). Branch `test/gp-secretbox-browser`; base `1366f40c47fc4d61b10b6eb48916d1d34b628e5f`.
+Owned paths (all new unless stated): `packages/secret-box/browser/**`, `packages/secret-box/playwright.config.ts`, `packages/secret-box/scripts/**`, `packages/secret-box/.gitignore`, `packages/secret-box/tsconfig.json` (include list only),
+`packages/secret-box/src/**/*.browser-support.ts` and `src/*.fuzz.test.ts`/`src/*.stress.test.ts` (new files only),
+`packages/secret-box/DEVIATIONS.md` (item 6 only, only after real passes), `packages/secret-box/README.md` (test-script line only),
+`packages/secret-box/package.json` (scripts and one pinned devDependency `@playwright/test` at the version `apps/web` already pins; no version change),
+`docs/handoffs/GP-SECRETBOX-BROWSER/**`, `package-lock.json` (single workspace devDependency line), `.github/workflows/secret-box-browser.yml` (new, package-scoped, owner-approved follow-up; no existing workflow edited), `.claude/skills/ghostpay-package-map/PACKAGE_MAP.md` (regenerated by script), this entry.
+Status 2026-12-09: implementation, fuzz, stress and mutation evidence complete; PR open for review; merge pending hosted checks and coordinator authorisation.
+Overlap check: open PR #914 edits `packages/secret-box/src/{secretBox.ts,scope.ts}` and adds `src/c03.secretBox.test.ts`; those files are NOT touched here
+(PR #914 explicitly owns them and is MERGE_READY): confirmed defects in those files are reported, not repaired here. No other open PR references SecretBox or a package-local Playwright run for it.
+Out of scope: application session handling, vault, backup/recovery, core-crypto, FHE/ZK, `apps/web` Playwright config, workflows, dependency versions.
+Acceptance: DEVIATIONS item 6 closed only with passing native Chromium, Firefox and WebKit runs (unavailable engines never count as passes);
+positive controls prove the harness detects an exposed synthetic secret; seeded fuzz/stress counts recorded; mutation controls reverted, never committed;
+package suite, typecheck, lint, build, secret scan, coverage thresholds unchanged. Hosted CI does not run the browser lane (no workflow change authorised); recorded as a limit.
+# P13-TFHE-QA 2-hour sustained soak & adversarial audit hardening — 2026-12-09
+
+Worker: Antigravity execution worker (mission `P13-TFHE-QA` continuation, PR `#936`). Branch `qual/p13-tfhe-soak-2h-20261209`
+(worktree `/home/antigravity/worktrees/p13-tfhe-soak-2h-20261209`); base `608fad6f8914bbc1e13f2f8c1298a6b66ddd6575` (merged forward with `origin/main` `1366f40c`).
+Owned paths: `packages/confidential-amounts/qualification/{browser-path,tfhe-*}.{mjs,test.mjs}`, `.github/workflows/p13-tfhe-qualification.yml`,
+additive `docs/future/modules/P13-confidential-amounts/evidence/{tfhe-soak-2h,tfhe-sustained-assessment}-20261209.{json,md}`,
+2026-12-09 addendum in owned item `P13-32` of `packages/confidential-amounts/DEVIATIONS.md` (disjoint from PR `#922` `P13-53..P13-55`), `docs/future/modules/P13-confidential-amounts/P13-07-QUALIFICATION.md` (2026-12-09 soak bullet),
+`docs/handoffs/P13_TFHE_QA_20261208.md`, this entry.
+Disjoint from PR `#902` (`qual/p13-sdk-boundaries-20261208`, kept intact on `qual/p13-tfhe-qa-hardening-20261208`) and all active open PRs (`packages/confidential-amounts/src/**`, `packages/confidential-amounts/package.json`, contracts, and apps untouched).
+Acceptance: Red-Green fix for `ReferenceError: rssPeakMB is not defined` under `--max-rss-mb`; execute `245`-round (`8,037 s` / `2.23 h` active across 15 slices incl. 4 host `SIGKILL` recoveries) real TFHE soak (`76a5d913…`); resolve all adversarial audit and re-audit findings across Waves A–D with Red-Green TDD (`95/95` Node qualification tests + Vitest suite + `6/6` receipts `--require-clean` + live Chromium/Firefox/WebKit smoke + `qualify:browser-artifacts` + repo guards + final independent security re-audit); `P13_SETTLEMENT_DISABLED` unchanged.
 
 ---
+# Feature C04 active work claim — 2026-12-08 Pacific
+
+- Feature: C04 (Encrypted backups and independent recovery — disjoint core)
+- Status: `[MERGE_READY]` (`AUDIT_COMPLETE`, `QA_COMPLETE`; live testnet external-wallet recovery & professional third-party security audit remain `EXTERNAL_QUALIFICATION_BLOCKED`)
+- PR: https://github.com/djshellshoxxx/GhostPay/pull/931
+- Worker: Antigravity (Wave 6)
+- Branch: `feat/c04-encrypted-backups-independent-recovery`
+- Worktree: `/home/antigravity/djshellshoxxx/GhostPay-c04`
+- Base SHA: `e0ddf7598fdadd266a674d96f9126107174cbea1`
+- Final Engineering SHA: `c6d9f35deaf13e5b7aa44a8b65f0f305b14e508b`
+- Owned production paths:
+  - `packages/ux-vault/src/keystore-portable.ts`
+  - `packages/ux-vault/src/tag-archive-portable.ts`
+  - `apps/web/src/lib/tagArchive.ts`
+  - `packages/cli/src/backup-data.ts`
+  - `packages/cli/src/commands/backup.ts`
+  - `scripts/recovery/stealth-export-recover.mjs`
+- Owned test, QA, and handoff paths:
+  - `packages/ux-vault/src/c04.backupRecovery.test.ts`
+  - `packages/cli/src/c04.backupRecovery.test.ts`
+  - `apps/web/src/lib/c04.backupRecovery.test.ts`
+  - `apps/web/src/lib/c04.backupRecovery.fuzz.nocov.test.ts`
+  - `apps/web/e2e/c04-backup-recovery.spec.ts`
+  - `docs/ai/ACTIVE_WORK.md`
+  - `docs/handoffs/C04_BACKUP_INDEPENDENT_RECOVERY_20261208.md`
+  - `docs/handoffs/c04-evidence/summary.json`
+- Explicitly untouched boundaries:
+  - `packages/ux-vault/src/{backup,envelope,stealth-export-portable,vault}.ts` (`#914`/`#919`/`#886`)
+  - `apps/web/src/lib/{paymentKeyExport,stealthExport}.ts` (`#919`/`#886`)
+  - `scripts/recovery/stealth-export-recover.test.mjs` (`#919`)
+  - `apps/web/src/components/{SecretBackup,StealthExportArchive,StealthExportRecovery}.tsx` (`#906`)
+  - `apps/web/locales/*.json`, `apps/web/src/i18n/securityKeys.ts`
+  - Respects `docs/ai/STOP_WORK_20261125.md` (`F01/F02/F04/F08/F09/F11/F12/F13/F14/P07` excluded; `P13/P14` dormant) and `automation/ghostpay-integration-lock` (gen 81; PR stays unmerged)
+- Documentation verification note: Context7 MCP unavailable in VM; library APIs verified against lockfile-pinned `node_modules` and workspace sources.
+- Verification summary (`c6d9f35d`): `@ghostpay/ux-vault` V8 (`6/6`, `183/183`, `94.77%`/`91.53%`/`100%`/`99.31%`), `@ghostpay/cli` V8 (`3/3`, `31/31`, `98.08%`/`96.06%`/`96.66%`/`99.53%`), `@ghostpay/web` V8 (`7/7`, `122/122`, `tagArchive.ts` `100%`/`97.14%`/`100%`/`100%`), standalone `node --test` (`47` tests: `46` pass, `0` fail, `1` skip), `110k` `nocov` fuzz (`6/6`, seeds `2026120860`–`65`), root `typecheck` + ESLint + `node --check`, `full` (`1109` modules / `21` files) & `lean` (`870` modules / `19` files) builds, `ci:scan-secrets`, `ci:check-tx-origin` (`40` `.sol`), Chrome Playwright `full` (`7p/1s`) & `lean` (`4p/2s`). Independent AI audit (`5c53a8da`: `0 Crit, 0 High, 3 Med, 5 Low`) fully resolved in `e3195fcd` (note: AI audit is not equivalent to an independent professional security audit).
+- Acceptance criteria:
+  - Non-string / non-Uint8Array input fail-closed guards and identical spending/viewing public-key check before KDF work in `keystore-portable.ts`
+  - Non-Uint8Array / invalid-contents guards and pre-KDF abort/passphrase refusal in `tag-archive-portable.ts`
+  - Key-slice zeroization isolation, 32-byte viewing key validation, and pre-KDF mode/abort guards in `tagArchive.ts`
+  - Bounded pre-decode byte-length caps, unsupported future keystore classification (`BACKUP_UNSUPPORTED_VERSION`), and non-Uint8Array refusal in `packages/cli/src/backup-data.ts`
+  - Pairwise spending/viewing/signing key independence in `backup create`/`generate`, resolved in-place `--in` === `--out` refusal in `backup rekey` (`OVERWRITE_REFUSED`), pre-write validation, and output `sha256` digests in `packages/cli/src/commands/backup.ts`
+  - Hardened `deriveFromAnnouncement` key bounds, bounded strict-JSON inline `--scan-announcement`, and 4096-byte piped/TTY passphrase cap with chunk wiping in `scripts/recovery/stealth-export-recover.mjs`
+  - Affected unit/coverage suites across `@ghostpay/ux-vault`, `@ghostpay/cli`, `@ghostpay/web`, standalone Node recovery scripts, `110,000`-case `nocov` fuzz campaign, Chrome Playwright `full`/`lean` E2E verification, and independent read-only AI audit + repair loop
 
 # P13-TFHE-QA qualification infrastructure, evidence reconciliation, and QA hardening — 2026-12-08
 
@@ -206,6 +303,85 @@ Out of scope / untouched: `packages/external-pools-railgun/**` (owned by `#875`)
 Acceptance: deep security & defect audit across `@ghostpay/external-pools`; strict TDD failing regressions before minimal clean fixes; deterministic seeded 10,000-case fuzz suite (`packages/external-pools/src/external-pools.fuzz.test.ts`); `@ghostpay/external-pools` build/test/typecheck/lint and coverage thresholds passing; non-Anvil tests of `@ghostpay/external-pools-railgun` and `@ghostpay/external-pools-privacypools` green; `bash scripts/scan-secrets.sh` clean.
 
 ---
+# Feature C13 active work claim — 2026-12-08 Pacific
+
+- Feature: C13 (Masking, retention, print-target lifecycle, download-name neutralization, and address-reuse controls — disjoint core)
+- Status: `[MERGE_READY]`
+- Worker: Antigravity (Wave 5)
+- Branch: `feat/c13-masking-retention-print-reuse`
+- PR: `#924` (`https://github.com/djshellshoxxx/GhostPay/pull/924`)
+- Worktree: `/home/antigravity/djshellshoxxx/GhostPay-c13`
+- Base SHA: `b40f2eca49318539a3c118d5a5bc797d7bd08f25`
+- Engineering HEAD: `8a208b1f98c2e619ae1608bcaf5985f79bb0868d`
+- Owned production paths:
+  - `apps/web/src/lib/destinationReuse.ts`
+  - `apps/web/src/lib/metadataRetention.ts`
+  - `apps/web/src/lib/useInvoicePreviewRetention.ts`
+  - `apps/web/src/lib/usePrintTarget.ts`
+  - `apps/web/src/lib/downloadNames.ts`
+- Owned test, QA, and handoff paths:
+  - `apps/web/src/lib/c13.privacyControls.test.tsx`
+  - `apps/web/src/lib/c13.privacyControls.fuzz.nocov.test.tsx`
+  - `apps/web/e2e/c13-privacy-controls.spec.ts`
+  - `docs/ai/ACTIVE_WORK.md`
+  - `docs/handoffs/C13_MASKING_RETENTION_PRINT_REUSE_20261208.md`
+  - `docs/handoffs/c13-evidence/summary.json`
+- Explicitly untouched boundaries:
+  - `apps/web/src/lib/clipboardPrivacy.ts` (preserve accepted `#874`/`#893` clipboard safeguards)
+  - `apps/web/src/lib/privacyMode.tsx` (`#904`)
+  - `apps/web/src/components/{DestinationReuseNotice,MetadataRetentionControls,PrivacyControls,PrintableBill}.tsx` (`#906`)
+  - `apps/web/src/lib/sanitize.ts` (`#894`), `apps/web/e2e/print-targets.spec.ts` (`#841`), `packages/address-safety/*` (`#909`), `packages/ux-privacy/*` (`#906`), locales, and `securityKeys.ts`
+  - Respects `docs/ai/STOP_WORK_20261125.md` (`F01/F02/F04/F08/F09/F11/F12/F13/F14/P07` excluded; `P13/P14` dormant) and `automation/ghostpay-integration-lock` (gen 81 / `#907`; PR stays unmerged)
+- Documentation verification note: Context7 MCP unavailable in VM; library APIs verified against lockfile-pinned `node_modules` and workspace sources.
+- Acceptance criteria:
+  - Strict JSON parsing (`parseStrictJson`), UTF-8 size caps, duplicate/extra entry hygiene, array guards, and storage write read-back verification in `destinationReuse.ts` (`return notice ?? 'unavailable'` preserved on quota/readback errors)
+  - Prototype-safe `isRetentionScope`, UTF-8 size caps, callable listener guard, `changed()` re-entry depth cap, and no-op `changed()` suppression on failed non-disposed `clear()` in `metadataRetention.ts`
+  - Valid `scope` and callable `clear` guards, post-cleanup `active` flag, and listener method guards in `useInvoicePreviewRetention.ts`
+  - Type-checked `onFinished`, headless `window.print` guard, `pagehide` and `subscribeAppLock` auto-revocation, error-isolated cleanup, and safe print-error recovery (`finish(true)`) in `usePrintTarget.ts`
+  - Bounded `requested.slice(-8)` extension matching in `downloadNames.ts`
+  - Affected 13-file Vitest unit/component suite + V8 coverage, `110,000`-case `nocov` fuzz campaign, Chrome Playwright `full` and `lean` E2E verification, `typecheck`/`lint`/`build:full`/`build:lean`/security scans, and independent read-only AI audit + repair loop
+
+# [MERGE_READY] C12 — Sweep, withdrawal and interrupted-funds rescue — 2026-12-08
+
+Worker: Antigravity autonomous completion. Branch `feat/c12-sweep-safety-journal-fees`; base `b40f2eca49318539a3c118d5a5bc797d7bd08f25` (`origin/main`); engineering HEAD `46038f5b01a8ea4b0f21c39c9b7592141c475b5a`; PR `#920`.
+Owned paths:
+- `apps/web/src/lib/sweepAttemptJournal.ts`
+- `apps/web/src/lib/opStackFee.ts`
+- `apps/web/src/lib/destinationWalletScope.ts`
+- `apps/web/src/lib/c12.sweepSafety.test.ts`
+- `apps/web/src/lib/c12.sweepSafety.fuzz.nocov.test.ts`
+- `apps/web/e2e/c12-sweep-safety.spec.ts`
+- `docs/handoffs/C12_SWEEP_SAFETY_20261208.md`, `docs/handoffs/c12-evidence/summary.json`, and this entry.
+Explicitly untouched (active worker & stop-work boundaries): `apps/web/src/lib/{sweep,pay,txGuard,relayerClient,wallet}.ts`, `apps/web/src/views/Sweep.tsx`, `apps/web/src/state.tsx`, `apps/web/e2e/{sweep.spec.ts,sweep-network.ts}`, `apps/web/locales/*.json`, `apps/web/src/i18n/securityKeys.ts`, `packages/chain-adapters/*`, `packages/tx-review/*`, `packages/address-safety/*`, `packages/contracts/*`, stopped/archived features (`F01/F02/F04/F08/F09/F11/F12/F13/F14/P07`), integration lock (`automation/ghostpay-integration-lock` gen 81).
+Context7 limitation: Context7 MCP is unavailable in this VM; `vitest@5.0.5`, `fast-check@4.10.2`, `@playwright/test@1.64.1`, `viem@2.57.13`, and Web Storage / EIP-1193 APIs verified against lockfile-pinned `node_modules` and workspace sources.
+Status (`2026-12-08`, engineering HEAD `46038f5b`, pre-docs): `IMPLEMENTATION_COMPLETE` (disjoint C12 core; caller hardening in `state.tsx`/`sweep.ts`/`Sweep.tsx` deferred for post-`#906`/`#886`/`#842`), `AUDIT_COMPLETE` (internal AI `59798e9993086fe7a0cb1c10333ece28`: 0 Crit/High, 2 Med, 4 Low repaired & re-verified; NOT equivalent to professional audit), `QA_COMPLETE` (Chrome desktop `full` 6/6, `lean` 4/4), `MERGE_READY`; `INTEGRATED=false`; `FULLY_QUALIFIED=false` (`EXTERNAL_QUALIFICATION_BLOCKED`: Firefox/WebKit/Tor/physical mobile/real OP Stack oracle/professional audit/deferred caller hardening/integration lock). Verified on `46038f5b`: `@ghostpay/web` 14/14 (456/456, V8 `96.12/95.84/100/98.84%`), 110,000-case `nocov` fuzz (6/6, seeds `2026120840`–`45`, `37.05s`), `typecheck`/`lint`/`full` (1109 modules, 21 files)/`lean` (870 modules, 19 files)/`ci:scan-secrets`/`ci:check-tx-origin` (40 Solidity files), without merging to `main`. See [C12_SWEEP_SAFETY_20261208.md](file:///home/antigravity/djshellshoxxx/GhostPay-c12/docs/handoffs/C12_SWEEP_SAFETY_20261208.md).
+# [MERGE_READY] C07 — Durable payment attempts and duplicate prevention — 2026-12-08
+
+Status (`7e8eba8c` + docs): Red `#800` baseline (`51` fails) -> `23/23` suites (`510/510`), scoped V8 `94.11/91.18/97.95/99.12%`, `120,100` `nocov` fuzz cases (`2026120820`–`25`), Chrome `full`/`lean` `4/4`, AI audit repaired (`3debf2c5`, not professional audit), `typecheck`/`lint`/`build`/`ci:scan-secrets`/`ci:check-tx-origin` passed. External blockers & `#886` caller hook deferral recorded in `docs/handoffs/C07_DURABLE_PAYMENT_ATTEMPTS_20261208.md`.
+
+Worker: Antigravity autonomous completion. Branch `feat/c07-durable-payment-attempts`; base `b40f2eca49318539a3c118d5a5bc797d7bd08f25` (`origin/main`).
+Owned paths:
+- `apps/web/src/lib/duplicateAttemptJournal.ts` (recovering `#800` completion-capacity budgeting, exact-ID 129-union recovery, `txDigest` retention, `inspectAttemptJournalMirror`, throwing-`localStorage` unload guard; plus `#821` QA-I1 `diagnoseAttemptJournal` read-only snapshot check)
+- `apps/web/src/lib/attemptJournalStorage.ts` (recovering `#821` `openExistingJournal` / `readJournalSnapshot` with `OPEN_TIMEOUT_MS` late-success leak fix)
+- `apps/web/src/lib/attemptStatus.ts` (audit & fix only if defect confirmed)
+- `apps/web/src/lib/duplicateAttemptJournal.policy.test.ts` (recovered from `#800`)
+- `apps/web/src/lib/walletJournal.adversarial.test.ts` (recovered `#800` additions)
+- `apps/web/src/lib/duplicateAttemptJournal.c07.test.ts`
+- `apps/web/src/lib/c07.attemptJournal.fuzz.nocov.test.ts`
+- `apps/web/e2e/c07-durable-attempts.spec.ts`
+- `docs/handoffs/C07_DURABLE_PAYMENT_ATTEMPTS_20261208.md`, `docs/handoffs/c07-evidence/summary.json`, and this entry.
+Explicitly untouched (active worker boundaries): `apps/web/src/lib/{wallet,payExec,txGuard,reconciliationPresence,reconciliationVault}.ts`, `apps/web/src/components/WalletAttempts.tsx`, `apps/web/src/views/{Pay,Scan}.tsx`, `apps/web/locales/*.json`, `apps/web/src/i18n/securityKeys.ts`, stopped/archived features (`F01/F02/F04/F08/F09/F11/F12/F13/F14/P07`).
+Context7 limitation: Context7 MCP is unavailable in this VM; IndexedDB/Web Locks/Vitest/fast-check/Playwright APIs verified against lockfile-pinned `node_modules` and workspace sources.
+Acceptance: red-to-green reproduction of `#800` journal recovery & capacity bounds, `wallet.finalAccount.test.ts` & `WalletPrivacy.lifecycle.test.tsx` kept green (no `wallet.ts` modification), read-only `readJournalSnapshot`/`diagnoseAttemptJournal` without DB creation or storage mutation, 120k seeded fuzz suite (`nocov`), Chrome E2E QA (full & lean), independent read-only audit, unchanged coverage thresholds (`90/85/90/90`), typecheck, lint, full/lean builds, secret scan; do not merge to `main` (integration lock respected).
+# Targeted accessibility state E2E fixes (PR #871) — 2026-12-09
+
+Worker: GP-ANTIGRAVITY-PARALLEL Lane D. Branch `test/a11y-targeted-states-20261207` (PR `#871`);
+base SHA `b40f2eca49318539a3c118d5a5bc797d7bd08f25`. Owned paths: `apps/web/e2e/accessibility-targeted-states.spec.ts`
+and this additive claim. Acceptance: all three accessibility targeted-state tests pass reliably in both `full` and `lean`
+builds without weakening any accessibility assertion; no production `apps/web/src/**` edits unless a confirmed a11y bug
+is found; web typecheck, lint, and builds pass and results are recorded honestly.
+
+---
 
 # Isolated review branch for privacy acceptance tests — 2026-12-05 Pacific
 
@@ -218,6 +394,20 @@ Worker: ChatGPT root. Review branch `test/privacy-acceptance-p12-20261205`; exac
 User requested separately runnable F18, P13, shielded-pool, combined FHE/ZK, and P12 completion tests. Worker: ChatGPT root, with ci_integration_audit owning P12 tests and other existing reviewers reviewing independent lanes. Existing branch `future/p12-selective-disclosure-isolated`, source `9cf9b3d2eecb54f983c22a8d7dd533f03d9daaa3`. Owned paths: packages/selective-disclosure/src/**/*.security-acceptance.test.ts; new standalone qualification tests and handoff; this additive claim. Preserve other owners and the integration lease. No new remote branch, main merge, production activation, live provider testing or real funds. Tests must distinguish bounded cryptographic/security evidence from application completion. Missing production wiring, ceremony, audit, artifact or recovery evidence remains BLOCKED or UNVERIFIED; no skipped required test is a pass. Existing source, dependency and activation changes need separate reproduced-defect scope. Run targeted and complete affected package checks plus independent review.
 
 ---
+# C05 — Signed invoices, exact amounts and ordinary fees — 2026-12-08 [MERGE_READY]
+
+Worker: Antigravity autonomous completion. Branch `feat/c05-signed-invoices-fees` (PR `#897`);
+base `71c839a071dd6d10291ed3cbeb7c11f7413599c1` (`origin/main`), merged `79389d42ad60d58017e002f5ce031f0ebdddaf4c`, engineering HEAD `ad58c35eedd61c9574bbd81c4820277a280093f8`. Owned paths:
+- `packages/chain-adapters/src/fees.ts`, `packages/chain-adapters/src/fees.test.ts`, new `packages/chain-adapters/src/fee-callers.regression.test.ts` (recovered from #796 `ce2b3418`);
+- `packages/payment-uri/src/invoice-link.ts`, `packages/payment-uri/DEVIATIONS.md`, new `packages/payment-uri/src/invoice-link.fragment-case.test.ts` (recovered from #845 invoice-link half only; `packages/tx-review/src/decode.ts` untouched, owned by #891);
+- `packages/invoice-schema/src/{schema,sign}.ts`, new `packages/invoice-schema/src/c05.validation.test.ts` (`requestFile.ts` untouched, owned by #887);
+- `packages/ux-fees/src/{amount,preview}.ts`, new `packages/ux-fees/src/preview.c05.test.ts`;
+- `apps/web/src/views/CreateInvoice.tsx` (stale signed-invoice invalidation on edit only, `G03-D1`), new `apps/web/src/views/CreateInvoice.stale.test.tsx` (`invoiceCreate.ts`, `useInvoiceDraft.ts`, `pay.ts`, `Pay.tsx`, `locales/*.json` untouched, owned by #886/#885/#894);
+- CLI `run()`/`receipt`/`reconcile` `ChainAdapterError` boundary fixes: `packages/cli/src/{payment-context,run,commands/receipt,commands/reconcile}.ts` and `reconcile-command.test.ts`;
+- new caller boundary tests recovered from #796: `apps/web/src/lib/{pay,receipts}.feeBoundary.test.ts`, `packages/ux-vault/src/reconciliation-fees.test.ts`, `packages/cli/src/receipt-fee-boundary.test.ts`, `packages/amount-blur/src/split.feeBoundary.test.ts`;
+- qualification/QA/handoff artifacts: `apps/web/src/lib/c05.signedInvoicesFees.fuzz.nocov.test.ts`, `apps/web/e2e/c05-signed-invoices.spec.ts`, `docs/handoffs/C05_SIGNED_INVOICES_FEES_20261208.md`, `docs/handoffs/c05-evidence/summary.json`, and this entry.
+Context7 limitation: Context7 MCP is unavailable in this VM; dependency APIs (`viem@2.57.13`, `vitest@5.0.5`, `@playwright/test@1.64.1`, `fast-check@4.10.2`, `@noble/curves@2.4.0`, `@noble/hashes@2.4.0`) verified against lockfile-pinned `node_modules` and workspace sources.
+Status: `IMPLEMENTATION_COMPLETE=true`, `AUDIT_COMPLETE=true` (internal AI audit; external professional audit blocked), `QA_COMPLETE=true` (Chrome desktop + 375x667 mobile, full & lean), `MERGE_READY=true`, `INTEGRATED=false`, `FULLY_QUALIFIED=false` (`EXTERNAL_QUALIFICATION_BLOCKED`: local `anvil` absent [22 skipped in `chain-adapters`], Firefox/WebKit/Tor Browser/physical mobile hardware unavailable, professional audit unavailable, integration lock held by `codex-ghostpay-f483cf413900`). Do not self-merge.
 
 # P13 FHE + ZK security fixes ported onto main — 2026-12-09
 
@@ -325,6 +515,12 @@ integrity/authenticity/reproducibility/security qualification clearly separated;
 suite pass with sanitized evidence; dual clean-directory `repro-check.sh --head` byte-identical; all `release-*.test.mjs`
 and workflow/hardening/secret/pinned-action gates pass; no production payment code or existing gate weakened; draft PR
 only until authorized coordinator/owner integration.
+# C06 — Complete, Qualify and Merge Wallet Authorization — 2026-12-08
+
+Worker: Antigravity (`feat/c06-wallet-authorization`). Base: `c421830afb2082118ca07a249b7d805ab302dc95` (`origin/main`).
+Sources reconciled (payment/authorization scope only): PR #847 (`e4f17a1fe1742928b1cf52e00b95a7953ecf89b6`, Bugs #4/#5 only; Bug #3 `wss:` RPC excluded), W-K follow-up `fix/settings-import-https-only-20261203` (`47948e37b5a60185bf9ab49f8d89a005de3502e1`, payment commits `4421aadf86` and `8856c8a51b` + DEVIATIONS #26), #847 comment 3 (`qualify/revoke-partial-allowance-wk-20261204` partial-allowance recovery), #847 comment 4 (`OFFLINE-JOURNAL-UNKNOWN-20261204`), and PR #856 (`375cca9132baae4d023b66606eec53d01db2f936`, canonical ERC-2612 nonce validation). Existing donor branches/PRs and #380/integration lease generation 81 (`2878d92f2278defdabfed3c5f6515305f7cfe322`) remain untouched pending M12 coordination.
+Owned paths: `apps/web/src/lib/{approvalGeneration,errors,pay,payExec,txGuard,transactionOutcome}.{ts,test.ts}`, `apps/web/src/lib/{pay.permitNonce.test.ts,c06.fuzz.nocov.test.ts,c06.stress.nocov.test.ts}`, `apps/web/src/views/{Pay.tsx,Pay.test.tsx,Pay.allowance.test.tsx,Pay.revokeReapprove.test.ts,Pay.sendExpiryRecovery.test.ts,Pay.c06Acceptance.test.tsx,Pay.stress.nocov.test.tsx}`, `apps/web/src/i18n/securityKeys.ts`, `apps/web/locales/{en,es,ja,ar}.json`, `apps/web/e2e/c06-wallet-authorization.spec.ts`, `apps/web/DEVIATIONS.md`, `docs/handoffs/C06_WALLET_AUTHORIZATION_20261208.md`, and this entry.
+Acceptance: M01–M11 passed (100k fuzz, 1k+25 stress, Chrome 158 full/lean E2E, security & bug audits, hosted CI green on `d54a14f7`), reconciled with `origin/main` (`71c839a0`); M12 merge in progress. Preserves non-custodial, client-side, testnet-only, Tor/HTTPS, fail-closed, and 2026-11-25 stop-work boundaries.
 
 ---
 
@@ -6222,6 +6418,15 @@ Ownership check (2026-12-09T06:00Z): 208 open PRs and their file lists read. #90
 Owned paths: new `packages/amount-blur/src/*.{differential.anvil,fuzz,stress,regression,partial}.test.ts`, new `packages/amount-blur/src/*.testutil.ts`, narrowly repaired `packages/amount-blur/src/{split,group,fees,grid,schedule}.ts` (only for a confirmed defect with a failing regression first), `packages/amount-blur/{README,DEVIATIONS}.md`, `docs/handoffs/GP-AMTSHAPE-FINAL/**`, this claim.
 Not touched: `packages/chain-adapters/**`, `packages/contracts/**` (compiled artifacts read only), `split.feeBoundary.test.ts`, CI workflows, apps, C05/C06/C07/FHE/ZK/Hops/recovery paths, stopped products. Fee policy unchanged. Package stays dormant, default-off, testnet-only.
 Acceptance: differential anvil harness against the compiled `GhostPayRouter` and an independent oracle (closes DEVIATIONS 9 and README Unverified bullet 3); seeded fuzz and stress campaigns with recorded counts; failing regression before every repair; independent review; package typecheck/lint/build/test with unchanged coverage thresholds; ledger in `docs/handoffs/GP-AMTSHAPE-FINAL/`. Merge only through the integration coordinator.
+
+## Future Privacy Feature 1: Real RFC 9180 HPKE + RFC 9458 OHTTP + `./ohttp` browser subpath — 2026-12-10
+
+- Worker: `antigravity-future-privacy-20261210`
+- Branch: `feat/future-ohttp-real-hpke`
+- Base SHA: `3cdb8da1` (`origin/main`)
+- Owned paths: `packages/net-transport/src/{bhttp.ts,hpke.ts,ohttp-browser.ts,index.ts,hpke.test.ts,hpke.fuzz.test.ts,hpke.stress.test.ts,ohttp.e2e.test.ts}`, `packages/net-transport/{package.json,README.md}`, and this claim in `docs/ai/ACTIVE_WORK.md`.
+- Explicitly untouched: `packages/net-transport/src/{browser.ts,browser.test.ts}`, `apps/web/**`, `package-lock.json`, stopped/deferred products.
+- Acceptance criteria: WebCrypto X25519 + HKDF-SHA256 + AES-128/256-GCM RFC 9180 Base HPKE (`createWebCryptoOhttpHpke`), RFC 9458 Appendix A + RFC 9180 A.1.1/A.1.2 exact test vectors, RFC 7748 low-order point rejection, opt-in RFC 9292 §3.6 truncated empty section support preserving strict defaults, zero-`node:` browser `./ohttp` subpath, >= 10k fuzz + stress + E2E loopback tests, >= 95/90/95/95 V8 coverage, lint/typecheck/build/secret-scan clean.
 ## GP-SYSTEM-INVARIANTS-A — System invariants preparation, deterministic harness, qualification and Fable handoff (2026-12-09 UTC)
 
 Worker: Antigravity (`GP-SYSTEM-INVARIANTS-A`). Branch: `test/gp-system-invariants-a`. Worktree: `/home/antigravity/worktrees/gp-system-invariants`. Base: `origin/main` `b40f2eca49318539a3c118d5a5bc797d7bd08f25`.
@@ -6298,4 +6503,125 @@ Acceptance:
 - `packages/btc-silent-payments/src/spend.ts` rejects Pay-to-Anchor (`p2a`, e.g. `tb1pfees9rn5nz` / `bc1pfeessrawgf`) and non-spendable destination types via `SPENDABLE_DEST_TYPES` allowlist (`wpkh`, `wsh`, `tr`, `pkh`, `sh`) in `previewSweep`, `buildSpendTransaction`, `buildSpendTransactionWithSigner`, UI `checkDestination`, and raw PSBT output verification inside `SoftwareSilentPaymentSigner.signSpend`.
 - `apps/web/src/features/btc/BtcView.tsx` replaces float `BigInt(Math.round(Number(amount) * 1e8))` with exact strict decimal parsing (`parseUnits(amount, 8)` + `<= 2_100_000_000_000_000n`), never silently rounding sub-satoshi decimals or losing precision.
 - Regression tests fail before fixes and pass after fixes, plus `@ghostpay/btc-silent-payments` full tests/build/typecheck and `@ghostpay/web` BTC tests/typecheck/lint pass; independent security review PASS (0 Critical/High/Medium).
+## Release verification security hardening — 2026-12-10 UTC
 
+Worker: Antigravity (`release-sec` lane). Branch: `fix/release-verify-security-hardening`. Base SHA: `origin/main` `3fca20d7db963753aaff8d9001b7731c336c81cb`.
+
+Owned paths:
+- `scripts/release/verify-release-core.mjs`
+- `scripts/release/verify-release.mjs`
+- `scripts/verify-tag.sh`
+- `.github/actions/release-verify/selftest.sh`
+- `scripts/tests/release-integrity-security.test.mjs`
+- `scripts/tests/release-integrity-offline.test.mjs` (update tag-only expectation cleanly if authenticity verdict contract separates tag vs artifact signatures)
+- `docs/operators/release-and-verify.md` (align tag-only vs `--require-authenticity` wording if needed)
+- This additive claim in `docs/ai/ACTIVE_WORK.md`.
+
+Zero open PR overlap verified against all open PRs. Do not touch stopped/dormant features (`F01`/`F02`/`F04`/`F08`/`F09`/`F11`/`F12`/`F13`/`F14`/`P07`, `F05`/`F10`, `P12`/`P13`/`P14`).
+
+Acceptance:
+- Signed git tag without detached artifact signature (`--signature`/`--manifest-signature`) reports tag verification separately and never sets `authenticity = 'verified'` or satisfies `--require-authenticity`.
+- `scripts/verify-tag.sh` does not silently fall back to `.github/release-signers/pgp-keys.asc` (or default `allowed_signers`) when explicit `--allowed-signers` (or `--pgp-keys`) is supplied without the other.
+- `validateSbom` recursively verifies all SBOM dependency components (`sbom.components`, nested `c.components`, `metadata.component.components`) regardless of `type` against lockfile integrity, requires well-formed even-length hex SHA-512 digests matching all reported `sha-512` entries, and refuses missing/mismatched hashes.
+- `verifySignedPolicy` enforces optional monotonic `generatedAt` floor (`--policy-min-generated-at`), optional `--require-policy-expiry`, and preserves `status: 'failed'` ahead of stale `latestVersion` warnings; CLI rejects dangling `--tag`/`--ancestor-of` without `--verify-tag` and `--policy-sig`/`--policy-min-generated-at`/`--require-policy-expiry` without `--policy`; `sanitizeDiagnosticText` strips ANSI/OSC escapes, Unicode Bidi controls, newlines, and control bytes; `ssh-keygen -Y` avoids large stdin EPIPE via scoped temp payload file fd; `.github/actions/release-verify/selftest.sh` passes end-to-end.
+- Verified after final review fixes: `bash .github/actions/release-verify/selftest.sh` EXIT 0, `node --test scripts/tests/release-*.test.mjs` `148/148` PASS (`0` fail, `0` skip), `bash scripts/scan-secrets.sh` PASS, `node scripts/agent/package-map.mjs --check` PASS, independent security re-review PASS (`0` Critical/High/Medium).
+
+## P13-CONTRACTS-R1-DIFF — Hardhat R-1 replay & CleartextLedger differential qualification (2026-12-10 UTC)
+
+Worker: Antigravity. Branch: `feat/p13-contracts-r1-differential` (PR `#982`). Initial base SHA: `origin/main` `b4e7ff157efadf82139ae7f6e8b4c522c96f2851`; merged `origin/main` `3fca20d7` (`ef71a3e7`).
+
+Owned paths:
+- `packages/confidential-contracts/test/r1-replay.test.ts` (new)
+- `packages/confidential-contracts/test/differential.test.ts` (new + `customErrorName` raw revert decoding fix)
+- `packages/confidential-contracts/DEVIATIONS.md` (additive execution/Anvil status note if needed)
+- `packages/confidential-amounts/DEVIATIONS.md` (surgical `P13-49(1)` status update only)
+- `docs/handoffs/P13_CONTRACTS_R1_DIFF_20261210.md` (new)
+- This additive claim in `docs/ai/ACTIVE_WORK.md`.
+
+Zero open PR overlap verified (`gh pr list --state open` shows 0 files touching `confidential-contracts` or `confidential-amounts/DEVIATIONS.md`). Testnet-only FHE qualification; no mainnet activation, no Solidity contract edits, no `package.json`/`package-lock.json`/`PACKAGE_MAP.md` edits, no merge to `main`.
+
+Acceptance:
+- `R-1` tests prove `finalizeUnwrap` rejects empty/malformed `decryptionProof` without consuming valid pending requests, rejects post-consumption empty-proof and replay attacks, and `payConfidential` rejects empty `inputProof` and cross-call/cross-sender handle replay on `solc 0.8.28` + `@fhevm/hardhat-plugin`.
+- Seeded differential corpus executes identical wrap/operator/payConfidential/flushFees/unwrap/finalizeUnwrap sequences across Hardhat fhEVM and `@ghostpay/confidential-amounts` `CleartextLedger`, verifying exact decrypted balances, fee accrual, conservation, ACL parity, and error boundaries.
+- Final commit verification: `npm run test:quick -w @ghostpay/confidential-contracts` (42 passing, 9 `anvil`-pending in `chainGuard.test.ts`), `npm run typecheck -w @ghostpay/confidential-contracts`, `node scripts/agent/package-map.mjs --check`, `bash scripts/scan-secrets.sh`, and `npm run ci:check-tx-origin` PASS.
+## Pages preview request-log privacy, 2026-12-10
+
+- Worker: Codex. Branch `fix/pages-preview-private-request-logs-20261210`, base `b4e7ff157efadf82139ae7f6e8b4c522c96f2851`.
+- Owned paths: `scripts/pages/serve-pages.mjs` and `scripts/pages/serve-pages.test.mjs`, plus this additive claim. The 233 open PRs inspected have no changed-file overlap on these two paths.
+- Acceptance: when local preview request logging is enabled, expose only the HTTP method and response status. Check success, redirect, missing-file and method-refusal responses with synthetic request data. Keep response behavior and the default disabled log setting.
+## F07 local private payout review — 2026-12-10
+
+Supplementary Codex coordinator, branch `work/f07-local-payout-review-20261210`, main `b4e7ff157efadf82139ae7f6e8b4c522c96f2851`. Historical `future/f07-ghostpayouts` owns its specification. This independent assignment owns only new files in `apps/web/src/features/future/ghostpayouts/` and this branch-local entry. F07 is distinct from stopped P07 sync and F04 merchant analytics.
+
+The review model worker owns the local preview and immutable commitment plus focused tests. The presentation worker owns the standalone, unmounted review component and rendering tests. The coordinator owns composition, final qualification and handoff. Use the existing billing CSV preview/confirmation primitives through a narrow injected port, keeping shared manifests, billing code and provider ownership intact. Verify source rows, explicit duplicate policy, reviewed destinations and identity disclosure, bounded atomic amounts, asset, fee-quote and policy bindings, limits and invalidation. The component only reviews data. Signing, submission, durable execution, fee policy and routing remain owned or gated.
+
+F07 review milestone in PR #977. The standalone LocalPayoutReview component wraps the existing billing port. It displays every merged source row, labels CSV identity unverified, binds the original data and permit-independent review terms to an immutable digest, and rechecks that digest before acknowledging a local review. The app does not import the component. No wallet, transaction, storage or routing capability was added.
+
+Local qualification: 14/14 focused feature tests (including the 2,000-row campaign), 23/23 existing billing and CSV regressions, scoped strict TypeScript and type-aware ESLint. Independent Firefox 157 and WebKit 27.2 tests passed six scenarios each at 320 CSS pixels, with only synthetic input and intercepted local resources. Both enforced duplicate rejection, displayed redacted row-specific errors and exact merged amounts, and invalidated an edited review. Static full and lean builds succeeded; served application assets match the baseline. The file inventories differ only in the lean build-report JSON, which contains checkout-relative module metadata. Future execution still requires P05 crash and cross-tab recovery, P06 signing and FEE01 approval, and separate end-to-end verification.
+## P10 private-submission local inspection — 2026-12-10
+
+Supplementary Codex coordinator. Base main `b4e7ff157efadf82139ae7f6e8b4c522c96f2851`; branch `work/p10-private-submission-preflight-20261210`. The historical P10 author retains the specification and its original branch. This assignment owns only the new `apps/web/src/features/future/p10-private-submission/` directory and this branch-local entry.
+
+- Policy worker owns `expiry.ts` and `expiry.test.ts`. Verify bounded canonical inputs, exact time/block boundaries, chain/genesis identity, fresh observations, rollback, and operation deadline (P10-A11).
+- Outcome worker owns `outcome.ts` and `outcome.test.ts`. Classify compatible JSON-RPC responses to a single explicit submission, bounded response bytes, exact request ID and locally expected transaction hash. Preserve uncertainty after dispatch/refusal, timeout or cancellation (bounded parts of P10-A04–A06). No specific service endorsement or live transport.
+- Coordinator owns the offline inspection entry, integration tests, and independent review. Full P10 still needs an approved provider and wallet path, the existing P02 consent owner and durable journal owners, and service-level qualification. No network clients, wallet calls, new dependencies, product activation, or transactions in this slice. Recheck branch and PR ownership before integration.
+
+P10 inspection milestone. The branch-local public entry is `inspection.ts`. It compares immutable signed bytes, the recovered signer, the transaction chain, the reviewed service and limits. Supported offline envelopes are replay-protected legacy, EIP-2930 and EIP-1559. A protocol-neutral JSON-RPC acknowledgement can establish only that the response echoed the expected hash. The module has no application import, dispatch method, storage, RPC client or fallback route.
+
+Verified locally with Node 24.22.3 and Vitest 5.0.5: 23/23 focused tests, including 10,000 deterministic expiry cases and 512 seeded response cases. An independent offline review found and helped correct wrong-chain/unsigned-envelope acceptance and missing cancellation state. The corrected inspector also enforces EIP-2 low-s and rechecks observations after signer recovery. Integration, end-to-end qualification and release remain held for the P02 consent, wallet and durable journal owners, an approved provider and independent candidate review. Reference: PR #976.
+## GP-PAGES-AUTO-DEPLOY — 2026-12-10
+
+Worker: Dot. Branch `dot/gp-pages-auto-deploy`; exact base
+`7886e1d22ab5ba51174d010c1f02989c06dbafd5`. Owned files:
+`.github/workflows/pages.yml`, `scripts/pages/publish-guard{,.test}.mjs`,
+`docs/pages/README.md`, the proposed scheduling line in ADR-0029, this ledger entry and the Pages timer implementation plan.
+Do not change app, contracts, dependency locks, release decision, Pages settings,
+or any data/feature flags. Acceptance: guarded 12-hour demo-only trigger, exact
+main push CI, immutable archive verification, current SHA recheck before publish,
+and the existing post-deployment smoke. ADR-0029 is still proposed; no public
+deployment is authorized by this change. Test and hand off the gates without
+claiming a live release.
+## Future Privacy Feature 3: P08 Local Payment Linkability Analysis Engine (`@ghostpay/hygiene`) — 2026-12-10
+
+- Worker: `antigravity-future-privacy-20261210`
+- Branch: `feat/future-p08-linkability-analysis`
+- Base SHA: `7886e1d2` (`origin/main`)
+- Owned paths: `packages/hygiene/src/{linkability.ts,linkability.test.ts,linkability.fuzz.test.ts,linkability.stress.test.ts,index.ts}`, `packages/hygiene/{DEVIATIONS.md,README.md}`, and this claim in `docs/ai/ACTIVE_WORK.md`.
+- Explicitly untouched: `apps/web/**`, `package-lock.json`, `packages/hygiene/src/future/**` (never created), all other workspaces, stopped/deferred products.
+- Acceptance criteria: Implement `LinkabilityProvider` (`P08-A01`..`P08-A10`) per `future/p08-linkability-analysis` SPEC & `COMMON.md`: EIP-55 EVM normalization + chain namespace distinction, intentional repeat disclosure vs reuse, consolidation + common funder correlation, missing-history unknown coverage, public intermediary / fee-recipient / shielded-exit residual explanations, canonical SHA-256 ack invalidation, imported/reorged provenance caps, closed finite explanation/mitigation catalogs with zero network calls or secret/alias egress, O(L + H) indexed bounds (`1,000` legs, `10,000` history, `100` findings, `4 MiB`), chunked `AbortSignal` / deadline / `sessionFence` / `profileId` cancellation isolation, >= 15k fuzz + 1k x 10k stress (< 250ms), >= 95/90/95/95 V8 coverage.
+## Future Privacy Feature 2: Two-server BGI-16 DPF-PIR (`dpf-pir-v1`) & `./browser` — 2026-12-10
+
+- Worker: `antigravity-future-privacy-20261210`
+- Branch: `feat/future-dpf-pir-v1`
+- Base SHA: `7886e1d2` (`origin/main`)
+- Owned paths: `packages/pir-two-server/src/{dpf.ts,dpf.test.ts,dpf.fuzz.test.ts,dpf.stress.test.ts,server.ts,http.ts,client.ts,browser.ts,index.ts}`, `packages/pir-two-server/{package.json,README.md}`, `packages/scan-source/src/{pir2.ts,pir2.dpf.test.ts}`, and this claim in `docs/ai/ACTIVE_WORK.md`.
+- Explicitly untouched: `packages/pir-two-server/src/honesty.ts`, `packages/scan-source/src/{claims,index}.ts`, `apps/web/**`, `package-lock.json`, stopped/deferred products.
+- Acceptance criteria: Two-server BGI-16 DPF (`dpfDepth`, `dpfKeyBytes` 379B for 2^20 pages vs 131,072B XOR), streaming O(depth) `dpfAnswer` & `PirServer.answerDpf`, `POST /v1/pir-dpf` HTTP route, fail-closed `PirProtocol = 'dpf-pir-v1'` in `PirClient` & `createPir2Source` (zero silent downgrade), zero-`node:` `@ghostpay/pir-two-server/browser` subpath, >= 15k fuzz + stress + E2E tests, >= 95/90/95/95 V8 coverage, lint/typecheck/build/secret-scan clean.
+## Independent Audit PRs Batch Claims (Fix 1–2, 4A, 5, 6B, 7, 8A–8E-2) — 2026-12-08
+
+Worker: Antigravity independent-audit. Base: `ed1f19d1`.
+PR branches covered (disjoint unowned files only):
+- PR #875 (`fix/audit-railgun-entropy-artifacts`): `packages/external-pools-railgun/src/{derive,adapter,index,fakes.testutil,anvil.integration.test,audit-regressions.test}.ts`.
+- PR #876 (`fix/audit-btc-payjoin-sighash-queue`): `packages/btc-payjoin/src/{uri,sender/checks,receiver/checks,receiver/contribute,transport/v1-http,audit-regressions.test}.ts`.
+- PR #878 (`fix/audit-payer-sponsor-budget-breaker-http`): `packages/payer-sponsor/src/sponsor/{http,service,workerB.test,audit-regressions.test}.ts`.
+- PR #880 (`fix/audit-net-transport-tls-quorum-probe`): `packages/net-transport/src/{request,settings,profiles,audit-regressions.test}.ts`.
+- PR #883 (`fix/audit-pir-two-server-url-http`): `packages/pir-two-server/src/{client,http,audit-regressions.test}.ts`.
+- PR #894 (`fix/audit-web-unowned-hardening`): `apps/web/public/ghostpay-embed-v2.js`, `apps/web/scripts/embed-sri.{mjs,d.mts}`, `apps/web/src/lib/{useInvoiceDraft,sanitize,walletDisclosure,qrClassify}.ts`, `apps/web/src/features/policy/{withdrawalState,guard}.ts`, `apps/web/src/{embedSri.audit.test.ts,lib/useInvoiceDraft.audit.test.tsx,lib/webAuditRegressions.test.ts,features/policy/policyAuditRegressions.test.ts}`.
+- `fix/audit-address-safety-invoice-schema` (8A): `packages/address-safety/src/{address,meta,text,audit-regressions.test}.ts`, `packages/invoice-schema/src/{merchantProfile,merchantProfile.audit.test}.ts`.
+- `fix/audit-chain-adapters-permit-verify` (8B): `packages/chain-adapters/src/{permit,verify,registry,verify.test,audit-regressions.test}.ts`.
+- `fix/audit-ux-vault-portable-hardening` (8C): `packages/ux-vault/src/{keystore-portable,tag-archive-portable,portable.audit-regressions.test}.ts`.
+- `fix/audit-plugin-sdk-tron-hardening` (8D-1): `packages/plugin-api/src/{registry,audit-regressions.test}.ts`, `packages/sdk/src/{merchant,merchant.audit-regressions.test}.ts`, `packages/tron-adapter/src/{scan,audit-regressions.test}.ts`.
+- `fix/audit-pools-hops-blur-hygiene` (8D-2): `packages/external-pools/src/{vault,vault.audit-regressions.test}.ts`, `packages/external-pools-privacypools/src/{relayer,adapter,audit-regressions.test}.ts`, `packages/hops/src/{execute,plan,store,audit-regressions.test}.ts`, `packages/amount-blur/src/{split,split.audit-regressions.test}.ts`, `packages/hygiene/src/{verify,buffer,audit-regressions.test}.ts`.
+- `fix/audit-relayer-ops-monitor` (8E-1): `apps/relayer/src/{metrics,abuse,clientip,metricsServer,audit-regressions.test}.ts`, `packages/ops-monitor/src/{w2,w6,audit-regressions.test}.ts`.
+- `fix/audit-cli-billing-i18n-scan-hardening` (8E-2): `packages/i18n/src/ux/{catalog,catalog.audit-regressions.test}.ts`, `packages/cli/src/commands/{export,export.audit-regressions.test}.ts`, `packages/merchant-billing/src/{csv,csv.audit-regressions.test}.ts`, `packages/btc-silent-payments/src/scan/{blindbit,blindbit.audit-regressions.test}.ts`, `packages/chain-evm-extra/src/{cli-lib,cli-lib.audit-regressions.test}.ts`.
+Acceptance: per-PR local verification, independent `pro`/`flash` review, secret scan clean, and full hosted CI green on each PR before merge. Held PRs (`#877`, `#879`, `#881`) remain draft with own claims for coordinator integration.
+
+## apps/web unowned hardening (AUD-P2-09..11, AUD-P3-07..09) — 2026-12-08
+
+Worker: Antigravity independent-audit. Branch: `fix/audit-web-unowned-hardening`.
+Base: `c421830afb2082118ca07a249b7d805ab302dc95`.
+Owned paths: `apps/web/public/ghostpay-embed-v2.js`, `apps/web/scripts/embed-sri.{mjs,d.mts}`,
+`apps/web/src/lib/{useInvoiceDraft,sanitize,walletDisclosure,qrClassify}.ts`,
+`apps/web/src/features/policy/{withdrawalState,guard}.ts`, new isolated test files
+`apps/web/src/{embedSri.audit.test.ts,lib/useInvoiceDraft.audit.test.tsx,lib/webAuditRegressions.test.ts,features/policy/policyAuditRegressions.test.ts}`, and this claim.
+Acceptance: `useInvoiceDraft` guards stale async `resume()` and resets on slot change; `sanitizeDisplayText` handles controls (`\r`), default-ignorables, surrogates, and NFC; `ghostpay-embed-v2.js` guards detached DOM and external overlay removal cleanly; `prepareWalletSignature` rejects duplicate/prototype keys and depth `>=32`; `classifyQrText` rejects `U+00AD`/`U+061C`/`U+180E`/tag block; `withdrawalState`/`guard` compare hex quantities numerically and sort account events; `emitEmbedSri` emits optional `v2` SRI artifact.

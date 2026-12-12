@@ -111,6 +111,9 @@ export function pirTransport(servers: Record<string, PirServer>, log: { url: str
       log.push({ url: r.url, bodyLen: r.body?.length ?? 0 });
       if (!s) return Promise.resolve({ status: 404, body: new Uint8Array(1) });
       if (r.method === 'GET') return Promise.resolve({ status: 200, body: new TextEncoder().encode(JSON.stringify(s.manifest)) });
+      if (u.pathname === '/v1/pir-dpf') {
+        return Promise.resolve({ status: 200, body: s.answerDpf(r.body ?? new Uint8Array(0)) });
+      }
       return Promise.resolve({ status: 200, body: s.answer(r.body ?? new Uint8Array(0)) });
     },
   };

@@ -122,7 +122,8 @@ export function createPagesServer({ siteDir, base = '/GhostPay/', log = () => un
     const send = (status, headers, body) => {
       res.writeHead(status, { ...headers, 'content-length': String(body.length) });
       res.end(method === 'HEAD' ? undefined : body);
-      log(`${method} ${target} -> ${String(status)}`);
+      // Even local QA logs may be shared. Paths and query strings can contain payment details.
+      log(`${method} -> ${String(status)}`);
     };
     if (method !== 'GET' && method !== 'HEAD') {
       send(405, { allow: 'GET, HEAD', 'content-type': 'text/plain; charset=utf-8' }, Buffer.from('Method Not Allowed\n'));

@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import { resolveSafeChild, writeJsonAtomic } from './tfhe-checkpoint.mjs';
 import { assertSanitizedReceipt, sanitizeDiagnostic } from './tfhe-diagnostics.mjs';
 import { PINNED_WASM, QualificationError, captureProvenance, compareProvenance } from './tfhe-provenance.mjs';
+import { classifyU64Value, deriveTestId, deriveU64 } from './tfhe-prng.mjs';
 import { assertTfheReceiptV2 } from './tfhe-result.mjs';
 import { buildEmptyReceiptV2, sealReceipt } from './tfhe-schema.mjs';
 import { verifyReceiptFile } from './tfhe-verify.mjs';
@@ -36,6 +37,7 @@ function makeCleanSealedReceipt() {
     crsSha256: 'a'.repeat(64),
     sizes: { publicKey: 100, crs: 200, provenList: 50 },
   };
+  const roundVal = deriveU64(r.parameters.seed, 0);
   r.node = {
     status: 'passed',
     verifiedAndDecrypted: true,
@@ -47,9 +49,9 @@ function makeCleanSealedReceipt() {
     rounds: [
       {
         roundIndex: 0,
-        testId: 'node-round-0000000000000000',
+        testId: deriveTestId('node-round', r.parameters.seed, 0),
         status: 'passed',
-        valueBitsClass: 'boundary-1',
+        valueBitsClass: classifyU64Value(roundVal),
         encryptProveMs: 10,
         verifyExpandDecryptMs: 20,
         provenListBytes: 50,
@@ -136,11 +138,12 @@ test('security: blocks non-loopback or blocked browser egress and unverified bro
   assert.throws(() => assertTfheReceiptV2(sealReceipt(badBrowserWasm), { allowDirty: true }), /WASM/i);
 });
 
-test('security: detects receipt tampering, stale commit, dependency substitution, and oversized files', (t) => {
+test('security: detects receipt tampering, stale commit, dirty tree, dependency substitution, and oversized files', (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'p13-sec-tamper-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
 
   const base = makeCleanSealedReceipt();
+  const cleanProv = { ...base.provenance, gitDirty: false };
   const path = join(dir, 'tfhe-local.json');
   writeJsonAtomic(dir, 'tfhe-local.json', base);
 
@@ -151,17 +154,23 @@ test('security: detects receipt tampering, stale commit, dependency substitution
   writeFileSync(path, JSON.stringify(tampered));
   assert.throws(() => verifyReceiptFile(path, { allowDirty: true }), /RECEIPT_INTEGRITY_MISMATCH|integrity/i);
 
+  // Dirty provenance rejected by default without allowDirty
+  assert.throws(
+    () => compareProvenance({ ...cleanProv, gitDirty: true }, cleanProv),
+    (e) => e instanceof QualificationError && e.code === 'DIRTY_WORKING_TREE',
+  );
+
   // Stale commit mismatch -> rejected
   assert.throws(
-    () => compareProvenance({ ...base.provenance, gitCommit: '1'.repeat(40) }, base.provenance),
+    () => compareProvenance({ ...cleanProv, gitCommit: '1'.repeat(40) }, cleanProv),
     (e) => e instanceof QualificationError && e.code === 'COMMIT_MISMATCH',
   );
 
   // Dependency substitution -> rejected
-  const swappedDep = structuredClone(base.provenance);
+  const swappedDep = structuredClone(cleanProv);
   swappedDep.dependencies['@zama-fhe/sdk'].integrity = 'sha512-substituted';
   assert.throws(
-    () => compareProvenance(swappedDep, base.provenance),
+    () => compareProvenance(swappedDep, cleanProv),
     (e) => e instanceof QualificationError && e.code === 'DEPENDENCY_MISMATCH',
   );
 

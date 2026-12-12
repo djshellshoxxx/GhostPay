@@ -1,4 +1,4 @@
-import { ChainAdapterError, FEE_SCHEDULE, tokensForChain, type Address, type DeploymentManifest, type Hex, type RpcClient } from '@ghostpay/chain-adapters';
+import { ChainAdapterError, FEE_SCHEDULE, tokensForChain, type Address, type DeploymentManifest, type Hex, type PermitTypedData, type RpcClient } from '@ghostpay/chain-adapters';
 import {
   ReviewRefusedError,
   TxReviewError,
@@ -152,6 +152,35 @@ export function guardApprove(
     reviewPolicy(manifest, chainId),
     now,
     { paymentGross: expected.amount },
+  );
+}
+
+/**
+ * Reviews EIP-2612 permit typed data before signing: spender must be the manifest router, token allowlisted,
+ * shape canonical (exact keys), and domain/owner/amount/nonce/deadline match the reviewed checkout.
+ */
+export function guardPermit(
+  td: PermitTypedData,
+  expected: {
+    readonly chainId: number;
+    readonly token: Address;
+    readonly owner: Address;
+    readonly spender: Address;
+    readonly value: bigint;
+    readonly nonce: bigint;
+    readonly deadline: bigint;
+  },
+  manifest: DeploymentManifest,
+  now: number,
+): void {
+  if (expected.spender.toLowerCase() !== manifest.router.toLowerCase()) {
+    throw new UserFacingError({ key: 'error.txGuard.reviewRefused', values: { reasons: 'SPENDER_NOT_ROUTER' } });
+  }
+  guardTypedData(
+    td,
+    { kind: 'permit_sig', ...expected },
+    reviewPolicy(manifest, expected.chainId),
+    now,
   );
 }
 

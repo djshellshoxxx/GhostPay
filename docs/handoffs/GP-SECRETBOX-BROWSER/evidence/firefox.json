@@ -1,0 +1,134 @@
+{
+  "engine": "firefox",
+  "version": "157.0",
+  "userAgent": "Mozilla/5.0 (X11; Linux x86_64; rv:157.0) Gecko/20100101 Firefox/157.0",
+  "complete": true,
+  "scenarios": [
+    {
+      "scenario": "positive-controls",
+      "checks": 23,
+      "failed": []
+    },
+    {
+      "scenario": "structured-clone",
+      "checks": 9,
+      "failed": []
+    },
+    {
+      "scenario": "message-channel",
+      "checks": 11,
+      "failed": []
+    },
+    {
+      "scenario": "worker",
+      "checks": 30,
+      "failed": []
+    },
+    {
+      "scenario": "indexeddb",
+      "checks": 11,
+      "failed": []
+    },
+    {
+      "scenario": "serialization-surfaces",
+      "checks": 69,
+      "failed": []
+    },
+    {
+      "scenario": "explicit-access",
+      "checks": 43,
+      "failed": []
+    },
+    {
+      "scenario": "scope-cleanup",
+      "checks": 22,
+      "failed": []
+    },
+    {
+      "scenario": "async-rejection",
+      "checks": 19,
+      "failed": []
+    },
+    {
+      "scenario": "disposal",
+      "checks": 26,
+      "failed": []
+    },
+    {
+      "scenario": "payload-guard",
+      "checks": 17,
+      "failed": []
+    },
+    {
+      "scenario": "random",
+      "checks": 11,
+      "failed": []
+    },
+    {
+      "scenario": "realm-edges",
+      "checks": 23,
+      "failed": []
+    },
+    {
+      "scenario": "known-defect-probe",
+      "checks": 2,
+      "failed": [],
+      "info": {
+        "withScopeRejectionUnhandledEvents": 1,
+        "defectPresent": true
+      }
+    },
+    {
+      "scenario": "console-output",
+      "checks": 8,
+      "failed": []
+    },
+    {
+      "scenario": "stress",
+      "checks": 7,
+      "failed": []
+    }
+  ],
+  "stress": {
+    "checks": [
+      {
+        "name": "control: page unhandledrejection listener fires for a deliberate rejection",
+        "ok": true
+      },
+      {
+        "name": "stress cycles completed",
+        "ok": true
+      },
+      {
+        "name": "stress channel completed",
+        "ok": true
+      },
+      {
+        "name": "stress worker completed",
+        "ok": true
+      },
+      {
+        "name": "stress idb completed",
+        "ok": true
+      },
+      {
+        "name": "stress rejections completed",
+        "ok": true
+      },
+      {
+        "name": "stress failures",
+        "ok": true
+      }
+    ],
+    "counts": {
+      "cycles": 2000,
+      "channel": 500,
+      "worker": 200,
+      "idb": 100,
+      "rejections": 300,
+      "failures": 0
+    },
+    "seed": 20261209,
+    "ms": 1245
+  }
+}

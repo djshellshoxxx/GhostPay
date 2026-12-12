@@ -8,3 +8,4 @@
 6. `grid125` never exceeds 2.5x, so the 3x cap is unreachable for it; the check is kept and tested via `assertWithinCap`.
 7. Not built: Option B contract; UI; IndexedDB/keystore persistence; `fetchTransferLogs` in chain-adapters (a local topic0-only helper path is used through `rpc.request`); jitter.
 8. Tests import `@noble/curves` (hoisted, via core-crypto) in `fixtures.testutil.ts` only.
+9. `linkability.ts` implements P08 (`future/p08-linkability-analysis` SPEC) purely locally using closed finite code catalogs (`ExplanationCode`, `MitigationCode`), bounded inputs (`1,000` legs / `10,000` history / `100` findings / `4 MiB`), and cooperative session-fence / abort checks; no persistence (`P05`) or UI wiring (`apps/web`) is introduced here.

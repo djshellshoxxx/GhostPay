@@ -55,6 +55,6 @@ const EXTENSION = /\.(json|svg|gpa|txt|csv|pdf|png|zip)$/i;
 export function neutralDownloadName(requested: unknown): string {
   if (typeof requested !== 'string') return 'export.bin';
   if (FIXED.has(requested)) return requested;
-  const extension = EXTENSION.exec(requested)?.[1]?.toLowerCase();
+  const extension = EXTENSION.exec(requested.slice(-8))?.[1]?.toLowerCase();
   return `export.${extension ?? 'bin'}`;
 }

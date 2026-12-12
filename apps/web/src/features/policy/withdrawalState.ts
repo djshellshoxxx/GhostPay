@@ -20,6 +20,8 @@ const MAX_LOG_DATA = 1024;
 const noHistory = (): never => { throw new UserFacingError({ key: 'policy.withdraw.historyUnavailable' }); };
 const changed = (): never => { throw new UserFacingError({ key: 'policy.withdraw.stateChanged' }); };
 const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
+const QTY_HEX = /^0x[0-9a-fA-F]{1,64}$/;
+const sameQty = (a: unknown, b: unknown): boolean => typeof a === 'string' && typeof b === 'string' && QTY_HEX.test(a) && QTY_HEX.test(b) && BigInt(a) === BigInt(b);
 
 type Stored = { readonly token: Address; readonly status: number; readonly executeAfter: bigint; readonly windowSeconds: bigint; readonly amount: bigint; readonly limit: bigint };
 interface ObservedRequest { readonly id: Hex; readonly token: Address; readonly amount: bigint; readonly executeAfter: bigint; readonly destination: Address; status: number }
@@ -122,12 +124,12 @@ export async function recoverWithdrawalHistory(p: {
       if (typeof result !== 'object' || result === null || Array.isArray(result)) return noHistory();
       receipt = result as Record<string, unknown>; receipts.set(txHash, receipt);
     }
-    if (receipt['status'] !== '0x1' || receipt['blockNumber'] !== o.raw.blockNumber || typeof receipt['blockHash'] !== 'string' || !same(receipt['blockHash'], canonicalHash) || typeof receipt['transactionHash'] !== 'string' || !same(receipt['transactionHash'], txHash) || !Array.isArray(receipt['logs']) || receipt['logs'].length > 4096) return noHistory();
-    const hits = (receipt['logs'] as unknown[]).filter((v) => typeof v === 'object' && v !== null && (v as Record<string, unknown>)['logIndex'] === o.raw.logIndex);
+    if (receipt['status'] !== '0x1' || !sameQty(receipt['blockNumber'], o.raw.blockNumber) || typeof receipt['blockHash'] !== 'string' || !same(receipt['blockHash'], canonicalHash) || typeof receipt['transactionHash'] !== 'string' || !same(receipt['transactionHash'], txHash) || !Array.isArray(receipt['logs']) || receipt['logs'].length > 4096) return noHistory();
+    const hits = (receipt['logs'] as unknown[]).filter((v) => typeof v === 'object' && v !== null && sameQty((v as Record<string, unknown>)['logIndex'], o.raw.logIndex));
     if (hits.length !== 1) return noHistory();
     const r = hits[0] as RpcLog;
     if (typeof r.address !== 'string' || typeof r.blockHash !== 'string' || typeof r.transactionHash !== 'string' || typeof r.data !== 'string' || !Array.isArray(r.topics) || !r.topics.every((topic) => typeof topic === 'string')) return noHistory();
-    if (r.removed === true || !same(r.address, account) || !same(r.blockHash, o.raw.blockHash) || r.blockNumber !== o.raw.blockNumber || !same(r.transactionHash ?? '', txHash) || !same(r.data, o.raw.data) || JSON.stringify(r.topics.map((s) => s.toLowerCase())) !== JSON.stringify(o.raw.topics.map((s) => s.toLowerCase()))) return noHistory();
+    if (r.removed === true || !same(r.address, account) || !same(r.blockHash, o.raw.blockHash) || !sameQty(r.blockNumber, o.raw.blockNumber) || !same(r.transactionHash ?? '', txHash) || !same(r.data, o.raw.data) || JSON.stringify(r.topics.map((s) => s.toLowerCase())) !== JSON.stringify(o.raw.topics.map((s) => s.toLowerCase()))) return noHistory();
   }
   const requests = new Map<string, ObservedRequest>();
   let destination = p.record.policy.destination;

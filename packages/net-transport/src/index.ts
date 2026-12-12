@@ -61,7 +61,19 @@ export {
 } from './ohttp.js';
 export type { OhttpHpke, OhttpKeyConfig, HpkeSuiteIds, RequestContext, GatewayKey } from './ohttp.js';
 export { encodeBhttpRequest, decodeBhttpRequest, encodeBhttpResponse, decodeBhttpResponse, encodeVarint } from './bhttp.js';
-export type { BhttpRequest, BhttpResponse } from './bhttp.js';
+export type { BhttpDecodeOptions, BhttpRequest, BhttpResponse } from './bhttp.js';
+export {
+  KEM_X25519_HKDF_SHA256,
+  KDF_HKDF_SHA256,
+  AEAD_AES_128_GCM,
+  AEAD_AES_256_GCM,
+  x25519PublicFromPrivate,
+  deriveX25519KeyPair,
+  generateX25519KeyPair,
+  sealBaseWithEphemeral,
+  createWebCryptoOhttpHpke,
+} from './hpke.js';
+export type { X25519KeyPair, OhttpRecipientKey } from './hpke.js';
 export {
   RPC_MODES,
   SCAN_MODES,
