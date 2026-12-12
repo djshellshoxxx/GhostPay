@@ -1,3 +1,12 @@
+# REC-P1-04 invoice-expiry ledger verification — 2026-12-12
+
+Worker: Claude Code, branch `claude/ghostpay-rec-p1-04-verify`. Base `origin/main` `803cddea11fe54f4c7357660c17f4b9e41b58ca2`.
+Owned paths: `docs/audits/rec-p1-04-expiry-verification-20261212.md` (new), the REC-P1-04 row of `docs/audits/fund-recovery-register-20261203.md` only, this entry.
+Not touched: any source, test, package, dependency, lockfile, workflow, locale or stopped/archived feature. No behaviour change; a failing test is added only if a real gap is shown, and then the gap is reported, not fixed, unless it is in the same row scope and minimal.
+Acceptance: trace the browser seller ledger late-observation path (`apps/web/src/components/ReconciliationLedger.tsx`, `apps/web/src/lib/reconciliation*`) and the CLI/merchant-ledger join; run the existing tests that cover it and record real exit codes and counts; update REC-P1-04 status with source pins and evidence limits. Not an audit.
+
+---
+
 # `@ghostpay/ux-notify` redaction hardening and 10k fuzzing — 2026-12-09
 
 Worker: `GP-ANTIGRAVITY-PARALLEL Lane B5`. Branch `fix/ux-notify-redaction-hardening-and-fuzz`; base `origin/main` `b40f2eca49318539a3c118d5a5bc797d7bd08f25` (merged `origin/main` `608fad6f8914bbc1e13f2f8c1298a6b66ddd6575`).
