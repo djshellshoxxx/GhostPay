@@ -1,3 +1,11 @@
+# fix(pool-relayer,relayer-guard): forward validated breaker options, reserve LossBudget atomically, re-validate lane state — 2026-12-08
+
+Worker: Antigravity autonomous auditor (`fix/audit-pool-relayer-budget-breaker`, base `c421830afb2082118ca07a249b7d805ab302dc95`).
+Owned paths: `packages/relayer-guard/src/{breaker,breaker.run-validated.test}.ts` (excluding `limiter.ts`, `index.ts` owned by #218), `packages/pool-relayer/src/{service,service.test,audit-regressions.test}.ts`, and this entry.
+Acceptance: `typecheck`, `lint`, `build`, `vitest` on both packages (thresholds preserved; gated Anvil/circuit suites skipped), downstream `payer-sponsor` + `apps/relayer` verified, `scan-secrets.sh`, independent `pro` review `APPROVED`.
+
+---
+
 # `@ghostpay/ux-notify` redaction hardening and 10k fuzzing — 2026-12-09
 
 Worker: `GP-ANTIGRAVITY-PARALLEL Lane B5`. Branch `fix/ux-notify-redaction-hardening-and-fuzz`; base `origin/main` `b40f2eca49318539a3c118d5a5bc797d7bd08f25` (merged `origin/main` `608fad6f8914bbc1e13f2f8c1298a6b66ddd6575`).

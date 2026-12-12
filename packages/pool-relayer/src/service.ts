@@ -104,7 +104,8 @@ export class PoolRelayerService {
       const c = d.chains.get(p.chainId);
       if (c === undefined || c.chainId !== p.chainId) throw new Error(`no chain port for ${String(p.chainId)}`);
     }
-    this.breaker = d.breaker ?? new GuardedBreaker({ windowSize: 20, minSamples: 5, failureRatio: 0.5, cooldownMs: 30_000, probeTimeoutMs: 60_000 });
+    const receiptTimeoutMs = d.receiptTimeoutMs ?? 60_000;
+    this.breaker = d.breaker ?? new GuardedBreaker({ windowSize: 20, minSamples: 5, failureRatio: 0.5, cooldownMs: 30_000, probeTimeoutMs: receiptTimeoutMs + 60_000 });
     this.limiter = d.limiter ?? new TokenBucketLimiter({ ratePerSecond: 1, burst: 20, maxKeys: 10_000 });
     this.loss = d.lossBudget ?? new LossBudget({ windowMs: 3_600_000, perKeyLimit: 10n ** 16n, globalLimit: 10n ** 17n, maxKeys: 10_000 });
   }
@@ -257,11 +258,23 @@ export class PoolRelayerService {
     if (spent) return fail(400, 'nullifier_spent');
 
     const verifier: ProofVerifier = this.d.verifyProof ?? ((p, s) => proverVerify('withdraw', this.d.vkey, p, s));
-    if (!(await verifier(toSnarkjsProof(r.proof), ps.map(String)))) return fail(400, 'invalid_proof');
+    let proofOk: boolean;
+    try {
+      proofOk = await verifier(toSnarkjsProof(r.proof), ps.map(String));
+    } catch {
+      proofOk = false;
+    }
+    if (!proofOk) return fail(400, 'invalid_proof');
 
     if (!this.loss.allows(ctx.clientKey)) return fail(429, 'loss_budget_exhausted');
 
     return this.lane(r.chainId, async () => {
+      // AUD-P2-06: re-read the block timestamp once the request reaches the lane so a request that
+      // waited in the queue past its deadline margin is refused before any gas is spent. The live
+      // gas price and fee quote are re-checked under the breaker permit below.
+      const liveTs = await this.guarded(() => chain.blockTimestamp());
+      if (w.deadline < liveTs + BigInt(this.cfg.minDeadlineSeconds)) return fail(400, 'deadline_too_soon');
+
       const st: { klass: RelayResultClass } = { klass: 'rpc_error' };
       let result: RelayResult | undefined;
       try {
