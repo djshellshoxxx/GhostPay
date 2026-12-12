@@ -5,6 +5,7 @@
 - Not owned: `packages/scan-source/**` (client `createIndexerSource` is consumed unchanged; #520/#523/#527 and the scan-source rollup own its validator/range tests), `apps/web/**`, contracts, deployment.
 - Overlap check: open PRs listed 2026-11-25; none adds indexer service code. #527/#523 touch scan-source range/validate tests only. PR #70 is not open.
 - Acceptance: service serves `/v1/logs` per a versioned wire contract; indexes only ERC-5564 Announcer events; rollback-safe persistence (block hashes, common-ancestor rollback); bounded window, record count, bytes and block-boundary pagination; oversized/malformed queries rejected; no per-user parameters, no IP or per-request logging. Contract tests run the existing `createIndexerSource` client against the service on anvil (`REQUIRE_ANVIL=1` in CI, skip is not a pass); reorg, malformed request, oversized window and header-gap tests; coverage thresholds; ADR, threat-model delta, DEVIATIONS.md, package map. Unaudited, testnet-only, not deployed.
+- 2026-12-10 update: the owner overrode D8b (archive) in this session and approved merging on green CI. Branch refreshed onto main `5517b129`; ADR renumbered to ADR-0031 (main took 0030); the service now serves every well-formed announcer log so the current client's `posted` path matches an RPC read. Still optional, unwired, testnet-only, not deployed.
 
 ---
 # `@ghostpay/ux-notify` redaction hardening and 10k fuzzing — 2026-12-09

@@ -83,7 +83,7 @@ Totals: CLOSED: 46; HOLD: 12; OWNER DECISION: 18; merged via batch #832 (pending
 | #720 | `claude/vibrant-cori-scu18b` | Router: payERC20WithPermitAndBuffer entry point (spec 13 section 2, ADR-0030); L2-I4 two-p | conflicting-unique | finish-then-merge | W-G deploy-safety + contract tests |
 | #678 | `nodata/eloquent-shannon-gfv6t9` | P13 confidential amounts: fuzz, stress, QA, security audit and bug-search fixes | conflicting-unique | finish-then-merge | W-L dormant privacy modules |
 | #665 | `nodata/elegant-tesla-kpeojx` | W5: independent black-box payment-state verifier (interrupted payment, reload, reconciliat | docs-useful | owner-decision | OWNER DECISION: independent verifier harness + ~460k lines of run evidence |
-| #653 | `claude/serene-hawking-kjd54q` | feat(light-indexer): optional reference service for the public /v1/logs announcement API | conflicting-unique | hold | HOLD: optional light-indexer service |
+| #653 | `claude/serene-hawking-kjd54q` | feat(light-indexer): optional reference service for the public /v1/logs announcement API | conflicting-unique | hold | OWNER OVERRIDE of D8b (2026-12-10): reopened, refreshed onto main and merged only with green CI; optional, unwired testnet package (ADR-0031). Closed head `2021b0b4` preserved |
 | #643 | `nodata/gracious-pascal-vdb581` | metadata-hardening: complete and harden the standalone package | merge-ready | batch-merge | W-A metadata-hardening |
 | #639 | `nodata/magical-volta-z6taog` | docs: repository housekeeping, README repairs and maintenance reports | docs-useful | finish-then-merge | W-H docs salvage (sources of #833) |
 | #636 | `nodata/brave-meitner-974y9e` | [HOLD] F04 dashboard and containment changes — owner stop | owner-held | hold | HOLD: owner stop-work / explicit hold |
@@ -246,3 +246,11 @@ owner/scope decision; the stealth-export e2e case "wipe keys while the master KD
 
 Main bug fixed by #836: `createWindowedScanClient` allocated its window list without a bound (out of memory on a
 `MAX_SAFE_INTEGER` range) and could not be cancelled. Other bugs found on main: [BUG_HUNT_20261203.md](BUG_HUNT_20261203.md).
+
+## Owner override: #653 (2026-12-10)
+
+D8b archived #653 (closed 2026-12-10, head `2021b0b4c72ea8a16b6c14bd21a03d27ee82b5df`). The owner then approved reopening and
+merging it, in the session that built it: "continue. i approve. merge when done/green", confirmed as "override: reopen +
+merge". The package stays optional, unaudited, testnet-only and unwired: no app import, no default endpoint, no deployment.
+The HOLD total above predates this override.
+
