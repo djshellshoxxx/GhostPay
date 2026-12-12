@@ -1,3 +1,11 @@
+# Vault receipt archive signer binding — 2026-12-10
+
+Worker: Antigravity (`fix/vault-receipt-signer-binding`). Base `origin/main` `3fca20d7`.
+Owned paths: `packages/ux-vault/src/reconciliation-portable.ts`, `packages/ux-vault/src/reconciliation-receipts.signer-binding.test.ts`, `apps/web/src/lib/reconciliationVault.ts`, `apps/web/src/lib/reconciliationVault.signer-binding.test.ts`, `packages/cli/src/reconcile-session.ts`, `packages/cli/src/reconcile-signer-binding.test.ts`, plus this `docs/ai/ACTIVE_WORK.md` entry.
+Acceptance: bind `ReconciliationVault` / `archiveReceipt` optionally to the authenticated seller `signerPublicKey` (66-char compressed lowercase secp256k1 hex validated on-curve via `parseCompressedPoint`) without modifying encrypted backup envelopes, HKDF info, or AES-GCM AAD; reject archiving receipts signed by another key with `archivedReceiptHasAnotherScope`; wire `session.signerPublicKey` in web and `seller.signer` in CLI (`backup-data.ts` untouched to avoid overlap with `#931`); preserve imported backup compatibility and unbound legacy calls.
+
+---
+
 # `@ghostpay/ux-notify` redaction hardening and 10k fuzzing — 2026-12-09
 
 Worker: `GP-ANTIGRAVITY-PARALLEL Lane B5`. Branch `fix/ux-notify-redaction-hardening-and-fuzz`; base `origin/main` `b40f2eca49318539a3c118d5a5bc797d7bd08f25` (merged `origin/main` `608fad6f8914bbc1e13f2f8c1298a6b66ddd6575`).
