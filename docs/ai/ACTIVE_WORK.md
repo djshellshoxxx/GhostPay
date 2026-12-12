@@ -1,3 +1,12 @@
+# Privacy Pools adapter security hardening and 10k fuzzing — 2026-12-09
+
+Worker: `GP-ANTIGRAVITY-PARALLEL Lane C6`. Branch: `fix/privacypools-hardening-and-fuzz`; base SHA: `b40f2eca49318539a3c118d5a5bc797d7bd08f25`.
+Owned paths: `packages/external-pools-privacypools/**` and this additive `docs/ai/ACTIVE_WORK.md` entry.
+Out of scope: `packages/external-pools/**` (Lane B4), `packages/external-pools-railgun/**` (`#875`), `apps/web/**`, activating Privacy Pools, and `git push`.
+Acceptance criteria: defensive audit of `abi.ts`, `adapter.ts`, `derive.ts`, `relayer.ts`, `sdk-crypto.ts`, `state.ts`, `types.ts`, `index.ts`; each confirmed defect reproduced with a failing regression test before its minimal clean fix; 10,000-case deterministic seeded fuzz test (`packages/external-pools-privacypools/src/privacypools.fuzz.test.ts`); `build`, `test` (thresholds unchanged), `typecheck`, `lint`, and `scripts/scan-secrets.sh` passing; `unverified` refusal and zero direct network egress (`EP-GEN-2`) preserved.
+
+---
+
 # `@ghostpay/ux-notify` redaction hardening and 10k fuzzing — 2026-12-09
 
 Worker: `GP-ANTIGRAVITY-PARALLEL Lane B5`. Branch `fix/ux-notify-redaction-hardening-and-fuzz`; base `origin/main` `b40f2eca49318539a3c118d5a5bc797d7bd08f25` (merged `origin/main` `608fad6f8914bbc1e13f2f8c1298a6b66ddd6575`).
