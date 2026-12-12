@@ -25,14 +25,55 @@ function encode(v: unknown, depth: number): string {
         throw new ReceiptError('NOT_CANONICALIZABLE', '', 'only safe integers allowed');
       return String(v);
     case 'object': {
-      if (Array.isArray(v)) return '[' + Array.from({ length: v.length }, (_, i) => encode(v[i], depth + 1)).join(',') + ']';
-      const proto = Object.getPrototypeOf(v) as unknown;
+      let ownKeys: (string | symbol)[];
+      let proto: unknown;
+      try {
+        proto = Object.getPrototypeOf(v);
+        ownKeys = Reflect.ownKeys(v);
+      } catch {
+        throw new ReceiptError('NOT_CANONICALIZABLE', '', 'non-plain object');
+      }
+      if (Array.isArray(v)) {
+        const len = v.length;
+        if (ownKeys.length !== len + 1) {
+          throw new ReceiptError('NOT_CANONICALIZABLE', '', 'unsupported value type');
+        }
+        const items: unknown[] = [];
+        for (let i = 0; i < len; i++) {
+          let desc: PropertyDescriptor | undefined;
+          try {
+            desc = Object.getOwnPropertyDescriptor(v, String(i));
+          } catch {
+            throw new ReceiptError('NOT_CANONICALIZABLE', '', 'non-plain object');
+          }
+          if (desc === undefined || !desc.enumerable || !Object.hasOwn(desc, 'value')) {
+            throw new ReceiptError('NOT_CANONICALIZABLE', '', 'unsupported value type');
+          }
+          items.push(desc.value);
+        }
+        return '[' + items.map((item) => encode(item, depth + 1)).join(',') + ']';
+      }
       if (proto !== Object.prototype && proto !== null) {
         throw new ReceiptError('NOT_CANONICALIZABLE', '', 'non-plain object');
       }
-      const obj = v as Record<string, unknown>;
-      const keys = Object.keys(obj).sort();
-      return '{' + keys.map((k) => JSON.stringify(k) + ':' + encode(obj[k], depth + 1)).join(',') + '}';
+      const entries: [string, unknown][] = [];
+      for (const key of ownKeys) {
+        if (typeof key !== 'string') {
+          throw new ReceiptError('NOT_CANONICALIZABLE', '', 'unsupported value type');
+        }
+        let desc: PropertyDescriptor | undefined;
+        try {
+          desc = Object.getOwnPropertyDescriptor(v, key);
+        } catch {
+          throw new ReceiptError('NOT_CANONICALIZABLE', '', 'non-plain object');
+        }
+        if (desc === undefined || !desc.enumerable || !Object.hasOwn(desc, 'value')) {
+          throw new ReceiptError('NOT_CANONICALIZABLE', '', 'unsupported value type');
+        }
+        entries.push([key, desc.value]);
+      }
+      entries.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+      return '{' + entries.map(([k, val]) => JSON.stringify(k) + ':' + encode(val, depth + 1)).join(',') + '}';
     }
     default:
       throw new ReceiptError('NOT_CANONICALIZABLE', '', 'unsupported value type');

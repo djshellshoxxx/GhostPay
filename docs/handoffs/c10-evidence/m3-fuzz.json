@@ -1,0 +1,16 @@
+{
+  "milestone": "M3",
+  "date": "2026-12-09",
+  "base_head": "9e2111f",
+  "suite": "packages/ux-receipts/src/boundary.c10.fuzz.test.ts",
+  "scope": "unsigned digest receipt boundary (ux-receipts); signed-receipt 100k fuzz is owned by PR #898",
+  "seeds": {"mutated_text": 2026120811, "chain_verifier": 2026120812, "amount_oracle": 2026120813, "hostile_objects": 2026120814},
+  "cases_per_group": 100000,
+  "total_cases": 400000,
+  "result": "4 passed, 0 failed, 59.9s",
+  "command": "C10_FUZZ_CASES=100000 npm exec -w @ghostpay/ux-receipts -- vitest run src/boundary.c10.fuzz.test.ts --coverage.enabled=false --testTimeout=1800000",
+  "assertions": ["no throw on mutated text", "no chain_confirmed without verifier", "chain_confirmed only with found+confirmed+matching facts; throwing/garbage/null verifier never confirms", "amount parser equals uint256 oracle (positive only)", "getters never invoked; proxies/symbols/non-enumerable rejected"],
+  "defects_found": 0,
+  "ci_default": "3000 cases/group; override with C10_FUZZ_CASES / C10_FUZZ_SEED",
+  "not_run": ["web/CLI lifecycle fuzz", "stress (M4)", "browser QA (M6)"]
+}
