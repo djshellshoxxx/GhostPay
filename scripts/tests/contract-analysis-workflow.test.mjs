@@ -108,7 +108,12 @@ test('the disposition step passes the owner-approved registry, fails on bad evid
     mkdirSync(artifact);
     const recorded = join(root, 'docs/audits/data/mythril-disposition-gate-20261202/ci-15233488485-fd5e5911');
     writeFileSync(join(artifact, 'report.log'), gunzipSync(readFileSync(join(recorded, 'report.log.gz'))));
-    copyFileSync(join(recorded, 'metadata.json'), join(artifact, 'metadata.json'));
+    // The recorded run predates the authority patch, so its analysis step failed on the issue report. With the
+    // patch that step exits 0 for runner exit 1, and the collector records outcome "success".
+    const recordedMetadata = JSON.parse(readFileSync(join(recorded, 'metadata.json'), 'utf8'));
+    assert.equal(recordedMetadata.analysisOutcome, 'failure');
+    const writeMetadata = (analysisOutcome) => writeFileSync(join(artifact, 'metadata.json'), `${JSON.stringify({ ...recordedMetadata, analysisOutcome })}\n`);
+    writeMetadata('success');
     // A stand-in forge prints the recorded local evidence run (a real run takes minutes and needs solc).
     const bin = join(directory, 'bin');
     mkdirSync(bin);
@@ -127,6 +132,13 @@ test('the disposition step passes the owner-approved registry, fails on bad evid
     assert.equal(result.ok, true);
     assert.equal(result.forgeResultsProvided, true);
     assert.deepEqual(result.failures, []);
+    // Any other step outcome (failed, cancelled, skipped) fails the gate even with every entry approved.
+    for (const outcome of ['failure', 'cancelled', 'skipped']) {
+      writeMetadata(outcome);
+      assert.equal(run().status, 1, outcome);
+      assert.ok(JSON.parse(readFileSync(join(artifact, 'disposition-check.json'), 'utf8')).failures.some((f) => f.code === 'METADATA_INVALID'), outcome);
+    }
+    writeMetadata('success');
     // A failing forge run that still prints JSON is checked; one that prints nothing is reported as not run.
     fakeForge(`cat '${forgeJson}' | sed 's/"Success"/"Failure"/'; exit 1`);
     assert.equal(run().status, 1);

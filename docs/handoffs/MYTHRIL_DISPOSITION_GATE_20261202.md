@@ -152,6 +152,24 @@ Not done, owner only: the packet's precondition (branch protection on `main` wit
 CODEOWNERS rule for the registry and workflows). `main` reports no branch protection today. Merging #819 is the owner's
 step; the approvals mean nothing until then.
 
+## Checker fail-closed corrections (2026-12-13)
+
+Two review findings on blob `1c897c95` (#819 comments 7403061492 and 7404316721), both making the gate stricter:
+
+- `parseForgeResults`: the same test in two suites of one file is judged by its weakest result. A failure wins in
+  either order; two successes keep the lower fuzz depth, and an unrecorded depth (null) wins. Before, the last
+  success overwrote an earlier shallow one.
+- `checkMetadata`: `retainedBytes` must equal the byte length of the report given, not only `fullReportBytes`
+  (both modes). In gate mode `analysisOutcome` must be `"success"`. The reviewer proposed "failure when issues
+  exist", which matched the pre-patch workflow; with the authority patch the analysis step exits 0 for runner exit
+  1, so a valid run always records `"success"` (crash/timeout fail the step; cancel/skip give other outcomes), and
+  `release.yml` already requires `"success"`.
+- Gate fixtures now use the recorded 12-issue run with outcome `"success"` (the recorded run predates the patch and
+  says `"failure"`; a test pins that). The committed `local-2dc73377/metadata.json` also predates the patch
+  (`"failure"`), so gate mode rejects it as-is; with outcome `"success"` it passes (exit 0, 10 suppressed).
+- New regressions fail on the old checker (3 tests) and pass on the new one. Mythril/workflow suites: 50/50 on
+  Node 22.23.5. `scan-secrets` and `check-actions-pinned` OK.
+
 ## Next
 
 1. Owner: decide option A, B or C (`docs/audits/MYTHRIL_OWNER_DECISION_PACKET.md`). For A, approve entries in a reviewed

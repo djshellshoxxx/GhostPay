@@ -89,7 +89,15 @@ function forgeResults(edit = () => {}) {
   edit(value);
   return value;
 }
-const gateArgs = (extra = {}) => ({ mode: 'gate', expectedCommit: CI_ALL_COMMIT, forgeResults: localForge(), ...extra });
+/**
+ * The recorded 12-issue run as the authority-patched workflow collects it: the analysis step exits 0 for an issue
+ * report (runner exit 1), so the step outcome is "success". The recorded run predates the patch and says "failure".
+ */
+function gateReport() {
+  const report = recorded(CI_ALL);
+  return { ...report, metadata: { ...report.metadata, analysisOutcome: 'success' } };
+}
+const gateArgs = (extra = {}) => ({ mode: 'gate', expectedCommit: CI_ALL_COMMIT, forgeResults: localForge(), report: gateReport(), ...extra });
 const codes = (result) => [...new Set(result.failures.map((f) => f.code))].sort();
 const withText = (path, edit) => new Map([[path, Buffer.from(edit(readFileSync(join(root, path), 'utf8')))]]);
 
@@ -377,20 +385,31 @@ test('gate mode passes only with pinned metadata and passing forge evidence; rep
   // A pending registry fails gate mode exactly like report mode.
   assert.deepEqual(codes(check(gateArgs())), ['AWAITING_OWNER']);
   // Report mode accepts absent metadata and forge results (notes); gate mode does not.
-  const full = recorded(CI_ALL);
+  const full = gateReport();
   const advisory = check({ reg: approve(registry()), report: { ...full, metadata: undefined } });
   assert.equal(advisory.ok, true);
   assert.deepEqual(advisory.notes.filter((n) => n.code.startsWith('NO_')).map((n) => n.code).sort(), ['NO_FORGE_RESULTS', 'NO_METADATA']);
-  const gate = (extra, report = full) => codes(check({ reg: approve(registry()), report, ...gateArgs(extra) }));
+  const gate = (extra, report = full) => codes(check({ reg: approve(registry()), ...gateArgs(extra), report }));
   assert.deepEqual(gate({}, { ...full, metadata: undefined }), ['METADATA_REQUIRED']);
   assert.deepEqual(gate({ forgeResults: undefined }), ['EVIDENCE_RESULTS_REQUIRED']);
   assert.deepEqual(gate({ expectedCommit: 'a'.repeat(40) }), ['COMMIT_MISMATCH']);
   for (const k of ['requestedCommit', 'checkoutCommit']) {
     assert.deepEqual(gate({}, { ...full, metadata: { ...full.metadata, [k]: null } }), ['COMMIT_MISMATCH'], k);
   }
+  assert.equal(recorded(CI_ALL).metadata.analysisOutcome, 'failure', 'the recorded run predates the authority patch');
   const { analysisOutcome, ...noOutcome } = full.metadata;
-  assert.equal(analysisOutcome, 'failure');
+  assert.equal(analysisOutcome, 'success');
   assert.deepEqual(gate({}, { ...full, metadata: noOutcome }), ['METADATA_INVALID']);
+  // Only the patched step's "success" is valid: a crash, cancellation or skip never reaches the gate as a pass.
+  for (const outcome of ['failure', 'cancelled', 'skipped', 'unknown', null, true]) {
+    assert.deepEqual(gate({}, { ...full, metadata: { ...full.metadata, analysisOutcome: outcome } }), ['METADATA_INVALID'], String(outcome));
+  }
+  // Sizes must describe the report actually given, not merely agree with each other (in both modes).
+  for (const size of [0, -1, full.reportBytes.length - 1, full.reportBytes.length + 1]) {
+    const metadata = { ...full.metadata, fullReportBytes: size, retainedBytes: size };
+    assert.deepEqual(gate({}, { ...full, metadata }), ['REPORT_TRUNCATED'], `gate ${size}`);
+    assert.ok(codes(check({ reg: approve(registry()), report: { ...full, metadata } })).includes('REPORT_TRUNCATED'), `report ${size}`);
+  }
   assert.throws(() => check({ ...gateArgs({ expectedCommit: undefined }) }), /expected-commit/);
   assert.throws(() => check({ mode: 'audit' }), /mode must be/);
 });
@@ -413,6 +432,22 @@ test('gate mode requires every cited evidence test to have passed, fuzz evidence
     v['test/MythrilExpiryDispositions.t.sol:Fixture'].test_results['test_exp1_atDeadline_inclusiveOnBothEntryPoints()'].status = 'Failure';
   }));
   assert.deepEqual(codes(twice), ['EVIDENCE_FAILED']);
+  // Two passing duplicates keep the weaker fuzz depth in either suite order: a shallow or unrecorded depth cannot
+  // be hidden by a 10,000-run success, and failure still dominates in both orders.
+  const R10 = 'testFuzz_R10_callTargetsAreFixedForAnyCallerInput()';
+  const duplicate = (first, second) => gate(forgeResults((v) => {
+    const fixture = v['test/MythrilFactoryDispositions.t.sol:Fixture'];
+    const { [R10]: _, ...rest } = fixture.test_results;
+    v['test/MythrilFactoryDispositions.t.sol:A'] = { test_results: { [R10]: first } };
+    v['test/MythrilFactoryDispositions.t.sol:Fixture'] = { test_results: { ...rest, [R10]: second } };
+  }));
+  const fuzz = (runs, status = 'Success') => ({ status, kind: runs === undefined ? { Fuzz: {} } : { Fuzz: { runs } } });
+  for (const weak of [fuzz(256), fuzz(undefined), fuzz(10000, 'Failure')]) {
+    assert.deepEqual(codes(duplicate(weak, fuzz(10000))), ['EVIDENCE_FAILED'], `weak first ${JSON.stringify(weak)}`);
+    assert.deepEqual(codes(duplicate(fuzz(10000), weak)), ['EVIDENCE_FAILED'], `weak second ${JSON.stringify(weak)}`);
+  }
+  assert.equal(duplicate(fuzz(20000), fuzz(10000)).ok, true);
+  assert.equal(duplicate(fuzz(10000), fuzz(20000)).ok, true);
   for (const bad of [[], { 'not-a-suite': { test_results: {} } }, { 'test/X.t.sol:C': { test_results: { 'notATest()': { status: 'Success' } } } }]) {
     assert.throws(() => gate(bad), /forge result/);
   }

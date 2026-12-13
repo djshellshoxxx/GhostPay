@@ -17,6 +17,9 @@ detector settings and `packages/contracts/src` byte-identical to main; no depend
 2026-12-13 follow-up (Claude Code, same branch, no force-push): merged main `2dc73377` to clear the ACTIVE_WORK conflict;
 local Mythril re-run on `2dc73377` recorded under `local-2dc73377/`; 10/10 matched, 0 unlisted. Owner chose option A on 2026-12-13: approvals recorded
 and the gate-authority patch applied on this branch; owner merges.
+Same day: the checker's two reviewed fail-closed corrections (#819 comments 7403061492, 7404316721) applied with
+regressions: duplicate successful fuzz results keep the lower depth; report sizes must equal the given report; gate
+mode accepts only analysis outcome "success" (the patched step's outcome), matching `release.yml`.
 
 # SCAN-A/SCAN-B slice — optional reference service for the public `/v1/logs` announcement API (2026-11-25 UTC)
 

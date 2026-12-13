@@ -305,8 +305,8 @@ export function checkMetadata(metadata, reportBytes, issueCount, fail, { mode = 
     return;
   }
   if (metadata.reportPresent !== true) fail('REPORT_MISSING', 'metadata says the runner wrote no report');
-  if (metadata.truncated !== false || metadata.retainedBytes !== metadata.fullReportBytes) {
-    fail('REPORT_TRUNCATED', `artifact retains ${metadata.retainedBytes} of ${metadata.fullReportBytes} bytes`);
+  if (metadata.truncated !== false || metadata.retainedBytes !== metadata.fullReportBytes || metadata.retainedBytes !== reportBytes.length) {
+    fail('REPORT_TRUNCATED', `artifact retains ${metadata.retainedBytes} of ${metadata.fullReportBytes} bytes; report.log has ${reportBytes.length}`);
   }
   if (metadata.fullReportSha256 !== sha256(reportBytes)) fail('REPORT_INTEGRITY', 'report.log does not hash to metadata fullReportSha256');
   if (metadata.runnerExitCode !== (issueCount > 0 ? 1 : 0)) {
@@ -317,8 +317,13 @@ export function checkMetadata(metadata, reportBytes, issueCount, fail, { mode = 
   }
   if (mode === 'gate') {
     if (!Number.isSafeInteger(metadata.fullReportBytes) || !Number.isSafeInteger(metadata.retainedBytes)
-      || typeof metadata.fullReportSha256 !== 'string' || !SHA256.test(metadata.fullReportSha256) || metadata.analysisOutcome === undefined) {
-      fail('METADATA_INVALID', 'gate mode needs every metadata field (sizes, report sha256, analysis outcome)');
+      || typeof metadata.fullReportSha256 !== 'string' || !SHA256.test(metadata.fullReportSha256)) {
+      fail('METADATA_INVALID', 'gate mode needs every metadata field (sizes, report sha256)');
+    }
+    // The analysis step exits 0 for a clean run and for an issue report (runner exit 1, judged here); a crash,
+    // timeout, cancellation or skip gives any other outcome. release.yml requires the same "success".
+    if (metadata.analysisOutcome !== 'success') {
+      fail('METADATA_INVALID', `analysis step outcome ${JSON.stringify(metadata.analysisOutcome ?? null)} is not "success"`);
     }
     for (const k of ['requestedCommit', 'checkoutCommit']) {
       if (metadata[k] !== expectedCommit) fail('COMMIT_MISMATCH', `metadata ${k} ${JSON.stringify(metadata[k] ?? null)} is not the expected commit ${expectedCommit}`);
@@ -341,10 +346,15 @@ export function parseForgeResults(value) {
       if (!TEST_NAME.test(name) || !isObject(result) || typeof result.status !== 'string') throw new InputError(`forge result ${suite} ${signature} is malformed`);
       const runs = result.kind?.Fuzz?.runs;
       const key = `${CONTRACTS_DIR}/${file}::${name}`;
-      // The same test name in two suites of one file must agree; any failure wins.
+      // The same test name in two suites of one file is judged by its weakest result: any failure wins, and two
+      // successes keep the lower fuzz depth (null, an unrecorded depth, wins), whatever the suite order.
       const previous = results.get(key);
       const entry = { status: result.status, fuzzRuns: Number.isSafeInteger(runs) ? runs : null };
-      results.set(key, previous && previous.status !== 'Success' ? previous : entry);
+      if (!previous || (previous.status === 'Success' && entry.status !== 'Success')) results.set(key, entry);
+      else if (previous.status === 'Success') {
+        const fuzzRuns = previous.fuzzRuns === null || entry.fuzzRuns === null ? null : Math.min(previous.fuzzRuns, entry.fuzzRuns);
+        results.set(key, { status: 'Success', fuzzRuns });
+      }
     }
   }
   return results;
