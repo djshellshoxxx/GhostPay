@@ -1,3 +1,26 @@
+# Mythril owner-approvable disposition gate — 2026-12-02 UTC
+
+Worker: Claude Code (lead, single worker), branch `audit/mythril-disposition-gate-20261202`, base main
+`0934ea094cb1db90293b74d2d1e9d9324e09a883`. Draft PR only: no merge, no integration lock. Status: **done** (draft
+djshellshoxxx/GhostPay#819, awaiting owner decision; handoff `docs/handoffs/MYTHRIL_DISPOSITION_GATE_20261202.md`).
+
+Owned paths: `docs/audits/mythril-dispositions.json`, `docs/audits/MYTHRIL_OWNER_DECISION_PACKET.md`,
+`docs/audits/mythril-disposition-gate-authority.patch` (stored, not applied), `docs/audits/data/mythril-disposition-gate-20261202/`,
+`scripts/contract-analysis/mythril-disposition-check.mjs`, `scripts/tests/mythril-disposition-check.test.mjs`, `packages/contracts/test/MythrilFactoryPostFeeRead.t.sol` and its
+`.gas-snapshot` lines (ported from #763), the mythril job's new disposition step in `.github/workflows/contract-analysis.yml`,
+the matching expectations in `scripts/tests/{contract-analysis-workflow,mythril-runner}.test.mjs`,
+`docs/handoffs/MYTHRIL_DISPOSITION_GATE_20261202.md`, additive pointers in `docs/engineering/SECURITY_FINDINGS.md` and
+`docs/engineering/RELEASE_READINESS_20261126.md`, this entry.
+Overlap: #212, #225, #255, #468, #763 (donor code ported with provenance headers; not merged), #278, #492 (workflow file,
+separate hunks). Acceptance: checker fails closed and stays red until the owner records approval; `run-mythril.sh`,
+detector settings and `packages/contracts/src` byte-identical to main; no dependency, lockfile or permission change.
+2026-12-13 follow-up (Claude Code, same branch, no force-push): merged main `2dc73377` to clear the ACTIVE_WORK conflict;
+local Mythril re-run on `2dc73377` recorded under `local-2dc73377/`; 10/10 matched, 0 unlisted. Owner chose option A on 2026-12-13: approvals recorded
+and the gate-authority patch applied on this branch; owner merges.
+Same day: the checker's two reviewed fail-closed corrections (#819 comments 7403061492, 7404316721) applied with
+regressions: duplicate successful fuzz results keep the lower depth; report sizes must equal the given report; gate
+mode accepts only analysis outcome "success" (the patched step's outcome), matching `release.yml`.
+
 # SCAN-A/SCAN-B slice — optional reference service for the public `/v1/logs` announcement API (2026-11-25 UTC)
 
 - Worker: Claude Code session `serene-hawking-kjd54q` (single lead worker; no delegated workers). Branch `claude/serene-hawking-kjd54q`, base `main` `5dc05bd6b73effef3d6fd3443a2e2fdde1103d3a`.
