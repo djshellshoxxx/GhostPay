@@ -83,15 +83,22 @@ jobs:
           status=0
           bash "scripts/run-${ANALYZER}.sh" > "$RUNNER_TEMP/ghostpay-contract-analysis/report.log" 2>&1 || status=$?
           printf '%s\n' "$status" > "$RUNNER_TEMP/ghostpay-contract-analysis/exit-code.txt"
+          # Owner decision (docs/audits/MYTHRIL_OWNER_DECISION_PACKET.md, option A): a Mythril issue report (runner
+          # exit 1) is judged by the disposition gate below. Any other nonzero exit (crash, kill, timeout) fails here.
+          if [[ "$ANALYZER" == mythril && "$status" -eq 1 ]]; then
+            echo "::warning::mythril reported issues; the owner-approved disposition gate decides this job"
+            exit 0
+          fi
           exit "$status"
       - name: Preserve bounded output and exact source/outcome metadata
         if: always()
         env:
           ANALYSIS_OUTCOME: ${{ steps.analysis.outcome }}
         run: python3 packages/contracts/scripts/collect-analysis-report.py "$RUNNER_TEMP/ghostpay-contract-analysis" "$RUNNER_TEMP/ghostpay-contract-analysis-artifact"
-      # Report only: the runner step above keeps its exit code, so a reported issue keeps this job red. The checker
-      # matches each issue to an owner-approved entry of docs/audits/mythril-dispositions.json; it is not the gate.
-      - name: Check finding-specific Mythril dispositions (report only)
+      # The pass/fail authority for Mythril issue reports (gate mode): every reported issue must match an owner-approved,
+      # unexpired entry of docs/audits/mythril-dispositions.json whose source, toolchain and evidence digests are
+      # current, the metadata must pin this commit, and every cited evidence test must pass here.
+      - name: Mythril disposition gate (owner-approved entries only)
         if: always() && matrix.analyzer == 'mythril'
         run: |
           set -euo pipefail
@@ -105,7 +112,7 @@ jobs:
             forge_args=(--forge-results "$out/forge-evidence.json")
           fi
           status=0
-          node scripts/contract-analysis/mythril-disposition-check.mjs \
+          node scripts/contract-analysis/mythril-disposition-check.mjs --mode gate --expected-commit "$REQUESTED_COMMIT" \
             --report "$out/report.log" --metadata "$out/metadata.json" "${forge_args[@]}" \
             --json-out "$out/disposition-check.json" --markdown-out "$out/disposition-check.md" >/dev/null || status=$?
           if [[ -f "$out/disposition-check.md" ]]; then cat "$out/disposition-check.md" >> "$GITHUB_STEP_SUMMARY"

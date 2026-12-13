@@ -133,6 +133,25 @@ under `nonReentrant` with an immutable fee token and an address only this factor
 because `trySafeTransferFrom`'s result is checked and the waiver path requires unchanged balances and allowance. No source
 change is proposed; the decision stays with the owner per the packet.
 
+## Owner decision: option A (2026-12-13)
+
+The owner chose option A ("Accept them", 2026-12-13, in his own words in the project chat). On this branch:
+
+- `docs/audits/mythril-dispositions.json`: all 13 `ownerApproval` blocks set to `approved`, `djshellshoxxx`,
+  `2026-12-13`, this PR. No other registry field changed.
+- `git apply docs/audits/mythril-disposition-gate-authority.patch` (applies cleanly on the merged tree): the
+  contract-analysis mythril job and the release analysis gate now use the checker in gate mode.
+- Tests that pinned the pre-decision state were updated: fail-closed behaviour is now exercised on a pending copy of
+  the registry built in the test, and the committed registry is asserted approved. `node --test
+  scripts/tests/contract-analysis-workflow.test.mjs scripts/tests/mythril-*.test.mjs`: 55/55. Full `scripts/tests`:
+  the same 6 failures with and without this change (environment: unbuilt libs and no network), none in Mythril files.
+- Gate mode on the local `2dc73377` run (`--expected-commit 2dc73377…`, metadata and forge results): exit 0,
+  10 suppressed, 0 awaiting, 0 unlisted.
+
+Not done, owner only: the packet's precondition (branch protection on `main` with a required owner review, or a
+CODEOWNERS rule for the registry and workflows). `main` reports no branch protection today. Merging #819 is the owner's
+step; the approvals mean nothing until then.
+
 ## Next
 
 1. Owner: decide option A, B or C (`docs/audits/MYTHRIL_OWNER_DECISION_PACKET.md`). For A, approve entries in a reviewed

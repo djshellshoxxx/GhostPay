@@ -1,15 +1,19 @@
 # Mythril gate: owner decision packet (2026-12-02)
 
-Status: **decision pending.** Everything below is AI-assisted engineering analysis. It is **not an external or
+Status: **option A chosen by the owner on 2026-12-13** (Sheldon Davidson, "Accept them", in his Claude project chat in
+reply to the A/B/C summary). All 13 entries carry `ownerApproval.status: "approved"` (`djshellshoxxx`, 2026-12-13,
+#819) and the gate-authority patch is applied on this branch. The approval takes effect only when the owner merges #819.
+The packet's precondition (branch protection or CODEOWNERS so approval is a protected owner action) is a repository
+setting and is **not** done by this PR. Everything below is AI-assisted engineering analysis. It is **not an external or
 professional audit**, and it does not qualify GhostPay for deployment, mainnet or real funds. Nothing in this packet
 approves a disposition: only the owner can, by editing `ownerApproval` in a reviewed pull request.
 
 | Item | Value |
 |---|---|
 | Base | main `0934ea094cb1db90293b74d2d1e9d9324e09a883` |
-| Registry | [`mythril-dispositions.json`](mythril-dispositions.json): 13 entries, all `ownerApproval.status: "pending"`, `expiresAt` 2027-06-01 |
+| Registry | [`mythril-dispositions.json`](mythril-dispositions.json): 13 entries, all `ownerApproval.status: "approved"` (owner, 2026-12-13), `expiresAt` 2027-06-01 |
 | Checker | [`scripts/contract-analysis/mythril-disposition-check.mjs`](../../scripts/contract-analysis/mythril-disposition-check.mjs) (report only today) |
-| Option A patch | [`mythril-disposition-gate-authority.patch`](mythril-disposition-gate-authority.patch), stored, **not applied** |
+| Option A patch | [`mythril-disposition-gate-authority.patch`](mythril-disposition-gate-authority.patch), applied on this branch 2026-12-13 after the owner chose A |
 | Toolchain | Mythril 0.24.8 through `mythril-compat.py`, solc 0.8.28, runner `run-mythril.sh` (900 s, `-t 3`, optimizer 200, `cancun`) unchanged |
 | Evidence | CI artifacts 15233488485 (`fd5e5911`, R1–R12), 15388493183 (`0934ea09`, R1–R11 + R13), 15544596857 (nightly on `0934ea09`, R1–R11) and a cancelled partial run 15570453006, recorded in [`data/mythril-disposition-gate-20261202/`](data/mythril-disposition-gate-20261202/) |
 | Handoff with commands and results | [`docs/handoffs/MYTHRIL_DISPOSITION_GATE_20261202.md`](../handoffs/MYTHRIL_DISPOSITION_GATE_20261202.md) |

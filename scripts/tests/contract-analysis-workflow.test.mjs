@@ -66,27 +66,28 @@ test('the workflow analysis shell records and rethrows both successful and abnor
   const directory = mkdtempSync(join(tmpdir(), 'ghostpay-analysis-exit-'));
   try {
     mkdirSync(join(directory, 'scripts'));
-    for (const code of [0, 137]) {
-      writeFileSync(join(directory, 'scripts/run-echidna.sh'), `printf 'native report\\n'\nexit ${code}\n`);
+    for (const [analyzer, code, expected] of [['echidna', 0, 0], ['echidna', 1, 1], ['echidna', 137, 137], ['mythril', 0, 0], ['mythril', 1, 0], ['mythril', 2, 2], ['mythril', 137, 137]]) {
+      writeFileSync(join(directory, `scripts/run-${analyzer}.sh`), `printf 'native report\\n'\nexit ${code}\n`);
       const result = spawnSync('bash', ['-c', shell], {
         cwd: directory, encoding: 'utf8', timeout: 10_000,
-        env: { ...process.env, ANALYZER: 'echidna', RUNNER_TEMP: directory },
+        env: { ...process.env, ANALYZER: analyzer, RUNNER_TEMP: directory },
       });
-      assert.equal(result.status, code, result.stdout + result.stderr);
+      // Only Mythril's issue exit is handed to the disposition gate; the recorded exit code stays the runner's.
+      assert.equal(result.status, expected, `${analyzer} ${code}: ${result.stdout}${result.stderr}`);
       assert.equal(readFileSync(join(directory, 'ghostpay-contract-analysis/exit-code.txt'), 'utf8'), `${code}\n`);
       assert.equal(readFileSync(join(directory, 'ghostpay-contract-analysis/report.log'), 'utf8'), 'native report\n');
     }
   } finally { rmSync(directory, { recursive: true, force: true }); }
 });
 
-const dispositionStep = (workflow) => workflow.match(/- name: Check finding-specific Mythril dispositions \(report only\)\n {8}if: (.*)\n {8}run: \|\n((?: {10}[^\n]*\n)+)/);
+const dispositionStep = (workflow) => workflow.match(/- name: Mythril disposition gate \(owner-approved entries only\)\n {8}if: (.*)\n {8}run: \|\n((?: {10}[^\n]*\n)+)/);
 
-test('the Mythril disposition check is report-only: after collection, before upload, never replacing the runner exit', () => {
+test('the Mythril disposition gate decides issue reports: after collection, before upload; other runner failures still fail', () => {
   const workflow = readFileSync(join(root, '.github/workflows/contract-analysis.yml'), 'utf8');
   const step = dispositionStep(workflow);
   assert.ok(step, 'disposition step');
   assert.equal(step[1], "always() && matrix.analyzer == 'mythril'");
-  const order = ['name: Execute the unchanged full analyzer runner', 'name: Preserve bounded output', 'name: Check finding-specific Mythril dispositions', 'name: Upload analysis evidence']
+  const order = ['name: Execute the unchanged full analyzer runner', 'name: Preserve bounded output', 'name: Mythril disposition gate', 'name: Upload analysis evidence']
     .map((needle) => workflow.indexOf(needle));
   assert.ok(order.every((at) => at >= 0));
   assert.deepEqual([...order].sort((a, b) => a - b), order);
@@ -94,11 +95,12 @@ test('the Mythril disposition check is report-only: after collection, before upl
   assert.match(step[2], /GITHUB_STEP_SUMMARY/);
   // The checker writes into the uploaded artifact directory; the runner step still rethrows its own exit code.
   assert.match(step[2], /--json-out "\$out\/disposition-check\.json" --markdown-out "\$out\/disposition-check\.md"/);
-  assert.match(workflow, /name: Execute the unchanged full analyzer runner[\s\S]*?exit "\$status"\n\s+- name: Preserve bounded output/);
-  assert.doesNotMatch(step[2], /run-mythril|exit-code\.txt|metadata\.json"\s*>|exit 0/);
+  assert.match(workflow, /name: Execute the unchanged full analyzer runner[\s\S]*?if \[\[ "\$ANALYZER" == mythril && "\$status" -eq 1 \]\]; then[\s\S]*?exit 0\n {10}fi\n {10}exit "\$status"\n\s+- name: Preserve bounded output/);
+  assert.match(step[2], /--mode gate --expected-commit "\$REQUESTED_COMMIT"/);
+  assert.doesNotMatch(step[2], /run-mythril|exit-code\.txt|metadata\.json"\s*>|exit 0|\|\| true/);
 });
 
-test('the disposition step reports the pending owner decision with a nonzero exit and summarizes unusable input', () => {
+test('the disposition step passes the owner-approved registry, fails on bad evidence and summarizes unusable input', () => {
   const shell = dispositionStep(readFileSync(join(root, '.github/workflows/contract-analysis.yml'), 'utf8'))[2].replace(/^ {10}/gm, '');
   const directory = mkdtempSync(join(tmpdir(), 'ghostpay-disposition-step-'));
   try {
@@ -114,17 +116,17 @@ test('the disposition step reports the pending owner decision with a nonzero exi
     const fakeForge = (body) => writeFileSync(join(bin, 'forge'), `#!/usr/bin/env bash\nprintf '%s\\n' "$@" > "${join(directory, 'forge.args')}"\n${body}\n`, { mode: 0o755 });
     const run = () => spawnSync('bash', ['-c', shell], {
       cwd: root, encoding: 'utf8', timeout: 30_000,
-      env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, RUNNER_TEMP: directory, GITHUB_STEP_SUMMARY: join(directory, 'summary.md') },
+      env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, RUNNER_TEMP: directory, GITHUB_STEP_SUMMARY: join(directory, 'summary.md'), REQUESTED_COMMIT: 'fd5e591151765b2dafe6345501ca40393e0f176a' },
     });
     fakeForge(`cat '${forgeJson}'`);
-    const pending = run();
-    assert.equal(pending.status, 1, pending.stdout + pending.stderr);
+    const approved = run();
+    assert.equal(approved.status, 0, approved.stdout + approved.stderr);
     assert.deepEqual(readFileSync(join(directory, 'forge.args'), 'utf8').trim().split('\n'), ['test', '--match-path', 'test/Mythril*.t.sol', '--json']);
-    assert.match(readFileSync(join(directory, 'summary.md'), 'utf8'), /12 matched, 0 suppressed by approved entries, 12 awaiting owner approval/);
+    assert.match(readFileSync(join(directory, 'summary.md'), 'utf8'), /12 matched, 12 suppressed by approved entries, 0 awaiting owner approval/);
     const result = JSON.parse(readFileSync(join(artifact, 'disposition-check.json'), 'utf8'));
-    assert.equal(result.ok, false);
+    assert.equal(result.ok, true);
     assert.equal(result.forgeResultsProvided, true);
-    assert.deepEqual([...new Set(result.failures.map((f) => f.code))], ['AWAITING_OWNER']);
+    assert.deepEqual(result.failures, []);
     // A failing forge run that still prints JSON is checked; one that prints nothing is reported as not run.
     fakeForge(`cat '${forgeJson}' | sed 's/"Success"/"Failure"/'; exit 1`);
     assert.equal(run().status, 1);
@@ -133,7 +135,7 @@ test('the disposition step reports the pending owner decision with a nonzero exi
     rmSync(join(artifact, 'forge-evidence.json'));
     assert.equal(run().status, 1);
     assert.equal(JSON.parse(readFileSync(join(artifact, 'disposition-check.json'), 'utf8')).forgeResultsProvided, false);
-    assert.match(readFileSync(join(directory, 'summary.md'), 'utf8'), /no forge results/);
+    assert.ok(JSON.parse(readFileSync(join(artifact, 'disposition-check.json'), 'utf8')).failures.some((f) => f.code === 'EVIDENCE_RESULTS_REQUIRED'));
     rmSync(join(artifact, 'report.log'));
     rmSync(join(artifact, 'disposition-check.md'));
     const missing = run();
@@ -247,17 +249,25 @@ test('the release analysis gate accepts only successful evidence of both analyze
   const directory = mkdtempSync(join(tmpdir(), 'ghostpay-release-analysis-'));
   const evidence = (analyzer) => join(directory, 'contract-analysis', analyzer, 'metadata.json');
   // Produce evidence with the real collector, as the contract-analysis job does after a run.
-  const collect = (analyzer, outcome, code) => {
+  // A clean Mythril report has one analysis document per runner target; the release gate re-checks it in gate mode
+  // together with the evidence-test results the contract-analysis job stores in the same artifact.
+  const cleanMythril = `${Array(5).fill(JSON.stringify({ error: null, issues: [], success: true })).join('\n')}\n`;
+  const recordedMythril = gunzipSync(readFileSync(join(root, 'docs/audits/data/mythril-disposition-gate-20261202/ci-15233488485-fd5e5911/report.log.gz')));
+  const forgeEvidence = readFileSync(join(root, 'docs/audits/data/mythril-disposition-gate-20261202/local-forge-evidence.json'));
+  const collect = (analyzer, outcome, code, report = analyzer === 'mythril' ? cleanMythril : `${analyzer} report\n`) => {
     const input = join(directory, `input-${analyzer}`);
     rmSync(input, { recursive: true, force: true }); mkdirSync(input);
-    writeFileSync(join(input, 'report.log'), `${analyzer} report\n`);
+    writeFileSync(join(input, 'report.log'), report);
     if (code !== undefined) writeFileSync(join(input, 'exit-code.txt'), `${code}\n`);
     const result = spawnSync('python3', [join(scripts, 'collect-analysis-report.py'), input, join(directory, 'contract-analysis', analyzer)], {
       cwd: root, encoding: 'utf8', timeout: 10_000,
       env: { ...process.env, ANALYZER: analyzer, ANALYSIS_OUTCOME: outcome, REQUESTED_COMMIT: head },
     });
     assert.equal(result.status, 0, result.stdout + result.stderr);
+    rmSync(join(directory, 'contract-analysis', analyzer, 'forge-evidence.json'), { force: true });
+    if (analyzer === 'mythril' && withForge) writeFileSync(join(directory, 'contract-analysis', analyzer, 'forge-evidence.json'), forgeEvidence);
   };
+  let withForge = true;
   const run = (sha = head) => spawnSync('bash', ['-c', gate], {
     cwd: root, encoding: 'utf8', timeout: 10_000, env: { ...process.env, RUNNER_TEMP: directory, GITHUB_SHA: sha },
   });
@@ -279,6 +289,18 @@ test('the release analysis gate accepts only successful evidence of both analyze
       collect(analyzer, 'cancelled'); rejects('cancelled analyzer without exit code');
       collect(analyzer, 'skipped'); rejects('skipped analyzer');
       collect(analyzer, 'success', 1); rejects('nonzero exit despite success outcome');
+      collect(analyzer, 'success', 2); rejects('abnormal exit despite success outcome');
+      if (analyzer === 'mythril') {
+        // Issues reported (exit 1) pass only through owner-approved dispositions (committed registry, approved on #819),
+        // and only with passing evidence-test results for this commit.
+        collect(analyzer, 'success', 1, recordedMythril);
+        const approved = run();
+        assert.equal(approved.status, 0, approved.stdout + approved.stderr);
+        withForge = false; collect(analyzer, 'success', 1, recordedMythril); withForge = true; rejects('approved issues without evidence-test results');
+        collect(analyzer, 'success', 0, recordedMythril); rejects('issues with a clean exit code');
+        collect(analyzer, 'success', 0, `${analyzer} report\n`); rejects('no analysis documents');
+        withForge = false; collect(analyzer, 'success', 0); withForge = true; rejects('no evidence-test results');
+      }
       collect(analyzer, 'failure', 0); rejects('failed outcome despite zero exit');
       rmSync(join(directory, 'contract-analysis', analyzer), { recursive: true }); rejects('absent evidence');
       const edits = {

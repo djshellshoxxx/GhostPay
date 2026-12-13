@@ -103,7 +103,7 @@ test('rejects abnormal exits even with clean-looking output from the affected co
   }
 });
 
-test('the disposition checker binds the unchanged runner output to its targets and never turns it green', () => {
+test('the disposition checker binds the unchanged runner output to its targets; the runner itself stays red', () => {
   // Real per-target documents from CI artifact 15233488485, replayed through the real runner script.
   const recorded = gunzipSync(readFileSync(join(root, 'docs/audits/data/mythril-disposition-gate-20261202/ci-15233488485-fd5e5911/report.log.gz')));
   const documents = recorded.toString('utf8').split('\n').filter((line) => line.startsWith('{'));
@@ -115,7 +115,13 @@ test('the disposition checker binds the unchanged runner output to its targets a
   const check = evaluate({ registry, reportText: result.stdout, repo: createRepo(root), now: new Date('2026-12-02T00:00:00Z') });
   assert.equal(check.counts.documents, contracts.length);
   assert.equal(check.counts.matched, 12);
-  assert.equal(check.counts.awaitingOwner, 12);
-  assert.equal(check.ok, false);
-  assert.deepEqual([...new Set(check.failures.map((f) => f.code))], ['AWAITING_OWNER']);
+  // The committed registry is owner-approved (#819): every matched issue is suppressed by the checker, not the runner.
+  assert.equal(check.counts.suppressed, 12);
+  assert.equal(check.counts.awaitingOwner, 0);
+  assert.equal(check.ok, true, JSON.stringify(check.failures));
+  // Reset to pending, the same output fails closed.
+  for (const e of registry.entries) e.ownerApproval = { status: 'pending', approvedBy: null, date: null, prUrl: null };
+  const pending = evaluate({ registry, reportText: result.stdout, repo: createRepo(root), now: new Date('2026-12-02T00:00:00Z') });
+  assert.equal(pending.ok, false);
+  assert.deepEqual([...new Set(pending.failures.map((f) => f.code))], ['AWAITING_OWNER']);
 });

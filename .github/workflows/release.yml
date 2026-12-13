@@ -160,13 +160,28 @@ jobs:
           set -euo pipefail
           head="$(git rev-parse HEAD)"
           for analyzer in echidna mythril; do
+            # Mythril exit 1 (issues reported) is accepted only when the disposition gate below passes on this
+            # commit's registry (owner decision, docs/audits/MYTHRIL_OWNER_DECISION_PACKET.md option A).
+            allowed='[0]'
+            if [[ "$analyzer" == mythril ]]; then allowed='[0,1]'; fi
             # One JSON document; the runner exit, step outcome and both commits must all match this build.
-            if ! jq -es --arg analyzer "$analyzer" --arg requested "$GITHUB_SHA" --arg head "$head" '
+            if ! jq -es --arg analyzer "$analyzer" --arg requested "$GITHUB_SHA" --arg head "$head" --argjson allowed "$allowed" '
               length == 1 and (.[0] | type == "object" and .schemaVersion == 1 and .analyzer == $analyzer and
                 .requestedCommit == $requested and .checkoutCommit == $head and .analysisOutcome == "success" and
-                .runnerExitCode == 0 and .reportPresent == true)
+                (.runnerExitCode | type == "number") and (.runnerExitCode as $code | $allowed | any(. == $code)) and
+                .reportPresent == true)
             ' "$RUNNER_TEMP/contract-analysis/$analyzer/metadata.json" > /dev/null; then
               echo "::error::$analyzer evidence is missing, unsuccessful or not for $head (requested $GITHUB_SHA)"
+              exit 1
+            fi
+            # Re-run the gate on this run's own artifact: report, metadata and the evidence-test results the
+            # contract-analysis job recorded for this commit, against the tagged commit's registry.
+            if [[ "$analyzer" == mythril ]] && ! node scripts/contract-analysis/mythril-disposition-check.mjs \
+                --mode gate --expected-commit "$GITHUB_SHA" \
+                --report "$RUNNER_TEMP/contract-analysis/mythril/report.log" \
+                --metadata "$RUNNER_TEMP/contract-analysis/mythril/metadata.json" \
+                --forge-results "$RUNNER_TEMP/contract-analysis/mythril/forge-evidence.json" > /dev/null; then
+              echo "::error::mythril issues are not all covered by owner-approved, current dispositions on $head"
               exit 1
             fi
             echo "$analyzer passed on $head"

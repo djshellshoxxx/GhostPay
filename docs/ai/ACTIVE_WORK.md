@@ -15,7 +15,8 @@ Overlap: #212, #225, #255, #468, #763 (donor code ported with provenance headers
 separate hunks). Acceptance: checker fails closed and stays red until the owner records approval; `run-mythril.sh`,
 detector settings and `packages/contracts/src` byte-identical to main; no dependency, lockfile or permission change.
 2026-12-13 follow-up (Claude Code, same branch, no force-push): merged main `2dc73377` to clear the ACTIVE_WORK conflict;
-local Mythril re-run on `2dc73377` recorded under `local-2dc73377/`; 10/10 matched, 0 unlisted. Still awaiting owner decision.
+local Mythril re-run on `2dc73377` recorded under `local-2dc73377/`; 10/10 matched, 0 unlisted. Owner chose option A on 2026-12-13: approvals recorded
+and the gate-authority patch applied on this branch; owner merges.
 
 # SCAN-A/SCAN-B slice — optional reference service for the public `/v1/logs` announcement API (2026-11-25 UTC)
 

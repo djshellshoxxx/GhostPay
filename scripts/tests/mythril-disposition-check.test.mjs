@@ -22,7 +22,15 @@ const FACTORY = 'packages/contracts/src/PolicyAccountFactory.sol';
 const GUARD = 'packages/contracts/lib/openzeppelin-contracts/contracts/utils/ReentrancyGuard.sol';
 const EXPIRY_TESTS = 'packages/contracts/test/MythrilExpiryDispositions.t.sol';
 
-const registry = () => JSON.parse(readFileSync(join(root, REGISTRY_PATH), 'utf8'));
+/** The committed registry, as the owner approved it on #819 (option A, 2026-12-13). */
+const committed = () => JSON.parse(readFileSync(join(root, REGISTRY_PATH), 'utf8'));
+const PENDING = { status: 'pending', approvedBy: null, date: null, prUrl: null };
+/** The committed registry with every approval reset to pending: the fixture for fail-closed behaviour. */
+const registry = () => {
+  const value = committed();
+  for (const e of value.entries) e.ownerApproval = { ...PENDING };
+  return value;
+};
 const approve = (value, ids = null) => {
   for (const e of value.entries) {
     if (ids === null || ids.includes(e.id)) {
@@ -85,11 +93,13 @@ const gateArgs = (extra = {}) => ({ mode: 'gate', expectedCommit: CI_ALL_COMMIT,
 const codes = (result) => [...new Set(result.failures.map((f) => f.code))].sort();
 const withText = (path, edit) => new Map([[path, Buffer.from(edit(readFileSync(join(root, path), 'utf8')))]]);
 
-test('registry: 13 entries R1..R13, all pending, current fingerprints and resolvable evidence tests', () => {
-  const value = registry();
+test('registry: 13 entries R1..R13, all owner-approved on #819, current fingerprints and resolvable evidence tests', () => {
+  const value = committed();
   loadRegistry(value);
   assert.deepEqual(value.entries.map((e) => e.id), Array.from({ length: 13 }, (_, i) => `R${i + 1}`));
-  assert.ok(value.entries.every((e) => e.ownerApproval.status === 'pending' && e.ownerApproval.approvedBy === null));
+  for (const e of value.entries) {
+    assert.deepEqual(e.ownerApproval, { status: 'approved', approvedBy: 'djshellshoxxx', date: '2026-12-13', prUrl: 'https://github.com/djshellshoxxx/GhostPay/pull/819' }, e.id);
+  }
   const repo = createRepo(root);
   const toolchain = readToolchain(repo);
   assert.deepEqual(value.toolchain, toolchain, 'a runner or workflow pin change must update the registry');
@@ -307,19 +317,19 @@ test('output carries no free-text issue fields and the markdown states the pendi
   assert.match(markdown, /not an audit/);
 });
 
-test('CLI: exit 1 for the committed registry, 0 for an approved copy, 2 for unusable input; writes both outputs', () => {
+test('CLI: exit 1 for a pending registry, 0 for the committed (approved) registry, 2 for unusable input; writes both outputs', () => {
   const directory = mkdtempSync(join(tmpdir(), 'ghostpay-mythril-disposition-'));
   try {
     const { reportBytes, metadata } = recorded(CI_ALL);
     writeFileSync(join(directory, 'report.log'), reportBytes);
     writeFileSync(join(directory, 'metadata.json'), JSON.stringify(metadata));
-    writeFileSync(join(directory, 'approved.json'), JSON.stringify(approve(registry())));
+    writeFileSync(join(directory, 'pending.json'), JSON.stringify(registry()));
     const run = (...args) => spawnSync(process.execPath, [checker, '--report', join(directory, 'report.log'), '--metadata', join(directory, 'metadata.json'), '--now', NOW.toISOString(), ...args], { encoding: 'utf8', timeout: 30_000 });
-    const pending = run('--json-out', join(directory, 'out.json'), '--markdown-out', join(directory, 'out.md'));
+    const pending = run('--registry', join(directory, 'pending.json'), '--json-out', join(directory, 'out.json'), '--markdown-out', join(directory, 'out.md'));
     assert.equal(pending.status, 1, pending.stderr);
     assert.equal(JSON.parse(readFileSync(join(directory, 'out.json'), 'utf8')).counts.awaitingOwner, 12);
     assert.equal(readFileSync(join(directory, 'out.md'), 'utf8'), pending.stdout);
-    const approved = run('--registry', join(directory, 'approved.json'));
+    const approved = run();
     assert.equal(approved.status, 0, approved.stdout + approved.stderr);
     assert.match(approved.stdout, /\*\*PASS\*\*/);
     assert.equal(run('--registry', join(directory, 'missing.json')).status, 2);
@@ -364,7 +374,7 @@ test('gate mode passes only with pinned metadata and passing forge evidence; rep
   const pass = check({ reg: approve(registry()), ...gateArgs() });
   assert.equal(pass.ok, true, JSON.stringify(pass.failures));
   assert.equal(pass.mode, 'gate');
-  // The committed registry is pending: gate mode fails exactly like report mode.
+  // A pending registry fails gate mode exactly like report mode.
   assert.deepEqual(codes(check(gateArgs())), ['AWAITING_OWNER']);
   // Report mode accepts absent metadata and forge results (notes); gate mode does not.
   const full = recorded(CI_ALL);
