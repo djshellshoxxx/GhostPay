@@ -44,7 +44,7 @@ function deferred<T>() {
 beforeEach(() => {
   clearSession();
   window.localStorage.clear();
-  window.sessionStorage.clear();
+  window.localStorage.clear();
   resetSweepAttemptsForTests();
   setKeyVaultStoreForTests(new MemoryKeyVaultStore());
 });
@@ -375,7 +375,7 @@ describe.each(['direct', 'same-nonce replacement'] as const)('Sweep %s signing c
     const m = mount();
     await reviewedDirect(m, resign);
     const original = getSweepAttempt(CHAIN, OWNER);
-    const originalJournal = window.sessionStorage.getItem(SWEEP_JOURNAL_KEY);
+    const originalJournal = window.localStorage.getItem(SWEEP_JOURNAL_KEY);
     const vaultGate = deferred<Awaited<ReturnType<typeof keyVault.authorizeEncryptedVault>>>();
     const rpcGate = deferred<void>();
     if (stage === 'vault') vi.spyOn(keyVault, 'authorizeEncryptedVault').mockReturnValue(vaultGate.promise);
@@ -391,14 +391,14 @@ describe.each(['direct', 'same-nonce replacement'] as const)('Sweep %s signing c
     expect(submitted).not.toHaveBeenCalled();
     expect(getSweepAttempt(CHAIN, OWNER)).toEqual(original);
     expect(getSweepAttempt(CHAIN, OTHER_DESTINATION)).toBeUndefined();
-    expect(window.sessionStorage.getItem(SWEEP_JOURNAL_KEY)).toBe(originalJournal);
+    expect(window.localStorage.getItem(SWEEP_JOURNAL_KEY)).toBe(originalJournal);
   });
 
   it.each(['recipient', 'balance', 'provider', 'mode', 'selection'] as const)('refuses handoff and preserves the original journal if %s changes inside the helper', async (change) => {
     const m = mount();
     await reviewedDirect(m, resign);
     const original = getSweepAttempt(CHAIN, OWNER);
-    const originalJournal = window.sessionStorage.getItem(SWEEP_JOURNAL_KEY);
+    const originalJournal = window.localStorage.getItem(SWEEP_JOURNAL_KEY);
     const gate = deferred<void>();
     const dispatched = vi.fn();
     const submitted = vi.spyOn(sweepLib, 'directSweep').mockImplementation(async (input) => {
@@ -415,7 +415,7 @@ describe.each(['direct', 'same-nonce replacement'] as const)('Sweep %s signing c
     expect(dispatched).not.toHaveBeenCalled();
     expect(getSweepAttempt(CHAIN, OWNER)).toEqual(original);
     expect(getSweepAttempt(CHAIN, OTHER_DESTINATION)).toBeUndefined();
-    expect(window.sessionStorage.getItem(SWEEP_JOURNAL_KEY)).toBe(originalJournal);
+    expect(window.localStorage.getItem(SWEEP_JOURNAL_KEY)).toBe(originalJournal);
   });
 
   it.each(['submitted', 'unknown-after-handoff'] as const)('retains %s evidence and prior hashes after a post-handoff edit', async (outcome) => {

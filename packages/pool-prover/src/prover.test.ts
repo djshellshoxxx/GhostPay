@@ -2,10 +2,11 @@ import { createServer } from 'node:http';
 import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { afterAll, describe, expect, it } from 'vitest';
-import { PUBLIC_SIGNAL_COUNT, ProverError, defaultLoader, handleWorkerRequest, loadArtifacts, prove, snarkjsEngine, terminateProver, verify, type Groth16Engine, type ProveRequest, type ProverArtifacts } from './prover.js';
+import { PUBLIC_SIGNAL_COUNT, ProverError, defaultLoader, handleWorkerRequest, loadArtifacts, prove, snarkjsEngine, terminateProver, verify, type Groth16Engine, type Groth16Proof, type ProveRequest, type ProverArtifacts } from './prover.js';
 
 const wasm = new Uint8Array([1, 2, 3]);
 const zkey = new Uint8Array([4, 5, 6, 7]);
@@ -69,12 +70,57 @@ describe('prove', () => {
     expect(await code(prove(req(), { loader, engine: engine({ fullProve: () => Promise.resolve({ proof, publicSignals: sig(4) }) }) }))).toBe('BAD_PROOF');
     expect(await code(prove(req({ kind: 'commitment' }), { loader, engine: engine({ fullProve: () => Promise.resolve({ proof, publicSignals: sig(4) }) }) }))).toBe('ok');
   });
+  it('refuses unreduced public signals and proof coordinates without expectedSignals', async () => {
+    const r = 21888242871839275222246405745257275088548364400416034343698204186575808495617n;
+    const q = 21888242871839275222246405745257275088696311157297823662689037894645226208583n;
+    const run = (out: unknown) => code(prove(req({ kind: 'commitment' }), { loader, engine: engine({ fullProve: () => Promise.resolve(out as never) }) }));
+    // Largest reduced values are accepted.
+    expect(await run({ proof: { ...proof, pi_a: [String(q - 1n), '2', '1'] }, publicSignals: [String(r - 1n), '0', '0', '0'] })).toBe('ok');
+    // Scalar-field modulus, a 78-digit value and a base-field modulus are refused.
+    expect(await run({ proof, publicSignals: [String(r), '0', '0', '0'] })).toBe('BAD_PROOF');
+    expect(await run({ proof, publicSignals: ['9'.repeat(78), '0', '0', '0'] })).toBe('BAD_PROOF');
+    expect(await run({ proof: { ...proof, pi_a: [String(q), '2', '1'] }, publicSignals: sig(4) })).toBe('BAD_PROOF');
+    expect(await run({ proof: { ...proof, pi_b: [['1', '2'], [String(q), '4'], ['1', '0']] }, publicSignals: sig(4) })).toBe('BAD_PROOF');
+    expect(await run({ proof: { ...proof, pi_c: ['5', '9'.repeat(78), '1'] }, publicSignals: sig(4) })).toBe('BAD_PROOF');
+  });
   it('default engine rejects garbage artifacts as PROVE_FAILED', async () => {
     expect(await code(prove(req(), { loader }))).toBe('PROVE_FAILED');
   });
 });
 
 describe('verify', () => {
+  it('accepts only literal boolean true from the verifier at runtime', async () => {
+    for (const kind of ['withdraw', 'commitment'] as const) {
+      const signals = sig(PUBLIC_SIGNAL_COUNT[kind]);
+      for (const value of [true, false, 1, 0, 'true', 'false', {}, [], null, undefined]) {
+        // A typed engine port can still return a malformed value at runtime.
+        expect(await verify(kind, {}, proof, signals, { engine: engine({ verify: () => Promise.resolve(value as never) }) })).toBe(value === true);
+      }
+    }
+  });
+  it.each(['withdraw', 'commitment'] as const)('checks %s field bounds and proof shape before the engine', async (kind) => {
+    const r = 21888242871839275222246405745257275088548364400416034343698204186575808495617n;
+    const q = 21888242871839275222246405745257275088696311157297823662689037894645226208583n;
+    const n = PUBLIC_SIGNAL_COUNT[kind];
+    const withFirst = (v: bigint): string[] => [String(v), ...sig(n - 1)];
+    const cases: [string, Groth16Proof, string[], boolean][] = [
+      ['scalar max signal', proof, withFirst(r - 1n), true],
+      ['base max coordinate', { ...proof, pi_a: [String(q - 1n), '2', '1'] }, sig(n), true],
+      ['coordinate equal to scalar modulus (base field applies)', { ...proof, pi_c: [String(r), '6', '1'] }, sig(n), true],
+      ['scalar modulus signal', proof, withFirst(r), false],
+      ['scalar modulus + 1 signal', proof, withFirst(r + 1n), false],
+      ['base modulus coordinate', { ...proof, pi_b: [['1', '2'], [String(q), '4'], ['1', '0']] }, sig(n), false],
+      ['base modulus + 1 coordinate', { ...proof, pi_a: [String(q + 1n), '2', '1'] }, sig(n), false],
+      ['non-canonical signal', proof, ['01', ...sig(n - 1)], false],
+      ['malformed proof', { pi_a: ['1'] } as unknown as Groth16Proof, sig(n), false],
+    ];
+    for (const [name, p, signals, accepted] of cases) {
+      let calls = 0;
+      const e = engine({ verify: () => { calls++; return Promise.resolve(true); } });
+      expect([name, await verify(kind, {}, p, signals, { engine: e }), calls]).toEqual([name, accepted, accepted ? 1 : 0]);
+    }
+    expect(await verify('other' as never, {}, proof, sig(n), { engine: engine() })).toBe(false);
+  });
   it('fails closed', async () => {
     expect(await verify('withdraw', {}, proof, sig(9), { engine: engine() })).toBe(true);
     expect(await verify('withdraw', {}, proof, sig(8), { engine: engine() })).toBe(false);
@@ -101,10 +147,10 @@ describe('worker handler', () => {
 describe('defaultLoader', () => {
   it('reads files, file urls and loopback http; refuses others', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'prover-'));
-    const f = join(dir, 'a.bin');
+    const f = join(dir, 'a #%.bin');
     await writeFile(f, new Uint8Array([9, 8]));
     expect(await defaultLoader(f)).toEqual(new Uint8Array([9, 8]));
-    expect(await defaultLoader(`file://${f}`)).toEqual(new Uint8Array([9, 8]));
+    expect(await defaultLoader(pathToFileURL(f).href)).toEqual(new Uint8Array([9, 8]));
     const srv = createServer((rq, rs) => {
       if (rq.url === '/ok') rs.end(Buffer.from([1, 1]));
       else {

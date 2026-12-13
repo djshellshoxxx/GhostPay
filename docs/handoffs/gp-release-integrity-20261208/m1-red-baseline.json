@@ -1,0 +1,32 @@
+{
+  "milestone": "M1",
+  "title": "Security audit failing reproductions (red baseline on main c421830afb2082118ca07a249b7d805ab302dc95)",
+  "baseCommit": "c421830afb2082118ca07a249b7d805ab302dc95",
+  "command": "node --test scripts/tests/release-integrity-security.test.mjs",
+  "environment": {
+    "os": "linux-x64",
+    "node": "v22.23.5",
+    "offline": true
+  },
+  "summary": {
+    "topLevelTests": 11,
+    "totalSubtests": 56,
+    "passed": 5,
+    "failed": 51,
+    "skipped": 0,
+    "durationMs": 20297.09
+  },
+  "confirmedDefectCategories": [
+    "verify-release.sh duplicate JSON keys accepted by both node and python3 readers",
+    "verify-release.sh JSON type coercion accepted (string/array schemaVersion, array channel/commit in node, string bytes)",
+    "verify-release.sh ignores contradictory sourceTree/channelReasons on release channel",
+    "verify-release.sh accepts unauthorized extra artifact kinds",
+    "verify-release.sh never validates SBOM JSON structure, CycloneDX format, or serialNumber/timestamp",
+    "verify-release.sh accepts duplicate archive entries, case-insensitive collisions, backslash traversal, setuid permissions, decompression bombs, sourceMappingURL, inline scripts/handlers, broken HTML refs, leaked anvil dev keys, and mismatched build-info.json commits",
+    "verify-release.sh accepts symlinked tarball, SHA256SUMS, and release-manifest.json inputs",
+    "verify-tag.sh allows TMPDIR command injection in PGP trap, obeys git refs/replace spoofing, accepts allowed_signers without namespaces=\"git\" or with wildcard principals, and accepts symlinked trust roots",
+    "gen-release-manifest.mjs accepts path traversal in --tarball and crashes with RangeError on huge --source-date-epoch",
+    "normalize-sbom.mjs accepts duplicate JSON keys, non-object/non-CycloneDX JSON, huge epochs (RangeError), and leaks local file: URLs",
+    ".github/actions/release-verify/verify.sh accepts development channel manifests and unsafe archives with traversal"
+  ]
+}

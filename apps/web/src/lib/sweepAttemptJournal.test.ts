@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DirectSweepAttempt, SweepLock } from './sweep';
-import { MAX_OTHER_HASHES, MAX_SWEEP_ATTEMPTS, readSweepAttempts, SWEEP_JOURNAL_KEY, SweepJournalUnavailableError, writeSweepAttempt, type SweepJournalStorage } from './sweepAttemptJournal';
+import { MAX_OTHER_HASHES, MAX_SWEEP_ATTEMPTS, migrateLegacySweepJournal, readSweepAttempts, SWEEP_JOURNAL_KEY, SweepJournalUnavailableError, writeSweepAttempt, type SweepJournalLegacyStorage, type SweepJournalStorage } from './sweepAttemptJournal';
 
 function storage(): SweepJournalStorage & { data: Map<string, string> } {
   const data = new Map<string, string>();
@@ -13,7 +13,7 @@ const lock = (n: number, status: SweepLock['status'] = 'unknown-after-handoff'):
 const DEST = '0x6666666666666666666666666666666666666666';
 const other = (n: number): `0x${string}` => `0x${n.toString(16).padStart(64, 'e')}`;
 
-describe('tab-scoped sweep attempt journal', () => {
+describe('durable sweep attempt journal', () => {
   it('round-trips a lock exactly, with and without a nonce', () => {
     const s = storage();
     writeSweepAttempt(lock(1), s);
@@ -115,18 +115,18 @@ describe('tab-scoped sweep attempt journal', () => {
     expect(s.data.get(SWEEP_JOURNAL_KEY)).toBe(raw);
   });
 
-  it('fails closed when storage throws, and leaves a tombstone when a write does not stick', () => {
+  it('fails closed when storage throws, and leaves the earlier journal (no durable tombstone) when a write does not stick', () => {
     expect(() => readSweepAttempts({ getItem: () => { throw new Error('denied'); }, setItem: () => undefined })).toThrow(SweepJournalUnavailableError);
 
-    // setItem silently drops the journal but accepts the tombstone.
+    // setItem silently drops the journal: the read-back fails and the earlier journal stays.
     const lossy = storage();
     writeSweepAttempt(lock(1), lossy);
     const before = lossy.data.get(SWEEP_JOURNAL_KEY);
     let calls = 0;
     const dropping: SweepJournalStorage = { getItem: (k) => lossy.getItem(k), setItem: (k, v) => { calls += 1; if (calls > 1) lossy.setItem(k, v); } };
     expect(() => { writeSweepAttempt(lock(2), dropping); }).toThrow(SweepJournalUnavailableError);
-    expect(lossy.data.get(SWEEP_JOURNAL_KEY)).not.toBe(before);
-    expect(() => readSweepAttempts(lossy)).toThrow(SweepJournalUnavailableError);
+    expect(lossy.data.get(SWEEP_JOURNAL_KEY)).toBe(before);
+    expect(readSweepAttempts(lossy)).toEqual([lock(1)]);
 
     // Quota: every setItem throws; the old journal stays and the caller is told.
     const full = storage();
@@ -157,5 +157,74 @@ describe('tab-scoped sweep attempt journal', () => {
     expect(owners).toContain(owner(1000));
     expect(() => { writeSweepAttempt(lock(2000), s); }).toThrow(/still pending/);
     expect(readSweepAttempts(s).map((a) => a.owner)).not.toContain(owner(2000));
+  });
+});
+
+describe('migrating the legacy tab-scoped journal', () => {
+  const legacyStore = (): SweepJournalLegacyStorage & { data: Map<string, string> } => {
+    const base = storage();
+    return { ...base, removeItem: (k) => { base.data.delete(k); } };
+  };
+
+  it('copies every legacy lock into the durable journal, keeps durable locks, and removes the legacy entry', () => {
+    const durable = storage();
+    const legacy = legacyStore();
+    writeSweepAttempt(lock(1), durable);
+    writeSweepAttempt(lock(2), legacy);
+    migrateLegacySweepJournal(durable, legacy);
+    expect(readSweepAttempts(durable)).toEqual([lock(1), lock(2)]);
+    expect(legacy.data.has(SWEEP_JOURNAL_KEY)).toBe(false);
+  });
+
+  it('does nothing without a legacy journal, and is idempotent', () => {
+    const durable = storage();
+    const legacy = legacyStore();
+    migrateLegacySweepJournal(durable, legacy);
+    expect(durable.data.has(SWEEP_JOURNAL_KEY)).toBe(false);
+    writeSweepAttempt(lock(1), legacy);
+    migrateLegacySweepJournal(durable, legacy);
+    migrateLegacySweepJournal(durable, legacy);
+    expect(readSweepAttempts(durable)).toEqual([lock(1)]);
+  });
+
+  it('refuses (fail closed, legacy kept) when the two journals disagree about an unresolved lock', () => {
+    const durable = storage();
+    const legacy = legacyStore();
+    writeSweepAttempt(lock(1, 'unknown-after-handoff'), durable);
+    writeSweepAttempt({ ...lock(1), expectedHash: `0x${'cd'.repeat(32)}` }, legacy);
+    const before = durable.data.get(SWEEP_JOURNAL_KEY);
+    expect(() => { migrateLegacySweepJournal(durable, legacy); }).toThrow(SweepJournalUnavailableError);
+    expect(durable.data.get(SWEEP_JOURNAL_KEY)).toBe(before);
+    expect(legacy.data.has(SWEEP_JOURNAL_KEY)).toBe(true);
+  });
+
+  it('keeps the durable lock when both are resolved and different, and an identical pair merges quietly', () => {
+    const durable = storage();
+    const legacy = legacyStore();
+    writeSweepAttempt(lock(1, 'included'), durable);
+    writeSweepAttempt({ ...lock(1, 'expired') }, legacy);
+    migrateLegacySweepJournal(durable, legacy);
+    expect(readSweepAttempts(durable)).toEqual([lock(1, 'included')]);
+    writeSweepAttempt(lock(1, 'included'), legacy);
+    migrateLegacySweepJournal(durable, legacy);
+    expect(readSweepAttempts(durable)).toEqual([lock(1, 'included')]);
+  });
+
+  it('refuses when the legacy journal is unreadable, or the durable one cannot take the merge, or the legacy entry sticks', () => {
+    const durable = storage();
+    const garbled = legacyStore();
+    garbled.data.set(SWEEP_JOURNAL_KEY, '{not json');
+    expect(() => { migrateLegacySweepJournal(durable, garbled); }).toThrow(SweepJournalUnavailableError);
+    expect(garbled.data.get(SWEEP_JOURNAL_KEY)).toBe('{not json');
+
+    const legacy = legacyStore();
+    writeSweepAttempt(lock(1), legacy);
+    const quota: SweepJournalStorage = { getItem: (k) => durable.getItem(k), setItem: () => { throw new Error('quota'); } };
+    expect(() => { migrateLegacySweepJournal(quota, legacy); }).toThrow(SweepJournalUnavailableError);
+    expect(legacy.data.has(SWEEP_JOURNAL_KEY)).toBe(true);
+
+    const sticky: SweepJournalLegacyStorage = { getItem: (k) => legacy.getItem(k), setItem: () => undefined, removeItem: () => undefined };
+    expect(() => { migrateLegacySweepJournal(durable, sticky); }).toThrow(SweepJournalUnavailableError);
+    expect(() => { migrateLegacySweepJournal({ getItem: () => { throw new Error('denied'); }, setItem: () => undefined }, legacy); }).toThrow(SweepJournalUnavailableError);
   });
 });

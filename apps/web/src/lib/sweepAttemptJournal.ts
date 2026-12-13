@@ -4,13 +4,17 @@ import { UserFacingError } from './errors';
 import type { RelayedOrderRef, SweepLock, SweepLockStatus } from './sweep';
 
 /*
- * Tab-scoped persistence for sweep signing locks (GP-SWEEP-OUTCOME-01 follow-up). Same storage contract as the wallet
- * duplicate-attempt journal: sessionStorage, so the lock survives a reload of this tab but is not shared with other
- * tabs. Only what the lock needs is stored (chain, stealth owner, nonce, expected hash and the other hashes signed for
+ * Durable persistence for sweep signing locks (GP-SWEEP-OUTCOME-01 follow-up; REC-P1-03). The journal lives in
+ * `localStorage`, so a lock survives a reload, a restart and a new tab, and every tab of the origin sees the same
+ * locks (state.tsx re-reads it before each decision and on `storage` events). A journal that a previous build kept in
+ * this tab's `sessionStorage` is merged in once and then removed ({@link migrateLegacySweepJournal}). Reads and writes
+ * stay synchronous, so the check-then-write is atomic inside one tab but is not a cross-process lock: a browser that
+ * caches `localStorage` per process can still show a stale value to a second tab for a moment (recorded limit; the
+ * wallet journal closes that gap with IndexedDB and Web Locks). Only what the lock needs is stored (chain, stealth owner, nonce, expected hash and the other hashes signed for
  * that nonce, relayed order nonce/deadline/contract, status): never key material, destination or amount.
  *
- * Fail closed: an unreadable, oversized or malformed journal disarms signing until the user resolves it; it is never
- * silently treated as "no pending attempt". Unresolved locks are never evicted.
+ * Fail closed: an unreadable, oversized or malformed journal disarms signing until the user resolves it (reviews the
+ * address, then discards the record in the Sweep view); it is never silently treated as "no pending attempt". Unresolved locks are never evicted.
  */
 export const SWEEP_JOURNAL_KEY = 'ghostpay.sweep-attempts.v1';
 export const MAX_SWEEP_ATTEMPTS = 64;
@@ -20,8 +24,6 @@ export const MAX_SWEEP_ATTEMPTS = 64;
  */
 export const MAX_OTHER_HASHES = 3;
 const MAX_BYTES = 32_000;
-/** Valid JSON that is not a journal: written after a failed update so a reload cannot read an older, armed state. */
-const TOMBSTONE = '"unavailable"';
 const FIELDS = ['chainId', 'owner', 'nonce', 'expectedHash', 'otherHashes', 'order', 'status'];
 const ORDER_FIELDS = ['relayer', 'nonce', 'deadline'];
 const STATUSES: readonly string[] = ['submitted', 'unknown-after-handoff', 'included', 'reverted', 'expired', 'refused', 'replaced'];
@@ -38,9 +40,23 @@ export class SweepJournalUnavailableError extends UserFacingError {
   }
 }
 
+export interface SweepJournalLegacyStorage extends SweepJournalStorage {
+  removeItem(key: string): void;
+}
+
 export function browserSweepStorage(): SweepJournalStorage | undefined {
   if (typeof window === 'undefined') return undefined;
-  try { return window.sessionStorage; } catch { throw new SweepJournalUnavailableError(); }
+  try { return window.localStorage; } catch { throw new SweepJournalUnavailableError(); }
+}
+
+/** The pre-durable tab-scoped store; undefined where the embedding exposes none. A refusing store is "unavailable". */
+export function legacySweepStorage(): SweepJournalLegacyStorage | undefined {
+  if (typeof window === 'undefined') return undefined;
+  try {
+    // Typed non-null, but an embedding or a test can expose none: nothing to migrate then.
+    const store: unknown = window.sessionStorage;
+    return store === null || store === undefined ? undefined : (store as SweepJournalLegacyStorage);
+  } catch { throw new SweepJournalUnavailableError(); }
 }
 
 export const sweepAttemptKey = (chainId: number, owner: string): string => `${String(chainId)}:${owner.toLowerCase()}`;
@@ -145,7 +161,9 @@ export function readSweepAttempts(storage: SweepJournalStorage): readonly SweepL
 /**
  * Replaces the lock for the attempt's (chain, owner) and verifies the write by read-back. When the journal is full,
  * the oldest resolved lock is dropped; if every lock is unresolved the write is refused with a user-facing error.
- * On a storage failure a tombstone is attempted so that a reload reads "unavailable" instead of an older armed state.
+ * A failed write leaves the earlier journal untouched: it is never less restrictive than the lost update (a lock is
+ * persisted before handoff, and an outcome only follows an unresolved lock), and no tombstone is written because a
+ * durable one would disarm signing in every tab until the site data is cleared. The caller disarms this page instead.
  */
 export function writeSweepAttempt(attempt: SweepLock, storage: SweepJournalStorage): void {
   const lock = toSweepLock(attempt);
@@ -164,7 +182,46 @@ export function writeSweepAttempt(attempt: SweepLock, storage: SweepJournalStora
     storage.setItem(SWEEP_JOURNAL_KEY, text);
     if (storage.getItem(SWEEP_JOURNAL_KEY) !== text) throw new SweepJournalUnavailableError();
   } catch {
-    try { storage.setItem(SWEEP_JOURNAL_KEY, TOMBSTONE); } catch { /* storage refused even the tombstone */ }
+    throw new SweepJournalUnavailableError();
+  }
+}
+
+const isUnresolvedLock = (a: SweepLock): boolean => a.status === 'submitted' || a.status === 'unknown-after-handoff';
+
+function sameStored(a: SweepLock, b: SweepLock): boolean {
+  return JSON.stringify(encode(a)) === JSON.stringify(encode(b));
+}
+
+/**
+ * Merges the legacy tab-scoped journal into the durable one, once, then removes the legacy entry. Fail closed: an
+ * unreadable legacy journal, two different locks for one (chain, owner) where either is unresolved, or a result that
+ * cannot be written and read back throws {@link SweepJournalUnavailableError} and leaves the legacy entry in place.
+ * A resolved lock never displaces an unresolved one; between two resolved locks the durable one is kept.
+ */
+export function migrateLegacySweepJournal(storage: SweepJournalStorage, legacy: SweepJournalLegacyStorage): void {
+  let raw: string | null;
+  try { raw = legacy.getItem(SWEEP_JOURNAL_KEY); } catch { throw new SweepJournalUnavailableError(); }
+  if (raw === null) return;
+  const old = readSweepAttempts(legacy);
+  const merged = new Map<string, SweepLock>(readSweepAttempts(storage).map((a) => [sweepAttemptKey(a.chainId, a.owner), a]));
+  for (const a of old) {
+    const key = sweepAttemptKey(a.chainId, a.owner);
+    const have = merged.get(key);
+    if (have === undefined) merged.set(key, a);
+    else if (!sameStored(have, a) && (isUnresolvedLock(have) || isUnresolvedLock(a))) throw new SweepJournalUnavailableError();
+  }
+  const records = [...merged.values()];
+  if (records.length > MAX_SWEEP_ATTEMPTS) throw new SweepJournalUnavailableError();
+  const text = JSON.stringify(records.map(encode));
+  try {
+    if (text.length > MAX_BYTES) throw new SweepJournalUnavailableError();
+    if (storage.getItem(SWEEP_JOURNAL_KEY) !== text) {
+      storage.setItem(SWEEP_JOURNAL_KEY, text);
+      if (storage.getItem(SWEEP_JOURNAL_KEY) !== text) throw new SweepJournalUnavailableError();
+    }
+    legacy.removeItem(SWEEP_JOURNAL_KEY);
+    if (legacy.getItem(SWEEP_JOURNAL_KEY) !== null) throw new SweepJournalUnavailableError();
+  } catch {
     throw new SweepJournalUnavailableError();
   }
 }

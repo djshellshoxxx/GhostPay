@@ -1,0 +1,130 @@
+{
+  "schema": "ghostpay.p13.tfhe-fuzz-report/v1",
+  "recordedAt": "2026-12-08T19:26:43.696Z",
+  "durationMs": 553113.9,
+  "seed": "20261208a1b2c3d4e5f60718293a4b5c",
+  "status": "failed",
+  "totalFailures": 5,
+  "provenance": {
+    "gitCommit": "93e9a464512c94598ed9d979579270872e8eab20",
+    "gitDirty": false,
+    "lockfileSha256": "ff0cc82b4d74074d336de924d8fa57b24fb4b45ec04488c851ab3d8ea4a72505",
+    "dependencies": {
+      "@zama-fhe/sdk": {
+        "version": "3.7.1",
+        "integrity": "sha512-TDW76u6Tqu+/6tpwqJ3/fw2ZdUC/KAZ1WctuzDkncABbg0mOkM3xFyPyfsI7hfS6f4FnwdZKNlu0F4VdTVvJpg==",
+        "packageJsonSha256": "c7fa0ed67e43b38ef71dd6aec2276931406cdc36112acfd6d3ea03d8662a3a7a"
+      },
+      "@fhevm/sdk": {
+        "version": "0.13.2",
+        "integrity": "sha512-M1ZUKdRJedxRa57bVeQ7jrzVP6hKAXjS8WabvMNJKBui7C2ZXDsvoyb7qpLqYib85obA+OQTwcPZV/oxWfciWA==",
+        "packageJsonSha256": "1441b93efc2fb40da0441f444840dc97da951053dd1c0685c231c021e209f256"
+      },
+      "@playwright/test": {
+        "version": "1.64.1",
+        "integrity": "sha512-IaYGml/nSOiZWROfPtuIL7neuu9qDOZ3TNvNljUIrhDMxiGTgPjzj/g9p9RxpS2tSepPDRY+UwAaEeiKtUvIAg==",
+        "packageJsonSha256": "6b1c8bb530059f2555530e8dcc1b3803565237e17598683b3766c0fa313b3fd6"
+      }
+    },
+    "runnerFiles": {
+      "packages/confidential-amounts/qualification/browser-path.mjs": "2b50360e85c46409d9fc3cabfd2fd1a8d713c3a8b29fa081b6950ee7421409bb",
+      "packages/confidential-amounts/qualification/chromium-path.mjs": "d4cee88156cb463ea5c0e11fd2f6c274bf07e7cbd1be576568f30e792146ca0c",
+      "packages/confidential-amounts/qualification/tfhe-browser.mjs": "10cbe01f192af323244fee1649e79e4eb0fb33f6de9b6f974ffa37491d6b03c4",
+      "packages/confidential-amounts/qualification/tfhe-checkpoint.mjs": "dc6db5c093b97c0e52cfe8846f4a91822e51d96f53a577f285e6ca3a8f02f62e",
+      "packages/confidential-amounts/qualification/tfhe-diagnostics.mjs": "bc88c24c82fc05aa7089553feab94db9e6f4f965c970e40a7c16c6aa5ee183e8",
+      "packages/confidential-amounts/qualification/tfhe-fuzz.mjs": "15729c6f5c62eba5604a71526d6276198185a61a839b136302c96a2da6ab95f7",
+      "packages/confidential-amounts/qualification/tfhe-local.mjs": "7e92808c5596b631fd69060298505255d4e9db721878b41cba70778dc5b979f9",
+      "packages/confidential-amounts/qualification/tfhe-prng.mjs": "8ee23b1bf2ca493327f808cd3cb1ca6499025bd0308a3aadaf0e438b60812281",
+      "packages/confidential-amounts/qualification/tfhe-provenance.mjs": "bf8ae95ffe52e8c930fde58957923b3d396564dc5d8ec6e1eb70991bdf971622",
+      "packages/confidential-amounts/qualification/tfhe-reconcile.mjs": "36f688ad54a9eac57d1814f45a217b8d7480c16b19a56f240dcc9a858b8741b9",
+      "packages/confidential-amounts/qualification/tfhe-result.mjs": "4b0da3a06d53a7dd968b4972ab31e0369db1777f6a4a3677af5bbaed48cae7e6",
+      "packages/confidential-amounts/qualification/tfhe-runner.mjs": "ffde45765f1d2972877d43d9ffbae6b84cef4b088f77aba053518ff5f2bb7861",
+      "packages/confidential-amounts/qualification/tfhe-schema.mjs": "07fcbb9ccb6ec269fe1b6ebe7acaa765896bb28482364cb952f75e088a58ab6c",
+      "packages/confidential-amounts/qualification/tfhe-stress.mjs": "b01fd00dd7e8b4f925954a7035c7728d844dcdbb1ec83468fdf93c9465ec06a4",
+      "packages/confidential-amounts/qualification/tfhe-summary.mjs": "58da2fc95f7ff3d6c7525a1d5037db4f877498a689abe157bc14423fbf2b56ef",
+      "packages/confidential-amounts/qualification/tfhe-verify.mjs": "41a68cb61668a7580a4e1489b3ab680c503dadbd694c4381e50c59c56c9b0a13",
+      "packages/confidential-amounts/qualification/tfhe-worker.mjs": "4a407c01b6a9663bdde9d16a28581ce261e3eb66adbc0c23a3294bc9818c6239"
+    },
+    "wasm": {
+      "file": "@fhevm/sdk/wasm/tfhe/v1.5.3/tfhe_bg.wasm",
+      "version": "1.5.3",
+      "size": 4997890,
+      "sha256": "dd349c2e34834527890a80e1b70bf5ee57a02aabb7f65e32a1bca654db9201ec",
+      "verified": true
+    }
+  },
+  "phases": {
+    "lightweight": {
+      "executed": 100000,
+      "categoryCounts": {
+        "cliArgs": 16667,
+        "seedAndPrng": 16667,
+        "paths": 16667,
+        "diagnostics": 16667,
+        "browserPayload": 16666,
+        "plainData": 16666
+      },
+      "failures": []
+    },
+    "receiptCorruption": {
+      "executed": 1000,
+      "strategyCounts": {
+        "strategy_0": 100,
+        "strategy_1": 100,
+        "strategy_2": 100,
+        "strategy_3": 100,
+        "strategy_4": 100,
+        "strategy_5": 100,
+        "strategy_6": 100,
+        "strategy_7": 100,
+        "strategy_8": 100,
+        "strategy_9": 100
+      },
+      "failures": []
+    },
+    "realCryptoNegatives": {
+      "executed": 100,
+      "positiveControlCount": 4,
+      "categories": {
+        "wrongUser": 15,
+        "wrongContract": 15,
+        "wrongAcl": 10,
+        "wrongChain": 10,
+        "wrongPublicKey": 5,
+        "tamperedProof": 20,
+        "truncatedProof": 10,
+        "paddedProof": 5,
+        "garbageProof": 5,
+        "malformedMetadataLength": 3,
+        "wrongFheType": 2
+      },
+      "failures": [
+        {
+          "iteration": 85,
+          "category": "paddedProof",
+          "reason": "paddedProof was unexpectedly accepted"
+        },
+        {
+          "iteration": 86,
+          "category": "paddedProof",
+          "reason": "paddedProof was unexpectedly accepted"
+        },
+        {
+          "iteration": 87,
+          "category": "paddedProof",
+          "reason": "paddedProof was unexpectedly accepted"
+        },
+        {
+          "iteration": 88,
+          "category": "paddedProof",
+          "reason": "paddedProof was unexpectedly accepted"
+        },
+        {
+          "iteration": 89,
+          "category": "paddedProof",
+          "reason": "paddedProof was unexpectedly accepted"
+        }
+      ]
+    }
+  }
+}

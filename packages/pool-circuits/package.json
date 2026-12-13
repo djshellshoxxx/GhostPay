@@ -21,7 +21,7 @@
     "check:verifiers": "bash scripts/check-verifiers.sh",
     "gen:vectors": "node scripts/gen-vectors.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run --coverage",
+    "test": "node --test scripts/browser-proof-fixtures.test.mjs scripts/browser-proof-acceptance.test.mjs && vitest run --coverage",
     "lint": "eslint --config ../../eslint.config.js src test"
   },
   "dependencies": {
@@ -29,6 +29,8 @@
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
+    "@ghostpay/pool-prover": "0.1.0",
+    "@ghostpay/pool-sdk": "0.1.0",
     "@types/node": "22.20.5",
     "@vitest/coverage-v8": "5.0.5",
     "@zk-kit/lean-imt": "2.2.5",

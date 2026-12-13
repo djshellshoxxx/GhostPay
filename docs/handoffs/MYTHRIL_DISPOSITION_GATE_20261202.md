@@ -111,6 +111,28 @@ Sweep of every retained mythril artifact with the 13-entry registry (report mode
 timeout-dependent and unused). PR-head runs 15569647050, 15570040271, 15570453006 (cancelled) and 15569820243 (skipped)
 fail closed (`REPORT_INCOMPLETE`, `RUNNER_ERROR`, `REPORT_MISSING`); 15570453006 (2 of 5 documents) is a test fixture.
 
+## Refresh onto main 2dc73377 (2026-12-13)
+
+Branch conflicted with main only in `docs/ai/ACTIVE_WORK.md`; merged `origin/main` (`2dc73377`) without rewriting
+history, keeping this entry on top of main's claims. `packages/contracts/src` and `run-mythril.sh` stay byte-identical
+to main. The nightly mythril artifact for `2dc73377` (16633013799) could not be fetched from this environment, so the
+unchanged runner was re-run locally on main `2dc73377` (Python 3.12, Mythril 0.24.8 via `mythril-compat.py`, solc 0.8.28
+matching the repo sha256 pin), recorded in `docs/audits/data/mythril-disposition-gate-20261202/local-2dc73377/`
+(report sha256 `8102be46cbc0941d5bc592f5dc1244ebfe887092283f27256e07e1a562e5f308`, 254,068 bytes, not truncated).
+
+- Runner exit 1, 10 issues: R1–R7, R9–R11. Mediums are the same three: R5 (SWC-107, `deploy` line 117, PC 999),
+  R9 (SWC-107, Clones.sol:104, PC 2887), R11 (SWC-104, SafeERC20.sol:227, PC 2978). R8, R12, R13 not reproduced
+  (timeout-dependent, as before). No new record.
+- Checker, report mode with `--metadata` and `--forge-results`: 10 matched, 0 blocked, 0 unlisted, 10 awaiting owner,
+  exit 1. Every fingerprint (target and flagged source, import closure, toolchain) still matches current main.
+- `forge test --offline --match-path 'test/Mythril*.t.sol' --json` (Foundry 1.8.5, repo-pinned sha256): 66/66 Success.
+- `node --test scripts/tests/mythril-*.test.mjs scripts/tests/contract-analysis-workflow.test.mjs`: 55/55 pass.
+
+Independent re-read of the three mediums agrees with the registry: R5 and R9 are the intended fee-before-deploy order
+under `nonReentrant` with an immutable fee token and an address only this factory can create; R11 is a false positive
+because `trySafeTransferFrom`'s result is checked and the waiver path requires unchanged balances and allowance. No source
+change is proposed; the decision stays with the owner per the packet.
+
 ## Next
 
 1. Owner: decide option A, B or C (`docs/audits/MYTHRIL_OWNER_DECISION_PACKET.md`). For A, approve entries in a reviewed

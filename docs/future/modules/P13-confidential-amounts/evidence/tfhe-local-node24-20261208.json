@@ -1,0 +1,220 @@
+{
+  "schema": "ghostpay.p13.tfhe-local-qualification/v2",
+  "runId": "tfhe-2026-12-08T20-05-57-549Z-db4febe8",
+  "status": "passed",
+  "exitCode": 0,
+  "kind": "representative-bounded-real-crypto (local key, local CRS); NOT the approved network configuration",
+  "startedAt": "2026-12-08T20:05:57.639Z",
+  "completedAt": "2026-12-08T20:08:09.394Z",
+  "resumedFromRunId": null,
+  "resumeCount": 0,
+  "runtime": {
+    "node": "v24.23.0",
+    "platform": "linux",
+    "arch": "x64"
+  },
+  "parameters": {
+    "crsBits": 64,
+    "targetRuns": 1,
+    "concurrency": 1,
+    "seed": "20261208000000242026120800000024",
+    "maxRssMB": null,
+    "durationLimitSeconds": null
+  },
+  "provenance": {
+    "gitCommit": "74beff8fd2592cffcec7c4551d6a9c8913de5c55",
+    "gitDirty": false,
+    "lockfileSha256": "ff0cc82b4d74074d336de924d8fa57b24fb4b45ec04488c851ab3d8ea4a72505",
+    "dependencies": {
+      "@zama-fhe/sdk": {
+        "version": "3.7.1",
+        "integrity": "sha512-TDW76u6Tqu+/6tpwqJ3/fw2ZdUC/KAZ1WctuzDkncABbg0mOkM3xFyPyfsI7hfS6f4FnwdZKNlu0F4VdTVvJpg==",
+        "packageJsonSha256": "c7fa0ed67e43b38ef71dd6aec2276931406cdc36112acfd6d3ea03d8662a3a7a"
+      },
+      "@fhevm/sdk": {
+        "version": "0.13.2",
+        "integrity": "sha512-M1ZUKdRJedxRa57bVeQ7jrzVP6hKAXjS8WabvMNJKBui7C2ZXDsvoyb7qpLqYib85obA+OQTwcPZV/oxWfciWA==",
+        "packageJsonSha256": "1441b93efc2fb40da0441f444840dc97da951053dd1c0685c231c021e209f256"
+      },
+      "@playwright/test": {
+        "version": "1.64.1",
+        "integrity": "sha512-IaYGml/nSOiZWROfPtuIL7neuu9qDOZ3TNvNljUIrhDMxiGTgPjzj/g9p9RxpS2tSepPDRY+UwAaEeiKtUvIAg==",
+        "packageJsonSha256": "6b1c8bb530059f2555530e8dcc1b3803565237e17598683b3766c0fa313b3fd6"
+      }
+    },
+    "runnerFiles": {
+      "packages/confidential-amounts/qualification/browser-path.mjs": "2b50360e85c46409d9fc3cabfd2fd1a8d713c3a8b29fa081b6950ee7421409bb",
+      "packages/confidential-amounts/qualification/chromium-path.mjs": "d4cee88156cb463ea5c0e11fd2f6c274bf07e7cbd1be576568f30e792146ca0c",
+      "packages/confidential-amounts/qualification/tfhe-browser.mjs": "ecae363f366bc0b5bc6f97692fb4ad83899434474dc47623a8af857cc8967012",
+      "packages/confidential-amounts/qualification/tfhe-checkpoint.mjs": "dc6db5c093b97c0e52cfe8846f4a91822e51d96f53a577f285e6ca3a8f02f62e",
+      "packages/confidential-amounts/qualification/tfhe-diagnostics.mjs": "bc88c24c82fc05aa7089553feab94db9e6f4f965c970e40a7c16c6aa5ee183e8",
+      "packages/confidential-amounts/qualification/tfhe-fuzz.mjs": "803f8e9d5ab5a0af7ed951d20442165af220562624abde4289cd508c39b87e98",
+      "packages/confidential-amounts/qualification/tfhe-local.mjs": "7e92808c5596b631fd69060298505255d4e9db721878b41cba70778dc5b979f9",
+      "packages/confidential-amounts/qualification/tfhe-prng.mjs": "8ee23b1bf2ca493327f808cd3cb1ca6499025bd0308a3aadaf0e438b60812281",
+      "packages/confidential-amounts/qualification/tfhe-provenance.mjs": "3f937068b522f4d61d08fe050142517b84690c46a5faf020adbfad3530695638",
+      "packages/confidential-amounts/qualification/tfhe-reconcile.mjs": "07e71f9bbf1b615ba76ff704b6779a29fe7b71e1b339dd983f377c3d9b87463e",
+      "packages/confidential-amounts/qualification/tfhe-result.mjs": "4b0da3a06d53a7dd968b4972ab31e0369db1777f6a4a3677af5bbaed48cae7e6",
+      "packages/confidential-amounts/qualification/tfhe-runner.mjs": "c55e2629c73c5298aca35e7fe9e060487e7dbc569a9b6670c5e71519310da065",
+      "packages/confidential-amounts/qualification/tfhe-schema.mjs": "07fcbb9ccb6ec269fe1b6ebe7acaa765896bb28482364cb952f75e088a58ab6c",
+      "packages/confidential-amounts/qualification/tfhe-stress.mjs": "b01fd00dd7e8b4f925954a7035c7728d844dcdbb1ec83468fdf93c9465ec06a4",
+      "packages/confidential-amounts/qualification/tfhe-summary.mjs": "58da2fc95f7ff3d6c7525a1d5037db4f877498a689abe157bc14423fbf2b56ef",
+      "packages/confidential-amounts/qualification/tfhe-verify.mjs": "41a68cb61668a7580a4e1489b3ab680c503dadbd694c4381e50c59c56c9b0a13",
+      "packages/confidential-amounts/qualification/tfhe-worker.mjs": "92a58b8054af600ddafc04c90c11697488a05d8432521319d2280c861f720b54"
+    },
+    "wasm": {
+      "file": "@fhevm/sdk/wasm/tfhe/v1.5.3/tfhe_bg.wasm",
+      "version": "1.5.3",
+      "size": 4997890,
+      "sha256": "dd349c2e34834527890a80e1b70bf5ee57a02aabb7f65e32a1bca654db9201ec",
+      "verified": true
+    }
+  },
+  "setup": {
+    "status": "passed",
+    "wasmInitMs": 58.8,
+    "localKeygenMs": 12.7,
+    "localServerKeyMs": 10835.3,
+    "crsSource": "loaded",
+    "crsLoadOrGenerateMs": 36.8,
+    "crsSha256": "73d5b087f0df6d0ab0ae6b344de1a90feaeb773c19a865e494b6015eb9a79014",
+    "sizes": {
+      "publicKey": 33018,
+      "crs": 3428584,
+      "provenList": 18794
+    }
+  },
+  "node": {
+    "status": "passed",
+    "verifiedAndDecrypted": true,
+    "completedRounds": 1,
+    "failedRounds": 0,
+    "skippedRounds": 0,
+    "interruptedRounds": 0,
+    "rssPeakMB": 390,
+    "rounds": [
+      {
+        "roundIndex": 0,
+        "testId": "node-round-426c425190a37416",
+        "status": "passed",
+        "valueBitsClass": "boundary-1",
+        "encryptProveMs": 13300.4,
+        "verifyExpandDecryptMs": 38777.5,
+        "provenListBytes": 18794,
+        "workerId": 0,
+        "error": null
+      }
+    ]
+  },
+  "negative": {
+    "status": "passed",
+    "checks": {
+      "wrongUser": {
+        "testId": "neg-a674ad5334ddf3dd",
+        "status": "passed",
+        "expectedRefusal": true,
+        "refused": true,
+        "durationMs": 3553.3,
+        "diagnostic": "Error { kind: InvalidZkProof }"
+      },
+      "wrongContract": {
+        "testId": "neg-05127ebe8002d517",
+        "status": "passed",
+        "expectedRefusal": true,
+        "refused": true,
+        "durationMs": 3633.5,
+        "diagnostic": "Error { kind: InvalidZkProof }"
+      },
+      "wrongChain": {
+        "testId": "neg-f1b1d08a3675b623",
+        "status": "passed",
+        "expectedRefusal": true,
+        "refused": true,
+        "durationMs": 3588.3,
+        "diagnostic": "Error { kind: InvalidZkProof }"
+      },
+      "tamperedProof": {
+        "testId": "neg-c2f12a90299ec87c",
+        "status": "passed",
+        "expectedRefusal": true,
+        "refused": true,
+        "durationMs": 1.2,
+        "diagnostic": "\"invalid value: integer `3`, expected variant index 0 <= i < 3\""
+      },
+      "truncated": {
+        "testId": "neg-52f8f0bcdec5ed48",
+        "status": "passed",
+        "expectedRefusal": true,
+        "refused": true,
+        "durationMs": 0.8,
+        "diagnostic": "\"io error: failed to fill whole buffer\""
+      },
+      "paddedProof": {
+        "testId": "neg-75203570c4f652b7",
+        "status": "passed",
+        "expectedRefusal": true,
+        "refused": true,
+        "durationMs": 0.9,
+        "diagnostic": "serialized proof rejected: trailing or non-canonical bytes (input=18795, canonical=18794)"
+      },
+      "wrongPublicKey": {
+        "testId": "neg-89809167e886cfdd",
+        "status": "passed",
+        "expectedRefusal": true,
+        "refused": true,
+        "durationMs": 3626.4,
+        "diagnostic": "Error { kind: InvalidZkProof }"
+      },
+      "kindIsUint64": {
+        "testId": "neg-7259bc67869409f4",
+        "status": "passed",
+        "expectedRefusal": false,
+        "refused": false,
+        "durationMs": 0.8,
+        "diagnostic": null
+      }
+    }
+  },
+  "browsers": {
+    "chromium": {
+      "requested": true,
+      "status": "passed",
+      "browserVersion": "159.0.8154.6",
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+      "crossOriginIsolated": false,
+      "wasmVerified": true,
+      "wasmSha256": "dd349c2e34834527890a80e1b70bf5ee57a02aabb7f65e32a1bca654db9201ec",
+      "wasmFetchVerifyInitMs": 219,
+      "encryptProveU64Ms": 13227,
+      "provenListBytes": 18794,
+      "nodeVerifiedAndDecrypted": true,
+      "nodeTamperedBrowserProofRefused": true,
+      "browserNegativeTruncatedRefused": true,
+      "jsHeapUsedMB": 3.5,
+      "egressLoopbackOnly": true,
+      "egressBlockedCount": 0,
+      "egressOrigins": [
+        "http://127.0.0.1:<ephemeral>"
+      ],
+      "servedPaths": [
+        "/",
+        "/crs.bin",
+        "/meta.bin",
+        "/pk.bin",
+        "/startWorkers.js",
+        "/tfhe.js",
+        "/tfhe_bg.wasm"
+      ],
+      "reason": null
+    }
+  },
+  "limits": [
+    "Uses a local disposable keypair and local compact PKE CRS (default 64-bit capacity), not Sepolia capacity 2048.",
+    "Does not contact the Zama relayer, threshold KMS, or any JSON-RPC endpoint.",
+    "Does not satisfy P13-07-A01 (approved network configuration) or P13-07-A05 (external audit); P13 settlement stays disabled."
+  ],
+  "integrity": {
+    "algorithm": "sha256",
+    "canonicalVersion": 1,
+    "digest": "9de48028d82e77299345cf6c391da9f9cb3febf691d58c06dc269b75dc72c984"
+  }
+}

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import {
-  FRAGMENT_PREFIX, MAX_PAYMENT_REQUEST_FILE_BYTES, PAYMENT_REQUEST_FILE_NAME,
+  FRAGMENT_PREFIX, MAX_DECODED_BYTES, MAX_PAYMENT_REQUEST_FILE_BYTES, PAYMENT_REQUEST_FILE_NAME,
   canonicalize, decodeBase64Url, encodeBase64Url, parsePaymentRequestFile, serializePaymentRequestFile,
 } from '@ghostpay/invoice-schema';
 import { ORIGIN, createInvoice, generateKeys } from './helpers';
@@ -203,4 +203,112 @@ test('a corrupted signed amount remains untrusted and cannot enable payment', as
   await expect(page.getByRole('button', { name: 'Continue', exact: true })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Prepare payment', exact: true })).toHaveCount(0);
   expect((await localSnapshot(page)).wallet.methods).toEqual([]);
+});
+
+test('rejects empty files, unsupported versions, oversized embedded fragments, and preserves preview on cancelled selection', async ({ page }) => {
+  await generateKeys(page);
+  await createInvoice(page);
+  const validBytes = await downloadRequest(page);
+  await openImport(page);
+
+  await uploadRequest(page, validBytes);
+  await expect(page.getByRole('button', { name: OPEN, exact: true })).toBeVisible();
+
+  await page.getByLabel('Payment request file', { exact: true }).setInputFiles([]);
+  await expect(page.getByRole('button', { name: OPEN, exact: true })).toBeVisible();
+  await expect(page.getByText('Request file is ready for review.', { exact: true })).toBeVisible();
+
+  const oversizedEmbedded = Buffer.from(JSON.stringify({
+    format: 'ghostpay-payment-request',
+    version: 1,
+    fragment: FRAGMENT_PREFIX + encodeBase64Url(new Uint8Array(MAX_DECODED_BYTES + 1)),
+  }));
+  expect(oversizedEmbedded.byteLength).toBeLessThanOrEqual(MAX_PAYMENT_REQUEST_FILE_BYTES);
+
+  const rejections = [
+    { bytes: Buffer.alloc(0), message: 'Cannot read this request file. Choose a valid GhostPay request file.' },
+    { bytes: Buffer.from('{"format":"ghostpay-payment-request","version":2,"fragment":"#gpi=v1.e30"}'), message: 'Cannot read this request file. Choose a valid GhostPay request file.' },
+    { bytes: oversizedEmbedded, message: 'The invoice link is larger than the 16 KiB limit and was rejected.' },
+  ];
+  for (const entry of rejections) {
+    await uploadRequest(page, validBytes);
+    await expect(page.getByRole('button', { name: OPEN, exact: true })).toBeVisible();
+    await uploadRequest(page, entry.bytes);
+    await expect(page.getByText(entry.message, { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: OPEN, exact: true })).toHaveCount(0);
+  }
+
+  await uploadRequest(page, validBytes);
+  await expect(page.getByRole('button', { name: OPEN, exact: true })).toBeVisible();
+  expect((await localSnapshot(page)).wallet.methods).toEqual([]);
+});
+
+test('supports keyboard activation, accessible descriptions, and status/alert feedback', async ({ page }) => {
+  await generateKeys(page);
+  await createInvoice(page);
+  const validBytes = await downloadRequest(page);
+
+  const payNav = page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Pay', exact: true });
+  await payNav.focus();
+  await payNav.press('Enter');
+
+  const summary = page.getByText('Scan an invoice QR or open a request file', { exact: true });
+  await summary.focus();
+  await summary.press('Enter');
+  await expect(summary.locator('..')).toHaveAttribute('open', '');
+
+  const input = page.getByLabel('Payment request file', { exact: true });
+  await expect(input).toBeVisible();
+  const describedBy = await input.getAttribute('aria-describedby');
+  expect(describedBy).toBeTruthy();
+  const hint = page.locator(`#${describedBy!.split(' ')[0]!}`);
+  await expect(hint).toContainText('Choose a GhostPay request file (up to 24 KiB).');
+
+  await uploadRequest(page, Buffer.alloc(0));
+  await expect(page.getByRole('alert').filter({ hasText: 'Cannot read this request file. Choose a valid GhostPay request file.' })).toBeVisible();
+
+  await uploadRequest(page, validBytes);
+  await expect(page.getByRole('status').filter({ hasText: 'Request file is ready for review.' })).toBeVisible();
+  const openBtn = page.getByRole('button', { name: OPEN, exact: true });
+  await openBtn.focus();
+  await openBtn.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Review payment', exact: true })).toBeVisible();
+  expect((await localSnapshot(page)).wallet.methods).toEqual([]);
+});
+
+test.describe('mobile viewport request-file flow', () => {
+  test.use({ viewport: { width: 375, height: 667 } });
+
+  test('fits 375px mobile viewport across error, cancel, retry and open without wallet calls', async ({ page }) => {
+    await generateKeys(page);
+    await createInvoice(page);
+    const validBytes = await downloadRequest(page);
+    await openImport(page);
+
+    const checkWidth = async () => {
+      const dims = await page.evaluate(() => ({
+        client: document.documentElement.clientWidth,
+        scroll: document.documentElement.scrollWidth,
+      }));
+      expect(dims.client).toBe(375);
+      expect(dims.scroll).toBeLessThanOrEqual(dims.client + 1);
+    };
+
+    await checkWidth();
+    await uploadRequest(page, Buffer.alloc(MAX_PAYMENT_REQUEST_FILE_BYTES + 1, 0x20));
+    await expect(page.getByText('Request file exceeds the 24 KiB size limit.', { exact: true })).toBeVisible();
+    await checkWidth();
+
+    await uploadRequest(page, validBytes);
+    await expect(page.getByRole('button', { name: OPEN, exact: true })).toBeVisible();
+    await page.getByLabel('Payment request file', { exact: true }).setInputFiles([]);
+    await expect(page.getByRole('button', { name: OPEN, exact: true })).toBeVisible();
+    await checkWidth();
+
+    await page.getByRole('button', { name: OPEN, exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Review payment', exact: true })).toBeVisible();
+    await expect(page.getByText('Fixed: 0.5 ETH', { exact: true })).toBeVisible();
+    await checkWidth();
+    expect((await localSnapshot(page)).wallet.methods).toEqual([]);
+  });
 });

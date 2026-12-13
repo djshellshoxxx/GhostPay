@@ -79,6 +79,7 @@ export function postOverTunnel(
           const bare = target.host.startsWith('[') ? target.host.slice(1, -1) : target.host;
           conn = tls.connect({
             socket: tunnel,
+            host: bare,
             ...(net.isIP(bare) === 0 ? { servername: bare } : {}),
             ...(extras.ca !== undefined ? { ca: extras.ca } : {}),
             minVersion: 'TLSv1.2',

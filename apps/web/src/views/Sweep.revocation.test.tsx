@@ -46,7 +46,7 @@ function deferred<T>() {
 beforeEach(() => {
   clearSession();
   localStorage.clear();
-  sessionStorage.clear();
+  localStorage.clear();
   history.replaceState(null, '', '/');
   resetSweepAttemptsForTests();
   setKeyVaultStoreForTests(new MemoryKeyVaultStore());
@@ -83,7 +83,7 @@ describe('Sweep presentation revocation and retained outcomes', () => {
     // Only the presence of an encrypted record is needed to render this draft field; no authorization is requested.
     vi.spyOn(keyVault, 'readEncryptedVault').mockResolvedValue('opaque encrypted vault record');
     const original = beginSweepAttempt({ chainId: CHAIN, owner: OWNER, nonce: 7, expectedHash: HASH, status: 'unknown-after-handoff' });
-    const journal = sessionStorage.getItem(SWEEP_JOURNAL_KEY);
+    const journal = localStorage.getItem(SWEEP_JOURNAL_KEY);
     const direct = vi.spyOn(sweepLib, 'directSweep');
     const m = mount();
     const password = await screen.findByLabelText<HTMLInputElement>(PASS);
@@ -103,7 +103,7 @@ describe('Sweep presentation revocation and retained outcomes', () => {
     expect(screen.queryByDisplayValue(DESTINATION)).toBeNull();
     expect(screen.queryByRole('button', { name: DIRECT })).toBeNull();
     expect(getSweepAttempt(CHAIN, OWNER)).toEqual(original);
-    expect(sessionStorage.getItem(SWEEP_JOURNAL_KEY)).toBe(journal);
+    expect(localStorage.getItem(SWEEP_JOURNAL_KEY)).toBe(journal);
     expect(m.createRpc).not.toHaveBeenCalled();
     expect(m.request).not.toHaveBeenCalled();
     expect(m.fetchFn).not.toHaveBeenCalled();
@@ -117,7 +117,7 @@ describe('Sweep presentation revocation and retained outcomes', () => {
     expect(await screen.findByLabelText<HTMLInputElement>(PASS)).toHaveProperty('value', '');
     expect(screen.getByLabelText<HTMLInputElement>(/^Destination address/).value).toBe('');
     expect(m.createRpc).not.toHaveBeenCalled();
-    expect(sessionStorage.getItem(SWEEP_JOURNAL_KEY)).toBe(journal);
+    expect(localStorage.getItem(SWEEP_JOURNAL_KEY)).toBe(journal);
   });
 
   it('does not disclose the old address when a pending RPC factory resolves after the selection is revoked', async () => {
@@ -165,8 +165,8 @@ describe('Sweep presentation revocation and retained outcomes', () => {
     expect(screen.queryByText('Sweep broadcast.')).toBeNull();
     expect(screen.queryByText(/Synthetic response ended/)).toBeNull();
     expect(getSweepAttempt(CHAIN, OWNER)).toMatchObject({ expectedHash: HASH, nonce: 7, status });
-    expect(sessionStorage.getItem(SWEEP_JOURNAL_KEY)).toContain(HASH);
-    expect(sessionStorage.getItem(SWEEP_JOURNAL_KEY)).toContain(status);
+    expect(localStorage.getItem(SWEEP_JOURNAL_KEY)).toContain(HASH);
+    expect(localStorage.getItem(SWEEP_JOURNAL_KEY)).toContain(status);
     expect(m.request).toHaveBeenCalledTimes(readCalls);
     expect(m.fetchFn).not.toHaveBeenCalled();
     expect(direct).toHaveBeenCalledOnce();

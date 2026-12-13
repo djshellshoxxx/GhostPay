@@ -1,8 +1,7 @@
-import { getAddress, isAddress, type Address } from 'viem';
+import { getAddress, type Address } from 'viem';
 import { AddressSafetyError, reject, type Reason } from './errors.js';
 
 const HEX40 = /^0x[0-9a-fA-F]{40}$/;
-const MAX_ADDRESS_TEXT = 1024;
 
 /** Destination classification, see {@link classifyDestination}. */
 export type DestinationClass = 'saved' | 'own_stealth' | 'fee_recipient' | 'lookalike_of_saved' | 'new';
@@ -30,7 +29,7 @@ export interface DestinationContext {
   readonly saved: readonly Address[];
   readonly ownStealth: readonly Address[];
   readonly feeRecipients: readonly Address[];
-  /** Accepted for API compatibility; not used for classification (see DEVIATIONS.md). */
+  /** Checked for lookalike poisoning; exact matches without another class return `'new'`. */
   readonly recentCounterparties?: readonly Address[];
 }
 
@@ -54,9 +53,23 @@ export function parseStrictAddress(s: string): Address | Reason {
   return checksummed === s ? checksummed : reject('bad_checksum');
 }
 
-function nibbles(a: Address): string {
-  if (!isAddress(a, { strict: false })) throw new AddressSafetyError('invalid address argument');
+const isUnknownArray: (v: unknown) => v is readonly unknown[] = Array.isArray;
+
+function nibbles(a: unknown): string {
+  if (typeof a !== 'string' || a.length !== 42 || !HEX40.test(a)) {
+    throw new AddressSafetyError('invalid address argument');
+  }
   return a.slice(2).toLowerCase();
+}
+
+function scoreNibbles(x: string, y: string): LookalikeScore {
+  let prefix = 0;
+  while (prefix < x.length && x[prefix] === y[prefix]) prefix++;
+  let suffix = 0;
+  while (suffix < x.length && x[x.length - 1 - suffix] === y[y.length - 1 - suffix]) suffix++;
+  let hamming = 0;
+  for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) hamming++;
+  return { prefix, suffix, hamming };
 }
 
 /**
@@ -68,15 +81,7 @@ function nibbles(a: Address): string {
  * @security Pure and constant-size; use it to detect address-poisoning lookalikes.
  */
 export function lookalikeScore(a: Address, b: Address): LookalikeScore {
-  const x = nibbles(a);
-  const y = nibbles(b);
-  let prefix = 0;
-  while (prefix < x.length && x[prefix] === y[prefix]) prefix++;
-  let suffix = 0;
-  while (suffix < x.length && x[x.length - 1 - suffix] === y[y.length - 1 - suffix]) suffix++;
-  let hamming = 0;
-  for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) hamming++;
-  return { prefix, suffix, hamming };
+  return scoreNibbles(nibbles(a), nibbles(b));
 }
 
 function checkN(n: number, name: string): void {
@@ -99,19 +104,45 @@ export function findLookalikes(
   known: readonly Address[],
   opts: LookalikeOptions = {},
 ): Address[] {
-  const p = opts.prefix ?? 4;
-  const s = opts.suffix ?? 4;
+  if (!isUnknownArray(known)) throw new AddressSafetyError('known addresses must be an array');
+  if (opts === null || typeof opts !== 'object') throw new AddressSafetyError('options must be an object');
+  let rawPrefix: number | undefined;
+  let rawSuffix: number | undefined;
+  try {
+    rawPrefix = Object.hasOwn(opts, 'prefix') ? opts.prefix : undefined;
+    rawSuffix = Object.hasOwn(opts, 'suffix') ? opts.suffix : undefined;
+  } catch {
+    throw new AddressSafetyError('options must be a readable object');
+  }
+  const p = rawPrefix ?? 4;
+  const s = rawSuffix ?? 4;
   checkN(p, 'prefix');
   checkN(s, 'suffix');
-  return known.filter((k) => {
-    const sc = lookalikeScore(candidate, k);
-    return sc.hamming > 0 && sc.prefix >= p && sc.suffix >= s;
-  });
+  const cand = nibbles(candidate);
+  const matches: Address[] = [];
+  for (let i = 0; i < known.length; i++) {
+    let k: unknown;
+    try {
+      k = Object.hasOwn(known, i) ? known[i] : undefined;
+    } catch {
+      throw new AddressSafetyError('known addresses contains unreadable entry');
+    }
+    const sc = scoreNibbles(cand, nibbles(k));
+    if (sc.hamming > 0 && sc.prefix >= p && sc.suffix >= s) {
+      matches.push(k as Address);
+    }
+  }
+  return matches;
 }
 
-function includesAddr(list: readonly Address[], a: Address): boolean {
-  const n = nibbles(a);
-  return list.some((x) => nibbles(x) === n);
+function readAddressNibbles(list: unknown, name: string): string[] {
+  if (!isUnknownArray(list)) throw new AddressSafetyError(`${name} must be an array`);
+  try {
+    return Array.from(list, (item, i) => nibbles(Object.hasOwn(list, i) ? item : undefined));
+  } catch (err) {
+    if (err instanceof AddressSafetyError) throw err;
+    throw new AddressSafetyError(`${name} contains unreadable entry`);
+  }
 }
 
 /**
@@ -119,14 +150,41 @@ function includesAddr(list: readonly Address[], a: Address): boolean {
  * @param dest Destination address.
  * @param ctx Known address sets.
  * @returns `saved`, `own_stealth`, `fee_recipient`, `lookalike_of_saved` or `new`.
- * @security Exact matches win over lookalike checks; `lookalike_of_saved` must be refused and
- * `new` must carry the D1 linkability warning.
+ * @throws {AddressSafetyError} If `dest`, `ctx`, or any address in `ctx` is malformed.
+ * @security Exact matches (`saved`, `own_stealth`, `fee_recipient`) win over lookalike checks;
+ * lookalikes of `saved`, `ownStealth`, `feeRecipients`, or `recentCounterparties` return
+ * `lookalike_of_saved` and must be refused; `new` must carry the D1 linkability warning.
  */
 export function classifyDestination(dest: Address, ctx: DestinationContext): DestinationClass {
-  if (includesAddr(ctx.saved, dest)) return 'saved';
-  if (includesAddr(ctx.ownStealth, dest)) return 'own_stealth';
-  if (includesAddr(ctx.feeRecipients, dest)) return 'fee_recipient';
-  if (findLookalikes(dest, ctx.saved).length > 0) return 'lookalike_of_saved';
+  if (ctx === null || typeof ctx !== 'object') throw new AddressSafetyError('context must be an object');
+  let savedRaw: unknown;
+  let ownRaw: unknown;
+  let feeRaw: unknown;
+  let recentRaw: unknown;
+  try {
+    savedRaw = Object.hasOwn(ctx, 'saved') ? ctx.saved : undefined;
+    ownRaw = Object.hasOwn(ctx, 'ownStealth') ? ctx.ownStealth : undefined;
+    feeRaw = Object.hasOwn(ctx, 'feeRecipients') ? ctx.feeRecipients : undefined;
+    recentRaw = Object.hasOwn(ctx, 'recentCounterparties') ? ctx.recentCounterparties : undefined;
+  } catch {
+    throw new AddressSafetyError('context must be a readable object');
+  }
+  const savedNibbles = readAddressNibbles(savedRaw, 'saved');
+  const ownNibbles = readAddressNibbles(ownRaw, 'ownStealth');
+  const feeNibbles = readAddressNibbles(feeRaw, 'feeRecipients');
+  const recentNibbles =
+    recentRaw === undefined ? [] : readAddressNibbles(recentRaw, 'recentCounterparties');
+
+  const target = nibbles(dest);
+
+  if (savedNibbles.includes(target)) return 'saved';
+  if (ownNibbles.includes(target)) return 'own_stealth';
+  if (feeNibbles.includes(target)) return 'fee_recipient';
+
+  for (const kn of [...savedNibbles, ...ownNibbles, ...feeNibbles, ...recentNibbles]) {
+    const sc = scoreNibbles(target, kn);
+    if (sc.hamming > 0 && sc.prefix >= 4 && sc.suffix >= 4) return 'lookalike_of_saved';
+  }
   return 'new';
 }
 
@@ -134,14 +192,12 @@ export function classifyDestination(dest: Address, ctx: DestinationContext): Des
  * Formats an address in fixed groups of four nibbles, never truncated.
  * @param a Address.
  * @returns EIP-55 checksummed text such as `0xAbCd 1234 ...` (ten groups).
- * @throws {AddressSafetyError} If `a` is malformed or longer than the sane limit.
+ * @throws {AddressSafetyError} If `a` is malformed.
  * @security Confirmation views must show this full form, never `0x1234...abcd`.
  */
 export function fingerprint(a: Address): string {
-  if (typeof a !== 'string' || a.length > MAX_ADDRESS_TEXT || !isAddress(a, { strict: false })) {
-    throw new AddressSafetyError('invalid address argument');
-  }
-  const body = getAddress(a).slice(2);
-  const groups = body.match(/.{4}/g) ?? [];
+  const body = getAddress(`0x${nibbles(a)}`).slice(2);
+  const groups: string[] = [];
+  for (let i = 0; i < 40; i += 4) groups.push(body.slice(i, i + 4));
   return `0x${groups.join(' ')}`;
 }

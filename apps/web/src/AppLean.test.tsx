@@ -174,6 +174,9 @@ describe('shared browser self-check footer', () => {
     renderWith(app);
     const footer = screen.getByRole('contentinfo');
     const region = within(footer).getByRole('region', { name: 'Browser self-checks' });
+    // The CDL brand lives in this one shared footer and opens only the local script-free guide section.
+    const brand = within(footer).getByRole('link', { name: 'Circuit Drift Labs (opens in a new tab)' });
+    expect([brand.getAttribute('href'), brand.getAttribute('target'), brand.getAttribute('rel')]).toEqual(['./help.html#circuit-drift-labs', '_blank', 'noopener noreferrer']);
     await waitFor(() => { expect(region.textContent).not.toContain('Checking local browser capabilities'); });
     const nav = screen.getByRole('navigation', { name: 'Main' });
     for (const view of ['Pay', 'Settings', 'Home']) {

@@ -123,20 +123,55 @@ export function startHttpServer(
   const server = createServer((req, res) => {
     const chunks: Buffer[] = [];
     let size = 0;
-    let tooBig = false;
+    let responded = false;
+    const rejectTooLarge = (): void => {
+      if (responded) return;
+      responded = true;
+      req.pause();
+      if (!res.headersSent) {
+        res.writeHead(413, { 'content-type': 'application/json', 'cache-control': 'no-store', connection: 'close' });
+      }
+      res.end('{"error":"BODY_TOO_LARGE"}', () => {
+        req.destroy();
+      });
+    };
+    const rawCl = req.headers['content-length'];
+    if (typeof rawCl === 'string' && /^\d+$/.test(rawCl.trim()) && Number(rawCl.trim()) > maxBodyBytes) {
+      rejectTooLarge();
+      return;
+    }
+    req.on('error', () => {
+      responded = true;
+    });
     req.on('data', (c: Buffer) => {
+      if (responded) return;
       size += c.length;
-      if (size > maxBodyBytes) tooBig = true;
-      else chunks.push(c);
+      if (size > maxBodyBytes) {
+        rejectTooLarge();
+        return;
+      }
+      chunks.push(c);
     });
     req.on('end', () => {
-      const body = tooBig ? '0'.repeat(maxBodyBytes + 1) : Buffer.concat(chunks).toString('utf8');
+      if (responded) return;
+      responded = true;
+      const body = Buffer.concat(chunks).toString('utf8');
       const path = (req.url ?? '/').split('?')[0] ?? '/';
-      void handler({ method: req.method ?? 'GET', path, headers: req.headers, peer: req.socket.remoteAddress, body }).then((r) => {
-        res.writeHead(r.status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
-        res.end(r.body);
-      });
+      void handler({ method: req.method ?? 'GET', path, headers: req.headers, peer: req.socket.remoteAddress, body })
+        .then((r) => {
+          res.writeHead(r.status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+          res.end(r.body);
+        })
+        .catch(() => {
+          if (!res.headersSent) {
+            res.writeHead(500, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+            res.end('{"error":"INTERNAL"}');
+          }
+        });
     });
   });
+  server.requestTimeout = 30_000;
+  server.headersTimeout = 10_000;
+  server.keepAliveTimeout = 5_000;
   return new Promise((resolve) => server.listen(port, host, () => resolve(server)));
 }

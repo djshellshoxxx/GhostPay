@@ -2,6 +2,10 @@ import { generateKeySet, unsafeRevealSecret } from '@ghostpay/core-crypto';
 import { describe, expect, it } from 'vitest';
 import { ScanSession, type WireLog } from './scannerCore';
 
+// Runs WITHOUT v8 coverage (vitest.nocov.config.ts; `npm test` runs both) so block-coverage instrumentation does not
+// push the 1,000,000-log secp256k1 corpus past its deadline on 2- to 4-vCPU runners; scannerCore.ts coverage comes from scannerCore.test.ts.
+const HEX = Array.from({ length: 256 }, (_, index) => index.toString(16).padStart(2, '0'));
+
 /** Deterministic malformed-wire corpus: repeatable seed, varied bytes and lengths, bounded batches. */
 describe('scanner malformed-wire acceptance corpus', () => {
   it('processes one million generated wire logs without throwing or matching another owner', () => {
@@ -17,7 +21,7 @@ describe('scanner malformed-wire acceptance corpus', () => {
     };
     const bytes = (length: number): string => {
       let out = '0x';
-      for (let index = 0; index < length; index++) out += (next() & 255).toString(16).padStart(2, '0');
+      for (let index = 0; index < length; index++) out += HEX[next() & 255]!;
       return out;
     };
     try {
@@ -34,5 +38,5 @@ describe('scanner malformed-wire acceptance corpus', () => {
     } finally {
       session.dispose();
     }
-  }, 180_000);
+  }, 360_000);
 });

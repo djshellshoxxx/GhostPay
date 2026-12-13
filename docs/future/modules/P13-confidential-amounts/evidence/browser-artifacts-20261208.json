@@ -1,0 +1,555 @@
+{
+  "schema": "ghostpay.p13.browser-artifacts/v1",
+  "status": "verified-offline-build",
+  "runtimeExecuted": false,
+  "liveSdkQualified": false,
+  "settlementEnabled": false,
+  "scope": "Isolated SDK graph; emitted gzip/base64 WASM and embedded worker bytes. No SDK session, provider operation or application build.",
+  "limits": "Static inventory proves payload presence/integrity in this build, not runtime module selection, worker execution, transport behavior, or a trusted release signature.",
+  "node": "v22.23.5",
+  "build": {
+    "target": "es2022",
+    "format": "es",
+    "minify": false,
+    "base": "./"
+  },
+  "qualificationSources": [
+    {
+      "path": "packages/confidential-amounts/qualification/browser-artifacts/entry.mjs",
+      "size": 283,
+      "sha256": "07761cea646dd7625960f19b536ca585a6b040ed6579598e3e3cbd53ae35273d"
+    },
+    {
+      "path": "packages/confidential-amounts/qualification/browser-artifacts/run.mjs",
+      "size": 11671,
+      "sha256": "dd784818972cfeda0e61f5a151bc7427df6037c2c08ce77c09c47b3f006a8082"
+    },
+    {
+      "path": "packages/confidential-amounts/qualification/browser-artifacts/verify.mjs",
+      "size": 5788,
+      "sha256": "a95c31a461bea4db3b18cb27c5fbc4f95ec9f2e3cb90f267f2251f6c57bc8458"
+    },
+    {
+      "path": "packages/confidential-amounts/qualification/browser-artifacts/verify.test.mjs",
+      "size": 8339,
+      "sha256": "2a9905f9571a30666510d7f816d3e5a887b567ac758d76eeb2fd9a1650ec1ebd"
+    }
+  ],
+  "sources": {
+    "packages": [
+      {
+        "name": "@zama-fhe/sdk",
+        "version": "3.7.1",
+        "lockIntegrity": "sha512-TDW76u6Tqu+/6tpwqJ3/fw2ZdUC/KAZ1WctuzDkncABbg0mOkM3xFyPyfsI7hfS6f4FnwdZKNlu0F4VdTVvJpg==",
+        "packageJson": {
+          "path": "node_modules/@zama-fhe/sdk/package.json",
+          "size": 5913,
+          "sha256": "c7fa0ed67e43b38ef71dd6aec2276931406cdc36112acfd6d3ea03d8662a3a7a"
+        }
+      },
+      {
+        "name": "@fhevm/sdk",
+        "version": "0.13.2",
+        "lockIntegrity": "sha512-M1ZUKdRJedxRa57bVeQ7jrzVP6hKAXjS8WabvMNJKBui7C2ZXDsvoyb7qpLqYib85obA+OQTwcPZV/oxWfciWA==",
+        "packageJson": {
+          "path": "node_modules/@fhevm/sdk/package.json",
+          "size": 3490,
+          "sha256": "1441b93efc2fb40da0441f444840dc97da951053dd1c0685c231c021e209f256"
+        }
+      },
+      {
+        "name": "vite",
+        "version": "8.3.5",
+        "lockIntegrity": "sha512-z1YpjieJ9g0ebTmQpLBv/oq9E3F9EIlOe+7LahW8SrE3LTiG3udBRUXQOlYXP9b+IC2q2phHeVxj9xGlw34OEQ==",
+        "packageJson": {
+          "path": "node_modules/vite/package.json",
+          "size": 5057,
+          "sha256": "c9586ac07b42763a8a7f6aac6b4a805d70f057bd8c67c43da81c0cc4e5da8293"
+        }
+      },
+      {
+        "name": "rolldown",
+        "version": "1.2.14",
+        "lockIntegrity": "sha512-eTBTTqMR6uHKLgcUqpJP8ntzDI6V4LYA8negAMBEI7gkgVvOdrx6VsvS2Ym+83KhOPdLCHWJu0w7UQFJZhHKNw==",
+        "packageJson": {
+          "path": "node_modules/rolldown/package.json",
+          "size": 6101,
+          "sha256": "f46fa23bccbb2a1ee76a763b02a55853cdfea4aaf8b0f3b82e8d16bad8778020"
+        }
+      }
+    ],
+    "catalog": [
+      {
+        "id": "tfhe/1.5.3/wasm",
+        "family": "tfhe",
+        "version": "1.5.3",
+        "kind": "wasm",
+        "size": 4997890,
+        "sha256": "dd349c2e34834527890a80e1b70bf5ee57a02aabb7f65e32a1bca654db9201ec",
+        "source": "node_modules/@fhevm/sdk/_esm/wasm/tfhe/v1.5.3/tfhe_bg.wasm"
+      },
+      {
+        "id": "tfhe/1.5.3/worker",
+        "family": "tfhe",
+        "version": "1.5.3",
+        "kind": "worker",
+        "size": 26294,
+        "sha256": "3f93fe86a8dfa6e25ae5fcfe28d19833219cba8f45f81c6dd05c2f3cc5323c52",
+        "source": "node_modules/@fhevm/sdk/_esm/wasm/tfhe/v1.5.3/tfhe-worker.mjs"
+      },
+      {
+        "id": "tfhe/1.6.2/wasm",
+        "family": "tfhe",
+        "version": "1.6.2",
+        "kind": "wasm",
+        "size": 5131530,
+        "sha256": "ecd1841ad42226629c1a665ba784e073f2e780137f7986b00088c9227acb9760",
+        "source": "node_modules/@fhevm/sdk/_esm/wasm/tfhe/v1.6.2/tfhe_bg.wasm"
+      },
+      {
+        "id": "tfhe/1.6.2/worker",
+        "family": "tfhe",
+        "version": "1.6.2",
+        "kind": "worker",
+        "size": 25943,
+        "sha256": "2c648dd89132bb63d37e8b47c6fe1f53b06abb1389faeb9b3f671eea9a0db5dd",
+        "source": "node_modules/@fhevm/sdk/_esm/wasm/tfhe/v1.6.2/tfhe-worker.mjs"
+      },
+      {
+        "id": "tkms/0.13.10/wasm",
+        "family": "tkms",
+        "version": "0.13.10",
+        "kind": "wasm",
+        "size": 639056,
+        "sha256": "31cfb31392445ae2630f560b961edd21c72e40d58cb20c455f9fc4d4750bb9a0",
+        "source": "node_modules/@fhevm/sdk/_esm/wasm/tkms/v0.13.10/kms_lib_bg.wasm"
+      },
+      {
+        "id": "tkms/0.13.20-0/wasm",
+        "family": "tkms",
+        "version": "0.13.20-0",
+        "kind": "wasm",
+        "size": 612148,
+        "sha256": "be54c8f11daf048b897b41cf6e6735895490cdca77f2a01c01be0d6fbf369c81",
+        "source": "node_modules/@fhevm/sdk/_esm/wasm/tkms/v0.13.20-0/kms_lib_bg.wasm"
+      }
+    ],
+    "lockfile": {
+      "path": "package-lock.json",
+      "size": 388823,
+      "sha256": "ff0cc82b4d74074d336de924d8fa57b24fb4b45ec04488c851ab3d8ea4a72505"
+    },
+    "pinSource": {
+      "path": "packages/confidential-amounts/src/backends/zama-artifacts.ts",
+      "size": 15803,
+      "sha256": "b82db39e85c871fa88572d578827ef737cd60ab2a224b57e65f588e36f341b49"
+    },
+    "pinBuild": {
+      "path": "packages/confidential-amounts/dist/backends/zama-artifacts.js",
+      "size": 12640,
+      "sha256": "76b35e98e755e638ee2ce8cce588f8e9f02a53baf003e4fa00119d07604ab398"
+    },
+    "loaders": [
+      {
+        "path": "node_modules/@fhevm/sdk/_esm/wasm/tfhe/loadTfheLib.js",
+        "size": 2653,
+        "sha256": "49ad84509b5ec2fec8c6fb2ecc6831ae7c569ebc2547d224af26c0a1af763633"
+      },
+      {
+        "path": "node_modules/@fhevm/sdk/_esm/wasm/tkms/loadKmsLib.js",
+        "size": 2298,
+        "sha256": "51c0ef3c8674f4ab71102188a69322c62005a7ad2e6c5412c2e68e9cbfa4050c"
+      }
+    ],
+    "publishedWorker": {
+      "path": "node_modules/@zama-fhe/sdk/dist/esm/encrypt.worker.js",
+      "size": 4843142,
+      "sha256": "bc004e726c387f436ac44a743c653455dd4d6db1a2439833c156cbb6db099284"
+    }
+  },
+  "required": {
+    "main": [
+      "tfhe/1.5.3/wasm",
+      "tfhe/1.5.3/worker",
+      "tkms/0.13.10/wasm"
+    ],
+    "worker": [
+      "tfhe/1.5.3/wasm",
+      "tfhe/1.5.3/worker"
+    ]
+  },
+  "files": [
+    {
+      "fileName": "qualification.js",
+      "type": "chunk",
+      "size": 1471623,
+      "sha256": "2862213ce1e0f208571d21fe2f74a795b1c452aa904f9596f6b9ba3c024c5d0d",
+      "imports": [
+        "localBatchGatewayRequest-1zcg3byN.js",
+        "utils-CLmzsG4i.js",
+        "wasmBaseUrl-BvDjBBKj.js"
+      ],
+      "dynamicImports": [
+        "qualification.js",
+        "kms_lib-BZIS52ZP.js",
+        "kms_lib-CRURnSPW.js",
+        "kms_lib_bg.wasm.base64-ChYZTeEA.js",
+        "kms_lib_bg.wasm.base64-By_egnoU.js",
+        "wasmBaseUrl-BvDjBBKj.js",
+        "tfhe-BKv5mUfp.js",
+        "tfhe-Bc_NqMDd.js",
+        "tfhe_bg.wasm.base64-BFy4CbXS.js",
+        "tfhe_bg.wasm.base64-BT_lvJyb.js"
+      ],
+      "sourceCount": 457,
+      "sourceInventorySha256": "4c88f50e16329dc42bb3acf8076c188b469b517e949d49174cc61930dc694294"
+    },
+    {
+      "fileName": "ccip-Dp0RlwxW.js",
+      "type": "chunk",
+      "size": 4978,
+      "sha256": "48d6ef7c4278a6c7f18de4b59ceab11301e1949fe4b814ad60966f99c87d54da",
+      "imports": [
+        "localBatchGatewayRequest-1zcg3byN.js"
+      ],
+      "dynamicImports": [],
+      "sourceCount": 2,
+      "sourceInventorySha256": "9dd1af57bad655e59583be02c00469c2b29178b859ba5a017308534041efe408"
+    },
+    {
+      "fileName": "kms_lib-BZIS52ZP.js",
+      "type": "chunk",
+      "size": 64988,
+      "sha256": "62c281131a02b9801ae2c7c9b955bee2174bb660b08b523153ab2e42bcb6b737",
+      "imports": [],
+      "dynamicImports": [],
+      "sourceCount": 1,
+      "sourceInventorySha256": "5cfc5d05ffbaec9dd88b9713e2bc4d21312d9d6df7b0651b4120980540de991a"
+    },
+    {
+      "fileName": "kms_lib-CRURnSPW.js",
+      "type": "chunk",
+      "size": 65729,
+      "sha256": "db64cf16e3b4e0735d0b4020e45e9f8650b67ff78b32b8f1c4315ea6a83ff684",
+      "imports": [],
+      "dynamicImports": [],
+      "sourceCount": 1,
+      "sourceInventorySha256": "0eb6a70ff6fe045e160e6c212b0bec8a0dbfaf8670f59d424eeb5214ddc59fbb"
+    },
+    {
+      "fileName": "kms_lib_bg.wasm.base64-By_egnoU.js",
+      "type": "chunk",
+      "size": 314299,
+      "sha256": "979f6d37a093a7aeaaf32fa3d0fa98de5a36375d5495d16d9332d0364070ccf2",
+      "imports": [],
+      "dynamicImports": [],
+      "sourceCount": 1,
+      "sourceInventorySha256": "ae3d5ba1c6e61c6bf3fa529019ca41270bf521cdeab700fa586ae8f39234bec2"
+    },
+    {
+      "fileName": "kms_lib_bg.wasm.base64-ChYZTeEA.js",
+      "type": "chunk",
+      "size": 325297,
+      "sha256": "eb948e90864eea075a6de778b80a1af0250d4b2bc28190dc38aec70014a4461c",
+      "imports": [],
+      "dynamicImports": [],
+      "sourceCount": 1,
+      "sourceInventorySha256": "6b9dab22c43e0a884e6e607ecd8d4a29f569abe39a6385d49ceb88acb5315462"
+    },
+    {
+      "fileName": "localBatchGatewayRequest-1zcg3byN.js",
+      "type": "chunk",
+      "size": 207759,
+      "sha256": "47fa8420d0d8fa982f94893f9c8abca46135e1778a094ec7e71ab64e0a774a53",
+      "imports": [
+        "utils-CLmzsG4i.js"
+      ],
+      "dynamicImports": [
+        "ccip-Dp0RlwxW.js"
+      ],
+      "sourceCount": 98,
+      "sourceInventorySha256": "565bd9292fe74164913af9713f9d17104fa8d88cd1be528682d74e343e034378"
+    },
+    {
+      "fileName": "tfhe-BKv5mUfp.js",
+      "type": "chunk",
+      "size": 809858,
+      "sha256": "8a9cf8f8cbb3f6071c84c38fc485bde5e3f60f9fdb0cef039ace1cb473e64437",
+      "imports": [],
+      "dynamicImports": [],
+      "sourceCount": 2,
+      "sourceInventorySha256": "774eb253a94cdebdfea266b5bc8ec34a44b525c2a5aab6cda6afad10beb3954a"
+    },
+    {
+      "fileName": "tfhe-Bc_NqMDd.js",
+      "type": "chunk",
+      "size": 815638,
+      "sha256": "6401d0769190a797e0152da342eac391075f1b72cb9bf7e198a6b91dd413f53e",
+      "imports": [],
+      "dynamicImports": [],
+      "sourceCount": 2,
+      "sourceInventorySha256": "717828b94b803e975d3cb799499a8d7a9fd163f10cf641d8d8435460e23b62c5"
+    },
+    {
+      "fileName": "tfhe_bg.wasm.base64-BFy4CbXS.js",
+      "type": "chunk",
+      "size": 1747972,
+      "sha256": "4e3d43bedc8ad72785a600bc2ba664169a7e3a3fd9c5cf080a261079ef045d81",
+      "imports": [],
+      "dynamicImports": [],
+      "sourceCount": 1,
+      "sourceInventorySha256": "75b59ed156c1a5f5ae2d73ce531bcb6fd042b8b979363e21a0281047c86cf4a4"
+    },
+    {
+      "fileName": "tfhe_bg.wasm.base64-BT_lvJyb.js",
+      "type": "chunk",
+      "size": 1742160,
+      "sha256": "c6a9217e84ad12f4fb58bca2014d7e8ff1e0b2a6a618be0f828eb6e5257e5e33",
+      "imports": [],
+      "dynamicImports": [],
+      "sourceCount": 1,
+      "sourceInventorySha256": "0e70c8f2c35a4d99a145bdcffc772993c7b32c9fe24ff0411557885567ffd96b"
+    },
+    {
+      "fileName": "utils-CLmzsG4i.js",
+      "type": "chunk",
+      "size": 4892,
+      "sha256": "562c772ff55f150c5d0b5e1e2d3e123c27ecf20e2d11ab20cb231d5effd16da1",
+      "imports": [],
+      "dynamicImports": [],
+      "sourceCount": 2,
+      "sourceInventorySha256": "356f24bb16c257c13e1be80a6c3e0ec509fc873f322b03930cc76189d6b21c7a"
+    },
+    {
+      "fileName": "wasmBaseUrl-BvDjBBKj.js",
+      "type": "chunk",
+      "size": 2157,
+      "sha256": "b140fbe9790c0ae832351407f642111c7647e330d66151f36917341122dcf6a6",
+      "imports": [],
+      "dynamicImports": [],
+      "sourceCount": 3,
+      "sourceInventorySha256": "b6015ed33a04b2621100a59c1b0c5a6e12512987ef270973ffe4ddd97dc11d4f"
+    },
+    {
+      "fileName": "assets/encrypt.worker-DwPSTfWF.js",
+      "type": "worker",
+      "size": 5212738,
+      "sha256": "365d95c854227e9b41bd51617f798668f45858cbc7e14aa4a1e83b81acb0ed14",
+      "imports": [],
+      "dynamicImports": [],
+      "sourceCount": 2,
+      "sourceInventorySha256": "a1b889c70c0d9153a5b0b63c7cc256865bb811e90817b016365b16df3c39a41e"
+    }
+  ],
+  "workerEntries": [
+    "assets/encrypt.worker-DwPSTfWF.js"
+  ],
+  "warnings": [
+    "Module \"node:url\" has been externalized for browser compatibility, imported by \"<repository>/node_modules/@fhevm/sdk/_esm/wasm/wasmBaseUrl.js\". See https://vite.dev/guide/troubleshooting.html#module-externalized-for-browser-compatibility for more details."
+  ],
+  "verification": {
+    "status": "verified-offline-build",
+    "totalBytes": 12790088,
+    "decodedBytes": 21648444,
+    "fileCount": 14,
+    "checks": [
+      {
+        "group": "main",
+        "id": "tfhe/1.5.3/wasm",
+        "files": [
+          "tfhe_bg.wasm.base64-BFy4CbXS.js"
+        ]
+      },
+      {
+        "group": "main",
+        "id": "tfhe/1.5.3/worker",
+        "files": [
+          "tfhe-BKv5mUfp.js"
+        ]
+      },
+      {
+        "group": "main",
+        "id": "tkms/0.13.10/wasm",
+        "files": [
+          "kms_lib_bg.wasm.base64-ChYZTeEA.js"
+        ]
+      },
+      {
+        "group": "worker",
+        "id": "tfhe/1.5.3/wasm",
+        "files": [
+          "assets/encrypt.worker-DwPSTfWF.js"
+        ]
+      },
+      {
+        "group": "worker",
+        "id": "tfhe/1.5.3/worker",
+        "files": [
+          "assets/encrypt.worker-DwPSTfWF.js"
+        ]
+      }
+    ],
+    "embedded": [
+      {
+        "file": "kms_lib_bg.wasm.base64-By_egnoU.js",
+        "id": "tkms/0.13.20-0/wasm",
+        "kind": "wasm",
+        "family": "tkms",
+        "version": "0.13.20-0",
+        "size": 612148,
+        "sha256": "be54c8f11daf048b897b41cf6e6735895490cdca77f2a01c01be0d6fbf369c81",
+        "encoding": "gzip+base64",
+        "offset": 107
+      },
+      {
+        "file": "kms_lib_bg.wasm.base64-ChYZTeEA.js",
+        "id": "tkms/0.13.10/wasm",
+        "kind": "wasm",
+        "family": "tkms",
+        "version": "0.13.10",
+        "size": 639056,
+        "sha256": "31cfb31392445ae2630f560b961edd21c72e40d58cb20c455f9fc4d4750bb9a0",
+        "encoding": "gzip+base64",
+        "offset": 105
+      },
+      {
+        "file": "tfhe-BKv5mUfp.js",
+        "id": "tfhe/1.5.3/worker",
+        "kind": "worker",
+        "family": "tfhe",
+        "version": "1.5.3",
+        "size": 26294,
+        "sha256": "3f93fe86a8dfa6e25ae5fcfe28d19833219cba8f45f81c6dd05c2f3cc5323c52",
+        "encoding": "base64",
+        "offset": 16031
+      },
+      {
+        "file": "tfhe-Bc_NqMDd.js",
+        "id": "tfhe/1.6.2/worker",
+        "kind": "worker",
+        "family": "tfhe",
+        "version": "1.6.2",
+        "size": 25943,
+        "sha256": "2c648dd89132bb63d37e8b47c6fe1f53b06abb1389faeb9b3f671eea9a0db5dd",
+        "encoding": "base64",
+        "offset": 16031
+      },
+      {
+        "file": "tfhe_bg.wasm.base64-BFy4CbXS.js",
+        "id": "tfhe/1.5.3/wasm",
+        "kind": "wasm",
+        "family": "tfhe",
+        "version": "1.5.3",
+        "size": 4997890,
+        "sha256": "dd349c2e34834527890a80e1b70bf5ee57a02aabb7f65e32a1bca654db9201ec",
+        "encoding": "gzip+base64",
+        "offset": 100
+      },
+      {
+        "file": "tfhe_bg.wasm.base64-BT_lvJyb.js",
+        "id": "tfhe/1.6.2/wasm",
+        "kind": "wasm",
+        "family": "tfhe",
+        "version": "1.6.2",
+        "size": 5131530,
+        "sha256": "ecd1841ad42226629c1a665ba784e073f2e780137f7986b00088c9227acb9760",
+        "encoding": "gzip+base64",
+        "offset": 100
+      },
+      {
+        "file": "assets/encrypt.worker-DwPSTfWF.js",
+        "id": "tfhe/1.5.3/worker",
+        "kind": "worker",
+        "family": "tfhe",
+        "version": "1.5.3",
+        "size": 26294,
+        "sha256": "3f93fe86a8dfa6e25ae5fcfe28d19833219cba8f45f81c6dd05c2f3cc5323c52",
+        "encoding": "base64",
+        "offset": 614210
+      },
+      {
+        "file": "assets/encrypt.worker-DwPSTfWF.js",
+        "id": "tfhe/1.6.2/worker",
+        "kind": "worker",
+        "family": "tfhe",
+        "version": "1.6.2",
+        "size": 25943,
+        "sha256": "2c648dd89132bb63d37e8b47c6fe1f53b06abb1389faeb9b3f671eea9a0db5dd",
+        "encoding": "base64",
+        "offset": 1146932
+      },
+      {
+        "file": "assets/encrypt.worker-DwPSTfWF.js",
+        "id": "tfhe/1.5.3/wasm",
+        "kind": "wasm",
+        "family": "tfhe",
+        "version": "1.5.3",
+        "size": 4997890,
+        "sha256": "dd349c2e34834527890a80e1b70bf5ee57a02aabb7f65e32a1bca654db9201ec",
+        "encoding": "gzip+base64",
+        "offset": 1680283
+      },
+      {
+        "file": "assets/encrypt.worker-DwPSTfWF.js",
+        "id": "tfhe/1.6.2/wasm",
+        "kind": "wasm",
+        "family": "tfhe",
+        "version": "1.6.2",
+        "size": 5131530,
+        "sha256": "ecd1841ad42226629c1a665ba784e073f2e780137f7986b00088c9227acb9760",
+        "encoding": "gzip+base64",
+        "offset": 3428154
+      }
+    ]
+  },
+  "negativeChecks": [
+    {
+      "role": "worker",
+      "mutation": "missing",
+      "status": "refused",
+      "code": "OUTPUT_MISSING"
+    },
+    {
+      "role": "worker",
+      "mutation": "tampered",
+      "status": "refused",
+      "code": "OUTPUT_HASH_MISMATCH"
+    },
+    {
+      "role": "worker",
+      "mutation": "truncated",
+      "status": "refused",
+      "code": "OUTPUT_SIZE_MISMATCH"
+    },
+    {
+      "role": "worker",
+      "mutation": "required-payload-removed-with-recomputed-file-hash",
+      "status": "refused",
+      "code": "REQUIRED_EMBEDDED_ARTIFACT_MISSING"
+    },
+    {
+      "role": "main-tkms",
+      "mutation": "missing",
+      "status": "refused",
+      "code": "OUTPUT_MISSING"
+    },
+    {
+      "role": "main-tkms",
+      "mutation": "tampered",
+      "status": "refused",
+      "code": "OUTPUT_HASH_MISMATCH"
+    },
+    {
+      "role": "main-tkms",
+      "mutation": "truncated",
+      "status": "refused",
+      "code": "OUTPUT_SIZE_MISMATCH"
+    },
+    {
+      "role": "main-tkms",
+      "mutation": "required-payload-removed-with-recomputed-file-hash",
+      "status": "refused",
+      "code": "REQUIRED_EMBEDDED_ARTIFACT_MISSING"
+    }
+  ]
+}

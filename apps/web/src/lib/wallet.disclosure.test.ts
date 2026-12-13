@@ -163,6 +163,31 @@ describe('wallet privacy disclosure before authority leaves the application', ()
     expect(provider.countListeners()).toBe(0);
   });
 
+  it.each([
+    ['wallet_switchEthereumChain', 'abort'],
+    ['eth_chainId', 'disconnect'],
+  ] as const)('stops post-switch verification after %s on %s', async (lastMethod, cancellation) => {
+    const provider = new EventWallet({ chainId: 1 });
+    const signal = new AbortController();
+    const original = provider.request.bind(provider);
+    provider.request = async (args) => {
+      const result = await original(args);
+      if (provider.chainId === 84532 && args.method === lastMethod) {
+        if (cancellation === 'abort') signal.abort();
+        else provider.emit('disconnect');
+      }
+      return result;
+    };
+    const controller = presenter();
+    const operation = connectWallet(info(provider), 84532, undefined, signal.signal, { disclosure: controller.request });
+    approve(controller);
+    await vi.waitFor(() => { expect(controller.getSnapshot()?.request.method).toBe('wallet_switchEthereumChain'); });
+    approve(controller);
+    await expect(operation).rejects.toThrow(/changed/i);
+    expect(provider.calls.at(-1)?.method).toBe(lastMethod);
+    expect(provider.countListeners()).toBe(0);
+  });
+
   it('preserves separate consent while accepting expected permission and requested switch events', async () => {
     const provider = new EventWallet({ chainId: 1 });
     const original = provider.request.bind(provider);

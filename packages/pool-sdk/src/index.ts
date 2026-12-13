@@ -17,7 +17,7 @@ export { buildAspTree, verifyAspSet } from './asp.js';
 export type { AspSet } from './asp.js';
 export { buildWithdrawInputs, buildRagequitInputs, expectedWithdrawSignals } from './inputs.js';
 export type { WithdrawCircuitInputs, RagequitCircuitInputs, BuildWithdrawArgs } from './inputs.js';
-export { buildSpPayAnnounce } from './announce.js';
+export { buildSpPayAnnounce, validateSpPayAnnounce, type ParsedSpPayAnnounce } from './announce.js';
 export { estimatePoolCrowd } from './crowd.js';
 export type { CrowdLabel } from './crowd.js';
 export { SP_OPTION_INFO, LIMIT_COPY, LIMIT_IDS, TEST_POOL_LINE, BANNED_COPY } from './options.js';
@@ -32,7 +32,18 @@ export {
   parseAddress,
 } from './wire.js';
 export type { SnarkjsProof, WithdrawProofCalldata, WithdrawalWire, ProofWire } from './wire.js';
-export { sealNotes, openNotes, toRecord, restoreNotes, createPoolSeed, exportSeedEncrypted, importSeedEncrypted } from './store.js';
+export {
+  sealNotes,
+  openNotes,
+  toRecord,
+  restoreNotes,
+  createPoolSeed,
+  exportSeedEncrypted,
+  importSeedEncrypted,
+  MAX_NOTE_RECORDS,
+  MAX_NOTE_STORE_CHARS,
+  MAX_SEED_BYTES,
+} from './store.js';
 export type { NoteRecord } from './store.js';
 export { PoolRelayerClient } from './relayerClient.js';
 export type { RelayerInfo, RelayerQuote, FetchLike } from './relayerClient.js';

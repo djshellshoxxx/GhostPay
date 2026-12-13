@@ -7,6 +7,11 @@ const ROUTES: readonly ExitRouteId[] = ['privacy-pools', 'railgun', 'tornado-fix
 const HEX32 = /^0x[0-9a-f]{64}$/;
 const SHA256 = /^[0-9a-f]{64}$/;
 const KEY = /^[A-Za-z0-9_.:-]{1,64}$/;
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const TOP_KEYS = new Set(['schema', 'retrieved', 'entries']);
+const ENTRY_KEYS = new Set([
+  'route', 'chainId', 'status', 'contracts', 'codeHashes', 'artifactSha256', 'relayers', 'deploymentBlock', 'sources', 'notes',
+]);
 
 /**
  * One pinned pool deployment (spec 6.2 "Manifest schema").
@@ -40,13 +45,77 @@ export interface PoolManifest {
 }
 
 function rec(v: unknown, what: string): Record<string, unknown> {
-  if (typeof v !== 'object' || v === null || Array.isArray(v)) fail('MANIFEST_INVALID', `${what} must be an object`);
-  return v as Record<string, unknown>;
+  if (typeof v !== 'object' || v === null) fail('MANIFEST_INVALID', `${what} must be an object`);
+  let isArr: boolean;
+  let proto: unknown;
+  let descriptors: Record<string, PropertyDescriptor>;
+  let ownKeys: (string | symbol)[];
+  try {
+    isArr = Array.isArray(v);
+    proto = isArr ? null : Object.getPrototypeOf(v);
+    descriptors = isArr ? {} : Object.getOwnPropertyDescriptors(v);
+    ownKeys = Reflect.ownKeys(descriptors);
+  } catch {
+    return fail('MANIFEST_INVALID', `${what} cannot be inspected`);
+  }
+  if (isArr) fail('MANIFEST_INVALID', `${what} must be an object`);
+  if (proto !== Object.prototype && proto !== null) fail('MANIFEST_INVALID', `${what} must be a plain object`);
+  const out: Record<string, unknown> = {};
+  for (const key of ownKeys) {
+    if (typeof key !== 'string') fail('MANIFEST_INVALID', `${what} contains symbol key`);
+    if (FORBIDDEN_KEYS.has(key)) fail('MANIFEST_INVALID', `${what} contains forbidden key`);
+    const desc = descriptors[key];
+    if (desc === undefined || !Object.hasOwn(desc, 'value')) {
+      fail('MANIFEST_INVALID', `${what} contains accessor property`);
+    }
+    if (desc.enumerable) out[key] = desc.value;
+  }
+  return out;
+}
+
+function denseArray(v: unknown, what: string): unknown[] {
+  let isArr: boolean;
+  let len = 0;
+  let descriptors: Record<string, PropertyDescriptor>;
+  let ownLen = 0;
+  try {
+    isArr = Array.isArray(v);
+    if (isArr) {
+      len = (v as unknown[]).length;
+      descriptors = Object.getOwnPropertyDescriptors(v);
+      ownLen = Reflect.ownKeys(descriptors).length;
+    } else {
+      descriptors = {};
+    }
+  } catch {
+    return fail('MANIFEST_INVALID', `${what} cannot be inspected`);
+  }
+  if (!isArr) fail('MANIFEST_INVALID', `${what} must be an array`);
+  if (ownLen !== len + 1) fail('MANIFEST_INVALID', `${what} has unexpected properties`);
+  const out: unknown[] = [];
+  for (let i = 0; i < len; i++) {
+    const k = String(i);
+    const desc = descriptors[k];
+    if (desc === undefined || !Object.hasOwn(desc, 'value')) fail('MANIFEST_INVALID', `${what} must be dense`);
+    out.push(desc.value);
+  }
+  return out;
 }
 
 function str(v: unknown, what: string): string {
   if (typeof v !== 'string') fail('MANIFEST_INVALID', `${what} must be a string`);
   return v;
+}
+
+function isValidDateYmd(s: string): boolean {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  if (m === null) return false;
+  const year = Number(m[1]);
+  const month = Number(m[2]);
+  const day = Number(m[3]);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return false;
+  const dt = new Date(Date.UTC(year, month - 1, day));
+  return dt.getUTCFullYear() === year && dt.getUTCMonth() === month - 1 && dt.getUTCDate() === day;
 }
 
 function relayerUrl(u: string): void {
@@ -67,7 +136,7 @@ function stringMap(v: unknown, what: string, valueOk: (s: string) => boolean): R
   const o = rec(v, what);
   const out: Record<string, string> = {};
   for (const [k, val] of Object.entries(o)) {
-    if (!KEY.test(k)) fail('MANIFEST_INVALID', `${what} has a bad key`);
+    if (!KEY.test(k) || FORBIDDEN_KEYS.has(k)) fail('MANIFEST_INVALID', `${what} has a bad key`);
     const s = str(val, `${what}.${k}`);
     if (!valueOk(s)) fail('MANIFEST_INVALID', `${what}.${k} has a bad value`);
     out[k] = s;
@@ -77,8 +146,7 @@ function stringMap(v: unknown, what: string, valueOk: (s: string) => boolean): R
 
 function parseEntry(raw: unknown): ManifestEntry {
   const e = rec(raw, 'entry');
-  const known = new Set(['route', 'chainId', 'status', 'contracts', 'codeHashes', 'artifactSha256', 'relayers', 'deploymentBlock', 'sources', 'notes']);
-  for (const k of Object.keys(e)) if (!known.has(k)) fail('MANIFEST_INVALID', `unknown entry field ${k}`);
+  for (const k of Object.keys(e)) if (!ENTRY_KEYS.has(k)) fail('MANIFEST_INVALID', `unknown entry field ${k}`);
   const route = e['route'];
   if (typeof route !== 'string' || !ROUTES.includes(route as ExitRouteId)) fail('MANIFEST_INVALID', 'bad route');
   const chainId = e['chainId'];
@@ -88,25 +156,30 @@ function parseEntry(raw: unknown): ManifestEntry {
   const contracts = stringMap(e['contracts'], 'contracts', (s) => isAddress(s, { strict: true }) || /^0x[0-9a-f]{40}$/.test(s));
   for (const [k, v] of Object.entries(contracts)) contracts[k] = getAddress(v);
   const codeHashes = stringMap(e['codeHashes'], 'codeHashes', (s) => HEX32.test(s));
-  const sources = e['sources'];
-  if (!Array.isArray(sources) || sources.length === 0) fail('MANIFEST_INVALID', 'sources required');
-  const srcs = (sources as unknown[]).map((s) => str(s, 'source'));
+  const sources = denseArray(e['sources'], 'sources');
+  if (sources.length === 0) fail('MANIFEST_INVALID', 'sources required');
+  const srcs = sources.map((s) => {
+    const val = str(s, 'source');
+    if (val.trim().length === 0) fail('MANIFEST_INVALID', 'source must not be empty');
+    return val;
+  });
   if (status === 'verified') {
     if (Object.keys(contracts).length === 0) fail('MANIFEST_INVALID', 'verified entry needs contracts');
     for (const name of Object.keys(contracts)) {
-      if (codeHashes[name] === undefined) fail('MANIFEST_INVALID', `verified entry lacks code hash for ${name}`);
+      if (!Object.hasOwn(codeHashes, name)) fail('MANIFEST_INVALID', `verified entry lacks code hash for ${name}`);
     }
   }
   const relayersRaw = e['relayers'];
   let relayers: string[] | undefined;
   if (relayersRaw !== undefined) {
-    if (!Array.isArray(relayersRaw)) fail('MANIFEST_INVALID', 'relayers must be an array');
-    relayers = (relayersRaw as unknown[]).map((r) => str(r, 'relayer'));
+    relayers = denseArray(relayersRaw, 'relayers').map((r) => str(r, 'relayer'));
     relayers.forEach(relayerUrl);
   }
   const art = e['artifactSha256'] === undefined ? undefined : stringMap(e['artifactSha256'], 'artifactSha256', (s) => SHA256.test(s));
   const block = e['deploymentBlock'];
-  if (block !== undefined && (typeof block !== 'number' || !Number.isSafeInteger(block) || block < 0)) fail('MANIFEST_INVALID', 'bad deploymentBlock');
+  if (block !== undefined && (typeof block !== 'number' || !Number.isSafeInteger(block) || Object.is(block, -0) || block < 0)) {
+    fail('MANIFEST_INVALID', 'bad deploymentBlock');
+  }
   const notes = e['notes'] === undefined ? undefined : str(e['notes'], 'notes');
   return Object.freeze({
     route: route as ExitRouteId,
@@ -124,7 +197,7 @@ function parseEntry(raw: unknown): ManifestEntry {
 
 /**
  * Hand-validates a manifest document (no schema library; repo style). Unknown fields, non-allowlisted
- * chains, malformed addresses/hashes and credential-bearing relayer URLs are rejected.
+ * chains, malformed addresses/hashes, prototype keys, sparse arrays, and credential-bearing relayer URLs are rejected.
  *
  * @param raw Parsed JSON.
  * @returns A frozen manifest.
@@ -133,12 +206,11 @@ function parseEntry(raw: unknown): ManifestEntry {
  */
 export function parseManifest(raw: unknown): PoolManifest {
   const m = rec(raw, 'manifest');
+  for (const k of Object.keys(m)) if (!TOP_KEYS.has(k)) fail('MANIFEST_INVALID', `unknown manifest field ${k}`);
   if (m['schema'] !== 1) fail('MANIFEST_INVALID', 'unsupported manifest schema');
   const retrieved = str(m['retrieved'], 'retrieved');
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(retrieved)) fail('MANIFEST_INVALID', 'retrieved must be YYYY-MM-DD');
-  const entries = m['entries'];
-  if (!Array.isArray(entries)) fail('MANIFEST_INVALID', 'entries must be an array');
-  const parsed = (entries as unknown[]).map(parseEntry);
+  if (!isValidDateYmd(retrieved)) fail('MANIFEST_INVALID', 'retrieved must be YYYY-MM-DD');
+  const parsed = denseArray(m['entries'], 'entries').map(parseEntry);
   const seen = new Set<string>();
   for (const e of parsed) {
     const k = `${e.route}:${String(e.chainId)}`;
@@ -155,6 +227,9 @@ export function parseManifest(raw: unknown): PoolManifest {
  * @returns The entry, or `undefined`.
  */
 export function findEntry(m: PoolManifest, route: ExitRouteId, chainId: number): ManifestEntry | undefined {
+  if (typeof m !== 'object' || m === null) return undefined;
+  const entries: unknown = m.entries;
+  if (!Array.isArray(entries)) return undefined;
   return m.entries.find((e) => e.route === route && e.chainId === chainId);
 }
 
@@ -164,8 +239,16 @@ export function findEntry(m: PoolManifest, route: ExitRouteId, chainId: number):
  * @param what Label for the message.
  * @param manifestAddress Pinned address.
  * @param other Address from the SDK or relayer.
- * @throws ExternalPoolError MANIFEST_MISMATCH on difference (case-insensitive).
+ * @throws ExternalPoolError MANIFEST_MISMATCH on invalid address or difference (case-insensitive).
  */
 export function assertSameAddress(what: string, manifestAddress: Address, other: string): void {
-  if (manifestAddress.toLowerCase() !== other.toLowerCase()) fail('MANIFEST_MISMATCH', `${what} differs from the pinned manifest`);
+  if (
+    typeof manifestAddress !== 'string' ||
+    typeof other !== 'string' ||
+    !isAddress(manifestAddress, { strict: false }) ||
+    !isAddress(other, { strict: false }) ||
+    manifestAddress.toLowerCase() !== other.toLowerCase()
+  ) {
+    fail('MANIFEST_MISMATCH', `${what} differs from the pinned manifest`);
+  }
 }

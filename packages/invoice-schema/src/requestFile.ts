@@ -33,13 +33,27 @@ export class PaymentRequestFileError extends InvoiceError {
 
 const MAX_ENCODED_CHARS = Math.ceil((MAX_DECODED_BYTES * 4) / 3);
 
+function hasLoneSurrogate(text: string): boolean {
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    if (c >= 0xd800 && c <= 0xdbff) {
+      const next = text.charCodeAt(i + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) i++;
+      else return true;
+    } else if (c >= 0xdc00 && c <= 0xdfff) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /** Transport-only validation. Never decode JSON, decrypt or verify an invoice here. */
 function validateFragment(fragment: unknown): asserts fragment is string {
   if (typeof fragment !== 'string') throw new PaymentRequestFileError();
-  if (fragment.length > FRAGMENT_PREFIX.length + MAX_ENCODED_CHARS) throw new PaymentRequestFileError('size');
   if (!fragment.startsWith(FRAGMENT_PREFIX)) throw new PaymentRequestFileError();
   const encoded = fragment.slice(FRAGMENT_PREFIX.length);
   if (encoded.length === 0) throw new PaymentRequestFileError();
+  if (encoded.length > MAX_ENCODED_CHARS) throw new PaymentRequestFileError('size');
   let decoded: Uint8Array;
   try {
     decoded = decodeBase64Url(encoded);
@@ -80,8 +94,10 @@ export function serializePaymentRequestFile(fragment: string): string {
 export function parsePaymentRequestFile(text: string): PaymentRequestFile {
   if (typeof text !== 'string') throw new PaymentRequestFileError();
   // The cheap character bound avoids allocating an encoder result for arbitrarily large input.
-  if (text.length > MAX_PAYMENT_REQUEST_FILE_BYTES
-    || new TextEncoder().encode(text).byteLength > MAX_PAYMENT_REQUEST_FILE_BYTES) {
+  if (text.length > MAX_PAYMENT_REQUEST_FILE_BYTES) throw new PaymentRequestFileError('size');
+  // Reject unpaired UTF-16 surrogates instead of letting TextEncoder silently replace them with U+FFFD.
+  if (hasLoneSurrogate(text)) throw new PaymentRequestFileError();
+  if (new TextEncoder().encode(text).byteLength > MAX_PAYMENT_REQUEST_FILE_BYTES) {
     throw new PaymentRequestFileError('size');
   }
   let parsed: unknown;

@@ -110,7 +110,7 @@
         <ol>
           <li>Choose a passphrase of at least 14 characters. GhostPay also estimates strength and can refuse weak passphrases; it offers a generated suggestion.</li>
           <li>Store the keystore file and its passphrase in separate protected places.</li>
-          <li>Optionally save the encrypted browser vault. It is a convenience copy in this browser, not a backup: clearing site data removes it.</li>
+          <li>You can also save an encrypted vault in this browser. Tor Browser’s New Identity, closing a private session, or clearing site data can erase it. Keep the verified keystore file outside the browser.</li>
           <li>Keep other backups separate. Tag archives, reconciliation history and public configuration do not replace the keystore.</li>
         </ol>
         <h3>Which backup restores what</h3>
@@ -254,7 +254,7 @@
         <h2 id="devices">9. Share public configuration and settings</h2>
         <p>Public seller configuration can be exported as QR, text or a file. It contains public keys, the supported networks and a check value. Compare the public keys on both devices before you rely on the preview. The check value detects accidental changes. It does not authenticate the sender or prove the data is recent.</p>
         <p>Settings exchange carries preferences by default: the delay range, idle-lock timeout, theme and address-bar clearing. Primary and second-provider RPC URLs, the relayer URL and pinned signer keys are <strong>optional sections</strong>. They are not ticked by default, so review each one before you export. Anything you tick leaves the device in the export file or QR code.</p>
-        <p>Camera use starts only when you request it. If the camera is unavailable or permission is refused, use the file import instead.</p>
+        <p>Camera use starts only when you request it. In Tor Browser, paste the invoice link, open a request file, or choose a PNG screenshot of the invoice QR. Standard and Safer require JavaScript for the interactive app. At Safest, use the static help. Leave canvas and camera protections enabled.</p>
       </section>
 
       <section aria-labelledby="rpc">
@@ -440,8 +440,13 @@
           <li><a href="https://github.com/kazuhikoarase/qrcode-generator">qrcode-generator</a>: Kazuhiko Arase; MIT licensed. <a href="https://github.com/cozmo/jsQR">jsQR</a>: Cosmo Wolfe and contributors; Apache-2.0 licensed.</li>
         </ul>
         <p>See the repository's <a href="https://github.com/djshellshoxxx/GhostPay/blob/main/THIRD_PARTY.md">third-party register</a> for the broader dependency inventory. GhostPay's own licensing decision is separate from its dependencies' licenses.</p>
+
+        <h3 id="circuit-drift-labs" tabindex="-1">Circuit Drift Labs</h3>
+        <p>GhostPay is part of Circuit Drift Labs. Visiting the CDL website contacts GitHub Pages, which can see your connection information. The link does not include invoice or key data and sends no referrer.</p>
+        <p>On GitHub Pages, this copy of GhostPay and the CDL website share one web origin, <code>https://djshellshoxxx.github.io</code>, with the account's other Pages sites. Pages on one origin can read the same browser storage. Opening the CDL website in a new tab does not separate them.</p>
+        <p><a href="https://djshellshoxxx.github.io/circuitdriftlabs/" rel="noopener noreferrer">Visit Circuit Drift Labs</a></p>
       </section>
     </main>
-    <footer class="site-footer"><p>English help for the November 2026 product-completion work. Follow the status and verification messages in your installed build.</p><ul><li><a href="./privacy.html">Privacy and local data</a></li><li><a href="#top">Back to top</a></li></ul></footer>
+    <footer class="site-footer"><p>English help for the November 2026 product-completion work. Follow the status and verification messages in your installed build.</p><ul><li><a href="./privacy.html">Privacy and local data</a></li><li><a href="#top">Back to top</a></li></ul><p><a class="cdl-home" href="https://djshellshoxxx.github.io/circuitdriftlabs/" rel="noreferrer"><img src="./cdl-mark.svg" alt="" width="32" height="32" /><span>Circuit Drift Labs</span></a></p></footer>
   </body>
 </html>

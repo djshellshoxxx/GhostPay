@@ -188,7 +188,7 @@ describe('App shell', () => {
     renderApp(makeServices());
     await user.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('button', { name: 'Create invoice' }));
     const gate = screen.getByText('Back up these seller keys first').closest('.notice');
-    expect(gate?.textContent).toMatch(/Payments stay sweepable with the spending and viewing keys you imported, but invoices are signed with an invoice-signing key that exists only in this tab\./);
+    expect(gate?.textContent).toMatch(/Payments stay sweepable with the spending and viewing keys you imported, but the invoice-signing key has no external backup\./);
     expect(gate?.textContent).not.toMatch(/lost for good/);
     expect(screen.queryByRole('button', { name: 'Create invoice link' })).toBeNull();
     await user.type(screen.getByLabelText(/To continue without a backup/), 'continue without backup');
@@ -197,7 +197,7 @@ describe('App shell', () => {
     expect(screen.getByText('The invoice-signing key has no backup')).toBeTruthy();
   });
 
-  it('L1-01: wipes vault-only keys at idle lock while their vault is saved, and keeps them once another tab deleted it', async () => {
+  it('keeps vault-only keys suspended and the backup gate closed before and after local storage is cleared', async () => {
     const store = new MemoryKeyVaultStore();
     setKeyVaultStoreForTests(store);
     generateSession();
@@ -209,9 +209,16 @@ describe('App shell', () => {
     vi.useFakeTimers();
     try {
       renderApp(makeServices());
+      fireEvent.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('button', { name: 'Create invoice' }));
+      expect(screen.getByText('Back up these seller keys first')).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Create invoice link' })).toBeNull();
       await act(async () => { await vi.advanceTimersByTimeAsync(61_000); });
-      expect(hasSession()).toBe(false);
-      expect(document.querySelector('[role="status"][aria-live]')?.textContent).toBe('Seller keys wiped from memory and local tags locked after inactivity.');
+      expect(hasSession()).toBe(true);
+      expect(isSessionSuspended()).toBe(true);
+      const leaving = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(leaving);
+      expect(leaving.defaultPrevented).toBe(true);
+      expect(document.querySelector('[role="status"][aria-live]')?.textContent).toBe('Local tags locked after inactivity. Seller keys stay loaded because they have no backup yet.');
       vi.useRealTimers();
       await act(async () => { await unlockEncryptedVault('violet comet maple lantern'); });
       await store.delete(record);                     // removed from another tab: the keys in memory are the only copy

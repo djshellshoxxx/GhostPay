@@ -1,5 +1,6 @@
 import { ABCopy, type ABCopyKey, AB_NOT_PROTECTED } from './copy.js';
-import { fail } from './errors.js';
+import { fail, guardRead, readProp, requireInt, requireObject } from './errors.js';
+import { HARD_MAX_PARTS } from './fees.js';
 import type { BlurMode } from './types.js';
 
 /** Inputs of {@link estimateCrowd}. No defaults: the event rate must be supplied or measured (AB-H3). */
@@ -23,16 +24,18 @@ export type CrowdLabel = 'none' | 'tiny' | 'small' | 'larger';
  * @throws {AmountBlurError} `INVALID_INPUT` for missing, non-finite or out-of-range inputs.
  */
 export function estimateCrowd(i: CrowdEstimateInput): { readonly A: number; readonly label: CrowdLabel } {
-  const e = i?.eventsPerDay;
-  const w = i?.windowDays;
-  const b = i?.amountBuckets;
+  const [e, w, b] = guardRead(() => {
+    const obj = requireObject(i, 'crowd input');
+    return [readProp(obj, 'eventsPerDay'), readProp(obj, 'windowDays'), readProp(obj, 'amountBuckets')] as const;
+  });
   if (typeof e !== 'number' || !Number.isFinite(e) || e < 0) fail('INVALID_INPUT', 'eventsPerDay');
   if (typeof w !== 'number' || !Number.isFinite(w) || w <= 0) fail('INVALID_INPUT', 'windowDays');
   if (typeof b !== 'number' || !Number.isFinite(b) || b < 1) fail('INVALID_INPUT', 'amountBuckets');
   // Preserve representable estimates when the intermediate product overflows.
   const product = e * w;
-  const A = Number.isFinite(product) ? product / b : (e / b) * w;
-  if (!Number.isFinite(A)) fail('INVALID_INPUT', 'crowd estimate out of range');
+  const rawA = Number.isFinite(product) ? product / b : (e / b) * w;
+  if (!Number.isFinite(rawA)) fail('INVALID_INPUT', 'crowd estimate out of range');
+  const A = rawA === 0 ? 0 : rawA;
   const label: CrowdLabel = A < 2 ? 'none' : A < 10 ? 'tiny' : A < 100 ? 'small' : 'larger';
   return { A, label };
 }
@@ -61,6 +64,8 @@ export interface HonestyInput {
   readonly windowSec?: number | undefined;
 }
 
+const VALID_MODES = new Set<string>(['off', 'delay', 'round', 'split', 'denom']);
+
 const CROWD_TEXT: Readonly<Record<CrowdLabel | 'unknown', string>> = {
   unknown: 'Crowd size unknown: assume none.',
   none: 'Estimated crowd: none. Blurring changes almost nothing here.',
@@ -76,17 +81,37 @@ const CROWD_TEXT: Readonly<Record<CrowdLabel | 'unknown', string>> = {
  * With no supplied rate the label is `unknown` and the text says to assume no crowd (AB-H3).
  * @param i Mode and optional crowd inputs.
  * @returns The meter, or `null` for mode `off` (nothing to qualify).
- * @throws {AmountBlurError} `INVALID_INPUT` for bad crowd inputs.
+ * @throws {AmountBlurError} `INVALID_INPUT` for bad mode, part count, window or crowd inputs.
  */
 export function honestyMeter(i: HonestyInput): HonestyMeter | null {
-  if (i.mode === 'off') return null;
-  const crowd: CrowdLabel | 'unknown' = i.crowd === undefined ? 'unknown' : estimateCrowd(i.crowd).label;
+  const snap = guardRead(() => {
+    const obj = requireObject(i, 'honesty input');
+    return {
+      mode: readProp(obj, 'mode'),
+      crowd: readProp(obj, 'crowd'),
+      k: readProp(obj, 'k'),
+      windowSec: readProp(obj, 'windowSec'),
+    };
+  });
+  if (typeof snap.mode !== 'string' || !VALID_MODES.has(snap.mode)) fail('INVALID_INPUT', 'mode');
+  const k = snap.k === undefined ? 2 : requireInt(snap.k, 1, HARD_MAX_PARTS, 'k');
+  let windowSec: number | undefined;
+  if (snap.windowSec !== undefined) {
+    if (typeof snap.windowSec !== 'number' || !Number.isFinite(snap.windowSec) || snap.windowSec < 0) {
+      fail('INVALID_INPUT', 'windowSec');
+    }
+    windowSec = snap.windowSec;
+  }
+  const mode = snap.mode as BlurMode;
+  if (mode === 'off') return null;
+  const crowd: CrowdLabel | 'unknown' =
+    snap.crowd === undefined ? 'unknown' : estimateCrowd(snap.crowd as CrowdEstimateInput).label;
   const notices: ABCopyKey[] = ['AB_NOT_ANONYMOUS'];
-  const multi = i.mode === 'split' || i.mode === 'denom';
-  if (i.mode === 'round') notices.push('AB_ROUND_UP');
+  const multi = mode === 'split' || mode === 'denom';
+  if (mode === 'round') notices.push('AB_ROUND_UP');
   if (multi) notices.push('AB_COST_GAS', 'AB_FEE_DELTA');
-  if (multi && (i.k ?? 2) > 1 && (i.windowSec === undefined || i.windowSec < 86_400)) notices.push('AB_FANOUT_LINKABLE');
-  if (i.mode !== 'round') notices.push('AB_TAB_OPEN');
+  if (multi && k > 1 && (windowSec === undefined || windowSec < 86_400)) notices.push('AB_FANOUT_LINKABLE');
+  if (mode !== 'round') notices.push('AB_TAB_OPEN');
   return Object.freeze({
     crowd,
     crowdText: CROWD_TEXT[crowd],

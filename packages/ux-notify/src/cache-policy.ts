@@ -1,4 +1,6 @@
-import { hasSensitiveQuery } from './urlsafety.js';
+import { isRecord, readOwn, readStringArray, safeArrayLength } from './common.js';
+import { hasUnsafeTextChars } from './redact.js';
+import { hasSensitiveQuery, hasUrlCredentials } from './urlsafety.js';
 
 /**
  * Service-worker cache policy planner. Pure data in, decisions out: nothing
@@ -69,45 +71,84 @@ const deny = (reason: CacheReason, offlineFallback = false): CacheDecision => ({
   offlineFallback,
   reason,
 });
-const segPrefix = (path: string, prefix: string): boolean =>
-  path === prefix || path.startsWith(prefix.endsWith('/') ? prefix : prefix + '/');
+
+const segPrefix = (path: string, prefix: string): boolean => {
+  const p = prefix.toLowerCase();
+  if (p.endsWith('/')) return path === p || path.startsWith(p);
+  return path === p || path.startsWith(p + '/') || path.startsWith(p + ';');
+};
 
 /** Decide how the SW may treat a request. */
 export function classifyRequest(cfg: CachePolicyConfig, req: CacheRequest): CacheDecision {
-  let u: URL;
   try {
-    u = new URL(req.url);
+    if (!isRecord(cfg) || !isRecord(req)) return deny('invalid_url');
+    const origin = readOwn(cfg, 'origin');
+    const staticPrefixes = readStringArray(readOwn(cfg, 'staticPrefixes'));
+    const staticExact = readStringArray(readOwn(cfg, 'staticExact'));
+    const staticExtensions = readStringArray(readOwn(cfg, 'staticExtensions'));
+    const requireContentHash = readOwn(cfg, 'requireContentHash');
+    const apiPrefixes = readStringArray(readOwn(cfg, 'apiPrefixes'));
+    if (
+      typeof origin !== 'string' ||
+      staticPrefixes === null ||
+      staticExact === null ||
+      staticExtensions === null ||
+      typeof requireContentHash !== 'boolean' ||
+      apiPrefixes === null
+    ) {
+      return deny('invalid_url');
+    }
+
+    const rawUrl = readOwn(req, 'url');
+    const method = readOwn(req, 'method');
+    const mode = readOwn(req, 'mode');
+    const hasAuthorization = readOwn(req, 'hasAuthorization');
+    const hasCookies = readOwn(req, 'hasCookies');
+
+    if (
+      typeof rawUrl !== 'string' ||
+      rawUrl === '' ||
+      rawUrl.includes(' ') ||
+      rawUrl.includes('\\') ||
+      hasUnsafeTextChars(rawUrl)
+    ) {
+      return deny('invalid_url');
+    }
+
+    let u: URL;
+    try {
+      u = new URL(rawUrl);
+    } catch {
+      return deny('invalid_url');
+    }
+    if (hasUrlCredentials(rawUrl) || u.username !== '' || u.password !== '') return deny('invalid_url');
+    if (typeof method !== 'string' || method.toUpperCase() !== 'GET') return deny('non_get');
+    const secure =
+      u.protocol === 'https:' ||
+      (u.protocol === 'http:' && (u.hostname === 'localhost' || u.hostname === '127.0.0.1'));
+    if (!secure) return deny('insecure_scheme');
+    if (u.origin !== origin) return deny('cross_origin');
+    const nav = mode === 'navigate';
+    const path = u.pathname.toLowerCase();
+    if (/%2f|%5c|%00|%252f|%255c/i.test(path) || path.includes('//')) return deny('invalid_url', nav);
+    if (apiPrefixes.some((p) => segPrefix(path, p))) return deny('api_path', nav);
+    if (u.hash !== '' || rawUrl.includes('#')) return deny('has_fragment', nav);
+    if (hasSensitiveQuery(u.search)) return deny('sensitive_query', nav);
+    if (hasAuthorization === true || hasCookies === true) return deny('authenticated', nav);
+    if (nav) return { strategy: 'navigation', cacheable: false, offlineFallback: true, reason: 'navigation' };
+    const ext = path.slice(path.lastIndexOf('.') + 1);
+    if (u.search === '' && staticExact.includes(u.pathname) && staticExtensions.includes(ext)) {
+      return { strategy: 'cache-first', cacheable: true, offlineFallback: false, reason: 'static_exact' };
+    }
+    if (staticPrefixes.some((p) => segPrefix(path, p)) && staticExtensions.includes(ext)) {
+      const file = path.slice(path.lastIndexOf('/') + 1);
+      if (requireContentHash && !/[-.][a-z0-9_]{8,}\.[a-z0-9]+$/.test(file)) return deny('unhashed_asset');
+      return { strategy: 'cache-first', cacheable: true, offlineFallback: false, reason: 'static_asset' };
+    }
+    return deny('not_allowlisted');
   } catch {
     return deny('invalid_url');
   }
-  if (u.username !== '' || u.password !== '') return deny('invalid_url');
-  if (req.method.toUpperCase() !== 'GET') return deny('non_get');
-  const secure =
-    u.protocol === 'https:' ||
-    (u.protocol === 'http:' && (u.hostname === 'localhost' || u.hostname === '127.0.0.1'));
-  if (!secure) return deny('insecure_scheme');
-  if (u.origin !== cfg.origin) return deny('cross_origin');
-  const nav = req.mode === 'navigate';
-  const path = u.pathname.toLowerCase();
-  if (/%2f|%5c/.test(path)) return deny('invalid_url', nav);
-  if (cfg.apiPrefixes.some((p) => segPrefix(path, p.toLowerCase()))) return deny('api_path', nav);
-  if (u.hash !== '') return deny('has_fragment', nav);
-  if (hasSensitiveQuery(u.search)) return deny('sensitive_query', nav);
-  if (req.hasAuthorization === true || req.hasCookies === true) return deny('authenticated', nav);
-  if (nav) return { strategy: 'navigation', cacheable: false, offlineFallback: true, reason: 'navigation' };
-  const ext = path.slice(path.lastIndexOf('.') + 1);
-  if (u.search === '' && cfg.staticExact.includes(u.pathname) && cfg.staticExtensions.includes(ext)) {
-    return { strategy: 'cache-first', cacheable: true, offlineFallback: false, reason: 'static_exact' };
-  }
-  if (
-    cfg.staticPrefixes.some((p) => segPrefix(path, p.toLowerCase())) &&
-    cfg.staticExtensions.includes(ext)
-  ) {
-    const file = path.slice(path.lastIndexOf('/') + 1);
-    if (cfg.requireContentHash && !/[-.][a-z0-9_]{8,}\.[a-z0-9]+$/.test(file)) return deny('unhashed_asset');
-    return { strategy: 'cache-first', cacheable: true, offlineFallback: false, reason: 'static_asset' };
-  }
-  return deny('not_allowlisted');
 }
 
 export interface ResponseInfo {
@@ -122,15 +163,37 @@ export interface ResponseInfo {
 
 const STORABLE_TYPES =
   /^(text\/(css|javascript|html)|application\/(javascript|manifest\+json)|font\/woff2|image\/(png|svg\+xml|webp|x-icon|vnd\.microsoft\.icon))(;|$)/i;
+const NO_CACHE_DIRECTIVES =
+  /(?:^|[,;\s])(?:no-store|private|no-cache|must-revalidate|proxy-revalidate|(?:s-maxage|max-age)="?0+"?)(?=$|[\s,;=])/i;
+const UNSAFE_VARY = /(?:^|[,;\s])(?:\*|cookie|authorization)(?=$|[\s,;])/i;
 
 /** Whether a fetched response may be written to the cache for an already-cacheable request. */
 export function shouldStoreResponse(decision: CacheDecision, res: ResponseInfo): boolean {
-  if (!decision.cacheable || res.status !== 200 || res.type !== 'basic' || res.hasSetCookie === true)
+  try {
+    if (!isRecord(decision) || !isRecord(res)) return false;
+    const cacheable = readOwn(decision, 'cacheable');
+    const status = readOwn(res, 'status');
+    const type = readOwn(res, 'type');
+    const hasSetCookie = readOwn(res, 'hasSetCookie');
+    const cacheControl = readOwn(res, 'cacheControl');
+    const vary = readOwn(res, 'vary');
+    const contentType = readOwn(res, 'contentType');
+
+    if (cacheable !== true || status !== 200 || type !== 'basic' || hasSetCookie === true) return false;
+    if (cacheControl !== undefined) {
+      if (typeof cacheControl !== 'string' || hasUnsafeTextChars(cacheControl)) return false;
+      // A cache-first consumer cannot perform revalidation and must never store private/no-store/0-TTL responses.
+      if (NO_CACHE_DIRECTIVES.test(cacheControl)) return false;
+    }
+    if (vary !== undefined) {
+      if (typeof vary !== 'string' || hasUnsafeTextChars(vary)) return false;
+      if (vary.includes('*') || UNSAFE_VARY.test(vary)) return false;
+    }
+    if (typeof contentType !== 'string' || hasUnsafeTextChars(contentType)) return false;
+    return STORABLE_TYPES.test(contentType);
+  } catch {
     return false;
-  // A cache-first consumer cannot perform the revalidation required by no-cache.
-  if (/(^|,)\s*(no-store|private|no-cache)\b/i.test(res.cacheControl ?? '')) return false;
-  if ((res.vary ?? '').includes('*')) return false;
-  return STORABLE_TYPES.test(res.contentType ?? '');
+  }
 }
 
 export type FallbackAction = 'network' | 'cache' | 'offline-page' | 'error';
@@ -144,17 +207,78 @@ export interface FallbackInput {
 
 /** Offline-fallback routing given the outcome facts. */
 export function planFallback(i: FallbackInput): FallbackAction {
-  if (i.decision.strategy === 'cache-first' && i.cachedAvailable) return 'cache';
-  if (i.networkOk) return 'network';
-  if (i.decision.offlineFallback && i.offlinePageCached) return 'offline-page';
-  return 'error';
+  try {
+    if (!isRecord(i)) return 'error';
+    const decision = readOwn(i, 'decision');
+    if (!isRecord(decision)) return 'error';
+    const strategy = readOwn(decision, 'strategy');
+    const offlineFallback = readOwn(decision, 'offlineFallback');
+    const networkOk = readOwn(i, 'networkOk');
+    const cachedAvailable = readOwn(i, 'cachedAvailable');
+    const offlinePageCached = readOwn(i, 'offlinePageCached');
+    if (strategy === 'cache-first' && cachedAvailable === true) return 'cache';
+    if (networkOk === true) return 'network';
+    if (offlineFallback === true && offlinePageCached === true) return 'offline-page';
+    return 'error';
+  } catch {
+    return 'error';
+  }
+}
+
+function allPathsAsOffenders(paths: unknown): string[] {
+  const len = safeArrayLength(paths);
+  if (len === null) return [''];
+  const arr = paths as readonly unknown[];
+  const offenders: string[] = [];
+  for (let idx = 0; idx < len; idx++) {
+    try {
+      if (!Object.hasOwn(arr, idx)) {
+        offenders.push('');
+        continue;
+      }
+      const p: unknown = arr[idx];
+      offenders.push(typeof p === 'string' ? p : '');
+    } catch {
+      offenders.push('');
+    }
+  }
+  return offenders.length > 0 ? offenders : [''];
 }
 
 /** Validate that every precache URL is itself cacheable under the policy. Returns offenders. */
 export function auditPrecache(cfg: CachePolicyConfig, paths: string[]): string[] {
-  return paths.filter(
-    (p) => !classifyRequest(cfg, { url: cfg.origin + p, method: 'GET', mode: 'no-cors' }).cacheable,
-  );
+  try {
+    const len = safeArrayLength(paths);
+    if (len === null) return [''];
+    if (!isRecord(cfg)) return allPathsAsOffenders(paths);
+    const origin = readOwn(cfg, 'origin');
+    if (typeof origin !== 'string' || origin === '') return allPathsAsOffenders(paths);
+
+    const offenders: string[] = [];
+    for (let idx = 0; idx < len; idx++) {
+      let p: unknown;
+      try {
+        if (!Object.hasOwn(paths, idx)) {
+          offenders.push('');
+          continue;
+        }
+        p = paths[idx];
+      } catch {
+        offenders.push('');
+        continue;
+      }
+      if (typeof p !== 'string' || !p.startsWith('/') || p.startsWith('//')) {
+        offenders.push(typeof p === 'string' ? p : '');
+        continue;
+      }
+      if (!classifyRequest(cfg, { url: origin + p, method: 'GET', mode: 'no-cors' }).cacheable) {
+        offenders.push(p);
+      }
+    }
+    return offenders;
+  } catch {
+    return allPathsAsOffenders(paths);
+  }
 }
 
 /** Cache bucket name for a version. */
@@ -164,8 +288,24 @@ export function cacheName(version: string): string {
 
 /** Existing cache names this app owns but which are not the current one (safe to delete). */
 export function obsoleteCaches(existing: string[], currentVersion: string): string[] {
-  const cur = cacheName(currentVersion);
-  return existing.filter((n) => n.startsWith('app-static-') && n !== cur);
+  try {
+    const len = safeArrayLength(existing);
+    if (len === null || typeof currentVersion !== 'string') return [];
+    const cur = cacheName(currentVersion);
+    const out: string[] = [];
+    for (let i = 0; i < len; i++) {
+      try {
+        if (!Object.hasOwn(existing, i)) continue;
+        const n: unknown = existing[i];
+        if (typeof n === 'string' && n.startsWith('app-static-') && n !== cur) out.push(n);
+      } catch {
+        continue;
+      }
+    }
+    return out;
+  } catch {
+    return [];
+  }
 }
 
 /* ---------------------------------------------------------------- updates */
@@ -190,6 +330,7 @@ export interface UpdateDecision {
 
 /** Strict semver core parse (no prerelease/build). */
 export function parseVersion(v: string): [number, number, number] | null {
+  if (typeof v !== 'string') return null;
   const m = /^(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})$/.exec(v);
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
 }
@@ -211,22 +352,41 @@ export function compareVersions(a: [number, number, number], b: [number, number,
  * mixed versions cause skew, so they are prompted instead of auto-activated.
  */
 export function decideUpdate(i: UpdateInput): UpdateDecision {
-  const run = parseVersion(i.runningVersion),
-    min = parseVersion(i.minSupportedVersion);
-  if (!run || !min || !Number.isSafeInteger(i.openClients) || i.openClients < 0)
+  try {
+    if (!isRecord(i)) return { action: 'invalid', reason: 'bad_input' };
+    const runningVersion = readOwn(i, 'runningVersion');
+    const waitingVersion = readOwn(i, 'waitingVersion');
+    const minSupportedVersion = readOwn(i, 'minSupportedVersion');
+    const openClients = readOwn(i, 'openClients');
+    const inSensitiveFlow = readOwn(i, 'inSensitiveFlow');
+
+    const run = parseVersion(runningVersion as string);
+    const min = parseVersion(minSupportedVersion as string);
+    if (
+      !run ||
+      !min ||
+      typeof openClients !== 'number' ||
+      !Number.isSafeInteger(openClients) ||
+      openClients < 0 ||
+      typeof inSensitiveFlow !== 'boolean'
+    ) {
+      return { action: 'invalid', reason: 'bad_input' };
+    }
+    if (waitingVersion === undefined) return { action: 'none', reason: 'no_waiting_worker' };
+    const wait = parseVersion(waitingVersion as string);
+    if (!wait) return { action: 'invalid', reason: 'bad_waiting_version' };
+    if (compareVersions(wait, run) <= 0) return { action: 'none', reason: 'waiting_not_newer' };
+    if (compareVersions(wait, min) < 0) return { action: 'invalid', reason: 'waiting_below_min_supported' };
+    const unsupported = compareVersions(run, min) < 0;
+    if (inSensitiveFlow)
+      return { action: 'defer', reason: unsupported ? 'unsupported_but_in_flow' : 'in_flow' };
+    if (unsupported) return { action: 'apply-now', reason: 'running_unsupported' };
+    if (wait[0] !== run[0]) return { action: 'prompt', reason: 'major_change' };
+    if (openClients > 1) return { action: 'prompt', reason: 'multiple_tabs' };
+    return { action: 'apply-on-idle', reason: 'compatible_single_client' };
+  } catch {
     return { action: 'invalid', reason: 'bad_input' };
-  if (i.waitingVersion === undefined) return { action: 'none', reason: 'no_waiting_worker' };
-  const wait = parseVersion(i.waitingVersion);
-  if (!wait) return { action: 'invalid', reason: 'bad_waiting_version' };
-  if (compareVersions(wait, run) <= 0) return { action: 'none', reason: 'waiting_not_newer' };
-  if (compareVersions(wait, min) < 0) return { action: 'invalid', reason: 'waiting_below_min_supported' };
-  const unsupported = compareVersions(run, min) < 0;
-  if (i.inSensitiveFlow)
-    return { action: 'defer', reason: unsupported ? 'unsupported_but_in_flow' : 'in_flow' };
-  if (unsupported) return { action: 'apply-now', reason: 'running_unsupported' };
-  if (wait[0] !== run[0]) return { action: 'prompt', reason: 'major_change' };
-  if (i.openClients > 1) return { action: 'prompt', reason: 'multiple_tabs' };
-  return { action: 'apply-on-idle', reason: 'compatible_single_client' };
+  }
 }
 
 /** Version skew between a page and its worker/data: same major required. */

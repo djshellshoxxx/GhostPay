@@ -1,0 +1,33 @@
+{
+  "schema": "ghostpay.privacy-acceptance-evidence/v1",
+  "observedDate": "2026-12-05",
+  "timezone": "America/Los_Angeles",
+  "sourceBaseSha": "9cf9b3d2eecb54f983c22a8d7dd533f03d9daaa3",
+  "reviewBranch": "test/privacy-acceptance-p12-20261205",
+  "newApplicationLibraryCases": 11,
+  "newRunnerCases": 0,
+  "featureComplete": false,
+  "securityCertified": false,
+  "evidence": [
+    {
+      "evidenceFile": "audit-ci/p12-vitest.json",
+      "sha256": "9cc8631ff930ab2423192325232f9c49579798fe69f493a15963a64cd43ab9f3",
+      "passed": 342,
+      "skipped": 0,
+      "note": ""
+    },
+    {
+      "evidenceFile": "lane-results/p12-disclosure-stress/summary.json",
+      "sha256": "a0933f79efbc52f3af731e6d79a81d4785e7bd3ef323f18fd215d150d6d0d031",
+      "passed": 35,
+      "skipped": 0,
+      "note": "Subset of full suite"
+    }
+  ],
+  "limitations": [
+    "Current local execution only; source-bound native integration receipts accompany the downloadable evidence.",
+    "Experimental features remain blocked by application/qualification requirements.",
+    "Native browser download deniedHTTP403; physical-camera qualification not performed.",
+    "Four extra proof-stress draft cases were not executed and are excluded from active/passing totals."
+  ]
+}

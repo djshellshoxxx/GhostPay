@@ -72,6 +72,8 @@ export interface BuildTronParams {
 
 /** Builds the nonstandard GhostPay `tron:` form. `network` is always written explicitly. */
 export function buildTronUri(p: BuildTronParams): string {
+  if (typeof p !== 'object' || p === null) return fail('INVALID_INPUT');
+  const recipient = p.recipient;
   const suppliedNetwork = p.network;
   const network = suppliedNetwork === undefined ? 'mainnet' : suppliedNetwork;
   if (!NETWORKS.includes(network)) return fail('INVALID_QUERY');
@@ -84,5 +86,5 @@ export function buildTronUri(p: BuildTronParams): string {
   if (label !== undefined) pairs.push(['label', checkText(label, MAX_LABEL_BYTES)]);
   const message = p.message;
   if (message !== undefined) pairs.push(['message', checkText(message, MAX_MESSAGE_BYTES)]);
-  return boundBuiltUri(`tron:${parseTronAddress(p.recipient)}?${buildQuery(pairs)}`);
+  return boundBuiltUri(`tron:${parseTronAddress(recipient)}?${buildQuery(pairs)}`);
 }

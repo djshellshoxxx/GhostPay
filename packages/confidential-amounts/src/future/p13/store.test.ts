@@ -207,17 +207,21 @@ describe('encrypted store', () => {
     await store.create(record());
     const id = record().recordId;
     let rev = 1;
-    for (const state of ['reviewed', 'authorized', 'submitted'] as const) {
+    for (const state of ['reviewed', 'authorized'] as const) {
       await store.update(id, rev, { state, updatedAt: NOW });
       rev += 1;
     }
+    // A verdict also needs a recorded transaction hash (settlement claims), so the hash is filed with the submission.
+    const txHash = `0x${'12'.repeat(32)}`;
+    await store.update(id, rev, { state: 'submitted', updatedAt: NOW, evidence: { txHash } });
+    rev += 1;
     expect(await codeOfAsync(() => store.update(id, rev, { state: 'verified', updatedAt: NOW }))).toBe('P13_TRANSITION');
-    expect(await codeOfAsync(() => store.update(id, rev, { state: 'verified', updatedAt: NOW, evidence: { reason: 'underpaid' } }))).toBe('P13_TRANSITION');
-    expect(await codeOfAsync(() => store.update(id, rev, { state: 'reverted', updatedAt: NOW, evidence: { reason: 'delivered' } }))).toBe('P13_TRANSITION');
-    const v = await store.update(id, rev, { state: 'verified', updatedAt: NOW, evidence: { reason: 'delivered' } });
+    expect(await codeOfAsync(() => store.update(id, rev, { state: 'verified', updatedAt: NOW, evidence: { txHash, reason: 'underpaid' } }))).toBe('P13_TRANSITION');
+    expect(await codeOfAsync(() => store.update(id, rev, { state: 'reverted', updatedAt: NOW, evidence: { txHash, reason: 'delivered' } }))).toBe('P13_TRANSITION');
+    const v = await store.update(id, rev, { state: 'verified', updatedAt: NOW, evidence: { txHash, reason: 'delivered' } });
     expect(v.state).toBe('verified');
     const back = await store.update(id, v.revision, { state: 'submitted', updatedAt: NOW });
-    expect((await store.update(id, back.revision, { state: 'reverted', updatedAt: NOW, evidence: { reason: 'reverted' } })).state).toBe('reverted');
+    expect((await store.update(id, back.revision, { state: 'reverted', updatedAt: NOW, evidence: { txHash, reason: 'reverted' } })).state).toBe('reverted');
   });
 
   it('a guard failure after sealing commits nothing', async () => {

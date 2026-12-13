@@ -23,6 +23,8 @@ npm ci --ignore-scripts && npm run build:libs
 
 Consumers import other workspaces from `dist/`; rebuild a library before testing its dependents.
 Foundry v1.8.5 (`forge`, `anvil`) is needed for contracts and anvil-backed tests (see `.devcontainer/`).
+- `packages/payer-hiding-contracts` tests need the ERC-4337 EntryPoint source first: `bash packages/payer-hiding-contracts/scripts/fetch-entrypoint.sh` (writes to gitignored `.vendor/`).
+- `packages/chain-adapters` anvil tests need solc 0.8.28: put it on `PATH` or export `SOLC_BIN` to its path (CI uses `$HOME/.svm/0.8.28/solc-0.8.28`). Without it those tests fail under `REQUIRE_ANVIL=1`.
 
 ## Commands
 

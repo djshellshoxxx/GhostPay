@@ -1,0 +1,91 @@
+{
+ "date": "2026-12-09",
+ "commit": "ea8bb0a01",
+ "seed": 12092026,
+ "env": {
+  "P13_AUDIT_RUNS_HEAVY": 100000
+ },
+ "rows": [
+  {
+   "kind": "property",
+   "name": "audit.concurrency.claims-race",
+   "file": "src/future/p13/stress.audit-concurrency.test.ts",
+   "numRuns": 100000,
+   "numSkips": 0,
+   "seed": 12092026,
+   "ms": 1013778,
+   "failed": false
+  },
+  {
+   "kind": "note",
+   "name": "audit.concurrency.claims-race.false-rollbacks",
+   "file": "src/future/p13/stress.audit-concurrency.test.ts",
+   "falseRollbacks": 0,
+   "wins": 116761,
+   "conflicts": 79529
+  },
+  {
+   "kind": "property",
+   "name": "audit.concurrency.faults",
+   "file": "src/future/p13/stress.audit-concurrency.test.ts",
+   "numRuns": 100000,
+   "numSkips": 0,
+   "seed": 12092026,
+   "ms": 1317340,
+   "failed": false
+  },
+  {
+   "kind": "property",
+   "name": "audit.concurrency.create-same-id",
+   "file": "src/future/p13/stress.audit-concurrency.test.ts",
+   "numRuns": 100000,
+   "numSkips": 0,
+   "seed": 12092026,
+   "ms": 303212,
+   "failed": false
+  },
+  {
+   "kind": "property",
+   "name": "audit.concurrency.single-store-burst",
+   "file": "src/future/p13/stress.audit-concurrency.test.ts",
+   "numRuns": 100000,
+   "numSkips": 0,
+   "seed": 12092026,
+   "ms": 1346290,
+   "failed": false
+  },
+  {
+   "kind": "note",
+   "name": "audit.concurrency.single-store-burst.false-rollbacks",
+   "file": "src/future/p13/stress.audit-concurrency.test.ts",
+   "burstRollbacks": 0
+  },
+  {
+   "kind": "property",
+   "name": "audit.concurrency.salt-removal-race",
+   "file": "src/future/p13/stress.audit-concurrency.test.ts",
+   "numRuns": 866,
+   "numSkips": 0,
+   "seed": 12092026,
+   "ms": 5510,
+   "failed": true
+  },
+  {
+   "kind": "property",
+   "name": "audit.concurrency.cap-race",
+   "file": "src/future/p13/stress.audit-cap-race.test.ts",
+   "numRuns": 100000,
+   "numSkips": 0,
+   "seed": 12092026,
+   "ms": 455564,
+   "failed": false
+  },
+  {
+   "kind": "note",
+   "name": "audit.concurrency.cap-race",
+   "file": "src/future/p13/stress.audit-cap-race.test.ts",
+   "maxOvershoot": 11,
+   "lockouts": 0
+  }
+ ]
+}

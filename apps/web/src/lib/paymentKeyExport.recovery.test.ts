@@ -169,8 +169,8 @@ describe('secret exports while idle-suspended (#689)', () => {
     suspendSession();
     const sealMaster = vi.spyOn(stealthExport, 'encryptMasterBackup');
     const sealArchive = vi.spyOn(stealthExport, 'encryptPaymentKeys');
-    await expect(exportMasterBackup(keystore, EXPORT_PASS, { N: TEST_N })).rejects.toThrow(/locked after inactivity/);
-    await expect(exportPaymentArchive([vectorMatch('a1'), vectorMatch('a2')], 'all-discovered', keystore, EXPORT_PASS, { rpc: codeRpc(), N: TEST_N })).rejects.toThrow(/locked after inactivity/);
+    await expect(exportMasterBackup(keystore, EXPORT_PASS, { N: TEST_N })).rejects.toThrow(/The session is locked\. Back up/);
+    await expect(exportPaymentArchive([vectorMatch('a1'), vectorMatch('a2')], 'all-discovered', keystore, EXPORT_PASS, { rpc: codeRpc(), N: TEST_N })).rejects.toThrow(/The session is locked\. Back up/);
     expect(sealMaster).not.toHaveBeenCalled();
     expect(sealArchive).not.toHaveBeenCalled();
     expect(isSessionSuspended()).toBe(true);

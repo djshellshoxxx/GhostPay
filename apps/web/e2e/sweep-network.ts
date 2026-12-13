@@ -34,7 +34,7 @@ export interface JournalLock {
 }
 
 export function readSweepJournal(page: Page): Promise<JournalLock[]> {
-  return page.evaluate((key) => JSON.parse(sessionStorage.getItem(key) ?? '[]') as JournalLock[], SWEEP_JOURNAL);
+  return page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? '[]') as JournalLock[], SWEEP_JOURNAL);
 }
 
 /** Authored RPC evidence only: actual built Worker, signing and journal code remain untouched. */

@@ -156,14 +156,14 @@ test('dark screen colors switch to white paper and legible receipt notes when pr
   await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
   const paper = page.locator('body');
   const note = page.getByTestId('receipt-two').locator('.hint');
-  await expect(paper).toHaveCSS('background-color', 'rgb(5, 9, 18)');
-  await expect(note).toHaveCSS('color', 'rgb(168, 195, 218)');
+  await expect(paper).toHaveCSS('background-color', 'rgb(14, 17, 22)');
+  await expect(note).toHaveCSS('color', 'rgb(168, 178, 188)');
   await page.emulateMedia({ media: 'print' });
   await expect(paper).toHaveCSS('background-color', 'rgb(255, 255, 255)');
   await expect(note).toHaveCSS('color', 'rgb(74, 82, 96)');
   await page.emulateMedia({ media: 'screen' });
-  await expect(paper).toHaveCSS('background-color', 'rgb(5, 9, 18)');
-  await expect(note).toHaveCSS('color', 'rgb(168, 195, 218)');
+  await expect(paper).toHaveCSS('background-color', 'rgb(14, 17, 22)');
+  await expect(note).toHaveCSS('color', 'rgb(168, 178, 188)');
 });
 
 async function expectReceiptVisible(page: Page, target: 'receipt-one' | 'receipt-two'): Promise<void> {

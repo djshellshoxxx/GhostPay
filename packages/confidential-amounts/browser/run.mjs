@@ -12,6 +12,19 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
 import { build } from 'vite';
 
+/** Stress size: P13_BROWSER_STRESS, when set, must be a positive decimal integer; anything else is refused before any work. */
+function stressSize(raw) {
+  if (raw === undefined) return 300;
+  const n = /^[1-9][0-9]*$/.test(raw) ? Number(raw) : Number.NaN;
+  // Upper bound: the store's record cap (MAX_STORE_RECORDS); more plans would be refused with P13_RECORD_LIMIT.
+  if (!Number.isSafeInteger(n) || n > 10_000) {
+    console.error(`P13 browser qualification: P13_BROWSER_STRESS must be a decimal integer from 1 to 10000, got ${JSON.stringify(raw)}`);
+    process.exit(2);
+  }
+  return n;
+}
+const STRESS_N = stressSize(process.env.P13_BROWSER_STRESS);
+
 const here = dirname(fileURLToPath(import.meta.url));
 const out = mkdtempSync(join(tmpdir(), 'p13-browser-'));
 const CSP = "default-src 'self'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'";
@@ -80,7 +93,11 @@ try {
   assert.equal(r.submittedState, 'unknown', 'interrupted submission must become unknown, never resent');
   assert.equal(r.submittedReason, 'reloaded');
   assert.equal(r.grossMatches, true);
-  assert.equal(r.storedValues, 2);
+  // Two records, one settlement claim for the submitted record's hash and the sealed claim salt; nothing else.
+  assert.deepEqual(r.storedKeys, { records: 2, claims: 1, salts: 1, other: 0 });
+  assert.equal(r.storedValues, 4);
+  assert.deepEqual(r.keyStore, ['record-key'], 'the key store holds the record key only');
+  assert.equal(r.txLeak, false, 'the paid transaction hash must not appear in storage keys or values');
   assert.deepEqual(r.leaks, [], 'IndexedDB must hold ciphertext only');
   assert.deepEqual(r.backupLeaks, [], 'backup must hold ciphertext only');
   assert.equal(r.wrongKey, 'P13_RECORD_AUTH');
@@ -89,6 +106,42 @@ try {
   assert.equal(r.localStorage, 0);
   assert.equal(r.sessionStorage, 0);
   assert.deepEqual(foreign, [], 'no request may leave the local origin');
+  assert.deepEqual(problems, []);
+
+  // Phase 3: two real tabs (same origin, shared IndexedDB) race the same review; the IndexedDB CAS must admit one.
+  const tabB = await page.context().newPage();
+  tabB.on('pageerror', (e) => problems.push(`pageerror(B): ${e.message}`));
+  tabB.on('request', (q) => requests.push(q.url()));
+  await tabB.goto(`${origin}/`);
+  await tabB.waitForFunction(() => globalThis.p13Ready === true);
+  const ROUNDS = 25;
+  const raceIds = await page.evaluate((n) => globalThis.p13.raceSetup(n), ROUNDS);
+  const race = { rounds: ROUNDS, bothOk: 0, oneOk: 0, noneOk: 0, loserCodes: new Set() };
+  for (const id of raceIds) {
+    const [a, b] = await Promise.all([page.evaluate((x) => globalThis.p13.raceReview(x), id), tabB.evaluate((x) => globalThis.p13.raceReview(x), id)]);
+    const oks = [a, b].filter((x) => x === 'ok').length;
+    if (oks === 2) race.bothOk += 1;
+    else if (oks === 1) race.oneOk += 1;
+    else race.noneOk += 1;
+    for (const x of [a, b]) if (x !== 'ok') race.loserCodes.add(x);
+    const seenA = await page.evaluate((x) => globalThis.p13.raceState(x), id);
+    const seenB = await tabB.evaluate((x) => globalThis.p13.raceState(x), id);
+    assert.deepEqual(seenA, { state: 'reviewed', revision: 2 }, 'tab A must see exactly one committed review');
+    assert.deepEqual(seenB, seenA, 'both tabs must agree on the stored record');
+  }
+  // Phase 4: browser stress (IndexedDB + WebCrypto at volume).
+  const stress = await page.evaluate((n) => globalThis.p13.stress(n), STRESS_N);
+  console.log(JSON.stringify({ race: { ...race, loserCodes: [...race.loserCodes] }, stress }, null, 2));
+  assert.equal(race.bothOk, 0, 'two tabs must never both commit the same revision');
+  assert.equal(race.noneOk, 0, 'one of the two tabs must win each round');
+  assert.equal(race.oneOk, ROUNDS);
+  assert.deepEqual([...race.loserCodes], ['P13_RECORD_CONFLICT']);
+  assert.equal(stress.listed, STRESS_N);
+  assert.equal(stress.exported, STRESS_N);
+  assert.equal(stress.inserted, STRESS_N);
+  assert.equal(stress.stalePlans, STRESS_N);
+  assert.ok(stress.prepareMs < 120_000 && stress.importMs < 120_000, 'stress budget exceeded');
+  assert.deepEqual(requests.filter((u) => !u.startsWith(`${origin}/`)), [], 'no request may leave the local origin');
   assert.deepEqual(problems, []);
   console.log('P13 browser qualification: PASS');
 } finally {

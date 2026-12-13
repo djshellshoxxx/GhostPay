@@ -1,0 +1,12 @@
+# full-budget fuzz rerun after R5, 2026-12-09T07:49:07Z, HEAD 727339eddd92d8b660d82ea34b4a71e3e6b39471 + uncommitted repairs
+cmd: AMTSHAPE_FUZZ=full AMTSHAPE_FUZZ_REPORT=../../docs/handoffs/GP-AMTSHAPE-FINAL/evidence/fuzz-post-merge npx vitest run src/financial.fuzz.test.ts src/matching.fuzz.test.ts src/payment-state.fuzz.test.ts --coverage=false
+
+ RUN  v5.0.5 /home/user/GhostPay/packages/amount-blur
+
+
+ Test Files  3 passed (3)
+      Tests  26 passed (26)
+   Start at  07:49:08
+   Duration  47.40s (tests 99%, import 1%)
+
+exit=0
