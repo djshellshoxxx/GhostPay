@@ -1,0 +1,21 @@
+# Owner review for release-gate and CI trust paths.
+# Enforced only when branch protection on `main` requires code-owner review
+# (docs/handoffs/consolidation-20261118/BRANCH_PROTECTION.md). Later lines win, so keep the catch-alls first.
+# GitHub cannot approve a pull request for its own author: on a PR the owner opened, merging a change to these
+# paths is an explicit admin bypass; on PRs from bots or other accounts it waits for the owner's review.
+
+# CI, reusable actions and dependency automation
+/.github/workflows/                      @djshellshoxxx
+/.github/actions/                        @djshellshoxxx
+/.github/dependabot.yml                  @djshellshoxxx
+/.github/CODEOWNERS                      @djshellshoxxx
+
+# Release trust root and tag verification (docs/operators/release-and-verify.md, step 4)
+/.github/release-signers/                @djshellshoxxx
+/scripts/verify-tag.sh                   @djshellshoxxx
+
+# Mythril disposition gate (docs/audits/MYTHRIL_OWNER_DECISION_PACKET.md, option A precondition)
+/docs/audits/mythril-dispositions.json   @djshellshoxxx
+/scripts/contract-analysis/              @djshellshoxxx
+/packages/contracts/scripts/run-mythril.sh   @djshellshoxxx
+/packages/contracts/scripts/mythril-compat.py @djshellshoxxx
