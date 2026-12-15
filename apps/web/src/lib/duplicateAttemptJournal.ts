@@ -391,6 +391,18 @@ function parseDismissed(raw: unknown): readonly WalletAttempt[] {
   return records;
 }
 
+// Late hashes belong to their reserved slot even if the active list has filled since dismissal.
+// Admission, diagnostics and recovery must agree on which row needs space for each outcome.
+function partitionReturned(
+  active: readonly WalletAttempt[], dismissed: readonly WalletAttempt[], returned: readonly WalletAttempt[],
+): { dismissed: readonly WalletAttempt[]; retained: readonly WalletAttempt[] } {
+  const late = returned.filter((a) => dismissed.some((d) => d.id === a.id) && !active.some((d) => d.id === a.id));
+  if (late.length === 0) return { dismissed, retained: returned };
+  const updated = mergeRecords(dismissed, late);
+  assertCompletionCapacity(updated);
+  return { dismissed: updated, retained: returned.filter((a) => !late.includes(a)) };
+}
+
 function retainPayments(previous: readonly WalletAttempt[], removed: readonly WalletAttempt[]): readonly WalletAttempt[] {
   const next = mergeRecords(previous, removed.filter((a) => a.kind === 'payment'));
   assertCompletionCapacity(next);
@@ -466,18 +478,17 @@ async function updateBrowserJournal<T>(
   let updated: Awaited<ReturnType<typeof updateJournalSnapshot<T>>>;
   try {
     updated = await updateJournalSnapshot((saved, archived) => {
-      let dismissed = parseDismissed(archived);
+      const guards = parseDismissed(archived);
       if (saved !== undefined && typeof saved !== 'string') return fail();
       // Union, never replacement: a record only this browser's localStorage mirror holds (written by an older build or
       // committed before this snapshot existed) still blocks its action and keeps its hash (QA-4). A record cleared in
       // another process within the mirror's propagation delay can reappear; that only blocks a send until cleared again.
       const committed = saved === undefined ? parseRaw(local) : mergeRecords(parseRaw(saved), parseRaw(local), maxCombinedAttempts);
       const durable = mergeRecords(committed, parseRaw(old), maxCombinedAttempts);
-      // Late hashes belong to their reserved slot even if the active list has filled since dismissal.
       const returned = readReturnedAttempts(storage);
-      const late = returned.filter((a) => dismissed.some((d) => d.id === a.id) && !durable.some((d) => d.id === a.id));
-      if (late.length) dismissed = mergeRecords(dismissed, late);
-      const retained = returned.filter((a) => !late.includes(a));
+      const partition = partitionReturned(durable, guards, returned);
+      let dismissed = partition.dismissed;
+      const retained = partition.retained;
       // A preflight migration may not defer evidence or commit a stale legacy snapshot.
       if (strictMigration && (legacy === undefined || old === null || storedRaw(legacy) !== old || storedRaw(storage) !== local)) return fail();
       let remaining = durable;
@@ -914,8 +925,9 @@ export async function diagnoseAttemptJournal(): Promise<AttemptJournalDiagnostic
   if (complete) {
     try {
       const stored = copies.reduce<readonly WalletAttempt[]>((union, copy) => mergeRecords(union, copy.records ?? []), []);
-      const finalUnion = mergeRecords(stored, readReturnedAttempts());
-      mergeRecords(finalUnion, dismissed, 2 * MAX_ATTEMPTS);
+      const partition = partitionReturned(stored, dismissed, readReturnedAttempts());
+      const finalUnion = mergeRecords(stored, partition.retained);
+      mergeRecords(finalUnion, partition.dismissed, 2 * MAX_ATTEMPTS);
       const finalRaw = JSON.stringify(finalUnion);
       if (
         finalUnion.length > MAX_ATTEMPTS ||

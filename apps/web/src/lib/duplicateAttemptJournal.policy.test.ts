@@ -8,7 +8,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   ATTEMPT_JOURNAL_KEY, assertAttemptAdmission, attemptTxDigest, beginAttempt, clearAttempt, clearAttemptLocked, finishAttempt, finishReturnedAttempt,
-  addReplacement, inspectAttemptJournalMirror, preflightAttemptAdmission, readAttempts, readReturnedAttempts, recordAttemptNonce, retryReturnedAttempts, withAttemptJournal,
+  addReplacement, diagnoseAttemptJournal, inspectAttemptJournalMirror, preflightAttemptAdmission, readAttempts, readReturnedAttempts, recordAttemptNonce, retryReturnedAttempts, withAttemptJournal,
   type AttemptStorage, type WalletAttempt,
 } from './duplicateAttemptJournal';
 
@@ -504,6 +504,30 @@ describe('REV-I6: serialized capacity and late completion boundaries', () => {
     vi.restoreAllMocks();
     window.localStorage.clear();
     window.sessionStorage.clear();
+  });
+
+  it('retains a late digest in memory instead of committing an oversized dismissed row', async () => {
+    const pending = unknown(200);
+    const rows = sizedRecords(cap - admissionSize - growth).map((a) => ({ ...a, key: pending.key }));
+    const raw = JSON.stringify([...rows, pending]);
+    localStorage.setItem(ATTEMPT_JOURNAL_KEY, raw);
+    await clearAttemptLocked(pending.key, true);
+    const readGuard = async () => (await updateJournalSnapshot((snapshot, dismissed) => ({
+      snapshot: snapshot as string, result: dismissed,
+    }))).result;
+    expect(await readGuard()).toBe(raw);
+    const late = { ...pending, txDigest: keyOf(9999) };
+    const hash = keyOf(9000);
+    expect(length([...rows, completed(late, hash)])).toBeGreaterThan(cap);
+    await expect(finishReturnedAttempt(late, hash)).rejects.toThrow();
+    expect(readReturnedAttempts()).toEqual([completed(late, hash)]);
+    expect((await diagnoseAttemptJournal()).complete).toBe(false);
+    expect(await readGuard()).toBe(raw);
+    // Free space in the synthetic fixture, then prove retry drains exactly this retained hash.
+    await updateJournalSnapshot(() => ({ snapshot: '[]', dismissed: JSON.stringify([...rows.slice(1), pending]), result: undefined }));
+    await retryReturnedAttempts();
+    expect(readReturnedAttempts()).toEqual([]);
+    expect(await readGuard()).toBe(JSON.stringify([...rows.slice(1), completed(late, hash)]));
   });
 
   it('preflights exact-fit admission without changing bytes or allocating an attempt ID', () => {
