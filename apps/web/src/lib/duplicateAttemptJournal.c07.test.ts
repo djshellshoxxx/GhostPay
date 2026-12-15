@@ -384,10 +384,11 @@ describe('C07 payment recovery after acknowledgement', () => {
     const attempt = await withAttemptJournal((s) => beginAttempt(input, s));
     await clearAttemptLocked(attempt.id, true);
     const oldOpen = indexedDB.open('ghostpay-wallet-attempt-journal', 1);
-    await expect(new Promise((resolve, reject) => {
-      oldOpen.onsuccess = () => { oldOpen.result.close(); resolve(true); };
-      oldOpen.onerror = () => reject(oldOpen.error);
-    })).rejects.toMatchObject({ name: 'VersionError' });
+    const openResult = await new Promise((resolve) => {
+      oldOpen.onsuccess = () => { oldOpen.result.close(); resolve('opened'); };
+      oldOpen.onerror = () => resolve(oldOpen.error?.name);
+    });
+    expect(openResult).toBe('VersionError');
     const full = Array.from({ length: 128 }, (_, i) => sampleRecord(100 + i));
     localStorage.setItem(ATTEMPT_JOURNAL_KEY, JSON.stringify(full));
     await finishReturnedAttempt(attempt, hexOf(1));
