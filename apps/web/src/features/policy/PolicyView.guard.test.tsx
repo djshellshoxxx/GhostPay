@@ -320,6 +320,28 @@ describe('policy pay: ERC-20 repeats and the attempt journal', () => {
     expect(asked).toHaveLength(2);
   });
 
+  it('blocks a second approval when only IndexedDB holds the unresolved payment', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const { user, asked } = await erc20Fixture({ loseFirstPaymentReply: true });
+    await reviewPay(user, TOKEN, '5000');
+    await user.click(screen.getByRole('button', { name: 'Send payment' }));
+    await screen.findByText(/unknown outcome and may already have been submitted/);
+    await clearRecord(user, 'approval');
+    // Wait for the dismissal to commit, then simulate another process's stale local mirror.
+    await vi.waitFor(() => expect(within(journal()).getAllByRole('listitem')).toHaveLength(1));
+    window.localStorage.removeItem(ATTEMPT_JOURNAL_KEY);
+
+    await reviewPay(user, TOKEN, '5000');
+    await user.click(screen.getByRole('button', { name: 'Send payment' }));
+    await screen.findByText(/A previous wallet attempt for this action already exists in this browser profile/);
+    expect(asked).toEqual([TOKEN.toLowerCase(), ROUTER.toLowerCase()]);
+
+    await reviewPay(user, TOKEN, '4999');
+    await user.click(screen.getByRole('button', { name: 'Send payment' }));
+    await screen.findByText(/Payment submitted/);
+    expect(asked).toEqual([TOKEN.toLowerCase(), ROUTER.toLowerCase(), TOKEN.toLowerCase(), ROUTER.toLowerCase()]);
+  });
+
   it('a deliberate ERC-20 repeat is sent after clearing both the payment and its approval', async () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     const { user, asked } = await erc20Fixture();
