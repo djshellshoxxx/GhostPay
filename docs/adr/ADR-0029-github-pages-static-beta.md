@@ -1,12 +1,18 @@
 # ADR-0029 GitHub Pages static EVM beta
 
-Status: **Proposed (2026-11-12).** Needs the owner's acceptance. Until it is accepted, ADR-0015 (hosting gating) still governs and the Pages workflow must not be dispatched with `deploy: true`.
+Status: **Accepted (2026-12-10, Repository Owner).**
+
+Scheduled demos: **Accepted (2026-12-10, Repository Owner).**
+
+An accepted hosting ADR alone does not authorize a timer. The owner may separately accept scheduled payments-disabled demos by setting this line to `Scheduled demos: Accepted (YYYY-MM-DD, name)` in a reviewed pull request. This does not authorize testnet payments or production.
+
+Owner authorization is limited to payments-disabled demonstrations, including twice-daily scheduled updates. It does not authorize testnet payment activation, production, real funds, or removal of any release or environment protection. All existing deployment gates remain mandatory. The approval becomes effective only after reviewed integration.
 
 ## Context
 
 The owner's GitHub Pages release directive (2026-11-12) makes one static, client-side EVM testnet beta on GitHub Pages the only release target: no GhostPay backend, relayer, database or scheduled job. ADR-0015 says no public instance is operated "until all of [five gates] exist", and that enabling publication needs a new ADR. This is that ADR.
 
-## Decision (proposed)
+## Decision
 
 1. Publish only the **lean** EVM profile (`GHOSTPAY_LOCAL_BUILD_PROFILE=lean`), built by `scripts/pages/build-pages.sh` and independently verified by `scripts/pages/verify-pages-site.mjs`, through `.github/workflows/pages.yml` (manual dispatch on `main`, `github-pages` environment).
 2. The default site is a **demonstration**: no deployment manifest, so payments are disabled on every chain. A Pages build refuses mainnet manifests outright; enabling a mainnet needs a different host and a new ADR.
