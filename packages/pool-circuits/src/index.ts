@@ -8,6 +8,7 @@ export { PoolCircuitError } from './errors.js';
 export type { PoolCircuitErrorCode } from './errors.js';
 export {
   SNARK_SCALAR_FIELD,
+  BN254_BASE_FIELD,
   MAX_TREE_DEPTH,
   VALUE_LIMIT,
   WITHDRAW_PUBLIC_SIGNALS,
