@@ -1,0 +1,231 @@
+{
+  "schemaVersion": 1,
+  "startedAt": "2026-12-15T16:16:12.029Z",
+  "commit": "c665ad22dd242f88e979ca0f36395d5f21b456c1",
+  "worktreeDirty": true,
+  "worktreeChanges": [
+    "?? docs/qualification/gp-cs-recovery-20261215/"
+  ],
+  "packageLockSha256": "7bb63054e81d1991447821b1c7f0437b3e750147aa9b186535df487d6625cbe9",
+  "sourceHashes": {
+    "packages/external-pools/src/vaultRestore.ts": "77fd8fb7c06366ed145b2ec379d2191638a414e5991dc2db79118dedfc225ff0",
+    "packages/external-pools/src/vault.ts": "a4cace63b5d6216297a45109c0c0eba3ef42de3d5b27fc193ae29fd313660a4f",
+    "packages/external-pools/src/errors.ts": "101a77326124ede8bf0b2503d4624f76e4af6a9bc4ba36cf45866edc3b31ab1b",
+    "packages/external-pools/src/guard.ts": "3cae11cb99aac2748f56e314f34ed3c62ee049e75ab38bfcba810408e479da94",
+    "packages/secret-box/src/index.ts": "aa995f9d389c8dda08727483b14cfedee843e0ba67dff297355997a2d1497422",
+    "packages/secret-box/src/secretBox.ts": "21e03b4626a737e43940806a3c136abc7541b1a7e71f160f1b7920947ebbef24",
+    "packages/secret-box/src/scope.ts": "b38e7cb86bae4720f26ee9c89057072b176549f813e852dc50515f742324b1c7"
+  },
+  "committedSourceHashes": {
+    "packages/external-pools/src/vaultRestore.ts": "77fd8fb7c06366ed145b2ec379d2191638a414e5991dc2db79118dedfc225ff0",
+    "packages/external-pools/src/vault.ts": "a4cace63b5d6216297a45109c0c0eba3ef42de3d5b27fc193ae29fd313660a4f",
+    "packages/external-pools/src/errors.ts": "101a77326124ede8bf0b2503d4624f76e4af6a9bc4ba36cf45866edc3b31ab1b",
+    "packages/external-pools/src/guard.ts": "3cae11cb99aac2748f56e314f34ed3c62ee049e75ab38bfcba810408e479da94",
+    "packages/secret-box/src/index.ts": "aa995f9d389c8dda08727483b14cfedee843e0ba67dff297355997a2d1497422",
+    "packages/secret-box/src/secretBox.ts": "21e03b4626a737e43940806a3c136abc7541b1a7e71f160f1b7920947ebbef24",
+    "packages/secret-box/src/scope.ts": "b38e7cb86bae4720f26ee9c89057072b176549f813e852dc50515f742324b1c7"
+  },
+  "sourceMatchesCommit": true,
+  "harnessSha256": "0076a94af4ff27071dfab8a521327a074c707969f2a4a2bef8d7e0a171b14450",
+  "bundleSha256": "2f6875430b2fbfdd95377debca01986e8b4b49e81c204dbd0b0acca8a1f0d99c",
+  "bundleBytes": 95671,
+  "playwrightVersion": "1.62.1",
+  "esbuildVersion": "0.27.2",
+  "host": {
+    "platform": "linux",
+    "architecture": "x64",
+    "node": "v24.24.0"
+  },
+  "scope": "Portable helper in real browser engines; synthetic in-memory atomic publication ports",
+  "exclusions": [
+    "Native IndexedDB durability",
+    "Tor Browser",
+    "Application integration",
+    "Wallets",
+    "RPC",
+    "Chain execution",
+    "Real funds",
+    "Release approval"
+  ],
+  "engines": [
+    {
+      "engine": "chromium",
+      "status": "unavailable",
+      "errors": [],
+      "blockedRequests": [],
+      "requests": [],
+      "cspHeaders": [],
+      "reason": "browserType.launch: Executable doesn't exist at /home/agent/.cache/ms-playwright/chromium_headless_shell-1234/chrome-headless-shell-linux64/chrome-headless-shell\n╔════════════════════════════════════════════════════════════╗\n║ Looks like Playwright was just installed or updated.       ║"
+    },
+    {
+      "engine": "firefox",
+      "status": "passed",
+      "errors": [],
+      "blockedRequests": [],
+      "requests": [
+        "http://127.0.0.1:41959/",
+        "http://127.0.0.1:41959/bundle.js",
+        "http://127.0.0.1:41959/",
+        "http://127.0.0.1:41959/",
+        "http://127.0.0.1:41959/bundle.js",
+        "http://127.0.0.1:41959/bundle.js"
+      ],
+      "cspHeaders": [
+        "default-src 'none'; script-src 'self'; img-src data:; connect-src 'none'",
+        "default-src 'none'; script-src 'self'; img-src data:; connect-src 'none'",
+        "default-src 'none'; script-src 'self'; img-src data:; connect-src 'none'"
+      ],
+      "version": "153.0",
+      "results": [
+        {
+          "name": "real encrypted restore validates records, locks view and publishes exact bytes",
+          "status": "passed",
+          "elapsedMs": 345
+        },
+        {
+          "name": "wrong passphrase publishes nothing and never calls validator or destination",
+          "status": "passed",
+          "elapsedMs": 161
+        },
+        {
+          "name": "occupied destination remains unchanged",
+          "status": "passed",
+          "elapsedMs": 124
+        },
+        {
+          "name": "validator failure locks retained view and suppresses callback details",
+          "status": "passed",
+          "elapsedMs": 143
+        },
+        {
+          "name": "lost publication acknowledgement preserves bytes and reports unknown",
+          "status": "passed",
+          "elapsedMs": 129
+        },
+        {
+          "name": "default production KDF executes with real WebCrypto",
+          "status": "passed",
+          "elapsedMs": 2973
+        },
+        {
+          "name": "two isolated contexts contend on a synthetic atomic publication port",
+          "status": "passed",
+          "elapsedMs": 992.51,
+          "outcomes": [
+            {
+              "status": "published",
+              "canSpend": false
+            },
+            {
+              "status": "rejected",
+              "code": "RESTORE_TARGET_NOT_EMPTY"
+            }
+          ],
+          "writes": 1,
+          "compareAndSwapCalls": 2,
+          "scope": "Node-owned in-memory atomic model; not IndexedDB or durable cross-tab qualification"
+        }
+      ],
+      "timings": {
+        "fixtureCreateMs": 107,
+        "defaultKdfCreateMs": 1488,
+        "defaultKdfRestoreMs": 1485
+      },
+      "kdf": {
+        "N": 16384,
+        "r": 8,
+        "p": 1
+      },
+      "secureContext": true,
+      "cryptoProvider": "native browser SubtleCrypto AES-GCM; bundled @noble/hashes scryptAsync",
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64; rv:153.0) Gecko/20100101 Firefox/153.0",
+      "cspRestricted": true
+    },
+    {
+      "engine": "webkit",
+      "status": "passed",
+      "errors": [],
+      "blockedRequests": [],
+      "requests": [
+        "http://127.0.0.1:41959/",
+        "http://127.0.0.1:41959/bundle.js",
+        "http://127.0.0.1:41959/",
+        "http://127.0.0.1:41959/bundle.js",
+        "http://127.0.0.1:41959/",
+        "http://127.0.0.1:41959/bundle.js"
+      ],
+      "cspHeaders": [
+        "default-src 'none'; script-src 'self'; img-src data:; connect-src 'none'",
+        "default-src 'none'; script-src 'self'; img-src data:; connect-src 'none'",
+        "default-src 'none'; script-src 'self'; img-src data:; connect-src 'none'"
+      ],
+      "version": "26.5",
+      "results": [
+        {
+          "name": "real encrypted restore validates records, locks view and publishes exact bytes",
+          "status": "passed",
+          "elapsedMs": 139
+        },
+        {
+          "name": "wrong passphrase publishes nothing and never calls validator or destination",
+          "status": "passed",
+          "elapsedMs": 50
+        },
+        {
+          "name": "occupied destination remains unchanged",
+          "status": "passed",
+          "elapsedMs": 69
+        },
+        {
+          "name": "validator failure locks retained view and suppresses callback details",
+          "status": "passed",
+          "elapsedMs": 48
+        },
+        {
+          "name": "lost publication acknowledgement preserves bytes and reports unknown",
+          "status": "passed",
+          "elapsedMs": 62
+        },
+        {
+          "name": "default production KDF executes with real WebCrypto",
+          "status": "passed",
+          "elapsedMs": 1924
+        },
+        {
+          "name": "two isolated contexts contend on a synthetic atomic publication port",
+          "status": "passed",
+          "elapsedMs": 659.75,
+          "outcomes": [
+            {
+              "status": "published",
+              "canSpend": false
+            },
+            {
+              "status": "rejected",
+              "code": "RESTORE_TARGET_NOT_EMPTY"
+            }
+          ],
+          "writes": 1,
+          "compareAndSwapCalls": 2,
+          "scope": "Node-owned in-memory atomic model; not IndexedDB or durable cross-tab qualification"
+        }
+      ],
+      "timings": {
+        "fixtureCreateMs": 86,
+        "defaultKdfCreateMs": 896,
+        "defaultKdfRestoreMs": 1028
+      },
+      "kdf": {
+        "N": 16384,
+        "r": 8,
+        "p": 1
+      },
+      "secureContext": true,
+      "cryptoProvider": "native browser SubtleCrypto AES-GCM; bundled @noble/hashes scryptAsync",
+      "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.5 Safari/605.1.15",
+      "cspRestricted": true
+    }
+  ],
+  "completedAt": "2026-12-15T16:16:23.450Z",
+  "status": "partial"
+}

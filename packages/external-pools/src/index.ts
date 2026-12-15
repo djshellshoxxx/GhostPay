@@ -14,6 +14,11 @@ export { planRoute } from './planner.js';
 export type { PlanStep, RoutePlan, PlanOptions } from './planner.js';
 export { Vault, MemoryVaultStorage, DEFAULT_VAULT_KDF, computeNoteId, roundToHour } from './vault.js';
 export type { VaultStorage, VaultKdf } from './vault.js';
+export { restoreVaultSnapshot, VaultRestoreError, DEFAULT_VAULT_RESTORE_LIMITS } from './vaultRestore.js';
+export type {
+  AtomicVaultRestoreTarget, VaultRestoreView, VaultRestoreValidator,
+  VaultRestoreLimits, VaultRestoreReceipt, VaultRestoreErrorCode,
+} from './vaultRestore.js';
 export { recoverNotes } from './recovery.js';
 export type { RecoveryReport } from './recovery.js';
 export { lintExit } from './linter.js';
