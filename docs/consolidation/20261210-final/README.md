@@ -334,7 +334,7 @@ Draft #819 remains unchanged at `cb1c5364481967e84d82b3670aa67bbc33a5dc93`, exac
 No lease was acquired, no source ref was changed or deleted, no merge was attempted and nothing was deployed. FHE remains cancelled and dormant; scheduled-workflow pauses, the separate GP sequence, testnet-only client-side scope and payments-enabled beta **NO-GO** remain.
 
 
-### Checkpoint — 2026-12-15T02:25Z — Owned #908 current-main refresh exposes a repeat-payment policy conflict (marker: gp-final-pr908-current-main-policy-conflict)
+### Checkpoint — 2026-12-15T02:20Z — Owned #908 current-main refresh exposes a repeat-payment policy conflict (marker: gp-final-pr908-current-main-policy-conflict)
 
 Separately owned [#908](https://github.com/djshellshoxxx/GhostPay/pull/908) advanced non-force to exact head `d693c7aab2958447b97a0e1eb2ad0729d3a24359`. It is 11 commits ahead and zero behind current main `2dc73377bb61f8286cd8b8de7eed9911cf85dfb4`; the merge base is exact current main. GitHub test merge `31fac79e4a726623f0d9173c8cd2b9fe7c5992a3` has parents current main and exact head. Its tree `c633091059bc766d2e13d71472997e63e93bfd7f` exactly matches the head tree, establishing the actual current merge-tree identity.
 
