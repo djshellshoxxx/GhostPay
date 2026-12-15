@@ -82,11 +82,11 @@ describe('invoice-bound receipt creation', () => {
     const metadata = `0x${bytesToHex(buildErc20Metadata(payment.viewTag, parsed.invoice.token, net))}`;
     const match = {
       chainId: parsed.invoice.chainId, stealthAddress: payment.stealthAddress, viaRouter: true, receipt: 'verified', tagMatches: true,
-      announcement: { schemeId: 1n, stealthAddress: payment.stealthAddress, ephemeralPublicKey: `0x${bytesToHex(payment.ephemeralPublicKey)}`, metadata, transactionHash: fields.txHash },
+      announcement: { schemeId: 1n, stealthAddress: payment.stealthAddress, ephemeralPublicKey: `0x${bytesToHex(payment.ephemeralPublicKey)}`, metadata, transactionHash: fields.txHash, blockTimestamp: String(NOW + 60) },
       metadata: parseMetadata(metadata),
     } as unknown as ScanMatch;
     const seller = getSessionPublic()!;
-    const bind = (m = match, p = parsed, now = NOW) => withSessionSecrets((s) => receiptBindingForInvoice(p, m, seller.signerPublicKey, s.keys, now));
+    const bind = (m = match, p = parsed) => withSessionSecrets((s) => receiptBindingForInvoice(p, m, seller.signerPublicKey, s.keys));
     return { parsed, fragment, link, match, seller, net, bind };
   }
 
@@ -107,9 +107,9 @@ describe('invoice-bound receipt creation', () => {
     expect(() => receiptInvoiceFragment('x'.repeat(200_000))).toThrow(/too large/);
   });
 
-  it('refuses expired or tampered invoices even if a caller supplies an optimistic verification flag', async () => {
-    const { parsed, bind } = await fixture();
-    expect(() => bind(undefined, undefined, parsed.invoice.expiresAt)).toThrow(/expired/);
+  it('refuses late-settled or tampered invoices even if a caller supplies an optimistic verification flag', async () => {
+    const { parsed, match, bind } = await fixture();
+    expect(() => bind({ ...match, announcement: { ...match.announcement, blockTimestamp: String(parsed.invoice.expiresAt) } })).toThrow(/expiry/);
     expect(() => bind(undefined, { ...parsed, invoice: { ...parsed.invoice, chainId: 1 } })).toThrow(/signature/);
     expect(() => bind(undefined, { ...parsed, verification: { signatureValid: false, signerPinned: false } })).toThrow(/signature/);
   });
@@ -130,6 +130,6 @@ describe('invoice-bound receipt creation', () => {
     expect(() => bind({ ...match, metadata: { ...metadata, netAmount: metadata.netAmount + 1n } })).toThrow(/amount/);
     expect(() => bind({ ...match, stealthAddress: fields.stealthAddress as ScanMatch['stealthAddress'] })).toThrow(/recipient/);
     expect(() => bind({ ...match, announcement: { ...match.announcement, ephemeralPublicKey: `0x02${'f'.repeat(64)}` } })).toThrow(/recipient/);
-    expect(() => withSessionSecrets((s) => receiptBindingForInvoice(parsed, match, 'different', s.keys, NOW))).toThrow(/signer/);
+    expect(() => withSessionSecrets((s) => receiptBindingForInvoice(parsed, match, 'different', s.keys))).toThrow(/signer/);
   });
 });

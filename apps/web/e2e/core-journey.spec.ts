@@ -510,6 +510,7 @@ test('core journey: keys -> signed invoice -> consented payment -> scan -> bound
     const opened = await parseFragment(new URL(link).hash);
     expect(opened.verification.signatureValid).toBe(true);
     const digest = `0x${bytesToHex(calculateInvoiceDigest(opened.invoice))}`;
+    sim.blockTimes.set(sim.mineAt, opened.invoice.quote.timestamp);
 
     // 3. An independent payer profile reviews, consents and pays the exact previewed transaction.
     const payer = await openPayer(open, sim);
