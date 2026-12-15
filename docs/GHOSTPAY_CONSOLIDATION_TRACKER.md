@@ -241,8 +241,20 @@ Pages artifact.
 5. Refresh `OPEN_PR_CLASSIFICATION.tsv`. It is pinned at `32ae3977`, and many class J/C rows have merged since.
 
 **Not claimed by this worker:**
-- Source-level dormancy of product code embedded in core modules.
-- Shared-core retention review.
+- Source-level dormancy of product code embedded in core modules. *Update 2026-12-02 (donor draft #820, branch
+  `audit/core-privacy-retention-20261202`, base `0934ea09`; recovered onto main `79389d42a` on 2026-12-09):* inventoried and gated in
+  [stopped-product-dormancy.md](privacy/stopped-product-dormancy.md). No stopped-product route is reachable in lean.
+  Two Low containment findings are fixed there: GhostID copy shipped in lean catalogs, and `.env` activation flags
+  were accepted by the lean build. An emitted-site content scan now guards the Pages build. Evidence:
+  [handoff](handoffs/CORE_PRIVACY_RETENTION_20261202.md).
+- Shared-core retention review. *Update 2026-12-02 (same PR):* 26 mechanisms recorded in
+  [CORE_PRIVACY_RETENTION.md](privacy/CORE_PRIVACY_RETENTION.md) and its JSON manifest, with 24 verified and 2 partial
+  (Tor Browser acceptance, lean tag-vault backup). The address-reuse notice render gap was closed in the same PR with
+  render tests. Each row is checked by
+  `scripts/release/verify-core-privacy-retention.mjs`. AI-assisted, not an audit. *Update 2026-12-09 (lane C2 reviewer
+  fixes):* 29 mechanisms, 27 verified and 2 partial, after rows for `minimal metadata`, `secure invoice exchange` and
+  `ordinary private QR` were added; the gate and the emitted-site scan were tightened (see the handoff). The tagged
+  release build (`scripts/release-build.sh`, full profile, no exclusion gate) is an open owner decision, not changed here.
 - Physical-device and real-Tor testing.
 
 ## 8b. Owner decisions applied (2026-11-26, main `194e225c`)
