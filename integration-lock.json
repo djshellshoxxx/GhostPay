@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-integration-lock/1",
-  "status": "acquired",
+  "status": "released",
   "generation": 90,
   "owner": "codex-payment-recovery-pr1005",
   "token": "68b22a3e-938a-4198-a4f6-65cf2e676b02",
@@ -9,5 +9,7 @@
   "merge_tree_sha": "7bd83442b8b94047c11d806607421524a24e71a7",
   "acquired_at": "2026-12-15T05:23:52.903Z",
   "heartbeat_at": "2026-12-15T05:23:52.903Z",
-  "expires_at": "2026-12-15T05:53:52.903Z"
+  "expires_at": "2026-12-15T05:53:52.903Z",
+  "merged_sha": "d428dffc57472149bf64bfced016965a972e3b7a",
+  "released_at": "2026-12-15T05:24:24.759Z"
 }
