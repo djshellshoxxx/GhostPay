@@ -1166,10 +1166,13 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
           return;
         }
         let earlierRequest = paymentWalletRequested;
-        try { earlierRequest ||= paymentAttemptRecorded(invoice); } catch { /* The original storage error is shown below. */ }
+        // An unreadable journal may hide another tab's payment for this invoice: never treat it as proof that nothing was
+        // asked of a wallet (fail closed, OFFLINE-JOURNAL-UNKNOWN-20261204).
+        let journalUnreadable = false;
+        try { earlierRequest ||= paymentAttemptRecorded(invoice); } catch { journalUnreadable = true; /* The original storage error is shown below. */ }
         // Refused, or failed across a connection loss, before this payer's wallet was asked for anything: the chain is
-        // checked again before another try.
-        if ((isOfflineRefusal(e) || connection.lost()) && !approvalRequested && !earlierRequest && actualAllowance === undefined && approvalBroadcastHash === undefined) {
+        // checked again before another try. Only when the journal was read and holds no earlier request for this invoice.
+        if ((isOfflineRefusal(e) || connection.lost()) && !journalUnreadable && !approvalRequested && !earlierRequest && actualAllowance === undefined && approvalBroadcastHash === undefined) {
           returnToReview();
           return;
         }
