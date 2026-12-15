@@ -163,7 +163,13 @@ async function resolveSubmitted(rpc: RpcClient, attempt: WalletAttempt, hash: st
       if (outcome !== undefined) return { ...outcome, nonce };
       reorged = true;
     } else if (tx.inclusion !== undefined) return unusable();
-    if (await accountNonce(rpc, attempt.account) <= BigInt(nonce)) return { state: 'pending', reorged, nonce };
+    if (await accountNonce(rpc, attempt.account) <= BigInt(nonce)) {
+      // An inconsistent node can still show the original while a linked replacement already has a canonical receipt.
+      const linked = await resolveReplacements(rpc, attempt, nonce); // zero RPC calls when there are no replacements
+      if (linked === undefined) return { state: 'pending', reorged, nonce };
+      if (linked.state !== 'replaced' || linked.outcome.state !== 'pending') return linked; // mined replacement, or mismatch
+      return { state: 'pending', reorged, nonce }; // SI-P5-b
+    }
   } else reorged = await receiptWithoutTx(rpc, hash);
   if (nonce === undefined) return { state: 'not-found', reorged };
   const replaced = await resolveReplacements(rpc, attempt, nonce);

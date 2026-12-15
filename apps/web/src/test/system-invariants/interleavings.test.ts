@@ -232,7 +232,7 @@ describe('GP-SYSTEM-INVARIANTS deterministic interleavings and candidate probes'
     unmount();
   });
 
-  it('INV-C03 [CONFIRMED / FABLE-INV-05]: resolveAttempt returns pending early and masks a linked pending replacement while original tx stays in mempool', async () => {
+  it('INV-C03 [FIXED / FABLE-INV-05]: resolveAttempt reports a mined linked replacement and stays pending while every linked hash is pending', async () => {
     const jStore = mapAttemptStorage();
     const digest = attemptTxDigest(84532, SYNTHETIC_PAYER, FAKE_ROUTER, '0x1234', 0n);
     const a = beginAttempt(
@@ -268,7 +268,7 @@ describe('GP-SYSTEM-INVARIANTS deterministic interleavings and candidate probes'
       blockHash: null,
     });
 
-    // Actual origin/main behavior (attemptStatus.ts:166): returns pending without consulting replacements
+    // SI-P5-b pin: both pending -> returns pending without overstating replacement while original can still mine
     const res = await resolveAttempt(synth.rpc, withRepl);
     expect(res).toEqual({ state: 'pending', reorged: false, nonce: 7 });
 
@@ -280,6 +280,45 @@ describe('GP-SYSTEM-INVARIANTS deterministic interleavings and candidate probes'
       hash: HASH_REPL,
       kind: 'different-call',
       outcome: { state: 'pending' },
+    });
+
+    // Step 3 (SI-P5-a): lagging RPC re-serves pending HASH_ORIG with nonce 7 while HASH_REPL has a canonical receipt
+    synth.state.txs.set(HASH_ORIG, {
+      hash: HASH_ORIG,
+      from: SYNTHETIC_PAYER,
+      to: FAKE_ROUTER,
+      input: '0x1234',
+      value: '0x0',
+      chainId: '0x14a34',
+      nonce: '0x7',
+      blockNumber: null,
+      blockHash: null,
+    });
+    const BH = `0x${(250n).toString(16).padStart(64, '0')}`;
+    synth.state.txs.set(HASH_REPL, {
+      hash: HASH_REPL,
+      from: SYNTHETIC_PAYER,
+      to: SYNTHETIC_PAYER,
+      input: '0x',
+      value: '0x0',
+      chainId: '0x14a34',
+      nonce: '0x7',
+      blockNumber: '0xfa',
+      blockHash: BH,
+    });
+    synth.state.receipts.set(HASH_REPL, {
+      transactionHash: HASH_REPL,
+      to: SYNTHETIC_PAYER,
+      status: '0x1',
+      blockNumber: '0xfa',
+      blockHash: BH,
+    });
+    const resMinedRepl = await resolveAttempt(synth.rpc, withRepl);
+    expect(resMinedRepl).toMatchObject({
+      state: 'replaced',
+      hash: HASH_REPL,
+      kind: 'different-call',
+      outcome: { state: 'confirmed', blockNumber: 250n, confirmations: 51n },
     });
   });
 
