@@ -54,6 +54,7 @@ export interface BuildWithdrawArgs {
  */
 export function buildWithdrawInputs(a: BuildWithdrawArgs): WithdrawCircuitInputs {
   const { note } = a;
+  assertValue(note.value, 'existingValue');
   assertValue(a.withdrawnValue, 'withdrawnValue');
   if (a.withdrawnValue > note.value) fail('INVALID_INPUT', 'withdrawnValue exceeds note value');
   assertField(a.context, 'context');

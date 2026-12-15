@@ -1,5 +1,5 @@
 import {
-  EXIT_ROUTE_INFO, assertAccounting, assertChainAllowed, assertSameAddress, computeNoteId, fail, feeFloor, findEntry, roundToHour, verifyCodeHashes,
+  EXIT_ROUTE_INFO, assertAccounting, assertArtifactHashes, assertChainAllowed, assertSameAddress, computeNoteId, fail, feeFloor, findEntry, roundToHour, verifyCodeHashes,
   type AssetId, type ChainReader, type EntryQuote, type ExitOptions, type ExitQuote, type ExitResult, type ExitRouteInfo, type ExitTransport,
   type ExternalPoolAdapter, type ManifestEntry, type PoolLifecycle, type PoolManifest, type PoolNote, type PreparedTx, type RouteRequest, type ScanContext,
   type SupportResult, type TxReceiptLike,
@@ -8,7 +8,7 @@ import type { SecretBox } from '@ghostpay/secret-box';
 import { utf8ToBytes } from '@noble/hashes/utils.js';
 import { decodeEventLog, decodeFunctionData, decodeFunctionResult, encodeFunctionData, getAddress, pad, toEventSelector, type Address, type Hex } from 'viem';
 import { MAX_UINT120, SNARK_SCALAR_FIELD, TOKEN_ERC20, UNSHIELD_NONE, erc20Abi, railgunAbi } from './abi.js';
-import { withEntropy } from './derive.js';
+import { withEntropyAsync } from './derive.js';
 import type { BroadcasterFee, PopulatedTx, PoiStatus, RailgunWalletPort, RgNoteData } from './types.js';
 
 const SHIELD_TOPIC = toEventSelector(railgunAbi.find((x) => x.type === 'event') as never);
@@ -132,6 +132,13 @@ export class RailgunAdapter implements ExternalPoolAdapter {
 
   /* ---------- entry ---------- */
 
+  private async verifyArtifacts(entry: ManifestEntry): Promise<void> {
+    if (entry.artifactSha256 === undefined || Object.keys(entry.artifactSha256).length === 0) {
+      return fail('ARTIFACT_HASH_MISMATCH', 'manifest pins no artifact hashes');
+    }
+    assertArtifactHashes(entry, await this.d.wallet.artifactDigests());
+  }
+
   public async quoteEntry(r: RouteRequest): Promise<EntryQuote> {
     assertChainAllowed(r.chainId);
     if (r.asset === 'native') return fail('NOT_SUPPORTED', 'native coin must be wrapped first; the wrap step is not implemented');
@@ -153,10 +160,11 @@ export class RailgunAdapter implements ExternalPoolAdapter {
     if (signer.address.toLowerCase() !== r.stealth.address.toLowerCase()) return fail('DEPOSITOR_MISMATCH', 'signer is not the one-time address');
     if (signer.signMessage === undefined) return fail('NOT_SUPPORTED', 'the stealth signer cannot sign messages (needed for the shield key)');
     if (q.routeId !== 'railgun' || q.chainId !== r.chainId || q.asset !== r.asset || q.amount !== r.amount) return fail('INVALID_INPUT', 'quote does not match the request');
-    const { proxy } = await this.proxy(r.chainId, false);
+    const { entry, proxy } = await this.proxy(r.chainId, false);
     assertSameAddress('proxy', proxy, q.adapterData['proxy'] ?? '0x');
+    await this.verifyArtifacts(entry);
     const signature = await signer.signMessage(this.d.wallet.shieldMessage());
-    const wallet = await withEntropy(r.rootSeed, (e) => this.d.wallet.openWallet(e));
+    const wallet = await withEntropyAsync(r.rootSeed, (e) => this.d.wallet.openWallet(e));
     const tx = await this.d.wallet.populateShield({
       chainId: r.chainId, shieldPrivateKey: this.d.wallet.shieldKeyFromSignature(signature), railgunAddress: wallet.railgunAddress, token: r.asset, amount: r.amount,
     });
@@ -216,7 +224,7 @@ export class RailgunAdapter implements ExternalPoolAdapter {
     const fee = args.fees[hit.i] ?? 0n;
     const data: RgNoteData = { v: 1, proxy, token: r.asset, treeNumber: args.treeNumber.toString(), position: (args.startPosition + BigInt(hit.i)).toString(), shieldFee: fee.toString() };
     const shieldedToken = r.asset;
-    const owned = await withEntropy(r.rootSeed, (e) => this.d.wallet.openWallet(e)).then((w) =>
+    const owned = await withEntropyAsync(r.rootSeed, (e) => this.d.wallet.openWallet(e)).then((w) =>
       this.d.wallet.ownsShield({ walletId: w.walletId, chainId: r.chainId, txHash: receipt.transactionHash, token: shieldedToken }),
     );
     return {
@@ -275,7 +283,7 @@ export class RailgunAdapter implements ExternalPoolAdapter {
     const dest = getAddress(o.destination);
     const unshieldBps = await this.fee(n.chainId, proxy, 'unshieldFee', true);
     const unshieldFee = feeFloor(n.depositedAmount, unshieldBps);
-    const wallet = await withEntropy(this.seedFrom(o.rootSeed), (e) => this.d.wallet.openWallet(e));
+    const wallet = await withEntropyAsync(this.seedFrom(o.rootSeed), (e) => this.d.wallet.openWallet(e));
     if (o.selfBroadcast === true) {
       if (o.ackN3 !== true) return fail('ACK_REQUIRED', 'self-broadcast links the gas funding of the sending address to the destination (N3); acknowledge it first');
       return {
@@ -307,7 +315,7 @@ export class RailgunAdapter implements ExternalPoolAdapter {
     if (q.via === 'self') return fail('NOT_SUPPORTED', 'use prepareSelfUnshield for self-broadcast exits');
     if (t.now() > q.expiresAt) return fail('RELAYER_REJECTED', 'quote expired');
     const d = rgData(n.adapterData);
-    const { proxy } = await this.proxy(n.chainId, false);
+    const { entry, proxy } = await this.proxy(n.chainId, false);
     assertSameAddress('proxy', proxy, d.proxy);
     const token = getAddress(d.token);
     const bf: BroadcasterFee = { feeToken: getAddress(q.adapterData['feeToken'] ?? '0x'), feeAmount: big(q.adapterData['broadcasterFee'] ?? '', 'broadcaster fee') };
@@ -315,6 +323,7 @@ export class RailgunAdapter implements ExternalPoolAdapter {
     if (q.adapterData['ppoiStatus'] === 'blocked') {
       return fail('NOTE_STATE', 'the proof-of-innocence lists block this note; only the emergency exit remains (whether it is accepted is UNVERIFIED)');
     }
+    await this.verifyArtifacts(entry);
     const unshieldBps = await this.fee(n.chainId, proxy, 'unshieldFee', true);
     const tx = await this.d.wallet.populateUnshield({
       walletId: q.adapterData['walletId'] ?? '', chainId: n.chainId, token, amount: n.depositedAmount, recipient: q.destination, broadcasterFee: bf, sendWithPublicWallet: false,
@@ -328,11 +337,16 @@ export class RailgunAdapter implements ExternalPoolAdapter {
     return { noteId: n.noteId, txHash, destination: q.destination, exitedAmount: received, feeAmount: unshieldFee + bf.feeAmount, newState: 'exited' };
   }
 
-  private async selfUnshield(n: PoolNote, walletId: string, dest: Address, from: Address): Promise<PreparedTx[]> {
+  private async resolveSelfUnshield(n: PoolNote): Promise<{ proxy: Address; token: Address }> {
     const d = rgData(n.adapterData);
-    const { proxy } = await this.proxy(n.chainId, false);
+    const { entry, proxy } = await this.proxy(n.chainId, false);
     assertSameAddress('proxy', proxy, d.proxy);
-    const token = getAddress(d.token);
+    await this.verifyArtifacts(entry);
+    return { proxy, token: getAddress(d.token) };
+  }
+
+  private async selfUnshield(n: PoolNote, resolved: { proxy: Address; token: Address }, walletId: string, dest: Address, from: Address): Promise<PreparedTx[]> {
+    const { proxy, token } = resolved;
     const tx = await this.d.wallet.populateUnshield({ walletId, chainId: n.chainId, token, amount: n.depositedAmount, recipient: dest, sendWithPublicWallet: true });
     const value = this.checkUnshieldTx(tx, proxy, n.chainId, token, dest, n.depositedAmount);
     if (value !== n.depositedAmount) return sdkReject('a self-broadcast unshield must move the whole note');
@@ -349,14 +363,17 @@ export class RailgunAdapter implements ExternalPoolAdapter {
   public async prepareSelfUnshield(n: PoolNote, q: ExitQuote, from: Address): Promise<PreparedTx[]> {
     assertChainAllowed(n.chainId);
     if (q.via !== 'self' || q.noteId !== n.noteId) return fail('NOTE_STATE', 'quote is not a self-broadcast quote for this note');
-    return this.selfUnshield(n, q.adapterData['walletId'] ?? '', q.destination, from);
+    const resolved = await this.resolveSelfUnshield(n);
+    return this.selfUnshield(n, resolved, q.adapterData['walletId'] ?? '', q.destination, from);
   }
 
   public async prepareEmergencyExit(n: PoolNote, seed?: SecretBox): Promise<PreparedTx[]> {
     assertChainAllowed(n.chainId);
-    const wallet = await withEntropy(this.seedFrom(seed), (e) => this.d.wallet.openWallet(e));
+    const rootSeed = this.seedFrom(seed);
+    const resolved = await this.resolveSelfUnshield(n);
+    const wallet = await withEntropyAsync(rootSeed, (e) => this.d.wallet.openWallet(e));
     // Operator-free: no broadcaster, no PPOI call, no fee cap (a governance fee change must not trap the funds).
-    return this.selfUnshield(n, wallet.walletId, n.depositor, n.depositor);
+    return this.selfUnshield(n, resolved, wallet.walletId, n.depositor, n.depositor);
   }
 
   /* ---------- recovery ---------- */
@@ -364,7 +381,7 @@ export class RailgunAdapter implements ExternalPoolAdapter {
   public async *recover(seed: SecretBox, scan: ScanContext): AsyncIterable<PoolNote> {
     assertChainAllowed(scan.chainId);
     const { proxy } = await this.proxy(scan.chainId, false);
-    const wallet = await withEntropy(seed, (e) => this.d.wallet.openWallet(e));
+    const wallet = await withEntropyAsync(seed, (e) => this.d.wallet.openWallet(e));
     const mine = new Set(scan.stealthAddresses.map((a) => a.toLowerCase()));
     for await (const s of this.d.wallet.scanShields({ walletId: wallet.walletId, chainId: scan.chainId })) {
       if (!mine.has(s.depositor.toLowerCase())) continue;

@@ -71,6 +71,7 @@ export function generateKeySet(rng?: RandomSource): StealthKeySet {
  * @testVector scheme1-001
  */
 export function encodeMetaAddress(keys: MetaAddressKeys): string {
+  if (keys === null || typeof keys !== 'object') fail('INVALID_POINT');
   const spend = parseCompressedPoint(keys.spendingPublicKey);
   const view = parseCompressedPoint(keys.viewingPublicKey);
   if (bytesToHex(spend) === bytesToHex(view)) fail('KEY_REUSE');
@@ -91,6 +92,7 @@ export function encodeMetaAddress(keys: MetaAddressKeys): string {
  * @testVector scheme1-001
  */
 export function decodeMetaAddress(metaAddress: string): MetaAddressKeys {
+  if (typeof metaAddress !== 'string') return fail('INVALID_META_ADDRESS');
   const m = META_RE.exec(metaAddress);
   const body = m?.[1];
   if (body === undefined) return fail('INVALID_META_ADDRESS');

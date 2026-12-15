@@ -1,0 +1,4 @@
+# R5 green (re-review round 2), 2026-12-09T07:48:02Z, HEAD 727339eddd92d8b660d82ea34b4a71e3e6b39471 + uncommitted repairs
+cmd: npx vitest run src/input-safety.regression.test.ts src/meter.test.ts --coverage=false
+ Test Files  2 passed (2)
+      Tests  68 passed (68)

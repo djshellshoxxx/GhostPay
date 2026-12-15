@@ -1,4 +1,5 @@
 import { ScanSourceError, requireArg } from './errors.js';
+import { assertTestnetChainId } from './guard.js';
 import type { FetchRequest, FetchResult, PublicLogSource } from './types.js';
 import { setHash } from './validate.js';
 
@@ -17,12 +18,23 @@ export function createQuorumSource(sources: readonly PublicLogSource[], k: numbe
     kind: 'quorum',
     integrity: 'quorum',
     async fetch(req: FetchRequest, signal?: AbortSignal): Promise<FetchResult> {
+      assertTestnetChainId(req.chainId);
+      requireArg(req.fromBlock >= 0n && req.toBlock >= req.fromBlock, 'invalid block range');
       const settled = await Promise.allSettled(sources.map((s) => s.fetch(req, signal)));
       const ok = settled.filter((s): s is PromiseFulfilledResult<FetchResult> => s.status === 'fulfilled').map((s) => s.value);
       if (ok.length < k) throw new ScanSourceError('QUORUM_UNAVAILABLE', 'not enough sources answered');
       const from = ok.reduce((m, r) => (r.coverage.fromBlock > m ? r.coverage.fromBlock : m), 0n);
       const to = ok.reduce((m, r) => (r.coverage.toBlock < m ? r.coverage.toBlock : m), ok[0]?.coverage.toBlock ?? 0n);
       if (from > to) throw new ScanSourceError('SOURCE_DISAGREE', 'sources cover disjoint windows');
+      if (ok.every((r) => r.head.number < req.fromBlock)) {
+        throw new ScanSourceError('OUT_OF_RANGE', 'window starts beyond the head');
+      }
+      for (const r of ok) {
+        const expectedTo = req.toBlock < r.head.number ? req.toBlock : r.head.number;
+        if (r.head.number < req.fromBlock || r.coverage.fromBlock > req.fromBlock || r.coverage.toBlock < expectedTo) {
+          throw new ScanSourceError('SOURCE_DISAGREE', 'source coverage narrower than requested window');
+        }
+      }
       const views = ok.map((r) => r.announcements.filter((a) => a.blockNumber >= from && a.blockNumber <= to));
       const refHash = setHash(views[0] ?? []);
       for (const v of views) {
@@ -31,11 +43,12 @@ export function createQuorumSource(sources: readonly PublicLogSource[], k: numbe
       const first = ok[0] as FetchResult;
       const heads = new Map<bigint, string>();
       for (const r of ok) {
+        const hash = r.head.hash.toLowerCase();
         const previous = heads.get(r.head.number);
-        if (previous !== undefined && r.head.hash !== previous) {
+        if (previous !== undefined && hash !== previous) {
           throw new ScanSourceError('SOURCE_DISAGREE', 'sources disagree on the head hash');
         }
-        heads.set(r.head.number, r.head.hash);
+        heads.set(r.head.number, hash);
       }
       const best = ok.reduce((m, r) => (r.head.number > m.head.number ? r : m), first);
       return {

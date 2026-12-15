@@ -2,7 +2,7 @@ import { expect, test, type Browser, type BrowserContext, type Page } from '@pla
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
-import { ORIGIN } from './helpers';
+import { acknowledgeBackupWaiver, ORIGIN } from './helpers';
 
 // Several production-cost scrypt operations run serially in independent profiles.
 test.setTimeout(180_000);
@@ -133,8 +133,7 @@ async function expectNoIdentity(page: Page): Promise<void> {
 async function generate(page: Page): Promise<Identity> {
   await view(page).getByRole('button', { name: 'Generate new keys' }).click();
   await kdfExpect(view(page).getByText('New keys generated in memory.', { exact: true })).toBeVisible();
-  await page.getByLabel(/To continue without a backup, type/).fill('continue without backup');
-  await page.getByRole('button', { name: 'Continue without a backup' }).click();
+  await acknowledgeBackupWaiver(page);
   return identityOf(page);
 }
 
@@ -192,7 +191,9 @@ test('switching to another seller’s backup clears verification and preserves t
     await reopenKeys(a.page);
     await expectNoIdentity(a.page);
     await unlock(a.page, PASS_A);
-    await expectIdentity(a.page, idA);
+    await kdfExpect(view(a.page).getByText(idA.signer, { exact: true })).toBeVisible();
+    await expect(view(a.page).getByText(idA.meta, { exact: true })).toHaveCount(0);
+    await expect(view(a.page).getByLabel(/To continue without a backup, type/)).toBeVisible();
     const vaultBefore = await readVault(a.page);
     expect(vaultBefore).not.toBeNull();
 
@@ -290,6 +291,7 @@ test('cross-browser recovery: A backup -> independent B, B re-encrypts under a n
     await unlock(b.page, PASS_B);
     await kdfExpect(view(b.page).getByText('Encrypted vault unlocked. Seller keys are back in memory.', { exact: true })).toBeVisible();
     await kdfExpect(view(b.page).getByLabel('Vault passphrase')).toHaveValue('');
+    await acknowledgeBackupWaiver(b.page);
     await expectIdentity(b.page, idA);
     expect(await vaultDigest(b.page)).toBe(digestB);
     expect(await webStorageContains(b.page, PASS_B)).toBe(false);
@@ -356,6 +358,7 @@ test('damaged backup is refused and an occupied destination vault is never overw
     await unlock(d.page, PASS_B);
     await kdfExpect(view(d.page).getByText('Encrypted vault unlocked. Seller keys are back in memory.', { exact: true })).toBeVisible();
     await kdfExpect(view(d.page).getByLabel('Vault passphrase')).toHaveValue('');
+    await acknowledgeBackupWaiver(d.page);
     await expectIdentity(d.page, idD);
     expect(await vaultDigest(d.page)).toBe(digestD);
     expect(await webStorageContains(d.page, PASS_A)).toBe(false);

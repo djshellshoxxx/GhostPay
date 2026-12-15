@@ -1,5 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { DEFAULT_FORK_HEADERS, SilentPaymentError, zeroize, createScanState, type ScanState, type HeaderChain } from '@ghostpay/btc-silent-payments';
+import {
+  DEFAULT_FORK_HEADERS,
+  MAX_MONEY_SATS,
+  SilentPaymentError,
+  zeroize,
+  createScanState,
+  type ScanState,
+  type HeaderChain,
+} from '@ghostpay/btc-silent-payments';
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
 import { BroadcastReference } from '../../components/BroadcastReference';
 import { CopyButton, Field, Mono, Notice } from '../../components/Common';
@@ -10,6 +18,7 @@ import { subscribeAppLock } from '../../lib/appLock';
 import { IdbReconciliationVaultStore, type ReconciliationVaultStore } from '../../lib/reconciliationVault';
 import { BtcScanVault } from './scanStore';
 import { UserFacingError, displayMessage, type MessageDescriptor } from '../../lib/errors';
+import { parseUnits } from '../../lib/format';
 import { referencedBroadcastOutcome, TRANSACTION_PHASE_KEYS, type TransactionOutcome } from '../../lib/transactionOutcome';
 import { useServices } from '../../lib/services';
 import { SOURCE_TRANSLATOR, useI18nOptional } from '../../i18n/context';
@@ -227,9 +236,12 @@ export function BtcView(
 
   const uri = useMemo(() => {
     if (wallet === undefined) return undefined;
+    const trimmed = amount.trim();
+    if (trimmed === '') return paymentUri(wallet);
+    const sats = parseUnits(trimmed, 8);
+    if (sats === undefined || sats <= 0n || sats > MAX_MONEY_SATS) return paymentUri(wallet);
     try {
-      const sats = amount.trim() === '' ? undefined : BigInt(Math.round(Number(amount) * 1e8));
-      return paymentUri(wallet, sats !== undefined && sats > 0n ? sats : undefined);
+      return paymentUri(wallet, sats);
     } catch {
       return paymentUri(wallet);
     }

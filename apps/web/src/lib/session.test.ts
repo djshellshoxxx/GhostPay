@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { UserFacingError } from './errors';
 import * as keystore from './keystore';
-import { armSessionVault, sessionHasExternalCopy, sessionHasUnverifiedCopy, verifyDownloadedBackup, captureSessionGuard, clearSession, exportKeystore, forgetSessionVaultCopy, getSessionBackup, markKeystoreDownloaded, revealViewingKey, sessionVaultRecord, subscribeSessionBackup, waiveSessionBackup, withSessionSecrets, withSessionSecretsAsync, generateSession, getSessionPublic, hasSession, importKeystore, importSession, subscribeSession } from './session';
+import { sessionHasStoredVault, armSessionVault, sessionHasExternalCopy, sessionHasUnverifiedCopy, verifyDownloadedBackup, captureSessionGuard, clearSession, exportKeystore, forgetSessionVaultCopy, getSessionBackup, markKeystoreDownloaded, revealViewingKey, sessionVaultRecord, subscribeSessionBackup, waiveSessionBackup, withSessionSecrets, withSessionSecretsAsync, generateSession, getSessionPublic, hasSession, importKeystore, importSession, subscribeSession } from './session';
 
 afterEach(() => {
   clearSession();
@@ -217,7 +217,8 @@ describe('L1-01: backup state of the loaded keys', () => {
     expect(getSessionBackup()).toEqual({ backedUp: false, verified: false, signerOnly: true, waived: false, vaultStepUp: false });
     const guard = captureSessionGuard();
     armSessionVault('record-a', guard, { stored: true });   // saved to the vault
-    expect(getSessionBackup()).toEqual({ backedUp: true, verified: true, signerOnly: false, waived: false, vaultStepUp: true });
+    expect(sessionHasStoredVault()).toBe(true);
+    expect(getSessionBackup()).toEqual({ backedUp: false, verified: false, signerOnly: true, waived: false, vaultStepUp: true });
     forgetSessionVaultCopy('record-a');                      // deleted in another tab: the typed hex still holds the rest
     expect(getSessionBackup()).toEqual({ backedUp: false, verified: false, signerOnly: true, waived: false, vaultStepUp: true });
     markKeystoreDownloaded(guard);
@@ -261,12 +262,13 @@ describe('L1-01: backup state of the loaded keys', () => {
     expect(getSessionBackup()).toEqual({ backedUp: false, verified: false, signerOnly: false, waived: false, vaultStepUp: true });
     armSessionVault('record-b', guard, { stored: true });
     expect(sessionVaultRecord()).toBe('record-a');
-    expect(getSessionBackup()?.backedUp).toBe(true);
+    expect(sessionHasStoredVault()).toBe(true);
     armSessionVault('record-b', guard, { replace: true });
     expect(sessionVaultRecord()).toBe('record-b');
     forgetSessionVaultCopy('record-a');
-    expect(getSessionBackup()?.backedUp).toBe(true);
+    expect(sessionHasStoredVault()).toBe(true);
     forgetSessionVaultCopy('record-b');
+    expect(sessionHasStoredVault()).toBe(false);
     expect(getSessionBackup()).toEqual({ backedUp: false, verified: false, signerOnly: false, waived: false, vaultStepUp: true });
     clearSession();
     expect(sessionVaultRecord()).toBeUndefined();

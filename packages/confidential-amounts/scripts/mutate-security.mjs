@@ -468,6 +468,29 @@ export function assertOutsideMainCheckout(path) {
     const ownTop = gitToplevel(dirname(real));
     if (ownTop === undefined || ownTop === mainTop) throw new Error('refusing to mutate files inside the checkout that holds this script; pass a disposable copy or a separate worktree');
   }
+  // The check above depends on where the running copy lives. A copy run from a worktree or temp dir would accept the
+  // main checkout, so also refuse any target inside a git main working tree (its git dir is the common dir). Linked
+  // worktrees and plain non-git copies stay allowed.
+  const targetTop = gitToplevel(dirname(real));
+  if (targetTop !== undefined && isMainWorkingTree(targetTop)) {
+    throw new Error('refusing to mutate files inside a main git working tree; pass a disposable copy or a separate worktree');
+  }
+}
+
+/** True when `top` is a git main working tree rather than a linked worktree (`git worktree add`). */
+function isMainWorkingTree(top) {
+  try {
+    const [gitDir, commonDir] = execFileSync('git', ['-C', top, 'rev-parse', '--absolute-git-dir', '--git-common-dir'], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    })
+      .trim()
+      .split('\n');
+    return realpathSync(gitDir) === realpathSync(resolve(top, commonDir));
+  } catch {
+    // Unreadable git state: fail closed.
+    return true;
+  }
 }
 
 // ---- restore on interrupt --------------------------------------------------------------------------------------------

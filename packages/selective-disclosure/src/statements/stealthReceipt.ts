@@ -149,7 +149,7 @@ function parseBody(body: unknown): FactsParse | undefined {
 }
 
 interface EvidenceConfig {
-  readonly port: { lookup: unknown };
+  readonly port: { lookup: unknown; countAnnouncements?: unknown };
   readonly approved: readonly string[];
   readonly timeoutMs: number;
 }
@@ -162,8 +162,9 @@ function parseEvidenceConfig(ev: unknown): EvidenceConfig | undefined | null {
   const hasTimeout = Object.prototype.hasOwnProperty.call(ev, 'timeoutMs');
   const expected = hasTimeout ? 4 : 3;
   if (keys.length !== expected || !('port' in ev) || !('approvedAnnouncers' in ev)) return null;
-  const port = ev.port as { lookup?: unknown } | null | undefined;
+  const port = ev.port as { lookup?: unknown; countAnnouncements?: unknown } | null | undefined;
   if (typeof port !== 'object' || port === null || typeof port.lookup !== 'function') return null;
+  if (port.countAnnouncements !== undefined && typeof port.countAnnouncements !== 'function') return null;
   const list = ev.approvedAnnouncers;
   if (!Array.isArray(list) || list.length < 1 || list.length > MAX_APPROVED) return null;
   for (const a of list) if (parseHex(a, 20) === undefined) return null;
@@ -173,7 +174,7 @@ function parseEvidenceConfig(ev: unknown): EvidenceConfig | undefined | null {
     if (typeof t !== 'number' || !Number.isInteger(t) || t < 1 || t > MAX_EVIDENCE_TIMEOUT_MS) return null;
     timeoutMs = t;
   }
-  return { port: port as { lookup: unknown }, approved: list as string[], timeoutMs };
+  return { port: port as EvidenceConfig['port'], approved: list as string[], timeoutMs };
 }
 
 function parseFound(
@@ -249,8 +250,33 @@ function makeEvidence(cfg: EvidenceConfig, facts: StealthReceiptFacts, viewTag: 
       return { ok: false, status: 'invalid', reason: 'EVIDENCE_MISMATCH' };
     }
     if (ev.final !== true) return { ok: false, status: 'indeterminate', reason: 'EVIDENCE_NOT_FINAL' };
-    return { ok: true, established: ['announcement-on-chain-final'] };
+    if (typeof cfg.port.countAnnouncements !== 'function') {
+      return { ok: true, established: ['announcement-on-chain-final'] };
+    }
+    // R1-09: one stealth address must not carry a second announcement (anyone can re-announce another payer's R).
+    let counted: unknown;
+    try {
+      counted = await (cfg.port.countAnnouncements as (q: unknown, s: AbortSignal) => Promise<unknown>).call(
+        cfg.port,
+        { chainId: facts.chainId, stealthAddress: facts.stealthAddress, emitters: [...cfg.approved] },
+        signal,
+      );
+    } catch {
+      return UNAVAILABLE;
+    }
+    const n = parseCount(counted);
+    if (n === undefined) return UNAVAILABLE;
+    if (n.count > 1) return { ok: false, status: 'invalid', reason: 'EVIDENCE_REANNOUNCED' };
+    if (!n.complete || n.count !== 1) return UNAVAILABLE; // a missing hit contradicts the announcement just found
+    return { ok: true, established: ['announcement-on-chain-final', 'announcement-unique-for-address'] };
   };
+}
+
+function parseCount(v: unknown): { count: number; complete: boolean } | undefined {
+  if (!hasExactKeys(v, ['kind', 'count', 'complete']) || v.kind !== 'counted') return undefined;
+  if (typeof v.count !== 'number' || !Number.isSafeInteger(v.count) || v.count < 0) return undefined;
+  if (typeof v.complete !== 'boolean') return undefined;
+  return { count: v.count, complete: v.complete };
 }
 
 const fail = (reason: import('../types.js').ReasonCode) => ({

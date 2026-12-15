@@ -3,6 +3,7 @@ import type { RpcClient } from '@ghostpay/chain-adapters';
 import type { ScanMatch } from './lib/scanClient';
 import type { SweepLock } from './lib/sweep';
 import { UserFacingError } from './lib/errors';
+import { encodeSalvagedJournal, salvageSweepJournal } from './lib/sweepJournalSalvage';
 import { browserSweepStorage, legacySweepStorage, MAX_OTHER_HASHES, migrateLegacySweepJournal, readSweepAttempts, SWEEP_JOURNAL_KEY, sweepAttemptKey, SweepJournalUnavailableError, toSweepLock, writeSweepAttempt } from './lib/sweepAttemptJournal';
 import type { SessionPublic } from './lib/session';
 import type { Settings } from './lib/settings';
@@ -78,6 +79,8 @@ const sweepAttempts = new Map<string, SweepLock>();
 const sweepAttemptListeners = new Set<() => void>();
 let sweepJournalHydrated = false;
 let sweepJournalBroken = false;
+/** Why signing is disarmed: a journal that cannot be read, or one that is valid on disk but could not be written. */
+let sweepJournalCause: 'unreadable' | 'write-failed' | undefined;
 let sweepStorageListening = false;
 
 function notifySweepAttempts(): void {
@@ -113,14 +116,14 @@ function loadSweepAttempts(): boolean {
 /** Picks up what another tab recorded. A journal that cannot be read disarms signing; it is never ignored. */
 function refreshSweepAttempts(): void {
   let changed: boolean;
-  try { changed = loadSweepAttempts(); } catch { changed = !sweepJournalBroken; sweepJournalBroken = true; }
+  try { changed = loadSweepAttempts(); } catch { changed = !sweepJournalBroken; sweepJournalBroken = true; sweepJournalCause = 'unreadable'; }
   if (changed) notifySweepAttempts();
 }
 
 function hydrateSweepAttempts(): void {
   if (sweepJournalHydrated) return;
   sweepJournalHydrated = true;
-  try { loadSweepAttempts(); } catch { sweepJournalBroken = true; }
+  try { loadSweepAttempts(); } catch { sweepJournalBroken = true; sweepJournalCause = 'unreadable'; }
   if (typeof window !== 'undefined' && !sweepStorageListening) {
     sweepStorageListening = true;
     // Another tab wrote (or cleared) the shared journal: `key === null` is `localStorage.clear()`.
@@ -162,7 +165,7 @@ export function beginSweepAttempt(attempt: SweepLock, replaces?: SweepLock): Swe
   try {
     writeSweepAttempt(lock, storage);
   } catch (e) {
-    if (e instanceof SweepJournalUnavailableError) { sweepJournalBroken = true; notifySweepAttempts(); }
+    if (e instanceof SweepJournalUnavailableError) { sweepJournalBroken = true; sweepJournalCause ??= 'write-failed'; notifySweepAttempts(); }
     throw e;
   }
   sweepAttempts.set(key, lock);
@@ -179,6 +182,7 @@ export function recordSweepAttempt(attempt: SweepLock): void {
     if (storage !== undefined) writeSweepAttempt(attempt, storage);
   } catch {
     sweepJournalBroken = true;
+    sweepJournalCause ??= 'write-failed';
   }
   notifySweepAttempts();
 }
@@ -247,25 +251,61 @@ export function useSweepJournalBroken(): boolean {
   return useSyncExternalStore(subscribeSweepAttempts, isSweepJournalBroken);
 }
 
+/** Why signing is disarmed (undefined when it is not). Drives which recovery action the Sweep view offers. */
+export function getSweepJournalProblem(): 'unreadable' | 'write-failed' | undefined {
+  hydrateSweepAttempts();
+  return sweepJournalBroken ? sweepJournalCause : undefined;
+}
+
+export function useSweepJournalProblem(): 'unreadable' | 'write-failed' | undefined {
+  return useSyncExternalStore(subscribeSweepAttempts, getSweepJournalProblem);
+}
+
 /**
- * The user's explicit decision to drop an unreadable or invalid sweep record after checking the address on a block
- * explorer. Removes the durable journal and any legacy tab copy, clears memory and re-arms signing. Returns false (and
- * leaves signing disarmed) when the record cannot be removed.
+ * Re-reads the saved journal after a failed write. Nothing is removed: a journal that reads cleanly re-arms signing
+ * with every saved lock in force; one that does not stays disarmed as unreadable. Returns whether signing is armed.
  */
-export function discardSweepJournalAfterReview(): boolean {
+export function retrySweepJournalRead(): boolean {
+  hydrateSweepAttempts();
+  sweepJournalBroken = false;
+  sweepJournalCause = undefined;
+  refreshSweepAttempts();
+  notifySweepAttempts();
+  return !sweepJournalBroken;
+}
+
+/**
+ * The user's explicit decision to drop the unreadable part of the saved sweep record after checking every address
+ * swept from. Records that still decode keep guarding their own address; only the unreadable remainder (and a
+ * conflicting duplicate) goes, and a legacy tab copy is removed. The new journal is written in one step and read back.
+ * Returns how many locks were kept, or undefined (signing stays disarmed) when it cannot be rewritten.
+ */
+export function discardSweepJournalAfterReview(): { readonly kept: number } | undefined {
+  let kept: readonly SweepLock[];
   try {
     const storage = browserSweepStorage();
     const legacy = legacySweepStorage();
-    (storage as Storage | undefined)?.removeItem(SWEEP_JOURNAL_KEY);
+    if (storage === undefined) return undefined;
+    kept = salvageSweepJournal(storage.getItem(SWEEP_JOURNAL_KEY));
+    if (kept.length === 0) {
+      (storage as Storage).removeItem(SWEEP_JOURNAL_KEY);
+    } else {
+      const text = encodeSalvagedJournal(kept);
+      storage.setItem(SWEEP_JOURNAL_KEY, text);
+      if (storage.getItem(SWEEP_JOURNAL_KEY) !== text) return undefined;
+    }
     legacy?.removeItem(SWEEP_JOURNAL_KEY);
-    if (storage?.getItem(SWEEP_JOURNAL_KEY) != null || legacy?.getItem(SWEEP_JOURNAL_KEY) != null) return false;
+    if (storage.getItem(SWEEP_JOURNAL_KEY) !== null && kept.length === 0) return undefined;
+    if (legacy?.getItem(SWEEP_JOURNAL_KEY) != null) return undefined;
   } catch {
-    return false;
+    return undefined;
   }
   sweepAttempts.clear();
+  for (const lock of kept) sweepAttempts.set(sweepAttemptKey(lock.chainId, lock.owner), lock);
   sweepJournalBroken = false;
+  sweepJournalCause = undefined;
   notifySweepAttempts();
-  return true;
+  return { kept: kept.length };
 }
 
 /** Clears memory and, unless `keepStorage` (simulates a page reload), the durable journal. */
@@ -273,6 +313,7 @@ export function resetSweepAttemptsForTests(opts: { readonly keepStorage?: boolea
   sweepAttempts.clear();
   sweepJournalHydrated = false;
   sweepJournalBroken = false;
+  sweepJournalCause = undefined;
   if (opts.keepStorage !== true && typeof window !== 'undefined') {
     window.localStorage.removeItem(SWEEP_JOURNAL_KEY);
     window.sessionStorage.removeItem(SWEEP_JOURNAL_KEY);

@@ -53,6 +53,7 @@ export function validateSharedSettings(value: unknown): SharedSettings {
 }
 
 function pickPreferences(source: SharedSettings): SharedSettings {
+  if (typeof source !== 'object' || source === null) throw new SettingsExchangeError();
   return validateSharedSettings({ delayMinSec: source.delayMinSec, delayMaxSec: source.delayMaxSec,
     lockTimeoutMin: source.lockTimeoutMin, theme: source.theme, autoClearFragment: source.autoClearFragment });
 }
@@ -63,7 +64,7 @@ export function exportSettingsExchange(source: SharedSettings): string {
 }
 
 function envelopeOf(text: string, maxBytes: number): Record<string, unknown> {
-  if (typeof text !== 'string' || text.length > maxBytes || new TextEncoder().encode(text).byteLength > maxBytes)
+  if (typeof text !== 'string' || /\p{Cs}/u.test(text) || text.length > maxBytes || new TextEncoder().encode(text).byteLength > maxBytes)
     throw new SettingsExchangeError();
   let parsed: unknown;
   try { parsed = parseStrictJson(text); } catch { throw new SettingsExchangeError(); }
@@ -121,10 +122,37 @@ const SIGNER_HEX = /^0[23][0-9a-f]{64}$/;
 // Raw text floor: printable ASCII without spaces (URL parsers silently strip or rewrite the rest).
 const URL_CHARS = /^[\x21-\x7e]+$/;
 
+function checkOptions(options: DeviceSettingsOptions): void {
+  if (
+    typeof options !== 'object' ||
+    options === null ||
+    !Array.isArray(options.allowedChainIds) ||
+    typeof options.validateRpcUrl !== 'function' ||
+    typeof options.validateRelayerUrl !== 'function'
+  ) {
+    throw new SettingsExchangeError();
+  }
+}
+
 /** Package floor on top of the injected validator: a lax validator can narrow, never widen, what is accepted. */
 function floorUrl(raw: unknown, protocols: readonly string[], allowQuery: boolean): string {
-  if (typeof raw !== 'string' || raw.length === 0 || raw.length > MAX_DEVICE_SETTINGS_URL_CHARS || !URL_CHARS.test(raw) || raw.includes('#'))
+  if (
+    typeof raw !== 'string' ||
+    raw.length === 0 ||
+    raw.length > MAX_DEVICE_SETTINGS_URL_CHARS ||
+    !URL_CHARS.test(raw) ||
+    raw.includes('#') ||
+    raw.includes('\\') ||
+    (!allowQuery && raw.includes('?'))
+  ) {
     throw new SettingsExchangeError();
+  }
+  const schemeEnd = raw.indexOf('://');
+  if (schemeEnd <= 0) throw new SettingsExchangeError();
+  const rest = raw.slice(schemeEnd + 3);
+  const authEnd = rest.search(/[/?]/);
+  const auth = authEnd === -1 ? rest : rest.slice(0, authEnd);
+  if (auth.includes('@')) throw new SettingsExchangeError();
   let u: URL;
   try { u = new URL(raw); } catch { throw new SettingsExchangeError(); }
   if (!protocols.includes(u.protocol) || u.username !== '' || u.password !== '' || u.hostname === '' || (!allowQuery && u.search !== ''))
@@ -171,21 +199,23 @@ function signers(value: unknown): string[] {
 
 /** Validates a v2 `settings` object (or a caller's selection) into a fresh value with canonical section order. */
 export function validateDeviceSettings(value: unknown, options: DeviceSettingsOptions): DeviceSettings {
+  checkOptions(options);
   if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new SettingsExchangeError();
   const s = value as Record<string, unknown>;
   const keys = Object.keys(s);
   if (keys.length === 0 || keys.some((k) => !(DEVICE_SETTINGS_SECTIONS as readonly string[]).includes(k))) throw new SettingsExchangeError();
   return {
-    ...('preferences' in s ? { preferences: validateSharedSettings(s['preferences']) } : {}),
-    ...('rpcUrls' in s ? { rpcUrls: chainMap(s['rpcUrls'], options) } : {}),
-    ...('rpcUrlsSecondary' in s ? { rpcUrlsSecondary: chainMap(s['rpcUrlsSecondary'], options) } : {}),
-    ...('relayerUrl' in s ? { relayerUrl: relayer(s['relayerUrl'], options) } : {}),
-    ...('pinnedSigners' in s ? { pinnedSigners: signers(s['pinnedSigners']) } : {}),
+    ...(Object.hasOwn(s, 'preferences') ? { preferences: validateSharedSettings(s['preferences']) } : {}),
+    ...(Object.hasOwn(s, 'rpcUrls') ? { rpcUrls: chainMap(s['rpcUrls'], options) } : {}),
+    ...(Object.hasOwn(s, 'rpcUrlsSecondary') ? { rpcUrlsSecondary: chainMap(s['rpcUrlsSecondary'], options) } : {}),
+    ...(Object.hasOwn(s, 'relayerUrl') ? { relayerUrl: relayer(s['relayerUrl'], options) } : {}),
+    ...(Object.hasOwn(s, 'pinnedSigners') ? { pinnedSigners: signers(s['pinnedSigners']) } : {}),
   };
 }
 
 /** Selection object with only the known section keys whose value is not undefined; extra caller fields are dropped. */
 function selected(source: DeviceSettings): Record<string, unknown> {
+  if (typeof source !== 'object' || source === null || Array.isArray(source)) throw new SettingsExchangeError();
   const out: Record<string, unknown> = {};
   for (const section of DEVICE_SETTINGS_SECTIONS) {
     const value = source[section];
@@ -200,6 +230,7 @@ function selected(source: DeviceSettings): Record<string, unknown> {
  * Throws SETTINGS_EXCHANGE_TOO_LARGE when the text would not fit one QR (the caller asks the user to select less).
  */
 export function exportDeviceSettingsExchange(selection: DeviceSettings, options: DeviceSettingsOptions): string {
+  checkOptions(options);
   const settings = validateDeviceSettings(selected(selection), options);
   const keys = Object.keys(settings);
   const text = keys.length === 1 && settings.preferences !== undefined
@@ -211,6 +242,7 @@ export function exportDeviceSettingsExchange(selection: DeviceSettings, options:
 
 /** Parses v1 (mapped to `{ preferences }`) or v2. Validation only: nothing is applied, and nothing is fetched. */
 export function parseDeviceSettingsExchange(text: string, options: DeviceSettingsOptions): DeviceSettings {
+  checkOptions(options);
   const envelope = envelopeOf(text, MAX_DEVICE_SETTINGS_EXCHANGE_BYTES);
   if (envelope['v'] === SETTINGS_EXCHANGE_VERSION) return { preferences: validateSharedSettings(envelope['settings']) };
   if (envelope['v'] !== DEVICE_SETTINGS_EXCHANGE_VERSION) throw new SettingsExchangeError();

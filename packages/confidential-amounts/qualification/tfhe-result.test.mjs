@@ -76,3 +76,207 @@ assertTfheQualification(JSON.parse(process.argv[1]), { browserRequired: true });
   assert.equal(passed.error, undefined);
   assert.equal(passed.status, 0);
 });
+
+import {
+  RECEIPT_SCHEMA_V2,
+  buildEmptyReceiptV2,
+  canonicalJson,
+  sealReceipt,
+  verifyReceiptIntegrity,
+} from './tfhe-schema.mjs';
+import { PINNED_WASM, captureProvenance } from './tfhe-provenance.mjs';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const REPO_ROOT = resolve(fileURLToPath(new URL('../../..', import.meta.url)));
+
+function makeValidV2({ runs = 2, browsers = {} } = {}) {
+  const provenance = captureProvenance({ repoRoot: REPO_ROOT, verifyWasm: true });
+  const r = buildEmptyReceiptV2({
+    runId: 'run-test-001',
+    seed: '0123456789abcdef0123456789abcdef',
+    crsBits: 64,
+    targetRuns: runs,
+    concurrency: 1,
+    provenance,
+  });
+  r.status = 'passed';
+  r.exitCode = 0;
+  r.completedAt = '2026-12-08T18:00:00.000Z';
+  r.setup = {
+    status: 'passed',
+    wasmInitMs: 25,
+    localKeygenMs: 8,
+    localServerKeyMs: 1200,
+    crsSource: 'generated',
+    crsLoadOrGenerateMs: 4000,
+    crsSha256: 'a'.repeat(64),
+    sizes: { publicKey: 33018, crs: 3428584, provenList: 18794 },
+  };
+  r.node.status = 'passed';
+  r.node.verifiedAndDecrypted = true;
+  r.node.completedRounds = runs;
+  r.node.rssPeakMB = 350;
+  for (let i = 0; i < runs; i += 1) {
+    r.node.rounds.push({
+      roundIndex: i,
+      testId: `node-round-${String(i).padStart(16, '0')}`,
+      status: 'passed',
+      valueBitsClass: i === 0 ? 'boundary-1' : 'boundary-u64max',
+      encryptProveMs: 1000 + i,
+      verifyExpandDecryptMs: 2000 + i,
+      provenListBytes: 18794,
+      workerId: 0,
+      error: null,
+    });
+  }
+  r.negative.status = 'passed';
+  for (const name of ['wrongUser', 'wrongContract', 'wrongChain', 'tamperedProof', 'truncated', 'paddedProof', 'wrongPublicKey']) {
+    r.negative.checks[name] = {
+      testId: `neg-${name}-${'0'.repeat(8)}`,
+      status: 'passed',
+      expectedRefusal: true,
+      refused: true,
+      durationMs: 12,
+      diagnostic: null,
+    };
+  }
+  r.negative.checks.kindIsUint64 = {
+    testId: `neg-kindIsUint64-${'0'.repeat(8)}`,
+    status: 'passed',
+    expectedRefusal: false,
+    refused: false,
+    durationMs: 1,
+    diagnostic: null,
+  };
+  r.browsers = browsers;
+  return sealReceipt(r);
+}
+
+test('v2 receipt canonicalization, integrity sealing, and strict validation pass on complete valid receipt', () => {
+  const valid = makeValidV2({
+    runs: 2,
+    browsers: {
+      chromium: {
+        requested: true,
+        status: 'passed',
+        browserVersion: '158.0.8127.36',
+        userAgent: 'HeadlessChrome/158.0.0.0',
+        crossOriginIsolated: false,
+        wasmVerified: true,
+        wasmSha256: PINNED_WASM.sha256,
+        wasmFetchVerifyInitMs: 60,
+        encryptProveU64Ms: 7500,
+        provenListBytes: 18794,
+        nodeVerifiedAndDecrypted: true,
+        browserNegativeTamperRefused: true,
+        jsHeapUsedMB: 3.5,
+        egressLoopbackOnly: true,
+        egressBlockedCount: 0,
+        egressOrigins: ['http://127.0.0.1:<ephemeral>'],
+        servedPaths: ['/', '/tfhe.js', '/tfhe_bg.wasm'],
+        reason: null,
+      },
+    },
+  });
+  assert.equal(valid.schema, RECEIPT_SCHEMA_V2);
+  assert.doesNotThrow(() => verifyReceiptIntegrity(valid));
+  assert.doesNotThrow(() => assertTfheQualification(valid, { requireV2: true, requiredBrowsers: ['chromium'], allowDirty: true }));
+  assert.equal(canonicalJson({ b: 2, a: 1 }), '{"a":1,"b":2}');
+});
+
+test('v2 validator rejects tampered digest, duplicate round/testId, wrong counts, and contradictory states', () => {
+  const tampered = makeValidV2();
+  tampered.node.rssPeakMB = 999;
+  assert.throws(() => verifyReceiptIntegrity(tampered), /RECEIPT_INTEGRITY_MISMATCH|integrity/i);
+  assert.throws(() => assertTfheQualification(tampered, { requireV2: true, allowDirty: true }), /integrity/i);
+
+  const dupRound = makeValidV2({ runs: 2 });
+  dupRound.node.rounds[1].roundIndex = 0;
+  const sealedDup = sealReceipt(dupRound);
+  assert.throws(() => assertTfheQualification(sealedDup, { requireV2: true, allowDirty: true }), /duplicate roundIndex/i);
+
+  const dupTestId = makeValidV2({ runs: 2 });
+  dupTestId.node.rounds[1].testId = dupTestId.node.rounds[0].testId;
+  assert.throws(() => assertTfheQualification(sealReceipt(dupTestId), { requireV2: true, allowDirty: true }), /duplicate testId/i);
+
+  const interruptedRound = makeValidV2({ runs: 2 });
+  interruptedRound.node.rounds[1].status = 'interrupted';
+  assert.throws(() => assertTfheQualification(sealReceipt(interruptedRound), { requireV2: true, allowDirty: true }), /round/i);
+
+  const skippedNeg = makeValidV2({ runs: 2 });
+  skippedNeg.negative.checks.wrongChain.status = 'skipped';
+  assert.throws(() => assertTfheQualification(sealReceipt(skippedNeg), { requireV2: true, allowDirty: true }), /negative/i);
+
+  const badExit = makeValidV2({ runs: 2 });
+  badExit.exitCode = 1;
+  assert.throws(() => assertTfheQualification(sealReceipt(badExit), { requireV2: true, allowDirty: true }), /exitCode/i);
+
+  const failedBrowser = makeValidV2({
+    runs: 1,
+    browsers: {
+      firefox: {
+        requested: true,
+        status: 'unqualified',
+        browserVersion: null,
+        userAgent: null,
+        crossOriginIsolated: null,
+        wasmVerified: false,
+        wasmSha256: null,
+        wasmFetchVerifyInitMs: null,
+        encryptProveU64Ms: null,
+        provenListBytes: null,
+        nodeVerifiedAndDecrypted: false,
+        browserNegativeTamperRefused: null,
+        jsHeapUsedMB: null,
+        egressLoopbackOnly: true,
+        egressBlockedCount: 0,
+        egressOrigins: [],
+        servedPaths: [],
+        reason: 'not installed',
+      },
+    },
+  });
+  assert.throws(() => assertTfheQualification(failedBrowser, { requireV2: true, requiredBrowsers: ['firefox'], allowDirty: true }), /firefox|browser/i);
+});
+
+test('v2 validator rejects getter proxies and prototype-polluted inputs', () => {
+  const base = makeValidV2();
+  const getterObj = { ...base };
+  Object.defineProperty(getterObj, 'status', {
+    enumerable: true,
+    get() {
+      return 'passed';
+    },
+  });
+  assert.throws(() => assertTfheQualification(getterObj, { requireV2: true, allowDirty: true }), /accessor|plain/i);
+});
+
+test('v2 validator requires paddedProof, rejects Proxy and non-enumerable smuggling, and enforces SDK dependency pins', () => {
+  const missingPadded = makeValidV2();
+  // Base helper has 7 legacy checks until updated or when paddedProof is removed
+  delete missingPadded.negative.checks.paddedProof;
+  assert.throws(
+    () => assertTfheQualification(sealReceipt(missingPadded), { requireV2: true, allowDirty: true }),
+    /paddedProof|MISSING_REQUIRED_CHECK/,
+  );
+
+  const base = makeValidV2();
+  const proxied = new Proxy(base, {
+    get(target, prop, recv) {
+      return Reflect.get(target, prop, recv);
+    },
+  });
+  assert.throws(() => assertTfheQualification(proxied, { requireV2: true, allowDirty: true }), /proxy|plain/i);
+
+  const nonEnum = { ...base };
+  Object.defineProperty(nonEnum, 'hiddenTrap', { enumerable: false, value: 'bad' });
+  assert.throws(() => assertTfheQualification(nonEnum, { requireV2: true, allowDirty: true }), /non-enumerable|plain/i);
+
+  const swappedDep = makeValidV2();
+  swappedDep.provenance.dependencies['@fhevm/sdk'] = { version: '0.13.2', integrity: 'sha512-tampered' };
+  assert.throws(
+    () => assertTfheQualification(sealReceipt(swappedDep), { requireV2: true, allowDirty: true }),
+    /dependency|DEPENDENCY_MISMATCH/i,
+  );
+});

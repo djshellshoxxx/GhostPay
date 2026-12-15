@@ -122,6 +122,7 @@ export async function startCamera(
   mediaDevices: MediaDevicesLike | undefined,
   options: StartCameraOptions = {},
 ): Promise<void> {
+  if (typeof options !== 'object' || options === null) throw new QrExchangeError('BAD_INPUT');
   if (mediaDevices === undefined || typeof mediaDevices.getUserMedia !== 'function') {
     throw new QrExchangeError(options.secureContext === false ? 'CAMERA_INSECURE' : 'CAMERA_UNAVAILABLE');
   }
@@ -233,9 +234,15 @@ export async function scanFromVideo(
   onText: (text: string) => boolean | void | Promise<boolean | void>,
   options: ScanOptions = {},
 ): Promise<void> {
+  if (typeof video !== 'object' || video === null || typeof onText !== 'function' || typeof options !== 'object' || options === null) {
+    throw new QrExchangeError('BAD_INPUT');
+  }
   const { signal } = options;
   const wait = options.wait ?? defaultWait;
   const intervalMs = options.intervalMs ?? 120;
+  if (typeof wait !== 'function' || !Number.isFinite(intervalMs) || intervalMs < 0) {
+    throw new QrExchangeError('BAD_INPUT');
+  }
   const ownedStream = video.srcObject;
   try {
     const reader = options.reader ?? (await (await import('./readers.js')).createDefaultReader());
@@ -251,7 +258,7 @@ export async function scanFromVideo(
         } catch {
           if (++failures >= MAX_CONSECUTIVE_READ_FAILURES) throw new QrExchangeError('SCAN_FAILED');
         }
-        if (text !== null && text.length > 0 && text.length <= MAX_SCAN_TEXT_LEN && text !== last) {
+        if (typeof text === 'string' && text.length > 0 && text.length <= MAX_SCAN_TEXT_LEN && text !== last) {
           if (isAborted(signal) || video.srcObject !== ownedStream) break;
           last = text;
           if ((await onText(text)) === true) return;

@@ -156,15 +156,25 @@ where P_view = p_view·G."
   `StealthReceiptFacts` digest, not the audience or challenge. Freshness and audience binding come only from the stealth-key signature over the context. A DLEQ
   proof can therefore be copied into another envelope for the same facts; that proves nothing new (S is already
   disclosed for that payment), but a v2 may add a context digest to the transcript.
-- **Re-announcement residual (R1-09, suspected).** Anyone can emit an Announcement that reuses another payer's R for
-  the same stealth address Q, so one Q can carry more than one announcement. The verifier checks the announcement
-  named in the envelope only. A mounting app must warn or refuse when the address has more than one announcement.
+- **Re-announcement (R1-09).** Anyone can emit an Announcement that reuses another payer's R for the same stealth
+  address Q, so one Q can carry more than one announcement. The verifier still checks the announcement named in the
+  envelope first. An evidence port MAY also implement `countAnnouncements({ chainId, stealthAddress, emitters }, signal)`,
+  answering `{ kind: 'counted', count, complete }` over every Announcement log for Q from the approved emitters
+  (any scheme, any finality). It runs only after the named announcement passed every check. `count > 1` is `invalid`
+  (`EVIDENCE_REANNOUNCED`, even if `complete` is false); `count === 1 && complete` adds the claim
+  `announcement-unique-for-address`; `count === 0` (contradicts the log just found), `complete: false`, `unavailable`,
+  a throw, a timeout or a malformed answer is `indeterminate` (`EVIDENCE_UNAVAILABLE`). A non-function
+  `countAnnouncements` is `BAD_CONTEXT`. A port without it behaves exactly as before: the residual stays open, the
+  claim is never made, and a mounting app must warn or refuse when the address has more than one announcement. The
+  count is advisory about who emitted what: a unique announcement still does not prove authorship
+  (`announcement-authenticity` stays not established).
 - **Fabrication boundary.** Without a pinned payee, a Q-owner can fabricate M' = (Q − H(S')·G, x'·G) for any chosen
   S' = x'·R, and every check passes: derivation and DLEQ then prove nothing about any real meta-address. So:
   - Established (valid, always): `stealth-key-control-at-issuance`, `audience-challenge-binding`.
   - Added **only when `payee` is pinned and matches**: `stealth-address-derivation`, `shared-secret-dleq`,
     `payee-meta-address-pinned`.
-  - Added only with `required` evidence: `announcement-on-chain-final`.
+  - Added only with `required` evidence: `announcement-on-chain-final`, plus `announcement-unique-for-address` when
+    the port implements `countAnnouncements` and reports exactly one complete announcement for Q.
 - Not established (fixed): payer identity, amount or asset transferred, invoice correspondence, funds still held,
   real-world identity of the meta-address owner, completeness of disclosed payments, exclusive key control,
   `announcement-authenticity` (anyone can emit an Announcement to the singleton; an approved emitter proves only that
@@ -283,7 +293,25 @@ S1 verify: 2 double-scalar multiplications, 1 single multiplication, 1 recovery,
 ## 7. Pre-mount hardening (L1, L2, I4; normative)
 
 Pre-mount requirements outside L1/L2/I4: a durable verifier `ReplayStore` meeting the `types.ts` contract
-(R1-07), a durable atomic issuance-registry adapter, and the S1 re-announcement check (R1-09).
+(R1-07; `DurableReplayStore`, closed as library code, see below), a durable atomic issuance-registry adapter
+(`DurableReceiptIssuanceRegistry`, L2), and the S1 re-announcement check (R1-09, closed as an opt-in port method `countAnnouncements`; the app's port must implement
+it with a complete log search). The app must still supply the
+`AtomicRecordStore` over its encrypted vault; nothing here is mounted.
+
+### R1-07 Durable single-use replay store
+
+`DurableReplayStore(store, namespace, clock)` implements `ReplayStore` over the same injected `AtomicRecordStore` port
+as L2. A consumed key is stored as `v1:<expiresAtSec>` under a domain-separated hash of (namespace, replay key) and is
+held until that bound (`clock()` in unix seconds). `consumed` needs a successful compare-and-swap and a read-back; a
+longer later bound extends the record, never shortens it; an unparseable record is never replaced (`unavailable`). A
+lost acknowledgement or interrupted write reports `unavailable` and may leave the key consumed, so the retry of the same
+proof reports `already-consumed` (fail closed; the prover needs a fresh challenge).
+
+- Residuals: the port cannot enumerate, so expired records are reclaimed only when the same key is consumed again and the
+  app owns any vault-level sweep of `DURABLE_REPLAY_KEY_PREFIX` records; the namespace must be stable across backup,
+  restore and reload; an audience is still an unauthenticated label; a stale-clock or mis-unit clock is refused, not
+  corrected; replay protection is per vault, not global.
+- Not mounted: no app code imports the package (`scripts/tests/p12-dormancy.test.mjs`).
 
 ### L1 Secrets are `SecretBox`
 

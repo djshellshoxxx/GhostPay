@@ -133,9 +133,13 @@ function btcNetwork(n: SilentPaymentNetwork, regtest = false): typeof NETWORK {
   return regtest ? REGTEST_NETWORK : TEST_NETWORK;
 }
 
+const SPENDABLE_DEST_TYPES = new Set(['wpkh', 'wsh', 'tr', 'pkh', 'sh']);
+
 function scriptOf(address: string, network: SilentPaymentNetwork, regtest: boolean): Uint8Array {
   try {
-    return OutScript.encode(Address(btcNetwork(network, regtest)).decode(address));
+    const decoded = Address(btcNetwork(network, regtest)).decode(address);
+    if (!SPENDABLE_DEST_TYPES.has(decoded.type)) return fail('INVALID_ADDRESS');
+    return OutScript.encode(decoded);
   } catch {
     return fail('INVALID_ADDRESS');
   }
@@ -698,7 +702,9 @@ export class SoftwareSilentPaymentSigner implements SilentPaymentSigner {
         if (spEntry !== undefined) address = spEntry.address;
         else {
           try {
-            address = Address(net).encode(OutScript.decode(o.script));
+            const decoded = OutScript.decode(o.script);
+            if (!SPENDABLE_DEST_TYPES.has(decoded.type)) return fail('SIGNER_REFUSED');
+            address = Address(net).encode(decoded);
           } catch {
             return fail('SIGNER_REFUSED'); // never sign an output the user cannot be shown
           }

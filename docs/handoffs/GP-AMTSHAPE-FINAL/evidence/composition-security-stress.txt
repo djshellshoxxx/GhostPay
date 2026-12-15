@@ -1,0 +1,5 @@
+# composition.security-stress, 2026-12-09T07:49:34Z, HEAD 727339eddd92d8b660d82ea34b4a71e3e6b39471 + uncommitted repairs
+cmd: npx vitest run src/composition.security-stress.test.ts --coverage=false
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+   Duration  757ms (import 59%, tests 24%, transform 17%, worker 1%)

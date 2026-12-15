@@ -16,8 +16,9 @@ import { build } from 'vite';
 function stressSize(raw) {
   if (raw === undefined) return 300;
   const n = /^[1-9][0-9]*$/.test(raw) ? Number(raw) : Number.NaN;
-  if (!Number.isSafeInteger(n)) {
-    console.error(`P13 browser qualification: P13_BROWSER_STRESS must be a positive decimal integer, got ${JSON.stringify(raw)}`);
+  // Upper bound: the store's record cap (MAX_STORE_RECORDS); more plans would be refused with P13_RECORD_LIMIT.
+  if (!Number.isSafeInteger(n) || n > 10_000) {
+    console.error(`P13 browser qualification: P13_BROWSER_STRESS must be a decimal integer from 1 to 10000, got ${JSON.stringify(raw)}`);
     process.exit(2);
   }
   return n;

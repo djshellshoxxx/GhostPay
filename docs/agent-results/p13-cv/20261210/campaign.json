@@ -1,0 +1,50 @@
+{
+  "commit": "fd4dc4452e44d9d714071e7029b17295f3f6e23e",
+  "node": "24.22.3",
+  "worktreeCleanBeforeAndAfter": true,
+  "wallSeconds": 31.37,
+  "nativeTfheOperations": 0,
+  "measurements": [
+    {
+      "lane": "parser",
+      "seed": 131210,
+      "completed": 100000,
+      "wallMs": 2772.9,
+      "processPeakRssKiB": 111416,
+      "accepted": 22223,
+      "refused": 77777
+    },
+    {
+      "lane": "arithmetic",
+      "seed": 131210,
+      "completed": 50000,
+      "wallMs": 141.6,
+      "processPeakRssKiB": 113720,
+      "rates": 2300,
+      "overflows": 41
+    },
+    {
+      "lane": "binding",
+      "seed": 131210,
+      "completed": 10000,
+      "wallMs": 3612.8,
+      "processPeakRssKiB": 125504,
+      "transactionMutations": 3336,
+      "statementMutations": 6664
+    },
+    {
+      "lane": "lifecycle",
+      "seed": 131210,
+      "completed": 10000,
+      "wallMs": 23381.2,
+      "processPeakRssKiB": 335320,
+      "batchSize": 8,
+      "delivered": 2283,
+      "stale": 2700,
+      "cancelled": 5017,
+      "sellerVerifierP50Ms": 6.113,
+      "sellerVerifierP95Ms": 18.673,
+      "abortToBatchObservationP95Ms": 0.449
+    }
+  ]
+}

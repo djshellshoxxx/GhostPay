@@ -199,6 +199,31 @@ describe('encrypted reconciliation UI', () => {
     expect(await screen.findByText(/Unverified observation/)).toBeTruthy();
     expect(screen.queryByText(/Linked to a verified observation/)).toBeNull();
   });
+  it('invalidates the previous backup as soon as a replacement file is selected', async () => {
+    const backup = await vault.exportEncrypted();
+    const user = userEvent.setup();
+    render(panel({ matches: [] }));
+    await user.click(screen.getByRole('button', { name: 'Unlock encrypted reconciliation vault' }));
+    const input = await screen.findByLabelText<HTMLTextAreaElement>('Encrypted reconciliation backup');
+    const fileInput = screen.getByLabelText('Encrypted reconciliation backup file');
+    const preview = screen.getByRole<HTMLButtonElement>('button', { name: 'Preview encrypted backup' });
+    fireEvent.change(input, { target: { value: backup } });
+    expect(preview.disabled).toBe(false);
+
+    let failRead!: () => void;
+    const read = new Promise<string>((_, reject) => { failRead = () => reject(new Error('private-file-path')); });
+    fireEvent.change(fileInput, { target: { files: [{ size: 64, text: () => read }] } });
+    expect(input.value).toBe('');
+    expect(preview.disabled).toBe(true);
+    await act(async () => { failRead(); await read.catch(() => undefined); });
+    expect(screen.queryByText(/private-file-path/)).toBeNull();
+    expect(preview.disabled).toBe(true);
+
+    fireEvent.change(fileInput, { target: { files: [{ size: backup.length, text: () => Promise.resolve(backup) }] } });
+    await waitFor(() => expect(input.value).toBe(backup));
+    expect(preview.disabled).toBe(false);
+  });
+
   it('activates only a previewed encrypted backup as imported untrusted history', async () => {
     await vault.save(recordFromVerifiedMatch(match(), keyId));
     const backup = await vault.exportEncrypted();

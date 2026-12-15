@@ -67,6 +67,20 @@ export interface ZamaSession {
  */
 export type ZamaSessionPurpose = 'encrypt' | 'decrypt';
 
+/** Options of {@link ZamaSdkPort.open}. */
+export interface ZamaOpenOptions {
+  readonly chainId: number;
+  /** Signer key of user-decrypt permits, already unsealed by the caller. */
+  readonly stealthKey?: Hex;
+  /**
+   * Alternative to `stealthKey`, only for a port with {@link ZamaSdkPort.opensWithSigner}: the port calls
+   * `signer.withKey` itself, once the session may run, and keeps the key inside that callback until the session closes.
+   */
+  readonly signer?: StealthSigner;
+  readonly fence?: () => void;
+  readonly purpose?: ZamaSessionPurpose;
+}
+
 /** Opens {@link ZamaSession}s. The default implementation wraps `@zama-fhe/sdk`; tests inject fakes. */
 export interface ZamaSdkPort {
   /**
@@ -74,7 +88,13 @@ export interface ZamaSdkPort {
    * every JSON-RPC request and every signature the SDK makes, and throws to stop the step (P13-07 lease checks).
    * `purpose` absent (or anything but `decrypt`) means an encrypting session: fail closed, it needs the pinned key.
    */
-  open(o: { chainId: number; stealthKey?: Hex; fence?: () => void; purpose?: ZamaSessionPurpose }): Promise<ZamaSession>;
+  open(o: ZamaOpenOptions): Promise<ZamaSession>;
+  /**
+   * `true` when `open` accepts {@link ZamaOpenOptions.signer} and unseals the key itself, only once it may run the
+   * session (for example after a session-authority lease is granted). `ZamaBackend` then passes the signer instead of
+   * an unsealed key. Ports without it never receive `signer`.
+   */
+  readonly opensWithSigner?: boolean;
   /**
    * Optional check of a non-zero ciphertext handle (chain, type, version) before the stealth key is unsealed or a
    * session is opened. Throws to refuse the handle.
@@ -89,7 +109,7 @@ export interface ZamaSdkPort {
  */
 async function withSession<T>(
   port: ZamaSdkPort,
-  o: { chainId: number; stealthKey?: Hex; purpose?: ZamaSessionPurpose },
+  o: { chainId: number; stealthKey?: Hex; signer?: StealthSigner; purpose?: ZamaSessionPurpose },
   fn: (s: ZamaSession) => Promise<T>,
   code: CtErrorCode,
   message: string,
@@ -196,7 +216,8 @@ export class ZamaBackend implements ConfidentialBackend {
 
   /**
    * @inheritdoc A non-zero handle must be a euint64 handle of `chainId` (version 0) before the key is unsealed or a
-   * session opens (`INVALID_INPUT`); a returned value outside `[0, 2^64 - 1]` is `RESPONSE_INVALID`.
+   * session opens (`INVALID_INPUT`); a returned value outside `[0, 2^64 - 1]` is `RESPONSE_INVALID`. On a port with
+   * `opensWithSigner` the key is unsealed by the port, after it may run the session (lease granted).
    */
   public async userDecrypt(p: { chainId: number; contract: Address; handle: Hex; signer: StealthSigner }): Promise<bigint> {
     const { chainId, contract, handle, signer } = p;
@@ -207,15 +228,17 @@ export class ZamaBackend implements ConfidentialBackend {
     if (BigInt(handle) === 0n) return 0n;
     assertSdkHandle(handle, { chainId, kind: 'any', code: 'INVALID_INPUT' });
     this.#port.checkHandle?.(handle);
-    return signer.withKey((key) =>
+    const run = (key: { stealthKey: Hex } | { signer: StealthSigner }): Promise<bigint> =>
       withSession(
         this.#port,
-        { chainId, stealthKey: key, purpose: 'decrypt' },
+        { chainId, ...key, purpose: 'decrypt' },
         async (s) => assertUint64(await s.decryptValue({ handle, contractAddress })),
         'DECRYPT_FAILED',
         'user decryption failed',
-      ),
-    );
+      );
+    // A port that gates sessions (GuardedZamaPort) unseals the key itself, only after its lease is granted (SA-04).
+    if (this.#port.opensWithSigner === true) return run({ signer });
+    return signer.withKey((stealthKey) => run({ stealthKey }));
   }
 
   /** @inheritdoc The token must be pinned. */

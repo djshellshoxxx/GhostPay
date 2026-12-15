@@ -48,6 +48,7 @@ export function verifyAspSet(json: string, expectedRoot: bigint): { set: AspSet;
   for (const l of o['labels'] as unknown[]) {
     if (typeof l !== 'string' || !/^(0|[1-9][0-9]{0,77})$/.test(l)) return fail('ASP_SET_MISMATCH', 'label is not a decimal string');
     const b = BigInt(l);
+    if (b === 0n) return fail('ASP_SET_MISMATCH', 'label must be non-zero');
     try {
       assertField(b, 'label');
     } catch {
@@ -57,9 +58,15 @@ export function verifyAspSet(json: string, expectedRoot: bigint): { set: AspSet;
   }
   const tree = buildAspTree(labels);
   if (tree.root() !== expectedRoot) return fail('ASP_SET_MISMATCH', 'recomputed root differs from the registered root');
+  let pool: Address;
+  try {
+    pool = getAddress(o['pool']);
+  } catch {
+    return fail('ASP_SET_MISMATCH', 'set has invalid pool address');
+  }
   const set: AspSet = {
     version: 1,
-    pool: getAddress(o['pool']),
+    pool,
     chainId: o['chainId'],
     labels: labels.map(String),
     policy: o['policy'],

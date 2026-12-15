@@ -128,6 +128,11 @@ export interface ReconciliationImportPreview {
   readonly invalidatedCount: number;
   readonly invoiceCount: number;
   readonly receiptCount: number;
+  /**
+   * Backup receipts activation will not add: already archived, or a different receipt for a payment that already has a
+   * local one (the local receipt is kept). Always set by the vault; callers should disclose a nonzero count.
+   */
+  readonly receiptSkippedCount?: number;
 }
 
 export interface Cutoff {
@@ -195,12 +200,19 @@ const MAX_UINT256 = (1n << 256n) - 1n;
 
 
 function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value) && Object.getPrototypeOf(value) === Object.prototype;
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  const proto: unknown = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+
+function isArrayValue(value: unknown): boolean {
+  return Array.isArray(value);
 }
 
 
-function validateReconciliationRecord(value: unknown): ReconciliationRecord {
-  if (!isObject(value)) return fail({ key: 'error.reconciliationLedger.aLocalLedgerEntryIsNotAnObject' });
+function validateReconciliationRecord(rawValue: unknown): ReconciliationRecord {
+  if (!isObject(rawValue)) return fail({ key: 'error.reconciliationLedger.aLocalLedgerEntryIsNotAnObject' });
+  const value: Record<string, unknown> = { ...rawValue };
   const allowed = new Set([
     'version', 'id', 'sellerKeyId', 'chainId', 'transactionHash', 'blockNumber', 'blockHash', 'logIndex',
     'stealthAddress', 'asset', 'amountMinorUnits', 'viewTagMatched', 'invoiceDigest', 'blockTimestamp', 'recordedAt', 'evidenceStatus', 'evidenceSource', 'lateAcceptedAt',
@@ -248,18 +260,20 @@ function serialize(document: ReconciliationLedgerDocument): string {
 
 
 function exportReconciliationLedger(records: readonly ReconciliationRecord[]): string {
-  if (records.length > MAX_RECONCILIATION_RECORDS) return fail({ key: 'error.reconciliationLedger.theLocalReconciliationLedgerHasTooManyRecordsToExport' });
+  if (!isArrayValue(records) || records.length > MAX_RECONCILIATION_RECORDS) return fail({ key: 'error.reconciliationLedger.theLocalReconciliationLedgerHasTooManyRecordsToExport' });
   return serialize({ version: 1, records: records.map(validateReconciliationRecord) });
 }
 
 
 function searchReconciliationRecords<T extends ReconciliationRecord>(records: readonly T[], query: string): readonly T[] {
+  if (!isArrayValue(records)) return [];
+  if (typeof query !== 'string') return records;
   const needle = query.trim().toLowerCase();
   if (needle === '') return records;
-  return records.filter((record) => [
+  return records.filter((record) => isObject(record) && [
     record.id, record.sellerKeyId, String(record.chainId), record.transactionHash, record.blockNumber,
     record.blockHash, record.stealthAddress, record.asset, record.amountMinorUnits, record.invoiceDigest ?? '', record.evidenceStatus,
-  ].some((value) => value.toLowerCase().includes(needle)));
+  ].some((value) => typeof value === 'string' && value.toLowerCase().includes(needle)));
 }
 
 
@@ -304,13 +318,26 @@ function validateRegisteredInvoice(value: unknown): RegisteredInvoice {
 
 /** Keeps only the fields matching needs: no line items, memo, fiat totals, meta-address or signer key. */
 function registrationFromInvoice(invoice: Invoice, registeredAt = Date.now()): RegisteredInvoice {
+  if (!isObject(invoice) || !isObject(invoice.amountPolicy) || !isObject(invoice.quote)) {
+    throw new UserFacingError({ key: 'error.reconciliationMatch.onlyInvoicesWithAFixedTokenAmountCanBeRegistered' });
+  }
   if (invoice.amountPolicy.mode !== 'fixed_token')
     throw new UserFacingError({ key: 'error.reconciliationMatch.onlyInvoicesWithAFixedTokenAmountCanBeRegistered' });
-  const wanted = BigInt(invoice.amountPolicy.tokenAmount);
-  const net = invoice.feePolicy === 'payer_pays' ? routerNet(grossForNet(wanted)) : routerNet(wanted);
+  let net: bigint;
+  let digestHex: string;
+  try {
+    if (typeof invoice.amountPolicy.tokenAmount !== 'string' || !/^[1-9][0-9]{0,77}$/.test(invoice.amountPolicy.tokenAmount)) {
+      throw new Error('bad-amount');
+    }
+    const wanted = BigInt(invoice.amountPolicy.tokenAmount);
+    net = invoice.feePolicy === 'payer_pays' ? routerNet(grossForNet(wanted)) : routerNet(wanted);
+    digestHex = `0x${bytesToHex(invoiceDigest(invoice))}`;
+  } catch {
+    return fail({ key: 'error.reconciliationMatch.invalidRegisteredInvoiceAmount' });
+  }
   return validateRegisteredInvoice({
     version: 1,
-    invoiceDigest: `0x${bytesToHex(invoiceDigest(invoice))}`,
+    invoiceDigest: digestHex,
     nonce: invoice.nonce,
     chainId: invoice.chainId,
     asset: invoice.token,
@@ -421,6 +448,23 @@ const READ_ONLY_MESSAGE: MessageDescriptor = { key: 'error.reconciliationVault.t
 
 const receiptId = (receipt: SignedReceipt): string => receipt.signature;
 
+/**
+ * The payment a receipt attests, scoped to its signer within this vault's chain. Receipts from one signer that differ
+ * only in issue time, invoice or amount for one transfer would be conflicting authoritative receipts, so new archives
+ * and imports keep only the first; scoping by signer prevents an imported foreign-signer receipt from blocking the seller.
+ */
+const receiptPayment = (receipt: SignedReceipt): string =>
+  `${receipt.signerPublicKey}:${receipt.txHash}:${receipt.stealthAddress}:${receipt.asset}`;
+
+/**
+ * Backups are authenticated only by the viewing key, so their receipts are untrusted input: each must still carry a
+ * valid low-s signature before it can enter the archive (local entries were verified when archived).
+ */
+function assertImportedReceipts(document: Document): void {
+  if (!document.receipts.every((entry) => verifyReceipt(entry.receipt)))
+    fail({ key: 'error.reconciliationVault.invalidArchivedReceipt' });
+}
+
 function fail(message: MessageDescriptor): never {
   throw new UserFacingError(message);
 }
@@ -447,11 +491,13 @@ function scopeKey(scope: ReconciliationScope): string {
 }
 
 function assertScope(scope: ReconciliationScope): void {
-  if (!/^[a-f0-9]{64}$/.test(scope.sellerKeyId) || !Number.isSafeInteger(scope.chainId) || scope.chainId <= 0)
+  if (!object(scope) || !/^[a-f0-9]{64}$/.test(scope.sellerKeyId) || !Number.isSafeInteger(scope.chainId) || scope.chainId <= 0)
     fail({ key: 'error.reconciliationVault.invalidReconciliationScope' });
 }
 
 function parseEnvelope(text: string, scope: ReconciliationScope): Envelope {
+  if (typeof text !== 'string')
+    fail({ key: 'error.reconciliationVault.invalidEncryptedReconciliationFormat' });
   if (text.length > MAX_VAULT_BYTES || encoder.encode(text).byteLength > MAX_VAULT_BYTES)
     fail({ key: 'error.reconciliationVault.encryptedReconciliationDataExceedsItsSafetyLimit' });
   let value: unknown;
@@ -683,14 +729,18 @@ function mergeImport(document: Document, imported: Document): Document {
         : next,
     );
   }
-  // Registrations and archived receipts merge by identity; a nonce reused by another digest keeps the local one.
+  // Registrations and archived receipts merge by identity; a nonce reused by another digest keeps the local one, and so
+  // does a payment that already has a local receipt. Receipts within one backup are not compared with each other, so a
+  // vault written before one-receipt-per-payment restores whole into a fresh profile.
   const invoices = [...document.invoices];
   for (const invoice of imported.invoices)
     if (!invoices.some((i) => i.invoiceDigest === invoice.invoiceDigest || i.nonce === invoice.nonce))
       invoices.push(invoice);
   const receipts = [...document.receipts];
+  const localPayments = new Set(document.receipts.map((r) => receiptPayment(r.receipt)));
   for (const entry of imported.receipts)
-    if (!receipts.some((r) => receiptId(r.receipt) === receiptId(entry.receipt))) receipts.push(entry);
+    if (!localPayments.has(receiptPayment(entry.receipt)) && !receipts.some((r) => receiptId(r.receipt) === receiptId(entry.receipt)))
+      receipts.push(entry);
   const cutoff = mergeCutoffs(local, remote);
   return {
     version: 3,
@@ -733,6 +783,7 @@ class ReconciliationVault {
   public async unlock(key: Uint8Array): Promise<void> {
     const revision = ++this.revision;
     this.base = undefined;
+    if (!(key instanceof Uint8Array)) fail({ key: 'error.reconciliationVault.invalidReconciliationViewingKey' });
     const material = Uint8Array.from(key);
     try {
       this.sessionGuard();
@@ -742,7 +793,7 @@ class ReconciliationVault {
       if (revision !== this.revision) fail({ key: 'error.reconciliationVault.reconciliationVaultActionBecameStale' });
       this.base = base;
     } finally {
-      key.fill(0);
+      if (key instanceof Uint8Array) key.fill(0);
       material.fill(0);
     }
   }
@@ -794,9 +845,18 @@ class ReconciliationVault {
       return validateDocument(parseStrictJson(decoder.decode(plaintext)), this.scope);
     } catch (error) {
       this.guard(revision);
+      const translation = error instanceof UserFacingError
+        ? (error as unknown as { translation?: { key?: unknown } }).translation
+        : undefined;
+      const errorKey =
+        error instanceof PortableVaultError
+          ? error.code
+          : typeof translation?.key === 'string'
+            ? translation.key
+            : undefined;
       if (
-        error instanceof Error &&
-        /scope|record|limit|document|provenance|tombstone|cutoff|invoice|receipt/.test(error.message)
+        errorKey !== undefined &&
+        (errorKey.startsWith('error.reconciliationVault.') || errorKey.startsWith('error.reconciliationMatch.'))
       )
         throw error;
       throw new UserFacingError({ key: 'error.reconciliationVault.couldNotDecryptOrValidateTheReconciliationData' });
@@ -846,7 +906,8 @@ class ReconciliationVault {
     this.guard(revision);
     return { text, document: text === null ? empty() : await this.decrypt(text) };
   }
-  private async change(update: (document: Document) => Document, actionGuard: () => void = () => undefined, skipUnchanged = false): Promise<void> {
+  private async change(update: (document: Document) => Document | Promise<Document>, actionGuard: () => void = () => undefined, skipUnchanged = false): Promise<void> {
+    if (typeof actionGuard !== 'function') fail({ key: 'error.reconciliationVault.reconciliationVaultActionBecameStale' });
     const revision = this.revision;
     const guard = (): void => {
       this.guard(revision);
@@ -857,7 +918,8 @@ class ReconciliationVault {
     for (let attempt = 0; attempt < 4; attempt++) {
       const { text, document } = await this.snapshot();
       guard();
-      const updated = update(document);
+      const updated = await update(document);
+      guard();
       if (skipUnchanged && updated === document) return;
       const next = await this.encrypt(updated);
       guard();
@@ -902,8 +964,28 @@ class ReconciliationVault {
   public async observeInvoicePayments(
     values: readonly ReconciliationRecord[], actionGuard?: () => void, page?: ScannedPaymentPage,
   ): Promise<void> {
-    if (values.length > MAX_RECONCILIATION_RECORDS)
+    if (!isArrayValue(values) || values.length > MAX_RECONCILIATION_RECORDS)
       fail({ key: 'error.reconciliationVault.currentReconciliationObservationsExceedTheirSafetyLimit' });
+    if (
+      page !== undefined &&
+      (!object(page) ||
+        typeof page.from !== 'bigint' ||
+        typeof page.through !== 'bigint' ||
+        page.from < 0n ||
+        page.through < page.from - 1n ||
+        page.through > 9_999_999_999_999_999n ||
+        (page.finalizedThrough !== undefined && typeof page.finalizedThrough !== 'bigint') ||
+        typeof page.canonicalHash !== 'function')
+    )
+      fail({ key: 'error.reconciliationVault.invalidReorgBlock' });
+    if (actionGuard !== undefined && typeof actionGuard !== 'function')
+      fail({ key: 'error.reconciliationVault.reconciliationVaultActionBecameStale' });
+    const outerRevision = this.revision;
+    const fencedGuard = (): void => {
+      this.guard(outerRevision);
+      actionGuard?.();
+    };
+    fencedGuard();
     const observations = new Map<string, ReconciliationRecord>();
     const disputed = new Set<string>();
     for (const value of values) {
@@ -929,13 +1011,14 @@ class ReconciliationVault {
           return { ...record, evidenceStatus: 'unverified-at-scan' };
         });
         return changed ? { ...document, records } : document;
-      }, actionGuard, true);
+      }, fencedGuard, true);
       fail({ key: 'error.reconciliationVault.onlyACurrentVerifiedScanObservationCanBeSaved' });
     }
     const missing = new Map<string, VaultRecord>();
     const checkedHashes = new Map<string, string | undefined>();
     if (page !== undefined) {
       const { document } = await this.snapshot();
+      fencedGuard();
       for (const record of document.records) {
         const block = BigInt(record.blockNumber);
         if (block >= page.from && block <= page.through && record.evidenceStatus !== 'invalidated-after-reorg' &&
@@ -947,10 +1030,11 @@ class ReconciliationVault {
       const queue = [...new Set([...missing.values()].map((record) => record.blockNumber))];
       const check = async (): Promise<void> => {
         for (let height = queue.shift(); height !== undefined; height = queue.shift()) {
-          actionGuard?.();
+          fencedGuard();
           let hash: string | undefined;
           try {
             const canonical = await page.canonicalHash(BigInt(height));
+            fencedGuard();
             if (/^0x[0-9a-fA-F]{64}$/.test(canonical)) hash = canonical.toLowerCase();
           } catch { /* A missing or disputed block leaves the old evidence unresolved. */ }
           checkedHashes.set(height, hash);
@@ -992,17 +1076,38 @@ class ReconciliationVault {
       for (const record of records.values()) {
         if (record.provenance === 'live-scan' && record.evidenceStatus !== 'invalidated-after-reorg') index(record);
       }
+      const isRelated = (rec: ReconciliationRecord): boolean =>
+        document.invoices.some((invoice) => candidate(invoice, rec) &&
+          (rec.evidenceStatus !== 'verified-at-scan' || rec.blockTimestamp === undefined ||
+           BigInt(rec.blockTimestamp) >= BigInt(invoice.expiresAt)));
+      const obsByTx = new Map<string, ReconciliationRecord[]>();
+      const txActive = new Set<string>();
+      for (const rec of observations.values()) {
+        const priorRec = records.get(rec.id);
+        if (
+          tombstones.has(rec.id) ||
+          priorRec?.evidenceStatus === 'invalidated-after-reorg' ||
+          (priorRec?.provenance === 'imported-history' && priorRec.invoiceDigest !== undefined)
+        )
+          continue;
+        const list = obsByTx.get(rec.transactionHash) ?? [];
+        list.push(rec);
+        obsByTx.set(rec.transactionHash, list);
+        if (records.has(rec.id) || byTransaction.has(rec.transactionHash) || isRelated(rec)) {
+          txActive.add(rec.transactionHash);
+        }
+      }
       for (const record of observations.values()) {
         const prior = records.get(record.id);
-        const related = document.invoices.some((invoice) => candidate(invoice, record) &&
-          (record.evidenceStatus !== 'verified-at-scan' || record.blockTimestamp === undefined ||
-           BigInt(record.blockTimestamp) >= BigInt(invoice.expiresAt)));
+        const related = isRelated(record);
         const conflicting = [...(byTransaction.get(record.transactionHash) ?? [])]
           .filter((id) => id !== record.id).map((id) => records.get(id)!);
+        const multiActiveObs = txActive.has(record.transactionHash) &&
+          (obsByTx.get(record.transactionHash)?.some((other) => other.id !== record.id) ?? false);
         if (tombstones.has(record.id) || prior?.evidenceStatus === 'invalidated-after-reorg' ||
             (prior?.provenance === 'imported-history' && prior.invoiceDigest !== undefined) ||
-            (prior === undefined && !related && conflicting.length === 0)) continue;
-        if (conflicting.length > 0) {
+            (prior === undefined && !related && conflicting.length === 0 && !multiActiveObs)) continue;
+        if (conflicting.length > 0 || multiActiveObs) {
           for (const other of conflicting) {
             if (other.evidenceStatus === 'unverified-at-scan') continue;
             records.set(other.id, { ...other, evidenceStatus: 'unverified-at-scan' });
@@ -1066,11 +1171,13 @@ class ReconciliationVault {
         tombstones: [...tombstones].slice(0, MAX_RECONCILIATION_RECORDS),
         saturated: document.saturated || tombstones.size > MAX_RECONCILIATION_RECORDS,
       } : document;
-    }, actionGuard, true);
+    }, fencedGuard, true);
     if (retryHeight !== undefined) page?.retryFrom?.(retryHeight);
   }
   /** An unconfirmed rollback withholds current verification without creating permanent tombstones. */
   public async quarantineInvoicePayments(from: bigint, actionGuard?: () => void): Promise<void> {
+    if (typeof from !== 'bigint' || from < 0n || from > 9_999_999_999_999_999n)
+      fail({ key: 'error.reconciliationVault.invalidReorgBlock' });
     await this.change((document) => {
       const affected = (record: VaultRecord): boolean => record.provenance === 'live-scan' &&
         (record.evidenceStatus === 'verified-at-scan' || record.evidenceStatus === 'pending-at-scan') &&
@@ -1090,6 +1197,14 @@ class ReconciliationVault {
     invoiceDigest: string,
     options: { readonly current?: readonly ReconciliationRecord[]; readonly guard?: () => void; readonly acceptLate?: boolean } = {},
   ): Promise<void> {
+    if (!object(value))
+      fail({ key: 'error.reconciliationVault.onlyACurrentUnlinkedVerifiedScanObservationCanBeMatched' });
+    if (typeof invoiceDigest !== 'string' || !/^0x[0-9a-f]{64}$/.test(invoiceDigest))
+      fail({ key: 'error.reconciliationMatch.invalidRegisteredInvoiceDigest' });
+    if (!object(options))
+      fail({ key: 'error.reconciliationVault.thisPaymentNoLongerHasASingleExactInvoiceMatch' });
+    if (options.current !== undefined && (!Array.isArray(options.current) || options.current.length > MAX_RECONCILIATION_RECORDS))
+      fail({ key: 'error.reconciliationVault.currentReconciliationObservationsExceedTheirSafetyLimit' });
     const { provenance, ...plain } = value as VaultRecord;
     if (provenance !== undefined && provenance !== 'live-scan') fail({ key: 'error.reconciliationVault.importedHistoryCannotBeMatchedAutomatically' });
     const record = { ...validateReconciliationRecord(plain) };
@@ -1097,8 +1212,6 @@ class ReconciliationVault {
       fail({ key: 'error.reconciliationVault.reconciliationRecordHasAnotherScope' });
     if (record.evidenceStatus !== 'verified-at-scan' || record.invoiceDigest !== undefined)
       fail({ key: 'error.reconciliationVault.onlyACurrentUnlinkedVerifiedScanObservationCanBeMatched' });
-    if ((options.current?.length ?? 0) > MAX_RECONCILIATION_RECORDS)
-      fail({ key: 'error.reconciliationVault.currentReconciliationObservationsExceedTheirSafetyLimit' });
     const context = (options.current ?? []).map((value) => {
       const current = { ...validateReconciliationRecord(value) };
       if (current.sellerKeyId !== this.scope.sellerKeyId || current.chainId !== this.scope.chainId)
@@ -1144,11 +1257,19 @@ class ReconciliationVault {
   public async proposals(
     current: readonly ReconciliationRecord[] = [],
   ): Promise<ReadonlyMap<string, MatchProposal>> {
+    if (!Array.isArray(current) || current.length > MAX_RECONCILIATION_RECORDS)
+      fail({ key: 'error.reconciliationVault.currentReconciliationObservationsExceedTheirSafetyLimit' });
+    const currentRecords = current.map((item) => {
+      const parsed = validateReconciliationRecord(item);
+      if (parsed.sellerKeyId !== this.scope.sellerKeyId || parsed.chainId !== this.scope.chainId)
+        fail({ key: 'error.reconciliationVault.reconciliationRecordHasAnotherScope' });
+      return parsed;
+    });
     const revision = this.revision;
     const { document } = await this.snapshot();
     this.guard(revision);
     const stored = new Set(document.records.map((r) => r.id));
-    const context = [...document.records, ...current.filter((r) => !stored.has(r.id))];
+    const context = [...document.records, ...currentRecords.filter((r) => !stored.has(r.id))];
     return new Map(context.map((r) => [r.id, proposeInvoiceMatch(r, document.invoices, context)]));
   }
   /** Opt-in registration of an invoice this seller created; only matching fields are kept. */
@@ -1181,19 +1302,25 @@ class ReconciliationVault {
   public async clearInvoices(): Promise<void> {
     await this.change((document) => ({ ...document, invoices: [] }));
   }
-  /** Archives a receipt this seller issued. The archive is never consulted as payment evidence. */
-  public async archiveReceipt(receipt: SignedReceipt, archivedAt = Date.now()): Promise<void> {
-    if (!verifyReceipt(receipt)) fail({ key: 'error.reconciliationVault.onlyAValidSignedReceiptCanBeArchived' });
+  /**
+   * Archives a receipt this seller issued. The archive is never consulted as payment evidence. Archiving the same receipt
+   * again is a no-op without a write, so a full or failing store cannot report an already durable receipt as lost. A
+   * different receipt for an already archived payment is refused: the archive keeps one authoritative receipt per payment.
+   */
+  public async archiveReceipt(receipt: SignedReceipt, archivedAt = this.now()): Promise<void> {
+    if (!object(receipt) || !verifyReceipt(receipt)) fail({ key: 'error.reconciliationVault.onlyAValidSignedReceiptCanBeArchived' });
     const entry = validateArchivedReceipt({ receipt: { ...receipt }, archivedAt }, this.scope);
     await this.change((document) => {
-      if (document.saturated) throw new UserFacingError(READ_ONLY_MESSAGE);
       if (document.receipts.some((r) => receiptId(r.receipt) === receiptId(entry.receipt))) return document;
+      if (document.saturated) throw new UserFacingError(READ_ONLY_MESSAGE);
+      if (document.receipts.some((r) => receiptPayment(r.receipt) === receiptPayment(entry.receipt)))
+        fail({ key: 'error.reconciliationVault.duplicateArchivedReceipt' });
       if (document.receipts.length >= MAX_ARCHIVED_RECEIPTS)
         throw new UserFacingError(
           { key: 'error.reconciliationVault.receiptCapacity', values: { count: String(MAX_ARCHIVED_RECEIPTS) } },
         );
       return { ...document, receipts: [...document.receipts, entry] };
-    });
+    }, undefined, true);
   }
   public async removeReceipt(signature: string): Promise<void> {
     await this.change((document) => ({
@@ -1222,7 +1349,11 @@ class ReconciliationVault {
     observed: readonly ReconciliationRecord[],
     canonicalHash: (height: bigint) => Promise<string>,
   ): Promise<void> {
-    if (block < 0n || block > 9_999_999_999_999_999n) fail({ key: 'error.reconciliationVault.invalidReorgBlock' });
+    if (typeof block !== 'bigint' || block < 0n || block > 9_999_999_999_999_999n) fail({ key: 'error.reconciliationVault.invalidReorgBlock' });
+    if (!Array.isArray(observed))
+      fail({ key: 'error.reconciliationVault.invalidReorgObservationScope' });
+    if (typeof canonicalHash !== 'function')
+      fail({ key: 'error.reconciliationVault.invalidReorgBlock' });
     const observedRecords = observed.map((value) => {
       const record = validateReconciliationRecord(value);
       if (
@@ -1234,41 +1365,40 @@ class ReconciliationVault {
       return record;
     });
     const revision = this.revision;
-    const { document: before } = await this.snapshot();
-    this.guard(revision);
-    // Already invalid observations stay invalid; only the valid ones need their block checked.
-    const heights = new Set(
-      [...before.records.filter((r) => r.evidenceStatus !== 'invalidated-after-reorg'), ...observedRecords]
-        .filter((r) => BigInt(r.blockNumber) >= block)
-        .map((r) => r.blockNumber),
-    );
-    const canonical = new Map<string, string>();
-    // A few heights at a time: every height must be read before anything is written, and after the first failed read
-    // no further read starts; the in-flight ones settle before the failure is reported, and nothing is written.
-    const queue = [...heights];
-    const failures: unknown[] = [];
-    const reader = async (): Promise<void> => {
-      for (let height = queue.shift(); height !== undefined && failures.length === 0; height = queue.shift()) {
-        try {
-          const hash = await canonicalHash(BigInt(height));
-          this.guard(revision);
-          if (typeof hash !== 'string' || !/^0x[0-9a-fA-F]{64}$/.test(hash)) fail({ key: 'error.reconciliationVault.invalidCanonicalBlockHash' });
-          canonical.set(height, hash.toLowerCase());
-        } catch (error) {
-          failures.push(error);
-        }
-      }
-    };
-    await Promise.all(Array.from({ length: Math.min(CANONICAL_READS_IN_FLIGHT, queue.length) }, reader));
-    if (failures.length > 0) throw failures[0];
-    // Records added meanwhile (no checked height) are fresh live observations and stay as they are.
-    const replaced = (r: ReconciliationRecord): boolean => {
-      const hash = canonical.get(r.blockNumber);
-      return BigInt(r.blockNumber) >= block && hash !== undefined && hash !== r.blockHash;
-    };
-    const at = this.now();
     let saturated = false;
-    await this.change((document) => {
+    // Read canonical hashes against the same snapshot used for the write. A competing
+    // writer changes the ciphertext, so CAS retries also verify any newly added heights.
+    await this.change(async (document) => {
+      // Already invalid observations stay invalid; only the valid ones need their block checked.
+      const heights = new Set(
+        [...document.records.filter((r) => r.evidenceStatus !== 'invalidated-after-reorg'), ...observedRecords]
+          .filter((r) => BigInt(r.blockNumber) >= block)
+          .map((r) => r.blockNumber),
+      );
+      const canonical = new Map<string, string>();
+      // A few heights at a time: every height must be read before anything is written, and after the first failed read
+      // no further read starts; the in-flight ones settle before the failure is reported, and nothing is written.
+      const queue = [...heights];
+      const failures: unknown[] = [];
+      const reader = async (): Promise<void> => {
+        for (let height = queue.shift(); height !== undefined && failures.length === 0; height = queue.shift()) {
+          try {
+            const hash = await canonicalHash(BigInt(height));
+            this.guard(revision);
+            if (typeof hash !== 'string' || !/^0x[0-9a-fA-F]{64}$/.test(hash)) fail({ key: 'error.reconciliationVault.invalidCanonicalBlockHash' });
+            canonical.set(height, hash.toLowerCase());
+          } catch (error) {
+            failures.push(error);
+          }
+        }
+      };
+      await Promise.all(Array.from({ length: Math.min(CANONICAL_READS_IN_FLIGHT, queue.length) }, reader));
+      if (failures.length > 0) throw failures[0];
+      const replaced = (r: ReconciliationRecord): boolean => {
+        const hash = canonical.get(r.blockNumber);
+        return BigInt(r.blockNumber) >= block && hash !== undefined && hash !== r.blockHash;
+      };
+      const at = this.now();
       const cutoff = mergeCutoffs(cutoffOf(document), { from: block, at });
       const records = document.records.map((r): VaultRecord => (replaced(r) ? invalidated(r) : r));
       const tombstones = [
@@ -1304,6 +1434,7 @@ class ReconciliationVault {
   public async previewImport(text: string): Promise<ReconciliationImportPreview> {
     const revision = this.revision;
     const document = await this.decrypt(text);
+    assertImportedReceipts(document);
     const current = (await this.snapshot()).document;
     this.guard(revision);
     // The same merge as activation: the count is what activation would mark invalid, not only what the backup says.
@@ -1314,6 +1445,7 @@ class ReconciliationVault {
       invalidatedCount: invalidCount(merged) - invalidCount(current),
       invoiceCount: document.invoices.length,
       receiptCount: document.receipts.length,
+      receiptSkippedCount: document.receipts.length - (merged.receipts.length - current.receipts.length),
     });
     // Retain encrypted input only. Activation decrypts and validates again against the current database.
     this.previews.set(preview, { text, revision: this.revision });
@@ -1325,6 +1457,7 @@ class ReconciliationVault {
     if (staged === undefined || staged.revision !== this.revision)
       fail({ key: 'error.reconciliationVault.createACurrentImportPreviewBeforeActivation' });
     const imported = await this.decrypt(staged.text);
+    assertImportedReceipts(imported);
     await this.change((document) => {
       // Imported tombstones apply to existing records too; imports cannot reverse known invalidation.
       const merged = mergeImport(document, imported);
@@ -1343,6 +1476,8 @@ class ReconciliationVault {
 }
   /** Strict unauthenticated header inspection; authentication requires unlock and read/preview. */
   function inspectReconciliationEnvelope(text: string): Envelope {
+    if (typeof text !== 'string')
+      return fail({ key: 'error.reconciliationVault.invalidEncryptedReconciliationFormat' });
     if (text.length > MAX_VAULT_BYTES || encoder.encode(text).byteLength > MAX_VAULT_BYTES)
       return fail({ key: 'error.reconciliationVault.encryptedReconciliationDataExceedsItsSafetyLimit' });
     let value: unknown;
@@ -1362,7 +1497,7 @@ function recordFromVerifiedMatch(
   invoiceDigest?: string,
   recordedAt = Date.now(),
 ): ReconciliationRecord {
-  if (match.receipt !== 'verified') return fail({ key: 'error.reconciliationLedger.onlyAVerifiedRouterScanMatchWithParsedMetadataCan' });
+  if (!object(match) || match.receipt !== 'verified') return fail({ key: 'error.reconciliationLedger.onlyAVerifiedRouterScanMatchWithParsedMetadataCan' });
   return recordFromObservedMatch(match, sellerKeyId, invoiceDigest, recordedAt);
 }
 
@@ -1372,20 +1507,35 @@ function recordFromObservedMatch(
   invoiceDigest?: string,
   recordedAt = Date.now(),
 ): ReconciliationRecord {
-  if (!match.viaRouter || match.metadata === undefined) return fail({ key: 'error.reconciliationLedger.onlyAVerifiedRouterScanMatchWithParsedMetadataCan' });
-  const transactionHash = match.announcement.transactionHash?.toLowerCase();
+  if (!object(match) || !match.viaRouter || !object(match.metadata) || !object(match.announcement)) {
+    return fail({ key: 'error.reconciliationLedger.onlyAVerifiedRouterScanMatchWithParsedMetadataCan' });
+  }
+  const transactionHash = typeof match.announcement.transactionHash === 'string'
+    ? match.announcement.transactionHash.toLowerCase()
+    : undefined;
   if (transactionHash === undefined) return fail({ key: 'error.reconciliationLedger.thisVerifiedScanMatchHasNoTransactionHashAndCannot' });
-  if (!/^[0-9a-f]{64}$/.test(sellerKeyId)) return fail({ key: 'error.reconciliationLedger.theCurrentSellerKeyScopeIsInvalid' });
-  if (invoiceDigest !== undefined && !/^0x[0-9a-f]{64}$/.test(invoiceDigest)) return fail({ key: 'error.reconciliationLedger.invoiceDigestMustBeALowercase32ByteHexValue' });
+  if (typeof sellerKeyId !== 'string' || !/^[0-9a-f]{64}$/.test(sellerKeyId)) return fail({ key: 'error.reconciliationLedger.theCurrentSellerKeyScopeIsInvalid' });
+  if (invoiceDigest !== undefined && (typeof invoiceDigest !== 'string' || !/^0x[0-9a-f]{64}$/.test(invoiceDigest))) return fail({ key: 'error.reconciliationLedger.invoiceDigestMustBeALowercase32ByteHexValue' });
   if (!Number.isSafeInteger(recordedAt) || recordedAt <= 0 || recordedAt > 8_640_000_000_000_000) return fail({ key: 'error.reconciliationLedger.theLedgerTimestampIsInvalid' });
   const chainId = match.chainId;
+  if (
+    typeof match.stealthAddress !== 'string' ||
+    typeof match.announcement.stealthAddress !== 'string' ||
+    typeof match.announcement.blockHash !== 'string' ||
+    (typeof match.announcement.blockNumber !== 'bigint' && typeof match.announcement.blockNumber !== 'number') ||
+    typeof match.announcement.logIndex !== 'number' ||
+    (match.metadata.kind !== 'native' && typeof match.metadata.token !== 'string') ||
+    typeof match.metadata.netAmount !== 'bigint'
+  ) {
+    return fail({ key: 'error.reconciliationLedger.onlyAVerifiedRouterScanMatchWithParsedMetadataCan' });
+  }
   const stealthAddress = match.stealthAddress.toLowerCase();
   if (stealthAddress !== match.announcement.stealthAddress.toLowerCase())
     return fail({ key: 'error.reconciliationLedger.theVerifiedScanRecipientDoesNotMatchItsAnnouncement' });
   const blockHash = match.announcement.blockHash.toLowerCase();
   const blockNumber = match.announcement.blockNumber.toString();
   const blockTimestamp = match.announcement.blockTimestamp;
-  if (blockTimestamp !== undefined && !/^(0|[1-9][0-9]{0,15})$/.test(blockTimestamp))
+  if (blockTimestamp !== undefined && (typeof blockTimestamp !== 'string' || !/^(0|[1-9][0-9]{0,15})$/.test(blockTimestamp)))
     return fail({ key: 'error.reconciliationLedger.theLedgerTimestampIsInvalid' });
   const logIndex = match.announcement.logIndex;
   const asset = match.metadata.kind === 'native' ? 'native' : match.metadata.token.toLowerCase();

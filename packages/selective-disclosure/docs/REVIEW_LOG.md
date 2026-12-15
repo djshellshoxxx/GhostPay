@@ -99,8 +99,8 @@ Verdict from that session: dormancy pass, not qualified for mounting, no critica
 | R1-04 | info | S2 did not list invoice correspondence as not established | Added `invoice-correspondence` to S2 `notEstablished` and DESIGN |
 | R1-05, R1-08 | info | Revealing `invoiceOpening` restores enumeration; opening plus attestation is transferable | Holder warning in DESIGN S2 |
 | R1-06 | info | S2 v1 payload changed without a version bump | Recorded as a pre-release format change in DESIGN S2 |
-| R1-07 | nit | `ReplayStore` contract omitted durability and refusal at the retention bound | Contract comment in `types.ts`; durable store listed as a pre-mount requirement |
-| R1-09 | info (suspected) | Re-announcement of another payer's R to the same Q | Residual documented in S1; app must warn or refuse on more than one announcement |
+| R1-07 | nit | `ReplayStore` contract omitted durability and refusal at the retention bound | Contract comment in `types.ts`; `DurableReplayStore` (DESIGN R1-07) implements it as dormant library code; app adapter still required |
+| R1-09 | info (suspected) | Re-announcement of another payer's R to the same Q | Optional `countAnnouncements` port method: more than one announcement is `invalid` (`EVIDENCE_REANNOUNCED`), exactly one adds `announcement-unique-for-address` (DESIGN S1); ports without it keep the documented residual |
 
 ## Not done
 

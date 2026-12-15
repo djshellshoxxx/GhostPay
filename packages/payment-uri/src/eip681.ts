@@ -16,6 +16,7 @@ export function parseEip681Number(s: string): bigint {
   if (!m) return fail('INVALID_AMOUNT');
   const intPart = m[1]!;
   const frac = m[2] ?? '';
+  if (m[3] !== undefined && /^0[0-9]/.test(m[3])) return fail('INVALID_AMOUNT');
   const exp = m[3] === undefined ? 0 : Number(m[3]);
   if (exp > 77) return fail('AMOUNT_OVERFLOW');
   if (exp < frac.length) return fail('INVALID_AMOUNT');
@@ -73,6 +74,11 @@ function parseChainId(s: string): number {
  * Parameter keys are case-sensitive. `gas` and `gasLimit` are synonyms and may not both appear.
  */
 export function parseEip681(uri: string, opts: Eip681Options = {}): Eip681Request {
+  if (typeof opts !== 'object' || opts === null) return fail('INVALID_INPUT');
+  const expectedChainId = opts.expectedChainId;
+  if (expectedChainId !== undefined && (!Number.isSafeInteger(expectedChainId) || expectedChainId < 1)) {
+    return fail('INVALID_CHAIN_ID');
+  }
   const { scheme, rest, query } = splitUri(uri);
   if (scheme !== 'ethereum') return fail('INVALID_SCHEME');
   let body = rest;
@@ -88,7 +94,7 @@ export function parseEip681(uri: string, opts: Eip681Options = {}): Eip681Reques
   const addrText = at === -1 ? head : head.slice(0, at);
   const chainId = at === -1 ? undefined : parseChainId(head.slice(at + 1));
   const target = parseEvmAddress(addrText);
-  if (opts.expectedChainId !== undefined && chainId !== opts.expectedChainId) return fail('CHAIN_MISMATCH');
+  if (expectedChainId !== undefined && chainId !== expectedChainId) return fail('CHAIN_MISMATCH');
 
   const params = query === undefined ? [] : parseQuery(query, { foldKeys: false });
   const get = new Map(params.map((p) => [p.key, p.value]));
@@ -163,20 +169,24 @@ function chainSuffix(chainId: number | undefined): string {
 
 /** Builds `ethereum:<EIP-55 address>[@chainId][?value=<wei>]`. Amount is a plain integer, never scientific notation. */
 export function buildEip681Native(p: BuildNativeParams): string {
+  if (typeof p !== 'object' || p === null) return fail('INVALID_INPUT');
   const addr = parseEvmAddress(p.address).address;
+  const chainId = p.chainId;
   const value = p.value;
   checkUint(value, true);
   const q = value === undefined ? '' : `?${buildQuery([['value', value.toString()]])}`;
-  return `ethereum:${addr}${chainSuffix(p.chainId)}${q}`;
+  return `ethereum:${addr}${chainSuffix(chainId)}${q}`;
 }
 
 /** Builds `ethereum:<token>[@chainId]/transfer?address=<recipient>[&uint256=<units>]`. */
 export function buildEip681Erc20(p: BuildErc20Params): string {
+  if (typeof p !== 'object' || p === null) return fail('INVALID_INPUT');
   const token = parseEvmAddress(p.token).address;
   const to = parseEvmAddress(p.recipient).address;
+  const chainId = p.chainId;
   const amount = p.amount;
   checkUint(amount, true);
   const pairs: [string, string][] = [['address', to]];
   if (amount !== undefined) pairs.push(['uint256', amount.toString()]);
-  return `ethereum:${token}${chainSuffix(p.chainId)}/transfer?${buildQuery(pairs)}`;
+  return `ethereum:${token}${chainSuffix(chainId)}/transfer?${buildQuery(pairs)}`;
 }

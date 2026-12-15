@@ -110,7 +110,7 @@
         <ol>
           <li>Choose a passphrase of at least 14 characters. GhostPay also estimates strength and can refuse weak passphrases; it offers a generated suggestion.</li>
           <li>Store the keystore file and its passphrase in separate protected places.</li>
-          <li>Optionally save the encrypted browser vault. It is a convenience copy in this browser, not a backup: clearing site data removes it.</li>
+          <li>You can also save an encrypted vault in this browser. Tor Browser’s New Identity, closing a private session, or clearing site data can erase it. Keep the verified keystore file outside the browser.</li>
           <li>Keep other backups separate. Tag archives, reconciliation history and public configuration do not replace the keystore.</li>
         </ol>
         <h3>Which backup restores what</h3>
@@ -254,7 +254,7 @@
         <h2 id="devices">9. Share public configuration and settings</h2>
         <p>Public seller configuration can be exported as QR, text or a file. It contains public keys, the supported networks and a check value. Compare the public keys on both devices before you rely on the preview. The check value detects accidental changes. It does not authenticate the sender or prove the data is recent.</p>
         <p>Settings exchange carries preferences by default: the delay range, idle-lock timeout, theme and address-bar clearing. Primary and second-provider RPC URLs, the relayer URL and pinned signer keys are <strong>optional sections</strong>. They are not ticked by default, so review each one before you export. Anything you tick leaves the device in the export file or QR code.</p>
-        <p>Camera use starts only when you request it. If the camera is unavailable or permission is refused, use the file import instead.</p>
+        <p>Camera use starts only when you request it. In Tor Browser, paste the invoice link, open a request file, or choose a PNG screenshot of the invoice QR. Standard and Safer require JavaScript for the interactive app. At Safest, use the static help. Leave canvas and camera protections enabled.</p>
       </section>
 
       <section aria-labelledby="rpc">

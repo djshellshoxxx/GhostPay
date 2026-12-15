@@ -254,11 +254,13 @@ async function stress(n: number): Promise<Record<string, number>> {
   }
   const t1 = performance.now();
   const listed = (await store.list()).filter((e) => e.status === 'ok').length;
-  const backup = await store.exportBackup();
+  // Paged export: one backup page holds at most MAX_BACKUP_RECORDS, so a larger run goes through every page.
+  const pages = await store.exportBackupPages();
   const t2 = performance.now();
   const rdb = await openDb(RDB);
   const restored = new ConfidentialRecordStore(idbKv(rdb), createAesGcmSealer(key), ns);
-  const report = await restored.importBackup(JSON.parse(JSON.stringify(backup)));
+  let inserted = 0;
+  for (const page of pages) inserted += (await restored.importBackup(JSON.parse(JSON.stringify(page)))).inserted;
   const t3 = performance.now();
   const reconciled = await new ConfidentialRecordStore(idbKv(rdb), createAesGcmSealer(key), ns).reconcileAfterReload(2, NOW + 60);
   const t4 = performance.now();
@@ -267,8 +269,8 @@ async function stress(n: number): Promise<Record<string, number>> {
   return {
     prepared: n,
     listed,
-    exported: backup.records.length,
-    inserted: report.inserted,
+    exported: pages.reduce((sum, page) => sum + page.records.length, 0),
+    inserted,
     stalePlans: reconciled.stalePlans,
     prepareMs: Math.round(t1 - t0),
     listExportMs: Math.round(t2 - t1),

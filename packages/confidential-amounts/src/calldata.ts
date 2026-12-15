@@ -92,8 +92,8 @@ export function validatePayParams(p: CtPayParams): { router: Address; token: Add
   assertAmount(p.gross, 'gross', false);
   requireInput(Number.isInteger(p.viewTag) && p.viewTag >= 0 && p.viewTag <= 255, 'viewTag must be 0..255');
   assertEphemeralKey(p.ephemeralPubKey);
-  requireInput(p.deadline > 0n && p.deadline < 1n << 64n, 'deadline must be a unix timestamp');
-  requireInput(p.bufferWei >= 0n, 'bufferWei must be non-negative');
+  requireInput(typeof p.deadline === 'bigint' && p.deadline > 0n && p.deadline < 1n << 64n, 'deadline must be a unix timestamp');
+  requireInput(typeof p.bufferWei === 'bigint' && p.bufferWei >= 0n && p.bufferWei < 1n << 256n, 'bufferWei out of range for uint256');
   requireInput(stealth !== router && stealth !== token, 'stealth must not be a protocol contract');
   return { router, token, stealth, payer };
 }

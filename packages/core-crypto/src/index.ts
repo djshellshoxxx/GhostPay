@@ -5,6 +5,7 @@ export type { StealthKeySet, MetaAddressKeys } from './keys.js';
 export type { RandomSource } from './rng.js';
 export { randomScalar } from './rng.js';
 export {
+  isZeroized,
   parseCompressedPoint,
   secretScalarFromBytes,
   unsafeRevealSecret,

@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeManifestJson } from '../test/fakeManifest';
 import { captureSessionGuard, clearSession, generateSession, importSession, markKeystoreDownloaded } from '../lib/session';
+import { makeQr, qrPath } from '../lib/qr';
 import { generateWaivedSession } from '../test/keys';
 import { makeServices, renderApp } from '../test/render';
 
@@ -127,11 +128,32 @@ describe('Create invoice', () => {
     expect(parsed.invoice.lineItems[0]?.description).toBe('Design work');
     expect(parsed.invoice.amountPolicy).toEqual({ mode: 'fixed_token', tokenAmount: '25500000000000000000' });
     expect(parsed.verification.signatureValid).toBe(true);
+    expect(screen.queryByRole('checkbox', { name: /QR for import inside GhostPay/ })).toBeNull();
     expect(screen.getByText('Bearer link')).toBeTruthy();
     expect(screen.getByRole('img', { name: 'QR code containing the invoice link' })).toBeTruthy();
     expect(screen.getByText('SHARE').closest('section')?.getAttribute('data-qr-kind')).toBe('shareable');
     expect(screen.getByRole('button', { name: 'Copy link' })).toBeTruthy();
     expect(fetchFn).not.toHaveBeenCalled();
+  });
+
+  it('offers the exact signed fragment for GhostPay QR import on an HTTP onion mirror', async () => {
+    generateWaivedSession();
+    const user = await open(makeServices({ baseUrl: () => `http://${'a'.repeat(56)}.onion/GhostPay/` }));
+    await user.type(screen.getByLabelText('Token amount'), '1');
+    await user.type(screen.getByLabelText('Item 1 description'), 'Tor invoice');
+    await user.type(screen.getByLabelText('Item 1 unit price'), '5');
+    await user.click(screen.getByRole('button', { name: 'Create invoice link' }));
+    const link = await screen.findByLabelText<HTMLTextAreaElement>('Link');
+    const url = new URL(link.value);
+    const toggle = screen.getByRole('checkbox', { name: /QR for import inside GhostPay/ });
+    await user.click(toggle);
+    const qr = screen.getByRole('img', { name: 'QR code containing the signed invoice fragment' });
+    expect(qr.querySelector('path')?.getAttribute('d')).toBe(qrPath(makeQr(url.hash)));
+    expect((await parseFragment(url.hash)).verification.signatureValid).toBe(true);
+    expect(link.value).toBe(url.href);
+    await user.click(toggle);
+    const ordinary = screen.getByRole('img', { name: 'QR code containing the invoice link' });
+    expect(ordinary.querySelector('path')?.getAttribute('d')).toBe(qrPath(makeQr(url.href)));
   });
 
   it('supports multiple items, encryption and token selection; fiat pricing is disabled without a feed', async () => {

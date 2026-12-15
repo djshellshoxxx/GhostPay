@@ -1,3 +1,4 @@
+import { parseStrictJson } from '@ghostpay/invoice-schema';
 import { createReconciliationApi, type ReconciliationRecord } from '@ghostpay/ux-vault/portable';
 export type { ReconciliationRecord, ReconciliationLedgerDocument } from '@ghostpay/ux-vault/portable';
 const { recordFromObservedMatch, recordFromVerifiedMatch, MAX_RECONCILIATION_RECORDS, validateReconciliationRecord, exportReconciliationLedger, searchReconciliationRecords } = createReconciliationApi({ Error: UserFacingError });
@@ -33,14 +34,17 @@ function announceChanged(): void {
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value) && Object.getPrototypeOf(value) === Object.prototype;
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  const proto: unknown = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
 }
 
 function documentFromRaw(raw: string | null): import('@ghostpay/ux-vault/portable').ReconciliationLedgerDocument {
   if (raw === null) return { version: 1, records: [] };
-  if (new TextEncoder().encode(raw).byteLength > MAX_LEDGER_BYTES) return fail({ key: 'error.reconciliationLedger.theLocalReconciliationLedgerIsLargerThanItsSafetyLimit' });
+  if (typeof raw !== 'string') return fail({ key: 'error.reconciliationLedger.theLocalReconciliationLedgerIsCorruptAndWasNotChanged' });
+  if (raw.length > MAX_LEDGER_BYTES || new TextEncoder().encode(raw).byteLength > MAX_LEDGER_BYTES) return fail({ key: 'error.reconciliationLedger.theLocalReconciliationLedgerIsLargerThanItsSafetyLimit' });
   let parsed: unknown;
-  try { parsed = JSON.parse(raw) as unknown; } catch { return fail({ key: 'error.reconciliationLedger.theLocalReconciliationLedgerIsCorruptAndWasNotChanged' }); }
+  try { parsed = parseStrictJson(raw); } catch { return fail({ key: 'error.reconciliationLedger.theLocalReconciliationLedgerIsCorruptAndWasNotChanged' }); }
   if (!isObject(parsed) || Object.keys(parsed).sort().join('|') !== 'records|version' || parsed.version !== 1 || !Array.isArray(parsed.records) || parsed.records.length > MAX_RECONCILIATION_RECORDS) return fail({ key: 'error.reconciliationLedger.theLocalReconciliationLedgerHasAnUnsupportedFormat' });
   const records = parsed.records.map(validateReconciliationRecord);
   if (new Set(records.map((record) => record.id)).size !== records.length) return fail({ key: 'error.reconciliationLedger.theLocalReconciliationLedgerContainsDuplicateEntries' });
@@ -52,7 +56,7 @@ export function isReconciliationLedgerEnabled(storage: LedgerStorage = defaultSt
 
 /** Retained for old callers: disable/delete is supported, enabling the plaintext ledger is forbidden. */
 export function setReconciliationLedgerEnabled(enabled: boolean, storage: LedgerStorage = defaultStorage()): void {
-  if (enabled) return fail({ key: 'error.reconciliationLedger.theLegacyLedgerIsReadOnlyUseTheEncryptedReconciliation' });
+  if (enabled !== false) return fail({ key: 'error.reconciliationLedger.theLegacyLedgerIsReadOnlyUseTheEncryptedReconciliation' });
   storage.removeItem(RECONCILIATION_LEDGER_ENABLED_KEY);
   storage.removeItem(RECONCILIATION_LEDGER_DATA_KEY);
   announceChanged();
@@ -77,6 +81,7 @@ export function clearReconciliationRecords(storage: LedgerStorage = defaultStora
 export function exportUntrustedLegacyReconciliation(storage: LedgerStorage = defaultStorage()): string {
   const raw = storage.getItem(RECONCILIATION_LEDGER_DATA_KEY);
   if (raw === null) return fail({ key: 'error.reconciliationLedger.noLegacyPlaintextReconciliationDataIsStored' });
+  if (typeof raw !== 'string') return fail({ key: 'error.reconciliationLedger.theLocalReconciliationLedgerIsCorruptAndWasNotChanged' });
   if (raw.length > MAX_LEDGER_BYTES || new TextEncoder().encode(raw).byteLength > MAX_LEDGER_BYTES) return fail({ key: 'error.reconciliationLedger.theLegacyReconciliationDataExceedsItsSafetyLimit' });
   return raw;
 }

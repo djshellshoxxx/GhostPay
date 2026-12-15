@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { SweepLock } from './lib/sweep';
 import { MAX_OTHER_HASHES, SWEEP_JOURNAL_KEY } from './lib/sweepAttemptJournal';
-import { beginSweepAttempt, discardSweepJournalAfterReview, getSweepAttempt, isSweepJournalBroken, recordSweepAttempt, resetSweepAttemptsForTests, resolveSweepAttempt } from './state';
+import { beginSweepAttempt, discardSweepJournalAfterReview, getSweepAttempt, getSweepJournalProblem, isSweepJournalBroken, recordSweepAttempt, resetSweepAttemptsForTests, resolveSweepAttempt, retrySweepJournalRead } from './state';
 
 const OWNER = '0x5555555555555555555555555555555555555555';
 const order = { relayer: '0x2222222222222222222222222222222222222222' as const, nonce: 1n, deadline: 1_800_001_200 };
@@ -206,7 +206,7 @@ describe('durable, cross-tab sweep journal (REC-P1-03)', () => {
     window.localStorage.setItem(SWEEP_JOURNAL_KEY, '{not json');
     storageEvent(null);
     expect(isSweepJournalBroken()).toBe(true);
-    expect(discardSweepJournalAfterReview()).toBe(true);
+    expect(discardSweepJournalAfterReview()).toEqual({ kept: 0 });
     expect(isSweepJournalBroken()).toBe(false);
     expect(window.localStorage.getItem(SWEEP_JOURNAL_KEY)).toBeNull();
     beginSweepAttempt(other);
@@ -220,7 +220,7 @@ describe('durable, cross-tab sweep journal (REC-P1-03)', () => {
     const descriptor = Object.getOwnPropertyDescriptor(proto, 'removeItem')!;
     proto.removeItem = function (): void { /* storage refuses the removal */ };
     try {
-      expect(discardSweepJournalAfterReview()).toBe(false);
+      expect(discardSweepJournalAfterReview()).toBeUndefined();
     } finally {
       Object.defineProperty(proto, 'removeItem', descriptor);
     }
@@ -233,5 +233,77 @@ describe('durable, cross-tab sweep journal (REC-P1-03)', () => {
     expect(window.sessionStorage.getItem(SWEEP_JOURNAL_KEY)).toBeNull();
     expect(JSON.parse(window.localStorage.getItem(SWEEP_JOURNAL_KEY) ?? '[]')).toEqual([lock]);
     expect(() => { beginSweepAttempt(other); }).toThrow(/may still be pending/);
+  });
+});
+
+describe('journal problems are scoped (REC-P1-07 observation, #928 section D)', () => {
+  const H1 = `0x${'a1'.repeat(32)}` as const;
+  const H2 = `0x${'b2'.repeat(32)}` as const;
+  const OWNER_B = '0x6666666666666666666666666666666666666666';
+  const lockA: SweepLock = { chainId: 84532, owner: OWNER, nonce: 7, expectedHash: H1, status: 'unknown-after-handoff' };
+  const lockB: SweepLock = { chainId: 84532, owner: OWNER_B, nonce: 2, expectedHash: H2, status: 'submitted' };
+
+  it('discarding an unreadable journal keeps the readable locks of other addresses armed', () => {
+    window.localStorage.setItem(SWEEP_JOURNAL_KEY, JSON.stringify([lockA, { chainId: 'bad' }, lockB]));
+    expect(isSweepJournalBroken()).toBe(true);
+    expect(getSweepJournalProblem()).toBe('unreadable');
+    expect(discardSweepJournalAfterReview()).toEqual({ kept: 2 });
+    expect(isSweepJournalBroken()).toBe(false);
+    expect(getSweepJournalProblem()).toBeUndefined();
+    expect(getSweepAttempt(84532, OWNER)).toEqual(lockA);
+    expect(() => { beginSweepAttempt({ ...lockA, expectedHash: H2 }); }).toThrow(/may still be pending/);
+    expect(() => { beginSweepAttempt({ ...lockB, expectedHash: H1 }); }).toThrow(/may still be pending/);
+    expect(JSON.parse(window.localStorage.getItem(SWEEP_JOURNAL_KEY) ?? '[]')).toEqual([lockA, lockB]);
+    // A third address is not blocked.
+    beginSweepAttempt({ chainId: 84532, owner: '0x7777777777777777777777777777777777777777', nonce: 0, expectedHash: H1, status: 'unknown-after-handoff' });
+  });
+
+  it('a journal that is not an array, not JSON or over the size cap has nothing to salvage and is removed whole', () => {
+    for (const raw of ['{not json', '{"a":1}', `["${'x'.repeat(40_000)}"]`]) {
+      resetSweepAttemptsForTests();
+      window.localStorage.setItem(SWEEP_JOURNAL_KEY, raw);
+      expect(isSweepJournalBroken()).toBe(true);
+      expect(discardSweepJournalAfterReview()).toEqual({ kept: 0 });
+      expect(window.localStorage.getItem(SWEEP_JOURNAL_KEY)).toBeNull();
+    }
+  });
+
+  it('two different locks for one address keep one, never both and never neither', () => {
+    window.localStorage.setItem(SWEEP_JOURNAL_KEY, JSON.stringify([lockA, { ...lockA, expectedHash: H2 }]));
+    expect(discardSweepJournalAfterReview()).toEqual({ kept: 1 });
+    expect(getSweepAttempt(84532, OWNER)?.status).toBe('unknown-after-handoff');
+    expect(() => { beginSweepAttempt({ ...lockA, expectedHash: H2 }); }).toThrow(/may still be pending/);
+  });
+
+  it('a resolved duplicate never displaces an unresolved lock for the same address', () => {
+    window.localStorage.setItem(SWEEP_JOURNAL_KEY, JSON.stringify([{ ...lockA, status: 'included' }, lockA]));
+    expect(discardSweepJournalAfterReview()).toEqual({ kept: 1 });
+    expect(getSweepAttempt(84532, OWNER)?.status).toBe('unknown-after-handoff');
+  });
+
+  it('a failed write is not an unreadable journal: the saved locks stay, and re-reading re-arms signing without discarding anything', () => {
+    window.localStorage.setItem(SWEEP_JOURNAL_KEY, JSON.stringify([lockA, lockB]));
+    expect(getSweepAttempt(84532, OWNER)).toEqual(lockA);
+    const proto = Object.getPrototypeOf(window.localStorage) as Storage;
+    const descriptor = Object.getOwnPropertyDescriptor(proto, 'setItem')!;
+    proto.setItem = function (): void { throw new DOMException('quota', 'QuotaExceededError'); };
+    try {
+      expect(() => { beginSweepAttempt({ chainId: 84532, owner: '0x7777777777777777777777777777777777777777', nonce: 0, expectedHash: H1, status: 'unknown-after-handoff' }); }).toThrow(/unavailable or invalid/);
+    } finally {
+      Object.defineProperty(proto, 'setItem', descriptor);
+    }
+    expect(isSweepJournalBroken()).toBe(true);
+    expect(getSweepJournalProblem()).toBe('write-failed');
+    expect(retrySweepJournalRead()).toBe(true);
+    expect(isSweepJournalBroken()).toBe(false);
+    expect(getSweepAttempt(84532, OWNER)).toEqual(lockA);
+    expect(getSweepAttempt(84532, OWNER_B)).toEqual(lockB);
+  });
+
+  it('re-reading while the journal is still unreadable keeps signing disarmed and names the unreadable cause', () => {
+    window.localStorage.setItem(SWEEP_JOURNAL_KEY, '{not json');
+    expect(retrySweepJournalRead()).toBe(false);
+    expect(isSweepJournalBroken()).toBe(true);
+    expect(getSweepJournalProblem()).toBe('unreadable');
   });
 });

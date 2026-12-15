@@ -1,5 +1,6 @@
 import { ExportError } from './errors.js';
 import { MAX_AMOUNT, assertDecimals } from './amount.js';
+import { assertPlainObject, readOwn, readOwnSlot } from './guards.js';
 import { assertTimestamp } from './time.js';
 
 /** Settlement status of a ledger row. */
@@ -94,27 +95,44 @@ export interface ResolvedColumn {
 
 /** Validates a column list: known keys, no duplicate keys or headers, non-empty. */
 export function resolveColumns(specs: readonly ColumnSpec[]): ResolvedColumn[] {
-  if (!Array.isArray(specs) || specs.length === 0 || specs.length > ALL_COLUMNS.length) {
+  if (!Array.isArray(specs)) {
     throw new ExportError('INVALID_OPTION', 'columns must contain 1..13 entries');
   }
-  const keys = new Set<string>();
-  const headers = new Set<string>();
-  // Runtime callers may pass sparse arrays or untyped descriptors: Array.from visits holes as undefined.
-  return Array.from(specs as readonly unknown[], (s: unknown) => {
-    if (typeof s !== 'string' && (typeof s !== 'object' || s === null || Array.isArray(s)))
-      throw new ExportError('INVALID_OPTION', 'invalid column descriptor');
-    const d = s as string | { readonly key?: unknown; readonly header?: unknown };
-    const key: unknown = typeof d === 'string' ? d : d.key;
-    const header: unknown = typeof d === 'string' ? d : d.header;
+  let len: number;
+  try {
+    len = specs.length;
+  } catch {
+    throw new ExportError('INVALID_OPTION', 'columns must contain 1..13 entries');
+  }
+  if (len === 0 || len > ALL_COLUMNS.length) {
+    throw new ExportError('INVALID_OPTION', 'columns must contain 1..13 entries');
+  }
+  const keys = Object.create(null) as Record<string, true>;
+  const headers = Object.create(null) as Record<string, true>;
+  const out: ResolvedColumn[] = [];
+  for (let i = 0; i < len; i++) {
+    const s = readOwnSlot(specs, i, 'INVALID_OPTION', 'invalid column descriptor');
+    let key: unknown;
+    let header: unknown;
+    if (typeof s === 'string') {
+      key = s;
+      header = s;
+    } else {
+      assertPlainObject(s, 'INVALID_OPTION', 'invalid column descriptor');
+      key = readOwn(s, 'key', 'INVALID_OPTION', 'invalid column descriptor');
+      header = readOwn(s, 'header', 'INVALID_OPTION', 'invalid column descriptor');
+    }
     if (typeof key !== 'string' || !(ALL_COLUMNS as readonly string[]).includes(key))
       throw new ExportError('INVALID_OPTION', 'unknown column key');
     if (typeof header !== 'string' || header.length === 0 || header.length > 64)
       throw new ExportError('INVALID_OPTION', 'header must be 1..64 chars');
-    if (keys.has(key) || headers.has(header)) throw new ExportError('INVALID_OPTION', 'duplicate column');
-    keys.add(key);
-    headers.add(header);
-    return { key: key as ColumnKey, header };
-  });
+    if (Object.hasOwn(keys, key) || Object.hasOwn(headers, header))
+      throw new ExportError('INVALID_OPTION', 'duplicate column');
+    keys[key] = true;
+    headers[header] = true;
+    out.push({ key: key as ColumnKey, header });
+  }
+  return out;
 }
 
 const DIRECTIONS: readonly string[] = ['in', 'out'];
@@ -127,24 +145,64 @@ export function isStatus(v: string): v is LedgerStatus {
   return STATUSES.includes(v);
 }
 
-/** Runtime validation of a row (inputs may come from untyped storage). */
-export function validateRow(r: LedgerRow, index: number): void {
+/** Validates and snapshots a row once so hostile getters cannot mutate values after checks. */
+export function snapshotRow(r: LedgerRow, index: number): LedgerRow {
   const bad = (m: string): never => {
     throw new ExportError('INVALID_ROW', m, index);
   };
-  for (const k of ['id', 'chain', 'asset', 'counterparty', 'txHash', 'memo'] as const) {
-    if (typeof r[k] !== 'string') bad(`field ${k} must be a string`);
-  }
-  if (r.id === '' || r.asset === '') bad('id and asset must be non-empty');
-  if (!isDirection(r.direction)) bad('invalid direction');
-  if (!isStatus(r.status)) bad('invalid status');
-  if (typeof r.amount !== 'bigint' || r.amount < 0n || r.amount > MAX_AMOUNT)
+  assertPlainObject(r, 'INVALID_ROW', 'row must be an object', index);
+  const id = readOwn(r, 'id', 'INVALID_ROW', 'row property access failed', index);
+  const timestampMs = readOwn(r, 'timestampMs', 'INVALID_ROW', 'row property access failed', index);
+  const direction = readOwn(r, 'direction', 'INVALID_ROW', 'row property access failed', index);
+  const chain = readOwn(r, 'chain', 'INVALID_ROW', 'row property access failed', index);
+  const asset = readOwn(r, 'asset', 'INVALID_ROW', 'row property access failed', index);
+  const decimals = readOwn(r, 'decimals', 'INVALID_ROW', 'row property access failed', index);
+  const amount = readOwn(r, 'amount', 'INVALID_ROW', 'row property access failed', index);
+  const fee = readOwn(r, 'fee', 'INVALID_ROW', 'row property access failed', index);
+  const counterparty = readOwn(r, 'counterparty', 'INVALID_ROW', 'row property access failed', index);
+  const txHash = readOwn(r, 'txHash', 'INVALID_ROW', 'row property access failed', index);
+  const memo = readOwn(r, 'memo', 'INVALID_ROW', 'row property access failed', index);
+  const status = readOwn(r, 'status', 'INVALID_ROW', 'row property access failed', index);
+
+  if (typeof id !== 'string') bad('field id must be a string');
+  if (typeof chain !== 'string') bad('field chain must be a string');
+  if (typeof asset !== 'string') bad('field asset must be a string');
+  if (typeof counterparty !== 'string') bad('field counterparty must be a string');
+  if (typeof txHash !== 'string') bad('field txHash must be a string');
+  if (typeof memo !== 'string') bad('field memo must be a string');
+  const idStr = id as string;
+  const assetStr = asset as string;
+  if (idStr === '' || assetStr === '') bad('id and asset must be non-empty');
+  if (typeof direction !== 'string' || !isDirection(direction)) bad('invalid direction');
+  if (typeof status !== 'string' || !isStatus(status)) bad('invalid status');
+  if (typeof amount !== 'bigint' || amount < 0n || amount > MAX_AMOUNT)
     bad('amount must be bigint in 0..2^256-1');
-  if (typeof r.fee !== 'bigint' || r.fee < 0n || r.fee > MAX_AMOUNT) bad('fee must be bigint in 0..2^256-1');
+  if (typeof fee !== 'bigint' || fee < 0n || fee > MAX_AMOUNT) bad('fee must be bigint in 0..2^256-1');
   try {
-    assertDecimals(r.decimals);
-    assertTimestamp(r.timestampMs);
+    assertDecimals(decimals as number);
+    assertTimestamp(timestampMs as number);
   } catch {
     bad('invalid decimals or timestamp');
   }
+  const ts = timestampMs as number;
+  const dec = decimals as number;
+  return {
+    id: idStr,
+    timestampMs: ts === 0 ? 0 : ts,
+    direction: direction as LedgerDirection,
+    chain: chain as string,
+    asset: assetStr,
+    decimals: dec === 0 ? 0 : dec,
+    amount: amount as bigint,
+    fee: fee as bigint,
+    counterparty: counterparty as string,
+    txHash: txHash as string,
+    memo: memo as string,
+    status: status as LedgerStatus,
+  };
+}
+
+/** Runtime validation of a row (inputs may come from untyped storage). */
+export function validateRow(r: LedgerRow, index: number): void {
+  snapshotRow(r, index);
 }

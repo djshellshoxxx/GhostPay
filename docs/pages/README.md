@@ -47,8 +47,8 @@ Details: [privacy limits](../user/privacy-limits.md), [receive and scan](../user
 
 - **RPC URL per chain.** No provider is built in and no provider is substituted silently. Only `https://` and `wss://` URLs without a username, password or fragment are accepted. The app checks `eth_chainId` before use. A configured second RPC is used as a cross-check; if it cannot be opened the scan stops instead of continuing with one provider.
 - **Your own node.** Give it an HTTPS or WSS endpoint, or choose the local-proxy scan path in Settings, which accepts `http://127.0.0.1`, `http://localhost` or `http://[::1]` for scanning.
-- **Scan privacy.** A "private path required" setting (Tor Browser or a local proxy) blocks the scan when that path is not available instead of falling back to a direct connection.
-- **Idle lock.** After the configured idle time the app locks local tags and records, and clears seller keys from memory when they can be loaded again (encrypted storage, imported keys, or a downloaded backup that you verified). Keys that exist only in the tab, or whose only copy is a downloaded file you have not verified yet, are kept loaded and the app tells you to back them up or verify the backup. The deadline is a wall-clock check: a device that slept past it locks as soon as the page is visible or used again.
+- **Scan privacy.** Requiring a private path blocks Direct mode and a missing local proxy. Selecting Tor Browser uses the browser’s existing connection. GhostPay cannot check the circuit.
+- **Idle lock.** After inactivity, GhostPay locks tags and suspends signing and scanning. It clears seller keys from memory when a complete external copy has been verified or imported. With only a browser vault or an unverified download, the keys remain available for encrypted recovery. A device that slept past the deadline locks as soon as the page is visible or used again.
 
 ### Typical flow (testnet beta)
 

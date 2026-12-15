@@ -50,8 +50,28 @@ export const NO_TOLERANCE: Tolerance = { absolute: 0n, bps: 0 };
 /** How a payment relates to the expected amount. */
 export type AmountClass = 'exact' | 'tolerated' | 'partial' | 'over';
 
+const VALID_STATUSES: ReadonlySet<InvoiceStatus> = new Set([
+  'open',
+  'suggested',
+  'partial',
+  'paid',
+  'overpaid',
+  'swept',
+  'expired',
+  'cancelled',
+]);
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isArrayValue(value: unknown): boolean {
+  return Array.isArray(value);
+}
+
 /** Validate a tolerance. @throws FlowError BAD_TOLERANCE */
 export function assertTolerance(t: Tolerance): void {
+  if (!isPlainRecord(t)) throw new FlowError('BAD_TOLERANCE');
   if (typeof t.absolute !== 'bigint' || t.absolute < 0n) throw new FlowError('BAD_TOLERANCE');
   if (!Number.isInteger(t.bps) || t.bps < 0 || t.bps > 10000) throw new FlowError('BAD_TOLERANCE');
 }
@@ -83,8 +103,13 @@ function assertToken(t: string): void {
     throw new FlowError('BAD_TOKEN');
 }
 
+function assertCanonicalHash(h: unknown): void {
+  if (typeof h !== 'string' || normalizeTxHash(h) !== h) throw new FlowError('BAD_TX_HASH');
+}
+
 /** Validate an invoice record. @throws FlowError */
 export function assertInvoice(i: Invoice): void {
+  if (!isPlainRecord(i)) throw new FlowError('BAD_INVOICE');
   assertNonce(i.nonce);
   assertChainId(i.chainId);
   assertToken(i.token);
@@ -92,13 +117,24 @@ export function assertInvoice(i: Invoice): void {
   assertTime(i.issuedAt);
   assertTime(i.expiresAt);
   if (i.expiresAt < i.issuedAt) throw new FlowError('BAD_INVOICE');
+  if (!VALID_STATUSES.has(i.status)) throw new FlowError('BAD_INVOICE');
   if (typeof i.paid !== 'bigint' || i.paid < 0n) throw new FlowError('BAD_AMOUNT');
+  if (!isArrayValue(i.txs)) throw new FlowError('BAD_TX_HASH');
+  const seenTxs = new Set<string>();
+  for (const tx of i.txs) {
+    assertCanonicalHash(tx);
+    if (seenTxs.has(tx)) throw new FlowError('DUPLICATE_ID');
+    seenTxs.add(tx);
+  }
+  if (i.suggestedTx !== undefined) assertCanonicalHash(i.suggestedTx);
+  if (i.confirmedTx !== undefined) assertCanonicalHash(i.confirmedTx);
+  if (i.late !== undefined && typeof i.late !== 'boolean') throw new FlowError('BAD_INVOICE');
 }
 
 /** Validate a transfer. @throws FlowError */
 export function assertTransfer(t: Transfer): void {
-  normalizeTxHash(t.txHash);
-  if (t.txHash !== t.txHash.toLowerCase()) throw new FlowError('BAD_TX_HASH');
+  if (!isPlainRecord(t)) throw new FlowError('BAD_TX_HASH');
+  assertCanonicalHash(t.txHash);
   assertChainId(t.chainId);
   assertToken(t.token);
   if (typeof t.amount !== 'bigint' || t.amount <= 0n) throw new FlowError('BAD_AMOUNT');
@@ -133,8 +169,8 @@ function statusFor(inv: Invoice, paid: bigint, tol: Tolerance): InvoiceStatus {
  *
  * - suggest: open -> suggested
  * - payment: open|suggested|partial|expired|paid|overpaid -> partial|paid|overpaid (never from cancelled/swept)
- *   A repeat of an already-applied txHash is a no-op. Payment after expiry sets `late`.
- * - expire: open|suggested|partial -> expired, only when now > expiresAt
+ *   A repeat of an already-applied txHash is a no-op. Payment at or after expiry sets `late`.
+ * - expire: open|suggested|partial -> expired, when now >= expiresAt
  * - cancel: open|suggested -> cancelled (partial invoices hold money and cannot be cancelled)
  * - sweep: paid|overpaid -> swept
  *
@@ -142,8 +178,11 @@ function statusFor(inv: Invoice, paid: bigint, tol: Tolerance): InvoiceStatus {
  * @throws FlowError INVALID_TRANSITION for any other combination
  */
 export function transition(inv: Invoice, ev: InvoiceEvent, tol: Tolerance = NO_TOLERANCE): Invoice {
+  assertInvoice(inv);
+  assertTolerance(tol);
+  if (!isPlainRecord(ev)) throw new FlowError('INVALID_TRANSITION');
   const bad = (): never => {
-    throw new FlowError('INVALID_TRANSITION', `${inv.status}+${ev.type}`);
+    throw new FlowError('INVALID_TRANSITION', `${inv.status}+${String(ev.type)}`);
   };
   switch (ev.type) {
     case 'suggest': {
@@ -167,14 +206,14 @@ export function transition(inv: Invoice, ev: InvoiceEvent, tol: Tolerance = NO_T
       const { suggestedTx: _s, ...rest } = next;
       void _s;
       const out: Invoice = ev.confirmed === true ? { ...rest, confirmedTx: t.txHash } : rest;
-      return inv.status === 'expired' || inv.late === true || t.observedAt > inv.expiresAt
+      return inv.status === 'expired' || inv.late === true || t.observedAt >= inv.expiresAt
         ? { ...out, late: true }
         : out;
     }
     case 'expire': {
       assertTime(ev.now);
       if (inv.status !== 'open' && inv.status !== 'suggested' && inv.status !== 'partial') return bad();
-      if (ev.now <= inv.expiresAt) return bad();
+      if (ev.now < inv.expiresAt) return bad();
       return { ...inv, status: 'expired' };
     }
     case 'cancel': {
@@ -185,6 +224,8 @@ export function transition(inv: Invoice, ev: InvoiceEvent, tol: Tolerance = NO_T
       if (inv.status !== 'paid' && inv.status !== 'overpaid') return bad();
       return { ...inv, status: 'swept' };
     }
+    default:
+      return bad();
   }
 }
 
@@ -214,7 +255,7 @@ export interface ReconcileResult {
  * Heuristic matching of observed transfers to open invoices (PAYRE-1, PAYRE-5).
  *
  * A transfer is a candidate for an `open` invoice with the same chainId and token, observed within
- * [issuedAt, expiresAt], whose amount is exact or within tolerance. Exactly one candidate yields a `suggested`
+ * [issuedAt, expiresAt), whose amount is exact or within tolerance. Exactly one candidate yields a `suggested`
  * invoice (no money applied, never confirmed); several yield `ambiguous` and change nothing. Partial/over amounts are
  * never heuristically matched: they require a payer proof via {@link confirm}. Transfers are processed in
  * (observedAt, chainId, txHash) order so the result is independent of input order.
@@ -226,9 +267,24 @@ export function reconcile(
   transfers: readonly Transfer[],
   tol: Tolerance = NO_TOLERANCE,
 ): ReconcileResult {
+  if (!isArrayValue(invoices)) throw new FlowError('BAD_INVOICE');
+  if (!isArrayValue(transfers)) throw new FlowError('BAD_TX_HASH');
   assertTolerance(tol);
-  for (const i of invoices) assertInvoice(i);
-  for (const t of transfers) assertTransfer(t);
+  const nonces = new Set<string>();
+  for (const i of invoices) {
+    assertInvoice(i);
+    if (nonces.has(i.nonce)) throw new FlowError('DUPLICATE_ID');
+    nonces.add(i.nonce);
+  }
+  const observations = new Map<string, Transfer>();
+  for (const transfer of transfers) {
+    assertTransfer(transfer);
+    const key = `${transfer.chainId}:${transfer.txHash}`;
+    const previous = observations.get(key);
+    if (previous && (previous.amount !== transfer.amount || previous.token !== transfer.token))
+      throw new FlowError('DUPLICATE_ID');
+    observations.set(key, transfer);
+  }
   const sorted = [...transfers].sort(
     (a, b) =>
       a.observedAt - b.observedAt ||
@@ -249,7 +305,7 @@ export function reconcile(
     seen.add(key);
     const fits = (i: Invoice): AmountClass | null => {
       if (i.chainId !== t.chainId || i.token !== t.token) return null;
-      if (t.observedAt < i.issuedAt || t.observedAt > i.expiresAt) return null;
+      if (t.observedAt < i.issuedAt || t.observedAt >= i.expiresAt) return null;
       const c = classifyAmount(i.expected, t.amount, tol);
       return c === 'exact' || c === 'tolerated' ? c : null;
     };
@@ -331,6 +387,17 @@ export function confirm(
   transfers: readonly Transfer[],
   tol: Tolerance = NO_TOLERANCE,
 ): ConfirmResult {
+  if (!isArrayValue(invoices)) throw new FlowError('BAD_INVOICE');
+  if (!isArrayValue(transfers)) throw new FlowError('BAD_TX_HASH');
+  assertTolerance(tol);
+  const nonces = new Set<string>();
+  for (const i of invoices) {
+    assertInvoice(i);
+    if (nonces.has(i.nonce)) throw new FlowError('DUPLICATE_ID');
+    nonces.add(i.nonce);
+  }
+  for (const x of transfers) assertTransfer(x);
+
   let p: Proof;
   if (typeof proof === 'string') {
     try {
@@ -340,12 +407,33 @@ export function confirm(
       throw e;
     }
   } else {
-    p = proof;
+    if (!isPlainRecord(proof)) return { ok: false, error: 'BAD_PROOF' };
+    try {
+      const keys = Object.keys(proof);
+      if (keys.length !== 3 || !keys.every((k) => k === 'nonce' || k === 'chainId' || k === 'txHash')) {
+        return { ok: false, error: 'BAD_PROOF' };
+      }
+      const { nonce, chainId, txHash } = proof;
+      assertNonce(nonce);
+      assertChainId(chainId);
+      assertCanonicalHash(txHash);
+      p = { nonce, chainId, txHash };
+    } catch (e) {
+      if (e instanceof FlowError) return { ok: false, error: 'BAD_PROOF' };
+      throw e;
+    }
   }
   const inv = invoices.find((i) => i.nonce === p.nonce);
   if (inv === undefined) return { ok: false, error: 'UNKNOWN_INVOICE' };
   if (inv.confirmedTx !== undefined) return { ok: false, error: 'ALREADY_CONFIRMED' };
-  const t = transfers.find((x) => x.chainId === p.chainId && x.txHash === p.txHash);
+  let t: Transfer | undefined;
+  for (const observed of transfers) {
+    if (observed.chainId !== p.chainId || observed.txHash !== p.txHash) continue;
+    if (t && (observed.amount !== t.amount || observed.token !== t.token))
+      return { ok: false, error: 'MISMATCH' };
+    // The same transfer can be observed repeatedly. Match reconcile's earliest observation.
+    if (!t || observed.observedAt < t.observedAt) t = observed;
+  }
   if (t === undefined) return { ok: false, error: 'NOT_FOUND' };
   if (t.chainId !== inv.chainId || t.token !== inv.token) return { ok: false, error: 'MISMATCH' };
   if (invoices.some((i) => i.chainId === t.chainId && i.txs.includes(t.txHash)))

@@ -76,6 +76,8 @@ describe('Seller keys: spec 18 master backup and recovery', () => {
     vi.spyOn(exportModule, 'exportMasterBackup').mockImplementation((c, p, o) => actual(c, p, { ...o, N: TEST_N }));
     const pub = generateSession();
     await saveEncryptedVault(VAULT_PASS, { N: TEST_N });
+    const beforeExport = getSessionBackup();
+    expect(beforeExport).toMatchObject({ backedUp: false, verified: false, vaultStepUp: true });
     const user = await open();
     const panel = await screen.findByTestId('stealth-master-backup');
     await user.type(within(panel).getByLabelText('Passphrase of your encrypted vault'), VAULT_PASS);
@@ -84,8 +86,8 @@ describe('Seller keys: spec 18 master backup and recovery', () => {
     await user.click(within(panel).getByRole('button', { name: 'Download master backup' }));
     await waitFor(() => { expect(downloads.files.map((f) => f.filename)).toEqual(['ghostpay-stealth-master.json']); }, { timeout: 30_000 });
     expect((await decryptMasterBackup(await downloads.files[0]!.blob.text(), FILE_PASS)).header.metaAddress).toBe(pub.metaAddress);
-    // An export is not a keystore backup: the vault already made these keys backed up, and nothing else changed.
-    expect(getSessionBackup()).toMatchObject({ backedUp: true, verified: true });
+    // The portable master download leaves the session awaiting independent backup verification.
+    expect(getSessionBackup()).toEqual(beforeExport);
   });
 
   it('loading master keys over unsaved keys asks first, like unlocking a vault', async () => {

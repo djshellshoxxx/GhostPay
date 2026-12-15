@@ -67,10 +67,13 @@ export function verifyProposal(
   const orig = senderPrevOuts(original);
   const origOrder: string[] = [];
   const origSeq = new Map<string, number>();
+  const origSighash = new Map<string, number | undefined>();
   for (let i = 0; i < original.inputsLength; i++) {
     const op = inputOutpoint(original, i);
     origOrder.push(op);
-    origSeq.set(op, original.getInput(i).sequence ?? 0xffffffff);
+    const inp = original.getInput(i);
+    origSeq.set(op, inp.sequence ?? 0xffffffff);
+    origSighash.set(op, inp.sighashType);
   }
 
   // Inputs.
@@ -90,6 +93,10 @@ export function verifyProposal(
     if (inputHasPartialSigs(proposal, i)) fail('partial_sigs_present');
     if (origSeq.has(op)) {
       if (seq !== origSeq.get(op)) fail('sequence_changed');
+      const sht = inp.sighashType;
+      if (sht !== origSighash.get(op) || (sht !== undefined && sht !== 0 && sht !== 1)) {
+        fail('psbt_invalid', 'unexpected sighashType');
+      }
       if (isInputFinalized(proposal, i)) fail('sender_input_finalized');
       proposalSenderOrder.push(op);
       prevOuts.set(op, orig.get(op) as PrevOut);
@@ -125,6 +132,8 @@ export function verifyProposal(
   let feeIdx: number | undefined;
   if (
     params.additionalFeeOutputIndex !== undefined &&
+    Number.isInteger(params.additionalFeeOutputIndex) &&
+    params.additionalFeeOutputIndex >= 0 &&
     params.maxAdditionalFeeContributionSats !== undefined &&
     params.maxAdditionalFeeContributionSats >= 0n &&
     params.additionalFeeOutputIndex < original.outputsLength &&
@@ -189,6 +198,7 @@ export function verifyProposal(
  */
 export function checkFinalFeeRate(finalTx: btc.Transaction, params: PayjoinParams): void {
   if (params.minFeeRateSatPerVb === undefined) return;
+  if (!Number.isFinite(params.minFeeRateSatPerVb) || params.minFeeRateSatPerVb < 0) fail('uri_invalid', 'invalid minfeerate');
   if (!finalTx.isFinal) fail('psbt_not_finalized');
   const fee = psbtFee(finalTx);
   // fee / vsize >= minfeerate, compared in micro-units to avoid float drift.
