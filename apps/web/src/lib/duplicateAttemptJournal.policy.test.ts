@@ -461,8 +461,8 @@ describe('REV-I6: serialized capacity and late completion boundaries', () => {
 
   // Observe the real adapter's writes without replacing its transaction behavior.
   // memoryIndexedDb returns plain object stores, so native prototype spies cannot see them.
-  function observeJournalPuts(): () => number {
-    let puts = 0;
+  function observeJournalPuts(): unknown[][] {
+    const puts: unknown[][] = [];
     const open = indexedDB.open.bind(indexedDB);
     vi.spyOn(indexedDB, 'open').mockImplementation((...args) => {
       const request = open(...args);
@@ -479,7 +479,7 @@ describe('REV-I6: serialized capacity and late completion boundaries', () => {
               const store = objectStore(name);
               const put = store.put.bind(store);
               vi.spyOn(store, 'put').mockImplementation((...putArgs) => {
-                puts++;
+                puts.push(putArgs);
                 return put(...putArgs);
               });
               return store;
@@ -492,7 +492,7 @@ describe('REV-I6: serialized capacity and late completion boundaries', () => {
       });
       return request;
     });
-    return () => puts;
+    return puts;
   }
 
   beforeEach(() => {
@@ -1105,7 +1105,7 @@ describe('REV-I6: serialized capacity and late completion boundaries', () => {
     }
   });
 
-  it('cold retained-map recovery: retries legacy-only cleanup after a no-put commit and module restart', async () => {
+  it('cold retained-map recovery: retries legacy-only cleanup after a guard-only commit and module restart', async () => {
     const common = Array.from({ length: 127 }, (_, n) => completed(unknown(n), keyOf(1000 + n)));
     const returned = { ...completed(unknown(200), keyOf(9000)), txDigest: keyOf(9002) };
     const stale = { ...completed(unknown(201), keyOf(9001)), key: returned.key, txDigest: keyOf(9003) };
@@ -1119,11 +1119,11 @@ describe('REV-I6: serialized capacity and late completion boundaries', () => {
     const provider = new MockWallet({ account, chainId: 84532 });
     vi.stubGlobal('ethereum', provider);
     const allocateAttempt = vi.spyOn(crypto, 'randomUUID');
-    const putCount = observeJournalPuts();
+    const puts = observeJournalPuts();
     expect(readReturnedAttempts()).toEqual([]);
     await updateJournalSnapshot(() => ({ result: undefined, snapshot: savedRaw }));
     // Positive instrumentation control: the seed really writes through the adapter.
-    expect(putCount()).toBe(1);
+    expect(puts).toEqual([[savedRaw, 'snapshot']]);
     window.localStorage.setItem(ATTEMPT_JOURNAL_KEY, savedRaw);
     window.sessionStorage.setItem(ATTEMPT_JOURNAL_KEY, legacyRaw);
     const write = vi.spyOn(Storage.prototype, 'setItem');
@@ -1142,7 +1142,7 @@ describe('REV-I6: serialized capacity and late completion boundaries', () => {
       } finally {
         remove.mockRestore();
       }
-      expect(putCount()).toBe(1);
+      expect(puts).toEqual([[savedRaw, 'snapshot'], [legacyRaw, 'dismissed-payments']]);
       expect(write).not.toHaveBeenCalled();
       expect(await readCommitted()).toBe(savedRaw);
       expect(window.localStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBe(savedRaw);
@@ -1168,7 +1168,7 @@ describe('REV-I6: serialized capacity and late completion boundaries', () => {
       expect(reopened.readAttempts()).toEqual(expected);
       expect(window.sessionStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBeNull();
       expect(reopened.readReturnedAttempts()).toEqual([]);
-      expect(putCount()).toBe(1);
+      expect(puts).toEqual([[savedRaw, 'snapshot'], [legacyRaw, 'dismissed-payments']]);
       expect(write).not.toHaveBeenCalled();
       expect(allocateAttempt).not.toHaveBeenCalled();
       expect(provider.calls).toEqual([]);

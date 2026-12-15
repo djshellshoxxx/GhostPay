@@ -5,6 +5,11 @@ import {
   ATTEMPT_JOURNAL_KEY,
   attemptTxDigest,
   beginAttempt,
+  clearAttempt,
+  clearAttemptLocked,
+  exportAttemptJournal,
+  importAttemptJournal,
+  readAttempts,
   diagnoseAttemptJournal,
   finishAttempt,
   finishReturnedAttempt,
@@ -347,5 +352,151 @@ describe('attemptStatus boundary checks', () => {
 
     // linkReplacement refuses invalid hash format
     await expect(linkReplacement(rec.id, 'not-a-hash', badRpc)).rejects.toThrow();
+  });
+});
+
+describe('C07 payment recovery after acknowledgement', () => {
+  const input = { key: keyOf(5), account: ACCOUNT, kind: 'payment' as const, chainId: CHAIN, txDigest: DIGEST };
+  it.each(['unknown', 'submitted'])('keeps %s evidence across dismissal, mirror loss and restart', async (status) => {
+    const attempt = await withAttemptJournal((s) => beginAttempt(input, s));
+    if (status === 'submitted') await finishReturnedAttempt(attempt, hexOf(1));
+    const before = readAttempts();
+    await clearAttemptLocked(status === 'unknown' ? attempt.id : input.key, true);
+    expect(readAttempts()).toEqual([]);
+    localStorage.clear();
+    vi.resetModules();
+    const journal = await import('./duplicateAttemptJournal');
+    expect(await journal.withAttemptJournal(journal.readAttempts)).toEqual(before);
+    const dispatch = vi.fn();
+    await expect(journal.withAttemptJournal((s) => journal.beginAttempt(input, s), {}, dispatch)).rejects.toThrow(/previous/i);
+    expect(dispatch).not.toHaveBeenCalled();
+    await journal.withAttemptJournal((s) => journal.beginAttempt({ ...input, key: keyOf(6) }, s), {}, dispatch);
+    expect(dispatch).toHaveBeenCalledTimes(1);
+    await journal.migrateBrowserAttempts();
+    expect(journal.readAttempts()).toContainEqual(before[0]);
+    await journal.clearAttemptLocked(attempt.id, true);
+    if (status === 'unknown') await journal.finishReturnedAttempt(attempt, hexOf(1));
+    expect(await journal.withAttemptJournal(journal.readAttempts)).toContainEqual({ ...attempt, status: 'submitted', hash: hexOf(1) });
+    await expect(journal.withAttemptJournal((s) => journal.finishAttempt(attempt, hexOf(2), s))).rejects.toThrow();
+  });
+
+  it('fences version-one writers and records a late hash when all active slots are full', async () => {
+    const attempt = await withAttemptJournal((s) => beginAttempt(input, s));
+    await clearAttemptLocked(attempt.id, true);
+    const oldOpen = indexedDB.open('ghostpay-wallet-attempt-journal', 1);
+    await expect(new Promise((resolve, reject) => {
+      oldOpen.onsuccess = () => { oldOpen.result.close(); resolve(true); };
+      oldOpen.onerror = () => reject(oldOpen.error);
+    })).rejects.toMatchObject({ name: 'VersionError' });
+    const full = Array.from({ length: 128 }, (_, i) => sampleRecord(100 + i));
+    localStorage.setItem(ATTEMPT_JOURNAL_KEY, JSON.stringify(full));
+    await finishReturnedAttempt(attempt, hexOf(1));
+    expect(readReturnedAttempts()).toEqual([]);
+    expect(readAttempts()).toEqual(full);
+    const recovered = await withAttemptJournal(readAttempts);
+    expect(recovered).toHaveLength(129);
+    expect(recovered).toContainEqual({ ...attempt, status: 'submitted', hash: hexOf(1) });
+  });
+
+  it('refuses direct dismissal of a sole legacy payment outside a transaction', () => {
+    const row = sampleRecord(11);
+    localStorage.setItem(ATTEMPT_JOURNAL_KEY, JSON.stringify([row]));
+    expect(() => clearAttempt(row.id, true, localStorage)).toThrow();
+    expect(readAttempts()).toEqual([row]);
+  });
+
+  it('does not permit an in-lock clear to release the same payment', async () => {
+    const attempt = await withAttemptJournal((s) => beginAttempt(input, s));
+    await expect(withAttemptJournal((s) => clearAttempt(attempt.id, true, s))).rejects.toThrow();
+    expect(await withAttemptJournal(readAttempts)).toEqual([attempt]);
+    await expect(withAttemptJournal((s) => beginAttempt(input, s))).rejects.toThrow(/previous/i);
+  });
+
+  it.each(['during commit', 'on notification'])('keeps changed mirror evidence %s and refuses dispatch', async (when) => {
+    const evidence = when === 'during commit' ? JSON.stringify([sampleRecord(7)]) : '[';
+    const change = (): void => localStorage.setItem(ATTEMPT_JOURNAL_KEY, evidence);
+    const dispatch = vi.fn();
+    await expect(withAttemptJournal((s) => {
+      const attempt = beginAttempt(input, s);
+      if (when === 'during commit') change();
+      else window.addEventListener('ghostpay:wallet-attempts', change, { once: true });
+      return attempt;
+    }, {}, dispatch)).rejects.toThrow();
+    expect(localStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBe(evidence);
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  it.each([null, undefined])('distinguishes stored IDB %s from absence', async (invalid) => {
+    await updateJournalSnapshot(() => ({ result: undefined, snapshot: '[]' }));
+    await updateJournalSnapshot(() => ({ result: undefined, snapshot: invalid as unknown as string }));
+    expect(await diagnoseAttemptJournal()).toMatchObject({ snapshot: 'invalid', complete: false });
+    await expect(withAttemptJournal((s) => beginAttempt(input, s))).rejects.toThrow();
+  });
+
+  it('reports undefined from Web Storage as invalid', async () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockReturnValue(undefined as unknown as string);
+    expect(await diagnoseAttemptJournal()).toMatchObject({ mirror: 'invalid', legacy: 'invalid', complete: false });
+  });
+});
+
+describe('portable C07 payment evidence', () => {
+  const pass = 'violet comet maple lantern';
+  it('authenticates before merging into an unrelated profile and never rolls back a newer outcome', async () => {
+    const rows = [sampleRecord(1), sampleRecord(2, { nonce: 7, replacements: [hexOf(55)] })];
+    localStorage.setItem(ATTEMPT_JOURNAL_KEY, JSON.stringify(rows));
+    await clearAttemptLocked(rows[1]!.id, true);
+    const unknown = await withAttemptJournal((s) => beginAttempt({ account: ACCOUNT, chainId: CHAIN, key: keyOf(3), kind: 'payment' }, s));
+    const backup = await exportAttemptJournal(pass);
+    expect(backup).not.toContain(ACCOUNT);
+    expect(backup).not.toContain(unknown.key);
+    expect(backup).not.toContain(hexOf(55));
+    expect(await exportAttemptJournal(pass)).not.toBe(backup);
+    localStorage.clear();
+    vi.stubGlobal('indexedDB', memoryIndexedDb());
+    const existing = sampleRecord(4);
+    localStorage.setItem(ATTEMPT_JOURNAL_KEY, JSON.stringify([existing]));
+    await expect(importAttemptJournal(backup, 'other passphrase')).rejects.toThrow();
+    const tampered = backup.slice(0, -1) + (backup.endsWith('a') ? 'b' : 'a');
+    await expect(importAttemptJournal(tampered, pass)).rejects.toThrow();
+    expect(await readJournalSnapshot()).toBeUndefined();
+    expect(readAttempts()).toEqual([existing]);
+    await importAttemptJournal(backup, pass);
+    expect(await withAttemptJournal(readAttempts)).toEqual(expect.arrayContaining([...rows, unknown, existing]));
+    await finishReturnedAttempt(unknown, hexOf(99));
+    await importAttemptJournal(backup, pass);
+    const records = await withAttemptJournal(readAttempts);
+    expect(records).toHaveLength(4);
+    expect(records).toContainEqual({ ...unknown, status: 'submitted', hash: hexOf(99) });
+    expect(await diagnoseAttemptJournal()).toMatchObject({ dismissedPayments: 1, complete: true });
+    for (const { key } of records) {
+      await expect(withAttemptJournal((s) => beginAttempt({ account: ACCOUNT, chainId: CHAIN, key, kind: 'payment' }, s))).rejects.toThrow(/previous/i);
+    }
+    const conflicting = JSON.stringify([{ ...rows[0], hash: hexOf(100) }]);
+    vi.stubGlobal('indexedDB', memoryIndexedDb());
+    localStorage.setItem(ATTEMPT_JOURNAL_KEY, conflicting);
+    await expect(importAttemptJournal(backup, pass)).rejects.toThrow();
+    expect(localStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBe(conflicting);
+    expect(await readJournalSnapshot()).toBeUndefined();
+  }, 120_000);
+
+  it('recovers a valid legacy snapshot even without space for all hypothetical hashes', async () => {
+    const rows = Array.from({ length: 128 }, (_, i) => i < 85
+      ? sampleRecord(i, { nonce: i, replacements: Array.from({ length: 8 }, (__, j) => hexOf(1000 + j)) })
+      : { ...sampleRecord(i), status: 'unknown', hash: undefined });
+    const raw = JSON.stringify(rows);
+    expect(raw.length).toBeLessThanOrEqual(100_000);
+    expect(raw.length + 43 * 78).toBeGreaterThan(100_000);
+    localStorage.setItem(ATTEMPT_JOURNAL_KEY, raw);
+    const backup = await exportAttemptJournal(pass);
+    vi.stubGlobal('indexedDB', memoryIndexedDb());
+    localStorage.clear();
+    await importAttemptJournal(backup, pass);
+    expect(JSON.stringify(readAttempts())).toBe(raw);
+  }, 120_000);
+
+  it('refuses weak export phrases and malformed or oversized files before touching storage', async () => {
+    await expect(exportAttemptJournal('short')).rejects.toThrow();
+    for (const text of ['[]', '', '0'.repeat(500_000)]) await expect(importAttemptJournal(text, pass)).rejects.toThrow();
+    expect(await readJournalSnapshot()).toBeUndefined();
   });
 });

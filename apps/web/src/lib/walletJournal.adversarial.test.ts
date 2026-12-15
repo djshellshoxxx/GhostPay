@@ -773,6 +773,7 @@ function faultyIdb(inner: IDBFactory, fault: IdbFault | 'none', active: () => bo
       get: (target, prop) => prop !== 'objectStore' ? bound(target, prop) : (name: string) => {
         const store = target.objectStore(name);
         return {
+          getAllKeys: store.getAllKeys.bind(store),
           get: (key: IDBValidKey) => {
             const real = store.get(key);
             if (fault !== 'get-error' || !active()) return real;

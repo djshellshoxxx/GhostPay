@@ -1,7 +1,7 @@
 # C07 follow-up on PR #908 (in progress, supersedes earlier readiness)
 
 Worker Codex, branch `feat/c07-durable-payment-attempts`, PR head `eae5cbe2b692a185013ee1c63be5e0ae4cdc959c`, main `2dc73377bb61f8286cd8b8de7eed9911cf85dfb4`.
-Own only the #908 journal, storage, confirmed attempt status fixes and C07 tests below, including journal-only encrypted portability and this claim. Keep caller, QA #986, finality and vault #941 ownership unchanged.
+Own only the #908 journal, storage, confirmed attempt status fixes and C07 tests below, including journal-only encrypted portability in `apps/web/src/lib/attemptJournalPortable.ts` and this claim. Keep caller, QA #986, finality and vault #941 ownership unchanged.
 Acceptance requires surviving interruption, restart and acknowledgement with duplicate refusal, preserving unrelated admission and late hashes, truthful diagnostics, replacement checks, encrypted recovery without previous site data, focused suites and exact-head CI. Integration coordinator retains merge authority.
 
 # [MERGE_READY] C07 — Durable payment attempts and duplicate prevention — 2026-12-08

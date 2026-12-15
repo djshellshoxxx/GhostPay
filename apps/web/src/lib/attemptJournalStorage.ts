@@ -2,38 +2,72 @@
 const DATABASE = 'ghostpay-wallet-attempt-journal';
 const STORE = 'journal';
 const SNAPSHOT = 'snapshot';
+const DISMISSED = 'dismissed-payments';
 const OPEN_TIMEOUT_MS = 10_000;
 
-function openJournal(): Promise<IDBDatabase> {
+function openJournal(requireGuards = false): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DATABASE, 1);
+    // Keep v1 while the snapshot alone suffices. Before the first dismissal/import, upgrade in
+    // place so older clients opening version 1 cannot pay without seeing the second row.
+    const request = requireGuards ? indexedDB.open(DATABASE, 2) : indexedDB.open(DATABASE);
     let failed = false;
     const refuse = (): void => {
       failed = true;
+      clearTimeout(timer);
       reject(new Error('wallet attempt database unavailable'));
     };
-    request.onupgradeneeded = () => { request.result.createObjectStore(STORE); };
+    request.onupgradeneeded = (event) => {
+      if (failed) request.transaction?.abort();
+      else if (event?.oldVersion === 0 || (event === undefined && !request.result.objectStoreNames.contains(STORE))) {
+        request.result.createObjectStore(STORE);
+      } else if (!request.result.objectStoreNames.contains(STORE)) request.transaction?.abort();
+    };
     request.onblocked = refuse;
     request.onerror = refuse;
     // An open that never answers must not hold the cross-tab journal lock forever (QA-6).
     const timer = setTimeout(refuse, OPEN_TIMEOUT_MS);
     request.onsuccess = () => {
       clearTimeout(timer);
+      if (request.result.version > 2) refuse();
       if (failed) request.result.close();
       else resolve(request.result);
     };
   });
 }
 
+export async function enablePaymentGuards(): Promise<void> {
+  (await openJournal(true)).close();
+}
+
+interface JournalCopies { readonly snapshot: unknown; readonly dismissed: unknown }
+
+/** Both rows belong to one transaction. get() alone cannot distinguish a stored undefined from a missing key. */
+function readCopies(tx: IDBTransaction, receive: (copies: JournalCopies) => void): void {
+  const store = tx.objectStore(STORE);
+  const keys = store.getAllKeys(undefined, 3);
+  const snapshot = store.get(SNAPSHOT);
+  const dismissed = store.get(DISMISSED);
+  dismissed.onsuccess = () => {
+    if (keys.result.some((key) => key !== SNAPSHOT && key !== DISMISSED)) {
+      tx.abort();
+      return;
+    }
+    // Null is invalid persisted data. Only a genuinely missing key maps to undefined.
+    receive({
+      snapshot: keys.result.includes(SNAPSHOT) ? snapshot.result ?? null : undefined,
+      dismissed: keys.result.includes(DISMISSED) ? dismissed.result ?? null : undefined,
+    });
+  };
+}
+
 export async function updateJournalSnapshot<T>(
-  update: (saved: unknown) => { readonly result: T; readonly snapshot: string },
+  update: (saved: unknown, dismissed: unknown) => { readonly result: T; readonly snapshot: string; readonly dismissed?: string },
 ): Promise<{ readonly result: T; readonly snapshot: string }> {
   const db = await openJournal();
   try {
     return await new Promise((resolve, reject) => {
       const tx = db.transaction(STORE, 'readwrite', { durability: 'strict' });
       const store = tx.objectStore(STORE);
-      const read = store.get(SNAPSHOT);
       let updated: ReturnType<typeof update> | undefined;
       let failure: Error | undefined;
       tx.onabort = () => { reject(failure ?? new Error('wallet attempt snapshot unavailable')); };
@@ -41,15 +75,17 @@ export async function updateJournalSnapshot<T>(
         if (updated === undefined) reject(new Error('wallet attempt snapshot unavailable'));
         else resolve(updated);
       };
-      read.onsuccess = () => {
+      readCopies(tx, ({ snapshot, dismissed }) => {
         try {
-          updated = update(read.result);
-          if (updated.snapshot !== read.result) store.put(updated.snapshot, SNAPSHOT);
+          updated = update(snapshot, dismissed);
+          if (updated.dismissed !== undefined && db.version < 2) throw new Error('wallet attempt guards require version 2');
+          if (updated.snapshot !== snapshot) store.put(updated.snapshot, SNAPSHOT);
+          if (updated.dismissed !== undefined && updated.dismissed !== dismissed) store.put(updated.dismissed, DISMISSED);
         } catch (error) {
           failure = error instanceof Error ? error : new Error('wallet attempt snapshot unavailable');
           tx.abort();
         }
-      };
+      });
     });
   } finally {
     db.close();
@@ -93,20 +129,26 @@ function openExistingJournal(): Promise<IDBDatabase | undefined> {
 }
 
 /** Read-only view of the committed snapshot for diagnostics: never creates the database, writes, or modifies state. */
-export async function readJournalSnapshot(): Promise<unknown> {
+export async function readJournalCopies(): Promise<JournalCopies> {
   const db = await openExistingJournal();
-  if (db === undefined) return undefined;
-  if (!db.objectStoreNames.contains(STORE)) { db.close(); return undefined; }
+  if (db === undefined) return { snapshot: undefined, dismissed: undefined };
   try {
+    if (db.version > 2 || !db.objectStoreNames.contains(STORE)) throw new Error('wallet attempt database unavailable');
     return await new Promise((resolve, reject) => {
       const tx = db.transaction(STORE, 'readonly');
-      const read = tx.objectStore(STORE).get(SNAPSHOT);
-      let value: unknown;
-      read.onsuccess = () => { value = read.result; };
-      tx.oncomplete = () => { resolve(value); };
+      let value: JournalCopies | undefined;
+      readCopies(tx, (copies) => { value = copies; });
+      tx.oncomplete = () => {
+        if (value === undefined) reject(new Error('wallet attempt snapshot unavailable'));
+        else resolve(value);
+      };
       tx.onabort = tx.onerror = () => { reject(new Error('wallet attempt snapshot unavailable')); };
     });
   } finally {
     db.close();
   }
+}
+
+export async function readJournalSnapshot(): Promise<unknown> {
+  return (await readJournalCopies()).snapshot;
 }
