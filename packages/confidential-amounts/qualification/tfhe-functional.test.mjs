@@ -416,3 +416,97 @@ process.exit(res.exitCode);
   assert.equal(rec.status, 'interrupted');
   assert.ok(rec.node.completedRounds >= 1 && rec.node.completedRounds < 4, `unexpected rounds=${rec.node.completedRounds}`);
 });
+
+test('functional: maxRssMB guard completes within budget and stops cleanly with incomplete/exit 2 when exceeded', async (t) => {
+  const dirOk = mkdtempSync(join(tmpdir(), 'p13-func-rss-ok-'));
+  const dirMem = mkdtempSync(join(tmpdir(), 'p13-func-rss-mem-'));
+  t.after(() => {
+    rmSync(dirOk, { recursive: true, force: true });
+    rmSync(dirMem, { recursive: true, force: true });
+  });
+
+  const okRes = await runTfheQualification(
+    parseRunnerArgs([
+      dirOk,
+      '--runs',
+      '2',
+      '--crs-bits',
+      '64',
+      '--seed',
+      '0123456789abcdef0123456789abcdef',
+      '--max-rss-mb',
+      '65536',
+      '--allow-dirty',
+    ]),
+    { repoRoot: REPO_ROOT, engineFactory: makeFakeEngine(), registerSignalHandlers: false },
+  );
+  assert.equal(okRes.exitCode, 0);
+  assert.equal(okRes.receipt.status, 'passed');
+  assert.equal(okRes.receipt.node.completedRounds, 2);
+  assert.ok(okRes.receipt.node.rssPeakMB > 0);
+  assert.equal(verifyReceiptFile(join(dirOk, 'tfhe-local.json'), { repoRoot: REPO_ROOT, allowDirty: true }).ok, true);
+
+  const memOpts = {
+    ...parseRunnerArgs([
+      dirMem,
+      '--runs',
+      '4',
+      '--crs-bits',
+      '64',
+      '--seed',
+      '0123456789abcdef0123456789abcdef',
+      '--max-rss-mb',
+      '256',
+      '--allow-dirty',
+    ]),
+    maxRssMB: 1,
+  };
+  const memRes = await runTfheQualification(memOpts, {
+    repoRoot: REPO_ROOT,
+    engineFactory: makeFakeEngine(),
+    registerSignalHandlers: false,
+  });
+  assert.equal(memRes.exitCode, 2);
+  assert.equal(memRes.receipt.status, 'incomplete');
+  assert.ok(memRes.receipt.limits.some((line) => /memory guard/i.test(line)));
+});
+
+test('functional Wave B: clears stale tfhe-local.json before start and fails fast on dirty tree before engine startup', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'p13-func-stale-clear-'));
+  const dirDirty = mkdtempSync(join(tmpdir(), 'p13-func-dirty-'));
+  t.after(() => {
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(dirDirty, { recursive: true, force: true });
+  });
+
+  writeFileSync(join(dir, 'tfhe-local.json'), '{"status":"passed","stale":true}\n');
+  await assert.rejects(
+    () =>
+      runTfheQualification(parseRunnerArgs([dir, '--runs', '1', '--allow-dirty']), {
+        repoRoot: REPO_ROOT,
+        engineFactory: async () => {
+          throw new Error('injected startup failure');
+        },
+        registerSignalHandlers: false,
+      }),
+    /injected startup failure/,
+  );
+  assert.equal(existsSync(join(dir, 'tfhe-local.json')), false, 'stale prior passing tfhe-local.json must be removed at startup');
+
+  let engineStarted = false;
+  const prov = captureProvenance({ repoRoot: REPO_ROOT, verifyWasm: true });
+  await assert.rejects(
+    () =>
+      runTfheQualification(parseRunnerArgs([dirDirty, '--runs', '1', '--require-clean']), {
+        repoRoot: REPO_ROOT,
+        captureProvenanceFn: () => ({ ...prov, gitDirty: true }),
+        engineFactory: async () => {
+          engineStarted = true;
+          return makeFakeEngine()();
+        },
+        registerSignalHandlers: false,
+      }),
+    (e) => e instanceof QualificationError && e.code === 'DIRTY_WORKING_TREE',
+  );
+  assert.equal(engineStarted, false, 'dirty tree without --allow-dirty must fail before starting TFHE engine');
+});

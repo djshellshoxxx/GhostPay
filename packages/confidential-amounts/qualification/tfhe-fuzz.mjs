@@ -4,7 +4,7 @@
 // and 100 real pinned-TFHE cryptographic negative cases.
 import { randomUUID } from 'node:crypto';
 import * as nodeFs from 'node:fs';
-import { join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   acquireRunLock,
@@ -19,8 +19,10 @@ import {
 import { validateBrowserEvaluateOutput } from './tfhe-browser.mjs';
 import { assertSanitizedReceipt, sanitizeDiagnostic } from './tfhe-diagnostics.mjs';
 import {
+  classifyU64Value,
   createDeterministicRng,
   deriveMetadata,
+  deriveTestId,
   deriveU64,
   generateSeed,
   normalizeSeed,
@@ -31,6 +33,7 @@ import {
   captureProvenance,
   deserializeStrictProvenList,
   loadVerifiedPinnedWasm,
+  sha256Hex,
 } from './tfhe-provenance.mjs';
 import { assertTfheReceiptV2 } from './tfhe-result.mjs';
 import { parseRunnerArgs } from './tfhe-runner.mjs';
@@ -94,9 +97,9 @@ function makeValidReceiptTemplate({ repoRoot, provenance }) {
     rounds: [
       {
         roundIndex: 0,
-        testId: 'fuzz-round-00000000',
+        testId: deriveTestId('node-round', '0123456789abcdef0123456789abcdef', 0),
         status: 'passed',
-        valueBitsClass: 'boundary-1',
+        valueBitsClass: classifyU64Value(deriveU64('0123456789abcdef0123456789abcdef', 0)),
         encryptProveMs: 100,
         verifyExpandDecryptMs: 200,
         provenListBytes: 18794,
@@ -105,9 +108,9 @@ function makeValidReceiptTemplate({ repoRoot, provenance }) {
       },
       {
         roundIndex: 1,
-        testId: 'fuzz-round-00000001',
+        testId: deriveTestId('node-round', '0123456789abcdef0123456789abcdef', 1),
         status: 'passed',
-        valueBitsClass: 'boundary-u64max',
+        valueBitsClass: classifyU64Value(deriveU64('0123456789abcdef0123456789abcdef', 1)),
         encryptProveMs: 105,
         verifyExpandDecryptMs: 210,
         provenListBytes: 18794,
@@ -214,7 +217,8 @@ export function runLightweightFuzz({ seed, count = 100_000, repoRoot = DEFAULT_R
       let threw = false;
       try {
         normalizeSeed(bad);
-      } catch {
+      } catch (err) {
+        if (err instanceof ReferenceError || err instanceof SyntaxError) throw err;
         threw = true;
       }
       if (!threw) {
@@ -224,7 +228,8 @@ export function runLightweightFuzz({ seed, count = 100_000, repoRoot = DEFAULT_R
       let metaThrew = false;
       try {
         deriveMetadata(normSeed, 'x', rng.pick([-1, 1.5, NaN, (1n << 256n)]));
-      } catch {
+      } catch (err) {
+        if (err instanceof ReferenceError || err instanceof SyntaxError) throw err;
         metaThrew = true;
       }
       if (!metaThrew) {
@@ -234,7 +239,8 @@ export function runLightweightFuzz({ seed, count = 100_000, repoRoot = DEFAULT_R
       let u64Threw = false;
       try {
         deriveU64(normSeed, -1 - rng.nextInt(100));
-      } catch {
+      } catch (err) {
+        if (err instanceof ReferenceError || err instanceof SyntaxError) throw err;
         u64Threw = true;
       }
       if (!u64Threw) {
@@ -260,6 +266,7 @@ export function runLightweightFuzz({ seed, count = 100_000, repoRoot = DEFAULT_R
       try {
         resolveSafeChild('/tmp', name);
       } catch (err) {
+        if (err instanceof ReferenceError || err instanceof SyntaxError) throw err;
         threw = err instanceof QualificationError && err.code === 'INVALID_PATH';
       }
       if (!threw) {
@@ -301,7 +308,8 @@ export function runLightweightFuzz({ seed, count = 100_000, repoRoot = DEFAULT_R
       let threw = false;
       try {
         validateBrowserEvaluateOutput(rng.pick(badPayloads));
-      } catch {
+      } catch (err) {
+        if (err instanceof ReferenceError || err instanceof SyntaxError) throw err;
         threw = true;
       }
       if (!threw) {
@@ -317,7 +325,8 @@ export function runLightweightFuzz({ seed, count = 100_000, repoRoot = DEFAULT_R
       let threw = false;
       try {
         assertPlainData(rng.pick(badObjs));
-      } catch {
+      } catch (err) {
+        if (err instanceof ReferenceError || err instanceof SyntaxError) throw err;
         threw = true;
       }
       if (!threw) {
@@ -430,12 +439,12 @@ export function runReceiptCorruptionFuzz({ seed, count = 1_000, repoRoot = DEFAU
           Object.defineProperty(c, 'status', { enumerable: true, get: () => 'passed' });
           assertTfheReceiptV2(c, { expectedProvenance: provenance, requiredBrowsers: ['chromium'], allowDirty: true });
         } else {
-          const pol = JSON.parse('{"__proto__":{"isAdmin":true}}');
-          Object.assign(c, pol);
+          Object.defineProperty(c, '__proto__', { value: { isAdmin: true }, enumerable: true, configurable: true, writable: true });
           assertTfheReceiptV2(c, { expectedProvenance: provenance, requiredBrowsers: ['chromium'], allowDirty: true });
         }
       }
-    } catch {
+    } catch (err) {
+      if (err instanceof ReferenceError) throw err;
       rejected = true;
     }
 
@@ -481,10 +490,39 @@ export async function runRealCryptoNegativeFuzz({
   if (startIndex >= endIndex) {
     return {
       executed,
+      crsSha256: existingState?.crsSha256 ?? null,
       positiveControlCount: existingState?.positiveControlCount ?? 4,
       categories,
       failures,
     };
+  }
+
+  const crsFilename = `crs-${crsBits}.bin`;
+  const crsPath = resolveSafeChild(absDir, crsFilename);
+  if (
+    existingState?.crsSha256 != null &&
+    (typeof existingState.crsSha256 !== 'string' || !/^[0-9a-f]{64}$/.test(existingState.crsSha256))
+  ) {
+    throw new QualificationError('CRS_HASH_MISMATCH', 'fuzz checkpoint existingState.crsSha256 must be 64-hex');
+  }
+  let initialCrsStat = null;
+  try {
+    initialCrsStat = nodeFs.lstatSync(crsPath);
+  } catch (err) {
+    if (err?.code !== 'ENOENT') {
+      throw new QualificationError('CRS_HASH_MISMATCH', `cannot stat ${crsFilename}`);
+    }
+  }
+  if (initialCrsStat && (initialCrsStat.isSymbolicLink() || !initialCrsStat.isFile())) {
+    throw new QualificationError('CRS_HASH_MISMATCH', `cached ${crsFilename} must be a regular non-symlink file`);
+  }
+  if (startIndex > 0) {
+    if (typeof existingState?.crsSha256 !== 'string' || !/^[0-9a-f]{64}$/.test(existingState.crsSha256)) {
+      throw new QualificationError('CRS_HASH_MISMATCH', 'resumed crypto fuzz checkpoint missing valid crsSha256');
+    }
+    if (!initialCrsStat) {
+      throw new QualificationError('CRS_HASH_MISMATCH', `expected cached ${crsFilename} missing on resumed crypto fuzz`);
+    }
   }
 
   const { tfheDir, wasmBytes } = loadVerifiedPinnedWasm({ repoRoot });
@@ -499,14 +537,34 @@ export async function runRealCryptoNegativeFuzz({
   const pk = tfhe.TfheCompactPublicKey.new(ck);
   tfhe.set_server_key(tfhe.TfheServerKey.new(ck));
 
-  const crsFilename = `crs-${crsBits}.bin`;
-  const crsPath = resolveSafeChild(absDir, crsFilename);
   let crs;
-  if (nodeFs.existsSync(crsPath)) {
-    crs = tfhe.CompactPkeCrs.safe_deserialize(nodeFs.readFileSync(crsPath), LIMIT * 4n);
+  let crsSha256;
+  let crsSt = null;
+  try {
+    crsSt = nodeFs.lstatSync(crsPath);
+  } catch (err) {
+    if (err?.code !== 'ENOENT') {
+      throw new QualificationError('CRS_HASH_MISMATCH', `cannot stat cached ${crsFilename}`);
+    }
+  }
+  if (crsSt) {
+    if (crsSt.isSymbolicLink() || !crsSt.isFile()) {
+      throw new QualificationError('CRS_HASH_MISMATCH', `cached ${crsFilename} must be a regular non-symlink file`);
+    }
+    const crsBytes = nodeFs.readFileSync(crsPath);
+    crsSha256 = sha256Hex(crsBytes);
+    if (existingState?.crsSha256 && crsSha256 !== existingState.crsSha256) {
+      throw new QualificationError('CRS_HASH_MISMATCH', `cached ${crsFilename} SHA-256 differs from fuzz checkpoint`);
+    }
+    crs = tfhe.CompactPkeCrs.safe_deserialize(crsBytes, LIMIT * 4n);
   } else {
+    if (startIndex > 0) {
+      throw new QualificationError('CRS_HASH_MISMATCH', `expected cached ${crsFilename} missing on resumed crypto fuzz`);
+    }
     crs = tfhe.CompactPkeCrs.from_config(config, crsBits);
-    writeBytesAtomic(absDir, crsFilename, crs.safe_serialize(LIMIT * 4n));
+    const crsBytes = crs.safe_serialize(LIMIT * 4n);
+    crsSha256 = sha256Hex(crsBytes);
+    writeBytesAtomic(absDir, crsFilename, crsBytes);
   }
 
   const baseMeta = deriveMetadata(normSeed, 'crypto-fuzz-base', 11155111);
@@ -693,6 +751,7 @@ export async function runRealCryptoNegativeFuzz({
     }
     onCase?.({
       executed,
+      crsSha256,
       positiveControlCount: validProofs.length,
       categories: { ...categories },
       failures: [...failures],
@@ -701,6 +760,7 @@ export async function runRealCryptoNegativeFuzz({
 
   return {
     executed,
+    crsSha256,
     positiveControlCount: validProofs.length,
     categories,
     failures,
@@ -718,6 +778,7 @@ export async function executeFuzzCampaign({
   jsonOut = undefined,
   mdOut = undefined,
   repoRoot = DEFAULT_REPO_ROOT,
+  allowDirty = false,
   cryptoExecutor = runRealCryptoNegativeFuzz,
 }) {
   if (
@@ -737,6 +798,9 @@ export async function executeFuzzCampaign({
   const lock = acquireRunLock(absOut, { runId: `fuzz-${randomUUID()}`, recoverStale: true });
   try {
     const provenance = captureProvenance({ repoRoot, verifyWasm: true });
+    if (!allowDirty && provenance.gitDirty) {
+      throw new QualificationError('DIRTY_WORKING_TREE', 'working tree is dirty; pass --allow-dirty for local runs or commit changes');
+    }
     const ckptFile = resolveSafeChild(absOut, 'fuzz-checkpoint.json');
     const t0 = performance.now();
 
@@ -757,34 +821,52 @@ export async function executeFuzzCampaign({
       if (ckpt.seed !== requestedSeed) {
         throw new QualificationError('SEED_MISMATCH', `fuzz checkpoint seed ${ckpt.seed} differs from requested seed ${requestedSeed}`);
       }
-      if (ckpt.gitCommit && ckpt.gitCommit !== provenance.gitCommit) {
-        throw new QualificationError('COMMIT_MISMATCH', `fuzz checkpoint commit ${ckpt.gitCommit} differs from current ${provenance.gitCommit}`);
+      if (ckpt.gitCommit !== provenance.gitCommit) {
+        throw new QualificationError('COMMIT_MISMATCH', `fuzz checkpoint commit ${String(ckpt.gitCommit)} differs from current ${provenance.gitCommit}`);
       }
-      if (ckpt.wasmSha256 && ckpt.wasmSha256 !== provenance.wasm.sha256) {
+      if (ckpt.wasmSha256 !== provenance.wasm.sha256) {
         throw new QualificationError('WASM_HASH_MISMATCH', 'fuzz checkpoint WASM digest differs from pinned WASM');
       }
-      if (ckpt.targetCryptoCount !== undefined && ckpt.targetCryptoCount !== cryptoN) {
+      if (ckpt.lockfileSha256 !== provenance.lockfileSha256) {
+        throw new QualificationError('LOCKFILE_MISMATCH', 'fuzz checkpoint lockfile SHA-256 differs from current');
+      }
+      if (ckpt.targetCryptoCount !== cryptoN) {
         throw new QualificationError(
           'RESUME_PARAM_MISMATCH',
           `fuzz checkpoint targetCryptoCount=${ckpt.targetCryptoCount} differs from requested ${cryptoN}`,
         );
       }
-      if (ckpt.lightweight?.executed !== undefined && ckpt.lightweight.executed !== lightN) {
+      if (ckpt.lightweight?.executed !== lightN) {
         throw new QualificationError(
           'RESUME_PARAM_MISMATCH',
-          `fuzz checkpoint lightweight=${ckpt.lightweight.executed} differs from requested ${lightN}`,
+          `fuzz checkpoint lightweight=${ckpt.lightweight?.executed} differs from requested ${lightN}`,
         );
       }
-      if (ckpt.receiptCorruption?.executed !== undefined && ckpt.receiptCorruption.executed !== receiptN) {
+      if (ckpt.receiptCorruption?.executed !== receiptN) {
         throw new QualificationError(
           'RESUME_PARAM_MISMATCH',
-          `fuzz checkpoint receiptCorruption=${ckpt.receiptCorruption.executed} differs from requested ${receiptN}`,
+          `fuzz checkpoint receiptCorruption=${ckpt.receiptCorruption?.executed} differs from requested ${receiptN}`,
         );
+      }
+      if (
+        !ckpt.realCryptoNegatives ||
+        !Number.isSafeInteger(ckpt.realCryptoNegatives.executed) ||
+        ckpt.realCryptoNegatives.executed < 0 ||
+        ckpt.realCryptoNegatives.executed > cryptoN
+      ) {
+        throw new QualificationError('CHECKPOINT_CORRUPT', 'fuzz checkpoint realCryptoNegatives.executed invalid');
+      }
+      if (
+        cryptoExecutor === runRealCryptoNegativeFuzz &&
+        ckpt.realCryptoNegatives.executed > 0 &&
+        (typeof ckpt.realCryptoNegatives.crsSha256 !== 'string' || !/^[0-9a-f]{64}$/.test(ckpt.realCryptoNegatives.crsSha256))
+      ) {
+        throw new QualificationError('CRS_HASH_MISMATCH', 'fuzz checkpoint missing valid realCryptoNegatives.crsSha256 for resume');
       }
       normSeed = ckpt.seed;
       lightweight = ckpt.lightweight;
       receiptCorruption = ckpt.receiptCorruption;
-      existingCrypto = ckpt.realCryptoNegatives ?? null;
+      existingCrypto = ckpt.realCryptoNegatives;
     } else {
       normSeed = normalizeSeed(seed ?? generateSeed());
       lightweight = runLightweightFuzz({ seed: normSeed, count: lightN, repoRoot });
@@ -793,6 +875,7 @@ export async function executeFuzzCampaign({
         seed: normSeed,
         gitCommit: provenance.gitCommit,
         wasmSha256: provenance.wasm.sha256,
+        lockfileSha256: provenance.lockfileSha256,
         targetCryptoCount: cryptoN,
         lightweight,
       });
@@ -802,11 +885,13 @@ export async function executeFuzzCampaign({
         seed: normSeed,
         gitCommit: provenance.gitCommit,
         wasmSha256: provenance.wasm.sha256,
+        lockfileSha256: provenance.lockfileSha256,
         targetCryptoCount: cryptoN,
         lightweight,
         receiptCorruption,
         realCryptoNegatives: {
           executed: 0,
+          crsSha256: null,
           positiveControlCount: 4,
           categories: {},
           failures: [],
@@ -821,6 +906,7 @@ export async function executeFuzzCampaign({
         seed: normSeed,
         gitCommit: provenance.gitCommit,
         wasmSha256: provenance.wasm.sha256,
+        lockfileSha256: provenance.lockfileSha256,
         targetCryptoCount: cryptoN,
         lightweight,
         receiptCorruption,
@@ -879,11 +965,11 @@ export async function executeFuzzCampaign({
     writeTextAtomic(absOut, 'tfhe-fuzz.md', formatFuzzMarkdown(report));
     if (jsonOut) {
       const p = resolve(jsonOut);
-      writeJsonAtomic(resolve(p, '..'), p.split('/').pop(), report);
+      writeJsonAtomic(dirname(p), basename(p), report);
     }
     if (mdOut) {
       const p = resolve(mdOut);
-      writeTextAtomic(resolve(p, '..'), p.split('/').pop(), formatFuzzMarkdown(report));
+      writeTextAtomic(dirname(p), basename(p), formatFuzzMarkdown(report));
     }
     return {
       status: report.status,
@@ -901,8 +987,9 @@ export async function executeFuzzCampaign({
 }
 
 export function formatFuzzMarkdown(report) {
+  const dateLabel = (report.recordedAt ?? '').slice(0, 10) || 'unknown';
   const lines = [
-    '# P13 TFHE Qualification Fuzz Report (2026-12-08)',
+    `# P13 TFHE Qualification Fuzz Report (${dateLabel})`,
     '',
     `- **Schema:** \`${report.schema}\``,
     `- **Seed:** \`${report.seed}\``,
@@ -935,10 +1022,9 @@ export function formatFuzzMarkdown(report) {
   return lines.join('\n');
 }
 
-const isMain = process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url));
-if (isMain) {
+export function parseFuzzArgs(args = []) {
   const parseStrictInt = (flag, raw, min, max) => {
-    if (typeof raw !== 'string' || !/^-?\d+$/.test(raw.trim())) {
+    if (typeof raw !== 'string' || raw.startsWith('--') || !/^-?\d+$/.test(raw.trim())) {
       throw new QualificationError('INVALID_ARGS', `${flag} requires an integer in [${min}, ${max}]`);
     }
     const n = Number(raw.trim());
@@ -947,34 +1033,84 @@ if (isMain) {
     }
     return n;
   };
-  try {
-    const args = process.argv.slice(2);
-    const opt = (flag, d) => {
-      const idx = args.indexOf(flag);
-      return idx >= 0 ? args[idx + 1] : d;
-    };
-    const outDir = args[0] && !args[0].startsWith('-') ? args[0] : '/tmp/p13-tfhe-fuzz';
-    const resume = args.includes('--resume');
-    const seedArg = opt('--seed', undefined);
-    const lightN = parseStrictInt('--lightweight', opt('--lightweight', '100000'), 1, 10_000_000);
-    const receiptN = parseStrictInt('--receipts', opt('--receipts', '1000'), 1, 1_000_000);
-    const cryptoN = parseStrictInt('--crypto', opt('--crypto', '100'), 1, 10_000);
-    const maxRaw = opt('--max-crypto-per-run', null);
-    const maxCryptoPerRun = maxRaw !== null ? parseStrictInt('--max-crypto-per-run', maxRaw, 1, 10_000) : null;
-    const jsonOut = opt('--json-out', undefined);
-    const mdOut = opt('--md-out', undefined);
+  const requireValue = (flag, raw) => {
+    if (typeof raw !== 'string' || raw.trim() === '' || raw.startsWith('-')) {
+      throw new QualificationError('INVALID_ARGS', `${flag} requires a value`);
+    }
+    return raw;
+  };
 
+  let outDir = '/tmp/p13-tfhe-fuzz';
+  let posSeen = false;
+  let resume = false;
+  let allowDirty = false;
+  let requireClean = false;
+  let seedArg;
+  let lightRaw = '100000';
+  let receiptRaw = '1000';
+  let cryptoRaw = '100';
+  let maxRaw = null;
+  let jsonOut;
+  let mdOut;
+
+  for (let i = 0; i < args.length; i += 1) {
+    const a = args[i];
+    if (!a.startsWith('-') && !posSeen && i === 0) {
+      outDir = a;
+      posSeen = true;
+    } else if (a === '--resume') resume = true;
+    else if (a === '--allow-dirty') allowDirty = true;
+    else if (a === '--require-clean') requireClean = true;
+    else if (a === '--seed') seedArg = requireValue(a, args[++i]);
+    else if (a === '--lightweight') lightRaw = requireValue(a, args[++i]);
+    else if (a === '--receipts') receiptRaw = requireValue(a, args[++i]);
+    else if (a === '--crypto') cryptoRaw = requireValue(a, args[++i]);
+    else if (a === '--max-crypto-per-run') maxRaw = requireValue(a, args[++i]);
+    else if (a === '--json-out') jsonOut = requireValue(a, args[++i]);
+    else if (a === '--md-out') mdOut = requireValue(a, args[++i]);
+    else {
+      throw new QualificationError('INVALID_ARGS', `unknown or unexpected argument: ${a}`);
+    }
+  }
+  if (requireClean && allowDirty) {
+    throw new QualificationError('INVALID_ARGS', 'cannot combine --require-clean and --allow-dirty');
+  }
+  const lightN = parseStrictInt('--lightweight', lightRaw, 1, 10_000_000);
+  const receiptN = parseStrictInt('--receipts', receiptRaw, 1, 1_000_000);
+  const cryptoN = parseStrictInt('--crypto', cryptoRaw, 1, 10_000);
+  const maxCryptoPerRun = maxRaw !== null ? parseStrictInt('--max-crypto-per-run', maxRaw, 1, 10_000) : null;
+
+  return {
+    outDir,
+    resume,
+    allowDirty,
+    requireClean,
+    seedArg,
+    lightN,
+    receiptN,
+    cryptoN,
+    maxCryptoPerRun,
+    jsonOut,
+    mdOut,
+  };
+}
+
+const isMain = process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url));
+if (isMain) {
+  try {
+    const parsed = parseFuzzArgs(process.argv.slice(2));
     const outcome = await executeFuzzCampaign({
-      outDir,
-      seed: resume ? seedArg : seedArg ?? generateSeed(),
-      lightN,
-      receiptN,
-      cryptoN,
-      maxCryptoPerRun,
-      resume,
-      jsonOut,
-      mdOut,
+      outDir: parsed.outDir,
+      seed: parsed.resume ? parsed.seedArg : parsed.seedArg ?? generateSeed(),
+      lightN: parsed.lightN,
+      receiptN: parsed.receiptN,
+      cryptoN: parsed.cryptoN,
+      maxCryptoPerRun: parsed.maxCryptoPerRun,
+      resume: parsed.resume,
+      jsonOut: parsed.jsonOut,
+      mdOut: parsed.mdOut,
       repoRoot: DEFAULT_REPO_ROOT,
+      allowDirty: parsed.allowDirty,
     });
     process.stdout.write(
       `${JSON.stringify({

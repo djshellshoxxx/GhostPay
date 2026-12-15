@@ -8,11 +8,13 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  ATTEMPT_JOURNAL_EVENT,
   ATTEMPT_JOURNAL_KEY,
   ATTEMPT_JOURNAL_LOCK,
+  attemptTxDigest,
   clearAttemptLocked,
   LOCK_WAIT_MS,
-
+  preflightAttemptAdmission,
   readAttempts,
   readReturnedAttempts,
   retryReturnedAttempts,
@@ -856,6 +858,123 @@ describe('default browser journal: authoritative IndexedDB snapshot, localStorag
     };
   }
   afterEach(() => { restoreLocalStorage?.(); restoreLocalStorage = undefined; });
+
+  it.each(['explicit', 'mirror'] as const)('negative-only preflightAttemptAdmission refuses a visible duplicate in %s without locks or writes (H51)', (location) => {
+    const raw = JSON.stringify([record(1, { key: keyOf(1), status: 'submitted', hash: hashOf(1) })]);
+    const shared = profile(() => false);
+    if (location === 'explicit') shared.backing.set(ATTEMPT_JOURNAL_KEY, raw);
+    else window.localStorage.setItem(ATTEMPT_JOURNAL_KEY, raw);
+    const mirrorBefore = window.localStorage.getItem(ATTEMPT_JOURNAL_KEY);
+    const legacyBefore = window.sessionStorage.getItem(ATTEMPT_JOURNAL_KEY);
+    const lockManager = createTestLocks();
+    const requestLock = vi.spyOn(lockManager, 'request');
+    const txDigest = attemptTxDigest(CHAIN, accountOf(0), `0x${'1'.repeat(40)}`, '0x00000001', 1n);
+    expect(() => preflightAttemptAdmission({
+      key: keyOf(1), chainId: CHAIN, account: accountOf(0), kind: 'payment', txDigest,
+    }, { lockManager, ...(location === 'explicit' ? { storage: shared.tab() } : {}) })).toThrow(DUPLICATE_ERROR);
+    expect(requestLock).not.toHaveBeenCalled();
+    expect(shared.raw()).toBe(location === 'explicit' ? raw : null);
+    expect(shared.outside()).toBe(0);
+    expect(window.localStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBe(mirrorBefore);
+    expect(window.sessionStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBe(legacyBefore);
+  });
+
+  it.each(['unknown', 'submitted'] as const)('retains a legacy-only %s duplicate across tab closure via preflightAttemptAdmission', async (status) => {
+    vi.stubGlobal('indexedDB', memoryIndexedDb());
+    const prior = record(1, { key: keyOf(1), status, ...(status === 'submitted' ? { hash: hashOf(1) } : {}) });
+    window.sessionStorage.setItem(ATTEMPT_JOURNAL_KEY, JSON.stringify([prior]));
+    expect(window.localStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBeNull();
+    expect(await committedRecords()).toEqual([]);
+
+    const lockManager = createTestLocks();
+    const requestLock = vi.spyOn(lockManager, 'request');
+    const txDigest = attemptTxDigest(CHAIN, accountOf(0), `0x${'1'.repeat(40)}`, '0x00000001', 1n);
+    await expect(preflightAttemptAdmission({
+      key: keyOf(1), chainId: CHAIN, account: accountOf(0), kind: 'payment', txDigest,
+    }, { lockManager })).rejects.toThrow(DUPLICATE_ERROR);
+    expect(requestLock).toHaveBeenCalledTimes(1);
+    expect(window.sessionStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBeNull();
+
+    // Model tab closure: only the session-scoped store disappears. The origin's durable stores survive.
+    window.sessionStorage.clear();
+    expect(await committedRecords()).toEqual([prior]);
+    expect(readAttempts(window.localStorage)).toEqual([prior]);
+
+    const wallet = new MockWallet({ account: accountOf(0), chainId: CHAIN });
+    const reopened = await sessionFor(wallet);
+    wallet.calls.length = 0;
+    await expect(sendViaWallet(reopened, txOf(2), undefined, pay(1))).rejects.toThrow(DUPLICATE_ERROR);
+    expect(wallet.calls.filter((call) => call.method === 'eth_sendTransaction' || call.method.startsWith('eth_sign'))).toEqual([]);
+    expect(await committedRecords()).toEqual([prior]);
+  });
+
+  it('legacy-only duplicate migration uses the existing caller-held lock without a second request', async () => {
+    vi.stubGlobal('indexedDB', memoryIndexedDb());
+    const prior = record(1, { key: keyOf(1) });
+    window.sessionStorage.setItem(ATTEMPT_JOURNAL_KEY, JSON.stringify([prior]));
+    const lockManager = createTestLocks();
+    const requestLock = vi.spyOn(lockManager, 'request');
+    const txDigest = attemptTxDigest(CHAIN, accountOf(0), `0x${'1'.repeat(40)}`, '0x00000001', 1n);
+    await lockManager.request(ATTEMPT_JOURNAL_LOCK, async () => {
+      await expect(preflightAttemptAdmission({
+        key: keyOf(1), chainId: CHAIN, account: accountOf(0), kind: 'payment', txDigest,
+      }, { lockManager, lockHeld: true })).rejects.toThrow(DUPLICATE_ERROR);
+    });
+    expect(requestLock).toHaveBeenCalledTimes(1);
+    expect(await committedRecords()).toEqual([prior]);
+    expect(readAttempts(window.localStorage)).toEqual([prior]);
+    expect(window.sessionStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBeNull();
+  });
+
+  it('legacy-only duplicate migration retains original bytes when the mirror fails, then recovers on retry', async () => {
+    vi.stubGlobal('indexedDB', memoryIndexedDb());
+    const prior = record(1, { key: keyOf(1), status: 'submitted', hash: hashOf(1) });
+    const raw = JSON.stringify([prior]);
+    window.sessionStorage.setItem(ATTEMPT_JOURNAL_KEY, raw);
+    const toLocal = Storage.prototype.setItem.bind(window.localStorage);
+    const toSession = Storage.prototype.setItem.bind(window.sessionStorage);
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key: string, value: string) {
+      if (this !== window.localStorage) { toSession(key, value); return; }
+      if (key === ATTEMPT_JOURNAL_KEY) throw new DOMException('quota', 'QuotaExceededError');
+      toLocal(key, value);
+    });
+    const txDigest = attemptTxDigest(CHAIN, accountOf(0), `0x${'1'.repeat(40)}`, '0x00000001', 1n);
+    await expect(preflightAttemptAdmission({
+      key: keyOf(1), chainId: CHAIN, account: accountOf(0), kind: 'payment', txDigest,
+    }, {})).rejects.toThrow(JOURNAL_ERROR);
+    expect(window.sessionStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBe(raw);
+    expect(window.localStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBeNull();
+    expect(await committedRecords()).toEqual([prior]);
+    setItem.mockRestore();
+    await expect(preflightAttemptAdmission({
+      key: keyOf(1), chainId: CHAIN, account: accountOf(0), kind: 'payment', txDigest,
+    }, {})).rejects.toThrow(DUPLICATE_ERROR);
+    expect(window.sessionStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBeNull();
+    expect(await committedRecords()).toEqual([prior]);
+    expect(readAttempts(window.localStorage)).toEqual([prior]);
+  });
+
+  it.each(['legacy', 'mirror'] as const)('preserves newer %s bytes written during the migration mirror event', async (location) => {
+    vi.stubGlobal('indexedDB', memoryIndexedDb());
+    const prior = record(1, { key: keyOf(1), status: 'submitted', hash: hashOf(1) });
+    const newer = record(2, { key: keyOf(2), status: 'submitted', hash: hashOf(2) });
+    const raw = JSON.stringify([prior]);
+    const changed = JSON.stringify([prior, newer]);
+    window.sessionStorage.setItem(ATTEMPT_JOURNAL_KEY, raw);
+    const store = location === 'legacy' ? window.sessionStorage : window.localStorage;
+    const mutate = (): void => { store.setItem(ATTEMPT_JOURNAL_KEY, changed); };
+    window.addEventListener(ATTEMPT_JOURNAL_EVENT, mutate, { once: true });
+    const txDigest = attemptTxDigest(CHAIN, accountOf(0), `0x${'1'.repeat(40)}`, '0x00000001', 1n);
+    try {
+      await expect(preflightAttemptAdmission({
+        key: keyOf(1), chainId: CHAIN, account: accountOf(0), kind: 'payment', txDigest,
+      }, {})).rejects.toThrow(JOURNAL_ERROR);
+    } finally { window.removeEventListener(ATTEMPT_JOURNAL_EVENT, mutate); }
+    expect(store.getItem(ATTEMPT_JOURNAL_KEY)).toBe(changed);
+    expect(window.sessionStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBe(location === 'legacy' ? changed : raw);
+    expect(await committedRecords()).toEqual([prior]);
+    expect(readAttempts()).toEqual([prior, newer]);
+  });
 
   it.each([
     [5, 1], [8, 4], [77, TABS], [4242, 1],

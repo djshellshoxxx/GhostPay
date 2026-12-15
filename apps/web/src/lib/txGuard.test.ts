@@ -1,4 +1,4 @@
-import { ChainAdapterError, FEE_SCHEDULE, createClient, erc20Abi, findChain, type Address, type ChainConfig } from '@ghostpay/chain-adapters';
+import { ChainAdapterError, FEE_SCHEDULE, PERMIT_TYPES, createClient, erc20Abi, findChain, type Address, type ChainConfig, type PermitTypedData } from '@ghostpay/chain-adapters';
 import { encodeFunctionData } from 'viem/utils';
 import { afterEach, describe, expect, it } from 'vitest';
 import { FAKE_ROUTER, FAKE_SWEEP_RELAYER, fakeManifest } from '../test/fakeManifest';
@@ -8,7 +8,7 @@ import { mockRpc } from '../test/mockRpc';
 import { createPayContext, reviewInvoice, buildFinal } from './pay';
 import { sendPayment, type Runtime } from './payExec';
 import { clearSession } from './session';
-import { DIRECT_MAX_FEE_SHARE_BPS, guardApprove, guardRouterPayment, guardTx, guardTypedData, reviewPolicy, simulateCall } from './txGuard';
+import { DIRECT_MAX_FEE_SHARE_BPS, guardApprove, guardPermit, guardRouterPayment, guardTx, guardTypedData, reviewPolicy, simulateCall } from './txGuard';
 import { connectWallet, type WalletInfo } from './wallet';
 
 afterEach(() => {
@@ -179,5 +179,41 @@ describe('router payment review before the wallet prompt', () => {
     expect(guardRouterPayment(built.tx, built.preview, manifest, NOW)).toBe('reviewed');
     expect(guardRouterPayment(built.tx, { ...built.preview, method: 'payERC20WithBuffer' }, manifest, NOW)).toBe('skipped-buffer');
     void FAKE_ROUTER;
+  });
+});
+
+describe('permit review (guardPermit)', () => {
+  const validPermit = (): PermitTypedData => ({
+    domain: { name: 'USDC', version: '2', chainId: 84532, verifyingContract: USDC },
+    types: PERMIT_TYPES,
+    primaryType: 'Permit',
+    message: { owner: ACCOUNT, spender: manifest.router, value: 1_000n, nonce: 0n, deadline: BigInt(NOW + 1200) },
+  });
+  const expected = {
+    chainId: 84532,
+    token: USDC,
+    owner: ACCOUNT,
+    spender: manifest.router,
+    value: 1_000n,
+    nonce: 0n,
+    deadline: BigInt(NOW + 1200),
+  };
+
+  it('accepts a canonical ERC-2612 permit targeting the manifest router and reviewed terms', () => {
+    expect(() => guardPermit(validPermit(), expected, manifest, NOW)).not.toThrow();
+  });
+
+  it('refuses non-router spenders (including sweepRelayer), wrong token/chain/owner/amount/deadline, and injected keys', () => {
+    const base = validPermit();
+    expect(() => guardPermit(base, { ...expected, spender: FAKE_SWEEP_RELAYER }, manifest, NOW)).toThrow(/SPENDER_NOT_ROUTER/);
+    expect(() => guardPermit({ ...base, message: { ...base.message, spender: FAKE_SWEEP_RELAYER } }, expected, manifest, NOW)).toThrow(/MISMATCH_SPENDER/);
+    expect(() => guardPermit({ ...base, domain: { ...base.domain, chainId: 1 } }, expected, manifest, NOW)).toThrow(/CHAIN_MISMATCH/);
+    expect(() => guardPermit({ ...base, domain: { ...base.domain, verifyingContract: EVIL } }, expected, manifest, NOW)).toThrow(/MISMATCH_TOKEN/);
+    expect(() => guardPermit({ ...base, message: { ...base.message, owner: EVIL } }, expected, manifest, NOW)).toThrow(/MISMATCH_OWNER/);
+    expect(() => guardPermit({ ...base, message: { ...base.message, value: 1_001n } }, expected, manifest, NOW)).toThrow(/MISMATCH_VALUE/);
+    expect(() => guardPermit({ ...base, message: { ...base.message, nonce: 1n } }, expected, manifest, NOW)).toThrow(/MISMATCH_NONCE/);
+    expect(() => guardPermit({ ...base, message: { ...base.message, deadline: BigInt(NOW) } }, { ...expected, deadline: BigInt(NOW) }, manifest, NOW)).toThrow(/DEADLINE_EXPIRED/);
+    expect(() => guardPermit({ ...base, domain: { ...base.domain, extra: 'x' } } as unknown as PermitTypedData, expected, manifest, NOW)).toThrow(/INVALID_TYPED_DATA/);
+    expect(() => guardPermit({ ...base, message: { ...base.message, extra: 1n } } as unknown as PermitTypedData, expected, manifest, NOW)).toThrow(/INVALID_TYPED_DATA/);
   });
 });

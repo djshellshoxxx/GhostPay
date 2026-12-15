@@ -141,9 +141,16 @@ Starts anvil, deploys the contracts, switches the chain to the Base Sepolia id (
 | Trigger | Jobs |
 |---|---|
 | Pull request touching the app, packages or Pages tooling | `site` (Pages tooling tests, dependency tree, libraries built from source, `build-pages.sh`, source secret scan, artifact with SHA256SUMS) and `acceptance` (the real-chain Pages journey). Typecheck, lint, unit and mocked browser tests run in `ci.yml` for the same PR. |
-| `workflow_dispatch` on `main` with `deploy: true` | Additionally `release-gates` (typecheck, lint, web unit tests with anvil, mocked lean browser suite), then `deploy` and the post-deployment `smoke` test. |
+| `workflow_dispatch` on `main` with `deploy: true` | When eligible, run the same build, artifact checks and release gates (typecheck, lint, web unit tests with anvil, mocked lean browser suite), then `deploy` and public `smoke`. |
+| Schedule at **00:17 and 12:17 UTC** | Try the current main commit for a payments-disabled demo. No publish when any gate is closed or the commit is already served. |
 
-Nothing deploys automatically. Publishing jobs are never cancelled by a newer run. Permissions are `contents: read` except the deploy job (`pages: write`, `id-token: write`).
+Both publishing paths require reviewed acceptance of ADR-0029, GitHub Actions as the Pages source, an explicit `GHOSTPAY_PAGES_ORIGIN`, and the existing protected `github-pages` environment. The most recent main push CI run for the exact candidate SHA must have succeeded. PR checks or success on an earlier commit cannot substitute. Manual runs with the deployment box unchecked still validate without publishing.
+
+The schedule also requires the owner to accept the separate `Scheduled demos:` line in ADR-0029 through a reviewed change. Scheduled builds must prove the verified lean archive has no enabled payment chain. The timer will not replace a site with testnet manifests or initialize a site with no valid build metadata; use the independently authorized manual workflow for initial publication. This timer is not a testnet or production release approval.
+
+Manual and scheduled main runs are serialized through the smoke check. After any environment approval wait, the deploy job rechecks main, CI and the live build. It leaves the live site unchanged if the candidate is stale or already published. An unreadable build record or a served commit outside the candidate's history also prevents publication. Failed builds, tests, or artifact verification do not reach the deploy step. A failure in the post-deployment smoke check is reported; it does not automatically roll back a deployment that already succeeded.
+
+The preflight reads contents, Actions results and Pages settings. Only the deploy job can publish to Pages or request a deployment identity token.
 
 ### Serving origin (read before publishing)
 
@@ -160,7 +167,7 @@ Only the repository owner can do these. Each step names where it is done and wha
 
 **A. Decide hosting (once)**
 
-1. Read and accept or reject [ADR-0029](../adr/ADR-0029-github-pages-static-beta.md). To accept: change its `Status:` line to `Accepted (<date>, <name>)` in a reviewed pull request. Until then ADR-0015 forbids publishing.
+1. Read and accept or reject [ADR-0029](../adr/ADR-0029-github-pages-static-beta.md). To accept: change its `Status:` line to `Accepted (YYYY-MM-DD, name)` in a reviewed pull request. Until then ADR-0015 forbids publishing.
 2. Choose a serving origin that no other site shares ([Serving origin](#serving-origin-read-before-publishing)):
    - **Custom domain (recommended):**
      - Settings > Pages > Custom domain: enter e.g. `pay.example.org` and save.

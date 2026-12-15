@@ -14,3 +14,15 @@ export type { PirHttpOptions, RunningPirHttp } from './http.js';
 export { PirClient, createHttpLink, validateServerPair, pagesForRange, MIN_PAGES_PER_EPOCH } from './client.js';
 export type { PirClientOptions, PirServerLink, PirHttpTransport } from './client.js';
 export { PIR2_CLAIMS, SAME_OPERATOR_NOTICE } from './honesty.js';
+export {
+  DPF_VERSION,
+  DPF_MAX_DEPTH,
+  DPF_MAX_PAGES,
+  dpfDepth,
+  dpfKeyBytes,
+  dpfGen,
+  dpfEvalFull,
+  dpfAnswer,
+  dpfCombine,
+} from './dpf.js';
+export type { PirProtocol } from './client.js';

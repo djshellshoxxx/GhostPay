@@ -267,9 +267,17 @@ Spec: `docs/future/modules/P13-confidential-amounts/SPEC.md`; record: `.../IMPLE
   `--require-clean`/`--allow-dirty`, latching `maxRssMB` stops, rethrowing `TypeError` in `refusedWithDiagnostic` + logging
   validation failures, and rejecting proxies/non-enumerable keys/oversized checkpoints/non-executable browser binaries), and PR `#888`
   Graphify P2 review fixes closed the remaining interrupt-recovery resume kind/count validation, concurrent fuzz/stress writer locking,
-  and incomplete-run stale report cleanup gaps, all resolved with Red-Green tests (`83/83` Node qualification tests). All 2026-12-08 runs
-  used disposable keys and 64-bit local CRS only; Tor Browser remains unqualified, 2-hour uninterrupted soak remains `partial`, and P13
-  settlement stays disabled (`P13_SETTLEMENT_DISABLED`).
+  and incomplete-run stale report cleanup gaps, all resolved with Red-Green tests (`83/83` Node qualification tests). On
+  2026-12-09 (post-`#888` merge `608fad6f`), launching the 2-hour soak with `--max-rss-mb 6000` exposed `ReferenceError: rssPeakMB is not defined`
+  in `tfhe-runner.mjs`; fixed by hoisting `let rssPeakMB` before `budgetExceeded()` with Red-Green test (`b49ac28c`, `84/84` Node tests),
+  followed by a verified `245`-round resumable real TFHE soak (`tfhe-soak-2h-20261209.json`, digest `76a5d913…`, `8,037 s` / `2.23 h`
+  active across `15` slices incl. `4` host `SIGKILL` recoveries at `589.4–590.0 s`, `881–904 MB` RSS, `8/8` neg, Chromium `159.0.8154.6`).
+  Subsequent 2026-12-09 adversarial security/QA audit remediation (Waves A–C on PR `#936`, AI-assisted review only; does not satisfy
+  `P13-07-A05`) hardened fail-closed provenance/dirty-tree checks, pinned TFHE JS asset hashing, deterministic test IDs, negative
+  polarities, lock recovery, context egress/Host/Tor-symlink checks, and strict fuzz/stress/reconcile CLI parsers (`91/91` Node
+  qualification tests and `6/6` committed v2 receipts verified `--require-clean`).
+  All runs used disposable keys and 64-bit local CRS only; Tor Browser remains unqualified, uninterrupted single-process 2h soak stays
+  `partial` (`590 s` container ceiling), and P13 settlement stays disabled (`P13_SETTLEMENT_DISABLED`).
 - **Port onto main, 2026-12-09.** Items P13-33 to P13-49 re-apply the fixes of the earlier phase C-F branch (ref
   `backup/p13-phaseF-20261203`, last commit `5cba3062`; that branch's numbers P13-15 to P13-33 are different items from
   main's P13-15 to P13-31 and are not used here) on top of main's verified-key, fence and relayer-pin design. P13-32 is
@@ -390,9 +398,7 @@ Spec: `docs/future/modules/P13-confidential-amounts/SPEC.md`; record: `.../IMPLE
   `future/p13/terms.ts` (already used elsewhere in the repository at that version); `boundary.test.ts` now requires every
   bare production import to be an exactly pinned runtime dependency and allows noble subpaths only from `terms.ts`.
   `THIRD_PARTY.md` lists the package as a user of both.
-- **P13-49 Not run and not ported.** (1) The Hardhat suite on solc 0.8.28, the R-1 empty-proof replay test and the
-  on-chain differential corpus were not run; R-1 stays unverified (source reading suggests a replay reverts with
-  `SenderNotAllowedToUseHandle`). (2) The earlier branch's differential test against the `@fhevm/sdk` 0.13.2 parsers and
+- **P13-49 Partially resolved (2026-12-10); items (2)–(4) remain.** (1) Executed on `solc 0.8.28` + `@fhevm/hardhat-plugin`: `packages/confidential-contracts/test/r1-replay.test.ts` (verifies `finalizeUnwrap` rejects empty `'0x'` and corrupted proofs before consumption without consuming the pending request, rejects post-consumption empty-proof and replay attacks, and `payConfidential` rejects empty/truncated `inputProof`, cross-sender replay, and post-ACL-grant `'0x'` empty-proof handle reuse) and `packages/confidential-contracts/test/differential.test.ts` (boundary errors + `12` seeded multi-actor traces across Hardhat fhEVM and `CleartextLedger` verifying decrypted balance, fee, conservation, underlying, and ACL parity), alongside `npm run test:quick -w @ghostpay/confidential-contracts` (with `chainGuard.test.ts` pending when Foundry `anvil` is absent locally). (2) The earlier branch's differential test against the `@fhevm/sdk` 0.13.2 parsers and
   its generator script (`scripts/gen-ct1-kat.mjs`) were not ported: `@fhevm/sdk` is not a declared dependency of the
   package, so only the generated vectors are used. (3) Open timeouts on the plain `ZamaBackend` (see P13-41). (4) The
   earlier fuzz ledger, mutation and benchmark evidence is not carried over; it was measured against different code.

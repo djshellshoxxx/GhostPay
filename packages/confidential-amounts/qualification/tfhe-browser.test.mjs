@@ -136,3 +136,53 @@ test('createLoopbackAssetServer.close closes keep-alive sockets promptly without
   ]);
   assert.equal(closedPromptly, true);
 });
+
+test('Wave B: refuses symlinked Chromium under P13_TOR_BROWSER, forged Host headers (403), query strings (404), and adds CORP/Referrer headers', async () => {
+  const torSymlink = resolveBrowserLaunch(
+    'tor-browser',
+    { P13_TOR_BROWSER: '/tmp/harmless-tor-link' },
+    {
+      exists: (p) => p === '/tmp/harmless-tor-link',
+      realpath: () => '/usr/bin/chromium',
+    },
+  );
+  assert.equal(torSymlink.available, false);
+  assert.equal(torSymlink.executablePath, null);
+  assert.match(torSymlink.reason, /never substituted/i);
+
+  const srv = await createLoopbackAssetServer({
+    files: { '/': [Buffer.from('ok'), 'text/html'] },
+    maxRequests: 10,
+  });
+  try {
+    const url = new URL(srv.origin);
+    const hostStatus = await new Promise((resolveStatus, rejectStatus) => {
+      const req = httpRequest(
+        {
+          hostname: url.hostname,
+          port: Number(url.port),
+          path: '/',
+          method: 'GET',
+          headers: { host: 'evil.example' },
+        },
+        (res) => {
+          res.resume();
+          res.on('end', () => resolveStatus(res.statusCode));
+        },
+      );
+      req.on('error', rejectStatus);
+      req.end();
+    });
+    assert.equal(hostStatus, 403);
+
+    const qsRes = await fetch(`${srv.origin}/?cachebust=1`);
+    assert.equal(qsRes.status, 404);
+
+    const okRes = await fetch(`${srv.origin}/`);
+    assert.equal(okRes.status, 200);
+    assert.equal(okRes.headers.get('cross-origin-resource-policy'), 'same-origin');
+    assert.equal(okRes.headers.get('referrer-policy'), 'no-referrer');
+  } finally {
+    await srv.close();
+  }
+});

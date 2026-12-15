@@ -57,7 +57,7 @@ async function create(ctx: Ctx, a: Parsed): Promise<number> {
       return now;
     };
     currentTime();
-    const expectedAmount = invoice === undefined ? undefined : fixedNetAmount(invoice);
+    const expectedAmount = invoice === undefined ? undefined : await chainBoundary(() => fixedNetAmount(invoice));
     if (invoice !== undefined && expectedAmount === undefined) throw new CliError('unsupported', 'FIXED_INVOICE_REQUIRED', 'invoice-bound receipt creation requires an exact fixed-token amount.');
     const observation = await chainBoundary(() => parsePaymentObservation(observationText));
     const metadata = observation.claim.metadata;
@@ -155,7 +155,7 @@ async function verify(ctx: Ctx, a: Parsed): Promise<number> {
     const input = await readInvoiceInput(ctx, a, invoicePath);
     if (!input.signatureValid) throw failError('INVALID_INVOICE_SIGNATURE', 'invoice binding requires a valid signed invoice.');
     const invoice = input.invoice;
-    const amount = fixedNetAmount(invoice) ?? expectedAmount;
+    const amount = (await chainBoundary(() => fixedNetAmount(invoice))) ?? expectedAmount;
     if (amount === undefined) throw usageError('EXPECTED_AMOUNT_REQUIRED', 'a fiat-quote invoice needs independently supplied seller-net token base units via --expected-amount.');
     try {
       const bound = bindReceiptToInvoice(receipt, {

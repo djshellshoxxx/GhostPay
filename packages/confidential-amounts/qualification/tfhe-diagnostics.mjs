@@ -77,8 +77,8 @@ export function sanitizeDiagnostic(input, { repoRoot = '', homeDir = homedir(), 
 
   if (repoRoot) text = text.split(repoRoot).join('<repository>');
   if (homeDir) text = text.split(homeDir).join('<home>');
-  text = text.replace(/\/home\/[A-Za-z0-9._-]+/g, '<home>');
-  text = text.replace(/\/Users\/[A-Za-z0-9._-]+/g, '<home>');
+  text = text.replace(/\/(?:home|Users)\/[A-Za-z0-9._-]+/g, '<home>');
+  text = text.replace(/[A-Za-z]:\\Users\\[^\\\s"']+/gi, '<home>');
   text = text.replace(URL_CREDS_RE, '$1<redacted>@');
   text = text.replace(LOOPBACK_PORT_RE, '$1:<ephemeral>');
   text = text.replace(PEM_RE, '[REDACTED_KEY]');
@@ -99,6 +99,9 @@ function checkStringLeak(key, val, path) {
   if (val.length > 1024) {
     throw new Error(`receipt string at ${path} exceeds 1024 characters (oversized)`);
   }
+  if (/\/(?:home|Users)\/[A-Za-z0-9._-]+/.test(val) || /[A-Za-z]:\\Users\\[^\\\s"']+/i.test(val)) {
+    throw new Error(`receipt string at ${path} leaks user home directory path`);
+  }
   if (PEM_MARKER_RE.test(val)) {
     throw new Error(`receipt string at ${path} contains PEM secret material`);
   }
@@ -115,11 +118,12 @@ function checkStringLeak(key, val, path) {
     }
     re.lastIndex = 0;
   }
-  if (key.toLowerCase() === 'egressorigins' || path.endsWith('.egressOrigins') || /\.egressOrigins\[\d+\]$/.test(path)) {
-    if (/^https?:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):\d+/.test(val)) {
-      throw new Error(`receipt egress origin at ${path} leaks raw ephemeral TCP port`);
-    }
+  LOOPBACK_PORT_RE.lastIndex = 0;
+  if (LOOPBACK_PORT_RE.test(val)) {
+    LOOPBACK_PORT_RE.lastIndex = 0;
+    throw new Error(`receipt string at ${path} leaks raw ephemeral TCP port`);
   }
+  LOOPBACK_PORT_RE.lastIndex = 0;
   // Allow 64-hex hashes only on explicit hash/commit/seed/digest fields, never generic diagnostics.
   const lowerKey = key.toLowerCase();
   const isHashField =

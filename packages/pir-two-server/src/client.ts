@@ -3,7 +3,11 @@ import { assertTestnetChainId } from './guard.js';
 import { manifestLeaves, manifestsEqual, parseManifest, verifyPage, type Manifest } from './manifest.js';
 import { unpackPage, type UnpackedAnnouncement } from './pages.js';
 import { csprng, randomBelow, shuffle, type RandomBytes } from './rand.js';
+import { dpfCombine, dpfGen } from './dpf.js';
 import { pirQuery, pirReconstruct } from './xor.js';
+
+/** Two-server PIR wire protocol selector. */
+export type PirProtocol = 'xor-pir-v1' | 'dpf-pir-v1';
 
 /** Minimal HTTP transport (bytes in, bytes out). Callers supply a Tor/OHTTP-capable implementation. */
 export interface PirHttpTransport {
@@ -23,6 +27,7 @@ export interface PirServerLink {
   readonly origin: string;
   getManifest(): Promise<unknown>;
   answer(query: Uint8Array): Promise<Uint8Array>;
+  answerDpf?(key: Uint8Array): Promise<Uint8Array>;
 }
 
 /** Keep the validated operator identity and its method capabilities together for the client's lifetime. */
@@ -31,6 +36,7 @@ function snapshotLink(link: PirServerLink): PirServerLink {
     origin: link.origin,
     getManifest: link.getManifest.bind(link),
     answer: link.answer.bind(link),
+    ...(link.answerDpf ? { answerDpf: link.answerDpf.bind(link) } : {}),
   });
 }
 
@@ -136,6 +142,12 @@ export function createHttpLink(
         if (r.status !== 200) throw new PirError('TRANSPORT', 'PIR server request failed');
         return r.body;
       }),
+    answerDpf: (key) =>
+      wrap(async () => {
+        const r = await transport.request({ method: 'POST', url: `${base}/v1/pir-dpf`, body: key, timeoutMs, maxBytes: 1 << 20, signal: o.signal });
+        if (r.status !== 200) throw new PirError('TRANSPORT', 'PIR server request failed');
+        return r.body;
+      }),
   };
 }
 
@@ -164,6 +176,8 @@ export interface PirClientOptions {
    * servers (e.g. the RPC). Required to trust `headHash`; if omitted the head is NOT cross-checked.
    */
   readonly thirdSourceBlockHash?: (block: bigint) => Promise<string>;
+  /** PIR wire protocol (`xor-pir-v1` default or `dpf-pir-v1`). Fails closed if unsupported. */
+  readonly protocol?: PirProtocol;
 }
 
 /**
@@ -177,17 +191,20 @@ export class PirClient {
   public readonly manifest: Manifest;
   /** True when the pair was accepted despite being one operator: there is no privacy. */
   public readonly noPrivacy: boolean;
+  /** Active PIR wire protocol for this client instance. */
+  public readonly protocol: PirProtocol;
   private readonly links: readonly [PirServerLink, PirServerLink];
   private readonly rand: RandomBytes;
   private readonly w: number;
   private readonly leaves: Uint8Array[];
 
-  private constructor(m: Manifest, o: PirClientOptions, noPrivacy: boolean) {
+  private constructor(m: Manifest, o: PirClientOptions, noPrivacy: boolean, protocol: PirProtocol) {
     this.manifest = m;
     this.links = o.links;
     this.rand = o.rand ?? csprng;
     this.w = o.pagesPerEpoch ?? 8;
     this.noPrivacy = noPrivacy;
+    this.protocol = protocol;
     this.leaves = manifestLeaves(m);
   }
 
@@ -200,12 +217,20 @@ export class PirClient {
   public static async open(input: PirClientOptions): Promise<PirClient> {
     const chainId = input.chainId;
     assertTestnetChainId(chainId);
+    const protocol: PirProtocol = input.protocol ?? 'xor-pir-v1';
+    requireArg(protocol === 'xor-pir-v1' || protocol === 'dpf-pir-v1', 'unsupported pir protocol');
     const suppliedLinks = input.links;
     const o: PirClientOptions = Object.freeze({
       ...input,
       chainId,
       links: Object.freeze([snapshotLink(suppliedLinks[0]), snapshotLink(suppliedLinks[1])] as const),
     });
+    if (protocol === 'dpf-pir-v1') {
+      requireArg(
+        typeof o.links[0].answerDpf === 'function' && typeof o.links[1].answerDpf === 'function',
+        'server link does not support dpf-pir-v1',
+      );
+    }
     const w = o.pagesPerEpoch ?? 8;
     requireArg(Number.isInteger(w) && w >= MIN_PAGES_PER_EPOCH && w <= 4096, 'pagesPerEpoch out of range');
     const pair = validateServerPair(o.links[0].origin, o.links[1].origin, o.allowSameOperatorNoPrivacy === true ? { allowSameOperatorNoPrivacy: true } : {});
@@ -219,7 +244,7 @@ export class PirClient {
         throw new PirError('MANIFEST_MISMATCH', 'manifest head does not match the third source');
       }
     }
-    return new PirClient(a, o, pair.noPrivacy);
+    return new PirClient(a, o, pair.noPrivacy, protocol);
   }
 
   /** Pages fetched per epoch. */
@@ -229,12 +254,27 @@ export class PirClient {
 
   /** One private fetch of page `index` from both servers; verified against the manifest leaf. */
   private async fetchOne(index: number): Promise<Uint8Array> {
-    const { qA, qB } = pirQuery(this.manifest.nPages, index, this.rand);
-    const [aA, aB] = await Promise.all([this.links[0].answer(qA), this.links[1].answer(qB)]);
-    if (aA.length !== this.manifest.pageBytes || aB.length !== this.manifest.pageBytes) {
-      throw new PirError('PIR_INTEGRITY', 'answer has wrong size');
+    let aA: Uint8Array;
+    let aB: Uint8Array;
+    let page: Uint8Array;
+    if (this.protocol === 'dpf-pir-v1') {
+      if (!this.links[0].answerDpf || !this.links[1].answerDpf) {
+        throw new PirError('INVALID_ARGUMENT', 'server link does not support dpf-pir-v1');
+      }
+      const { kA, kB } = dpfGen(this.manifest.nPages, index, this.rand);
+      [aA, aB] = await Promise.all([this.links[0].answerDpf(kA), this.links[1].answerDpf(kB)]);
+      if (aA.length !== this.manifest.pageBytes || aB.length !== this.manifest.pageBytes) {
+        throw new PirError('PIR_INTEGRITY', 'answer has wrong size');
+      }
+      page = dpfCombine(aA, aB);
+    } else {
+      const { qA, qB } = pirQuery(this.manifest.nPages, index, this.rand);
+      [aA, aB] = await Promise.all([this.links[0].answer(qA), this.links[1].answer(qB)]);
+      if (aA.length !== this.manifest.pageBytes || aB.length !== this.manifest.pageBytes) {
+        throw new PirError('PIR_INTEGRITY', 'answer has wrong size');
+      }
+      page = pirReconstruct(aA, aB);
     }
-    const page = pirReconstruct(aA, aB);
     if (!verifyPage(page, index, this.leaves)) throw new PirError('PIR_INTEGRITY', 'reconstructed page failed verification');
     return page;
   }

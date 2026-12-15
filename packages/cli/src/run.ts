@@ -24,12 +24,14 @@ import type { Command } from './commands/types.js';
 import { webhookCommands } from './commands/webhook.js';
 import { Ctx } from './ctx.js';
 import { CliError, EXIT_OK, safeToken, usageError, type Io } from './io.js';
+import { ChainAdapterError } from '@ghostpay/chain-adapters';
 import { BillingError } from '@ghostpay/merchant-billing';
 import { I18nError } from '@ghostpay/i18n';
 import { InvoiceError } from '@ghostpay/invoice-schema';
 import { LedgerError } from '@ghostpay/merchant-ledger';
 import { HooksError } from '@ghostpay/merchant-hooks';
 import { SandboxError } from '@ghostpay/sandbox';
+import { chainAdapterErrorToCli } from './payment-context.js';
 
 import { VERSION } from './version.js';
 export { VERSION } from './version.js';
@@ -95,6 +97,7 @@ function find(words: readonly string[]): { command: Command; rest: readonly stri
 
 function describe(e: unknown): CliError {
   if (e instanceof CliError) return e;
+  if (e instanceof ChainAdapterError) return chainAdapterErrorToCli(e);
   if (e instanceof InvoiceError)
     return new CliError('fail', e.code, `invoice rejected (${e.code}${e.path === undefined ? '' : ` at ${e.path}`}).`, 'Check the input against the invoice schema.');
   if (e instanceof BillingError)

@@ -1,0 +1,105 @@
+{
+  "featureId": "C07",
+  "title": "Durable payment attempts and duplicate prevention",
+  "date": "2026-12-08",
+  "branch": "feat/c07-durable-payment-attempts",
+  "prNumber": 908,
+  "baseSha": "b40f2eca49318539a3c118d5a5bc797d7bd08f25",
+  "engineeringHeadSha": "7e8eba8c7277086043327c7bcab004c5204b015f",
+  "recoveredPrs": [
+    {
+      "pr": 800,
+      "scope": "duplicateAttemptJournal.ts completion-capacity budgeting, exact-ID 129-union recovery, txDigest retention, inspectAttemptJournalMirror, throwing-localStorage unload guard; wallet.ts kept untouched for #886"
+    },
+    {
+      "pr": 821,
+      "scope": "attemptJournalStorage.ts openExistingJournal/readJournalSnapshot with late-open handle close fix and diagnoseAttemptJournal read-only diagnostics"
+    }
+  ],
+  "statuses": {
+    "IMPLEMENTATION_COMPLETE": true,
+    "AUDIT_COMPLETE": true,
+    "QA_COMPLETE": true,
+    "MERGE_READY": true,
+    "INTEGRATED": false,
+    "FULLY_QUALIFIED": false
+  },
+  "externalQualificationBlocked": [
+    "firefox_browser",
+    "webkit_browser",
+    "tor_browser",
+    "physical_mobile_devices",
+    "real_wallet_extension",
+    "native_browser_os_crash_and_power_loss",
+    "independent_professional_security_audit",
+    "integration_lock_and_pr_review",
+    "caller_hooks_deferred_to_pr_886"
+  ],
+  "context7Available": false,
+  "suites": {
+    "redBaselineOnOriginMain": {
+      "sourcePr": 800,
+      "failed": 51
+    },
+    "webC07Affected23": {
+      "files": 23,
+      "passed": 510,
+      "failed": 0,
+      "skipped": 0,
+      "sha": "7e8eba8c"
+    },
+    "coverageScoped16": {
+      "files": 16,
+      "passed": 376,
+      "failed": 0,
+      "skipped": 0,
+      "allFiles": { "stmts": 94.11, "branch": 91.18, "funcs": 97.95, "lines": 99.12 },
+      "attemptJournalStorage": { "stmts": 89.88, "branch": 76.92, "funcs": 95.23, "lines": 100.0 },
+      "attemptStatus": { "stmts": 98.19, "branch": 96.2, "funcs": 100.0, "lines": 100.0 },
+      "duplicateAttemptJournal": { "stmts": 93.53, "branch": 90.34, "funcs": 98.16, "lines": 98.7 },
+      "sha": "7e8eba8c"
+    },
+    "fuzz120kNocov": {
+      "files": 1,
+      "passed": 6,
+      "totalCases": 120100,
+      "seeds": ["2026120820", "2026120821", "2026120822", "2026120823", "2026120824", "2026120825"],
+      "hostileRawPayloads": 25000,
+      "nonConformingStorage": 25000,
+      "statefulTransitions": 40000,
+      "threeStoreIdbRounds": 100,
+      "attemptTxDigestChecks": 10000,
+      "hostileRpcChecks": 20000,
+      "durationSeconds": 78.28,
+      "sha": "7e8eba8c"
+    },
+    "playwrightChromeDesktop": {
+      "chromiumPath": "/usr/bin/google-chrome",
+      "fullProfile": { "passed": 4, "failed": 0, "skipped": 0 },
+      "leanProfile": { "passed": 4, "failed": 0, "skipped": 0 },
+      "sha": "7e8eba8c"
+    }
+  },
+  "checks": {
+    "webTypecheck": "passed",
+    "webLint": "passed",
+    "webBuildFullFiles": 21,
+    "webBuildLeanFiles": 19,
+    "ciScanSecrets": "passed",
+    "ciCheckTxOriginSolidityFiles": 40
+  },
+  "internalAiAudit": {
+    "subagent": "research",
+    "conversationId": "a239ee177ba1215ce4aaea9c525941e6",
+    "equivalentToProfessionalAudit": false,
+    "findings": {
+      "criticalHigh": 0,
+      "productionMedium": 0,
+      "e2eMediumFixed": ["Updated Test 4 in c07-durable-attempts.spec.ts to verify disconnected concealment before connecting matching wallet to reveal TX_HASH (3debf2c5)"],
+      "lowFixed": [
+        "Single getItem read via classifyCopy rawChars in diagnoseAttemptJournal (3debf2c5)",
+        "Replaced async void withAttemptJournal in synchronous fuzz loop with synchronous addReplacement + 40k real transitions + 100 3-store IDB rounds (3debf2c5)"
+      ]
+    }
+  }
+}

@@ -1,30 +1,36 @@
 // Multi-browser executable resolution for P13 TFHE qualification.
 // Strictly preserves engine boundaries: never substitutes Chromium when Firefox, WebKit, or Tor Browser is requested.
-import { accessSync, constants, existsSync, readdirSync, statSync } from 'node:fs';
+import { accessSync, constants, lstatSync, readdirSync, realpathSync } from 'node:fs';
 import { basename, join } from 'node:path';
 
 export const SUPPORTED_BROWSERS = Object.freeze(['chromium', 'firefox', 'webkit', 'tor-browser']);
 
-function defaultIsExecutableFile(p) {
+function defaultIsExecutableMaybeSymlink(p) {
+  if (typeof p !== 'string' || p.length === 0 || p.includes('\0')) return false;
   try {
-    const st = statSync(p);
-    if (!st.isFile()) return false;
     accessSync(p, constants.X_OK);
-    return true;
+    const real = realpathSync(p);
+    const st = lstatSync(real);
+    return st.isFile();
   } catch {
     return false;
   }
 }
 
-const DISALLOWED_TOR_SUBSTITUTE_RE = /(?:^|[-_.])(chrom(?:e|ium)|msedge|brave)(?:$|[-_.])/i;
+const DISALLOWED_TOR_SUBSTITUTE_RE = /(?:^|[-_.])(chrom(?:e|ium)|msedge|brave|webkit)(?:$|[-_.])/i;
+const DISALLOWED_TOR_PATH_RE = /(?:chrom(?:e|ium)|msedge|brave|webkit|ms-playwright|pw-browsers)/i;
+
+function revisionNumber(name) {
+  const m = /-(\d+)$/.exec(name);
+  return m ? Number(m[1]) : -1;
+}
 
 function defaultListDirs(base) {
   try {
     return readdirSync(base, { withFileTypes: true })
       .filter((d) => d.isDirectory())
       .map((d) => d.name)
-      .sort()
-      .reverse();
+      .sort((a, b) => revisionNumber(b) - revisionNumber(a) || b.localeCompare(a));
   } catch {
     return [];
   }
@@ -49,7 +55,7 @@ export function resolveBrowserLaunch(kind, env = process.env, fsHelpers = {}) {
     throw new Error(`unsupported browser kind: ${String(kind)}`);
   }
   const hasCustomExists = typeof fsHelpers.exists === 'function';
-  const exists = fsHelpers.isExecutableFile ?? (hasCustomExists ? fsHelpers.exists : defaultIsExecutableFile);
+  const exists = fsHelpers.isExecutableFile ?? (hasCustomExists ? fsHelpers.exists : defaultIsExecutableMaybeSymlink);
   const listDirs = fsHelpers.listDirs ?? defaultListDirs;
 
   if (kind === 'tor-browser') {
@@ -57,17 +63,27 @@ export function resolveBrowserLaunch(kind, env = process.env, fsHelpers = {}) {
     if (
       typeof torBin === 'string' &&
       torBin.trim() !== '' &&
+      !torBin.includes('\0') &&
       !DISALLOWED_TOR_SUBSTITUTE_RE.test(basename(torBin)) &&
       exists(torBin)
     ) {
-      return {
-        kind: 'tor-browser',
-        playwrightEngine: 'firefox',
-        available: true,
-        executablePath: torBin,
-        launchArgs: [],
-        reason: null,
-      };
+      let resolvedPath = torBin;
+      try {
+        if (typeof fsHelpers.realpath === 'function') resolvedPath = fsHelpers.realpath(torBin);
+        else if (!hasCustomExists) resolvedPath = realpathSync(torBin);
+      } catch {
+        resolvedPath = '';
+      }
+      if (resolvedPath && !DISALLOWED_TOR_PATH_RE.test(resolvedPath) && !DISALLOWED_TOR_SUBSTITUTE_RE.test(basename(resolvedPath))) {
+        return {
+          kind: 'tor-browser',
+          playwrightEngine: 'firefox',
+          available: true,
+          executablePath: torBin,
+          launchArgs: [],
+          reason: null,
+        };
+      }
     }
     return {
       kind: 'tor-browser',

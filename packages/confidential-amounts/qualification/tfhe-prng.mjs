@@ -67,6 +67,13 @@ export function deriveU64(seed, roundIndex) {
   return v & UINT64_MASK;
 }
 
+export function classifyU64Value(v) {
+  if (v === 0n) return 'boundary-0';
+  if (v === 1n) return 'boundary-1';
+  if (v === UINT64_MASK) return 'boundary-u64max';
+  return 'seeded-u64';
+}
+
 export function deriveMetadata(seed, label, chainId = 11155111) {
   const norm = normalizeSeed(seed);
   let c;

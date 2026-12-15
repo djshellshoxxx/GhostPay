@@ -2,6 +2,7 @@ import { PirError, requireArg } from './errors.js';
 import { assertTestnetChainId } from './guard.js';
 import { leafHash, manifestLeaves, type Manifest } from './manifest.js';
 import { pirAnswer, queryBytes } from './xor.js';
+import { dpfAnswer, dpfKeyBytes } from './dpf.js';
 
 /**
  * One PIR server replica: holds the page database and answers XOR queries.
@@ -53,5 +54,19 @@ export class PirServer {
    */
   public answer(query: Uint8Array): Uint8Array {
     return pirAnswer(this.pages, query);
+  }
+
+  /** Expected DPF key length in bytes (`dpf-pir-v1`). */
+  public get dpfKeyLength(): number {
+    return dpfKeyBytes(this.pages.length);
+  }
+
+  /**
+   * Evaluates a BGI-16 DPF key over the page database; always `pageBytes` long.
+   *
+   * @throws PirError `INVALID_ARGUMENT` for a malformed DPF key.
+   */
+  public answerDpf(keyBytes: Uint8Array): Uint8Array {
+    return dpfAnswer(this.pages, keyBytes);
   }
 }

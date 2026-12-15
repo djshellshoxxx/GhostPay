@@ -3,11 +3,13 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import {
+  PINNED_TFHE_JS_ASSETS,
   PINNED_WASM,
   QualificationError,
   captureProvenance,
   compareProvenance,
   deserializeStrictProvenList,
+  verifyPinnedTfheJsAssets,
   verifyPinnedWasmBytes,
 } from './tfhe-provenance.mjs';
 
@@ -20,6 +22,7 @@ test('captureProvenance collects commit, lockfile, SDK deps, runner files, and v
   assert.match(prov.lockfileSha256, /^[0-9a-f]{64}$/);
   assert.equal(prov.dependencies['@zama-fhe/sdk'].version, '3.7.1');
   assert.equal(prov.dependencies['@fhevm/sdk'].version, '0.13.2');
+  assert.match(prov.dependencies['@zama-fhe/sdk'].packageJsonSha256, /^[0-9a-f]{64}$/);
   assert.ok(prov.dependencies['@zama-fhe/sdk'].integrity.startsWith('sha512-'));
   assert.ok(prov.dependencies['@fhevm/sdk'].integrity.startsWith('sha512-'));
   assert.ok(prov.dependencies['@playwright/test'].version);
@@ -71,6 +74,18 @@ test('compareProvenance detects commit, lockfile, dependency, runner, dirty tree
     (e) => e instanceof QualificationError && e.code === 'DEPENDENCY_MISMATCH',
   );
 
+  const badPkgJsonSha = {
+    ...cleanBase,
+    dependencies: {
+      ...cleanBase.dependencies,
+      '@zama-fhe/sdk': { ...cleanBase.dependencies['@zama-fhe/sdk'], packageJsonSha256: 'e'.repeat(64) },
+    },
+  };
+  assert.throws(
+    () => compareProvenance(badPkgJsonSha, cleanBase),
+    (e) => e instanceof QualificationError && e.code === 'DEPENDENCY_MISMATCH',
+  );
+
   const badWasm = { ...cleanBase, wasm: { ...cleanBase.wasm, sha256: 'f'.repeat(64) } };
   assert.throws(
     () => compareProvenance(badWasm, cleanBase),
@@ -88,6 +103,11 @@ test('compareProvenance detects commit, lockfile, dependency, runner, dirty tree
   );
 
   const dirty = { ...cleanBase, gitDirty: true };
+  // Default compareProvenance refuses dirty receipts fail-closed without allowDirty (H-5).
+  assert.throws(
+    () => compareProvenance(dirty, cleanBase),
+    (e) => e instanceof QualificationError && e.code === 'DIRTY_WORKING_TREE',
+  );
   assert.throws(
     () => compareProvenance(dirty, cleanBase, { requireClean: true, allowDirty: false }),
     (e) => e instanceof QualificationError && e.code === 'DIRTY_WORKING_TREE',
@@ -98,16 +118,29 @@ test('compareProvenance detects commit, lockfile, dependency, runner, dirty tree
   );
   assert.doesNotThrow(() => compareProvenance(dirty, cleanBase, { requireClean: false, allowDirty: true }));
   assert.throws(
+    () => compareProvenance({ ...cleanBase, gitDirty: 'no' }, cleanBase, { allowDirty: true }),
+    QualificationError,
+  );
+  assert.throws(
     () => compareProvenance(badDepIntegrity, undefined, { requireClean: false, allowDirty: true }),
     (e) => e instanceof QualificationError && e.code === 'DEPENDENCY_MISMATCH',
   );
 });
 
-test('verifyPinnedWasmBytes rejects tampered or truncated WASM buffers', () => {
+test('verifyPinnedWasmBytes and verifyPinnedTfheJsAssets reject tampered or truncated assets', () => {
   assert.throws(
     () => verifyPinnedWasmBytes(Buffer.from([0, 97, 115, 109, 1, 0, 0, 0])),
     (e) => e instanceof QualificationError && e.code === 'WASM_HASH_MISMATCH',
   );
+
+  const tfheDir = resolve(REPO_ROOT, 'node_modules/@fhevm/sdk/wasm/tfhe/v1.5.3');
+  const verifiedJs = verifyPinnedTfheJsAssets(tfheDir);
+  assert.equal(Object.keys(verifiedJs).length, Object.keys(PINNED_TFHE_JS_ASSETS).length);
+  for (const name of Object.keys(PINNED_TFHE_JS_ASSETS)) {
+    assert.equal(verifiedJs[name].sha256, PINNED_TFHE_JS_ASSETS[name].sha256);
+    assert.equal(verifiedJs[name].size, PINNED_TFHE_JS_ASSETS[name].size);
+    assert.ok(verifiedJs[name].bytes instanceof Buffer);
+  }
 });
 
 test('deserializeStrictProvenList rejects trailing bytes and non-canonical re-serialization mismatches', () => {

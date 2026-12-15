@@ -43,3 +43,34 @@ export {
   type HygieneSettings,
 } from './options.js';
 export { type HopAddressSource, createHopAddressSource } from './hop-source.js';
+export {
+  MAX_PLANNED_LEGS,
+  MAX_HISTORY_OBSERVATIONS,
+  MAX_FINDINGS,
+  MAX_INPUT_BYTES,
+  P08_RULE_SET_VERSION,
+  CHUNK_SIZE,
+  computeLinkPlanDigest,
+  createLinkabilityAck,
+  verifyLinkabilityAck,
+  createLinkabilityProvider,
+} from './linkability.js';
+export type {
+  AssetRefV1,
+  OperationContext,
+  ModuleResult,
+  CapabilityDescriptorV1,
+  LinkRole,
+  RepeatContext,
+  ObservationProvenance,
+  LinkConfidence,
+  LinkSeverity,
+  ExplanationCode,
+  MitigationCode,
+  PublicDestination,
+  ScopedPublicObservation,
+  LinkFactsV1,
+  LinkFindingV1,
+  LinkabilityAckV1,
+  LinkabilityProvider,
+} from './linkability.js';

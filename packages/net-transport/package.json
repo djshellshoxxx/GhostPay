@@ -15,6 +15,10 @@
     "./browser": {
       "types": "./dist/browser.d.ts",
       "default": "./dist/browser.js"
+    },
+    "./ohttp": {
+      "types": "./dist/ohttp-browser.d.ts",
+      "default": "./dist/ohttp-browser.js"
     }
   },
   "files": [

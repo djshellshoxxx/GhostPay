@@ -1,0 +1,81 @@
+{
+  "featureId": "C05",
+  "title": "Signed invoices, exact amounts and ordinary fees",
+  "date": "2026-12-08",
+  "branch": "feat/c05-signed-invoices-fees",
+  "prNumber": 897,
+  "baseSha": "71c839a071dd6d10291ed3cbeb7c11f7413599c1",
+  "mergedMainSha": "79389d42ad60d58017e002f5ce031f0ebdddaf4c",
+  "mergeCommitSha": "9bc3f49b",
+  "engineeringHeadSha": "ad58c35eedd61c9574bbd81c4820277a280093f8",
+  "recoveredPrs": [
+    { "pr": 796, "donorSha": "ce2b3418", "scope": "full closed-form grossForNet & caller boundary suites" },
+    { "pr": 845, "scope": "invoice-link strict #gpi=v1. fragment case half only (packages/tx-review/src/decode.ts left to #891)" }
+  ],
+  "statuses": {
+    "IMPLEMENTATION_COMPLETE": true,
+    "AUDIT_COMPLETE": true,
+    "QA_COMPLETE": true,
+    "MERGE_READY": true,
+    "INTEGRATED": false,
+    "FULLY_QUALIFIED": false
+  },
+  "externalQualificationBlocked": [
+    "firefox_browser",
+    "webkit_browser",
+    "tor_browser",
+    "physical_mobile_devices",
+    "local_anvil_binary",
+    "independent_professional_security_audit",
+    "integration_lock_held_by_codex_ghostpay_f483cf413900"
+  ],
+  "context7Available": false,
+  "suites": {
+    "invoiceSchema": { "files": 17, "passed": 848, "failed": 0, "skipped": 0, "stmts": 98.15, "branch": 97.83, "funcs": 100, "lines": 99.32, "sha": "2fb4fff6" },
+    "chainAdapters": { "files": 29, "passed": 680, "failed": 0, "skipped": 22, "skippedReason": "anvil binary absent locally (payments 16, router 2, quote 4)", "stmts": 97.47, "branch": 96.56, "funcs": 99.03, "lines": 98.94, "sha": "e003e87f" },
+    "paymentUri": { "files": 17, "passed": 302, "failed": 0, "skipped": 0, "stmts": 97.5, "branch": 97.11, "funcs": 100, "lines": 99.14, "sha": "e003e87f" },
+    "uxFees": { "files": 9, "passed": 117, "failed": 0, "skipped": 0, "stmts": 98.79, "branch": 98.24, "funcs": 98.14, "lines": 99.76, "sha": "e003e87f" },
+    "amountBlur": { "files": 11, "passed": 110, "failed": 0, "skipped": 0, "stmts": 98.21, "branch": 95.87, "funcs": 100, "lines": 99.7, "sha": "2fb4fff6" },
+    "cli": { "files": 41, "passed": 1056, "failed": 0, "skipped": 0, "stmts": 98.59, "branch": 97.34, "funcs": 99.11, "lines": 99.49, "sha": "2fb4fff6" },
+    "uxVaultReconciliation": { "files": 3, "passed": 75, "failed": 0, "skipped": 0, "note": "targeted reconciliation suites; scrypt keystore unchanged on this branch", "sha": "2fb4fff6" },
+    "webC05Targeted": { "files": 18, "passed": 311, "failed": 0, "skipped": 0, "sha": "2fb4fff6" },
+    "fuzz240k": {
+      "totalCases": 240000,
+      "seeds": ["2026120805", "2026120806", "2026120807", "2026120808", "2026120809", "2026120810", "2026120811"],
+      "uxFeesParity": 10000,
+      "chainAdaptersFees": 100000,
+      "webFormatUnits": 100000,
+      "invoiceSchema": 20000,
+      "paymentUriLink": 10000,
+      "sha": "e003e87f"
+    },
+    "playwrightChromeDesktopAndMobileViewport": {
+      "chromiumPath": "/usr/bin/google-chrome",
+      "fullProfile": { "passed": 4, "failed": 0, "skipped": 0 },
+      "leanProfile": { "passed": 4, "failed": 0, "skipped": 0 },
+      "sha": "ad58c35e"
+    }
+  },
+  "checks": {
+    "typecheckWorkspaces": 8,
+    "lintWorkspaces": 6,
+    "webBuildFullFiles": 21,
+    "webBuildLeanFiles": 19,
+    "ciScanSecrets": "passed",
+    "ciCheckTxOriginSolidityFiles": 40
+  },
+  "internalAiAudit": {
+    "subagent": "research",
+    "conversationId": "9cb159a3b7aabcfad7ba874b10a6d19e",
+    "equivalentToProfessionalAudit": false,
+    "findings": {
+      "criticalHigh": 0,
+      "mediumFixed": ["CLI ChainAdapterError mapped via chainAdapterErrorToCli & chainBoundary in run/receipt/reconcile (2fb4fff6)"],
+      "lowFixed": ["verifyInvoiceSignature single-read of signed.signature in sign.ts (2fb4fff6)"],
+      "lowDocumented": [
+        "ux-fees/src/preview.ts:253-257 unreachable roundingExtra defensive branch",
+        "apps/web/src/lib/receipts.ts whitespace before new URL() untouched (owned by PR #886)"
+      ]
+    }
+  }
+}

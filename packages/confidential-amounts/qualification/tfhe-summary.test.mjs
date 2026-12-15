@@ -11,7 +11,12 @@ import {
   generateSummary,
 } from './tfhe-summary.mjs';
 import { verifyReceiptFile } from './tfhe-verify.mjs';
-import { PINNED_WASM, QualificationError, captureProvenance } from './tfhe-provenance.mjs';
+import {
+  PINNED_WASM,
+  QualificationError,
+  captureProvenance,
+} from './tfhe-provenance.mjs';
+import { classifyU64Value, deriveTestId, deriveU64 } from './tfhe-prng.mjs';
 import { buildEmptyReceiptV2, sealReceipt } from './tfhe-schema.mjs';
 
 const REPO_ROOT = resolve(fileURLToPath(new URL('../../..', import.meta.url)));
@@ -44,12 +49,42 @@ function makeReceipt() {
   r.node.completedRounds = 3;
   r.node.rssPeakMB = 400;
   r.node.rounds = [
-    { roundIndex: 0, testId: 'r-0', status: 'passed', valueBitsClass: 'boundary-1', encryptProveMs: 100, verifyExpandDecryptMs: 200, provenListBytes: 18794, workerId: 0, error: null },
-    { roundIndex: 1, testId: 'r-1', status: 'passed', valueBitsClass: 'boundary-u64max', encryptProveMs: 150, verifyExpandDecryptMs: 250, provenListBytes: 18794, workerId: 1, error: null },
-    { roundIndex: 2, testId: 'r-2', status: 'passed', valueBitsClass: 'boundary-0', encryptProveMs: 300, verifyExpandDecryptMs: 500, provenListBytes: 18794, workerId: 0, error: null },
+    {
+      roundIndex: 0,
+      testId: deriveTestId('node-round', r.parameters.seed, 0),
+      status: 'passed',
+      valueBitsClass: classifyU64Value(deriveU64(r.parameters.seed, 0)),
+      encryptProveMs: 100,
+      verifyExpandDecryptMs: 200,
+      provenListBytes: 18794,
+      workerId: 0,
+      error: null,
+    },
+    {
+      roundIndex: 1,
+      testId: deriveTestId('node-round', r.parameters.seed, 1),
+      status: 'passed',
+      valueBitsClass: classifyU64Value(deriveU64(r.parameters.seed, 1)),
+      encryptProveMs: 150,
+      verifyExpandDecryptMs: 250,
+      provenListBytes: 18794,
+      workerId: 1,
+      error: null,
+    },
+    {
+      roundIndex: 2,
+      testId: deriveTestId('node-round', r.parameters.seed, 2),
+      status: 'passed',
+      valueBitsClass: classifyU64Value(deriveU64(r.parameters.seed, 2)),
+      encryptProveMs: 300,
+      verifyExpandDecryptMs: 500,
+      provenListBytes: 18794,
+      workerId: 0,
+      error: null,
+    },
   ];
   r.negative.status = 'passed';
-  for (const k of ['wrongUser', 'wrongContract', 'wrongChain', 'tamperedProof', 'truncated', 'paddedProof', 'wrongPublicKey', 'kindIsUint64']) {
+  for (const k of ['wrongUser', 'wrongContract', 'wrongChain', 'tamperedProof', 'truncated', 'paddedProof', 'wrongPublicKey']) {
     r.negative.checks[k] = {
       testId: `neg-${k}`,
       status: 'passed',
@@ -59,6 +94,14 @@ function makeReceipt() {
       diagnostic: null,
     };
   }
+  r.negative.checks.kindIsUint64 = {
+    testId: 'neg-kindIsUint64',
+    status: 'passed',
+    expectedRefusal: false,
+    refused: false,
+    durationMs: 5,
+    diagnostic: null,
+  };
   r.browsers = {
     'tor-browser': {
       requested: false,
@@ -72,7 +115,8 @@ function makeReceipt() {
       encryptProveU64Ms: null,
       provenListBytes: null,
       nodeVerifiedAndDecrypted: false,
-      browserNegativeTamperRefused: null,
+      nodeTamperedBrowserProofRefused: null,
+      browserNegativeTruncatedRefused: null,
       jsHeapUsedMB: null,
       egressLoopbackOnly: true,
       egressBlockedCount: 0,
@@ -103,7 +147,7 @@ test('computeLatencyStats and generateSummary compute exact percentiles and mark
   assert.match(md, /tor-browser.*unqualified/);
 });
 
-test('verifyReceiptFile and tfhe-verify CLI validate intact receipts and fail nonzero on tampering or mismatch', (t) => {
+test('verifyReceiptFile and tfhe-verify CLI validate intact receipts and fail nonzero on tampering, mismatch, or bad browser args', (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'p13-verify-test-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -127,4 +171,10 @@ test('verifyReceiptFile and tfhe-verify CLI validate intact receipts and fail no
   const badRun = spawnSync(process.execPath, [verifyCli, badPath, '--allow-dirty'], { encoding: 'utf8', timeout: 5000 });
   assert.notEqual(badRun.status, 0);
   assert.match(badRun.stderr, /integrity|RECEIPT_INTEGRITY_MISMATCH/i);
+
+  for (const badBrowsersArg of [['--require-browsers', ''], ['--require-browsers', ','], ['--require-browsers', 'chromium,'], ['--require-browsers', '--allow-dirty'], ['--require-browsers', 'unknown-browser']]) {
+    const cliFail = spawnSync(process.execPath, [verifyCli, path, ...badBrowsersArg], { encoding: 'utf8', timeout: 5000 });
+    assert.notEqual(cliFail.status, 0);
+    assert.match(cliFail.stderr, /INVALID_ARGS|unknown browser|--require-browsers/i);
+  }
 });

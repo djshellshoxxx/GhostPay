@@ -27,7 +27,7 @@ test('accepts the completed Node workload and a requested passing browser worklo
 
 test('rejects missing or skipped Node success', () => {
   for (const runs of [undefined, 0, -1, 1.5, NaN]) {
-    assert.throws(() => assertTfheQualification({ ...passing(), runs }), /completed Node round/);
+    assert.throws(() => assertTfheQualification({ ...passing(), runs }), /completed Node round|non-finite/);
   }
   for (const verdict of [undefined, false, 'true']) {
     assert.throws(() => assertTfheQualification({
@@ -84,7 +84,8 @@ import {
   sealReceipt,
   verifyReceiptIntegrity,
 } from './tfhe-schema.mjs';
-import { PINNED_WASM, captureProvenance } from './tfhe-provenance.mjs';
+import { PINNED_WASM, QualificationError, captureProvenance } from './tfhe-provenance.mjs';
+import { classifyU64Value, deriveTestId, deriveU64 } from './tfhe-prng.mjs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -118,11 +119,12 @@ function makeValidV2({ runs = 2, browsers = {} } = {}) {
   r.node.completedRounds = runs;
   r.node.rssPeakMB = 350;
   for (let i = 0; i < runs; i += 1) {
+    const val = deriveU64(r.parameters.seed, i);
     r.node.rounds.push({
       roundIndex: i,
-      testId: `node-round-${String(i).padStart(16, '0')}`,
+      testId: deriveTestId('node-round', r.parameters.seed, i),
       status: 'passed',
-      valueBitsClass: i === 0 ? 'boundary-1' : 'boundary-u64max',
+      valueBitsClass: classifyU64Value(val),
       encryptProveMs: 1000 + i,
       verifyExpandDecryptMs: 2000 + i,
       provenListBytes: 18794,
@@ -169,7 +171,8 @@ test('v2 receipt canonicalization, integrity sealing, and strict validation pass
         encryptProveU64Ms: 7500,
         provenListBytes: 18794,
         nodeVerifiedAndDecrypted: true,
-        browserNegativeTamperRefused: true,
+        nodeTamperedBrowserProofRefused: true,
+        browserNegativeTruncatedRefused: true,
         jsHeapUsedMB: 3.5,
         egressLoopbackOnly: true,
         egressBlockedCount: 0,
@@ -198,7 +201,7 @@ test('v2 validator rejects tampered digest, duplicate round/testId, wrong counts
 
   const dupTestId = makeValidV2({ runs: 2 });
   dupTestId.node.rounds[1].testId = dupTestId.node.rounds[0].testId;
-  assert.throws(() => assertTfheQualification(sealReceipt(dupTestId), { requireV2: true, allowDirty: true }), /duplicate testId/i);
+  assert.throws(() => assertTfheQualification(sealReceipt(dupTestId), { requireV2: true, allowDirty: true }), /duplicate testId|deterministic testId/i);
 
   const interruptedRound = makeValidV2({ runs: 2 });
   interruptedRound.node.rounds[1].status = 'interrupted';
@@ -227,7 +230,8 @@ test('v2 validator rejects tampered digest, duplicate round/testId, wrong counts
         encryptProveU64Ms: null,
         provenListBytes: null,
         nodeVerifiedAndDecrypted: false,
-        browserNegativeTamperRefused: null,
+        nodeTamperedBrowserProofRefused: null,
+        browserNegativeTruncatedRefused: null,
         jsHeapUsedMB: null,
         egressLoopbackOnly: true,
         egressBlockedCount: 0,
@@ -274,9 +278,102 @@ test('v2 validator requires paddedProof, rejects Proxy and non-enumerable smuggl
   assert.throws(() => assertTfheQualification(nonEnum, { requireV2: true, allowDirty: true }), /non-enumerable|plain/i);
 
   const swappedDep = makeValidV2();
-  swappedDep.provenance.dependencies['@fhevm/sdk'] = { version: '0.13.2', integrity: 'sha512-tampered' };
+  swappedDep.provenance.dependencies['@fhevm/sdk'] = {
+    version: '0.13.2',
+    integrity: 'sha512-tampered',
+    packageJsonSha256: swappedDep.provenance.dependencies['@fhevm/sdk'].packageJsonSha256,
+  };
   assert.throws(
     () => assertTfheQualification(sealReceipt(swappedDep), { requireV2: true, allowDirty: true }),
     /dependency|DEPENDENCY_MISMATCH/i,
+  );
+});
+
+test('v2 validator enforces negative polarities, deterministic testId/valueBitsClass, browser negative booleans, timestamps, and integrity keys (H-1/H-2/H-6)', () => {
+  // H-1: inverted kindIsUint64 polarity or missing refusal on refusal check rejected
+  const wrongPolarity = makeValidV2();
+  wrongPolarity.negative.checks.kindIsUint64.expectedRefusal = true;
+  wrongPolarity.negative.checks.kindIsUint64.refused = true;
+  assert.throws(
+    () => assertTfheQualification(sealReceipt(wrongPolarity), { requireV2: true, allowDirty: true }),
+    /kindIsUint64|polarity|expectedRefusal/i,
+  );
+
+  const wrongTestId = makeValidV2();
+  wrongTestId.node.rounds[0].testId = 'forged-test-id';
+  assert.throws(
+    () => assertTfheQualification(sealReceipt(wrongTestId), { requireV2: true, allowDirty: true }),
+    /deterministic testId/i,
+  );
+
+  const wrongClass = makeValidV2();
+  wrongClass.node.rounds[0].valueBitsClass = 'boundary-0';
+  assert.throws(
+    () => assertTfheQualification(sealReceipt(wrongClass), { requireV2: true, allowDirty: true }),
+    /valueBitsClass/i,
+  );
+
+  // H-2: unrequested browser with passed status & partial browser negative checks rejected
+  const baseBrowser = {
+    requested: true,
+    status: 'passed',
+    browserVersion: '158.0.8127.36',
+    userAgent: 'HeadlessChrome/158.0.0.0',
+    crossOriginIsolated: false,
+    wasmVerified: true,
+    wasmSha256: PINNED_WASM.sha256,
+    wasmFetchVerifyInitMs: 60,
+    encryptProveU64Ms: 7500,
+    provenListBytes: 18794,
+    nodeVerifiedAndDecrypted: true,
+    nodeTamperedBrowserProofRefused: true,
+    browserNegativeTruncatedRefused: true,
+    jsHeapUsedMB: 3.5,
+    egressLoopbackOnly: true,
+    egressBlockedCount: 0,
+    egressOrigins: ['http://127.0.0.1:<ephemeral>'],
+    servedPaths: ['/', '/tfhe.js', '/tfhe_bg.wasm'],
+    reason: null,
+  };
+  const unreqPassed = makeValidV2({ runs: 1, browsers: { chromium: { ...baseBrowser, requested: false } } });
+  assert.throws(
+    () => assertTfheQualification(unreqPassed, { requireV2: true, allowDirty: true }),
+    /unrequested/i,
+  );
+
+  const missingBrowserNeg = makeValidV2({
+    runs: 1,
+    browsers: { chromium: { ...baseBrowser, nodeTamperedBrowserProofRefused: false } },
+  });
+  assert.throws(
+    () => assertTfheQualification(missingBrowserNeg, { requireV2: true, requiredBrowsers: ['chromium'], allowDirty: true }),
+    /tamper or truncation/i,
+  );
+  const missingTruncatedNeg = makeValidV2({
+    runs: 1,
+    browsers: { chromium: { ...baseBrowser, browserNegativeTruncatedRefused: false } },
+  });
+  assert.throws(
+    () => assertTfheQualification(missingTruncatedNeg, { requireV2: true, requiredBrowsers: ['chromium'], allowDirty: true }),
+    /tamper or truncation/i,
+  );
+
+  // H-6: extra keys on integrity envelope and array extra property smuggling rejected
+  const extraIntegrity = makeValidV2();
+  extraIntegrity.integrity.smuggled = 'x';
+  assert.throws(() => verifyReceiptIntegrity(extraIntegrity), QualificationError);
+
+  const extraArrayProp = makeValidV2();
+  extraArrayProp.node.rounds.smuggled = 'x';
+  assert.throws(
+    () => assertTfheQualification(extraArrayProp, { requireV2: true, allowDirty: true }),
+    /non-index array property/i,
+  );
+
+  const badTimestamp = makeValidV2();
+  badTimestamp.completedAt = 'not-an-iso-timestamp';
+  assert.throws(
+    () => assertTfheQualification(sealReceipt(badTimestamp), { requireV2: true, allowDirty: true }),
+    /completedAt|ISO/i,
   );
 });

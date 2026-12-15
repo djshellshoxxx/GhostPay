@@ -114,3 +114,15 @@ test('reconcileHistoricalEvidence degrades git log provenance cleanly in shallow
   assert.deepEqual(report.browserArtifactsDrift.driftCommits, []);
   assert.equal(report.browserArtifactsDrift.pinSourceDrifted, true);
 });
+
+test('Wave C: tfhe-reconcile CLI rejects unknown flags and missing output values with INVALID_ARGS', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const { fileURLToPath } = await import('node:url');
+  const script = fileURLToPath(new URL('./tfhe-reconcile.mjs', import.meta.url));
+
+  for (const args of [['--unknown-flag'], ['--json-out'], ['--md-out', '--json-out']]) {
+    const run = spawnSync(process.execPath, [script, ...args], { encoding: 'utf8', timeout: 3000 });
+    assert.notEqual(run.status, 0);
+    assert.match(run.stderr, /INVALID_ARGS/);
+  }
+});

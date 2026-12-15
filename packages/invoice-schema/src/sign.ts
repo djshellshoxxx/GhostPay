@@ -1,7 +1,7 @@
 import { secp256k1 } from '@noble/curves/secp256k1.js';
 import { keccak_256 } from '@noble/hashes/sha3.js';
 import { bytesToHex, concatBytes, hexToBytes, utf8ToBytes } from '@noble/hashes/utils.js';
-import { SigningError } from './errors.js';
+import { SchemaError, SigningError } from './errors.js';
 import { canonicalize } from './json.js';
 import { validateInvoice, type Invoice } from './schema.js';
 
@@ -99,10 +99,12 @@ export function signInvoice(invoice: Invoice, signingKey: Uint8Array): SignedInv
  * @testVector invoice-v1-sample
  */
 export function verifyInvoiceSignature(signed: SignedInvoice): boolean {
+  if (typeof signed !== 'object' || signed === null) throw new SchemaError('$');
   const clean = validateInvoice(signed.invoice);
-  if (!SIG_RE.test(signed.signature)) return false;
+  const signature: unknown = signed.signature;
+  if (typeof signature !== 'string' || !SIG_RE.test(signature)) return false;
   try {
-    return secp256k1.verify(hexToBytes(signed.signature), invoiceDigest(clean), hexToBytes(clean.signer), {
+    return secp256k1.verify(hexToBytes(signature), invoiceDigest(clean), hexToBytes(clean.signer), {
       prehash: false,
       lowS: true,
     });
