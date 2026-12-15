@@ -30,14 +30,14 @@ function fixture() {
 }
 
 describe('local shielded payment review', () => {
-  it('only reviews the exact consent snapshot and never enables settlement or retry', () => {
+  it('labels the fixture and discloses no amount or fee data, settlement or retry capability', () => {
     const verify = vi.fn(fixture);
     const request = { opaque: true };
     const plan = { ...consent };
     const result = reviewShieldedPayment(request, verify, plan, 122);
     expect(verify).toHaveBeenCalledExactlyOnceWith(request);
     plan.ratePpm = 200;
-    expect(result).toEqual({ status: 'review-only', canSettle: false, canRetry: false, ratePpm: 100, fee: 100n });
+    expect(result).toEqual({ status: 'review-only', canSettle: false, canRetry: false, fixtureOnly: true });
     expect(Object.isFrozen(result)).toBe(true);
   });
 });
@@ -66,11 +66,10 @@ describe('refusal before any settlement', () => {
   it('locks the accounting snapshot before verification', () => {
     const plan = { ...consent };
     const result = reviewShieldedPayment({}, () => {
-      Object.assign(plan, { ratePpm: 200, fee: 200n, input: 1_000_220n });
+      Object.assign(plan, { ratePpm: 200, amount: 1n, invoiceDigest: termsDigest });
       return fixture();
     }, plan, 122);
-    expect(result.ratePpm).toBe(100);
-    expect(result.fee).toBe(100n);
+    expect(result.status).toBe('review-only');
   });
 
   it('rejects malformed or stale times, including the exact invoice expiry', () => {

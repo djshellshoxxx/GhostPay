@@ -91,7 +91,7 @@ export function reviewShieldedPayment(
   assertShieldedAccounting(plan);
   try {
     if (matches(verify(request), plan, nowSeconds)) {
-      return Object.freeze({ status: 'review-only', canSettle: false, canRetry: false, ratePpm: plan.ratePpm, fee: plan.fee } as const);
+      return Object.freeze({ status: 'review-only', canSettle: false, canRetry: false, fixtureOnly: true } as const);
     }
   } catch {
     // Neither private input nor upstream errors cross this boundary.
