@@ -4,14 +4,16 @@
 
 | Rev 3 | Baseline and evidence | Remaining work and dependency | Owner / gate |
 | --- | --- | --- | --- |
-| D1 | #875 RAILGUN exit adapter, #896 ZK01–20 and QA2 merged. Neither proves confidential internal settlement. | Verify curve, deployment, artifact, ceremony and audit scope. | A / blocked |
-| D2 | Testnet guard and unverified manifests. No approved asset. | Isolate local fixtures. Ethereum first, Sepolia conditional. | B / owner pins |
-| D3 | Legacy sidecars removable. #963 proposes signed envelope. | Check verified facts against explicit consent. Require envelope owner integration. | B / open |
+| D1 | #875 RAILGUN exit adapter, #896 ZK01–20 and QA2 merged. Neither proves confidential internal settlement. | Verify curve, deployment, artifact, ceremony and audit scope. | A / [evaluated](PROTOCOL.md), blocked |
+| D2 | Testnet guard and unverified manifests. No approved asset. | Isolate local fixtures. Ethereum first, Sepolia conditional. | B / 31337 fixture tested, owner pins pending |
+| D3 | Legacy sidecars removable. #963 proposes signed envelope. | Check verified facts against explicit consent. Require envelope owner integration. | B / signed fixture tested, production integration blocked |
 | D4 | External pool planner and providers for exits. | Keep screening, provider disclosure and independent verification. | A/B / blocked for live use |
-| D5 | Existing exit bps and ordinary fees are distinct. | Check ppm, liability and exact conservation. Basis, rounding, dust and enforcement unselected. | C / open |
-| D6 | Encrypted note vault and seed recovery. | Reimport, interruption and reconciliation evidence. Independent journal and Tor remain gates. | D / open |
+| D5 | Existing exit bps and ordinary fees are distinct. | Check ppm, liability and exact conservation. Basis, rounding, dust and enforcement unselected. | C / model tested, policy open |
+| D6 | Encrypted note vault and seed recovery. | Reimport, interruption and reconciliation evidence. Independent journal and Tor remain gates. | D / tested on fixtures, CS-02 open |
 | D7 | Locked dependencies, no new SDK selected. | Record exact licences and gaps. | A / owner review |
-| D8 | Historical QA2 in docs/agent-results/zk-p14. #945 is a separate draft. | Real proofs, browser, regression, independent review and CI. | E/F / NO-GO |
+| D8 | Historical QA2 in docs/agent-results/zk-p14. #945 is a separate draft. | Real proofs, browser, regression, independent review and CI. | E/F / [reviewed](AUDIT.md), NO-GO |
+
+[Qualification and handoff](EVIDENCE.md) · [Independent audit](AUDIT.md) · [CI and final source](https://github.com/djshellshoxxx/GhostPay/pull/1003/checks)
 
 ## Portable review interface
 
