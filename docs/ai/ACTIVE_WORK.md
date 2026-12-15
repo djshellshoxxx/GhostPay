@@ -1,3 +1,7 @@
+# Offline payment journal reader (2026-12-14)
+
+Worker: Codex, GP-PAYMENT-RECOVERY-FINAL. Branch `feat/offline-payment-journal-reader-20261214` based on #908 at `d693c7aab2958447b97a0e1eb2ad0729d3a24359`. Own new `tools/payment-journal-reader/` files and this additive claim. Build a standalone HTML reader for the v1 encrypted journal. Verify local-file use, authenticated active and dismissed evidence, failed opens, no wallet or network access, and compatibility with the actual exporter. #908 retains journal ownership, #986 retains browser qualification, and existing owners retain checkout, wallet UI, finality, and integration. Merge depends on the qualified parent and the integration coordinator.
+
 # C07 follow-up on PR #908 (in progress, supersedes earlier readiness)
 
 Worker Codex, branch `feat/c07-durable-payment-attempts`, PR head `eae5cbe2b692a185013ee1c63be5e0ae4cdc959c`, main `2dc73377bb61f8286cd8b8de7eed9911cf85dfb4`.
