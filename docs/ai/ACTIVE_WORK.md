@@ -1,3 +1,12 @@
+# GP-CS-ENGINEERING-01 • dormant confidential payment review (2026-12-15)
+
+Codex coordinator on `feat/gp-cs-01-dormant-review`, base `2dc73377bb61f8286cd8b8de7eed9911cf85dfb4`. Scope per #990 revision 3. Reviewed open PRs, remote branches and released lease generation 88. Additive claim only.
+
+- Coordinator B owns `packages/external-pools/src/{index,shieldedReview,shieldedReview.test}.ts`, `docs/qualification/gp-cs-01/**` and `apps/web/src/shieldedExclusion.test.ts`. C owns only new `packages/external-pools/src/{shieldedAccounting,shieldedAccounting.test}.ts`. D owns only new `packages/external-pools/src/shieldedRecovery.test.ts`. A/E/F are read-only. Isolated workers, coordinator alone integrates.
+- Acceptance requires a portable offline review of verified shielded invoice facts, locked fee terms, conservation, synthetic backup restoration, adapter and browser evidence, independent review and lean exclusion. No settlement, public fallback, new dependencies, protocol choice or activation. Existing owners retain all other files, including #945, #996, #926, #963, #941, #908, #897 and #931 boundaries.
+
+---
+
 # SCAN-A/SCAN-B slice — optional reference service for the public `/v1/logs` announcement API (2026-11-25 UTC)
 
 - Worker: Claude Code session `serene-hawking-kjd54q` (single lead worker; no delegated workers). Branch `claude/serene-hawking-kjd54q`, base `main` `5dc05bd6b73effef3d6fd3443a2e2fdde1103d3a`.
