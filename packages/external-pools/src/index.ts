@@ -26,3 +26,5 @@ export * from './adapters/mock/index.js';
 export { S1, D1, D2, makeSeed, makeSigner, makeRequest, stubTransport, json, makeReceipt, fakeChainReader } from './testkit.js';
 export type { RecordedCall } from './testkit.js';
 export { asHex } from './hex.js';
+export { reviewShieldedPayment } from './shieldedReview.js';
+export type { ShieldedConsent, VerifiedShieldedRequest } from './shieldedReview.js';
