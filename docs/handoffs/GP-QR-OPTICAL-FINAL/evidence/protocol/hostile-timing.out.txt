@@ -1,0 +1,7 @@
+1 MiB "A"            -> BAD_CHUNK, 0.070 / 0.006 / 0.003 / 0.003 / 0.004 ms (5 runs), session intact: true, missing=5
+10 MiB "A"           -> BAD_CHUNK, 0.005 / 0.004 / 0.003 / 0.004 / 0.012 ms (5 runs), session intact: true, missing=5
+16 MiB "A"           -> BAD_CHUNK, 0.005 / 0.003 / 0.003 / 0.003 / 0.003 ms (5 runs), session intact: true, missing=5
+10^6 slashes         -> BAD_CHUNK, 0.003 / 0.003 / 0.003 / 0.003 / 0.003 ms (5 runs), session intact: true, missing=5
+200k x "GPQ1/"       -> BAD_CHUNK, 0.003 / 0.003 / 0.003 / 0.003 / 0.003 ms (5 runs), session intact: true, missing=5
+100k-digit index     -> BAD_CHUNK, 0.003 / 0.003 / 0.003 / 0.003 / 0.003 ms (5 runs), session intact: true, missing=5
+100k astral chars    -> BAD_CHUNK, 0.003 / 0.003 / 0.003 / 0.003 / 0.007 ms (5 runs), session intact: true, missing=5

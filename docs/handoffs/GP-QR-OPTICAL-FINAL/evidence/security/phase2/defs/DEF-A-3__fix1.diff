@@ -1,0 +1,11 @@
+--- a/packages/qr-exchange/src/readers.ts
++++ b/packages/qr-exchange/src/readers.ts
+@@ -105,7 +105,7 @@
+   return {
+     decode(frame) {
+       const r = jsQR(frame.data, frame.width, frame.height, { inversionAttempts: 'dontInvert' });
+-      return r === null ? null : r.data;
++      return r === null || r.data.length === 0 ? null : r.data;
+     },
+   };
+ }

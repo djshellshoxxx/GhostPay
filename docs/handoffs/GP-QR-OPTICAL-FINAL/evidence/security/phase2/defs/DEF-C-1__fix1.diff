@@ -1,0 +1,36 @@
+--- a/packages/qr-exchange/src/camera.ts
++++ b/packages/qr-exchange/src/camera.ts
+@@ -6,6 +6,8 @@
+   stop(): void;
+   /** Only `deviceId` is read (to pick the next camera); labels are never read. */
+   getSettings?(): { readonly deviceId?: string };
++  /** MediaStreamTrack.readyState; 'ended' once the device is gone or the track was stopped. */
++  readonly readyState?: string;
+ }
+ export interface MediaStreamLike {
+   getTracks(): readonly MediaTrackLike[];
+@@ -62,6 +64,17 @@
+   return typeof v === 'object' && v !== null && typeof (v as { getTracks?: unknown }).getTracks === 'function';
+ }
+ 
++/** True when the stream has tracks and every one reports readyState 'ended' (device unplugged, revoked or stopped elsewhere). */
++function allTracksEnded(stream: unknown): boolean {
++  if (!isStream(stream)) return false;
++  try {
++    const tracks = stream.getTracks();
++    return tracks.length > 0 && tracks.every((t) => t.readyState === 'ended');
++  } catch {
++    return false;
++  }
++}
++
+ /** Stops tracks on a captured stream without touching a video element that may now own another stream. */
+ function stopStream(stream: unknown): void {
+   if (!isStream(stream)) return;
+@@ -243,6 +256,7 @@
+     let failures = 0;
+     while (signal?.aborted !== true) {
+       if (video.srcObject !== ownedStream) break;
++      if (allTracksEnded(ownedStream)) throw new QrExchangeError('CAMERA_UNAVAILABLE');
+       if (video.readyState >= HAVE_CURRENT_DATA && video.videoWidth > 0 && video.videoHeight > 0) {
+         let text: string | null = null;
