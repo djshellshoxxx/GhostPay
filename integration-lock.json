@@ -1,15 +1,13 @@
 {
   "format": "ghostpay-integration-lock/1",
-  "status": "released",
-  "owner": "claude-gp-privacy-ux-final-972",
-  "token": "claude-286-972-1797042238-aca9efc6c428",
-  "generation": 88,
-  "base_sha": "5517b129afdecf709dd45cb4c8855435b1704246",
-  "head_sha": "5ae13a963688bd3afe1d675f3dac09036def5de3",
-  "merge_tree_sha": "48fa90d7ba84e4df4f22d653a2749046f33f8fe5",
-  "acquired_at": "2026-12-12T02:23:58.000Z",
-  "heartbeat_at": "2026-12-12T02:23:58.000Z",
-  "expires_at": "2026-12-12T03:53:58.000Z",
-  "merged_sha": "803cddea11fe54f4c7357660c17f4b9e41b58ca2",
-  "released_at": "2026-12-12T02:24:14.000Z"
+  "status": "held",
+  "generation": 89,
+  "owner": "codex-gp-cs-01-pr1003",
+  "token": "0415fdae-d147-49d2-bec0-9e39a3a5fbdc",
+  "base_sha": "2dc73377bb61f8286cd8b8de7eed9911cf85dfb4",
+  "head_sha": "6f82e97df70c74be6b6c03d616e73f7ad3c186be",
+  "merge_tree_sha": "a71e6a1c323837f6205c98ed614ad041b91b0b0c",
+  "acquired_at": "2026-12-15T04:38:01.423Z",
+  "heartbeat_at": "2026-12-15T04:38:01.423Z",
+  "expires_at": "2026-12-15T05:08:01.423Z"
 }
