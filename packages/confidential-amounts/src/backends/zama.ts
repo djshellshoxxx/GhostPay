@@ -107,6 +107,38 @@ export interface ZamaSdkPort {
  * {@link CtError} (raw SDK, viem or port errors, which can embed key material such as an out-of-range
  * key scalar) becomes `CtError(code, message)` with a fixed message. A failing `close` is contained.
  */
+const DEFAULT_SESSION_OPEN_TIMEOUT_MS = 60_000;
+
+async function openBoundedSession(port: ZamaSdkPort, o: ZamaOpenOptions): Promise<ZamaSession> {
+  const openPromise = port.open(o);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let timedOut = false;
+  try {
+    return await Promise.race([
+      openPromise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          timedOut = true;
+          reject(new Error('session open timed out'));
+        }, DEFAULT_SESSION_OPEN_TIMEOUT_MS);
+      }),
+    ]);
+  } catch (e) {
+    if (timedOut) {
+      void Promise.resolve(openPromise).then((late) => {
+        try {
+          late.close();
+        } catch {
+          // Best-effort cleanup for a session that resolved after timeout.
+        }
+      }, () => undefined);
+    }
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function withSession<T>(
   port: ZamaSdkPort,
   o: { chainId: number; stealthKey?: Hex; signer?: StealthSigner; purpose?: ZamaSessionPurpose },
@@ -116,7 +148,7 @@ async function withSession<T>(
 ): Promise<T> {
   let session: ZamaSession | undefined;
   try {
-    session = await port.open(o);
+    session = await openBoundedSession(port, o);
     return await fn(session);
   } catch (e) {
     if (e instanceof CtError) throw e;
@@ -238,7 +270,12 @@ export class ZamaBackend implements ConfidentialBackend {
       );
     // A port that gates sessions (GuardedZamaPort) unseals the key itself, only after its lease is granted (SA-04).
     if (this.#port.opensWithSigner === true) return run({ signer });
-    return signer.withKey((stealthKey) => run({ stealthKey }));
+    try {
+      return await signer.withKey((stealthKey) => run({ stealthKey }));
+    } catch (e) {
+      if (e instanceof CtError) throw e;
+      throw new CtError('DECRYPT_FAILED', 'user decryption failed');
+    }
   }
 
   /** @inheritdoc The token must be pinned. */

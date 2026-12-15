@@ -83,6 +83,6 @@ contract EchidnaConfidentialRouter {
     /// @notice The constructor-fixed token set and immutables never change.
     function echidna_config_immutable() external view returns (bool) {
         return ROUTER.isTokenAllowed(TOKEN) && ROUTER.FEE_RECIPIENT() == FEE_RECIPIENT
-            && ROUTER.FEE_DIVISOR() == 400 && ROUTER.lastFlush(TOKEN) == 0;
+            && ROUTER.FEE_DIVISOR() == 400 && ROUTER.epochStart(TOKEN) == 0;
     }
 }

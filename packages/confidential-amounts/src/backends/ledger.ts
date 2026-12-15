@@ -46,6 +46,7 @@ interface RouterState {
 }
 
 const lc = (a: string): string => a.toLowerCase();
+const lh = (h: Hex): Hex => h.toLowerCase() as Hex;
 const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
 /** `GhostPayConfidentialRouter.MAX_TOKENS`. */
 const MAX_ROUTER_TOKENS = 8;
@@ -84,7 +85,9 @@ export class CleartextLedger {
 
   /** Registers a confidential token that holds balances for addresses. */
   public deployToken(token: Address): void {
-    this.#tokens.set(lc(token), {
+    const addr = lc(token);
+    if (this.#tokens.has(addr)) revert('token already deployed');
+    this.#tokens.set(addr, {
       balances: new Map(),
       balanceHandles: new Map(),
       operators: new Map(),
@@ -181,9 +184,10 @@ export class CleartextLedger {
 
   /** Public decryption (only for handles made publicly decryptable, e.g. unwrap requests). Returns value and a proof. */
   public publicDecrypt(handle: Hex): { cleartext: bigint; proof: Hex } {
-    const r = this.#rec(handle);
+    const h = lh(handle);
+    const r = this.#rec(h);
     if (!r.publicDecryptable) throw new CtError('ACL_DENIED', 'handle is not publicly decryptable');
-    return { cleartext: r.value, proof: keccak256(`${handle}:${r.value}` as Hex) };
+    return { cleartext: r.value, proof: keccak256(`${h}:${r.value}` as Hex) };
   }
 
   /**
@@ -225,11 +229,12 @@ export class CleartextLedger {
     const token = this.#token(tokenAddr);
     if (!this.#isOperator(token, sender, routerAddr, now)) revert('NotOperator');
 
-    const input = this.#inputs.get(encGross);
+    const encHandle = lh(encGross);
+    const input = this.#inputs.get(encHandle);
     if (!input || input.user !== sender || input.contract !== routerAddr) revert('invalid input proof');
-    if (inputProof !== keccak256(`${encGross}${sender}${routerAddr}` as Hex)) revert('invalid input proof');
+    if (inputProof !== keccak256(`${encHandle}${sender}${routerAddr}` as Hex)) revert('invalid input proof');
     const events: LedgerEvent[] = [];
-    const gross = this.#rec(encGross).value;
+    const gross = this.#rec(encHandle).value;
 
     const t = this.#move(token, tokenAddr, sender, routerAddr, gross, events);
     this.#allow(t, [sender, routerAddr, tokenAddr]);
@@ -300,13 +305,14 @@ export class CleartextLedger {
       }
       case 'finalizeUnwrap': {
         const [id, cleartext, proof] = call.args;
-        const receiver = token.unwrapRequests.get(id);
+        const reqId = lh(id);
+        const receiver = token.unwrapRequests.get(reqId);
         if (receiver === undefined) revert('InvalidUnwrapRequest');
         // OZ deletes before `checkSignatures`, but a failed check reverts the whole call. This ledger has no
         // rollback, so it verifies first and consumes the request only on success.
-        const pd = this.publicDecrypt(id);
+        const pd = this.publicDecrypt(reqId);
         if (proof !== pd.proof || cleartext !== pd.cleartext) revert('invalid decryption proof');
-        token.unwrapRequests.delete(id);
+        token.unwrapRequests.delete(reqId);
         const r = receiver as string;
         token.held -= cleartext;
         token.underlying.set(r, (token.underlying.get(r) ?? 0n) + cleartext);
@@ -326,13 +332,13 @@ export class CleartextLedger {
   }
 
   #rec(handle: Hex): HandleRec {
-    const r = this.#handles.get(handle);
+    const r = this.#handles.get(lh(handle));
     if (!r) return revert('unknown handle');
     return r;
   }
 
   #newHandle(value: bigint, allowed: readonly string[]): Hex {
-    const handle = bytesToHex(this.#random());
+    const handle = lh(bytesToHex(this.#random()));
     if (this.#handles.has(handle)) return revert('handle collision');
     this.#handles.set(handle, { value, allowed: new Set(allowed), publicDecryptable: false });
     return handle;
