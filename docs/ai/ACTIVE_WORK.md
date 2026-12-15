@@ -1,3 +1,33 @@
+# GP-CS-RECOVERY-02 — interrupted import and isolated restore (2026-12-15)
+
+Coordinator: Codex, branch `codex/non-fhe-recovery-publication-20261215`, base
+`d428dffc57472149bf64bfced016965a972e3b7a`. Recovery worker uses isolated branch
+`codex/cs02-import-cleanup-20261215`; independent reviewer uses
+`codex/cs02-independent-qa-20261215`. Trail of Bits published skills, Caveman,
+EngineeringSuite and Context7 support this defensive local engineering work.
+
+- Recovery worker owns only `packages/external-pools/src/vault.ts` and new
+  `vault.import-recovery.test.ts`. Coordinator owns new `vaultRestore.ts`,
+  `vaultRestore.test.ts`, additive exports in `index.ts`, this claim, and new
+  `docs/qualification/gp-cs-recovery-20261215/**`. Reviewer owns only new
+  `vaultRestore.qa.test.ts` and review evidence. Plugin setup is outside the repo.
+- Public test seams: `Vault.importBundle` with injected `VaultStorage`; isolated
+  restore with read-only validation and an injected atomic encrypted-snapshot
+  publication port. Acceptance requires failure cleanup, no destination writes
+  before validation, no keywise publication fallback, immutable ciphertext,
+  concurrent-writer refusal, explicit uncertain outcome, fixed errors and key disposal.
+- Preserve v1 compatibility. Header/scope authentication does not establish every
+  note/cache's completeness or freshness. Legacy keywise cleanup is not atomic.
+  Publication adapters, complete semantic validation, chain reconciliation,
+  browser/Tor durability and professional audit remain separate qualification gates.
+- Ownership checked on live PRs #1003/#945/#996/#926/#963/#908 plus broad open
+  branches. The old broad external-pools claim #923 is merged. No overlap with
+  current vault ownership was found. Preserve all existing worker paths.
+- No FHE execution, contracts, provider adoption, application wiring, fee-policy
+  choice, deployment or activation. Confidential settlement remains NO-GO.
+
+---
+
 # GP-CS-ENGINEERING-01 • dormant confidential payment review (2026-12-15)
 
 Codex coordinator on `feat/gp-cs-01-dormant-review`, base `2dc73377bb61f8286cd8b8de7eed9911cf85dfb4`. Scope per #990 revision 3. Reviewed open PRs, remote branches and released lease generation 88. Additive claim only.
