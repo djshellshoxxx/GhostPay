@@ -174,7 +174,7 @@ describe('GP-SYSTEM-INVARIANTS deterministic interleavings and candidate probes'
     expect(bound.amountMinorUnits).toBe(fixture.expectedNet.toString());
   });
 
-  it('INV-C02 [CONFIRMED / FABLE-INV-02]: sendPayment does not re-check eth_gasPrice or eth_call after the wallet disclosure wait', async () => {
+  it('INV-C02 [ACCEPTED LIMIT / SI-P2-a]: sendPayment does not re-check eth_gasPrice or eth_call after the wallet disclosure wait', async () => {
     const clk = installDualClock(NOW * 1000, 10_000);
     restoreClock = () => { clk.restore(); };
     stubJournalWindow(vi.stubGlobal);
@@ -215,7 +215,7 @@ describe('GP-SYSTEM-INVARIANTS deterministic interleavings and candidate probes'
 
     const gasCallsAtPrompt = synth.calls.filter((c) => c.method === 'eth_gasPrice').length;
     const simCallsAtPrompt = synth.calls.filter((c) => c.method === 'eth_call').length;
-    expect(gasCallsAtPrompt).toBeGreaterThan(gasCallsBeforeDisclosure);
+    expect(gasCallsAtPrompt - gasCallsBeforeDisclosure).toBe(1);
     expect(simCallsAtPrompt).toBeGreaterThanOrEqual(1);
 
     // Spike gas price 100x while user is reviewing disclosure (buffer would now be insufficient!)
@@ -229,6 +229,54 @@ describe('GP-SYSTEM-INVARIANTS deterministic interleavings and candidate probes'
     // Neither eth_gasPrice nor eth_call was re-run after disclosure approval
     expect(synth.calls.filter((c) => c.method === 'eth_gasPrice').length).toBe(gasCallsAtPrompt);
     expect(synth.calls.filter((c) => c.method === 'eth_call').length).toBe(simCallsAtPrompt);
+    unmount();
+  });
+
+  it('INV-C02 [SI-P2-a TTL]: refuses with nothing sent or journaled when disclosure waits >= 60 s and expires the buffer quote', async () => {
+    const clk = installDualClock(NOW * 1000, 10_000);
+    restoreClock = () => { clk.restore(); };
+    stubJournalWindow(vi.stubGlobal);
+
+    const fixture = await createSyntheticSettlementFixture({ token: USDC_84532, tokenAmount: '100', feePolicy: 'seller_pays' });
+    const manifest = fakeManifest(84532);
+    const review = reviewInvoice(fixture.parsed, NOW, { status: 'loaded', manifest });
+    const synth = createSyntheticRpc({ chainId: 84532, gasPriceWei: 1_000_000_000n });
+    const ctx = await createPayContext(review, synth.rpc, { nowSeconds: NOW });
+
+    const buffer = await quoteBuffer(synth.rpc, NOW);
+    const built = buildFinal(ctx, { nowSeconds: NOW, buffer });
+
+    const wallet = createControllableWallet();
+    const ctrl = new WalletDisclosureController();
+    const unmount = ctrl.mount();
+    ctrl.allowPresentation(true);
+    const session: WalletSession = {
+      wallet: { id: 'mock', name: 'Mock', kind: 'eip6963', provider: wallet },
+      account: SYNTHETIC_PAYER,
+      chainId: 84532,
+      disclosure: ctrl.request,
+    };
+
+    const sendP = sendPayment(
+      session,
+      ctx,
+      built,
+      { rpc: synth.rpc, nowSeconds: () => clk.nowSeconds(), sleep: () => Promise.resolve() },
+      () => undefined,
+    );
+
+    for (let i = 0; i < 20 && ctrl.getSnapshot() === undefined; i++) await flushMicrotasks(2);
+    const pending = ctrl.getSnapshot();
+    expect(pending).toBeDefined();
+
+    clk.advance(60_000, 60_000);
+    ctrl.approve(pending!);
+
+    await expect(sendP).rejects.toMatchObject({
+      translation: { key: 'error.pay.theGasBufferQuoteExpiredBeforeSendingNothingWasSent' },
+    });
+    expect(wallet.sendCount()).toBe(0);
+    expect(readAttempts()).toEqual([]);
     unmount();
   });
 
