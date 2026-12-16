@@ -296,6 +296,10 @@ only by an owner decision recorded in the package DEVIATIONS.md (outside this mo
 - **R1-W6-03**: a deposit's own reverted receipt is final (`failed`) at the deployment depth; a spend's never is
   (replayable proof). A spend whose nullifiers stay unspent after a revert stays `unresolved` (spend blocked) until
   an owner-approved abandon rule exists.
+- **R1-W6-03 (residual)**: restore binds a receipt by target, calldata digest and effect, not by sender: the inventory
+  records no authorizing address. A third party replaying the same calldata produces the same effect (for a spend, the
+  same nullifiers; for a shield, a note to the same npk funded by the replayer), so it is reported as this intent's
+  inclusion. The provider side may add a sender check for self-submission.
 - **R1-W6-04**: an intent abandoned after submission is `abandoned-watched` for restore and listed in `watchedIntents`
   by the gate; it does not block (settlement-provider policy), but the UI must keep watching and say so.
 - **R1-RG-INFO-01**: the seal/open AAD part of this finding belongs to the provider (`provider.ts`), not this module.
