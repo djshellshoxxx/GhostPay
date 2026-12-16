@@ -15,9 +15,10 @@
 // @noble/hashes are used only to sign the archived receipts inside the version 2 and 3 documents (RFC 6979, low-s, as the
 // seller-keystore and stealth-export generators do for their keys); the receipt digest is rebuilt here from its documented
 // form (keccak256 over "GhostPay/receipt/v1\n" + canonical JSON of the payload).
-// Expected migrated documents are written out by hand per vector from the documented import rules (see MIGRATION below),
-// never computed with the code under test. If this generator and the code ever disagree, stop and decide which one is
-// right; do not edit an expected value to make a test pass.
+// Expected migrated documents are computed here by migrated() from the five documented import rules (see MIGRATION below),
+// never with the code under test; only the preview counts and the lists of invalid record ids are written out by hand per
+// vector, and the consumer test re-lists the cutoff edges by hand. If this generator and the code ever disagree, stop and
+// decide which one is right; do not edit an expected value to make a test pass.
 // TEST-ONLY: the viewing key, signing key, seller identifiers, salts and IVs are fixed public values derived from
 // readable labels. Never use them for anything but tests.
 import { createCipheriv, createDecipheriv, createHash, hkdfSync } from 'node:crypto';
