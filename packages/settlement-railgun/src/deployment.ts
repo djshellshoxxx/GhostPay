@@ -132,11 +132,12 @@ export async function railgunDeploymentDigest(raw: RailgunDeployment, subtle?: D
 }
 
 /**
- * Ethereum Sepolia RAILGUN V2 as read by the W1 harness (read-only, block 12347890, 2026-12-16,
+ * Ethereum Sepolia RAILGUN V2 as read by the W1 harness (read-only, block 12349130, 2026-12-16,
  * `tools/railgun-qualification/sepolia/evidence/sepolia-verification.json`). Status `testnet-candidate`: it is NOT
  * enabled and cannot be used without an owner approval record (settlement-provider activation). The implementation
- * bytecode does not match a local build of upstream @36bcf5ed (`compareToLocalBuild36bcf5ed.verdict` NO_MATCH_OR_PARTIAL);
- * the pin records what runs, not that it equals audited source.
+ * bytecode matches upstream Railgun-Privacy/contract @4beb117f (solc 0.8.17, 200 runs) modulo library links and
+ * metadata (`tools/railgun-qualification/evidence/provenance-sepolia.json`, block 12348244); it does NOT equal the
+ * harness pin @36bcf5ed. The pin records what runs, not that it equals audited source.
  */
 export const SEPOLIA_CANDIDATE: RailgunDeployment = validateDeployment({
   id: 'railgun-v2-sepolia-candidate',
@@ -154,7 +155,8 @@ export const SEPOLIA_CANDIDATE: RailgunDeployment = validateDeployment({
   minConfirmations: 12,
   status: 'testnet-candidate',
   provenance: [
-    'tools/railgun-qualification/sepolia/evidence/sepolia-verification.json (pinnedBlock 12347890, read-only)',
+    'tools/railgun-qualification/sepolia/evidence/sepolia-verification.json (pinnedBlock 12349130, read-only)',
+    'tools/railgun-qualification/evidence/provenance-sepolia.json (implementation = upstream @4beb117f modulo links+metadata)',
     '@railgun-community/shared-models@8.2.3 NETWORK_CONFIG.Ethereum_Sepolia (proxy, poi.launchBlock 5944700)',
     'official artifacts: IPFS QmUsmnK4PFc7zDp2cmC4wBZxYLjNyRgWfs5GNcJJ2uLcpU, 54/54 vkeys equal on-chain keys',
     '@railgun-community/shared-models@8.2.3 dist/models/proof-of-innocence.js L37-44 POI_REQUIRED_LISTS (Chainalysis OFAC Sanctions API list key)',

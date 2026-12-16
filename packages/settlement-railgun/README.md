@@ -309,9 +309,10 @@ The other tests replay the proofs snarkjs verified at capture time.
 - **Private POI**: `verified` comes from the engine's POI balance buckets (port output). The adapter checks the
   engine's pinned list keys and refresh time but does not verify POI proofs itself. The documented Sepolia aggregator was unreachable in phase 1, and the SDK has no default POI node.
   [UNVERIFIED end to end on Sepolia]
-- **Sepolia candidate**: the pins come from a read-only snapshot (block 12347890). The implementation bytecode does
-  not match a local build of @36bcf5ed (`NO_MATCH_OR_PARTIAL`). Nothing was ever broadcast to Sepolia. USDC is not
-  approved.
+- **Sepolia candidate**: the pins come from a read-only snapshot (block 12349130). The implementation bytecode
+  matches upstream @4beb117f (solc 0.8.17) modulo library links and metadata (`evidence/provenance-sepolia.json`,
+  block 12348244), not the harness pin @36bcf5ed (owner decision OD-06). Nothing was ever broadcast to Sepolia. USDC
+  is not approved.
 - **Broadcaster**: only the port contract and its refusals are tested (fake client). The Waku network was not used.
 - **Artifact bytes**: the adapter compares the digests the port reports; it cannot see the bytes the prover loaded
   (ACCEPTED-RESIDUAL W6S-06 / W6-CRYPTO-06). Soundness does not depend on it (pinned vkey, on-chain key, verifier).
