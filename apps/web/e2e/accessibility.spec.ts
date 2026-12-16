@@ -82,7 +82,8 @@ test('creation, scan and invoice errors remain accessible and signing stays unav
   await page.getByRole('button', { name: 'Start scan', exact: true }).click();
   const scan = page.getByRole('region', { name: 'Scan and receive', exact: true });
   await expect(scan.getByRole('alert')).toContainText('Enter the block number to start scanning from.');
-  await expect(scan.getByRole('button', { name: 'Sweep this payment', exact: true })).toHaveCount(0);
+  // Each card's Sweep name continues with its payment (BL-09), so an exact string could never match; a regex ignores `exact`.
+  await expect(scan.getByRole('button', { name: /^Sweep this payment\b/ })).toHaveCount(0);
   await auditAccessibility(page, 'scan-validation-error');
 
   const link = await createInvoice(page, { description: 'Accessibility authored invoice' });
