@@ -29,6 +29,14 @@ Acceptance: red-to-green reproduction of `#800` journal recovery & capacity boun
 
 ---
 
+# Tor W3: independent offline recovery qualification (2026-12-16)
+
+Worker: Claude Code (Tor mission W3). Branch `tor/w3-offline-recovery`. Base `5895750ddc2bb561e2fc284cd942875dd07e106f` (#1004 head, stacked on #908).
+Owned new paths only: `scripts/qualification/tor-recovery/**`, `docs/qualification/tor/RECOVERY_QUALIFICATION.md`, `docs/qualification/tor/W3_EVIDENCE.md`, and this claim. Black-box consumer of `tools/payment-journal-reader/**` (#1004), `scripts/recovery/stealth-export-recover.mjs` (#931 C04) and the #908 journal library; none of them is edited. No new dependency, no coverage change, no product feature.
+Acceptance: synthetic-only scenario suite (storage loss, restart, New Identity, new install, missing records, outdated export, wrong password, corruption, truncation, interrupted and duplicate recovery, separate computer, no internet) with asserted outcomes; independence proof (network namespace denied, strace connect trace, static scan of the built reader); canary secret hygiene (stdout, stderr, tmp diff, written files, browser profile); offline versus broadcast separation; no completeness claim without authenticated evidence. Chromium, Node and jsdom results are not Tor Browser evidence and are labelled so.
+
+---
+
 # SCAN-A/SCAN-B slice — optional reference service for the public `/v1/logs` announcement API (2026-11-25 UTC)
 
 - Worker: Claude Code session `serene-hawking-kjd54q` (single lead worker; no delegated workers). Branch `claude/serene-hawking-kjd54q`, base `main` `5dc05bd6b73effef3d6fd3443a2e2fdde1103d3a`.
