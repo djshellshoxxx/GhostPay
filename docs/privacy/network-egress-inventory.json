@@ -1304,6 +1304,53 @@
       "status": "zero-egress-with-policy-integration-gap"
     },
     {
+      "id": "journal-backup-state",
+      "flows": [
+        "payer-journal-backup",
+        "payment-backup-gate"
+      ],
+      "sourcePaths": [
+        "apps/web/src/lib/journalBackup/marker.ts",
+        "apps/web/src/lib/journalBackup/browserPorts.ts",
+        "apps/web/src/components/JournalBackup.tsx"
+      ],
+      "testPaths": [
+        "apps/web/src/lib/journalBackup/marker.test.ts",
+        "apps/web/src/lib/journalBackup/browserPorts.test.ts",
+        "apps/web/src/components/JournalBackup.test.tsx"
+      ],
+      "symbols": [
+        "MARKER_KEY",
+        "ACK_KEY",
+        "readMarker",
+        "writeMarker",
+        "readAck",
+        "writeAck"
+      ],
+      "storageNames": [
+        "ghostpay.journal-backup.v1",
+        "ghostpay.journal-backup.ack.v1"
+      ],
+      "formFieldNames": [
+        "ghostpay-journal-backup-export",
+        "ghostpay-journal-backup-restore"
+      ],
+      "trigger": "The person saves, checks or restores a payer-journal backup, or acknowledges a missing backup; the payment gate (off unless the build enables it) reads the state.",
+      "destination": "None. Browser localStorage (the last checked backup: a fingerprint and counts, no record ids) and sessionStorage (the acknowledgement, with its time) only. The two form-field names are passphrase input names, never storage keys; the passphrase is not stored.",
+      "transport": "none",
+      "sensitiveData": [],
+      "automatic": true,
+      "authorization": "Explicit backup, restore or acknowledgement action; the state read by the panel and by the gate is automatic and local.",
+      "privatePath": "Local-only. The marker and the acknowledgement are unauthenticated interface state: any script on the same origin can write them, so a forged marker can make a backup look checked and a forged acknowledgement can waive a gate. Tor Browser discards both on restart, after which no backup is known.",
+      "failureBehavior": "Unavailable or unreadable storage is shown in the panel and never counts as a checked backup. When the build enables the payment gate (off by default), it blocks the gated payment and cannot be waived.",
+      "profile": [
+        "full",
+        "lean"
+      ],
+      "ownership": "Tor W2 journal backup.",
+      "status": "zero-egress"
+    },
+    {
       "id": "external-navigation",
       "flows": [
         "help",
