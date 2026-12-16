@@ -6,6 +6,14 @@ Codex coordinator on `feat/gp-cs-01-dormant-review`, base `2dc73377bb61f8286cd8b
 - Acceptance requires a portable offline review of verified shielded invoice facts, locked fee terms, conservation, synthetic backup restoration, adapter and browser evidence, independent review and lean exclusion. No settlement, public fallback, new dependencies, protocol choice or activation. Existing owners retain all other files, including #945, #996, #926, #963, #941, #908, #897 and #931 boundaries.
 
 ---
+# Tor Browser runtime compatibility W1 (Standard/Safer/Safest) — 2026-12-16
+
+Worker: `tor-compat W1`. Branch `tor/w1-runtime-compat`. Base `main` `d428dffc57472149bf64bfced016965a972e3b7a`. Local commits only.
+Owned paths: new `apps/web/src/lib/browserCapabilities/**`; minimal feature-detected degradation wiring in `apps/web` (`defaultServices.ts` tag-store fail-closed, `CameraImporter.tsx` image-decode message, locale namespace `torCompat.*` in en/ja/es); `apps/web/{help,privacy}.html` and the `index.html` noscript copy; `spellCheck={false}` on secret-bearing textareas; `packages/qr-exchange` canvas-readback detection (opt-in `verifyReadback`, only for the TB-F1 residual); `docs/qualification/tor/{COMPATIBILITY_MATRIX,W1_EVIDENCE}.md`; this entry.
+Not touched: `session.ts`/`keyVault.ts`/`SellerKeys.tsx` (#941), attempt/duplicate journal files (#908/#886/#1000), `packages/chain-adapters` rpc, egress inventory, `scripts/qa/tor-privacy/**`, the Tor workflow, `packages/external-pools/**`. No Tor daemon, onion or I2P service, no new dependencies.
+Acceptance: local-only never-transmitted capability probes that never throw and report `available|unavailable|degraded` with a closed reason code (storage SecurityError, absent IndexedDB, randomized canvas readback, absent mediaDevices, denied clipboard simulated); storage-unavailable fails closed with a clear message instead of a silent in-memory tag store; a randomized or blocked canvas readback gives a truthful message instead of "No QR code was found"; static (JS-off) guidance reachable; BSB-01/03/05 and PRIV-UI-03 fixed with tests; compatibility matrix with evidence per cell. jsdom, Chromium and Playwright results are not Tor Browser evidence.
+
+---
 
 # SCAN-A/SCAN-B slice — optional reference service for the public `/v1/logs` announcement API (2026-11-25 UTC)
 
