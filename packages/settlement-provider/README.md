@@ -15,14 +15,14 @@ before any value moves. Written for GP-RAILGUN-01 (2026-12-16); see [DEVIATIONS.
 |---|---|---|
 | `errors.ts` | Closed error-code enum | `SettlementError`, `SETTLEMENT_ERROR_CODES`, `fail`, `isSettlementError` |
 | `provider.ts` | Descriptor, capabilities, guarantees, provider interface, binding gate | `SettlementProvider`, `validateDescriptor`, `validateCapabilityMatrix`, `validateGuarantees`, `requireCapability`, `requireOperation`, `assertPreparedOperation`, `assertNoForbiddenClaims` |
-| `network.ts` | Chain/asset policy, exact amounts | `createNetworkPolicy`, `resolveAsset`, `assertChainAllowed`, `canonicalAddress`, `parseAmount`, `formatAmount`, `assertAmountInBounds`, `UINT120_MAX` |
-| `fees.ts` | Fee disclosure, conservation, summary | `validateFeeDisclosure`, `assertFeeConservation`, `assertDisclosureComplete`, `feeFromBps`, `renderFeeSummary` |
+| `network.ts` | Chain/asset policy, exact amounts | `createNetworkPolicy`, `resolveAsset`, `assertChainAllowed`, `canonicalAddress`, `canonicalRecipientAddress`, `parseAmount`, `formatAmount`, `assertAmountInBounds`, `UINT120_MAX` |
+| `fees.ts` | Fee disclosure, conservation, summary, re-quote check | `validateFeeDisclosure`, `assertFeeConservation`, `assertDisclosureComplete`, `feeFromBps`, `renderFeeSummary`, `assertQuoteUnchanged`, `feeDisclosureDigest` |
 | `eligibility.ts` | Fail-closed eligibility (PPOI, ASP) | `authorizes`, `assertEligible`, `eligibilityRequirement` |
-| `lifecycle.ts` | Intent, canonical digest, state machine | `createIntent`, `validateIntent`, `encodeIntent`, `intentDigest`, `transition`, `classifyInterruption`, `assertRetryAllowed`, `TRANSITIONS` |
+| `lifecycle.ts` | Intent, canonical digest, keyed content tag, state machine, abandon evidence | `createIntent`, `validateIntent`, `encodeIntent`, `intentDigest`, `intentContentKey`, `digestFields`, `sha256Digest`, `transition`, `transitionTo`, `reconciliationPath`, `validateAbandonEvidence`, `lifecycleInvariantViolation`, `classifyInterruption`, `classifyRecord`, `assertRetryAllowed`, `TRANSITIONS` |
 | `journal.ts` | Duplicate-submission guard over an injected journal port | `IntentJournalPort`, `InMemoryIntentJournal`, `SettlementGuard` |
 | `recovery.ts` | Recovery requirements and spend gate | `validateRequirements`, `checkRecoveryInventory`, `assertRecoverySafeguards` |
-| `runtime.ts` | Browser capability detection | `detectRuntime`, `assertRuntime`, `explainMissing`, `RUNTIME_PROFILES` |
-| `activation.ts` | Default-off activation policy | `evaluateActivation`, `assertActivated`, `DEFAULT_ACTIVATION` |
+| `runtime.ts` | Browser capability detection | `detectRuntime`, `detectRuntimeAsync`, `assertRuntime`, `explainMissing`, `RUNTIME_PROFILES` |
+| `activation.ts` | Default-off activation policy | `evaluateActivation`, `assertActivated`, `evaluateBoundActivation`, `assertBoundActivation`, `encodeApprovalRecord`, `DEFAULT_ACTIVATION` |
 | `conformance.ts` | Framework-agnostic conformance suite | `runProviderConformance`, `CONFORMANCE_CHECK_IDS` |
 | `mock.ts` | Synthetic provider and portable fixtures | `createMockProvider`, `SYNTHETIC_FIXTURES`, `SYNTHETIC_TUSD` |
 | `input.ts` | Internal: dense-array guard for untrusted arrays | `denseArray`, `isDense` |
@@ -85,6 +85,11 @@ be exact and a stated bps must match floor or ceil of `grossAmount * bps / 10000
 authorization when any component is `unknown`, when `network-gas`, `ghostpay-service` or a provider-required kind is
 missing, on non-conservation, or at/after `expiresAt`. The GhostPay service fee policy (GP-CS-001 D5) is open; it must
 be disclosed explicitly, the mock uses exact 0. `renderFeeSummary` formats base units exactly, never with floats.
+`assertQuoteUnchanged(reviewed, current, now)` (R1) checks a re-quote taken just before submission against the
+disclosure the user reviewed: same asset, gross and net, no later expiry, same component set, and per kind the same
+payer, asset, bps, deduction and source; an exact amount must be equal and a bounded one must stay inside the reviewed
+bounds. Anything else is `QUOTE_CHANGED`: show the new disclosure and ask again. `feeDisclosureDigest` is a SHA-256 of a
+canonical encoding (components in `FEE_KINDS` order) for recording what was reviewed.
 
 **Eligibility.** Statuses `verified`, `pending`, `blocked`, `unavailable`, `unsupported`, `not-required`.
 `authorizes(result, requirement, now, maxAge)` is true only for a fresh `verified`, or a fresh `not-required` when the
@@ -119,25 +124,64 @@ unguessable from low-entropy fields such as amount and recipient.
 | `authorized` | `proving`, `submitted` (no proof needed, e.g. deposits), `failed`, `expired`, `abandoned` |
 | `proving` | `proved`, `failed`, `abandoned` |
 | `proved` | `submitted`, `expired`, `abandoned` |
-| `submitted` | `included`*, `failed`* |
+| `submitted` | `included`*, `failed`*, `abandoned`* (needs `abandonEvidence`) |
 | `included` | `confirmed`*, `submitted`* (reorg), `failed`* |
+| `abandoned` (only if `everSubmitted`) | `included`* (late inclusion), `failed`* |
 
 `TRANSITIONS` is the authority. Terminal: `confirmed`, `failed`, `expired`, `abandoned`. **Write-ahead rule:**
 `submitted` must be persisted before a signed transaction or proof leaves the device, so `authorized`, `proving` and
-`proved` mean nothing was sent. Leaving `submitted` or `included` requires `{ reconciled: true }` (chain evidence:
-receipt, nullifier or commitment); a submitted intent can never become `expired` or `abandoned`.
+`proved` mean nothing was sent. Leaving `submitted`, `included` or a submitted-then-abandoned record requires
+`{ reconciled: true }` (chain evidence: receipt, nullifier or commitment); a submitted intent can never become
+`expired`.
+
+**Abandon after submission (R1, W6-04).** A submitted intent that never lands (dropped, replaced, never broadcast)
+can be abandoned only with `{ reconciled: true, abandonEvidence }`. `validateAbandonEvidence` requires `receiptFound:
+false`, at least `minConfirmations` blocks between `submittedAtBlock` and `checkedAtBlock` (at least
+`MIN_PUBLIC_TESTNET_CONFIRMATIONS` = 12 off 31337), `nullifiersUnspent: true` for spends (`null` for deposits),
+`userAcknowledged: true` (else `CONSENT_REQUIRED`) and an allowed testnet chain. The record keeps
+`everSubmitted: true`, is classified `watch-late-inclusion` and is **never released**: a signed transaction may still
+be mined, so it can move to `included` and `confirmed`, or to `failed`, on later chain evidence. A deposit has no
+nullifier, so "unspent" proves nothing; a user who retries after abandoning a deposit may pay twice if the old
+transaction is mined later. The adapter must show this before asking for the acknowledgement.
+
+**Invariants (R1, W6-13).** `lifecycleInvariantViolation` rejects an unknown state, `everSubmitted` on a pre-submission
+state or `expired`, a missing `everSubmitted` on `submitted`/`included`/`confirmed`, `released` on a non-terminal
+state, and a released submitted-then-abandoned record. `transition` refuses an inconsistent record
+(`RECONCILIATION_REQUIRED`) and the journal refuses to read one (`INVALID_INPUT`).
+
+**Applying a reconciliation result (R1, RG-REC-05).** `reconciliationPath(record, to)` returns the legal steps to a
+recommended state (`[]` already there, `[to]` direct, `['included', 'confirmed']` from `submitted` or a watched
+`abandoned`), or `null` when none exists. `transitionTo` applies it to a record; `SettlementGuard.advanceTo` applies it
+with one compare-and-set per step.
+
 `classifyInterruption`: `draft`/`quoted` discard; `authorized`/`proving`/`proved` resume or abandon;
-`submitted`/`included`/unknown **reconcile chain before any retry**; terminal none. `assertRetryAllowed` permits a
-new intent only after `failed`, `expired` or `abandoned`.
+`submitted`/`included`/unknown **reconcile chain before any retry**; terminal none. `classifyRecord` adds the record
+context: `watch-late-inclusion` for a submitted-then-abandoned record and reconcile-chain for an inconsistent one.
+`assertRetryAllowed` permits a new intent only after `failed`, `expired` or `abandoned`, and never for an inconsistent
+record.
+
+**Content tag (R1, W6-09).** Each intent has a random id, so the digest guard alone does not catch a double click or a
+naive retry of the same payment. `intentContentKey(intent, secret)` is HMAC-SHA-256 (WebCrypto), with a 16..256-byte
+caller secret, over `["ghostpay.settlement-content/v1", providerId, operation, submission, chainId, asset, amount,
+recipient]`. It is stored in clear in the journal, so it must be keyed: a plain hash of a low-entropy amount and
+recipient could be brute-forced. `digestFields(tag, fields)` is a generic SHA-256 of a tagged string list (for example
+for a deployment digest).
 
 **Journal.** `IntentJournalPort` = `get`, `putIfAbsent`, `compareAndSet(digest, expectedVersion, next)`, `list`, all
 atomic. Records hold the digest, version, state, `everSubmitted`, `released` and an opaque `payload` the **caller
 encrypts** (for example with the existing vault/session key), so it fits beside the encrypted wallet-attempt journal
 (`apps/web/src/lib/attemptJournalStorage.ts`: IndexedDB `readwrite` with `durability: 'strict'`, cross-tab Web Lock).
 Map `putIfAbsent` to IndexedDB `add()` (fails with `ConstraintError` if present) and `compareAndSet` to read-compare-put
-in one transaction. `SettlementGuard.acquire` allows exactly one authorization per digest, forever (released or not);
-`advance` applies the lifecycle table with compare-and-set; `release` only on terminal states; `open()` lists unreleased
-records with their interruption class for start-up reconciliation. Port failures become `JOURNAL_UNAVAILABLE`: stop.
+in one transaction. `SettlementGuard.acquire` allows exactly one authorization per digest, forever (released or not).
+`acquire(digest, payload, { contentKey, exclusive })` (R1, W6-09) also refuses `DUPLICATE_AUTHORIZATION` while another
+unreleased record with the same content tag is in progress, on chain or confirmed; `exclusive: true` refuses while any
+other record is in progress (`DUPLICATE_AUTHORIZATION`) or may be on chain (`RECONCILIATION_REQUIRED`). The check runs
+before and after the insert; when a conflicting record appears in between (another tab), the new record is moved to
+`abandoned` and the call refuses, so at most one of two racing tabs proceeds and both may refuse. This needs
+linearizable port methods; a Web Lock around authorization is stricter. `advance` applies the lifecycle table with
+compare-and-set; `advanceTo` walks `reconciliationPath`; `release` only on terminal states and never on a
+submitted-then-abandoned record; `open()` lists unreleased records with `classifyRecord` for start-up reconciliation
+and refuses inconsistent records. Port failures become `JOURNAL_UNAVAILABLE`: stop.
 `InMemoryIntentJournal` is a non-durable reference for tests.
 
 **Recovery.** Requirements have a kind (`secret-material`, `local-record`, `chain-state`, `external-service`),
@@ -147,30 +191,56 @@ gap). `assertRecoverySafeguards` blocks spending until every mandatory item is `
 
 **Runtime.** `detectRuntime(globals?)` reports `bigint`, `crypto-random`, `crypto-subtle`, `webassembly` (validated
 with an empty module), `web-worker`, `shared-array-buffer`, `cross-origin-isolated`, `indexeddb`; throwing getters
-read as false. `assertRuntime` names each missing feature and why it matters. `RUNTIME_PROFILES` are simulations:
-`tor-browser-safer-like` (WebAssembly disabled) and `static-hosting-like` (no COOP/COEP, so no SharedArrayBuffer).
-Real Tor Browser behaviour per security level is [UNVERIFIED]; at the highest level JavaScript itself is off.
+read as false. It is synchronous and therefore a hint only: under a Content-Security-Policy without
+`'wasm-unsafe-eval'` `WebAssembly.validate` still passes but compiling fails, and a `worker-src` without `blob:` blocks
+blob workers. `detectRuntimeAsync(globals?, { blobWorker?, timeoutMs? })` (R1, W5) also instantiates the empty module
+and, with `blobWorker: true` (default false), starts a one-line blob worker and waits for its reply (timeout per probe
+default 3000 ms, 1..60000); any failure or timeout reads as false. Use it before authorization, with `blobWorker: true`
+when the provider proves in workers. `assertRuntime` names each missing feature and why
+it matters. `RUNTIME_PROFILES` are simulations: `tor-browser-safer-like` (WebAssembly disabled),
+`static-hosting-like` (no COOP/COEP, so no SharedArrayBuffer) and `strict-csp-like` (validate passes, instantiate and
+blob workers fail). Real Tor Browser and CSP behaviour per browser is [UNVERIFIED]; at the highest Tor Browser level
+JavaScript itself is off.
 
 **Activation.** `evaluateActivation` is disabled unless an `OwnerApprovalRecord {approvalId, scope, chainIds,
 expiresAt}` names exactly this provider and this testnet chain, lists no mainnet, is unexpired and valid for at most
-90 days; test doubles only on 31337. The record is plain data: the integration must take it from an authenticated,
-reviewed source. Nothing in this package creates one.
+90 days (from `issuedAt` when given, which must not be in the future); test doubles only on 31337. This legacy form is
+**unbound and unauthenticated**; it is kept for compatibility.
+
+`evaluateBoundActivation(descriptor, chainId, approval, now, binding)` (R1, W6-07, W6S-10) is the form to use. The
+record must also carry `issuedAt`, `deploymentDigest` (`sha256:<64 hex>` of the exact deployment configuration) and
+`providerVersion` (`descriptor.version`), and both must match the running instance (`binding.deploymentDigest`).
+Off 31337 the deployment status must be `owner-approved`, and `binding.verifier` is **required**: it gets the
+canonical bytes from `encodeApprovalRecord` (`["ghostpay.owner-approval/v1", approvalId, scope, chainIds joined by ",",
+issuedAt, expiresAt, deploymentDigest, providerVersion]`) and the record, and must return exactly `true`; a throw or
+any other value refuses. The scheme (for example Ed25519 over the canonical bytes with a pinned release key) and the
+key are an owner decision; this package has no cryptography beyond WebCrypto hashing and HMAC. Nothing in this package
+creates an approval.
 
 **Conformance.** `runProviderConformance(provider, fixtures)` returns `{ providerId, passed, checks[] }` with ids in
 `CONFORMANCE_CHECK_IDS` (descriptor, capability matrix and method consistency, explicit unsupported refusals, blocked
 refusals, guarantees, prepared-operation binding, mainnet/unsupported-chain/amount/foreign-intent/asset refusals,
 eligibility, balance, availability, recovery). Details carry only check text or error codes, never provider messages.
 Fixtures: chain 31337, unsupported chain 84532, synthetic 6-decimal `tUSD` at a made-up address, clock 1800000000.
+`fixtures.recipients` (R1, W3) gives a recipient per operation for providers whose operations need different address
+kinds (for example a 0zk address for a transfer and a 0x address for a withdrawal); the checks pass `fixtures.chainId`
+to `guarantees(operation, submission, chainId?)`, which a provider uses when its disclosures differ per chain.
+
+**Recipients.** `canonicalRecipientAddress(address, checksum?)` (R1) is `canonicalAddress` for a public 0x recipient
+but refuses with `RECIPIENT_INVALID` (not `ASSET_INVALID`): not 0x + 40 hex, the zero address (funds would burn),
+`native`, or a bad checksum case.
 
 ## Suggested authorization sequence (for adapters)
 
-1. `assertActivated` (default off) and `assertRuntime(descriptor.runtime, detectRuntime())`.
+1. `await assertBoundActivation(…, binding)` (default off) and `assertRuntime(descriptor.runtime, await detectRuntimeAsync())`.
 2. `createIntent`, `resolveAsset(policy, descriptor, chainId, asset)`, `assertAmountInBounds(amount, descriptor.maxAmount)`.
 3. `requireOperation(provider, chainId, op, submission, acknowledged)`.
 4. Eligibility (when required): `assertEligible(await provider.checkEligibility(q), eligibilityRequirement(d, chainId), now, maxAge)`.
 5. `assertPreparedOperation(await provider.prepare…(intent), intent, await intentDigest(intent), descriptor, now)`; show `renderFeeSummary` and the guarantees.
 6. `assertRecoverySafeguards(provider.recoveryRequirements(), inventory)`.
-7. `SettlementGuard.acquire(digest, encryptedPayload)`, then `advance(…, 'submitted')` **before** handing anything to a wallet, RPC or broadcaster.
+7. `SettlementGuard.acquire(digest, encryptedPayload, { contentKey: await intentContentKey(intent, secret), exclusive: true })`, then
+   just before sending `assertQuoteUnchanged(reviewed, await requote(), now)` and `advance(…, 'submitted')` **before** handing anything
+   to a wallet, RPC or broadcaster.
 
 ## Error codes
 
@@ -202,6 +272,9 @@ Fixtures: chain 31337, unsupported chain 84532, synthetic 6-decimal `tUSD` at a 
 | `RUNTIME_UNSUPPORTED` | Missing runtime feature or broken randomness/WebCrypto | runtime, lifecycle |
 | `PROVIDER_DISABLED` | No owner approval (the default) | activation |
 | `ACTIVATION_REFUSED` | Approval invalid, expired, out of scope; `enabledByDefault` not false | activation, provider |
+| `QUOTE_CHANGED` | Re-quote differs from the reviewed fee disclosure; review again | fees |
+| `DEPENDENCY_UNAVAILABLE` | For adapters: RPC, wallet engine, broadcaster, PPOI node or prover unreachable or timed out | adapters |
+| `RECIPIENT_INVALID` | Recipient address malformed, zero, `native` or bad checksum case | network |
 
 Messages are fixed text or public data (codes, chain ids, capability and state names, requirement ids).
 
@@ -228,8 +301,8 @@ the GP-CS-01 fixture profile.
 Written from scratch on 2026-12-16 for this repository. No upstream code was copied. Concepts reused from
 `packages/external-pools` (`types.ts`, `errors.ts`, `manifest.ts`, `shieldedReview.ts`, `guard.ts`),
 `packages/external-pools-railgun` (`types.ts`, `adapter.ts`, `abi.ts` `MAX_UINT120`) and
-`apps/web/src/lib/{duplicateAttemptJournal,attemptJournalStorage}.ts`. Hashing is WebCrypto SHA-256 only; no other
-cryptography.
+`apps/web/src/lib/{duplicateAttemptJournal,attemptJournalStorage}.ts`. Hashing is WebCrypto SHA-256 and HMAC-SHA-256
+only; no other cryptography. Approval authentication is delegated to an injected verifier.
 
 ## Tests
 
@@ -237,6 +310,8 @@ cryptography.
 module; seeded fast-check properties and fuzzing (16,500 generated cases in the parser, state-machine, journal,
 fee, eligibility and activation suites, plus 7,600 arbitrary-input robustness cases); a static check that runtime
 sources import only sibling modules and have no import cycles. Results are in the GP-RAILGUN-01 W2 report.
+R1 remediation tests are in `remediation-r1.test.ts`, named by finding id, with 5,000 more seeded property cases
+(evidence-gated state machine, journal invariants).
 
 ## Limitations
 
@@ -244,6 +319,8 @@ sources import only sibling modules and have no import cycles. Results are in th
 - No signing, proving, submission, storage, network or chain reads. Chain reconciliation is the caller's job.
 - Address checks are format-only. EIP-55 checksums need an injected validator; without one only lowercase is accepted.
 - `MAINNET_CHAIN_IDS` is not exhaustive; the testnet allowlist is the actual control.
-- The approval record is unauthenticated data. Eligibility results and capability reports are only as honest as the
-  adapter; conformance checks consistency, not truth.
+- `evaluateActivation` treats the approval record as unauthenticated data; only `evaluateBoundActivation` with a
+  verifier authenticates it, and only as well as the injected verifier and its key. Eligibility results and capability
+  reports are only as honest as the adapter; conformance checks consistency, not truth.
+- The duplicate guard is only as atomic as the journal port. An abandoned deposit can still be mined later.
 - Wording checks are a keyword filter, not a review.

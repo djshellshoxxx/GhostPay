@@ -25,6 +25,23 @@ Intentional departures and additions, each with the reason. The brief is the coo
 | 19 | — | No authorization orchestrator | Out of the brief's module list; the README gives the gate order for adapters |
 | 20 | Source size target < ~1500 lines | 1,741 lines including JSDoc; 1,276 code lines (non-blank, non-comment) | Doc comments carry the security contract; code itself is within target |
 
+## R1 remediation (W6 findings, fix worker A)
+
+Behaviour changes and owner decisions from the R1 remediation. Tests: `src/remediation-r1.test.ts` (named by finding id).
+
+| Id | Change | Residual / owner decision |
+|---|---|---|
+| R1-W6-04 | `submitted -> abandoned` is legal with `{ reconciled: true, abandonEvidence }` (`validateAbandonEvidence`); `abandoned` (only if `everSubmitted`) -> `included`* / `failed`*; such a record is `watch-late-inclusion` and is never released. `lifecycle.test.ts` table updated (the old test pinned the bug) | ACCEPTED-RESIDUAL: a signed transaction held by a wallet or broadcaster has no deadline, so a retry after abandoning can pay twice (deposits) or race (spends; nullifiers make only one spend win). Evidence `chainId`/`operation` are not bound to the intent by this package: the adapter must pass the intent's own values |
+| R1-W6-13 | `lifecycleInvariantViolation`; `transition`, `transitionTo`, `assertRetryAllowed`, `classifyRecord` and the journal reader refuse or reconcile inconsistent records | — |
+| R1-W6-09 | `intentContentKey` (HMAC-SHA-256, caller secret) and `acquire(digest, payload, { contentKey, exclusive })` | Opt-in so existing callers keep working; the adapter must pass it. ACCEPTED-RESIDUAL: atomic only as far as the journal port is linearizable; at most one of two racing tabs proceeds, both may refuse. A Web Lock around authorization is stricter. Secret storage is the adapter's (e.g. the vault key) |
+| R1-W6-07 | `OwnerApprovalRecord` optional `issuedAt`, `deploymentDigest`, `providerVersion`, `signature`; `evaluateBoundActivation` binds the approval to the provider version and one exact deployment digest; off 31337 only deployment status `owner-approved` activates | OWNER DECISION: what goes into the deployment digest (contract addresses, artifact hashes, RPC and POI node set, broadcaster policy) is the adapter's; `testnet-candidate` deployments are refused off 31337 in bound mode |
+| R1-W6S-10 | Off 31337 `evaluateBoundActivation` requires an injected `ApprovalVerifier` over `encodeApprovalRecord` bytes; a throw or non-`true` refuses | OWNER DECISION: signature scheme and pinned key (no cryptography here beyond WebCrypto hashing). ACCEPTED-RESIDUAL: legacy `evaluateActivation`/`assertActivated` stay unbound and unauthenticated for compatibility until adapters switch |
+| R1-RG-REC-05 | `reconciliationPath`, `transitionTo`, `SettlementGuard.advanceTo` apply a recommended state via legal steps (`submitted -> included -> confirmed`) | — |
+| R1-W6-08 | `QUOTE_CHANGED`, `assertQuoteUnchanged`, `feeDisclosureDigest` | The adapter must re-quote just before submission and call it |
+| R1-W3 | Error codes `DEPENDENCY_UNAVAILABLE`, `RECIPIENT_INVALID`; `canonicalRecipientAddress`; `fixtures.recipients` per operation; `guarantees(operation, submission, chainId?)` | Additive: existing providers and fixtures are unchanged. `canonicalAddress` keeps `ASSET_INVALID` for assets |
+| R1-W5 | `detectRuntimeAsync` instantiates WebAssembly and runs a blob worker; `strict-csp-like` profile | ACCEPTED-RESIDUAL: synchronous `detectRuntime` still reports `webassembly: true` under a CSP without `'wasm-unsafe-eval'` (pinned by test); it is documented as a hint. Real browser CSP behaviour [UNVERIFIED] |
+| R1-floor | `MIN_PUBLIC_TESTNET_CONFIRMATIONS = 12` for abandon evidence off 31337 | OWNER DECISION: the floor value; deployments may pin more |
+
 ## Unverified
 
 - Privacy Pools v2 capabilities and transaction model: not characterized.

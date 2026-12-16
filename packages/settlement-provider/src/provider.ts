@@ -116,7 +116,11 @@ export interface BalanceReport {
 export interface SettlementProvider {
   readonly descriptor: ProviderDescriptor;
   readonly capabilities: (chainId: number) => CapabilityMatrix;
-  readonly guarantees: (operation: Operation, submission: SubmissionMode) => PrivacyGuarantees;
+  /**
+   * @param chainId R1 (W3-D2, additive): the chain the guarantees are for. A provider whose guarantees differ per chain
+   *   must refuse a chain it does not serve; omitted means the provider's own (single) chain.
+   */
+  readonly guarantees: (operation: Operation, submission: SubmissionMode, chainId?: number) => PrivacyGuarantees;
   readonly availability: (chainId: number) => Promise<ProviderAvailability>;
   /** What a user must keep, and what must be re-read from chain or services, to recover funds. */
   readonly recoveryRequirements: () => readonly RecoveryRequirement[];

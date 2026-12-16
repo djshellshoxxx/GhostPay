@@ -85,11 +85,13 @@ describe('state machine', () => {
   it('has the documented states, terminals and legal transitions', () => {
     expect(SETTLEMENT_STATES).toEqual(['draft', 'quoted', 'authorized', 'proving', 'proved', 'submitted', 'included', 'confirmed', 'failed', 'expired', 'abandoned']);
     expect(TERMINAL_STATES).toEqual(['confirmed', 'failed', 'expired', 'abandoned']);
-    for (const t of TERMINAL_STATES) expect(TRANSITIONS[t]).toEqual([]);
+    // R1 (W6-04): `abandoned` keeps two evidence-gated exits for an intent abandoned AFTER submission (late inclusion);
+    // transition() refuses them otherwise. `submitted -> abandoned` is an edge that needs AbandonEvidence.
+    for (const t of TERMINAL_STATES) expect(TRANSITIONS[t]).toEqual(t === 'abandoned' ? ['included', 'failed'] : []);
     expect(canTransition('draft', 'quoted')).toBe(true);
     expect(canTransition('draft', 'submitted')).toBe(false);
     expect(canTransition('submitted', 'expired')).toBe(false);
-    expect(canTransition('submitted', 'abandoned')).toBe(false);
+    expect(canTransition('submitted', 'abandoned')).toBe(true);
     expect(canTransition('bogus' as never, 'draft')).toBe(false);
   });
 
