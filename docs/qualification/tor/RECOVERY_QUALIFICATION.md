@@ -36,7 +36,7 @@ Prepare while you are online and before you need it, on a computer you trust:
    recover on. The kit was run from a folder holding only these files with Node's permission model limiting reads to
    that folder (SC-12k).
 3. Keep a copy of the built reader HTML if you keep journal exports. Its SHA-256 at this base is
-   `a49b3400f376e854b0a6a77af7e380f95980a197dd2116c935a719cc93b201ae` (the build is byte-reproducible, IND-02). Compare it
+   `2f73d04ee479f172cf53ca844f00d4af18caf5fc5132dd692fe1be69d52b651a` (the build is byte-reproducible, IND-02). Compare it
    with the hash published by whoever built it for you before you trust a copy.
 
 To recover keys (all offline; disconnect the network before you type the passphrase):
@@ -147,7 +147,7 @@ scanned; writes larger than strace's 1 MiB capture would be counted and reported
 
 | ID | Finding | Severity | Owner | Status |
 |---|---|---|---|---|
-| D1 | The reader and the library import path refuse a saved journal with a trailing LF or CRLF, a leading space, or upper-case hex, using the same generic refusal as a wrong passphrase. A person who re-saves the file in an editor can be told their backup is bad. A UTF-8 BOM is tolerated. Pinned by SC-D1b; desired behaviour is the TODO test SC-D1. Proposed fix: trim ASCII whitespace and lower-case the hex body before the shape check. | Medium: recovery availability, not confidentiality | #908 `attemptJournalPortable.ts` and #1004 | Not fixed (outside owned paths) |
+| D1 | The reader refused a saved journal with a trailing LF or CRLF, a leading space, or upper-case hex, using the same generic refusal as a wrong passphrase. A person who re-saves the file in an editor could be told their backup is bad. **Fixed in Round 2** by a stacked patch to the reader (`tools/payment-journal-reader/normalize.ts`): one leading byte-order mark is removed, ASCII whitespace at both ends is trimmed and the hex after the last dot is lower-cased; interior whitespace, non-hex, truncation, a changed prefix and non-ASCII whitespace are still refused and the authenticated decryption still decides integrity. SC-D1 is now a normal test; SC-D1b and SC-D1c pin what is not widened. | Medium: recovery availability, not confidentiality | #1004 (patch commit labelled `fix(reader)`, to be upstreamed by its owner) | Fixed in this branch; owner of #1004 must carry the patch |
 | G1 | The reader page never says an export may be older or incomplete, or that an empty export proves nothing. Its README does. TODO test SC-05b. | Low: overclaim risk | #1004 | Proposal below |
 | G2 | The script prints the exporter's `all-discovered` scope without saying it is the exporter's statement and not an inventory (SC-05k shows an understated file is accepted). TODO test SC-05k-G2. | Low | #931 | Proposal below |
 | G3 | The static help reachable at Safest does not name the offline recovery script. TODO test GUID-02. | Low to medium: Safest users are told "use the static help" but find no route | `apps/web/help.html` owner | Proposal below |
@@ -201,7 +201,7 @@ W3 did not start Tor Browser. The lead can run the following with the native har
    It writes `/tmp/w3-native/kit/` with `reader.html`, `journal-empty.txt`, `journal-older.txt`, `journal-newer.txt` and
    `manifest.json` (exact paths, byte sizes, SHA-256 of each, the synthetic passphrase, the control selectors and the
    status, heading and record counts a correct run must show). The reader's SHA-256 must equal
-   `a49b3400f376e854b0a6a77af7e380f95980a197dd2116c935a719cc93b201ae` at this base; if it differs, the base changed and
+   `2f73d04ee479f172cf53ca844f00d4af18caf5fc5132dd692fe1be69d52b651a` at this base; if it differs, the base changed and
    this document is stale.
 2. Launch methods to compare, per security level (Standard, Safer, Safest):
    - `file`: the manifest's `launchMethods[0].url`, a `file://` URL of the kit's `reader.html`. No server.

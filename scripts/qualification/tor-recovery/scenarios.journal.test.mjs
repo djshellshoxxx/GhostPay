@@ -5,13 +5,13 @@
 // Fixtures are synthetic and come from the application's own exporter. NOTHING here ran in Tor Browser: each scenario
 // names the Tor event it stands for and what the emulation does and does not show.
 import assert from 'node:assert/strict';
-import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { CLASS, record } from './lib/evidence.mjs';
 import { fixtureSet } from './lib/context.mjs';
 import { FORBIDDEN_CLAIMS, MESSAGES, viewFromDom, viewFromPlaintext } from './lib/journal-view.mjs';
-import { oracleOpen } from './lib/journal-oracle.mjs';
+import { JOURNAL_DOMAIN, oracleOpen } from './lib/journal-oracle.mjs';
 import { runReader } from './lib/reader-driver.mjs';
 import { makeSandbox } from './lib/sandbox.mjs';
 
@@ -160,40 +160,98 @@ test('SC-06 outdated export: an authentic older file opens normally and nothing 
   });
 });
 
-test('SC-D1 defect: a saved copy with a trailing newline, a leading space or upper-case hex is refused with the generic message', { todo: 'D1 owner #908/#1004: trim ASCII whitespace and accept upper-case hex before the shape check in openJournalBackup' }, async () => {
-  const box = newBox();
-  const base = fx.journal.files.older;
-  const variants = { 'trailing LF': `${base}\n`, 'trailing CRLF': `${base}\r\n`, 'leading space': ` ${base}`, 'upper-case hex': base.slice(0, 58) + base.slice(58).toUpperCase() };
-  const actions = [];
-  for (const [name, text] of Object.entries(variants)) {
-    const file = join(box.root, `${name.replace(/\W+/g, '-')}.txt`);
-    writeFileSync(file, text);
-    actions.push(open(name, file));
-  }
-  const { result } = await runReader(box, { html: fx.reader.path, actions });
-  for (const state of result.results) assert.equal(state.status, MESSAGES.opened, `${state.label} was refused`);
+/** A benign re-save of the export: every one of these must open and show exactly the authenticated plaintext. */
+const BOM = '\uFEFF';
+const hexTail = (text) => text.slice(JOURNAL_DOMAIN.length);
+const resaved = (base) => ({
+  'trailing LF': `${base}\n`,
+  'trailing CRLF': `${base}\r\n`,
+  'leading space': ` ${base}`,
+  'upper-case hex': base.slice(0, JOURNAL_DOMAIN.length) + hexTail(base).toUpperCase(),
+  'UTF-8 BOM': `${BOM}${base}`,
+  'tab, CR and LF on both ends': `\t\r\n${base}\n\r\t `,
+  'BOM, CRLF and upper-case hex together': `${BOM}\r\n${base.slice(0, JOURNAL_DOMAIN.length)}${hexTail(base).toUpperCase()}\r\n`,
 });
 
-test('SC-D1b the same four copies are refused today, with the generic message and no hint (pins current behaviour for the report)', async () => {
-  const box = newBox();
-  const base = fx.journal.files.older;
-  const variants = { 'trailing LF': `${base}\n`, 'trailing CRLF': `${base}\r\n`, 'leading space': ` ${base}`, 'upper-case hex': base.slice(0, 58) + base.slice(58).toUpperCase(), 'UTF-8 BOM': `﻿${base}` };
+function writeVariants(box, variants) {
   const actions = [];
   for (const [name, text] of Object.entries(variants)) {
     const file = join(box.root, `${name.replace(/\W+/g, '-')}.txt`);
     writeFileSync(file, text);
     actions.push(open(name, file));
   }
-  const { result } = await runReader(box, { html: fx.reader.path, actions });
-  const byLabel = Object.fromEntries(result.results.map((s) => [s.label, s.status]));
-  assert.deepEqual(byLabel, {
-    'trailing LF': MESSAGES.refused, 'trailing CRLF': MESSAGES.refused, 'leading space': MESSAGES.refused, 'upper-case hex': MESSAGES.refused,
-    'UTF-8 BOM': MESSAGES.opened,
-  });
+  return actions;
+}
+
+test('SC-D1 a saved copy with a trailing newline, a leading space, a byte-order mark or upper-case hex opens and shows exactly the authenticated plaintext', async () => {
+  const box = newBox();
+  const variants = resaved(fx.journal.files.older);
+  const { result } = await runReader(box, { html: fx.reader.path, actions: writeVariants(box, variants) });
+  assert.equal(result.results.length, Object.keys(variants).length);
+  for (const state of result.results) assertOpenedExactly(state, expected.older, state.label);
+  assertNoLocalDependency(result, 'SC-D1');
   record('SC-D1', {
-    scenario: 'benign re-save of the export file', classification: CLASS.chromium, severity: 'medium (availability of recovery, not confidentiality)',
-    outcome: 'trailing LF, trailing CRLF, leading space and upper-case hex are refused with the generic message; a UTF-8 BOM is tolerated',
-    fix: 'trim ASCII whitespace and lower-case the body before the shape check (owner #908 attemptJournalPortable.ts / #1004)',
+    scenario: 'benign re-save of the export file', classification: CLASS.chromium, severity: 'medium (availability of recovery, not confidentiality); was defect D1',
+    outcome: `${result.results.length} re-saved variants (trailing LF, trailing CRLF, leading space, upper-case hex, UTF-8 BOM, tab/CR/LF padding on both ends, and a combination) open and show exactly the authenticated plaintext`,
+    fix: 'tools/payment-journal-reader/normalize.ts: strip one leading U+FEFF, trim ASCII whitespace, lower-case only the hex after the last dot; belongs to the #1004 owner',
+    variants: Object.keys(variants),
   });
-  assert.ok(existsSync(fx.reader.path));
+});
+
+test('SC-D1b what the tolerance does not widen to: interior whitespace, non-hex, truncation, a changed prefix and non-ASCII whitespace are still refused with the one generic message', async () => {
+  const box = newBox();
+  const base = fx.journal.files.older;
+  const at = JOURNAL_DOMAIN.length + 40;
+  const flip = (c) => (c === '0' ? '1' : '0');
+  const refused = {
+    'interior space': `${base.slice(0, at)} ${base.slice(at)}`,
+    'interior LF (a wrapped line)': `${base.slice(0, at)}\n${base.slice(at)}`,
+    'interior tab': `${base.slice(0, at)}\t${base.slice(at)}`,
+    'non-hex letter in the body': `${base.slice(0, at)}g${base.slice(at + 1)}`,
+    'body wrapped in quotes': `"${base}"`,
+    '0x before the body': `${base.slice(0, JOURNAL_DOMAIN.length)}0x${hexTail(base)}`,
+    'truncated by one character': base.slice(0, -1),
+    'truncated by two characters': base.slice(0, -2),
+    'truncated to the prefix': base.slice(0, JOURNAL_DOMAIN.length),
+    'upper-case prefix': base.slice(0, JOURNAL_DOMAIN.length).toUpperCase() + hexTail(base),
+    'no-break space before': `\u00a0${base}`,
+    'em space after': `${base}\u2003`,
+    'only whitespace': '\r\n \t\n',
+    'tampered last digit, upper-case': base.slice(0, JOURNAL_DOMAIN.length) + (hexTail(base).slice(0, -1) + flip(base.at(-1))).toUpperCase(),
+  };
+  const actions = writeVariants(box, refused);
+  actions.push(open('padded file, wrong passphrase', writeVariants(box, { 'padded wrong': `${base}\r\n` })[0].file, `${pass}-x`));
+  const { result } = await runReader(box, { html: fx.reader.path, actions });
+  const byLabel = Object.fromEntries(result.results.map((s) => [s.label, s]));
+  for (const name of [...Object.keys(refused), 'padded file, wrong passphrase']) {
+    assert.equal(byLabel[name].status, MESSAGES.refused, `${name}: must be refused with the one generic message`);
+    assert.equal(byLabel[name].articles.length, 0, `${name}: no record may be shown`);
+    assert.equal(byLabel[name].evidenceText, '', `${name}: nothing may be shown`);
+  }
+  assertNoLocalDependency(result, 'SC-D1b');
+  record('SC-D1b', {
+    scenario: 'tolerance of a re-saved export does not accept damaged or altered files', classification: CLASS.chromium,
+    outcome: `${Object.keys(refused).length + 1} altered files refused with the one generic message and no record shown; authenticated decryption still decides integrity (a tampered upper-case copy and a padded copy with the wrong passphrase are refused)`,
+    refusedVariants: [...Object.keys(refused), 'padded file, wrong passphrase'],
+    notAccepted: 'non-ASCII whitespace (e.g. no-break space, em space) is outside the tolerance by design; the app preflight (journalBackup/classify.ts on the W2 branch) uses String.trim and is wider',
+  });
+});
+
+test('SC-D1c the size precheck leaves room for a byte-order mark and padding, and is still bounded', async () => {
+  const box = newBox();
+  // MAX_FILE_BYTES in reader.ts is the size of the largest valid journal; a re-saved copy of that file is a few bytes longer.
+  const prefixAndHex = JOURNAL_DOMAIN.length + 2 * (16 + 12 + (2 * 100_000 + 3) + 16);
+  const garbage = (extra) => `${JOURNAL_DOMAIN}${'0'.repeat(prefixAndHex - JOURNAL_DOMAIN.length)}${' '.repeat(extra)}`;
+  const { result } = await runReader(box, {
+    html: fx.reader.path,
+    actions: writeVariants(box, { 'largest size plus 16 bytes of padding': garbage(16), 'largest size plus 1024 bytes': garbage(1024), 'largest size plus 1025 bytes': garbage(1025) }),
+  });
+  const [padded, edge, over] = result.results;
+  assert.equal(padded.status, MESSAGES.refused, 'a padded file of that size reaches the journal check (not the size precheck)');
+  assert.equal(edge.status, MESSAGES.refused, 'the slack is exactly 1024 bytes');
+  assert.equal(over.status, MESSAGES.precheck, 'a file more than 1024 bytes over the largest valid journal is stopped before it is read');
+  record('SC-D1c', {
+    scenario: 'size precheck slack for a re-saved maximum-size export', classification: CLASS.chromium,
+    outcome: 'padding up to 1024 bytes passes the precheck and is refused by the journal check (synthetic non-journal bytes); 1025 bytes over is stopped by the precheck',
+  });
 });
