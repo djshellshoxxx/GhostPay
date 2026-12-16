@@ -2,6 +2,7 @@ import { subscribeAppLock } from '../lib/appLock';
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react';
 import { CopyButton, Field, Mono, Notice, SafeText, downloadText } from '../components/Common';
 import { CameraImporter } from '../components/CameraImporter';
+import { BackupChecklist } from '../components/BackupChecklist';
 import { QrFrame } from '../components/QrFrame';
 import { StealthExportMaster } from '../components/StealthExportMaster';
 import { StealthExportRecovery } from '../components/StealthExportRecovery';
@@ -599,6 +600,7 @@ export function SellerKeys(props: { readonly archive?: ReactNode } = {}): ReactN
         </>
       ) : (
         <>
+          <BackupChecklist backup={backup} />
           {!suspended && <>
           <h3>{t('sellerKeys.metaHeading')}</h3>
           <BackupGate paymentsOnly>
@@ -625,7 +627,7 @@ export function SellerKeys(props: { readonly archive?: ReactNode } = {}): ReactN
                 {(id, d) => <input id={id} aria-describedby={d} type="password" autoComplete="off" name="ghostpay-step-up-export" value={exportStepUp} onChange={(e) => { setExportStepUp(e.target.value); }} />}
               </Field>
             )}
-            <button type="submit" className="btn" disabled={busy}>{t('sellerKeys.downloadKeystore')}</button>
+            <button type="submit" className="btn btn-primary" disabled={busy}>{t('sellerKeys.downloadKeystore')}</button>
           </form>
           <p className="hint">{t('sellerKeys.formatNote')}</p>
           {backupQr !== undefined && (

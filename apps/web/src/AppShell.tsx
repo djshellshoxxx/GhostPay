@@ -70,6 +70,11 @@ export interface AppShellProps {
   readonly profile?: 'full' | 'lean';
 }
 
+/** True only when chains are enabled and every one is a test network: the shell's "Testnet only" badge. */
+export function isTestnetOnly(chains: readonly { readonly testnet: boolean }[]): boolean {
+  return chains.length > 0 && chains.every((chain) => chain.testnet);
+}
+
 export const CORE_ORDER: readonly ViewId[] = Object.freeze<ViewId[]>(['home', 'seller', 'create', 'pay', 'scan', 'sweep', 'registry', 'settings', 'about']);
 
 function ViewSwitch(props: { readonly view: ViewId; readonly extraViews: ExtraViews; readonly profile: 'full' | 'lean'; readonly sellerArchive?: ReactNode }): ReactNode {
@@ -106,6 +111,7 @@ export function AppShell(props: AppShellProps): ReactNode {
   const extraViews = props.extraViews ?? {};
   const order = profile === 'lean' ? props.order.filter((id) => CORE_ORDER.includes(id)) : props.order;
   const services = useServices();
+  const testnetOnly = isTestnetOnly(services.chains);
   const [fragment, setFragment] = useState<string | undefined>(() => readInvoiceFragment(window.location));
   const [selectedView, setViewState] = useState<ViewId>(() => (readInvoiceFragment(window.location) === undefined ? 'home' : 'pay'));
   const setView = useCallback((next: ViewId): void => {
@@ -449,7 +455,11 @@ export function AppShell(props: AppShellProps): ReactNode {
       <WalletDisclosureProvider scope={walletDisclosureScope} revokeOn={walletDisclosureRevision}>
       <a className="skip" href="#main" onClick={() => { main.current?.focus(); }}>{t('app.shell.skip')}</a>
       <header className="site-header">
-        <h1>GhostPay</h1>
+        <div className="brand-row">
+          <h1>GhostPay</h1>
+          {/* Derived from the enabled chain list, so it cannot claim testnet-only for a build that enables a mainnet. */}
+          {testnetOnly && <span className="env-badge">{t('app.shell.testnetBadge')}</span>}
+        </div>
         <p className="tagline">{t('app.shell.tagline')}</p>
         <nav aria-label={t('app.shell.main')}>
           <ul className="nav">
@@ -462,8 +472,10 @@ export function AppShell(props: AppShellProps): ReactNode {
             ))}
           </ul>
         </nav>
-        <PrivacyControls />
-        {session !== undefined && !suspended && <LockNowButton onLocked={() => { main.current?.focus(); }} />}
+        <div className="header-tools">
+          <PrivacyControls />
+          {session !== undefined && !suspended && <LockNowButton onLocked={() => { main.current?.focus(); }} />}
+        </div>
       </header>
       <main id="main" tabIndex={-1} ref={main}>
         <SensitiveContent>{!suspended && props.mainPrelude}</SensitiveContent>

@@ -111,6 +111,12 @@ wallet, a real chain or a real RPC provider; all of that is mocked.
     A mismatch blocks payment. Tax is rounded half-up from the percentage.
 18. Settings (incl. RPC URLs that may contain provider keys) are stored in `localStorage` as plain text and the Settings page says so. No key
     material is ever stored; an e2e test inspects localStorage, sessionStorage, IndexedDB and cookies.
+26. **Home is a task hub** (APP_AND_RELAYER_SPEC section 1 item 1, 2026-12-16, `docs/ux/DESIGN_SYSTEM.md` DDR-01 to DDR-05). Home offers
+    "Get paid" (Seller keys without keys, Create invoice with keys) and "Pay". Sweep, Find payments and Manage keys are offered in the
+    "Your payment keys" panel once keys are loaded, because without keys they lead nowhere; the nav still lists every view. The panel shows
+    only custody states `lib/session.ts` evidences. The privacy limits and the fee summary stay visible; per-chain fee recipients moved into
+    `<details>` (unchanged content); the release hash check stays visible. Seller keys shows the two required backup steps above the waiver; the
+    waiver and `BackupGate` are unchanged.
 
 ## Hardening notes
 19. `public/_headers` is the real header policy. Neither `vite preview` nor the unit tests apply it, so e2e exercises the **meta** CSP (same
