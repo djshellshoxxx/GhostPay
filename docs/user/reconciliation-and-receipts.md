@@ -70,6 +70,11 @@ Locking the vault clears access from the current component; it does not erase st
   your encrypted seller keystore separately. A public seller-configuration QR cannot restore this archive.
 - Backup import first previews the merged counts, then requires activation. Imported observations are historical and
   untrusted until rescanned; known reorg invalidation is retained.
+- One vault holds at most 2,000 observations. The preview counts what the vault would hold after the import, so an
+  observation already stored here is not counted twice. If that total is over the limit, the preview says so and offers no
+  activation, and nothing is imported. Export what this device holds if you want to keep it, delete the observations here,
+  then preview the backup again. If another tab adds observations after the preview and the total is then over the limit,
+  activation refuses with the same message and changes nothing.
 - Deleting observations keeps invoice registrations, receipts and reorg invalidation history. Delete registrations and
   archived receipts separately in their sections. Removing a registration does not remove an existing observation link.
 - Clearing this site's data in browser settings removes the vault and other GhostPay site data. Back up what you need

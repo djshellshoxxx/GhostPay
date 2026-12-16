@@ -155,6 +155,16 @@ Encrypted backup:
 - Import is a preview then activate (`previewImport`, `activateImport`). Activation decrypts the backup again against
   the current database and merges with `mergeImport`. Plaintext legacy ledgers and seller receipts are not accepted as
   backups (UI hint in `ReconciliationLedger.tsx`).
+- The merge is bounded by `MAX_RECONCILIATION_RECORDS` as well. `mergeImport` keeps every backup observation the vault
+  does not hold yet (invalidated ones included), so the merged count can pass the limit although the backup and the vault
+  each fit. `previewImport` reports that count (`mergedRecordCount`, from the same `mergeImport` call), the limit
+  (`recordLimit`) and `overRecordLimit`. `activateImport` repeats the check on the merge of the vault as it is then, after
+  the invoice and receipt checks and before the document is encrypted, and throws
+  `error.reconciliationVault.thisBackupWouldExceedTheReconciliationRecordLimit` with `count` and `limit` values, so
+  nothing is written and the stored ciphertext is unchanged. Before this check the same merge failed later in
+  `validateDocument` with the generic `invalidReconciliationDocumentOrRecordLimit`, after a preview that had looked
+  fine. The ledger shows the key's message in place of the activation controls, and clears a preview that activation
+  refused for this reason, since it described an older vault. The preview fields are additive and no stored format changes.
 
 Encrypted vault deletion:
 
