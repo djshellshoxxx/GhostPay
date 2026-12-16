@@ -117,6 +117,16 @@ wallet, a real chain or a real RPC provider; all of that is mocked.
     only custody states `lib/session.ts` evidences. The privacy limits and the fee summary stay visible; per-chain fee recipients moved into
     `<details>` (unchanged content); the release hash check stays visible. Seller keys shows the two required backup steps above the waiver; the
     waiver and `BackupGate` are unchanged.
+27. **Core views load after Home** (owner decision 2026-12-16, `docs/ux/DESIGN_SYSTEM.md` DDR-09, `docs/ux/QUALIFICATION.md` section 4).
+    Home stays in the entry script; Seller keys, Create invoice (still behind `BackupGate`), Pay, Scan, Sweep, Registry, Settings and About
+    load with same-origin dynamic `import()` (`src/shellViews.tsx`, `src/viewLoader.tsx`). Every visit starts the same requests right after
+    the entry script runs, whatever the URL: Pay alone first (an invoice link opens it), then the rest together. On-demand loading would have
+    told the host which views each visitor opens. A view opened before its file arrives shows "Loading this page…"; one whose file
+    fails shows an error with "Try again" and no details, and nothing on it has run. Consequences: a tab is usable offline only after these
+    files have arrived, not from first paint; the in-app release-hash check still hashes only the entry script, which no longer contains the
+    view code, so it covers less of the app than before (it was never a security control; external `SHA256SUMS` verification covers every
+    file). Unit tests that render the shell wait for the view files in `src/test/setup.ts`; `src/viewLoader.test.tsx` and
+    `e2e/ux-code-splitting.spec.ts` test the loading, failure and retry states.
 
 ## Hardening notes
 19. `public/_headers` is the real header policy. Neither `vite preview` nor the unit tests apply it, so e2e exercises the **meta** CSP (same

@@ -77,15 +77,35 @@ Screenshots: `screenshots/before-*.png` and `screenshots/after-*.png` (1× scale
 | 390 px, about "Slow 4G" (150 ms latency, 1.6 Mbit/s down) and 4× CPU slowdown | **2884 ms** | 0 | 184 ms | 462 KB (compressed) |
 
 Budgets: LCP ≤ 2.5 s, CLS ≤ 0.1, INP ≤ 200 ms. The desktop run is gated on all three. The throttled run is gated on CLS
-only and misses the LCP budget.
+only. The table above is the first measurement, before code splitting.
 
-Cause, from the build output: the entry script is 1,537,887 bytes (460,283 gzip) and holds every view. CSS is 20 KB
-(5 KB gzip). Locale catalogues (es, ar, ja), jsQR and the scanner worker are already separate chunks.
+### 4.1 Code splitting (owner decision 2026-12-16)
 
-The fix is route-level code splitting (lazy views). It was not done here for three reasons: `AppShell.tsx` is touched by
-about 24 open PRs; the release-hash check on Home covers only the entry script, so splitting changes what users verify;
-and lazy views change focus and loading behaviour that 38 e2e specs depend on. **Owner decision needed** (see the final
-report).
+Cause of the miss, from the build output: the entry script was 1,537,887 bytes (460,283 gzip) and held every view.
+Change: Home stays in the entry script; the other eight core views load with same-origin `import()` right after start
+(`src/shellViews.tsx`, `src/viewLoader.tsx`, DEVIATIONS item 27, DDR-09).
+
+Method: lean builds before (this branch at `2a99261`) and after, served by one local static server with gzip (as
+GitHub Pages serves them) and `Cache-Control: no-store`, Chromium at 390 × 844 with the same throttling as the spec (150
+ms latency, 1.6 Mbit/s down, 4× CPU). Builds alternate run by run on the same machine. The figures below come from three
+such rounds (before against each candidate, then the last two candidates against each other). Lab numbers only.
+
+| Lean build | JS before Home can render | Home LCP, median | Invoice link (Pay first) LCP, median | CLS |
+|---|---|---|---|---|
+| Before | 1,540,016 B in 1 file (460,739 gzip) | 2,988 ms (5 runs, 2,936 to 3,024) | 2,964 ms (5 runs) | 0 (Home), 0.0332 (Pay) |
+| After | 1,007,173 B in 10 files (304,568 gzip) | 2,216 ms (7 runs, 2,188 to 2,268) | 2,844 ms (7 runs, 2,840 to 2,892) | 0 (Home), 0.0332 (Pay) |
+
+The Pay CLS of 0.0332 exists before and after. Two rejected variants, measured the same way: requesting all views at
+once made the invoice-link LCP worse than before (3,264 ms), because Pay shared the bandwidth; starting after React's
+first render instead of when the entry script runs cost the invoice link about 150 ms.
+
+Home now meets the 2.5 s LCP budget in this lab setup; an invoice link opening Pay still does not (about 2.8 s). What
+remains before Home renders is React, the English catalogue, the session and lock code and their crypto; moving those is
+outside this change (they are other workers' areas). `e2e/ux-code-splitting.spec.ts` gates the lean initial JS at
+1,100,000 bytes and checks that Home and an invoice link request the same view files with Pay alone first.
+
+Limits: Chromium only. Whether Firefox and WebKit fetch a failed view again on "Try again" was not tested (Chromium
+does). The in-app release-hash check covers only the entry script, which no longer contains the view code.
 
 ## 5. Not done
 

@@ -375,3 +375,9 @@ details[open] > summary::before { transform: rotate(45deg); }
 .home-details { margin: var(--space-3) 0; }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; animation: none !important; } .btn:active:not(:disabled) { transform: none; } }
+
+/* A core view still downloading (viewLoader.tsx). The reserved height keeps the footer below the fold, so the view's
+   arrival does not shift visible content (CLS). */
+.view-loading {
+  min-height: 70vh;
+}

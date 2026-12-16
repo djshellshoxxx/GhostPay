@@ -15,15 +15,9 @@ import { cancelClipboardCleanup } from './lib/clipboardPrivacy';
 import { loadSettings, mergeSettings, saveSettings, storedSettingsText, SETTINGS_KEY, type Settings as SettingsData } from './lib/settings';
 import { UserFacingError } from './lib/errors';
 import { AppContext, VIEW_LABELS, type AppState, type ViewId } from './state';
-import { RegistryView } from './features/registry/RegistryView';
-import { About } from './views/About';
-import { CreateInvoice } from './views/CreateInvoice';
 import { Home } from './views/Home';
-import { Pay } from './views/Pay';
-import { Scan } from './views/Scan';
-import { BackupGate, SellerKeys } from './views/SellerKeys';
-import { Settings } from './views/Settings';
-import { Sweep } from './views/Sweep';
+// Home is in the entry script; the other core views load right after it paints (shellViews.tsx, mobile LCP).
+import { AboutView, GatedCreateInvoiceView, PayView, RegistryViewLazy, ScanView, SellerKeysView, SettingsView, SHELL_VIEWS, SweepView } from './shellViews';
 import { pagesOriginAllowsPayments } from './lib/pagesOrigin';
 import { Notice } from './components/Common';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -83,23 +77,24 @@ function ViewSwitch(props: { readonly view: ViewId; readonly extraViews: ExtraVi
     case 'home':
       return <Home />;
     case 'seller':
-      return <SellerKeys archive={props.sellerArchive} />;
+      return <SellerKeysView archive={props.sellerArchive} />;
     case 'create':
       // An invoice invites payments that only these keys can sweep: no invoice until they are backed up or the risk is waived (L1-01).
       // Also when only a signing key generated at a hex import is unsaved: invoices are signed with it (C-R10).
-      return <BackupGate heading={t(VIEW_LABELS.create)}><CreateInvoice supportedOnly={props.profile === 'lean'} /></BackupGate>;
+      // GatedCreateInvoiceView renders <BackupGate heading><CreateInvoice supportedOnly /></BackupGate> once both have loaded.
+      return <GatedCreateInvoiceView heading={t(VIEW_LABELS.create)} supportedOnly={props.profile === 'lean'} />;
     case 'pay':
-      return <Pay supportedOnly={props.profile === 'lean'} />;
+      return <PayView supportedOnly={props.profile === 'lean'} />;
     case 'scan':
-      return <Scan />;
+      return <ScanView />;
     case 'sweep':
-      return <Sweep />;
+      return <SweepView />;
     case 'registry':
-      return <RegistryView />;
+      return <RegistryViewLazy />;
     case 'settings':
-      return <Settings />;
+      return <SettingsView />;
     case 'about':
-      return <About />;
+      return <AboutView />;
     default:
       return props.profile === 'lean' ? <Home /> : (props.extraViews[props.view] ?? <Home />);
   }
@@ -377,6 +372,10 @@ export function AppShell(props: AppShellProps): ReactNode {
     window.addEventListener('beforeunload', onBeforeUnload);
     return () => { window.removeEventListener('beforeunload', onBeforeUnload); };
   }, [loadedKeys]);
+
+  // After the first screen has rendered, fetch every core view in one fixed order (shellViews.tsx), so later
+  // navigation, and a tab that goes offline afterwards, does not wait for the network.
+  useEffect(() => { SHELL_VIEWS.start(); }, []);
 
   useEffect(() => {
     if (first.current) {

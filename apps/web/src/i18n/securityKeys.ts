@@ -2253,6 +2253,11 @@ export const SECURITY_KEY_GROUPS = {
     'backupChecklist.next',
     'backupChecklist.later',
   ],
+  // A view whose files did not download: says nothing ran and the tab's keys are unchanged (viewLoader.tsx).
+  deferredViewLoading: [
+    'app.view.loadFailed.title',
+    'app.view.loadFailed.body',
+  ],
 } as const satisfies Readonly<Record<string, readonly MessageKey[]>>;
 
 export const SECURITY_KEYS: ReadonlySet<MessageKey> = new Set<MessageKey>(Object.values(SECURITY_KEY_GROUPS).flat());
@@ -2504,6 +2509,8 @@ export const NEUTRAL_KEY_LIST = [
   'home.fees.details',
   'backupChecklist.goDownload',
   'backupChecklist.goVerify',
+  'app.view.loading',
+  'app.view.loadFailed.retry',
   'home.limits.title',
   'home.readFull',
   'home.fees',

@@ -153,6 +153,14 @@ address", not a raw address alone); network with the testnet note; GhostPay fee 
 total; invoice expiry; what the privacy feature does and does not hide; that the payment cannot be reversed; then the
 primary action. The existing Pay review covers most of these; HA-18 and HA-15 in the baseline audit list the gaps.
 
+### 3.5 A view that is still loading or failed to load (Shipped, `src/viewLoader.tsx`)
+
+- Loading: a panel with "Loading this page…" in a `role="status"` region. It reserves 70% of the viewport height so the
+  footer does not jump when the view arrives.
+- Failed: an error notice "This page could not be loaded" that says nothing on the page has run and the tab's keys and
+  work are unchanged, with one primary button, "Try again". No error text, file name or URL is shown or logged.
+- A loaded view renders at once on later visits; there is no spinner and no artificial delay.
+
 ## 4. Messages
 
 ### 4.1 Error messages (Rule)
@@ -205,7 +213,8 @@ disclosure open. Screen-reader passes (NVDA, VoiceOver) have not been run.
 | DDR-05 | Backup checklist above the waiver, waiver unchanged | Waiver was seen before the backup form (HA-09/10) | Heuristic audit | Moving or removing the waiver (recovery owners' area) |
 | DDR-06 | Tokens on top of the CDL palette, not a new palette | Preserve identity; no approval for a rebrand | Requirement | New palette |
 | DDR-07 | 44 px targets | HIG/M3 convention, exceeds WCAG 2.5.8 | Convention | 24 px minimum |
-| DDR-08 | No lazy loading of views in this change | Large `AppShell` overlap with open PRs; release hash check covers only the entry script | Engineering | Route-level code splitting (owner decision, see `QUALIFICATION.md`) |
+| DDR-08 | No lazy loading of views in the first change (superseded by DDR-09) | Large `AppShell` overlap with open PRs; release hash check covers only the entry script | Engineering | Route-level code splitting (owner decision, see `QUALIFICATION.md`) |
+| DDR-09 | Core views load after Home, all of them, in one fixed order for every visit (owner decision 2026-12-16) | Throttled-mobile LCP missed 2.5 s; loading only the view a user opens would tell the host which views each visitor uses | Lab A/B (`QUALIFICATION.md` section 4) + privacy requirement | On-demand loading per view; loading the opened view first; `<link rel=modulepreload>` for Pay in `index.html` (adds its bytes to Home's critical path) |
 
 ## 8. Research traceability
 
