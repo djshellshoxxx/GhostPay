@@ -3,22 +3,44 @@
  * unsupported-runtime explanations. Pure data, no DOM. Re-exported by ./ui-model.ts.
  */
 import {
+  SETTLEMENT_STATES,
   authorizes,
   checkRecoveryInventory,
   classifyInterruption,
+  classifyRecord,
+  detectRuntimeAsync,
   explainMissing,
   isTerminal,
+  lifecycleInvariantViolation,
   type EligibilityRequirement,
   type EligibilityResult,
   type EligibilityStatus,
+  type ExternalParty,
+  type InterruptionClass,
   type RecoveryInventory,
   type RecoveryKind,
   type RecoveryRequirement,
   type RuntimeFeature,
+  type RuntimeGlobals,
   type RuntimeReport,
   type SettlementState,
 } from '@ghostpay/settlement-provider';
-import { clampPercent, disclosure, say, sayAll, type DisclosureText, type Tone } from './ui-model-text.js';
+import {
+  CONFIRMED_LABEL,
+  CONFIRMED_SUMMARY,
+  EXTERNAL_SERVICE_TEXT,
+  WATCHED_LABEL,
+  WATCHED_NEXT,
+  WATCHED_SUMMARY,
+  clampPercent,
+  disclosure,
+  listText,
+  orderedParties,
+  say,
+  sayAll,
+  type DisclosureText,
+  type Tone,
+} from './ui-model-text.js';
 
 const freeze = Object.freeze;
 
@@ -115,7 +137,14 @@ export interface SyncProgressInput {
   readonly progress?: number;
   /** Where history comes from: contract event logs over the RPC, or an indexer. */
   readonly source: 'chain-events' | 'indexer';
+  /**
+   * R1 (RG-PRIV-01): other services a balance scan contacts besides the history source (for RAILGUN off the local
+   * chain: `spendParties`, the Proof of Innocence node and the quick-sync indexer). Named in the detail text.
+   */
+  readonly alsoContacts?: readonly ExternalParty[];
 }
+
+const POI_SCAN_NOTE = 'After each scan the Proof of Innocence node receives the blinded commitments of your notes, with your IP address and timing.';
 
 /** Determinate scan progress. Anything but `complete` keeps spending blocked (stale balances must not be spent). */
 export function syncProgressView(i: SyncProgressInput): ProgressView & { readonly tone: Tone; readonly canSpend: boolean } {
@@ -131,7 +160,13 @@ export function syncProgressView(i: SyncProgressInput): ProgressView & { readonl
     incomplete: ['Scan stopped early', 'The scan did not reach the latest block. Balances may be missing; spending stays blocked until a scan completes.', 'warning'],
     failed: ['Scan failed', 'The chain could not be read. Check the RPC connection and try again. Spending stays blocked.', 'danger'],
   };
-  const [label, detail, tone] = TEXT[i.status];
+  const [label, baseDetail, tone] = TEXT[i.status];
+  const also = orderedParties([i.alsoContacts]);
+  const detail = also.length === 0 ? baseDetail : [
+    baseDetail,
+    `The scan also contacts ${listText(also.map((p) => EXTERNAL_SERVICE_TEXT[p]))}.`,
+    ...(also.includes('eligibility-service') ? [POI_SCAN_NOTE] : []),
+  ].join(' ');
   return freeze({
     percent, label: say(label), valueText: say(`${label}, ${String(percent)} percent`), detail: say(detail), tone, canSpend: complete,
     steps: freeze([]), estimated: false, done: complete, failed: i.status === 'failed' || i.status === 'incomplete',
@@ -203,6 +238,12 @@ export interface TransactionStatusInput {
   readonly requiredConfirmations?: number;
   /** True when shown after a reload, crash or lost connection (start-up reconciliation). */
   readonly interrupted?: boolean;
+  /**
+   * The journal record's `everSubmitted` (R1, W6-04 / W6-13). With it the record is classified with settlement-provider
+   * `classifyRecord`: an inconsistent record is shown as "check the chain first", and an intent abandoned after
+   * submission as watched. When it is unknown, `abandoned` is shown as watched (fail closed: a signed copy may exist).
+   */
+  readonly everSubmitted?: boolean | undefined;
 }
 
 export interface TransactionStatusView {
@@ -223,13 +264,39 @@ const STATE_TEXT: Readonly<Record<SettlementState, readonly [string, Tone, strin
   proved: ['Proof ready, not sent', 'info', 'The proof is ready. Nothing has been sent yet.', null],
   submitted: ['Sent, waiting for the chain', 'info', 'The transaction was sent and is waiting to be included in a block.', 'Do not send it again. The app checks the chain before any retry.'],
   included: ['Included in a block', 'info', 'The transaction is in a block and waiting for confirmations.', null],
-  confirmed: ['Confirmed', 'success', 'The transaction is confirmed on the chain.', null],
+  confirmed: [CONFIRMED_LABEL, 'success', CONFIRMED_SUMMARY, null],
   failed: ['Failed', 'danger', 'The attempt failed. The chain was checked, so a retry starts a new attempt.', 'You can start a new attempt.'],
   expired: ['Expired', 'warning', 'The quote or attempt expired before anything was sent.', 'Start a new attempt to get a fresh quote.'],
   abandoned: ['Cancelled', 'neutral', 'The attempt was cancelled before anything was sent.', null],
 });
 
+const INCONSISTENT_NEXT = 'Checking the chain for this transaction before anything else. Do not resend it.';
+
+/**
+ * Plain status of one attempt. Fails closed: an unknown state, a non-boolean `everSubmitted` or a record that breaks
+ * the lifecycle invariant (settlement-provider `lifecycleInvariantViolation`) is shown as "Record inconsistent".
+ */
 export function transactionStatusView(i: TransactionStatusInput): TransactionStatusView {
+  const known = SETTLEMENT_STATES.includes(i.state);
+  const hasHistory = typeof i.everSubmitted === 'boolean';
+  if (!known || (i.everSubmitted !== undefined && !hasHistory) || (hasHistory && lifecycleInvariantViolation({ state: i.state, everSubmitted: i.everSubmitted }) !== null)) {
+    return freeze({
+      state: i.state, label: say('Record inconsistent'), tone: 'danger', terminal: false,
+      explanation: disclosure('The record of this attempt on this device contradicts itself, so the chain is checked before anything else.', [
+        'The app never resends or retries an attempt until the chain shows what happened to it.',
+      ]),
+      nextAction: say(INCONSISTENT_NEXT),
+    });
+  }
+  if (i.state === 'abandoned' && i.everSubmitted !== false) {
+    return freeze({
+      state: i.state, label: say(WATCHED_LABEL), tone: 'warning', terminal: false,
+      explanation: disclosure(WATCHED_SUMMARY, [
+        'Stopping does not cancel a transaction that was already signed. It has no deadline, so it can be included much later.',
+      ]),
+      nextAction: say(WATCHED_NEXT),
+    });
+  }
   const [label, tone, summary, next] = STATE_TEXT[i.state];
   const details: string[] = [];
   let nextAction = next;
@@ -237,9 +304,9 @@ export function transactionStatusView(i: TransactionStatusInput): TransactionSta
     details.push(`${String(i.confirmations)} of ${String(i.requiredConfirmations)} confirmations.`);
   }
   if (i.interrupted === true) {
-    const c = classifyInterruption(i.state);
+    const c: InterruptionClass = hasHistory ? classifyRecord({ state: i.state, everSubmitted: i.everSubmitted === true }) : classifyInterruption(i.state);
     if (c.action === 'reconcile-chain') {
-      nextAction = 'Checking the chain for this transaction before anything else. Do not resend it.';
+      nextAction = INCONSISTENT_NEXT;
       details.push('The page closed after the transaction may have been sent, so the chain is checked first to avoid paying twice.');
     } else if (c.action === 'resume-or-abandon') {
       nextAction = 'Resume or cancel this attempt. Nothing was sent.';
@@ -272,6 +339,23 @@ export interface RecoveryChecklistView {
   readonly items: readonly RecoveryChecklistItem[];
   /** Set when the provider's requirements or the inventory are malformed; spending is then blocked. */
   readonly error: string | null;
+  /**
+   * R1 (W6-04): payments abandoned after submission that the spend gate still watches (RAILGUN
+   * `SpendSafeguardResult.watchedIntents`), or null when there are none or the list is not given.
+   */
+  readonly watchedText: string | null;
+}
+
+export interface RecoveryChecklistOptions {
+  /** Digests of intents abandoned after submission that stay watched (spend-gate result `watchedIntents`). */
+  readonly watchedIntents?: readonly string[];
+}
+
+function watchedText(list: unknown): string | null {
+  if (!Array.isArray(list) || list.length === 0) return null;
+  const n = list.length;
+  const head = n === 1 ? '1 payment you stopped waiting for is' : `${String(n)} payments you stopped waiting for are`;
+  return say(`${head} still being checked on the chain. A signed copy may still be included later.`);
 }
 
 const RECOVERY_KIND_TEXT: Readonly<Record<RecoveryKind, string>> = freeze({
@@ -283,12 +367,16 @@ const RECOVERY_KIND_TEXT: Readonly<Record<RecoveryKind, string>> = freeze({
 const INVENTORY_TEXT: Readonly<Record<string, string>> = freeze({ verified: 'Checked', 'present-unverified': 'Present, not checked yet', missing: 'Missing' });
 
 /** Spending stays blocked until every required item is checked (settlement-provider `checkRecoveryInventory`). */
-export function recoveryChecklistView(reqs: readonly RecoveryRequirement[], inventory: RecoveryInventory): RecoveryChecklistView {
+export function recoveryChecklistView(reqs: readonly RecoveryRequirement[], inventory: RecoveryInventory, opts: RecoveryChecklistOptions = {}): RecoveryChecklistView {
+  const watched = watchedText(typeof opts === 'object' && opts !== null ? opts.watchedIntents : undefined);
   let check: ReturnType<typeof checkRecoveryInventory>;
   try {
     check = checkRecoveryInventory(reqs, inventory);
   } catch {
-    return freeze({ canSpend: false, summary: say('The recovery checklist could not be read, so spending is blocked.'), items: freeze([]), error: say('Malformed recovery requirements or inventory.') });
+    return freeze({
+      canSpend: false, summary: say('The recovery checklist could not be read, so spending is blocked.'), items: freeze([]), error: say('Malformed recovery requirements or inventory.'),
+      watchedText: watched,
+    });
   }
   const status = (id: string): string => (Object.hasOwn(inventory, id) ? (inventory[id] ?? 'missing') : 'missing');
   const items = reqs.map((r) => freeze({
@@ -300,17 +388,29 @@ export function recoveryChecklistView(reqs: readonly RecoveryRequirement[], inve
   const summary = check.complete
     ? `All ${String(required.length)} required recovery items are checked.`
     : `${String(doneCount)} of ${String(required.length)} required recovery items are checked. Spending stays blocked until all are checked.`;
-  return freeze({ canSpend: check.complete, summary: say(summary), items: freeze(items), error: null });
+  return freeze({ canSpend: check.complete, summary: say(summary), items: freeze(items), error: null, watchedText: watched });
 }
 
 // ---------------------------------------------------------------------------------------------------------------
 // Unsupported runtime
 
+/**
+ * `hint`: from synchronous `detectRuntime` (cannot see a Content-Security-Policy that blocks WebAssembly compilation or
+ * blob: workers, W5). `active`: from `detectRuntimeAsync` with the blob: worker probe ({@link probeRuntimeSupport}).
+ */
+export type RuntimeProbe = 'hint' | 'active';
+
 export interface RuntimeSupportView {
   readonly supported: boolean;
+  readonly probe: RuntimeProbe;
   readonly summary: string;
   readonly missing: readonly { readonly feature: RuntimeFeature; readonly text: string }[];
   readonly details: readonly string[];
+}
+
+export interface RuntimeSupportOptions {
+  /** How `report` was produced. Default `hint` (fail closed: proving features are then "not tested yet"). */
+  readonly probe?: RuntimeProbe;
 }
 
 /**
@@ -331,23 +431,70 @@ const TOR_NOTES: readonly string[] = freeze([
 ]);
 
 const WASM_DETAIL = 'Proofs are generated on this device with WebAssembly. Without it, shielded transfers and unshields cannot be prepared here. Shielding from a public wallet does not need a proof.';
+const CSP_WASM_DETAIL = "If the page is served with a Content-Security-Policy, that policy must allow 'wasm-unsafe-eval' for WebAssembly to compile.";
+const CSP_WORKER_DETAIL = 'Proof generation runs in a worker started from a blob: URL. A Content-Security-Policy whose worker-src does not allow blob: blocks it.';
+const IDB_DETAIL = 'Browser storage (IndexedDB) is blocked, for example by browser settings. Without it, an interrupted attempt cannot be recovered after a reload.';
+/** Features a synchronous check can report present although a Content-Security-Policy blocks them (W5). */
+const PROBE_ONLY: readonly RuntimeFeature[] = freeze(['webassembly', 'web-worker']);
 
-/** Plain explanation of missing browser features, with Tor Browser guidance when WebAssembly is missing. */
-export function runtimeSupportView(required: readonly RuntimeFeature[], report: RuntimeReport): RuntimeSupportView {
+const malformedRuntime = (probe: RuntimeProbe, summary: string): RuntimeSupportView =>
+  freeze({ supported: false, probe, summary: say(summary), missing: freeze([]), details: freeze([]) });
+
+/**
+ * Plain explanation of missing browser features, with Tor Browser and Content-Security-Policy guidance when WebAssembly
+ * or workers are missing. R1 (W5): a `hint` report never makes a provider that needs WebAssembly or workers
+ * supported; only an `active` report ({@link probeRuntimeSupport}) can.
+ */
+export function runtimeSupportView(required: readonly RuntimeFeature[], report: RuntimeReport, opts: RuntimeSupportOptions = {}): RuntimeSupportView {
+  const probe: RuntimeProbe = typeof opts === 'object' && opts !== null && opts.probe === 'active' ? 'active' : 'hint';
   let missingText: readonly string[];
   try {
     missingText = explainMissing(required, report);
   } catch {
-    return freeze({ supported: false, summary: say('The browser feature check returned malformed data, so this feature stays off.'), missing: freeze([]), details: freeze([]) });
+    return malformedRuntime(probe, 'The browser feature check returned malformed data, so this feature stays off.');
   }
   const missingFeatures = required.filter((f) => report[f] !== true);
   const missing = missingFeatures.map((feature, idx) => freeze({ feature, text: say(missingText[idx] ?? feature) }));
   const wasm = missingFeatures.includes('webassembly');
-  const details = [...(wasm ? [WASM_DETAIL, ...TOR_NOTES] : []), ...(missingFeatures.includes('indexeddb') ? ['Browser storage (IndexedDB) is blocked, for example by browser settings. Without it, an interrupted attempt cannot be recovered after a reload.'] : [])];
-  return freeze({
-    supported: missing.length === 0,
-    summary: say(missing.length === 0 ? 'This browser has the features this provider needs.' : 'This browser cannot run this provider.'),
-    missing: freeze(missing),
-    details: sayAll(details),
-  });
+  const details = [
+    ...(wasm ? [WASM_DETAIL, ...TOR_NOTES, CSP_WASM_DETAIL] : []),
+    ...(missingFeatures.includes('web-worker') ? [CSP_WORKER_DETAIL] : []),
+    ...(missingFeatures.includes('indexeddb') ? [IDB_DETAIL] : []),
+  ];
+  if (missing.length > 0) {
+    return freeze({ supported: false, probe, summary: say('This browser cannot run this provider.'), missing: freeze(missing), details: sayAll(details) });
+  }
+  if (probe === 'hint' && required.some((f) => PROBE_ONLY.includes(f))) {
+    return freeze({
+      supported: false, probe, missing: freeze([]),
+      summary: say('This browser appears to have the features this provider needs, but they have not been tested yet. Proving stays off until the active check passes.'),
+      details: sayAll([
+        'A quick check cannot see a Content-Security-Policy that blocks WebAssembly or blob: workers.',
+        'The active check compiles an empty WebAssembly module and starts one short-lived worker. Nothing is downloaded.',
+      ]),
+    });
+  }
+  return freeze({ supported: true, probe, summary: say('This browser has the features this provider needs.'), missing: freeze([]), details: freeze([]) });
+}
+
+export interface RuntimeProbeInput {
+  /** Globals to probe; production passes nothing (uses `globalThis`). Tests pass a settlement-provider `RUNTIME_PROFILES` entry. */
+  readonly globals?: RuntimeGlobals;
+  /** Timeout per active probe, 1..60000 ms (settlement-provider default 3000). */
+  readonly timeoutMs?: number;
+}
+
+/**
+ * R1 (W5): runs settlement-provider `detectRuntimeAsync` with the blob: worker probe and returns an `active` view.
+ * Side effects: one empty WebAssembly instance and one short-lived blob: worker; nothing is fetched. Never rejects:
+ * bad options or a failed probe give an unsupported view (fail closed).
+ */
+export async function probeRuntimeSupport(required: readonly RuntimeFeature[], opts: RuntimeProbeInput = {}): Promise<RuntimeSupportView> {
+  let report: RuntimeReport;
+  try {
+    report = await detectRuntimeAsync(opts.globals ?? globalThis, { blobWorker: true, ...(opts.timeoutMs === undefined ? {} : { timeoutMs: opts.timeoutMs }) });
+  } catch {
+    return malformedRuntime('active', 'The browser feature check could not run, so this feature stays off.');
+  }
+  return runtimeSupportView(required, report, { probe: 'active' });
 }

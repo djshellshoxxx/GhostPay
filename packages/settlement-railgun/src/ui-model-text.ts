@@ -7,9 +7,11 @@
  * Text is English; callers localise.
  */
 import {
+  EXTERNAL_PARTIES,
   assertNoForbiddenClaims,
   type DataItem,
   type ExternalParty,
+  type LocalObserver,
   type Observer,
   type Operation,
   type ProviderFamily,
@@ -98,15 +100,47 @@ export const PARTY_TEXT: Readonly<Record<Observer, string>> = Object.freeze({
   recipient: 'The recipient',
 });
 
+/**
+ * R1-INT (RG-PRIV-02): observers outside the network path. settlement-provider keeps them out of `Observer`
+ * (`visibleTo`) and names them in `PrivacyGuarantees.atRest`, so the view-models render them in their own section.
+ */
+export const LOCAL_PARTY_TEXT: Readonly<Record<LocalObserver, string>> = Object.freeze({
+  'local-device': "Anyone with access to this device's storage (another user or browser profile on this device, malware, or whoever holds a lost or copied device)",
+});
+
 export const EXTERNAL_SERVICE_TEXT: Readonly<Record<ExternalParty, string>> = Object.freeze({
   'rpc-provider': 'an RPC provider',
   broadcaster: 'a broadcaster',
   relayer: 'a relayer',
-  'eligibility-service': 'the eligibility service',
+  'eligibility-service': 'the eligibility service (Proof of Innocence node)',
   indexer: 'an indexer',
   'p2p-network': 'the peer-to-peer broadcaster network',
   'artifact-host': 'the proof-file host',
 });
+
+/**
+ * Known external parties from any list, de-duplicated, in settlement-provider `EXTERNAL_PARTIES` order (a fixed order,
+ * so the consent text does not change with the order a provider lists them). Unknown values are dropped.
+ */
+export function orderedParties(lists: readonly (readonly unknown[] | undefined)[]): readonly ExternalParty[] {
+  const seen = new Set<unknown>();
+  for (const l of lists) if (Array.isArray(l)) for (const p of l) seen.add(p);
+  return Object.freeze(EXTERNAL_PARTIES.filter((p) => seen.has(p)));
+}
+
+/**
+ * W6-CRYPTO-01: "confirmed" is inclusion at the pinned depth, not delivery (the recipient's wallet scan is not
+ * observed). Shared by the transaction, reconcile and restore views.
+ */
+export const CONFIRMED_LABEL = 'Confirmed on chain';
+export const CONFIRMED_SUMMARY =
+  'The transaction was included and reached the required number of confirmations. This does not show that the recipient has seen it in their wallet.';
+
+/** W6-04: an intent abandoned after submission (or with unknown history) stays watched for late inclusion. */
+export const WATCHED_LABEL = 'Stopped waiting, still watched';
+export const WATCHED_SUMMARY =
+  'You stopped waiting for this payment, but a signed copy may still be included later. The app keeps checking the chain for it.';
+export const WATCHED_NEXT = 'If it is included, its status changes here. Check it before paying the same recipient again.';
 
 /** "a, b and c". */
 export function listText(items: readonly string[]): string {

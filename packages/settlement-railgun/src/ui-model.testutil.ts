@@ -39,7 +39,8 @@ export const SEPOLIA_CANDIDATE = Object.freeze({ chainId: 11155111, address: '0x
 
 export const POLICY = createNetworkPolicy({ chainIds: [31337, 11155111, 84532], assets: [SYNTHETIC_TUSD, SEPOLIA_CANDIDATE] });
 
-export const ENABLED = Object.freeze({ enabled: true, reason: 'owner approval in force', approvalId: 'synthetic-approval-1' });
+/** R1 (W6S-10): an enabled decision as `evaluateBoundActivation` returns it with a verifier (`authenticated: true`). */
+export const ENABLED = Object.freeze({ enabled: true, reason: 'owner approval in force', approvalId: 'synthetic-approval-1', authenticated: true });
 export const DORMANT = DEFAULT_ACTIVATION;
 
 let counter = 0;

@@ -5,6 +5,7 @@ import {
   SETTLEMENT_STATES,
   authorizes,
   detectRuntime,
+  detectRuntimeAsync,
   type EligibilityResult,
   type EligibilityStatus,
   type RecoveryRequirement,
@@ -123,7 +124,8 @@ describe('eligibilityView', () => {
 
 describe('transactionStatusView', () => {
   it('has a label for every state and marks terminal ones', () => {
-    const views = SETTLEMENT_STATES.map((state) => transactionStatusView({ state }));
+    // R1 (W6-04 / W6-13): a consistent journal record; `abandoned` before submission is the final, cancelled one.
+    const views = SETTLEMENT_STATES.map((state) => transactionStatusView({ state, everSubmitted: ['submitted', 'included', 'confirmed', 'failed'].includes(state) }));
     expect(views.filter((v) => v.terminal).map((v) => v.state).sort()).toEqual(['abandoned', 'confirmed', 'expired', 'failed']);
     expect(transactionStatusView({ state: 'submitted' }).nextAction).toMatch(/Do not send it again/);
     expect(transactionStatusView({ state: 'confirmed' }).nextAction).toBeNull();
@@ -181,8 +183,9 @@ describe('runtimeSupportView', () => {
     clean(v);
   });
 
-  it('reports support, missing storage and malformed reports', () => {
-    const ok = runtimeSupportView(required, detectRuntime(RUNTIME_PROFILES['static-hosting-like']));
+  it('reports support, missing storage and malformed reports', async () => {
+    // R1 (W5): only an active probe report can show support for WebAssembly and workers.
+    const ok = runtimeSupportView(required, await detectRuntimeAsync(RUNTIME_PROFILES['static-hosting-like'], { blobWorker: true }), { probe: 'active' });
     expect(ok).toMatchObject({ supported: true, missing: [], details: [] });
     const noIdb = runtimeSupportView(required, { ...detectRuntime(RUNTIME_PROFILES['static-hosting-like']), indexeddb: false });
     expect(noIdb.missing.map((m) => m.feature)).toEqual(['indexeddb']);

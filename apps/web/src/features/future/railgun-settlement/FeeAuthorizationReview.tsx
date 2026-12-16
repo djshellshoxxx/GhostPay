@@ -13,17 +13,20 @@ export interface FeeAuthorizationReviewProps {
 /** Anything the user confirmed. When it changes, every confirmation is cleared. */
 function scopeKey(f: FeeDisclosureProps, a: AuthorizationProps): string {
   return JSON.stringify([
-    f.status, f.summary, f.blockingReasons, f.lines.map((l) => [l.kind, l.amountText, l.payerText, l.howText]), f.totals,
-    a.headline, a.submissionText, a.gasPayer, a.observers, a.acknowledgements,
+    f.status, f.summary, f.blockingReasons, f.lines.map((l) => [l.kind, l.amountText, l.payerText, l.howText, l.sourceText]), f.totals, f.asOfText, f.caveats,
+    a.headline, a.submissionText, a.gasPayer, a.observers, a.contacts, a.atRest, a.atRestNote, a.acknowledgements,
   ]);
 }
 
 /**
  * Dormant fee disclosure and authorization review. Continue stays disabled until every acknowledgement is ticked
  * and the fees are not blocked. Any change in the reviewed fees or authorization clears the ticks and says so.
+ * R1: contract fees show their block and the governance caveat in full (W6-CRYPTO-04); what this device keeps
+ * readable is its own section (RG-PRIV-02); the services consent is one of the acknowledgements (RG-PRIV-01).
  */
 export function FeeAuthorizationReview({ fees, authorization: a, onContinue, onCancel }: FeeAuthorizationReviewProps): ReactNode {
   const headingId = useId();
+  const keptId = useId();
   const ackBase = useId();
   const continueHintId = useId();
   const key = scopeKey(fees, a);
@@ -59,6 +62,12 @@ export function FeeAuthorizationReview({ fees, authorization: a, onContinue, onC
       )}
       <p>{fees.summary}</p>
       {fees.expiresText !== null && <p className="hint">{fees.expiresText}</p>}
+      {fees.asOfText !== null && <p className="hint">{fees.asOfText}</p>}
+      {fees.caveats.length > 0 && (
+        <Notice kind="warn" title="Fees can change">
+          <ul className="plain-list">{fees.caveats.map((c, i) => <li key={String(i)}>{c}</li>)}</ul>
+        </Notice>
+      )}
       {fees.totals.length > 0 && (
         <dl className="details">
           {fees.totals.map((t, i) => (
@@ -114,6 +123,21 @@ export function FeeAuthorizationReview({ fees, authorization: a, onContinue, onC
           </div>
         ))}
       </dl>
+
+      <section aria-labelledby={keptId}>
+        <h3 id={keptId}>Kept on this device</h3>
+        {a.atRest.length > 0 && (
+          <dl className="details">
+            {a.atRest.map((o, i) => (
+              <div key={`${o.party}-${String(i)}`}>
+                <dt>{o.partyText}</dt>
+                <dd>{o.sees.join(', ')}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+        <p>{a.atRestNote}</p>
+      </section>
       <MoreDetails items={[...a.assumptions, ...a.details]} label="Assumptions and limits" />
 
       <fieldset>
