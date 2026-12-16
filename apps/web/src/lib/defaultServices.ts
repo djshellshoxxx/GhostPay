@@ -5,7 +5,8 @@ import { BUNDLED_MANIFESTS } from './bundledManifests';
 import { RELEASE_PUBLIC_KEYS } from './releaseKeys';
 import { localCheckpointStore } from './scanClient';
 import type { Services } from './services';
-import { TagVault, MemoryTagStore, type TagStore } from './tags';
+import { TagVault, type TagStore } from './tags';
+import { unavailableTagStore } from './unavailableTagStore';
 import { discoverWallets } from './wallet';
 import { createBrowserScanWorker } from './workerFactory';
 
@@ -17,8 +18,9 @@ function safeStorage(): Storage | undefined {
   }
 }
 
+/** Without IndexedDB, tags fail with a clear message rather than living in memory only and vanishing on reload. */
 function makeStore(): TagStore {
-  return typeof indexedDB === 'undefined' ? new MemoryTagStore() : new IdbTagStore();
+  return typeof indexedDB === 'undefined' ? unavailableTagStore() : new IdbTagStore();
 }
 
 /** Default app policy: same-origin deployments need a signature from a key compiled into this bundle. */

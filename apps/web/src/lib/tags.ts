@@ -520,7 +520,7 @@ export class TagVault {
   }
 }
 
-/** In-memory `TagStore` (tests, and a safe fallback when IndexedDB is unavailable: tags then last for the tab only). */
+/** In-memory `TagStore` for tests. Not a runtime fallback: without IndexedDB the app uses `unavailableTagStore`, so tags are never silently kept in memory only. */
 export class MemoryTagStore implements TagStore {
   private meta: ProfileMeta | undefined;
   private readonly records = new Map<string, EncryptedTagRecord>();

@@ -2226,6 +2226,11 @@ export const SECURITY_KEY_GROUPS = {
     'error.stealthExport.wrongChain',
     'error.stealthExport.wrongPassphraseOrModified',
   ],
+  // Tor Browser compatibility: what a restricted browser refused, stated without asking to weaken a protection.
+  torCompatibility: [
+    'torCompat.qr.readbackUnreliable',
+    'torCompat.storage.tagsUnavailable',
+  ],
 } as const satisfies Readonly<Record<string, readonly MessageKey[]>>;
 
 export const SECURITY_KEYS: ReadonlySet<MessageKey> = new Set<MessageKey>(Object.values(SECURITY_KEY_GROUPS).flat());

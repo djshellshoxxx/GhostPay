@@ -1159,6 +1159,8 @@
     "camera.file.notImage": "そのファイルは対応している画像ではありません。QR コードの写真かスクリーンショットを選ぶか、QR のテキストを貼り付けてください。",
     "camera.file.unreadable": "その画像を開けませんでした。別の画像を選ぶか、QR のテキストを貼り付けてください。",
     "camera.file.noQr": "その画像に QR コードが見つかりませんでした。より鮮明な画像を試すか、QR のテキストを貼り付けてください。",
+    "torCompat.qr.readbackUnreliable": "このブラウザーは、この画像を読み取るために GhostPay が必要とするピクセルデータをブロックまたは改変しているため、QR コードを読み取れませんでした。これはブラウザーのプライバシー保護であり、オフにする必要はありません。QR コードの PNG スクリーンショットを試すか、QR のテキストを貼り付けてください。",
+    "torCompat.storage.tagsUnavailable": "このブラウザーでは、タグを保存するために必要なストレージ（IndexedDB）が存在しないか無効になっているため、ここではタグを保存も読み取りもできません。タブを閉じると警告なしに失われてしまうため、GhostPay はタグをメモリ上だけに保持することはしません。",
     "camera.multipart.progressLabel": "複数パート QR 転送の進捗",
     "camera.multipart.progress": "{total} パート中 {received} パートを受信しました。",
     "camera.multipart.missing": "未受信: {parts}。",

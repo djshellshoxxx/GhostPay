@@ -1159,6 +1159,8 @@
     "camera.file.notImage": "That file is not a supported image. Choose a photo or screenshot of the QR code, or paste the QR text.",
     "camera.file.unreadable": "That image could not be opened. Choose another image or paste the QR text.",
     "camera.file.noQr": "No QR code was found in that image. Try a sharper image or paste the QR text.",
+    "torCompat.qr.readbackUnreliable": "This browser is blocking or altering the pixel data GhostPay would need to read this image, so a QR code could not be read from it. That is a browser privacy protection and you do not need to turn it off. Try a PNG screenshot of the QR code, or paste the QR text.",
+    "torCompat.storage.tagsUnavailable": "This browser is not providing the storage needed to keep tags (IndexedDB is missing or turned off), so tags cannot be saved or read here. GhostPay does not keep them in memory only, because they would disappear without warning when this tab closes.",
     "camera.multipart.progressLabel": "Multipart QR transfer progress",
     "camera.multipart.progress": "{received} of {total} parts received.",
     "camera.multipart.missing": "Still missing: {parts}.",
