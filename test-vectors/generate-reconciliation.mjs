@@ -6,7 +6,8 @@
 //                                                            generatedAt and provenance.node)
 // Built from the format as read in packages/ux-vault/src/reconciliation-portable.ts, never with that code: no @ghostpay
 // package is imported, so packages/ux-vault/src/reconciliation-vectors.test.ts is a cross-implementation check.
-//   envelope = JSON { format, version, sellerKeyId, chainId, salt, iv, ciphertext }   (key order is part of the AAD)
+//   envelope = JSON { format, version, sellerKeyId, chainId, salt, iv, ciphertext }   (the file's key order is part of the AAD;
+//              the web app's scope order writes chainId before sellerKeyId, so both orders are valid and both are in the vectors)
 //   key      = HKDF-SHA256(ikm = 32-byte viewing key, salt = 32-byte salt, info = "GhostPay/reconciliation/v1/aes-gcm|<sellerKeyId>:<chainId>") -> 32 bytes
 //   cipher   = AES-256-GCM, 96-bit iv, 128-bit tag appended to the ciphertext (hex); AAD = JSON.stringify(header), where the header is
 //              every envelope key except `ciphertext`, in file order
@@ -44,9 +45,13 @@ const MAX_RECORDS = 2000;
 
 // ---- envelope --------------------------------------------------------------------------------------------------------
 const HEADER_KEYS = ['format', 'version', 'sellerKeyId', 'chainId', 'salt', 'iv'];
+// The web app builds its vault scope as { chainId, sellerKeyId } and the vault writes the header in the key order of the scope
+// it is given, so backups the app really writes carry chainId first. Both orders are valid; the associated data follows the file.
+const CHAIN_FIRST_KEYS = ['format', 'version', 'chainId', 'sellerKeyId', 'salt', 'iv'];
 
-function headerFor(scope, salt, iv) {
-  return { format: 'ghostpay-reconciliation', version: 1, sellerKeyId: scope.sellerKeyId, chainId: scope.chainId, salt, iv };
+function headerFor(scope, salt, iv, order = HEADER_KEYS) {
+  const header = { format: 'ghostpay-reconciliation', version: 1, sellerKeyId: scope.sellerKeyId, chainId: scope.chainId, salt, iv };
+  return Object.fromEntries(order.map((key) => [key, header[key]]));
 }
 
 function derive(keyHex, scope, saltHex) {
@@ -71,10 +76,10 @@ function decrypt({ keyHex, scope, aad, envelope }) {
 }
 
 /** Salt and IV are fixed per vector id (never reused across vectors); production writes use fresh randomness. */
-function seal(id, document, { scope = SCOPE, keyHex = VIEWING_KEY, aad, plaintext } = {}) {
+function seal(id, document, { scope = SCOPE, keyHex = VIEWING_KEY, aad, plaintext, order } = {}) {
   const salt = sha256hex(`${id}|salt`);
   const iv = sha256hex(`${id}|iv`).slice(0, 24);
-  const header = headerFor(scope, salt, iv);
+  const header = headerFor(scope, salt, iv, order);
   const canonicalAad = JSON.stringify(header);
   const usedAad = typeof aad === 'function' ? aad(header) : (aad ?? canonicalAad);
   const ciphertext = encrypt({ keyHex, scope, salt, iv, aad: usedAad, plaintext: plaintext ?? JSON.stringify(document) });
@@ -199,10 +204,26 @@ const DOC3 = legacyDoc(3, {
 });
 
 // Document 3, saturated: the vault reached its invalidation capacity, so the cutoff covers imported observations.
+// A record is covered when its block is AT OR ABOVE the cutoff block and it was recorded STRICTLY BEFORE the cutoff time.
+// R14 to R17 sit on the four edges of that rule (one more at each side of each edge), so no boundary can move unnoticed.
+const CUT_BLOCK = 100;
+const CUT_AT = 1_700_000_000_000;
 const R9 = record(SCOPE, 9, { block: 150, timestamp: 1_699_993_000, amount: '3', recordedAt: 1_699_999_000_000, provenance: 'live-scan' });
 const R10 = record(SCOPE, 10, { block: 90, timestamp: 1_699_980_100, amount: '4', recordedAt: 1_699_999_000_000, provenance: 'live-scan' });
-const R11 = record(SCOPE, 11, { block: 150, logIndex: 1, timestamp: 1_699_993_000, amount: '5', recordedAt: 1_700_000_000_500, provenance: 'imported-history' });
-const DOC4 = legacyDoc(3, { records: [R9, R10, R11], invalidatedFrom: '100', invalidatedAt: 1_700_000_000_000, tombstones: [], saturated: true, invoices: [], receipts: [] });
+const R11 = record(SCOPE, 11, { block: 150, logIndex: 1, timestamp: 1_699_993_000, amount: '5', recordedAt: CUT_AT + 500, provenance: 'imported-history' });
+const R14 = record(SCOPE, 14, { block: CUT_BLOCK, timestamp: 1_699_990_000, amount: '6', recordedAt: 1_699_999_000_000, provenance: 'live-scan' }); // block == cutoff block: covered
+const R15 = record(SCOPE, 15, { block: CUT_BLOCK - 1, timestamp: 1_699_989_900, amount: '7', recordedAt: 1_699_999_000_000, provenance: 'live-scan' }); // block one below: not covered
+const R16 = record(SCOPE, 16, { block: 150, timestamp: 1_699_993_100, amount: '8', recordedAt: CUT_AT - 1, provenance: 'imported-history' }); // recorded one ms before the cutoff time: covered
+const R17 = record(SCOPE, 17, { block: 150, timestamp: 1_699_993_200, amount: '9', recordedAt: CUT_AT, provenance: 'imported-history' }); // recorded exactly at the cutoff time: not covered
+const DOC4 = legacyDoc(3, { records: [R9, R10, R11, R14, R15, R16, R17], invalidatedFrom: String(CUT_BLOCK), invalidatedAt: CUT_AT, tombstones: [], saturated: true, invoices: [], receipts: [] });
+
+// The minimal version 3 document every refusal below is built from. It is also a valid vector (positive control): refusals
+// that collapse into the generic could-not-decrypt code would otherwise pass for the wrong reason if this document were defective.
+const R12 = record(SCOPE, 12, { block: 400, timestamp: 1_699_997_000, amount: '1', recordedAt: 1_699_999_000_000, provenance: 'live-scan' });
+const base = (extra = {}) => ({ version: 3, records: [R12], invalidatedFrom: null, invalidatedAt: null, tombstones: [], saturated: false, invoices: [], receipts: [], ...extra });
+const BASE = seal('negative-base', base());
+const baseParts = { ...BASE.header, ciphertext: BASE.ciphertext };
+const BASE_PREVIEW = { readOnly: false, recordCount: 1, invalidatedCount: 0, invoiceCount: 0, receiptCount: 0, receiptSkippedCount: 0 };
 
 // MIGRATION (rules the vectors freeze; importing into an empty vault is what previewImport/activateImport do):
 //  1. every imported record gets provenance "imported-history", whatever it was in the backup;
@@ -247,13 +268,29 @@ const valid = [
   },
   {
     id: 'envelope-v1-document-v3-saturated-cutoff',
-    note: 'saturated document: only the record at or above the cutoff block and recorded before the cutoff time becomes invalid',
+    note: 'saturated document: a record becomes invalid only when its block is at or above the cutoff block and it was recorded strictly before the cutoff time; four records sit on those edges',
     doc: DOC4,
-    invalid: [R9.id],
-    preview: { readOnly: true, recordCount: 3, invalidatedCount: 1, invoiceCount: 0, receiptCount: 0, receiptSkippedCount: 0 },
+    invalid: [R9.id, R14.id, R16.id],
+    preview: { readOnly: true, recordCount: 7, invalidatedCount: 3, invoiceCount: 0, receiptCount: 0, receiptSkippedCount: 0 },
+  },
+  {
+    id: 'envelope-v1-document-v3-minimal-control',
+    sealId: 'negative-base',
+    note: 'positive control: the exact envelope the header, AAD, key, scope and document refusals are derived from (one record, nothing else)',
+    doc: base(),
+    invalid: [],
+    preview: BASE_PREVIEW,
+  },
+  {
+    id: 'envelope-v1-document-v3-chain-id-first',
+    order: CHAIN_FIRST_KEYS,
+    note: 'the control document with chainId written before sellerKeyId and the associated data rebuilt from that file order, as the web app writes it',
+    doc: base(),
+    invalid: [],
+    preview: BASE_PREVIEW,
   },
 ].map((v) => {
-  const s = seal(v.id, v.doc);
+  const s = seal(v.sealId ?? v.id, v.doc, { order: v.order });
   return {
     id: v.id,
     note: v.note,
@@ -276,12 +313,16 @@ const ERR = {
   recordScope: 'error.reconciliationVault.reconciliationRecordHasAnotherScope',
   receipt: 'error.reconciliationVault.invalidArchivedReceipt',
   receiptScope: 'error.reconciliationVault.archivedReceiptHasAnotherScope',
+  cutoff: 'error.reconciliationVault.invalidReconciliationReorgCutoff',
+  cutoffTime: 'error.reconciliationVault.invalidReconciliationReorgCutoffTime',
+  duplicateRecord: 'error.reconciliationVault.duplicateReconciliationRecords',
+  tombstone: 'error.reconciliationVault.invalidReconciliationTombstone',
+  duplicateTombstone: 'error.reconciliationVault.duplicateReconciliationTombstones',
+  duplicateInvoice: 'error.reconciliationVault.duplicateRegisteredInvoice',
+  duplicateNonce: 'error.reconciliationVault.duplicateRegisteredInvoiceNonce',
+  invoiceScope: 'error.reconciliationVault.registeredInvoiceHasAnotherScope',
+  archivedAt: 'error.reconciliationVault.invalidArchivedReceiptTimestamp',
 };
-
-const R12 = record(SCOPE, 12, { block: 400, timestamp: 1_699_997_000, amount: '1', recordedAt: 1_699_999_000_000, provenance: 'live-scan' });
-const base = (extra = {}) => ({ version: 3, records: [R12], invalidatedFrom: null, invalidatedAt: null, tombstones: [], saturated: false, invoices: [], receipts: [], ...extra });
-const BASE = seal('negative-base', base());
-const baseParts = { ...BASE.header, ciphertext: BASE.ciphertext };
 
 const negatives = [];
 const add = (id, note, error, envelope, authentic) => negatives.push({ id, note, envelope, error, authentic });
@@ -316,6 +357,9 @@ add('ciphertext-shorter-than-a-tag', 'ciphertext below 32 hex characters', ERR.f
 add('salt-uppercase-hex', 'salt written in uppercase hex', ERR.fields, JSON.stringify({ ...BASE.header, salt: BASE.header.salt.toUpperCase(), ciphertext: BASE.ciphertext }), null);
 add('header-extra-key', 'an unknown key in the envelope', ERR.format, JSON.stringify({ ...BASE.header, extra: 1, ciphertext: BASE.ciphertext }), null);
 add('header-envelope-version-2', 'envelope version 2 is not supported', ERR.format, JSON.stringify({ ...BASE.header, version: 2, ciphertext: BASE.ciphertext }), null);
+add('header-wrong-format-string', 'format names another GhostPay file type', ERR.format, JSON.stringify({ ...BASE.header, format: 'ghostpay-stealth-keypair-v1', ciphertext: BASE.ciphertext }), null);
+add('header-iv-22-hex-characters', 'iv two hex characters short of 96 bits', ERR.fields, JSON.stringify({ ...BASE.header, iv: BASE.header.iv.slice(0, 22), ciphertext: BASE.ciphertext }), null);
+add('ciphertext-odd-length', 'one hex digit appended to the ciphertext: long enough, but not whole bytes', ERR.fields, JSON.stringify({ ...BASE.header, ciphertext: `${BASE.ciphertext}0` }), null);
 
 // Wrong scope or key: each ciphertext is authentic under the parameters stated in `authentic`.
 addSealed('wrong-viewing-key', 'sealed under another viewing key for the right scope', ERR.auth, seal('wrong-viewing-key', base(), { keyHex: OTHER_VIEWING_KEY }));
@@ -346,6 +390,20 @@ const hostile = [
   ['record-identity-mismatch', 'a record whose id no longer matches its evidence', base({ records: [{ ...R12, id: `${R12.id.slice(0, -1)}1` }] }), ERR.auth],
   ['receipt-signature-bit-flipped', 'archived receipt with one signature bit changed', base({ receipts: [archived({ ...RC1, signature: flipHex(RC1.signature, 70) }, 1_699_999_450_000)] }), ERR.receipt],
   ['receipt-from-another-chain', 'archived receipt signed for another chain', base({ receipts: [archived(signedReceipt(OTHER_CHAIN.chainId, { invoiceDigest: I1.invoiceDigest, txHash: R5.transactionHash, stealthAddress: R5.stealthAddress, amount: '500', issuedAt: 1_699_996_000 }), 1_699_999_450_000)] }), ERR.receiptScope],
+  ['receipt-archived-at-zero', 'archived receipt with a zero archive time', base({ receipts: [archived(RC1, 0)] }), ERR.archivedAt],
+  ['cutoff-block-leading-zero', 'reorg cutoff block written with a leading zero', base({ invalidatedFrom: '0300' }), ERR.cutoff],
+  ['cutoff-block-hex-text', 'reorg cutoff block written as 0x12c', base({ invalidatedFrom: '0x12c' }), ERR.cutoff],
+  ['cutoff-block-17-digits', 'reorg cutoff block of 17 digits, one over the 16-digit limit', base({ invalidatedFrom: '10000000000000000' }), ERR.cutoff],
+  ['cutoff-time-without-block', 'a reorg cutoff time with no cutoff block', base({ invalidatedAt: 1_699_999_900_000 }), ERR.cutoffTime],
+  ['cutoff-time-zero', 'a reorg cutoff time of zero', base({ invalidatedFrom: '300', invalidatedAt: 0 }), ERR.cutoffTime],
+  ['duplicate-record-id', 'the same record listed twice', base({ records: [R12, R12] }), ERR.duplicateRecord],
+  ['tombstone-other-seller', 'a tombstone that starts with another seller key id', base({ tombstones: [tombstoneId(OTHER_SELLER, 97)] }), ERR.tombstone],
+  ['tombstone-other-chain', 'a tombstone that starts with this seller on another chain', base({ tombstones: [tombstoneId(OTHER_CHAIN, 97)] }), ERR.tombstone],
+  ['tombstone-401-characters', 'a tombstone with this scope prefix and 401 characters, one over the limit', base({ tombstones: [`${SCOPE.sellerKeyId}:${SCOPE.chainId}:`.padEnd(401, '0')] }), ERR.tombstone],
+  ['duplicate-tombstone', 'the same tombstone listed twice', base({ tombstones: [tombstoneId(SCOPE, 96), tombstoneId(SCOPE, 96)] }), ERR.duplicateTombstone],
+  ['duplicate-invoice-digest', 'two invoices with one digest and different nonces', base({ invoices: [I1, { ...I1, nonce: sha256hex('GhostPay test-vector reconciliation: invoice nonce reused digest').slice(0, 32) }] }), ERR.duplicateInvoice],
+  ['duplicate-invoice-nonce', 'two invoices with one nonce and different digests', base({ invoices: [I1, { ...I2, nonce: I1.nonce }] }), ERR.duplicateNonce],
+  ['invoice-for-another-chain', 'a registered invoice for another chain', base({ invoices: [registeredInvoice(OTHER_CHAIN, 5, { net: '500', createdAt: 1_699_990_000, expiresAt: 1_700_090_000, registeredAt: 1_699_989_000_000 })] }), ERR.invoiceScope],
 ];
 for (const [id, note, doc, error] of hostile) addSealed(id, note, error, seal(id, doc));
 
@@ -356,6 +414,10 @@ for (const v of valid) {
   if (v.document.records.length !== v.expected.preview.recordCount) throw new Error(`${v.id}: recordCount`);
   if (v.expected.migrated.records.filter((r) => r.evidenceStatus === 'invalidated-after-reorg').length !== v.expected.preview.invalidatedCount) throw new Error(`${v.id}: invalidatedCount`);
 }
+const control = valid.find((v) => v.id === 'envelope-v1-document-v3-minimal-control');
+if (control === undefined || control.envelope !== BASE.envelope) throw new Error('the positive control must be the exact envelope the refusals are built from');
+const chainFirst = valid.find((v) => v.id === 'envelope-v1-document-v3-chain-id-first');
+if (chainFirst === undefined || JSON.stringify(Object.keys(JSON.parse(chainFirst.envelope))) !== JSON.stringify([...CHAIN_FIRST_KEYS, 'ciphertext'])) throw new Error('chain-id-first vector must write chainId before sellerKeyId');
 const byteDamage = (id) => id.startsWith('flipped-') || id === 'ciphertext-one-byte-short';
 for (const n of negatives) {
   if (n.authentic === null) {

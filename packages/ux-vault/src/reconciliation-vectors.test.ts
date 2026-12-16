@@ -53,6 +53,12 @@ interface Vectors {
 const repoRoot = fileURLToPath(new URL('../../../', import.meta.url));
 const vectors = JSON.parse(readFileSync(new URL('../../../test-vectors/reconciliation.json', import.meta.url), 'utf8')) as Vectors;
 const HEADER_ORDER = ['format', 'version', 'sellerKeyId', 'chainId', 'salt', 'iv', 'ciphertext'];
+// The web app builds its vault scope as { chainId, sellerKeyId }, and the vault writes the header in the key order of the
+// scope it was given, so its real backups carry chainId first. The associated data follows the file's own order.
+const CHAIN_FIRST_ORDER = ['format', 'version', 'chainId', 'sellerKeyId', 'salt', 'iv', 'ciphertext'];
+const CONTROL_ID = 'envelope-v1-document-v3-minimal-control';
+const CHAIN_FIRST_ID = 'envelope-v1-document-v3-chain-id-first';
+const SATURATED_ID = 'envelope-v1-document-v3-saturated-cutoff';
 const NOW = 1_700_000_000_000;
 const api = createReconciliationApi();
 
@@ -129,9 +135,91 @@ describe('reconciliation vault frozen vectors', () => {
     expect(nonces.size).toBe(4);
   });
 
+  describe('positive control for the shared base document', () => {
+    // About a third of the refusals are built on one minimal version 3 document. Refusals collapse into one generic code
+    // when that document is itself defective, so the document must be proven acceptable on its own, and every refusal built
+    // on it must differ from the accepted envelope by exactly one deliberate defect.
+    const control = vectors.valid.find((v) => v.id === CONTROL_ID);
+    const controlText = control === undefined ? '' : JSON.stringify(control.document);
+    const controlEnvelope = JSON.parse(control?.envelope ?? '{}') as Record<string, unknown>;
+    const byFamily = (prefixes: readonly string[]): readonly InvalidVector[] =>
+      vectors.invalid.filter((v) => prefixes.some((prefix) => v.id.startsWith(prefix)));
+
+    it('exists and is accepted by previewImport with exactly one record', async () => {
+      expect(control).toBeDefined();
+      const vault = await openVault(new MemoryStore());
+      expect(await vault.previewImport(control!.envelope)).toMatchObject({ recordCount: 1, invalidatedCount: 0, readOnly: false });
+    });
+
+    const sealedOverControl = byFamily(['reordered-header-keys', 'aad-', 'wrong-viewing-key', 'other-seller-scope', 'other-chain-scope', 'scope-header-rewritten']);
+    it('lists the refusals sealed over the control document', () => {
+      expect(sealedOverControl.length).toBeGreaterThanOrEqual(11);
+    });
+    it.each(sealedOverControl)('refusal $id carries the control document under its stated parameters', (vector) => {
+      expect(vector.authentic).not.toBeNull();
+      expect(nodeDecrypt(vector.envelope, vector.authentic!)).toBe(controlText);
+    });
+
+    it.each(byFamily(['reordered-header-keys']))('refusal $id is the control envelope with only its key order changed', (vector) => {
+      const parsed = JSON.parse(vector.envelope) as Record<string, unknown>;
+      expect(parsed).toEqual(controlEnvelope);
+      expect(Object.keys(parsed)).not.toEqual(HEADER_ORDER);
+    });
+
+    const damaged = vectors.invalid.filter((v) => v.authentic === null);
+    it('lists the damaged-envelope refusals', () => {
+      expect(damaged.length).toBeGreaterThanOrEqual(12);
+    });
+    it.each(damaged)('refusal $id differs from the control envelope in exactly one field', (vector) => {
+      const parsed = JSON.parse(vector.envelope) as Record<string, unknown>;
+      const names = new Set([...Object.keys(parsed), ...Object.keys(controlEnvelope)]);
+      const differing = [...names].filter((name) => JSON.stringify(parsed[name]) !== JSON.stringify(controlEnvelope[name]));
+      expect(differing, vector.id).toHaveLength(1);
+    });
+  });
+
+  describe('saturated cutoff boundaries', () => {
+    // Hand-listed, independent of the generated expectations: a saturated import invalidates a record exactly when its block
+    // is at or above invalidatedFrom AND it was recorded strictly before invalidatedAt. Both edges are on both sides.
+    const vector = vectors.valid.find((v) => v.id === SATURATED_ID);
+    const CUT_BLOCK = 100n;
+    const CUT_AT = 1_700_000_000_000;
+    const records = ((vector?.document['records'] ?? []) as readonly { blockNumber: string; recordedAt: number; id: string }[]).map((r) => ({
+      id: r.id,
+      block: BigInt(r.blockNumber),
+      at: r.recordedAt,
+    }));
+    const invalidIds = new Set(
+      ((vector?.expected.migrated['records'] ?? []) as readonly { id: string; evidenceStatus: string }[])
+        .filter((r) => r.evidenceStatus === 'invalidated-after-reorg')
+        .map((r) => r.id),
+    );
+    const cases: readonly { name: string; pick: (r: { block: bigint; at: number }) => boolean; invalid: boolean }[] = [
+      { name: 'block exactly at the cutoff block, recorded before the cutoff time', pick: (r) => r.block === CUT_BLOCK && r.at < CUT_AT, invalid: true },
+      { name: 'block one below the cutoff block, recorded before the cutoff time', pick: (r) => r.block === CUT_BLOCK - 1n && r.at < CUT_AT, invalid: false },
+      { name: 'block above the cutoff block, recorded one millisecond before the cutoff time', pick: (r) => r.block > CUT_BLOCK && r.at === CUT_AT - 1, invalid: true },
+      { name: 'block above the cutoff block, recorded exactly at the cutoff time', pick: (r) => r.block > CUT_BLOCK && r.at === CUT_AT, invalid: false },
+    ];
+    it('document carries the cutoff the cases assume', () => {
+      expect(vector?.document['invalidatedFrom']).toBe(CUT_BLOCK.toString());
+      expect(vector?.document['invalidatedAt']).toBe(CUT_AT);
+      expect(vector?.document['saturated']).toBe(true);
+    });
+    it.each(cases)('$name', async ({ pick, invalid }) => {
+      const picked = records.filter(pick);
+      expect(picked).toHaveLength(1);
+      expect(invalidIds.has(picked[0]!.id)).toBe(invalid);
+      // And the code agrees, through the public surface.
+      const vault = await openVault(new MemoryStore());
+      await vault.activateImport(await vault.previewImport(vector!.envelope));
+      const stored = (await vault.readState()).records.find((r) => r.id === picked[0]!.id);
+      expect(stored?.evidenceStatus === 'invalidated-after-reorg').toBe(invalid);
+    });
+  });
+
   describe.each(vectors.valid)('valid $id', (vector) => {
     it('is an authentic envelope: the reference decryption returns the exact legacy document bytes, header in format order', () => {
-      expect(Object.keys(JSON.parse(vector.envelope) as object)).toEqual(HEADER_ORDER);
+      expect(Object.keys(JSON.parse(vector.envelope) as object)).toEqual(vector.id === CHAIN_FIRST_ID ? CHAIN_FIRST_ORDER : HEADER_ORDER);
       const { ciphertext, ...header } = JSON.parse(vector.envelope) as Record<string, unknown>;
       expect(typeof ciphertext).toBe('string');
       expect(vector.aad).toBe(JSON.stringify(header));
@@ -168,6 +256,9 @@ describe('reconciliation vault frozen vectors', () => {
       const { ciphertext: _sealed, ...unsealed } = header;
       void _sealed;
       expect(unsealed).toMatchObject({ format: 'ghostpay-reconciliation', version: 1, ...vectors.scope });
+      // Writer side: the header spreads the vault's scope, so a scope given in the documented key order must be written in
+      // the documented key order. The associated data is the header text in file order, so this pins what a reader sees.
+      expect(Object.keys(header)).toEqual(HEADER_ORDER);
       const source = JSON.parse(vector.envelope) as { salt: string; iv: string };
       expect(header['salt']).not.toBe(source.salt);
       expect(header['iv']).not.toBe(source.iv);

@@ -111,28 +111,43 @@ Encrypted reconciliation vault vectors: envelope `ghostpay-reconciliation` versi
   key is HKDF-SHA256 over the 32-byte viewing key with the 32-byte salt and info
   `GhostPay/reconciliation/v1/aes-gcm|<sellerKeyId>:<chainId>`. The cipher is AES-256-GCM with a 96-bit IV and the 128-bit tag
   appended to the hex ciphertext. The associated data is `JSON.stringify` of the header, meaning every envelope key except
-  `ciphertext`, in the order they appear in the file (the position of `ciphertext` itself does not matter).
-- **Valid (4):** document v1 (legacy: no invoices, receipts or cutoff time; a tombstoned record, a pending
+  `ciphertext`, in the order they appear in the file (the position of `ciphertext` itself does not matter). A reader must
+  therefore take the order from the file, never hard-code one: the vault writes the header in the key order of the scope
+  object it was given, so the web app (scope `{ chainId, sellerKeyId }`) writes `chainId` before `sellerKeyId`, while a scope
+  given as `{ sellerKeyId, chainId }` writes the order above. Both are valid; the vectors carry both.
+- **Valid (6):** document v1 (legacy: no invoices, receipts or cutoff time; a tombstoned record, a pending
   record without block time, an already invalidated record), document v2 (invoices and a signed archived receipt), document v3
-  (cutoff block and time, tombstone, two signed receipts) and a saturated v3 document whose cutoff invalidates exactly one
-  imported record. Each carries the legacy document, the counts `previewImport` must report and the exact version 3 document an
+  (cutoff block and time, tombstone, two signed receipts), a saturated v3 document and two envelopes of the minimal one-record
+  v3 document. The saturated document holds seven records, four of them exactly on the edges of the cutoff rule (an
+  imported record is invalidated when its block is at or above the cutoff block and it was recorded strictly before the
+  cutoff time): block equal to the cutoff block and block one below it, recorded one millisecond before the cutoff time and
+  exactly at it; three records end up invalid. The minimal document is sealed twice: `envelope-v1-document-v3-minimal-control`
+  is the exact envelope most refusals below are derived from (a positive control, so a refusal cannot pass because the base
+  document was defective), and `envelope-v1-document-v3-chain-id-first` has `chainId` written before `sellerKeyId` with the
+  associated data rebuilt from that file order. Each carries the legacy document, the counts `previewImport` must report and the exact version 3 document an
   empty vault holds after `activateImport`. The migration rules are listed in the generator (provenance becomes
   `imported-history`; tombstoned, already invalid or cutoff-covered records are stored invalid; older documents gain empty
   invoices and receipts and `invalidatedAt: null`); the expected values are written by hand per vector, never computed with the
   code under test.
-- **Refusals (32), each with the exact error code:** reordered header keys (three orders); altered associated data (trailing
-  space, pretty-printed, IV left out, none); one flipped bit in the ciphertext, tag, salt or IV and a ciphertext one byte short;
-  header shape (short ciphertext, uppercase hex, extra key, envelope version 2); wrong viewing key; a whole envelope for another
+- **Refusals (49), each with the exact error code:** reordered header keys (three orders, sealed under the canonical order);
+  altered associated data (trailing space, pretty-printed, IV left out, none); one flipped bit in the ciphertext, tag, salt or
+  IV and a ciphertext one byte short; header shape (short ciphertext, odd-length ciphertext, uppercase hex, a 22-character IV,
+  extra key, another format string, envelope version 2); wrong viewing key; a whole envelope for another
   seller or another chain; a header rewritten to this vault's seller over ciphertext bound to another; the record cap (2001
   records fails on the count, 2000 passes the count and fails on the first entry, 2001 tombstones fail on the same cap); hostile
   documents (version 4, mixed key sets of versions 1 to 3, an unknown key, a record of another seller, a record whose id does not
-  match its evidence); and archived receipts with a flipped signature bit or signed for another chain. Every vector marked
+  match its evidence, a duplicate record, a cutoff block with a leading zero, in hex or of 17 digits, a cutoff time without a
+  cutoff block or equal to zero, tombstones for another seller or chain, over 400 characters or duplicated, invoices with a
+  duplicate digest or nonce or for another chain); and archived receipts with a flipped signature bit, signed for another chain
+  or archived at time zero. Every vector marked
   `authentic` is checked to decrypt under its stated key, scope and associated data, so a refusal comes from the one deliberate
   defect and not from a typo in the vector. The cap vectors use placeholder entries because the count is checked before any
   record is read; they prove the count check, not 2001 valid records.
 - **Consumer:** `packages/ux-vault/src/reconciliation-vectors.test.ts` uses only the public `createReconciliationApi` surface:
   `previewImport` for the legacy documents and the refusals, then `activateImport`, `readState` and `exportEncrypted` for the
-  migrated result, which it also decrypts with its own `node:crypto` reader. It also runs the generator in `--check` mode.
+  migrated result, which it also decrypts with its own `node:crypto` reader, and checks that the header the vault writes is
+  in the documented key order. It also checks that every refusal built on the minimal document differs from the control by
+  one defect, lists the four cutoff edges by hand, and runs the generator in `--check` mode.
 - **Secrets:** TEST-ONLY. The viewing key, receipt signing key, seller identifiers, salts and IVs are fixed public values
   derived from readable labels; production vaults use a viewing key from the seller's keys and fresh randomness for every write.
   Regenerating changes only `generatedAt`/`provenance.node`; any other diff must be investigated, never "fixed" by editing the
