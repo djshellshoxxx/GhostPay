@@ -101,7 +101,7 @@ test('non-ASCII whitespace, interior whitespace, quotes and a second byte-order 
   assert.equal(normalize(`${BOM}${BOM}${base}`), `${BOM}${base}`, 'exactly one byte-order mark is removed');
 });
 
-test('the library refuses everything the normaliser does not repair, with the shape error and before any key derivation', async () => {
+test('the library refuses everything the normaliser does not repair, with the shape error and before any key derivation', async (t) => {
   const rng = makeRng(seed, 'refused');
   const mutate = (text) => {
     const at = JOURNAL_DOMAIN.length + 2 + rng.int(Math.max(1, tail(text).length - 4));
@@ -116,16 +116,16 @@ test('the library refuses everything the normaliser does not repair, with the sh
     }
   };
   let refused = 0;
-  const classes = new Map();
+  let benign = 0;
   for (let i = 0; i < 1500; i++) {
     const text = rng.pick(Object.values(files));
     const damaged = mutate(text);
-    if (normalize(damaged) === text) continue; // the mutation happened to be a benign re-save; the property is about the others
+    if (normalize(damaged) === text) { benign++; continue; } // the mutation happened to be a benign re-save; the property is about the others
     const result = await shape(damaged);
     assert.equal(result, 'Error: Invalid journal backup', why('must be refused by the shape check', damaged));
     refused++;
-    classes.set(result, (classes.get(result) ?? 0) + 1);
   }
+  t.diagnostic(`seed ${seed}: ${refused} damaged files refused by the shape check, ${benign} mutations were benign re-saves and skipped, 1500 generated`);
   assert.ok(refused > 1200, `most mutations must be genuine damage (got ${refused})`);
 });
 
