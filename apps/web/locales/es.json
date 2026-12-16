@@ -2661,7 +2661,7 @@
     "app.lock.keptSigner": "GhostPay locked. Local tags locked. Seller keys stay loaded because the invoice-signing key has no backup.",
     "app.lock.wipedNotice": "Seller keys were wiped from memory when GhostPay was locked. Load them again under Seller keys from your keystore file, the browser vault or your hex keys.",
     "app.lock.suspended.title": "Session locked",
-    "journalBackup.heading": "Copia de seguridad de los registros de pago",
+    "journalBackup.heading": "Copia de los registros de pago",
     "journalBackup.summary": "Copiar o restaurar los registros de pago",
     "journalBackup.explain": "GhostPay guarda el registro de los pagos que inicias solo en este navegador y lo usa para negarse a enviar dos veces el mismo pago. Un navegador que descarta los datos del sitio al cerrarse o reiniciarse, como Tor Browser, pierde ese registro, y entonces GhostPay ya no puede avisarte antes de que se vuelva a pagar la misma factura. Un archivo de copia cifrado que guardes fuera del navegador puede restaurarlo.",
     "journalBackup.limits": "Una copia solo contiene lo que este navegador sabía cuando se hizo. No puede demostrar que no falte nada, por ejemplo pagos de una sesión anterior cuyos registros ya se habían perdido. Revisa el historial de tu monedero antes de pagar una factura que quizá ya pagaste.",
