@@ -235,8 +235,8 @@ nothing about Tor Browser.
   was never sent anywhere.
 - The recovery script needs Node.js 22 and two packages; it is not a single dependency-free file and not a browser tool.
   A person who has lost everything and has neither must obtain them first.
-- Timing: a file that is not shaped like a journal is refused about ten times faster than one that reaches the key
-  derivation (SC-07). That reveals only that the file looks like a journal. It is not a passphrase oracle. There is no rate
+- Timing: a file that is not shaped like a journal is refused several times faster than one that reaches the key
+  derivation (medians 81 ms against 553 ms in the recorded run, SC-07). That reveals only that the file looks like a journal. It is not a passphrase oracle. There is no rate
   limit, because the tools are offline; the only brake is one scrypt (N=2^17, r=8, p=1) per attempt.
 - The reader bundle is about 430 KB and contains 656 modules including the whole application locale and unreachable
   `localStorage` and `sessionStorage` accessor code. The runtime probe records no storage, network, clipboard or download

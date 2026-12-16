@@ -98,7 +98,7 @@ test('SC-07 incorrect passphrase and damaged files: one generic refusal, no evid
     scenario: 'incorrect passphrase and damaged file, journal reader', classification: CLASS.chromium, readerSha256: fx.reader.sha256,
     outcome: 'identical generic refusal for 12 failure classes; pre-check message for empty and oversize files; an empty passphrase is blocked by the browser form validation; correct open still works afterwards',
     medianMsKdfReaching: median(kdfMs), medianMsShapeRefusal: median(fastMs), maxMs: Math.max(...result.results.map((r) => r.ms)),
-    sideChannel: 'a file that is not shaped like a journal is refused ~10x faster than one that reaches the key derivation; this reveals file shape, never passphrase correctness',
+    sideChannel: 'a file that is not shaped like a journal is refused several times faster than one that reaches the key derivation (see the medians); this reveals file shape, never passphrase correctness',
     noRateLimit: 'attempts are unlimited and offline; the only brake is one scrypt N=2^17 r=8 per attempt (~0.7 s Node, see medianMsKdfReaching in Chromium)',
   });
 });
