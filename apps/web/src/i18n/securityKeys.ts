@@ -2243,6 +2243,10 @@ export const SECURITY_KEY_GROUPS = {
     'ledger.unreadable.cancel',
     'ledger.unreadable.discarded',
   ],
+  // BL-03: an encrypted backup whose merge would pass the observation limit is refused in the preview and at activation.
+  reconciliationImportCap: [
+    'error.reconciliationVault.thisBackupWouldExceedTheReconciliationRecordLimit',
+  ],
 } as const satisfies Readonly<Record<string, readonly MessageKey[]>>;
 
 export const SECURITY_KEYS: ReadonlySet<MessageKey> = new Set<MessageKey>(Object.values(SECURITY_KEY_GROUPS).flat());

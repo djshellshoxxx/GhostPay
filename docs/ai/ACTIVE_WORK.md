@@ -1,3 +1,11 @@
+# BL-03 reconciliation import: enforce the merged record cap in previewImport and activateImport (2026-12-16)
+
+Worker: Claude Code worker `bl03`. Branch `nodata/determined-curie-bc4agx-bl03-reconciliation-import-cap`. Stacked on the BL-01 branch head `f4c27c5af3c95e98206670f0398c12020bdfb753` (BL-01 not yet merged; it descends from `origin/main` `d428dffc57472149bf64bfced016965a972e3b7a`). Rebase onto main once BL-01 merges.
+Owned paths: `packages/ux-vault/src/reconciliation-portable.ts`, new `packages/ux-vault/src/reconciliation-import-cap.test.ts`, `apps/web/src/components/ReconciliationLedger.tsx`, new `apps/web/src/components/ReconciliationLedger.importCap.test.tsx`. Additive-only edits to the four locale catalogs, `apps/web/src/i18n/securityKeys.ts`, `packages/ux-vault/src/portable-errors.ts`, the `i18n-use` comment in `apps/web/src/lib/reconciliationVault.ts`, the two import-preview mocks in `apps/web/src/components/ReconciliationLedger.test.tsx`, `docs/user/reconciliation-and-receipts.md`, ADR-0026 and this claim.
+Acceptance: `previewImport` reports `mergedRecordCount` and an over-limit flag computed from the same `mergeImport` activation uses. `activateImport` refuses with the same specific error key before any write, leaving the stored ciphertext byte-identical, including when the vault grew after the preview. The existing invoice and receipt cap checks stay. The ledger preview shows the over-limit state and offers no activation. One new key in all four catalogs. No store-interface change, no persisted-format change. Reconcile with #988, #587 and #840 at integration (same vault file, ledger component and locale catalogs).
+
+---
+
 # BL-01 reconciliation vault: raw export and compare-and-swap discard of an unreadable stored vault (2026-12-16)
 
 Worker: Claude Code worker `bl01`. Branch `nodata/determined-curie-bc4agx-bl01-reconciliation-vault-unreadable-recovery`. Base `origin/main` `d428dffc57472149bf64bfced016965a972e3b7a`.

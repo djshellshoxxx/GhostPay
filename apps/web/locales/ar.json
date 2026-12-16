@@ -1693,6 +1693,7 @@
     "error.reconciliationVault.createACurrentImportPreviewBeforeActivation": "أنشئ معاينة استيراد حالية قبل التفعيل.",
     "error.reconciliationVault.theReconciliationSafetyStateChangedPreviewThisBackupAgainBefore": "تغيّرت حالة أمان المطابقة. عاين هذه النسخة الاحتياطية مرة أخرى قبل قبول خزنة للقراءة فقط.",
     "error.reconciliationVault.thisBackupWouldExceedTheInvoiceRegistrationOrReceiptArchive": "ستتجاوز هذه النسخة الاحتياطية حد تسجيل الفواتير أو أرشيف الإيصالات. أزل الإدخالات القديمة أولًا.",
+    "error.reconciliationVault.thisBackupWouldExceedTheReconciliationRecordLimit": "This backup would bring the ledger to {count} observations, over the limit of {limit}, so it cannot be imported. To import it, export the observations stored on this device if you want to keep them, delete them here, then preview this backup again.",
     "error.reconciliationVault.encryptedReconciliationStorageIsUnavailable": "تخزين المطابقة المشفّر غير متاح.",
     "error.reconciliationVault.closeOtherGhostPayTabsToOpenEncryptedReconciliationStorage": "أغلق علامات تبويب GhostPay الأخرى لفتح تخزين المطابقة المشفّر.",
     "error.reconciliationVault.encryptedReconciliationStorageCouldNotBeRead": "تعذّرت قراءة تخزين المطابقة المشفّر.",

@@ -1693,6 +1693,7 @@
     "error.reconciliationVault.createACurrentImportPreviewBeforeActivation": "Create a current import preview before activation.",
     "error.reconciliationVault.theReconciliationSafetyStateChangedPreviewThisBackupAgainBefore": "The reconciliation safety state changed. Preview this backup again before accepting a read-only vault.",
     "error.reconciliationVault.thisBackupWouldExceedTheInvoiceRegistrationOrReceiptArchive": "This backup would exceed the invoice registration or receipt archive limit. Remove old entries first.",
+    "error.reconciliationVault.thisBackupWouldExceedTheReconciliationRecordLimit": "This backup would bring the ledger to {count} observations, over the limit of {limit}, so it cannot be imported. To import it, export the observations stored on this device if you want to keep them, delete them here, then preview this backup again.",
     "error.reconciliationVault.encryptedReconciliationStorageIsUnavailable": "Encrypted reconciliation storage is unavailable.",
     "error.reconciliationVault.closeOtherGhostPayTabsToOpenEncryptedReconciliationStorage": "Close other GhostPay tabs to open encrypted reconciliation storage.",
     "error.reconciliationVault.encryptedReconciliationStorageCouldNotBeRead": "Encrypted reconciliation storage could not be read.",
