@@ -6,6 +6,7 @@ import { SOURCE_TRANSLATOR, useI18nOptional } from '../i18n/context';
 import type { Translator } from '../i18n/translator';
 import { displayMessage, captureUserMessage, UserFacingError, type DisplayMessage } from '../lib/errors';
 import { Mono, Notice } from './Common';
+import { JournalBackup } from './JournalBackup';
 import { useWalletDisclosure } from './WalletDisclosure';
 import { ServicesContext } from '../lib/services';
 import { connectWallet, walletWarnings, type WalletInfo, type WalletSession } from '../lib/wallet';
@@ -206,7 +207,8 @@ export function WalletAttempts({ getRpc, wallet: supplied }: { readonly getRpc?:
     void migrateBrowserAttempts().catch((e: unknown) => { if (mounted) setError(captureUserMessage(e)); });
     return () => { mounted = false; alive.current = false; unsubscribe(); };
   }, []);
-  if (!hasEntries && error === undefined) return null;
+  // An empty journal still shows the backup panel: after a restart that discards site data, restore starts here.
+  if (!hasEntries && error === undefined) return <JournalBackup />;
   const warnings = walletWarnings(wallets ?? [], t);
   // An unsaved hash the shown owner cannot see (none connected, or another account/chain) still needs this tab open.
   // Say only that one exists: no account, chain, hash or count before the matching owner connects.
@@ -228,7 +230,7 @@ export function WalletAttempts({ getRpc, wallet: supplied }: { readonly getRpc?:
       if (scope?.signal.aborted !== true) setError(captureUserMessage(e));
     } finally { if (scope?.signal.aborted !== true) setBusy(false); }
   };
-  return <section className="panel" aria-label={t('walletAttempts.aria')}>
+  return <><section className="panel" aria-label={t('walletAttempts.aria')}>
     <h3>{t('walletAttempts.heading')}</h3>
     {hasEntries && <Notice kind="warn">{t('walletAttempts.privateWarning')}</Notice>}
     {error !== undefined && <Notice kind="error">{displayMessage(error, t)}</Notice>}
@@ -259,7 +261,7 @@ export function WalletAttempts({ getRpc, wallet: supplied }: { readonly getRpc?:
           </div>)}
         </>}
       </>}
-  </section>;
+  </section><JournalBackup /></>;
 }
 
 // i18n-use: walletAttempts.pending walletAttempts.included walletAttempts.confirmed walletAttempts.reverted walletAttempts.replaced walletAttempts.unresolved walletAttempts.rpcRequired
