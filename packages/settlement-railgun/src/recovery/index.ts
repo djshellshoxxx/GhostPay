@@ -1,2 +1,57 @@
-// Recovery module entry (owned by W4).
-export {};
+// Recovery module entry (owned by W4). See ./README.md for the offline/online split and the storage rules.
+export { RECOVERY_REASON_CODES, RailgunRecoveryError, isRecoveryError, recoveryFail, type RecoveryReason } from './errors.js';
+export { RAILGUN_DEPLOYMENT_BLOCKS, RAILGUN_RECOVERY_REQUIREMENTS, RAILGUN_REQUIREMENT_IDS } from './requirements.js';
+export {
+  INVENTORY_FORMAT_TAG,
+  INVENTORY_VERSION,
+  MAX_INVENTORY_BYTES,
+  MAX_INVENTORY_CHAINS,
+  MAX_INVENTORY_INTENTS,
+  MAX_NULLIFIERS_PER_INTENT,
+  buildInventory,
+  checkInventoryCompleteness,
+  decodeInventory,
+  effectiveLastActivity,
+  encodeInventory,
+  isVerifiedInventory,
+  railgunWalletFingerprint,
+  type CompletenessFlag,
+  type CompletenessReport,
+  type InventoryChain,
+  type InventoryInput,
+  type InventoryIntent,
+  type JournalCoverage,
+  type JournalView,
+  type NullifierRef,
+  type RailgunRecoveryInventory,
+  type ScanPlanEntry,
+  type VerifiedRailgunInventory,
+} from './inventory.js';
+export {
+  DEFAULT_SPEND_SAFEGUARD_POLICY,
+  assertRailgunSpendSafeguards,
+  type MnemonicBackupConfirmation,
+  type SpendSafeguardInput,
+  type SpendSafeguardPolicy,
+  type SpendSafeguardResult,
+} from './safeguards.js';
+export { RESTORE_PHASES, checkLocalState, type LocalEngineState, type RestorePhase } from './state.js';
+export {
+  InMemoryRestoreSessionStore,
+  SESSION_FORMAT_TAG,
+  assessLocalState,
+  readRestorePhase,
+  restoreRailgunWallet,
+  restoreSessionKey,
+  type NullifierEvidence,
+  type RailgunRestorePort,
+  type ReceiptEvidence,
+  type Reconciliation,
+  type ReconciliationEvidence,
+  type ReconciliationOutcome,
+  type RestoreArgs,
+  type RestoreChainStatus,
+  type RestoreReport,
+  type RestoreSessionPort,
+  type RestoreSessionRecord,
+} from './restore.js';
