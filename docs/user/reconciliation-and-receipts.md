@@ -93,7 +93,9 @@ scan's saved checkpoint stops advancing.
    exported and still cannot be opened. If another tab changed it first, nothing is discarded.
 
 Discarding loses the recorded observations, registered invoices, archived receipts and reorg invalidation history that the
-unreadable data held. Scan again to record payments. Because that invalidation history is gone, the empty ledger treats
-every observation in a backup made before the discard as invalidated when you restore it; a new verified scan can record
-it again. The marking uses this device's clock, so a device whose clock was set back after that backup was made may not
-mark all of its observations.
+unreadable data held. The **Scan and receive** screen resumes from its saved checkpoint by default, and that checkpoint is
+already past the payments that were lost, so a plain rescan does not record them again. To record earlier payments, untick
+**Resume from checkpoint** (or choose **Clear checkpoint**) on that screen and scan from the block of your first payment.
+Because that invalidation history is gone, the empty ledger treats every observation in a backup made before the discard
+as invalidated when you restore it; a new verified scan can record it again. The marking uses this device's clock, so a
+device whose clock was set back after that backup was made may not mark all of its observations.

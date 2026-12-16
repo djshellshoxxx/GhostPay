@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { recordFromVerifiedMatch } from '../lib/reconciliationLedger';
 import { ReconciliationVault, type ReconciliationVaultStore } from '../lib/reconciliationVault';
+import { SOURCE_TRANSLATOR } from '../i18n/context';
 import { clearSession, generateSession } from '../lib/session';
 import { checkpointKeyId, type ScanMatch } from '../lib/scanClient';
 import { ReconciliationLedger } from './ReconciliationLedger';
@@ -173,7 +174,7 @@ describe('reconciliation ledger: unreadable stored vault', () => {
     // Step two: the warning is on the page, nothing is deleted yet, and the browser dialog is not used.
     const warning = await screen.findByText(/Recorded observations, registered invoices, archived receipts and reorg invalidation history/);
     expect(warning.textContent).toMatch(/lost/);
-    expect(warning.textContent).toMatch(/Scan again/);
+    expect(warning.textContent).toContain(SOURCE_TRANSLATOR.t('scan.resume'));
     expect(data.get(storeKey)).toBe(CORRUPT);
     await user.click(screen.getByRole('button', { name: 'Keep the data and go back' }));
     expect(screen.queryByRole('button', { name: CONFIRM })).toBeNull();
@@ -269,6 +270,20 @@ describe('reconciliation ledger: unreadable stored vault', () => {
     await waitFor(() => expect(screen.queryByText(TITLE)).toBeNull());
     expect(screen.getByRole('button', { name: 'Unlock encrypted reconciliation vault' })).toBeTruthy();
   });
+
+  // The Scan page resumes from its saved checkpoint by default, and that checkpoint only advanced while the vault was
+  // healthy: it is past the observations a discard loses. A plain rescan would skip them, so the text must name the
+  // controls that do not (the names are the Scan and receive page's own catalog strings, so a rename cannot leave them stale).
+  it.each(['ledger.unreadable.confirmBody', 'ledger.unreadable.discarded'] as const)(
+    'tells the owner how a rescan reaches the discarded payments again in %s',
+    (key) => {
+      const text = SOURCE_TRANSLATOR.t(key);
+      expect(text).toContain(SOURCE_TRANSLATOR.t('scan.resume'));
+      expect(text).toContain(SOURCE_TRANSLATOR.t('scan.clearCheckpoint'));
+      expect(text).toContain(SOURCE_TRANSLATOR.t('app.nav.scan'));
+      expect(text).not.toMatch(/\bScan again to record payments\b/);
+    },
+  );
 
   it('forgets the export and the pending confirmation when the vault is locked', async () => {
     data.set(storeKey, CORRUPT);

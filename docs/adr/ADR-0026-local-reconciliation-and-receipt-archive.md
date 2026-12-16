@@ -180,7 +180,9 @@ fails `validateDocument`. Three handle methods give an explicit way out without 
   invalidated: the tombstones and cutoff the old vault held are gone, and without this an older backup could revive an
   observation a reorg had replaced. It uses the device clock, as `invalidateFrom` does. No stored format changes.
 - The ledger shows this only in the unreadable state: export first, then a confirmation step on the page (not a browser
-  dialog) that states which data is lost and that a scan is needed.
+  dialog) that states which data is lost and how to rescan. The Scan and receive page resumes from its saved checkpoint
+  by default and the checkpoint only advanced while the vault was readable, so it is past the lost observations: the
+  text tells the owner to untick Resume from checkpoint (or clear the checkpoint) and scan from the first payment block.
 
 Plaintext exports (deliberately unencrypted, each behind a confirmation):
 

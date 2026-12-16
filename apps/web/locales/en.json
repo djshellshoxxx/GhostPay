@@ -2671,9 +2671,9 @@
     "ledger.unreadable.exported": "Exported. Keep this file: once you discard the data it is the only copy of what could not be opened.",
     "ledger.unreadable.discard": "Discard the unreadable data",
     "ledger.unreadable.confirmTitle": "Discard the unreadable data?",
-    "ledger.unreadable.confirmBody": "This replaces the stored data with an empty encrypted ledger. Recorded observations, registered invoices, archived receipts and reorg invalidation history it held are lost. Scan again to record payments afresh. A backup made before this discard restores with every observation marked invalid until a new verified scan records it again.",
+    "ledger.unreadable.confirmBody": "This replaces the stored data with an empty encrypted ledger. Recorded observations, registered invoices, archived receipts and reorg invalidation history it held are lost. The saved scan checkpoint is already past those payments, so a scan that resumes from it will not record them again: to record earlier payments, untick Resume from checkpoint on the Scan and receive page (or choose Clear checkpoint) and scan from the block of your first payment. A backup made before this discard restores with every observation marked invalid until a new verified scan records it again.",
     "ledger.unreadable.confirm": "Discard and start an empty ledger",
     "ledger.unreadable.cancel": "Keep the data and go back",
-    "ledger.unreadable.discarded": "The unreadable data was discarded. The ledger is empty. Scan again to record payments."
+    "ledger.unreadable.discarded": "The unreadable data was discarded. The ledger is empty. To record earlier payments again, untick Resume from checkpoint on the Scan and receive page (or choose Clear checkpoint) and scan from the block of your first payment."
   }
 }
