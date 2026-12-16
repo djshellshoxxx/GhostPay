@@ -159,8 +159,11 @@ describe('W6-04 / RG-REC-06: no record is stuck in submitted forever', () => {
   it('W6-04: abandon refuses when a receipt exists, a nullifier is spent, or the state is final; pre-submission records abandon freely', async () => {
     const a = await submitted('transfer');
     a.chain.block += 5n;
-    a.chain.receipts.set(transferHash, receiptOf(CAPTURE.transfer, 'reverted'));
+    // R1-INT: a bound REVERTED spend at depth with unspent nullifiers is now abandonable (reverted-bound evidence,
+    // integration-r1.test.ts); a successful receipt still refuses.
+    a.chain.receipts.set(transferHash, receiptOf(CAPTURE.transfer));
     expect(await err(a.provider.abandon({ intentDigest: a.d, txHashes: [transferHash], userAcknowledged: true }))).toBe('RECONCILIATION_REQUIRED');
+    a.chain.receipts.delete(transferHash);
     a.chain.spent.add(`0:${lower(CAPTURE.transfer.nullifiers[0] as string)}`);
     expect(await err(a.provider.abandon({ intentDigest: a.d, userAcknowledged: true }))).toBe('RECONCILIATION_REQUIRED');
     a.chain.spent.clear();
@@ -401,7 +404,11 @@ describe('RG-REC-02: recovery spend gate and open intents', () => {
   });
   it('RG-REC-02: no new payment while an earlier one may be on chain (spends and deposits)', async () => {
     const a = await submitted('transfer');
-    expect(await err(authorizeReviewed(a, withdrawal(), ctx))).toBe('RECOVERY_SAFEGUARD_UNMET/INVENTORY_INCOMPLETE');
+    // R1-INT: with the inventory re-exported after the write (testkit 'live'), the gate names the pending intent; with
+    // the stale snapshot it refuses the inventory itself.
+    expect(await err(authorizeReviewed(a, withdrawal(), ctx))).toBe('RECONCILIATION_REQUIRED/UNRECONCILED_INTENTS');
+    const stale = await submitted('transfer', { inventory: 'snapshot' });
+    expect(await err(authorizeReviewed(stale, withdrawal(), ctx))).toBe('RECOVERY_SAFEGUARD_UNMET/INVENTORY_INCOMPLETE');
     expect(await err(authorizeReviewed(a, deposit(), dctx))).toBe('RECONCILIATION_REQUIRED');
     expect(await err(authorizeReviewed(a, a.i, ctx))).toBe('DUPLICATE_AUTHORIZATION');
   });

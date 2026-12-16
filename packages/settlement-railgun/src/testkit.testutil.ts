@@ -18,7 +18,9 @@ import {
   RAILGUN_PROVIDER_VERSION, createRailgunSettlementProvider, type AuthorizeContext, type AuthorizedSubmission, type RailgunProviderOptions, type RailgunRecoveryState,
   type RailgunSettlementProvider,
 } from './provider.js';
-import { buildInventory, decodeInventory, encodeInventory, railgunWalletFingerprint } from './recovery/index.js';
+import {
+  buildInventory, confirmRailgunBackup, decodeInventory, encodeInventory, railgunWalletFingerprint, type InventoryIntent, type VerifiedRailgunInventory,
+} from './recovery/index.js';
 import { toBytes32, type Hex } from './util.js';
 
 /** Synthetic runtime code for the fake chain (the anvil capture pins real hashes; the fake serves these). */
@@ -296,12 +298,24 @@ export const FIX = Object.freeze({ chainId: 31337, address: TOKEN, decimals: CAP
 export const CONTENT_SECRET = new Uint8Array(32).fill(7);
 export const identitySeal = (b: Uint8Array): Promise<Uint8Array> => Promise.resolve(b);
 
-/** A verified recovery inventory for `wallet` on `chainId` (no intents, journal complete). */
-export async function verifiedInventory(wallet: string, chainId: number, scannedTo: number) {
+/**
+ * A verified recovery inventory for `wallet` on `chainId` (journal complete). R1-INT: `export` (from the provider's
+ * `recoveryBindings()`) supplies the intents, the journal record count and the wallet's own activity blocks.
+ */
+export async function verifiedInventory(
+  wallet: string, chainId: number, scannedTo: number,
+  exp: { readonly intents: readonly InventoryIntent[]; readonly journalRecordCount: number; readonly ownActivity: { readonly firstBlock: number; readonly lastBlock: number } | null } =
+  { intents: [], journalRecordCount: 0, ownActivity: null },
+  sequence = 1,
+): Promise<{ readonly inventory: VerifiedRailgunInventory; readonly fingerprint: string }> {
   const fp = await railgunWalletFingerprint(wallet);
   const inv = buildInventory({
-    walletFingerprint: fp, derivationIndex: 0, usesMnemonicPassword: false, sequence: 1, journalCoverage: 'complete',
-    chains: [{ chainId, creationBlock: 0, lastFullScanBlock: scannedTo, lastFullScanAt: NOW, lastActivityBlock: null }], intents: [],
+    walletFingerprint: fp, derivationIndex: 0, usesMnemonicPassword: false, sequence, journalCoverage: 'complete', journalRecordCount: exp.journalRecordCount,
+    chains: [{
+      chainId, creationBlock: 0, firstActivityBlock: exp.ownActivity?.firstBlock ?? null, lastFullScanBlock: scannedTo, lastFullScanAt: NOW,
+      lastActivityBlock: exp.ownActivity?.lastBlock ?? null,
+    }],
+    intents: exp.intents,
   });
   return { inventory: await decodeInventory(await encodeInventory(inv)), fingerprint: fp };
 }
@@ -323,6 +337,11 @@ export interface HarnessOptions {
   readonly policy?: NetworkPolicy;
   readonly chain?: FakeChain;
   readonly journal?: InMemoryIntentJournal;
+  /**
+   * R1-INT: `live` (default) re-exports the inventory from `provider.recoveryBindings()` on every read, as the
+   * integration must after each journal write; `snapshot` keeps the inventory exported when the harness was built.
+   */
+  readonly inventory?: 'live' | 'snapshot';
 }
 
 /** A fully wired 31337 provider over the fakes: bound approval, wallet pin, content key, recovery gate. */
@@ -334,10 +353,18 @@ export async function harness(h: HarnessOptions = {}): Promise<Harness> {
   chain.chainId = deployment.chainId;
   const deploymentDigest = await railgunDeploymentDigest(deployment);
   const wallet = h.wallet === 'payee' ? PAYEE_0ZK : PAYER_0ZK;
-  const { inventory, fingerprint } = await verifiedInventory(wallet, deployment.chainId, Number(chain.block));
-  const recoveryState = (): Promise<RailgunRecoveryState> => Promise.resolve({
-    inventory, backupConfirmation: { walletFingerprint: fingerprint, method: 'seed-reentry-fingerprint-match', confirmedAt: NOW - 60 },
-    local: { walletLoaded: true, scannedToBlock: Number(chain.block), scannedAt: NOW }, restorePhase: null,
+  // R1-INT (RG-REC-03): the branded confirmation comes from re-deriving the wallet (here: the synthetic capture address).
+  const fingerprint = await railgunWalletFingerprint(wallet);
+  const backupConfirmation = await confirmRailgunBackup({ walletFingerprint: fingerprint, port: { deriveRailgunAddress: () => Promise.resolve(wallet) }, now: NOW - 60 });
+  const self: { provider?: RailgunSettlementProvider } = {};
+  let sequence = 1;
+  const exportNow = async () => verifiedInventory(wallet, deployment.chainId, Number(chain.block),
+    self.provider === undefined ? undefined : await self.provider.recoveryBindings(), sequence++);
+  const snapshot = (await exportNow()).inventory;
+  const recoveryState = async (): Promise<RailgunRecoveryState> => ({
+    inventory: h.inventory === 'snapshot' ? snapshot : (await exportNow()).inventory, backupConfirmation,
+    // R1-INT (RG-REC-03/04): the engine names the loaded wallet and the block it decrypted from (synthetic: genesis).
+    local: { walletLoaded: true, scannedToBlock: Number(chain.block), scannedAt: NOW, walletFingerprint: fingerprint, scannedFromBlock: 0 }, restorePhase: null,
   });
   const options: RailgunProviderOptions = {
     deployment, policy: h.policy ?? createNetworkPolicy({ chainIds: [31337], assets: [FIX, SYNTHETIC_TUSD] }), port, reader: chain, verifier: capturedVerifier, journal,
@@ -349,6 +376,7 @@ export async function harness(h: HarnessOptions = {}): Promise<Harness> {
     clock: () => NOW * 1000, ...h.over,
   };
   const provider = await createRailgunSettlementProvider(options);
+  self.provider = provider;
   return { chain, journal, port, provider, guard: new SettlementGuard(journal), deploymentDigest, options };
 }
 

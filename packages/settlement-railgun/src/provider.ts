@@ -5,8 +5,8 @@ import {
   type AbandonEvidence, type ApprovalVerifier, type AssetEntry, type BalanceReport, type Capability, type CapabilityMatrix, type CapabilityReport,
   type CapabilityStatus, type EligibilityResult, type ExternalParty, type FeeAsset, type FeeComponent, type FeeDisclosure, type FeeKind,
   type IntentJournalPort, type JournalRecord, type NetworkPolicy, type Operation, type OwnerApprovalRecord, type PreparedOperation, type PreparedStep,
-  type PrivacyGuarantees, type ProviderAvailability, type ProviderDescriptor, type RecoveryRequirement, type SettlementIntent, type SettlementProvider,
-  type SettlementState, type SubmissionMode,
+  type PrivacyGuarantees, type ProviderAvailability, type ProviderDescriptor, type RecoveryRequirement, type RevertedReplayableAbandonEvidence, type SettlementIntent,
+  type SettlementProvider, type SettlementState, type SubmissionMode, type TransitionOptions,
 } from '@ghostpay/settlement-provider';
 import { decodeEventLog, isAddress, keccak256 } from 'viem';
 import { decodeRailgunAddressFor } from './address.js';
@@ -24,8 +24,8 @@ import {
 } from './port.js';
 import { assertPoseidonVectors } from './poseidon.js';
 import {
-  RAILGUN_RECOVERY_REQUIREMENTS, assertRailgunSpendSafeguards, railgunWalletFingerprint, type LocalEngineState, type MnemonicBackupConfirmation,
-  type RestorePhase, type SpendSafeguardPolicy, type VerifiedRailgunInventory,
+  RAILGUN_RECOVERY_REQUIREMENTS, assertRailgunSpendSafeguards, intentClass, railgunWalletFingerprint, type InventoryIntent, type JournalView, type LocalEngineState,
+  type RestorePhase, type SpendSafeguardPolicy, type VerifiedBackupConfirmation, type VerifiedRailgunInventory,
 } from './recovery/index.js';
 import { address, isObj, seconds, type Hex } from './util.js';
 import { verifyTransactChainState, verifyTransactProof } from './verify.js';
@@ -47,12 +47,23 @@ export interface SealContext {
   readonly state: SettlementState;
 }
 
-/** What the integration reads for the spend gate (`assertRailgunSpendSafeguards`, R1 RG-REC-02). */
+/**
+ * What the integration reads for the spend gate (`assertRailgunSpendSafeguards`, R1 RG-REC-02). The provider adds the
+ * validated journal view of EVERY record (released ones included) and its record count (R1-INT, RG-REC-01).
+ */
 export interface RailgunRecoveryState {
-  /** From `decodeInventory` in this process. Its wallet fingerprint must equal the pinned wallet. */
+  /**
+   * From `decodeInventory` in this process. Its wallet fingerprint must equal the pinned wallet. Re-export it after
+   * every journal write (intents from {@link RailgunSettlementProvider.recoveryBindings}): a watched or pending record
+   * missing from it, or a live record count below its `journalRecordCount`, blocks spends (INVENTORY_INCOMPLETE).
+   */
   readonly inventory: VerifiedRailgunInventory;
-  readonly backupConfirmation: MnemonicBackupConfirmation | null;
-  /** Local engine state for the deployment chain, read just now. */
+  /** R1-INT (RG-REC-03): a branded confirmation (`confirmRailgunBackup`, a restore report or `decodeBackupConfirmation`). */
+  readonly backupConfirmation: VerifiedBackupConfirmation | null;
+  /**
+   * Local engine state for the deployment chain, read just now. R1-INT (RG-REC-03/04): it must carry
+   * `walletFingerprint` (of the engine's loaded wallet) and `scannedFromBlock`, or the gate refuses.
+   */
   readonly local: LocalEngineState;
   readonly restorePhase: RestorePhase | null;
   readonly policy?: SpendSafeguardPolicy;
@@ -157,6 +168,33 @@ export interface ReconcileResult {
   readonly feeCheck: FeeCheck;
 }
 
+/**
+ * What the recovery module needs from this provider (R1-INT; worker C's integration notes): pass `journal`,
+ * `railgunProxies` and `minConfirmations` to `restoreRailgunWallet`, and build the next inventory with `intents`,
+ * `journalRecordCount` and `ownActivity`.
+ */
+export interface RailgunRecoveryBindings {
+  /** Every journal record, released ones included, validated: restore `journal` (RG-REC-01). */
+  readonly journal: readonly JournalView[];
+  /** `journal.length`: the inventory's and the gate's `journalRecordCount` (RG-REC-01). */
+  readonly journalRecordCount: number;
+  /**
+   * Inventory intents of every record that is not final (before submission, may be on chain, or abandoned after
+   * submission and watched), with the recorded `txKeccak`, the deposit `npk`, the spend nullifiers and, once a bound
+   * receipt was reconciled, its `txHash` and `includedBlock` (W6-03, RG-REC-06). Final records are left out.
+   */
+  readonly intents: readonly InventoryIntent[];
+  /** `{ [deployment.chainId]: deployment.proxy }`: restore `railgunProxies` (W6-03). */
+  readonly railgunProxies: Readonly<Record<number, string>>;
+  /** `{ [deployment.chainId]: deployment.minConfirmations }`: restore `minConfirmations` (W6-10). */
+  readonly minConfirmations: Readonly<Record<number, number>>;
+  /**
+   * Lowest and highest included block of this wallet's own reconciled intents on the deployment chain, or null. Merge
+   * it into the inventory chain record (`firstActivityBlock`, `lastActivityBlock`) with the wallet's other activity.
+   */
+  readonly ownActivity: { readonly firstBlock: number; readonly lastBlock: number } | null;
+}
+
 export interface RailgunSettlementProvider extends SettlementProvider {
   readonly deployment: RailgunDeployment;
   /** `railgunDeploymentDigest(deployment)`: what an owner approval record must name. */
@@ -173,9 +211,13 @@ export interface RailgunSettlementProvider extends SettlementProvider {
   /**
    * Gives up an intent (R1, W6-04). Before submission: always. After submission: only with chain evidence (no receipt
    * for `txHashes`, no Shield log for the note, nullifiers unspent, at least `minConfirmations` blocks after submission)
-   * and `userAcknowledged`; the intent stays watched for late inclusion.
+   * and `userAcknowledged`; the intent stays watched for late inclusion. R1-INT: a spend whose own bound transaction
+   * reverted at depth with its nullifiers unspent may also be abandoned (`reverted-replayable`); a retry must then spend
+   * one of the same notes (`RETRY_NOT_EXCLUSIVE`).
    */
   abandon(q: { readonly intentDigest: string; readonly txHashes?: readonly string[]; readonly userAcknowledged: true }): Promise<ReconcileResult>;
+  /** R1-INT: journal view, inventory intents, proxy and finality depth for the recovery module. */
+  recoveryBindings(): Promise<RailgunRecoveryBindings>;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -213,18 +255,24 @@ interface JournalPayload {
   /** Deposit/withdrawal: the disclosed net amount and protocol fee (W6-CRYPTO-04). */
   readonly expected: { readonly net: string; readonly fee: string; readonly to: Hex | null } | null;
   readonly feeCheck: FeeCheck | null;
+  /** R1-INT (RG-REC-06): hash of the bound receipt reconcile attributed to this intent (absent in older payloads). */
+  readonly txHash?: Hex | null;
+  /** R1-INT (RG-REC-06): its block while the intent is included or confirmed, as a decimal string. */
+  readonly includedBlock?: string | null;
 }
 
 function validPayload(p: unknown): p is JournalPayload {
   if (!isObj(p)) return false;
-  const { v, op, tree, nullifiers, npk, txKeccak, submittedAtBlock, submitter, expected, feeCheck } = p;
+  const { v, op, tree, nullifiers, npk, txKeccak, submittedAtBlock, submitter, expected, feeCheck, txHash, includedBlock } = p;
   const hashes = (x: unknown): boolean => Array.isArray(x) && x.length <= 64 && x.every((h) => typeof h === 'string' && HASH.test(h));
   const exp = expected === null || (isObj(expected) && typeof expected['net'] === 'string' && DIGITS.test(expected['net']) && typeof expected['fee'] === 'string' &&
     DIGITS.test(expected['fee']) && (expected['to'] === null || (typeof expected['to'] === 'string' && /^0x[0-9a-f]{40}$/.test(expected['to']))));
   return v === 2 && OPERATIONS.includes(op as Operation) && typeof tree === 'number' && Number.isSafeInteger(tree) && tree >= 0 && hashes(nullifiers) && hashes(txKeccak) &&
     (npk === null || (typeof npk === 'string' && HASH.test(npk))) && (submittedAtBlock === null || (typeof submittedAtBlock === 'string' && DIGITS.test(submittedAtBlock))) &&
     (submitter === null || (typeof submitter === 'string' && /^0x[0-9a-f]{40}$/.test(submitter))) && exp &&
-    (feeCheck === null || feeCheck === 'match' || feeCheck === 'discrepancy' || feeCheck === 'not-applicable');
+    (feeCheck === null || feeCheck === 'match' || feeCheck === 'discrepancy' || feeCheck === 'not-applicable') &&
+    (txHash === undefined || txHash === null || (typeof txHash === 'string' && HASH.test(txHash))) &&
+    (includedBlock === undefined || includedBlock === null || (typeof includedBlock === 'string' && DIGITS.test(includedBlock)));
 }
 
 /**
@@ -513,6 +561,7 @@ export async function createRailgunSettlementProvider(o: RailgunProviderOptions)
   const journalGet = (digest: string): Promise<JournalRecord | undefined> =>
     o.journal.get(digest).catch((e: unknown) => (isSettlementError(e) ? Promise.reject(e) : fail('JOURNAL_UNAVAILABLE', 'journal read failed')));
   const ctxOf = (intentDigestValue: string, version: number, state: SettlementState): SealContext => Object.freeze({ intentDigest: intentDigestValue, version, state });
+  const viewOf = (r: JournalRecord): JournalView => Object.freeze({ intentDigest: r.intentDigest, state: r.state, everSubmitted: r.everSubmitted });
   const seal = async (p: JournalPayload, c: SealContext): Promise<Uint8Array> => {
     const s = await timed(() => o.seal(enc(p), c), T.call, undefined, 'WALLET_UNAVAILABLE');
     if (!(s instanceof Uint8Array)) rgFail('PORT_OUTPUT_INVALID', 'sealed payload must be bytes');
@@ -531,7 +580,7 @@ export async function createRailgunSettlementProvider(o: RailgunProviderOptions)
   }
 
   /** Writes `to` with the payload re-sealed for the new version and state (RG-INFO-01). */
-  async function step(r: JournalRecord, to: SettlementState, p: JournalPayload, opts: { readonly reconciled?: boolean; readonly abandonEvidence?: AbandonEvidence } = {}): Promise<JournalRecord> {
+  async function step(r: JournalRecord, to: SettlementState, p: JournalPayload, opts: TransitionOptions = {}): Promise<JournalRecord> {
     return guard.advance(r.intentDigest, r.version, to, await seal(p, ctxOf(r.intentDigest, r.version + 1, to)), opts);
   }
 
@@ -603,7 +652,11 @@ export async function createRailgunSettlementProvider(o: RailgunProviderOptions)
     if (txs.reduce((s, x) => s + x.gasLimit * x.maxFeePerGas, 0n) > max) rgFail('AMOUNT_MISMATCH', 'populated gas exceeds the disclosed upper bound');
   }
 
-  /** Recovery spend gate (R1, RG-REC-02), before the write-ahead record; exclusive `acquire` covers races. */
+  /**
+   * Recovery spend gate (R1, RG-REC-02), before the write-ahead record; exclusive `acquire` covers races. R1-INT: the gate
+   * gets the validated view of EVERY journal record (released ones included, with `everSubmitted`) and the live record
+   * count, as worker C's hardened gate requires (RG-REC-01).
+   */
   async function spendGate(head: bigint): Promise<void> {
     const getState = o.recoveryState as () => Promise<RailgunRecoveryState>;
     let st: unknown;
@@ -615,10 +668,11 @@ export async function createRailgunSettlementProvider(o: RailgunProviderOptions)
     }
     if (!isObj(st)) return fail('RECOVERY_SAFEGUARD_UNMET', 'recovery state is malformed');
     const { inventory, backupConfirmation, local: localState, restorePhase, policy, deploymentBlocks } = st;
-    const openJournal = (await guard.open()).map(({ record }) => ({ intentDigest: record.intentDigest, state: record.state }));
+    const records = await guard.records();
     const r = assertRailgunSpendSafeguards({
-      inventory: inventory as VerifiedRailgunInventory, chainId: d.chainId, backupConfirmation: backupConfirmation as MnemonicBackupConfirmation | null,
-      openJournal, local: localState as LocalEngineState, headBlock: Number(head), now: now(), restorePhase: (restorePhase ?? null) as RestorePhase | null,
+      inventory: inventory as VerifiedRailgunInventory, chainId: d.chainId, backupConfirmation: backupConfirmation as VerifiedBackupConfirmation | null,
+      openJournal: records.map(viewOf), journalRecordCount: records.length, local: localState as LocalEngineState, headBlock: Number(head), now: now(),
+      restorePhase: (restorePhase ?? null) as RestorePhase | null,
       ...(policy === undefined ? {} : { policy: policy as SpendSafeguardPolicy }), ...(deploymentBlocks === undefined ? {} : { deploymentBlocks: deploymentBlocks as Readonly<Record<number, number>> }),
     });
     if (r.walletFingerprint !== walletPin) rgFail('ENGINE_MISMATCH', 'recovery inventory is for another wallet');
@@ -626,17 +680,20 @@ export async function createRailgunSettlementProvider(o: RailgunProviderOptions)
 
   /**
    * Retries of a payment abandoned after submission (same content key, R1 W6-04): its signed transaction may still land.
-   * Refuses when its nullifiers are already spent (reconcile it first); otherwise returns their nullifier sets, and the
-   * new proof must share a nullifier with each, so that at most one of them can ever be included.
+   * Refuses when its nullifiers are already spent (reconcile it first); otherwise returns their tree and nullifier sets,
+   * and the new proof must share a nullifier IN THE SAME TREE with each, so that at most one of them can ever be
+   * included. R1-INT: the tree matters: the contract keys spent nullifiers per tree (`Commitments.sol` `nullifiers[tree]`)
+   * and the value is poseidon(nullifyingKey, leafIndex) (engine 9.9.1 `TransactNote.getNullifier`), so equal values in
+   * two trees are two different notes.
    */
-  async function watchedRetries(contentKey: string): Promise<readonly (readonly Hex[])[]> {
-    const out: (readonly Hex[])[] = [];
+  async function watchedRetries(contentKey: string): Promise<readonly { readonly tree: number; readonly nullifiers: readonly Hex[] }[]> {
+    const out: { readonly tree: number; readonly nullifiers: readonly Hex[] }[] = [];
     for (const { record } of await guard.open()) {
       if (record.state !== 'abandoned' || !record.everSubmitted || record.contentKey !== contentKey) continue;
       const p = await openPayload(record);
       if (p.op === 'deposit') continue;
       if (await anySpent(p)) rgFail('NULLIFIER_SPENT', 'an abandoned earlier attempt of this payment may have landed: reconcile it first');
-      out.push(p.nullifiers);
+      out.push({ tree: p.tree, nullifiers: p.nullifiers });
     }
     return out;
   }
@@ -774,7 +831,8 @@ export async function createRailgunSettlementProvider(o: RailgunProviderOptions)
       const check = await verifyDeployment(o.reader, d, tokenRef(q.asset));
       if (op === 'withdrawal' && intent.amount - feeFromBps(intent.amount, check.unshieldFeeBps, 'floor') !== fees.netAmount) rgFail('QUOTE_CHANGED', 'unshield fee changed since review');
       await verifyTransactChainState(o.reader, d.proxy, checked, from, proved.transaction.data);
-      for (const w of watched) if (!checked.nullifiers.some((n) => w.includes(n))) rgFail('RETRY_NOT_EXCLUSIVE', 'the retry does not spend the same notes as the abandoned attempt');
+      const tree = checked.transaction.boundParams.treeNumber;
+      for (const w of watched) if (w.tree !== tree || !checked.nullifiers.some((n) => w.nullifiers.includes(n))) rgFail('RETRY_NOT_EXCLUSIVE', 'the retry does not spend the same notes as the abandoned attempt');
       await recheck(q, fees);
       rec = await step(rec, 'proved', stub(op));
       const unshieldFee = feeFromBps(intent.amount, check.unshieldFeeBps, 'floor');
@@ -882,7 +940,8 @@ export async function createRailgunSettlementProvider(o: RailgunProviderOptions)
       if (rc.status === 'success') {
         if (!receiptMatches(rc, p)) rgFail('RECEIPT_INVALID', 'receipt does not carry this intent\'s nullifiers or note');
         const fc = feeCheckOf(rc, p);
-        const withFee: JournalPayload = { ...p, feeCheck: fc };
+        // R1-INT (RG-REC-06): the bound hash and block go to the inventory export (restore re-reads this receipt).
+        const withFee: JournalPayload = { ...p, feeCheck: fc, txHash: rc.transactionHash, includedBlock: rc.blockNumber.toString() };
         if (cur.state !== 'included') await advanceTo('included', withFee);
         const flagged = fc === 'discrepancy';
         if (final) return result(id, flagged ? 'fee-discrepancy' : 'confirmed', await advanceTo('confirmed', withFee), 'receipt', false, fc);
@@ -893,15 +952,18 @@ export async function createRailgunSettlementProvider(o: RailgunProviderOptions)
       if (p.op === 'deposit') return result(id, 'failed', await advanceTo('failed'), 'receipt');
       if (await anySpent(p)) return result(id, 'needs-scan', cur, 'nullifier-spent');
       // The proof stays valid while its nullifiers are unspent: anyone holding the calldata can resend it. Never `failed`.
-      return result(id, pendingStatus(cur), cur, 'reverted-replayable');
+      // R1-INT (W6-04): `abandon` can record the reverted-bound evidence; the intent then stays watched.
+      return result(id, pendingStatus(cur), cur, 'reverted-replayable', cur.state === 'submitted' && submittedDeep(p, head));
     }
     // No receipt (unknown hash, not mined, or dropped): nullifier state decides whether a retry could double-spend.
     if (p.op !== 'deposit' && (await anySpent(p))) return result(id, 'needs-scan', cur, 'nullifier-spent');
-    if (cur.state === 'included') await advanceTo('submitted');
+    if (cur.state === 'included') await advanceTo('submitted', { ...p, includedBlock: null });
     if (rangeTooLarge) return result(id, pendingStatus(cur), cur, 'log-range-too-large');
-    const abandonable = cur.state === 'submitted' && p.submittedAtBlock !== null && head - BigInt(p.submittedAtBlock) >= BigInt(d.minConfirmations);
-    return result(id, pendingStatus(cur), cur, 'no-receipt', abandonable);
+    return result(id, pendingStatus(cur), cur, 'no-receipt', cur.state === 'submitted' && submittedDeep(p, head));
   }
+
+  /** At least `minConfirmations` blocks since `submitted` was recorded (the abandon evidence floor). */
+  const submittedDeep = (p: JournalPayload, head: bigint): boolean => p.submittedAtBlock !== null && head - BigInt(p.submittedAtBlock) >= BigInt(d.minConfirmations);
 
   async function abandon(q: { readonly intentDigest: string; readonly txHashes?: readonly string[]; readonly userAcknowledged: true }): Promise<ReconcileResult> {
     if (!isObj(q) || typeof q.intentDigest !== 'string') return fail('INVALID_INPUT', 'abandon needs an intent digest');
@@ -921,22 +983,66 @@ export async function createRailgunSettlementProvider(o: RailgunProviderOptions)
     const p = await op(cur);
     if (p.submittedAtBlock === null) return fail('RECONCILIATION_REQUIRED', 'no submission block recorded: reconcile it');
     const head = (await verifyDeployment(o.reader, d)).blockNumber;
-    for (const h of hashes) if ((await readReceipt(o.reader, h)) !== null) fail('RECONCILIATION_REQUIRED', 'a receipt exists: reconcile it instead');
+    // R1-INT (W6-04): the only receipt that does not refuse is this spend's own (bound) transaction, reverted at the
+    // pinned depth. Its proof stays valid and its calldata is public; the record stays watched, and `watchedRetries`
+    // refuses any retry of the same payment that does not spend one of the same notes.
+    let revertedAt: bigint | null = null;
+    for (const h of hashes) {
+      const rc = await readReceipt(o.reader, h);
+      if (rc === null) continue;
+      if (rc.transactionHash !== h) rgFail('RECEIPT_INVALID', 'receipt is for another transaction');
+      const replayable = p.op !== 'deposit' && rc.status === 'reverted' && depthOf(head, rc.blockNumber) >= BigInt(d.minConfirmations) && (await attributed(rc, p));
+      if (!replayable) fail('RECONCILIATION_REQUIRED', 'a receipt exists: reconcile it instead');
+      if (revertedAt === null || rc.blockNumber > revertedAt) revertedAt = rc.blockNumber;
+    }
     if (p.op === 'deposit') {
       const found = await findShieldTx(p, head);
       if (found !== null) fail('RECONCILIATION_REQUIRED', found === 'range' ? 'scan range too large: rescan first' : 'the shield is on chain: reconcile it instead');
     } else if (await anySpent(p)) {
       fail('RECONCILIATION_REQUIRED', 'a nullifier is spent: reconcile and rescan instead');
     }
-    const evidence: AbandonEvidence = {
-      chainId: d.chainId, operation: p.op, submittedAtBlock: Number(p.submittedAtBlock), checkedAtBlock: Number(head), minConfirmations: d.minConfirmations,
-      receiptFound: false, nullifiersUnspent: p.op === 'deposit' ? null : true, userAcknowledged: true,
-    };
-    return result(id, 'abandoned', await step(cur, 'abandoned', p, { reconciled: true, abandonEvidence: evidence }), 'no-receipt');
+    const common = { chainId: d.chainId, operation: p.op, submittedAtBlock: Number(p.submittedAtBlock), checkedAtBlock: Number(head), minConfirmations: d.minConfirmations };
+    const evidence: AbandonEvidence | RevertedReplayableAbandonEvidence = revertedAt === null
+      ? { ...common, receiptFound: false, nullifiersUnspent: p.op === 'deposit' ? null : true, userAcknowledged: true }
+      : { ...common, receiptFound: 'reverted-bound', revertedAtBlock: Number(revertedAt), nullifiersUnspent: true, userAcknowledged: true };
+    const rec = await step(cur, 'abandoned', p, { reconciled: true, abandonEvidence: evidence });
+    return result(id, 'abandoned', rec, revertedAt === null ? 'no-receipt' : 'reverted-replayable');
+  }
+
+  // ------------------------------------------------------------------------------------------------- recovery bindings
+
+  async function recoveryBindings(): Promise<RailgunRecoveryBindings> {
+    const records = await guard.records();
+    const intents: InventoryIntent[] = [];
+    let first: number | null = null;
+    let last: number | null = null;
+    for (const r of records) {
+      const open = intentClass(r) !== 'final';
+      if (!open && r.state !== 'confirmed') continue;
+      const p = await openPayload(r);
+      const onChain = r.state === 'included' || r.state === 'confirmed';
+      const block = onChain && typeof p.includedBlock === 'string' ? Number(p.includedBlock) : null;
+      if (block !== null) {
+        first = first === null || block < first ? block : first;
+        last = last === null || block > last ? block : last;
+      }
+      if (!open) continue;
+      intents.push(Object.freeze({
+        intentDigest: r.intentDigest, chainId: d.chainId, state: r.state, everSubmitted: r.everSubmitted, txHash: p.txHash ?? null,
+        nullifiers: Object.freeze(p.nullifiers.map((n) => Object.freeze({ treeNumber: p.tree, nullifier: n }))), includedBlock: block,
+        txKeccak: Object.freeze([...p.txKeccak]), npk: p.op === 'deposit' ? p.npk : null,
+      }));
+    }
+    return Object.freeze({
+      journal: Object.freeze(records.map(viewOf)), journalRecordCount: records.length, intents: Object.freeze(intents),
+      railgunProxies: Object.freeze({ [d.chainId]: d.proxy }), minConfirmations: Object.freeze({ [d.chainId]: d.minConfirmations }),
+      ownActivity: first === null || last === null ? null : Object.freeze({ firstBlock: first, lastBlock: last }),
+    });
   }
 
   const provider: RailgunSettlementProvider = {
     descriptor, deployment: d, deploymentDigest, capabilities, guarantees, availability, recoveryRequirements, checkEligibility, readBalance, authorize, reconcile, abandon,
+    recoveryBindings,
     ...(ops.includes('deposit') ? { prepareDeposit: async (i: SettlementIntent) => (await quote('deposit', i)).prepared } : {}),
     ...(ops.includes('private-transfer') ? { preparePrivateTransfer: async (i: SettlementIntent) => (await quote('private-transfer', i)).prepared } : {}),
     ...(ops.includes('withdrawal') ? { prepareWithdrawal: async (i: SettlementIntent) => (await quote('withdrawal', i)).prepared } : {}),

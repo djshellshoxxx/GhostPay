@@ -1,4 +1,4 @@
-import type { DataItem, ExternalParty, Observer, Operation, PrivacyGuarantees, SubmissionMode } from '@ghostpay/settlement-provider';
+import type { DataItem, ExternalParty, LocalObserver, Observer, Operation, PrivacyGuarantees, SubmissionMode } from '@ghostpay/settlement-provider';
 
 /**
  * Disclosure texts of the RAILGUN provider. settlement-provider `assertNoForbiddenClaims` validates every one of them.
@@ -28,6 +28,21 @@ export const TXT = {
 
 const vis = (party: Observer, items: DataItem[]) => ({ party, items });
 
+/**
+ * R1-INT (RG-PRIV-02): what the upstream engine database keeps readable on the device (decrypted notes, nullifiers,
+ * sender and recipient addresses and history: engine 9.9.1 abstract-wallet.js:535-577 via database.js:58 `put`, per the
+ * W6 verifier). Stated unconditionally because this adapter cannot see whether the integration passed an encrypting or
+ * in-memory store ({@link TXT.atRest}). Whether the shield record keeps the public sender address is [UNVERIFIED]; it
+ * is listed to stay on the side of disclosing more.
+ */
+export function atRestFor(op: Operation): { readonly party: LocalObserver; readonly items: DataItem[] }[] {
+  const common: DataItem[] = ['amount', 'asset', 'timing', 'balance'];
+  const items: DataItem[] = op === 'deposit' ? ['sender-public-address', 'recipient-shielded-address', ...common]
+    : op === 'private-transfer' ? ['sender-shielded-address', 'recipient-shielded-address', 'sender-recipient-link', 'fee-amount', ...common]
+      : ['sender-shielded-address', 'recipient-public-address', 'deposit-withdrawal-link', 'fee-amount', ...common];
+  return [{ party: 'local-device', items }];
+}
+
 /** External parties a spend contacts (balance scan, POI, artifacts) besides the RPC provider. */
 export const spendParties = (local: boolean): ExternalParty[] => (local ? [] : ['eligibility-service', 'indexer', 'artifact-host']);
 
@@ -52,6 +67,7 @@ export function guaranteeFor(op: Operation, mode: SubmissionMode, local: boolean
       operation: op, submission: mode, hiddenOnChain: ['recipient-shielded-address'],
       publiclyObservable: ['sender-public-address', 'amount', 'asset', 'timing', 'fee-amount'],
       visibleTo: [rpc, ...extra], assumptions: [TXT.shield, 'The note owner is a Poseidon hash with a random value; the encrypted note is readable with the recipient viewing key.', ...assumptions],
+      atRest: atRestFor(op),
     };
   }
   if (op === 'private-transfer') {
@@ -59,12 +75,12 @@ export function guaranteeFor(op: Operation, mode: SubmissionMode, local: boolean
       operation: op, submission: mode,
       hiddenOnChain: ['amount', 'asset', 'sender-shielded-address', 'recipient-shielded-address', 'sender-recipient-link', ...(relayed ? (['sender-public-address'] as DataItem[]) : [])],
       publiclyObservable: ['timing', ...(relayed ? [] : (['sender-public-address', 'fee-amount'] as DataItem[]))],
-      visibleTo: [rpc, vis('recipient', ['amount', 'asset', 'timing']), ...extra], assumptions,
+      visibleTo: [rpc, vis('recipient', ['amount', 'asset', 'timing']), ...extra], assumptions, atRest: atRestFor(op),
     };
   }
   return {
     operation: op, submission: mode, hiddenOnChain: ['sender-shielded-address'],
     publiclyObservable: ['recipient-public-address', 'amount', 'asset', 'timing', 'fee-amount', ...(relayed ? [] : (['sender-public-address'] as DataItem[]))],
-    visibleTo: [rpc, ...extra], assumptions: [TXT.unshield, ...assumptions],
+    visibleTo: [rpc, ...extra], assumptions: [TXT.unshield, ...assumptions], atRest: atRestFor(op),
   };
 }

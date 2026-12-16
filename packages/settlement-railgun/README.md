@@ -28,7 +28,8 @@ R1 (W6 remediation, provider version 0.2.0) changed the public API; see "R1 brea
 | `scripts/capture-fixtures.mjs` | Captures real SDK output on local anvil through the W1 harness and writes `src/fixtures/anvil-capture.json`. |
 
 `src/recovery/**` belongs to W4 and is re-exported unchanged from `index.ts`. The provider calls its
-`assertRailgunSpendSafeguards` before every spend (R1, RG-REC-02).
+`assertRailgunSpendSafeguards` before every spend (R1, RG-REC-02) and exports the inputs it needs through
+`recoveryBindings()` (R1 integration).
 
 ## Interfaces
 
@@ -53,6 +54,7 @@ const sub = await provider.authorize(intent, { from, acknowledged, reviewed, sig
 // sub.transactions: unsigned; the user's wallet signs and sends them.
 await provider.reconcile({ intentDigest: sub.intentDigest, txHash });
 await provider.abandon({ intentDigest, txHashes, userAcknowledged: true }); // only with chain evidence, see below
+const bindings = await provider.recoveryBindings(); // journal view and inventory intents for src/recovery (R1-INT)
 ```
 
 Each instance serves one deployment. `guarantees(op, mode, chainId?)` refuses any other chain.
@@ -71,6 +73,23 @@ Each instance serves one deployment. `guarantees(op, mode, chainId?)` refuses an
 - Error codes: unavailable dependencies are `DEPENDENCY_UNAVAILABLE`; withdrawal recipients `RECIPIENT_INVALID`;
   see "Error codes". `DEPLOYMENT_NOT_APPROVED` is removed (settlement-provider `assertBoundActivation` decides).
 - `RAILGUN_PROVIDER_VERSION` is `0.2.0`; owner approvals name it.
+
+### R1 integration changes (wiring to `src/recovery`)
+
+- `RailgunRecoveryState.backupConfirmation` is a branded `VerifiedBackupConfirmation` (from `confirmRailgunBackup`, a
+  restore report or `decodeBackupConfirmation`); a look-alike object is `BACKUP_UNCONFIRMED`. `local` must carry
+  `walletFingerprint` and `scannedFromBlock` (recovery R1). The provider passes the recovery gate a validated view of
+  **every** journal record (released included) and the record count, so a stale inventory blocks spends.
+- `provider.recoveryBindings()` returns `RailgunRecoveryBindings`: `journal` (`JournalView[]`), `journalRecordCount`,
+  `intents` (`InventoryIntent[]` of every non-final record, with the recorded `txKeccak`, deposit `npk`, spend
+  nullifiers and, once reconciled, `txHash` and `includedBlock`), `railgunProxies` and `minConfirmations` for
+  `restoreRailgunWallet`, and `ownActivity` (first and last included block) for the inventory chain record. The
+  integration builds and re-exports the inventory from it after every journal write.
+- The sealed journal payload has optional `txHash` and `includedBlock` (written when a bound receipt is reconciled).
+  Older payloads still open.
+- `abandon` accepts a spend whose bound transaction reverted at depth with its nullifiers unspent and records
+  settlement-provider `RevertedReplayableAbandonEvidence`; `reconcile` reports such a record `abandonable`.
+- Every guarantee carries `atRest` (`local-device`): what the engine stores in plaintext on the device (`atRestFor`).
 
 ### Capabilities
 
@@ -114,8 +133,8 @@ Each instance serves one deployment. `guarantees(op, mode, chainId?)` refuses an
    and the disclosed net amount and fee.
 
 Retry rule (W6-04): a new intent with the same payment content (`intentContentKey`) as an intent abandoned after
-submission must spend at least one nullifier of each such attempt (`RETRY_NOT_EXCLUSIVE`), so at most one can be
-included; it is refused while an abandoned attempt's nullifiers are spent (`NULLIFIER_SPENT`, reconcile first).
+submission must spend at least one nullifier of each such attempt, in the same UTXO tree (`RETRY_NOT_EXCLUSIVE`;
+R1-INT: the contract keys nullifiers per tree), so at most one can be included; it is refused while an abandoned attempt's nullifiers are spent (`NULLIFIER_SPENT`, reconcile first).
 Deposits have no nullifiers: a deposit retry after abandon can shield twice (owner decision R1-W6-04-DEPOSIT).
 
 ### reconcile
@@ -134,7 +153,7 @@ Depth = head - receipt block + 1; finality is `deployment.minConfirmations` (1 o
 | Bound success receipt without this intent's effect | `RECEIPT_INVALID` |
 | Bound reverted receipt below depth | `pending` / `reverted-not-final` |
 | Bound reverted shield at depth | `failed` |
-| Bound reverted spend at depth, nullifiers unspent | `pending` / `reverted-replayable`: the proof stays valid and anyone with the calldata can resend it; never `failed` |
+| Bound reverted spend at depth, nullifiers unspent | `pending` / `reverted-replayable`: the proof stays valid and anyone with the calldata can resend it; never `failed`. `abandonable` once the submission is `minConfirmations` deep (R1-INT) |
 | A nullifier is spent (any receipt state, or none) | `needs-scan` / `nullifier-spent`. Rescan the wallet; never retry blindly |
 | No receipt, nothing spent | `pending` / `no-receipt`; `abandonable` once `minConfirmations` blocks passed since submission. `included` falls back to `submitted` (reorg) |
 
@@ -144,8 +163,15 @@ Depth = head - receipt block + 1; finality is `deployment.minConfirmations` (1 o
 submission it needs chain evidence: no receipt for any given hash, no `Shield` log for the note (deposit), no spent
 nullifier (spend), and at least `minConfirmations` blocks since submission. It records settlement-provider
 `AbandonEvidence`; the intent stays watched, and `reconcile` still moves it to `included`/`confirmed` if the signed
-transaction lands later. A bound reverted spend with unspent nullifiers cannot be abandoned (follow-up for A:
-`AbandonEvidence` requires `receiptFound: false`).
+transaction lands later.
+
+R1-INT: the only receipt that does not refuse is the spend's own bound transaction (proxy, recorded calldata digest,
+recorded submitter), reverted at least `minConfirmations` deep, with every nullifier still unspent. The provider then
+records `RevertedReplayableAbandonEvidence` (`receiptFound: 'reverted-bound'`) and returns evidence
+`reverted-replayable`. The old proof can still be replayed by anyone holding the calldata, so the record stays watched
+and the retry rule applies: a retry of the same payment must spend one of the same notes (the contract reverts the
+second transaction that spends a nullifier, so at most one lands), and no retry is accepted once those nullifiers are
+spent. Any other receipt, a shield, an unbound or shallow revert, or a spent nullifier is `RECONCILIATION_REQUIRED`.
 
 ## Checks and their sources
 
@@ -231,6 +257,8 @@ Messages are fixed text or public data. They never contain amounts, addresses, n
   to its depositor and a sender to a recipient (RG-PRIV-01; `guarantees` lists it as an observer of those links).
 - The upstream engine stores decrypted notes unencrypted in its local database unless the integration supplies an
   encrypting or in-memory store (RG-PRIV-02: disclosed in every guarantee; port contract on `RailgunEnginePort`).
+  R1-INT: each guarantee lists these items under `atRest` for the `local-device` observer (settlement-provider
+  `LocalObserver`): parties, amount, asset, timing and balance, plus the links and fee the operation creates.
 - "Confirmed" means included at the pinned depth, not that the recipient scanned or decrypted the note.
 - Amount and timing correlation stays possible.
 
@@ -300,4 +328,7 @@ The other tests replay the proofs snarkjs verified at capture time.
 - `calldata.test.ts`: decoding, every refusal, proofs, chain state.
 - `provider.test.ts`: conformance and negative cases.
 - `remediation-r1.test.ts`: one regression test per R1 finding id (W6, RG, W6S, W1c extras, W5).
+- `integration-r1.test.ts`: the provider wired to `src/recovery` (branded backup, local fields, journal view and
+  count, `recoveryBindings` round trip through `buildInventory` and `restoreRailgunWallet`, Sepolia-shaped depth),
+  the reverted-replayable abandon and retry rule, and `atRest`.
 - `fuzz.test.ts`: seeded fast-check, 13,000 generated cases.
