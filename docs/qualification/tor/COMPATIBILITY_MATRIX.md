@@ -105,7 +105,7 @@ Rules used in this file:
 |---|---|---|---|
 | QR display (inline SVG) | fully supported [N-sim] E1 `TB-QR` PASS. Density about 2.8 px per module (E3 `TB-F7`, information) | fully supported [N-sim] E1 `TB-QR` PASS | safely unavailable [N-sim] E1 |
 | QR import from a PNG image (8-bit RGB or RGBA, not interlaced; no canvas) | fully supported [N-sim] E1 `TB-QR-IMAGE` PASS on `pages-https`; NOT APPLICABLE on `onion` (an `http` origin refuses a non-HTTPS invoice link) | fully supported [N-sim] E1 same | safely unavailable [N-sim] E1 |
-| QR import from other image types (canvas readback) | not tested. When readback is altered or blocked, GhostPay now says so and points to a PNG or pasted text (X2). Current Tor Browser readback behaviour is UNVERIFIED (E5) | not tested. X2, E5 | safely unavailable [N-sim] E1 |
+| QR import from other image types (canvas readback) | not tested. When readback is altered or blocked, GhostPay now says so and points to a PNG or pasted text (X2). Current Tor Browser readback behaviour is UNVERIFIED (E5). This check is a third canvas read in the artifact: a synthetic 8 by 8 drawing on a fresh canvas, made only after a user-chosen image gave no QR, touching no user pixels. It may itself trigger a Tor Browser canvas prompt, UNVERIFIED natively (E5) | not tested. X2, E5. Same synthetic read | safely unavailable [N-sim] E1 |
 | Camera scan | safely unavailable [N-sim] E3 `TB-F4`: `navigator.mediaDevices` is undefined. GhostPay shows the paste and file message (X3) | safely unavailable. Same | safely unavailable [N-sim] E1 |
 | Paste an invoice link or QR text | fully supported [N-sim] E1 `TB-INVOICE`, `TB-IMPORT` PASS | fully supported [N-sim] E1 same | safely unavailable [N-sim] E1 |
 
@@ -131,6 +131,7 @@ Rules used in this file:
 - Any Tor Browser version other than 16.0.4, any platform other than Linux x86_64, Tor Browser for Android, Windows,
   macOS or a physical device.
 - How Tor Browser answers canvas readback in 16.0.4 for formats other than 8-bit PNG (E5).
+- Whether the synthetic canvas read that follows a no-QR image (a third canvas read in the artifact, F-W1-01) prompts or is altered in Tor Browser.
 - Whether `http` `.onion` pages keep running JavaScript at Safer in other versions (E1 versus E4).
 - Real RPC providers, rate limits, latency and loss through Tor exits.
 - Time to derive a key (scrypt) with the JIT off at Safer.
