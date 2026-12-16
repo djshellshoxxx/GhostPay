@@ -103,6 +103,24 @@ describe('export and verification', () => {
     expect(statusOf(h.service.snapshot().backup)).toBe('failed');
   });
 
+  it('recovers from an interrupted export: no half state is stored and the next export starts clean', async () => {
+    const h = harness({ live: liveRecords() });
+    let interrupted = true;
+    const service = createJournalBackupService({
+      ...h.ports,
+      seal: (passphrase) => (interrupted ? Promise.reject(new Error('interrupted')) : h.ports.seal(passphrase)),
+    });
+    expect(await service.exportBackup(PASS)).toEqual({ ok: false, code: 'unknown' });
+    expect(statusOf(service.snapshot().backup)).toBe('failed');
+    expect(h.local.data.size).toBe(0);
+    expect(h.session.data.size).toBe(0);
+    expect(await service.evaluate('payment')).toMatchObject({ allow: false, reason: 'backup-required' });
+    interrupted = false;
+    expect(await service.exportBackup(PASS)).toMatchObject({ ok: true, matchesJournal: true });
+    expect(statusOf(service.snapshot().backup)).toBe('verified');
+    expect(h.local.data.size).toBe(1);
+  });
+
   it('refuses a second export while one is running', async () => {
     const h = harness({ live: liveRecords() });
     const first = h.service.exportBackup(PASS);
