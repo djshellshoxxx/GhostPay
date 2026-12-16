@@ -35,7 +35,8 @@ assertPreviewMatchesCalldata(preview, tx, 84532);            // before the walle
 - Any mismatch between the previewed payment and calldata (token, stealth, gross, fee, net, minNet, deadline,
   metadata, ephemeral key, router, value, buffer cap, permit) throws `PREVIEW_MISMATCH`.
 - RPC: https/wss only (loopback http needs an explicit flag), credentials in URLs rejected and never echoed,
-  response-size cap, bounded retries, chain id verified before use.
+  response-size cap, bounded retries with `Retry-After`, per-request cancel, chain id verified before use; a transaction
+  submission is never retried (see DEVIATIONS 19).
 - Logs: provider faults throw, hostile content is skipped and counted; cursors store a block hash and roll back by
   `finalityDepth` on mismatch.
 - Quotes: stale, non-positive, earlier-round or future answers are refused.

@@ -1,5 +1,5 @@
 import type { ChainConfig } from './config/chains.js';
-import { ChainAdapterError, fail } from './errors.js';
+import { ChainAdapterError, fail, type RpcFailureInfo } from './errors.js';
 import type { Address, Hex } from './types.js';
 
 /** Raw JSON-RPC log object as returned by `eth_getLogs` (untrusted). */
@@ -37,16 +37,31 @@ export interface LogFilter {
  * must signal HTTP failures by throwing {@link RpcHttpError}. Injected in tests: no network is used there.
  */
 export interface RpcTransport {
-  send(url: string, body: string, init: { readonly timeoutMs: number; readonly maxBytes: number }): Promise<string>;
+  send(
+    url: string,
+    body: string,
+    init: { readonly timeoutMs: number; readonly maxBytes: number; readonly signal?: AbortSignal },
+  ): Promise<string>;
+}
+
+/** Per-request options for {@link RpcClient.request} and the typed helpers. */
+export interface RpcRequestOptions {
+  /** Cancels the request, its waits between retries and any chain re-check it triggered. */
+  readonly signal?: AbortSignal | undefined;
+  /** Overrides the client's per-attempt deadline for this request (finite and positive, else ignored). */
+  readonly timeoutMs?: number | undefined;
 }
 
 /** Thrown by transports for non-2xx statuses. `retryable` is true for 429 and 5xx. */
 export class RpcHttpError extends Error {
   public readonly status: number;
-  public constructor(status: number) {
+  /** Milliseconds from the `Retry-After` header when the server sent a usable one; see {@link parseRetryAfter}. */
+  public readonly retryAfterMs: number | undefined;
+  public constructor(status: number, retryAfterMs?: number) {
     super(`HTTP ${String(status)}`);
     this.name = 'RpcHttpError';
     this.status = status;
+    this.retryAfterMs = retryAfterMs;
   }
   /** Whether a retry may help. */
   public get retryable(): boolean {
@@ -91,14 +106,77 @@ export function validateRpcUrl(raw: string, opts: UrlOptions = {}): string {
   return fail('RPC_URL_REJECTED', 'only https/wss (or explicit localhost opt-in) allowed');
 }
 
-/** Default transport on top of global `fetch`: HTTP(S) only, streamed size cap, abort-based timeout. */
+const MAX_RETRY_AFTER_MS = 24 * 3_600_000;
+const IMF_DATE = /^[A-Za-z]{3}, \d{2} [A-Za-z]{3} \d{4} \d{2}:\d{2}:\d{2} GMT$/;
+
+/**
+ * Reads a `Retry-After` header value (RFC 9110 section 10.2.3): whole delta-seconds or an HTTP-date.
+ *
+ * @remarks Anything else (negative, fractional, exponent or hex forms, non-GMT dates, a date already past, text) is
+ * ignored rather than guessed at: the server is untrusted and the result only ever lengthens a wait. The result is
+ * capped at 24 h.
+ *
+ * @param value Raw header value, or null when absent.
+ * @param nowMs Current time in ms since the epoch (for the date form).
+ * @returns Milliseconds to wait, or undefined when there is no usable value.
+ */
+export function parseRetryAfter(value: string | null | undefined, nowMs: number): number | undefined {
+  if (typeof value !== 'string') return undefined;
+  const v = value.trim();
+  if (/^\d{1,9}$/.test(v)) return Math.min(Number(v) * 1000, MAX_RETRY_AFTER_MS);
+  if (!IMF_DATE.test(v)) return undefined;
+  const at = Date.parse(v);
+  if (!Number.isFinite(at) || !Number.isFinite(nowMs)) return undefined;
+  const delta = Math.floor(at - nowMs);
+  return delta > 0 ? Math.min(delta, MAX_RETRY_AFTER_MS) : undefined;
+}
+
+function readRetryAfter(res: Response): number | undefined {
+  try {
+    return parseRetryAfter(res.headers.get('retry-after'), Date.now());
+  } catch {
+    return undefined;
+  }
+}
+
+function callerAborted(signal: AbortSignal | undefined): boolean {
+  return signal?.aborted === true;
+}
+
+function transportFailure(kind: RpcFailureInfo['kind']): ChainAdapterError {
+  return new ChainAdapterError('RPC_FAILURE', kind === 'cancelled' ? 'cancelled' : 'transport error or timeout', {
+    failure: { kind, attempts: 1, outcomeUnknown: false },
+  });
+}
+
+/** True when `e` is the error a caller-initiated abort produces (never a reason to doubt the endpoint). */
+export function isRpcCancelled(e: unknown): boolean {
+  return e instanceof Error && e.name === 'ChainAdapterError' && (e as ChainAdapterError).failure?.kind === 'cancelled';
+}
+
+/**
+ * Whether `method` hands a transaction to the node. Such a request is never sent twice by this client: after a
+ * timeout, a dropped connection or an HTTP error the node may already have accepted it, so the only safe next step is
+ * to look the transaction up by hash or nonce. Covers `eth_send*` (raw, user operation, conditional, private) and
+ * `personal_send*`.
+ */
+export function isSubmissionMethod(method: string): boolean {
+  return /^(?:eth|personal|wallet)_send/i.test(method);
+}
+
+/** Default transport on top of global `fetch`: HTTP(S) only, streamed size cap, abort-based timeout, caller abort. */
 export const fetchTransport: RpcTransport = {
   async send(url, body, init) {
     if (!url.startsWith('https:') && !url.startsWith('http:')) return fail('RPC_URL_REJECTED', 'fetch transport needs http(s)');
+    if (callerAborted(init.signal)) throw transportFailure('cancelled');
     const ctl = new AbortController();
+    let timedOut = false;
     const timer = setTimeout(() => {
+      timedOut = true;
       ctl.abort();
     }, init.timeoutMs);
+    const onCallerAbort = (): void => { ctl.abort(); };
+    init.signal?.addEventListener('abort', onCallerAbort, { once: true });
     try {
       const res = await fetch(url, {
         method: 'POST',
@@ -111,7 +189,7 @@ export const fetchTransport: RpcTransport = {
         referrerPolicy: 'no-referrer',
         cache: 'no-store',
       });
-      if (!res.ok) throw new RpcHttpError(res.status);
+      if (!res.ok) throw new RpcHttpError(res.status, readRetryAfter(res));
       if (res.body === null) return fail('RPC_FAILURE', 'empty body');
       const reader = res.body.getReader();
       const chunks: Uint8Array[] = [];
@@ -135,9 +213,12 @@ export const fetchTransport: RpcTransport = {
       return new TextDecoder().decode(all);
     } catch (e) {
       if (e instanceof RpcHttpError || (e instanceof Error && e.name === 'ChainAdapterError')) throw e;
-      return fail('RPC_FAILURE', 'transport error or timeout');
+      // Only our own timer is a timeout; a caller abort is a cancellation; anything else (DNS, refused or reset
+      // connection, proxy, TLS, CORS) looks the same to a browser and is reported as one network failure.
+      throw transportFailure(timedOut ? 'timeout' : callerAborted(init.signal) ? 'cancelled' : 'network');
     } finally {
       clearTimeout(timer);
+      init.signal?.removeEventListener('abort', onCallerAbort);
     }
   },
 };
@@ -164,16 +245,28 @@ export interface ClientOptions extends UrlOptions {
   readonly chainRecheckMs?: number;
   /** Injected clock in ms (tests). Default `Date.now`. */
   readonly now?: () => number;
+  /** Upper bound of one jittered back-off wait in ms, default 30 000. The wait is `random * min(maxDelayMs, baseDelayMs * 2^attempt)`. */
+  readonly maxDelayMs?: number;
+  /**
+   * Longest `Retry-After` the client waits out, in ms, default 30 000. A longer request is not retried: the error
+   * reports the server's figure (`failure.retryAfterMs`) so the caller can tell the person when to try again.
+   */
+  readonly maxRetryAfterMs?: number;
+  /** Cancels the initial `eth_chainId` verification in {@link createClient}. Later requests take their own signal. */
+  readonly signal?: AbortSignal;
 }
 
 /** Verified JSON-RPC client bound to one chain. */
 export interface RpcClient {
   readonly chainId: number;
-  /** Generic request; returns the `result` field. */
-  request(method: string, params: readonly unknown[]): Promise<unknown>;
-  blockNumber(): Promise<bigint>;
-  getBlock(number: bigint): Promise<BlockRef | null>;
-  getLogs(filter: LogFilter): Promise<readonly RpcLog[]>;
+  /**
+   * Generic request; returns the `result` field. Transaction submissions (see {@link isSubmissionMethod}) are sent at
+   * most once; every other method follows the retry policy of {@link createClient}.
+   */
+  request(method: string, params: readonly unknown[], options?: RpcRequestOptions): Promise<unknown>;
+  blockNumber(options?: RpcRequestOptions): Promise<bigint>;
+  getBlock(number: bigint, options?: RpcRequestOptions): Promise<BlockRef | null>;
+  getLogs(filter: LogFilter, options?: RpcRequestOptions): Promise<readonly RpcLog[]>;
 }
 
 function cryptoRandom(): number {
@@ -222,12 +315,14 @@ function toQuantity(n: bigint): string {
 export async function createClient(chain: ChainConfig, url: string, opts: ClientOptions = {}): Promise<RpcClient> {
   const target = validateRpcUrl(url, opts);
   const transport = opts.transport ?? fetchTransport;
-  const timeoutMs = opts.timeoutMs ?? 10_000;
+  const timeoutMs = positiveOr(opts.timeoutMs, 10_000);
   const maxBytes = opts.maxResponseBytes ?? 2 * 1024 * 1024;
   const requestedRetries = opts.retries ?? 2;
   // NaN would make `attempt >= retries` never true (unbounded loop): treat any non-finite value as 0.
   const retries = Number.isFinite(requestedRetries) ? Math.min(Math.max(requestedRetries, 0), 5) : 0;
-  const base = opts.baseDelayMs ?? 200;
+  const base = nonNegativeOr(opts.baseDelayMs, 200);
+  const maxDelay = nonNegativeOr(opts.maxDelayMs, 30_000);
+  const maxRetryAfter = nonNegativeOr(opts.maxRetryAfterMs, 30_000);
   const sleep = opts.sleep ?? defaultSleep;
   const random = opts.random ?? cryptoRandom;
   let nextId = 1;
@@ -238,38 +333,62 @@ export async function createClient(chain: ChainConfig, url: string, opts: Client
   let dirty = false;
   let failureGeneration = 0;
 
-  async function rawRequest(method: string, params: readonly unknown[]): Promise<{ readonly value: unknown; readonly generation: number }> {
+  /** Wait before the next attempt, or undefined when this failure must not be retried (or must not be waited out). */
+  function nextWait(e: unknown, attempt: number): number | undefined {
+    if (!isRetryable(e)) return undefined;
+    const jittered = Math.floor(random() * Math.min(maxDelay, base * 2 ** attempt));
+    const asked = e instanceof RpcHttpError ? e.retryAfterMs : undefined;
+    if (asked === undefined) return jittered;
+    // The server's figure is a floor, never shortened. One that is longer than a person should be made to wait stops
+    // the retry instead: hammering a limiter that said "later" only extends the limit.
+    return asked > maxRetryAfter ? undefined : Math.max(jittered, asked);
+  }
+
+  async function rawRequest(
+    method: string,
+    params: readonly unknown[],
+    ro: RpcRequestOptions = {},
+  ): Promise<{ readonly value: unknown; readonly generation: number }> {
     const id = nextId++;
     const body = JSON.stringify({ jsonrpc: '2.0', id, method, params });
+    // A submission may already have reached the node when a failure is reported: resending it is not this layer's call.
+    const submission = isSubmissionMethod(method);
+    const maxRetries = submission ? 0 : retries;
+    const deadline = positiveOr(ro.timeoutMs, timeoutMs);
     let reconnect = false;
     for (let attempt = 0; ; attempt++) {
+      throwIfAborted(ro.signal);
       // This flag belongs to this request: another concurrent chain check must not erase its recovery requirement.
       // Chain-id requests perform their own bounded retries and never recursively verify themselves.
       if (reconnect && method !== 'eth_chainId') {
-        await checkChain();
+        await checkChain(ro.signal);
         reconnect = false;
       }
       const generation = failureGeneration;
       try {
-        const text = await transport.send(target, body, { timeoutMs, maxBytes });
+        const sent = transport.send(target, body, { timeoutMs: deadline, maxBytes, ...(ro.signal === undefined ? {} : { signal: ro.signal }) });
+        const text = await raceAbort(sent, ro.signal);
         if (text.length > maxBytes) return fail('RESPONSE_TOO_LARGE', 'response exceeds cap');
         return { value: parseResponse(text, id), generation };
       } catch (e) {
+        const cancelled = isRpcCancelled(e);
         // A transport-level failure may mean a reconnect to a different backend: re-verify the chain before trusting
-        // more. A JSON-RPC error object proves the same node answered, so it does not.
-        if (!(e instanceof JsonRpcError)) {
+        // more. A JSON-RPC error object proves the same node answered, and a caller's own cancel proves nothing about
+        // the backend, so neither does.
+        if (!(e instanceof JsonRpcError) && !cancelled) {
           dirty = true;
           reconnect = true;
           failureGeneration++;
         }
-        if (attempt >= retries || !isRetryable(e)) return rethrow(e);
-        await sleep(Math.floor(random() * base * 2 ** attempt));
+        const wait = cancelled ? undefined : nextWait(e, attempt);
+        if (attempt >= maxRetries || wait === undefined) return rethrow(e, { attempts: attempt + 1, submission });
+        await raceAbort(sleep(wait), ro.signal);
       }
     }
   }
 
-  async function checkChain(): Promise<void> {
-    const response = await rawRequest('eth_chainId', []);
+  async function checkChain(signal?: AbortSignal): Promise<void> {
+    const response = await rawRequest('eth_chainId', [], { signal });
     const reported = parseQuantity(response.value);
     if (reported !== BigInt(chain.chainId)) return fail('CHAIN_MISMATCH', 'endpoint reports a different chain id');
     // A response from a check started before another request lost its connection cannot clear that failure.
@@ -279,15 +398,49 @@ export async function createClient(chain: ChainConfig, url: string, opts: Client
   }
 
   /** Every request after the first connect is preceded by a chain id re-check when stale or after a failure. */
-  async function guarded(method: string, params: readonly unknown[]): Promise<unknown> {
-    if (method !== 'eth_chainId' && (dirty || (recheckMs > 0 && clock() - lastChainCheck >= recheckMs))) await checkChain();
-    return (await rawRequest(method, params)).value;
+  async function guarded(method: string, params: readonly unknown[], ro: RpcRequestOptions = {}): Promise<unknown> {
+    throwIfAborted(ro.signal);
+    if (method !== 'eth_chainId' && (dirty || (recheckMs > 0 && clock() - lastChainCheck >= recheckMs))) await checkChain(ro.signal);
+    return (await rawRequest(method, params, ro)).value;
   }
 
   const client = clientFromRequest(chain.chainId, guarded);
-  await checkChain();
+  await checkChain(opts.signal);
   dirty = false;
   return client;
+}
+
+function positiveOr(v: number | undefined, fallback: number): number {
+  return v !== undefined && Number.isFinite(v) && v > 0 ? v : fallback;
+}
+
+function nonNegativeOr(v: number | undefined, fallback: number): number {
+  return v !== undefined && Number.isFinite(v) && v >= 0 ? v : fallback;
+}
+
+function cancelledError(attempts: number): ChainAdapterError {
+  return new ChainAdapterError('RPC_FAILURE', 'cancelled', { failure: { kind: 'cancelled', attempts, outcomeUnknown: false } });
+}
+
+function throwIfAborted(signal: AbortSignal | undefined): void {
+  if (signal?.aborted === true) throw cancelledError(0);
+}
+
+/** Settles with `p`, or rejects as soon as `signal` aborts (a transport that ignores the signal cannot stall a cancel). */
+function raceAbort<T>(p: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+  if (signal === undefined) return p;
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = (): void => { reject(cancelledError(1)); };
+    if (signal.aborted) {
+      onAbort();
+      return;
+    }
+    signal.addEventListener('abort', onAbort, { once: true });
+    p.then(
+      (v) => { signal.removeEventListener('abort', onAbort); resolve(v); },
+      (e: unknown) => { signal.removeEventListener('abort', onAbort); reject(e instanceof Error ? e : new Error('transport failure')); },
+    );
+  });
 }
 
 /** Builds the typed client surface on top of a raw `request` function. */
@@ -295,11 +448,11 @@ function clientFromRequest(chainId: number, request: RpcClient['request']): RpcC
   return {
     chainId,
     request,
-    async blockNumber() {
-      return parseQuantity(await request('eth_blockNumber', []));
+    async blockNumber(options) {
+      return parseQuantity(await request('eth_blockNumber', [], options));
     },
-    async getBlock(number) {
-      const r = await request('eth_getBlockByNumber', [toQuantity(number), false]);
+    async getBlock(number, options) {
+      const r = await request('eth_getBlockByNumber', [toQuantity(number), false], options);
       if (r === null) return null;
       if (typeof r !== 'object' || Array.isArray(r)) return fail('RPC_FAILURE', 'malformed block');
       const o = r as Record<string, unknown>;
@@ -313,10 +466,10 @@ function clientFromRequest(chainId: number, request: RpcClient['request']): RpcC
       const timestamp = o['timestamp'] === undefined ? undefined : parseQuantity(o['timestamp']);
       return { number: n, hash: hash as Hex, parentHash: parentHash as Hex, ...(timestamp === undefined ? {} : { timestamp }) };
     },
-    async getLogs(f) {
+    async getLogs(f, options) {
       const r = await request('eth_getLogs', [
         { address: f.address, topics: f.topics, fromBlock: toQuantity(f.fromBlock), toBlock: toQuantity(f.toBlock) },
-      ]);
+      ], options);
       if (!Array.isArray(r)) return fail('RPC_FAILURE', 'logs not an array');
       return r as RpcLog[];
     },
@@ -334,12 +487,39 @@ class JsonRpcError extends Error {
   }
 }
 
-/** @internal Normalizes every failure into a ChainAdapterError. */
-function rethrow(e: unknown): never {
-  if (e instanceof Error && e.name === 'ChainAdapterError') throw e;
-  if (e instanceof RpcHttpError) return fail('RPC_FAILURE', `http status ${String(e.status)}`);
-  if (e instanceof JsonRpcError) throw new ChainAdapterError('RPC_FAILURE', `json-rpc error ${String(e.rpcCode)}`, { reverted: e.reverted, executionReverted: e.executionReverted });
-  return fail('RPC_FAILURE', 'transport failure');
+/** @internal Normalizes every failure into a ChainAdapterError, adding the sanitized facts of {@link RpcFailureInfo}. */
+function rethrow(e: unknown, ctx: { readonly attempts: number; readonly submission: boolean }): never {
+  const info = (kind: RpcFailureInfo['kind'], extra: { readonly httpStatus?: number; readonly retryAfterMs?: number } = {}, node = false): RpcFailureInfo => ({
+    kind,
+    ...(extra.httpStatus === undefined ? {} : { httpStatus: extra.httpStatus }),
+    ...(extra.retryAfterMs === undefined ? {} : { retryAfterMs: extra.retryAfterMs }),
+    attempts: ctx.attempts,
+    // A JSON-RPC error object is the node's own answer to this call. Anything else about a submission proves nothing.
+    outcomeUnknown: ctx.submission && !node,
+  });
+  if (e instanceof Error && e.name === 'ChainAdapterError') {
+    const err = e as ChainAdapterError;
+    // Only transport and response-shape failures gain the facts; URL and chain-identity refusals stay as they were.
+    if (err.code !== 'RPC_FAILURE' && err.code !== 'RESPONSE_TOO_LARGE') throw err;
+    const kind = err.failure?.kind ?? (err.message.startsWith('RPC_FAILURE: transport') ? 'network' : 'invalid-response');
+    const detail = err.message.slice(err.code.length + 2);
+    throw new ChainAdapterError(err.code, detail, {
+      reverted: err.reverted, executionReverted: err.executionReverted,
+      failure: info(kind, { ...(err.failure?.httpStatus === undefined ? {} : { httpStatus: err.failure.httpStatus }), ...(err.failure?.retryAfterMs === undefined ? {} : { retryAfterMs: err.failure.retryAfterMs }) }),
+    });
+  }
+  if (e instanceof RpcHttpError) {
+    throw new ChainAdapterError('RPC_FAILURE', `http status ${String(e.status)}`, {
+      failure: info(e.status === 429 ? 'rate-limited' : 'http', { httpStatus: e.status, ...(e.retryAfterMs === undefined ? {} : { retryAfterMs: e.retryAfterMs }) }),
+    });
+  }
+  if (e instanceof JsonRpcError) {
+    throw new ChainAdapterError('RPC_FAILURE', `json-rpc error ${String(e.rpcCode)}`, {
+      reverted: e.reverted, executionReverted: e.executionReverted,
+      failure: info(e.rpcCode === -32005 || e.rpcCode === -32097 ? 'rate-limited' : 'rpc-error', {}, true),
+    });
+  }
+  throw new ChainAdapterError('RPC_FAILURE', 'transport failure', { failure: info('network') });
 }
 
 /**
@@ -378,7 +558,8 @@ function reportsExecutionRevert(code: number, err: Readonly<Record<string, unkno
 function isRetryable(e: unknown): boolean {
   if (e instanceof RpcHttpError) return e.retryable;
   if (e instanceof JsonRpcError) return e.rpcCode === -32005 || e.rpcCode === -32097;
-  // Transport-level ChainAdapterError RPC_FAILURE (timeout / network) is retryable; size/shape errors are not.
+  // Transport-level ChainAdapterError RPC_FAILURE (timeout / network) is retryable; size/shape errors and a caller's
+  // cancellation are not.
   if (e instanceof Error && e.name === 'ChainAdapterError') return e.message.startsWith('RPC_FAILURE: transport');
   return true; // unknown thrown value from a custom transport: treat as transport failure
 }
@@ -421,9 +602,10 @@ export async function requestWithFallbackCheck(
   b: RpcClient,
   method: string,
   params: readonly unknown[],
+  options?: RpcRequestOptions,
 ): Promise<unknown> {
   if (a.chainId !== b.chainId) return fail('CHAIN_MISMATCH', 'clients target different chains');
-  const [ra, rb] = await Promise.all([a.request(method, params), b.request(method, params)]);
+  const [ra, rb] = await Promise.all([a.request(method, params, options), b.request(method, params, options)]);
   if (stableStringify(ra) !== stableStringify(rb)) return fail('RPC_FAILURE', 'providers disagree');
   return ra;
 }
@@ -477,14 +659,14 @@ export function createReconciledClient(primary: RpcClient, secondary: RpcClient,
   const methods = new Set(opts.methods ?? DEFAULT_RECONCILED_METHODS);
   const sleep = opts.sleep ?? defaultSleep;
   const delay = opts.retryDelayMs ?? 1000;
-  const request = async (method: string, params: readonly unknown[]): Promise<unknown> => {
-    if (!methods.has(method)) return primary.request(method, params);
+  const request = async (method: string, params: readonly unknown[], options?: RpcRequestOptions): Promise<unknown> => {
+    if (!methods.has(method)) return primary.request(method, params, options);
     try {
-      return await requestWithFallbackCheck(primary, secondary, method, params);
+      return await requestWithFallbackCheck(primary, secondary, method, params, options);
     } catch (e) {
       if (!(e instanceof Error) || e.message !== 'RPC_FAILURE: providers disagree') throw e;
       await sleep(delay);
-      return requestWithFallbackCheck(primary, secondary, method, params);
+      return requestWithFallbackCheck(primary, secondary, method, params, options);
     }
   };
   return clientFromRequest(primary.chainId, request);

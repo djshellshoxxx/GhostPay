@@ -8,6 +8,8 @@ export default defineConfig({
     alias: {
       '@ghostpay/core-crypto': here('../core-crypto/src/index.ts'),
       '@ghostpay/invoice-schema': here('../invoice-schema/src/index.ts'),
+      // Test-only loopback fakes (rpc.torlike.test.ts); never imported by production code.
+      '@ghostpay/net-harness': here('../net-harness/src/index.ts'),
     },
   },
   test: {

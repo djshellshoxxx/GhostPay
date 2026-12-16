@@ -58,3 +58,15 @@ The contracts' real code wins over spec text. Each item should be confirmed or r
     per-log cost floor of a scan whatever the worker does, so the spec's "1M spam logs under 60 s" target is withdrawn (spec 05 sections 2A/5). No replay memo
     is added in the adapter: its validation is what makes a hostile log unable to halt a scan (item 7) and it must run on every log. The ERC-20 `Transfer`
     topic is not exported (`payments.ts` keeps it private); the web app's same-token estimate carries the constant itself.
+19. **RPC under slow, interrupted or rate-limited networks (Tor Browser, W4).** Additive and default-preserving: defaults (10 s deadline, 2 retries,
+    base 200 ms full jitter, 2 MiB cap) are unchanged. New: (a) `request/blockNumber/getBlock/getLogs` take `{ signal, timeoutMs }`, and a caller's abort cancels
+    the in-flight fetch, the back-off wait and a pending chain re-check; a cancel never marks the endpoint suspect, so it costs no extra `eth_chainId`.
+    (b) `Retry-After` (delta-seconds or IMF-date, hostile values ignored, capped at 24 h) is a floor for the next wait; one above `maxRetryAfterMs`
+    (default 30 s) is not waited out and the error reports it. `maxDelayMs` (default 30 s) caps the jittered wait. (c) **A transaction submission
+    (`eth_send*`, `personal_send*`) is never sent twice by the client**: after a timeout, a dropped connection or an HTTP error the node may already hold
+    it, so retries are off for these methods and the error says `failure.outcomeUnknown`; the caller must look the transaction up by hash or nonce
+    (`apps/web/src/lib/sweep.ts` already does). Before this change such a request was retried like a read. (d) `ChainAdapterError.failure` carries
+    sanitized facts (`kind`, `httpStatus`, `retryAfterMs`, `attempts`, `outcomeUnknown`) so callers can tell a timeout from a rate limit from a refused
+    connection without parsing messages. A browser cannot tell DNS failure, a refused connection, a proxy error or a CORS block apart; all are `network`.
+    Tests: `rpc.resilience.test.ts` (fakes, property tests) and `rpc.torlike.test.ts` (real fetch transport against loopback servers built on
+    `@ghostpay/net-harness`, test-only alias). Node and loopback only: not Tor evidence.
