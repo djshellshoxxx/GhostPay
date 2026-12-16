@@ -103,6 +103,7 @@ export type PortableMessageKey =
   | 'error.reconciliationVault.theReconciliationVaultIsLocked'
   | 'error.reconciliationVault.theReconciliationVaultReachedItsInvalidationCapacityAndIsRead'
   | 'error.reconciliationVault.thisBackupWouldExceedTheInvoiceRegistrationOrReceiptArchive'
+  | 'error.reconciliationVault.thisBackupWouldExceedTheReconciliationRecordLimit'
   | 'error.reconciliationVault.thisHistoricalObservationWasInvalidatedByAReorg'
   | 'error.reconciliationVault.thisPaymentNoLongerHasASingleExactInvoiceMatch'
   | 'error.reconciliationVault.thisRecordAlreadyHasADifferentInvoiceAnnotation'

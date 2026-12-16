@@ -142,6 +142,12 @@ export interface ReconciliationImportPreview {
    * local one (the local receipt is kept). Always set by the vault; callers should disclose a nonzero count.
    */
   readonly receiptSkippedCount?: number;
+  /** Observations the vault would hold after activation, from the same merge activation applies; backup observations it already holds count once. */
+  readonly mergedRecordCount: number;
+  /** The most observations one vault holds. */
+  readonly recordLimit: number;
+  /** Whether `mergedRecordCount` exceeds `recordLimit`. Activation then refuses with its own error and writes nothing. */
+  readonly overRecordLimit: boolean;
 }
 
 export interface Cutoff {
@@ -1519,6 +1525,9 @@ class ReconciliationVault {
       invoiceCount: document.invoices.length,
       receiptCount: document.receipts.length,
       receiptSkippedCount: document.receipts.length - (merged.receipts.length - current.receipts.length),
+      mergedRecordCount: merged.records.length,
+      recordLimit: MAX_RECONCILIATION_RECORDS,
+      overRecordLimit: merged.records.length > MAX_RECONCILIATION_RECORDS,
     });
     // Retain encrypted input only. Activation decrypts and validates again against the current database.
     this.previews.set(preview, { text, revision: this.revision });
@@ -1542,6 +1551,12 @@ class ReconciliationVault {
         throw new UserFacingError(
           { key: 'error.reconciliationVault.thisBackupWouldExceedTheInvoiceRegistrationOrReceiptArchive' },
         );
+      // Counted on the merge of the vault as it is now, so a preview that fitted before another tab wrote still refuses here.
+      if (merged.records.length > MAX_RECONCILIATION_RECORDS)
+        throw new UserFacingError({
+          key: 'error.reconciliationVault.thisBackupWouldExceedTheReconciliationRecordLimit',
+          values: { count: String(merged.records.length), limit: String(MAX_RECONCILIATION_RECORDS) },
+        });
       return merged;
     });
     this.previews.delete(preview);

@@ -32,6 +32,9 @@ import { UserFacingError, userMessage } from '../lib/errors';
 import type { MessageKey } from '../i18n/catalog';
 import type { Translator } from '../i18n/translator';
 
+/** The refusal of a backup whose merge would hold more observations than the vault allows, in the preview and at activation. */
+const RECORD_LIMIT_KEY = 'error.reconciliationVault.thisBackupWouldExceedTheReconciliationRecordLimit' satisfies MessageKey;
+
 function publicLedgerError(error: unknown): UserFacingError {
   return error instanceof UserFacingError ? error : new UserFacingError({ key: 'ledger.error.actionFailed' });
 }
@@ -710,26 +713,41 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
           >{t('ledger.ui.previewEncryptedBackup')}</button>
           {preview !== undefined && (
             <div className="panel">
-              {preview.readOnly && (
-                <Notice kind="warn">{t('ledger.ui.activationWillMakeThisVaultReadOnlyThisBackupOr')}</Notice>
+              {preview.overRecordLimit ? (
+                <>
+                  <Notice kind="warn">{t(RECORD_LIMIT_KEY, { count: String(preview.mergedRecordCount), limit: String(preview.recordLimit) })}</Notice>
+                  <p>{t('ledger.import.counts', { records: preview.recordCount, invoices: preview.invoiceCount, receipts: preview.receiptCount })}</p>
+                </>
+              ) : (
+                <>
+                  {preview.readOnly && (
+                    <Notice kind="warn">{t('ledger.ui.activationWillMakeThisVaultReadOnlyThisBackupOr')}</Notice>
+                  )}
+                  <p>
+                    {t('ledger.import.counts', { records: preview.recordCount, invoices: preview.invoiceCount, receipts: preview.receiptCount })}{' '}
+                    {t('ledger.import.invalidated', { count: preview.invalidatedCount })}{' '}
+                    {t('ledger.import.meaning')}</p>
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={busy}
+                    onClick={() =>
+                      run(async (current, guard) => {
+                        try {
+                          await current.activateImport(preview);
+                        } catch (cause) {
+                          // The vault grew after this preview, which no longer describes it: preview again to see the limit state.
+                          if (cause instanceof UserFacingError && cause.translation?.key === RECORD_LIMIT_KEY) setPreview(undefined);
+                          throw cause;
+                        }
+                        guard();
+                        setPreview(undefined);
+                        setBackup('');
+                      })
+                    }
+                  >{t('ledger.ui.activatePreviewedHistoricalRecords')}</button>
+                </>
               )}
-              <p>
-                {t('ledger.import.counts', { records: preview.recordCount, invoices: preview.invoiceCount, receipts: preview.receiptCount })}{' '}
-                {t('ledger.import.invalidated', { count: preview.invalidatedCount })}{' '}
-                {t('ledger.import.meaning')}</p>
-              <button
-                type="button"
-                className="btn"
-                disabled={busy}
-                onClick={() =>
-                  run(async (current, guard) => {
-                    await current.activateImport(preview);
-                    guard();
-                    setPreview(undefined);
-                    setBackup('');
-                  })
-                }
-              >{t('ledger.ui.activatePreviewedHistoricalRecords')}</button>
             </div>
           )}
         </>
