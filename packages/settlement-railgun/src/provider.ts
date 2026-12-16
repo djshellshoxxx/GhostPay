@@ -25,9 +25,9 @@ import {
 } from './port.js';
 import { assertPoseidonVectors } from './poseidon.js';
 import {
-  RAILGUN_RECOVERY_REQUIREMENTS, assertRailgunSpendSafeguards, checkInventoryCompleteness, intentClass, isVerifiedInventory, railgunWalletFingerprint, recoveryFail,
-  type InventoryIntent, type JournalCoverage, type JournalView, type LocalEngineState, type RestorePhase, type SpendSafeguardPolicy, type VerifiedBackupConfirmation,
-  type VerifiedRailgunInventory,
+  RAILGUN_RECOVERY_REQUIREMENTS, assertRailgunSpendSafeguards, checkInventoryCompleteness, intentClass, isVerifiedInventory, nextInventoryFrom, railgunWalletFingerprint,
+  recoveryFail, type InventoryIntent, type JournalCoverage, type JournalView, type LocalEngineState, type RailgunRecoveryInventory, type RestorePhase,
+  type SpendSafeguardPolicy, type VerifiedBackupConfirmation, type VerifiedRailgunInventory,
 } from './recovery/index.js';
 import { address, isObj, seconds, type Hex } from './util.js';
 import { verifyTransactChainState, verifyTransactProof } from './verify.js';
@@ -220,27 +220,34 @@ export interface RailgunJournalGuard {
 /** Options of {@link RailgunSettlementProvider.recoveryBindings} (R2, REG-4). */
 export interface RecoveryBindingsOptions {
   /**
-   * The last inventory exported for this wallet (`decodeInventory`). Its intents that are not final and that this
-   * journal does not hold are carried forward, its journal record count is never lowered and `lost` coverage stays.
+   * The last inventory stored for this wallet (`decodeInventory`). With it the bindings carry `nextInventory`, built by
+   * the recovery module's `nextInventoryFrom(previous, bindings)`: intents of `previous` that this journal lost or holds
+   * in an earlier state are kept, the record count is never lowered while lost and `lost` coverage is sticky.
    */
   readonly previous?: VerifiedRailgunInventory | null;
+  /**
+   * R2 integration: a full scan of the deployment chain the integration finished (highest block, Unix seconds), merged
+   * into `nextInventory`'s chain record. Needs `previous` (INVALID_INPUT otherwise). Omitted or null: keep the recorded one.
+   */
+  readonly lastFullScan?: { readonly block: number; readonly at: number } | null;
 }
 
 /**
  * What the recovery module needs from this provider (R1-INT; worker C's integration notes): pass `journal`,
- * `railgunProxies` and `minConfirmations` to `restoreRailgunWallet`, and build the next inventory with `intents`,
- * `journalRecordCount` and `ownActivity`.
+ * `railgunProxies` and `minConfirmations` to `restoreRailgunWallet`. R2 integration: `chainId`, `journal`,
+ * `journalRecordCount`, `intents` and `ownActivity` always describe the LIVE journal only, so the bindings are a recovery
+ * `InventoryUpdate` as they are (`nextInventoryFrom(previous, bindings)`, `acceptJournalLoss({ update: bindings })`).
+ * Never build the next inventory from them alone: store `nextInventory` (from `recoveryBindings({ previous })`).
  */
 export interface RailgunRecoveryBindings {
+  /** R2 integration: the deployment chain (`InventoryUpdate.chainId`). */
+  readonly chainId: number;
   /** Every journal record, released ones included, validated: restore `journal` (RG-REC-01). */
   readonly journal: readonly JournalView[];
-  /**
-   * The inventory's and the gate's `journalRecordCount` (RG-REC-01): `journal.length`; R2 (REG-4): with `previous`, plus
-   * the carried-forward intents and at least `previous.journalRecordCount`, so it never shrinks and covers `intents`.
-   */
+  /** Live record count, `journal.length`: the gate's and the update's `journalRecordCount` (RG-REC-01). */
   readonly journalRecordCount: number;
   /**
-   * Inventory intents of every record that is not final (before submission, may be on chain, or abandoned after
+   * Inventory intents of every live record that is not final (before submission, may be on chain, or abandoned after
    * submission and watched), with the recorded `txKeccak`, the deposit `npk`, the spend nullifiers and, once a bound
    * receipt was reconciled, its `txHash` and `includedBlock` (W6-03, RG-REC-06). Final records are left out.
    */
@@ -255,12 +262,18 @@ export interface RailgunRecoveryBindings {
    */
   readonly ownActivity: { readonly firstBlock: number; readonly lastBlock: number } | null;
   /**
-   * R2 (REG-4): the `journalCoverage` of the next inventory: `lost` when `previous` was lost, or when it lists a not-final
-   * intent this journal does not hold, or a higher record count (the journal was lost or replaced). Sticky.
+   * R2 (REG-4): `nextInventory.journalCoverage`: `lost` when `previous` was lost, lists a not-final intent this journal
+   * does not hold or holds before submission after `previous` saw it submitted, or recorded more records (the journal
+   * was lost, replaced or rolled back). Sticky. `complete` without `previous`.
    */
   readonly journalCoverage: JournalCoverage;
-  /** R2 (REG-4): digests of `previous` intents carried forward into `intents` because this journal does not hold them. */
+  /** R2 (REG-4): sorted digests of `previous` intents `nextInventory` keeps in their `previous` state (lost or rolled back here). */
   readonly carriedForward: readonly string[];
+  /**
+   * R2 integration (REG-4): `nextInventoryFrom(previous, { ...bindings, lastFullScan })`, the inventory to encode, store and
+   * decode next; null without `previous`. Built, not verified.
+   */
+  readonly nextInventory: RailgunRecoveryInventory | null;
 }
 
 export interface RailgunSettlementProvider extends SettlementProvider {
@@ -285,8 +298,9 @@ export interface RailgunSettlementProvider extends SettlementProvider {
    */
   abandon(q: AbandonRequest): Promise<ReconcileResult>;
   /**
-   * R1-INT: journal view, inventory intents, proxy and finality depth for the recovery module. R2 (REG-4): pass the last
-   * exported inventory as `previous` and build the next inventory from the result only (intents, record count, coverage).
+   * R1-INT: journal view, inventory intents, proxy and finality depth for the recovery module. R2 (REG-4, integration):
+   * pass the last stored inventory as `previous` and store the returned `nextInventory`; the live fields are a recovery
+   * `InventoryUpdate` as they are.
    */
   recoveryBindings(opts?: RecoveryBindingsOptions): Promise<RailgunRecoveryBindings>;
   /**
@@ -860,7 +874,10 @@ export async function createRailgunSettlementProvider(options: RailgunProviderOp
     const c = checkInventoryCompleteness(inventory, {
       journal: records.map(viewOf), journalRecordCount: records.length, ...(deploymentBlocks === undefined ? {} : { deploymentBlocks: deploymentBlocks as Readonly<Record<number, number>> }),
     });
-    if (c.journalBehind || c.unknownToJournal.length > 0) recoveryFail('INVENTORY_INCOMPLETE', 'the recovery inventory shows a lost or replaced journal: restore the wallet first');
+    if (c.journalBehind || c.unknownToJournal.length > 0) {
+      // R2 integration (REG-2): the same detail the spend gate gives, so the caller can offer restore + acceptJournalLoss.
+      recoveryFail('INVENTORY_INCOMPLETE', 'the recovery inventory shows a lost or replaced journal: restore the wallet first', c.journalLost ? 'journal-lost' : 'journal-behind');
+    }
   }
 
   async function spendGate(head: bigint): Promise<void> {
@@ -1389,12 +1406,12 @@ export async function createRailgunSettlementProvider(options: RailgunProviderOp
 
   async function recoveryBindings(opts: RecoveryBindingsOptions = {}): Promise<RailgunRecoveryBindings> {
     if (!isObj(opts)) return fail('INVALID_INPUT', 'recovery bindings options must be an object');
-    const { previous } = opts;
-    if (previous !== undefined && previous !== null) {
-      if (!isVerifiedInventory(previous)) fail('INVALID_INPUT', 'previous inventory must come from decodeInventory');
-      if (previous.walletFingerprint !== walletPin) rgFail('ENGINE_MISMATCH', 'previous inventory is for another wallet');
-    }
+    const { previous, lastFullScan } = opts as RecoveryBindingsOptions;
     const prev = previous ?? null;
+    if (prev !== null) {
+      if (!isVerifiedInventory(prev)) fail('INVALID_INPUT', 'previous inventory must come from decodeInventory');
+      if (prev.walletFingerprint !== walletPin) rgFail('ENGINE_MISMATCH', 'previous inventory is for another wallet');
+    } else if (lastFullScan !== undefined && lastFullScan !== null) fail('INVALID_INPUT', 'lastFullScan needs the previous inventory');
     const records = await guard.records();
     const intents: InventoryIntent[] = [];
     let first: number | null = null;
@@ -1416,17 +1433,26 @@ export async function createRailgunSettlementProvider(options: RailgunProviderOp
         txKeccak: Object.freeze([...p.txKeccak]), npk: p.op === 'deposit' ? p.npk : null,
       }));
     }
-    // R2 (REG-4): never drop what the previous inventory knew and this journal does not: a lost or replaced journal
-    // stays visible (unknownToJournal, journalBehind, coverage `lost`) to the spend gate and to restore.
-    const live = new Set(records.map((r) => r.intentDigest));
-    const carried = prev === null ? [] : prev.intents.filter((i) => !live.has(i.intentDigest) && intentClass(i) !== 'final');
-    const prevCount = prev?.journalRecordCount ?? 0;
-    const lost = prev !== null && (prev.journalCoverage === 'lost' || carried.length > 0 || records.length < prevCount);
-    return Object.freeze({
-      journal: Object.freeze(records.map(viewOf)), journalRecordCount: Math.max(records.length + carried.length, prevCount), intents: Object.freeze([...intents, ...carried]),
-      railgunProxies: Object.freeze({ [d.chainId]: d.proxy }), minConfirmations: Object.freeze({ [d.chainId]: d.minConfirmations }),
+    const live = Object.freeze({
+      chainId: d.chainId, journal: Object.freeze(records.map(viewOf)), journalRecordCount: records.length, intents: Object.freeze(intents),
       ownActivity: first === null || last === null ? null : Object.freeze({ firstBlock: first, lastBlock: last }),
-      journalCoverage: lost ? 'lost' : 'complete', carriedForward: Object.freeze(carried.map((i) => i.intentDigest)),
+    });
+    // R2 (REG-4, integration): never drop what the previous inventory knew and this journal does not. One builder for the
+    // next inventory, the recovery module's: a lost, replaced or rolled-back journal stays visible (kept intents,
+    // record count, sticky `lost`) to the spend gate, the deposit gate and restore.
+    let next: RailgunRecoveryInventory | null = null;
+    let carried: string[] = [];
+    if (prev !== null) {
+      next = nextInventoryFrom(prev, { ...live, lastFullScan: lastFullScan ?? null });
+      const byDigest = new Map(intents.map((i) => [i.intentDigest, i]));
+      carried = next.intents.filter((i) => {
+        const l = byDigest.get(i.intentDigest);
+        return l === undefined || l.state !== i.state || l.everSubmitted !== i.everSubmitted;
+      }).map((i) => i.intentDigest).sort();
+    }
+    return Object.freeze({
+      ...live, railgunProxies: Object.freeze({ [d.chainId]: d.proxy }), minConfirmations: Object.freeze({ [d.chainId]: d.minConfirmations }),
+      journalCoverage: next?.journalCoverage ?? 'complete', carriedForward: Object.freeze(carried), nextInventory: next,
     });
   }
 

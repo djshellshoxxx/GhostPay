@@ -57,8 +57,9 @@ await provider.abandon({ intentDigest, txHashes, userAcknowledged: true }); // o
 // R2 (REG-08): when reconcile says `acknowledgedAbandonable`, the user may abandon without a finished search:
 await provider.abandon({ intentDigest, userAcknowledged: true, acknowledgeIncompleteSearch: true });
 await provider.release({ intentDigest, userAcknowledged: true }); // R2 (REG-09): allow the same payment again
-// R2 (REG-4): pass the inventory exported last time; build the next one from intents, journalRecordCount and journalCoverage.
-const bindings = await provider.recoveryBindings({ previous }); // journal view and inventory intents for src/recovery
+// R2 (REG-4): pass the inventory stored last time; store bindings.nextInventory (recovery nextInventoryFrom).
+const bindings = await provider.recoveryBindings({ previous, lastFullScan }); // live journal view, intents, nextInventory
+await store(await encodeInventory(bindings.nextInventory!)); // non-null when previous is given; then decode before use
 await applyReconciliation(provider.journalGuard(), record, reconciliation); // R2 (REG-04): re-seals each step
 await provider.repairJournalPayload({ intentDigest, userAcknowledged: true }); // R2 (REG-04): repair an old record
 ```
@@ -90,8 +91,8 @@ Each instance serves one deployment. `guarantees(op, mode, chainId?)` refuses an
   `intents` (`InventoryIntent[]` of every non-final record, with the recorded `txKeccak`, deposit `npk`, spend
   nullifiers and, once reconciled, `txHash` and `includedBlock`), `railgunProxies` and `minConfirmations` for
   `restoreRailgunWallet`, and `ownActivity` (first and last included block) for the inventory chain record. The
-  integration builds and re-exports the inventory from it after every journal write, passing the previously exported
-  inventory as `previous` (R2, REG-4, below).
+  integration re-exports the inventory after every journal write: since R2 it stores `nextInventory` from
+  `recoveryBindings({ previous })` (R2 integration, below), never an inventory built from the bindings alone.
 - The sealed journal payload has optional `txHash` and `includedBlock` (written when a bound receipt is reconciled).
   Older payloads still open.
 - `abandon` accepts a spend whose bound transaction reverted at depth with its nullifiers unspent and records
@@ -137,10 +138,40 @@ Additive unless marked breaking. Tests: `src/remediation-r2.test.ts` (named by f
 - **Reorged inclusion (FV2-03).** An `included` spend whose bound receipt re-reads reverted at depth steps back to
   `submitted` (`includedBlock` dropped) and is abandonable as `reverted-replayable`.
 - **Inventory carry-forward (REG-4).** `recoveryBindings({ previous })` takes the last verified inventory (of this
-  wallet) and carries forward its not-final intents that this journal does not hold (`carriedForward`);
-  `journalRecordCount` never shrinks; `journalCoverage` is `lost` once anything was carried or the journal shrank, and
-  stays `lost`. Deposits are refused (`INVENTORY_INCOMPLETE`) while `recoveryState`'s inventory lists an intent the
-  journal does not hold, or the journal is behind it.
+  wallet) and returns `nextInventory`, which keeps its not-final intents that this journal lost or holds in an earlier
+  state (`carriedForward`), never lowers the record count while lost, and keeps `journalCoverage` `lost` once set.
+  Deposits are refused (`INVENTORY_INCOMPLETE`) while `recoveryState`'s inventory lists an intent the journal does not
+  hold, or the journal is behind it. Since the R2 integration the builder is the recovery module's
+  `nextInventoryFrom` (below).
+
+### R2 integration (adapter + recovery, int-r2)
+
+Tests: `src/integration-r2.test.ts` (named `R2-INT <finding id>`).
+
+- **One builder for the next inventory (REG-4).** `recoveryBindings()` always describes the live journal only:
+  `chainId` (new), `journal`, `journalRecordCount` (`journal.length`), `intents`, `ownActivity`. That makes the
+  bindings a recovery `InventoryUpdate` as they are, for `nextInventoryFrom(previous, bindings)` and
+  `acceptJournalLoss({ update: bindings })`. With `previous` (and optionally `lastFullScan`, the integration's last
+  full scan of the deployment chain) the bindings also carry `nextInventory = nextInventoryFrom(previous, { ...bindings,
+  lastFullScan })`, and `journalCoverage` / `carriedForward` are taken from it. So the adapter inherits the recovery
+  rules: a journal that went backwards (a record before submission, or final without a submission, that the previous
+  inventory saw submitted) is `lost` and keeps the submitted copy; a shorter journal stays `lost` when the bindings
+  are fed to the builder; `journalLossAcceptedAt` is carried. Breaking against AB2's pre-integration R2 shape:
+  `intents` and `journalRecordCount` with `previous` no longer include carried intents (they are in `nextInventory`).
+  `lastFullScan` without `previous` is `INVALID_INPUT`; a `previous` that does not list the deployment chain is
+  `INVALID_INPUT` (from `nextInventoryFrom`).
+- **Refusals name their cause (REG-2, REG-5).** Spend gate refusals pass through unchanged with the recovery
+  `detail` (`RailgunRecoveryError.detail`, `RECOVERY_DETAILS`). The deposit gate's `INVENTORY_INCOMPLETE` now
+  carries `journal-lost` (the inventory recorded the loss) or `journal-behind` (the journal lost records or intents
+  the inventory lists).
+- **Leaving a lost journal (REG-2).** The only exit is the recovery module's acknowledged one: re-export
+  (`nextInventory`, now `lost`), `restoreRailgunWallet` with `bindings.journal`, `railgunProxies` and
+  `minConfirmations`, show `planJournalLossAcceptance(report, bindings.journal)` to the user, then
+  `acceptJournalLoss({ report, update: await provider.recoveryBindings(), userAcknowledged: true, now })`; encode,
+  store and decode its inventory, restore again with it, and pass the new restore phase to `recoveryState`. Intents
+  of the lost journal are then untracked (a signed copy may still land; paying the same recipient again can pay
+  twice; see the recovery README "Accepting a lost journal").
+- **Testkit.** The live harness stores `recoveryBindings({ previous, lastFullScan }).nextInventory` on every read.
 - **Disclosures (docs items 1-4).** The descriptor names `@36bcf5ed` as the ABI transcription source (the Sepolia
   implementation commit comes from the deployment provenance). Fees are quoted only when the fee reads and their block
   fall in one block (`DeploymentCheck.feeFromBlock`; up to 3 reads, then `RPC_UNAVAILABLE`). The RPC provider is
@@ -407,4 +438,7 @@ The other tests replay the proofs snarkjs verified at capture time.
   the reverted-replayable abandon and retry rule, and `atRest`.
 - `remediation-r2.test.ts`: one regression test per R2 finding id (W6 pass 2: REG-*, FV2-*, W6-12, W6-CRYPTO-03,
   R1-VERIFIER-KAT, R1-ABANDON-SCAN, REG-4) and docs items 1-4.
+- `integration-r2.test.ts`: the R2 adapter wired to the R2 recovery API (`nextInventoryFrom` through the bindings, a
+  rolled-back journal, gate details, the journal-loss exit end to end through restore and `acceptJournalLoss`).
+- `recovery/remediation-r2.test.ts`: the recovery module's R2 tests (FV-01, REG-1/2/3/4/5, REG-INFO-3, DOCS-6).
 - `fuzz.test.ts`: seeded fast-check, 13,000 generated cases.

@@ -238,7 +238,8 @@ After every journal change worth exporting, build the next inventory with `nextI
 where `previous` is the last stored inventory (decoded) and `update` holds the provider's `recoveryBindings()` fields:
 `{ chainId, journal, journalRecordCount, intents, ownActivity?, lastFullScan? }`. Do not build a fresh inventory from
 the bindings alone: the bindings only know the live journal, so after a journal loss they forget in-flight intents
-and the loss itself.
+and the loss itself. R2 integration: the provider bindings are such an update as they are, and
+`provider.recoveryBindings({ previous, lastFullScan }).nextInventory` is exactly this function's result.
 
 - Sequence + 1; `journalLossAcceptedAt` carried.
 - The result is `lost` when the previous one was, when the live journal holds fewer records than recorded, when it

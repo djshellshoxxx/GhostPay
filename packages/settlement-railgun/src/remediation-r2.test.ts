@@ -655,6 +655,7 @@ describe('FV2-03: an included spend whose bound receipt re-reads as reverted at 
 // ------------------------------------------------------------------------------------------------ REG-4
 
 describe('REG-4: re-exporting the inventory never erases evidence of a lost or replaced journal', () => {
+  /** A hand-built successor of `current` (used to plant a `lost` inventory). */
   const nextInventory = async (current: VerifiedRailgunInventory, b: { readonly intents: VerifiedRailgunInventory['intents']; readonly journalRecordCount: number; readonly journalCoverage: 'complete' | 'lost' }) => {
     return decodeInventory(await encodeInventory(buildInventory({
       walletFingerprint: current.walletFingerprint, derivationIndex: current.derivationIndex, usesMnemonicPassword: current.usesMnemonicPassword, chains: current.chains,
@@ -678,14 +679,17 @@ describe('REG-4: re-exporting the inventory never erases evidence of a lost or r
     const D = deposit();
     expect((await authorizeReviewed(c, D, { from: DEPOSITOR })).operation).toBe('deposit');
     let bd = await c.provider.recoveryBindings({ previous: current });
-    expect(bd).toMatchObject({ journalCoverage: 'lost', carriedForward: [await intentDigest(S)], journalRecordCount: 2 });
-    expect(bd.intents.map((i) => i.intentDigest).sort()).toEqual([await intentDigest(S), await intentDigest(D)].sort());
-    current = await nextInventory(current, bd);
+    // R2 integration: the live fields describe this journal only; the carried intent and count are in nextInventory.
+    expect(bd).toMatchObject({ journalCoverage: 'lost', carriedForward: [await intentDigest(S)], journalRecordCount: 1 });
+    expect(bd.intents.map((i) => i.intentDigest)).toEqual([await intentDigest(D)]);
+    expect(bd.nextInventory?.journalRecordCount).toBe(2);
+    expect(bd.nextInventory?.intents.map((i) => i.intentDigest).sort()).toEqual([await intentDigest(S), await intentDigest(D)].sort());
+    current = await decodeInventory(await encodeInventory(bd.nextInventory as NonNullable<typeof bd.nextInventory>));
     c.chain.receipts.set(shieldHash, receiptOf(CAPTURE.shield));
     expect((await c.provider.reconcile({ intentDigest: await intentDigest(D), txHash: shieldHash })).status).toBe('confirmed');
     bd = await c.provider.recoveryBindings({ previous: current });
     expect(bd).toMatchObject({ journalCoverage: 'lost', carriedForward: [await intentDigest(S)] });
-    current = await nextInventory(current, bd);
+    current = await decodeInventory(await encodeInventory(bd.nextInventory as NonNullable<typeof bd.nextInventory>));
     expect(await err(authorizeReviewed(b, S, { from: SUBMITTER }))).toBe('RECOVERY_SAFEGUARD_UNMET/INVENTORY_INCOMPLETE');
     expect(current.journalCoverage).toBe('lost');
   });

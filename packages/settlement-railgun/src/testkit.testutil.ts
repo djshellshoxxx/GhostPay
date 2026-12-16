@@ -343,8 +343,8 @@ export interface HarnessOptions {
   /**
    * R1-INT: `live` (default) re-exports the inventory from `provider.recoveryBindings()` on every read, as the
    * integration must after each journal write; `snapshot` keeps the inventory exported when the harness was built.
-   * R2 (REG-4): `live` passes the previously exported inventory as `previous` and builds the next one from the
-   * bindings only (intents, record count, coverage), as the README requires.
+   * R2 (REG-4, integration): `live` passes the previously exported inventory as `previous` and stores the bindings'
+   * `nextInventory` (the recovery module's `nextInventoryFrom`) with the engine's scan, as the README requires.
    */
   readonly inventory?: 'live' | 'snapshot';
 }
@@ -362,13 +362,16 @@ export async function harness(h: HarnessOptions = {}): Promise<Harness> {
   const fingerprint = await railgunWalletFingerprint(wallet);
   const backupConfirmation = await confirmRailgunBackup({ walletFingerprint: fingerprint, port: { deriveRailgunAddress: () => Promise.resolve(wallet) }, now: NOW - 60 });
   const self: { provider?: RailgunSettlementProvider } = {};
-  let sequence = 1;
   let previous: VerifiedRailgunInventory | null = null;
-  const exportNow = async () => {
-    const out = await verifiedInventory(wallet, deployment.chainId, Number(chain.block),
-      self.provider === undefined ? undefined : await self.provider.recoveryBindings({ previous }), sequence++);
-    previous = out.inventory;
-    return out;
+  const exportNow = async (): Promise<{ readonly inventory: VerifiedRailgunInventory }> => {
+    let inventory: VerifiedRailgunInventory;
+    if (self.provider === undefined || previous === null) inventory = (await verifiedInventory(wallet, deployment.chainId, Number(chain.block), undefined, 1)).inventory;
+    else {
+      const b = await self.provider.recoveryBindings({ previous, lastFullScan: { block: Number(chain.block), at: NOW } });
+      inventory = await decodeInventory(await encodeInventory(b.nextInventory as NonNullable<typeof b.nextInventory>));
+    }
+    previous = inventory;
+    return { inventory };
   };
   const snapshot = (await exportNow()).inventory;
   const recoveryState = async (): Promise<RailgunRecoveryState> => ({
