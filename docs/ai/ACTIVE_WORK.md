@@ -1,3 +1,11 @@
+# BL-02 release attestation job: first-party actions only (2026-12-16)
+
+Worker: Claude Code, lane bl02 (SUPPLY-CHAIN-CI-07). Branch `nodata/determined-curie-bc4agx-bl02-release-first-party-actions`; base `origin/main` `d428dffc57472149bf64bfced016965a972e3b7a`.
+Owned paths: `.github/workflows/release.yml` (the `build` job only), new `scripts/tests/release-workflow-first-party.test.mjs`, one sentence in `docs/operators/release-and-verify.md` (manifest tool versions), this additive claim. The read-only `verify` job and every other job and workflow are not owned. Adjacent open PRs #870 (setup-node bump) and #819 (contract-analysis step) edit the same file; rebase, do not merge by hand.
+Acceptance: the release `build` job (`id-token: write`, `attestations: write`) has no `uses:` outside `actions/*` and `./` (a local composite is followed); the `foundry-rs/foundry-toolchain` step is removed from that job only; no release gate, test, coverage threshold or action pin changes; a new test checks every job with `id-token: write` or `attestations: write` (job-level, inherited or `write-all`), fails today on the Foundry step, and proves the build path (release-build.sh, workspace build scripts) needs no forge. This does not close the repo-wide first-party-only rule (E-CI-03) and the tagged release path cannot be exercised before merge.
+
+---
+
 # GP-CS-ENGINEERING-01 • dormant confidential payment review (2026-12-15)
 
 Codex coordinator on `feat/gp-cs-01-dormant-review`, base `2dc73377bb61f8286cd8b8de7eed9911cf85dfb4`. Scope per #990 revision 3. Reviewed open PRs, remote branches and released lease generation 88. Additive claim only.
