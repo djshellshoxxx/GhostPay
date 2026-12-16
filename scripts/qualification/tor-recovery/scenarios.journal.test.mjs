@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { CLASS, record } from './lib/evidence.mjs';
 import { fixtureSet } from './lib/context.mjs';
-import { FORBIDDEN_CLAIMS, MESSAGES, viewFromDom, viewFromPlaintext } from './lib/journal-view.mjs';
+import { FORBIDDEN_CLAIMS, MESSAGES, SCOPE_NOTE, viewFromDom, viewFromPlaintext } from './lib/journal-view.mjs';
 import { JOURNAL_DOMAIN, oracleOpen } from './lib/journal-oracle.mjs';
 import { runReader } from './lib/reader-driver.mjs';
 import { makeSandbox } from './lib/sandbox.mjs';
@@ -131,11 +131,29 @@ test('SC-05 missing local wallet records: the reader shows only what the file ho
   });
 });
 
-test('SC-05b gap G1: the page itself does not say that an export may be older or incomplete', { todo: 'owner #1004 decision: add one sentence to the page; README already says "A backup covers only activity captured at export time"' }, async () => {
+test('SC-05b the opened view says, in one fixed sentence, that the file shows only what it contained when it was saved', async () => {
   const box = newBox();
-  const { result } = await runReader(box, { html: fx.reader.path, actions: [open('empty export', fx.journal.paths.empty)] });
-  const shown = `${result.environment.bodyText}\n${result.results[0].status}`;
-  assert.match(shown, /(older|incomplete|not complete|may not include|only (?:the )?(?:activity|attempts) (?:captured|saved) (?:at|when))/i);
+  const { result } = await runReader(box, {
+    html: fx.reader.path,
+    actions: [{ type: 'read', label: 'before opening' }, open('empty export', fx.journal.paths.empty), open('older export', fx.journal.paths.older), open('newer export', fx.journal.paths.newer), open('wrong passphrase', fx.journal.paths.newer, `${pass}-x`)],
+  });
+  const [before, empty, older, newer, refused] = result.results;
+  for (const state of [empty, older, newer]) {
+    assert.equal(state.evidenceText.split(SCOPE_NOTE).length - 1, 1, `${state.label}: the note appears exactly once above the records`);
+    assert.equal(state.evidenceText.indexOf(SCOPE_NOTE), 0, `${state.label}: the note comes before the first heading`);
+  }
+  for (const state of [before, refused]) assert.ok(!state.evidenceText.includes('contained when it was saved'), `${state.label}: the note belongs to an opened view only`);
+  assert.ok(!result.environment.bodyText.includes('contained when it was saved'), 'the page does not show the note after a refusal');
+  // Wording rule: it limits the claim; it must not claim completeness, freshness or safety, and it carries no per-file information.
+  assert.doesNotMatch(SCOPE_NOTE, FORBIDDEN_CLAIMS);
+  assert.doesNotMatch(SCOPE_NOTE, /\b(stale|outdated|old(?:er)?|newer|current|latest|fresh|revision|version|exported at)\b/i);
+  assert.deepEqual(SCOPE_NOTE.match(/[.;]/g), [';', '.'], 'one sentence: a single semicolon and the final full stop');
+  assert.ok(SCOPE_NOTE.endsWith('.'));
+  record('SC-05b', {
+    scenario: 'the reader says an export may not show everything', classification: CLASS.chromium,
+    outcome: 'the same sentence heads the records of an empty, an older and a newer export and is absent after a refusal and before an open; it passes the no-completeness-claim check and carries no per-file information',
+    note: SCOPE_NOTE,
+  });
 });
 
 test('SC-06 outdated export: an authentic older file opens normally and nothing on the page can reveal that it is older', async () => {

@@ -6,6 +6,12 @@ export const MESSAGES = Object.freeze({
   precheck: 'Select a valid encrypted journal and enter its passphrase.',
 });
 
+/**
+ * The one sentence the reader shows above the records of an opened journal (G1). It limits the claim instead of making one,
+ * is identical for every file (so it carries no freshness information) and must pass FORBIDDEN_CLAIMS below.
+ */
+export const SCOPE_NOTE = 'This file shows what this export contained when it was saved; it cannot show payments made after it, or whether any record is absent from it.';
+
 const FIELD_LABELS = {
   id: 'Attempt ID', key: 'Intent key', chainId: 'Chain ID', account: 'Account', createdAt: 'Created (Unix milliseconds)',
   hash: 'Transaction hash', txDigest: 'Authorized call digest', nonce: 'Observed nonce', replacements: 'Linked replacement hashes',

@@ -36,7 +36,7 @@ Prepare while you are online and before you need it, on a computer you trust:
    recover on. The kit was run from a folder holding only these files with Node's permission model limiting reads to
    that folder (SC-12k).
 3. Keep a copy of the built reader HTML if you keep journal exports. Its SHA-256 at this base is
-   `0ea0c9f0e8acd5bd676ae7b0511e02ccaa9fce6ef899fa482d3649316f468f42` (the build is byte-reproducible, IND-02). Compare it
+   `e6fcccd8571a11d5c4e70cd4c1a33cc62ac5f5a82d0be35d6ad48e6242b3e978` (the build is byte-reproducible, IND-02). Compare it
    with the hash published by whoever built it for you before you trust a copy.
 
 To recover keys (all offline; disconnect the network before you type the passphrase):
@@ -104,7 +104,7 @@ listed after the table.
 | SC-02 | Browser restart | Same profile, new process; same | Verified |
 | SC-03 | New Identity (emulated) | Profile state removed, new window; same | Verified emulation; the real event UNVERIFIED |
 | SC-04 | New installation | New profile and home, reader copied to another path; same | Verified |
-| SC-05 | Missing wallet records | Empty, older and newer exports show exactly their plaintext; unresolved attempts show "unknown", never "failed"; no completeness, freshness or safety wording | Verified |
+| SC-05 | Missing wallet records | Empty, older and newer exports show exactly their plaintext; unresolved attempts show "unknown", never "failed"; no completeness, freshness or safety wording; the opened view starts with one fixed sentence saying it shows only what the export held when saved (SC-05b) | Verified |
 | SC-06 | Outdated export | An older authentic export opens with the same status line as the newest | Verified; shows the format cannot detect staleness |
 | SC-07 | Wrong passphrase, corrupt or foreign file | 12 failure classes give one generic refusal; empty or oversize file gets a precheck message; cost bounded to one scrypt (N=2^17) per attempt | Verified |
 | SC-08 | Bit flips, truncation, splices | Seeded mutations (flip, truncate, append, prefix change, insert, drop): the application journal library, which is the code the reader bundles, and an independent `node:crypto` decoder agree, refuse every changed file and accept only the identical one. Driven in Node, not through the page | Verified (randomised, seed recorded) |
@@ -151,7 +151,7 @@ scanned; writes larger than strace's 1 MiB capture would be counted and reported
 | ID | Finding | Severity | Owner | Status |
 |---|---|---|---|---|
 | D1 | The reader refused a saved journal with a trailing LF or CRLF, a leading space, or upper-case hex, using the same generic refusal as a wrong passphrase. A person who re-saves the file in an editor could be told their backup is bad. **Fixed in Round 2** by a stacked patch to the reader (`tools/payment-journal-reader/normalize.ts`): one leading byte-order mark is removed, ASCII whitespace at both ends is trimmed and the hex after the last dot is lower-cased; interior whitespace, non-hex, truncation, a changed prefix and non-ASCII whitespace are still refused and the authenticated decryption still decides integrity. SC-D1 is now a normal test; SC-D1b and SC-D1c pin what is not widened. | Medium: recovery availability, not confidentiality | #1004 (patch commit labelled `fix(reader)`, to be upstreamed by its owner) | Fixed in this branch; owner of #1004 must carry the patch |
-| G1 | The reader page never says an export may be older or incomplete, or that an empty export proves nothing. Its README does. TODO test SC-05b. | Low: overclaim risk | #1004 | Proposal below |
+| G1 | The reader page never said an export may be older or incomplete, or that an empty export proves nothing. Its README did. **Fixed in Round 2** by a stacked patch: the opened view starts with one fixed sentence, "This file shows what this export contained when it was saved; it cannot show payments made after it, or whether any record is absent from it." It limits the claim and carries no per-file information (SC-05b is now a normal test). It does not say the file is complete, current or safe. The wording differs from the first suggestion ("or confirm nothing is missing") because the harness's no-completeness-claim check rejects that phrase even when it is negated. | Low: overclaim risk | #1004 (patch commit labelled `fix(reader)`, to be upstreamed by its owner) | Fixed in this branch; owner of #1004 must carry the patch |
 | G2 | The script prints the exporter's `all-discovered` scope without saying it is the exporter's statement and not an inventory (SC-05k shows an understated file is accepted). TODO test SC-05k-G2. | Low | #931 | Proposal below |
 | G3 | The static help reachable at Safest does not name the offline recovery script. TODO test GUID-02. | Low to medium: Safest users are told "use the static help" but find no route | `apps/web/help.html` owner | Proposal below |
 | G4 | The reader had no `<noscript>` notice, so with scripting off the form rendered and silently did nothing. **Fixed in Round 2** by a stacked patch to the reader template: the notice says the page needs JavaScript, not to lower Tor Browser's security level or install an extension, to use a different browser on the same computer with the network off, and that the Node script opens key exports and seller keystores only and cannot open a journal. GUID-04 is now a normal test (GUID-04b: the notice is not shown with scripting on). | Medium for Safest users | #1004 (patch commit labelled `fix(reader)`, to be upstreamed by its owner) | Fixed in this branch; owner of #1004 must carry the patch |
@@ -204,7 +204,7 @@ W3 did not start Tor Browser. The lead can run the following with the native har
    It writes `/tmp/w3-native/kit/` with `reader.html`, `journal-empty.txt`, `journal-older.txt`, `journal-newer.txt` and
    `manifest.json` (exact paths, byte sizes, SHA-256 of each, the synthetic passphrase, the control selectors and the
    status, heading and record counts a correct run must show). The reader's SHA-256 must equal
-   `0ea0c9f0e8acd5bd676ae7b0511e02ccaa9fce6ef899fa482d3649316f468f42` at this base; if it differs, the base changed and
+   `e6fcccd8571a11d5c4e70cd4c1a33cc62ac5f5a82d0be35d6ad48e6242b3e978` at this base; if it differs, the base changed and
    this document is stale.
 2. Launch methods to compare, per security level (Standard, Safer, Safest):
    - `file`: the manifest's `launchMethods[0].url`, a `file://` URL of the kit's `reader.html`. No server.
