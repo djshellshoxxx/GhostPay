@@ -1,35 +1,98 @@
 #!/usr/bin/env node
-// READ-ONLY Sepolia verification for GP-RAILGUN-01. Uses only eth_call / eth_getCode / eth_getStorageAt /
-// eth_getLogs / eth_blockNumber / eth_getBlockByNumber via `cast`. It never signs or sends a transaction.
-// Usage: node verify.mjs [--artifacts-dir DIR] [--shapes-file artifacts.json] [--skip-download]
+// READ-ONLY Sepolia verification for GP-RAILGUN-01. It never signs or sends a transaction.
+//
+// Egress (complete list; nothing else is contacted):
+//   1. Sepolia JSON-RPC https://ethereum-sepolia-rpc.publicnode.com (env SEPOLIA_RPC) through `cast`: eth_chainId,
+//      eth_blockNumber, eth_getBlockByNumber, eth_getCode, eth_getStorageAt, eth_call, eth_getLogs. Read-only.
+//   2. IPFS gateway https://ipfs-lb.com through `curl`: the circuit vkeys of every shape and the two POI vkeys, and the
+//      brotli zkey/wasm artifacts of 3 sample shapes (cached files are reused with --skip-download).
+//   3. Opt-in only, OFF by default: --poi-probe sends one JSON-RPC `ppoi_health` POST (no user data) through `curl` to
+//      the public POI aggregator https://ppoi-agg.horsewithsixlegs.xyz. That host is not on the R1 egress allowlist:
+//      do not pass --poi-probe where it is not allowed.
+//
+// Usage: NODE_USE_ENV_PROXY=1 node sepolia/verify.mjs [--out FILE] [--artifacts-dir DIR] [--shapes-file FILE]
+//        [--skip-download] [--poi-probe]
+// Inputs resolve from the harness (W6S-05), never from a session directory:
+//   CAST (default `cast` on PATH), SEPOLIA_ARTIFACTS_DIR (default .cache/sepolia-artifacts), RG_BUILD_OUT (event ABI;
+//   default .cache/rg-build/out, written by `npm run e2e`), node_modules/@railgun-community/{shared-models,wallet}
+//   (artifact shapes, artifact hashes, network config), evidence/provenance-sepolia.json (implementation provenance,
+//   written by src/provenance.mjs; W6S-01).
+// W6S-02: artifactHashChecksPassed is null when no artifact hash check ran (never a vacuous true).
+// Importing this module runs nothing; only `node sepolia/verify.mjs` runs the verification.
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { brotliDecompressSync } from 'node:zlib';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const pexec = promisify(execFile);
 const HERE = dirname(fileURLToPath(import.meta.url));
-const argv = process.argv.slice(2);
-const opt = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
+const ROOT = resolve(HERE, '..');
+const RG_MODULES = join(ROOT, 'node_modules', '@railgun-community');
+export const POI_PROBE_DEFAULT = false;
 const RPC = process.env.SEPOLIA_RPC ?? 'https://ethereum-sepolia-rpc.publicnode.com';
-const CAST = process.env.CAST ?? '/home/user/tools/cast';
-const SCRATCH = '/tmp/claude-0/s/075276588083/scratchpad';
-const ART_DIR = opt('--artifacts-dir', join(SCRATCH, 'rg-artifacts'));
-const NPM_DIR = opt('--npm-dir', join(SCRATCH, 'npm/x'));
-const PATHS = JSON.parse(readFileSync('/home/user/ghostpay/.integration-fixtures/paths.json', 'utf8'));
-const SKIP_DL = argv.includes('--skip-download');
 const IPFS = 'https://ipfs-lb.com/ipfs/';
+const POI_DOC_URL = 'https://ppoi-agg.horsewithsixlegs.xyz';
 const IPFS_ROOT = 'QmUsmnK4PFc7zDp2cmC4wBZxYLjNyRgWfs5GNcJJ2uLcpU'; // wallet 11.3.5 artifact-util.js MASTER_IPFS_HASH_ARTIFACTS
 const IPFS_ROOT_POI = 'QmZ2MyM6TKxffkv6stuo2hFwmUfs3q4xgMYN164Sje8new'; // IPFS_HASH_ARTIFACTS_POI
 const PROXY = '0xeCFCf3b4eC647c4Ca6D49108b311b7a7C9543fea';
 const RELAY = '0x7e3d929EbD5bDC84d02Bd3205c777578f33A214D';
 const USDC = '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238';
 const WETH = '0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14';
-const ZERO = '0x0000000000000000000000000000000000000000';
+const ACCEPTED_PROVENANCE = ['EXACT', 'MATCH MODULO LINKS+METADATA'];
 
+/** Default input locations (W6S-05): harness-relative, env overrides only. */
+export function defaultPaths(env = process.env) {
+  return {
+    sharedModelsArtifacts: join(RG_MODULES, 'shared-models', 'dist', 'json', 'artifacts.json'),
+    sharedModelsNetworkConfig: join(RG_MODULES, 'shared-models', 'dist', 'models', 'network-config.js'),
+    walletArtifactHashes: join(RG_MODULES, 'wallet', 'dist', 'services', 'artifacts', 'json', 'artifact-v2-hashes.json'),
+    artifactsDir: env.SEPOLIA_ARTIFACTS_DIR ?? join(ROOT, '.cache', 'sepolia-artifacts'),
+    cast: env.CAST ?? 'cast',
+    eventAbi: join(env.RG_BUILD_OUT ?? join(ROOT, '.cache', 'rg-build', 'out'), 'RailgunSmartWallet.sol', 'RailgunSmartWallet.json'),
+    provenance: join(ROOT, 'evidence', 'provenance-sepolia.json'),
+    out: join(HERE, 'evidence', 'sepolia-verification.json'),
+  };
+}
+
+/**
+ * W6S-02: summary of the artifact hash checks that RAN. Each zkey/wasm entry is one check; a download or decode error
+ * is a failed check. With no check run, `artifactHashChecksPassed` is null, never a vacuous true.
+ */
+export function artifactHashSummary(shapes) {
+  const checks = (shapes ?? []).flatMap((r) => (r && typeof r.artifactHashCheck === 'object' && r.artifactHashCheck !== null ? Object.values(r.artifactHashCheck) : []));
+  if (checks.length === 0) return { artifactHashChecksRun: 0, artifactHashChecksPassed: null };
+  return { artifactHashChecksRun: checks.length, artifactHashChecksPassed: checks.every((x) => x !== null && typeof x === 'object' && x.match === true) };
+}
+
+/**
+ * W6S-01: the implementation verdict comes from src/provenance.mjs (evidence/provenance-sepolia.json), and holds only
+ * while the live implementation is the one that file describes: same address, same runtime sha256, same CBOR solc.
+ * Any difference, or a provenance verdict that is not a match, is PROVENANCE_MISMATCH (fail closed).
+ */
+export function implementationProvenance(live, prov) {
+  const source = 'evidence/provenance-sepolia.json';
+  if (prov === null || typeof prov !== 'object') {
+    return { verdict: 'PROVENANCE_MISSING', matchingCommit: null, compiler: null, source, sameRuntime: false, provenancePinnedBlock: null };
+  }
+  const lower = (x) => (typeof x === 'string' ? x.toLowerCase() : null);
+  const sameAddress = lower(live?.address) !== null && lower(live?.address) === lower(prov.implementation);
+  const sameRuntime = sameAddress && typeof live?.runtimeSha256 === 'string' && lower(live.runtimeSha256) === lower(prov.chainRuntime?.sha256);
+  const solc = prov.compiler?.solc ?? null;
+  const sameSolc = typeof live?.solcFromCbor === 'string' && live.solcFromCbor === prov.chainRuntime?.solcFromCbor && live.solcFromCbor === solc;
+  const matched = ACCEPTED_PROVENANCE.includes(prov.verdict) && typeof prov.matchingCommit === 'string' && /^[0-9a-f]{40}$/.test(prov.matchingCommit);
+  const ok = sameRuntime && sameSolc && matched;
+  return {
+    verdict: ok ? prov.verdict : 'PROVENANCE_MISMATCH', matchingCommit: ok ? prov.matchingCommit : null,
+    compiler: solc === null ? null : `solc ${solc}, optimizer ${prov.compiler?.optimizerRuns} runs`, source, sameRuntime,
+    provenancePinnedBlock: prov.pinnedBlock ?? null,
+  };
+}
+
+let CAST = 'cast';
 const cast = async (args) => (await pexec(CAST, args, { maxBuffer: 64 << 20 })).stdout.trim();
 const sha256 = (buf) => createHash('sha256').update(buf).digest('hex');
 const keccakHex = (hex) => cast(['keccak', hex]);
@@ -54,64 +117,21 @@ function solcFromMetadata(hex) {
   const i = hex.lastIndexOf('736f6c6343');
   return i < 0 ? null : `${parseInt(hex.slice(i + 10, i + 12), 16)}.${parseInt(hex.slice(i + 12, i + 14), 16)}.${parseInt(hex.slice(i + 14, i + 16), 16)}`;
 }
-// Heuristic only: counts local external selectors that appear as PUSH4 immediates in the deployed code.
-function selectorOverlap(onchain, ids) {
-  const entries = Object.entries(ids ?? {});
-  const present = entries.filter(([, sel]) => onchain.includes('63' + sel));
-  return { localSelectors: entries.length, presentOnchain: present.length, missingOnchain: entries.filter(([, sel]) => !onchain.includes('63' + sel)).map(([n]) => n) };
-}
-
-function stripMetadata(hex) {
-  const b = hex.startsWith('0x') ? hex.slice(2) : hex;
-  const n = parseInt(b.slice(-4), 16);
-  if (!(n > 0 && n * 2 + 4 < b.length)) return { body: b, meta: '' };
-  return { body: b.slice(0, b.length - 4 - n * 2), meta: b.slice(b.length - 4 - n * 2) };
-}
-
-// Compare deployed runtime bytecode with local foundry build (link placeholders masked).
-function compareBytecode(onchainHex, artifact) {
-  const local = artifact.deployedBytecode;
-  let localHex = local.object.replace(/^0x/, '');
-  const onchain = onchainHex.replace(/^0x/, '');
-  const maskedLocal = localHex.split('');
-  const linkRanges = [];
-  for (const file of Object.values(local.linkReferences ?? {})) for (const [lib, refs] of Object.entries(file)) for (const r of refs) {
-    linkRanges.push({ lib, start: r.start, length: r.length });
-    for (let k = r.start * 2; k < (r.start + r.length) * 2; k++) maskedLocal[k] = '0';
-  }
-  const mLocal = maskedLocal.join('');
-  const mChain = onchain.split('');
-  for (const r of linkRanges) {
-    for (let k = r.start * 2; k < (r.start + r.length) * 2; k++) mChain[k] = '0';
-  }
-  const chainMasked = mChain.join('');
-  const a = stripMetadata(mLocal), b = stripMetadata(chainMasked);
-  let diffBytes = 0;
-  const lenCommon = Math.min(mLocal.length, chainMasked.length);
-  for (let k = 0; k < lenCommon; k += 2) if (mLocal.slice(k, k + 2) !== chainMasked.slice(k, k + 2)) diffBytes++;
-  return {
-    localLengthBytes: localHex.length / 2, onchainLengthBytes: onchain.length / 2,
-    exactFull: localHex.toLowerCase() === onchain.toLowerCase(),
-    exactAfterLinkMask: mLocal.toLowerCase() === chainMasked.toLowerCase(),
-    exactAfterLinkMaskAndMetadataStrip: a.body.toLowerCase() === b.body.toLowerCase(),
-    bodyLengthBytes: { local: a.body.length / 2, onchain: b.body.length / 2 },
-    differingBytesInCommonPrefix: diffBytes,
-    linkReferences: linkRanges,
-    solcOnchain: solcFromMetadata(onchain), solcLocal: solcFromMetadata(localHex) ?? artifact.metadata?.compiler?.version ?? null,
-    selectorHeuristic: selectorOverlap(onchain, artifact.methodIdentifiers),
-    immutableReferencesLocal: local.immutableReferences ?? {},
-    compilerLocal: artifact.metadata?.compiler?.version, optimizerLocal: artifact.metadata?.settings?.optimizer,
-    localMetadataTail: a.meta.slice(-80), onchainMetadataTail: b.meta.slice(-80),
-  };
-}
-
 async function contractReport(addr, label) {
   const code = await getCode(addr);
   const r = { label, address: addr, codePresent: code !== '0x', codeBytes: (code.length - 2) / 2, runtimeKeccak256: code === '0x' ? null : await keccakHex(code), _code: code };
   return r;
 }
 
-async function main() {
+async function main(argv = process.argv.slice(2)) {
+  const opt = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
+  const paths = defaultPaths();
+  CAST = paths.cast;
+  const ART_DIR = resolve(opt('--artifacts-dir', paths.artifactsDir));
+  const SKIP_DL = argv.includes('--skip-download');
+  const POI_PROBE = argv.includes('--poi-probe') || POI_PROBE_DEFAULT;
+  const OUT = resolve(opt('--out', paths.out));
+  const pkgVersion = (name) => JSON.parse(readFileSync(join(RG_MODULES, name, 'package.json'), 'utf8')).version;
   const t0 = new Date().toISOString();
   BLOCK = Number(await cast(['block-number', '--rpc-url', RPC]));
   const blk = await rpc('eth_getBlockByNumber', '0x' + BLOCK.toString(16), 'false');
@@ -119,11 +139,13 @@ async function main() {
   const out = {
     schema: 'gp-railgun-01/sepolia-verification/v1', readOnly: true,
     note: 'Only eth_call/eth_getCode/eth_getStorageAt/eth_getLogs/eth_blockNumber/eth_getBlockByNumber/eth_chainId. No transactions.',
+    egress: { rpc: RPC, ipfsGateway: IPFS, poiProbe: POI_PROBE ? POI_DOC_URL : 'not run (opt-in --poi-probe)' },
     rpc: RPC, chainId, pinnedBlock: BLOCK, blockTimestamp: Number(blk.timestamp), blockTimestampIso: new Date(Number(blk.timestamp) * 1000).toISOString(),
     runStartedAt: t0, foundry: await cast(['--version']).then((s) => s.split('\n')[0]),
     sources: {
       contractsFixtureRevision: '36bcf5ed7cf94bfafb6e1a303e1832c769c16780 (https://github.com/Railgun-Privacy/contract)',
-      wallet: '@railgun-community/wallet@11.3.5', sharedModels: '@railgun-community/shared-models@8.2.3',
+      wallet: `@railgun-community/wallet@${pkgVersion('wallet')}`, sharedModels: `@railgun-community/shared-models@${pkgVersion('shared-models')}`,
+      inputs: { sharedModelsArtifacts: rel(paths.sharedModelsArtifacts), walletArtifactHashes: rel(paths.walletArtifactHashes), eventAbi: rel(paths.eventAbi), provenance: rel(paths.provenance) },
     },
   };
 
@@ -144,9 +166,14 @@ async function main() {
   proxy.viaProxy = v;
   proxy.ownerSlotNote = 'owner() is OZ OwnableUpgradeable owner (governance), distinct from the EIP-1967 admin slot used by PausableUpgradableProxy.upgrade/pause.';
   const implRep = await contractReport(impl, 'RAILGUN implementation (expected RailgunSmartWallet)');
-  const art = JSON.parse(readFileSync(join(PATHS.RG_CONTRACTS_OUT, 'RailgunSmartWallet.sol/RailgunSmartWallet.json'), 'utf8'));
-  implRep.compareToLocalBuild36bcf5ed = compareBytecode(implRep._code, art);
-  implRep.verdict = implRep.compareToLocalBuild36bcf5ed.exactFull ? 'EXACT' : implRep.compareToLocalBuild36bcf5ed.exactAfterLinkMaskAndMetadataStrip ? 'EXACT_MODULO_LINKS_AND_METADATA' : 'NO_MATCH_OR_PARTIAL';
+  // W6S-01: provenance from src/provenance.mjs (upstream commit builds with solc 0.8.17 / 200 runs), not a comparison
+  // with the harness fixture build. The verdict holds only for the same implementation address and runtime bytes.
+  const codeHex = implRep._code.replace(/^0x/, '');
+  implRep.runtimeSha256 = sha256(Buffer.from(codeHex, 'hex'));
+  implRep.solcFromCbor = solcFromMetadata(codeHex);
+  const prov = existsSync(paths.provenance) ? JSON.parse(readFileSync(paths.provenance, 'utf8')) : null;
+  implRep.provenance = implementationProvenance({ address: impl, runtimeSha256: implRep.runtimeSha256, solcFromCbor: implRep.solcFromCbor }, prov);
+  implRep.verdict = implRep.provenance.verdict;
   const relay = await contractReport(RELAY, 'RelayAdapt (Sepolia, wallet 11.3.5 relayAdaptContract)');
   relay.note = 'RelayAdapt is not built in the local 36bcf5ed fixture (only contracts/logic is built); no bytecode comparison possible [UNVERIFIED parity].';
   const relayCalls = {};
@@ -157,14 +184,14 @@ async function main() {
   out.deployment.eventsSignatures = null;
 
   // ---- (2) verifier parity
-  const shapesPath = opt('--shapes-file', join(NPM_DIR, 'railgun-community-shared-models-8.2.3/package/dist/json/artifacts.json'));
-  const hashesPath = join(NPM_DIR, 'railgun-community-wallet-11.3.5/package/dist/services/artifacts/json/artifact-v2-hashes.json');
+  const shapesPath = resolve(opt('--shapes-file', paths.sharedModelsArtifacts));
+  const hashesPath = paths.walletArtifactHashes;
   const shapes = JSON.parse(readFileSync(shapesPath, 'utf8')).map((a) => [a.nullifiers, a.commitments]);
   const hashes = JSON.parse(readFileSync(hashesPath, 'utf8'));
   mkdirSync(join(ART_DIR, 'circuits'), { recursive: true });
   const vkSig = 'getVerificationKey(uint256,uint256)((string,(uint256,uint256),(uint256[2],uint256[2]),(uint256[2],uint256[2]),(uint256[2],uint256[2]),(uint256,uint256)[]))';
   const curl = async (url, file) => { await pexec('curl', ['-sS', '-f', '-m', '300', '-o', file, url]); };
-  const verifier = { shapeSource: 'shared-models@8.2.3 dist/json/artifacts.json', artifactRoot: IPFS_ROOT, poiArtifactRoot: IPFS_ROOT_POI, shapes: {}, summary: {} };
+  const verifier = { shapeSource: `shared-models@${pkgVersion('shared-models')} dist/json/artifacts.json`, artifactRoot: IPFS_ROOT, poiArtifactRoot: IPFS_ROOT_POI, shapes: {}, summary: {} };
   const sample = new Set(['1x2', '2x2', '1x3']);
   for (const [n, c] of shapes) {
     const key = `${n}x${c}`, dir = `${String(n).padStart(2, '0')}x${String(c).padStart(2, '0')}`;
@@ -208,7 +235,8 @@ async function main() {
   verifier.summary = { shapesChecked: all.length, matched: all.filter((r) => r.match).length, mismatched: all.filter((r) => !r.match).map((r) => r.circuitDir),
     curvesInVkeys: [...new Set(all.map((r) => r.vkeyCurve))], protocols: [...new Set(all.map((r) => r.vkeyProtocol))],
     walletHashesCoverShapes: shapes.every(([n, c]) => hashes[`${String(n).padStart(2, '0')}x${String(c).padStart(2, '0')}`]),
-    artifactHashChecksPassed: all.filter((r) => r.artifactHashCheck).every((r) => Object.values(r.artifactHashCheck).every((x) => x.match)) };
+    ...artifactHashSummary(all),
+    artifactHashChecksNote: SKIP_DL ? 'artifact hash checks not run (--skip-download): passed is null, not true' : `sample shapes ${[...sample].join(', ')}` };
   // POI circuits (vkey only)
   verifier.poi = {};
   for (const [name, dir] of [['POI_3x3', '03x03'], ['POI_13x13', '13x13']]) {
@@ -238,7 +266,7 @@ async function main() {
   out.tokens = { candidates: tokens, docsStablecoinForSepolia: 'None found: docs.railgun.org (via Context7 /websites/railgun queries) lists no Sepolia stablecoin; shared-models only names WETH9 for Sepolia. [UNVERIFIED beyond that search]' };
 
   // ---- (4) liveness
-  const abi = art.abi.filter((x) => x.type === 'event');
+  const abi = JSON.parse(readFileSync(paths.eventAbi, 'utf8')).abi.filter((x) => x.type === 'event');
   const evSig = {};
   for (const e of abi) if (['Shield', 'Transact', 'Unshield', 'Nullified'].includes(e.name)) evSig[e.name] = { signature: `${e.name}(${e.inputs.map(canonicalType).join(',')})` };
   for (const k of Object.keys(evSig)) evSig[k].topic0 = await sig(evSig[k].signature);
@@ -260,20 +288,22 @@ async function main() {
       for (const l of r.value) lastSeen[k] = Math.max(lastSeen[k] ?? 0, Number(l.blockNumber));
     }
   }
-  out.liveness = { fromBlock: from, toBlock: BLOCK, spanBlocks: SPAN, chunkBlocks: CHUNK, eventSignaturesFromLocalAbi36bcf5ed: evSig, counts, lastSeenBlock: lastSeen, errors,
-    complete: errors.length === 0, lastEventBlockOnContract: v.lastEventBlock, note: 'Event signatures are from the 36bcf5ed ABI; if the deployed implementation differs, counts could under-report.' };
+  out.liveness = { fromBlock: from, toBlock: BLOCK, spanBlocks: SPAN, chunkBlocks: CHUNK, eventSignaturesFromHarnessBuild36bcf5ed: evSig, counts, lastSeenBlock: lastSeen, errors,
+    complete: errors.length === 0, lastEventBlockOnContract: v.lastEventBlock,
+    note: `Event signatures are from the harness build of 36bcf5ed (${rel(paths.eventAbi)}); the deployed implementation matches ${implRep.provenance.matchingCommit ?? 'no verified commit'} per provenance. A signature the deployment does not emit would count 0 here.` };
 
-  // ---- (5) POI config (static, from shared-models) + one documented-endpoint health probe (no user data)
-  const nc = (await import('node:module')).createRequire(import.meta.url)(join(NPM_DIR, 'railgun-community-shared-models-8.2.3/package/dist/models/network-config.js')).NETWORK_CONFIG;
+  // ---- (5) POI config (static, from the installed shared-models) + an OPT-IN documented-endpoint health probe
+  const nc = createRequire(import.meta.url)(paths.sharedModelsNetworkConfig).NETWORK_CONFIG;
   const sep = nc.Ethereum_Sepolia;
-  const POI_DOC_URL = 'https://ppoi-agg.horsewithsixlegs.xyz';
-  let probe;
-  try {
-    const body = await pexec('curl', ['-sS', '-m', '30', '-w', '\nHTTP %{http_code}', '-H', 'content-type: application/json', '-d', JSON.stringify({ jsonrpc: '2.0', method: 'ppoi_health', params: {}, id: 1 }), POI_DOC_URL]);
-    probe = { reachable: true, response: body.stdout.slice(0, 500) };
-  } catch (e) { probe = { reachable: false, error: String(e.stderr || e.message).trim().split('\n')[0].slice(0, 300) }; }
+  let probe = { run: false, reason: 'opt-in only (--poi-probe); the POI aggregator is not contacted by default' };
+  if (POI_PROBE) {
+    try {
+      const body = await pexec('curl', ['-sS', '-m', '30', '-w', '\nHTTP %{http_code}', '-H', 'content-type: application/json', '-d', JSON.stringify({ jsonrpc: '2.0', method: 'ppoi_health', params: {}, id: 1 }), POI_DOC_URL]);
+      probe = { run: true, reachable: true, response: body.stdout.slice(0, 500) };
+    } catch (e) { probe = { run: true, reachable: false, error: String(e.stderr || e.message).trim().split('\n')[0].slice(0, 300) }; }
+  }
   out.poi = {
-    source: 'shared-models@8.2.3 dist/models/network-config.js NETWORK_CONFIG.Ethereum_Sepolia',
+    source: `shared-models@${pkgVersion('shared-models')} dist/models/network-config.js NETWORK_CONFIG.Ethereum_Sepolia`,
     sepoliaPoiLaunchBlock: sep.poi?.launchBlock, sepoliaPoiLaunchTimestamp: sep.poi?.launchTimestamp, sepoliaSupportsV3: sep.supportsV3,
     deploymentBlock: sep.deploymentBlock, supportsV3ByNetwork: Object.fromEntries(Object.entries(nc).map(([k, v]) => [k, v.supportsV3])),
     poiNodeUrlDefaultsInSdk: 'NONE. wallet 11.3.5 startRailgunEngine(poiNodeURLs?: string[]) default undefined; shared-models 8.2.3 and engine 9.9.1 contain no POI node URL. Apps supply them.',
@@ -281,9 +311,13 @@ async function main() {
   };
 
   out.runFinishedAt = new Date().toISOString();
-  const p = join(HERE, 'evidence', 'sepolia-verification.json');
-  mkdirSync(dirname(p), { recursive: true });
-  writeFileSync(p, JSON.stringify(out, null, 2) + '\n');
-  console.log(`wrote ${p} block=${BLOCK} shapes=${verifier.summary.matched}/${verifier.summary.shapesChecked} impl=${implRep.verdict}`);
+  mkdirSync(dirname(OUT), { recursive: true });
+  writeFileSync(OUT, JSON.stringify(out, null, 2) + '\n');
+  console.log(`wrote ${OUT} block=${BLOCK} shapes=${verifier.summary.matched}/${verifier.summary.shapesChecked} artifactHashChecks=${verifier.summary.artifactHashChecksRun}/${verifier.summary.artifactHashChecksPassed} impl=${implRep.verdict}`);
 }
-main().catch((e) => { console.error(e); process.exit(1); });
+
+const rel = (p) => (p.startsWith(`${ROOT}/`) ? p.slice(ROOT.length + 1) : p);
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((e) => { console.error(e); process.exit(1); });
+}

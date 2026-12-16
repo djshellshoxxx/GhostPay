@@ -1,6 +1,7 @@
 // Adapter-through-real-SDK E2E (anvil 31337, upstream contracts, real Groth16 proofs). Gated: REQUIRE_ANVIL=1.
 // Without REQUIRE_ANVIL=1 this test is SKIPPED. A skip is not a pass: it proves nothing about the adapter or the SDK.
-// Each runner check becomes one test; each reproduced defect is a `todo` test that fails until the defect is fixed.
+// Each runner check becomes one test; each reproduced defect is a `todo` test that fails until the defect is fixed;
+// each accepted residual is a `todo` test (documented limitation, not a pass).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { dirname, join, resolve } from 'node:path';
@@ -28,5 +29,9 @@ if (!REQUIRED) {
   }
   for (const d of run.ev?.defects ?? []) {
     test(`port-e2e DEFECT ${d.id}`, { todo: `${d.severity}: expected ${d.expected}; actual ${d.actual}` }, () => assert.equal(d.reproduced, false, JSON.stringify(d.detail)));
+  }
+  // Accepted residuals (documented limitations this local run cannot exercise): reported as todo, never as a pass.
+  for (const r of run.ev?.residuals ?? []) {
+    test(`port-e2e RESIDUAL ${r.id}`, { todo: `${r.severity} accepted residual: ${r.why}` }, () => assert.fail(r.why));
   }
 }

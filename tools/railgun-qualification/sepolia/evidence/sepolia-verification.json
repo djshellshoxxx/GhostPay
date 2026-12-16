@@ -2,17 +2,28 @@
   "schema": "gp-railgun-01/sepolia-verification/v1",
   "readOnly": true,
   "note": "Only eth_call/eth_getCode/eth_getStorageAt/eth_getLogs/eth_blockNumber/eth_getBlockByNumber/eth_chainId. No transactions.",
+  "egress": {
+    "rpc": "https://ethereum-sepolia-rpc.publicnode.com",
+    "ipfsGateway": "https://ipfs-lb.com/ipfs/",
+    "poiProbe": "not run (opt-in --poi-probe)"
+  },
   "rpc": "https://ethereum-sepolia-rpc.publicnode.com",
   "chainId": 11155111,
-  "pinnedBlock": 12347890,
-  "blockTimestamp": 1797402900,
-  "blockTimestampIso": "2026-12-16T06:35:00.000Z",
-  "runStartedAt": "2026-12-16T06:35:09.609Z",
+  "pinnedBlock": 12349130,
+  "blockTimestamp": 1797419208,
+  "blockTimestampIso": "2026-12-16T11:06:48.000Z",
+  "runStartedAt": "2026-12-16T11:06:49.500Z",
   "foundry": "cast Version: 1.8.5",
   "sources": {
     "contractsFixtureRevision": "36bcf5ed7cf94bfafb6e1a303e1832c769c16780 (https://github.com/Railgun-Privacy/contract)",
     "wallet": "@railgun-community/wallet@11.3.5",
-    "sharedModels": "@railgun-community/shared-models@8.2.3"
+    "sharedModels": "@railgun-community/shared-models@8.2.3",
+    "inputs": {
+      "sharedModelsArtifacts": "node_modules/@railgun-community/shared-models/dist/json/artifacts.json",
+      "walletArtifactHashes": "node_modules/@railgun-community/wallet/dist/services/artifacts/json/artifact-v2-hashes.json",
+      "eventAbi": ".cache/rg-build/out/RailgunSmartWallet.sol/RailgunSmartWallet.json",
+      "provenance": "evidence/provenance-sepolia.json"
+    }
   },
   "deployment": {
     "proxy": {
@@ -68,46 +79,17 @@
       "codePresent": true,
       "codeBytes": 22812,
       "runtimeKeccak256": "0xd9ed4f83c7592b5a366858ae7a4f6c764543373bf7465ab457b80edc3d74b016",
-      "compareToLocalBuild36bcf5ed": {
-        "localLengthBytes": 26168,
-        "onchainLengthBytes": 22812,
-        "exactFull": false,
-        "exactAfterLinkMask": false,
-        "exactAfterLinkMaskAndMetadataStrip": false,
-        "bodyLengthBytes": {
-          "local": 26168,
-          "onchain": 22759
-        },
-        "differingBytesInCommonPrefix": 22077,
-        "linkReferences": [
-          {
-            "lib": "PoseidonT3",
-            "start": 4710,
-            "length": 20
-          },
-          {
-            "lib": "PoseidonT4",
-            "start": 5526,
-            "length": 20
-          }
-        ],
-        "solcOnchain": "0.8.17",
-        "solcLocal": "0.8.28+commit.7893614a",
-        "selectorHeuristic": {
-          "localSelectors": 41,
-          "presentOnchain": 41,
-          "missingOnchain": []
-        },
-        "immutableReferencesLocal": {},
-        "compilerLocal": "0.8.28+commit.7893614a",
-        "optimizerLocal": {
-          "enabled": true,
-          "runs": 10000
-        },
-        "localMetadataTail": "",
-        "onchainMetadataTail": "a0a59c73c130a227dc7847379064110a474db4f12a17bcfc2d89d70b4a64736f6c63430008110033"
+      "runtimeSha256": "caaeab321d8c7e3016fe03bfd108fef29b23cb248c2304931523892fbeb2b37f",
+      "solcFromCbor": "0.8.17",
+      "provenance": {
+        "verdict": "MATCH MODULO LINKS+METADATA",
+        "matchingCommit": "4beb117f2dc1fd603364cddd5b642175cac9dffd",
+        "compiler": "solc 0.8.17, optimizer 200 runs",
+        "source": "evidence/provenance-sepolia.json",
+        "sameRuntime": true,
+        "provenancePinnedBlock": 12348244
       },
-      "verdict": "NO_MATCH_OR_PARTIAL"
+      "verdict": "MATCH MODULO LINKS+METADATA"
     },
     "relayAdapt": {
       "label": "RelayAdapt (Sepolia, wallet 11.3.5 relayAdaptContract)",
@@ -297,7 +279,25 @@
         "matchSnarkjsOrder": false,
         "matchSwappedG2Order": true,
         "match": true,
-        "g2CoordinateOrder": "onchain Fp2 = [c1,c0] vs snarkjs [c0,c1] (swapped)"
+        "g2CoordinateOrder": "onchain Fp2 = [c1,c0] vs snarkjs [c0,c1] (swapped)",
+        "artifactHashCheck": {
+          "zkey": {
+            "compressedSha256": "a3d69fc44bcb738e20a7a7d3cdb270b2a60789d9efcd7843ced2f32e0066f062",
+            "compressedBytes": 3534304,
+            "decompressedSha256": "8ef8e7abcfb5e60fb593d4d961657465f498435a0835adef05acc09534d7557b",
+            "decompressedBytes": 6121318,
+            "walletExpectedSha256": "8ef8e7abcfb5e60fb593d4d961657465f498435a0835adef05acc09534d7557b",
+            "match": true
+          },
+          "wasm": {
+            "compressedSha256": "10b8b9fa85df383f16b756094ead008e3c0e1ae728543c99ba40e51b4589f00d",
+            "compressedBytes": 891957,
+            "decompressedSha256": "6ce87ddb4e33cff9564338a8b1f58047b22809e5d198f243c777d1aa4eaaa1e3",
+            "decompressedBytes": 3007613,
+            "walletExpectedSha256": "6ce87ddb4e33cff9564338a8b1f58047b22809e5d198f243c777d1aa4eaaa1e3",
+            "match": true
+          }
+        }
       },
       "1x3": {
         "circuitDir": "01x03",
@@ -312,7 +312,25 @@
         "matchSnarkjsOrder": false,
         "matchSwappedG2Order": true,
         "match": true,
-        "g2CoordinateOrder": "onchain Fp2 = [c1,c0] vs snarkjs [c0,c1] (swapped)"
+        "g2CoordinateOrder": "onchain Fp2 = [c1,c0] vs snarkjs [c0,c1] (swapped)",
+        "artifactHashCheck": {
+          "zkey": {
+            "compressedSha256": "4e63a500b221dc0509c67c97c263b7ef603b062de1a9f525283287d4d6401193",
+            "compressedBytes": 3671986,
+            "decompressedSha256": "477aeca6a8ed3706f572bce0e99a7054e700a4e3c2ee4499d7013a4d7770e0d0",
+            "decompressedBytes": 6361742,
+            "walletExpectedSha256": "477aeca6a8ed3706f572bce0e99a7054e700a4e3c2ee4499d7013a4d7770e0d0",
+            "match": true
+          },
+          "wasm": {
+            "compressedSha256": "dd2b93b9845e7b7f68c96b13f78580cba7fc652f350f7e87a4b7a6f357e7961e",
+            "compressedBytes": 897691,
+            "decompressedSha256": "72e55865fccca077f443bae9f1e6762a156ea478a137efc1324fb79153050276",
+            "decompressedBytes": 3918931,
+            "walletExpectedSha256": "72e55865fccca077f443bae9f1e6762a156ea478a137efc1324fb79153050276",
+            "match": true
+          }
+        }
       },
       "1x4": {
         "circuitDir": "01x04",
@@ -372,7 +390,25 @@
         "matchSnarkjsOrder": false,
         "matchSwappedG2Order": true,
         "match": true,
-        "g2CoordinateOrder": "onchain Fp2 = [c1,c0] vs snarkjs [c0,c1] (swapped)"
+        "g2CoordinateOrder": "onchain Fp2 = [c1,c0] vs snarkjs [c0,c1] (swapped)",
+        "artifactHashCheck": {
+          "zkey": {
+            "compressedSha256": "62b9e8c024c5eb1acce99f1e4e4f294a6d8705eb958bae7889285a62483c7791",
+            "compressedBytes": 4747339,
+            "decompressedSha256": "47c279ec3fcc8bdcc7a2fb80078e38ba8ca3a7bbaa608967c3c3af82f1d454e5",
+            "decompressedBytes": 8461426,
+            "walletExpectedSha256": "47c279ec3fcc8bdcc7a2fb80078e38ba8ca3a7bbaa608967c3c3af82f1d454e5",
+            "match": true
+          },
+          "wasm": {
+            "compressedSha256": "6b13198e49d5c92df395e8b8fc0467ddce6aa64d4108df619519b89b75e90f97",
+            "compressedBytes": 901910,
+            "decompressedSha256": "8595023762a3067b70960be81e1a983c1630c9900d4caef3d608b9d849568829",
+            "decompressedBytes": 3936627,
+            "walletExpectedSha256": "8595023762a3067b70960be81e1a983c1630c9900d4caef3d608b9d849568829",
+            "match": true
+          }
+        }
       },
       "2x3": {
         "circuitDir": "02x03",
@@ -956,7 +992,9 @@
         "groth16"
       ],
       "walletHashesCoverShapes": true,
-      "artifactHashChecksPassed": true
+      "artifactHashChecksRun": 6,
+      "artifactHashChecksPassed": true,
+      "artifactHashChecksNote": "sample shapes 1x2, 2x2, 1x3"
     },
     "poi": {
       "POI_3x3": {
@@ -999,7 +1037,7 @@
         },
         "totalSupply": {
           "ok": true,
-          "value": "10741839036171796949 [1.074e19]"
+          "value": "10741838882045485219 [1.074e19]"
         },
         "impl": "0xda317c1d3e835dd5f1be459006471acaa1289068",
         "implementationCodeKeccak256": "0xf4898b096a273d86cda13cce6503404da4005565fae6026a94919b231229d85b",
@@ -1033,7 +1071,7 @@
         },
         "totalSupply": {
           "ok": true,
-          "value": "192391790073002818845354 [1.923e23]"
+          "value": "192389278698984344762994 [1.923e23]"
         },
         "impl": "0x0000000000000000000000000000000000000000",
         "railgunTokenBlocklisted": {
@@ -1046,11 +1084,11 @@
     "docsStablecoinForSepolia": "None found: docs.railgun.org (via Context7 /websites/railgun queries) lists no Sepolia stablecoin; shared-models only names WETH9 for Sepolia. [UNVERIFIED beyond that search]"
   },
   "liveness": {
-    "fromBlock": 12297891,
-    "toBlock": 12347890,
+    "fromBlock": 12299131,
+    "toBlock": 12349130,
     "spanBlocks": 50000,
     "chunkBlocks": 10000,
-    "eventSignaturesFromLocalAbi36bcf5ed": {
+    "eventSignaturesFromHarnessBuild36bcf5ed": {
       "Nullified": {
         "signature": "Nullified(uint16,bytes32[])",
         "topic0": "0x781745c57906dc2f175fec80a9c691744c91c48a34a83672c41c2604774eb11f"
@@ -1086,7 +1124,7 @@
       "ok": true,
       "value": "12327266 [1.232e7]"
     },
-    "note": "Event signatures are from the 36bcf5ed ABI; if the deployed implementation differs, counts could under-report."
+    "note": "Event signatures are from the harness build of 36bcf5ed (.cache/rg-build/out/RailgunSmartWallet.sol/RailgunSmartWallet.json); the deployed implementation matches 4beb117f2dc1fd603364cddd5b642175cac9dffd per provenance. A signature the deployment does not emit would count 0 here."
   },
   "poi": {
     "source": "shared-models@8.2.3 dist/models/network-config.js NETWORK_CONFIG.Ethereum_Sepolia",
@@ -1114,10 +1152,10 @@
       "source": "https://docs.railgun.org/developer-guide/wallet/getting-started/5.-start-the-railgun-privacy-engine (docs: public aggregator for testing, not production)",
       "probeMethod": "ppoi_health (JSON-RPC POST, empty params, no user data)",
       "probe": {
-        "reachable": false,
-        "error": "curl: (56) CONNECT tunnel failed, response 502"
+        "run": false,
+        "reason": "opt-in only (--poi-probe); the POI aggregator is not contacted by default"
       }
     }
   },
-  "runFinishedAt": "2026-12-16T06:36:36.392Z"
+  "runFinishedAt": "2026-12-16T11:09:00.496Z"
 }

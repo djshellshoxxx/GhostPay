@@ -7,6 +7,12 @@
 // - the polling interval is long by default, so scans happen only when the port asks for them.
 // Secrets (synthetic mnemonic, BIP39 password, engine encryption key) live in closures of a wallet handle and are
 // never returned, logged or serialised.
+// R1 port contracts:
+// - RG-PRIV-02: engine 9.9.1 writes decrypted notes with plain db.put; the engine DB here MUST be in-memory (memdown),
+//   so nothing decrypted reaches disk. startPortEngine refuses any other store.
+// - W6S-06 / W6-CRYPTO-06: the prover's artifact getter is wrapped so the SHA-256 of the exact zkey/wasm bytes handed
+//   to the prover is recorded at load time (cache hits included; upstream does not re-validate cached artifacts).
+import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { mkdir } from 'node:fs/promises';
@@ -29,6 +35,39 @@ export { NETWORK, TXID_VERSION };
 export const CHAIN = Object.freeze({ type: 0, id: 31337 });
 
 const state = { running: false, storage: null, sentinel: null, poiRequests: [], logs: [], rpcUrl: null };
+
+const sha256 = (b) => createHash('sha256').update(b).digest('hex');
+const shapeOf = (n, m) => `${String(n).padStart(2, '0')}x${String(m).padStart(2, '0')}`;
+
+/**
+ * Wraps an engine ArtifactGetter: every `getArtifacts(publicInputs)` (in-memory cache hit, store read or download)
+ * records SHA-256 of the zkey and wasm bytes it returns, with the vkey object, per shape, with a sequence number.
+ * The returned artifacts are the very objects the base getter produced (no copy, no re-read from disk).
+ */
+let loadSeq = 0; // module-wide: monotonic across engine restarts
+export function recordingArtifactGetter(base) {
+  const latest = new Map();
+  const getter = {
+    ...base,
+    getArtifacts: async (publicInputs) => {
+      const a = await base.getArtifacts(publicInputs);
+      const shape = shapeOf(publicInputs.nullifiers.length, publicInputs.commitmentsOut.length);
+      if (!a || a.zkey === undefined || a.zkey === null) throw new Error(`artifact ${shape} has no zkey bytes`);
+      if (a.wasm === undefined || a.wasm === null) throw new Error(`artifact ${shape} has no wasm bytes (native/dat prover is not supported by this port)`);
+      loadSeq += 1;
+      latest.set(shape, Object.freeze({ shape, zkeySha256: sha256(a.zkey), wasmSha256: sha256(a.wasm), vkey: a.vkey, seq: loadSeq }));
+      return a;
+    },
+  };
+  return { getter, latest: (shape) => latest.get(shape) ?? null, seq: () => loadSeq };
+}
+
+let recorder = null;
+/** Artifact loads recorded by the getter installed on the running engine's prover (see startPortEngine). */
+export const artifactLoads = Object.freeze({
+  latest: (shape) => (recorder === null ? null : recorder.latest(shape)),
+  seq: () => loadSeq,
+});
 
 /** Local engine storage: one memdown store plus port metadata that lives "next to" the DB (lost with it). */
 export function createLocalStorage(label = 'store') {
@@ -60,6 +99,8 @@ function applyHardhatOverrides(expectedProxy) {
  * @returns {Promise<{startMs:number, loadProviderMs:number|null}>}
  */
 export async function startPortEngine({ storage, artifactDir, rpcUrl = null, expectedProxy, pollingInterval = 3_600_000, debug = false }) {
+  // RG-PRIV-02: only an in-memory store (nothing decrypted is ever written to disk).
+  if (storage === null || typeof storage !== 'object' || !(storage.leveldown instanceof MemDown)) throw new Error('engine DB must be in-memory (memdown): engine 9.9.1 stores decrypted notes unencrypted (RG-PRIV-02)');
   if (state.running) throw new Error('port engine already running');
   applyHardhatOverrides(expectedProxy);
   setLoggers((m) => state.logs.push(String(m).slice(0, 300)), (e) => state.logs.push(`ERROR ${String(e?.message ?? e).slice(0, 300)}`));
@@ -69,6 +110,9 @@ export async function startPortEngine({ storage, artifactDir, rpcUrl = null, exp
   const t0 = performance.now();
   await startRailgunEngine('ghostpayport', storage.leveldown, debug, createArtifactStore(artifactDir), false, false, [state.sentinel.url], undefined, false);
   getProver().setSnarkJSGroth16(snarkjs.groth16);
+  const prover = getProver();
+  recorder = recordingArtifactGetter(prover.artifactGetter);
+  prover.artifactGetter = recorder.getter;
   state.running = true;
   state.storage = storage;
   const startMs = Math.round(performance.now() - t0);
@@ -117,6 +161,12 @@ export const portEngineRunning = () => state.running;
 export const currentStorage = () => state.storage;
 export const poiSentinelRequests = () => state.poiRequests.map((r) => ({ ...r }));
 export const engineLogs = () => [...state.logs];
+
+/** Creation block the engine stored for `walletId` on 31337 (null when none): where its decryption starts. */
+export function walletCreationBlock(walletId) {
+  const v = walletForID(walletId).creationBlockNumbers?.[CHAIN.type]?.[CHAIN.id];
+  return v === undefined || v === null ? null : Number(v);
+}
 
 /** Highest block whose RAILGUN events the engine's UTXO merkletree holds (engine-private getter; read only). */
 export async function lastSyncedBlock() {

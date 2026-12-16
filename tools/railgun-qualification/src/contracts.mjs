@@ -11,13 +11,16 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { DEFAULT_FIXTURES, resolveBin } from './paths.mjs';
 import { ContractFactory, Contract, Interface, Wallet, getAddress, getCreateAddress, keccak256 } from 'ethers';
 import { poseidonContract } from 'circomlibjs';
 
-export const FIXTURES = process.env.RG_FIXTURES ?? '/home/user/ghostpay/.integration-fixtures';
+/** Integration fixtures (upstream checkout, OZ tarballs, fixture build): RG_FIXTURES or <repo>/.integration-fixtures. */
+export const FIXTURES = process.env.RG_FIXTURES ?? DEFAULT_FIXTURES;
 export const RG_SOURCE = process.env.RG_SOURCE ?? join(FIXTURES, 'railgun-contract');
 export const RG_EXPECTED_COMMIT = '36bcf5ed7cf94bfafb6e1a303e1832c769c16780';
-export const FORGE_BIN = process.env.FORGE_BIN ?? '/home/user/tools/forge';
+/** forge from FORGE_BIN or PATH (bare `forge` when neither resolves: execFile then reports ENOENT). */
+export const FORGE_BIN = resolveBin('FORGE_BIN', 'forge') ?? process.env.FORGE_BIN ?? 'forge';
 /** Upstream hardhat.config.ts: solc 0.8.17, optimizer enabled, 200 runs. */
 export const UPSTREAM_SOLC = '0.8.17';
 export const UPSTREAM_OPTIMIZER_RUNS = 200;
@@ -86,10 +89,23 @@ export function buildUpstreamContracts(cacheDir) {
   return { dir, out, compiler, buildMs: Date.now() - started };
 }
 
-/** Fixture TestToken (OpenZeppelin 4.9.6 ERC20, 18 decimals, public mint) from RG_CONTRACTS_OUT. */
+/**
+ * Fixture build output dir: RG_CONTRACTS_OUT, else `RG_CONTRACTS_OUT` of <fixtures>/paths.json when present, else
+ * <fixtures>/railgun-build/out.
+ */
+export function contractsOut() {
+  if (process.env.RG_CONTRACTS_OUT) return process.env.RG_CONTRACTS_OUT;
+  const pathsFile = join(FIXTURES, 'paths.json');
+  if (existsSync(pathsFile)) {
+    const fromFile = JSON.parse(readFileSync(pathsFile, 'utf8')).RG_CONTRACTS_OUT;
+    if (typeof fromFile === 'string' && fromFile !== '') return fromFile;
+  }
+  return join(FIXTURES, 'railgun-build', 'out');
+}
+
+/** Fixture TestToken (OpenZeppelin 4.9.6 ERC20, 18 decimals, public mint) from the fixture build (contractsOut()). */
 export function loadTestToken() {
-  const paths = JSON.parse(readFileSync(join(FIXTURES, 'paths.json'), 'utf8'));
-  const file = join(process.env.RG_CONTRACTS_OUT ?? paths.RG_CONTRACTS_OUT, 'TestToken.sol/TestToken.json');
+  const file = join(contractsOut(), 'TestToken.sol/TestToken.json');
   if (!existsSync(file)) throw new Error(`TestToken artifact missing at ${file}; run scripts/integration/prepare-external-fixtures.mjs`);
   return JSON.parse(readFileSync(file, 'utf8'));
 }
