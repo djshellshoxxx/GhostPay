@@ -1,0 +1,192 @@
+[
+ {
+  "id": "RG-REC-01",
+  "severity": "medium",
+  "file": "packages/settlement-railgun/src/recovery/restore.ts",
+  "line": 332,
+  "title": "Recovery cannot detect a stale inventory or a lost journal. Restore marks an intent that was actually sent as 'not-sent/abandoned' without reading the chain, and the spend gate then allows a new spend",
+  "scenario": "The inventory backup is taken while intent I is in state 'proved', with txHash and nullifiers already recorded. The app then broadcasts I and it is mined (the merchant is paid). Device storage is lost, so the journal and the restore session store are gone. The user restores from that older inventory. (1) journalCoverage is whatever the inventory says: inventory.ts:307 reads it, and restore.ts:358 copies it unchanged into nextInventory even though restore has just seen walletLoaded=false. (2) reconcileIntent at restore.ts:332 short-circuits every NEVER_SENT state (draft..proved) to outcome 'not-sent', recommendedState 'abandoned'. It does not call nullifierStatus or receipt, even when the inventory already holds a txHash and nullifiers. (3) Restore iterates inv.intents (restore.ts:511), not the journal, so a journal record missing from the inventory is never seen. README:122 says the gate blocks 'an inventory intent unknown to the journal'. That check is not implemented, and the reverse case, a journal intent unknown to the inventory, is not checked either. (4) INVENTORY_ROLLBACK (restore.ts:435) only compares against the surviving session store, and the vault AAD (ghostpay.ext-pools.vault.v1|vaultId|key) has no version, so an older sealed inventory can be replayed. Result: phase 'restored', the intent is marked abandoned, and assertRailgunSpendSafeguards passes with openJournal []. The UI tells the user the payment was never sent, and the user pays the merchant a second time with new notes.",
+  "evidence": "PoC /tmp/claude-0/s/075276588083/scratchpad/w6/rl/recovery.poc.test.ts (11/11 pass, log in /tmp/claude-0/s/075276588083/scratchpad/w6/rl/poc-run.log). F1a: intent state 'proved', txHash txN(9), nullifier txN(99), chain spent at block 150, receipt success. Output: reconciliation {\"evidence\":\"write-ahead-not-submitted\",\"outcome\":\"not-sent\",\"recommendedState\":\"abandoned\"}, phase restored, nextInventory marks it 'abandoned', then the spend gate prints 'ALLOWS SPEND'. F1b: complete inventory plus an empty (lost) journal gives gate NO_ERROR. Code: `if (NEVER_SENT.includes(i.state)) return make('write-ahead-not-submitted', 'not-sent', null, 'abandoned');` (restore.ts:332); `sequence: inv.sequence + 1, journalCoverage: inv.journalCoverage,` (restore.ts:358); `const journalLost = inventory.journalCoverage !== 'complete';` (inventory.ts:307).",
+  "remediation": "For any intent that has a txHash or nullifiers, whatever its state, query nullifierStatus and receipt before choosing 'not-sent'. Use 'not-sent' only when the intent has no nullifiers and no txHash and its expiresAt has passed. Bind the inventory to the journal: store a journal high-water mark (record count plus a hash of digest/version pairs) in the inventory. On restore, set journalCoverage to 'lost' unless the live journal matches it. Implement the README:122 cross-check in both directions (journal versus inventory). Make the inventory sequence monotonic across storage loss, for example by putting a version or epoch in the vault AAD, or by requiring the user to confirm the latest export, so that an old sealed inventory cannot be replayed silently.",
+  "confidence": "high (code path and PoC); medium on likelihood, because it needs journal loss together with a backup taken between proving and broadcast",
+  "lens": "recovery-privacy",
+  "verification": {
+   "id": "RG-REC-01",
+   "verdict": "CONFIRMED",
+   "severity": "low",
+   "notes": "The core code path is real, but the PoC overstates it, so I downgraded from medium. (a) The F1a input (state 'proved' with a txHash and nullifiers) cannot come from this provider. authorize journals a stub payload at authorized, proving and proved (provider.ts:399, 458-459, 488). Nullifiers are sealed only at the 'submitted' advance (provider.ts:489-491). No txHash is ever journaled, because the transactions are unsigned. (b) The realistic variant still reproduces. A snapshot taken while the journal is 'proving' (no txHash, no nullifiers), followed by broadcast, mining and journal loss, still produces outcome not-sent and recommendedState abandoned (restore.ts:332). nextInventory keeps journalCoverage 'complete' (restore.ts:358), and the gate then passes with openJournal []. (c) Sub-claim 3 is partly wrong. The gate does refuse a submitted or included journal record that is missing from the inventory: checkInventoryCompleteness reports missingIntents and the gate throws INVENTORY_INCOMPLETE (V2). Only restore skips the journal (it passes journal: [] at restore.ts:396). README:122, 'inventory intent unknown to the journal', is indeed not implemented. (d) Sub-claim 4: rolling back to an older backup the user holds cannot be prevented without a remote counter, so it is info-level. Likelihood is low. The inventory must be captured during the seconds-long proving window and must survive storage loss while the journal does not, and README:81-83 says exports currently do not carry the inventory ('lost' semantics). Impact is a false 'not sent' status that could lead to a user-level duplicate payment. There is no protocol double-spend, because the rescan sees the spent notes. Trail of Bits Testing Handbook: scenario-driven PoC.",
+   "reproduction": "cd /home/user/wt/w6-audit/packages/settlement-railgun && npx vitest run --config /tmp/claude-0/s/075276588083/scratchpad/w6/rv/vitest.config.mjs --coverage=false --silent=false -> 'V1 journal snapshot during proving: {\"state\":\"proving\",...\"nullifiers\":[],...\"txKeccak\":[]} -> after authorize state: submitted nullifiers now: 1'; 'V1 restore: restored [...\"evidence\":\"write-ahead-not-submitted\",\"outcome\":\"not-sent\",...\"recommendedState\":\"abandoned\"}] nextInventory.journalCoverage = complete journalLost = false'; 'V1 gate after restore with lost journal: NO_ERROR'; 'V2 gate with journal submitted intent unknown to inventory: RECOVERY_SAFEGUARD_UNMET/INVENTORY_INCOMPLETE'. The original PoC (/tmp/claude-0/s/075276588083/scratchpad/w6/rl, same command with rl/vitest.config.mjs) re-ran 14/14 green."
+  }
+ },
+ {
+  "id": "RG-REC-03",
+  "severity": "low",
+  "file": "packages/settlement-railgun/src/recovery/safeguards.ts",
+  "line": 75,
+  "title": "Spend-gate identity checks are caller assertions: backup confirmation is only a fingerprint string comparison, and the local engine state carries no wallet identity",
+  "scenario": "The gate is meant to show that the seed words were re-entered and that the engine holds this wallet. confirmed() (safeguards.ts:72-76) only checks that a caller-supplied object's walletFingerprint equals inventory.walletFingerprint and that confirmedAt <= now. Copying the fingerprint from the inventory with confirmedAt: 1 passes. restoreRailgunWallet never produces this confirmation. LocalEngineState/readLocalState(chainId) (restore.ts:24-42) has no wallet fingerprint. Suppose that after a successful restore the app later unlocks with a mistyped BIP39 password: the engine silently creates a different, empty wallet with a scannedToBlock above activity. The gate then passes against the wrong wallet and the UI shows 'recovered, balance 0' while real funds go unwatched. Restore itself does check WRONG_CREDENTIALS (restore.ts:412), so this applies to the gate only.",
+  "evidence": "PoC F4: backupConfirmation {walletFingerprint copied from inventory, confirmedAt: 1}, restorePhase null, local state without identity gives gate NO_ERROR. Code: `DIGEST_RE.test(b.walletFingerprint) && b.walletFingerprint === fingerprint && isTime(b.confirmedAt) && b.confirmedAt <= now` (safeguards.ts:75).",
+  "remediation": "Have restore (or a dedicated confirmBackup that takes words through the port) return a WeakSet-branded confirmation, like VerifiedRailgunInventory. Add walletFingerprint to LocalEngineState, have readLocalState report the fingerprint of the loaded wallet, and compare it in the gate. Consider a freshness bound on confirmedAt.",
+  "confidence": "high on the code; medium on impact, since it depends on integrator behavior",
+  "lens": "recovery-privacy",
+  "verification": {
+   "id": "RG-REC-03",
+   "verdict": "PLAUSIBLE",
+   "severity": "info",
+   "notes": "The code behavior is confirmed: confirmed() (safeguards.ts:72-76) accepts any caller object whose fingerprint matches and whose confirmedAt <= now. Nothing in the module produces a confirmation, and LocalEngineState has no wallet identity. The wrong-wallet scenario is mostly refuted by upstream. loadExisting, loadSpendingKey and getChainAddress all call assertMnemonicPasswordMatchesID (engine railgun-wallet.js:297, 306, 372), so unlocking with a mistyped BIP39 password throws instead of silently creating an empty wallet. A different wallet appears only through createRailgunWallet on a fresh DB, and that wallet holds nothing, so the result is a display/UX problem, not loss or theft. What remains is API-misuse resistance, and README:119 claims more than the gate can verify. A branded confirmation and a wallet id in local state would be good defense in depth.",
+   "reproduction": "The rl PoC F4 reproduced: 'F4 gate with self-made confirmation and no restore: NO_ERROR'. Upstream: grep -n assertMnemonicPasswordMatchesID .../engine/dist/wallet/railgun-wallet.js -> lines 84, 297, 306, 322, 372."
+  }
+ },
+ {
+  "id": "RG-REC-04",
+  "severity": "low",
+  "file": "packages/settlement-railgun/src/recovery/inventory.ts",
+  "line": 296,
+  "title": "Neither restore nor the gate verifies the scan lower bound: a creation block after early activity is trusted, and a re-created engine that only scanned recent blocks counts as 'restored'",
+  "scenario": "(a) Inventory has creationBlock 300, lastActivityBlock 500, and a confirmed intent included at block 120. The plan check `c.creationBlock <= activity` uses the maximum activity (effectiveLastActivity), so the scan starts at 300 and the notes received at block 120 are never found. (b) enginesHold (restore.ts:261-267) and the spend gate compare only scannedToBlock (the upper bound). After an engine wipe and re-creation that scans from a recent block, a re-run of restore returns 'restored' without rescanning. Result: under-reported balance and missing receipts. A merchant-side wallet may report a paid invoice as unpaid and request payment again.",
+  "evidence": "PoC F3a: plan {\"startBlock\":300,\"source\":\"creation-block\"}, flags []. F3b: engine reset to {walletLoaded:true, scannedToBlock:200}; re-run returns 'restored' and scanCalls stays [{\"fromBlock\":10}] (no rescan).",
+  "remediation": "Compare creationBlock with the minimum known activity: the earliest includedBlock/nullifier block and a firstActivityBlock field. Have LocalEngineState report scannedFromBlock (the engine creationTree or treeScannedHeights) and require it to be at or below the plan's startBlock in both enginesHold and the gate.",
+  "confidence": "high",
+  "lens": "recovery-privacy",
+  "verification": {
+   "id": "RG-REC-04",
+   "verdict": "CONFIRMED",
+   "severity": "low",
+   "notes": "(a) checkInventoryCompleteness (inventory.ts:294-296) compares creationBlock with effectiveLastActivity, which is the maximum activity. README:171-173 says the fallback applies when the creation block is later than the first activity. An inventory whose own intent was included at block 120 with creationBlock 300 therefore scans from 300, and change or received notes before 300 are missed. (b) enginesHold (restore.ts:261-267) and the gate (safeguards.ts:117-118) check only the upper bound. Impact: an under-reported balance or missing history, recoverable by a full rescan, with no loss of funds. Contradictory creation blocks are uncommon on a single device, but the inventory carries the evidence and the code ignores it.",
+   "reproduction": "rl PoC F3a: 'plan [{\"chainId\":31337,\"startBlock\":300,\"source\":\"creation-block\",\"lastActivityBlock\":500}] flags []'; F3b: 'phase restored scan calls [{\"chainId\":31337,\"fromBlock\":10}]' (no rescan after the engine was re-created at a recent block)."
+  }
+ },
+ {
+  "id": "RG-REC-05",
+  "severity": "low",
+  "file": "packages/settlement-railgun/src/recovery/README.md",
+  "line": 107,
+  "title": "reconcile recommendedState cannot be applied through SettlementGuard as documented (submitted->confirmed is illegal), so a reconciled intent stays blocked",
+  "scenario": "Restore returns recommendedState 'confirmed' for a journal record in 'submitted'. Per the README the caller runs SettlementGuard.advance(d, v, 'confirmed', ..., {reconciled:true}). The lifecycle TRANSITIONS (settlement-provider lifecycle.ts:23-35) only allow submitted->included|failed, so this throws ILLEGAL_TRANSITION. The record stays 'submitted' and the spend gate keeps failing with UNRECONCILED_INTENTS. This fails closed, but the user is stuck until the integrator works out a two-step advance.",
+  "evidence": "PoC F2: 'ILLEGAL_TRANSITION: illegal transition submitted -> confirmed'; afterwards the gate reports 'RECONCILIATION_REQUIRED/UNRECONCILED_INTENTS: 1 intent(s) may still be on chain'.",
+  "remediation": "Return a transition path (for example ['included','confirmed']) or a helper that applies it through SettlementGuard. Add a test that applies every recommendedState to a real InMemoryIntentJournal.",
+  "confidence": "high",
+  "lens": "recovery-privacy",
+  "verification": {
+   "id": "RG-REC-05",
+   "verdict": "CONFIRMED",
+   "severity": "low",
+   "notes": "lifecycle.ts:29 allows only submitted -> included|failed. reconcileIntent returns recommendedState 'confirmed' for a 'submitted' intent (restore.ts:339-341, 346), and README:105-106 tells callers to apply it directly with advance(..., {reconciled:true}). That throws ILLEGAL_TRANSITION. provider.reconcile itself steps included then confirmed (provider.ts:567-568), which shows the two-step path is needed. The failure is closed: the gate keeps blocking with UNRECONCILED_INTENTS. It matters only when the journal survives, for example after an engine-only storage loss.",
+   "reproduction": "rl PoC F2: 'ILLEGAL_TRANSITION: illegal transition submitted -> confirmed'; afterwards 'RECONCILIATION_REQUIRED/UNRECONCILED_INTENTS: 1 intent(s) may still be on chain'."
+  }
+ },
+ {
+  "id": "RG-REC-06",
+  "severity": "low",
+  "file": "packages/settlement-railgun/src/recovery/restore.ts",
+  "line": 341,
+  "title": "Deposit (shield) recovery gaps: an intent without a txHash blocks restore entirely, any successful receipt counts as shield confirmation, and provider.reconcile stays 'pending' forever",
+  "scenario": "(a) A shield is 'submitted' but the app crashed before it saved the txHash. The inventory has txHash null and nullifiers [] (shields have none), so checkInventoryCompleteness flags it unreconcilable (inventory.ts:290). Restore refuses with INVENTORY_INCOMPLETE before scanning anything, even though the journal payload holds npk and txKeccak (provider.ts:437) that could find it. The user cannot even rescan to see the funds. (b) If the stored txHash points at an unrelated successful transaction (for example the ERC-20 approve sent just before), reconcile reports 'confirmed' with no Shield-event or npk binding. provider.receiptMatches does check that binding, but recovery does not. (c) provider.reconcile for a deposit with no txHash returns 'pending' indefinitely (provider.ts:576-579).",
+  "evidence": "PoC F7a: 'INVENTORY_INCOMPLETE: inventory lacks a scan start or reconcilable evidence', scanCalls 0. F7b: shield intent plus an unrelated successful receipt gives outcome 'confirmed', recommendedState 'confirmed'.",
+  "remediation": "Carry npk (or the commitment hash) in the inventory intent record for deposits. Reconcile shields by finding the Shield event or commitment for that npk in the scanned range. Bind the receipt to the RAILGUN proxy and the Shield log (reuse receiptMatches). Allow the scan to run and only gate spending when a shield is unreconcilable.",
+  "confidence": "high",
+  "lens": "recovery-privacy",
+  "verification": {
+   "id": "RG-REC-06",
+   "verdict": "CONFIRMED",
+   "severity": "low",
+   "notes": "Point (a) is stronger than stated. The provider never journals a txHash for a deposit: the payload holds only npk and txKeccak (provider.ts:437), and the unsigned shield is signed and sent by the user's wallet. Any inventory mirrored from the journal will therefore have txHash null and nullifiers [] for a pending shield, unless the integrator captures the hash separately. checkInventoryCompleteness marks such an intent unreconcilable (inventory.ts:290), and restore refuses with INVENTORY_INCOMPLETE before scanning (restore.ts:397). (b) reconcileIntent accepts any successful receipt for a shield (restore.ts:341), with no check of the proxy address or the Shield/npk event, unlike provider.receiptMatches (provider.ts:519-531). This needs a wrong stored hash, so it is defense in depth (Building Secure Contracts: bind receipts to the expected contract and event). (c) provider.reconcile for a deposit without a hash returns 'pending' indefinitely (provider.ts:576-579). Everything fails closed, so the impact is availability: restore is blocked and spending is blocked indefinitely. Funds remain recoverable with the mnemonic.",
+   "reproduction": "rl PoC F7a: 'RECOVERY_SAFEGUARD_UNMET/INVENTORY_INCOMPLETE ... scanCalls 0'; F7b: '{...\"evidence\":\"receipt-success\",\"outcome\":\"confirmed\",...\"recommendedState\":\"confirmed\"}' for an unrelated receipt."
+  }
+ },
+ {
+  "id": "RG-PRIV-03",
+  "severity": "low",
+  "file": "packages/settlement-railgun/src/recovery/inventory.ts",
+  "line": 107,
+  "title": "The wallet fingerprint and the restore session key can be dictionary-checked against public 0zk addresses",
+  "scenario": "walletFingerprint = SHA-256('ghostpay.railgun-wallet-fingerprint/v1\\n' + 0zk address). The session key 'railgun-restore:<fingerprint>' sits in the session store in plaintext, and per the README the session payload (creation block, inclusion blocks) 'may' be encrypted. Someone holding a device image or a synced backup, plus a list of candidate 0zk addresses (published payment links, merchant pages), can confirm which RAILGUN wallet a device belongs to, and if the payload is unencrypted, learn its activity block numbers. README:205-206 acknowledges recognisability only by people who hold the 0zk address.",
+  "evidence": "PoC F5: restoreSessionKey(fingerprint(fixture payer 0zk)) = 'railgun-restore:e78d6183bcdfe2228fd428ff61357c6cfd18c4060681a8e98104f93c62ec3fb6'; a dictionary over candidate public addresses identifies 0zk1qy573znd...",
+  "remediation": "Derive the fingerprint from a secret: the engine wallet ID (sha256(seed||index)), which cannot be derived from the public address, or HMAC-SHA256 keyed by a vault or viewing-key secret. Use a random session id stored inside the encrypted inventory, and always encrypt session payloads.",
+  "confidence": "high",
+  "lens": "recovery-privacy",
+  "verification": {
+   "id": "RG-PRIV-03",
+   "verdict": "CONFIRMED",
+   "severity": "info",
+   "notes": "The fingerprint is a fixed-tag SHA-256 of the public 0zk address (inventory.ts:107-110), and the session key 'railgun-restore:<hex>' (restore.ts:170-172) is a store key that stays in plaintext even when the values are encrypted. Anyone with a device or backup image and a list of candidate public 0zk addresses can confirm which wallet the restore session belongs to. The README already acknowledges this (README:205-206). The attacker needs local access, and with that access a persistent engine DB, if any, would expose far more (see RG-PRIV-02). Downgraded to info.",
+   "reproduction": "rl PoC F5: 'session key railgun-restore:e78d6183...3fb6 matches candidate [ \"0zk1qy573znd\" ]'."
+  }
+ },
+ {
+  "id": "RG-PRIV-04",
+  "severity": "info",
+  "file": "packages/settlement-railgun/src/recovery/safeguards.ts",
+  "line": 118,
+  "title": "Error messages include user-activity block numbers, which can end up in logs or telemetry",
+  "scenario": "SCAN_INCOMPLETE ('last full scan X is before known activity Y') and restore's checkpoint message (restore.ts:496) put the wallet's activity block into the error text. A UI or error reporter that logs messages would record when the user transacted, which narrows the candidate set of on-chain transactions. The code treats these values as 'public data'.",
+  "evidence": "PoC F6: 'RECOVERY_SAFEGUARD_UNMET/SCAN_INCOMPLETE: last full scan 50 is before known activity 100'.",
+  "remediation": "Use fixed message strings and expose block numbers only through structured, non-logged fields.",
+  "confidence": "high",
+  "lens": "recovery-privacy",
+  "verification": {
+   "id": "RG-PRIV-04",
+   "verdict": "CONFIRMED",
+   "severity": "info",
+   "notes": "safeguards.ts:118 interpolates the wallet's last activity block, and restore.ts:496 and 502 interpolate the checkpoint block and chain id. README:151 says messages are fixed strings, but its exclusion list does not cover block numbers. GhostPay web forbids telemetry, so exposure is limited to local logs or console unless an integrator adds error reporting.",
+   "reproduction": "rl PoC F6: 'RECOVERY_SAFEGUARD_UNMET/SCAN_INCOMPLETE: last full scan 50 is before known activity 100'."
+  }
+ },
+ {
+  "id": "RG-INFO-01",
+  "severity": "info",
+  "file": "packages/settlement-railgun/src/provider.ts",
+  "line": 43,
+  "title": "Journal seal/open take no context, so sealed payloads are not bound to their intent digest or record version, and the inventory encoder has no size cap while the decoder caps at 1 MiB",
+  "scenario": "(a) seal(plain) and open(sealed) take no associated data, so a sealed payload from intent X placed into record Y (or an older version of the same record) opens without error. The journal state field itself is unauthenticated. The impact is limited because reconcile re-reads the chain. (b) encodeInventory accepts 512 intents with 64 nullifiers each (3.3 MB), but decodeInventory refuses anything over 1 MiB (inventory.ts:213), so the user gets an export they cannot import. Realistic payments have at most 13 nullifiers per intent (0.79 MB at 512 intents), so this is unlikely. Separately, MAX_INVENTORY_INTENTS=512 while journal records are never deleted.",
+  "evidence": "provider.ts:43-44 signatures; size PoC /tmp/claude-0/s/075276588083/scratchpad/w6/rl/size.poc.test.ts: 512x13 gives 786,353 bytes and decodes; 512x64 gives 3,345,329 bytes and fails with 'INVENTORY_MALFORMED: inventory is too large'.",
+  "remediation": "Pass {intentDigest, version, state} as AAD to seal/open. Enforce the same size limit in encodeInventory (and prune terminal intents) so an export is never larger than an import can take.",
+  "confidence": "high",
+  "lens": "recovery-privacy",
+  "verification": {
+   "id": "RG-INFO-01",
+   "verdict": "CONFIRMED",
+   "severity": "info",
+   "notes": "seal and open take no associated data (provider.ts:43-44, 394-398, 508-516), so a payload sealed for one record can be swapped into another by anyone with local write access to the journal store. The journal state field is unauthenticated as well. Exploitation needs local storage write access, and reconcile still binds receipts to the payload's nullifiers, so this is info. encodeInventory has no size cap while decodeInventory refuses anything over 1 MiB (inventory.ts:10, 213). An unimportable export requires more than about 13 nullifiers per intent at 512 intents, which the provider's one-transaction intents do not reach.",
+   "reproduction": "rl size PoC: 'n=13 encodedBytes=786353 decode=decoded'; 'n=64 encodedBytes=3345329 decode=INVENTORY_MALFORMED: inventory is too large'."
+  }
+ },
+ {
+  "id": "W6-03",
+  "severity": "medium",
+  "file": "packages/settlement-railgun/src/provider.ts",
+  "line": 571,
+  "title": "reconcile() treats any reverted receipt sent to the proxy as proof that this intent failed. The txKeccak values written to the journal are never read back. W4 restore has the same blind spot in the opposite direction.",
+  "scenario": "Relayed private transfer on Sepolia. The Waku broadcaster is an untrusted third party. It keeps the signed transact() and reports the hash of some unrelated reverted tx to the RAILGUN proxy, for example one it sent itself. reconcile({intentDigest, txHash: foreign}) then sees rc.status 'reverted' and rc.to === proxy, and because the original has not been mined, the nullifiers are still unspent. It moves the record to 'failed', which is terminal. After that, release() and assertRetryAllowed() both pass, and the UI creates a retry intent. The broadcaster can submit the original later. If the engine picks different notes for the retry, the payee is paid twice; if it picks the same notes, one of the two reverts. Deposits have no nullifiers at all, so any wrong or foreign hash marks a still-pending shield as failed. README line 87 says 'A retry is safe' for exactly this row. The mirror case is in recovery/restore.ts:346: spent nullifiers with no receipt count as THIS intent's inclusion. So a never-sent intent A is recorded as confirmed when a retry B that spends the same notes lands, and the books show two payments.",
+  "evidence": "PoC W6-03 (/tmp/claude-0/s/075276588083/scratchpad/w6/lifecycle.poc.test.ts). Spend output: {\"first\":\"failed\",\"state\":\"failed\",\"retry\":\"allowed\",\"afterOwnTxLands\":\"failed\"}. Deposit output: {\"status\":\"failed\",\"state\":\"failed\",\"journalTxKeccak\":2}. Code at provider.ts:571-574: `if (rc !== null) { if (rc.to !== d.proxy) rgFail(...); if (p.op !== 'deposit' && (await spent())) return out('needs-scan', cur); return out('failed', await step('failed')); }`. txKeccak is written at L437 and L490 and nothing reads it. For success receipts, receiptMatches (L519-531) matches deposits on npk only. DEVIATIONS W3-D9 acknowledges the deposit case but says spends 'stay safe', which is not true while the original tx is pending or held back.",
+  "remediation": "1. Add getTransaction(hash) to ChainReader. Before accepting any receipt, success or reverted, require tx.to === proxy, keccak256(tx.input) in p.txKeccak, and, for self-submission, tx.from === the authorizing address (record it). 2. Never move a relayed intent to 'failed' on a broadcaster-reported hash alone. 3. Apply a finality depth to reverted receipts, as restore.ts:344 already does. 4. In restore.ts, do not attribute spent nullifiers to an intent unless a bound receipt exists. 5. Correct README line 87 and W3-D9.",
+  "confidence": "high (behaviour reproduced); medium (likelihood, which needs a foreign or wrong hash: realistic for relayed submission)",
+  "lens": "authz",
+  "verification": {
+   "id": "W6-03",
+   "verdict": "CONFIRMED",
+   "severity": "medium",
+   "notes": "Reproduced, and the root cause goes further than the finding says. provider.ts:571-574 moves any reverted receipt with to==proxy to terminal 'failed' whenever the nullifiers are still unspent. txKeccak is written at L437/L490, shape-checked at L511, and never compared. That part matches the finding.\n\nThe proposed main fix (getTransaction plus a keccak(tx.input) binding) is NOT enough on its own. A reverted transact() leaves the proof replayable: RailgunSmartWallet.sol L113-116 reverts all state through require(valid). Commitments.rootHistory is never deleted (Commitments.sol L58/L99/L224). In RailgunLogic.sol L425, 'Gas price too low' compares tx.gasprice with boundParams.minGasPrice, and relayed mode sets minGasPrice = br.minGasPrice > 0. A broadcaster can therefore submit the user's OWN calldata with a gas price below minGasPrice, or with a gas limit that runs out of gas. That produces a genuine reverted receipt that would pass every tx-binding check. The broadcaster can then replay the same calldata later. The upstream client also returns the broadcaster-supplied hash without verifying it: waku-broadcaster-client-web 10.0.1 dist/transact/broadcaster-transaction.js L178-182 does `return response.txHash` (pulled with npm pack into scratch).\n\nImpact: the record goes terminal 'failed' and stays 'failed' after the original lands. README L87 says 'A retry is safe', which is false. A double payment needs the retry to select different notes. Engine coin selection is deterministic (engine/dist/solutions/utxos.js sortUTXOsByAscendingValue), so a same-amount retry normally reuses the same nullifiers and only one of the two lands. Double payment therefore needs a changed note set or amount, for example a different broadcaster fee. The guaranteed harm is a wrong payment status, plus a conditional double payment.\n\nThe deposit sub-case is only LOW. Deposits are self-submission only (ownMatrix L224), and an own reverted shield is not replayable because the nonce is consumed and the user's EOA signed it, so this case needs a wrong or foreign hash from the wallet or the integration. The restore.ts:346 mirror case is real but needs W6-09 (no gate on B) plus storage loss.\n\nRemediation: for spends, never make a reverted receipt terminal while the nullifiers are unspent. Allow a retry only if its proof consumes at least one nullifier of the earlier intent (check checked.nullifiers against the journal in authorize), so the two are mutually exclusive. Add getTransaction binding as well. Correct README L87 and W3-D9.\n\nGuidance applied: ToB Building Secure Contracts (a revert does not consume a proof or nonce-less authorization), zkdocs (the public inputs and boundParams bind chainID, adaptContract and minGasPrice, but not the submitter or a deadline, so the proof is replayable).",
+   "reproduction": "cd /home/user/wt/w6-audit/packages/settlement-railgun && npx vitest run --config /tmp/claude-0/s/075276588083/scratchpad/w6/vitest.config.mjs --coverage=false --root / --reporter=verbose -> lifecycle.poc.test.ts W6-03 spend {\"first\":\"failed\",\"state\":\"failed\",\"retry\":\"allowed\",\"afterOwnTxLands\":\"failed\"}; deposit {\"status\":\"failed\",\"state\":\"failed\",\"journalTxKeccak\":2}; verify-authz.poc.test.ts V-W6-03, with the intent's OWN receipt marked reverted and then nullifiers spent as by a replay: {\"first\":\"failed\",\"retry\":\"accepted\",\"afterReplay\":\"failed\"}. All 18 PoC tests across 3 files pass."
+  }
+ },
+ {
+  "id": "W6-10",
+  "severity": "low",
+  "file": "packages/settlement-railgun/src/provider.ts",
+  "line": 568,
+  "title": "Finality policy: 'confirmed' becomes terminal after 2 blocks on Sepolia and a reverted receipt becomes 'failed' at depth 1, while W4 restore uses 12 blocks and waits for reverted receipts to be final.",
+  "scenario": "A reorg orphans a block after reconcile has made the record terminal 'confirmed' (minConf default 2, L202). Or a tx that reverted in an orphaned block is re-included and succeeds after reconcile marked it 'failed' and the user retried with different notes, so the payee is paid twice. The two reconcile paths in the same package disagree: restore.ts:344 waits for minConf (default 12) on reverted receipts, provider.ts:571-574 does not.",
+  "evidence": "Code quotes only. No reorg simulation was run; the likelihood on Sepolia PoS is [UNVERIFIED].",
+  "remediation": "Before any terminal state, require the 'finalized' block tag or at least the W4 depth. Apply the same depth to reverted receipts. Share one reconcile policy between provider.ts and recovery/restore.ts.",
+  "confidence": "medium",
+  "lens": "authz",
+  "verification": {
+   "id": "W6-10",
+   "verdict": "PLAUSIBLE",
+   "severity": "low",
+   "notes": "The code facts are confirmed. A success receipt becomes terminal 'confirmed' at minConf (default 2 off 31337, L202, L568), and a reverted receipt becomes 'failed' at any depth (L571-574). restore.ts uses minConf 12 (L314) and waits for finality on reverted receipts (L344). The two reconcile paths disagree.\n\nNo reorg was simulated. A double payment needs a reorg inside the reconcile window, a different outcome on re-inclusion, and a retry with a different note set, which is unlikely given deterministic coin selection. The Sepolia reorg rate is [UNVERIFIED].\n\nNote that the reverted -> 'failed' path is unsound even without reorgs (see W6-03), so the main fix belongs there. Use the 'finalized' tag or the W4 depth for every terminal state.",
+   "reproduction": "Code reading only: provider.ts:202,564-575 vs recovery/restore.ts:314,338-345."
+  }
+ }
+]
