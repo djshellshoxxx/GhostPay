@@ -177,7 +177,9 @@ record.
 **Content tag (R1, W6-09).** Each intent has a random id, so the digest guard alone does not catch a double click or a
 naive retry of the same payment. `intentContentKey(intent, secret)` is HMAC-SHA-256 (WebCrypto), with a 16..256-byte
 caller secret, over `["ghostpay.settlement-content/v1", providerId, operation, submission, chainId, asset, amount,
-recipient]`. It is stored in clear in the journal, so it must be keyed: a plain hash of a low-entropy amount and
+recipient]`, encoded as given: an adapter whose recipients have several encodings (a shielded address encoded per
+network, mixed-case hex) or whose submission mode does not change the payment must pass a canonical copy (R2, REG-02).
+It is stored in clear in the journal, so it must be keyed: a plain hash of a low-entropy amount and
 recipient could be brute-forced. `digestFields(tag, fields)` is a generic SHA-256 of a tagged string list (for example
 for a deployment digest).
 
@@ -198,6 +200,20 @@ submitted-then-abandoned record; `open()` lists unreleased records with `classif
 and refuses inconsistent records. `records()` (R1 integration, RG-REC-01) lists every record, released ones included,
 as frozen copies, for a recovery inventory or journal view that must count them. Port failures become
 `JOURNAL_UNAVAILABLE`: stop.
+
+**Payloads sealed per record (R2, REG-04/04b).** A caller that seals the payload with the record's `(intentDigest,
+version, state)` as associated data (recommended, so a payload copied to another record does not open) must give the
+guard a `JournalPayloadSource`: bytes, or a function `(ctx: JournalPayloadContext) => bytes`. `advance` and `advanceTo`
+call the function once per written record with that record's context (each step of `advanceTo` gets its own version
+and state); `release(digest, version, payload?)` calls it for the released record; `reseal(digest, version, payload)`
+replaces only the payload (version + 1, state kept, released records included), to repair a payload an older
+byte-reusing call left sealed for an earlier version. Bytes are written unchanged, as before. A function that throws
+becomes `INVALID_INPUT` (its own `SettlementError` passes through) and nothing is written.
+
+**Incomplete search (R2, REG-08/08b).** `AbandonEvidence.searchIncomplete: true` records that the adapter could not
+finish its search for the intent's effect (range beyond its window, or too dense) and the user acknowledged that the
+intent may already have landed. Only with `receiptFound: false`; any other value is `INVALID_INPUT`. The record stays
+watched like any submitted-then-abandoned record.
 `InMemoryIntentJournal` is a non-durable reference for tests.
 
 **Recovery.** Requirements have a kind (`secret-material`, `local-record`, `chain-state`, `external-service`),
@@ -329,6 +345,8 @@ sources import only sibling modules and have no import cycles. Results are in th
 R1 remediation tests are in `remediation-r1.test.ts`, named by finding id, with 5,000 more seeded property cases
 (evidence-gated state machine, journal invariants). R1 integration tests (journal view, `local-device` at-rest
 disclosure, reverted-bound abandon evidence) are in `integration-r1.test.ts`.
+R2 tests (payload functions per step, `release` payload, `reseal`, `searchIncomplete`, single-read `validateIntent`)
+are in `remediation-r2.test.ts`.
 
 ## Limitations
 

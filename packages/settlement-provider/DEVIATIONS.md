@@ -52,6 +52,18 @@ Additions made while wiring the RAILGUN adapter to the recovery package. Tests: 
 | R1-INT-RG-PRIV-02 | `LOCAL_OBSERVERS` (`'local-device'`), `OBSERVERS`, optional `PrivacyGuarantees.atRest` | `Observer` is **not** widened: the UI text table (`ui-model-text.ts`, `Record<Observer, string>`, owned by worker F) would stop compiling. OWNER DECISION / worker F: widen `Observer` and add the party text, or keep `atRest` separate |
 | R1-INT-W6-04 | `RevertedReplayableAbandonEvidence` (`receiptFound: 'reverted-bound'`), `SubmittedAbandonEvidence`; `validateAbandonEvidence` returns the union; `TransitionOptions.abandonEvidence` takes it | Safe only with the adapter's retry rule (a retry must share a nullifier with the abandoned attempt and is refused once those are spent): the old proof stays valid, and the contract reverts the second of two transactions that spend one nullifier. This package cannot enforce that rule. OWNER DECISION: the stricter rule (no retry at all while the old proof could land) would strand notes until the user spends them some other way |
 
+## R2 remediation (W6 pass-2 findings, worker AB2)
+
+Tests: `src/remediation-r2.test.ts` (named by finding id). Additive API only; no existing test was changed.
+
+| Id | Change | Residual / owner decision |
+|---|---|---|
+| R2-REG-04 | `JournalPayloadSource` (bytes or a function of `JournalPayloadContext {intentDigest, version, state}`); `advance`/`advanceTo` call the function once per written record | Bytes keep the old behaviour, so a caller that passes the stored sealed bytes to `advanceTo` still leaves the record sealed for an earlier version. The RAILGUN adapter exposes a re-sealing guard (`journalGuard()`) and a repair path; other adapters must pass a function |
+| R2-REG-04b | `release(digest, version, payload?)`; `reseal(digest, version, payload)` replaces only the payload (state kept, released records included) | `reseal` does not check the payload: the caller (adapter) must only re-seal the same intent's own data |
+| R2-REG-08 | `AbandonEvidence.searchIncomplete?: true` (literal, without a receipt) | ACCEPTED-RESIDUAL: abandoning with an incomplete search can pay twice if the deposit landed unseen; disclosed to the user before the acknowledgement; the record stays watched |
+| R2-FV2-02 | `validateIntent` reads every field once (one destructuring) | — |
+| R2-REG-02 | `encodeIntentContent` JSDoc: adapters must canonicalize recipient and submission mode | The content tag itself is unchanged (v1 encoding) |
+
 ## Unverified
 
 - Privacy Pools v2 capabilities and transaction model: not characterized.
