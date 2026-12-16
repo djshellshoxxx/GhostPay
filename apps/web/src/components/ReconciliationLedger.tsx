@@ -818,8 +818,23 @@ function UnreadableRecovery(props: {
   readonly onConfirm: () => void;
 }): ReactNode {
   const t = useI18nOptional()?.t ?? SOURCE_TRANSLATOR.t;
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  const discardRef = useRef<HTMLButtonElement | null>(null);
+  const confirmRef = useRef<HTMLDivElement | null>(null);
+  const wasConfirming = useRef(false);
+  // This view replaces the unlock button the owner just used, which leaves the page: focus goes to the labelled view so
+  // its title is read and keyboard focus is not dropped to the top of the document.
+  useEffect(() => { panelRef.current?.focus(); }, []);
+  // Focus goes to the labelled confirmation group, as in the stealth export confirmations, not to the destructive
+  // button, so a stray key press cannot confirm. When the confirmation closes, focus returns to the discard button, or to
+  // the view when a refused discard has made the owner export again first.
+  useEffect(() => {
+    if (props.confirming) confirmRef.current?.focus();
+    else if (wasConfirming.current) (props.exported ? discardRef.current : panelRef.current)?.focus();
+    wasConfirming.current = props.confirming;
+  }, [props.confirming]);
   return (
-    <div className="panel">
+    <div className="panel" ref={panelRef} tabIndex={-1} role="group" aria-label={t('ledger.unreadable.title')}>
       <Notice kind="warn" title={t('ledger.unreadable.title')}>
         <p>{t('ledger.unreadable.body')}</p>
       </Notice>
@@ -829,19 +844,23 @@ function UnreadableRecovery(props: {
         <button
           type="button"
           className="btn btn-danger"
+          ref={discardRef}
           disabled={props.busy || !props.exported || props.confirming}
           onClick={props.onAskDiscard}
         >{t('ledger.unreadable.discard')}</button>
       </div>
-      {props.exported && <p className="hint" role="status">{t('ledger.unreadable.exported')}</p>}
+      {/* Always present, so the text appearing in it is announced; a region inserted already filled often is not. */}
+      <p className="hint" role="status">{props.exported ? t('ledger.unreadable.exported') : ''}</p>
       {props.confirming && (
-        <Notice kind="warn" title={t('ledger.unreadable.confirmTitle')}>
-          <p>{t('ledger.unreadable.confirmBody')}</p>
-          <div className="actions">
-            <button type="button" className="btn btn-danger" disabled={props.busy} onClick={props.onConfirm}>{t('ledger.unreadable.confirm')}</button>
-            <button type="button" className="btn" disabled={props.busy} onClick={props.onCancel}>{t('ledger.unreadable.cancel')}</button>
-          </div>
-        </Notice>
+        <div ref={confirmRef} tabIndex={-1} role="group" aria-label={t('ledger.unreadable.confirmTitle')}>
+          <Notice kind="warn" title={t('ledger.unreadable.confirmTitle')}>
+            <p>{t('ledger.unreadable.confirmBody')}</p>
+            <div className="actions">
+              <button type="button" className="btn btn-danger" disabled={props.busy} onClick={props.onConfirm}>{t('ledger.unreadable.confirm')}</button>
+              <button type="button" className="btn" disabled={props.busy} onClick={props.onCancel}>{t('ledger.unreadable.cancel')}</button>
+            </div>
+          </Notice>
+        </div>
       )}
     </div>
   );

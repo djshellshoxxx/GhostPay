@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, configure, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, configure, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { recordFromVerifiedMatch } from '../lib/reconciliationLedger';
@@ -354,6 +354,70 @@ describe('reconciliation ledger: unreadable stored vault', () => {
       expect(text).not.toMatch(/\bScan again to record payments\b/);
     },
   );
+
+  describe('focus and announcements', () => {
+    const CONFIRM_TITLE = 'Discard the unreadable data?';
+    const group = (name: string): HTMLElement => screen.getByRole('group', { name });
+    const exportThenAskDiscard = async (user: ReturnType<typeof userEvent.setup>): Promise<void> => {
+      await user.click(await screen.findByRole('button', { name: EXPORT }));
+      await waitFor(() => expect(button(DISCARD).disabled).toBe(false));
+      await user.click(screen.getByRole('button', { name: DISCARD }));
+    };
+
+    it('moves focus to the recovery view when it replaces the unlock button', async () => {
+      data.set(storeKey, CORRUPT);
+      const user = userEvent.setup();
+      render(panel());
+      await unlock(user);
+      await screen.findByText(TITLE);
+      await waitFor(() => expect(document.activeElement).toBe(group(TITLE)));
+    });
+
+    it('moves focus into the confirmation when it opens, and back to the discard button on cancel', async () => {
+      data.set(storeKey, CORRUPT);
+      captureDownloads();
+      const user = userEvent.setup();
+      render(panel());
+      await unlock(user);
+      await exportThenAskDiscard(user);
+      await waitFor(() => expect(document.activeElement).toBe(group(CONFIRM_TITLE)));
+      // Focus lands on the labelled group, not on the destructive button: a stray Enter cannot confirm.
+      expect(document.activeElement).not.toBe(screen.getByRole('button', { name: CONFIRM }));
+
+      await user.click(screen.getByRole('button', { name: 'Keep the data and go back' }));
+      await waitFor(() => expect(document.activeElement).toBe(button(DISCARD)));
+      expect(data.get(storeKey)).toBe(CORRUPT);
+    });
+
+    it('keeps focus inside the recovery view when a refused discard closes the confirmation', async () => {
+      data.set(storeKey, CORRUPT);
+      captureDownloads();
+      const user = userEvent.setup();
+      render(panel());
+      await unlock(user);
+      await exportThenAskDiscard(user);
+      data.set(storeKey, 'another tab wrote different unreadable text');
+      await user.click(await screen.findByRole('button', { name: CONFIRM }));
+      await screen.findByText(/changed since it was exported/);
+      await waitFor(() => expect(screen.queryByRole('button', { name: CONFIRM })).toBeNull());
+      await waitFor(() => expect(document.activeElement).toBe(group(TITLE)));
+    });
+
+    it('has a status region ready before the export, so the export result is announced when it appears', async () => {
+      data.set(storeKey, CORRUPT);
+      captureDownloads();
+      const user = userEvent.setup();
+      render(panel());
+      await unlock(user);
+      const view = await screen.findByRole('group', { name: TITLE });
+      const status = within(view).getByRole('status');
+      expect(status.textContent).toBe('');
+      await user.click(screen.getByRole('button', { name: EXPORT }));
+      await waitFor(() => expect(status.textContent).toMatch(/Exported\. Keep this file/));
+      // The same element was filled in, not a new one inserted already filled.
+      expect(within(view).getByRole('status')).toBe(status);
+    });
+  });
 
   it('forgets the export and the pending confirmation when the vault is locked', async () => {
     data.set(storeKey, CORRUPT);
