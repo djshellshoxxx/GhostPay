@@ -10,10 +10,27 @@ import { pathToFileURL } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { generateFixtureSet } from './lib/context.mjs';
 import { oracleOpen } from './lib/journal-oracle.mjs';
-import { MESSAGES } from './lib/journal-view.mjs';
+import { JOURNAL_DOMAIN } from './lib/journal-oracle.mjs';
+import { MESSAGES, SCOPE_NOTE } from './lib/journal-view.mjs';
 import { repoRoot } from './lib/sandbox.mjs';
 
 const sha256 = (path) => createHash('sha256').update(readFileSync(path)).digest('hex');
+
+/** What an editor leaves behind after a re-save: upper-case hex and a CRLF line ending. The reader must still open it (D1). */
+export const resave = (text) => `${text.slice(0, JOURNAL_DOMAIN.length)}${text.slice(JOURNAL_DOMAIN.length).toUpperCase()}\r\n`;
+
+/** What a person sees when the reader runs with scripting off (Tor Browser Safest): the heading and phrases the notice must contain. */
+export const NO_SCRIPT_NOTICE = Object.freeze({
+  heading: 'This page needs JavaScript',
+  mentions: [
+    'Do not lower Tor Browser\'s security level',
+    'do not install an extension',
+    'different browser on this computer',
+    'switch the network off before you type the passphrase',
+    'scripts/recovery/stealth-export-recover.mjs',
+    'cannot open a payment journal',
+  ],
+});
 
 /**
  * @param {string} dest directory to create; must not exist or be empty
@@ -28,14 +45,20 @@ export async function buildNativeKit(dest, fx) {
     ['journal-older', 'journal-older.txt', fx.journal.paths.older],
     ['journal-newer', 'journal-newer.txt', fx.journal.paths.newer],
   ];
-  const artifacts = parts.map(([role, name, source]) => {
+  const describe = (role, name) => {
     const path = join(dest, name);
-    cpSync(source, path);
     return { role, name, path, bytes: readFileSync(path).length, sha256: sha256(path) };
+  };
+  const artifacts = parts.map(([role, name, source]) => {
+    cpSync(source, join(dest, name));
+    return describe(role, name);
   });
+  // The older export as an editor would leave it after a re-save; it must open exactly like journal-older (D1).
+  writeFileSync(join(dest, 'journal-older-resaved.txt'), resave(fx.journal.files.older));
+  artifacts.push(describe('journal-older-resaved', 'journal-older-resaved.txt'));
   const journals = {};
-  for (const name of ['empty', 'older', 'newer']) {
-    const [active, dismissed] = JSON.parse(await oracleOpen(fx.journal.files[name], fx.journal.passphrase));
+  for (const [name, text] of [['empty', fx.journal.files.empty], ['older', fx.journal.files.older], ['newer', fx.journal.files.newer], ['older-resaved', fx.journal.files.older]]) {
+    const [active, dismissed] = JSON.parse(await oracleOpen(text, fx.journal.passphrase));
     journals[name] = { headings: [`Active attempts (${active.length})`, `Dismissed payments (${dismissed.length})`], articleCount: active.length + dismissed.length };
   }
   const readerPath = join(dest, 'reader.html');
@@ -57,7 +80,11 @@ export async function buildNativeKit(dest, fx) {
       clear: { selector: '#clear-journal', text: 'Clear' },
       status: { selector: '#status' },
     },
-    expected: { opened: MESSAGES.opened, refused: MESSAGES.refused, precheck: MESSAGES.precheck, journals },
+    expected: {
+      opened: MESSAGES.opened, refused: MESSAGES.refused, precheck: MESSAGES.precheck, journals,
+      scopeNote: SCOPE_NOTE, scopeNoteNote: 'shown as the first text of the evidence area after any successful open, never after a refusal or before an open',
+      noScript: NO_SCRIPT_NOTICE, noScriptNote: 'shown instead of any status when the page cannot run scripts (expected at Safest; Safer from file:// and loopback is what the run measures)',
+    },
   };
   const manifestPath = join(dest, 'manifest.json');
   writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);

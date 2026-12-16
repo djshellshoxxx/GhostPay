@@ -201,9 +201,11 @@ W3 did not start Tor Browser. The lead can run the following with the native har
    node scripts/qualification/tor-recovery/native-kit.mjs /tmp/w3-native --seed <seed>
    ```
 
-   It writes `/tmp/w3-native/kit/` with `reader.html`, `journal-empty.txt`, `journal-older.txt`, `journal-newer.txt` and
-   `manifest.json` (exact paths, byte sizes, SHA-256 of each, the synthetic passphrase, the control selectors and the
-   status, heading and record counts a correct run must show). The reader's SHA-256 must equal
+   It writes `/tmp/w3-native/kit/` with `reader.html`, `journal-empty.txt`, `journal-older.txt`, `journal-newer.txt`,
+   `journal-older-resaved.txt` (the older export as an editor leaves it: upper-case hex and a CRLF ending; it must open
+   exactly like `journal-older.txt`) and `manifest.json` (exact paths, byte sizes, SHA-256 of each, the synthetic
+   passphrase, the control selectors and the status, scope note, heading and record counts a correct run must show, and the
+   no-script notice a run without scripts must show). The reader's SHA-256 must equal
    `e6fcccd8571a11d5c4e70cd4c1a33cc62ac5f5a82d0be35d6ad48e6242b3e978` at this base; if it differs, the base changed and
    this document is stale.
 2. Launch methods to compare, per security level (Standard, Safer, Safest):
@@ -211,8 +213,10 @@ W3 did not start Tor Browser. The lead can run the following with the native har
    - `loopback-http`: `node scripts/qualification/tor-recovery/serve-loopback.mjs /tmp/w3-native/kit/reader.html` prints
      `http://127.0.0.1:<port>/reader.html`. It binds loopback only and serves that one file.
    - Hosted `https` is deliberately not provided: it would add a hosted-site dependency to a recovery path.
-3. For each level and method, record: did the page script run (does the status line change after submit); the status line
-   text; the headings and number of record cards for each of the three journals and for a wrong passphrase; whether any
+3. For each level and method, record: did the page script run (does the status line change after submit); if it did not,
+   whether the no-script notice in `expected.noScript` is shown; the status line text; the scope note at the top of the
+   evidence area (`expected.scopeNote`); the headings and number of record cards for each of the four journals and for a wrong
+   passphrase; whether any
    request left the browser (the harness's SOCKS observer); whether any storage was written. The control selectors
    (`#journal-file`, `#passphrase`, `#open-journal`, `#clear-journal`, `#status`) are in the manifest. The harness'
    WebDriver file upload (`attach` onto the file input) needs the preference `dom.file.createInChild` the harness already
@@ -254,16 +258,19 @@ nothing about Tor Browser.
 
 Proposals, none implemented here (the paths are not W3's).
 
-1. #908 and #1004 (journal): accept leading and trailing ASCII whitespace and upper-case hex (D1). Add a one-sentence notice
-   to the reader that an export may be older or incomplete and that an empty export proves nothing (G1). Add a `<noscript>`
-   notice saying the reader needs JavaScript, offering another offline browser or the Node recovery script, and saying not to
-   lower Tor Browser protections (G4). Consider a slimmer standalone build. W2's proposed v2 manifest (a counter and
+1. #1004 (journal reader): carry the three stacked patches made in Round 2, each a separate `fix(reader)` commit that touches only
+   `tools/payment-journal-reader/**`: accept a re-saved copy (D1, `normalize.ts`), a `<noscript>` notice (G4) and the
+   export-scope sentence (G1). Their wording is the owner's to change; the harness pins it (`SCOPE_NOTE`, GUID-04) and the
+   pins move with it. Not done and still proposed: a slimmer standalone build. W2's proposed v2 manifest (a counter and
    creation time inside the authenticated plaintext) is the only way to make staleness detectable; it changes the format and
-   is not part of this work.
+   is not part of this work. The app's own restore preflight (`journalBackup/classify.ts`, W2) trims with `String.trim`
+   (Unicode whitespace) and refuses upper-case hex, so it is not identical to the reader's tolerance (ASCII whitespace,
+   upper-case hex accepted); the difference is harmless for recovery but is the owners' to align.
 2. #931 (script): print that `scope` is the exporter's statement and not an inventory (G2). Consider publishing a prebuilt
    single-file or folder kit so that recovery needs Node.js and nothing else.
-3. `apps/web/help.html`: add a pointer from the static help to the offline recovery route, including Node.js 22, the two
-   packages and the guide (G3).
+3. `apps/web/help.html` (W1): add a pointer from the static help to the offline recovery route (G3). W1's sentence, which links
+   the guide that names Node.js 22, the script and both packages, closes the gap when it merges; GUID-02 then reports a
+   STALE TODO until its `todo` option is removed.
 4. #916 and #964 (harness and workflow, not edited here): run `scripts/qualification/tor-recovery/run.mjs` in CI where
    `unshare -rn` and `strace` are available; add the kit and the three launch cases above to the native Tor Browser run; add
    a restart check that opens a journal export before and after a same-profile restart.

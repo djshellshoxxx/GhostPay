@@ -35,12 +35,14 @@ test('NK-01 the manifest names every artifact with its exact path, size and sha2
   const manifest = JSON.parse(readFileSync(join(kitDir, 'manifest.json'), 'utf8'));
   assert.equal(manifest.schema, 1);
   const roles = manifest.artifacts.map((a) => a.role).sort();
-  assert.deepEqual(roles, ['journal-empty', 'journal-newer', 'journal-older', 'reader']);
+  assert.deepEqual(roles, ['journal-empty', 'journal-newer', 'journal-older', 'journal-older-resaved', 'reader']);
   for (const a of manifest.artifacts) {
     assert.equal(a.path, join(kitDir, a.name), a.role);
     assert.equal(statSync(a.path).size, a.bytes, a.role);
     assert.equal(sha(a.path), a.sha256, a.role);
   }
+  const resaved = readFileSync(manifest.artifacts.find((a) => a.role === 'journal-older-resaved').path, 'utf8');
+  assert.equal(resaved, fx.journal.files.older.slice(0, 58) + fx.journal.files.older.slice(58).toUpperCase() + '\r\n', 'the re-saved copy is the older export with upper-case hex and a CRLF ending, as an editor would leave it');
   assert.equal(manifest.artifacts.find((a) => a.role === 'reader').sha256, fx.reader.sha256, 'the kit carries the reader build used by every other W3 test');
   assert.deepEqual(manifest.launchMethods.map((m) => m.method), ['file', 'loopback-http']);
   assert.equal(manifest.launchMethods[0].url, `file://${join(kitDir, 'reader.html')}`);
@@ -75,18 +77,26 @@ test('NK-03 dry run in Chromium: the kit opens each journal from file:// and sho
   const open = (label, role, passphrase = manifest.passphrase) => ({ type: 'open', label, file: byRole[role].path, passphrase });
   const { run, result } = await runReader(box, {
     html: byRole.reader.path, profile: 'dry-run', strace: 'network',
-    actions: [open('empty', 'journal-empty'), open('older', 'journal-older'), open('newer', 'journal-newer'), open('wrong', 'journal-newer', `${manifest.passphrase}-x`)],
+    actions: [open('empty', 'journal-empty'), open('older', 'journal-older'), open('newer', 'journal-newer'), open('wrong', 'journal-newer', `${manifest.passphrase}-x`), open('older-resaved', 'journal-older-resaved')],
   });
   assert.equal(run.status, 0, run.stderr.toString());
   assert.deepEqual(run.trace.external, []);
-  const [empty, older, newer, wrong] = result.results;
+  const [empty, older, newer, wrong, resavedOlder] = result.results;
   const expected = manifest.expected;
-  for (const [name, seen] of [['empty', empty], ['older', older], ['newer', newer]]) {
+  for (const [name, seen] of [['empty', empty], ['older', older], ['newer', newer], ['older-resaved', resavedOlder]]) {
     assert.equal(seen.status, expected.opened, name);
+    assert.ok(seen.evidenceText.startsWith(expected.scopeNote), `${name}: the opened view starts with the scope note the manifest announces`);
     assert.deepEqual(seen.headings, expected.journals[name].headings, name);
     assert.equal(seen.articles.length, expected.journals[name].articleCount, name);
   }
+  assert.equal(wrong.evidenceText, '', 'a refusal shows no scope note and no record');
   assert.equal(wrong.status, expected.refused);
+  const off = await runReader(box, { html: byRole.reader.path, profile: 'dry-run-no-script', javaScriptEnabled: false, probe: false, actions: [{ type: 'read', label: 'scripting off' }] });
+  assert.equal(off.run.status, 0, off.run.stderr.toString());
+  const offText = off.result.environment.bodyText.replace(/\s+/g, ' ');
+  assert.ok(offText.includes(expected.noScript.heading), 'with scripting off the page shows the notice the manifest announces');
+  for (const phrase of expected.noScript.mentions) assert.ok(offText.includes(phrase), `the no-script notice contains: ${phrase}`);
+  assert.equal(off.result.results[0].status, '', 'and nothing else runs');
   assert.equal(wrong.articles.length, 0);
   assert.deepEqual(manifest.controls, {
     fileInput: { selector: '#journal-file', label: 'Encrypted journal file' },
@@ -95,5 +105,5 @@ test('NK-03 dry run in Chromium: the kit opens each journal from file:// and sho
     clear: { selector: '#clear-journal', text: 'Clear' },
     status: { selector: '#status' },
   });
-  record('NK-03', { scenario: 'native kit dry run', classification: CLASS.chromium, browser: result.browserVersion, outcome: 'empty, older and newer journals open with the manifest\'s expected status, headings and article counts; a wrong passphrase gives the expected refusal', expected: expected.journals });
+  record('NK-03', { scenario: 'native kit dry run', classification: CLASS.chromium, browser: result.browserVersion, outcome: 'empty, older, newer and a re-saved older journal open with the manifest\'s expected status, scope note, headings and article counts; a wrong passphrase gives the expected refusal and no note; with scripting off the announced no-script notice is shown', expected: expected.journals });
 });
