@@ -1,3 +1,4 @@
+import { readdirSync, readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   checkStorageHealth,
@@ -308,5 +309,33 @@ describe('requestPersistentStorage', () => {
     expect(result.outcome).toBe('granted');
     expect(result.health.persistence).toBe('persistent');
     expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe('where persist() may be called from', () => {
+  const root = new URL('..', import.meta.url);
+  const sources = (dir: URL): URL[] => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const child = new URL(entry.name + (entry.isDirectory() ? '/' : ''), dir);
+    if (entry.isDirectory()) return sources(child);
+    return /\.tsx?$/.test(entry.name) && !/\.(test|testutil)\.tsx?$/.test(entry.name) ? [child] : [];
+  });
+  const text = (file: URL): string => readFileSync(file, 'utf8');
+  const relative = (file: URL): string => file.href.slice(root.href.length);
+
+  it('is reachable from the shipped source only through the helper and the backup panel button', () => {
+    const callers = sources(root).filter((file) => /\.persist\s*\(|\brequestPersistentStorage\b/.test(text(file))).map(relative).sort();
+    expect(callers).toEqual(['components/BackupPanel.tsx', 'lib/storageHealth.ts']);
+  });
+
+  it('is never started by an effect, a timer or an event listener in the backup panel', () => {
+    const panel = text(new URL('components/BackupPanel.tsx', root));
+    const calls = [...panel.matchAll(/requestPersistentStorage\(/g)];
+    expect(calls).toHaveLength(1);
+    const before = panel.slice(0, calls[0]?.index);
+    // The single call sits in the click handler `ask`, after its declaration and not inside an effect, timeout or listener.
+    const handler = before.lastIndexOf('const ask = (): void =>');
+    expect(handler).toBeGreaterThan(-1);
+    expect(before.slice(handler)).not.toMatch(/useEffect|setTimeout|setInterval|addEventListener/);
+    expect(panel).toMatch(/onClick=\{ask\}/);
   });
 });
