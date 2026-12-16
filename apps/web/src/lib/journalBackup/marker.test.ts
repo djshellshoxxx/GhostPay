@@ -1,7 +1,7 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { memoryStorage } from '../../test/journalFixtures';
-import { ACK_KEY, MARKER_KEY, clearMarker, readAck, readMarker, writeAck, writeMarker } from './marker';
+import { ACK_KEY, MARKER_KEY, readAck, readMarker, writeAck, writeMarker } from './marker';
 import type { VerifiedInfo } from './types';
 
 const verified: VerifiedInfo = { at: 1_700_000_000_000, fingerprint: 'a'.repeat(64), count: 3, submitted: 2, via: 'export' };
@@ -17,12 +17,8 @@ describe('verified-backup marker', () => {
     expect(raw).not.toMatch(/0x[0-9a-f]{40}/);
   });
 
-  it('reports absent, then clears', () => {
-    const storage = memoryStorage();
-    expect(readMarker(() => storage)).toEqual({ status: 'absent' });
-    writeMarker(() => storage, verified);
-    clearMarker(() => storage);
-    expect(readMarker(() => storage)).toEqual({ status: 'absent' });
+  it('reports absent when nothing was stored', () => {
+    expect(readMarker(() => memoryStorage())).toEqual({ status: 'absent' });
   });
 
   it.each([
@@ -56,7 +52,6 @@ describe('verified-backup marker', () => {
     expect(readMarker(() => undefined)).toEqual({ status: 'unavailable' });
     expect(writeMarker(() => { throw domException('SecurityError'); }, verified)).toBe('unavailable');
     expect(writeMarker(() => undefined, verified)).toBe('unavailable');
-    expect(() => clearMarker(() => { throw domException('SecurityError'); })).not.toThrow();
   });
 
   it('reports unavailable when reading throws', () => {

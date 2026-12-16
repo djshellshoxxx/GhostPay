@@ -12,6 +12,7 @@ export type FailureCode =
   | 'merge-conflict'
   | 'capacity'
   | 'journal-rejected'
+  | 'busy'
   | 'unknown';
 
 export interface ArtifactInfo {

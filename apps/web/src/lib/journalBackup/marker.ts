@@ -82,10 +82,6 @@ export function writeMarker(get: StorageGetter, verified: VerifiedInfo): WriteRe
   return write(get, MARKER_KEY, JSON.stringify({ v: 1, verified: { at: verified.at, fingerprint: verified.fingerprint, count: verified.count, submitted: verified.submitted, via: verified.via } }));
 }
 
-export function clearMarker(get: StorageGetter): void {
-  try { open(get)?.removeItem(MARKER_KEY); } catch { /* A stale marker is compared with the journal before it is trusted. */ }
-}
-
 export type AckRead = { readonly status: 'absent' } | { readonly status: 'present'; readonly at: number } | { readonly status: 'unavailable' };
 
 export function readAck(get: StorageGetter): AckRead {
