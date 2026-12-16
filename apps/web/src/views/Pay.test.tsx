@@ -650,6 +650,13 @@ describe('Pay: sending', () => {
     const user = openWith(fragment, makeServices({ loadManifest: loaded(84532), createRpc: readBackRpc() }));
     await user.click(await screen.findByRole('button', { name: 'Continue' }));
     expect(await screen.findByText(/No browser wallet found/)).toBeTruthy();
+    // W4 / B4.4: the page explains the situation (some browsers, Tor Browser included, ship no wallet), keeps the invoice on
+    // screen, and offers no way to pay that the app does not have: no connect button, no payment-request link or QR.
+    expect(screen.getByText(/Some browsers, including Tor Browser, do not include one/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Connect / })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Prepare payment' })).toBeNull();
+    expect(screen.queryByRole('img', { name: /payment request/i })).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Wallet' })).toBeTruthy();
   });
 
   it('surfaces a user rejection and blocks a blind retry until explicit clearing', async () => {
