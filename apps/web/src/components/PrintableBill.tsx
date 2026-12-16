@@ -60,7 +60,7 @@ export function PrintableBill(props: PrintableBillProps & { readonly printRef?: 
           <tbody>
             {inv.lineItems.map((li, i) => (
               <tr key={`${String(i)}:${li.description}`}>
-                <td>{safeText(li.description).text}</td>
+                <td><bdi dir="auto">{safeText(li.description).text}</bdi></td>
                 <td>{li.quantity}</td>
                 <td>{formatFiat(BigInt(li.unitMinorUnits), inv.fiat.currency)}</td>
               </tr>
@@ -91,7 +91,7 @@ export function PrintableBill(props: PrintableBillProps & { readonly printRef?: 
           </>
         )}
       </dl>
-      {memo !== undefined && memo !== '' && <p className="bill-memo">{memo}</p>}
+      {memo !== undefined && memo !== '' && <p className="bill-memo"><bdi dir="auto">{memo}</bdi></p>}
       {hasLink && policy.includeQr && props.link !== undefined && (
         <QrFrame kind={policy.kind} text={props.link} caption={t('bill.qrCaption')} />
       )}

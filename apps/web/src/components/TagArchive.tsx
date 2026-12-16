@@ -416,7 +416,7 @@ export function TagArchive(props: { readonly onExport?: (result: ArchiveExportRe
               e.currentTarget.value = '';
               if (selected === undefined) return;
               invalidate(); setImportPass(''); setMessage(undefined); setFile(selected);
-            }} />{file !== undefined && <p id={`${id}-selected`} className="hint">{t('upload.selectedFile')}: <bdi dir="ltr"><SafeText value={file.name} /></bdi></p>}</>}</Field>
+            }} />{file !== undefined && <p id={`${id}-selected`} className="hint">{t('upload.selectedFile')}: <bdi dir="ltr"><SafeText value={file.name} dir="ltr" /></bdi></p>}</>}</Field>
             <Field label={t('tagArchive.import.passphrase')}>{(id) => <input id={id} type="password" autoComplete="off" value={importPass} onChange={(e) => { invalidate(); setImportPass(e.target.value); }} />}</Field>
             <label><input type="radio" name="tag-import-mode" checked={mode === 'merge'} onChange={() => { invalidate(); setMode('merge'); }} /> {t('tagArchive.import.merge')}</label>
             <label><input type="radio" name="tag-import-mode" checked={mode === 'replace'} onChange={() => { invalidate(); setMode('replace'); }} /> {t('tagArchive.import.replace')}</label>
