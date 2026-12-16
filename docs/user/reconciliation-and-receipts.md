@@ -78,3 +78,22 @@ Locking the vault clears access from the current component; it does not erase st
 If invalidation history reaches capacity, the vault becomes read-only; export and deletion still work. It retains that
 safety state so an old backup cannot revive invalidated observations. See [ADR-0026](../adr/ADR-0026-local-reconciliation-and-receipt-archive.md)
 for the exact format, limits and lifecycle.
+
+## If the stored data cannot be opened
+
+If the encrypted data stored for a seller and chain cannot be decrypted, or fails its checks (for example after storage
+corruption), the ledger does not read, export or change it. It shows a recovery view instead of the observations, and
+nothing is deleted until you choose to. While the data cannot be opened a scan cannot record observations in it, so that
+scan's saved checkpoint stops advancing.
+
+1. **Export the stored text unchanged** downloads exactly what is stored, still encrypted, as
+   `ghostpay-reconciliation-unreadable.json`. This vault cannot import that file. Keep it in case the cause is fixed later.
+2. **Discard the unreadable data** is available only after that export, and asks for a second confirmation on the page.
+   It replaces the stored text with an empty encrypted ledger, and only if the stored text is still exactly the text you
+   exported and still cannot be opened. If another tab changed it first, nothing is discarded.
+
+Discarding loses the recorded observations, registered invoices, archived receipts and reorg invalidation history that the
+unreadable data held. Scan again to record payments. Because that invalidation history is gone, the empty ledger treats
+every observation in a backup made before the discard as invalidated when you restore it; a new verified scan can record
+it again. The marking uses this device's clock, so a device whose clock was set back after that backup was made may not
+mark all of its observations.
