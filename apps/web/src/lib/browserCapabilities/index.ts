@@ -1,3 +1,16 @@
+/**
+ * PARKED: nothing mounts this module. No view, component, service or entry point imports it and no production code
+ * calls `runCapabilityProbes`, so none of its code or reason strings is in the built app (a search of the built assets
+ * for `presence-only` and `readback-blank` finds nothing) and it has no runtime effect today. The checks that run in the
+ * app are in `lib/browserChecks.ts`. This module stays, with its tests, as a tested building block. Its logic partly
+ * overlaps `browserChecks.ts`, so the two can drift until one of them uses the other.
+ *
+ * If a consumer mounts it, the constraint is: only on an action the person starts (for example a "check this browser"
+ * button), never at startup, on resume or on a timer. The passive set (`PASSIVE_PROBES`) never prompts. The canvas probe
+ * (`INTERACTIVE_PROBES`) draws and reads back a canvas, which can prompt or return altered pixels in Tor Browser, so it
+ * must be requested only after an explicit choice, and its result stays in this tab. Whether to mount it is an owner
+ * decision (W5 review finding F-W1-02).
+ */
 import { PROBES } from './probes';
 import { CAPABILITY_IDS, type CapabilityGlobals, type CapabilityId, type CapabilityResult, type ProbeOptions } from './types';
 

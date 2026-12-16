@@ -77,7 +77,7 @@ Rules used in this file:
 | Web Worker (scanner) | not tested. Scan stops before the network in E1. X5: a refused worker gives one localized message instead of a generic error | not tested. X5 | safely unavailable [N-sim] E1 (JavaScript off) |
 | WebAssembly | not tested. GhostPay does not use it, so no flow depends on it; the CSP has no `wasm-unsafe-eval`. X6 | not tested. Same. Tor Browser's WebAssembly behaviour at Safer is UNVERIFIED | safely unavailable [N-sim] E1 |
 | Service worker, offline shell | not tested. Absent by design (E3 `TB-F5`: no offline shell) | not tested. Same | safely unavailable [N-sim] E1 |
-| Capability detection (local, never transmitted) | not tested. X1: probes are pure, take injected globals, return closed codes only, and a source scan finds no network or identifier reads. The module is **not mounted in the UI**; it is a tested building block | not tested. X1 | not tested. Needs JavaScript, so it cannot run |
+| Capability detection (local, never transmitted) | not tested. X1: probes are pure, take injected globals, return closed codes only, and a source scan finds no network or identifier reads. The module is **parked**: not mounted in the UI and absent from the built artifact, so it has no runtime effect. It is a tested building block. A consumer could mount it only on a user action, never at startup, because its canvas probe can prompt in Tor Browser (UNVERIFIED natively, E5) | not tested. X1 | not tested. Needs JavaScript, so it cannot run |
 
 ### C. Storage and recovery
 
