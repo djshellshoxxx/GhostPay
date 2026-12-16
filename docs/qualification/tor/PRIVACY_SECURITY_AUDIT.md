@@ -21,7 +21,7 @@ anything about the browser that it should not, and would this audit notice if it
 |---|---|---|---|
 | Static (`lib/detectors.mjs`, 13 detectors) | Lexes the JavaScript (own lexer), tokenises HTML, scans CSS, and checks origins, telemetry and error-reporting SDK names, browser fingerprint APIs, referrer policy, CSP, secrets in URLs, file inventory, secret-shaped strings, storage names, cross-origin loads. | The shipped bytes contain no third-party origin, no telemetry SDK, no forbidden fingerprint API, and only reviewed storage names. | That a dynamic path (a string built at run time) never does these things. |
 | Runtime (`lib/runtime.mjs`, `lib/runtime-analysis.mjs`, 14 `AUD-RT-*` detectors) | Loads the built site in Chromium and drives key creation, a vault save, invoice creation and opening, an RPC setting, hostile input, error injection and an external link click. Every off-site request is intercepted. Canary secrets are searched for in requests, storage, console and page text. | During those steps, no canary left the page, the only off-site traffic was the stub RPC the test configured and the clicked link, storage held what the policy allows, and fresh loads create no persistent identifier. | That the paths not driven are clean, or that Tor Browser behaves the same. |
-| Controls (`lib/runtime-controls.mjs` and the static mutations) | Plants known-bad behaviour (86 static mutations, 19 runtime behaviours giving 32 expectations plus one clean negative control) and requires the audit to report each. | The audit can fail. A detector that stops working turns the run red. | Nothing about GhostPay itself. |
+| Controls (`lib/runtime-controls.mjs` and the static mutations) | Plants known-bad behaviour (98 static mutations, 19 runtime behaviours giving 32 expectations plus one clean negative control) and requires the audit to report each. | The audit can fail. A detector that stops working turns the run red. | Nothing about GhostPay itself. |
 
 ## How to run
 
@@ -52,7 +52,14 @@ node scripts/qualification/tor-privacy-audit/run.mjs --build --out /tmp/gp-audit
 ```
 
 Options: `--static`, `--runtime`, `--controls` select parts (default: all); `--verbose` prints every finding;
-`--out <dir>` writes `audit-report.json`.
+`--out <dir>` writes `audit-report.json`; `--inventory <file>` names the `docs/privacy/network-egress-inventory.json` of the
+checkout the artifact was built from (default: the one next to the runner; an unreadable explicit file exits 2).
+Only the names listed in `INVENTORY_BACKED_NAMES` depend on it (see "Adding a rule"). When you audit a branch's artifact from
+a different checkout, pass that branch's own inventory:
+
+```sh
+node scripts/qualification/tor-privacy-audit/run.mjs --site /tmp/gp-pages/site --inventory /path/to/branch/docs/privacy/network-egress-inventory.json
+```
 
 Exit status: `0` when no `fail` finding and every control was detected; `1` on a failed finding or a missed control; `2`
 on a usage or environment error. `warn` findings are documented residual risks and do not change the status.
@@ -60,7 +67,7 @@ on a usage or environment error. `warn` findings are documented residual risks a
 The report is scrubbed: canary text is replaced, stored values are redacted, and only names and sizes remain. Check it with
 `grep -c` for the canary prefix if you want to be sure.
 
-Run the audit's own tests (141 tests, no browser needed):
+Run the audit's own tests (158 tests, no browser needed):
 
 ```sh
 node --test scripts/qualification/tor-privacy-audit/*.test.mjs
@@ -71,15 +78,30 @@ Proposal for the lead: add `scripts/qualification/**/*.test.mjs` to that glob, o
 the existing build step. W5 did not edit either workflow.
 
 Adding a rule: put the allowance in `lib/policy.mjs` with a reason and a maximum count. A new browser API use or a new
-storage name fails the audit until a reviewer adds it there. That is intended.
+storage name fails the audit until a reviewer adds it there. That is intended. Two forms are narrower than a plain bound:
+
+- **Per-source count (`plus`).** `canvas 2d getContext` and `canvas getImageData` have a baseline bound of 2, which is what the
+  main-equivalent artifact uses. One more read of each is accepted only when the exact string literal `READBACK_UNRELIABLE`
+  (the error code that only the qr-exchange readback check throws) is in the same JavaScript file as the reads. The written
+  reason is in `lib/policy.mjs`: synthetic readback fidelity check in qr-exchange `readers.ts`, runs only after a user-chosen
+  image produced no QR, touches no user pixels. A new read on a main-equivalent artifact still fails, a fourth read fails even
+  with the marker, and a marker in a comment, an identifier, a longer string or another file does not count. The marker is a
+  reviewer tripwire, not authentication: whoever plants both a read and the marker string passes this check, so a reviewer
+  still reads any change that adds the marker.
+- **Inventory-backed names (`INVENTORY_BACKED_NAMES`).** The W2 journal backup names (`ghostpay.journal-backup.v1`,
+  `ghostpay.journal-backup.ack.v1`, `ghostpay-journal-backup-export`, `ghostpay-journal-backup-restore`) are accepted only when
+  the inventory passed to the run has the row `journal-backup-state`, that row is zero-egress (`transport` none, no
+  `sensitiveData`) and it lists the name under `storageNames` or `formFieldNames`. Without the row the name is an unclassified
+  finding that says which row to add. This ties the artifact to the inventory, so neither can drift without the other.
 
 ## Result on this branch
 
-Built from commit `f480df0` (same production code as base `d428dff`), release mode, 19 files.
+Built from commit `d428dff` (round 2; the first run used `f480df0`, same production code), release mode, 19 files, 386 rendered
+modules, runner at `330fc464`. See [W5_EVIDENCE.md](W5_EVIDENCE.md) "Round 2 remediation" for the W1, W2 and W4 artifacts.
 
 | Part | Result |
 |---|---|
-| Static | 0 fail, 4 warn, 81 info. Controls: 86 of 86 mutations detected. |
+| Static | 0 fail, 4 warn, 81 info. Controls: 98 of 98 mutations detected (86 at the first run, 12 added in round 2: canvas bound per source and W2 inventory-backed names). |
 | Runtime | 0 fail, 3 warn, 19 info. Controls: 33 of 33 detected (32 planted expectations and 1 clean negative control). |
 | Overall | `PASS`, exit 0. |
 
@@ -106,7 +128,7 @@ and a change.
 | AUD-F06 | Low | **The entry script is fetched on every Home mount.** The release-hash check downloads the whole entry script (about 1.5 MB) each time Home mounts and hashes it. Over Tor this is slow and shows a repeated large transfer to the static host and any observer of the circuit. | `[INV release-hash]`. W4 caches the hash once per page load on its branch (`apps/web/src/lib/release.ts`). | Take W4's change. |
 | AUD-F07 | Low | **Capability-check copy tells the user to allow storage.** `app.checks.storage.unavailable` says "Allow site storage, or export your backups". For a Tor Browser user whose storage is blocked on purpose (Safest, private window, strict settings) this reads as advice to weaken a protection. | `apps/web/locales/en.json:41` on main. W1 and W4 did not change it. | Reword to "export your backups before you close the tab" and drop "Allow site storage". Copy-only, additive. |
 | AUD-F08 | Low | **External links on help and privacy pages lack `rel=noreferrer`.** The page-wide `no-referrer` meta policy still applies, and the click produced no `Referer`. A browser that ignores the meta policy would send one. | `[INV external-navigation]`; `[RT AUD-RT-REFERER]` (clicked link, Referer null). | Add `rel="noreferrer noopener"` to the external anchors in the help and privacy pages. Defence in depth. |
-| AUD-F09 | Info | **Accepted browser reads.** `navigator.languages` (locale), `navigator.connection` (React DOM, guarded), `matchMedia`, `devicePixelRatio`, `innerWidth`, `innerHeight` (layout), `toLocaleString` and `Intl` formatters (display), `getImageData` (QR decode of a user-chosen image, at most 2 sites), `getUserMedia` (camera scan after an explicit action), `wakeLock` (QR display). Each is local and never sent. | `lib/policy.mjs` with a reason and a maximum count per API; `[RT AUD-RT-FINGERPRINT]`: no fingerprint API touched by app code during the run. | None. A new use fails the audit until reviewed. |
+| AUD-F09 | Info | **Accepted browser reads.** `navigator.languages` (locale), `navigator.connection` (React DOM, guarded), `matchMedia`, `devicePixelRatio`, `innerWidth`, `innerHeight` (layout), `toLocaleString` and `Intl` formatters (display), `getImageData` (QR decode of a user-chosen image: 2 sites, 3 only with the qr-exchange readback marker), `getUserMedia` (camera scan after an explicit action), `wakeLock` (QR display). Each is local and never sent. | `lib/policy.mjs` with a reason and a maximum count per API; `[RT AUD-RT-FINGERPRINT]`: no fingerprint API touched by app code during the run. | None. A new use fails the audit until reviewed. |
 | AUD-F10 | Info | **Download name identifies the product.** The keystore is saved as `ghostpay-keystore.json`. Anyone who sees the downloads folder can tell the user holds a GhostPay keystore. | `[RT AUD-RT-DOWNLOAD]`. | Optional: a neutral default file name. A privacy trade-off against ease of finding the file. Owner decision. |
 | AUD-F11 | Info | **Vite preload helper creates `<link>` elements.** Reported as info, not as an origin. | `RUNTIME_POLICY.infoTags` in `lib/runtime-analysis.mjs` (reported at info level in the runtime run). | None. |
 
