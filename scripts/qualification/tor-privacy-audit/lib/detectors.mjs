@@ -550,7 +550,7 @@ const storageInventory = {
     { name: 'install identifier key', plant: (s) => appendJs(s, 'localStorage.setItem("ghostpay.install-id",crypto.randomUUID());') },
     { name: 'new IndexedDB database', plant: (s) => appendJs(s, 'indexedDB.open("ghostpay-shadow-copy",1);') },
     // Inventory-backed names (lib/policy.mjs INVENTORY_BACKED_NAMES): reviewed only when the inventory row documents them.
-    { name: 'W2 backup storage name with no inventory row', plant: (s) => appendJs(s, W2_BACKUP_JS) },
+    { name: 'W2 backup storage name with no inventory row', plant: (s) => { appendJs(s, W2_BACKUP_JS); delete s.inventory; } },
     { name: 'W2 backup storage name when the inventory row does not list it', plant: (s) => { appendJs(s, W2_BACKUP_JS); s.inventory = inventoryFromJson({ surfaces: [w2BackupRow({ storageNames: ['ghostpay.journal-backup.v1'] })] }); } },
     { name: 'W2 backup form-field name listed under storageNames only', plant: (s) => { appendJs(s, W2_BACKUP_JS); s.inventory = inventoryFromJson({ surfaces: [w2BackupRow({ formFieldNames: [], storageNames: [...W2_BACKUP_ROW.storageNames, ...W2_BACKUP_ROW.formFieldNames] })] }); } },
     { name: 'W2 backup names whose inventory row is not zero-egress', plant: (s) => { appendJs(s, W2_BACKUP_JS); s.inventory = inventoryFromJson({ surfaces: [w2BackupRow({ transport: 'json-rpc-http' })] }); } },

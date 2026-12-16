@@ -219,3 +219,11 @@ test('loadInventory: reads the repository inventory by row id, and refuses a fil
   assert.throws(() => inventoryFromJson({ surfaces: [{ id: 1 }] }), /id/);
   assert.throws(() => loadInventory('/nonexistent/inventory.json'), /inventory/i);
 });
+
+test('mutation controls still detect their plants when the run was given an inventory that carries the W2 row', async () => {
+  // run.mjs attaches the checkout's inventory to the site, and cloneSite carries it into every control. A control that
+  // relies on "no inventory" must say so itself, or it would be missed exactly when auditing the W2 artifact.
+  const s = await siteWithInventory([w2Row()]);
+  const bad = runControls(s, cloneSite).filter((r) => !r.ok);
+  assert.deepEqual(bad, [], bad.map((b) => `${b.detector}: ${b.control}: ${b.detail}`).join('\n'));
+});
