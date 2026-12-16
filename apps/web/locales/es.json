@@ -2660,6 +2660,19 @@
     "app.lock.keptUnconfirmed": "GhostPay locked. Local tags locked. Seller keys are retained because a recoverable copy could not be confirmed.",
     "app.lock.keptSigner": "GhostPay locked. Local tags locked. Seller keys stay loaded because the invoice-signing key has no backup.",
     "app.lock.wipedNotice": "Seller keys were wiped from memory when GhostPay was locked. Load them again under Seller keys from your keystore file, the browser vault or your hex keys.",
-    "app.lock.suspended.title": "Session locked"
+    "app.lock.suspended.title": "Session locked",
+    "error.reconciliationVault.noStoredReconciliationDataToExport": "No encrypted reconciliation data is stored for this seller and chain.",
+    "error.reconciliationVault.storedReconciliationDataChangedAndWasNotDiscarded": "The stored reconciliation data changed since it was exported, so nothing was discarded. Export it again before discarding.",
+    "error.reconciliationVault.storedReconciliationDataIsReadableAndWasNotDiscarded": "The stored reconciliation data can be opened, so nothing was discarded. Lock and unlock the vault to use it.",
+    "ledger.unreadable.title": "Encrypted reconciliation data cannot be opened",
+    "ledger.unreadable.body": "The reconciliation data stored on this device for this seller and chain could not be decrypted or failed its checks, so it is not used. Nothing has been deleted. Export the stored text first: the file is exactly what is stored, still encrypted, and this vault cannot import it back. Keep it in case the cause is fixed later.",
+    "ledger.unreadable.export": "Export the stored text unchanged",
+    "ledger.unreadable.exported": "Exported. Keep this file: once you discard the data it is the only copy of what could not be opened.",
+    "ledger.unreadable.discard": "Discard the unreadable data",
+    "ledger.unreadable.confirmTitle": "Discard the unreadable data?",
+    "ledger.unreadable.confirmBody": "This replaces the stored data with an empty encrypted ledger. Recorded observations, registered invoices, archived receipts and reorg invalidation history it held are lost. Scan again to record payments afresh. A backup made before this discard restores with every observation marked invalid until a new verified scan records it again.",
+    "ledger.unreadable.confirm": "Discard and start an empty ledger",
+    "ledger.unreadable.cancel": "Keep the data and go back",
+    "ledger.unreadable.discarded": "The unreadable data was discarded. The ledger is empty. Scan again to record payments."
   }
 }
