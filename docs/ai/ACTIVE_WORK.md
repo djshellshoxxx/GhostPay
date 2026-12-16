@@ -6,6 +6,13 @@ Codex coordinator on `feat/gp-cs-01-dormant-review`, base `2dc73377bb61f8286cd8b
 - Acceptance requires a portable offline review of verified shielded invoice facts, locked fee terms, conservation, synthetic backup restoration, adapter and browser evidence, independent review and lean exclusion. No settlement, public fallback, new dependencies, protocol choice or activation. Existing owners retain all other files, including #945, #996, #926, #963, #941, #908, #897 and #931 boundaries.
 
 ---
+# Tor Browser compatibility: independent privacy and security audit (W5) — 2026-12-16
+
+Worker: W5 (Claude Code, Tor mission). Branch `tor/w5-privacy-audit`. Base `d428dffc57472149bf64bfced016965a972e3b7a`.
+Owned paths: new `scripts/qualification/tor-privacy-audit/**`, new `docs/qualification/tor/{PRIVACY_OBSERVER_MATRIX,PRIVACY_SECURITY_AUDIT,SUPPLY_CHAIN,W5_REVIEW_FINDINGS,W5_EVIDENCE}.md`, `docs/privacy/network-egress-inventory.json` (drift rows only, if its test allows), this entry. Read-only on every other path and on the other Tor worker branches.
+Acceptance: executable audit of the built lean Pages artifact (third-party origins, fonts, telemetry, WebSocket, service worker, WebAssembly, referrer policy, URL secrets, fingerprint API reads, console canaries, storage plaintext inventory, cross-origin channels) with a mutation control per detector; observer matrix; dependency and supply-chain check; severity-rated differential review of W1-W4. No new dependency, no edit to `scripts/qa/tor-privacy/**` or the Tor workflow, no stopped-product or FHE work. Chromium and jsdom results are not Tor Browser evidence.
+
+---
 
 # SCAN-A/SCAN-B slice — optional reference service for the public `/v1/logs` announcement API (2026-11-25 UTC)
 
