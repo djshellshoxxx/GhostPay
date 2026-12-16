@@ -32,7 +32,7 @@ function cssReferences(css, where) {
   return found;
 }
 
-function declaredName(node) {
+export function declaredName(node) {
   const p = node.parent;
   return (ts.isParameter(p) || ts.isVariableDeclaration(p) || ts.isFunctionDeclaration(p) || ts.isFunctionExpression(p) || ts.isClassDeclaration(p) || ts.isMethodDeclaration(p)
     || ts.isPropertyDeclaration(p) || ts.isBindingElement(p)) && p.name === node
