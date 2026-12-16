@@ -49,6 +49,8 @@ let data: Map<string, string>;
 let writes: number;
 /** Runs once, just before the next swap is compared: lets a test slip another tab's write in between read and swap. */
 let beforeSwap: (() => void) | undefined;
+/** The next compare-and-swap that finds the expected text fails this way: before the commit, or after it landed. */
+let failNext: 'abort' | 'throw-after-commit' | undefined;
 
 function panel(overrides: Partial<React.ComponentProps<typeof ReconciliationLedger>> = {}) {
   return <ReconciliationLedger chainId={84532} sellerKeyId={keyId} matches={[match()]} scanMatchesCurrentScope {...overrides} />;
@@ -63,6 +65,7 @@ beforeEach(async () => {
   data = new Map();
   writes = 0;
   beforeSwap = undefined;
+  failNext = undefined;
   const store: ReconciliationVaultStore = {
     read: (key) => Promise.resolve(data.get(key) ?? null),
     compareAndSwap: (key, expected, next, guard) => {
@@ -71,8 +74,12 @@ beforeEach(async () => {
       hook?.();
       guard();
       if ((data.get(key) ?? null) !== expected) return Promise.resolve(false);
+      const failure = failNext;
+      failNext = undefined;
+      if (failure === 'abort') return Promise.reject(new Error('transaction aborted'));
       data.set(key, next);
       writes++;
+      if (failure === 'throw-after-commit') return Promise.reject(new Error('connection lost after commit'));
       return Promise.resolve(true);
     },
   };
@@ -164,8 +171,9 @@ describe('reconciliation ledger: unreadable stored vault', () => {
     data.set(storeKey, CORRUPT);
     captureDownloads();
     const dialog = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const announce = vi.fn();
     const user = userEvent.setup();
-    render(panel());
+    render(panel({ onAnnounce: announce }));
     await unlock(user);
     await user.click(await screen.findByRole('button', { name: EXPORT }));
     await waitFor(() => expect(button(DISCARD).disabled).toBe(false));
@@ -181,9 +189,14 @@ describe('reconciliation ledger: unreadable stored vault', () => {
     expect(data.get(storeKey)).toBe(CORRUPT);
 
     await user.click(screen.getByRole('button', { name: DISCARD }));
+    // Nothing is announced before the discard has happened.
+    expect(announce).not.toHaveBeenCalled();
     await user.click(await screen.findByRole('button', { name: CONFIRM }));
     expect(await screen.findByRole('button', { name: NORMAL_EXPORT })).toBeTruthy();
     expect(dialog).not.toHaveBeenCalled();
+    // Screen-reader users hear the outcome once, and the text is the one in the catalog.
+    expect(announce).toHaveBeenCalledTimes(1);
+    expect(announce).toHaveBeenCalledWith(SOURCE_TRANSLATOR.t('ledger.unreadable.discarded'));
     expect(screen.queryByText(TITLE)).toBeNull();
     expect(data.get(storeKey)).not.toBe(CORRUPT);
     expect(writes).toBe(1);
@@ -236,6 +249,63 @@ describe('reconciliation ledger: unreadable stored vault', () => {
     expect(screen.getByText(TITLE)).toBeTruthy();
     await waitFor(() => expect(screen.queryByRole('button', { name: CONFIRM })).toBeNull());
     expect(button(DISCARD).disabled).toBe(true);
+  });
+
+  it('keeps the data and the recovery view when the storage transaction aborts, and lets the owner export and retry', async () => {
+    data.set(storeKey, CORRUPT);
+    captureDownloads();
+    const announce = vi.fn();
+    const user = userEvent.setup();
+    render(panel({ onAnnounce: announce }));
+    await unlock(user);
+    await user.click(await screen.findByRole('button', { name: EXPORT }));
+    await waitFor(() => expect(button(DISCARD).disabled).toBe(false));
+    await user.click(screen.getByRole('button', { name: DISCARD }));
+    failNext = 'abort';
+    await user.click(await screen.findByRole('button', { name: CONFIRM }));
+
+    expect(await screen.findByText('Encrypted reconciliation action failed.')).toBeTruthy();
+    expect(data.get(storeKey)).toBe(CORRUPT);
+    expect(writes).toBe(0);
+    expect(announce).not.toHaveBeenCalled();
+    // Still unreadable: the recovery view stays, and the old export no longer authorises a discard.
+    await waitFor(() => expect(screen.queryByRole('button', { name: CONFIRM })).toBeNull());
+    expect(screen.getByText(TITLE)).toBeTruthy();
+    expect(button(DISCARD).disabled).toBe(true);
+
+    await user.click(screen.getByRole('button', { name: EXPORT }));
+    await waitFor(() => expect(button(DISCARD).disabled).toBe(false));
+    await user.click(screen.getByRole('button', { name: DISCARD }));
+    await user.click(await screen.findByRole('button', { name: CONFIRM }));
+    expect(await screen.findByRole('button', { name: NORMAL_EXPORT })).toBeTruthy();
+    expect(writes).toBe(1);
+    expect(announce).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves the recovery view when the discard committed but its completion was lost, and does not announce a discard', async () => {
+    data.set(storeKey, CORRUPT);
+    captureDownloads();
+    const announce = vi.fn();
+    const user = userEvent.setup();
+    render(panel({ onAnnounce: announce }));
+    await unlock(user);
+    await user.click(await screen.findByRole('button', { name: EXPORT }));
+    await waitFor(() => expect(button(DISCARD).disabled).toBe(false));
+    await user.click(screen.getByRole('button', { name: DISCARD }));
+    failNext = 'throw-after-commit';
+    await user.click(await screen.findByRole('button', { name: CONFIRM }));
+
+    expect(await screen.findByText('Encrypted reconciliation action failed.')).toBeTruthy();
+    // The write landed, so the re-inspection finds a readable vault and the dead-end discard offer is gone.
+    await waitFor(() => expect(screen.queryByText(TITLE)).toBeNull());
+    expect(screen.queryByRole('button', { name: DISCARD })).toBeNull();
+    expect(data.get(storeKey)).not.toBe(CORRUPT);
+    expect(writes).toBe(1);
+    expect(announce).not.toHaveBeenCalled();
+    // The ledger is usable again after an ordinary unlock.
+    await unlock(user);
+    expect(await screen.findByRole('button', { name: NORMAL_EXPORT })).toBeTruthy();
+    expect((await vault.readState()).records).toEqual([]);
   });
 
   it('leaves the recovery view and keeps the data when the stored vault became readable before the confirmation', async () => {

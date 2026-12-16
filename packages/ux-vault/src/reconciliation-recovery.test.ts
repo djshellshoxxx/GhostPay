@@ -248,6 +248,40 @@ describe('discardUnreadable', () => {
     expect(store.commits).toBe(0);
   });
 
+  it('leaves the stored text alone when the storage transaction aborts, so the same discard can be retried', async () => {
+    const { store, vault } = await seeded('corrupt');
+    store.failures.push('abort');
+    await expect(vault.discardUnreadable('corrupt')).rejects.toThrow('transaction aborted');
+    expect(store.data.get(storeKey)).toBe('corrupt');
+    expect(store.commits).toBe(0);
+    await vault.discardUnreadable('corrupt');
+    expect(store.commits).toBe(1);
+    await expect(vault.inspectStored()).resolves.toEqual({ kind: 'readable' });
+  });
+
+  it('reports a commit whose completion was lost as a failure, and refuses the retry as a changed text', async () => {
+    let notified = 0;
+    const notifying = (await import('./portable.js')).createReconciliationApi({ notify: () => { notified++; } });
+    const store = new MemoryCasStore();
+    store.data.set(storeKey, 'corrupt');
+    const vault = new notifying.ReconciliationVault(store, scope, () => undefined, () => NOW);
+    await vault.unlock(new Uint8Array(32).fill(VIEWING_KEY_FILL));
+    store.failures.push('throw-after-commit');
+
+    await expect(vault.discardUnreadable('corrupt')).rejects.toThrow('connection lost after commit');
+    // The write did land: the vault is now the empty one, and no change was announced for a failed call.
+    expect(store.commits).toBe(1);
+    expect(notified).toBe(0);
+    const written = store.data.get(storeKey)!;
+    expect(written).not.toBe('corrupt');
+    await expect(vault.inspectStored()).resolves.toEqual({ kind: 'readable' });
+    // Retrying with the text that was exported must not overwrite what is there now.
+    await expect(vault.discardUnreadable('corrupt')).rejects.toMatchObject({ translation: { key: KEYS.changed } });
+    await expect(vault.discardUnreadable(written)).rejects.toMatchObject({ translation: { key: KEYS.readable } });
+    expect(store.data.get(storeKey)).toBe(written);
+    expect(store.commits).toBe(1);
+  });
+
   it('does not discard when the session guard fails inside the storage transaction', async () => {
     let allow = true;
     const { store, vault } = await seeded('corrupt', { guard: () => { if (!allow) throw new PortableVaultError({ key: KEYS.stale }); } });
