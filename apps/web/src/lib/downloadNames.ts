@@ -21,6 +21,8 @@ export const DOWNLOAD_NAMES = Object.freeze([
   'ghostpay-invoice.txt',
   'ghostpay-proof-of-payment.json',
   'ghostpay-reconciliation-encrypted.json',
+  // BL-01: the stored reconciliation text exactly as held, kept before an unreadable vault is discarded.
+  'ghostpay-reconciliation-unreadable.json',
   'ghostpay-untrusted-legacy-ledger.txt',
   'ghostpay-policy-record.json',
   'ghostpay-tags.gpa',

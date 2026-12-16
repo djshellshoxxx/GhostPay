@@ -1,0 +1,281 @@
+// @vitest-environment jsdom
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { recordFromVerifiedMatch } from '../lib/reconciliationLedger';
+import { ReconciliationVault, type ReconciliationVaultStore } from '../lib/reconciliationVault';
+import { clearSession, generateSession } from '../lib/session';
+import { checkpointKeyId, type ScanMatch } from '../lib/scanClient';
+import { ReconciliationLedger } from './ReconciliationLedger';
+
+/**
+ * BL-01: the recovery view for a stored reconciliation vault that cannot be opened. The real vault and a real
+ * compare-and-swap store back every case; only the session factory is replaced. Synthetic data only.
+ */
+const factory = vi.hoisted(() => ({ create: vi.fn() }));
+vi.mock('../lib/reconciliationVault', async (original) => ({
+  ...(await original<typeof import('../lib/reconciliationVault')>()),
+  createCurrentReconciliationVault: factory.create,
+}));
+
+const TX = `0x${'b'.repeat(64)}`;
+const BLOCK = `0x${'c'.repeat(64)}`;
+const ADDRESS = `0x${'d'.repeat(40)}`;
+const CORRUPT = '{"format":"ghostpay-reconciliation","truncated';
+
+function match(): ScanMatch {
+  return {
+    chainId: 84532,
+    announcement: {
+      id: `${BLOCK}:3`, transactionHash: TX, blockNumber: 120n, blockHash: BLOCK, logIndex: 3, schemeId: 1n,
+      caller: `0x${'1'.repeat(40)}`, stealthAddress: ADDRESS, ephemeralPublicKey: `0x02${'2'.repeat(64)}`, metadata: '0x',
+      blockTimestamp: '1500',
+    },
+    stealthAddress: ADDRESS,
+    metadata: { kind: 'native', token: '0x', netAmount: 2500000n, viewTag: 5 },
+    viaRouter: true,
+    tagMatches: true,
+    receipt: 'verified',
+  } as unknown as ScanMatch;
+}
+
+let keyId: string;
+let storeKey: string;
+let vault: ReconciliationVault;
+let data: Map<string, string>;
+let writes: number;
+
+function panel(overrides: Partial<React.ComponentProps<typeof ReconciliationLedger>> = {}) {
+  return <ReconciliationLedger chainId={84532} sellerKeyId={keyId} matches={[match()]} scanMatchesCurrentScope {...overrides} />;
+}
+
+beforeEach(async () => {
+  window.localStorage.clear();
+  clearSession();
+  const session = generateSession();
+  keyId = checkpointKeyId(session.spendingPublicKey, session.viewingPublicKey);
+  storeKey = `${keyId}:84532`;
+  data = new Map();
+  writes = 0;
+  const store: ReconciliationVaultStore = {
+    read: (key) => Promise.resolve(data.get(key) ?? null),
+    compareAndSwap: (key, expected, next, guard) => {
+      guard();
+      if ((data.get(key) ?? null) !== expected) return Promise.resolve(false);
+      data.set(key, next);
+      writes++;
+      return Promise.resolve(true);
+    },
+  };
+  const open = async (): Promise<ReconciliationVault> => {
+    const opened = new ReconciliationVault(store, { chainId: 84532, sellerKeyId: keyId }, () => undefined);
+    await opened.unlock(new Uint8Array(32).fill(7));
+    return opened;
+  };
+  // The screen locks its vault on lock and unmount, as the real factory returns a fresh one each time.
+  vault = await open();
+  factory.create.mockImplementation(open);
+});
+
+afterEach(() => {
+  cleanup();
+  clearSession();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+/** Captures what a download carries: the Blob handed to the browser and the suggested file name. */
+function captureDownloads(): { readonly blobs: Blob[]; readonly names: string[] } {
+  const blobs: Blob[] = [];
+  const names: string[] = [];
+  vi.spyOn(URL, 'createObjectURL').mockImplementation((blob) => { blobs.push(blob as Blob); return 'blob:capture'; });
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function click(this: HTMLAnchorElement) { names.push(this.download); });
+  return { blobs, names };
+}
+
+async function unlock(user: ReturnType<typeof userEvent.setup>): Promise<void> {
+  await user.click(screen.getByRole('button', { name: 'Unlock encrypted reconciliation vault' }));
+}
+
+const TITLE = 'Encrypted reconciliation data cannot be opened';
+const EXPORT = 'Export the stored text unchanged';
+const DISCARD = 'Discard the unreadable data';
+const CONFIRM = 'Discard and start an empty ledger';
+const NORMAL_EXPORT = 'Export encrypted reconciliation backup';
+const NORMAL_DELETE = 'Delete encrypted observations';
+const button = (name: string): HTMLButtonElement => screen.getByRole<HTMLButtonElement>('button', { name });
+
+describe('reconciliation ledger: unreadable stored vault', () => {
+  it('shows the recovery view only when the stored data cannot be opened, and keeps the normal tools out of it', async () => {
+    const healthy = userEvent.setup();
+    const view = render(panel());
+    await unlock(healthy);
+    expect(await screen.findByRole('button', { name: NORMAL_EXPORT })).toBeTruthy();
+    expect(screen.queryByText(TITLE)).toBeNull();
+    expect(screen.queryByRole('button', { name: EXPORT })).toBeNull();
+    expect(screen.queryByRole('button', { name: DISCARD })).toBeNull();
+    view.unmount();
+
+    data.set(storeKey, CORRUPT);
+    const user = userEvent.setup();
+    render(panel());
+    await unlock(user);
+    expect(await screen.findByText(TITLE)).toBeTruthy();
+    expect(screen.getByRole('button', { name: EXPORT })).toBeTruthy();
+    // Normal read, export and clear stay unavailable (and fail closed in the vault): nothing here can delete by accident.
+    expect(screen.queryByRole('button', { name: NORMAL_EXPORT })).toBeNull();
+    expect(screen.queryByRole('button', { name: NORMAL_DELETE })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Add verified payment to ledger' })).toBeNull();
+    await expect(vault.exportEncrypted()).rejects.toBeTruthy();
+    await expect(vault.clearRecords()).rejects.toBeTruthy();
+    expect(data.get(storeKey)).toBe(CORRUPT);
+    expect(writes).toBe(0);
+  });
+
+  it('exports the stored text exactly as it is, and offers discard only after that export', async () => {
+    data.set(storeKey, CORRUPT);
+    const downloads = captureDownloads();
+    const user = userEvent.setup();
+    render(panel());
+    await unlock(user);
+    const discard = await screen.findByRole<HTMLButtonElement>('button', { name: DISCARD });
+    expect(discard.disabled).toBe(true);
+
+    await user.click(screen.getByRole('button', { name: EXPORT }));
+    await waitFor(() => expect(downloads.blobs).toHaveLength(1));
+    expect(await downloads.blobs[0]!.text()).toBe(CORRUPT);
+    expect(downloads.names).toEqual(['ghostpay-reconciliation-unreadable.json']);
+    expect(await screen.findByText(/Exported\. Keep this file/)).toBeTruthy();
+    await waitFor(() => expect(button(DISCARD).disabled).toBe(false));
+    expect(data.get(storeKey)).toBe(CORRUPT);
+    expect(writes).toBe(0);
+  });
+
+  it('discards in two in-component steps, with no browser dialog, and leaves a writable vault', async () => {
+    data.set(storeKey, CORRUPT);
+    captureDownloads();
+    const dialog = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const user = userEvent.setup();
+    render(panel());
+    await unlock(user);
+    await user.click(await screen.findByRole('button', { name: EXPORT }));
+    await waitFor(() => expect(button(DISCARD).disabled).toBe(false));
+    await user.click(screen.getByRole('button', { name: DISCARD }));
+
+    // Step two: the warning is on the page, nothing is deleted yet, and the browser dialog is not used.
+    const warning = await screen.findByText(/Recorded observations, registered invoices, archived receipts and reorg invalidation history/);
+    expect(warning.textContent).toMatch(/lost/);
+    expect(warning.textContent).toMatch(/Scan again/);
+    expect(data.get(storeKey)).toBe(CORRUPT);
+    await user.click(screen.getByRole('button', { name: 'Keep the data and go back' }));
+    expect(screen.queryByRole('button', { name: CONFIRM })).toBeNull();
+    expect(data.get(storeKey)).toBe(CORRUPT);
+
+    await user.click(screen.getByRole('button', { name: DISCARD }));
+    await user.click(await screen.findByRole('button', { name: CONFIRM }));
+    expect(await screen.findByRole('button', { name: NORMAL_EXPORT })).toBeTruthy();
+    expect(dialog).not.toHaveBeenCalled();
+    expect(screen.queryByText(TITLE)).toBeNull();
+    expect(data.get(storeKey)).not.toBe(CORRUPT);
+    expect(writes).toBe(1);
+
+    // The next verified match persists, so the scan checkpoint can advance again.
+    await user.click(screen.getByRole('button', { name: 'Add verified payment to ledger' }));
+    expect(await screen.findByText(TX)).toBeTruthy();
+    expect(writes).toBe(2);
+    expect((await vault.readState()).records).toHaveLength(1);
+  });
+
+  it('refuses to discard when another tab replaced the stored text after the export', async () => {
+    data.set(storeKey, CORRUPT);
+    captureDownloads();
+    const user = userEvent.setup();
+    render(panel());
+    await unlock(user);
+    await user.click(await screen.findByRole('button', { name: EXPORT }));
+    await waitFor(() => expect(button(DISCARD).disabled).toBe(false));
+    await user.click(screen.getByRole('button', { name: DISCARD }));
+    data.set(storeKey, 'another tab wrote different unreadable text');
+    await user.click(await screen.findByRole('button', { name: CONFIRM }));
+
+    expect(await screen.findByText(/changed since it was exported, so nothing was discarded/)).toBeTruthy();
+    expect(data.get(storeKey)).toBe('another tab wrote different unreadable text');
+    expect(writes).toBe(0);
+    // Back in the export step: the old export no longer authorises a discard.
+    expect(screen.queryByRole('button', { name: CONFIRM })).toBeNull();
+    expect(button(DISCARD).disabled).toBe(true);
+  });
+
+  it('leaves the recovery view and keeps the data when the stored vault became readable before the confirmation', async () => {
+    data.set(storeKey, CORRUPT);
+    captureDownloads();
+    const user = userEvent.setup();
+    render(panel());
+    await unlock(user);
+    await user.click(await screen.findByRole('button', { name: EXPORT }));
+    await waitFor(() => expect(button(DISCARD).disabled).toBe(false));
+    await user.click(screen.getByRole('button', { name: DISCARD }));
+    // Another tab repaired the vault: here, a healthy vault with one observation takes its place.
+    const healthy = new Map<string, string>();
+    const other = new ReconciliationVault({
+      read: (key) => Promise.resolve(healthy.get(key) ?? null),
+      compareAndSwap: (key, expected, next) => { if ((healthy.get(key) ?? null) !== expected) return Promise.resolve(false); healthy.set(key, next); return Promise.resolve(true); },
+    }, { chainId: 84532, sellerKeyId: keyId }, () => undefined);
+    await other.unlock(new Uint8Array(32).fill(7));
+    await other.save(recordFromVerifiedMatch(match(), keyId));
+    data.set(storeKey, healthy.get(storeKey)!);
+    const readable = data.get(storeKey);
+    await user.click(await screen.findByRole('button', { name: CONFIRM }));
+
+    expect(await screen.findByText(/changed since it was exported, so nothing was discarded/)).toBeTruthy();
+    expect(data.get(storeKey)).toBe(readable);
+    expect(writes).toBe(0);
+    expect(screen.queryByText(TITLE)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Unlock encrypted reconciliation vault' })).toBeTruthy();
+  });
+
+  it('forgets the export and the pending confirmation when the vault is locked', async () => {
+    data.set(storeKey, CORRUPT);
+    captureDownloads();
+    const user = userEvent.setup();
+    render(panel());
+    await unlock(user);
+    await user.click(await screen.findByRole('button', { name: EXPORT }));
+    await waitFor(() => expect(button(DISCARD).disabled).toBe(false));
+    await user.click(screen.getByRole('button', { name: DISCARD }));
+    expect(await screen.findByRole('button', { name: CONFIRM })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Lock reconciliation vault' }));
+
+    expect(screen.queryByText(TITLE)).toBeNull();
+    expect(screen.queryByRole('button', { name: CONFIRM })).toBeNull();
+    await unlock(user);
+    expect((await screen.findByRole<HTMLButtonElement>('button', { name: DISCARD })).disabled).toBe(true);
+    expect(data.get(storeKey)).toBe(CORRUPT);
+  });
+
+  it('marks a backup taken before the discard invalid on restore, so lost reorg history cannot be bypassed', async () => {
+    const oldStore = new Map<string, string>();
+    const old = new ReconciliationVault({
+      read: (key) => Promise.resolve(oldStore.get(key) ?? null),
+      compareAndSwap: (key, expected, next) => { if ((oldStore.get(key) ?? null) !== expected) return Promise.resolve(false); oldStore.set(key, next); return Promise.resolve(true); },
+    }, { chainId: 84532, sellerKeyId: keyId }, () => undefined);
+    await old.unlock(new Uint8Array(32).fill(7));
+    await old.save(recordFromVerifiedMatch(match(), keyId, undefined, 1_700_000_000_000));
+    const backup = await old.exportEncrypted();
+
+    data.set(storeKey, CORRUPT);
+    captureDownloads();
+    const user = userEvent.setup();
+    render(panel({ matches: [] }));
+    await unlock(user);
+    await user.click(await screen.findByRole('button', { name: EXPORT }));
+    await waitFor(() => expect(button(DISCARD).disabled).toBe(false));
+    await user.click(screen.getByRole('button', { name: DISCARD }));
+    await user.click(await screen.findByRole('button', { name: CONFIRM }));
+    await screen.findByRole('button', { name: NORMAL_EXPORT });
+
+    // The vault the screen just emptied carries the cutoff: the earlier backup restores as invalidated.
+    const preview = await vault.previewImport(backup);
+    expect(preview).toMatchObject({ recordCount: 1, invalidatedCount: 1 });
+  });
+});
