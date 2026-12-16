@@ -16,11 +16,20 @@ export type Hex = `0x${string}`;
 
 export const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
-/** Bounded, dense copy of an untrusted array; refuses holes and anything over `max` items. */
+/**
+ * Bounded, dense copy of an untrusted array; refuses holes and anything over `max` items. Reads `length` and every
+ * item exactly once (R1, W6-12): a getter or Proxy cannot change a value between the check and the copy.
+ */
 export function list(v: unknown, max: number, reason: RailgunErrorReason, what: string): unknown[] {
-  if (!Array.isArray(v) || v.length > max) return rgFail(reason, `${what} must be an array of at most ${String(max)} items`);
-  for (let i = 0; i < v.length; i++) if (!Object.hasOwn(v, i)) rgFail(reason, `${what} has holes`);
-  return Array.from(v);
+  if (!Array.isArray(v)) return rgFail(reason, `${what} must be an array of at most ${String(max)} items`);
+  const n: unknown = v.length;
+  if (typeof n !== 'number' || !Number.isSafeInteger(n) || n > max) return rgFail(reason, `${what} must be an array of at most ${String(max)} items`);
+  const out: unknown[] = [];
+  for (let i = 0; i < n; i++) {
+    if (!Object.hasOwn(v, i)) rgFail(reason, `${what} has holes`);
+    out.push(v[i]);
+  }
+  return out;
 }
 
 /** `0x` + exactly `2 * bytes` hex digits (any case) to bigint. */

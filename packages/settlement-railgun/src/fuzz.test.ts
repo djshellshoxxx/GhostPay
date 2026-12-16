@@ -14,9 +14,9 @@ import { checkShieldTx, checkTransact } from './calldata.js';
 import { isRailgunError } from './errors.js';
 import { CAPTURE } from './fixtures.testutil.js';
 import { checkBalances, checkBroadcasterQuote, checkProved, checkReceipt, checkUnsignedTx, type ProvedTransact } from './port.js';
-import { createRailgunSettlementProvider } from './provider.js';
 import {
-  EXIT, FakeChain, PAYER_0ZK, PROXY, TOKEN, transferRules, unshieldRules, capturedVerifier, fakePort, lower, receiptOf, syntheticDeployment, toUnsigned, transferProved, unshieldProved,
+  EXIT, FIX, FakeChain, PAYER_0ZK, PROXY, TOKEN, transferRules, unshieldRules, authorizeReviewed, capturedVerifier, fakePort, harness, lower, receiptOf, syntheticDeployment, toUnsigned,
+  transferProved, unshieldProved,
 } from './testkit.testutil.js';
 import { SNARK_SCALAR_FIELD, type Hex } from './util.js';
 import { verifyTransactProof } from './verify.js';
@@ -136,22 +136,16 @@ describe('untrusted port output validators', () => {
 });
 
 const NOW = SYNTHETIC_NOW;
-const identity = (b: Uint8Array): Promise<Uint8Array> => Promise.resolve(b);
-const FIX = { chainId: 31337, address: TOKEN, decimals: 18, symbol: 'FIX', status: 'synthetic' as const };
-function provider(chain = new FakeChain(), journal = new InMemoryIntentJournal(), wallet: 'payer' | 'payee' = 'payer') {
-  return createRailgunSettlementProvider({
-    deployment: syntheticDeployment(), policy: createNetworkPolicy({ chainIds: [31337], assets: [FIX] }), port: fakePort({ wallet }), reader: chain,
-    verifier: capturedVerifier, journal, seal: identity, open: identity, clock: () => NOW * 1000,
-    approval: { approvalId: 'owner-approval-fuzz', scope: 'railgun-v2', chainIds: [31337], expiresAt: NOW + 3600 },
-  });
-}
+// R1: the factory is async and fully wired (wallet pin, content key, recovery gate, bound approval): the shared harness.
+const provider = (chain = new FakeChain(), journal = new InMemoryIntentJournal(), wallet: 'payer' | 'payee' = 'payer') =>
+  harness({ chain, journal, wallet, policy: createNetworkPolicy({ chainIds: [31337], assets: [FIX] }) });
 
 describe('fee disclosure properties', () => {
   it('withdrawal quotes conserve value for any amount and on-chain fee (1,000 runs)', async () => {
+    // R1: one provider over a shared fake chain (quotes read the fee from the chain each time) instead of one per run.
+    const { provider: p, chain } = await provider();
     await fc.assert(fc.asyncProperty(fc.bigInt({ min: 1n, max: (1n << 120n) - 1n }), fc.integer({ min: 0, max: 25 }), async (amount, bps) => {
-      const chain = new FakeChain();
       chain.fees.unshieldFee = BigInt(bps);
-      const p = provider(chain);
       const i = createIntent({ providerId: 'railgun-v2', operation: 'withdrawal', submission: 'self-submission', chainId: 31337, asset: TOKEN, amount, recipient: EXIT, createdAt: NOW, expiresAt: NOW + 600 });
       const prepared = await (p.prepareWithdrawal as NonNullable<typeof p.prepareWithdrawal>)(i);
       assertPreparedOperation(prepared, i, prepared.intentDigest, p.descriptor, NOW);
@@ -162,11 +156,10 @@ describe('fee disclosure properties', () => {
 });
 
 describe('reconcile state machine properties', () => {
-  it('any chain observation leads to a legal journal state and never releases spent-unknown funds for retry (1,000 runs)', async () => {
-    const chainBase = new FakeChain();
-    const p0 = provider(chainBase, new InMemoryIntentJournal(), 'payer');
+  it('any chain observation leads to a legal journal state, never fails a spend, and never releases spent-unknown funds for retry (1,000 runs)', async () => {
+    const p0 = await provider();
     const tIntent = createIntent({ providerId: 'railgun-v2', operation: 'private-transfer', submission: 'self-submission', chainId: 31337, asset: TOKEN, amount: 250_000n, recipient: CAPTURE.wallets.payee.railgunAddress, createdAt: NOW, expiresAt: NOW + 600 });
-    await p0.authorize(tIntent, { from: lower(CAPTURE.eoas.submitter) });
+    await authorizeReviewed(p0, tIntent, { from: lower(CAPTURE.eoas.submitter) });
     const snapshot = await (await import('@ghostpay/settlement-provider')).intentDigest(tIntent);
     const steps = fc.array(fc.record({
       receipt: fc.constantFrom('none', 'success', 'reverted', 'foreign'), spent: fc.boolean(), depth: fc.integer({ min: 0, max: 4 }), withHash: fc.boolean(),
@@ -175,8 +168,9 @@ describe('reconcile state machine properties', () => {
       const journal = new InMemoryIntentJournal();
       // Rebuild a submitted record in a fresh journal by re-authorizing with a fresh provider.
       const chain = new FakeChain();
-      const p = provider(chain, journal);
-      await p.authorize(tIntent, { from: lower(CAPTURE.eoas.submitter) });
+      const h = await provider(chain, journal);
+      const p = h.provider;
+      await authorizeReviewed(h, tIntent, { from: lower(CAPTURE.eoas.submitter) });
       let prev: SettlementState = 'submitted';
       const hash = lower(CAPTURE.transfer.receipt.transactionHash);
       for (const o of obs) {
@@ -196,6 +190,8 @@ describe('reconcile state machine properties', () => {
         }
         if (r.state !== prev && !canTransition(prev, r.state) && !(prev === 'submitted' && r.state === 'confirmed')) return false;
         if (r.status === 'failed' && prev !== 'failed' && (o.spent || o.receipt === 'success')) return false;
+        // R1 (W6-03/W6-10): a bound spend is never `failed` on chain evidence: a reverted one with unspent nullifiers stays replayable.
+        if ((r.state as string) === 'failed') return false;
         if (r.status === 'confirmed' && !(o.receipt === 'success' && o.withHash) && prev !== 'confirmed') return false;
         prev = r.state;
       }
