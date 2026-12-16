@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { computeReleaseHash, entryScriptUrl } from './release';
+import { computeReleaseHash, computeReleaseHashOnce, entryScriptUrl } from './release';
 
 describe('release hash', () => {
   it('hashes the same-origin entry script', async () => {
@@ -147,5 +147,71 @@ describe('release hash network isolation', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(cancel).toHaveBeenCalledTimes(1);
     expect(getReader).not.toHaveBeenCalled();
+  });
+});
+
+// W4 / B4.5: Home re-read the whole entry bundle (about 1.5 MiB, `cache: no-store`) on every mount. Over Tor that is
+// seconds of bandwidth per visit to Home; the answer cannot change during one page load, so it is read once.
+describe('release hash is read once per page load', () => {
+  const ok = (): Promise<Response> => Promise.resolve(new Response('abc'));
+  const ABC = 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad';
+
+  it('downloads the script once and hands every caller the same answer', async () => {
+    const fetchFn = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(ok);
+    const first = await computeReleaseHashOnce('./assets/index-1.js', fetchFn, 'https://app.test/');
+    const second = await computeReleaseHashOnce('./assets/index-1.js', fetchFn, 'https://app.test/');
+    expect(first.sha256).toBe(ABC);
+    expect(second).toEqual(first);
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+  });
+
+  it('shares one download between callers that start before it finishes', async () => {
+    const fetchFn = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(ok);
+    const all = await Promise.all([1, 2, 3].map(() => computeReleaseHashOnce('./assets/index-1.js', fetchFn, 'https://app.test/')));
+    expect(new Set(all.map((r) => r.sha256))).toEqual(new Set([ABC]));
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+  });
+
+  it('never remembers a failure: the next caller tries again', async () => {
+    let calls = 0;
+    const fetchFn = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(() => {
+      calls++;
+      return Promise.resolve(calls === 1 ? new Response('no', { status: 503 }) : new Response('abc'));
+    });
+    await expect(computeReleaseHashOnce('./assets/index-1.js', fetchFn, 'https://app.test/')).rejects.toThrow(/fetch failed/);
+    expect((await computeReleaseHashOnce('./assets/index-1.js', fetchFn, 'https://app.test/')).sha256).toBe(ABC);
+    expect(fetchFn).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps separate answers for another script, another base URL and another fetch function', async () => {
+    const fetchA = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(ok);
+    const fetchB = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(ok);
+    await computeReleaseHashOnce('./assets/index-1.js', fetchA, 'https://app.test/');
+    await computeReleaseHashOnce('./assets/index-2.js', fetchA, 'https://app.test/');
+    await computeReleaseHashOnce('./assets/index-1.js', fetchA, 'https://app.test/sub/');
+    await computeReleaseHashOnce('./assets/index-1.js', fetchB, 'https://app.test/');
+    expect(fetchA).toHaveBeenCalledTimes(3);
+    expect(fetchB).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not split the cache on the document fragment, and never keeps it', async () => {
+    const fetchFn = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(ok);
+    await computeReleaseHashOnce('./assets/index-1.js', fetchFn, 'https://app.test/#gpi=v1.SECRET');
+    await computeReleaseHashOnce('./assets/index-1.js', fetchFn, 'https://app.test/');
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    expect(fetchFn.mock.calls[0]?.[0]).toBe('https://app.test/assets/index-1.js');
+    expect(JSON.stringify(fetchFn.mock.calls)).not.toContain('SECRET');
+  });
+
+  it('hands a malformed base URL to the uncached read, which rejects it', async () => {
+    const fetchFn = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(ok);
+    await expect(computeReleaseHashOnce('./a.js', fetchFn, 'not a url')).rejects.toThrow(/script URL rejected/);
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
+
+  it('still refuses what the uncached read refuses, every time', async () => {
+    const fetchFn = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(ok);
+    for (let i = 0; i < 2; i++) await expect(computeReleaseHashOnce('https://evil.test/a.js', fetchFn, 'https://app.test/')).rejects.toThrow(/cross-origin/);
+    expect(fetchFn).not.toHaveBeenCalled();
   });
 });

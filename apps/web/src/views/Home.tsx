@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { ChainFeeList, useLimits } from '../components/Disclosure';
 import { Mono } from '../components/Common';
-import { computeReleaseHash, entryScriptUrl } from '../lib/release';
+import { computeReleaseHashOnce, entryScriptUrl } from '../lib/release';
 import { useServices } from '../lib/services';
 import { useApp } from '../state';
 import { SOURCE_TRANSLATOR, useI18nOptional } from '../i18n/context';
@@ -20,7 +20,7 @@ export function Home(): ReactNode {
       setHash('unavailable');
       return;
     }
-    computeReleaseHash(src, services.fetchFn, document.baseURI).then(
+    computeReleaseHashOnce(src, services.fetchFn, document.baseURI).then(
       (h) => {
         if (live) setHash(h);
       },

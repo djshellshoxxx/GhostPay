@@ -100,6 +100,39 @@ export async function computeReleaseHash(
   }
 }
 
+type ReleaseHash = { readonly file: string; readonly sha256: string };
+
+// Per page load, per fetch function: `computeReleaseHash` downloads the whole entry bundle (about 1.5 MiB, never
+// cached by design), and Home asks for it on every mount. The running release cannot change during one page load, so
+// the answer is read once. A failure is never kept: the next mount tries again.
+const readOnce = new WeakMap<object, Map<string, Promise<ReleaseHash>>>();
+
+/**
+ * Same result as {@link computeReleaseHash}, but the script is downloaded once per page load for a given fetch function
+ * and URL; callers that arrive while it is downloading share that download. The cache key is the resolved script URL,
+ * so the document's fragment (which may hold an invoice link) is never kept and never splits the cache.
+ */
+export function computeReleaseHashOnce(
+  scriptUrl: string,
+  fetchFn: (url: string, init: RequestInit) => Promise<Response>,
+  baseUrl: string,
+): Promise<ReleaseHash> {
+  let key: string;
+  try { key = new URL(scriptUrl, new URL(baseUrl)).href; } catch { return computeReleaseHash(scriptUrl, fetchFn, baseUrl); }
+  let known = readOnce.get(fetchFn);
+  if (known === undefined) {
+    known = new Map();
+    readOnce.set(fetchFn, known);
+  }
+  const hit = known.get(key);
+  if (hit !== undefined) return hit;
+  const pending = computeReleaseHash(scriptUrl, fetchFn, baseUrl);
+  const cache = known;
+  cache.set(key, pending);
+  pending.catch(() => { if (cache.get(key) === pending) cache.delete(key); });
+  return pending;
+}
+
 /** URL of the first module script on the page (the app entry), or undefined. */
 export function entryScriptUrl(doc: Pick<Document, 'querySelectorAll'>): string | undefined {
   const el = Array.from(doc.querySelectorAll('script[type="module"][src]')).find((e) => e.getAttribute('src') !== null);
