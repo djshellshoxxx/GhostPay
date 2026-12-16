@@ -54,7 +54,13 @@ const sub = await provider.authorize(intent, { from, acknowledged, reviewed, sig
 // sub.transactions: unsigned; the user's wallet signs and sends them.
 await provider.reconcile({ intentDigest: sub.intentDigest, txHash });
 await provider.abandon({ intentDigest, txHashes, userAcknowledged: true }); // only with chain evidence, see below
-const bindings = await provider.recoveryBindings(); // journal view and inventory intents for src/recovery (R1-INT)
+// R2 (REG-08): when reconcile says `acknowledgedAbandonable`, the user may abandon without a finished search:
+await provider.abandon({ intentDigest, userAcknowledged: true, acknowledgeIncompleteSearch: true });
+await provider.release({ intentDigest, userAcknowledged: true }); // R2 (REG-09): allow the same payment again
+// R2 (REG-4): pass the inventory exported last time; build the next one from intents, journalRecordCount and journalCoverage.
+const bindings = await provider.recoveryBindings({ previous }); // journal view and inventory intents for src/recovery
+await applyReconciliation(provider.journalGuard(), record, reconciliation); // R2 (REG-04): re-seals each step
+await provider.repairJournalPayload({ intentDigest, userAcknowledged: true }); // R2 (REG-04): repair an old record
 ```
 
 Each instance serves one deployment. `guarantees(op, mode, chainId?)` refuses any other chain.
@@ -84,12 +90,62 @@ Each instance serves one deployment. `guarantees(op, mode, chainId?)` refuses an
   `intents` (`InventoryIntent[]` of every non-final record, with the recorded `txKeccak`, deposit `npk`, spend
   nullifiers and, once reconciled, `txHash` and `includedBlock`), `railgunProxies` and `minConfirmations` for
   `restoreRailgunWallet`, and `ownActivity` (first and last included block) for the inventory chain record. The
-  integration builds and re-exports the inventory from it after every journal write.
+  integration builds and re-exports the inventory from it after every journal write, passing the previously exported
+  inventory as `previous` (R2, REG-4, below).
 - The sealed journal payload has optional `txHash` and `includedBlock` (written when a bound receipt is reconciled).
   Older payloads still open.
 - `abandon` accepts a spend whose bound transaction reverted at depth with its nullifiers unspent and records
   settlement-provider `RevertedReplayableAbandonEvidence`; `reconcile` reports such a record `abandonable`.
 - Every guarantee carries `atRest` (`local-device`): what the engine stores in plaintext on the device (`atRestFor`).
+
+### R2 changes (W6 pass-2 remediation)
+
+Additive unless marked breaking. Tests: `src/remediation-r2.test.ts` (named by finding id).
+
+- **Inputs read once (REG-01, FV2-01, W6-12, REG-07).** `authorize` reads the caller's intent and context once; the
+  review check, the journal digest and the transaction use that one copy. The factory snapshots its options once
+  (`port`, `reader`, `journal`, `seal`/`open`, `verifier`, `approval`, `approvalVerifier`, `policy`, `recoveryState`,
+  ...): changing the options object later has no effect, and the verifier the known-answer test ran on is the one
+  spends use. To revoke an approval, build a new instance.
+- **Journal payloads re-sealed (REG-04, REG-04b).** Every provider write re-seals the payload for the new record's
+  `(intentDigest, version, state)`. `provider.journalGuard()` is a guard for `applyReconciliation` that re-seals each
+  step; a plain `SettlementGuard` passes the old bytes on and leaves the record unreadable (fail closed:
+  `INVALID_INPUT: journal payload unreadable`). `provider.repairJournalPayload({ intentDigest, userAcknowledged: true })`
+  re-seals a record whose payload still opens for an earlier version of the same intent (at most 8 back); a payload of
+  another intent never opens (RG-INFO-01), and a submitted record never takes a pre-submission stub. Otherwise
+  `INVALID_INPUT: journal payload unrecoverable`: restore the wallet from its recovery inventory.
+- **Release (REG-09).** `provider.release({ intentDigest, userAcknowledged: true })` releases a final record (confirmed,
+  failed, abandoned before submission), so the same payment can be authorized again. A record that may be on chain or
+  is watched is `RECONCILIATION_REQUIRED`.
+- **Canonical content key (REG-02, breaking for stored keys).** The duplicate and retry guards key on
+  `railgunContentIntent(intent)`: recipient `railgun-mpk:<master public key>` (0zk) or the lowercase address
+  (withdrawal), submission fixed to `self-submission`. The same payee encoded for another network, or relayed instead
+  of self-submitted, is the same payment. Keys of records written by 0.2.0 before R2 differ.
+- **Exits for watched spends (REG-03).** A watched spend whose notes another payment spent moves to `failed`
+  (`nullifier-spent`) on evidence: another confirmed record of this journal spent one of its nullifiers in the same
+  tree with other calldata, or a final successful proxy transaction spent one of them without carrying its output
+  commitments (found from the `Nullified` logs, or named by hash). `watchedRetries` skips such records, so a new
+  payment is no longer refused with `NULLIFIER_SPENT`. Spend payloads record their output `commitments`.
+- **Recorded hash (REG-05).** A hashless `reconcile` re-reads the bound hash an earlier reconcile recorded.
+- **Bound shields only (REG-06).** A hashless deposit search counts only a Shield transaction bound to the intent;
+  third-party shields to the same note public key are skipped (at most 32 candidates, then `log-range-too-large`).
+- **Acknowledged incomplete search (REG-08, REG-08b).** Log reads split a dense or refused range in halves (at most 64
+  requests) and stop with "unavailable" instead of throwing. When the search cannot finish (beyond 100,000 blocks, too
+  dense), `reconcile` returns `log-range-too-large` with `acknowledgedAbandonable: true` once the submission is deep;
+  `abandon({ ..., acknowledgeIncompleteSearch: true })` then records `searchIncomplete: true` evidence. The record
+  stays watched: a later reconcile with the hash still records late inclusion.
+- **Reorged inclusion (FV2-03).** An `included` spend whose bound receipt re-reads reverted at depth steps back to
+  `submitted` (`includedBlock` dropped) and is abandonable as `reverted-replayable`.
+- **Inventory carry-forward (REG-4).** `recoveryBindings({ previous })` takes the last verified inventory (of this
+  wallet) and carries forward its not-final intents that this journal does not hold (`carriedForward`);
+  `journalRecordCount` never shrinks; `journalCoverage` is `lost` once anything was carried or the journal shrank, and
+  stays `lost`. Deposits are refused (`INVENTORY_INCOMPLETE`) while `recoveryState`'s inventory lists an intent the
+  journal does not hold, or the journal is behind it.
+- **Disclosures (docs items 1-4).** The descriptor names `@36bcf5ed` as the ABI transcription source (the Sepolia
+  implementation commit comes from the deployment provenance). Fees are quoted only when the fee reads and their block
+  fall in one block (`DeploymentCheck.feeFromBlock`; up to 3 reads, then `RPC_UNAVAILABLE`). The RPC provider is
+  disclosed to see the pre-submission reads (root, nullifiers, gas estimate, simulation). A self-submitted private
+  transfer discloses the payer's public address to the recipient.
 
 ### Capabilities
 
@@ -136,13 +192,17 @@ Retry rule (W6-04): a new intent with the same payment content (`intentContentKe
 submission must spend at least one nullifier of each such attempt, in the same UTXO tree (`RETRY_NOT_EXCLUSIVE`;
 R1-INT: the contract keys nullifiers per tree), so at most one can be included; it is refused while an abandoned attempt's nullifiers are spent (`NULLIFIER_SPENT`, reconcile first).
 Deposits have no nullifiers: a deposit retry after abandon can shield twice (owner decision R1-W6-04-DEPOSIT).
+R2: the content key is canonical (REG-02), and an abandoned attempt that another payment provably spent no longer
+blocks (REG-03).
 
 ### reconcile
 
 `reconcile({ intentDigest, txHash? })` re-runs `verifyDeployment`, then reads chain evidence. A receipt counts only
 when its transaction is **bound** to the intent (W6-03): sent to the proxy, `keccak256(input)` is one of the recorded
-calldata digests, and for self-submission `from` is the recorded submitter. A deposit without a hash is found from
-its `Shield` log (note public key) between the submission block and head (RG-REC-06; at most 100,000 blocks).
+calldata digests, and for self-submission `from` is the recorded submitter. Without a hash, the bound hash recorded by
+an earlier reconcile is used (R2, REG-05). A deposit without a hash is found from the `Shield` logs of its note public
+key between the submission block and head (RG-REC-06; at most 100,000 blocks); only a transaction bound to the intent
+counts (R2, REG-06).
 Depth = head - receipt block + 1; finality is `deployment.minConfirmations` (1 on 31337, at least 12 elsewhere, W6-10).
 
 | Observation | Result (`status` / `evidence`) |
@@ -153,15 +213,22 @@ Depth = head - receipt block + 1; finality is `deployment.minConfirmations` (1 o
 | Bound success receipt without this intent's effect | `RECEIPT_INVALID` |
 | Bound reverted receipt below depth | `pending` / `reverted-not-final` |
 | Bound reverted shield at depth | `failed` |
-| Bound reverted spend at depth, nullifiers unspent | `pending` / `reverted-replayable`: the proof stays valid and anyone with the calldata can resend it; never `failed`. `abandonable` once the submission is `minConfirmations` deep (R1-INT) |
-| A nullifier is spent (any receipt state, or none) | `needs-scan` / `nullifier-spent`. Rescan the wallet; never retry blindly |
+| Bound reverted spend at depth, nullifiers unspent | `pending` / `reverted-replayable`: the proof stays valid and anyone with the calldata can resend it; never `failed`. `abandonable` once the submission is `minConfirmations` deep (R1-INT). From `included` (reorg) it steps back to `submitted` first (R2, FV2-03) |
+| A nullifier is spent, and another payment provably spent it (R2, REG-03: another confirmed record of this journal, or a final proxy transaction without this intent's outputs) | `failed` / `nullifier-spent` |
+| A nullifier is spent, and our own bound transaction is found from the `Nullified` logs | as a bound success receipt above |
+| A nullifier is spent otherwise (any receipt state, or none) | `needs-scan` / `nullifier-spent`. Rescan the wallet; never retry blindly |
+| A hash that is not bound to this intent but provably spent one of its notes (as above) | `failed` / `nullifier-spent` |
 | No receipt, nothing spent | `pending` / `no-receipt`; `abandonable` once `minConfirmations` blocks passed since submission. `included` falls back to `submitted` (reorg) |
+| Deposit search could not finish (beyond 100,000 blocks, too dense, more than 32 unbound candidates) | `pending` / `log-range-too-large`; `acknowledgedAbandonable` once deep (R2, REG-08). `included` falls back to `submitted` only when its recorded hash has no receipt |
 
 ### abandon (W6-04)
 
 `abandon({ intentDigest, txHashes?, userAcknowledged: true })`. Before submission it always succeeds. After
-submission it needs chain evidence: no receipt for any given hash, no `Shield` log for the note (deposit), no spent
-nullifier (spend), and at least `minConfirmations` blocks since submission. It records settlement-provider
+submission it needs chain evidence: no receipt for any given hash, no bound `Shield` transaction for the note (deposit;
+R2: third-party shields to the same note are ignored), no spent nullifier (spend), and at least `minConfirmations`
+blocks since submission. R2 (REG-08): when the deposit search cannot finish, the user may pass
+`acknowledgeIncompleteSearch: true` (evidence `searchIncomplete: true`, result `log-range-too-large`); a shield that
+landed unseen then makes the retry pay twice, which the UI must say before asking. It records settlement-provider
 `AbandonEvidence`; the intent stays watched, and `reconcile` still moves it to `included`/`confirmed` if the signed
 transaction lands later.
 
@@ -253,6 +320,12 @@ Messages are fixed text or public data. They never contain amounts, addresses, n
 - Self-submission links the gas-paying public address to the transaction.
 - The RPC provider, the POI node (Sepolia), the quick-sync indexer and the artifact host (Sepolia spends), the
   broadcaster and Waku peers (when relayed) see IP address and timing.
+- R2 (docs 3): with self-submission the RPC provider also sees the pre-submission reads before anything is sent:
+  the Merkle root and nullifier checks, the gas estimate and the simulated call from the sender's address, which carry
+  the amount and asset of a deposit and the recipient, amount and asset of a withdrawal.
+- R2 (docs 4): a self-submitted private transfer shows the payer's public (gas-paying) address to the recipient, who
+  can find the transaction that created the note. This is an inference from the transaction model [UNVERIFIED in
+  engine code]; it is disclosed to fail closed. A relayed transfer does not show it.
 - The POI node also receives the blinded commitments of the user's notes after every scan, which can link a deposit
   to its depositor and a sender to a recipient (RG-PRIV-01; `guarantees` lists it as an observer of those links).
 - The upstream engine stores decrypted notes unencrypted in its local database unless the integration supplies an
@@ -332,4 +405,6 @@ The other tests replay the proofs snarkjs verified at capture time.
 - `integration-r1.test.ts`: the provider wired to `src/recovery` (branded backup, local fields, journal view and
   count, `recoveryBindings` round trip through `buildInventory` and `restoreRailgunWallet`, Sepolia-shaped depth),
   the reverted-replayable abandon and retry rule, and `atRest`.
+- `remediation-r2.test.ts`: one regression test per R2 finding id (W6 pass 2: REG-*, FV2-*, W6-12, W6-CRYPTO-03,
+  R1-VERIFIER-KAT, R1-ABANDON-SCAN, REG-4) and docs items 1-4.
 - `fuzz.test.ts`: seeded fast-check, 13,000 generated cases.

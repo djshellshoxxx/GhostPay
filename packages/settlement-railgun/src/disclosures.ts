@@ -15,6 +15,8 @@ export const TXT = {
   broadcaster: 'Relayed submission uses the upstream RAILGUN Waku broadcaster network, not a GhostPay service. The broadcaster sees the fee, the token and the timing; Waku peers may see your IP address. Needs your explicit consent and is never used as a fallback.',
   broadcasterQuote: 'A relayed quote reads the broadcaster fees your Waku client has already received; starting that client joins the Waku network.',
   rpc: 'Your RPC provider sees your IP address, the blocks you scan and the transactions you read or send.',
+  rpcPreSubmit: 'Before the transaction leaves this device, the adapter asks your RPC provider whether the merkle root is known and the spent notes are unspent and, for self-submission, to estimate gas for and simulate the exact transaction from your public address. Your RPC provider can therefore tie your IP address (and, for self-submission, your public address and the calldata) to this transaction before it is sent, even if you never send it.',
+  recipientSeesSender: 'With self-submission the recipient can look up the transaction that created their note, and its sender is your public address: the recipient can link your public address to this payment.',
   indexer: 'The wallet engine syncs commitments and transaction ids from the upstream quick-sync indexer, which sees your IP address, timing and the block range you scan.',
   artifactHost: 'Circuit files are downloaded from the upstream artifact host (IPFS gateway), which sees your IP address, timing and which circuit sizes you use.',
   noTransferFee: 'RAILGUN V2 charges no protocol fee on private transfers (fees apply on shield and unshield only).',
@@ -48,7 +50,10 @@ export const spendParties = (local: boolean): ExternalParty[] => (local ? [] : [
 
 export function guaranteeFor(op: Operation, mode: SubmissionMode, local: boolean): PrivacyGuarantees {
   const relayed = mode === 'relayed-submission';
-  const rpc = vis('rpc-provider', ['ip-address', 'timing', 'scan-range', ...(relayed ? [] : (['sender-public-address'] as DataItem[]))]);
+  // R2 (docs item 3): self-submission also sends the exact calldata to the RPC for gas estimation and simulation before
+  // it is sent: the token and amount of a shield, and the recipient, token and amount of an unshield, are seen early.
+  const preSubmit: DataItem[] = relayed ? [] : op === 'deposit' ? ['amount', 'asset'] : op === 'withdrawal' ? ['recipient-public-address', 'amount', 'asset'] : [];
+  const rpc = vis('rpc-provider', ['ip-address', 'timing', 'scan-range', ...(relayed ? [] : (['sender-public-address'] as DataItem[])), ...preSubmit]);
   const remote = local ? [] : [
     vis('eligibility-service', ['ip-address', 'timing', 'sender-public-address', 'deposit-withdrawal-link', 'sender-recipient-link']),
     vis('indexer', ['ip-address', 'timing', 'scan-range']),
@@ -58,7 +63,7 @@ export function guaranteeFor(op: Operation, mode: SubmissionMode, local: boolean
   const assumptions = [
     'Statements follow the upstream contract and engine design and the phase-1 local evidence; no independent audit is implied.',
     'Amount and timing correlation between shields, transfers and unshields remains possible for an observer of the chain.',
-    TXT.rpc, TXT.confirmed, TXT.atRest, TXT.governance,
+    TXT.rpc, TXT.rpcPreSubmit, TXT.confirmed, TXT.atRest, TXT.governance,
     ...(relayed ? [TXT.broadcaster, TXT.broadcasterQuote] : [TXT.selfSubmit]),
     ...(local ? [TXT.local] : [TXT.poi, TXT.poiAsserted, TXT.indexer, TXT.artifactHost]),
   ];
@@ -75,7 +80,9 @@ export function guaranteeFor(op: Operation, mode: SubmissionMode, local: boolean
       operation: op, submission: mode,
       hiddenOnChain: ['amount', 'asset', 'sender-shielded-address', 'recipient-shielded-address', 'sender-recipient-link', ...(relayed ? (['sender-public-address'] as DataItem[]) : [])],
       publiclyObservable: ['timing', ...(relayed ? [] : (['sender-public-address', 'fee-amount'] as DataItem[]))],
-      visibleTo: [rpc, vis('recipient', ['amount', 'asset', 'timing']), ...extra], assumptions, atRest: atRestFor(op),
+      // R2 (docs item 4): with self-submission the transaction sender (the payer's public address) is visible to the recipient.
+      visibleTo: [rpc, vis('recipient', ['amount', 'asset', 'timing', ...(relayed ? [] : (['sender-public-address'] as DataItem[]))]), ...extra],
+      assumptions: relayed ? assumptions : [...assumptions, TXT.recipientSeesSender], atRest: atRestFor(op),
     };
   }
   return {

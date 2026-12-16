@@ -168,8 +168,13 @@ export const BUILTIN_DEPLOYMENTS: readonly RailgunDeployment[] = Object.freeze([
 
 export interface DeploymentCheck {
   readonly chainId: number;
-  /** Head block when the check finished; the fee reads above are as of this block (R1, W6-CRYPTO-04). */
+  /** Head block when the check finished (R1, W6-CRYPTO-04). */
   readonly blockNumber: bigint;
+  /**
+   * R2 (docs item 2): head block read just before the fee reads. The fees are the state of some block between
+   * `feeFromBlock` and `blockNumber`; they are as of `blockNumber` only when both are equal.
+   */
+  readonly feeFromBlock: bigint;
   readonly shieldFeeBps: number;
   readonly unshieldFeeBps: number;
 }
@@ -202,13 +207,15 @@ export async function verifyDeployment(reader: ChainReader, d: RailgunDeployment
     const paused = hexToBigInt(await rpc(() => reader.getStorageAt(d.proxy, RAILGUN_PAUSED_SLOT)), 32, 'RPC_UNAVAILABLE', 'paused slot');
     if (paused !== 0n) rgFail('CONTRACT_PAUSED', 'the RAILGUN proxy is paused');
   }
+  const feeFromBlock = await rpc(() => reader.getBlockNumber());
+  if (typeof feeFromBlock !== 'bigint' || feeFromBlock < 0n) rgFail('RPC_UNAVAILABLE', 'block number malformed');
   const shield = await readFeeBps(reader, d.proxy, 'shieldFee');
   const unshield = await readFeeBps(reader, d.proxy, 'unshieldFee');
   if (shield > BigInt(d.shieldFeeBpsMax) || unshield > BigInt(d.unshieldFeeBpsMax)) rgFail('FEE_ABOVE_PIN', 'on-chain fee is above the pinned maximum');
   if (token !== undefined && (await readTokenDecimals(reader, token.address)) !== token.decimals) rgFail('TOKEN_DECIMALS_MISMATCH', 'token decimals on chain differ from the asset policy');
   const blockNumber = await rpc(() => reader.getBlockNumber());
   if (typeof blockNumber !== 'bigint' || blockNumber < 0n) rgFail('RPC_UNAVAILABLE', 'block number malformed');
-  return Object.freeze({ chainId, blockNumber, shieldFeeBps: Number(shield), unshieldFeeBps: Number(unshield) });
+  return Object.freeze({ chainId, blockNumber, feeFromBlock, shieldFeeBps: Number(shield), unshieldFeeBps: Number(unshield) });
 }
 
 /** The pinned deployment for `chainId` among `candidates` (exactly one). @throws DEPLOYMENT_NOT_PINNED. */

@@ -104,7 +104,8 @@ describe('deployments', () => {
   it('verifyDeployment reads every pin from chain', async () => {
     const d = syntheticDeployment();
     const c = new FakeChain();
-    expect(await verifyDeployment(c, d)).toEqual({ chainId: 31337, blockNumber: 1000n, shieldFeeBps: 25, unshieldFeeBps: 25 });
+    // R2 (docs item 2): the check also returns the head block read just before the fee reads.
+    expect(await verifyDeployment(c, d)).toEqual({ chainId: 31337, blockNumber: 1000n, feeFromBlock: 1000n, shieldFeeBps: 25, unshieldFeeBps: 25 });
     const noImpl = syntheticDeployment({ implementation: undefined, implementationCodeHash: undefined });
     expect(await reason(verifyDeployment(c, noImpl))).toBe('IMPLEMENTATION_CHANGED');
     const c2 = new FakeChain();
