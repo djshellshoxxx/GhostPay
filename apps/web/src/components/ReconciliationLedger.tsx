@@ -296,8 +296,19 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
   useEffect(() => {
     const refresh = (): void => {
       const current = vault.current;
-      if (current === undefined || unreadableRef.current) return;
+      if (current === undefined) return;
       const actionRevision = revision.current;
+      if (unreadableRef.current) {
+        // Another tab may have replaced the unreadable text: leave the recovery view once it can be opened again.
+        void current.inspectStored().then(
+          (stored) => {
+            if (mounted.current && revision.current === actionRevision && vault.current === current && stored.kind !== 'unreadable')
+              setRecovery(false);
+          },
+          () => undefined,
+        );
+        return;
+      }
       const refreshId = ++readRevision.current;
       void current.readState().then(
         (next) => {

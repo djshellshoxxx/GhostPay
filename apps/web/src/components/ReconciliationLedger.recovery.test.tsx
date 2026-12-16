@@ -222,7 +222,11 @@ describe('reconciliation ledger: unreadable stored vault', () => {
       compareAndSwap: (key, expected, next) => { if ((healthy.get(key) ?? null) !== expected) return Promise.resolve(false); healthy.set(key, next); return Promise.resolve(true); },
     }, { chainId: 84532, sellerKeyId: keyId }, () => undefined);
     await other.unlock(new Uint8Array(32).fill(7));
+    // The repair lands between the click and the refresh: swallow its announcement so only the confirmation sees it.
+    const announced = vi.spyOn(window, 'dispatchEvent').mockReturnValue(true);
+    vi.stubGlobal('BroadcastChannel', undefined);
     await other.save(recordFromVerifiedMatch(match(), keyId));
+    announced.mockRestore();
     data.set(storeKey, healthy.get(storeKey)!);
     const readable = data.get(storeKey);
     await user.click(await screen.findByRole('button', { name: CONFIRM }));
@@ -251,6 +255,37 @@ describe('reconciliation ledger: unreadable stored vault', () => {
     await unlock(user);
     expect((await screen.findByRole<HTMLButtonElement>('button', { name: DISCARD })).disabled).toBe(true);
     expect(data.get(storeKey)).toBe(CORRUPT);
+  });
+
+  it('leaves the recovery view when another tab discards the unreadable data', async () => {
+    data.set(storeKey, CORRUPT);
+    const user = userEvent.setup();
+    render(panel());
+    await unlock(user);
+    expect(await screen.findByText(TITLE)).toBeTruthy();
+    // Another tab runs the discard; its change announcement reaches this tab like any other vault write.
+    const otherTab = (await factory.create()) as ReconciliationVault;
+    await otherTab.discardUnreadable(CORRUPT);
+    await waitFor(() => expect(screen.queryByText(TITLE)).toBeNull());
+    expect(screen.getByRole('button', { name: 'Unlock encrypted reconciliation vault' })).toBeTruthy();
+    expect(data.get(storeKey)).not.toBe(CORRUPT);
+    expect(writes).toBe(1);
+    await unlock(user);
+    expect(await screen.findByRole('button', { name: NORMAL_EXPORT })).toBeTruthy();
+  });
+
+  it('keeps the recovery view when a change announcement arrives and the data is still unreadable', async () => {
+    data.set(storeKey, CORRUPT);
+    const user = userEvent.setup();
+    render(panel());
+    await unlock(user);
+    expect(await screen.findByText(TITLE)).toBeTruthy();
+    window.dispatchEvent(new Event('ghostpay:reconciliation-vault-change'));
+    window.dispatchEvent(new Event('focus'));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.getByText(TITLE)).toBeTruthy();
+    expect(screen.queryByText(/could not be refreshed/)).toBeNull();
+    expect(writes).toBe(0);
   });
 
   it('marks a backup taken before the discard invalid on restore, so lost reorg history cannot be bypassed', async () => {
