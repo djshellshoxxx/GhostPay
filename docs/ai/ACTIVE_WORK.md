@@ -1,3 +1,12 @@
+# BL-07 dependency tooling guards: single resolved viem and an isolated viem Dependabot group (2026-12-16)
+
+Worker: Claude Code subagent (BL-07). Branch `nodata/determined-curie-bc4agx-bl07-dependency-tooling-guards`, base `origin/main` `d428dffc57472149bf64bfced016965a972e3b7a`.
+Owned paths: `.github/dependabot.yml` (one added `viem` group in the npm update block only), `scripts/tests/dependency-tooling.test.mjs` (additive tests), and this additive claim.
+Not owned: `package.json`, `package-lock.json`, the Dependabot branch of #1001, the Privacy Pools override logic (paused scope), and any `@zama-fhe/sdk` ignore entry (owner call). #906 also edits `.github/dependabot.yml`; keep the hunk additive so it merges without conflict.
+Acceptance: a test fails when `package-lock.json` resolves more than one viem version, with a message that a viem bump must move the root override (`@0xbow/privacy-pools-core-sdk` subtree in `package.json`) and the workspace pins in one PR; a test fails unless viem is the only dependency in the first Dependabot group that matches it for every update type. No new dependency, no gate weakened.
+
+---
+
 # GP-CS-ENGINEERING-01 • dormant confidential payment review (2026-12-15)
 
 Codex coordinator on `feat/gp-cs-01-dormant-review`, base `2dc73377bb61f8286cd8b8de7eed9911cf85dfb4`. Scope per #990 revision 3. Reviewed open PRs, remote branches and released lease generation 88. Additive claim only.
