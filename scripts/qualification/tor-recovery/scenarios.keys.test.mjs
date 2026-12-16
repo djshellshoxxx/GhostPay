@@ -95,7 +95,7 @@ test('SC-05k/06k missing and outdated records: exports that omit or predate paym
   });
 });
 
-test('SC-05k-G2 gap: the script prints the exporter\'s all-discovered label without saying it is not proof of completeness', { todo: 'owner #931: add a note to keypair output that scope is the exporter\'s statement and not an authenticated inventory' }, async () => {
+test('SC-05k-G2 gap (OPEN, todo): owner PR 931 (scripts/recovery/stealth-export-recover.mjs) must say that the all-discovered label is the exporter\'s statement; it is a todo here because this branch does not own that script', { todo: 'owner #931 (C04, scripts/recovery/stealth-export-recover.mjs): add a note to keypair output that scope is the exporter\'s statement and not an authenticated inventory; the file is outside this branch\'s paths; remove this todo option when #931 lands the note' }, async () => {
   const box = newBox();
   const lie = await runRecover(box, { file: fx.spec18.paths.understated, passphrase: fx.spec18.passphrase });
   const out = JSON.parse(lie.stdout.toString());

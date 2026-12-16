@@ -3,7 +3,8 @@
 // numbers that docs/qualification/tor/W3_EVIDENCE.md quotes: per-suite counts, tool versions, the reader build hash, the
 // evidence records and a table of them. Needs Chromium (GHOSTPAY_CHROMIUM or /opt/pw-browsers), strace and `unshare -rn`.
 //   node scripts/qualification/tor-recovery/run.mjs [--out DIR] [--seed S] [--runs N] [--only suite,suite]
-// Exit status: 0 every suite complete with no failure and no fixture secret in the outputs; 1 otherwise; 2 usage.
+// Exit status: 0 every suite complete with no failure, no stale todo (a known-gap test that now passes) and no fixture
+// secret in the outputs; 1 otherwise; 2 usage.
 // Nothing here is Tor Browser evidence; every record says which kind of run produced it.
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -95,8 +96,10 @@ const table = ['| ID | Kind of run | Outcome |', '|---|---|---|', ...[...latest.
 writeFileSync(join(out, 'evidence-table.md'), `${table}\n`);
 
 const totals = results.reduce((t, r) => ({ tests: t.tests + (r.tests ?? 0), pass: t.pass + (r.pass ?? 0), fail: t.fail + (r.fail ?? 0), todo: t.todo + (r.todo ?? 0), skipped: t.skipped + (r.skipped ?? 0) }), { tests: 0, pass: 0, fail: 0, todo: 0, skipped: 0 });
-const ok = results.every((r) => r.complete && r.fail === 0 && r.cancelled === 0 && r.failures.length === 0) && outputHits.length === 0;
-const summary = { ok, versions, totals, outputSecretHits: outputHits, canariesChecked: canaries.length, suites: results.map(({ log: _log, ...r }) => r), evidenceRecords: latest.size };
+const staleTodos = results.flatMap((r) => r.staleTodos.map((t) => ({ suite: r.suite, ...t })));
+const ok = results.every((r) => r.complete && r.fail === 0 && r.cancelled === 0 && r.failures.length === 0) && outputHits.length === 0 && staleTodos.length === 0;
+const summary = { ok, versions, totals, staleTodos, outputSecretHits: outputHits, canariesChecked: canaries.length, suites: results.map(({ log: _log, ...r }) => r), evidenceRecords: latest.size };
 writeFileSync(join(out, 'summary.json'), `${JSON.stringify(summary, null, 2)}\n`);
+for (const t of staleTodos) process.stdout.write(`STALE TODO in ${t.suite}: "${t.name}" now passes; remove its \`todo\` option so it guards the fix (reason was: ${t.reason})\n`);
 process.stdout.write(`\ntotal tests=${totals.tests} pass=${totals.pass} fail=${totals.fail} todo=${totals.todo} skipped=${totals.skipped}\noutput secret hits=${outputHits.length} (canaries checked: ${canaries.length})\nevidence records=${latest.size}\nout: ${out}\nresult: ${ok ? 'OK' : 'FAILED'}\n`);
 process.exit(ok ? 0 : 1);

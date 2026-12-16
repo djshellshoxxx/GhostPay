@@ -11,6 +11,7 @@ import { after, test } from 'node:test';
 import { scanBuffer } from './lib/canary.mjs';
 import { fixtureSet } from './lib/context.mjs';
 import { CLASS, record } from './lib/evidence.mjs';
+import { GUIDE_PATH, helpNamesRecoveryRoute } from './lib/help-oracle.mjs';
 import { fixtureCanaries } from './lib/hygiene.mjs';
 import { FORBIDDEN_CLAIMS } from './lib/journal-view.mjs';
 import { runReader } from './lib/reader-driver.mjs';
@@ -45,9 +46,30 @@ test('GUID-01 with scripting off the app shell shows static help, and that help 
   });
 });
 
-test('GUID-02 gap G3: the static help does not name the offline recovery route (reference script, kit, Node)', { todo: 'owner apps/web help.html: point to docs/user/recover-stealth-payment-keys.md Option B and name Node.js 22 plus the two packages' }, () => {
-  const help = text(read('apps/web/help.html'));
-  assert.match(help, /stealth-export-recover|reference recovery script|recovery script/i);
+// GUID-02 stays a known gap on purpose, and only the owner can close it: apps/web/help.html is not a W3 path, and the main-line
+// help at this base says nothing about the offline route. W1's branch (tor/w1-runtime-compat) adds a sentence that links
+// docs/user/recover-stealth-payment-keys.md beside a Node.js mention; the oracle accepts that form too (lib/help-oracle.mjs),
+// so the gap closes when W1 merges, and `node run.mjs` then fails with a STALE TODO until the `todo` option below is removed.
+// W3_HELP_HTML=<path> points the check at another help.html (for example W1's) without merging anything.
+const helpHtml = () => (process.env.W3_HELP_HTML === undefined || process.env.W3_HELP_HTML === '' ? read('apps/web/help.html') : readFileSync(process.env.W3_HELP_HTML, 'utf8'));
+
+test('GUID-02 gap G3 (OPEN, todo): owner of apps/web/help.html (W1, tor/w1-runtime-compat) must name or link the offline recovery route; it is a todo here because this branch does not own that file and the main-line help has no such text', { todo: 'owner apps/web/help.html (W1 branch tor/w1-runtime-compat links docs/user/recover-stealth-payment-keys.md beside a Node.js mention, which this oracle accepts): the gap closes when W1 merges; then remove this todo option' }, () => {
+  const verdict = helpNamesRecoveryRoute(helpHtml(), read(GUIDE_PATH));
+  assert.ok(verdict.ok, verdict.why);
+});
+
+test('GUID-02b the guide that the static help is meant to point to names the script, Node.js 22, both packages and the offline instruction, so closing G3 by a link is truthful', () => {
+  const guide = read(GUIDE_PATH).replace(/\s+/g, ' ');
+  assert.match(guide, /scripts\/recovery\/stealth-export-recover\.mjs/);
+  assert.match(guide, /Node\.js 22 or newer/);
+  assert.match(guide, /@noble\/curves[^.]*@noble\/hashes/);
+  assert.match(guide, /Disconnect from the network before supplying the backup or passphrase/);
+  assert.match(guide, /It makes no network requests/);
+  assert.doesNotMatch(guide, /\b(?:guarantee[sd]?|complete recovery|always recover|nothing is lost)\b/i);
+  record('GUID-02b', {
+    scenario: 'the recovery guide the help would link', classification: CLASS.static,
+    outcome: `${GUIDE_PATH} names scripts/recovery/stealth-export-recover.mjs, Node.js 22 or newer, @noble/curves and @noble/hashes, the offline instruction and that the script makes no network request; no completeness claim`,
+  });
 });
 
 test('GUID-03 the offline reader needs scripting; observed in Chromium with JavaScript disabled', async () => {

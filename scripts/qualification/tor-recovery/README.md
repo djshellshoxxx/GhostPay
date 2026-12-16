@@ -26,4 +26,9 @@ node scripts/qualification/tor-recovery/native-kit.mjs /tmp/w3-native           
 | `native-kit.mjs`, `serve-loopback.mjs` | Artifact, hashes and launch aids for the native Tor Browser run |
 | `lib/` | Harness: sandbox (`unshare -rn` and `strace -f`), strace parser, canary scanner, reader driver, fixtures |
 
+Known gaps are `todo` tests whose names say they are open and which owner must close them (SC-05k-G2: PR 931; GUID-02: the
+owner of `apps/web/help.html`). A `todo` test that starts passing is a fixed gap still marked as known, so `run.mjs` reports it
+as `STALE TODO` and fails: remove the `todo` option so the test guards the fix. `W3_HELP_HTML=<path>` points GUID-02 at another
+`help.html` (for example W1's) to check that a pending change closes G3 without merging it.
+
 `lib/journal-oracle.mjs` is a test-only `node:crypto` decoder used to cross-check the application library. It is not a reader.
