@@ -59,5 +59,8 @@ export function describeScanEvidence(source: Pick<PublicLogSource, 'kind' | 'int
       // `o.lightClient` is accepted for API stability but deliberately unused: a flag is not a proof check.
       void o;
       return { blockIdentity: 'verified', recordInclusion: 'unverified', intervalCompleteness };
+    default:
+      // A kind this code does not know (a cast, a newer caller) is never credited with evidence.
+      return { blockIdentity: 'unverified', recordInclusion: 'unverified', intervalCompleteness };
   }
 }
