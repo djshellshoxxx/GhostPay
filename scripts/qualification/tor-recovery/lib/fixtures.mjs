@@ -150,6 +150,8 @@ export async function makeSpec18Fixtures({ passphrase } = {}) {
     single: await api.encryptPaymentKeys([items[0]], { scope: 'single', passphrase: phrase }),
     selected: await api.encryptPaymentKeys(selected, { scope: 'selected', passphrase: phrase }),
     allDiscovered: await api.encryptPaymentKeys(items, { scope: 'all-discovered', passphrase: phrase }),
+    // Same label, fewer payments: shows that `all-discovered` is the exporter's statement, not an authenticated inventory.
+    understated: await api.encryptPaymentKeys([items[0]], { scope: 'all-discovered', passphrase: phrase }),
     master: await api.encryptMasterBackup(keys(), { passphrase: phrase, exportedAt }),
     rawPrivateKey: vectors.files.rawPrivateKey.text,
   };

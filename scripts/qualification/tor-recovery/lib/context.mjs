@@ -18,7 +18,7 @@ export async function generateFixtureSet(dir, seed = newSeed()) {
   const vectorKeystore = await makeVectorSellerKeystore();
   writeFileSync(join(dir, 'vector-seller-keystore.json'), vectorKeystore.text);
   const spec18 = await makeSpec18Fixtures();
-  const spec18Names = { publicRecord: 'public.json', single: 'single.json', selected: 'selected.json', allDiscovered: 'all-discovered.json', master: 'master.json', rawPrivateKey: 'raw.txt' };
+  const spec18Names = { publicRecord: 'public.json', single: 'single.json', selected: 'selected.json', allDiscovered: 'all-discovered.json', understated: 'understated.json', master: 'master.json', rawPrivateKey: 'raw.txt' };
   for (const [key, name] of Object.entries(spec18Names)) writeFileSync(join(dir, 'spec18', name), spec18.files[key]);
   const manifest = {
     seed,

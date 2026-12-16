@@ -72,3 +72,13 @@ test('the vector seller keystore (production cost) restores the same meta-addres
     wipe(r.spendingKey, r.viewingKey);
   }
 });
+
+test('a file labelled all-discovered but holding one of four payments is accepted by the independent decoder (the label is not an inventory)', async () => {
+  const s = await makeSpec18Fixtures();
+  const label = await decryptKeypairFile(s.files.understated, s.passphrase, { expectedChainId: s.chainId });
+  assert.equal(label.header.scope, 'all-discovered');
+  assert.equal(label.header.count, 1);
+  assert.equal(label.payments.length, 1);
+  assert.equal(s.expected.length, 4);
+  for (const p of label.payments) wipe(p.privateKey);
+});
