@@ -37,6 +37,7 @@ import {
   type SeenTx,
   walletAttemptKey, type WalletAttemptOptions,
 } from './wallet';
+import { classifyNetworkFailure, networkFailureDetail } from './torNetwork/networkFailure';
 
 export interface Runtime {
   /** Verified RPC for the invoice chain, if the user configured one. */
@@ -110,6 +111,10 @@ function postBroadcastDetail(error: unknown, fallback: 'rpc' | 'allowance'): Mes
       default: break;
     }
   }
+  // A slow, rate limited or unreachable RPC says so, rather than a generic "the RPC check failed" (Tor-like networks).
+  const network = fallback === 'rpc' ? classifyNetworkFailure(error) : undefined;
+  const why = network === undefined ? undefined : networkFailureDetail(network);
+  if (why !== undefined) return why;
   return { key: fallback === 'rpc' ? 'transaction.detail.rpcFailed' : 'transaction.detail.allowanceFailed' };
 }
 

@@ -12,6 +12,8 @@ import { Field, Notice } from '../components/Common';
 import { MetadataRetentionControls } from '../components/MetadataRetentionControls';
 import { displayMessage, captureUserMessage, type DisplayMessage, UserFacingError } from '../lib/errors';
 import { checkDelayRange, checkRelayerUrl, checkRpcUrl, INVOICE_LINK_CLIPBOARD_DELAYS_SEC, invoiceLinkClipboardDelay, type Settings as SettingsData } from '../lib/settings';
+import { SlowHint } from '../components/SlowHint';
+import { classifyNetworkFailure, networkFailureMessage, rpcUrlNotice } from '../lib/torNetwork/networkFailure';
 import { SCAN_PRIVACY_KEY, applyParanoidPreset, browserStorage, checkIndexerUrl, checkScanEndpoint, describeScanDisclosureMessages, loadScanPrivacy, saveScanPrivacy, type ScanPrivacySettings, type ScanTransportKind } from '../lib/scanPrivacy';
 import { MAX_FLOOD_PER_BLOCK, PRIVACY_TRANSFER_WINDOW_BLOCKS, SCAN_LANES_KEY, loadScanLanes, saveScanLanes, type ScanLaneSettings } from '../lib/scanSpam';
 import { useServices } from '../lib/services';
@@ -25,6 +27,21 @@ function followMap(typed: Readonly<Record<string, string>>, before: Readonly<Rec
   for (const chain of Object.keys({ ...before, ...after })) if (before[chain] !== after[chain]) out[chain] = after[chain] ?? '';
   return out;
 }
+
+/**
+ * What the Test button reports for a failed attempt. A transport failure (timeout, rate limit, unreachable, error page)
+ * and a wss:// URL get their own wording; any other chain adapter error keeps the generic text it always had.
+ */
+function testFailureMessage(err: unknown, url: string): DisplayMessage {
+  const network = classifyNetworkFailure(err);
+  if (network !== undefined) return networkFailureMessage(network);
+  if (err instanceof Error && err.name === 'ChainAdapterError') {
+    return (err as Error & { readonly code?: unknown }).code === 'RPC_URL_REJECTED' ? rpcUrlNotice(url) ?? { key: 'settings.rpc.failed' } : { key: 'settings.rpc.failed' };
+  }
+  return captureUserMessage(err);
+}
+
+const isChecking = (message: DisplayMessage | undefined): boolean => typeof message === 'object' && message.key === 'settings.rpc.checking';
 
 export function Settings(): ReactNode {
   const app = useApp();
@@ -117,6 +134,12 @@ export function Settings(): ReactNode {
     }
   };
 
+  const hintProp = (text: string | undefined): { readonly hint?: string } => (text === undefined ? {} : { hint: text });
+  const urlNotice = (raw: string): string | undefined => {
+    const notice = rpcUrlNotice(raw);
+    return notice === undefined ? undefined : t(notice.key);
+  };
+
   const onTest = (chainId: number): void => {
     const chain = services.chains.find((c) => c.chainId === chainId);
     const url = rpc[String(chainId)] ?? '';
@@ -130,7 +153,7 @@ export function Settings(): ReactNode {
         await services.createRpc(chain, checkRpcUrl(url));
         if (current()) setChecks((c) => ({ ...c, [chainId]: { key: 'settings.rpc.connected' } }));
       } catch (err) {
-        if (current()) setChecks((c) => ({ ...c, [chainId]: err instanceof Error && err.name === 'ChainAdapterError' ? { key: 'settings.rpc.failed' } : captureUserMessage(err) }));
+        if (current()) setChecks((c) => ({ ...c, [chainId]: testFailureMessage(err, url) }));
       }
     })();
   };
@@ -152,17 +175,18 @@ export function Settings(): ReactNode {
         <fieldset>
           <legend>{t('settings.rpc.legend')}</legend>
           <p className="hint">{t('settings.rpc.hint')}</p>
+          <p className="hint">{t('torNetwork.rpc.urlKeyHint')}</p>
           {services.chains.map((c) => (
             <div key={c.chainId} className="rpc-row">
-              <Field label={t('settings.rpc.url', { chain: c.name })} help={{ label: t('help.about', { control: t('settings.rpc.url', { chain: c.name }) }), text: t('help.rpc') }}>
+              <Field label={t('settings.rpc.url', { chain: c.name })} {...hintProp(urlNotice(rpc[String(c.chainId)] ?? ''))} help={{ label: t('help.about', { control: t('settings.rpc.url', { chain: c.name }) }), text: t('help.rpc') }}>
                 {(id, describedBy) => <input id={id} aria-describedby={describedBy} type="url" dir="ltr" spellCheck={false} value={rpc[String(c.chainId)] ?? ''} onChange={(e) => { invalidateTest(c.chainId); setRpc({ ...rpc, [String(c.chainId)]: e.target.value }); }} />}
               </Field>
-              <Field label={t('settings.rpc.secondary.label', { chain: c.name })} hint={t('settings.rpc.secondary.hint')}>
+              <Field label={t('settings.rpc.secondary.label', { chain: c.name })} hint={[t('settings.rpc.secondary.hint'), urlNotice(rpc2[String(c.chainId)] ?? '')].filter((part) => part !== undefined).join(' ')}>
                 {(id, d) => <input id={id} aria-describedby={d} type="url" spellCheck={false} value={rpc2[String(c.chainId)] ?? ''} onChange={(e) => { setRpc2({ ...rpc2, [String(c.chainId)]: e.target.value }); }} />}
               </Field>
               <div className="rpc-test-row">
                 <button type="button" className="btn" onClick={() => { onTest(c.chainId); }}>{t('settings.rpc.test', { chain: c.name })}</button>
-                <p role="status" className="hint">{displayMessage(checks[c.chainId] ?? '', t)}</p>
+                <p role="status" className="hint">{displayMessage(checks[c.chainId] ?? '', t)}<SlowHint active={isChecking(checks[c.chainId])} /></p>
               </div>
             </div>
           ))}

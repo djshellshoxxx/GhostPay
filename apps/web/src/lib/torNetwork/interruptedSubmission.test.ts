@@ -26,6 +26,13 @@ const attemptFor = (storage: AttemptStorage, lockManager: TestLockManager, s = s
 
 type Fault = 'timeout' | 'network drop' | 'rate limit, long Retry-After' | 'HTTP 503' | 'proxy error page';
 const FAULTS: readonly Fault[] = ['timeout', 'network drop', 'rate limit, long Retry-After', 'HTTP 503', 'proxy error page'];
+const WHY: Readonly<Record<Fault, RegExp>> = {
+  timeout: /could not be verified: the RPC did not answer in time\./,
+  'network drop': /could not be verified: the RPC could not be reached\./,
+  'rate limit, long Retry-After': /could not be verified: the RPC is limiting requests\./,
+  'HTTP 503': /could not be verified: the RPC answered with an error\./,
+  'proxy error page': /could not be verified: the RPC did not answer with a usable response\./,
+};
 
 /** A node that answers the connect check, then fails every later request the way `fault` says. */
 function node(): { transport: RpcTransport; break: (f: Fault | 'hang') => void; requests: () => string[] } {
@@ -95,6 +102,9 @@ describe('the RPC check after a broadcast fails: the hash is kept and the paymen
     const text = userMessage(err);
     expect(text).toMatch(/do not send again/i);
     expect(text).not.toMatch(/PROJECTKEY|rpc\.example\.test/);
+    // ... and say why the check failed, in words that match what happened, instead of one generic line.
+    expect(text).toMatch(WHY[fault]);
+    expect(text).not.toMatch(/the RPC check failed/);
 
     // Tor Browser reload: new page, new lock manager, same profile storage. The guard still refuses.
     const reloaded = p.page();

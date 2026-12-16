@@ -5,6 +5,7 @@ import { SOURCE_TRANSLATOR } from '../i18n/source';
 import type { MessageKey } from '../i18n/catalog';
 import type { ArgValue, MessageValues } from '../i18n/message';
 import type { Translator } from '../i18n/translator';
+import { classifyNetworkFailure, networkFailureMessage } from './torNetwork/networkFailure';
 
 /** Store public formatting arguments, never exception details or secret-bearing inputs. */
 export interface MessageDescriptor {
@@ -69,7 +70,11 @@ export function captureUserMessage(error: unknown): DisplayMessage {
     const key = INVOICE_TEXT[error.code] ?? 'error.invoice.rejected';
     return { key };
   }
-  if (error instanceof ChainAdapterError) return { key: 'error.chain', values: { code: error.code } };
+  if (error instanceof ChainAdapterError) {
+    // A slow, rate limited or unreachable RPC is not a safety check: say what happened (see lib/torNetwork).
+    const network = classifyNetworkFailure(error);
+    return network === undefined ? { key: 'error.chain', values: { code: error.code } } : networkFailureMessage(network);
+  }
   if (error instanceof GhostPayCryptoError) return { key: 'error.crypto', values: { code: error.code } };
   return { key: 'error.unknown' };
 }
