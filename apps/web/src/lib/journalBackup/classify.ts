@@ -10,12 +10,13 @@ const FAMILY = /^GhostPay\.wallet-attempts\.(v[0-9]+)\./;
 const MIN_BODY_CHARS = 2 * (16 + 12 + 16) + 2;
 /** Larger than any backup the journal's own limits can produce (prefix plus 2 * (200,003 + 44) hex characters). */
 const MAX_TEXT_CHARS = 400_300;
+const BYTE_ORDER_MARK = 0xfeff;
 
 export type Preflight = { readonly ok: true; readonly text: string } | { readonly ok: false; readonly code: FailureCode };
 
 export function preflightBackupText(input: unknown): Preflight {
   if (typeof input !== 'string') return { ok: false, code: 'not-a-journal' };
-  const text = input.replace(/^﻿/, '').trim();
+  const text = (input.charCodeAt(0) === BYTE_ORDER_MARK ? input.slice(1) : input).trim();
   if (text.length > MAX_TEXT_CHARS) return { ok: false, code: 'too-large' };
   const family = FAMILY.exec(text);
   if (family === null) return { ok: false, code: 'not-a-journal' };

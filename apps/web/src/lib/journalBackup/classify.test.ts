@@ -21,7 +21,7 @@ async function openCode(text: string, passphrase = PASSPHRASE): Promise<string> 
 describe('preflightBackupText', () => {
   it('accepts a real backup and normalises surrounding whitespace and a byte order mark', () => {
     expect(preflightBackupText(sample)).toEqual({ ok: true, text: sample });
-    expect(preflightBackupText(`﻿  ${sample}\r\n`)).toEqual({ ok: true, text: sample });
+    expect(preflightBackupText(`${String.fromCharCode(0xfeff)}  ${sample}\r\n`)).toEqual({ ok: true, text: sample });
   });
 
   it('rejects text that is not a journal backup at all', () => {
