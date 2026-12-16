@@ -126,6 +126,22 @@ describe('journal backup against the real journal', () => {
     expect(await service.evaluate('payment')).toEqual({ allow: false, reason: 'journal-unavailable', waivable: false });
   });
 
+  it('re-checks synchronously under the real journal lock: a new attempt written after a backup makes the locked answer stale', async () => {
+    await record(1);
+    const service = newPage();
+    expect((await service.exportBackup(PASS)).ok).toBe(true);
+    // The service has not been told: only a read of the journal under the lock can know the backup is now behind it.
+    let inside: unknown;
+    await withAttemptJournal((store) => {
+      inside = service.evaluateLocked('payment', store);
+      beginAttempt(input(2), store);
+    });
+    expect(inside).toEqual({ allow: true, via: 'verified-backup' });
+    let after: unknown;
+    await withAttemptJournal((store) => { after = service.evaluateLocked('payment', store); });
+    expect(after).toEqual({ allow: false, reason: 'backup-stale', waivable: true });
+  });
+
   it('fails closed when the journal copy is corrupt', async () => {
     await record(1);
     window.localStorage.setItem('ghostpay.wallet-attempts.v1', '{"corrupt"');

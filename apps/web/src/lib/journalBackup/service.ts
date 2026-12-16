@@ -1,10 +1,10 @@
-import type { WalletAttempt } from '../duplicateAttemptJournal';
+import type { AttemptStorage, WalletAttempt } from '../duplicateAttemptJournal';
 import { UserFacingError, type MessageDescriptor } from '../errors';
 import { classifyOpenError, preflightBackupText } from './classify';
 import { INITIAL_STATE, reduce, safeguardOf, type BackupEvent, type BackupState } from './machine';
 import { readAck, readMarker, writeAck, writeMarker, type StorageGetter, type WriteResult } from './marker';
 import { DEFAULT_POLICY, acknowledgementState, evaluateSafeguards, type AckState, type AttemptKind, type SafeguardDecision, type SafeguardPolicy } from './policy';
-import { compareToLive, fingerprint, inventory, previewMerge, unionRecords, type JournalInventory, type LiveComparison, type MergePreview } from './records';
+import { compareToLive, fingerprint, fingerprintSync, inventory, previewMerge, unionRecords, type JournalInventory, type LiveComparison, type MergePreview } from './records';
 import type { FailureCode, VerifiedInfo } from './types';
 
 export type JournalHealth = 'readable' | 'unreadable' | 'unavailable';
@@ -18,6 +18,11 @@ export interface BackupPorts {
   readonly readLive: () => Promise<readonly WalletAttempt[]>;
   /** Same without the lock, for callers that already hold it. Defaults to `readLive`. */
   readonly readLivePassive?: () => Promise<readonly WalletAttempt[]>;
+  /**
+   * Synchronous read of everything the journal knows through the store the caller holds the journal lock with. Throws
+   * when the journal cannot be read. Used only by the locked payment re-check, where nothing may be awaited.
+   */
+  readonly readLiveLocked: (storage: AttemptStorage) => readonly WalletAttempt[];
   readonly passphraseProblem: (passphrase: string) => MessageDescriptor | undefined;
   /** The journal's own encrypted export. */
   readonly seal: (passphrase: string) => Promise<string>;
@@ -78,6 +83,13 @@ export interface JournalBackupService {
   acknowledge(): Promise<WriteResult>;
   /** The payment safeguard decision. Never throws: any failure is a block. */
   evaluate(kind: AttemptKind, options?: { readonly lockHeld?: boolean }): Promise<SafeguardDecision>;
+  /**
+   * The same decision, re-taken synchronously inside the journal lock just before an attempt is written. It reads the
+   * journal through `storage` and compares it with the verified backup itself, so it never relies on cached freshness
+   * (another tab may have written since the last refresh), and it re-reads the clock for the acknowledgement. It
+   * changes no state and notifies nobody. Never throws: any failure is a block.
+   */
+  evaluateLocked(kind: AttemptKind, storage: AttemptStorage): SafeguardDecision;
 }
 
 const OPERATION_ERROR = (error: unknown): boolean =>
@@ -254,6 +266,19 @@ export function createJournalBackupService(ports: BackupPorts, policy: Safeguard
         publish({ ack });
         const store = seen.health;
         return evaluateSafeguards({ kind, store, backup: safeguardOf(backup), ...(backup.verified === undefined ? {} : { backupVia: backup.verified.via }), ack }, policy);
+      } catch {
+        return { allow: false, reason: 'journal-unreadable', waivable: false };
+      }
+    },
+
+    evaluateLocked(kind, storage) {
+      try {
+        // Under the lock the journal was just read through `storage`, so a read that works means a readable journal; one
+        // that throws is never waivable. Freshness is decided here against the journal now, not from the cached flag.
+        const live = ports.readLiveLocked(storage);
+        const verified = backup.verified;
+        const now: BackupState = verified === undefined ? backup : { ...backup, fresh: verified.fingerprint === fingerprintSync(live) };
+        return evaluateSafeguards({ kind, store: 'readable', backup: safeguardOf(now), ...(verified === undefined ? {} : { backupVia: verified.via }), ack: ackState() }, policy);
       } catch {
         return { allow: false, reason: 'journal-unreadable', waivable: false };
       }

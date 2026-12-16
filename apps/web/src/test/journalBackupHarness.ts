@@ -1,5 +1,5 @@
 import { memoryStorage } from './journalFixtures';
-import type { WalletAttempt } from '../lib/duplicateAttemptJournal';
+import type { AttemptStorage, WalletAttempt } from '../lib/duplicateAttemptJournal';
 import { unionRecords } from '../lib/journalBackup/records';
 import { createJournalBackupService, type BackupPorts, type JournalBackupService, type JournalHealth } from '../lib/journalBackup/service';
 
@@ -15,7 +15,9 @@ export interface Harness {
   clock: number;
   readonly local: ReturnType<typeof memoryStorage>;
   readonly session: ReturnType<typeof memoryStorage>;
-  readonly calls: { seal: number; open: number; merge: number; readLive: number };
+  readonly calls: { seal: number; open: number; merge: number; readLive: number; readLiveLocked: number };
+  /** The stores handed to the synchronous locked read, in order. */
+  readonly lockedStores: AttemptStorage[];
   /** Called inside `seal`, after the snapshot is taken: lets a test change the journal mid-export. */
   onSeal?: () => void;
 }
@@ -28,7 +30,8 @@ export function harness(options: { live?: WalletAttempt[]; local?: ReturnType<ty
     clock: 1_800_000_000_000,
     local: options.local ?? memoryStorage(),
     session: options.session ?? memoryStorage(),
-    calls: { seal: 0, open: 0, merge: 0, readLive: 0 },
+    calls: { seal: 0, open: 0, merge: 0, readLive: 0, readLiveLocked: 0 },
+    lockedStores: [],
     service: undefined as unknown as JournalBackupService,
     ports: undefined as unknown as BackupPorts,
   };
@@ -38,6 +41,12 @@ export function harness(options: { live?: WalletAttempt[]; local?: ReturnType<ty
     readLive: () => {
       h.calls.readLive += 1;
       return h.health === 'readable' ? Promise.resolve(unionRecords(h.live, h.dismissed) ?? []) : Promise.reject(new Error('journal unreadable'));
+    },
+    readLiveLocked: (storage) => {
+      h.calls.readLiveLocked += 1;
+      h.lockedStores.push(storage);
+      if (h.health !== 'readable') throw new Error('journal unreadable');
+      return unionRecords(h.live, h.dismissed) ?? [];
     },
     passphraseProblem: (passphrase) => (passphrase.length < 8 ? { key: 'error.keystore.passphraseShort', values: { minimum: '8' } } : undefined),
     seal: (passphrase) => {

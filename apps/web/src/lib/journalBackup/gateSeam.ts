@@ -1,4 +1,5 @@
 import type { MessageKey } from '../../i18n/catalog';
+import type { AttemptStorage } from '../duplicateAttemptJournal';
 import { UserFacingError } from '../errors';
 import type { AttemptKind, BlockReason } from './policy';
 
@@ -14,12 +15,33 @@ export interface PaymentSafeguardRequest {
 }
 export type PaymentSafeguard = (request: PaymentSafeguardRequest) => Promise<unknown>;
 
-let installed: PaymentSafeguard | undefined;
+/**
+ * The second look, taken inside the journal lock immediately before the attempt record is written (F-W2-01). The first
+ * look runs before the approval prompt and can be minutes old by then: an acknowledgement can lapse and another tab can
+ * change the journal. It is synchronous because the journal operation under the lock is one synchronous step, and it
+ * reads the journal through the locked `storage` so it never asks for the lock again.
+ */
+export interface LockedPaymentSafeguardRequest {
+  readonly kind: AttemptKind;
+  readonly storage: AttemptStorage;
+}
+export type LockedPaymentSafeguard = (request: LockedPaymentSafeguardRequest) => unknown;
 
-/** Installs the check and returns its uninstaller. A newer check replaces an older one; an older uninstaller then does nothing. */
-export function installPaymentSafeguard(check: PaymentSafeguard): () => void {
-  installed = check;
-  return () => { if (installed === check) installed = undefined; };
+interface Installed {
+  readonly check: PaymentSafeguard;
+  readonly locked: LockedPaymentSafeguard | undefined;
+}
+let installed: Installed | undefined;
+
+/**
+ * Installs the checks and returns the uninstaller. A newer pair replaces an older one; an older uninstaller then does
+ * nothing. A check installed without a locked check refuses every payment at the locked step: an answer that may be
+ * minutes old is never enough on its own.
+ */
+export function installPaymentSafeguard(check: PaymentSafeguard, locked?: LockedPaymentSafeguard): () => void {
+  const entry: Installed = { check, locked };
+  installed = entry;
+  return () => { if (installed === entry) installed = undefined; };
 }
 
 const BLOCKED = {
@@ -32,14 +54,19 @@ const BLOCKED = {
 
 const refusal = (key: MessageKey): UserFacingError => new UserFacingError({ key });
 
-/** Runs the installed check. Resolves when the payment may go ahead; throws a `UserFacingError` otherwise. */
-async function enforce(check: PaymentSafeguard, request: PaymentSafeguardRequest): Promise<void> {
-  let decision: unknown;
-  try { decision = await check(request); } catch { throw refusal('journalBackup.gate.failed'); }
+/** Only a decision whose `allow` is exactly `true` passes; anything else throws the matching refusal. */
+function requireAllow(decision: unknown): void {
   if (typeof decision !== 'object' || decision === null) throw refusal('journalBackup.gate.failed');
   const { allow, reason } = decision as { readonly allow?: unknown; readonly reason?: unknown };
   if (allow === true) return;
   throw refusal(typeof reason === 'string' && Object.hasOwn(BLOCKED, reason) ? BLOCKED[reason as BlockReason] : 'journalBackup.gate.failed');
+}
+
+/** Runs the installed check. Resolves when the payment may go ahead; throws a `UserFacingError` otherwise. */
+async function enforce(check: PaymentSafeguard, request: PaymentSafeguardRequest): Promise<void> {
+  let decision: unknown;
+  try { decision = await check(request); } catch { throw refusal('journalBackup.gate.failed'); }
+  requireAllow(decision);
 }
 
 /**
@@ -48,6 +75,22 @@ async function enforce(check: PaymentSafeguard, request: PaymentSafeguardRequest
  * whose `allow` is exactly `true` passes, so a throwing, rejecting or malformed check can never let a payment through.
  */
 export function checkPaymentSafeguards(request: PaymentSafeguardRequest): Promise<void> | undefined {
-  const check = installed;
-  return check === undefined ? undefined : enforce(check, request);
+  const entry = installed;
+  return entry === undefined ? undefined : enforce(entry.check, request);
+}
+
+/**
+ * The locked re-check. Returns nothing when no check is installed (the default path is untouched) and throws a
+ * `UserFacingError` unless the installed locked check answers an explicit allow. A throwing check, a missing locked
+ * check and an answer that is a promise (it cannot be awaited inside the lock) all refuse.
+ */
+export function checkPaymentSafeguardsLocked(request: LockedPaymentSafeguardRequest): void {
+  const entry = installed;
+  if (entry === undefined) return;
+  let decision: unknown;
+  try {
+    if (entry.locked === undefined) throw new Error('no locked safeguard');
+    decision = entry.locked(request);
+  } catch { throw refusal('journalBackup.gate.failed'); }
+  requireAllow(decision);
 }

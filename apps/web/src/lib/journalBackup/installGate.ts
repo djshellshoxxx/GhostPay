@@ -9,9 +9,13 @@ import type { JournalBackupService } from './service';
  */
 export function installPaymentBackupGate(options: { readonly env?: Readonly<Record<string, unknown>>; readonly service?: JournalBackupService } = {}): () => void {
   if (!(options.env === undefined ? isPaymentGateEnforced() : isPaymentGateEnforced(options.env))) return () => undefined;
-  return installPaymentSafeguard(async (request) => {
-    const service = options.service ?? getJournalBackupService();
-    await ensureJournalBackupStarted(service);
-    return service.evaluate(request.kind, { lockHeld: request.lockHeld });
-  });
+  return installPaymentSafeguard(
+    async (request) => {
+      const service = options.service ?? getJournalBackupService();
+      await ensureJournalBackupStarted(service);
+      return service.evaluate(request.kind, { lockHeld: request.lockHeld });
+    },
+    // Asked again under the journal lock, right before the attempt is written: the early answer may be minutes old.
+    (request) => (options.service ?? getJournalBackupService()).evaluateLocked(request.kind, request.storage),
+  );
 }

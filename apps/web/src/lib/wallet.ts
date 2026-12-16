@@ -5,7 +5,7 @@ import { attemptTxDigest, beginAttempt, readAttempts, removeUnsentAttempt, brows
 import { assertPagesWalletOrigin } from './pagesOrigin';
 import { UserFacingError } from './errors';
 import { TransactionOutcomeError, WalletRequestRejectedError } from './transactionOutcome';
-import { checkPaymentSafeguards } from './journalBackup/gateSeam';
+import { checkPaymentSafeguards, checkPaymentSafeguardsLocked } from './journalBackup/gateSeam';
 import { prepareWalletChainSwitch, prepareWalletConnection, prepareWalletSignature, prepareWalletTransaction, requireApproval, walletRequestParams, type WalletDisclosureApproval, type WalletDisclosureGate, type WalletDisclosureRequest } from './walletDisclosure';
 import type { MessageKey } from '../i18n/catalog';
 import { SOURCE_TRANSLATOR } from '../i18n/source';
@@ -601,6 +601,9 @@ export async function sendViaWallet(s: WalletSession, tx: TxRequest, assertCurre
         await withAttemptJournal((store) => {
           refuseIfAbandoned();
           check();
+          // Second look at the backup safeguards, now that the journal lock is held and nothing can interleave: the early
+          // check ran before the approval prompt and its answer (an acknowledgement window, a fresh backup) may be stale.
+          checkPaymentSafeguardsLocked({ kind: input.kind, storage: store });
           attemptOptions?.beforeAttemptStart?.(input.key, store);
           // Kept before the commit: if the commit lands but the mirror write after it, or the authority check in invoke(),
           // then fails, this record was never sent (REV-I5, QA-5). A refused duplicate throws first and is never kept.

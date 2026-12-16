@@ -49,11 +49,41 @@ describe('sendViaWallet payment safeguard seam', () => {
     const wallet = new MockWallet();
     const session = await connectWallet(info(wallet), 84532);
     const seen: unknown[] = [];
-    uninstall = installPaymentSafeguard((request) => { seen.push(request); return Promise.resolve({ allow: true, via: 'verified-backup' }); });
+    const lockedSeen: { kind: string; locked: boolean }[] = [];
+    uninstall = installPaymentSafeguard(
+      (request) => { seen.push(request); return Promise.resolve({ allow: true, via: 'verified-backup' }); },
+      (request) => { lockedSeen.push({ kind: request.kind, locked: typeof request.storage.getItem === 'function' }); return { allow: true, via: 'verified-backup' }; },
+    );
     const hash = await sendViaWallet(session, tx, undefined, { kind: 'payment', scope: 'invoice' });
     await sendViaWallet(session, tx);
     expect(seen).toEqual([{ kind: 'payment', lockHeld: false }, { kind: 'transaction', lockHeld: false }]);
+    expect(lockedSeen).toEqual([{ kind: 'payment', locked: true }, { kind: 'transaction', locked: true }]);
     expect(readAttempts()).toEqual(expect.arrayContaining([expect.objectContaining({ kind: 'payment', status: 'submitted', hash })]));
+  });
+
+  it('refuses at the lock, with no wallet request and no record, when the installed gate has no locked check', async () => {
+    const wallet = new MockWallet();
+    const session = await connectWallet(info(wallet), 84532);
+    const before = wallet.calls.length;
+    uninstall = installPaymentSafeguard(() => Promise.resolve({ allow: true, via: 'verified-backup' }));
+    const error: unknown = await sendViaWallet(session, tx, undefined, { kind: 'payment', scope: 'invoice' }).catch((e: unknown) => e);
+    expect((error as UserFacingError).translation?.key).toBe('journalBackup.gate.failed');
+    // Only the read-only account and chain re-checks run before the lock; the send itself never happens.
+    expect(wallet.calls.slice(before).map((call) => call.method)).not.toContain('eth_sendTransaction');
+    expect(wallet.sent).toBeUndefined();
+    expect(readAttempts()).toEqual([]);
+  });
+
+  it('refuses at the lock when the locked check refuses, and keeps the refused attempt out of the journal', async () => {
+    const wallet = new MockWallet();
+    const session = await connectWallet(info(wallet), 84532);
+    const before = wallet.calls.length;
+    uninstall = installPaymentSafeguard(() => Promise.resolve({ allow: true, via: 'verified-backup' }), () => denied);
+    const error: unknown = await sendViaWallet(session, tx, undefined, { kind: 'payment', scope: 'invoice' }).catch((e: unknown) => e);
+    expect((error as UserFacingError).translation?.key).toBe('journalBackup.gate.backupRequired');
+    expect(wallet.calls.slice(before).map((call) => call.method)).not.toContain('eth_sendTransaction');
+    expect(wallet.sent).toBeUndefined();
+    expect(readAttempts()).toEqual([]);
   });
 
   it('is not consulted at all when nothing is installed', async () => {

@@ -1,7 +1,7 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { hash, submittedAttempt, unknownAttempt } from '../../test/journalFixtures';
-import { compareToLive, fingerprint, inventory, mergeAttempts, previewMerge, relateRecords, unionRecords } from './records';
+import { compareToLive, fingerprint, fingerprintSync, inventory, mergeAttempts, previewMerge, relateRecords, unionRecords } from './records';
 
 describe('relateRecords', () => {
   it('reports a record the journal does not hold as new', () => {
@@ -115,6 +115,31 @@ describe('fingerprint', () => {
     const a = submittedAttempt(1, { nonce: 3, replacements: [hash(7), hash(8)] });
     const reversed = { ...a, replacements: [hash(8), hash(7)] };
     expect(await fingerprint([a])).toBe(await fingerprint([reversed]));
+  });
+});
+
+// The payment gate re-checks under the journal lock, where only a synchronous step is possible. It must agree with the
+// asynchronous fingerprint that markers and verified backups carry, or a fresh backup would look stale (or the reverse).
+describe('fingerprintSync', () => {
+  it('equals the asynchronous fingerprint for empty, mixed and reordered record sets', async () => {
+    const a = submittedAttempt(1, { nonce: 3, replacements: [hash(7), hash(8)] });
+    const b = unknownAttempt(2);
+    for (const records of [[], [a], [a, b], [b, a], [{ ...a, replacements: [hash(8), hash(7)] }, b]]) {
+      expect(fingerprintSync(records)).toBe(await fingerprint(records));
+    }
+    expect(fingerprintSync([])).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it('is sensitive to the same evidence as the asynchronous one', () => {
+    const a = submittedAttempt(1, { nonce: 3 });
+    expect(fingerprintSync([a])).not.toBe(fingerprintSync([{ ...a, nonce: 4 }]));
+    expect(fingerprintSync([a])).not.toBe(fingerprintSync([a, unknownAttempt(2)]));
+  });
+
+  it('agrees with the asynchronous fingerprint on arbitrary records', async () => {
+    await fc.assert(fc.asyncProperty(fc.uniqueArray(attemptArb, { selector: (record) => record.id, maxLength: 6 }), async (records) => {
+      expect(fingerprintSync(records)).toBe(await fingerprint(records));
+    }), { numRuns: 50 });
   });
 });
 

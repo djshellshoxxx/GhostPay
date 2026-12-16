@@ -1,7 +1,8 @@
 import fc from 'fast-check';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { AttemptStorage } from '../duplicateAttemptJournal';
 import { UserFacingError } from '../errors';
-import { checkPaymentSafeguards, installPaymentSafeguard } from './gateSeam';
+import { checkPaymentSafeguards, checkPaymentSafeguardsLocked, installPaymentSafeguard } from './gateSeam';
 import type { BlockReason, SafeguardDecision } from './policy';
 
 let uninstall: (() => void) | undefined;
@@ -82,5 +83,78 @@ describe('payment safeguard seam', () => {
     expect(await keyOf()).toBe('journalBackup.gate.backupStale');
     second();
     expect(checkPaymentSafeguards(request)).toBeUndefined();
+  });
+});
+
+// The same gate, asked again inside the journal lock right before the attempt is written (F-W2-01). Synchronous by
+// necessity: the journal operation under the lock is a single synchronous step.
+describe('payment safeguard seam, locked re-check', () => {
+  const storage: AttemptStorage = { getItem: () => null, setItem: () => undefined };
+  const lockedRequest = { kind: 'payment', storage } as const;
+  const allow: SafeguardDecision = { allow: true, via: 'verified-backup' };
+  const early = () => Promise.resolve(allow);
+  const lockedKey = (): string | undefined => {
+    try { checkPaymentSafeguardsLocked(lockedRequest); } catch (error) {
+      expect(error).toBeInstanceOf(UserFacingError);
+      return (error as UserFacingError).translation?.key;
+    }
+    return undefined;
+  };
+
+  it('does nothing when no check is installed, so the default path is untouched', () => {
+    expect(checkPaymentSafeguardsLocked(lockedRequest)).toBeUndefined();
+  });
+
+  it('hands the installed locked check the kind and the locked store, and lets an explicit allow through', () => {
+    const locked = vi.fn(() => allow);
+    uninstall = installPaymentSafeguard(early, locked);
+    expect(lockedKey()).toBeUndefined();
+    expect(locked).toHaveBeenCalledWith({ kind: 'payment', storage });
+  });
+
+  it.each([
+    ['backup-required', 'journalBackup.gate.backupRequired'],
+    ['backup-stale', 'journalBackup.gate.backupStale'],
+    ['backup-unverified', 'journalBackup.gate.backupUnverified'],
+    ['journal-unavailable', 'journalBackup.error.unavailable'],
+    ['journal-unreadable', 'journalBackup.error.unreadable'],
+  ] as const)('refuses with the same translatable message when the locked check says %s', (reason, key) => {
+    uninstall = installPaymentSafeguard(early, () => block(reason));
+    expect(lockedKey()).toBe(key);
+  });
+
+  it('refuses when a check is installed without a locked check: an early answer alone is never enough', () => {
+    uninstall = installPaymentSafeguard(early);
+    expect(lockedKey()).toBe('journalBackup.gate.failed');
+  });
+
+  it('fails closed when the locked check throws, answers late with a promise, or answers with something that is not an allow', () => {
+    for (const locked of [
+      () => { throw new Error('boom'); },
+      () => Promise.resolve(allow),
+      () => undefined,
+      () => null,
+      () => ({}),
+      () => ({ allow: 'true' }),
+      () => ({ allow: 1 }),
+    ]) {
+      uninstall?.();
+      uninstall = installPaymentSafeguard(early, locked);
+      expect(lockedKey()).toBe('journalBackup.gate.failed');
+    }
+  });
+
+  it('never allows anything but a decision whose allow is exactly true', () => {
+    fc.assert(fc.property(fc.anything(), (value) => {
+      uninstall?.();
+      uninstall = installPaymentSafeguard(early, () => value);
+      const allowed = typeof value === 'object' && value !== null && (value as { allow?: unknown }).allow === true;
+      expect(lockedKey() === undefined).toBe(allowed);
+    }), { numRuns: 300 });
+  });
+
+  it('is inert again after uninstalling', () => {
+    installPaymentSafeguard(early, () => block('backup-required'))();
+    expect(checkPaymentSafeguardsLocked(lockedRequest)).toBeUndefined();
   });
 });

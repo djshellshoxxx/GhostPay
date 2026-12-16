@@ -1,3 +1,4 @@
+import { sha256 } from '@noble/hashes/sha2.js';
 import type { WalletAttempt } from '../duplicateAttemptJournal';
 
 /**
@@ -132,11 +133,22 @@ export function inventory(records: readonly WalletAttempt[]): JournalInventory {
   };
 }
 
+const canonicalBytes = (records: readonly WalletAttempt[]): Uint8Array<ArrayBuffer> =>
+  new TextEncoder().encode(JSON.stringify([...records].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)).map(canonicalRecord)));
+const toHex = (digest: Uint8Array): string => Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('');
+
 /** SHA-256 over the canonical, id-sorted evidence. Local comparison only; never transmitted or shown as an identifier. */
 export async function fingerprint(records: readonly WalletAttempt[]): Promise<string> {
-  const text = JSON.stringify([...records].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)).map(canonicalRecord));
-  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
-  return Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('');
+  return toHex(new Uint8Array(await crypto.subtle.digest('SHA-256', canonicalBytes(records))));
+}
+
+/**
+ * The same value as {@link fingerprint}, computed synchronously with the app's existing SHA-256 (`@noble/hashes`). The
+ * payment gate re-checks inside the journal lock, where only a synchronous step may run. `records.test.ts` pins that
+ * the two never disagree. No new primitive: the digest is the one the asynchronous path already uses.
+ */
+export function fingerprintSync(records: readonly WalletAttempt[]): string {
+  return toHex(sha256(canonicalBytes(records)));
 }
 
 export type LiveComparison = 'equal' | 'backup-behind' | 'backup-ahead' | 'diverged';

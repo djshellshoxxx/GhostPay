@@ -45,6 +45,9 @@ export function createBrowserPorts(): BackupPorts {
 
     readLivePassive: () => Promise.resolve(allKnown(readAttempts(), readReturnedAttempts())),
 
+    // Synchronous, through the store the caller holds the journal lock with: the payment gate's second look.
+    readLiveLocked: (storage) => allKnown(readAttempts(storage), readReturnedAttempts()),
+
     passphraseProblem: passphraseProblemMessage,
     seal: exportAttemptJournal,
     open: (text, passphrase) => openJournalBackup(text, passphrase, MAX_PAYLOAD_BYTES),

@@ -272,6 +272,77 @@ describe('acknowledgement', () => {
   });
 });
 
+// The second look under the journal lock (F-W2-01): synchronous, reads the journal itself, never trusts cached freshness.
+describe('locked re-check', () => {
+  const storage = memoryStorage();
+  const decide = (h: ReturnType<typeof harness>, kind: 'payment' | 'approval' = 'payment') => h.service.evaluateLocked(kind, storage);
+
+  it('answers synchronously, from the locked store, without touching the asynchronous ports', async () => {
+    const h = harness({ live: liveRecords() });
+    await h.service.exportBackup(PASS);
+    const before = { ...h.calls };
+    const decision = decide(h);
+    expect(decision).toEqual({ allow: true, via: 'verified-backup' });
+    expect(decision).not.toBeInstanceOf(Promise);
+    expect(h.lockedStores).toEqual([storage]);
+    expect(h.calls).toEqual({ ...before, readLiveLocked: before.readLiveLocked + 1 });
+  });
+
+  it('blocks without a backup and allows an unexpired acknowledgement, exactly like the early check', async () => {
+    const h = harness({ live: liveRecords() });
+    expect(decide(h)).toEqual({ allow: false, reason: 'backup-required', waivable: true });
+    await h.service.acknowledge();
+    expect(decide(h)).toEqual({ allow: true, via: 'acknowledged' });
+  });
+
+  it('refuses an acknowledgement that expired since the early check, whatever the cached state says', async () => {
+    const h = harness({ live: liveRecords() });
+    await h.service.acknowledge();
+    expect(await h.service.evaluate('payment')).toEqual({ allow: true, via: 'acknowledged' });
+    h.clock += 15 * 60 * 1000;
+    expect(decide(h)).toEqual({ allow: false, reason: 'backup-required', waivable: true });
+  });
+
+  it('sees a journal change that no refresh has reported yet: a backup is fresh only if it equals the journal now', async () => {
+    const h = harness({ live: liveRecords() });
+    await h.service.exportBackup(PASS);
+    expect(statusOf(h.service.snapshot().backup)).toBe('verified');
+    h.live = [...h.live, unknownAttempt(3)];
+    // No refresh ran: the cached state still says verified.
+    expect(statusOf(h.service.snapshot().backup)).toBe('verified');
+    expect(decide(h)).toEqual({ allow: false, reason: 'backup-stale', waivable: true });
+    h.live = liveRecords();
+    expect(decide(h)).toEqual({ allow: true, via: 'verified-backup' });
+  });
+
+  it('never waives a journal that cannot be read under the lock, and fails closed on any throw', async () => {
+    const h = harness({ live: liveRecords() });
+    await h.service.acknowledge();
+    h.health = 'unreadable';
+    expect(decide(h)).toEqual({ allow: false, reason: 'journal-unreadable', waivable: false });
+  });
+
+  it('does not gate kinds the policy does not gate', () => {
+    const h = harness({ live: liveRecords() });
+    expect(decide(h, 'approval')).toEqual({ allow: true, via: 'not-gated' });
+  });
+
+  it('changes nothing: no listener fires, no snapshot changes, nothing is written or logged', async () => {
+    const h = harness({ live: liveRecords() });
+    await h.service.exportBackup(PASS);
+    const snapshot = h.service.snapshot();
+    const listener = vi.fn();
+    h.service.subscribe(listener);
+    const stored = [...h.local.data.entries(), ...h.session.data.entries()];
+    h.live = [...h.live, unknownAttempt(3)];
+    decide(h);
+    expect(listener).not.toHaveBeenCalled();
+    expect(h.service.snapshot()).toBe(snapshot);
+    expect([...h.local.data.entries(), ...h.session.data.entries()]).toEqual(stored);
+    for (const log of logs) expect(log).not.toHaveBeenCalled();
+  });
+});
+
 describe('restore', () => {
   const backupOf = async (records: WalletAttempt[]): Promise<string> => {
     const source = harness({ live: records });
