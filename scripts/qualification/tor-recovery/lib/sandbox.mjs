@@ -47,6 +47,7 @@ function baseEnvironment(box) {
  * @param {Record<string,string>} [spec.env] added to the minimal environment
  * @param {boolean} [spec.netDeny] run inside `unshare -rn` when available (default true)
  * @param {string|false} [spec.strace] strace -e trace= class list, e.g. 'network,file,write'
+ * @param {boolean} [spec.fdPaths] strace -y: name the file or socket behind every descriptor, so write payloads can be attributed to files
  * @param {number} [spec.killAfterMs] kill the whole process group after this long
  * @param {{pattern: RegExp, delayMs: number}} [spec.killOnOutput] kill the group `delayMs` after stdout first matches `pattern`
  * @param {boolean} [spec.trackPeakRss] sample VmHWM of the spawned process (use without strace: it would sample strace)
@@ -54,13 +55,13 @@ function baseEnvironment(box) {
  * @param {number} [spec.timeoutMs]
  */
 export async function runSandboxed(spec) {
-  const { sandbox: box, command, args = [], input, env = {}, netDeny = true, strace = false, killAfterMs, killOnOutput, killSignal = 'SIGKILL', timeoutMs = 180_000, trackPeakRss = false } = spec;
+  const { sandbox: box, command, args = [], input, env = {}, netDeny = true, strace = false, fdPaths = false, killAfterMs, killOnOutput, killSignal = 'SIGKILL', timeoutMs = 180_000, trackPeakRss = false } = spec;
   const caps = await capabilities();
   const argv = [];
   const useNetns = netDeny && caps.netns;
   if (useNetns) argv.push('unshare', '-rn', '--');
   const useStrace = strace !== false && caps.strace;
-  if (useStrace) argv.push('strace', '-f', '-o', box.traceFile, '-e', `trace=${strace}`, '-s', '1048576');
+  if (useStrace) argv.push('strace', '-f', ...(fdPaths ? ['-y'] : []), '-o', box.traceFile, '-e', `trace=${strace}`, '-s', '1048576');
   argv.push(command, ...args);
   const before = { home: snapshotTree(box.home), tmp: snapshotTree(box.tmp), cwd: snapshotTree(box.cwd) };
   const started = Date.now();

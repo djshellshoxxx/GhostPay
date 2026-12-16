@@ -167,3 +167,20 @@ test('reapStragglers stops leftover processes that name the sandbox, and only th
     other.cleanup();
   }
 });
+
+test('fdPaths attributes each write payload to the file it went to, so a secret in a file is told from output on a pipe', async () => {
+  const box = makeSandbox();
+  try {
+    const script = "const fs = require('node:fs'); fs.writeFileSync(process.env.TMPDIR + '/kept.bin', 'FILE-PAYLOAD-0123456789'); process.stdout.write('PIPE-PAYLOAD-0123456789\\n');";
+    const r = await sh(box, script, { strace: 'file,write', fdPaths: true });
+    assert.equal(r.status, 0);
+    const files = r.trace.fileWriteEvents().filter((e) => e.target.endsWith('/kept.bin'));
+    assert.deepEqual(files.map((e) => e.data.toString()), ['FILE-PAYLOAD-0123456789']);
+    const out = r.trace.writeEvents.filter((e) => e.data.includes('PIPE-PAYLOAD-0123456789'));
+    assert.equal(out.length, 1);
+    assert.ok(['pipe', 'socket'].includes(out[0].kind), `stdout is a ${out[0].kind}`); // libuv hands a child its stdio as a socketpair
+    assert.ok(!r.trace.fileWriteEvents().some((e) => e.data.includes('PIPE-PAYLOAD')), 'output on a pipe or socket is not a file write');
+  } finally {
+    box.cleanup();
+  }
+});

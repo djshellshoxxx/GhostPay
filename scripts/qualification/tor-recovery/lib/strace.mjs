@@ -98,7 +98,8 @@ function parseResult(text) {
  *   execs: {pid: string, path: string}[],
  *   accessedBy: (exe: RegExp) => {pid: string, exe: string, syscall: string, path: string}[],
  *   exeOf: (pid: string) => string | undefined,
- *   writeEvents: {pid: string, fd: number, data: Buffer}[],
+ *   writeEvents: {pid: string, fd: number, data: Buffer, target?: string, kind: 'file'|'pipe'|'socket'|'other'|'unknown'}[],
+ *   fileWriteEvents: () => {pid: string, fd: number, data: Buffer, target: string}[],
  *   fdWrites: Map<number, Buffer>,
  *   truncatedWrites: number,
  * }}
@@ -115,6 +116,8 @@ export function parseStrace(text) {
     inetSockets: 0, external: [], local: [], writes: [], reads: [], execs: [], writeEvents: [], fdWrites: new Map(), truncatedWrites: 0,
     exeNow, exeByPid, parentOf,
     exeOf: (pid) => exeNow(pid),
+    /** Payloads written to a path on a file system. Needs `strace -y`; without it no write can be attributed to a file. */
+    fileWriteEvents: () => out.writeEvents.filter((e) => e.kind === 'file'),
     /** Reads and writes (successful or not) made by processes whose executable at that moment matches `exe`. */
     accessedBy(exe) {
       return [...out.reads, ...out.writes].filter((a) => a.exe !== undefined && exe.test(a.exe));
@@ -197,17 +200,31 @@ function handle(out, pid, syscall, args, result) {
     const fd = Number(/^(\d+)/.exec(args)?.[1]);
     const payload = quotedStrings(args)[0];
     if (payload === undefined || Number.isNaN(fd)) return;
-    record(out, pid, fd, unescapeC(payload.raw), payload.truncated);
+    record(out, pid, fd, unescapeC(payload.raw), payload.truncated, targetOf(args));
     return;
   }
   if (syscall === 'writev' || syscall === 'pwritev') {
     const fd = Number(/^(\d+)/.exec(args)?.[1]);
-    for (const m of args.matchAll(/iov_base="((?:[^"\\]|\\.)*)"(\.\.\.)?/g)) record(out, pid, fd, unescapeC(m[1]), m[2] === '...');
+    const target = targetOf(args);
+    for (const m of args.matchAll(/iov_base="((?:[^"\\]|\\.)*)"(\.\.\.)?/g)) record(out, pid, fd, unescapeC(m[1]), m[2] === '...', target);
   }
 }
 
-function record(out, pid, fd, data, truncated) {
+/** `5</tmp/x>` (strace -y) -> `/tmp/x`; `8<UNIX:[1->2,"/s"]>` -> `UNIX:[1->2,"/s"]`. */
+function targetOf(args) {
+  return /^\d+<(.*?)>(?=,\s)/.exec(args)?.[1];
+}
+
+function kindOf(target) {
+  if (target === undefined) return 'unknown';
+  if (target.startsWith('/')) return 'file';
+  if (target.startsWith('pipe:')) return 'pipe';
+  if (/^(?:socket|UNIX|TCP|UDP|TCPv6|UDPv6|NETLINK|PACKET):/.test(target)) return 'socket';
+  return 'other';
+}
+
+function record(out, pid, fd, data, truncated, target) {
   if (truncated) out.truncatedWrites++;
-  out.writeEvents.push({ pid, fd, data });
+  out.writeEvents.push({ pid, fd, data, target, kind: kindOf(target) });
   out.fdWrites.set(fd, Buffer.concat([out.fdWrites.get(fd) ?? Buffer.alloc(0), data]));
 }

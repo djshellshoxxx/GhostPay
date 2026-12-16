@@ -138,3 +138,28 @@ test('a clone that fails creates no child', () => {
   const t = parseStrace(lines('10  clone(child_stack=NULL, flags=SIGCHLD) = -1 EAGAIN (Resource temporarily unavailable)', '10  execve("/x", [], 0x1 /* 1 var */) = 0'));
   assert.equal(t.exeOf('99'), undefined);
 });
+
+test('with strace -y each write event names its target and is classed as file, pipe, socket or other', () => {
+  const t = parseStrace(lines(
+    '100  write(5</tmp/box/home/x.txt>, "canary-in-a-file", 16) = 16',
+    '100  write(1<pipe:[123]>, "out", 3) = 3',
+    '100  write(7<socket:[55]>, "ipc", 3) = 3',
+    '100  write(8<UNIX:[1->2,"/tmp/x/sock"]>, "ipc2", 4) = 4',
+    '100  writev(6</tmp/box/home/y>, [{iov_base="aa", iov_len=2}, {iov_base="bb", iov_len=2}], 2) = 4',
+    '100  write(9<anon_inode:[eventfd]>, "\\1\\0\\0\\0\\0\\0\\0\\0", 8) = 8',
+    '100  pwrite64(10</tmp/box/tmp/z>, "zz", 2, 0) = 2',
+  ));
+  assert.deepEqual(t.writeEvents.map((e) => [e.target, e.kind]), [
+    ['/tmp/box/home/x.txt', 'file'], ['pipe:[123]', 'pipe'], ['socket:[55]', 'socket'], ['UNIX:[1->2,"/tmp/x/sock"]', 'socket'],
+    ['/tmp/box/home/y', 'file'], ['/tmp/box/home/y', 'file'], ['anon_inode:[eventfd]', 'other'], ['/tmp/box/tmp/z', 'file'],
+  ]);
+  assert.deepEqual(t.fileWriteEvents().map((e) => [e.target, e.data.toString('latin1')]), [
+    ['/tmp/box/home/x.txt', 'canary-in-a-file'], ['/tmp/box/home/y', 'aa'], ['/tmp/box/home/y', 'bb'], ['/tmp/box/tmp/z', 'zz'],
+  ]);
+});
+
+test('without strace -y the target is unknown and nothing is mistaken for a file write', () => {
+  const t = parseStrace(lines('100  write(5, "abc", 3) = 3'));
+  assert.deepEqual(t.writeEvents.map((e) => [e.target, e.kind]), [[undefined, 'unknown']]);
+  assert.deepEqual(t.fileWriteEvents(), []);
+});
