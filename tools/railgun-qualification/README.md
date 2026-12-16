@@ -113,3 +113,59 @@ wasm 3,936,627 B, vkey 3,421 B. Compressed downloads: 01x02 4,429,517 B, 02x02 5
 - `NOTICE.md`: licences (GPL-3.0 prover stack; upstream contracts are UNLICENSED). `DEVIATIONS.md`: every
   harness-only difference from upstream.
 - `evidence/`: committed evidence. `.cache/` (gitignored) holds the build output, artifacts and scratch files.
+
+## Adapter port qualification (real SDK behind `@ghostpay/settlement-railgun`)
+
+These files connect the repo's RAILGUN adapter to the real SDK and test it end to end on local anvil 31337. The
+adapter and `@ghostpay/settlement-provider` are imported from the repo's built `dist/` (run `npm run build:libs` at
+the repo root first). Nothing here is shipped. Nothing in `packages/*` changes.
+
+- `src/port.mjs`: the ports the adapter needs, backed by the real SDK. `createSdkEnginePort` (RailgunEnginePort),
+  `createSnarkjsProofVerifier` (snarkjs `groth16.verify`), `createJsonRpcChainReader` (plain JSON-RPC to anvil) and
+  `createSdkRestorePort` (wallet restore and rescan). Relayed submission is explicitly unsupported
+  (`RELAYED_SUBMISSION`). The port refuses broadcaster fees and never falls back to self-submission.
+- `src/port-engine.mjs`: an engine that can be stopped and restarted on an in-memory store, which is how the tests
+  "wipe" local state. Wallet secrets stay inside a closure and are redacted from `JSON.stringify` and `inspect`.
+- `src/port-faults.mjs`: a loopback JSON-RPC proxy that injects `eth_getLogs` failures (used for RPC-failure and
+  interrupted-rescan cases).
+- `src/port-testkit.mjs`, `src/port-e2e.mjs`, `src/port-recovery-e2e.mjs`, `src/port-testrunner.mjs`: setup and
+  the two runners.
+- `test/port.unit.test.mjs` (offline, always runs), `test/port.e2e.test.mjs`, `test/recovery.e2e.test.mjs`.
+
+Run:
+
+```sh
+npm test                                         # offline tests; anvil tests are SKIPPED (a skip is not a pass)
+REQUIRE_ANVIL=1 node --test test/port.e2e.test.mjs
+REQUIRE_ANVIL=1 node --test test/recovery.e2e.test.mjs
+```
+
+Each anvil test starts its own anvil on a random loopback port and stops it at the end. Evidence goes to
+`evidence/port-e2e.json` and `evidence/recovery-e2e.json`. Each file keeps a `runs` history. A known adapter defect
+is a `todo` test, which asserts the defect is still reproduced: it turns into a failure once the defect is fixed, so
+the expectation can then be flipped.
+
+Harness-only choices (none weakens a check in the adapter):
+
+- The journal seal in these tests (`testSealer`) only tags bytes. It is **not** encryption and is for tests only.
+- The synthetic token is the upstream fixture `TestToken` (18 decimals). A 6-decimal token would need a new
+  contract, which this mission does not allow.
+- Shield gas: the SDK cannot estimate a shield before the ERC-20 allowance exists, so the port uses a fixed
+  1,000,000 gas estimate (the first shield into an empty tree used about 852,700 gas).
+- Rescan retry: the engine does not retry a failed `eth_getLogs`, and ethers v6 caches an identical failed request
+  for about 250 ms. The port retries a scan up to 3 times, waiting 300 ms between attempts.
+- On 31337 the SDK has no POI, so every unspent note is reported as Spendable and `poiNodeStatus` is
+  `not-configured`.
+
+## Sepolia implementation provenance (read-only)
+
+`node --disable-warning=UNDICI-EHPA src/provenance.mjs --out evidence/provenance-sepolia.json` (with
+`NODE_USE_ENV_PROXY=1` behind the proxy) compares the runtime bytecode of the Sepolia RAILGUN proxy's
+implementation with local builds of upstream RAILGUN commits. It uses only read-only calls (`eth_chainId`,
+`eth_blockNumber`, `eth_getStorageAt`, `eth_getCode`, one `eth_call` to PoseidonT3) and broadcasts nothing.
+Builds go to `.cache/provenance/` (gitignored) with solc 0.8.17, 200 runs, EVM london, and the OpenZeppelin version
+from each commit's `yarn.lock`.
+
+The comparison fills library link slots from the chain code, masks immutables and splits off the CBOR metadata
+tail. "MATCH MODULO LINKS+METADATA" means every other byte is equal. The source metadata hash differs, so this is
+not a byte-identical rebuild. See the evidence file for the commit list, verdicts and linked library addresses.

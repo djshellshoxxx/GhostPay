@@ -1,0 +1,1279 @@
+{
+  "schema": 1,
+  "kind": "railgun-adapter-real-sdk-port-e2e",
+  "label": "node-test-2026-12-16T08:12:32.359Z",
+  "generatedAt": "2026-12-16T08:12:35.057Z",
+  "scope": "Local anvil chain 31337 only. Synthetic assets and keys. Adapter imported from packages/settlement-railgun/dist (built). No public-chain access.",
+  "environment": {
+    "node": "v22.23.5",
+    "platform": "linux",
+    "arch": "x64",
+    "cpus": 4,
+    "cpuModel": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+    "totalMemBytes": 16868511744
+  },
+  "journalSeal": "TEST-ONLY tagged reversible wrapper (port-testkit.mjs testSealer), NOT encryption; real sealing is the integration's job",
+  "deployment": {
+    "id": "railgun-v2-local-31337",
+    "chainId": 31337,
+    "proxy": "0x610178da211fef7d417bc0e6fed39f05609ad788",
+    "proxyCodeHash": "0x87e12b62b3b9c84444894435d18f002255eb9ba5982e70b395a5ec12f2028f8f",
+    "implementation": "0xb7f8bc63bbcad18155201308c8f3540b07f84f5e",
+    "implementationCodeHash": "0x586bac07ef9c0b30e32bb92218e38125d2d08beb2432dba6c8091a32d8fd0dad",
+    "shieldFeeBpsMax": 25,
+    "unshieldFeeBpsMax": 25,
+    "artifacts": {
+      "01x02": {
+        "vkeyDigest": "sha256:97bfadccdccc03fb76cae2ef0bf64ef363e5b88e8bf756a41a784e296336fe3f",
+        "zkeySha256": "8ef8e7abcfb5e60fb593d4d961657465f498435a0835adef05acc09534d7557b",
+        "wasmSha256": "6ce87ddb4e33cff9564338a8b1f58047b22809e5d198f243c777d1aa4eaaa1e3"
+      },
+      "02x02": {
+        "vkeyDigest": "sha256:a273797e2719830c569932a052cdbfb982c07e1adfd4624043581e6c3636640f",
+        "zkeySha256": "47c279ec3fcc8bdcc7a2fb80078e38ba8ca3a7bbaa608967c3c3af82f1d454e5",
+        "wasmSha256": "8595023762a3067b70960be81e1a983c1630c9900d4caef3d608b9d849568829"
+      }
+    },
+    "poiRequired": false,
+    "status": "synthetic",
+    "provenance": [
+      "local anvil anvil/v1.8.5; upstream Railgun-Privacy/contract @36bcf5ed built with solc 0.8.17+commit.8df45f5f, 200 runs",
+      "pins computed by tools/railgun-qualification/src/port-testkit.mjs from the live local deployment"
+    ],
+    "anvil": "anvil/v1.8.5",
+    "implementationRuntimeBytes": 23981
+  },
+  "artifactPins": {
+    "01x02": {
+      "vkeyDigest": "sha256:97bfadccdccc03fb76cae2ef0bf64ef363e5b88e8bf756a41a784e296336fe3f",
+      "zkeySha256": "8ef8e7abcfb5e60fb593d4d961657465f498435a0835adef05acc09534d7557b",
+      "wasmSha256": "6ce87ddb4e33cff9564338a8b1f58047b22809e5d198f243c777d1aa4eaaa1e3",
+      "setOnChain": true,
+      "equalsOfficialPin": true
+    },
+    "02x02": {
+      "vkeyDigest": "sha256:a273797e2719830c569932a052cdbfb982c07e1adfd4624043581e6c3636640f",
+      "zkeySha256": "47c279ec3fcc8bdcc7a2fb80078e38ba8ca3a7bbaa608967c3c3af82f1d454e5",
+      "wasmSha256": "8595023762a3067b70960be81e1a983c1630c9900d4caef3d608b9d849568829",
+      "setOnChain": true,
+      "equalsOfficialPin": true
+    }
+  },
+  "token": {
+    "address": "0x3aa5ebb10dc797cac828524e59a333d0a371443c",
+    "symbol": "FIX",
+    "decimals": 18,
+    "note": "Fixture TestToken (OZ ERC20, 18 decimals). The brief asked for a 6-decimal token; deploying a new token contract is out of mission scope, so the policy declares the on-chain 18 decimals. Amounts are base units."
+  },
+  "engine": {
+    "startMs": 4,
+    "loadProviderMs": 204
+  },
+  "wallets": {
+    "payer": "0zk1qyyktrh4...",
+    "payee": "0zk1qy3l95w5...",
+    "creationBlock": 21,
+    "note": "random synthetic mnemonics, never persisted"
+  },
+  "a": {
+    "transactions": 2,
+    "gasUsed": [
+      "46194",
+      "852675"
+    ],
+    "gasLimits": [
+      "100000",
+      "1200000"
+    ]
+  },
+  "b": {
+    "gasUsed": "1079234",
+    "gasLimit": "1321224",
+    "proofs": [
+      {
+        "op": "transfer",
+        "shape": "01x02",
+        "proofMs": 3340,
+        "proofCpuMs": 2973,
+        "gasEstimate": "1101020"
+      }
+    ]
+  },
+  "c": {
+    "gasUsed": "1129622",
+    "proofs": [
+      {
+        "op": "unshield",
+        "shape": "01x02",
+        "proofMs": 3198,
+        "proofCpuMs": 2757,
+        "gasEstimate": "1152264"
+      }
+    ]
+  },
+  "e": {
+    "note": "An authorized-but-never-sent deposit stays `submitted` (pending) until the intent expires or the integration abandons it; the adapter offers no abandon path for `submitted` (owner decision)."
+  },
+  "f": {
+    "cases": {
+      "i.recipientSwap": {
+        "refused": true,
+        "code": "INVALID_INPUT",
+        "reason": "RECIPIENT_MISMATCH",
+        "journalState": "failed",
+        "txReturned": false,
+        "nonceUnchanged": true
+      },
+      "ii.proofByte": {
+        "refused": true,
+        "code": "INVALID_INPUT",
+        "reason": "PROOF_INVALID",
+        "journalState": "failed",
+        "txReturned": false,
+        "nonceUnchanged": true
+      },
+      "iii.commitment": {
+        "refused": true,
+        "code": "INVALID_INPUT",
+        "reason": "RECIPIENT_MISMATCH",
+        "journalState": "failed",
+        "txReturned": false,
+        "nonceUnchanged": true
+      },
+      "iv.target": {
+        "refused": true,
+        "code": "INVALID_INPUT",
+        "reason": "TARGET_MISMATCH",
+        "journalState": "failed",
+        "txReturned": false,
+        "nonceUnchanged": true
+      },
+      "control.honestReplay": {
+        "refused": false,
+        "code": null,
+        "reason": null,
+        "journalState": "submitted",
+        "txReturned": true,
+        "nonceUnchanged": true
+      },
+      "v.poiLie": {
+        "refused": false,
+        "code": null,
+        "reason": null,
+        "journalState": "submitted",
+        "txReturned": true,
+        "nonceUnchanged": true
+      },
+      "v.statusPoiMismatch": {
+        "refused": true,
+        "code": "ACTIVATION_REFUSED",
+        "reason": "ENGINE_MISMATCH",
+        "journalState": null,
+        "txReturned": false,
+        "nonceUnchanged": true
+      },
+      "v.poiNodeUnreachable": {
+        "refused": true,
+        "code": "ELIGIBILITY_NOT_MET",
+        "reason": null,
+        "journalState": null,
+        "txReturned": false,
+        "nonceUnchanged": true
+      },
+      "v.poiPendingBuckets": {
+        "refused": true,
+        "code": "ELIGIBILITY_NOT_MET",
+        "reason": null,
+        "journalState": null,
+        "txReturned": false,
+        "nonceUnchanged": true
+      }
+    }
+  },
+  "g": {
+    "rootHistoryRpcFailure": {
+      "threw": true,
+      "name": "RailgunSettlementError",
+      "code": "CAPABILITY_BLOCKED",
+      "reason": "RPC_UNAVAILABLE",
+      "message": "chain read failed",
+      "journalState": "failed"
+    },
+    "engineRpcFailure": {
+      "code": "CAPABILITY_BLOCKED",
+      "reason": "WALLET_UNAVAILABLE",
+      "injected": {
+        "eth_getLogs": 2
+      }
+    },
+    "relayed.noBroadcaster": {
+      "code": "CAPABILITY_UNSUPPORTED",
+      "reason": null,
+      "portCalls": {},
+      "journal": null
+    },
+    "relayed.unavailableBroadcaster": {
+      "code": "CAPABILITY_UNSUPPORTED",
+      "reason": null,
+      "portCalls": {},
+      "journal": null
+    },
+    "note": "On 31337 the adapter never offers relayed submission (provider.ts relayOffered = !local && broadcaster), so the BROADCASTER_UNAVAILABLE branch is not reachable in a local E2E."
+  },
+  "proofs": [
+    {
+      "op": "transfer",
+      "shape": "01x02",
+      "proofMs": 3340,
+      "proofCpuMs": 2973,
+      "gasEstimate": "1101020"
+    },
+    {
+      "op": "transfer",
+      "shape": "02x02",
+      "proofMs": 2961,
+      "proofCpuMs": 3804,
+      "gasEstimate": "1133364"
+    },
+    {
+      "op": "transfer",
+      "shape": "02x02",
+      "proofMs": 3180,
+      "proofCpuMs": 3799,
+      "gasEstimate": "1133352"
+    },
+    {
+      "op": "unshield",
+      "shape": "01x02",
+      "proofMs": 3198,
+      "proofCpuMs": 2757,
+      "gasEstimate": "1152264"
+    }
+  ],
+  "estimates": [
+    {
+      "op": "shield",
+      "source": "fallback-bound (allowance short)",
+      "gasEstimate": "1000000"
+    },
+    {
+      "op": "shield",
+      "source": "fallback-bound (allowance short)",
+      "gasEstimate": "1000000"
+    },
+    {
+      "op": "transfer",
+      "ms": 439,
+      "gasEstimate": "1101020"
+    },
+    {
+      "op": "shield",
+      "source": "fallback-bound (allowance short)",
+      "gasEstimate": "1000000"
+    },
+    {
+      "op": "shield",
+      "source": "fallback-bound (allowance short)",
+      "gasEstimate": "1000000"
+    },
+    {
+      "op": "transfer",
+      "ms": 787,
+      "gasEstimate": "1133352"
+    },
+    {
+      "op": "transfer",
+      "ms": 270,
+      "gasEstimate": "1133364"
+    },
+    {
+      "op": "transfer",
+      "ms": 440,
+      "gasEstimate": "1133352"
+    },
+    {
+      "op": "transfer",
+      "ms": 196,
+      "gasEstimate": "1133352"
+    },
+    {
+      "op": "transfer",
+      "ms": 263,
+      "gasEstimate": "1133376"
+    },
+    {
+      "op": "transfer",
+      "ms": 283,
+      "gasEstimate": "1133352"
+    },
+    {
+      "op": "transfer",
+      "ms": 414,
+      "gasEstimate": "1133364"
+    },
+    {
+      "op": "transfer",
+      "ms": 211,
+      "gasEstimate": "1133352"
+    },
+    {
+      "op": "transfer",
+      "ms": 208,
+      "gasEstimate": "1133328"
+    },
+    {
+      "op": "transfer",
+      "ms": 231,
+      "gasEstimate": "1133364"
+    },
+    {
+      "op": "transfer",
+      "ms": 248,
+      "gasEstimate": "1133328"
+    },
+    {
+      "op": "unshield",
+      "ms": 311,
+      "gasEstimate": "1152264"
+    }
+  ],
+  "scans": {
+    "payer": [
+      {
+        "head": 23,
+        "lastSyncedBlock": 23,
+        "attempts": 1,
+        "ms": 102
+      },
+      {
+        "head": 23,
+        "lastSyncedBlock": 23,
+        "attempts": 1,
+        "ms": 32
+      },
+      {
+        "head": 23,
+        "lastSyncedBlock": 23,
+        "attempts": 1,
+        "ms": 40
+      },
+      {
+        "head": 24,
+        "lastSyncedBlock": 24,
+        "attempts": 1,
+        "ms": 35
+      },
+      {
+        "head": 27,
+        "lastSyncedBlock": 27,
+        "attempts": 1,
+        "ms": 115
+      },
+      {
+        "head": 27,
+        "lastSyncedBlock": 27,
+        "attempts": 1,
+        "ms": 35
+      },
+      {
+        "head": 27,
+        "lastSyncedBlock": 27,
+        "attempts": 1,
+        "ms": 41
+      },
+      {
+        "head": 27,
+        "lastSyncedBlock": 27,
+        "attempts": 1,
+        "ms": 43
+      },
+      {
+        "head": 27,
+        "lastSyncedBlock": 27,
+        "attempts": 1,
+        "ms": 30
+      },
+      {
+        "head": 27,
+        "lastSyncedBlock": 27,
+        "attempts": 1,
+        "ms": 23
+      },
+      {
+        "head": 27,
+        "lastSyncedBlock": 27,
+        "attempts": 1,
+        "ms": 33
+      },
+      {
+        "head": 27,
+        "lastSyncedBlock": 27,
+        "attempts": 1,
+        "ms": 32
+      },
+      {
+        "head": 27,
+        "lastSyncedBlock": 27,
+        "attempts": 1,
+        "ms": 20
+      },
+      {
+        "head": 27,
+        "lastSyncedBlock": 27,
+        "attempts": 1,
+        "ms": 32
+      },
+      {
+        "head": 27,
+        "lastSyncedBlock": 27,
+        "attempts": 1,
+        "ms": 33
+      },
+      {
+        "head": 27,
+        "lastSyncedBlock": 27,
+        "attempts": 1,
+        "ms": 44
+      },
+      {
+        "head": 27,
+        "lastSyncedBlock": 27,
+        "attempts": 1,
+        "ms": 28
+      },
+      {
+        "head": 27,
+        "lastSyncedBlock": 27,
+        "attempts": 1,
+        "ms": 28
+      },
+      {
+        "head": 27,
+        "lastSyncedBlock": 27,
+        "attempts": 1,
+        "ms": 15
+      },
+      {
+        "head": 27,
+        "lastSyncedBlock": 27,
+        "attempts": 1,
+        "ms": 28
+      },
+      {
+        "head": 27,
+        "lastSyncedBlock": 27,
+        "attempts": 1,
+        "ms": 28
+      },
+      {
+        "head": 27,
+        "lastSyncedBlock": 27,
+        "attempts": 1,
+        "ms": 16
+      },
+      {
+        "head": 27,
+        "lastSyncedBlock": 27,
+        "attempts": 1,
+        "ms": 35
+      },
+      {
+        "head": 28,
+        "lastSyncedBlock": 27,
+        "failed": true,
+        "ms": 674
+      }
+    ],
+    "payee": [
+      {
+        "head": 24,
+        "lastSyncedBlock": 24,
+        "attempts": 1,
+        "ms": 98
+      },
+      {
+        "head": 24,
+        "lastSyncedBlock": 24,
+        "attempts": 1,
+        "ms": 18
+      },
+      {
+        "head": 24,
+        "lastSyncedBlock": 24,
+        "attempts": 1,
+        "ms": 34
+      },
+      {
+        "head": 25,
+        "lastSyncedBlock": 25,
+        "attempts": 1,
+        "ms": 104
+      }
+    ]
+  },
+  "verifierCalls": 6,
+  "chainReaderCalls": {
+    "eth_chainId": 34,
+    "eth_getCode": 66,
+    "eth_getStorageAt": 66,
+    "eth_call": 96,
+    "eth_blockNumber": 65,
+    "eth_getBlockByNumber": 18,
+    "eth_maxPriorityFeePerGas": 18,
+    "eth_getTransactionReceipt": 4
+  },
+  "egress": {
+    "poiSentinelRequests": [],
+    "engineRpc": "loopback fault proxy -> anvil only",
+    "faultProxy": {
+      "forwarded": {
+        "eth_blockNumber": 24,
+        "eth_call": 36,
+        "eth_getLogs": 4,
+        "eth_getBlockByNumber": 13,
+        "eth_gasPrice": 13,
+        "eth_maxPriorityFeePerGas": 13,
+        "eth_estimateGas": 13
+      },
+      "injected": {
+        "eth_getLogs": 2
+      }
+    }
+  },
+  "engineErrorLogs": [],
+  "timings": {
+    "forgeBuild": {
+      "ms": 189,
+      "cpuMs": 5
+    },
+    "deploy": {
+      "ms": 1288,
+      "cpuMs": 194
+    },
+    "engineStart": {
+      "ms": 209,
+      "cpuMs": 164
+    },
+    "a.authorize": {
+      "ms": 79,
+      "cpuMs": 66
+    },
+    "a.signAndSend": {
+      "ms": 101,
+      "cpuMs": 21
+    },
+    "a.reconcile": {
+      "ms": 33,
+      "cpuMs": 13
+    },
+    "a.scan": {
+      "ms": 102,
+      "cpuMs": 47
+    },
+    "b.authorize(sync+prove+verify)": {
+      "ms": 4019,
+      "cpuMs": 3269
+    },
+    "b.signAndSend": {
+      "ms": 52,
+      "cpuMs": 22
+    },
+    "b.scanPayee": {
+      "ms": 98,
+      "cpuMs": 44
+    },
+    "c.authorize(sync+prove+verify)": {
+      "ms": 3800,
+      "cpuMs": 3041
+    },
+    "c.signAndSend": {
+      "ms": 56,
+      "cpuMs": 12
+    },
+    "f.i.recipientSwap(prove)": {
+      "ms": 4269,
+      "cpuMs": 4051
+    },
+    "f.ii.proofByte(prove)": {
+      "ms": 3913,
+      "cpuMs": 4158
+    }
+  },
+  "elapsedMs": 25614,
+  "checks": [
+    {
+      "id": "setup.pin.01x02.equalsOfficial",
+      "pass": true,
+      "detail": {
+        "vkeyDigest": "sha256:97bfadccdccc03fb76cae2ef0bf64ef363e5b88e8bf756a41a784e296336fe3f",
+        "zkeySha256": "8ef8e7abcfb5e60fb593d4d961657465f498435a0835adef05acc09534d7557b",
+        "wasmSha256": "6ce87ddb4e33cff9564338a8b1f58047b22809e5d198f243c777d1aa4eaaa1e3",
+        "setOnChain": true,
+        "equalsOfficialPin": true
+      }
+    },
+    {
+      "id": "setup.vkey.01x02.setOnChain",
+      "pass": true
+    },
+    {
+      "id": "setup.pin.02x02.equalsOfficial",
+      "pass": true,
+      "detail": {
+        "vkeyDigest": "sha256:a273797e2719830c569932a052cdbfb982c07e1adfd4624043581e6c3636640f",
+        "zkeySha256": "47c279ec3fcc8bdcc7a2fb80078e38ba8ca3a7bbaa608967c3c3af82f1d454e5",
+        "wasmSha256": "8595023762a3067b70960be81e1a983c1630c9900d4caef3d608b9d849568829",
+        "setOnChain": true,
+        "equalsOfficialPin": true
+      }
+    },
+    {
+      "id": "setup.vkey.02x02.setOnChain",
+      "pass": true
+    },
+    {
+      "id": "setup.disabledWithoutApproval",
+      "pass": true,
+      "detail": {
+        "threw": true,
+        "name": "SettlementError",
+        "code": "PROVIDER_DISABLED",
+        "reason": null,
+        "message": "provider not active: disabled by default; no owner approval record",
+        "error": {
+          "code": "PROVIDER_DISABLED",
+          "name": "SettlementError"
+        }
+      }
+    },
+    {
+      "id": "setup.descriptor.disabledByDefault",
+      "pass": true,
+      "detail": {
+        "id": "railgun-v2",
+        "family": "railgun",
+        "version": "0.1.0",
+        "interfaceVersion": 1,
+        "maturity": "research",
+        "enabledByDefault": false,
+        "chainIds": [
+          31337
+        ],
+        "maxAmount": "1329227995784915872903807060280344575",
+        "eligibilityNotRequiredOn": [
+          31337
+        ],
+        "runtime": [
+          "bigint",
+          "crypto-random",
+          "crypto-subtle",
+          "webassembly"
+        ],
+        "requiredFeeKinds": {
+          "deposit": [
+            "protocol-shield"
+          ],
+          "private-transfer": [
+            "protocol-transfer"
+          ],
+          "withdrawal": [
+            "protocol-unshield"
+          ],
+          "exit-to-origin": []
+        },
+        "provenance": [
+          "deployment railgun-v2-local-31337 (synthetic)",
+          "local anvil anvil/v1.8.5; upstream Railgun-Privacy/contract @36bcf5ed built with solc 0.8.17+commit.8df45f5f, 200 runs",
+          "pins computed by tools/railgun-qualification/src/port-testkit.mjs from the live local deployment",
+          "Railgun-Privacy/contract @36bcf5ed",
+          "@railgun-community/wallet 11.3.5, engine 9.9.1 (W1 harness)"
+        ]
+      }
+    },
+    {
+      "id": "setup.relayedUnsupportedOnLocal",
+      "pass": true,
+      "detail": {
+        "capability": "relayed-submission",
+        "status": "unsupported",
+        "reason": "No broadcaster network on the local chain.",
+        "disclosures": [],
+        "externalServices": [],
+        "submissionModes": []
+      }
+    },
+    {
+      "id": "a.authorize.twoTxs(approve+shield)",
+      "pass": true,
+      "detail": [
+        {
+          "to": "0x3aa5ebb10dc797cac828524e59a333d0a371443c",
+          "gasLimit": "100000"
+        },
+        {
+          "to": "0x610178da211fef7d417bc0e6fed39f05609ad788",
+          "gasLimit": "1200000"
+        }
+      ]
+    },
+    {
+      "id": "a.journal.submittedBeforeReturn",
+      "pass": true
+    },
+    {
+      "id": "a.fees.netAmount",
+      "pass": true,
+      "detail": {
+        "net": "997500",
+        "shieldFeeAmount": "2500"
+      }
+    },
+    {
+      "id": "a.receipts.success",
+      "pass": true
+    },
+    {
+      "id": "a.shieldGasWithinLimit",
+      "pass": true,
+      "detail": {
+        "gasUsed": "852675",
+        "gasLimit": "1200000",
+        "fallback": "1000000"
+      }
+    },
+    {
+      "id": "a.treasuryFee",
+      "pass": true
+    },
+    {
+      "id": "a.reconcile.confirmed",
+      "pass": true,
+      "detail": {
+        "intentDigest": "sha256:56edb45400f0bfe43a1fd2e4ac0fc563595855095cf31c0424f6176c995455af",
+        "status": "confirmed",
+        "state": "confirmed",
+        "journalVersion": 4
+      }
+    },
+    {
+      "id": "a.reconcile.terminalStaysConfirmed",
+      "pass": true,
+      "detail": {
+        "intentDigest": "sha256:56edb45400f0bfe43a1fd2e4ac0fc563595855095cf31c0424f6176c995455af",
+        "status": "confirmed",
+        "state": "confirmed",
+        "journalVersion": 4
+      }
+    },
+    {
+      "id": "a.privateBalance=amount-fee",
+      "pass": true,
+      "detail": {
+        "chainId": 31337,
+        "asset": "0x3aa5ebb10dc797cac828524e59a333d0a371443c",
+        "spendable": "997500",
+        "blocked": "0",
+        "pending": "0"
+      }
+    },
+    {
+      "id": "d.duplicateRefused",
+      "pass": true,
+      "detail": {
+        "threw": true,
+        "name": "SettlementError",
+        "code": "DUPLICATE_AUTHORIZATION",
+        "reason": null,
+        "message": "this intent was already authorized",
+        "error": {
+          "code": "DUPLICATE_AUTHORIZATION",
+          "name": "SettlementError"
+        }
+      }
+    },
+    {
+      "id": "d.noPortPopulate",
+      "pass": true,
+      "detail": {
+        "before": 1,
+        "after": 1
+      }
+    },
+    {
+      "id": "d.noSecondTx",
+      "pass": true
+    },
+    {
+      "id": "d.journalUnchanged",
+      "pass": true
+    },
+    {
+      "id": "b.authorize.oneTx",
+      "pass": true
+    },
+    {
+      "id": "b.verifierCalledOnce",
+      "pass": true,
+      "detail": {
+        "calls": 1
+      }
+    },
+    {
+      "id": "b.progress.reported",
+      "pass": true,
+      "detail": {
+        "count": 13
+      }
+    },
+    {
+      "id": "b.nullifiersUnspentBeforeSend",
+      "pass": true
+    },
+    {
+      "id": "b.reconcileBeforeSend.pending",
+      "pass": true,
+      "detail": {
+        "intentDigest": "sha256:13fe506f51b16b6bef53a100711c86e69bd6f889249c92666dbd37697c784d71",
+        "status": "pending",
+        "state": "submitted",
+        "journalVersion": 4
+      }
+    },
+    {
+      "id": "b.receipt.success",
+      "pass": true
+    },
+    {
+      "id": "b.reconcileNoHash.needsScan",
+      "pass": true,
+      "detail": {
+        "intentDigest": "sha256:13fe506f51b16b6bef53a100711c86e69bd6f889249c92666dbd37697c784d71",
+        "status": "needs-scan",
+        "state": "submitted",
+        "journalVersion": 4
+      }
+    },
+    {
+      "id": "b.reconcile.confirmed",
+      "pass": true,
+      "detail": {
+        "intentDigest": "sha256:13fe506f51b16b6bef53a100711c86e69bd6f889249c92666dbd37697c784d71",
+        "status": "confirmed",
+        "state": "confirmed",
+        "journalVersion": 6
+      }
+    },
+    {
+      "id": "b.payeeBalance=amount",
+      "pass": true,
+      "detail": {
+        "chainId": 31337,
+        "asset": "0x3aa5ebb10dc797cac828524e59a333d0a371443c",
+        "spendable": "250000",
+        "blocked": "0",
+        "pending": "0"
+      }
+    },
+    {
+      "id": "b.payerChange",
+      "pass": true,
+      "detail": {
+        "chainId": 31337,
+        "asset": "0x3aa5ebb10dc797cac828524e59a333d0a371443c",
+        "spendable": "747500",
+        "blocked": "0",
+        "pending": "0"
+      }
+    },
+    {
+      "id": "c.fees.netAmount",
+      "pass": true,
+      "detail": {
+        "net": "99750"
+      }
+    },
+    {
+      "id": "c.recipientGotAmountMinusOnChainFee",
+      "pass": true,
+      "detail": {
+        "exitBal": "99750",
+        "unshieldFeeAmount": "250",
+        "unshieldFeeBps": "25"
+      }
+    },
+    {
+      "id": "c.reconcile.confirmed",
+      "pass": true,
+      "detail": {
+        "intentDigest": "sha256:4c656b1d70f2f7ec7e33a91f02baef6c5b2dedeb26295891383359772b43130a",
+        "status": "confirmed",
+        "state": "confirmed",
+        "journalVersion": 6
+      }
+    },
+    {
+      "id": "c.payeeRemaining",
+      "pass": true,
+      "detail": {
+        "chainId": 31337,
+        "asset": "0x3aa5ebb10dc797cac828524e59a333d0a371443c",
+        "spendable": "150000",
+        "blocked": "0",
+        "pending": "0"
+      }
+    },
+    {
+      "id": "e.afterCrash.openRecordSubmitted",
+      "pass": true,
+      "detail": {
+        "state": "submitted",
+        "interruption": {
+          "action": "reconcile-chain",
+          "mustReconcileBeforeRetry": true,
+          "reason": "may be on chain: read chain state before any retry"
+        }
+      }
+    },
+    {
+      "id": "e.retryRefusedUntilReconciled",
+      "pass": true,
+      "detail": {
+        "threw": true,
+        "name": "SettlementError",
+        "code": "RECONCILIATION_REQUIRED",
+        "reason": null,
+        "message": "reconcile chain state before retrying",
+        "error": {
+          "code": "RECONCILIATION_REQUIRED",
+          "name": "SettlementError"
+        }
+      }
+    },
+    {
+      "id": "e.reauthorizeRefused",
+      "pass": true,
+      "detail": {
+        "threw": true,
+        "name": "SettlementError",
+        "code": "DUPLICATE_AUTHORIZATION",
+        "reason": null,
+        "message": "this intent was already authorized",
+        "error": {
+          "code": "DUPLICATE_AUTHORIZATION",
+          "name": "SettlementError"
+        }
+      }
+    },
+    {
+      "id": "e.newInstanceReconcilesConfirmed",
+      "pass": true,
+      "detail": {
+        "intentDigest": "sha256:e9953e0507941c913d3aaa6119267772be48e2a00607f341e6c15b1ab453d739",
+        "status": "confirmed",
+        "state": "confirmed",
+        "journalVersion": 4
+      }
+    },
+    {
+      "id": "e.confirmedIsTerminal(noRetry)",
+      "pass": true,
+      "detail": {
+        "threw": true,
+        "name": "SettlementError",
+        "code": "ILLEGAL_TRANSITION",
+        "reason": null,
+        "message": "cannot retry from confirmed",
+        "error": {
+          "code": "ILLEGAL_TRANSITION",
+          "name": "SettlementError"
+        }
+      }
+    },
+    {
+      "id": "e.unsentReconcile.pendingStaysSubmitted",
+      "pass": true,
+      "detail": {
+        "intentDigest": "sha256:04015439c806d384bbd40d7ec4027852a7d691c740a2d0d98437bffb0995ac50",
+        "status": "pending",
+        "state": "submitted",
+        "journalVersion": 2
+      }
+    },
+    {
+      "id": "e.unsentRetryStillRefused",
+      "pass": true,
+      "detail": {
+        "threw": true,
+        "name": "SettlementError",
+        "code": "RECONCILIATION_REQUIRED",
+        "reason": null,
+        "message": "reconcile chain state before retrying",
+        "error": {
+          "code": "RECONCILIATION_REQUIRED",
+          "name": "SettlementError"
+        }
+      }
+    },
+    {
+      "id": "f.i.recipientSwapRefused",
+      "pass": true,
+      "detail": {
+        "refused": true,
+        "code": "INVALID_INPUT",
+        "reason": "RECIPIENT_MISMATCH",
+        "journalState": "failed",
+        "txReturned": false,
+        "nonceUnchanged": true
+      }
+    },
+    {
+      "id": "f.ii.proofByteRefused",
+      "pass": true,
+      "detail": {
+        "refused": true,
+        "code": "INVALID_INPUT",
+        "reason": "PROOF_INVALID",
+        "journalState": "failed",
+        "txReturned": false,
+        "nonceUnchanged": true
+      }
+    },
+    {
+      "id": "f.iii.commitmentRefused",
+      "pass": true,
+      "detail": {
+        "refused": true,
+        "code": "INVALID_INPUT",
+        "reason": "RECIPIENT_MISMATCH",
+        "journalState": "failed",
+        "txReturned": false,
+        "nonceUnchanged": true
+      }
+    },
+    {
+      "id": "f.iv.targetRefused",
+      "pass": true,
+      "detail": {
+        "refused": true,
+        "code": "INVALID_INPUT",
+        "reason": "TARGET_MISMATCH",
+        "journalState": "failed",
+        "txReturned": false,
+        "nonceUnchanged": true
+      }
+    },
+    {
+      "id": "f.control.unmutatedProofAccepted",
+      "pass": true,
+      "detail": {
+        "refused": false,
+        "code": null,
+        "reason": null,
+        "journalState": "submitted",
+        "txReturned": true,
+        "nonceUnchanged": true
+      }
+    },
+    {
+      "id": "f.v.validateDeploymentRefusesPoiOn31337",
+      "pass": true,
+      "detail": {
+        "threw": true,
+        "name": "RailgunSettlementError",
+        "code": "INVALID_INPUT",
+        "reason": "DEPLOYMENT_INVALID",
+        "message": "poiRequired must be false on 31337 and true on public testnets",
+        "error": {
+          "code": "INVALID_INPUT",
+          "name": "RailgunSettlementError",
+          "reason": "DEPLOYMENT_INVALID"
+        }
+      }
+    },
+    {
+      "id": "f.v.statusPoiMismatchRefused(ENGINE_MISMATCH)",
+      "pass": true,
+      "detail": {
+        "refused": true,
+        "code": "ACTIVATION_REFUSED",
+        "reason": "ENGINE_MISMATCH",
+        "journalState": null,
+        "txReturned": false,
+        "nonceUnchanged": true
+      }
+    },
+    {
+      "id": "f.v.poiNodeUnreachableRefused",
+      "pass": true,
+      "detail": {
+        "refused": true,
+        "code": "ELIGIBILITY_NOT_MET",
+        "reason": null,
+        "journalState": null,
+        "txReturned": false,
+        "nonceUnchanged": true
+      }
+    },
+    {
+      "id": "f.v.poiPendingBucketsRefused",
+      "pass": true,
+      "detail": {
+        "refused": true,
+        "code": "ELIGIBILITY_NOT_MET",
+        "reason": null,
+        "journalState": null,
+        "txReturned": false,
+        "nonceUnchanged": true
+      }
+    },
+    {
+      "id": "g.rpcFailureAfterProof.failClosed",
+      "pass": true,
+      "detail": {
+        "threw": true,
+        "name": "RailgunSettlementError",
+        "code": "CAPABILITY_BLOCKED",
+        "reason": "RPC_UNAVAILABLE",
+        "message": "chain read failed",
+        "journalState": "failed"
+      }
+    },
+    {
+      "id": "g.rpcFailureAtQuote.noRecord",
+      "pass": true,
+      "detail": {
+        "threw": true,
+        "name": "RailgunSettlementError",
+        "code": "CAPABILITY_BLOCKED",
+        "reason": "RPC_UNAVAILABLE",
+        "message": "chain read failed"
+      }
+    },
+    {
+      "id": "g.engineRpcFailure.failClosed",
+      "pass": true,
+      "detail": {
+        "threw": true,
+        "name": "RailgunSettlementError",
+        "code": "CAPABILITY_BLOCKED",
+        "reason": "WALLET_UNAVAILABLE",
+        "message": "RAILGUN engine call failed",
+        "injected": {
+          "eth_getLogs": 2
+        }
+      }
+    },
+    {
+      "id": "g.relayed.noBroadcaster.refusedNoFallback",
+      "pass": true,
+      "detail": {
+        "code": "CAPABILITY_UNSUPPORTED",
+        "reason": null,
+        "portCalls": {},
+        "journal": null
+      }
+    },
+    {
+      "id": "g.relayed.unavailableBroadcaster.refusedNoFallback",
+      "pass": true,
+      "detail": {
+        "code": "CAPABILITY_UNSUPPORTED",
+        "reason": null,
+        "portCalls": {},
+        "journal": null
+      }
+    },
+    {
+      "id": "g.relayed.broadcasterNeverCalledOnLocal",
+      "pass": true,
+      "detail": {
+        "quoteCalls": 0
+      }
+    },
+    {
+      "id": "egress.noPoiRequests",
+      "pass": true
+    }
+  ],
+  "defects": [
+    {
+      "id": "f.v.poiLieNotDetectable",
+      "severity": "medium",
+      "expected": "refused before any transaction is returned (brief f.v)",
+      "actual": "accepted: authorize returned a transaction and recorded `submitted`",
+      "reproduced": true,
+      "detail": {
+        "refused": false,
+        "code": null,
+        "reason": null,
+        "journalState": "submitted",
+        "txReturned": true,
+        "nonceUnchanged": true,
+        "input": "deployment {...local, poiRequired:true}; port status.poiRequired=true, poiNodeStatus=\"reachable\", balances = real SDK buckets (POI not tracked on Hardhat, all Spendable)",
+        "why": "provider.ts checkEligibility trusts the port's POI buckets (W3-D11); the contract does not enforce POI, so nothing downstream catches the lie"
+      }
+    }
+  ],
+  "summary": {
+    "checks": 57,
+    "passed": 57,
+    "failed": [],
+    "defectsReproduced": [
+      "f.v.poiLieNotDetectable"
+    ]
+  },
+  "result": "PASS",
+  "runs": [
+    {
+      "label": "node-test-2026-12-16T08:10:38.723Z",
+      "generatedAt": "2026-12-16T08:10:40.119Z",
+      "result": "PASS",
+      "checks": 57,
+      "passed": 57,
+      "defectsReproduced": [
+        "f.v.poiLieNotDetectable"
+      ],
+      "elapsedMs": 17444,
+      "proofMs": [
+        1880,
+        2212,
+        1943,
+        1544
+      ]
+    },
+    {
+      "label": "node-test-2026-12-16T08:11:01.080Z",
+      "generatedAt": "2026-12-16T08:11:02.483Z",
+      "result": "PASS",
+      "checks": 57,
+      "passed": 57,
+      "defectsReproduced": [
+        "f.v.poiLieNotDetectable"
+      ],
+      "elapsedMs": 17202,
+      "proofMs": [
+        1903,
+        1988,
+        2020,
+        1726
+      ]
+    },
+    {
+      "label": "node-test-2026-12-16T08:12:32.359Z",
+      "generatedAt": "2026-12-16T08:12:35.057Z",
+      "result": "PASS",
+      "checks": 57,
+      "passed": 57,
+      "defectsReproduced": [
+        "f.v.poiLieNotDetectable"
+      ],
+      "elapsedMs": 25614,
+      "proofMs": [
+        3340,
+        2961,
+        3180,
+        3198
+      ]
+    }
+  ]
+}
