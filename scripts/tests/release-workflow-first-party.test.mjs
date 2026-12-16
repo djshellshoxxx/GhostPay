@@ -4,12 +4,16 @@
 // level, or asks for `write-all`; a local composite action or reusable workflow is followed, so a `./` wrapper
 // cannot hide a third-party step. It deliberately covers `release.yml` only: the repository-wide first-party rule
 // (E-CI-03) and the read-only `verify` job are separate decisions.
-// No YAML dependency is declared, so workflow text is read by indentation (comments and block scalars removed).
+// No YAML dependency is declared, so workflow text is read by indentation (comments and block scalars removed). The
+// reader is not a YAML parser and fails closed instead: a permissions key, value or layout it does not recognise counts
+// as signing or throws, an alias, merge key or escaped key is reported (GitHub accepts anchors and aliases), and a job
+// that mentions a signing scope or write-all with no readable permissions key throws. Not covered: the image of a local
+// docker action, and what a followed `./` action downloads at run time.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { delimiter, join } from 'node:path';
+import { delimiter, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 
@@ -38,61 +42,147 @@ function codeLines(text, keepScalars = false) {
     }
     if (/^\s*#/.test(line)) return;
     out.push({ no: i + 1, text: line });
-    const key = /^(\s*(?:-\s+)*)[^\s#:][^#]*?:\s+[|>][+-]?[0-9]?\s*(?:#.*)?$/.exec(line);
+    const key = /^(\s*(?:-\s+)*)[^\s#:][^#]*?:\s+[|>](?:[0-9][+-]?|[+-][0-9]?)?\s*(?:#.*)?$/.exec(line);
     if (key) scalarIndent = key[1].length;
   });
   return out;
 }
 
+// Drops a trailing `# comment`: a `#` that starts the text or follows whitespace, outside a quoted scalar. A quote
+// only opens a scalar where a node can start, so an apostrophe inside a plain scalar does not hide a comment.
+function stripComment(text) {
+  let quote = '';
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quote === '"') { if (c === '\\') i += 1; else if (c === '"') quote = ''; continue; }
+    if (quote === "'") { if (c === "'") quote = ''; continue; }
+    if ((c === '"' || c === "'") && (i === 0 || /[\s[{,]/.test(text[i - 1])) && /(?:^|[:\-[{,?])$/.test(text.slice(0, i).trimEnd())) quote = c;
+    else if (c === '#' && (i === 0 || /\s/.test(text[i - 1]))) return text.slice(0, i).trimEnd();
+  }
+  return text.trimEnd();
+}
+
+// The string a one-line scalar stands for, or null when it cannot be known without a YAML parser: an escape, alias,
+// anchor, tag, expression, or a block or multi-line form.
+function scalarOf(raw) {
+  const text = raw.trim();
+  const double = /^"([^"\\]*)"$/.exec(text);
+  if (double) return double[1];
+  const single = /^'((?:[^']|'')*)'$/.exec(text);
+  if (single) return single[1].replaceAll("''", "'");
+  return /^[A-Za-z0-9_./][A-Za-z0-9_./@:+~-]*$/.test(text) ? text : null;
+}
+
+// `key: value` on one line (a leading `- ` is allowed). key is null when it cannot be resolved; undefined when the
+// line is not a one-line mapping entry.
+function entryOf(text) {
+  const m = /^\s*(?:-\s+)*("[^"]*"|'[^']*'|[^\s"'][^:]*?)\s*:(?:\s+(.*?))?\s*$/.exec(stripComment(text));
+  return m ? { key: scalarOf(m[1]), value: m[2] ?? '' } : undefined;
+}
+
+// YAML this reader cannot follow. GitHub accepts anchors and aliases (they can repeat a whole job), and an escaped key
+// can spell any word, so they are reported instead of skipped.
+const ALIAS = /(?:^\s*(?:-\s+)*|:\s+|[[{,]\s*)\*[^\s,\]}]/;
+const MERGE_KEY = /^\s*(?:-\s+)*["']?<<["']?\s*:/;
+const ESCAPED_KEY = /"(?:[^"\\]|\\.)*\\(?:[^"\\]|\\.)*"\s*:(?:\s|$)/;
+function hiddenSyntax(lines) {
+  const found = [];
+  for (const line of lines) {
+    const text = stripComment(line.text);
+    if (ALIAS.test(text) || MERGE_KEY.test(text)) found.push({ no: line.no, why: 'a YAML alias or merge key' });
+    else if (ESCAPED_KEY.test(text)) found.push({ no: line.no, why: 'a quoted key with an escape' });
+  }
+  return found;
+}
+
 function jobsOf(lines) {
-  const at = lines.findIndex((l) => /^jobs:\s*$/.test(l.text));
+  const at = lines.findIndex((l) => /^jobs:\s*(?:#.*)?$/.test(l.text));
   assert.ok(at >= 0, 'workflow has no top-level jobs: key');
-  const jobs = {};
+  const jobs = Object.create(null);
   let current;
-  for (const line of lines.slice(at + 1)) {
-    if (/^\S/.test(line.text)) break;
-    const id = /^ {2}([A-Za-z0-9_-]+):\s*(?:#.*)?$/.exec(line.text)?.[1];
-    if (id) { current = id; jobs[id] = []; } else if (current && line.text.trim() !== '') jobs[current].push(line);
-  }
-  return { header: lines.slice(0, at), jobs };
-}
-
-// undefined: none declared. A string for `read-all` / `write-all`. Otherwise an object of scope -> access.
-function permissionsIn(lines, indent) {
-  const at = lines.findIndex((l) => indentOf(l.text) === indent && /^\s*permissions:/.test(l.text));
-  if (at < 0) return undefined;
-  const head = lines[at].text.replace(/^\s*permissions:\s*/, '').replace(/\s+#.*$/, '').trim();
-  if (head.startsWith('{')) {
-    return Object.fromEntries(head.slice(1, -1).split(',').map((pair) => pair.split(':').map((s) => s.trim())).filter((p) => p[0]));
-  }
-  if (head !== '') return head;
-  const scopes = {};
-  for (const line of lines.slice(at + 1)) {
+  let jobIndent;
+  let end = lines.length;
+  for (let i = at + 1; i < lines.length; i++) {
+    const line = lines[i];
     if (line.text.trim() === '') continue;
-    if (indentOf(line.text) <= indent) break;
-    const m = /^\s*([A-Za-z-]+):\s*([A-Za-z-]+)\s*(?:#.*)?$/.exec(line.text);
-    if (m) scopes[m[1]] = m[2];
+    const indent = indentOf(line.text);
+    if (indent === 0) { end = i; break; }
+    jobIndent ??= indent;
+    if (indent < jobIndent) throw new Error(`line ${line.no}: indented less than the job ids above it`);
+    if (indent > jobIndent) { jobs[current].push(line); continue; }
+    const id = /^("[^"\\]+"|'[^']+'|[A-Za-z0-9_-]+)\s*:$/.exec(stripComment(line.text).trim())?.[1];
+    if (id === undefined) throw new Error(`line ${line.no}: cannot read this job header (expected \`id:\` alone on its line)`);
+    current = scalarOf(id);
+    if (current in jobs) throw new Error(`line ${line.no}: job ${current} is declared twice`);
+    jobs[current] = [];
   }
-  return scopes;
+  // Top-level keys may sit after the jobs block too, so the workflow-level lines are everything outside it.
+  return { header: [...lines.slice(0, at), ...lines.slice(end)], jobs };
 }
 
-const canSign = (permissions) => permissions === 'write-all'
-  || (typeof permissions === 'object' && ['id-token', 'attestations'].some((scope) => permissions[scope] === 'write'));
+const SIGNING_SCOPES = ['id-token', 'attestations'];
+const PERMISSIONS_KEY = /^\s*["']?permissions["']?\s*:/;
 
-// Every `uses` key, including ones that do not have the plain `uses: value` shape (flow style): a value of
-// undefined is reported as unparseable instead of being skipped.
+// Whether one `scope: access` entry can grant a signing identity. A scope or access that cannot be read counts as granting it.
+const entryGrantsSigning = (entry) => entry === undefined || entry.key === null
+  || (SIGNING_SCOPES.includes(entry.key) && !['none', 'read'].includes(scalarOf(entry.value)));
+
+// undefined: no permissions key at this level. Otherwise whether the declaration can grant a signing identity. Fail
+// closed: `write-all`, a signing scope that is not `none` or `read`, and anything this reader does not recognise (an
+// unknown word, an unreadable key or value, a flow mapping over several lines, an empty block) all count as granting one.
+function signsIn(lines, indent) {
+  const keys = lines.map((line, at) => ({ line, at })).filter(({ line }) => indentOf(line.text) === indent && PERMISSIONS_KEY.test(line.text));
+  if (keys.length === 0) return undefined;
+  if (keys.length > 1) throw new Error(`line ${keys[1].line.no}: more than one permissions key at the same level`);
+  const head = stripComment(keys[0].line.text.replace(PERMISSIONS_KEY, '')).trim();
+  if (head.startsWith('{')) {
+    if (!head.endsWith('}')) return true;
+    const inner = head.slice(1, -1).trim();
+    return inner !== '' && inner.split(',').some((pair) => entryGrantsSigning(entryOf(pair)));
+  }
+  if (head !== '') return scalarOf(head) !== 'read-all';
+  let entryIndent;
+  let seen = false;
+  for (const line of lines.slice(keys[0].at + 1)) {
+    if (line.text.trim() === '') continue;
+    const here = indentOf(line.text);
+    if (here <= indent) break;
+    entryIndent ??= here;
+    seen = true;
+    if (here !== entryIndent || entryGrantsSigning(entryOf(line.text))) return true;
+  }
+  return !seen;
+}
+
+// Backstop for a job (or the workflow level) with no permissions key this reader found: it must not mention a signing
+// scope or write-all anywhere else, whatever the quoting, or the key is there in a form the reader missed.
+const SIGNING_WORDS = /id-token|attestations|write-all/;
+const NONE_SCOPE = /^\s*["']?(?:id-token|attestations)["']?\s*:\s*["']?none["']?\s*$/;
+function assertNoSigningMention(lines, where) {
+  const text = lines.map((line) => ({ no: line.no, text: stripComment(line.text) }));
+  const hit = text.find((line) => SIGNING_WORDS.test(line.text) && !NONE_SCOPE.test(line.text));
+  if (hit) throw new Error(`${where} line ${hit.no} mentions a signing permission (\`${hit.text.trim()}\`) but no permissions key this check can read was found`);
+}
+
+// Every `uses` key, including ones that do not have the plain `uses: value` shape (flow style, quoted key): a value
+// of undefined is reported as unreadable instead of being skipped.
+const USES_KEY = /(?<![A-Za-z0-9_-])["']?uses["']?\s*:/;
+const USES_ENTRY = /^\s*(?:-\s+)*["']?uses["']?\s*:(?:\s+(.*?))?\s*$/;
 function usesIn(lines) {
   const found = [];
   for (const line of lines) {
-    if (!/\buses\s*:/.test(line.text)) continue;
-    const m = /^\s*(?:-\s+)*uses:\s*(?:"([^"]*)"|'([^']*)'|([^\s#]+))\s*(?:#.*)?$/.exec(line.text);
-    found.push({ no: line.no, value: m ? (m[1] ?? m[2] ?? m[3]) : undefined, text: line.text.trim() });
+    const text = stripComment(line.text);
+    if (!USES_KEY.test(text)) continue;
+    const m = USES_ENTRY.exec(text);
+    found.push({ no: line.no, value: m ? scalarOf(m[1] ?? '') ?? undefined : undefined, text: line.text.trim() });
   }
   return found;
 }
 
 const GITHUB_OWNED = /^actions\/[A-Za-z0-9_.-]+(?:\/(?!.*\.\.)[A-Za-z0-9_./-]+)?@[A-Za-z0-9_./-]+$/;
 const IN_REPO = /^\.\/(?!.*\.\.)[A-Za-z0-9_./-]*$/;
+
+const hiddenViolations = (hidden, where) => hidden.map((h) => `${where}:${h.no} uses ${h.why}, which this check cannot follow`);
 
 function refViolations(use, where, readText, seen) {
   const at = `${where}:${use.no}`;
@@ -106,22 +196,34 @@ function refViolations(use, where, readText, seen) {
   if (file === undefined) return [`${at} ${ref} (local action or workflow not found)`];
   if (seen.has(file)) return [];
   seen.add(file);
-  return usesIn(codeLines(readText(file))).flatMap((inner) => refViolations(inner, `${file} via ${ref}`, readText, seen));
+  const inner = codeLines(readText(file));
+  const hidden = hiddenSyntax(inner);
+  const reported = new Set(hidden.map((h) => h.no));
+  return [...hiddenViolations(hidden, `${file} (via ${ref})`),
+    ...usesIn(inner).filter((u) => !reported.has(u.no)).flatMap((u) => refViolations(u, `${file} via ${ref}`, readText, seen))];
 }
 
 // { signing: ids of jobs that can mint an identity or attestation, violations: third-party or unreadable uses }.
+// Reading problems that make a job's permissions unknowable throw instead of returning a clean result.
 function analyse(workflowRel, readText = readRepo) {
-  const { header, jobs } = jobsOf(codeLines(readText(workflowRel)));
-  const inherited = permissionsIn(header, 0);
+  const lines = codeLines(readText(workflowRel));
+  const hidden = hiddenSyntax(lines);
+  const reported = new Set(hidden.map((h) => h.no));
+  const violations = hiddenViolations(hidden, workflowRel);
+  const { header, jobs } = jobsOf(lines);
+  const inherited = signsIn(header, 0);
+  if (inherited === undefined) assertNoSigningMention(header, `${workflowRel} workflow level`);
   const signing = [];
-  const violations = [];
-  for (const [id, lines] of Object.entries(jobs)) {
-    if (lines.length === 0) continue;
-    const own = permissionsIn(lines, indentOf(lines[0].text));
-    if (!canSign(own === undefined ? inherited : own)) continue;
+  for (const [id, jobLines] of Object.entries(jobs)) {
+    if (jobLines.length === 0) continue;
+    const own = signsIn(jobLines, Math.min(...jobLines.map((l) => indentOf(l.text))));
+    if (!(own ?? inherited ?? false)) {
+      if (own === undefined) assertNoSigningMention(jobLines, `${workflowRel} job ${id}`);
+      continue;
+    }
     signing.push(id);
     const seen = new Set();
-    for (const use of usesIn(lines)) violations.push(...refViolations(use, `${workflowRel} job ${id}`, readText, seen));
+    for (const use of usesIn(jobLines)) if (!reported.has(use.no)) violations.push(...refViolations(use, `${workflowRel} job ${id}`, readText, seen));
   }
   return { signing, violations };
 }
@@ -137,26 +239,90 @@ test('the release job that signs and attests uses only GitHub-owned and in-repo 
   assert.deepEqual(violations, []);
 });
 
-test('the release build path needs no Foundry: no build step, release script or workspace build script calls it', () => {
-  const tool = /(?:^|[\s;&|(`'"])(?:forge|anvil|cast|chisel|solc)(?=$|[\s;&|)`'"])/;
-  const buildJob = jobsOf(codeLines(readFileSync(join(root, RELEASE), 'utf8'), true)).jobs.build.map((l) => l.text);
-  assert.ok(buildJob.some((l) => l.includes('scripts/release-build.sh')), 'the build job runs the release build script');
-  assert.deepEqual(buildJob.filter((l) => /foundry/i.test(l) || tool.test(l)), [], 'the build job installs or calls Foundry');
-  const buildScript = readFileSync(join(root, 'scripts/release-build.sh'), 'utf8').split('\n').filter((l) => !/^\s*#/.test(l));
-  assert.deepEqual(buildScript.filter((l) => tool.test(l)), [], 'scripts/release-build.sh');
-  const offenders = [];
+// Foundry tools by name. `SHELL_TOOL` reads command text (workflow `run:`, shell scripts, package.json scripts);
+// `CODE_TOOL` reads JavaScript/TypeScript, where a tool is only ever started from a string literal.
+const SHELL_TOOL = /(?:^|[\s;&|(`'"])(?:forge|anvil|cast|chisel|solc)(?=$|[\s;&|)`'"])/m;
+const CODE_TOOL = /['"`](?:[^'"`\s]*\/)?(?:forge|anvil|cast|chisel|solc)(?=['"`\s])/;
+// gen-release-manifest.mjs is the one build-path file that names forge: it records `forge --version`, or
+// `not-installed`. The next test runs it with and without forge to show that is all it does with the tool.
+const RECORDS_TOOL_VERSIONS = 'scripts/gen-release-manifest.mjs';
+// The release verifiers name anvil in a message about its public development key; that is prose, not a command.
+const KNOWN_PROSE = 'contains public anvil development private key';
+const SOURCE_REF = /[A-Za-z0-9_@./-]+\.(?:sh|mjs|cjs|js|mts|cts|ts)\b/g;
+
+const stripSourceComments = (rel, text) => (rel.endsWith('.sh')
+  ? text.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n')
+  : text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1'));
+
+// A repository file named by a path-like token in text read from `dir`: `$here/x.mjs` and `scripts/x.mjs` resolve
+// by trying the token with leading segments dropped, relative to that directory and to the repository root.
+function referencedFile(token, dir) {
+  const parts = token.split('/').filter((part) => part !== '' && part !== '.');
+  for (let drop = 0; drop < parts.length; drop += 1) {
+    for (const base of [dir, root]) {
+      const rel = relative(root, resolve(base, ...parts.slice(drop)));
+      if (rel.startsWith('..') || /(?:^|\/)(?:node_modules|dist|\.git)\//.test(rel)) continue;
+      if (readRepo(rel) !== undefined) return rel;
+    }
+  }
+  return undefined;
+}
+
+// What the release `build` job can execute: its own steps, scripts/release-build.sh, the root scripts it runs, every
+// workspace prebuild/build/postbuild script, and (following path-like references, `import`s included) every script
+// those start, plus the vite config of a workspace that builds with vite. Static: it reads text, it does not run it.
+function buildPath() {
+  const buildJob = jobsOf(codeLines(readFileSync(join(root, RELEASE), 'utf8'), true)).jobs.build.map((l) => l.text).join('\n');
+  const rootScripts = JSON.parse(readRepo('package.json')).scripts ?? {};
+  const entries = [{ label: `${RELEASE} job build`, text: buildJob, dir: root }];
+  for (const name of ['build', 'build:libs']) entries.push({ label: `package.json script ${name}`, text: rootScripts[name] ?? '', dir: root });
+  const pending = ['scripts/release-build.sh'];
   for (const group of ['packages', 'apps']) {
-    for (const dir of readdirSync(join(root, group))) {
+    for (const dir of readdirSync(join(root, group)).sort()) {
       const manifest = readRepo(`${group}/${dir}/package.json`);
       if (manifest === undefined) continue;
       const scripts = JSON.parse(manifest).scripts ?? {};
-      for (const name of ['prebuild', 'build', 'postbuild']) if (tool.test(scripts[name] ?? '')) offenders.push(`${group}/${dir} ${name}: ${scripts[name]}`);
+      for (const name of ['prebuild', 'build', 'postbuild']) {
+        if (scripts[name] === undefined) continue;
+        entries.push({ label: `${group}/${dir} ${name}`, text: scripts[name], dir: join(root, group, dir) });
+        if (/\bvite\b/.test(scripts[name])) pending.push(...['ts', 'mts', 'js', 'mjs'].map((ext) => `${group}/${dir}/vite.config.${ext}`).filter((rel) => readRepo(rel) !== undefined));
+      }
     }
   }
-  assert.deepEqual(offenders, [], 'a workspace build script that calls Foundry would fail the release build job');
+  const files = new Map();
+  const queue = [...pending];
+  for (const entry of entries) for (const token of entry.text.match(SOURCE_REF) ?? []) { const rel = referencedFile(token, entry.dir); if (rel !== undefined) queue.push(rel); }
+  while (queue.length > 0) {
+    const rel = queue.pop();
+    if (files.has(rel)) continue;
+    const text = readRepo(rel);
+    files.set(rel, text);
+    for (const token of stripSourceComments(rel, text).match(SOURCE_REF) ?? []) { const found = referencedFile(token, join(root, dirname(rel))); if (found !== undefined) queue.push(found); }
+  }
+  return { entries, files };
+}
+
+test('the release build path needs no Foundry: nothing it runs, directly or through the files it starts, calls it', () => {
+  const { entries, files } = buildPath();
+  const buildJob = entries[0].text.split('\n');
+  assert.ok(buildJob.some((l) => l.includes('scripts/release-build.sh')), 'the build job runs the release build script');
+  assert.deepEqual(buildJob.filter((l) => /foundry/i.test(l) && !/^\s*#/.test(l)), [], 'the build job installs or calls Foundry');
+  // Guard the scan itself: if the reference reader stopped following the build path, an empty result would look clean.
+  for (const rel of ['scripts/release-build.sh', 'scripts/lib-common.sh', 'scripts/build-workspaces.mjs', 'scripts/check-chain-matrix.mjs',
+    RECORDS_TOOL_VERSIONS, 'scripts/normalize-sbom.mjs', 'apps/web/vite.config.ts', 'apps/web/scripts/scan-bundle.mjs', 'packages/cli/stamp-build.mjs']) {
+    assert.ok(files.has(rel), `the build-path scan must reach ${rel}; it reached ${[...files.keys()].join(', ')}`);
+  }
+  const offenders = entries.filter(({ text }) => SHELL_TOOL.test(text)).map(({ label, text }) => `${label}: ${text}`);
+  for (const [rel, text] of files) {
+    if (rel === RECORDS_TOOL_VERSIONS) continue;
+    if ((rel.endsWith('.sh') ? SHELL_TOOL : CODE_TOOL).test(stripSourceComments(rel, text).replaceAll(KNOWN_PROSE, ''))) offenders.push(rel);
+  }
+  assert.deepEqual(offenders, [], 'something the release build runs calls a Foundry tool, which the attesting job no longer installs');
 });
 
-test('without forge on PATH the release manifest differs only in tools.forge, and no gate reads the tools block', { skip: process.platform === 'win32' }, () => {
+// That the gates ignore the tools block is shown by running them, not by searching their text: see the tests named
+// "tools block" in release-verify.test.mjs and release-repro-check.test.mjs.
+test('without forge on PATH the release manifest differs only in tools.forge', { skip: process.platform === 'win32' }, () => {
   const directory = mkdtempSync(join(tmpdir(), 'ghostpay-no-forge-'));
   try {
     for (const dir of ['scripts', 'deployments', 'apps/web/deployments', 'out', 'stub']) mkdirSync(join(directory, dir), { recursive: true });
@@ -184,10 +350,6 @@ test('without forge on PATH the release manifest differs only in tools.forge, an
     assert.deepEqual(restWithout, restWith, 'nothing outside the tools block depends on forge');
     assert.deepEqual({ ...toolsWithout, forge: undefined }, { ...toolsWith, forge: undefined }, 'no other tool entry depends on forge');
   } finally { rmSync(directory, { recursive: true, force: true }); }
-  // The cross-build and release gates must not compare the tools block (it records the builder's machine).
-  const code = (file) => readFileSync(join(root, file), 'utf8').split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
-  assert.doesNotMatch(code('scripts/repro-check.sh'), /\btools\b/);
-  assert.doesNotMatch(code('scripts/verify-release.sh'), /\btools\b/);
 });
 
 test('checker: a third-party action in a signing job is reported with its line, in any permission form', () => {
@@ -278,4 +440,140 @@ test('checker: a local composite action is followed, including a cycle, a missin
   // The repository's own wrapper installs foundry-toolchain: using it from a signing job must be caught.
   const real = analyse('a.yml', (rel) => (rel === 'a.yml' ? caller('./.github/actions/setup-forge') : readRepo(rel)));
   assert.ok(real.violations.some((v) => v.includes('foundry-rs/foundry-toolchain@')), JSON.stringify(real.violations));
+});
+
+// The checker reads text by indentation, so every YAML spelling that changes how a key or value looks has to be
+// understood or has to fail loudly (never pass). The `equivalent` spellings below parse to the same data as their plain
+// form under PyYAML 6.0.3 (cross-checked once while writing the test; no YAML parser is a declared dependency here, and
+// whether GitHub accepts each one is not verified). The `refused` ones are not understood and are refused on purpose.
+const FOREIGN = `foundry-rs/x@${SHA}`;
+const foreignStep = `      - uses: ${FOREIGN}\n`;
+const jobWith = (permissionLines) => `  build:\n${permissionLines}    steps:\n${foreignStep}`;
+const expectSigning = (text, why) => {
+  const result = analyse('w.yml', withFiles({ 'w.yml': text }));
+  assert.deepEqual(result.signing, ['build'], `${why}: build must be a signing job`);
+  assert.equal(result.violations.length, 1, `${why}: the third-party step must be reported`);
+  assert.match(result.violations[0], /foundry-rs\/x@a{40}$/, why);
+};
+
+test('checker: equivalent spellings of a signing permission are all recognised', () => {
+  const spellings = [
+    ['comment after the permissions key', '    permissions: # sigstore\n      id-token: write\n'],
+    ['comment after the permissions key, attestations', '    permissions: # store\n      contents: read\n      attestations: write\n'],
+    ['double-quoted value', '    permissions:\n      id-token: "write"\n'],
+    ['single-quoted value', "    permissions:\n      id-token: 'write'\n"],
+    ['double-quoted key', '    permissions:\n      "id-token": write\n'],
+    ['single-quoted key and value', "    permissions:\n      'attestations': 'write'\n"],
+    ['quoted permissions key', '    "permissions":\n      id-token: write\n'],
+    ['quoted write-all', '    permissions: "write-all"\n'],
+    ['write-all with a comment', '    permissions: write-all # everything\n'],
+    ['flow style with quoted key and value', '    permissions: { "id-token": "write" }\n'],
+    ['flow style with a trailing comment', '    permissions: { id-token: write } # sigstore\n'],
+    ['flow style continued on the next line', '    permissions: { contents: read,\n      id-token: write }\n'],
+  ];
+  for (const [why, permissionLines] of spellings) expectSigning(wf(jobWith(permissionLines)), why);
+});
+
+test('checker: a permission this reader does not recognise counts as a signing permission', () => {
+  const refused = [
+    ['a value that is not a known permission word', '    permissions: everything\n'],
+    ['id-token set from an expression', '    permissions:\n      id-token: ${{ vars.sign }}\n'],
+    ['id-token with a YAML tag', '    permissions:\n      id-token: !!str write\n'],
+    ['id-token with an anchor', '    permissions:\n      id-token: &w write\n'],
+    ['id-token without a value', '    permissions:\n      id-token:\n'],
+    ['a permissions key with nothing under it', '    permissions:\n'],
+    ['an entry that is not a one-line mapping entry', '    permissions:\n      - id-token\n'],
+    ['entries at two indentations', '    permissions:\n      contents: read\n        id-token: write\n'],
+  ];
+  for (const [why, permissionLines] of refused) expectSigning(wf(jobWith(permissionLines)), why);
+});
+
+test('checker: equivalent job layouts and workflow-level placements still reach a signing job', () => {
+  const permission = '    permissions:\n      id-token: write\n';
+  const layouts = [
+    ['double-quoted job id', wf(`  "build":\n${permission}    steps:\n${foreignStep}`)],
+    ['single-quoted job id', wf(`  'build':\n${permission}    steps:\n${foreignStep}`)],
+    ['comment after the job id', wf(`  build: # attest\n${permission}    steps:\n${foreignStep}`)],
+    ['comment after the jobs key', wf(jobWith(permission)).replace('jobs:', 'jobs: # all jobs')],
+    ['four-space job indentation', wf(`    build:\n      permissions:\n        id-token: write\n      steps:\n        - uses: ${FOREIGN}\n`)],
+    ['workflow permissions written after the jobs block', `${wf(`  build:\n    steps:\n${foreignStep}`, '')}permissions:\n  id-token: write\n`],
+    ['quoted workflow permissions written after the jobs block', `${wf(`  build:\n    steps:\n${foreignStep}`, '')}"permissions": write-all\n`],
+    ['workflow permissions with a comment after the key', wf(`  build:\n    steps:\n${foreignStep}`, 'permissions: # all jobs\n  id-token: write\n')],
+    ['double-quoted uses key', wf(`  build:\n${permission}    steps:\n      - "uses": ${FOREIGN}\n`)],
+    ['single-quoted uses key', wf(`  build:\n${permission}    steps:\n      - 'uses': ${FOREIGN}\n`)],
+    ['uses key with a space before the colon', wf(`  build:\n${permission}    steps:\n      - uses : ${FOREIGN}\n`)],
+    ['uses key after another key in the step', wf(`  build:\n${permission}    steps:\n      - name: x\n        "uses": ${FOREIGN}\n`)],
+  ];
+  for (const [why, text] of layouts) expectSigning(text, why);
+});
+
+test('checker: permission spellings that grant no signing identity are not treated as signing', () => {
+  const quiet = [
+    ['id-token none', '    permissions:\n      id-token: none\n      contents: read\n'],
+    ['quoted id-token none', '    permissions:\n      "id-token": "none"\n'],
+    ['read-all', '    permissions: read-all\n'],
+    ['quoted read-all with a comment', '    permissions: "read-all" # least privilege\n'],
+    ['empty flow mapping', '    permissions: {}\n'],
+    ['flow mapping without signing scopes', '    permissions: { contents: read, pull-requests: write }\n'],
+    ['comment after the key without signing scopes', '    permissions: # read only\n      contents: read\n'],
+    ['signing words only inside a comment', '    permissions:\n      contents: read   # id-token: write is not granted here\n'],
+  ];
+  for (const [why, permissionLines] of quiet) {
+    assert.deepEqual(analyse('w.yml', withFiles({ 'w.yml': wf(jobWith(permissionLines)) })), { signing: [], violations: [] }, why);
+  }
+  const header = analyse('w.yml', withFiles({ 'w.yml': wf(jobWith(''), 'permissions: # none\n  id-token: none\n  contents: read\n') }));
+  assert.deepEqual(header, { signing: [], violations: [] }, 'workflow-level id-token none');
+});
+
+test('checker: an alias, merge key or escaped key is reported, never skipped', () => {
+  const permission = '    permissions:\n      id-token: write\n';
+  const reported = [
+    ['an alias step standing for a third-party step defined in another job',
+      `  verify:\n    steps:\n      - &s\n        uses: ${FOREIGN}\n  build:\n${permission}    steps:\n      - *s\n`, /:\d+ uses a YAML alias/],
+    ['a merge key', `  build:\n    <<: *defaults\n    steps:\n      - uses: actions/checkout@${SHA}\n`, /uses a YAML alias or merge key/],
+    ['an alias as the permissions value', `  build:\n    permissions: *p\n    steps:\n      - uses: actions/checkout@${SHA}\n`, /uses a YAML alias/],
+    ['a uses key spelled with an escape', `  build:\n${permission}    steps:\n      - "u\\x73es": ${FOREIGN}\n`, /uses a quoted key with an escape/],
+    ['an id-token scope spelled with an escape', `  build:\n    permissions:\n      "id\\x2dtoken": write\n    steps:\n${foreignStep}`, /uses a quoted key with an escape/],
+  ];
+  for (const [why, body, pattern] of reported) {
+    const result = analyse('w.yml', withFiles({ 'w.yml': wf(body) }));
+    assert.ok(result.violations.some((v) => pattern.test(v)), `${why}: ${JSON.stringify(result)}`);
+  }
+  const header = analyse('w.yml', withFiles({ 'w.yml': wf(jobWith(permission), 'permissions: *p\n') }));
+  assert.ok(header.violations.some((v) => /alias/.test(v)), 'alias at workflow level');
+  assert.ok(header.signing.includes('build'), 'an alias used as the permissions value is not read as read-only');
+  // An alias on the uses line itself is one violation, not two.
+  assert.equal(analyse('w.yml', withFiles({ 'w.yml': wf(`  build:\n${permission}    steps:\n      - uses: *a\n`) })).violations.length, 1);
+});
+
+test('checker: a layout the reader cannot take apart throws instead of returning a clean result', () => {
+  const permission = '    permissions:\n      id-token: write\n';
+  const cases = [
+    ['a flow-style job', `  build: { permissions: { id-token: write }, steps: [] }\n`, /job header/],
+    ['an alias standing for a whole job', `  base: &b\n    steps:\n      - uses: ${FOREIGN}\n  build: *b\n`, /job header/],
+    ['a quoted job id with an escape', `  "bu\\x69ld":\n${permission}    steps:\n${foreignStep}`, /job header/],
+    ['a job declared twice', `  build:\n    steps: []\n  build:\n${permission}    steps:\n${foreignStep}`, /declared twice/],
+    ['a line indented less than the job ids', `    build:\n      steps: []\n  other:\n    steps: []\n`, /indented less/],
+    ['a permissions key spelled with an escape', `  build:\n    "permi\\x73sions":\n      id-token: write\n    steps:\n${foreignStep}`, /signing permission/],
+    ['an explicit-key permissions entry', `  build:\n    ? permissions\n    : id-token: write\n    steps:\n${foreignStep}`, /signing permission/],
+    ['a signing scope in a job whose permissions key is not found', `  build:\n    steps: []\n    env: { x: id-token }\n`, /signing permission/],
+    ['two permissions keys in one job', `  build:\n    permissions:\n      contents: read\n    permissions:\n      id-token: write\n    steps:\n${foreignStep}`, /more than one permissions key/],
+  ];
+  for (const [why, body, pattern] of cases) {
+    assert.throws(() => analyse('w.yml', withFiles({ 'w.yml': wf(body) })), pattern, why);
+  }
+  assert.throws(() => analyse('w.yml', withFiles({ 'w.yml': `name: t\non: push\n` })), /jobs/, 'no jobs key');
+  assert.throws(() => analyse('w.yml', withFiles({ 'w.yml': wf(jobWith(''), 'env:\n  K: write-all\n') })), /signing permission/, 'workflow level with no readable permissions key');
+});
+
+test('checker: an alias or escaped key inside a followed local action is reported as a violation', () => {
+  const caller = wf('  build:\n    permissions:\n      id-token: write\n    steps:\n      - uses: ./.github/actions/wrap\n');
+  const aliased = `runs:\n  using: composite\n  steps:\n    - &s\n      uses: actions/cache@${SHA}\n    - *s\n`;
+  const result = analyse('a.yml', withFiles({ 'a.yml': caller, '.github/actions/wrap/action.yml': aliased }));
+  assert.equal(result.violations.length, 1);
+  assert.match(result.violations[0], /wrap\/action\.yml.*alias/);
+  const escaped = `runs:\n  using: composite\n  steps:\n    - "u\\x73es": ${FOREIGN}\n`;
+  const second = analyse('a.yml', withFiles({ 'a.yml': caller, '.github/actions/wrap/action.yml': escaped }));
+  assert.equal(second.violations.length, 1);
+  assert.match(second.violations[0], /escape/);
 });
