@@ -15,6 +15,8 @@ import { makeServices, renderApp } from '../test/render';
 
 // Every payment a scan finds is a card with a fund-moving button and tag controls. Assistive technology lists controls
 // by their accessible name, so identical names ("Sweep this payment" once per card) hide which payment a control acts on.
+// Scope: Sweep, Save tag and the tag input only. The "Payment details" toggle and the receipt buttons come from other components and
+// still repeat their names in every card (a follow-up), so nothing here claims that every button in the list is unique.
 
 const loaded: Services['loadManifest'] = (id) => Promise.resolve({ status: 'loaded', manifest: backedManifest(id), trust: 'unsigned-dev', warning: 'UNSIGNED DEV MANIFEST: test.' });
 
@@ -94,6 +96,29 @@ describe('Scan match cards: accessible names (BL-09)', () => {
     // The visible label is unchanged: the payment is added to the name, not to the page.
     expect(within(cardOf(addresses[0]!)).getByRole('button', { name: /sweep/i }).textContent).toBe('Sweep this payment');
     expect(first.startsWith('Sweep this payment')).toBe(true);
+  });
+
+  it('adds the position to the name only: nothing visible changes for sighted users', async () => {
+    const { addresses } = await scanPayments([{ block: 120, index: 0, amount: 2_500_000n }, { block: 130, index: 0, amount: 7_000_000n }]);
+    const card = cardOf(addresses[0]!);
+    // The name is the button's own label, then the position, then the summary.
+    const [own, positionId, summaryId, ...rest] = (within(card).getByRole('button', { name: /sweep/i }).getAttribute('aria-labelledby') ?? '').split(/\s+/);
+    expect(rest).toEqual([]);
+    expect(document.getElementById(own!)?.textContent).toBe('Sweep this payment');
+    const position = document.getElementById(positionId!);
+    const summary = document.getElementById(summaryId!);
+    expect(position?.textContent).toBe('Payment 1 of 2.');
+    // jsdom loads no stylesheet, so the class that app.css turns into "visually hidden" is the contract: without it the
+    // sentence would print in front of every amount.
+    expect(position?.classList.contains('sr-only')).toBe(true);
+    expect(summary?.classList.contains('sr-only')).toBe(false);
+    // What a sighted user reads in the card's first line is the amount and block alone, exactly as before the names.
+    const line = card.querySelector('p')?.cloneNode(true) as HTMLElement;
+    for (const hidden of line.querySelectorAll('.sr-only')) hidden.remove();
+    expect(line.textContent).not.toMatch(/Payment 1 of/);
+    expect(line.textContent?.trim()).toMatch(/^Claimed, not confirmed: 2\.5 USDC in block 120\b/);
+    // A reader that lists the line as plain text gets a space between the hidden sentence and the amount, not "2.2.5".
+    expect(card.querySelector('p')?.textContent).toMatch(/^Payment 1 of 2\. \S/);
   });
 
   it('keeps every Sweep name distinct for payments with the same amount in the same block', async () => {
