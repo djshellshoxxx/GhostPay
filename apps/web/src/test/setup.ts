@@ -10,12 +10,15 @@ if (typeof window !== 'undefined' && typeof navigator !== 'undefined' && (naviga
 if (typeof window !== 'undefined') beforeEach(() => { vi.stubGlobal('indexedDB', memoryIndexedDb()); });
 
 // The shell loads its core views with dynamic import() after first paint (src/shellViews.tsx). Tests that render the
-// shell start once those imports have finished, so they see the views as a returning user does; this only waits for
-// view groups a test file already created, and fails loudly if one could not load. viewLoader.test.tsx covers the
-// loading and failure states. The dynamic import shares this test file's module instance.
+// shell start once those imports have finished, so they see the views as a returning user does. This waits only for
+// view groups the test file already created, and fails loudly, with the import error, if one could not load.
+// viewLoader.test.tsx covers the loading and failure states. The dynamic import shares this file's module instance.
 if (typeof window !== 'undefined') {
   beforeAll(async () => {
     const { readyAllViewGroups } = await import('../viewLoader');
-    if (!(await readyAllViewGroups())) throw new Error('a lazily loaded view failed to import in the test environment');
+    const failures = await readyAllViewGroups();
+    if (failures.length > 0) {
+      throw new AggregateError(failures, 'a lazily loaded view failed to import in the test environment', { cause: failures[0] });
+    }
   });
 }

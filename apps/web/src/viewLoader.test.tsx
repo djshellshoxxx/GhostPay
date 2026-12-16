@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-import { act, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createViewGroup, FIRST_VIEW_ALONE_MS } from './viewLoader';
+import { createViewGroup, FIRST_VIEW_ALONE_MS, VIEW_LOAD_DEADLINE_MS } from './viewLoader';
 
 interface Deferred<T> { readonly promise: Promise<T>; resolve: (value: T) => void; reject: (error: unknown) => void }
 function deferred<T>(): Deferred<T> {
@@ -32,7 +32,10 @@ function controlledGroup() {
 
 const flush = (): Promise<void> => act(async () => { await Promise.resolve(); await Promise.resolve(); });
 
-afterEach(() => { vi.useRealTimers(); });
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 describe('view group load order (same requests in the same order for every visitor)', () => {
   it('requests the first view alone, then all others together in add order', async () => {
@@ -143,5 +146,55 @@ describe('a lazily loaded view', () => {
     expect(await screen.findByRole('heading', { name: 'Settings view' })).toBeTruthy();
     expect(attempt).toBe(2);
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('shows the failure after the deadline when a download stalls, and still loads if it arrives later', async () => {
+    vi.useFakeTimers();
+    const late = deferred<typeof Settings>();
+    const group = createViewGroup();
+    const SettingsView = group.add(() => late.promise);
+    render(<SettingsView />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(VIEW_LOAD_DEADLINE_MS - 1); });
+    expect(screen.getByRole('status').textContent).toContain('Loading this page…');
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(screen.getByRole('alert').textContent).toContain('This page could not be loaded');
+    expect(String(SettingsView.failure())).toContain('did not settle in time');
+    expect(group.failures()).toHaveLength(1);
+    await act(async () => { late.resolve(Settings); await Promise.resolve(); });
+    expect(screen.getByRole('heading', { name: 'Settings view' })).toBeTruthy();
+    expect(SettingsView.status()).toBe('loaded');
+    expect(group.failures()).toEqual([]);
+  });
+
+  it('keeps keyboard focus through "Try again": on the panel while it runs, then on <main> when the view arrives', async () => {
+    const second = deferred<typeof Settings>();
+    let attempt = 0;
+    const group = createViewGroup();
+    const SettingsView = group.add(() => {
+      attempt += 1;
+      return attempt === 1 ? Promise.reject(new Error('offline')) : second.promise;
+    });
+    render(<main tabIndex={-1}><SettingsView /></main>);
+    const button = await screen.findByRole('button', { name: 'Try again' });
+    button.focus();
+    await userEvent.keyboard('{Enter}');
+    const panel = document.querySelector('.view-loading');
+    expect(panel).not.toBeNull();
+    expect(document.activeElement).toBe(panel);
+    expect(screen.getByRole('status').textContent).toContain('Loading this page…');
+    await act(async () => { second.resolve(Settings); await Promise.resolve(); });
+    expect(screen.getByRole('heading', { name: 'Settings view' })).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole('main'));
+  });
+
+  it('keeps focus on the panel when "Try again" fails again, and records why for diagnostics only', async () => {
+    const group = createViewGroup();
+    const SettingsView = group.add((): Promise<typeof Settings> => Promise.reject(new Error('https://host.example/assets/Settings-x.js')));
+    render(<main tabIndex={-1}><SettingsView /></main>);
+    await userEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('button', { name: 'Try again' })).toBeTruthy();
+    expect(document.activeElement).toBe(document.querySelector('.view-loading'));
+    expect(String(SettingsView.failure())).toContain('host.example');
+    expect(document.body.textContent).not.toContain('host.example');
   });
 });

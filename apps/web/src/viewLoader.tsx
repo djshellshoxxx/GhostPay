@@ -1,4 +1,4 @@
-import { createElement, useEffect, useSyncExternalStore, type ComponentType, type ReactNode } from 'react';
+import { createElement, useEffect, useRef, useSyncExternalStore, type ComponentType, type ReactNode, type Ref } from 'react';
 import { Notice } from './components/Common';
 import { SOURCE_TRANSLATOR, useI18nOptional } from './i18n/context';
 
@@ -9,13 +9,18 @@ import { SOURCE_TRANSLATOR, useI18nOptional } from './i18n/context';
  * Invariants:
  * - A group loads once, whichever triggers it first: the shell's startup preload or a view rendered before it. The
  *   first view added is requested alone (the shell puts Pay there: an invoice link opens it, and it then gets the full
- *   bandwidth); when it settles, or after FIRST_VIEW_ALONE_MS if it stalls, all the others are requested together in add order. Every visitor requests the same
- *   files in the same order, so the host's request log does not show which view someone opened first. A view opened
- *   before its turn shows the loading state rather than jumping the queue.
- * - `load()` runs at most one import per view at a time and never rejects. A failed load is not retried on its own:
- *   the view shows "Try again", which starts that view's import again.
+ *   bandwidth); when it settles, or after FIRST_VIEW_ALONE_MS if it stalls, all the others are requested together in
+ *   add order. Every visitor requests the same view files in the same order, so loading views adds nothing to what the
+ *   host's request log shows about which view someone opened (Home's release check makes a request of its own; see
+ *   DEVIATIONS.md item 27). A view opened before its turn shows the loading state rather than jumping the queue.
+ * - `load()` runs at most one import per view at a time and never rejects. An attempt that has not settled after
+ *   VIEW_LOAD_DEADLINE_MS counts as failed (a stalled download never errors); if it succeeds later, the view still
+ *   loads. A failed load is not retried on its own: the view shows "Try again", which starts a new attempt.
  * - Once loaded, a view renders synchronously, so later navigation shows no loading state.
- * - The import error is dropped unread. It is never shown or logged (it can carry a URL).
+ * - "Try again" keeps keyboard focus: on the status panel while the attempt runs, then on the enclosing <main>, where
+ *   navigation puts it, once the view arrives.
+ * - The import error is never shown or logged here (it can carry a URL). It is kept in memory only so the test setup
+ *   can report why a view failed to import.
  */
 export type LoadStatus = 'idle' | 'loading' | 'loaded' | 'failed';
 
@@ -28,6 +33,8 @@ export interface LazyView<P extends object> {
   /** Starts this view's import, or joins the one in progress. Resolves true once the view can render, false if this attempt failed. */
   readonly load: () => Promise<boolean>;
   readonly status: () => LoadStatus;
+  /** Why the last attempt failed, for test diagnostics only (see the invariants above). */
+  readonly failure: () => unknown;
 }
 
 export interface ViewGroup {
@@ -37,26 +44,31 @@ export interface ViewGroup {
   readonly start: () => void;
   /** Starts the group and resolves true once its run has loaded every view, false if any import failed. */
   readonly ready: () => Promise<boolean>;
+  /** The reasons of the views that are currently failed, for test diagnostics only. */
+  readonly failures: () => unknown[];
 }
 
 interface Member {
   readonly load: () => Promise<boolean>;
   readonly status: () => LoadStatus;
+  readonly failure: () => unknown;
 }
 
 const GROUPS: ViewGroup[] = [];
 
 /** If the first view's request stalls without failing, the others start after this long anyway (same for everyone). */
 export const FIRST_VIEW_ALONE_MS = 3_000;
+/** A view attempt still unsettled after this long shows the failure panel with "Try again" (same for everyone). */
+export const VIEW_LOAD_DEADLINE_MS = 30_000;
 
 /**
- * Starts every group created so far and resolves true once all have loaded. Production does not call it: the shared
- * test setup does, so tests that render the shell begin with its views loaded (src/test/setup.ts). viewLoader.test.tsx
- * covers the loading and failure states with groups of its own.
+ * Starts every group created so far, waits for their runs, and returns why any view failed (empty when all loaded).
+ * Production does not call it: the shared test setup does, so tests that render the shell begin with its views loaded
+ * (src/test/setup.ts). viewLoader.test.tsx covers the loading and failure states with groups of its own.
  */
-export async function readyAllViewGroups(): Promise<boolean> {
-  const results = await Promise.all(GROUPS.map((group) => group.ready()));
-  return results.every(Boolean);
+export async function readyAllViewGroups(): Promise<unknown[]> {
+  await Promise.all(GROUPS.map((group) => group.ready()));
+  return GROUPS.flatMap((group) => group.failures());
 }
 
 export function createViewGroup(): ViewGroup {
@@ -86,7 +98,8 @@ export function createViewGroup(): ViewGroup {
     members.push(view);
     return view;
   };
-  const group: ViewGroup = Object.freeze({ add, start, ready });
+  const failures = (): unknown[] => members.filter((member) => member.status() === 'failed').map((member) => member.failure());
+  const group: ViewGroup = Object.freeze({ add, start, ready, failures });
   GROUPS.push(group);
   return group;
 }
@@ -95,8 +108,11 @@ function lazyView<P extends object>(importer: () => Promise<ComponentType<P>>, s
   let status: LoadStatus = 'idle';
   let component: ComponentType<P> | undefined;
   let pending: Promise<boolean> | undefined;
+  let attempt = 0;
+  let lastFailure: unknown;
   const listeners = new Set<() => void>();
   const getStatus = (): LoadStatus => status;
+  const getFailure = (): unknown => lastFailure;
   const setStatus = (next: LoadStatus): void => {
     status = next;
     for (const listener of [...listeners]) listener();
@@ -105,65 +121,104 @@ function lazyView<P extends object>(importer: () => Promise<ComponentType<P>>, s
     listeners.add(listener);
     return () => { listeners.delete(listener); };
   };
-  const settle = (loaded: ComponentType<P> | null | undefined): boolean => {
+  /** Marks attempt `which` failed, unless the view loaded meanwhile or a newer attempt is running. */
+  const fail = (which: number, reason: unknown): void => {
+    if (status === 'loaded') return;
+    lastFailure = reason;
+    if (which !== attempt) return;
     pending = undefined;
-    if (loaded === null || loaded === undefined) {
-      setStatus('failed');
-      return false;
-    }
-    component = loaded;
-    setStatus('loaded');
-    return true;
+    setStatus('failed');
   };
   const load = (): Promise<boolean> => {
     if (status === 'loaded') return Promise.resolve(true);
     if (pending !== undefined) return pending;
+    attempt += 1;
+    const which = attempt;
     let started: Promise<ComponentType<P>>;
     try {
       started = importer();
-    } catch {
-      started = Promise.reject(new Error('import failed'));
+    } catch (error) {
+      started = Promise.reject(error instanceof Error ? error : new Error('view import threw'));
     }
-    // Promise callbacks run after this function returns, so status is 'loading' before either settles.
-    pending = started.then(settle, () => settle(undefined));
+    // Promise and timer callbacks run after this function returns, so status is 'loading' before any of them.
+    pending = new Promise<boolean>((resolve) => {
+      const deadline = setTimeout(() => {
+        if (status === 'loading' && which === attempt) fail(which, new Error('view import did not settle in time'));
+        resolve(false);
+      }, VIEW_LOAD_DEADLINE_MS);
+      started.then(
+        (loaded) => {
+          clearTimeout(deadline);
+          if (loaded === null || loaded === undefined) {
+            fail(which, new Error('view module has no component'));
+            resolve(false);
+            return;
+          }
+          // Even a superseded or timed-out attempt delivers the code: the view is available now.
+          component = loaded;
+          pending = undefined;
+          setStatus('loaded');
+          resolve(true);
+        },
+        (error: unknown) => {
+          clearTimeout(deadline);
+          fail(which, error);
+          resolve(false);
+        },
+      );
+    });
+    const current = pending;
     setStatus('loading');
-    return pending;
+    return current;
   };
 
   function LazyViewComponent(props: P): ReactNode {
     const current = useSyncExternalStore(subscribe, getStatus, getStatus);
+    const panel = useRef<HTMLElement>(null);
+    const focusAfterRetry = useRef<HTMLElement | null>(null);
     useEffect(() => {
       if (getStatus() === 'idle') startGroup();
     }, []);
+    useEffect(() => {
+      // The panel that held focus is gone once the view renders: focus the landmark navigation focuses.
+      if (current !== 'loaded' || focusAfterRetry.current === null) return;
+      focusAfterRetry.current.focus();
+      focusAfterRetry.current = null;
+    }, [current]);
     if (current === 'loaded' && component !== undefined) return createElement(component, props);
-    if (current === 'failed') return <ViewLoadFailed onRetry={() => { void load(); }} />;
-    return <ViewLoading />;
+    const retry = (): void => {
+      focusAfterRetry.current = panel.current?.closest('main') ?? null;
+      // The button unmounts while the attempt runs; the panel around it stays, so it keeps focus.
+      panel.current?.focus();
+      void load();
+    };
+    return <ViewStatusPanel panelRef={panel} failed={current === 'failed'} onRetry={retry} />;
   }
-  return Object.assign(LazyViewComponent, { load, status: getStatus });
+  return Object.assign(LazyViewComponent, { load, status: getStatus, failure: getFailure });
 }
 
 function useT(): (key: 'app.view.loading' | 'app.view.loadFailed.title' | 'app.view.loadFailed.body' | 'app.view.loadFailed.retry') => string {
   return useI18nOptional()?.t ?? SOURCE_TRANSLATOR.t;
 }
 
-/** Reserves most of the viewport so the footer does not jump when the view arrives (CLS). */
-function ViewLoading(): ReactNode {
+/**
+ * One element for the loading and failed states, so focus placed on it survives the switch between them. It reserves
+ * most of the viewport so the footer does not jump when the view arrives (CLS).
+ */
+function ViewStatusPanel(props: { readonly panelRef: Ref<HTMLElement>; readonly failed: boolean; readonly onRetry: () => void }): ReactNode {
   const t = useT();
   return (
-    <section className="panel view-loading" aria-busy="true">
-      <p role="status">{t('app.view.loading')}</p>
-    </section>
-  );
-}
-
-function ViewLoadFailed(props: { readonly onRetry: () => void }): ReactNode {
-  const t = useT();
-  return (
-    <section className="panel view-loading">
-      <Notice kind="error" title={t('app.view.loadFailed.title')}>{t('app.view.loadFailed.body')}</Notice>
-      <div className="actions">
-        <button type="button" className="btn btn-primary" onClick={props.onRetry}>{t('app.view.loadFailed.retry')}</button>
-      </div>
+    <section ref={props.panelRef} className="panel view-loading" tabIndex={-1} aria-busy={props.failed ? undefined : true}>
+      {props.failed ? (
+        <>
+          <Notice kind="error" title={t('app.view.loadFailed.title')}>{t('app.view.loadFailed.body')}</Notice>
+          <div className="actions">
+            <button type="button" className="btn btn-primary" onClick={props.onRetry}>{t('app.view.loadFailed.retry')}</button>
+          </div>
+        </>
+      ) : (
+        <p role="status">{t('app.view.loading')}</p>
+      )}
     </section>
   );
 }

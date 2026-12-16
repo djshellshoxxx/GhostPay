@@ -91,15 +91,19 @@ test('a view whose file fails says so without details and loads on "Try again"',
   await nav.getByRole('button', { name: 'Settings', exact: true }).click();
   const alert = page.getByRole('alert');
   await expect(alert).toContainText('This page could not be loaded');
-  await expect(alert).toContainText('Keys and work kept in this tab are unchanged.');
+  await expect(alert).toContainText('did not change the keys or work kept in this tab');
   await expect(page.locator('main')).not.toContainText('/assets/');
   await auditAccessibility(page, 'view-load-failed');
   block = false;
   await page.getByRole('button', { name: 'Try again' }).click();
   await expect(page.getByRole('alert').filter({ hasText: 'This page could not be loaded' })).toHaveCount(0);
   await expect(page.getByRole('heading', { level: 2, name: 'Settings' })).toBeVisible();
+  // Focus followed the retry to the main landmark, as navigation does, instead of falling to <body>.
+  await expect(page.locator('main#main')).toBeFocused();
   // The other views loaded normally and are unaffected.
   await nav.getByRole('button', { name: 'Pay', exact: true }).click();
+  await expect(page.locator('main h2').first()).toBeVisible();
+  await expect(page.getByText('Loading this page…')).toHaveCount(0);
   await expect(page.getByText('This page could not be loaded')).toHaveCount(0);
   await retainAccessibilityAudit(page, info);
 });

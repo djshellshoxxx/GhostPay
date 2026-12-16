@@ -155,9 +155,10 @@ test('core web flow sources never reach deferred BTC/Solana/TRON/registry code',
   assert.deepEqual(violations, []);
 });
 
-// AppShell.tsx is the extracted shell body of App.tsx (5a3b6aac): both files are the app shell role.
-// AppLean.tsx mounts AppShell, which imports the deferred registry view; see LEAN_CORE_GATE_PORT doc.
-const SHELL_FILES = ['App.tsx', 'AppShell.tsx'];
+// AppShell.tsx is the extracted shell body of App.tsx (5a3b6aac): both files are the app shell role. shellViews.tsx
+// is AppShell's view table (GP-UX-DESIGN-SYSTEM-01 code splitting): it now holds the shell's import of the deferred
+// registry view, as a lazy route, so it is the shell role too. AppLean.tsx mounts AppShell; see LEAN_CORE_GATE_PORT doc.
+const SHELL_FILES = ['App.tsx', 'shellViews.tsx'];
 test('only the app shell mounts the deferred views', () => {
   const importers = sourceFiles(SRC)
     .filter((f) => !isDeferred(f))

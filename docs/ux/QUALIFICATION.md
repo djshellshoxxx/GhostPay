@@ -85,15 +85,15 @@ Cause of the miss, from the build output: the entry script was 1,537,887 bytes (
 Change: Home stays in the entry script; the other eight core views load with same-origin `import()` right after start
 (`src/shellViews.tsx`, `src/viewLoader.tsx`, DEVIATIONS item 27, DDR-09).
 
-Method: lean builds before (this branch at `2a99261`) and after, served by one local static server with gzip (as
-GitHub Pages serves them) and `Cache-Control: no-store`, Chromium at 390 × 844 with the same throttling as the spec (150
-ms latency, 1.6 Mbit/s down, 4× CPU). Builds alternate run by run on the same machine. The figures below come from three
-such rounds (before against each candidate, then the last two candidates against each other). Lab numbers only.
+Method: lean builds before (this branch at `2a99261`) and after (the final code of this change), served by one local
+static server with gzip (as GitHub Pages serves them) and `Cache-Control: no-store`, Chromium at 390 × 844 with the same
+throttling as the spec (150 ms latency, 1.6 Mbit/s down, 4× CPU). The two builds alternate run by run on the same idle
+machine, 7 runs each. Lab numbers only.
 
-| Lean build | JS before Home can render | Home LCP, median | Invoice link (Pay first) LCP, median | CLS |
+| Lean build | JS before Home can render | Home LCP, median (range) | Invoice link (Pay first) LCP, median (range) | CLS |
 |---|---|---|---|---|
-| Before | 1,540,016 B in 1 file (460,739 gzip) | 2,988 ms (5 runs, 2,936 to 3,024) | 2,964 ms (5 runs) | 0 (Home), 0.0332 (Pay) |
-| After | 1,007,173 B in 10 files (304,568 gzip) | 2,216 ms (7 runs, 2,188 to 2,268) | 2,844 ms (7 runs, 2,840 to 2,892) | 0 (Home), 0.0332 (Pay) |
+| Before | 1,540,016 B in 1 file (460,739 gzip) | 2,960 ms (2,904 to 3,004) | 2,952 ms (2,924 to 3,068) | 0 (Home), 0.0332 (Pay) |
+| After | 1,008,240 B in 10 files (304,934 gzip) | 2,208 ms (2,196 to 2,276) | 2,844 ms (2,812 to 2,904) | 0 (Home), 0.0332 (Pay) |
 
 The Pay CLS of 0.0332 exists before and after. Two rejected variants, measured the same way: requesting all views at
 once made the invoice-link LCP worse than before (3,264 ms), because Pay shared the bandwidth; starting after React's
@@ -105,7 +105,15 @@ outside this change (they are other workers' areas). `e2e/ux-code-splitting.spec
 1,100,000 bytes and checks that Home and an invoice link request the same view files with Pay alone first.
 
 Limits: Chromium only. Whether Firefox and WebKit fetch a failed view again on "Try again" was not tested (Chromium
-does). The in-app release-hash check covers only the entry script, which no longer contains the view code.
+does, after an error; after a stall it may join the stalled request instead). The in-app release check covers only the
+entry script, which no longer contains the view code; its text now says so.
+
+Independent review of this change (six agents: three reviewers, each followed by an adversarial verifier): seven findings
+confirmed and fixed (endless loading on a stalled download, focus lost on "Try again", the release-check wording, a
+failure sentence that could be false after a lock, an overstated privacy claim, a weak e2e assertion, opaque test-setup
+errors); two refuted. One confirmed finding is not caused by this change: Home's release check fetches the entry script
+with `cache: 'no-store'` each time Home opens, so the host can tell a Home visit from an invoice link. It is recorded
+for the owner of the release check, not changed here.
 
 ## 5. Not done
 

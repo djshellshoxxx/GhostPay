@@ -157,8 +157,11 @@ primary action. The existing Pay review covers most of these; HA-18 and HA-15 in
 
 - Loading: a panel with "Loading this page…" in a `role="status"` region. It reserves 70% of the viewport height so the
   footer does not jump when the view arrives.
-- Failed: an error notice "This page could not be loaded" that says nothing on the page has run and the tab's keys and
-  work are unchanged, with one primary button, "Try again". No error text, file name or URL is shown or logged.
+- Failed (the file failed, or had not arrived after 30 s): an error notice "This page could not be loaded" that says
+  nothing on the page has run and that the failed load did not change the tab's keys or work, with one primary button,
+  "Try again". No error text, file name or URL is shown or logged.
+- Focus: "Try again" moves focus to the panel, which stays mounted while the new attempt runs; when the view arrives,
+  focus moves to `<main>`, as navigation does.
 - A loaded view renders at once on later visits; there is no spinner and no artificial delay.
 
 ## 4. Messages
