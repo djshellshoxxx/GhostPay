@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import fc from 'fast-check';
-import { classifyRef, DETECTORS, runControls, runStatic } from './lib/detectors.mjs';
+import { classifyRef, DETECTORS, entryJsPath, runControls, runStatic } from './lib/detectors.mjs';
 import { syntheticSite } from './lib/fixtures.mjs';
 import { cloneSite, entryJs } from './lib/site.mjs';
 
@@ -153,4 +153,63 @@ test('canvas reads: the reviewed reason for the exception is written in the poli
     assert.equal(rule.plus[0].marker, MARKER);
     assert.equal(rule.plus[0].why, 'synthetic readback fidelity check in qr-exchange readers.ts, runs only after a user-chosen image produced no QR, touches no user pixels');
   }
+});
+
+// ---- F-W2-05: W2 storage and form-field names are reviewed only when the repository inventory carries the W2 row ----
+const W2_NAMES = ['ghostpay.journal-backup.v1', 'ghostpay.journal-backup.ack.v1', 'ghostpay-journal-backup-export', 'ghostpay-journal-backup-restore'];
+const W2_JS = 'localStorage.setItem("ghostpay.journal-backup.v1",m);sessionStorage.setItem("ghostpay.journal-backup.ack.v1",a);var f=[{name:"ghostpay-journal-backup-export"},{name:"ghostpay-journal-backup-restore"}];';
+const w2Row = (patch = {}) => ({
+  id: 'journal-backup-state', transport: 'none', sensitiveData: [], automatic: true,
+  storageNames: ['ghostpay.journal-backup.v1', 'ghostpay.journal-backup.ack.v1'],
+  formFieldNames: ['ghostpay-journal-backup-export', 'ghostpay-journal-backup-restore'],
+  ...patch,
+});
+async function siteWithInventory(surfaces) {
+  const { inventoryFromJson } = await import('./lib/inventory.mjs');
+  const s = withJs(W2_JS);
+  if (surfaces !== null) s.inventory = inventoryFromJson({ surfaces });
+  return s;
+}
+const storageFails = (site) => fails(site).filter((f) => f.detector === 'AUD-STORAGE-INVENTORY');
+
+test('W2 names: without the W2 inventory row all four are unclassified, and the message names the row to add', async () => {
+  const f = storageFails(await siteWithInventory(null));
+  assert.deepEqual(f.map((x) => x.message.match(/unclassified name: (\S+)/)?.[1]).sort(), [...W2_NAMES].sort());
+  for (const x of f) assert.match(x.message, /journal-backup-state/);
+  assert.equal(storageFails(await siteWithInventory([{ id: 'local-browser-storage', transport: 'none', sensitiveData: [], storageNames: [] }])).length, 4);
+});
+
+test('W2 names: with the W2 inventory row listing them, none fails and each is reported as inventory-backed', async () => {
+  const s = await siteWithInventory([w2Row()]);
+  assert.deepEqual(storageFails(s), []);
+  const info = runStatic(s).filter((f) => f.detector === 'AUD-STORAGE-INVENTORY' && f.level === 'info').map((f) => f.message);
+  for (const name of W2_NAMES) assert.ok(info.some((m) => m.includes(name) && m.includes('journal-backup-state')), name);
+  assert.ok(info.some((m) => m.includes('localStorage ghostpay.journal-backup.v1')));
+  assert.ok(info.some((m) => m.includes('sessionStorage ghostpay.journal-backup.ack.v1')));
+});
+
+test('W2 names: a row that does not list a name, lists it under the wrong field, or sends data does not back it', async () => {
+  const missing = storageFails(await siteWithInventory([w2Row({ storageNames: ['ghostpay.journal-backup.v1'] })]));
+  assert.deepEqual(missing.map((x) => x.message.match(/unclassified name: (\S+)/)?.[1]), ['ghostpay.journal-backup.ack.v1']);
+  const wrongField = storageFails(await siteWithInventory([w2Row({ storageNames: [...w2Row().storageNames, 'ghostpay-journal-backup-export'], formFieldNames: ['ghostpay-journal-backup-restore'] })]));
+  assert.deepEqual(wrongField.map((x) => x.message.match(/unclassified name: (\S+)/)?.[1]), ['ghostpay-journal-backup-export']);
+  assert.equal(storageFails(await siteWithInventory([w2Row({ transport: 'json-rpc-http' })])).length, 4, 'a row that is not zero-egress backs nothing');
+  assert.equal(storageFails(await siteWithInventory([w2Row({ sensitiveData: ['payer account'] })])).length, 4, 'a row that sends data backs nothing');
+  assert.equal(storageFails(await siteWithInventory([w2Row({ id: 'other-row' })])).length, 4, 'the row id is the marker');
+});
+
+test('W2 names: the inventory never widens anything else (an unrelated new name still fails)', async () => {
+  const s = await siteWithInventory([w2Row({ storageNames: [...w2Row().storageNames, 'ghostpay.recent-payees.v1'] })]);
+  s.files.set(entryJsPath(s), `${s.files.get(entryJsPath(s))}\nlocalStorage.setItem("ghostpay.recent-payees.v1",x);\n`);
+  assert.deepEqual(storageFails(s).map((x) => x.message.match(/unclassified name: (\S+)/)?.[1]), ['ghostpay.recent-payees.v1']);
+});
+
+test('loadInventory: reads the repository inventory by row id, and refuses a file that is not an inventory', async () => {
+  const { loadInventory, inventoryFromJson } = await import('./lib/inventory.mjs');
+  const real = loadInventory(new URL('../../../docs/privacy/network-egress-inventory.json', import.meta.url).pathname);
+  assert.ok(real.rows.size >= 30);
+  assert.ok(real.rows.has('local-browser-storage'));
+  assert.throws(() => inventoryFromJson({}), /surfaces/);
+  assert.throws(() => inventoryFromJson({ surfaces: [{ id: 1 }] }), /id/);
+  assert.throws(() => loadInventory('/nonexistent/inventory.json'), /inventory/i);
 });

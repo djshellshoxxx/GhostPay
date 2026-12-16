@@ -137,6 +137,22 @@ export const STORAGE_NAMES = Object.freeze({
 });
 
 /**
+ * Names that belong to a branch's own feature and are not in the base inventory. Each is accepted only when the repository
+ * inventory (lib/inventory.mjs) carries `row` and lists the name in `list`, so the artifact and the inventory cannot drift:
+ * on a tree without the row (the W5 base, main) the name is an unclassified finding. `store` is null for a form-field
+ * name, which is an input name and never a storage key.
+ *
+ * W2 journal backup (branch tor/w2-journal-backup, apps/web/src/lib/journalBackup/marker.ts and
+ * apps/web/src/components/JournalBackup.tsx). The marker and the acknowledgement are unauthenticated interface state.
+ */
+export const INVENTORY_BACKED_NAMES = Object.freeze({
+  'ghostpay.journal-backup.v1': { row: 'journal-backup-state', list: 'storageNames', store: 'localStorage', sensitivity: 'last checked journal backup: fingerprint and counts, unauthenticated interface state (any same-origin script can write it)' },
+  'ghostpay.journal-backup.ack.v1': { row: 'journal-backup-state', list: 'storageNames', store: 'sessionStorage', sensitivity: 'missing-backup acknowledgement with its time, unauthenticated interface state' },
+  'ghostpay-journal-backup-export': { row: 'journal-backup-state', list: 'formFieldNames', store: null, sensitivity: 'passphrase input name of the backup export form; never a storage key' },
+  'ghostpay-journal-backup-restore': { row: 'journal-backup-state', list: 'formFieldNames', store: null, sensitivity: 'passphrase input name of the backup restore form; never a storage key' },
+});
+
+/**
  * Literals that start with `ghostpay` but are not storage names: download file names, element ids, wire-format and AAD
  * domain strings. A literal that matches neither STORAGE_NAMES nor one of these is a new name that needs a decision.
  */

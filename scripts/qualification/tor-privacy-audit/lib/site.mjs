@@ -15,7 +15,9 @@ export const extOf = (path) => {
 
 /**
  * @typedef {{ label: string, files: Map<string, string>, binary: Map<string, number> }} Site
- * `files` maps a site-relative POSIX path to its text; `binary` maps non-text paths to their size.
+ * `files` maps a site-relative POSIX path to its text; `binary` maps non-text paths to their size. `inventory` is the
+ * repository inventory (lib/inventory.mjs) the run was given, when there is one; no detector needs it except to accept a
+ * reviewed name that the inventory documents.
  */
 
 /** Reads every regular file below `dir`. A symlink anywhere is refused: the artifact must be plain files. */
@@ -45,7 +47,7 @@ export function siteFromObject(files, label = 'synthetic') {
 }
 
 export function cloneSite(site) {
-  return { label: site.label, files: new Map(site.files), binary: new Map(site.binary) };
+  return { label: site.label, files: new Map(site.files), binary: new Map(site.binary), ...(site.inventory === undefined ? {} : { inventory: site.inventory }) };
 }
 
 /** The main application bundle (assets/index-*.js). */

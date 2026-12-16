@@ -6,9 +6,10 @@
 // These detectors read bytes. They do not execute the page and are not Tor Browser evidence. Strings below that name
 // eval, a CDN script tag or a tracker are detection patterns and planted test violations; this module never runs them.
 import { cssRefs, htmlRefs, parseHtml } from './html.mjs';
+import { inventoryBacks, inventoryFromJson } from './inventory.mjs';
 import {
-  API_POLICY, BUILD_INFO_KEYS, FORBIDDEN_FILES, HTML_NAV_HOSTS, JS_ORIGIN_LITERALS, NON_STORAGE_LITERALS, PUBLIC_HEX64, SECRET_QUERY_NAMES,
-  STORAGE_NAMES, TELEMETRY_VENDORS,
+  API_POLICY, BUILD_INFO_KEYS, FORBIDDEN_FILES, HTML_NAV_HOSTS, INVENTORY_BACKED_NAMES, JS_ORIGIN_LITERALS, NON_STORAGE_LITERALS, PUBLIC_HEX64,
+  SECRET_QUERY_NAMES, STORAGE_NAMES, TELEMETRY_VENDORS,
 } from './policy.mjs';
 import { cssFiles, extOf, htmlFiles, jsFiles, lexed, snippet } from './site.mjs';
 
@@ -500,6 +501,13 @@ const secretsInArtifact = {
 // ---- AUD-STORAGE-INVENTORY / AUD-PERSISTENT-ID ------------------------------------------------------------------
 const ID_NAME_RE = /(?:^|[._:-])(?:uuid|install(?:ation)?-?id|device-?id|client-?id|visitor|fingerprint|distinct-?id|anon(?:ymous)?-?id|tracking|analytics|telemetry|session-?id|user-?id)(?:$|[._:-])/i;
 const isKnownStorage = (name) => Object.keys(STORAGE_NAMES).some((k) => (k.endsWith('.') || k.endsWith(':') ? name.startsWith(k) : name === k));
+const W2_BACKUP_JS = 'localStorage.setItem("ghostpay.journal-backup.v1",m);sessionStorage.setItem("ghostpay.journal-backup.ack.v1",a);var f=[{name:"ghostpay-journal-backup-export"},{name:"ghostpay-journal-backup-restore"}];';
+const W2_BACKUP_ROW = Object.freeze({
+  id: 'journal-backup-state', transport: 'none', sensitiveData: [],
+  storageNames: ['ghostpay.journal-backup.v1', 'ghostpay.journal-backup.ack.v1'],
+  formFieldNames: ['ghostpay-journal-backup-export', 'ghostpay-journal-backup-restore'],
+});
+const w2BackupRow = (patch = {}) => ({ ...W2_BACKUP_ROW, ...patch });
 const storageInventory = {
   id: 'AUD-STORAGE-INVENTORY',
   title: 'Every storage, channel and lock name in the bundle is classified; no persistent-identifier name',
@@ -516,6 +524,13 @@ const storageInventory = {
       }
       for (const name of names) {
         if (isKnownStorage(name)) { const k = Object.keys(STORAGE_NAMES).find((x) => (x.endsWith('.') || x.endsWith(':') ? name.startsWith(x) : name === x)); out.push(finding(this.id, 'info', path, `${STORAGE_NAMES[k].store} ${name}: ${STORAGE_NAMES[k].sensitivity}`)); continue; }
+        const backed = Object.hasOwn(INVENTORY_BACKED_NAMES, name) ? INVENTORY_BACKED_NAMES[name] : undefined;
+        if (backed !== undefined) {
+          const verdict = inventoryBacks(site.inventory, backed, name);
+          if (verdict.ok) out.push(finding(this.id, 'info', path, `${backed.store ?? 'form field'} ${name}: ${backed.sensitivity} (reviewed with inventory row ${backed.row}, ${backed.list})`));
+          else out.push(finding(this.id, 'fail', path, `unclassified name: ${name} (reviewed only with inventory row ${backed.row} listing it in ${backed.list}: ${verdict.reason}; add the row to docs/privacy/network-egress-inventory.json on the branch that adds the name)`));
+          continue;
+        }
         if (NON_STORAGE_LITERALS.some((re) => re.test(name))) continue;
         out.push(finding(this.id, 'fail', path, `unclassified name: ${name} (classify it in lib/policy.mjs STORAGE_NAMES or NON_STORAGE_LITERALS, and update docs/privacy/network-egress-inventory.json)`));
       }
@@ -530,6 +545,12 @@ const storageInventory = {
     { name: 'new unclassified storage key', plant: (s) => appendJs(s, 'localStorage.setItem("ghostpay.recent-payees.v1",x);') },
     { name: 'install identifier key', plant: (s) => appendJs(s, 'localStorage.setItem("ghostpay.install-id",crypto.randomUUID());') },
     { name: 'new IndexedDB database', plant: (s) => appendJs(s, 'indexedDB.open("ghostpay-shadow-copy",1);') },
+    // Inventory-backed names (lib/policy.mjs INVENTORY_BACKED_NAMES): reviewed only when the inventory row documents them.
+    { name: 'W2 backup storage name with no inventory row', plant: (s) => appendJs(s, W2_BACKUP_JS) },
+    { name: 'W2 backup storage name when the inventory row does not list it', plant: (s) => { appendJs(s, W2_BACKUP_JS); s.inventory = inventoryFromJson({ surfaces: [w2BackupRow({ storageNames: ['ghostpay.journal-backup.v1'] })] }); } },
+    { name: 'W2 backup form-field name listed under storageNames only', plant: (s) => { appendJs(s, W2_BACKUP_JS); s.inventory = inventoryFromJson({ surfaces: [w2BackupRow({ formFieldNames: [], storageNames: [...W2_BACKUP_ROW.storageNames, ...W2_BACKUP_ROW.formFieldNames] })] }); } },
+    { name: 'W2 backup names whose inventory row is not zero-egress', plant: (s) => { appendJs(s, W2_BACKUP_JS); s.inventory = inventoryFromJson({ surfaces: [w2BackupRow({ transport: 'json-rpc-http' })] }); } },
+    { name: 'W2 backup names with the inventory row that lists them are reviewed (negative control)', negative: true, plant: (s) => { appendJs(s, W2_BACKUP_JS); s.inventory = inventoryFromJson({ surfaces: [w2BackupRow()] }); } },
   ],
 };
 

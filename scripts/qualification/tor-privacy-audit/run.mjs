@@ -2,11 +2,13 @@
 // Tor privacy audit of the built lean Pages artifact. NOT Tor Browser evidence: the runtime part drives Chromium, the
 // static part reads bytes. See docs/qualification/tor/PRIVACY_SECURITY_AUDIT.md for what each part does and does not prove.
 //
-//   node scripts/qualification/tor-privacy-audit/run.mjs --site <dir> [--static] [--runtime] [--controls] [--out <dir>]
+//   node scripts/qualification/tor-privacy-audit/run.mjs --site <dir> [--static] [--runtime] [--controls] [--inventory <file>] [--out <dir>]
 //   node scripts/qualification/tor-privacy-audit/run.mjs --build [...]        build a Pages site first (see below)
 //
 // With no part flag all three parts run. Exit status: 0 when no `fail` finding and every control detected; 1 otherwise;
 // 2 on a usage or environment error. `warn` findings are documented residual risks and do not change the status.
+// `--inventory <file>` names the docs/privacy/network-egress-inventory.json of the checkout the artifact was built from
+// (default: the one next to this runner). Only names reviewed in lib/policy.mjs INVENTORY_BACKED_NAMES depend on it.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -14,20 +16,23 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { makeCanaries, scrubCanaries } from './lib/canary.mjs';
 import { runControls, runStatic } from './lib/detectors.mjs';
+import { loadInventory } from './lib/inventory.mjs';
 import { analyzeCapture } from './lib/runtime-analysis.mjs';
 import { cloneSite, loadSite } from './lib/site.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '../../..');
+const DEFAULT_INVENTORY = join(ROOT, 'docs/privacy/network-egress-inventory.json');
 
 function parseArgs(argv) {
-  const o = { site: undefined, build: false, parts: new Set(), out: undefined, verbose: false };
+  const o = { site: undefined, build: false, parts: new Set(), out: undefined, verbose: false, inventory: undefined };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     if (a === '--site') o.site = argv[++i];
     else if (a === '--build') o.build = true;
     else if (a === '--static' || a === '--runtime' || a === '--controls') o.parts.add(a.slice(2));
     else if (a === '--out') o.out = argv[++i];
+    else if (a === '--inventory') { o.inventory = argv[++i]; if (o.inventory === undefined) throw new Error('--inventory needs a file'); }
     else if (a === '--verbose') o.verbose = true;
     else if (a === '--help' || a === '-h') o.help = true;
     else throw new Error(`unknown argument: ${a}`);
@@ -36,7 +41,7 @@ function parseArgs(argv) {
   return o;
 }
 
-const USAGE = 'usage: run.mjs (--site <built-site-dir> | --build) [--static] [--runtime] [--controls] [--out <dir>] [--verbose]';
+const USAGE = 'usage: run.mjs (--site <built-site-dir> | --build) [--static] [--runtime] [--controls] [--inventory <file>] [--out <dir>] [--verbose]';
 
 /** Builds a Pages artifact. A modified tree makes the release build refuse, so fall back to a labelled development build. */
 function build() {
@@ -88,6 +93,11 @@ async function main() {
 
   const site = loadSite(siteDir);
   report.files = site.files.size + site.binary.size;
+  // An explicit inventory that cannot be read is a usage error (exit 2, via main's catch). A missing default is not: the
+  // names that need an inventory row then stay unclassified, which fails closed.
+  const inventory = o.inventory !== undefined || existsSync(DEFAULT_INVENTORY) ? loadInventory(resolve(o.inventory ?? DEFAULT_INVENTORY)) : undefined;
+  if (inventory !== undefined) site.inventory = inventory;
+  report.inventory = inventory === undefined ? null : { path: inventory.source, rows: inventory.rows.size };
   if (o.parts.has('static')) {
     const findings = runStatic(site);
     report.static = { counts: show('static detectors', findings), findings };
