@@ -1,15 +1,65 @@
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useId, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { getSessionBackup, subscribeSessionBackup } from '../lib/session';
 import { SOURCE_TRANSLATOR, useI18nOptional } from '../i18n/context';
 import { useApp } from '../state';
 import { Notice } from './Common';
 import { displayMessage } from '../lib/errors';
+import { checkStorageHealth, requestPersistentStorage, type PersistRequestOutcome, type StorageHealth } from '../lib/storageHealth';
 import { TagArchive, displayArchiveNote, type ArchiveExportResult } from './TagArchive';
 
 type ItemStatus = 'notStarted' | 'done' | 'downloaded' | 'downloadedGaps' | 'downloadedUnverified' | 'deleted' | 'failed';
 
 /** What the last tag archive export of one set of loaded keys did, with its details; kept here so leaving the view does not reset the checklist. */
 let lastTagOutcome: { readonly session: unknown; readonly result: ArchiveExportResult; readonly at: number; /** Tags were deleted in this panel after the archive. */ readonly deleted: boolean } | undefined;
+
+/**
+ * What this browser reports about the durability and room of its storage for this site, and one explicit request to
+ * keep it. This is deliberately not a checklist item: nothing here is a copy outside the browser, it never turns an item
+ * Done and it says so. The browser is only read on load (persisted() and estimate()); persist() runs only when the
+ * button is pressed, and the browser may agree, ask the person or refuse.
+ */
+function BrowserStorage(): ReactNode {
+  const i18n = useI18nOptional();
+  const t = i18n?.t ?? SOURCE_TRANSLATOR.t;
+  const hintId = useId();
+  const [health, setHealth] = useState<StorageHealth | undefined>();
+  const [asking, setAsking] = useState(false);
+  const [outcome, setOutcome] = useState<PersistRequestOutcome | undefined>();
+  useEffect(() => { void checkStorageHealth().then(setHealth); }, []);
+
+  const ask = (): void => {
+    if (asking) return;
+    setAsking(true);
+    // A new question ends the last answer: the panel must not say it is waiting and still show an older refusal.
+    setOutcome(undefined);
+    void requestPersistentStorage().then((result) => { setOutcome(result.outcome); setHealth(result.health); setAsking(false); });
+  };
+  const label = { persistent: t('backup.storage.label.persistent'), notPersistent: t('backup.storage.label.notPersistent'), unsupported: t('backup.storage.label.unsupported') };
+  const note = { persistent: t('backup.storage.persistent'), notPersistent: t('backup.storage.notPersistent'), unsupported: t('backup.storage.unsupported') };
+  const answer = outcome === undefined ? undefined
+    : { granted: t('backup.storage.requestGranted'), notGranted: t('backup.storage.requestDeclined'), unavailable: t('backup.storage.requestUnavailable') }[outcome];
+
+  return (
+    <section className="stack" aria-labelledby="backup-storage-h" data-testid="backup-storage">
+      <h4 id="backup-storage-h">{t('backup.storage.heading')}</h4>
+      <p>{t('backup.storage.notBackup')}</p>
+      {health === undefined ? <p>{t('backup.storage.checking')}</p> : (
+        <>
+          <p><strong role="status" data-status={health.persistence}>{label[health.persistence]}</strong>: {note[health.persistence]}</p>
+          {health.lowHeadroom && <p><strong role="status" data-status="lowHeadroom">{t('backup.storage.label.lowHeadroom')}</strong>: {t('backup.storage.lowHeadroom', { percent: health.usedPercent ?? 100 })}</p>}
+          {health.persistence !== 'persistent' && health.canRequestPersistence && (
+            <>
+              <button type="button" className="btn" disabled={asking} aria-describedby={hintId} onClick={ask}>{t('backup.storage.request')}</button>
+              <p className="hint" id={hintId}>{t('backup.storage.requestHint')}</p>
+            </>
+          )}
+        </>
+      )}
+      {asking && <p role="status">{t('backup.storage.asking')}</p>}
+      {answer !== undefined && <p role="status" data-testid="backup-storage-answer">{answer}</p>}
+    </section>
+  );
+}
 
 /**
  * Full profile only: one guided checklist for the two things that need a copy outside this tab, the seller keys and the
@@ -89,6 +139,7 @@ export function BackupPanel(): ReactNode {
           />
         </li>
       </ol>
+      <BrowserStorage />
     </section>
   );
 }
