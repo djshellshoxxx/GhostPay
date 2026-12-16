@@ -76,7 +76,7 @@ function decrypt({ keyHex, scope, aad, envelope }) {
 }
 
 /** Salt and IV are fixed per vector id (never reused across vectors); production writes use fresh randomness. */
-function seal(id, document, { scope = SCOPE, keyHex = VIEWING_KEY, aad, plaintext, order } = {}) {
+function seal(id, document, { scope = SCOPE, keyHex = VIEWING_KEY, aad, plaintext, order, pretty = false } = {}) {
   const salt = sha256hex(`${id}|salt`);
   const iv = sha256hex(`${id}|iv`).slice(0, 24);
   const header = headerFor(scope, salt, iv, order);
@@ -90,7 +90,8 @@ function seal(id, document, { scope = SCOPE, keyHex = VIEWING_KEY, aad, plaintex
     ciphertext,
     scope,
     keyHex,
-    envelope: JSON.stringify({ ...header, ciphertext }),
+    // `pretty` only changes the whitespace of the file; the associated data is still the compact header JSON.
+    envelope: pretty ? JSON.stringify({ ...header, ciphertext }, null, 2) : JSON.stringify({ ...header, ciphertext }),
   };
 }
 
@@ -334,8 +335,17 @@ const valid = [
     invalid: [],
     preview: { readOnly: false, recordCount: 3, invalidatedCount: 0, invoiceCount: 0, receiptCount: 0, receiptSkippedCount: 0 },
   },
+  {
+    id: 'envelope-v1-document-v3-pretty-printed-envelope',
+    sealId: 'negative-base',
+    pretty: true,
+    note: 'the control envelope re-indented with two spaces: the associated data is rebuilt from the parsed header (compact JSON, key order from the file), never taken from the file bytes',
+    doc: base(),
+    invalid: [],
+    preview: BASE_PREVIEW,
+  },
 ].map((v) => {
-  const s = seal(v.sealId ?? v.id, v.doc, { order: v.order });
+  const s = seal(v.sealId ?? v.id, v.doc, { order: v.order, pretty: v.pretty });
   return {
     id: v.id,
     note: v.note,
@@ -405,6 +415,20 @@ add('header-envelope-version-2', 'envelope version 2 is not supported', ERR.form
 add('header-wrong-format-string', 'format names another GhostPay file type', ERR.format, JSON.stringify({ ...BASE.header, format: 'ghostpay-stealth-keypair-v1', ciphertext: BASE.ciphertext }), null);
 add('header-iv-22-hex-characters', 'iv two hex characters short of 96 bits', ERR.fields, JSON.stringify({ ...BASE.header, iv: BASE.header.iv.slice(0, 22), ciphertext: BASE.ciphertext }), null);
 add('ciphertext-odd-length', 'one hex digit appended to the ciphertext: long enough, but not whole bytes', ERR.fields, JSON.stringify({ ...BASE.header, ciphertext: `${BASE.ciphertext}0` }), null);
+const upper = (text) => {
+  if (text.toUpperCase() === text) throw new Error('uppercase vector would equal the canonical lowercase text');
+  return text.toUpperCase();
+};
+add('header-iv-uppercase-hex', 'iv written in uppercase hex', ERR.fields, JSON.stringify({ ...BASE.header, iv: upper(BASE.header.iv), ciphertext: BASE.ciphertext }), null);
+add('header-iv-32-hex-characters', 'iv of 32 hex characters (128 bits), eight over the 96-bit nonce', ERR.fields, JSON.stringify({ ...BASE.header, iv: `${BASE.header.iv}00000000`, ciphertext: BASE.ciphertext }), null);
+add('header-salt-62-hex-characters', 'salt two hex characters short of 256 bits', ERR.fields, JSON.stringify({ ...BASE.header, salt: BASE.header.salt.slice(0, 62), ciphertext: BASE.ciphertext }), null);
+add('ciphertext-uppercase-hex', 'ciphertext written in uppercase hex', ERR.fields, JSON.stringify({ ...BASE.header, ciphertext: upper(BASE.ciphertext) }), null);
+add('header-missing-iv', 'the envelope has no iv key', ERR.format, JSON.stringify(Object.fromEntries(Object.entries(baseParts).filter(([key]) => key !== 'iv'))), null);
+// The same key twice with the same value: JSON.parse (last one wins) reads exactly the control envelope, so a lenient parser would accept it.
+const duplicateKeyText = JSON.stringify({ ...BASE.header, ciphertext: BASE.ciphertext }).replace(',"ciphertext":', `,"iv":${JSON.stringify(BASE.header.iv)},"ciphertext":`);
+if (JSON.stringify(JSON.parse(duplicateKeyText)) !== BASE.envelope || duplicateKeyText === BASE.envelope) throw new Error('the duplicate-key vector must parse to the control envelope');
+add('header-duplicate-key', 'the iv key written twice with the same value; a lenient JSON parser reads exactly the control envelope', ERR.format, duplicateKeyText, null);
+add('header-chain-id-as-string', 'chainId written as the string "84532" instead of the number', ERR.scope, JSON.stringify({ ...BASE.header, chainId: String(SCOPE.chainId), ciphertext: BASE.ciphertext }), null);
 
 // Wrong scope or key: each ciphertext is authentic under the parameters stated in `authentic`.
 addSealed('wrong-viewing-key', 'sealed under another viewing key for the right scope', ERR.auth, seal('wrong-viewing-key', base(), { keyHex: OTHER_VIEWING_KEY }));

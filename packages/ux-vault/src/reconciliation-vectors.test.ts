@@ -65,6 +65,8 @@ const NO_TIME_SATURATED_IDS = [
   'envelope-v1-document-v3-saturated-cutoff-null-time',
 ] as const;
 const NO_TIME_UNSATURATED_ID = 'envelope-v1-document-v1-unsaturated-cutoff-no-time';
+const PRETTY_ID = 'envelope-v1-document-v3-pretty-printed-envelope';
+const DUPLICATE_KEY_PREFIX = 'header-duplicate-key';
 const NOW = 1_700_000_000_000;
 const api = createReconciliationApi();
 
@@ -109,6 +111,9 @@ function nodeDecrypt(envelopeText: string, authentic: Authentic): string {
 const canonical = (aad: string): Authentic => ({ viewingKeyHex: vectors.viewingKeyHex, scope: vectors.scope, aad });
 // The vault persists the envelope text under this store key (sellerKeyId:chainId); the key format is frozen with the vectors.
 const storeKey = `${vectors.scope.sellerKeyId}:${String(vectors.scope.chainId)}`;
+
+const controlEnvelopeOf = (all: Vectors): Record<string, unknown> =>
+  JSON.parse(all.valid.find((v) => v.id === CONTROL_ID)?.envelope ?? '{}') as Record<string, unknown>;
 
 /** Imports a vector into an empty vault through the public surface and decrypts what the vault stored, with the reference reader. */
 async function importAndDecryptStored(vector: ValidVector): Promise<{
@@ -191,9 +196,17 @@ describe('reconciliation vault frozen vectors', () => {
       expect(Object.keys(parsed)).not.toEqual(HEADER_ORDER);
     });
 
-    const damaged = vectors.invalid.filter((v) => v.authentic === null);
+    // The duplicate-key refusal is damaged in the text only: the parsed object is the control envelope.
+    const textual = vectors.invalid.filter((v) => v.id.startsWith(DUPLICATE_KEY_PREFIX));
+    const damaged = vectors.invalid.filter((v) => v.authentic === null && !v.id.startsWith(DUPLICATE_KEY_PREFIX));
     it('lists the damaged-envelope refusals', () => {
-      expect(damaged.length).toBeGreaterThanOrEqual(12);
+      expect(damaged.length).toBeGreaterThanOrEqual(18);
+      expect(textual).toHaveLength(1);
+    });
+    it.each(textual)('refusal $id reads as exactly the control envelope under a lenient parser but repeats a key in the text', (vector) => {
+      expect(JSON.parse(vector.envelope)).toEqual(controlEnvelope);
+      expect(vector.envelope).not.toBe(control?.envelope);
+      expect(vector.envelope.match(/"iv":/g)).toHaveLength(2);
     });
     it.each(damaged)('refusal $id differs from the control envelope in exactly one field', (vector) => {
       const parsed = JSON.parse(vector.envelope) as Record<string, unknown>;
@@ -296,6 +309,15 @@ describe('reconciliation vault frozen vectors', () => {
     });
   });
 
+  describe('envelope whitespace', () => {
+    it('a pretty-printed envelope is the control envelope with only its whitespace changed', () => {
+      const vector = vectors.valid.find((v) => v.id === PRETTY_ID);
+      expect(vector?.envelope).toContain('\n  "format"');
+      expect(JSON.parse(vector?.envelope ?? '{}')).toEqual(controlEnvelopeOf(vectors));
+      expect(vector?.aad).toBe(JSON.stringify(Object.fromEntries(Object.entries(controlEnvelopeOf(vectors)).filter(([key]) => key !== 'ciphertext'))));
+    });
+  });
+
   describe.each(vectors.valid)('valid $id', (vector) => {
     it('is an authentic envelope: the reference decryption returns the exact legacy document bytes, header in format order', () => {
       expect(Object.keys(JSON.parse(vector.envelope) as object)).toEqual(vector.id === CHAIN_FIRST_ID ? CHAIN_FIRST_ORDER : HEADER_ORDER);
@@ -331,6 +353,7 @@ describe('reconciliation vault frozen vectors', () => {
       const stored = store.data.get(storeKey);
       expect(stored).toBeDefined();
       expect(await vault.exportEncrypted()).toBe(stored);
+      expect([...store.data.keys()]).toEqual([storeKey]);
       const header = JSON.parse(stored!) as Record<string, unknown>;
       const { ciphertext: _sealed, ...unsealed } = header;
       void _sealed;
