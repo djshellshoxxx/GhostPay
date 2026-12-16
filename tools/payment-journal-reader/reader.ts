@@ -1,12 +1,15 @@
 import { parseStrictJson } from '@ghostpay/invoice-schema';
 import { openJournalBackup } from '../../apps/web/src/lib/attemptJournalPortable';
 import { readAttempts, type WalletAttempt } from '../../apps/web/src/lib/duplicateAttemptJournal';
+import { normalizeJournalText } from './normalize';
 
 // v1 bounds two 100,000-byte lists by wrapping them in "[", "," and "]".
 // Hex armor covers the plaintext, salt, IV and authentication tag.
 const MAX_PLAINTEXT_BYTES = 2 * 100_000 + 3;
+// A re-saved copy may carry a byte-order mark and line endings; openJournalBackup still bounds the trimmed text exactly.
+const FILE_SLACK_BYTES = 1024;
 const MAX_FILE_BYTES = 'GhostPay.wallet-attempts.v1.scrypt-131072-8-1.aes-256-gcm.'.length
-  + 2 * (16 + 12 + MAX_PLAINTEXT_BYTES + 16);
+  + 2 * (16 + 12 + MAX_PLAINTEXT_BYTES + 16) + FILE_SLACK_BYTES;
 
 function readPartition(value: unknown): readonly WalletAttempt[] {
   if (!Array.isArray(value)) throw new Error('Invalid journal');
@@ -104,7 +107,7 @@ async function openSelectedJournal(): Promise<void> {
   try {
     const contents = await file.text();
     if (current !== revision) return;
-    const plain = await openJournalBackup(contents, secret, MAX_PLAINTEXT_BYTES);
+    const plain = await openJournalBackup(normalizeJournalText(contents), secret, MAX_PLAINTEXT_BYTES);
     if (current !== revision) return;
     const [active, dismissed] = readEvidence(plain);
     // A stale mirror may reintroduce a dismissed ID before export finishes normalizing storage.

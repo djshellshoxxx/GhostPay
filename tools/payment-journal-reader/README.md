@@ -2,6 +2,8 @@
 
 Build a single HTML file from the same source as the GhostPay v1 encrypted payment-attempt journal. Open the HTML from disk, select an encrypted export and enter the journal passphrase. The reader displays evidence from the file, including dismissed payments, the original transaction hash and linked replacements when recorded. It cannot determine chain finality. An absent record or hash cannot establish that a payment failed. A backup covers only activity captured at export time.
 
+A copy that an editor or mail client re-saved still opens: one leading byte-order mark, ASCII whitespace at either end and upper-case hex are undone before decryption (`normalize.ts`). Any other change, such as whitespace inside the text, a missing character or a different prefix, is refused with the same message as a wrong passphrase, and the authenticated decryption still decides whether the content is intact.
+
 The reader does not need an extension, wallet connection, previous browser profile or server. Opening a backup here does not restore duplicate-payment protection to the payment app. The current candidate has no app controls for download or restore. A fresh profile cannot rely on this reader to prevent duplicate payments.
 
 ## Build and verify
