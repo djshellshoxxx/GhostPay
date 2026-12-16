@@ -40,13 +40,15 @@
         "apps/web/src/main.tsx",
         "apps/web/src/styles/app.css",
         "apps/web/vite.config.ts",
-        "apps/web/public/_headers"
+        "apps/web/public/_headers",
+        "scripts/pages/build-pages.sh"
       ],
       "symbols": [
         "HTML resource loader",
-        "localBuildProfilePlugins"
+        "localBuildProfilePlugins",
+        "lazy chunks"
       ],
-      "trigger": "Loading or navigating the application loads HTML, modules, CSS, favicon and local resources.",
+      "trigger": "Loading or navigating the application loads HTML, modules, CSS, favicon and local resources. The lean Pages artifact is 19 same-origin files: index.html, help.html, privacy.html, the entry script (about 1.5 MB), the stylesheet, and lazily loaded chunks (locale chunks ar, es and ja, jsqr, pngFrame and scanner.worker) fetched on first use.",
       "destination": "Current hosting origin and subpath.",
       "transport": "browser-resource-loader",
       "sensitiveData": [
@@ -81,7 +83,7 @@
         "entryScriptUrl",
         "Home"
       ],
-      "trigger": "Home mounts and recomputes the entry-script hash.",
+      "trigger": "Home mounts and recomputes the entry-script hash. On this baseline that is every Home mount: the whole entry script (about 1.5 MB) is fetched no-store from the same origin each time and hashed in the browser, so each visit to Home repeats a large same-origin request.",
       "destination": "The current entry script, validated against the page origin.",
       "transport": "fetch",
       "sensitiveData": [
@@ -1254,7 +1256,7 @@
         "clearSession",
         "notifyAppLock"
       ],
-      "trigger": "The seller generates, imports, unlocks or backs up the seller keystore, or the idle lock fires. Payment-specific recovery export is recorded under evm-payment-recovery-export.",
+      "trigger": "The seller generates, imports, unlocks or backs up the seller keystore, or the idle lock fires. Payment-specific recovery export is recorded under evm-payment-recovery-export. The encrypted seller vault lives in IndexedDB (ghostpay-encrypted-seller-vault); the idle lock is signalled to other tabs of the same origin (see cross-tab-signals).",
       "destination": "None; local memory/files/encrypted persistence.",
       "transport": "none",
       "sensitiveData": [],
@@ -1289,7 +1291,7 @@
         "rememberMerchantKey"
       ],
       "trigger": "Preferences load on app/view startup or are explicitly changed.",
-      "destination": "Browser localStorage only.",
+      "destination": "Browser localStorage only (ghostpay.settings.v1, stored as plaintext JSON: an RPC or relayer URL the user pastes, including any provider key in it, is stored as typed).",
       "transport": "none",
       "sensitiveData": [],
       "automatic": true,
@@ -1316,12 +1318,13 @@
         "apps/web/help.html",
         "apps/web/privacy.html",
         "apps/web/src/views/About.tsx",
-        "apps/web/src/views/Sweep.tsx"
+        "apps/web/src/views/Sweep.tsx",
+        "scripts/pages/build-pages.sh"
       ],
       "symbols": [
         "HTML anchor navigation"
       ],
-      "trigger": "User activates an external link.",
+      "trigger": "User activates an external link. Links include the Pages banner link to github.com/djshellshoxxx/GhostPay/blob/main/docs/pages/README.md (written into index.html by scripts/pages/build-pages.sh), the help and privacy pages' source, standards and Circuit Drift Labs (circuitdriftlabs) footer links, and an optional explorer link.",
       "destination": "The explicitly linked source/standards/explorer/wallet destination.",
       "transport": "browser-navigation",
       "sensitiveData": [
@@ -1331,7 +1334,7 @@
       ],
       "automatic": false,
       "authorization": "Explicit navigation, distinct from implicit RPC fallback.",
-      "privatePath": "Document no-referrer mitigates the referrer; browser and destination handling are external. Do not silently open links as a fallback.",
+      "privatePath": "Document no-referrer mitigates the referrer; browser and destination handling are external. Do not silently open links as a fallback. help.html and privacy.html links lack rel=noreferrer and rely on the document-level no-referrer policy; opening an external page from Tor Browser is the user's own navigation.",
       "failureBehavior": "Ordinary navigation failure; no app-controlled alternate endpoint.",
       "profile": [
         "full",
@@ -1356,7 +1359,7 @@
         "MAX_ICON"
       ],
       "trigger": "Wallet discovery returns icon metadata; picker displays it.",
-      "destination": "None for accepted data:image base64 URI.",
+      "destination": "None for accepted data:image base64 URI. ICON_RE also admits data:image/svg+xml;base64 values: the SVG is rendered as an image (no script runs and no sub-resource loads in an img context), but its size is bounded only by MAX_ICON.",
       "transport": "data-uri-image",
       "sensitiveData": [],
       "automatic": true,
@@ -1403,6 +1406,219 @@
       ],
       "ownership": "Worker/source owners; no implementation in this work.",
       "status": "zero-direct-egress"
+    },
+    {
+      "id": "local-browser-storage",
+      "flows": [
+        "key-vault",
+        "payer-attempt-journal",
+        "sweep-attempt-journal",
+        "invoice-drafts",
+        "tags-and-reconciliation",
+        "settings",
+        "scan-checkpoints",
+        "locale-and-privacy-mode"
+      ],
+      "sourcePaths": [
+        "apps/web/src/lib/keyVault.ts",
+        "apps/web/src/lib/attemptJournalStorage.ts",
+        "apps/web/src/lib/duplicateAttemptJournal.ts",
+        "apps/web/src/lib/sweepAttemptJournal.ts",
+        "apps/web/src/lib/sweepJournalSalvage.ts",
+        "apps/web/src/features/policy/withdrawalJournal.ts",
+        "apps/web/src/lib/idbStore.ts",
+        "apps/web/src/components/TagArchive.tsx",
+        "apps/web/src/lib/reconciliationVault.ts",
+        "apps/web/src/lib/reconciliationLedger.ts",
+        "apps/web/src/lib/invoiceDraftSlots.ts",
+        "apps/web/src/lib/useInvoiceDraft.ts",
+        "apps/web/src/lib/destinationReuse.ts",
+        "apps/web/src/lib/scanCursorSlot.ts",
+        "apps/web/src/lib/privacyMode.tsx",
+        "apps/web/src/i18n/storage.ts",
+        "apps/web/src/lib/settings.ts",
+        "apps/web/src/state.tsx"
+      ],
+      "symbols": [
+        "indexedDB.open",
+        "localStorage",
+        "sessionStorage",
+        "readSweepAttempts",
+        "migrateLegacySweepJournal"
+      ],
+      "storageNames": [
+        "ghostpay-encrypted-seller-vault",
+        "ghostpay-wallet-attempt-journal",
+        "ghostpay-tags",
+        "ghostpay-reconciliation-encrypted",
+        "ghostpay.wallet-attempts.v1",
+        "ghostpay.sweep-attempts.v1",
+        "ghostpay.invoice-draft.v3.",
+        "ghostpay.destination-review.v1",
+        "ghostpay.reconciliation.records.v1",
+        "ghostpay.scan.checkpoint.v4.",
+        "ghostpay.privacy-mode.v1",
+        "ghostpay.locale",
+        "ghostpay.settings.v1"
+      ],
+      "trigger": "Seller keys, payer attempts, sweeps, invoice drafts, tags, reconciliation, scan checkpoints, settings and display preferences are written by the user action or app state change that owns them, and read at startup or on mount.",
+      "destination": "Browser IndexedDB, localStorage and sessionStorage of the page origin only; nothing is sent over a network. A *.github.io origin is shared with every other Pages site of the same account (GP-PAGES-01), and storage is cleared or unavailable in some Tor Browser configurations (private windows, restart, Safest mode).",
+      "transport": "none",
+      "sensitiveData": [],
+      "automatic": true,
+      "authorization": "Writes follow the owning user action; the idle lock and cross-tab refresh are automatic and local.",
+      "privatePath": "No network path. Which stores are plaintext and which are encrypted is recorded in docs/qualification/tor/PRIVACY_OBSERVER_MATRIX.md; this row only inventories that the stores exist and send nothing.",
+      "failureBehavior": "Storage that throws or is missing is handled per owner (a refusal, an in-memory fallback, or a visible message). A cleared store loses local-only records: the payer journal is not a recoverable backup unless the user exported it.",
+      "profile": [
+        "full",
+        "lean"
+      ],
+      "ownership": "Per-owner modules listed in sourcePaths; read-only inventory.",
+      "status": "zero-egress-local-persistence",
+      "testPaths": [
+        "scripts/tests/network-egress-inventory.test.mjs"
+      ]
+    },
+    {
+      "id": "cross-tab-signals",
+      "flows": [
+        "app-lock",
+        "reconciliation-invalidation",
+        "payer-journal-locks",
+        "merchant-identity-pinning"
+      ],
+      "sourcePaths": [
+        "apps/web/src/lib/appLock.ts",
+        "apps/web/src/lib/reconciliationVault.ts",
+        "apps/web/src/lib/duplicateAttemptJournal.ts",
+        "apps/web/src/lib/merchantIdentity.ts",
+        "apps/web/src/state.tsx"
+      ],
+      "symbols": [
+        "APP_LOCK_CHANNEL",
+        "APP_LOCK_SIGNAL_KEY",
+        "INVALIDATION_CHANNEL",
+        "navigator.locks.request",
+        "window storage event"
+      ],
+      "storageNames": [
+        "ghostpay.app-lock.v1",
+        "ghostpay.app-lock.signal.v1",
+        "ghostpay:reconciliation-invalidation",
+        "navigator.locks"
+      ],
+      "trigger": "The idle lock fires, the reconciliation ledger changes, a payer attempt is recorded, or a merchant signer is pinned; the same-origin tabs are told through BroadcastChannel, a localStorage signal key with the storage event, and Web Locks.",
+      "destination": "Other tabs of the same origin (BroadcastChannel names ghostpay.app-lock.v1 and ghostpay:reconciliation-invalidation, localStorage key ghostpay.app-lock.signal.v1, Web Locks). Every page of a shared *.github.io origin can read these channels.",
+      "transport": "none",
+      "sensitiveData": [],
+      "automatic": true,
+      "authorization": "Automatic and local; carries only a lock signal or an invalidation notice, no key, invoice or payment data.",
+      "privatePath": "No network path. The static audit asserts there is no window message listener, postMessage to another origin, window.open or iframe in the shipped artifact (scripts/qualification/tor-privacy-audit).",
+      "failureBehavior": "Without BroadcastChannel the localStorage signal still works; without Web Locks the payer journal refuses rather than guessing (duplicateAttemptJournal.ts).",
+      "profile": [
+        "full",
+        "lean"
+      ],
+      "ownership": "Read-only inventory of existing modules.",
+      "status": "zero-egress-same-origin-only",
+      "testPaths": [
+        "scripts/tests/network-egress-inventory.test.mjs"
+      ]
+    },
+    {
+      "id": "browser-capability-checks",
+      "flows": [
+        "startup",
+        "home-checks"
+      ],
+      "sourcePaths": [
+        "apps/web/src/lib/browserChecks.ts",
+        "apps/web/src/components/BrowserChecks.tsx"
+      ],
+      "symbols": [
+        "PROBE_PREFIX",
+        "PROBE_VALUE",
+        "runBrowserChecks"
+      ],
+      "storageNames": [
+        "__ghostpay_capability_",
+        "ghostpay-capability-probe"
+      ],
+      "trigger": "The browser-checks panel mounts, regains focus, is shown again from the back/forward cache, becomes visible, or the 60-second timer fires while visible.",
+      "destination": "None. It writes and removes a randomly named localStorage probe key, opens and deletes a randomly named IndexedDB database, requests and releases a Web Lock, and hashes three bytes with SHA-256, all in the page.",
+      "transport": "none",
+      "sensitiveData": [],
+      "automatic": true,
+      "authorization": "Automatic; reads and writes only probe values that are removed in the same run.",
+      "privatePath": "Result is shown on the page only; the panel itself states that no network request is made. Some failure copy tells the user to allow site storage or to use a supported browser, which is a Tor Browser concern recorded in docs/qualification/tor/PRIVACY_SECURITY_AUDIT.md.",
+      "failureBehavior": "Each check reports pass, fail or unavailable independently; a hung check times out after 5 seconds.",
+      "profile": [
+        "full",
+        "lean"
+      ],
+      "ownership": "Read-only inventory of an existing module.",
+      "status": "zero-egress-local-only",
+      "testPaths": [
+        "scripts/tests/network-egress-inventory.test.mjs"
+      ]
+    },
+    {
+      "id": "scan-transport-label",
+      "flows": [
+        "scan-privacy-settings",
+        "disclosure-copy"
+      ],
+      "sourcePaths": [
+        "apps/web/src/lib/scanPrivacy.ts",
+        "apps/web/src/views/Settings.tsx"
+      ],
+      "symbols": [
+        "ScanTransportKind",
+        "tor-browser",
+        "local-proxy"
+      ],
+      "trigger": "The user picks \"I opened this page in Tor Browser\", \"my proxy forwards over Tor\" or direct in Settings.",
+      "destination": "None. The value is saved locally with the other scan-privacy settings and only changes which disclosure rows the page shows.",
+      "transport": "none",
+      "sensitiveData": [],
+      "automatic": false,
+      "authorization": "Explicit user selection.",
+      "privatePath": "The label is a user statement. The page does not detect Tor, does not change any request when it is set, and says the IP address is hidden only if the user really is in Tor Browser.",
+      "failureBehavior": "Invalid stored values fall back to direct.",
+      "profile": [
+        "full",
+        "lean"
+      ],
+      "ownership": "Read-only inventory of an existing setting.",
+      "status": "zero-egress-disclosure-only"
+    },
+    {
+      "id": "onion-mirror-qr",
+      "flows": [
+        "invoice-qr"
+      ],
+      "sourcePaths": [
+        "apps/web/src/views/CreateInvoice.tsx"
+      ],
+      "symbols": [
+        "onionMirror",
+        "fragmentQr",
+        "create.qr.onionImport"
+      ],
+      "trigger": "A created invoice link starts with http:// and its host ends in .onion (an onion mirror run by someone else; GhostPay does not provide one).",
+      "destination": "None. A checkbox (create.qr.onionImport) lets the user show a QR that carries only the signed fragment, for import inside GhostPay on the onion mirror, instead of the full link.",
+      "transport": "none",
+      "sensitiveData": [],
+      "automatic": true,
+      "authorization": "The checkbox appears automatically for an onion link; the user chooses which QR to display.",
+      "privatePath": "Plain HTTP to an onion service is not TLS; the onion transport authenticates and encrypts the hop to that service. The choice does not change any request.",
+      "failureBehavior": "Without the onion host the page shows the ordinary link QR.",
+      "profile": [
+        "full",
+        "lean"
+      ],
+      "ownership": "Read-only inventory of existing behaviour.",
+      "status": "zero-egress-local-only"
     },
     {
       "id": "absent-network-apis-and-updates",

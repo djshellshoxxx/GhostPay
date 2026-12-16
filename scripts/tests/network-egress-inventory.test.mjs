@@ -100,3 +100,57 @@ test('inventory detector recognizes calls and aliases without flagging type decl
     assert.equal(referencesNetwork(text), false, text);
   }
 });
+
+// Local persistence and cross-tab surfaces. They send nothing, but Tor Browser changes what they mean (Safest mode, no
+// persistent storage in private windows, same-origin sharing on a *.github.io host), so they are inventoried too.
+const LOCAL_STATE_NAMES = new Set(['indexedDB', 'sessionStorage', 'BroadcastChannel', 'locks']);
+function referencesLocalState(text) {
+  const source = ts.createSourceFile('inventory-probe.tsx', text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  let found = false;
+  const visit = (node) => {
+    if (found || ts.isTypeNode(node)) return;
+    if (ts.isIdentifier(node) && LOCAL_STATE_NAMES.has(node.text)) {
+      const p = node.parent;
+      const declaration = (ts.isParameter(p) || ts.isVariableDeclaration(p) || ts.isPropertySignature(p) ||
+        ts.isMethodSignature(p) || ts.isPropertyDeclaration(p) || ts.isFunctionDeclaration(p)) && p.name === node;
+      const propertyKey = ts.isPropertyAssignment(p) && p.name === node;
+      if (!declaration && !propertyKey) found = true;
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return found;
+}
+
+test('every production file that touches IndexedDB, sessionStorage, BroadcastChannel or Web Locks is in the inventory', () => {
+  const files = productionFiles(resolve(root, 'apps/web/src'));
+  const missing = files.filter((path) => referencesLocalState(readFileSync(path, 'utf8')))
+    .map((path) => relative(root, path).replaceAll('\\', '/')).filter((path) => !sources.has(path));
+  assert.deepEqual(missing, [], 'add the file to a local-state surface (or a new one) in docs/privacy/network-egress-inventory.json');
+});
+
+test('local-state rows are zero-egress, cite existing source, and every storage name they list exists in that source', () => {
+  const ids = ['local-browser-storage', 'cross-tab-signals', 'browser-capability-checks'];
+  for (const id of ids) {
+    const row = inventory.surfaces.find((surface) => surface.id === id);
+    assert.ok(row, `missing surface ${id}`);
+    assert.equal(row.transport, 'none', `${id}: transport`);
+    assert.deepEqual(row.sensitiveData, [], `${id}: nothing is sent`);
+    assert.ok(Array.isArray(row.storageNames) && row.storageNames.length > 0, `${id}: storageNames`);
+    const text = row.sourcePaths.map((path) => readFileSync(resolve(root, path), 'utf8')).join('\n');
+    for (const name of row.storageNames) assert.ok(text.includes(name), `${id}: ${name} not found in its sourcePaths`);
+  }
+  const mentioned = JSON.stringify(inventory.surfaces.filter((surface) => ids.includes(surface.id)));
+  for (const word of ['IndexedDB', 'sessionStorage', 'BroadcastChannel', 'Web Locks']) assert.ok(mentioned.includes(word), `the local-state rows never mention ${word}`);
+});
+
+test('external navigation, static assets and the release-hash row name the current Pages artifact behaviour', () => {
+  const byId = (id) => JSON.stringify(inventory.surfaces.find((surface) => surface.id === id));
+  assert.match(byId('external-navigation'), /docs\/pages\/README\.md/, 'Pages banner link');
+  assert.match(byId('external-navigation'), /circuitdriftlabs/, 'cdl footer link');
+  for (const chunk of ['locale chunks', 'jsqr', 'pngFrame', 'scanner.worker']) assert.match(byId('static-assets'), new RegExp(chunk), `lazy chunk ${chunk}`);
+  assert.match(byId('release-hash'), /entry script/);
+  assert.match(byId('wallet-icons'), /svg\+xml/, 'ICON_RE accepts SVG data URIs');
+  assert.match(byId('scan-transport-label'), /tor-browser/);
+  assert.match(byId('onion-mirror-qr'), /\.onion/);
+});
