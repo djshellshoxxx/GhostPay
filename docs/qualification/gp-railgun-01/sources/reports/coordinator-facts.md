@@ -32,3 +32,8 @@ W6 independent review: 4 lenses (crypto, authz, recovery-privacy, supply-config)
 
 Pre-existing repo issues not owned here: THIRD_PARTY.md `--check` fails on main d428dffc too (drift owned by PR #1011).
 apps/web/scripts/localBuildProfile.mjs lean guard lacks settlement-* (W6S-07); open PRs #929 and #906 touch that file, so not edited here.
+
+## Correction (2026-12-16, AUDIT.md verifier)
+- W6 pass 2 fix-verification tally: 79 entries = 70 HOLDS / 9 PARTIAL / 0 BROKEN (by distinct id: pass-1 ids 37 HOLDS / 6 PARTIAL; other ids 18 HOLDS / 3 PARTIAL). The coordinator's earlier chat figure "64 HOLDS / 5 PARTIAL" was wrong.
+- Pass 2 new findings: 27, all CONFIRMED; finder 6/13/8, verifier 5 medium / 11 low / 11 info.
+- "Independent" in OWNER_DECISIONS/EVIDENCE/PRIVACY/briefs = separate review agents in the same session; not third-party. AUDIT.md states this.
