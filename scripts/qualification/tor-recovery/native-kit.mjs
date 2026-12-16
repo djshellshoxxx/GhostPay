@@ -1,0 +1,86 @@
+#!/usr/bin/env node
+// Builds the kit the lead carries into the native Tor Browser run: the exact reader HTML, three synthetic journals, the
+// synthetic passphrase, hashes, launch URLs, control selectors and the observations a correct run must show. Nothing
+// here starts a browser. Everything in the kit is synthetic and generated per run; no real key or journal is used.
+//   node scripts/qualification/tor-recovery/native-kit.mjs <empty-output-dir> [--seed S]
+import { createHash } from 'node:crypto';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { execFileSync } from 'node:child_process';
+import { generateFixtureSet } from './lib/context.mjs';
+import { oracleOpen } from './lib/journal-oracle.mjs';
+import { MESSAGES } from './lib/journal-view.mjs';
+import { repoRoot } from './lib/sandbox.mjs';
+
+const sha256 = (path) => createHash('sha256').update(readFileSync(path)).digest('hex');
+
+/**
+ * @param {string} dest directory to create; must not exist or be empty
+ * @param {Awaited<ReturnType<typeof import('./lib/context.mjs').fixtureSet>>} fx
+ */
+export async function buildNativeKit(dest, fx) {
+  if (existsSync(dest) && readdirSync(dest).length > 0) throw new Error(`refusing to write into a non-empty directory: ${dest}`);
+  mkdirSync(dest, { recursive: true });
+  const parts = [
+    ['reader', 'reader.html', fx.reader.path],
+    ['journal-empty', 'journal-empty.txt', fx.journal.paths.empty],
+    ['journal-older', 'journal-older.txt', fx.journal.paths.older],
+    ['journal-newer', 'journal-newer.txt', fx.journal.paths.newer],
+  ];
+  const artifacts = parts.map(([role, name, source]) => {
+    const path = join(dest, name);
+    cpSync(source, path);
+    return { role, name, path, bytes: readFileSync(path).length, sha256: sha256(path) };
+  });
+  const journals = {};
+  for (const name of ['empty', 'older', 'newer']) {
+    const [active, dismissed] = JSON.parse(await oracleOpen(fx.journal.files[name], fx.journal.passphrase));
+    journals[name] = { headings: [`Active attempts (${active.length})`, `Dismissed payments (${dismissed.length})`], articleCount: active.length + dismissed.length };
+  }
+  const readerPath = join(dest, 'reader.html');
+  const manifest = {
+    schema: 1,
+    purpose: 'native Tor Browser launch of the offline payment journal reader; synthetic data only',
+    source: { repositoryHead: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repoRoot, encoding: 'utf8' }).trim(), buildCommand: 'node tools/payment-journal-reader/build.mjs <out.html>', reproducible: true },
+    artifacts,
+    passphrase: fx.journal.passphrase,
+    launchMethods: [
+      { method: 'file', url: pathToFileURL(readerPath).href, note: 'no server, no network; the closest match to "open the HTML from disk"' },
+      { method: 'loopback-http', start: `node ${join(repoRoot, 'scripts/qualification/tor-recovery/serve-loopback.mjs')} ${readerPath}`, url: 'http://127.0.0.1:<port>/reader.html', note: 'the server prints the URL; loopback only; shows whether the security level treats loopback http differently from file' },
+    ],
+    notProvided: 'hosted https: using it would add a hosted-site dependency, which the recovery path must not have. Compare against it only to explain a Safer-level difference.',
+    controls: {
+      fileInput: { selector: '#journal-file', label: 'Encrypted journal file' },
+      passphrase: { selector: '#passphrase', label: 'Journal passphrase' },
+      submit: { selector: '#open-journal', text: 'Open journal' },
+      clear: { selector: '#clear-journal', text: 'Clear' },
+      status: { selector: '#status' },
+    },
+    expected: { opened: MESSAGES.opened, refused: MESSAGES.refused, precheck: MESSAGES.precheck, journals },
+  };
+  const manifestPath = join(dest, 'manifest.json');
+  writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+  return { dir: dest, manifestPath, manifest };
+}
+
+if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const args = process.argv.slice(2);
+  const seedAt = args.indexOf('--seed');
+  const seed = seedAt === -1 ? undefined : args[seedAt + 1];
+  const out = args.find((a, i) => !a.startsWith('--') && args[i - 1] !== '--seed');
+  if (out === undefined) {
+    process.stderr.write('usage: node native-kit.mjs <output-dir> [--seed S]\n');
+    process.exit(2);
+  }
+  const dest = resolve(out);
+  const work = join(dest, '.fixtures');
+  mkdirSync(work, { recursive: true });
+  await generateFixtureSet(work, seed);
+  process.env.W3_FIXTURE_DIR = work;
+  const { fixtureSet } = await import('./lib/context.mjs');
+  const fx = await fixtureSet();
+  const stage = join(dest, 'kit');
+  const kit = await buildNativeKit(stage, fx);
+  process.stdout.write(`kit: ${kit.dir}\nmanifest: ${kit.manifestPath}\nreader sha256: ${kit.manifest.artifacts[0].sha256}\n`);
+}
