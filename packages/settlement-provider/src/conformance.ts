@@ -91,8 +91,9 @@ export async function runProviderConformance(provider: SettlementProvider, fx: C
   const method = (op: Operation): Prepare | undefined => provider[CAPABILITY_METHOD[op] as 'prepareDeposit'];
   const modesFor = (op: Operation): readonly SubmissionMode[] => (usable(op) ? matrix[op].submissionModes.filter(usable) : []);
   const ops = OPERATIONS.filter((op) => modesFor(op).length > 0);
+  const recipientFor = (op: Operation): string => (fx.recipients !== undefined && Object.hasOwn(fx.recipients, op) ? (fx.recipients[op] as string) : fx.recipient);
   const intent = (op: Operation, submission = modesFor(op)[0] ?? 'self-submission'): SettlementIntent => createIntent({
-    providerId: desc.id, operation: op, submission, chainId: fx.chainId, asset: fx.asset.address, amount: fx.amount, recipient: fx.recipient,
+    providerId: desc.id, operation: op, submission, chainId: fx.chainId, asset: fx.asset.address, amount: fx.amount, recipient: recipientFor(op),
     createdAt: fx.nowSeconds, expiresAt: fx.nowSeconds + 600,
   }, fx.random);
   const query = { chainId: fx.chainId, asset: fx.asset.address, amount: fx.amount };
@@ -106,7 +107,7 @@ export async function runProviderConformance(provider: SettlementProvider, fx: C
   await run('capabilities.unsupported-explicit', async () => {
     for (const op of OPERATIONS) {
       for (const mode of SUBMISSION_MODES) {
-        if (!modesFor(op).includes(mode)) await refused(() => provider.guarantees(op, mode), ['CAPABILITY_UNSUPPORTED', 'CAPABILITY_BLOCKED']);
+        if (!modesFor(op).includes(mode)) await refused(() => provider.guarantees(op, mode, fx.chainId), ['CAPABILITY_UNSUPPORTED', 'CAPABILITY_BLOCKED']);
       }
     }
   });
@@ -119,7 +120,7 @@ export async function runProviderConformance(provider: SettlementProvider, fx: C
     return blocked.length === 0 ? 'none blocked' : 'ok';
   });
   await run('guarantees.valid', () => {
-    for (const op of ops) for (const mode of modesFor(op)) must(validateGuarantees(provider.guarantees(op, mode)).operation === op, `${op}/${mode}: wrong operation`);
+    for (const op of ops) for (const mode of modesFor(op)) must(validateGuarantees(provider.guarantees(op, mode, fx.chainId)).operation === op, `${op}/${mode}: wrong operation`);
   });
   await run('prepare.binding', async () => {
     for (const op of ops) {

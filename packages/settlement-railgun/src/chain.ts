@@ -1,8 +1,8 @@
 import { railgunAbi } from '@ghostpay/external-pools-railgun';
-import { decodeFunctionResult, encodeFunctionData, type Abi } from 'viem';
+import { decodeEventLog, decodeFunctionResult, encodeEventTopics, encodeFunctionData, type Abi } from 'viem';
 import type { OnChainVerifyingKey } from './artifacts.js';
 import { isRailgunError, rgFail, type RailgunErrorReason } from './errors.js';
-import { checkReceipt, type ChainReader, type ChainReceipt } from './port.js';
+import { checkLogs, checkReceipt, checkTransaction, type ChainLog, type ChainReader, type ChainReceipt, type ChainTransaction } from './port.js';
 import { isObj, type Hex } from './util.js';
 
 const u256 = { type: 'uint256' } as const;
@@ -52,6 +52,7 @@ export const railgunViewAbi = [
 
 export const erc20ViewAbi = [
   { type: 'function', name: 'allowance', stateMutability: 'view', inputs: [{ type: 'address' }, { type: 'address' }], outputs: [u256] },
+  { type: 'function', name: 'decimals', stateMutability: 'view', inputs: [], outputs: [{ type: 'uint8' }] },
 ] as const satisfies Abi;
 
 /** EIP-1967 implementation slot (`bytes32(uint256(keccak256("eip1967.proxy.implementation")) - 1)`). */
@@ -109,6 +110,28 @@ export async function readAllowance(r: ChainReader, token: Hex, owner: Hex, spen
   }
 }
 
+/** ERC-20 `decimals()` (R1, W1c INFO: the asset policy's decimals must match the token on chain). */
+export async function readTokenDecimals(r: ChainReader, token: Hex): Promise<number> {
+  const raw = await rpc(() => r.call({ to: token, data: encodeFunctionData({ abi: erc20ViewAbi, functionName: 'decimals' }) }));
+  try {
+    return decodeFunctionResult({ abi: erc20ViewAbi, functionName: 'decimals', data: raw });
+  } catch {
+    return rgFail('RPC_UNAVAILABLE', 'chain returned undecodable decimals');
+  }
+}
+
+/** `eth_estimateGas` from `from` (never the verification-bypass origin). @returns null when the call would revert. */
+export async function estimateGasFrom(r: ChainReader, to: Hex, data: Hex, from: Hex): Promise<bigint | null> {
+  if (from.toLowerCase() === VERIFICATION_BYPASS) rgFail('CALLDATA_INVALID', 'estimation origin would bypass proof verification');
+  let g: unknown;
+  try {
+    g = await r.estimateGas({ to, data, from });
+  } catch {
+    return null;
+  }
+  return typeof g === 'bigint' && g > 0n ? g : rgFail('RPC_UNAVAILABLE', 'gas estimate malformed');
+}
+
 /** Simulates a call with full verification (never from {@link VERIFICATION_BYPASS}). @returns false on revert. */
 export async function simulate(r: ChainReader, to: Hex, data: Hex, from: Hex): Promise<boolean> {
   if (from.toLowerCase() === VERIFICATION_BYPASS) rgFail('CALLDATA_INVALID', 'simulation origin would bypass proof verification');
@@ -122,6 +145,64 @@ export async function simulate(r: ChainReader, to: Hex, data: Hex, from: Hex): P
 
 export async function readReceipt(r: ChainReader, hash: Hex): Promise<ChainReceipt | null> {
   return checkReceipt(await rpc(() => r.getTransactionReceipt(hash)));
+}
+
+export async function readTransaction(r: ChainReader, hash: Hex): Promise<ChainTransaction | null> {
+  return checkTransaction(await rpc(() => r.getTransaction(hash)));
+}
+
+/** Largest block span one {@link readLogs} call covers; longer ranges are read in chunks. */
+export const LOG_CHUNK_BLOCKS = 5_000n;
+/** Largest range the adapter scans for one intent (about 2 weeks at 12 s); beyond it the caller must rescan. */
+export const MAX_LOG_RANGE_BLOCKS = 100_000n;
+
+/** Logs of `address` in `[fromBlock, toBlock]`, read in chunks. @returns null when the range exceeds {@link MAX_LOG_RANGE_BLOCKS}. */
+export async function readLogs(r: ChainReader, address: Hex, fromBlock: bigint, toBlock: bigint, topic0?: Hex): Promise<readonly ChainLog[] | null> {
+  if (toBlock < fromBlock) return [];
+  if (toBlock - fromBlock + 1n > MAX_LOG_RANGE_BLOCKS) return null;
+  const out: ChainLog[] = [];
+  for (let a = fromBlock; a <= toBlock; a += LOG_CHUNK_BLOCKS) {
+    const b = a + LOG_CHUNK_BLOCKS - 1n < toBlock ? a + LOG_CHUNK_BLOCKS - 1n : toBlock;
+    const logs = checkLogs(await rpc(() => r.getLogs({ address, fromBlock: a, toBlock: b, ...(topic0 === undefined ? {} : { topic0 }) })), 10_000);
+    if (logs.some((l) => l.address !== address.toLowerCase() || l.blockNumber < a || l.blockNumber > b)) rgFail('RECEIPT_INVALID', 'log outside the requested address or range');
+    out.push(...logs);
+  }
+  return out;
+}
+
+/** `Shield` event topic (RailgunLogic.sol @36bcf5ed L72-78). */
+export const SHIELD_TOPIC: Hex = encodeEventTopics({ abi: railgunAbi, eventName: 'Shield' })[0];
+
+/** One shielded commitment of a `Shield` log: note public key, token, net value (after the fee) and fee. */
+export interface ShieldedNote {
+  readonly npk: Hex;
+  readonly token: Hex;
+  readonly value: bigint;
+  readonly fee: bigint;
+}
+
+/** Decodes a `Shield` log of the proxy; null for any other log. */
+export function decodeShieldLog(l: { readonly address: Hex; readonly topics: readonly Hex[]; readonly data: Hex }): readonly ShieldedNote[] | null {
+  try {
+    const ev = decodeEventLog({ abi: railgunAbi, eventName: 'Shield', data: l.data, topics: l.topics as [Hex] });
+    const a = ev.args as { readonly commitments: readonly { readonly npk: Hex; readonly token: { readonly tokenAddress: Hex }; readonly value: bigint }[]; readonly fees: readonly bigint[] };
+    const { commitments, fees } = a;
+    if (commitments.length !== fees.length) return null;
+    return commitments.map((c, i) => ({ npk: c.npk.toLowerCase() as Hex, token: c.token.tokenAddress.toLowerCase() as Hex, value: c.value, fee: fees[i] as bigint }));
+  } catch {
+    return null;
+  }
+}
+
+/** Decodes an `Unshield` log (RailgunLogic.sol L337: emitted with the net amount and the fee); null for any other log. */
+export function decodeUnshieldLog(l: { readonly topics: readonly Hex[]; readonly data: Hex }): { readonly to: Hex; readonly token: Hex; readonly amount: bigint; readonly fee: bigint } | null {
+  try {
+    const ev = decodeEventLog({ abi: railgunViewAbi, eventName: 'Unshield', data: l.data, topics: l.topics as [Hex] });
+    const { to, token, amount, fee } = ev.args as { readonly to: Hex; readonly token: { readonly tokenAddress: Hex }; readonly amount: bigint; readonly fee: bigint };
+    return { to: to.toLowerCase() as Hex, token: token.tokenAddress.toLowerCase() as Hex, amount, fee };
+  } catch {
+    return null;
+  }
 }
 
 export { railgunAbi };

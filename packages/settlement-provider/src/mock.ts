@@ -21,7 +21,10 @@ export interface ConformanceFixtures {
   readonly unsupportedChainId: number;
   readonly asset: AssetEntry;
   readonly amount: bigint;
+  /** Default recipient for every operation. */
   readonly recipient: string;
+  /** R1 (W3-D3): per-operation recipients (e.g. a shielded address for a private transfer, a 0x address for a withdrawal). */
+  readonly recipients?: Readonly<Partial<Record<Operation, string>>>;
   readonly nowSeconds: number;
   /** External parties the simulated user acknowledged. */
   readonly acknowledged: readonly ExternalParty[];
@@ -153,7 +156,8 @@ export function createMockProvider(o: MockProviderOptions = {}): SettlementProvi
       checkTarget(chainId, SYNTHETIC_TUSD.address);
       return matrix();
     },
-    guarantees: (op, submission) => {
+    guarantees: (op, submission, chainId) => {
+      if (chainId !== undefined) checkTarget(chainId, SYNTHETIC_TUSD.address);
       gate(op, submission);
       return guaranteesFor(op, submission);
     },

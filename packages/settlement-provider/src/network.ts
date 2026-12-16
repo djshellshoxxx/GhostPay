@@ -1,4 +1,4 @@
-import { fail } from './errors.js';
+import { fail, type SettlementErrorCode } from './errors.js';
 import { denseArray } from './input.js';
 
 /** Local anvil/hardhat chain: the only chain where `synthetic` assets may be used. */
@@ -60,16 +60,10 @@ export function assertChainAllowed(chainId: unknown, allowlist: readonly number[
   return chainId;
 }
 
-/**
- * Format check only: `0x` + 40 hex. Lowercase is canonical. Any other casing needs `checksum` to return `true`.
- * @returns Lowercase address, or `'native'`.
- * @throws SettlementError ASSET_INVALID.
- */
-export function canonicalAddress(address: unknown, checksum?: ChecksumValidator): string {
-  if (address === 'native') return 'native';
-  if (typeof address !== 'string' || !/^0x[0-9a-fA-F]{40}$/.test(address)) return fail('ASSET_INVALID', 'address is not 0x + 40 hex');
+function canon(address: unknown, checksum: ChecksumValidator | undefined, code: SettlementErrorCode, what: string): string {
+  if (typeof address !== 'string' || !/^0x[0-9a-fA-F]{40}$/.test(address)) return fail(code, `${what} is not 0x + 40 hex`);
   const lower = address.toLowerCase();
-  if (lower === '0x' + '0'.repeat(40)) fail('ASSET_INVALID', 'zero address is not an asset');
+  if (lower === '0x' + '0'.repeat(40)) fail(code, `zero address is not a usable ${what}`);
   if (address !== lower) {
     let ok: boolean;
     try {
@@ -77,9 +71,29 @@ export function canonicalAddress(address: unknown, checksum?: ChecksumValidator)
     } catch {
       ok = false;
     }
-    if (!ok) fail('ASSET_INVALID', 'mixed-case address without a valid checksum');
+    if (!ok) fail(code, `mixed-case ${what} without a valid checksum`);
   }
   return lower;
+}
+
+/**
+ * Format check only: `0x` + 40 hex. Lowercase is canonical. Any other casing needs `checksum` to return `true`.
+ * @returns Lowercase address, or `'native'`.
+ * @throws SettlementError ASSET_INVALID.
+ */
+export function canonicalAddress(address: unknown, checksum?: ChecksumValidator): string {
+  if (address === 'native') return 'native';
+  return canon(address, checksum, 'ASSET_INVALID', 'asset address');
+}
+
+/**
+ * Recipient form of {@link canonicalAddress} (R1, W3-D10): the same format and checksum rules, but `'native'`, the zero
+ * address and malformed input are refused with RECIPIENT_INVALID, not an asset code.
+ * @returns Lowercase 0x address.
+ * @throws SettlementError RECIPIENT_INVALID.
+ */
+export function canonicalRecipientAddress(address: unknown, checksum?: ChecksumValidator): string {
+  return canon(address, checksum, 'RECIPIENT_INVALID', 'recipient address');
 }
 
 function assetEntry(raw: unknown, checksum?: ChecksumValidator): AssetEntry {

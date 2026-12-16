@@ -47,7 +47,13 @@ describe('portability and supply chain', () => {
   it('index exports the documented surface', async () => {
     const api = await import('./index.js');
     for (const name of ['SettlementError', 'createNetworkPolicy', 'assertDisclosureComplete', 'authorizes', 'intentDigest', 'SettlementGuard',
-      'InMemoryIntentJournal', 'assertRecoverySafeguards', 'detectRuntime', 'evaluateActivation', 'runProviderConformance', 'createMockProvider', 'requireCapability']) {
+      'InMemoryIntentJournal', 'assertRecoverySafeguards', 'detectRuntime', 'evaluateActivation', 'runProviderConformance', 'createMockProvider', 'requireCapability',
+      // R1 additions
+      'detectRuntimeAsync', 'evaluateBoundActivation', 'assertBoundActivation', 'encodeApprovalRecord', 'validateAbandonEvidence', 'lifecycleInvariantViolation',
+      'reconciliationPath', 'transitionTo', 'classifyRecord', 'intentContentKey', 'digestFields', 'sha256Digest', 'canonicalRecipientAddress',
+      'assertQuoteUnchanged', 'feeDisclosureDigest', 'MIN_PUBLIC_TESTNET_CONFIRMATIONS', 'PRE_SUBMISSION_STATES', 'ON_CHAIN_PENDING_STATES',
+      // R1 integration additions
+      'LOCAL_OBSERVERS', 'OBSERVERS']) {
       expect(api, name).toHaveProperty(name);
     }
   });

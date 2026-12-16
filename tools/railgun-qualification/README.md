@@ -28,8 +28,9 @@ Scope limits:
 ## Prerequisites
 
 - Node >= 22 (tested on v22.23.5).
-- `anvil` and `forge` 1.8.5 at `/home/user/tools/` (override with `ANVIL_BIN` and `FORGE_BIN`).
-- Repo integration fixtures at `/home/user/ghostpay/.integration-fixtures` (override with `RG_FIXTURES`), made by
+- `anvil` and `forge` 1.8.5 on `PATH` (or set `ANVIL_BIN` and `FORGE_BIN` to the executables). When a variable is
+  set but does not name an executable file, the harness refuses; it never falls back to another binary.
+- Repo integration fixtures at `<repo>/.integration-fixtures` (override with `RG_FIXTURES`), made by
   `scripts/integration/prepare-external-fixtures.mjs`. They provide the upstream contract checkout, OZ 4.9.6 and `TestToken`.
 - solc 0.8.17. forge installs it through svm on first build.
 - Network: the first run downloads about 10.1 MB of circuit artifacts from `ipfs-lb.com`. Behind an HTTPS proxy, set
@@ -39,7 +40,7 @@ Scope limits:
 
 ```sh
 cd tools/railgun-qualification
-npm install --ignore-scripts --no-audit --no-fund   # .npmrc also sets ignore-scripts / workspaces=false
+npm ci --ignore-scripts --no-audit --no-fund        # exact lockfile install; .npmrc also sets ignore-scripts / workspaces=false
 npm test                                            # offline tests; the E2E test is SKIPPED (a skip is not a pass)
 npm run test:e2e                                    # REQUIRE_ANVIL=1: runs the full E2E as a node:test
 npm run e2e                                         # single entrypoint -> evidence/local-e2e.json
@@ -77,7 +78,9 @@ Wallet addresses in it are truncated.
 
 Every negative is checked three ways: `eth_call` reverts, a mined transaction with a 3,000,000 gas limit has
 status 0, and the state snapshot (merkle root, next leaf index, pool balance, nullifier flags) is unchanged.
-Negatives the node rejects (d3, b1) also check the nonce.
+Negatives the node rejects (d3, b1) also check the nonce. Each `attempt` negative names its expected revert reason
+(a1 expects `Snark: Invalid negation`: the flipped point is not on the curve). d2 (a second, empty RAILGUN instance)
+shows state separation, not proof binding: its own Merkle root check refuses first (W6-CRYPTO-07).
 
 ## Measured results (2026-12-16, 4 vCPU Xeon @ 2.30 GHz, 16 GB)
 
@@ -142,12 +145,16 @@ REQUIRE_ANVIL=1 node --test test/recovery.e2e.test.mjs
 
 Each anvil test starts its own anvil on a random loopback port and stops it at the end. Evidence goes to
 `evidence/port-e2e.json` and `evidence/recovery-e2e.json`. Each file keeps a `runs` history. A known adapter defect
-is a `todo` test, which asserts the defect is still reproduced: it turns into a failure once the defect is fixed, so
-the expectation can then be flipped.
+is a `todo` test that fails while the defect is reproduced; once it is fixed, the defect becomes a normal check (R1:
+W1c D2 and D3 are now checks `7b.*` and `5b.*`). An accepted residual (R1: W1c D1, engine-asserted POI, which 31337
+cannot exercise) is a `todo` test that always fails: documented, never counted as a pass. The runners follow the
+FINAL settlement-railgun API: reviewed quotes, exclusive journal guard, bound receipts, branded backup confirmation;
+see DEVIATIONS.md P1-P9.
 
 Harness-only choices (none weakens a check in the adapter):
 
-- The journal seal in these tests (`testSealer`) only tags bytes. It is **not** encryption and is for tests only.
+- The journal seal in these tests (`testSealer`) only tags bytes and binds the seal context (intent digest, version,
+  state). It is **not** encryption and is for tests only.
 - The synthetic token is the upstream fixture `TestToken` (18 decimals). A 6-decimal token would need a new
   contract, which this mission does not allow.
 - Shield gas: the SDK cannot estimate a shield before the ERC-20 allowance exists, so the port uses a fixed
@@ -169,3 +176,15 @@ from each commit's `yarn.lock`.
 The comparison fills library link slots from the chain code, masks immutables and splits off the CBOR metadata
 tail. "MATCH MODULO LINKS+METADATA" means every other byte is equal. The source metadata hash differs, so this is
 not a byte-identical rebuild. See the evidence file for the commit list, verdicts and linked library addresses.
+
+## Sepolia read-only verification (`sepolia/verify.mjs`)
+
+`NODE_USE_ENV_PROXY=1 node sepolia/verify.mjs` writes `sepolia/evidence/sepolia-verification.json`. It never signs
+or sends a transaction. Its egress is listed in the script header: the Sepolia RPC (read-only methods through
+`cast`), the IPFS gateway `ipfs-lb.com` through `curl` (vkeys and 3 sample zkey/wasm artifacts), and, only with
+`--poi-probe`, one `ppoi_health` POST to the public POI aggregator (off by default; not on the R1 egress allowlist).
+The implementation verdict is read from `evidence/provenance-sepolia.json` and holds only while the live
+implementation has the same address, runtime SHA-256 and CBOR solc version (W6S-01). `artifactHashChecksPassed` is
+`null` when no artifact hash check ran, for example with `--skip-download` (W6S-02). Inputs come from the harness
+(`node_modules`, `.cache/sepolia-artifacts`, `.cache/rg-build/out`); `CAST`, `SEPOLIA_ARTIFACTS_DIR`, `RG_BUILD_OUT`
+and `SEPOLIA_RPC` override them.

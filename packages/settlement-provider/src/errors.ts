@@ -29,6 +29,9 @@ export const SETTLEMENT_ERROR_CODES = Object.freeze([
   'RUNTIME_UNSUPPORTED',
   'PROVIDER_DISABLED',
   'ACTIVATION_REFUSED',
+  'QUOTE_CHANGED',
+  'DEPENDENCY_UNAVAILABLE',
+  'RECIPIENT_INVALID',
 ] as const);
 
 export type SettlementErrorCode = (typeof SETTLEMENT_ERROR_CODES)[number];

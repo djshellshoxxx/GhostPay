@@ -28,3 +28,20 @@ used exactly as upstream ships them.
 | S5 | Self-submission from public EOAs (`sendWithPublicWallet=true`). No broadcaster, no broadcaster fee. | Mission: no relayer | Broadcaster paths are not tested. |
 | S6 | Full on-chain log scan. Hardhat has no quick-sync (Graph) source. | Local chain | No external indexer traffic. |
 | S7 | The CLI calls `process.exit()` after writing evidence. | engine 9.9.1 `promiseTimeout()`/`delay()` timers are never cleared (60 s in `loadNetwork`), so the process would otherwise stay alive about 60 s after `stopRailgunEngine()`. The list of resources still alive is recorded in `evidence.shutdown`. | None on results. |
+
+## Real-SDK port, R1 (FINAL settlement-railgun API)
+
+The port (`src/port.mjs`, `src/port-engine.mjs`) adapts the SDK to the FINAL `RailgunEnginePort` /
+`RailgunRestorePort` contracts. These are harness choices, not upstream behaviour.
+
+| # | Deviation or limit | Why | Effect |
+|---|---|---|---|
+| P1 | `startPortEngine` refuses any engine store that is not `memdown` (RG-PRIV-02). | The harness must not leave wallet data on disk | A persistent (encrypted) DB is not tested here. |
+| P2 | The SDK prover's artifact getter is wrapped: every load records SHA-256 of the exact zkey/wasm bytes the prover receives, cache hits included (W6S-06). `artifacts(shape)` answers only for a load recorded after the latest proof started, else it refuses. | The provider must compare the loaded bytes, not a re-read file | A static proof-cache hit (no load) makes the authorization fail closed. A native/dat prover (no wasm bytes) is refused. |
+| P3 | Abort (W5): the port checks the signal before and after each SDK step and races SDK promises against it (`aborted`). The SDK call itself cannot be cancelled and keeps running in the background until it settles. | engine 9.9.1 / wallet 11.3.5 take no abort signal | [ACCEPTED-RESIDUAL] CPU keeps being used after abort; no result of an aborted call is used. |
+| P4 | `estimateGas` reuses the SDK gas estimate for the same intent within 5 minutes (the fee data is always fresh). | The SDK estimate varies between `prepare` and `authorize`; the FINAL provider refuses any increase (QUOTE_CHANGED) | The reviewed quote stays the authorized quote. |
+| P5 | `poiLists` refuses on networks where the engine requires no POI (Hardhat 31337), and refuses malformed or empty list keys and a wallet with no recorded POI refresh. | Fail closed: the provider must never accept engine-asserted POI on a chain where the engine enforces none (W1c D1) | The POI-required path is not reachable on 31337 [UNVERIFIED]; W1c D1 stays an accepted residual (todo test). |
+| P6 | Test sealer v2 binds the seal context (intent digest, version, state) and refuses another context. It is NOT encryption. | The FINAL `seal`/`open` contract carries a context | Production must supply real authenticated encryption. |
+| P7 | One intent journal per wallet in the E2E runners. | The FINAL guard is per journal and exclusive | Matches one-wallet-per-journal deployment. |
+| P8 | `f.ii.proofByteRefused` now expects `CALLDATA_INVALID` (was `PROOF_INVALID`). | The FINAL provider checks the gas floor with `eth_estimateGas` before the off-chain verifier; the chain rejects the flipped proof first | Same refusal, earlier gate; journal goes to `failed`, nonce unchanged. |
+| P9 | Recovery `8.incompleteIntent` now expects a view-only restore that stays `reconciling` with the intent unresolved (was `INVENTORY_INCOMPLETE`), and the spend gate still refuses. | FINAL restore (RG-REC-06) no longer refuses an unreconcilable intent | Spends stay blocked until the intent is resolved. |

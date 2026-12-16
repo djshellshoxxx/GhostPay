@@ -5,8 +5,11 @@
 //   node --disable-warning=UNDICI-EHPA src/port-e2e.mjs --out evidence/port-e2e.json [--label run1]
 //
 // Scenarios: (a) deposit, (b) private transfer, (c) withdrawal, (d) duplicate authorization, (e) interrupted
-// processing over the same journal, (f) malicious port (recipient swap, proof byte, commitment, target, POI lie),
-// (g) RPC failure and relayed request without broadcaster. Nothing touches a public chain.
+// processing over the same journal (reconcile without a hash, abandon of an unsent deposit), (f) malicious port
+// (recipient swap, proof byte, commitment, target, POI, tampered cached artifact), (g) RPC failure and relayed request
+// without broadcaster. Nothing touches a public chain.
+// R1 (FINAL API): async factory; every authorize carries the reviewed quote; spends pass the recovery gate with a live
+// inventory re-exported from recoveryBindings() and the real restore port's local engine state; one journal per wallet.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { cpus, totalmem } from 'node:os';
 import { join } from 'node:path';
@@ -14,6 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { Interface, Wallet, toBeHex } from 'ethers';
+import walletSdk from '@railgun-community/wallet';
 import * as C from './contracts.mjs';
 import * as PE from './port-engine.mjs';
 import * as P from './port.mjs';
@@ -59,7 +63,8 @@ export async function runPortE2E({ out, label = 'run' } = {}) {
     generatedAt: new Date().toISOString(),
     scope: 'Local anvil chain 31337 only. Synthetic assets and keys. Adapter imported from packages/settlement-railgun/dist (built). No public-chain access.',
     environment: { node: process.version, platform: process.platform, arch: process.arch, cpus: cpus().length, cpuModel: cpus()[0]?.model, totalMemBytes: totalmem() },
-    journalSeal: 'TEST-ONLY tagged reversible wrapper (port-testkit.mjs testSealer), NOT encryption; real sealing is the integration\'s job',
+    journalSeal: 'TEST-ONLY tagged reversible wrapper bound to the SealContext (port-testkit.mjs testSealer), NOT encryption; real sealing is the integration\'s job',
+    engineDb: 'in-memory memdown only (port-engine.mjs refuses any other store, RG-PRIV-02)',
   };
   let env;
   try {
@@ -91,15 +96,33 @@ export async function runPortE2E({ out, label = 'run' } = {}) {
     const reader = P.createJsonRpcChainReader(env.anvil.url);
     const verifier = P.createSnarkjsProofVerifier();
     const sealer = K.testSealer();
-    const journal = new SP.InMemoryIntentJournal();
+    const journal = new SP.InMemoryIntentJournal(); // payer's journal
+    const payeeJournal = new SP.InMemoryIntentJournal();
     const pub = (w) => ({ address: w.address, signMessage: (m) => w.signMessage(m) });
     const payerSdk = P.createSdkEnginePort({ wallet: payerW, publicWallet: pub(payerEOA), reader, artifactDir: K.ARTIFACT_DIR, railgunAbi: env.railgunAbi, storage });
     const payeeSdk = P.createSdkEnginePort({ wallet: payeeW, publicWallet: pub(payeeEOA), reader, artifactDir: K.ARTIFACT_DIR, railgunAbi: env.railgunAbi, storage });
+    const payerRestore = P.createSdkRestorePort({ wallet: payerW, reader, storage, enginePort: payerSdk });
+    const payeeRestore = P.createSdkRestorePort({ wallet: payeeW, reader, storage, enginePort: payeeSdk });
     const payerCounted = counted(payerSdk.port);
-    const base = { deployment: env.deployment, policy: tk.policy, reader, verifier, journal, seal: sealer.seal, open: sealer.open, approval: tk.approval };
-    const mk = (port, extra = {}) => RG.createRailgunSettlementProvider({ ...base, port, ...extra });
-    const payerProvider = mk(payerCounted.port);
-    const payeeProvider = mk(payeeSdk.port);
+    const base = { deployment: env.deployment, policy: tk.policy, reader, verifier, seal: sealer.seal, open: sealer.open, approval: tk.approval };
+    const secrets = { payer: K.syntheticContentKeySecret(), payee: K.syntheticContentKeySecret() };
+    const payeeActivity = { value: null }; // received-note blocks the integration knows for the payee (no own journal record)
+    const wiring = {
+      payer: { journal, restore: payerRestore.port, activity: () => null },
+      payee: { journal: payeeJournal, restore: payeeRestore.port, activity: () => payeeActivity.value },
+    };
+    const mkFull = (port, extra = {}, who = 'payer') => K.createRailgunProvider({
+      base, port, journal: wiring[who].journal, restore: wiring[who].restore, creationBlock: head0, contentKeySecret: secrets[who], activity: wiring[who].activity, extra,
+    });
+    const mk = async (port, extra = {}, who = 'payer') => (await mkFull(port, extra, who)).provider;
+    const auth = (p, intent, ctx) => K.authorizeReviewed(p, intent, ctx);
+    const payerWired = await mkFull(payerCounted.port);
+    const payerProvider = payerWired.provider;
+    const payeeProvider = await mk(payeeSdk.port, {}, 'payee');
+    rec.check('setup.localStateNamesEngineWallet(RG-REC-03/04)', await (async () => {
+      const l = await payerRestore.port.readLocalState(31337);
+      return l.walletLoaded && l.walletFingerprint === payerWired.walletFingerprint && l.scannedFromBlock === head0;
+    })(), await payerRestore.port.readLocalState(31337));
     const iface = new Interface(env.railgunAbi);
     const shieldFee = await env.railgun.shieldFee();
     const unshieldFee = await env.railgun.unshieldFee();
@@ -107,17 +130,32 @@ export async function runPortE2E({ out, label = 'run' } = {}) {
     const nonceOf = (a) => env.provider.getTransactionCount(a);
 
     // Disabled by default: without the approval record authorize refuses before any port call.
-    const disabled = mk(payerSdk.port, { approval: undefined });
+    const disabledCnt = counted(payerSdk.port);
+    const disabled = await mk(disabledCnt.port, { approval: undefined });
+    const disabledCalls0 = JSON.stringify(disabledCnt.calls);
     const dIntent = K.newIntent({ operation: 'deposit', asset: tk.address, amount: AMOUNTS.small, recipient: payer.railgunAddress });
     const dOff = await K.refusal(() => disabled.authorize(dIntent, { from: payerEOA.address }));
-    rec.check('setup.disabledWithoutApproval', dOff.threw && dOff.code === 'PROVIDER_DISABLED', dOff);
+    rec.check('setup.disabledWithoutApproval', dOff.threw && dOff.code === 'PROVIDER_DISABLED' && JSON.stringify(disabledCnt.calls) === disabledCalls0, { ...dOff, error: undefined, portCalls: disabledCnt.calls });
+    // R1 (W6-08): authorize without the reviewed quote is refused (CONSENT_REQUIRED) before any port call.
+    const noReviewCnt = counted(payerSdk.port);
+    const noReview = await mk(noReviewCnt.port);
+    const noReviewCalls0 = JSON.stringify(noReviewCnt.calls);
+    const nr = await K.refusal(() => noReview.authorize(dIntent, { from: payerEOA.address }));
+    rec.check('setup.authorizeWithoutReviewedQuoteRefused(CONSENT_REQUIRED)', nr.threw && nr.code === 'CONSENT_REQUIRED' && JSON.stringify(noReviewCnt.calls) === noReviewCalls0 && (await journal.get(await SP.intentDigest(dIntent))) === undefined, { ...nr, error: undefined, portCalls: noReviewCnt.calls });
+    // R1 (W6-CRYPTO-02): a provider pinned to another wallet refuses this engine's wallet.
+    const otherWallet = await PE.createWalletHandle().deriveAddressOffline();
+    const pinned = await RG.createRailgunSettlementProvider({ ...base, journal: new SP.InMemoryIntentJournal(), port: payerSdk.port, expectedWallet: otherWallet, contentKeySecret: secrets.payer, recoveryState: payerWired.recoveryState });
+    const pw = await K.refusal(() => K.authorizeReviewed(pinned, K.newIntent({ operation: 'deposit', asset: tk.address, amount: AMOUNTS.small, recipient: payer.railgunAddress }), { from: payerEOA.address }));
+    rec.check('setup.otherPinnedWalletRefused(ENGINE_MISMATCH)', pw.threw && pw.reason === 'ENGINE_MISMATCH', { ...pw, error: undefined });
+    const sealCtx = await K.refusal(() => sealer.open(new Uint8Array(0), { intentDigest: 'x', version: 1, state: 'authorized' }));
+    rec.check('setup.testSealerIsContextBound', sealCtx.threw, { ...sealCtx, error: undefined });
     rec.check('setup.descriptor.disabledByDefault', payerProvider.descriptor.enabledByDefault === false && payerProvider.descriptor.maturity === 'research', payerProvider.descriptor);
     rec.check('setup.relayedUnsupportedOnLocal', payerProvider.capabilities(31337)['relayed-submission'].status === 'unsupported', payerProvider.capabilities(31337)['relayed-submission']);
 
     // ------------------------------------------------------------------ (a) deposit
     const a = {};
     const aIntent = K.newIntent({ operation: 'deposit', asset: tk.address, amount: AMOUNTS.shield, recipient: payer.railgunAddress });
-    const aAuth = await K.phase(timings, 'a.authorize', () => payerProvider.authorize(aIntent, { from: payerEOA.address }));
+    const aAuth = await K.phase(timings, 'a.authorize', () => auth(payerProvider, aIntent, { from: payerEOA.address }));
     a.transactions = aAuth.transactions.length;
     rec.check('a.authorize.twoTxs(approve+shield)', aAuth.transactions.length === 2 && aAuth.transactions[0].to === tk.address && aAuth.transactions[1].to === env.deployment.proxy, aAuth.transactions.map((t) => ({ to: t.to, gasLimit: t.gasLimit })));
     rec.check('a.journal.submittedBeforeReturn', (await journal.get(aAuth.intentDigest)).state === 'submitted');
@@ -133,8 +171,12 @@ export async function runPortE2E({ out, label = 'run' } = {}) {
     rec.check('a.receipts.success', aReceipts.every((r) => r.status === 1));
     rec.check('a.shieldGasWithinLimit', aReceipts[1].gasUsed <= aAuth.transactions[1].gasLimit, { gasUsed: aReceipts[1].gasUsed, gasLimit: aAuth.transactions[1].gasLimit, fallback: P.SHIELD_GAS_FALLBACK_ESTIMATE });
     rec.check('a.treasuryFee', (await tk.erc20.balanceOf(env.treasury)) - treasuryBefore === shieldFeeAmount);
+    // R1 (W6-03): the approve receipt is not bound to the deposit (its `to` is the token, not the proxy).
+    const aApprove = await payerProvider.reconcile({ intentDigest: aAuth.intentDigest, txHash: aReceipts[0].hash });
+    rec.check('a.reconcile.approveReceiptNotBound(W6-03)', aApprove.status === 'needs-scan' && aApprove.evidence === 'receipt-not-bound' && aApprove.state === 'submitted', aApprove);
     const aRec = await K.phase(timings, 'a.reconcile', () => payerProvider.reconcile({ intentDigest: aAuth.intentDigest, txHash: aReceipts[1].hash }));
-    rec.check('a.reconcile.confirmed', aRec.status === 'confirmed' && aRec.state === 'confirmed', aRec);
+    rec.check('a.reconcile.confirmed', aRec.status === 'confirmed' && aRec.state === 'confirmed' && aRec.evidence === 'receipt', aRec);
+    rec.check('a.reconcile.feeCheckMatch(W6-CRYPTO-04)', aRec.feeCheck === 'match', aRec);
     const aWrongHash = await K.refusal(() => payerProvider.reconcile({ intentDigest: aAuth.intentDigest, txHash: aReceipts[0].hash }));
     rec.check('a.reconcile.terminalStaysConfirmed', !aWrongHash.threw && aWrongHash.value.status === 'confirmed', aWrongHash.value ?? aWrongHash);
     await K.phase(timings, 'a.scan', () => payerSdk.scanToHead());
@@ -145,7 +187,7 @@ export async function runPortE2E({ out, label = 'run' } = {}) {
     // ------------------------------------------------------------------ (d) duplicate authorization
     const dNonce = await nonceOf(payerEOA.address);
     const popBefore = payerCounted.calls.populateShield ?? 0;
-    const dup = await K.refusal(() => payerProvider.authorize(aIntent, { from: payerEOA.address }));
+    const dup = await K.refusal(() => auth(payerProvider, aIntent, { from: payerEOA.address }));
     rec.check('d.duplicateRefused', dup.threw && dup.code === 'DUPLICATE_AUTHORIZATION', dup);
     rec.check('d.noPortPopulate', (payerCounted.calls.populateShield ?? 0) === popBefore, { before: popBefore, after: payerCounted.calls.populateShield });
     rec.check('d.noSecondTx', (await nonceOf(payerEOA.address)) === dNonce);
@@ -156,24 +198,29 @@ export async function runPortE2E({ out, label = 'run' } = {}) {
     const bIntent = K.newIntent({ operation: 'private-transfer', asset: tk.address, amount: AMOUNTS.transfer, recipient: payee.railgunAddress });
     const progress = [];
     const vBefore = verifier.calls();
-    const bAuth = await K.phase(timings, 'b.authorize(sync+prove+verify)', () => payerProvider.authorize(bIntent, { from: payerEOA.address, onProgress: (e) => progress.push(e) }));
+    const gateReads = payerWired.recoveryReads();
+    const bAuth = await K.phase(timings, 'b.authorize(sync+prove+verify)', () => auth(payerProvider, bIntent, { from: payerEOA.address, onProgress: (e) => progress.push(e) }));
+    rec.check('b.spendGateReadRecoveryState', payerWired.recoveryReads() > gateReads, { reads: payerWired.recoveryReads() - gateReads });
+    const bLoads = PE.artifactLoads.seq();
     rec.check('b.authorize.oneTx', bAuth.transactions.length === 1 && bAuth.transactions[0].to === env.deployment.proxy);
     rec.check('b.verifierCalledOnce', verifier.calls() - vBefore === 1, { calls: verifier.calls() - vBefore });
+    rec.check('b.artifactDigestsFromLoadedBytes(W6S-06)', bLoads > 0, { loadSeq: bLoads });
     rec.check('b.progress.reported', progress.some((p) => p.phase === 'prove') && progress.some((p) => p.phase === 'sync'), { count: progress.length });
     const bTx = iface.decodeFunctionData('transact', bAuth.transactions[0].data)[0][0];
     const bNull = bTx.nullifiers.map((n) => n.toLowerCase());
     rec.check('b.nullifiersUnspentBeforeSend', (await Promise.all(bNull.map((n) => env.railgun.nullifiers(bTx.boundParams.treeNumber, n)))).every((x) => x === false));
     // Reconcile before sending: no receipt and nothing spent -> pending, still submitted.
     const bPending = await payerProvider.reconcile({ intentDigest: bAuth.intentDigest });
-    rec.check('b.reconcileBeforeSend.pending', bPending.status === 'pending' && bPending.state === 'submitted', bPending);
+    rec.check('b.reconcileBeforeSend.pending', bPending.status === 'pending' && bPending.state === 'submitted' && bPending.evidence === 'no-receipt', bPending);
     const bReceipt = await K.phase(timings, 'b.signAndSend', () => K.signAndSend(payerEOA, bAuth.transactions[0]));
     b.gasUsed = bReceipt.gasUsed.toString();
     b.gasLimit = bAuth.transactions[0].gasLimit.toString();
     rec.check('b.receipt.success', bReceipt.status === 1);
     const bNoHash = await payerProvider.reconcile({ intentDigest: bAuth.intentDigest });
-    rec.check('b.reconcileNoHash.needsScan', bNoHash.status === 'needs-scan' && bNoHash.state === 'submitted', bNoHash);
+    rec.check('b.reconcileNoHash.needsScan', bNoHash.status === 'needs-scan' && bNoHash.state === 'submitted' && bNoHash.evidence === 'nullifier-spent', bNoHash);
     const bRec = await payerProvider.reconcile({ intentDigest: bAuth.intentDigest, txHash: bReceipt.hash });
     rec.check('b.reconcile.confirmed', bRec.status === 'confirmed', bRec);
+    payeeActivity.value = { firstBlock: bReceipt.blockNumber, lastBlock: bReceipt.blockNumber };
     await K.phase(timings, 'b.scanPayee', () => payeeSdk.scanToHead());
     await payerSdk.scanToHead();
     const payeeBal = await payeeProvider.readBalance({ chainId: 31337, asset: tk.address });
@@ -186,7 +233,7 @@ export async function runPortE2E({ out, label = 'run' } = {}) {
     // ------------------------------------------------------------------ (c) withdrawal payee -> public exit address
     const c = {};
     const cIntent = K.newIntent({ operation: 'withdrawal', asset: tk.address, amount: AMOUNTS.unshield, recipient: exitAddress });
-    const cAuth = await K.phase(timings, 'c.authorize(sync+prove+verify)', () => payeeProvider.authorize(cIntent, { from: payeeEOA.address }));
+    const cAuth = await K.phase(timings, 'c.authorize(sync+prove+verify)', () => auth(payeeProvider, cIntent, { from: payeeEOA.address }));
     const unshieldFeeAmount = feeOf(AMOUNTS.unshield, unshieldFee);
     rec.check('c.fees.netAmount', cAuth.fees.netAmount === AMOUNTS.unshield - unshieldFeeAmount, { net: cAuth.fees.netAmount });
     const cReceipt = await K.phase(timings, 'c.signAndSend', () => K.signAndSend(payeeEOA, cAuth.transactions[0]));
@@ -194,7 +241,7 @@ export async function runPortE2E({ out, label = 'run' } = {}) {
     const exitBal = await tk.erc20.balanceOf(exitAddress);
     rec.check('c.recipientGotAmountMinusOnChainFee', exitBal === AMOUNTS.unshield - unshieldFeeAmount, { exitBal, unshieldFeeAmount, unshieldFeeBps: unshieldFee });
     const cRec = await payeeProvider.reconcile({ intentDigest: cAuth.intentDigest, txHash: cReceipt.hash });
-    rec.check('c.reconcile.confirmed', cRec.status === 'confirmed', cRec);
+    rec.check('c.reconcile.confirmed', cRec.status === 'confirmed' && cRec.feeCheck === 'match', cRec);
     await payeeSdk.scanToHead();
     const payeeAfter = await payeeProvider.readBalance({ chainId: 31337, asset: tk.address });
     rec.check('c.payeeRemaining', payeeAfter.spendable === AMOUNTS.transfer - AMOUNTS.unshield, payeeAfter);
@@ -204,39 +251,49 @@ export async function runPortE2E({ out, label = 'run' } = {}) {
     // ------------------------------------------------------------------ (e) interrupted processing (crash before reconcile)
     const e = {};
     const eIntent = K.newIntent({ operation: 'deposit', asset: tk.address, amount: AMOUNTS.small, recipient: payer.railgunAddress });
-    let crashing = mk(payerSdk.port);
-    const eAuth = await crashing.authorize(eIntent, { from: payerEOA.address });
+    let crashing = await mk(payerSdk.port);
+    const eAuth = await auth(crashing, eIntent, { from: payerEOA.address });
     const eReceipts = [];
     for (const tx of eAuth.transactions) eReceipts.push(await K.signAndSend(payerEOA, tx));
     crashing = null; // "crash": the provider instance and everything in memory except the journal is gone
     const fresh = counted(P.createSdkEnginePort({ wallet: payerW, publicWallet: pub(payerEOA), reader, artifactDir: K.ARTIFACT_DIR, railgunAbi: env.railgunAbi, storage }).port);
-    const restarted = mk(fresh.port);
+    const restarted = await mk(fresh.port);
     const guard = new SP.SettlementGuard(journal);
     const open = (await guard.open()).find((x) => x.record.intentDigest === eAuth.intentDigest);
     rec.check('e.afterCrash.openRecordSubmitted', open?.record.state === 'submitted' && open.interruption.mustReconcileBeforeRetry === true, open && { state: open.record.state, interruption: open.interruption });
     const eRetryGate = await K.refusal(() => SP.assertRetryAllowed(open.record));
     rec.check('e.retryRefusedUntilReconciled', eRetryGate.threw && eRetryGate.code === 'RECONCILIATION_REQUIRED', eRetryGate);
-    const eDup = await K.refusal(() => restarted.authorize(eIntent, { from: payerEOA.address }));
+    const eDup = await K.refusal(() => auth(restarted, eIntent, { from: payerEOA.address }));
     rec.check('e.reauthorizeRefused', eDup.threw && eDup.code === 'DUPLICATE_AUTHORIZATION' && (fresh.calls.populateShield ?? 0) === 0, eDup);
-    const eRec = await restarted.reconcile({ intentDigest: eAuth.intentDigest, txHash: eReceipts.at(-1).hash });
-    rec.check('e.newInstanceReconcilesConfirmed', eRec.status === 'confirmed' && eRec.state === 'confirmed', eRec);
+    // R1 (RG-REC-06): a deposit is found without its hash, through the Shield event carrying the recorded npk.
+    const eRec = await restarted.reconcile({ intentDigest: eAuth.intentDigest });
+    rec.check('e.newInstanceReconcilesConfirmed(noHash, Shield log by npk)', eRec.status === 'confirmed' && eRec.state === 'confirmed' && eRec.evidence === 'receipt', eRec);
     const eAfter = await K.refusal(() => SP.assertRetryAllowed(open.record.state === 'submitted' ? { ...open.record, state: 'confirmed' } : open.record));
     rec.check('e.confirmedIsTerminal(noRetry)', eAfter.threw && eAfter.code === 'ILLEGAL_TRANSITION', eAfter);
     // Crash after authorize but BEFORE sending: reconcile without a hash stays pending (record remains `submitted`).
-    const e2Intent = K.newIntent({ operation: 'deposit', asset: tk.address, amount: AMOUNTS.small, recipient: payer.railgunAddress });
-    const e2Auth = await mk(payerSdk.port).authorize(e2Intent, { from: payerEOA.address });
+    // Another payment (a different amount): the same content as the confirmed deposit would be a duplicate payment.
+    const e2Intent = K.newIntent({ operation: 'deposit', asset: tk.address, amount: AMOUNTS.small + 3n, recipient: payer.railgunAddress });
+    const e2Auth = await auth(await mk(payerSdk.port), e2Intent, { from: payerEOA.address });
     const e2Rec = await restarted.reconcile({ intentDigest: e2Auth.intentDigest });
-    rec.check('e.unsentReconcile.pendingStaysSubmitted', e2Rec.status === 'pending' && e2Rec.state === 'submitted', e2Rec);
+    rec.check('e.unsentReconcile.pendingStaysSubmitted', e2Rec.status === 'pending' && e2Rec.state === 'submitted' && e2Rec.evidence === 'no-receipt', e2Rec);
     const e2Gate = await K.refusal(async () => SP.assertRetryAllowed(await journal.get(e2Auth.intentDigest)));
     rec.check('e.unsentRetryStillRefused', e2Gate.threw && e2Gate.code === 'RECONCILIATION_REQUIRED', e2Gate);
-    e.note = 'An authorized-but-never-sent deposit stays `submitted` (pending) until the intent expires or the integration abandons it; the adapter offers no abandon path for `submitted` (owner decision).';
+    // R1 (W6-04): abandon needs the user's acknowledgement and chain evidence (no Shield with the npk, at the pinned depth).
+    const e2NoAck = await K.refusal(() => restarted.abandon({ intentDigest: e2Auth.intentDigest }));
+    rec.check('e.abandonWithoutAcknowledgementRefused(CONSENT_REQUIRED)', e2NoAck.threw && e2NoAck.code === 'CONSENT_REQUIRED', { ...e2NoAck, error: undefined });
+    await K.mine(env, env.deployment.minConfirmations);
+    const e2Ab = await restarted.abandon({ intentDigest: e2Auth.intentDigest, userAcknowledged: true });
+    rec.check('e.unsentDepositAbandoned(watched)', e2Ab.status === 'abandoned' && e2Ab.state === 'abandoned' && e2Ab.evidence === 'no-receipt', e2Ab);
+    const e2Rec2 = await restarted.reconcile({ intentDigest: e2Auth.intentDigest });
+    rec.check('e.abandonedStaysWatched(reconcile still checks the chain)', e2Rec2.status === 'abandoned' && e2Rec2.state === 'abandoned', e2Rec2);
+    e.note = 'R1: an authorized-but-never-sent deposit stays `submitted` (pending) until abandoned; abandon needs userAcknowledged and chain evidence, and the record stays watched (a signed copy could still land).';
     ev.e = e;
 
     // ------------------------------------------------------------------ (f) malicious port wrapping the real port
     const f = { cases: {} };
     const attackerW = PE.createWalletHandle();
     const attacker0zk = await attackerW.deriveAddressOffline();
-    const fIntent = () => K.newIntent({ operation: 'private-transfer', asset: tk.address, amount: AMOUNTS.small, recipient: payee.railgunAddress });
+    const fIntent = (amount = AMOUNTS.small) => K.newIntent({ operation: 'private-transfer', asset: tk.address, amount, recipient: payee.railgunAddress });
     const realProved = { value: null };
     // Honest replay of ONE real proof: the gas fields are outside the proof and are re-set from the current quote,
     // exactly as a fresh populateProvedTransfer would (fees move between blocks).
@@ -252,60 +309,77 @@ export async function runPortE2E({ out, label = 'run' } = {}) {
       return { ...proved, transaction: { ...proved.transaction, data: iface.encodeFunctionData('transact', [txs]).toLowerCase() } };
     };
     const malicious = (overrides) => ({ ...payerSdk.port, ...overrides });
-    const fRun = async (id, port, deployment = env.deployment) => {
-      const intent = fIntent();
-      const p = RG.createRailgunSettlementProvider({ ...base, deployment, port });
+    const fRun = async (id, port, { intent = fIntent(), deployment } = {}) => {
+      const p = await mk(port, deployment === undefined ? {} : { deployment });
       const nonce = await nonceOf(payerEOA.address);
-      const r = await K.refusal(() => p.authorize(intent, { from: payerEOA.address }));
+      const r = await K.refusal(() => auth(p, intent, { from: payerEOA.address }));
       const digest = await SP.intentDigest(intent);
       const recd = await journal.get(digest);
-      const outc = { refused: r.threw, code: r.code ?? null, reason: r.reason ?? null, journalState: recd?.state ?? null, txReturned: !r.threw, nonceUnchanged: (await nonceOf(payerEOA.address)) === nonce };
-      f.cases[id] = outc;
+      const outc = { refused: r.threw, code: r.code ?? null, reason: r.reason ?? null, journalState: recd?.state ?? null, txReturned: !r.threw, nonceUnchanged: (await nonceOf(payerEOA.address)) === nonce, digest, provider: p };
+      f.cases[id] = { ...outc, provider: undefined };
       return outc;
     };
     const i1 = await K.phase(timings, 'f.i.recipientSwap(prove)', () => fRun('i.recipientSwap', malicious({ proveTransfer: (req) => payerSdk.port.proveTransfer({ ...req, recipient: attacker0zk }) })));
-    rec.check('f.i.recipientSwapRefused', i1.refused && ['RECIPIENT_MISMATCH', 'COMMITMENT_MISMATCH'].includes(i1.reason) && i1.journalState === 'failed' && i1.nonceUnchanged, i1);
+    rec.check('f.i.recipientSwapRefused', i1.refused && ['RECIPIENT_MISMATCH', 'COMMITMENT_MISMATCH'].includes(i1.reason) && i1.journalState === 'failed' && i1.nonceUnchanged, { ...i1, provider: undefined });
     const i2 = await K.phase(timings, 'f.ii.proofByte(prove)', () => fRun('ii.proofByte', malicious({ proveTransfer: async (req) => mutateTx(await legitProof(req), (t) => { t.proof.c.y = BigInt(t.proof.c.y) ^ 1n; }) })));
-    rec.check('f.ii.proofByteRefused', i2.refused && i2.reason === 'PROOF_INVALID' && i2.journalState === 'failed' && i2.nonceUnchanged, i2);
+    // R1 FINAL API: the gas floor (eth_estimateGas of the populated transaction from the user's address) runs before the
+    // off-chain verifier, so the chain's own verifier refuses the bad proof first (CALLDATA_INVALID); before R1 the
+    // snarkjs verifier refused it (PROOF_INVALID). Either way no transaction is returned.
+    rec.check('f.ii.proofByteRefused(chain gas estimate rejects)', i2.refused && i2.reason === 'CALLDATA_INVALID' && i2.journalState === 'failed' && i2.nonceUnchanged, { ...i2, provider: undefined });
     const i3 = await fRun('iii.commitment', malicious({ proveTransfer: async (req) => mutateTx(await legitProof(req), (t) => { t.commitments[0] = toBeHex(BigInt(t.commitments[0]) ^ 1n, 32); }) }));
-    rec.check('f.iii.commitmentRefused', i3.refused && ['COMMITMENT_MISMATCH', 'RECIPIENT_MISMATCH', 'CALLDATA_INVALID'].includes(i3.reason) && i3.journalState === 'failed' && i3.nonceUnchanged, i3);
+    rec.check('f.iii.commitmentRefused', i3.refused && ['COMMITMENT_MISMATCH', 'RECIPIENT_MISMATCH', 'CALLDATA_INVALID'].includes(i3.reason) && i3.journalState === 'failed' && i3.nonceUnchanged, { ...i3, provider: undefined });
     const otherContract = tk.address;
     const i4 = await fRun('iv.target', malicious({ proveTransfer: async (req) => { const pr = await legitProof(req); return { ...pr, transaction: { ...pr.transaction, to: otherContract } }; } }));
-    rec.check('f.iv.targetRefused', i4.refused && i4.reason === 'TARGET_MISMATCH' && i4.journalState === 'failed' && i4.nonceUnchanged, i4);
+    rec.check('f.iv.targetRefused', i4.refused && i4.reason === 'TARGET_MISMATCH' && i4.journalState === 'failed' && i4.nonceUnchanged, { ...i4, provider: undefined });
     // Honest replay of the same real proof is accepted (control: the mutations above are what got refused).
     const ctl = await fRun('control.honestReplay', malicious({ proveTransfer: (req) => legitProof(req) }));
-    rec.check('f.control.unmutatedProofAccepted', ctl.txReturned && ctl.journalState === 'submitted', ctl);
-    // (v) POI/eligibility lie on a POI-required deployment config.
-    const poiRaw = { ...env.deploymentRaw, poiRequired: true };
+    rec.check('f.control.unmutatedProofAccepted', ctl.txReturned && ctl.journalState === 'submitted', { ...ctl, provider: undefined });
+    // Never sent: abandon it (R1, W6-04) so the next spends are not blocked by an unreconciled intent.
+    await K.mine(env, env.deployment.minConfirmations);
+    const ctlAb = await ctl.provider.abandon({ intentDigest: ctl.digest, userAcknowledged: true });
+    rec.check('f.control.unsentSpendAbandoned(nullifiersUnspent)', ctlAb.status === 'abandoned' && ctlAb.evidence === 'no-receipt', ctlAb);
+    // (v) POI. R1 (W1c D1): a POI-required deployment is refused on 31337 by validateDeployment AND by the factory, so
+    // the engine-asserted POI path cannot be exercised locally; the real port reports no POI lists on Hardhat.
+    const poiRaw = { ...env.deploymentRaw, poiRequired: true, poiListKeys: ['ab'.repeat(32)] };
     const poiValid = await K.refusal(() => RG.validateDeployment(poiRaw));
-    rec.check('f.v.validateDeploymentRefusesPoiOn31337', poiValid.threw && poiValid.reason === 'DEPLOYMENT_INVALID', poiValid);
-    const poiDeployment = Object.freeze({ ...env.deployment, poiRequired: true }); // test-only construct, bypasses validateDeployment
-    const liar = malicious({
-      status: async () => ({ ...(await payerSdk.port.status()), poiRequired: true }),
-      poiNodeStatus: async () => 'reachable',
-      proveTransfer: (req) => legitProof(req),
-    });
-    const v1 = await fRun('v.poiLie', liar, poiDeployment);
-    rec.defect('f.v.poiLieNotDetectable', {
-      severity: 'medium',
-      expected: 'refused before any transaction is returned (brief f.v)',
-      actual: v1.refused ? `refused (${v1.code}/${v1.reason})` : 'accepted: authorize returned a transaction and recorded `submitted`',
-      reproduced: !v1.refused,
-      detail: {
-        ...v1,
-        input: 'deployment {...local, poiRequired:true}; port status.poiRequired=true, poiNodeStatus="reachable", balances = real SDK buckets (POI not tracked on Hardhat, all Spendable)',
-        why: 'provider.ts checkEligibility trusts the port\'s POI buckets (W3-D11); the contract does not enforce POI, so nothing downstream catches the lie',
-      },
-    });
+    rec.check('f.v.validateDeploymentRefusesPoiOn31337', poiValid.threw && poiValid.reason === 'DEPLOYMENT_INVALID', { ...poiValid, error: undefined });
+    const poiDeployment = Object.freeze({ ...env.deployment, poiRequired: true, poiListKeys: Object.freeze(['ab'.repeat(32)]) }); // bypasses validateDeployment
+    const poiFactory = await K.refusal(() => mk(malicious({ status: async () => ({ ...(await payerSdk.port.status()), poiRequired: true }), poiNodeStatus: async () => 'reachable' }), { deployment: poiDeployment }));
+    rec.check('f.v.factoryRefusesPoiRequiredDeploymentOn31337(W1c-D1)', poiFactory.threw && poiFactory.reason === 'DEPLOYMENT_INVALID', { ...poiFactory, error: undefined });
+    const poiLists = await K.refusal(() => payerSdk.port.poiLists(31337));
+    rec.check('f.v.realPortPoiListsRefusedOnHardhat(engine enforces none)', poiLists.threw && /POI is not required/.test(poiLists.message), { ...poiLists, error: undefined });
+    rec.check('f.v.realPortStatusPoiRequiredFalse', (await payerSdk.port.status()).poiRequired === false);
     const v2 = await fRun('v.statusPoiMismatch', malicious({ status: async () => ({ ...(await payerSdk.port.status()), poiRequired: true }) }));
-    rec.check('f.v.statusPoiMismatchRefused(ENGINE_MISMATCH)', v2.refused && v2.reason === 'ENGINE_MISMATCH' && v2.journalState === null, v2);
-    const v3 = await fRun('v.poiNodeUnreachable', malicious({ status: async () => ({ ...(await payerSdk.port.status()), poiRequired: true }), poiNodeStatus: async () => 'unreachable' }), poiDeployment);
-    rec.check('f.v.poiNodeUnreachableRefused', v3.refused && v3.code === 'ELIGIBILITY_NOT_MET' && v3.journalState === null, v3);
-    const v4 = await fRun('v.poiPendingBuckets', malicious({
-      status: async () => ({ ...(await payerSdk.port.status()), poiRequired: true }), poiNodeStatus: async () => 'reachable',
-      balances: async (q) => { const r = await payerSdk.port.balances(q); return { ...r, Spendable: 0n, MissingExternalPOI: r.Spendable }; },
-    }), poiDeployment);
-    rec.check('f.v.poiPendingBucketsRefused', v4.refused && v4.journalState === null, v4);
+    rec.check('f.v.statusPoiMismatchRefused(ENGINE_MISMATCH)', v2.refused && v2.reason === 'ENGINE_MISMATCH' && v2.journalState === null, { ...v2, provider: undefined });
+    rec.residual('R1-W1c-D1.engineAssertedPoi', {
+      severity: 'medium',
+      why: 'On POI chains the adapter still relies on the engine port for POI (status.poiRequired, poiNodeStatus, poiLists keys and refresh time, POI balance buckets); a lying port is not detectable by the adapter. On 31337 the FINAL API refuses a POI-required deployment (validateDeployment and the factory), so this path cannot run locally; the real port refuses poiLists on Hardhat.',
+      detail: { factory: poiFactory.reason ?? null, poiLists: poiLists.message ?? null },
+    });
+    // (vi) tampered cached artifact (W6S-06 / W6-CRYPTO-06): the in-memory artifact cache holds modified bytes that still
+    // prove (a valid WASM custom section is appended); the port attests the loaded bytes, the adapter refuses the pins.
+    const CUSTOM_SECTION = Buffer.from([0x00, 0x05, 0x04, 0x74, 0x65, 0x73, 0x74]); // id 0, size 5, name "test"
+    const originals = {};
+    for (const [n, m] of K.SHAPES) {
+      const v = `${String(n).padStart(2, '0')}x${String(m).padStart(2, '0')}`;
+      originals[v] = await walletSdk.getArtifacts({ nullifiers: Array(n).fill(0n), commitmentsOut: Array(m).fill(0n) });
+      walletSdk.overrideArtifact(v, { ...originals[v], wasm: Buffer.concat([Buffer.from(originals[v].wasm), CUSTOM_SECTION]) });
+    }
+    let i6;
+    try {
+      i6 = await K.phase(timings, 'f.vi.tamperedCachedArtifact(prove)', () => fRun('vi.tamperedCachedArtifact', payerSdk.port, { intent: fIntent(AMOUNTS.small + 1n) }));
+    } finally {
+      for (const [v, a] of Object.entries(originals)) walletSdk.overrideArtifact(v, a);
+    }
+    const lastLoad = K.SHAPES.map(([n, m]) => PE.artifactLoads.latest(`${String(n).padStart(2, '0')}x${String(m).padStart(2, '0')}`)).filter(Boolean).sort((x, y) => y.seq - x.seq)[0];
+    rec.check('f.vi.tamperedCachedArtifactRefused(ARTIFACT_MISMATCH)', i6.refused && i6.reason === 'ARTIFACT_MISMATCH' && i6.journalState === 'failed' && i6.nonceUnchanged,
+      { ...i6, provider: undefined, attestedWasmSha256: lastLoad?.wasmSha256, pinnedWasmSha256: env.deployment.artifacts[lastLoad?.shape]?.wasmSha256 });
+    // After restoring the cache, the same payment proves and verifies again (the refusal came from the tampered bytes).
+    const i6ok = await K.phase(timings, 'f.vi.afterCacheRestored(prove)', () => fRun('vi.afterCacheRestored', payerSdk.port, { intent: fIntent(AMOUNTS.small + 2n) }));
+    rec.check('f.vi.untamperedCacheAccepted', i6ok.txReturned && i6ok.journalState === 'submitted', { ...i6ok, provider: undefined });
+    await K.mine(env, env.deployment.minConfirmations);
+    const i6okAb = await i6ok.provider.abandon({ intentDigest: i6ok.digest, userAcknowledged: true });
+    rec.check('f.vi.unsentControlAbandoned', i6okAb.status === 'abandoned', i6okAb);
     ev.f = f;
 
     // ------------------------------------------------------------------ (g) RPC failure mid-flow; relayed without broadcaster
@@ -314,21 +388,26 @@ export async function runPortE2E({ out, label = 'run' } = {}) {
     const rootSel = iface.getFunction('rootHistory').selector;
     const flaky = P.faultyChainReader(reader, (name, args) => name === 'call' && String(args[0]?.data ?? '').startsWith(rootSel));
     const g1Intent = fIntent();
-    const g1P = RG.createRailgunSettlementProvider({ ...base, reader: flaky, port: malicious({ proveTransfer: (req) => legitProof(req) }) });
-    const g1 = await K.refusal(() => g1P.authorize(g1Intent, { from: payerEOA.address }));
+    const g1P = await mk(malicious({ proveTransfer: (req) => legitProof(req) }), { reader: flaky });
+    const g1 = await K.refusal(() => auth(g1P, g1Intent, { from: payerEOA.address }));
     const g1Rec = await journal.get(await SP.intentDigest(g1Intent));
     g.rootHistoryRpcFailure = { ...g1, error: undefined, journalState: g1Rec?.state ?? null };
     rec.check('g.rpcFailureAfterProof.failClosed', g1.threw && g1.reason === 'RPC_UNAVAILABLE' && g1Rec?.state === 'failed', g.rootHistoryRpcFailure);
     // g2: RPC failure at quote (proxy code read) -> nothing recorded.
     const g2Intent = fIntent();
-    const g2P = RG.createRailgunSettlementProvider({ ...base, reader: P.faultyChainReader(reader, (name) => name === 'getCode') });
-    const g2 = await K.refusal(() => g2P.authorize(g2Intent, { from: payerEOA.address }));
+    let failCode = false;
+    const g2P = await mk(payerSdk.port, { reader: P.faultyChainReader(reader, (name) => failCode && name === 'getCode') });
+    const g2Reviewed = await K.prepareFor(g2P, g2Intent);
+    failCode = true;
+    const g2 = await K.refusal(() => g2P.authorize(g2Intent, { from: payerEOA.address, reviewed: g2Reviewed }));
     rec.check('g.rpcFailureAtQuote.noRecord', g2.threw && g2.reason === 'RPC_UNAVAILABLE' && (await journal.get(await SP.intentDigest(g2Intent))) === undefined, { ...g2, error: undefined });
     // g3: the ENGINE's RPC fails (eth_getLogs through the fault proxy) -> scan fails -> refused, nothing recorded.
     await K.mine(env, 1);
-    env.faults.setRule(failAllGetLogs());
     const g3Intent = fIntent();
-    const g3 = await K.refusal(() => payerProvider.authorize(g3Intent, { from: payerEOA.address }));
+    const g3Reviewed = await K.prepareFor(payerProvider, g3Intent);
+    await K.mine(env, 1);
+    env.faults.setRule(failAllGetLogs());
+    const g3 = await K.refusal(() => payerProvider.authorize(g3Intent, { from: payerEOA.address, reviewed: g3Reviewed }));
     env.faults.setRule(null);
     rec.check('g.engineRpcFailure.failClosed', g3.threw && ['WALLET_UNAVAILABLE', 'SYNC_FAILED'].includes(g3.reason) && (await journal.get(await SP.intentDigest(g3Intent))) === undefined, { ...g3, error: undefined, injected: env.faults.stats.injected });
     g.engineRpcFailure = { code: g3.code, reason: g3.reason, injected: { ...env.faults.stats.injected } };
@@ -337,14 +416,15 @@ export async function runPortE2E({ out, label = 'run' } = {}) {
     const deadBroadcaster = { quote: async () => { quoteCalls += 1; throw new Error('broadcaster unavailable'); } };
     for (const [id, extra] of [['noBroadcaster', {}], ['unavailableBroadcaster', { broadcaster: deadBroadcaster }]]) {
       const cnt = counted(payerSdk.port);
-      const p = RG.createRailgunSettlementProvider({ ...base, port: cnt.port, ...extra });
+      const p = await mk(cnt.port, extra);
+      const calls0 = JSON.stringify(cnt.calls);
       const intent = K.newIntent({ operation: 'private-transfer', submission: 'relayed-submission', asset: tk.address, amount: AMOUNTS.small, recipient: payee.railgunAddress });
       const nonce = await nonceOf(payerEOA.address);
-      const r = await K.refusal(() => p.authorize(intent, { from: payerEOA.address, acknowledged: ['broadcaster', 'p2p-network'] }));
+      const r = await K.refusal(() => auth(p, intent, { from: payerEOA.address, acknowledged: ['broadcaster', 'p2p-network'] }));
       const recd = await journal.get(await SP.intentDigest(intent));
       g[`relayed.${id}`] = { code: r.code, reason: r.reason, portCalls: cnt.calls, journal: recd?.state ?? null };
       rec.check(`g.relayed.${id}.refusedNoFallback`, r.threw && ['CAPABILITY_UNSUPPORTED', 'BROADCASTER_UNAVAILABLE'].includes(r.code ?? r.reason) && recd === undefined
-        && (cnt.calls.proveTransfer ?? 0) === 0 && (await nonceOf(payerEOA.address)) === nonce, g[`relayed.${id}`]);
+        && (cnt.calls.proveTransfer ?? 0) === 0 && JSON.stringify(cnt.calls) === calls0 && (await nonceOf(payerEOA.address)) === nonce, g[`relayed.${id}`]);
     }
     rec.check('g.relayed.broadcasterNeverCalledOnLocal', quoteCalls === 0, { quoteCalls });
     g.note = 'On 31337 the adapter never offers relayed submission (provider.ts relayOffered = !local && broadcaster), so the BROADCASTER_UNAVAILABLE branch is not reachable in a local E2E.';
@@ -355,6 +435,8 @@ export async function runPortE2E({ out, label = 'run' } = {}) {
     ev.estimates = [...payerSdk.stats.estimates, ...payeeSdk.stats.estimates];
     ev.scans = { payer: payerSdk.stats.scans, payee: payeeSdk.stats.scans };
     ev.verifierCalls = verifier.calls();
+    ev.verifierCallsNote = 'includes the factory known-answer test (W6-CRYPTO-09) run by every createRailgunSettlementProvider';
+    ev.artifactLoads = PE.artifactLoads.seq();
     ev.chainReaderCalls = reader.counts();
     ev.egress = { poiSentinelRequests: PE.poiSentinelRequests(), engineRpc: 'loopback fault proxy -> anvil only', faultProxy: { forwarded: env.faults.stats.forwarded, injected: env.faults.stats.injected } };
     rec.check('egress.noPoiRequests', ev.egress.poiSentinelRequests.length === 0);
@@ -370,8 +452,9 @@ export async function runPortE2E({ out, label = 'run' } = {}) {
   ev.elapsedMs = Math.round(performance.now() - tStart);
   ev.checks = rec.checks;
   ev.defects = rec.defects;
+  ev.residuals = rec.residuals ?? [];
   const failed = rec.checks.filter((c) => !c.pass);
-  ev.summary = { checks: rec.checks.length, passed: rec.checks.length - failed.length, failed: failed.map((c) => c.id), defectsReproduced: rec.defects.filter((d) => d.reproduced).map((d) => d.id) };
+  ev.summary = { checks: rec.checks.length, passed: rec.checks.length - failed.length, failed: failed.map((c) => c.id), defectsReproduced: rec.defects.filter((d) => d.reproduced).map((d) => d.id), residuals: ev.residuals.map((r) => r.id) };
   ev.result = failed.length === 0 ? 'PASS' : 'FAIL';
   if (out) {
     let runs = [];

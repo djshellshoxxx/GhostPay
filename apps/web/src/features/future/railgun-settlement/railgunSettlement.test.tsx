@@ -85,14 +85,15 @@ describe('FeeAuthorizationReview', () => {
 
     const user = userEvent.setup();
     const boxes = screen.getAllByRole<HTMLInputElement>('checkbox');
-    expect(boxes).toHaveLength(4);
+    // R1 (RG-PRIV-01, RG-PRIV-02): the fixture now carries the services and device-storage acknowledgements (6, was 4).
+    expect(boxes).toHaveLength(6);
     expect(continueButton().disabled).toBe(true);
-    expect(screen.getByText('Confirm all 4 items to continue (0 of 4 confirmed).')).toBeTruthy();
-    for (const b of boxes.slice(0, 3)) await user.click(b);
+    expect(screen.getByText('Confirm all 6 items to continue (0 of 6 confirmed).')).toBeTruthy();
+    for (const b of boxes.slice(0, 5)) await user.click(b);
     expect(continueButton().disabled).toBe(true);
     await user.click(boxes[1] as HTMLInputElement);
     await user.click(boxes[1] as HTMLInputElement);
-    await user.click(boxes[3] as HTMLInputElement);
+    await user.click(boxes[5] as HTMLInputElement);
     expect(continueButton().disabled).toBe(false);
     expect(screen.getByText('All items confirmed.')).toBeTruthy();
     await user.click(continueButton());
@@ -225,7 +226,7 @@ describe('status, recovery and runtime panels', () => {
     expect(screen.getAllByText(/Optional/)).toHaveLength(1);
     await expectAccessible(container);
     cleanup();
-    render(<RecoveryChecklist checklist={{ canSpend: false, summary: 'The recovery checklist could not be read, so spending is blocked.', items: [], error: 'Malformed recovery requirements or inventory.' }} />);
+    render(<RecoveryChecklist checklist={{ canSpend: false, summary: 'The recovery checklist could not be read, so spending is blocked.', items: [], error: 'Malformed recovery requirements or inventory.', watchedText: null }} />);
     expect(screen.getByRole('alert').textContent).toMatch(/could not be read/);
     expect(screen.queryByRole('list')).toBeNull();
   });
@@ -236,7 +237,7 @@ describe('status, recovery and runtime panels', () => {
     expect(screen.getByText('What you can do')).toBeTruthy();
     await expectAccessible(container);
     cleanup();
-    const { container: empty } = render(<RuntimeSupportNotice runtime={{ supported: true, summary: 'ok', missing: [], details: [] }} />);
+    const { container: empty } = render(<RuntimeSupportNotice runtime={{ supported: true, probe: 'active', summary: 'ok', missing: [], details: [] }} />);
     expect(empty.innerHTML).toBe('');
     cleanup();
     render(<RuntimeSupportNotice runtime={{ ...RUNTIME_NO_WASM, missing: [], details: [] }} />);

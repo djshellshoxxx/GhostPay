@@ -14,7 +14,17 @@ const STATUSES: readonly CapabilityStatus[] = ['supported', 'unsupported', 'requ
 
 export const EXTERNAL_PARTIES = Object.freeze(['rpc-provider', 'broadcaster', 'relayer', 'eligibility-service', 'indexer', 'p2p-network', 'artifact-host'] as const);
 export type ExternalParty = (typeof EXTERNAL_PARTIES)[number];
+/** Network-path observers named in {@link PrivacyGuarantees.visibleTo}. */
 export type Observer = ExternalParty | 'recipient';
+/**
+ * Observers outside the network path (R1-INT, RG-PRIV-02), named in {@link PrivacyGuarantees.atRest}. `local-device`:
+ * anyone with access to this device's storage (another user or profile on the device, malware, a lost or seized
+ * device, a copy of the browser profile).
+ */
+export const LOCAL_OBSERVERS = Object.freeze(['local-device'] as const);
+export type LocalObserver = (typeof LOCAL_OBSERVERS)[number];
+/** Every observer a guarantee can name: `visibleTo` takes {@link Observer}, `atRest` takes {@link LocalObserver}. */
+export const OBSERVERS = Object.freeze([...EXTERNAL_PARTIES, 'recipient', ...LOCAL_OBSERVERS] as const);
 export const DATA_ITEMS = Object.freeze([
   'sender-public-address', 'recipient-public-address', 'sender-shielded-address', 'recipient-shielded-address', 'amount', 'asset',
   'timing', 'deposit-withdrawal-link', 'sender-recipient-link', 'fee-amount', 'ip-address', 'scan-range', 'balance',
@@ -74,6 +84,13 @@ export interface PrivacyGuarantees {
   readonly publiclyObservable: readonly DataItem[];
   readonly visibleTo: readonly { readonly party: Observer; readonly items: readonly DataItem[] }[];
   readonly assumptions: readonly string[];
+  /**
+   * R1-INT (RG-PRIV-02, additive): what the operation leaves readable in storage on this device, and for whom
+   * (`local-device`), at most one entry per observer, each with at least one item. Kept apart from `visibleTo` so that
+   * exhaustive `Record<Observer, …>` consumers keep compiling. Omitted means the provider states nothing about local
+   * storage; it never means "nothing is stored".
+   */
+  readonly atRest?: readonly { readonly party: LocalObserver; readonly items: readonly DataItem[] }[];
 }
 
 export interface ProviderAvailability {
@@ -116,7 +133,11 @@ export interface BalanceReport {
 export interface SettlementProvider {
   readonly descriptor: ProviderDescriptor;
   readonly capabilities: (chainId: number) => CapabilityMatrix;
-  readonly guarantees: (operation: Operation, submission: SubmissionMode) => PrivacyGuarantees;
+  /**
+   * @param chainId R1 (W3-D2, additive): the chain the guarantees are for. A provider whose guarantees differ per chain
+   *   must refuse a chain it does not serve; omitted means the provider's own (single) chain.
+   */
+  readonly guarantees: (operation: Operation, submission: SubmissionMode, chainId?: number) => PrivacyGuarantees;
   readonly availability: (chainId: number) => Promise<ProviderAvailability>;
   /** What a user must keep, and what must be re-read from chain or services, to recover funds. */
   readonly recoveryRequirements: () => readonly RecoveryRequirement[];
@@ -212,6 +233,7 @@ export function validateGuarantees(g: unknown): PrivacyGuarantees {
   const assumptions = denseArray(g['assumptions'], 'assumptions');
   if (assumptions.length === 0) return bad('guarantees need assumptions');
   const parties: readonly Observer[] = [...EXTERNAL_PARTIES, 'recipient'];
+  const atRest = g['atRest'];
   return Object.freeze({
     operation: g['operation'] as Operation, submission: g['submission'] as SubmissionMode, hiddenOnChain: hidden, publiclyObservable: pub,
     visibleTo: Object.freeze(visibleTo.map((v) => {
@@ -219,7 +241,20 @@ export function validateGuarantees(g: unknown): PrivacyGuarantees {
       return Object.freeze({ party: v['party'] as Observer, items: list(v['items'], DATA_ITEMS, 'visibleTo items') });
     })),
     assumptions: Object.freeze(assumptions.map(assertNoForbiddenClaims)),
+    ...(atRest === undefined ? {} : { atRest: atRestOf(atRest) }),
   });
+}
+
+function atRestOf(raw: unknown): NonNullable<PrivacyGuarantees['atRest']> {
+  const seen = new Set<LocalObserver>();
+  return Object.freeze(denseArray(raw, 'atRest').map((v) => {
+    if (!isObj(v) || !LOCAL_OBSERVERS.includes(v['party'] as LocalObserver) || seen.has(v['party'] as LocalObserver)) return bad('atRest party');
+    const party = v['party'] as LocalObserver;
+    seen.add(party);
+    const items = list(v['items'], DATA_ITEMS, 'atRest items');
+    if (items.length === 0) bad('atRest items must not be empty');
+    return Object.freeze({ party, items });
+  }));
 }
 
 /**

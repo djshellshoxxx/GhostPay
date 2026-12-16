@@ -1,11 +1,40 @@
 // Local anvil (chain 31337) lifecycle for the RAILGUN qualification harness.
-// Starts only processes it owns, on a random free loopback port, and kills them on stop().
+// Starts only processes it owns, on a random free loopback port, and kills them on stop(). Every anvil still running
+// when the owning process exits (normal exit, process.exit, uncaught error, SIGINT/SIGTERM) is killed by an exit hook
+// (R1, W6S-05: a crashed runner leaked its anvil). A SIGKILL of the owner cannot be intercepted.
 import { spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
 import { createServer } from 'node:net';
+import { resolveBin } from './paths.mjs';
 
-export const DEFAULT_ANVIL_BIN = process.env.ANVIL_BIN ?? '/home/user/tools/anvil';
+/** anvil from ANVIL_BIN or PATH (null when missing). */
+export const anvilBin = (env = process.env) => resolveBin('ANVIL_BIN', 'anvil', env);
 export const LOCAL_CHAIN_ID = 31337;
+
+const live = new Set();
+let hooked = false;
+function killLive() {
+  for (const c of live) {
+    try {
+      c.kill('SIGKILL');
+    } catch {
+      // already gone
+    }
+  }
+  live.clear();
+}
+function installExitHook() {
+  if (hooked) return;
+  hooked = true;
+  process.on('exit', killLive);
+  for (const sig of ['SIGINT', 'SIGTERM']) {
+    process.once(sig, () => {
+      killLive();
+      process.exit(128 + (sig === 'SIGINT' ? 2 : 15));
+    });
+  }
+}
+/** pids of anvil children this process started and has not seen exit. */
+export const liveAnvilPids = () => [...live].map((c) => c.pid);
 
 export const freePort = () =>
   new Promise((resolve, reject) => {
@@ -34,11 +63,13 @@ const rpc = async (url, method, params = []) => {
  * (solc 0.8.17, 200 runs) fits EIP-170, so the default limit is kept.
  * @returns {Promise<{url: string, port: number, pid: number, version: string, stop: () => Promise<void>}>}
  */
-export async function startAnvil({ bin = DEFAULT_ANVIL_BIN, extraArgs = [] } = {}) {
-  if (!existsSync(bin)) throw new Error(`anvil binary not found at ${bin} (set ANVIL_BIN)`);
+export async function startAnvil({ bin = anvilBin(), extraArgs = [] } = {}) {
+  if (bin === null || bin === undefined) throw new Error('anvil binary not found (set ANVIL_BIN or put anvil on PATH)');
   const port = await freePort();
   const args = ['--host', '127.0.0.1', '--port', String(port), '--chain-id', String(LOCAL_CHAIN_ID), '--silent', ...extraArgs];
+  installExitHook();
   const child = spawn(bin, args, { stdio: ['ignore', 'ignore', 'pipe'] });
+  live.add(child);
   let stderr = '';
   child.stderr.on('data', (d) => {
     stderr += d.toString();
@@ -47,6 +78,12 @@ export async function startAnvil({ bin = DEFAULT_ANVIL_BIN, extraArgs = [] } = {
   let exited = false;
   child.on('exit', () => {
     exited = true;
+    live.delete(child);
+  });
+  child.on('error', (e) => {
+    exited = true;
+    live.delete(child);
+    stderr += String(e?.message ?? e);
   });
   const deadline = Date.now() + 20_000;
   for (;;) {

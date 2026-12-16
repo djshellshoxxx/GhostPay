@@ -1,5 +1,8 @@
-import { SettlementError, fail } from './errors.js';
-import { SETTLEMENT_STATES, classifyInterruption, isTerminal, transition, type InterruptionClass, type SettlementState } from './lifecycle.js';
+import { SettlementError, fail, type SettlementErrorCode } from './errors.js';
+import {
+  ON_CHAIN_PENDING_STATES, PRE_SUBMISSION_STATES, SETTLEMENT_STATES, classifyInterruption, classifyRecord, isTerminal, lifecycleInvariantViolation,
+  reconciliationPath, transition, type InterruptionClass, type SettlementState, type TransitionOptions,
+} from './lifecycle.js';
 
 /**
  * One authorization record per intent digest. `payload` is opaque bytes the CALLER encrypts (for example with the
@@ -14,6 +17,23 @@ export interface JournalRecord {
   /** Set once, on a terminal state, by {@link SettlementGuard.release}. */
   readonly released: boolean;
   readonly payload: Uint8Array;
+  /** Keyed payment-content tag (`intentContentKey`), stored only when `acquire` was given one (R1, W6-09). */
+  readonly contentKey?: string;
+}
+
+/** Options of {@link SettlementGuard.acquire} (R1, W6-09). Without options `acquire` behaves as before. */
+export interface AcquireOptions {
+  /**
+   * Keyed payment-content tag from `intentContentKey`. Refuses DUPLICATE_AUTHORIZATION while another unreleased record
+   * with the same tag is in progress, may be on chain, or is confirmed: a double click or naive retry of the same
+   * payment collides although each intent has a new random id. Stored in clear in the record, so it MUST be keyed.
+   */
+  readonly contentKey?: string;
+  /**
+   * Refuses while any other unreleased record is in progress (DUPLICATE_AUTHORIZATION) or may be on chain
+   * (RECONCILIATION_REQUIRED), deposits included. One journal should serve one wallet.
+   */
+  readonly exclusive?: boolean;
 }
 
 /**
@@ -62,15 +82,26 @@ export class InMemoryIntentJournal implements IntentJournalPort {
 const DIGEST = /^sha256:[0-9a-f]{64}$/;
 const conflict = (): never => fail('JOURNAL_CONFLICT', 'journal record changed; reload before writing');
 
+const CONTENT_KEY = /^[a-z0-9-]{1,32}:[0-9a-f]{32,128}$/;
+
+/** Shape plus the lifecycle invariants (R1, W6-13): a lost update or corrupted record fails closed instead of hiding. */
 function checked(v: unknown, digest?: string): JournalRecord {
   const r = v as Partial<JournalRecord> | null;
   if (typeof r !== 'object' || r === null || typeof r.intentDigest !== 'string' || !DIGEST.test(r.intentDigest) || (digest !== undefined && r.intentDigest !== digest) ||
     !Number.isSafeInteger(r.version) || (r.version as number) < 1 || !SETTLEMENT_STATES.includes(r.state as SettlementState) ||
-    typeof r.everSubmitted !== 'boolean' || typeof r.released !== 'boolean' || !(r.payload instanceof Uint8Array)) {
+    typeof r.everSubmitted !== 'boolean' || typeof r.released !== 'boolean' || !(r.payload instanceof Uint8Array) ||
+    (r.contentKey !== undefined && (typeof r.contentKey !== 'string' || !CONTENT_KEY.test(r.contentKey)))) {
     return fail('INVALID_INPUT', 'journal returned a malformed record');
   }
+  const broken = lifecycleInvariantViolation(r as JournalRecord);
+  if (broken !== null) fail('INVALID_INPUT', `journal returned an inconsistent record (${broken}); reconcile chain state before any retry`);
   return r as JournalRecord;
 }
+
+const BLOCKED_TEXT: Readonly<Partial<Record<SettlementErrorCode, string>>> = {
+  DUPLICATE_AUTHORIZATION: 'another authorization for this payment, or another intent in progress, already exists; finish, abandon or release it first',
+  RECONCILIATION_REQUIRED: 'an earlier intent may still be on chain; reconcile it before authorizing another',
+};
 
 async function port<T>(f: () => Promise<T>): Promise<T> {
   try {
@@ -93,13 +124,52 @@ export class SettlementGuard {
 
   /**
    * Records the single authorization for `intentDigest` (state `authorized`).
-   * @throws SettlementError DUPLICATE_AUTHORIZATION (any earlier record, released or not), INVALID_INPUT, JOURNAL_UNAVAILABLE.
+   *
+   * With {@link AcquireOptions} it also refuses while a conflicting record exists. The check runs before the insert
+   * and again after it; if a conflicting record appeared in between (another tab), this record is moved to `abandoned`
+   * and the call refuses, so at most one of two racing tabs proceeds (both may refuse). This relies on the port's
+   * documented atomic, linearizable methods; serialize authorization with a Web Lock for a stricter guarantee.
+   * @throws SettlementError DUPLICATE_AUTHORIZATION (any earlier record with this digest, released or not; or a content
+   *   or exclusivity conflict), RECONCILIATION_REQUIRED (exclusive: an earlier intent may be on chain), INVALID_INPUT,
+   *   JOURNAL_UNAVAILABLE.
    */
-  public async acquire(intentDigest: string, payload: Uint8Array): Promise<JournalRecord> {
+  public async acquire(intentDigest: string, payload: Uint8Array, opts: AcquireOptions = {}): Promise<JournalRecord> {
     if (typeof intentDigest !== 'string' || !DIGEST.test(intentDigest) || !(payload instanceof Uint8Array)) fail('INVALID_INPUT', 'acquire needs a digest and payload bytes');
-    const rec: JournalRecord = { intentDigest, version: 1, state: 'authorized', everSubmitted: false, released: false, payload };
+    if (typeof opts !== 'object' || opts === null) return fail('INVALID_INPUT', 'acquire options must be an object');
+    const { contentKey, exclusive } = opts;
+    if ((contentKey !== undefined && (typeof contentKey !== 'string' || !CONTENT_KEY.test(contentKey))) || (exclusive !== undefined && typeof exclusive !== 'boolean')) {
+      fail('INVALID_INPUT', 'acquire options: contentKey must be a keyed tag, exclusive a boolean');
+    }
+    const o: AcquireOptions = { ...(contentKey === undefined ? {} : { contentKey }), ...(exclusive === undefined ? {} : { exclusive }) };
+    const guarded = o.exclusive === true || o.contentKey !== undefined;
+    if (guarded) this.refuseIf(await this.blocker(intentDigest, o));
+    const rec: JournalRecord = { intentDigest, version: 1, state: 'authorized', everSubmitted: false, released: false, payload, ...(o.contentKey === undefined ? {} : { contentKey: o.contentKey }) };
     if (!(await port(() => this.journal.putIfAbsent(rec)))) fail('DUPLICATE_AUTHORIZATION', 'this intent was already authorized');
+    if (guarded) {
+      const late = await this.blocker(intentDigest, o).catch((e: unknown) => (e instanceof SettlementError ? e.code : 'JOURNAL_UNAVAILABLE'));
+      if (late !== null) {
+        await this.write(rec, { ...rec, version: 2, state: 'abandoned' }).catch(() => undefined);
+        this.refuseIf(late);
+      }
+    }
     return copy(rec);
+  }
+
+  private refuseIf(code: SettlementErrorCode | null): void {
+    if (code !== null) fail(code, BLOCKED_TEXT[code] ?? 'journal check failed; do not proceed');
+  }
+
+  /** First conflict with `o` among the other unreleased records, or null. */
+  private async blocker(own: string, o: AcquireOptions): Promise<SettlementErrorCode | null> {
+    for (const { record: r } of await this.open()) {
+      if (r.intentDigest === own) continue;
+      const pending = ON_CHAIN_PENDING_STATES.includes(r.state);
+      const inProgress = PRE_SUBMISSION_STATES.includes(r.state);
+      if (o.exclusive === true && pending) return 'RECONCILIATION_REQUIRED';
+      if (o.exclusive === true && inProgress) return 'DUPLICATE_AUTHORIZATION';
+      if (o.contentKey !== undefined && r.contentKey === o.contentKey && (pending || inProgress || r.state === 'confirmed')) return 'DUPLICATE_AUTHORIZATION';
+    }
+    return null;
   }
 
   private async current(intentDigest: string): Promise<JournalRecord> {
@@ -115,9 +185,11 @@ export class SettlementGuard {
 
   /**
    * Compare-and-set state change following the lifecycle table.
-   * @throws SettlementError ILLEGAL_TRANSITION, RECONCILIATION_REQUIRED, JOURNAL_CONFLICT, INVALID_INPUT, JOURNAL_UNAVAILABLE.
+   * @param opts `reconciled` (chain evidence) and, for `submitted -> abandoned`, `abandonEvidence` (R1, W6-04).
+   * @throws SettlementError ILLEGAL_TRANSITION, RECONCILIATION_REQUIRED, CONSENT_REQUIRED, JOURNAL_CONFLICT, INVALID_INPUT,
+   *   JOURNAL_UNAVAILABLE.
    */
-  public async advance(intentDigest: string, expectedVersion: number, to: SettlementState, payload: Uint8Array, opts: { readonly reconciled?: boolean } = {}): Promise<JournalRecord> {
+  public async advance(intentDigest: string, expectedVersion: number, to: SettlementState, payload: Uint8Array, opts: TransitionOptions = {}): Promise<JournalRecord> {
     if (!(payload instanceof Uint8Array)) fail('INVALID_INPUT', 'payload must be bytes');
     const cur = await this.current(intentDigest);
     if (cur.released) fail('ILLEGAL_TRANSITION', 'record is released');
@@ -127,8 +199,29 @@ export class SettlementGuard {
   }
 
   /**
-   * Marks a terminal record released. The digest stays recorded, so it can never be authorized again.
-   * @throws SettlementError RECONCILIATION_REQUIRED (submitted/included), ILLEGAL_TRANSITION (other non-terminal), JOURNAL_CONFLICT.
+   * Applies a reconciliation outcome (R1, RG-REC-05): steps through `reconciliationPath(record, to)` with
+   * {@link advance}, each step a compare-and-set, for example `submitted -> included -> confirmed` for a recovery
+   * `recommendedState` of `confirmed`. Already in `to`: returns the record unchanged (no write). If a later step loses
+   * a race, the record stays at the last written (legal) state and JOURNAL_CONFLICT is thrown.
+   * @throws SettlementError ILLEGAL_TRANSITION (no legal path), plus {@link advance} codes.
+   */
+  public async advanceTo(intentDigest: string, expectedVersion: number, to: SettlementState, payload: Uint8Array, opts: TransitionOptions = {}): Promise<JournalRecord> {
+    if (!(payload instanceof Uint8Array)) fail('INVALID_INPUT', 'payload must be bytes');
+    let cur = await this.current(intentDigest);
+    if (cur.released) fail('ILLEGAL_TRANSITION', 'record is released');
+    if (cur.version !== expectedVersion) conflict();
+    const path = reconciliationPath(cur, to);
+    if (path === null) return fail('ILLEGAL_TRANSITION', `no legal path ${cur.state} -> ${String(to)}`);
+    for (const step of path) cur = await this.advance(intentDigest, cur.version, step, payload, opts);
+    return copy(cur);
+  }
+
+  /**
+   * Marks a terminal record released. The digest stays recorded, so it can never be authorized again. An intent
+   * abandoned after submission is never released: it stays watched until chain evidence moves it to `included` or
+   * `failed` (R1, W6-04).
+   * @throws SettlementError RECONCILIATION_REQUIRED (submitted/included/watched abandoned), ILLEGAL_TRANSITION (other
+   *   non-terminal), JOURNAL_CONFLICT.
    */
   public async release(intentDigest: string, expectedVersion: number): Promise<JournalRecord> {
     const cur = await this.current(intentDigest);
@@ -137,13 +230,27 @@ export class SettlementGuard {
     if (!isTerminal(cur.state)) {
       fail(classifyInterruption(cur.state).mustReconcileBeforeRetry ? 'RECONCILIATION_REQUIRED' : 'ILLEGAL_TRANSITION', `cannot release in state ${cur.state}`);
     }
+    if (cur.state === 'abandoned' && cur.everSubmitted) fail('RECONCILIATION_REQUIRED', 'abandoned after submission: keep reconciling for late inclusion until it is included or failed');
     return this.write(cur, { ...cur, version: cur.version + 1, released: true });
   }
 
-  /** Records needing attention after a restart (not yet released), each with its interruption class. */
+  /**
+   * Records needing attention after a restart (not yet released), each with its interruption class
+   * (`classifyRecord`: an intent abandoned after submission is `watch-late-inclusion`).
+   * @throws SettlementError INVALID_INPUT for any malformed or inconsistent record (fail closed), JOURNAL_UNAVAILABLE.
+   */
   public async open(): Promise<readonly { readonly record: JournalRecord; readonly interruption: InterruptionClass }[]> {
+    return (await this.records()).filter((r) => !r.released).map((record) => ({ record, interruption: classifyRecord(record) }));
+  }
+
+  /**
+   * Every record, released ones included, each checked like {@link open} (R1-INT): the validated journal view and
+   * record count the RAILGUN recovery module needs (`IntentJournalPort.list()` with the lifecycle invariants applied).
+   * @throws SettlementError INVALID_INPUT for any malformed or inconsistent record (fail closed), JOURNAL_UNAVAILABLE.
+   */
+  public async records(): Promise<readonly JournalRecord[]> {
     const all = await port(() => this.journal.list());
     if (!Array.isArray(all)) return fail('INVALID_INPUT', 'journal list malformed');
-    return all.map((r) => checked(r)).filter((r) => !r.released).map((record) => ({ record, interruption: classifyInterruption(record.state) }));
+    return Object.freeze(all.map((r) => copy(checked(r))));
   }
 }

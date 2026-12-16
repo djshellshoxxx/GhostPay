@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { buildInventory, decodeInventory, encodeInventory, type InventoryInput, type VerifiedRailgunInventory } from './inventory.js';
+import { InMemoryIntentJournal, SettlementGuard } from '@ghostpay/settlement-provider';
+import { buildInventory, decodeInventory, encodeInventory, type InventoryInput, type JournalView, type VerifiedRailgunInventory } from './inventory.js';
 import {
   InMemoryRestoreSessionStore,
+  applyReconciliation,
   assessLocalState,
   readRestorePhase,
   restoreRailgunWallet,
@@ -11,7 +13,9 @@ import {
   type RestoreSessionRecord,
 } from './restore.js';
 import { assertRailgunSpendSafeguards } from './safeguards.js';
-import { ADDRESS_A, ADDRESS_B, FakeRestorePort, baseInput, digestN, errReason, fingerprintOf, txN } from './recovery.testutil.js';
+import {
+  ADDRESS_A, ADDRESS_B, FakeRestorePort, PROXIES, baseInput, depositIntent, digestN, errReason, fingerprintOf, shieldReceipt, spendIntent, spendReceipt, txN,
+} from './recovery.testutil.js';
 
 const verified = async (over: Partial<InventoryInput> = {}): Promise<VerifiedRailgunInventory> => decodeInventory(await encodeInventory(buildInventory(baseInput(over))));
 let counter = 0;
@@ -22,14 +26,17 @@ const random = (b: Uint8Array): Uint8Array => {
   b[14] = (counter >> 8) & 0xff;
   return b;
 };
-const SUBMITTED = { intentDigest: digestN(5), chainId: 31337, state: 'submitted' as const, everSubmitted: true, txHash: txN(5), nullifiers: [{ treeNumber: 0, nullifier: txN(55) }], includedBlock: null };
+// R1: the submitted spend records the keccak256 of its calldata (txKeccak) so its receipt can be bound to it.
+const SUBMITTED = spendIntent(5);
+const FP = fingerprintOf(ADDRESS_A);
+const live = (n: number, state: JournalView['state'], everSubmitted: boolean): JournalView => ({ intentDigest: digestN(n), state, everSubmitted });
 
 function setup(inv: Partial<InventoryInput> = {}) {
   const port = new FakeRestorePort();
   const sessions = new InMemoryRestoreSessionStore();
   let clock = 1_800_000_500;
   const args = async (over: Partial<RestoreArgs> = {}): Promise<RestoreArgs> => ({
-    inventory: await verified(inv), port, sessions, now: () => clock, random, minConfirmations: 3, ...over,
+    inventory: await verified(inv), port, sessions, now: () => clock, random, minConfirmations: 3, railgunProxies: PROXIES, ...over,
   });
   return { port, sessions, args, tick: (s: number) => { clock += s; }, nowValue: () => clock };
 }
@@ -37,10 +44,21 @@ function setup(inv: Partial<InventoryInput> = {}) {
 describe('local state assessment', () => {
   it('distinguishes storage loss, a lagging engine and a consistent engine', async () => {
     const inv = await verified();
+    const own = { walletFingerprint: FP, scannedFromBlock: 10 };
     expect(assessLocalState(inv, [{ chainId: 31337, state: { walletLoaded: false, scannedToBlock: null, scannedAt: null } }])).toEqual([{ chainId: 31337, status: 'restore-required' }]);
-    expect(assessLocalState(inv, [{ chainId: 31337, state: { walletLoaded: true, scannedToBlock: null, scannedAt: null } }])).toEqual([{ chainId: 31337, status: 'sync-required' }]);
-    expect(assessLocalState(inv, [{ chainId: 31337, state: { walletLoaded: true, scannedToBlock: 99, scannedAt: 1 } }])).toEqual([{ chainId: 31337, status: 'sync-required' }]);
-    expect(assessLocalState(inv, [{ chainId: 31337, state: { walletLoaded: true, scannedToBlock: 100, scannedAt: 1 } }])).toEqual([{ chainId: 31337, status: 'consistent' }]);
+    expect(assessLocalState(inv, [{ chainId: 31337, state: { walletLoaded: true, scannedToBlock: null, scannedAt: null, ...own } }])).toEqual([{ chainId: 31337, status: 'sync-required' }]);
+    expect(assessLocalState(inv, [{ chainId: 31337, state: { walletLoaded: true, scannedToBlock: 99, scannedAt: 1, ...own } }])).toEqual([{ chainId: 31337, status: 'sync-required' }]);
+    expect(assessLocalState(inv, [{ chainId: 31337, state: { walletLoaded: true, scannedToBlock: 100, scannedAt: 1, ...own } }])).toEqual([{ chainId: 31337, status: 'consistent' }]);
+    // R1 (RG-REC-03): an engine that does not name this wallet is not this wallet's state
+    expect(assessLocalState(inv, [{ chainId: 31337, state: { walletLoaded: true, scannedToBlock: 100, scannedAt: 1 } }])).toEqual([{ chainId: 31337, status: 'restore-required' }]);
+    expect(assessLocalState(inv, [{ chainId: 31337, state: { walletLoaded: true, scannedToBlock: 100, scannedAt: 1, ...own, walletFingerprint: fingerprintOf(ADDRESS_B) } }]))
+      .toEqual([{ chainId: 31337, status: 'restore-required' }]);
+    // R1 (RG-REC-04): a scan lower bound above the plan start (or unknown) needs a sync
+    for (const scannedFromBlock of [11, null]) {
+      expect(assessLocalState(inv, [{ chainId: 31337, state: { walletLoaded: true, scannedToBlock: 100, scannedAt: 1, ...own, scannedFromBlock } }])).toEqual([{ chainId: 31337, status: 'sync-required' }]);
+    }
+    const noStart = buildInventory(baseInput({ chains: [{ chainId: 84532, creationBlock: null, lastFullScanBlock: null, lastFullScanAt: null, lastActivityBlock: null }], intents: [] }));
+    expect(assessLocalState(noStart, [{ chainId: 84532, state: { walletLoaded: true, scannedToBlock: 100, scannedAt: 1, ...own } }])).toEqual([{ chainId: 84532, status: 'sync-required' }]);
     // a chain the inventory covers but the caller did not report is treated as lost
     expect(assessLocalState(inv, [])).toEqual([{ chainId: 31337, status: 'restore-required' }]);
     expect(() => assessLocalState(inv, [{ chainId: 31337, state: null as never }])).toThrow();
@@ -127,9 +145,16 @@ describe('restore after browser storage loss', () => {
     const { args } = setup();
     expect(await errReason(async () => restoreRailgunWallet({ ...(await args()), inventory: buildInventory(baseInput()) as VerifiedRailgunInventory }))).toBe('RECOVERY_SAFEGUARD_UNMET/INVENTORY_UNVERIFIED');
     const s2 = setup({ chains: [{ chainId: 84532, creationBlock: null, lastFullScanBlock: null, lastFullScanAt: null, lastActivityBlock: null }], intents: [] });
-    expect(await errReason(async () => restoreRailgunWallet(await s2.args()))).toBe('RECOVERY_SAFEGUARD_UNMET/INVENTORY_INCOMPLETE');
-    const s3 = setup({ intents: [{ ...SUBMITTED, txHash: null, nullifiers: [] }] });
-    expect(await errReason(async () => restoreRailgunWallet(await s3.args()))).toBe('RECOVERY_SAFEGUARD_UNMET/INVENTORY_INCOMPLETE');
+    // R1 (W6-10): a public testnet chain needs at least the public-testnet confirmation floor
+    expect(await errReason(async () => restoreRailgunWallet(await s2.args()))).toBe('INVALID_INPUT');
+    expect(await errReason(async () => restoreRailgunWallet(await s2.args({ minConfirmations: 12 })))).toBe('RECOVERY_SAFEGUARD_UNMET/INVENTORY_INCOMPLETE');
+    // R1 (RG-REC-06): an intent without reconcilable evidence no longer refuses the (view-only) restore; it stays
+    // unresolved, so the restore never finishes and the spend gate keeps refusing
+    const s3 = setup({ intents: [{ ...SUBMITTED, txHash: null, nullifiers: [], txKeccak: [] }] });
+    const r3 = await restoreRailgunWallet(await s3.args());
+    expect(s3.port.scanCalls).toHaveLength(1);
+    expect(r3.phase).toBe('reconciling');
+    expect(r3.unresolved).toEqual([digestN(5)]);
   });
 });
 
@@ -250,7 +275,7 @@ describe('interrupted synchronization', () => {
 describe('journal reconciliation against chain', () => {
   it('a confirmed receipt with spent nullifiers reconciles to confirmed and records the inclusion block', async () => {
     const { port, args } = setup({ intents: [SUBMITTED] });
-    port.chains.get(31337)!.receipts.set(txN(5), { status: 'success', blockNumber: 150 });
+    port.chains.get(31337)!.receipts.set(txN(5), spendReceipt('success', 150, 5, [txN(55)]));
     port.chains.get(31337)!.spent.set(txN(55), 150);
     const r = await restoreRailgunWallet(await args());
     expect(r.phase).toBe('restored');
@@ -259,19 +284,31 @@ describe('journal reconciliation against chain', () => {
     expect(r.nextInventory!.chains[0]!.lastActivityBlock).toBe(150);
   });
 
-  it('spent nullifiers without a receipt (relayed submission) count as inclusion', async () => {
+  it('spent nullifiers without a recorded hash (relayed submission) count as inclusion only through the bound spending transaction', async () => {
     const { port, args } = setup({ intents: [{ ...SUBMITTED, txHash: null }] });
     port.chains.get(31337)!.spent.set(txN(55), 160);
+    port.chains.get(31337)!.spentBy.set(txN(55), txN(601));
+    port.chains.get(31337)!.receipts.set(txN(601), spendReceipt('success', 160, 5, [txN(55)]));
     const r = await restoreRailgunWallet(await args());
     expect(r.reconciliations[0]).toMatchObject({ evidence: 'nullifiers-spent', outcome: 'confirmed', block: 160 });
+    // R1 (W6-03): spent, but the spending transaction is unknown: never final
+    const u = setup({ intents: [{ ...SUBMITTED, txHash: null }] });
+    u.port.chains.get(31337)!.spent.set(txN(55), 160);
+    expect((await restoreRailgunWallet(await u.args())).reconciliations[0]).toMatchObject({ evidence: 'nullifiers-spent', outcome: 'unresolved', recommendedState: null });
   });
 
-  it('a reverted receipt with unspent nullifiers reconciles to failed', async () => {
+  it('a reverted own receipt: a deposit fails at the finality depth; a spend stays unresolved while its nullifiers are unspent', async () => {
+    // R1 (W6-03): a reverted spend's proof is replayable while its nullifiers are unspent, so it is never terminal
     const { port, args } = setup({ intents: [SUBMITTED] });
-    port.chains.get(31337)!.receipts.set(txN(5), { status: 'reverted', blockNumber: 150 });
+    port.chains.get(31337)!.receipts.set(txN(5), spendReceipt('reverted', 150, 5, []));
     const r = await restoreRailgunWallet(await args());
-    expect(r.reconciliations[0]).toMatchObject({ evidence: 'receipt-reverted', outcome: 'failed', recommendedState: 'failed' });
-    expect(r.phase).toBe('restored');
+    expect(r.reconciliations[0]).toMatchObject({ evidence: 'receipt-reverted', outcome: 'unresolved', recommendedState: null });
+    expect(r.phase).toBe('reconciling');
+    const d = setup({ intents: [depositIntent(8)] });
+    d.port.chains.get(31337)!.receipts.set(txN(8), shieldReceipt('reverted', 150, 8, txN(8 * 13)));
+    const rd = await restoreRailgunWallet(await d.args());
+    expect(rd.reconciliations[0]).toMatchObject({ evidence: 'receipt-reverted', outcome: 'failed', recommendedState: 'failed' });
+    expect(rd.phase).toBe('restored');
   });
 
   it('nothing on chain yet: stays reconciling (spend blocked) and completes on a later run', async () => {
@@ -280,7 +317,7 @@ describe('journal reconciliation against chain', () => {
     expect(r1.phase).toBe('reconciling');
     expect(r1.unresolved).toEqual([digestN(5)]);
     expect(r1.nextInventory).toBeNull();
-    port.chains.get(31337)!.receipts.set(txN(5), { status: 'success', blockNumber: 199 });
+    port.chains.get(31337)!.receipts.set(txN(5), spendReceipt('success', 199, 5, [txN(55)]));
     port.chains.get(31337)!.spent.set(txN(55), 199);
     const r2 = await restoreRailgunWallet(await args());
     expect(r2.reconciliations[0]).toMatchObject({ outcome: 'included', recommendedState: 'included' });
@@ -294,31 +331,53 @@ describe('journal reconciliation against chain', () => {
 
   it('contradictory evidence is a conflict and never resolves on its own', async () => {
     const a = setup({ intents: [SUBMITTED] });
-    a.port.chains.get(31337)!.receipts.set(txN(5), { status: 'success', blockNumber: 150 }); // success but nullifier unspent
+    a.port.chains.get(31337)!.receipts.set(txN(5), spendReceipt('success', 150, 5, [txN(55)])); // success but nullifier unspent
     expect((await restoreRailgunWallet(await a.args())).reconciliations[0]).toMatchObject({ outcome: 'conflict', recommendedState: null });
+    // R1 (W6-03): own reverted, and the nullifier was spent by a known transaction that is not this intent's
     const b = setup({ intents: [SUBMITTED] });
-    b.port.chains.get(31337)!.receipts.set(txN(5), { status: 'reverted', blockNumber: 150 });
+    b.port.chains.get(31337)!.receipts.set(txN(5), spendReceipt('reverted', 150, 5, []));
     b.port.chains.get(31337)!.spent.set(txN(55), 151);
+    b.port.chains.get(31337)!.spentBy.set(txN(55), txN(700));
+    b.port.chains.get(31337)!.receipts.set(txN(700), spendReceipt('success', 151, 700, [txN(55)]));
     expect((await restoreRailgunWallet(await b.args())).reconciliations[0]).toMatchObject({ outcome: 'conflict' });
     const c = setup({ intents: [{ ...SUBMITTED, txHash: null, nullifiers: [{ treeNumber: 0, nullifier: txN(55) }, { treeNumber: 0, nullifier: txN(56) }] }] });
     c.port.chains.get(31337)!.spent.set(txN(55), 151);
     expect((await restoreRailgunWallet(await c.args())).reconciliations[0]).toMatchObject({ outcome: 'conflict' });
+    // nullifiers spent by two different transactions cannot be one intent's inclusion
+    const d = setup({ intents: [{ ...SUBMITTED, txHash: null, nullifiers: [{ treeNumber: 0, nullifier: txN(55) }, { treeNumber: 0, nullifier: txN(56) }] }] });
+    for (const [n, by] of [[55, 801], [56, 802]] as const) {
+      d.port.chains.get(31337)!.spent.set(txN(n), 151);
+      d.port.chains.get(31337)!.spentBy.set(txN(n), txN(by));
+    }
+    expect((await restoreRailgunWallet(await d.args())).reconciliations[0]).toMatchObject({ evidence: 'nullifiers-spent', outcome: 'conflict' });
   });
 
-  it('intents that never left the device are reported not-sent and recommended abandoned', async () => {
-    const { args } = setup({ intents: [{ intentDigest: digestN(8), chainId: 31337, state: 'proved', everSubmitted: false, txHash: null, nullifiers: [], includedBlock: null }] });
-    const r = await restoreRailgunWallet(await args());
+  it('intents that never left the device are reported not-sent and recommended abandoned (live journal required)', async () => {
+    const proved = { intentDigest: digestN(8), chainId: 31337, state: 'proved' as const, everSubmitted: false, txHash: null, nullifiers: [], includedBlock: null };
+    const { args } = setup({ intents: [proved] });
+    const r = await restoreRailgunWallet(await args({ journal: [live(8, 'proved', false)] }));
     expect(r.reconciliations).toEqual([{ intentDigest: digestN(8), chainId: 31337, evidence: 'write-ahead-not-submitted', outcome: 'not-sent', block: null, recommendedState: 'abandoned' }]);
     expect(r.phase).toBe('restored');
     expect(r.nextInventory!.intents[0]).toMatchObject({ state: 'abandoned' });
+    // a live journal holding it as expired (never submitted): not-sent, no move
+    const e = setup({ intents: [proved] });
+    expect((await restoreRailgunWallet(await e.args({ journal: [live(8, 'expired', false)] }))).reconciliations[0])
+      .toMatchObject({ outcome: 'not-sent', recommendedState: 'expired' });
+    // R1 (RG-REC-01): without the live journal the snapshot state is no evidence
+    const j = setup({ intents: [proved] });
+    expect((await restoreRailgunWallet(await j.args())).reconciliations[0]).toMatchObject({ evidence: 'journal-missing', outcome: 'unresolved', recommendedState: null });
   });
 
   it('rejects malformed chain evidence from the port', async () => {
     const { port, args } = setup({ intents: [SUBMITTED] });
     port.receipt = () => Promise.resolve({ status: 'success', blockNumber: -1 } as never);
     expect(await errReason(async () => restoreRailgunWallet(await args()))).toBe('RECOVERY_SAFEGUARD_UNMET/CHAIN_READ_FAILED');
+    port.receipt = () => Promise.resolve(null as never);
+    expect(await errReason(async () => restoreRailgunWallet(await args()))).toBe('RECOVERY_SAFEGUARD_UNMET/CHAIN_READ_FAILED');
     port.receipt = () => Promise.resolve({ status: 'not-found' });
     port.nullifierStatus = () => Promise.resolve({ spent: 'maybe' } as never);
+    expect(await errReason(async () => restoreRailgunWallet(await args()))).toBe('RECOVERY_SAFEGUARD_UNMET/CHAIN_READ_FAILED');
+    port.nullifierStatus = () => Promise.resolve({ spent: true, blockNumber: 1, txHash: 'x' } as never);
     expect(await errReason(async () => restoreRailgunWallet(await args()))).toBe('RECOVERY_SAFEGUARD_UNMET/CHAIN_READ_FAILED');
   });
 });
@@ -369,7 +428,9 @@ describe('session store safety', () => {
   it('validates arguments', async () => {
     const { args } = setup();
     const a = await args();
-    for (const bad of [{ ...a, port: null }, { ...a, sessions: null }, { ...a, now: 5 }, { ...a, leaseSeconds: 0 }, { ...a, minConfirmations: 0 }, { ...a, now: () => -1 }]) {
+    for (const bad of [{ ...a, port: null }, { ...a, sessions: null }, { ...a, now: 5 }, { ...a, leaseSeconds: 0 }, { ...a, minConfirmations: 0 }, { ...a, now: () => -1 },
+      { ...a, railgunProxies: null }, { ...a, railgunProxies: { 31337: 'x' } }, { ...a, railgunProxies: [] }, { ...a, journal: 'x' },
+      { ...a, port: Object.assign(new FakeRestorePort(), { findShieldTransaction: 'x' }) }]) {
       expect(await errReason(() => restoreRailgunWallet(bad as never))).toMatch(/^INVALID_INPUT|RECOVERY_SAFEGUARD_UNMET/);
     }
     expect(() => restoreSessionKey('nope')).toThrow();
@@ -377,18 +438,34 @@ describe('session store safety', () => {
 });
 
 describe('end to end with the spend gate', () => {
-  it('after restore, re-encoding the next inventory and a fresh scan let the gate pass; before, it refuses', async () => {
+  it('after restore, applying the reconciliations to the journal and re-encoding the next inventory let the gate pass; before, it refuses', async () => {
     const { port, sessions, args, nowValue } = setup({ intents: [SUBMITTED] });
-    port.chains.get(31337)!.receipts.set(txN(5), { status: 'success', blockNumber: 150 });
+    port.chains.get(31337)!.receipts.set(txN(5), spendReceipt('success', 150, 5, [txN(55)]));
     port.chains.get(31337)!.spent.set(txN(55), 150);
+    // the live journal (it survived; only the engine database was lost) still holds the intent as submitted
+    const journalPort = new InMemoryIntentJournal();
+    const guard = new SettlementGuard(journalPort);
+    const payload = new Uint8Array([1]);
+    const acquired = await guard.acquire(digestN(5), payload);
+    await guard.advance(digestN(5), acquired.version, 'submitted', payload);
+    const view = async (): Promise<JournalView[]> => (await journalPort.list()).map((r) => ({ intentDigest: r.intentDigest, state: r.state, everSubmitted: r.everSubmitted }));
     const inv = await verified({ intents: [SUBMITTED] });
-    const conf = { walletFingerprint: fingerprintOf(ADDRESS_A), method: 'seed-reentry-fingerprint-match' as const, confirmedAt: nowValue() };
-    const gate = (inventory: VerifiedRailgunInventory, phase: Parameters<typeof assertRailgunSpendSafeguards>[0]['restorePhase']) => async () =>
-      assertRailgunSpendSafeguards({ inventory, chainId: 31337, backupConfirmation: conf, openJournal: [], local: await port.readLocalState(31337), headBlock: 200, now: nowValue(), restorePhase: phase });
-    expect(await errReason(gate(inv, await readRestorePhase(sessions, fingerprintOf(ADDRESS_A))))).toBe('RECOVERY_SAFEGUARD_UNMET/RESTORE_REQUIRED');
-    const r = await restoreRailgunWallet(await args());
-    expect(await errReason(gate(inv, r.phase))).toBe('RECONCILIATION_REQUIRED/UNRECONCILED_INTENTS');
+    const gate = (inventory: VerifiedRailgunInventory, phase: Parameters<typeof assertRailgunSpendSafeguards>[0]['restorePhase'], conf: unknown, journalRecordCount?: number) => async () =>
+      assertRailgunSpendSafeguards({
+        inventory, chainId: 31337, backupConfirmation: conf as never, openJournal: (await guard.open()).map((o) => o.record), local: await port.readLocalState(31337),
+        headBlock: 200, now: nowValue(), restorePhase: phase, ...(journalRecordCount === undefined ? {} : { journalRecordCount }),
+      });
+    const before = await (await import('./backup.js')).confirmRailgunBackup({ walletFingerprint: FP, port, now: nowValue() });
+    expect(await errReason(gate(inv, await readRestorePhase(sessions, FP), before))).toBe('RECOVERY_SAFEGUARD_UNMET/RESTORE_REQUIRED');
+    const r = await restoreRailgunWallet(await args({ journal: await view() }));
+    expect(r.journalCoverage).toBe('complete');
+    expect(await errReason(gate(inv, r.phase, r.backupConfirmation))).toBe('RECONCILIATION_REQUIRED/UNRECONCILED_INTENTS');
+    // apply the recommended state to the journal record (submitted -> included -> confirmed), then store the next inventory
+    const rec = (await journalPort.get(digestN(5)))!;
+    expect((await applyReconciliation(guard, rec, r.reconciliations[0]!)).state).toBe('confirmed');
     const next = await decodeInventory(await encodeInventory(r.nextInventory!));
-    expect(await errReason(gate(next, await readRestorePhase(sessions, fingerprintOf(ADDRESS_A))))).toBe('NO_ERROR');
+    expect(next.journalRecordCount).toBe(1);
+    expect(await errReason(gate(next, await readRestorePhase(sessions, FP), r.backupConfirmation))).toBe('RECOVERY_SAFEGUARD_UNMET/INVENTORY_INCOMPLETE');
+    expect(await errReason(gate(next, await readRestorePhase(sessions, FP), r.backupConfirmation, (await journalPort.list()).length))).toBe('NO_ERROR');
   });
 });

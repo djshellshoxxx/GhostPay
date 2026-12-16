@@ -51,10 +51,21 @@ BlueOak-1.0.0, (MIT OR Apache-2.0), (AFL-2.1 OR BSD-3-Clause), (MIT AND BSD-3-Cl
 
 ## Install scripts
 
-`npm install --ignore-scripts` was used (`.npmrc` sets `ignore-scripts=true`). The packages that declare install
+Install with `npm ci --ignore-scripts` (`.npmrc` sets `ignore-scripts=true`). The packages that declare install
 scripts are: @railgun-community/wallet 11.3.5 (its postinstall only patches React Native projects; reviewed),
-blake-hash, bufferutil, es5-ext, keccak, secp256k1, utf-8-validate, web3, web3-bzz, web3-shh. The E2E passes with
-none of them run, so the JS fallbacks are enough.
+blake-hash, bufferutil, es5-ext, keccak, secp256k1, utf-8-validate, web3, web3-bzz, web3-shh. None of these scripts
+runs, but that does NOT mean only JavaScript runs (W6S-04):
+
+- Five packages ship **precompiled native binaries** (`prebuilds/<platform>/*.node`, loaded by `node-gyp-build`
+  without any install script): blake-hash 2.0.0, bufferutil 4.2.0, keccak 3.0.4, secp256k1 4.0.5,
+  utf-8-validate 5.0.10. Their `.node` files come from the npm tarballs; the harness does not build or verify them
+  beyond the lockfile integrity hash.
+- Measured on linux-x64 (Node 22): importing the wallet SDK and `src/port-engine.mjs` maps
+  `blake-hash/prebuilds/linux-x64/node.napi.node` and `bufferutil/prebuilds/linux-x64/bufferutil.node` into the
+  process (from `/proc/self/maps`). keccak, secp256k1 and utf-8-validate were not mapped at import; whether a full E2E
+  loads their prebuilds or their JS fallbacks is [UNVERIFIED].
+- Shipping any of this to a browser is out of scope here: browsers cannot load `.node` binaries, so a browser build
+  would use other code paths (gate D7 covers the licence side).
 
 ## Known advisories
 

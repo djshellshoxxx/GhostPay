@@ -3,9 +3,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { readFileSync, rmSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { anvilBin } from '../src/anvil.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const REQUIRED = process.env.REQUIRE_ANVIL === '1';
@@ -13,8 +14,7 @@ const OUT = join(ROOT, 'evidence', 'test-run.tmp.json');
 const SKIP = REQUIRED ? false : 'REQUIRE_ANVIL!=1: local E2E not run (SKIPPED, NOT A PASS)';
 
 test('upstream RAILGUN SDK completes a synthetic private settlement on local anvil', { skip: SKIP, timeout: 15 * 60_000 }, async () => {
-  const anvil = process.env.ANVIL_BIN ?? '/home/user/tools/anvil';
-  assert.ok(existsSync(anvil), `anvil binary missing at ${anvil}`);
+  assert.ok(anvilBin() !== null, 'anvil binary missing (set ANVIL_BIN or put anvil on PATH)');
   rmSync(OUT, { force: true });
   const child = spawn(process.execPath, ['--disable-warning=UNDICI-EHPA', 'src/e2e.mjs', '--out', OUT, '--label', 'node-test'], {
     cwd: ROOT,

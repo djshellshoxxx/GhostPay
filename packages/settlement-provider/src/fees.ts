@@ -1,5 +1,6 @@
 import { fail } from './errors.js';
 import { denseArray } from './input.js';
+import { sha256Digest, type DigestPort } from './lifecycle.js';
 import { formatAmount } from './network.js';
 
 export const FEE_KINDS = Object.freeze([
@@ -149,6 +150,67 @@ export function assertDisclosureComplete(raw: FeeDisclosure, required: readonly 
   assertFeeConservation(d);
   if (nowSeconds >= d.expiresAt) fail('QUOTE_EXPIRED', 'fee disclosure has expired');
   return d;
+}
+
+const amountFields = (a: FeeAmount): string[] => (a.kind === 'exact' ? ['exact', a.value.toString()] : a.kind === 'bounded' ? ['bounded', a.min.toString(), a.max.toString()] : ['unknown']);
+const assetFields = (a: FeeAsset): string[] => [a.id, a.symbol, String(a.decimals)];
+
+/**
+ * Canonical encoding v1 of a validated disclosure (R1, W6-08): UTF-8 of `JSON.stringify` of
+ * `["ghostpay.fee-disclosure/v1", asset, grossAmount, netAmount, expiresAt, components...]`, components ordered by
+ * {@link FEE_KINDS}, amounts and integers in base 10. Lets an adapter bind authorization to the quote the user reviewed.
+ * @throws SettlementError INVALID_INPUT (shape).
+ */
+export function encodeFeeDisclosure(raw: FeeDisclosure): Uint8Array {
+  const d = validateFeeDisclosure(raw);
+  const comps = [...d.components].sort((a, b) => FEE_KINDS.indexOf(a.kind) - FEE_KINDS.indexOf(b.kind)).map((c) => [
+    c.kind, c.payer, ...assetFields(c.asset), ...amountFields(c.amount), c.bps === undefined ? '' : String(c.bps), c.deductedFromAmount ? '1' : '0', c.source,
+  ]);
+  return new TextEncoder().encode(JSON.stringify(['ghostpay.fee-disclosure/v1', assetFields(d.asset), d.grossAmount.toString(), d.netAmount.toString(), String(d.expiresAt), comps]));
+}
+
+/**
+ * @returns `sha256:` + 64 hex over {@link encodeFeeDisclosure}.
+ * @throws SettlementError INVALID_INPUT, RUNTIME_UNSUPPORTED.
+ */
+export async function feeDisclosureDigest(raw: FeeDisclosure, subtle?: DigestPort | null): Promise<string> {
+  return subtle === undefined ? sha256Digest(encodeFeeDisclosure(raw)) : sha256Digest(encodeFeeDisclosure(raw), subtle);
+}
+
+const sameAsset = (a: FeeAsset, b: FeeAsset): boolean => a.id === b.id && a.symbol === b.symbol && a.decimals === b.decimals;
+function covered(reviewed: FeeAmount, current: FeeAmount): boolean {
+  if (reviewed.kind === 'exact') return current.kind === 'exact' && current.value === reviewed.value;
+  if (reviewed.kind === 'bounded') {
+    if (current.kind === 'exact') return current.value >= reviewed.min && current.value <= reviewed.max;
+    return current.kind === 'bounded' && current.min >= reviewed.min && current.max <= reviewed.max;
+  }
+  return false;
+}
+
+/**
+ * Quote binding (R1, W6-08): the fee terms about to be authorized must be covered by the terms the user reviewed.
+ * Same settlement asset, gross and net amounts, and the same component kinds; per kind the same payer, asset, bps,
+ * deduction and source; an exact amount unchanged; a bounded amount (for example network gas) inside the reviewed
+ * bounds; and an expiry no later than the reviewed one. Call it before any journal write.
+ * @param nowSeconds Trusted Unix seconds; the reviewed quote must still be valid.
+ * @returns The validated, frozen current disclosure.
+ * @throws SettlementError QUOTE_CHANGED, QUOTE_EXPIRED, INVALID_INPUT (shape).
+ */
+export function assertQuoteUnchanged(reviewedRaw: FeeDisclosure, currentRaw: FeeDisclosure, nowSeconds: number): FeeDisclosure {
+  const reviewed = validateFeeDisclosure(reviewedRaw);
+  const current = validateFeeDisclosure(currentRaw);
+  if (!Number.isSafeInteger(nowSeconds)) bad('now must be unix seconds');
+  if (nowSeconds >= reviewed.expiresAt) fail('QUOTE_EXPIRED', 'the reviewed quote has expired');
+  const changed = (what: string): never => fail('QUOTE_CHANGED', `fee terms changed since review: ${what}`);
+  if (!sameAsset(reviewed.asset, current.asset) || reviewed.grossAmount !== current.grossAmount || reviewed.netAmount !== current.netAmount) changed('asset or amount');
+  if (current.expiresAt > reviewed.expiresAt) changed('expiry extended');
+  if (reviewed.components.length !== current.components.length) changed('component list');
+  for (const r of reviewed.components) {
+    const c = current.components.find((x) => x.kind === r.kind) ?? changed(`${r.kind} missing`);
+    if (c.payer !== r.payer || !sameAsset(c.asset, r.asset) || c.bps !== r.bps || c.deductedFromAmount !== r.deductedFromAmount || c.source !== r.source) changed(`${r.kind} terms`);
+    if (!covered(r.amount, c.amount)) changed(`${r.kind} amount`);
+  }
+  return current;
 }
 
 const LABEL: Readonly<Record<FeeKind, string>> = {

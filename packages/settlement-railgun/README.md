@@ -8,6 +8,7 @@ transactions for the user's own wallet, or for the upstream broadcaster client t
 everywhere.
 
 Status: research code. It has no audit. Privacy statements are limited to what the section "Privacy statements" lists.
+R1 (W6 remediation, provider version 0.2.0) changed the public API; see "R1 breaking changes" below.
 
 ## Layout
 
@@ -20,73 +21,157 @@ Status: research code. It has no audit. Privacy statements are limited to what t
 | `verify.ts` | Proof verification through the pinned key, plus chain-state preconditions (root, nullifiers, simulation). |
 | `poseidon.ts` | Poseidon through `poseidon-lite` 0.3.0, guarded by known-answer vectors. |
 | `address.ts` | 0zk address decoding through `@scure/base` 1.2.6 `bech32m`. |
-| `provider.ts` | `createRailgunSettlementProvider`: the `SettlementProvider`, plus `authorize` and `reconcile`. |
+| `provider.ts` | `createRailgunSettlementProvider` (async): the `SettlementProvider`, plus `authorize`, `reconcile` and `abandon`. |
+| `disclosures.ts` | Disclosure texts and `guaranteeFor` (exported as `RAILGUN_DISCLOSURE_TEXT`, `railgunGuarantees`). |
+| `verifier-kat.ts` | `assertVerifierKnownAnswers`: known-answer test of the injected Groth16 verifier (captured 01x02 proof). |
 | `errors.ts` | `RailgunSettlementError` (a `SettlementError` with a precise `reason`). |
 | `scripts/capture-fixtures.mjs` | Captures real SDK output on local anvil through the W1 harness and writes `src/fixtures/anvil-capture.json`. |
 
-`src/recovery/**` belongs to W4 and is re-exported unchanged from `index.ts`.
+`src/recovery/**` belongs to W4 and is re-exported unchanged from `index.ts`. The provider calls its
+`assertRailgunSpendSafeguards` before every spend (R1, RG-REC-02) and exports the inputs it needs through
+`recoveryBindings()` (R1 integration).
 
 ## Interfaces
 
 ```ts
-const provider = createRailgunSettlementProvider({
-  deployment,            // validateDeployment(...) result: one chain per instance
+const provider = await createRailgunSettlementProvider({
+  deployment,            // RailgunDeployment; re-validated by the factory (one chain per instance)
   policy,                // settlement-provider createNetworkPolicy; assets off 31337 must be owner-approved
-  port, reader, verifier, journal,
-  seal, open,            // the integration encrypts the journal payload (nullifiers, tx digests)
-  approval,              // OwnerApprovalRecord; without it authorize() -> PROVIDER_DISABLED
+  port, reader, journal,
+  verifier,              // trusted Groth16 verifier; the factory runs a known-answer test on it
+  seal, open,            // (bytes, { intentDigest, version, state }) -> bytes; `open` must refuse another context
+  expectedWallet,        // the 127-char 0zk address (or its recovery fingerprint) this instance may spend from
+  contentKeySecret,      // 16..256 bytes known only to this wallet: keys the duplicate-payment guard
+  recoveryState,         // () => Promise<RailgunRecoveryState>; required when a spend is offered (spend gate)
+  approval,              // OwnerApprovalRecord bound to provider.deploymentDigest; without it authorize() -> PROVIDER_DISABLED
+  approvalVerifier,      // authenticates the approval; required off 31337
   broadcaster,           // optional upstream Waku client; without it relayed submission is unsupported
   operations,            // optional subset of deposit | private-transfer | withdrawal
+  timeouts,              // optional watchdog per port call kind (call 30 s, sync 15 min, prove 10 min, verify 2 min)
 });
-await provider.prepareWithdrawal(intent);          // read-only quote: fees, guarantees, steps
-const sub = await provider.authorize(intent, { from, acknowledged, signal, onProgress });
+const reviewed = await provider.prepareWithdrawal(intent);   // read-only quote the user reviews
+const sub = await provider.authorize(intent, { from, acknowledged, reviewed, signal, onProgress });
 // sub.transactions: unsigned; the user's wallet signs and sends them.
 await provider.reconcile({ intentDigest: sub.intentDigest, txHash });
+await provider.abandon({ intentDigest, txHashes, userAcknowledged: true }); // only with chain evidence, see below
+const bindings = await provider.recoveryBindings(); // journal view and inventory intents for src/recovery (R1-INT)
 ```
 
-Each instance serves one deployment, because `SettlementProvider.guarantees(op, mode)` takes no chain id.
+Each instance serves one deployment. `guarantees(op, mode, chainId?)` refuses any other chain.
 `exit-to-origin` is unsupported.
+
+### R1 breaking changes (dormant package)
+
+- `createRailgunSettlementProvider` is async. New required options: `expectedWallet`, `contentKeySecret`,
+  `recoveryState` (when a spend is offered). `seal`/`open` receive a `SealContext`. The `minConfirmations` option is
+  gone: `RailgunDeployment.minConfirmations` (and `poiListKeys`) replace it.
+- `authorize` needs `ctx.reviewed` (the prepared operation the user saw). The provider exposes `deploymentDigest`
+  and `abandon`.
+- `ChainReader` adds `estimateGas`, `getTransaction` and `getLogs`. `RailgunEnginePort` adds optional `poiLists`
+  (required for spends off 31337).
+- `ReconcileResult` adds `evidence`, `abandonable` and `feeCheck`; statuses add `fee-discrepancy` and `abandoned`.
+- Error codes: unavailable dependencies are `DEPENDENCY_UNAVAILABLE`; withdrawal recipients `RECIPIENT_INVALID`;
+  see "Error codes". `DEPLOYMENT_NOT_APPROVED` is removed (settlement-provider `assertBoundActivation` decides).
+- `RAILGUN_PROVIDER_VERSION` is `0.2.0`; owner approvals name it.
+
+### R1 integration changes (wiring to `src/recovery`)
+
+- `RailgunRecoveryState.backupConfirmation` is a branded `VerifiedBackupConfirmation` (from `confirmRailgunBackup`, a
+  restore report or `decodeBackupConfirmation`); a look-alike object is `BACKUP_UNCONFIRMED`. `local` must carry
+  `walletFingerprint` and `scannedFromBlock` (recovery R1). The provider passes the recovery gate a validated view of
+  **every** journal record (released included) and the record count, so a stale inventory blocks spends.
+- `provider.recoveryBindings()` returns `RailgunRecoveryBindings`: `journal` (`JournalView[]`), `journalRecordCount`,
+  `intents` (`InventoryIntent[]` of every non-final record, with the recorded `txKeccak`, deposit `npk`, spend
+  nullifiers and, once reconciled, `txHash` and `includedBlock`), `railgunProxies` and `minConfirmations` for
+  `restoreRailgunWallet`, and `ownActivity` (first and last included block) for the inventory chain record. The
+  integration builds and re-exports the inventory from it after every journal write.
+- The sealed journal payload has optional `txHash` and `includedBlock` (written when a bound receipt is reconciled).
+  Older payloads still open.
+- `abandon` accepts a spend whose bound transaction reverted at depth with its nullifiers unspent and records
+  settlement-provider `RevertedReplayableAbandonEvidence`; `reconcile` reports such a record `abandonable`.
+- Every guarantee carries `atRest` (`local-device`): what the engine stores in plaintext on the device (`atRestFor`).
 
 ### Capabilities
 
 | Capability | 31337 (synthetic) | Sepolia candidate |
 |---|---|---|
 | deposit (shield) | supported, self-submission | supported, self-submission |
-| private-transfer, withdrawal | supported, self-submission | requires-external-service (`eligibility-service`: a Private POI node); self-submission, plus relayed when a broadcaster client is configured |
-| balance-read | supported | supported |
+| private-transfer, withdrawal | supported, self-submission | requires-external-service (`eligibility-service`: a Private POI node; `indexer`: upstream quick-sync; `artifact-host`: circuit download); self-submission, plus relayed when a broadcaster client is configured |
+| balance-read | supported | requires-external-service (`indexer`, `eligibility-service`) |
 | eligibility-check | supported, always `not-required` (`poiRequired: false`, stated in the deployment) | requires-external-service |
 | self-submission | supported. Disclosure: your public address pays gas and is publicly linked to the transaction | same |
 | relayed-submission | unsupported (no broadcaster network locally) | requires-external-service (`broadcaster`, `p2p-network`). Upstream Waku broadcaster, not GhostPay. Needs explicit consent. Never a fallback |
 
 ### authorize, in order
 
-1. `validateIntent`. The chain must be the deployment chain. `assertActivated` runs before any port or chain call.
-2. Quote: asset through `resolveAsset`, amount bounds (uint120), recipient format (0zk for deposit and transfer, 0x
-   for withdrawal), then `verifyDeployment`, the gas estimate, and the broadcaster quote when relayed (expiry checked,
-   fee capped at `maxBroadcasterFeeBps`, default 100, as in EP-RG-5).
-3. `requireOperation` (the consent rule), then engine status (ready, same chain, proxy and POI mode as the pin) and
-   the sender's 0zk master public key.
-4. Deposit: `guard.acquire`, then `populateShield`, `checkShieldTx`, the gas bound, and the allowance when no
-   approval transaction was built. `verifyDeployment` runs again, then the record moves `authorized -> submitted`.
-5. Spends: `sync` (abortable), eligibility (`assertEligible`), spendable balance >= amount + broadcaster fee, then
-   `guard.acquire`, `proving`, and the port proves with the abort signal and progress. Validation follows:
-   `checkProved`, `checkTransact`, the gas bound, `verifyTransactProof`, `verifyDeployment` again (this catches an
-   implementation swap during proving), and `verifyTransactChainState`. Only after all of that does the record move
-   `proving -> proved -> submitted`. If validation fails the record goes to `failed`; an abort sends it to `abandoned`.
-6. The record is written as `submitted` **before** the unsigned transaction is returned. A second `authorize` for
-   the same intent fails with `DUPLICATE_AUTHORIZATION`, permanently.
+1. `validateIntent`; the chain must be the deployment chain. Then, before any port, RPC or broadcaster call (W6-02):
+   `assertBoundActivation` (approval bound to `deploymentDigest`, the deployment status and the provider version;
+   authenticated by `approvalVerifier` off 31337), `requireOperation` (consent), and the reviewed quote
+   (`assertPreparedOperation`; missing -> `CONSENT_REQUIRED`). A recorded intent -> `DUPLICATE_AUTHORIZATION`.
+2. Fresh quote: asset, amount bounds (uint120), recipient (0zk for deposit and transfer; withdrawal through
+   settlement-provider `canonicalRecipientAddress`, EIP-55 checked, zero and the proxy refused), `verifyDeployment`
+   (including token `decimals()`), the gas estimate, and the broadcaster quote when relayed. It must be covered by the
+   reviewed quote (`assertQuoteUnchanged`, plus deployment, fee bps and broadcaster terms): otherwise `QUOTE_CHANGED`
+   before any journal write (W6-08). The authorized expiry is never later than the reviewed one.
+3. Engine status (ready, same chain, proxy and POI mode as the pin) and the wallet pin: the engine's wallet must be
+   `expectedWallet` (`ENGINE_MISMATCH`, W6-CRYPTO-02).
+4. Deposit: exclusive `guard.acquire` (refused while another intent may be on chain), `populateShield`,
+   `checkShieldTx`, gas ceiling (disclosed bound) and gas floor (chain estimate for the approval or shield, engine
+   estimate for a shield behind an approval), allowance, `verifyDeployment` again (shield fee unchanged), then the
+   activation and expiry re-check, then `authorized -> submitted`.
+5. Spends: `sync` (watchdog, abortable), eligibility (`assertEligible`; off 31337 the engine must report exactly the
+   pinned POI list keys, refreshed within `poiMaxAgeSeconds`), spendable balance >= amount + broadcaster fee, the
+   recovery spend gate (`assertRailgunSpendSafeguards` with the journal's open intents; inventory wallet = pinned
+   wallet), the retry rule (below), then exclusive `guard.acquire`, `proving`, and the port proves under the watchdog.
+   Validation follows: `checkProved`, `checkTransact` (memo empty, annotationData 62 bytes), gas ceiling and floor,
+   `verifyTransactProof`, `verifyDeployment` again (implementation swap or fee change during proving),
+   `verifyTransactChainState`, then the activation and expiry re-check (W6-01). Only then `proving -> proved ->
+   submitted`. A refusal moves the record to `failed`; an abort to `abandoned`; a watchdog timeout to `failed` with
+   `PORT_TIMEOUT` (W5).
+6. The record is written as `submitted` **before** the unsigned transaction is returned. The sealed payload holds the
+   nullifiers, the note public key (deposit), keccak256 of every calldata handed out, the submitter, the head block
+   and the disclosed net amount and fee.
+
+Retry rule (W6-04): a new intent with the same payment content (`intentContentKey`) as an intent abandoned after
+submission must spend at least one nullifier of each such attempt, in the same UTXO tree (`RETRY_NOT_EXCLUSIVE`;
+R1-INT: the contract keys nullifiers per tree), so at most one can be included; it is refused while an abandoned attempt's nullifiers are spent (`NULLIFIER_SPENT`, reconcile first).
+Deposits have no nullifiers: a deposit retry after abandon can shield twice (owner decision R1-W6-04-DEPOSIT).
 
 ### reconcile
 
-`reconcile({ intentDigest, txHash? })` re-runs `verifyDeployment`, then reads the receipt and the nullifier state.
+`reconcile({ intentDigest, txHash? })` re-runs `verifyDeployment`, then reads chain evidence. A receipt counts only
+when its transaction is **bound** to the intent (W6-03): sent to the proxy, `keccak256(input)` is one of the recorded
+calldata digests, and for self-submission `from` is the recorded submitter. A deposit without a hash is found from
+its `Shield` log (note public key) between the submission block and head (RG-REC-06; at most 100,000 blocks).
+Depth = head - receipt block + 1; finality is `deployment.minConfirmations` (1 on 31337, at least 12 elsewhere, W6-10).
 
-| Observation | Result |
+| Observation | Result (`status` / `evidence`) |
 |---|---|
-| Success receipt from the proxy that carries this intent's nullifiers (`Nullified`) or note (`Shield` npk) | `included`, then `confirmed` once the confirmation count is met (default 1 on 31337, 2 elsewhere) |
-| Success receipt without this intent's effect | `RECEIPT_INVALID` |
-| Reverted receipt with the nullifiers still unspent (or a reverted shield) | `failed`. A retry is safe |
-| Reverted receipt, or no receipt, while a nullifier is already spent | `needs-scan`: the record stays `submitted`. Rescan the wallet; never retry blindly |
-| No receipt and nothing spent | `pending`. An `included` record falls back to `submitted` (reorg) |
+| Receipt not bound to this intent (other tx, other sender, other target) | `needs-scan` / `receipt-not-bound`; record unchanged |
+| Bound success receipt that carries this intent's nullifiers (`Nullified`) or note (`Shield` npk) | `included`, then `confirmed` at depth. Not "delivered": the recipient's scan is not observed |
+| Same, but the on-chain net amount or fee differs from the disclosure (`Unshield`, `Shield` fees) | `fee-discrepancy` (record `confirmed`, `feeCheck: 'discrepancy'`), W6-CRYPTO-04 |
+| Bound success receipt without this intent's effect | `RECEIPT_INVALID` |
+| Bound reverted receipt below depth | `pending` / `reverted-not-final` |
+| Bound reverted shield at depth | `failed` |
+| Bound reverted spend at depth, nullifiers unspent | `pending` / `reverted-replayable`: the proof stays valid and anyone with the calldata can resend it; never `failed`. `abandonable` once the submission is `minConfirmations` deep (R1-INT) |
+| A nullifier is spent (any receipt state, or none) | `needs-scan` / `nullifier-spent`. Rescan the wallet; never retry blindly |
+| No receipt, nothing spent | `pending` / `no-receipt`; `abandonable` once `minConfirmations` blocks passed since submission. `included` falls back to `submitted` (reorg) |
+
+### abandon (W6-04)
+
+`abandon({ intentDigest, txHashes?, userAcknowledged: true })`. Before submission it always succeeds. After
+submission it needs chain evidence: no receipt for any given hash, no `Shield` log for the note (deposit), no spent
+nullifier (spend), and at least `minConfirmations` blocks since submission. It records settlement-provider
+`AbandonEvidence`; the intent stays watched, and `reconcile` still moves it to `included`/`confirmed` if the signed
+transaction lands later.
+
+R1-INT: the only receipt that does not refuse is the spend's own bound transaction (proxy, recorded calldata digest,
+recorded submitter), reverted at least `minConfirmations` deep, with every nullifier still unspent. The provider then
+records `RevertedReplayableAbandonEvidence` (`receiptFound: 'reverted-bound'`) and returns evidence
+`reverted-replayable`. The old proof can still be replayed by anyone holding the calldata, so the record stays watched
+and the retry rule applies: a retry of the same payment must spend one of the same notes (the contract reverts the
+second transaction that spends a nullifier, so at most one lands), and no retry is accepted once those nullifiers are
+spent. Any other receipt, a shield, an unbound or shallow revert, or a spent nullifier is `RECONCILIATION_REQUIRED`.
 
 ## Checks and their sources
 
@@ -102,18 +187,21 @@ and `wallet` 11.3.5 in the W1 harness.
 | `adaptContract` and `adaptParams` are zero (no relay adapt) | L429 |
 | `minGasPrice` is 0 for self-submission or the broadcaster's quoted value | L425; `Globals.sol` L59 |
 | Unshield type NONE for a transfer, NORMAL for a withdrawal; REDIRECT refused | L449; `Globals.sol` L54 |
-| Ciphertext count: commitments (NONE) or commitments - 1 | L443, L467 |
-| Root, nullifiers and commitments < SNARK scalar field; proof coordinates < BN254 base field; no point at infinity | `Verifier.sol` L87; EIP-197 |
+| Ciphertext count: commitments (NONE) or commitments - 1; every memo empty (`0x`), every annotationData exactly 62 bytes (R1, W6-CRYPTO-01) | L443, L467; engine 9.9.1 `note/memo.js` L111-131, `note/transact-note.js` L153-177 |
+| Root, nullifiers and commitments < SNARK scalar field; proof coordinates < BN254 base field; no point at infinity. The base-field range check is load-bearing: snarkjs 0.7.6 checks on-curve only (W6-CRYPTO-08, pinned by a test) | `Verifier.sol` L87; EIP-197 |
 | Unshield preimage: npk = recipient address, ERC-20 token = intent asset, subID 0, value = amount, last commitment = `Poseidon(npk, token, value)` | L443-L460, `hashCommitment` L202, `transferTokenOut` L315 |
 | Transfer preimage is all zero | L467 (NONE path) |
 | Each output note: `Poseidon(Poseidon(mpk, random), token, value)` equals its commitment. Recipient mpk from the 0zk recipient, change from the sender's own address, broadcaster fee note from the quote | engine `note/transact-note.ts`, `utils/poseidon` |
 | Public signals `[merkleRoot, keccak256(abi.encode(boundParams)) % r, nullifiers..., commitments...]` | `Verifier.sol` `hashBoundParams` L63, `verify` L87 |
-| Artifacts: zkey and wasm SHA-256 equal the pin; vkey canonical digest equals the pin; contract `getVerificationKey(n, m)` equals the vkey (G2 Fp2 swapped) | `Verifier.sol` L50; upstream `formatVKey` |
-| Proof: the injected verifier must return exactly `true`; a throw counts as invalid | snarkjs `groth16.verify` |
+| Artifacts: the zkey and wasm SHA-256 **the port attests** equal the pin (a comparison of reported digests, not a measurement of the loaded bytes: the port contract requires hashing the bytes it loads, cache hits included, W6S-06). The real anchors: vkey canonical digest equals the pin, and contract `getVerificationKey(n, m)` equals the vkey (G2 Fp2 swapped) | `Verifier.sol` L50; upstream `formatVKey` |
+| Proof: the injected verifier must return exactly `true`; a throw counts as invalid. The factory first runs a known-answer test (captured 01x02 proof accepted; a changed signal and a swapped proof refused) | snarkjs `groth16.verify` |
+| Gas: the populated gas limit is at least the chain's `eth_estimateGas` from the submitter (and the engine estimate), and the total fits under the disclosed bound | W1c INFO |
+| Token: `decimals()` on chain equals the asset policy's decimals | W1c INFO |
 | `rootHistory[tree][root]`, `nullifiers[tree][n] == false` | L437; `Commitments.sol` |
 | Simulation from the submitter, never from `0x...dEaD` | `Verifier.sol` L120, `Globals.sol` L10 |
 | Shield: one ERC-20 request, token, value = gross amount, npk = `Poseidon(recipient mpk, random)`; approval is exactly `approve(proxy, amount)` | `RailgunSmartWallet.shield` L21; EP-RG-2 |
-| Deployment: chain id, keccak of the proxy code, EIP-1967 implementation slot and its code hash, not paused, `shieldFee`/`unshieldFee` at or below the pin | EIP-1967; upstream `Proxy.sol`; `changeFee` cap L141 |
+| Deployment: chain id, keccak of the proxy code, EIP-1967 implementation slot and its code hash, not paused, `shieldFee`/`unshieldFee` at or below the pin. The factory re-validates the deployment object (W1c D1b): off 31337 `poiRequired`, pinned `poiListKeys` and `minConfirmations >= 12` | EIP-1967; upstream `Proxy.sol`; `changeFee` cap L141 |
+| POI lists (off 31337): the engine reports exactly `deployment.poiListKeys`, refreshed within `poiMaxAgeSeconds` (default 600) | shared-models 8.2.3 `proof-of-innocence.js` L37-44 (list key `efc6dd…9e88`) |
 | Fees: `floor(amount * bps / 10000)` deducted for shield and unshield; no transfer fee | `getFee` L162, L258, L328 |
 
 ## Fees (FeeDisclosure)
@@ -121,7 +209,9 @@ and `wallet` 11.3.5 in the W1 harness.
 Each quote lists:
 
 - the protocol fee. `protocol-shield` / `protocol-unshield` are read from chain, exact, and deducted.
-  `protocol-transfer` is an exact 0.
+  `protocol-transfer` is an exact 0. The fee is the value **as of the quoted block** (`providerData.feeAsOfBlock`):
+  the contract owner can raise it up to 50% before inclusion, and a signed RAILGUN transaction has no deadline.
+  `reconcile` compares the included fee and net amount with the disclosure (`fee-discrepancy`, W6-CRYPTO-04).
 - `network-gas`: bounded `0..gasLimit * maxFeePerGas`. A deposit adds 100,000 gas for the approval. When relayed
   the user's public wallet pays no gas, so this is an exact 0.
 - `broadcaster` (relayed only): exact quote, paid on top from the private balance.
@@ -135,18 +225,23 @@ Every refusal is a `SettlementError`. `RailgunSettlementError.reason` gives the 
 
 | reason | code | meaning |
 |---|---|---|
-| PORT_OUTPUT_INVALID, ADDRESS_INVALID, DEPLOYMENT_INVALID, CALLDATA_INVALID, TARGET_MISMATCH, VKEY_MISMATCH, ARTIFACT_MISMATCH, PROOF_INVALID, COMMITMENT_MISMATCH, RECIPIENT_MISMATCH, ROOT_UNKNOWN, RECEIPT_INVALID | INVALID_INPUT | untrusted data failed a check |
+| PORT_OUTPUT_INVALID, ADDRESS_INVALID, DEPLOYMENT_INVALID, CALLDATA_INVALID, TARGET_MISMATCH, VKEY_MISMATCH, ARTIFACT_MISMATCH, PROOF_INVALID, COMMITMENT_MISMATCH, RECIPIENT_MISMATCH, ROOT_UNKNOWN, RECEIPT_INVALID, GAS_BELOW_ESTIMATE | INVALID_INPUT | untrusted data failed a check |
+| RECIPIENT_INVALID | RECIPIENT_INVALID | withdrawal recipient not a canonical 0x address (bad EIP-55 checksum, zero, the proxy, a 0zk address) |
+| TOKEN_DECIMALS_MISMATCH | ASSET_INVALID | the token's `decimals()` differs from the asset policy |
 | AMOUNT_MISMATCH | FEE_CONSERVATION | value or gas differs from the intent or disclosure |
+| QUOTE_CHANGED | QUOTE_CHANGED | the fresh quote is not covered by the reviewed one |
 | UNSUPPORTED_SHAPE, UNSUPPORTED_ASSET_TYPE | CAPABILITY_UNSUPPORTED | multi-transaction batch, unpinned circuit, non-ERC-20 |
 | DEPLOYMENT_NOT_PINNED | PROVIDER_CHAIN_UNSUPPORTED | no single deployment for the chain |
 | CHAIN_MISMATCH | CHAIN_NOT_ALLOWED | the RPC or calldata is for another chain |
-| DEPLOYMENT_NOT_APPROVED, CODE_HASH_MISMATCH, IMPLEMENTATION_CHANGED, FEE_ABOVE_PIN, ENGINE_MISMATCH | ACTIVATION_REFUSED | what runs on chain or in the engine is not what was pinned |
-| CONTRACT_PAUSED, RPC_UNAVAILABLE, WALLET_UNAVAILABLE, SYNC_FAILED, BROADCASTER_UNAVAILABLE, PROOF_GENERATION_FAILED, ABORTED | CAPABILITY_BLOCKED | a dependency is unavailable (settlement-provider has no "unavailable" code) |
-| NULLIFIER_SPENT | RECONCILIATION_REQUIRED | an input is already spent |
+| CODE_HASH_MISMATCH, IMPLEMENTATION_CHANGED, FEE_ABOVE_PIN, ENGINE_MISMATCH | ACTIVATION_REFUSED | what runs on chain or in the engine is not what was pinned (ENGINE_MISMATCH includes another wallet) |
+| CONTRACT_PAUSED, ABORTED | CAPABILITY_BLOCKED | the contract is paused, or the caller aborted |
+| RPC_UNAVAILABLE, WALLET_UNAVAILABLE, SYNC_FAILED, BROADCASTER_UNAVAILABLE, PROOF_GENERATION_FAILED, PORT_TIMEOUT | DEPENDENCY_UNAVAILABLE | a dependency is unavailable or a port call exceeded its watchdog |
+| NULLIFIER_SPENT, RETRY_NOT_EXCLUSIVE | RECONCILIATION_REQUIRED | an input is already spent, or a retry would not exclude the abandoned attempt |
 | INSUFFICIENT_BALANCE, BROADCASTER_FEE_TOO_HIGH | AMOUNT_OUT_OF_BOUNDS | |
-| QUOTE_EXPIRED | QUOTE_EXPIRED | broadcaster quote expired |
-| POSEIDON_VECTOR_MISMATCH | RUNTIME_UNSUPPORTED | the Poseidon library failed its known-answer vectors |
+| QUOTE_EXPIRED | QUOTE_EXPIRED | intent, quote or broadcaster quote expired |
+| POSEIDON_VECTOR_MISMATCH, VERIFIER_KAT_FAILED | RUNTIME_UNSUPPORTED | the Poseidon library or the injected verifier failed its known-answer test |
 
+The recovery spend gate refuses with settlement-provider `RECOVERY_SAFEGUARD_UNMET` (recovery `reason`).
 Messages are fixed text or public data. They never contain amounts, addresses, notes, nullifiers, proofs or keys.
 
 ## Privacy statements
@@ -156,7 +251,15 @@ Messages are fixed text or public data. They never contain amounts, addresses, n
 - Shields and unshields are public: address, token, amount and time.
 - A private transfer keeps amount, token and both 0zk parties off chain.
 - Self-submission links the gas-paying public address to the transaction.
-- The RPC provider, the POI node (Sepolia), the broadcaster and Waku peers (when relayed) see IP address and timing.
+- The RPC provider, the POI node (Sepolia), the quick-sync indexer and the artifact host (Sepolia spends), the
+  broadcaster and Waku peers (when relayed) see IP address and timing.
+- The POI node also receives the blinded commitments of the user's notes after every scan, which can link a deposit
+  to its depositor and a sender to a recipient (RG-PRIV-01; `guarantees` lists it as an observer of those links).
+- The upstream engine stores decrypted notes unencrypted in its local database unless the integration supplies an
+  encrypting or in-memory store (RG-PRIV-02: disclosed in every guarantee; port contract on `RailgunEnginePort`).
+  R1-INT: each guarantee lists these items under `atRest` for the `local-device` observer (settlement-provider
+  `LocalObserver`): parties, amount, asset, timing and balance, plus the links and fee the operation creates.
+- "Confirmed" means included at the pinned depth, not that the recipient scanned or decrypted the note.
 - Amount and timing correlation stays possible.
 
 The adapter makes no privacy statement beyond these.
@@ -185,29 +288,35 @@ snarkjs 0.7.6) against unmodified upstream contracts. It covers one shield, a tr
 regenerate:
 
 ```sh
-RG_HARNESS=/path/to/tools/railgun-qualification \
-  node packages/settlement-railgun/scripts/capture-fixtures.mjs --work /tmp/rg-capture
+node packages/settlement-railgun/scripts/capture-fixtures.mjs --work /tmp/rg-capture
+# harness defaults to <repo>/tools/railgun-qualification; override with RG_HARNESS=/path/to/harness
 ```
 
-It needs anvil/forge and the harness `node_modules`, and talks only to the local anvil it starts. If snarkjs is in
-the W1 harness, `calldata.test.ts` also runs the real `snarkjs.groth16.verify` against the capture. The other tests
-replay the proofs snarkjs verified at capture time.
+It needs anvil/forge and the harness `node_modules`, and talks only to the local anvil it starts.
+`calldata.test.ts` runs the real `snarkjs.groth16.verify` (resolved with Node resolution from `RG_HARNESS` or
+`<repo>/tools/railgun-qualification`, which reaches the root-lockfile snarkjs 0.7.6; test-time import only, not a
+package dependency) against the capture and the verifier known-answer test. When snarkjs cannot be resolved the test
+is reported as **skipped** with the reason in its name; `REQUIRE_SNARKJS=1` turns the skip into a failure (W6S-05).
+The other tests replay the proofs snarkjs verified at capture time.
 
 ## Not verified locally
 
 - **Ciphertext recoverability**: the shield and commitment ciphertexts are not decrypted here (that needs viewing
-  keys). Whether the recipient can find and spend a note can only be shown by a scan after inclusion. The fuzz test
-  documents that changing only the shield ciphertext passes the static checks.
-- **Private POI**: `verified` comes from the engine's POI balance buckets (port output). The adapter does not verify
-  POI proofs itself. The documented Sepolia aggregator was unreachable in phase 1, and the SDK has no default POI node.
+  keys, and checking the blinded viewing keys would need EC arithmetic, which this package must not implement).
+  Whether the recipient can find and spend a note can only be shown by a payee-side scan after inclusion. Memo and
+  annotationData are bounded. `confirmed` is therefore worded as included, not delivered (W6-CRYPTO-01, R1 owner
+  decision).
+- **Private POI**: `verified` comes from the engine's POI balance buckets (port output). The adapter checks the
+  engine's pinned list keys and refresh time but does not verify POI proofs itself. The documented Sepolia aggregator was unreachable in phase 1, and the SDK has no default POI node.
   [UNVERIFIED end to end on Sepolia]
 - **Sepolia candidate**: the pins come from a read-only snapshot (block 12347890). The implementation bytecode does
   not match a local build of @36bcf5ed (`NO_MATCH_OR_PARTIAL`). Nothing was ever broadcast to Sepolia. USDC is not
   approved.
 - **Broadcaster**: only the port contract and its refusals are tested (fake client). The Waku network was not used.
-- **Reverted-receipt identity**: `ChainReader` has no `getTransaction`, so a reverted receipt is trusted to be the
-  hash the wallet reported for this intent. Spends are still protected by nullifier state; a deposit could be
-  retried twice if the wrong hash is supplied.
+- **Artifact bytes**: the adapter compares the digests the port reports; it cannot see the bytes the prover loaded
+  (ACCEPTED-RESIDUAL W6S-06 / W6-CRYPTO-06). Soundness does not depend on it (pinned vkey, on-chain key, verifier).
+- **Port timeouts**: the watchdog abandons a hung port call and aborts its signal; whether the engine actually stops
+  its worker depends on the port honouring the signal.
 - **Multi-transaction batches** (several trees or tokens), relay-adapt flows (native ETH, unshield-to-origin) and
   NFTs are refused, not supported.
 
@@ -218,4 +327,8 @@ replay the proofs snarkjs verified at capture time.
 - `poseidon.test.ts` and `core.test.ts`: library parity, artifacts, deployments, port validators.
 - `calldata.test.ts`: decoding, every refusal, proofs, chain state.
 - `provider.test.ts`: conformance and negative cases.
+- `remediation-r1.test.ts`: one regression test per R1 finding id (W6, RG, W6S, W1c extras, W5).
+- `integration-r1.test.ts`: the provider wired to `src/recovery` (branded backup, local fields, journal view and
+  count, `recoveryBindings` round trip through `buildInventory` and `restoreRailgunWallet`, Sepolia-shaped depth),
+  the reverted-replayable abandon and retry rule, and `atRest`.
 - `fuzz.test.ts`: seeded fast-check, 13,000 generated cases.

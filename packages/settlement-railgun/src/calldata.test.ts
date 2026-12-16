@@ -1,6 +1,7 @@
 import { railgunAbi } from '@ghostpay/external-pools-railgun';
-import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { decodeFunctionData, encodeFunctionData, toEventSelector, toFunctionSelector, type Hex } from 'viem';
 import { describe, expect, it } from 'vitest';
 import {
@@ -15,6 +16,23 @@ import {
   shieldRules, toUnsigned, transferProved, transferRules, unshieldProved, unshieldRules,
 } from './testkit.testutil.js';
 import { verifyTransactChainState, verifyTransactProof } from './verify.js';
+import { assertVerifierKnownAnswers } from './verifier-kat.js';
+
+// R1 (W6-CRYPTO-09, W6S-05): snarkjs is resolved with Node resolution from RG_HARNESS or the repo-relative
+// tools/railgun-qualification, never a machine-specific absolute path. Resolution walks up to the repository root, so the
+// root-lockfile snarkjs 0.7.6 (dev dependency of other workspaces, test-time import only) is found in CI. A skip states
+// why in the test name; REQUIRE_SNARKJS=1 turns a missing install into a failure.
+const HARNESS = process.env['RG_HARNESS'] ?? fileURLToPath(new URL('../../../tools/railgun-qualification', import.meta.url));
+const SNARKJS_PATH = ((): string | null => {
+  try {
+    return createRequire(join(HARNESS, 'package.json')).resolve('snarkjs');
+  } catch {
+    return null;
+  }
+})();
+const SNARKJS_PRESENT = SNARKJS_PATH !== null;
+const SNARKJS_REQUIRED = process.env['REQUIRE_SNARKJS'] === '1';
+const SNARKJS_SKIP_REASON = SNARKJS_PRESENT ? '' : ' [SKIPPED: snarkjs cannot be resolved from tools/railgun-qualification or the repository root; run npm ci or set RG_HARNESS; REQUIRE_SNARKJS=1 fails instead]';
 
 const withoutKey = <T extends object>(o: T, k: keyof T): T => Object.fromEntries(Object.entries(o).filter(([x]) => x !== k)) as T;
 const withData = (p: ProvedTransact, data: Hex): ProvedTransact => ({ ...p, transaction: { ...p.transaction, data } });
@@ -220,11 +238,11 @@ describe('proof verification (never skipped)', () => {
     expect(await reason(verifyTransactProof(deps(), d, swapped))).toBe('PROOF_INVALID');
   });
 
-  const SNARKJS = '/home/user/wt/w1-sdk/tools/railgun-qualification/node_modules/snarkjs';
-  it.skipIf(!existsSync(SNARKJS))('real snarkjs groth16.verify (W1 harness copy) accepts the capture and rejects a tampered signal', async () => {
-    const req = createRequire('/home/user/wt/w1-sdk/tools/railgun-qualification/package.json');
-    const snarkjs = (await import(req.resolve('snarkjs'))) as { groth16: { verify: (vk: unknown, s: readonly string[], p: unknown) => Promise<boolean> } };
+  it.skipIf(!SNARKJS_PRESENT && !SNARKJS_REQUIRED)(`W6-CRYPTO-09/W6S-05: real snarkjs groth16.verify (resolved from the harness or the repo root) passes the verifier KAT, accepts the capture and rejects a tampered signal${SNARKJS_SKIP_REASON}`, async () => {
+    if (SNARKJS_PATH === null) throw new Error('REQUIRE_SNARKJS=1 but snarkjs cannot be resolved');
+    const snarkjs = (await import(SNARKJS_PATH)) as { groth16: { verify: (vk: unknown, s: readonly string[], p: unknown) => Promise<boolean> } };
     const verifier = (vk: unknown, s: readonly string[], p: unknown) => snarkjs.groth16.verify(vk, s, p);
+    await assertVerifierKnownAnswers(verifier);
     const d = syntheticDeployment();
     await verifyTransactProof(deps({ verifier }), d, checked());
     const c = checked();

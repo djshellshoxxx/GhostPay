@@ -5,9 +5,13 @@
 // - builds a 31337 RailgunDeployment whose pins are computed from the local deployment (code hashes, implementation,
 //   fee maxima, artifact digests) and validated by the adapter's own validateDeployment;
 // - builds a synthetic owner approval record restricted to 31337 and a settlement-provider network policy;
-// - provides a TEST-ONLY journal seal/open: a tagged reversible wrapper, NOT encryption. Real authenticated
-//   encryption of the journal payload is the integration's job (settlement-railgun README).
-import { createHash } from 'node:crypto';
+// - provides a TEST-ONLY journal seal/open: a tagged reversible wrapper that binds the SealContext (open refuses another
+//   context) but is NOT encryption. Real authenticated encryption of the journal payload is the integration's job
+//   (settlement-railgun README);
+// - wires a provider to the FINAL R1 API (createRailgunProvider): expected wallet, content-key secret, bound owner
+//   approval, and a live recovery state (branded backup confirmation, inventory re-exported from recoveryBindings()
+//   on every read, local engine state from the real restore port).
+import { createHash, randomBytes } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Contract, JsonRpcProvider, Wallet } from 'ethers';
@@ -42,6 +46,10 @@ export class Recorder {
   defect(id, { severity, expected, actual, reproduced, detail }) {
     this.defects.push(jsonSafe({ id, severity, expected, actual, reproduced: Boolean(reproduced), detail }));
   }
+  /** An accepted residual: a documented limitation that this local run cannot exercise or fix (reported as `todo`). */
+  residual(id, { severity, why, detail }) {
+    (this.residuals ??= []).push(jsonSafe({ id, severity, why, detail }));
+  }
 }
 
 export const phase = async (timings, name, fn) => {
@@ -65,24 +73,50 @@ export async function refusal(fn) {
   }
 }
 
-/** TEST-ONLY seal/open: tag + bytes, reversible, NOT encryption (see header). */
+const ctxBytes = (ctx) => {
+  if (ctx === null || typeof ctx !== 'object' || typeof ctx.intentDigest !== 'string' || !Number.isSafeInteger(ctx.version) || typeof ctx.state !== 'string') {
+    throw new Error('seal context missing or malformed');
+  }
+  return new TextEncoder().encode(JSON.stringify([ctx.intentDigest, ctx.version, ctx.state]));
+};
+
+/**
+ * TEST-ONLY seal/open (see header): tag | 4-byte context length | context | plaintext. `open` refuses any other
+ * SealContext (the FINAL API contract: the context is associated data). Reversible and readable: NOT encryption.
+ */
 export function testSealer() {
-  const tag = new TextEncoder().encode('ghostpay-test-seal-NOT-ENCRYPTION/v1:');
+  const tag = new TextEncoder().encode('ghostpay-test-seal-NOT-ENCRYPTION/v2:');
   let sealed = 0;
+  const split = (s) => {
+    if (!(s instanceof Uint8Array) || s.length < tag.length + 4 || tag.some((b, i) => s[i] !== b)) throw new Error('not a test-sealed payload');
+    const n = new DataView(s.buffer, s.byteOffset + tag.length, 4).getUint32(0);
+    if (s.length < tag.length + 4 + n) throw new Error('not a test-sealed payload');
+    return { ctx: s.subarray(tag.length + 4, tag.length + 4 + n), plain: s.slice(tag.length + 4 + n) };
+  };
   return {
-    seal: async (plain) => {
+    seal: async (plain, ctx) => {
+      const c = ctxBytes(ctx);
       sealed += 1;
-      const out = new Uint8Array(tag.length + plain.length);
+      const out = new Uint8Array(tag.length + 4 + c.length + plain.length);
       out.set(tag);
-      out.set(plain, tag.length);
+      new DataView(out.buffer, tag.length, 4).setUint32(0, c.length);
+      out.set(c, tag.length + 4);
+      out.set(plain, tag.length + 4 + c.length);
       return out;
     },
-    open: async (s) => {
-      if (s.length < tag.length || tag.some((b, i) => s[i] !== b)) throw new Error('not a test-sealed payload');
-      return s.slice(tag.length);
+    open: async (s, ctx) => {
+      const parts = split(s);
+      let want;
+      try {
+        want = ctxBytes(ctx);
+      } catch {
+        throw new Error('seal context does not match');
+      }
+      if (want.length !== parts.ctx.length || want.some((b, i) => parts.ctx[i] !== b)) throw new Error('seal context does not match');
+      return parts.plain;
     },
     /** Test introspection of a journal payload (the adapter's JournalPayload JSON). */
-    peek: (s) => JSON.parse(new TextDecoder().decode(s.slice(tag.length))),
+    peek: (s) => JSON.parse(new TextDecoder().decode(split(s).plain)),
     count: () => sealed,
   };
 }
@@ -93,7 +127,7 @@ const sha256 = (b) => createHash('sha256').update(b).digest('hex');
  * Anvil + upstream deployment + token + verification keys + adapter configuration.
  * @param {{mints: Array<[string, bigint]>}} o  token mints (synthetic EOAs)
  */
-export async function setupLocalRailgun({ log = () => {} } = {}) {
+export async function setupLocalRailgun({ log = () => {}, minConfirmations } = {}) {
   const timings = {};
   const anvil = await startAnvil();
   const provider = new JsonRpcProvider(anvil.url, 31337, { staticNetwork: true, cacheTimeout: -1 });
@@ -127,6 +161,7 @@ export async function setupLocalRailgun({ log = () => {} } = {}) {
       unshieldFeeBpsMax: Number(dep.fees.unshieldBps),
       artifacts: pins,
       poiRequired: false,
+      ...(minConfirmations === undefined ? {} : { minConfirmations }),
       status: 'synthetic',
       provenance: [
         `local anvil ${anvil.version}; upstream Railgun-Privacy/contract @${C.RG_EXPECTED_COMMIT.slice(0, 8)} built with solc ${build.compiler}, 200 runs`,
@@ -152,13 +187,89 @@ export async function setupLocalRailgun({ log = () => {} } = {}) {
   }
 }
 
-/** Token + policy + approval for an existing setup. Decimals are read from the deployed token (fixture: 18). */
+/**
+ * Token + policy + approval for an existing setup. Decimals are read from the deployed token (fixture: 18). The
+ * synthetic owner approval is bound to the deployment digest and provider version (R1 FINAL API); 31337 needs no
+ * approval verifier.
+ */
 export async function setupToken(env, mints) {
   const token = await C.deployTestToken({ provider: env.provider, mints });
   const address = token.address.toLowerCase();
   const policy = SP.createNetworkPolicy({ chainIds: [31337], assets: [{ chainId: 31337, address, decimals: token.decimals, symbol: token.symbol.replace(/[^A-Za-z0-9.-]/g, '').slice(0, 16) || 'TEST', status: 'synthetic' }] });
-  const approval = Object.freeze({ approvalId: 'synthetic-local-31337-port-qualification', scope: RG.RAILGUN_PROVIDER_ID, chainIds: [31337], expiresAt: Math.floor(Date.now() / 1000) + 3600 });
+  const now = Math.floor(Date.now() / 1000);
+  const approval = Object.freeze({
+    approvalId: 'synthetic-local-31337-port-qualification', scope: RG.RAILGUN_PROVIDER_ID, chainIds: [31337], expiresAt: now + 3600, issuedAt: now - 60,
+    deploymentDigest: await RG.railgunDeploymentDigest(env.deployment), providerVersion: RG.RAILGUN_PROVIDER_VERSION,
+  });
   return { token, address, policy, approval, erc20: new Contract(token.address, token.abi, env.provider) };
+}
+
+/** Synthetic per-wallet content-key secret (test only; a real one is derived from the vault key). */
+export const syntheticContentKeySecret = () => new Uint8Array(randomBytes(32));
+
+/**
+ * A provider wired to the FINAL R1 API for ONE wallet: the expected wallet is the restore port's re-derived 0zk address,
+ * the backup confirmation is branded by `confirmRailgunBackup` over that port, and `recoveryState` re-exports the
+ * inventory from `provider.recoveryBindings()` on every read with the restore port's current local engine state.
+ * @param {object} o
+ * @param {object} o.base  shared options (deployment, policy, reader, verifier, seal, open, approval)
+ * @param {object} o.port  RailgunEnginePort
+ * @param {object} o.journal  IntentJournalPort of this wallet
+ * @param {object} o.restore  RailgunRestorePort of this wallet (deriveRailgunAddress, readLocalState)
+ * @param {number} o.creationBlock  wallet creation block recorded in the inventory
+ * @param {() => Promise<string|null>} [o.restorePhase]  restore session phase (default: no restore session)
+ * @param {() => ({firstBlock:number,lastBlock:number}|null)} [o.activity]  wallet activity the integration knows beyond its own
+ *   journal (e.g. received notes), merged with recoveryBindings().ownActivity
+ * @param {object} [o.extra]  option overrides
+ */
+export async function createRailgunProvider({ base, port, journal, restore, creationBlock, contentKeySecret = syntheticContentKeySecret(), restorePhase = async () => null, activity = () => null, extra = {} }) {
+  const wallet = await restore.deriveRailgunAddress();
+  const walletFingerprint = await RG.railgunWalletFingerprint(wallet);
+  const backupConfirmation = await RG.confirmRailgunBackup({ walletFingerprint, port: restore, now: Math.floor(Date.now() / 1000) - 1 });
+  const self = { provider: null, sequence: 1, reads: 0 };
+  const recoveryState = async () => {
+    self.reads += 1;
+    const local = await restore.readLocalState(31337);
+    const exp = self.provider === null ? { intents: [], journalRecordCount: 0, ownActivity: null } : await self.provider.recoveryBindings();
+    const now = Math.floor(Date.now() / 1000);
+    const known = [exp.ownActivity, activity()].filter((a) => a !== null && a !== undefined);
+    const firstBlock = known.length === 0 ? null : Math.min(...known.map((a) => a.firstBlock));
+    const lastBlock = known.length === 0 ? null : Math.max(...known.map((a) => a.lastBlock));
+    const inv = RG.buildInventory({
+      walletFingerprint, derivationIndex: 0, usesMnemonicPassword: false, sequence: self.sequence++, journalCoverage: 'complete', journalRecordCount: exp.journalRecordCount,
+      chains: [{
+        chainId: 31337, creationBlock, firstActivityBlock: firstBlock,
+        lastFullScanBlock: local.scannedToBlock, lastFullScanAt: local.scannedToBlock === null ? null : (local.scannedAt ?? now), lastActivityBlock: lastBlock,
+      }],
+      intents: exp.intents,
+    });
+    return { inventory: await RG.decodeInventory(await RG.encodeInventory(inv)), backupConfirmation, local, restorePhase: await restorePhase() };
+  };
+  const provider = await RG.createRailgunSettlementProvider({
+    ...base, journal, port, expectedWallet: wallet, contentKeySecret, recoveryState, ...extra,
+  });
+  self.provider = provider;
+  return Object.assign(Object.create(null), { provider, wallet, walletFingerprint, backupConfirmation, recoveryState, recoveryReads: () => self.reads });
+}
+
+/** The provider's own quote for `intent` (what the UI shows the user), then authorize with it as `reviewed` (R1 W6-08). */
+export async function prepareFor(provider, intent) {
+  const m = { deposit: provider.prepareDeposit, 'private-transfer': provider.preparePrivateTransfer, withdrawal: provider.prepareWithdrawal }[intent.operation];
+  if (typeof m !== 'function') throw new Error('operation not offered');
+  return m(intent);
+}
+/**
+ * Authorize with the reviewed quote. When the quote itself is refused, authorizes WITHOUT one so the refusal under
+ * test comes from `authorize` (CONSENT_REQUIRED would otherwise mask it): the returned refusal then names the quote.
+ */
+export async function authorizeReviewed(provider, intent, ctx = {}) {
+  let reviewed;
+  try {
+    reviewed = await prepareFor(provider, intent);
+  } catch {
+    reviewed = undefined;
+  }
+  return provider.authorize(intent, { ...(reviewed === undefined ? {} : { reviewed }), ...ctx });
 }
 
 export function newIntent({ operation, submission = 'self-submission', asset, amount, recipient, ttl = 3600 }) {
