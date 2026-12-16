@@ -41,7 +41,9 @@ An earlier version of the layout spec (before the profile-aware and built-colour
 | 1920 | 249 → 246 | 289 → 270 | 2138 → 2134 | none |
 
 At 768 px the nine navigation entries take two rows, so the header is 45 px taller than before (the old nav used
-smaller buttons). Below 640 px the nav is a three-column grid; one row is tested from 1024 px.
+smaller buttons). Below 640 px the nav is a three-column grid. From 1024 px it is one row with the Inter system font
+used here and two rows with DejaVu Sans (CI runners): the first heading then starts at 318 px instead of 270 px, still
+inside the 340 px budget. The spec allows at most two rows.
 
 Controls smaller than 24 px on any of the seven main views: before, the 13 × 13 px privacy-mode checkbox; after, the
 same checkbox at 22 × 22 px. It sits in a 44 px-high `<label>` that also toggles it, and no other target is within 24 px

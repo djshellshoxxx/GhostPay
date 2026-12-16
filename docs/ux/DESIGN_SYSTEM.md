@@ -178,7 +178,8 @@ primary action. The existing Pay review covers most of these; HA-18 and HA-15 in
 
 - Content column up to 62 rem; prose up to 70ch.
 - Navigation: all nine entries stay visible. Below 640 px they form a three-column grid of compact buttons; at 640 px
-  and wider they form one row (one row at 1024 px and wider is tested). The current page has `aria-current="page"`, a
+  and wider they form a wrapping row. At 1024 px and wider that is one row with Inter-like system fonts (952 of 960 px
+  used) and two rows with wider fonts such as DejaVu Sans, the Linux default; the test allows at most two. The current page has `aria-current="page"`, a
   tint, a border and an accent bar, so it does not rely on colour alone.
 - Header: brand row with the "Testnet only" badge (shown only when every enabled chain is a test network), tagline,
   then privacy controls and Lock.

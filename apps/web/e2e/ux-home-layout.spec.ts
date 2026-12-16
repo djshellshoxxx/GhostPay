@@ -54,7 +54,9 @@ for (const theme of THEMES) {
       if (LEAN) expect(destinations).toBe(9);
       else expect(destinations).toBeGreaterThanOrEqual(12);
       if (width < 640) expect(m.navRows, 'compact three-column grid on small screens').toBe(Math.ceil(destinations / 3));
-      if (width >= 1024) expect(m.navRows, 'desktop navigation rows').toBeLessThanOrEqual(LEAN ? 1 : 2);
+      // Wide screens use a wrapping row, never the phone grid. The lean nav fits one row with Inter-like system fonts
+      // (952 of 960 px) but wraps to two with DejaVu Sans, the Linux default on CI runners, so two rows is the bound.
+      if (width >= 1024) expect(m.navRows, 'desktop navigation rows').toBeLessThanOrEqual(2);
       // Before this design system the lean Home heading started at 552px (320px wide) and 289px (desktop).
       if (LEAN) expect(m.headingTop, 'task hub heading position').toBeLessThan(width < 640 ? 520 : 340);
     });
