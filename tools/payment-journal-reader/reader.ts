@@ -10,6 +10,9 @@ const MAX_PLAINTEXT_BYTES = 2 * 100_000 + 3;
 const FILE_SLACK_BYTES = 1024;
 const MAX_FILE_BYTES = 'GhostPay.wallet-attempts.v1.scrypt-131072-8-1.aes-256-gcm.'.length
   + 2 * (16 + 12 + MAX_PLAINTEXT_BYTES + 16) + FILE_SLACK_BYTES;
+// Shown above the records of an opened journal. It limits what the page claims; it states no fact about this file.
+const EXPORT_SCOPE_NOTE = 'This file shows what this export contained when it was saved; '
+  + 'it cannot show payments made after it, or whether any record is absent from it.';
 
 function readPartition(value: unknown): readonly WalletAttempt[] {
   if (!Array.isArray(value)) throw new Error('Invalid journal');
@@ -114,7 +117,10 @@ async function openSelectedJournal(): Promise<void> {
     // Keep both authenticated copies visible even if they carry different evidence.
     const activeIds = new Set(active.map(attempt => attempt.id));
     const sharedIds = dismissed.map(attempt => attempt.id).filter(id => activeIds.has(id));
-    evidence.replaceChildren(showList('Active attempts', active), showList('Dismissed payments', dismissed));
+    const scope = document.createElement('p');
+    scope.id = 'export-scope';
+    scope.textContent = EXPORT_SCOPE_NOTE;
+    evidence.replaceChildren(scope, showList('Active attempts', active), showList('Dismissed payments', dismissed));
     if (sharedIds.length > 0) {
       const warning = document.createElement('p');
       warning.id = 'overlap-warning';
