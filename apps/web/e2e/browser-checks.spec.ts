@@ -123,9 +123,10 @@ test('failed and unavailable capabilities are explained, accessible and reflow a
   await expect(items.nth(1).locator('strong')).toHaveText('Failed');
   await expect(items.nth(1)).toContainText('returned a wrong result or an error');
   await expect(items.nth(2).locator('strong')).toHaveText('Unavailable');
-  await expect(items.nth(2)).toContainText('refused site storage');
+  await expect(items.nth(2)).toContainText('is not keeping site storage between visits');
+  await expect(items.nth(2)).not.toContainText('Allow site storage');
   await expect(items.nth(3).locator('strong')).toHaveText('Unavailable');
-  await expect(items.nth(3)).toContainText('refused its site database (IndexedDB)');
+  await expect(items.nth(3)).toContainText('is not keeping its site database (IndexedDB) between visits');
   await expect(items.nth(4).locator('strong')).toHaveText('Passed');
   await expect(region.locator('.browser-checks-explain')).toHaveCount(4);
   for (const explanation of await region.locator('.browser-checks-explain').all()) await expect(explanation).toBeVisible();

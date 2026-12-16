@@ -88,9 +88,12 @@ describe('shared mobile-friendly self-check footer', () => {
     const [secure, digest, storage, indexedDb] = [...region.querySelectorAll('li')];
     expect(secure?.textContent).toContain('does not report whether this page is in a secure context');
     expect(digest?.textContent).toContain('returned a wrong result or an error');
-    expect(storage?.textContent).toContain('refused site storage');
+    expect(storage?.textContent).toContain('is not keeping site storage between visits');
+    expect(storage?.textContent).toContain('Export your backup before you close the tab');
+    expect(storage?.textContent).not.toContain('Allow site storage');
     expect(indexedDb?.querySelector('strong')?.textContent).toBe('Unavailable');
-    expect(indexedDb?.textContent).toContain('refused its site database (IndexedDB)');
+    expect(indexedDb?.textContent).toContain('is not keeping its site database (IndexedDB) between visits');
+    expect(indexedDb?.textContent).toContain('Export your backup before you close the tab');
     expect(region.textContent).toContain('Check browser capabilities');
   });
 
