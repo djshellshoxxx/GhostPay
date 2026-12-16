@@ -227,7 +227,7 @@ Rank 1 = reuse directly (permissive, no copyleft), rank 5 = keep fully isolated 
 - Whether public git commits correspond to npm 11.3.5 / 9.9.1 / 8.2.3 / 10.0.1 (gh-mcp shows older default-branch versions).
 - Production PPOI aggregator URL(s) used by official wallets (Railway etc.) and any live Sepolia PPOI node; liveness of Sepolia broadcasters on Waku.
 - Whether self-submitted transfers can spend not-yet-POI-Valid funds (only the pre-transaction-POI skip in the SDK is verified).
-- Mnemonic-password supply model presence in engine 9.9.1 (only on main commit `7f7f93da`).
+- ~~Mnemonic-password supply model presence in engine 9.9.1~~ resolved: supported in 9.9.1 (see section 10; W6 RG-DOC-01).
 - Tor Browser and mobile browser compatibility of Waku WebSockets, WASM, IndexedDB; worker/threading behaviour; actual bundle sizes.
 - Literal "about 100-bit" statement in the CFRG draft at the pinned commit; EIP-2537 activation status on Sepolia/mainnet beyond its listing in EIP-7600.
 - Contents of POI blocklists and token eligibility rules on the deployed Sepolia contract; shield/unshield fee rates deployed on Sepolia (25 bps seen only in local fixture).
