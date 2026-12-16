@@ -58,6 +58,7 @@ describe('journalBackup message classification', () => {
       'journalBackup.status.none',
       'journalBackup.status.verified',
       'journalBackup.status.stale',
+      'journalBackup.status.coverage',
       'journalBackup.export.hint',
       'journalBackup.restore.preview',
       'journalBackup.restore.doneNotCurrent',

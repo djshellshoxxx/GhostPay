@@ -2237,6 +2237,7 @@ export const SECURITY_KEY_GROUPS = {
     'journalBackup.status.verified',
     'journalBackup.status.verifiedFile',
     'journalBackup.status.stale',
+    'journalBackup.status.coverage',
     'journalBackup.status.changedDuring',
     'journalBackup.status.notRemembered',
     'journalBackup.export.hint',

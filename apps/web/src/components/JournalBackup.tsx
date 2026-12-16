@@ -185,6 +185,8 @@ export function JournalBackup({ service = getJournalBackupService(), gateEnforce
       {readable && records > 0 && <p>{t('journalBackup.records', { count: String(records) })}</p>}
       {/* aria-live, not role="status": the page already uses that role for its own results and tests select by it. */}
       <p aria-live="polite" data-testid="journal-backup-status">{readable && (records > 0 || snapshot.backup.verified !== undefined) ? statusText(snapshot, settled, t) : ''}</p>
+      {/* A backup made before a payment cannot contain it: say what a checked backup holds so "checked" is never read as "covers my latest payment". */}
+      {readable && settled === 'verified' && !working && <p className="hint">{t('journalBackup.status.coverage')}</p>}
       {readable && (
         <details open={attention || needsChoice}>
           <summary>{t('journalBackup.summary')}</summary>
