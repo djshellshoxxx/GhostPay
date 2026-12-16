@@ -46,6 +46,8 @@ let storeKey: string;
 let vault: ReconciliationVault;
 let data: Map<string, string>;
 let writes: number;
+/** Runs once, just before the next swap is compared: lets a test slip another tab's write in between read and swap. */
+let beforeSwap: (() => void) | undefined;
 
 function panel(overrides: Partial<React.ComponentProps<typeof ReconciliationLedger>> = {}) {
   return <ReconciliationLedger chainId={84532} sellerKeyId={keyId} matches={[match()]} scanMatchesCurrentScope {...overrides} />;
@@ -59,9 +61,13 @@ beforeEach(async () => {
   storeKey = `${keyId}:84532`;
   data = new Map();
   writes = 0;
+  beforeSwap = undefined;
   const store: ReconciliationVaultStore = {
     read: (key) => Promise.resolve(data.get(key) ?? null),
     compareAndSwap: (key, expected, next, guard) => {
+      const hook = beforeSwap;
+      beforeSwap = undefined;
+      hook?.();
       guard();
       if ((data.get(key) ?? null) !== expected) return Promise.resolve(false);
       data.set(key, next);
@@ -203,8 +209,31 @@ describe('reconciliation ledger: unreadable stored vault', () => {
     expect(await screen.findByText(/changed since it was exported, so nothing was discarded/)).toBeTruthy();
     expect(data.get(storeKey)).toBe('another tab wrote different unreadable text');
     expect(writes).toBe(0);
-    // Back in the export step: the old export no longer authorises a discard.
-    expect(screen.queryByRole('button', { name: CONFIRM })).toBeNull();
+    // Back in the export step: the old export no longer authorises a discard. The error shows before the re-inspection
+    // that resets the step finishes, so wait for it.
+    await waitFor(() => expect(screen.queryByRole('button', { name: CONFIRM })).toBeNull());
+    expect(button(DISCARD).disabled).toBe(true);
+  });
+
+  it('names a lost swap separately from a stale export, and stays in the recovery view while the data is unreadable', async () => {
+    data.set(storeKey, CORRUPT);
+    captureDownloads();
+    const user = userEvent.setup();
+    render(panel());
+    await unlock(user);
+    await user.click(await screen.findByRole('button', { name: EXPORT }));
+    await waitFor(() => expect(button(DISCARD).disabled).toBe(false));
+    await user.click(screen.getByRole('button', { name: DISCARD }));
+    // The text still matches the export when it is read and checked, then another tab writes before the swap lands.
+    beforeSwap = () => { data.set(storeKey, 'another tab wrote at the same moment'); };
+    await user.click(await screen.findByRole('button', { name: CONFIRM }));
+
+    expect(await screen.findByText(/changed at the moment of the discard, so nothing was discarded/)).toBeTruthy();
+    expect(screen.queryByText(/changed since it was exported/)).toBeNull();
+    expect(data.get(storeKey)).toBe('another tab wrote at the same moment');
+    expect(writes).toBe(0);
+    expect(screen.getByText(TITLE)).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole('button', { name: CONFIRM })).toBeNull());
     expect(button(DISCARD).disabled).toBe(true);
   });
 
@@ -236,7 +265,8 @@ describe('reconciliation ledger: unreadable stored vault', () => {
     expect(await screen.findByText(/changed since it was exported, so nothing was discarded/)).toBeTruthy();
     expect(data.get(storeKey)).toBe(readable);
     expect(writes).toBe(0);
-    expect(screen.queryByText(TITLE)).toBeNull();
+    // The error shows first; the re-inspection that finds the vault readable again then leaves the recovery view.
+    await waitFor(() => expect(screen.queryByText(TITLE)).toBeNull());
     expect(screen.getByRole('button', { name: 'Unlock encrypted reconciliation vault' })).toBeTruthy();
   });
 

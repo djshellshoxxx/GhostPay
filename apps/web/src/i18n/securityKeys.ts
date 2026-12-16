@@ -2230,6 +2230,7 @@ export const SECURITY_KEY_GROUPS = {
   reconciliationUnreadableRecovery: [
     'error.reconciliationVault.noStoredReconciliationDataToExport',
     'error.reconciliationVault.storedReconciliationDataChangedAndWasNotDiscarded',
+    'error.reconciliationVault.storedReconciliationDataChangedWhileDiscardingAndWasNotDiscarded',
     'error.reconciliationVault.storedReconciliationDataIsReadableAndWasNotDiscarded',
     'ledger.unreadable.title',
     'ledger.unreadable.body',

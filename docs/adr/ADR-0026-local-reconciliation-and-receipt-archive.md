@@ -174,7 +174,8 @@ fails `validateDocument`. Three handle methods give an explicit way out without 
   `ghostpay-reconciliation-unreadable.json`).
 - `discardUnreadable(expectedText)` runs one `compareAndSwap` of exactly `expectedText` for an encrypted empty document.
   It refuses, leaving the stored text untouched, when the text is not what the caller exported, when it can be opened, when
-  the compare-and-swap loses a race, or when a guard fails. The empty document sets `invalidatedFrom = "0"` and
+  the compare-and-swap loses a race, or when a guard fails. The first three each have their own error key and a guard
+  failure surfaces the session guard's own error. The empty document sets `invalidatedFrom = "0"` and
   `invalidatedAt` to the discard time, so `mergeImport` marks every observation of a backup recorded before the discard as
   invalidated: the tombstones and cutoff the old vault held are gone, and without this an older backup could revive an
   observation a reorg had replaced. It uses the device clock, as `invalidateFrom` does. No stored format changes.

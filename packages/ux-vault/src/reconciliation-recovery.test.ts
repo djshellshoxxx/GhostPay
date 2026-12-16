@@ -16,6 +16,7 @@ const OLD_RECORDED_AT = 1_700_000_000_000;
 
 const KEYS = {
   changed: 'error.reconciliationVault.storedReconciliationDataChangedAndWasNotDiscarded',
+  raced: 'error.reconciliationVault.storedReconciliationDataChangedWhileDiscardingAndWasNotDiscarded',
   readable: 'error.reconciliationVault.storedReconciliationDataIsReadableAndWasNotDiscarded',
   nothing: 'error.reconciliationVault.noStoredReconciliationDataToExport',
   locked: 'error.reconciliationVault.theReconciliationVaultIsLocked',
@@ -227,7 +228,7 @@ describe('discardUnreadable', () => {
     const { store, vault } = await seeded('corrupt');
     const winner = await validStoredText();
     store.beforeSwap = () => { store.data.set(storeKey, winner); };
-    await expect(vault.discardUnreadable('corrupt')).rejects.toMatchObject({ translation: { key: KEYS.changed } });
+    await expect(vault.discardUnreadable('corrupt')).rejects.toMatchObject({ translation: { key: KEYS.raced } });
     expect(store.data.get(storeKey)).toBe(winner);
     expect(store.commits).toBe(0);
   });
@@ -235,7 +236,7 @@ describe('discardUnreadable', () => {
   it('treats a store that reports a conflict as a lost race', async () => {
     const { store, vault } = await seeded('corrupt');
     store.failures.push('conflict');
-    await expect(vault.discardUnreadable('corrupt')).rejects.toMatchObject({ translation: { key: KEYS.changed } });
+    await expect(vault.discardUnreadable('corrupt')).rejects.toMatchObject({ translation: { key: KEYS.raced } });
     expect(store.data.get(storeKey)).toBe('corrupt');
   });
 
@@ -280,7 +281,8 @@ describe('discardUnreadable', () => {
     const results = await Promise.allSettled([first.discardUnreadable('corrupt'), second.discardUnreadable('corrupt')]);
     expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
     const lost = results.find((r) => r.status === 'rejected') as PromiseRejectedResult;
-    expect(lost.reason).toMatchObject({ translation: { key: KEYS.changed } });
+    // Both tabs read the same unreadable text first, so the loser fails at the swap, not at the text check.
+    expect(lost.reason).toMatchObject({ translation: { key: KEYS.raced } });
     expect(store.commits).toBe(1);
     await expect(first.inspectStored()).resolves.toEqual({ kind: 'readable' });
   });

@@ -2663,6 +2663,7 @@
     "app.lock.suspended.title": "Session locked",
     "error.reconciliationVault.noStoredReconciliationDataToExport": "No encrypted reconciliation data is stored for this seller and chain.",
     "error.reconciliationVault.storedReconciliationDataChangedAndWasNotDiscarded": "The stored reconciliation data changed since it was exported, so nothing was discarded. Export it again before discarding.",
+    "error.reconciliationVault.storedReconciliationDataChangedWhileDiscardingAndWasNotDiscarded": "The stored reconciliation data changed at the moment of the discard, so nothing was discarded. Export it again before discarding.",
     "error.reconciliationVault.storedReconciliationDataIsReadableAndWasNotDiscarded": "The stored reconciliation data can be opened, so nothing was discarded. Lock and unlock the vault to use it.",
     "ledger.unreadable.title": "Encrypted reconciliation data cannot be opened",
     "ledger.unreadable.body": "The reconciliation data stored on this device for this seller and chain could not be decrypted or failed its checks, so it is not used. Nothing has been deleted. Export the stored text first: the file is exactly what is stored, still encrypted, and this vault cannot import it back. Keep it in case the cause is fixed later.",

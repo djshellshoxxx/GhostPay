@@ -1481,7 +1481,7 @@ class ReconciliationVault {
   /**
    * Explicit recovery for a vault that cannot be opened. One compare-and-swap of exactly `expectedText` (the text the
    * caller exported) for an empty document, through the same store contract as every other write; a stale text, a lost
-   * race, a readable vault and a failed guard all leave the stored text untouched. The reorg tombstones and cutoff the
+   * race, a readable vault and a failed guard all leave the stored text untouched, each with its own error. The reorg tombstones and cutoff the
    * old vault held are gone with it, so the empty document marks every block and every record recorded before now:
    * a backup taken earlier restores as invalidated, and only a fresh verified scan can bring an observation back.
    */
@@ -1498,8 +1498,9 @@ class ReconciliationVault {
       fail({ key: 'error.reconciliationVault.storedReconciliationDataIsReadableAndWasNotDiscarded' });
     const next = await this.encrypt({ ...empty(), invalidatedFrom: '0', invalidatedAt: this.now() });
     this.guard(revision);
+    // A lost swap is its own error: the text was what the caller exported when it was read, and changed after that.
     if (!(await this.store.compareAndSwap(key, text, next, () => this.guard(revision))))
-      fail({ key: 'error.reconciliationVault.storedReconciliationDataChangedAndWasNotDiscarded' });
+      fail({ key: 'error.reconciliationVault.storedReconciliationDataChangedWhileDiscardingAndWasNotDiscarded' });
     this.guard(revision);
     announce();
   }

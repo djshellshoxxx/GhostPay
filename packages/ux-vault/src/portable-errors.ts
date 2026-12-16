@@ -96,6 +96,7 @@ export type PortableMessageKey =
   | 'error.reconciliationVault.registeredInvoiceHasAnotherScope'
   | 'error.reconciliationVault.reorgInvalidationWasSavedButItsHistoryReachedTheSafety'
   | 'error.reconciliationVault.storedReconciliationDataChangedAndWasNotDiscarded'
+  | 'error.reconciliationVault.storedReconciliationDataChangedWhileDiscardingAndWasNotDiscarded'
   | 'error.reconciliationVault.storedReconciliationDataIsReadableAndWasNotDiscarded'
   | 'error.reconciliationVault.theCurrentSellerScopeChanged'
   | 'error.reconciliationVault.theReconciliationSafetyStateChangedPreviewThisBackupAgainBefore'
