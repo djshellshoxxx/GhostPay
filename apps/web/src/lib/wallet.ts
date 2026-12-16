@@ -5,6 +5,7 @@ import { attemptTxDigest, beginAttempt, readAttempts, removeUnsentAttempt, brows
 import { assertPagesWalletOrigin } from './pagesOrigin';
 import { UserFacingError } from './errors';
 import { TransactionOutcomeError, WalletRequestRejectedError } from './transactionOutcome';
+import { checkPaymentSafeguards } from './journalBackup/gateSeam';
 import { prepareWalletChainSwitch, prepareWalletConnection, prepareWalletSignature, prepareWalletTransaction, requireApproval, walletRequestParams, type WalletDisclosureApproval, type WalletDisclosureGate, type WalletDisclosureRequest } from './walletDisclosure';
 import type { MessageKey } from '../i18n/catalog';
 import { SOURCE_TRANSLATOR } from '../i18n/source';
@@ -553,6 +554,9 @@ export async function sendViaWallet(s: WalletSession, tx: TxRequest, assertCurre
   const authority = walletAuthority(s, assertCurrent);
   try {
     authority.assert();
+    // Payment backup safeguard (owner review): inert and synchronous unless the build installs it; refuses before any prompt or wallet call.
+    const safeguards = checkPaymentSafeguards({ kind: attemptOptions?.kind ?? 'transaction', lockHeld: attemptOptions?.journalLockHeld === true });
+    if (safeguards !== undefined) await safeguards;
     // Fail fast: a request whose journal cannot be read is refused before it is shown for approval. The authoritative
     // read still happens under the journal lock below.
     if (disclose !== undefined && (attemptOptions?.storage !== undefined || browserAttemptStorage() !== undefined)) readAttempts(attemptOptions?.storage);

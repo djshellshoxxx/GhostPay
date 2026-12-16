@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot, type RootOptions } from 'react-dom/client';
 import { App } from './App';
 import { createDefaultServices } from './lib/defaultServices';
+import { installPaymentBackupGate } from './lib/journalBackup/installGate';
 import { ServicesContext } from './lib/services';
 import { I18nProvider } from './i18n/context';
 import './styles/app.css';
@@ -37,6 +38,8 @@ export const ROOT_ERROR_HANDLERS: Pick<RootOptions, 'onCaughtError' | 'onUncaugh
 
 const root = document.getElementById('root');
 if (root === null) throw new Error('missing #root');
+// Inert unless the build sets VITE_GHOSTPAY_PAYMENT_BACKUP_GATE=enforce (owner decision).
+installPaymentBackupGate();
 createRoot(root, ROOT_ERROR_HANDLERS).render(
   <StrictMode>
     <I18nProvider target={document.documentElement}>
