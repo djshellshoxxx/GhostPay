@@ -65,7 +65,7 @@ describe('visibility and status', () => {
     await mount(h);
     expect(screen.getByText(t('journalBackup.warn.keep'))).toBeTruthy();
     expect(screen.getByText(t('journalBackup.records', { count: '2' }))).toBeTruthy();
-    expect(screen.getByRole('status').textContent).toBe(t('journalBackup.status.none'));
+    expect(screen.getByTestId('journal-backup-status').textContent).toBe(t('journalBackup.status.none'));
     expect(screen.getByText(t('journalBackup.summary')).closest('details')?.hasAttribute('open')).toBe(true);
     expect(screen.queryByRole('button', { name: /dismiss|close|hide/i })).toBeNull();
   });
@@ -86,11 +86,11 @@ describe('visibility and status', () => {
     const h = harness({ live: records() });
     const user = await mount(h);
     await createBackup(user);
-    await waitFor(() => { expect(screen.getByRole('status').textContent).toContain(t('journalBackup.status.verified', { count: '2', submitted: '1' })); });
+    await waitFor(() => { expect(screen.getByTestId('journal-backup-status').textContent).toContain(t('journalBackup.status.verified', { count: '2', submitted: '1' })); });
     expect(screen.queryByText(t('journalBackup.warn.keep'))).toBeNull();
     h.live = [...h.live, unknownAttempt(3)];
     act(() => { window.dispatchEvent(new StorageEvent('storage', { key: ATTEMPT_JOURNAL_KEY })); });
-    await waitFor(() => { expect(screen.getByRole('status').textContent).toBe(t('journalBackup.status.stale')); });
+    await waitFor(() => { expect(screen.getByTestId('journal-backup-status').textContent).toBe(t('journalBackup.status.stale')); });
     expect(screen.getByText(t('journalBackup.warn.keep'))).toBeTruthy();
     expect(screen.queryByRole('link', { name: t('journalBackup.export.download') })).toBeNull();
   });
@@ -106,7 +106,7 @@ describe('export', () => {
     await waitFor(() => { expect(service.snapshot().health).toBe('readable'); });
     const user = userEvent.setup();
     await createBackup(user);
-    await waitFor(() => { expect(screen.getByRole('status').textContent).toBe(t('journalBackup.status.checking')); });
+    await waitFor(() => { expect(screen.getByTestId('journal-backup-status').textContent).toBe(t('journalBackup.status.checking')); });
     expect(screen.queryByRole('link', { name: t('journalBackup.export.download') })).toBeNull();
     expect(screen.queryByText(t('journalBackup.warn.keep'))).not.toBeNull();
     release?.();
@@ -123,7 +123,7 @@ describe('export', () => {
     expect(blobs).toHaveLength(1);
     expect(await readBlob(blobs[0] as Blob)).toMatch(/^GhostPay\.wallet-attempts\.v1\./);
     expect(within(exportForm()).getByLabelText<HTMLInputElement>(t('journalBackup.export.passphrase')).value).toBe('');
-    expect(screen.getByRole('status').textContent).toContain(t('journalBackup.status.verified', { count: '2', submitted: '1' }));
+    expect(screen.getByTestId('journal-backup-status').textContent).toContain(t('journalBackup.status.verified', { count: '2', submitted: '1' }));
     expect(screen.getByText(t('journalBackup.export.downloadNote'))).toBeTruthy();
   });
 
@@ -151,7 +151,7 @@ describe('export', () => {
     document.removeEventListener('click', stop);
     expect(h.service.snapshot()).toBe(before);
     expect(revoked).toEqual([]);
-    expect(screen.getByRole('status').textContent).toContain(t('journalBackup.status.verified', { count: '2', submitted: '1' }));
+    expect(screen.getByTestId('journal-backup-status').textContent).toContain(t('journalBackup.status.verified', { count: '2', submitted: '1' }));
   });
 
   it('revokes only the replaced link on a new export, and the current one on unmount', async () => {
@@ -192,7 +192,7 @@ describe('export', () => {
     Object.assign(h.local, { setItem: () => { throw Object.assign(new Error('full'), { name: 'QuotaExceededError' }); } });
     const user = await mount(h);
     await createBackup(user);
-    await waitFor(() => { expect(screen.getByRole('status').textContent).toContain(t('journalBackup.status.notRemembered')); });
+    await waitFor(() => { expect(screen.getByTestId('journal-backup-status').textContent).toContain(t('journalBackup.status.notRemembered')); });
   });
 
   it('never prints or renders the passphrase', async () => {

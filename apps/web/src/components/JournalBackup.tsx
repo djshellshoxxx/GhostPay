@@ -183,7 +183,8 @@ export function JournalBackup({ service = getJournalBackupService(), gateEnforce
       {snapshot.health === 'unreadable' && <Notice kind="error">{t('journalBackup.error.unreadable')}</Notice>}
       {attention && <Notice kind="warn">{t('journalBackup.warn.keep')}</Notice>}
       {readable && records > 0 && <p>{t('journalBackup.records', { count: String(records) })}</p>}
-      <p role="status">{readable && (records > 0 || snapshot.backup.verified !== undefined) ? statusText(snapshot, settled, t) : ''}</p>
+      {/* aria-live, not role="status": the page already uses that role for its own results and tests select by it. */}
+      <p aria-live="polite" data-testid="journal-backup-status">{readable && (records > 0 || snapshot.backup.verified !== undefined) ? statusText(snapshot, settled, t) : ''}</p>
       {readable && (
         <details open={attention || needsChoice}>
           <summary>{t('journalBackup.summary')}</summary>

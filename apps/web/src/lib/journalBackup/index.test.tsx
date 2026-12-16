@@ -44,6 +44,19 @@ describe('journal backup wiring', () => {
     expect(result.current.health).toBe('readable');
   });
 
+  it('reads once on the first mount and re-reads on every later mount, so a journal that changed while unmounted is never shown stale', async () => {
+    const fake = fakeService();
+    const first = renderHook(() => useJournalBackup(fake.service));
+    await act(async () => { await Promise.resolve(); });
+    expect(fake.start).toHaveBeenCalledTimes(1);
+    expect(fake.refresh).not.toHaveBeenCalled();
+    first.unmount();
+    renderHook(() => useJournalBackup(fake.service));
+    await act(async () => { await Promise.resolve(); });
+    expect(fake.start).toHaveBeenCalledTimes(1);
+    expect(fake.refresh).toHaveBeenCalledTimes(1);
+  });
+
   it('re-reads the journal when this tab or another tab changes it, and stops after unmount', () => {
     const fake = fakeService();
     const { unmount } = renderHook(() => useJournalBackup(fake.service));

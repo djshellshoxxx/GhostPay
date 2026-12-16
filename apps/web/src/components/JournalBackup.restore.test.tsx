@@ -63,7 +63,7 @@ describe('restore', () => {
     await user.click(within(restoreForm()).getByRole('button', { name: t('journalBackup.restore.button') }));
     expect(await screen.findByText(t('journalBackup.restore.done'))).toBeTruthy();
     expect(h.live.map((record) => record.id).sort()).toEqual(records().map((record) => record.id).sort());
-    expect(screen.getByRole('status').textContent).toContain(t('journalBackup.status.verifiedFile', { count: '2' }));
+    expect(screen.getByTestId('journal-backup-status').textContent).toContain(t('journalBackup.status.verifiedFile', { count: '2' }));
     expect(screen.queryByText(t('journalBackup.warn.keep'))).toBeNull();
     expect(passphraseValue()).toBe('');
   });
@@ -78,7 +78,7 @@ describe('restore', () => {
     expect(await screen.findByText(t('journalBackup.restore.doneNotCurrent'))).toBeTruthy();
     expect(h.live.find((record) => record.id === unknownAttempt(1).id)?.status).toBe('submitted');
     expect(h.live).toHaveLength(3);
-    expect(screen.getByRole('status').textContent).toBe(t('journalBackup.status.none'));
+    expect(screen.getByTestId('journal-backup-status').textContent).toBe(t('journalBackup.status.none'));
   });
 
   it('offers to record a file that already equals the journal as the current backup instead of restoring', async () => {
@@ -90,7 +90,7 @@ describe('restore', () => {
     expect(within(restoreForm()).queryByRole('button', { name: t('journalBackup.restore.button') })).toBeNull();
     await user.click(within(restoreForm()).getByRole('button', { name: t('journalBackup.restore.confirm') }));
     expect(await screen.findByText(t('journalBackup.restore.confirmed'))).toBeTruthy();
-    expect(screen.getByRole('status').textContent).toContain(t('journalBackup.status.verifiedFile', { count: '2' }));
+    expect(screen.getByTestId('journal-backup-status').textContent).toContain(t('journalBackup.status.verifiedFile', { count: '2' }));
     expect(h.calls.merge).toBe(0);
   });
 

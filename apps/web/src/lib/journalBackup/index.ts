@@ -25,7 +25,10 @@ export function ensureJournalBackupStarted(service: JournalBackupService = getJo
 /** The service's state for rendering. Starts the service on mount and re-reads the journal whenever any tab changes it. */
 export function useJournalBackup(service: JournalBackupService = getJournalBackupService()): ServiceSnapshot {
   useEffect(() => {
-    void ensureJournalBackupStarted(service);
+    // The journal can change while nothing is mounted to listen, so every mount after the first re-reads it.
+    const again = starts.has(service);
+    const started = ensureJournalBackupStarted(service);
+    if (again) void started.then(() => service.refresh());
     return subscribeAttempts(() => { void service.refresh(); });
   }, [service]);
   const subscribe = useCallback((listener: () => void) => service.subscribe(listener), [service]);
