@@ -37,7 +37,9 @@ export function syntheticSite() {
     'build-info.json': JSON.stringify({ app: 'ghostpay-web', version: '0.1.0', commit: 'a'.repeat(40), pagesOrigin: null, manifestsSha256: 'b'.repeat(64) }),
     'assets/index-AAAA1111.js': [
       'const NS="http://www.w3.org/2000/svg",lang=globalThis.navigator?.languages;',
+      // Two reads each: the reviewed main-equivalent bound (lib/policy.mjs), so one more read is a real "third read".
       'function ctx(c){return c.getContext(`2d`,{willReadFrequently:!0})}function px(c){return c.getImageData(0,0,1,1)}',
+      'function ctx2(c){return c.getContext(`2d`,{willReadFrequently:!0})}function px2(c){return c.getImageData(0,0,8,8)}',
       'const k="ghostpay.settings.v1",j="ghostpay-wallet-attempt-journal",lock="ghostpay.app-lock.v1";',
       'const help="The app never reads navigator.userAgent or opens a WebSocket";',
       'async function rpc(u,b){return fetch(u,{method:`POST`,body:b,referrerPolicy:`no-referrer`,credentials:`omit`})}',

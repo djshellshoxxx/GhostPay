@@ -227,6 +227,8 @@ const telemetry = {
 
 // ---- AUD-BROWSER-API --------------------------------------------------------------------------------------------
 const FORBID_BRACKET = /\[\s*[`'"](userAgent|userAgentData|hardwareConcurrency|deviceMemory|getTimezoneOffset|resolvedOptions|toDataURL|toBlob|sendBeacon|WebSocket|XMLHttpRequest|EventSource|serviceWorker|WebAssembly|getBattery|plugins|mimeTypes|platform|vendor)[`'"]\s*\]/g;
+const READBACK_MARKER = API_POLICY.find((r) => r.id === 'canvas getImageData').plus[0].marker;
+const READ_PAIR = 'p.getContext("2d");p.getImageData(0,0,1,1);';
 const browserApi = {
   id: 'AUD-BROWSER-API',
   title: 'Fingerprinting, transport and background APIs: forbidden ones absent, allowed ones bounded',
@@ -234,6 +236,7 @@ const browserApi = {
   run(site) {
     const out = [];
     const totals = new Map();
+    const granted = new Map(); // rule id -> Map(marker -> file that holds both the rule's hits and the marker literal)
     for (const [path] of jsFiles(site)) {
       const lex = lexed(site, path);
       const raw = site.files.get(path);
@@ -243,7 +246,14 @@ const browserApi = {
         const hits = [...text.matchAll(new RegExp(rule.re.source, rule.re.flags))];
         if (hits.length === 0) continue;
         if (rule.policy === 'forbid') out.push(finding(this.id, 'fail', path, `forbidden API ${rule.id} (${hits.length}x)`, snippet(text, hits[0].index, hits[0][0].length)));
-        else totals.set(rule.id, (totals.get(rule.id) ?? 0) + hits.length);
+        else {
+          totals.set(rule.id, (totals.get(rule.id) ?? 0) + hits.length);
+          for (const plus of rule.plus ?? []) {
+            if (!lex.literals.some((l) => l.kind === 'string' && l.text === plus.marker)) continue;
+            if (!granted.has(rule.id)) granted.set(rule.id, new Map());
+            granted.get(rule.id).set(plus.marker, path);
+          }
+        }
       }
       for (const m of raw.matchAll(FORBID_BRACKET)) out.push(finding(this.id, 'fail', path, `forbidden API by bracket access: ${m[1]}`, snippet(raw, m.index, m[0].length)));
       for (const m of raw.matchAll(/\bgetContext\s*\(\s*[`'"](?:webgl2?|experimental-webgl|webgpu|bitmaprenderer)[`'"]/g)) out.push(finding(this.id, 'fail', path, 'forbidden API WebGL/WebGPU context', snippet(raw, m.index, m[0].length)));
@@ -255,8 +265,11 @@ const browserApi = {
     for (const rule of API_POLICY.filter((r) => r.policy === 'allow')) {
       const n = totals.get(rule.id) ?? 0;
       if (n === 0) continue;
-      if (n > rule.max) out.push(finding(this.id, 'fail', 'assets', `allowed API ${rule.id} used ${n}x, reviewed bound is ${rule.max}: review the new use`, rule.why));
-      else out.push(finding(this.id, 'info', 'assets', `allowed API ${rule.id}: ${n}x (bound ${rule.max}): ${rule.why}`));
+      const plus = (rule.plus ?? []).filter((p) => granted.get(rule.id)?.has(p.marker) === true);
+      const bound = rule.max + plus.reduce((sum, p) => sum + p.add, 0);
+      const via = plus.map((p) => `baseline ${rule.max}, +${p.add} for marker ${p.marker} in ${granted.get(rule.id).get(p.marker)}: ${p.source}: ${p.why}`);
+      if (n > bound) out.push(finding(this.id, 'fail', 'assets', `allowed API ${rule.id} used ${n}x, reviewed bound is ${bound}${plus.length > 0 ? ' (with the reviewed marker)' : ''}: review the new use`, rule.why));
+      else out.push(finding(this.id, 'info', 'assets', `allowed API ${rule.id}: ${n}x (bound ${bound}): ${rule.why}${via.length > 0 ? ` | ${via.join('; ')}` : ''}`));
     }
     return out;
   },
@@ -280,6 +293,12 @@ const browserApi = {
     { name: 'eval', plant: (s) => appendJs(s, 'var r=eval(src);') },
     { name: 'iframe creation', plant: (s) => appendJs(s, 'document.createElement("iframe");') },
     { name: 'allowed API used more than reviewed (getImageData x3)', plant: (s) => appendJs(s, 'a.getImageData(0,0,1,1);b.getImageData(0,0,1,1);c.getImageData(0,0,1,1);') },
+    // Canvas reads are bounded per source: baseline 2, +1 only with the qr-exchange readback marker (lib/policy.mjs READBACK_CHECK).
+    { name: 'third canvas read without the qr-exchange readback marker', plant: (s) => appendJs(s, READ_PAIR) },
+    { name: 'fourth canvas read even with the qr-exchange readback marker', plant: (s) => appendJs(s, `${READ_PAIR.repeat(2)}throw new E("${READBACK_MARKER}");`) },
+    { name: 'readback marker in another file does not widen the canvas bound', plant: (s) => { appendJs(s, READ_PAIR); s.files.set('assets/marker-only-ZZZZ9999.js', `throw new E("${READBACK_MARKER}");\n`); } },
+    { name: 'readback marker that is only part of a longer string does not widen the canvas bound', plant: (s) => appendJs(s, `${READ_PAIR}var m="x${READBACK_MARKER}x";`) },
+    { name: 'third canvas read with the qr-exchange readback marker is the reviewed exception (negative control)', negative: true, plant: (s) => appendJs(s, `${READ_PAIR}throw new E("${READBACK_MARKER}");`) },
     { name: 'help text that only names an API is not a violation (negative control)', negative: true, plant: (s) => appendJs(s, 'var t="the app never reads navigator.userAgent or WebSocket";') },
   ],
 };

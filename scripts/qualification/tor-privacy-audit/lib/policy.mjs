@@ -24,6 +24,20 @@ export const HTML_NAV_HOSTS = Object.freeze({
 });
 
 /**
+ * A reviewed per-source allowance on top of an `allow` rule's baseline `max`. The baseline is what the main-equivalent
+ * artifact uses, so a new read on main-equivalent still fails. `add` more uses are accepted only when `marker` appears as
+ * an exact string literal (a comment, an identifier or a longer literal does not count) in a JavaScript file that also
+ * contains the rule's own hits. The marker is a reviewer tripwire, not authentication: someone who plants both a read and
+ * the marker string passes this check, so a new marker needs a written reason and a reviewer, like a raised bound.
+ */
+const READBACK_CHECK = Object.freeze({
+  add: 1,
+  marker: 'READBACK_UNRELIABLE',
+  source: 'packages/qr-exchange/src/readers.ts (readbackIsFaithful; error code READBACK_UNRELIABLE thrown only by the opt-in readback check)',
+  why: 'synthetic readback fidelity check in qr-exchange readers.ts, runs only after a user-chosen image produced no QR, touches no user pixels',
+});
+
+/**
  * Browser APIs by policy. `forbid`: no use in shipped code (finding if present). `allow`: used for a stated local
  * purpose, count bounded. Patterns run on code with literals blanked, so help text that names an API never matches.
  */
@@ -71,8 +85,8 @@ export const API_POLICY = Object.freeze([
   // Allowed reads with a local purpose and a bound.
   { id: 'navigator.wakeLock', policy: 'allow', max: 1, re: /\bnavigator\s*\??\.\s*wakeLock\b/g, why: 'keeps the screen on while a QR is shown; a request with no data, no permission prompt in Firefox' },
   { id: 'navigator.language(s)', policy: 'allow', max: 2, re: /\bnavigator\s*\??\.\s*languages?\b/g, why: 'i18n locale choice (apps/web/src/i18n/context.tsx); not transmitted' },
-  { id: 'canvas 2d getContext', policy: 'allow', max: 2, re: /\.getContext\s*\(/g, why: 'QR image decode (packages/qr-exchange readers.ts); no readback beyond getImageData for decode' },
-  { id: 'canvas getImageData', policy: 'allow', max: 2, re: /\bgetImageData\b/g, why: 'QR decode of a user-selected image (readers.ts); TB randomises it, W1 added a truthful message' },
+  { id: 'canvas 2d getContext', policy: 'allow', max: 2, plus: [READBACK_CHECK], re: /\.getContext\s*\(/g, why: 'QR image decode (packages/qr-exchange readers.ts); no readback beyond getImageData for decode' },
+  { id: 'canvas getImageData', policy: 'allow', max: 2, plus: [READBACK_CHECK], re: /\bgetImageData\b/g, why: 'QR decode of a user-selected image (readers.ts); TB randomises it, W1 added a truthful message' },
   { id: 'matchMedia', policy: 'allow', max: 5, re: /\bmatchMedia\b/g, why: 'prefers-reduced-motion and similar; reveals a local preference only to page script' },
   { id: 'devicePixelRatio / innerWidth / innerHeight', policy: 'allow', max: 8, re: /\b(?:devicePixelRatio|innerWidth|innerHeight)\b/g, why: 'React DOM and visibility checks; read locally, never sent' },
   { id: 'navigator.connection', policy: 'allow', max: 2, re: /\bnavigator\s*\??\.\s*connection\b/g, why: 'React DOM estimateBandwidth (Suspense throttling); guarded, local only' },

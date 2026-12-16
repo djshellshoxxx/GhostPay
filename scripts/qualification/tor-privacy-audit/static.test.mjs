@@ -98,3 +98,59 @@ test('hostile text never makes a detector throw', () => {
     return out.every((f) => !/detector threw/.test(f.message));
   }), { numRuns: 300, seed: 20261218 });
 });
+
+// ---- F-W1-01: canvas read bound is a per-source expectation: baseline 2, plus 1 only with the qr-exchange marker ----
+const MARKER = 'READBACK_UNRELIABLE';
+const READ = (n) => Array.from({ length: n }, (_, i) => `r${i}.getContext("2d");r${i}.getImageData(0,0,1,1);`).join('');
+const canvasFails = (site) => fails(site).filter((f) => f.detector === 'AUD-BROWSER-API' && /canvas (?:2d getContext|getImageData)/.test(f.message));
+const withJs = (text, path) => { const s = syntheticSite(); const p = path ?? entryJs(s); s.files.set(p, `${s.files.get(p)}\n${text}\n`); return s; };
+
+test('canvas reads: the synthetic baseline sits at the main-equivalent bound of 2 reads each', () => {
+  const info = runStatic(syntheticSite()).filter((f) => f.detector === 'AUD-BROWSER-API' && f.level === 'info' && /canvas/.test(f.message)).map((f) => f.message);
+  assert.equal(info.length, 2);
+  for (const m of info) assert.match(m, /: 2x \(bound 2\)/);
+});
+
+test('canvas reads: a third read without the qr-exchange marker fails (a new read on main-equivalent still fails)', () => {
+  const f = canvasFails(withJs(READ(1)));
+  assert.equal(f.length, 2, JSON.stringify(f));
+  for (const x of f) assert.match(x.message, /used 3x, reviewed bound is 2/);
+});
+
+test('canvas reads: a third read with the marker as a string literal in the same file is the reviewed exception', () => {
+  const s = withJs(`${READ(1)}throw new E("${MARKER}");`);
+  assert.deepEqual(canvasFails(s), []);
+  const info = runStatic(s).filter((f) => f.detector === 'AUD-BROWSER-API' && f.level === 'info' && /canvas/.test(f.message));
+  assert.equal(info.length, 2);
+  for (const f of info) {
+    assert.match(f.message, /3x \(bound 3/);
+    assert.match(f.message, /readers\.ts/);
+    assert.match(f.message, /READBACK_UNRELIABLE/);
+  }
+});
+
+test('canvas reads: a fourth read fails even with the marker', () => {
+  const f = canvasFails(withJs(`${READ(2)}throw new E("${MARKER}");`));
+  assert.equal(f.length, 2, JSON.stringify(f));
+  for (const x of f) assert.match(x.message, /used 4x, reviewed bound is 3/);
+});
+
+test('canvas reads: the marker only counts as a string literal in the file that holds the reads', () => {
+  assert.equal(canvasFails(withJs(`${READ(1)}var m="x${MARKER}x";`)).length, 2, 'a longer literal is not the marker');
+  assert.equal(canvasFails(withJs(`${READ(1)}/* ${MARKER} */ var m=${MARKER};`)).length, 2, 'a comment or an identifier is not the marker');
+  const elsewhere = withJs(READ(1));
+  elsewhere.files.set('assets/other-ZZZZ9999.js', `throw new E("${MARKER}");\n`);
+  assert.equal(canvasFails(elsewhere).length, 2, 'the marker in another file does not widen the bound');
+});
+
+test('canvas reads: the reviewed reason for the exception is written in the policy', async () => {
+  const { API_POLICY } = await import('./lib/policy.mjs');
+  for (const id of ['canvas 2d getContext', 'canvas getImageData']) {
+    const rule = API_POLICY.find((r) => r.id === id);
+    assert.equal(rule.max, 2, `${id}: baseline stays 2`);
+    assert.equal(rule.plus.length, 1);
+    assert.equal(rule.plus[0].add, 1);
+    assert.equal(rule.plus[0].marker, MARKER);
+    assert.equal(rule.plus[0].why, 'synthetic readback fidelity check in qr-exchange readers.ts, runs only after a user-chosen image produced no QR, touches no user pixels');
+  }
+});
