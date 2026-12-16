@@ -21,6 +21,8 @@ export const RECOVERY_REASON_CODES = Object.freeze({
   BACKUP_UNCONFIRMED: 'RECOVERY_SAFEGUARD_UNMET',
   /** Re-derived wallet fingerprint differs from the inventory: wrong seed phrase, passphrase or index. */
   WRONG_CREDENTIALS: 'RECOVERY_SAFEGUARD_UNMET',
+  /** Local engine state does not name the inventory's wallet (missing or different fingerprint; R1, RG-REC-03). */
+  ENGINE_WALLET_MISMATCH: 'RECOVERY_SAFEGUARD_UNMET',
   /** The adapter could not re-derive the 0zk address. */
   DERIVATION_FAILED: 'RECOVERY_SAFEGUARD_UNMET',
   /** Local engine state is missing or a restore has not finished. */
@@ -52,8 +54,9 @@ export type RecoveryReason = keyof typeof RECOVERY_REASON_CODES;
 /**
  * `SettlementError` subclass carrying a recovery {@link RecoveryReason}.
  *
- * @security Messages are fixed text or public data (chain ids, block numbers, phase names, counts). Never seed words,
- *   passphrases, keys, addresses, amounts or upstream error text.
+ * @security Messages are fixed text (R1, RG-PRIV-04): never block numbers, chain ids, counts, seed words, passphrases,
+ *   keys, addresses, amounts or upstream error text. Block numbers say when the user transacted; read them from the
+ *   structured report or session instead.
  */
 export class RailgunRecoveryError extends SettlementError {
   public readonly reason: RecoveryReason;

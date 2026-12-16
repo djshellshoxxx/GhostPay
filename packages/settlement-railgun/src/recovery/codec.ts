@@ -90,6 +90,22 @@ export function exactRecord(v: unknown, keys: readonly string[], reason: Recover
   return v as Record<string, unknown>;
 }
 
+/**
+ * Plain object with every key of `required`, any subset of `optional`, and nothing else (R1: additive optional
+ * fields). An optional key present with value `undefined` counts as absent.
+ */
+export function shapeRecord(v: unknown, required: readonly string[], optional: readonly string[], reason: RecoveryReason, what: string): Record<string, unknown> {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return recoveryFail(reason, `${what} must be an object`);
+  const proto = Object.getPrototypeOf(v) as unknown;
+  if (proto !== Object.prototype && proto !== null) return recoveryFail(reason, `${what} must be a plain object`);
+  const rec = v as Record<string, unknown>;
+  const own = Object.keys(v).filter((k) => !(optional.includes(k) && rec[k] === undefined));
+  if (!required.every((k) => Object.hasOwn(v, k)) || !own.every((k) => required.includes(k) || optional.includes(k))) {
+    return recoveryFail(reason, `${what} has missing or unexpected fields`);
+  }
+  return rec;
+}
+
 /** Dense array copy of at most `max` items. */
 export function boundedArray(v: unknown, max: number, reason: RecoveryReason, what: string): unknown[] {
   if (!Array.isArray(v) || v.length > max) return recoveryFail(reason, `${what} must be an array of at most ${String(max)} items`);
