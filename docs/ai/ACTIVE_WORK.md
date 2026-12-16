@@ -1,3 +1,11 @@
+# BL-09 Scan match cards: unique accessible names for the per-payment Sweep, Save tag and tag input (2026-12-16)
+
+Worker: Claude Code BL-09 lane. Branch `nodata/determined-curie-bc4agx-bl09-scan-card-a11y-names`, stacked on the BL-08 head `262bcbf864b4abd6f4218bc3dcf9e898a727b8aa` (same file, `Scan.tsx`); `origin/main` is `d428dffc57472149bf64bfced016965a972e3b7a`.
+Owned paths: `apps/web/src/views/Scan.tsx` (the `Matches` cards only, small hunks: it is contended by #780, #886, #906, #818) and the new `apps/web/src/views/Scan.matchCards.a11y.test.tsx`. Additive-only edits to `apps/web/locales/{en,es,ja,ar}.json` (one new `scan.a11y.*` namespace) and `apps/web/src/i18n/securityKeys.ts` (neutral list). Not touched: the e2e accessibility spec (#871), the tag-deletion `window.confirm` (C-07 is reserve), `StealthExportPayment.tsx` and `ReceiptPanel.tsx`.
+Acceptance: each match card has a summary element with an id (position, amount, asset and block) and its Sweep, Save tag and tag input are named through `aria-labelledby` on it, so no two of those controls share an accessible name, even for two payments with the same amount in the same block. Visible text and layout unchanged; names are built from public scan data only and live inside the card, so SensitiveContent masking removes them with it. RTL unit test only. No new egress, no gate weakened.
+
+---
+
 # BL-08 No-RPC first run: localized manifest refusal reasons and an Open Settings action (2026-12-16)
 
 Worker: Claude Code BL-08 lane. Branch `nodata/determined-curie-bc4agx-bl08-no-rpc-first-run`, base `origin/main` `d428dffc57472149bf64bfced016965a972e3b7a`.
