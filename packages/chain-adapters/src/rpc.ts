@@ -52,6 +52,21 @@ export interface RpcRequestOptions {
   readonly timeoutMs?: number | undefined;
 }
 
+/**
+ * What {@link RpcClient.request} accepts as its third argument: a bare `AbortSignal` (the shape other GhostPay RPC
+ * surfaces already use, e.g. `request(method, params, signal?)`), or an options object.
+ */
+export type RpcRequestInit = AbortSignal | RpcRequestOptions;
+
+function isAbortSignal(v: RpcRequestInit): v is AbortSignal {
+  return typeof (v as { aborted?: unknown }).aborted === 'boolean' && typeof (v as { addEventListener?: unknown }).addEventListener === 'function';
+}
+
+function requestOptions(init: RpcRequestInit | undefined): RpcRequestOptions {
+  if (init === undefined) return {};
+  return isAbortSignal(init) ? { signal: init } : init;
+}
+
 /** Thrown by transports for non-2xx statuses. `retryable` is true for 429 and 5xx. */
 export class RpcHttpError extends Error {
   public readonly status: number;
@@ -263,10 +278,10 @@ export interface RpcClient {
    * Generic request; returns the `result` field. Transaction submissions (see {@link isSubmissionMethod}) are sent at
    * most once; every other method follows the retry policy of {@link createClient}.
    */
-  request(method: string, params: readonly unknown[], options?: RpcRequestOptions): Promise<unknown>;
-  blockNumber(options?: RpcRequestOptions): Promise<bigint>;
-  getBlock(number: bigint, options?: RpcRequestOptions): Promise<BlockRef | null>;
-  getLogs(filter: LogFilter, options?: RpcRequestOptions): Promise<readonly RpcLog[]>;
+  request(method: string, params: readonly unknown[], options?: RpcRequestInit): Promise<unknown>;
+  blockNumber(options?: RpcRequestInit): Promise<bigint>;
+  getBlock(number: bigint, options?: RpcRequestInit): Promise<BlockRef | null>;
+  getLogs(filter: LogFilter, options?: RpcRequestInit): Promise<readonly RpcLog[]>;
 }
 
 function cryptoRandom(): number {
@@ -398,7 +413,8 @@ export async function createClient(chain: ChainConfig, url: string, opts: Client
   }
 
   /** Every request after the first connect is preceded by a chain id re-check when stale or after a failure. */
-  async function guarded(method: string, params: readonly unknown[], ro: RpcRequestOptions = {}): Promise<unknown> {
+  async function guarded(method: string, params: readonly unknown[], init?: RpcRequestInit): Promise<unknown> {
+    const ro = requestOptions(init);
     throwIfAborted(ro.signal);
     if (method !== 'eth_chainId' && (dirty || (recheckMs > 0 && clock() - lastChainCheck >= recheckMs))) await checkChain(ro.signal);
     return (await rawRequest(method, params, ro)).value;
@@ -602,7 +618,7 @@ export async function requestWithFallbackCheck(
   b: RpcClient,
   method: string,
   params: readonly unknown[],
-  options?: RpcRequestOptions,
+  options?: RpcRequestInit,
 ): Promise<unknown> {
   if (a.chainId !== b.chainId) return fail('CHAIN_MISMATCH', 'clients target different chains');
   const [ra, rb] = await Promise.all([a.request(method, params, options), b.request(method, params, options)]);
@@ -659,7 +675,7 @@ export function createReconciledClient(primary: RpcClient, secondary: RpcClient,
   const methods = new Set(opts.methods ?? DEFAULT_RECONCILED_METHODS);
   const sleep = opts.sleep ?? defaultSleep;
   const delay = opts.retryDelayMs ?? 1000;
-  const request = async (method: string, params: readonly unknown[], options?: RpcRequestOptions): Promise<unknown> => {
+  const request = async (method: string, params: readonly unknown[], options?: RpcRequestInit): Promise<unknown> => {
     if (!methods.has(method)) return primary.request(method, params, options);
     try {
       return await requestWithFallbackCheck(primary, secondary, method, params, options);

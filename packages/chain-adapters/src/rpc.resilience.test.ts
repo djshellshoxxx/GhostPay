@@ -71,6 +71,16 @@ describe('cancellation (AbortSignal)', () => {
     expect(calls).toBe(2); // eth_chainId + one blockNumber send: no retry after a cancel
   });
 
+  it('accepts a bare AbortSignal as the third argument, like the other GhostPay RPC surfaces (paymentKeyExport, solana-stealth)', async () => {
+    const node = scripted({});
+    const c = await createClient(SEPOLIA, URL_OK, { transport: node.transport, ...base });
+    const ctl = new AbortController();
+    ctl.abort();
+    expect(isRpcCancelled(await c.request('eth_blockNumber', [], ctl.signal).catch((e: unknown) => e))).toBe(true);
+    expect(isRpcCancelled(await c.blockNumber(ctl.signal).catch((e: unknown) => e))).toBe(true);
+    expect(await c.request('eth_blockNumber', [], new AbortController().signal)).toBe('0x10');
+  });
+
   it('a cancel is not evidence of a changed backend: the next request needs no extra chain check', async () => {
     const node = scripted({});
     const c = await createClient(SEPOLIA, URL_OK, { transport: node.transport, ...base });
