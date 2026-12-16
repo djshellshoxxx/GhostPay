@@ -2230,6 +2230,7 @@ export const SECURITY_KEY_GROUPS = {
   torCompatibility: [
     'torCompat.qr.readbackUnreliable',
     'torCompat.storage.tagsUnavailable',
+    'torCompat.worker.unavailable',
   ],
 } as const satisfies Readonly<Record<string, readonly MessageKey[]>>;
 
