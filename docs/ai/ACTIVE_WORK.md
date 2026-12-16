@@ -1,3 +1,11 @@
+# Unreviewed-surface audit lanes (scan-source, secret-box/key export, bug-hunt reconciliation) — 2026-12-16
+
+Worker: Claude Code lead with three isolated lane agents. Branch `claude/zen-hamilton-i4k7ap`; base `d428dffc57472149bf64bfced016965a972e3b7a`.
+Owned paths: `packages/scan-source/src/**`; `packages/secret-box/src/**`; `apps/web/src/lib/paymentKeyExport*.ts`; status cells of `docs/engineering/BUG_HUNT_20261203.md`, `docs/audits/fund-recovery-register-20261203.md`, `docs/engineering/SECURITY_FINDINGS.md`; small fixes in `packages/{payment-uri,btc-silent-payments,tx-review}`; this entry. A file that an open PR owns is reported, not edited.
+Acceptance: red regression test before each fix, affected checks run and reported with real outcomes, no contract, dependency, workflow or stopped-product change. Not an independent audit.
+
+---
+
 # GP-CS-ENGINEERING-01 • dormant confidential payment review (2026-12-15)
 
 Codex coordinator on `feat/gp-cs-01-dormant-review`, base `2dc73377bb61f8286cd8b8de7eed9911cf85dfb4`. Scope per #990 revision 3. Reviewed open PRs, remote branches and released lease generation 88. Additive claim only.
