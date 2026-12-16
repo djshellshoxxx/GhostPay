@@ -51,7 +51,9 @@ describe('portability and supply chain', () => {
       // R1 additions
       'detectRuntimeAsync', 'evaluateBoundActivation', 'assertBoundActivation', 'encodeApprovalRecord', 'validateAbandonEvidence', 'lifecycleInvariantViolation',
       'reconciliationPath', 'transitionTo', 'classifyRecord', 'intentContentKey', 'digestFields', 'sha256Digest', 'canonicalRecipientAddress',
-      'assertQuoteUnchanged', 'feeDisclosureDigest', 'MIN_PUBLIC_TESTNET_CONFIRMATIONS', 'PRE_SUBMISSION_STATES', 'ON_CHAIN_PENDING_STATES']) {
+      'assertQuoteUnchanged', 'feeDisclosureDigest', 'MIN_PUBLIC_TESTNET_CONFIRMATIONS', 'PRE_SUBMISSION_STATES', 'ON_CHAIN_PENDING_STATES',
+      // R1 integration additions
+      'LOCAL_OBSERVERS', 'OBSERVERS']) {
       expect(api, name).toHaveProperty(name);
     }
   });

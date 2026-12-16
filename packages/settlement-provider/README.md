@@ -14,12 +14,12 @@ before any value moves. Written for GP-RAILGUN-01 (2026-12-16); see [DEVIATIONS.
 | Module | Purpose | Main exports |
 |---|---|---|
 | `errors.ts` | Closed error-code enum | `SettlementError`, `SETTLEMENT_ERROR_CODES`, `fail`, `isSettlementError` |
-| `provider.ts` | Descriptor, capabilities, guarantees, provider interface, binding gate | `SettlementProvider`, `validateDescriptor`, `validateCapabilityMatrix`, `validateGuarantees`, `requireCapability`, `requireOperation`, `assertPreparedOperation`, `assertNoForbiddenClaims` |
+| `provider.ts` | Descriptor, capabilities, guarantees, provider interface, binding gate | `SettlementProvider`, `OBSERVERS`, `LOCAL_OBSERVERS`, `validateDescriptor`, `validateCapabilityMatrix`, `validateGuarantees`, `requireCapability`, `requireOperation`, `assertPreparedOperation`, `assertNoForbiddenClaims` |
 | `network.ts` | Chain/asset policy, exact amounts | `createNetworkPolicy`, `resolveAsset`, `assertChainAllowed`, `canonicalAddress`, `canonicalRecipientAddress`, `parseAmount`, `formatAmount`, `assertAmountInBounds`, `UINT120_MAX` |
 | `fees.ts` | Fee disclosure, conservation, summary, re-quote check | `validateFeeDisclosure`, `assertFeeConservation`, `assertDisclosureComplete`, `feeFromBps`, `renderFeeSummary`, `assertQuoteUnchanged`, `feeDisclosureDigest` |
 | `eligibility.ts` | Fail-closed eligibility (PPOI, ASP) | `authorizes`, `assertEligible`, `eligibilityRequirement` |
 | `lifecycle.ts` | Intent, canonical digest, keyed content tag, state machine, abandon evidence | `createIntent`, `validateIntent`, `encodeIntent`, `intentDigest`, `intentContentKey`, `digestFields`, `sha256Digest`, `transition`, `transitionTo`, `reconciliationPath`, `validateAbandonEvidence`, `lifecycleInvariantViolation`, `classifyInterruption`, `classifyRecord`, `assertRetryAllowed`, `TRANSITIONS` |
-| `journal.ts` | Duplicate-submission guard over an injected journal port | `IntentJournalPort`, `InMemoryIntentJournal`, `SettlementGuard` |
+| `journal.ts` | Duplicate-submission guard over an injected journal port | `IntentJournalPort`, `InMemoryIntentJournal`, `SettlementGuard` (`records()` R1 integration) |
 | `recovery.ts` | Recovery requirements and spend gate | `validateRequirements`, `checkRecoveryInventory`, `assertRecoverySafeguards` |
 | `runtime.ts` | Browser capability detection | `detectRuntime`, `detectRuntimeAsync`, `assertRuntime`, `explainMissing`, `RUNTIME_PROFILES` |
 | `activation.ts` | Default-off activation policy | `evaluateActivation`, `assertActivated`, `evaluateBoundActivation`, `assertBoundActivation`, `encodeApprovalRecord`, `DEFAULT_ACTIVATION` |
@@ -54,7 +54,11 @@ These rows describe what an adapter is expected to report; this package implemen
 Guarantees are declared per operation and submission mode (`PrivacyGuarantees`): what the protocol's cryptography
 hides from public chain observers (`hiddenOnChain`), what anyone reading the chain sees (`publiclyObservable`), and
 what each external party sees (`visibleTo`: RPC provider, broadcaster, relayer, eligibility service, indexer, P2P
-network, artifact host, recipient). An item cannot be both hidden and public. Every text field passes
+network, artifact host, recipient). The optional `atRest` (R1 integration, RG-PRIV-02) lists what is stored in
+plaintext on the user's own device (`LocalObserver` `'local-device'`, `LOCAL_OBSERVERS`), for example an engine
+database another site script, extension or person with access to the browser profile could read. `local-device` is
+not an `Observer`: it cannot appear in `visibleTo`, which stays the list of parties outside the device. `OBSERVERS`
+lists both. An item cannot be both hidden and public. Every text field passes
 `assertNoForbiddenClaims`, which refuses anonymity, untraceability and unlinkability claims, negated phrasings and the
 phrase "anonymity set" included (write "other users of the same pool, asset and chain"). Tor compatibility is not
 on-chain confidentiality; self-submission links the user's public wallet to the transaction.
@@ -144,6 +148,16 @@ be mined, so it can move to `included` and `confirmed`, or to `failed`, on later
 nullifier, so "unspent" proves nothing; a user who retries after abandoning a deposit may pay twice if the old
 transaction is mined later. The adapter must show this before asking for the acknowledgement.
 
+**Abandon after a bound revert (R1 integration, W6-04 follow-up).** `RevertedReplayableAbandonEvidence`
+(`receiptFound: 'reverted-bound'`, `revertedAtBlock`) covers a spend whose own transaction reverted at depth while its
+nullifiers are still unspent: the proof inside it stays valid and can be replayed in another transaction. It is
+accepted only for spends, with the revert at least `minConfirmations` deep at `checkedAtBlock` and not after it, and
+`nullifiersUnspent: true`; a deposit or any other receipt is `RECONCILIATION_REQUIRED`. `validateAbandonEvidence`
+returns `SubmittedAbandonEvidence` (either variant). The record stays watched as above. This package does not bind
+the evidence to a receipt or to the intent: **the adapter must** check that the receipt is the intent's own
+transaction, and must refuse a retry that does not spend at least one of the same notes (so at most one of the old
+proof and the retry can be included) and any retry once the old nullifiers are spent.
+
 **Invariants (R1, W6-13).** `lifecycleInvariantViolation` rejects an unknown state, `everSubmitted` on a pre-submission
 state or `expired`, a missing `everSubmitted` on `submitted`/`included`/`confirmed`, `released` on a non-terminal
 state, and a released submitted-then-abandoned record. `transition` refuses an inconsistent record
@@ -181,7 +195,9 @@ before and after the insert; when a conflicting record appears in between (anoth
 linearizable port methods; a Web Lock around authorization is stricter. `advance` applies the lifecycle table with
 compare-and-set; `advanceTo` walks `reconciliationPath`; `release` only on terminal states and never on a
 submitted-then-abandoned record; `open()` lists unreleased records with `classifyRecord` for start-up reconciliation
-and refuses inconsistent records. Port failures become `JOURNAL_UNAVAILABLE`: stop.
+and refuses inconsistent records. `records()` (R1 integration, RG-REC-01) lists every record, released ones included,
+as frozen copies, for a recovery inventory or journal view that must count them. Port failures become
+`JOURNAL_UNAVAILABLE`: stop.
 `InMemoryIntentJournal` is a non-durable reference for tests.
 
 **Recovery.** Requirements have a kind (`secret-material`, `local-record`, `chain-state`, `external-service`),
@@ -311,7 +327,8 @@ module; seeded fast-check properties and fuzzing (16,500 generated cases in the 
 fee, eligibility and activation suites, plus 7,600 arbitrary-input robustness cases); a static check that runtime
 sources import only sibling modules and have no import cycles. Results are in the GP-RAILGUN-01 W2 report.
 R1 remediation tests are in `remediation-r1.test.ts`, named by finding id, with 5,000 more seeded property cases
-(evidence-gated state machine, journal invariants).
+(evidence-gated state machine, journal invariants). R1 integration tests (journal view, `local-device` at-rest
+disclosure, reverted-bound abandon evidence) are in `integration-r1.test.ts`.
 
 ## Limitations
 

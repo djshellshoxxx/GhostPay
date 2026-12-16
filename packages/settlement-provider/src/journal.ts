@@ -240,8 +240,17 @@ export class SettlementGuard {
    * @throws SettlementError INVALID_INPUT for any malformed or inconsistent record (fail closed), JOURNAL_UNAVAILABLE.
    */
   public async open(): Promise<readonly { readonly record: JournalRecord; readonly interruption: InterruptionClass }[]> {
+    return (await this.records()).filter((r) => !r.released).map((record) => ({ record, interruption: classifyRecord(record) }));
+  }
+
+  /**
+   * Every record, released ones included, each checked like {@link open} (R1-INT): the validated journal view and
+   * record count the RAILGUN recovery module needs (`IntentJournalPort.list()` with the lifecycle invariants applied).
+   * @throws SettlementError INVALID_INPUT for any malformed or inconsistent record (fail closed), JOURNAL_UNAVAILABLE.
+   */
+  public async records(): Promise<readonly JournalRecord[]> {
     const all = await port(() => this.journal.list());
     if (!Array.isArray(all)) return fail('INVALID_INPUT', 'journal list malformed');
-    return all.map((r) => checked(r)).filter((r) => !r.released).map((record) => ({ record, interruption: classifyRecord(record) }));
+    return Object.freeze(all.map((r) => copy(checked(r))));
   }
 }

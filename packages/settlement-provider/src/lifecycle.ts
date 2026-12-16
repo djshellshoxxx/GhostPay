@@ -268,39 +268,78 @@ export interface AbandonEvidence {
   readonly userAcknowledged: true;
 }
 
+/**
+ * R1-INT (W6-04 follow-up): the intent's own spend transaction (bound by the adapter to this intent: target contract,
+ * recorded calldata digest and, for self-submission, sender) was included and REVERTED at least `minConfirmations`
+ * deep, and every recorded nullifier is still unspent at `checkedAtBlock`. The proof stays valid and its calldata is
+ * public on chain: anyone can send it again while the nullifiers are unspent. The intent therefore stays watched like
+ * any intent abandoned after submission, and the adapter MUST refuse every retry of the same payment that could be
+ * included together with it (a retry has to spend at least one of the same notes, so at most one of the two can ever
+ * be included). Spends only: a reverted deposit cannot be replayed from the user's funds and is reconciled to `failed`.
+ */
+export interface RevertedReplayableAbandonEvidence {
+  readonly chainId: number;
+  /** A spend (`private-transfer`, `withdrawal`, `exit-to-origin`); a deposit is refused. */
+  readonly operation: Operation;
+  readonly submittedAtBlock: number;
+  /** At least `minConfirmations` blocks after `submittedAtBlock`, and the reverted receipt at least `minConfirmations` deep. */
+  readonly checkedAtBlock: number;
+  readonly minConfirmations: number;
+  /** Literal 'reverted-bound': the bound receipt of this intent's transaction reverted. */
+  readonly receiptFound: 'reverted-bound';
+  /** Block of that receipt: `checkedAtBlock - revertedAtBlock + 1 >= minConfirmations`. */
+  readonly revertedAtBlock: number;
+  /** Literal true: every recorded nullifier was unspent at `checkedAtBlock`. */
+  readonly nullifiersUnspent: true;
+  /** Literal true: the user was told the old proof can still be sent by anyone and chose to stop waiting. */
+  readonly userAcknowledged: true;
+}
+
+/**
+ * Evidence accepted for `submitted -> abandoned`: no receipt at depth ({@link AbandonEvidence}, R1 W6-04) or (R1-INT) a
+ * bound reverted spend whose nullifiers are unspent ({@link RevertedReplayableAbandonEvidence}).
+ */
+export type SubmittedAbandonEvidence = AbandonEvidence | RevertedReplayableAbandonEvidence;
+
 const isBlockNo = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
 
 /**
- * @returns A frozen copy of sufficient {@link AbandonEvidence}.
+ * @returns A frozen copy of sufficient {@link SubmittedAbandonEvidence} (R1-INT: the return type widened from
+ *   {@link AbandonEvidence} by the reverted-replayable variant; `receiptFound` tells them apart).
  * @throws SettlementError RECONCILIATION_REQUIRED (missing or insufficient evidence), CONSENT_REQUIRED (not acknowledged),
  *   INVALID_INPUT (malformed fields), MAINNET_REFUSED, CHAIN_NOT_ALLOWED.
  */
-export function validateAbandonEvidence(raw: unknown): AbandonEvidence {
+export function validateAbandonEvidence(raw: unknown): SubmittedAbandonEvidence {
   if (typeof raw !== 'object' || raw === null) return fail('RECONCILIATION_REQUIRED', 'abandoning a submitted intent needs chain evidence');
   const e = raw as Record<string, unknown>;
-  const { chainId: rawChain, operation, submittedAtBlock, checkedAtBlock, minConfirmations, receiptFound, nullifiersUnspent, userAcknowledged } = e;
+  const { chainId: rawChain, operation, submittedAtBlock, checkedAtBlock, minConfirmations, receiptFound, nullifiersUnspent, userAcknowledged, revertedAtBlock } = e;
   const chainId = assertChainAllowed(rawChain);
   if (!OPERATIONS.includes(operation as Operation)) fail('INVALID_INPUT', 'abandon evidence operation');
   if (!isBlockNo(submittedAtBlock) || !isBlockNo(checkedAtBlock) || typeof minConfirmations !== 'number' || !Number.isSafeInteger(minConfirmations) ||
     minConfirmations < 1 || minConfirmations > 10_000) {
     return fail('INVALID_INPUT', 'abandon evidence blocks or confirmation depth');
   }
+  const reverted = receiptFound === 'reverted-bound';
+  if (receiptFound !== false && !reverted) fail('RECONCILIATION_REQUIRED', 'a receipt was found: reconcile it instead of abandoning');
+  if (reverted ? !isBlockNo(revertedAtBlock) : revertedAtBlock !== undefined) fail('INVALID_INPUT', 'abandon evidence reverted block');
   if (chainId !== LOCAL_CHAIN_ID && minConfirmations < MIN_PUBLIC_TESTNET_CONFIRMATIONS) fail('RECONCILIATION_REQUIRED', 'abandon evidence finality depth is below the public-testnet floor');
   if (checkedAtBlock - submittedAtBlock < minConfirmations) fail('RECONCILIATION_REQUIRED', 'abandon evidence is not final yet: wait for more blocks');
-  if (receiptFound !== false) fail('RECONCILIATION_REQUIRED', 'a receipt was found: reconcile it instead of abandoning');
+  if (reverted && operation === 'deposit') fail('RECONCILIATION_REQUIRED', 'a reverted deposit is final: reconcile it to failed instead of abandoning');
+  if (reverted && ((revertedAtBlock as number) > checkedAtBlock || checkedAtBlock - (revertedAtBlock as number) + 1 < minConfirmations)) {
+    fail('RECONCILIATION_REQUIRED', 'the reverted receipt is not final yet: wait for more blocks');
+  }
   if (operation === 'deposit' ? nullifiersUnspent !== null : nullifiersUnspent !== true) fail('RECONCILIATION_REQUIRED', 'abandon evidence needs every nullifier unspent (spends) or none (deposits)');
   if (userAcknowledged !== true) fail('CONSENT_REQUIRED', 'the user must acknowledge that a signed transaction may still land');
-  return Object.freeze({
-    chainId, operation: operation as Operation, submittedAtBlock, checkedAtBlock, minConfirmations, receiptFound: false, nullifiersUnspent: nullifiersUnspent as true | null,
-    userAcknowledged: true,
-  });
+  const common = { chainId, operation: operation as Operation, submittedAtBlock, checkedAtBlock, minConfirmations };
+  if (reverted) return Object.freeze({ ...common, receiptFound: 'reverted-bound', revertedAtBlock: revertedAtBlock as number, nullifiersUnspent: true, userAcknowledged: true });
+  return Object.freeze({ ...common, receiptFound: false, nullifiersUnspent: nullifiersUnspent as true | null, userAcknowledged: true });
 }
 
 export interface TransitionOptions {
   /** Caller read chain state for this intent (receipt, nullifier or commitment) and it supports `to`. */
   readonly reconciled?: boolean;
-  /** Required for `submitted -> abandoned` (R1, W6-04). */
-  readonly abandonEvidence?: AbandonEvidence;
+  /** Required for `submitted -> abandoned` (R1, W6-04; R1-INT also the reverted-replayable variant). */
+  readonly abandonEvidence?: SubmittedAbandonEvidence;
 }
 
 /**

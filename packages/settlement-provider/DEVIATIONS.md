@@ -42,6 +42,16 @@ Behaviour changes and owner decisions from the R1 remediation. Tests: `src/remed
 | R1-W5 | `detectRuntimeAsync` instantiates WebAssembly and runs a blob worker; `strict-csp-like` profile | ACCEPTED-RESIDUAL: synchronous `detectRuntime` still reports `webassembly: true` under a CSP without `'wasm-unsafe-eval'` (pinned by test); it is documented as a hint. Real browser CSP behaviour [UNVERIFIED] |
 | R1-floor | `MIN_PUBLIC_TESTNET_CONFIRMATIONS = 12` for abandon evidence off 31337 | OWNER DECISION: the floor value; deployments may pin more |
 
+## R1 integration (worker R1-INT)
+
+Additions made while wiring the RAILGUN adapter to the recovery package. Tests: `src/integration-r1.test.ts`.
+
+| Id | Change | Residual / owner decision |
+|---|---|---|
+| R1-INT-JOURNAL | `SettlementGuard.records()` lists every record (released included) | Additive. The recovery inventory counts released records, which `open()` hides |
+| R1-INT-RG-PRIV-02 | `LOCAL_OBSERVERS` (`'local-device'`), `OBSERVERS`, optional `PrivacyGuarantees.atRest` | `Observer` is **not** widened: the UI text table (`ui-model-text.ts`, `Record<Observer, string>`, owned by worker F) would stop compiling. OWNER DECISION / worker F: widen `Observer` and add the party text, or keep `atRest` separate |
+| R1-INT-W6-04 | `RevertedReplayableAbandonEvidence` (`receiptFound: 'reverted-bound'`), `SubmittedAbandonEvidence`; `validateAbandonEvidence` returns the union; `TransitionOptions.abandonEvidence` takes it | Safe only with the adapter's retry rule (a retry must share a nullifier with the abandoned attempt and is refused once those are spent): the old proof stays valid, and the contract reverts the second of two transactions that spend one nullifier. This package cannot enforce that rule. OWNER DECISION: the stricter rule (no retry at all while the old proof could land) would strand notes until the user spends them some other way |
+
 ## Unverified
 
 - Privacy Pools v2 capabilities and transaction model: not characterized.
