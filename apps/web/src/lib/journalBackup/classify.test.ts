@@ -2,7 +2,7 @@
 import fc from 'fast-check';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { openJournalBackup, sealJournal } from '../attemptJournalPortable';
-import { classifyOpenError, preflightBackupText } from './classify';
+import { MAX_BACKUP_FILE_BYTES, classifyOpenError, preflightBackupText } from './classify';
 
 const PASSPHRASE = 'correct horse battery staple 7';
 let sample = '';
@@ -89,5 +89,13 @@ describe('classifying what the real cipher reports', () => {
     expect(classifyOpenError(new Error('secret passphrase hunter2'))).toBe('unknown');
     expect(classifyOpenError(undefined)).toBe('unknown');
     expect(classifyOpenError({ name: 'OperationError' })).toBe('wrong-passphrase-or-modified');
+  });
+
+  it('sizes a chosen file so the largest backup the journal can produce is never turned away by size alone', () => {
+    const prefix = 'GhostPay.wallet-attempts.v1.scrypt-131072-8-1.aes-256-gcm.';
+    const largest = prefix + 'a'.repeat(2 * (200_003 + 44));
+    expect(preflightBackupText(largest).ok).toBe(true);
+    expect(largest.length).toBeLessThanOrEqual(MAX_BACKUP_FILE_BYTES);
+    expect(MAX_BACKUP_FILE_BYTES).toBeLessThan(500_000);
   });
 });

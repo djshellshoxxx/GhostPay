@@ -11,6 +11,8 @@ const MIN_BODY_CHARS = 2 * (16 + 12 + 16) + 2;
 /** Larger than any backup the journal's own limits can produce (prefix plus 2 * (200,003 + 44) hex characters). */
 const MAX_TEXT_CHARS = 400_300;
 const BYTE_ORDER_MARK = 0xfeff;
+/** Size limit for a chosen file, in bytes: the text bound plus room for a byte order mark and surrounding whitespace. */
+export const MAX_BACKUP_FILE_BYTES = MAX_TEXT_CHARS + 1024;
 
 export type Preflight = { readonly ok: true; readonly text: string } | { readonly ok: false; readonly code: FailureCode };
 
