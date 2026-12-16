@@ -96,3 +96,45 @@ test('exec and exit lines do not confuse the parser', () => {
   assert.deepEqual(t.external, []);
   assert.deepEqual(t.writes, []);
 });
+
+test('every file access carries the pid that made it, and execve maps pids to executables', () => {
+  const t = parseStrace(lines(
+    '10  execve("/opt/pw-browsers/chromium-1243/chrome-linux64/chrome", ["chrome", "--headless"], 0x7ffd /* 30 vars */) = 0',
+    '10  openat(AT_FDCWD, "/tmp/usb/reader.html", O_RDONLY|O_CLOEXEC) = 5',
+    '11  execve("/usr/bin/node", ["node", "x.mjs"], 0x7ffd /* 5 vars */) = 0',
+    '11  openat(AT_FDCWD, "/repo/node_modules/a.js", O_RDONLY|O_CLOEXEC) = 6',
+    '11  openat(AT_FDCWD, "/tmp/out", O_WRONLY|O_CREAT, 0600) = 7',
+  ));
+  assert.deepEqual(t.execs, [{ pid: '10', path: '/opt/pw-browsers/chromium-1243/chrome-linux64/chrome' }, { pid: '11', path: '/usr/bin/node' }]);
+  assert.deepEqual(t.reads.map((r) => [r.pid, r.path]), [['10', '/tmp/usb/reader.html'], ['11', '/repo/node_modules/a.js']]);
+  assert.deepEqual(t.writes.map((w) => [w.pid, w.path]), [['11', '/tmp/out']]);
+  assert.deepEqual(t.accessedBy(/chrome$/).map((a) => a.path), ['/tmp/usb/reader.html']);
+  assert.deepEqual(t.accessedBy(/node$/).map((a) => a.path), ['/repo/node_modules/a.js', '/tmp/out']);
+});
+
+test('a failed execve is not recorded as a started program', () => {
+  const t = parseStrace(lines('10  execve("/nope", ["x"], 0x7ffd /* 3 vars */) = -1 ENOENT (No such file or directory)'));
+  assert.deepEqual(t.execs, []);
+});
+
+test('forked children (zygote-style, no execve of their own) inherit the executable of their parent', () => {
+  const t = parseStrace(lines(
+    '10  execve("/opt/chrome", ["chrome"], 0x7ffd /* 3 vars */) = 0',
+    '10  clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7f) = 11',
+    '11  openat(AT_FDCWD, "/usb/reader.html", O_RDONLY|O_CLOEXEC) = 5',
+    '11  clone3({flags=CLONE_VM|CLONE_FS, exit_signal=SIGCHLD, stack=0x7f, stack_size=0x1000}, 88) = 12',
+    '12  openat(AT_FDCWD, "/usb/journal.txt", O_RDONLY|O_CLOEXEC) = 6',
+    '12  execve("/usr/bin/other", ["other"], 0x7ffd /* 3 vars */) = 0',
+    '12  openat(AT_FDCWD, "/etc/other", O_RDONLY) = 7',
+    '13  openat(AT_FDCWD, "/unknown/parent", O_RDONLY) = 8',
+  ));
+  assert.deepEqual(t.accessedBy(/chrome$/).map((a) => a.path), ['/usb/reader.html', '/usb/journal.txt']);
+  assert.deepEqual(t.accessedBy(/other$/).map((a) => a.path), ['/etc/other']);
+  assert.equal(t.exeOf('11'), '/opt/chrome');
+  assert.equal(t.exeOf('13'), undefined);
+});
+
+test('a clone that fails creates no child', () => {
+  const t = parseStrace(lines('10  clone(child_stack=NULL, flags=SIGCHLD) = -1 EAGAIN (Resource temporarily unavailable)', '10  execve("/x", [], 0x1 /* 1 var */) = 0'));
+  assert.equal(t.exeOf('99'), undefined);
+});

@@ -90,7 +90,8 @@ export function snapshotTree(dir) {
     if (rel !== '') {
       if (info.isSymbolicLink()) entries.set(rel, { type: 'symlink', size: 0, sha256: createHash('sha256').update(readlinkSync(path)).digest('hex') });
       else if (info.isDirectory()) entries.set(rel, { type: 'dir', size: 0, sha256: '' });
-      else entries.set(rel, { type: 'file', size: info.size, sha256: createHash('sha256').update(readFileSync(path)).digest('hex') });
+      else if (info.isFile()) entries.set(rel, { type: 'file', size: info.size, sha256: createHash('sha256').update(readFileSync(path)).digest('hex') });
+      else entries.set(rel, { type: 'special', size: 0, sha256: '' });
     }
     if (info.isDirectory()) for (const name of readdirSync(path).sort()) visit(join(path, name));
   };

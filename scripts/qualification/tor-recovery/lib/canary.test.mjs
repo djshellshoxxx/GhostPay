@@ -2,7 +2,9 @@
 // The canary scanner is the instrument behind the secret-hygiene claims, so it gets positive controls: each encoding
 // a program could plausibly leave behind must be found, and unrelated data must not be flagged.
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -70,6 +72,25 @@ test('snapshot diff lists added, changed and removed entries and ignores untouch
     assert.deepEqual(diff.removed, ['remove']);
     assert.deepEqual(diffSnapshots(snapshotTree(dir), snapshotTree(dir)), { added: [], changed: [], removed: [] });
   } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('sockets and fifos left by a killed program are listed without being opened', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'w3-special-'));
+  const server = net.createServer();
+  try {
+    await new Promise((resolve) => server.listen(join(dir, 'SingletonSocket'), resolve));
+    assert.equal(spawnSync('mkfifo', [join(dir, 'pipe')]).status, 0);
+    writeFileSync(join(dir, 'plain'), 'x');
+    const snap = snapshotTree(dir);
+    assert.deepEqual([...snap.keys()].sort(), ['SingletonSocket', 'pipe', 'plain']);
+    assert.equal(snap.get('SingletonSocket').type, 'special');
+    assert.equal(snap.get('pipe').type, 'special');
+    assert.deepEqual(scanTree(dir, canaries), []);
+    assert.deepEqual(diffSnapshots(snap, snapshotTree(dir)), { added: [], changed: [], removed: [] });
+  } finally {
+    server.close();
     rmSync(dir, { recursive: true, force: true });
   }
 });

@@ -110,6 +110,21 @@ export async function makeSellerKeystore({ seed = newSeed(), passphrase, N } = {
 }
 
 /**
+ * The published vector seller (test-vectors/seller-keystore-v1.json, whose keys also own the spec 18 vector payments)
+ * written by the built keystore codec at the production scrypt cost, so a restored keystore can recover real vector funds.
+ */
+export async function makeVectorSellerKeystore({ passphrase } = {}) {
+  const { createKeystoreApi } = await import('@ghostpay/ux-vault/portable');
+  const api = createKeystoreApi();
+  const vectors = JSON.parse(readFileSync(join(repoRoot, 'test-vectors/seller-keystore-v1.json'), 'utf8'));
+  const phrase = passphrase ?? api.generatePassphrase();
+  const bytes = (h) => Uint8Array.from(Buffer.from(h.slice(2), 'hex'));
+  const meta = { metaAddress: vectors.seller.metaAddress, signer: vectors.seller.signer };
+  const text = await api.encryptKeystore({ spendingKey: bytes(vectors.seller.spendingPrivateKey), viewingKey: bytes(vectors.seller.viewingPrivateKey), signingKey: bytes(vectors.seller.signingPrivateKey) }, meta, phrase);
+  return { passphrase: phrase, text, meta, secrets: { spendingKey: vectors.seller.spendingPrivateKey, viewingKey: vectors.seller.viewingPrivateKey, signingKey: vectors.seller.signingPrivateKey } };
+}
+
+/**
  * Spec 18 files for the repository's published vector seller, written by the built codec. `selected` omits the last
  * announcement on purpose, which models an export that is incomplete relative to the chain.
  */

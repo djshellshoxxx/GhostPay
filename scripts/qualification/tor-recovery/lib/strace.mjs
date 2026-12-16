@@ -93,15 +93,33 @@ function parseResult(text) {
  *   inetSockets: number,
  *   external: {syscall: string, family: string, address?: string, port?: number, result?: string}[],
  *   local: {syscall: string, family: string, address?: string, port?: number, path?: string, result?: string}[],
- *   writes: {syscall: string, path: string, result?: string}[],
- *   reads: {syscall: string, path: string, result?: string}[],
+ *   writes: {pid: string, syscall: string, path: string, result?: string}[],
+ *   reads: {pid: string, syscall: string, path: string, result?: string}[],
+ *   execs: {pid: string, path: string}[],
+ *   accessedBy: (exe: RegExp) => {pid: string, exe: string, syscall: string, path: string}[],
+ *   exeOf: (pid: string) => string | undefined,
  *   writeEvents: {pid: string, fd: number, data: Buffer}[],
  *   fdWrites: Map<number, Buffer>,
  *   truncatedWrites: number,
  * }}
  */
 export function parseStrace(text) {
-  const out = { inetSockets: 0, external: [], local: [], writes: [], reads: [], writeEvents: [], fdWrites: new Map(), truncatedWrites: 0 };
+  const exeByPid = new Map();
+  const parentOf = new Map();
+  /** Executable running in `pid` now: its own latest execve, else its parent's (a forked child has not exec'd yet). */
+  const exeNow = (pid) => {
+    for (let at = pid, hops = 0; at !== undefined && hops < 64; at = parentOf.get(at), hops++) if (exeByPid.has(at)) return exeByPid.get(at);
+    return undefined;
+  };
+  const out = {
+    inetSockets: 0, external: [], local: [], writes: [], reads: [], execs: [], writeEvents: [], fdWrites: new Map(), truncatedWrites: 0,
+    exeNow, exeByPid, parentOf,
+    exeOf: (pid) => exeNow(pid),
+    /** Reads and writes (successful or not) made by processes whose executable at that moment matches `exe`. */
+    accessedBy(exe) {
+      return [...out.reads, ...out.writes].filter((a) => a.exe !== undefined && exe.test(a.exe));
+    },
+  };
   const pending = new Map();
   for (const rawLine of text.split('\n')) {
     if (rawLine === '') continue;
@@ -149,17 +167,30 @@ function handle(out, pid, syscall, args, result) {
     }
     return;
   }
+  if (syscall === 'execve') {
+    const path = quotedStrings(args)[0];
+    if (path !== undefined && result === '0') {
+      const exe = unescapeC(path.raw).toString('utf8');
+      out.execs.push({ pid, path: exe });
+      out.exeByPid.set(pid, exe);
+    }
+    return;
+  }
+  if (syscall === 'clone' || syscall === 'clone3' || syscall === 'fork' || syscall === 'vfork') {
+    if (/^\d+$/.test(result ?? '') && Number(result) > 0) out.parentOf.set(result, pid);
+    return;
+  }
   if (OPEN_CALLS.has(syscall)) {
     const path = quotedStrings(args)[0];
     if (path === undefined) return;
-    const entry = { syscall, path: unescapeC(path.raw).toString('utf8'), result };
+    const entry = { pid, exe: out.exeNow(pid), syscall, path: unescapeC(path.raw).toString('utf8'), result };
     (WRITE_FLAGS.test(args) ? out.writes : out.reads).push(entry);
     return;
   }
   if (PATH_WRITE_CALLS.has(syscall)) {
     const strings = quotedStrings(args);
     const path = strings[strings.length - 1];
-    if (path !== undefined) out.writes.push({ syscall, path: unescapeC(path.raw).toString('utf8'), result });
+    if (path !== undefined) out.writes.push({ pid, exe: out.exeNow(pid), syscall, path: unescapeC(path.raw).toString('utf8'), result });
     return;
   }
   if (syscall === 'write' || syscall === 'pwrite64') {

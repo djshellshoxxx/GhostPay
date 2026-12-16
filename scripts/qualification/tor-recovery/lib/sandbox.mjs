@@ -2,7 +2,7 @@
 // network namespace with no usable interface (`unshare -rn`) and under `strace -f`, then reports exit status, output,
 // the parsed trace and exactly which files changed in the three directories. Everything is synthetic and local.
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { diffSnapshots, snapshotTree } from './canary.mjs';
@@ -48,11 +48,13 @@ function baseEnvironment(box) {
  * @param {boolean} [spec.netDeny] run inside `unshare -rn` when available (default true)
  * @param {string|false} [spec.strace] strace -e trace= class list, e.g. 'network,file,write'
  * @param {number} [spec.killAfterMs] kill the whole process group after this long
+ * @param {{pattern: RegExp, delayMs: number}} [spec.killOnOutput] kill the group `delayMs` after stdout first matches `pattern`
+ * @param {boolean} [spec.trackPeakRss] sample VmHWM of the spawned process (use without strace: it would sample strace)
  * @param {NodeJS.Signals} [spec.killSignal]
  * @param {number} [spec.timeoutMs]
  */
 export async function runSandboxed(spec) {
-  const { sandbox: box, command, args = [], input, env = {}, netDeny = true, strace = false, killAfterMs, killSignal = 'SIGKILL', timeoutMs = 180_000 } = spec;
+  const { sandbox: box, command, args = [], input, env = {}, netDeny = true, strace = false, killAfterMs, killOnOutput, killSignal = 'SIGKILL', timeoutMs = 180_000, trackPeakRss = false } = spec;
   const caps = await capabilities();
   const argv = [];
   const useNetns = netDeny && caps.netns;
@@ -63,13 +65,6 @@ export async function runSandboxed(spec) {
   const before = { home: snapshotTree(box.home), tmp: snapshotTree(box.tmp), cwd: snapshotTree(box.cwd) };
   const started = Date.now();
   const child = spawn(argv[0], argv.slice(1), { cwd: box.cwd, env: { ...baseEnvironment(box), ...env }, detached: true, stdio: ['pipe', 'pipe', 'pipe'] });
-  const out = [];
-  const err = [];
-  child.stdout.on('data', (c) => out.push(c));
-  child.stderr.on('data', (c) => err.push(c));
-  child.stdin.on('error', () => {});
-  child.stdin.end(input);
-  let timedOut = false;
   const killGroup = (signal) => {
     try {
       process.kill(-child.pid, signal);
@@ -77,6 +72,30 @@ export async function runSandboxed(spec) {
       /* already gone */
     }
   };
+  const out = [];
+  const err = [];
+  let markerTimer;
+  child.stdout.on('data', (c) => {
+    out.push(c);
+    if (killOnOutput !== undefined && markerTimer === undefined && killOnOutput.pattern.test(Buffer.concat(out).toString('utf8'))) {
+      markerTimer = setTimeout(() => killGroup(killSignal), killOnOutput.delayMs);
+    }
+  });
+  child.stderr.on('data', (c) => err.push(c));
+  child.stdin.on('error', () => {});
+  child.stdin.end(input);
+  let timedOut = false;
+  let peakRssKb;
+  const sampler = trackPeakRss
+    ? setInterval(() => {
+      try {
+        const m = /^VmHWM:\s+(\d+) kB/m.exec(readFileSync(`/proc/${child.pid}/status`, 'utf8'));
+        if (m !== null) peakRssKb = Math.max(peakRssKb ?? 0, Number(m[1]));
+      } catch {
+        /* process has exited */
+      }
+    }, 20)
+    : undefined;
   const killer = killAfterMs === undefined ? undefined : setTimeout(() => killGroup(killSignal), killAfterMs);
   const watchdog = setTimeout(() => {
     timedOut = true;
@@ -87,6 +106,8 @@ export async function runSandboxed(spec) {
     child.once('close', (code, sig) => resolve([code, sig]));
   });
   clearTimeout(killer);
+  clearInterval(sampler);
+  clearTimeout(markerTimer);
   clearTimeout(watchdog);
   killGroup('SIGKILL');
   let traceText;
@@ -102,6 +123,7 @@ export async function runSandboxed(spec) {
     stdout: Buffer.concat(out),
     stderr: Buffer.concat(err),
     elapsedMs: Date.now() - started,
+    peakRssKb,
     traceText,
     trace: traceText === undefined ? undefined : parseStrace(traceText),
     method: { netns: useNetns, strace: useStrace, argv: argv.slice(0, argv.length - args.length - 1) },
@@ -114,3 +136,24 @@ export async function runSandboxed(spec) {
 }
 
 export const repoRoot = join(dirname(new URL(import.meta.url).pathname), '..', '..', '..', '..');
+
+/**
+ * Kills processes (started by this harness) whose command line names the sandbox directory. A browser can leave
+ * helpers outside the process group; this finds them by the unique path instead of by name. Returns the pids stopped.
+ */
+export function reapStragglers(box) {
+  const stopped = [];
+  for (const entry of readdirSync('/proc')) {
+    if (!/^\d+$/.test(entry) || Number(entry) === process.pid) continue;
+    try {
+      const cmdline = readFileSync(`/proc/${entry}/cmdline`, 'latin1');
+      if (cmdline.includes(box.root)) {
+        process.kill(Number(entry), 'SIGKILL');
+        stopped.push(Number(entry));
+      }
+    } catch {
+      /* exited or not ours */
+    }
+  }
+  return stopped;
+}

@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { decryptKeypairFile, decryptMasterFile, decryptSellerKeystore, wipe } from '../../../recovery/stealth-export-recover.mjs';
-import { buildReader, makeJournalFixtures, makeSellerKeystore, makeSpec18Fixtures, seededHex } from './fixtures.mjs';
+import { buildReader, makeJournalFixtures, makeSellerKeystore, makeSpec18Fixtures, makeVectorSellerKeystore, seededHex } from './fixtures.mjs';
 
 test('seededHex is deterministic per seed and label, and differs across both', () => {
   assert.equal(seededHex('s', 'a', 32), seededHex('s', 'a', 32));
@@ -59,4 +59,16 @@ test('spec 18 files from the codec open with the independent recovery decoder; t
   assert.equal(master.header.metaAddress, s.sellerMetaAddress);
   for (const p of [...all.payments, ...some.payments]) wipe(p.privateKey);
   wipe(master.spendingKey, master.viewingKey);
+});
+
+test('the vector seller keystore (production cost) restores the same meta-address and keys as the published spec 18 vectors', async () => {
+  const k = await makeVectorSellerKeystore();
+  assert.equal(JSON.parse(k.text).kdfParams.N, 2 ** 17);
+  const r = await decryptSellerKeystore(k.text, k.passphrase);
+  try {
+    assert.equal(r.header.metaAddress, k.meta.metaAddress);
+    assert.equal(`0x${Buffer.from(r.spendingKey).toString('hex')}`, k.secrets.spendingKey);
+  } finally {
+    wipe(r.spendingKey, r.viewingKey);
+  }
 });

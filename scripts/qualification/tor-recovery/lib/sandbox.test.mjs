@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { capabilities, makeSandbox, runSandboxed } from './sandbox.mjs';
+import { spawn } from 'node:child_process';
+import { capabilities, makeSandbox, reapStragglers, runSandboxed } from './sandbox.mjs';
 
 const node = process.execPath;
 const sh = (box, script, extra = {}) => runSandboxed({ sandbox: box, command: node, args: ['-e', script], ...extra });
@@ -99,6 +100,30 @@ test('killAfterMs ends the whole process group and reports the signal', async ()
   }
 });
 
+test('killOnOutput ends the group a fixed delay after the child prints a marker', async () => {
+  const box = makeSandbox();
+  try {
+    const r = await sh(box, "console.log('boot'); setTimeout(() => console.log('MARK'), 300); setInterval(() => {}, 1000);", { killOnOutput: { pattern: /MARK/, delayMs: 150 } });
+    assert.equal(r.signal, 'SIGKILL');
+    assert.match(r.stdout.toString(), /boot\nMARK\n/);
+    assert.ok(r.elapsedMs < 4000);
+  } finally {
+    box.cleanup();
+  }
+});
+
+test('trackPeakRss reports the high-water mark of a memory-hungry child', async () => {
+  const box = makeSandbox();
+  try {
+    const r = await sh(box, "const b = Buffer.alloc(150 * 1024 * 1024, 1); let s = 0; for (let i = 0; i < b.length; i += 4096) s += b[i]; setTimeout(() => console.log(s), 400);", { trackPeakRss: true });
+    assert.equal(r.status, 0);
+    assert.ok(r.peakRssKb > 120 * 1024, `peak ${r.peakRssKb} kB`);
+    assert.ok(r.peakRssKb < 2 * 1024 * 1024);
+  } finally {
+    box.cleanup();
+  }
+});
+
 test('a hung child is stopped by the timeout instead of hanging the suite', async () => {
   const box = makeSandbox();
   try {
@@ -118,5 +143,27 @@ test('the helper never writes into the repository checkout', async () => {
     assert.equal(readFileSync(join(box.cwd, 'probe'), 'utf8'), 'x');
   } finally {
     box.cleanup();
+  }
+});
+
+test('reapStragglers stops leftover processes that name the sandbox, and only those', async () => {
+  const box = makeSandbox();
+  const other = makeSandbox();
+  // Children in their own session, as a browser helper that calls setsid is.
+  const mine = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)', box.root], { stdio: 'ignore', detached: true });
+  const unrelated = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)', other.root], { stdio: 'ignore', detached: true });
+  try {
+    await new Promise((r) => setTimeout(r, 300));
+    const killed = reapStragglers(box);
+    assert.ok(killed.length >= 1);
+    await new Promise((r) => setTimeout(r, 300));
+    const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+    assert.equal(alive(mine.pid), false, 'the straggler naming the sandbox must be gone');
+    assert.equal(alive(unrelated.pid), true, 'a process naming another directory must be untouched');
+  } finally {
+    try { process.kill(unrelated.pid, 'SIGKILL'); } catch { /* gone */ }
+    try { process.kill(mine.pid, 'SIGKILL'); } catch { /* gone */ }
+    box.cleanup();
+    other.cleanup();
   }
 });
