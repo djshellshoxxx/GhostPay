@@ -1,0 +1,1062 @@
+{
+  "schema": 1,
+  "kind": "railgun-sdk-local-e2e",
+  "label": "run",
+  "generatedAt": "2026-12-16T06:29:12.918Z",
+  "scope": "Local anvil chain 31337 only. Synthetic assets and keys. No public-chain writes.",
+  "environment": {
+    "node": "v22.23.5",
+    "platform": "linux",
+    "arch": "x64",
+    "cpus": 4,
+    "cpuModel": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+    "totalMemBytes": 16868511744,
+    "axiosTransportAdapted": true,
+    "anvil": "anvil/v1.8.5"
+  },
+  "packages": {
+    "@railgun-community/wallet": "11.3.5",
+    "@railgun-community/engine": "9.9.1",
+    "@railgun-community/shared-models": "8.2.3",
+    "@railgun-community/circomlibjs": "0.0.8",
+    "@railgun-community/poseidon-hash-wasm": "1.0.3",
+    "@railgun-community/curve25519-scalarmult-wasm": "0.1.5",
+    "snarkjs": "0.7.6",
+    "ethers": "6.14.3",
+    "circomlibjs": "0.1.7",
+    "memdown": "6.1.1",
+    "axios": "1.7.2"
+  },
+  "harnessLockfileSha256": "4c32e6a5755119c13b58e5cef299a7a01c26c940118be3c7988ec9e0ab2a0928",
+  "artifactCache": {
+    "cleanAtStart": false,
+    "filesAtStart": 6
+  },
+  "upstream": {
+    "repository": "https://github.com/Railgun-Privacy/contract",
+    "commit": "36bcf5ed7cf94bfafb6e1a303e1832c769c16780",
+    "workingTreeClean": true,
+    "sourceSha256": {
+      "contracts/logic/RailgunSmartWallet.sol": "b926c2ee7a4fae03f1326e2c4bf6e232cab32bfae0f452aed3dc76e8fb7e70d8",
+      "contracts/logic/RailgunLogic.sol": "e3c3218ee77f0984dd43837d4cb9f33c5a15cb35018be6396824c14d0ac4b11d",
+      "contracts/logic/Verifier.sol": "664ede40d510b032afa466f825d45364c708efafae513ab25bd4283d74f05b20",
+      "contracts/logic/Snark.sol": "fd40f3f526462a26422b477e4d9159ff7e426c15ed1b8532760130910b92548f",
+      "contracts/logic/Commitments.sol": "fe56adcc9aa04fcbe2bb7346207f8eed58dd1e13ba6eb2aa7661329c2c4b5d1b",
+      "contracts/logic/Poseidon.sol": "1a692f8e557c185e9982927e2326f582ff633f8ed12e6e4c2109713018f0a53e",
+      "contracts/logic/Globals.sol": "57b317c3199e08ee63cba73beac0b88f60ee63b793e8f744c0c4d267fec8af85",
+      "contracts/logic/TokenBlocklist.sol": "e2c0b29cf1662b342e87f17b162e712a24337517e392025336da0f25634b9f5b",
+      "contracts/proxy/Proxy.sol": "619709609e7030ee551072221e837a6b905dcb58e152478cd7ddcc3ebac88c9c",
+      "contracts/proxy/ProxyAdmin.sol": "b6b81ceda6485556cf0d6428f897159b2a810a6a250661f0236702814e46e7be"
+    }
+  },
+  "build": {
+    "compiler": "0.8.17+commit.8df45f5f",
+    "optimizerRuns": 200,
+    "forge": "forge Version: 1.8.5"
+  },
+  "deployment": {
+    "deployer": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+    "poseidonT3": "0x5FbDB2315678afecb367f032d93F642f64180aa3",
+    "poseidonT4": "0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512",
+    "proxyAdmin": "0x2279B7A0a67DB372996a5FaB50D91eAA73d2eBe6",
+    "proxy": "0x610178dA211FEF7D417bC0e6FeD39F05609AD788",
+    "implementation": "0xB7f8BC63BbcaD18155201308C8f3540b07f84F5e",
+    "treasury": "0x9f33FEEdff49F74266cF963d72F8B36F4a151C82",
+    "poseidonKnownAnswer": {
+      "t3_1_2": "0x115cc0f5e7d690413df64c6b9662e9cf2a3617f2743245519e19607a4417189a",
+      "t4_1_2_3": "0xe7732d89e6939c0ff03d5e58dab6302f3230e269dc5b968f725df34ab36d732"
+    },
+    "poseidonGeneratedCodeSha256": {
+      "t3": "c153f8ce90f19e7e7f9af1029dff4297e1659e2fcdc51ae0764059e3b0ab3031",
+      "t4": "09b53c3469eaf4e7237f8585ef84126dd2eec8df6860ae44bcd398afd3deb269"
+    },
+    "runtimeCodeHashes": {
+      "proxy": "0x87e12b62b3b9c84444894435d18f002255eb9ba5982e70b395a5ec12f2028f8f",
+      "implementation": "0x586bac07ef9c0b30e32bb92218e38125d2d08beb2432dba6c8091a32d8fd0dad",
+      "proxyAdmin": "0x1646e4921576678bc2bec44055a2f8f3b7257b41b00a1039964152e486dc2215",
+      "poseidonT3": "0x354b26999e434f8256d168395315e1f51fc15bf49bf2e6bb58fc549bd597e7da",
+      "poseidonT4": "0xe247ac4f3d40602f0ac0604b0f1fe631237cbc64d3e29a5d5e45721f2d94fa81"
+    },
+    "implementationRuntimeBytes": 23981,
+    "fees": {
+      "shieldBps": "25",
+      "unshieldBps": "25",
+      "nft": "25"
+    }
+  },
+  "token": {
+    "address": "0x68B1D87F95878fE05B998F19b66F4baba5De1aed",
+    "symbol": "FIX",
+    "decimals": 18,
+    "note": "Fixture TestToken (OZ 4.9.6 ERC20). Amounts are base units; a 6-decimal stablecoin would read 1,000,000 as 1.00."
+  },
+  "engine": {
+    "chain": {
+      "type": 0,
+      "id": 31337
+    },
+    "timings": {
+      "engineStartMs": 1,
+      "loadProviderMs": 100
+    },
+    "fees": {
+      "shieldFeeV2": "25",
+      "unshieldFeeV2": "25"
+    },
+    "overrides": {
+      "before": {
+        "proxyContract": "0x610178dA211FEF7D417bC0e6FeD39F05609AD788",
+        "supportsV3": true,
+        "poi": null,
+        "chainId": 31337
+      },
+      "after": {
+        "supportsV3": false
+      },
+      "note": "supportsV3 disabled in-process only (no V3 contracts on the local chain)"
+    },
+    "poiRequiredOnHardhat": false,
+    "poiNodes": "loopback sentinel only (see engine.mjs startPoiSentinel)"
+  },
+  "artifacts": {
+    "shapes": {
+      "01x02": {
+        "shape": "01x02",
+        "zkey": {
+          "bytes": 6121318,
+          "sha256": "8ef8e7abcfb5e60fb593d4d961657465f498435a0835adef05acc09534d7557b",
+          "expected": "8ef8e7abcfb5e60fb593d4d961657465f498435a0835adef05acc09534d7557b",
+          "ok": true
+        },
+        "wasm": {
+          "bytes": 3007613,
+          "sha256": "6ce87ddb4e33cff9564338a8b1f58047b22809e5d198f243c777d1aa4eaaa1e3",
+          "expected": "6ce87ddb4e33cff9564338a8b1f58047b22809e5d198f243c777d1aa4eaaa1e3",
+          "ok": true
+        },
+        "vkey": {
+          "bytes": 3255,
+          "sha256": "958bda4c9541995fb15348452be54d2333ba7d97b5ea36488c3827cb15adc31a",
+          "nPublic": 5,
+          "matchesKeyExportedFromZkey": true,
+          "mismatchedFields": []
+        },
+        "fetchMs": 4
+      },
+      "02x02": {
+        "shape": "02x02",
+        "zkey": {
+          "bytes": 8461426,
+          "sha256": "47c279ec3fcc8bdcc7a2fb80078e38ba8ca3a7bbaa608967c3c3af82f1d454e5",
+          "expected": "47c279ec3fcc8bdcc7a2fb80078e38ba8ca3a7bbaa608967c3c3af82f1d454e5",
+          "ok": true
+        },
+        "wasm": {
+          "bytes": 3936627,
+          "sha256": "8595023762a3067b70960be81e1a983c1630c9900d4caef3d608b9d849568829",
+          "expected": "8595023762a3067b70960be81e1a983c1630c9900d4caef3d608b9d849568829",
+          "ok": true
+        },
+        "vkey": {
+          "bytes": 3421,
+          "sha256": "afd88bd4c3fa3e508412228653a801a200981d1014d8f8b419297624f82017ff",
+          "nPublic": 6,
+          "matchesKeyExportedFromZkey": true,
+          "mismatchedFields": []
+        },
+        "fetchMs": 15
+      }
+    }
+  },
+  "verificationKeys": [
+    {
+      "shape": "1x2",
+      "set": true,
+      "tx": "0x1c9d5405462c4c6eebb823f8a694fdb49debd9dcee63c2487a69ceb2edc1700b",
+      "gasUsed": "724267",
+      "matches": true,
+      "artifactsIPFSHash": "QmWFEVTTH3kdFxA8GLUKnCNZe5JwTVy7nJi2HgnzbVBLF4"
+    },
+    {
+      "shape": "2x2",
+      "set": true,
+      "tx": "0xfea9b87bcf854428d98877a65b4fa3176333d076ef1085017d35acb3fac8f44d",
+      "gasUsed": "770192",
+      "matches": true,
+      "artifactsIPFSHash": "QmP5DgR8k6WyPsayRr172YCUg9NQHFC377FQS9C9J8fuWx"
+    }
+  ],
+  "wallets": {
+    "payer": "0zk1qyxq7t...",
+    "payee": "0zk1qyr2mp...",
+    "note": "random synthetic mnemonics, never persisted"
+  },
+  "proofs": [
+    {
+      "kind": "transfer",
+      "shape": "01x02",
+      "proofMs": 1138,
+      "proofCpuMs": 3049,
+      "gasEstimateMs": 188,
+      "gasEstimate": "1101020",
+      "gasUsed": "1079210"
+    },
+    {
+      "kind": "unshield",
+      "shape": "01x02",
+      "proofMs": 891,
+      "proofCpuMs": 2442,
+      "gasEstimateMs": 170,
+      "gasEstimate": "1152264",
+      "gasUsed": "1134937"
+    },
+    {
+      "kind": "transfer-multi-input",
+      "shape": "02x02",
+      "proofMs": 1143,
+      "proofCpuMs": 3267,
+      "gasEstimateMs": 172,
+      "gasEstimate": "1133340",
+      "gasUsed": "1111045"
+    }
+  ],
+  "snarkjsVerify": {
+    "realProof": true,
+    "mutatedProofA": false,
+    "mutatedPublicSignal": false,
+    "publicSignalCount": 5
+  },
+  "verificationBypassObservation": {
+    "ethCallFrom0xdEaDWithInvalidProofSucceeds": true,
+    "note": "By design (Verifier.sol): eth_call/estimateGas only; no transaction can be signed by 0x...dEaD."
+  },
+  "staleRoot": {
+    "rootAtProof": "0x002839aa54d2d949e5bedfbd93fee477d8db48439ba23f8c4b260cb410616594",
+    "rootAtSubmit": "0x0eed23cdbc9af4d8585363542a90c68f662802a8a69b4658823a569d87eab5c5",
+    "rootChanged": true,
+    "olderRootStillInRootHistory": true,
+    "unshieldAcceptedAgainstOlderRoot": true,
+    "note": "By design: rootHistory never evicts roots of a tree; nullifiers prevent double spends."
+  },
+  "conservation": {
+    "totalShielded": "1010000",
+    "privatePayer": "7450",
+    "privatePayee": "900025",
+    "poolErc20": "907475",
+    "exitErc20": "99750",
+    "treasuryErc20": "2775"
+  },
+  "negatives": [
+    {
+      "id": "a1.proofA.byteFlip",
+      "rejectedByEthCall": true,
+      "revertReason": "Snark: Invalid negation",
+      "minedStatus": 0,
+      "gasUsed": "167959",
+      "stateUnchanged": true,
+      "pass": true
+    },
+    {
+      "id": "a2.proofA.validPointWrongProof",
+      "rejectedByEthCall": true,
+      "revertReason": "RailgunSmartWallet: Invalid Snark Proof",
+      "minedStatus": 0,
+      "gasUsed": "350590",
+      "stateUnchanged": true,
+      "pass": true
+    },
+    {
+      "id": "a3.publicInput.commitment",
+      "rejectedByEthCall": true,
+      "revertReason": "RailgunSmartWallet: Invalid Snark Proof",
+      "minedStatus": 0,
+      "gasUsed": "351334",
+      "stateUnchanged": true,
+      "pass": true
+    },
+    {
+      "id": "a4.publicInput.nullifier",
+      "rejectedByEthCall": true,
+      "revertReason": "RailgunSmartWallet: Invalid Snark Proof",
+      "minedStatus": 0,
+      "gasUsed": "351334",
+      "stateUnchanged": true,
+      "pass": true
+    },
+    {
+      "id": "a5.boundParams.ciphertextTamper",
+      "rejectedByEthCall": true,
+      "revertReason": "RailgunSmartWallet: Invalid Snark Proof",
+      "minedStatus": 0,
+      "gasUsed": "351334",
+      "stateUnchanged": true,
+      "pass": true
+    },
+    {
+      "id": "a6.publicInput.nonCanonical(+p)",
+      "rejectedByEthCall": true,
+      "revertReason": "Snark: Input > SNARK_SCALAR_FIELD",
+      "minedStatus": 0,
+      "gasUsed": "151952",
+      "stateUnchanged": true,
+      "pass": true
+    },
+    {
+      "id": "d1.boundParams.chainID=1",
+      "rejectedByEthCall": true,
+      "revertReason": "RailgunSmartWallet: ChainID mismatch",
+      "minedStatus": 0,
+      "gasUsed": "67430",
+      "stateUnchanged": true,
+      "pass": true
+    },
+    {
+      "id": "d2.otherRailgunInstance",
+      "rejectedByEthCall": true,
+      "revertReason": "RailgunSmartWallet: Invalid Merkle Root",
+      "minedStatus": 0,
+      "gasUsed": "67460",
+      "stateUnchanged": true,
+      "pass": true
+    },
+    {
+      "id": "d3.eip155.wrongChainIdSignature",
+      "rejectedByNode": true,
+      "error": "invalid chain id for signer",
+      "stateUnchanged": true,
+      "pass": true
+    },
+    {
+      "id": "e1.unknownMerkleRoot",
+      "rejectedByEthCall": true,
+      "revertReason": "RailgunSmartWallet: Invalid Merkle Root",
+      "minedStatus": 0,
+      "gasUsed": "66740",
+      "stateUnchanged": true,
+      "pass": true
+    },
+    {
+      "id": "b1.replaySameSignedTx",
+      "rejectedByNode": true,
+      "error": "nonce too low",
+      "stateUnchanged": true,
+      "pass": true
+    },
+    {
+      "id": "b2.replaySameProofNewTx",
+      "rejectedByEthCall": true,
+      "revertReason": "RailgunLogic: Note already spent",
+      "minedStatus": 0,
+      "gasUsed": "354132",
+      "stateUnchanged": true,
+      "pass": true
+    },
+    {
+      "id": "b3.replaySameProofOtherSender",
+      "rejectedByEthCall": true,
+      "revertReason": "RailgunLogic: Note already spent",
+      "minedStatus": 0,
+      "gasUsed": "354132",
+      "stateUnchanged": true,
+      "pass": true
+    },
+    {
+      "id": "u1.recipientSubstitution",
+      "rejectedByEthCall": true,
+      "revertReason": "RailgunSmartWallet: Invalid Withdraw Note",
+      "minedStatus": 0,
+      "gasUsed": "100876",
+      "stateUnchanged": true,
+      "pass": true
+    },
+    {
+      "id": "u2.recipientSubstitutionWithRecomputedCommitment",
+      "rejectedByEthCall": true,
+      "revertReason": "RailgunSmartWallet: Invalid Snark Proof",
+      "minedStatus": 0,
+      "gasUsed": "395837",
+      "stateUnchanged": true,
+      "pass": true
+    },
+    {
+      "id": "u3.unshieldValueInflation",
+      "rejectedByEthCall": true,
+      "revertReason": "RailgunSmartWallet: Invalid Withdraw Note",
+      "minedStatus": 0,
+      "gasUsed": "100876",
+      "stateUnchanged": true,
+      "pass": true
+    }
+  ],
+  "scans": [
+    {
+      "tag": "afterShield",
+      "ms": 75
+    },
+    {
+      "tag": "afterTransfer",
+      "ms": 37
+    },
+    {
+      "tag": "afterUnshield",
+      "ms": 85
+    },
+    {
+      "tag": "afterMultiInput",
+      "ms": 72
+    }
+  ],
+  "egress": {
+    "artifactDownloads": [],
+    "artifactBytesDownloaded": 0,
+    "poiSentinelRequests": [],
+    "note": "Only the wallet artifact downloader (axios) is instrumented. RPC traffic is loopback anvil."
+  },
+  "artifactInventory": [
+    {
+      "path": "artifacts-v2.1/01x02/vkey.json",
+      "bytes": 3255,
+      "sha256": "958bda4c9541995fb15348452be54d2333ba7d97b5ea36488c3827cb15adc31a"
+    },
+    {
+      "path": "artifacts-v2.1/01x02/wasm",
+      "bytes": 3007613,
+      "sha256": "6ce87ddb4e33cff9564338a8b1f58047b22809e5d198f243c777d1aa4eaaa1e3"
+    },
+    {
+      "path": "artifacts-v2.1/01x02/zkey",
+      "bytes": 6121318,
+      "sha256": "8ef8e7abcfb5e60fb593d4d961657465f498435a0835adef05acc09534d7557b"
+    },
+    {
+      "path": "artifacts-v2.1/02x02/vkey.json",
+      "bytes": 3421,
+      "sha256": "afd88bd4c3fa3e508412228653a801a200981d1014d8f8b419297624f82017ff"
+    },
+    {
+      "path": "artifacts-v2.1/02x02/wasm",
+      "bytes": 3936627,
+      "sha256": "8595023762a3067b70960be81e1a983c1630c9900d4caef3d608b9d849568829"
+    },
+    {
+      "path": "artifacts-v2.1/02x02/zkey",
+      "bytes": 8461426,
+      "sha256": "47c279ec3fcc8bdcc7a2fb80078e38ba8ca3a7bbaa608967c3c3af82f1d454e5"
+    }
+  ],
+  "engineErrorLogs": [],
+  "shutdown": {
+    "anvilExited": true,
+    "activeResourcesAfterShutdown": {
+      "PipeWrap": 1,
+      "ProcessWrap": 1,
+      "Timeout": 28
+    }
+  },
+  "metrics": {
+    "totalMs": 10168,
+    "totalCpuMs": 11539,
+    "peakRssBytesSampled": 505782272,
+    "maxRssKiBResourceUsage": 493928,
+    "phases": {
+      "forgeBuild": {
+        "ms": 51,
+        "cpuMs": 4
+      },
+      "deploy": {
+        "ms": 1054,
+        "cpuMs": 184
+      },
+      "engineInit": {
+        "ms": 103,
+        "cpuMs": 95
+      },
+      "artifactFetch01x02": {
+        "ms": 4,
+        "cpuMs": 6
+      },
+      "shield": {
+        "ms": 128,
+        "cpuMs": 28
+      },
+      "transferProve": {
+        "ms": 1352,
+        "cpuMs": 3175
+      },
+      "transferSubmit": {
+        "ms": 39,
+        "cpuMs": 9
+      },
+      "unshieldProve": {
+        "ms": 1088,
+        "cpuMs": 2558
+      },
+      "unshieldSubmit": {
+        "ms": 40,
+        "cpuMs": 10
+      },
+      "artifactFetch02x02": {
+        "ms": 15,
+        "cpuMs": 51
+      },
+      "multiInputTransferProve": {
+        "ms": 1338,
+        "cpuMs": 3376
+      },
+      "multiInputTransferSubmit": {
+        "ms": 40,
+        "cpuMs": 12
+      }
+    },
+    "engineInitMs": 101
+  },
+  "checks": [
+    {
+      "id": "poseidon.t3.knownAnswer",
+      "pass": true,
+      "detail": {
+        "t3_1_2": "0x115cc0f5e7d690413df64c6b9662e9cf2a3617f2743245519e19607a4417189a",
+        "t4_1_2_3": "0xe7732d89e6939c0ff03d5e58dab6302f3230e269dc5b968f725df34ab36d732"
+      }
+    },
+    {
+      "id": "contract.size.eip170",
+      "pass": true,
+      "detail": 23981
+    },
+    {
+      "id": "fees.upstreamValues",
+      "pass": true,
+      "detail": {
+        "shieldBps": "25",
+        "unshieldBps": "25",
+        "nft": "25"
+      }
+    },
+    {
+      "id": "engine.feesFromChain",
+      "pass": true,
+      "detail": {
+        "shieldFeeV2": "25",
+        "unshieldFeeV2": "25"
+      }
+    },
+    {
+      "id": "artifact.01x02.zkey.sha256",
+      "pass": true,
+      "detail": {
+        "bytes": 6121318,
+        "sha256": "8ef8e7abcfb5e60fb593d4d961657465f498435a0835adef05acc09534d7557b",
+        "expected": "8ef8e7abcfb5e60fb593d4d961657465f498435a0835adef05acc09534d7557b",
+        "ok": true
+      }
+    },
+    {
+      "id": "artifact.01x02.wasm.sha256",
+      "pass": true,
+      "detail": {
+        "bytes": 3007613,
+        "sha256": "6ce87ddb4e33cff9564338a8b1f58047b22809e5d198f243c777d1aa4eaaa1e3",
+        "expected": "6ce87ddb4e33cff9564338a8b1f58047b22809e5d198f243c777d1aa4eaaa1e3",
+        "ok": true
+      }
+    },
+    {
+      "id": "artifact.01x02.vkey.derivedFromZkey",
+      "pass": true,
+      "detail": {
+        "bytes": 3255,
+        "sha256": "958bda4c9541995fb15348452be54d2333ba7d97b5ea36488c3827cb15adc31a",
+        "nPublic": 5,
+        "matchesKeyExportedFromZkey": true,
+        "mismatchedFields": []
+      }
+    },
+    {
+      "id": "vkey.01x02.setOnChainMatches",
+      "pass": true,
+      "detail": {
+        "shape": "1x2",
+        "set": true,
+        "tx": "0x1c9d5405462c4c6eebb823f8a694fdb49debd9dcee63c2487a69ceb2edc1700b",
+        "gasUsed": "724267",
+        "matches": true
+      }
+    },
+    {
+      "id": "shield.receipt",
+      "pass": true,
+      "detail": {
+        "gasUsed": "852687"
+      }
+    },
+    {
+      "id": "shield.treasuryFee",
+      "pass": true,
+      "detail": {
+        "fee": "2500"
+      }
+    },
+    {
+      "id": "shield.privateBalanceEqualsValueMinusFee",
+      "pass": true,
+      "detail": {
+        "payerAfterShield": "997500",
+        "shieldBase": "997500",
+        "shieldFeeBps": "25"
+      }
+    },
+    {
+      "id": "transfer.populated.target",
+      "pass": true,
+      "detail": "0x610178dA211FEF7D417bC0e6FeD39F05609AD788"
+    },
+    {
+      "id": "transfer.boundParams",
+      "pass": true,
+      "detail": {
+        "treeNumber": "0",
+        "minGasPrice": "0",
+        "unshield": "0",
+        "chainID": "31337",
+        "adaptContract": "0x0000000000000000000000000000000000000000",
+        "adaptParams": "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "commitmentCiphertext": [
+          {
+            "ciphertext": [
+              "0x4a473a4ff20295804e1e01610940925945f5c2876e7891c2055accc58010b96f",
+              "0xc751ee16e2fade9b651cd80fec344c17f8e5e5800d4e2398388f2c28aea539ff",
+              "0xd34741584b333b249d78d0e8fdaed0033c81240824eb0257936905941eac9096",
+              "0x49fd7496d364adfbaa067dd0f8c798091af23b82fb28849ac303e09035ee17ff"
+            ],
+            "blindedSenderViewingKey": "0xc96efca61c565868e7c97c2c2f234295608d0032e9a01ac9c500c86ea8e1a4a1",
+            "blindedReceiverViewingKey": "0xacbf97e0bdba0ac93b8eefa8dbf38be34e3288f6044fc10cc777868fe2a27c09",
+            "annotationData": "0x8e83f2ecf53081b12f840b62fb97b5e12dc163d57afaba432c8a78c2f355c4ef05447238df2ff3ae072e85c320bb65d42161350195f8c83578e6798a954c",
+            "memo": "0x"
+          },
+          {
+            "ciphertext": [
+              "0x7fb10bb2dfab2acee03cab2ca49410b41a2166ebe3a42aa02063007edf3d5567",
+              "0x8c545259fed3decd73e4c2763712c7a9c7d0cbd89eead6918c97a83a71067f09",
+              "0x59b2cbcc4ca6c657d4ce5fb028a9b9351f215d1ab6e2c151810007823f8833d0",
+              "0x1c3b2d88e4e4cfa0ccce4199e6284da61057ff1280a0c6433896f2c5fe7187a2"
+            ],
+            "blindedSenderViewingKey": "0x886886b01053e7f21b2b6ba70afe45e4f7ba7edb9fe1f9709b7055ed780d82d8",
+            "blindedReceiverViewingKey": "0x886886b01053e7f21b2b6ba70afe45e4f7ba7edb9fe1f9709b7055ed780d82d8",
+            "annotationData": "0x7988eeb0187afd82286e6af428519469ccd6ed5af8fb8512a83a4865e468a57c1663be72ca123d0d1550b7edac75845c1161df744bb3d51e687d442c7b74",
+            "memo": "0x"
+          }
+        ]
+      }
+    },
+    {
+      "id": "transfer.ciphertextPerCommitment",
+      "pass": true,
+      "detail": 2
+    },
+    {
+      "id": "snarkjs.verify.real",
+      "pass": true
+    },
+    {
+      "id": "snarkjs.verify.mutatedProof",
+      "pass": true
+    },
+    {
+      "id": "snarkjs.verify.mutatedSignal",
+      "pass": true
+    },
+    {
+      "id": "negative.a1.proofA.byteFlip",
+      "pass": true,
+      "detail": {
+        "id": "a1.proofA.byteFlip",
+        "rejectedByEthCall": true,
+        "revertReason": "Snark: Invalid negation",
+        "minedStatus": 0,
+        "gasUsed": "167959",
+        "stateUnchanged": true,
+        "pass": true
+      }
+    },
+    {
+      "id": "negative.a2.proofA.validPointWrongProof",
+      "pass": true,
+      "detail": {
+        "id": "a2.proofA.validPointWrongProof",
+        "rejectedByEthCall": true,
+        "revertReason": "RailgunSmartWallet: Invalid Snark Proof",
+        "minedStatus": 0,
+        "gasUsed": "350590",
+        "stateUnchanged": true,
+        "pass": true
+      }
+    },
+    {
+      "id": "negative.a3.publicInput.commitment",
+      "pass": true,
+      "detail": {
+        "id": "a3.publicInput.commitment",
+        "rejectedByEthCall": true,
+        "revertReason": "RailgunSmartWallet: Invalid Snark Proof",
+        "minedStatus": 0,
+        "gasUsed": "351334",
+        "stateUnchanged": true,
+        "pass": true
+      }
+    },
+    {
+      "id": "negative.a4.publicInput.nullifier",
+      "pass": true,
+      "detail": {
+        "id": "a4.publicInput.nullifier",
+        "rejectedByEthCall": true,
+        "revertReason": "RailgunSmartWallet: Invalid Snark Proof",
+        "minedStatus": 0,
+        "gasUsed": "351334",
+        "stateUnchanged": true,
+        "pass": true
+      }
+    },
+    {
+      "id": "negative.a5.boundParams.ciphertextTamper",
+      "pass": true,
+      "detail": {
+        "id": "a5.boundParams.ciphertextTamper",
+        "rejectedByEthCall": true,
+        "revertReason": "RailgunSmartWallet: Invalid Snark Proof",
+        "minedStatus": 0,
+        "gasUsed": "351334",
+        "stateUnchanged": true,
+        "pass": true
+      }
+    },
+    {
+      "id": "negative.a6.publicInput.nonCanonical(+p)",
+      "pass": true,
+      "detail": {
+        "id": "a6.publicInput.nonCanonical(+p)",
+        "rejectedByEthCall": true,
+        "revertReason": "Snark: Input > SNARK_SCALAR_FIELD",
+        "minedStatus": 0,
+        "gasUsed": "151952",
+        "stateUnchanged": true,
+        "pass": true
+      }
+    },
+    {
+      "id": "negative.d1.boundParams.chainID=1",
+      "pass": true,
+      "detail": {
+        "id": "d1.boundParams.chainID=1",
+        "rejectedByEthCall": true,
+        "revertReason": "RailgunSmartWallet: ChainID mismatch",
+        "minedStatus": 0,
+        "gasUsed": "67430",
+        "stateUnchanged": true,
+        "pass": true
+      }
+    },
+    {
+      "id": "negative.d2.otherRailgunInstance",
+      "pass": true,
+      "detail": {
+        "id": "d2.otherRailgunInstance",
+        "rejectedByEthCall": true,
+        "revertReason": "RailgunSmartWallet: Invalid Merkle Root",
+        "minedStatus": 0,
+        "gasUsed": "67460",
+        "stateUnchanged": true,
+        "pass": true
+      }
+    },
+    {
+      "id": "negative.d3.eip155.wrongChainIdSignature",
+      "pass": true,
+      "detail": {
+        "id": "d3.eip155.wrongChainIdSignature",
+        "rejectedByNode": true,
+        "error": "invalid chain id for signer",
+        "stateUnchanged": true,
+        "pass": true
+      }
+    },
+    {
+      "id": "negative.e1.unknownMerkleRoot",
+      "pass": true,
+      "detail": {
+        "id": "e1.unknownMerkleRoot",
+        "rejectedByEthCall": true,
+        "revertReason": "RailgunSmartWallet: Invalid Merkle Root",
+        "minedStatus": 0,
+        "gasUsed": "66740",
+        "stateUnchanged": true,
+        "pass": true
+      }
+    },
+    {
+      "id": "transfer.onchainVerified",
+      "pass": true,
+      "detail": {
+        "hash": "0x3a571612bf205040d43e49c0482f9fbcc6948211bf39a7ff7e3f559443feead3",
+        "gasUsed": "1079210"
+      }
+    },
+    {
+      "id": "transfer.nullifiersSpent",
+      "pass": true
+    },
+    {
+      "id": "negative.b1.replaySameSignedTx",
+      "pass": true,
+      "detail": {
+        "id": "b1.replaySameSignedTx",
+        "rejectedByNode": true,
+        "error": "nonce too low",
+        "stateUnchanged": true,
+        "pass": true
+      }
+    },
+    {
+      "id": "negative.b2.replaySameProofNewTx",
+      "pass": true,
+      "detail": {
+        "id": "b2.replaySameProofNewTx",
+        "rejectedByEthCall": true,
+        "revertReason": "RailgunLogic: Note already spent",
+        "minedStatus": 0,
+        "gasUsed": "354132",
+        "stateUnchanged": true,
+        "pass": true
+      }
+    },
+    {
+      "id": "negative.b3.replaySameProofOtherSender",
+      "pass": true,
+      "detail": {
+        "id": "b3.replaySameProofOtherSender",
+        "rejectedByEthCall": true,
+        "revertReason": "RailgunLogic: Note already spent",
+        "minedStatus": 0,
+        "gasUsed": "354132",
+        "stateUnchanged": true,
+        "pass": true
+      }
+    },
+    {
+      "id": "transfer.payeeBalance",
+      "pass": true,
+      "detail": {
+        "payeeAfterT": "250000"
+      }
+    },
+    {
+      "id": "transfer.payerChange",
+      "pass": true,
+      "detail": {
+        "payerAfterT": "747500",
+        "payerChange": "747500"
+      }
+    },
+    {
+      "id": "transfer.noValueCreated",
+      "pass": true,
+      "detail": {
+        "sum": "997500",
+        "pool": "997500"
+      }
+    },
+    {
+      "id": "unshield.preimage",
+      "pass": true,
+      "detail": {
+        "npk": "0x000000000000000000000000cb5141c40360064a0fbb4ae3fe5d745378bed748",
+        "token": {
+          "tokenType": "0",
+          "tokenAddress": "0x68B1D87F95878fE05B998F19b66F4baba5De1aed",
+          "tokenSubID": "0"
+        },
+        "value": "100000"
+      }
+    },
+    {
+      "id": "negative.u1.recipientSubstitution",
+      "pass": true,
+      "detail": {
+        "id": "u1.recipientSubstitution",
+        "rejectedByEthCall": true,
+        "revertReason": "RailgunSmartWallet: Invalid Withdraw Note",
+        "minedStatus": 0,
+        "gasUsed": "100876",
+        "stateUnchanged": true,
+        "pass": true
+      }
+    },
+    {
+      "id": "negative.u2.recipientSubstitutionWithRecomputedCommitment",
+      "pass": true,
+      "detail": {
+        "id": "u2.recipientSubstitutionWithRecomputedCommitment",
+        "rejectedByEthCall": true,
+        "revertReason": "RailgunSmartWallet: Invalid Snark Proof",
+        "minedStatus": 0,
+        "gasUsed": "395837",
+        "stateUnchanged": true,
+        "pass": true
+      }
+    },
+    {
+      "id": "negative.u3.unshieldValueInflation",
+      "pass": true,
+      "detail": {
+        "id": "u3.unshieldValueInflation",
+        "rejectedByEthCall": true,
+        "revertReason": "RailgunSmartWallet: Invalid Withdraw Note",
+        "minedStatus": 0,
+        "gasUsed": "100876",
+        "stateUnchanged": true,
+        "pass": true
+      }
+    },
+    {
+      "id": "unshield.onchainVerified",
+      "pass": true,
+      "detail": {
+        "hash": "0x004d336a0fe7c5f48df3e60359da0f668902dbf2a339bdba1f124224953ff7de",
+        "gasUsed": "1134937"
+      }
+    },
+    {
+      "id": "unshield.erc20Received",
+      "pass": true,
+      "detail": {
+        "exitBal": "99750",
+        "expected": "99750"
+      }
+    },
+    {
+      "id": "unshield.treasuryFee",
+      "pass": true,
+      "detail": {
+        "uFee": "250"
+      }
+    },
+    {
+      "id": "unshield.submitterIndependent",
+      "pass": true
+    },
+    {
+      "id": "unshield.payeeChange",
+      "pass": true,
+      "detail": {
+        "payeeFinalA": "150000"
+      }
+    },
+    {
+      "id": "unshield.payerUnchanged",
+      "pass": true,
+      "detail": {
+        "payerFinalA": "757475"
+      }
+    },
+    {
+      "id": "artifact.02x02.zkey.sha256",
+      "pass": true,
+      "detail": {
+        "bytes": 8461426,
+        "sha256": "47c279ec3fcc8bdcc7a2fb80078e38ba8ca3a7bbaa608967c3c3af82f1d454e5",
+        "expected": "47c279ec3fcc8bdcc7a2fb80078e38ba8ca3a7bbaa608967c3c3af82f1d454e5",
+        "ok": true
+      }
+    },
+    {
+      "id": "artifact.02x02.wasm.sha256",
+      "pass": true,
+      "detail": {
+        "bytes": 3936627,
+        "sha256": "8595023762a3067b70960be81e1a983c1630c9900d4caef3d608b9d849568829",
+        "expected": "8595023762a3067b70960be81e1a983c1630c9900d4caef3d608b9d849568829",
+        "ok": true
+      }
+    },
+    {
+      "id": "artifact.02x02.vkey.derivedFromZkey",
+      "pass": true,
+      "detail": {
+        "bytes": 3421,
+        "sha256": "afd88bd4c3fa3e508412228653a801a200981d1014d8f8b419297624f82017ff",
+        "nPublic": 6,
+        "matchesKeyExportedFromZkey": true,
+        "mismatchedFields": []
+      }
+    },
+    {
+      "id": "vkey.02x02.setOnChainMatches",
+      "pass": true,
+      "detail": {
+        "shape": "2x2",
+        "set": true,
+        "tx": "0xfea9b87bcf854428d98877a65b4fa3176333d076ef1085017d35acb3fac8f44d",
+        "gasUsed": "770192",
+        "matches": true
+      }
+    },
+    {
+      "id": "multiInput.onchainVerified",
+      "pass": true,
+      "detail": {
+        "shape": "02x02",
+        "gasUsed": "1111045"
+      }
+    },
+    {
+      "id": "multiInput.balances",
+      "pass": true,
+      "detail": {
+        "payerFinal": "7450",
+        "payeeFinal": "900025",
+        "multiAmount": "750025"
+      }
+    },
+    {
+      "id": "conservation.privateEqualsPool",
+      "pass": true,
+      "detail": {
+        "totalShielded": "1010000",
+        "privatePayer": "7450",
+        "privatePayee": "900025",
+        "poolErc20": "907475",
+        "exitErc20": "99750",
+        "treasuryErc20": "2775"
+      }
+    },
+    {
+      "id": "conservation.noValueCreated",
+      "pass": true,
+      "detail": {
+        "totalShielded": "1010000",
+        "privatePayer": "7450",
+        "privatePayee": "900025",
+        "poolErc20": "907475",
+        "exitErc20": "99750",
+        "treasuryErc20": "2775"
+      }
+    },
+    {
+      "id": "egress.noPoiTraffic",
+      "pass": true,
+      "detail": []
+    },
+    {
+      "id": "egress.artifactsOnlyFromWalletGateway",
+      "pass": true,
+      "detail": []
+    }
+  ],
+  "summary": {
+    "checks": 55,
+    "passed": 55,
+    "failed": []
+  },
+  "result": "PASS"
+}
