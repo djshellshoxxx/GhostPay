@@ -59,6 +59,12 @@ const CHAIN_FIRST_ORDER = ['format', 'version', 'chainId', 'sellerKeyId', 'salt'
 const CONTROL_ID = 'envelope-v1-document-v3-minimal-control';
 const CHAIN_FIRST_ID = 'envelope-v1-document-v3-chain-id-first';
 const SATURATED_ID = 'envelope-v1-document-v3-saturated-cutoff';
+const NO_TIME_SATURATED_IDS = [
+  'envelope-v1-document-v1-saturated-cutoff-no-time',
+  'envelope-v1-document-v2-saturated-cutoff-no-time',
+  'envelope-v1-document-v3-saturated-cutoff-null-time',
+] as const;
+const NO_TIME_UNSATURATED_ID = 'envelope-v1-document-v1-unsaturated-cutoff-no-time';
 const NOW = 1_700_000_000_000;
 const api = createReconciliationApi();
 
@@ -101,7 +107,26 @@ function nodeDecrypt(envelopeText: string, authentic: Authentic): string {
 }
 
 const canonical = (aad: string): Authentic => ({ viewingKeyHex: vectors.viewingKeyHex, scope: vectors.scope, aad });
+// The vault persists the envelope text under this store key (sellerKeyId:chainId); the key format is frozen with the vectors.
 const storeKey = `${vectors.scope.sellerKeyId}:${String(vectors.scope.chainId)}`;
+
+/** Imports a vector into an empty vault through the public surface and decrypts what the vault stored, with the reference reader. */
+async function importAndDecryptStored(vector: ValidVector): Promise<{
+  readonly state: Awaited<ReturnType<InstanceType<typeof api.ReconciliationVault>['readState']>>;
+  readonly stored: Record<string, unknown>;
+}> {
+  const store = new MemoryStore();
+  const vault = await openVault(store);
+  await vault.activateImport(await vault.previewImport(vector.envelope));
+  const text = store.data.get(storeKey);
+  expect(text).toBeDefined();
+  const { ciphertext: sealed, ...header } = JSON.parse(text!) as Record<string, unknown>;
+  void sealed;
+  return {
+    state: await vault.readState(),
+    stored: JSON.parse(nodeDecrypt(text!, canonical(JSON.stringify(header)))) as Record<string, unknown>,
+  };
+}
 
 describe('reconciliation vault frozen vectors', () => {
   it('the committed file is exactly what the independent generator writes (only date and node version may differ)', () => {
@@ -214,6 +239,60 @@ describe('reconciliation vault frozen vectors', () => {
       await vault.activateImport(await vault.previewImport(vector!.envelope));
       const stored = (await vault.readState()).records.find((r) => r.id === picked[0]!.id);
       expect(stored?.evidenceStatus === 'invalidated-after-reorg').toBe(invalid);
+    });
+  });
+
+  describe('cutoff block without a cutoff time', () => {
+    // Hand-listed, independent of the generated expectations. Without a cutoff time a saturated import covers every record
+    // at or above the cutoff block, whatever its recorded time (the block-150 record was recorded in the far future); the
+    // record one block below the cutoff is not covered. The unsaturated twin invalidates nothing and only carries the cutoff.
+    const CUT_BLOCK = 100;
+    const find = (id: string): ValidVector | undefined => vectors.valid.find((v) => v.id === id);
+    const recordAt = (vector: ValidVector | undefined, block: number): { id: string; recordedAt: number } => {
+      const matching = ((vector?.document['records'] ?? []) as readonly { id: string; blockNumber: string; recordedAt: number }[]).filter(
+        (r) => r.blockNumber === String(block),
+      );
+      expect(matching).toHaveLength(1);
+      return matching[0]!;
+    };
+    const cases = NO_TIME_SATURATED_IDS.flatMap((id) =>
+      [
+        { block: CUT_BLOCK - 1, invalid: false },
+        { block: CUT_BLOCK, invalid: true },
+        { block: 150, invalid: true },
+      ].map((c) => ({ id, ...c })),
+    );
+
+    it.each(NO_TIME_SATURATED_IDS)('%s carries a saturated cutoff block and no cutoff time', (id) => {
+      const vector = find(id);
+      expect(vector?.document['invalidatedFrom']).toBe(String(CUT_BLOCK));
+      expect(vector?.document['saturated']).toBe(true);
+      expect(vector?.document['invalidatedAt'] ?? null).toBeNull();
+      expect(vector?.documentVersion).toBe(Number(/document-v(\d)/.exec(id)![1]));
+      expect(recordAt(vector, 150).recordedAt).toBeGreaterThan(NOW);
+    });
+    it.each(cases)('$id: record at block $block is stored invalid = $invalid', async ({ id, block, invalid }) => {
+      const vector = find(id);
+      const picked = recordAt(vector, block);
+      const migrated = ((vector?.expected.migrated['records'] ?? []) as readonly { id: string; evidenceStatus: string }[]).find((r) => r.id === picked.id);
+      expect(migrated?.evidenceStatus === 'invalidated-after-reorg').toBe(invalid);
+      const { state, stored } = await importAndDecryptStored(vector!);
+      expect(state.readOnly).toBe(true);
+      expect(state.records.find((r) => r.id === picked.id)?.evidenceStatus === 'invalidated-after-reorg').toBe(invalid);
+      expect(stored['invalidatedFrom']).toBe(String(CUT_BLOCK));
+      expect(stored['invalidatedAt']).toBeNull();
+    });
+    it('the unsaturated twin invalidates nothing and only carries the cutoff over', async () => {
+      const vector = find(NO_TIME_UNSATURATED_ID);
+      expect(vector?.document['saturated']).toBe(false);
+      expect(vector?.document['invalidatedFrom']).toBe(String(CUT_BLOCK));
+      const { state, stored } = await importAndDecryptStored(vector!);
+      expect(state.readOnly).toBe(false);
+      expect(state.records).toHaveLength(3);
+      expect(state.records.filter((r) => r.evidenceStatus === 'invalidated-after-reorg')).toHaveLength(0);
+      expect(stored['invalidatedFrom']).toBe(String(CUT_BLOCK));
+      expect(stored['invalidatedAt']).toBeNull();
+      expect(stored['saturated']).toBe(false);
     });
   });
 

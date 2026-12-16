@@ -217,6 +217,21 @@ const R16 = record(SCOPE, 16, { block: 150, timestamp: 1_699_993_100, amount: '8
 const R17 = record(SCOPE, 17, { block: 150, timestamp: 1_699_993_200, amount: '9', recordedAt: CUT_AT, provenance: 'imported-history' }); // recorded exactly at the cutoff time: not covered
 const DOC4 = legacyDoc(3, { records: [R9, R10, R11, R14, R15, R16, R17], invalidatedFrom: String(CUT_BLOCK), invalidatedAt: CUT_AT, tombstones: [], saturated: true, invoices: [], receipts: [] });
 
+// A cutoff block with NO cutoff time (documents 1 and 2 cannot carry a time; document 3 writes `invalidatedAt: null`, which
+// is what a vault writes after merging a cutoff from a legacy backup). With no time to compare, a saturated vault covers every
+// record at or above the cutoff block, whenever it was recorded: R19 and R20 are covered (R20 was recorded far in the future),
+// R18, one block below, is not. The unsaturated twin shows that the cutoff alone invalidates nothing on import into an empty
+// vault: it is only carried over, for later imports.
+const FAR_FUTURE = 4_102_444_800_000;
+const R18 = record(SCOPE, 18, { block: CUT_BLOCK - 1, timestamp: 1_699_989_000, amount: '11', recordedAt: 1_699_999_000_000, provenance: 'live-scan' }); // one block below: not covered
+const R19 = record(SCOPE, 19, { block: CUT_BLOCK, timestamp: 1_699_990_000, amount: '12', recordedAt: 1_699_999_000_000, provenance: 'live-scan' }); // block == cutoff block: covered
+const R20 = record(SCOPE, 20, { block: 150, timestamp: 1_699_993_000, amount: '13', recordedAt: FAR_FUTURE, provenance: 'imported-history' }); // above, recorded long after: still covered
+const NO_TIME_RECORDS = [R18, R19, R20];
+const DOC5 = legacyDoc(1, { records: NO_TIME_RECORDS, invalidatedFrom: String(CUT_BLOCK), tombstones: [], saturated: true });
+const DOC6 = legacyDoc(2, { records: NO_TIME_RECORDS, invalidatedFrom: String(CUT_BLOCK), tombstones: [], saturated: true, invoices: [], receipts: [] });
+const DOC7 = legacyDoc(3, { records: NO_TIME_RECORDS, invalidatedFrom: String(CUT_BLOCK), invalidatedAt: null, tombstones: [], saturated: true, invoices: [], receipts: [] });
+const DOC8 = legacyDoc(1, { records: NO_TIME_RECORDS, invalidatedFrom: String(CUT_BLOCK), tombstones: [], saturated: false });
+
 // The minimal version 3 document every refusal below is built from. It is also a valid vector (positive control): refusals
 // that collapse into the generic could-not-decrypt code would otherwise pass for the wrong reason if this document were defective.
 const R12 = record(SCOPE, 12, { block: 400, timestamp: 1_699_997_000, amount: '1', recordedAt: 1_699_999_000_000, provenance: 'live-scan' });
@@ -228,7 +243,9 @@ const BASE_PREVIEW = { readOnly: false, recordCount: 1, invalidatedCount: 0, inv
 // MIGRATION (rules the vectors freeze; importing into an empty vault is what previewImport/activateImport do):
 //  1. every imported record gets provenance "imported-history", whatever it was in the backup;
 //  2. a record already "invalidated-after-reorg", or whose id is in the document's tombstones, is stored invalid;
-//  3. in a saturated document, a record at or above invalidatedFrom and recorded before invalidatedAt is stored invalid;
+//  3. in a saturated document, a record at or above invalidatedFrom is stored invalid when it was recorded strictly before
+//     invalidatedAt, or whatever its recorded time when the document has no cutoff time (invalidatedAt null or absent);
+//     an unsaturated document invalidates nothing by its cutoff alone;
 //  4. documents 1 and 2 gain invoices/receipts [] (document 1) and invalidatedAt null (documents 1 and 2); the result is version 3;
 //  5. tombstones, invalidatedFrom, invalidatedAt (when present), saturated, invoices and receipts carry over unchanged.
 function migrated(doc, invalidIds) {
@@ -288,6 +305,34 @@ const valid = [
     doc: base(),
     invalid: [],
     preview: BASE_PREVIEW,
+  },
+  {
+    id: 'envelope-v1-document-v1-saturated-cutoff-no-time',
+    note: 'legacy saturated document with a cutoff block and no cutoff time: records at and above the block are stored invalid whenever they were recorded, the record one block below is not',
+    doc: DOC5,
+    invalid: [R19.id, R20.id],
+    preview: { readOnly: true, recordCount: 3, invalidatedCount: 2, invoiceCount: 0, receiptCount: 0, receiptSkippedCount: 0 },
+  },
+  {
+    id: 'envelope-v1-document-v2-saturated-cutoff-no-time',
+    note: 'version 2 saturated document with a cutoff block and no cutoff time (same records and outcome as the version 1 one)',
+    doc: DOC6,
+    invalid: [R19.id, R20.id],
+    preview: { readOnly: true, recordCount: 3, invalidatedCount: 2, invoiceCount: 0, receiptCount: 0, receiptSkippedCount: 0 },
+  },
+  {
+    id: 'envelope-v1-document-v3-saturated-cutoff-null-time',
+    note: 'version 3 saturated document whose invalidatedAt is null, as a vault writes it after merging a legacy cutoff (same records and outcome)',
+    doc: DOC7,
+    invalid: [R19.id, R20.id],
+    preview: { readOnly: true, recordCount: 3, invalidatedCount: 2, invoiceCount: 0, receiptCount: 0, receiptSkippedCount: 0 },
+  },
+  {
+    id: 'envelope-v1-document-v1-unsaturated-cutoff-no-time',
+    note: 'the same three records and cutoff block without saturation: nothing is stored invalid, the cutoff is only carried over',
+    doc: DOC8,
+    invalid: [],
+    preview: { readOnly: false, recordCount: 3, invalidatedCount: 0, invoiceCount: 0, receiptCount: 0, receiptSkippedCount: 0 },
   },
 ].map((v) => {
   const s = seal(v.sealId ?? v.id, v.doc, { order: v.order });
