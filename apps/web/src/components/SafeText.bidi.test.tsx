@@ -55,11 +55,17 @@ function holders(root: Node, needle: string): Element[] {
   return found;
 }
 
-/** The single <bdi> that holds `needle`; fails when the text is bare or sits in any other element. */
-function isolateOf(root: Node, needle: string): HTMLElement {
+/**
+ * The single <bdi> that holds `needle`; fails when the text is bare or sits in any other element, or when its base
+ * direction is not `dir`. Seller text has no known direction, so the default is "auto": a <bdi> without a dir attribute
+ * behaves as "auto" (MDN, the bdi element), a forced "ltr" or "rtl" never does.
+ */
+function isolateOf(root: Node, needle: string, dir: 'auto' | 'ltr' | 'rtl' = 'auto'): HTMLElement {
   const parents = holders(root, needle);
   expect(parents.map((p) => p.tagName), `elements holding ${needle}`).toEqual(['BDI']);
-  return parents[0] as HTMLElement;
+  const isolate = parents[0] as HTMLElement;
+  expect(isolate.getAttribute('dir') ?? 'auto', `dir of the isolate holding ${needle}`).toBe(dir);
+  return isolate;
 }
 
 /** The isolate holds only text: no neighbouring node can be a child of it, and it is not inside one. */
@@ -100,7 +106,7 @@ describe('SafeText isolates the text it renders', () => {
     const { container, rerender } = render(<SafeText value={ARABIC_MEMO} />);
     expect(isolateOf(container, 'شكراً').getAttribute('dir')).toBe('auto');
     rerender(<SafeText value="report.gpa" dir="ltr" />);
-    expect(isolateOf(container, 'report').getAttribute('dir')).toBe('ltr');
+    expect(isolateOf(container, 'report', 'ltr').getAttribute('dir')).toBe('ltr');
   });
 
   it('isolates plain left-to-right text too, so a right-to-left page cannot reorder its punctuation', () => {
@@ -214,7 +220,7 @@ describe('a caller can keep a fixed direction for a file name', () => {
     const { container } = renderWith(<App />, makeServices());
     await user.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('button', { name: 'Seller keys' }));
     await user.upload(screen.getByLabelText('Archive file'), new File([new Uint8Array([1])], 'نسخة-12.gpa'));
-    const isolate = isolateOf(container, 'نسخة');
+    const isolate = isolateOf(container, 'نسخة', 'ltr');
     expect(isolate.getAttribute('dir')).toBe('ltr');
   });
 });
