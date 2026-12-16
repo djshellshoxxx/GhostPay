@@ -1,5 +1,7 @@
 # P13 confidential amounts: implementation record (client core, phase 1)
 
+> **Owner scope 2026-12-15:** FHE and hybrid FHE development are canceled. This code, its tests and its evidence are preserved and stay dormant (default off, testnet and fixtures only). Do not extend or activate it, and do not describe it as working confidential settlement. See the [owner scope](../../../ai/OWNER_SCOPE_20261215_PPV2_HOLD.md) and the [reconciliation](../../../ai/SCOPE_RECONCILIATION_20261216.md). Content below is preserved as history and may predate this decision.
+
 Status: **experimental, default off, testnet/fixture only, not independently reviewed, not deployed.** The owner approved
 merging it into main as dormant code on 2026-11-25. That merge does not activate it or count as independent review.
 Nothing here authorizes settlement, deployment, real funds, pricing or a confidentiality claim to users.

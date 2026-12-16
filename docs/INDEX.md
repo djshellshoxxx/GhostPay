@@ -13,6 +13,8 @@ Nothing here is an independent audit. The project has no third-party audit, and 
 
 **Core functional beta (2026-11-11, verified):** [core beta completion tracker](beta/CORE_BETA_COMPLETION_TRACKER.md). Single local acceptance command `bash scripts/beta/acceptance.sh` (library, CLI and built-app browser stages on real anvil chains), per-step lifecycle status, the F1/F2 security fixes and the external gates. Stacked on the PR #98 integration candidate.
 
+**Current scope (2026-12-15):** [owner scope](ai/OWNER_SCOPE_20261215_PPV2_HOLD.md) and [scope reconciliation](ai/SCOPE_RECONCILIATION_20261216.md). Older confidential-settlement documents (P13 FHE, P14 shielded pool, Privacy Pools and RAILGUN adapters) are preserved history and may predate this decision.
+
 ## Reading order
 
 1. [README](../README.md): project status, what is and is not built, package map.
