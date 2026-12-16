@@ -4,8 +4,23 @@
  *
  * Every function returns frozen, plain-language data that a component renders as summary + details. Amounts are
  * formatted from exact base units with `formatAmount` (bigint string arithmetic, never floating point).
- * Status views (progress, sync, eligibility, transaction, recovery, runtime) live in ./ui-model-status.ts and are
- * re-exported here.
+ * Status views (progress, sync, eligibility, transaction, recovery, runtime) live in ./ui-model-status.ts, error views
+ * in ./ui-model-errors.ts and reconcile, abandon and restore views in ./ui-model-reconcile.ts; all are re-exported here.
+ *
+ * R1 decisions of worker F (conservative defaults; owner may revisit; to be copied into DEVIATIONS.md by the owner of
+ * that file):
+ * - R1-F-OBSERVER: settlement-provider `Observer` stays network-only; `atRest` (`local-device`) is its own section with
+ *   its own text (`LOCAL_PARTY_TEXT`) and its own acknowledgement.
+ * - R1-F-DEVICE-ACK: the `device-storage` acknowledgement is always required; a provider that states no `atRest` is shown
+ *   as "does not say what it keeps", never as storing nothing.
+ * - R1-F-CONSENT: the services consent names the union of the capability `externalServices` and every external party in
+ *   the guarantees' `visibleTo` (the RPC provider included), in a fixed order.
+ * - R1-F-AUTH: off the local chain a provider is selectable only with `activation.authenticated === true`.
+ * - R1-F-RUNTIME: a synchronous runtime report is a hint; WebAssembly and workers count as supported only after the
+ *   active probe (`probeRuntimeSupport`).
+ * - R1-F-WATCHED: `abandoned` with unknown `everSubmitted` is shown as still watched.
+ * - R1-F-FEE-BLOCK: without a valid fee block the fee reads "when quoted"; the governance caveat is shown either way.
+ * - R1-F-ERRORS: error views never show or copy the error message.
  */
 import {
   assertChainAllowed,
@@ -19,6 +34,7 @@ import {
   validateDescriptor,
   validateFeeDisclosure,
   explainMissing,
+  LOCAL_CHAIN_ID,
   type ActivationDecision,
   type AssetEntry,
   type ChecksumValidator,
@@ -27,6 +43,7 @@ import {
   type FeeAsset,
   type FeeDisclosure,
   type FeeKind,
+  type LocalObserver,
   type NetworkPolicy,
   type Observer,
   type PreparedOperation,
@@ -39,7 +56,9 @@ import {
 import {
   DATA_ITEM_TEXT,
   EXTERNAL_SERVICE_TEXT,
+  CONFIRMED_LABEL,
   FAMILY_NAMES,
+  LOCAL_PARTY_TEXT,
   MATURITY_TEXT,
   OPERATION_TEXT,
   PARTY_TEXT,
@@ -48,6 +67,7 @@ import {
   durationText,
   listText,
   networkName,
+  orderedParties,
   say,
   sayAll,
   type DisclosureText,
@@ -55,6 +75,8 @@ import {
 } from './ui-model-text.js';
 
 export * from './ui-model-status.js';
+export * from './ui-model-errors.js';
+export * from './ui-model-reconcile.js';
 export { NETWORK_NAMES, networkName, type DisclosureText, type Tone } from './ui-model-text.js';
 
 const freeze = Object.freeze;
@@ -66,9 +88,16 @@ const codeOf = (e: unknown): SettlementErrorCode => (isSettlementError(e) ? e.co
 
 export interface ProviderOption {
   readonly descriptor: ProviderDescriptor;
-  /** Output of `evaluateActivation` with a trusted clock and the approval record from a reviewed source. */
+  /**
+   * Output of settlement-provider `evaluateBoundActivation` with a trusted clock, the approval record from a reviewed
+   * source, the deployment digest and an approval verifier. R1 (W6S-10): off the local chain the entry is selectable
+   * only when `authenticated` is literally true; a legacy `evaluateActivation` decision is shown as disabled there.
+   */
   readonly activation: ActivationDecision;
-  /** Output of `detectRuntime()`; omit when not yet detected. */
+  /**
+   * Output of `detectRuntime()` (a hint) or `detectRuntimeAsync()`; omit when not yet detected. A hint cannot see a
+   * Content-Security-Policy that blocks WebAssembly or blob: workers: gate proving on {@link probeRuntimeSupport}.
+   */
   readonly runtime?: RuntimeReport;
   readonly availability?: ProviderAvailability;
 }
@@ -105,6 +134,9 @@ const FAMILY_NOTES: Readonly<Partial<Record<string, readonly string[]>>> = freez
     'Uses the RAILGUN smart contracts. Proofs are generated on this device, which needs WebAssembly and downloads proof files of several megabytes.',
     'Owner decision D1: activation stays blocked until the BN254 proof-system security question has an independently verified resolution.',
     'Shielding and unshielding are public transactions. A shielded transfer hides amounts and 0zk addresses from people reading the chain, but the timing and the sending address stay visible.',
+    // R1 (RG-PRIV-01): disclosures.ts TXT.poi, TXT.indexer, TXT.artifactHost, TXT.broadcaster.
+    'Outside the local test chain it contacts an RPC provider, the quick-sync indexer and the proof-file host. After every balance scan it sends the blinded commitments of your notes to a Proof of Innocence node, which sees them with your IP address.',
+    'Sending through a broadcaster also joins the peer-to-peer broadcaster network.',
   ]),
 });
 
@@ -142,6 +174,11 @@ export function providerSelectionEntries(options: readonly ProviderOption[], cha
       const code = o.activation.code ?? 'ACTIVATION_REFUSED';
       const badge: ProviderBadge = code === 'PROVIDER_DISABLED' ? 'dormant' : 'disabled';
       return entry(d.id, name, maturity, badge, ACTIVATION_TEXT[code] ?? ACTIVATION_TEXT.ACTIVATION_REFUSED ?? '', notes);
+    }
+    if (chainId !== LOCAL_CHAIN_ID && o.activation.authenticated !== true) {
+      return entry(d.id, name, maturity, 'disabled', 'The owner approval is not authenticated, so this provider stays off on this network.', [
+        'Off the local test chain an approval must name this deployment and be checked by an approval verifier before the provider can be used.', ...notes,
+      ]);
     }
     if (!d.chainIds.includes(chainId)) {
       return entry(d.id, name, maturity, 'unsupported-network', `This provider does not support ${networkName(chainId)}.`, [
@@ -276,14 +313,50 @@ export interface FeeDisclosureView {
   readonly lines: readonly FeeLineView[];
   readonly blockingReasons: readonly string[];
   readonly expiresText: string | null;
+  /**
+   * R1 (W6-CRYPTO-04): "Contract fees as of block N." when a component was read from a contract; null otherwise. Without
+   * a valid block it says the block was not given (fail closed: never implies the fee is current).
+   */
+  readonly asOfText: string | null;
+  /** R1 (W6-CRYPTO-04): governance caveat for fees read from a contract (owner can change them; no deadline). */
+  readonly caveats: readonly string[];
   readonly details: readonly string[];
+}
+
+export interface FeeDisclosureOptions {
+  /**
+   * Kinds the provider requires for this operation (descriptor `requiredFeeKinds`, plus `broadcaster` when relayed).
+   */
+  readonly requiredKinds: readonly FeeKind[];
+  readonly nowSeconds: number;
+  /**
+   * R1 (W6-CRYPTO-04): block at which contract fees were read (RAILGUN `providerData.feeAsOfBlock`, a decimal string).
+   * Anything but a safe non-negative integer (or its canonical decimal text) counts as not given.
+   */
+  readonly asOfBlock?: number | string | undefined;
+}
+
+/**
+ * Governance caveat (W6-CRYPTO-04; disclosures.ts TXT.governance). The 50% bound and the missing deadline are the
+ * RAILGUN contract facts recorded in the W6 finding; the fee difference is reported by reconcile (`fee-discrepancy`).
+ */
+const FEE_CAVEATS: readonly string[] = freeze([
+  'Contract fees can change before your transaction is included: the RAILGUN contract owner can change them, up to 50%, or upgrade the contract.',
+  'A signed RAILGUN transaction has no deadline, so it can be included much later, at the fees in force then.',
+  'If the fee taken on the chain differs from this quote, the status check reports a fee difference.',
+]);
+
+/** A safe non-negative integer block number from a number or canonical decimal text; null otherwise. */
+function blockNumber(v: unknown): number | null {
+  const n = typeof v === 'number' ? v : typeof v === 'string' && /^(0|[1-9][0-9]{0,15})$/.test(v) ? Number(v) : Number.NaN;
+  return Number.isSafeInteger(n) && n >= 0 ? n : null;
 }
 
 const FEE_LABEL: Readonly<Record<FeeKind, string>> = freeze({
   'protocol-shield': 'RAILGUN shield fee', 'protocol-unshield': 'RAILGUN unshield fee', 'protocol-transfer': 'Protocol transfer fee',
   'network-gas': 'Network gas', broadcaster: 'Broadcaster fee', 'ghostpay-service': 'GhostPay service fee',
 });
-const SOURCE_TEXT: Readonly<Record<string, string>> = freeze({ 'on-chain-read': 'Read from the contract', quote: 'Quoted', estimate: 'Estimated' });
+const SOURCE_TEXT: Readonly<Record<string, string>> = freeze({ quote: 'Quoted', estimate: 'Estimated' });
 const FEE_BLOCK_TEXT: Readonly<Partial<Record<SettlementErrorCode, string>>> = freeze({
   FEE_DISCLOSURE_INCOMPLETE: 'A fee is unknown or not listed, so this cannot be authorized.',
   FEE_CONSERVATION: 'The fees do not add up exactly: the amount sent must equal the amount credited plus the deducted fees.',
@@ -301,17 +374,22 @@ const percent = (bps: number): string => `${String(Math.floor(bps / 100))}.${Str
 /**
  * Fee lines and totals for review. Status is `blocked` (with reasons) whenever settlement-provider's
  * `assertDisclosureComplete` would refuse: unknown or missing components, non-conservation, expiry, bad shape.
- * @param requiredKinds Kinds the provider requires for this operation (descriptor `requiredFeeKinds`, plus
- *   `broadcaster` when relayed).
+ * Fees read from a contract are labelled with their block and the governance caveat (R1, W6-CRYPTO-04).
  */
-export function feeDisclosureView(raw: FeeDisclosure, opts: { readonly requiredKinds: readonly FeeKind[]; readonly nowSeconds: number }): FeeDisclosureView {
+export function feeDisclosureView(raw: FeeDisclosure, opts: FeeDisclosureOptions): FeeDisclosureView {
   let d: FeeDisclosure;
   try {
     d = validateFeeDisclosure(raw);
   } catch {
     const reason = say('The fee information is malformed, so nothing can be authorized.');
-    return freeze({ status: 'blocked', summary: reason, totals: freeze([]), lines: freeze([]), blockingReasons: freeze([reason]), expiresText: null, details: freeze([]) });
+    return freeze({
+      status: 'blocked', summary: reason, totals: freeze([]), lines: freeze([]), blockingReasons: freeze([reason]), expiresText: null, asOfText: null, caveats: freeze([]),
+      details: freeze([]),
+    });
   }
+  const block = blockNumber(opts.asOfBlock);
+  const onChain = d.components.some((c) => c.source === 'on-chain-read');
+  const readText = block === null ? 'Read from the contract when quoted' : `Read from the contract at block ${String(block)}`;
   const reasons: string[] = [];
   try {
     assertDisclosureComplete(d, opts.requiredKinds, opts.nowSeconds);
@@ -325,7 +403,7 @@ export function feeDisclosureView(raw: FeeDisclosure, opts: { readonly requiredK
     rateText: c.bps === undefined ? null : say(percent(c.bps)),
     howText: say(c.deductedFromAmount ? 'Deducted from the amount' : 'Paid on top of the amount'),
     payerText: say(c.payer === 'sender' ? 'Paid by you' : 'Paid by the recipient'),
-    sourceText: say(SOURCE_TEXT[c.source] ?? 'Unknown source'),
+    sourceText: say(c.source === 'on-chain-read' ? readText : SOURCE_TEXT[c.source] ?? 'Unknown source'),
     exactness: c.amount.kind,
     blocking: c.amount.kind === 'unknown',
   }));
@@ -361,6 +439,8 @@ export function feeDisclosureView(raw: FeeDisclosure, opts: { readonly requiredK
     lines: freeze(lines),
     blockingReasons: sayAll(reasons),
     expiresText,
+    asOfText: onChain ? say(block === null ? 'Contract fees as of the quote; its block was not given.' : `Contract fees as of block ${String(block)}.`) : null,
+    caveats: onChain ? sayAll(FEE_CAVEATS) : freeze([]),
     details: sayAll([
       'Amounts are exact base units shown in token units; nothing is rounded.',
       'Network gas is set by the network when the transaction is included; an estimate can change before then.',
@@ -380,12 +460,22 @@ export interface AuthorizationInput {
   readonly recipient: string;
   /** Public 0x address that signs and pays gas when the operation is self-submitted. */
   readonly gasPayerAddress?: string;
-  /** External services the operation contacts (capability report `externalServices`). */
+  /**
+   * External services the operation contacts (capability report `externalServices`). R1 (RG-PRIV-01): every external
+   * party named in the guarantees' `visibleTo` is added, so a service is never contacted without being named.
+   */
   readonly externalServices?: readonly ExternalParty[];
 }
 
 export interface AuthorizationObserver {
   readonly party: Observer | 'public-chain';
+  readonly partyText: string;
+  readonly sees: readonly string[];
+}
+
+/** R1-INT (RG-PRIV-02): what an observer outside the network path (this device's storage) can read. */
+export interface AuthorizationAtRest {
+  readonly party: LocalObserver;
   readonly partyText: string;
   readonly sees: readonly string[];
 }
@@ -403,6 +493,16 @@ export interface AuthorizationSummary {
   readonly gasPayer: { readonly address: string | null; readonly text: string; readonly linkWarning: string };
   readonly hiddenOnChain: readonly string[];
   readonly observers: readonly AuthorizationObserver[];
+  /**
+   * R1 (RG-PRIV-01): every outside service this operation contacts, in settlement-provider `EXTERNAL_PARTIES` order: the
+   * capability `externalServices` plus the external parties in `visibleTo`. The `external-services` acknowledgement
+   * names each one; pass this list as the authorization `acknowledged` consent only after it was acknowledged.
+   */
+  readonly contacts: readonly ExternalParty[];
+  /** R1-INT (RG-PRIV-02): the guarantees' `atRest` entries, shown apart from the network observers. */
+  readonly atRest: readonly AuthorizationAtRest[];
+  /** What `atRest` means, or that the provider does not say what it keeps (never "nothing is stored"). */
+  readonly atRestNote: string;
   readonly assumptions: readonly string[];
   /** Every item must be explicitly acknowledged before the UI enables Continue. */
   readonly acknowledgements: readonly AcknowledgementItem[];
@@ -445,14 +545,23 @@ export function authorizationSummary(i: AuthorizationInput): AuthorizationSummar
     { party: 'public-chain' as const, partyText: 'Anyone reading the blockchain', sees: items(g.publiclyObservable) },
     ...g.visibleTo.map((v): AuthorizationObserver => ({ party: v.party, partyText: PARTY_TEXT[v.party], sees: items(v.items) })),
   ].filter((o) => o.sees.length > 0).map((o): AuthorizationObserver => freeze({ party: o.party, partyText: say(o.partyText), sees: o.sees }));
-  const services = [...new Set(i.externalServices ?? [])];
+  const contacts = orderedParties([i.externalServices, g.visibleTo.map((v) => v.party)]);
+  // R1-INT (RG-PRIV-02): `atRest` omitted means the provider does not say what it keeps, never "nothing is stored".
+  const stated = Array.isArray(g.atRest);
+  const atRest = (g.atRest ?? []).map((r): AuthorizationAtRest => freeze({ party: r.party, partyText: say(LOCAL_PARTY_TEXT[r.party]), sees: items(r.items) }));
+  const atRestNote = stated
+    ? "The wallet keeps these items readable in this device's storage. Anyone with access to the device storage can read them."
+    : "This provider does not say what it keeps on this device. Assume details of this payment can be read from this device's storage.";
   const acks: AcknowledgementItem[] = [
     { id: 'fees', text: 'I checked the fees, including network gas paid on top.' },
     self
       ? { id: 'gas-payer-link', text: `I understand ${who} pays the gas and becomes publicly linked to this transaction.` }
       : { id: 'broadcaster', text: 'I understand the broadcaster sees this transaction and charges a fee.' },
     { id: 'observers', text: 'I understand what stays public on the chain and what each service can see.' },
-    ...(services.length > 0 ? [{ id: 'external-services', text: `I agree that this contacts ${listText(services.map((s) => EXTERNAL_SERVICE_TEXT[s]))}.` }] : []),
+    ...(contacts.length > 0 ? [{ id: 'external-services', text: `I agree that this contacts ${listText(contacts.map((c) => EXTERNAL_SERVICE_TEXT[c]))}.` }] : []),
+    stated
+      ? { id: 'device-storage', text: `I understand the items listed under "Kept on this device" are readable in this device's storage.` }
+      : { id: 'device-storage', text: "I understand this provider does not say what it keeps in this device's storage." },
     { id: 'testnet-experimental', text: 'I understand this is an experimental, pre-audit feature on a test network with test tokens only.' },
   ];
   return freeze({
@@ -463,6 +572,9 @@ export function authorizationSummary(i: AuthorizationInput): AuthorizationSummar
     gasPayer: freeze({ address: gasPayer.address, text: say(gasPayer.text), linkWarning: say(gasPayer.linkWarning) }),
     hiddenOnChain: items(g.hiddenOnChain),
     observers: freeze(observers),
+    contacts,
+    atRest: freeze(atRest),
+    atRestNote: say(atRestNote),
     assumptions: sayAll(g.assumptions),
     acknowledgements: freeze(acks.map((a) => freeze({ id: a.id, text: say(a.text) }))),
     details: sayAll([
@@ -470,6 +582,9 @@ export function authorizationSummary(i: AuthorizationInput): AuthorizationSummar
       'How much a shielded transfer hides depends on other people using the same pool, token and network. On a test network there are very few.',
       'Using Tor or a VPN can hide your IP address from services; it does not change what is public on the chain.',
       `Proof inputs are prepared from your keys on this device. Nothing is sent until you continue and the app records the attempt first.`,
+      // W6-CRYPTO-01: inclusion at depth, not delivery.
+      `"${CONFIRMED_LABEL}" means the transaction was included in a block and reached the required number of confirmations. It does not show that the recipient has seen it in their wallet.`,
+      ...(self ? [] : ['A relayed quote uses broadcaster fee offers that your peer-to-peer client has already received; starting that client joins the broadcaster network.']),
     ]),
   });
 }

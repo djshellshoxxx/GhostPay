@@ -6,6 +6,7 @@ import {
   UINT120_MAX,
   detectRuntime,
   evaluateActivation,
+  evaluateBoundActivation,
   feeFromBps,
   formatAmount,
   type FeeDisclosure,
@@ -54,10 +55,15 @@ describe('providerSelectionEntries', () => {
     expect(b?.why.summary).toBe(a?.why.summary);
   });
 
-  it('is selectable only with a real owner approval, on a supported test network, with all runtime features', () => {
-    const approval = { approvalId: 'appr-1', scope: 'railgun-v2', chainIds: [11155111], expiresAt: SYNTHETIC_NOW + 3600 };
-    const activation = evaluateActivation(RAILGUN_DESCRIPTOR, 11155111, approval, SYNTHETIC_NOW);
-    expect(activation.enabled).toBe(true);
+  it('is selectable only with a real owner approval, on a supported test network, with all runtime features', async () => {
+    // R1 (W6S-10): the approval must be bound and authenticated off the local chain (evaluateBoundActivation + verifier).
+    const digest = `sha256:${'ab'.repeat(32)}`;
+    const approval = {
+      approvalId: 'appr-1', scope: 'railgun-v2', chainIds: [11155111], expiresAt: SYNTHETIC_NOW + 3600, issuedAt: SYNTHETIC_NOW - 60, deploymentDigest: digest,
+      providerVersion: RAILGUN_DESCRIPTOR.version, signature: 'synthetic-signature',
+    };
+    const activation = await evaluateBoundActivation(RAILGUN_DESCRIPTOR, 11155111, approval, SYNTHETIC_NOW, { deploymentDigest: digest, deploymentStatus: 'owner-approved', verifier: () => true });
+    expect(activation).toMatchObject({ enabled: true, authenticated: true });
     const [e] = providerSelectionEntries([{ descriptor: RAILGUN_DESCRIPTOR, activation, runtime: FULL_RUNTIME, availability: { status: 'available', reason: 'ok', checkedAt: SYNTHETIC_NOW, dependsOn: [] } }], 11155111);
     expect(e).toMatchObject({ badge: 'testnet-only', selectable: true, tone: 'info' });
     expect(e?.why.summary).toBe('Available on Ethereum Sepolia test network with test tokens only.');
@@ -155,7 +161,8 @@ describe('validateSelection', () => {
 describe('feeDisclosureView', () => {
   it('lists exact fee lines, totals and a summary for a real mock deposit', async () => {
     const p = await preparedFor('deposit', 'self-submission');
-    const v = feeDisclosureView(p.fees, { requiredKinds: ['protocol-shield'], nowSeconds: SYNTHETIC_NOW });
+    // R1 (W6-CRYPTO-04): the caller passes the block the contract fees were read at.
+    const v = feeDisclosureView(p.fees, { requiredKinds: ['protocol-shield'], nowSeconds: SYNTHETIC_NOW, asOfBlock: 1000 });
     expect(v.status).toBe('ready');
     expect(v.blockingReasons).toEqual([]);
     expect(v.summary).toBe('You send 1 tUSD; 0.9975 tUSD is credited after deducted fees; you also pay between 0.000001 and 0.000003 tETH on top.');
@@ -168,7 +175,7 @@ describe('feeDisclosureView', () => {
     const shield = v.lines.find((l) => l.kind === 'protocol-shield');
     expect(shield).toEqual({
       kind: 'protocol-shield', label: 'RAILGUN shield fee', amountText: '0.0025 tUSD', rateText: '0.25%', howText: 'Deducted from the amount', payerText: 'Paid by you',
-      sourceText: 'Read from the contract', exactness: 'exact', blocking: false,
+      sourceText: 'Read from the contract at block 1000', exactness: 'exact', blocking: false,
     });
     expect(v.lines.find((l) => l.kind === 'ghostpay-service')?.amountText).toBe('0 tUSD');
     expect(v.expiresText).toBe('This quote expires in 5 min 00 s.');
@@ -249,7 +256,8 @@ describe('authorizationSummary', () => {
     expect(s.observers[0]).toEqual({ party: 'public-chain', partyText: 'Anyone reading the blockchain', sees: ['your public 0x address', 'when it happens'] });
     expect(s.observers.find((o) => o.party === 'rpc-provider')?.sees).toContain('your IP address (network location)');
     expect(s.hiddenOnChain).toContain('the amount');
-    expect(s.acknowledgements.map((a) => a.id)).toEqual(['fees', 'gas-payer-link', 'observers', 'testnet-experimental']);
+    // R1 (RG-PRIV-01, RG-PRIV-02): the RPC provider in visibleTo needs consent; device storage is always acknowledged.
+    expect(s.acknowledgements.map((a) => a.id)).toEqual(['fees', 'gas-payer-link', 'observers', 'external-services', 'device-storage', 'testnet-experimental']);
     expect(s.acknowledgements[1]?.text).toContain(GAS_PAYER);
     expect(s.submissionText).toMatch(/your own public wallet/);
     expect(Object.isFrozen(s.acknowledgements)).toBe(true);
@@ -261,8 +269,9 @@ describe('authorizationSummary', () => {
     const s = authorizationSummary({ prepared, chainId: 31337, recipient: '0x7e570000000000000000000000000000000000aa', externalServices: ['broadcaster', 'p2p-network', 'broadcaster'] });
     expect(s.gasPayer).toMatchObject({ address: null });
     expect(s.gasPayer.text).toMatch(/A broadcaster signs this transaction/);
-    expect(s.acknowledgements.map((a) => a.id)).toEqual(['fees', 'broadcaster', 'observers', 'external-services', 'testnet-experimental']);
-    expect(s.acknowledgements[3]?.text).toBe('I agree that this contacts a broadcaster and the peer-to-peer broadcaster network.');
+    // R1 (RG-PRIV-02): device storage is always acknowledged.
+    expect(s.acknowledgements.map((a) => a.id)).toEqual(['fees', 'broadcaster', 'observers', 'external-services', 'device-storage', 'testnet-experimental']);
+    expect(s.acknowledgements.find((a) => a.id === 'external-services')?.text).toBe('I agree that this contacts a broadcaster and the peer-to-peer broadcaster network.');
     expect(s.headline.startsWith('Unshield of 1 tUSD')).toBe(true);
     expectCleanCopy(s);
   });

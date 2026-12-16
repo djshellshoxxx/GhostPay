@@ -13,6 +13,7 @@ export function RecoveryChecklist({ checklist: c }: { readonly checklist: Recove
       ) : (
         <p>{c.summary}</p>
       )}
+      {c.watchedText !== null && <Notice kind="info" title="Still watched"><p>{c.watchedText}</p></Notice>}
       {c.items.length > 0 && (
         <ul className="plain-list">
           {c.items.map((x) => (
