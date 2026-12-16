@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -128,4 +129,265 @@ test('Sentry request extraction preserves ordinary cookie parsing and middleware
   const extracted = extractNodeRequestData({ ...request, cookies: middlewareCookies }, ['cookies']);
   assert.equal(extracted.cookies, middlewareCookies);
   assert.deepEqual(middlewareCookies, { mode: 'middleware', label: 'already decoded' });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// BL-07: viem must resolve to exactly one version, and Dependabot must evaluate a viem bump alone.
+//
+// viem is pinned in three places that have to move together: every workspace package.json, the root `overrides`
+// entry for the @0xbow/privacy-pools-core-sdk subtree (a Privacy Pools v1 SDK, paused scope), and the lockfile
+// that npm derives from them. Dependabot edits workspace pins and the lockfile but not the override, so a lone viem
+// bump leaves the SDK subtree on the old version: two viem copies, mismatched client types, red type checks.
+// These guards make that state fail in script tests with a message that names the fix. They read files only.
+// ---------------------------------------------------------------------------------------------------------------
+
+const VIEM_BUMP_RULE =
+  'A viem bump has to move the root override (package.json overrides, @0xbow/privacy-pools-core-sdk subtree) and ' +
+  'the workspace pins in one PR, then regenerate package-lock.json so exactly one viem version resolves.';
+
+const readJson = (relative) => JSON.parse(readFileSync(new URL(`../../${relative}`, import.meta.url), 'utf8'));
+
+/** The package name a lockfile entry installs: an explicit `name` (npm alias) wins over the install path. */
+function lockEntryName(key, entry) {
+  if (typeof entry.name === 'string') return entry.name;
+  const marker = key.lastIndexOf('node_modules/');
+  return marker < 0 ? undefined : key.slice(marker + 'node_modules/'.length);
+}
+
+/** Every installed copy of viem in a lockfile v2/v3 `packages` map, wherever it is nested. */
+function lockedViemCopies(lock) {
+  assert.ok(
+    lock !== null && typeof lock === 'object' && lock.packages !== null && typeof lock.packages === 'object',
+    'package-lock.json has no `packages` map (lockfileVersion 2 or 3 expected), so viem cannot be checked',
+  );
+  const copies = [];
+  for (const [key, entry] of Object.entries(lock.packages)) {
+    if (entry === null || typeof entry !== 'object' || entry.link === true) continue;
+    if (lockEntryName(key, entry) === 'viem') copies.push({ key, version: entry.version });
+  }
+  return copies;
+}
+
+/** Returns the single resolved viem version, or fails closed (no viem, an unreadable version, or several versions). */
+function assertSingleViemVersion(lock) {
+  const copies = lockedViemCopies(lock);
+  assert.ok(copies.length > 0, `package-lock.json contains no viem entry, so this guard would pass vacuously. ${VIEM_BUMP_RULE}`);
+  for (const { key, version } of copies) {
+    assert.equal(typeof version, 'string', `package-lock.json entry ${key} has no viem version. ${VIEM_BUMP_RULE}`);
+  }
+  const versions = [...new Set(copies.map(({ version }) => version))].sort();
+  assert.equal(
+    versions.length,
+    1,
+    `package-lock.json resolves ${versions.length} viem versions (${copies.map(({ key, version }) => `${version} at ${key}`).join('; ')}). ${VIEM_BUMP_RULE}`,
+  );
+  return versions[0];
+}
+
+/** Every `viem` range declared in the root overrides (at any depth) and in the workspace manifests. */
+function declaredViemPins(rootManifest, workspaceManifests) {
+  const pins = [];
+  const walk = (node, path) => {
+    for (const [name, value] of Object.entries(node ?? {})) {
+      if (name === 'viem' && typeof value === 'string') pins.push({ where: `package.json overrides ${path}`.trim(), range: value });
+      else if (value !== null && typeof value === 'object') walk(value, `${path} ${name}`.trim());
+    }
+  };
+  walk(rootManifest.overrides, '');
+  for (const { directory, manifest } of workspaceManifests) {
+    for (const section of ['dependencies', 'devDependencies', 'optionalDependencies']) {
+      const range = manifest[section]?.viem;
+      if (range !== undefined) pins.push({ where: `${directory}/package.json ${section}`, range });
+    }
+  }
+  return pins;
+}
+
+/** Fails when any declared viem pin differs from the resolved version (exact pins only, never a range). */
+function assertViemPinsAgree(resolved, pins) {
+  const stray = pins.filter(({ range }) => range !== resolved);
+  assert.deepEqual(
+    stray,
+    [],
+    `package-lock.json resolves viem ${resolved}, but these declared viem pins differ: ${stray.map(({ where, range }) => `${where} = ${range}`).join('; ')}. ${VIEM_BUMP_RULE}`,
+  );
+}
+
+/** package.json manifests of the workspaces named by the root `workspaces` globs (only `<dir>/*` globs exist today). */
+function workspaceManifests(rootManifest) {
+  const found = [];
+  for (const glob of rootManifest.workspaces) {
+    assert.match(glob, /^[\w.-]+(?:\/[\w.-]+)*\/\*$/, `unsupported workspaces glob ${glob}; extend this helper before relying on the viem guard`);
+    const base = glob.slice(0, -2);
+    for (const entry of readdirSync(new URL(`../../${base}/`, import.meta.url), { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const directory = `${base}/${entry.name}`;
+      const file = new URL(`../../${directory}/package.json`, import.meta.url);
+      if (existsSync(file)) found.push({ directory, manifest: JSON.parse(readFileSync(file, 'utf8')) });
+    }
+  }
+  return found;
+}
+
+test('package-lock.json resolves exactly one viem version across the root and every workspace', () => {
+  assert.match(assertSingleViemVersion(readJson('package-lock.json')), /^\d+\.\d+\.\d+$/);
+});
+
+test('every declared viem pin (root override and workspaces) equals the one resolved viem version', () => {
+  const root = readJson('package.json');
+  const pins = declaredViemPins(root, workspaceManifests(root));
+  assert.ok(
+    pins.some(({ where }) => where.startsWith('package.json overrides')),
+    'root override for viem is missing; if it was removed on purpose, update this guard in the same PR',
+  );
+  assert.ok(pins.length > 2, 'expected the root override plus the workspace pins');
+  assertViemPinsAgree(assertSingleViemVersion(readJson('package-lock.json')), pins);
+});
+
+const lockWith = (extra) => ({
+  lockfileVersion: 3,
+  packages: { '': { name: 'ghostpay' }, 'node_modules/viem': { version: '2.57.13' }, ...extra },
+});
+
+test('viem lockfile guard fails on a second copy however it is nested or aliased, and names the fix', () => {
+  const second = '2.58.11';
+  const hostile = {
+    'nested under the SDK subtree (the Dependabot bump of #1001)': {
+      'node_modules/@0xbow/privacy-pools-core-sdk/node_modules/viem': { version: second },
+    },
+    'nested under a workspace': { 'packages/example/node_modules/viem': { version: second } },
+    'npm alias of viem under another name': { 'node_modules/viem-next': { name: 'viem', version: second } },
+    'copy with no version': { 'node_modules/other/node_modules/viem': {} },
+  };
+  for (const [label, extra] of Object.entries(hostile)) {
+    assert.throws(() => assertSingleViemVersion(lockWith(extra)), (error) => {
+      assert.match(error.message, /package\.json overrides, @0xbow\/privacy-pools-core-sdk subtree/, label);
+      assert.match(error.message, /workspace pins in one PR/, label);
+      if (label !== 'copy with no version') assert.match(error.message, new RegExp(`${second.replaceAll('.', '\\.')}`), label);
+      return true;
+    }, label);
+  }
+});
+
+test('viem lockfile guard fails closed on a lockfile it cannot read and ignores links and aliases away from viem', () => {
+  assert.throws(() => assertSingleViemVersion({ lockfileVersion: 1, dependencies: { viem: { version: '2.57.13' } } }), /no `packages` map/);
+  assert.throws(() => assertSingleViemVersion(null), /no `packages` map/);
+  assert.throws(() => assertSingleViemVersion({ lockfileVersion: 3, packages: { '': {} } }), /no viem entry/);
+  // The same version at two paths is one resolved version; links and a package that merely lives at a viem path do not count.
+  const benign = lockWith({
+    'packages/example/node_modules/viem': { version: '2.57.13' },
+    'node_modules/@ghostpay/example': { resolved: 'packages/example', link: true },
+    'node_modules/imposter/node_modules/viem': { name: 'not-viem', version: '1.0.0' },
+  });
+  assert.equal(assertSingleViemVersion(benign), '2.57.13');
+});
+
+test('viem pin guard fails on a range, a stale override or a stale workspace pin, and names the fix', () => {
+  const root = { overrides: { '@0xbow/privacy-pools-core-sdk': { viem: '2.57.13' } } };
+  const ok = [{ directory: 'packages/a', manifest: { dependencies: { viem: '2.57.13' } } }];
+  assert.deepEqual(declaredViemPins(root, ok).map(({ range }) => range), ['2.57.13', '2.57.13']);
+  assertViemPinsAgree('2.57.13', declaredViemPins(root, ok));
+
+  const stale = [
+    ['workspace pin moved without the override', root, [{ directory: 'packages/a', manifest: { dependencies: { viem: '2.58.11' } } }]],
+    ['override moved without the workspaces', { overrides: { '@0xbow/privacy-pools-core-sdk': { viem: '2.58.11' } } }, ok],
+    ['range instead of an exact pin', root, [{ directory: 'packages/a', manifest: { devDependencies: { viem: '^2.57.13' } } }]],
+    ['top-level viem override', { overrides: { viem: '2.58.11' } }, ok],
+  ];
+  for (const [label, rootManifest, workspaces] of stale) {
+    assert.throws(() => assertViemPinsAgree('2.57.13', declaredViemPins(rootManifest, workspaces)), (error) => {
+      assert.match(error.message, /workspace pins in one PR/, label);
+      return true;
+    }, label);
+  }
+});
+
+// Dependabot assigns a dependency to the first group it matches, in file order (GitHub Docs: Dependabot options
+// reference, `groups`; `*` is the only wildcard; exclude-patterns win; absent filters match everything).
+const DEPENDABOT_TYPES = ['major', 'minor', 'patch'];
+const DEPENDENCY_TYPES = ['production', 'development'];
+
+function parseDependabot(text) {
+  // js-yaml is not a declared root dependency; take the copy mocha ships, as the tests above do for glob and minimatch.
+  // load() uses the safe schema and throws on duplicate mapping keys (checked against the installed 4.x).
+  return mochaRequire('js-yaml').load(text);
+}
+
+function globMatches(pattern, name) {
+  return new RegExp(`^${pattern.split('*').map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`).test(name);
+}
+
+function dependabotGroupFor(groups, name, updateType, dependencyType) {
+  for (const [group, rule] of Object.entries(groups)) {
+    if ((rule['applies-to'] ?? 'version-updates') !== 'version-updates') continue;
+    if (rule.patterns !== undefined && !rule.patterns.some((pattern) => globMatches(pattern, name))) continue;
+    if ((rule['exclude-patterns'] ?? []).some((pattern) => globMatches(pattern, name))) continue;
+    if (rule['update-types'] !== undefined && !rule['update-types'].includes(updateType)) continue;
+    if (rule['dependency-type'] !== undefined && rule['dependency-type'] !== dependencyType) continue;
+    return group;
+  }
+  return undefined;
+}
+
+/** Fails unless, for every update type, viem lands in a group whose only pattern is the exact name `viem`. */
+function assertViemEvaluatedAlone(config) {
+  const blocks = (config?.updates ?? []).filter((update) => update['package-ecosystem'] === 'npm');
+  assert.ok(blocks.length > 0, 'dependabot.yml has no npm update block');
+  for (const block of blocks) {
+    const groups = block.groups;
+    assert.ok(groups !== null && typeof groups === 'object' && Object.keys(groups).length > 0, 'npm update block has no groups');
+    // Integer-like keys are reordered by JavaScript objects, which would hide a file-order bug from this check.
+    for (const name of Object.keys(groups)) assert.doesNotMatch(name, /^(0|[1-9]\d*)$/, `group name ${name} is reordered by parsers`);
+    for (const updateType of DEPENDABOT_TYPES) {
+      for (const dependencyType of DEPENDENCY_TYPES) {
+        const owner = dependabotGroupFor(groups, 'viem', updateType, dependencyType);
+        const where = `a ${updateType} ${dependencyType} viem update`;
+        assert.notEqual(owner, undefined, `${where} is in no Dependabot group. ${VIEM_BUMP_RULE}`);
+        const { patterns } = groups[owner];
+        assert.ok(
+          Array.isArray(patterns) && patterns.length > 0 && patterns.every((pattern) => pattern === 'viem'),
+          `${where} lands in group ${owner}, which is not a viem-only group (patterns: ${JSON.stringify(patterns)}), so it ` +
+            `would travel with unrelated updates. Give viem its own first group. ${VIEM_BUMP_RULE}`,
+        );
+        for (const other of ['ox', 'abitype', '@noble/curves', 'viem-extras']) {
+          assert.notEqual(dependabotGroupFor(groups, other, updateType, dependencyType), owner, `${other} must not join the viem group`);
+        }
+      }
+    }
+  }
+}
+
+const NPM_BLOCK = (groups) => `version: 2\nupdates:\n  - package-ecosystem: npm\n    directory: /\n    groups:\n${groups}`;
+const REST_GROUPS = '      npm-minor-patch:\n        update-types: ["minor", "patch"]\n      npm-major:\n        update-types: ["major"]\n';
+const VIEM_GROUP = '      viem:\n        patterns: ["viem"]\n';
+
+test('.github/dependabot.yml evaluates a viem bump alone, in its own group', () => {
+  assertViemEvaluatedAlone(parseDependabot(readFileSync(new URL('../../.github/dependabot.yml', import.meta.url), 'utf8')));
+});
+
+test('Dependabot viem isolation guard rejects every way viem could still travel with other updates', () => {
+  const rejected = {
+    'no viem group (the layout on main)': NPM_BLOCK(REST_GROUPS),
+    'viem group listed after the catch-all groups': NPM_BLOCK(REST_GROUPS + VIEM_GROUP),
+    'viem group shared with another dependency': NPM_BLOCK('      viem:\n        patterns: ["viem", "ox"]\n' + REST_GROUPS),
+    'viem group widened by a wildcard': NPM_BLOCK('      viem:\n        patterns: ["vie*"]\n' + REST_GROUPS),
+    'viem group without patterns (matches everything)': NPM_BLOCK('      viem:\n        update-types: ["major", "minor", "patch"]\n' + REST_GROUPS),
+    'viem group that skips major bumps': NPM_BLOCK('      viem:\n        patterns: ["viem"]\n        update-types: ["minor", "patch"]\n' + REST_GROUPS),
+    'viem group limited to development dependencies': NPM_BLOCK('      viem:\n        patterns: ["viem"]\n        dependency-type: development\n' + REST_GROUPS),
+    'viem group that only applies to security updates': NPM_BLOCK('      viem:\n        patterns: ["viem"]\n        applies-to: security-updates\n' + REST_GROUPS),
+    'viem group excluded from itself': NPM_BLOCK('      viem:\n        patterns: ["viem"]\n        exclude-patterns: ["viem"]\n' + REST_GROUPS),
+    'integer-named group that parsers would reorder': NPM_BLOCK(REST_GROUPS + '      "1":\n        patterns: ["viem"]\n'),
+    'no npm block at all': 'version: 2\nupdates:\n  - package-ecosystem: github-actions\n    directory: /\n',
+  };
+  for (const [label, yaml] of Object.entries(rejected)) {
+    assert.throws(() => assertViemEvaluatedAlone(parseDependabot(yaml)), label);
+  }
+  // A duplicated group key must not let the second definition silently replace the first.
+  assert.throws(() => parseDependabot(NPM_BLOCK(VIEM_GROUP + VIEM_GROUP + REST_GROUPS)), /duplicat/i);
+});
+
+test('Dependabot viem isolation guard accepts a first viem-only group and an exclusion-based layout', () => {
+  assertViemEvaluatedAlone(parseDependabot(NPM_BLOCK(VIEM_GROUP + REST_GROUPS)));
+  const excluded = REST_GROUPS.replaceAll('update-types:', 'exclude-patterns: ["viem"]\n        update-types:');
+  assertViemEvaluatedAlone(parseDependabot(NPM_BLOCK(excluded + VIEM_GROUP)));
 });
