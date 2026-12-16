@@ -48,7 +48,7 @@ type Outcome = 'accepted' | 'pending' | 'failed';
 
 // i18n-use: camera.status.tooLarge camera.status.accepted camera.status.rejected camera.status.unusable camera.error.denied camera.error.unavailable camera.error.scanFailed camera.error.startFailed
 // i18n-use: camera.status.requesting camera.status.active camera.status.stopped camera.status.closed camera.status.enterFirst
-// i18n-use: camera.error.notFound camera.error.inUse camera.error.insecure camera.status.hidden camera.file.reading camera.file.tooLarge camera.file.notImage camera.file.unreadable camera.file.noQr
+// i18n-use: camera.error.notFound camera.error.inUse camera.error.insecure camera.status.hidden camera.file.reading camera.file.tooLarge camera.file.notImage camera.file.unreadable camera.file.noQr torCompat.qr.readbackUnreliable
 // i18n-use: camera.multipart.progress camera.multipart.restarted camera.multipart.badPart camera.multipart.hiddenReset camera.multipart.otherTransfer camera.multipart.conflict camera.multipart.integrity camera.multipart.expired
 /** Camera consent outcomes are security keys: an unreviewed locale shows the English source for them. */
 function cameraMessage(error: unknown): MessageKey {
@@ -66,6 +66,7 @@ function imageMessage(error: unknown): MessageKey {
   if (error instanceof QrExchangeError) {
     if (error.code === 'TOO_LARGE') return 'camera.file.tooLarge';
     if (error.code === 'BAD_INPUT') return 'camera.file.notImage';
+    if (error.code === 'READBACK_UNRELIABLE') return 'torCompat.qr.readbackUnreliable';
   }
   return 'camera.file.unreadable';
 }
@@ -318,7 +319,7 @@ export function CameraImporter({ label, onText, scopeKey, active = true, onInput
     setStatus('camera.file.reading');
     void (async () => {
       try {
-        const decoded = await decodeQrImage(file, { signal: controller.signal });
+        const decoded = await decodeQrImage(file, { signal: controller.signal, verifyReadback: true });
         if (controller.signal.aborted || !visible()) return;
         if (decoded === null) setStatus('camera.file.noQr');
         else await submit(decoded, controller);
