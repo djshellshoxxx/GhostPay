@@ -21,6 +21,13 @@
 <body>
   <main>
     <h1>Offline payment journal reader</h1>
+    <noscript>
+      <section aria-label="Scripts are off">
+        <h2>This page needs JavaScript</h2>
+        <p>Scripts are turned off for this page, for example by Tor Browser's Safest level, so it cannot open a journal and the form below does nothing. Do not lower Tor Browser's security level or change its protections to make it run, and do not install an extension.</p>
+        <p>To read this journal, open this same page and your journal file in a different browser on this computer that does not block scripts, and switch the network off before you type the passphrase. The Node recovery script scripts/recovery/stealth-export-recover.mjs opens GhostPay stealth key exports and seller keystores only. It cannot open a payment journal, and no other tool in this repository does.</p>
+      </section>
+    </noscript>
     <p>Open a GhostPay encrypted journal to inspect the attempts saved in that file. An attempt can still be unresolved after dismissal. Confirm the outcome independently before considering another payment.</p>
     <form id="journal-form" autocomplete="off">
       <label for="journal-file">Encrypted journal file</label>

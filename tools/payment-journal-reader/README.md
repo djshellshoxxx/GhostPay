@@ -4,6 +4,8 @@ Build a single HTML file from the same source as the GhostPay v1 encrypted payme
 
 A copy that an editor or mail client re-saved still opens: one leading byte-order mark, ASCII whitespace at either end and upper-case hex are undone before decryption (`normalize.ts`). Any other change, such as whitespace inside the text, a missing character or a different prefix, is refused with the same message as a wrong passphrase, and the authenticated decryption still decides whether the content is intact.
 
+The reader is a script. With scripting off (for example at Tor Browser's Safest level) the page shows a notice that it needs JavaScript, says not to lower Tor Browser's protections, and points to a different browser on the same computer with the network off. The Node recovery script (`scripts/recovery/stealth-export-recover.mjs`) opens stealth key exports and seller keystores only; it cannot open a payment journal and no other tool in this repository does.
+
 The reader does not need an extension, wallet connection, previous browser profile or server. Opening a backup here does not restore duplicate-payment protection to the payment app. The current candidate has no app controls for download or restore. A fresh profile cannot rely on this reader to prevent duplicate payments.
 
 ## Build and verify
