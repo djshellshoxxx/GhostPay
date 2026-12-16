@@ -115,9 +115,12 @@ unknown"). W4 did not rewrite them. W4 added the reason a check failed, which wa
 
 No wallet (`NoWalletNotice`): "No browser wallet was found, so this page cannot send a payment yet. Some browsers, including
 Tor Browser, do not include one. If your wallet is installed but locked, unlock it and reload this page. Otherwise you can
-keep reviewing this invoice here, and open it in a browser that provides your wallet to pay. GhostPay cannot control how that
-browser or wallet connects to the network." It is an information notice (not an alert), it asks for no install and no
-change to a browser protection, and it names no alternative path because none ships: the payer view imports only
+keep reviewing this invoice here. To pay from another browser or wallet, make sure it also connects through Tor or another
+network path you trust. If it does not, it shows your network address to every site and RPC provider it contacts. The
+invoice link contains a key, so send it to that browser or wallet only over a private channel. GhostPay cannot control how
+that browser or wallet connects to the network." (Round 2, F-W4-01: the first text said to open the link "in a browser that
+provides your wallet", which would move the key-bearing link to a browser that might not use Tor.) It is an information
+notice (not an alert), it asks for no install and no change to a browser protection, and it names no alternative path because none ships: the payer view imports only
 `PaymentProofQr` (a proof, not a request), `PlainPaymentRequest` is used by the Solana and Tron views only, and WalletConnect
 is not shipped.
 
