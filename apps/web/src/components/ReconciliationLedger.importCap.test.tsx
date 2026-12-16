@@ -28,6 +28,8 @@ let keyId: string;
 let storeKey: string;
 let data: Map<string, string>;
 let writes: number;
+/** While set, every compare-and-swap loses, as if another tab kept writing first. */
+let loseSwaps: boolean;
 
 function observation(n: number): Record<string, unknown> {
   const tx = `0x${(n + 1).toString(16).padStart(64, '0')}`;
@@ -77,11 +79,12 @@ beforeEach(() => {
   storeKey = `${keyId}:84532`;
   data = new Map();
   writes = 0;
+  loseSwaps = false;
   const store: ReconciliationVaultStore = {
     read: (key) => Promise.resolve(data.get(key) ?? null),
     compareAndSwap: (key, expected, next, guard) => {
       guard();
-      if ((data.get(key) ?? null) !== expected) return Promise.resolve(false);
+      if (loseSwaps || (data.get(key) ?? null) !== expected) return Promise.resolve(false);
       data.set(key, next);
       writes++;
       return Promise.resolve(true);
@@ -157,5 +160,29 @@ describe('reconciliation ledger: a backup that would pass the observation limit'
     await user.click(button(PREVIEW));
     expect(await screen.findAllByText(/would bring the ledger to 2050 observations, over the limit of 2000/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: ACTIVATE })).toBeNull();
+  });
+
+  it('keeps the preview after any other activation failure, so the same activation can be tried again', async () => {
+    const stored = encrypt(range(0, 50));
+    data.set(storeKey, stored);
+    const user = userEvent.setup();
+    await previewBackup(user, encrypt(range(1000, 2900)));
+    const activate = await screen.findByRole<HTMLButtonElement>('button', { name: ACTIVATE });
+
+    // Every swap is lost, so activation ends with the vault's "changed in another tab" error, not the limit error.
+    loseSwaps = true;
+    await user.click(activate);
+    expect(await screen.findByText(/Reconciliation data changed in another tab/)).toBeTruthy();
+    expect(screen.queryByText(/over the limit of/)).toBeNull();
+    expect(screen.getByRole('button', { name: ACTIVATE })).toBeTruthy();
+    expect(data.get(storeKey)).toBe(stored);
+    expect(writes).toBe(0);
+
+    // The preview was kept: with the store writable again, the same activation goes through.
+    loseSwaps = false;
+    await user.click(button(ACTIVATE));
+    await waitFor(() => expect(screen.queryByRole('button', { name: ACTIVATE })).toBeNull());
+    expect(writes).toBe(1);
+    expect(data.get(storeKey)).not.toBe(stored);
   });
 });

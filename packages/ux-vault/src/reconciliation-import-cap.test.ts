@@ -191,6 +191,56 @@ describe('activation refuses an over-limit merge before any write', () => {
     expect(store.commits).toBe(0);
   });
 
+  it('counts backup observations already marked invalid at activation too, and refuses with the specific error', async () => {
+    const { store, vault } = await vaultHolding(range(0, 1500));
+    const before = store.data.get(storeKey);
+    const invalid = range(1500, 2100).map((r) => ({ ...r, evidenceStatus: 'invalidated-after-reorg' as const }));
+    const preview = await vault.previewImport(backupOf(invalid));
+    expect(preview).toMatchObject({ mergedRecordCount: 2100, overRecordLimit: true });
+    expect(await keyOf(vault.activateImport(preview))).toEqual({ key: KEY, values: { count: '2100', limit: String(LIMIT) } });
+    expect(store.data.get(storeKey)).toBe(before);
+    expect(store.writes).toBe(0);
+    expect(store.commits).toBe(0);
+  });
+
+  it('counts backup observations its own tombstones invalidate at activation too, and refuses with the specific error', async () => {
+    const { store, vault } = await vaultHolding(range(0, 1500));
+    const before = store.data.get(storeKey);
+    const incoming = range(1500, 2100);
+    const preview = await vault.previewImport(backupOf(incoming, { tombstones: incoming.map((r) => r.id) }));
+    expect(preview).toMatchObject({ mergedRecordCount: 2100, overRecordLimit: true });
+    expect(await keyOf(vault.activateImport(preview))).toEqual({ key: KEY, values: { count: '2100', limit: String(LIMIT) } });
+    expect(store.data.get(storeKey)).toBe(before);
+    expect(store.writes).toBe(0);
+    expect(store.commits).toBe(0);
+  });
+
+  it('counts observations the local vault holds as invalid, so a vault full of them still refuses at activation', async () => {
+    const localInvalid = range(0, 1200).map((r) => ({ ...r, evidenceStatus: 'invalidated-after-reorg' as const }));
+    const { store, vault } = await vaultHolding([...localInvalid, ...range(1200, 1500)]);
+    const before = store.data.get(storeKey);
+    const preview = await vault.previewImport(backupOf(range(1500, 2100)));
+    expect(preview).toMatchObject({ mergedRecordCount: 2100, overRecordLimit: true });
+    expect(await keyOf(vault.activateImport(preview))).toEqual({ key: KEY, values: { count: '2100', limit: String(LIMIT) } });
+    expect(store.data.get(storeKey)).toBe(before);
+    expect(store.writes).toBe(0);
+  });
+
+  it('counts a tombstoned local observation once even when the backup lists it again, at activation', async () => {
+    const local = range(0, 1500);
+    const { store, vault } = await vaultHolding(local);
+    const before = store.data.get(storeKey);
+    // 300 of the backup's observations are local ones the backup tombstones: they stay held (as invalid) and count once.
+    const shared = local.slice(1200);
+    const preview = await vault.previewImport(backupOf([...shared, ...range(1500, 1700)], { tombstones: shared.map((r) => r.id) }));
+    expect(preview).toMatchObject({ mergedRecordCount: 1700, overRecordLimit: false });
+    await vault.activateImport(preview);
+    const state = await vault.readState();
+    expect(state.records).toHaveLength(1700);
+    expect(state.records.filter((r) => r.evidenceStatus === 'invalidated-after-reorg')).toHaveLength(300);
+    expect(store.data.get(storeKey)).not.toBe(before);
+  });
+
   it('keeps refusing an invoice or receipt overflow with its own error, ahead of the record limit', async () => {
     const store = new MemoryCasStore();
     store.data.set(storeKey, encryptDocument(emptyDocument({
@@ -245,27 +295,43 @@ describe('the preview and activation agree around the limit (seeded)', () => {
   const SEED = 0x0b103;
   const CASES = 10;
 
-  it(`${CASES} merges within 15 of the limit: the preview flag, the count and the activation outcome match`, async () => {
+  it(`${CASES} merges within 15 of the limit, with invalid and tombstoned records mixed in: the preview flag, the count and the activation outcome match`, async () => {
     const random = mulberry32(SEED);
+    // A second stream decides which records are invalid or tombstoned, so the sizes above stay what they were.
+    const marks = mulberry32(SEED ^ 0x5eed);
     const between = (low: number, high: number): number => low + Math.floor(random() * (high - low + 1));
-    const seen = { over: 0, fitting: 0, overlapping: 0 };
+    const some = (count: number): number => Math.floor(marks() * (count + 1));
+    const invalidate = (records: readonly DocumentRecord[], count: number): DocumentRecord[] =>
+      records.map((r, i) => (i < count ? { ...r, evidenceStatus: 'invalidated-after-reorg' as const } : r));
+    const seen = { over: 0, fitting: 0, overlapping: 0, overWithInvalid: 0, overWithTombstones: 0, localInvalid: 0 };
     for (let index = 0; index < CASES; index++) {
       const local = between(900, LIMIT);
       const merged = Math.max(local, between(LIMIT - 15, LIMIT + 15));
       const added = merged - local;
       const overlap = between(0, Math.min(local, LIMIT - added));
-      const incoming = [...range(local - overlap, local), ...range(local, local + added)];
-      const label = `seed ${SEED} case ${index} (local ${local}, added ${added}, overlap ${overlap})`;
+      const addedRecords = range(local, local + added);
+      const invalidAdded = some(added);
+      const tombstonedAdded = Math.min(some(added), 50);
+      const incoming = [
+        ...range(local - overlap, local),
+        ...invalidate(addedRecords, invalidAdded),
+      ];
+      const tombstones = addedRecords.slice(added - tombstonedAdded).map((r) => r.id);
+      const localInvalid = some(Math.min(local, 400));
+      const label = `seed ${SEED} case ${index} (local ${local}, added ${added}, overlap ${overlap}, invalid ${invalidAdded}, tombstoned ${tombstonedAdded}, local invalid ${localInvalid})`;
 
-      const { store, vault } = await vaultHolding(range(0, local));
+      const { store, vault } = await vaultHolding(invalidate(range(0, local), localInvalid));
       const before = store.data.get(storeKey);
-      const preview = await vault.previewImport(backupOf(incoming));
+      const preview = await vault.previewImport(backupOf(incoming, { tombstones }));
       expect(preview.mergedRecordCount, label).toBe(merged);
       expect(preview.overRecordLimit, label).toBe(merged > LIMIT);
 
       if (overlap > 0) seen.overlapping++;
+      if (localInvalid > 0) seen.localInvalid++;
       if (merged > LIMIT) {
         seen.over++;
+        if (invalidAdded > 0) seen.overWithInvalid++;
+        if (tombstonedAdded > 0) seen.overWithTombstones++;
         await expect(vault.activateImport(preview), label).rejects.toMatchObject({ translation: { key: KEY } });
         expect(store.data.get(storeKey), label).toBe(before);
         expect(store.writes, label).toBe(0);
@@ -275,9 +341,13 @@ describe('the preview and activation agree around the limit (seeded)', () => {
         expect((await vault.readState()).records, label).toHaveLength(merged);
       }
     }
-    // The seed must keep exercising both sides of the limit and the overlap, or the cases above prove nothing.
+    // The seed must keep exercising both sides of the limit, the overlap and the invalid and tombstoned records,
+    // or the cases above prove nothing.
     expect(seen.over).toBeGreaterThanOrEqual(2);
     expect(seen.fitting).toBeGreaterThanOrEqual(2);
     expect(seen.overlapping).toBeGreaterThanOrEqual(2);
-  }, 120_000);
+    expect(seen.overWithInvalid).toBeGreaterThanOrEqual(2);
+    expect(seen.overWithTombstones).toBeGreaterThanOrEqual(2);
+    expect(seen.localInvalid).toBeGreaterThanOrEqual(2);
+  }, 240_000);
 });
