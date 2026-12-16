@@ -1,0 +1,135 @@
+[
+ {
+  "id": "RG-DOC-01",
+  "severity": "low",
+  "file": "docs/qualification/gp-railgun-01/RESEARCH.md",
+  "line": 171,
+  "title": "The research privacy table overclaims ('IP hidden by Waku', 'IP to RPC only', 'public wallet unlinked') and leaves the mnemonic-password capability [UNVERIFIED] even though it is present",
+  "scenario": "A reader decides on the relay or self-submit modes from RESEARCH.md:157/171. The web client uses a Waku light node with LightPush to fixed rootedinprivacy.com service nodes (waku-broadcaster-client-web 10.0.1: createLightNode, waku-core-base.js:135 lightPush.send, constants.js:29-33). Those nodes see IP, content topic and timing, so the IP is not 'hidden'. Self-submit also contacts POI nodes, the quick-sync squid and the IPFS gateway, not 'RPC only' (which contradicts the same document's L165). 'Unlinked' is an anonymity claim that the ghostpay-security-invariants claims rule forbids. L178 implies the wallet DB is encrypted (only the wallet record is) and marks the BIP39 password [UNVERIFIED], but createRailgunWallet takes it as its 5th argument and the engine checks it (assertMnemonicPasswordMatchesID).",
+  "evidence": "RESEARCH.md:157 'user's IP is hidden from the broadcaster by the Waku transport (docs claim)'; L171 'IP to RPC only' and 'public wallet unlinked; IP hidden by Waku'; L178. Upstream package files cited above (downloaded read-only into /tmp/claude-0/s/075276588083/scratchpad/w6/rl/dl-waku/, not executed).",
+  "remediation": "Reword to observable-party statements: service nodes, POI node, indexer and IPFS see IP and timing; the broadcaster sees fee, token and timing. Remove 'unlinked' and 'hidden'. Update L178 to say that only the wallet record is encrypted, and note that the BIP39 password is supported.",
+  "confidence": "high",
+  "lens": "recovery-privacy",
+  "verification": {
+   "id": "RG-DOC-01",
+   "verdict": "CONFIRMED",
+   "severity": "low",
+   "notes": "RESEARCH.md:171 states as fact 'IP to RPC only' for self-submit and 'public wallet unlinked; IP hidden by Waku' for the broadcaster. This contradicts row 'Required external services' of the same table, which lists POI nodes and quick-sync. L157 at least hedges with '(docs claim)'. Upstream waku-broadcaster-client-web 10.0.1 uses createLightNode (waku-broadcaster-waku-core.js:1,8), lightPush.send (waku-broadcaster-waku-core-base.js:135), and fixed service nodes relay-a, relay-b and client-edge.rootedinprivacy.com (constants.js:29-33), all of which see the client IP. 'Unlinked' conflicts with the ghostpay-security-invariants claims rule. L178 still marks the BIP39 password as [UNVERIFIED] for 9.9.1, but the installed wallet takes mnemonicPassword as the 5th createRailgunWallet argument (wallets.js:117-123) and the engine checks it (railgun-wallet.js:322). It also implies the whole DB is encrypted. This is an internal research document, so low.",
+   "reproduction": "grep -n -e 'hidden by' -e unlinked -e 'IP to RPC only' docs/qualification/gp-railgun-01/RESEARCH.md -> L171; grep rootedinprivacy /tmp/claude-0/s/075276588083/scratchpad/w6/rl/dl-waku/package/dist/models/constants.js -> L29-33."
+  }
+ },
+ {
+  "id": "W6-CRYPTO-05",
+  "severity": "low",
+  "file": "/home/user/wt/w6-audit/packages/settlement-railgun/package.json",
+  "line": 28,
+  "title": "New direct runtime crypto dependency poseidon-lite (outside noble/viem, ADR-0004) and @scure/base; THIRD_PARTY.md consumer lists not updated",
+  "scenario": "settlement-railgun becomes a runtime consumer of a hash library outside the ADR-0004 allowlist without an owner-approved exception. THIRD_PARTY.md:243 still lists poseidon-lite only for the pool packages, so the supply-chain inventory understates where Poseidon runs.",
+  "evidence": "package.json dependencies: \"@scure/base\": \"1.2.6\", \"poseidon-lite\": \"0.3.0\". `git diff d428dffc -- package-lock.json`: +47 lines, only two workspace links and two workspace package entries, no new external tarballs (both packages were already locked at d428dffc lines 2320 and 8170). DEVIATIONS.md W3-D4 acknowledges this as an owner decision and says THIRD_PARTY.md needs regeneration. The KAT plus field() guard mitigate the known poseidon-lite mod-P reduction (BUG-ZK02-01 class): poseidon-kat.mjs refused r, r+1 and -1 with PORT_OUTPUT_INVALID.",
+  "remediation": "Owner records an ADR-0004 exception for settlement-railgun (or reuses pool-sdk's Poseidon wrapper). Regenerate THIRD_PARTY.md so settlement-railgun appears in the consumer columns. Keep exact pins.",
+  "confidence": "high",
+  "lens": "crypto",
+  "verification": {
+   "id": "W6-CRYPTO-05",
+   "verdict": "CONFIRMED",
+   "severity": "low",
+   "notes": "package.json:27-28 adds direct runtime deps \"@scure/base\": \"1.2.6\" and \"poseidon-lite\": \"0.3.0\". The lockfile diff against d428dffc is 47 added lines, all workspace link and workspace package entries. Both externals were already locked at d428dffc (lines 2320 and 8170), so no new tarballs.\n\nADR-0004 (docs/adr/ADR-LOG.md:14-15) says 'No other crypto library' beyond noble and viem, and poseidon-lite is a hash library. THIRD_PARTY.md:243 lists poseidon-lite consumers without settlement-railgun, and :138 lists @scure/base without it. The MISSION brief also says new runtime deps inside packages/* are forbidden; the D7 licence rationale is not tripped, since both are MIT. DEVIATIONS.md W3-D4 already flags this as an owner decision.\n\nThe mitigation claim is verified. The field() guard (poseidon.ts:39) refuses r, r+1 and -1, which closes the BUG-ZK02-01 class (docs/agent-results/zk-p14/BUGS.md:6). Independent circomlibjs KATs match. This is a process and governance item only: low.",
+   "reproduction": "git -C /home/user/wt/w6-audit diff d428dffc --stat -- package-lock.json -> 47 insertions. node /tmp/claude-0/s/075276588083/scratchpad/w6/poseidon-kat.mjs -> 't3 true t4 true engineNpk true engineCommitment true', 3 outputs npk/commitment true, 'refused out-of-field input PORT_OUTPUT_INVALID' x3, 'unshield commitment true'."
+  }
+ },
+ {
+  "id": "W6S-03",
+  "severity": "low",
+  "file": "packages/settlement-railgun/package.json",
+  "line": 27,
+  "title": "New runtime crypto dependency poseidon-lite (and @scure/base) in a packages/* workspace without an ADR-0004 exception or a THIRD_PARTY.md update",
+  "scenario": "ADR-0004 (docs/adr/ADR-LOG.md, 'No other crypto library'), the security-invariants skill and this mission's brief ('New runtime deps inside packages/* are FORBIDDEN') all rule out an added runtime crypto library. settlement-railgun nevertheless declares poseidon-lite 0.3.0, a Poseidon hash library, and @scure/base 1.2.6 as runtime dependencies. If the package is later wired into the web app, an unreviewed hash library ships, and the register misstates its use: THIRD_PARTY.md lists poseidon-lite only for the Privacy Pools packages, the curated @scure/base note says it is runtime only for btc-silent-payments, and the two new workspaces are absent. poseidon-lite 0.3.0 also ships no LICENSE file, so the MIT notice would have to come from the register. The authors disclose this as W3-D4 and mark it an owner decision, but it is not resolved.",
+  "evidence": "Root lockfile diff vs d428dffc: only workspace link entries plus packages/settlement-{provider,railgun}. Both dependencies were already locked and hoisted with sha512 integrity (poseidon-lite sha512-ilJj4MIve4\u2026, @scure/base 1.2.6 sha512-g/nm5FgU\u2026) and both are MIT; that part is good. `node docs/tools/third-party-table.mjs --check` prints 'THIRD_PARTY.md is out of date' at HEAD and at main d428dffc, so the staleness pre-dates this branch. Diffing the generated tables main vs HEAD shows the two new workspaces and the changed 'used by' columns that were never written. `ls node_modules/poseidon-lite` shows no LICENSE file.",
+  "remediation": "Get an explicit owner amendment to ADR-0004 covering poseidon-lite in settlement-railgun, or move commitment recomputation behind the injected port. Regenerate THIRD_PARTY.md (`--write`), update the curated notes for poseidon-lite and @scure/base, and wire `--check` into CI so it cannot drift again.",
+  "confidence": "high",
+  "lens": "supply-config",
+  "verification": {
+   "id": "W6S-03",
+   "verdict": "CONFIRMED",
+   "severity": "low",
+   "notes": "package.json declares runtime poseidon-lite 0.3.0 and @scure/base 1.2.6. The lockfile diff against d428dffc adds only workspace and link entries, so no new package enters the closure. THIRD_PARTY.md:243 lists poseidon-lite only for the privacy-pools and pool packages, and the curated @scure/base note (line 138) is stale. `third-party-table.mjs --check` fails at HEAD and also on a git-archive of main d428dffc, so the drift predates this branch. poseidon-lite ships no LICENSE file; its package.json says MIT. Context that lowers the weight: pool-sdk and pool-circuits already declare runtime poseidon-lite with no ADR-0004 exception. The authors disclose this as W3-D4 and leave it to an owner decision. The code is a thin wrapper guarded by known-answer vectors, which is not custom crypto. This is a governance item; the package is dormant and not bundled.",
+   "reproduction": "node docs/tools/third-party-table.mjs --check prints 'THIRD_PARTY.md is out of date' at HEAD (exit 1). On `git archive d428dffc` extracted to /tmp/claude-0/s/075276588083/scratchpad/w6/verify-supply/mainck it prints the same. git diff d428dffc -- package-lock.json shows 47 insertions, all workspace entries."
+  }
+ },
+ {
+  "id": "W6S-07",
+  "severity": "info",
+  "file": "apps/web/scripts/localBuildProfile.mjs",
+  "line": 123,
+  "title": "Release isolation: the lean build guard and the stopped-products table do not name settlement-provider or settlement-railgun",
+  "scenario": "A later change imports the dormant adapter into apps/web through a relative path or a re-export without editing apps/web/package.json. The lean guard's deferredPackage regex covers external-pools-* and pool-* but not settlement-*, and stoppedProducts.mjs has no entry, so settlement-railgun modules would not trip that guard. They would be caught only indirectly: the transitive external-pools-railgun module, the scan-bundle 'groth16' marker, or the closure allowlist test if package.json changes. settlement-provider alone (mock.ts, activation.ts) would pass every fence except the closure test.",
+  "evidence": "Scratch probe w6/supply/lean-guard-probe.mjs using the repo's own matchers: ../../packages/settlement-railgun/dist/provider.js gives stoppedProduct=none and deferredPackage=false. ../../node_modules/@ghostpay/settlement-provider/dist/mock.js gives none/false. external-pools-railgun gives deferredPackage=true. src/features/future/railgun-settlement/* gives FUTURE. Today nothing reaches the bundle: `git grep -n settlement- -- apps/` and `git grep -i railgun -- apps/` are empty, the root lockfile has 0 @railgun-community entries, there is no node_modules/@railgun-community, and lean-core-reachability plus release-exclusions tests pass 23/23.",
+  "remediation": "Add `settlement-[^/]+` to the deferredPackage regex, or add a stopped-product entry for the RAILGUN settlement packages, with a regression test in localBuildProfile.test.mjs.",
+  "confidence": "high",
+  "lens": "supply-config",
+  "verification": {
+   "id": "W6S-07",
+   "verdict": "CONFIRMED",
+   "severity": "info",
+   "notes": "The deferredPackage regex at localBuildProfile.mjs:123 lists pool-*, external-pools(-*) and others, but not settlement-*. stoppedProducts.mjs has no railgun or settlement entry. Nothing reaches apps/web today. settlement-railgun imports @ghostpay/external-pools-railgun, which the regex does cover, so a bundled settlement-railgun would usually trip the guard indirectly. settlement-provider alone would not. This is a defense-in-depth gap only.",
+   "reproduction": "Read the regex at apps/web/scripts/localBuildProfile.mjs:123. grep for railgun or settlement in stoppedProducts.mjs returns nothing."
+  }
+ },
+ {
+  "id": "W6S-08",
+  "severity": "info",
+  "file": "tools/railgun-qualification/package-lock.json",
+  "line": 2869,
+  "title": "Harness tree carries 95 advisories including axios 1.7.2; artifact integrity is unaffected, the exposure is availability and proxy-credential handling, and CI never audits the harness",
+  "scenario": "Relevance of the axios 1.7.2 advisories (the wallet's exact pin) to the artifact download path. SSRF (GHSA-8hc4, GHSA-jr5f) does not apply: the URL is a constant ipfs-lb.com path. The size and DoS advisories (GHSA-4hjh, GHSA-vf2m, GHSA-777c) plus unbounded brotli decompress mean a compromised gateway can exhaust memory, which is an availability issue only. Integrity holds because SHA-256 runs after download against a table shipped in the integrity-pinned npm tarball. Proxy-Authorization leak on redirect (GHSA-p92q, GHSA-j5f8) applies only when axios' own proxy path is used: the harness sets axios.defaults.proxy=false under NODE_USE_ENV_PROXY=1, but not otherwise. Prototype-pollution gadgets need an in-process pollution source and are not reachable on the Hardhat path. Separately: the README says `npm install`, which can rewrite the lockfile, instead of `npm ci`. Root CI runs `npm audit` for the root only, and dependabot.yml version updates cover only '/', but GitHub's dependency graph will still raise alerts and possibly security-update PRs for this lockfile [UNVERIFIED: repository settings].",
+  "evidence": "evidence/npm-audit.json: 3 critical, 42 high, 29 moderate, 21 low (axios, form-data, tar 4.4.19, request, ws, @graphql-*). Positive checks, run by me: all 859 lock entries resolve from registry.npmjs.org with sha512 integrity; the installed tree equals the lockfile (859/859 versions, 0 extra); `npm audit signatures` gives 855 verified registry signatures and 92 attestations; wallet, engine and shared-models carry SLSA provenance and their integrity matches the lockfile. Harness offline tests: 8/8 pass (scratch copy, node_modules symlinked). The harness is not a workspace (root workspaces: packages/*, apps/*), CI installs only the root, and Pages/release ship only apps/web/dist.",
+  "remediation": "Keep the harness out of CI and the product. Change the README to `npm ci --ignore-scripts`. Optionally add package.json `overrides` for axios >= 1.20.0 in the harness and re-run the E2E. Document the triage policy for Dependabot alerts on tools/railgun-qualification. Cap the download size in any future port.",
+  "confidence": "medium",
+  "lens": "supply-config",
+  "verification": {
+   "id": "W6S-08",
+   "verdict": "CONFIRMED",
+   "severity": "info",
+   "notes": "Verified: the harness lockfile has 859 entries, 0 resolved outside registry.npmjs.org and 0 missing integrity. axios is 1.7.2. evidence/npm-audit.json totals are critical 3, high 42, moderate 29, low 21, total 95. dependabot.yml covers directory '/' only. README.md:42 uses `npm install` rather than `npm ci`. engine.mjs:21-24 turns off axios' proxy only when NODE_USE_ENV_PROXY=1. Artifact integrity holds because SHA-256 is checked after download against the table in the integrity-pinned tarball. I did not re-run `npm audit signatures`.",
+   "reproduction": "node -e over tools/railgun-qualification/package-lock.json gives entries 859, nonRegistry 0, noIntegrity 0, axios 1.7.2. node -e over evidence/npm-audit.json gives {low:21, moderate:29, high:42, critical:3, total:95}."
+  }
+ },
+ {
+  "id": "W6S-09",
+  "severity": "info",
+  "file": "tools/railgun-qualification/NOTICE.md",
+  "line": 30,
+  "title": "Licence gate: any shipped RAILGUN client distributes GPL-3.0 code inside UNLICENSED GhostPay; currently compliant because nothing GPL is committed or bundled",
+  "scenario": "Activation that bundles the SDK in apps/web would distribute GPL-3.0 code: engine 9.9.1 requires @railgun-community/circomlibjs at runtime for core key derivation and hashing, not only snarkjs for proving, and it pulls LGPL-3.0 web3 1.10.4 (21 packages). That is incompatible with GhostPay's UNLICENSED proprietary licence unless the owner or counsel decides otherwise. A 'bring your own prover' design does not avoid it. The upstream contracts are UNLICENSED with no LICENSE file, and the circuits/artifacts carry no licence. The committed fixture holds vkey01x02, which is public on-chain data.",
+  "evidence": "engine/dist/key-derivation/babyjubjub.js:4, utils/poseidon.js:7, utils/keys-utils.js:5 and transaction/clear-sign-verify.js:4 all `require(\"@railgun-community/circomlibjs\")`, which is GPL-3.0 0.0.8. The harness lockfile lists 15 GPL-3.0 and 21 LGPL-3.0 entries. Railgun-Privacy/contract package.json says \"license\": \"UNLICENSED\" and has no LICENSE file. No bytecode or GPL source is committed: a scan for 0x608060 and hex blobs over 4000 chars in all committed evidence and fixture JSON finds 0, and .cache/ (artifacts, builds) is gitignored. The settlement packages import no GPL module.",
+  "remediation": "Keep D7 as a hard blocker before any activation and record the counsel or owner decision. Do not vendor circuits, artifacts or contract source. If activation is ever approved, ship the SDK only as a separately licensed, user-loaded component, subject to legal review.",
+  "confidence": "high",
+  "lens": "supply-config",
+  "verification": {
+   "id": "W6S-09",
+   "verdict": "CONFIRMED",
+   "severity": "info",
+   "notes": "engine 9.9.1 requires @railgun-community/circomlibjs (GPL-3.0, 0.0.8) in babyjubjub.js:4, utils/poseidon.js:7 and keys-utils.js:5 for core key derivation and hashing. settlement-provider and settlement-railgun src import no circomlibjs or snarkjs. The committed fixture has no 0x608060 bytecode and no hex blob of 4000 or more characters. The project is compliant today; this is the known D7 blocker for activation.",
+   "reproduction": "grep circomlibjs in the engine dist files above. grep import/require of circomlibjs or snarkjs in packages/settlement-*/src (non-test) returns no matches. A regex scan of anvil-capture.json gives 0 / 0."
+  }
+ },
+ {
+  "id": "RG-PRIV-02",
+  "severity": "medium",
+  "file": "packages/settlement-railgun/src/recovery/README.md",
+  "line": 165,
+  "title": "The upstream engine (9.9.1) stores decrypted note data unencrypted at rest, which conflicts with EP-VAULT-1 and is not disclosed in provider guarantees or privacy statements",
+  "scenario": "In a browser deployment the engine's LevelDOWN is IndexedDB (level-js). Only the wallet/<id> record is stored with putEncrypted (database.js:132). Receive and sent commitments are written with plain db.put msgpack (abstract-wallet.js:535-576, 798-802). They include value, tokenHash, random, recipient and sender 0zk addresses, memoText, blockNumber, nullifier, blindedCommitment and poisPerList, alongside walletDetails (treeScannedHeights, creationTree). Anyone with access to the browser profile, a forensic image, or same-origin script on the static host can read the user's full private payment history (amounts, counterparties, memos, timing), with no key needed. docs/remote/privacy-specs/external-pools.md:234 (EP-VAULT-1, MUST) requires note secrets to be stored only through @ghostpay/secret-box. RESEARCH.md:178 says the 'SDK keeps the wallet encrypted in the DB', implying everything is protected. The provider's guarantees and README privacy statements say nothing about local at-rest exposure.",
+  "evidence": "Upstream dist read at /home/user/wt/w1-sdk/tools/railgun-qualification/node_modules/@railgun-community/engine/dist: database/database.js put vs putEncrypted (L58/L132); wallet/abstract-wallet.js L535-576 and L798-802 write receive/sent commitment objects with db.put; note/transact-note.js L342 serialize includes value, random, memo and addresses. The recovery README:165-170 states this correctly, but provider.ts guaranteeFor and README.md:152-162 do not.",
+  "remediation": "Require in the port contract that the adapter passes an encrypting LevelDOWN wrapper (WebCrypto AES-GCM keyed from @ghostpay/secret-box) or uses memdown with a rescan on unlock. Add a 'local-device' visibleTo entry to the guarantees and a disclosure line. Correct RESEARCH.md:178.",
+  "confidence": "high",
+  "lens": "recovery-privacy",
+  "verification": {
+   "id": "RG-PRIV-02",
+   "verdict": "PLAUSIBLE",
+   "severity": "low",
+   "notes": "The upstream fact is confirmed. Engine abstract-wallet.js:535-577 writes storedReceiveCommitment and storedSendCommitment, including decrypted note, nullifier, senderAddress, recipientAddress and blindedCommitment, as plain msgpack through db.batch put. database.js:58 put stores values as given; only putEncrypted (132) applies AES-GCM. Within the audited scope, though, nothing reaches this. The package takes an injected engine port, no browser adapter exists, and the harness uses memdown (tools/railgun-qualification/src/engine.mjs:14). The exposure is also already disclosed in recovery README:165-170 and in the requirements.ts engine-db-encryption-key description ('notes and history there are stored unencrypted'). Remaining issues: the provider guarantees and disclosures have no local-device statement, the port contract does not require an encrypting or in-memory backend to meet EP-VAULT-1 (docs/remote/privacy-specs/external-pools.md:234), and RESEARCH.md:178 is imprecise. Treat this as an activation-blocking design requirement, not a reachable bug today.",
+   "reproduction": "Source read: sed -n 530,580p .../engine/dist/wallet/abstract-wallet.js; sed -n 55,75p and 125,150p .../engine/dist/database/database.js; grep memdown tools/railgun-qualification/src/engine.mjs."
+  }
+ }
+]

@@ -1,0 +1,163 @@
+import { assertChainAllowed, assertRecoverySafeguards, fail, type RecoveryCheck, type RecoveryInventory } from '@ghostpay/settlement-provider';
+import { isVerifiedBackupConfirmation, type MnemonicBackupConfirmation } from './backup.js';
+import { isBlock, isTime } from './codec.js';
+import { recoveryFail } from './errors.js';
+import {
+  checkInventoryCompleteness, checkJournalView, effectiveLastActivity, intentClass, isVerifiedInventory, type CompletenessFlag, type JournalView,
+  type ScanPlanEntry, type VerifiedRailgunInventory,
+} from './inventory.js';
+import { RAILGUN_RECOVERY_REQUIREMENTS } from './requirements.js';
+import { RESTORE_PHASES, checkLocalState, type LocalEngineState, type RestorePhase } from './state.js';
+
+export type { MnemonicBackupConfirmation } from './backup.js';
+
+export interface SpendSafeguardPolicy {
+  /** Largest allowed `headBlock - scannedToBlock`. 1..100000. */
+  readonly maxScanLagBlocks: number;
+  /** Largest allowed `now - scannedAt` in seconds. 1..604800. */
+  readonly maxScanAgeSeconds: number;
+  /**
+   * Optional (R1, RG-REC-03): largest allowed `now - confirmedAt` of the backup confirmation, in seconds,
+   * 1..315360000. Omitted: no age limit (the owner decides whether to require periodic re-confirmation).
+   */
+  readonly maxBackupAgeSeconds?: number;
+}
+
+/** Defaults: 32 blocks (about 6.4 minutes at 12 s) and 10 minutes. Tighter values are allowed; looser need review. */
+export const DEFAULT_SPEND_SAFEGUARD_POLICY: SpendSafeguardPolicy = Object.freeze({ maxScanLagBlocks: 32, maxScanAgeSeconds: 600 });
+
+export interface SpendSafeguardInput {
+  /** Must come from `decodeInventory` (integrity and version checked). */
+  readonly inventory: VerifiedRailgunInventory;
+  readonly chainId: number;
+  /**
+   * R1 (RG-REC-03): must be a verified confirmation (`confirmRailgunBackup`, the restore report's `backupConfirmation`,
+   * or `decodeBackupConfirmation`); a plain object with the same fields is refused.
+   */
+  readonly backupConfirmation: MnemonicBackupConfirmation | null | undefined;
+  /**
+   * Journal records with `everSubmitted`: every unreleased record (`SettlementGuard.open()` → `record`), or every record
+   * (`IntentJournalPort.list()`). R1 (RG-REC-01): an inventory intent that is not final must be listed, so pass every
+   * record, or export a new inventory after releasing records, to avoid INVENTORY_INCOMPLETE for snapshot intents.
+   */
+  readonly openJournal: readonly JournalView[];
+  /**
+   * Current local engine state for `chainId`, read by the adapter just now. R1: it must carry `walletFingerprint`
+   * (RG-REC-03) and `scannedFromBlock` (RG-REC-04), or the gate refuses.
+   */
+  readonly local: LocalEngineState;
+  /** Chain head observed now by the adapter. */
+  readonly headBlock: number;
+  /** Unix seconds. */
+  readonly now: number;
+  /** Phase of the restore session for this wallet (`readRestorePhase`), or null when none exists. */
+  readonly restorePhase: RestorePhase | null;
+  readonly policy?: SpendSafeguardPolicy;
+  readonly deploymentBlocks?: Readonly<Record<number, number>>;
+  /**
+   * R1 (RG-REC-01): number of records in the live journal, released ones included (`IntentJournalPort.list().length`).
+   * Required when the inventory recorded `journalRecordCount`; fewer than recorded means the journal was lost or
+   * replaced (INVENTORY_INCOMPLETE).
+   */
+  readonly journalRecordCount?: number;
+}
+
+export interface SpendSafeguardResult {
+  readonly walletFingerprint: string;
+  readonly chainId: number;
+  readonly scanPlan: ScanPlanEntry;
+  readonly flags: readonly CompletenessFlag[];
+  /** Status per `RAILGUN_RECOVERY_REQUIREMENTS` id, as fed to settlement-provider `assertRecoverySafeguards`. */
+  readonly statuses: RecoveryInventory;
+  readonly recovery: RecoveryCheck;
+  /**
+   * R1 (W6-04): intents abandoned after submission (inventory or journal). They do not block (settlement-provider
+   * policy: a retry is allowed), but a signed copy may still land: keep reconciling them and tell the user.
+   */
+  readonly watchedIntents?: readonly string[];
+}
+
+function policyOf(v: unknown): SpendSafeguardPolicy {
+  const p = v as Partial<SpendSafeguardPolicy> | null;
+  if (typeof p !== 'object' || p === null || !isTime(p.maxScanLagBlocks) || p.maxScanLagBlocks > 100_000 || !isTime(p.maxScanAgeSeconds) || p.maxScanAgeSeconds > 604_800 ||
+    !(p.maxBackupAgeSeconds === undefined || (isTime(p.maxBackupAgeSeconds) && p.maxBackupAgeSeconds <= 315_360_000))) {
+    return fail('INVALID_INPUT', 'spend safeguard policy is out of range');
+  }
+  return p as SpendSafeguardPolicy;
+}
+
+function confirmed(c: unknown, fingerprint: string, now: number, maxAge: number | undefined): boolean {
+  return isVerifiedBackupConfirmation(c) && c.walletFingerprint === fingerprint && c.confirmedAt <= now && (maxAge === undefined || now - c.confirmedAt <= maxAge);
+}
+
+/**
+ * RAILGUN spend gate. Blocks unless ALL hold, checked in this order:
+ * 1. inventory came from `decodeInventory` (INVENTORY_UNVERIFIED);
+ * 2. verified seed-phrase backup confirmation for this fingerprint, not in the future, within the optional maximum
+ *    age (BACKUP_UNCONFIRMED; R1, RG-REC-03);
+ * 3. inventory covers the chain and is complete against the open journal in both directions, journal not lost, live
+ *    journal record count not below the recorded one (INVENTORY_INCOMPLETE; R1, RG-REC-01);
+ * 4. no unfinished restore and the engine still holds a wallet (RESTORE_REQUIRED);
+ * 5. the engine names the inventory's wallet (ENGINE_WALLET_MISMATCH; R1, RG-REC-03);
+ * 6. no journal or inventory intent in submitted/included/unknown or inconsistent state (UNRECONCILED_INTENTS);
+ *    intents abandoned after submission do not block and are listed in `watchedIntents` (R1, W6-04);
+ * 7. the engine decrypted continuously from at or below the scan plan start (R1, RG-REC-04) up to the last known
+ *    activity (SCAN_INCOMPLETE), is not ahead of the head, and is within the lag and age bounds (SCAN_STALE).
+ * Then the provider-neutral `assertRecoverySafeguards` runs over `RAILGUN_RECOVERY_REQUIREMENTS`. Error messages are
+ * fixed text (R1, RG-PRIV-04).
+ *
+ * Eligibility (PPOI) is NOT checked here: run settlement-provider `assertEligible` as well.
+ * @throws SettlementError INVALID_INPUT / MAINNET_REFUSED / CHAIN_NOT_ALLOWED for malformed input; RailgunRecoveryError otherwise.
+ */
+export function assertRailgunSpendSafeguards(input: SpendSafeguardInput): SpendSafeguardResult {
+  if (typeof input !== 'object' || input === null) return fail('INVALID_INPUT', 'spend safeguard input must be an object');
+  const chainId = assertChainAllowed(input.chainId);
+  if (!isBlock(input.headBlock) || !isTime(input.now)) fail('INVALID_INPUT', 'head block or time is invalid');
+  const local = checkLocalState(input.local);
+  const policy = policyOf(input.policy === undefined ? DEFAULT_SPEND_SAFEGUARD_POLICY : input.policy);
+  const journalList: unknown = input.openJournal;
+  if (!Array.isArray(journalList)) fail('INVALID_INPUT', 'open journal must be an array');
+  const openJournal = checkJournalView(journalList);
+  if (input.restorePhase !== null && !RESTORE_PHASES.includes(input.restorePhase)) fail('INVALID_INPUT', 'restore phase is invalid');
+  const count = input.journalRecordCount;
+  if (!(count === undefined || isBlock(count))) fail('INVALID_INPUT', 'journal record count is invalid');
+  const inv = input.inventory;
+  if (!isVerifiedInventory(inv)) return recoveryFail('INVENTORY_UNVERIFIED', 'inventory was not decoded and verified');
+  if (!confirmed(input.backupConfirmation, inv.walletFingerprint, input.now, policy.maxBackupAgeSeconds)) {
+    recoveryFail('BACKUP_UNCONFIRMED', 'no verified seed phrase backup confirmation for this wallet');
+  }
+
+  const completeness = checkInventoryCompleteness(inv, {
+    journal: openJournal, ...(input.deploymentBlocks === undefined ? {} : { deploymentBlocks: input.deploymentBlocks }), ...(count === undefined ? {} : { journalRecordCount: count }),
+  });
+  const plan = completeness.scanPlan.find((p) => p.chainId === chainId);
+  if (plan === undefined) return recoveryFail('INVENTORY_INCOMPLETE', 'inventory does not cover this chain');
+  if (!completeness.complete) recoveryFail('INVENTORY_INCOMPLETE', 'inventory is incomplete');
+  if (input.restorePhase !== null && input.restorePhase !== 'restored') recoveryFail('RESTORE_REQUIRED', 'restore has not finished');
+  if (!local.walletLoaded) recoveryFail('RESTORE_REQUIRED', 'wallet is not in local engine storage');
+  if (local.walletFingerprint !== inv.walletFingerprint) recoveryFail('ENGINE_WALLET_MISMATCH', 'local engine does not hold this wallet');
+
+  const pending = openJournal.some((r) => intentClass(r) === 'may-be-on-chain') || inv.intents.some((i) => intentClass(i) === 'may-be-on-chain');
+  if (pending) recoveryFail('UNRECONCILED_INTENTS', 'an intent may still be on chain');
+
+  const activity = effectiveLastActivity(inv, chainId);
+  if (local.scannedToBlock === null) return recoveryFail('SCAN_INCOMPLETE', 'no full scan recorded');
+  if (typeof local.scannedFromBlock !== 'number' || local.scannedFromBlock > plan.startBlock) recoveryFail('SCAN_INCOMPLETE', 'full scan does not start at or below the scan plan start');
+  if (activity !== null && local.scannedToBlock < activity) recoveryFail('SCAN_INCOMPLETE', 'last full scan is before known activity');
+  if (local.scannedAt === null || local.scannedAt > input.now || input.now - local.scannedAt > policy.maxScanAgeSeconds) recoveryFail('SCAN_STALE', 'last full scan is too old');
+  if (local.scannedToBlock > input.headBlock || input.headBlock - local.scannedToBlock > policy.maxScanLagBlocks) recoveryFail('SCAN_STALE', 'last full scan is behind the head or inconsistent with it');
+
+  const v = 'verified' as const;
+  const statuses: RecoveryInventory = Object.freeze({
+    'wallet-seed-backup': v, 'recovery-inventory': v, 'intent-journal': v,
+    'wallet-creation-blocks': plan.source === 'creation-block' ? v : 'missing',
+    'engine-db-encryption-key': 'present-unverified',
+    'utxo-merkletree': v, 'wallet-notes': v, 'nullifier-status': v,
+    'txid-merkletree': 'present-unverified', 'poi-status': 'present-unverified',
+  });
+  const recovery = assertRecoverySafeguards(RAILGUN_RECOVERY_REQUIREMENTS, statuses);
+  return Object.freeze({
+    walletFingerprint: inv.walletFingerprint, chainId, scanPlan: plan, flags: Object.freeze(completeness.flags.filter((f) => f.chainId === chainId)), statuses, recovery,
+    watchedIntents: completeness.watched,
+  });
+}

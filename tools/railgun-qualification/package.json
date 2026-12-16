@@ -1,0 +1,27 @@
+{
+  "name": "@ghostpay-internal/railgun-qualification",
+  "version": "0.0.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "description": "Isolated qualification harness for the upstream RAILGUN SDK on a local anvil chain (31337). Not an npm workspace, never shipped.",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "e2e": "NODE_USE_ENV_PROXY=1 node --disable-warning=UNDICI-EHPA src/e2e.mjs --out evidence/local-e2e.json",
+    "e2e:clean": "NODE_USE_ENV_PROXY=1 node --disable-warning=UNDICI-EHPA src/e2e.mjs --clean-cache --sepolia-vkey-check --out evidence/local-e2e.json",
+    "test": "node --test 'test/*.test.mjs'",
+    "test:e2e": "REQUIRE_ANVIL=1 node --test 'test/*.test.mjs'",
+    "licences": "node src/licence-report.mjs"
+  },
+  "dependencies": {
+    "@railgun-community/engine": "9.9.1",
+    "@railgun-community/shared-models": "8.2.3",
+    "@railgun-community/wallet": "11.3.5",
+    "circomlibjs": "0.1.7",
+    "ethers": "6.14.3",
+    "memdown": "6.1.1",
+    "snarkjs": "0.7.6"
+  }
+}

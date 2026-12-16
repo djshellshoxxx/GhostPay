@@ -1,0 +1,1161 @@
+{
+  "schema": "gp-railgun-01/sepolia-verification/v1",
+  "readOnly": true,
+  "note": "Only eth_call/eth_getCode/eth_getStorageAt/eth_getLogs/eth_blockNumber/eth_getBlockByNumber/eth_chainId. No transactions.",
+  "egress": {
+    "rpc": "https://ethereum-sepolia-rpc.publicnode.com",
+    "ipfsGateway": "https://ipfs-lb.com/ipfs/",
+    "poiProbe": "not run (opt-in --poi-probe)"
+  },
+  "rpc": "https://ethereum-sepolia-rpc.publicnode.com",
+  "chainId": 11155111,
+  "pinnedBlock": 12349130,
+  "blockTimestamp": 1797419208,
+  "blockTimestampIso": "2026-12-16T11:06:48.000Z",
+  "runStartedAt": "2026-12-16T11:06:49.500Z",
+  "foundry": "cast Version: 1.8.5",
+  "sources": {
+    "contractsFixtureRevision": "36bcf5ed7cf94bfafb6e1a303e1832c769c16780 (https://github.com/Railgun-Privacy/contract)",
+    "wallet": "@railgun-community/wallet@11.3.5",
+    "sharedModels": "@railgun-community/shared-models@8.2.3",
+    "inputs": {
+      "sharedModelsArtifacts": "node_modules/@railgun-community/shared-models/dist/json/artifacts.json",
+      "walletArtifactHashes": "node_modules/@railgun-community/wallet/dist/services/artifacts/json/artifact-v2-hashes.json",
+      "eventAbi": ".cache/rg-build/out/RailgunSmartWallet.sol/RailgunSmartWallet.json",
+      "provenance": "evidence/provenance-sepolia.json"
+    }
+  },
+  "deployment": {
+    "proxy": {
+      "label": "RAILGUN proxy (PausableUpgradableProxy)",
+      "address": "0xeCFCf3b4eC647c4Ca6D49108b311b7a7C9543fea",
+      "codePresent": true,
+      "codeBytes": 1493,
+      "runtimeKeccak256": "0xe9bcdc3bea3cda0b9e8e9337899c43175a19aac915d12bde6fa519df72cb95a9",
+      "slots": {
+        "adminSlot": "0xb53127684a568b3173ae13b9f8a6016e243e63b6e8ee1178d6a717850b5d6103",
+        "implementationSlot": "0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc",
+        "pausedSlot": "0x8dea8703c3cf94703383ce38a9c894669dccd4ca8e65ddb43267aa0248711450",
+        "adminRaw": "0x0000000000000000000000003d1171ccb5ab40ba5ab887c1527a16ec39a8f1ae",
+        "implementationRaw": "0x00000000000000000000000016dc2574cc30e4deecfb9ba22d95e5126a2fc0b3",
+        "pausedRaw": "0x0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "admin": "0x3d1171ccb5ab40ba5ab887c1527a16ec39a8f1ae",
+      "implementation": "0x16dc2574cc30e4deecfb9ba22d95e5126a2fc0b3",
+      "pausedFlag": false,
+      "adminIsContract": true,
+      "adminCodeKeccak256": "0x6bbf468db431490f8235dff9834c29e0bac659c1447a682cbf0d135997dd742c",
+      "viaProxy": {
+        "owner": {
+          "ok": true,
+          "value": "0x90E1A0079fFbA71cbce449a5376C7900223EC62d"
+        },
+        "treasury": {
+          "ok": true,
+          "value": "0x0dCE0Fe955222A3ED1B756b1D962Dd0A1615E1af"
+        },
+        "shieldFee": {
+          "ok": true,
+          "value": "25"
+        },
+        "unshieldFee": {
+          "ok": true,
+          "value": "25"
+        },
+        "nftFee": {
+          "ok": true,
+          "value": "25"
+        },
+        "lastEventBlock": {
+          "ok": true,
+          "value": "12327266 [1.232e7]"
+        }
+      },
+      "ownerSlotNote": "owner() is OZ OwnableUpgradeable owner (governance), distinct from the EIP-1967 admin slot used by PausableUpgradableProxy.upgrade/pause."
+    },
+    "implementation": {
+      "label": "RAILGUN implementation (expected RailgunSmartWallet)",
+      "address": "0x16dc2574cc30e4deecfb9ba22d95e5126a2fc0b3",
+      "codePresent": true,
+      "codeBytes": 22812,
+      "runtimeKeccak256": "0xd9ed4f83c7592b5a366858ae7a4f6c764543373bf7465ab457b80edc3d74b016",
+      "runtimeSha256": "caaeab321d8c7e3016fe03bfd108fef29b23cb248c2304931523892fbeb2b37f",
+      "solcFromCbor": "0.8.17",
+      "provenance": {
+        "verdict": "MATCH MODULO LINKS+METADATA",
+        "matchingCommit": "4beb117f2dc1fd603364cddd5b642175cac9dffd",
+        "compiler": "solc 0.8.17, optimizer 200 runs",
+        "source": "evidence/provenance-sepolia.json",
+        "sameRuntime": true,
+        "provenancePinnedBlock": 12348244
+      },
+      "verdict": "MATCH MODULO LINKS+METADATA"
+    },
+    "relayAdapt": {
+      "label": "RelayAdapt (Sepolia, wallet 11.3.5 relayAdaptContract)",
+      "address": "0x7e3d929EbD5bDC84d02Bd3205c777578f33A214D",
+      "codePresent": true,
+      "codeBytes": 9752,
+      "runtimeKeccak256": "0x49ad543ac0ffdd272bc3895a8e383bce0ebb60a043e2c05546bc88704687be37",
+      "note": "RelayAdapt is not built in the local 36bcf5ed fixture (only contracts/logic is built); no bytecode comparison possible [UNVERIFIED parity].",
+      "views": {
+        "railgun": {
+          "ok": true,
+          "value": "0xeCFCf3b4eC647c4Ca6D49108b311b7a7C9543fea"
+        },
+        "wBase": {
+          "ok": true,
+          "value": "0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14"
+        }
+      }
+    },
+    "eventsSignatures": null
+  },
+  "verifierParity": {
+    "shapeSource": "shared-models@8.2.3 dist/json/artifacts.json",
+    "artifactRoot": "QmUsmnK4PFc7zDp2cmC4wBZxYLjNyRgWfs5GNcJJ2uLcpU",
+    "poiArtifactRoot": "QmZ2MyM6TKxffkv6stuo2hFwmUfs3q4xgMYN164Sje8new",
+    "shapes": {
+      "10x1": {
+        "circuitDir": "10x01",
+        "vkeySha256": "f2068a50c9528337c917ed1acfcaf685c1b7164bf65ae35be01f0db7eb8025e2",
+        "vkeyCurve": "bn128",
+        "vkeyProtocol": "groth16",
+        "nPublic": 13,
+        "onchainArtifactsIPFSHash": "QmU2qk7NmKfE5G1Wkkz4wTzDGk4eSKQQuc39YdESGZzKjr",
+        "onchainKeySet": true,
+        "icLengthOnchain": 14,
+        "icLengthVkey": 14,
+        "matchSnarkjsOrder": false,
+        "matchSwappedG2Order": true,
+        "match": true,
+        "g2CoordinateOrder": "onchain Fp2 = [c1,c0] vs snarkjs [c0,c1] (swapped)"
+      },
+      "10x2": {
+        "circuitDir": "10x02",
+        "vkeySha256": "e81cf9c9f52e750edeb0f5cc2d0e7096ba3f010213940b74918919f67376fee2",
+        "vkeyCurve": "bn128",
+        "vkeyProtocol": "groth16",
+        "nPublic": 14,
+        "onchainArtifactsIPFSHash": "QmdfqBeEHQLu5inQTqfKbwfqafquDzyEvgNpZbM4X2nLV8",
+        "onchainKeySet": true,
+        "icLengthOnchain": 15,
+        "icLengthVkey": 15,
+        "matchSnarkjsOrder": false,
+        "matchSwappedG2Order": true,
+        "match": true,
+        "g2CoordinateOrder": "onchain Fp2 = [c1,c0] vs snarkjs [c0,c1] (swapped)"
+      },
+      "10x3": {
+        "circuitDir": "10x03",
+        "vkeySha256": "478a197978c1c0f2490927ebe1705d7ccadb8ae1c51373250bd393381050dcd0",
+        "vkeyCurve": "bn128",
+        "vkeyProtocol": "groth16",
+        "nPublic": 15,
+        "onchainArtifactsIPFSHash": "QmWhjpJUtndvSNYBUaYL98N89sN3mzUSMTQND35hgZxNzN",
+        "onchainKeySet": true,
+        "icLengthOnchain": 16,
+        "icLengthVkey": 16,
+        "matchSnarkjsOrder": false,
+        "matchSwappedG2Order": true,
+        "match": true,
+        "g2CoordinateOrder": "onchain Fp2 = [c1,c0] vs snarkjs [c0,c1] (swapped)"
+      },
+      "10x4": {
+        "circuitDir": "10x04",
+        "vkeySha256": "e8a02707a9780415a9777d60525e77b6c08e1f31e2123bfbf21e0b651f65a105",
+        "vkeyCurve": "bn128",
+        "vkeyProtocol": "groth16",
+        "nPublic": 16,
+        "onchainArtifactsIPFSHash": "QmVYHidDt3ouF3Ppzc52vuMKHm4763V271RATFmuGsiJAr",
+        "onchainKeySet": true,
+        "icLengthOnchain": 17,
+        "icLengthVkey": 17,
+        "matchSnarkjsOrder": false,
+        "matchSwappedG2Order": true,
+        "match": true,
+        "g2CoordinateOrder": "onchain Fp2 = [c1,c0] vs snarkjs [c0,c1] (swapped)"
+      },
+      "11x1": {
+        "circuitDir": "11x01",
+        "vkeySha256": "6d25684afa7488c7b88d2a7c490655d0317ca4b28eb4a4b97799df6232baeadd",
+        "vkeyCurve": "bn128",
+        "vkeyProtocol": "groth16",
+        "nPublic": 14,
+        "onchainArtifactsIPFSHash": "QmVKmLtW4864ZA7EidLFe4hZrYhF8XXvHLxPFyN2mBVrkX",
+        "onchainKeySet": true,
+        "icLengthOnchain": 15,
+        "icLengthVkey": 15,
+        "matchSnarkjsOrder": false,
+        "matchSwappedG2Order": true,
+        "match": true,
+        "g2CoordinateOrder": "onchain Fp2 = [c1,c0] vs snarkjs [c0,c1] (swapped)"
+      },
+      "12x1": {
+        "circuitDir": "12x01",
+        "vkeySha256": "c3e00024cc2516a66acd23c75207372b99ac9f91d45ddb7bfd68ce78dd32c32d",
+        "vkeyCurve": "bn128",
+        "vkeyProtocol": "groth16",
+        "nPublic": 15,
+        "onchainArtifactsIPFSHash": "QmPtjnZmPgDsXLYiPbUHbMAHghnGgFWW1qT61ktFaBj2B9",
+        "onchainKeySet": true,
+        "icLengthOnchain": 16,
+        "icLengthVkey": 16,
+        "matchSnarkjsOrder": false,
+        "matchSwappedG2Order": true,
+        "match": true,
+        "g2CoordinateOrder": "onchain Fp2 = [c1,c0] vs snarkjs [c0,c1] (swapped)"
+      },
+      "13x1": {
+        "circuitDir": "13x01",
+        "vkeySha256": "39ba6f3f24b94abcbd950e2a42cb3ce59c79c346b5c466cc477d6a4f730eb5a6",
+        "vkeyCurve": "bn128",
+        "vkeyProtocol": "groth16",
+        "nPublic": 16,
+        "onchainArtifactsIPFSHash": "Qmash2vk7dYbt7Jot6he2qVBFq6AHi2i4GzLD4w8DgfjTB",
+        "onchainKeySet": true,
+        "icLengthOnchain": 17,
+        "icLengthVkey": 17,
+        "matchSnarkjsOrder": false,
+        "matchSwappedG2Order": true,
+        "match": true,
+        "g2CoordinateOrder": "onchain Fp2 = [c1,c0] vs snarkjs [c0,c1] (swapped)"
+      },
+      "1x1": {
+        "circuitDir": "01x01",
+        "vkeySha256": "b1295384591b05481ad16d579a64d0d4a4e014e251e90f1027d2bdf2dcc1a8f7",
+        "vkeyCurve": "bn128",
+        "vkeyProtocol": "groth16",
+        "nPublic": 4,
+        "onchainArtifactsIPFSHash": "QmbL79udF5fLb3yn4FsXzT9fTo5A6urwhM9UGS9f3nUJp4",
+        "onchainKeySet": true,
+        "icLengthOnchain": 5,
+        "icLengthVkey": 5,
+        "matchSnarkjsOrder": false,
+        "matchSwappedG2Order": true,
+        "match": true,
+        "g2CoordinateOrder": "onchain Fp2 = [c1,c0] vs snarkjs [c0,c1] (swapped)"
+      },
+      "1x10": {
+        "circuitDir": "01x10",
+        "vkeySha256": "8014f94afc2d3ed26e2ac589ac9ab02da91a18d9d9341851e6add04d0759428a",
+        "vkeyCurve": "bn128",
+        "vkeyProtocol": "groth16",
+        "nPublic": 13,
+        "onchainArtifactsIPFSHash": "QmW2ChgKec398c6x36k4eqKXj4CRqQ1PLZnkDiWZYtQJeN",
+        "onchainKeySet": true,
+        "icLengthOnchain": 14,
+        "icLengthVkey": 14,
+        "matchSnarkjsOrder": false,
+        "matchSwappedG2Order": true,
+        "match": true,
+        "g2CoordinateOrder": "onchain Fp2 = [c1,c0] vs snarkjs [c0,c1] (swapped)"
+      },
+      "1x13": {
+        "circuitDir": "01x13",
+        "vkeySha256": "3f2f3aebc87c8d559ae628810fad851b6be64936e37c29f29cab53af31a0d1a3",
+        "vkeyCurve": "bn128",
+        "vkeyProtocol": "groth16",
+        "nPublic": 16,
+        "onchainArtifactsIPFSHash": "Qmcxms8Ezg1ehBENPfTc1pkCJjeeAHWwQGquZ2EuRcJKHx",
+        "onchainKeySet": true,
+        "icLengthOnchain": 17,
+        "icLengthVkey": 17,
+        "matchSnarkjsOrder": false,
+        "matchSwappedG2Order": true,
+        "match": true,
+        "g2CoordinateOrder": "onchain Fp2 = [c1,c0] vs snarkjs [c0,c1] (swapped)"
+      },
+      "1x2": {
+        "circuitDir": "01x02",
+        "vkeySha256": "9369fa6ad3d7a1becf4b10cf4bd6a7eb83725cfb5cf75a08b191c5bc2cd479f4",
+        "vkeyCurve": "bn128",
+        "vkeyProtocol": "groth16",
+        "nPublic": 5,
+        "onchainArtifactsIPFSHash": "QmWFEVTTH3kdFxA8GLUKnCNZe5JwTVy7nJi2HgnzbVBLF4",
+        "onchainKeySet": true,
+        "icLengthOnchain": 6,
+        "icLengthVkey": 6,
+        "matchSnarkjsOrder": false,
+        "matchSwappedG2Order": true,
+        "match": true,
+        "g2CoordinateOrder": "onchain Fp2 = [c1,c0] vs snarkjs [c0,c1] (swapped)",
+        "artifactHashCheck": {
+          "zkey": {
+            "compressedSha256": "a3d69fc44bcb738e20a7a7d3cdb270b2a60789d9efcd7843ced2f32e0066f062",
+            "compressedBytes": 3534304,
+            "decompressedSha256": "8ef8e7abcfb5e60fb593d4d961657465f498435a0835adef05acc09534d7557b",
+            "decompressedBytes": 6121318,
+            "walletExpectedSha256": "8ef8e7abcfb5e60fb593d4d961657465f498435a0835adef05acc09534d7557b",
+            "match": true
+          },
+          "wasm": {
+            "compressedSha256": "10b8b9fa85df383f16b756094ead008e3c0e1ae728543c99ba40e51b4589f00d",
+            "compressedBytes": 891957,
+            "decompressedSha256": "6ce87ddb4e33cff9564338a8b1f58047b22809e5d198f243c777d1aa4eaaa1e3",
+            "decompressedBytes": 3007613,
+            "walletExpectedSha256": "6ce87ddb4e33cff9564338a8b1f58047b22809e5d198f243c777d1aa4eaaa1e3",
+            "match": true
+          }
+        }
+      },
+      "1x3": {
+        "circuitDir": "01x03",
+        "vkeySha256": "649561f264ee8dc6cfbf78a989d2978d848f6a5c730bb1817659edfa54266130",
+        "vkeyCurve": "bn128",
+        "vkeyProtocol": "groth16",
+        "nPublic": 6,
+        "onchainArtifactsIPFSHash": "QmdFK1nZhwYWXXmoZ5bhEeRwkyGuYdsqDBZLWkwdMGWw6k",
+        "onchainKeySet": true,
+        "icLengthOnchain": 7,
+        "icLengthVkey": 7,
+        "matchSnarkjsOrder": false,
+        "matchSwappedG2Order": true,
+        "match": true,
+        "g2CoordinateOrder": "onchain Fp2 = [c1,c0] vs snarkjs [c0,c1] (swapped)",
+        "artifactHashCheck": {
+          "zkey": {
+            "compressedSha256": "4e63a500b221dc0509c67c97c263b7ef603b062de1a9f525283287d4d6401193",
+            "compressedBytes": 3671986,
+            "decompressedSha256": "477aeca6a8ed3706f572bce0e99a7054e700a4e3c2ee4499d7013a4d7770e0d0",
+            "decompressedBytes": 6361742,
+            "walletExpectedSha256": "477aeca6a8ed3706f572bce0e99a7054e700a4e3c2ee4499d7013a4d7770e0d0",
+            "match": true
+          },
+          "wasm": {
+            "compressedSha256": "dd2b93b9845e7b7f68c96b13f78580cba7fc652f350f7e87a4b7a6f357e7961e",
+            "compressedBytes": 897691,
+            "decompressedSha256": "72e55865fccca077f443bae9f1e6762a156ea478a137efc1324fb79153050276",
+            "decompressedBytes": 3918931,
+            "walletExpectedSha256": "72e55865fccca077f443bae9f1e6762a156ea478a137efc1324fb79153050276",
+            "match": true
+          }
+        }
+      },
+      "1x4": {
+        "circuitDir": "01x04",
+        "vkeySha256": "40bb37d320a83cd6302ebef5c8f10cfc35159e7c51e0c0bd173769a72df35d14",
+        "vkeyCurve": "bn128",
+        "vkeyProtocol": "groth16",
+        "nPublic": 7,
+        "onchainArtifactsIPFSHash": "QmaEA2Cr5B233xq1fYNB36vLTo7XvyBPq3ag6tuiaFUCDV",
+        "onchainKeySet": true,
+        "icLengthOnchain": 8,
+        "icLengthVkey": 8,
+        "matchSnarkjsOrder": false,
+        "matchSwappedG2Order": true,
+        "match": true,
+        "g2CoordinateOrder": "onchain Fp2 = [c1,c0] vs snarkjs [c0,c1] (swapped)"
+      },
+      "1x5": {
+        "circuitDir": "01x05",
+        "vkeySha256": "db83c43ecd330334f556cf793b55969741944e361d52984f5f2034695e6f0b2c",
+        "vkeyCurve": "bn128",
+        "vkeyProtocol": "groth16",
+        "nPublic": 8,
+        "onchainArtifactsIPFSHash": "QmX8FunzN6a3wDTLzHhEBfRdbmp9ByPhxSmHyf1c4PF55q",
+        "onchainKeySet": true,
+        "icLengthOnchain": 9,
+        "icLengthVkey": 9,
+        "matchSnarkjsOrder": false,
+        "matchSwappedG2Order": true,
+        "match": true,
+        "g2CoordinateOrder": "onchain Fp2 = [c1,c0] vs snarkjs [c0,c1] (swapped)"
+      },
+      "2x1": {
+        "circuitDir": "02x01",
+        "vkeySha256": "a6f742faf9e279b70d7c92fc4346fe97c4f68e26ba5e7d613077e8f9f0704dc7",
+        "vkeyCurve": "bn128",
+        "vkeyProtocol": "groth16",
+        "nPublic": 5,
+        "onchainArtifactsIPFSHash": "Qmc43LPPCTjadzRdihEcLsXSp9oWJJvf9Aqk7kkXSdXib3",
+        "onchainKeySet": true,
+        "icLengthOnchain": 6,
+        "icLengthVkey": 6,
+        "matchSnarkjsOrder": false,
+        "matchSwappedG2Order": true,
+        "match": true,
+        "g2CoordinateOrder": "onchain Fp2 = [c1,c0] vs snarkjs [c0,c1] (swapped)"
+      },
+      "2x2": {
+        "circuitDir": "02x02",
+        "vkeySha256": "27ac4fc50fde0ca2dc62046f5f38715b6094676bcdbe4e2987875aba65cac620",
+        "vkeyCurve": "bn128",
+        "vkeyProtocol": "groth16",
+        "nPublic": 6,
+        "onchainArtifactsIPFSHash": "QmP5DgR8k6WyPsayRr172YCUg9NQHFC377FQS9C9J8fuWx",
+        "onchainKeySet": true,
+        "icLengthOnchain": 7,
+        "icLengthVkey": 7,
+        "matchSnarkjsOrder": false,
+        "matchSwappedG2Order": true,
+        "match": true,
+        "g2CoordinateOrder": "onchain Fp2 = [c1,c0] vs snarkjs [c0,c1] (swapped)",
+        "artifactHashCheck": {
+          "zkey": {
+            "compressedSha256": "62b9e8c024c5eb1acce99f1e4e4f294a6d8705eb958bae7889285a62483c7791",
+            "compressedBytes": 4747339,
+            "decompressedSha256": "47c279ec3fcc8bdcc7a2fb80078e38ba8ca3a7bbaa608967c3c3af82f1d454e5",
+            "decompressedBytes": 8461426,
+            "walletExpectedSha256": "47c279ec3fcc8bdcc7a2fb80078e38ba8ca3a7bbaa608967c3c3af82f1d454e5",
+            "match": true
+          },
+          "wasm": {
+            "compressedSha256": "6b13198e49d5c92df395e8b8fc0467ddce6aa64d4108df619519b89b75e90f97",
+            "compressedBytes": 901910,
+            "decompressedSha256": "8595023762a3067b70960be81e1a983c1630c9900d4caef3d608b9d849568829",
+            "decompressedBytes": 3936627,
+            "walletExpectedSha256": "8595023762a3067b70960be81e1a983c1630c9900d4caef3d608b9d849568829",
+            "match": true
+          }
+        }
+      },
+      "2x3": {
+        "circuitDir": "02x03",
+        "vkeySha256": "2c9162607a77773b5d030012bf0d87eecf27201ad8f2f0a319a7c1661df2fb71",
+        "vkeyCurve": "bn128",
+        "vkeyProtocol": "groth16",
+        "nPublic": 7,
+        "onchainArtifactsIPFSHash": "QmTjRNAmvNx6p3rNJXmLdifygGTbxnwgj2wSJBBCVi2y1F",
+        "onchainKeySet": true,
+        "icLengthOnchain": 8,
+        "icLengthVkey": 8,
+        "matchSnarkjsOrder": false,
+        "matchSwappedG2Order": true,
+        "match": true,
+        "g2CoordinateOrder": "onchain Fp2 = [c1,c0] vs snarkjs [c0,c1] (swapped)"
+      },
+      "2x4": {
+        "circuitDir": "02x04",
+        "vkeySha256": "a339431ed51ecb1091a7b0f9463f9dfa43e341c48438b52eefa70a805e2d4153",
+        "vkeyCurve": "bn128",
+        "vkeyProtocol": "groth16",
+        "nPublic": 8,
+        "onchainArtifactsIPFSHash": "QmchRXhpw6hzjP5bkLnMmmqFu8hhAiYhwa4NGWDUChgiNx",
+        "onchainKeySet": true,
+        "icLengthOnchain": 9,
+        "icLengthVkey": 9,
+        "matchSnarkjsOrder": false,
+        "matchSwappedG2Order": true,
+        "match": true,
+        "g2CoordinateOrder": "onchain Fp2 = [c1,c0] vs snarkjs [c0,c1] (swapped)"
+      },
+      "2x5": {
+        "circuitDir": "02x05",
+        "vkeySha256": "269566359b464db7fcfe8f0bd9b8770c4df014bbd50b91e449c1b06974bb015f",
+        "vkeyCurve": "bn128",
+        "vkeyProtocol": "groth16",
+        "nPublic": 9,
+        "onchainArtifactsIPFSHash": "QmXPAEoj26bwkhr6gUS1QuKXKDFZJJXBfvrJkqAJT9pCzQ",
+        "onchainKeySet": true,
+        "icLengthOnchain": 10,
+        "icLengthVkey": 10,
+        "matchSnarkjsOrder": false,
+        "matchSwappedG2Order": true,
+        "match": true,
+        "g2CoordinateOrder": "onchain Fp2 = [c1,c0] vs snarkjs [c0,c1] (swapped)"
+      },
+      "3x1": {
+        "circuitDir": "03x01",
+        "vkeySha256": "8b3d2ac067b17a39e15d01dda64c7475d7ad4f8b6415d7ddbed7a4ba59fe5d75",
+        "vkeyCurve": "bn128",
+        "vkeyProtocol": "groth16",
+        "nPublic": 6,
+        "onchainArtifactsIPFSHash": "QmREFyhkVEw1ovvGHXU1ReM4vjW9mA7eqHzjGMTJsGySGx",
+        "onchainKeySet": true,
+        "icLengthOnchain": 7,
+        "icLengthVkey": 7,
+        "matchSnarkjsOrder": false,
+        "matchSwappedG2Order": true,
+        "match": true,
+        "g2CoordinateOrder": "onchain Fp2 = [c1,c0] vs snarkjs [c0,c1] (swapped)"
+      },
+      "3x2": {
+        "circuitDir": "03x02",
+        "vkeySha256": "7bad88c95fd760225e454750f51e82cbea46a6deae7f88fadd4cf9c13e7c1720",
+        "vkeyCurve": "bn128",
+        "vkeyProtocol": "groth16",
+        "nPublic": 7,
+        "onchainArtifactsIPFSHash": "QmSaUbmKMbTBdtSa8Fsr3tzJvys7pFHHmAaHph6TdThJyk",
+        "onchainKeySet": true,
+        "icLengthOnchain": 8,
+        "icLengthVkey": 8,
+        "matchSnarkjsOrder": false,
+        "matchSwappedG2Order": true,
+        "match": true,
+        "g2CoordinateOrder": "onchain Fp2 = [c1,c0] vs snarkjs [c0,c1] (swapped)"
+      },
+      "3x3": {
+        "circuitDir": "03x03",
+        "vkeySha256": "a787e8353d148e290fe4e1b4037e45a0ecaccf91ffbdd3fabe17a1d5126dbb3e",
+        "vkeyCurve": "bn128",
+        "vkeyProtocol": "groth16",
+        "nPublic": 8,
+        "onchainArtifactsIPFSHash": "QmTnwWAhtMPtEZTu1bo2YFKRHMs3pkRU8e3pWHedBdePva",
+        "onchainKeySet": true,
+        "icLengthOnchain": 9,
+        "icLengthVkey": 9,
+        "matchSnarkjsOrder": false,
+        "matchSwappedG2Order": true,
+        "match": true,
+        "g2CoordinateOrder": "onchain Fp2 = [c1,c0] vs snarkjs [c0,c1] (swapped)"
+      },
+      "3x4": {
+        "circuitDir": "03x04",
+        "vkeySha256": "f2b1680c26e1e93c29493d52c794a2bf3ed24ab1307a64221e097f8da05b09e7",
+        "vkeyCurve": "bn128",
+        "vkeyProtocol": "groth16",
+        "nPublic": 9,
+        "onchainArtifactsIPFSHash": "Qmf3Mknq2Zi4c7WRAmGuVxipe1tEE4N89p4zfixheHV6Me",
+        "onchainKeySet": true,
+        "icLengthOnchain": 10,
+        "icLengthVkey": 10,
+        "matchSnarkjsOrder": false,
+        "matchSwappedG2Order": true,
+        "match": true,
+        "g2CoordinateOrder": "onchain Fp2 = [c1,c0] vs snarkjs [c0,c1] (swapped)"
+      },
+      "3x5": {
+        "circuitDir": "03x05",
+        "vkeySha256": "092b973a3f6980150af143fbc0d573881726374a9d1368109984773304d7af06",
+        "vkeyCurve": "bn128",
+        "vkeyProtocol": "groth16",
+        "nPublic": 10,
+        "onchainArtifactsIPFSHash": "QmcqLJdipLo5P7URXss5Qx79ckddEDj4peXgC1ysmKKoZQ",
+        "onchainKeySet": true,
+        "icLengthOnchain": 11,
+        "icLengthVkey": 11,
+        "matchSnarkjsOrder": false,
+        "matchSwappedG2Order": true,
+        "match": true,
+        "g2CoordinateOrder": "onchain Fp2 = [c1,c0] vs snarkjs [c0,c1] (swapped)"
+      },
+      "4x1": {
+        "circuitDir": "04x01",
+        "vkeySha256": "811185917141e500f7e3ee456c15c94f9be13c53c8987aff809201ed089ebb86",
+        "vkeyCurve": "bn128",
+        "vkeyProtocol": "groth16",
+        "nPublic": 7,
+        "onchainArtifactsIPFSHash": "QmfJ53eqnD1dzcqN47JPE2Q6FmzFuzQGPGh7XtqhoHw9dM",
+        "onchainKeySet": true,
+        "icLengthOnchain": 8,
+        "icLengthVkey": 8,
+        "matchSnarkjsOrder": false,
+        "matchSwappedG2Order": true,
+        "match": true,
+        "g2CoordinateOrder": "onchain Fp2 = [c1,c0] vs snarkjs [c0,c1] (swapped)"
+      },
+      "4x2": {
+        "circuitDir": "04x02",
+        "vkeySha256": "385e37c33566a6e069c3b87f5966c73894a26b14e965c71a4ebaadb2e0c4bf95",
+        "vkeyCurve": "bn128",
+        "vkeyProtocol": "groth16",
+        "nPublic": 8,
+        "onchainArtifactsIPFSHash": "QmTaugXjsMkpCbgpK1MJN5Som1MVhVSUH7KP21ggJiXC6C",
+        "onchainKeySet": true,
+        "icLengthOnchain": 9,
+        "icLengthVkey": 9,
+        "matchSnarkjsOrder": false,
+        "matchSwappedG2Order": true,
+        "match": true,
+        "g2CoordinateOrder": "onchain Fp2 = [c1,c0] vs snarkjs [c0,c1] (swapped)"
+      },
+      "4x3": {
+        "circuitDir": "04x03",
+        "vkeySha256": "9a4d94af24ecaabb86af3c9347af5786b603df0ef75fd747d8f85a2674d066a2",
+        "vkeyCurve": "bn128",
+        "vkeyProtocol": "groth16",
+        "nPublic": 9,
+        "onchainArtifactsIPFSHash": "QmSC1t5XJLvB5zUDLsPLP9xk677cgz58xGM2WXkZiy86L4",
+        "onchainKeySet": true,
+        "icLengthOnchain": 10,
+        "icLengthVkey": 10,
+        "matchSnarkjsOrder": false,
+        "matchSwappedG2Order": true,
+        "match": true,
+        "g2CoordinateOrder": "onchain Fp2 = [c1,c0] vs snarkjs [c0,c1] (swapped)"
+      },
+      "4x4": {
+        "circuitDir": "04x04",
+        "vkeySha256": "578118beb0c15cf34c41b937d811e556860709f06d2b0e33f69b5d51f27198c8",
+        "vkeyCurve": "bn128",
+        "vkeyProtocol": "groth16",
+        "nPublic": 10,
+        "onchainArtifactsIPFSHash": "QmejBKRe2rE3Uj4c3eJP2aa5MHKtRUuZfFkdu7fEe52nBS",
+        "onchainKeySet": true,
+        "icLengthOnchain": 11,
+        "icLengthVkey": 11,
+        "matchSnarkjsOrder": false,
+        "matchSwappedG2Order": true,
+        "match": true,
+        "g2CoordinateOrder": "onchain Fp2 = [c1,c0] vs snarkjs [c0,c1] (swapped)"
+      },
+      "4x5": {
+        "circuitDir": "04x05",
+        "vkeySha256": "0920444db58d4df09e23903d5369380c944f2d0d0862f3aab8cff67a50b4c7d9",
+        "vkeyCurve": "bn128",
+        "vkeyProtocol": "groth16",
+        "nPublic": 11,
+        "onchainArtifactsIPFSHash": "QmbQZmHTw2H2SKNFGzQ67vV44cYzJXpMBZ4as9zsPK4tN3",
+        "onchainKeySet": true,
+        "icLengthOnchain": 12,
+        "icLengthVkey": 12,
+        "matchSnarkjsOrder": false,
+        "matchSwappedG2Order": true,
+        "match": true,
+        "g2CoordinateOrder": "onchain Fp2 = [c1,c0] vs snarkjs [c0,c1] (swapped)"
+      },
+      "5x1": {
+        "circuitDir": "05x01",
+        "vkeySha256": "bc8730f3d3a84e8484fb2267dc507f9e57891cd593f8e0df271863e8cbb552ec",
+        "vkeyCurve": "bn128",
+        "vkeyProtocol": "groth16",
+        "nPublic": 8,
+        "onchainArtifactsIPFSHash": "QmbxwogNRMX66uHZBBH9TazvkZZZahDaS2FvtcGHnkPs8S",
+        "onchainKeySet": true,
+        "icLengthOnchain": 9,
+        "icLengthVkey": 9,
+        "matchSnarkjsOrder": false,
+        "matchSwappedG2Order": true,
+        "match": true,
+        "g2CoordinateOrder": "onchain Fp2 = [c1,c0] vs snarkjs [c0,c1] (swapped)"
+      },
+      "5x2": {
+        "circuitDir": "05x02",
+        "vkeySha256": "a581b737bd430abfb9bafdd5ba1856bf6d13e90ed30379d5043c3376b342b940",
+        "vkeyCurve": "bn128",
+        "vkeyProtocol": "groth16",
+        "nPublic": 9,
+        "onchainArtifactsIPFSHash": "QmWeveWSqwNRKbMy3U8W3HJbWBT7MXiLkqZSFprKkDimiP",
+        "onchainKeySet": true,
+        "icLengthOnchain": 10,
+        "icLengthVkey": 10,
+        "matchSnarkjsOrder": false,
+        "matchSwappedG2Order": true,
+        "match": true,
+        "g2CoordinateOrder": "onchain Fp2 = [c1,c0] vs snarkjs [c0,c1] (swapped)"
+      },
+      "5x3": {
+        "circuitDir": "05x03",
+        "vkeySha256": "495cfc940fc0fdfdfa741037f78d65475ac031dcd8e2adf616f2b741c5f5244c",
+        "vkeyCurve": "bn128",
+        "vkeyProtocol": "groth16",
+        "nPublic": 10,
+        "onchainArtifactsIPFSHash": "QmXGwLCwz8sxERVnu4fxH848behivaKrthChvjatq1k1BP",
+        "onchainKeySet": true,
+        "icLengthOnchain": 11,
+        "icLengthVkey": 11,
+        "matchSnarkjsOrder": false,
+        "matchSwappedG2Order": true,
+        "match": true,
+        "g2CoordinateOrder": "onchain Fp2 = [c1,c0] vs snarkjs [c0,c1] (swapped)"
+      },
+      "5x4": {
+        "circuitDir": "05x04",
+        "vkeySha256": "95bab966caee1b0373b065074110b77a1ddb19880ba72a000177c6dc475ee9a3",
+        "vkeyCurve": "bn128",
+        "vkeyProtocol": "groth16",
+        "nPublic": 11,
+        "onchainArtifactsIPFSHash": "Qma4L7qbUZ4wsH7YsaY83btyLjwNSL5Y43FjaDGcPMBYV3",
+        "onchainKeySet": true,
+        "icLengthOnchain": 12,
+        "icLengthVkey": 12,
+        "matchSnarkjsOrder": false,
+        "matchSwappedG2Order": true,
+        "match": true,
+        "g2CoordinateOrder": "onchain Fp2 = [c1,c0] vs snarkjs [c0,c1] (swapped)"
+      },
+      "5x5": {
+        "circuitDir": "05x05",
+        "vkeySha256": "0f50df11edddc3d5f89248cb9c8b0b4df6ed523adc9d1db85445cdc37698cb7c",
+        "vkeyCurve": "bn128",
+        "vkeyProtocol": "groth16",
+        "nPublic": 12,
+        "onchainArtifactsIPFSHash": "QmZAFvZDYnWUmpFbgTMqRTnmveTJwK2GjebMHDdmtFaDCP",
+        "onchainKeySet": true,
+        "icLengthOnchain": 13,
+        "icLengthVkey": 13,
+        "matchSnarkjsOrder": false,
+        "matchSwappedG2Order": true,
+        "match": true,
+        "g2CoordinateOrder": "onchain Fp2 = [c1,c0] vs snarkjs [c0,c1] (swapped)"
+      },
+      "6x1": {
+        "circuitDir": "06x01",
+        "vkeySha256": "fbb037c8313779b10f89f9ab0e49407644f18342ed05c55f1a78609f149a689f",
+        "vkeyCurve": "bn128",
+        "vkeyProtocol": "groth16",
+        "nPublic": 9,
+        "onchainArtifactsIPFSHash": "QmYdQTe3BX5gdH1G2cFhz4KxqVRcd7cRwvqhiSJByqBDkm",
+        "onchainKeySet": true,
+        "icLengthOnchain": 10,
+        "icLengthVkey": 10,
+        "matchSnarkjsOrder": false,
+        "matchSwappedG2Order": true,
+        "match": true,
+        "g2CoordinateOrder": "onchain Fp2 = [c1,c0] vs snarkjs [c0,c1] (swapped)"
+      },
+      "6x2": {
+        "circuitDir": "06x02",
+        "vkeySha256": "cd5a8102fb84f32bbf4e2a34dae0168a5e5a4d10976d2a0f45b8730abc9772a2",
+        "vkeyCurve": "bn128",
+        "vkeyProtocol": "groth16",
+        "nPublic": 10,
+        "onchainArtifactsIPFSHash": "QmUmAMMDrLj9yXiV1d4qBMFDEZHDaiC64EpyMrFJSuazjb",
+        "onchainKeySet": true,
+        "icLengthOnchain": 11,
+        "icLengthVkey": 11,
+        "matchSnarkjsOrder": false,
+        "matchSwappedG2Order": true,
+        "match": true,
+        "g2CoordinateOrder": "onchain Fp2 = [c1,c0] vs snarkjs [c0,c1] (swapped)"
+      },
+      "6x3": {
+        "circuitDir": "06x03",
+        "vkeySha256": "e838f9e54c9193cffe2e5e12cdcc55c820e34eafa7d7cd9bd0c2507fc44cccf4",
+        "vkeyCurve": "bn128",
+        "vkeyProtocol": "groth16",
+        "nPublic": 11,
+        "onchainArtifactsIPFSHash": "QmZJF7nPQaWveKFedWJNttBykyfcVJ74RBw2GQrRYaXabp",
+        "onchainKeySet": true,
+        "icLengthOnchain": 12,
+        "icLengthVkey": 12,
+        "matchSnarkjsOrder": false,
+        "matchSwappedG2Order": true,
+        "match": true,
+        "g2CoordinateOrder": "onchain Fp2 = [c1,c0] vs snarkjs [c0,c1] (swapped)"
+      },
+      "6x4": {
+        "circuitDir": "06x04",
+        "vkeySha256": "c6814cc667bfe9f0749848a034afa559ab459fb64747be722b34c7eafa03c5cf",
+        "vkeyCurve": "bn128",
+        "vkeyProtocol": "groth16",
+        "nPublic": 12,
+        "onchainArtifactsIPFSHash": "QmRVm4bnrLXgQzK5LgqG9MThhNHfw6myYzvpYw7BJTobWP",
+        "onchainKeySet": true,
+        "icLengthOnchain": 13,
+        "icLengthVkey": 13,
+        "matchSnarkjsOrder": false,
+        "matchSwappedG2Order": true,
+        "match": true,
+        "g2CoordinateOrder": "onchain Fp2 = [c1,c0] vs snarkjs [c0,c1] (swapped)"
+      },
+      "6x5": {
+        "circuitDir": "06x05",
+        "vkeySha256": "c5fb91369a17ea5ba15bd66f22b31e5fc09a8fd55be0f6f680f5f2322430d3fc",
+        "vkeyCurve": "bn128",
+        "vkeyProtocol": "groth16",
+        "nPublic": 13,
+        "onchainArtifactsIPFSHash": "QmRZaVjV95zEhy24moZV1hWmS2znLQjKPp4x1sAGPkLga7",
+        "onchainKeySet": true,
+        "icLengthOnchain": 14,
+        "icLengthVkey": 14,
+        "matchSnarkjsOrder": false,
+        "matchSwappedG2Order": true,
+        "match": true,
+        "g2CoordinateOrder": "onchain Fp2 = [c1,c0] vs snarkjs [c0,c1] (swapped)"
+      },
+      "7x1": {
+        "circuitDir": "07x01",
+        "vkeySha256": "293ed8cb27f4f6a6e26e38dcafc0fdefb8c2f66dacdc4bbbf9596fce5a6dc001",
+        "vkeyCurve": "bn128",
+        "vkeyProtocol": "groth16",
+        "nPublic": 10,
+        "onchainArtifactsIPFSHash": "QmTYgCn2kc1E742GufVsMRQk4MuGBdcNTotyu8wkzFvGnK",
+        "onchainKeySet": true,
+        "icLengthOnchain": 11,
+        "icLengthVkey": 11,
+        "matchSnarkjsOrder": false,
+        "matchSwappedG2Order": true,
+        "match": true,
+        "g2CoordinateOrder": "onchain Fp2 = [c1,c0] vs snarkjs [c0,c1] (swapped)"
+      },
+      "7x2": {
+        "circuitDir": "07x02",
+        "vkeySha256": "f55ff8ffa93d3a81884ae6f3fc8be9e6b02fb7603bc455b5ddabfd957fdef372",
+        "vkeyCurve": "bn128",
+        "vkeyProtocol": "groth16",
+        "nPublic": 11,
+        "onchainArtifactsIPFSHash": "QmeSdtvnNdQ8avY6QXsG6bhM3ZpDea97pi92U2pyjQLrKw",
+        "onchainKeySet": true,
+        "icLengthOnchain": 12,
+        "icLengthVkey": 12,
+        "matchSnarkjsOrder": false,
+        "matchSwappedG2Order": true,
+        "match": true,
+        "g2CoordinateOrder": "onchain Fp2 = [c1,c0] vs snarkjs [c0,c1] (swapped)"
+      },
+      "7x3": {
+        "circuitDir": "07x03",
+        "vkeySha256": "58d0bd28f567d26467089454da760760fc3c1f871f574dd2bacd290cf06193b4",
+        "vkeyCurve": "bn128",
+        "vkeyProtocol": "groth16",
+        "nPublic": 12,
+        "onchainArtifactsIPFSHash": "QmaPTsb4uaA6W2eFEKJD4BagaguF1BfLBbVKbxZpR3Uyj8",
+        "onchainKeySet": true,
+        "icLengthOnchain": 13,
+        "icLengthVkey": 13,
+        "matchSnarkjsOrder": false,
+        "matchSwappedG2Order": true,
+        "match": true,
+        "g2CoordinateOrder": "onchain Fp2 = [c1,c0] vs snarkjs [c0,c1] (swapped)"
+      },
+      "7x4": {
+        "circuitDir": "07x04",
+        "vkeySha256": "135325f29a6680ac869e4fbcce10f69f5c0f24262a8493f4a33658932be8e674",
+        "vkeyCurve": "bn128",
+        "vkeyProtocol": "groth16",
+        "nPublic": 13,
+        "onchainArtifactsIPFSHash": "QmTcWNApcRHhCWvNxcnavBKECS3LfshmijLkUvzLUaugDT",
+        "onchainKeySet": true,
+        "icLengthOnchain": 14,
+        "icLengthVkey": 14,
+        "matchSnarkjsOrder": false,
+        "matchSwappedG2Order": true,
+        "match": true,
+        "g2CoordinateOrder": "onchain Fp2 = [c1,c0] vs snarkjs [c0,c1] (swapped)"
+      },
+      "7x5": {
+        "circuitDir": "07x05",
+        "vkeySha256": "b0b09a1ee425f83707112fd38efc1c8388230a5004af6ba64d58fa9630d7829b",
+        "vkeyCurve": "bn128",
+        "vkeyProtocol": "groth16",
+        "nPublic": 14,
+        "onchainArtifactsIPFSHash": "Qmd5heRoJKGXmGVYBrHEKKgcbiVX38sxjwNk5yUZVuUfJR",
+        "onchainKeySet": true,
+        "icLengthOnchain": 15,
+        "icLengthVkey": 15,
+        "matchSnarkjsOrder": false,
+        "matchSwappedG2Order": true,
+        "match": true,
+        "g2CoordinateOrder": "onchain Fp2 = [c1,c0] vs snarkjs [c0,c1] (swapped)"
+      },
+      "8x1": {
+        "circuitDir": "08x01",
+        "vkeySha256": "326ba474e36fbe2163953a07a605477d32d4d81061591170d46cc6df584d3c8a",
+        "vkeyCurve": "bn128",
+        "vkeyProtocol": "groth16",
+        "nPublic": 11,
+        "onchainArtifactsIPFSHash": "QmcZR82YQbCJgoFQL3GcCSRNjE99nF4o7NUv82TzHp92E9",
+        "onchainKeySet": true,
+        "icLengthOnchain": 12,
+        "icLengthVkey": 12,
+        "matchSnarkjsOrder": false,
+        "matchSwappedG2Order": true,
+        "match": true,
+        "g2CoordinateOrder": "onchain Fp2 = [c1,c0] vs snarkjs [c0,c1] (swapped)"
+      },
+      "8x2": {
+        "circuitDir": "08x02",
+        "vkeySha256": "b2f87123ffd7bc4e6ee56b6d412a64d05b7baed6192b6f5bcdb9b7805add342d",
+        "vkeyCurve": "bn128",
+        "vkeyProtocol": "groth16",
+        "nPublic": 12,
+        "onchainArtifactsIPFSHash": "QmaQmiQuY2gmsJ4oTcZgNstFFoKw6tkbUoBAcz1zFNdbzz",
+        "onchainKeySet": true,
+        "icLengthOnchain": 13,
+        "icLengthVkey": 13,
+        "matchSnarkjsOrder": false,
+        "matchSwappedG2Order": true,
+        "match": true,
+        "g2CoordinateOrder": "onchain Fp2 = [c1,c0] vs snarkjs [c0,c1] (swapped)"
+      },
+      "8x3": {
+        "circuitDir": "08x03",
+        "vkeySha256": "13542d24c7e3849a76873af65dd53c1718dfe0a0a05d1294dc32f22687ac98e0",
+        "vkeyCurve": "bn128",
+        "vkeyProtocol": "groth16",
+        "nPublic": 13,
+        "onchainArtifactsIPFSHash": "QmZXtVz66tCd6UFS2RBFAtgn1HoyhegWLEGk1vJf2cTX3h",
+        "onchainKeySet": true,
+        "icLengthOnchain": 14,
+        "icLengthVkey": 14,
+        "matchSnarkjsOrder": false,
+        "matchSwappedG2Order": true,
+        "match": true,
+        "g2CoordinateOrder": "onchain Fp2 = [c1,c0] vs snarkjs [c0,c1] (swapped)"
+      },
+      "8x4": {
+        "circuitDir": "08x04",
+        "vkeySha256": "a401bb5a10877224fa541cee7e80e2c665379cbea4d5cc9b17a1d254819808b9",
+        "vkeyCurve": "bn128",
+        "vkeyProtocol": "groth16",
+        "nPublic": 14,
+        "onchainArtifactsIPFSHash": "QmfCJTzk6yL9MGkieF3uiRJvqr4HpkJA7y3oPVLHzUGtC9",
+        "onchainKeySet": true,
+        "icLengthOnchain": 15,
+        "icLengthVkey": 15,
+        "matchSnarkjsOrder": false,
+        "matchSwappedG2Order": true,
+        "match": true,
+        "g2CoordinateOrder": "onchain Fp2 = [c1,c0] vs snarkjs [c0,c1] (swapped)"
+      },
+      "8x5": {
+        "circuitDir": "08x05",
+        "vkeySha256": "3293783fd0adb8d30e8213d7c9c30ba7bd05bbbb18a66bb19d7c39993e07b862",
+        "vkeyCurve": "bn128",
+        "vkeyProtocol": "groth16",
+        "nPublic": 15,
+        "onchainArtifactsIPFSHash": "QmRu2gF5YPrJzM2JKTZYqgWXQGmyQmULeqnTj8XZDertnX",
+        "onchainKeySet": true,
+        "icLengthOnchain": 16,
+        "icLengthVkey": 16,
+        "matchSnarkjsOrder": false,
+        "matchSwappedG2Order": true,
+        "match": true,
+        "g2CoordinateOrder": "onchain Fp2 = [c1,c0] vs snarkjs [c0,c1] (swapped)"
+      },
+      "9x1": {
+        "circuitDir": "09x01",
+        "vkeySha256": "7b165df34e81c14689dca7a790dbf2482ba31273cfaa5d0bb2e376cc52ae4e9f",
+        "vkeyCurve": "bn128",
+        "vkeyProtocol": "groth16",
+        "nPublic": 12,
+        "onchainArtifactsIPFSHash": "QmdxhF8eDrmabzGM77T2H2kFkdkgrTtv3v9CPHP1VPhUA7",
+        "onchainKeySet": true,
+        "icLengthOnchain": 13,
+        "icLengthVkey": 13,
+        "matchSnarkjsOrder": false,
+        "matchSwappedG2Order": true,
+        "match": true,
+        "g2CoordinateOrder": "onchain Fp2 = [c1,c0] vs snarkjs [c0,c1] (swapped)"
+      },
+      "9x2": {
+        "circuitDir": "09x02",
+        "vkeySha256": "d61f95ce784d22873843fd40e75ae8b20f74778ecd525300f59b020ddbb0199f",
+        "vkeyCurve": "bn128",
+        "vkeyProtocol": "groth16",
+        "nPublic": 13,
+        "onchainArtifactsIPFSHash": "QmYEyET4V5R6FURpwbQuhsJjrEW1uQwLc9ufiCZGeBttiU",
+        "onchainKeySet": true,
+        "icLengthOnchain": 14,
+        "icLengthVkey": 14,
+        "matchSnarkjsOrder": false,
+        "matchSwappedG2Order": true,
+        "match": true,
+        "g2CoordinateOrder": "onchain Fp2 = [c1,c0] vs snarkjs [c0,c1] (swapped)"
+      },
+      "9x3": {
+        "circuitDir": "09x03",
+        "vkeySha256": "f9043c0e23d8ada2f28fdfe97d5ebe4e0ccbcdfada595bcfc5a69e36f7a32742",
+        "vkeyCurve": "bn128",
+        "vkeyProtocol": "groth16",
+        "nPublic": 14,
+        "onchainArtifactsIPFSHash": "QmcoxvmcJ5gV2A6okZV6e6XjigTso562PJpF6vQe4M9TPr",
+        "onchainKeySet": true,
+        "icLengthOnchain": 15,
+        "icLengthVkey": 15,
+        "matchSnarkjsOrder": false,
+        "matchSwappedG2Order": true,
+        "match": true,
+        "g2CoordinateOrder": "onchain Fp2 = [c1,c0] vs snarkjs [c0,c1] (swapped)"
+      },
+      "9x4": {
+        "circuitDir": "09x04",
+        "vkeySha256": "a712cd1991aa03fcd321e0c62f966032c03e748a21fe4902e477762029e737bd",
+        "vkeyCurve": "bn128",
+        "vkeyProtocol": "groth16",
+        "nPublic": 15,
+        "onchainArtifactsIPFSHash": "QmbSNpGNEPcApT1YT9FNwA9DjefJSH3EWetWXPaTZWP7WG",
+        "onchainKeySet": true,
+        "icLengthOnchain": 16,
+        "icLengthVkey": 16,
+        "matchSnarkjsOrder": false,
+        "matchSwappedG2Order": true,
+        "match": true,
+        "g2CoordinateOrder": "onchain Fp2 = [c1,c0] vs snarkjs [c0,c1] (swapped)"
+      },
+      "9x5": {
+        "circuitDir": "09x05",
+        "vkeySha256": "aed3bfebc6c511e80ed52459668446fcca1e187fad8fd2c0496cbd2ff1bdf26f",
+        "vkeyCurve": "bn128",
+        "vkeyProtocol": "groth16",
+        "nPublic": 16,
+        "onchainArtifactsIPFSHash": "QmXKWp4pPX1fJ85htArLnzPuCz3nDYYwJPy6Jh3PLHpmwW",
+        "onchainKeySet": true,
+        "icLengthOnchain": 17,
+        "icLengthVkey": 17,
+        "matchSnarkjsOrder": false,
+        "matchSwappedG2Order": true,
+        "match": true,
+        "g2CoordinateOrder": "onchain Fp2 = [c1,c0] vs snarkjs [c0,c1] (swapped)"
+      }
+    },
+    "summary": {
+      "shapesChecked": 54,
+      "matched": 54,
+      "mismatched": [],
+      "curvesInVkeys": [
+        "bn128"
+      ],
+      "protocols": [
+        "groth16"
+      ],
+      "walletHashesCoverShapes": true,
+      "artifactHashChecksRun": 6,
+      "artifactHashChecksPassed": true,
+      "artifactHashChecksNote": "sample shapes 1x2, 2x2, 1x3"
+    },
+    "poi": {
+      "POI_3x3": {
+        "vkeySha256": "e6ac836dcabb1d70f3924f172d8edd52e09269f87a0d5b977650c63a8070bd31",
+        "curve": "bn128",
+        "protocol": "groth16",
+        "nPublic": 8,
+        "walletZkeyHash": "a128e273f8a7b9fa9e04e17da079b89a57e416db845864d0d5c88570564a2066",
+        "note": "Not deployed on the Sepolia proxy; off-chain/PPOI node verified."
+      },
+      "POI_13x13": {
+        "vkeySha256": "b939fbc34c9ba9cc294a8b5c1e72ddc4088e559d351dc4fab7b71234d34bbb17",
+        "curve": "bn128",
+        "protocol": "groth16",
+        "nPublic": 28,
+        "walletZkeyHash": "1ec7c1230a3985f752c5cbeafedcb152902d0d293d9b69477032a0d7d736ef53",
+        "note": "Not deployed on the Sepolia proxy; off-chain/PPOI node verified."
+      }
+    }
+  },
+  "tokens": {
+    "candidates": [
+      {
+        "address": "0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238",
+        "why": "Circle USDC Sepolia (issuer-published address) -- candidate only",
+        "codePresent": true,
+        "codeKeccak256": "0xcd3f29e2ea9c61dadd48bfeaf8b2884b6de9dfee7bf45329452c4c33d0868ceb",
+        "codeBytes": 1798,
+        "name": {
+          "ok": true,
+          "value": "\"USDC\""
+        },
+        "symbol": {
+          "ok": true,
+          "value": "\"USDC\""
+        },
+        "decimals": {
+          "ok": true,
+          "value": "6"
+        },
+        "totalSupply": {
+          "ok": true,
+          "value": "10741838882045485219 [1.074e19]"
+        },
+        "impl": "0xda317c1d3e835dd5f1be459006471acaa1289068",
+        "implementationCodeKeccak256": "0xf4898b096a273d86cda13cce6503404da4005565fae6026a94919b231229d85b",
+        "implementationName": {
+          "ok": true,
+          "value": "\"\""
+        },
+        "railgunTokenBlocklisted": {
+          "ok": true,
+          "value": "false"
+        },
+        "decision": "NOT APPROVED. Candidate evidence for owner decision only."
+      },
+      {
+        "address": "0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14",
+        "why": "RAILGUN Sepolia wrapped base token (shared-models 8.2.3 BaseTokenWrappedAddress)",
+        "codePresent": true,
+        "codeKeccak256": "0xc864e10689f2da18833652a3b075d43106e87f0f90d95ee64f6f0b33bc026083",
+        "codeBytes": 3124,
+        "name": {
+          "ok": true,
+          "value": "\"Wrapped Ether\""
+        },
+        "symbol": {
+          "ok": true,
+          "value": "\"WETH\""
+        },
+        "decimals": {
+          "ok": true,
+          "value": "18"
+        },
+        "totalSupply": {
+          "ok": true,
+          "value": "192389278698984344762994 [1.923e23]"
+        },
+        "impl": "0x0000000000000000000000000000000000000000",
+        "railgunTokenBlocklisted": {
+          "ok": true,
+          "value": "false"
+        },
+        "decision": "NOT APPROVED. Candidate evidence for owner decision only."
+      }
+    ],
+    "docsStablecoinForSepolia": "None found: docs.railgun.org (via Context7 /websites/railgun queries) lists no Sepolia stablecoin; shared-models only names WETH9 for Sepolia. [UNVERIFIED beyond that search]"
+  },
+  "liveness": {
+    "fromBlock": 12299131,
+    "toBlock": 12349130,
+    "spanBlocks": 50000,
+    "chunkBlocks": 10000,
+    "eventSignaturesFromHarnessBuild36bcf5ed": {
+      "Nullified": {
+        "signature": "Nullified(uint16,bytes32[])",
+        "topic0": "0x781745c57906dc2f175fec80a9c691744c91c48a34a83672c41c2604774eb11f"
+      },
+      "Shield": {
+        "signature": "Shield(uint256,uint256,(bytes32,(uint8,address,uint256),uint120)[],(bytes32[3],bytes32)[],uint256[])",
+        "topic0": "0x3a5b9dc26075a3801a6ddccf95fec485bb7500a91b44cec1add984c21ee6db3b"
+      },
+      "Transact": {
+        "signature": "Transact(uint256,uint256,bytes32[],(bytes32[4],bytes32,bytes32,bytes,bytes)[])",
+        "topic0": "0x56a618cda1e34057b7f849a5792f6c8587a2dbe11c83d0254e72cb3daffda7d1"
+      },
+      "Unshield": {
+        "signature": "Unshield(address,(uint8,address,uint256),uint256,uint256)",
+        "topic0": "0xd93cf895c7d5b2cd7dc7a098b678b3089f37d91f48d9b83a0800a91cbdf05284"
+      }
+    },
+    "counts": {
+      "Nullified": 25,
+      "Shield": 29,
+      "Transact": 22,
+      "Unshield": 18
+    },
+    "lastSeenBlock": {
+      "Nullified": 12327257,
+      "Shield": 12327266,
+      "Transact": 12327257,
+      "Unshield": 12327257
+    },
+    "errors": [],
+    "complete": true,
+    "lastEventBlockOnContract": {
+      "ok": true,
+      "value": "12327266 [1.232e7]"
+    },
+    "note": "Event signatures are from the harness build of 36bcf5ed (.cache/rg-build/out/RailgunSmartWallet.sol/RailgunSmartWallet.json); the deployed implementation matches 4beb117f2dc1fd603364cddd5b642175cac9dffd per provenance. A signature the deployment does not emit would count 0 here."
+  },
+  "poi": {
+    "source": "shared-models@8.2.3 dist/models/network-config.js NETWORK_CONFIG.Ethereum_Sepolia",
+    "sepoliaPoiLaunchBlock": 5944700,
+    "sepoliaPoiLaunchTimestamp": 1716309480,
+    "sepoliaSupportsV3": false,
+    "deploymentBlock": 5784866,
+    "supportsV3ByNetwork": {
+      "Ethereum": false,
+      "BNB_Chain": false,
+      "Polygon": false,
+      "Arbitrum": false,
+      "Base": false,
+      "Ethereum_Ropsten": false,
+      "Ethereum_Goerli": false,
+      "Ethereum_Sepolia": false,
+      "Polygon_Amoy": true,
+      "Polygon_Mumbai": true,
+      "Arbitrum_Goerli": false,
+      "Hardhat": true
+    },
+    "poiNodeUrlDefaultsInSdk": "NONE. wallet 11.3.5 startRailgunEngine(poiNodeURLs?: string[]) default undefined; shared-models 8.2.3 and engine 9.9.1 contain no POI node URL. Apps supply them.",
+    "documentedPublicAggregator": {
+      "url": "https://ppoi-agg.horsewithsixlegs.xyz",
+      "source": "https://docs.railgun.org/developer-guide/wallet/getting-started/5.-start-the-railgun-privacy-engine (docs: public aggregator for testing, not production)",
+      "probeMethod": "ppoi_health (JSON-RPC POST, empty params, no user data)",
+      "probe": {
+        "run": false,
+        "reason": "opt-in only (--poi-probe); the POI aggregator is not contacted by default"
+      }
+    }
+  },
+  "runFinishedAt": "2026-12-16T11:09:00.496Z"
+}

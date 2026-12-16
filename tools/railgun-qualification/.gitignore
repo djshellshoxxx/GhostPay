@@ -1,0 +1,4 @@
+node_modules/
+.cache/
+out/
+evidence/*.tmp.json

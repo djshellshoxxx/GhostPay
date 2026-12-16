@@ -1,0 +1,19 @@
+{
+  "name": "@ghostpay-internal/railgun-qualification-browser",
+  "version": "0.0.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "description": "Browser measurement of the authentic upstream RAILGUN SDK (bundled from ../node_modules) on a local anvil chain (31337). Not an npm workspace, never shipped.",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "node src/build.mjs",
+    "measure": "node src/measure.mjs --out evidence/browser-perf.json"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "level-js": "6.1.0"
+  }
+}
