@@ -139,6 +139,12 @@ describe('checkStorageHealth', () => {
       expect(await checkStorageHealth()).toEqual({ persistence: 'persistent', lowHeadroom: false, usedPercent: undefined, canRequestPersistence: false });
     });
 
+    it('for an answer whose fields throw when read', async () => {
+      const hostile = { get usage(): never { throw new TypeError('revoked'); }, quota: 100 };
+      stubNavigator(manager({ persisted: true, estimate: hostile }).storage);
+      expect(await checkStorageHealth()).toEqual({ persistence: 'persistent', lowHeadroom: false, usedPercent: undefined, canRequestPersistence: false });
+    });
+
     it.each([
       ['throws synchronously', () => { throw new TypeError('no shelf'); }],
       ['rejects', () => Promise.reject(new Error('quota check failed'))],
@@ -221,6 +227,13 @@ describe('checkStorageHealth', () => {
       release(true);
       await vi.advanceTimersByTimeAsync(0);
     });
+  });
+
+  it('treats a method that throws when it is looked up as missing', async () => {
+    const storage = { persisted: () => Promise.resolve(false), get persist(): never { throw new TypeError('blocked'); } };
+    stubNavigator(storage);
+    expect(await checkStorageHealth()).toEqual({ persistence: 'notPersistent', lowHeadroom: false, usedPercent: undefined, canRequestPersistence: false });
+    expect((await requestPersistentStorage()).outcome).toBe('unavailable');
   });
 
   it('takes an explicit environment so a caller can inject a manager without touching globals', async () => {
