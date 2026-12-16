@@ -50,6 +50,8 @@ function installProbe() {
 
 const context = await chromium.launchPersistentContext(request.profileDir, {
   executablePath: request.executablePath, headless: true, serviceWorkers: 'block', acceptDownloads: false,
+  // false emulates a browser with scripting off (Tor Browser Safest): page scripts do not run, the harness still reads the DOM.
+  javaScriptEnabled: request.javaScriptEnabled !== false,
 });
 const requests = [];
 const failed = [];
@@ -86,7 +88,8 @@ for (const action of request.actions ?? []) {
   if (action.type === 'open') {
     await page.locator('#journal-file').setInputFiles(action.file === null ? [] : action.file);
     await page.locator('#passphrase').fill(action.passphrase ?? '');
-    await page.locator('#open-journal').click();
+    // Without scripting the click starts a native form submission that the page's policy blocks; do not wait for it.
+    await page.locator('#open-journal').click({ noWaitAfter: request.javaScriptEnabled === false, timeout: 15_000 });
     if (action.announce) process.stdout.write('OPENING\n');
     // A `required` field that is empty makes the browser block submission itself, so no status is ever written.
     if (action.noSettle) await page.waitForTimeout(action.noSettleMs ?? 400);

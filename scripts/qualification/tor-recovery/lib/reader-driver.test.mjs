@@ -49,3 +49,18 @@ test('positive control: the probe records storage, network and download activity
   }
   assert.ok(result.requests.some((u) => u.startsWith('http://192.0.2.1/')), 'the request log must show the attempted fetch');
 });
+
+test('javaScriptEnabled:false runs no page script: a real export and the right passphrase produce no status and no evidence', async () => {
+  const open = { type: 'open', label: 'inert', file: join(box.root, 'newer.txt'), passphrase: fixtures.passphrase, noSettle: true, noSettleMs: 600 };
+  const { run, result } = await runReader(box, { html: reader.path, javaScriptEnabled: false, probe: false, actions: [open] });
+  assert.equal(run.status, 0, run.stderr.toString());
+  const [view] = result.results;
+  assert.equal(view.status, '', 'no script wrote a status');
+  assert.equal(view.articles.length, 0);
+  assert.equal(view.fileCount, 1, 'the file was chosen: the form accepted it, nothing read it');
+  assert.match(result.environment.bodyText, /Offline payment journal reader/);
+  assert.deepEqual(result.pageErrors, []);
+  // Control: the same actions with scripting on do open the journal.
+  const on = await runReader(box, { html: reader.path, profile: 'profile-on', probe: false, actions: [{ ...open, noSettle: false }] });
+  assert.match(on.result.results[0].status, /^Journal opened\./);
+});
