@@ -88,9 +88,11 @@ for (const action of request.actions ?? []) {
   if (action.type === 'open') {
     await page.locator('#journal-file').setInputFiles(action.file === null ? [] : action.file);
     await page.locator('#passphrase').fill(action.passphrase ?? '');
+    // The marker goes out BEFORE the click: decryption runs on the page's main thread, so the click only returns once most of
+    // it is done, and a marker printed after it leaves too little time for a kill to land mid-decryption (measured ~160 ms).
+    if (action.announce) process.stdout.write('OPENING\n');
     // Without scripting the click starts a native form submission that the page's policy blocks; do not wait for it.
     await page.locator('#open-journal').click({ noWaitAfter: request.javaScriptEnabled === false, timeout: 15_000 });
-    if (action.announce) process.stdout.write('OPENING\n');
     // A `required` field that is empty makes the browser block submission itself, so no status is ever written.
     if (action.noSettle) await page.waitForTimeout(action.noSettleMs ?? 400);
     else await page.waitForFunction(() => {

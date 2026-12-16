@@ -174,7 +174,8 @@ test('SC-10 interrupted recovery: killing the browser mid-decryption leaves no s
     actions: [open('killed mid-open', fx.journal.paths.newer, pass, { announce: true })],
     killOnOutput: { pattern: /OPENING/, delayMs: 250 },
   });
-  assert.equal(killed.run.signal, 'SIGKILL', 'the whole process group was killed');
+  const why = () => `status=${killed.run.status} signal=${killed.run.signal} ms=${killed.run.elapsedMs} stdout=${JSON.stringify(killed.run.stdout.toString().slice(0, 200))} stderr=${JSON.stringify(killed.run.stderr.toString().slice(0, 600))}`;
+  assert.equal(killed.run.signal, 'SIGKILL', `the whole process group was killed (${why()})`);
   assert.equal(killed.result, undefined, 'no result line: the run never finished');
   const stragglers = reapStragglers(box);
   const afterKill = scanTreeDetailed(box.root, canaries);
