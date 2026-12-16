@@ -374,7 +374,7 @@ function InvoiceForm({ supportedOnly }: { readonly supportedOnly: boolean }): Re
               <Notice kind="info">{t('create.buffer.v2Notice')}</Notice>
             </>
           )}
-          {!minimalMetadata && <Field label={t('create.memo')}>{(id) => <textarea id={id} rows={2} maxLength={500} value={memo} onChange={(e) => { change({ memo: e.target.value }); }} />}</Field>}
+          {!minimalMetadata && <Field label={t('create.memo')}>{(id) => <textarea id={id} rows={2} maxLength={500} spellCheck={false} value={memo} onChange={(e) => { change({ memo: e.target.value }); }} />}</Field>}
           <div className="check">
             <input id="enc" type="checkbox" checked={encrypt} disabled={protectWithPassphrase} onChange={(e) => { change({ encrypt: e.target.checked }); }} />
             <label htmlFor="enc">{minimalMetadata ? t('create.metadata.bearer') : t('create.encrypt')}</label>
@@ -426,7 +426,7 @@ function InvoiceForm({ supportedOnly }: { readonly supportedOnly: boolean }): Re
           {registration?.kind === 'busy' && <Notice kind="info">{t('create.registration.busy')}</Notice>}
           {registration?.kind === 'ok' && <Notice kind="ok">{t('create.registration.ok')}</Notice>}
           {registration?.kind === 'error' && <Notice kind="warn">{t('create.registration.error', { message: displayMessage(registration.message, t) })}</Notice>}
-          <Field label={t('create.link.label')}>{(id) => <textarea id={id} readOnly rows={4} className="mono" value={visibleCreated.link} onFocus={(e) => { e.currentTarget.select(); }} />}</Field>
+          <Field label={t('create.link.label')}>{(id) => <textarea id={id} readOnly rows={4} className="mono" spellCheck={false} value={visibleCreated.link} onFocus={(e) => { e.currentTarget.select(); }} />}</Field>
           <p><CopyButton text={visibleCreated.link} label={t('create.link.copy')} autoClearAfterMs={app.settings.invoiceLinkClipboardDelaySec * 1_000} /></p>
           <DownloadInvoiceLink link={visibleCreated.link} />
           <PaymentRequestDownload fragment={visibleCreated.fragment} />

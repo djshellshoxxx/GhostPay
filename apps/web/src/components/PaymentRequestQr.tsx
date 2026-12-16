@@ -134,7 +134,7 @@ export function PaymentProofQr(props: { readonly receipt: LocalReceipt; readonly
         <>
           <QrFrame kind={kindForPayload('payment-proof', { unverified: props.receipt.status !== 'included' })} text={compact} caption={t('proof.qrCaption')} />
           <label htmlFor={textId}>{t('proof.textLabel')}</label>
-          <textarea id={textId} className="mono receipt-json" dir="ltr" readOnly rows={8} value={text} />
+          <textarea id={textId} className="mono receipt-json" dir="ltr" readOnly rows={8} spellCheck={false} value={text} />
         </>
       )}
     </section>

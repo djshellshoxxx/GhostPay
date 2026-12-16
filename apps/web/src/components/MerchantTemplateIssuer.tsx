@@ -83,7 +83,7 @@ export function MerchantTemplateIssuer(props: { readonly profile: MerchantProfil
         </>}
         {error !== undefined && <Notice kind="error">{displayMessage(error, t)}</Notice>}
         {created !== undefined && created.session === session && <>
-          <Field label={t('merchantProfile.issue.link')}>{(id) => <textarea id={id} readOnly value={created.link} />}</Field>
+          <Field label={t('merchantProfile.issue.link')}>{(id) => <textarea id={id} readOnly spellCheck={false} value={created.link} />}</Field>
           <DownloadInvoiceLink link={created.link} />
           <CopyButton text={created.link} label={t('merchantProfile.issue.copy')} />
         </>}
