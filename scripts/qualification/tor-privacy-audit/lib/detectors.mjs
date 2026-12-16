@@ -228,6 +228,8 @@ const telemetry = {
 
 // ---- AUD-BROWSER-API --------------------------------------------------------------------------------------------
 const FORBID_BRACKET = /\[\s*[`'"](userAgent|userAgentData|hardwareConcurrency|deviceMemory|getTimezoneOffset|resolvedOptions|toDataURL|toBlob|sendBeacon|WebSocket|XMLHttpRequest|EventSource|serviceWorker|WebAssembly|getBattery|plugins|mimeTypes|platform|vendor)[`'"]\s*\]/g;
+/** True when `l` is exactly one quoted literal whose text is `text`: a string, or a template with no substitution (minified bundles quote with backticks). */
+const isWholeLiteral = (raw, l, text) => l.text === text && (l.kind === 'string' || (l.kind === 'template' && raw[l.start - 1] === '`' && raw[l.end] === '`'));
 const READBACK_MARKER = API_POLICY.find((r) => r.id === 'canvas getImageData').plus[0].marker;
 const READ_PAIR = 'p.getContext("2d");p.getImageData(0,0,1,1);';
 const browserApi = {
@@ -250,7 +252,7 @@ const browserApi = {
         else {
           totals.set(rule.id, (totals.get(rule.id) ?? 0) + hits.length);
           for (const plus of rule.plus ?? []) {
-            if (!lex.literals.some((l) => l.kind === 'string' && l.text === plus.marker)) continue;
+            if (!lex.literals.some((l) => isWholeLiteral(raw, l, plus.marker))) continue;
             if (!granted.has(rule.id)) granted.set(rule.id, new Map());
             granted.get(rule.id).set(plus.marker, path);
           }
@@ -300,6 +302,8 @@ const browserApi = {
     { name: 'readback marker in another file does not widen the canvas bound', plant: (s) => { appendJs(s, READ_PAIR); s.files.set('assets/marker-only-ZZZZ9999.js', `throw new E("${READBACK_MARKER}");\n`); } },
     { name: 'readback marker that is only part of a longer string does not widen the canvas bound', plant: (s) => appendJs(s, `${READ_PAIR}var m="x${READBACK_MARKER}x";`) },
     { name: 'third canvas read with the qr-exchange readback marker is the reviewed exception (negative control)', negative: true, plant: (s) => appendJs(s, `${READ_PAIR}throw new E("${READBACK_MARKER}");`) },
+    { name: 'third canvas read with the marker as a backtick literal, as the minified bundle quotes it (negative control)', negative: true, plant: (s) => appendJs(s, `${READ_PAIR}throw new E(\`${READBACK_MARKER}\`);`) },
+    { name: 'readback marker inside a template with a substitution does not widen the canvas bound', plant: (s) => appendJs(s, `${READ_PAIR}var m=\`${READBACK_MARKER}\${x}\`;`) },
     { name: 'help text that only names an API is not a violation (negative control)', negative: true, plant: (s) => appendJs(s, 'var t="the app never reads navigator.userAgent or WebSocket";') },
   ],
 };

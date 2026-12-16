@@ -135,6 +135,12 @@ test('canvas reads: a fourth read fails even with the marker', () => {
   for (const x of f) assert.match(x.message, /used 4x, reviewed bound is 3/);
 });
 
+test('canvas reads: the marker as a plain template literal (how the minified bundle quotes it) counts, one with a substitution does not', () => {
+  assert.deepEqual(canvasFails(withJs(`${READ(1)}throw new E(\`${MARKER}\`);`)), [], 'a backtick literal with no substitution is the marker');
+  assert.equal(canvasFails(withJs(`${READ(1)}var m=\`${MARKER}\${x}\`;`)).length, 2, 'a template that continues into a substitution is not the marker');
+  assert.equal(canvasFails(withJs(`${READ(1)}var m=\`\${x}${MARKER}\`;`)).length, 2, 'a template that starts after a substitution is not the marker');
+});
+
 test('canvas reads: the marker only counts as a string literal in the file that holds the reads', () => {
   assert.equal(canvasFails(withJs(`${READ(1)}var m="x${MARKER}x";`)).length, 2, 'a longer literal is not the marker');
   assert.equal(canvasFails(withJs(`${READ(1)}/* ${MARKER} */ var m=${MARKER};`)).length, 2, 'a comment or an identifier is not the marker');
