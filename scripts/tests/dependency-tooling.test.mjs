@@ -145,6 +145,12 @@ const VIEM_BUMP_RULE =
   'A viem bump has to move the root override (package.json overrides, @0xbow/privacy-pools-core-sdk subtree) and ' +
   'the workspace pins in one PR, then regenerate package-lock.json so exactly one viem version resolves.';
 
+/** At most `limit` items joined with ", ", then "and N more", so a 25-workspace failure stays readable in CI output. */
+function summarize(items, limit = 3) {
+  const shown = items.slice(0, limit).join(', ');
+  return items.length > limit ? `${shown} and ${items.length - limit} more` : shown;
+}
+
 const readJson = (relative) => JSON.parse(readFileSync(new URL(`../../${relative}`, import.meta.url), 'utf8'));
 
 /** The package name a lockfile entry installs: an explicit `name` (npm alias) wins over the install path. */
@@ -176,21 +182,35 @@ function assertSingleViemVersion(lock) {
     assert.equal(typeof version, 'string', `package-lock.json entry ${key} has no viem version. ${VIEM_BUMP_RULE}`);
   }
   const versions = [...new Set(copies.map(({ version }) => version))].sort();
+  const perVersion = versions.map((version) => {
+    const keys = copies.filter((copy) => copy.version === version).map(({ key }) => key);
+    return `${version} (${keys.length} cop${keys.length === 1 ? 'y' : 'ies'}: ${summarize(keys)})`;
+  });
   assert.equal(
     versions.length,
     1,
-    `package-lock.json resolves ${versions.length} viem versions (${copies.map(({ key, version }) => `${version} at ${key}`).join('; ')}). ${VIEM_BUMP_RULE}`,
+    `${VIEM_BUMP_RULE} package-lock.json resolves ${versions.length} viem versions: ${perVersion.join('; ')}.`,
   );
   return versions[0];
 }
 
-/** Every `viem` range declared in the root overrides (at any depth) and in the workspace manifests. */
+/**
+ * Every `viem` range declared in the root overrides (at any depth) and in the workspace manifests.
+ * npm override keys are `name` or `name@range`, and a value is either the replacement string or an object whose
+ * "." entry is the replacement for the package itself (npm docs, package.json `overrides`).
+ */
+const isViemOverrideKey = (name) => /^viem(@|$)/.test(name);
+
 function declaredViemPins(rootManifest, workspaceManifests) {
   const pins = [];
   const walk = (node, path) => {
     for (const [name, value] of Object.entries(node ?? {})) {
-      if (name === 'viem' && typeof value === 'string') pins.push({ where: `package.json overrides ${path}`.trim(), range: value });
-      else if (value !== null && typeof value === 'object') walk(value, `${path} ${name}`.trim());
+      const where = `package.json overrides ${path} ${name}`.replace(/\s+/g, ' ').trim();
+      if (isViemOverrideKey(name) && typeof value === 'string') pins.push({ where, range: value });
+      else if (isViemOverrideKey(name) && value !== null && typeof value === 'object' && typeof value['.'] === 'string') {
+        pins.push({ where: `${where} "."`, range: value['.'] });
+      }
+      if (value !== null && typeof value === 'object') walk(value, `${path} ${name}`.trim());
     }
   };
   walk(rootManifest.overrides, '');
@@ -206,10 +226,10 @@ function declaredViemPins(rootManifest, workspaceManifests) {
 /** Fails when any declared viem pin differs from the resolved version (exact pins only, never a range). */
 function assertViemPinsAgree(resolved, pins) {
   const stray = pins.filter(({ range }) => range !== resolved);
-  assert.deepEqual(
-    stray,
-    [],
-    `package-lock.json resolves viem ${resolved}, but these declared viem pins differ: ${stray.map(({ where, range }) => `${where} = ${range}`).join('; ')}. ${VIEM_BUMP_RULE}`,
+  assert.equal(
+    stray.length,
+    0,
+    `${VIEM_BUMP_RULE} ${stray.length} declared viem pins differ from the resolved ${resolved}: ${summarize(stray.map(({ where, range }) => `${where} = ${range}`))}.`,
   );
 }
 
@@ -269,6 +289,33 @@ test('viem lockfile guard fails on a second copy however it is nested or aliased
   }
 });
 
+test('viem guard failures lead with the fix and stay short on a Dependabot-shaped lockfile', () => {
+  // PR 1001 shape: the root keeps the override version while every workspace gets its own copy of the bumped viem.
+  const workspaceCopies = Object.fromEntries(
+    Array.from({ length: 25 }, (_, index) => [`packages/pkg-${String(index).padStart(2, '0')}/node_modules/viem`, { version: '2.58.11' }]),
+  );
+  assert.throws(() => assertSingleViemVersion(lockWith(workspaceCopies)), (error) => {
+    assert.ok(error.message.startsWith(VIEM_BUMP_RULE), `the fix must come first, got: ${error.message.slice(0, 80)}`);
+    assert.ok(error.message.length < 700, `message is ${error.message.length} characters long`);
+    assert.match(error.message, /2\.57\.13 \(1 copy/);
+    assert.match(error.message, /2\.58\.11 \(25 copies/);
+    assert.match(error.message, /packages\/pkg-00\/node_modules\/viem/);
+    assert.match(error.message, /and 22 more/);
+    assert.doesNotMatch(error.message, /pkg-24/);
+    return true;
+  });
+
+  const stalePins = Array.from({ length: 25 }, (_, index) => ({ where: `packages/pkg-${index}/package.json dependencies`, range: '2.58.11' }));
+  assert.throws(() => assertViemPinsAgree('2.57.13', stalePins), (error) => {
+    assert.ok(error.message.startsWith(VIEM_BUMP_RULE), `the fix must come first, got: ${error.message.slice(0, 80)}`);
+    assert.ok(error.message.length < 700, `message is ${error.message.length} characters long`);
+    assert.match(error.message, /25 declared viem pins differ from the resolved 2\.57\.13/);
+    assert.match(error.message, /packages\/pkg-0\/package\.json dependencies = 2\.58\.11/);
+    assert.match(error.message, /and 22 more/);
+    return true;
+  });
+});
+
 test('viem lockfile guard fails closed on a lockfile it cannot read and ignores links and aliases away from viem', () => {
   assert.throws(() => assertSingleViemVersion({ lockfileVersion: 1, dependencies: { viem: { version: '2.57.13' } } }), /no `packages` map/);
   assert.throws(() => assertSingleViemVersion(null), /no `packages` map/);
@@ -293,6 +340,11 @@ test('viem pin guard fails on a range, a stale override or a stale workspace pin
     ['override moved without the workspaces', { overrides: { '@0xbow/privacy-pools-core-sdk': { viem: '2.58.11' } } }, ok],
     ['range instead of an exact pin', root, [{ directory: 'packages/a', manifest: { devDependencies: { viem: '^2.57.13' } } }]],
     ['top-level viem override', { overrides: { viem: '2.58.11' } }, ok],
+    // npm accepts `name@range` keys and an object value whose "." entry is the replacement for the package itself.
+    ['versioned top-level viem override key', { overrides: { 'viem@^2.0.0': '2.58.11' } }, ok],
+    ['object-form viem override under the SDK', { overrides: { '@0xbow/privacy-pools-core-sdk': { viem: { '.': '2.58.11' } } } }, ok],
+    ['versioned viem key under the SDK', { overrides: { '@0xbow/privacy-pools-core-sdk': { 'viem@2.57.13': '2.58.11' } } }, ok],
+    ['object-form versioned top-level viem override', { overrides: { 'viem@2.57.13': { '.': '2.58.11' } } }, ok],
   ];
   for (const [label, rootManifest, workspaces] of stale) {
     assert.throws(() => assertViemPinsAgree('2.57.13', declaredViemPins(rootManifest, workspaces)), (error) => {
@@ -300,6 +352,17 @@ test('viem pin guard fails on a range, a stale override or a stale workspace pin
       return true;
     }, label);
   }
+  // Every accepted viem override form is recorded, and look-alike names are not.
+  const forms = {
+    'object form with a "." entry': { '@0xbow/privacy-pools-core-sdk': { viem: { '.': '2.57.13' } } },
+    'versioned key': { 'viem@^2.0.0': '2.57.13' },
+    'versioned key with an object value': { '@0xbow/privacy-pools-core-sdk': { 'viem@2.57.13': { '.': '2.57.13' } } },
+  };
+  for (const [label, overrides] of Object.entries(forms)) {
+    assert.deepEqual(declaredViemPins({ overrides }, ok).map(({ range }) => range), ['2.57.13', '2.57.13'], label);
+  }
+  const lookalikes = { 'viem-extras': '1.0.0', viemx: '1.0.0', 'viemx@1.0.0': '1.0.0', 'not-viem': { '.': '1.0.0' }, '@scope/viem': '1.0.0' };
+  assert.deepEqual(declaredViemPins({ overrides: lookalikes }, ok).map(({ range }) => range), ['2.57.13']);
 });
 
 // Dependabot assigns a dependency to the first group it matches, in file order (GitHub Docs: Dependabot options
