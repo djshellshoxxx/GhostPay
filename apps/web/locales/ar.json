@@ -2688,7 +2688,7 @@
     "journalBackup.restore.file": "ملف النسخة الاحتياطية",
     "journalBackup.restore.passphrase": "عبارة مرور النسخة الاحتياطية",
     "journalBackup.restore.check": "فحص الملف",
-    "journalBackup.restore.preview": "يحتوي الملف على {count} سجلًا. ستضيف الاستعادة {added} جديدًا، وتحدّث {updated} بأدلة أحدث، وتترك {unchanged} دون تغيير. لن يُستبدل أي شيء في هذا المتصفح ببيانات أقدم.",
+    "journalBackup.restore.preview": "السجلات في الملف: {count}. ستُضاف عند الاستعادة سجلات جديدة: {added}، وتُحدَّث بأدلة أحدث: {updated}، وتبقى دون تغيير: {unchanged}. لن يُستبدل أي شيء في هذا المتصفح ببيانات أقدم.",
     "journalBackup.restore.matches": "يطابق الملف السجلات في هذا المتصفح تمامًا.",
     "journalBackup.restore.button": "استعادة السجلات",
     "journalBackup.restore.done": "تمت الاستعادة. يحتوي هذا المتصفح الآن على كل سجلات الملف، وتم التحقق من ذلك بعد الاستعادة.",

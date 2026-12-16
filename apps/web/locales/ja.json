@@ -2688,7 +2688,7 @@
     "journalBackup.restore.file": "バックアップファイル",
     "journalBackup.restore.passphrase": "バックアップのパスフレーズ",
     "journalBackup.restore.check": "ファイルを確認",
-    "journalBackup.restore.preview": "ファイルには {count} 件の記録があります。復元すると、新規 {added} 件を追加し、より新しい情報で {updated} 件を更新し、{unchanged} 件はそのままにします。このブラウザーの記録が古いデータで置き換えられることはありません。",
+    "journalBackup.restore.preview": "ファイル内の記録: {count} 件。復元すると、新規追加: {added} 件、より新しい情報で更新: {updated} 件、変更なし: {unchanged} 件になります。このブラウザーの記録が古いデータで置き換えられることはありません。",
     "journalBackup.restore.matches": "ファイルはこのブラウザーの記録と完全に一致しています。",
     "journalBackup.restore.button": "記録を復元",
     "journalBackup.restore.done": "復元しました。このブラウザーにはファイルのすべての記録があり、復元後に確認済みです。",

@@ -2688,7 +2688,7 @@
     "journalBackup.restore.file": "Archivo de copia",
     "journalBackup.restore.passphrase": "Frase de contraseña de la copia",
     "journalBackup.restore.check": "Comprobar archivo",
-    "journalBackup.restore.preview": "El archivo contiene {count} registros. Al restaurar se añaden {added} nuevos, se actualizan {updated} con pruebas más recientes y se dejan {unchanged} sin cambios. Nada de este navegador se sustituye por datos más antiguos.",
+    "journalBackup.restore.preview": "Registros en el archivo: {count}. Al restaurar se añadirán nuevos: {added}, se actualizarán con pruebas más recientes: {updated} y se dejarán sin cambios: {unchanged}. Nada de este navegador se sustituye por datos más antiguos.",
     "journalBackup.restore.matches": "El archivo coincide exactamente con los registros de este navegador.",
     "journalBackup.restore.button": "Restaurar registros",
     "journalBackup.restore.done": "Restaurado. Este navegador ya contiene todos los registros del archivo, y se comprobó tras la restauración.",

@@ -2688,7 +2688,7 @@
     "journalBackup.restore.file": "Backup file",
     "journalBackup.restore.passphrase": "Backup passphrase",
     "journalBackup.restore.check": "Check file",
-    "journalBackup.restore.preview": "The file holds {count} records. Restoring adds {added} new, updates {updated} with newer evidence and leaves {unchanged} unchanged. Nothing in this browser is replaced by older data.",
+    "journalBackup.restore.preview": "Records in the file: {count}. Restoring will add new: {added}, update with newer evidence: {updated}, leave unchanged: {unchanged}. Nothing in this browser is replaced by older data.",
     "journalBackup.restore.matches": "The file matches the records in this browser exactly.",
     "journalBackup.restore.button": "Restore records",
     "journalBackup.restore.done": "Restored. This browser now holds every record from the file, and this was checked after the restore.",
