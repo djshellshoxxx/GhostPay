@@ -331,6 +331,19 @@ describe('a transaction submission is never sent twice by the client', () => {
     expect((err as ChainAdapterError).failure).toMatchObject({ kind: 'rate-limited', outcomeUnknown: false });
   });
 
+  it('a submission whose signal was already aborted is never sent and is not reported as "unknown"', async () => {
+    const node = scripted({});
+    const c = await createClient(SEPOLIA, URL_OK, { transport: node.transport, ...base, retries: 5 });
+    const sendsBefore = node.sends().filter((m) => m === 'eth_sendRawTransaction').length;
+    const ctl = new AbortController();
+    ctl.abort();
+    const err = await c.request('eth_sendRawTransaction', ['0xdeadbeef'], { signal: ctl.signal }).catch((e: unknown) => e);
+    expect(isRpcCancelled(err)).toBe(true);
+    // Nothing left this page, so there is no outcome to doubt (contrast with a cancel in flight, which is "unknown").
+    expect((err as ChainAdapterError).failure).toMatchObject({ kind: 'cancelled', attempts: 0, outcomeUnknown: false });
+    expect(node.sends().filter((m) => m === 'eth_sendRawTransaction').length).toBe(sendsBefore);
+  });
+
   it('other eth_send* methods are covered; reads are not', () => {
     for (const m of ['eth_sendRawTransaction', 'eth_sendTransaction', 'eth_sendUserOperation', 'eth_sendRawTransactionConditional', 'personal_sendTransaction']) expect(isSubmissionMethod(m), m).toBe(true);
     for (const m of ['eth_getTransactionReceipt', 'eth_call', 'eth_chainId', 'eth_estimateGas', 'eth_getLogs', 'eth_sign']) expect(isSubmissionMethod(m), m).toBe(false);
