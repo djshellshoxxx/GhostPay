@@ -8,6 +8,8 @@ test.describe('Tor Browser guidance without JavaScript (Chromium, not Tor eviden
 
   test('the no-JavaScript entry reaches the Tor Browser section of the help guide', async ({ page }) => {
     await page.goto('/');
+    // A regular expression on purpose: with a plain string, Playwright's text engine skips <noscript> content, which is
+    // all that exists here with JavaScript off (found by running the string form: 0 matches against 1 for the pattern).
     await expect(page.getByText(/Safest level, JavaScript is off by default/)).toBeVisible();
     await page.getByRole('navigation', { name: 'Help without JavaScript' }).getByRole('link', { name: /^Tor Browser:/ }).click();
     await expect(page).toHaveURL(/\/help\.html#tor-browser$/);
