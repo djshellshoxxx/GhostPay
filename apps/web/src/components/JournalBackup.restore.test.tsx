@@ -91,6 +91,9 @@ describe('restore', () => {
     await user.click(within(restoreForm()).getByRole('button', { name: t('journalBackup.restore.confirm') }));
     expect(await screen.findByText(t('journalBackup.restore.confirmed'))).toBeTruthy();
     expect(screen.getByTestId('journal-backup-status').textContent).toContain(t('journalBackup.status.verifiedFile', { count: '2' }));
+    // Only a saved file the person chose is "confirmed"; it is not the in-memory check of the page's own export (F-W2-06).
+    expect(screen.getByTestId('journal-backup-status').textContent).toMatch(/^Backup file confirmed\./);
+    expect(screen.getByTestId('journal-backup-status').textContent).not.toMatch(/in memory/i);
     expect(h.calls.merge).toBe(0);
   });
 

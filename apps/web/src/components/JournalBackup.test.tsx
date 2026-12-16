@@ -127,6 +127,21 @@ describe('export', () => {
     expect(screen.getByText(t('journalBackup.export.downloadNote'))).toBeTruthy();
   });
 
+  // F-W2-06: the default check re-reads the bytes this page produced. It cannot see whether the browser saved the file,
+  // so the status says "checked in memory" and asks for the file to be confirmed, never an unqualified "verified".
+  it('words the default check as "checked in memory" and asks the person to confirm the file is saved', async () => {
+    const h = harness({ live: records() });
+    const user = await mount(h);
+    await createBackup(user);
+    await screen.findByRole('link', { name: t('journalBackup.export.download') });
+    const text = screen.getByTestId('journal-backup-status').textContent;
+    expect(text).toContain(t('journalBackup.status.verified', { count: '2', submitted: '1' }));
+    expect(text).toMatch(/^Backup checked in memory; confirm the file is saved\./);
+    expect(text).toMatch(/cannot see whether your browser saved the download/i);
+    expect(text).toMatch(/choose it under Restore from a backup file/i);
+    expect(text).not.toMatch(/\b(verified|secure|safe|protected|guaranteed)\b/i);
+  });
+
   it('keeps the download link alive for minutes and never revokes it on a timer', async () => {
     const h = harness({ live: records() });
     // Installed before the export, so a timer scheduled while exporting is the one that fires below.
