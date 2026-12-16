@@ -16,6 +16,17 @@
   --info-bg: light-dark(#e4f3f8, #07192b);
   --ok-bg: light-dark(#e4f5ea, #062a1e);
   --focus: light-dark(#005e75, #fff);
+  /* Design-system roles (src/styles/tokens.css, docs/ux/DESIGN_SYSTEM.md). Kept here, unbundled, so light-dark() works. */
+  --color-action-primary-hover: light-dark(#004a5d, #f06a44);
+  --color-action-secondary-hover: light-dark(#eef3f6, #202631);
+  --color-action-danger-hover-bg: light-dark(#fbe9ea, #2c0b14);
+  --color-nav-hover: light-dark(#e9eef2, #1d232c);
+  --color-nav-current: light-dark(#e1eef2, #241a17);
+  --surface-raised: light-dark(#fff, #1b2029);
+  --surface-sunken: light-dark(#eef1f4, #12161c);
+  --border-subtle: light-dark(#cfd6de, #2b323d);
+  --badge-test-bg: light-dark(#fff4d6, #2a2106);
+  --badge-test-text: light-dark(#5c3b00, #ffcf5e);
   --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
   font-family: var(--sans);

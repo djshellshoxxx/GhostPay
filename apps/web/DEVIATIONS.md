@@ -111,6 +111,26 @@ wallet, a real chain or a real RPC provider; all of that is mocked.
     A mismatch blocks payment. Tax is rounded half-up from the percentage.
 18. Settings (incl. RPC URLs that may contain provider keys) are stored in `localStorage` as plain text and the Settings page says so. No key
     material is ever stored; an e2e test inspects localStorage, sessionStorage, IndexedDB and cookies.
+26. **Home is a task hub** (APP_AND_RELAYER_SPEC section 1 item 1, 2026-12-16, `docs/ux/DESIGN_SYSTEM.md` DDR-01 to DDR-05). Home offers
+    "Get paid" (Seller keys without keys, Create invoice with keys) and "Pay". Sweep, Find payments and Manage keys are offered in the
+    "Your payment keys" panel once keys are loaded, because without keys they lead nowhere; the nav still lists every view. The panel shows
+    only custody states `lib/session.ts` evidences. The privacy limits and the fee summary stay visible; per-chain fee recipients moved into
+    `<details>` (unchanged content); the release hash check stays visible. Seller keys shows the two required backup steps above the waiver; the
+    waiver and `BackupGate` are unchanged.
+27. **Core views load after Home** (owner decision 2026-12-16, `docs/ux/DESIGN_SYSTEM.md` DDR-09, `docs/ux/QUALIFICATION.md` section 4.1).
+    Home stays in the entry script; Seller keys, Create invoice (still behind `BackupGate`), Pay, Scan, Sweep, Registry, Settings and About
+    load with same-origin dynamic `import()` (`src/shellViews.tsx`, `src/viewLoader.tsx`). Every visit starts the same requests right after
+    the entry script runs, whatever the URL: Pay alone first (an invoice link opens it), then the rest together. Loading only the view a
+    user opens would have told the host which views each visitor uses. This does not hide everything: Home's release check fetches the entry
+    script again each time Home opens (unchanged here), so a host can already tell a Home visit from an invoice link that opens Pay.
+    A view opened before its file arrives shows "Loading this page…". One whose file fails, or has not arrived after 30 s, shows an error
+    with "Try again" and no details; nothing on it has run. "Try again" keeps keyboard focus. Consequences: a tab is usable offline only
+    after these files have arrived, not from first paint; a stalled download that never errors cannot always be recovered by "Try again"
+    (the browser may join the stalled request), only by the connection recovering or a reload. The in-app release check hashes only the
+    entry script, which no longer contains the view code, so its text now says it covers that one file. External verification (the
+    release tarball checked against `SHA256SUMS`, then each served file compared with the tarball's files) still covers every file. Unit
+    tests that render the shell wait for the view files in `src/test/setup.ts`; `src/viewLoader.test.tsx` and
+    `e2e/ux-code-splitting.spec.ts` test the loading, failure, deadline, focus and retry states.
 
 ## Hardening notes
 19. `public/_headers` is the real header policy. Neither `vite preview` nor the unit tests apply it, so e2e exercises the **meta** CSP (same

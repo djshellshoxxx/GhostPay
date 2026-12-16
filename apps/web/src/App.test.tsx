@@ -62,7 +62,7 @@ describe('App shell', () => {
   it('home buttons navigate', async () => {
     const user = userEvent.setup();
     renderApp();
-    await user.click(within(screen.getByRole('main')).getByRole('button', { name: 'Seller keys' }));
+    await user.click(within(screen.getByRole('main')).getByRole('button', { name: 'Set up payment keys' }));
     expect(screen.getByRole('heading', { level: 2, name: 'Seller keys' })).toBeTruthy();
   });
 

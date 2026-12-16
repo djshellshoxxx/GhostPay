@@ -4,6 +4,7 @@ import { App } from './App';
 import { createDefaultServices } from './lib/defaultServices';
 import { ServicesContext } from './lib/services';
 import { I18nProvider } from './i18n/context';
+import { SHELL_VIEWS } from './shellViews';
 import './styles/app.css';
 
 /**
@@ -46,3 +47,6 @@ createRoot(root, ROOT_ERROR_HANDLERS).render(
     </I18nProvider>
   </StrictMode>,
 );
+// React renders in a later task; requesting the views now overlaps their download with that first render. Every
+// visit starts the same requests at the same point, whatever the URL (shellViews.tsx). AppShell also calls start().
+SHELL_VIEWS.start();
