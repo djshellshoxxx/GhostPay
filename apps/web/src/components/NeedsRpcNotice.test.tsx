@@ -1,17 +1,22 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import en from '../../locales/en.json';
 import { clearSession, generateSession } from '../lib/session';
-import { DEFAULT_SETTINGS } from '../lib/settings';
+import { DEFAULT_SETTINGS, SETTINGS_KEY } from '../lib/settings';
 import { ServicesContext, type Services } from '../lib/services';
+import type { WalletInfo } from '../lib/wallet';
 import { AppContext, resetSweepAttemptsForTests, type AppState } from '../state';
-import { backedManifest } from '../test/manifestChain';
-import { mockRpc } from '../test/mockRpc';
+import { generateWaivedSession } from '../test/keys';
+import { backedManifest, withManifestChain } from '../test/manifestChain';
+import { mockRpc, type RpcHandler } from '../test/mockRpc';
 import { makeParsed } from '../test/invoiceFixtures';
+import { MockWallet } from '../test/mockWallet';
 import { makeServices, renderApp, setHash } from '../test/render';
+import { useAutoApprovedWalletDisclosures } from '../test/walletDisclosure';
 import type { ScanMatch } from '../lib/scanClient';
 import { Sweep } from '../views/Sweep';
 import { isNeedsRpcMessage, NeedsRpcNotice } from './NeedsRpcNotice';
@@ -24,6 +29,7 @@ beforeEach(() => {
   resetSweepAttemptsForTests();
 });
 afterEach(() => { cleanup(); });
+useAutoApprovedWalletDisclosures();
 
 const loaded: Services['loadManifest'] = (id) => Promise.resolve({ status: 'loaded', manifest: backedManifest(id) });
 const SETTINGS_BUTTON = { name: /open settings/i } as const;
@@ -37,6 +43,31 @@ describe('isNeedsRpcMessage', () => {
     expect(isNeedsRpcMessage({ key: 'sweep.balanceRead.noRpc' })).toBe(true);
     expect(isNeedsRpcMessage({ key: 'registry.noRpc' })).toBe(true);
     expect(isNeedsRpcMessage({ error: { key: 'rpcSetup.manifest.needsRpc' } })).toBe(true);
+  });
+
+  // Checkout messages that can only appear after an RPC was removed mid flow; the revocation one is also shown end to end below.
+  const CHECKOUT_KEYS = [
+    'error.payExec.approvingATokenNeedsAnRPCForThisChainConfigure',
+    'error.payExec.revokingNeedsAnRPCForThisChainConfigureOneIn',
+    'error.payExec.aPermitPaymentNeedsAnRPCToReadTheToken',
+    'error.pay.thisInvoiceIsPricedInFiatConfigureAnRPCFor',
+    'error.pay.aGasBufferNeedsAnRPCForThisChainTo',
+  ] as const;
+
+  it.each(CHECKOUT_KEYS)('recognises the checkout message %s', (key) => {
+    expect(key in en.messages).toBe(true);
+    expect(isNeedsRpcMessage({ key })).toBe(true);
+  });
+
+  it('leaves no catalog message that asks for an RPC in Settings without the action or a named follow-up', () => {
+    // Surfaces that still show these as text only; finish one, then move its key out of this list.
+    const followUps = ['policy.error.noRpc', 'walletAttempts.rpcRequired'];
+    for (const key of followUps) expect(key in en.messages).toBe(true);
+    const asksForRpc = /\b(?:configure|set an RPC)\b[^.]*\bin Settings\b/i;
+    const unclassified = Object.entries(en.messages as Record<string, string>)
+      .filter(([key, text]) => asksForRpc.test(text) && !isNeedsRpcMessage({ key }) && !followUps.includes(key))
+      .map(([key]) => key);
+    expect(unclassified).toEqual([]);
   });
 
   it('does not offer the action for other refusals, plain strings or hostile lookalikes', () => {
@@ -120,6 +151,98 @@ describe('Pay review without an RPC', () => {
   });
 });
 
+const USDC_BASE_SEPOLIA = '0x036cbd53842c5426634e7929541ec2318f3dcf7e';
+const L2_FEE_ORACLE = '0x420000000000000000000000000000000000000F';
+const APPROVE_BUTTON = 'Approve exactly, then send payment in my wallet';
+
+/**
+ * A token checkout at its final check, with an RPC saved. The first wallet send (the approval) waits for `gate`; an
+ * approval that goes through sets the allowance the chain then reports.
+ */
+async function toPreparedTokenCheckout(gate: Promise<void>): Promise<{ readonly user: ReturnType<typeof userEvent.setup>; readonly sends: () => number }> {
+  const wallet = new MockWallet();
+  const real = wallet.request.bind(wallet);
+  let allowance = 0n;
+  let sends = 0;
+  vi.spyOn(wallet, 'request').mockImplementation(async (args) => {
+    if (args.method !== 'eth_sendTransaction') return real(args);
+    if (++sends === 1) await gate;
+    const hash = await real(args);
+    const [tx] = args.params as [{ readonly to: string; readonly data: string }];
+    if (tx.to.toLowerCase() === USDC_BASE_SEPOLIA) allowance = BigInt(`0x${tx.data.slice(-64)}`);
+    return hash;
+  });
+  const answers: RpcHandler = (method, params) => {
+    const sent = wallet.sent;
+    if (method === 'eth_getTransactionByHash') return sent === undefined ? null : { hash: params[0], from: sent['from'], to: sent['to'], input: sent['data'], value: sent['value'], chainId: '0x14a34' };
+    if (method === 'eth_getTransactionReceipt') return sent === undefined ? null : { transactionHash: params[0], status: '0x1', blockNumber: '0x64', to: sent['to'] };
+    if (method === 'eth_gasPrice') return '0x3b9aca00';
+    // Every other contract read answers one word: the allowance, and zero for the L2 fee oracle.
+    if (method === 'eth_call') return `0x${((params[0] as { to?: string }).to === L2_FEE_ORACLE ? 0n : allowance).toString(16).padStart(64, '0')}`;
+    return '0x';
+  };
+  window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' } }));
+  const { fragment } = await makeParsed({});
+  const info: WalletInfo = { id: 'mock', name: 'Mock Wallet', kind: 'eip6963', provider: wallet };
+  setHash(fragment);
+  renderApp(makeServices({
+    createRpc: () => Promise.resolve(withManifestChain(mockRpc(84532, answers))),
+    loadManifest: loaded,
+    discoverWallets: () => Promise.resolve([info]),
+  }));
+  const user = userEvent.setup();
+  await waitFor(() => { expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Continue' }).disabled).toBe(false); });
+  await user.click(screen.getByRole('button', { name: 'Continue' }));
+  await user.click(await screen.findByRole('button', { name: /Connect Mock Wallet/ }));
+  await user.click(await screen.findByRole('button', { name: 'Prepare payment' }));
+  await screen.findByRole('heading', { name: 'Final check before your wallet' });
+  return { user, sends: () => sends };
+}
+
+/** Another tab saves settings without an RPC for any chain. */
+function otherTabRemovesRpc(): void {
+  window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: {} }));
+  act(() => { window.dispatchEvent(new StorageEvent('storage', { key: SETTINGS_KEY })); });
+}
+
+describe('Pay after an approval, with the RPC removed in another tab', () => {
+  async function approvedThenRpcRemoved() {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const checkout = await toPreparedTokenCheckout(gate);
+    await checkout.user.click(screen.getByRole('button', { name: APPROVE_BUTTON }));
+    await waitFor(() => { expect(checkout.sends()).toBe(1); });
+    otherTabRemovesRpc();
+    release();
+    return checkout;
+  }
+
+  it('offers Open Settings on the revocation refusal, which tells the user to configure an RPC', async () => {
+    const { user, sends } = await approvedThenRpcRemoved();
+    const revoke = (): HTMLButtonElement => screen.getByRole<HTMLButtonElement>('button', { name: 'Revoke approval' });
+    await waitFor(() => { expect(revoke().disabled).toBe(false); });
+    await user.click(revoke());
+    const notice = (await screen.findByText(/Revoking needs an RPC for this chain/)).closest('.notice');
+    expect(notice).not.toBeNull();
+    // The wallet was not asked again: only the approval was ever sent.
+    expect(sends()).toBe(1);
+
+    await user.click(within(notice as HTMLElement).getByRole('button', SETTINGS_BUTTON));
+    expect(await screen.findByRole('heading', { level: 2, name: 'Settings' })).toBeTruthy();
+    expect(document.activeElement).toBe(document.getElementById('main'));
+  });
+
+  it('shows its own outcome, not a Settings action, when Send is refused for the same reason', async () => {
+    const { user, sends } = await approvedThenRpcRemoved();
+    const send = (): HTMLButtonElement => screen.getByRole<HTMLButtonElement>('button', { name: 'Send payment in my wallet' });
+    await waitFor(() => { expect(send().disabled).toBe(false); });
+    await user.click(send());
+    expect(await screen.findByText(/Approval was confirmed, but no payment was sent/)).toBeTruthy();
+    expect(sends()).toBe(1);
+    expect(screen.queryByRole('button', SETTINGS_BUTTON)).toBeNull();
+  });
+});
+
 describe('Scan without an RPC', () => {
   it('offers Open Settings on the configure-an-RPC message', async () => {
     generateSession();
@@ -149,6 +272,28 @@ describe('Registry without an RPC', () => {
     expect(alert.textContent).toMatch(/Set an RPC endpoint/);
 
     await user.click(within(alert).getByRole('button', SETTINGS_BUTTON));
+    expect(await screen.findByRole('heading', { level: 2, name: 'Settings' })).toBeTruthy();
+  });
+
+  it.each([
+    ['publish', 'Review publish transaction'],
+    ['clear', 'Review clear transaction'],
+  ] as const)('offers Open Settings when a connected wallet reviews a %s with no RPC saved', async (_action, reviewButton) => {
+    generateWaivedSession();
+    const info: WalletInfo = { id: 'mock', name: 'Mock Wallet', kind: 'eip6963', provider: new MockWallet({ chainId: 11155111 }) };
+    renderApp(makeServices({ discoverWallets: () => Promise.resolve([info]) }));
+    const user = userEvent.setup();
+    await user.click(mainNav('Public registry'));
+    await user.click(screen.getByRole('checkbox'));
+    await user.click(screen.getByRole('button', { name: 'Find wallets' }));
+    await user.click(await screen.findByRole('button', { name: 'Connect Mock Wallet' }));
+    await user.click(await screen.findByRole('button', { name: reviewButton }));
+    const notice = (await screen.findByText(/Set an RPC endpoint/)).closest('.notice');
+    expect(notice).not.toBeNull();
+    // The review needs the chain check first, so nothing was prepared for the wallet.
+    expect(screen.queryByRole('heading', { name: 'Transaction review' })).toBeNull();
+
+    await user.click(within(notice as HTMLElement).getByRole('button', SETTINGS_BUTTON));
     expect(await screen.findByRole('heading', { level: 2, name: 'Settings' })).toBeTruthy();
   });
 });
