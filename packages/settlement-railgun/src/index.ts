@@ -11,3 +11,4 @@ export * from './provider.js';
 export * from './verify.js';
 export { BN254_BASE_FIELD, addressToField, shapeKey } from './util.js';
 export * from './recovery/index.js';
+export * from './ui-model.js';
