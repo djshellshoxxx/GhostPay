@@ -36,7 +36,7 @@ Prepare while you are online and before you need it, on a computer you trust:
    recover on. The kit was run from a folder holding only these files with Node's permission model limiting reads to
    that folder (SC-12k).
 3. Keep a copy of the built reader HTML if you keep journal exports. Its SHA-256 at this base is
-   `2f73d04ee479f172cf53ca844f00d4af18caf5fc5132dd692fe1be69d52b651a` (the build is byte-reproducible, IND-02). Compare it
+   `0ea0c9f0e8acd5bd676ae7b0511e02ccaa9fce6ef899fa482d3649316f468f42` (the build is byte-reproducible, IND-02). Compare it
    with the hash published by whoever built it for you before you trust a copy.
 
 To recover keys (all offline; disconnect the network before you type the passphrase):
@@ -69,8 +69,11 @@ non-HTTPS sites" (support.torproject.org, security levels, read 2026-12-16). Con
 evidence supports:
 
 - At Safest, JavaScript is disabled, so the journal reader, which is a script, cannot run in Tor Browser at that level.
-  This follows from the documentation; the reader in Chromium with scripting off shows its form and does nothing, and
-  gives no message (GUID-03). UNVERIFIED in Tor Browser itself.
+  This follows from the documentation. In Chromium with scripting off the reader shows a notice that it needs
+  JavaScript, that Tor Browser's security level and protections are not to be lowered, that the journal can be read in a
+  different browser on the same computer with the network off, and that the Node script opens key exports and seller
+  keystores only and cannot open a journal (GUID-03, GUID-04). UNVERIFIED in Tor Browser itself, including whether
+  Tor Browser renders `<noscript>` content for a page opened from `file://`.
 - Whether Safer runs a reader opened from `file://` or from a loopback `http://` address is UNVERIFIED. The native
   procedure measures it.
 - The key-recovery script is not a browser page, so the security level does not affect it.
@@ -138,7 +141,7 @@ listed after the table.
 | OFF-01 | Inspect, verify, derive, open a journal and sign a transfer offline | Node/Linux, Chromium/Linux | Verified; broadcast not performed |
 | OFF-02 | No recovery tool names a signing, RPC or broadcast facility | Static | Verified |
 | NK-01 to NK-03 | Native kit hashes, loopback server, dry run in Chromium | Static, Chromium/Linux | Verified |
-| GUID-01 to GUID-06 | Static help reachable without scripts; runbook content; no fixture secret in these documents | Static | Verified (GUID-02 and GUID-04 are gaps, below) |
+| GUID-01 to GUID-06 | Static help reachable without scripts; runbook content; no fixture secret in these documents | Static, Chromium/Linux | Verified (GUID-02 is an open gap, below) |
 
 Scan limits for HYG: process memory, swap, core dumps, the page cache, terminal scrollback and shell history were not
 scanned; writes larger than strace's 1 MiB capture would be counted and reported (none occurred).
@@ -151,7 +154,7 @@ scanned; writes larger than strace's 1 MiB capture would be counted and reported
 | G1 | The reader page never says an export may be older or incomplete, or that an empty export proves nothing. Its README does. TODO test SC-05b. | Low: overclaim risk | #1004 | Proposal below |
 | G2 | The script prints the exporter's `all-discovered` scope without saying it is the exporter's statement and not an inventory (SC-05k shows an understated file is accepted). TODO test SC-05k-G2. | Low | #931 | Proposal below |
 | G3 | The static help reachable at Safest does not name the offline recovery script. TODO test GUID-02. | Low to medium: Safest users are told "use the static help" but find no route | `apps/web/help.html` owner | Proposal below |
-| G4 | The reader has no `<noscript>` notice, so with scripting off the form renders and silently does nothing. TODO test GUID-04. | Medium for Safest users | #1004 | Proposal below |
+| G4 | The reader had no `<noscript>` notice, so with scripting off the form rendered and silently did nothing. **Fixed in Round 2** by a stacked patch to the reader template: the notice says the page needs JavaScript, not to lower Tor Browser's security level or install an extension, to use a different browser on the same computer with the network off, and that the Node script opens key exports and seller keystores only and cannot open a journal. GUID-04 is now a normal test (GUID-04b: the notice is not shown with scripting on). | Medium for Safest users | #1004 (patch commit labelled `fix(reader)`, to be upstreamed by its owner) | Fixed in this branch; owner of #1004 must carry the patch |
 
 ## What the formats can and cannot prove
 
@@ -201,7 +204,7 @@ W3 did not start Tor Browser. The lead can run the following with the native har
    It writes `/tmp/w3-native/kit/` with `reader.html`, `journal-empty.txt`, `journal-older.txt`, `journal-newer.txt` and
    `manifest.json` (exact paths, byte sizes, SHA-256 of each, the synthetic passphrase, the control selectors and the
    status, heading and record counts a correct run must show). The reader's SHA-256 must equal
-   `2f73d04ee479f172cf53ca844f00d4af18caf5fc5132dd692fe1be69d52b651a` at this base; if it differs, the base changed and
+   `0ea0c9f0e8acd5bd676ae7b0511e02ccaa9fce6ef899fa482d3649316f468f42` at this base; if it differs, the base changed and
    this document is stale.
 2. Launch methods to compare, per security level (Standard, Safer, Safest):
    - `file`: the manifest's `launchMethods[0].url`, a `file://` URL of the kit's `reader.html`. No server.

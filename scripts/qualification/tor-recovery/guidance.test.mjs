@@ -12,6 +12,7 @@ import { scanBuffer } from './lib/canary.mjs';
 import { fixtureSet } from './lib/context.mjs';
 import { CLASS, record } from './lib/evidence.mjs';
 import { fixtureCanaries } from './lib/hygiene.mjs';
+import { FORBIDDEN_CLAIMS } from './lib/journal-view.mjs';
 import { runReader } from './lib/reader-driver.mjs';
 import { makeSandbox, repoRoot } from './lib/sandbox.mjs';
 
@@ -55,18 +56,48 @@ test('GUID-03 the offline reader needs scripting; observed in Chromium with Java
   const [view] = result.results;
   assert.equal(view.status, '', 'no script runs, so nothing is ever written to the status line');
   assert.equal(view.articles.length, 0);
-  const template = read('tools/payment-journal-reader/template.html');
-  assert.doesNotMatch(template, /<noscript/i, 'documents the present state: the reader has no no-script notice');
+  assert.ok(/<noscript>/i.test(fx.reader.html), 'the built reader carries the no-script notice (GUID-04 checks what it says)');
   record('GUID-03', {
     scenario: 'reader with scripting disabled', classification: CLASS.chromium, browser: result.browserVersion,
-    bodyText: result.environment.bodyText.slice(0, 400), outcome: 'form renders, nothing runs, no message explains why; at Tor Browser Safest (scripting off by default) the reader is unusable and silent',
+    bodyText: result.environment.bodyText.slice(0, 700), outcome: 'the form renders, nothing runs, and the no-script notice says why and what to do (GUID-04); at Tor Browser Safest (scripting off by default) the reader cannot open a journal',
     limitation: 'Chromium with JavaScript disabled is not Tor Browser Safest; Safer behaviour for file:// is UNVERIFIED',
   });
 });
 
-test('GUID-04 gap G4: a person who opens the reader with scripting off is told what to do instead', { todo: 'owner #1004 tools/payment-journal-reader/template.html: add a <noscript> notice: needs JavaScript; use another offline browser or the Node recovery script; do not lower Tor Browser protections' }, async () => {
+const NOSCRIPT = /<noscript>([\s\S]*?)<\/noscript>/i;
+
+test('GUID-04 a person who opens the reader with scripting off is told what to do instead, without being asked to weaken Tor Browser', async () => {
   const { result } = await runReader(box, { html: fx.reader.path, javaScriptEnabled: false, probe: false, profile: 'profile-g4', actions: [{ type: 'read', label: 'static' }] });
-  assert.match(result.environment.bodyText, /JavaScript/i);
+  const body = result.environment.bodyText.replace(/\s+/g, ' ');
+  assert.match(body, /This page needs JavaScript/, 'says that the page needs JavaScript');
+  assert.match(body, /do not lower Tor Browser's security level/i, 'says that Tor Browser protections are not to be lowered');
+  assert.match(body, /do not install an extension/i);
+  assert.match(body, /different browser on this computer/i, 'names the route for the journal itself: another browser, offline');
+  assert.match(body, /switch the network off before you type the passphrase/i);
+  assert.match(body, /scripts\/recovery\/stealth-export-recover\.mjs/, 'names the Node script by its real path');
+  assert.match(body, /key exports and seller keystores only/i, 'says exactly what the Node script can recover');
+  assert.match(body, /cannot open a payment journal/i, 'says that the script cannot open this file');
+  assert.doesNotMatch(body, /\b(?:enable|allow|turn on|switch on)\s+(?:JavaScript|scripts?)\b/i, 'never asks for scripts to be turned on in Tor Browser');
+  assert.doesNotMatch(body, /\b(?:disable|reduce|weaken) (?:the )?(?:NoScript|Tor Browser|its protections?)\b/i, 'never asks to disable NoScript or weaken a protection');
+  assert.doesNotMatch(body, FORBIDDEN_CLAIMS, 'no completeness, safety, anonymity or guarantee wording');
+  assert.doesNotMatch(body, /https?:\/\//i, 'no link: opening one would leave the offline page');
+  // The notice is plain text inside <noscript>: no link, script or style of its own, so it adds nothing to the CSP surface.
+  const block = NOSCRIPT.exec(fx.reader.html)?.[1];
+  assert.ok(block !== undefined, 'the built reader has a <noscript> block');
+  assert.doesNotMatch(block, /<(?:a|script|style|img|link|form|input|iframe)\b|\sstyle=|\son[a-z]+=|href=|src=/i);
+  assert.equal(fx.reader.html.match(/<noscript>/gi)?.length, 1);
+  record('GUID-04', {
+    scenario: 'what a person sees when the reader runs with scripting off', classification: CLASS.chromium, browser: result.browserVersion,
+    outcome: 'the reader shows a <noscript> notice: needs JavaScript; do not lower Tor Browser\'s security level or install an extension; use a different browser on this computer with the network off; the Node script opens key exports and seller keystores only and cannot open a journal',
+    notice: body.slice(body.indexOf('This page needs JavaScript'), body.indexOf('does.', body.indexOf('This page needs JavaScript')) + 5),
+    limitation: 'Chromium with JavaScript disabled, not Tor Browser Safest; how Tor Browser renders <noscript> from file:// is UNVERIFIED',
+  });
+});
+
+test('GUID-04b with scripting on the no-script notice is not shown, so nobody is told to look elsewhere while the page works', async () => {
+  const { result } = await runReader(box, { html: fx.reader.path, profile: 'profile-g4b', actions: [{ type: 'read', label: 'scripting on' }] });
+  assert.doesNotMatch(result.environment.bodyText, /JavaScript|stealth-export-recover|Tor Browser|different browser/i);
+  assert.match(result.environment.bodyText, /Offline payment journal reader/);
 });
 
 test('GUID-05 the runbook exists and tells a Tor Browser user what to do at each security level without weakening protections', () => {
