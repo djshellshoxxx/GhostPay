@@ -3,6 +3,7 @@ import { SETTLEMENT_ERROR_CODES, SettlementError } from '@ghostpay/settlement-pr
 import { RECOVERY_REASON_CODES, RailgunRecoveryError, isRecoveryError, recoveryFail } from './errors.js';
 import { buildInventory, checkInventoryCompleteness, decodeInventory, encodeInventory } from './inventory.js';
 import { InMemoryRestoreSessionStore, SESSION_FORMAT_TAG, restoreRailgunWallet, restoreSessionKey } from './restore.js';
+import { confirmRailgunBackup } from './backup.js';
 import { assertRailgunSpendSafeguards } from './safeguards.js';
 import * as recovery from './index.js';
 import { ADDRESS_A, FakeRestorePort, baseInput, errReason, fingerprintOf, nodeSha256 } from './recovery.testutil.js';
@@ -30,7 +31,10 @@ describe('recovery errors', () => {
 
   it('the public entry re-exports the recovery API', () => {
     for (const name of ['buildInventory', 'decodeInventory', 'encodeInventory', 'assertRailgunSpendSafeguards', 'restoreRailgunWallet', 'RAILGUN_RECOVERY_REQUIREMENTS',
-      'InMemoryRestoreSessionStore', 'readRestorePhase', 'assessLocalState', 'railgunWalletFingerprint', 'checkLocalState', 'RailgunRecoveryError']) {
+      'InMemoryRestoreSessionStore', 'readRestorePhase', 'assessLocalState', 'railgunWalletFingerprint', 'checkLocalState', 'RailgunRecoveryError',
+      // R1 additions
+      'confirmRailgunBackup', 'encodeBackupConfirmation', 'decodeBackupConfirmation', 'isVerifiedBackupConfirmation', 'BACKUP_CONFIRMATION_FORMAT_TAG',
+      'applyReconciliation', 'effectiveFirstActivity', 'engineCovers', 'intentClass', 'checkJournalView', 'MAX_TX_DIGESTS_PER_INTENT', 'MAX_JOURNAL_VIEW']) {
       expect(recovery, name).toHaveProperty(name);
     }
   });
@@ -53,8 +57,9 @@ describe('inventory edge cases', () => {
   it('the spend gate honours a caller deployment table', async () => {
     const inv = await decodeInventory(await encodeInventory(buildInventory(baseInput({ chains: [{ chainId: 84532, creationBlock: null, lastFullScanBlock: null, lastFullScanAt: null, lastActivityBlock: null }], intents: [] }))));
     const input = {
-      inventory: inv, chainId: 84532, backupConfirmation: { walletFingerprint: fingerprintOf(ADDRESS_A), method: 'seed-reentry-fingerprint-match' as const, confirmedAt: 10 },
-      openJournal: [], local: { walletLoaded: true, scannedToBlock: 50, scannedAt: 100 }, headBlock: 50, now: 100, restorePhase: null,
+      inventory: inv, chainId: 84532, backupConfirmation: await confirmRailgunBackup({ walletFingerprint: fingerprintOf(ADDRESS_A), port: new FakeRestorePort(), now: 10 }),
+      openJournal: [], local: { walletLoaded: true, scannedToBlock: 50, scannedAt: 100, walletFingerprint: fingerprintOf(ADDRESS_A), scannedFromBlock: 3 }, headBlock: 50, now: 100,
+      restorePhase: null,
     };
     expect(await errReason(() => assertRailgunSpendSafeguards(input))).toBe('RECOVERY_SAFEGUARD_UNMET/INVENTORY_INCOMPLETE');
     expect(assertRailgunSpendSafeguards({ ...input, deploymentBlocks: { 84532: 3 } }).scanPlan).toEqual({ chainId: 84532, startBlock: 3, source: 'deployment-block', lastActivityBlock: null });

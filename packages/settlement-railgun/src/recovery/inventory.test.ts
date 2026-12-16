@@ -54,7 +54,9 @@ describe('inventory build and canonical encoding', () => {
   });
 
   it('has a fixed, documented wire layout: tag/version line, digest line, canonical JSON body', async () => {
-    const enc = text(await encodeInventory(buildInventory(baseInput())));
+    // R1 fields at their defaults are not written: an inventory without them keeps its pre-R1 bytes exactly
+    const preR1Chain = { chainId: 31337, creationBlock: 10, lastFullScanBlock: 120, lastFullScanAt: 1_800_000_000, lastActivityBlock: 100 };
+    const enc = text(await encodeInventory(buildInventory(baseInput({ chains: [preR1Chain] }))));
     const [head, digest, body] = enc.split('\n');
     expect(head).toBe(`${INVENTORY_FORMAT_TAG}/v1`);
     expect(digest).toBe(nodeSha256(`${head!}\n${body!}`));

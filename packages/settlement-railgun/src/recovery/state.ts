@@ -1,5 +1,5 @@
 import { fail } from '@ghostpay/settlement-provider';
-import { isBlock, isTime } from './codec.js';
+import { DIGEST_RE, isBlock, isTime } from './codec.js';
 
 /**
  * Restore state machine phases. `restore-required`: local engine state is missing or cannot be trusted.
@@ -18,6 +18,18 @@ export interface LocalEngineState {
   readonly scannedToBlock: number | null;
   /** Unix seconds when that scan finished, or null. */
   readonly scannedAt: number | null;
+  /**
+   * R1 (RG-REC-03): `railgunWalletFingerprint` of the wallet the engine has loaded (the adapter computes it from the
+   * engine wallet's 0zk address). Restore and the spend gate refuse state that does not name the inventory's wallet;
+   * omitted = unknown, which never counts as this wallet.
+   */
+  readonly walletFingerprint?: string;
+  /**
+   * R1 (RG-REC-04, W1c D2): lowest block from which the engine decrypted continuously up to `scannedToBlock` (upstream:
+   * the engine wallet's creation block, the start of its `treeScannedHeights`). Must be at or below the scan plan start;
+   * omitted or null = unknown, which never counts as a full scan.
+   */
+  readonly scannedFromBlock?: number | null;
 }
 
 /** @throws SettlementError INVALID_INPUT. */
@@ -27,5 +39,22 @@ export function checkLocalState(v: unknown): LocalEngineState {
     !(s.scannedAt === null || isTime(s.scannedAt))) {
     return fail('INVALID_INPUT', 'local engine state is malformed');
   }
-  return Object.freeze({ walletLoaded: s.walletLoaded, scannedToBlock: s.scannedToBlock, scannedAt: s.scannedAt });
+  const fp = s.walletFingerprint;
+  const from = s.scannedFromBlock;
+  if ((fp !== undefined && (typeof fp !== 'string' || !DIGEST_RE.test(fp))) || !(from === undefined || from === null || isBlock(from)) ||
+    (isBlock(from) && s.scannedToBlock !== null && from > s.scannedToBlock)) {
+    return fail('INVALID_INPUT', 'local engine state is malformed');
+  }
+  return Object.freeze({
+    walletLoaded: s.walletLoaded, scannedToBlock: s.scannedToBlock, scannedAt: s.scannedAt,
+    ...(fp === undefined ? {} : { walletFingerprint: fp }), ...(from === undefined ? {} : { scannedFromBlock: from }),
+  });
+}
+
+/**
+ * Whether `local` is a loaded engine for `walletFingerprint` that decrypted continuously from at or below `startBlock`
+ * (R1, RG-REC-03 and RG-REC-04). The caller checks `scannedToBlock`.
+ */
+export function engineCovers(local: LocalEngineState, walletFingerprint: string, startBlock: number): boolean {
+  return local.walletLoaded && local.walletFingerprint === walletFingerprint && typeof local.scannedFromBlock === 'number' && local.scannedFromBlock <= startBlock;
 }

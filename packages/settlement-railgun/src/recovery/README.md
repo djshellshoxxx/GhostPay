@@ -13,9 +13,11 @@ It provides:
 | --- | --- |
 | `RAILGUN_RECOVERY_REQUIREMENTS` | What recovery needs, which items are secret, and which can be checked offline. |
 | `buildInventory` / `encodeInventory` / `decodeInventory` | A typed recovery inventory, plus its digest-checked, versioned byte form. |
-| `checkInventoryCompleteness` | Checks journal coverage and builds a per-chain scan plan (creation block or contract start block). |
+| `checkInventoryCompleteness` | Checks journal coverage in both directions and builds a per-chain scan plan (creation block or contract start block). |
+| `confirmRailgunBackup` / `encodeBackupConfirmation` / `decodeBackupConfirmation` | R1: the only way to get a seed-phrase backup confirmation the spend gate accepts. |
 | `assertRailgunSpendSafeguards` | The spend gate. It throws unless every condition holds. |
 | `restoreRailgunWallet` | Storage-loss state machine: `restore-required -> balances-unverified -> reconciling -> restored`. |
+| `applyReconciliation` | R1: applies a restore reconciliation to its journal record through `SettlementGuard.advanceTo`. |
 | `RECOVERY_REASON_CODES`, `isRecoveryError` | Fixed reason strings mapped onto the closed `SettlementError` codes. |
 
 ## Offline vs online
@@ -44,8 +46,9 @@ What an offline recovery utility **can** do (no provider, no network):
 2. Re-derive the chain-agnostic 0zk address from the re-entered seed words, BIP39 password and index (upstream engine
    key derivation; it needs no provider), and compare `railgunWalletFingerprint(address)` with the inventory. A mismatch
    means wrong credentials (`WRONG_CREDENTIALS`).
-3. Check the intent journal against the inventory (`checkInventoryCompleteness`). Every intent in `submitted` /
-   `included` must be present, or the inventory is incomplete and spend stays blocked.
+3. Check the intent journal against the inventory (`checkInventoryCompleteness`), in both directions: every journal
+   intent in `submitted` / `included` / watched `abandoned` must be in the inventory, and every inventory intent that is
+   not final must be in the journal (R1). Otherwise the inventory is incomplete and spend stays blocked.
 4. Print the scan plan per chain (start block and whether it came from the creation block or the contract start block).
 
 What it **cannot** do: report a balance, decide whether an intent landed, decide whether a note is spent, produce
@@ -60,8 +63,21 @@ reconciliation is `balances-unverified`. It is never "recovered with zero balanc
 - `derivationIndex`, `usesMnemonicPassword` (a flag only; the password is never stored).
 - `sequence`: increases with each export. A restore session refuses an older sequence (`INVENTORY_ROLLBACK`).
 - `journalCoverage`: `complete` or `lost`. `lost` lets a restore run, but the spend gate always blocks it (owner decision below).
-- `chains[]`: `chainId`, `creationBlock | null`, `lastFullScanBlock` + `lastFullScanAt` (set together), `lastActivityBlock`.
-- `intents[]`: `intentDigest`, `chainId`, `state`, `everSubmitted`, `txHash`, `nullifiers[] {treeNumber, nullifier}`, `includedBlock`.
+- `journalRecordCount` (R1, optional): live journal record count (released ones included) when the inventory was
+  written. Journal records are never deleted, so fewer live records means the journal was lost or replaced.
+- `chains[]`: `chainId`, `creationBlock | null`, `firstActivityBlock` (R1, optional), `lastFullScanBlock` +
+  `lastFullScanAt` (set together), `lastActivityBlock`. `firstActivityBlock` must be at or below `lastActivityBlock`.
+- `intents[]`: `intentDigest`, `chainId`, `state`, `everSubmitted`, `txHash`, `nullifiers[] {treeNumber, nullifier}`,
+  `includedBlock`, and (R1, optional) `txKeccak[]` (keccak256 of each calldata the provider produced for the intent, at
+  most 4, the journal payload's `txKeccak`) and `npk` (deposits: the shield note public key; implies no nullifiers).
+  `state` and `everSubmitted` follow settlement-provider `lifecycleInvariantViolation`, so `abandoned` with
+  `everSubmitted: true` (abandoned after submission, watched) is valid; `includedBlock` needs `everSubmitted`.
+
+R1 fields are written into the canonical body only when they hold a non-default value (`null` / `[]`). An inventory
+written before R1 keeps its exact bytes and decodes with the conservative defaults: no first-activity block (the scan
+starts at the deployment block), no tx digests (no receipt is ever attributed), no npk, no record count. A default
+written explicitly (`"npk":null`) is not canonical and is refused. `encodeInventory` refuses output larger than
+`MAX_INVENTORY_BYTES` (R1, RG-INFO-01): it never writes an export that `decodeInventory` would refuse.
 
 Byte form (`encodeInventory`): line 1 `ghostpay.railgun-recovery-inventory/v1`, line 2 `sha256:<hex>` over line 1 + `\n` +
 body, then canonical JSON. `decodeInventory` re-encodes and requires identical bytes, and only then returns a
@@ -84,12 +100,21 @@ Restoring then falls back to `journalCoverage: 'lost'` semantics plus a scan fro
 
 ## Restore state machine
 
-`restoreRailgunWallet({ inventory, port, sessions, now, ... })`:
+`restoreRailgunWallet({ inventory, port, sessions, now, journal?, railgunProxies?, minConfirmations?, ... })`:
 
-1. Requires a verified inventory and a complete scan plan (`INVENTORY_INCOMPLETE` otherwise).
+- `journal` (R1): every record of the live journal, released ones included (`IntentJournalPort.list()` mapped to
+  `{ intentDigest, state, everSubmitted }`). Omit it when it was lost; nothing is then inferred from it.
+- `railgunProxies` (R1): the deployment's proxy address per chain id. Without one, no receipt on that chain is attributed.
+- `minConfirmations` (R1, W6-10): one number, or the deployment's value per chain id (it must list every inventory
+  chain). 1..10000, and at least settlement-provider `MIN_PUBLIC_TESTNET_CONFIRMATIONS` (12) off chain 31337, else
+  `INVALID_INPUT` before any scan. Default 12. Success and reverted receipts become final at the same depth.
+
+1. Requires a verified inventory and a scan start for every chain (`INVENTORY_INCOMPLETE` otherwise). An intent with
+   no reconcilable evidence no longer refuses the restore (R1, RG-REC-06): the view-only scan runs, the intent stays
+   unresolved, and the spend gate keeps refusing.
 2. Re-derives the address through `port.deriveRailgunAddress()` and compares fingerprints **before** it writes anything
    (`WRONG_CREDENTIALS`). This matters because upstream silently creates a different, empty wallet on a fresh DB when
-   the BIP39 password or index is wrong (see upstream facts).
+   the BIP39 password or index is wrong (see upstream facts). The report then carries a verified `backupConfirmation`.
 3. Takes a lease-based session in `RestoreSessionPort` (atomic `putIfAbsent` / `compareAndSet`):
    - another live attempt gives `RESTORE_IN_PROGRESS`;
    - a stale attempt that loses a CAS gives `SESSION_CONFLICT`;
@@ -97,31 +122,68 @@ Restoring then falls back to `journalCoverage: 'lost'` semantics plus a scan fro
    - a same-sequence session whose plan differs gives `SESSION_CORRUPT`.
    An expired lease can be taken over.
 4. Phase `balances-unverified`: for each chain, `port.scan(chainId, from, checkpoint)`. `from` is the checkpoint, but
-   only if the engine still holds the wallet and has scanned at least that far; otherwise it is the plan start.
+   only if the engine still holds this wallet (R1: `walletFingerprint` matches) from at or below the plan start (R1:
+   `scannedFromBlock`) and has scanned at least that far; otherwise it is the plan start.
    - Each checkpoint is written with CAS, so an interrupted sync resumes there.
    - A scan error gives `SCAN_INTERRUPTED`.
-   - A result below the head, below the last known activity, or not confirmed by `readLocalState` gives `SCAN_INCOMPLETE`.
-5. Phase `reconciling`: for each journal intent that left the device, check the receipt and then the contract nullifier
-   status. Outcomes are `confirmed`, `included`, `failed`, `not-sent`, `unresolved` or `conflict`. For each one, the
-   report gives a `recommendedState` that the caller applies with `SettlementGuard.advance(..., { reconciled: true })`.
-   This module never writes the journal.
-6. Phase `restored`: the lease is released and the report includes `nextInventory` (sequence + 1, new scan heights).
-   `canSpend` is always `false` in the report; only `assertRailgunSpendSafeguards` can allow a spend.
+   - After the scan, an engine that names another wallet or none gives `ENGINE_WALLET_MISMATCH` (R1, RG-REC-03).
+   - A result below the head or the last known activity, not confirmed by `readLocalState`, or (R1, RG-REC-04) whose
+     engine lower bound `scannedFromBlock` is missing or above the plan start gives `SCAN_INCOMPLETE`.
+5. Phase `reconciling` (R1 rules; W6-03, RG-REC-01, RG-REC-06, W6-04). For each inventory intent before submission,
+   possibly on chain, or abandoned after submission:
+   - The live `journal` still holds it before submission (or final without submission): `not-sent` (write-ahead rule),
+     recommended `abandoned` (or its final state). If the inventory saw it submitted: `conflict` (`journal-conflict`).
+     **The snapshot state alone is never evidence**: without the live record it is `unresolved` (`journal-missing`).
+   - Otherwise chain evidence, through bound transactions only. A receipt is bound when `to` is the chain's proxy and
+     keccak256(`input`) is one of the intent's `txKeccak`; a success must also carry the effect (proxy `Nullified`
+     events covering every recorded nullifier, or a proxy `Shield` commitment with the recorded `npk`). Candidates: the
+     recorded `txHash`, the single transaction that spent every recorded nullifier (`nullifierStatus().txHash`), and for
+     deposits the optional `port.findShieldTransaction(chainId, npk, planStart)`.
+   - Bound success: `included` / `confirmed` by depth (evidence `receipt-success`, `nullifiers-spent` or `shield-event`).
+     A bound transaction with another effect, partially spent nullifiers, or nullifiers spent by an unbound or by
+     several transactions: `conflict`. Nullifiers spent by an unknown transaction: `unresolved`.
+   - Own reverted spend: `unresolved` (the proof is replayable while its nullifiers are unspent). Own reverted deposit:
+     `failed` at the finality depth. Foreign or unbound receipts: `unresolved` (`receipt-unbound`), never `failed`.
+   - Abandoned after submission with nothing pointing to an inclusion: `abandoned-watched` (final for restore, no
+     move; keep watching it, A's `classifyRecord` policy).
+   - A journal record that may be on chain but is missing from the inventory keeps the phase at `reconciling` and is
+     listed in `unresolved`.
+   Apply each `recommendedState` with `applyReconciliation(guard, record, reconciliation)` (R1, RG-REC-05). It calls
+   `SettlementGuard.advanceTo`, which walks `reconciliationPath` (for example `submitted -> included -> confirmed`) with
+   one CAS per step, passes `reconciled: true` for chain outcomes only, never abandons a `submitted` record, and is a
+   no-op when the record is already there. This module never writes the journal by itself.
+6. Phase `restored`: the lease is released and the report includes `nextInventory` (sequence + 1, new scan heights,
+   reconciled states with `everSubmitted` set for chain outcomes). Its `journalCoverage` is `complete` only when the
+   inventory was complete, `journal` was given, lists every inventory intent and holds at least the recorded record
+   count; it is `lost` otherwise (sticky). Its `journalRecordCount` is the live count when complete. `canSpend` is
+   always `false` in the report; only `assertRailgunSpendSafeguards` can allow a spend.
 
 Re-running is idempotent. A finished session with the same inventory returns the same report, but only while the engine
-still holds every scanned range. After a second storage loss it rescans. Failure paths never set `restored`.
+still holds this wallet over every scanned range from the plan start, and the journal names nothing the inventory
+lacks. After a second storage loss, a re-created engine wallet, or a foreign engine wallet it rescans. Failure paths
+never set `restored`.
 
 ## Spend gate
 
 `assertRailgunSpendSafeguards(input)` throws `RailgunRecoveryError`, checking in this order:
 
 1. `INVENTORY_UNVERIFIED`
-2. `BACKUP_UNCONFIRMED`: the seed words must have been re-entered and matched against the fingerprint.
-3. `INVENTORY_INCOMPLETE`: chain not covered, journal lost, intents missing, or no scan start.
+2. `BACKUP_UNCONFIRMED`: a verified confirmation (R1, RG-REC-03): from `confirmRailgunBackup` (the adapter re-derives
+   the address from the re-entered secret), the restore report's `backupConfirmation`, or `decodeBackupConfirmation`
+   of bytes stored in the encrypted vault. A plain object with the same fields is refused. Optional
+   `policy.maxBackupAgeSeconds` bounds its age.
+3. `INVENTORY_INCOMPLETE`: chain not covered, journal lost, no scan start, a journal intent that may be on chain missing
+   from the inventory, or (R1, RG-REC-01) an inventory intent that is not final missing from `openJournal`, or a live
+   `journalRecordCount` missing or below the recorded one. Pass every journal record (`IntentJournalPort.list()`) as
+   `openJournal`, or export a new inventory after releasing records, so released snapshot intents are still listed.
 4. `RESTORE_REQUIRED`: a restore session exists and is not `restored`, or the engine has no wallet.
-5. `UNRECONCILED_INTENTS`: any `submitted` / `included` in the journal or inventory, or an inventory intent unknown to the journal.
-6. `SCAN_INCOMPLETE`: no scan, or the scan is below the last activity.
-7. `SCAN_STALE`: the scan is older than `maxScanAgeSeconds` (default 600), lags the head by more than `maxScanLagBlocks`
+5. `ENGINE_WALLET_MISMATCH` (R1, RG-REC-03): `local.walletFingerprint` is missing or names another wallet.
+6. `UNRECONCILED_INTENTS`: any `submitted` / `included`, unknown or inconsistent (`state` vs `everSubmitted`) intent in
+   the journal or inventory. Intents abandoned after submission do not block (settlement-provider policy) and are
+   listed in `watchedIntents`.
+7. `SCAN_INCOMPLETE`: no scan, the scan is below the last activity, or (R1, RG-REC-04) `local.scannedFromBlock` is
+   missing or above the scan plan start.
+8. `SCAN_STALE`: the scan is older than `maxScanAgeSeconds` (default 600), lags the head by more than `maxScanLagBlocks`
    (default 32), or is ahead of the head or in the future.
 
 After those checks it also runs settlement-provider `assertRecoverySafeguards` over the requirement statuses. Stale
@@ -131,9 +193,19 @@ local state never authorizes a spend. PPOI/eligibility checks are separate and a
 
 - `RailgunRestorePort` (adapter over the upstream SDK and a read-only chain reader). Secrets (seed words, BIP39
   password, engine encryption key) stay in the adapter, for example in a `SecretBox`; this module never receives them.
-  - `scan` must call `checkpoint` more often than half the lease (default lease 300 s) and await it.
-  - `nullifierStatus` uses contract `nullifiers(treeNumber, nullifier)` plus the `Nullified` event block.
-  - Chain access is read-only (`eth_call`, `eth_getTransactionReceipt`, `eth_getLogs`); nothing here broadcasts.
+  - `scan` must call `checkpoint` more often than half the lease (default lease 300 s) and await it. The engine wallet
+    it scans with must be created at or below `fromBlock`; a wallet created above it (or for another wallet) must be
+    re-created, because the upstream engine cannot widen a creation block in place.
+  - `readLocalState` (R1) must report `walletFingerprint` (`railgunWalletFingerprint` of the engine wallet's 0zk
+    address) and `scannedFromBlock` (the engine wallet's creation block: the lowest block it decrypted continuously
+    from). Without them restore never finishes and the gate refuses.
+  - `nullifierStatus` uses contract `nullifiers(treeNumber, nullifier)` plus the `Nullified` event block and (R1) the
+    hash of the transaction that emitted it (`txHash`), when known.
+  - `receipt` (R1) also returns the transaction's `to`, `input` (calldata, from `eth_getTransactionByHash`) and the
+    receipt `logs`. Without them no receipt is attributed.
+  - `findShieldTransaction` (R1, optional): the proxy transaction whose `Shield` event carries `npk`, from `fromBlock`.
+  - Chain access is read-only (`eth_call`, `eth_getTransactionReceipt`, `eth_getTransactionByHash`, `eth_getLogs`);
+    nothing here broadcasts.
 - `RestoreSessionPort`: the same atomic contract as `IntentJournalPort`, but in its own object store so
   `SettlementGuard.open()` never lists lock records. `InMemoryRestoreSessionStore` is for tests only.
 
@@ -142,13 +214,15 @@ local state never authorizes a spend. PPOI/eligibility checks are separate and a
 | Reason | `SettlementError` code |
 | --- | --- |
 | `INVENTORY_MALFORMED`, `INVENTORY_INTEGRITY`, `INVENTORY_VERSION_UNSUPPORTED`, `SESSION_CORRUPT` | `INVALID_INPUT` |
-| `INVENTORY_INCOMPLETE`, `INVENTORY_UNVERIFIED`, `INVENTORY_ROLLBACK`, `BACKUP_UNCONFIRMED`, `WRONG_CREDENTIALS`, `DERIVATION_FAILED`, `RESTORE_REQUIRED`, `SCAN_INCOMPLETE`, `SCAN_INTERRUPTED`, `SCAN_STALE`, `CHAIN_READ_FAILED` | `RECOVERY_SAFEGUARD_UNMET` |
+| `INVENTORY_INCOMPLETE`, `INVENTORY_UNVERIFIED`, `INVENTORY_ROLLBACK`, `BACKUP_UNCONFIRMED`, `WRONG_CREDENTIALS`, `ENGINE_WALLET_MISMATCH`, `DERIVATION_FAILED`, `RESTORE_REQUIRED`, `SCAN_INCOMPLETE`, `SCAN_INTERRUPTED`, `SCAN_STALE`, `CHAIN_READ_FAILED` | `RECOVERY_SAFEGUARD_UNMET` |
 | `RESTORE_IN_PROGRESS`, `SESSION_CONFLICT` | `JOURNAL_CONFLICT` |
 | `SESSION_STORE_UNAVAILABLE` | `JOURNAL_UNAVAILABLE` |
 | `UNRECONCILED_INTENTS` | `RECONCILIATION_REQUIRED` |
 | `DIGEST_UNAVAILABLE` (no WebCrypto) | `RUNTIME_UNSUPPORTED` |
 
-Messages are fixed strings. They never contain addresses, keys, seed words or payload bytes.
+Messages are fixed strings (R1, RG-PRIV-04). They never contain block numbers, chain ids, counts, addresses, keys, seed
+words, payload bytes or upstream error text. Block numbers say when the user transacted; read them from the structured
+report or session instead.
 
 ## Upstream facts this design relies on
 
@@ -200,9 +274,34 @@ nullifiers) must exist before broadcast.
 - `journalCoverage: 'lost'` always blocks spend, even after a restore (owner decision: any override needs a reviewed
   UX and policy).
 - An intent that stays `unresolved` (no receipt, no spent nullifier) blocks spend with no time limit (owner decision on
-  a dropped-transaction rule).
+  a dropped-transaction rule). After R1 this includes a snapshot taken before submission whose live journal record is
+  lost (`journal-missing`): nothing local can prove it never left the device.
 - An inventory is a snapshot. Intents created after the last export are only found by the journal or on chain.
 - The session key (`railgun-restore:<fingerprint hex>`) lets anyone who knows the 0zk address recognise the session
-  record. Keep the session store encrypted at rest.
+  record. Keep the session store encrypted at rest (residual R1-RG-PRIV-03 below).
+
+### R1 remediation decisions (GP-RAILGUN-01 round 1, work package C)
+
+Conservative defaults chosen where the review asked for an owner decision. Each is fail-closed and can be loosened
+only by an owner decision recorded in the package DEVIATIONS.md (outside this module; not edited here).
+
+- **R1-RG-REC-01 (residual)**: a rollback to an older inventory is detected only while the restore session store
+  survives (`INVENTORY_ROLLBACK`). If the session store is lost as well, nothing local can tell an old export from the
+  latest; that needs a remote or user-held counter. `journalRecordCount` narrows the gap only when the journal survives.
+- **R1-RG-REC-01 (gate F1b)**: an empty journal next to an inventory whose intents are all final is detected only through
+  `journalRecordCount` (inventories written before R1 have none).
+- **R1-RG-REC-03**: backup confirmations have no maximum age by default (`maxBackupAgeSeconds` is optional).
+- **R1-RG-PRIV-03 (residual)**: the session key stays computable from the public 0zk address. A keyed fingerprint
+  would need a vault-derived secret in this module's API; it is left to an owner decision. Keep the store encrypted.
+- **R1-W6-03**: a deposit's own reverted receipt is final (`failed`) at the deployment depth; a spend's never is
+  (replayable proof). A spend whose nullifiers stay unspent after a revert stays `unresolved` (spend blocked) until
+  an owner-approved abandon rule exists.
+- **R1-W6-03 (residual)**: restore binds a receipt by target, calldata digest and effect, not by sender: the inventory
+  records no authorizing address. A third party replaying the same calldata produces the same effect (for a spend, the
+  same nullifiers; for a shield, a note to the same npk funded by the replayer), so it is reported as this intent's
+  inclusion. The provider side may add a sender check for self-submission.
+- **R1-W6-04**: an intent abandoned after submission is `abandoned-watched` for restore and listed in `watchedIntents`
+  by the gate; it does not block (settlement-provider policy), but the UI must keep watching and say so.
+- **R1-RG-INFO-01**: the seal/open AAD part of this finding belongs to the provider (`provider.ts`), not this module.
 - Not a statement about on-chain confidentiality: recovery reads public chain data and indexers, and those reads can be
   observed.
