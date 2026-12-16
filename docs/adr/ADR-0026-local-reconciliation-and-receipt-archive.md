@@ -166,6 +166,24 @@ Encrypted vault deletion:
 - Receipts: `removeReceipt` (one, by signature) and `clearReceipts` (all), both confirmed in `ReceiptArchive`.
 - Deletions are allowed while the vault is saturated (read-only). Writes that add data are refused.
 
+Unreadable stored vault (BL-01): read, export and clear stay fail closed when the stored text cannot be decrypted or
+fails `validateDocument`. Three handle methods give an explicit way out without changing `ReconciliationVaultStore`:
+
+- `inspectStored` reports `absent`, `readable` or `unreadable`. A guard failure is rethrown, never reported as unreadable.
+- `exportRaw` returns the stored text exactly as held, with no decryption or parsing (download
+  `ghostpay-reconciliation-unreadable.json`).
+- `discardUnreadable(expectedText)` runs one `compareAndSwap` of exactly `expectedText` for an encrypted empty document.
+  It refuses, leaving the stored text untouched, when the text is not what the caller exported, when it can be opened, when
+  the compare-and-swap loses a race, or when a guard fails. The first three each have their own error key and a guard
+  failure surfaces the session guard's own error. The empty document sets `invalidatedFrom = "0"` and
+  `invalidatedAt` to the discard time, so `mergeImport` marks every observation of a backup recorded before the discard as
+  invalidated: the tombstones and cutoff the old vault held are gone, and without this an older backup could revive an
+  observation a reorg had replaced. It uses the device clock, as `invalidateFrom` does. No stored format changes.
+- The ledger shows this only in the unreadable state: export first, then a confirmation step on the page (not a browser
+  dialog) that states which data is lost and how to rescan. The Scan and receive page resumes from its saved checkpoint
+  by default and the checkpoint only advanced while the vault was readable, so it is past the lost observations: the
+  text tells the owner to untick Resume from checkpoint (or clear the checkpoint) and scan from the first payment block.
+
 Plaintext exports (deliberately unencrypted, each behind a confirmation):
 
 - Archived receipts: `ReconciliationVault.exportReceipts` returns `[` + `receiptJson` of each entry + `]`.

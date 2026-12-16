@@ -1,3 +1,11 @@
+# BL-01 reconciliation vault: raw export and compare-and-swap discard of an unreadable stored vault (2026-12-16)
+
+Worker: Claude Code worker `bl01`. Branch `nodata/determined-curie-bc4agx-bl01-reconciliation-vault-unreadable-recovery`. Base `origin/main` `d428dffc57472149bf64bfced016965a972e3b7a`.
+Owned paths: `packages/ux-vault/src/reconciliation-portable.ts`, new `packages/ux-vault/src/reconciliation-recovery.test.ts`, `apps/web/src/lib/reconciliationVault.ts`, `apps/web/src/components/ReconciliationLedger.tsx`, new `apps/web/src/components/ReconciliationLedger.recovery.test.tsx`. Additive-only edits to the four locale catalogs, `apps/web/src/i18n/securityKeys.ts` (and its test), `packages/ux-vault/src/portable-errors.ts` and this claim.
+Acceptance: when the stored envelope cannot be decrypted or fails validation, the vault handle offers `exportRaw()` (exact stored text, no decryption) and `discardUnreadable(expectedText)` (compare-and-swap of exactly that text for an encrypted empty document that also sets a local invalidation cutoff, so an older backup cannot resurrect observations whose tombstones were lost). A stale text, a lost race or a guard failure never discards. The ledger shows a raw export and a two-step in-component discard only in the unreadable state. Normal read, export and clear stay fail-closed. After discard the vault is writable and a verified match persists. No store-interface change, no persisted-format change. Reconcile with #988, #587 and #840 at integration (same vault file, ledger component and locale catalogs).
+
+---
+
 # GP-CS-ENGINEERING-01 • dormant confidential payment review (2026-12-15)
 
 Codex coordinator on `feat/gp-cs-01-dormant-review`, base `2dc73377bb61f8286cd8b8de7eed9911cf85dfb4`. Scope per #990 revision 3. Reviewed open PRs, remote branches and released lease generation 88. Additive claim only.

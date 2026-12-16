@@ -2226,6 +2226,23 @@ export const SECURITY_KEY_GROUPS = {
     'error.stealthExport.wrongChain',
     'error.stealthExport.wrongPassphraseOrModified',
   ],
+  // BL-01: an unreadable stored reconciliation vault: what is exported, what a discard loses and why a rescan is needed.
+  reconciliationUnreadableRecovery: [
+    'error.reconciliationVault.noStoredReconciliationDataToExport',
+    'error.reconciliationVault.storedReconciliationDataChangedAndWasNotDiscarded',
+    'error.reconciliationVault.storedReconciliationDataChangedWhileDiscardingAndWasNotDiscarded',
+    'error.reconciliationVault.storedReconciliationDataIsReadableAndWasNotDiscarded',
+    'ledger.unreadable.title',
+    'ledger.unreadable.body',
+    'ledger.unreadable.export',
+    'ledger.unreadable.exported',
+    'ledger.unreadable.discard',
+    'ledger.unreadable.confirmTitle',
+    'ledger.unreadable.confirmBody',
+    'ledger.unreadable.confirm',
+    'ledger.unreadable.cancel',
+    'ledger.unreadable.discarded',
+  ],
 } as const satisfies Readonly<Record<string, readonly MessageKey[]>>;
 
 export const SECURITY_KEYS: ReadonlySet<MessageKey> = new Set<MessageKey>(Object.values(SECURITY_KEY_GROUPS).flat());
