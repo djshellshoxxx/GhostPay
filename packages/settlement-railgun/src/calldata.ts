@@ -118,9 +118,37 @@ export interface CheckedTransact {
   readonly commitments: readonly Hex[];
 }
 
+/**
+ * Bytes of `annotationData` the pinned SDK writes per output note: engine 9.9.1 `Memo.createEncryptedNoteAnnotationDataV2`
+ * (`dist/note/memo.js` L111-131) = 16-byte IV + 16-byte tag + 15 + 15 bytes of encrypted output type, wallet source
+ * and sender random. Every ciphertext of the anvil capture has exactly this length (R1, W6-CRYPTO-01).
+ */
+export const ANNOTATION_DATA_BYTES = 62;
+
+/**
+ * R1 (W6-CRYPTO-01): `memo` must be empty (engine 9.9.1 `TransactNote.encryptV2`, `dist/note/transact-note.js` L153-177,
+ * writes `0x` when no memo text is given; this adapter never asks for one) and `annotationData` must have the exact SDK
+ * length. Bounds what a compromised port can put in public calldata. The recipient's ability to decrypt the note is NOT
+ * checked here (it would need the recipient's viewing key): `confirmed` means included at the pinned depth, not delivered.
+ */
+function checkCiphertexts(bp: BoundParams, notes: number): void {
+  if (bp.commitmentCiphertext.length !== notes) rgFail('CALLDATA_INVALID', 'commitment ciphertext count does not match the commitments');
+  for (const c of bp.commitmentCiphertext) {
+    if (c.memo !== '0x') rgFail('CALLDATA_INVALID', 'note memo must be empty');
+    if ((c.annotationData.length - 2) / 2 !== ANNOTATION_DATA_BYTES) rgFail('CALLDATA_INVALID', 'note annotation data has an unexpected length');
+  }
+}
+
 const inField = (v: bigint): boolean => v >= 0n && v < SNARK_SCALAR_FIELD;
 const inBase = (v: bigint): boolean => v >= 0n && v < BN254_BASE_FIELD;
 
+/**
+ * LOAD-BEARING (R1, W6-CRYPTO-08): the injected verifier (snarkjs 0.7.6 / ffjavascript 0.3.1 `isValid`) checks only that
+ * points are on the curve, and accepts non-canonical coordinates such as `a.x + p`, which the on-chain pairing refuses.
+ * This base-field range check keeps the off-chain verdict equal to the on-chain one; do not remove it. The infinity check
+ * below is defense in depth only (the verifier and the contract both refuse those points). G2 subgroup membership is
+ * checked on chain only: the adapter does no EC arithmetic (mission rule), so an invalid `b` costs a failed simulation.
+ */
 function checkProofPoints(t: RailgunTransaction): void {
   const { a, b, c } = t.proof;
   const coords = [a.x, a.y, c.x, c.y, ...b.x, ...b.y];
@@ -194,7 +222,7 @@ export function checkTransact(unsigned: UnsignedEvmTransaction, proved: ProvedTr
   const key = n >= 1 && n <= 13 && m >= 1 && m <= 13 ? shapeKey(n, m) : '';
   if (!r.shapes.includes(key)) rgFail('UNSUPPORTED_SHAPE', 'circuit shape is not pinned for this deployment');
   const notes = expectedType === UNSHIELD_TYPE.NONE ? m : m - 1;
-  if (bp.commitmentCiphertext.length !== notes) rgFail('CALLDATA_INVALID', 'commitment ciphertext count does not match the commitments');
+  checkCiphertexts(bp, notes);
   const elems = [t.merkleRoot, ...t.nullifiers, ...t.commitments].map((h) => BigInt(h));
   if (!elems.every(inField)) rgFail('CALLDATA_INVALID', 'value is not a SNARK scalar field element');
   if (new Set(t.nullifiers.map((h) => h.toLowerCase())).size !== n) rgFail('CALLDATA_INVALID', 'duplicate nullifier');

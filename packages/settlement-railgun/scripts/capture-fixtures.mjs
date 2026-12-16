@@ -7,7 +7,7 @@
 //
 //   node packages/settlement-railgun/scripts/capture-fixtures.mjs [--out <file>] [--work <dir>]
 //
-// Needs the harness worktree (RG_HARNESS, default /home/user/wt/w1-sdk/tools/railgun-qualification) with its own
+// Needs the harness (RG_HARNESS, default: this repository's tools/railgun-qualification) with its own
 // node_modules, Foundry (anvil, forge) and the upstream contract fixture (RG_FIXTURES). Nothing is broadcast to any
 // public chain. The harness worktree is only read: artifacts are copied into the work directory.
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -17,7 +17,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const HARNESS = process.env.RG_HARNESS ?? '/home/user/wt/w1-sdk/tools/railgun-qualification';
+const HARNESS = resolve(process.env.RG_HARNESS ?? join(HERE, '..', '..', '..', 'tools', 'railgun-qualification'));
 const { values } = parseArgs({ options: { out: { type: 'string' }, work: { type: 'string' } } });
 const OUT = resolve(values.out ?? join(HERE, '..', 'src', 'fixtures', 'anvil-capture.json'));
 const WORK = resolve(values.work ?? join(process.env.TMPDIR ?? '/tmp', 'gp-railgun-w3-capture'));
