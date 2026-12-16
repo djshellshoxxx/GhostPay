@@ -50,7 +50,7 @@ describe('Scan tag presentation access intervals', () => {
     await user.click(screen.getByRole('button', { name: 'Lock tags' }));
     expect(screen.queryByText('Persisted private client')).toBeNull();
     expect(screen.queryByDisplayValue('Unsaved private draft')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Save tag' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Save tag\b/ })).toBeNull();
     expect(await store.getSnapshot()).toEqual(ciphertext);
     await unlock(user);
     await screen.findByText('Persisted private client', { selector: 'strong' });
@@ -88,13 +88,13 @@ describe('Scan tag presentation access intervals', () => {
     let committed = false;
     vi.spyOn(vault, 'save').mockImplementationOnce(async (chainId, payload) => { await save(chainId, payload); committed = true; await pending; });
     fireEvent.change(screen.getByLabelText('Client tag (stored encrypted on this device)'), { target: { value: 'Old completed save' } });
-    await user.click(screen.getByRole('button', { name: 'Save tag' }));
+    await user.click(screen.getByRole('button', { name: /^Save tag\b/ }));
     await waitFor(() => { expect(committed).toBe(true); });
     await user.click(screen.getByRole('button', { name: 'Lock tags' }));
     await unlock(user);
     await screen.findByText('Old completed save', { selector: 'strong' });
     fireEvent.change(screen.getByLabelText('Client tag (stored encrypted on this device)'), { target: { value: 'Current access label' } });
-    await user.click(screen.getByRole('button', { name: 'Save tag' }));
+    await user.click(screen.getByRole('button', { name: /^Save tag\b/ }));
     await screen.findByText('Current access label', { selector: 'strong' });
     const ciphertext = await store.getSnapshot();
     await act(async () => { finish(); await pending; });

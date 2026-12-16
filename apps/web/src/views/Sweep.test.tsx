@@ -164,7 +164,7 @@ async function toSweep(opts: { balance?: bigint; native?: bigint; relayer?: bool
   await user.type(screen.getByLabelText('Start block'), '0');
   if (opts.wrongTag === true) await user.click(screen.getByLabelText('Deep scan (also check wrong view tags)'));
   await user.click(screen.getByRole('button', { name: 'Start scan' }));
-  await user.click((await screen.findAllByRole('button', { name: 'Sweep this payment' }))[0]!);
+  await user.click((await screen.findAllByRole('button', { name: /^Sweep this payment\b/ }))[0]!);
   await user.click(screen.getByRole('button', { name: 'Read balance from the Settings RPC' }));
   return user;
 }

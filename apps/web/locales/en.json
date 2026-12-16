@@ -962,6 +962,7 @@
     "scan.tag.save": "Save tag",
     "scan.tag.saved": "Tag saved.",
     "scan.sweep": "Sweep this payment",
+    "scan.a11y.matchPosition": "Payment {position} of {total}.",
     "scan.tags.heading": "Local client tags",
     "scan.tags.hint": "Tags never leave this browser. They are encrypted with a key derived from your viewing key and stored in IndexedDB as ciphertext. They are readable while unlocked, so lock when you step away; the vault also locks after {minutes} idle minutes.",
     "scan.tags.unlock": "Unlock tags",

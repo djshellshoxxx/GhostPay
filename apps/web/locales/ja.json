@@ -962,6 +962,7 @@
     "scan.tag.save": "タグを保存",
     "scan.tag.saved": "タグを保存しました。",
     "scan.sweep": "この支払いをスイープ",
+    "scan.a11y.matchPosition": "{total}件中{position}件目の支払い。",
     "scan.tags.heading": "ローカルのクライアントタグ",
     "scan.tags.hint": "タグがこのブラウザから外に出ることはありません。タグは閲覧キーから導出したキーで暗号化され、暗号文としてIndexedDBに保存されます。ロック解除中は読み取れるため、席を離れるときはロックしてください。保管庫は {minutes} 分間操作がないと自動でロックされます。",
     "scan.tags.unlock": "タグのロックを解除",

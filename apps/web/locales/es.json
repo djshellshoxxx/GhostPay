@@ -962,6 +962,7 @@
     "scan.tag.save": "Guardar etiqueta",
     "scan.tag.saved": "Etiqueta guardada.",
     "scan.sweep": "Barrer este pago",
+    "scan.a11y.matchPosition": "Pago {position} de {total}.",
     "scan.tags.heading": "Etiquetas de cliente locales",
     "scan.tags.hint": "Las etiquetas nunca salen de este navegador. Se cifran con una clave derivada de tu clave de visualización y se almacenan en IndexedDB como texto cifrado. Son legibles mientras están desbloqueadas, así que bloquéalas cuando te alejes; la bóveda también se bloquea tras {minutes} minutos de inactividad.",
     "scan.tags.unlock": "Desbloquear etiquetas",
