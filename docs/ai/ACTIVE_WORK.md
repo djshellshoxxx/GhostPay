@@ -6,6 +6,13 @@ Codex coordinator on `feat/gp-cs-01-dormant-review`, base `2dc73377bb61f8286cd8b
 - Acceptance requires a portable offline review of verified shielded invoice facts, locked fee terms, conservation, synthetic backup restoration, adapter and browser evidence, independent review and lean exclusion. No settlement, public fallback, new dependencies, protocol choice or activation. Existing owners retain all other files, including #945, #996, #926, #963, #941, #908, #897 and #931 boundaries.
 
 ---
+# Tor W4: network reliability and UX for Tor Browser (2026-12-16)
+
+Worker: Tor-compat W4. Branch `tor/w4-network-ux`. Base `d428dffc57472149bf64bfced016965a972e3b7a` (main). Scope: Tor Browser compatibility only; no Tor daemon, onion or I2P service is run, bundled or required; no new dependencies.
+Owned paths: additive `packages/chain-adapters/src/rpc.ts` (abort signal, Retry-After, capped back-off, no retry of `eth_sendRawTransaction`) and its tests; new `apps/web/src/lib/torNetwork/**`; new locale namespace `torNetwork.*` (en/ja/es); Settings endpoint validation message; wallet-connectivity note; `apps/web/src/lib/release.ts` per-page-load memo; `docs/qualification/tor/{W4_EVIDENCE,NETWORK_RELIABILITY}.md`. Not owned: attempt-journal files, `Pay.tsx`/`wallet.ts` logic (#886/#908/#1000), `scripts/qa/tor-privacy/**`, the Tor workflow.
+Acceptance (B4.1-B4.5): RPC under Tor-like delay/hang/drop/429 via `packages/net-harness`, cancellation and bounded jittered back-off, `Retry-After` honoured, no second submission after an interrupted send, requests per action measured and reduced; duplicate-submission guard tests under interruption with seam gaps documented; pending/completed/failed/unknown copy, rate-limit/DNS copy, `wss` and plaintext-URL notes; no-injected-wallet explanation limited to alternatives shipped today; entry-bundle and scrypt cost measured, only low-risk reductions applied. Chromium, jsdom and Node results are not Tor Browser evidence.
+
+---
 
 # SCAN-A/SCAN-B slice — optional reference service for the public `/v1/logs` announcement API (2026-11-25 UTC)
 
