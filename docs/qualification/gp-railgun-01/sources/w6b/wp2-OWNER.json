@@ -1,0 +1,113 @@
+[
+ {
+  "id": "FV-03",
+  "severity": "low",
+  "file": "packages/settlement-railgun/package.json",
+  "line": 27,
+  "title": "W6S-03 / W6-CRYPTO-05 labelled ACCEPTED-RESIDUAL without an owner acceptance: no ADR-0004 exception, and THIRD_PARTY.md still fails its drift check",
+  "scenario": "settlement-railgun still declares runtime poseidon-lite 0.3.0 (a Poseidon hash library outside the ADR-0004 allowlist) and @scure/base 1.2.6. The R1 report marks both findings ACCEPTED-RESIDUAL, but no owner exception exists: OWNER_DECISIONS OD-09 is undecided. The supply-chain register still omits settlement-railgun as a consumer. If the package is later wired into apps/web, an unapproved hash library ships and THIRD_PARTY.md misstates where Poseidon runs.",
+  "evidence": "package.json:27-28 '\"@scure/base\": \"1.2.6\"', '\"poseidon-lite\": \"0.3.0\"'. git diff --stat 0bec6764..6867d3e1 -- THIRD_PARTY.md docs/adr is empty. THIRD_PARTY.md:243 'poseidon-lite ... external-pools-privacypools, pool-circuits, pool-relayer, pool-sdk'. `node docs/tools/third-party-table.mjs --check` in /home/user/wt/w6-audit gives 'THIRD_PARTY.md is out of date: run node docs/tools/third-party-table.mjs --write', check-exit=1 (git status stays clean afterwards). Disclosure: settlement-railgun DEVIATIONS.md:45 ('coordinator documents, not changed here'); OWNER_DECISIONS.md:46 'OD-09 ... deps present, disclosed'. KAT and field guard mitigations are unchanged.",
+  "remediation": "Relabel as OPEN pending OD-09 rather than ACCEPTED-RESIDUAL until the owner records an ADR-0004 exception (or the Poseidon call moves behind the injected port). Regenerate THIRD_PARTY.md with --write, update the curated @scure/base and poseidon-lite notes, and run --check in CI (PR #1011).",
+  "relatesTo": "W6S-03, W6-CRYPTO-05",
+  "lens": "fixverify-recovery-supply",
+  "verification": {
+   "id": "FV-03",
+   "verdict": "CONFIRMED",
+   "severity": "low",
+   "notes": "package.json:27-28 is unchanged ('@scure/base' 1.2.6, 'poseidon-lite' 0.3.0). I ran `node docs/tools/third-party-table.mjs --check` on a `git archive 6867d3e1` copy, not in the worktree: it prints 'THIRD_PARTY.md is out of date', exit 1.\n\nThe generated table would change the poseidon-lite row to '... pool-sdk, settlement-railgun; direct: ... settlement-railgun (runtime)' (generated line 219), against the committed THIRD_PARTY.md:243, which omits settlement-railgun. The @scure/base consumer list would also gain settlement-railgun.\n\nDEVIATIONS.md (R1-W6-CRYPTO-05 / W6S-03 row) frames this as a pending coordinator action ('Coordinator: record the ADR-0004 exception and regenerate THIRD_PARTY.md'), not an acceptance. OWNER_DECISIONS.md:46 lists OD-09 as 'deps present, disclosed', with no decision recorded. The label ACCEPTED-RESIDUAL in r1-b.md:37 and :55 is therefore premature.\n\nMitigating context: the drift check also failed at main d428dffc (W6 verdict), so regeneration touches unrelated rows, and the package is dormant and unbundled. Severity stays low, the same as the original governance finding."
+  }
+ },
+ {
+  "id": "W6-CRYPTO-05",
+  "claimed": "ACCEPTED-RESIDUAL (worker B): ADR-0004 exception for poseidon-lite/@scure/base and THIRD_PARTY.md regeneration left to the coordinator.",
+  "verdict": "PARTIAL",
+  "evidence": "Unchanged: settlement-railgun package.json:27-28 still declares runtime @scure/base 1.2.6 and poseidon-lite 0.3.0. git diff 0bec6764..6867d3e1 has no change to THIRD_PARTY.md or docs/adr. THIRD_PARTY.md:243 lists poseidon-lite only for the pool packages. `node docs/tools/third-party-table.mjs --check` in w6-audit gives 'THIRD_PARTY.md is out of date', exit 1 (read-only; git status stays clean). Disclosed in DEVIATIONS.md:45 and OWNER_DECISIONS.md:46 (OD-09 'deps present, disclosed', undecided). The owner has not accepted it, so the label ACCEPTED is premature. See FV-03.",
+  "lens": "fixverify-recovery-supply",
+  "kind": "partial-fix",
+  "dispute": {
+   "id": "W6-CRYPTO-05",
+   "agree": true,
+   "notes": "I agree with PARTIAL. On a git-archive copy the third-party-table --check exits 1, and the generated poseidon-lite row adds settlement-railgun, which committed THIRD_PARTY.md:243 lacks. There is no ADR-0004 change in 0bec6764..6867d3e1. DEVIATIONS.md frames this as a pending coordinator action and OD-09 is undecided, so the ACCEPTED-RESIDUAL label in r1-b.md:37 is premature."
+  }
+ },
+ {
+  "id": "W6S-03",
+  "claimed": "ACCEPTED-RESIDUAL (worker B): same as W6-CRYPTO-05 (ADR-0004 / THIRD_PARTY).",
+  "verdict": "PARTIAL",
+  "evidence": "Same evidence as W6-CRYPTO-05: no ADR-0004 exception recorded, THIRD_PARTY.md drift check fails (exit 1), and the curated @scure/base note at THIRD_PARTY.md:138 and the poseidon-lite row at :243 are unchanged. Disclosure exists (DEVIATIONS.md:45, OD-09). See FV-03.",
+  "lens": "fixverify-recovery-supply",
+  "kind": "partial-fix",
+  "dispute": {
+   "id": "W6S-03",
+   "agree": true,
+   "notes": "Same evidence as W6-CRYPTO-05. The curated @scure/base row at THIRD_PARTY.md:138 still omits settlement-railgun from the consumers that the generated table would list. No owner exception is recorded."
+  }
+ },
+ {
+  "id": "FV-02",
+  "severity": "info",
+  "file": "apps/web/scripts/localBuildProfile.mjs",
+  "line": 123,
+  "title": "W6S-07 only partly fixed: the lean build guard still does not exclude settlement-*, and the new dormant.test.ts guard scans only apps/web",
+  "scenario": "A later change adds `export * from '@ghostpay/settlement-provider'` (or settlement-railgun) to a workspace package that apps/web already imports. apps/web itself is unchanged. dormant.test.ts walks only apps/web (walkAll(WEB, HERE)), so it finds nothing. The lean build guard checks rendered module ids against deferredPackage, which has no settlement-* entry, and stoppedProducts.mjs has no entry, so settlement-provider/dist/mock.js and activation.js would render into the lean site without any fence firing. settlement-railgun is still caught indirectly through external-pools-railgun.",
+  "evidence": "git diff 0bec6764..6867d3e1 -- apps/web/scripts is empty. My probe /tmp/claude-0/s/075276588083/scratchpad/w6b/fix-verification/poc/w6s07-guard.mjs evals the repo's own regex from localBuildProfile.mjs:123 and prints: 'lean deferredPackage false /node_modules/@ghostpay/settlement-provider/dist/mock.js', 'false .../settlement-railgun/dist/provider.js', 'false /packages/settlement-provider/src/activation.ts', 'true .../external-pools-railgun/dist/index.js', 'stoppedProducts mentions settlement/railgun: false', 'dormant.test scan root: apps/web only'. dormant.test.ts:32 (SETTLEMENT_REF) and :89. Worker report r1b-f.md BLOCKERS: 'localBuildProfile.mjs ... still does not list settlement-*'.",
+  "remediation": "Add `settlement-[^/]+` to the deferredPackage regex at localBuildProfile.mjs:123 (or add a stopped-product entry for the RAILGUN settlement packages), with a regression case in the localBuildProfile tests. Coordinate with open PRs #929 and #906, which touch that file. Keep dormant.test.ts as the source-level fence.",
+  "relatesTo": "W6S-07",
+  "lens": "fixverify-recovery-supply",
+  "verification": {
+   "id": "FV-02",
+   "verdict": "CONFIRMED",
+   "severity": "info",
+   "notes": "Re-ran w6s07-guard.mjs on /home/user/wt/w6-audit:\n- deferredPackage is false for settlement-provider dist/mock.js, settlement-railgun dist/provider.js and packages/settlement-provider/src/activation.ts.\n- It is true for external-pools-railgun.\n- stoppedProducts.mjs has no settlement or railgun entry.\n- git diff 0bec6764..6867d3e1 -- apps/web/scripts is empty.\n- Additional gap: the Pages verifier scripts/pages/verify-pages-site.mjs:52 EXCLUDED_MODULE also has no settlement-* entry.\n\nI planted `export * from '@ghostpay/settlement-provider'` in packages/tx-review/src/index.ts (a direct apps/web dependency) in my git-archive copy (/tmp/claude-0/s/075276588083/scratchpad/w6b/fixverify-recovery-supply/tp). dormant.test.ts stayed green at 6/6 (dormant-transitive.log), so the dormant.test.ts guard misses a transitive re-export. I restored the file afterwards (cmp against 6867d3e1).\n\nThe scenario is narrower than 'no fence fires'. If the intermediate package declares the dependency, scripts/tests/lean-core-reachability.test.mjs fails: I added it to tx-review's dependencies in the copy and got 'not ok 1 - apps/web workspace dependency closure...', 3 pass and 1 fail. The gap is real only for an undeclared import, which npm workspace hoisting makes resolvable. This is a defense-in-depth gap; nothing reaches apps/web today (the clean dormant run is 6/6)."
+  }
+ },
+ {
+  "id": "W6S-07",
+  "claimed": "FIXED (own-folder guard): dormant.test.ts fails if apps/web declares or names settlement/railgun packages; localBuildProfile follow-up open.",
+  "verdict": "PARTIAL",
+  "evidence": "The localBuildProfile.mjs deferredPackage regex (line 123) is unchanged: git diff 0bec6764..6867d3e1 -- apps/web/scripts is empty. My probe poc/w6s07-guard.mjs, using the repo's own regex: '/node_modules/@ghostpay/settlement-provider/dist/mock.js' gives false; settlement-railgun/dist/provider.js gives false; packages/settlement-provider/src/activation.ts gives false; external-pools-railgun gives true. stoppedProducts.mjs has no settlement or railgun entry. dormant.test.ts scans only apps/web (walkAll(WEB, HERE), line 89; regex line 32). The worker's report lists the build-guard part as an open BLOCKER. See FV-02.",
+  "lens": "fixverify-recovery-supply",
+  "kind": "partial-fix",
+  "dispute": {
+   "id": "W6S-07",
+   "agree": true,
+   "notes": "I agree with PARTIAL:\n- The localBuildProfile.mjs:123 regex is unchanged and misses settlement-*.\n- The verify-pages-site.mjs:52 EXCLUDED_MODULE also misses settlement-*.\n- dormant.test.ts passes 6/6 even with a planted transitive re-export in packages/tx-review/src (scratch copy).\n\nOne nuance: the lean-core-reachability closure test does catch the declared-dependency variant (1 fail after adding the dependency to tx-review/package.json). The gap is limited to undeclared, hoisted imports."
+  }
+ },
+ {
+  "id": "FV2-04",
+  "severity": "info",
+  "file": "docs/qualification/gp-railgun-01/OWNER_DECISIONS.md",
+  "line": 434,
+  "title": "The owner-facing qualification docs still describe the pre-R1 code at the merged head: several items now fixed are listed as open or 'R1 plans (pending)'",
+  "scenario": "The owner reads the decision register at 6867d3e1, which includes the R1 merge 48938cc4, to decide activation questions. OD-13 says the approval record has 'no issuedAt, no deployment binding' and that R1 plans a bound verifier '(pending)', but evaluateBoundActivation with an injected verifier is implemented. INFRASTRUCTURE.md T4 says the indexer is 'Not declared by the adapter (W6 RG-PRIV-01, open)', but it is declared and needs consent. PRIVACY.md:242 says balance-read declares no external service, but it now lists indexer and eligibility-service. INFRASTRUCTURE.md T7 and PRIVACY.md:336 say there is no reconcile fee check, but there is one. The OWNER_DECISIONS.md lines on W6-04, W6-CRYPTO-01 and W6-10 still say 'R1 plans ... (pending)'. The owner could make decisions from stale facts. The documents do say their basis is 96f099b3 and ask for a re-check after the remediation merges.",
+  "evidence": "OWNER_DECISIONS.md:9-13 (basis 96f099b3, 'R1 results are not in 96f099b3'), :434-439, :465-466, :491, :514, :567-568. INFRASTRUCTURE.md:102, :118, :238, :240, :243, :245 ('**open**'). PRIVACY.md:242, :336. These were committed in 01d001b3, before the R1 fix merges (git log 0bec6764..6867d3e1). The code now shows the opposite: b.poc RG-PRIV-01 has balance-read [indexer, eligibility-service], b.poc W6-CRYPTO-04 has fee-discrepancy, and a.poc W6-07/W6S-10 shows bound activation.",
+  "remediation": "Before the owner review, refresh OWNER_DECISIONS.md, INFRASTRUCTURE.md and PRIVACY.md against the merged head. Move the code basis to 6867d3e1 or later. Mark each W6 item fixed or ACCEPTED-RESIDUAL with its R1 DEVIATIONS id, and replace the 'R1 plans (pending)' facts with what was implemented.",
+  "relatesTo": "RG-PRIV-01, W6S-10, W6-07, W6-CRYPTO-04, W6-04, W6-10, W6-CRYPTO-01",
+  "lens": "fixverify-crypto-authz",
+  "verification": {
+   "id": "FV2-04",
+   "verdict": "CONFIRMED",
+   "severity": "info",
+   "notes": "I verified the cited lines at 6867d3e1. OWNER_DECISIONS.md:434-439 says 'no issuedAt, no deployment binding' and 'R1 plans ... (pending)'. Lines 465-466 and 567-568 also say 'R1 plans ... (pending)'. INFRASTRUCTURE.md:102, 118, 238 and 240 say RG-PRIV-01 is open and the indexer is not declared. :243 says T7 'The fee is disclosed as exact', and :245 says T9 is 'open'. PRIVACY.md:242 says 'balance-read declares no external service', and :336 says reconcile does not compare the fee.\n\nThe code now contradicts each of these. My rerun of b.poc gives RG-PRIV-01 balance-read [indexer, eligibility-service] and W6-CRYPTO-04 fee-discrepancy. My v1.poc confirms bound activation: the canonical bytes cover expiresAt, issuedAt, chainIds and approvalId, and the verifier runs at both start and recheck. The docs were committed in 01d001b3, before the R1 merges (git log 0bec6764..6867d3e1).\n\nThe risk is reduced because OWNER_DECISIONS.md:9-13 states the basis is 96f099b3 and that 'R1 results are not in 96f099b3'. Info is correct: refresh these docs before the owner review."
+  }
+ },
+ {
+  "id": "FV-04",
+  "severity": "info",
+  "file": "docs/qualification/gp-railgun-01/OWNER_DECISIONS.md",
+  "line": 9,
+  "title": "The merged owner-decision register describes the pre-R1 head and cites session-scratch absolute paths",
+  "scenario": "At 6867d3e1 the owner reads OWNER_DECISIONS.md to decide the OD items. It states that code is 96f099b3, that 'Every W6 finding is open', that R1 is 'planned, not implemented', and gives facts R1 has since changed (for example L665 'The harness README uses npm install'; L491 and L514 'R1 plans ... (pending)'). Its sources point to /tmp/claude-0/s/075276588083/scratchpad/... files that exist only in this session, so another reader cannot check any 'W6 <id>' or 'R1' citation. Decisions could rest on stale status, and the document leaks local machine and session paths into the repo. No secrets are involved.",
+  "evidence": "OWNER_DECISIONS.md:9 'integration head 96f099b3 ... in /home/user/ghostpay'. :12-13 'R1 results are not in 96f099b3 ... Every W6 finding is open'. :26-29 and :753 cite /tmp/claude-0/s/075276588083/scratchpad/... (mission-original.md, w6/w6-result.json, reports/, REMEDIATION.md, wp-{A..F}.json). :665 is stale against README.md:43 ('npm ci --ignore-scripts'). File added in 01d001b3, inside the R1 range. Pre-existing doc paths with the same issue: BN254.md:71 'export PATH=/home/user/tools:$PATH' (blame 0aaa2179) and RESEARCH.md:10 '/home/user/ghostpay/.integration-fixtures/...'. Harness evidence JSON is clean (grep exit 1).",
+  "remediation": "Before merge, refresh OWNER_DECISIONS.md to the R1 head: per-finding status from the R1 reports and this verification, with OD rows updated for W6S-08, W6-CRYPTO-01/04 and W6-10. Replace session-scratch paths with repo-relative references or a statement that the W6/R1 artifacts are not committed. Replace /home/user/... in BN254.md:71 and RESEARCH.md:10 with env-variable placeholders (for example $RG_FIXTURES, $TOOLS_DIR).",
+  "relatesTo": "W6S-05, RG-DOC-01",
+  "lens": "fixverify-recovery-supply",
+  "verification": {
+   "id": "FV-04",
+   "verdict": "CONFIRMED",
+   "severity": "info",
+   "notes": "Verified in docs/qualification/gp-railgun-01/OWNER_DECISIONS.md at 6867d3e1:\n- :9 '96f099b3 ... /home/user/ghostpay'.\n- :12-14 'R1 results are not in 96f099b3 ... Every W6 finding is open'.\n- :26-30 and :753 cite /tmp/claude-0/s/075276588083/scratchpad/...\n- :491 and :514 'R1 plans ... (pending)'.\n- :665 says the harness README uses `npm install`, but README.md:43 now says `npm ci --ignore-scripts --no-audit --no-fund`.\n\nThe file was added in 01d001b3, which lies between 0bec6764 and 6867d3e1 (git merge-base --is-ancestor). The same machine-path problem appears in BN254.md:71 (/home/user/tools) and RESEARCH.md:10 (/home/user/ghostpay/.integration-fixtures).\n\nMitigation: the file declares its own baseline (96f099b3) and warns at :31 that 'Scratch files can be cleared; repo citations are the durable ones'. It is stale but labelled rather than wrong. It contains no secrets. Info."
+  }
+ }
+]

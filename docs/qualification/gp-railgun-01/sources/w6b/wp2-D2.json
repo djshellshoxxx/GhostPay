@@ -1,0 +1,32 @@
+[
+ {
+  "id": "REG-INFO-1",
+  "severity": "info",
+  "file": "tools/railgun-qualification/src/port-e2e.mjs",
+  "line": 207,
+  "title": "Harness evidence labels overstate what they check: b.artifactDigestsFromLoadedBytes(W6S-06) and b.spendGateReadRecoveryState are near-vacuous.",
+  "scenario": "b.artifactDigestsFromLoadedBytes passes when the global artifact load counter is > 0. It compares no digest, so a regression that stops recording digests or uses port-reported digests would still pass under a name that claims digest provenance. b.spendGateReadRecoveryState (:203) passes when recoveryState was read. Because the harness rebuilds the inventory from the live journal on every read (port-testkit.mjs:225-252), it cannot show that the gate would refuse a stale, short or lost-journal inventory. The real W6S-06 enforcement is f.vi (:359-382), which is meaningful.",
+  "evidence": "port-e2e.mjs:203 `rec.check('b.spendGateReadRecoveryState', payerWired.recoveryReads() > gateReads, ...)`; :207 `rec.check('b.artifactDigestsFromLoadedBytes(W6S-06)', bLoads > 0, { loadSeq: bLoads })`; port-testkit.mjs:225-252. Code inspection only; the harness was not executed (needs anvil plus artifacts).",
+  "remediation": "Rename the checks to what they assert, or strengthen them. Compare the recorded zkey/wasm sha256 for the proved shape against the pinned digests. Add a negative gate check driven by a frozen (vault) inventory instead of a live rebuild.",
+  "lens": "regression-recovery-ui-harness",
+  "verification": {
+   "id": "REG-INFO-1",
+   "verdict": "CONFIRMED",
+   "severity": "info",
+   "notes": "Confirmed by inspection: port-e2e.mjs:207 checks only bLoads > 0 (a module-wide counter, port-engine.mjs:47,69), and :203 checks only that the read count rose. Nuance: the happy-path evidence is somewhat stronger than the label check alone. port.mjs:481-488 artifacts() refuses unless a recorded load has seq > proofStartSeq and returns digests the recording getter hashed from the loaded bytes (port-engine.mjs:58). So b.authorize succeeding implies measured digests matched the pins. The label check itself still proves nothing. f.vi (:359-382) is the meaningful W6S-06 check. Not executed (needs anvil)."
+  }
+ },
+ {
+  "id": "W6S-06",
+  "claimed": "Artifact digests come from the loaded bytes (recording getter) and a tampered cached artifact is refused with ARTIFACT_MISMATCH",
+  "verdict": "PARTIAL",
+  "evidence": "port-engine.mjs:48-60 hashes the real zkey/wasm bytes in getArtifacts (port-engine.mjs:114-115 installs it), and port-e2e.mjs:359-382 f.vi checks the tampered-cache refusal and the untampered acceptance. These are real checks (code inspection; the harness was not run because it needs anvil and artifacts). The check named b.artifactDigestsFromLoadedBytes(W6S-06) at port-e2e.mjs:207 only asserts a global load counter > 0. It proves nothing about digests, so the evidence label overstates it (see REG-INFO-1).",
+  "lens": "regression-recovery-ui-harness",
+  "kind": "partial-fix",
+  "dispute": {
+   "id": "W6S-06",
+   "agree": true,
+   "notes": "I agree with PARTIAL. port-engine.mjs:48-60 hashes the zkey/wasm bytes the getter returns, and port.mjs:481-488 returns those digests only for a load recorded after the proof started (otherwise portFail). So the adapter's ARTIFACT_MISMATCH input on the happy path is a measurement, and f.vi (port-e2e.mjs:359-382) covers the tampered and untampered cache. The check labelled b.artifactDigestsFromLoadedBytes(W6S-06) (:207) asserts only loadSeq > 0, so the label overstates it (REG-INFO-1). Not executed (needs anvil)."
+  }
+ }
+]

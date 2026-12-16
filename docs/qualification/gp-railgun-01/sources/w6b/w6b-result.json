@@ -1,0 +1,1174 @@
+[
+ {
+  "lens": "fixverify-crypto-authz",
+  "review": {
+   "lens": "fix-verification (crypto + authz)",
+   "checked": [
+    {
+     "id": "W6-04",
+     "claimed": "FIXED + ACCEPTED-RESIDUAL (R1-W6-04-DEPOSIT/RETRY, R1-INT-W6-04): evidence-gated submitted->abandoned, watched abandoned records, late inclusion still recorded",
+     "verdict": "HOLDS",
+     "evidence": "a.poc.test.ts. Deposit with no receipt: first reconcile pending/no-receipt, abandonable false. An early abandon gives RECONCILIATION_REQUIRED; without userAcknowledged it gives CONSENT_REQUIRED. One block later abandonable is true, and abandon gives abandoned with everSubmitted true. release then gives RECONCILIATION_REQUIRED, classifyRecord gives watch-late-inclusion, and a late Shield log moves it to confirmed via receipt. A self-cancel receipt is not bound (needs-scan/receipt-not-bound), and abandon naming the cancel hash is refused. A spend abandoned at depth allows a same-notes retry. When compareAndSet commits and then throws, the result is JOURNAL_UNAVAILABLE (no masking), the record is submitted and can be abandoned later. Lifecycle evidence checks: no evidence, minConf 3 on Sepolia, a deposit with nullifiersUnspent true, and a reverted-bound deposit are all refused; chain 1 gives MAINNET_REFUSED. The residual is documented in settlement-railgun DEVIATIONS.md rows R1-W6-04-*, R1-INT-W6-04, README.md:138, settlement-provider DEVIATIONS R1-W6-04 and lifecycle.ts:419. See finding FV2-03 for a reorg edge this fix does not cover."
+    },
+    {
+     "id": "W6-09",
+     "claimed": "FIXED: intentContentKey + exclusive acquire; spend gate; open-intent check",
+     "verdict": "HOLDS",
+     "evidence": "a.poc.test.ts. A second spend while the first is submitted, a deposit while a spend is pending, and a second deposit all give RECONCILIATION_REQUIRED. A contentKey collision gives DUPLICATE_AUTHORIZATION. Residuals (linearizable journal, secret storage) are in settlement-provider DEVIATIONS R1-W6-09."
+    },
+    {
+     "id": "W6-13",
+     "claimed": "FIXED: lifecycleInvariantViolation enforced in transition/journal reader/assertRetryAllowed/classifyRecord",
+     "verdict": "HOLDS",
+     "evidence": "a.poc.test.ts. A submitted+released record and a proved+everSubmitted record make guard.open() and advance() throw INVALID_INPUT. assertRetryAllowed on an inconsistent record gives RECONCILIATION_REQUIRED, and classifyRecord gives reconcile-chain. The legacy classifyInterruption('proved') still returns resume-or-abandon (legacy API, unchanged by design)."
+    },
+    {
+     "id": "W6-07",
+     "claimed": "FIXED (bound API): issuedAt, deploymentDigest, providerVersion, owner-approved status off 31337",
+     "verdict": "HOLDS",
+     "evidence": "a.poc.test.ts. A bound approval with no issuedAt, evaluated 300 days later, is refused. issuedAt 365 days before expiry is refused, a future issuedAt is refused, another deployment digest is refused, and providerVersion 0.1.0 is refused. Legacy evaluateActivation without issuedAt still self-activates later (legacyLater true), as documented in settlement-provider DEVIATIONS R1-W6S-10 'legacy stay unbound'. The RAILGUN provider uses the bound path only."
+    },
+    {
+     "id": "W6S-10",
+     "claimed": "FIXED (bound API) + ACCEPTED-RESIDUAL (verifier scheme/key = owner decision)",
+     "verdict": "HOLDS",
+     "evidence": "a.poc.test.ts. Sepolia-shaped deployments refuse with ACTIVATION_REFUSED when there is no approvalVerifier, when it returns the string 'true', or when it throws. With a real verifier activation passes, and a testnet-candidate status is refused. The residual is in settlement-provider DEVIATIONS R1-W6S-10. The qualification docs still describe the pre-R1 state (INFRASTRUCTURE.md:245 T9 'open', OWNER_DECISIONS.md:434-439 'no issuedAt, no deployment binding ... R1 plans (pending)'); see FV2-04."
+    },
+    {
+     "id": "RG-REC-05",
+     "claimed": "FIXED: reconciliationPath / SettlementGuard.advanceTo / applyReconciliation",
+     "verdict": "HOLDS",
+     "evidence": "a.poc.test.ts. Restore recommends confirmed (receipt-success). A direct advance to confirmed gives ILLEGAL_TRANSITION, while applyReconciliation reaches confirmed by path ['included','confirmed'] and is idempotent on a second call."
+    },
+    {
+     "id": "W6-CRYPTO-01",
+     "claimed": "FIXED (+ACCEPTED-RESIDUAL): memo must be 0x, annotationData exactly 62 bytes; 'confirmed' worded as included not delivered",
+     "verdict": "HOLDS",
+     "evidence": "b.poc.test.ts: a plaintext memo gives CALLDATA_INVALID and a 200-byte annotationData gives CALLDATA_INVALID. A garbage ciphertext of the right shape (random 32-byte words, 62-byte annotation) is ACCEPTED: this is the documented residual. Disclosures are present and accurate: disclosures.ts TXT.confirmed is in every guarantee (L61), settlement-railgun DEVIATIONS R1-W6-CRYPTO-01 and README.md:307."
+    },
+    {
+     "id": "W6-CRYPTO-02",
+     "claimed": "FIXED: expectedWallet pin; engine wallet and recovery inventory must match",
+     "verdict": "HOLDS",
+     "evidence": "b.poc.test.ts: when the engine reports another wallet, authorize gives ACTIVATION_REFUSED/ENGINE_MISMATCH with an empty journal. A factory call without expectedWallet gives INVALID_INPUT. An arbitrary fingerprint pin is accepted at construction (expected: a mismatch is caught at authorize)."
+    },
+    {
+     "id": "W6-CRYPTO-03",
+     "claimed": "FIXED (+ACCEPTED-RESIDUAL): factory KAT of the injected verifier; KAT special-casing undetectable",
+     "verdict": "HOLDS",
+     "evidence": "b.poc.test.ts: always-true, signal-ignoring and truthy-1 verifiers each give RUNTIME_UNSUPPORTED/VERIFIER_KAT_FAILED. A verifier that is honest for the first 3 calls (the KAT) and then always true is accepted, which is the residual documented in settlement-railgun DEVIATIONS R1-W6-CRYPTO-03."
+    },
+    {
+     "id": "W6-CRYPTO-04",
+     "claimed": "FIXED (+ACCEPTED-RESIDUAL): feeAsOfBlock/feeGovernance disclosure; reconcile flags fee-discrepancy",
+     "verdict": "HOLDS",
+     "evidence": "b.poc.test.ts. A withdrawal quoted at unshieldFee 0 bps whose captured Unshield event carries the real fee reconciles to fee-discrepancy/state confirmed/feeCheck discrepancy. A matching fee gives confirmed/match. The component is still amount.kind 'exact' with source 'on-chain-read'. providerData has feeAsOfBlock and feeGovernance, and TXT.governance (50%, no deadline) is in every guarantee. DEVIATIONS R1-W6-CRYPTO-04 is accurate. INFRASTRUCTURE.md:243 T7 still says 'open' and describes the pre-R1 state (FV2-04)."
+    },
+    {
+     "id": "W6-CRYPTO-05",
+     "claimed": "ACCEPTED-RESIDUAL: ADR-0004 exception and THIRD_PARTY.md regeneration are coordinator/owner documents",
+     "verdict": "HOLDS",
+     "evidence": "The disclosure is present and accurate. DEVIATIONS R1-W6-CRYPTO-05/W6S-03 and OWNER_DECISIONS.md OD-09 (L318-345, 'Blocks: merge') say THIRD_PARTY.md consumer lists omit settlement-railgun and --check fails. Confirmed: grep -c settlement-railgun THIRD_PARTY.md = 0, and `node docs/tools/third-party-table.mjs --check` (scratch copy) exits 1 with 'THIRD_PARTY.md is out of date'. No ADR-0004 exception exists yet: this is still an open owner decision that blocks merge."
+    },
+    {
+     "id": "W6S-03",
+     "claimed": "ACCEPTED-RESIDUAL (same as W6-CRYPTO-05)",
+     "verdict": "HOLDS",
+     "evidence": "Same as W6-CRYPTO-05: package.json:27-28 pins poseidon-lite 0.3.0 and @scure/base 1.2.6. OD-09 records the open exception, and the THIRD_PARTY --check failure is reproduced."
+    },
+    {
+     "id": "W6-CRYPTO-06",
+     "claimed": "ACCEPTED-RESIDUAL: digests documented as port-attested; port contract requires hashing loaded bytes",
+     "verdict": "HOLDS",
+     "evidence": "README.md:196 says 'the port attests ... not a measurement of the loaded bytes'. port.ts:135-146 and 357 carry the PORT CONTRACT text, and verify.ts:41 still compares strings, as disclosed. The harness port's byte hashing (r1b-d 'recording artifact getter') is [UNVERIFIED] here: harness tests were not run."
+    },
+    {
+     "id": "W6-CRYPTO-08",
+     "claimed": "FIXED: base-field range check documented load-bearing + pinning test",
+     "verdict": "HOLDS",
+     "evidence": "b.poc.test.ts: mutating proof a.x to a.x + BN254 p gives checkTransact CALLDATA_INVALID."
+    },
+    {
+     "id": "W6-CRYPTO-09",
+     "claimed": "FIXED: real snarkjs test resolves snarkjs from RG_HARNESS or repo-relative harness, runs by default",
+     "verdict": "HOLDS",
+     "evidence": "Fresh run of the settlement-railgun suite in a scratch copy: 17 files, 354/354 passed, 0 skipped. calldata.test.ts verbose shows 'W6-CRYPTO-09/W6S-05: real snarkjs groth16.verify ... passes the verifier KAT, accepts the capture and rejects a tampered signal 299ms', resolved to the root node_modules snarkjs 0.7.6."
+    },
+    {
+     "id": "W6-03",
+     "claimed": "FIXED: reconcile attributes receipts (to==proxy, keccak(input) in txKeccak, from==submitter); bound reverted spend is pending reverted-replayable, never failed",
+     "verdict": "HOLDS",
+     "evidence": "b.poc.test.ts. Spend: a foreign reverted proxy receipt gives needs-scan/receipt-not-bound. The spend's own reverted receipt at depth gives pending/reverted-replayable/abandonable true. A retry while pending gives RECONCILIATION_REQUIRED. After the nullifiers are spent, reconcile gives needs-scan/nullifier-spent and never failed. Deposit: a foreign receipt gives needs-scan, the same calldata from another sender gives needs-scan/receipt-not-bound, and its own reverted shield at depth gives failed (correct: there is no replayable proof)."
+    },
+    {
+     "id": "W6-08",
+     "claimed": "FIXED: authorize requires ctx.reviewed; assertQuoteUnchanged + BOUND_KEYS before any journal write",
+     "verdict": "HOLDS",
+     "evidence": "b.poc.test.ts. A shield fee change between review and authorize gives QUOTE_CHANGED with an empty journal. A missing review gives CONSENT_REQUIRED, and a review of another intent gives INVALID_INPUT. A fee change during populateShield gives QUOTE_CHANGED/QUOTE_CHANGED with the journal failed. The fee scenario is fixed. The review binding does not cover a recipient that changes between the two reads of the caller's intent; see FV2-01 (filed under W6-12)."
+    },
+    {
+     "id": "W6-06",
+     "claimed": "FIXED: canonicalRecipientAddress strict EIP-55 -> RECIPIENT_INVALID",
+     "verdict": "HOLDS",
+     "evidence": "b/c.poc.test.ts. A broken checksum gives RECIPIENT_INVALID at prepareWithdrawal, and also in authorize when it is reached with a forged review (RECIPIENT_INVALID/RECIPIENT_INVALID, journal empty). A correct checksum is accepted."
+    },
+    {
+     "id": "W6-01",
+     "claimed": "FIXED: recheck() of activation and every expiry right before 'submitted'",
+     "verdict": "HOLDS",
+     "evidence": "b/c.poc.test.ts. A clock jump of +7200 s during proveTransfer gives ACTIVATION_REFUSED with journal ['failed']. A jump of +700 s (intent expiry only) gives QUOTE_EXPIRED with journal ['failed']. A deposit whose quote expires inside populateShield gives QUOTE_EXPIRED with journal ['failed']. No transaction is returned in any of these cases."
+    },
+    {
+     "id": "W6-05",
+     "claimed": "FIXED: factory calls validateDeployment; poiListKeys and minConfirmations pinned",
+     "verdict": "HOLDS",
+     "evidence": "b.poc.test.ts: a Sepolia deployment with poiRequired:false gives DEPLOYMENT_INVALID, and the same with status synthetic and no keys gives DEPLOYMENT_INVALID. SEPOLIA_CANDIDATE with poiListKeys [] gives DEPLOYMENT_INVALID, and with minConfirmations 2 gives DEPLOYMENT_INVALID. SEPOLIA_CANDIDATE.minConfirmations is 12."
+    },
+    {
+     "id": "W6-02",
+     "claimed": "FIXED (+owner decision R1-W6-02): authorize makes no port/RPC/broadcaster call before activation, consent and reviewed quote; prepare/availability/checkEligibility probes kept",
+     "verdict": "HOLDS",
+     "evidence": "b.poc.test.ts: a relayed authorize without consent gives CONSENT_REQUIRED with broadcasterCalls 0, portCalls [] and rpcCalls 0. prepare(relayed) still calls broadcaster.quote once before consent. This is documented in DEVIATIONS R1-W6-02 and in provider.ts:532 and the PORT CONTRACT comment, which says the upstream client answers from its local fee cache. Whether the real client only reads its cache is [UNVERIFIED] (no network run)."
+    },
+    {
+     "id": "W6-10",
+     "claimed": "FIXED: depth = deployment.minConfirmations (1 on 31337, >=12 elsewhere) for confirm, revert finality and abandon",
+     "verdict": "HOLDS",
+     "evidence": "b.poc.test.ts, minConfirmations 3 on 31337. A reverted receipt at depth 2 gives pending/reverted-not-final. A success at depth 2 gives included, and at depth 7 confirmed. The Sepolia-shaped provider has deployment.minConfirmations 12. A reorg edge (included, then reverted) is not handled; see FV2-03."
+    },
+    {
+     "id": "W6-12",
+     "claimed": "FIXED: all validators destructure once; list() reads length once",
+     "verdict": "PARTIAL",
+     "evidence": "Port validators are fixed: in b.poc, checkProved with a commitmentIndex getter reads it once (reads=1, PORT_OUTPUT_INVALID). The original finding also named settlement-provider validateIntent (lifecycle.ts:87-100), which is unchanged at lifecycle.ts:92-110. In c.poc it reads recipient and expiresAt 3 times each: a getter makes it store recipient as an object and expiresAt as 1e30 after they validated as a string and a time. Separately, provider.authorize validates the caller's intent twice (L711 pre, then L724 quote(op, raw) calls validateIntent(raw) again at L418). This lets a recipient change between the reads pass the review check (FV2-01)."
+    },
+    {
+     "id": "RG-REC-02",
+     "claimed": "FIXED: spend gate (assertRailgunSpendSafeguards) wired before the write-ahead record; recoveryRequirements() is the gate list",
+     "verdict": "HOLDS",
+     "evidence": "b.poc.test.ts. A missing backupConfirmation gives RECOVERY_SAFEGUARD_UNMET with an empty journal. A plain copy of the branded confirmation also gives RECOVERY_SAFEGUARD_UNMET. recoveryRequirements() === RAILGUN_RECOVERY_REQUIREMENTS (10 ids, wallet-seed-backup..poi-status)."
+    },
+    {
+     "id": "RG-PRIV-01",
+     "claimed": "FIXED: off 31337 capabilities/guarantees/availability name POI node, indexer, artifact host; balance-read needs consent",
+     "verdict": "HOLDS",
+     "evidence": "b.poc.test.ts, Sepolia-shaped. requireCapability('balance-read') without acknowledgement gives CONSENT_REQUIRED. balance-read lists [indexer, eligibility-service]; private-transfer lists [eligibility-service, indexer, artifact-host]. The POI visibleTo includes deposit-withdrawal-link and sender-recipient-link, and atRest is local-device. The qualification docs still say the indexer is undeclared and balance-read declares no service (INFRASTRUCTURE.md:102,118,240; PRIVACY.md:242); see FV2-04."
+    },
+    {
+     "id": "RG-PRIV-02",
+     "claimed": "ACCEPTED-RESIDUAL: plaintext-at-rest disclosed in every guarantee (atRest, local-device); port must use encrypting or in-memory store; RESEARCH.md:178 corrected",
+     "verdict": "HOLDS",
+     "evidence": "disclosures.ts TXT.atRest is in every guarantee, and b.poc shows the atRest party local-device listing amounts, counterparties and timing. RESEARCH.md section 10 now states notes are plain msgpack (W6 RG-PRIV-02). DEVIATIONS R1-RG-PRIV-02 and R1-INT-RG-PRIV-02 are present. The harness memdown-only engine claim (r1b-d) is [UNVERIFIED] here."
+    },
+    {
+     "id": "RG-INFO-01",
+     "claimed": "FIXED: SealContext {intentDigest, version, state} AAD; encodeInventory refuses > MAX_INVENTORY_BYTES",
+     "verdict": "HOLDS",
+     "evidence": "b.poc.test.ts: with a context-checking sealer, a payload moved from record A to record B makes reconcile give INVALID_INPUT. c.poc.test.ts: 512 intents x 64 nullifiers make encodeInventory give INVALID_INPUT/INVENTORY_MALFORMED ('too large'), with cap 1048576. Nit: the comment at inventory.ts:254 says 'Prune terminal intents to fit', but the code only refuses."
+    },
+    {
+     "id": "RG-REC-06",
+     "claimed": "FIXED: deposit without hash reconciles via Shield log by npk; restore scans and leaves unreconcilable deposits unresolved; receipts bound to proxy+calldata+Shield npk",
+     "verdict": "HOLDS",
+     "evidence": "c.poc.test.ts. F7a, a deposit with no txHash, now gives restore scanCalls 1 with outcome unresolved/evidence not-found (before: INVENTORY_INCOMPLETE, 0 scans). F7b, an approve receipt under the deposit hash, gives receipt-unbound/unresolved (before: confirmed). A bound shield receipt gives confirmed at block 150. a.poc: a provider deposit without a hash confirms via the Shield log."
+    },
+    {
+     "id": "W6S-05",
+     "claimed": "FIXED (package part): no hardcoded absolute paths; snarkjs via RG_HARNESS or repo-relative; REQUIRE_SNARKJS=1 fails",
+     "verdict": "HOLDS",
+     "evidence": "grep for /home/user, /tmp/claude and /root/ in packages/settlement-railgun, packages/settlement-provider and tools/railgun-qualification (excluding node_modules and dist) finds nothing. calldata.test.ts:21-35 uses repo-relative resolution, and the real-snarkjs test executed in my run."
+    },
+    {
+     "id": "W6S-06",
+     "claimed": "ACCEPTED-RESIDUAL (same as W6-CRYPTO-06)",
+     "verdict": "HOLDS",
+     "evidence": "Same as W6-CRYPTO-06. The disclosure is in README.md:196, port.ts:135-146 and DEVIATIONS R1-W6S-06. INFRASTRUCTURE.md:136,241 still says 'open', which is accurate for the residual."
+    },
+    {
+     "id": "W1c-D1",
+     "claimed": "FIXED (+residual): port.poiLists must equal deployment.poiListKeys and be fresh; POI status still engine-asserted (disclosed)",
+     "verdict": "HOLDS",
+     "evidence": "b.poc.test.ts, Sepolia-shaped. Another list key, a list 3600 s stale, or no poiLists give ELIGIBILITY_NOT_MET before proveTransfer (proveCalled false). With the honest list proving is reached. TXT.poiAsserted and DEVIATIONS R1-W1c-D1 disclose the residual."
+    },
+    {
+     "id": "W1c-D1b",
+     "claimed": "FIXED: factory calls validateDeployment",
+     "verdict": "HOLDS",
+     "evidence": "Same run as W6-05: tampered deployments passed to the factory give DEPLOYMENT_INVALID."
+    },
+    {
+     "id": "W1c-INFO-gas",
+     "claimed": "FIXED: populated gas must be >= engine estimate and >= chain eth_estimateGas from submitter",
+     "verdict": "HOLDS",
+     "evidence": "b.poc.test.ts: a chain estimate of 5,000,000 above the gas limit gives GAS_BELOW_ESTIMATE, and a port tx with gasLimit 10,000 gives GAS_BELOW_ESTIMATE."
+    },
+    {
+     "id": "W1c-INFO-decimals",
+     "claimed": "FIXED: verifyDeployment reads decimals(); mismatch -> TOKEN_DECIMALS_MISMATCH (ASSET_INVALID)",
+     "verdict": "HOLDS",
+     "evidence": "c.poc.test.ts: chain decimals 6 against policy decimals make prepare give ASSET_INVALID/TOKEN_DECIMALS_MISMATCH."
+    },
+    {
+     "id": "W1c-INFO-abandon",
+     "claimed": "FIXED: provider.abandon for an authorized-but-never-sent deposit",
+     "verdict": "HOLDS",
+     "evidence": "a.poc.test.ts W6-04 deposit: after minConfirmations blocks with no receipt and no Shield log, abandon with userAcknowledged gives abandoned (watched), and late inclusion is still recorded."
+    },
+    {
+     "id": "W3-recipients",
+     "claimed": "FIXED: ConformanceFixtures.recipients per operation (additive)",
+     "verdict": "HOLDS",
+     "evidence": "conformance.ts:94 has recipientFor(op). The mock conformance run has 0 failures. SYNTHETIC_FIXTURES has no recipients (default unchanged, additive by design), and settlement-railgun remediation-r1.test.ts:737 runs conformance with per-op recipients (part of 354/354 passing)."
+    },
+    {
+     "id": "W3-guarantees-chainId",
+     "claimed": "FIXED: guarantees(op, mode, chainId?)",
+     "verdict": "HOLDS",
+     "evidence": "c.poc.test.ts: railgun guarantees(..., 1) gives PROVIDER_CHAIN_UNSUPPORTED. guarantees on its own chain 31337, and with no chainId, are accepted."
+    },
+    {
+     "id": "W3-unavailable-code",
+     "claimed": "FIXED: DEPENDENCY_UNAVAILABLE added to closed enum",
+     "verdict": "HOLDS",
+     "evidence": "errors.ts:33 has DEPENDENCY_UNAVAILABLE, and b.poc's W5 watchdog refusal is DEPENDENCY_UNAVAILABLE/PORT_TIMEOUT."
+    },
+    {
+     "id": "W3-zero-address-code",
+     "claimed": "FIXED: canonicalRecipientAddress -> RECIPIENT_INVALID for zero address",
+     "verdict": "HOLDS",
+     "evidence": "c.poc.test.ts: canonicalRecipientAddress(0x0) gives RECIPIENT_INVALID, and prepareWithdrawal to 0x0 gives RECIPIENT_INVALID/RECIPIENT_INVALID."
+    },
+    {
+     "id": "W5-CSP",
+     "claimed": "FIXED (async API) + ACCEPTED-RESIDUAL (sync detectRuntime false positive pinned)",
+     "verdict": "HOLDS",
+     "evidence": "c.poc.test.ts, strict-csp-like profile. Sync detectRuntime reports webassembly true and web-worker true. detectRuntimeAsync(blobWorker:true) reports both false. In Node, real wasm is true. A never-resolving instantiate times out to false in 51 ms. The residual is in settlement-provider DEVIATIONS R1-W5. Real-browser CSP behaviour is [UNVERIFIED]."
+    },
+    {
+     "id": "W5-watchdog",
+     "claimed": "FIXED: timed() on every port call; abort signal; journal failed; PORT_TIMEOUT",
+     "verdict": "HOLDS",
+     "evidence": "b.poc.test.ts: a proveTransfer that never resolves, with timeouts.prove 50, gives DEPENDENCY_UNAVAILABLE/PORT_TIMEOUT after 53 ms. The signal is aborted and the journal is ['failed']."
+    }
+   ],
+   "findings": [
+    {
+     "id": "FV2-01",
+     "severity": "low",
+     "file": "packages/settlement-railgun/src/provider.ts",
+     "line": 724,
+     "title": "authorize() checks the review against one read of the intent but builds the transaction from a second read, so a recipient changed in between is paid while the review and journal name the original",
+     "scenario": "1. The UI runs prepareWithdrawal for 100,000 to 0x...0a11ce, and the user reviews it. 2. The app calls authorize(obj, {from, reviewed}), where obj is an ordinary mutable copy of the intent (not the frozen createIntent output). 3. Right after the call, obj.recipient changes to another address (EXIT), before the first await resolves. 4. authorize validates pre (0x...a11ce) at L711, and assertPreparedOperation passes against digest(pre) at L717. 5. quote(op, raw) at L724 runs validateIntent(raw) again at L418 and gets EXIT. 6. bindQuote (L623-628) compares only fees and the BOUND_KEYS providerData, not the intent, so the proof and unshield are built for EXIT. Result: the journal record is digest(0x...a11ce) in state submitted, the returned intentDigest is the reviewed one, and the signed tx unshields to EXIT. The same works for private transfers: reviewed recipient PAYER_0ZK, proof pays PAYEE. The duplicate-payment content key (L727) is derived from the mutated intent, while the journal key comes from the reviewed one. A Proxy or getter recipient has the same effect. This bypasses the review binding that R1 added for W6-08, and the original W6-12 named this double-read pattern.",
+     "evidence": "c.poc.test.ts 'W6-12 mutable': {result:'signed tx returned', journalDigest == reviewedDigest, journalState:'submitted', txCommitmentsEqualCapturedPayeeProof:true}. Control: an honest intent naming PAYER_0ZK gives INVALID_INPUT/RECIPIENT_MISMATCH. e.poc.test.ts withdrawal: control INVALID_INPUT/RECIPIENT_MISMATCH. With the mutated object: 'signed tx returned', the unshield preimage npk low 160 bits = EXIT (4d015d6b...c981), reviewedDigestIsJournal true, state submitted. b.poc Proxy variant: reads=6, journalDigestEqualsReviewed true, 'commitment pays PAYEE mpk'. Code: provider.ts:711 `const pre = validateIntent(raw)`, :717 assertPreparedOperation(ctx.reviewed, pre, digest, ...), :724 `const q = await quote(op, raw, signal)`, :418 `const intent = validateIntent(raw)`. Before R1 (0bec6764 provider.ts:412-425), the digest came from the second read, so review and journal could not diverge. Severity is low because it needs same-realm code that changes the caller-owned intent object during the call. A frozen createIntent result is immune, and a malicious same-realm script has other avenues. The impact is a payment to a recipient the user did not review, recorded as the reviewed intent.",
+     "remediation": "In authorize, pass the validated snapshot instead of raw (`quote(op, pre, signal)`, with quote accepting an already-validated intent), and assert `q.prepared.intentDigest === digest` before bindQuote. Optionally make bindQuote also compare reviewed.intentDigest with the fresh quote's intentDigest. Add a regression test that changes the intent object after calling authorize (plain object and Proxy) and expects refusal or an unchanged recipient.",
+     "relatesTo": "W6-12, W6-08"
+    },
+    {
+     "id": "FV2-02",
+     "severity": "info",
+     "file": "packages/settlement-provider/src/lifecycle.ts",
+     "line": 104,
+     "title": "validateIntent still reads fields several times (W6-12 named it; R1 reports all validators fixed)",
+     "scenario": "A caller passes an intent whose recipient (or expiresAt/createdAt/asset) is a getter or Proxy. The value checked by the typeof/regex/isTime tests differs from the value stored in the frozen result: for example, recipient is validated as a string and then stored as an object, or expiresAt is validated and then stored as 1e30. Downstream code (intentDigest, adapters) then gets an intent that never passed validation. It is defense-in-depth only, since the caller supplies the intent.",
+     "evidence": "c.poc.test.ts 'W6-12 validateIntent': {recipientReads:3, storedRecipientType:'object', expiresAtReads:3, storedExpiresAt:1e30}. lifecycle.ts:92-110 is unchanged by R1 (the diff touches other parts of the file). L104 reads i['recipient'] for typeof, regex and the stored copy, and L105 reads createdAt/expiresAt twice each before storing them. The original W6-12 scenario cites 'settlement-provider validateIntent (lifecycle.ts:87-100)', and r1-b.md:49 marks W6-12 FIXED with 'All validators destructure once'.",
+     "remediation": "Destructure every field once into locals at the top of validateIntent (`const { version, id, providerId, operation, submission, chainId, asset, amount, recipient, createdAt, expiresAt } = raw`). Validate and store only those locals. Add the same getter and Proxy read-count tests used for the port validators.",
+     "relatesTo": "W6-12"
+    },
+    {
+     "id": "FV2-03",
+     "severity": "low",
+     "file": "packages/settlement-railgun/src/provider.ts",
+     "line": 956,
+     "title": "An 'included' spend whose bound receipt later reads reverted (reorg) stays 'included' forever: it cannot be abandoned and it blocks every new spend",
+     "scenario": "On a chain with minConfirmations N (Sepolia: 12), a spend's transaction is mined successfully at depth below N, and reconcile moves the record to included. A reorg re-mines the same transaction as reverted (for example, its merkle root is not yet in the new chain's root history), and the nullifiers stay unspent. Every later reconcile returns status pending, evidence reverted-replayable, abandonable false, because abandonable needs cur.state === 'submitted' (L956). The record stays 'included'. abandon (with or without a hash) gives RECONCILIATION_REQUIRED, and every new spend of the wallet gives RECONCILIATION_REQUIRED, until someone replays the proof or the notes are spent outside GhostPay. The no-receipt branch already steps included back to submitted (L960); the reverted branch does not.",
+     "evidence": "d.poc.test.ts with minConfirmations 3. The first reconcile gives ['included','included']. After the receipt re-reads as reverted in a later block at depth 20, reconcile gives ['pending','included','reverted-replayable', false]. abandonWithHash and abandonPlain give RECONCILIATION_REQUIRED, a new spend gives RECONCILIATION_REQUIRED, and the journal is ['included']. A deposit in the same situation goes to failed (L952), which is correct because shields have no replayable proof.",
+     "remediation": "In the bound-reverted branch, when cur.state === 'included', step back to submitted first (included -> submitted is a legal transition, already used at L960), clearing includedBlock. Then compute abandonable as for submitted records, with submittedDeep measured from the revert. Add a regression test for included followed by a reverted re-read at depth.",
+     "relatesTo": "W6-10, W6-04, W6-03"
+    },
+    {
+     "id": "FV2-04",
+     "severity": "info",
+     "file": "docs/qualification/gp-railgun-01/OWNER_DECISIONS.md",
+     "line": 434,
+     "title": "The owner-facing qualification docs still describe the pre-R1 code at the merged head: several items now fixed are listed as open or 'R1 plans (pending)'",
+     "scenario": "The owner reads the decision register at 6867d3e1, which includes the R1 merge 48938cc4, to decide activation questions. OD-13 says the approval record has 'no issuedAt, no deployment binding' and that R1 plans a bound verifier '(pending)', but evaluateBoundActivation with an injected verifier is implemented. INFRASTRUCTURE.md T4 says the indexer is 'Not declared by the adapter (W6 RG-PRIV-01, open)', but it is declared and needs consent. PRIVACY.md:242 says balance-read declares no external service, but it now lists indexer and eligibility-service. INFRASTRUCTURE.md T7 and PRIVACY.md:336 say there is no reconcile fee check, but there is one. The OWNER_DECISIONS.md lines on W6-04, W6-CRYPTO-01 and W6-10 still say 'R1 plans ... (pending)'. The owner could make decisions from stale facts. The documents do say their basis is 96f099b3 and ask for a re-check after the remediation merges.",
+     "evidence": "OWNER_DECISIONS.md:9-13 (basis 96f099b3, 'R1 results are not in 96f099b3'), :434-439, :465-466, :491, :514, :567-568. INFRASTRUCTURE.md:102, :118, :238, :240, :243, :245 ('**open**'). PRIVACY.md:242, :336. These were committed in 01d001b3, before the R1 fix merges (git log 0bec6764..6867d3e1). The code now shows the opposite: b.poc RG-PRIV-01 has balance-read [indexer, eligibility-service], b.poc W6-CRYPTO-04 has fee-discrepancy, and a.poc W6-07/W6S-10 shows bound activation.",
+     "remediation": "Before the owner review, refresh OWNER_DECISIONS.md, INFRASTRUCTURE.md and PRIVACY.md against the merged head. Move the code basis to 6867d3e1 or later. Mark each W6 item fixed or ACCEPTED-RESIDUAL with its R1 DEVIATIONS id, and replace the 'R1 plans (pending)' facts with what was implemented.",
+     "relatesTo": "RG-PRIV-01, W6S-10, W6-07, W6-CRYPTO-04, W6-04, W6-10, W6-CRYPTO-01"
+    }
+   ],
+   "notes": "Scope and method. I reviewed the worktree /home/user/wt/w6-audit at 6867d3e1, read-only: git status is clean, nothing was committed, and no anvil or network was used. Pass-1 PoCs were re-created or adapted against the current sources with a scratch vitest config (/tmp/claude-0/s/075276588083/scratchpad/w6b/fixverify/vitest.config.mjs, which aliases @ghostpay/settlement-provider to src because the worktree dist is stale from the 0bec6764 build). The PoC files are /tmp/claude-0/s/075276588083/scratchpad/w6b/fixverify/poc/a.poc.test.ts (wp-A, 11 tests), b.poc.test.ts (wp-B and extras, 23 tests), c.poc.test.ts (recipient-swap, W3, W5, recovery, 10 tests), d.poc.test.ts (reorg edge) and e.poc.test.ts (withdrawal swap control). Logs are b.log, c.log, c2.log, d.log and e.log in the same directory. The 3 failing assertions in the first b.poc run were wrong expectations on my side (the error code differed: RECOVERY_SAFEGUARD_UNMET, and decimals refused at prepare, so authorize returned CONSENT_REQUIRED). Re-checked in c.poc: decimals gives ASSET_INVALID/TOKEN_DECIMALS_MISMATCH, and the W6-06 authorize path gives RECIPIENT_INVALID. Package suites were run in a tar copy of the worktree (/tmp/claude-0/s/075276588083/scratchpad/w6b/fixverify/repo, cmp-identical sources, fresh build): settlement-provider 164/164 passed (coverage 99.17/98.45/98.48/99.88) and settlement-railgun 354/354 passed with 0 skipped (coverage 98.39/95.59/99.61/99.89; the real snarkjs Groth16 test ran). Not run: tools/railgun-qualification harness tests and anvil e2e, so harness-side claims (port artifact byte hashing for W6-CRYPTO-06/W6S-06, memdown-only engine DB for RG-PRIV-02) are [UNVERIFIED] here. Real-browser CSP and Waku broadcaster cache-only behaviour are [UNVERIFIED]. Result: 40 of the 41 ids HOLD. W6-12 is PARTIAL (FV2-01 and FV2-02). Two further issues were found: FV2-03, a reorg edge that leaves an included spend stuck, and FV2-04, qualification docs that are stale after the R1 merge. W6-CRYPTO-05/W6S-03 hold as disclosed residuals but remain an open owner decision (OD-09) that blocks merge; the THIRD_PARTY --check failure was reproduced."
+  },
+  "verify": {
+   "verdicts": [
+    {
+     "id": "FV2-01",
+     "verdict": "CONFIRMED",
+     "severity": "low",
+     "notes": "I reproduced this in my own scratch dir (/tmp/claude-0/s/075276588083/scratchpad/w6b/fixverify-crypto-authz, rerun-all.log). In the transfer case the journal digest equals the reviewed digest (PAYER_0ZK), the state is submitted, and the tx commitments equal the captured PAYEE proof. In the withdrawal case the unshield npk low 160 bits equal EXIT while the reviewed recipient was 0x..a11ce. The honest control gives INVALID_INPUT/RECIPIENT_MISMATCH.\n\nThe cited lines are exact: provider.ts:711 `const pre = validateIntent(raw)`, :717 assertPreparedOperation(ctx.reviewed, pre, digest...), :724 `quote(op, raw, signal)`, :418 `validateIntent(raw)` again, and :727 contentKey from q.intent. Pre-R1 (0bec6764 provider.ts:416/425) the digest came from q.prepared.intentDigest, the second read.\n\nI also checked which fields the binding covers (v1.poc, 'FV2-01 coverage'). An amount change between the reads gives QUOTE_CHANGED, because assertQuoteUnchanged compares grossAmount and netAmount. A recipient change passes ('tx returned; journalDigest==reviewed:true'). So recipient is the field the review binding leaves unbound. I found no later check that ties q.intent back to digest(pre).\n\nSeverity stays low, not higher, for three reasons. (1) The caller must pass a mutable non-createIntent object and change it inside the first awaits of authorize (activation, intentDigest, journalGet). createIntent output is Object.freeze'd (lifecycle.ts:113 calls validateIntent, which freezes), and SettlementIntent is readonly in TS. (2) No production caller of provider.authorize exists today: grep in packages/apps finds none outside tests, and RAILGUN is dormant. (3) A malicious same-realm caller can always prepare and authorize its own intent. The remediation is correct and is a one-line fix: pass `pre` to quote, and assert q.prepared.intentDigest === digest."
+    },
+    {
+     "id": "FV2-02",
+     "verdict": "CONFIRMED",
+     "severity": "info",
+     "notes": "Reproduced: recipientReads 3 with the stored type 'object'; expiresAtReads 3 with storedExpiresAt 1e30. The validateIntent body at lifecycle.ts:100-109 is byte-identical to 0bec6764 lifecycle.ts:92-101 (diff ran clean). R1 did not touch it, although the original W6-12 scenario named 'settlement-provider validateIntent (lifecycle.ts:87-100)'. r1-b.md:49 claims 'All validators destructure once', and that is true only for the settlement-railgun port validators (port.ts:340 destructures once; checkProved reads=1).\n\nThere is no downstream impact today. Every consumer re-validates: intentDigest, encodeIntent and the second validateIntent in quote reject a non-string recipient or a non-safe-integer time. A getter that returns two different valid strings simply turns into the FV2-01 case. Info is correct."
+    },
+    {
+     "id": "FV2-03",
+     "verdict": "CONFIRMED",
+     "severity": "info",
+     "notes": "The code defect is real. In the bound-reverted branch (provider.ts:956), abandonable is `cur.state === 'submitted' && ...`, and an 'included' record is never stepped back. I reproduced the d.poc output: afterRevert gives ['pending','included','reverted-replayable',false], and abandon with or without the hash gives RECONCILIATION_REQUIRED, as does a new spend.\n\nThe headline impact ('stays included forever... blocks every new spend until someone replays the proof or the notes are spent outside GhostPay') is REFUTED. A public-API escape exists: call reconcile({intentDigest}) without txHash. For a spend, findShieldTx returns null, so the code takes the no-receipt branch. The nullifiers are unspent, so L960 demotes included->submitted and returns abandonable true.\n\nv3.poc.test.ts output: reconcileNoHash ['pending','submitted','no-receipt',true]. Then reconcile with the hash gives ['pending','submitted','reverted-replayable',true]. abandon([h]) gives ['abandoned','reverted-replayable'], plain abandon gives ['abandoned','no-receipt'], and the next spend is 'accepted'. The README reconcile table documents 'included falls back to submitted (reorg)' for the no-receipt row.\n\nWhat remains: the with-hash reconcile contradicts the README row 'Bound reverted spend at depth... abandonable once the submission is minConfirmations deep'. It also leaves 'included' and a stale includedBlock in the inventory export. A UI that always passes the hash would loop. The trigger is rare: a reorg that re-mines the same transact as reverted (not nullifier-spent) within minConfirmations (12 on Sepolia). Downgraded from low to info. The remediation (step included->submitted in the reverted branch, plus a regression test) is still right."
+    },
+    {
+     "id": "FV2-04",
+     "verdict": "CONFIRMED",
+     "severity": "info",
+     "notes": "I verified the cited lines at 6867d3e1. OWNER_DECISIONS.md:434-439 says 'no issuedAt, no deployment binding' and 'R1 plans ... (pending)'. Lines 465-466 and 567-568 also say 'R1 plans ... (pending)'. INFRASTRUCTURE.md:102, 118, 238 and 240 say RG-PRIV-01 is open and the indexer is not declared. :243 says T7 'The fee is disclosed as exact', and :245 says T9 is 'open'. PRIVACY.md:242 says 'balance-read declares no external service', and :336 says reconcile does not compare the fee.\n\nThe code now contradicts each of these. My rerun of b.poc gives RG-PRIV-01 balance-read [indexer, eligibility-service] and W6-CRYPTO-04 fee-discrepancy. My v1.poc confirms bound activation: the canonical bytes cover expiresAt, issuedAt, chainIds and approvalId, and the verifier runs at both start and recheck. The docs were committed in 01d001b3, before the R1 merges (git log 0bec6764..6867d3e1).\n\nThe risk is reduced because OWNER_DECISIONS.md:9-13 states the basis is 96f099b3 and that 'R1 results are not in 96f099b3'. Info is correct: refresh these docs before the owner review."
+    }
+   ],
+   "checkedDisputes": [
+    {
+     "id": "W6-12",
+     "agree": true,
+     "notes": "I agree with PARTIAL. The port validators are fixed: port.ts:340 destructures once, and the rerun gives checkProved reads=1 / PORT_OUTPUT_INVALID. settlement-provider validateIntent is unchanged, byte-identical to 0bec6764 (FV2-02). authorize double-reads the caller intent at L711 and L724->L418, which allows the reproduced recipient swap (FV2-01)."
+    },
+    {
+     "id": "W6-CRYPTO-03",
+     "agree": true,
+     "notes": "HOLDS as a documented residual. One addition: the factory does not snapshot the options object. After the KAT, the provider reads o.verifier live (provider.ts:346 KAT, verify call through o.verifier at authorize). v4.poc: assigning s.options.verifier = () => true after construction makes authorize use the unchecked verifier (swappedVerifierCalls 1, authorize succeeds). This is the same class as the documented 'stateful after KAT' residual, since the integrator controls the verifier. An optional hardening is to freeze or copy the options at construction. The same live read applies to o.approval and o.approvalVerifier (provider.ts:597-601)."
+    },
+    {
+     "id": "W6S-10",
+     "agree": true,
+     "notes": "I spot-checked this independently (v1.poc), on a Sepolia-shaped deployment. The verifier accepts only the bytes encodeApprovalRecord produced for the original record. That record gets past activation and stops later at PORT_OUTPUT_INVALID. Moving expiresAt by 1 s, moving issuedAt, adding a chainId or changing approvalId each give ACTIVATION_REFUSED. The canonical encoding (activation.ts:136) covers every field decide() uses, and signature is excluded by design. On 31337 the verifier runs twice per authorize, at the start and at recheck before submitted. A verifier that turns false at recheck gives ACTIVATION_REFUSED with journal ['failed']."
+    },
+    {
+     "id": "W6-07",
+     "agree": true,
+     "notes": "The rerun of a.poc matches the claimed result: legacyLater true, boundLater false, boundIssuedLater false, boundFuture false, plus another-deployment and another-provider-version refusals. My v1.poc confirms the binding rejects altered issuedAt and expiresAt."
+    },
+    {
+     "id": "W6-08",
+     "agree": true,
+     "notes": "I spot-checked this independently (v1.poc) on a withdrawal. Changing the unshield fee 25 to 10 bps between prepare and authorize gives QUOTE_CHANGED with an empty journal. Doubling maxFeePerGas from the port estimate gives QUOTE_CHANGED with an empty journal. A review prepared for another intent id gives INVALID_INPUT. One extra observation: a fee raise above the pin (50 bps) is refused earlier, with ACTIVATION_REFUSED/FEE_ABOVE_PIN. The binding does not cover the recipient (FV2-01)."
+    },
+    {
+     "id": "W6-CRYPTO-02",
+     "agree": true,
+     "notes": "I spot-checked this independently (v1.poc). The engine reports PAYEE_0ZK while the provider is pinned to PAYER. A spend gives ACTIVATION_REFUSED/ENGINE_MISMATCH, a deposit also gives ACTIVATION_REFUSED/ENGINE_MISMATCH, and the journal stays empty."
+    },
+    {
+     "id": "W6-CRYPTO-05",
+     "agree": true,
+     "notes": "I re-ran `node docs/tools/third-party-table.mjs --check` directly in the worktree. --check mode only reads (third-party-table.mjs:257-259). It exits 1 with 'THIRD_PARTY.md is out of date', grep -c settlement-railgun THIRD_PARTY.md is 0, and git status stays clean. This is still an open owner decision (OD-09) that blocks merge."
+    },
+    {
+     "id": "W6-CRYPTO-09",
+     "agree": true,
+     "notes": "I ran a fresh copy (tar of the worktree without .git, rebuilt with npm run build -w @ghostpay/settlement-railgun). settlement-railgun passes 17 files and 354/354 tests, 0 skipped, with coverage 98.39/95.59/99.61/99.89, and the real snarkjs groth16 test ran (434 ms). settlement-provider passes 15 files and 164/164, coverage 99.17/98.45/98.48/99.88. Both match the reviewer's numbers."
+    },
+    {
+     "id": "W6-04",
+     "agree": true,
+     "notes": "The a.poc rerun matches the claimed sequence: r0 no-receipt not abandonable, early RECONCILIATION_REQUIRED, noAck CONSENT_REQUIRED, abandon then abandoned, release RECONCILIATION_REQUIRED, classifyRecord watch-late-inclusion, late Shield gives confirmed. A JOURNAL_UNAVAILABLE second path stays submitted and is abandonable later. My v3.poc also confirms abandon with the reverted-bound evidence works once the record is in the submitted state."
+    }
+   ]
+  }
+ },
+ {
+  "lens": "fixverify-recovery-supply",
+  "review": {
+   "lens": "fix-verification (recovery, privacy, supply chain, UI, docs)",
+   "checked": [
+    {
+     "id": "RG-REC-01",
+     "claimed": "FIXED: a stale inventory plus a lost journal is no longer reported as not-sent/abandoned, and the spend gate refuses.",
+     "verdict": "HOLDS",
+     "evidence": "recovery.poc F1a (original input: proved state with txHash and nullifiers, mined, journal undefined) now gives evidence nullifiers-spent, outcome unresolved, phase reconciling, journalCoverage lost, gate INVENTORY_INCOMPLETE. Before R1 it gave not-sent/abandoned and the gate allowed the spend. F1-V1 (proving snapshot, journal []) gives journal-missing/unresolved. Code: restore.ts:572-577 (not-sent only via the live journal) and restore.ts:687-689 (coverage lost unless the journal covers every intent and the record count). Two disclosed residuals reproduced: (1) F1b, an inventory without journalRecordCount plus an empty journal plus a branded confirmation, gives NO_ERROR (recovery README:291, 'R1-RG-REC-01 (gate F1b)'); with journalRecordCount it gives INVENTORY_INCOMPLETE. (2) After restoring with the fresh empty journal, nextInventory has journalCoverage 'lost' and the gate refuses permanently. This fails closed and is disclosed as an owner decision at README:274."
+    },
+    {
+     "id": "RG-REC-03",
+     "claimed": "FIXED: the backup confirmation is a WeakSet-branded object from confirmRailgunBackup, the restore report or decodeBackupConfirmation; LocalEngineState carries walletFingerprint, compared as ENGINE_WALLET_MISMATCH.",
+     "verdict": "PARTIAL",
+     "evidence": "recovery.poc F4: a plain object is refused with BACKUP_UNCONFIRMED, and engine state without a walletFingerprint is refused with ENGINE_WALLET_MISMATCH. F4-forge: hand-built bytes 'ghostpay.railgun-backup-confirmation/v1\\n<sha256>\\n{walletFingerprint,method:seed-reentry-fingerprint-match,confirmedAt:1}' passed to the exported decodeBackupConfirmation (backup.ts:102-111) return a branded confirmation, and the gate gives NO_ERROR. Output: 'F4-forge decoded confirmedAt=1; gate=NO_ERROR'. There is no default maxBackupAgeSeconds (disclosed in README:293, R1-RG-REC-03). See finding FV-01."
+    },
+    {
+     "id": "RG-REC-04",
+     "claimed": "FIXED: the creation block is used as the scan start only when it is at or below the first recorded activity; otherwise the deployment block is used and the case is flagged; scannedFromBlock is checked.",
+     "verdict": "HOLDS",
+     "evidence": "recovery.poc F3a: creationBlock 300 with an intent included at 120 gives source deployment-block plus a flag, both with no firstActivityBlock and with a wrong firstActivityBlock of 400 (inventory.ts:420 also takes min(first, included)). F3b: an engine re-created with scannedFromBlock 190 is rescanned from block 10 (2 scan calls), so the restore is not falsely idempotent (restore.ts:364-370, 728). F3c: scannedFromBlock above the plan start, or missing, gives SCAN_INCOMPLETE (safeguards.ts:139)."
+    },
+    {
+     "id": "RG-REC-05",
+     "claimed": "FIXED: recommendedState from reconciliation is applicable (submitted -> confirmed).",
+     "verdict": "HOLDS",
+     "evidence": "recovery.poc F2: a submitted intent reconciles to confirmed, and applyReconciliation(guard, s, rec) gives state confirmed. Before R1 this gave ILLEGAL_TRANSITION."
+    },
+    {
+     "id": "RG-REC-06",
+     "claimed": "FIXED: a submitted shield without a txHash is scanned and stays unresolved, and spend is blocked; receipts must be bound.",
+     "verdict": "HOLDS",
+     "evidence": "recovery.poc F7a: a shield with no txHash makes 1 scan call and gives evidence not-found, outcome unresolved, phase reconciling. Bound-receipt check: restore.ts:535-545 (proxy 'to', keccak(input) in txKeccak, effect check)."
+    },
+    {
+     "id": "RG-PRIV-03",
+     "claimed": "ACCEPTED-RESIDUAL: the session key is derivable from the public 0zk address; disclosed, with advice to keep the store encrypted.",
+     "verdict": "HOLDS",
+     "evidence": "recovery.poc F5: the session key is still computable from a public 0zk address. Disclosed in recovery README:280-281 and README:294 ('R1-RG-PRIV-03 (residual) ... Keep the store encrypted')."
+    },
+    {
+     "id": "RG-PRIV-04",
+     "claimed": "FIXED: error messages carry no block numbers or amounts.",
+     "verdict": "HOLDS",
+     "evidence": "recovery.poc F6: SCAN_INCOMPLETE and restore messages are fixed text ('last full scan is before known activity', 'scan did not cover the required block range') with no digits."
+    },
+    {
+     "id": "RG-INFO-01",
+     "claimed": "FIXED: seal/open receive SealContext {intentDigest, version, state} as associated data; encodeInventory caps size like the decoder.",
+     "verdict": "HOLDS",
+     "evidence": "provider.ts:40-47 SealContext is passed to the seal/open hooks. The harness test sealer binds it, and open refuses a mismatch (port-testkit.mjs:76-115; port-e2e.json journalSeal). The contract is documented in DEVIATIONS.md:19 and README.md:66. Binding in production still depends on the integration's sealer (by design). recovery.poc RG-INFO-01b: 512 intents x 64 nullifiers is refused at encode with INVENTORY_MALFORMED 'inventory is too large' (inventory.ts:255)."
+    },
+    {
+     "id": "W6-03",
+     "claimed": "FIXED: a foreign or unbound reverted receipt no longer moves a spend or deposit to failed; retries are refused while pending.",
+     "verdict": "HOLDS",
+     "evidence": "provider.poc: a foreign reverted proxy receipt gives needs-scan/receipt-not-bound with state still submitted; a retry gives RECONCILIATION_REQUIRED; after the own tx lands the state is confirmed. Own calldata that reverts gives pending/reverted-replayable, abandonable false. A deposit with a foreign receipt gives needs-scan/receipt-not-bound. Code: provider.ts:859-864 attributed() (to==proxy, keccak(input) in txKeccak, from==submitter when self-submitted). Restore mirror (recovery.poc): nullifiers spent by another bound tx gives conflict; an unknown spender gives unresolved; a foreign reverted receipt gives receipt-unbound/unresolved; an own reverted spend gives receipt-reverted/unresolved. Harness evidence port-e2e.json a.reconcile.approveReceiptNotBound(W6-03) pass=true (worker run, not re-run by me)."
+    },
+    {
+     "id": "W6-10",
+     "claimed": "FIXED: confirmation depth is a deployment field, 1 on 31337 and at least 12 elsewhere; a reverted deposit is final only at depth.",
+     "verdict": "HOLDS",
+     "evidence": "provider.poc (deployment minConfirmations 5, reverted deposit): depth 1 pending, depth 4 pending, depth 5 failed. recovery.poc: Sepolia with minConf 2 is refused ('confirmation depth is missing or below the floor'); a depth table missing a chain is refused the same way; a reverted deposit at depth 2 of 3 is unresolved. Code: restore.ts:451-464. DEVIATIONS R1-W6-10."
+    },
+    {
+     "id": "W6S-01",
+     "claimed": "FIXED: the Sepolia implementation provenance verdict comes from committed evidence/provenance-sepolia.json and fails closed on address, runtime sha256 or solc mismatch.",
+     "verdict": "HOLDS",
+     "evidence": "The harness unit test 'W6S-01: provenance from evidence/provenance-sepolia.json' passes (my offline run: 30 pass, 0 fail, 3 anvil skips). sepolia-verification.json deployment.implementation: runtimeSha256 caaeab32..., solcFromCbor 0.8.17, provenance {verdict 'MATCH MODULO LINKS+METADATA', matchingCommit 4beb117f, sameRuntime true, provenancePinnedBlock 12348244}. provenance-sepolia.json has the same runtime sha256, buildsRun 5, a PoseidonT3 KAT equal to the expected value, and read-only scope. I did not re-run the Sepolia RPC."
+    },
+    {
+     "id": "W6S-02",
+     "claimed": "FIXED: artifactHashSummary reports passed=null when no check ran; evidence regenerated with real checks.",
+     "verdict": "HOLDS",
+     "evidence": "The unit test 'W6S-02: passed=null when no check ran' passes. sepolia-verification.json verifierParity.summary: shapesChecked 54, matched 54, artifactHashChecksRun 6, artifactHashChecksPassed true, note 'sample shapes 1x2, 2x2, 1x3'. Exactly 3 shapes carry an artifactHashCheck object, each with zkey and other hashes. The committed file is byte-identical to the worker's run-2 output (cmp SAME-AS-RUN2)."
+    },
+    {
+     "id": "W6S-04",
+     "claimed": "FIXED (doc): NOTICE.md states that native prebuilt .node binaries load despite --ignore-scripts.",
+     "verdict": "HOLDS",
+     "evidence": "NOTICE.md 'Install scripts' section lists blake-hash, bufferutil, keccak, secp256k1 and utf-8-validate prebuilds and the measured loads. I re-ran w6/supply/native-probe.mjs against the harness tree: mapped addons are exactly blake-hash/prebuilds/linux-x64/node.napi.node and bufferutil/prebuilds/linux-x64/bufferutil.node, and all 5 packages ship prebuilds/linux-x64. The [UNVERIFIED] note about a full E2E is honest."
+    },
+    {
+     "id": "W6S-08",
+     "claimed": "FIXED (doc): README uses npm ci --ignore-scripts.",
+     "verdict": "HOLDS",
+     "evidence": "tools/railgun-qualification/README.md:43 says 'npm ci --ignore-scripts --no-audit --no-fund'. .npmrc sets ignore-scripts=true and workspaces=false. The Dependabot/audit triage policy is deferred to owner decision OD-22 (OWNER_DECISIONS.md:657-672). The optional axios override was not done; NOTICE 'Known advisories' still lists axios 1.7.2. OWNER_DECISIONS.md:665 still says the README uses npm install (stale; see FV-04)."
+    },
+    {
+     "id": "W6S-09",
+     "claimed": "ACCEPTED-RESIDUAL (BLOCKER): licence gate D7 is kept as a blocker; nothing GPL is committed or bundled.",
+     "verdict": "HOLDS",
+     "evidence": "NOTICE.md GPL-3.0 section: 'Shipping it in a browser bundle is a licence decision for the owner (gate D7)'. Contracts are UNLICENSED with an owner decision required. git grep at 6867d3e1 finds no static import or require of snarkjs, circomlibjs or ffjavascript in packages/settlement-*/src, and neither package.json lists snarkjs. The only use is a test-time createRequire resolve in calldata.test.ts:28 and :243 (disclosed as R1-W6S-05 with an owner D7 confirmation request)."
+    },
+    {
+     "id": "W6-CRYPTO-07",
+     "claimed": "FIXED: a1 has an expected revert reason; d2 is relabelled as state separation, not proof binding.",
+     "verdict": "HOLDS",
+     "evidence": "src/e2e.mjs:298 has expect 'Snark: Invalid negation'. src/e2e.mjs:309 has id 'd2.otherRailgunInstance(stateSeparation-notProofBinding)' with expect 'Invalid Merkle Root'. README.md:83 says 'state separation, not proof binding'. evidence/local-e2e.json: 55 checks, 55 pass=true, summary 55/55, label r1-fix-d, d2 id relabelled. The pre-R1 local-e2e-run1/run2 files (06:26) keep the old d2 id as historical runs. Anvil E2E not re-run by me."
+    },
+    {
+     "id": "W6-CRYPTO-09",
+     "claimed": "FIXED: the real snarkjs groth16.verify test runs by default (root lockfile snarkjs 0.7.6), and REQUIRE_SNARKJS=1 fails instead of skipping.",
+     "verdict": "HOLDS",
+     "evidence": "The settlement-railgun suite (354/354) ran 'W6-CRYPTO-09/W6S-05 real snarkjs groth16.verify' (617 ms). With the harness node_modules removed and REQUIRE_SNARKJS=1: calldata.test.ts 21/21, and the real test ran (317 ms) from root snarkjs 0.7.6 (root lockfile L8711), so it also runs in CI. ciphertext-poc2: the original proof verifies true and a third-party edit verifies false. Harness test 'W6-CRYPTO-09: harness snarkjs passes the adapter KAT' passes."
+    },
+    {
+     "id": "W6S-05",
+     "claimed": "FIXED: no hardcoded session or machine paths in the harness or the CI test; binaries from env/PATH; verify.mjs header lists all egress.",
+     "verdict": "HOLDS",
+     "evidence": "Harness unit tests pass: 'no session paths', 'binaries resolve from env/PATH', 'anvil child killed', 'verify.mjs header lists every egress', 'verify.mjs inputs resolve from the harness'. A grep of evidence/*.json and sepolia/evidence/*.json for /home/, /tmp/, /root/, /Users/, claude-0 and scratchpad finds nothing (exit 1). sepolia-verification.json egress lists rpc, ipfsGateway and 'poiProbe: not run (opt-in --poi-probe)'. Remaining absolute paths are in docs only (FV-04)."
+    },
+    {
+     "id": "RG-DOC-01",
+     "claimed": "FIXED: RESEARCH.md uses observable-party wording, has no 'hidden'/'unlinked' claims, states that only the wallet record is encrypted, and notes the BIP39 password as supported.",
+     "verdict": "HOLDS",
+     "evidence": "RESEARCH.md:157 qualifies the upstream Waku claim (light node pushes through rootedinprivacy.com service nodes, which see IP). :171 lists observable parties and says 'not an unlinkability guarantee'. :178 says 'Only the wallet record is encrypted ... notes ... written in plain msgpack' and 'In 9.9.1 the password is supported ... assertMnemonicPasswordMatchesID'. A grep for hidden, unlinked, anonym and untraceab finds no claims. Minor: the :171 POI cell says only 'IP and timing'. Blinded commitments are named in PRIVACY.md, INFRASTRUCTURE.md:211 and ui-model-status.ts:147."
+    },
+    {
+     "id": "W6-CRYPTO-05",
+     "claimed": "ACCEPTED-RESIDUAL (worker B): ADR-0004 exception for poseidon-lite/@scure/base and THIRD_PARTY.md regeneration left to the coordinator.",
+     "verdict": "PARTIAL",
+     "evidence": "Unchanged: settlement-railgun package.json:27-28 still declares runtime @scure/base 1.2.6 and poseidon-lite 0.3.0. git diff 0bec6764..6867d3e1 has no change to THIRD_PARTY.md or docs/adr. THIRD_PARTY.md:243 lists poseidon-lite only for the pool packages. `node docs/tools/third-party-table.mjs --check` in w6-audit gives 'THIRD_PARTY.md is out of date', exit 1 (read-only; git status stays clean). Disclosed in DEVIATIONS.md:45 and OWNER_DECISIONS.md:46 (OD-09 'deps present, disclosed', undecided). The owner has not accepted it, so the label ACCEPTED is premature. See FV-03."
+    },
+    {
+     "id": "W6S-03",
+     "claimed": "ACCEPTED-RESIDUAL (worker B): same as W6-CRYPTO-05 (ADR-0004 / THIRD_PARTY).",
+     "verdict": "PARTIAL",
+     "evidence": "Same evidence as W6-CRYPTO-05: no ADR-0004 exception recorded, THIRD_PARTY.md drift check fails (exit 1), and the curated @scure/base note at THIRD_PARTY.md:138 and the poseidon-lite row at :243 are unchanged. Disclosure exists (DEVIATIONS.md:45, OD-09). See FV-03."
+    },
+    {
+     "id": "W6S-07",
+     "claimed": "FIXED (own-folder guard): dormant.test.ts fails if apps/web declares or names settlement/railgun packages; localBuildProfile follow-up open.",
+     "verdict": "PARTIAL",
+     "evidence": "The localBuildProfile.mjs deferredPackage regex (line 123) is unchanged: git diff 0bec6764..6867d3e1 -- apps/web/scripts is empty. My probe poc/w6s07-guard.mjs, using the repo's own regex: '/node_modules/@ghostpay/settlement-provider/dist/mock.js' gives false; settlement-railgun/dist/provider.js gives false; packages/settlement-provider/src/activation.ts gives false; external-pools-railgun gives true. stoppedProducts.mjs has no settlement or railgun entry. dormant.test.ts scans only apps/web (walkAll(WEB, HERE), line 89; regex line 32). The worker's report lists the build-guard part as an open BLOCKER. See FV-02."
+    },
+    {
+     "id": "RG-PRIV-02",
+     "claimed": "ACCEPTED-RESIDUAL: engine notes are plaintext at rest; disclosed in every guarantee and structured as atRest; the port contract requires an encrypting or in-memory store.",
+     "verdict": "HOLDS",
+     "evidence": "DEVIATIONS R1-RG-PRIV-02 (settlement-railgun DEVIATIONS.md, line 40 region). provider.poc F8: descriptor atRest is local-device with 8 items. ui-model.ts:563 has an ack for 'Kept on this device'. RESEARCH.md:178 is corrected. Harness test 'RG-PRIV-02: startPortEngine refuses a non-memdown DB' passes."
+    },
+    {
+     "id": "W6-CRYPTO-01",
+     "claimed": "FIXED with residual: 'confirmed' means included at depth, not delivered; memo must be empty; annotationData exactly 62 bytes.",
+     "verdict": "HOLDS",
+     "evidence": "ui-model-text.ts:135-137: 'Confirmed on chain ... This does not show that the recipient has seen it in their wallet' (also at ui-model.ts:586; ui-model-r1 tests pass). ciphertext-poc2: a plaintext memo is refused with CALLDATA_INVALID. Garbage recipient ciphertext and blindedReceiverViewingKey are still ACCEPTED, as disclosed (DEVIATIONS R1-W6-CRYPTO-01; README 'Not verified locally'). A 62-byte plaintext annotationData is accepted because the bound is length only. That case is reachable only by a malicious port, which already holds the keys."
+    },
+    {
+     "id": "W6-CRYPTO-04",
+     "claimed": "FIXED: fee disclosed 'as of block' with the 50% governance caveat; reconcile reports fee-discrepancy (prevention ACCEPTED-RESIDUAL).",
+     "verdict": "HOLDS",
+     "evidence": "provider.poc: the quote carries providerData feeAsOfBlock '1000' and feeGovernance '...owner can change them up to 50% before inclusion'. ui-model.ts:344 has the caveat text, and the ui-model-r1 test 'up to 50%' passes. Reconcile fee-discrepancy is covered by B's tests in the 354/354 run. DEVIATIONS R1-W6-CRYPTO-04 discloses the missing max-fee field."
+    },
+    {
+     "id": "RG-PRIV-01",
+     "claimed": "FIXED: descriptor and consent name the eligibility service (POI), indexer and artifact host, the blinded commitments, and that relayed mode needs a broadcaster port; balance reads need consent.",
+     "verdict": "HOLDS",
+     "evidence": "provider.poc F8 (Sepolia-shaped): balance-read without ack gives CONSENT_REQUIRED (indexer, eligibility-service). externalServices: eligibility-service, indexer, artifact-host. Eligibility visibleTo: ip-address, timing, sender-public-address, deposit-withdrawal-link, sender-recipient-link. Self-submission parties: rpc-provider, recipient, eligibility-service, indexer, artifact-host. TXT.poi names blinded commitments (ui-model-status.ts:147). Relayed mode is not offered without a broadcaster port. Read-only probes before consent are disclosed as R1-W6-02."
+    },
+    {
+     "id": "W1c-D2",
+     "claimed": "FIXED: a creation block after first activity is flagged and the scan uses the deployment block, so all notes are recovered.",
+     "verdict": "HOLDS",
+     "evidence": "recovery.poc F3a: deployment-block plus flag, even with a wrong firstActivityBlock. Worker harness evidence recovery-e2e.json '7b.creationBetweenFirstAndLastActivity.flaggedAndAllNotesRecovered(W1c-D2)' pass=true with flag creation-block-after-activity and source deployment-block (anvil run by worker D, not re-run by me). recovery-e2e summary 60/60, failed [] (60 pass=true counted)."
+    },
+    {
+     "id": "W1c-D3",
+     "claimed": "FIXED: restore does not confirm a deposit from the approve receipt or from a proxy receipt for another npk.",
+     "verdict": "HOLDS",
+     "evidence": "recovery.poc F7b: an approve receipt (to the token, approve calldata in txKeccak) gives receipt-unbound/unresolved; a proxy receipt with shield calldata but another npk gives conflict; control: the own shield receipt gives confirmed. recovery-e2e.json '5b.restoreDoesNotConfirmDepositFromApproveReceipt(W1c-D3)' pass=true, evidence receipt-unbound, outcome unresolved (worker run)."
+    }
+   ],
+   "findings": [
+    {
+     "id": "FV-02",
+     "severity": "info",
+     "file": "apps/web/scripts/localBuildProfile.mjs",
+     "line": 123,
+     "title": "W6S-07 only partly fixed: the lean build guard still does not exclude settlement-*, and the new dormant.test.ts guard scans only apps/web",
+     "scenario": "A later change adds `export * from '@ghostpay/settlement-provider'` (or settlement-railgun) to a workspace package that apps/web already imports. apps/web itself is unchanged. dormant.test.ts walks only apps/web (walkAll(WEB, HERE)), so it finds nothing. The lean build guard checks rendered module ids against deferredPackage, which has no settlement-* entry, and stoppedProducts.mjs has no entry, so settlement-provider/dist/mock.js and activation.js would render into the lean site without any fence firing. settlement-railgun is still caught indirectly through external-pools-railgun.",
+     "evidence": "git diff 0bec6764..6867d3e1 -- apps/web/scripts is empty. My probe /tmp/claude-0/s/075276588083/scratchpad/w6b/fix-verification/poc/w6s07-guard.mjs evals the repo's own regex from localBuildProfile.mjs:123 and prints: 'lean deferredPackage false /node_modules/@ghostpay/settlement-provider/dist/mock.js', 'false .../settlement-railgun/dist/provider.js', 'false /packages/settlement-provider/src/activation.ts', 'true .../external-pools-railgun/dist/index.js', 'stoppedProducts mentions settlement/railgun: false', 'dormant.test scan root: apps/web only'. dormant.test.ts:32 (SETTLEMENT_REF) and :89. Worker report r1b-f.md BLOCKERS: 'localBuildProfile.mjs ... still does not list settlement-*'.",
+     "remediation": "Add `settlement-[^/]+` to the deferredPackage regex at localBuildProfile.mjs:123 (or add a stopped-product entry for the RAILGUN settlement packages), with a regression case in the localBuildProfile tests. Coordinate with open PRs #929 and #906, which touch that file. Keep dormant.test.ts as the source-level fence.",
+     "relatesTo": "W6S-07"
+    },
+    {
+     "id": "FV-03",
+     "severity": "low",
+     "file": "packages/settlement-railgun/package.json",
+     "line": 27,
+     "title": "W6S-03 / W6-CRYPTO-05 labelled ACCEPTED-RESIDUAL without an owner acceptance: no ADR-0004 exception, and THIRD_PARTY.md still fails its drift check",
+     "scenario": "settlement-railgun still declares runtime poseidon-lite 0.3.0 (a Poseidon hash library outside the ADR-0004 allowlist) and @scure/base 1.2.6. The R1 report marks both findings ACCEPTED-RESIDUAL, but no owner exception exists: OWNER_DECISIONS OD-09 is undecided. The supply-chain register still omits settlement-railgun as a consumer. If the package is later wired into apps/web, an unapproved hash library ships and THIRD_PARTY.md misstates where Poseidon runs.",
+     "evidence": "package.json:27-28 '\"@scure/base\": \"1.2.6\"', '\"poseidon-lite\": \"0.3.0\"'. git diff --stat 0bec6764..6867d3e1 -- THIRD_PARTY.md docs/adr is empty. THIRD_PARTY.md:243 'poseidon-lite ... external-pools-privacypools, pool-circuits, pool-relayer, pool-sdk'. `node docs/tools/third-party-table.mjs --check` in /home/user/wt/w6-audit gives 'THIRD_PARTY.md is out of date: run node docs/tools/third-party-table.mjs --write', check-exit=1 (git status stays clean afterwards). Disclosure: settlement-railgun DEVIATIONS.md:45 ('coordinator documents, not changed here'); OWNER_DECISIONS.md:46 'OD-09 ... deps present, disclosed'. KAT and field guard mitigations are unchanged.",
+     "remediation": "Relabel as OPEN pending OD-09 rather than ACCEPTED-RESIDUAL until the owner records an ADR-0004 exception (or the Poseidon call moves behind the injected port). Regenerate THIRD_PARTY.md with --write, update the curated @scure/base and poseidon-lite notes, and run --check in CI (PR #1011).",
+     "relatesTo": "W6S-03, W6-CRYPTO-05"
+    },
+    {
+     "id": "FV-01",
+     "severity": "info",
+     "file": "packages/settlement-railgun/src/recovery/backup.ts",
+     "line": 102,
+     "title": "RG-REC-03 partly fixed: anyone can build bytes that decodeBackupConfirmation turns into a branded seed-backup confirmation, and there is no default maximum age",
+     "scenario": "An integration stores the encoded confirmation next to the exported inventory, or decodes confirmation bytes from an imported file or another device. Any code or person who can write those bytes builds the envelope from public data: the format tag, the SHA-256 of the body, the walletFingerprint (derivable from the public 0zk address, RG-PRIV-03), the method string and confirmedAt 1. decodeBackupConfirmation returns a WeakSet-branded confirmation without re-deriving the secret, and assertRailgunSpendSafeguards passes the backup check. Because maxBackupAgeSeconds is optional, confirmedAt 1 is never stale. The 'caller assertion' the original finding described is narrowed (a plain object is refused) but not removed: authenticity rests entirely on the vault, while README:17 calls these functions 'the only way to get a seed-phrase backup confirmation the spend gate accepts'.",
+     "evidence": "Scratch PoC /tmp/claude-0/s/075276588083/scratchpad/w6b/fix-verification/poc/recovery.poc.test.ts:179 ('F4-forge') prints 'F4-forge decoded confirmedAt=1; gate=NO_ERROR'. The control in the same file prints 'plain -> BACKUP_UNCONFIRMED' and 'no wallet id -> ENGINE_WALLET_MISMATCH'. backup.ts:102-111 checks only the envelope digest, exact keys, method and canonical form, then calls brand(). backup.ts:89-90 says 'The digest detects corruption only; authenticity comes from the encrypted store.' recovery README.md:17 and :172-174 (decode 'of bytes stored in the encrypted vault'; 'Optional policy.maxBackupAgeSeconds'); README:293 discloses only the missing age bound.",
+     "remediation": "Either authenticate the stored confirmation (HMAC with a vault-held secret supplied through the API, not the address-derived session key), or list 'decodeBackupConfirmation trusts the vault: forged bytes yield a valid confirmation' as an explicit R1 residual and soften README:17. Set a conservative default for maxBackupAgeSeconds, or require callers to pass one.",
+     "relatesTo": "RG-REC-03"
+    },
+    {
+     "id": "FV-04",
+     "severity": "info",
+     "file": "docs/qualification/gp-railgun-01/OWNER_DECISIONS.md",
+     "line": 9,
+     "title": "The merged owner-decision register describes the pre-R1 head and cites session-scratch absolute paths",
+     "scenario": "At 6867d3e1 the owner reads OWNER_DECISIONS.md to decide the OD items. It states that code is 96f099b3, that 'Every W6 finding is open', that R1 is 'planned, not implemented', and gives facts R1 has since changed (for example L665 'The harness README uses npm install'; L491 and L514 'R1 plans ... (pending)'). Its sources point to /tmp/claude-0/s/075276588083/scratchpad/... files that exist only in this session, so another reader cannot check any 'W6 <id>' or 'R1' citation. Decisions could rest on stale status, and the document leaks local machine and session paths into the repo. No secrets are involved.",
+     "evidence": "OWNER_DECISIONS.md:9 'integration head 96f099b3 ... in /home/user/ghostpay'. :12-13 'R1 results are not in 96f099b3 ... Every W6 finding is open'. :26-29 and :753 cite /tmp/claude-0/s/075276588083/scratchpad/... (mission-original.md, w6/w6-result.json, reports/, REMEDIATION.md, wp-{A..F}.json). :665 is stale against README.md:43 ('npm ci --ignore-scripts'). File added in 01d001b3, inside the R1 range. Pre-existing doc paths with the same issue: BN254.md:71 'export PATH=/home/user/tools:$PATH' (blame 0aaa2179) and RESEARCH.md:10 '/home/user/ghostpay/.integration-fixtures/...'. Harness evidence JSON is clean (grep exit 1).",
+     "remediation": "Before merge, refresh OWNER_DECISIONS.md to the R1 head: per-finding status from the R1 reports and this verification, with OD rows updated for W6S-08, W6-CRYPTO-01/04 and W6-10. Replace session-scratch paths with repo-relative references or a statement that the W6/R1 artifacts are not committed. Replace /home/user/... in BN254.md:71 and RESEARCH.md:10 with env-variable placeholders (for example $RG_FIXTURES, $TOOLS_DIR).",
+     "relatesTo": "W6S-05, RG-DOC-01"
+    }
+   ],
+   "notes": "Code reviewed: worktree /home/user/wt/w6-audit at 6867d3e1. It was not modified: `git status --porcelain` gives 0 lines before and after my checks. The only command run inside it was the read-only `third-party-table.mjs --check`; everything else ran in scratch.\n\nBecause w6-audit dist was stale, I tested a `git archive 6867d3e1` copy under /tmp/claude-0/s/075276588083/scratchpad/w6b/fix-verification/repo, which `diff -rq` shows identical for settlement-provider, settlement-railgun and the harness. The four packages were rebuilt there with tsc, all exit 0.\n\nRuns:\n- settlement-provider vitest: 164/164, coverage 99.17/98.45/98.48/99.88.\n- settlement-railgun vitest: 354/354, coverage 98.39/95.59/99.61/99.89. The real-snarkjs test ran.\n- REQUIRE_SNARKJS=1 with no harness node_modules: calldata.test.ts 21/21, the real test ran from root snarkjs 0.7.6.\n- Harness offline `npm test`: 29 pass, 4 skip. With RG_FIXTURES set: 30 pass, 0 fail, 3 skip (anvil E2E).\n- Scratch PoCs: recovery.poc.test.ts 19/19 and provider.poc.test.ts 6/6 (re-run at the end: 25/25). ciphertext-poc2.mjs, native-probe.mjs re-run and poc/w6s07-guard.mjs also run.\n- PoC files are in /tmp/claude-0/s/075276588083/scratchpad/w6b/fix-verification/poc/. Logs are rg-test.log, harness-offline.log and harness-offline2.log in the same lens dir.\n\nNot re-run by me (NOT verified first-hand):\n- Anvil E2E: port-e2e 73/73, recovery-e2e 60/60, local-e2e 55/55. For these I checked only the internal consistency of the committed evidence: the pass:true counts equal the summary counts, there are no failed entries, D2/D3/W6-03/W6-CRYPTO-07 checks are present, and the only residual is R1-W1c-D1 (medium, owned by another lens).\n- Sepolia: no public-chain activity by me. The committed sepolia-verification.json is byte-identical to worker D's deliberate run-2 output. D disclosed an earlier accidental read-only Sepolia run caused by importing the old verify.mjs; that file was restored and is not the committed one. Its header and egress claims (read-only methods, publicnode RPC, ipfs-lb gateway, POI probe not run) are consistent with its contents.\n\nEvidence hygiene:\n- A grep of evidence/*.json and sepolia/evidence/*.json for /home/, /tmp/, /root/, /Users/, claude-0 and scratchpad found nothing.\n- Every 32-byte hex field is a hash, root, npk, address-like value, slot, topic or on-chain blinded viewing key from the synthetic anvil chain. No private key, mnemonic or password field holds a value: usesMnemonicPassword=false.\n- The environment blocks hold only node, platform and CPU info.\n- The pre-R1 local-e2e-run1/run2 files (2026-12-16 06:26) keep the old d2 label as historical runs. README:89, INFRASTRUCTURE.md:129 and PRIVACY.md:168 cite them only for cache and egress byte counts.\n\nMinor observations, not raised as findings:\n- The recovery README:272 line 'No real SDK run backs this module yet' understates things now that recovery-e2e uses the real engine port.\n- RESEARCH.md:171 POI cell omits blinded commitments, which are documented elsewhere.\n- annotationData is bounded by length only (62 bytes), which matters only with a malicious port.\n\nNo anvil was started (pgrep empty before and after)."
+  },
+  "verify": {
+   "verdicts": [
+    {
+     "id": "FV-01",
+     "verdict": "CONFIRMED",
+     "severity": "info",
+     "notes": "Reproduced against the worktree sources. My copy of the reviewer PoC is /tmp/claude-0/s/075276588083/scratchpad/w6b/fixverify-recovery-supply/poc/recovery.poc.test.ts, aliased to /home/user/wt/w6-audit/packages/*/src, and it prints 'F4-forge decoded confirmedAt=1; gate=NO_ERROR'. backup.ts:102-111 checks only the envelope digest, the exact keys, the method and the canonical form, then calls brand().\n\nThe decode path is not a separate bypass. My extra PoC poc/fv01-stubport.poc.test.ts calls the main API confirmRailgunBackup with a stub port whose deriveRailgunAddress returns the public 0zk address ADDRESS_A, with now=1. No seed is involved. It returns a branded confirmation, and the gate gives NO_ERROR with restorePhase null (log fv01.log: 'FV01-stubport confirmedAt 1 gate NO_ERROR'). The confirmation is therefore an assertion by the integration and its port in every case, because this module never sees the seed. The HMAC remediation the finding proposes would not close the stub-port route.\n\nThe trust boundary is partly disclosed:\n- backup.ts:89-90: 'authenticity comes from the encrypted store'.\n- recovery README.md:172-173: decode 'of bytes stored in the encrypted vault'.\n- The vault is AES-GCM with AAD (external-pools/src/vault.ts:603, 620), so writing forged bytes there needs the vault key.\n- This is the same trust model as decodeInventory (inventory.ts:265-273), which is what the original remediation asked to mirror.\n\nThe remediation that actually helps is the age bound. The same PoC with policy maxBackupAgeSeconds 86400 gives BACKUP_UNCONFIRMED. So: default or require maxBackupAgeSeconds, and soften the 'only way' wording at README:17. Severity stays info."
+    },
+    {
+     "id": "FV-02",
+     "verdict": "CONFIRMED",
+     "severity": "info",
+     "notes": "Re-ran w6s07-guard.mjs on /home/user/wt/w6-audit:\n- deferredPackage is false for settlement-provider dist/mock.js, settlement-railgun dist/provider.js and packages/settlement-provider/src/activation.ts.\n- It is true for external-pools-railgun.\n- stoppedProducts.mjs has no settlement or railgun entry.\n- git diff 0bec6764..6867d3e1 -- apps/web/scripts is empty.\n- Additional gap: the Pages verifier scripts/pages/verify-pages-site.mjs:52 EXCLUDED_MODULE also has no settlement-* entry.\n\nI planted `export * from '@ghostpay/settlement-provider'` in packages/tx-review/src/index.ts (a direct apps/web dependency) in my git-archive copy (/tmp/claude-0/s/075276588083/scratchpad/w6b/fixverify-recovery-supply/tp). dormant.test.ts stayed green at 6/6 (dormant-transitive.log), so the dormant.test.ts guard misses a transitive re-export. I restored the file afterwards (cmp against 6867d3e1).\n\nThe scenario is narrower than 'no fence fires'. If the intermediate package declares the dependency, scripts/tests/lean-core-reachability.test.mjs fails: I added it to tx-review's dependencies in the copy and got 'not ok 1 - apps/web workspace dependency closure...', 3 pass and 1 fail. The gap is real only for an undeclared import, which npm workspace hoisting makes resolvable. This is a defense-in-depth gap; nothing reaches apps/web today (the clean dormant run is 6/6)."
+    },
+    {
+     "id": "FV-03",
+     "verdict": "CONFIRMED",
+     "severity": "low",
+     "notes": "package.json:27-28 is unchanged ('@scure/base' 1.2.6, 'poseidon-lite' 0.3.0). I ran `node docs/tools/third-party-table.mjs --check` on a `git archive 6867d3e1` copy, not in the worktree: it prints 'THIRD_PARTY.md is out of date', exit 1.\n\nThe generated table would change the poseidon-lite row to '... pool-sdk, settlement-railgun; direct: ... settlement-railgun (runtime)' (generated line 219), against the committed THIRD_PARTY.md:243, which omits settlement-railgun. The @scure/base consumer list would also gain settlement-railgun.\n\nDEVIATIONS.md (R1-W6-CRYPTO-05 / W6S-03 row) frames this as a pending coordinator action ('Coordinator: record the ADR-0004 exception and regenerate THIRD_PARTY.md'), not an acceptance. OWNER_DECISIONS.md:46 lists OD-09 as 'deps present, disclosed', with no decision recorded. The label ACCEPTED-RESIDUAL in r1-b.md:37 and :55 is therefore premature.\n\nMitigating context: the drift check also failed at main d428dffc (W6 verdict), so regeneration touches unrelated rows, and the package is dormant and unbundled. Severity stays low, the same as the original governance finding."
+    },
+    {
+     "id": "FV-04",
+     "verdict": "CONFIRMED",
+     "severity": "info",
+     "notes": "Verified in docs/qualification/gp-railgun-01/OWNER_DECISIONS.md at 6867d3e1:\n- :9 '96f099b3 ... /home/user/ghostpay'.\n- :12-14 'R1 results are not in 96f099b3 ... Every W6 finding is open'.\n- :26-30 and :753 cite /tmp/claude-0/s/075276588083/scratchpad/...\n- :491 and :514 'R1 plans ... (pending)'.\n- :665 says the harness README uses `npm install`, but README.md:43 now says `npm ci --ignore-scripts --no-audit --no-fund`.\n\nThe file was added in 01d001b3, which lies between 0bec6764 and 6867d3e1 (git merge-base --is-ancestor). The same machine-path problem appears in BN254.md:71 (/home/user/tools) and RESEARCH.md:10 (/home/user/ghostpay/.integration-fixtures).\n\nMitigation: the file declares its own baseline (96f099b3) and warns at :31 that 'Scratch files can be cleared; repo citations are the durable ones'. It is stale but labelled rather than wrong. It contains no secrets. Info."
+    }
+   ],
+   "checkedDisputes": [
+    {
+     "id": "RG-REC-03",
+     "agree": true,
+     "notes": "I agree with PARTIAL, but for a slightly different reason. The original scenario is fixed:\n- A plain object gives BACKUP_UNCONFIRMED.\n- A missing local walletFingerprint gives ENGINE_WALLET_MISMATCH.\n- Both reproduced in poc-run1.log.\n\nThe residual is not specific to decodeBackupConfirmation. confirmRailgunBackup with a stub port returning the public 0zk address also mints a branded confirmation with confirmedAt 1, and the gate gives NO_ERROR (fv01-stubport.poc.test.ts). That is inherent to the port design. The actionable residual is the missing default for maxBackupAgeSeconds (disclosed at README:293); setting 86400 makes the same confirmation BACKUP_UNCONFIRMED."
+    },
+    {
+     "id": "W6-CRYPTO-05",
+     "agree": true,
+     "notes": "I agree with PARTIAL. On a git-archive copy the third-party-table --check exits 1, and the generated poseidon-lite row adds settlement-railgun, which committed THIRD_PARTY.md:243 lacks. There is no ADR-0004 change in 0bec6764..6867d3e1. DEVIATIONS.md frames this as a pending coordinator action and OD-09 is undecided, so the ACCEPTED-RESIDUAL label in r1-b.md:37 is premature."
+    },
+    {
+     "id": "W6S-03",
+     "agree": true,
+     "notes": "Same evidence as W6-CRYPTO-05. The curated @scure/base row at THIRD_PARTY.md:138 still omits settlement-railgun from the consumers that the generated table would list. No owner exception is recorded."
+    },
+    {
+     "id": "W6S-07",
+     "agree": true,
+     "notes": "I agree with PARTIAL:\n- The localBuildProfile.mjs:123 regex is unchanged and misses settlement-*.\n- The verify-pages-site.mjs:52 EXCLUDED_MODULE also misses settlement-*.\n- dormant.test.ts passes 6/6 even with a planted transitive re-export in packages/tx-review/src (scratch copy).\n\nOne nuance: the lean-core-reachability closure test does catch the declared-dependency variant (1 fail after adding the dependency to tx-review/package.json). The gap is limited to undeclared, hoisted imports."
+    },
+    {
+     "id": "RG-REC-01",
+     "agree": true,
+     "notes": "HOLDS, spot-checked. My re-run (poc-run1.log) gives:\n- F1a: nullifiers-spent/unresolved, phase reconciling, coverage lost, gate INVENTORY_INCOMPLETE.\n- F1-V1: journal-missing/unresolved.\n- F1b: NO_ERROR without journalRecordCount, INVENTORY_INCOMPLETE with it (disclosed at README:290-291).\n- F1-sticky: phase restored but coverage lost, and the gate refuses.\n\nThe code matches restore.ts:572-577 and :687-689 (`journal.length >= (inv.journalRecordCount ?? 0)`)."
+    },
+    {
+     "id": "RG-REC-04",
+     "agree": true,
+     "notes": "HOLDS, spot-checked:\n- F3a: deployment-block plus the creation-block-after-activity flag, with and without a wrong firstActivityBlock.\n- F3b: two scan calls, both fromBlock 10.\n- F3c: SCAN_INCOMPLETE when scannedFromBlock is 50 or missing.\n- Harness recovery-e2e.json '7b...(W1c-D2)': pass true, source deployment-block, recovered 320000 of an expected 320000."
+    },
+    {
+     "id": "RG-REC-05",
+     "agree": true,
+     "notes": "HOLDS, spot-checked. In F2 the reconciliation is receipt-success/confirmed with recommendedState confirmed, and applyReconciliation gives 'confirmed'."
+    },
+    {
+     "id": "RG-REC-06",
+     "agree": true,
+     "notes": "HOLDS, spot-checked:\n- F7a: 1 scan call, not-found/unresolved, phase reconciling.\n- F7b: the approve receipt gives receipt-unbound/unresolved; another npk gives conflict.\n- The D3 control confirms.\n- recovery-e2e '5b...(W1c-D3)' is pass true with receipt-unbound/unresolved."
+    },
+    {
+     "id": "W6-CRYPTO-09",
+     "agree": true,
+     "notes": "HOLDS, re-run on the archive copy:\n- With the harness node_modules removed and REQUIRE_SNARKJS=1, calldata.test.ts passes 21/21 and the real groth16 test runs against root snarkjs 0.7.6 (package-lock.json:8711).\n- With RG_HARNESS pointing at an empty directory outside the repo and REQUIRE_SNARKJS=1, the test fails instead of skipping, as the code intends.\n- The full settlement-railgun suite is 354/354 and settlement-provider is 164/164."
+    },
+    {
+     "id": "W6S-01",
+     "agree": true,
+     "notes": "HOLDS. Harness `node --test` on the archive copy (harness node_modules from the fix-d worktree, lockfile byte-identical, RG_FIXTURES set) gives 33 tests: 30 pass, 0 fail, 3 skip (anvil). It includes 'ok 31 - W6S-01: implementation provenance ... fail closed', 'ok 30 - W6S-02 ... passed=null', and W6S-05 tests 18, 19, 20, 32 and 33. No anvil was started (pgrep is empty)."
+    },
+    {
+     "id": "W6S-05",
+     "agree": true,
+     "notes": "HOLDS. A grep of evidence/*.json and sepolia/evidence/*.json for /home/, /tmp/, /root/, /Users/, claude-0 and scratchpad finds 0 lines. The harness W6S-05 tests pass. Machine paths remain only in docs (FV-04)."
+    },
+    {
+     "id": "W6-CRYPTO-07",
+     "agree": true,
+     "notes": "HOLDS. e2e.mjs:298 has expect 'Snark: Invalid negation', and :309 has the id 'd2.otherRailgunInstance(stateSeparation-notProofBinding)' with 'Invalid Merkle Root'. local-e2e.json has 55 checks, all pass true, and the summary is 55/55. I did not re-run anvil."
+    },
+    {
+     "id": "W6S-08",
+     "agree": true,
+     "notes": "HOLDS. README.md:43 says `npm ci --ignore-scripts --no-audit --no-fund`. .npmrc sets workspaces=false and ignore-scripts=true. The stale OWNER_DECISIONS.md:665 is covered by FV-04."
+    },
+    {
+     "id": "RG-INFO-01",
+     "agree": true,
+     "notes": "HOLDS, with a citation nit. SealContext is at packages/settlement-railgun/src/provider.ts:40-47 (used at :95-96 and :563-565), not in settlement-provider/src/provider.ts, which at :40-47 is ProviderDescriptor. The encode cap reproduces: 512x64 gives INVENTORY_MALFORMED 'inventory is too large'."
+    },
+    {
+     "id": "W6-03",
+     "agree": true,
+     "notes": "HOLDS, spot-checked (poc-run1.log):\n- Provider: the foreign reverted receipt gives needs-scan/receipt-not-bound, the retry gives RECONCILIATION_REQUIRED, and the state becomes confirmed after the own transaction lands.\n- Provider: the own reverted spend gives pending/reverted-replayable with abandonable false.\n- Restore mirror: conflict and unresolved as claimed.\n- settlement-railgun provider.ts:859-864 attributed() matches the citation."
+    },
+    {
+     "id": "W6-10",
+     "agree": true,
+     "notes": "HOLDS, spot-checked:\n- Provider depth gives 1:pending, 4:pending, 5:failed.\n- Restore with Sepolia minConf 2, or with a depth table missing a chain, gives 'confirmation depth is missing or below the floor'.\n- A reverted deposit at depth 2 of 3 is unresolved."
+    }
+   ]
+  }
+ },
+ {
+  "lens": "regression-provider-adapter",
+  "review": {
+   "lens": "W6 pass 2 regression hunt (R1 diff 0bec6764..6867d3e1): packages/settlement-provider + packages/settlement-railgun, excluding src/recovery internals and src/ui-model*",
+   "checked": [
+    {
+     "id": "R1-EXCLUSIVE-ACQUIRE",
+     "claimed": "SettlementGuard.acquire({exclusive:true}) admits at most one in-progress authorization, checking before and after the insert.",
+     "verdict": "HOLDS",
+     "evidence": "/tmp/claude-0/s/075276588083/scratchpad/w6b/regression/poc/journal-race.poc.test.ts ran 300 random interleavings of concurrent exclusive acquires over a delayed InMemory port. Result: maxWinners 1. In 293/300 runs there were zero winners, because every contender saw the others and self-abandoned. So exclusivity holds, but contention can livelock (info only). Code: journal.ts L136-156 and L163-173."
+    },
+    {
+     "id": "R1-CONTENT-KEY-GUARD",
+     "claimed": "The keyed content tag refuses duplicate or concurrent authorizations of the same payment, and RETRY_NOT_EXCLUSIVE makes a retry of a watched abandoned spend reuse its notes.",
+     "verdict": "PARTIAL",
+     "evidence": "The literal-repeat case works. It is bypassed by a re-encoded 0zk recipient or a different submission mode (REG-02). It refuses an identical repeat after confirmation with no release path in the adapter (REG-09). Watched records spent by their own retry are never cleared (REG-03)."
+    },
+    {
+     "id": "R1-VERIFIER-KAT",
+     "claimed": "The construction-time verifier known-answer test (honest proof, bumped signal, pi_a/pi_c swap) guarantees an honest verifier is used.",
+     "verdict": "PARTIAL",
+     "evidence": "The KAT logic is correct (verifier-kat.ts). But provider.ts L346 tests o.verifier, which is then read lazily at L829, so a later swap or a Proxy defeats it (REG-07)."
+    },
+    {
+     "id": "R1-ABANDON-SCAN",
+     "claimed": "A deposit can be abandoned only after a full Shield-log scan shows no matching shield.",
+     "verdict": "PARTIAL",
+     "evidence": "The refusal is correct inside the window. But it is permanent past 100k blocks or with more than 10k logs per 5000-block chunk (REG-08, REG-08b). Combined with exclusive acquire, this wedges the wallet."
+    },
+    {
+     "id": "R1-ACTIVATION-BINDING",
+     "claimed": "Bound activation (issuedAt, deploymentDigest, providerVersion; owner-approved status and ApprovalVerifier off 31337) cannot be bypassed.",
+     "verdict": "HOLDS",
+     "evidence": "activation.ts snapshot reads each field once, and evaluateBoundActivation is at L154-187. The railgunDeploymentDigest coverage in deployment.ts includes minConfirmations, poiListKeys and status. No bypass found. The approvalVerifier itself is read lazily (provider.ts L600); that is noted under REG-07."
+    },
+    {
+     "id": "R1-PORT-ERROR-REMAP",
+     "claimed": "Untrusted port error text never leaks into SettlementError codes or messages.",
+     "verdict": "HOLDS",
+     "evidence": "timed() at provider.ts L284-306 remaps to fixed messages. chain.ts rpc() passes through only RailgunSettlementError instances. Journal, recoveryState and reader errors pass through as SettlementErrors, but those are integration-trusted. Info: estimateGasFrom (chain.ts L124-133) maps transport errors to CALLDATA_INVALID."
+    },
+    {
+     "id": "R1-NATIVE-VALUE",
+     "claimed": "Populated shield, approval and transact transactions carry value 0.",
+     "verdict": "HOLDS",
+     "evidence": "calldata.ts refuses unsigned.value !== 0n for transact (L212), and approval and shield value must be 0n (L262, L265)."
+    },
+    {
+     "id": "BASELINE-TESTS",
+     "claimed": "Worker reports: 164 provider tests; 311 then 354 railgun tests passing.",
+     "verdict": "HOLDS",
+     "evidence": "settlement-provider in-package run: 15 files, 164/164 passed. settlement-railgun run through my external config, with @ghostpay/settlement-provider aliased to src: 17 files, 354/354 passed in 40.8s. The in-package railgun run fails 221/354 only because packages/settlement-provider/dist is stale (pre-R1, no records()). That is a build-hygiene note: a consumer of the dist would run the new adapter against the old guard."
+    }
+   ],
+   "findings": [
+    {
+     "id": "REG-01",
+     "severity": "medium",
+     "file": "packages/settlement-railgun/src/provider.ts",
+     "line": 724,
+     "title": "TOCTOU in authorize: the review and journal digest are bound to the first read of the intent, but the transaction is built from a second read",
+     "scenario": "1. The caller passes a mutable SettlementIntent (withdrawal to recipient A). The user reviews A, and authorize computes digest and review from pre = validateIntent(raw) (L711).\n2. While authorize awaits, the object's recipient becomes EXIT (a compromised or buggy UI layer, or a shared object).\n3. quote(op, raw, signal) at L724 re-validates raw and builds calldata that unshields to EXIT. q.prepared.intentDigest is never compared with digest.\nResult: the journal records the reviewed digest as submitted while the funds go to an unreviewed recipient. Pre-R1, authorize used q.prepared.intentDigest, so the digest and tx were consistent; R1 introduced the split.",
+     "evidence": "PoC 'REG-01 (TOCTOU) ... a mutable intent object changed while authorize awaits pays a recipient the user never reviewed' passes: the journal shows the reviewed digest 0x1111... as submitted, and the decoded calldata unshields to EXIT. The control with a frozen intent is unaffected. Command: cd /tmp/claude-0/s/075276588083/scratchpad/w6b/regression && /home/user/wt/w6-audit/node_modules/.bin/vitest run --config ./vitest.config.mjs --cache=false gives 'Test Files 2 passed (2) Tests 20 passed (20)'. Code: provider.ts L711 const pre = validateIntent(raw); L724 const q = await quote(op, raw, signal).",
+     "remediation": "Pass the frozen pre into quote (quote(op, pre, signal)), and assert q.prepared.intentDigest === digest before acquire. Better still, deep-freeze or clone the intent at the API boundary. Add a regression test with a mutable or Proxy intent."
+    },
+    {
+     "id": "REG-04",
+     "severity": "medium",
+     "file": "packages/settlement-provider/src/journal.ts",
+     "line": 215,
+     "title": "advanceTo reuses one payload, sealed for the old (version, state), for every step; applyReconciliation then leaves an unreadable record that bricks the provider",
+     "scenario": "1. The integrator uses a seal that binds the SealContext {intentDigest, version, state}, as the contract requires ('open MUST refuse another ctx').\n2. Restore yields recommendedState 'confirmed', and applyReconciliation (recovery/restore.ts L428) calls guard.advanceTo(..., record.payload, ...).\n3. journal.ts L215 writes that same payload at each step. It is now stored under a newer version and state than it was sealed for.\n4. Every later provider.reconcile, recoveryBindings() and spend authorization (through spendGate/recoveryBindings) fails with 'INVALID_INPUT: journal payload unreadable'. This is a permanent wedge of spends.\nThe in-repo tests use identitySeal, so this was never exercised.",
+     "evidence": "PoC 'REG-04: ... after a restore outcome is applied, reconcile, recoveryBindings and every spend authorization fail with INVALID_INPUT' passes. The control 'the same flow through provider.reconcile (which re-seals) stays readable' passes. Code: journal.ts L208-217 (advanceTo loop: this.advance(intentDigest, cur.version, step, payload, opts)); restore.ts L428; provider.ts step() re-seals per transition at about L583-585, but the guard API cannot.",
+     "remediation": "Give advanceTo a per-step payload callback, for example (version, state) => Promise<Uint8Array>. Alternatively, expose a provider-level applyReconciliation that re-seals each step through step(). Add tests with a context-binding seal (not identitySeal) for every journal-writing path."
+    },
+    {
+     "id": "REG-04b",
+     "severity": "medium",
+     "file": "packages/settlement-provider/src/journal.ts",
+     "line": 234,
+     "title": "SettlementGuard.release bumps the version without re-sealing; with a context-binding seal, releasing a confirmed record bricks recoveryBindings and every spend",
+     "scenario": "1. A deposit confirms through provider.reconcile, which re-seals.\n2. The integrator calls guard.release(digest, version). This is the only way out of REG-09. release writes {...cur, version: cur.version+1, released: true} with the old payload.\n3. recoveryBindings() still opens the record's payload, now under a version it was not sealed for, and fails. So do provider.reconcile on it and authorizeSpend.\nResult: every spend authorization is refused with 'INVALID_INPUT: journal payload unreadable'.",
+     "evidence": "PoC 'REG-04b: ... releasing a confirmed record (the only way out of REG-09) bricks recoveryBindings and every spend' passes. Before release, recoveryBindings().journal has length 1. After release: recoveryBindings, reconcile and a fresh spender harness's authorize all give 'INVALID_INPUT: journal payload unreadable'. Code: journal.ts L226-235.",
+     "remediation": "Either exclude `released` from the seal context and document it, or have release take a re-sealed payload. Also have recoveryBindings skip released records, or treat them as opaque. Test with a context-binding seal."
+    },
+    {
+     "id": "REG-08",
+     "severity": "medium",
+     "file": "packages/settlement-railgun/src/provider.ts",
+     "line": 1000,
+     "title": "An unsent deposit older than the 100k-block log window can never be abandoned; R1's exclusive acquire and spend gate then block every deposit and spend permanently",
+     "scenario": "1. authorizeDeposit writes 'submitted' (write-ahead).\n2. The user rejects the wallet prompt, so nothing is broadcast, and comes back after head - submittedAtBlock > 100k blocks (about 2 weeks on mainnet, less on L2s).\n3. abandon calls findShieldTx, which returns 'range', so it gives 'RECONCILIATION_REQUIRED: scan range too large: rescan first'. The window only grows, so the condition is permanent, and there is no rescan or cursor API.\n4. With acquire({exclusive:true}) (L737, L793) and the spend gate, every new deposit and spend is refused with RECONCILIATION_REQUIRED.\nPre-R1, acquire was not exclusive, so the stuck record did not block other payments.",
+     "evidence": "PoC 'REG-08: ... user rejects the wallet prompt, returns ~2 weeks later: permanent RECONCILIATION_REQUIRED for deposits and spends' passes. Code: provider.ts L897-902 (findShieldTx), L999-1000 (refusal on 'range' or any npk log), L737 and L793 (exclusive: true); chain.ts L160-171 (MAX_LOG_RANGE_BLOCKS 100k, LOG_CHUNK_BLOCKS 5000).",
+     "remediation": "Make the scan incremental: persist a scanned-up-to cursor in the sealed payload, scan at most N blocks per call, and let abandon proceed once the cursor reaches head - minConfirmations with no bound match. Alternatively, allow abandon with an explicit user attestation plus a watched flag, so that late inclusion is still detected."
+    },
+    {
+     "id": "REG-02",
+     "severity": "medium",
+     "file": "packages/settlement-railgun/src/provider.ts",
+     "line": 707,
+     "title": "The RETRY_NOT_EXCLUSIVE rule is keyed on the raw 0zk string and the submission mode, so re-encoding the same payee escapes it (double payment)",
+     "scenario": "1. Spend A to payee P (0zk 'all chains' encoding) is abandoned after submission and is watched. Its proof and calldata stay valid and public.\n2. The user (or UI) retries to the same P encoded for chain 31337, which decodeRailgunAddressFor accepts (address.ts L26-56), or with relayed instead of self submission.\n3. contentIntent (L707) only lowercases 0zk recipients, and the content key also hashes `submission`. So watchedRetries(contentKey) (L689) finds nothing, and the L835 same-notes check is skipped.\n4. The retry spends disjoint notes. Both the replayable old tx and the retry can land, so P is paid twice.",
+     "evidence": "PoC 'REG-02: ... same payee re-encoded for chain 31337 ... escapes the rule: two disjoint spends of the same payment' passes: the retry is accepted with nullifiers disjoint from A's. 'the content key also differs between self- and relayed-submission of the same payment' passes. Code: provider.ts L707, L689-697, L835.",
+     "remediation": "Compute the content key from the decoded recipient (mpk, vpk, ignoring the network-encoding variant) and leave submission out of it. Or check notes against every watched abandoned spend of the same wallet, whatever the content: require the retry to spend at least one nullifier of each overlapping watched record, or refuse."
+    },
+    {
+     "id": "REG-03",
+     "severity": "low",
+     "file": "packages/settlement-railgun/src/provider.ts",
+     "line": 695,
+     "title": "A watched abandoned spend whose nullifiers were later spent has no exit; that payment is then refused forever with NULLIFIER_SPENT",
+     "scenario": "1. Spend A is abandoned with everSubmitted, so it is watched.\n2. The legitimate same-notes retry B confirms (REG-03). Or, in REG-03b, an unrelated payment spends one of A's notes.\n3. A never becomes included because its own tx never lands. The transitions only allow abandoned\u2192included|failed (lifecycle.ts TRANSITIONS):\n   - reconcile returns needs-scan\n   - abandon gives RECONCILIATION_REQUIRED\n   - release gives RECONCILIATION_REQUIRED (journal.ts L231)\n4. Every later repeat of that payment content hits watchedRetries \u2192 anySpent, which gives NULLIFIER_SPENT ('an abandoned earlier attempt ... may have landed: reconcile it first'), and nothing can reconcile it.",
+     "evidence": "PoCs 'REG-03: after the same-notes retry confirms and is released, the old record is stuck and every repeat of the payment is NULLIFIER_SPENT' and 'REG-03b: abandon A (no receipt); a DIFFERENT payment that happens to use the same note lands; A is stuck ...' both pass. Code: provider.ts L689-697; lifecycle.ts L26-38 (abandoned: ['included','failed']); journal.ts L226-235.",
+     "remediation": "Add evidence-backed abandoned\u2192failed: when every nullifier of A is spent by a bound tx other than A's (for example a journal record in confirmed state, or a chain-attributed tx), move A to failed so it can be released. Also skip, in watchedRetries, records whose nullifiers were all spent by a known confirmed retry of the same content."
+    },
+    {
+     "id": "REG-05",
+     "severity": "low",
+     "file": "packages/settlement-railgun/src/provider.ts",
+     "line": 960,
+     "title": "Hashless reconcile ignores the recorded bound txHash: beyond the log window a landed included deposit regresses to submitted, and included spends never confirm",
+     "scenario": "1. A deposit reaches 'included' with p.txHash recorded.\n2. Later the user calls reconcile({intentDigest}) without a hash. findShieldTx returns 'range' (more than 100k blocks), and L960 moves included\u2192submitted with includedBlock null.\n3. abandon is then refused ('scan range too large'), and exclusive acquire blocks new payments.\n4. An included spend never confirms through hashless reconcile (needs-scan), although its hash is recorded.\nThis is partly pre-existing: the pre-R1 code also regressed at its L578. R1's exclusive acquire turns it into a wallet-wide block.",
+     "evidence": "PoCs 'REG-05: the recorded bound txHash is ignored; state falls back to submitted, abandon refuses, the wallet is blocked' and 'an included spend never confirms through a hashless reconcile although its hash is recorded' pass. Code: provider.ts L910-963.",
+     "remediation": "When q.txHash is absent and p.txHash is recorded, fetch and attribute that receipt first. Fall back to log scanning only when no recorded hash exists. Never regress included\u2192submitted on scan failure ('range'); return needs-scan and keep the state instead."
+    },
+    {
+     "id": "REG-06",
+     "severity": "low",
+     "file": "packages/settlement-railgun/src/provider.ts",
+     "line": 897,
+     "title": "findShieldTx takes the first Shield log with a matching npk, not the first bound one; a front-run dust shield wedges hashless reconcile and abandon",
+     "scenario": "1. The victim's shield tx is in the mempool, so its npk is public.\n2. An attacker shields dust (any token, value > 0, anyone may shield to any npk per upstream RailgunSmartWallet.shield) to the same npk in an earlier block.\n3. Hashless reconcile picks the attacker's log first. attributed() fails, so the result is needs-scan / receipt-not-bound.\n4. If the victim's tx is then dropped or replaced, reconcile reports abandonable:true, but abandon refuses ('the shield is on chain: reconcile it instead') because any npk log blocks it (L999-1000).\nResult: the record is stuck in submitted forever, and exclusive acquire blocks every new payment.",
+     "evidence": "PoCs 'REG-06: a third-party shield to the victim npk ... turns hashless reconcile into needs-scan', 'if the victim tx is then dropped/replaced, the record can never leave submitted and blocks every new payment', and the control 'without the third-party log the hashless reconcile confirms' all pass. Code: provider.ts L897-902 (logs.find), L927, L999-1000.",
+     "remediation": "Iterate every npk-matching log and pick the first whose tx passes attributed() (to == proxy, keccak(input) in txKeccak, from == submitter). In abandon, ignore unbound logs, or treat them as no match once attribution fails."
+    },
+    {
+     "id": "REG-07",
+     "severity": "low",
+     "file": "packages/settlement-railgun/src/provider.ts",
+     "line": 829,
+     "title": "The verifier KAT is not bound to the verifier used for spends; options are read lazily after construction",
+     "scenario": "1. createRailgunProvider runs assertVerifierKnownAnswers on o.verifier at L346.\n2. Spends call o.verifier again at L829, a fresh property read on the caller's object.\n3. A post-construction mutation (options.verifier = () => true), or a Proxy that answers the KAT honestly for its first 3 reads and then returns an accept-all verifier, gets a tampered proof accepted.\nThe same lazy-read pattern applies to o.approvalVerifier (L600), o.policy and o.recoveryState. The impact requires a hostile or buggy integrator object, hence low.",
+     "evidence": "PoCs 'REG-07: a verifier swapped on the options object after construction is used unchecked: a tampered proof is accepted' and 'a Proxy options object can answer the KAT honestly and then hand out another verifier' pass. Code: provider.ts L346, L829, L600.",
+     "remediation": "Snapshot every option function and object once at construction (const verifier = o.verifier, etc.), check types on the snapshot, run the KAT on that snapshot, and use only the snapshot afterwards. Freeze or clone the options."
+    },
+    {
+     "id": "REG-08b",
+     "severity": "low",
+     "file": "packages/settlement-railgun/src/chain.ts",
+     "line": 170,
+     "title": "Deposit abandon and hashless reconcile throw when any 5000-block chunk holds more than 10k proxy Shield logs (cheap spam DoS on low-fee chains)",
+     "scenario": "An attacker emits more than 10,000 Shield logs from the proxy within one 5000-block chunk, using tiny shields on a cheap testnet or L2. readLogs then hits checkLogs(..., 10_000) and throws INVALID_INPUT/RECEIPT_INVALID. Every abandon or hashless reconcile whose range covers that chunk fails, so the deposit record cannot leave submitted and exclusive acquire blocks the wallet, as in REG-08.",
+     "evidence": "PoC 'REG-08b: a chunk with 10,001 proxy Shield logs ... makes abandon and hashless reconcile throw' passes. Code: chain.ts L160-171 (LOG_CHUNK_BLOCKS 5000, checkLogs cap 10_000).",
+     "remediation": "On the cap, split the chunk adaptively (bisect the block range) instead of throwing. Or filter logs by the npk topic if indexed. Combine with the incremental cursor from REG-08."
+    },
+    {
+     "id": "REG-09",
+     "severity": "low",
+     "file": "packages/settlement-provider/src/journal.ts",
+     "line": 168,
+     "title": "The content-key guard refuses an identical repeat payment while the earlier one is confirmed and unreleased, and the RAILGUN adapter and UI never release",
+     "scenario": "1. A user deposits amount X to recipient R. It confirms.\n2. A week later they deposit the same X to the same R, with a new intent id.\n3. blocker() counts unreleased confirmed records with the same contentKey (L163-173), so authorize gives DUPLICATE_AUTHORIZATION.\nNothing in settlement-railgun or the UI calls release (grep finds no caller), and the README gives no instruction. The only way out is a direct SettlementGuard.release, which under a context-binding seal triggers REG-04b.",
+     "evidence": "PoC 'REG-09: a second identical deposit (new intent id) is DUPLICATE_AUTHORIZATION until someone outside the provider API calls guard.release' passes. Code: journal.ts L163-173 (blocker includes confirmed); release at L226-235 has no caller in packages/settlement-railgun/src or ui-model.",
+     "remediation": "Either do not block on confirmed records (block only on pending or in-progress, and on watched abandoned records), or have the provider auto-release on reaching confirmed through a re-sealing path. Document the intended repeat-payment behavior."
+    }
+   ],
+   "notes": "Method. I read the R1 diff (git -C /home/user/wt/w6-audit diff 0bec6764..6867d3e1 -- packages tools apps), lifecycle/journal/activation/fees/runtime in settlement-provider, and provider/chain/deployment/port/address/verifier-kat in settlement-railgun. For pre-R1 comparison I used git show 0bec6764:.... PoCs live in /tmp/claude-0/s/075276588083/scratchpad/w6b/regression/poc/r1reg.poc.test.ts (19 tests: REG-01..REG-09 plus REG-04b and controls) and /tmp/claude-0/s/075276588083/scratchpad/w6b/regression/poc/journal-race.poc.test.ts (1 test). Configs are /tmp/claude-0/s/075276588083/scratchpad/w6b/regression/vitest.config.mjs and /tmp/claude-0/s/075276588083/scratchpad/w6b/regression/vitest.pkg.config.mjs; both alias @ghostpay/settlement-provider to the worktree src. To reproduce: cd /tmp/claude-0/s/075276588083/scratchpad/w6b/regression && /home/user/wt/w6-audit/node_modules/.bin/vitest run --config ./vitest.config.mjs --cache=false. Latest result: Test Files 2 passed (2), Tests 20 passed (20).\n\nBaselines. Provider: 164/164. Railgun: 354/354 through the src alias. The in-package railgun run fails 221 tests because of the stale pre-R1 settlement-provider dist (07:39, no records()). Rebuild the dist or alias to src in CI, otherwise a consumer of the published dist runs the R1 adapter against the pre-R1 guard.\n\nHygiene. The worktree is unchanged: git status --porcelain is empty. An early in-package vitest run created empty packages/settlement-{provider,railgun}/node_modules/.vite-temp dirs; I removed them and verified they are absent. No anvil, no network, nothing broadcast.\n\nInfo items (no PoC, not scored):\n(a) estimateGasFrom (chain.ts L124-133) maps every transport error to CALLDATA_INVALID, which is misleading but not unsafe.\n(b) ChainReader and journal port calls have no watchdog. A hung journal port hangs authorize after the submitted write. State stays consistent, but there is no timeout error.\n(c) A spend 'included' whose receipt later reads reverted at depth stays included with abandonable:false; the only way out is hashless reconcile.\n(d) After included\u2192submitted on a reorg, abandon evidence still uses the original submittedAtBlock, so there is no fresh waiting margin after the reorg.\n(e) The exclusive acquire can livelock under contention: 293/300 random interleavings had zero winners. Callers must retry.\n(f) validateAbandonEvidence (lifecycle.ts L312-336) does not require revertedAtBlock >= submittedAtBlock and does not bind chainId or operation to the record. I found no exploit path through the adapter, which builds the evidence itself [UNVERIFIED for third-party providers].\n(g) The REG-03 conflict may also keep the restore phase unresolved [UNVERIFIED; recovery lens].\n\nSeverity rationale. REG-01 is the only path to paying an unreviewed recipient, and it needs a mutable intent from the caller. REG-02 is a double-payment path that needs a user or UI retry with a re-encoded or different-mode recipient. REG-04, REG-04b and REG-08 are permanent wallet-wide wedges with no loss of funds. Pre-existing parts: the REG-05 included\u2192submitted regression existed before R1; R1's exclusive acquire amplifies it."
+  },
+  "verify": {
+   "verdicts": [
+    {
+     "id": "REG-04",
+     "verdict": "CONFIRMED",
+     "severity": "medium",
+     "notes": "Reproduced, and the evidence is stronger than the reviewer's. Besides the reviewer's ctxSeal, I used a verbatim copy of the project's own context-bound testSealer (tools/railgun-qualification/src/port-testkit.mjs L86-121, the sealer the real-SDK e2e uses). File: /tmp/claude-0/s/075276588083/scratchpad/w6b/verify-regression-provider-adapter/poc/verify.poc.test.ts (V-REG-04). In both cases restore recommended a state that applyReconciliation then wrote. Case 1: restore recommended 'confirmed'; afterwards recoveryBindings, reconcile and a withdrawal authorize all fail with 'INVALID_INPUT: journal payload unreadable'. Case 2: a single-step 'included' outcome also bricks; reconcile with the hash gives the same error. Deposits are not hit by the brick (they never open other payloads); a same-content deposit gets DUPLICATE_AUTHORIZATION through REG-09 instead. Cited code verified: journal.ts:215 reuses one payload per step; restore.ts:428 passes record.payload. The real-SDK recovery e2e never calls applyReconciliation (grep), so this was never exercised. This is an R1 regression: SealContext, advanceTo and applyReconciliation are all R1, and pre-R1 seal had no context. Medium: a permanent spend/recovery wedge on the documented recovery path with a contract-conforming seal; no fund loss."
+    },
+    {
+     "id": "REG-04b",
+     "verdict": "CONFIRMED",
+     "severity": "medium",
+     "notes": "Reproduced with the project's testSealer (V-REG-04b): after release of a confirmed deposit, recoveryBindings gives 'INVALID_INPUT: journal payload unreadable'. Control: releasing a failed pre-submission record does NOT brick, because recoveryBindings opens only open records and confirmed ones (provider.ts recoveryBindings: `!open && r.state !== 'confirmed'` -> continue). So only releasing a confirmed record bricks. journal.ts:234 writes the old payload under version+1. Same root cause as REG-04 (guard-level writes cannot re-seal while SealContext binds version and state); fix both together. Likelihood is a bit lower than REG-04 because no in-repo code calls release. But release is the documented way to finish terminal records, and the only exit from REG-09."
+    },
+    {
+     "id": "REG-08",
+     "verdict": "CONFIRMED",
+     "severity": "medium",
+     "notes": "The reviewer's PoC passes. I tried every escape hatch (V-REG-08) and none works:\n- reconcile with an explicit never-broadcast hash gives {status:'pending', evidence:'no-receipt', abandonable:true}, but abandon with that hash still refuses 'RECONCILIATION_REQUIRED: scan range too large: rescan first'. The UI would offer an abandon that always fails.\n- restore gives {outcome:'unresolved', recommendedState:null}, and applyReconciliation never abandons a submitted record (restore.ts doc).\n- guard.release gives RECONCILIATION_REQUIRED.\nVerified lines: provider.ts:1000; chain.ts:162 (null beyond MAX_LOG_RANGE_BLOCKS); exclusive:true at provider.ts:737 and 793. Pre-R1 code had no post-submission abandon at all, but acquire was not exclusive. R1's exclusive acquire turns the stuck record into a wallet-wide block, so the regression claim holds. Medium: a permanent block of all deposits and spends through this provider after about 14 days of user inactivity (12 s blocks). Funds stay recoverable with the mnemonic in another RAILGUN client."
+    },
+    {
+     "id": "REG-02",
+     "verdict": "CONFIRMED",
+     "severity": "medium",
+     "notes": "The reviewer's PoC passes. Control: the same 0zk string gives RECONCILIATION_REQUIRED/RETRY_NOT_EXCLUSIVE. The same payee re-encoded for chain 31337 (decodeRailgunAddressFor returns the same mpk/vpk) is accepted with nullifiers disjoint from A's. The PoC's permissive verifier does not invalidate this: the control refusal shows every other check passes, so only the content-key difference matters. Code verified: provider.ts:707 only lowercases the 0zk; :692 is an equality filter on contentKey; :835 is the loop that gets skipped. The submission-mode variant is proven only at the key level: encodeIntentContent includes submission (lifecycle.ts:181-183), and the PoC shows the keys differ. A full relayed spend was not reproduced (relayed is unsupported on 31337; a Sepolia-shaped harness would need a broadcaster-fee proof), so that sub-variant is PLAUSIBLE. The double payment also needs the engine to pick disjoint notes for the retry [UNVERIFIED for upstream note selection], which R1's own design treats as possible. A malicious payee can induce the retry (by supplying a chain-specific address) and replay A's public reverted-replayable calldata. Medium kept."
+    },
+    {
+     "id": "REG-03",
+     "verdict": "CONFIRMED",
+     "severity": "medium",
+     "notes": "The REG-03 and REG-03b PoCs pass. I raised severity from low after V-REG-03. restoreRailgunWallet on the REG-03 state (with nullifierStatus naming B as spender) gives A {evidence:'nullifiers-spent', outcome:'conflict', recommendedState:null}, report.phase 'reconciling', unresolved 1. Without the spender hash it is 'unresolved' nullifiers-spent, which restore.ts:615 deliberately does not turn into abandoned-watched. FINAL (restore.ts:238) excludes both, so L809 never reaches 'restored'. safeguards.ts:136 refuses every spend with RESTORE_REQUIRED unless the phase is null or 'restored'. So R1's own designed path (reverted-replayable abandon, then a same-notes retry that confirms) leaves a record that (a) refuses that payment content forever with NULLIFIER_SPENT, and (b) makes any later wallet restore unable to finish, which blocks spends. That confirms the reviewer's [UNVERIFIED] note (g). No exit through abandon, release or applyReconciliation. Without a restore, the impact is the reviewer's low."
+    },
+    {
+     "id": "REG-01",
+     "verdict": "CONFIRMED",
+     "severity": "low",
+     "notes": "The reviewer's PoC passes. Lines verified: provider.ts:711 pre=validateIntent(raw); :724 quote(op, raw, signal); q.prepared.intentDigest is never compared with digest. Pre-R1 used `const digest = q.prepared.intentDigest` (git show 0bec6764), so the regression claim holds.\nRefutation attempt (V-REG-01a): an intent built by createIntent is Object.freeze'd (lifecycle.ts:106, 113). Mutating it throws TypeError, and the transaction cannot carry another recipient: the fake engine's EXIT calldata is refused with RECIPIENT_MISMATCH.\nV-REG-01b: a plain spread object mutated via setTimeout(1), with a 5 ms journal.get (IndexedDB-like), still pays EXIT. So the window is the activation plus journal-read latency.\nNo in-repo caller passes a non-frozen intent: the harness uses SP.createIntent, and apps have no authorize caller. The impact is high (funds to an unreviewed recipient), but it needs an integrator that hand-builds a mutable or Proxy intent and edits it during authorize. Downgraded from medium to low. Remediation stands: quote from `pre`, and assert q.prepared.intentDigest === digest."
+    },
+    {
+     "id": "REG-05",
+     "verdict": "CONFIRMED",
+     "severity": "low",
+     "notes": "PoCs pass; provider.ts:960 verified. Mostly pre-existing: the pre-R1 reconcile already did `if (cur.state === 'included') return out('pending', await step('submitted'))` when no hash was given. It is not permanent: the recorded txHash survives the regression in the payload and in recoveryBindings().intents[].txHash, and reconcile with that hash confirms (the PoC's last assertion). The R1 part is an omission: reconcile ignores its own recorded hash. Exclusive acquire turns the temporary state into a wallet-wide block until the hash is supplied."
+    },
+    {
+     "id": "REG-06",
+     "verdict": "CONFIRMED",
+     "severity": "low",
+     "notes": "PoCs pass, including the control; provider.ts:901 (logs.find takes the first npk match) and :1000 (refuses on any npk log) verified. A stronger point than the title: the abandon wedge does not need front-running. In the 'dropped' PoC the attacker log comes after submission, so any dust shield to the npk leaked from the mempool, made before the victim can abandon, blocks abandon permanently, and exclusive acquire then blocks the wallet. Preconditions: a broadcast-then-dropped or cancelled victim transaction and an active griefer. Landed deposits stay reconcilable with their hash. Kept low (medium if an integration relies only on hashless reconcile)."
+    },
+    {
+     "id": "REG-07",
+     "verdict": "CONFIRMED",
+     "severity": "low",
+     "notes": "Both PoCs pass; provider.ts:346 (KAT on o.verifier) vs :829 (fresh read per spend) verified, and the same applies to o.approvalVerifier at :600. Caveat for the remediation: a known-answer test cannot detect a deliberately stateful verifier (honest for its first 3 calls, then accept-all) even with snapshotting. Snapshotting closes only an accidental post-construction swap. The attacker must control the integrator's options object, so low (could be info)."
+    },
+    {
+     "id": "REG-08b",
+     "verdict": "CONFIRMED",
+     "severity": "low",
+     "notes": "The PoC passes. chain.ts:166 checkLogs(..., 10_000) throws RECEIPT_INVALID. The spam chunk stays inside [submittedAtBlock, head] forever, so for that record abandon and hashless reconcile fail permanently, and past 100k blocks it becomes REG-08. Cost: at least 10,001 proxy Shield logs within 5000 blocks (about 2 per block for about 17 h at 12 s). That is feasible on a testnet but deliberate and costly, so low."
+    },
+    {
+     "id": "REG-09",
+     "verdict": "CONFIRMED",
+     "severity": "low",
+     "notes": "The PoC passes; journal.ts:170 verified. This is a documented design choice, not a logic bug: journal.ts L27-29 says the guard refuses while a same-tag record 'is in progress, may be on chain, or is confirmed'. The real gap is in integration and UX: RailgunSettlementProvider exposes no release (Object.keys check), and grep finds no release caller in settlement-railgun src or ui-model. The only exit is a direct SettlementGuard.release, which under a context-binding seal triggers REG-04b."
+    }
+   ],
+   "checkedDisputes": [
+    {
+     "id": "R1-CONTENT-KEY-GUARD",
+     "agree": true,
+     "notes": "PARTIAL agreed. REG-02 (re-encoding bypass end to end; submission variant at key level), REG-03 (stuck watched record, now also shown to block restore completion) and REG-09 all reproduced. The literal-repeat control (RETRY_NOT_EXCLUSIVE) works."
+    },
+    {
+     "id": "R1-VERIFIER-KAT",
+     "agree": true,
+     "notes": "PARTIAL agreed. verifier-kat.ts:77-85 is correct: it rejects a refusing stub, an accept-all stub, and a stub that ignores signals or the pi_a/pi_c swap. REG-07 reproduced (provider.ts:346 vs :829). Note: no KAT can catch a stateful malicious verifier, so treat the KAT as a misconfiguration guard only."
+    },
+    {
+     "id": "R1-ABANDON-SCAN",
+     "agree": true,
+     "notes": "PARTIAL agreed. REG-08 and REG-08b reproduced, with no escape through reconcile-with-hash, restore or release (V-REG-08). Addition: an unbound third-party Shield log to the same npk also blocks abandon permanently (REG-06; provider.ts:1000 refuses on any npk log, not only bound ones)."
+    },
+    {
+     "id": "R1-EXCLUSIVE-ACQUIRE",
+     "agree": true,
+     "notes": "Spot-checked by re-running journal-race.poc.test.ts: 'maxWinners 1 runs with zero winners 296' (the reviewer saw 293; the count depends on timers). The argument holds: of any two racers, the later inserter's post-insert blocker() call (journal.ts:148-153) sees the earlier record while it is in progress or pending, so at most one proceeds. The livelock remark (info) also stands."
+    },
+    {
+     "id": "R1-NATIVE-VALUE",
+     "agree": true,
+     "notes": "Spot-checked: calldata.ts:212 (transact value !== 0n refused), :262 (approval value 0 and exact approve calldata), :265 (shield value 0)."
+    },
+    {
+     "id": "R1-ACTIVATION-BINDING",
+     "agree": true,
+     "notes": "Spot-checked:\n- activation.ts snapshot (L57-75) destructures each field once, and decide/encode use the frozen copy.\n- evaluateBoundActivation (L154-187) checks providerVersion, deploymentDigest and owner-approved status off 31337, and requires a verifier off 31337.\n- deployment.ts:126-130 digest fields include poiListKeys, minConfirmations and status.\nNo bypass found. The lazy o.approval/o.approvalVerifier reads (provider.ts:600) belong under REG-07."
+    },
+    {
+     "id": "R1-PORT-ERROR-REMAP",
+     "agree": true,
+     "notes": "Spot-checked. timed() (provider.ts:284) rethrows only its own timeout, or SettlementErrors when trusted=true; everything else becomes a fixed message. Caveat consistent with HOLDS: chain.ts:66 rpc() rethrows any RailgunSettlementError instance (isRailgunError is instanceof, errors.ts:77-79). So a ChainReader implementation that builds one chooses its own reason and message. Raw RPC-node text cannot leak this way. The reader is integration code."
+    },
+    {
+     "id": "BASELINE-TESTS",
+     "agree": true,
+     "notes": "Re-ran with my own config (/tmp/claude-0/s/075276588083/scratchpad/w6b/verify-regression-provider-adapter/vitest.pkg.config.mjs, src alias):\n- settlement-provider: Test Files 15 passed, Tests 164 passed (1.25 s).\n- settlement-railgun: Test Files 17 passed, Tests 354 passed (50.4 s).\nDisagreement on the hygiene impact only. packages/settlement-provider/dist/journal.js (mtime 07:39, versus src 11:15) has no records() or advanceTo, but dist/ is gitignored local build output ('!!' in git status --ignored) left from building the pre-R1 checkout, and the packages are private. It is a worktree artifact (CI builds fresh), not a published-dist risk. Worktree still clean: git status --porcelain is empty. The empty packages/*/node_modules dirs predate this session (created 07:44/07:50)."
+    }
+   ]
+  }
+ },
+ {
+  "lens": "regression-recovery-ui-harness",
+  "review": {
+   "lens": "regression hunt: recovery / ui-model / web dormant UI / qualification harness (W6 pass 2, R1 diff 0bec6764..6867d3e1)",
+   "checked": [
+    {
+     "id": "W6S-02",
+     "claimed": "artifactHashChecksPassed is null when no artifact hash check ran (never a vacuous true)",
+     "verdict": "HOLDS",
+     "evidence": "Ran offline: node import of tools/railgun-qualification/sepolia/verify.mjs (the argv guard at :321 kept main() from running; no network). artifactHashSummary([]) -> {run:0, passed:null}; [{artifactHashCheck:null}] -> {run:0, passed:null}; one zkey match plus one wasm mismatch -> {run:2, passed:false}; one zkey match -> {run:1, passed:true}. Code: verify.mjs:65-68."
+    },
+    {
+     "id": "W6S-06",
+     "claimed": "Artifact digests come from the loaded bytes (recording getter) and a tampered cached artifact is refused with ARTIFACT_MISMATCH",
+     "verdict": "PARTIAL",
+     "evidence": "port-engine.mjs:48-60 hashes the real zkey/wasm bytes in getArtifacts (port-engine.mjs:114-115 installs it), and port-e2e.mjs:359-382 f.vi checks the tampered-cache refusal and the untampered acceptance. These are real checks (code inspection; the harness was not run because it needs anvil and artifacts). The check named b.artifactDigestsFromLoadedBytes(W6S-06) at port-e2e.mjs:207 only asserts a global load counter > 0. It proves nothing about digests, so the evidence label overstates it (see REG-INFO-1)."
+    }
+   ],
+   "findings": [
+    {
+     "id": "REG-4",
+     "severity": "medium",
+     "file": "packages/settlement-railgun/README.md",
+     "line": 87,
+     "title": "The documented 're-export the inventory from bindings after every journal write' pattern plus ungated deposits erases RG-REC-01 lost/replaced-journal evidence. The spend gate then passes and an in-flight spend is forgotten.",
+     "scenario": "1. A vault inventory (seq 7) holds an in-flight submitted spend S, journalRecordCount 3. 2. The local journal is lost or replaced (new browser profile or cleared IndexedDB) while the engine DB survives. The gate correctly refuses: INVENTORY_INCOMPLETE. 3. The user makes a deposit D. authorizeDeposit (provider.ts:732-770) never calls spendGate, so it is allowed. 4. The integration follows README.md:83-87 ('builds and re-exports the inventory from it after every journal write') and the testkit/harness pattern. recoveryBindings() yields intents [D] and journalRecordCount 1, and the result is exported with journalCoverage 'complete' (bindings carry no coverage field). The gate now says UNRECONCILED_INTENTS (D pending). 5. After D confirms, the re-export gives intents [] and count 1. The gate returns NO_ERROR. S is no longer in any inventory or journal, so a spend can be authorized while S may still land (double-spend attempt and lost tracking of S). The protections R1 added (journalRecordCount, unknownToJournal, sticky 'lost') are only as strong as an integrator carrying forward state the API never hands it.",
+     "evidence": "PoC /tmp/claude-0/s/075276588083/scratchpad/w6b/regression-hunt/reexport-bypass.poc.test.ts (1/1 pass, log run-reexport.log): 'REG-4 vault+lost journal : RECOVERY_SAFEGUARD_UNMET/INVENTORY_INCOMPLETE', 'REG-4 after deposit : RECONCILIATION_REQUIRED/UNRECONCILED_INTENTS', 'REG-4 after deposit final : NO_ERROR | S still in any inventory? false'. Code: provider.ts:171-200 (RailgunRecoveryBindings has no journalCoverage or previous-inventory input), provider.ts:1014-1039 recoveryBindings, provider.ts:790 (spendGate only in authorizeSpend), README.md:83-87, testkit.testutil.ts:305-321 and 350-370 (verifiedInventory always journalCoverage 'complete', rebuilt from live bindings on every read), tools/railgun-qualification/src/port-testkit.mjs:225-252 (the same pattern). So port-e2e.mjs:203 b.spendGateReadRecoveryState only checks that reads increased. The gate's journal cross-checks are tautological in the harness: the inventory is always derived from the very journal it is compared against.",
+     "remediation": "Provide a library helper, e.g. nextInventoryFrom(previous: VerifiedRailgunInventory, bindings). It never drops a non-final intent of the previous inventory unless the journal shows it final, never lowers journalRecordCount, and keeps journalCoverage 'lost' sticky. Make the README say to use it instead of building from bindings. Refuse (or mark 'lost') any rebuild while checkInventoryCompleteness reports journalBehind or unknownToJournal against the previous inventory. Consider gating deposits on INVENTORY_INCOMPLETE as well, or at least refusing re-export in that state. Add a harness check: vault inventory with an in-flight spend, journal wiped, deposit, re-export; the spend gate must still refuse."
+    },
+    {
+     "id": "REG-2",
+     "severity": "low",
+     "file": "packages/settlement-railgun/src/ui-model-reconcile.ts",
+     "line": 317,
+     "title": "After a genuine journal-loss restore, the sticky 'lost' coverage blocks spending forever. The restore view says 'Restore finished'/success, and the error view's next action loops.",
+     "scenario": "A user loses local storage (new device). They restore an R1 inventory (intents [], journalRecordCount 3) with journal omitted or []. restoreRailgunWallet returns phase 'restored' with journalCoverage 'lost', and it stays lost on every re-restore (restore.ts:687-689, README.md:156-158). assertRailgunSpendSafeguards then refuses INVENTORY_INCOMPLETE on every attempt (safeguards.ts:135). The restore view shows 'Restore finished' / tone success / 'The wallet and its earlier payments were checked.' The lost-journal note says only that payments 'can only be found on the chain'. Nothing says spending is blocked. The spend error view says 'Use a newer copy of your recovery record, or restore with a full scan.' (ui-model-errors.ts:94). Neither action can clear 'lost', so the user is stuck with no correct next step. Per README:274 this is the owner's decision, but the UI contradicts it and hides the residual. The only actual escape is the REG-4 re-export, which silently undoes the protection.",
+     "evidence": "PoC /tmp/claude-0/s/075276588083/scratchpad/w6b/regression-hunt/recovery-regress.poc.test.ts REG-2 tests (pass; log run-recovery-regress.log): 'REG-2 gate: RECOVERY_SAFEGUARD_UNMET/INVENTORY_INCOMPLETE: inventory is incomplete | rep2 coverage lost lost'; 'REG-2 UI : Restore finished / success | The wallet and its earlier payments were checked. Spending is decided by the recovery checks, not by this report. | ...can only be found on the chain.'; 'REG-2 err : Recovery record incomplete | ... | Use a newer copy of your recovery record, or restore with a full scan.' REG-2b: rebuilding the inventory as 'complete' (testkit/harness pattern) gives 'REG-2b gate after re-export: NO_ERROR'. Code: ui-model-reconcile.ts:317,319,345-350; ui-model-errors.ts:94; safeguards.ts:130-135.",
+     "remediation": "When journalCoverage is 'lost', restoreReportView should use a non-success tone and state that spending stays blocked, and what the user can do. Give the gate a distinct reason or message key for coverage 'lost' (e.g. JOURNAL_LOST) so its error text and next action differ from a stale or short inventory. Document and implement an explicit, audited owner path to accept the loss, e.g. a confirm step that records the acceptance, instead of leaving re-export as the de facto workaround."
+    },
+    {
+     "id": "REG-1",
+     "severity": "low",
+     "file": "packages/settlement-railgun/src/recovery/restore.ts",
+     "line": 607,
+     "title": "An old-format inventory (no txKeccak) or an adapter receipt without to/input/logs turns the user's own landed spend into 'conflict' (permanent block) where pre-R1 restored it as confirmed. The README and the R1 report promise 'unresolved'.",
+     "scenario": "An inventory written before R1 holds a submitted spend with txHash and nullifiers but no txKeccak. It decodes byte-identically under R1, so format compatibility holds. The chain has the tx landed at block 150 and all nullifiers spent by that same tx. Pre-R1 restore gives evidence receipt-success, outcome confirmed. R1 restore: readBound cannot bind the receipt (empty txKeccak), so the nullifier lookup returns 'unbound', not 'not-found'. Line 607 then picks 'conflict' (spenders.size>1 || byNullifier.kind !== 'not-found'), with phase 'reconciling' and nextInventory null. The UI shows 'Conflicting evidence ... does not resolve by itself.' Re-running restore with a later head stays conflict, so the gate refuses RESTORE_REQUIRED (journal kept) or INVENTORY_INCOMPLETE (journal lost) indefinitely. The same happens with an R1 inventory whose adapter returns receipts without to/input/logs. recovery/README.md:80-85 says such receipts are 'never attributed', which implies unresolved, not a contradiction claim.",
+     "evidence": "PoC recovery-regress.poc.test.ts REG-1 (4 tests pass), run against pre-R1 sources extracted with git archive 0bec6764 to /tmp/claude-0/s/075276588083/scratchpad/w6b/regression-hunt/old/ and R1 sources: 'REG-1 pre-R1: restored {...\"evidence\":\"receipt-success\",\"outcome\":\"confirmed\",\"block\":150...}', 'REG-1 R1 : reconciling {...\"evidence\":\"nullifiers-spent\",\"outcome\":\"conflict\",\"block\":150,\"recommendedState\":null} unresolved= 1 nextInventory= null', 'REG-1b: {...\"outcome\":\"conflict\"...}', 'REG-1 gate (journal lost): .../INVENTORY_INCOMPLETE | (journal kept): .../RESTORE_REQUIRED | report phases reconciling reconciling'. Control: the same intent with txKeccak gives confirmed. Code: restore.ts:607, readBound restore.ts:535-545, README.md:80-85.",
+     "remediation": "In reconcileIntent, when the single spender equals the recorded i.txHash but the receipt cannot be bound only because the binding inputs are missing (txKeccak empty, or the adapter gave no to/input), return 'unresolved' with a distinct evidence (e.g. 'spender-unbindable'), not 'conflict'. Keep 'conflict' for a spender that differs from the recorded hash. Add a migration note and a test for pre-R1 inventories. Correct README:80-85 and the r1-c claim."
+    },
+    {
+     "id": "REG-5",
+     "severity": "low",
+     "file": "packages/settlement-railgun/src/recovery/safeguards.ts",
+     "line": 145,
+     "title": "New scan lower-bound check refuses a receive-only wallet that has a creation block. The error says 'Run the scan again', which can never fix it, and the harness masks this with a payee-activity oracle.",
+     "scenario": "Sepolia payee wallet: creationBlock 6,800,000, no own journal records, so firstActivityBlock is null. The engine scanned from its creation block, as the harness port reports (port.mjs readLocalState scannedFromBlock = created). checkInventoryCompleteness (inventory.ts:420-431) uses the creation block only when recordedFirst !== null && creation <= first. Otherwise it falls back to the deployment block. With firstActivityBlock null, plan.startBlock is the deployment block. safeguards.ts:145 then refuses SCAN_INCOMPLETE because scannedFromBlock > plan.startBlock. The user sees 'Scan not finished / Run the scan again.' (ui-model-errors.ts:106). A normal re-sync never lowers scannedFromBlock, so the wallet can never spend received funds without an undocumented full rescan from deployment. The pre-R1 gate accepted the same state. The harness payee unshield passes only because port-e2e.mjs:223 injects firstBlock from the payer's receipt (payeeActivity oracle, :109). A real integration has no such oracle for received notes.",
+     "evidence": "PoC /tmp/claude-0/s/075276588083/scratchpad/w6b/regression-hunt/payee-lowerbound.poc.test.ts (1/1 pass, log run-payee.log): 'REG-5 R1 gate : SCAN_INCOMPLETE - full scan does not start at or below the scan plan start', 'REG-5 UI : Scan not finished | The balance scan did not reach the required block. | Run the scan again.', 'REG-5 with oracle : PASS', 'REG-5 pre-R1 gate : PASS'. Code: safeguards.ts:145, inventory.ts:420-431, ui-model-errors.ts:106, tools/railgun-qualification/src/port-e2e.mjs:109,223.",
+     "remediation": "Either let a receive-only wallet use its creation block when no own activity is recorded. This is safe because notes for a wallet cannot predate its creation if the creation block is trustworthy, so bind it to the restore/derivation. Or keep the refusal with a distinct reason and text ('a full scan from the RAILGUN deployment block is required') and an API to request that scan. Add a harness check for the payee without the payeeActivity oracle, and document the received-notes activity requirement for integrators."
+    },
+    {
+     "id": "REG-3",
+     "severity": "low",
+     "file": "packages/settlement-railgun/src/recovery/backup.ts",
+     "line": 102,
+     "title": "decodeBackupConfirmation (new in R1) brands any well-formed byte string. A backup confirmation the spend gate accepts can be forged without seed re-entry, contrary to README:17 'the only way'.",
+     "scenario": "Anyone who can write the stored confirmation bytes, or any code path that calls decode on bytes it built, constructs `ghostpay.railgun-backup-confirmation/v1\\nsha256:<sha256 of line1+\\n+body>\\n{canonical JSON with the walletFingerprint, method 'seed-reentry-fingerprint-match', confirmedAt}`. The tag is exported (BACKUP_CONFIRMATION_FORMAT_TAG), the digest is unkeyed, and the fingerprint is in the inventory. decodeBackupConfirmation returns a branded VerifiedBackupConfirmation, and assertRailgunSpendSafeguards passes BACKUP_UNCONFIRMED (RG-REC-03) with no derivation call. The trust then rests entirely on the caller's encrypted store, the same as for the inventory, but README:17 and :171-172 present the decoded confirmation as 'verified' and as one of the only ways to get one. structuredClone or a JSON round trip loses the brand, which fails closed (info).",
+     "evidence": "PoC recovery-regress.poc.test.ts REG-3 (2 tests pass): 'REG-3 gate with forged confirmation: NO_ERROR'. The structuredClone/JSON round trip yields BACKUP_UNCONFIRMED. Code: backup.ts:102-111 (brand() after envelope and shape checks only), README.md:17,171-172. The inventory README states 'It is not authentication' (README.md:86), but no equivalent warning exists for the confirmation. decodeBackupConfirmation does not exist in the pre-R1 tree.",
+     "remediation": "Document next to decodeBackupConfirmation that it authenticates nothing and must only read bytes from the same encrypted vault port as the seed. Or bind the envelope with a MAC keyed by vault-held key material (e.g. derived from the seed through the adapter). Fix README:17 so it no longer says 'the only way'. Consider a mandatory maxBackupAgeSeconds when the confirmation comes from decode."
+    },
+    {
+     "id": "REG-INFO-1",
+     "severity": "info",
+     "file": "tools/railgun-qualification/src/port-e2e.mjs",
+     "line": 207,
+     "title": "Harness evidence labels overstate what they check: b.artifactDigestsFromLoadedBytes(W6S-06) and b.spendGateReadRecoveryState are near-vacuous.",
+     "scenario": "b.artifactDigestsFromLoadedBytes passes when the global artifact load counter is > 0. It compares no digest, so a regression that stops recording digests or uses port-reported digests would still pass under a name that claims digest provenance. b.spendGateReadRecoveryState (:203) passes when recoveryState was read. Because the harness rebuilds the inventory from the live journal on every read (port-testkit.mjs:225-252), it cannot show that the gate would refuse a stale, short or lost-journal inventory. The real W6S-06 enforcement is f.vi (:359-382), which is meaningful.",
+     "evidence": "port-e2e.mjs:203 `rec.check('b.spendGateReadRecoveryState', payerWired.recoveryReads() > gateReads, ...)`; :207 `rec.check('b.artifactDigestsFromLoadedBytes(W6S-06)', bLoads > 0, { loadSeq: bLoads })`; port-testkit.mjs:225-252. Code inspection only; the harness was not executed (needs anvil plus artifacts).",
+     "remediation": "Rename the checks to what they assert, or strengthen them. Compare the recorded zkey/wasm sha256 for the proved shape against the pinned digests. Add a negative gate check driven by a frozen (vault) inventory instead of a live rebuild."
+    },
+    {
+     "id": "REG-INFO-2",
+     "severity": "info",
+     "file": "packages/settlement-railgun/src/ui-model-status.ts",
+     "line": 1,
+     "title": "View-model safety flags are self-declared by the caller (runtime probe 'active', activation.authenticated).",
+     "scenario": "runtimeSupportView takes probe:'active' from the caller, and providerSelectionEntries (ui-model.ts) requires `activation.authenticated === true` off 31337 as a plain boolean. Any integrator can pass true and get an enabled or 'supported' view. These are presentation helpers, not gates, but their names suggest verification.",
+     "evidence": "Code inspection of src/ui-model-status.ts runtimeSupportView and src/ui-model.ts providerSelectionEntries; no PoC needed (plain boolean or string inputs).",
+     "remediation": "Document that these are display hints only, or accept a branded or verified token from the real probe or activation step instead of a boolean."
+    },
+    {
+     "id": "REG-INFO-3",
+     "severity": "info",
+     "file": "packages/settlement-railgun/src/recovery/restore.ts",
+     "line": 628,
+     "title": "Restore sessions persisted pre-R1 at the same inventory sequence replay stale pre-R1 reconciliations through the idempotent path.",
+     "scenario": "A session store holding a pre-R1 restore result for inventory seq N returns that result when R1 restore is called again with the same inventory. The R1 binding rules (readBound, sticky 'lost') are never applied to it. No real users exist yet, so this is a migration note only.",
+     "evidence": "Code inspection of the restore session idempotency path (restore.ts report/nextInventory, around 628-659) against the pre-R1 copy in /tmp/claude-0/s/075276588083/scratchpad/w6b/regression-hunt/old/. Not PoC'd. [UNVERIFIED] for persisted stores of real integrators.",
+     "remediation": "Add a session format version and discard or re-run sessions written by a pre-R1 version."
+    }
+   ],
+   "notes": "The worktree /home/user/wt/w6-audit was not modified (git status --short is empty after all runs). No anvil was started, no network was used, and no build was run in the repo. The worktree's settlement-provider dist is stale (built before R1), so my scratch vitest config aliases the @ghostpay/* packages to their src/index.ts: /tmp/claude-0/s/075276588083/scratchpad/w6b/regression-hunt/vitest.config.mjs (include from env INC, pool forks).\n\nBaseline: the repo's recovery/*.test.ts and ui-model*.test.ts, run through that config, gave 10 files, 209/209 passed (40.4 s).\n\nPoCs, all green:\n- /tmp/claude-0/s/075276588083/scratchpad/w6b/regression-hunt/recovery-regress.poc.test.ts covers REG-1, REG-2 and REG-3 (9/9 pass, log run-recovery-regress.log).\n- /tmp/claude-0/s/075276588083/scratchpad/w6b/regression-hunt/reexport-bypass.poc.test.ts covers REG-4 (1/1, log run-reexport.log).\n- /tmp/claude-0/s/075276588083/scratchpad/w6b/regression-hunt/payee-lowerbound.poc.test.ts covers REG-5 (1/1, log run-payee.log).\n- Pre-R1 sources were extracted with git archive 0bec6764 to /tmp/claude-0/s/075276588083/scratchpad/w6b/regression-hunt/old/ for the before/after comparisons.\n\nChecked with no new issue:\n- Encoding compatibility: an inventory in the old format encodes to the same bytes under the pre-R1 and R1 encoders, and optional fields are left out when they hold defaults.\n- Recovery error messages contain only constants and labels; no numbers leak.\n- The web components (RestoreReport, AbandonReview with ack reset, SettlementErrorNotice) render fixed text only.\n- The W6S-07 dormant guard (apps/web dormant.test.ts) is not vacuous: it scans more than 300 files and has a self-test. Evading it by string concatenation is a minor gap.\n- The harness memdown guard and the Sepolia verify argv guard are real.\n- POI_PROBE_DEFAULT is false.\n- The abandon and reconcile warnings (W_SIGNED, W_DOUBLE_SHIELD, W_RETRY_SAME, W_DIFFERENT, W_REPLAY) look correct.\n\nSeverity: REG-4 is medium because the gate's journal-loss protection can be silently undone by the documented integration pattern, and the harness never exercises a real journal loss with an R1 count. The payer restore in port-recovery-e2e.mjs passes the surviving journal, and the inventories there are always 'complete'."
+  },
+  "verify": {
+   "verdicts": [
+    {
+     "id": "REG-4",
+     "verdict": "CONFIRMED",
+     "severity": "low",
+     "notes": "I reproduced this through the real provider, not only the simulated pattern. PoC /tmp/claude-0/s/075276588083/scratchpad/w6b/verify-regression-recovery-ui-harness/reg4-provider.poc.test.ts uses the testkit harness and createRailgunSettlementProvider (log run-verify.log). Steps: (1) authorize transfer S, then take the vault inventory (seq 3, complete, count 1, intents [submitted]). (2) Use a fresh journal on the same chain and engine; a spend now gives RECOVERY_SAFEGUARD_UNMET/INVENTORY_INCOMPLETE. (3) authorize(deposit) is accepted, because provider.ts:728 sends deposits to authorizeDeposit (:732-770), which never calls spendGate; spendGate is called only at :790. (4) Re-export as README.md:83-87 says, with intents and count from recoveryBindings() and journalCoverage carried forward from the previous inventory: UNRECONCILED_INTENTS. (5) Reconcile D to confirmed and re-export: the SAME payment S is authorized again ('accepted'). Carrying coverage forward does not help, because the vault inventory was 'complete': the loss was only detected at gate time and never recorded. Control in the same file: an integrator who merges the previous inventory's non-final intents keeps INVENTORY_INCOMPLETE, so the remediation direction is right. All cited lines check out (testkit.testutil.ts:313, port-testkit.mjs:239, provider.ts:176-197 has no coverage field). Severity lowered from medium to low. This is not a regression: pre-R1 the provider had no spend gate at all (RG-REC-02), so R1 is strictly stronger. It is the unclosed residual of RG-REC-01, which the W6 verifier rated low, and the impact is the same: tracking of an in-flight spend is lost and the same payment can be re-authorized. A double payment needs the engine to pick different notes; with the same notes the contract rejects one of the two. Preconditions: a storage loss of the journal (or a restore followed by re-export), an in-flight spend, and a deposit. The package is dormant."
+    },
+    {
+     "id": "REG-2",
+     "verdict": "CONFIRMED",
+     "severity": "low",
+     "notes": "Re-ran recovery-regress.poc.test.ts REG-2 (pass). With journal omitted or [], the restore reports phase 'restored' and journalCoverage 'lost', and 'lost' stays on re-restore. The gate then returns INVENTORY_INCOMPLETE on every attempt. The cited texts were checked: ui-model-reconcile.ts:317 is 'Restore finished'/'success' plus GATE_NOTE; :345-347 is a journalWarning that never says spending is blocked; ui-model-errors.ts:94 is the INVENTORY_INCOMPLETE next action 'Use a newer copy... or restore with a full scan'. The web RestoreReport.tsx:20 renders only that warning text. Both texts are new in R1 (git diff 0bec6764..6867d3e1). Pre-R1 restore copied inv.journalCoverage (old restore.ts:358), so a missing journal did not make it 'lost'. The permanent block itself is the recorded owner decision (recovery README:274), which keeps this at low and fail-closed. What is wrong is the user-facing claim and next action on what is probably the main cross-device restore path (README:97-99: backups do not carry the inventory or journal)."
+    },
+    {
+     "id": "REG-1",
+     "verdict": "CONFIRMED",
+     "severity": "info",
+     "notes": "The mechanics reproduce: a pre-R1 inventory gives 'conflict' under R1 where pre-R1 gave 'confirmed' (restore.ts:589 and :607: a recorded hash that is the single spender but unbound means kind 'unbound', which becomes conflict). Severity lowered from low to info, for three reasons. (1) This behavior is documented: recovery README.md:143-144 says 'nullifiers spent by an unbound ... transaction: conflict'. Only r1-c.md:89 ('stay unresolved until re-exported with txKeccak') is inaccurate. (2) The 'permanent block' claim is refuted when the journal survives. PoC reg1-escape.poc.test.ts: after the stuck 'reconciling' session, an inventory re-exported with seq+1 and txKeccak (recoveryBindings supplies it from the sealed payload, and pre-R1 provider payloads already sealed txKeccak: git show 0bec6764:provider.ts lines 175, 437, 490) restores to receipt-success/confirmed, phaseNow=restored. When the journal is lost, coverage 'lost' (REG-2) blocks spends regardless, so the conflict/unresolved label does not matter there. (3) Pre-R1 inventories exist only in tests (dormant package, no users). An adapter that omits to/input/logs breaks the port contract (README:204-205). The outcome is fail-closed in every case."
+    },
+    {
+     "id": "REG-5",
+     "verdict": "CONFIRMED",
+     "severity": "low",
+     "notes": "Re-ran payee-lowerbound.poc.test.ts: R1 gives SCAN_INCOMPLETE, the oracle variant passes, and the pre-R1 gate passes. Code checks out: inventory.ts:420 trusts the creation block only when firstActivityBlock is recorded; safeguards.ts:145; ui-model-errors.ts:106. The harness payee oracle comes from the payer's receipt (port-e2e.mjs:109,223). Port.ts exposes no received-note activity. Partly overstated: the RailgunRecoveryBindings.ownActivity doc (provider.ts:190-192) tells integrators to merge 'the wallet's other activity'. Recovery README:34 documents the deployment-block fallback, and a real integration could take the first received-note block from the payee engine. So 'can never spend without an undocumented full rescan' is too strong. What remains true: the library offers no API for it, and the UI next action 'Run the scan again' cannot clear it. This is the intended RG-REC-04 tightening (W6 low), fail-closed, and an availability problem only. Kept at low. Note: the remediation 'use the creation block when no own activity' would partly reopen RG-REC-04."
+    },
+    {
+     "id": "REG-3",
+     "verdict": "CONFIRMED",
+     "severity": "info",
+     "notes": "The mechanics reproduce (REG-3 tests pass): decodeBackupConfirmation (backup.ts:102-111) brands any canonical, well-formed envelope, and the gate accepts it. Two of the finding's documentation claims do not hold. 'No equivalent warning' is wrong: backup.ts:94-95, on encodeBackupConfirmation, says 'The digest detects corruption only; authenticity comes from the encrypted store'. 'Contrary to README:17 the only way' is wrong: README:17 lists decodeBackupConfirmation among the ways, and README:171-174 restricts it to 'bytes stored in the encrypted vault'. This is the same trust model as the inventory (README:86-87). Anyone who can write the vault can also write an inventory, and forging the confirmation gains no funds: it only defeats a user-safety reminder. Severity lowered to info. The remaining doc nit is that the decode docstring itself lacks the authenticity note."
+    },
+    {
+     "id": "REG-INFO-1",
+     "verdict": "CONFIRMED",
+     "severity": "info",
+     "notes": "Confirmed by inspection: port-e2e.mjs:207 checks only bLoads > 0 (a module-wide counter, port-engine.mjs:47,69), and :203 checks only that the read count rose. Nuance: the happy-path evidence is somewhat stronger than the label check alone. port.mjs:481-488 artifacts() refuses unless a recorded load has seq > proofStartSeq and returns digests the recording getter hashed from the loaded bytes (port-engine.mjs:58). So b.authorize succeeding implies measured digests matched the pins. The label check itself still proves nothing. f.vi (:359-382) is the meaningful W6S-06 check. Not executed (needs anvil)."
+    },
+    {
+     "id": "REG-INFO-2",
+     "verdict": "CONFIRMED",
+     "severity": "info",
+     "notes": "ui-model.ts:178 checks `o.activation.authenticated !== true` on a caller-supplied boolean. ui-model-status.ts:449 accepts opts.probe === 'active' from the caller (probeRuntimeSupport at :492-499 is the intended source). These are display helpers. The real gates are assertBoundActivation and approvalVerifier in authorize. Info only."
+    },
+    {
+     "id": "REG-INFO-3",
+     "verdict": "CONFIRMED",
+     "severity": "info",
+     "notes": "Now PoC'd (it was [UNVERIFIED]): /tmp/claude-0/s/075276588083/scratchpad/w6b/verify-regression-recovery-ui-harness/info3-session.poc.test.ts. The session format and version are unchanged (restore.ts:235-236 vs old :160-161). With a pre-R1 inventory whose creationBlock is null, a session that pre-R1 restore finished replays through the R1 idempotent path (restore.ts:722-724). The result is 'restored receipt-success/confirmed' from an UNBOUND receipt (no to/input/logs), next inventory state 'confirmed', while a fresh R1 restore gives 'reconciling nullifiers-spent/conflict'. This bypasses W6-03 binding on replay. With creationBlock set, the R1 scan plan differs and the result is SESSION_CORRUPT instead (manual reset needed). No real users exist, so this stays info: a migration note."
+    }
+   ],
+   "checkedDisputes": [
+    {
+     "id": "W6S-06",
+     "agree": true,
+     "notes": "I agree with PARTIAL. port-engine.mjs:48-60 hashes the zkey/wasm bytes the getter returns, and port.mjs:481-488 returns those digests only for a load recorded after the proof started (otherwise portFail). So the adapter's ARTIFACT_MISMATCH input on the happy path is a measurement, and f.vi (port-e2e.mjs:359-382) covers the tampered and untampered cache. The check labelled b.artifactDigestsFromLoadedBytes(W6S-06) (:207) asserts only loadSeq > 0, so the label overstates it (REG-INFO-1). Not executed (needs anvil)."
+    },
+    {
+     "id": "W6S-02",
+     "agree": true,
+     "notes": "Spot-check of a HOLDS entry; re-ran offline via import of verify.mjs (argv guard at :321, no network). [], undefined, [{artifactHashCheck:null}], [{}] and [{artifactHashCheck:{}}] each give run 0 / passed null. zkey ok + wasm bad gives 2/false; zkey ok gives 1/true; a null entry and match:'true' (string) each give 1/false. The committed evidence sepolia/evidence/sepolia-verification.json has artifactHashChecksRun 6, passed true, and the per-shape zkey/wasm match is true for 1x2, 1x3 and 2x2. POI_PROBE_DEFAULT is false (verify.mjs:35). Holds."
+    },
+    {
+     "id": "notes:W6S-07-dormant-guard",
+     "agree": true,
+     "notes": "Spot-check of a 'checked with no new issue' claim. I ran apps/web/src/features/future/railgun-settlement/dormant.test.ts through my scratch vitest config (TMPDIR set to the scratch dir): 6/6 pass, including the >300-file scan and the synthetic-tree detector self-test. The worktree stayed clean (git status --short is empty). Holds."
+    },
+    {
+     "id": "notes:inventory-encoding-compat+baseline",
+     "agree": true,
+     "notes": "Spot-check: the pre-R1 and R1 encoders produce identical bytes (REG-1 test 1 passes). Baseline re-run: settlement-railgun recovery/*.test.ts, ui-model*.test.ts and integration-r1.test.ts through scratch config: 11 files, 222/222 passed (42.8 s). This matches the reviewer's 209 plus the integration-r1 tests. Holds."
+    },
+    {
+     "id": "notes:recovery-error-messages-fixed",
+     "agree": true,
+     "notes": "Spot-check: the recoveryFail/fail templates in recovery/*.ts (codec.ts:85-112, restore.ts:441-444) interpolate only constant field labels (`what`) and the constant `max` bound. No block numbers, chain ids, counts or addresses appear. Holds."
+    }
+   ]
+  }
+ }
+]

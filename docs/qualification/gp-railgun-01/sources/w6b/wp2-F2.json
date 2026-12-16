@@ -1,0 +1,54 @@
+[
+ {
+  "id": "REG-2",
+  "severity": "low",
+  "file": "packages/settlement-railgun/src/ui-model-reconcile.ts",
+  "line": 317,
+  "title": "After a genuine journal-loss restore, the sticky 'lost' coverage blocks spending forever. The restore view says 'Restore finished'/success, and the error view's next action loops.",
+  "scenario": "A user loses local storage (new device). They restore an R1 inventory (intents [], journalRecordCount 3) with journal omitted or []. restoreRailgunWallet returns phase 'restored' with journalCoverage 'lost', and it stays lost on every re-restore (restore.ts:687-689, README.md:156-158). assertRailgunSpendSafeguards then refuses INVENTORY_INCOMPLETE on every attempt (safeguards.ts:135). The restore view shows 'Restore finished' / tone success / 'The wallet and its earlier payments were checked.' The lost-journal note says only that payments 'can only be found on the chain'. Nothing says spending is blocked. The spend error view says 'Use a newer copy of your recovery record, or restore with a full scan.' (ui-model-errors.ts:94). Neither action can clear 'lost', so the user is stuck with no correct next step. Per README:274 this is the owner's decision, but the UI contradicts it and hides the residual. The only actual escape is the REG-4 re-export, which silently undoes the protection.",
+  "evidence": "PoC /tmp/claude-0/s/075276588083/scratchpad/w6b/regression-hunt/recovery-regress.poc.test.ts REG-2 tests (pass; log run-recovery-regress.log): 'REG-2 gate: RECOVERY_SAFEGUARD_UNMET/INVENTORY_INCOMPLETE: inventory is incomplete | rep2 coverage lost lost'; 'REG-2 UI : Restore finished / success | The wallet and its earlier payments were checked. Spending is decided by the recovery checks, not by this report. | ...can only be found on the chain.'; 'REG-2 err : Recovery record incomplete | ... | Use a newer copy of your recovery record, or restore with a full scan.' REG-2b: rebuilding the inventory as 'complete' (testkit/harness pattern) gives 'REG-2b gate after re-export: NO_ERROR'. Code: ui-model-reconcile.ts:317,319,345-350; ui-model-errors.ts:94; safeguards.ts:130-135.",
+  "remediation": "When journalCoverage is 'lost', restoreReportView should use a non-success tone and state that spending stays blocked, and what the user can do. Give the gate a distinct reason or message key for coverage 'lost' (e.g. JOURNAL_LOST) so its error text and next action differ from a stale or short inventory. Document and implement an explicit, audited owner path to accept the loss, e.g. a confirm step that records the acceptance, instead of leaving re-export as the de facto workaround.",
+  "lens": "regression-recovery-ui-harness",
+  "verification": {
+   "id": "REG-2",
+   "verdict": "CONFIRMED",
+   "severity": "low",
+   "notes": "Re-ran recovery-regress.poc.test.ts REG-2 (pass). With journal omitted or [], the restore reports phase 'restored' and journalCoverage 'lost', and 'lost' stays on re-restore. The gate then returns INVENTORY_INCOMPLETE on every attempt. The cited texts were checked: ui-model-reconcile.ts:317 is 'Restore finished'/'success' plus GATE_NOTE; :345-347 is a journalWarning that never says spending is blocked; ui-model-errors.ts:94 is the INVENTORY_INCOMPLETE next action 'Use a newer copy... or restore with a full scan'. The web RestoreReport.tsx:20 renders only that warning text. Both texts are new in R1 (git diff 0bec6764..6867d3e1). Pre-R1 restore copied inv.journalCoverage (old restore.ts:358), so a missing journal did not make it 'lost'. The permanent block itself is the recorded owner decision (recovery README:274), which keeps this at low and fail-closed. What is wrong is the user-facing claim and next action on what is probably the main cross-device restore path (README:97-99: backups do not carry the inventory or journal)."
+  }
+ },
+ {
+  "id": "REG-INFO-2",
+  "severity": "info",
+  "file": "packages/settlement-railgun/src/ui-model-status.ts",
+  "line": 1,
+  "title": "View-model safety flags are self-declared by the caller (runtime probe 'active', activation.authenticated).",
+  "scenario": "runtimeSupportView takes probe:'active' from the caller, and providerSelectionEntries (ui-model.ts) requires `activation.authenticated === true` off 31337 as a plain boolean. Any integrator can pass true and get an enabled or 'supported' view. These are presentation helpers, not gates, but their names suggest verification.",
+  "evidence": "Code inspection of src/ui-model-status.ts runtimeSupportView and src/ui-model.ts providerSelectionEntries; no PoC needed (plain boolean or string inputs).",
+  "remediation": "Document that these are display hints only, or accept a branded or verified token from the real probe or activation step instead of a boolean.",
+  "lens": "regression-recovery-ui-harness",
+  "verification": {
+   "id": "REG-INFO-2",
+   "verdict": "CONFIRMED",
+   "severity": "info",
+   "notes": "ui-model.ts:178 checks `o.activation.authenticated !== true` on a caller-supplied boolean. ui-model-status.ts:449 accepts opts.probe === 'active' from the caller (probeRuntimeSupport at :492-499 is the intended source). These are display helpers. The real gates are assertBoundActivation and approvalVerifier in authorize. Info only."
+  }
+ },
+ {
+  "id": "FV2-03",
+  "severity": "low",
+  "file": "packages/settlement-railgun/src/provider.ts",
+  "line": 956,
+  "title": "An 'included' spend whose bound receipt later reads reverted (reorg) stays 'included' forever: it cannot be abandoned and it blocks every new spend",
+  "scenario": "On a chain with minConfirmations N (Sepolia: 12), a spend's transaction is mined successfully at depth below N, and reconcile moves the record to included. A reorg re-mines the same transaction as reverted (for example, its merkle root is not yet in the new chain's root history), and the nullifiers stay unspent. Every later reconcile returns status pending, evidence reverted-replayable, abandonable false, because abandonable needs cur.state === 'submitted' (L956). The record stays 'included'. abandon (with or without a hash) gives RECONCILIATION_REQUIRED, and every new spend of the wallet gives RECONCILIATION_REQUIRED, until someone replays the proof or the notes are spent outside GhostPay. The no-receipt branch already steps included back to submitted (L960); the reverted branch does not.",
+  "evidence": "d.poc.test.ts with minConfirmations 3. The first reconcile gives ['included','included']. After the receipt re-reads as reverted in a later block at depth 20, reconcile gives ['pending','included','reverted-replayable', false]. abandonWithHash and abandonPlain give RECONCILIATION_REQUIRED, a new spend gives RECONCILIATION_REQUIRED, and the journal is ['included']. A deposit in the same situation goes to failed (L952), which is correct because shields have no replayable proof.",
+  "remediation": "In the bound-reverted branch, when cur.state === 'included', step back to submitted first (included -> submitted is a legal transition, already used at L960), clearing includedBlock. Then compute abandonable as for submitted records, with submittedDeep measured from the revert. Add a regression test for included followed by a reverted re-read at depth.",
+  "relatesTo": "W6-10, W6-04, W6-03",
+  "lens": "fixverify-crypto-authz",
+  "verification": {
+   "id": "FV2-03",
+   "verdict": "CONFIRMED",
+   "severity": "info",
+   "notes": "The code defect is real. In the bound-reverted branch (provider.ts:956), abandonable is `cur.state === 'submitted' && ...`, and an 'included' record is never stepped back. I reproduced the d.poc output: afterRevert gives ['pending','included','reverted-replayable',false], and abandon with or without the hash gives RECONCILIATION_REQUIRED, as does a new spend.\n\nThe headline impact ('stays included forever... blocks every new spend until someone replays the proof or the notes are spent outside GhostPay') is REFUTED. A public-API escape exists: call reconcile({intentDigest}) without txHash. For a spend, findShieldTx returns null, so the code takes the no-receipt branch. The nullifiers are unspent, so L960 demotes included->submitted and returns abandonable true.\n\nv3.poc.test.ts output: reconcileNoHash ['pending','submitted','no-receipt',true]. Then reconcile with the hash gives ['pending','submitted','reverted-replayable',true]. abandon([h]) gives ['abandoned','reverted-replayable'], plain abandon gives ['abandoned','no-receipt'], and the next spend is 'accepted'. The README reconcile table documents 'included falls back to submitted (reorg)' for the no-receipt row.\n\nWhat remains: the with-hash reconcile contradicts the README row 'Bound reverted spend at depth... abandonable once the submission is minConfirmations deep'. It also leaves 'included' and a stale includedBlock in the inventory export. A UI that always passes the hash would loop. The trigger is rare: a reorg that re-mines the same transact as reverted (not nullifier-spent) within minConfirmations (12 on Sepolia). Downgraded from low to info. The remediation (step included->submitted in the reverted branch, plus a regression test) is still right."
+  }
+ }
+]
