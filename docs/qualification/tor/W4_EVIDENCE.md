@@ -126,3 +126,136 @@ before `settingsTrustAndPrivacy`) and the four locale files (different anchors).
 6. Add native QA scenarios and workflow trigger paths for the slow-circuit case (proposals in `NETWORK_RELIABILITY.md`;
    `scripts/qa/tor-privacy/**` and the workflow were not edited).
 7. KDF progress copy and route-level lazy loading (see `NETWORK_RELIABILITY.md`).
+
+## Round 2 remediation (W5 review findings F-W4-01, F-W4-02, and a copy leak check)
+
+Worker W4, 2026-12-16, after W5's review (`W5_REVIEW_FINDINGS.md`, W4 rows and Cross-branch section). Starting head `8082b44`.
+**Nothing here is native Tor Browser evidence.** Node and jsdom only; no Tor Browser was started. The Spanish, Japanese and
+Arabic strings below are machine-drafted and unreviewed, and are security-classified keys, so those locales still render
+the English text at runtime until a native review.
+
+### F-W4-01 (low): the no-wallet notice sent the key-bearing link to any browser. Fixed, commit `de9990a`.
+
+Before: "...you can keep reviewing this invoice here, and open it in a browser that provides your wallet to pay." The invoice
+link holds its key in the fragment, so that moves the link, and the new browser's network address, to every site and RPC
+provider that browser contacts, even if it does not use Tor.
+
+After (en; es, ja and ar carry the same three points): "...Otherwise you can keep reviewing this invoice here. To pay from
+another browser or wallet, make sure it also connects through Tor or another network path you trust. If it does not, it
+shows your network address to every site and RPC provider it contacts. The invoice link contains a key, so send it to that
+browser or wallet only over a private channel. GhostPay cannot control how that browser or wallet connects to the network."
+
+- Three points, in four locales: the other browser or wallet should also use Tor or a path the user trusts; the link
+  contains a key and goes only over a private channel; GhostPay cannot control how that browser or wallet connects (kept
+  word for word). No product is named. No claim that Tor makes the payment anonymous. No new ask to change a browser
+  protection. The one use of the word "private" is "private channel".
+- Files: `apps/web/locales/{en,es,ja,ar}.json` (one value each: `torNetwork.noWallet.body`), `NoWalletNotice.test.tsx`,
+  and the quoted text in `NETWORK_RELIABILITY.md`. No component, no `securityKeys.ts` change (the key was already
+  classified), no new key.
+- Red first: `npx vitest run src/components/NoWalletNotice.test.tsx --coverage=false` failed 15 of 27 against the old text,
+  each for the missing sentence (the new English tests, plus per-locale "network path", "private channel" and "old
+  sentence removed" tests in en, es, ja and ar). The 12 that passed were the assertions the old text already met (the
+  title-and-body test, the narrowed no-claims test, the GhostPay-cannot-control sentence per locale, the no-placeholder check per
+  locale, the no-product test and the no-alert test).
+- Green: same command, 1 file, 27 tests passed (the file had 4 before; +23).
+- Tests added: the English notice must say "also connects through Tor or another network path you trust", "shows your network
+  address to every site and RPC provider it contacts", "invoice link contains a key", "only over a private channel", must
+  name no browser, wallet or hardware product, and must not say Tor makes, keeps or hides anything. A per-locale block
+  (`it.each` over en, es, ja, ar) pins in each language: the network-path caveat, the private-channel caveat, the kept
+  "GhostPay cannot control" sentence, the absence of the removed "open it in a browser that provides your wallet" sentence,
+  and no placeholder, URL, hex string or `#` in the body. The per-locale patterns are drafts like the strings they match; a
+  native reviewer changes both together.
+- Two existing assertions were changed because the copy changed on purpose, neither weakened: the "open it in a browser that
+  provides your wallet" match became its negation plus a match on "To pay from another browser or wallet"; the
+  `/anonym|private|secure|safe|untraceable/i` ban became `/anonym|\bprivate\b(?! channel)|secure|safe|untraceable/i` plus a
+  new `/\bprivacy\b|hidden|hides/i` ban, so "private" is still refused everywhere except in "private channel".
+- Dependents: `npx vitest run src/i18n src/views/Pay.test.tsx src/views/Pay.i18n.test.tsx src/components/NoWalletNotice.test.tsx --coverage=false`:
+  18 files, 249 tests passed. `node scripts/i18n/check.mjs`: 0 errors, 1025 warnings (same as before). `node scripts/i18n/extract.mjs`:
+  2491 used, 0 missing from `en.json`, 184 unused (as before; no key added or removed).
+- Searched for other copies of the old sentence: only `NETWORK_RELIABILITY.md` (updated). `WalletAttempts.tsx` and
+  `RegistryView.tsx` still keep their own no-wallet text, which does not tell anyone to move the link (listed under
+  Limitations in round 1, unchanged).
+
+### F-W4-02 (info): submission methods are never resent. No code change, recorded.
+
+Read, not assumed (files at `8082b44`):
+
+- `packages/chain-adapters/src/rpc.ts:178` `isSubmissionMethod` matches `^(?:eth|personal|wallet)_send`. At `:370-371`
+  `maxRetries` is `0` for those methods, so a submission is handed to the transport once per `request()` call. The
+  client therefore never resends a submission, after a timeout, a drop, an HTTP error or a cancel.
+- Reported outcome (`rpc.ts:516`, `outcomeUnknown: ctx.submission && !node`): true for any failure of a submission except a
+  JSON-RPC error object from the node. An in-flight cancel of a submission is `kind: 'cancelled', outcomeUnknown: true`
+  (existing test `rpc.torlike.test.ts` "cancelling a submission in flight ... reports unknown").
+- A pre-send abort (the signal is already aborted when `request()` starts) throws from `throwIfAborted` at the top of the
+  loop with `cancelledError(0)`: `kind: 'cancelled', attempts: 0, outcomeUnknown: false`, and the transport is never
+  called. This was true by source read only, so one test was added (below).
+- The only caller of a submission through this client is `apps/web/src/lib/sweep.ts:684` (`eth_sendRawTransaction`). There
+  `expectedHash = keccak256(raw)` is known before the call (`sweep.ts:677`), and any failure becomes
+  `DirectSweepOutcomeUnknownError` carrying the attempt and that hash. The payer path does not use this client for
+  submission: `wallet.ts:578` calls `eth_sendTransaction` on the injected wallet, which signs anew on every call, so a resend
+  there would not be idempotent and is out of scope for any resend rule.
+- Resending the identical signed bytes is idempotent on chain: same bytes, same hash, same nonce, so at most one such
+  transaction can ever be included. The no-resend rule is therefore conservative for the sweep: it trades reliability
+  on a slow circuit for simplicity, not safety. The owner may allow one resend of the same bytes after a timeout later.
+  Caveat for that decision: a node that already holds the transaction answers a resend with an error such as "already
+  known" or "nonce too low", which `rpc.ts` reports as a JSON-RPC error with `outcomeUnknown: false`. A resend policy would have to
+  treat those answers as evidence the transaction is known and keep the by-hash lookup; as the code stands they would read
+  as a refusal. This proposal is not implemented.
+- Test added (test only, `packages/chain-adapters/src/rpc.resilience.test.ts`, commit `bfa871c`): "a submission whose signal
+  was already aborted is never sent and is not reported as unknown" pins `kind cancelled`, `attempts 0`,
+  `outcomeUnknown false` and zero `eth_sendRawTransaction` sends. It passed at once (existing behaviour, a pin, not a fix).
+  Mutant: `cancelledError` reporting `outcomeUnknown: true` fails exactly that test (1 failed, 39 passed), then restored.
+  `rpc.resilience.test.ts` went from 39 to 40 tests.
+
+### Item 3: `torNetwork.*` copy never holds an RPC URL, key or HTTP body. Confirmed, guard added, commit `39a1647`.
+
+Read, then tested:
+
+- Grep over the 19 `torNetwork.*` values of each of en, es, ja and ar: the only ICU arguments are `status` and `count`
+  (`ar` also shows its plural category words, which are branch labels, not arguments); no `scheme://host`, no `0x` string,
+  no key-shaped token, no query string, no markup. The only `://` text is the bare words "wss://" and "https://" in
+  `torNetwork.rpc.wssUnusable`, with nothing after the slashes.
+- Call sites (`grep "torNetwork\." apps/web/src`): `SlowHint.tsx`, `NoWalletNotice.tsx` and `Settings.tsx` pass no values.
+  `networkFailure.ts` passes only `{ status }` (an integer 100 to 599) and `{ count }` (a whole number of seconds or minutes).
+  `errors.ts` and `payExec.ts` only call into `networkFailure.ts`.
+- Existing coverage was rendering only (the 200-run fast-check property in `networkFailure.test.ts` that no URL, key or
+  code is rendered; the Settings tests). No test read the static catalog text, so one was added:
+  `apps/web/src/lib/torNetwork/copy.test.ts` (9 tests). It requires the same non-empty key set in all four locales, that
+  every value uses only `status` or `count` and has no markup (using the app's own `parseMessage` and `analyzeMessage`), and
+  that no value has a host after `://`, a query or fragment, a hex string of 6 or more digits, a token of 24 or more
+  key-shaped characters, or JSON.
+- It passed on first run (a guard for existing behaviour). Three planted mutants each failed it, then were restored: a
+  `{url}` placeholder in the English slow hint (en arguments test), a `https://rpc.example.org/v2/abc` in the Japanese slow
+  hint (ja host test), a key-shaped token in the Spanish slow hint (es key test).
+
+### Commands run (Round 2)
+
+All from `/home/user/ghostpay-wt/w4`, final code state; the three commits above are the only changes to code and tests.
+
+| Command | Result |
+|---|---|
+| `cd apps/web && npx vitest run src/components/NoWalletNotice.test.tsx --coverage=false` (red, before the copy change) | 1 file failed; 15 failed, 12 passed (27). |
+| Same command (green) | 1 file passed; 27 passed. |
+| `cd apps/web && npx vitest run src/lib/torNetwork/copy.test.ts --coverage=false` | 1 file passed; 9 passed. Three mutants: 2 failed, 1 failed, 1 failed (see above). |
+| `cd apps/web && npx vitest run src/i18n src/views/Pay.test.tsx src/views/Pay.i18n.test.tsx src/components/NoWalletNotice.test.tsx --coverage=false` | 18 files, 249 tests passed. |
+| `cd packages/chain-adapters && npx vitest run src/rpc.resilience.test.ts --coverage=false` | 40 passed (39 before). Mutant: 1 failed, 39 passed; restored. |
+| `cd packages/chain-adapters && npm run typecheck`, `npm run lint`, `npm test` | Exit 0 each. 30 files passed; 629 passed, 22 skipped (651); coverage 97.42 / 96.39 / 99.12 / 99.06 (thresholds 95 / 90 / 95 / 95). Before this round: 628 passed. |
+| `npm run typecheck -w apps/web` | Exit 0, 30 s. |
+| `npm run lint -w apps/web` | Exit 0, 70 s. |
+| `npm test -w apps/web` (coverage run, then the no-coverage config run), once, at the end | Exit 0, 17 min 55 s. Coverage run: 384 files passed, 2 skipped (386); 5090 tests passed, 49 skipped (5139); coverage 94.06 / 90.73 / 95.85 / 97.71, no threshold changed. No-coverage run: 7 files, 20 tests passed. Before this round: 383 files, 5058 passed, coverage 94.06 / 90.72 / 95.85 / 97.71. The delta is +1 file and +32 tests: 23 in `NoWalletNotice.test.tsx`, 9 in `copy.test.ts`. The 49 skipped need a local chain (Foundry is not installed here). |
+| `node scripts/i18n/check.mjs` | 4 catalogs, 0 errors, 1025 warnings (unchanged). |
+| `node scripts/i18n/extract.mjs` | 2491 used, 0 missing from `en.json`, 184 unused (unchanged). |
+| `bash scripts/scan-secrets.sh` | "OK: no committed env files or key material found." |
+| `git diff d428dff..HEAD -- package.json package-lock.json 'apps/*/package.json' 'packages/*/package.json'` | Empty (0 bytes): no new or changed dependency. |
+| `git diff d428dff..HEAD --stat -- scripts/qa/tor-privacy .github scripts/pages/build-pages.sh packages/external-pools` | Empty: none of the protected paths touched. |
+
+### UNVERIFIED (Round 2)
+
+- Anything in Tor Browser. The new copy was not shown in Tor Browser, and what a given other browser or wallet does with
+  the network was not examined (the notice says GhostPay cannot control it).
+- The es, ja and ar wording and the per-locale test patterns that match it (machine-drafted; native review pending).
+- Whether a node's reply to a resent signed transaction ("already known", "nonce too low") has the same wording on
+  every provider; the resend proposal under F-W4-02 is a proposal only.
+- Screen-reader reading of the longer notice (reasoned from markup, as in round 1).
+- The `ACTIVE_WORK.md` claim was not changed: no owned path widened (`copy.test.ts` is under `apps/web/src/lib/torNetwork/`,
+  and `rpc.resilience.test.ts` and the locale files were already owned or listed).
