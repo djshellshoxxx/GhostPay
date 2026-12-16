@@ -1,12 +1,24 @@
 // Drift gate for THIRD_PARTY.md (BL-06).
 //
 // THIRD_PARTY.md embeds a block generated from package-lock.json by docs/tools/third-party-table.mjs, so it
-// goes stale whenever a dependency is added, removed or bumped. This test runs the generator's own --check, so
-// CI fails on drift through the existing `node --test scripts/tests/*.test.mjs` step without a workflow edit.
+// goes stale whenever a dependency is added, removed or bumped. This test runs the generator's own --check. CI
+// runs it through the existing `node --test scripts/tests/*.test.mjs` step of the `ts-test` job, so no workflow
+// edit was needed.
 //
 // Because the register embeds exact versions, EVERY dependency-bump pull request (Dependabot included) fails
 // this test until `node docs/tools/third-party-table.mjs --write` is run on that branch. The failure message
 // says so. The generator reads only package-lock.json and package.json files; it needs no network.
+//
+// WHERE THE GATE DOES NOT RUN: the `changes` job in .github/workflows/ci.yml treats a pull request as docs-only
+// when every changed file matches ^(docs/.*|.*\.md)$, and then skips `ts-test`; the `typescript` aggregate check
+// accepts `skipped`. THIRD_PARTY.md and docs/tools/third-party-table.mjs both match that pattern. So this test
+// runs on pushes to main and on pull requests that change at least one non-docs file (package-lock.json and every
+// package.json included, so every dependency bump), but NOT on a pull request that touches only the register
+// and/or the generator (a hand edit inside the generated block, or a curation edit to the generator's NOTES). On
+// such a pull request, run `node --test scripts/tests/third-party-register.test.mjs` locally before pushing; if
+// it is skipped in CI the drift only surfaces on the push-to-main run after merge. Closing the gap needs a ci.yml
+// change (for example excluding THIRD_PARTY.md and docs/tools/third-party-table.mjs from the docs-only filter),
+// which is outside the paths BL-06 owns and is left to the owner of the workflow.
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -26,12 +38,12 @@ const REMEDY =
   'The register embeds exact versions, so every dependency-bump pull request (Dependabot included) fails this check ' +
   'until --write is run on that branch; after a rebase, regenerate instead of merging the table by hand.';
 
-function run(cwd, args) {
+function run(cwd, args, extraEnv = {}) {
   const result = spawnSync(process.execPath, [join(cwd, GENERATOR), ...args], {
     cwd,
     encoding: 'utf8',
     timeout: 60_000,
-    env: { ...process.env, NO_COLOR: '1' },
+    env: { ...process.env, NO_COLOR: '1', ...extraEnv },
   });
   assert.equal(result.error, undefined, `generator did not start: ${result.error?.message}`);
   return result;
@@ -216,4 +228,107 @@ test('the install-script facts name every lockfile entry that has an install scr
       'THIRD_PARTY.md claims a single install script but the lockfile has more than one',
     );
   }
+});
+
+// Locales whose collation differs from English for at least one pair of package names in the lockfile (cs, sk:
+// "ch" sorts after "h"; et, lt: different letter order), plus ones that happen to agree with English and C.
+const LOCALES = ['cs_CZ.UTF-8', 'sk_SK.UTF-8', 'et_EE.UTF-8', 'lt_LT.UTF-8', 'sv_SE.UTF-8', 'tr_TR.UTF-8', 'de_DE.UTF-8', 'C'];
+
+test('row order is locale independent: --check passes under every locale', () => {
+  // Precondition: this runtime really collates differently under LC_ALL=cs_CZ.UTF-8. Otherwise the loop below
+  // could pass without exercising anything.
+  const probe = (locale) =>
+    spawnSync(process.execPath, ['-e', "process.stdout.write(String('ch'.localeCompare('d')))"], {
+      encoding: 'utf8',
+      env: { ...process.env, LC_ALL: locale },
+    }).stdout;
+  assert.notEqual(probe('cs_CZ.UTF-8'), probe('C'), 'node must honour LC_ALL for collation, or this test proves nothing');
+
+  for (const locale of LOCALES) {
+    const result = run(ROOT, ['--check'], { LC_ALL: locale });
+    assert.equal(
+      result.status,
+      0,
+      `--check must not depend on the machine locale, but it failed under LC_ALL=${locale}.\n${result.stderr}`,
+    );
+  }
+});
+
+// Direct runtime dependencies that still carry the generator's generic "Transitive dependency" purpose because
+// docs/tools/third-party-table.mjs has no curated NOTES entry for them. SECURITY.md requires a purpose and a
+// review note for every runtime dependency, so this list is a ratchet, not an exemption: a NEW direct runtime
+// dependency without a curated entry fails the test below, and an entry that is curated (or no longer a direct
+// runtime dependency) must be removed from this list. Curating an entry needs a human review judgement (for
+// example the GPL-3.0 licence of snarkjs, which pool-prover imports at runtime), so it is not done by this test.
+const KNOWN_UNCURATED_DIRECT_RUNTIME = [
+  '@0xbow/privacy-pools-core-sdk',
+  '@scure/btc-signer',
+  '@solana/kit',
+  '@zk-kit/lean-imt',
+  '@zk-kit/poseidon-cipher',
+  'jsqr',
+  'poseidon-lite',
+  'snarkjs',
+];
+
+/** Names of direct runtime dependencies whose register row still has a generic, uncurated purpose. */
+function uncuratedDirectRuntime(markdown) {
+  const start = markdown.indexOf('### Runtime closure');
+  const end = markdown.indexOf('### Build, test and tooling');
+  assert.ok(start >= 0 && end > start, 'the register has a runtime closure section');
+  const names = new Set();
+  for (const line of markdown.slice(start, end).split('\n')) {
+    if (!line.startsWith('| `')) continue;
+    // | label | version | licence | used; how | purpose | review note |   (cells may contain escaped pipes)
+    const [, label, , , usedBy, purpose] = line.split(/(?<!\\)\|/).map((cell) => cell.trim());
+    if (!/; direct: .*\(runtime\)/.test(usedBy)) continue;
+    if (!/^(Transitive dependency|Nested copy of )/.test(purpose)) continue;
+    names.add(label.match(/^`([^`]+)`/)[1]);
+  }
+  return [...names].sort();
+}
+
+test('every direct runtime dependency has a curated purpose, apart from the shrinking known list', () => {
+  const found = uncuratedDirectRuntime(readFileSync(join(ROOT, 'THIRD_PARTY.md'), 'utf8'));
+  const added = found.filter((name) => !KNOWN_UNCURATED_DIRECT_RUNTIME.includes(name));
+  assert.deepEqual(
+    added,
+    [],
+    `direct runtime dependencies with no curated purpose or review note: ${added.join(', ')}. SECURITY.md requires ` +
+      'both. Add a NOTES entry to docs/tools/third-party-table.mjs, then run `node docs/tools/third-party-table.mjs --write`.',
+  );
+  const stale = KNOWN_UNCURATED_DIRECT_RUNTIME.filter((name) => !found.includes(name));
+  assert.deepEqual(
+    stale,
+    [],
+    `${stale.join(', ')} now has a curated purpose or is no longer a direct runtime dependency: remove it from KNOWN_UNCURATED_DIRECT_RUNTIME.`,
+  );
+});
+
+test('a new direct runtime dependency without a curated note is detected', (t) => {
+  const dir = freshSandbox(t);
+  const before = read(dir, 'THIRD_PARTY.md');
+  const candidate = before
+    .slice(before.indexOf('### Runtime closure'), before.indexOf('### Build, test and tooling'))
+    .split('\n')
+    .map((line) => line.match(/^\| `([^`]+)` \| ([^|]+) \| [^|]+ \| [^|]*; via [^|]+ \| Transitive dependency of /))
+    .find(Boolean);
+  assert.ok(candidate, 'fixture register has a transitive runtime package to promote to a direct dependency');
+  const [, name, version] = candidate;
+  assert.ok(!KNOWN_UNCURATED_DIRECT_RUNTIME.includes(name));
+  assert.ok(!uncuratedDirectRuntime(before).includes(name), `${name} is not yet a direct runtime dependency`);
+
+  // Model a pull request that adds `name` to a workspace's runtime dependencies.
+  const lockFile = join(dir, 'package-lock.json');
+  const lock = JSON.parse(readFileSync(lockFile, 'utf8'));
+  assert.ok(lock.packages[`node_modules/${name}`], 'fixture lockfile has a top-level copy of the package');
+  const workspace = Object.keys(lock.packages).find((path) => path.startsWith('packages/') && !path.includes('node_modules'));
+  assert.ok(workspace, 'fixture lockfile has a workspace package');
+  lock.packages[workspace].dependencies = { ...lock.packages[workspace].dependencies, [name]: version.trim() };
+  writeFileSync(lockFile, `${JSON.stringify(lock, null, 2)}\n`);
+  const written = run(dir, ['--write']);
+  assert.equal(written.status, 0, written.stderr);
+
+  const after = uncuratedDirectRuntime(read(dir, 'THIRD_PARTY.md'));
+  assert.ok(after.includes(name), `${name} must be reported once a workspace depends on it directly: ${after.join(', ')}`);
 });
