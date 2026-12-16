@@ -7,6 +7,9 @@ import type { AttemptKind, BlockReason } from './policy';
  * The single place where a payment can be held until its payer-journal backup safeguards pass. Nothing is installed by
  * default, so every payment path behaves exactly as before; the build installs a check only when it enforces the gate.
  * Deliberately free of imports from the backup service so the wallet module can depend on it cheaply.
+ *
+ * The inputs of the installed check (the backup marker and the acknowledgement) are unauthenticated same-origin
+ * state, see `marker.ts` (F-W2-04): this gate guards against honest mistakes, not against a hostile script on the origin.
  */
 export interface PaymentSafeguardRequest {
   readonly kind: AttemptKind;

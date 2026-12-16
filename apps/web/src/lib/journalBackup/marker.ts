@@ -5,6 +5,14 @@ import type { VerifiedInfo } from './types';
  * identifiers) and a session-scoped acknowledgement. Both live in browser storage that Tor Browser discards on restart,
  * so after a restart the state is "unknown", never "verified". Every access can fail and every failure is reported,
  * never swallowed into a default that implies safety.
+ *
+ * NOT AUTHENTICATED (F-W2-04). The marker (localStorage) and the acknowledgement (sessionStorage) are plain interface
+ * state with no signature or key behind them. Any script that runs in this origin can write a "backup checked" marker
+ * or an acknowledgement, and so can any other page served from the same origin (on a *.github.io host that includes the
+ * account's other sites). Such a script can already read and rewrite the payment journal itself, so this adds little,
+ * but it means the payment gate is a guard against honest mistakes and a lapsed backup, not a hard control against a
+ * hostile script on the origin. Do not treat a marker or acknowledgement as evidence of anything outside this browser
+ * session, and do not use the gate as a security boundary without authenticating these two inputs first.
  */
 export interface KeyValueStorage {
   getItem(key: string): string | null;
