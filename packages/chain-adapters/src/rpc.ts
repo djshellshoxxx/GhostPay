@@ -448,6 +448,8 @@ function raceAbort<T>(p: Promise<T>, signal: AbortSignal | undefined): Promise<T
   return new Promise<T>((resolve, reject) => {
     const onAbort = (): void => { reject(cancelledError(1)); };
     if (signal.aborted) {
+      // The caller left while `p` was being created: its eventual failure is already answered by the cancel.
+      p.catch(() => undefined);
       onAbort();
       return;
     }
