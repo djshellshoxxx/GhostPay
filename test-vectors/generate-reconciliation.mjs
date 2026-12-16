@@ -42,6 +42,9 @@ const SCOPE = { sellerKeyId: sha256hex('GhostPay test-vector reconciliation: sel
 const OTHER_SELLER = { sellerKeyId: sha256hex('GhostPay test-vector reconciliation: seller B'), chainId: 84532 };
 const OTHER_CHAIN = { sellerKeyId: SCOPE.sellerKeyId, chainId: 11155111 };
 const MAX_RECORDS = 2000;
+const MAX_INVOICES = 500;
+const MAX_RECEIPTS = 500;
+const MAX_TIME = 8_640_000_000_000_000; // the latest millisecond time the document accepts for cutoff and archive times
 
 // ---- envelope --------------------------------------------------------------------------------------------------------
 const HEADER_KEYS = ['format', 'version', 'sellerKeyId', 'chainId', 'salt', 'iv'];
@@ -336,6 +339,27 @@ const valid = [
     preview: { readOnly: false, recordCount: 3, invalidatedCount: 0, invoiceCount: 0, receiptCount: 0, receiptSkippedCount: 0 },
   },
   {
+    id: 'envelope-v1-document-v3-cutoff-block-zero',
+    note: 'cutoff block "0" is a valid block (not a missing one) and is carried over as written',
+    doc: base({ invalidatedFrom: '0', invalidatedAt: null }),
+    invalid: [],
+    preview: BASE_PREVIEW,
+  },
+  {
+    id: 'envelope-v1-document-v3-tombstones-at-cap-2000',
+    note: 'exactly 2000 tombstones (the cap) are accepted, all carried over, and do not saturate the vault; the ids are the scope prefix plus a counter, which is all validation requires',
+    doc: base({ tombstones: Array.from({ length: MAX_RECORDS }, (_, n) => `${SCOPE.sellerKeyId}:${SCOPE.chainId}:${n}`) }),
+    invalid: [],
+    preview: BASE_PREVIEW,
+  },
+  {
+    id: 'envelope-v1-document-v3-times-at-the-latest-time',
+    note: 'a reorg cutoff time and an archive time of exactly 8640000000000000 milliseconds are accepted',
+    doc: base({ invalidatedFrom: '300', invalidatedAt: MAX_TIME, receipts: [archived(RC1, MAX_TIME)] }),
+    invalid: [],
+    preview: { ...BASE_PREVIEW, receiptCount: 1 },
+  },
+  {
     id: 'envelope-v1-document-v3-pretty-printed-envelope',
     sealId: 'negative-base',
     pretty: true,
@@ -377,6 +401,9 @@ const ERR = {
   duplicateNonce: 'error.reconciliationVault.duplicateRegisteredInvoiceNonce',
   invoiceScope: 'error.reconciliationVault.registeredInvoiceHasAnotherScope',
   archivedAt: 'error.reconciliationVault.invalidArchivedReceiptTimestamp',
+  invoice: 'error.reconciliationMatch.invalidRegisteredInvoice',
+  duplicateReceipt: 'error.reconciliationVault.duplicateArchivedReceipt',
+  invoiceDigest: 'error.reconciliationMatch.invalidRegisteredInvoiceDigest',
 };
 
 const negatives = [];
@@ -447,6 +474,11 @@ const placeholders = (n) => Array.from({ length: n }, () => 0);
 addSealed('records-over-cap-2001-placeholders', 'records array one above the 2000 cap', ERR.limit, seal('records-over-cap-2001-placeholders', base({ records: placeholders(MAX_RECORDS + 1) })));
 addSealed('records-at-cap-2000-placeholders', 'exactly 2000 entries pass the count check and fail on the first entry instead', ERR.provenance, seal('records-at-cap-2000-placeholders', base({ records: placeholders(MAX_RECORDS) })));
 addSealed('tombstones-over-cap-2001-placeholders', 'tombstones array one above the same cap', ERR.limit, seal('tombstones-over-cap-2001-placeholders', base({ tombstones: placeholders(MAX_RECORDS + 1) })));
+// The invoice and receipt caps (500 each) work the same way; the accepted side of those caps (500 real signed entries) is not frozen.
+addSealed('invoices-over-cap-501-placeholders', 'invoices array one above the 500 cap', ERR.limit, seal('invoices-over-cap-501-placeholders', base({ invoices: placeholders(MAX_INVOICES + 1) })));
+addSealed('invoices-at-cap-500-placeholders', 'exactly 500 entries pass the count check and fail on the first entry instead', ERR.invoice, seal('invoices-at-cap-500-placeholders', base({ invoices: placeholders(MAX_INVOICES) })));
+addSealed('receipts-over-cap-501-placeholders', 'archived receipts array one above the 500 cap', ERR.limit, seal('receipts-over-cap-501-placeholders', base({ receipts: placeholders(MAX_RECEIPTS + 1) })));
+addSealed('receipts-at-cap-500-placeholders', 'exactly 500 entries pass the count check and fail on the first entry instead', ERR.receipt, seal('receipts-at-cap-500-placeholders', base({ receipts: placeholders(MAX_RECEIPTS) })));
 
 // Authentic ciphertext, hostile or unsupported document.
 const hostile = [
@@ -456,15 +488,23 @@ const hostile = [
   ['document-v3-missing-invalidated-at', 'version 3 without invalidatedAt', (() => { const { invalidatedAt: _omitted, ...rest } = base(); void _omitted; return rest; })(), ERR.limit],
   ['document-unknown-key', 'version 3 with an extra key', base({ extra: [] }), ERR.limit],
   ['record-from-another-scope', 'a well-formed record of another seller inside this seller envelope', base({ records: [record(OTHER_SELLER, 13, { block: 401, timestamp: 1_699_997_100, amount: '2', recordedAt: 1_699_999_000_000, provenance: 'live-scan' })] }), ERR.recordScope],
+  ['record-from-another-chain-same-seller', 'a well-formed record of this seller on another chain', base({ records: [record(OTHER_CHAIN, 13, { block: 401, timestamp: 1_699_997_100, amount: '2', recordedAt: 1_699_999_000_000, provenance: 'live-scan' })] }), ERR.recordScope],
+  ['record-provenance-unknown', 'a record whose provenance is neither live-scan nor imported-history', base({ records: [{ ...R12, provenance: 'verified-scan' }] }), ERR.provenance],
   ['record-identity-mismatch', 'a record whose id no longer matches its evidence', base({ records: [{ ...R12, id: `${R12.id.slice(0, -1)}1` }] }), ERR.auth],
   ['receipt-signature-bit-flipped', 'archived receipt with one signature bit changed', base({ receipts: [archived({ ...RC1, signature: flipHex(RC1.signature, 70) }, 1_699_999_450_000)] }), ERR.receipt],
   ['receipt-from-another-chain', 'archived receipt signed for another chain', base({ receipts: [archived(signedReceipt(OTHER_CHAIN.chainId, { invoiceDigest: I1.invoiceDigest, txHash: R5.transactionHash, stealthAddress: R5.stealthAddress, amount: '500', issuedAt: 1_699_996_000 }), 1_699_999_450_000)] }), ERR.receiptScope],
+  ['duplicate-archived-receipt', 'the same signed receipt archived twice', base({ receipts: [archived(RC1, 1_699_999_450_000), archived(RC1, 1_699_999_460_000)] }), ERR.duplicateReceipt],
+  ['archived-receipt-extra-key', 'an archived receipt entry with an unknown key next to receipt and archivedAt', base({ receipts: [{ ...archived(RC1, 1_699_999_450_000), extra: 1 }] }), ERR.receipt],
   ['receipt-archived-at-zero', 'archived receipt with a zero archive time', base({ receipts: [archived(RC1, 0)] }), ERR.archivedAt],
+  ['receipt-archived-at-above-the-latest-time', 'archived receipt with an archive time one millisecond above 8640000000000000', base({ receipts: [archived(RC1, MAX_TIME + 1)] }), ERR.archivedAt],
   ['cutoff-block-leading-zero', 'reorg cutoff block written with a leading zero', base({ invalidatedFrom: '0300' }), ERR.cutoff],
   ['cutoff-block-hex-text', 'reorg cutoff block written as 0x12c', base({ invalidatedFrom: '0x12c' }), ERR.cutoff],
   ['cutoff-block-17-digits', 'reorg cutoff block of 17 digits, one over the 16-digit limit', base({ invalidatedFrom: '10000000000000000' }), ERR.cutoff],
   ['cutoff-time-without-block', 'a reorg cutoff time with no cutoff block', base({ invalidatedAt: 1_699_999_900_000 }), ERR.cutoffTime],
   ['cutoff-time-zero', 'a reorg cutoff time of zero', base({ invalidatedFrom: '300', invalidatedAt: 0 }), ERR.cutoffTime],
+  ['cutoff-time-above-the-latest-time', 'a reorg cutoff time one millisecond above 8640000000000000', base({ invalidatedFrom: '300', invalidatedAt: MAX_TIME + 1 }), ERR.cutoffTime],
+  ['cutoff-time-as-string', 'a reorg cutoff time written as a string', base({ invalidatedFrom: '300', invalidatedAt: '1699999900000' }), ERR.cutoffTime],
+  ['saturated-flag-not-boolean', 'the saturated flag written as the string "false"', base({ saturated: 'false' }), ERR.limit],
   ['duplicate-record-id', 'the same record listed twice', base({ records: [R12, R12] }), ERR.duplicateRecord],
   ['tombstone-other-seller', 'a tombstone that starts with another seller key id', base({ tombstones: [tombstoneId(OTHER_SELLER, 97)] }), ERR.tombstone],
   ['tombstone-other-chain', 'a tombstone that starts with this seller on another chain', base({ tombstones: [tombstoneId(OTHER_CHAIN, 97)] }), ERR.tombstone],
@@ -472,6 +512,7 @@ const hostile = [
   ['duplicate-tombstone', 'the same tombstone listed twice', base({ tombstones: [tombstoneId(SCOPE, 96), tombstoneId(SCOPE, 96)] }), ERR.duplicateTombstone],
   ['duplicate-invoice-digest', 'two invoices with one digest and different nonces', base({ invoices: [I1, { ...I1, nonce: sha256hex('GhostPay test-vector reconciliation: invoice nonce reused digest').slice(0, 32) }] }), ERR.duplicateInvoice],
   ['duplicate-invoice-nonce', 'two invoices with one nonce and different digests', base({ invoices: [I1, { ...I2, nonce: I1.nonce }] }), ERR.duplicateNonce],
+  ['invoice-digest-uppercase-hex', 'a registered invoice whose digest is written in uppercase hex', base({ invoices: [{ ...I1, invoiceDigest: `0x${'AB'.repeat(32)}` }] }), ERR.invoiceDigest],
   ['invoice-for-another-chain', 'a registered invoice for another chain', base({ invoices: [registeredInvoice(OTHER_CHAIN, 5, { net: '500', createdAt: 1_699_990_000, expiresAt: 1_700_090_000, registeredAt: 1_699_989_000_000 })] }), ERR.invoiceScope],
 ];
 for (const [id, note, doc, error] of hostile) addSealed(id, note, error, seal(id, doc));

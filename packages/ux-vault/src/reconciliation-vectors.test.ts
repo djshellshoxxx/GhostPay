@@ -65,6 +65,9 @@ const NO_TIME_SATURATED_IDS = [
   'envelope-v1-document-v3-saturated-cutoff-null-time',
 ] as const;
 const NO_TIME_UNSATURATED_ID = 'envelope-v1-document-v1-unsaturated-cutoff-no-time';
+const BLOCK_ZERO_ID = 'envelope-v1-document-v3-cutoff-block-zero';
+const TOMBSTONE_CAP_ID = 'envelope-v1-document-v3-tombstones-at-cap-2000';
+const LATEST_TIME_ID = 'envelope-v1-document-v3-times-at-the-latest-time';
 const PRETTY_ID = 'envelope-v1-document-v3-pretty-printed-envelope';
 const DUPLICATE_KEY_PREFIX = 'header-duplicate-key';
 const NOW = 1_700_000_000_000;
@@ -306,6 +309,37 @@ describe('reconciliation vault frozen vectors', () => {
       expect(stored['invalidatedFrom']).toBe(String(CUT_BLOCK));
       expect(stored['invalidatedAt']).toBeNull();
       expect(stored['saturated']).toBe(false);
+    });
+  });
+
+  describe('accepted boundaries of the document validator', () => {
+    it('cutoff block "0" is accepted and stays "0" (not null) after activation', async () => {
+      const vector = vectors.valid.find((v) => v.id === BLOCK_ZERO_ID);
+      expect(vector?.document['invalidatedFrom']).toBe('0');
+      const { state, stored } = await importAndDecryptStored(vector!);
+      expect(state.readOnly).toBe(false);
+      expect(state.records).toHaveLength(1);
+      expect(stored['invalidatedFrom']).toBe('0');
+      expect(stored['invalidatedAt']).toBeNull();
+    });
+    it('exactly 2000 tombstones are accepted, all kept, and do not saturate the vault', async () => {
+      const vector = vectors.valid.find((v) => v.id === TOMBSTONE_CAP_ID);
+      const tombstones = (vector?.document['tombstones'] ?? []) as readonly string[];
+      expect(tombstones).toHaveLength(2000);
+      expect(new Set(tombstones).size).toBe(2000);
+      expect(tombstones.every((id) => id.startsWith(`${storeKey}:`))).toBe(true);
+      const { state, stored } = await importAndDecryptStored(vector!);
+      expect(state.readOnly).toBe(false);
+      expect(stored['saturated']).toBe(false);
+      expect(stored['tombstones']).toEqual(tombstones);
+    });
+    it('a cutoff time and an archive time of exactly 8640000000000000 are accepted and kept', async () => {
+      const vector = vectors.valid.find((v) => v.id === LATEST_TIME_ID);
+      expect(vector?.document['invalidatedAt']).toBe(8_640_000_000_000_000);
+      const { state, stored } = await importAndDecryptStored(vector!);
+      expect(state.receipts).toHaveLength(1);
+      expect(stored['invalidatedAt']).toBe(8_640_000_000_000_000);
+      expect((stored['receipts'] as readonly { archivedAt: number }[])[0]?.archivedAt).toBe(8_640_000_000_000_000);
     });
   });
 
