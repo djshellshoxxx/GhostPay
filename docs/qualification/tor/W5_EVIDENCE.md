@@ -131,7 +131,90 @@ Not touched: `scripts/qa/tor-privacy/**`, `.github/workflows/tor-browser-compati
 ## Open owner decisions for the lead
 
 1. Pass `VITE_GHOSTPAY_PAYMENT_BACKUP_GATE` into the Pages build, or leave the gate off there (F-W2-02).
-2. Accept the extra synthetic canvas read in W1 and raise the audit bound (F-W1-01).
+2. Accept the extra synthetic canvas read in W1 (F-W1-01). Round 2: the audit now models it as baseline 2 plus 1 with the qr-exchange
+   marker, so no bound was raised for main-equivalent; the acceptance itself is still the lead's decision.
 3. Whether to frame-guard the Pages app in code, given that a meta CSP cannot carry `frame-ancestors` (AUD-F01).
 4. Whether to stop persisting RPC and relayer URLs that carry a key in plaintext (AUD-F02).
 5. Add `scripts/qualification/**/*.test.mjs` to the CI glob and extend the Tor workflow trigger paths (X-01).
+
+## Round 2 remediation
+
+Worker W5, 2026-12-16, branch `tor/w5-privacy-audit`, base `d428dff`, round 1 head `0fd6304`, round 2 commits `6fcfe76b`, `c6674552`,
+`6676299d`, `a0bb91ba`, `330fc464` (all under `scripts/qualification/tor-privacy-audit/**`) plus the three documents. **None of this is
+Tor Browser evidence.** The static results read the bytes of release-mode Pages artifacts, the runtime results are Chromium
+158.0.8127.88 with Playwright 1.64.1, synthetic canaries and a stub RPC, and the rest are Node tests and diff reading. Tor Browser
+was not started. Node v22.23.5, 4 cores, one heavy job at a time. The scratch checkouts live under the session scratchpad and were
+made with `git archive`; W5 edited no other worktree.
+
+### Findings assigned to W5
+
+| Id | Status | Red first | Command and result |
+|---|---|---|---|
+| F-W1-01 | **Fixed** (policy: baseline 2, plus 1 only with the exact literal `READBACK_UNRELIABLE` in the same file as the reads) | `node --test scripts/qualification/tor-privacy-audit/static.test.mjs`: after the fixture was set to the reviewed baseline of 2 reads each, 3 of the 6 new tests failed (third read with the marker rejected as "used 3x, reviewed bound is 2", fourth-read message, policy shape); the other 3 are guards that must keep passing | Final: `node --test scripts/qualification/tor-privacy-audit/*.test.mjs`: tests 158, pass 158, fail 0, cancelled 0, skipped 0, todo 0. Static controls: 98, all detected (86 before; 7 canvas controls added: 5 plant a case that must fail, 2 are negative controls for the reviewed exception, one of them with the backtick form; 5 W2 controls added). Sabotage: removing the same-file rule made 4 tests fail; restored. |
+| F-W2-05 | **Fixed** (policy: the four W2 names are accepted only when the inventory given to the run has the zero-egress row `journal-backup-state` listing them under `storageNames` or `formFieldNames`) | static tests: 5 new tests errored on the missing `lib/inventory.mjs`; `run.test.mjs`: the `--inventory` pass case failed | `run.mjs --inventory <file>` added (unreadable or malformed explicit file exits 2; sabotage that swallowed the error made the usage test fail, restored). 5 static controls added (no row, row without the name, name under the wrong field, row not zero-egress, negative control with the row). |
+| Inventory row on this branch | **Not added, proven impossible** | apply W2's `7c4fa699` diff here: `node --test scripts/tests/network-egress-inventory.test.mjs`: tests 8, pass 7, fail 1: `journal-backup-state: missing apps/web/src/lib/journalBackup/marker.ts`; reverted with `git checkout` | The row stays in W2's commit; merge instructions are in [W5_REVIEW_FINDINGS.md](W5_REVIEW_FINDINGS.md), Round 2. |
+
+### Defects in W5's own round 2 work, found by running on the real artifacts and fixed
+
+1. The marker was counted only as a quoted string. The minifier writes `` `READBACK_UNRELIABLE` ``, so the W1 artifact still failed 2 after the
+   first commit. Test added first (failed), then the rule now accepts a template literal with no substitution.
+2. The first "third read" controls added one read to a baseline of 2. On the W1 artifact (3 reads plus the marker) the two negative
+   controls reported false positives (`96/98 detected`, `FAIL`). A test that runs the controls on a W1-shaped site failed first.
+   Each canvas control now sets the reads to an exact total with no marker before planting.
+3. The "no inventory row" control relied on there being no inventory, so with the W2 inventory loaded it would have been missed. A test
+   (controls on a site that carries the W2 row) failed first; the control now removes the inventory from its own copy.
+4. An edit dropped the existing "help text that only names an API" negative control. Found by diffing the control list; restored.
+   The lower bound on the control count in `static.test.mjs` went from 60 to 98 so a dropped control fails a test.
+5. A scratch setup slip (an unset shell variable made a `node_modules` symlink point at `/main/tree/node_modules`) made the W3
+   inventory test fail with `Cannot find package 'typescript'`. Root cause confirmed by reading the error and the link, relinked, 27 of 27.
+
+### Audit of each artifact (item 3)
+
+Build, for each scratch checkout: `git archive` of the head, `git init` and one commit, `cp -a` of this branch's `node_modules` (no
+dependency differs), `npm run build:libs` exit 0, `bash scripts/pages/build-pages.sh <out>` exit 0 (release mode, 19 files, release
+exclusions verified: 386, 387, 399 and 389 rendered modules). Audit: `node scripts/qualification/tor-privacy-audit/run.mjs --site
+<out>/site [--inventory <file>] --out <dir>`, runner at `330fc464`, 80 to 82 s per run, all five exit as shown.
+
+| Source | Source head | Static | Static controls | Runtime | Runtime controls | Exit and result |
+|---|---|---|---|---|---|---|
+| main-equivalent (`git -C w5 archive d428dff`) | `d428dff` | 0 fail, 4 warn, 81 info | 98 of 98 | 0 fail, 3 warn, 19 info | 33 of 33 | 0, PASS |
+| W1 `tor/w1-runtime-compat` | `71a2c93c` | 0 fail, 4 warn, 82 info | 98 of 98 | 0 fail, 3 warn, 19 info | 33 of 33 | 0, PASS (canvas `getContext` 3x and `getImageData` 3x, bound 3 via the marker in `assets/index-*.js`) |
+| W2 `tor/w2-journal-backup`, `--inventory` the W2 checkout's own | `e9552d3d` | 0 fail, 4 warn, 85 info | 98 of 98 | 0 fail, 3 warn, 19 info | 33 of 33 | 0, PASS |
+| W2, default inventory (W5's, no W2 row) | `e9552d3d` | 4 fail, 4 warn, 81 info | 98 of 98 | 0 fail, 3 warn, 19 info | 33 of 33 | 1, FAIL: the four `AUD-STORAGE-INVENTORY` findings "inventory row journal-backup-state is not present" |
+| W4 `tor/w4-network-ux` | `bcbed9b4` | 0 fail, 4 warn, 81 info | 98 of 98 | 0 fail, 3 warn, 19 info | 33 of 33 | 0, PASS |
+
+The four warnings are the same four on every artifact (no framing protection possible from a meta CSP on three pages, and `connect-src`
+allows `wss:` with no WebSocket client). Static controls were also run on the five real sites outside the full runs (98 of 98 on
+each, W2 with both inventories). Runtime capture identical in all five runs: 25 requests with the same method and normalised path
+set, 2 off-site, 0 WebSocket, 0 popup, 0 dialog, download `ghostpay-keystore.json`, final storage the settings key in localStorage
+plus the encrypted vault and the attempt journal in IndexedDB. The five `audit-report.json` files contain the prefix `GPAUDIT` 0 times.
+
+### Inventory and privacy tests (item 4)
+
+| Command | Where | Result |
+|---|---|---|
+| `node --test scripts/tests/network-egress-inventory.test.mjs scripts/tests/privacy-qualification.test.mjs scripts/pages/*.test.mjs` | W5 at `330fc464` | tests 139, pass 139, fail 0, cancelled 0, skipped 0 |
+| `node --test scripts/tests/network-egress-inventory.test.mjs scripts/tests/privacy-qualification.test.mjs`, W5 test files copied in and W5's inventory change merged with `git merge-file` (base `d428dff`, 0 conflicts) | scratch at main-equivalent, W1 `71a2c93c`, W2 `e9552d3d`, W3 `b94f61a3`, W4 `bcbed9b4` | 27 of 27 pass on each of the five (round 1: W2 failed 1 of 8 on the missing row; it now passes because W2 carries the row) |
+
+### Verification before reporting
+
+| Check | Result |
+|---|---|
+| `node --test scripts/qualification/tor-privacy-audit/*.test.mjs` | tests 158, pass 158, fail 0, cancelled 0, skipped 0 (round 1: 141) |
+| `bash scripts/scan-secrets.sh` (before every commit and at the end) | "OK: no committed env files or key material found." |
+| `git diff d428dff..HEAD -- package.json package-lock.json 'apps/*/package.json' 'packages/*/package.json'` | empty (0 bytes) |
+| `git diff d428dff HEAD --stat -- apps packages` | empty: no `apps/` or `packages/` source changed, so the full `npm test -w apps/web` (about 11 minutes) was **not run** and is UNVERIFIED for this branch |
+| `npx eslint` on the touched `.mjs` files | exit 0, 0 errors; all 8 files reported "File ignored because of a matching ignore pattern": `scripts/**` is outside the repository's lint scope, so lint proves nothing here. No `tsconfig` covers `.mjs`, so there is no typecheck for these files either (not applicable). |
+| `scripts/qa/tor-privacy/**`, `.github/workflows/**`, `scripts/pages/build-pages.sh`, `packages/external-pools/**` | untouched |
+
+### What round 2 did not do, and limits
+
+- No Tor Browser run. The marker rule and the inventory rule are static reviewer tripwires: anyone who plants both a canvas read and the
+  marker string passes the canvas check, and anyone who edits the inventory row passes the name check. Both still need a human
+  reviewer, which is the intended design of this audit (round 1 limitation, unchanged).
+- The W2 panel and gate, W4's retry behaviour under real latency, and the merged tree's full `apps/web` suite remain UNVERIFIED.
+- A real `git merge` of W2 or W3 with this branch was not possible (shallow base commits); only the inventory JSON was three-way
+  merged as text.
+- Owner decisions respected as in round 1: FHE canceled, stopped products dormant, no new contract, backend, relayer or central
+  database, no new dependency, no lowered threshold, no skipped or weakened test, no instruction to weaken a Tor Browser protection,
+  no Tor, onion or I2P service operated, bundled or required by GhostPay, no third-party telemetry, capability detection untouched.

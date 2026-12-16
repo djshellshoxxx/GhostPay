@@ -9,6 +9,9 @@ Nothing here is Tor Browser evidence. W5 did not start Tor Browser. Results come
 Pages artifact through the W5 audit (Chromium, synthetic data), running the W5 inventory tests against each branch, and
 re-running a few cheap test files. Where a result depends on Tor Browser or a live network it is marked UNVERIFIED.
 
+Round 2 (the last section of this file) records what changed after the four branches were remediated and what W5 changed in its
+own audit. The tables above are the round 1 text and are kept as written; where a status changed, round 2 says so.
+
 ## Branches reviewed
 
 | Worker | Branch | Head | Base | Scope |
@@ -202,6 +205,12 @@ there and the W5 tests check that source paths exist. Apply it on the branch tha
 
 Field names follow the existing rows; confirm the exact set against `scripts/tests/network-egress-inventory.test.mjs` when applying.
 
+Round 2: W2 added this row itself on its own branch (`7c4fa699`, with `testPaths` and `formFieldNames` in addition to the above;
+read and checked, it is accurate: the marker holds a time, a SHA-256 fingerprint, two counts and `via`, no record ids). W5 still
+cannot hold it: applying that commit's diff to this branch and running the inventory test gave 7 of 8 pass and 1 failure,
+`journal-backup-state: missing apps/web/src/lib/journalBackup/marker.ts` (then reverted). The audit now accepts the four W2 names
+only when the inventory it is given carries that row; see Round 2.
+
 ## Proposals for the lead (not applied)
 
 1. Raise the W5 audit bounds for canvas reads from 2 to 3 when W1 merges (F-W1-01); add the W2 storage names (F-W2-05).
@@ -225,3 +234,134 @@ Field names follow the existing rows; confirm the exact set against `scripts/tes
   skipped, coverage 94.07 / 90.76 / 95.82 / 97.71, thresholds untouched). W5 did not repeat it.
 - Whether the W2 and W3 stacked branches merge cleanly onto main (shallow history).
 - Locale quality of the machine-drafted `es`, `ja` and `ar` strings (each worker states this).
+
+## Round 2 (after remediation)
+
+Worker W5, 2026-12-16, branch `tor/w5-privacy-audit`, runner scripts at `330fc464`. Nothing here is Tor Browser evidence: static
+bytes, Chromium 158.0.8127.88 driven by Playwright 1.64.1 with synthetic canaries and a stub RPC, Node tests, and diff reading.
+W5 edited no other worker's worktree. Each status below was taken from the new commits themselves (`git log`, `git diff`), not
+from the workers' reports; where a worker's report and the diff differ, the diff is what is written.
+
+### Heads reviewed
+
+| Branch | Round 1 head | Round 2 head | New commits | Production files touched by the new commits |
+|---|---|---|---|---|
+| W1 `tor/w1-runtime-compat` | `4d4449a` | `71a2c93c` | 6 | `apps/web/locales/{en,es,ja,ar}.json` (2 keys), `packages/qr-exchange/src/readers.ts` (1 line plus comment), `apps/web/src/lib/browserCapabilities/index.ts` (comment only) |
+| W2 `tor/w2-journal-backup` | `45aaa83` | `e9552d3d` | 6 | `wallet.ts`, `journalBackup/{gateSeam,installGate,service,records,marker,browserPorts}.ts`, `JournalBackup.tsx`, locales, `securityKeys.ts`, `docs/privacy/network-egress-inventory.json` |
+| W3 `tor/w3-offline-recovery` | `6a431d2` | `b94f61a3` | 10 | `tools/payment-journal-reader/{reader.ts,normalize.ts,template.html,README.md}` (PR #1004 code), harness files under `scripts/qualification/tor-recovery/` |
+| W4 `tor/w4-network-ux` | `8082b44` | `bcbed9b4` | 4 | `apps/web/locales/{en,es,ja,ar}.json` (1 key); tests and docs only otherwise |
+
+All four worktrees were clean (`git status` empty) and no build or test process was running when the artifacts were built. No new
+dependency on any branch: `git diff d428dff HEAD -- package.json package-lock.json 'apps/*/package.json' 'packages/*/package.json'`
+is empty for W1, W2 and W4. W2's new `fingerprintSync` imports `@noble/hashes/sha2.js`, which `apps/web/package.json` already declares
+(`2.4.0`); it is the digest the async path already used, not a new primitive.
+
+### Artifact audit, round 2
+
+Each artifact was built in its own scratch checkout made from `git archive` (main-equivalent: `git -C w5 archive d428dff`; W1, W2,
+W4: `git archive HEAD` of that worktree), `npm run build:libs` exit 0, then `bash scripts/pages/build-pages.sh` (release mode)
+exit 0, 19 files each, release exclusions verified. Then
+`node scripts/qualification/tor-privacy-audit/run.mjs --site <site> [--inventory <file>] --out <dir>` (static, runtime and controls).
+
+| Artifact | Modules | Static | Static controls | Runtime | Runtime controls | Result |
+|---|---|---|---|---|---|---|
+| main-equivalent `d428dff` | 386 | 0 fail, 4 warn, 81 info | 98 of 98 | 0 fail, 3 warn, 19 info | 33 of 33 | **PASS** |
+| W1 `71a2c93c` | 387 | 0 fail, 4 warn, 82 info | 98 of 98 | 0 fail, 3 warn, 19 info | 33 of 33 | **PASS** (canvas reads 3x, bound 3 by marker) |
+| W2 `e9552d3d`, with W2's own inventory | 399 | 0 fail, 4 warn, 85 info | 98 of 98 | 0 fail, 3 warn, 19 info | 33 of 33 | **PASS** |
+| W2 `e9552d3d`, with the W5 inventory (default) | 399 | **4 fail**, 4 warn, 81 info | 98 of 98 | 0 fail, 3 warn, 19 info | 33 of 33 | **FAIL**, exactly the documented mismatch: `journal-backup-state` row not present, 4 names |
+| W4 `bcbed9b4` | 389 | 0 fail, 4 warn, 81 info | 98 of 98 | 0 fail, 3 warn, 19 info | 33 of 33 | **PASS** |
+
+Runtime capture, identical in all five runs: 25 requests with the same method and normalised path set, 2 off-site (the stub RPC and the
+clicked link), 0 WebSocket, 0 popup, 0 dialog, one download named `ghostpay-keystore.json`, the same final storage
+(`ghostpay.settings.v1` in localStorage, the encrypted vault and the attempt journal in IndexedDB, no cookie, cache or service worker).
+The five reports were searched for the canary prefix `GPAUDIT`: 0 matches. The W2 backup panel is still not driven by the runtime
+scenario (UNVERIFIED), so the W2 runtime result covers the default page.
+
+### What W5 changed in the audit (F-W1-01, F-W2-05)
+
+- **F-W1-01.** The canvas bound is now a per-source expectation in `lib/policy.mjs`: baseline 2 (main-equivalent), plus 1 only when
+  the exact literal `READBACK_UNRELIABLE` is in the same JavaScript file as the reads. That is the error code only the qr-exchange
+  readback check throws (absent from main, present four times in the W1 bundle: the message table and two throws and the UI mapping).
+  A new read on a main-equivalent artifact still fails (control: third read without the marker), a fourth read fails even with the
+  marker, and the marker in a comment, an identifier, a longer string, a template with a substitution or another file does not count.
+  The marker is a reviewer tripwire, not authentication (stated in the policy file and in `PRIVACY_SECURITY_AUDIT.md`).
+- **F-W2-05.** The four W2 names are accepted only when the inventory given to the run has the row `journal-backup-state`, zero-egress,
+  listing the name under `storageNames` (the two storage keys) or `formFieldNames` (the two input names). `run.mjs` reads the inventory
+  beside the runner by default and takes `--inventory <file>` for another checkout. The row was not added to this branch (its source
+  paths do not exist here and the inventory test checks they do).
+- Three defects in W5's own change were found by running it on the real artifacts and by new tests, and fixed before the final run:
+  the marker was not counted when the minifier wrote it as a backtick literal (W1 still failed 2); the new "third read" controls
+  assumed a baseline of 2 and reported two false positives on W1 (which has 3 plus the marker); the "no inventory row" control would
+  have been missed on the W2 artifact audited with the W2 inventory. A control dropped by an edit slip was restored and the control
+  count is now pinned at a lower bound of 98 so a drop fails a test.
+
+### Status of every finding
+
+"Verified" means the diff of the named commits was read. Severity is the round 1 severity.
+
+| Id | Round 2 status | Where fixed or why open |
+|---|---|---|
+| F-W1-01 | **Fixed (W5)** | W5 policy, commits `6fcfe76b`, `6676299d`, `330fc464`. W1 only added a note (`3419080e`, docs). W1 artifact now PASSES, main-equivalent still passes with bound 2. Lead still decides whether the extra synthetic read is acceptable. |
+| F-W1-02 | **Open (owner decision), documented** | W1 `9396c01b` adds a PARKED comment to `browserCapabilities/index.ts`; no code or import change, the module is still unmounted. Decision: mount behind a user action, or remove. |
+| F-W1-03 | **Fixed on W1 only** | W1 `fea289d7`: both keys reworded in en, es, ja, ar; unit and e2e assertions updated and a new copy guard (`torCopyGuard.test.ts`). `grep` on the W4 head still shows the old English text, so it is fixed only when W1 merges. |
+| F-W1-04 | **Fixed on W1, new defect N-1** | W1 `c8dae2e3`: a throw inside the readback check returns "faithful" (not verifiable). |
+| F-W1-05 | **Fixed on W3 (oracle)** | W3 `lib/help-oracle.mjs` accepts a help text that links the recovery guide beside a Node.js mention. W5 ran it on both help pages: W1 `{"ok":true,"form":"links-the-guide"}`, main `{"ok":false}`. GUID-02 stays a named `todo` on W3 until W1 merges (by design: W3's `tap.mjs` and `run.mjs` now report a `todo` that passes as a STALE TODO and exit 1; read in the diff, not re-run by W5). |
+| F-W2-01 | **Fixed on W2** | `201c2056`: a second check inside the journal lock (`checkPaymentSafeguardsLocked` in `wallet.ts` before `beforeAttemptStart`), fails closed (missing locked check, throw, promise or non-`true` answer all refuse), reads the journal through the locked store and recomputes the fingerprint synchronously. Same attempt kind as the early check (`input.kind` equals `attemptOptions?.kind ?? 'transaction'`), so non-payment kinds stay not-gated. |
+| F-W2-02 | **Open (owner decision)** | Pages build still strips `VITE_*`; W2 did not touch `build-pages.sh` (not its path). |
+| F-W2-03 | **Partly fixed, still open (Low now)** | `520e4432` adds `journalBackup.status.coverage` and rewrites `status.stale` ("does not include the latest change, such as a payment you just started"). No prompt after a payment on the pay result surface (`Pay.tsx` not touched; W2 says it is left to its owner). A user who pays and closes the browser without opening the backup panel never sees the text. |
+| F-W2-04 | **Documented, no code change** | `ebb97c4d`: comments in `marker.ts` and `gateSeam.ts`, and the inventory row's `privatePath`. Not written beside the shared-origin text on `privacy.html` (that file is W1's). |
+| F-W2-05 | **Fixed (W2 row, W5 policy)** | W2 `7c4fa699` (row) and W5 `c6674552` (policy). Merge result below. |
+| F-W2-06 | **Fixed as wording** | `89ca176a`: "Backup checked in memory; confirm the file is saved." `requireFileConfirmation` stays off by default (owner decision stays). |
+| F-W3-01 | **Fixed on W3 (PR #1004 code)** | `d1ec9b01` `normalize.ts`: one leading byte-order mark, edge ASCII whitespace and upper-case hex after the last dot are undone; prefix case and interior content are untouched, so authenticated decryption still decides integrity; file size cap raised by 1024 bytes. Tests `6abe2f7c`. |
+| F-W3-02 | **Fixed on W3 (PR #1004 code)** | `d5fbbafe`: a `<noscript>` notice in `template.html` that says the page needs JavaScript, not to lower Tor Browser's level or install an extension, and to use a different browser on the same computer with the network off. It has no link, script or style. Guarded by `0b463bcf`. |
+| F-W3-03 | **Fixed on W3** | `fd384c75`: open gaps name their owner and a gap that starts passing fails the run until the `todo` is removed. |
+| F-W4-01 | **Fixed on W4** | `de9990aa`: the notice now says the other browser or wallet should also use Tor or a network path the user trusts, that it otherwise shows the network address to every site and RPC provider it contacts, and that the link contains a key and goes only over a private channel; in en, es, ja, ar, each pinned by a test. |
+| F-W4-02 | **Closed (info)** | `bfa871cd` pins by test that a pre-aborted submission sends nothing and is not reported as unknown. Behaviour unchanged. |
+| X-01 | **Open (lead)** | Neither workflow may be edited by W5 or the workers. |
+| X-02 | **Open (lead)** | Merge order unchanged. The inventory JSON now changes on W2 and W5; see merge instructions. |
+
+### Defects introduced by the remediation commits (differential review of the new commits only)
+
+| Id | Sev | Where | Finding | Remediation |
+|---|---|---|---|---|
+| N-1 | Low | W1 `packages/qr-exchange/src/readers.ts` `readbackIsFaithful`, `c8dae2e3` | The catch returns `true` for every exception, including a `SecurityError` on the check's own `getImageData`. Under `verifyReadback`, the same `SecurityError` on the user's image already becomes `READBACK_UNRELIABLE`. So a browser that blocks the second read but not the first now tells the user "no QR found", which is the message this check exists to prevent in a canvas-protected browser. The new tests use `new Error('out of memory')` only; no `SecurityError` case. | Owner W1: in the catch, treat `error.name === 'SecurityError'` as unreliable and keep `true` for other errors; add the test. |
+| N-2 | Info | W4 `NoWalletNotice.test.tsx`, `39a16474` | The test's negative regex was relaxed by exactly the words "private channel" and tightened elsewhere (`privacy`, `hidden`, `hides`). Justified in a comment. Not a weakening. The es, ja and ar patterns match machine-drafted text and must change with a native review. | None. |
+| N-3 | Info | W2 `JournalBackup.tsx`, `520e4432` | The coverage sentence is shown only when the settled state is verified. The reader who most needs it (just paid, now stale) gets the stale sentence instead, which says the same in other words. | Covered by F-W2-03 remaining item. |
+
+No remediation commit adds a network call, a dependency, a console call, an edit to a stopped product or FHE, a lowered threshold, a
+skipped test or a weakened assertion. Sentence scan of all added lines for `anonymous`, `secure`, `complete recovery`, `guarantee`,
+`untraceable`, `turn off` and "allow site storage": hits are only inside negative assertions, the copy guard's bad and good example strings, and the workers' own evidence text.
+
+### Inventory tests against each head, with the W5 files merged in
+
+For each of main-equivalent, W1, W2, W3 and W4: scratch checkout of the head, W5's `network-egress-inventory.test.mjs` and
+`privacy-qualification.test.mjs` copied in, and W5's inventory change merged into that checkout's inventory by `git merge-file`
+(base `d428dff`, 0 conflicts for all five). `node --test scripts/tests/network-egress-inventory.test.mjs scripts/tests/privacy-qualification.test.mjs`:
+27 of 27 pass on all five, including W2 (round 1: 7 of 8 failed on the missing row). The W3 run first failed with
+`Cannot find package 'typescript'`: the cause was a wrong symlink in W5's scratch setup (an unset shell variable), not W3; relinked, 27 of 27.
+On the W5 branch itself: `node --test scripts/tests/network-egress-inventory.test.mjs scripts/tests/privacy-qualification.test.mjs scripts/pages/*.test.mjs`:
+139 tests, 139 pass (unchanged).
+
+The merge of the inventory JSON is a three-way text merge of file versions. A real `git merge` of W2 or W3 with W5 is still not
+possible locally (their histories are shallow grafts), so it is UNVERIFIED that the branches merge, only that the two JSON files do.
+
+### Merge-time instructions for the lead (F-W2-05, F-W1-01)
+
+1. Land W5 and W2 in either order. `docs/privacy/network-egress-inventory.json` changes on both; the two edits are in different
+   places and merged without conflict by `git merge-file`. `docs/ai/ACTIVE_WORK.md` will conflict: keep both claims.
+2. After the merge, run `node --test scripts/tests/network-egress-inventory.test.mjs`: it must pass 8 of 8 (the W2 row's source and test
+   paths exist on the merged tree).
+3. Build the Pages artifact of the merged tree and run `node scripts/qualification/tor-privacy-audit/run.mjs --site <site>`. The default
+   inventory is the merged one, so the four W2 names pass with no further edit. If it reports `inventory row journal-backup-state is not
+   present`, the row was lost in the merge: restore it from `7c4fa699`.
+4. When W1 merges, the canvas reads are 3 and the marker `READBACK_UNRELIABLE` is present, so the audit passes with bound 3. If a later
+   change adds a fourth read, or removes the marker while keeping the third read, the audit fails and a reviewer must decide.
+5. If W2 is audited alone from a W5 checkout, pass `--inventory <W2 checkout>/docs/privacy/network-egress-inventory.json`.
+
+### Still open, and what is UNVERIFIED in round 2
+
+- Open owner decisions: F-W1-02 (mount or remove the parked module), F-W2-02 (the gate flag cannot reach the Pages build), the rest of
+  F-W2-03 (a prompt on the pay result surface), N-1, X-01, X-02. W2's `requireFileConfirmation` default.
+- UNVERIFIED: everything in Tor Browser at every security level; the W2 panel and gate at run time; real-latency behaviour of W4's
+  retries; the full `apps/web` suite on any branch or on the merged tree (W5 changed no `apps/web` file and did not run it); whether
+  W2 and W3 merge onto main as git branches; the machine-drafted `es`, `ja` and `ar` strings of every worker.
