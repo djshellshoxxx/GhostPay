@@ -1,3 +1,13 @@
+# GP-UX-DESIGN-SYSTEM-01 • task-first Home, design tokens, backup checklist and UX qualification (2026-12-16 UTC)
+
+Worker: Claude Code session (lead; research, audit and matrix sub-agents wrote only `docs/ux/**`). Branch `nodata/admiring-gates-20nxnd`, base `main` `d428dffc57472149bf64bfced016965a972e3b7a`. Scope: Dec-15 owner scope P1 "UI/UX" and P2 "accessibility and mobile qualification". Additive claim only.
+
+- Owned: new `apps/web/src/styles/tokens.css`, `apps/web/src/styles/tokens.contrast.test.ts`, `apps/web/src/components/{SetupStatus,FeeSummary,BackupChecklist}.tsx` and `BackupChecklist.test.tsx`, `apps/web/src/views/Home.test.tsx`, `apps/web/e2e/{ux-home-layout,ux-lab-performance}.spec.ts`, `docs/ux/**`. Edited with the smallest footprint: `apps/web/src/views/Home.tsx` (rewritten; stale drafts #251 #766 #776 #782 #789 #818 #841 #842 touch it), `apps/web/src/styles/app.css` (token adoption, nav, buttons, Home), `apps/web/src/AppShell.tsx` (testnet badge and header grouping only; nav labels and order unchanged), `apps/web/public/appearance.css` (additive design-token colour variables only; the palette is unchanged), `apps/web/src/views/SellerKeys.tsx` (one import, one `<BackupChecklist>` line, download button class; recovery owners #941 et al. keep everything else), `apps/web/locales/{en,es,ar,ja}.json` and `apps/web/src/i18n/securityKeys.ts` (new `home.*`, `backupChecklist.*`, `app.shell.testnetBadge` keys), `apps/web/src/App.test.tsx` (one button name).
+- Not owned: recovery semantics, backup gate and waiver (`BackupGate`, `lib/session.ts`), payment, scan, sweep and privacy-provider code, Privacy Pools, RAILGUN, BN254, Tor, offline recovery, recovery manifests, encrypted journal. No stopped product (F01 F02 F04 F08 F09 F11 F12 F13 P07 F14) is touched or activated. No dependency, contract, workflow, telemetry or external request is added.
+- Acceptance: Home leads with the two everyday tasks and shows only custody states that `lib/session.ts` evidences; fees and the testnet limitation stay visible on Home; the two required backup steps appear before the waiver; token colour pairs meet WCAG 2.2 AA in light and dark (unit test); Home has no horizontal scroll, no control under 44 px and no axe violation at 320 to 1920 px in both themes; reduced motion removes transitions; lab LCP, CLS and INP are recorded with budgets on desktop. Unaudited, testnet-only; no human usability testing was performed.
+
+---
+
 # GP-CS-ENGINEERING-01 • dormant confidential payment review (2026-12-15)
 
 Codex coordinator on `feat/gp-cs-01-dormant-review`, base `2dc73377bb61f8286cd8b8de7eed9911cf85dfb4`. Scope per #990 revision 3. Reviewed open PRs, remote branches and released lease generation 88. Additive claim only.
