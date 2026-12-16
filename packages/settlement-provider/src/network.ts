@@ -169,7 +169,11 @@ export function formatAmount(units: bigint, decimals: number): string {
   if (typeof units !== 'bigint' || units < 0n) return fail('AMOUNT_INVALID', 'amount must be a non-negative bigint');
   const s = units.toString().padStart(decimals + 1, '0');
   const int = s.slice(0, s.length - decimals);
-  const frac = s.slice(s.length - decimals).replace(/0+$/, '');
+  // Linear trailing-zero trim (no backtracking regex; CodeQL js/polynomial-redos).
+  const rawFrac = s.slice(s.length - decimals);
+  let end = rawFrac.length;
+  while (end > 0 && rawFrac.charCodeAt(end - 1) === 48) end--;
+  const frac = rawFrac.slice(0, end);
   return frac === '' ? int : `${int}.${frac}`;
 }
 

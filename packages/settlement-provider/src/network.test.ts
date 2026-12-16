@@ -136,6 +136,10 @@ describe('amounts', () => {
     expect(formatAmount(1n, 6)).toBe('0.000001');
     expect(formatAmount(0n, 6)).toBe('0');
     expect(formatAmount(10n, 0)).toBe('10');
+    // Regression (CodeQL js/polynomial-redos): trailing-zero trim is linear and exact at the 36-decimal bound.
+    expect(formatAmount(10n ** 36n, 36)).toBe('1');
+    expect(formatAmount(10n ** 36n + 10n, 36)).toBe('1.00000000000000000000000000000000001');
+    expect(formatAmount(100n, 36)).toBe('0.0000000000000000000000000000000001');
     expect(code(() => formatAmount(-1n, 6))).toBe('AMOUNT_INVALID');
     expect(code(() => formatAmount(1 as never, 6))).toBe('AMOUNT_INVALID');
     expect(code(() => formatAmount(1n, -1))).toBe('INVALID_INPUT');
