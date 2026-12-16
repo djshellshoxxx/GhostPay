@@ -1,3 +1,12 @@
+# BL-08 No-RPC first run: localized manifest refusal reasons and an Open Settings action (2026-12-16)
+
+Worker: Claude Code BL-08 lane. Branch `nodata/determined-curie-bc4agx-bl08-no-rpc-first-run`, base `origin/main` `d428dffc57472149bf64bfced016965a972e3b7a`.
+Owned paths: `apps/web/src/lib/manifest.ts` (+ its tests), `apps/web/src/components/NeedsRpcNotice.tsx` and `.test.tsx` (new), `apps/web/src/components/ManifestBanner.tsx` (read only unless needed), `apps/web/src/views/{Pay,Scan,Sweep}.tsx` (notice and manifest sites only; Pay is contended with #885, #1000, #847, #991, #906), `apps/web/src/features/registry/RegistryView.tsx`. Additive-only edits to `apps/web/locales/{en,es,ja,ar}.json` (one new `rpcSetup.*` namespace) and `apps/web/src/i18n/securityKeys.ts`. Minimal type-follow edits outside the list: `apps/web/src/components/Disclosure.tsx`, `apps/web/src/lib/pagesOrigin.ts`. Not touched: `apps/web/src/views/Settings.tsx` (the #770/#780 line owns it).
+Acceptance: `ManifestState.invalid` carries a message descriptor, not an English string, and Pay, Sweep render it through the translator; a shared `NeedsRpcNotice` with an Open Settings button (44px target, accessible name) replaces the text-only no-RPC messages in Pay review, Scan, Sweep balance read and Registry; the invoice fragment survives the round trip to Settings; four catalogs and the i18n and security-key tests stay green. No new egress, no gate weakened.
+Scope of the Open Settings action: the four surfaces above, plus the Pay checkout refusals that ask for an RPC after one is removed mid flow (approve, revoke, permit, fiat price, gas buffer). Follow-ups, not done here: `policy.error.noRpc` (policy panels), `walletAttempts.rpcRequired` (`WalletAttempts.tsx`), the outcome shown when Send is refused after a confirmed approval with the RPC removed (it keeps the approved-payment wording and has no action), and focusing the chain's RPC field in Settings. `NeedsRpcNotice.test.tsx` fails when a new catalog message asks for an RPC in Settings and is in neither the action list nor that follow-up list.
+
+---
+
 # GP-CS-ENGINEERING-01 • dormant confidential payment review (2026-12-15)
 
 Codex coordinator on `feat/gp-cs-01-dormant-review`, base `2dc73377bb61f8286cd8b8de7eed9911cf85dfb4`. Scope per #990 revision 3. Reviewed open PRs, remote branches and released lease generation 88. Additive claim only.

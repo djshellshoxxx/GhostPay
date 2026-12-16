@@ -182,7 +182,7 @@ describe('Sweep quote lifecycle', () => {
       if (change === 'session') m.update({ session: generateSession() });
       if (change === 'app lock') act(() => { notifyAppLock('idle'); });
       if (change === 'relayer') m.update({ settings: { ...original.settings, relayerUrl: 'https://other-relayer.test' } });
-      if (change === 'manifest') m.updateServices({ loadManifest: () => Promise.resolve({ status: 'invalid', reason: 'synthetic manifest change' }) });
+      if (change === 'manifest') m.updateServices({ loadManifest: () => Promise.resolve({ status: 'invalid', reason: { key: 'rpcSetup.manifest.failedValidation' } }) });
       if (change === 'transport') m.updateServices({ fetchFn: () => Promise.reject(new Error('must not request another transport')) });
       if (change === 'mode') {
         fireEvent.click(screen.getByLabelText(/^Directly/));

@@ -3,6 +3,7 @@
 | Symptom | Likely cause | What to do |
 |---|---|---|
 | "Payments disabled on this chain" | Missing or invalid deployment information, or failed RPC verification; no manifest ships in this repository | Check the reviewed build and RPC configuration. Do not bypass deployment-signature or code checks. |
+| "An RPC for this chain is needed to verify the contracts" (Pay, Sweep), "Configure an RPC" (Scan) or "Set an RPC endpoint" (Registry) | You have not saved an RPC for that chain yet, and this app checks the contracts against the deployment manifest through your own RPC before it builds anything | Press **Open Settings** in the notice, add an RPC for that chain, then come back. The button only opens Settings; it saves nothing. An invoice link you pasted stays in this tab while you are in Settings, except a private invoice with a wallet connected, which is dropped when you leave checkout, so paste it again. |
 | Invoice rejected: tampered, too large or invalid | The link was cut off, edited, re-encoded by a messenger, or is bigger than 16 KiB | Ask the seller to resend the link as plain text. The app sends nothing when parsing fails. |
 | "Signature" shown as invalid | The invoice content was changed after signing | Do not pay. Ask the seller for a new link. |
 | Invoice expired | The seller's validity window passed | Ask for a new invoice. |
