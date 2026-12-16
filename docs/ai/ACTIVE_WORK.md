@@ -25,6 +25,16 @@ Acceptance: red-to-green reproduction of `#800` journal recovery & capacity boun
 
 ---
 
+# Tor compatibility W2: payer journal backup, restore and payment safeguard gate (2026-12-16)
+
+Worker: Tor-compat W2 (Claude). Branch `tor/w2-journal-backup`. Base: PR #908 head `d693c7aab2958447b97a0e1eb2ad0729d3a24359` (PR base will be `feat/c07-durable-payment-attempts`).
+Owned paths (new, additive): `apps/web/src/lib/journalBackup/**`, `apps/web/src/components/JournalBackup*.tsx` plus tests, `docs/qualification/tor/W2_EVIDENCE.md`, new `journalBackup.*` locale namespace in `apps/web/locales/{en,ja,es}.json`.
+Minimal seams only: one mount in `apps/web/src/components/WalletAttempts.tsx`; one separately committed, `[owner-review]` payment safeguard seam in `apps/web/src/lib/wallet.ts` and `apps/web/src/main.tsx` (#886/#908 surfaces; inert unless the build flag `VITE_GHOSTPAY_PAYMENT_BACKUP_GATE=enforce` is set).
+Does not edit: `duplicateAttemptJournal.ts`, `attemptJournalStorage.ts`, `attemptJournalPortable.ts` (#908), `Pay.tsx` (#1000), `tools/payment-journal-reader/**` (#1004), `scripts/qa/tor-privacy/**` (#916), the Tor workflow. The v1 portable format is used as is.
+Acceptance: encrypted export of the payer journal with passphrase; blob kept alive; `exported-unverified` becomes `verified` only after an in-memory re-decrypt and record comparison with the live journal; stale after any later journal change; restore previews counts, merges idempotently through `importAttemptJournal` and never downgrades records; wrong passphrase, bit flip, truncation, version mismatch, quota and unavailable storage give explicit states; pure payment safeguard policy with a test per state; simulated storage wipe restores duplicate-submission refusal; en/ja/es copy and accessibility checks. Chromium, jsdom and fake IndexedDB results are not Tor Browser evidence.
+
+---
+
 # SCAN-A/SCAN-B slice — optional reference service for the public `/v1/logs` announcement API (2026-11-25 UTC)
 
 - Worker: Claude Code session `serene-hawking-kjd54q` (single lead worker; no delegated workers). Branch `claude/serene-hawking-kjd54q`, base `main` `5dc05bd6b73effef3d6fd3443a2e2fdde1103d3a`.
