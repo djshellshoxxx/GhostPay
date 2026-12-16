@@ -8,6 +8,10 @@
 // deployment block, (4) interrupted rescan resumed from its checkpoint, (5) reconcile by receipt and by nullifiers,
 // (6) wipe between send and reconcile, (7) creation block after activity, (8) corrupted / incomplete inventories and
 // the spend gate. "Wipe" = stop the engine and start it over a NEW empty memdown store (the old one is dropped).
+// R1 (FINAL API): the local deployment pins minConfirmations 12 (restore and reconcile use the deployment's depth);
+// restore gets the live journal, the proxy and the depth from provider.recoveryBindings(); receipts count only when
+// bound (to = proxy, calldata digest recorded, intent effect in the logs); inventories record the first activity
+// block (W1c D2); the spend gate needs a branded backup confirmation and the engine's wallet fingerprint and scan start.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { cpus, totalmem } from 'node:os';
 import { resolve } from 'node:path';
@@ -55,7 +59,7 @@ export async function runRecoveryE2E({ out, label = 'run' } = {}) {
   };
   let env;
   try {
-    env = await K.setupLocalRailgun();
+    env = await K.setupLocalRailgun({ minConfirmations: 12 });
     Object.assign(timings, env.timings);
     const payerEOA = await C.fundedRandomWallet(env.provider);
     const payeeEOA = await C.fundedRandomWallet(env.provider);
@@ -74,8 +78,7 @@ export async function runRecoveryE2E({ out, label = 'run' } = {}) {
     const sdkPort = (w, eoa) => P.createSdkEnginePort({ wallet: w, publicWallet: pub(eoa), reader, artifactDir: K.ARTIFACT_DIR, railgunAbi: env.railgunAbi, storage: storageRef });
     const payerSdk = sdkPort(payerW, payerEOA);
     const payeeSdk = sdkPort(payeeW, payeeEOA);
-    const base = { deployment: env.deployment, policy: tk.policy, reader, verifier, journal, seal: sealer.seal, open: sealer.open, approval: tk.approval };
-    const payerProvider = RG.createRailgunSettlementProvider({ ...base, port: payerSdk.port });
+    const base = { deployment: env.deployment, policy: tk.policy, reader, verifier, seal: sealer.seal, open: sealer.open, approval: tk.approval };
     const sessions = countingSessions();
 
     // ------------------------------------------------------------------ (1) offline derivation (engine without provider)
@@ -90,8 +93,16 @@ export async function runRecoveryE2E({ out, label = 'run' } = {}) {
     rec.check('1.fingerprintFromOfflineAddressMatches', (await RG.railgunWalletFingerprint(offPayer)) === fpPayer, { fingerprint: `${fpPayer.slice(0, 20)}...` });
     await PE.attachProvider(env.faults.url);
     ev.creationBlock = C0;
+    const payerWired = await K.createRailgunProvider({
+      base, port: payerSdk.port, journal, restore: P.createSdkRestorePort({ wallet: payerW, reader, storage: storageRef, enginePort: payerSdk }).port, creationBlock: C0,
+      restorePhase: () => RG.readRestorePhase(sessions.store, fpPayer),
+    });
+    const payerProvider = payerWired.provider;
+    const auth = (intent) => K.authorizeReviewed(payerProvider, intent, { from: payerEOA.address });
+    const payeeBackup = await RG.confirmRailgunBackup({ walletFingerprint: fpPayee, port: { deriveRailgunAddress: () => payeeW.deriveAddressOffline() }, now: now() - 1 });
+    const bindings = () => payerProvider.recoveryBindings();
+    const journalView = async () => (await journal.list()).map((r) => ({ intentDigest: r.intentDigest, state: r.state, everSubmitted: r.everSubmitted }));
 
-    ctx.storage.meta.creationBlocks = { [payerW.id]: C0, [payeeW.id]: C0 };
     const wipe = async (lbl) => {
       await PE.stopPortEngine();
       ctx.storage = PE.createLocalStorage(lbl);
@@ -106,30 +117,37 @@ export async function runRecoveryE2E({ out, label = 'run' } = {}) {
     // ------------------------------------------------------------------ activity: shield, 1200 blocks, transfer, shield
     const deposit = async (amount, { sendShield = true } = {}) => {
       const intent = K.newIntent({ operation: 'deposit', asset: tk.address, amount, recipient: payer.railgunAddress });
-      const auth = await payerProvider.authorize(intent, { from: payerEOA.address });
+      const a = await auth(intent);
       const receipts = [];
-      for (const [i, tx] of auth.transactions.entries()) {
-        if (!sendShield && i === auth.transactions.length - 1) break;
+      for (const [i, tx] of a.transactions.entries()) {
+        if (!sendShield && i === a.transactions.length - 1) break;
         receipts.push(await K.signAndSend(payerEOA, tx));
       }
-      return { intent, auth, receipts };
+      return { intent, auth: a, receipts };
     };
     const transfer = async (amount, recipient) => {
       const intent = K.newIntent({ operation: 'private-transfer', asset: tk.address, amount, recipient });
-      const auth = await payerProvider.authorize(intent, { from: payerEOA.address });
-      const receipt = await K.signAndSend(payerEOA, auth.transactions[0]);
-      return { intent, auth, receipt };
+      const a = await auth(intent);
+      const receipt = await K.signAndSend(payerEOA, a.transactions[0]);
+      return { intent, auth: a, receipt };
     };
     const s1 = await deposit(AMOUNTS.shield);
     const B1 = s1.receipts.at(-1).blockNumber;
-    await payerProvider.reconcile({ intentDigest: s1.auth.intentDigest, txHash: s1.receipts.at(-1).hash });
+    const s1Inc = await payerProvider.reconcile({ intentDigest: s1.auth.intentDigest, txHash: s1.receipts.at(-1).hash });
+    rec.check('activity.depositIncludedBeforeDepth(minConf12)', s1Inc.status === 'included' && s1Inc.state === 'included', s1Inc);
     await K.mine(env, 1200);
+    const s1Rec = await payerProvider.reconcile({ intentDigest: s1.auth.intentDigest, txHash: s1.receipts.at(-1).hash });
+    rec.check('activity.depositConfirmedAtDepth', s1Rec.status === 'confirmed', s1Rec);
     const t1 = await K.phase(timings, 'activity.transfer1(prove)', () => transfer(AMOUNTS.t1, payee.railgunAddress));
     const B2 = t1.receipt.blockNumber;
-    await payerProvider.reconcile({ intentDigest: t1.auth.intentDigest, txHash: t1.receipt.hash });
+    // FINAL guard: every authorization is exclusive, so each intent is confirmed (12 blocks) before the next one.
+    await K.mine(env, 12);
+    const t1Rec = await payerProvider.reconcile({ intentDigest: t1.auth.intentDigest, txHash: t1.receipt.hash });
     const s2 = await deposit(AMOUNTS.shield2);
     const B3 = s2.receipts.at(-1).blockNumber;
-    await payerProvider.reconcile({ intentDigest: s2.auth.intentDigest, txHash: s2.receipts.at(-1).hash });
+    await K.mine(env, 12);
+    const s2Rec = await payerProvider.reconcile({ intentDigest: s2.auth.intentDigest, txHash: s2.receipts.at(-1).hash });
+    rec.check('activity.reconciledConfirmed', t1Rec.status === 'confirmed' && s2Rec.status === 'confirmed', { t1Rec, s2Rec });
     const P0 = await K.phase(timings, 'activity.scanPayer', () => balanceOf(payerSdk));
     const Q0 = await balanceOf(payeeSdk);
     const expectP0 = AMOUNTS.shield - fee(AMOUNTS.shield) - AMOUNTS.t1 + AMOUNTS.shield2 - fee(AMOUNTS.shield2);
@@ -137,39 +155,58 @@ export async function runRecoveryE2E({ out, label = 'run' } = {}) {
     ev.activity = { C0, B1, B2, B3, head: await env.provider.getBlockNumber() };
 
     const confirmedEntry = async (digest, block) => ({ intentDigest: digest, chainId: 31337, state: 'confirmed', everSubmitted: true, txHash: null, nullifiers: [], includedBlock: block });
-    const spendEntry = async (digest, { state = 'submitted', txHash = null, includedBlock = null, withNullifiers = true } = {}) => {
+    /** Inventory entry from the journal payload (nullifiers, calldata digests, npk), as recoveryBindings() exports it. */
+    const journalEntry = async (digest, { state = 'submitted', txHash = null, includedBlock = null, withNullifiers = true } = {}) => {
       const r = await journal.get(digest);
       const p = sealer.peek(r.payload);
-      return { intentDigest: digest, chainId: 31337, state, everSubmitted: true, txHash, nullifiers: withNullifiers ? p.nullifiers.map((n) => ({ treeNumber: p.tree, nullifier: n })) : [], includedBlock };
+      return {
+        intentDigest: digest, chainId: 31337, state, everSubmitted: true, txHash, nullifiers: withNullifiers ? p.nullifiers.map((n) => ({ treeNumber: p.tree, nullifier: n })) : [], includedBlock,
+        txKeccak: p.txKeccak, npk: p.op === 'deposit' ? p.npk : null,
+      };
     };
-    const inventory = async ({ fp, seq, creationBlock, lastActivityBlock, intents = [], lastFullScanBlock = null, lastFullScanAt = null }) => {
-      const built = RG.buildInventory({ walletFingerprint: fp, derivationIndex: 0, usesMnemonicPassword: false, sequence: seq, journalCoverage: 'complete', chains: [{ chainId: 31337, creationBlock, lastFullScanBlock, lastFullScanAt, lastActivityBlock }], intents });
+    const spendEntry = journalEntry;
+    const inventory = async ({ fp, seq, creationBlock, firstActivityBlock = null, lastActivityBlock, intents = [], lastFullScanBlock = null, lastFullScanAt = null, journalRecordCount = null }) => {
+      const built = RG.buildInventory({
+        walletFingerprint: fp, derivationIndex: 0, usesMnemonicPassword: false, sequence: seq, journalCoverage: 'complete', journalRecordCount,
+        chains: [{ chainId: 31337, creationBlock, firstActivityBlock, lastFullScanBlock, lastFullScanAt, lastActivityBlock }], intents,
+      });
       const bytes = await RG.encodeInventory(built);
       return { built, bytes, verified: await RG.decodeInventory(bytes) };
     };
     const payerIntents1 = [await confirmedEntry(s1.auth.intentDigest, B1), await confirmedEntry(t1.auth.intentDigest, B2), await confirmedEntry(s2.auth.intentDigest, B3)];
-    const invPayer1 = await inventory({ fp: fpPayer, seq: 1, creationBlock: C0, lastActivityBlock: B3, intents: payerIntents1 });
-    const invPayee1 = await inventory({ fp: fpPayee, seq: 1, creationBlock: C0, lastActivityBlock: B2 });
+    const invPayer1 = await inventory({ fp: fpPayer, seq: 1, creationBlock: C0, firstActivityBlock: B1, lastActivityBlock: B3, intents: payerIntents1 });
+    const invPayee1 = await inventory({ fp: fpPayee, seq: 1, creationBlock: C0, firstActivityBlock: B2, lastActivityBlock: B2 });
     ev.inventoryBytes = invPayer1.bytes.length;
 
+    /** restore args from the provider (R1-INT): live journal (payer only), proxy and confirmation depth per chain. */
+    const restoreArgs = async (w) => {
+      const b = await bindings();
+      return { ...(w === payeeW ? { journal: [] } : { journal: b.journal }), railgunProxies: b.railgunProxies, minConfirmations: b.minConfirmations };
+    };
     const restore = async (id, w, sdk, inv, opts = {}) => {
       const rp = restorePortFor(w, sdk);
-      const before = sessions.writes();
+      const st = opts.sessions ?? sessions;
+      const before = st.writes();
       const t0 = performance.now();
-      const r = await K.refusal(() => RG.restoreRailgunWallet({ inventory: inv, port: opts.port?.(rp.port) ?? rp.port, sessions: sessions.store, now, ...opts.args }));
+      const args = await restoreArgs(w);
+      const r = await K.refusal(() => RG.restoreRailgunWallet({ inventory: inv, port: opts.port?.(rp.port) ?? rp.port, sessions: st.store, now, ...args, ...opts.args }));
       const entry = {
         id, ms: Math.round(performance.now() - t0), refused: r.threw, reason: r.reason ?? null, code: r.code ?? null,
         phase: r.value?.phase ?? null, chains: r.value?.chains ?? null, flags: r.value?.flags ?? null, reconciliations: r.value?.reconciliations ?? null,
-        unresolved: r.value?.unresolved ?? null, sessionWrites: sessions.writes() - before, portCalls: { ...rp.calls },
+        unresolved: r.value?.unresolved ?? null, sessionWrites: st.writes() - before, portCalls: { ...rp.calls },
       };
       ev.restores.push(K.jsonSafe(entry));
       return { ...entry, report: r.value, rp };
     };
-    const gate = async (inv, fp, rp, openJournal) => K.refusal(async () => RG.assertRailgunSpendSafeguards({
-      inventory: inv, chainId: 31337, backupConfirmation: { walletFingerprint: fp, method: 'seed-reentry-fingerprint-match', confirmedAt: now() },
-      openJournal: openJournal ?? (await journal.list()).map((r) => ({ intentDigest: r.intentDigest, state: r.state })),
-      local: await rp.readLocalState(31337), headBlock: Number(await reader.getBlockNumber()), now: now(), restorePhase: await RG.readRestorePhase(sessions.store, fp),
-    }));
+    const gate = async (inv, fp, rp, { openJournal, backupConfirmation = fp === fpPayer ? payerWired.backupConfirmation : payeeBackup } = {}) => K.refusal(async () => {
+      const j = openJournal ?? (await journalView());
+      return RG.assertRailgunSpendSafeguards({
+        inventory: inv, chainId: 31337, backupConfirmation, openJournal: j, journalRecordCount: j.length,
+        local: await rp.readLocalState(31337), headBlock: Number(await reader.getBlockNumber()), now: now(), restorePhase: await RG.readRestorePhase(sessions.store, fp),
+      });
+    });
+    const plainBackup = await gate(invPayer1.verified, fpPayer, restorePortFor(payerW, payerSdk).port, { backupConfirmation: { walletFingerprint: fpPayer, method: 'seed-reentry-fingerprint-match', confirmedAt: now() } });
+    rec.check('8.gate.plainBackupObjectRefused(BACKUP_UNCONFIRMED, RG-REC-03)', plainBackup.threw && plainBackup.reason === 'BACKUP_UNCONFIRMED', { ...plainBackup, error: undefined });
 
     // ------------------------------------------------------------------ (2) wrong credentials
     for (const [id, variant] of [['wrongPassword', payerW.variant({ password: 'not-the-password' })], ['wrongIndex', payerW.variant({ index: 1 })]]) {
@@ -188,9 +225,17 @@ export async function runRecoveryE2E({ out, label = 'run' } = {}) {
     rec.check('8.truncatedRefused', c2.threw && ['INVENTORY_INTEGRITY', 'INVENTORY_MALFORMED'].includes(c2.reason), c2);
     const c3 = await restore('8.notDecodedInventory', payerW, payerSdk, invPayer1.built);
     rec.check('8.undecodedInventoryRefused', c3.refused && c3.reason === 'INVENTORY_UNVERIFIED' && c3.sessionWrites === 0, c3);
-    const incomplete = await inventory({ fp: fpPayer, seq: 1, creationBlock: C0, lastActivityBlock: B3, intents: [{ intentDigest: t1.auth.intentDigest, chainId: 31337, state: 'submitted', everSubmitted: true, txHash: null, nullifiers: [], includedBlock: null }] });
-    const c4 = await restore('8.incompleteIntent', payerW, payerSdk, incomplete.verified);
-    rec.check('8.incompleteInventoryRefused(unreconcilable intent)', c4.refused && c4.reason === 'INVENTORY_INCOMPLETE' && c4.sessionWrites === 0 && c4.portCalls.deriveRailgunAddress === 0, c4);
+    // R1 (RG-REC-06) behaviour change: an intent without reconcilable evidence no longer refuses the view-only restore;
+    // it stays unresolved, the phase stays `reconciling`, and the spend gate keeps refusing (own session store).
+    const incomplete = await inventory({ fp: fpPayer, seq: 1, creationBlock: C0, firstActivityBlock: B1, lastActivityBlock: B3, intents: [{ intentDigest: t1.auth.intentDigest, chainId: 31337, state: 'submitted', everSubmitted: true, txHash: null, nullifiers: [], includedBlock: null }] });
+    const c4Sessions = countingSessions();
+    const c4 = await restore('8.incompleteIntent', payerW, payerSdk, incomplete.verified, { sessions: c4Sessions });
+    rec.check('8.unreconcilableIntentStaysUnresolved(RG-REC-06)', !c4.refused && c4.phase === 'reconciling' && c4.unresolved.includes(t1.auth.intentDigest) && c4.report?.nextInventory === null, c4);
+    const c4Gate = await K.refusal(async () => RG.assertRailgunSpendSafeguards({
+      inventory: incomplete.verified, chainId: 31337, backupConfirmation: c4.report?.backupConfirmation ?? null, openJournal: await journalView(), journalRecordCount: (await journalView()).length,
+      local: await restorePortFor(payerW, payerSdk).port.readLocalState(31337), headBlock: Number(await reader.getBlockNumber()), now: now(), restorePhase: await RG.readRestorePhase(c4Sessions.store, fpPayer),
+    }));
+    rec.check('8.unresolvedRestoreStillBlocksSpends', c4Gate.threw && ['RESTORE_REQUIRED', 'UNRECONCILED_INTENTS', 'INVENTORY_INCOMPLETE'].includes(c4Gate.reason), { ...c4Gate, error: undefined });
     const noStart = await inventory({ fp: fpPayer, seq: 1, creationBlock: null, lastActivityBlock: B3 });
     const c5 = await restore('8.scanStartUnknown', payerW, payerSdk, noStart.verified, { args: { deploymentBlocks: {} } });
     rec.check('8.scanStartUnknownRefused', c5.refused && c5.reason === 'INVENTORY_INCOMPLETE' && c5.sessionWrites === 0, c5);
@@ -201,7 +246,7 @@ export async function runRecoveryE2E({ out, label = 'run' } = {}) {
     const g0 = await gate(invPayer1.verified, fpPayer, rpPayer());
     rec.check('8.gate.beforeRestore.RESTORE_REQUIRED', g0.threw && g0.reason === 'RESTORE_REQUIRED', g0);
     const tIntent = K.newIntent({ operation: 'private-transfer', asset: tk.address, amount: 1n, recipient: payee.railgunAddress });
-    const during = await K.refusal(() => payerProvider.authorize(tIntent, { from: payerEOA.address }));
+    const during = await K.refusal(() => auth(tIntent));
     rec.check('3.adapterSpendBeforeRestoreRefused', during.threw && (await journal.get(await SP.intentDigest(tIntent))) === undefined, { code: during.code, reason: during.reason });
     const r3 = await K.phase(timings, '3.restorePayer.fromCreationBlock', () => restore('3.payer.creationBlock', payerW, payerSdk, invPayer1.verified));
     rec.check('3.payer.restored.fromCreationBlock', !r3.refused && r3.phase === 'restored' && r3.chains[0].source === 'creation-block' && r3.chains[0].startBlock === C0, r3);
@@ -215,8 +260,8 @@ export async function runRecoveryE2E({ out, label = 'run' } = {}) {
 
     // (3b) wipe + restore from the deployment block (creation block not recorded)
     await wipe('s3');
-    const invPayer2 = await inventory({ fp: fpPayer, seq: 2, creationBlock: null, lastActivityBlock: B3, intents: payerIntents1 });
-    const invPayee2 = await inventory({ fp: fpPayee, seq: 2, creationBlock: null, lastActivityBlock: B2 });
+    const invPayer2 = await inventory({ fp: fpPayer, seq: 2, creationBlock: null, firstActivityBlock: B1, lastActivityBlock: B3, intents: payerIntents1 });
+    const invPayee2 = await inventory({ fp: fpPayee, seq: 2, creationBlock: null, firstActivityBlock: B2, lastActivityBlock: B2 });
     const r3c = await K.phase(timings, '3.restorePayer.fromDeploymentBlock', () => restore('3.payer.deploymentBlock', payerW, payerSdk, invPayer2.verified));
     rec.check('3.payer.restored.fromDeploymentBlock0', !r3c.refused && r3c.phase === 'restored' && r3c.chains[0].source === 'deployment-block' && r3c.chains[0].startBlock === 0 && r3c.flags.some((f) => f.flag === 'creation-block-missing'), r3c);
     await restore('3.payee.deploymentBlock', payeeW, payeeSdk, invPayee2.verified);
@@ -226,7 +271,7 @@ export async function runRecoveryE2E({ out, label = 'run' } = {}) {
 
     // ------------------------------------------------------------------ (4) interrupted rescan, resumed from checkpoint
     await wipe('s4');
-    const invPayer3 = await inventory({ fp: fpPayer, seq: 3, creationBlock: C0, lastActivityBlock: B3, intents: payerIntents1 });
+    const invPayer3 = await inventory({ fp: fpPayer, seq: 3, creationBlock: C0, firstActivityBlock: B1, lastActivityBlock: B3, intents: payerIntents1 });
     const FAULT_FROM = C0 + 700;
     env.faults.setRule(failGetLogsFrom(FAULT_FROM));
     const r4a = await K.phase(timings, '4.restore.interrupted', () => restore('4.interrupted', payerW, payerSdk, invPayer3.verified));
@@ -249,7 +294,7 @@ export async function runRecoveryE2E({ out, label = 'run' } = {}) {
     rec.check('4.resumed.engineDidNotRefetchEarlyBlocks', resumedRanges.length > 0 && Math.min(...resumedRanges.map(([f]) => f)) >= synced, { firstFrom: Math.min(...resumedRanges.map(([f]) => f)), synced, ranges: resumedRanges.length });
     const p4 = await balanceOf(payerSdk);
     rec.check('4.balancesEqualPreWipe', p4 === P0, { p4, P0 });
-    await restore('4.payee', payeeW, payeeSdk, (await inventory({ fp: fpPayee, seq: 3, creationBlock: C0, lastActivityBlock: B2 })).verified);
+    await restore('4.payee', payeeW, payeeSdk, (await inventory({ fp: fpPayee, seq: 3, creationBlock: C0, firstActivityBlock: B2, lastActivityBlock: B2 })).verified);
     ev.interruption = { FAULT_FROM, syncedAtInterruption: synced, resumedFrom, resumedGetLogsRanges: resumedRanges.length };
 
     // ------------------------------------------------------------------ (5) reconcile a submitted transfer by receipt and by nullifiers
@@ -257,14 +302,25 @@ export async function runRecoveryE2E({ out, label = 'run' } = {}) {
     const B4 = t2.receipt.blockNumber;
     await K.mine(env, 12);
     const t2Entry = await spendEntry(t2.auth.intentDigest, { txHash: t2.receipt.hash });
-    const r5 = await restore('5.receipt', payerW, payerSdk, (await inventory({ fp: fpPayer, seq: 4, creationBlock: C0, lastActivityBlock: B3, intents: [...payerIntents1, t2Entry] })).verified);
+    rec.check('5.journalPayloadHasBindingData', t2Entry.txKeccak.length === 1 && t2Entry.nullifiers.length > 0, { txKeccak: t2Entry.txKeccak.length, nullifiers: t2Entry.nullifiers.length });
+    const r5 = await restore('5.receipt', payerW, payerSdk, (await inventory({ fp: fpPayer, seq: 4, creationBlock: C0, firstActivityBlock: B1, lastActivityBlock: B3, intents: [...payerIntents1, t2Entry] })).verified);
     const rc5 = r5.reconciliations?.find((x) => x.intentDigest === t2.auth.intentDigest);
     rec.check('5.receiptAndNullifiers.confirmed', !r5.refused && rc5?.evidence === 'receipt-success' && rc5.outcome === 'confirmed' && rc5.recommendedState === 'confirmed' && rc5.block === B4 && r5.phase === 'restored', rc5 ?? r5);
-    const r5b = await restore('5.nullifiersOnly', payerW, payerSdk, (await inventory({ fp: fpPayer, seq: 5, creationBlock: C0, lastActivityBlock: B3, intents: [...payerIntents1, { ...t2Entry, txHash: null }] })).verified);
+    const r5b = await restore('5.nullifiersOnly', payerW, payerSdk, (await inventory({ fp: fpPayer, seq: 5, creationBlock: C0, firstActivityBlock: B1, lastActivityBlock: B3, intents: [...payerIntents1, { ...t2Entry, txHash: null }] })).verified);
     const rc5b = r5b.reconciliations?.find((x) => x.intentDigest === t2.auth.intentDigest);
-    rec.check('5.nullifiersOnly.confirmed', !r5b.refused && rc5b?.evidence === 'nullifiers-spent' && rc5b.outcome === 'confirmed' && rc5b.block === B4, rc5b ?? r5b);
+    rec.check('5.nullifiersOnly.confirmed(spender tx bound, W6-03)', !r5b.refused && rc5b?.evidence === 'nullifiers-spent' && rc5b.outcome === 'confirmed' && rc5b.block === B4, rc5b ?? r5b);
+    // The live journal confirms t2 before the next restores (else it is a journal intent missing from their inventories).
     const j5 = await payerProvider.reconcile({ intentDigest: t2.auth.intentDigest, txHash: t2.receipt.hash });
     rec.check('5.journalReconciledConfirmed', j5.state === 'confirmed', j5);
+    // R1 (W6-03): a transfer whose recorded calldata digest does not match the receipt's transaction is not attributed.
+    const r5x = await restore('5.wrongCalldataDigest', payerW, payerSdk, (await inventory({ fp: fpPayer, seq: 6, creationBlock: C0, firstActivityBlock: B1, lastActivityBlock: B3, intents: [...payerIntents1, { ...t2Entry, nullifiers: [], txKeccak: [`0x${'ab'.repeat(32)}`] }] })).verified);
+    const rc5x = r5x.reconciliations?.find((x) => x.intentDigest === t2.auth.intentDigest);
+    rec.check('5.receiptWithUnrecordedCalldataNotAttributed', !r5x.refused && rc5x?.evidence === 'receipt-unbound' && rc5x.outcome === 'unresolved', rc5x ?? r5x);
+    // R1 (RG-REC-06): a deposit recorded without a hash is confirmed through the Shield event carrying its npk.
+    const s2Entry = { ...(await journalEntry(s2.auth.intentDigest)), state: 'submitted', txHash: null };
+    const r5s = await restore('5.depositByShieldEvent', payerW, payerSdk, (await inventory({ fp: fpPayer, seq: 7, creationBlock: C0, firstActivityBlock: B1, lastActivityBlock: B3, intents: [payerIntents1[0], payerIntents1[1], s2Entry] })).verified);
+    const rc5s = r5s.reconciliations?.find((x) => x.intentDigest === s2.auth.intentDigest);
+    rec.check('5.depositWithoutHash.confirmedByShieldEvent(RG-REC-06)', !r5s.refused && rc5s?.evidence === 'shield-event' && rc5s.outcome === 'confirmed' && rc5s.block === B3 && r5s.rp.calls.findShieldTransaction > 0, rc5s ?? r5s);
 
     // ------------------------------------------------------------------ (6) send, wipe BEFORE reconcile, restore
     const t3 = await transfer(AMOUNTS.t3, payee.railgunAddress);
@@ -273,12 +329,12 @@ export async function runRecoveryE2E({ out, label = 'run' } = {}) {
     await wipe('s5');
     const t3Entry = await spendEntry(t3.auth.intentDigest, { txHash: t3.receipt.hash });
     const payerIntents6 = [...payerIntents1, await confirmedEntry(t2.auth.intentDigest, B4), t3Entry];
-    const invPayer6 = await inventory({ fp: fpPayer, seq: 6, creationBlock: C0, lastActivityBlock: B4, intents: payerIntents6 });
+    const invPayer6 = await inventory({ fp: fpPayer, seq: 8, creationBlock: C0, firstActivityBlock: B1, lastActivityBlock: B4, intents: payerIntents6, journalRecordCount: (await journalView()).length });
     const g6a = await gate(invPayer6.verified, fpPayer, rpPayer());
     rec.check('8.gate.afterWipe.RESTORE_REQUIRED', g6a.threw && g6a.reason === 'RESTORE_REQUIRED', g6a);
     const r6a = await restore('6.beforeFinality', payerW, payerSdk, invPayer6.verified);
     const rc6a = r6a.reconciliations?.find((x) => x.intentDigest === t3.auth.intentDigest);
-    rec.check('6.included.notFinalYet(minConf12)', !r6a.refused && rc6a?.outcome === 'included' && r6a.phase === 'reconciling' && r6a.unresolved.includes(t3.auth.intentDigest), { rc6a, phase: r6a.phase });
+    rec.check('6.included.notFinalYet(minConf12)', !r6a.refused && rc6a?.outcome === 'included' && rc6a.evidence === 'receipt-success' && r6a.phase === 'reconciling' && r6a.unresolved.includes(t3.auth.intentDigest), { rc6a, phase: r6a.phase });
     const g6b = await gate(invPayer6.verified, fpPayer, rpPayer());
     rec.check('8.gate.whileReconciling.RESTORE_REQUIRED', g6b.threw && g6b.reason === 'RESTORE_REQUIRED', g6b);
     await K.mine(env, 12);
@@ -289,14 +345,15 @@ export async function runRecoveryE2E({ out, label = 'run' } = {}) {
     rec.check('6.balanceAfterRestoreEqualsPreWipe', p6 === preWipe6 && p6 === P0 - AMOUNTS.t2 - AMOUNTS.t3, { p6, preWipe6 });
     const next = r6b.report?.nextInventory;
     const nextVerified = await RG.decodeInventory(await RG.encodeInventory(next));
-    const g6c = await gate(nextVerified, fpPayer, rpPayer());
+    rec.check('6.restoreReportCarriesBrandedBackupConfirmation', r6b.report?.backupConfirmation?.walletFingerprint === fpPayer, { has: r6b.report?.backupConfirmation !== undefined });
+    const g6c = await gate(nextVerified, fpPayer, rpPayer(), { backupConfirmation: r6b.report?.backupConfirmation });
     rec.check('8.gate.restoredButJournalOpen.UNRECONCILED_INTENTS', g6c.threw && g6c.reason === 'UNRECONCILED_INTENTS', g6c);
     const j6 = await payerProvider.reconcile({ intentDigest: t3.auth.intentDigest, txHash: t3.receipt.hash });
     rec.check('6.journalIntentReconciledConfirmed', j6.state === 'confirmed', j6);
-    const g6d = await gate(nextVerified, fpPayer, rpPayer());
+    const g6d = await gate(nextVerified, fpPayer, rpPayer(), { backupConfirmation: r6b.report?.backupConfirmation });
     rec.check('8.gate.afterRestoreAndReconcile.passes', !g6d.threw && g6d.value?.walletFingerprint === fpPayer, g6d.threw ? g6d : { scanPlan: g6d.value.scanPlan });
     const g6e = await K.refusal(async () => RG.assertRailgunSpendSafeguards({
-      inventory: nextVerified, chainId: 31337, backupConfirmation: null, openJournal: [], local: await rpPayer().readLocalState(31337),
+      inventory: nextVerified, chainId: 31337, backupConfirmation: null, openJournal: await journalView(), journalRecordCount: (await journalView()).length, local: await rpPayer().readLocalState(31337),
       headBlock: Number(await reader.getBlockNumber()), now: now(), restorePhase: 'restored',
     }));
     rec.check('8.gate.noBackupConfirmation.BACKUP_UNCONFIRMED', g6e.threw && g6e.reason === 'BACKUP_UNCONFIRMED', g6e);
@@ -305,46 +362,56 @@ export async function runRecoveryE2E({ out, label = 'run' } = {}) {
     // ------------------------------------------------------------------ (7) creation block after first activity
     const Q7 = AMOUNTS.t1 + AMOUNTS.t2 + AMOUNTS.t3;
     await wipe('s6');
-    const inv7 = await inventory({ fp: fpPayee, seq: 4, creationBlock: B5 + 5, lastActivityBlock: B5 });
+    const inv7 = await inventory({ fp: fpPayee, seq: 4, creationBlock: B5 + 5, firstActivityBlock: B2, lastActivityBlock: B5 });
     const r7 = await restore('7.creationAfterAllActivity', payeeW, payeeSdk, inv7.verified);
     const q7 = await balanceOf(payeeSdk);
     rec.check('7.creationAfterActivity.flaggedAndDeploymentBlockUsed', !r7.refused && r7.flags.some((f) => f.flag === 'creation-block-after-activity') && r7.chains[0].source === 'deployment-block', r7);
     rec.check('7.creationAfterActivity.allNotesRecovered', q7 === Q7, { q7, Q7 });
-    // (7b) creation block after the FIRST activity but not after the last one: not detectable from the inventory.
-    // The engine starts decrypting at the last commitment block at or before the creation block (abstract-wallet.js
-    // getCreationTreeAndPosition), so B2 + 1 would still include B2; B4 (> B3 > B2, <= last activity B5) skips B2.
+    // (7b) W1c D2: creation block after the FIRST activity but not after the last one. The engine starts decrypting at
+    // the last commitment block at or before the creation block (abstract-wallet.js getCreationTreeAndPosition), so
+    // B4 (> B3 > B2, <= last activity B5) would skip B2. R1: the inventory records firstActivityBlock; restore flags it
+    // and scans from the deployment block.
     await wipe('s7');
-    const inv7b = await inventory({ fp: fpPayee, seq: 5, creationBlock: B4, lastActivityBlock: B5 });
+    const inv7b = await inventory({ fp: fpPayee, seq: 5, creationBlock: B4, firstActivityBlock: B2, lastActivityBlock: B5 });
     const r7b = await restore('7b.creationBetweenActivities', payeeW, payeeSdk, inv7b.verified);
     const q7b = await balanceOf(payeeSdk);
-    rec.defect('7b.creationBlockBetweenFirstAndLastActivityUndetected', {
-      severity: 'medium',
-      expected: 'flagged (creation-block-after-activity) and scanned from the deployment block, or refused; all notes recovered',
-      actual: `restore phase ${r7b.phase}, flags ${JSON.stringify(r7b.flags)}, source ${r7b.chains?.[0]?.source}; payee balance ${q7b} instead of ${Q7}`,
-      reproduced: !r7b.refused && r7b.phase === 'restored' && q7b !== Q7,
-      detail: { creationBlock: B4, firstActivity: B2, lastActivityBlock: B5, recovered: q7b, expected: Q7, cause: 'inventory records only lastActivityBlock; checkInventoryCompleteness flags a creation block only when it is after the LAST activity, and restore checks scannedTo >= last activity, not that the scan started before the first one' },
-    });
+    rec.check('7b.creationBetweenFirstAndLastActivity.flaggedAndAllNotesRecovered(W1c-D2)',
+      !r7b.refused && r7b.phase === 'restored' && r7b.flags.some((f) => f.flag === 'creation-block-after-activity') && r7b.chains[0].source === 'deployment-block' && q7b === Q7,
+      { phase: r7b.phase, flags: r7b.flags, source: r7b.chains?.[0]?.source, creationBlock: B4, firstActivity: B2, lastActivityBlock: B5, recovered: q7b, expected: Q7 });
+    // Unknown first activity (an inventory written before R1): never trusted, scan from the deployment block.
+    await wipe('s7c');
+    const inv7c = await inventory({ fp: fpPayee, seq: 6, creationBlock: B4, lastActivityBlock: B5 });
+    const r7c = await restore('7c.firstActivityUnknown', payeeW, payeeSdk, inv7c.verified);
+    const q7c = await balanceOf(payeeSdk);
+    rec.check('7c.firstActivityUnknown.deploymentBlockAndAllNotesRecovered', !r7c.refused && r7c.chains[0].source === 'deployment-block' && q7c === Q7, { source: r7c.chains?.[0]?.source, flags: r7c.flags, recovered: q7c, expected: Q7 });
     await wipe('s8');
-    await restore('7.payee.repair', payeeW, payeeSdk, (await inventory({ fp: fpPayee, seq: 6, creationBlock: C0, lastActivityBlock: B5 })).verified);
+    await restore('7.payee.repair', payeeW, payeeSdk, (await inventory({ fp: fpPayee, seq: 7, creationBlock: C0, firstActivityBlock: B2, lastActivityBlock: B5 })).verified);
     rec.check('7.repairFromCorrectCreationBlock', (await balanceOf(payeeSdk)) === Q7);
 
     // ------------------------------------------------------------------ (5b) receipt-only evidence for a deposit
-    await restore('5b.payer.restore', payerW, payerSdk, (await inventory({ fp: fpPayer, seq: 7, creationBlock: C0, lastActivityBlock: B5, intents: payerIntents1 })).verified);
+    await restore('5b.payer.restore', payerW, payerSdk, (await inventory({ fp: fpPayer, seq: 9, creationBlock: C0, firstActivityBlock: B1, lastActivityBlock: B5, intents: payerIntents1 })).verified);
     const dep2 = await deposit(AMOUNTS.approveOnly, { sendShield: false }); // approve mined, shield NEVER sent
     await K.mine(env, 12);
     const approveHash = dep2.receipts[0].hash;
-    const dEntry = { intentDigest: dep2.auth.intentDigest, chainId: 31337, state: 'submitted', everSubmitted: true, txHash: approveHash, nullifiers: [], includedBlock: null };
-    const r5c = await restore('5b.depositWithApprovalHash', payerW, payerSdk, (await inventory({ fp: fpPayer, seq: 8, creationBlock: C0, lastActivityBlock: B5, intents: [...payerIntents1, dEntry] })).verified);
+    const dEntry = { ...(await journalEntry(dep2.auth.intentDigest)), txHash: approveHash };
+    const r5c = await restore('5b.depositWithApprovalHash', payerW, payerSdk, (await inventory({ fp: fpPayer, seq: 10, creationBlock: C0, firstActivityBlock: B1, lastActivityBlock: B5, intents: [...payerIntents1, dEntry] })).verified);
     const rc5c = r5c.reconciliations?.find((x) => x.intentDigest === dep2.auth.intentDigest);
     const adapterView = await K.refusal(() => payerProvider.reconcile({ intentDigest: dep2.auth.intentDigest, txHash: approveHash }));
-    rec.check('5b.adapterReconcileRejectsForeignReceipt', adapterView.threw && adapterView.reason === 'RECEIPT_INVALID', { code: adapterView.code, reason: adapterView.reason });
-    rec.defect('5b.restoreConfirmsDepositFromUnrelatedReceipt', {
-      severity: 'medium',
-      expected: 'a receipt that does not carry the intent\'s effect (shield note / nullifiers) is not evidence of inclusion (unresolved)',
-      actual: `restore reconciliation ${rc5c?.evidence}/${rc5c?.outcome}, recommendedState ${rc5c?.recommendedState}, although only the ERC-20 approve was mined and shield() was never sent`,
-      reproduced: rc5c?.outcome === 'confirmed',
-      detail: { cause: 'RailgunRestorePort.receipt returns only status/blockNumber and restore.ts reconcileIntent accepts any successful receipt when the intent has no nullifiers; the adapter reconcile (provider.ts receiptMatches) checks the Shield event npk and refuses the same hash' },
-    });
+    rec.check('5b.adapterReconcileApproveReceiptNotBound(W6-03)', !adapterView.threw && adapterView.value.status === 'needs-scan' && adapterView.value.evidence === 'receipt-not-bound' && adapterView.value.state === 'submitted',
+      adapterView.threw ? { code: adapterView.code, reason: adapterView.reason } : adapterView.value);
+    rec.check('5b.restoreDoesNotConfirmDepositFromApproveReceipt(W1c-D3)', !r5c.refused && rc5c?.outcome === 'unresolved' && rc5c.evidence === 'receipt-unbound' && rc5c.recommendedState === null && r5c.phase === 'reconciling',
+      { evidence: rc5c?.evidence, outcome: rc5c?.outcome, recommendedState: rc5c?.recommendedState, phase: r5c.phase });
+    // The never-sent shield: abandon (user acknowledged, no Shield event with the npk); restore then reports it watched.
+    // Naming the approve hash refuses (any existing receipt must be reconciled, fail closed); without it, the Shield
+    // lookup by npk finds nothing and the intent is abandoned.
+    const ab = await K.refusal(() => payerProvider.abandon({ intentDigest: dep2.auth.intentDigest, txHashes: [approveHash], userAcknowledged: true }));
+    rec.check('5b.abandonNamingApproveReceiptRefused(RECONCILIATION_REQUIRED)', ab.threw && ab.code === 'RECONCILIATION_REQUIRED', { ...ab, error: undefined });
+    const ab2 = await K.refusal(() => payerProvider.abandon({ intentDigest: dep2.auth.intentDigest, userAcknowledged: true }));
+    rec.check('5b.unsentShieldAbandoned', !ab2.threw && ab2.value.status === 'abandoned' && ab2.value.state === 'abandoned' && ab2.value.evidence === 'no-receipt', ab2.threw ? { ...ab2, error: undefined } : ab2.value);
+    const dAb = { ...dEntry, state: 'abandoned' };
+    const r5d = await restore('5b.abandonedDeposit', payerW, payerSdk, (await inventory({ fp: fpPayer, seq: 11, creationBlock: C0, firstActivityBlock: B1, lastActivityBlock: B5, intents: [...payerIntents1, dAb] })).verified);
+    const rc5d = r5d.reconciliations?.find((x) => x.intentDigest === dep2.auth.intentDigest);
+    rec.check('5b.abandonedDepositRestoredAsWatched', !r5d.refused && rc5d?.outcome === 'abandoned-watched' && r5d.phase === 'restored', { rc5d, phase: r5d.phase });
 
     ev.egress = { poiSentinelRequests: PE.poiSentinelRequests(), faultProxy: { injected: env.faults.stats.injected, getLogsCalls: env.faults.stats.getLogsRanges.length } };
     rec.check('egress.noPoiRequests', ev.egress.poiSentinelRequests.length === 0);
@@ -363,8 +430,9 @@ export async function runRecoveryE2E({ out, label = 'run' } = {}) {
   ev.elapsedMs = Math.round(performance.now() - tStart);
   ev.checks = rec.checks;
   ev.defects = rec.defects;
+  ev.residuals = rec.residuals ?? [];
   const failed = rec.checks.filter((c) => !c.pass);
-  ev.summary = { checks: rec.checks.length, passed: rec.checks.length - failed.length, failed: failed.map((c) => c.id), defectsReproduced: rec.defects.filter((d) => d.reproduced).map((d) => d.id) };
+  ev.summary = { checks: rec.checks.length, passed: rec.checks.length - failed.length, failed: failed.map((c) => c.id), defectsReproduced: rec.defects.filter((d) => d.reproduced).map((d) => d.id), residuals: ev.residuals.map((r) => r.id) };
   ev.result = failed.length === 0 ? 'PASS' : 'FAIL';
   if (out) {
     let runs = [];

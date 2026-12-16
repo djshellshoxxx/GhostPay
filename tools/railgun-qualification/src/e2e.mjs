@@ -294,7 +294,8 @@ export async function runE2E({ out, label = 'run', cleanCache = false, sepoliaVk
     };
     const field = C.SNARK_SCALAR_FIELD;
     // (a) proof bytes / public inputs
-    { const t = clone(); t[0].proof.a.x = BigInt(t[0].proof.a.x) ^ (0xffn << 64n); await attempt('a1.proofA.byteFlip', t, {}); }
+    // W6-CRYPTO-07: the flipped x is not on BN254 G1, so the verifier's point negation reverts before the pairing check.
+    { const t = clone(); t[0].proof.a.x = BigInt(t[0].proof.a.x) ^ (0xffn << 64n); await attempt('a1.proofA.byteFlip', t, { expect: 'Snark: Invalid negation' }); }
     { const t = clone(); t[0].proof.a = { x: 1n, y: 2n }; await attempt('a2.proofA.validPointWrongProof', t, { expect: 'Invalid Snark Proof' }); }
     { const t = clone(); t[0].commitments[0] = toBeHex(BigInt(t[0].commitments[0]) ^ 1n, 32); await attempt('a3.publicInput.commitment', t, { expect: 'Invalid Snark Proof' }); }
     { const t = clone(); t[0].nullifiers[0] = toBeHex(BigInt(t[0].nullifiers[0]) ^ 1n, 32); await attempt('a4.publicInput.nullifier', t, { expect: 'Invalid Snark Proof' }); }
@@ -303,7 +304,9 @@ export async function runE2E({ out, label = 'run', cleanCache = false, sepoliaVk
     // (d) wrong chain / wrong contract
     { const t = clone(); t[0].boundParams.chainID = 1n; await attempt('d1.boundParams.chainID=1', t, { expect: 'ChainID mismatch' }); }
     const second = await C.deployBareInstance({ provider, build, poseidonT3: dep.poseidonT3, poseidonT4: dep.poseidonT4, owner: await C.fundedRandomWallet(provider), vkey: vkey01x02, nullifiers: 1, commitments: 2 });
-    await attempt('d2.otherRailgunInstance', clone(), { to: second, expect: 'Invalid Merkle Root' });
+    // W6-CRYPTO-07: this shows STATE SEPARATION, NOT PROOF BINDING. The second instance has its own (empty) Merkle tree,
+    // so the root check refuses before any proof check. Binding of a proof to one contract is not shown here.
+    await attempt('d2.otherRailgunInstance(stateSeparation-notProofBinding)', clone(), { to: second, expect: 'Invalid Merkle Root' });
     {
       const wrongChain = { to: dep.proxy, data: pt.transaction.data, gasLimit: 3_000_000n, chainId: 1n, nonce: await provider.getTransactionCount(submitter.address), type: 2, maxFeePerGas: pt.transaction.maxFeePerGas, maxPriorityFeePerGas: pt.transaction.maxPriorityFeePerGas };
       await nodeReject('d3.eip155.wrongChainIdSignature', await submitter.signTransaction(wrongChain), submitter.address);
