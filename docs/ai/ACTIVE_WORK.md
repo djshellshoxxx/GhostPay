@@ -1,3 +1,11 @@
+# BL-04 frozen byte-level vectors for the reconciliation vault envelope (2026-12-16)
+
+Worker: Claude Code lane `bl04`. Branch `nodata/determined-curie-bc4agx-bl04-reconciliation-vault-vectors`; base `origin/main` `d428dffc57472149bf64bfced016965a972e3b7a`.
+Owned paths: new `test-vectors/generate-reconciliation.mjs`, new `test-vectors/reconciliation.json`, the matching entry in `test-vectors/README.md`, new `packages/ux-vault/src/reconciliation-vectors.test.ts`, and this additive claim. No change to `packages/ux-vault/src/reconciliation-portable.ts` or any shipped format.
+Acceptance: an independent `node:crypto` generator (it never imports `@ghostpay/*`) writes envelope v1 carrying document v1, v2 and v3 plus negatives (reordered header keys, altered AAD, record count over the cap, wrong viewing-key scope and viewing key). A consumer test using only the public `createReconciliationApi` surface decrypts every legacy document through `ReconciliationVault.previewImport`, asserts the exact migrated output, and requires every negative to fail with its exact error code. If generator and code disagree, stop and report; never edit expected values to match. Stay clear of BL-01 and BL-03 (same source file).
+
+---
+
 # GP-CS-ENGINEERING-01 • dormant confidential payment review (2026-12-15)
 
 Codex coordinator on `feat/gp-cs-01-dormant-review`, base `2dc73377bb61f8286cd8b8de7eed9911cf85dfb4`. Scope per #990 revision 3. Reviewed open PRs, remote branches and released lease generation 88. Additive claim only.
