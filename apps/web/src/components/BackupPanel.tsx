@@ -30,6 +30,8 @@ function BrowserStorage(): ReactNode {
   const ask = (): void => {
     if (asking) return;
     setAsking(true);
+    // A new question ends the last answer: the panel must not say it is waiting and still show an older refusal.
+    setOutcome(undefined);
     void requestPersistentStorage().then((result) => { setOutcome(result.outcome); setHealth(result.health); setAsking(false); });
   };
   const label = { persistent: t('backup.storage.label.persistent'), notPersistent: t('backup.storage.label.notPersistent'), unsupported: t('backup.storage.label.unsupported') };

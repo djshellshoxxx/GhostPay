@@ -355,4 +355,26 @@ describe('BackupPanel browser storage health', () => {
     await waitFor(() => { expect(section().textContent).toMatch(/The browser did not agree/); });
     expect(askButton().hasAttribute('disabled')).toBe(false);
   });
+
+  it('drops the earlier answer when the person asks again, so the panel never says waiting and refused at once', async () => {
+    const answers: ((granted: boolean) => void)[] = [];
+    const storage = install({ persisted: false, persist: () => new Promise<boolean>((resolve) => { answers.push(resolve); }) });
+    const user = await open();
+    await settled('Not persistent');
+    await user.click(askButton());
+    await waitFor(() => { expect(storage.persist).toHaveBeenCalledTimes(1); });
+    await act(async () => { answers[0]?.(false); await Promise.resolve(); });
+    await waitFor(() => { expect(section().textContent).toMatch(/The browser did not agree/); });
+    // Second press: the second persist() stays pending, so the panel is waiting and the refusal above is history.
+    await user.click(askButton());
+    await waitFor(() => { expect(storage.persist).toHaveBeenCalledTimes(2); });
+    expect(section().textContent).toMatch(/Waiting for the browser to answer/);
+    expect(section().textContent).not.toMatch(/The browser did not agree/);
+    expect(within(section()).queryByTestId('backup-storage-answer')).toBeNull();
+    // The new answer replaces the wait, and nothing of the first one comes back.
+    await act(async () => { answers[1]?.(true); await Promise.resolve(); });
+    await waitFor(() => { expect(section().textContent).toMatch(/The browser agreed/); });
+    expect(section().textContent).not.toMatch(/Waiting for the browser to answer/);
+    expect(section().textContent).not.toMatch(/The browser did not agree/);
+  });
 });
