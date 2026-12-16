@@ -258,7 +258,9 @@ const READBACK_SIDE = 8;
 
 /**
  * False only when the canvas demonstrably does not return what was drawn. Eight solid rows are drawn on a fresh canvas and
- * read back exactly; a context that cannot draw is not verifiable and is treated as faithful (no behaviour change).
+ * read back exactly; a context that cannot draw, or a check that throws (for example a canvas memory failure), is not
+ * verifiable and is treated as faithful (no behaviour change, no claim about the browser). A blocked read of the user's
+ * own image has already been reported before this runs, so a throw here is a failure of the check, not evidence.
  */
 function readbackIsFaithful(doc: NonNullable<DecodeImageEnv['document']>): boolean {
   let canvas: Canvas2dLike | null = null;
@@ -280,7 +282,7 @@ function readbackIsFaithful(doc: NonNullable<DecodeImageEnv['document']>): boole
     const { data } = ctx.getImageData(0, 0, READBACK_SIDE, READBACK_SIDE);
     return data.length === expected.length && expected.every((v, i) => data[i] === v);
   } catch {
-    return false;
+    return true;
   } finally {
     if (canvas !== null) {
       canvas.width = 0;

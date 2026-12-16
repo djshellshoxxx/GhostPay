@@ -8,17 +8,22 @@ import type { Canvas2dLike, Frame } from './readers.js';
  * verifyReadback a "no QR found" result is checked against a known drawing so the caller can say what really happened.
  * jsdom, Node and these fakes are not Tor Browser evidence.
  */
-type Mode = 'faithful' | 'randomized' | 'blank' | 'throws' | 'no-draw-api';
+type Mode = 'faithful' | 'randomized' | 'blank' | 'throws' | 'no-draw-api'
+  // The first canvas (the user's image) reads fine; the failure is inside the readback check itself (the second canvas).
+  | 'check-read-throws' | 'check-context-throws' | 'check-create-throws';
 
 function surface(mode: Mode, created: { width: number; height: number }[]): Canvas2dLike {
   let pixels = new Uint8ClampedArray(0);
+  const isCheckCanvas = created.length === 1;
   const canvas = {
     width: 0,
     height: 0,
     getContext: () => {
+      if (mode === 'check-context-throws' && isCheckCanvas) throw new Error('out of memory');
       const context: Record<string, unknown> = {
         drawImage: () => undefined,
         getImageData: (_x: number, _y: number, w: number, h: number): Frame => {
+          if (mode === 'check-read-throws' && isCheckCanvas) throw new Error('out of memory');
           if (mode === 'throws') throw Object.assign(new Error('canvas readback blocked'), { name: 'SecurityError' });
           const data = new Uint8ClampedArray(w * h * 4);
           if (pixels.length === data.length) data.set(pixels);
@@ -51,7 +56,12 @@ function setup(mode: Mode) {
   const close = vi.fn();
   const env = {
     createImageBitmap: () => Promise.resolve({ width: 64, height: 64, close }),
-    document: { createElement: () => surface(mode, created) },
+    document: {
+      createElement: () => {
+        if (mode === 'check-create-throws' && created.length === 1) throw new Error('out of memory');
+        return surface(mode, created);
+      },
+    },
   };
   return { env, created, close };
 }
@@ -97,6 +107,16 @@ describe('decodeQrImage readback verification (opt in)', () => {
     const s = setup('no-draw-api');
     expect(await decodeQrImage(image, { env: s.env, decoder: noQr, verifyReadback: true })).toBeNull();
   });
+
+  it.each(['check-read-throws', 'check-context-throws', 'check-create-throws'] as const)(
+    'treats a failure inside the readback check (%s) as not verifiable, so it never claims the browser altered pixels',
+    async (mode) => {
+      const s = setup(mode);
+      expect(await decodeQrImage(image, { env: s.env, decoder: noQr, verifyReadback: true })).toBeNull();
+      for (const canvas of s.created) expect([canvas.width, canvas.height]).toEqual([0, 0]);
+      expect(s.close).toHaveBeenCalledOnce();
+    },
+  );
 
   it('empties every canvas it made and releases the bitmap, on each outcome', async () => {
     for (const mode of ['faithful', 'randomized'] as const) {
