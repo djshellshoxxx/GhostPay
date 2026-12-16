@@ -231,7 +231,21 @@ const FORBID_BRACKET = /\[\s*[`'"](userAgent|userAgentData|hardwareConcurrency|d
 /** True when `l` is exactly one quoted literal whose text is `text`: a string, or a template with no substitution (minified bundles quote with backticks). */
 const isWholeLiteral = (raw, l, text) => l.text === text && (l.kind === 'string' || (l.kind === 'template' && raw[l.start - 1] === '`' && raw[l.end] === '`'));
 const READBACK_MARKER = API_POLICY.find((r) => r.id === 'canvas getImageData').plus[0].marker;
-const READ_PAIR = 'p.getContext("2d");p.getImageData(0,0,1,1);';
+const CTX_RE = API_POLICY.find((r) => r.id === 'canvas 2d getContext').re;
+const IMG_RE = API_POLICY.find((r) => r.id === 'canvas getImageData').re;
+const countCode = (site, re) => jsFiles(site).reduce((n, [path]) => n + [...lexed(site, path).code.matchAll(new RegExp(re.source, re.flags))].length, 0);
+const dropMarker = (site) => { for (const [path, text] of jsFiles(site)) if (text.includes(READBACK_MARKER)) site.files.set(path, text.split(READBACK_MARKER).join('READBACK_MARKER_DROPPED')); };
+/**
+ * Puts the canvas reads of the copy at exactly `total` of each kind with no readback marker anywhere, whatever the artifact
+ * had: main-equivalent has 2, W1 has 3 and the marker. The controls run on the real artifact, so they must not assume a base.
+ */
+function setCanvasReads(site, total) {
+  dropMarker(site);
+  const ctx = Math.max(0, total - countCode(site, CTX_RE));
+  const img = Math.max(0, total - countCode(site, IMG_RE));
+  if (ctx + img > 0) appendJs(site, 'p.getContext("2d");'.repeat(ctx) + 'p.getImageData(0,0,1,1);'.repeat(img));
+}
+const addMarker = (site, literal, path = entryJsPath(site)) => appendJs(site, `throw new E(${literal});`, path);
 const browserApi = {
   id: 'AUD-BROWSER-API',
   title: 'Fingerprinting, transport and background APIs: forbidden ones absent, allowed ones bounded',
@@ -297,13 +311,14 @@ const browserApi = {
     { name: 'iframe creation', plant: (s) => appendJs(s, 'document.createElement("iframe");') },
     { name: 'allowed API used more than reviewed (getImageData x3)', plant: (s) => appendJs(s, 'a.getImageData(0,0,1,1);b.getImageData(0,0,1,1);c.getImageData(0,0,1,1);') },
     // Canvas reads are bounded per source: baseline 2, +1 only with the qr-exchange readback marker (lib/policy.mjs READBACK_CHECK).
-    { name: 'third canvas read without the qr-exchange readback marker', plant: (s) => appendJs(s, READ_PAIR) },
-    { name: 'fourth canvas read even with the qr-exchange readback marker', plant: (s) => appendJs(s, `${READ_PAIR.repeat(2)}throw new E("${READBACK_MARKER}");`) },
-    { name: 'readback marker in another file does not widen the canvas bound', plant: (s) => { appendJs(s, READ_PAIR); s.files.set('assets/marker-only-ZZZZ9999.js', `throw new E("${READBACK_MARKER}");\n`); } },
-    { name: 'readback marker that is only part of a longer string does not widen the canvas bound', plant: (s) => appendJs(s, `${READ_PAIR}var m="x${READBACK_MARKER}x";`) },
-    { name: 'third canvas read with the qr-exchange readback marker is the reviewed exception (negative control)', negative: true, plant: (s) => appendJs(s, `${READ_PAIR}throw new E("${READBACK_MARKER}");`) },
-    { name: 'third canvas read with the marker as a backtick literal, as the minified bundle quotes it (negative control)', negative: true, plant: (s) => appendJs(s, `${READ_PAIR}throw new E(\`${READBACK_MARKER}\`);`) },
-    { name: 'readback marker inside a template with a substitution does not widen the canvas bound', plant: (s) => appendJs(s, `${READ_PAIR}var m=\`${READBACK_MARKER}\${x}\`;`) },
+    // Each control first sets the copy's reads to an exact total with no marker, so it holds on main-equivalent (2 reads) and on W1 (3 reads + marker).
+    { name: 'third canvas read without the qr-exchange readback marker', plant: (s) => setCanvasReads(s, 3) },
+    { name: 'fourth canvas read even with the qr-exchange readback marker', plant: (s) => { setCanvasReads(s, 4); addMarker(s, `"${READBACK_MARKER}"`); } },
+    { name: 'readback marker in another file does not widen the canvas bound', plant: (s) => { setCanvasReads(s, 3); s.files.set('assets/marker-only-ZZZZ9999.js', `throw new E("${READBACK_MARKER}");\n`); } },
+    { name: 'readback marker that is only part of a longer string does not widen the canvas bound', plant: (s) => { setCanvasReads(s, 3); addMarker(s, `"x${READBACK_MARKER}x"`); } },
+    { name: 'readback marker inside a template with a substitution does not widen the canvas bound', plant: (s) => { setCanvasReads(s, 3); appendJs(s, `var m=\`${READBACK_MARKER}\${x}\`;`); } },
+    { name: 'third canvas read with the qr-exchange readback marker is the reviewed exception (negative control)', negative: true, plant: (s) => { setCanvasReads(s, 3); addMarker(s, `"${READBACK_MARKER}"`); } },
+    { name: 'third canvas read with the marker as a backtick literal, as the minified bundle quotes it (negative control)', negative: true, plant: (s) => { setCanvasReads(s, 3); addMarker(s, `\`${READBACK_MARKER}\``); } },
     { name: 'help text that only names an API is not a violation (negative control)', negative: true, plant: (s) => appendJs(s, 'var t="the app never reads navigator.userAgent or WebSocket";') },
   ],
 };
@@ -512,6 +527,8 @@ const W2_BACKUP_ROW = Object.freeze({
   formFieldNames: ['ghostpay-journal-backup-export', 'ghostpay-journal-backup-restore'],
 });
 const w2BackupRow = (patch = {}) => ({ ...W2_BACKUP_ROW, ...patch });
+// A file of its own, so the finding is new even on the W2 artifact, which already contains these names in its entry chunk.
+const putW2Names = (site) => site.files.set('assets/w2-backup-names-ZZZZ9999.js', `${W2_BACKUP_JS}\n`);
 const storageInventory = {
   id: 'AUD-STORAGE-INVENTORY',
   title: 'Every storage, channel and lock name in the bundle is classified; no persistent-identifier name',
@@ -550,11 +567,11 @@ const storageInventory = {
     { name: 'install identifier key', plant: (s) => appendJs(s, 'localStorage.setItem("ghostpay.install-id",crypto.randomUUID());') },
     { name: 'new IndexedDB database', plant: (s) => appendJs(s, 'indexedDB.open("ghostpay-shadow-copy",1);') },
     // Inventory-backed names (lib/policy.mjs INVENTORY_BACKED_NAMES): reviewed only when the inventory row documents them.
-    { name: 'W2 backup storage name with no inventory row', plant: (s) => { appendJs(s, W2_BACKUP_JS); delete s.inventory; } },
-    { name: 'W2 backup storage name when the inventory row does not list it', plant: (s) => { appendJs(s, W2_BACKUP_JS); s.inventory = inventoryFromJson({ surfaces: [w2BackupRow({ storageNames: ['ghostpay.journal-backup.v1'] })] }); } },
-    { name: 'W2 backup form-field name listed under storageNames only', plant: (s) => { appendJs(s, W2_BACKUP_JS); s.inventory = inventoryFromJson({ surfaces: [w2BackupRow({ formFieldNames: [], storageNames: [...W2_BACKUP_ROW.storageNames, ...W2_BACKUP_ROW.formFieldNames] })] }); } },
-    { name: 'W2 backup names whose inventory row is not zero-egress', plant: (s) => { appendJs(s, W2_BACKUP_JS); s.inventory = inventoryFromJson({ surfaces: [w2BackupRow({ transport: 'json-rpc-http' })] }); } },
-    { name: 'W2 backup names with the inventory row that lists them are reviewed (negative control)', negative: true, plant: (s) => { appendJs(s, W2_BACKUP_JS); s.inventory = inventoryFromJson({ surfaces: [w2BackupRow()] }); } },
+    { name: 'W2 backup storage name with no inventory row', plant: (s) => { putW2Names(s); delete s.inventory; } },
+    { name: 'W2 backup storage name when the inventory row does not list it', plant: (s) => { putW2Names(s); s.inventory = inventoryFromJson({ surfaces: [w2BackupRow({ storageNames: ['ghostpay.journal-backup.v1'] })] }); } },
+    { name: 'W2 backup form-field name listed under storageNames only', plant: (s) => { putW2Names(s); s.inventory = inventoryFromJson({ surfaces: [w2BackupRow({ formFieldNames: [], storageNames: [...W2_BACKUP_ROW.storageNames, ...W2_BACKUP_ROW.formFieldNames] })] }); } },
+    { name: 'W2 backup names whose inventory row is not zero-egress', plant: (s) => { putW2Names(s); s.inventory = inventoryFromJson({ surfaces: [w2BackupRow({ transport: 'json-rpc-http' })] }); } },
+    { name: 'W2 backup names with the inventory row that lists them are reviewed (negative control)', negative: true, plant: (s) => { putW2Names(s); s.inventory = inventoryFromJson({ surfaces: [w2BackupRow()] }); } },
   ],
 };
 

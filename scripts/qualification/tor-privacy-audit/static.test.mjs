@@ -21,7 +21,7 @@ test('every mutation control is detected by its detector (and the negative contr
   const results = runControls(syntheticSite(), cloneSite);
   const bad = results.filter((r) => !r.ok);
   assert.deepEqual(bad, [], bad.map((b) => `${b.detector}: ${b.control}: ${b.detail}`).join('\n'));
-  assert.ok(results.length >= 60, `expected at least 60 controls, ran ${results.length}`);
+  assert.ok(results.length >= 98, `expected at least 98 controls, ran ${results.length}: a control was dropped (raise this number when one is added)`);
 });
 
 test('a control that plants nothing is reported as undetected, not silently ok', () => {
@@ -224,6 +224,15 @@ test('mutation controls still detect their plants when the run was given an inve
   // run.mjs attaches the checkout's inventory to the site, and cloneSite carries it into every control. A control that
   // relies on "no inventory" must say so itself, or it would be missed exactly when auditing the W2 artifact.
   const s = await siteWithInventory([w2Row()]);
+  const bad = runControls(s, cloneSite).filter((r) => !r.ok);
+  assert.deepEqual(bad, [], bad.map((b) => `${b.detector}: ${b.control}: ${b.detail}`).join('\n'));
+});
+
+test('mutation controls hold on an artifact that already carries the reviewed third canvas read and the marker (the W1 shape)', () => {
+  // The controls run on the real artifact too. On W1 it already has 3 reads and the marker, so a control that adds "one
+  // more read" to a baseline of 2 would overshoot and report a false positive for its negative control.
+  const s = withJs(`${READ(1)}throw new E(\`${MARKER}\`);`);
+  assert.deepEqual(canvasFails(s), [], 'the starting point is the reviewed W1 state');
   const bad = runControls(s, cloneSite).filter((r) => !r.ok);
   assert.deepEqual(bad, [], bad.map((b) => `${b.detector}: ${b.control}: ${b.detail}`).join('\n'));
 });
