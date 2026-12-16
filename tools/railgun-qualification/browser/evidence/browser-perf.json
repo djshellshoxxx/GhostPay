@@ -1,0 +1,4415 @@
+{
+  "schema": 1,
+  "kind": "railgun-sdk-browser-perf",
+  "generatedAt": "2026-12-16T08:13:10.452Z",
+  "scope": "Local anvil chain 31337 only. Synthetic assets and keys. Headless Chromium via pre-installed Playwright. No public-chain writes.",
+  "notTested": {
+    "firefox": "NOT TESTED",
+    "webkitSafari": "NOT TESTED",
+    "torBrowser": "NOT TESTED (no Tor Browser run; the WebAssembly-disabled Chromium run (--jitless) is only an approximation)",
+    "physicalMobile": "NOT TESTED (mobile numbers below are CDP EMULATION ONLY)",
+    "chromiumHeaded": "NOT TESTED (headless only)"
+  },
+  "environment": {
+    "node": "v22.23.5",
+    "cpus": 4,
+    "cpuModel": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+    "totalMemBytes": 16868511744,
+    "playwright": "1.63.0",
+    "playwrightPath": "/opt/node-tools/node_modules/playwright/index.js",
+    "anvil": "anvil/v1.8.5"
+  },
+  "build": {
+    "esbuild": "0.28.2",
+    "minify": true,
+    "format": {
+      "sdk": "esm",
+      "worker": "esm (module worker)",
+      "probe": "iife"
+    },
+    "buildMs": 796,
+    "files": {
+      "rg-sdk.js": {
+        "rawBytes": 10114245,
+        "gzipBytes": 2740003,
+        "brotliBytes": 2105533,
+        "sha256": "3cffeafb213f7710f6b923cbc7f14451f2a1b99917b43826491b04bdc941f9ca"
+      },
+      "rg-prove-worker.js": {
+        "rawBytes": 313475,
+        "gzipBytes": 69419,
+        "brotliBytes": 58109,
+        "sha256": "aa48e61ad48b103f7e7c8aa4c9a998e747411708b8970234b7fcff9abca8c332"
+      },
+      "runtime-probe.js": {
+        "rawBytes": 3951,
+        "gzipBytes": 1769,
+        "brotliBytes": 1470,
+        "sha256": "71a12432360bdae2115d5813599317814add08d3d5af732dd4b5d49add0be024"
+      },
+      "poseidon_hash_wasm_bg.wasm": {
+        "rawBytes": 1936566,
+        "gzipBytes": 886867,
+        "brotliBytes": 793049,
+        "sha256": "190d538162636b62494359150a6eeb7216f6ef39ad567014332f0a4753b8d1d5"
+      },
+      "curve25519_scalarmult_wasm_bg.wasm": {
+        "rawBytes": 29793,
+        "gzipBytes": 13717,
+        "brotliBytes": 11560,
+        "sha256": "6e8400dd820cea117d53f3bf23a1dcf23dc4c51aa963beeff756f04dfcd1fb12"
+      },
+      "page.js": {
+        "rawBytes": 512,
+        "gzipBytes": 319,
+        "brotliBytes": 278,
+        "sha256": "28c7014d6955630b4f1d7e3b544b473e70c11248b34884d1797454920ccfbf15"
+      },
+      "index.html": {
+        "rawBytes": 623,
+        "gzipBytes": 347,
+        "brotliBytes": 249,
+        "sha256": "f105e3b5d55323de5371bc1f0fe30547b05f8acfaf0fe261d6cfa9c4faa8832f"
+      }
+    },
+    "sdkBundleTotal": {
+      "rawBytes": 12080604,
+      "gzipBytes": 3640587,
+      "brotliBytes": 2910142
+    },
+    "sdkInputModules": 1860,
+    "topInputPackages": [
+      {
+        "pkg": "@railgun-community/wallet",
+        "inputBytes": 11081436
+      },
+      {
+        "pkg": "@railgun-community/circomlibjs",
+        "inputBytes": 2695964
+      },
+      {
+        "pkg": "ethers",
+        "inputBytes": 1703954
+      },
+      {
+        "pkg": "@railgun-community/engine",
+        "inputBytes": 1481205
+      },
+      {
+        "pkg": "graphql",
+        "inputBytes": 884290
+      },
+      {
+        "pkg": "bn.js",
+        "inputBytes": 793555
+      },
+      {
+        "pkg": "@graphql-tools/utils",
+        "inputBytes": 588920
+      },
+      {
+        "pkg": "ffjavascript",
+        "inputBytes": 575310
+      },
+      {
+        "pkg": "snarkjs",
+        "inputBytes": 537250
+      },
+      {
+        "pkg": "@noble/hashes",
+        "inputBytes": 333630
+      },
+      {
+        "pkg": "@noble/curves",
+        "inputBytes": 304306
+      },
+      {
+        "pkg": "readable-stream",
+        "inputBytes": 239147
+      },
+      {
+        "pkg": "ajv",
+        "inputBytes": 210751
+      },
+      {
+        "pkg": "zod",
+        "inputBytes": 162934
+      },
+      {
+        "pkg": "brotli",
+        "inputBytes": 136325
+      },
+      {
+        "pkg": "aes-js",
+        "inputBytes": 134546
+      },
+      {
+        "pkg": "@graphql-tools/executor",
+        "inputBytes": 133259
+      },
+      {
+        "pkg": "@adraffy/ens-normalize",
+        "inputBytes": 129933
+      },
+      {
+        "pkg": "buffer",
+        "inputBytes": 116706
+      },
+      {
+        "pkg": "elliptic",
+        "inputBytes": 112937
+      },
+      {
+        "pkg": "js-yaml",
+        "inputBytes": 112486
+      },
+      {
+        "pkg": "@graphql-tools/wrap",
+        "inputBytes": 102546
+      },
+      {
+        "pkg": "@graphql-tools/stitch",
+        "inputBytes": 95530
+      },
+      {
+        "pkg": "axios",
+        "inputBytes": 94883
+      },
+      {
+        "pkg": "localforage",
+        "inputBytes": 93750
+      }
+    ],
+    "warnings": [],
+    "nodeBuiltins": {
+      "crypto": "crypto-browserify 3.12.0, declared dependency of @railgun-community/wallet (createHash for artifact SHA-256 checks, pbkdf2 helper)",
+      "stream": "stream-browserify 3.0.0, declared dependency of @railgun-community/wallet (cipher-base)",
+      "path": "path-browserify (transitive)",
+      "fs": "empty: only the wasm-pack nodejs (pkg-cjs) loaders read files; the browser uses pkg-esm (see aliases)",
+      "http": "empty: micro-ftch via @ethereumjs/util provider.js fetchFromProvider, not called in this flow",
+      "https": "empty: micro-ftch (as http)",
+      "zlib": "empty: micro-ftch (as http)",
+      "url": "empty: micro-ftch (as http)",
+      "os": "empty: ffjavascript Node branch only (process.browser === true in the browser)"
+    },
+    "injectedGlobals": {
+      "Buffer": "buffer 6.0.3 (Buffer.from in wallet artifact-util)",
+      "process": "process 0.11.10 browser shim (process.browser === true for ffjavascript; process.versions.node undefined so the engine takes its browser paths)",
+      "global": "globalThis"
+    },
+    "packageAliases": {
+      "@railgun-community/poseidon-hash-wasm": "node_modules/@railgun-community/poseidon-hash-wasm/index.mjs",
+      "@railgun-community/curve25519-scalarmult-wasm": "node_modules/@railgun-community/curve25519-scalarmult-wasm/pkg-esm/curve25519_scalarmult_wasm.js"
+    },
+    "packages": {
+      "@railgun-community/wallet": "11.3.5",
+      "@railgun-community/engine": "9.9.1",
+      "@railgun-community/shared-models": "8.2.3",
+      "snarkjs": "0.7.6",
+      "ethers": "6.14.3",
+      "@railgun-community/poseidon-hash-wasm": "1.0.3",
+      "@railgun-community/curve25519-scalarmult-wasm": "0.1.5",
+      "crypto-browserify": "3.12.0",
+      "stream-browserify": "3.0.0",
+      "buffer": "6.0.3",
+      "events": "3.3.0",
+      "assert": "2.0.0",
+      "util": "0.12.5",
+      "brotli": "1.3.3"
+    },
+    "browserDevDependencies": {
+      "esbuild": "0.28.2",
+      "level-js": "6.1.0"
+    },
+    "harnessLockfileSha256": "4c32e6a5755119c13b58e5cef299a7a01c26c940118be3c7988ec9e0ab2a0928",
+    "browserLockfileSha256": "ddb2e9cdf94ce51e9c1e3c17483f0ac1b3ed0e0af30115a068d189d8b5dcc44a"
+  },
+  "upstream": {
+    "repository": "https://github.com/Railgun-Privacy/contract",
+    "commit": "36bcf5ed7cf94bfafb6e1a303e1832c769c16780",
+    "workingTreeClean": true,
+    "sourceSha256": {
+      "contracts/logic/RailgunSmartWallet.sol": "b926c2ee7a4fae03f1326e2c4bf6e232cab32bfae0f452aed3dc76e8fb7e70d8",
+      "contracts/logic/RailgunLogic.sol": "e3c3218ee77f0984dd43837d4cb9f33c5a15cb35018be6396824c14d0ac4b11d",
+      "contracts/logic/Verifier.sol": "664ede40d510b032afa466f825d45364c708efafae513ab25bd4283d74f05b20",
+      "contracts/logic/Snark.sol": "fd40f3f526462a26422b477e4d9159ff7e426c15ed1b8532760130910b92548f",
+      "contracts/logic/Commitments.sol": "fe56adcc9aa04fcbe2bb7346207f8eed58dd1e13ba6eb2aa7661329c2c4b5d1b",
+      "contracts/logic/Poseidon.sol": "1a692f8e557c185e9982927e2326f582ff633f8ed12e6e4c2109713018f0a53e",
+      "contracts/logic/Globals.sol": "57b317c3199e08ee63cba73beac0b88f60ee63b793e8f744c0c4d267fec8af85",
+      "contracts/logic/TokenBlocklist.sol": "e2c0b29cf1662b342e87f17b162e712a24337517e392025336da0f25634b9f5b",
+      "contracts/proxy/Proxy.sol": "619709609e7030ee551072221e837a6b905dcb58e152478cd7ddcc3ebac88c9c",
+      "contracts/proxy/ProxyAdmin.sol": "b6b81ceda6485556cf0d6428f897159b2a810a6a250661f0236702814e46e7be"
+    }
+  },
+  "contractsBuild": {
+    "compiler": "0.8.17+commit.8df45f5f",
+    "buildMs": 57
+  },
+  "deployment": {
+    "proxy": "0x610178dA211FEF7D417bC0e6FeD39F05609AD788",
+    "implementation": "0xB7f8BC63BbcaD18155201308C8f3540b07f84F5e",
+    "runtimeCodeHashes": {
+      "proxy": "0x87e12b62b3b9c84444894435d18f002255eb9ba5982e70b395a5ec12f2028f8f",
+      "implementation": "0x586bac07ef9c0b30e32bb92218e38125d2d08beb2432dba6c8091a32d8fd0dad",
+      "proxyAdmin": "0x1646e4921576678bc2bec44055a2f8f3b7257b41b00a1039964152e486dc2215",
+      "poseidonT3": "0x354b26999e434f8256d168395315e1f51fc15bf49bf2e6bb58fc549bd597e7da",
+      "poseidonT4": "0xe247ac4f3d40602f0ac0604b0f1fe631237cbc64d3e29a5d5e45721f2d94fa81"
+    },
+    "fees": {
+      "shieldBps": "25",
+      "unshieldBps": "25",
+      "nft": "25"
+    },
+    "poseidonKnownAnswer": {
+      "t3_1_2": "0x115cc0f5e7d690413df64c6b9662e9cf2a3617f2743245519e19607a4417189a",
+      "t4_1_2_3": "0xe7732d89e6939c0ff03d5e58dab6302f3230e269dc5b968f725df34ab36d732"
+    }
+  },
+  "artifacts": {
+    "01x02": {
+      "shape": "01x02",
+      "compressedBytes": {
+        "zkeyBr": 3534304,
+        "wasmBr": 891957,
+        "vkeyJson": 3256,
+        "total": 4429517
+      },
+      "compressedSha256": {
+        "zkeyBr": "a3d69fc44bcb738e20a7a7d3cdb270b2a60789d9efcd7843ced2f32e0066f062",
+        "wasmBr": "10b8b9fa85df383f16b756094ead008e3c0e1ae728543c99ba40e51b4589f00d",
+        "vkeyJson": "9369fa6ad3d7a1becf4b10cf4bd6a7eb83725cfb5cf75a08b191c5bc2cd479f4"
+      },
+      "integrity": {
+        "shape": "01x02",
+        "zkey": {
+          "bytes": 6121318,
+          "sha256": "8ef8e7abcfb5e60fb593d4d961657465f498435a0835adef05acc09534d7557b",
+          "expected": "8ef8e7abcfb5e60fb593d4d961657465f498435a0835adef05acc09534d7557b",
+          "ok": true
+        },
+        "wasm": {
+          "bytes": 3007613,
+          "sha256": "6ce87ddb4e33cff9564338a8b1f58047b22809e5d198f243c777d1aa4eaaa1e3",
+          "expected": "6ce87ddb4e33cff9564338a8b1f58047b22809e5d198f243c777d1aa4eaaa1e3",
+          "ok": true
+        },
+        "vkey": {
+          "bytes": 3256,
+          "sha256": "9369fa6ad3d7a1becf4b10cf4bd6a7eb83725cfb5cf75a08b191c5bc2cd479f4",
+          "nPublic": 5,
+          "matchesKeyExportedFromZkey": true,
+          "mismatchedFields": []
+        }
+      },
+      "ok": true,
+      "walletHashTable": {
+        "zkey": "8ef8e7abcfb5e60fb593d4d961657465f498435a0835adef05acc09534d7557b",
+        "wasm": "6ce87ddb4e33cff9564338a8b1f58047b22809e5d198f243c777d1aa4eaaa1e3",
+        "dat": "3442fb2926dd998afba360118d6dbbfb2996c21329ef9b9ebd3a87b6b161e825"
+      },
+      "onChainVkey": {
+        "shape": "1x2",
+        "set": true,
+        "tx": "0x2f1ca1ac4db1282601afe0fc6a697f84cf8e466811a8fd321e290836c8d554ad",
+        "gasUsed": "724267",
+        "matches": true
+      }
+    }
+  },
+  "token": {
+    "address": "0x959922bE3CAee4b8Cd9a407cc3ac1C251C2007B1",
+    "symbol": "FIX",
+    "decimals": 18
+  },
+  "browser": {
+    "name": "chromium (headless)",
+    "version": "158.0.8127.88"
+  },
+  "runs": {
+    "baseline": {
+      "label": "baseline",
+      "scenario": "none",
+      "cpuThrottlingRate": 1,
+      "emulation": {
+        "viewport": {
+          "width": 1280,
+          "height": 800
+        }
+      },
+      "steps": {
+        "sdkLoad": {
+          "ok": true,
+          "ms": 484.3,
+          "sdkInfo": {
+            "hardhat": {
+              "chainId": 31337,
+              "proxy": "0x610178dA211FEF7D417bC0e6FeD39F05609AD788",
+              "poi": null
+            },
+            "webAssembly": "object"
+          },
+          "cdp": {
+            "peakJSHeapUsedBytes": 13600660,
+            "peakJSHeapTotalBytes": 23068672
+          },
+          "chromiumTree": {
+            "peakRssBytes": 499191808,
+            "cpuMs": 600
+          }
+        },
+        "engineInit": {
+          "ok": true,
+          "value": {
+            "engineStartMs": 1.5,
+            "loadProviderMs": 148.1,
+            "fees": {
+              "shieldFeeV2": "25",
+              "unshieldFeeV2": "25"
+            }
+          },
+          "ms": 151.7,
+          "longTasks": {
+            "count": 1,
+            "totalMs": 55,
+            "maxMs": 55
+          },
+          "heartbeat": {
+            "intervalMs": 16,
+            "beats": 11,
+            "maxGapMs": 58.3
+          },
+          "heapUsedBefore": 27600000,
+          "heapUsedAfter": 27600000,
+          "cdp": {
+            "peakJSHeapUsedBytes": 19707948,
+            "peakJSHeapTotalBytes": 25952256
+          },
+          "chromiumTree": {
+            "peakRssBytes": 525934592,
+            "cpuMs": 170
+          }
+        },
+        "walletCreate": [
+          {
+            "wallet": "payer",
+            "ok": true,
+            "value": {
+              "railgunAddressPrefix": "0zk1qyqm..."
+            },
+            "ms": 133.2,
+            "longTasks": {
+              "count": 1,
+              "totalMs": 56,
+              "maxMs": 56
+            },
+            "heartbeat": {
+              "intervalMs": 16,
+              "beats": 6,
+              "maxGapMs": 72.7
+            },
+            "heapUsedBefore": 27600000,
+            "heapUsedAfter": 27600000,
+            "cdp": {
+              "peakJSHeapUsedBytes": 21980912,
+              "peakJSHeapTotalBytes": 36700160
+            }
+          },
+          {
+            "wallet": "payee",
+            "ok": true,
+            "value": {
+              "railgunAddressPrefix": "0zk1qydl..."
+            },
+            "ms": 58.5,
+            "longTasks": {
+              "count": 0,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "heartbeat": {
+              "intervalMs": 16,
+              "beats": 6,
+              "maxGapMs": 30.5
+            },
+            "heapUsedBefore": 27600000,
+            "heapUsedAfter": 27600000,
+            "cdp": {
+              "peakJSHeapUsedBytes": 24485432,
+              "peakJSHeapTotalBytes": 37748736
+            }
+          }
+        ],
+        "artifactFetch01x02": {
+          "ok": true,
+          "value": {
+            "storedBytes": 9132186
+          },
+          "ms": 419.9,
+          "longTasks": {
+            "count": 2,
+            "totalMs": 311,
+            "maxMs": 225
+          },
+          "heartbeat": {
+            "intervalMs": 16,
+            "beats": 11,
+            "maxGapMs": 324.5
+          },
+          "heapUsedBefore": 27600000,
+          "heapUsedAfter": 27600000,
+          "cdp": {
+            "peakJSHeapUsedBytes": 25701676,
+            "peakJSHeapTotalBytes": 40787968
+          },
+          "chromiumTree": {
+            "peakRssBytes": 614658048,
+            "cpuMs": 580
+          },
+          "bytesServedToPage": 4429517
+        },
+        "shield": {
+          "ok": true,
+          "value": {
+            "hash": "0x3856d6bf4428c68a9ffe1b2d3c3bddd28afeeb93ffd9eed5b4aa6a28fb5ed21b",
+            "status": 1,
+            "gasUsed": "852663",
+            "blockNumber": 22
+          },
+          "ms": 176.3,
+          "longTasks": {
+            "count": 0,
+            "totalMs": 0,
+            "maxMs": 0
+          },
+          "heartbeat": {
+            "intervalMs": 16,
+            "beats": 15,
+            "maxGapMs": 17.5
+          },
+          "heapUsedBefore": 27600000,
+          "heapUsedAfter": 27600000,
+          "cdp": {
+            "peakJSHeapUsedBytes": 26104152,
+            "peakJSHeapTotalBytes": 40787968
+          },
+          "chromiumTree": {
+            "peakRssBytes": 615079936,
+            "cpuMs": 100
+          }
+        },
+        "scanAfterShield": {
+          "ok": true,
+          "ms": 144.2,
+          "longTasks": {
+            "count": 0,
+            "totalMs": 0,
+            "maxMs": 0
+          },
+          "heartbeat": {
+            "intervalMs": 16,
+            "beats": 13,
+            "maxGapMs": 25.9
+          },
+          "heapUsedBefore": 27600000,
+          "heapUsedAfter": 27600000,
+          "cdp": {
+            "peakJSHeapUsedBytes": 26676828,
+            "peakJSHeapTotalBytes": 40259584
+          },
+          "chromiumTree": {
+            "peakRssBytes": 607174656,
+            "cpuMs": 120
+          }
+        },
+        "proofs": [
+          {
+            "mode": "worker",
+            "i": 0,
+            "estimate": {
+              "ok": true,
+              "value": "1101008",
+              "ms": 221.6,
+              "longTasks": {
+                "count": 1,
+                "totalMs": 62,
+                "maxMs": 62
+              },
+              "heartbeat": {
+                "intervalMs": 16,
+                "beats": 15,
+                "maxGapMs": 62.5
+              },
+              "heapUsedBefore": 27600000,
+              "heapUsedAfter": 27600000
+            },
+            "proof": {
+              "ok": true,
+              "ms": 1464.6,
+              "longTasks": {
+                "count": 3,
+                "totalMs": 210,
+                "maxMs": 77
+              },
+              "heartbeat": {
+                "intervalMs": 16,
+                "beats": 85,
+                "maxGapMs": 78.7
+              },
+              "heapUsedBefore": 27600000,
+              "heapUsedAfter": 27600000,
+              "fullProve": {
+                "mode": "worker",
+                "ms": 1213.5,
+                "workerMs": 1190.8
+              },
+              "sdkProgressCallback": [
+                [
+                  157,
+                  5
+                ],
+                [
+                  157,
+                  20
+                ],
+                [
+                  157,
+                  20
+                ],
+                [
+                  407,
+                  33
+                ],
+                [
+                  658,
+                  45
+                ],
+                [
+                  912,
+                  58
+                ],
+                [
+                  1168,
+                  70
+                ],
+                [
+                  1370,
+                  99
+                ],
+                [
+                  1463,
+                  100
+                ]
+              ]
+            },
+            "nullifiers": 1,
+            "to": "0x610178dA211FEF7D417bC0e6FeD39F05609AD788",
+            "cdp": {
+              "peakJSHeapUsedBytes": 39323024,
+              "peakJSHeapTotalBytes": 62152704
+            },
+            "chromiumTree": {
+              "peakRssBytes": 932683776,
+              "cpuMs": 3750
+            }
+          },
+          {
+            "mode": "worker",
+            "i": 1,
+            "estimate": {
+              "ok": true,
+              "value": "1100996",
+              "ms": 204.5,
+              "longTasks": {
+                "count": 0,
+                "totalMs": 0,
+                "maxMs": 0
+              },
+              "heartbeat": {
+                "intervalMs": 16,
+                "beats": 15,
+                "maxGapMs": 49.3
+              },
+              "heapUsedBefore": 27600000,
+              "heapUsedAfter": 27600000
+            },
+            "proof": {
+              "ok": true,
+              "ms": 1141.5,
+              "longTasks": {
+                "count": 2,
+                "totalMs": 146,
+                "maxMs": 95
+              },
+              "heartbeat": {
+                "intervalMs": 16,
+                "beats": 68,
+                "maxGapMs": 99.9
+              },
+              "heapUsedBefore": 27600000,
+              "heapUsedAfter": 27600000,
+              "fullProve": {
+                "mode": "worker",
+                "ms": 956.9,
+                "workerMs": 944.7
+              },
+              "sdkProgressCallback": [
+                [
+                  157,
+                  5
+                ],
+                [
+                  157,
+                  20
+                ],
+                [
+                  157,
+                  20
+                ],
+                [
+                  407,
+                  33
+                ],
+                [
+                  657,
+                  45
+                ],
+                [
+                  912,
+                  58
+                ],
+                [
+                  1114,
+                  99
+                ],
+                [
+                  1139,
+                  100
+                ]
+              ]
+            },
+            "nullifiers": 1,
+            "to": "0x610178dA211FEF7D417bC0e6FeD39F05609AD788",
+            "cdp": {
+              "peakJSHeapUsedBytes": 33563844,
+              "peakJSHeapTotalBytes": 59920384
+            },
+            "chromiumTree": {
+              "peakRssBytes": 1011372032,
+              "cpuMs": 3230
+            }
+          },
+          {
+            "mode": "worker",
+            "i": 2,
+            "estimate": {
+              "ok": true,
+              "value": "1101032",
+              "ms": 230.2,
+              "longTasks": {
+                "count": 1,
+                "totalMs": 66,
+                "maxMs": 66
+              },
+              "heartbeat": {
+                "intervalMs": 16,
+                "beats": 15,
+                "maxGapMs": 72.5
+              },
+              "heapUsedBefore": 27600000,
+              "heapUsedAfter": 27600000
+            },
+            "proof": {
+              "ok": true,
+              "ms": 1236.1,
+              "longTasks": {
+                "count": 2,
+                "totalMs": 194,
+                "maxMs": 128
+              },
+              "heartbeat": {
+                "intervalMs": 16,
+                "beats": 71,
+                "maxGapMs": 136.6
+              },
+              "heapUsedBefore": 27600000,
+              "heapUsedAfter": 27600000,
+              "fullProve": {
+                "mode": "worker",
+                "ms": 1011.6,
+                "workerMs": 1000.6
+              },
+              "sdkProgressCallback": [
+                [
+                  199,
+                  5
+                ],
+                [
+                  200,
+                  20
+                ],
+                [
+                  200,
+                  20
+                ],
+                [
+                  450,
+                  33
+                ],
+                [
+                  704,
+                  45
+                ],
+                [
+                  960,
+                  58
+                ],
+                [
+                  1211,
+                  99
+                ],
+                [
+                  1235,
+                  100
+                ]
+              ]
+            },
+            "nullifiers": 1,
+            "to": "0x610178dA211FEF7D417bC0e6FeD39F05609AD788",
+            "cdp": {
+              "peakJSHeapUsedBytes": 37517088,
+              "peakJSHeapTotalBytes": 60182528
+            },
+            "chromiumTree": {
+              "peakRssBytes": 1027174400,
+              "cpuMs": 3320
+            }
+          },
+          {
+            "mode": "main",
+            "i": 0,
+            "estimate": {
+              "ok": true,
+              "value": "1101008",
+              "ms": 233.1,
+              "longTasks": {
+                "count": 0,
+                "totalMs": 0,
+                "maxMs": 0
+              },
+              "heartbeat": {
+                "intervalMs": 16,
+                "beats": 16,
+                "maxGapMs": 53.2
+              },
+              "heapUsedBefore": 27600000,
+              "heapUsedAfter": 27600000
+            },
+            "proof": {
+              "ok": true,
+              "ms": 1202.2,
+              "longTasks": {
+                "count": 1,
+                "totalMs": 81,
+                "maxMs": 81
+              },
+              "heartbeat": {
+                "intervalMs": 16,
+                "beats": 65,
+                "maxGapMs": 143.1
+              },
+              "heapUsedBefore": 27600000,
+              "heapUsedAfter": 27600000,
+              "fullProve": {
+                "mode": "main",
+                "ms": 1044.9
+              },
+              "sdkProgressCallback": [
+                [
+                  139,
+                  5
+                ],
+                [
+                  139,
+                  20
+                ],
+                [
+                  139,
+                  20
+                ],
+                [
+                  389,
+                  33
+                ],
+                [
+                  640,
+                  45
+                ],
+                [
+                  896,
+                  58
+                ],
+                [
+                  1152,
+                  70
+                ],
+                [
+                  1184,
+                  99
+                ],
+                [
+                  1201,
+                  100
+                ]
+              ]
+            },
+            "nullifiers": 1,
+            "to": "0x610178dA211FEF7D417bC0e6FeD39F05609AD788",
+            "cdp": {
+              "peakJSHeapUsedBytes": 40101296,
+              "peakJSHeapTotalBytes": 66322432
+            },
+            "chromiumTree": {
+              "peakRssBytes": 1219981312,
+              "cpuMs": 3380
+            }
+          },
+          {
+            "mode": "main",
+            "i": 1,
+            "estimate": {
+              "ok": true,
+              "value": "1101020",
+              "ms": 199.9,
+              "longTasks": {
+                "count": 0,
+                "totalMs": 0,
+                "maxMs": 0
+              },
+              "heartbeat": {
+                "intervalMs": 16,
+                "beats": 14,
+                "maxGapMs": 50.4
+              },
+              "heapUsedBefore": 27600000,
+              "heapUsedAfter": 27600000
+            },
+            "proof": {
+              "ok": true,
+              "ms": 1127.4,
+              "longTasks": {
+                "count": 1,
+                "totalMs": 69,
+                "maxMs": 69
+              },
+              "heartbeat": {
+                "intervalMs": 16,
+                "beats": 62,
+                "maxGapMs": 126.6
+              },
+              "heapUsedBefore": 27600000,
+              "heapUsedAfter": 27600000,
+              "fullProve": {
+                "mode": "main",
+                "ms": 987.2
+              },
+              "sdkProgressCallback": [
+                [
+                  122,
+                  5
+                ],
+                [
+                  122,
+                  20
+                ],
+                [
+                  122,
+                  20
+                ],
+                [
+                  372,
+                  33
+                ],
+                [
+                  624,
+                  45
+                ],
+                [
+                  880,
+                  58
+                ],
+                [
+                  1109,
+                  99
+                ],
+                [
+                  1126,
+                  100
+                ]
+              ]
+            },
+            "nullifiers": 1,
+            "to": "0x610178dA211FEF7D417bC0e6FeD39F05609AD788",
+            "cdp": {
+              "peakJSHeapUsedBytes": 49656688,
+              "peakJSHeapTotalBytes": 100925440
+            },
+            "chromiumTree": {
+              "peakRssBytes": 1347596288,
+              "cpuMs": 3200
+            }
+          },
+          {
+            "mode": "main",
+            "i": 2,
+            "estimate": {
+              "ok": true,
+              "value": "1101032",
+              "ms": 270.8,
+              "longTasks": {
+                "count": 1,
+                "totalMs": 84,
+                "maxMs": 84
+              },
+              "heartbeat": {
+                "intervalMs": 16,
+                "beats": 17,
+                "maxGapMs": 86.4
+              },
+              "heapUsedBefore": 27600000,
+              "heapUsedAfter": 27600000
+            },
+            "proof": {
+              "ok": true,
+              "ms": 1168.9,
+              "longTasks": {
+                "count": 1,
+                "totalMs": 76,
+                "maxMs": 76
+              },
+              "heartbeat": {
+                "intervalMs": 16,
+                "beats": 64,
+                "maxGapMs": 124.8
+              },
+              "heapUsedBefore": 27600000,
+              "heapUsedAfter": 27600000,
+              "fullProve": {
+                "mode": "main",
+                "ms": 1021.9
+              },
+              "sdkProgressCallback": [
+                [
+                  130,
+                  5
+                ],
+                [
+                  130,
+                  20
+                ],
+                [
+                  130,
+                  20
+                ],
+                [
+                  387,
+                  33
+                ],
+                [
+                  645,
+                  45
+                ],
+                [
+                  896,
+                  58
+                ],
+                [
+                  1152,
+                  99
+                ],
+                [
+                  1168,
+                  100
+                ]
+              ]
+            },
+            "nullifiers": 1,
+            "to": "0x610178dA211FEF7D417bC0e6FeD39F05609AD788",
+            "cdp": {
+              "peakJSHeapUsedBytes": 55940208,
+              "peakJSHeapTotalBytes": 101187584
+            },
+            "chromiumTree": {
+              "peakRssBytes": 1452511232,
+              "cpuMs": 3490
+            }
+          },
+          {
+            "mode": "main-single",
+            "i": 0,
+            "estimate": {
+              "ok": true,
+              "value": "1101020",
+              "ms": 204.8,
+              "longTasks": {
+                "count": 0,
+                "totalMs": 0,
+                "maxMs": 0
+              },
+              "heartbeat": {
+                "intervalMs": 16,
+                "beats": 15,
+                "maxGapMs": 46.8
+              },
+              "heapUsedBefore": 27600000,
+              "heapUsedAfter": 27600000
+            },
+            "proof": {
+              "ok": true,
+              "ms": 2775.6,
+              "longTasks": {
+                "count": 1,
+                "totalMs": 83,
+                "maxMs": 83
+              },
+              "heartbeat": {
+                "intervalMs": 16,
+                "beats": 9,
+                "maxGapMs": 2526.9
+              },
+              "heapUsedBefore": 27600000,
+              "heapUsedAfter": 27600000,
+              "fullProve": {
+                "mode": "main-single",
+                "ms": 2620.8
+              },
+              "sdkProgressCallback": [
+                [
+                  137,
+                  5
+                ],
+                [
+                  137,
+                  20
+                ],
+                [
+                  137,
+                  20
+                ],
+                [
+                  2758,
+                  99
+                ],
+                [
+                  2774,
+                  100
+                ]
+              ]
+            },
+            "nullifiers": 1,
+            "to": "0x610178dA211FEF7D417bC0e6FeD39F05609AD788",
+            "cdp": {
+              "peakJSHeapUsedBytes": 59202304,
+              "peakJSHeapTotalBytes": 102498304
+            },
+            "chromiumTree": {
+              "peakRssBytes": 1262727168,
+              "cpuMs": 3070
+            }
+          },
+          {
+            "mode": "main-single",
+            "i": 1,
+            "estimate": {
+              "ok": true,
+              "value": "1101044",
+              "ms": 218.3,
+              "longTasks": {
+                "count": 0,
+                "totalMs": 0,
+                "maxMs": 0
+              },
+              "heartbeat": {
+                "intervalMs": 16,
+                "beats": 15,
+                "maxGapMs": 51.7
+              },
+              "heapUsedBefore": 27600000,
+              "heapUsedAfter": 27600000
+            },
+            "proof": {
+              "ok": true,
+              "ms": 2650.4,
+              "longTasks": {
+                "count": 2,
+                "totalMs": 155,
+                "maxMs": 101
+              },
+              "heartbeat": {
+                "intervalMs": 16,
+                "beats": 10,
+                "maxGapMs": 2389.4
+              },
+              "heapUsedBefore": 27600000,
+              "heapUsedAfter": 27600000,
+              "fullProve": {
+                "mode": "main-single",
+                "ms": 2486
+              },
+              "sdkProgressCallback": [
+                [
+                  148,
+                  5
+                ],
+                [
+                  148,
+                  20
+                ],
+                [
+                  148,
+                  20
+                ],
+                [
+                  2634,
+                  99
+                ],
+                [
+                  2649,
+                  100
+                ]
+              ]
+            },
+            "nullifiers": 1,
+            "to": "0x610178dA211FEF7D417bC0e6FeD39F05609AD788",
+            "cdp": {
+              "peakJSHeapUsedBytes": 51094348,
+              "peakJSHeapTotalBytes": 97517568
+            },
+            "chromiumTree": {
+              "peakRssBytes": 1255919616,
+              "cpuMs": 2960
+            }
+          },
+          {
+            "mode": "main-single",
+            "i": 2,
+            "estimate": {
+              "ok": true,
+              "value": "1101044",
+              "ms": 221.7,
+              "longTasks": {
+                "count": 1,
+                "totalMs": 72,
+                "maxMs": 72
+              },
+              "heartbeat": {
+                "intervalMs": 16,
+                "beats": 15,
+                "maxGapMs": 73.3
+              },
+              "heapUsedBefore": 27600000,
+              "heapUsedAfter": 27600000
+            },
+            "proof": {
+              "ok": true,
+              "ms": 2843.8,
+              "longTasks": {
+                "count": 1,
+                "totalMs": 70,
+                "maxMs": 70
+              },
+              "heartbeat": {
+                "intervalMs": 16,
+                "beats": 10,
+                "maxGapMs": 2609.3
+              },
+              "heapUsedBefore": 27600000,
+              "heapUsedAfter": 27600000,
+              "fullProve": {
+                "mode": "main-single",
+                "ms": 2703.9
+              },
+              "sdkProgressCallback": [
+                [
+                  123,
+                  5
+                ],
+                [
+                  123,
+                  20
+                ],
+                [
+                  123,
+                  20
+                ],
+                [
+                  2827,
+                  99
+                ],
+                [
+                  2842,
+                  100
+                ]
+              ]
+            },
+            "nullifiers": 1,
+            "to": "0x610178dA211FEF7D417bC0e6FeD39F05609AD788",
+            "cdp": {
+              "peakJSHeapUsedBytes": 58642032,
+              "peakJSHeapTotalBytes": 98369536
+            },
+            "chromiumTree": {
+              "peakRssBytes": 1264807936,
+              "cpuMs": 3200
+            }
+          }
+        ],
+        "transferSubmit": {
+          "ok": true,
+          "value": {
+            "hash": "0x49e95148d64d70376915523801a26c340fd8e058502ede649d2531499ce245bc",
+            "status": 1,
+            "gasUsed": "1079198",
+            "blockNumber": 23
+          },
+          "ms": 56.8,
+          "longTasks": {
+            "count": 0,
+            "totalMs": 0,
+            "maxMs": 0
+          },
+          "heartbeat": {
+            "intervalMs": 16,
+            "beats": 7,
+            "maxGapMs": 20.4
+          },
+          "heapUsedBefore": 27600000,
+          "heapUsedAfter": 27600000,
+          "cdp": {
+            "peakJSHeapUsedBytes": 31733300,
+            "peakJSHeapTotalBytes": 96468992
+          },
+          "chromiumTree": {
+            "peakRssBytes": 1254260736,
+            "cpuMs": 30
+          }
+        },
+        "scanAfterTransfer": {
+          "ok": true,
+          "ms": 114,
+          "longTasks": {
+            "count": 0,
+            "totalMs": 0,
+            "maxMs": 0
+          },
+          "heartbeat": {
+            "intervalMs": 16,
+            "beats": 11,
+            "maxGapMs": 24.6
+          },
+          "heapUsedBefore": 27600000,
+          "heapUsedAfter": 27600000,
+          "cdp": {
+            "peakJSHeapUsedBytes": 37073076,
+            "peakJSHeapTotalBytes": 96468992
+          },
+          "chromiumTree": {
+            "peakRssBytes": 1254289408,
+            "cpuMs": 100
+          }
+        }
+      },
+      "navigationMs": 24,
+      "runtimeProbe": {
+        "report": {
+          "bigint": true,
+          "crypto-random": true,
+          "crypto-subtle": true,
+          "webassembly": true,
+          "web-worker": true,
+          "shared-array-buffer": false,
+          "cross-origin-isolated": false,
+          "indexeddb": true
+        },
+        "required": [
+          "bigint",
+          "crypto-random",
+          "crypto-subtle",
+          "webassembly",
+          "web-worker",
+          "indexeddb"
+        ],
+        "missingExplanations": [],
+        "assertRuntime": {
+          "ok": true
+        },
+        "typeofWebAssembly": "object",
+        "hardwareConcurrency": 4,
+        "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.88 Safari/537.36",
+        "crossOriginIsolated": false
+      },
+      "checks": {
+        "shieldReceiptStatus": 1,
+        "treasuryFeeDelta": "2500",
+        "expectedShieldFee": "2500",
+        "payerAfterShield": "997500",
+        "payerAfterShieldExpected": "997500",
+        "transferReceiptStatus": 1,
+        "transferGasUsed": "1079198",
+        "payeeAfterTransfer": "250000",
+        "payeeAfterTransferExpected": "250000",
+        "payerChangeAfterTransfer": "747500",
+        "payerChangeExpected": "747500"
+      },
+      "stats": {
+        "logs": [
+          "Load provider for network: Hardhat",
+          "Downloading artifacts: 01x02"
+        ],
+        "errorLogs": [],
+        "artifactStoreBytes": 9132186,
+        "heap": {
+          "used": 27600000,
+          "total": 37300000,
+          "limit": 3760000000
+        }
+      },
+      "sdkFlowOnChainVerified": true,
+      "egress": {
+        "artifactResponses": [
+          {
+            "url": "https://ipfs-lb.com/ipfs/QmUsmnK4PFc7zDp2cmC4wBZxYLjNyRgWfs5GNcJJ2uLcpU/circuits/01x02/vkey.json",
+            "bytes": 3256
+          },
+          {
+            "url": "https://ipfs-lb.com/ipfs/QmUsmnK4PFc7zDp2cmC4wBZxYLjNyRgWfs5GNcJJ2uLcpU/circuits/01x02/zkey.br",
+            "bytes": 3534304
+          },
+          {
+            "url": "https://ipfs-lb.com/ipfs/QmUsmnK4PFc7zDp2cmC4wBZxYLjNyRgWfs5GNcJJ2uLcpU/prover/snarkjs/01x02.wasm.br",
+            "bytes": 891957
+          }
+        ],
+        "artifactBytesServed": 4429517,
+        "refusedRequests": []
+      },
+      "consoleErrors": [],
+      "pageErrors": [],
+      "cspViolations": [],
+      "summary": {
+        "sdkLoadMs": 484,
+        "engineStartMs": 2,
+        "loadProviderMs": 148,
+        "walletCreateMs": [
+          133,
+          59
+        ],
+        "artifactFetch01x02Ms": 420,
+        "artifactBytesServed": 4429517,
+        "shieldMs": 176,
+        "scanAfterShieldMs": 144,
+        "scanAfterTransferMs": 114,
+        "proofMain": {
+          "samples": 3,
+          "generateTransferProofMsMedian": 1169,
+          "generateTransferProofMs": [
+            1202,
+            1127,
+            1169
+          ],
+          "snarkjsFullProveMsMedian": 1022,
+          "longTasksDuringProof": [
+            {
+              "count": 1,
+              "totalMs": 81,
+              "maxMs": 81
+            },
+            {
+              "count": 1,
+              "totalMs": 69,
+              "maxMs": 69
+            },
+            {
+              "count": 1,
+              "totalMs": 76,
+              "maxMs": 76
+            }
+          ],
+          "maxHeartbeatGapMs": [
+            143,
+            127,
+            125
+          ],
+          "peakJSHeapUsedBytes": 55940208,
+          "peakChromiumTreeRssBytes": 1452511232,
+          "chromiumTreeCpuMsMedian": 3380,
+          "gasEstimateMsMedian": 233
+        },
+        "proofWorker": {
+          "samples": 3,
+          "generateTransferProofMsMedian": 1236,
+          "generateTransferProofMs": [
+            1465,
+            1142,
+            1236
+          ],
+          "snarkjsFullProveMsMedian": 1012,
+          "longTasksDuringProof": [
+            {
+              "count": 3,
+              "totalMs": 210,
+              "maxMs": 77
+            },
+            {
+              "count": 2,
+              "totalMs": 146,
+              "maxMs": 95
+            },
+            {
+              "count": 2,
+              "totalMs": 194,
+              "maxMs": 128
+            }
+          ],
+          "maxHeartbeatGapMs": [
+            79,
+            100,
+            137
+          ],
+          "peakJSHeapUsedBytes": 39323024,
+          "peakChromiumTreeRssBytes": 1027174400,
+          "chromiumTreeCpuMsMedian": 3320,
+          "gasEstimateMsMedian": 222
+        },
+        "proofMainSingleThread": {
+          "samples": 3,
+          "generateTransferProofMsMedian": 2776,
+          "generateTransferProofMs": [
+            2776,
+            2650,
+            2844
+          ],
+          "snarkjsFullProveMsMedian": 2621,
+          "longTasksDuringProof": [
+            {
+              "count": 1,
+              "totalMs": 83,
+              "maxMs": 83
+            },
+            {
+              "count": 2,
+              "totalMs": 155,
+              "maxMs": 101
+            },
+            {
+              "count": 1,
+              "totalMs": 70,
+              "maxMs": 70
+            }
+          ],
+          "maxHeartbeatGapMs": [
+            2527,
+            2389,
+            2609
+          ],
+          "peakJSHeapUsedBytes": 59202304,
+          "peakChromiumTreeRssBytes": 1264807936,
+          "chromiumTreeCpuMsMedian": 3070,
+          "gasEstimateMsMedian": 218
+        },
+        "transferSubmitMs": 57,
+        "sdkFlowOnChainVerified": true,
+        "failures": []
+      }
+    },
+    "throttle4Mobile": {
+      "label": "throttle4-mobile",
+      "scenario": "none",
+      "cpuThrottlingRate": 4,
+      "emulation": {
+        "viewport": {
+          "width": 412,
+          "height": 915
+        },
+        "deviceScaleFactor": 2.6,
+        "isMobile": true,
+        "hasTouch": true,
+        "note": "EMULATION ONLY: CDP CPU throttling + mobile viewport on a desktop Chromium. Not a physical mobile device. Emulation.setCPUThrottlingRate was sent to the page target only; the harness did not throttle worker targets (the prove worker and the snarkjs/ffjavascript thread pool). Worker-mode timings barely change with the rate, which suggests workers ran unthrottled [UNVERIFIED], so proof times under throttling are likely optimistic."
+      },
+      "steps": {
+        "sdkLoad": {
+          "ok": true,
+          "ms": 1453.6,
+          "sdkInfo": {
+            "hardhat": {
+              "chainId": 31337,
+              "proxy": "0x610178dA211FEF7D417bC0e6FeD39F05609AD788",
+              "poi": null
+            },
+            "webAssembly": "object"
+          },
+          "cdp": {
+            "peakJSHeapUsedBytes": 16386120,
+            "peakJSHeapTotalBytes": 24379392
+          },
+          "chromiumTree": {
+            "peakRssBytes": 561799168,
+            "cpuMs": 1930
+          }
+        },
+        "engineInit": {
+          "ok": true,
+          "value": {
+            "engineStartMs": 10.1,
+            "loadProviderMs": 322.4,
+            "fees": {
+              "shieldFeeV2": "25",
+              "unshieldFeeV2": "25"
+            }
+          },
+          "ms": 341,
+          "longTasks": {
+            "count": 1,
+            "totalMs": 157,
+            "maxMs": 157
+          },
+          "heartbeat": {
+            "intervalMs": 16,
+            "beats": 15,
+            "maxGapMs": 157.7
+          },
+          "heapUsedBefore": 29400000,
+          "heapUsedAfter": 29400000,
+          "cdp": {
+            "peakJSHeapUsedBytes": 18883096,
+            "peakJSHeapTotalBytes": 26476544
+          },
+          "chromiumTree": {
+            "peakRssBytes": 540372992,
+            "cpuMs": 540
+          }
+        },
+        "walletCreate": [
+          {
+            "wallet": "payer",
+            "ok": true,
+            "value": {
+              "railgunAddressPrefix": "0zk1qy89..."
+            },
+            "ms": 444.8,
+            "longTasks": {
+              "count": 1,
+              "totalMs": 220,
+              "maxMs": 220
+            },
+            "heartbeat": {
+              "intervalMs": 16,
+              "beats": 7,
+              "maxGapMs": 221.8
+            },
+            "heapUsedBefore": 29400000,
+            "heapUsedAfter": 29400000,
+            "cdp": {
+              "peakJSHeapUsedBytes": 24819232,
+              "peakJSHeapTotalBytes": 37900288
+            }
+          },
+          {
+            "wallet": "payee",
+            "ok": true,
+            "value": {
+              "railgunAddressPrefix": "0zk1qyxn..."
+            },
+            "ms": 237.9,
+            "longTasks": {
+              "count": 1,
+              "totalMs": 121,
+              "maxMs": 121
+            },
+            "heartbeat": {
+              "intervalMs": 16,
+              "beats": 7,
+              "maxGapMs": 123.9
+            },
+            "heapUsedBefore": 29400000,
+            "heapUsedAfter": 29400000,
+            "cdp": {
+              "peakJSHeapUsedBytes": 20407692,
+              "peakJSHeapTotalBytes": 38162432
+            }
+          }
+        ],
+        "artifactFetch01x02": {
+          "ok": true,
+          "value": {
+            "storedBytes": 9132186
+          },
+          "ms": 1409.3,
+          "longTasks": {
+            "count": 2,
+            "totalMs": 1232,
+            "maxMs": 808
+          },
+          "heartbeat": {
+            "intervalMs": 16,
+            "beats": 14,
+            "maxGapMs": 1259.3
+          },
+          "heapUsedBefore": 29400000,
+          "heapUsedAfter": 29400000,
+          "cdp": {
+            "peakJSHeapUsedBytes": 23954264,
+            "peakJSHeapTotalBytes": 41312256
+          },
+          "chromiumTree": {
+            "peakRssBytes": 613789696,
+            "cpuMs": 1790
+          },
+          "bytesServedToPage": 4429517
+        },
+        "shield": {
+          "ok": true,
+          "value": {
+            "hash": "0x46e4403330d181a13f8835b70f574a41dc134d0f2f17e2e5a1772244cbc0859c",
+            "status": 1,
+            "gasUsed": "773573",
+            "blockNumber": 28
+          },
+          "ms": 259.4,
+          "longTasks": {
+            "count": 0,
+            "totalMs": 0,
+            "maxMs": 0
+          },
+          "heartbeat": {
+            "intervalMs": 16,
+            "beats": 20,
+            "maxGapMs": 28.3
+          },
+          "heapUsedBefore": 29400000,
+          "heapUsedAfter": 29400000,
+          "cdp": {
+            "peakJSHeapUsedBytes": 28353108,
+            "peakJSHeapTotalBytes": 41312256
+          },
+          "chromiumTree": {
+            "peakRssBytes": 620060672,
+            "cpuMs": 340
+          }
+        },
+        "scanAfterShield": {
+          "ok": true,
+          "ms": 431,
+          "longTasks": {
+            "count": 0,
+            "totalMs": 0,
+            "maxMs": 0
+          },
+          "heartbeat": {
+            "intervalMs": 16,
+            "beats": 28,
+            "maxGapMs": 51.1
+          },
+          "heapUsedBefore": 29400000,
+          "heapUsedAfter": 29400000,
+          "cdp": {
+            "peakJSHeapUsedBytes": 28373612,
+            "peakJSHeapTotalBytes": 41312256
+          },
+          "chromiumTree": {
+            "peakRssBytes": 620072960,
+            "cpuMs": 580
+          }
+        },
+        "proofs": [
+          {
+            "mode": "worker",
+            "i": 0,
+            "estimate": {
+              "ok": true,
+              "value": "1065009",
+              "ms": 471,
+              "longTasks": {
+                "count": 1,
+                "totalMs": 240,
+                "maxMs": 240
+              },
+              "heartbeat": {
+                "intervalMs": 16,
+                "beats": 17,
+                "maxGapMs": 243.1
+              },
+              "heapUsedBefore": 29400000,
+              "heapUsedAfter": 29400000
+            },
+            "proof": {
+              "ok": true,
+              "ms": 2394.5,
+              "longTasks": {
+                "count": 3,
+                "totalMs": 905,
+                "maxMs": 392
+              },
+              "heartbeat": {
+                "intervalMs": 16,
+                "beats": 97,
+                "maxGapMs": 394.3
+              },
+              "heapUsedBefore": 29400000,
+              "heapUsedAfter": 29400000,
+              "fullProve": {
+                "mode": "worker",
+                "ms": 1341.8,
+                "workerMs": 1288.5
+              },
+              "sdkProgressCallback": [
+                [
+                  643,
+                  5
+                ],
+                [
+                  643,
+                  20
+                ],
+                [
+                  643,
+                  20
+                ],
+                [
+                  897,
+                  33
+                ],
+                [
+                  1152,
+                  45
+                ],
+                [
+                  1408,
+                  58
+                ],
+                [
+                  1666,
+                  70
+                ],
+                [
+                  1927,
+                  83
+                ],
+                [
+                  1986,
+                  99
+                ],
+                [
+                  2386,
+                  100
+                ]
+              ]
+            },
+            "nullifiers": 1,
+            "to": "0x610178dA211FEF7D417bC0e6FeD39F05609AD788",
+            "cdp": {
+              "peakJSHeapUsedBytes": 39774368,
+              "peakJSHeapTotalBytes": 63315968
+            },
+            "chromiumTree": {
+              "peakRssBytes": 920231936,
+              "cpuMs": 6170
+            }
+          },
+          {
+            "mode": "main",
+            "i": 0,
+            "estimate": {
+              "ok": true,
+              "value": "1065021",
+              "ms": 435,
+              "longTasks": {
+                "count": 1,
+                "totalMs": 230,
+                "maxMs": 230
+              },
+              "heartbeat": {
+                "intervalMs": 16,
+                "beats": 16,
+                "maxGapMs": 246
+              },
+              "heapUsedBefore": 29400000,
+              "heapUsedAfter": 29400000
+            },
+            "proof": {
+              "ok": true,
+              "ms": 2530.6,
+              "longTasks": {
+                "count": 2,
+                "totalMs": 580,
+                "maxMs": 353
+              },
+              "heartbeat": {
+                "intervalMs": 16,
+                "beats": 81,
+                "maxGapMs": 500.5
+              },
+              "heapUsedBefore": 29400000,
+              "heapUsedAfter": 29400000,
+              "fullProve": {
+                "mode": "main",
+                "ms": 1849.3
+              },
+              "sdkProgressCallback": [
+                [
+                  602,
+                  5
+                ],
+                [
+                  602,
+                  20
+                ],
+                [
+                  602,
+                  20
+                ],
+                [
+                  1126,
+                  33
+                ],
+                [
+                  1378,
+                  45
+                ],
+                [
+                  1662,
+                  58
+                ],
+                [
+                  1925,
+                  70
+                ],
+                [
+                  2184,
+                  83
+                ],
+                [
+                  2452,
+                  99
+                ],
+                [
+                  2523,
+                  100
+                ]
+              ]
+            },
+            "nullifiers": 1,
+            "to": "0x610178dA211FEF7D417bC0e6FeD39F05609AD788",
+            "cdp": {
+              "peakJSHeapUsedBytes": 40059032,
+              "peakJSHeapTotalBytes": 62394368
+            },
+            "chromiumTree": {
+              "peakRssBytes": 1099517952,
+              "cpuMs": 5780
+            }
+          }
+        ],
+        "transferSubmit": {
+          "ok": true,
+          "value": {
+            "hash": "0xa60f171f74cac47e5cda8af35bc99998df808e6da84769849eada6fd63b51898",
+            "status": 1,
+            "gasUsed": "1043749",
+            "blockNumber": 29
+          },
+          "ms": 101.8,
+          "longTasks": {
+            "count": 0,
+            "totalMs": 0,
+            "maxMs": 0
+          },
+          "heartbeat": {
+            "intervalMs": 16,
+            "beats": 10,
+            "maxGapMs": 28.2
+          },
+          "heapUsedBefore": 29400000,
+          "heapUsedAfter": 29400000,
+          "cdp": {
+            "peakJSHeapUsedBytes": 27710444,
+            "peakJSHeapTotalBytes": 61865984
+          },
+          "chromiumTree": {
+            "peakRssBytes": 1048313856,
+            "cpuMs": 180
+          }
+        },
+        "scanAfterTransfer": {
+          "ok": true,
+          "ms": 318.6,
+          "longTasks": {
+            "count": 0,
+            "totalMs": 0,
+            "maxMs": 0
+          },
+          "heartbeat": {
+            "intervalMs": 16,
+            "beats": 23,
+            "maxGapMs": 31.4
+          },
+          "heapUsedBefore": 29400000,
+          "heapUsedAfter": 29400000,
+          "cdp": {
+            "peakJSHeapUsedBytes": 33423752,
+            "peakJSHeapTotalBytes": 61865984
+          },
+          "chromiumTree": {
+            "peakRssBytes": 1048866816,
+            "cpuMs": 420
+          }
+        }
+      },
+      "navigationMs": 60,
+      "runtimeProbe": {
+        "report": {
+          "bigint": true,
+          "crypto-random": true,
+          "crypto-subtle": true,
+          "webassembly": true,
+          "web-worker": true,
+          "shared-array-buffer": false,
+          "cross-origin-isolated": false,
+          "indexeddb": true
+        },
+        "required": [
+          "bigint",
+          "crypto-random",
+          "crypto-subtle",
+          "webassembly",
+          "web-worker",
+          "indexeddb"
+        ],
+        "missingExplanations": [],
+        "assertRuntime": {
+          "ok": true
+        },
+        "typeofWebAssembly": "object",
+        "hardwareConcurrency": 4,
+        "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.88 Safari/537.36",
+        "crossOriginIsolated": false
+      },
+      "checks": {
+        "shieldReceiptStatus": 1,
+        "treasuryFeeDelta": "2500",
+        "expectedShieldFee": "2500",
+        "payerAfterShield": "997500",
+        "payerAfterShieldExpected": "997500",
+        "transferReceiptStatus": 1,
+        "transferGasUsed": "1043749",
+        "payeeAfterTransfer": "250000",
+        "payeeAfterTransferExpected": "250000",
+        "payerChangeAfterTransfer": "747500",
+        "payerChangeExpected": "747500"
+      },
+      "stats": {
+        "logs": [
+          "Load provider for network: Hardhat",
+          "Downloading artifacts: 01x02"
+        ],
+        "errorLogs": [],
+        "artifactStoreBytes": 9132186,
+        "heap": {
+          "used": 29400000,
+          "total": 37300000,
+          "limit": 3760000000
+        }
+      },
+      "sdkFlowOnChainVerified": true,
+      "egress": {
+        "artifactResponses": [
+          {
+            "url": "https://ipfs-lb.com/ipfs/QmUsmnK4PFc7zDp2cmC4wBZxYLjNyRgWfs5GNcJJ2uLcpU/circuits/01x02/vkey.json",
+            "bytes": 3256
+          },
+          {
+            "url": "https://ipfs-lb.com/ipfs/QmUsmnK4PFc7zDp2cmC4wBZxYLjNyRgWfs5GNcJJ2uLcpU/circuits/01x02/zkey.br",
+            "bytes": 3534304
+          },
+          {
+            "url": "https://ipfs-lb.com/ipfs/QmUsmnK4PFc7zDp2cmC4wBZxYLjNyRgWfs5GNcJJ2uLcpU/prover/snarkjs/01x02.wasm.br",
+            "bytes": 891957
+          }
+        ],
+        "artifactBytesServed": 4429517,
+        "refusedRequests": []
+      },
+      "consoleErrors": [],
+      "pageErrors": [],
+      "cspViolations": [],
+      "summary": {
+        "sdkLoadMs": 1454,
+        "engineStartMs": 10,
+        "loadProviderMs": 322,
+        "walletCreateMs": [
+          445,
+          238
+        ],
+        "artifactFetch01x02Ms": 1409,
+        "artifactBytesServed": 4429517,
+        "shieldMs": 259,
+        "scanAfterShieldMs": 431,
+        "scanAfterTransferMs": 319,
+        "proofMain": {
+          "samples": 1,
+          "generateTransferProofMsMedian": 2531,
+          "generateTransferProofMs": [
+            2531
+          ],
+          "snarkjsFullProveMsMedian": 1849,
+          "longTasksDuringProof": [
+            {
+              "count": 2,
+              "totalMs": 580,
+              "maxMs": 353
+            }
+          ],
+          "maxHeartbeatGapMs": [
+            501
+          ],
+          "peakJSHeapUsedBytes": 40059032,
+          "peakChromiumTreeRssBytes": 1099517952,
+          "chromiumTreeCpuMsMedian": 5780,
+          "gasEstimateMsMedian": 435
+        },
+        "proofWorker": {
+          "samples": 1,
+          "generateTransferProofMsMedian": 2395,
+          "generateTransferProofMs": [
+            2395
+          ],
+          "snarkjsFullProveMsMedian": 1342,
+          "longTasksDuringProof": [
+            {
+              "count": 3,
+              "totalMs": 905,
+              "maxMs": 392
+            }
+          ],
+          "maxHeartbeatGapMs": [
+            394
+          ],
+          "peakJSHeapUsedBytes": 39774368,
+          "peakChromiumTreeRssBytes": 920231936,
+          "chromiumTreeCpuMsMedian": 6170,
+          "gasEstimateMsMedian": 471
+        },
+        "proofMainSingleThread": null,
+        "transferSubmitMs": 102,
+        "sdkFlowOnChainVerified": true,
+        "failures": []
+      }
+    },
+    "throttle6Mobile": {
+      "label": "throttle6-mobile",
+      "scenario": "none",
+      "cpuThrottlingRate": 6,
+      "emulation": {
+        "viewport": {
+          "width": 412,
+          "height": 915
+        },
+        "deviceScaleFactor": 2.6,
+        "isMobile": true,
+        "hasTouch": true,
+        "note": "EMULATION ONLY: CDP CPU throttling + mobile viewport on a desktop Chromium. Not a physical mobile device. Emulation.setCPUThrottlingRate was sent to the page target only; the harness did not throttle worker targets (the prove worker and the snarkjs/ffjavascript thread pool). Worker-mode timings barely change with the rate, which suggests workers ran unthrottled [UNVERIFIED], so proof times under throttling are likely optimistic."
+      },
+      "steps": {
+        "sdkLoad": {
+          "ok": true,
+          "ms": 2825.3,
+          "sdkInfo": {
+            "hardhat": {
+              "chainId": 31337,
+              "proxy": "0x610178dA211FEF7D417bC0e6FeD39F05609AD788",
+              "poi": null
+            },
+            "webAssembly": "object"
+          },
+          "cdp": {
+            "peakJSHeapUsedBytes": 18167940,
+            "peakJSHeapTotalBytes": 25165824
+          },
+          "chromiumTree": {
+            "peakRssBytes": 563109888,
+            "cpuMs": 3420
+          }
+        },
+        "engineInit": {
+          "ok": true,
+          "value": {
+            "engineStartMs": 12.5,
+            "loadProviderMs": 472.1,
+            "fees": {
+              "shieldFeeV2": "25",
+              "unshieldFeeV2": "25"
+            }
+          },
+          "ms": 500,
+          "longTasks": {
+            "count": 1,
+            "totalMs": 245,
+            "maxMs": 245
+          },
+          "heartbeat": {
+            "intervalMs": 16,
+            "beats": 15,
+            "maxGapMs": 251.4
+          },
+          "heapUsedBefore": 29400000,
+          "heapUsedAfter": 29400000,
+          "cdp": {
+            "peakJSHeapUsedBytes": 19282036,
+            "peakJSHeapTotalBytes": 26738688
+          },
+          "chromiumTree": {
+            "peakRssBytes": 540426240,
+            "cpuMs": 690
+          }
+        },
+        "walletCreate": [
+          {
+            "wallet": "payer",
+            "ok": true,
+            "value": {
+              "railgunAddressPrefix": "0zk1qy3x..."
+            },
+            "ms": 705.7,
+            "longTasks": {
+              "count": 1,
+              "totalMs": 338,
+              "maxMs": 338
+            },
+            "heartbeat": {
+              "intervalMs": 16,
+              "beats": 8,
+              "maxGapMs": 340.7
+            },
+            "heapUsedBefore": 29400000,
+            "heapUsedAfter": 29400000,
+            "cdp": {
+              "peakJSHeapUsedBytes": 26561476,
+              "peakJSHeapTotalBytes": 38010880
+            }
+          },
+          {
+            "wallet": "payee",
+            "ok": true,
+            "value": {
+              "railgunAddressPrefix": "0zk1qy3e..."
+            },
+            "ms": 389.4,
+            "longTasks": {
+              "count": 1,
+              "totalMs": 203,
+              "maxMs": 203
+            },
+            "heartbeat": {
+              "intervalMs": 16,
+              "beats": 7,
+              "maxGapMs": 208.8
+            },
+            "heapUsedBefore": 29400000,
+            "heapUsedAfter": 29400000,
+            "cdp": {
+              "peakJSHeapUsedBytes": 26249880,
+              "peakJSHeapTotalBytes": 38273024
+            }
+          }
+        ],
+        "artifactFetch01x02": {
+          "ok": true,
+          "value": {
+            "storedBytes": 9132186
+          },
+          "ms": 2408.6,
+          "longTasks": {
+            "count": 2,
+            "totalMs": 2137,
+            "maxMs": 1384
+          },
+          "heartbeat": {
+            "intervalMs": 16,
+            "beats": 14,
+            "maxGapMs": 2170.5
+          },
+          "heapUsedBefore": 29400000,
+          "heapUsedAfter": 29400000,
+          "cdp": {
+            "peakJSHeapUsedBytes": 23862932,
+            "peakJSHeapTotalBytes": 41422848
+          },
+          "chromiumTree": {
+            "peakRssBytes": 609554432,
+            "cpuMs": 2930
+          },
+          "bytesServedToPage": 4429517
+        },
+        "shield": {
+          "ok": true,
+          "value": {
+            "hash": "0xbedf09972ff979a1bba6a9d3135479733f993e8e05275dbd1b637d97772a1daf",
+            "status": 1,
+            "gasUsed": "773573",
+            "blockNumber": 34
+          },
+          "ms": 423,
+          "longTasks": {
+            "count": 0,
+            "totalMs": 0,
+            "maxMs": 0
+          },
+          "heartbeat": {
+            "intervalMs": 16,
+            "beats": 24,
+            "maxGapMs": 64.4
+          },
+          "heapUsedBefore": 29400000,
+          "heapUsedAfter": 29400000,
+          "cdp": {
+            "peakJSHeapUsedBytes": 25353188,
+            "peakJSHeapTotalBytes": 38424576
+          },
+          "chromiumTree": {
+            "peakRssBytes": 612552704,
+            "cpuMs": 580
+          }
+        },
+        "scanAfterShield": {
+          "ok": true,
+          "ms": 1049.9,
+          "longTasks": {
+            "count": 2,
+            "totalMs": 287,
+            "maxMs": 207
+          },
+          "heartbeat": {
+            "intervalMs": 16,
+            "beats": 51,
+            "maxGapMs": 212.4
+          },
+          "heapUsedBefore": 29400000,
+          "heapUsedAfter": 29400000,
+          "cdp": {
+            "peakJSHeapUsedBytes": 26910904,
+            "peakJSHeapTotalBytes": 40521728
+          },
+          "chromiumTree": {
+            "peakRssBytes": 613433344,
+            "cpuMs": 1270
+          }
+        },
+        "proofs": [
+          {
+            "mode": "worker",
+            "i": 0,
+            "estimate": {
+              "ok": true,
+              "value": "1162147",
+              "ms": 857.9,
+              "longTasks": {
+                "count": 2,
+                "totalMs": 618,
+                "maxMs": 546
+              },
+              "heartbeat": {
+                "intervalMs": 16,
+                "beats": 18,
+                "maxGapMs": 556.9
+              },
+              "heapUsedBefore": 29400000,
+              "heapUsedAfter": 29400000
+            },
+            "proof": {
+              "ok": true,
+              "ms": 3092.9,
+              "longTasks": {
+                "count": 3,
+                "totalMs": 1368,
+                "maxMs": 576
+              },
+              "heartbeat": {
+                "intervalMs": 16,
+                "beats": 108,
+                "maxGapMs": 584.1
+              },
+              "heapUsedBefore": 29400000,
+              "heapUsedAfter": 29400000,
+              "fullProve": {
+                "mode": "worker",
+                "ms": 1478.7,
+                "workerMs": 1413.7
+              },
+              "sdkProgressCallback": [
+                [
+                  960,
+                  5
+                ],
+                [
+                  960,
+                  20
+                ],
+                [
+                  961,
+                  20
+                ],
+                [
+                  1217,
+                  33
+                ],
+                [
+                  1473,
+                  45
+                ],
+                [
+                  1729,
+                  58
+                ],
+                [
+                  1989,
+                  70
+                ],
+                [
+                  2240,
+                  83
+                ],
+                [
+                  2442,
+                  99
+                ],
+                [
+                  3082,
+                  100
+                ]
+              ]
+            },
+            "nullifiers": 1,
+            "to": "0x610178dA211FEF7D417bC0e6FeD39F05609AD788",
+            "cdp": {
+              "peakJSHeapUsedBytes": 39469428,
+              "peakJSHeapTotalBytes": 60510208
+            },
+            "chromiumTree": {
+              "peakRssBytes": 957960192,
+              "cpuMs": 7680
+            }
+          },
+          {
+            "mode": "main",
+            "i": 0,
+            "estimate": {
+              "ok": true,
+              "value": "1162135",
+              "ms": 763.3,
+              "longTasks": {
+                "count": 1,
+                "totalMs": 436,
+                "maxMs": 436
+              },
+              "heartbeat": {
+                "intervalMs": 16,
+                "beats": 21,
+                "maxGapMs": 439.8
+              },
+              "heapUsedBefore": 29400000,
+              "heapUsedAfter": 29400000
+            },
+            "proof": {
+              "ok": true,
+              "ms": 3918.7,
+              "longTasks": {
+                "count": 3,
+                "totalMs": 1295,
+                "maxMs": 742
+              },
+              "heartbeat": {
+                "intervalMs": 16,
+                "beats": 93,
+                "maxGapMs": 886.9
+              },
+              "heapUsedBefore": 29400000,
+              "heapUsedAfter": 29400000,
+              "fullProve": {
+                "mode": "main",
+                "ms": 2513
+              },
+              "sdkProgressCallback": [
+                [
+                  1283,
+                  5
+                ],
+                [
+                  1283,
+                  20
+                ],
+                [
+                  1283,
+                  20
+                ],
+                [
+                  2202,
+                  33
+                ],
+                [
+                  2459,
+                  45
+                ],
+                [
+                  2726,
+                  58
+                ],
+                [
+                  2993,
+                  70
+                ],
+                [
+                  3249,
+                  83
+                ],
+                [
+                  3501,
+                  95
+                ],
+                [
+                  3798,
+                  99
+                ],
+                [
+                  3904,
+                  100
+                ]
+              ]
+            },
+            "nullifiers": 1,
+            "to": "0x610178dA211FEF7D417bC0e6FeD39F05609AD788",
+            "cdp": {
+              "peakJSHeapUsedBytes": 38117816,
+              "peakJSHeapTotalBytes": 60293120
+            },
+            "chromiumTree": {
+              "peakRssBytes": 1130688512,
+              "cpuMs": 7980
+            }
+          },
+          {
+            "mode": "main-single",
+            "i": 0,
+            "estimate": {
+              "ok": true,
+              "value": "1162171",
+              "ms": 711,
+              "longTasks": {
+                "count": 2,
+                "totalMs": 460,
+                "maxMs": 370
+              },
+              "heartbeat": {
+                "intervalMs": 16,
+                "beats": 20,
+                "maxGapMs": 377.1
+              },
+              "heapUsedBefore": 29400000,
+              "heapUsedAfter": 29400000
+            },
+            "proof": {
+              "ok": true,
+              "ms": 18805,
+              "longTasks": {
+                "count": 2,
+                "totalMs": 839,
+                "maxMs": 504
+              },
+              "heartbeat": {
+                "intervalMs": 16,
+                "beats": 18,
+                "maxGapMs": 17111.9
+              },
+              "heapUsedBefore": 29400000,
+              "heapUsedAfter": 29400000,
+              "fullProve": {
+                "mode": "main-single",
+                "ms": 17696
+              },
+              "sdkProgressCallback": [
+                [
+                  884,
+                  5
+                ],
+                [
+                  884,
+                  20
+                ],
+                [
+                  884,
+                  20
+                ],
+                [
+                  1468,
+                  33
+                ],
+                [
+                  18580,
+                  99
+                ],
+                [
+                  18778,
+                  100
+                ]
+              ]
+            },
+            "nullifiers": 1,
+            "to": "0x610178dA211FEF7D417bC0e6FeD39F05609AD788",
+            "cdp": {
+              "peakJSHeapUsedBytes": 39749048,
+              "peakJSHeapTotalBytes": 61145088
+            },
+            "chromiumTree": {
+              "peakRssBytes": 1087549440,
+              "cpuMs": 21310
+            }
+          }
+        ],
+        "transferSubmit": {
+          "ok": true,
+          "value": {
+            "hash": "0x39d31affa7e8e2d2d36d26d18d61c25391f8a4d3929a6d642d15c36ac4e6778e",
+            "status": 1,
+            "gasUsed": "1139382",
+            "blockNumber": 35
+          },
+          "ms": 129.5,
+          "longTasks": {
+            "count": 0,
+            "totalMs": 0,
+            "maxMs": 0
+          },
+          "heartbeat": {
+            "intervalMs": 16,
+            "beats": 10,
+            "maxGapMs": 41.7
+          },
+          "heapUsedBefore": 29400000,
+          "heapUsedAfter": 29400000,
+          "cdp": {
+            "peakJSHeapUsedBytes": 21995304,
+            "peakJSHeapTotalBytes": 28311552
+          },
+          "chromiumTree": {
+            "peakRssBytes": 908705792,
+            "cpuMs": 230
+          }
+        },
+        "scanAfterTransfer": {
+          "ok": true,
+          "ms": 437.7,
+          "longTasks": {
+            "count": 1,
+            "totalMs": 68,
+            "maxMs": 68
+          },
+          "heartbeat": {
+            "intervalMs": 16,
+            "beats": 26,
+            "maxGapMs": 78.9
+          },
+          "heapUsedBefore": 29400000,
+          "heapUsedAfter": 29400000,
+          "cdp": {
+            "peakJSHeapUsedBytes": 23076356,
+            "peakJSHeapTotalBytes": 28311552
+          },
+          "chromiumTree": {
+            "peakRssBytes": 908750848,
+            "cpuMs": 600
+          }
+        }
+      },
+      "navigationMs": 84,
+      "runtimeProbe": {
+        "report": {
+          "bigint": true,
+          "crypto-random": true,
+          "crypto-subtle": true,
+          "webassembly": true,
+          "web-worker": true,
+          "shared-array-buffer": false,
+          "cross-origin-isolated": false,
+          "indexeddb": true
+        },
+        "required": [
+          "bigint",
+          "crypto-random",
+          "crypto-subtle",
+          "webassembly",
+          "web-worker",
+          "indexeddb"
+        ],
+        "missingExplanations": [],
+        "assertRuntime": {
+          "ok": true
+        },
+        "typeofWebAssembly": "object",
+        "hardwareConcurrency": 4,
+        "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.88 Safari/537.36",
+        "crossOriginIsolated": false
+      },
+      "checks": {
+        "shieldReceiptStatus": 1,
+        "treasuryFeeDelta": "2500",
+        "expectedShieldFee": "2500",
+        "payerAfterShield": "997500",
+        "payerAfterShieldExpected": "997500",
+        "transferReceiptStatus": 1,
+        "transferGasUsed": "1139382",
+        "payeeAfterTransfer": "250000",
+        "payeeAfterTransferExpected": "250000",
+        "payerChangeAfterTransfer": "747500",
+        "payerChangeExpected": "747500"
+      },
+      "stats": {
+        "logs": [
+          "Load provider for network: Hardhat",
+          "Downloading artifacts: 01x02"
+        ],
+        "errorLogs": [],
+        "artifactStoreBytes": 9132186,
+        "heap": {
+          "used": 29400000,
+          "total": 37300000,
+          "limit": 3760000000
+        }
+      },
+      "sdkFlowOnChainVerified": true,
+      "egress": {
+        "artifactResponses": [
+          {
+            "url": "https://ipfs-lb.com/ipfs/QmUsmnK4PFc7zDp2cmC4wBZxYLjNyRgWfs5GNcJJ2uLcpU/circuits/01x02/vkey.json",
+            "bytes": 3256
+          },
+          {
+            "url": "https://ipfs-lb.com/ipfs/QmUsmnK4PFc7zDp2cmC4wBZxYLjNyRgWfs5GNcJJ2uLcpU/circuits/01x02/zkey.br",
+            "bytes": 3534304
+          },
+          {
+            "url": "https://ipfs-lb.com/ipfs/QmUsmnK4PFc7zDp2cmC4wBZxYLjNyRgWfs5GNcJJ2uLcpU/prover/snarkjs/01x02.wasm.br",
+            "bytes": 891957
+          }
+        ],
+        "artifactBytesServed": 4429517,
+        "refusedRequests": []
+      },
+      "consoleErrors": [],
+      "pageErrors": [],
+      "cspViolations": [],
+      "summary": {
+        "sdkLoadMs": 2825,
+        "engineStartMs": 13,
+        "loadProviderMs": 472,
+        "walletCreateMs": [
+          706,
+          389
+        ],
+        "artifactFetch01x02Ms": 2409,
+        "artifactBytesServed": 4429517,
+        "shieldMs": 423,
+        "scanAfterShieldMs": 1050,
+        "scanAfterTransferMs": 438,
+        "proofMain": {
+          "samples": 1,
+          "generateTransferProofMsMedian": 3919,
+          "generateTransferProofMs": [
+            3919
+          ],
+          "snarkjsFullProveMsMedian": 2513,
+          "longTasksDuringProof": [
+            {
+              "count": 3,
+              "totalMs": 1295,
+              "maxMs": 742
+            }
+          ],
+          "maxHeartbeatGapMs": [
+            887
+          ],
+          "peakJSHeapUsedBytes": 38117816,
+          "peakChromiumTreeRssBytes": 1130688512,
+          "chromiumTreeCpuMsMedian": 7980,
+          "gasEstimateMsMedian": 763
+        },
+        "proofWorker": {
+          "samples": 1,
+          "generateTransferProofMsMedian": 3093,
+          "generateTransferProofMs": [
+            3093
+          ],
+          "snarkjsFullProveMsMedian": 1479,
+          "longTasksDuringProof": [
+            {
+              "count": 3,
+              "totalMs": 1368,
+              "maxMs": 576
+            }
+          ],
+          "maxHeartbeatGapMs": [
+            584
+          ],
+          "peakJSHeapUsedBytes": 39469428,
+          "peakChromiumTreeRssBytes": 957960192,
+          "chromiumTreeCpuMsMedian": 7680,
+          "gasEstimateMsMedian": 858
+        },
+        "proofMainSingleThread": {
+          "samples": 1,
+          "generateTransferProofMsMedian": 18805,
+          "generateTransferProofMs": [
+            18805
+          ],
+          "snarkjsFullProveMsMedian": 17696,
+          "longTasksDuringProof": [
+            {
+              "count": 2,
+              "totalMs": 839,
+              "maxMs": 504
+            }
+          ],
+          "maxHeartbeatGapMs": [
+            17112
+          ],
+          "peakJSHeapUsedBytes": 39749048,
+          "peakChromiumTreeRssBytes": 1087549440,
+          "chromiumTreeCpuMsMedian": 21310,
+          "gasEstimateMsMedian": 711
+        },
+        "transferSubmitMs": 130,
+        "sdkFlowOnChainVerified": true,
+        "failures": []
+      }
+    },
+    "ghostpayCsp": {
+      "label": "ghostpay-csp",
+      "scenario": "ghostpay-csp",
+      "cpuThrottlingRate": 1,
+      "emulation": {
+        "viewport": {
+          "width": 1280,
+          "height": 800
+        }
+      },
+      "steps": {
+        "sdkLoad": {
+          "ok": true,
+          "ms": 582.9,
+          "sdkInfo": {
+            "hardhat": {
+              "chainId": 31337,
+              "proxy": "0x610178dA211FEF7D417bC0e6FeD39F05609AD788",
+              "poi": null
+            },
+            "webAssembly": "object"
+          },
+          "cdp": {
+            "peakJSHeapUsedBytes": 14803468,
+            "peakJSHeapTotalBytes": 23068672
+          },
+          "chromiumTree": {
+            "peakRssBytes": 565329920,
+            "cpuMs": 690
+          }
+        },
+        "engineInit": {
+          "ok": false,
+          "error": {
+            "message": "WebAssembly.instantiateStreaming(): Compiling or instantiating WebAssembly module violates the following Content Security policy directive because unsafe-eval is not an allowed source of script in the following Content Security Policy directive: \"script-src self\".",
+            "name": "Error"
+          },
+          "ms": 2.9,
+          "cdp": {
+            "peakJSHeapUsedBytes": 16835372,
+            "peakJSHeapTotalBytes": 25427968
+          },
+          "chromiumTree": {
+            "peakRssBytes": 528658432,
+            "cpuMs": 0
+          }
+        }
+      },
+      "navigationMs": 25,
+      "runtimeProbe": {
+        "report": {
+          "bigint": true,
+          "crypto-random": true,
+          "crypto-subtle": true,
+          "webassembly": true,
+          "web-worker": true,
+          "shared-array-buffer": false,
+          "cross-origin-isolated": false,
+          "indexeddb": true
+        },
+        "required": [
+          "bigint",
+          "crypto-random",
+          "crypto-subtle",
+          "webassembly",
+          "web-worker",
+          "indexeddb"
+        ],
+        "missingExplanations": [],
+        "assertRuntime": {
+          "ok": true
+        },
+        "typeofWebAssembly": "object",
+        "hardwareConcurrency": 4,
+        "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.88 Safari/537.36",
+        "crossOriginIsolated": false
+      },
+      "egress": {
+        "artifactResponses": [],
+        "artifactBytesServed": 0,
+        "refusedRequests": []
+      },
+      "consoleErrors": [],
+      "pageErrors": [
+        "WebAssembly.instantiateStreaming(): Compiling or instantiating WebAssembly module violates the following Content Security policy directive because 'unsafe-eval' is not an allowed source of script in the following Content Security Policy directive: \"script-src 'self'\".",
+        "WebAssembly.instantiateStreaming(): Compiling or instantiating WebAssembly module violates the following Content Security policy directive because 'unsafe-eval' is not an allowed source of script in the following Content Security Policy directive: \"script-src 'self'\"."
+      ],
+      "cspViolations": [],
+      "summary": {
+        "sdkLoadMs": 583,
+        "walletCreateMs": [],
+        "artifactBytesServed": 0,
+        "proofMain": null,
+        "proofWorker": null,
+        "proofMainSingleThread": null,
+        "sdkFlowOnChainVerified": false,
+        "failures": [
+          {
+            "step": "engineInit",
+            "error": {
+              "message": "WebAssembly.instantiateStreaming(): Compiling or instantiating WebAssembly module violates the following Content Security policy directive because unsafe-eval is not an allowed source of script in the following Content Security Policy directive: \"script-src self\".",
+              "name": "Error"
+            }
+          }
+        ]
+      }
+    },
+    "ghostpayCspWasm": {
+      "label": "ghostpay-csp-wasm",
+      "scenario": "ghostpay-csp-wasm",
+      "cpuThrottlingRate": 1,
+      "emulation": {
+        "viewport": {
+          "width": 1280,
+          "height": 800
+        }
+      },
+      "steps": {
+        "sdkLoad": {
+          "ok": true,
+          "ms": 554.8,
+          "sdkInfo": {
+            "hardhat": {
+              "chainId": 31337,
+              "proxy": "0x610178dA211FEF7D417bC0e6FeD39F05609AD788",
+              "poi": null
+            },
+            "webAssembly": "object"
+          },
+          "cdp": {
+            "peakJSHeapUsedBytes": 16594560,
+            "peakJSHeapTotalBytes": 23855104
+          },
+          "chromiumTree": {
+            "peakRssBytes": 582209536,
+            "cpuMs": 730
+          }
+        },
+        "engineInit": {
+          "ok": true,
+          "value": {
+            "engineStartMs": 1.8,
+            "loadProviderMs": 126.8,
+            "fees": {
+              "shieldFeeV2": "25",
+              "unshieldFeeV2": "25"
+            }
+          },
+          "ms": 130.8,
+          "longTasks": {
+            "count": 0,
+            "totalMs": 0,
+            "maxMs": 0
+          },
+          "heartbeat": {
+            "intervalMs": 16,
+            "beats": 10,
+            "maxGapMs": 57.8
+          },
+          "heapUsedBefore": 27600000,
+          "heapUsedAfter": 27600000,
+          "cdp": {
+            "peakJSHeapUsedBytes": 18696028,
+            "peakJSHeapTotalBytes": 25952256
+          },
+          "chromiumTree": {
+            "peakRssBytes": 541245440,
+            "cpuMs": 160
+          }
+        },
+        "walletCreate": [
+          {
+            "wallet": "payer",
+            "ok": true,
+            "value": {
+              "railgunAddressPrefix": "0zk1qyh0..."
+            },
+            "ms": 125.8,
+            "longTasks": {
+              "count": 1,
+              "totalMs": 58,
+              "maxMs": 58
+            },
+            "heartbeat": {
+              "intervalMs": 16,
+              "beats": 7,
+              "maxGapMs": 63.5
+            },
+            "heapUsedBefore": 27600000,
+            "heapUsedAfter": 27600000,
+            "cdp": {
+              "peakJSHeapUsedBytes": 25622188,
+              "peakJSHeapTotalBytes": 36700160
+            }
+          },
+          {
+            "wallet": "payee",
+            "ok": true,
+            "value": {
+              "railgunAddressPrefix": "0zk1qy9d..."
+            },
+            "ms": 86,
+            "longTasks": {
+              "count": 0,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "heartbeat": {
+              "intervalMs": 16,
+              "beats": 6,
+              "maxGapMs": 44.8
+            },
+            "heapUsedBefore": 27600000,
+            "heapUsedAfter": 27600000,
+            "cdp": {
+              "peakJSHeapUsedBytes": 25255280,
+              "peakJSHeapTotalBytes": 37900288
+            }
+          }
+        ],
+        "artifactFetch01x02": {
+          "ok": true,
+          "value": {
+            "storedBytes": 9132186
+          },
+          "ms": 416.6,
+          "longTasks": {
+            "count": 2,
+            "totalMs": 321,
+            "maxMs": 235
+          },
+          "heartbeat": {
+            "intervalMs": 16,
+            "beats": 11,
+            "maxGapMs": 251.7
+          },
+          "heapUsedBefore": 27600000,
+          "heapUsedAfter": 27600000,
+          "cdp": {
+            "peakJSHeapUsedBytes": 28659744,
+            "peakJSHeapTotalBytes": 41197568
+          },
+          "chromiumTree": {
+            "peakRssBytes": 622067712,
+            "cpuMs": 570
+          },
+          "bytesServedToPage": 4429517
+        },
+        "shield": {
+          "ok": true,
+          "value": {
+            "hash": "0x70bb414428b3b679cece66e2830006ba003f06994d53d0253426f8b41d899f02",
+            "status": 1,
+            "gasUsed": "773585",
+            "blockNumber": 40
+          },
+          "ms": 163.9,
+          "longTasks": {
+            "count": 0,
+            "totalMs": 0,
+            "maxMs": 0
+          },
+          "heartbeat": {
+            "intervalMs": 16,
+            "beats": 14,
+            "maxGapMs": 18
+          },
+          "heapUsedBefore": 27600000,
+          "heapUsedAfter": 27600000,
+          "cdp": {
+            "peakJSHeapUsedBytes": 26774600,
+            "peakJSHeapTotalBytes": 41050112
+          },
+          "chromiumTree": {
+            "peakRssBytes": 622538752,
+            "cpuMs": 90
+          }
+        },
+        "scanAfterShield": {
+          "ok": true,
+          "ms": 250.4,
+          "longTasks": {
+            "count": 0,
+            "totalMs": 0,
+            "maxMs": 0
+          },
+          "heartbeat": {
+            "intervalMs": 16,
+            "beats": 18,
+            "maxGapMs": 32.9
+          },
+          "heapUsedBefore": 27600000,
+          "heapUsedAfter": 27600000,
+          "cdp": {
+            "peakJSHeapUsedBytes": 24569960,
+            "peakJSHeapTotalBytes": 42094592
+          },
+          "chromiumTree": {
+            "peakRssBytes": 616521728,
+            "cpuMs": 250
+          }
+        },
+        "proofs": [
+          {
+            "mode": "worker",
+            "i": 0,
+            "ok": false,
+            "timedOut": true,
+            "error": {
+              "message": "timeout: ghostpay-csp-wasm/prove-worker did not finish within 90000 ms"
+            },
+            "cdp": {
+              "peakJSHeapUsedBytes": 35714252,
+              "peakJSHeapTotalBytes": 59133952
+            },
+            "chromiumTree": {
+              "peakRssBytes": 716779520,
+              "cpuMs": 2600
+            }
+          },
+          {
+            "mode": "main",
+            "i": 0,
+            "ok": false,
+            "timedOut": true,
+            "error": {
+              "message": "timeout: ghostpay-csp-wasm/prove-main did not finish within 90000 ms"
+            },
+            "cdp": {
+              "peakJSHeapUsedBytes": 24797992,
+              "peakJSHeapTotalBytes": 33759232
+            },
+            "chromiumTree": {
+              "peakRssBytes": 640434176,
+              "cpuMs": 3080
+            }
+          }
+        ]
+      },
+      "navigationMs": 27,
+      "runtimeProbe": {
+        "report": {
+          "bigint": true,
+          "crypto-random": true,
+          "crypto-subtle": true,
+          "webassembly": true,
+          "web-worker": true,
+          "shared-array-buffer": false,
+          "cross-origin-isolated": false,
+          "indexeddb": true
+        },
+        "required": [
+          "bigint",
+          "crypto-random",
+          "crypto-subtle",
+          "webassembly",
+          "web-worker",
+          "indexeddb"
+        ],
+        "missingExplanations": [],
+        "assertRuntime": {
+          "ok": true
+        },
+        "typeofWebAssembly": "object",
+        "hardwareConcurrency": 4,
+        "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.88 Safari/537.36",
+        "crossOriginIsolated": false
+      },
+      "checks": {
+        "shieldReceiptStatus": 1,
+        "treasuryFeeDelta": "2500",
+        "expectedShieldFee": "2500",
+        "payerAfterShield": "997500",
+        "payerAfterShieldExpected": "997500"
+      },
+      "stats": {
+        "logs": [
+          "Load provider for network: Hardhat",
+          "Downloading artifacts: 01x02"
+        ],
+        "errorLogs": [],
+        "artifactStoreBytes": 9132186,
+        "heap": {
+          "used": 27600000,
+          "total": 37300000,
+          "limit": 3760000000
+        }
+      },
+      "sdkFlowOnChainVerified": false,
+      "egress": {
+        "artifactResponses": [
+          {
+            "url": "https://ipfs-lb.com/ipfs/QmUsmnK4PFc7zDp2cmC4wBZxYLjNyRgWfs5GNcJJ2uLcpU/circuits/01x02/vkey.json",
+            "bytes": 3256
+          },
+          {
+            "url": "https://ipfs-lb.com/ipfs/QmUsmnK4PFc7zDp2cmC4wBZxYLjNyRgWfs5GNcJJ2uLcpU/circuits/01x02/zkey.br",
+            "bytes": 3534304
+          },
+          {
+            "url": "https://ipfs-lb.com/ipfs/QmUsmnK4PFc7zDp2cmC4wBZxYLjNyRgWfs5GNcJJ2uLcpU/prover/snarkjs/01x02.wasm.br",
+            "bytes": 891957
+          }
+        ],
+        "artifactBytesServed": 4429517,
+        "refusedRequests": []
+      },
+      "consoleErrors": [
+        "Creating a worker from 'blob:http://127.0.0.1:41943/55447a81-af7d-445d-b5e3-3edd5c353a10' violates the following Content Security Policy directive: \"worker-src 'self'\". The action has been blocked.",
+        "Creating a worker from 'blob:http://127.0.0.1:41943/55447a81-af7d-445d-b5e3-3edd5c353a10' violates the following Content Security Policy directive: \"worker-src 'self'\". The action has been blocked.",
+        "Creating a worker from 'blob:http://127.0.0.1:41943/55447a81-af7d-445d-b5e3-3edd5c353a10' violates the following Content Security Policy directive: \"worker-src 'self'\". The action has been blocked.",
+        "Creating a worker from 'blob:http://127.0.0.1:41943/55447a81-af7d-445d-b5e3-3edd5c353a10' violates the following Content Security Policy directive: \"worker-src 'self'\". The action has been blocked."
+      ],
+      "pageErrors": [],
+      "cspViolations": [
+        "Creating a worker from 'blob:http://127.0.0.1:41943/55447a81-af7d-445d-b5e3-3edd5c353a10' violates the following Content Security Policy directive: \"worker-src 'self'\". The action has been blocked.",
+        "Creating a worker from 'blob:http://127.0.0.1:41943/55447a81-af7d-445d-b5e3-3edd5c353a10' violates the following Content Security Policy directive: \"worker-src 'self'\". The action has been blocked.",
+        "Creating a worker from 'blob:http://127.0.0.1:41943/55447a81-af7d-445d-b5e3-3edd5c353a10' violates the following Content Security Policy directive: \"worker-src 'self'\". The action has been blocked.",
+        "Creating a worker from 'blob:http://127.0.0.1:41943/55447a81-af7d-445d-b5e3-3edd5c353a10' violates the following Content Security Policy directive: \"worker-src 'self'\". The action has been blocked."
+      ],
+      "summary": {
+        "sdkLoadMs": 555,
+        "engineStartMs": 2,
+        "loadProviderMs": 127,
+        "walletCreateMs": [
+          126,
+          86
+        ],
+        "artifactFetch01x02Ms": 417,
+        "artifactBytesServed": 4429517,
+        "shieldMs": 164,
+        "scanAfterShieldMs": 250,
+        "proofMain": null,
+        "proofWorker": null,
+        "proofMainSingleThread": null,
+        "sdkFlowOnChainVerified": false,
+        "failures": [
+          {
+            "step": "proof/worker#0",
+            "timedOut": true,
+            "error": {
+              "message": "timeout: ghostpay-csp-wasm/prove-worker did not finish within 90000 ms"
+            }
+          },
+          {
+            "step": "proof/main#0",
+            "timedOut": true,
+            "error": {
+              "message": "timeout: ghostpay-csp-wasm/prove-main did not finish within 90000 ms"
+            }
+          }
+        ]
+      }
+    },
+    "ghostpayCspWasmBlob": {
+      "label": "ghostpay-csp-wasm-blob",
+      "scenario": "ghostpay-csp-wasm-blob",
+      "cpuThrottlingRate": 1,
+      "emulation": {
+        "viewport": {
+          "width": 1280,
+          "height": 800
+        }
+      },
+      "steps": {
+        "sdkLoad": {
+          "ok": true,
+          "ms": 702.1,
+          "sdkInfo": {
+            "hardhat": {
+              "chainId": 31337,
+              "proxy": "0x610178dA211FEF7D417bC0e6FeD39F05609AD788",
+              "poi": null
+            },
+            "webAssembly": "object"
+          },
+          "cdp": {
+            "peakJSHeapUsedBytes": 16253612,
+            "peakJSHeapTotalBytes": 23592960
+          },
+          "chromiumTree": {
+            "peakRssBytes": 579833856,
+            "cpuMs": 900
+          }
+        },
+        "engineInit": {
+          "ok": true,
+          "value": {
+            "engineStartMs": 1.8,
+            "loadProviderMs": 141.4,
+            "fees": {
+              "shieldFeeV2": "25",
+              "unshieldFeeV2": "25"
+            }
+          },
+          "ms": 145.3,
+          "longTasks": {
+            "count": 0,
+            "totalMs": 0,
+            "maxMs": 0
+          },
+          "heartbeat": {
+            "intervalMs": 16,
+            "beats": 11,
+            "maxGapMs": 52.9
+          },
+          "heapUsedBefore": 27600000,
+          "heapUsedAfter": 27600000,
+          "cdp": {
+            "peakJSHeapUsedBytes": 18636208,
+            "peakJSHeapTotalBytes": 25165824
+          },
+          "chromiumTree": {
+            "peakRssBytes": 541093888,
+            "cpuMs": 170
+          }
+        },
+        "walletCreate": [
+          {
+            "wallet": "payer",
+            "ok": true,
+            "value": {
+              "railgunAddressPrefix": "0zk1qyv3..."
+            },
+            "ms": 164.9,
+            "longTasks": {
+              "count": 1,
+              "totalMs": 65,
+              "maxMs": 65
+            },
+            "heartbeat": {
+              "intervalMs": 16,
+              "beats": 6,
+              "maxGapMs": 93.9
+            },
+            "heapUsedBefore": 27600000,
+            "heapUsedAfter": 27600000,
+            "cdp": {
+              "peakJSHeapUsedBytes": 26945964,
+              "peakJSHeapTotalBytes": 39059456
+            }
+          },
+          {
+            "wallet": "payee",
+            "ok": true,
+            "value": {
+              "railgunAddressPrefix": "0zk1qyqz..."
+            },
+            "ms": 61.2,
+            "longTasks": {
+              "count": 0,
+              "totalMs": 0,
+              "maxMs": 0
+            },
+            "heartbeat": {
+              "intervalMs": 16,
+              "beats": 7,
+              "maxGapMs": 33.5
+            },
+            "heapUsedBefore": 27600000,
+            "heapUsedAfter": 27600000,
+            "cdp": {
+              "peakJSHeapUsedBytes": 26960020,
+              "peakJSHeapTotalBytes": 39321600
+            }
+          }
+        ],
+        "artifactFetch01x02": {
+          "ok": true,
+          "value": {
+            "storedBytes": 9132186
+          },
+          "ms": 454.4,
+          "longTasks": {
+            "count": 2,
+            "totalMs": 323,
+            "maxMs": 237
+          },
+          "heartbeat": {
+            "intervalMs": 16,
+            "beats": 13,
+            "maxGapMs": 330.9
+          },
+          "heapUsedBefore": 27600000,
+          "heapUsedAfter": 27600000,
+          "cdp": {
+            "peakJSHeapUsedBytes": 27845712,
+            "peakJSHeapTotalBytes": 41836544
+          },
+          "chromiumTree": {
+            "peakRssBytes": 607776768,
+            "cpuMs": 650
+          },
+          "bytesServedToPage": 4429517
+        },
+        "shield": {
+          "ok": true,
+          "value": {
+            "hash": "0xbe4b45a897b400d0849ad6830691a11b4f9dc0a778e63b56ccbe7baefd48db4a",
+            "status": 1,
+            "gasUsed": "773573",
+            "blockNumber": 45
+          },
+          "ms": 175.3,
+          "longTasks": {
+            "count": 0,
+            "totalMs": 0,
+            "maxMs": 0
+          },
+          "heartbeat": {
+            "intervalMs": 16,
+            "beats": 15,
+            "maxGapMs": 16.2
+          },
+          "heapUsedBefore": 27600000,
+          "heapUsedAfter": 27600000,
+          "cdp": {
+            "peakJSHeapUsedBytes": 23324564,
+            "peakJSHeapTotalBytes": 38010880
+          },
+          "chromiumTree": {
+            "peakRssBytes": 571002880,
+            "cpuMs": 120
+          }
+        },
+        "scanAfterShield": {
+          "ok": true,
+          "ms": 300,
+          "longTasks": {
+            "count": 0,
+            "totalMs": 0,
+            "maxMs": 0
+          },
+          "heartbeat": {
+            "intervalMs": 16,
+            "beats": 22,
+            "maxGapMs": 35.6
+          },
+          "heapUsedBefore": 27600000,
+          "heapUsedAfter": 27600000,
+          "cdp": {
+            "peakJSHeapUsedBytes": 25155592,
+            "peakJSHeapTotalBytes": 40370176
+          },
+          "chromiumTree": {
+            "peakRssBytes": 573992960,
+            "cpuMs": 350
+          }
+        },
+        "proofs": [
+          {
+            "mode": "worker",
+            "i": 0,
+            "estimate": {
+              "ok": true,
+              "value": "1126172",
+              "ms": 264.1,
+              "longTasks": {
+                "count": 1,
+                "totalMs": 80,
+                "maxMs": 80
+              },
+              "heartbeat": {
+                "intervalMs": 16,
+                "beats": 16,
+                "maxGapMs": 87.5
+              },
+              "heapUsedBefore": 27600000,
+              "heapUsedAfter": 27600000
+            },
+            "proof": {
+              "ok": true,
+              "ms": 1460.8,
+              "longTasks": {
+                "count": 2,
+                "totalMs": 150,
+                "maxMs": 79
+              },
+              "heartbeat": {
+                "intervalMs": 16,
+                "beats": 85,
+                "maxGapMs": 86.8
+              },
+              "heapUsedBefore": 27600000,
+              "heapUsedAfter": 27600000,
+              "fullProve": {
+                "mode": "worker",
+                "ms": 1210.3,
+                "workerMs": 1183.1
+              },
+              "sdkProgressCallback": [
+                [
+                  133,
+                  5
+                ],
+                [
+                  133,
+                  20
+                ],
+                [
+                  133,
+                  20
+                ],
+                [
+                  385,
+                  33
+                ],
+                [
+                  640,
+                  45
+                ],
+                [
+                  896,
+                  58
+                ],
+                [
+                  1152,
+                  70
+                ],
+                [
+                  1343,
+                  99
+                ],
+                [
+                  1459,
+                  100
+                ]
+              ]
+            },
+            "nullifiers": 1,
+            "to": "0x610178dA211FEF7D417bC0e6FeD39F05609AD788",
+            "cdp": {
+              "peakJSHeapUsedBytes": 32140196,
+              "peakJSHeapTotalBytes": 59904000
+            },
+            "chromiumTree": {
+              "peakRssBytes": 951717888,
+              "cpuMs": 3950
+            }
+          },
+          {
+            "mode": "main",
+            "i": 0,
+            "estimate": {
+              "ok": true,
+              "value": "1126160",
+              "ms": 229.6,
+              "longTasks": {
+                "count": 1,
+                "totalMs": 62,
+                "maxMs": 62
+              },
+              "heartbeat": {
+                "intervalMs": 16,
+                "beats": 15,
+                "maxGapMs": 65.6
+              },
+              "heapUsedBefore": 27600000,
+              "heapUsedAfter": 27600000
+            },
+            "proof": {
+              "ok": true,
+              "ms": 1264,
+              "longTasks": {
+                "count": 2,
+                "totalMs": 166,
+                "maxMs": 114
+              },
+              "heartbeat": {
+                "intervalMs": 16,
+                "beats": 64,
+                "maxGapMs": 182.9
+              },
+              "heapUsedBefore": 27600000,
+              "heapUsedAfter": 27600000,
+              "fullProve": {
+                "mode": "main",
+                "ms": 1070
+              },
+              "sdkProgressCallback": [
+                [
+                  172,
+                  5
+                ],
+                [
+                  172,
+                  20
+                ],
+                [
+                  172,
+                  20
+                ],
+                [
+                  425,
+                  33
+                ],
+                [
+                  675,
+                  45
+                ],
+                [
+                  928,
+                  58
+                ],
+                [
+                  1184,
+                  70
+                ],
+                [
+                  1242,
+                  99
+                ],
+                [
+                  1262,
+                  100
+                ]
+              ]
+            },
+            "nullifiers": 1,
+            "to": "0x610178dA211FEF7D417bC0e6FeD39F05609AD788",
+            "cdp": {
+              "peakJSHeapUsedBytes": 38027024,
+              "peakJSHeapTotalBytes": 60030976
+            },
+            "chromiumTree": {
+              "peakRssBytes": 1140649984,
+              "cpuMs": 3470
+            }
+          }
+        ]
+      },
+      "navigationMs": 27,
+      "runtimeProbe": {
+        "report": {
+          "bigint": true,
+          "crypto-random": true,
+          "crypto-subtle": true,
+          "webassembly": true,
+          "web-worker": true,
+          "shared-array-buffer": false,
+          "cross-origin-isolated": false,
+          "indexeddb": true
+        },
+        "required": [
+          "bigint",
+          "crypto-random",
+          "crypto-subtle",
+          "webassembly",
+          "web-worker",
+          "indexeddb"
+        ],
+        "missingExplanations": [],
+        "assertRuntime": {
+          "ok": true
+        },
+        "typeofWebAssembly": "object",
+        "hardwareConcurrency": 4,
+        "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.88 Safari/537.36",
+        "crossOriginIsolated": false
+      },
+      "checks": {
+        "shieldReceiptStatus": 1,
+        "treasuryFeeDelta": "2500",
+        "expectedShieldFee": "2500",
+        "payerAfterShield": "997500",
+        "payerAfterShieldExpected": "997500"
+      },
+      "stats": {
+        "logs": [
+          "Load provider for network: Hardhat",
+          "Downloading artifacts: 01x02"
+        ],
+        "errorLogs": [],
+        "artifactStoreBytes": 9132186,
+        "heap": {
+          "used": 27600000,
+          "total": 37300000,
+          "limit": 3760000000
+        }
+      },
+      "sdkFlowOnChainVerified": false,
+      "egress": {
+        "artifactResponses": [
+          {
+            "url": "https://ipfs-lb.com/ipfs/QmUsmnK4PFc7zDp2cmC4wBZxYLjNyRgWfs5GNcJJ2uLcpU/circuits/01x02/vkey.json",
+            "bytes": 3256
+          },
+          {
+            "url": "https://ipfs-lb.com/ipfs/QmUsmnK4PFc7zDp2cmC4wBZxYLjNyRgWfs5GNcJJ2uLcpU/circuits/01x02/zkey.br",
+            "bytes": 3534304
+          },
+          {
+            "url": "https://ipfs-lb.com/ipfs/QmUsmnK4PFc7zDp2cmC4wBZxYLjNyRgWfs5GNcJJ2uLcpU/prover/snarkjs/01x02.wasm.br",
+            "bytes": 891957
+          }
+        ],
+        "artifactBytesServed": 4429517,
+        "refusedRequests": []
+      },
+      "consoleErrors": [],
+      "pageErrors": [],
+      "cspViolations": [],
+      "summary": {
+        "sdkLoadMs": 702,
+        "engineStartMs": 2,
+        "loadProviderMs": 141,
+        "walletCreateMs": [
+          165,
+          61
+        ],
+        "artifactFetch01x02Ms": 454,
+        "artifactBytesServed": 4429517,
+        "shieldMs": 175,
+        "scanAfterShieldMs": 300,
+        "proofMain": {
+          "samples": 1,
+          "generateTransferProofMsMedian": 1264,
+          "generateTransferProofMs": [
+            1264
+          ],
+          "snarkjsFullProveMsMedian": 1070,
+          "longTasksDuringProof": [
+            {
+              "count": 2,
+              "totalMs": 166,
+              "maxMs": 114
+            }
+          ],
+          "maxHeartbeatGapMs": [
+            183
+          ],
+          "peakJSHeapUsedBytes": 38027024,
+          "peakChromiumTreeRssBytes": 1140649984,
+          "chromiumTreeCpuMsMedian": 3470,
+          "gasEstimateMsMedian": 230
+        },
+        "proofWorker": {
+          "samples": 1,
+          "generateTransferProofMsMedian": 1461,
+          "generateTransferProofMs": [
+            1461
+          ],
+          "snarkjsFullProveMsMedian": 1210,
+          "longTasksDuringProof": [
+            {
+              "count": 2,
+              "totalMs": 150,
+              "maxMs": 79
+            }
+          ],
+          "maxHeartbeatGapMs": [
+            87
+          ],
+          "peakJSHeapUsedBytes": 32140196,
+          "peakChromiumTreeRssBytes": 951717888,
+          "chromiumTreeCpuMsMedian": 3950,
+          "gasEstimateMsMedian": 264
+        },
+        "proofMainSingleThread": null,
+        "sdkFlowOnChainVerified": false,
+        "failures": []
+      }
+    },
+    "wasmDisabled": {
+      "variants": {
+        "noexposeWasm": {
+          "launchArgs": [
+            "--js-flags=--noexpose_wasm"
+          ],
+          "browserVersion": "158.0.8127.88",
+          "probe": {
+            "typeofWebAssemblyPage": "object",
+            "typeofWebAssemblyWorker": "object",
+            "compileEmptyModule": "ok",
+            "settlementProviderDetection": {
+              "report": {
+                "bigint": true,
+                "crypto-random": true,
+                "crypto-subtle": true,
+                "webassembly": true,
+                "web-worker": true,
+                "shared-array-buffer": false,
+                "cross-origin-isolated": false,
+                "indexeddb": true
+              },
+              "required": [
+                "bigint",
+                "crypto-random",
+                "crypto-subtle",
+                "webassembly",
+                "web-worker",
+                "indexeddb"
+              ],
+              "missingExplanations": [],
+              "assertRuntime": {
+                "ok": true
+              },
+              "typeofWebAssembly": "object",
+              "hardwareConcurrency": 4,
+              "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.88 Safari/537.36",
+              "crossOriginIsolated": false
+            }
+          },
+          "flagRemovesWebAssembly": false
+        },
+        "jitless": {
+          "launchArgs": [
+            "--js-flags=--jitless"
+          ],
+          "browserVersion": "158.0.8127.88",
+          "probe": {
+            "typeofWebAssemblyPage": "undefined",
+            "typeofWebAssemblyWorker": "undefined",
+            "compileEmptyModule": "WebAssembly is not defined",
+            "settlementProviderDetection": {
+              "report": {
+                "bigint": true,
+                "crypto-random": true,
+                "crypto-subtle": true,
+                "webassembly": false,
+                "web-worker": true,
+                "shared-array-buffer": false,
+                "cross-origin-isolated": false,
+                "indexeddb": true
+              },
+              "required": [
+                "bigint",
+                "crypto-random",
+                "crypto-subtle",
+                "webassembly",
+                "web-worker",
+                "indexeddb"
+              ],
+              "missingExplanations": [
+                "WebAssembly is unavailable or disabled (for example by a hardened browser security level); in-browser proving cannot run."
+              ],
+              "assertRuntime": {
+                "ok": false,
+                "code": "RUNTIME_UNSUPPORTED",
+                "message": "runtime lacks webassembly: WebAssembly is unavailable or disabled (for example by a hardened browser security level); in-browser proving cannot run."
+              },
+              "typeofWebAssembly": "undefined",
+              "hardwareConcurrency": 4,
+              "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.88 Safari/537.36",
+              "crossOriginIsolated": false
+            }
+          },
+          "flagRemovesWebAssembly": true,
+          "run": {
+            "label": "wasm-disabled-jitless",
+            "scenario": "nowasm",
+            "cpuThrottlingRate": 1,
+            "emulation": {
+              "viewport": {
+                "width": 1280,
+                "height": 800
+              }
+            },
+            "steps": {
+              "sdkLoad": {
+                "ok": true,
+                "ms": 689.1,
+                "sdkInfo": {
+                  "hardhat": {
+                    "chainId": 31337,
+                    "proxy": "0x610178dA211FEF7D417bC0e6FeD39F05609AD788",
+                    "poi": null
+                  },
+                  "webAssembly": "undefined"
+                },
+                "cdp": {
+                  "peakJSHeapUsedBytes": 14409144,
+                  "peakJSHeapTotalBytes": 25952256
+                },
+                "chromiumTree": {
+                  "peakRssBytes": 500768768,
+                  "cpuMs": 710
+                }
+              },
+              "engineInit": {
+                "ok": false,
+                "error": {
+                  "message": "WebAssembly is not defined",
+                  "name": "Error"
+                },
+                "ms": 2.8,
+                "cdp": {
+                  "peakJSHeapUsedBytes": 19920144,
+                  "peakJSHeapTotalBytes": 28835840
+                },
+                "chromiumTree": {
+                  "peakRssBytes": 509874176,
+                  "cpuMs": 20
+                }
+              }
+            },
+            "navigationMs": 21,
+            "runtimeProbe": {
+              "report": {
+                "bigint": true,
+                "crypto-random": true,
+                "crypto-subtle": true,
+                "webassembly": false,
+                "web-worker": true,
+                "shared-array-buffer": false,
+                "cross-origin-isolated": false,
+                "indexeddb": true
+              },
+              "required": [
+                "bigint",
+                "crypto-random",
+                "crypto-subtle",
+                "webassembly",
+                "web-worker",
+                "indexeddb"
+              ],
+              "missingExplanations": [
+                "WebAssembly is unavailable or disabled (for example by a hardened browser security level); in-browser proving cannot run."
+              ],
+              "assertRuntime": {
+                "ok": false,
+                "code": "RUNTIME_UNSUPPORTED",
+                "message": "runtime lacks webassembly: WebAssembly is unavailable or disabled (for example by a hardened browser security level); in-browser proving cannot run."
+              },
+              "typeofWebAssembly": "undefined",
+              "hardwareConcurrency": 4,
+              "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.88 Safari/537.36",
+              "crossOriginIsolated": false
+            },
+            "egress": {
+              "artifactResponses": [],
+              "artifactBytesServed": 0,
+              "refusedRequests": []
+            },
+            "consoleErrors": [],
+            "pageErrors": [
+              "WebAssembly is not defined",
+              "WebAssembly is not defined"
+            ],
+            "cspViolations": [],
+            "summary": {
+              "sdkLoadMs": 689,
+              "walletCreateMs": [],
+              "artifactBytesServed": 0,
+              "proofMain": null,
+              "proofWorker": null,
+              "proofMainSingleThread": null,
+              "sdkFlowOnChainVerified": false,
+              "failures": [
+                {
+                  "step": "engineInit",
+                  "error": {
+                    "message": "WebAssembly is not defined",
+                    "name": "Error"
+                  }
+                }
+              ]
+            }
+          },
+          "settlementProviderDetection": {
+            "report": {
+              "bigint": true,
+              "crypto-random": true,
+              "crypto-subtle": true,
+              "webassembly": false,
+              "web-worker": true,
+              "shared-array-buffer": false,
+              "cross-origin-isolated": false,
+              "indexeddb": true
+            },
+            "required": [
+              "bigint",
+              "crypto-random",
+              "crypto-subtle",
+              "webassembly",
+              "web-worker",
+              "indexeddb"
+            ],
+            "missingExplanations": [
+              "WebAssembly is unavailable or disabled (for example by a hardened browser security level); in-browser proving cannot run."
+            ],
+            "assertRuntime": {
+              "ok": false,
+              "code": "RUNTIME_UNSUPPORTED",
+              "message": "runtime lacks webassembly: WebAssembly is unavailable or disabled (for example by a hardened browser security level); in-browser proving cannot run."
+            },
+            "typeofWebAssembly": "undefined",
+            "hardwareConcurrency": 4,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.88 Safari/537.36",
+            "crossOriginIsolated": false
+          }
+        }
+      },
+      "summary": {
+        "sdkLoadMs": 689,
+        "walletCreateMs": [],
+        "artifactBytesServed": 0,
+        "proofMain": null,
+        "proofWorker": null,
+        "proofMainSingleThread": null,
+        "sdkFlowOnChainVerified": false,
+        "failures": [
+          {
+            "step": "engineInit",
+            "error": {
+              "message": "WebAssembly is not defined",
+              "name": "Error"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "cspScenarios": {
+    "ghostpay-csp": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https: wss: http://127.0.0.1:44461; object-src 'none'; base-uri 'none'; form-action 'none'; worker-src 'self'",
+    "ghostpay-csp-wasm": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https: wss: http://127.0.0.1:44461; object-src 'none'; base-uri 'none'; form-action 'none'; worker-src 'self'",
+    "ghostpay-csp-wasm-blob": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https: wss: http://127.0.0.1:44461; object-src 'none'; base-uri 'none'; form-action 'none'; worker-src 'self' blob:",
+    "note": "Each adds only the loopback anvil origin to connect-src; the GhostPay CSP has no 'wasm-unsafe-eval' and worker-src 'self' only."
+  },
+  "poiSentinelRequests": [],
+  "summary": {
+    "baseline": {
+      "sdkLoadMs": 484,
+      "engineStartMs": 2,
+      "loadProviderMs": 148,
+      "walletCreateMs": [
+        133,
+        59
+      ],
+      "artifactFetch01x02Ms": 420,
+      "artifactBytesServed": 4429517,
+      "shieldMs": 176,
+      "scanAfterShieldMs": 144,
+      "scanAfterTransferMs": 114,
+      "proofMain": {
+        "samples": 3,
+        "generateTransferProofMsMedian": 1169,
+        "generateTransferProofMs": [
+          1202,
+          1127,
+          1169
+        ],
+        "snarkjsFullProveMsMedian": 1022,
+        "longTasksDuringProof": [
+          {
+            "count": 1,
+            "totalMs": 81,
+            "maxMs": 81
+          },
+          {
+            "count": 1,
+            "totalMs": 69,
+            "maxMs": 69
+          },
+          {
+            "count": 1,
+            "totalMs": 76,
+            "maxMs": 76
+          }
+        ],
+        "maxHeartbeatGapMs": [
+          143,
+          127,
+          125
+        ],
+        "peakJSHeapUsedBytes": 55940208,
+        "peakChromiumTreeRssBytes": 1452511232,
+        "chromiumTreeCpuMsMedian": 3380,
+        "gasEstimateMsMedian": 233
+      },
+      "proofWorker": {
+        "samples": 3,
+        "generateTransferProofMsMedian": 1236,
+        "generateTransferProofMs": [
+          1465,
+          1142,
+          1236
+        ],
+        "snarkjsFullProveMsMedian": 1012,
+        "longTasksDuringProof": [
+          {
+            "count": 3,
+            "totalMs": 210,
+            "maxMs": 77
+          },
+          {
+            "count": 2,
+            "totalMs": 146,
+            "maxMs": 95
+          },
+          {
+            "count": 2,
+            "totalMs": 194,
+            "maxMs": 128
+          }
+        ],
+        "maxHeartbeatGapMs": [
+          79,
+          100,
+          137
+        ],
+        "peakJSHeapUsedBytes": 39323024,
+        "peakChromiumTreeRssBytes": 1027174400,
+        "chromiumTreeCpuMsMedian": 3320,
+        "gasEstimateMsMedian": 222
+      },
+      "proofMainSingleThread": {
+        "samples": 3,
+        "generateTransferProofMsMedian": 2776,
+        "generateTransferProofMs": [
+          2776,
+          2650,
+          2844
+        ],
+        "snarkjsFullProveMsMedian": 2621,
+        "longTasksDuringProof": [
+          {
+            "count": 1,
+            "totalMs": 83,
+            "maxMs": 83
+          },
+          {
+            "count": 2,
+            "totalMs": 155,
+            "maxMs": 101
+          },
+          {
+            "count": 1,
+            "totalMs": 70,
+            "maxMs": 70
+          }
+        ],
+        "maxHeartbeatGapMs": [
+          2527,
+          2389,
+          2609
+        ],
+        "peakJSHeapUsedBytes": 59202304,
+        "peakChromiumTreeRssBytes": 1264807936,
+        "chromiumTreeCpuMsMedian": 3070,
+        "gasEstimateMsMedian": 218
+      },
+      "transferSubmitMs": 57,
+      "sdkFlowOnChainVerified": true,
+      "failures": []
+    },
+    "throttle4Mobile": {
+      "sdkLoadMs": 1454,
+      "engineStartMs": 10,
+      "loadProviderMs": 322,
+      "walletCreateMs": [
+        445,
+        238
+      ],
+      "artifactFetch01x02Ms": 1409,
+      "artifactBytesServed": 4429517,
+      "shieldMs": 259,
+      "scanAfterShieldMs": 431,
+      "scanAfterTransferMs": 319,
+      "proofMain": {
+        "samples": 1,
+        "generateTransferProofMsMedian": 2531,
+        "generateTransferProofMs": [
+          2531
+        ],
+        "snarkjsFullProveMsMedian": 1849,
+        "longTasksDuringProof": [
+          {
+            "count": 2,
+            "totalMs": 580,
+            "maxMs": 353
+          }
+        ],
+        "maxHeartbeatGapMs": [
+          501
+        ],
+        "peakJSHeapUsedBytes": 40059032,
+        "peakChromiumTreeRssBytes": 1099517952,
+        "chromiumTreeCpuMsMedian": 5780,
+        "gasEstimateMsMedian": 435
+      },
+      "proofWorker": {
+        "samples": 1,
+        "generateTransferProofMsMedian": 2395,
+        "generateTransferProofMs": [
+          2395
+        ],
+        "snarkjsFullProveMsMedian": 1342,
+        "longTasksDuringProof": [
+          {
+            "count": 3,
+            "totalMs": 905,
+            "maxMs": 392
+          }
+        ],
+        "maxHeartbeatGapMs": [
+          394
+        ],
+        "peakJSHeapUsedBytes": 39774368,
+        "peakChromiumTreeRssBytes": 920231936,
+        "chromiumTreeCpuMsMedian": 6170,
+        "gasEstimateMsMedian": 471
+      },
+      "proofMainSingleThread": null,
+      "transferSubmitMs": 102,
+      "sdkFlowOnChainVerified": true,
+      "failures": []
+    },
+    "throttle6Mobile": {
+      "sdkLoadMs": 2825,
+      "engineStartMs": 13,
+      "loadProviderMs": 472,
+      "walletCreateMs": [
+        706,
+        389
+      ],
+      "artifactFetch01x02Ms": 2409,
+      "artifactBytesServed": 4429517,
+      "shieldMs": 423,
+      "scanAfterShieldMs": 1050,
+      "scanAfterTransferMs": 438,
+      "proofMain": {
+        "samples": 1,
+        "generateTransferProofMsMedian": 3919,
+        "generateTransferProofMs": [
+          3919
+        ],
+        "snarkjsFullProveMsMedian": 2513,
+        "longTasksDuringProof": [
+          {
+            "count": 3,
+            "totalMs": 1295,
+            "maxMs": 742
+          }
+        ],
+        "maxHeartbeatGapMs": [
+          887
+        ],
+        "peakJSHeapUsedBytes": 38117816,
+        "peakChromiumTreeRssBytes": 1130688512,
+        "chromiumTreeCpuMsMedian": 7980,
+        "gasEstimateMsMedian": 763
+      },
+      "proofWorker": {
+        "samples": 1,
+        "generateTransferProofMsMedian": 3093,
+        "generateTransferProofMs": [
+          3093
+        ],
+        "snarkjsFullProveMsMedian": 1479,
+        "longTasksDuringProof": [
+          {
+            "count": 3,
+            "totalMs": 1368,
+            "maxMs": 576
+          }
+        ],
+        "maxHeartbeatGapMs": [
+          584
+        ],
+        "peakJSHeapUsedBytes": 39469428,
+        "peakChromiumTreeRssBytes": 957960192,
+        "chromiumTreeCpuMsMedian": 7680,
+        "gasEstimateMsMedian": 858
+      },
+      "proofMainSingleThread": {
+        "samples": 1,
+        "generateTransferProofMsMedian": 18805,
+        "generateTransferProofMs": [
+          18805
+        ],
+        "snarkjsFullProveMsMedian": 17696,
+        "longTasksDuringProof": [
+          {
+            "count": 2,
+            "totalMs": 839,
+            "maxMs": 504
+          }
+        ],
+        "maxHeartbeatGapMs": [
+          17112
+        ],
+        "peakJSHeapUsedBytes": 39749048,
+        "peakChromiumTreeRssBytes": 1087549440,
+        "chromiumTreeCpuMsMedian": 21310,
+        "gasEstimateMsMedian": 711
+      },
+      "transferSubmitMs": 130,
+      "sdkFlowOnChainVerified": true,
+      "failures": []
+    },
+    "ghostpayCsp": {
+      "sdkLoadMs": 583,
+      "walletCreateMs": [],
+      "artifactBytesServed": 0,
+      "proofMain": null,
+      "proofWorker": null,
+      "proofMainSingleThread": null,
+      "sdkFlowOnChainVerified": false,
+      "failures": [
+        {
+          "step": "engineInit",
+          "error": {
+            "message": "WebAssembly.instantiateStreaming(): Compiling or instantiating WebAssembly module violates the following Content Security policy directive because unsafe-eval is not an allowed source of script in the following Content Security Policy directive: \"script-src self\".",
+            "name": "Error"
+          }
+        }
+      ]
+    },
+    "ghostpayCspWasm": {
+      "sdkLoadMs": 555,
+      "engineStartMs": 2,
+      "loadProviderMs": 127,
+      "walletCreateMs": [
+        126,
+        86
+      ],
+      "artifactFetch01x02Ms": 417,
+      "artifactBytesServed": 4429517,
+      "shieldMs": 164,
+      "scanAfterShieldMs": 250,
+      "proofMain": null,
+      "proofWorker": null,
+      "proofMainSingleThread": null,
+      "sdkFlowOnChainVerified": false,
+      "failures": [
+        {
+          "step": "proof/worker#0",
+          "timedOut": true,
+          "error": {
+            "message": "timeout: ghostpay-csp-wasm/prove-worker did not finish within 90000 ms"
+          }
+        },
+        {
+          "step": "proof/main#0",
+          "timedOut": true,
+          "error": {
+            "message": "timeout: ghostpay-csp-wasm/prove-main did not finish within 90000 ms"
+          }
+        }
+      ]
+    },
+    "ghostpayCspWasmBlob": {
+      "sdkLoadMs": 702,
+      "engineStartMs": 2,
+      "loadProviderMs": 141,
+      "walletCreateMs": [
+        165,
+        61
+      ],
+      "artifactFetch01x02Ms": 454,
+      "artifactBytesServed": 4429517,
+      "shieldMs": 175,
+      "scanAfterShieldMs": 300,
+      "proofMain": {
+        "samples": 1,
+        "generateTransferProofMsMedian": 1264,
+        "generateTransferProofMs": [
+          1264
+        ],
+        "snarkjsFullProveMsMedian": 1070,
+        "longTasksDuringProof": [
+          {
+            "count": 2,
+            "totalMs": 166,
+            "maxMs": 114
+          }
+        ],
+        "maxHeartbeatGapMs": [
+          183
+        ],
+        "peakJSHeapUsedBytes": 38027024,
+        "peakChromiumTreeRssBytes": 1140649984,
+        "chromiumTreeCpuMsMedian": 3470,
+        "gasEstimateMsMedian": 230
+      },
+      "proofWorker": {
+        "samples": 1,
+        "generateTransferProofMsMedian": 1461,
+        "generateTransferProofMs": [
+          1461
+        ],
+        "snarkjsFullProveMsMedian": 1210,
+        "longTasksDuringProof": [
+          {
+            "count": 2,
+            "totalMs": 150,
+            "maxMs": 79
+          }
+        ],
+        "maxHeartbeatGapMs": [
+          87
+        ],
+        "peakJSHeapUsedBytes": 32140196,
+        "peakChromiumTreeRssBytes": 951717888,
+        "chromiumTreeCpuMsMedian": 3950,
+        "gasEstimateMsMedian": 264
+      },
+      "proofMainSingleThread": null,
+      "sdkFlowOnChainVerified": false,
+      "failures": []
+    },
+    "wasmDisabled": {
+      "sdkLoadMs": 689,
+      "walletCreateMs": [],
+      "artifactBytesServed": 0,
+      "proofMain": null,
+      "proofWorker": null,
+      "proofMainSingleThread": null,
+      "sdkFlowOnChainVerified": false,
+      "failures": [
+        {
+          "step": "engineInit",
+          "error": {
+            "message": "WebAssembly is not defined",
+            "name": "Error"
+          }
+        }
+      ]
+    }
+  },
+  "result": "baseline flow shield -> 01x02 transfer verified on-chain in Chromium",
+  "totalMs": 286349
+}

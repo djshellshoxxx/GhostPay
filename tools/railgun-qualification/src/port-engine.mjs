@@ -1,0 +1,190 @@
+// Restartable RAILGUN engine lifecycle for the port qualification (local anvil 31337 only).
+//
+// Differences from engine.mjs startLocalEngine (which stays untouched for the phase-1 E2E):
+// - the engine database (a memdown LevelDOWN) is injected, so a test can reload the engine over the SAME storage
+//   (no loss) or over a FRESH store (storage loss / "wiped DB");
+// - the RPC provider is optional, so the engine can run without any network (offline address derivation);
+// - the polling interval is long by default, so scans happen only when the port asks for them.
+// Secrets (synthetic mnemonic, BIP39 password, engine encryption key) live in closures of a wallet handle and are
+// never returned, logged or serialised.
+import { createServer } from 'node:http';
+import { createRequire } from 'node:module';
+import { mkdir } from 'node:fs/promises';
+import { Mnemonic, getAddress, hexlify, randomBytes } from 'ethers';
+import walletSdk from '@railgun-community/wallet';
+import sharedModels from '@railgun-community/shared-models';
+import MemDown from 'memdown';
+import * as snarkjs from 'snarkjs';
+import { createArtifactStore, NETWORK, TXID_VERSION } from './engine.mjs';
+
+const require = createRequire(import.meta.url);
+const engineLib = require('@railgun-community/engine');
+const {
+  startRailgunEngine, stopRailgunEngine, loadProvider, unloadProvider, getProver, setLoggers, getEngine,
+  createRailgunWallet, loadWalletByID, walletForID,
+} = walletSdk;
+const { NETWORK_CONFIG } = sharedModels;
+
+export { NETWORK, TXID_VERSION };
+export const CHAIN = Object.freeze({ type: 0, id: 31337 });
+
+const state = { running: false, storage: null, sentinel: null, poiRequests: [], logs: [], rpcUrl: null };
+
+/** Local engine storage: one memdown store plus port metadata that lives "next to" the DB (lost with it). */
+export function createLocalStorage(label = 'store') {
+  return { label, leveldown: new MemDown(), meta: { scannedAt: null, walletIds: [] } };
+}
+
+async function startPoiSentinel() {
+  const server = createServer((req, res) => {
+    state.poiRequests.push({ method: req.method, url: req.url });
+    req.resume();
+    res.writeHead(503).end();
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  server.unref();
+  return { server, url: `http://127.0.0.1:${server.address().port}` };
+}
+
+/** Same in-process Hardhat adjustment as engine.mjs (S1): V3 off, proxy must be the deployed one, no POI. */
+function applyHardhatOverrides(expectedProxy) {
+  const cfg = NETWORK_CONFIG[NETWORK];
+  if (cfg.chain.id !== 31337) throw new Error('unexpected Hardhat chain id');
+  if (expectedProxy && getAddress(cfg.proxyContract) !== getAddress(expectedProxy)) throw new Error('deployed proxy differs from shared-models Hardhat proxyContract');
+  if (cfg.poi !== undefined) throw new Error('Hardhat config unexpectedly requires POI');
+  cfg.supportsV3 = false;
+}
+
+/**
+ * Start the engine over `storage`. With `rpcUrl` null the engine has no provider (offline).
+ * @returns {Promise<{startMs:number, loadProviderMs:number|null}>}
+ */
+export async function startPortEngine({ storage, artifactDir, rpcUrl = null, expectedProxy, pollingInterval = 3_600_000, debug = false }) {
+  if (state.running) throw new Error('port engine already running');
+  applyHardhatOverrides(expectedProxy);
+  setLoggers((m) => state.logs.push(String(m).slice(0, 300)), (e) => state.logs.push(`ERROR ${String(e?.message ?? e).slice(0, 300)}`));
+  if (debug) setLoggers(console.log, console.error);
+  await mkdir(artifactDir, { recursive: true });
+  state.sentinel ??= await startPoiSentinel();
+  const t0 = performance.now();
+  await startRailgunEngine('ghostpayport', storage.leveldown, debug, createArtifactStore(artifactDir), false, false, [state.sentinel.url], undefined, false);
+  getProver().setSnarkJSGroth16(snarkjs.groth16);
+  state.running = true;
+  state.storage = storage;
+  const startMs = Math.round(performance.now() - t0);
+  let loadProviderMs = null;
+  if (rpcUrl !== null) loadProviderMs = await attachProvider(rpcUrl, pollingInterval);
+  return { startMs, loadProviderMs };
+}
+
+/** Load the chain provider into a running engine (separate so offline-then-online can be shown). */
+export async function attachProvider(rpcUrl, pollingInterval = 3_600_000) {
+  const t0 = performance.now();
+  await loadProvider({ chainId: 31337, providers: [{ provider: rpcUrl, priority: 1, weight: 2, stallTimeout: 2500 }] }, NETWORK, pollingInterval);
+  state.rpcUrl = rpcUrl;
+  return Math.round(performance.now() - t0);
+}
+
+/** Stop the engine (closes the DB; a memdown store keeps its data and can be reopened). */
+export async function stopPortEngine() {
+  if (!state.running) return;
+  if (state.rpcUrl !== null) {
+    try {
+      await unloadProvider(NETWORK);
+    } catch {
+      // provider may already be gone
+    }
+  }
+  await stopRailgunEngine();
+  state.running = false;
+  state.storage = null;
+  state.rpcUrl = null;
+}
+
+/** Final teardown: engine, sentinel and snarkjs worker threads. */
+export async function shutdownPortEngine() {
+  await stopPortEngine();
+  if (state.sentinel) await new Promise((r) => state.sentinel.server.close(r));
+  state.sentinel = null;
+  const curve = globalThis.curve_bn128;
+  if (curve && typeof curve.terminate === 'function') {
+    await curve.terminate();
+    globalThis.curve_bn128 = null;
+  }
+}
+
+export const portEngineRunning = () => state.running;
+export const currentStorage = () => state.storage;
+export const poiSentinelRequests = () => state.poiRequests.map((r) => ({ ...r }));
+export const engineLogs = () => [...state.logs];
+
+/** Highest block whose RAILGUN events the engine's UTXO merkletree holds (engine-private getter; read only). */
+export async function lastSyncedBlock() {
+  const v = await getEngine().getLastSyncedBlock(TXID_VERSION, CHAIN);
+  return v === undefined || v === null ? null : Number(v);
+}
+
+export const isScanning = () => {
+  try {
+    return getEngine().getUTXOMerkletree(TXID_VERSION, CHAIN).isScanning === true;
+  } catch {
+    return false;
+  }
+};
+
+/** Whether `walletId` has decrypted every leaf the engine's merkletree holds (wallet treeScannedHeights vs tree lengths). */
+export async function walletCaughtUp(walletId) {
+  const mt = getEngine().getUTXOMerkletree(TXID_VERSION, CHAIN);
+  const wallet = walletForID(walletId);
+  const details = await wallet.getWalletDetails(TXID_VERSION, CHAIN);
+  const { tree } = await mt.getLatestTreeAndIndex();
+  for (let t = 0; t <= tree; t++) {
+    const len = await mt.getTreeLength(t);
+    if ((details.treeScannedHeights[t] ?? 0) < len) return false;
+  }
+  return true;
+}
+
+/**
+ * Wallet handle over a SYNTHETIC mnemonic. The mnemonic, BIP39 password and engine encryption key stay in this
+ * closure; `toJSON`/inspection reveal nothing. `index` is the RAILGUN derivation index.
+ */
+export function createWalletHandle({ mnemonic = Mnemonic.fromEntropy(randomBytes(16)).phrase, password = '', index = 0, encryptionKey = hexlify(randomBytes(32)).slice(2) } = {}) {
+  let id = null;
+  const pw = password === '' ? undefined : password;
+  const handle = {
+    get id() {
+      return id;
+    },
+    index,
+    usesPassword: password !== '',
+    /** Chain-agnostic 0zk address derived with no engine, no provider and no DB write (upstream RailgunWallet key derivation). */
+    async deriveAddressOffline() {
+      const db = new engineLib.Database(new MemDown());
+      // RailgunWallet.createWallet derives the viewing/spending keys from the mnemonic; it does not write to `db`.
+      const w = await engineLib.RailgunWallet.createWallet('offline-derivation', db, mnemonic, password, index, undefined, undefined);
+      return w.getAddress();
+    },
+    /** createRailgunWallet with a creation block for 31337 (writes the encrypted wallet to the engine DB). */
+    async create(creationBlock) {
+      const info = await createRailgunWallet(encryptionKey, mnemonic, creationBlock === null ? undefined : { [NETWORK]: creationBlock }, index, pw);
+      id = info.id;
+      return { id: info.id, railgunAddress: info.railgunAddress };
+    },
+    /** loadWalletByID (throws if the engine DB does not hold the wallet). */
+    async load(walletId = id) {
+      const info = await loadWalletByID(encryptionKey, walletId, false, pw);
+      id = info.id;
+      return { id: info.id, railgunAddress: info.railgunAddress };
+    },
+    /** SDK calls that need the key get it through this function only. */
+    withKey: (fn) => fn(encryptionKey),
+    /** A different handle over the same mnemonic with other derivation inputs (wrong password / index tests). */
+    variant: (o) => createWalletHandle({ mnemonic, password: o.password ?? password, index: o.index ?? index, encryptionKey }),
+    toJSON: () => '[synthetic wallet handle: secrets withheld]',
+    [Symbol.for('nodejs.util.inspect.custom')]: () => '[synthetic wallet handle: secrets withheld]',
+  };
+  return Object.freeze(handle);
+}
+
+export { engineLib, getEngine, walletForID };
