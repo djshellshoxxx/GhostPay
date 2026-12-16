@@ -1,3 +1,13 @@
+# GP-RAILGUN-01 • dormant RAILGUN confidential settlement provider evaluation (2026-12-16)
+
+Lead: Claude Code session `quirky-franklin-vz6apa` (coordinator integrates alone). Branch `nodata/quirky-franklin-vz6apa`, base main `d428dffc57472149bf64bfced016965a972e3b7a`. Worker branches `nodata/quirky-franklin-vz6apa-w{1..6}-*` in separate worktrees. Owner mission of 2026-12-16 directs RAILGUN as an independent alternative provider; it conflicts with "RAILGUN deferred" in the 2026-12-15 scope (open #1008), so this work stays dormant, disabled by default and is recorded for owner ratification.
+
+- Owned new paths only: `packages/settlement-provider/**` (W2), `packages/settlement-railgun/**` (W3/W4/W5 by file), `tools/railgun-qualification/**` (W1, isolated harness with its own lockfile, not a workspace, never shipped), `docs/qualification/gp-railgun-01/**`, regenerated package map, root lockfile workspace links, this claim.
+- Read-only: `packages/external-pools/**` (GP-CS-01, #1007), `packages/external-pools-railgun/**` (#996, #1009), Privacy Pools packages, `apps/web/**` except new unrouted files if any are listed in the final handoff.
+- Acceptance: version-pinned upstream SDK exercised in an isolated harness on local 31337 with unmodified upstream contracts; BN254 status characterized with evidence; provider-neutral capability interface; RAILGUN adapter with client-side authorization, upstream proof and PPOI checks, fee disclosure, duplicate prevention, recovery inventory; independent security review. No activation, deployment, public-chain broadcast, new contract, custom cryptography, FHE or Privacy Pools change.
+
+---
+
 # GP-CS-ENGINEERING-01 • dormant confidential payment review (2026-12-15)
 
 Codex coordinator on `feat/gp-cs-01-dormant-review`, base `2dc73377bb61f8286cd8b8de7eed9911cf85dfb4`. Scope per #990 revision 3. Reviewed open PRs, remote branches and released lease generation 88. Additive claim only.
