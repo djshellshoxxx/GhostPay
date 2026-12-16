@@ -126,7 +126,10 @@ test('--check fails when a dependency bump changes a version in the lockfile', (
   assert.match(result.stderr, /out of date/);
 
   assert.equal(run(dir, ['--write']).status, 0);
-  assert.ok(read(dir, 'THIRD_PARTY.md').includes(`| \`viem\` | ${bumped} |`), '--write records the bumped version');
+  assert.ok(
+    read(dir, 'THIRD_PARTY.md').includes(`| \`viem\` | ${bumped} |`),
+    '--write records the bumped version',
+  );
   assert.equal(run(dir, ['--check']).status, 0, 'drift is repaired by --write');
 });
 
@@ -146,7 +149,10 @@ test('--check reports hand-edits inside the generated block as drift', (t) => {
   const dir = freshSandbox(t);
   const original = read(dir, 'THIRD_PARTY.md');
   const { block } = generatedBlock(original);
-  writeFileSync(join(dir, 'THIRD_PARTY.md'), original.replace(block, block.replace(END, `hand edit\n\n${END}`)));
+  writeFileSync(
+    join(dir, 'THIRD_PARTY.md'),
+    original.replace(block, block.replace(END, `hand edit\n\n${END}`)),
+  );
   assert.equal(run(dir, ['--check']).status, 1);
 });
 
@@ -180,8 +186,14 @@ test('the register has a curated entry for @bufbuild/protobuf, the btc-silent-pa
   assert.ok(row, `THIRD_PARTY.md has no row for @bufbuild/protobuf ${version}. ${REMEDY}`);
   assert.ok(row.includes(`| ${version} |`), `register row must carry the pinned version ${version}: ${row}`);
   assert.ok(row.includes('Apache-2.0 AND BSD-3-Clause'), `register row must carry both licences: ${row}`);
-  assert.ok(row.includes('direct: btc-silent-payments (runtime)'), `row must name the direct runtime user: ${row}`);
-  assert.ok(!row.includes('Transitive dependency'), `a direct dependency needs a curated purpose and review note: ${row}`);
+  assert.ok(
+    row.includes('direct: btc-silent-payments (runtime)'),
+    `row must name the direct runtime user: ${row}`,
+  );
+  assert.ok(
+    !row.includes('Transitive dependency'),
+    `a direct dependency needs a curated purpose and review note: ${row}`,
+  );
 });
 
 test('the install-script facts name every lockfile entry that has an install script', () => {
