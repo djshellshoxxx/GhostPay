@@ -90,7 +90,7 @@
               </tr>
               <tr>
                 <th scope="row">Sweep, direct <span class="status status-implemented">Implemented</span> gated on testnets</th>
-                <td>An attempt record in sessionStorage, which ends with the tab session</td>
+                <td>An attempt record in localStorage, kept until you clear this site's data. It is not a key backup. Tor Browser's New Identity, a private window and clearing site data erase it</td>
                 <td>The RPC provider; the chain shows funds moving from the one-time address to your destination</td>
                 <td>The destination can link the payment to the address and to your wallet. Gas must be present at the one-time address</td>
               </tr>
@@ -178,10 +178,18 @@
           <li>Seller private keys stay in memory while the key set is loaded. Saving the optional browser vault stores only the keystore ciphertext in IndexedDB. An exported keystore is a separate encrypted file.</li>
           <li>Tags and reconciliation records are encrypted in IndexedDB. Some record existence and size may remain visible to anyone who can inspect the browser profile. Unlocked content is readable by the running page.</li>
           <li>Wallet and sweep attempt records keep transaction references and unresolved outcomes. They are not key backups, and clearing them cannot cancel an on-chain action.</li>
+          <li>Older builds kept the direct-sweep attempt record in sessionStorage, which ended with the tab, and that record is merged into localStorage once and then removed. If an attempt record is empty after a restart or a New Identity, that does not show that nothing was sent: check your wallet and the chain before you retry.</li>
           <li>Imported historical observations and stored receipts do not gain independent payment verification merely by being stored or restored.</li>
           <li>The browser self-check at the bottom of the app writes a fixed test value under a random temporary <code>__ghostpay_capability_</code> name in localStorage and in a temporary IndexedDB database of the same name, then asks the browser to delete both. If the browser refuses the write, nothing is stored. If it refuses the deletion or does not finish it within the check's time limit, the check reports <em>Failed</em> and the value may remain until you clear site data. The value holds no personal data, and the check makes no network request.</li>
         </ul>
         <p>Locking a view restricts its current access. It does not erase stored records or downloaded files. Records remain until you delete them or clear the site's storage. Export the backups you need before clearing site data, and delete exported copies separately when you no longer need them.</p>
+      </section>
+
+      <section aria-labelledby="shared-origin">
+        <h2 id="shared-origin">Shared web origin on GitHub Pages</h2>
+        <p>Browsers keep localStorage, IndexedDB and permissions per web origin, not per folder. When this app is served from an account's <code>github.io</code> address, every other GitHub Pages site of the same account is on the same origin. Those sites can read the same localStorage and IndexedDB records as this app, including the settings, attempt records and stored ciphertext described above.</p>
+        <p>A camera permission you grant for QR import is also kept per origin, so it applies to every Pages site of the same account, not only to this app. Revoke it in the browser's site settings when you finish scanning. Tor Browser desktop does not offer the camera to pages, so this mostly concerns other browsers.</p>
+        <p>Serving the app from a custom domain, or from a dedicated GitHub account or organization that hosts no other Pages sites, removes the sharing. GhostPay cannot see how the copy you opened is hosted, and Tor Browser does not change this, because the shared origin comes from the site address and not from the browser. The Pages guide in the source repository (<code>docs/pages/README.md</code>) explains the setup.</p>
       </section>
 
       <section aria-labelledby="links">

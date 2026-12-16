@@ -51,6 +51,7 @@
         <li><a href="#glossary">Technical glossary</a></li>
         <li><a href="#accessibility">Accessibility and layout</a></li>
         <li><a href="#troubleshooting">Troubleshooting</a></li>
+        <li><a href="#tor-browser">Using GhostPay in Tor Browser</a></li>
         <li><a href="#technology">Technology and attribution</a></li>
       </ul>
 
@@ -255,6 +256,7 @@
         <p>Public seller configuration can be exported as QR, text or a file. It contains public keys, the supported networks and a check value. Compare the public keys on both devices before you rely on the preview. The check value detects accidental changes. It does not authenticate the sender or prove the data is recent.</p>
         <p>Settings exchange carries preferences by default: the delay range, idle-lock timeout, theme and address-bar clearing. Primary and second-provider RPC URLs, the relayer URL and pinned signer keys are <strong>optional sections</strong>. They are not ticked by default, so review each one before you export. Anything you tick leaves the device in the export file or QR code.</p>
         <p>Camera use starts only when you request it. In Tor Browser, paste the invoice link, open a request file, or choose a PNG screenshot of the invoice QR. Standard and Safer require JavaScript for the interactive app. At Safest, use the static help. Leave canvas and camera protections enabled.</p>
+        <p>A camera permission applies to the whole web origin, so on GitHub Pages it covers every Pages site of the same account and not only this app. Revoke it in the browser's site settings when you finish scanning. See <a href="./privacy.html#shared-origin">Shared web origin on GitHub Pages</a>.</p>
       </section>
 
       <section aria-labelledby="rpc">
@@ -426,6 +428,28 @@
             </tbody>
           </table>
         </div>
+
+        <h3 id="tor-browser">Using GhostPay in Tor Browser</h3>
+        <p>GhostPay does not ask you to lower a Tor Browser protection, and it does not start, bundle or require a Tor service of its own. When you open it in Tor Browser, the browser sends the page's requests through the Tor network. That changes the network address the servers see. Tor Browser does not hide anything recorded on the public blockchain, and it does not make this app, your wallet or your RPC provider trustworthy.</p>
+        <div class="table-wrap" tabindex="0" role="region" aria-labelledby="tor-levels-caption">
+          <table>
+            <caption id="tor-levels-caption">What to expect at each Tor Browser security level</caption>
+            <thead><tr><th scope="col">Security level</th><th scope="col">What to expect</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">Standard</th><td>JavaScript runs, so the interactive app is expected to load. Canvas and storage protections stay on. Camera scanning is not available, so use the paste, file or PNG workflows below.</td></tr>
+              <tr><th scope="row">Safer</th><td>Tor's documentation says Safer turns JavaScript off on pages that are not served over HTTPS. Use the app's https:// address. If you see the JavaScript notice instead of the app, check the address first.</td></tr>
+              <tr><th scope="row">Safest</th><td>At Safest, JavaScript is off by default, so the interactive app cannot run. This help guide and the privacy page are plain pages and still open. You cannot create, scan or pay from the app at this level.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <ul>
+          <li><strong>Keys.</strong> Keep the verified keystore file outside the browser. Tor Browser's New Identity, a private session or clearing site data erases the vault, tags, reconciliation records and attempt records stored in the browser.</li>
+          <li><strong>Recovery without the app.</strong> The saved keystore or export file and its passphrase are enough to recover keys on another computer with the Node.js recovery tools, without GhostPay's website. Follow <a href="https://github.com/djshellshoxxx/GhostPay/blob/main/docs/user/recover-stealth-payment-keys.md">recover-stealth-payment-keys.md</a> in the source repository. Opening that link contacts GitHub.</li>
+          <li><strong>After a restart.</strong> An empty attempt record does not show that nothing was sent. Look the transaction up in your wallet and on the chain before you retry.</li>
+          <li><strong>Camera.</strong> Tor Browser desktop does not offer the camera to pages, so camera scanning is not available. Paste the invoice link or QR text, open a request file, or choose a PNG screenshot of the QR code.</li>
+          <li><strong>Images.</strong> If GhostPay says the browser is blocking or altering the pixels of an image, that is a privacy protection working as intended. Paste the QR text instead.</li>
+        </ul>
+        <p>Tor Browser support has not been fully tested by hand for this build. These notes come from Tor's documentation and from automated checks that do not use the live Tor network.</p>
       </section>
 
       <section aria-labelledby="technology">
