@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, configure, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { recordFromVerifiedMatch } from '../lib/reconciliationLedger';
@@ -12,6 +12,8 @@ import { ReconciliationLedger } from './ReconciliationLedger';
  * BL-01: the recovery view for a stored reconciliation vault that cannot be opened. The real vault and a real
  * compare-and-swap store back every case; only the session factory is replaced. Synthetic data only.
  */
+// Real WebCrypto runs behind every unlock, export and discard; a loaded CI machine needs more than the 1 s default.
+configure({ asyncUtilTimeout: 5000 });
 const factory = vi.hoisted(() => ({ create: vi.fn() }));
 vi.mock('../lib/reconciliationVault', async (original) => ({
   ...(await original<typeof import('../lib/reconciliationVault')>()),
