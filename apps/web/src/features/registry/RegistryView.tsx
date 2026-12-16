@@ -3,6 +3,7 @@ import { useWalletDisclosure } from '../../components/WalletDisclosure';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { BroadcastReference } from '../../components/BroadcastReference';
 import { CopyButton, Field, Mono, Notice } from '../../components/Common';
+import { isNeedsRpcMessage, NeedsRpcNotice } from '../../components/NeedsRpcNotice';
 import { displayMessage, captureUserMessage, UserFacingError, type DisplayMessage } from '../../lib/errors';
 import { useServices } from '../../lib/services';
 import { connectWallet, sendViaWallet, verifySubmission, WalletBroadcastError, type WalletInfo, type WalletSession } from '../../lib/wallet';
@@ -348,7 +349,7 @@ export function RegistryView(): ReactNode {
           )}
         </BackupGate>
       )}
-      {pub !== undefined && <Notice kind={pub.kind}>{displayMessage(pub.text, t)}</Notice>}
+      {pub !== undefined && (isNeedsRpcMessage(pub.text) ? <NeedsRpcNotice kind="error">{displayMessage(pub.text, t)}</NeedsRpcNotice> : <Notice kind={pub.kind}>{displayMessage(pub.text, t)}</Notice>)}
       {pub?.reference !== undefined && <BroadcastReference key={pub.reference} reference={pub.reference} />}
 
       <section className="panel" aria-label={t('registry.qrReviewLabel')}>
@@ -372,7 +373,7 @@ export function RegistryView(): ReactNode {
         {(id) => <input id={id} type="text" autoComplete="off" spellCheck={false} value={who} onChange={(e) => { setWho(e.target.value); }} />}
       </Field>
       <button type="button" className="btn" disabled={busy || who.trim() === ''} onClick={onLookup}>{t('registry.lookup')}</button>
-      {look !== undefined && <Notice kind={look.kind}>{displayMessage(look.text, t)}</Notice>}
+      {look !== undefined && (isNeedsRpcMessage(look.text) ? <NeedsRpcNotice kind="error">{displayMessage(look.text, t)}</NeedsRpcNotice> : <Notice kind={look.kind}>{displayMessage(look.text, t)}</Notice>)}
       {found !== undefined && chain !== undefined && (
         <>
           <h4>{t('registry.readOnlyHeading')}</h4>
