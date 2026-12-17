@@ -6322,3 +6322,19 @@ Acceptance:
 # Policy payment approval preflight against the durable journal (2026-12-14)
 
 Worker Codex, GP-PAYMENT-RECOVERY-FINAL. Branch `fix/policy-approval-journal-preflight-20261214`, base `2dc73377bb61f8286cd8b8de7eed9911cf85dfb4`. Own `apps/web/src/features/policy/send.ts`, the corresponding stale-mirror regression in `PolicyView.guard.test.tsx`, and this entry. Refuse a redundant ERC-20 approval when the payment guard is visible only to the authoritative journal. Verify the exact wallet request sequence and a distinct positive control. Reuse the wallet's existing in-lock admission hook. No changes to feature flags, journal internals, wallet, checkout, or the explicit-repeat contract on main.
+
+# Lane A consolidation + Lane B essential fixes (2026-12-17)
+
+Worker: Claude Code lead (session `01Tj2Yd2ty97sH1h9nNq5Zgp`). Branch: `claude/kind-noether-z6oaeu` (Lane A integration branch), base main `d428dffc57472149bf64bfced016965a972e3b7a`.
+
+Scope: standard-payment beta only. Rules: AGENTS.md, STOP_WORK_20261125.md, owner scope 2026-12-15 (`docs/ai/OWNER_SCOPE_20261215_PPV2_HOLD.md`, on PR #1008, not on main yet). No stopped product. No activation, contract, backend, relayer, new dep or crypto change. Testnet only. No anonymity claim.
+
+Lane A. One branch, one draft PR. Merge green, in-scope, mergeable open PRs in dependency order (stack child only after its parent is in). Own: merge commits on this branch, this entry, `docs/ai/HANDOFF.md` at the end. Do NOT touch, close, rebase or force-push any other worker PR or branch. Do NOT merge to main. Acceptance: draft PR lists each source PR, head SHA, CI state; skipped PRs listed with reason; `node scripts/agent/affected.mjs --run --checks typecheck,lint,test` run once with real result recorded; `bash scripts/scan-secrets.sh` run.
+
+Lane B (3 workers, each own worktree, branch `claude/<topic>-<ts>`, disjoint paths, no open-PR touch, no prior claim). Each worker appends its own exact claim on its branch and pushes it before edits. Charters:
+- B1 recovery: `packages/ux-vault/src/{merge,seller-scope,search,bytes,errors}.ts`, `apps/web/src/lib/sweepJournalSalvage.ts`.
+- B2 export and draft: `packages/cli/src/commands/export.ts`, `apps/web/src/lib/{invoiceDraftSlots,browserOnline}.ts`.
+- B3 release trust: `apps/web/src/lib/{releaseKeys,bundledManifests}.ts`.
+Method: defensive source review, red test first, minimal fix, commit. No defect found = no commit, report that. Affected checks only, once at the end.
+
+Not touched: any file in an open PR updated since 2026-12-01 (map built 2026-12-17), contracts, relayer, crypto packages, workflows, dependencies.
