@@ -7,7 +7,7 @@ import { noPositionals, requireValue, type Parsed } from './args.js';
 import type { Ctx } from './ctx.js';
 import { CliError, failError, usageError } from './io.js';
 import { readPassphrase } from './secrets.js';
-import { keystoreApi, openReconciliation, openReconciliationWithKey, readBackup, reconciliationApi, sha256Text, type BackupInput } from './backup-data.js';
+import { keystoreApi, MemoryReconciliationStore, openReconciliation, readBackup, reconciliationApi, sha256Text, type BackupInput } from './backup-data.js';
 import { chainBoundary, verifiedContext, type VerifiedContext } from './payment-context.js';
 import { parsePaymentObservation, record } from './payment-input.js';
 import { verifyObservation } from './commands/payment.js';
@@ -50,9 +50,15 @@ export async function operatorVault(ctx: Ctx, a: Parsed, needSeller = false): Pr
     try {
       if (seller.sellerKeyId !== input.scope.sellerKeyId) throw failError('SELLER_SCOPE_MISMATCH', 'the authenticated seller keys do not own this reconciliation scope.');
       const viewCopy = Uint8Array.from(seller.secrets.viewingKey);
-      let vault: ReconciliationVaultHandle;
+      const store = new MemoryReconciliationStore(input.text);
+      let vault: ReconciliationVaultHandle | undefined;
       try {
-        vault = (await openReconciliationWithKey(input, viewCopy, false)).vault;
+        vault = new reconciliationApi.ReconciliationVault(store, input.scope, () => undefined, undefined, seller.signer);
+        await vault.unlock(viewCopy);
+        await vault.readState();
+      } catch (error) {
+        vault?.lock();
+        throw error;
       } finally {
         viewCopy.fill(0);
       }
