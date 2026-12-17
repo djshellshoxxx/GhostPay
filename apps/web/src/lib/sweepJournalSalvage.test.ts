@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SweepLock } from './sweep';
-import { salvageSweepJournal } from './sweepJournalSalvage';
+import { MAX_SWEEP_ATTEMPTS } from './sweepAttemptJournal';
+import { encodeSalvagedJournal, salvageSweepJournal } from './sweepJournalSalvage';
 
 const owner = (n: number): `0x${string}` => `0x${n.toString(16).padStart(40, '0')}`;
 const hash = (n: number): `0x${string}` => `0x${n.toString(16).padStart(64, '0')}`;
@@ -56,5 +57,24 @@ describe('salvageSweepJournal record splitting', () => {
 
   it('judges a record with a missing comma unreadable, and keeps the readable ones beside it', () => {
     expect(salvageSweepJournal(`[${text(A)},${text(lock(3, 'submitted'))}${text(lock(4, 'submitted'))},${text(B)}]`)).toEqual([A, B]);
+  });
+});
+
+describe('salvageSweepJournal journal cap', () => {
+  it('keeps every unresolved lock when more than the journal cap are readable, dropping resolved ones first', () => {
+    const resolved = Array.from({ length: MAX_SWEEP_ATTEMPTS }, (_v, i) => lock(i + 1, 'included'));
+    const pending = [lock(1001, 'submitted'), lock(1002, 'unknown-after-handoff')];
+    const kept = salvageSweepJournal(journal(...[...resolved, ...pending].map(text)));
+    expect(kept).toHaveLength(MAX_SWEEP_ATTEMPTS);
+    expect(kept).toEqual(expect.arrayContaining(pending));
+    expect(kept.filter((l) => l.status === 'included')).toEqual(resolved.slice(2));
+    expect(() => encodeSalvagedJournal(kept)).not.toThrow();
+  });
+
+  it('never drops an unresolved lock to fit the cap: too many pending means the discard is refused', () => {
+    const pending = Array.from({ length: MAX_SWEEP_ATTEMPTS + 1 }, (_v, i) => lock(i + 1, 'submitted'));
+    const kept = salvageSweepJournal(journal(...pending.map(text)));
+    expect(kept).toEqual(pending);
+    expect(() => encodeSalvagedJournal(kept)).toThrow();
   });
 });

@@ -75,7 +75,15 @@ export function salvageSweepJournal(raw: string | null): readonly SweepLock[] {
     const have = kept.get(key);
     if (have === undefined || (!isUnresolved(have) && isUnresolved(lock))) kept.set(key, lock);
   }
-  return [...kept.values()].slice(0, MAX_SWEEP_ATTEMPTS);
+  // Over the journal cap, the oldest resolved locks make room: they guard nothing. An unresolved lock is never dropped
+  // to fit; when the pending ones alone exceed the cap, the writer refuses them and the discard fails closed.
+  const all = [...kept.values()];
+  let excess = all.length - MAX_SWEEP_ATTEMPTS;
+  return all.filter((lock) => {
+    if (excess <= 0 || isUnresolved(lock)) return true;
+    excess--;
+    return false;
+  });
 }
 
 /**
