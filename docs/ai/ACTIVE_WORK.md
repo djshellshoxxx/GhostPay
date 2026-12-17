@@ -1,3 +1,12 @@
+# Backup inventory & ephemeral-session recovery (`ghostpay-backup-inventory-v1`) — 2026-12-17
+
+Worker: Antigravity Worker 1 (Backup Inventory & Ephemeral-Session Recovery). Branch `feat/backup-inventory-recovery` in isolated worktree `/home/antigravity/worktrees/gp-20261216/backup-inventory`; base `d428dffc57472149bf64bfced016965a972e3b7a`.
+Owned paths: new `packages/ux-vault/src/backup-inventory.ts`, new `packages/ux-vault/src/backup-inventory.test.ts`, new `packages/ux-vault/src/backup-inventory.fuzz.test.ts`, one additive export line in `packages/ux-vault/src/portable.ts`, new `docs/specs/19-backup-inventory-v1-format.md`, and this additive claim.
+Not touched: `packages/ux-vault/package.json`, `packages/ux-vault/src/index.ts`, `portable-errors.ts`, `stealth-export-portable.ts`, `keystore-portable.ts`, `reconciliation-portable.ts`, `tag-archive-portable.ts`, `backup.ts`, `apps/**`, dependencies, lockfiles, contracts, workflows, stopped products.
+Acceptance: strict TDD (RED tests verified before implementation); 100% browser + Node portable (zero `node:*` imports in `backup-inventory.ts`); `ghostpay-backup-inventory-v1` sealed/opened/inspected/verified codec with pre-KDF bounds, scrypt + AES-256-GCM with AAD binding all public header fields, buffer wiping in `finally`, opaque auth failure (no oracle), ephemeral/Tor recovery completeness policy checks, deterministic seeded 10,000-case `fast-check` fuzz suite, normative spec `docs/specs/19-backup-inventory-v1-format.md`, plus `build`, `typecheck`, `lint`, full `npm test -w @ghostpay/ux-vault` (V8 coverage thresholds preserved), and `bash scripts/scan-secrets.sh` passing.
+
+---
+
 # GP-CS-ENGINEERING-01 • dormant confidential payment review (2026-12-15)
 
 Codex coordinator on `feat/gp-cs-01-dormant-review`, base `2dc73377bb61f8286cd8b8de7eed9911cf85dfb4`. Scope per #990 revision 3. Reviewed open PRs, remote branches and released lease generation 88. Additive claim only.
