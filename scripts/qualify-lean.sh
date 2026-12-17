@@ -27,23 +27,25 @@ for run in first second/nested; do
   [[ "$(git -C "$copy" rev-parse HEAD^{tree})" = "$tree" ]] || gp_die 'copied source tree mismatch'
   mkdir "$copy/.candidate-empty-deployments"
   label="${run%%/*}"
+  lean_report="$tmp/$run/ghostpay-lean-build.json"
   # Do not inherit caller VITE_* values, release trust keys/manifests, or skip flags.
   if ! env -i PATH="$PATH" HOME="$HOME" TMPDIR="${TMPDIR:-/tmp}" CI=true TZ=UTC LC_ALL=C \
       GHOSTPAY_LOCAL_BUILD_PROFILE=lean GHOSTPAY_RELEASE_PUBKEYS= \
       GHOSTPAY_DEPLOYMENTS_DIR="$copy/.candidate-empty-deployments" \
+      GP_LEAN_REPORT_OUT="$lean_report" \
       GP_SKIP_INSTALL=0 GP_COMMIT="$commit" SOURCE_DATE_EPOCH="$epoch" VERSION="$version" \
       OUT_DIR="$copy/release-out" \
       bash "$copy/scripts/release-build.sh" >"$out/$label.log" 2>&1; then
     tail -n 60 "$out/$label.log" >&2
     gp_die "$label build failed; full log retained in $out"
   fi
-  node --input-type=module - "$copy/apps/web/dist/ghostpay-lean-build.json" <<'NODE'
+  node --input-type=module - "$lean_report" <<'NODE'
 import { readFileSync } from 'node:fs';
 const report = JSON.parse(readFileSync(process.argv[2], 'utf8'));
 if (report.format !== 'ghostpay-lean-build/1' || report.profile !== 'lean'
     || !report.chunks?.length || !report.workers?.length) throw new Error('missing lean build evidence');
 NODE
-  cp "$copy/apps/web/dist/ghostpay-lean-build.json" "$copy/release-out/ghostpay-lean-build.json"
+  cp "$lean_report" "$copy/release-out/ghostpay-lean-build.json"
 done
 first="$tmp/first/source/release-out"
 second="$tmp/second/nested/source/release-out"
