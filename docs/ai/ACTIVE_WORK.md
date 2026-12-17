@@ -6333,3 +6333,7 @@ Worker Codex, GP-PAYMENT-RECOVERY-FINAL. Branch `fix/policy-approval-journal-pre
 - Acceptance: README snippets are real code in `readme.test.ts` and must appear verbatim in README (drift fails the test). Test run: `npm test -w packages/sdk` with coverage thresholds unchanged. README makes no anonymity, audit, deployment or mainnet claim. Merchant API shown as optional and outside the static Pages beta.
 - Hard boundary kept: no touch of consolidation, fund-recovery register, attempt journals, backup/export/vault code, `Pay.tsx`, policy, release or CI workflows. Items that need those: "needs P0 owner" in handoff.
 - Later lanes (B: a11y and mobile gaps in files no open PR touches, C: perf measure) get their own `claude/<topic>-<ts>` branch and a short append below before any code. Lane branches carry code only; claims and handoff live here to avoid append conflicts at end of file.
+
+### Lane A result (2026-12-17)
+
+Claim above kept. Done: `packages/sdk/README.md` and `packages/sdk/src/readme.test.ts` on `claude/optimistic-knuth-m2qafj` at `3a5d9ddc1` (claim `bad650b32`). `npm test -w packages/sdk`: 9 files, 69 tests passed, coverage thresholds held. `npm run lint -w packages/sdk` and `npm run typecheck -w packages/sdk` clean. Lane B and C were measure-only: no gap found, no code change, no extra branch. Details in `docs/ai/HANDOFF.md` section "P1/P2 worker, 2026-12-17". Release the claim: nothing else owned.
