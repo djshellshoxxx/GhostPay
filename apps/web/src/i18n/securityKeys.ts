@@ -27,6 +27,26 @@ export const SECURITY_KEY_GROUPS = {
     'app.lock.wipedNotice',
     'app.lock.suspended.title',
   ],
+  // BL-05: what the browser reports about the durability and room of site storage, and the explicit request to keep it. Never a backup claim, so reviewed-only.
+  storageHealth: [
+    'backup.storage.heading',
+    'backup.storage.notBackup',
+    'backup.storage.checking',
+    'backup.storage.label.persistent',
+    'backup.storage.persistent',
+    'backup.storage.label.notPersistent',
+    'backup.storage.notPersistent',
+    'backup.storage.label.unsupported',
+    'backup.storage.unsupported',
+    'backup.storage.label.lowHeadroom',
+    'backup.storage.lowHeadroom',
+    'backup.storage.request',
+    'backup.storage.requestHint',
+    'backup.storage.asking',
+    'backup.storage.requestGranted',
+    'backup.storage.requestDeclined',
+    'backup.storage.requestUnavailable',
+  ],
   // Offline checkout and opt-in encrypted invoice drafts: what still works, what fails closed and what is stored.
   interruptedSession: [
     'app.offline',
