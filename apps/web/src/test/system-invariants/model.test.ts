@@ -4,6 +4,7 @@ import {
   createInitialModelState,
   FABLE_REVIEW_INVARIANTS,
   MODEL_DISCLOSURE_TTL_MS,
+  resolveSubmittedModel,
   stepSystemModel,
   type ModelInvoice,
   type ModelKeySet,
@@ -63,7 +64,7 @@ function runChecked(
   return { state, results };
 }
 
-describe('Independent 12-stage system model', () => {
+describe('Independent 12-stage system model (MR-01..MR-16)', () => {
   it('executes a full happy-path lifecycle from session init through sweep and stealth recovery', () => {
     const init = createInitialModelState(1_750_000_000_000);
     const { state, results } = runChecked(init, [
@@ -104,6 +105,7 @@ describe('Independent 12-stage system model', () => {
           blockHash: `0x${'b'.repeat(64)}`,
           blockTimestamp: 1_750_000_050,
           viaRouter: true,
+          verifiedRouterEvidence: true,
           status: 'verified-at-scan',
         },
       },
@@ -152,7 +154,7 @@ describe('Independent 12-stage system model', () => {
       { type: 'mark_keystore_downloaded' },
       { type: 'suspend_session' },
     ]));
-    expect(s.session.custody?.external).toBe('unverified');
+    expect(s.session.custody?.authority.external).toBe('unverified');
 
     r = stepSystemModel(s, { type: 'create_invoice', invoice: INVOICE_1 });
     expect(r.ok).toBe(false);
@@ -164,7 +166,7 @@ describe('Independent 12-stage system model', () => {
 
     // Verify backup succeeds while suspended
     ({ state: s } = runChecked(s, [{ type: 'verify_downloaded_backup', matchesLoaded: true }]));
-    expect(s.session.custody?.external).toBe('verified');
+    expect(s.session.custody?.authority.external).toBe('verified');
 
     // Save vault for A, load unverified B -> unlock refuses without replaceUnsavedKeys (INV-04)
     ({ state: s } = runChecked(s, [
@@ -175,13 +177,13 @@ describe('Independent 12-stage system model', () => {
     expect(r.ok).toBe(false);
     expect(r.reason).toBe('unsaved_keys_protected');
 
-    // Explicit replace succeeds, then delete keeps step-up armed (INV-05)
+    // Explicit replace succeeds, then delete keeps step-up armed in authority while cache shows vaultStored=false (INV-05, MR-02)
     ({ state: s } = runChecked(s, [
       { type: 'unlock_vault', passphraseHash: 'pwA', replaceUnsavedKeys: true },
       { type: 'delete_vault', expectedVaultId: 'vA', passphraseHash: 'pwA' },
     ]));
-    expect(s.session.custody?.vaultStored).toBe(false);
-    expect(s.session.custody?.vaultRecordId).toBe('vA');
+    expect(s.session.custody?.cache.vaultStored).toBe(false);
+    expect(s.session.custody?.authority.vaultStepUpRecordId).toBe('vA');
 
     // Re-saving requires step-up passphrase (L1-02)
     r = stepSystemModel(s, { type: 'save_vault', vaultId: 'vA2', passphraseHash: 'pwA2', capturedRevision: s.session.revision });
@@ -210,7 +212,7 @@ describe('Independent 12-stage system model', () => {
     expect(r.reason).toBe('stale_wallet_approval');
   });
 
-  it('preserves crash-recovery semantics for unsaved hashes and durable records (INV-13/20)', () => {
+  it('preserves crash-recovery semantics including post-crash providerInvoked uncertainty (INV-12/13/20, MR-05/06)', () => {
     const init = createInitialModelState(1_750_000_000_000);
     const { state: beforeCrash } = runChecked(init, [
       { type: 'generate_session', keys: KEYS_A },
@@ -229,28 +231,181 @@ describe('Independent 12-stage system model', () => {
         approvalId: 'd1',
         invokeProvider: true,
       },
-      // Returned hash fails to persist durably
       { type: 'finish_payment_attempt', id: 'a1', hash: `0x${'a'.repeat(64)}`, persistFails: true },
     ]);
 
-    // Clearing while unsaved hash is in memory must be refused (JRNL-L4)
     const refusedClear = stepSystemModel(beforeCrash, { type: 'clear_attempt', id: 'a1', confirmed: true });
     expect(refusedClear.ok).toBe(false);
     expect(refusedClear.reason).toBe('returned_hash_still_saving');
 
-    // Hard crash drops volatile session & unsaved hash, but durable unknown attempt + vault survive
+    // Hard crash drops volatile session & unsaved hash, but keeps durable unknown attempt with providerInvoked=true
     const crashed = stepSystemModel(beforeCrash, { type: 'crash_and_restart' });
     expect(checkSystemInvariants(beforeCrash, crashed.state, { type: 'crash_and_restart' }, crashed)).toEqual([]);
     expect(crashed.state.session.mode).toBe('empty');
     expect(crashed.state.persistedVault?.id).toBe('v1');
     expect(crashed.state.attempts['a1']?.status).toBe('unknown');
     expect(crashed.state.attempts['a1']?.hash).toBeUndefined();
+    expect(crashed.state.attempts['a1']?.providerInvoked).toBe(true);
+
+    // Post-crash remove_unsent_attempt MUST still refuse because provider was invoked (MR-05 / INV-12)
+    const rollback = stepSystemModel(crashed.state, { type: 'remove_unsent_attempt', id: 'a1' });
+    expect(rollback.ok).toBe(false);
+    expect(rollback.reason).toBe('cannot_rollback_invoked_or_submitted');
   });
 
-  it('registers all genuinely ambiguous invariants as FABLE_REVIEW_REQUIRED', () => {
-    expect(FABLE_REVIEW_INVARIANTS.length).toBeGreaterThanOrEqual(6);
+  it('models two-phase async unlock interleaved with cross-tab vault deletion (MR-02/09)', () => {
+    const init = createInitialModelState(1_750_000_000_000);
+    const { state: s1 } = runChecked(init, [
+      { type: 'generate_session', keys: KEYS_A },
+      { type: 'save_vault', vaultId: 'v1', passphraseHash: 'pw1', capturedRevision: 1 },
+      { type: 'begin_unlock_vault', opId: 'u1', passphraseHash: 'pw1' },
+      { type: 'delete_vault', expectedVaultId: 'v1', crossTab: true },
+    ]);
+    // Cache is stale until checked, shared vault is absent
+    expect(s1.persistedVault).toBeUndefined();
+    expect(s1.session.custody?.cache.vaultStored).toBe(true);
+
+    // Target WP-3 finish_unlock_vault rejects stale deleted vault
+    const finish = stepSystemModel(s1, { type: 'finish_unlock_vault', opId: 'u1', verifyVaultPresentAtFinish: true });
+    expect(finish.ok).toBe(false);
+    expect(finish.reason).toBe('vault_deleted_during_unlock');
+    expect(finish.state.pendingVaultUnlock).toBeUndefined();
+  });
+
+  it('enforces MR-01 classifier, MR-08 scanner pin & LATE-M1, MR-10 OD-1 late refusal, MR-12 tuple scope, and MR-15/16 sweep rules', () => {
+    // MR-01: linked pending replacement beats still-pending mempool original
+    expect(
+      resolveSubmittedModel({
+        original: 'pending-same-digest',
+        nonceKnown: true,
+        accountNonceRelation: 'le-nonce',
+        replacements: [{ hash: `0x${'2'.repeat(64)}`, obs: 'pending-same-call' }],
+      }),
+    ).toEqual({
+      state: 'replaced',
+      hash: `0x${'2'.repeat(64)}`,
+      kind: 'same-call',
+      outcomeState: 'pending',
+    });
+
+    // MR-12: same actionKey under two different accounts is allowed
+    const init = createInitialModelState(1_750_000_000_000);
+    let { state: s } = runChecked(init, [
+      { type: 'generate_session', keys: KEYS_A },
+      { type: 'create_invoice', invoice: INVOICE_1 },
+      { type: 'mount_disclosure', allowed: true },
+      { type: 'wallet_connect', account: '0x1111111111111111111111111111111111111111', chainId: 84532 },
+      { type: 'request_disclosure', id: 'd1', method: 'eth_sendTransaction' },
+      { type: 'approve_disclosure', id: 'd1' },
+      {
+        type: 'begin_payment_attempt',
+        id: 'a1',
+        invoiceDigest: INVOICE_1.digest,
+        actionKey: '0xsamekey',
+        txDigest: '0xd1',
+        approvalId: 'd1',
+        invokeProvider: false,
+      },
+      { type: 'wallet_account_changed', account: '0x2222222222222222222222222222222222222222' },
+      { type: 'request_disclosure', id: 'd2', method: 'eth_sendTransaction' },
+      { type: 'approve_disclosure', id: 'd2' },
+      {
+        type: 'begin_payment_attempt',
+        id: 'a2',
+        invoiceDigest: INVOICE_1.digest,
+        actionKey: '0xsamekey',
+        txDigest: '0xd1',
+        approvalId: 'd2',
+        invokeProvider: false,
+      },
+    ]);
+    expect(Object.keys(s.attempts)).toHaveLength(2);
+
+    // MR-08: LATE-M1 unreadable reconciliation vault holds checkpoint
+    ({ state: s } = runChecked(s, [
+      { type: 'set_reconciliation_vault_unreadable', unreadable: true },
+      { type: 'scan_page', nextBlock: 50n, blockHash: `0x${'a'.repeat(64)}`, dualRpcDisagrees: false },
+    ]));
+    expect(s.scanner.checkpointNextBlock).toBe(0n);
+
+    // MR-15 / MR-16: direct sweep without nonce refused; resolve_sweep refused when journal broken
+    const noNonce = stepSystemModel(s, {
+      type: 'begin_sweep',
+      key: '84532:0x33',
+      chainId: 84532,
+      owner: '0x3333333333333333333333333333333333333333',
+      mode: 'direct',
+      expectedHash: `0x${'1'.repeat(64)}`,
+      destinationSafe: true,
+    });
+    expect(noNonce.ok).toBe(false);
+    expect(noNonce.reason).toBe('direct_sweep_requires_nonce');
+
+    ({ state: s } = runChecked(s, [
+      {
+        type: 'begin_sweep',
+        key: '84532:0x33',
+        chainId: 84532,
+        owner: '0x3333333333333333333333333333333333333333',
+        mode: 'direct',
+        nonce: 0,
+        expectedHash: `0x${'1'.repeat(64)}`,
+        destinationSafe: true,
+      },
+      { type: 'corrupt_sweep_journal' },
+    ]));
+    const brokenResolve = stepSystemModel(s, { type: 'resolve_sweep', key: '84532:0x33', status: 'included' });
+    expect(brokenResolve.ok).toBe(false);
+    expect(brokenResolve.reason).toBe('sweep_journal_broken');
+
+    // MR-10 / OD-1: late-accepted payment never receives a bound receipt
+    ({ state: s } = runChecked(s, [
+      {
+        type: 'scan_page',
+        nextBlock: 200n,
+        blockHash: `0x${'e'.repeat(64)}`,
+        dualRpcDisagrees: false,
+      },
+    ]));
+    ({ state: s } = runChecked(s, [
+      { type: 'set_reconciliation_vault_unreadable', unreadable: false },
+      {
+        type: 'scan_page',
+        nextBlock: 200n,
+        blockHash: `0x${'e'.repeat(64)}`,
+        dualRpcDisagrees: false,
+        observation: {
+          id: 'obs-late',
+          chainId: 84532,
+          txHash: `0x${'f'.repeat(64)}`,
+          stealthAddress: '0x4444444444444444444444444444444444444444',
+          asset: 'native',
+          netMinorUnits: 99_750n,
+          blockNumber: 199n,
+          blockHash: `0x${'e'.repeat(64)}`,
+          blockTimestamp: INVOICE_1.expiresAt + 10,
+          viaRouter: true,
+          verifiedRouterEvidence: true,
+          status: 'verified-at-scan',
+        },
+      },
+      { type: 'confirm_reconciliation_match', observationId: 'obs-late', invoiceDigest: INVOICE_1.digest, acceptLate: true },
+    ]));
+    const lateReceipt = stepSystemModel(s, {
+      type: 'issue_bound_receipt',
+      observationId: 'obs-late',
+      invoiceDigest: INVOICE_1.digest,
+      windowMode: 'block-time',
+    });
+    expect(lateReceipt.ok).toBe(false);
+    expect(lateReceipt.reason).toBe('late_payment_receipt_disallowed_od1');
+  });
+
+  it('registers all FABLE_REVIEW_REQUIRED invariants with resolutionStatus pending WP-n', () => {
+    expect(FABLE_REVIEW_INVARIANTS).toHaveLength(6);
     for (const entry of FABLE_REVIEW_INVARIANTS) {
       expect(entry.classification).toBe('FABLE_REVIEW_REQUIRED');
+      expect(entry.resolutionStatus).toContain('specified in FABLE_RESOLUTION.md, fix pending WP-');
       expect(entry.sourceRefs.length).toBeGreaterThan(0);
     }
   });
