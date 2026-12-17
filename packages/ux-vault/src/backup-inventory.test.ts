@@ -10,6 +10,7 @@ import {
   BACKUP_INVENTORY_KINDS,
   BACKUP_INVENTORY_LIMITS,
   BACKUP_INVENTORY_SCRYPT,
+  BACKUP_INVENTORY_SESSION_PROFILES,
   buildInventoryEntry,
   createBackupInventory,
   createBackupInventoryApi,
@@ -19,6 +20,7 @@ import {
   sha256Hex,
   verifyBackupInventoryFiles,
   type BackupArtifactKind,
+  type BackupInventoryDocument,
   type BackupInventoryHeader,
 } from './backup-inventory.js';
 import * as portable from './portable.js';
@@ -141,11 +143,16 @@ describe('backup-inventory constants, exports, and factory', () => {
     expect(BACKUP_INVENTORY_FILENAME).toBe('ghostpay-backup-inventory.json');
     expect(BACKUP_INVENTORY_SCRYPT).toEqual({ N: 1 << 17, r: 8, p: 1 });
     expect(BACKUP_INVENTORY_LIMITS.maxFileBytes).toBe(262_144);
-    expect(BACKUP_INVENTORY_LIMITS.maxCiphertextBytes).toBe(196_608);
+    expect(BACKUP_INVENTORY_LIMITS.maxCiphertextBytes).toBe(130_560);
     expect(BACKUP_INVENTORY_LIMITS.minCiphertextBytes).toBe(18);
     expect(BACKUP_INVENTORY_LIMITS.maxEntries).toBe(256);
     expect(BACKUP_INVENTORY_LIMITS.maxArtifactBytes).toBe(20_971_520);
     expect(BACKUP_INVENTORY_LIMITS.maxNotesLength).toBe(280);
+    expect(Object.isFrozen(BACKUP_INVENTORY_SESSION_PROFILES)).toBe(true);
+    expect(Object.isFrozen(BACKUP_INVENTORY_KINDS)).toBe(true);
+    expect(Object.isFrozen(BACKUP_INVENTORY_LIMITS)).toBe(true);
+    expect(Object.isFrozen(BACKUP_INVENTORY_SCRYPT)).toBe(true);
+    expect(Object.isFrozen(createBackupInventoryApi().BACKUP_INVENTORY_SCRYPT)).toBe(true);
     expect(BACKUP_INVENTORY_KINDS).toEqual([
       'seller-keystore-v1',
       'stealth-master-v1',
@@ -359,6 +366,68 @@ describe('createBackupInventory', () => {
       );
     }
   });
+
+  it('rejects sparse entries arrays fail closed across create, seal, and verify and enforces single-read getter discipline', async () => {
+    const e1 = buildInventoryEntry({ id: 'a', kind: 'seller-keystore-v1', filename: 'ks.json', bytes: utf8ToBytes('1') });
+    const holeOnly = new Array<typeof e1>(1);
+    const trailingHole: typeof e1[] = [e1];
+    trailingHole.length = 2;
+
+    for (const sparse of [holeOnly, trailingHole]) {
+      expect(codeOfSync(() => createBackupInventory({ sessionProfile: 'standard', createdAt: CREATED_AT, entries: sparse }))).toBe(
+        'error.stealthExport.invalidRecord',
+      );
+      const sparseDoc: BackupInventoryDocument = {
+        format: BACKUP_INVENTORY_FORMAT,
+        version: 1,
+        sessionProfile: 'standard',
+        createdAt: CREATED_AT,
+        entries: sparse,
+      };
+      expect(await codeOfAsync(() => sealBackupInventory(sparseDoc, { passphrase: PASS, N: FAST_N }))).toBe('error.stealthExport.invalidRecord');
+      expect(codeOfSync(() => verifyBackupInventoryFiles(sparseDoc, []))).toBe('error.stealthExport.invalidRecord');
+    }
+
+    // Single-read discipline: chainId, metaAddress, and notes getters must be read at most once
+    let chainReads = 0;
+    let metaReads = 0;
+    let notesReads = 0;
+    const singleReadEntry = {
+      id: 'a',
+      kind: 'seller-keystore-v1' as const,
+      filename: 'ks.json',
+      sha256: e1.sha256,
+      byteLength: e1.byteLength,
+      required: true,
+      get chainId(): number {
+        chainReads++;
+        if (chainReads > 1) throw new Error('chainId read more than once');
+        return 84532;
+      },
+      get metaAddress(): string {
+        metaReads++;
+        if (metaReads > 1) throw new Error('metaAddress read more than once');
+        return META_A;
+      },
+    };
+    const singleReadDoc: BackupInventoryDocument = {
+      format: BACKUP_INVENTORY_FORMAT,
+      version: 1,
+      sessionProfile: 'standard',
+      createdAt: CREATED_AT,
+      entries: [singleReadEntry],
+      get notes(): string {
+        notesReads++;
+        if (notesReads > 1) throw new Error('notes read more than once');
+        return 'read-once';
+      },
+    };
+    const verified = verifyBackupInventoryFiles(singleReadDoc, []);
+    expect(verified.status).toBe('incomplete');
+    expect(chainReads).toBe(1);
+    expect(metaReads).toBe(1);
+    expect(notesReads).toBe(1);
+  });
 });
 
 describe('sealBackupInventory, inspectBackupInventoryHeader, and openBackupInventory', () => {
@@ -456,11 +525,11 @@ describe('sealBackupInventory, inspectBackupInventoryHeader, and openBackupInven
     );
     expect(await codeOfAsync(() => sealBackupInventory(doc, null as unknown as { passphrase: string }))).toBe('error.stealthExport.invalidRecord');
 
-    for (const badN of [1 << 13, 1 << 19, (1 << 14) + 1, 1.5, Number.NaN]) {
+    for (const badN of [1 << 13, 1 << 19, (1 << 14) + 1, 1.5, Number.NaN, null as unknown as number]) {
       expect(await codeOfAsync(() => sealBackupInventory(doc, { passphrase: PASS, N: badN }))).toBe('error.stealthExport.invalidScryptCost');
     }
 
-    // Oversize document (> 262,144 serialized bytes) must be refused on seal rather than emitting an unopenable file.
+    // Oversize document (> 130,560 ciphertext bytes / > 262,144 serialized bytes) must be refused BEFORE running KDF.
     const maxEntries = Array.from({ length: 256 }, (_, i) =>
       buildInventoryEntry({
         id: `${String(i).padStart(3, '0')}-${'a'.repeat(60)}`,
@@ -472,13 +541,19 @@ describe('sealBackupInventory, inspectBackupInventoryHeader, and openBackupInven
       }),
     );
     const hugeDoc = createBackupInventory({ sessionProfile: 'standard', createdAt: CREATED_AT, entries: maxEntries, notes: 'n'.repeat(280) });
+    kdfSpy.mockClear();
     expect(await codeOfAsync(() => sealBackupInventory(hugeDoc, { passphrase: PASS, N: FAST_N }))).toBe('error.stealthExport.tooLarge');
+    expect(kdfSpy).not.toHaveBeenCalled();
 
-    // Missing WebCrypto checks
+    // Missing WebCrypto checks (both seal and open must refuse before KDF)
+    const validSealed = await sealBackupInventory(doc, { passphrase: PASS, N: FAST_N });
+    kdfSpy.mockClear();
     const origCrypto = globalThis.crypto;
     vi.stubGlobal('crypto', {});
     try {
       expect(await codeOfAsync(() => sealBackupInventory(doc, { passphrase: PASS, N: FAST_N }))).toBe('error.stealthExport.noWebCrypto');
+      expect(await codeOfAsync(() => openBackupInventory(validSealed, PASS))).toBe('error.stealthExport.noWebCrypto');
+      expect(kdfSpy).not.toHaveBeenCalled();
     } finally {
       vi.stubGlobal('crypto', origCrypto);
     }
@@ -505,6 +580,9 @@ describe('sealBackupInventory, inspectBackupInventoryHeader, and openBackupInven
     expect(await codeOfAsync(() => openBackupInventory(JSON.stringify({ ...base, version: 0 }), PASS))).toBe(
       'error.stealthExport.unsupportedVersion',
     );
+
+    const oversizeCiphertextEnvelope = JSON.stringify({ ...base, ciphertext: `0x${'aa'.repeat(130_561)}` });
+    expect(oversizeCiphertextEnvelope.length).toBeLessThanOrEqual(BACKUP_INVENTORY_LIMITS.maxFileBytes);
 
     const invalidInputs: string[] = [
       '',
@@ -538,6 +616,7 @@ describe('sealBackupInventory, inspectBackupInventoryHeader, and openBackupInven
       JSON.stringify({ ...base, cipher: { ...baseCipher, iv: `0x${'22'.repeat(13)}` } }),
       JSON.stringify({ ...base, cipher: { ...baseCipher, tagLength: 96 } }),
       JSON.stringify({ ...base, ciphertext: `0x${'aa'.repeat(17)}` }),
+      oversizeCiphertextEnvelope,
       JSON.stringify({ ...base, ciphertext: '0x123' }),
       JSON.stringify({ ...base, ciphertext: `0x${'AA'.repeat(32)}` }),
     ];

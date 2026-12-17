@@ -28,7 +28,7 @@ Outer keys in writer order:
 | `count` | Safe integer `1 <= count <= 256`. Must equal the decrypted `entries.length`. |
 | `kdf` | `{ "name": "scrypt", "N", "r", "p", "dkLen": 32, "salt" }`. Validated **before** any KDF work: `N` power of 2 in `[2^14, 2^18]` (writer default `2^17`), `r` in `[1, 8]` (default `8`), `p` in `[1, 2]` (default `1`), `dkLen === 32`, `salt` lowercase `0x`-prefixed hex of 16..64 bytes (writer uses 16 random bytes). |
 | `cipher` | `{ "name": "AES-256-GCM", "iv", "tagLength": 128 }`. `iv` is lowercase `0x`-prefixed hex of exactly 12 bytes (96 bits). |
-| `ciphertext` | Lowercase `0x`-prefixed even-length hex; byte length in `[18, 196_608]` checked **before** any KDF work. |
+| `ciphertext` | Lowercase `0x`-prefixed even-length hex; byte length in `[18, 130_560]` (127.5 KiB, strictly reachable inside the 262,144-byte outer ASCII hex envelope) checked **before** any KDF work. |
 
 Public header inspection (`inspectBackupInventoryHeader`) validates the entire outer structure and returns the header without ciphertext, performing zero KDF work and exposing no plaintext entries or notes.
 
@@ -43,7 +43,7 @@ Public header inspection (`inspectBackupInventoryHeader`) validates the entire o
    UTF-8("GhostPay.backup-inventory.v1\n" + canonicalize(headerWithoutCiphertext))
    ```
    Every public outer header field (`format`, `version`, `sessionProfile`, `createdAt`, `count`, `kdf`, `cipher`) is bound into the AEAD tag.
-4. **Encryption:** AES-256-GCM with 12-byte random `iv`, 128-bit authentication tag, and AAD above. Writers check before KDF that the serialized JSON output will not exceed 262,144 bytes.
+4. **Encryption:** AES-256-GCM with 12-byte random `iv`, 128-bit authentication tag, and AAD above. Writers check before KDF that ciphertext byte length will not exceed 130,560 bytes and serialized JSON output will not exceed 262,144 bytes.
 5. **Opaque authentication failure:** A wrong passphrase and any modification of the header, AAD, `salt`, `iv`, or `ciphertext` produce the exact same opaque error (`error.stealthExport.wrongPassphraseOrModified`).
 6. **Plaintext zeroization:** Plaintext byte buffers are zero-filled in `finally` on both seal and open (success and error paths).
 

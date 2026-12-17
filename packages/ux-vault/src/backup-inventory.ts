@@ -21,11 +21,11 @@ export const BACKUP_INVENTORY_DOMAIN = 'GhostPay.backup-inventory.v1';
 
 export const BACKUP_INVENTORY_FILENAME = 'ghostpay-backup-inventory.json';
 
-export const BACKUP_INVENTORY_SESSION_PROFILES = ['standard', 'tor-ephemeral'] as const;
+export const BACKUP_INVENTORY_SESSION_PROFILES = Object.freeze(['standard', 'tor-ephemeral'] as const);
 
 export type BackupSessionProfile = (typeof BACKUP_INVENTORY_SESSION_PROFILES)[number];
 
-export const BACKUP_INVENTORY_KINDS = [
+export const BACKUP_INVENTORY_KINDS = Object.freeze([
   'seller-keystore-v1',
   'stealth-master-v1',
   'stealth-keypair-v1',
@@ -35,21 +35,21 @@ export const BACKUP_INVENTORY_KINDS = [
   'payment-journal-v1',
   'sweep-journal-v1',
   'settings-exchange-v1',
-] as const;
+] as const);
 
 export type BackupArtifactKind = (typeof BACKUP_INVENTORY_KINDS)[number];
 
-export const BACKUP_INVENTORY_LIMITS = {
+export const BACKUP_INVENTORY_LIMITS = Object.freeze({
   maxFileBytes: 262_144,
   minCiphertextBytes: 18,
-  maxCiphertextBytes: 196_608,
+  maxCiphertextBytes: 130_560,
   maxEntries: 256,
   maxArtifactBytes: 20_971_520,
   maxNotesLength: 280,
   maxVerifyFiles: 1024,
-} as const;
+} as const);
 
-export const BACKUP_INVENTORY_SCRYPT = { N: 1 << 17, r: 8, p: 1 } as const;
+export const BACKUP_INVENTORY_SCRYPT = Object.freeze({ N: 1 << 17, r: 8, p: 1 } as const);
 
 export interface BackupInventoryKdfParams {
   readonly name: 'scrypt';
@@ -279,8 +279,8 @@ export function createBackupInventoryApi(
   }
 
   function exportCost(N: number | undefined): number {
-    const cost = N ?? DEFAULT_SCRYPT.N;
-    if (!Number.isInteger(cost) || cost < MIN_N || cost > MAX_N || (cost & (cost - 1)) !== 0) {
+    const cost = N === undefined ? DEFAULT_SCRYPT.N : N;
+    if (typeof cost !== 'number' || !Number.isInteger(cost) || cost < MIN_N || cost > MAX_N || (cost & (cost - 1)) !== 0) {
       return refuse('error.stealthExport.invalidScryptCost');
     }
     return cost;
@@ -399,8 +399,10 @@ export function createBackupInventoryApi(
     const required = rec['required'];
     if (typeof required !== 'boolean') return invalid(bad);
 
-    const chainId = hasChainKey && rec['chainId'] !== undefined ? validateChainId(rec['chainId'], chainBad) : undefined;
-    const metaAddress = hasMetaKey && rec['metaAddress'] !== undefined ? validateMetaAddress(rec['metaAddress'], bad) : undefined;
+    const rawChainId = hasChainKey ? rec['chainId'] : undefined;
+    const chainId = rawChainId !== undefined ? validateChainId(rawChainId, chainBad) : undefined;
+    const rawMetaAddress = hasMetaKey ? rec['metaAddress'] : undefined;
+    const metaAddress = rawMetaAddress !== undefined ? validateMetaAddress(rawMetaAddress, bad) : undefined;
 
     return Object.freeze({
       id,
@@ -493,6 +495,15 @@ export function createBackupInventoryApi(
     return { header, ciphertext };
   }
 
+  function validateDenseEntries(rawEntries: readonly unknown[]): BackupInventoryEntry[] {
+    const entries: BackupInventoryEntry[] = [];
+    for (let i = 0; i < rawEntries.length; i++) {
+      if (!Object.prototype.hasOwnProperty.call(rawEntries, i)) return invalid(INVALID_RECORD);
+      entries.push(validateEntry(rawEntries[i], INVALID_RECORD, { key: 'error.stealthExport.invalidChain' }));
+    }
+    return entries;
+  }
+
   function validateDocument(doc: unknown): BackupInventoryDocument {
     if (typeof doc !== 'object' || doc === null || Array.isArray(doc)) return invalid(INVALID_RECORD);
     const rec = doc as Record<string, unknown>;
@@ -506,7 +517,7 @@ export function createBackupInventoryApi(
     if (rawEntries.length > BACKUP_INVENTORY_LIMITS.maxEntries) {
       return refuse('error.stealthExport.tooMany', { maximum: String(BACKUP_INVENTORY_LIMITS.maxEntries) });
     }
-    const entries = rawEntries.map((item) => validateEntry(item, INVALID_RECORD, { key: 'error.stealthExport.invalidChain' }));
+    const entries = validateDenseEntries(rawEntries);
     const seen = new Set<string>();
     for (let i = 0; i < entries.length; i++) {
       const id = (entries[i] as BackupInventoryEntry).id;
@@ -514,7 +525,8 @@ export function createBackupInventoryApi(
       seen.add(id);
       if (i > 0 && (entries[i - 1] as BackupInventoryEntry).id >= id) return invalid(INVALID_RECORD);
     }
-    const notes = hasNotesKey && rec['notes'] !== undefined ? validateNotes(rec['notes'], INVALID_RECORD) : undefined;
+    const rawNotes = hasNotesKey ? rec['notes'] : undefined;
+    const notes = rawNotes !== undefined ? validateNotes(rawNotes, INVALID_RECORD) : undefined;
     return Object.freeze({
       format: BACKUP_INVENTORY_FORMAT,
       version: 1 as const,
@@ -538,7 +550,8 @@ export function createBackupInventoryApi(
     if (!(bytes instanceof Uint8Array)) return invalid(INVALID_RECORD);
     if (bytes.byteLength === 0) return invalid(INVALID_RECORD);
     if (bytes.byteLength > BACKUP_INVENTORY_LIMITS.maxArtifactBytes) return refuse('error.stealthExport.tooLarge');
-    const required = input.required === undefined ? true : input.required;
+    const rawRequired = input.required;
+    const required = rawRequired === undefined ? true : rawRequired;
     if (typeof required !== 'boolean') return invalid(INVALID_RECORD);
 
     const candidate: Record<string, unknown> = {
@@ -549,8 +562,10 @@ export function createBackupInventoryApi(
       byteLength: bytes.byteLength,
       required,
     };
-    if (input.chainId !== undefined) candidate['chainId'] = input.chainId;
-    if (input.metaAddress !== undefined) candidate['metaAddress'] = input.metaAddress;
+    const rawChainId = input.chainId;
+    if (rawChainId !== undefined) candidate['chainId'] = rawChainId;
+    const rawMetaAddress = input.metaAddress;
+    if (rawMetaAddress !== undefined) candidate['metaAddress'] = rawMetaAddress;
     return validateEntry(candidate, INVALID_RECORD, { key: 'error.stealthExport.invalidChain' });
   }
 
@@ -563,14 +578,15 @@ export function createBackupInventoryApi(
     if (rawEntries.length > BACKUP_INVENTORY_LIMITS.maxEntries) {
       return refuse('error.stealthExport.tooMany', { maximum: String(BACKUP_INVENTORY_LIMITS.maxEntries) });
     }
-    const validated = rawEntries.map((entry) => validateEntry(entry, INVALID_RECORD, { key: 'error.stealthExport.invalidChain' }));
+    const validated = validateDenseEntries(rawEntries);
     const sorted = [...validated].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
     for (let i = 1; i < sorted.length; i++) {
       if ((sorted[i - 1] as BackupInventoryEntry).id === (sorted[i] as BackupInventoryEntry).id) {
         return refuse('error.stealthExport.duplicate');
       }
     }
-    const notes = input.notes === undefined ? undefined : validateNotes(input.notes, INVALID_RECORD);
+    const rawNotes = input.notes;
+    const notes = rawNotes === undefined ? undefined : validateNotes(rawNotes, INVALID_RECORD);
     return Object.freeze({
       format: BACKUP_INVENTORY_FORMAT,
       version: 1 as const,
@@ -610,7 +626,10 @@ export function createBackupInventoryApi(
     try {
       const ctByteLength = plain.length + TAG_BYTES;
       const shellLength = JSON.stringify({ ...header, ciphertext: '' }, null, 2).length;
-      if (shellLength + 2 + 2 * ctByteLength > BACKUP_INVENTORY_LIMITS.maxFileBytes) {
+      if (
+        ctByteLength > BACKUP_INVENTORY_LIMITS.maxCiphertextBytes ||
+        shellLength + 2 + 2 * ctByteLength > BACKUP_INVENTORY_LIMITS.maxFileBytes
+      ) {
         return refuse('error.stealthExport.tooLarge');
       }
       const key = await derive(passphrase, hexToBytes(kdf.salt.slice(2)), kdf.N, kdf.r, kdf.p);
@@ -692,26 +711,30 @@ export function createBackupInventoryApi(
     }
     if (typeof options !== 'object' || options === null || Array.isArray(options)) return invalid(INVALID_RECORD);
 
-    const expectedMeta =
-      options.expectedMetaAddress === undefined ? undefined : validateMetaAddress(options.expectedMetaAddress, INVALID_RECORD);
+    const rawExpectedMeta = options.expectedMetaAddress;
+    const expectedMeta = rawExpectedMeta === undefined ? undefined : validateMetaAddress(rawExpectedMeta, INVALID_RECORD);
 
+    const rawExpectedChainIds = options.expectedChainIds;
     let expectedChains: ReadonlySet<number> | undefined;
-    if (options.expectedChainIds !== undefined) {
-      if (!Array.isArray(options.expectedChainIds)) return refuse('error.stealthExport.invalidChain');
+    if (rawExpectedChainIds !== undefined) {
+      if (!Array.isArray(rawExpectedChainIds)) return refuse('error.stealthExport.invalidChain');
       const set = new Set<number>();
-      for (const cid of options.expectedChainIds) {
+      for (const cid of rawExpectedChainIds) {
         set.add(validateChainId(cid, { key: 'error.stealthExport.invalidChain' }));
       }
       expectedChains = set;
     }
 
-    if (options.requireKeyBackup !== undefined && typeof options.requireKeyBackup !== 'boolean') {
+    const rawRequireKeyBackup = options.requireKeyBackup;
+    if (rawRequireKeyBackup !== undefined && typeof rawRequireKeyBackup !== 'boolean') {
       return invalid(INVALID_RECORD);
     }
-    if (options.hasUnresolvedPayments !== undefined && typeof options.hasUnresolvedPayments !== 'boolean') {
+    const rawHasUnresolvedPayments = options.hasUnresolvedPayments;
+    if (rawHasUnresolvedPayments !== undefined && typeof rawHasUnresolvedPayments !== 'boolean') {
       return invalid(INVALID_RECORD);
     }
-    if (options.hasUnresolvedSweeps !== undefined && typeof options.hasUnresolvedSweeps !== 'boolean') {
+    const rawHasUnresolvedSweeps = options.hasUnresolvedSweeps;
+    if (rawHasUnresolvedSweeps !== undefined && typeof rawHasUnresolvedSweeps !== 'boolean') {
       return invalid(INVALID_RECORD);
     }
 
@@ -801,14 +824,14 @@ export function createBackupInventoryApi(
 
     if (missing.some((entry) => entry.required)) blockers.push('missing-required-artifact');
 
-    const requireKey = options.requireKeyBackup ?? validatedDoc.sessionProfile === 'tor-ephemeral';
+    const requireKey = rawRequireKeyBackup ?? validatedDoc.sessionProfile === 'tor-ephemeral';
     const hasVerifiedKey = matched.some((m) => m.entry.kind === 'seller-keystore-v1' || m.entry.kind === 'stealth-master-v1');
     if (requireKey && !hasVerifiedKey) blockers.push('missing-key-backup');
 
-    if (options.hasUnresolvedPayments === true && !matched.some((m) => m.entry.kind === 'payment-journal-v1')) {
+    if (rawHasUnresolvedPayments === true && !matched.some((m) => m.entry.kind === 'payment-journal-v1')) {
       blockers.push('missing-payment-journal');
     }
-    if (options.hasUnresolvedSweeps === true && !matched.some((m) => m.entry.kind === 'sweep-journal-v1')) {
+    if (rawHasUnresolvedSweeps === true && !matched.some((m) => m.entry.kind === 'sweep-journal-v1')) {
       blockers.push('missing-sweep-journal');
     }
 
@@ -836,7 +859,7 @@ export function createBackupInventoryApi(
     BACKUP_INVENTORY_SESSION_PROFILES,
     BACKUP_INVENTORY_KINDS,
     BACKUP_INVENTORY_LIMITS,
-    BACKUP_INVENTORY_SCRYPT: DEFAULT_SCRYPT,
+    BACKUP_INVENTORY_SCRYPT,
     sha256Hex,
     buildInventoryEntry,
     createBackupInventory,
