@@ -1,5 +1,5 @@
 import { findChain, tokensForChain, verifyClaimedPayment, type RpcClient } from '@ghostpay/chain-adapters';
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Field, Mono, Notice } from '../components/Common';
 import { isNeedsRpcMessage, NeedsRpcNotice } from '../components/NeedsRpcNotice';
 import { StealthExportArchive } from '../components/StealthExportArchive';
@@ -572,6 +572,7 @@ function Matches(props: { readonly exportRpc: ExportRpc | undefined; readonly ch
   const [displayAccess, setDisplayAccess] = useState(access);
   const unlocked = services.vault.unlocked;
   const matches = props.matches;
+  const cardIdPrefix = useId();
   if (displayAccess !== access) {
     setDisplayAccess(access);
     setTags({});
@@ -612,12 +613,17 @@ function Matches(props: { readonly exportRpc: ExportRpc | undefined; readonly ch
       {err !== undefined && <Notice kind="error">{show(err, t)}</Notice>}
       {shared.size > 0 && <Notice kind="warn">{t('scan.matches.sharedAddress')}</Notice>}
       <ul className="plain-list matches">
-        {matches.map((m) => {
+        {matches.map((m, index) => {
           const id = m.announcement.id;
+          // Per-card controls repeat in every card, so each is named by the payment it acts on: its position (unique even
+          // for identical payments) and its amount and block. Both elements sit inside the card, so masking removes them with it.
+          const ref = `${cardIdPrefix}-${String(index)}`;
+          const named = (own: string): string => `${own} ${ref}-position ${ref}-summary`;
           return (
             <li key={id} className="card">
               <p>
-                <strong>{m.receipt === 'verified' ? describe(m, m.chainId, t) : t('scan.match.claimedPrefix', { amount: describe(m, m.chainId, t) })}</strong> {t('scan.match.inBlock', { block: m.announcement.blockNumber.toString() })}
+                <span id={`${ref}-position`} className="sr-only">{t('scan.a11y.matchPosition', { position: String(index + 1), total: String(matches.length) })}</span>{' '}
+                <span id={`${ref}-summary`}><strong>{m.receipt === 'verified' ? describe(m, m.chainId, t) : t('scan.match.claimedPrefix', { amount: describe(m, m.chainId, t) })}</strong> {t('scan.match.inBlock', { block: m.announcement.blockNumber.toString() })}</span>
                 {m.viaRouter ? '' : ` ${t('scan.match.direct')}`}
                 {m.viaRouter && shared.has(m.stealthAddress.toLowerCase()) && ` ${t('scan.match.sharedAddress')}`}
                 {!m.tagMatches && ` ${t('scan.match.deepFound')}`}
@@ -629,11 +635,13 @@ function Matches(props: { readonly exportRpc: ExportRpc | undefined; readonly ch
               {unlocked && (
                 <div className="row">
                   <div className="field">
-                    <label htmlFor={`tag-${id}`}>{t('scan.tag.label')}</label>
-                    <input id={`tag-${id}`} value={label[id] ?? ''} maxLength={200} onChange={(e) => { setLabel({ ...label, [id]: e.target.value }); }} />
+                    <label id={`${ref}-tag-label`} htmlFor={`tag-${id}`}>{t('scan.tag.label')}</label>
+                    <input id={`tag-${id}`} aria-labelledby={named(`${ref}-tag-label`)} value={label[id] ?? ''} maxLength={200} onChange={(e) => { setLabel({ ...label, [id]: e.target.value }); }} />
                   </div>
                   <button
                     type="button"
+                    id={`${ref}-save`}
+                    aria-labelledby={named(`${ref}-save`)}
                     className="btn"
                     onClick={() => {
                       const payload: TagPayload = { stealthAddress: m.stealthAddress, announcementId: id, logIndex: m.announcement.logIndex, clientLabel: label[id] ?? '' };
@@ -676,7 +684,7 @@ function Matches(props: { readonly exportRpc: ExportRpc | undefined; readonly ch
               {m.receipt === 'verified' && m.metadata !== undefined && props.receiptSignerPublicKey !== undefined && props.receiptSignerPublicKey === props.sellerSignerPublicKey && (
                 <ReceiptPanel match={m} sellerSignerPublicKey={props.receiptSignerPublicKey} />
               )}
-              <button type="button" className="btn btn-primary" onClick={() => { app.selectForSweep({ match: m, chainId: m.chainId }); app.setView('sweep'); }}>
+              <button type="button" id={`${ref}-sweep`} aria-labelledby={named(`${ref}-sweep`)} className="btn btn-primary" onClick={() => { app.selectForSweep({ match: m, chainId: m.chainId }); app.setView('sweep'); }}>
                 {t('scan.sweep')}
               </button>
             </li>

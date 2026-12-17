@@ -2714,6 +2714,7 @@ export const NEUTRAL_KEY_LIST = [
   'scan.tag.save',
   'scan.tag.saved',
   'scan.sweep',
+  'scan.a11y.matchPosition',
   'scan.tags.heading',
   'scan.tags.unlock',
   'scan.tags.lock',
