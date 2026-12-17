@@ -22,9 +22,21 @@ function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
 }
 
+/**
+ * An optional text field that is present must be a string. A wrong type is refused, never dropped (an invoice marked
+ * paid would export as 0.00 paid) and never passed on (it would crash or be written as a number or object). The message
+ * names the field and the entry index, not the value.
+ */
+function requireOptionalText(entry: Record<string, unknown>, keys: readonly string[], n: number): void {
+  for (const k of keys)
+    if (entry[k] !== undefined && typeof entry[k] !== 'string')
+      throw failError('BAD_ROW', `entry ${n} has a ${k} that is not a string.`, 'customer, status, paidMinor and taxMinor are optional, but when present they must be strings (money as decimal minor units).');
+}
+
 function toExport(entry: unknown, n: number): ExportInvoice {
   if (!isRecord(entry)) throw failError('BAD_ROW', `entry ${n} is not an object.`);
   if ('invoice' in entry) {
+    requireOptionalText(entry, ['customer', 'status', 'paidMinor'], n);
     const str = (k: string): string | undefined => (typeof entry[k] === 'string' ? entry[k] : undefined);
     return fromSchemaInvoice(validateInvoice(entry['invoice']), str('customer'), str('status'), str('paidMinor'));
   }
@@ -40,6 +52,7 @@ function toExport(entry: unknown, n: number): ExportInvoice {
     );
   if (!ok)
     throw failError('BAD_ROW', `entry ${n} is missing fields.`, 'Each entry needs id, currency, createdAt, dueAt, taxRateBps and lineItems[{description,quantity,unitMinor}] (money as strings).');
+  requireOptionalText(entry, ['customer', 'status', 'paidMinor', 'taxMinor'], n);
   return entry as unknown as ExportInvoice;
 }
 
