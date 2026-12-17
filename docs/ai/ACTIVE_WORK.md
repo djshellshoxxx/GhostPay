@@ -6412,3 +6412,10 @@ Lane B (3 workers, each own worktree, branch `claude/<topic>-<ts>`, disjoint pat
 Method: defensive source review, red test first, minimal fix, commit. No defect found = no commit, report that. Affected checks only, once at the end.
 
 Not touched: any file in an open PR updated since 2026-12-01 (map built 2026-12-17), contracts, relayer, crypto packages, workflows, dependencies.
+## Pay attempt-journal fail-closed after offline refusal — 2026-12-12
+
+Worker: Claude (thread session for owner MJ). Branch `fix/pay-attempt-journal-fail-closed-20261212`; base main `803cddea11fe54f4c7357660c17f4b9e41b58ca2`.
+Owned paths: `apps/web/src/views/Pay.tsx` (the send-catch journal read only), new `apps/web/src/views/Pay.journalUnreadable.test.tsx`, `docs/handoffs/PAY_ATTEMPT_JOURNAL_FAIL_CLOSED_20261212.md`, this additive entry.
+Problem: in `onSend`'s catch, an unreadable attempt journal was swallowed, so an offline refusal returned to the chain check as though no wallet request existed (OFFLINE-JOURNAL-UNKNOWN-20261204).
+Overlap: the same one-line fix sits inside open #847 (draft, dirty) and #885 (broad C06, dirty); both untouched. This is a minimal extraction so the core payment-safety fix does not wait on those stacks; whichever merges second resolves a trivial conflict on the same lines.
+Acceptance: new regression fails on main and passes with the fix; readable-empty and readable-present controls unchanged; web Pay tests, typecheck, lint and full web suite pass; exact-head hosted CI green; merge only under the integration lock after review. No stopped product, dependency, contract or CI change.
