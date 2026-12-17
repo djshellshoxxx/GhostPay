@@ -1,0 +1,21 @@
+--- a/packages/qr-exchange/src/readers.ts
++++ b/packages/qr-exchange/src/readers.ts
+@@ -251,7 +251,7 @@
+   if (!IMAGE_MIME_RE.test(type) || type === 'image/svg+xml') throw new QrExchangeError('BAD_INPUT');
+   const size = source.size;
+   if (!Number.isSafeInteger(size) || size <= 0) throw new QrExchangeError('BAD_INPUT');
+-  if (size > (options.maxBytes ?? MAX_IMAGE_BYTES)) throw new QrExchangeError('TOO_LARGE');
++  if (!(size <= (options.maxBytes ?? MAX_IMAGE_BYTES))) throw new QrExchangeError('TOO_LARGE'); // NaN fails closed
+   throwIfAborted(signal);
+   const env: DecodeImageEnv = options.env ?? globalThis;
+   if (typeof env.createImageBitmap !== 'function') throw new QrExchangeError('SCAN_FAILED');
+@@ -293,7 +293,8 @@
+     }
+     const doc = env.document;
+     if (doc === undefined) throw new QrExchangeError('SCAN_FAILED');
+-    const scale = Math.min(1, (options.maxDim ?? MAX_IMAGE_DIM) / Math.max(width, height));
++    const dimCap = options.maxDim !== undefined && options.maxDim >= 1 ? options.maxDim : MAX_IMAGE_DIM; // NaN, 0 and negatives use the default
++    const scale = Math.min(1, dimCap / Math.max(width, height));
+     const w = Math.max(1, Math.round(width * scale));
+     const h = Math.max(1, Math.round(height * scale));
+     canvas = doc.createElement('canvas') as Canvas2dLike;

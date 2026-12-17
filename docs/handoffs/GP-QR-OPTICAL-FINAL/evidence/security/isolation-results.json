@@ -1,0 +1,19 @@
+{
+  "source": "packages/qr-exchange/src/security-qual.isolation.test.ts",
+  "seed": "0x1501a7e",
+  "tier": "full",
+  "cases": 10000,
+  "interleave": 2500,
+  "multiInstance": 2500,
+  "forged": 2500,
+  "replay": 2500,
+  "adds": 525216,
+  "completions": 26782,
+  "errors": {
+    "SESSION_MISMATCH": 320711,
+    "CHUNK_CONFLICT": 18524,
+    "INTEGRITY_FAILED": 1716
+  },
+  "durationMs": 30537,
+  "node": "v22.23.5"
+}

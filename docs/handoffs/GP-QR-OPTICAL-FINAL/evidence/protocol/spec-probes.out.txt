@@ -1,0 +1,8 @@
+P1: 4 chunks of 4 chars (non-last chunks < 32): complete=true, payload bytes=12
+P2: conflicting body after completion -> ok(received=6/6,complete=true) (before completion it is CHUNK_CONFLICT)
+P3: 500 ms after the last frame (maxAge 100): session=86ebcda23eb70ec4, missing()=[1,2,3,4,5] (still reported until the next valid frame)
+P4: next valid frame -> SESSION_EXPIRED; the frame is NOT added: after it session=null; the same frame again -> ok(received=1/6,complete=false)
+P5: 32768 bytes, explicit chunkChars=400 -> TOO_MANY_CHUNKS; default -> 64 chunks
+P6: uneven lengths 100/150/150: ok(received=1/3,complete=false) | ok(received=2/3,complete=false) | INTEGRITY_FAILED
+P7: forged frame for a missing index first, then the genuine transfer: ok(received=1/6,complete=false) g0:ok(received=2/6,complete=false) g1:ok(received=3/6,complete=false) g2:CHUNK_CONFLICT g3:ok(received=4/6,complete=false) g4:ok(received=5/6,complete=false) g5:INTEGRITY_FAILED; session after=null
+P8: empty assembler: first foreign frame -> ok(received=1/7,complete=false); then genuine frame -> SESSION_MISMATCH

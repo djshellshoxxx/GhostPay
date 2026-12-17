@@ -1,0 +1,300 @@
+{
+ "note": "First full run (harness retained every ended MediaStreamTrack in a page-side array; pass criterion was PSS growth first sample -> final <= 400 MiB). Kept as evidence for the PSS analysis in LANE_C_BROWSER.md. Superseded by browser-matrix.json.",
+ "generatedAt": "2026-12-09T12:40:49.262Z",
+ "source": {
+  "sha": "091464b4c07b768922828635c58f18def8d7867e",
+  "base": "1366f40c47fc4d61b10b6eb48916d1d34b628e5f"
+ },
+ "command": "node packages/qr-exchange/qualification/native-browser.mjs --engines chromium,firefox,webkit",
+ "lifecycle": {
+  "chromium": {
+   "iterations": 1000,
+   "requested": 1000,
+   "durationMs": 144258,
+   "iterMs": {
+    "p50": 140.2,
+    "p95": 171.20499999999998,
+    "max": 291.1
+   },
+   "liveTracksAfter": 0,
+   "failures": 0,
+   "firstFailures": [],
+   "tracksCreated": 1000,
+   "gumCalls": 1000,
+   "videosInDom": 0,
+   "mode": "real getUserMedia on the virtual camera; even iterations end on a decoded QR, odd ones by abort after 2 reads",
+   "trendSummary": "JS heap after GC: 2.2 -> 2.4 MiB (slope 0.21 KiB/iter); DOM nodes 22 -> 22; listeners 15 -> 15; browser process-tree PSS 613 -> 1047 MiB (+434 MiB)",
+   "samples": [
+    {
+     "done": 0,
+     "rssKiB": 527318,
+     "heapUsed": 1456396,
+     "nodes": 22,
+     "listeners": 15,
+     "documents": 1
+    },
+    {
+     "done": 50,
+     "rssKiB": 627554,
+     "heapUsed": 2312728,
+     "nodes": 22,
+     "listeners": 15,
+     "documents": 1
+    },
+    {
+     "done": 100,
+     "rssKiB": 704276,
+     "heapUsed": 2319284,
+     "nodes": 22,
+     "listeners": 15,
+     "documents": 1
+    },
+    {
+     "done": 150,
+     "rssKiB": 762153,
+     "heapUsed": 2322444,
+     "nodes": 22,
+     "listeners": 15,
+     "documents": 1
+    },
+    {
+     "done": 200,
+     "rssKiB": 832121,
+     "heapUsed": 2327080,
+     "nodes": 22,
+     "listeners": 15,
+     "documents": 1
+    },
+    {
+     "done": 250,
+     "rssKiB": 887282,
+     "heapUsed": 2335476,
+     "nodes": 22,
+     "listeners": 15,
+     "documents": 1
+    },
+    {
+     "done": 300,
+     "rssKiB": 946629,
+     "heapUsed": 2364848,
+     "nodes": 22,
+     "listeners": 15,
+     "documents": 1
+    },
+    {
+     "done": 350,
+     "rssKiB": 1016016,
+     "heapUsed": 2372848,
+     "nodes": 22,
+     "listeners": 15,
+     "documents": 1
+    },
+    {
+     "done": 400,
+     "rssKiB": 1048037,
+     "heapUsed": 2382264,
+     "nodes": 22,
+     "listeners": 15,
+     "documents": 1
+    },
+    {
+     "done": 450,
+     "rssKiB": 1045925,
+     "heapUsed": 2388336,
+     "nodes": 22,
+     "listeners": 15,
+     "documents": 1
+    },
+    {
+     "done": 500,
+     "rssKiB": 1055475,
+     "heapUsed": 2398304,
+     "nodes": 22,
+     "listeners": 15,
+     "documents": 1
+    },
+    {
+     "done": 550,
+     "rssKiB": 1054747,
+     "heapUsed": 2442916,
+     "nodes": 22,
+     "listeners": 15,
+     "documents": 1
+    },
+    {
+     "done": 600,
+     "rssKiB": 1062369,
+     "heapUsed": 2453408,
+     "nodes": 22,
+     "listeners": 15,
+     "documents": 1
+    },
+    {
+     "done": 650,
+     "rssKiB": 1057955,
+     "heapUsed": 2460572,
+     "nodes": 22,
+     "listeners": 15,
+     "documents": 1
+    },
+    {
+     "done": 700,
+     "rssKiB": 1057039,
+     "heapUsed": 2466720,
+     "nodes": 22,
+     "listeners": 15,
+     "documents": 1
+    },
+    {
+     "done": 750,
+     "rssKiB": 1062823,
+     "heapUsed": 2474416,
+     "nodes": 22,
+     "listeners": 15,
+     "documents": 1
+    },
+    {
+     "done": 800,
+     "rssKiB": 1062923,
+     "heapUsed": 2475996,
+     "nodes": 22,
+     "listeners": 15,
+     "documents": 1
+    },
+    {
+     "done": 850,
+     "rssKiB": 1067467,
+     "heapUsed": 2479360,
+     "nodes": 22,
+     "listeners": 15,
+     "documents": 1
+    },
+    {
+     "done": 900,
+     "rssKiB": 1086075,
+     "heapUsed": 2480968,
+     "nodes": 22,
+     "listeners": 15,
+     "documents": 1
+    },
+    {
+     "done": 950,
+     "rssKiB": 1074095,
+     "heapUsed": 2482548,
+     "nodes": 22,
+     "listeners": 15,
+     "documents": 1
+    },
+    {
+     "done": 1000,
+     "rssKiB": 1071639,
+     "heapUsed": 2484160,
+     "nodes": 22,
+     "listeners": 15,
+     "documents": 1
+    }
+   ]
+  },
+  "firefox": {
+   "iterations": 200,
+   "requested": 200,
+   "durationMs": 25782,
+   "iterMs": {
+    "p50": 124,
+    "p95": 158.04999999999998,
+    "max": 276
+   },
+   "liveTracksAfter": 0,
+   "failures": 0,
+   "firstFailures": [],
+   "tracksCreated": 200,
+   "gumCalls": 200,
+   "videosInDom": 0,
+   "mode": "real getUserMedia on the engine fake/mock device (pattern, no QR); every iteration ends by abort after 2 reads",
+   "trendSummary": "no heap APIbrowser process-tree PSS 933 -> 1039 MiB (+105 MiB)",
+   "samples": [
+    {
+     "done": 0,
+     "rssKiB": 825636
+    },
+    {
+     "done": 50,
+     "rssKiB": 955592
+    },
+    {
+     "done": 100,
+     "rssKiB": 1003519
+    },
+    {
+     "done": 150,
+     "rssKiB": 1063358
+    },
+    {
+     "done": 200,
+     "rssKiB": 1063503
+    }
+   ]
+  },
+  "webkit": {
+   "iterations": 200,
+   "requested": 200,
+   "durationMs": 70010,
+   "iterMs": {
+    "p50": 347,
+    "p95": 388.19999999999993,
+    "max": 613
+   },
+   "liveTracksAfter": 0,
+   "failures": 0,
+   "firstFailures": [],
+   "tracksCreated": 200,
+   "gumCalls": 200,
+   "videosInDom": 0,
+   "mode": "real getUserMedia on the engine fake/mock device (pattern, no QR); every iteration ends by abort after 2 reads",
+   "trendSummary": "no heap APIbrowser process-tree PSS 635 -> 1239 MiB (+604 MiB)",
+   "samples": [
+    {
+     "done": 0,
+     "rssKiB": 337422
+    },
+    {
+     "done": 50,
+     "rssKiB": 650505
+    },
+    {
+     "done": 100,
+     "rssKiB": 855645
+    },
+    {
+     "done": 150,
+     "rssKiB": 1084565
+    },
+    {
+     "done": 200,
+     "rssKiB": 1268725
+    }
+   ]
+  }
+ },
+ "j1": {
+  "chromium": {
+   "status": "fail",
+   "notes": "1000 start->scan->stop cycles in 144.3 s (p50 140 ms, p95 171 ms). Live tracks after loop 0; videos left 0; getUserMedia calls 1000. JS heap after GC: 2.2 -> 2.4 MiB (slope 0.21 KiB/iter); DOM nodes 22 -> 22; listeners 15 -> 15; browser process-tree PSS 613 -> 1047 MiB (+434 MiB).",
+   "failures": [
+    "browser process-tree PSS grew 434 MiB (> 400 MiB)"
+   ]
+  },
+  "firefox": {
+   "status": "pass",
+   "notes": "200 start->scan->stop cycles in 25.8 s (p50 124 ms, p95 158 ms). Live tracks after loop 0; videos left 0; getUserMedia calls 200. no heap APIbrowser process-tree PSS 933 -> 1039 MiB (+105 MiB).",
+   "failures": []
+  },
+  "webkit": {
+   "status": "fail",
+   "notes": "200 start->scan->stop cycles in 70.0 s (p50 347 ms, p95 388 ms). Live tracks after loop 0; videos left 0; getUserMedia calls 200. no heap APIbrowser process-tree PSS 635 -> 1239 MiB (+604 MiB).",
+   "failures": [
+    "browser process-tree PSS grew 604 MiB (> 400 MiB)"
+   ]
+  }
+ }
+}

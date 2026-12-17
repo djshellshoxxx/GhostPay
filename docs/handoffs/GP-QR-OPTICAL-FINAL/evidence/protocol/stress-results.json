@@ -1,0 +1,209 @@
+{
+  "tier": "full",
+  "seed": 360021,
+  "lifecycleOperations": 22130,
+  "framesProcessed": 1013796,
+  "phases": {
+    "A_fullCycles": {
+      "ops": 4200,
+      "frames": 203507,
+      "ms": 99733
+    },
+    "B_interleaved": {
+      "ops": 1500,
+      "frames": 40422,
+      "ms": 8517
+    },
+    "C_invalidBursts": {
+      "ops": 1500,
+      "frames": 476943,
+      "ms": 19313
+    },
+    "D_resetRestart": {
+      "ops": 2000,
+      "frames": 83376,
+      "ms": 5768
+    },
+    "E_concurrentInstances": {
+      "ops": 10530,
+      "frames": 97641,
+      "ms": 33907
+    },
+    "F_longRunningSession": {
+      "ops": 2400,
+      "frames": 111907,
+      "ms": 3400
+    }
+  },
+  "concurrentAssemblers": {
+    "maxInstances": 50,
+    "independentTransfers": 10530
+  },
+  "maxFramesInOneTransfer": 64,
+  "maxPayloadBytes": 32768,
+  "virtualClockMsSimulatedInLongSession": 12247983321,
+  "durationMs": 170638,
+  "opsPerSecond": 130,
+  "addLatency": {
+    "count": 115040,
+    "p50Ms": 0.004,
+    "p95Ms": 0.015,
+    "p99Ms": 0.582,
+    "maxMs": 6.13
+  },
+  "completingAddLatencyAllPhaseASizes": {
+    "count": 4200,
+    "p50Ms": 0.046,
+    "p95Ms": 1.76,
+    "p99Ms": 2.715,
+    "maxMs": 5.968
+  },
+  "memory": {
+    "gcSource": "v8.setFlagsFromString + vm.runInNewContext",
+    "forcedGcBeforeEverySample": true,
+    "heapUsedStart": 10661632,
+    "heapUsedEnd": 12074976,
+    "heapUsedMinBlock": 10310520,
+    "heapUsedMaxBlock": 12536848,
+    "heapSlopeBytesPer1000Ops": 71739,
+    "rssStart": 61616128,
+    "rssEnd": 189644800,
+    "blockSamples": [
+      {
+        "afterOps": 1000,
+        "heapUsed": 10310520,
+        "rss": 181719040,
+        "gc": true
+      },
+      {
+        "afterOps": 2000,
+        "heapUsed": 10684888,
+        "rss": 185524224,
+        "gc": true
+      },
+      {
+        "afterOps": 3000,
+        "heapUsed": 11000992,
+        "rss": 187715584,
+        "gc": true
+      },
+      {
+        "afterOps": 4000,
+        "heapUsed": 11034040,
+        "rss": 187879424,
+        "gc": true
+      },
+      {
+        "afterOps": 5000,
+        "heapUsed": 11608056,
+        "rss": 187469824,
+        "gc": true
+      },
+      {
+        "afterOps": 6000,
+        "heapUsed": 11842448,
+        "rss": 187924480,
+        "gc": true
+      },
+      {
+        "afterOps": 7000,
+        "heapUsed": 11901520,
+        "rss": 187564032,
+        "gc": true
+      },
+      {
+        "afterOps": 8000,
+        "heapUsed": 11910352,
+        "rss": 188370944,
+        "gc": true
+      },
+      {
+        "afterOps": 9000,
+        "heapUsed": 11904816,
+        "rss": 188403712,
+        "gc": true
+      },
+      {
+        "afterOps": 10012,
+        "heapUsed": 12136408,
+        "rss": 188813312,
+        "gc": true
+      },
+      {
+        "afterOps": 11016,
+        "heapUsed": 12262352,
+        "rss": 189054976,
+        "gc": true
+      },
+      {
+        "afterOps": 12037,
+        "heapUsed": 12509368,
+        "rss": 189300736,
+        "gc": true
+      },
+      {
+        "afterOps": 13002,
+        "heapUsed": 12326056,
+        "rss": 189718528,
+        "gc": true
+      },
+      {
+        "afterOps": 14009,
+        "heapUsed": 12320832,
+        "rss": 189288448,
+        "gc": true
+      },
+      {
+        "afterOps": 15000,
+        "heapUsed": 12458224,
+        "rss": 189288448,
+        "gc": true
+      },
+      {
+        "afterOps": 16035,
+        "heapUsed": 12536848,
+        "rss": 189501440,
+        "gc": true
+      },
+      {
+        "afterOps": 17030,
+        "heapUsed": 12091536,
+        "rss": 189943808,
+        "gc": true
+      },
+      {
+        "afterOps": 18029,
+        "heapUsed": 12369520,
+        "rss": 189906944,
+        "gc": true
+      },
+      {
+        "afterOps": 19019,
+        "heapUsed": 12190584,
+        "rss": 189575168,
+        "gc": true
+      },
+      {
+        "afterOps": 20000,
+        "heapUsed": 12107072,
+        "rss": 189689856,
+        "gc": true
+      },
+      {
+        "afterOps": 21000,
+        "heapUsed": 12124904,
+        "rss": 190033920,
+        "gc": true
+      },
+      {
+        "afterOps": 22000,
+        "heapUsed": 12142736,
+        "rss": 189861888,
+        "gc": true
+      }
+    ],
+    "note": "trend only; no claim about memory erasure"
+  },
+  "node": "v22.23.5",
+  "generatedAt": "2026-12-09T12:45:12.432Z"
+}

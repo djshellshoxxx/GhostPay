@@ -1,0 +1,72 @@
+{
+  "source": "packages/qr-exchange/src/security-qual.malformed.fuzz.test.ts",
+  "seed": "0x5ec0d1",
+  "tier": "full",
+  "cases": 100000,
+  "accepted": 11444,
+  "rejected": 88556,
+  "rejectionCodes": {
+    "BAD_CHUNK": 88556
+  },
+  "categories": {
+    "truncate": {
+      "total": 7830,
+      "accepted": 0
+    },
+    "char-flip": {
+      "total": 14227,
+      "accepted": 13
+    },
+    "prefix-suffix": {
+      "total": 5973,
+      "accepted": 0
+    },
+    "case-flip": {
+      "total": 5081,
+      "accepted": 2104
+    },
+    "extend": {
+      "total": 5890,
+      "accepted": 0
+    },
+    "valid-control": {
+      "total": 2006,
+      "accepted": 2006
+    },
+    "grammar": {
+      "total": 17869,
+      "accepted": 5431
+    },
+    "field-swap": {
+      "total": 2952,
+      "accepted": 577
+    },
+    "huge": {
+      "total": 1018,
+      "accepted": 103
+    },
+    "boundary-field": {
+      "total": 20059,
+      "accepted": 1209
+    },
+    "multi-mutation": {
+      "total": 8024,
+      "accepted": 1
+    },
+    "suffix-valid-crc": {
+      "total": 5110,
+      "accepted": 0
+    },
+    "non-string": {
+      "total": 3961,
+      "accepted": 0
+    }
+  },
+  "assemblerDeepChecks": 100,
+  "durationMs": 6693,
+  "maxCaseMs": 8.3,
+  "caseBudgetMs": 250,
+  "node": "v22.23.5",
+  "failures": [],
+  "failureCount": 0
+}

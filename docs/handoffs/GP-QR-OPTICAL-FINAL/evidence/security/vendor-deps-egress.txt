@@ -1,0 +1,51 @@
+# Lane D vendor/dependency/egress evidence (source 1366f40c; qr-exchange src unchanged at HEAD 356c7efa)
+## sha256
+59aacb21b5dbb23ef246e504992dcf1b3ca4567d2b1523c9e51835bd32aeb368  packages/qr-exchange/src/vendor/jsqr-1.4.0.mjs
+c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08  packages/qr-exchange/vendor/LICENSE
+bc40c8a15196236b2314db0856f72ca0b49980cd5413b8c852a7349f5fee0859  node_modules/jsqr/dist/jsQR.js
+c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08  node_modules/jsqr/LICENSE
+d23bfdd6b72d550548ae34ca63c676c7aa96545b88603ee148d6e897602fb171  packages/qr-exchange/dist/vendor/jsqr-1.4.0.mjs
+## token-level compare src vs tsc-emitted dist vendor (typescript scanner, trivia skipped)
+{ srcTokens: 48489, distTokens: 48489, firstDiff: 48489, a: [], b: [] }
+## provenance tests
+ Test Files  2 passed (2)
+      Tests  5 passed (5)
+## npm ls --omit=dev (depth 1)
+ghostpay@0.1.0 /home/user/GhostPay
+`-- @ghostpay/qr-exchange@0.1.0 -> ./packages/qr-exchange
+  +-- @ghostpay/core-crypto@0.1.0 -> ./packages/core-crypto
+  | +-- @noble/curves@2.4.0
+  | | `-- @noble/hashes@2.4.0 deduped
+  | +-- @noble/hashes@2.4.0 deduped
+  | `-- viem@2.57.13
+  |   +-- @noble/curves@1.9.1
+  |   +-- @noble/hashes@1.8.0
+  |   +-- @scure/bip32@1.7.0
+  |   +-- @scure/bip39@1.6.0
+  |   +-- abitype@1.2.3
+  |   +-- isows@1.0.7
+  |   +-- ox@0.14.59
+  |   +-- typescript@5.9.3
+  |   `-- ws@8.23.0 overridden
+  +-- @ghostpay/invoice-schema@0.1.0 -> ./packages/invoice-schema
+  | +-- @noble/curves@2.4.0 deduped
+  | `-- @noble/hashes@2.4.0 deduped
+  +-- @noble/hashes@2.4.0
+  +-- jsqr@1.4.0
+  `-- qrcode-generator@2.0.4
+
+## licenses / install scripts
+@noble/hashes 2.4.0 MIT deps={} install-scripts=[]
+jsqr 1.4.0 Apache-2.0 deps={} install-scripts=[]
+qrcode-generator 2.0.4 MIT deps={} install-scripts=[]
+## THIRD_PARTY.md rows
+130:| `@noble/hashes` | 2.4.0 | MIT | address-safety, address-safety (runtime), amount-blur, amount-blur (runtime), btc-family, btc-family (runtime), btc-payjoin, btc-payjoin (runtime), btc-silent-pay
+235:| `jsqr` | 1.4.0 | Apache-2.0 | qr-exchange, web; direct: qr-exchange (runtime) | Transitive dependency. | - |
+244:| `qrcode-generator` | 2.0.4 | MIT | qr-exchange, web; direct: web (runtime), qr-exchange (runtime) | Local QR-code generation for invoice links (no network). | Single-purpose, no dependencies. Ou
+## egress grep (src non-test + vendor + dist)
+packages/qr-exchange/src/readers.ts:103:import(
+packages/qr-exchange/src/camera.ts:241:import(
+packages/qr-exchange/src/vendor/jsqr-1.4.0.mjs:212:import(
+packages/qr-exchange/dist/camera.js:185:import(
+packages/qr-exchange/dist/readers.js:68:import(
+packages/qr-exchange/dist/vendor/jsqr-1.4.0.mjs:212:import(

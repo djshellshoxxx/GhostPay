@@ -1,0 +1,134 @@
+{
+  "schema": "gp-qr-optical-boundary/1",
+  "note": "decodeQrImage and jsQR frame boundary against fake platform objects. Not a browser or device test.",
+  "generatedAt": "2026-12-09T12:22:18.277Z",
+  "tier": "full",
+  "nodeVersion": "v22.23.5",
+  "platform": "linux-x64",
+  "baseSeed": "0xb0d00001",
+  "limits": {
+    "MAX_IMAGE_BYTES": 10485760,
+    "MAX_IMAGE_DIM": 1600,
+    "MAX_IMAGE_PIXELS": 40000000,
+    "HEADER_PROBE_BYTES": 262144,
+    "MAX_SCAN_TEXT_LEN": 4096
+  },
+  "fuzzCases": 25000,
+  "headerFuzzCases": 20000,
+  "frameFuzzCases": 5000,
+  "frameBoundary": {
+    "1x1": "null",
+    "0x0, empty buffer": "null",
+    "0 width": "null",
+    "0 height": "null",
+    "width*height != data.length (short)": "throws Error",
+    "width*height != data.length (long)": "throws Error",
+    "huge dims, tiny buffer": "throws Error",
+    "absurd dims 1e9, tiny buffer": "throws Error",
+    "2^31 x 2^31, tiny buffer": "throws Error",
+    "NaN width": "throws Error",
+    "NaN height": "throws Error",
+    "Infinity width": "throws Error",
+    "negative both (product matches)": "null",
+    "negative one": "throws Error",
+    "fractional (product matches)": "null",
+    "fractional < 1": "null",
+    "all black 64x64": "null",
+    "all white 64x64": "null",
+    "all transparent 64x64": "null",
+    "1 x 4096 strip": "null",
+    "4096 x 1 strip": "null",
+    "checkerboard 63x63": "null",
+    "data is a plain array": "null",
+    "data is missing": "throws TypeError"
+  },
+  "truncationCases": 172,
+  "adversarialJpegHeaderScanMs": 7.8,
+  "cancellation": {
+    "header": "ABORTED",
+    "bitmap": "ABORTED",
+    "detect": "ABORTED",
+    "draw": "ABORTED",
+    "getImageData": "ABORTED",
+    "decode": "result returned (decoder is synchronous; no later await)"
+  },
+  "abortRace": {
+    "total": 2000,
+    "aborted": 581,
+    "finishedBeforeAbort": 1419
+  },
+  "platformFaultOutcomes": {
+    "drawImage throws": "raw Error escapes (DEF-A-1)",
+    "getImageData throws": "raw Error escapes (DEF-A-1)",
+    "decoder throws": "raw Error escapes (DEF-A-1)"
+  },
+  "blank2000x2000Ms": 607,
+  "frameFuzz": {
+    "cases": 5000,
+    "nulls": 3293,
+    "errors": 1707,
+    "texts": 0
+  },
+  "headerFuzz": {
+    "seed": "0xe6ecef0d",
+    "roundTrips": 20000,
+    "mutated": 20000,
+    "random": 40000,
+    "nulls": 5333,
+    "undefined": 49685,
+    "dims": 4982,
+    "ms": 573
+  },
+  "fuzz": {
+    "seed": "0xb0d00001",
+    "tier": "full",
+    "cases": 25000,
+    "text": 2914,
+    "null": 2812,
+    "byCode": {
+      "SCAN_FAILED": 4916,
+      "TOO_LARGE": 5558,
+      "ABORTED": 1173,
+      "BAD_INPUT": 6825
+    },
+    "raw": 802,
+    "bitmapCalls": 12492,
+    "canvases": 5132,
+    "metadataRefusals": 8588,
+    "headerBombRefusals": 1116,
+    "aborts": 1173,
+    "maxCanvasPixels": 15177295,
+    "maxCanvasSide": 4096,
+    "rawEscapesTotal": 805,
+    "durationMs": 12195,
+    "cpuUserMs": 11932,
+    "cpuSystemMs": 126,
+    "heapUsedDeltaMb": -3.9,
+    "rssMb": 183.8
+  },
+  "memoryTrend": {
+    "iterations": 600,
+    "gcAvailable": true,
+    "warmupIterations": 20,
+    "samples": [
+      {
+        "heapUsedMb": 21.1,
+        "arrayBuffersMb": 0.3,
+        "rssMb": 183.9
+      },
+      {
+        "heapUsedMb": 21.1,
+        "arrayBuffersMb": 0.3,
+        "rssMb": 183.9
+      },
+      {
+        "heapUsedMb": 21,
+        "arrayBuffersMb": 0.3,
+        "rssMb": 184.8
+      }
+    ],
+    "heapPlusArrayBuffersGrowthMb": -0.1,
+    "bitmapsCreated": 600,
+    "bitmapsClosed": 600
+  }
+}
