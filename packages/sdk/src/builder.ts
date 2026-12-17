@@ -14,14 +14,69 @@ import {
 } from '@ghostpay/invoice-schema';
 import { SdkInputError, wrapInvoice, wrapInvoiceAsync } from './errors.js';
 
+function isPlainRecord(v: unknown): v is Record<string, unknown> {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false;
+  const proto: unknown = Object.getPrototypeOf(v);
+  return proto === Object.prototype || proto === null;
+}
+
+const MAX_CLONE_DEPTH = 8;
+
+function clonePlain(v: unknown, field: string, depth: number, seen: WeakSet<object>): unknown {
+  if (v === null || typeof v !== 'object') return v;
+  if (depth >= MAX_CLONE_DEPTH || seen.has(v)) throw new SdkInputError(field);
+  if (Array.isArray(v)) {
+    seen.add(v);
+    const out = v.map((item) => clonePlain(item, field, depth + 1, seen));
+    seen.delete(v);
+    return out;
+  }
+  if (!isPlainRecord(v)) return v;
+  seen.add(v);
+  const out: Record<string, unknown> = {};
+  for (const k of Object.keys(v)) {
+    Object.defineProperty(out, k, {
+      value: clonePlain(v[k], field, depth + 1, seen),
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    });
+  }
+  seen.delete(v);
+  return out;
+}
+
+function hasControlChar(s: string): boolean {
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c <= 0x1f || c === 0x7f) return true;
+  }
+  return false;
+}
+
+const STRICT_HTTP_PREFIX_RE = /^https?:\/\/[^/?#\\]/i;
+
+function hasAuthorityAt(raw: string): boolean {
+  const rest = raw.slice(raw.indexOf('://') + 3);
+  const authEnd = rest.search(/[/?#]/);
+  const authority = authEnd === -1 ? rest : rest.slice(0, authEnd);
+  return authority.includes('@');
+}
+
+function isLoopbackHost(hostname: string): boolean {
+  return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]';
+}
+
 /**
  * Builds a validated, unsigned invoice.
  *
  * @param input Invoice fields (money as decimal strings).
  * @param rng Injectable random source for tests.
+ * @throws {SdkInputError} If `input` is not an object.
  * @throws {SdkInvoiceError} On any schema violation (carries the schema path).
  */
 export function buildInvoice(input: NewInvoice, rng?: RandomSource): Invoice {
+  if (typeof input !== 'object' || input === null || Array.isArray(input)) throw new SdkInputError('input');
   return wrapInvoice(() => createInvoice(input, rng));
 }
 
@@ -38,19 +93,68 @@ export function signInvoiceWith(invoice: Invoice, signingKey: Uint8Array): Signe
 }
 
 function checkBase(baseUrl: string): string {
+  if (
+    typeof baseUrl !== 'string' ||
+    baseUrl.length === 0 ||
+    baseUrl !== baseUrl.trim() ||
+    hasControlChar(baseUrl) ||
+    !STRICT_HTTP_PREFIX_RE.test(baseUrl) ||
+    baseUrl.includes('\\') ||
+    baseUrl.includes('?') ||
+    baseUrl.includes('#') ||
+    hasAuthorityAt(baseUrl)
+  ) {
+    throw new SdkInputError('baseUrl');
+  }
   let u: URL;
   try {
     u = new URL(baseUrl);
   } catch {
     throw new SdkInputError('baseUrl');
   }
-  if ((u.protocol !== 'https:' && u.protocol !== 'http:') || u.username !== '' || u.password !== '' || u.search !== '' || u.hash !== '')
+  const allowedProtocol = u.protocol === 'https:' || (u.protocol === 'http:' && isLoopbackHost(u.hostname));
+  if (!allowedProtocol || u.username !== '' || u.password !== '' || u.search !== '' || u.hash !== '') {
     throw new SdkInputError('baseUrl');
+  }
   return u.href;
 }
 
+/**
+ * Strictly extracts the `#gpi=v1.` fragment from either a bare fragment or a clean https (or loopback http) link.
+ * Returns `null` for malformed links, disallowed schemes (`javascript:`, `data:`, non-loopback `http:`), credentials,
+ * backslashes, control characters, or missing `#gpi=v1.` prefix.
+ *
+ * @internal
+ */
+export function extractInvoiceFragment(link: unknown): string | null {
+  if (typeof link !== 'string' || link.length === 0 || link !== link.trim() || hasControlChar(link)) return null;
+  if (link.startsWith(FRAGMENT_PREFIX)) return link;
+  const at = link.indexOf('#');
+  if (at <= 0) return null;
+  const fragment = link.slice(at);
+  if (!fragment.startsWith(FRAGMENT_PREFIX)) return null;
+  const prefix = link.slice(0, at);
+  if (
+    prefix !== prefix.trim() ||
+    !STRICT_HTTP_PREFIX_RE.test(prefix) ||
+    prefix.includes('\\') ||
+    hasAuthorityAt(prefix)
+  ) {
+    return null;
+  }
+  let u: URL;
+  try {
+    u = new URL(prefix);
+  } catch {
+    return null;
+  }
+  const allowedProtocol = u.protocol === 'https:' || (u.protocol === 'http:' && isLoopbackHost(u.hostname));
+  if (!allowedProtocol || u.username !== '' || u.password !== '') return null;
+  return fragment;
+}
+
 export interface LinkOptions extends EncodeOptions {
-  /** Pay-page URL (http/https, no credentials, query or hash). Omit to get the bare fragment. */
+  /** Pay-page URL (https, or loopback http, with no credentials, query or hash). Omit to get the bare fragment. */
   readonly baseUrl?: string;
 }
 
@@ -59,10 +163,13 @@ export interface LinkOptions extends EncodeOptions {
  *
  * @security The fragment is a bearer secret (it contains the decryption key when `encrypt` is set).
  * It lives after `#`, which browsers never send to servers; do not move it into a query string or log it.
- * @throws {SdkInputError} If `baseUrl` is not a clean http(s) URL.
+ * Non-loopback `http://` base URLs are refused to prevent active MITM extraction of `location.hash`.
+ * @throws {SdkInputError} If `signed`/`options` is invalid or `baseUrl` is not a clean https (or loopback http) URL.
  * @throws {SdkInvoiceError} Invalid signature, oversize, or crypto unavailable.
  */
 export async function encodeInvoiceLink(signed: SignedInvoice, options: LinkOptions = {}): Promise<string> {
+  if (typeof signed !== 'object' || signed === null || Array.isArray(signed)) throw new SdkInputError('signed');
+  if (typeof options !== 'object' || options === null || Array.isArray(options)) throw new SdkInputError('options');
   const base = options.baseUrl === undefined ? undefined : checkBase(options.baseUrl);
   const { baseUrl: _unused, ...encodeOptions } = options;
   void _unused;
@@ -73,16 +180,28 @@ export async function encodeInvoiceLink(signed: SignedInvoice, options: LinkOpti
 /**
  * Extracts the fragment from a link (or accepts a bare fragment) and parses + authenticates it.
  *
- * @throws {SdkInputError} If no `#gpi=v1.` fragment is present.
+ * @throws {SdkInputError} If no `#gpi=v1.` fragment is present, the link prefix is unsafe, or `options`/`pinnedSigners` is invalid.
  * @throws {SdkInvoiceError} On any parse failure; an invalid signature does not throw (see `trust`).
  * @security Treat a result with `trust: 'invalid-signature'` as a hard stop. Prefer `verifyFragment` for a full verdict.
  */
 export async function parseInvoiceLink(link: string, options: ParseOptions = {}): Promise<ParsedInvoice> {
-  if (typeof link !== 'string') throw new SdkInputError('link');
-  const at = link.indexOf('#');
-  const fragment = at === -1 ? '' : link.slice(at);
-  if (!fragment.startsWith(FRAGMENT_PREFIX)) throw new SdkInputError('link');
-  return wrapInvoiceAsync(() => parseFragment(fragment, options));
+  const fragment = extractInvoiceFragment(link);
+  if (fragment === null) throw new SdkInputError('link');
+  if (typeof options !== 'object' || options === null || Array.isArray(options)) {
+    throw new SdkInputError('options');
+  }
+  let cleanOptions: ParseOptions = options;
+  if (options.pinnedSigners !== undefined) {
+    if (!Array.isArray(options.pinnedSigners)) throw new SdkInputError('pinnedSigners');
+    const pins: string[] = [];
+    for (let i = 0; i < options.pinnedSigners.length; i++) {
+      const pin: unknown = options.pinnedSigners[i];
+      if (typeof pin !== 'string') throw new SdkInputError('pinnedSigners');
+      pins.push(pin);
+    }
+    cleanOptions = { ...options, pinnedSigners: pins };
+  }
+  return wrapInvoiceAsync(() => parseFragment(fragment, cleanOptions));
 }
 
 /** Immutable invoice builder with defaults, convenient for merchants creating many similar invoices. */
@@ -97,8 +216,14 @@ export interface InvoiceBuilder {
  * Creates an {@link InvoiceBuilder}. Missing required fields surface as `SdkInvoiceError` at `build()`.
  */
 export function invoiceBuilder(defaults: Partial<NewInvoice> = {}): InvoiceBuilder {
+  if (!isPlainRecord(defaults)) throw new SdkInputError('defaults');
+  const snapshot = clonePlain(defaults, 'defaults', 0, new WeakSet()) as Partial<NewInvoice>;
   return {
-    with: (patch) => invoiceBuilder({ ...defaults, ...patch }),
-    build: (rng) => buildInvoice(defaults as NewInvoice, rng),
+    with: (patch) => {
+      if (!isPlainRecord(patch)) throw new SdkInputError('patch');
+      const clonedPatch = clonePlain(patch, 'patch', 0, new WeakSet()) as Partial<NewInvoice>;
+      return invoiceBuilder({ ...snapshot, ...clonedPatch });
+    },
+    build: (rng) => buildInvoice(clonePlain(snapshot, 'defaults', 0, new WeakSet()) as NewInvoice, rng),
   };
 }

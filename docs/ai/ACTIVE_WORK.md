@@ -1,3 +1,13 @@
+# `@ghostpay/sdk` security audit, hardening, and 10k fuzzing (Worker 4 / R25) — 2026-12-17
+
+Worker: Antigravity Worker 4 (`fix/sdk-security-hardening-fuzz`). Base SHA: `d428dffc57472149bf64bfced016965a972e3b7a`.
+Worktree: `/home/antigravity/worktrees/gp-20261216/sdk-hardening`.
+Owned paths: `packages/sdk/src/**` (hardening fixes + new `packages/sdk/src/security.hardening.test.ts` + new `packages/sdk/src/sdk.fuzz.test.ts`), `docs/ai/ACTIVE_WORK.md` (this additive entry).
+Untouched boundaries: `packages/sdk/package.json` (open dependabot PR `#1001`), `packages/sdk/schema/*.json`, `apps/**`, and all other workspace packages. Zero new dependencies.
+Acceptance criteria: full Trail-of-Bits security & correctness audit across all `packages/sdk/src/*.ts` modules; strict TDD RED->GREEN regressions in `packages/sdk/src/security.hardening.test.ts` before minimal backward-compatible fixes; deterministic fixed-seed 10,000+ case fuzz suite in `packages/sdk/src/sdk.fuzz.test.ts`; `@ghostpay/sdk` build, typecheck, lint, full vitest suite (V8 coverage thresholds intact), and `bash scripts/scan-secrets.sh` passing.
+
+---
+
 # GP-CS-ENGINEERING-01 • dormant confidential payment review (2026-12-15)
 
 Codex coordinator on `feat/gp-cs-01-dormant-review`, base `2dc73377bb61f8286cd8b8de7eed9911cf85dfb4`. Scope per #990 revision 3. Reviewed open PRs, remote branches and released lease generation 88. Additive claim only.

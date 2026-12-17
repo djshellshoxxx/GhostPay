@@ -1,3 +1,4 @@
+import { SdkConfigError } from './errors.js';
 import type { FragmentVerification, VerifyOptions } from './verify.js';
 import { verifyFragment } from './verify.js';
 import type { GhostPayClient } from './client.js';
@@ -27,18 +28,40 @@ export interface ReactHooks {
   useGhostPayEvents: (client: GhostPayClient, handler: (event: SdkEvent) => void) => void;
 }
 
+function encodePinKey(pinnedSigners: readonly string[] | undefined): string {
+  if (pinnedSigners === undefined) return 'u';
+  if (!Array.isArray(pinnedSigners)) return 'x';
+  const normalized: (string | null)[] = [];
+  for (let i = 0; i < pinnedSigners.length; i++) {
+    const entry: unknown = pinnedSigners[i];
+    normalized.push(typeof entry === 'string' ? entry : null);
+  }
+  return `a:${JSON.stringify(normalized)}`;
+}
+
 /**
  * Creates React hooks bound to the supplied React.
  *
  * @param React Real React (or a compatible subset).
+ * @throws {SdkConfigError} If `React` does not provide `useState` and `useEffect`.
  * @security `useInvoiceVerdict` re-runs on `nowSeconds` changes, so supply a coarse (e.g. per-second) clock
  * value from state rather than `Date.now()` on every render, or it will re-verify each render.
  */
 export function createReactHooks(React: ReactLike): ReactHooks {
+  if (typeof React !== 'object' || React === null || typeof React.useState !== 'function' || typeof React.useEffect !== 'function') {
+    throw new SdkConfigError('React implementation with useState and useEffect is required');
+  }
   return {
     useInvoiceVerdict(fragment, options) {
       const [state, setState] = React.useState<VerdictState>({ status: 'idle' });
-      const pinKey = options.pinnedSigners?.join(',') ?? '';
+      const { nowSeconds, expectedChainId, mode, pinnedSigners } = options;
+      const pinKey = encodePinKey(pinnedSigners);
+      const pinnedSnapshot =
+        pinnedSigners === undefined
+          ? undefined
+          : Array.isArray(pinnedSigners)
+            ? (pinnedSigners as readonly string[]).slice()
+            : pinnedSigners;
       React.useEffect(() => {
         if (fragment === null) {
           setState({ status: 'idle' });
@@ -46,7 +69,13 @@ export function createReactHooks(React: ReactLike): ReactHooks {
         }
         let cancelled = false;
         setState({ status: 'loading' });
-        void verifyFragment(fragment, options).then(
+        const snapshot: VerifyOptions = {
+          nowSeconds,
+          ...(expectedChainId === undefined ? {} : { expectedChainId }),
+          ...(mode === undefined ? {} : { mode }),
+          ...(pinnedSnapshot === undefined ? {} : { pinnedSigners: pinnedSnapshot }),
+        };
+        void verifyFragment(fragment, snapshot).then(
           (result) => {
             if (!cancelled) setState({ status: 'done', result });
           },
@@ -57,7 +86,7 @@ export function createReactHooks(React: ReactLike): ReactHooks {
         return () => {
           cancelled = true;
         };
-      }, [fragment, options.nowSeconds, options.expectedChainId, options.mode, pinKey]);
+      }, [fragment, nowSeconds, expectedChainId, mode, pinKey]);
       return state;
     },
     useGhostPayEvents(client, handler) {
