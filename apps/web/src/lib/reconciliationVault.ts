@@ -2,7 +2,7 @@ import { createReconciliationApi, type ReconciliationVaultStore, type Reconcilia
 import { UserFacingError, type MessageDescriptor } from './errors';
 import { captureSessionGuard, getSessionPublic, revealViewingKey } from './session';
 import { checkpointKeyId } from './scanClient';
-export type { ReconciliationScope, VaultRecord, ArchivedReceipt, ReconciliationVaultStore, ReconciliationState, ReconciliationImportPreview } from '@ghostpay/ux-vault/portable';
+export type { ReconciliationScope, VaultRecord, ArchivedReceipt, ReconciliationVaultStore, ReconciliationState, ReconciliationImportPreview, StoredVaultState } from '@ghostpay/ux-vault/portable';
 export const { MAX_VAULT_BYTES, MAX_ARCHIVED_RECEIPTS, ReconciliationVault } = createReconciliationApi({ Error: UserFacingError, notify: announce });
 export type ReconciliationVault = ReconciliationVaultHandle;
 
@@ -260,3 +260,5 @@ export async function createCurrentReconciliationVault(
 // i18n-use: error.reconciliationVault.invoiceCapacity
 
 // i18n-use: error.reconciliationVault.receiptCapacity
+
+// i18n-use: error.reconciliationVault.noStoredReconciliationDataToExport error.reconciliationVault.storedReconciliationDataChangedAndWasNotDiscarded error.reconciliationVault.storedReconciliationDataChangedWhileDiscardingAndWasNotDiscarded error.reconciliationVault.storedReconciliationDataIsReadableAndWasNotDiscarded

@@ -115,6 +115,15 @@ export interface ReconciliationVaultStore {
   compareAndSwap(key: string, expected: string | null, next: string, guard: () => void): Promise<boolean>;
 }
 
+/**
+ * What the store holds for this scope, judged by opening it with the unlocked key. `unreadable` covers text that is not
+ * this vault's envelope, an envelope the key cannot authenticate, and an authentic one whose document fails validation.
+ */
+export type StoredVaultState =
+  | { readonly kind: 'absent' }
+  | { readonly kind: 'readable' }
+  | { readonly kind: 'unreadable' };
+
 export interface ReconciliationState {
   readonly records: readonly VaultRecord[];
   readonly readOnly: boolean;
@@ -175,6 +184,14 @@ exportReceipts(): Promise<string>;
 invalidateFrom(block: bigint, observed: readonly ReconciliationRecord[], canonicalHash: (height: bigint) => Promise<string>): Promise<void>;
 clearRecords(): Promise<void>;
 exportEncrypted(): Promise<string>;
+/** The exact stored text, never decrypted, so an unreadable vault can still be kept before it is discarded. */
+exportRaw(): Promise<string>;
+inspectStored(): Promise<StoredVaultState>;
+/**
+ * Replaces exactly `expectedText` with an encrypted empty vault, only if the store still holds that text and it still
+ * cannot be opened. The empty vault carries a local invalidation cutoff (every block, every record recorded before now).
+ */
+discardUnreadable(expectedText: string): Promise<void>;
 previewImport(text: string): Promise<ReconciliationImportPreview>;
 activateImport(preview: ReconciliationImportPreview): Promise<void>;
 }
@@ -1430,6 +1447,62 @@ class ReconciliationVault {
   public async exportEncrypted(): Promise<string> {
     const { text, document } = await this.snapshot();
     return text ?? this.encrypt(document);
+  }
+  /** The stored text exactly as held, with no decryption, parsing or validation; refused when nothing is stored. */
+  public async exportRaw(): Promise<string> {
+    const revision = this.revision;
+    this.guard(revision);
+    const text = await this.store.read(scopeKey(this.scope));
+    this.guard(revision);
+    if (text === null) return fail({ key: 'error.reconciliationVault.noStoredReconciliationDataToExport' });
+    return text;
+  }
+  public async inspectStored(): Promise<StoredVaultState> {
+    const revision = this.revision;
+    this.guard(revision);
+    const text = await this.store.read(scopeKey(this.scope));
+    this.guard(revision);
+    if (text === null) return { kind: 'absent' };
+    return (await this.opens(text, revision)) ? { kind: 'readable' } : { kind: 'unreadable' };
+  }
+  /**
+   * Whether `text` opens with the unlocked key. A failure after which the vault is locked, replaced or its session ended
+   * is rethrown: only a failure of the data itself counts as unreadable, so a guard failure can never lead to a discard.
+   */
+  private async opens(text: string, revision: number): Promise<boolean> {
+    try {
+      await this.decrypt(text);
+      return true;
+    } catch {
+      this.guard(revision);
+      return false;
+    }
+  }
+  /**
+   * Explicit recovery for a vault that cannot be opened. One compare-and-swap of exactly `expectedText` (the text the
+   * caller exported) for an empty document, through the same store contract as every other write; a stale text, a lost
+   * race, a readable vault and a failed guard all leave the stored text untouched, each with its own error. The reorg tombstones and cutoff the
+   * old vault held are gone with it, so the empty document marks every block and every record recorded before now:
+   * a backup taken earlier restores as invalidated, and only a fresh verified scan can bring an observation back.
+   */
+  public async discardUnreadable(expectedText: string): Promise<void> {
+    const revision = this.revision;
+    this.guard(revision);
+    if (typeof expectedText !== 'string') fail({ key: 'error.reconciliationVault.storedReconciliationDataChangedAndWasNotDiscarded' });
+    const key = scopeKey(this.scope);
+    const text = await this.store.read(key);
+    this.guard(revision);
+    if (text === null || text !== expectedText)
+      fail({ key: 'error.reconciliationVault.storedReconciliationDataChangedAndWasNotDiscarded' });
+    if (await this.opens(text, revision))
+      fail({ key: 'error.reconciliationVault.storedReconciliationDataIsReadableAndWasNotDiscarded' });
+    const next = await this.encrypt({ ...empty(), invalidatedFrom: '0', invalidatedAt: this.now() });
+    this.guard(revision);
+    // A lost swap is its own error: the text was what the caller exported when it was read, and changed after that.
+    if (!(await this.store.compareAndSwap(key, text, next, () => this.guard(revision))))
+      fail({ key: 'error.reconciliationVault.storedReconciliationDataChangedWhileDiscardingAndWasNotDiscarded' });
+    this.guard(revision);
+    announce();
   }
   public async previewImport(text: string): Promise<ReconciliationImportPreview> {
     const revision = this.revision;

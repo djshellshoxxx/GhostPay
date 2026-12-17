@@ -189,6 +189,11 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
   const [busy, setBusy] = useState(false);
   const [backup, setBackup] = useState('');
   const [preview, setPreview] = useState<ReconciliationImportPreview | undefined>();
+  // The stored vault cannot be opened: recovery view, the exact text the owner exported, and the confirmation step.
+  const [unreadable, setUnreadable] = useState(false);
+  const [rawExport, setRawExport] = useState<string | undefined>();
+  const [confirmingDiscard, setConfirmingDiscard] = useState(false);
+  const unreadableRef = useRef(false);
   const vault = useRef<ReconciliationVault | undefined>(undefined);
   const revision = useRef(0);
   const mounted = useRef(true);
@@ -236,6 +241,14 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
       return undefined;
     return proposals.get(record.id);
   };
+  const setRecovery = (value: boolean): void => {
+    unreadableRef.current = value;
+    setUnreadable(value);
+    if (!value) {
+      setRawExport(undefined);
+      setConfirmingDiscard(false);
+    }
+  };
   const apply = (next: ReconciliationState): void => {
     setRecords(next.records);
     setReadOnly(next.readOnly);
@@ -260,6 +273,7 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
     setBackup('');
     setQuery('');
     setError(undefined);
+    setRecovery(false);
   };
   useLayoutEffect(() => {
     mounted.current = true;
@@ -284,6 +298,17 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
       const current = vault.current;
       if (current === undefined) return;
       const actionRevision = revision.current;
+      if (unreadableRef.current) {
+        // Another tab may have replaced the unreadable text: leave the recovery view once it can be opened again.
+        void current.inspectStored().then(
+          (stored) => {
+            if (mounted.current && revision.current === actionRevision && vault.current === current && stored.kind !== 'unreadable')
+              setRecovery(false);
+          },
+          () => undefined,
+        );
+        return;
+      }
       const refreshId = ++readRevision.current;
       void current.readState().then(
         (next) => {
@@ -308,9 +333,32 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
     };
     return subscribeReconciliationChanges(refresh);
   }, []);
+  /**
+   * After a failed action: switch to the recovery view when the stored text really cannot be opened (a guard failure or a
+   * storage error is not that), and leave it, forgetting the export, when it can be opened again or was replaced.
+   */
+  const detectUnreadable = async (current: ReconciliationVault, guard: () => void): Promise<void> => {
+    const stored = await current.inspectStored();
+    guard();
+    if (stored.kind === 'unreadable') {
+      setRawExport(undefined);
+      setConfirmingDiscard(false);
+      if (!unreadableRef.current) {
+        setRecovery(true);
+        setUnlocked(false);
+        setReadOnly(false);
+        setRecords([]);
+        setInvoices([]);
+        setReceipts([]);
+        setPreview(undefined);
+        setError(undefined);
+      }
+    } else if (unreadableRef.current) setRecovery(false);
+  };
   const run = (
     action: (current: ReconciliationVault, guard: () => void) => Promise<void>,
     unlock = false,
+    refresh = true,
   ): void => {
     if (pending.current || props.sellerKeyId === undefined) return;
     const actionRevision = revision.current;
@@ -343,6 +391,7 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
         guard();
         await action(current, guard);
         guard();
+        if (!refresh) return;
         readGeneration = ++readRevision.current;
         const next = await current.readState();
         guard();
@@ -353,6 +402,7 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
         try {
           guard();
           setError(publicLedgerError(cause));
+          if (current !== undefined) await detectUnreadable(current, guard);
         } catch {
           if (current !== vault.current) current?.lock();
         }
@@ -413,7 +463,35 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
         <Notice kind="warn">{t('ledger.ui.thisReconciliationVaultIsReadOnlyBecauseInvalidationHistoryReached')}</Notice>
       )}
       {error !== undefined && <Notice kind="error">{userMessage(error, t)}</Notice>}
-      {!unlocked ? (
+      {unreadable ? (
+        <UnreadableRecovery
+          busy={busy}
+          exported={rawExport !== undefined}
+          confirming={confirmingDiscard}
+          onLock={reset}
+          onExport={() =>
+            run(async (current, guard) => {
+              const raw = await current.exportRaw();
+              guard();
+              downloadText('ghostpay-reconciliation-unreadable.json', raw, 'application/json');
+              setRawExport(raw);
+              setConfirmingDiscard(false);
+            }, false, false)
+          }
+          onAskDiscard={() => setConfirmingDiscard(true)}
+          onCancel={() => setConfirmingDiscard(false)}
+          onConfirm={() => {
+            const exported = rawExport;
+            if (exported === undefined) return;
+            run(async (current, guard) => {
+              await current.discardUnreadable(exported);
+              guard();
+              setRecovery(false);
+              props.onAnnounce?.(latestT.current('ledger.unreadable.discarded'));
+            });
+          }}
+        />
+      ) : !unlocked ? (
         <button
           type="button"
           className="btn"
@@ -724,6 +802,70 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
   );
 }
 
+/**
+ * Shown only while the stored vault cannot be opened. Nothing here reads or changes observations: the owner first
+ * exports the stored text unchanged, then confirms on the page (no browser dialog) that the unreadable data is replaced
+ * by an empty ledger.
+ */
+function UnreadableRecovery(props: {
+  readonly busy: boolean;
+  readonly exported: boolean;
+  readonly confirming: boolean;
+  readonly onLock: () => void;
+  readonly onExport: () => void;
+  readonly onAskDiscard: () => void;
+  readonly onCancel: () => void;
+  readonly onConfirm: () => void;
+}): ReactNode {
+  const t = useI18nOptional()?.t ?? SOURCE_TRANSLATOR.t;
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  const discardRef = useRef<HTMLButtonElement | null>(null);
+  const confirmRef = useRef<HTMLDivElement | null>(null);
+  const wasConfirming = useRef(false);
+  // This view replaces the unlock button the owner just used, which leaves the page: focus goes to the labelled view so
+  // its title is read and keyboard focus is not dropped to the top of the document.
+  useEffect(() => { panelRef.current?.focus(); }, []);
+  // Focus goes to the labelled confirmation group, as in the stealth export confirmations, not to the destructive
+  // button, so a stray key press cannot confirm. When the confirmation closes, focus returns to the discard button, or to
+  // the view when a refused discard has made the owner export again first.
+  useEffect(() => {
+    if (props.confirming) confirmRef.current?.focus();
+    else if (wasConfirming.current) (props.exported ? discardRef.current : panelRef.current)?.focus();
+    wasConfirming.current = props.confirming;
+  }, [props.confirming]);
+  return (
+    <div className="panel" ref={panelRef} tabIndex={-1} role="group" aria-label={t('ledger.unreadable.title')}>
+      <Notice kind="warn" title={t('ledger.unreadable.title')}>
+        <p>{t('ledger.unreadable.body')}</p>
+      </Notice>
+      <div className="actions">
+        <button type="button" className="btn" onClick={props.onLock}>{t('ledger.ui.lockReconciliationVault')}</button>
+        <button type="button" className="btn" disabled={props.busy} onClick={props.onExport}>{t('ledger.unreadable.export')}</button>
+        <button
+          type="button"
+          className="btn btn-danger"
+          ref={discardRef}
+          disabled={props.busy || !props.exported || props.confirming}
+          onClick={props.onAskDiscard}
+        >{t('ledger.unreadable.discard')}</button>
+      </div>
+      {/* Always present, so the text appearing in it is announced; a region inserted already filled often is not. */}
+      <p className="hint" role="status">{props.exported ? t('ledger.unreadable.exported') : ''}</p>
+      {props.confirming && (
+        <div ref={confirmRef} tabIndex={-1} role="group" aria-label={t('ledger.unreadable.confirmTitle')}>
+          <Notice kind="warn" title={t('ledger.unreadable.confirmTitle')}>
+            <p>{t('ledger.unreadable.confirmBody')}</p>
+            <div className="actions">
+              <button type="button" className="btn btn-danger" disabled={props.busy} onClick={props.onConfirm}>{t('ledger.unreadable.confirm')}</button>
+              <button type="button" className="btn" disabled={props.busy} onClick={props.onCancel}>{t('ledger.unreadable.cancel')}</button>
+            </div>
+          </Notice>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function invoiceEvidenceStates(
   invoice: RegisteredInvoice,
   records: readonly (ReconciliationRecord | VaultRecord)[],
@@ -892,3 +1034,4 @@ function ReceiptArchive(props: {
 }
 
 // i18n-use: ledger.ambiguity.invoices ledger.ambiguity.payments ledger.ambiguity.late ledger.ambiguity.blockTimeMissing
+// i18n-use: ledger.unreadable.discarded
