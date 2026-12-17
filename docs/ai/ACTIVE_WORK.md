@@ -1,3 +1,14 @@
+# Standalone Offline Browser Recovery Utility (`tools/offline-recovery`) — 2026-12-17
+
+- Worker: Antigravity Worker 2 (Standalone Offline Browser Recovery Utility).
+- Branch: `feat/offline-recovery-browser-tool` (worktree `/home/antigravity/worktrees/gp-20261216/offline-recovery`).
+- Base SHA: `d428dffc57472149bf64bfced016965a972e3b7a`.
+- Owned paths: `tools/offline-recovery/{README.md,tsconfig.json,build.mjs,template.html,crypto-core.ts,app.ts,test.mjs,browser-test.mjs}` and this additive claim in `docs/ai/ACTIVE_WORK.md`.
+- Explicitly untouched: `apps/**`, `packages/**`, `scripts/**`, `package.json`, `package-lock.json`, `tools/payment-journal-reader/**` (PR #1004), all stopped/archived features. Zero new npm dependencies; zero `@ghostpay/*` runtime imports.
+- Acceptance criteria: strict TDD (`test.mjs` RED -> GREEN); independent decoding, verification, and buffer wiping for Seller Keystore v1 (`ghostpay-keystore.json`), Spec 18 Stealth Public/Keypair/Master/Raw formats, `.gpa` (`GPA1`) Encrypted Tag Archive, Authenticated Encrypted Backup Inventory (`ghostpay-backup-inventory-v1`), and offline ERC-5564 scheme-1 payment key derivation; full official test-vector coverage (`seller-keystore-v1.json`, `stealth-export.json`, `tags.json`) and parity with `scripts/recovery/stealth-export-recover.mjs`; deterministic single-file Vite IIFE HTML output (`build.mjs`) with strict SHA-256 CSP, masked-by-default keys, original-payer refund warning, clear/wipe button, zero storage writes, zero network requests, and safe `textContent` + `<bdi dir="auto">` rendering; real offline Google Chrome Playwright QA at desktop (`1280x844`) and mobile (`390x844`) viewports; clean `tsc --noEmit`, `eslint`, `scan-secrets.sh`, and `check-tx-origin.sh`.
+
+---
+
 # GP-CS-ENGINEERING-01 • dormant confidential payment review (2026-12-15)
 
 Codex coordinator on `feat/gp-cs-01-dormant-review`, base `2dc73377bb61f8286cd8b8de7eed9911cf85dfb4`. Scope per #990 revision 3. Reviewed open PRs, remote branches and released lease generation 88. Additive claim only.
