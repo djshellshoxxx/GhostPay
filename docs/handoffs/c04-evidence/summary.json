@@ -1,0 +1,110 @@
+{
+  "feature": "C04",
+  "name": "Encrypted backups and independent recovery (disjoint core)",
+  "status": "MERGE_READY",
+  "auditStatus": "AUDIT_COMPLETE",
+  "qaStatus": "QA_COMPLETE",
+  "externalQualification": "EXTERNAL_QUALIFICATION_BLOCKED",
+  "prNumber": 931,
+  "prUrl": "https://github.com/djshellshoxxx/GhostPay/pull/931",
+  "branch": "feat/c04-encrypted-backups-independent-recovery",
+  "baseSha": "e0ddf7598fdadd266a674d96f9126107174cbea1",
+  "finalEngineeringSha": "c6d9f35deaf13e5b7aa44a8b65f0f305b14e508b",
+  "ownedProductionFiles": [
+    "packages/ux-vault/src/keystore-portable.ts",
+    "packages/ux-vault/src/tag-archive-portable.ts",
+    "apps/web/src/lib/tagArchive.ts",
+    "packages/cli/src/backup-data.ts",
+    "packages/cli/src/commands/backup.ts",
+    "scripts/recovery/stealth-export-recover.mjs"
+  ],
+  "ownedTestAndHandoffFiles": [
+    "packages/ux-vault/src/c04.backupRecovery.test.ts",
+    "packages/cli/src/c04.backupRecovery.test.ts",
+    "apps/web/src/lib/c04.backupRecovery.test.ts",
+    "apps/web/src/lib/c04.backupRecovery.fuzz.nocov.test.ts",
+    "apps/web/e2e/c04-backup-recovery.spec.ts",
+    "docs/ai/ACTIVE_WORK.md",
+    "docs/handoffs/C04_BACKUP_INDEPENDENT_RECOVERY_20261208.md",
+    "docs/handoffs/c04-evidence/summary.json"
+  ],
+  "verification": {
+    "uxVaultUnitV8": {
+      "filesPassed": 6,
+      "filesTotal": 6,
+      "testsPassed": 183,
+      "testsTotal": 183,
+      "durationSeconds": 360.16,
+      "coverage": {
+        "combined": { "stmts": 94.77, "branch": 91.53, "funcs": 100, "lines": 99.31 },
+        "keystorePortable": { "stmts": 97.95, "branch": 95.38, "funcs": 100, "lines": 99.43 },
+        "tagArchivePortable": { "stmts": 89.87, "branch": 85.48, "funcs": 100, "lines": 99.12 }
+      }
+    },
+    "cliUnitV8": {
+      "filesPassed": 3,
+      "filesTotal": 3,
+      "testsPassed": 31,
+      "testsTotal": 31,
+      "durationSeconds": 397.87,
+      "coverage": {
+        "combined": { "stmts": 98.08, "branch": 96.06, "funcs": 96.66, "lines": 99.53 },
+        "backupData": { "stmts": 96.55, "branch": 94.2, "funcs": 94.44, "lines": 98.85 },
+        "commandsBackup": { "stmts": 99.31, "branch": 98.27, "funcs": 100, "lines": 100 }
+      }
+    },
+    "webUnitV8": {
+      "filesPassed": 7,
+      "filesTotal": 7,
+      "testsPassed": 122,
+      "testsTotal": 122,
+      "durationSeconds": 544.1,
+      "coverage": {
+        "tagArchiveTs": { "stmts": 100, "branch": 97.14, "funcs": 100, "lines": 100 }
+      }
+    },
+    "standaloneRecoveryNodeTest": {
+      "total": 47,
+      "passed": 46,
+      "failed": 0,
+      "skipped": 1,
+      "durationSeconds": 40.19
+    },
+    "nocovFuzzCampaign": {
+      "filesPassed": 1,
+      "testsPassed": 6,
+      "totalCases": 110000,
+      "seeds": [2026120860, 2026120861, 2026120862, 2026120863, 2026120864, 2026120865],
+      "durationSeconds": 65.96
+    },
+    "typecheckRoot": "pass",
+    "eslintAndNodeCheck": "pass",
+    "webBuilds": {
+      "full": { "modules": 1109, "bundleFilesScanned": 21 },
+      "lean": { "modules": 870, "bundleFilesScanned": 19 }
+    },
+    "securityScans": {
+      "ciScanSecrets": "pass",
+      "ciCheckTxOrigin": { "status": "pass", "solidityFilesChecked": 40 }
+    },
+    "playwrightChromeDesktop": {
+      "chromiumPath": "/opt/ms-playwright/chromium-1255/chrome-linux64/chrome",
+      "full": { "passed": 7, "failed": 0, "skipped": 1, "durationMinutes": 1.8 },
+      "lean": { "passed": 4, "failed": 0, "skipped": 2, "durationMinutes": 1.4 }
+    }
+  },
+  "independentAiAudit": {
+    "subagentRole": "C04 Independent Auditor",
+    "subagentConversationId": "5c53a8dac998a7b4422b36d84e185733",
+    "auditedRange": "e0ddf759..c148b443",
+    "initialFindings": { "critical": 0, "high": 0, "medium": 3, "low": 5, "info": 1 },
+    "resolvedFindingsCount": 8,
+    "resolvedInSha": "e3195fcd9180c61ae905cf93428c65757f671c5d",
+    "disclaimer": "Independent AI audit is not equivalent to a third-party professional security audit."
+  },
+  "externalBlockers": [
+    "Live approved-testnet external-wallet recovery & sweep execution",
+    "Physical hardware device verification",
+    "Independent third-party professional security audit"
+  ]
+}
