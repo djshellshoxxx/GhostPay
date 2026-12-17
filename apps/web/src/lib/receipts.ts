@@ -2,7 +2,7 @@ import { LocalizedTypeError } from './errors';
 import type { MessageKey } from '../i18n/catalog';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import {
-  FRAGMENT_PREFIX, MAX_DECODED_BYTES, checkExpiry, invoiceDigest, verifyInvoiceSignature,
+  FRAGMENT_PREFIX, MAX_DECODED_BYTES, invoiceDigest, verifyInvoiceSignature,
   SignedReceiptError, type SignedReceiptErrorCode, type ParsedInvoice, type ReceiptInvoiceBinding,
   validateReceiptPayload as sharedValidateReceiptPayload,
   canonicalReceiptPayload as sharedCanonicalReceiptPayload,
@@ -14,6 +14,7 @@ import {
 } from '@ghostpay/invoice-schema';
 import { checkAnnouncement, encodeMetaAddress, type StealthKeySet } from '@ghostpay/core-crypto';
 import { grossForNet, routerSplit } from '@ghostpay/chain-adapters';
+import { MATCH_CLOCK_SKEW_MS } from './reconciliationMatch';
 import type { ScanMatch } from './scanClient';
 
 export {
@@ -87,13 +88,17 @@ export function receiptInvoiceFragment(text: string): string {
 }
 
 /** Match an actual signed fixed-token invoice to verified scan facts without storing borrowed secrets. */
-export function receiptBindingForInvoice(parsed: ParsedInvoice, match: ScanMatch, signerPublicKey: string, keys: StealthKeySet, nowSeconds: number): ReceiptInvoiceBinding {
+export function receiptBindingForInvoice(parsed: ParsedInvoice, match: ScanMatch, signerPublicKey: string, keys: StealthKeySet): ReceiptInvoiceBinding {
   const invoice = parsed.invoice;
   if (!parsed.verification.signatureValid || !verifyInvoiceSignature(parsed)) throw new LocalizedTypeError({ key: 'receipt.validation.invoiceSignature' });
   if (invoice.signer !== signerPublicKey) throw new LocalizedTypeError({ key: 'receipt.validation.invoiceSignerMismatch' });
   if (invoice.metaAddress.toLowerCase() !== encodeMetaAddress(keys).toLowerCase()) throw new LocalizedTypeError({ key: 'receipt.validation.invoiceRecipientMismatch' });
-  if (checkExpiry(invoice, nowSeconds).invoiceExpired) throw new LocalizedTypeError({ key: 'receipt.validation.invoiceExpired' });
   if (match.receipt !== 'verified' || !match.viaRouter || match.metadata === undefined || match.announcement.transactionHash === undefined) throw new LocalizedTypeError({ key: 'receipt.validation.completePayment' });
+  const rawTimestamp = match.announcement.blockTimestamp;
+  if (rawTimestamp === undefined || !/^(0|[1-9][0-9]{0,15})$/.test(rawTimestamp)) throw new LocalizedTypeError({ key: 'receipt.validation.paymentTimeUnavailable' });
+  const paidAt = BigInt(rawTimestamp);
+  if (paidAt >= BigInt(invoice.expiresAt)) throw new LocalizedTypeError({ key: 'receipt.validation.paidAfterExpiry' });
+  if (paidAt * 1000n < BigInt(invoice.quote.timestamp) * 1000n - BigInt(MATCH_CLOCK_SKEW_MS)) throw new LocalizedTypeError({ key: 'receipt.validation.paidBeforeInvoice' });
   if (invoice.chainId !== match.chainId) throw new LocalizedTypeError({ key: 'receipt.validation.invoiceChainMismatch' });
   const asset = match.metadata.kind === 'native' ? 'native' : match.metadata.token.toLowerCase();
   if (invoice.token.toLowerCase() !== asset) throw new LocalizedTypeError({ key: 'receipt.validation.invoiceAssetMismatch' });
@@ -116,4 +121,4 @@ export function receiptBindingForInvoice(parsed: ParsedInvoice, match: ScanMatch
   };
 }
 
-// i18n-use: receipt.validation.invoiceLarge receipt.validation.invoiceLink receipt.validation.invoiceSignature receipt.validation.invoiceSignerMismatch receipt.validation.invoiceRecipientMismatch receipt.validation.invoiceExpired receipt.validation.completePayment receipt.validation.invoiceChainMismatch receipt.validation.invoiceAssetMismatch receipt.validation.fixedToken receipt.validation.sellerAmountMismatch receipt.validation.scanRecipientInconsistent receipt.validation.scanRecipientMismatch receipt.error.object receipt.error.plainObject receipt.error.schema receipt.validation.version receipt.validation.digest receipt.validation.chain receipt.validation.txHash receipt.validation.stealthAddress receipt.validation.asset receipt.validation.amount receipt.validation.amountRange receipt.validation.issueTime receipt.validation.signerKey receipt.validation.lowercase receipt.validation.signature receipt.validation.otherInvoice receipt.validation.receiptChainMismatch receipt.validation.receiptAssetMismatch receipt.validation.receiptAmountMismatch receipt.validation.receiptTxMismatch receipt.validation.receiptRecipientMismatch receipt.validation.trustedKey receipt.validation.signerMismatch receipt.validation.fileLarge receipt.validation.malformed receipt.validation.exportInvalid
+// i18n-use: receipt.validation.invoiceLarge receipt.validation.invoiceLink receipt.validation.invoiceSignature receipt.validation.invoiceSignerMismatch receipt.validation.invoiceRecipientMismatch receipt.validation.paymentTimeUnavailable receipt.validation.paidBeforeInvoice receipt.validation.paidAfterExpiry receipt.validation.completePayment receipt.validation.invoiceChainMismatch receipt.validation.invoiceAssetMismatch receipt.validation.fixedToken receipt.validation.sellerAmountMismatch receipt.validation.scanRecipientInconsistent receipt.validation.scanRecipientMismatch receipt.error.object receipt.error.plainObject receipt.error.schema receipt.validation.version receipt.validation.digest receipt.validation.chain receipt.validation.txHash receipt.validation.stealthAddress receipt.validation.asset receipt.validation.amount receipt.validation.amountRange receipt.validation.issueTime receipt.validation.signerKey receipt.validation.lowercase receipt.validation.signature receipt.validation.otherInvoice receipt.validation.receiptChainMismatch receipt.validation.receiptAssetMismatch receipt.validation.receiptAmountMismatch receipt.validation.receiptTxMismatch receipt.validation.receiptRecipientMismatch receipt.validation.trustedKey receipt.validation.signerMismatch receipt.validation.fileLarge receipt.validation.malformed receipt.validation.exportInvalid

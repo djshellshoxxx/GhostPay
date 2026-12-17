@@ -14,7 +14,7 @@ import type { Translator } from '../i18n/translator';
 import { checkpointKeyId, type ScanMatch } from '../lib/scanClient';
 import { createCurrentReconciliationVault } from '../lib/reconciliationVault';
 import { captureSessionGuard, getSessionPublic, withSessionSecrets } from '../lib/session';
-import { bindReceiptToInvoice, MAX_RECEIPT_INVOICE_BYTES, receiptBindingForInvoice, receiptInvoiceFragment, receiptJson, signReceipt, type ReceiptInvoiceBinding, type SignedReceipt } from '../lib/receipts';
+import { bindReceiptToInvoice, MAX_RECEIPT_INVOICE_BYTES, receiptBindingForInvoice, receiptInvoiceFragment, receiptJson, signReceipt, validateReceiptPayload, type ReceiptInvoiceBinding, type SignedReceipt } from '../lib/receipts';
 
 export interface ReceiptPanelProps {
   readonly match: ScanMatch;
@@ -64,6 +64,9 @@ export function ReceiptPanel(props: ReceiptPanelProps): ReactNode {
   // Archive writes are immutable and may outlive the currently displayed receipt.
   const archiveWriteInFlight = useRef(false);
   const [archivePending, setArchivePending] = useState(false);
+  const signInFlight = useRef(false);
+  const [signingPending, setSigningPending] = useState(false);
+  const [vaultCheckNotice, setVaultCheckNotice] = useState<'checked' | 'unreadable' | undefined>(undefined);
   const match = props.match;
   const txHash = match.announcement.transactionHash;
   const matchIdentity = JSON.stringify([
@@ -78,12 +81,14 @@ export function ReceiptPanel(props: ReceiptPanelProps): ReactNode {
     match.viaRouter,
     match.announcement.ephemeralPublicKey,
     match.announcement.metadata,
+    match.announcement.blockTimestamp ?? null,
   ]);
   const currentIdentity = useRef('');
   currentIdentity.current = `${matchIdentity}|${props.sellerSignerPublicKey}`;
   useEffect(() => {
     setInvoiceDigest('');
     setReceipt(undefined);
+    setVaultCheckNotice(undefined);
     setShowReceiptQr(false);
     setError(undefined);
     setArchive('idle');
@@ -118,6 +123,7 @@ export function ReceiptPanel(props: ReceiptPanelProps): ReactNode {
     setSignConsent(false);
     setReceipt(undefined);
     setReceiptBound(false);
+    setVaultCheckNotice(undefined);
     setShowReceiptQr(false);
     setError(undefined);
   };
@@ -158,7 +164,7 @@ export function ReceiptPanel(props: ReceiptPanelProps): ReactNode {
       if (opened.status !== 'ok') throw new UserFacingError({ key: 'receipt.error.passphrase' });
       const session = getSessionPublic();
       if (session === undefined) throw new UserFacingError({ key: 'receipt.error.keysUnavailable' });
-      const binding = withSessionSecrets((secrets) => receiptBindingForInvoice(opened.parsed, match, session.signerPublicKey, secrets.keys, Math.floor(Date.now() / 1000)));
+      const binding = withSessionSecrets((secrets) => receiptBindingForInvoice(opened.parsed, match, session.signerPublicKey, secrets.keys));
       guard();
       if (!current()) return;
       setBoundInvoice({ parsed: opened.parsed, binding, guard, identity });
@@ -175,40 +181,126 @@ export function ReceiptPanel(props: ReceiptPanelProps): ReactNode {
   };
 
   const createReceipt = (): void => {
+    if (signInFlight.current) return;
     setError(undefined);
+    setVaultCheckNotice(undefined);
+    let expectedIdentity: string;
+    let expectedBound: typeof boundInvoice;
+    let expectedInvoiceRevision: number;
+    let metadata: NonNullable<ScanMatch['metadata']>;
+    let txHashNow: string;
+    let digest: string;
+    let targetDigest: string;
+    let sessionAtStart: ReturnType<typeof getSessionPublic>;
+    let guardSession: ReturnType<typeof captureSessionGuard>;
+    let sellerKeyId: string;
     try {
       if (!eligible || txHash === undefined || match.metadata === undefined) throw new UserFacingError({ key: 'receipt.error.ineligible' });
       if (lean && boundInvoice === undefined) throw new UserFacingError({ key: 'receipt.lean.refused' });
+      sessionAtStart = getSessionPublic();
+      if (sessionAtStart?.signerPublicKey !== props.sellerSignerPublicKey) throw new UserFacingError({ key: 'receipt.error.keysChanged' });
+      guardSession = captureSessionGuard();
       if (boundInvoice !== undefined) {
         if (!signConsent) throw new UserFacingError({ key: 'receipt.error.signConsent' });
         if (boundInvoice.identity !== currentIdentity.current) throw new UserFacingError({ key: 'receipt.error.scanChanged' });
         boundInvoice.guard();
       }
-      const metadata = match.metadata;
-      const digest = invoiceDigest.trim().toLowerCase();
-      const created = withSessionSecrets((secrets) => {
-        const session = getSessionPublic();
-        if (session?.signerPublicKey !== props.sellerSignerPublicKey) throw new UserFacingError({ key: 'receipt.error.keysChanged' });
-        const binding = boundInvoice === undefined ? undefined : receiptBindingForInvoice(boundInvoice.parsed, match, session.signerPublicKey, secrets.keys, Math.floor(Date.now() / 1000));
-        const signed = signReceipt({
-          invoiceDigest: binding?.invoiceDigest ?? digest,
+      metadata = match.metadata;
+      txHashNow = txHash;
+      digest = invoiceDigest.trim().toLowerCase();
+      targetDigest = (boundInvoice === undefined ? digest : boundInvoice.binding.invoiceDigest).toLowerCase();
+      if (boundInvoice === undefined) {
+        validateReceiptPayload({
+          version: 1,
+          invoiceDigest: digest,
           chainId: match.chainId,
-          txHash: txHash.toLowerCase(),
+          txHash: txHashNow.toLowerCase(),
           stealthAddress: match.stealthAddress.toLowerCase(),
           asset: metadata.kind === 'native' ? 'native' : metadata.token.toLowerCase(),
           amountMinorUnits: metadata.netAmount.toString(),
           issuedAt: Math.floor(Date.now() / 1000),
-        }, secrets.signingKey);
-        if (binding !== undefined) bindReceiptToInvoice(signed, binding);
-        return signed;
-      });
-      invalidateArchive();
-      setReceipt(created);
-      setReceiptBound(boundInvoice !== undefined);
-      setShowReceiptQr(false);
+          signerPublicKey: sessionAtStart.signerPublicKey,
+        });
+      }
+      expectedIdentity = currentIdentity.current;
+      expectedBound = boundInvoice;
+      expectedInvoiceRevision = invoiceRevision.current;
+      sellerKeyId = checkpointKeyId(sessionAtStart.spendingPublicKey, sessionAtStart.viewingPublicKey);
     } catch (e) {
       setError(e ?? new Error());
+      return;
     }
+
+    signInFlight.current = true;
+    setSigningPending(true);
+    void (async () => {
+      try {
+        let checkStatus: 'checked' | 'unreadable' = 'checked';
+        let conflict = false;
+        let vault: Awaited<ReturnType<typeof createCurrentReconciliationVault>> | undefined;
+        try {
+          vault = await createCurrentReconciliationVault(match.chainId, sellerKeyId);
+          const state = await vault.readState();
+          conflict = state.records.some((record) =>
+            record.sellerKeyId === sellerKeyId &&
+            record.chainId === match.chainId &&
+            record.transactionHash.toLowerCase() === txHashNow.toLowerCase() &&
+            record.stealthAddress.toLowerCase() === match.stealthAddress.toLowerCase() &&
+            record.invoiceDigest !== undefined &&
+            record.evidenceStatus !== 'invalidated-after-reorg' &&
+            record.invoiceDigest.toLowerCase() !== targetDigest,
+          );
+        } catch {
+          checkStatus = 'unreadable';
+        } finally {
+          vault?.lock();
+        }
+        if (!mounted.current || expectedIdentity !== currentIdentity.current) return;
+        if (expectedInvoiceRevision !== invoiceRevision.current) throw new UserFacingError({ key: 'receipt.error.scanChanged' });
+        if (expectedBound !== undefined) expectedBound.guard();
+        try {
+          guardSession();
+        } catch {
+          throw new UserFacingError({ key: 'receipt.error.keysChanged' });
+        }
+        const sessionNow = getSessionPublic();
+        if (
+          sessionNow === undefined ||
+          sessionNow.signerPublicKey !== props.sellerSignerPublicKey ||
+          checkpointKeyId(sessionNow.spendingPublicKey, sessionNow.viewingPublicKey) !== sellerKeyId
+        ) {
+          throw new UserFacingError({ key: 'receipt.error.keysChanged' });
+        }
+        if (conflict) throw new UserFacingError({ key: 'receipt.error.paymentBoundElsewhere' });
+        const created = withSessionSecrets((secrets) => {
+          const session = getSessionPublic();
+          if (session?.signerPublicKey !== props.sellerSignerPublicKey) throw new UserFacingError({ key: 'receipt.error.keysChanged' });
+          const binding = expectedBound === undefined ? undefined : receiptBindingForInvoice(expectedBound.parsed, match, session.signerPublicKey, secrets.keys);
+          const signed = signReceipt({
+            invoiceDigest: binding?.invoiceDigest ?? digest,
+            chainId: match.chainId,
+            txHash: txHashNow.toLowerCase(),
+            stealthAddress: match.stealthAddress.toLowerCase(),
+            asset: metadata.kind === 'native' ? 'native' : metadata.token.toLowerCase(),
+            amountMinorUnits: metadata.netAmount.toString(),
+            issuedAt: Math.floor(Date.now() / 1000),
+          }, secrets.signingKey);
+          if (binding !== undefined) bindReceiptToInvoice(signed, binding);
+          return signed;
+        });
+        if (!mounted.current || expectedIdentity !== currentIdentity.current) return;
+        invalidateArchive();
+        setReceipt(created);
+        setReceiptBound(expectedBound !== undefined);
+        setVaultCheckNotice(checkStatus);
+        setShowReceiptQr(false);
+      } catch (e) {
+        if (mounted.current && expectedIdentity === currentIdentity.current) setError(e ?? new Error());
+      } finally {
+        signInFlight.current = false;
+        if (mounted.current) setSigningPending(false);
+      }
+    })();
   };
 
   /** Opt-in encrypted archive of a receipt this seller just issued. The archive is never payment evidence. */
@@ -282,39 +374,44 @@ export function ReceiptPanel(props: ReceiptPanelProps): ReactNode {
           <h5>{t('receipt.bindHeading')}</h5>
           <p className="hint">{t('receipt.bindHint')}</p>
           <Field label={t('receipt.invoiceLink')}>
-            {(id) => <textarea id={id} dir="ltr" rows={3} autoComplete="off" value={invoiceInput} onChange={(e) => { invalidateInvoice(); setInvoiceInput(e.target.value); setInvoicePassphrase(''); }} disabled={!eligible} />}
+            {(id) => <textarea id={id} dir="ltr" rows={3} autoComplete="off" value={invoiceInput} onChange={(e) => { invalidateInvoice(); setInvoiceInput(e.target.value); setInvoicePassphrase(''); }} disabled={!eligible || signingPending} />}
           </Field>
           <Field label={t('receipt.passphrase')}>
-            {(id) => <input id={id} type="password" autoComplete="off" value={invoicePassphrase} onChange={(e) => { invalidateInvoice(); setInvoicePassphrase(e.target.value); }} disabled={!eligible} />}
+            {(id) => <input id={id} type="password" autoComplete="off" value={invoicePassphrase} onChange={(e) => { invalidateInvoice(); setInvoicePassphrase(e.target.value); }} disabled={!eligible || signingPending} />}
           </Field>
-          <label><input type="checkbox" checked={invoiceConsent} onChange={(e) => { invalidateInvoice(); setInvoiceConsent(e.target.checked); }} disabled={!eligible} /> {t('receipt.openConsent')}</label>
+          <label><input type="checkbox" checked={invoiceConsent} onChange={(e) => { invalidateInvoice(); setInvoiceConsent(e.target.checked); }} disabled={!eligible || signingPending} /> {t('receipt.openConsent')}</label>
           <div className="actions">
-            <button type="button" className="btn" disabled={!eligible || !invoiceConsent || invoiceBusy || invoiceInput.trim() === ''} onClick={() => { loadInvoice(() => Promise.resolve(invoiceInput)); }}>{t('receipt.validate')}</button>
+            <button type="button" className="btn" disabled={!eligible || !invoiceConsent || invoiceBusy || signingPending || invoiceInput.trim() === ''} onClick={() => { loadInvoice(() => Promise.resolve(invoiceInput)); }}>{t('receipt.validate')}</button>
             {invoiceBusy && <button type="button" className="btn" onClick={() => { invalidateInvoice(); setInvoicePassphrase(''); }}>{t('receipt.cancel')}</button>}
           </div>
           <Field label={t('receipt.invoiceFile')} hint={t('receipt.invoiceFileHint')} help={{ label: t('help.about', { control: t('receipt.invoiceFile') }), text: t('help.receiptInvoiceFile') }}>
-            {(id, describedBy) => <input id={id} aria-describedby={describedBy} type="file" accept="text/plain,.txt" disabled={!eligible || !invoiceConsent || invoiceBusy} onChange={(e) => { const file = e.currentTarget.files?.[0]; e.currentTarget.value = ''; if (file !== undefined) loadInvoice(() => file.text(), file.size); }} />}
+            {(id, describedBy) => <input id={id} aria-describedby={describedBy} type="file" accept="text/plain,.txt" disabled={!eligible || !invoiceConsent || invoiceBusy || signingPending} onChange={(e) => { const file = e.currentTarget.files?.[0]; e.currentTarget.value = ''; if (file !== undefined) loadInvoice(() => file.text(), file.size); }} />}
           </Field>
           {boundInvoice === undefined ? (lean ? null : (
             <Field label={t('receipt.manualDigest')} hint={t('receipt.manualDigestHint')}>
-              {(id, describedBy) => <input id={id} aria-describedby={describedBy} dir="ltr" className="mono" inputMode="text" autoComplete="off" value={invoiceDigest} onChange={(e) => { invalidateInvoice(); setInvoiceDigest(e.target.value); }} disabled={!eligible || receipt !== undefined} placeholder="0x…" />}
+              {(id, describedBy) => <input id={id} aria-describedby={describedBy} dir="ltr" className="mono" inputMode="text" autoComplete="off" value={invoiceDigest} onChange={(e) => { invalidateInvoice(); setInvoiceDigest(e.target.value); }} disabled={!eligible || receipt !== undefined || signingPending} placeholder="0x…" />}
             </Field>
           )) : (
             <>
               <Notice kind="ok">{t('receipt.validated')}</Notice>
               <dl className="details"><dt>{t('receipt.validatedDigest')}</dt><dd><Mono>{boundInvoice.binding.invoiceDigest}</Mono></dd><dt>{t('receipt.invoiceSigner')}</dt><dd><Mono>{boundInvoice.binding.invoiceSignerPublicKey}</Mono></dd></dl>
-              <label><input type="checkbox" checked={signConsent} onChange={(e) => { setSignConsent(e.target.checked); }} disabled={receipt !== undefined} /> {t('receipt.signConsent')}</label>
-              <p><button type="button" className="btn" onClick={() => { invalidateInvoice(); setInvoiceDigest(''); }}>{t('receipt.clearBinding')}</button></p>
+              <label><input type="checkbox" checked={signConsent} onChange={(e) => { setSignConsent(e.target.checked); }} disabled={receipt !== undefined || signingPending} /> {t('receipt.signConsent')}</label>
+              <p><button type="button" className="btn" disabled={signingPending} onClick={() => { invalidateInvoice(); setInvoiceDigest(''); }}>{t('receipt.clearBinding')}</button></p>
             </>
           )}
           <div className="actions">
-            <button type="button" className="btn btn-primary" onClick={createReceipt} disabled={!eligible || txHash === undefined || receipt !== undefined || invoiceBusy || (boundInvoice !== undefined && !signConsent)}>{t('receipt.sign')}</button>
+            <button type="button" className="btn btn-primary" onClick={createReceipt} disabled={!eligible || txHash === undefined || receipt !== undefined || invoiceBusy || signingPending || (boundInvoice !== undefined && !signConsent)}>{t('receipt.sign')}</button>
           </div>
           {error !== undefined && <Notice kind="error">{displayMessage(error, t)}</Notice>}
           {receipt !== undefined && (
             <article ref={printRef} className="receipt-print">
               <h5>{t('receipt.paymentHeading')}</h5>
               <p className="hint">{t('receipt.attestation')}</p>
+              {vaultCheckNotice !== undefined && (
+                <Notice kind={vaultCheckNotice === 'checked' ? 'info' : 'warn'}>
+                  {t(vaultCheckNotice === 'checked' ? 'receipt.notice.vaultChecked' : 'receipt.notice.vaultCheckUnavailable')}
+                </Notice>
+              )}
               <dl className="details receipt-facts">
                 <dt>{t('receipt.network')}</dt><dd>{t('receipt.chain.named', { name: chainName, id: String(receipt.chainId) })}</dd>
                 <dt>{t('receipt.transaction')}</dt><dd><Mono>{receipt.txHash}</Mono></dd>
@@ -346,4 +443,4 @@ export function ReceiptPanel(props: ReceiptPanelProps): ReactNode {
   );
 }
 
-// i18n-use: receipt.error.archiveFailed receipt.error.consent receipt.error.busy receipt.error.invoiceLarge receipt.error.passphrase receipt.error.keysUnavailable receipt.error.ineligible receipt.lean.refused receipt.error.signConsent receipt.error.scanChanged receipt.error.keysChanged receipt.error.archiveKeys receipt.error.qrLarge
+// i18n-use: receipt.error.archiveFailed receipt.error.consent receipt.error.busy receipt.error.invoiceLarge receipt.error.passphrase receipt.error.keysUnavailable receipt.error.ineligible receipt.lean.refused receipt.error.signConsent receipt.error.scanChanged receipt.error.keysChanged receipt.error.archiveKeys receipt.error.paymentBoundElsewhere receipt.notice.vaultChecked receipt.notice.vaultCheckUnavailable receipt.error.qrLarge
