@@ -1406,7 +1406,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
             <tbody>
               {inv.lineItems.map((li, i) => (
                 <tr key={i}>
-                  <td className="wrap">{safeText(li.description).text}</td>
+                  <td className="wrap"><bdi dir="auto">{safeText(li.description).text}</bdi></td>
                   <td>{li.quantity}</td>
                   <td>{formatFiat(BigInt(li.unitMinorUnits), inv.fiat.currency)}</td>
                 </tr>
@@ -1418,7 +1418,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
       )}
       {inv.memo !== undefined && (
         <p className="wrap">
-          <strong>{t('pay.memo.label')}</strong> {safeText(inv.memo).text}{safeText(inv.memo).flagged ? ` ${t('pay.memo.flagged')}` : ''}
+          <strong>{t('pay.memo.label')}</strong> <bdi dir="auto">{safeText(inv.memo).text}</bdi>{safeText(inv.memo).flagged ? ` ${t('pay.memo.flagged')}` : ''}
         </p>
       )}
 

@@ -124,13 +124,17 @@ export function downloadBlob(filename: string, blob: Blob): void {
 /**
  * Renders untrusted text with bidi, zero-width and tag characters made visible (S3-12). `notice` adds an inline explanation
  * once, next to the first use, so the reader knows why markers appear.
+ *
+ * The text sits alone in a `<bdi>`: strongly right-to-left or left-to-right letters in it cannot reorder the amounts, names
+ * or localized notice next to it, and its own direction follows its content (`dir`, "auto" unless the caller fixes one).
+ * The notice stays outside the isolate because it is catalog text in the page's direction.
  */
-export function SafeText(props: { readonly value: string; readonly notice?: boolean }): ReactNode {
+export function SafeText(props: { readonly value: string; readonly notice?: boolean; readonly dir?: 'auto' | 'ltr' | 'rtl' }): ReactNode {
   const s = sanitizeDisplayText(props.value);
   const t = useI18nOptional()?.t ?? SOURCE_TRANSLATOR.t;
   return (
     <>
-      <span className="isolate">{s.text}</span>
+      <bdi dir={props.dir ?? 'auto'}>{s.text}</bdi>
       {props.notice !== false && (s.replaced > 0 || s.mixedScript) && (
         <span className="hint">
           {' '}
