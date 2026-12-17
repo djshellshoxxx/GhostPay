@@ -6322,3 +6322,11 @@ Acceptance:
 # Policy payment approval preflight against the durable journal (2026-12-14)
 
 Worker Codex, GP-PAYMENT-RECOVERY-FINAL. Branch `fix/policy-approval-journal-preflight-20261214`, base `2dc73377bb61f8286cd8b8de7eed9911cf85dfb4`. Own `apps/web/src/features/policy/send.ts`, the corresponding stale-mirror regression in `PolicyView.guard.test.tsx`, and this entry. Refuse a redundant ERC-20 approval when the payment guard is visible only to the authoritative journal. Verify the exact wallet request sequence and a distinct positive control. Reuse the wallet's existing in-lock admission hook. No changes to feature flags, journal internals, wallet, checkout, or the explicit-repeat contract on main.
+
+# B2 defensive review: CLI export, invoice draft slots, browser online signal (2026-12-17)
+
+Worker B2 (Claude Code sub-worker of lead session 01Tj2Yd2ty97sH1h9nNq5Zgp). Branch `claude/export-draft-1797493641`, base `origin/main` `d428dffc57472149bf64bfced016965a972e3b7a`.
+
+Owned paths: `packages/cli/src/commands/export.ts`, `apps/web/src/lib/invoiceDraftSlots.ts`, `apps/web/src/lib/browserOnline.ts`, new test files beside them, this additive claim. Open-PR scan on 2026-12-17 (all open PRs, file lists) found none touching these paths. Not touched: other CLI commands, `invoiceDraft.ts`, `useInvoiceDraft.ts`, `session.ts`, `Pay.tsx`, `AppShell.tsx`, `merchant-ledger`, contracts, crypto, dependencies, workflows, stopped products.
+
+Acceptance: defensive source review with synthetic fixtures only. Each real defect gets a red test (command and failure line recorded), a minimal fix and one commit. No defect found means no commit beyond this claim. `typecheck`, `lint` and `test` via `node scripts/agent/affected.mjs --run --checks typecheck,lint,test` once at the end, plus `bash scripts/scan-secrets.sh`; real results reported, skips not counted as passes. No PR opened by this worker.
