@@ -1693,6 +1693,7 @@
     "error.reconciliationVault.createACurrentImportPreviewBeforeActivation": "Crea una vista previa de importación actual antes de la activación.",
     "error.reconciliationVault.theReconciliationSafetyStateChangedPreviewThisBackupAgainBefore": "El estado de seguridad de la conciliación cambió. Vuelve a previsualizar esta copia de seguridad antes de aceptar un almacén de solo lectura.",
     "error.reconciliationVault.thisBackupWouldExceedTheInvoiceRegistrationOrReceiptArchive": "Esta copia de seguridad superaría el límite de registro de facturas o de archivo de recibos. Elimina primero las entradas antiguas.",
+    "error.reconciliationVault.thisBackupWouldExceedTheReconciliationRecordLimit": "This backup would bring the ledger to {count} observations, over the limit of {limit}, so it cannot be imported. To import it, export the observations stored on this device if you want to keep them, delete them here, then preview this backup again.",
     "error.reconciliationVault.encryptedReconciliationStorageIsUnavailable": "El almacenamiento de conciliación cifrado no está disponible.",
     "error.reconciliationVault.closeOtherGhostPayTabsToOpenEncryptedReconciliationStorage": "Cierra las demás pestañas de GhostPay para abrir el almacenamiento de conciliación cifrado.",
     "error.reconciliationVault.encryptedReconciliationStorageCouldNotBeRead": "No se pudo leer el almacenamiento de conciliación cifrado.",

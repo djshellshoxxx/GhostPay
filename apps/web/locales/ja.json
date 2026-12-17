@@ -1693,6 +1693,7 @@
     "error.reconciliationVault.createACurrentImportPreviewBeforeActivation": "有効化する前に、現在のインポートのプレビューを作成してください。",
     "error.reconciliationVault.theReconciliationSafetyStateChangedPreviewThisBackupAgainBefore": "照合の安全状態が変わりました。読み取り専用の保管庫を受け入れる前に、このバックアップをもう一度プレビューしてください。",
     "error.reconciliationVault.thisBackupWouldExceedTheInvoiceRegistrationOrReceiptArchive": "このバックアップでは、請求書の登録数または領収書のアーカイブ数の上限を超えます。先に古い項目を削除してください。",
+    "error.reconciliationVault.thisBackupWouldExceedTheReconciliationRecordLimit": "This backup would bring the ledger to {count} observations, over the limit of {limit}, so it cannot be imported. To import it, export the observations stored on this device if you want to keep them, delete them here, then preview this backup again.",
     "error.reconciliationVault.encryptedReconciliationStorageIsUnavailable": "暗号化された照合ストレージを利用できません。",
     "error.reconciliationVault.closeOtherGhostPayTabsToOpenEncryptedReconciliationStorage": "暗号化された照合ストレージを開くには、他の GhostPay タブを閉じてください。",
     "error.reconciliationVault.encryptedReconciliationStorageCouldNotBeRead": "暗号化された照合ストレージを読み取れませんでした。",
