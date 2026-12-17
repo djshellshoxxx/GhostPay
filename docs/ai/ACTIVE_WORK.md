@@ -6322,3 +6322,13 @@ Acceptance:
 # Policy payment approval preflight against the durable journal (2026-12-14)
 
 Worker Codex, GP-PAYMENT-RECOVERY-FINAL. Branch `fix/policy-approval-journal-preflight-20261214`, base `2dc73377bb61f8286cd8b8de7eed9911cf85dfb4`. Own `apps/web/src/features/policy/send.ts`, the corresponding stale-mirror regression in `PolicyView.guard.test.tsx`, and this entry. Refuse a redundant ERC-20 approval when the payment guard is visible only to the authoritative journal. Verify the exact wallet request sequence and a distinct positive control. Reuse the wallet's existing in-lock admission hook. No changes to feature flags, journal internals, wallet, checkout, or the explicit-repeat contract on main.
+
+---
+
+## Release trust root review (2026-12-17)
+
+Worker B3 (Claude Code sub-worker of lead session 01Tj2Yd2ty97sH1h9nNq5Zgp). Branch `claude/release-trust-1797493641`. Base SHA `d428dffc57472149bf64bfced016965a972e3b7a`.
+
+Owned paths: `apps/web/src/lib/releaseKeys.ts`, `apps/web/src/lib/bundledManifests.ts`, new test files beside them, and this entry. Callers are read-only. No open PR touches these files (checked 2026-12-17). Trust roots and pinned deployments stay empty. No crypto primitive change, no workflow change, no new dep.
+
+Acceptance: defensive review of empty trust root, malformed/duplicate/wrong-network key entries, manifest lookup by chain, and skipped or throwing signature check. Each real defect gets a red test, a minimal fix, one commit. No defect found means no code commit; report says so with what was checked. End-run `node scripts/agent/affected.mjs --run --checks typecheck,lint,test` and `bash scripts/scan-secrets.sh`, real results only.
