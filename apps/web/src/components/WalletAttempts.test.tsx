@@ -36,7 +36,8 @@ it('refreshes after a cross-tab write and resolves only after a user asks the re
       case 'eth_getTransactionByHash':
         return { hash, from, to, value: '0x1', input: '0x', chainId: '0x1', nonce: '0x1', blockNumber: '0x1', blockHash };
       case 'eth_getTransactionReceipt': return { transactionHash: hash, to, status: '0x1', blockNumber: '0x1', blockHash };
-      case 'eth_getBlockByNumber': return { hash: blockHash, parentHash: `0x${'0'.repeat(64)}` };
+      // A real node names the block number; the finality check reads the `finalized` tag through the same answer.
+      case 'eth_getBlockByNumber': return { number: '0x1', hash: blockHash, parentHash: `0x${'0'.repeat(64)}` };
       case 'eth_blockNumber': return '0x40';
       default: throw new Error('unexpected method');
     }
