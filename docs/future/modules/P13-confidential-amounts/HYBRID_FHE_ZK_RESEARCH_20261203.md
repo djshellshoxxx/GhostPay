@@ -1,5 +1,7 @@
 # P13: FHE + ZK research notes and protocol comparison
 
+> **Owner scope 2026-12-15:** FHE and hybrid FHE development are canceled. This code, its tests and its evidence are preserved and stay dormant (default off, testnet and fixtures only). Do not extend or activate it, and do not describe it as working confidential settlement. See the [owner scope](../../../ai/OWNER_SCOPE_20261215_PPV2_HOLD.md) and the [reconciliation](../../../ai/SCOPE_RECONCILIATION_20261216.md). Content below is preserved as history and may predate this decision.
+
 Date: 2026-12-03. Status: research only. No activation, contract change, circuit, new cryptography or new privacy claim
 is authorized. Decision record: [ADR-0030](../../../adr/ADR-0030-p13-confidential-amount-modes.md) (proposed, needs owner
 acceptance). Companion documents: [PRIVACY_MODES.md](PRIVACY_MODES.md), [QUALIFICATION_20261209.md](QUALIFICATION_20261209.md).

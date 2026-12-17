@@ -1,5 +1,7 @@
 # @ghostpay/external-pools-railgun
 
+> **Owner scope 2026-12-15:** RAILGUN development is deferred. This adapter is preserved and dormant; do not extend or activate it. See the [owner scope](../../docs/ai/OWNER_SCOPE_20261215_PPV2_HOLD.md) and the [reconciliation](../../docs/ai/SCOPE_RECONCILIATION_20261216.md). Content below is preserved as history and may predate this decision.
+
 `EP-2`: Railgun adapter for [`@ghostpay/external-pools`](../external-pools/README.md). Entry is `approve(proxy, amount)` + `RailgunSmartWallet.shield` from the stealth address `S1`; exit is an unshield through a broadcaster, or a self-broadcast unshield (operator-free). `private`, `UNLICENSED`, ESM, testnet only.
 
 Status: **proof of concept, not wired into any app, and the SDK glue is not built.** The adapter is written against a `RailgunWalletPort` whose shapes follow the `@railgun-community/wallet` **11.2.0** typings; the package does **not** depend on that SDK (it pulls a large GraphQL-mesh/ethers tree and needs an engine, LevelDB storage, quick-sync, a Waku broadcaster client and PPOI nodes). Everything the port returns is treated as untrusted and re-checked.

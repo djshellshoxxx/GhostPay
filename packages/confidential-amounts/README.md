@@ -1,5 +1,7 @@
 # @ghostpay/confidential-amounts
 
+> **Owner scope 2026-12-15:** FHE and hybrid FHE development are canceled. This code, its tests and its evidence are preserved and stay dormant (default off, testnet and fixtures only). Do not extend or activate it, and do not describe it as working confidential settlement. Only protocol-independent interfaces may be developed, and they stay dormant. Nothing here may claim working confidential settlement. See the [owner scope](../../docs/ai/OWNER_SCOPE_20261215_PPV2_HOLD.md) and the [reconciliation](../../docs/ai/SCOPE_RECONCILIATION_20261216.md). Content below is preserved as history and may predate this decision.
+
 Client side of the "Hide amount" option: a backend-neutral `ConfidentialBackend` interface, the CT-1 Zama fhEVM backend (ERC-7984), the CT-M cleartext test double, the announcement-metadata codec, a decrypt scheduler, a pinned testnet manifest and the UI copy. Spec: [`docs/remote/privacy-specs/confidential-tokens.md`](../../docs/remote/privacy-specs/confidential-tokens.md) (section 6.5). Contracts: [`@ghostpay/confidential-contracts`](../confidential-contracts). **Testnet only; not wired into any app; nothing here has run against Sepolia, a real RPC or the Zama relayer.**
 
 | Piece | File | Status |

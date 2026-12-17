@@ -1,5 +1,10 @@
 # AI development handoff
 
+Refreshed 2026-12-16 (scope reconciliation worker); the 2026-12-03 body below is kept for its dated findings. Read the [2026-12-15 owner scope](OWNER_SCOPE_20261215_PPV2_HOLD.md) and [reconciliation](SCOPE_RECONCILIATION_20261216.md) first.
+
+- **Current pin (2026-12-16):** main `d428dffc57472149bf64bfced016965a972e3b7a` (merge of #1005). Open PRs: 237, of which 185 are drafts (GitHub search API, 2026-12-16). Integration lease generation 90 was released after #1005. `main` still has no branch protection (`404 Branch not protected`, 2026-12-16). #938, #971, #1003 and #1005 are merged; #1008 (owner scope) is open.
+- **Superseded below:** the sweep-journal known-gap bullet. #947 (cross-tab Web Lock) is a clean open draft, not landed; do not describe it as merged.
+
 Source-pinned on 2026-12-03 by the docs-salvage worker. Replaces the unfilled template.
 
 - Repository: djshellshoxxx/GhostPay. Target: GitHub Pages browser beta (lean build), experimental, testnet-only, not audited.
