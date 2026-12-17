@@ -9,6 +9,7 @@ import { RichText } from './RichText';
 
 const monoTags = { mono: (c: ReactNode): ReactNode => <bdi dir='ltr'><Mono>{c}</Mono></bdi>, strong: (c: ReactNode): ReactNode => <strong>{c}</strong> };
 
+// i18n-use: rpcSetup.manifest.unavailable
 /** Loads the manifest state for one chain from the app origin. */
 export function useManifest(chainId: number | undefined): ManifestState | undefined {
   const services = useServices();
@@ -23,7 +24,7 @@ export function useManifest(chainId: number | undefined): ManifestState | undefi
       .then(
         (value) => { if (live) setState({ chainId, value }); },
         () => {
-          if (live) setState({ chainId, value: { status: 'invalid', reason: 'The deployment manifest could not be loaded.' } });
+          if (live) setState({ chainId, value: { status: 'invalid', reason: { key: 'rpcSetup.manifest.unavailable' } } });
         },
       );
     return () => {

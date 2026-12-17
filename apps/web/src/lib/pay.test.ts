@@ -95,7 +95,7 @@ describe('reviewInvoice', () => {
   it('says payments are disabled when no manifest is loaded (absent or invalid)', async () => {
     const { parsed } = await makeParsed();
     expect(reviewInvoice(parsed, NOW, { status: 'absent' }).blockers).toContain('Payments disabled on this chain: no deployment manifest is loaded.');
-    expect(reviewInvoice(parsed, NOW, { status: 'invalid', reason: 'x' }).blockers.join(' ')).toMatch(/failed validation/);
+    expect(reviewInvoice(parsed, NOW, { status: 'invalid', reason: { key: 'rpcSetup.manifest.failedValidation' } }).blockers.join(' ')).toMatch(/failed validation/);
     expect(reviewInvoice(parsed, NOW, { status: 'absent' }).manifest).toBeUndefined();
   });
   it('blocks expired invoices and expired fiat quotes', async () => {

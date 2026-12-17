@@ -54,7 +54,7 @@ describe('manifest trust (strict bundled path only)', () => {
     it('fails closed with no RPC: a loaded manifest becomes invalid, never loaded', async () => {
       const s = await verifyManifestForFlow(state, undefined);
       expect(s.status).toBe('invalid');
-      expect(s.status === 'invalid' && s.reason).toMatch(/RPC.*needed/);
+      expect(s.status === 'invalid' && s.reason).toEqual({ key: 'rpcSetup.manifest.needsRpc' });
     });
     it('fails closed on a readback mismatch', async () => {
       expect((await verifyManifestForFlow(state, withManifestChain(base, { feeRecipient: '0x00000000000000000000000000000000deadbeef' }))).status).toBe('invalid');
@@ -62,7 +62,7 @@ describe('manifest trust (strict bundled path only)', () => {
     it('keeps a matching manifest and passes non-loaded states through, with or without an RPC', async () => {
       expect((await verifyManifestForFlow(state, withManifestChain(base))).status).toBe('loaded');
       expect(await verifyManifestForFlow({ status: 'absent' }, undefined)).toEqual({ status: 'absent' });
-      const invalid = { status: 'invalid', reason: 'x' } as const;
+      const invalid = { status: 'invalid', reason: { key: 'rpcSetup.manifest.failedValidation' } } as const;
       expect(await verifyManifestForFlow(invalid, base)).toEqual(invalid);
     });
   });
@@ -73,7 +73,7 @@ describe('static Pages deployment-manifest gates', () => {
   it('rejects testnet manifests without pinned release verification keys', () => {
     const state = loadBundledManifest(84532, { '84532': fakeManifestJson(84532) }, []);
     expect(state.status).toBe('invalid');
-    if (state.status === 'invalid') expect(state.reason).toMatch(/No release verification key/);
+    if (state.status === 'invalid') expect(state.reason).toEqual({ key: 'rpcSetup.manifest.noReleaseKey' });
   });
 
   it('ignores manifests inherited from the source object prototype', () => {

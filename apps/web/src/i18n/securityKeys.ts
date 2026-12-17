@@ -1472,6 +1472,15 @@ export const SECURITY_KEY_GROUPS = {
     'about.verify.step5',
     'about.noAudit',
   ],
+  // Why a payment, sweep or scan flow refuses to continue on a chain: trust boundary, so reviewed-only.
+  manifestRefusalReasons: [
+    'rpcSetup.manifest.needsRpc',
+    'rpcSetup.manifest.noReleaseKey',
+    'rpcSetup.manifest.badSignature',
+    'rpcSetup.manifest.failedValidation',
+    'rpcSetup.manifest.chainMismatch',
+    'rpcSetup.manifest.unavailable',
+  ],
   registryConsentAndVerification: [
     'registry.publicAssoc.body',
     'registry.publicAssoc.title',
@@ -2335,6 +2344,7 @@ export const NEUTRAL_KEY_LIST = [
   'app.nav.scan',
   'app.nav.sweep',
   'app.nav.settings',
+  'rpcSetup.openSettings',
   'qrView.none',
   'qrView.download',
 
