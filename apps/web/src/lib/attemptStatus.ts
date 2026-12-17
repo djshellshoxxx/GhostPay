@@ -1,4 +1,4 @@
-import { assessInclusion, findChain, finalityPolicy, parseQuantity, type FinalityAssessment, type Hex, type RpcClient } from '@ghostpay/chain-adapters';
+import { parseQuantity, type Hex, type RpcClient } from '@ghostpay/chain-adapters';
 import { addReplacement, attemptTxDigest, readAttempts, recordAttemptNonce, withAttemptJournal, type JournalAccess, type WalletAttempt } from './duplicateAttemptJournal';
 import { UserFacingError } from './errors';
 import { parseSeenTx, type SeenTx } from './wallet';
@@ -9,13 +9,6 @@ export interface MinedOutcome {
   readonly blockNumber: bigint;
   readonly blockHash: Hex;
   readonly confirmations: bigint;
-  /**
-   * Inclusion, GhostPay's accepted depth and the node's `finalized` marker, kept apart (EVM-1). `final` only when the
-   * depth is reached and the marker covers the block; `accepted` is the depth alone. Always from the user's RPC.
-   * Every outcome {@link resolveAttempt} returns carries it; it is optional only so outcomes built elsewhere stay valid,
-   * and a missing value must be read as unknown, never as final.
-   */
-  readonly finality?: FinalityAssessment;
 }
 export type MismatchField = 'hash' | 'from' | 'to' | 'chainId' | 'txDigest' | 'nonce' | 'replacement';
 /**
@@ -81,24 +74,14 @@ async function fetchReceipt(rpc: RpcClient, hash: string, tx?: Observed): Promis
   return { status: status === 1n ? 'confirmed' : 'reverted', blockNumber: parseQuantity(o['blockNumber']), blockHash: blockHash.toLowerCase() as Hex };
 }
 
-/**
- * A receipt counts only while its block hash is the canonical one at that height; `undefined` means reorged. A missing
- * block, a block that changes while it is read, an implausible head or contradictory finality markers make the whole
- * answer unusable (`rpc-error`), never a reorganization or a confirmation.
- */
+/** A receipt counts only while its block hash is the canonical one at that height; `undefined` means reorged. */
 async function canonicalOutcome(rpc: RpcClient, receipt: Receipt, tx?: Observed): Promise<MinedOutcome | undefined> {
-  const chain = findChain(rpc.chainId);
-  if (chain === undefined) return unusable();
-  const sameBlock = tx?.inclusion !== undefined && tx.inclusion.blockHash === receipt.blockHash && tx.inclusion.blockNumber === receipt.blockNumber;
-  if (tx?.inclusion !== undefined && !sameBlock) return unusable();
-  const finality = await assessInclusion(rpc, { blockNumber: receipt.blockNumber, blockHash: receipt.blockHash }, finalityPolicy(chain));
-  // A reorganization is believed only when the transaction is no longer reported in that block. If the transaction and
-  // its receipt still agree on it, a different block read is an inconsistent node: saying "reorged" (and then perhaps
-  // "nonce consumed") could make the user pay again.
-  if (finality.status === 'reorged') return sameBlock ? unusable() : undefined;
-  if (finality.status === 'unknown') return unusable();
-  if (tx !== undefined && !sameBlock) return unusable();
-  return { state: receipt.status, blockNumber: receipt.blockNumber, blockHash: receipt.blockHash, confirmations: finality.confirmations, finality };
+  const block = await rpc.getBlock(receipt.blockNumber);
+  if (block === null || block.hash.toLowerCase() !== receipt.blockHash) return undefined;
+  const head = await rpc.blockNumber();
+  if (head < receipt.blockNumber) return unusable();
+  if (tx !== undefined && (tx.inclusion?.blockHash !== receipt.blockHash || tx.inclusion.blockNumber !== receipt.blockNumber)) return unusable();
+  return { state: receipt.status, blockNumber: receipt.blockNumber, blockHash: receipt.blockHash, confirmations: head - receipt.blockNumber + 1n };
 }
 
 async function accountNonce(rpc: RpcClient, account: string): Promise<bigint> {

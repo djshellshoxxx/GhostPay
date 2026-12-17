@@ -31,5 +31,4 @@ export { canonicalAnnouncer, CANONICAL_ANNOUNCER, canonicalManifestJson, manifes
 export type { ManifestSignatureResult, VerifiedDeployment, VerifyDeploymentOptions } from './verify.js';
 export * from './payments.js';
 export * from './deepscan.js';
-export * from './finality.js';
 export { verifyManifestSignature as verifyTextManifestSignature } from './deploymentsSignature.js';
