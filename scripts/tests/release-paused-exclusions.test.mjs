@@ -2,9 +2,9 @@
 // (2026-12-15 Owner Scope Decision, PR #1008 / PR #1009 item 4).
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
@@ -15,8 +15,10 @@ import {
   verifyPausedExclusions,
 } from '../release/verify-paused-exclusions.mjs';
 
+const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const CLI = fileURLToPath(new URL('../release/verify-paused-exclusions.mjs', import.meta.url));
 const RELEASE_BUILD_SH = fileURLToPath(new URL('../release-build.sh', import.meta.url));
+const QUALIFY_LEAN_SH = fileURLToPath(new URL('../qualify-lean.sh', import.meta.url));
 
 /** Representative paths for every paused, canceled, deferred, frozen, and experimental category. */
 const PAUSED_SAMPLES = {
@@ -26,23 +28,27 @@ const PAUSED_SAMPLES = {
     '../../packages/confidential-contracts/src/index.ts',
     '../../node_modules/@ghostpay/confidential-contracts/dist/index.js',
     '../../node_modules/@zama-fhe/relayer-sdk/lib/web.js',
+    '../../node_modules/@fhevm/sdk/dist/index.js',
     '../../node_modules/tfhe/tfhe.js',
     '../../node_modules/node-tfhe/index.js',
+    '../../node_modules/tkms/pkg/tkms.js',
     '../../node_modules/fhevm/index.js',
     '../../node_modules/fhevmjs/dist/fhevmjs.js',
     'src/lib/fhevm.ts',
+  ],
+  RAILGUN: [
+    '../../packages/external-pools-railgun/dist/index.js',
+    '../../node_modules/@ghostpay/external-pools-railgun/dist/index.js',
+    '../../node_modules/@railgun-community/wallet/dist/index.js',
   ],
   'PRIVACY-POOLS': [
     '../../packages/external-pools/dist/index.js',
     '../../node_modules/@ghostpay/external-pools/dist/index.js',
     '../../packages/external-pools-privacypools/dist/index.js',
     '../../node_modules/@ghostpay/external-pools-privacypools/dist/index.js',
+    '../../packages/external-pools-custom/dist/index.js',
+    '../../node_modules/@ghostpay/external-pools-custom/dist/index.js',
     '../../node_modules/@0xbow/privacy-pools-core-sdk/dist/index.js',
-  ],
-  RAILGUN: [
-    '../../packages/external-pools-railgun/dist/index.js',
-    '../../node_modules/@ghostpay/external-pools-railgun/dist/index.js',
-    '../../node_modules/@railgun-community/wallet/dist/index.js',
   ],
   'P14-SHIELDED-ZK': [
     '../../packages/pool-circuits/dist/index.js',
@@ -55,6 +61,7 @@ const PAUSED_SAMPLES = {
     '../../node_modules/@ghostpay/pool-sdk/dist/index.js',
     '../../packages/pool-relayer/dist/index.js',
     '../../node_modules/@ghostpay/pool-relayer/dist/index.js',
+    '../../packages/pool-custom/dist/index.js',
     'src/features/future/p14-shielded/ShieldedPoolDisclosure.tsx',
     '../../node_modules/snarkjs/build/snarkjs.min.js',
     '../../node_modules/ffjavascript/build/main.cjs',
@@ -63,6 +70,9 @@ const PAUSED_SAMPLES = {
     '../../node_modules/fastfile/build/main.cjs',
     '../../node_modules/r1csfile/build/main.cjs',
     '../../node_modules/@iden3/js-crypto/dist/esm/index.js',
+    '../../node_modules/poseidon-lite/index.js',
+    '../../node_modules/@zk-kit/imt/dist/index.js',
+    '../../node_modules/circomlib/index.js',
   ],
   'EXPERIMENTAL-NON-BETA': [
     '../../packages/policy-scheme/dist/index.js',
@@ -73,6 +83,7 @@ const PAUSED_SAMPLES = {
     '../../node_modules/@ghostpay/payer-sponsor/dist/index.js',
     '../../packages/pir-two-server/dist/index.js',
     '../../node_modules/@ghostpay/pir-two-server/dist/index.js',
+    '../../packages/pir-custom/dist/index.js',
     'src/features/policy/PolicyView.tsx',
     'src/features/btc/BtcView.tsx',
     'src/features/solana/SolanaView.tsx',
@@ -83,6 +94,8 @@ const PAUSED_SAMPLES = {
     '../../node_modules/@ghostpay/btc-family/dist/index.js',
     '../../packages/btc-payjoin/dist/index.js',
     '../../node_modules/@ghostpay/btc-payjoin/dist/index.js',
+    '../../packages/chain-evm-extra/dist/index.js',
+    '../../node_modules/@ghostpay/chain-evm-extra/dist/index.js',
     '../../packages/chain-solana/dist/index.js',
     '../../node_modules/@ghostpay/chain-solana/dist/index.js',
     '../../packages/chain-tron/dist/index.js',
@@ -94,6 +107,8 @@ const PAUSED_SAMPLES = {
     '../../apps/relayer/src/index.ts',
     'node:crypto',
     'virtual:node:fs',
+    'browser-external:node:crypto',
+    'virtual:browser-external:node:http',
     '\0node:path',
   ],
 };
@@ -127,19 +142,25 @@ const CORE_SAMPLES = [
   '../../packages/ux-vault/dist/portable.js',
   '../../node_modules/viem/_esm/index.js',
   '../../node_modules/@noble/hashes/sha2.js',
+  '../../node_modules/tfhe-safe-helper/index.js',
   'virtual:vite/modulepreload-polyfill',
   '\0commonjsHelpers.js',
 ];
 
 const EMITTED_MARKERS = [
   '@zama-fhe/relayer-sdk',
+  '@zama-fhe/sdk',
+  '@fhevm/sdk',
   'fhevmjs',
   '@0xbow/privacy-pools-core-sdk',
   '@railgun-community/',
   'snarkjs.groth16',
+  'groth16',
   'P13_SETTLEMENT_DISABLED',
   'policyHashOf',
   'GhostPayShieldedPool',
+  'ghostpay/ext-pools/privacy-pools/v1',
+  'ghostpay/ext-pools/railgun/v1',
 ];
 
 function report(modules, extra = {}) {
@@ -165,9 +186,9 @@ function siteWithReport() {
   return { dir, r };
 }
 
-test('PAUSED_CONFIDENTIAL_MODULES covers all 5 frozen categories and is deeply frozen', () => {
+test('PAUSED_CONFIDENTIAL_MODULES covers all 5 frozen categories (RAILGUN before PRIVACY-POOLS) and is deeply frozen', () => {
   const ids = PAUSED_CONFIDENTIAL_MODULES.map((m) => m.id);
-  assert.deepEqual(ids, ['P13-FHE', 'PRIVACY-POOLS', 'RAILGUN', 'P14-SHIELDED-ZK', 'EXPERIMENTAL-NON-BETA']);
+  assert.deepEqual(ids, ['P13-FHE', 'RAILGUN', 'PRIVACY-POOLS', 'P14-SHIELDED-ZK', 'EXPERIMENTAL-NON-BETA']);
   assert.ok(Object.isFrozen(PAUSED_CONFIDENTIAL_MODULES));
   for (const entry of PAUSED_CONFIDENTIAL_MODULES) {
     assert.ok(Object.isFrozen(entry));
@@ -185,6 +206,28 @@ test('every paused, canceled, deferred, frozen, and experimental module path is 
   }
   assert.equal(pausedModuleForPath('C:\\repo\\apps\\web\\src\\features\\policy\\PolicyView.tsx?v=1')?.id, 'EXPERIMENTAL-NON-BETA');
   assert.equal(pausedModuleForPath('/abs/node_modules/@0xbow/privacy-pools-core-sdk/dist/index.js?import')?.id, 'PRIVACY-POOLS');
+});
+
+test('path-normalization bypasses (slashes, dot segments, fragments, file:// URLs, .pnpm) cannot evade matching', () => {
+  const bypassCases = [
+    ['src//features/policy/PolicyView.tsx', 'EXPERIMENTAL-NON-BETA'],
+    ['src/./features/btc/BtcView.tsx', 'EXPERIMENTAL-NON-BETA'],
+    ['src/views/../features/solana/SolanaView.tsx', 'EXPERIMENTAL-NON-BETA'],
+    ['../../packages/core-crypto/../../node_modules/snarkjs/index.js', 'P14-SHIELDED-ZK'],
+    ['src/features/tron/TronView.tsx#section', 'EXPERIMENTAL-NON-BETA'],
+    ['file://%400xbow/privacy-pools-core-sdk/dist/index.js', 'PRIVACY-POOLS'],
+    ['file:///repo/node_modules/%400xbow/privacy-pools-core-sdk/dist/index.js?v=1#frag', 'PRIVACY-POOLS'],
+    ['../../node_modules/.pnpm/snarkjs@0.7.0/node_modules/snarkjs/build/snarkjs.min.js', 'P14-SHIELDED-ZK'],
+    ['../../node_modules/.pnpm/@0xbow+privacy-pools-core-sdk@1.5.0/node_modules/@0xbow/privacy-pools-core-sdk/dist/index.js', 'PRIVACY-POOLS'],
+    ['../../node_modules/.pnpm/@fhevm+sdk@0.1.0/node_modules/@fhevm/sdk/index.js', 'P13-FHE'],
+    ['../../node_modules/.pnpm/tkms@0.1.0/node_modules/tkms/index.js', 'P13-FHE'],
+    ['../../node_modules/.pnpm/poseidon-lite@0.2.0/node_modules/poseidon-lite/index.js', 'P14-SHIELDED-ZK'],
+    ['../../node_modules/.pnpm/@zk-kit+imt@1.0.0/node_modules/@zk-kit/imt/index.js', 'P14-SHIELDED-ZK'],
+    ['../../node_modules/.pnpm/circomlib@0.5.5/node_modules/circomlib/index.js', 'P14-SHIELDED-ZK'],
+  ];
+  for (const [sample, expectedId] of bypassCases) {
+    assert.equal(pausedModuleForPath(sample)?.id, expectedId, `expected ${expectedId} for bypass sample ${sample}`);
+  }
 });
 
 test('retained core modules and bad inputs never false-positive', () => {
@@ -228,7 +271,7 @@ test('tree-shaken paused modules (renderedLength === 0) do not false-positive', 
   assert.deepEqual(checkPausedReportExclusions(r).problems, []);
 });
 
-test('malformed, non-lean, or unproven reports fail closed', () => {
+test('malformed, non-lean, or unproven reports (including workerModules === 0) fail closed', () => {
   assert.deepEqual(checkPausedReportExclusions(null).problems, ['lean report is not an object']);
   assert.deepEqual(checkPausedReportExclusions([]).problems, ['lean report is not an object']);
   assert.match(checkPausedReportExclusions(report(['src/AppLean.tsx'], { format: 'other' })).problems.join('\n'), /format/);
@@ -249,6 +292,10 @@ test('malformed, non-lean, or unproven reports fail closed', () => {
   zeroApp.chunks[0].modules[0].renderedLength = 0;
   assert.match(checkPausedReportExclusions(zeroApp).problems.join('\n'), /no rendered application module evidence/);
 
+  const zeroWorker = report(['src/AppLean.tsx']);
+  zeroWorker.workers[0].chunks[0].modules[0].renderedLength = 0;
+  assert.match(checkPausedReportExclusions(zeroWorker).problems.join('\n'), /no rendered Worker module evidence/);
+
   assert.match(checkPausedReportExclusions(report(['src/AppLean.tsx'], { publicCopied: 'bad' })).problems.join('\n'), /publicCopied/);
   assert.match(checkPausedReportExclusions(report(['src/AppLean.tsx'], { publicCopied: [''] })).problems.join('\n'), /non-string or empty/);
   assert.match(
@@ -257,7 +304,7 @@ test('malformed, non-lean, or unproven reports fail closed', () => {
   );
 });
 
-test('site checks reject symlinks, special files, missing chunks, unproved executables, and emitted leaked markers', () => {
+test('site checks reject symlinks, special files, ZK artifacts, paused paths, duplicate/unsafe chunks, unproved executables, and emitted markers', () => {
   const { dir, r } = siteWithReport();
   try {
     assert.deepEqual(checkPausedSiteExclusions(dir, r), { problems: [], files: 3 });
@@ -272,6 +319,31 @@ test('site checks reject symlinks, special files, missing chunks, unproved execu
     if (fifoRes.status === 0) {
       assert.match(checkPausedSiteExclusions(dir, r).problems.join('\n'), /special file/);
       rmSync(join(dir, 'assets', 'pipe.txt'));
+    }
+
+    // Frozen ZK circuit artifacts (.zkey, .r1cs, .wtns) fail closed
+    for (const ext of ['circuit.zkey', 'circuit.r1cs', 'witness.wtns']) {
+      writeFileSync(join(dir, 'assets', ext), 'binary');
+      assert.match(checkPausedSiteExclusions(dir, r).problems.join('\n'), /P14-SHIELDED-ZK.*circuit artifact/, ext);
+      rmSync(join(dir, 'assets', ext));
+    }
+
+    // Emitted paused file path fails closed
+    mkdirSync(join(dir, 'confidential-amounts'));
+    writeFileSync(join(dir, 'confidential-amounts', 'abi.json'), '{}');
+    assert.match(checkPausedSiteExclusions(dir, r).problems.join('\n'), /P13-FHE.*file emitted into the site/);
+    rmSync(join(dir, 'confidential-amounts'), { recursive: true, force: true });
+
+    // Duplicate chunk names fail closed
+    const dup = structuredClone(r);
+    dup.workers[0].chunks[0].fileName = 'assets/index-abc.js';
+    assert.match(checkPausedSiteExclusions(dir, dup).problems.join('\n'), /listed twice/);
+
+    // Unsafe traversal chunk names fail closed
+    for (const badName of ['../evil.js', '/abs/index.js', 'assets\\index-abc.js', './assets/index-abc.js', 'assets/../x.js']) {
+      const badReport = structuredClone(r);
+      badReport.chunks[0].fileName = badName;
+      assert.match(checkPausedSiteExclusions(dir, badReport).problems.join('\n'), /not a safe relative path/, badName);
     }
 
     // Unproved executables (.js, .mjs, .cjs, .wasm) fail closed
@@ -304,11 +376,14 @@ test('site checks reject symlinks, special files, missing chunks, unproved execu
   }
 });
 
-test('siteDir being missing or a symlink fails closed', () => {
+test('siteDir being missing, a non-directory file, or a symlink fails closed', () => {
   const dir = mkdtempSync(join(tmpdir(), 'gp-paused-dir-'));
   try {
     const missing = join(dir, 'nope');
     assert.match(checkPausedSiteExclusions(missing).problems.join('\n'), /cannot inspect site directory|ENOENT/);
+    const file = join(dir, 'plain.txt');
+    writeFileSync(file, 'not a dir');
+    assert.match(checkPausedSiteExclusions(file).problems.join('\n'), /not a directory/);
     const real = join(dir, 'real');
     mkdirSync(real);
     const link = join(dir, 'link');
@@ -319,13 +394,23 @@ test('siteDir being missing or a symlink fails closed', () => {
   }
 });
 
-test('verifyPausedExclusions fails closed on missing or invalid JSON report', () => {
+test('verifyPausedExclusions fails closed on missing, invalid JSON, symlink, or directory reportPath', () => {
   const dir = mkdtempSync(join(tmpdir(), 'gp-paused-verify-'));
   try {
     assert.match(verifyPausedExclusions(join(dir, 'missing.json')).problems.join('\n'), /cannot read lean report/);
     const badJson = join(dir, 'bad.json');
     writeFileSync(badJson, '{not json');
     assert.match(verifyPausedExclusions(badJson).problems.join('\n'), /cannot read lean report/);
+
+    const real = join(dir, 'real.json');
+    writeFileSync(real, JSON.stringify(report(['src/AppLean.tsx'])));
+    const link = join(dir, 'link.json');
+    symlinkSync(real, link);
+    assert.match(verifyPausedExclusions(link).problems.join('\n'), /symlink/);
+
+    const subdir = join(dir, 'subdir');
+    mkdirSync(subdir);
+    assert.match(verifyPausedExclusions(subdir).problems.join('\n'), /regular file/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -366,36 +451,184 @@ test('CLI exits 0 on clean report+site, 1 listing every violation, and 2 on usag
   }
 });
 
-test('release-build.sh rejects invalid GP_BUILD_PROFILE and refuses full profile when GP_REQUIRE_RELEASE=1', () => {
-  const resBogus = spawnSync('bash', [RELEASE_BUILD_SH], {
-    encoding: 'utf8',
-    env: { ...process.env, GP_BUILD_PROFILE: 'bogus' },
-  });
-  assert.notEqual(resBogus.status, 0);
-  assert.match(resBogus.stderr, /GP_BUILD_PROFILE/);
+test('release-build.sh rejects invalid GP_BUILD_PROFILE, full+GP_REQUIRE_RELEASE, and unsafe GP_LEAN_REPORT_OUT', () => {
+  const stubDir = mkdtempSync(join(tmpdir(), 'gp-stub-npm-'));
+  try {
+    writeFileSync(join(stubDir, 'npm'), '#!/usr/bin/env bash\necho "ERR: npm must not be invoked" >&2\nexit 99\n', { mode: 0o755 });
+    const runFastFail = (extraEnv) => spawnSync('bash', [RELEASE_BUILD_SH], {
+      encoding: 'utf8',
+      env: { ...process.env, PATH: `${stubDir}:${process.env.PATH}`, GP_SKIP_INSTALL: '1', ...extraEnv },
+      timeout: 5000,
+    });
 
-  const resFullRelease = spawnSync('bash', [RELEASE_BUILD_SH], {
-    encoding: 'utf8',
-    env: { ...process.env, GP_BUILD_PROFILE: 'full', GP_REQUIRE_RELEASE: '1' },
-  });
-  assert.notEqual(resFullRelease.status, 0);
-  assert.match(resFullRelease.stderr, /GP_BUILD_PROFILE=full|lean/);
+    const resBogus = runFastFail({ GP_BUILD_PROFILE: 'bogus' });
+    assert.notEqual(resBogus.status, 0);
+    assert.notEqual(resBogus.status, 99, 'npm must not run on bogus profile');
+    assert.match(resBogus.stderr, /GP_BUILD_PROFILE/);
+
+    const resFullRelease = runFastFail({ GP_BUILD_PROFILE: 'full', GP_REQUIRE_RELEASE: '1' });
+    assert.notEqual(resFullRelease.status, 0);
+    assert.notEqual(resFullRelease.status, 99, 'npm must not run on full+GP_REQUIRE_RELEASE=1');
+    assert.match(resFullRelease.stderr, /GP_BUILD_PROFILE=full|lean/);
+
+    const resRelOut = runFastFail({ GP_LEAN_REPORT_OUT: 'relative/report.json' });
+    assert.notEqual(resRelOut.status, 0);
+    assert.notEqual(resRelOut.status, 99, 'npm must not run on relative GP_LEAN_REPORT_OUT');
+    assert.match(resRelOut.stderr, /GP_LEAN_REPORT_OUT.*absolute/);
+
+    const resInsideDist = runFastFail({ GP_LEAN_REPORT_OUT: join(REPO_ROOT, 'apps', 'web', 'dist', 'ghostpay-lean-build.json') });
+    assert.notEqual(resInsideDist.status, 0);
+    assert.notEqual(resInsideDist.status, 99, 'npm must not run when GP_LEAN_REPORT_OUT is inside dist');
+    assert.match(resInsideDist.stderr, /GP_LEAN_REPORT_OUT.*apps\/web\/dist/);
+
+    const resTraversalDist = runFastFail({ GP_LEAN_REPORT_OUT: join(REPO_ROOT, 'apps', 'web', 'src', '..', 'dist', 'nested', 'r.json') });
+    assert.notEqual(resTraversalDist.status, 0);
+    assert.notEqual(resTraversalDist.status, 99, 'npm must not run when GP_LEAN_REPORT_OUT traverses into dist');
+    assert.match(resTraversalDist.stderr, /GP_LEAN_REPORT_OUT.*apps\/web\/dist/);
+
+    const resFullWithLeanOut = runFastFail({ GP_BUILD_PROFILE: 'full', GP_LEAN_REPORT_OUT: '/tmp/gp-never-written.json' });
+    assert.notEqual(resFullWithLeanOut.status, 0);
+    assert.notEqual(resFullWithLeanOut.status, 99, 'npm must not run when GP_LEAN_REPORT_OUT is set with full profile');
+    assert.match(resFullWithLeanOut.stderr, /GP_LEAN_REPORT_OUT.*lean/);
+
+    const real = join(stubDir, 'real.json');
+    const link = join(stubDir, 'link.json');
+    writeFileSync(real, '{}');
+    symlinkSync(real, link);
+    const resSym = runFastFail({ GP_LEAN_REPORT_OUT: link });
+    assert.notEqual(resSym.status, 0);
+    assert.notEqual(resSym.status, 99, 'npm must not run when GP_LEAN_REPORT_OUT is a symlink');
+    assert.match(resSym.stderr, /GP_LEAN_REPORT_OUT.*symlink/);
+  } finally {
+    rmSync(stubDir, { recursive: true, force: true });
+  }
 });
 
-test('release-build.sh defaults to lean, refuses full on channel=release, enforces both exclusion verifiers before tarball, and keeps report outside dist', () => {
-  const script = readFileSync(RELEASE_BUILD_SH, 'utf8');
-  assert.match(script, /GP_BUILD_PROFILE="\$\{GP_BUILD_PROFILE:-lean\}"/);
-  assert.match(script, /channel.*release.*GP_BUILD_PROFILE/);
-  assert.match(script, /GHOSTPAY_LOCAL_BUILD_PROFILE=lean/);
-  assert.match(script, /GHOSTPAY_LOCAL_MODULE_REPORT=/);
-  assert.match(script, /ghostpay-lean-build\.json/);
+test('release-build.sh non-comment lines enforce lean profile, cross-check, -iname removal, both verifiers before tar, and GP_LEAN_REPORT_OUT', () => {
+  const nonCommentLines = readFileSync(RELEASE_BUILD_SH, 'utf8')
+    .split('\n')
+    .filter((l) => !/^\s*#/.test(l));
+  const code = nonCommentLines.join('\n');
 
-  const idxVerifyOld = script.indexOf('verify-release-exclusions.mjs');
-  const idxVerifyPaused = script.indexOf('verify-paused-exclusions.mjs');
-  const idxTar = script.indexOf('tar --sort=name');
-  assert.ok(idxVerifyOld > 0, 'verify-release-exclusions.mjs call missing');
-  assert.ok(idxVerifyPaused > 0, 'verify-paused-exclusions.mjs call missing');
-  assert.ok(idxTar > 0, 'tar invocation missing');
-  assert.ok(idxVerifyOld < idxTar, 'verify-release-exclusions.mjs must run before tar');
-  assert.ok(idxVerifyPaused < idxTar, 'verify-paused-exclusions.mjs must run before tar');
+  assert.match(code, /GP_BUILD_PROFILE="\$\{GP_BUILD_PROFILE:-lean\}"/);
+  assert.match(code, /channel.*release.*GP_BUILD_PROFILE/);
+  assert.match(code, /GHOSTPAY_LOCAL_BUILD_PROFILE=lean/);
+  assert.match(code, /GHOSTPAY_LOCAL_MODULE_REPORT=/);
+  assert.match(code, /cd "\$tmp_report_dir" && pwd -P/);
+  assert.match(code, /find apps\/web\/dist -iname 'ghostpay-lean-build\.json'/);
+  assert.match(code, /a\.format !== "ghostpay-lean-build\/1"/);
+  assert.match(code, /GP_LEAN_REPORT_OUT/);
+  assert.doesNotMatch(code, /elif \[ -f "\$raw_report_file" \]/);
+
+  const idxMove = nonCommentLines.findIndex((l) => l.includes('mv -- apps/web/dist/ghostpay-lean-build.json "$report_file"'));
+  const idxVerifyOld = nonCommentLines.findIndex((l) => l.includes('verify-release-exclusions.mjs'));
+  const idxVerifyPaused = nonCommentLines.findIndex((l) => l.includes('verify-paused-exclusions.mjs'));
+  const idxCopyOut = nonCommentLines.findIndex((l) => l.includes('GP_LEAN_REPORT_OUT') && l.includes('report_file'));
+  const idxTar = nonCommentLines.findIndex((l) => l.includes('tar --sort=name'));
+
+  assert.ok(idxMove >= 0, 'move report out of dist line missing');
+  assert.ok(idxVerifyOld >= 0, 'verify-release-exclusions.mjs call missing');
+  assert.ok(idxVerifyPaused >= 0, 'verify-paused-exclusions.mjs call missing');
+  assert.ok(idxCopyOut >= 0, 'GP_LEAN_REPORT_OUT copy missing');
+  assert.ok(idxTar >= 0, 'tar invocation missing');
+  assert.ok(idxMove < idxVerifyOld && idxVerifyOld < idxTar, 'verify-release-exclusions.mjs must run after moving report and before tar');
+  assert.ok(idxMove < idxVerifyPaused && idxVerifyPaused < idxTar, 'verify-paused-exclusions.mjs must run after moving report and before tar');
+  assert.ok(idxVerifyOld < idxCopyOut && idxVerifyPaused < idxCopyOut, 'GP_LEAN_REPORT_OUT copy must happen only after both verifiers pass');
+});
+
+test('qualify-lean.sh passes GP_LEAN_REPORT_OUT outside dist and exercises real release-build.sh + both verifiers cleanly', () => {
+  const ql = readFileSync(QUALIFY_LEAN_SH, 'utf8');
+  assert.match(ql, /GP_LEAN_REPORT_OUT=/);
+  assert.doesNotMatch(ql, /apps\/web\/dist\/ghostpay-lean-build\.json/);
+
+  // Behavioral end-to-end integration test in an isolated stub git repo using real release-build.sh,
+  // qualify-lean.sh, gen-release-manifest.mjs, normalize-sbom.mjs, verify-release-exclusions.mjs, and verify-paused-exclusions.mjs.
+  const scratch = mkdtempSync(join(tmpdir(), 'gp-qualify-int-'));
+  try {
+    const repo = join(scratch, 'repo');
+    const stubBin = join(scratch, 'bin');
+    const qualOut = join(scratch, 'qual-out');
+    mkdirSync(join(repo, 'scripts', 'release'), { recursive: true });
+    mkdirSync(join(repo, 'apps', 'web', 'scripts'), { recursive: true });
+    mkdirSync(stubBin, { recursive: true });
+
+    for (const rel of [
+      'scripts/lib-common.sh',
+      'scripts/release-build.sh',
+      'scripts/qualify-lean.sh',
+      'scripts/gen-release-manifest.mjs',
+      'scripts/normalize-sbom.mjs',
+      'scripts/release/verify-release-core.mjs',
+      'scripts/release/verify-release-exclusions.mjs',
+      'scripts/release/verify-paused-exclusions.mjs',
+      'apps/web/scripts/stoppedProducts.mjs',
+    ]) {
+      copyFileSync(join(REPO_ROOT, rel), join(repo, rel));
+    }
+    chmodSync(join(repo, 'scripts', 'release-build.sh'), 0o755);
+    chmodSync(join(repo, 'scripts', 'qualify-lean.sh'), 0o755);
+
+    writeFileSync(join(repo, 'package.json'), JSON.stringify({ name: 'ghostpay-stub', private: true }) + '\n');
+    writeFileSync(join(repo, 'package-lock.json'), JSON.stringify({ name: 'ghostpay-stub', lockfileVersion: 3 }) + '\n');
+    writeFileSync(join(repo, 'scripts', 'check-chain-matrix.mjs'), 'console.log("ok");\n');
+
+    writeFileSync(join(stubBin, 'npm'), `#!/usr/bin/env node
+import { mkdirSync, writeFileSync } from 'node:fs';
+const args = process.argv.slice(2);
+if (args[0] === '--version') { console.log('10.0.0-stub'); process.exit(0); }
+if (args[0] === 'ci' || (args[0] === 'run' && args[1] === 'build:libs')) { process.exit(0); }
+if (args[0] === 'run' && args[1] === 'build' && args.includes('@ghostpay/web')) {
+  mkdirSync('apps/web/dist/assets', { recursive: true });
+  writeFileSync('apps/web/dist/index.html', '<!doctype html><script type="module" src="./assets/index-1.js"></script>\\n');
+  writeFileSync('apps/web/dist/assets/index-1.js', 'export const app = "lean";\\n');
+  writeFileSync('apps/web/dist/assets/scanner.worker-1.js', 'self.onmessage = () => {};\\n');
+  const coreReport = {
+    profile: process.env.GHOSTPAY_LOCAL_BUILD_PROFILE,
+    chunks: [{ fileName: 'assets/index-1.js', modules: [{ id: 'src/AppLean.tsx', renderedLength: 20, renderedExports: ['App'] }] }],
+    workers: [{ chunks: [{ fileName: 'assets/scanner.worker-1.js', modules: [{ id: 'src/lib/scanner.worker.ts', renderedLength: 10, renderedExports: [] }] }] }],
+    publicCopied: ['help.css'],
+  };
+  writeFileSync('apps/web/dist/ghostpay-lean-build.json', JSON.stringify({ format: 'ghostpay-lean-build/1', ...coreReport }, null, 2) + '\\n');
+  if (process.env.GHOSTPAY_LOCAL_MODULE_REPORT) {
+    writeFileSync(process.env.GHOSTPAY_LOCAL_MODULE_REPORT, JSON.stringify(coreReport, null, 2) + '\\n');
+  }
+  process.exit(0);
+}
+if (args[0] === 'sbom') {
+  console.log(JSON.stringify({ bomFormat: 'CycloneDX', specVersion: '1.5', serialNumber: 'urn:uuid:00000000-0000-0000-0000-000000000000', metadata: { timestamp: '2026-01-01T00:00:00Z', component: { name: 'stub' } }, components: [] }));
+  process.exit(0);
+}
+process.exit(1);
+`, { mode: 0o755 });
+
+    const gitEnv = {
+      ...process.env,
+      PATH: `${stubBin}:${process.env.PATH}`,
+      GIT_CONFIG_GLOBAL: '/dev/null',
+      GIT_CONFIG_NOSYSTEM: '1',
+      GIT_AUTHOR_NAME: 'Test',
+      GIT_AUTHOR_EMAIL: 'test@example.invalid',
+      GIT_COMMITTER_NAME: 'Test',
+      GIT_COMMITTER_EMAIL: 'test@example.invalid',
+      GIT_AUTHOR_DATE: '2026-01-01T00:00:00Z',
+      GIT_COMMITTER_DATE: '2026-01-01T00:00:00Z',
+    };
+    const g = (...args) => spawnSync('git', args, { cwd: repo, env: gitEnv, encoding: 'utf8' });
+    assert.equal(g('init', '-q', '-b', 'main').status, 0);
+    assert.equal(g('add', '.').status, 0);
+    assert.equal(g('commit', '-q', '-m', 'init').status, 0);
+
+    const q = spawnSync('bash', [join(repo, 'scripts', 'qualify-lean.sh'), qualOut], {
+      cwd: repo,
+      env: gitEnv,
+      encoding: 'utf8',
+    });
+    assert.equal(q.status, 0, `${q.stdout}\n${q.stderr}`);
+    assert.match(q.stdout, /Unsigned lean candidate comparison passed/);
+    const copiedReport = JSON.parse(readFileSync(join(qualOut, 'candidate', 'ghostpay-lean-build.json'), 'utf8'));
+    assert.equal(copiedReport.format, 'ghostpay-lean-build/1');
+    assert.equal(copiedReport.profile, 'lean');
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
 });

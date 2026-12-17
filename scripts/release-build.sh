@@ -13,6 +13,7 @@
 #   GP_COMMIT          commit id to record when the tree has no .git (used by repro-check.sh --worktree)
 #   OUT_DIR            output directory
 #   GP_BUILD_PROFILE   web build profile: "lean" (default) or "full"; "full" is refused when GP_REQUIRE_RELEASE=1 or channel=release
+#   GP_LEAN_REPORT_OUT optional absolute path outside apps/web/dist to copy the verified ghostpay-lean-build.json report (lean profile only)
 #   GP_SKIP_INSTALL=1  do not run `npm ci` (node_modules already installed by the caller)
 #   GP_REQUIRE_RELEASE=1  fail unless the manifest channel is "release" (used by .github/workflows/release.yml)
 #
@@ -36,6 +37,39 @@ case "$GP_BUILD_PROFILE" in
 esac
 if [ "$GP_BUILD_PROFILE" = "full" ] && [ "${GP_REQUIRE_RELEASE:-0}" = "1" ]; then
   gp_die "GP_BUILD_PROFILE=full is refused when GP_REQUIRE_RELEASE=1 (official releases must use lean profile)"
+fi
+
+GP_LEAN_REPORT_OUT="${GP_LEAN_REPORT_OUT:-}"
+lean_report_out_abs=""
+if [ -n "$GP_LEAN_REPORT_OUT" ]; then
+  [ "$GP_BUILD_PROFILE" = "lean" ] || gp_die "GP_LEAN_REPORT_OUT requires GP_BUILD_PROFILE=lean"
+  case "$GP_LEAN_REPORT_OUT" in /*) ;; *) gp_die "GP_LEAN_REPORT_OUT must be an absolute path (got: $GP_LEAN_REPORT_OUT)" ;; esac
+  [ ! -L "$GP_LEAN_REPORT_OUT" ] || gp_die "GP_LEAN_REPORT_OUT must not be a symlink"
+  [ ! -d "$GP_LEAN_REPORT_OUT" ] || gp_die "GP_LEAN_REPORT_OUT must not be a directory"
+  lean_report_out_abs="$(node -e '
+    const fs = require("fs");
+    const path = require("path");
+    const target = process.argv[1];
+    const distDir = path.resolve(process.argv[2]);
+    const resolved = path.resolve(target);
+    let cur = resolved;
+    const tail = [];
+    while (!fs.existsSync(cur)) {
+      const parent = path.dirname(cur);
+      if (parent === cur) break;
+      tail.unshift(path.basename(cur));
+      cur = parent;
+    }
+    const realTarget = fs.existsSync(cur) ? path.join(fs.realpathSync(cur), ...tail) : resolved;
+    for (const candidate of [resolved, realTarget]) {
+      const rel = path.relative(distDir, candidate);
+      if (rel === "" || (!rel.startsWith(".." + path.sep) && rel !== ".." && !path.isAbsolute(rel))) {
+        console.error("GP_LEAN_REPORT_OUT must not be inside apps/web/dist");
+        process.exit(1);
+      }
+    }
+    process.stdout.write(realTarget);
+  ' "$GP_LEAN_REPORT_OUT" "$root/apps/web/dist")" || gp_die "invalid GP_LEAN_REPORT_OUT: $GP_LEAN_REPORT_OUT"
 fi
 
 tmp_report_dir=""
@@ -89,6 +123,7 @@ fi
 
 if [ "$GP_BUILD_PROFILE" = "lean" ]; then
   tmp_report_dir="$(mktemp -d "${TMPDIR:-/tmp}/ghostpay-release-report.XXXXXX")"
+  tmp_report_dir="$(cd "$tmp_report_dir" && pwd -P)"
   chmod 700 "$tmp_report_dir"
   raw_report_file="$tmp_report_dir/local-module-report.json"
   report_file="$tmp_report_dir/ghostpay-lean-build.json"
@@ -97,38 +132,50 @@ if [ "$GP_BUILD_PROFILE" = "lean" ]; then
     npm run build --workspace @ghostpay/web   # includes tsc and the postbuild bundle scan
   [ -f apps/web/dist/index.html ] || gp_die "apps/web/dist/index.html missing after build"
 
-  # Move ghostpay-lean-build.json out of apps/web/dist so it never enters the tarball, cross-check against
-  # GHOSTPAY_LOCAL_MODULE_REPORT, and fail closed if any report file remains in apps/web/dist.
-  if [ -L apps/web/dist/ghostpay-lean-build.json ]; then
-    gp_die "apps/web/dist/ghostpay-lean-build.json must not be a symlink"
-  elif [ -f apps/web/dist/ghostpay-lean-build.json ]; then
-    if [ -f "$raw_report_file" ]; then
-      node -e '
-        const fs = require("fs");
-        const a = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
-        const b = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
-        for (const k of ["profile", "chunks", "workers", "publicCopied"]) {
-          if (JSON.stringify(a[k]) !== JSON.stringify(b[k])) {
-            console.error(`lean module report mismatch on ${k}`);
-            process.exit(1);
-          }
-        }
-      ' apps/web/dist/ghostpay-lean-build.json "$raw_report_file" || gp_die "lean module report consistency check failed"
-    fi
-    mv apps/web/dist/ghostpay-lean-build.json "$report_file"
-  elif [ -f "$raw_report_file" ]; then
-    report_file="$raw_report_file"
-  else
-    gp_die "lean module report missing after build"
+  # Require both ghostpay-lean-build.json and GHOSTPAY_LOCAL_MODULE_REPORT as regular non-symlink files,
+  # cross-check them unconditionally, and move ghostpay-lean-build.json outside apps/web/dist before verification and tar.
+  if [ -L apps/web/dist/ghostpay-lean-build.json ] || [ ! -f apps/web/dist/ghostpay-lean-build.json ]; then
+    gp_die "apps/web/dist/ghostpay-lean-build.json missing or is a symlink after lean build"
   fi
+  if [ -L "$raw_report_file" ] || [ ! -f "$raw_report_file" ]; then
+    gp_die "GHOSTPAY_LOCAL_MODULE_REPORT output missing or is a symlink after lean build"
+  fi
+  node -e '
+    const fs = require("fs");
+    const isPlainObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+    const a = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+    const b = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
+    if (!isPlainObj(a) || !isPlainObj(b)) {
+      console.error("lean module report must be a JSON object");
+      process.exit(1);
+    }
+    if (a.format !== "ghostpay-lean-build/1") {
+      console.error(`unexpected lean module report format: ${String(a.format)}`);
+      process.exit(1);
+    }
+    for (const k of ["profile", "chunks", "workers", "publicCopied"]) {
+      if (JSON.stringify(a[k]) !== JSON.stringify(b[k])) {
+        console.error(`lean module report mismatch on ${k}`);
+        process.exit(1);
+      }
+    }
+  ' apps/web/dist/ghostpay-lean-build.json "$raw_report_file" || gp_die "lean module report consistency check failed"
+  mv -- apps/web/dist/ghostpay-lean-build.json "$report_file"
 
   if [ -e apps/web/dist/ghostpay-lean-build.json ] || [ -L apps/web/dist/ghostpay-lean-build.json ] \
-    || [ -n "$(find apps/web/dist -name 'ghostpay-lean-build.json' -print -quit)" ]; then
+    || [ -n "$(find apps/web/dist -iname 'ghostpay-lean-build.json' -print -quit)" ]; then
     gp_die "ghostpay-lean-build.json must not remain inside apps/web/dist"
   fi
 
   node "$here/release/verify-release-exclusions.mjs" "$report_file" apps/web/dist
   node "$here/release/verify-paused-exclusions.mjs" "$report_file" apps/web/dist
+
+  if [ -n "$GP_LEAN_REPORT_OUT" ]; then
+    [ ! -L "$GP_LEAN_REPORT_OUT" ] && [ ! -L "$lean_report_out_abs" ] || gp_die "GP_LEAN_REPORT_OUT must not be a symlink"
+    mkdir -p -- "$(dirname "$lean_report_out_abs")"
+    lean_report_tmp="$(mktemp "${lean_report_out_abs}.XXXXXX")"
+    cp -- "$report_file" "$lean_report_tmp" && mv -f -- "$lean_report_tmp" "$GP_LEAN_REPORT_OUT"
+  fi
 else
   GHOSTPAY_LOCAL_BUILD_PROFILE=full \
     npm run build --workspace @ghostpay/web   # includes tsc and the postbuild bundle scan

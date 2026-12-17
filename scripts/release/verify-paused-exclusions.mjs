@@ -9,19 +9,19 @@
 //
 // Usage: node scripts/release/verify-paused-exclusions.mjs <ghostpay-lean-build.json> [<site-dir>]
 import { lstatSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
-import { join, relative, sep } from 'node:path';
+import { join, posix, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const PKG = String.raw`(?:packages|node_modules\/@ghostpay)\/`;
 const pkg = (name) => new RegExp(String.raw`\/(?:${PKG})?${name}(?:\/|$)`, 'i');
-const nm = (name) => new RegExp(String.raw`\/node_modules\/${name}(?:\/|$)`, 'i');
+const nm = (name) => new RegExp(String.raw`\/node_modules\/(?:${name}(?:\/|$)|\.pnpm\/${name}[@+])`, 'i');
 
 /**
  * @typedef {{ readonly id: string; readonly name: string; readonly status: string;
  *   readonly modules: readonly RegExp[] }} PausedModuleCategory
  */
 
-/** @type {readonly PausedModuleCategory[]} Ordered: first matching category is reported. */
+/** @type {readonly PausedModuleCategory[]} Ordered: RAILGUN sits before generalized PRIVACY-POOLS so external-pools-railgun maps to RAILGUN. */
 export const PAUSED_CONFIDENTIAL_MODULES = Object.freeze([
   {
     id: 'P13-FHE',
@@ -31,19 +31,13 @@ export const PAUSED_CONFIDENTIAL_MODULES = Object.freeze([
       pkg('confidential-amounts'),
       pkg('confidential-contracts'),
       nm('@zama-fhe'),
+      /\/@zama-fhe(?:\/|$)/i,
+      nm('@fhevm'),
+      /\/@fhevm(?:\/|$)/i,
       nm('tfhe'),
       nm('node-tfhe'),
+      nm('tkms'),
       /\/(?:node_modules\/)?fhevm(?:js)?(?:\/|\.[^/]+$|$)/i,
-    ],
-  },
-  {
-    id: 'PRIVACY-POOLS',
-    name: 'Privacy Pools v2 / v1',
-    status: 'paused',
-    modules: [
-      pkg('external-pools'),
-      pkg('external-pools-privacypools'),
-      nm('@0xbow'),
     ],
   },
   {
@@ -53,6 +47,17 @@ export const PAUSED_CONFIDENTIAL_MODULES = Object.freeze([
     modules: [
       pkg('external-pools-railgun'),
       nm('@railgun-community'),
+      /\/@railgun-community(?:\/|$)/i,
+    ],
+  },
+  {
+    id: 'PRIVACY-POOLS',
+    name: 'Privacy Pools v2 / v1',
+    status: 'paused',
+    modules: [
+      pkg('external-pools(?:-[^/]+)?'),
+      nm('@0xbow'),
+      /\/@0xbow(?:\/|$)/i,
     ],
   },
   {
@@ -60,11 +65,7 @@ export const PAUSED_CONFIDENTIAL_MODULES = Object.freeze([
     name: 'Custom P14 ZK shielded pool & GPL-3.0 provers',
     status: 'frozen',
     modules: [
-      pkg('pool-circuits'),
-      pkg('pool-contracts'),
-      pkg('pool-prover'),
-      pkg('pool-sdk'),
-      pkg('pool-relayer'),
+      pkg('pool-[^/]+'),
       /\/src\/features\/future\/p14-shielded(?:\/|$)/i,
       nm('snarkjs'),
       nm('ffjavascript'),
@@ -73,6 +74,9 @@ export const PAUSED_CONFIDENTIAL_MODULES = Object.freeze([
       nm('fastfile'),
       nm('r1csfile'),
       nm('@iden3'),
+      nm('poseidon-lite'),
+      nm('@zk-kit'),
+      nm('circomlib'),
     ],
   },
   {
@@ -83,7 +87,7 @@ export const PAUSED_CONFIDENTIAL_MODULES = Object.freeze([
       pkg('policy-scheme'),
       pkg('payer-hiding-contracts'),
       pkg('payer-sponsor'),
-      pkg('pir-two-server'),
+      pkg('pir-[^/]+'),
       /\/src\/features\/policy(?:\/|$)/i,
       /\/src\/features\/btc(?:\/|$)/i,
       /\/src\/features\/solana(?:\/|$)/i,
@@ -91,31 +95,51 @@ export const PAUSED_CONFIDENTIAL_MODULES = Object.freeze([
       pkg('btc-silent-payments'),
       pkg('btc-family'),
       pkg('btc-payjoin'),
+      pkg('chain-evm-extra'),
       pkg('chain-solana'),
       pkg('chain-tron'),
       pkg('solana-stealth'),
       pkg('tron-adapter'),
       /\/apps\/relayer(?:\/|$)/i,
-      /^node:/i,
+      /^(?:browser-external:)?node:/i,
     ],
   },
 ].map((entry) => Object.freeze({ ...entry, modules: Object.freeze(entry.modules) })));
 
 const EMITTED_PAUSED_MARKERS = Object.freeze([
   { marker: '@zama-fhe/relayer-sdk', reason: 'P13/FHE Zama relayer SDK' },
+  { marker: '@zama-fhe/sdk', reason: 'P13/FHE Zama SDK' },
+  { marker: '@fhevm/sdk', reason: 'P13/FHE fhEVM SDK' },
   { marker: 'fhevmjs', reason: 'P13/FHE fhevmjs runtime' },
   { marker: '@0xbow/privacy-pools-core-sdk', reason: 'Privacy Pools v2 SDK' },
   { marker: '@railgun-community/', reason: 'RAILGUN SDK' },
   { marker: 'snarkjs.groth16', reason: 'GPL-3.0 snarkjs prover' },
+  { marker: 'groth16', reason: 'Zero-knowledge pool prover' },
   { marker: 'P13_SETTLEMENT_DISABLED', reason: 'P13/FHE settlement gate' },
   { marker: 'policyHashOf', reason: 'Experimental policy-scheme ABI' },
   { marker: 'GhostPayShieldedPool', reason: 'Custom P14 shielded pool contract' },
+  { marker: 'ghostpay/ext-pools/privacy-pools/v1', reason: 'Privacy Pools adapter identifier' },
+  { marker: 'ghostpay/ext-pools/railgun/v1', reason: 'RAILGUN adapter identifier' },
 ]);
 
 function normalize(id) {
-  const clean = id.replace(/^(?:\0|virtual:)+/, '').replaceAll('\\', '/').split('?')[0];
-  if (/^node:/i.test(clean)) return clean;
-  return clean.startsWith('/') ? clean : `/${clean}`;
+  let clean = id.replace(/^(?:\0|virtual:)+/, '').split(/[?#]/)[0];
+  if (/^file:/i.test(clean)) {
+    try {
+      clean = fileURLToPath(clean);
+    } catch {
+      clean = clean.replace(/^file:\/{0,2}/i, '');
+      try {
+        clean = decodeURIComponent(clean);
+      } catch {
+        // Keep raw if percent-encoding is malformed; segment patterns still match normalized separators.
+      }
+    }
+  }
+  clean = clean.replaceAll('\\', '/');
+  if (/^(?:browser-external:)?node:/i.test(clean)) return clean;
+  const normalized = posix.normalize(clean.startsWith('/') ? clean : `/${clean}`);
+  return normalized.startsWith('/') ? normalized : `/${normalized}`;
 }
 
 function describe(category) {
@@ -175,6 +199,7 @@ export function checkPausedReportExclusions(report) {
   const groups = reportGroups(report, problems);
   let modules = 0;
   let appModules = 0;
+  let workerModules = 0;
   for (const { chunk, worker } of groups) {
     for (const m of chunk.modules) {
       const id = typeof m?.id === 'string' ? m.id : '';
@@ -189,7 +214,8 @@ export function checkPausedReportExclusions(report) {
       }
       if (rendered === 0) continue;
       modules += 1;
-      if (!worker) appModules += 1;
+      if (worker) workerModules += 1;
+      else appModules += 1;
       const category = pausedModuleForPath(id);
       if (category !== undefined) {
         problems.push(`paused/excluded module ${describe(category)} rendered into the site: ${id}`);
@@ -198,6 +224,9 @@ export function checkPausedReportExclusions(report) {
   }
   if (Array.isArray(report.chunks) && report.chunks.length > 0 && appModules === 0) {
     problems.push('lean report has no rendered application module evidence');
+  }
+  if (Array.isArray(report.workers) && report.workers.length > 0 && workerModules === 0) {
+    problems.push('lean report has no rendered Worker module evidence');
   }
   if (Array.isArray(report.publicCopied)) {
     for (const name of report.publicCopied) {
@@ -216,6 +245,7 @@ export function checkPausedReportExclusions(report) {
 
 const EXECUTABLE = /\.(?:[cm]?js|wasm)$/i;
 const JS_EMITTED = /\.(?:[cm]?js)$/i;
+const ZK_ARTIFACT = /\.(?:zkey|r1cs|wtns)$/i;
 
 function safeChunkName(name) {
   return typeof name === 'string' && name !== '' && !name.startsWith('/') && !name.includes('\\')
@@ -234,7 +264,7 @@ function checkEmittedPausedMarkers(siteDir, emittedFiles, problems) {
   }
 }
 
-/** Validates emitted site directory: symlinks, special files, paused paths, chunk provenance, and JS marker scan. */
+/** Validates emitted site directory: symlinks, special files, ZK artifacts, paused paths, chunk provenance, and JS marker scan. */
 export function checkPausedSiteExclusions(siteDir, report) {
   const problems = [];
   let rootStat;
@@ -260,6 +290,9 @@ export function checkPausedSiteExclusions(siteDir, report) {
       else if (st.isDirectory()) walk(full);
       else if (st.isFile()) {
         emitted.push(rel);
+        if (ZK_ARTIFACT.test(rel)) {
+          problems.push(`P14-SHIELDED-ZK frozen ZK circuit artifact emitted into the site: ${rel}`);
+        }
         const category = pausedModuleForPath(`site/${rel}`);
         if (category !== undefined) {
           problems.push(`paused/excluded module ${describe(category)} file emitted into the site: ${rel}`);
@@ -297,6 +330,18 @@ export function checkPausedSiteExclusions(siteDir, report) {
 
 /** Full check of a lean report file and, optionally, its emitted site directory. */
 export function verifyPausedExclusions(reportPath, siteDir) {
+  let reportStat;
+  try {
+    reportStat = lstatSync(reportPath);
+  } catch (e) {
+    return { problems: [`cannot read lean report: ${e instanceof Error ? e.message : String(e)}`], modules: 0, files: 0 };
+  }
+  if (reportStat.isSymbolicLink()) {
+    return { problems: [`lean report must not be a symlink: ${reportPath}`], modules: 0, files: 0 };
+  }
+  if (!reportStat.isFile()) {
+    return { problems: [`lean report must be a regular file: ${reportPath}`], modules: 0, files: 0 };
+  }
   let report;
   try {
     report = JSON.parse(readFileSync(reportPath, 'utf8'));
