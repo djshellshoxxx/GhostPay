@@ -57,6 +57,12 @@ Scope of the Open Settings action: the four surfaces above, plus the Pay checkou
 Worker: Claude Code lead with three isolated lane agents. Branch `claude/zen-hamilton-i4k7ap`; base `d428dffc57472149bf64bfced016965a972e3b7a`.
 Owned paths: `packages/scan-source/src/**`; `packages/secret-box/src/**`; `apps/web/src/lib/paymentKeyExport*.ts`; status cells of `docs/engineering/BUG_HUNT_20261203.md`, `docs/audits/fund-recovery-register-20261203.md`, `docs/engineering/SECURITY_FINDINGS.md`; small fixes in `packages/{payment-uri,btc-silent-payments,tx-review}`; this entry. A file that an open PR owns is reported, not edited.
 Acceptance: red regression test before each fix, affected checks run and reported with real outcomes, no contract, dependency, workflow or stopped-product change. Not an independent audit.
+# BL-06 third-party register regeneration and drift gate (2026-12-16)
+
+Worker: Claude Code, lane `bl06`. Branch `nodata/determined-curie-bc4agx-bl06-third-party-register`, base `main` `d428dffc57472149bf64bfced016965a972e3b7a`. Local commits only.
+Owned paths: `THIRD_PARTY.md`, `docs/tools/third-party-table.mjs`, new `scripts/tests/third-party-register.test.mjs`, and this additive claim. `.github/workflows/ci.yml` is not edited: the new test runs through the existing `scripts/tests/*.test.mjs` step.
+Acceptance: `node docs/tools/third-party-table.mjs --check` exits 0; curated note for `@bufbuild/protobuf` 2.17.0 (runtime dependency of `packages/btc-silent-payments`); the install-script facts name every lockfile entry with an install script (`fsevents`, `keccak`, `secp256k1`, all dev only) instead of claiming `fsevents` is the only one; a script test fails on drift and its message says that every dependency-bump PR must run `--write`. No new dependency, no workflow change, no change to any shipped package.
+Known limitation (review repair): the drift test does not run on docs-only pull requests, because `.github/workflows/ci.yml` treats `THIRD_PARTY.md` and `docs/tools/third-party-table.mjs` as docs and skips `ts-test`; it runs on pushes to `main` and on any pull request that changes a non-docs file (every dependency bump). Closing it needs a `ci.yml` filter change, left to the lead. The generator sorts rows by code unit, so `--write` and `--check` no longer depend on the machine locale.
 
 ---
 
