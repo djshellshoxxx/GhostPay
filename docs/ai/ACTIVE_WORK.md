@@ -6322,3 +6322,12 @@ Acceptance:
 # Policy payment approval preflight against the durable journal (2026-12-14)
 
 Worker Codex, GP-PAYMENT-RECOVERY-FINAL. Branch `fix/policy-approval-journal-preflight-20261214`, base `2dc73377bb61f8286cd8b8de7eed9911cf85dfb4`. Own `apps/web/src/features/policy/send.ts`, the corresponding stale-mirror regression in `PolicyView.guard.test.tsx`, and this entry. Refuse a redundant ERC-20 approval when the payment guard is visible only to the authoritative journal. Verify the exact wallet request sequence and a distinct positive control. Reuse the wallet's existing in-lock admission hook. No changes to feature flags, journal internals, wallet, checkout, or the explicit-repeat contract on main.
+
+# Lane B worker B1: ux-vault merge/scope and sweep journal salvage defensive review (2026-12-17)
+
+Worker: B1 (Claude Code sub-worker of lead session `01Tj2Yd2ty97sH1h9nNq5Zgp`). Branch `claude/recovery-merge-1797493641`; base `d428dffc57472149bf64bfced016965a972e3b7a`.
+Owned paths: `packages/ux-vault/src/merge.ts`, `seller-scope.ts`, `search.ts`, `bytes.ts`, `errors.ts` (same dir; new tests beside them), `apps/web/src/lib/sweepJournalSalvage.ts` (new test beside it), this additive entry. No open PR touches these files (checked 2026-12-17).
+Not touched: contracts, backend, relayer, workflows, dependencies, crypto, stopped products, any other path.
+Acceptance: defensive source review of backup/import merge, sole-copy protection, seller scope, byte edges and sweep journal salvage. Each real defect gets a red test first, then a minimal fix, one commit each. No defect means no code commit. Affected typecheck, lint and tests run once at end; secret scan run; real results reported. Testnet only, synthetic fixtures only.
+
+Result (B1, 2026-12-17): three defects fixed, red test first each. `9b2381d1b` sweep discard keeps readable locks when one record is strict-JSON junk; `bd27d1853` sweep discard never drops a pending lock to fit the 64 cap; `23177fd93` address-book merge no longer drops a backup contact that holds an address another contact vacates (policy `incoming`). Checks on this head: `node scripts/agent/affected.mjs --run --checks typecheck,lint,test` (web, cli, ux-vault) all pass; `bash scripts/scan-secrets.sh` ok. Observation outside owned paths, not fixed: `discardSweepJournalAfterReview` in `apps/web/src/state.tsx` removes the legacy tab-scoped journal without salvaging its readable locks.

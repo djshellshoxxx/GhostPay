@@ -59,6 +59,8 @@ function unionTags(a: readonly string[], b: readonly string[]): string[] {
  * 3. Different id, same network+address: treated as the same payee; local kept, tags unioned,
  *    incoming id discarded, reported as `duplicate-address`.
  * 4. Otherwise added; look-alike/confusable findings versus the merged book are reported as warnings.
+ * Contacts whose id the book already has are processed before new ones, so an address one of them vacates is free for a new
+ * contact that holds it (the result does not depend on the order of the backup).
  * Fails with LIMIT (nothing applied) if the result would exceed {@link MAX_CONTACTS}.
  * @security Backups are untrusted input; the report must be shown to the user, and warnings reviewed.
  */
@@ -91,7 +93,11 @@ export function mergeBooks(
   const conflicts: MergeConflict[] = [];
   const warnings: (Finding & { newContactId: string })[] = [];
 
-  for (const inc of incoming.contacts) {
+  // Contacts the book already has by id go first: one that moves off an address frees it before a new contact that holds that
+  // address is judged a duplicate of it, so the outcome does not depend on the order of the backup.
+  const known = new Set(work.map((c) => c.id));
+  const ordered = [...incoming.contacts.filter((c) => known.has(c.id)), ...incoming.contacts.filter((c) => !known.has(c.id))];
+  for (const inc of ordered) {
     const byId = work.findIndex((c) => c.id === inc.id);
     const cur = byId >= 0 ? work[byId] : undefined;
     if (cur) {
