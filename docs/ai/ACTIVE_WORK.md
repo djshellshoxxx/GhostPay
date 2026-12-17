@@ -6528,3 +6528,8 @@ Acceptance:
 - `verifySignedPolicy` enforces optional monotonic `generatedAt` floor (`--policy-min-generated-at`), optional `--require-policy-expiry`, and preserves `status: 'failed'` ahead of stale `latestVersion` warnings; CLI rejects dangling `--tag`/`--ancestor-of` without `--verify-tag` and `--policy-sig`/`--policy-min-generated-at`/`--require-policy-expiry` without `--policy`; `sanitizeDiagnosticText` strips ANSI/OSC escapes, Unicode Bidi controls, newlines, and control bytes; `ssh-keygen -Y` avoids large stdin EPIPE via scoped temp payload file fd; `.github/actions/release-verify/selftest.sh` passes end-to-end.
 - Verified after final review fixes and `origin/main` `5517b129` merge: `bash .github/actions/release-verify/selftest.sh` EXIT 0, `node --test scripts/tests/release-*.test.mjs` `148/148` PASS (`0` fail, `0` skip), `bash scripts/scan-secrets.sh` PASS, `node scripts/agent/package-map.mjs --check` PASS, independent security re-review PASS (`0` Critical/High/Medium).
 
+## Pages preview request-log privacy, 2026-12-10
+
+- Worker: Codex. Branch `fix/pages-preview-private-request-logs-20261210`, base `b4e7ff157efadf82139ae7f6e8b4c522c96f2851`.
+- Owned paths: `scripts/pages/serve-pages.mjs` and `scripts/pages/serve-pages.test.mjs`, plus this additive claim. The 233 open PRs inspected have no changed-file overlap on these two paths.
+- Acceptance: when local preview request logging is enabled, expose only the HTTP method and response status. Check success, redirect, missing-file and method-refusal responses with synthetic request data. Keep response behavior and the default disabled log setting.
