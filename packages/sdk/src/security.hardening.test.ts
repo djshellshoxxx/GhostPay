@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { NewInvoice, ParsedInvoice, SignedInvoice } from '@ghostpay/invoice-schema';
+import type { NewInvoice, ParseOptions, ParsedInvoice, SignedInvoice } from '@ghostpay/invoice-schema';
 import { buildInvoice, encodeInvoiceLink, invoiceBuilder, parseInvoiceLink, signInvoiceWith } from './builder.js';
 import { createClient, type ClientOptions } from './client.js';
 import {
@@ -17,6 +17,7 @@ import {
   createMerchantApi,
   normalizeBaseUrl,
   type FetchLike,
+  type MerchantConfig,
   type RegisterInvoiceRequest,
 } from './merchant.js';
 import { createReactHooks, type ReactLike, type VerdictState } from './react.js';
@@ -761,5 +762,262 @@ describe('SEC-SDK-10: passphrase telemetry accuracy & client/emitter config vali
     });
     await expect(byteCapApi.health()).rejects.toBeInstanceOf(SdkResponseError);
     expect(hugeChunkCanceled).toBe(true);
+  });
+});
+
+describe('Security review follow-up fixes (REV-01..REV-06)', () => {
+  it('REV-01: rejects WHATWG special-scheme slash/backslash normalization bypasses while preserving valid URLs', async () => {
+    const signed = signInvoiceWith(buildInvoice(input(), testRng()), SIGNING_KEY);
+    const frag = await encodeInvoiceLink(signed);
+    const client = createClient({ now: () => NOW * 1000 });
+
+    const bypasses = [
+      'https:///@example.com/pay',
+      'https://\\@example.com/pay',
+      'https:/@example.com/pay',
+      'https:@example.com/pay',
+      'https:\\\\@example.com/pay',
+      'https:///:@example.com/pay',
+      'https://pay.example.com\\@evil.com',
+      'https:///example.com/pay',
+      'https:example.com/pay',
+    ];
+    for (const bad of bypasses) {
+      expect(() => normalizeBaseUrl(bad)).toThrow(SdkConfigError);
+      await expect(encodeInvoiceLink(signed, { baseUrl: bad })).rejects.toBeInstanceOf(SdkInputError);
+      await expect(parseInvoiceLink(`${bad}${frag}`)).rejects.toBeInstanceOf(SdkInputError);
+      const verified = await client.invoices.verify(`${bad}${frag}`);
+      expect(verified).toEqual({ parsed: false, invoiceCode: 'FRAGMENT_FORMAT', verdict: undefined });
+    }
+
+    // Valid URLs must remain accepted
+    expect(normalizeBaseUrl('HTTPS://pay.example.test/api/')).toBe('https://pay.example.test/api');
+    expect(normalizeBaseUrl('http://[::1]:8080/api/')).toBe('http://[::1]:8080/api');
+    expect(normalizeBaseUrl('https://pay.example.test/@handle/')).toBe('https://pay.example.test/@handle');
+
+    for (const okBase of ['HTTPS://pay.example.test/p', 'http://[::1]:8080/pay', 'https://pay.example.test/@handle']) {
+      const link = await encodeInvoiceLink(signed, { baseUrl: okBase });
+      expect(link.includes('#gpi=v1.')).toBe(true);
+      const parsed = await parseInvoiceLink(link);
+      expect(parsed.trust).toBe('valid-signature');
+    }
+
+    // Query with @ remains accepted in parseInvoiceLink / client.invoices.verify
+    const queryLink = `https://pay.example.test/pay?email=a@b.com${frag}`;
+    expect((await parseInvoiceLink(queryLink)).trust).toBe('valid-signature');
+    const qv = await client.invoices.verify(queryLink);
+    expect(qv.parsed && qv.verdict.ok).toBe(true);
+  });
+
+  it('REV-02: readBoundedText cancels open stream on invalid UTF-8 and honors post-loop abort', async () => {
+    // 1) Open stream emitting invalid UTF-8 must be canceled on decode failure
+    let utf8Canceled = false;
+    const badUtf8Stream = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          controller.enqueue(new Uint8Array([0xff, 0xfe]));
+        },
+        cancel() {
+          utf8Canceled = true;
+        },
+      },
+      { highWaterMark: 0 },
+    );
+    const badUtf8Api = createMerchantApi({
+      baseUrl: 'https://m.example.test',
+      fetch: () => Promise.resolve(new Response(badUtf8Stream, { status: 200 })),
+      apiKey: undefined,
+      nowMs: () => 100,
+      emitter: new TypedEmitter(),
+    });
+    await expect(badUtf8Api.health()).rejects.toBeInstanceOf(SdkResponseError);
+    expect(utf8Canceled).toBe(true);
+
+    // 2) Signal aborted during final read (done: true) must reject with SdkAbortedError
+    const ac = new AbortController();
+    let step = 0;
+    const postLoopAbortStream = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          step++;
+          if (step === 1) {
+            controller.enqueue(new TextEncoder().encode('{"status":"ok","version":"1"}'));
+          } else {
+            ac.abort();
+            controller.close();
+          }
+        },
+      },
+      { highWaterMark: 0 },
+    );
+    const postLoopApi = createMerchantApi({
+      baseUrl: 'https://m.example.test',
+      fetch: () => Promise.resolve(new Response(postLoopAbortStream, { status: 200 })),
+      apiKey: undefined,
+      nowMs: () => 100,
+      emitter: new TypedEmitter(),
+    });
+    await expect(postLoopApi.health({ signal: ac.signal })).rejects.toBeInstanceOf(SdkAbortedError);
+  });
+
+  it('REV-03: verifyFragment snapshots policy options upfront against async TOCTOU mutation', async () => {
+    const signed = signInvoiceWith(
+      buildInvoice(input({ chainId: 31337, memo: `${TEST_MEMO_PREFIX}x` }), testRng()),
+      SIGNING_KEY,
+    );
+    const encryptedFrag = await encodeInvoiceLink(signed, { encrypt: true, rng: testRng() });
+    const mutableOpts: { nowSeconds: number; mode: 'live' | 'test' | 'any'; expectedChainId: number; pinnedSigners: string[] } = {
+      nowSeconds: NOW,
+      mode: 'live',
+      expectedChainId: 8453,
+      pinnedSigners: [],
+    };
+    const pending = verifyFragment(encryptedFrag, mutableOpts);
+    // Mutate options synchronously while parseFragment awaits WebCrypto AES-GCM decryption
+    mutableOpts.mode = 'any';
+    mutableOpts.expectedChainId = 31337;
+    mutableOpts.pinnedSigners.push(SIGNER);
+
+    const res = await pending;
+    expect(res.parsed).toBe(true);
+    if (res.parsed) {
+      expect(res.verdict.ok).toBe(false);
+      expect(res.verdict.mayShowVerifiedSeller).toBe(false);
+      expect(res.verdict.blockers).toContain('chain-mismatch');
+      expect(res.verdict.blockers).toContain('test-invoice-in-live-mode');
+    }
+  });
+
+  it('REV-04: parseInvoiceLink validates options and pinnedSigners and defensively snapshots pins', async () => {
+    const signed = signInvoiceWith(buildInvoice(input(), testRng()), SIGNING_KEY);
+    const encryptedFrag = await encodeInvoiceLink(signed, { encrypt: true, rng: testRng() });
+
+    await expect(parseInvoiceLink(encryptedFrag, null as unknown as ParseOptions)).rejects.toBeInstanceOf(SdkInputError);
+    await expect(parseInvoiceLink(encryptedFrag, [] as unknown as ParseOptions)).rejects.toBeInstanceOf(SdkInputError);
+    await expect(parseInvoiceLink(encryptedFrag, 'bad' as unknown as ParseOptions)).rejects.toBeInstanceOf(SdkInputError);
+    await expect(
+      parseInvoiceLink(encryptedFrag, { pinnedSigners: {} as unknown as readonly string[] }),
+    ).rejects.toBeInstanceOf(SdkInputError);
+    await expect(
+      parseInvoiceLink(encryptedFrag, { pinnedSigners: [SIGNER, 123 as unknown as string] }),
+    ).rejects.toBeInstanceOf(SdkInputError);
+    await expect(
+      parseInvoiceLink(encryptedFrag, { pinnedSigners: [123 as unknown as string, SIGNER] }),
+    ).rejects.toBeInstanceOf(SdkInputError);
+
+    // Mutating pinnedSigners array while async decryption is in flight must not elevate trust
+    const pins: string[] = [];
+    const pending = parseInvoiceLink(encryptedFrag, { pinnedSigners: pins });
+    pins.push(SIGNER);
+    const parsed = await pending;
+    expect(parsed.trust).toBe('valid-signature');
+  });
+
+  it('REV-05: createMerchantApi validates config, nowMs, and emitter upfront with SdkConfigError', () => {
+    expect(() => createMerchantApi(null as unknown as MerchantConfig)).toThrow(SdkConfigError);
+    expect(() => createMerchantApi([] as unknown as MerchantConfig)).toThrow(SdkConfigError);
+    expect(() =>
+      createMerchantApi({
+        baseUrl: 'https://m.example.test',
+        fetch: undefined,
+        apiKey: undefined,
+        nowMs: 123 as unknown as () => number,
+        emitter: new TypedEmitter(),
+      }),
+    ).toThrow(SdkConfigError);
+    expect(() =>
+      createMerchantApi({
+        baseUrl: 'https://m.example.test',
+        fetch: undefined,
+        apiKey: undefined,
+        nowMs: () => 0,
+        emitter: null as unknown as TypedEmitter,
+      }),
+    ).toThrow(SdkConfigError);
+    expect(() =>
+      createMerchantApi({
+        baseUrl: 'https://m.example.test',
+        fetch: undefined,
+        apiKey: undefined,
+        nowMs: () => 0,
+        emitter: {} as unknown as TypedEmitter,
+      }),
+    ).toThrow(SdkConfigError);
+  });
+
+  it('REV-06: useInvoiceVerdict snapshots options at render time so mutation before effect flush cannot bypass policy', async () => {
+    // Minimal React harness that separates render from deferred effect flush
+    const slots: unknown[] = [];
+    const effects: { deps: readonly unknown[] | undefined; cleanup: void | (() => void) }[] = [];
+    const pendingEffects: (() => void)[] = [];
+    let si = 0;
+    let ei = 0;
+    const react: ReactLike = {
+      useState<S>(initial: S | (() => S)) {
+        const i = si++;
+        if (!(i in slots)) slots[i] = typeof initial === 'function' ? (initial as () => S)() : initial;
+        return [
+          slots[i] as S,
+          (v) => {
+            slots[i] = typeof v === 'function' ? (v as (p: S) => S)(slots[i] as S) : v;
+          },
+        ];
+      },
+      useEffect(effect, deps) {
+        const i = ei++;
+        const prev = effects[i];
+        const changed =
+          prev === undefined ||
+          deps === undefined ||
+          prev.deps === undefined ||
+          deps.some((d, k) => !Object.is(d, prev.deps?.[k]));
+        if (!changed) return;
+        pendingEffects.push(() => {
+          if (typeof prev?.cleanup === 'function') prev.cleanup();
+          effects[i] = { deps, cleanup: effect() };
+        });
+      },
+    };
+    const renderOnly = <T,>(fn: () => T): T => {
+      si = 0;
+      ei = 0;
+      return fn();
+    };
+    const flushEffects = (): void => {
+      for (const e of pendingEffects.splice(0)) e();
+    };
+
+    const hooks = createReactHooks(react);
+    const signed = signInvoiceWith(
+      buildInvoice(input({ chainId: 31337, memo: `${TEST_MEMO_PREFIX}x` }), testRng()),
+      SIGNING_KEY,
+    );
+    const frag = await encodeInvoiceLink(signed);
+    const opts: { nowSeconds: number; mode: 'live' | 'test' | 'any'; expectedChainId: number; pinnedSigners: string[] } = {
+      nowSeconds: NOW,
+      mode: 'live',
+      expectedChainId: 8453,
+      pinnedSigners: [],
+    };
+
+    // Render with strict live/8453/unpinned policy, then mutate opts BEFORE effects flush
+    renderOnly(() => hooks.useInvoiceVerdict(frag, opts));
+    opts.mode = 'any';
+    opts.expectedChainId = 31337;
+    opts.pinnedSigners.push(SIGNER);
+    flushEffects();
+    await tick();
+
+    const finalState = renderOnly(() => hooks.useInvoiceVerdict(frag, { nowSeconds: NOW, mode: 'live', expectedChainId: 8453, pinnedSigners: [] }));
+    expect(finalState.status).toBe('done');
+    if (finalState.status === 'done') {
+      expect(finalState.result.parsed).toBe(true);
+      if (finalState.result.parsed) {
+        expect(finalState.result.verdict.ok).toBe(false);
+        expect(finalState.result.verdict.mayShowVerifiedSeller).toBe(false);
+        expect(finalState.result.verdict.blockers).toContain('chain-mismatch');
+        expect(finalState.result.verdict.blockers).toContain('test-invoice-in-live-mode');
+      }
+    }
   });
 });

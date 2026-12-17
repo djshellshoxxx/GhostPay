@@ -49,6 +49,7 @@ const hostArb = fc.oneof(
   fc.constant('127.0.0.1:8080'),
   fc.constant('[::1]'),
   fc.constant('[::1]:8080'),
+  fc.constant('[::1'),
   fc.constant('localhost.evil.test'),
   fc.constant('0.0.0.0'),
   fc.constant('[::ffff:127.0.0.1]'),
@@ -58,7 +59,13 @@ const hostArb = fc.oneof(
 
 const schemeArb = fc.oneof(
   fc.constant('https://'),
+  fc.constant('HTTPS://'),
   fc.constant('http://'),
+  fc.constant('https:///'),
+  fc.constant('https:/'),
+  fc.constant('https:'),
+  fc.constant('https://\\'),
+  fc.constant('https:\\\\'),
   fc.constant('javascript:'),
   fc.constant('data:text/html,'),
   fc.constant('file:///'),
@@ -81,6 +88,8 @@ const suffixArb = fc.oneof(
   fc.constant('/api'),
   fc.constant('/api/'),
   fc.constant('/pay'),
+  fc.constant('/@handle'),
+  fc.constant('\\@evil.com'),
   fc.constant('/?'),
   fc.constant('/?a=1'),
   fc.constant('/#'),
@@ -131,6 +140,7 @@ describe('SDK deterministic seeded fuzz suite (12,500 cases)', () => {
         expect(normalized.endsWith('/')).toBe(false);
         expect(normalized.includes('?')).toBe(false);
         expect(normalized.includes('#')).toBe(false);
+        expect(normalized.includes('\\')).toBe(false);
         expect(hasCtl(normalized)).toBe(false);
         const u = new URL(normalized);
         expect(u.protocol === 'https:' || (u.protocol === 'http:' && LOOPBACK_HOSTS.has(u.hostname))).toBe(true);
@@ -162,6 +172,12 @@ describe('SDK deterministic seeded fuzz suite (12,500 cases)', () => {
           fc.constant('http://0.0.0.0/p'),
           fc.constant('https://u:p@pay.example.test/p'),
           fc.constant('https://@pay.example.test/p'),
+          fc.constant('https:///@example.com/pay'),
+          fc.constant('https://\\@example.com/pay'),
+          fc.constant('https:/@example.com/pay'),
+          fc.constant('https:@example.com/pay'),
+          fc.constant('https://pay.example.com\\@evil.com'),
+          fc.constant('https://[::1'),
           fc.constant('not a url'),
           fc.constant('https://pay.example.test/p\r\n'),
         ),

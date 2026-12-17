@@ -107,11 +107,11 @@ function hasControlChar(s: string): boolean {
   return false;
 }
 
+const STRICT_HTTP_PREFIX_RE = /^https?:\/\/[^/?#\\]/i;
+
 function hasAuthorityAt(raw: string): boolean {
-  const schemeEnd = raw.indexOf('://');
-  if (schemeEnd === -1) return false;
-  const rest = raw.slice(schemeEnd + 3);
-  const authEnd = rest.search(/[/?#\\]/);
+  const rest = raw.slice(raw.indexOf('://') + 3);
+  const authEnd = rest.search(/[/?#]/);
   const authority = authEnd === -1 ? rest : rest.slice(0, authEnd);
   return authority.includes('@');
 }
@@ -131,7 +131,14 @@ function validateApiKey(apiKey: string): string {
 
 /** Normalizes and validates a merchant API base URL. https required except for loopback hosts. */
 export function normalizeBaseUrl(raw: string): string {
-  if (typeof raw !== 'string' || raw.length === 0 || raw !== raw.trim() || hasControlChar(raw)) {
+  if (
+    typeof raw !== 'string' ||
+    raw.length === 0 ||
+    raw !== raw.trim() ||
+    hasControlChar(raw) ||
+    !STRICT_HTTP_PREFIX_RE.test(raw) ||
+    raw.includes('\\')
+  ) {
     throw new SdkConfigError('baseUrl is not a valid URL');
   }
   if (raw.includes('?') || raw.includes('#') || hasAuthorityAt(raw)) {
@@ -236,30 +243,29 @@ async function readBoundedText(res: ResponseWithOptionalStream, signal: AbortSig
     const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
     let text = '';
     let totalBytes = 0;
+    let streamDone = false;
     try {
       for (;;) {
-        if (isAborted(signal)) {
-          await safeCancel(reader);
-          throw new SdkAbortedError();
-        }
+        if (isAborted(signal)) throw new SdkAbortedError();
         const { done, value } = await reader.read();
-        if (done) break;
+        if (done) {
+          streamDone = true;
+          break;
+        }
         if (value !== undefined) {
           totalBytes += value.byteLength;
-          if (totalBytes > MAX_RESPONSE_BYTES) {
-            await safeCancel(reader);
-            throw new SdkResponseError();
-          }
+          if (totalBytes > MAX_RESPONSE_BYTES) throw new SdkResponseError();
           text += decoder.decode(value, { stream: true });
-          if (text.length > MAX_RESPONSE_CHARS) {
-            await safeCancel(reader);
-            throw new SdkResponseError();
-          }
+          if (text.length > MAX_RESPONSE_CHARS) throw new SdkResponseError();
         }
       }
+      if (isAborted(signal)) throw new SdkAbortedError();
       text += decoder.decode();
       if (text.length > MAX_RESPONSE_CHARS) throw new SdkResponseError();
       return text;
+    } catch (err) {
+      if (!streamDone) await safeCancel(reader);
+      throw err;
     } finally {
       reader.releaseLock?.();
     }
@@ -282,6 +288,15 @@ async function readBoundedText(res: ResponseWithOptionalStream, signal: AbortSig
  * facts in {@link RegisterInvoiceRequest}. Error messages never include response bodies.
  */
 export function createMerchantApi(config: MerchantConfig): MerchantApi {
+  if (typeof config !== 'object' || config === null || Array.isArray(config)) {
+    throw new SdkConfigError('config must be an object');
+  }
+  if (typeof config.nowMs !== 'function') {
+    throw new SdkConfigError('nowMs must be a function');
+  }
+  if (typeof config.emitter !== 'object' || config.emitter === null || typeof config.emitter.emit !== 'function') {
+    throw new SdkConfigError('emitter must provide an emit function');
+  }
   const baseUrl = config.baseUrl === undefined ? undefined : normalizeBaseUrl(config.baseUrl);
   const apiKey = config.apiKey === undefined ? undefined : validateApiKey(config.apiKey);
   const configuredFetch = config.fetch;

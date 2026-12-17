@@ -76,7 +76,7 @@ function inTestRange(chainId: number): boolean {
 function validatePolicyOptions(options: Omit<VerifyOptions, 'pinnedSigners'>): {
   readonly nowSeconds: number;
   readonly mode: 'live' | 'test' | 'any';
-  readonly expectedChainId: number | undefined;
+  readonly expectedChainId?: number;
 } {
   if (typeof options !== 'object' || options === null || Array.isArray(options)) {
     throw new SdkInputError('options');
@@ -95,7 +95,7 @@ function validatePolicyOptions(options: Omit<VerifyOptions, 'pinnedSigners'>): {
   ) {
     throw new SdkInputError('expectedChainId');
   }
-  return { nowSeconds, mode, expectedChainId };
+  return expectedChainId === undefined ? { nowSeconds, mode } : { nowSeconds, mode, expectedChainId };
 }
 
 function assertParsedInvoiceShape(parsed: ParsedInvoice): void {
@@ -202,15 +202,16 @@ export function verifyInvoice(parsed: ParsedInvoice, options: Omit<VerifyOptions
  * @testVector verdict-matrix
  */
 export async function verifyFragment(fragment: string, options: VerifyOptions): Promise<FragmentVerification> {
-  validatePolicyOptions(options);
+  const policy = validatePolicyOptions(options);
+  const rawPins = options.pinnedSigners;
   let parsed: ParsedInvoice;
   try {
     let parseOpts: { readonly pinnedSigners?: readonly string[] } = {};
-    if (options.pinnedSigners !== undefined) {
-      if (!Array.isArray(options.pinnedSigners)) throw new TypeError('invalid pinnedSigners');
+    if (rawPins !== undefined) {
+      if (!Array.isArray(rawPins)) throw new TypeError('invalid pinnedSigners');
       const pins: string[] = [];
-      for (let i = 0; i < options.pinnedSigners.length; i++) {
-        const pin: unknown = options.pinnedSigners[i];
+      for (let i = 0; i < rawPins.length; i++) {
+        const pin: unknown = rawPins[i];
         if (typeof pin !== 'string') throw new TypeError('invalid pinnedSigner');
         pins.push(pin);
       }
@@ -220,5 +221,5 @@ export async function verifyFragment(fragment: string, options: VerifyOptions): 
   } catch (e) {
     return { parsed: false, invoiceCode: e instanceof InvoiceError ? e.code : 'UNKNOWN', verdict: undefined };
   }
-  return { parsed: true, invoice: parsed.invoice, verdict: verifyInvoice(parsed, options) };
+  return { parsed: true, invoice: parsed.invoice, verdict: verifyInvoice(parsed, policy) };
 }

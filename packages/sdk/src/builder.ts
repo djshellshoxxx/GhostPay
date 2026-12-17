@@ -54,11 +54,11 @@ function hasControlChar(s: string): boolean {
   return false;
 }
 
+const STRICT_HTTP_PREFIX_RE = /^https?:\/\/[^/?#\\]/i;
+
 function hasAuthorityAt(raw: string): boolean {
-  const schemeEnd = raw.indexOf('://');
-  if (schemeEnd === -1) return false;
-  const rest = raw.slice(schemeEnd + 3);
-  const authEnd = rest.search(/[/?#\\]/);
+  const rest = raw.slice(raw.indexOf('://') + 3);
+  const authEnd = rest.search(/[/?#]/);
   const authority = authEnd === -1 ? rest : rest.slice(0, authEnd);
   return authority.includes('@');
 }
@@ -98,6 +98,8 @@ function checkBase(baseUrl: string): string {
     baseUrl.length === 0 ||
     baseUrl !== baseUrl.trim() ||
     hasControlChar(baseUrl) ||
+    !STRICT_HTTP_PREFIX_RE.test(baseUrl) ||
+    baseUrl.includes('\\') ||
     baseUrl.includes('?') ||
     baseUrl.includes('#') ||
     hasAuthorityAt(baseUrl)
@@ -120,7 +122,7 @@ function checkBase(baseUrl: string): string {
 /**
  * Strictly extracts the `#gpi=v1.` fragment from either a bare fragment or a clean https (or loopback http) link.
  * Returns `null` for malformed links, disallowed schemes (`javascript:`, `data:`, non-loopback `http:`), credentials,
- * control characters, or missing `#gpi=v1.` prefix.
+ * backslashes, control characters, or missing `#gpi=v1.` prefix.
  *
  * @internal
  */
@@ -132,7 +134,14 @@ export function extractInvoiceFragment(link: unknown): string | null {
   const fragment = link.slice(at);
   if (!fragment.startsWith(FRAGMENT_PREFIX)) return null;
   const prefix = link.slice(0, at);
-  if (prefix !== prefix.trim() || hasAuthorityAt(prefix)) return null;
+  if (
+    prefix !== prefix.trim() ||
+    !STRICT_HTTP_PREFIX_RE.test(prefix) ||
+    prefix.includes('\\') ||
+    hasAuthorityAt(prefix)
+  ) {
+    return null;
+  }
   let u: URL;
   try {
     u = new URL(prefix);
@@ -171,14 +180,28 @@ export async function encodeInvoiceLink(signed: SignedInvoice, options: LinkOpti
 /**
  * Extracts the fragment from a link (or accepts a bare fragment) and parses + authenticates it.
  *
- * @throws {SdkInputError} If no `#gpi=v1.` fragment is present or the link prefix is not a safe https/loopback URL.
+ * @throws {SdkInputError} If no `#gpi=v1.` fragment is present, the link prefix is unsafe, or `options`/`pinnedSigners` is invalid.
  * @throws {SdkInvoiceError} On any parse failure; an invalid signature does not throw (see `trust`).
  * @security Treat a result with `trust: 'invalid-signature'` as a hard stop. Prefer `verifyFragment` for a full verdict.
  */
 export async function parseInvoiceLink(link: string, options: ParseOptions = {}): Promise<ParsedInvoice> {
   const fragment = extractInvoiceFragment(link);
   if (fragment === null) throw new SdkInputError('link');
-  return wrapInvoiceAsync(() => parseFragment(fragment, options));
+  if (typeof options !== 'object' || options === null || Array.isArray(options)) {
+    throw new SdkInputError('options');
+  }
+  let cleanOptions: ParseOptions = options;
+  if (options.pinnedSigners !== undefined) {
+    if (!Array.isArray(options.pinnedSigners)) throw new SdkInputError('pinnedSigners');
+    const pins: string[] = [];
+    for (let i = 0; i < options.pinnedSigners.length; i++) {
+      const pin: unknown = options.pinnedSigners[i];
+      if (typeof pin !== 'string') throw new SdkInputError('pinnedSigners');
+      pins.push(pin);
+    }
+    cleanOptions = { ...options, pinnedSigners: pins };
+  }
+  return wrapInvoiceAsync(() => parseFragment(fragment, cleanOptions));
 }
 
 /** Immutable invoice builder with defaults, convenient for merchants creating many similar invoices. */

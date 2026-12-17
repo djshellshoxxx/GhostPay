@@ -54,7 +54,14 @@ export function createReactHooks(React: ReactLike): ReactHooks {
   return {
     useInvoiceVerdict(fragment, options) {
       const [state, setState] = React.useState<VerdictState>({ status: 'idle' });
-      const pinKey = encodePinKey(options.pinnedSigners);
+      const { nowSeconds, expectedChainId, mode, pinnedSigners } = options;
+      const pinKey = encodePinKey(pinnedSigners);
+      const pinnedSnapshot =
+        pinnedSigners === undefined
+          ? undefined
+          : Array.isArray(pinnedSigners)
+            ? (pinnedSigners as readonly string[]).slice()
+            : pinnedSigners;
       React.useEffect(() => {
         if (fragment === null) {
           setState({ status: 'idle' });
@@ -63,12 +70,10 @@ export function createReactHooks(React: ReactLike): ReactHooks {
         let cancelled = false;
         setState({ status: 'loading' });
         const snapshot: VerifyOptions = {
-          nowSeconds: options.nowSeconds,
-          ...(options.expectedChainId === undefined ? {} : { expectedChainId: options.expectedChainId }),
-          ...(options.mode === undefined ? {} : { mode: options.mode }),
-          ...(options.pinnedSigners === undefined
-            ? {}
-            : { pinnedSigners: Array.isArray(options.pinnedSigners) ? (options.pinnedSigners as readonly string[]).slice() : options.pinnedSigners }),
+          nowSeconds,
+          ...(expectedChainId === undefined ? {} : { expectedChainId }),
+          ...(mode === undefined ? {} : { mode }),
+          ...(pinnedSnapshot === undefined ? {} : { pinnedSigners: pinnedSnapshot }),
         };
         void verifyFragment(fragment, snapshot).then(
           (result) => {
@@ -81,7 +86,7 @@ export function createReactHooks(React: ReactLike): ReactHooks {
         return () => {
           cancelled = true;
         };
-      }, [fragment, options.nowSeconds, options.expectedChainId, options.mode, pinKey]);
+      }, [fragment, nowSeconds, expectedChainId, mode, pinKey]);
       return state;
     },
     useGhostPayEvents(client, handler) {
