@@ -1,0 +1,40 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+ RUN  v5.0.5 /workspace/scratch/0d3243ee1417/GhostPay-c10/packages/invoice-schema
+
+stdout | src/receipts.c10-fuzz.test.ts > C10 signed receipt generated boundary campaigns > rejects generated malformed JSON without leaking supplied text
+{"campaign":"c10-signed-json","seed":12610001,"cases":10000}
+
+stdout | src/receipts.c10-fuzz.test.ts > C10 signed receipt generated boundary campaigns > rejects duplicate decoded keys, including escaped key spellings
+{"campaign":"c10-signed-duplicate-keys","seed":12610002,"cases":10000}
+
+·stdout | src/receipts.c10-fuzz.test.ts > C10 signed receipt generated boundary campaigns > enforces the byte bound before parsing oversized files
+{"campaign":"c10-signed-oversize","seed":12610003,"cases":10000}
+
+·stdout | src/receipts.c10-fuzz.test.ts > C10 signed receipt generated boundary campaigns > rejects invalid Unicode and non-ASCII signed-field substitutions
+{"campaign":"c10-signed-unicode","seed":12610004,"cases":10000}
+
+·stdout | src/receipts.c10-fuzz.test.ts > C10 signed receipt generated boundary campaigns > rejects unexpected properties and accessors without invoking them
+{"campaign":"c10-signed-object-shape","seed":12610005,"cases":10000}
+
+·stdout | src/receipts.c10-fuzz.test.ts > C10 signed receipt generated boundary campaigns > rejects amount overflow and non-integer precision encodings
+{"campaign":"c10-signed-amount","seed":12610006,"cases":10000}
+
+·stdout | src/receipts.c10-fuzz.test.ts > C10 signed receipt generated boundary campaigns > rejects invalid chain identifiers and timestamp numbers
+{"campaign":"c10-signed-integer-policy","seed":12610007,"cases":10000}
+
+·stdout | src/receipts.c10-fuzz.test.ts > C10 signed receipt generated boundary campaigns > rejects canonical but unsigned mutations of payment facts
+{"campaign":"c10-signed-signed-facts","seed":12610008,"cases":10000}
+
+·stdout | src/receipts.c10-fuzz.test.ts > C10 signed receipt generated boundary campaigns > rejects mutated compact signatures and digests
+{"campaign":"c10-signed-signature-digest","seed":12610009,"cases":10000}
+
+·stdout | src/receipts.c10-fuzz.test.ts > C10 signed receipt generated boundary campaigns > rejects replay under different invoice, payment or trust bindings
+{"campaign":"c10-signed-binding-replay","seed":12610010,"cases":10000}
+
+··
+
+ Test Files  1 passed (1)
+      Tests  10 passed (10)
+   Start at  17:03:58
+   Duration  88.69s (tests 100%)

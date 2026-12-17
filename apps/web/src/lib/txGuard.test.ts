@@ -1,8 +1,9 @@
-import { ChainAdapterError, FEE_SCHEDULE, createClient, erc20Abi, findChain, type Address, type ChainConfig } from '@ghostpay/chain-adapters';
+import { buildPaymentTx, ChainAdapterError, FEE_SCHEDULE, createClient, erc20Abi, findChain, type Address, type ChainConfig, type Hex } from '@ghostpay/chain-adapters';
+import { parseCompressedPoint } from '@ghostpay/core-crypto';
 import { encodeFunctionData } from 'viem/utils';
 import { afterEach, describe, expect, it } from 'vitest';
 import { FAKE_ROUTER, FAKE_SWEEP_RELAYER, fakeManifest } from '../test/fakeManifest';
-import { NOW, makeParsed } from '../test/invoiceFixtures';
+import { NOW, USDC_84532, makeParsed } from '../test/invoiceFixtures';
 import { MockWallet } from '../test/mockWallet';
 import { mockRpc } from '../test/mockRpc';
 import { createPayContext, reviewInvoice, buildFinal } from './pay';
@@ -177,7 +178,67 @@ describe('router payment review before the wallet prompt', () => {
     const other = fakeManifest(84532);
     expect(() => guardRouterPayment(built.tx, built.preview, { ...other, router: FAKE_SWEEP_RELAYER }, NOW)).toThrow(/UNKNOWN_TO/);
     expect(guardRouterPayment(built.tx, built.preview, manifest, NOW)).toBe('reviewed');
-    expect(guardRouterPayment(built.tx, { ...built.preview, method: 'payERC20WithBuffer' }, manifest, NOW)).toBe('skipped-buffer');
+    const relabelled = { ...built.preview, method: 'payERC20WithBuffer' };
+    expect(() => guardRouterPayment(built.tx, relabelled, manifest, NOW)).toThrow(/MISMATCH_METHOD/);
+    expect(() => guardRouterPayment(built.tx, relabelled, manifest, NOW)).not.toThrow(/TOKEN_NOT_ALLOWLISTED/);
     void FAKE_ROUTER;
+  });
+
+  it("reviews a buffer payment's final bytes", async () => {
+    const { parsed } = await makeParsed({ token: USDC_84532, tokenAmount: '10' });
+    const ctx = await createPayContext(reviewInvoice(parsed, NOW, { status: 'loaded', manifest }), undefined, { nowSeconds: NOW });
+    const q = { bufferWei: 240_000_000_000_000n, maxFeePerGas: 2_000_000_000n, gasLimit: 100_000n, safetyBps: 2000n, quotedAt: NOW, expiresAt: NOW + 60, gasSource: 'default' } as const;
+    const deadline = NOW + 1_800;
+    const built = buildFinal(ctx, { nowSeconds: NOW, deadlineSeconds: deadline, buffer: q });
+
+    expect(guardRouterPayment(built.tx, built.preview, manifest, NOW)).toBe('reviewed-buffer');
+    expect(guardRouterPayment(built.tx, built.preview, manifest, deadline - 1_800)).toBe('reviewed-buffer');
+    expect(guardRouterPayment(built.tx, built.preview, manifest, deadline - 1)).toBe('reviewed-buffer');
+
+    const otherManifest = { ...fakeManifest(84532), router: FAKE_SWEEP_RELAYER };
+    expect(() => guardRouterPayment(built.tx, built.preview, otherManifest, NOW)).toThrow(/UNKNOWN_TO/);
+    expect(() => guardRouterPayment(built.tx, built.preview, manifest, deadline)).toThrow(/DEADLINE_EXPIRED/);
+    expect(() => guardRouterPayment(built.tx, built.preview, manifest, deadline - 1_801)).toThrow(/DEADLINE_BEYOND_POLICY/);
+    expect(() => guardRouterPayment(built.tx, { ...built.preview, stealth: ACCOUNT }, manifest, NOW)).toThrow(/MISMATCH_STEALTH/);
+    expect(() => guardRouterPayment(built.tx, { ...built.preview, gross: built.preview.gross + 1n }, manifest, NOW)).toThrow(/MISMATCH_GROSS/);
+    expect(() => guardRouterPayment(built.tx, { ...built.preview, metadata: '0x00' }, manifest, NOW)).toThrow(/MISMATCH_METADATA/);
+
+    const spoofedNonBuffer = { ...built.preview, method: 'payERC20' };
+    expect(() => guardRouterPayment(built.tx, spoofedNonBuffer, manifest, NOW)).toThrow(/MISMATCH_METHOD/);
+    expect(() => guardRouterPayment(built.tx, spoofedNonBuffer, manifest, NOW)).not.toThrow(/BUFFER_PAYMENT_UNSUPPORTED/);
+
+    expect(() => guardRouterPayment({ ...built.tx, value: 0n }, built.preview, manifest, NOW)).toThrow(/BUFFER_PAYMENT_UNSUPPORTED|MISMATCH_METADATA/);
+    const lastByteTampered = { ...built.tx, data: `${built.tx.data.slice(0, -2)}${built.tx.data.endsWith('ff') ? '00' : 'ff'}` as Hex };
+    expect(() => guardRouterPayment(lastByteTampered, built.preview, manifest, NOW)).toThrow(/BUFFER_PAYMENT_UNSUPPORTED|MISMATCH_METADATA/);
+
+    // Unlisted token allowed by test override must be refused by reviewPolicy's compiled token allowlist.
+    const chainCfg = findChain(84532);
+    if (chainCfg === undefined) throw new Error('Base Sepolia config missing');
+    const hex = built.preview.ephemeralPublicKey.slice(2);
+    const eph = new Uint8Array(hex.length / 2);
+    for (let i = 0; i < eph.length; i++) eph[i] = Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+    const unlistedToken = '0x9999999999999999999999999999999999999999' as Address;
+    const unlistedBuilt = buildPaymentTx({
+      chain: chainCfg,
+      deployment: manifest,
+      invoice: { chainId: 84532, token: unlistedToken },
+      payment: {
+        stealthAddress: built.preview.stealth,
+        ephemeralPublicKey: parseCompressedPoint(eph),
+        viewTag: Uint8Array.of(Number.parseInt(built.preview.metadata.slice(2, 4), 16)),
+      },
+      grossAmount: built.preview.gross,
+      deadline: built.preview.deadline,
+      now: BigInt(NOW),
+      buffer: { bufferWei: q.bufferWei, maxBufferWei: q.bufferWei },
+      findTokenFn: (chainId, address) => ({
+        chainId,
+        address: address as Address,
+        symbol: 'FAKE',
+        decimals: 6,
+        permit: false,
+      }),
+    });
+    expect(() => guardRouterPayment(unlistedBuilt.tx, unlistedBuilt.preview, manifest, NOW)).toThrow(/TOKEN_NOT_ALLOWLISTED/);
   });
 });

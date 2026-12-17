@@ -1,0 +1,32 @@
+run 20261209T113928Z-final-ff-pages-https kind=firefox-esr origin=pages-https profile=lean artifact=/tmp/claude-0/s/514763226977/scratchpad/pages-lean-final/site files=18
+pref probe (default-branch restore plan)
+pref plan: restore 3, clear 3, counts {"automation":94,"security":6,"equal-to-default":8,"bookkeeping":31}
+level Firefox ESR
+  Firefox ESR (no levels)/pages-https FF-PREFS: PASS - no security/permission/privacy/fingerprinting/JS/NoScript pref differs from the browser default branch after start (rema
+  Firefox ESR (no levels)/pages-https FF-LOAD: PASS - secureContext=true subtle=true wasm=object
+  Firefox ESR (no levels)/pages-https FF-ASSETS: PASS - all subresources same-origin; every app-isolated SOCKS connect targeted the app origin host and port
+  Firefox ESR (no levels)/pages-https FF-NAV: FAIL - app connected beyond the onion origin during navigation [includes 1 unattributed SOCKS connection(s): plain Firefox has 
+  Firefox ESR (no levels)/pages-https FF-INVOICE: PASS - invoice link created, copied (button feedback) and exported as .txt and payment-request file
+  Firefox ESR (no levels)/pages-https FF-QR: PASS - QR drawn locally in the page (inline SVG)
+  Firefox ESR (no levels)/pages-https FF-QR-DECODE: PASS - the invoice QR decodes to exactly the copied link only after the element is enlarged to 625x625; at its natural on-page 
+  Firefox ESR (no levels)/pages-https FF-QR-IMAGE: PASS - the QR image was read by the app ("QR text accepted.")
+  Firefox ESR (no levels)/pages-https FF-IMPORT: PASS - payment-request file and pasted link both reviewed locally
+  Firefox ESR (no levels)/pages-https FF-BACKUP: PASS - encrypted keystore (scrypt/AES-GCM envelope) downloaded and verified in-app; passphrase and keys absent from file
+  Firefox ESR (no levels)/pages-https FF-IDLE: FAIL - off-origin connection while idle
+  Firefox ESR (no levels)/pages-https FF-RESTORE: PASS - backup restored in a fresh browser profile; public meta-address identical
+  Firefox ESR (no levels)/pages-https FF-CSP-RESTORE: PASS - CSP meta present; zero CSP violations logged across all visited views (detector proven by the csp control)
+  Firefox ESR (no levels)/pages-https FF-OFFLINE: PASS - recovery from the encrypted backup works in the already-loaded tab with all network refused; a fresh load needs the netw
+  Firefox ESR (no levels)/pages-https FF-WALLET: PASS - truthful no-wallet state; the page issued discovery only in-page; zero provider/network requests
+  Firefox ESR (no levels)/pages-https FF-UNSUPPORTED: PASS - camera and malformed-input paths fail closed with a visible message
+  Firefox ESR (no levels)/pages-https FF-LOCK: PASS - wipe/lock cleared keys, seller-only views (Create invoice) refused, and 10 s of silence followed
+  Firefox ESR (no levels)/pages-https FF-RPC-CONSENT: PASS - zero RPC attempts before the explicit Test; after it the synthetic RPC answered and the app showed Connected; none after
+  Firefox ESR (no levels)/pages-https FF-CSP: PASS - CSP meta present; zero CSP violations logged across all visited views (detector proven by the csp control)
+  Firefox ESR (no levels)/pages-https FF-DIRECT: PASS - strace of every browser session (main, restore) shows no direct connection (or loopback connect to an unlisted port) bey
+  Firefox ESR (no levels)/pages-https FF-DNS: PASS - strace of every browser session (main, restore) shows no DNS (port 53) traffic beyond the idle-browser baseline (2 basel
+control CTRL-CSP-DETECTOR: DETECTOR WORKS
+control CTRL-PROXIED-NOT-FLAGGED: NOT FLAGGED (correct)
+control CTRL-MUTATION-PROXY-TYPE-0: DETECTED (detector works; plain Firefox honours proxy.type=0)
+control CTRL-MUTATION-DIRECT-CONNECT: DETECTED (detector works)
+control CTRL-MUTATION-DNS: NOT DISCRIMINATING: the same DNS destination is in the idle-browser baseline (the browser resolves names itself); strace cannot attribute a lookup to the page
+report: /tmp/claude-0/s/514763226977/scratchpad/final-runs/20261209T113928Z-final-ff-pages-https/report.json
+exit code 1 (1 = a qualification case FAILed, 3 = none failed but one is BLOCKED/NOT RUN/missing, 0 otherwise; controls excluded)

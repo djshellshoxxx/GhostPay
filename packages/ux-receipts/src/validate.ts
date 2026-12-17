@@ -28,9 +28,11 @@ export function isDecimals(n: unknown): n is number {
   return typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= 36;
 }
 
+const MAX_UINT256 = (1n << 256n) - 1n;
+
 /** Positive integer, no leading zeros, at most 78 digits (uint256 range). */
 export function isAmountBase(s: unknown): s is string {
-  return typeof s === 'string' && /^[1-9][0-9]{0,77}$/.test(s);
+  return typeof s === 'string' && /^[1-9][0-9]{0,77}$/.test(s) && BigInt(s) <= MAX_UINT256;
 }
 
 /** Lowercase 32-byte hex with optional 0x. */
@@ -56,12 +58,13 @@ export function isRedactedAddress(s: unknown): s is string {
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
 const BIDI_AND_INVISIBLE = /[\u061c\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/;
 
-/** Memo text rule: 1..140 UTF-16 units, no control, bidi-override or zero-width chars. */
+/** Memo text rule: 1..140 UTF-16 units, well-formed Unicode, no control, bidi-override or zero-width chars. */
 export function isSafeMemo(s: unknown): s is string {
   return (
     typeof s === 'string' &&
     s.length >= 1 &&
     s.length <= MAX_MEMO_LENGTH &&
+    isWellFormedString(s) &&
     !CONTROL.test(s) &&
     !BIDI_AND_INVISIBLE.test(s)
   );
@@ -77,4 +80,17 @@ const FORBIDDEN_NAME = /key|seed|mnemonic|secret|viewing|spending|private|stealt
 /** True if a property name looks like key material. */
 export function isForbiddenFieldName(name: string): boolean {
   return FORBIDDEN_NAME.test(name.replace(/[-_ ]/g, ''));
+}
+
+/** True when the string has no lone UTF-16 surrogates. */
+export function isWellFormedString(s: string): boolean {
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c >= 0xd800 && c <= 0xdbff) {
+      const n = s.charCodeAt(i + 1);
+      if (!(n >= 0xdc00 && n <= 0xdfff)) return false;
+      i++;
+    } else if (c >= 0xdc00 && c <= 0xdfff) return false;
+  }
+  return true;
 }

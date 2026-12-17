@@ -11,8 +11,9 @@
 
 All five items have merged source on main `7886e1d2`: masking #708, clipboard #668/#687/#874 (closeout #893), account,
 vault and session revocation #691 with idle lock #689, account-scoped history inside the mask #691, exports and
-notifications #675. The remaining lifecycle gap, a deliberate lock that reaches every tab, is on branch
-`claude/gifted-carson-byghco` ([handoff](PRIVACY_UX_286_FINAL_20261210.md)). Integration evidence is not release
+notifications #675. The remaining lifecycle gap, a deliberate lock that reaches every tab, merged on main `803cddea` through
+[PR #972](https://github.com/djshellshoxxx/GhostPay/pull/972) under integration lock generation 88; hosted CI on that
+main commit: 32 of 32 passed ([handoff](PRIVACY_UX_286_FINAL_20261210.md)). Integration evidence is not release
 qualification: the deferred stress, cross-browser, native-review and audit work in that handoff stays open.
 
 ## Current status (2026-11-18 consolidation)

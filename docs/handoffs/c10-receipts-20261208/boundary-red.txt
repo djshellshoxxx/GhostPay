@@ -1,0 +1,215 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+ RUN  v5.0.5 /workspace/scratch/0d3243ee1417/GhostPay-c10/packages/invoice-schema
+
+xxxxxxxxxxxxxxxxxxxxxxx·
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 23 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/receipts.c10-boundary.test.ts > C10 signed receipt data boundaries > refuses an accessor that presents different invoice digests to verification and binding
+AssertionError: expected function to throw an error, but it didn't
+ ❯ src/receipts.c10-boundary.test.ts:17:8
+     15|     });
+     16|     expect(() => bindReceiptToInvoice(input, { ...C10_BINDING, invoice…
+     17|       .toThrow(expect.objectContaining({ code: 'SIGNATURE' }));
+       |        ^
+     18|     expect(reads).toBe(0);
+     19|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/23]⎯
+
+ FAIL  src/receipts.c10-boundary.test.ts > C10 signed receipt data boundaries > does not invoke a receipt getter for invoiceDigest
+ FAIL  src/receipts.c10-boundary.test.ts > C10 signed receipt data boundaries > does not invoke a receipt getter for chainId
+ FAIL  src/receipts.c10-boundary.test.ts > C10 signed receipt data boundaries > does not invoke a receipt getter for txHash
+ FAIL  src/receipts.c10-boundary.test.ts > C10 signed receipt data boundaries > does not invoke a receipt getter for stealthAddress
+ FAIL  src/receipts.c10-boundary.test.ts > C10 signed receipt data boundaries > does not invoke a receipt getter for asset
+ FAIL  src/receipts.c10-boundary.test.ts > C10 signed receipt data boundaries > does not invoke a receipt getter for amountMinorUnits
+ FAIL  src/receipts.c10-boundary.test.ts > C10 signed receipt data boundaries > does not invoke a receipt getter for issuedAt
+ FAIL  src/receipts.c10-boundary.test.ts > C10 signed receipt data boundaries > does not invoke a receipt getter for version
+ FAIL  src/receipts.c10-boundary.test.ts > C10 signed receipt data boundaries > does not invoke a receipt getter for signerPublicKey
+ FAIL  src/receipts.c10-boundary.test.ts > C10 signed receipt data boundaries > does not invoke a receipt getter for signature
+AssertionError: expected true to be false // Object.is equality
+
+- Expected
++ Received
+
+- false
++ true
+
+ ❯ src/receipts.c10-boundary.test.ts:25:34
+     23|     const input = { ...C10_RECEIPT };
+     24|     Object.defineProperty(input, key, { enumerable: true, get: getter …
+     25|     expect(verifyReceipt(input)).toBe(false);
+       |                                  ^
+     26|     expect(() => receiptJson(input)).toThrow(expect.objectContaining({…
+     27|     expect(getter).not.toHaveBeenCalled();
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/23]⎯
+
+ FAIL  src/receipts.c10-boundary.test.ts > C10 signed receipt data boundaries > refuses payload accessors before signing and does not expose their error text
+AssertionError: expected error to match asymmetric matcher
+
+- Expected
++ Received
+
+- ObjectContaining {
+-   "code": "SCHEMA",
++ Error {
++   "message": "synthetic-private-marker",
+  }
+
+ ❯ src/receipts.c10-boundary.test.ts:34:47
+     32|     const input = { ...C10_FIELDS };
+     33|     Object.defineProperty(input, 'amountMinorUnits', { enumerable: tru…
+     34|     expect(() => signReceipt(input, C10_KEY)).toThrow(expect.objectCon…
+       |                                               ^
+     35|     expect(getter).not.toHaveBeenCalled();
+     36|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/23]⎯
+
+ FAIL  src/receipts.c10-boundary.test.ts > C10 signed receipt data boundaries > validates payload data properties without executing accessors
+AssertionError: expected function to throw an error, but it didn't
+ ❯ src/receipts.c10-boundary.test.ts:42:49
+     40|     const input = { ...C10_PAYLOAD };
+     41|     Object.defineProperty(input, 'amountMinorUnits', { enumerable: tru…
+     42|     expect(() => validateReceiptPayload(input)).toThrow(SignedReceiptE…
+       |                                                 ^
+     43|     expect(getter).not.toHaveBeenCalled();
+     44|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/23]⎯
+
+ FAIL  src/receipts.c10-boundary.test.ts > C10 signed receipt data boundaries > retains detached immutable evidence after the caller changes a verified input
+AssertionError: expected { …(10) } to deeply equal { …(10) }
+
+- Expected
++ Received
+
+  {
+-   "amountMinorUnits": "1000",
++   "amountMinorUnits": "999",
+    "asset": "native",
+    "chainId": 84532,
+    "invoiceDigest": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "issuedAt": 1800000000,
+-   "signature": "33c27dbe8230bd04cd9f7e8600beda1988d90cc5d0835311eaeb7a5861f5e9285ad3990d797a9942c58be0505a94cd43ea650f4629569cb098fc61c038085a3b",
++   "signature": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+    "signerPublicKey": "025cbdf0646e5db4eaa398f365f2ea7a0e3d419b7e0330e39ce92bddedcac4f9bc",
+    "stealthAddress": "0xcccccccccccccccccccccccccccccccccccccccc",
+    "txHash": "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "version": 1,
+  }
+
+ ❯ src/receipts.c10-boundary.test.ts:51:27
+     49|     input.amountMinorUnits = '999';
+     50|     input.signature = '0'.repeat(128);
+     51|     expect(bound.receipt).toEqual(C10_RECEIPT);
+       |                           ^
+     52|     expect(bound.receipt).not.toBe(input);
+     53|     expect(Object.isFrozen(bound.receipt)).toBe(true);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/23]⎯
+
+ FAIL  src/receipts.c10-boundary.test.ts > C10 signed receipt data boundaries > does not let a binding getter mutate evidence after its signature was checked
+AssertionError: expected function to throw an error, but it didn't
+ ❯ src/receipts.c10-boundary.test.ts:62:56
+     60|     const binding = { ...C10_BINDING, amountMinorUnits: '999' };
+     61|     Object.defineProperty(binding, 'invoiceDigest', { enumerable: true…
+     62|     expect(() => bindReceiptToInvoice(input, binding)).toThrow(SignedR…
+       |                                                        ^
+     63|     expect(getter).not.toHaveBeenCalled();
+     64|     expect(input).toEqual(C10_RECEIPT);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/23]⎯
+
+ FAIL  src/receipts.c10-boundary.test.ts > C10 signed receipt data boundaries > requires a boolean invoice signature result, not 1
+ FAIL  src/receipts.c10-boundary.test.ts > C10 signed receipt data boundaries > requires a boolean invoice signature result, not "true"
+ FAIL  src/receipts.c10-boundary.test.ts > C10 signed receipt data boundaries > requires a boolean invoice signature result, not {}
+ FAIL  src/receipts.c10-boundary.test.ts > C10 signed receipt data boundaries > requires a boolean invoice signature result, not undefined
+AssertionError: expected function to throw an error, but it didn't
+ ❯ src/receipts.c10-boundary.test.ts:70:8
+     68|     const binding = { ...C10_BINDING, invoiceSignatureValid: value } a…
+     69|     expect(() => bindReceiptToInvoice(C10_RECEIPT, binding))
+     70|       .toThrow(expect.objectContaining({ code: 'SIGNER_MISMATCH' }));
+       |        ^
+     71|   });
+     72|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/23]⎯
+
+ FAIL  src/receipts.c10-boundary.test.ts > C10 signed receipt data boundaries > exports exactly the verified data when source properties are nonenumerable
+SignedReceiptError: Receipt validation failed (MALFORMED).
+ ❯ parseVerifiedReceipt src/receipts.ts:173:37
+    171|   }
+    172|   const parsed = parseStrictJson(text);
+    173|   if (!verifyReceipt(parsed)) throw new SignedReceiptError('MALFORMED'…
+       |                                     ^
+    174|   return parsed;
+    175| }
+ ❯ src/receipts.c10-boundary.test.ts:76:12
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/23]⎯
+
+ FAIL  src/receipts.c10-boundary.test.ts > C10 signed receipt data boundaries > uses descriptor values rather than proxy property reads when taking its snapshot
+SignedReceiptError: Receipt validation failed (SIGNATURE).
+ ❯ bindReceiptToInvoice src/receipts.ts:145:36
+    143|  */
+    144| export function bindReceiptToInvoice(value: unknown, binding: ReceiptI…
+    145|   if (!verifyReceipt(value)) throw new SignedReceiptError('SIGNATURE');
+       |                                    ^
+    146|   const receipt = value;
+    147|   if (receipt.invoiceDigest !== binding.invoiceDigest.toLowerCase()) t…
+ ❯ src/receipts.c10-boundary.test.ts:82:12
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/23]⎯
+
+ FAIL  src/receipts.c10-boundary.test.ts > C10 signed receipt data boundaries > contains reflection failures without including caller-provided details
+AssertionError: expected error to match asymmetric matcher
+
+- Expected
++ Received
+
+- ObjectContaining {
+-   "code": "SCHEMA",
++ Error {
++   "message": "synthetic-private-marker",
+  }
+
+ ❯ src/receipts.c10-boundary.test.ts:91:49
+     89|       ownKeys: () => { throw new Error('synthetic-private-marker'); },
+     90|     });
+     91|     expect(() => validateReceiptPayload(input)).toThrow(expect.objectC…
+       |                                                 ^
+     92|     expect(verifyReceipt(input)).toBe(false);
+     93|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/23]⎯
+
+ FAIL  src/receipts.c10-boundary.test.ts > C10 signed receipt data boundaries > reports invalid curve points with the receipt error contract
+AssertionError: expected error to match asymmetric matcher
+
+- Expected
++ Received
+
+- ObjectContaining {
+-   "code": "SIGNER_KEY",
++ Error {
++   "message": "invalid field element: outside of range 0..ORDER",
+  }
+
+ ❯ src/receipts.c10-boundary.test.ts:97:8
+     95|   it('reports invalid curve points with the receipt error contract', (…
+     96|     expect(() => validateReceiptPayload({ ...C10_PAYLOAD, signerPublic…
+     97|       .toThrow(expect.objectContaining({ code: 'SIGNER_KEY' }));
+       |        ^
+     98|   });
+     99|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/23]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  23 failed | 1 passed (24)
+   Start at  16:57:45
+   Duration  694ms (tests 50%, transform 28%, import 19%, worker 2%)

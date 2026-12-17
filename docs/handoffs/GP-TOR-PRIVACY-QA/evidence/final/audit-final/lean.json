@@ -1,0 +1,1145 @@
+{
+ "tool": "artifact-audit/1",
+ "root": "/tmp/claude-0/s/514763226977/scratchpad/pages-lean-final/site",
+ "profile": "lean",
+ "files": [
+  {
+   "path": ".nojekyll",
+   "size": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "kind": "binary"
+  },
+  {
+   "path": "appearance.css",
+   "size": 3044,
+   "sha256": "129c6851c1e450c37d46648bd39e99e26b8a717e64ca4515eefa69f6b630d867",
+   "kind": "css"
+  },
+  {
+   "path": "assets/ar-D9f421cG.js",
+   "size": 363871,
+   "sha256": "b35aea17763262dfcb917969b7b68c0e12dcb6940755358c2fa81b61f7f48913",
+   "kind": "js"
+  },
+  {
+   "path": "assets/es-CQBE6vxP.js",
+   "size": 304009,
+   "sha256": "9a009fe5d17baaf01949550ddd28a4e609eea6db02524803ca86319b59f4b7af",
+   "kind": "js"
+  },
+  {
+   "path": "assets/index-Cdfq07Zl.js",
+   "size": 1513958,
+   "sha256": "09b452d0d3d5306b86e854316f4c6c5789b5a505e001e1bd4de2c95f6b2b57e3",
+   "kind": "js"
+  },
+  {
+   "path": "assets/ja-C5QbR35j.js",
+   "size": 356015,
+   "sha256": "5a582edda8aed959eb46573a0d5c495036919739b665a3d3c0edb23a3bf2a314",
+   "kind": "js"
+  },
+  {
+   "path": "assets/jsqr-1.4.0-OrrplSRO.js",
+   "size": 129968,
+   "sha256": "b6cf717fd832375561ff2db02a32d5761e8a8546cfde017d23731299031b19be",
+   "kind": "js"
+  },
+  {
+   "path": "assets/scanner.worker-aBRK3D4k.js",
+   "size": 62152,
+   "sha256": "03b6482738650680fb02b7272232a207fb2d49a195ad960628683fd7e881f7b5",
+   "kind": "js"
+  },
+  {
+   "path": "assets/style-qbzrQSwF.css",
+   "size": 13059,
+   "sha256": "443b9f63da7f32a019be37da4593fc469c0c92e867098d544a60a92cf5eac12c",
+   "kind": "css"
+  },
+  {
+   "path": "build-info.json",
+   "size": 197,
+   "sha256": "ef6406c5a4e204a12948f2f9a7e1d92bc259eda83b7632cf51c4826446d0959d",
+   "kind": "text"
+  },
+  {
+   "path": "cdl-mark.svg",
+   "size": 431,
+   "sha256": "97324a7919b037e20c06b0f982127faafb1366785ecf68f68bd0b61b2fc036aa",
+   "kind": "svg"
+  },
+  {
+   "path": "favicon.svg",
+   "size": 335,
+   "sha256": "a4ce933ba39b987c17cd41f4042fc0f486ade2b2509c49eb785aba125962d503",
+   "kind": "svg"
+  },
+  {
+   "path": "help.css",
+   "size": 6024,
+   "sha256": "04b0df6b0e99dab286a1422709687e958cafe3808733a8481ea803f71b6fea28",
+   "kind": "css"
+  },
+  {
+   "path": "help.html",
+   "size": 48633,
+   "sha256": "dcd65f5dc490a1a92e406892ff07bbe831e8b1371695bc8c10c9f9401640e6ee",
+   "kind": "html"
+  },
+  {
+   "path": "index.html",
+   "size": 6675,
+   "sha256": "98f400ec63b25ea592a0e230ef75b15c843213dfccb76717d7c13c8bb20b3fd2",
+   "kind": "html"
+  },
+  {
+   "path": "licenses/jsqr-1.4.0.txt",
+   "size": 11945,
+   "sha256": "8b2f1c4a56d9d35cb7c47a0b590b79f69dce0c14cba6227ac6e8d238614520b0",
+   "kind": "text"
+  },
+  {
+   "path": "pages-mirror.css",
+   "size": 643,
+   "sha256": "0185b681b3e3860c2f09b4422362366ecbd95ed93864722873bd764d03f91f51",
+   "kind": "css"
+  },
+  {
+   "path": "privacy.html",
+   "size": 18738,
+   "sha256": "d2feb9cdf39f79aad070aedefaaf29defbe6af6c3ce187da7c024d4c2bb36fbe",
+   "kind": "html"
+  }
+ ],
+ "html": {
+  "help.html": {
+   "csp": {
+    "raw": "default-src 'self'; script-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'",
+    "directives": {
+     "default-src": [
+      "'self'"
+     ],
+     "script-src": [
+      "'none'"
+     ],
+     "style-src": [
+      "'self'"
+     ],
+     "img-src": [
+      "'self'"
+     ],
+     "font-src": [
+      "'self'"
+     ],
+     "connect-src": [
+      "'none'"
+     ],
+     "object-src": [
+      "'none'"
+     ],
+     "base-uri": [
+      "'none'"
+     ],
+     "form-action": [
+      "'none'"
+     ]
+    },
+    "wasmAllowed": false
+   },
+   "referrer": "no-referrer",
+   "scripts": [],
+   "styleElements": 0,
+   "inlineHandlers": 0,
+   "styleAttrs": 0,
+   "sri": {
+    "present": 0,
+    "missing": 2
+   },
+   "links": [
+    {
+     "rel": "icon",
+     "href": "./favicon.svg",
+     "integrity": false
+    },
+    {
+     "rel": "stylesheet",
+     "href": "./appearance.css",
+     "integrity": false
+    },
+    {
+     "rel": "stylesheet",
+     "href": "./help.css",
+     "integrity": false
+    }
+   ]
+  },
+  "index.html": {
+   "csp": {
+    "raw": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https: wss:; object-src 'none'; base-uri 'none'; form-action 'none'; worker-src 'self'",
+    "directives": {
+     "default-src": [
+      "'self'"
+     ],
+     "script-src": [
+      "'self'"
+     ],
+     "style-src": [
+      "'self'"
+     ],
+     "img-src": [
+      "'self'",
+      "data:"
+     ],
+     "font-src": [
+      "'self'"
+     ],
+     "connect-src": [
+      "'self'",
+      "https:",
+      "wss:"
+     ],
+     "object-src": [
+      "'none'"
+     ],
+     "base-uri": [
+      "'none'"
+     ],
+     "form-action": [
+      "'none'"
+     ],
+     "worker-src": [
+      "'self'"
+     ]
+    },
+    "wasmAllowed": false
+   },
+   "referrer": "no-referrer",
+   "scripts": [
+    {
+     "offset": 1058,
+     "src": "./assets/index-Cdfq07Zl.js",
+     "type": "module",
+     "integrity": false,
+     "inlineBody": false
+    }
+   ],
+   "styleElements": 0,
+   "inlineHandlers": 0,
+   "styleAttrs": 0,
+   "sri": {
+    "present": 0,
+    "missing": 5
+   },
+   "links": [
+    {
+     "rel": "stylesheet",
+     "href": "./appearance.css",
+     "integrity": false
+    },
+    {
+     "rel": "icon",
+     "href": "./favicon.svg",
+     "integrity": false
+    },
+    {
+     "rel": "stylesheet",
+     "href": "./help.css",
+     "integrity": false
+    },
+    {
+     "rel": "stylesheet",
+     "href": "./assets/style-qbzrQSwF.css",
+     "integrity": false
+    },
+    {
+     "rel": "stylesheet",
+     "href": "./pages-mirror.css",
+     "integrity": false
+    }
+   ]
+  },
+  "privacy.html": {
+   "csp": {
+    "raw": "default-src 'self'; script-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'",
+    "directives": {
+     "default-src": [
+      "'self'"
+     ],
+     "script-src": [
+      "'none'"
+     ],
+     "style-src": [
+      "'self'"
+     ],
+     "img-src": [
+      "'self'"
+     ],
+     "font-src": [
+      "'self'"
+     ],
+     "connect-src": [
+      "'none'"
+     ],
+     "object-src": [
+      "'none'"
+     ],
+     "base-uri": [
+      "'none'"
+     ],
+     "form-action": [
+      "'none'"
+     ]
+    },
+    "wasmAllowed": false
+   },
+   "referrer": "no-referrer",
+   "scripts": [],
+   "styleElements": 0,
+   "inlineHandlers": 0,
+   "styleAttrs": 0,
+   "sri": {
+    "present": 0,
+    "missing": 2
+   },
+   "links": [
+    {
+     "rel": "icon",
+     "href": "./favicon.svg",
+     "integrity": false
+    },
+    {
+     "rel": "stylesheet",
+     "href": "./appearance.css",
+     "integrity": false
+    },
+    {
+     "rel": "stylesheet",
+     "href": "./help.css",
+     "integrity": false
+    }
+   ]
+  }
+ },
+ "externalUrls": [
+  {
+   "path": "assets/ar-D9f421cG.js",
+   "offset": 2894,
+   "url": "https://",
+   "kind": "literal",
+   "host": "",
+   "context": "\u0632\u0627\u0621 \u0645\u0646 GhostPay. \u0627\u0641\u062a\u062d \u0627\u0644\u062a\u0637\u0628\u064a\u0642 \u0645\u0646 \u0639\u0646\u0648\u0627\u0646\u0647 https://.\",\"app.checks.secure.unavailable\":\"\u0644\u0627 \u064a"
+  },
+  {
+   "path": "assets/ar-D9f421cG.js",
+   "offset": 139766,
+   "url": "wss://",
+   "kind": "literal",
+   "host": "",
+   "context": "\u0641\u0636 \u0639\u0646\u0648\u0627\u0646 URL \u0644\u0640 RPC: \u0627\u0633\u062a\u062e\u062f\u0645 https:// \u0623\u0648 wss://\u060c \u062f\u0648\u0646 \u0627\u0633\u0645 \u0645\u0633\u062a\u062e\u062f\u0645 \u0623\u0648 \u0643\u0644\u0645\u0629 \u0645\u0631\u0648\u0631 \u0623\u0648 \u062c\u0632\u0621.\",\""
+  },
+  {
+   "path": "assets/es-CQBE6vxP.js",
+   "offset": 3548,
+   "url": "https://",
+   "kind": "literal",
+   "host": "",
+   "context": ". Abra la aplicaci\u00f3n desde su direcci\u00f3n https://.\",\"app.checks.secure.unavailable\":\"Este"
+  },
+  {
+   "path": "assets/index-Cdfq07Zl.js",
+   "offset": 11569,
+   "url": "https://react.dev/errors/",
+   "kind": "literal",
+   "host": "react.dev",
+   "context": "s=t((e=>{var t=i();function n(e){var t=`https://react.dev/errors/`+e;if(1<arguments.length){t+=`?args[]=`"
+  },
+  {
+   "path": "assets/index-Cdfq07Zl.js",
+   "offset": 15373,
+   "url": "https://react.dev/errors/",
+   "kind": "literal",
+   "host": "react.dev",
+   "context": " t=o(),n=i(),r=c();function a(e){var t=`https://react.dev/errors/`+e;if(1<arguments.length){t+=`?args[]=`"
+  },
+  {
+   "path": "assets/index-Cdfq07Zl.js",
+   "offset": 112416,
+   "url": "http://www.w3.org/2000/svg",
+   "kind": "namespace",
+   "host": "www.w3.org",
+   "context": ");switch(o){case 1:o=s.createElementNS(`http://www.w3.org/2000/svg`,i);break;case 2:o=s.createElementNS(`h"
+  },
+  {
+   "path": "assets/index-Cdfq07Zl.js",
+   "offset": 112481,
+   "url": "http://www.w3.org/1998/Math/MathML",
+   "kind": "namespace",
+   "host": "www.w3.org",
+   "context": "g`,i);break;case 2:o=s.createElementNS(`http://www.w3.org/1998/Math/MathML`,i);break;default:switch(i){case`svg`:o"
+  },
+  {
+   "path": "assets/index-Cdfq07Zl.js",
+   "offset": 112575,
+   "url": "http://www.w3.org/2000/svg",
+   "kind": "namespace",
+   "host": "www.w3.org",
+   "context": "witch(i){case`svg`:o=s.createElementNS(`http://www.w3.org/2000/svg`,i);break;case`math`:o=s.createElementN"
+  },
+  {
+   "path": "assets/index-Cdfq07Zl.js",
+   "offset": 112644,
+   "url": "http://www.w3.org/1998/Math/MathML",
+   "kind": "namespace",
+   "host": "www.w3.org",
+   "context": ");break;case`math`:o=s.createElementNS(`http://www.w3.org/1998/Math/MathML`,i);break;case`script`:o=s.createElemen"
+  },
+  {
+   "path": "assets/index-Cdfq07Zl.js",
+   "offset": 133963,
+   "url": "http://www.w3.org/2000/svg",
+   "kind": "namespace",
+   "host": "www.w3.org",
+   "context": "0],(!r||r[xt]||r[mt]||r.namespaceURI===`http://www.w3.org/2000/svg`||r.hasAttribute(`itemprop`))&&(r=i.cre"
+  },
+  {
+   "path": "assets/index-Cdfq07Zl.js",
+   "offset": 170705,
+   "url": "http://www.w3.org/1999/xlink",
+   "kind": "namespace",
+   "host": "www.w3.org",
+   "context": ":href`);break}n=ln(r),e.setAttributeNS(`http://www.w3.org/1999/xlink`,`xlink:href`,n);break;case`contentEdit"
+  },
+  {
+   "path": "assets/index-Cdfq07Zl.js",
+   "offset": 172042,
+   "url": "http://www.w3.org/1999/xlink",
+   "kind": "namespace",
+   "host": "www.w3.org",
+   "context": "over`,r);break;case`xlinkActuate`:Vt(e,`http://www.w3.org/1999/xlink`,`xlink:actuate`,r);break;case`xlinkArc"
+  },
+  {
+   "path": "assets/index-Cdfq07Zl.js",
+   "offset": 172122,
+   "url": "http://www.w3.org/1999/xlink",
+   "kind": "namespace",
+   "host": "www.w3.org",
+   "context": "uate`,r);break;case`xlinkArcrole`:Vt(e,`http://www.w3.org/1999/xlink`,`xlink:arcrole`,r);break;case`xlinkRol"
+  },
+  {
+   "path": "assets/index-Cdfq07Zl.js",
+   "offset": 172199,
+   "url": "http://www.w3.org/1999/xlink",
+   "kind": "namespace",
+   "host": "www.w3.org",
+   "context": "arcrole`,r);break;case`xlinkRole`:Vt(e,`http://www.w3.org/1999/xlink`,`xlink:role`,r);break;case`xlinkShow`:"
+  },
+  {
+   "path": "assets/index-Cdfq07Zl.js",
+   "offset": 172273,
+   "url": "http://www.w3.org/1999/xlink",
+   "kind": "namespace",
+   "host": "www.w3.org",
+   "context": "nk:role`,r);break;case`xlinkShow`:Vt(e,`http://www.w3.org/1999/xlink`,`xlink:show`,r);break;case`xlinkTitle`"
+  },
+  {
+   "path": "assets/index-Cdfq07Zl.js",
+   "offset": 172348,
+   "url": "http://www.w3.org/1999/xlink",
+   "kind": "namespace",
+   "host": "www.w3.org",
+   "context": "k:show`,r);break;case`xlinkTitle`:Vt(e,`http://www.w3.org/1999/xlink`,`xlink:title`,r);break;case`xlinkType`"
+  },
+  {
+   "path": "assets/index-Cdfq07Zl.js",
+   "offset": 172423,
+   "url": "http://www.w3.org/1999/xlink",
+   "kind": "namespace",
+   "host": "www.w3.org",
+   "context": "k:title`,r);break;case`xlinkType`:Vt(e,`http://www.w3.org/1999/xlink`,`xlink:type`,r);break;case`xmlBase`:Vt"
+  },
+  {
+   "path": "assets/index-Cdfq07Zl.js",
+   "offset": 172495,
+   "url": "http://www.w3.org/XML/1998/namespace",
+   "kind": "namespace",
+   "host": "www.w3.org",
+   "context": "link:type`,r);break;case`xmlBase`:Vt(e,`http://www.w3.org/XML/1998/namespace`,`xml:base`,r);break;case`xmlLang`:Vt(e"
+  },
+  {
+   "path": "assets/index-Cdfq07Zl.js",
+   "offset": 172573,
+   "url": "http://www.w3.org/XML/1998/namespace",
+   "kind": "namespace",
+   "host": "www.w3.org",
+   "context": "`xml:base`,r);break;case`xmlLang`:Vt(e,`http://www.w3.org/XML/1998/namespace`,`xml:lang`,r);break;case`xmlSpace`:Vt("
+  },
+  {
+   "path": "assets/index-Cdfq07Zl.js",
+   "offset": 172652,
+   "url": "http://www.w3.org/XML/1998/namespace",
+   "kind": "namespace",
+   "host": "www.w3.org",
+   "context": "xml:lang`,r);break;case`xmlSpace`:Vt(e,`http://www.w3.org/XML/1998/namespace`,`xml:space`,r);break;case`is`:zt(e,`is"
+  },
+  {
+   "path": "assets/index-Cdfq07Zl.js",
+   "offset": 180202,
+   "url": "http://www.w3.org/2000/svg",
+   "kind": "namespace",
+   "host": "www.w3.org",
+   "context": "rDocument}function hp(e){switch(e){case`http://www.w3.org/2000/svg`:return 1;case`http://www.w3.org/1998/M"
+  },
+  {
+   "path": "assets/index-Cdfq07Zl.js",
+   "offset": 180244,
+   "url": "http://www.w3.org/1998/Math/MathML",
+   "kind": "namespace",
+   "host": "www.w3.org",
+   "context": "tp://www.w3.org/2000/svg`:return 1;case`http://www.w3.org/1998/Math/MathML`:return 2;default:return 0}}function gp"
+  },
+  {
+   "path": "assets/index-Cdfq07Zl.js",
+   "offset": 205635,
+   "url": "http://www.w3.org/2000/svg",
+   "kind": "namespace",
+   "host": "www.w3.org",
+   "context": "el`)===`stylesheet`)&&a.namespaceURI!==`http://www.w3.org/2000/svg`){var o=a.getAttribute(t)||``;o=e+o;var"
+  },
+  {
+   "path": "assets/index-Cdfq07Zl.js",
+   "offset": 586439,
+   "url": "https://viem.sh",
+   "kind": "literal",
+   "host": "viem.sh",
+   "context": ":e,docsPath:t=``,docsSlug:n})=>t?`${e??`https://viem.sh`}${t}${n?`#${n}`:``}`:void 0,version:`v"
+  },
+  {
+   "path": "assets/index-Cdfq07Zl.js",
+   "offset": 602339,
+   "url": "https://4byte.sourcify.dev/?q=${e",
+   "kind": "literal",
+   "host": "4byte.sourcify.dev",
+   "context": ".`,`You can look up the signature here: https://4byte.sourcify.dev/?q=${e}.`].join(` `),{docsPath:t,name:`AbiFunc"
+  },
+  {
+   "path": "assets/index-Cdfq07Zl.js",
+   "offset": 1036761,
+   "url": "http://www.w3.org/2000/svg",
+   "kind": "namespace",
+   "host": "www.w3.org",
+   "context": "-`+e+`z `,d+=`<svg version=\"1.1\" xmlns=\"http://www.w3.org/2000/svg\"`,d+=i.scalable?``:` width=\"`+a+`px\" he"
+  },
+  {
+   "path": "assets/index-Cdfq07Zl.js",
+   "offset": 1109919,
+   "url": "http://www.w3.org/2000/svg",
+   "kind": "namespace",
+   "host": "www.w3.org",
+   "context": "t t=_j(e),n=t.size+8;return`<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 ${String(n)} ${String(n)}"
+  },
+  {
+   "path": "assets/ja-C5QbR35j.js",
+   "offset": 122232,
+   "url": "https://",
+   "kind": "literal",
+   "host": "",
+   "context": "270\":\"\u30a4\u30f3\u30c7\u30af\u30b5\u30fc URL \u306f\u3001\u8a8d\u8a3c\u60c5\u5831\u3001\u30af\u30a8\u30ea\u3001\u30d5\u30e9\u30b0\u30e1\u30f3\u30c8\u3092\u542b\u307e\u306a\u3044 https://\uff08\u307e\u305f\u306f 127.0.0.1 \u4e0a\u306e http\uff09\u3067\u3042\u308b\u5fc5\u8981\u304c\u3042\u308a\u307e\u3059\u3002\",\"err"
+  },
+  {
+   "path": "assets/scanner.worker-aBRK3D4k.js",
+   "offset": 47830,
+   "url": "https://viem.sh",
+   "kind": "literal",
+   "host": "viem.sh",
+   "context": ":e,docsPath:t=``,docsSlug:n})=>t?`${e??`https://viem.sh`}${t}${n?`#${n}`:``}`:void 0,version:`v"
+  },
+  {
+   "path": "cdl-mark.svg",
+   "offset": 12,
+   "url": "http://www.w3.org/2000/svg",
+   "kind": "namespace",
+   "host": "www.w3.org",
+   "context": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 48 48\" fill=\"none\"> <rect"
+  },
+  {
+   "path": "favicon.svg",
+   "offset": 12,
+   "url": "http://www.w3.org/2000/svg",
+   "kind": "namespace",
+   "host": "www.w3.org",
+   "context": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 32 32\">   <title>GhostPay"
+  },
+  {
+   "path": "help.html",
+   "offset": 1750,
+   "url": "https://github.com/djshellshoxxx/GhostPay",
+   "kind": "navigation",
+   "host": "github.com",
+   "context": "\">Privacy</a></li>         <li><a href=\"https://github.com/djshellshoxxx/GhostPay\">Source repository</a></li>       </ul>"
+  },
+  {
+   "path": "help.html",
+   "offset": 45703,
+   "url": "https://github.com/djshellshoxxx/GhostPay",
+   "kind": "navigation",
+   "host": "github.com",
+   "context": "ttribution</h2>         <p>The <a href=\"https://github.com/djshellshoxxx/GhostPay\">GhostPay source repository</a> contain"
+  },
+  {
+   "path": "help.html",
+   "offset": 46112,
+   "url": "https://eips.ethereum.org/EIPS/eip-5564",
+   "kind": "navigation",
+   "host": "eips.ethereum.org",
+   "context": "/p>         <ul>           <li><a href=\"https://eips.ethereum.org/EIPS/eip-5564\">ERC-5564 stealth addresses</a> and <a "
+  },
+  {
+   "path": "help.html",
+   "offset": 46197,
+   "url": "https://eips.ethereum.org/EIPS/eip-6538",
+   "kind": "navigation",
+   "host": "eips.ethereum.org",
+   "context": "5564 stealth addresses</a> and <a href=\"https://eips.ethereum.org/EIPS/eip-6538\">ERC-6538 public meta-address registry<"
+  },
+  {
+   "path": "help.html",
+   "offset": 46371,
+   "url": "https://github.com/bitcoin/bips/blob/master/bip-0352.mediawiki",
+   "kind": "navigation",
+   "host": "github.com",
+   "context": "ifications.</li>           <li><a href=\"https://github.com/bitcoin/bips/blob/master/bip-0352.mediawiki\">Bitcoin BIP-352 Silent Payments</a>: t"
+  },
+  {
+   "path": "help.html",
+   "offset": 46534,
+   "url": "https://bitcoin.org/",
+   "kind": "navigation",
+   "host": "bitcoin.org",
+   "context": "ate experimental Bitcoin flow. <a href=\"https://bitcoin.org/\">About Bitcoin</a>.</li>           <li>"
+  },
+  {
+   "path": "help.html",
+   "offset": 46603,
+   "url": "https://paulmillr.com/noble/",
+   "kind": "navigation",
+   "host": "paulmillr.com",
+   "context": "itcoin</a>.</li>           <li><a href=\"https://paulmillr.com/noble/\">Noble and Scure cryptographic librarie"
+  },
+  {
+   "path": "help.html",
+   "offset": 46750,
+   "url": "https://viem.sh/",
+   "kind": "navigation",
+   "host": "viem.sh",
+   "context": "T licensed.</li>           <li><a href=\"https://viem.sh/\">viem</a>: the wevm project; MIT licens"
+  },
+  {
+   "path": "help.html",
+   "offset": 46819,
+   "url": "https://react.dev/",
+   "kind": "navigation",
+   "host": "react.dev",
+   "context": "he wevm project; MIT licensed. <a href=\"https://react.dev/\">React</a>: the React project; MIT lice"
+  },
+  {
+   "path": "help.html",
+   "offset": 46911,
+   "url": "https://github.com/kazuhikoarase/qrcode-generator",
+   "kind": "navigation",
+   "host": "github.com",
+   "context": "T licensed.</li>           <li><a href=\"https://github.com/kazuhikoarase/qrcode-generator\">qrcode-generator</a>: Kazuhiko Arase; "
+  },
+  {
+   "path": "help.html",
+   "offset": 47023,
+   "url": "https://github.com/cozmo/jsQR",
+   "kind": "navigation",
+   "host": "github.com",
+   "context": " Kazuhiko Arase; MIT licensed. <a href=\"https://github.com/cozmo/jsQR\">jsQR</a>: Cosmo Wolfe and contributors"
+  },
+  {
+   "path": "help.html",
+   "offset": 47175,
+   "url": "https://github.com/djshellshoxxx/GhostPay/blob/main/THIRD_PARTY.md",
+   "kind": "navigation",
+   "host": "github.com",
+   "context": "       <p>See the repository's <a href=\"https://github.com/djshellshoxxx/GhostPay/blob/main/THIRD_PARTY.md\">third-party register</a> for the broad"
+  },
+  {
+   "path": "help.html",
+   "offset": 47777,
+   "url": "https://djshellshoxxx.github.io",
+   "kind": "literal",
+   "host": "djshellshoxxx.github.io",
+   "context": "CDL website share one web origin, <code>https://djshellshoxxx.github.io</code>, with the account's other Pages "
+  },
+  {
+   "path": "help.html",
+   "offset": 47995,
+   "url": "https://djshellshoxxx.github.io/circuitdriftlabs/",
+   "kind": "navigation",
+   "host": "djshellshoxxx.github.io",
+   "context": " separate them.</p>         <p><a href=\"https://djshellshoxxx.github.io/circuitdriftlabs/\" rel=\"noopener noreferrer\">Visit Circui"
+  },
+  {
+   "path": "help.html",
+   "offset": 48438,
+   "url": "https://djshellshoxxx.github.io/circuitdriftlabs/",
+   "kind": "navigation",
+   "host": "djshellshoxxx.github.io",
+   "context": "></li></ul><p><a class=\"cdl-home\" href=\"https://djshellshoxxx.github.io/circuitdriftlabs/\" rel=\"noreferrer\"><img src=\"./cdl-mark."
+  },
+  {
+   "path": "index.html",
+   "offset": 1953,
+   "url": "https://github.com/djshellshoxxx/GhostPay/blob/main/docs/pages/README.md",
+   "kind": "navigation",
+   "host": "github.com",
+   "context": "with the published SHA256SUMS: <a href=\"https://github.com/djshellshoxxx/GhostPay/blob/main/docs/pages/README.md\" rel=\"noopener noreferrer\">how to verif"
+  },
+  {
+   "path": "privacy.html",
+   "offset": 1748,
+   "url": "https://github.com/djshellshoxxx/GhostPay",
+   "kind": "navigation",
+   "host": "github.com",
+   "context": "\">Privacy</a></li>         <li><a href=\"https://github.com/djshellshoxxx/GhostPay\">Source repository</a></li>       </ul>"
+  },
+  {
+   "path": "privacy.html",
+   "offset": 18157,
+   "url": "https://github.com/djshellshoxxx/GhostPay/blob/main/SECURITY.md",
+   "kind": "navigation",
+   "host": "github.com",
+   "context": "a> and the source repository's <a href=\"https://github.com/djshellshoxxx/GhostPay/blob/main/SECURITY.md\">security policy</a>.</p>       </secti"
+  },
+  {
+   "path": "privacy.html",
+   "offset": 18543,
+   "url": "https://djshellshoxxx.github.io/circuitdriftlabs/",
+   "kind": "navigation",
+   "host": "djshellshoxxx.github.io",
+   "context": "></li></ul><p><a class=\"cdl-home\" href=\"https://djshellshoxxx.github.io/circuitdriftlabs/\" rel=\"noreferrer\"><img src=\"./cdl-mark."
+  }
+ ],
+ "hostMarkers": {
+  "analytics": [],
+  "rpc": []
+ },
+ "fontFaces": [],
+ "serviceWorker": [],
+ "manifestFiles": [],
+ "wasm": {
+  "files": [],
+  "usage": [],
+  "cspAllowsWasm": false
+ },
+ "dynamicCode": [],
+ "sourcemaps": [],
+ "secrets": {
+  "definite": [],
+  "hex64": {
+   "appearance.css": {
+    "count": 0,
+    "keyNamed": [],
+    "samples": []
+   },
+   "assets/ar-D9f421cG.js": {
+    "count": 0,
+    "keyNamed": [],
+    "samples": []
+   },
+   "assets/es-CQBE6vxP.js": {
+    "count": 0,
+    "keyNamed": [],
+    "samples": []
+   },
+   "assets/index-Cdfq07Zl.js": {
+    "count": 11,
+    "keyNamed": [],
+    "samples": [
+     {
+      "offset": 701221,
+      "value": "ffff...fc2f(64ch)",
+      "context": ")}var ql={p:BigInt(`0xffffffffffffffffff"
+     },
+     {
+      "offset": 701300,
+      "value": "ffff...4141(64ch)",
+      "context": "ffffc2f`),n:BigInt(`0xffffffffffffffffff"
+     },
+     {
+      "offset": 701416,
+      "value": "79be...1798(64ch)",
+      "context": "igInt(7),Gx:BigInt(`0x79be667ef9dcbbac55"
+     },
+     {
+      "offset": 701496,
+      "value": "483a...d4b8(64ch)",
+      "context": "f81798`),Gy:BigInt(`0x483ada7726a3c4655d"
+     },
+     {
+      "offset": 701583,
+      "value": "7ae9...01ee(64ch)",
+      "context": ")},Jl={beta:BigInt(`0x7ae96a2b657c07106e"
+     }
+    ]
+   },
+   "assets/ja-C5QbR35j.js": {
+    "count": 0,
+    "keyNamed": [],
+    "samples": []
+   },
+   "assets/jsqr-1.4.0-OrrplSRO.js": {
+    "count": 0,
+    "keyNamed": [],
+    "samples": []
+   },
+   "assets/scanner.worker-aBRK3D4k.js": {
+    "count": 5,
+    "keyNamed": [],
+    "samples": [
+     {
+      "offset": 41982,
+      "value": "ffff...fc2f(64ch)",
+      "context": "const Xt={p:BigInt(`0xffffffffffffffffff"
+     },
+     {
+      "offset": 42061,
+      "value": "ffff...4141(64ch)",
+      "context": "ffffc2f`),n:BigInt(`0xffffffffffffffffff"
+     },
+     {
+      "offset": 42177,
+      "value": "79be...1798(64ch)",
+      "context": "igInt(7),Gx:BigInt(`0x79be667ef9dcbbac55"
+     },
+     {
+      "offset": 42257,
+      "value": "483a...d4b8(64ch)",
+      "context": "f81798`),Gy:BigInt(`0x483ada7726a3c4655d"
+     },
+     {
+      "offset": 42344,
+      "value": "7ae9...01ee(64ch)",
+      "context": ")},Zt={beta:BigInt(`0x7ae96a2b657c07106e"
+     }
+    ]
+   },
+   "assets/style-qbzrQSwF.css": {
+    "count": 0,
+    "keyNamed": [],
+    "samples": []
+   },
+   "build-info.json": {
+    "count": 1,
+    "keyNamed": [],
+    "samples": [
+     {
+      "offset": 130,
+      "value": "4413...ff8a(64ch)",
+      "context": ",\"manifestsSha256\":\"44136fa355b3678a1146"
+     }
+    ]
+   },
+   "cdl-mark.svg": {
+    "count": 0,
+    "keyNamed": [],
+    "samples": []
+   },
+   "favicon.svg": {
+    "count": 0,
+    "keyNamed": [],
+    "samples": []
+   },
+   "help.css": {
+    "count": 0,
+    "keyNamed": [],
+    "samples": []
+   },
+   "help.html": {
+    "count": 0,
+    "keyNamed": [],
+    "samples": []
+   },
+   "index.html": {
+    "count": 0,
+    "keyNamed": [],
+    "samples": []
+   },
+   "licenses/jsqr-1.4.0.txt": {
+    "count": 2,
+    "keyNamed": [],
+    "samples": [
+     {
+      "offset": 11789,
+      "value": "bc40...0859(64ch)",
+      "context": "stribution SHA-256: bc40c8a15196236b2314"
+     },
+     {
+      "offset": 11876,
+      "value": "59aa...b368(64ch)",
+      "context": "cal source SHA-256: 59aacb21b5dbb23ef246"
+     }
+    ]
+   },
+   "pages-mirror.css": {
+    "count": 0,
+    "keyNamed": [],
+    "samples": []
+   },
+   "privacy.html": {
+    "count": 0,
+    "keyNamed": [],
+    "samples": []
+   }
+  },
+  "mnemonic": []
+ },
+ "stoppedMarkers": {
+  "assets/ar-D9f421cG.js": [
+   {
+    "id": "F08",
+    "total": 14,
+    "first": [
+     {
+      "offset": 227394,
+      "match": "ghostId",
+      "context": "Fingerprint\":\"Signing key fingerprint\",\"ghostId.review.title\":\"Review a merchant profil"
+     },
+     {
+      "offset": 227453,
+      "match": "ghostId",
+      "context": "e\":\"Review a merchant profile offline\",\"ghostId.review.clear\":\"Clear local review\",\"gho"
+     },
+     {
+      "offset": 227497,
+      "match": "ghostId",
+      "context": "tId.review.clear\":\"Clear local review\",\"ghostId.review.expires\":\"Profile expiry (UTC)\","
+     }
+    ]
+   },
+   {
+    "id": "P07",
+    "total": 1,
+    "first": [
+     {
+      "offset": 5148,
+      "match": "device sync",
+      "context": "rase separately. Downloads, backups and device sync may keep a copy.\",\"requestFile.download"
+     }
+    ]
+   }
+  ],
+  "assets/es-CQBE6vxP.js": [
+   {
+    "id": "F08",
+    "total": 14,
+    "first": [
+     {
+      "offset": 268903,
+      "match": "ghostId",
+      "context": "Fingerprint\":\"Signing key fingerprint\",\"ghostId.review.title\":\"Review a merchant profil"
+     },
+     {
+      "offset": 268962,
+      "match": "ghostId",
+      "context": "e\":\"Review a merchant profile offline\",\"ghostId.review.clear\":\"Clear local review\",\"gho"
+     },
+     {
+      "offset": 269006,
+      "match": "ghostId",
+      "context": "tId.review.clear\":\"Clear local review\",\"ghostId.review.expires\":\"Profile expiry (UTC)\","
+     }
+    ]
+   },
+   {
+    "id": "P07",
+    "total": 1,
+    "first": [
+     {
+      "offset": 6485,
+      "match": "device sync",
+      "context": "rase separately. Downloads, backups and device sync may keep a copy.\",\"requestFile.download"
+     }
+    ]
+   }
+  ],
+  "assets/index-Cdfq07Zl.js": [
+   {
+    "id": "F08",
+    "total": 28,
+    "first": [
+     {
+      "offset": 460096,
+      "match": "ghostId",
+      "context": "Fingerprint\":\"Signing key fingerprint\",\"ghostId.review.title\":\"Review a merchant profil"
+     },
+     {
+      "offset": 460155,
+      "match": "ghostId",
+      "context": "e\":\"Review a merchant profile offline\",\"ghostId.review.clear\":\"Clear local review\",\"gho"
+     },
+     {
+      "offset": 460199,
+      "match": "ghostId",
+      "context": "tId.review.clear\":\"Clear local review\",\"ghostId.review.expires\":\"Profile expiry (UTC)\","
+     }
+    ]
+   },
+   {
+    "id": "P07",
+    "total": 1,
+    "first": [
+     {
+      "offset": 224539,
+      "match": "device sync",
+      "context": "rase separately. Downloads, backups and device sync may keep a copy.\",\"requestFile.download"
+     }
+    ]
+   }
+  ],
+  "assets/ja-C5QbR35j.js": [
+   {
+    "id": "F08",
+    "total": 14,
+    "first": [
+     {
+      "offset": 176295,
+      "match": "ghostId",
+      "context": "Fingerprint\":\"Signing key fingerprint\",\"ghostId.review.title\":\"Review a merchant profil"
+     },
+     {
+      "offset": 176354,
+      "match": "ghostId",
+      "context": "e\":\"Review a merchant profile offline\",\"ghostId.review.clear\":\"Clear local review\",\"gho"
+     },
+     {
+      "offset": 176398,
+      "match": "ghostId",
+      "context": "tId.review.clear\":\"Clear local review\",\"ghostId.review.expires\":\"Profile expiry (UTC)\","
+     }
+    ]
+   },
+   {
+    "id": "P07",
+    "total": 1,
+    "first": [
+     {
+      "offset": 3739,
+      "match": "device sync",
+      "context": "rase separately. Downloads, backups and device sync may keep a copy.\",\"requestFile.download"
+     }
+    ]
+   }
+  ],
+  "help.html": [
+   {
+    "id": "F04",
+    "total": 1,
+    "first": [
+     {
+      "offset": 35216,
+      "match": "merchant dashboard",
+      "context": "          <tr><th scope=\"row\">Aggregate merchant dashboard (totals and records)</th><td><span clas"
+     }
+    ]
+   }
+  ]
+ },
+ "moduleReport": null,
+ "findings": [
+  {
+   "id": "csp-note",
+   "severity": "observation",
+   "evidence": "help.html: no frame-ancestors (cannot be set by <meta>; Pages cannot send headers)"
+  },
+  {
+   "id": "sri-absent",
+   "severity": "observation",
+   "evidence": "help.html: 2 same-origin script/style references without integrity (SRI absent)"
+  },
+  {
+   "id": "csp-note",
+   "severity": "observation",
+   "evidence": "index.html: connect-src allows scheme-wide egress ('self' https: wss:): CSP does not restrict outbound hosts"
+  },
+  {
+   "id": "csp-note",
+   "severity": "observation",
+   "evidence": "index.html: no frame-ancestors (cannot be set by <meta>; Pages cannot send headers)"
+  },
+  {
+   "id": "csp-after-loader-passive",
+   "severity": "observation",
+   "evidence": "index.html@274: <link> (same-origin passive/style resource) precedes the CSP meta, so the meta CSP does not cover it"
+  },
+  {
+   "id": "sri-absent",
+   "severity": "observation",
+   "evidence": "index.html: 5 same-origin script/style references without integrity (SRI absent)"
+  },
+  {
+   "id": "csp-note",
+   "severity": "observation",
+   "evidence": "privacy.html: no frame-ancestors (cannot be set by <meta>; Pages cannot send headers)"
+  },
+  {
+   "id": "sri-absent",
+   "severity": "observation",
+   "evidence": "privacy.html: 2 same-origin script/style references without integrity (SRI absent)"
+  },
+  {
+   "id": "external-navigation-links",
+   "severity": "observation",
+   "evidence": "18 absolute navigation links (user-initiated): github.com, eips.ethereum.org, bitcoin.org, paulmillr.com, viem.sh, react.dev, djshellshoxxx.github.io"
+  },
+  {
+   "id": "external-url-literals",
+   "severity": "observation",
+   "evidence": "10 absolute URL string literals (not fetch targets by context): , react.dev, viem.sh, 4byte.sourcify.dev, djshellshoxxx.github.io"
+  },
+  {
+   "id": "no-service-worker",
+   "severity": "observation",
+   "evidence": "no navigator.serviceWorker.register string or sw file"
+  },
+  {
+   "id": "no-wasm",
+   "severity": "observation",
+   "evidence": "no WebAssembly usage strings or .wasm files"
+  },
+  {
+   "id": "hex64-bare",
+   "severity": "observation",
+   "evidence": "19 bare 64-hex strings across files (hash/curve constants expected; none matched a known dev key); samples in JSON"
+  },
+  {
+   "id": "no-definite-secrets",
+   "severity": "observation",
+   "evidence": "no PEM/vendor-token/dev-key/mnemonic-run secret shapes found"
+  },
+  {
+   "id": "build-info",
+   "severity": "observation",
+   "evidence": "build-info.json published (commit/manifest digest disclosure is intentional)"
+  },
+  {
+   "id": "stopped-marker-strings",
+   "severity": "observation",
+   "evidence": "stopped-product marker strings present (display strings, not module proof): F04, F08, P07 in assets/ar-D9f421cG.js, assets/es-CQBE6vxP.js, assets/index-Cdfq07Zl.js, assets/ja-C5QbR35j.js, help.html"
+  }
+ ],
+ "sri": {
+  "present": 0,
+  "missing": 9
+ },
+ "summary": {
+  "files": 18,
+  "bytes": 2839697,
+  "fails": 0,
+  "observations": 16,
+  "verdict": "PASS"
+ }
+}

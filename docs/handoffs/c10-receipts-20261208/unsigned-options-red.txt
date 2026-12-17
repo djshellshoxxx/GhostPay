@@ -1,0 +1,82 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+ RUN  v5.0.5 /workspace/scratch/0d3243ee1417/GhostPay-c10/packages/ux-receipts
+
+ ❯ src/verify.c10-options.test.ts (4 tests | 4 failed) 29ms
+   ❯ C10 unsigned receipt verification operation options (4)
+     × retains the initial clock while asynchronous hashing is pending 17ms
+     × retains the initial allowed clock skew while hashing is pending 3ms
+     × does not redirect an in-flight verification to a replacement provider 3ms
+     × retains the original lookup method and its receiver while hashing is pending 3ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/verify.c10-options.test.ts > C10 unsigned receipt verification operation options > retains the initial clock while asynchronous hashing is pending
+AssertionError: expected 'self_consistent_unverified' to be 'invalid' // Object.is equality
+
+Expected: "invalid"
+Received: "self_consistent_unverified"
+
+ ❯ src/verify.c10-options.test.ts:19:37
+     17|     const pending = verifyReceipt(receipt, options);
+     18|     options.nowMs = createdAtMs;
+     19|     expect((await pending).verdict).toBe('invalid');
+       |                                     ^
+     20|   });
+     21|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯
+
+ FAIL  src/verify.c10-options.test.ts > C10 unsigned receipt verification operation options > retains the initial allowed clock skew while hashing is pending
+AssertionError: expected 'self_consistent_unverified' to be 'invalid' // Object.is equality
+
+Expected: "invalid"
+Received: "self_consistent_unverified"
+
+ ❯ src/verify.c10-options.test.ts:27:37
+     25|     const pending = verifyReceipt(receipt, options);
+     26|     options.maxSkewMs = 600_000;
+     27|     expect((await pending).verdict).toBe('invalid');
+       |                                     ^
+     28|   });
+     29|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯
+
+ FAIL  src/verify.c10-options.test.ts > C10 unsigned receipt verification operation options > does not redirect an in-flight verification to a replacement provider
+AssertionError: expected 'confirmed' to be 'not_found' // Object.is equality
+
+Expected: "not_found"
+Received: "confirmed"
+
+ ❯ src/verify.c10-options.test.ts:37:42
+     35|     const pending = verifyReceipt(receipt, options);
+     36|     options.verifier = { lookup: replacement };
+     37|     expect((await pending).chain.status).toBe('not_found');
+       |                                          ^
+     38|     expect(original).toHaveBeenCalledTimes(1);
+     39|     expect(replacement).not.toHaveBeenCalled();
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯
+
+ FAIL  src/verify.c10-options.test.ts > C10 unsigned receipt verification operation options > retains the original lookup method and its receiver while hashing is pending
+AssertionError: expected 'confirmed' to be 'not_found' // Object.is equality
+
+Expected: "not_found"
+Received: "confirmed"
+
+ ❯ src/verify.c10-options.test.ts:58:42
+     56|     const pending = verifyReceipt(receipt, { verifier });
+     57|     verifier.lookup = replacement;
+     58|     expect((await pending).chain.status).toBe('not_found');
+       |                                          ^
+     59|     expect(originalCalls).toBe(1);
+     60|     expect(replacement).not.toHaveBeenCalled();
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  4 failed (4)
+   Start at  17:00:37
+   Duration  415ms (transform 65%, tests 16%, import 14%, worker 5%)

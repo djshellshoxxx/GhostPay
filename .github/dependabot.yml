@@ -24,6 +24,11 @@ updates:
         update-types: ["version-update:semver-minor", "version-update:semver-major"]
       - dependency-name: "@zama-fhe/relayer-sdk"
     groups:
+      # Dependabot assigns a dependency to the first group it matches, so this group has to stay first. A viem bump
+      # must move the root override (@0xbow/privacy-pools-core-sdk subtree) and the workspace pins in one PR, so it is
+      # evaluated alone and cannot carry other updates. Guarded by scripts/tests/dependency-tooling.test.mjs.
+      viem:
+        patterns: ["viem"]
       npm-minor-patch:
         update-types: ["minor", "patch"]
       npm-major:

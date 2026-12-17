@@ -28,7 +28,8 @@ const NOTES = {
   '@noble/hashes': ['keccak-256, SHA-256, HMAC, HKDF and scrypt (keystore).', 'Direct dependency is 2.x per ADR-0004.'],
   '@noble/ciphers': ['Test-only: independent AES-GCM cross-check of the invoice envelope.', 'Dev only; not in any shipped bundle. Production AES uses Web Crypto.'],
   '@noble/secp256k1': ['Transitive of the ScopeLift SDK, used only by the test-vector generator.', 'Dev only.'],
-  '@scure/base': ['Bech32m encoding for BIP-352 `sp1` addresses.', 'Same author as noble. Runtime of `btc-silent-payments`; that package is not used by the web app or relayer yet.'],
+  '@bufbuild/protobuf': ['Protobuf runtime for the optional BlindBit gRPC-Web client in `btc-silent-payments` (`src/scan/blindbitGrpc.ts` and the generated `src/scan/proto/*_pb.ts`).', 'Runtime dependency of `btc-silent-payments`, pinned exactly. Compound licence `(Apache-2.0 AND BSD-3-Clause)` from the lockfile: both sets of terms apply; the schema licence notices are kept under `packages/btc-silent-payments/proto/blindbit/`. `apps/web` imports the client in `src/features/btc/oracleBridge.ts`; whether tree-shaking keeps this package in the browser bundle has not been measured. Review so far is the licence field only: no code review and no `npm audit` result are recorded for this version.'],
+  '@scure/base': ['Bech32m encoding for BIP-352 `sp1` addresses.', 'Same author as noble. Direct runtime dependency of several workspaces (see the direct list in the Used by column). `btc-silent-payments`, which uses it for BIP-352 addresses, is imported by `apps/web` and `packages/cli`.'],
   '@scure/bip32': ['BIP-32 derivation: dev dependency of `btc-silent-payments` (tests); also a runtime dependency of viem.', 'viem pins its own 1.7.0 -> noble 1.9.x chain.'],
   '@scure/bip39': ['Mnemonic support inside viem (`viem/accounts`).', 'Pulled in by viem; GhostPay does not call it. Bundled only if tree-shaking keeps it (not measured).'],
   abitype: ['Type-level ABI helpers used by viem.', 'Transitive of viem.'],
@@ -60,7 +61,7 @@ const NOTES = {
   '@types/node': ['Node type declarations.', 'Dev only. Workspaces pin different majors (22 and 26).'],
   '@types/react': ['React type declarations.', 'Dev only.'],
   '@types/react-dom': ['React DOM type declarations.', 'Dev only.'],
-  fsevents: ['macOS file watcher, optional.', 'Only lockfile entry with an install script; skipped by `npm ci --ignore-scripts` and absent on Linux.'],
+  fsevents: ['macOS file watcher, optional.', 'Skipped by `npm ci --ignore-scripts` and absent on Linux. `keccak` and `secp256k1` also have install scripts (dev only).'],
   lightningcss: ['CSS transformer used by vite (and its platform binaries).', 'MPL-2.0 (file-level copyleft). Build tool only; nothing is copied into shipped output.'],
 };
 
@@ -177,7 +178,10 @@ for (const [path, entry] of Object.entries(packages)) {
     review: [note?.[1], ...flags].filter(Boolean).join(' '),
   });
 }
-rows.sort((a, b) => a.name.localeCompare(b.name) || a.path.localeCompare(b.path));
+// UTF-16 code-unit order, deliberately not localeCompare: --write and --check must give the same bytes under every
+// locale (cs_CZ, sk_SK, et_EE and lt_LT collate package names differently from English) and every ICU version.
+const byCodeUnit = (x, y) => (x < y ? -1 : x > y ? 1 : 0);
+rows.sort((a, b) => byCodeUnit(a.name, b.name) || byCodeUnit(a.path, b.path));
 
 function table(list, withPurpose) {
   const head = withPurpose

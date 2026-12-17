@@ -27,6 +27,26 @@ export const SECURITY_KEY_GROUPS = {
     'app.lock.wipedNotice',
     'app.lock.suspended.title',
   ],
+  // BL-05: what the browser reports about the durability and room of site storage, and the explicit request to keep it. Never a backup claim, so reviewed-only.
+  storageHealth: [
+    'backup.storage.heading',
+    'backup.storage.notBackup',
+    'backup.storage.checking',
+    'backup.storage.label.persistent',
+    'backup.storage.persistent',
+    'backup.storage.label.notPersistent',
+    'backup.storage.notPersistent',
+    'backup.storage.label.unsupported',
+    'backup.storage.unsupported',
+    'backup.storage.label.lowHeadroom',
+    'backup.storage.lowHeadroom',
+    'backup.storage.request',
+    'backup.storage.requestHint',
+    'backup.storage.asking',
+    'backup.storage.requestGranted',
+    'backup.storage.requestDeclined',
+    'backup.storage.requestUnavailable',
+  ],
   // Offline checkout and opt-in encrypted invoice drafts: what still works, what fails closed and what is stored.
   interruptedSession: [
     'app.offline',
@@ -1074,7 +1094,12 @@ export const SECURITY_KEY_GROUPS = {
     'receipt.validation.invoiceSignature',
     'receipt.validation.invoiceSignerMismatch',
     'receipt.validation.invoiceRecipientMismatch',
-    'receipt.validation.invoiceExpired',
+    'receipt.validation.paymentTimeUnavailable',
+    'receipt.validation.paidBeforeInvoice',
+    'receipt.validation.paidAfterExpiry',
+    'receipt.error.paymentBoundElsewhere',
+    'receipt.notice.vaultChecked',
+    'receipt.notice.vaultCheckUnavailable',
     'receipt.validation.completePayment',
     'receipt.validation.invoiceChainMismatch',
     'receipt.validation.invoiceAssetMismatch',
@@ -1451,6 +1476,15 @@ export const SECURITY_KEY_GROUPS = {
     'about.verify.step4',
     'about.verify.step5',
     'about.noAudit',
+  ],
+  // Why a payment, sweep or scan flow refuses to continue on a chain: trust boundary, so reviewed-only.
+  manifestRefusalReasons: [
+    'rpcSetup.manifest.needsRpc',
+    'rpcSetup.manifest.noReleaseKey',
+    'rpcSetup.manifest.badSignature',
+    'rpcSetup.manifest.failedValidation',
+    'rpcSetup.manifest.chainMismatch',
+    'rpcSetup.manifest.unavailable',
   ],
   registryConsentAndVerification: [
     'registry.publicAssoc.body',
@@ -2226,6 +2260,27 @@ export const SECURITY_KEY_GROUPS = {
     'error.stealthExport.wrongChain',
     'error.stealthExport.wrongPassphraseOrModified',
   ],
+  // BL-01: an unreadable stored reconciliation vault: what is exported, what a discard loses and why a rescan is needed.
+  reconciliationUnreadableRecovery: [
+    'error.reconciliationVault.noStoredReconciliationDataToExport',
+    'error.reconciliationVault.storedReconciliationDataChangedAndWasNotDiscarded',
+    'error.reconciliationVault.storedReconciliationDataChangedWhileDiscardingAndWasNotDiscarded',
+    'error.reconciliationVault.storedReconciliationDataIsReadableAndWasNotDiscarded',
+    'ledger.unreadable.title',
+    'ledger.unreadable.body',
+    'ledger.unreadable.export',
+    'ledger.unreadable.exported',
+    'ledger.unreadable.discard',
+    'ledger.unreadable.confirmTitle',
+    'ledger.unreadable.confirmBody',
+    'ledger.unreadable.confirm',
+    'ledger.unreadable.cancel',
+    'ledger.unreadable.discarded',
+  ],
+  // BL-03: an encrypted backup whose merge would pass the observation limit is refused in the preview and at activation.
+  reconciliationImportCap: [
+    'error.reconciliationVault.thisBackupWouldExceedTheReconciliationRecordLimit',
+  ],
 } as const satisfies Readonly<Record<string, readonly MessageKey[]>>;
 
 export const SECURITY_KEYS: ReadonlySet<MessageKey> = new Set<MessageKey>(Object.values(SECURITY_KEY_GROUPS).flat());
@@ -2294,6 +2349,7 @@ export const NEUTRAL_KEY_LIST = [
   'app.nav.scan',
   'app.nav.sweep',
   'app.nav.settings',
+  'rpcSetup.openSettings',
   'qrView.none',
   'qrView.download',
 
@@ -2663,6 +2719,7 @@ export const NEUTRAL_KEY_LIST = [
   'scan.tag.save',
   'scan.tag.saved',
   'scan.sweep',
+  'scan.a11y.matchPosition',
   'scan.tags.heading',
   'scan.tags.unlock',
   'scan.tags.lock',

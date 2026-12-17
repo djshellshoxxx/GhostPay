@@ -7,20 +7,29 @@ import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export function emitEmbedSri(distDir) {
-  const alias = join(distDir, 'ghostpay-embed-v1.js');
-  if (!existsSync(alias)) throw new Error('dist/ghostpay-embed-v1.js is missing');
+function emitArtifact(distDir, aliasName, headersPath) {
+  const alias = join(distDir, aliasName);
   const bytes = readFileSync(alias);
   const sha256 = createHash('sha256').update(bytes).digest('hex');
   const integrity = `sha384-${createHash('sha384').update(bytes).digest('base64')}`;
-  const file = `ghostpay-embed-v1.${sha256.slice(0, 12)}.js`;
+  const stem = aliasName.replace(/\.js$/, '');
+  const file = `${stem}.${sha256.slice(0, 12)}.js`;
   copyFileSync(alias, join(distDir, file));
-  const record = { file, alias: 'ghostpay-embed-v1.js', integrity, sha256 };
-  writeFileSync(join(distDir, 'embed-sri.json'), `${JSON.stringify(record, null, 2)}\n`);
-  const headers = join(distDir, '_headers');
-  if (existsSync(headers)) {
-    appendFileSync(headers, `\n# Immutable, content-addressed copy of the embed SDK (pin this one with its SRI value).\n/${file}\n  Access-Control-Allow-Origin: *\n  Cross-Origin-Resource-Policy: cross-origin\n  Cache-Control: public, max-age=31536000, immutable\n`);
+  if (existsSync(headersPath)) {
+    appendFileSync(headersPath, `\n# Immutable, content-addressed copy of the embed SDK (pin this one with its SRI value).\n/${file}\n  Access-Control-Allow-Origin: *\n  Cross-Origin-Resource-Policy: cross-origin\n  Cache-Control: public, max-age=31536000, immutable\n`);
   }
+  return { file, alias: aliasName, integrity, sha256 };
+}
+
+export function emitEmbedSri(distDir) {
+  const alias = join(distDir, 'ghostpay-embed-v1.js');
+  if (!existsSync(alias)) throw new Error('dist/ghostpay-embed-v1.js is missing');
+  const headers = join(distDir, '_headers');
+  const v1 = emitArtifact(distDir, 'ghostpay-embed-v1.js', headers);
+  const v2Alias = join(distDir, 'ghostpay-embed-v2.js');
+  const v2 = existsSync(v2Alias) ? emitArtifact(distDir, 'ghostpay-embed-v2.js', headers) : undefined;
+  const record = v2 === undefined ? v1 : { ...v1, v2 };
+  writeFileSync(join(distDir, 'embed-sri.json'), `${JSON.stringify(record, null, 2)}\n`);
   return record;
 }
 

@@ -1,0 +1,18 @@
+obs  host-config-file: _headers: Cloudflare/Netlify header file shipped (GitHub Pages ignores it; protection exists only on hosts that honor it)
+obs  csp-note: help.html: no frame-ancestors (cannot be set by <meta>; Pages cannot send headers)
+obs  sri-absent: help.html: 2 same-origin script/style references without integrity (SRI absent)
+obs  csp-note: index.html: connect-src allows scheme-wide egress ('self' https: wss:): CSP does not restrict outbound hosts
+obs  csp-note: index.html: no frame-ancestors (cannot be set by <meta>; Pages cannot send headers)
+obs  csp-after-loader-passive: index.html@274: <link> (same-origin passive/style resource) precedes the CSP meta, so the meta CSP does not cover it
+obs  sri-absent: index.html: 4 same-origin script/style references without integrity (SRI absent)
+obs  csp-note: privacy.html: no frame-ancestors (cannot be set by <meta>; Pages cannot send headers)
+obs  sri-absent: privacy.html: 2 same-origin script/style references without integrity (SRI absent)
+obs  external-navigation-links: 17 absolute navigation links (user-initiated): github.com, eips.ethereum.org, bitcoin.org, paulmillr.com, viem.sh, react.dev, djshellshoxxx.github.io
+obs  external-url-literals: 11 absolute URL string literals (not fetch targets by context): , react.dev, viem.sh, 4byte.sourcify.dev, djshellshoxxx.github.io
+obs  no-service-worker: no navigator.serviceWorker.register string or sw file
+obs  no-wasm: no WebAssembly usage strings or .wasm files
+obs  hex64-bare: 46 bare 64-hex strings across files (hash/curve constants expected; none matched a known dev key); samples in JSON
+obs  no-definite-secrets: no PEM/vendor-token/dev-key/mnemonic-run secret shapes found
+obs  build-info: build-info.json published (commit/manifest digest disclosure is intentional)
+obs  stopped-marker-strings: stopped-product marker strings present (display strings, not module proof): F04, F08, P07 in assets/ar-D9f421cG.js, assets/es-CQBE6vxP.js, assets/index-D8eU-obV.js, assets/ja-C5QbR35j.js, help.html
+PASS: files=21 bytes=3478353 FAIL=0 observations=17 -> /tmp/claude-0/s/514763226977/scratchpad/final-runs/audit-final/full.json

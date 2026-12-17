@@ -4,6 +4,7 @@ import type { BuiltPayment, Hex } from '@ghostpay/chain-adapters';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { TransactionStatusLine } from '../components/TransactionStatusLine';
 import { CopyButton, Field, Mono, Notice, downloadText } from '../components/Common';
+import { isNeedsRpcMessage, NeedsRpcNotice } from '../components/NeedsRpcNotice';
 import { useWalletDisclosure } from '../components/WalletDisclosure';
 import { DestinationReuseNotice } from '../components/DestinationReuseNotice';
 import { watchDestinationWallet } from '../lib/destinationWalletScope';
@@ -1166,10 +1167,13 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
           return;
         }
         let earlierRequest = paymentWalletRequested;
-        try { earlierRequest ||= paymentAttemptRecorded(invoice); } catch { /* The original storage error is shown below. */ }
+        // An unreadable journal may hide another tab's payment for this invoice: never treat it as proof that nothing was
+        // asked of a wallet (fail closed, OFFLINE-JOURNAL-UNKNOWN-20261204).
+        let journalUnreadable = false;
+        try { earlierRequest ||= paymentAttemptRecorded(invoice); } catch { journalUnreadable = true; /* The original storage error is shown below. */ }
         // Refused, or failed across a connection loss, before this payer's wallet was asked for anything: the chain is
-        // checked again before another try.
-        if ((isOfflineRefusal(e) || connection.lost()) && !approvalRequested && !earlierRequest && actualAllowance === undefined && approvalBroadcastHash === undefined) {
+        // checked again before another try. Only when the journal was read and holds no earlier request for this invoice.
+        if ((isOfflineRefusal(e) || connection.lost()) && !journalUnreadable && !approvalRequested && !earlierRequest && actualAllowance === undefined && approvalBroadcastHash === undefined) {
           returnToReview();
           return;
         }
@@ -1320,6 +1324,8 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
   const signer = trustView(parsed, app.settings.pinnedSigners);
   // A blocked invoice (expired, say) gets no chain check that would replace the offline notice once the browser is back.
   const staleOffline = online && review.blockers.length > 0 && typeof ctxError === 'object' && ctxError.key === 'pay.offlineCheck';
+  const ctxRetry = online && phase === 'review' && review.blockers.length === 0 &&
+    <button type="button" className="btn" onClick={() => { void refreshContext(); }}>{t('pay.retryCheck')}</button>;
   const warnings = walletWarnings(wallets ?? [], t);
   const ready = phase === 'ready' || phase === 'prepared' || phase === 'busy' || phase === 'submitted' || phase === 'done';
   const alreadyRequested = requestedInvoice === parsed.invoice;
@@ -1351,13 +1357,9 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
           </ul>
         </Notice>
       )}
-      {ctxError !== undefined && !staleOffline && (
-        <Notice kind="error">
-          {displayMessage(ctxError, t)}{' '}
-          {online && phase === 'review' && review.blockers.length === 0 &&
-            <button type="button" className="btn" onClick={() => { void refreshContext(); }}>{t('pay.retryCheck')}</button>}
-        </Notice>
-      )}
+      {ctxError !== undefined && !staleOffline && (isNeedsRpcMessage(ctxError)
+        ? <NeedsRpcNotice kind="error">{displayMessage(ctxError, t)}{' '}{ctxRetry}</NeedsRpcNotice>
+        : <Notice kind="error">{displayMessage(ctxError, t)}{' '}{ctxRetry}</Notice>)}
       {review.warnings.length > 0 && (
         <Notice kind="warn" title={t('pay.checkAmount')}>
           {review.warningMessages.map((w) => <p key={w.key}>{displayMessage(w, t)}</p>)}
@@ -1407,7 +1409,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
             <tbody>
               {inv.lineItems.map((li, i) => (
                 <tr key={i}>
-                  <td className="wrap">{safeText(li.description).text}</td>
+                  <td className="wrap"><bdi dir="auto">{safeText(li.description).text}</bdi></td>
                   <td>{li.quantity}</td>
                   <td>{formatFiat(BigInt(li.unitMinorUnits), inv.fiat.currency)}</td>
                 </tr>
@@ -1419,7 +1421,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
       )}
       {inv.memo !== undefined && (
         <p className="wrap">
-          <strong>{t('pay.memo.label')}</strong> {safeText(inv.memo).text}{safeText(inv.memo).flagged ? ` ${t('pay.memo.flagged')}` : ''}
+          <strong>{t('pay.memo.label')}</strong> <bdi dir="auto">{safeText(inv.memo).text}</bdi>{safeText(inv.memo).flagged ? ` ${t('pay.memo.flagged')}` : ''}
         </p>
       )}
 
@@ -1592,7 +1594,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
       )}
 
       {status !== '' && <TransactionStatusLine status={status} />}
-      {error !== undefined && <Notice kind="error">{displayMessage(error, t)}</Notice>}
+      {error !== undefined && (isNeedsRpcMessage(error) ? <NeedsRpcNotice kind="error">{displayMessage(error, t)}</NeedsRpcNotice> : <Notice kind="error">{displayMessage(error, t)}</Notice>)}
 
       {phase === 'submitted' && broadcast !== undefined && (
         <div className="panel">

@@ -1,0 +1,152 @@
+{
+ "filesOnlyInFull": [
+  "_headers (1761 B)",
+  "assets/scan.worker-C_Om2Jpt.js (103918 B)",
+  "deployments/README.md (861 B)",
+  "ghostpay-embed-v1.js (2742 B)",
+  "ghostpay-embed-v2.js (16789 B)"
+ ],
+ "filesOnlyInLean": [
+  ".nojekyll (0 B)",
+  "pages-mirror.css (643 B)"
+ ],
+ "cspDiff": {
+  "help.html": "identical",
+  "index.html": "identical",
+  "privacy.html": "identical"
+ },
+ "externalUrlsOnlyInFull": [],
+ "externalUrlsOnlyInLean": [
+  "navigation|https://github.com/djshellshoxxx/GhostPay/blob/main/docs/pages/README.md"
+ ],
+ "modulesOnlyInFullCount": 0,
+ "areasOnlyInFull": {},
+ "stoppedProducts": {
+  "F01": {
+   "name": "GhostTips",
+   "modulesLean": 0,
+   "modulesFull": 0,
+   "markerStringsLean": 0,
+   "markerStringsFull": 0
+  },
+  "F02": {
+   "name": "GhostStore",
+   "modulesLean": 0,
+   "modulesFull": 0,
+   "markerStringsLean": 0,
+   "markerStringsFull": 0
+  },
+  "F04": {
+   "name": "Merchant dashboard",
+   "modulesLean": 0,
+   "modulesFull": 0,
+   "markerStringsLean": 1,
+   "markerStringsFull": 1
+  },
+  "F08": {
+   "name": "GhostID",
+   "modulesLean": 0,
+   "modulesFull": 0,
+   "markerStringsLean": 70,
+   "markerStringsFull": 70
+  },
+  "F09": {
+   "name": "GhostPOS",
+   "modulesLean": 0,
+   "modulesFull": 0,
+   "markerStringsLean": 0,
+   "markerStringsFull": 0
+  },
+  "F11": {
+   "name": "GhostTeams",
+   "modulesLean": 0,
+   "modulesFull": 0,
+   "markerStringsLean": 0,
+   "markerStringsFull": 0
+  },
+  "F12": {
+   "name": "GhostBridge / P2P-Offramp integration",
+   "modulesLean": 0,
+   "modulesFull": 0,
+   "markerStringsLean": 0,
+   "markerStringsFull": 0
+  },
+  "F13": {
+   "name": "Fiat conversion",
+   "modulesLean": 0,
+   "modulesFull": 0,
+   "markerStringsLean": 0,
+   "markerStringsFull": 0
+  },
+  "F14": {
+   "name": "Multi-chain routing",
+   "modulesLean": 0,
+   "modulesFull": 0,
+   "markerStringsLean": 0,
+   "markerStringsFull": 0
+  },
+  "P07": {
+   "name": "Encrypted device synchronization",
+   "modulesLean": 0,
+   "modulesFull": 0,
+   "markerStringsLean": 4,
+   "markerStringsFull": 4
+  },
+  "FUTURE": {
+   "name": "Future-only feature proposal",
+   "modulesLean": 0,
+   "modulesFull": 0,
+   "markerStringsLean": 0,
+   "markerStringsFull": 0
+  }
+ },
+ "featureSets": {
+  "serviceWorker": {
+   "lean": 0,
+   "full": 0
+  },
+  "dynamicCode": {
+   "lean": 0,
+   "full": 0
+  },
+  "sourcemaps": {
+   "lean": 0,
+   "full": 0
+  },
+  "wasmUsage": {
+   "lean": 0,
+   "full": 0
+  },
+  "sri": {
+   "lean": {
+    "present": 0,
+    "missing": 9
+   },
+   "full": {
+    "present": 0,
+    "missing": 8
+   }
+  }
+ },
+ "findingsOnlyInFull": [
+  "observation:host-config-file",
+  "observation:sri-absent",
+  "observation:external-navigation-links",
+  "observation:external-url-literals",
+  "observation:hex64-bare",
+  "observation:stopped-marker-strings"
+ ],
+ "sharedFilesByDigest": [
+  "appearance.css",
+  "assets/ar-D9f421cG.js",
+  "assets/es-CQBE6vxP.js",
+  "assets/ja-C5QbR35j.js",
+  "assets/jsqr-1.4.0-OrrplSRO.js",
+  "assets/scanner.worker-aBRK3D4k.js",
+  "cdl-mark.svg",
+  "favicon.svg",
+  "help.css",
+  "licenses/jsqr-1.4.0.txt"
+ ],
+ "pathsIdentical": 14
+}

@@ -1,4 +1,3 @@
-import { SOURCE_TRANSLATOR } from '../i18n/source';
 import { UserFacingError } from './errors';
 
 // The Pages builder always supplies this value, even for an unbound demonstration build.
@@ -12,8 +11,4 @@ export function pagesOriginAllowsPayments(): boolean {
 
 export function assertPagesWalletOrigin(): void {
   if (!pagesOriginAllowsPayments()) throw new UserFacingError({ key: 'app.pagesOriginMismatch' });
-}
-
-export function pagesOriginRefusal(): string {
-  return SOURCE_TRANSLATOR.t('app.pagesOriginMismatch');
 }

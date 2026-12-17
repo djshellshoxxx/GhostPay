@@ -1,0 +1,28 @@
+[
+  {
+    "engine": "firefox",
+    "version": "157.0",
+    "before": [],
+    "afterInput": [],
+    "afterSelectCreation": [],
+    "afterSelectAppend": []
+  },
+  {
+    "engine": "webkit",
+    "version": "27.2",
+    "before": [],
+    "afterInput": [],
+    "afterSelectCreation": [
+      {
+        "directive": "style-src-attr",
+        "blocked": "inline"
+      }
+    ],
+    "afterSelectAppend": [
+      {
+        "directive": "style-src-attr",
+        "blocked": "inline"
+      }
+    ]
+  }
+]

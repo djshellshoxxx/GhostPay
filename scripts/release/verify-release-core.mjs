@@ -776,25 +776,27 @@ export function validateSbom(bytes, {
   }
 
   const allComponents = [];
-  const collect = (list) => {
+  const depComponents = [];
+  const collect = (list, includeInDeps = true) => {
     for (const c of Array.isArray(list) ? list : []) {
       if (!c || typeof c !== 'object' || Array.isArray(c)) {
         errors.push('SBOM contains non-object component entry');
         continue;
       }
       allComponents.push(c);
+      if (includeInDeps) depComponents.push(c);
       if (c.components !== undefined) {
         if (!Array.isArray(c.components)) errors.push('SBOM nested components must be an array');
-        else collect(c.components);
+        else collect(c.components, true);
       }
     }
   };
-  if (Array.isArray(sbom.components)) collect(sbom.components);
+  if (Array.isArray(sbom.components)) collect(sbom.components, true);
   if (sbom.metadata && typeof sbom.metadata === 'object' && sbom.metadata.component !== undefined) {
     if (!sbom.metadata.component || typeof sbom.metadata.component !== 'object' || Array.isArray(sbom.metadata.component)) {
       errors.push('SBOM metadata.component must be an object');
     } else {
-      collect([sbom.metadata.component]);
+      collect([sbom.metadata.component], false);
     }
   }
 
@@ -851,10 +853,9 @@ export function validateSbom(bytes, {
           }
         }
         const errsBeforeComponents = errors.length;
-        for (const c of Array.isArray(sbom.components) ? sbom.components : []) {
-          if (!c || typeof c !== 'object' || c.type !== 'library') continue;
+        for (const c of depComponents) {
           if (typeof c.name !== 'string' || typeof c.version !== 'string') {
-            errors.push('SBOM library component lacks name or version');
+            errors.push('SBOM component lacks name or version');
             continue;
           }
           const matches = byNameVersion.get(`${c.name}@${c.version}`) ?? [];
@@ -862,12 +863,23 @@ export function validateSbom(bytes, {
             errors.push(`SBOM component ${c.name}@${c.version} is absent from lockfile`);
             continue;
           }
+          const hasLockIntegrity = matches.some(({ entry }) => typeof entry.integrity === 'string');
           const sbomHashes = Array.isArray(c.hashes) ? c.hashes : [];
-          const sha512 = sbomHashes.find((x) => x && /^sha-?512$/i.test(String(x.alg)) && typeof x.content === 'string');
-          if (sha512) {
-            const sbomB64 = Buffer.from(sha512.content, 'hex').toString('base64');
-            const okIntegrity = matches.some(({ entry }) => entry.integrity === `sha512-${sbomB64}`);
-            if (!okIntegrity && matches.some(({ entry }) => typeof entry.integrity === 'string')) {
+          const sha512s = sbomHashes.filter((x) => x && /^sha-?512$/i.test(String(x.alg)) && typeof x.content === 'string');
+          if (hasLockIntegrity && sha512s.length === 0) {
+            errors.push(`SBOM component ${c.name}@${c.version} lacks required SHA-512 hash`);
+            continue;
+          }
+          if (sha512s.length > 0) {
+            if (sha512s.some((h) => h.content.length === 0 || h.content.length % 2 !== 0 || !/^[0-9a-fA-F]+$/.test(h.content))) {
+              errors.push(`SBOM component ${c.name}@${c.version} has malformed SHA-512 hex digest`);
+              continue;
+            }
+            const okIntegrity = sha512s.every((h) => {
+              const sbomB64 = Buffer.from(h.content, 'hex').toString('base64');
+              return matches.some(({ entry }) => entry.integrity === `sha512-${sbomB64}`);
+            });
+            if (!okIntegrity && hasLockIntegrity) {
               errors.push(`SBOM component ${c.name}@${c.version} hash does not match lockfile integrity`);
             }
           }
@@ -1711,11 +1723,24 @@ export function verifyDetachedSignature({
     }
 
     const { dir: tmpDir } = makeScopedTempDir('gp-sshsig-', false);
+    const runSshKeygenWithPayload = (localPayloadPath, args) => {
+      const fd = openSync(localPayloadPath, 'r');
+      try {
+        return execFileSync('ssh-keygen', args, {
+          encoding: 'utf8',
+          stdio: [fd, 'pipe', 'pipe'],
+        });
+      } finally {
+        closeSync(fd);
+      }
+    };
     try {
       const localSigners = join(tmpDir, 'allowed_signers');
       const localSig = join(tmpDir, 'payload.sig');
+      const localPayload = join(tmpDir, 'payload.bin');
       writeFileSync(localSigners, signersSnap.bytes, { mode: 0o600 });
       writeFileSync(localSig, sigSnap.bytes, { mode: 0o600 });
+      writeFileSync(localPayload, payloadBytes, { mode: 0o600 });
       let localRev = null;
       if (revSnap) {
         localRev = join(tmpDir, 'revocation_list');
@@ -1724,11 +1749,7 @@ export function verifyDetachedSignature({
 
       let principalsOut;
       try {
-        principalsOut = execFileSync('ssh-keygen', ['-Y', 'find-principals', '-f', localSigners, '-s', localSig], {
-          input: payloadBytes,
-          encoding: 'utf8',
-          stdio: ['pipe', 'pipe', 'pipe'],
-        });
+        principalsOut = runSshKeygenWithPayload(localPayload, ['-Y', 'find-principals', '-f', localSigners, '-s', localSig]);
       } catch (e) {
         return {
           ok: false,
@@ -1748,11 +1769,7 @@ export function verifyDetachedSignature({
         const baseVerifyArgs = ['-Y', 'verify', '-f', localSigners, '-I', principal, '-n', namespace, '-s', localSig];
         const verifyArgs = localRev ? [...baseVerifyArgs, '-r', localRev] : baseVerifyArgs;
         try {
-          const verifyOut = execFileSync('ssh-keygen', verifyArgs, {
-            input: payloadBytes,
-            encoding: 'utf8',
-            stdio: ['pipe', 'pipe', 'pipe'],
-          });
+          const verifyOut = runSshKeygenWithPayload(localPayload, verifyArgs);
           const fprMatch = /\bkey\s+(SHA256:[A-Za-z0-9+/=]+)/.exec(verifyOut) ?? /(SHA256:[A-Za-z0-9+/=]+)/.exec(verifyOut);
           return { ok: true, format: 'ssh', principal, fingerprint: fprMatch ? fprMatch[1] : null, error: null };
         } catch (e) {
@@ -1762,11 +1779,7 @@ export function verifyDetachedSignature({
           }
           if (localRev) {
             try {
-              const probeOut = execFileSync('ssh-keygen', baseVerifyArgs, {
-                input: payloadBytes,
-                encoding: 'utf8',
-                stdio: ['pipe', 'pipe', 'pipe'],
-              });
+              const probeOut = runSshKeygenWithPayload(localPayload, baseVerifyArgs);
               const fprMatch = /\bkey\s+(SHA256:[A-Za-z0-9+/=]+)/.exec(probeOut) ?? /(SHA256:[A-Za-z0-9+/=]+)/.exec(probeOut);
               return {
                 ok: false,
@@ -1882,6 +1895,8 @@ export function verifySignedPolicy({
   signerPrincipal = null,
   signerFingerprint = null,
   nowMs = Date.now(),
+  minGeneratedAtMs = null,
+  requireExpiry = false,
 } = {}) {
   const errors = [];
   const warnings = [];
@@ -1937,8 +1952,11 @@ export function verifySignedPolicy({
     return { ok: false, status: 'failed', policy: null, passes, warnings, errors: ['policy must be an object with schemaVersion 1'] };
   }
 
-  if (typeof policy.generatedAt !== 'string' || Number.isNaN(Date.parse(policy.generatedAt))) {
+  const genMs = typeof policy.generatedAt === 'string' ? Date.parse(policy.generatedAt) : Number.NaN;
+  if (typeof policy.generatedAt !== 'string' || Number.isNaN(genMs)) {
     errors.push('policy generatedAt must be a valid timestamp');
+  } else if (minGeneratedAtMs !== null && genMs < minGeneratedAtMs) {
+    errors.push(`policy generatedAt ${policy.generatedAt} is older than required monotonic floor`);
   }
   if (policy.expiresAt !== undefined) {
     const expMs = Date.parse(policy.expiresAt);
@@ -1947,6 +1965,8 @@ export function verifySignedPolicy({
     } else if (expMs < nowMs) {
       warnings.push(`authenticated release policy expired at ${policy.expiresAt} (stale revocation state)`);
     }
+  } else if (requireExpiry) {
+    errors.push('policy expiresAt is required (--require-policy-expiry)');
   }
 
   let status = 'ok';
@@ -2003,7 +2023,6 @@ export function verifySignedPolicy({
       errors.push('policy latestVersion is not a valid release tag');
     } else if (parseReleaseTag(version) && compareReleaseTags(version, policy.latestVersion) < 0) {
       warnings.push(`release ${version} is stale; latest authenticated release is ${policy.latestVersion}`);
-      if (status === 'ok') status = 'stale-warning';
     }
   }
 
@@ -2017,7 +2036,12 @@ export function verifySignedPolicy({
  * Strip host absolute paths, usernames, home directories, and sensitive patterns from diagnostic strings.
  */
 export function sanitizeDiagnosticText(text, extraPaths = []) {
-  let out = String(text ?? '');
+  let out = String(text ?? '')
+    .replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '')
+    .replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '')
+    .replace(/[\u202a-\u202e\u2066-\u2069]/g, '')
+    .replace(/[\r\n]+/g, ' ')
+    .replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, '');
   const roots = new Set();
   try { roots.add(homedir()); } catch { /* ignore */ }
   try {
@@ -2065,6 +2089,8 @@ export function verifyRelease(options) {
     lockfilePath = null,
     policyPath = null,
     policySigPath = null,
+    minPolicyGeneratedAtMs = null,
+    requirePolicyExpiry = false,
     minVersion = null,
     failOnStale = false,
     nowMs = Date.now(),
@@ -2129,7 +2155,7 @@ export function verifyRelease(options) {
   if (!tarSnap || !sumsSnap || !manSnap) {
     return finalizeResult({
       passes, errors, warnings, tarName, ver: null, expectedCommit, tarSha256: tarSnap?.sha256 ?? null,
-      integrityFailed: true, authenticity: 'failed', reproducibility: 'unchecked', policyStatus: 'not-checked',
+      integrityFailed: true, authenticity: 'failed', tagAuthenticity: 'unchecked', reproducibility: 'unchecked', policyStatus: 'not-checked',
       strictBundle, signer: null, sensitivePaths,
     });
   }
@@ -2260,8 +2286,11 @@ export function verifyRelease(options) {
   passes.push(...archRes.passes);
   for (const e of archRes.errors) bad(e);
 
-  // 6. Authenticity checks (detached signatures + optional signed git tag).
-  let authChecksSucceeded = 0;
+  // 6. Authenticity checks (detached artifact signatures + optional signed git tag).
+  let artifactAuthChecksSucceeded = 0;
+  let tagVerified = false;
+  let tagFailed = false;
+  let tagRevoked = false;
   let authRevoked = false;
   let signerInfo = null;
   const verifiedSigners = [];
@@ -2278,7 +2307,7 @@ export function verifyRelease(options) {
       requireNamespaceInSigners: signatureNamespace,
     });
     if (sigRes.ok) {
-      authChecksSucceeded++;
+      artifactAuthChecksSucceeded++;
       const s = { format: sigRes.format, principal: sigRes.principal, fingerprint: sigRes.fingerprint };
       if (!signerInfo) signerInfo = s;
       verifiedSigners.push(s);
@@ -2301,7 +2330,7 @@ export function verifyRelease(options) {
       requireNamespaceInSigners: signatureNamespace,
     });
     if (mSigRes.ok) {
-      authChecksSucceeded++;
+      artifactAuthChecksSucceeded++;
       const s = { format: mSigRes.format, principal: mSigRes.principal, fingerprint: mSigRes.fingerprint };
       if (!signerInfo) signerInfo = s;
       verifiedSigners.push(s);
@@ -2315,13 +2344,15 @@ export function verifyRelease(options) {
   if (verifyTag) {
     const effectiveTag = tagName ?? ver;
     if (!repoDir) {
+      tagFailed = true;
       badAuth('--verify-tag requires --repo <git-dir>');
     } else if (!effectiveTag) {
+      tagFailed = true;
       badAuth('--verify-tag requires a valid release tag');
     } else if (typeof verifyTagRunner === 'function') {
       const r = verifyTagRunner({ repoDir, tagName: effectiveTag, expectedCommit, allowedSignersPath, pgpKeysPath, revocationFilePath, ancestorOf });
       if (r.ok) {
-        authChecksSucceeded++;
+        tagVerified = true;
         if (r.principal || r.fingerprint) {
           const s = { format: r.format ?? 'git-tag', principal: r.principal ?? null, fingerprint: r.fingerprint ?? null };
           if (!signerInfo) signerInfo = s;
@@ -2329,6 +2360,11 @@ export function verifyRelease(options) {
         }
         ok(`signed tag ${effectiveTag} verified against trust root`);
       } else {
+        tagFailed = true;
+        if (r.revoked) {
+          tagRevoked = true;
+          authRevoked = true;
+        }
         badAuth(`signed tag verification failed: ${r.error}`);
       }
     } else {
@@ -2342,7 +2378,7 @@ export function verifyRelease(options) {
       vtArgs.push(effectiveTag, expectedCommit);
       try {
         const out = execFileSync('bash', vtArgs, { cwd: repoDir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
-        authChecksSucceeded++;
+        tagVerified = true;
         let parsedSigner = { format: 'git-tag', principal: out, fingerprint: null };
         const sshM = /is signed by pinned signer (.+?) \((SHA256:[A-Za-z0-9+/=]+)\) and points at commit\b/.exec(out);
         const pgpM = /is signed by pinned signer PGP ([0-9A-Fa-f]{16,}) and points at commit\b/.exec(out);
@@ -2355,6 +2391,7 @@ export function verifyRelease(options) {
         verifiedSigners.push(parsedSigner);
         ok(`signed tag ${effectiveTag} verified against trust root`);
       } catch (e) {
+        tagFailed = true;
         badAuth(`signed tag verification failed: ${(e.stderr || e.message).toString().trim().split('\n').pop()}`);
       }
     }
@@ -2375,11 +2412,16 @@ export function verifyRelease(options) {
       signerPrincipal: signerInfo?.principal ?? null,
       signerFingerprint: signerInfo?.fingerprint ?? null,
       nowMs,
+      minGeneratedAtMs: minPolicyGeneratedAtMs,
+      requireExpiry: requirePolicyExpiry,
     });
     passes.push(...polRes.passes);
     warnings.push(...polRes.warnings);
     for (const e of polRes.errors) badOther(e);
-    if (polRes.status === 'revoked') authRevoked = true;
+    if (polRes.status === 'revoked') {
+      authRevoked = true;
+      if (verifyTag) tagRevoked = true;
+    }
     if (polRes.status !== 'ok' || policyStatus === 'not-checked') {
       policyStatus = polRes.status;
     }
@@ -2388,17 +2430,24 @@ export function verifyRelease(options) {
     }
   }
 
+  let tagAuthenticity = 'unchecked';
+  if (verifyTag) {
+    if (tagRevoked) tagAuthenticity = 'revoked';
+    else if (tagFailed || !tagVerified) tagAuthenticity = 'failed';
+    else tagAuthenticity = 'verified';
+  }
+
   let authenticity;
   if (authRevoked) {
     authenticity = 'revoked';
   } else if (authFailed) {
     authenticity = 'failed';
-  } else if (authChecksSucceeded > 0) {
+  } else if (artifactAuthChecksSucceeded > 0) {
     authenticity = 'verified';
   } else {
     authenticity = 'unverified';
     if (requireAuthenticity) {
-      badAuth('authenticity not established (--require-authenticity set, but no trusted signature or signed tag was verified)');
+      badAuth('artifact authenticity not established (--require-authenticity set, but no trusted detached artifact signature was verified)');
       authenticity = 'failed';
     }
   }
@@ -2440,13 +2489,13 @@ export function verifyRelease(options) {
   void warn;
   return finalizeResult({
     passes, errors, warnings, tarName, ver, expectedCommit, tarSha256: tarSnap.sha256,
-    integrityFailed, authenticity, reproducibility, policyStatus, strictBundle, signer: signerInfo, sensitivePaths,
+    integrityFailed, authenticity, tagAuthenticity, reproducibility, policyStatus, strictBundle, signer: signerInfo, sensitivePaths,
   });
 }
 
 function finalizeResult({
   passes, errors, warnings, tarName, ver, expectedCommit, tarSha256,
-  integrityFailed, authenticity, reproducibility, policyStatus, strictBundle, signer, sensitivePaths,
+  integrityFailed, authenticity, tagAuthenticity = 'unchecked', reproducibility, policyStatus, strictBundle, signer, sensitivePaths,
 }) {
   const okAll = errors.length === 0;
   const integrity = integrityFailed ? 'failed' : 'verified';
@@ -2460,6 +2509,7 @@ function finalizeResult({
     verdicts: {
       integrity,
       authenticity,
+      tagAuthenticity,
       reproducibility,
       securityQualification: 'not-established-offline',
       policyStatus,
@@ -2470,7 +2520,7 @@ function finalizeResult({
       tarball: tarName,
       tarballSha256: tarSha256,
       strictBundle,
-      signerPrincipal: signer ? sanitizeDiagnosticText(signer.principal, sensitivePaths) : null,
+      signerPrincipal: signer?.principal ? sanitizeDiagnosticText(signer.principal, sensitivePaths) : null,
       signerFormat: signer?.format ?? null,
     },
     passes: sanitizedPasses,

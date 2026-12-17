@@ -1,0 +1,13 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+ RUN  v5.0.5 /workspace/scratch/0d3243ee1417/GhostPay-c10/apps/web
+
+·······································································································································································
+
+ Test Files  7 passed (7)
+      Tests  167 passed (167)
+   Start at  17:31:14
+   Duration  59.11s (tests 78%, import 11%, environment 7%, transform 4%)
+
+    Isolate  7 workers spawned · ~775ms startup each (spawn + environment, per file)
+             at least ~4.65s faster with isolate: false — reuses workers across files instead of one per file

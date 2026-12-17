@@ -1,0 +1,86 @@
+run 20261209T112132Z-final-tb-pages-https kind=tor-browser origin=pages-https profile=lean artifact=/tmp/claude-0/s/514763226977/scratchpad/pages-lean-final/site files=18
+pref probe (default-branch restore plan)
+pref plan: restore 0, clear 1, counts {"equal-to-default":16,"automation":55,"bookkeeping":38,"tb-security-level":3,"security":1}
+level Standard
+  Standard/pages-https TB-PREFS: PASS - no security/permission/privacy/fingerprinting/JS/NoScript pref differs from the browser default branch after start (rema
+  Standard/pages-https TB-LOAD: PASS - secureContext=true subtle=true wasm=object
+  Standard/pages-https TB-ASSETS: PASS - all subresources same-origin; every app-isolated SOCKS connect targeted the app origin host and port
+  Standard/pages-https TB-NAV: PASS - 9 lean views reachable
+  Standard/pages-https TB-INVOICE: PASS - invoice link created, copied (button feedback) and exported as .txt and payment-request file
+  Standard/pages-https TB-QR: PASS - QR drawn locally in the page (inline SVG)
+  Standard/pages-https TB-QR-DECODE: PASS - the invoice QR decodes to exactly the copied link only after the element is enlarged to 625x625; at its natural on-page 
+  Standard/pages-https TB-QR-IMAGE: FAIL - app reported: "No QR code was found in that image."
+  Standard/pages-https TB-IMPORT: PASS - payment-request file and pasted link both reviewed locally
+  Standard/pages-https TB-BACKUP: PASS - encrypted keystore (scrypt/AES-GCM envelope) downloaded and verified in-app; passphrase and keys absent from file
+  Standard/pages-https TB-IDLE: PASS - idle lock (1 minute, the app minimum) wiped verified-backup keys after 60 s of inactivity with no network activity
+  Standard/pages-https TB-RESTORE: PASS - backup restored in a fresh browser profile; public meta-address identical
+  Standard/pages-https TB-CSP-RESTORE: PASS - CSP meta present; zero CSP violations logged across all visited views (detector proven by the csp control)
+  Standard/pages-https TB-OFFLINE: PASS - recovery from the encrypted backup works in the already-loaded tab with all network refused; a fresh load needs the netw
+  Standard/pages-https TB-WALLET: PASS - truthful no-wallet state; the page issued discovery only in-page; zero provider/network requests
+  Standard/pages-https TB-UNSUPPORTED: PASS - camera and malformed-input paths fail closed with a visible message
+  Standard/pages-https TB-LOCK: PASS - wipe/lock cleared keys, seller-only views (Create invoice) refused, and 10 s of silence followed
+  Standard/pages-https TB-RPC-CONSENT: PASS - zero RPC attempts before the explicit Test; after it the synthetic RPC answered and the app showed Connected; none after
+  Standard/pages-https TB-CSP: PASS - CSP meta present; zero CSP violations logged across all visited views (detector proven by the csp control)
+  Standard/pages-https TB-DIRECT: PASS - strace of every browser session (main, restore) shows no direct connection (or loopback connect to an unlisted port) bey
+  Standard/pages-https TB-DNS: PASS - strace of every browser session (main, restore) shows no DNS (port 53) traffic beyond the idle-browser baseline (0 basel
+level Safer
+  Safer/pages-https TB-PREFS: PASS - no security/permission/privacy/fingerprinting/JS/NoScript pref differs from the browser default branch after start (rema
+  Safer/pages-https TB-LOAD: PASS - secureContext=true subtle=true wasm=object
+  Safer/pages-https TB-ASSETS: PASS - all subresources same-origin; every app-isolated SOCKS connect targeted the app origin host and port
+  Safer/pages-https TB-NAV: PASS - 9 lean views reachable
+  Safer/pages-https TB-INVOICE: PASS - invoice link created, copied (button feedback) and exported as .txt and payment-request file
+  Safer/pages-https TB-QR: PASS - QR drawn locally in the page (inline SVG)
+  Safer/pages-https TB-QR-DECODE: PASS - the invoice QR decodes to exactly the copied link only after the element is enlarged to 625x625; at its natural on-page 
+  Safer/pages-https TB-QR-IMAGE: FAIL - app reported: "No QR code was found in that image."
+  Safer/pages-https TB-IMPORT: PASS - payment-request file and pasted link both reviewed locally
+  Safer/pages-https TB-BACKUP: PASS - encrypted keystore (scrypt/AES-GCM envelope) downloaded and verified in-app; passphrase and keys absent from file
+  Safer/pages-https TB-IDLE: PASS - idle lock (1 minute, the app minimum) wiped verified-backup keys after 60 s of inactivity with no network activity
+  Safer/pages-https TB-RESTORE: PASS - backup restored in a fresh browser profile; public meta-address identical
+  Safer/pages-https TB-CSP-RESTORE: PASS - CSP meta present; zero CSP violations logged across all visited views (detector proven by the csp control)
+  Safer/pages-https TB-OFFLINE: PASS - recovery from the encrypted backup works in the already-loaded tab with all network refused; a fresh load needs the netw
+  Safer/pages-https TB-WALLET: PASS - truthful no-wallet state; the page issued discovery only in-page; zero provider/network requests
+  Safer/pages-https TB-UNSUPPORTED: PASS - camera and malformed-input paths fail closed with a visible message
+  Safer/pages-https TB-LOCK: PASS - wipe/lock cleared keys, seller-only views (Create invoice) refused, and 10 s of silence followed
+  Safer/pages-https TB-RPC-CONSENT: PASS - zero RPC attempts before the explicit Test; after it the synthetic RPC answered and the app showed Connected; none after
+  Safer/pages-https TB-CSP: PASS - CSP meta present; zero CSP violations logged across all visited views (detector proven by the csp control)
+  Safer/pages-https TB-DIRECT: PASS - strace of every browser session (main, restore) shows no direct connection (or loopback connect to an unlisted port) bey
+  Safer/pages-https TB-DNS: PASS - strace of every browser session (main, restore) shows no DNS (port 53) traffic beyond the idle-browser baseline (0 basel
+level Safest
+  Safest/pages-https TB-PREFS: PASS - no security/permission/privacy/fingerprinting/JS/NoScript pref differs from the browser default branch after start (rema
+  Safest/pages-https TB-LOAD: PASS - COMPATIBILITY OUTCOME at Safest (JavaScript disabled): documents load and the app cannot run; this is not a pass of any 
+  Safest/pages-https TB-ASSETS: PASS - only same-origin static documents, stylesheets and images were requested; no script was fetched (blocked before request)
+  Safest/pages-https TB-CSP-RESTORE: NOT APPLICABLE - JavaScript is disabled at Safest, the app cannot run (expected); recorded as a compatibility outcome
+  Safest/pages-https TB-NAV: NOT APPLICABLE - JavaScript is disabled at Safest, the app cannot run (expected); recorded as a compatibility outcome
+  Safest/pages-https TB-INVOICE: NOT APPLICABLE - JavaScript is disabled at Safest, the app cannot run (expected); recorded as a compatibility outcome
+  Safest/pages-https TB-IMPORT: NOT APPLICABLE - JavaScript is disabled at Safest, the app cannot run (expected); recorded as a compatibility outcome
+  Safest/pages-https TB-QR: NOT APPLICABLE - JavaScript is disabled at Safest, the app cannot run (expected); recorded as a compatibility outcome
+  Safest/pages-https TB-QR-DECODE: NOT APPLICABLE - JavaScript is disabled at Safest, the app cannot run (expected); recorded as a compatibility outcome
+  Safest/pages-https TB-QR-IMAGE: NOT APPLICABLE - JavaScript is disabled at Safest, the app cannot run (expected); recorded as a compatibility outcome
+  Safest/pages-https TB-BACKUP: NOT APPLICABLE - JavaScript is disabled at Safest, the app cannot run (expected); recorded as a compatibility outcome
+  Safest/pages-https TB-RESTORE: NOT APPLICABLE - JavaScript is disabled at Safest, the app cannot run (expected); recorded as a compatibility outcome
+  Safest/pages-https TB-OFFLINE: NOT APPLICABLE - JavaScript is disabled at Safest, the app cannot run (expected); recorded as a compatibility outcome
+  Safest/pages-https TB-WALLET: NOT APPLICABLE - JavaScript is disabled at Safest, the app cannot run (expected); recorded as a compatibility outcome
+  Safest/pages-https TB-UNSUPPORTED: NOT APPLICABLE - JavaScript is disabled at Safest, the app cannot run (expected); recorded as a compatibility outcome
+  Safest/pages-https TB-LOCK: NOT APPLICABLE - JavaScript is disabled at Safest, the app cannot run (expected); recorded as a compatibility outcome
+  Safest/pages-https TB-RPC-CONSENT: NOT APPLICABLE - JavaScript is disabled at Safest, the app cannot run (expected); recorded as a compatibility outcome
+  Safest/pages-https TB-IDLE: NOT APPLICABLE - JavaScript is disabled at Safest, the app cannot run (expected); recorded as a compatibility outcome
+  Safest/pages-https TB-CSP: NOT APPLICABLE - JavaScript disabled; no app code ran to violate or be restricted by the CSP
+  Safest/pages-https TB-DIRECT: PASS - strace of every browser session (main) shows no direct connection (or loopback connect to an unlisted port) beyond the i
+  Safest/pages-https TB-DNS: PASS - strace of every browser session (main) shows no DNS (port 53) traffic beyond the idle-browser baseline (0 baselined)
+control CTRL-CSP-DETECTOR: DETECTOR WORKS
+control CTRL-PROXIED-NOT-FLAGGED: NOT FLAGGED (correct)
+control CTRL-MUTATION-PROXY-TYPE-0: INEFFECTIVE: Tor Browser forced network.proxy.type back to 1 and kept using the SOCKS proxy (observation, not a detector test)
+control CTRL-MUTATION-DIRECT-CONNECT: DETECTED (detector works)
+control CTRL-MUTATION-DNS: DETECTED (detector works)
+control CTRL-CSP-DETECTOR: DETECTOR WORKS
+control CTRL-PROXIED-NOT-FLAGGED: NOT FLAGGED (correct)
+control CTRL-MUTATION-PROXY-TYPE-0: INEFFECTIVE: Tor Browser forced network.proxy.type back to 1 and kept using the SOCKS proxy (observation, not a detector test)
+control CTRL-MUTATION-DIRECT-CONNECT: DETECTED (detector works)
+control CTRL-MUTATION-DNS: DETECTED (detector works)
+control CTRL-CSP-DETECTOR: DETECTOR WORKS
+control CTRL-PROXIED-NOT-FLAGGED: NOT FLAGGED (correct)
+control CTRL-MUTATION-PROXY-TYPE-0: INEFFECTIVE: Tor Browser forced network.proxy.type back to 1 and kept using the SOCKS proxy (observation, not a detector test)
+control CTRL-MUTATION-DIRECT-CONNECT: DETECTED (detector works)
+control CTRL-MUTATION-DNS: DETECTED (detector works)
+report: /tmp/claude-0/s/514763226977/scratchpad/final-runs/20261209T112132Z-final-tb-pages-https/report.json
+exit code 1 (1 = a qualification case FAILed, 3 = none failed but one is BLOCKED/NOT RUN/missing, 0 otherwise; controls excluded)

@@ -766,7 +766,14 @@ test.describe('with a (fake, test-only) manifest, a mock wallet and a mock RPC',
       await expect(page.getByRole('alert').filter({ hasText: 'Receipt invoice digest is invalid.' })).toBeVisible();
       await expect(page.getByLabel('Signed receipt JSON')).toHaveCount(0);
 
-      const invoiceDigest = `0x${'b'.repeat(64)}`;
+      // FABLE-P4-B: the payment is already linked to registeredInvoiceDigest in the encrypted vault, so an unrelated digest is refused.
+      await digestInput.fill(`0x${'b'.repeat(64)}`);
+      await panel.getByRole('button', { name: 'Sign receipt' }).click();
+      await expect(page.getByRole('alert').filter({ hasText: 'This payment is already linked to a different invoice in the encrypted reconciliation vault.' })).toBeVisible();
+      await expect(page.getByLabel('Signed receipt JSON')).toHaveCount(0);
+
+      // Matching the vault's confirmed invoice digest still works in manual mode as an explicitly unbound attestation.
+      const invoiceDigest = registeredInvoiceDigest;
       await digestInput.fill(invoiceDigest);
       await panel.getByRole('button', { name: 'Sign receipt' }).click();
       const jsonBox = page.getByLabel('Signed receipt JSON');
