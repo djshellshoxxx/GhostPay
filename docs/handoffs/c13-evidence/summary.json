@@ -1,0 +1,99 @@
+{
+  "featureId": "C13",
+  "title": "Masking, clipboard, retention and address-reuse controls",
+  "date": "2026-12-08",
+  "branch": "feat/c13-masking-retention-print-reuse",
+  "prNumber": 924,
+  "baseSha": "b40f2eca49318539a3c118d5a5bc797d7bd08f25",
+  "engineeringHeadSha": "8a208b1f98c2e619ae1608bcaf5985f79bb0868d",
+  "statuses": {
+    "IMPLEMENTATION_COMPLETE": true,
+    "AUDIT_COMPLETE": true,
+    "QA_COMPLETE": true,
+    "MERGE_READY": true,
+    "INTEGRATED": false,
+    "FULLY_QUALIFIED": false
+  },
+  "externalQualificationBlocked": [
+    "firefox_browser",
+    "webkit_browser",
+    "tor_browser",
+    "physical_mobile_devices",
+    "physical_os_screen_reader_assistive_tech",
+    "independent_professional_security_audit",
+    "parallel_pr_integration_904_906_894_841_909",
+    "integration_lock_and_pr_review"
+  ],
+  "context7Available": false,
+  "suites": {
+    "redBaselines": {
+      "initialSlice1": { "files": 1, "failed": 11, "total": 13 },
+      "auditRepairReproduction": { "files": 1, "failed": 5, "total": 17 }
+    },
+    "webC13Affected13": {
+      "files": 13,
+      "passed": 183,
+      "failed": 0,
+      "skipped": 0,
+      "durationSeconds": 47.27,
+      "allFilesCoverage": { "stmts": 97.81, "branch": 92.88, "funcs": 100.0, "lines": 100.0 },
+      "destinationReuse": { "stmts": 100.0, "branch": 100.0, "funcs": 100.0, "lines": 100.0 },
+      "downloadNames": { "stmts": 100.0, "branch": 100.0, "funcs": 100.0, "lines": 100.0 },
+      "metadataRetention": { "stmts": 98.18, "branch": 97.4, "funcs": 100.0, "lines": 100.0 },
+      "useInvoicePreviewRetention": { "stmts": 93.18, "branch": 76.59, "funcs": 100.0, "lines": 100.0 },
+      "usePrintTarget": { "stmts": 98.18, "branch": 88.88, "funcs": 100.0, "lines": 100.0 },
+      "sha": "8a208b1f"
+    },
+    "fuzz110kNocov": {
+      "files": 1,
+      "passed": 6,
+      "failed": 0,
+      "skipped": 0,
+      "totalCases": 110000,
+      "seeds": ["2026120850", "2026120851", "2026120852", "2026120853", "2026120854", "2026120855"],
+      "destinationReuseHostileStorageAndArray": 25000,
+      "metadataRetentionScopeAndUtf8": 25000,
+      "invoicePreviewRetentionStateMachine": 25000,
+      "usePrintTargetLifecycleAndRevocation": 10000,
+      "neutralDownloadNameBoundedAllowlist": 24000,
+      "usePresentationRetentionHookIsolation": 1000,
+      "durationSeconds": 8.22,
+      "sha": "8a208b1f"
+    },
+    "playwrightChromeDesktop": {
+      "chromiumPath": "/opt/ms-playwright/chromium-1255/chrome-linux64/chrome",
+      "fullProfile": { "passed": 29, "failed": 0, "skipped": 0, "durationMinutes": 1.6 },
+      "leanProfile": { "passed": 4, "failed": 0, "skipped": 0, "durationMinutes": 1.2 },
+      "sha": "8a208b1f"
+    }
+  },
+  "checks": {
+    "rootTypecheck": "passed",
+    "webLint": "passed",
+    "webBuildFullModules": 1109,
+    "webBuildFullFiles": 21,
+    "webBuildLeanModules": 870,
+    "webBuildLeanFiles": 19,
+    "ciScanSecrets": "passed",
+    "ciCheckTxOriginSolidityFiles": 40
+  },
+  "internalAiAudit": {
+    "subagent": "research",
+    "conversationId": "5c3ab8b0808160e4e4f6f71dc0298957",
+    "equivalentToProfessionalAudit": false,
+    "findings": {
+      "criticalHigh": 0,
+      "medium": 0,
+      "lowFixed": [
+        "LOW-1: writeRetentionDelay verifies storage write read-back when getItem exists and guards window.dispatchEvent (8a208b1f)",
+        "LOW-2: InvoicePreviewRetention.clear preserves observer notifications when failing clear() re-entrantly bumped revision (8a208b1f)",
+        "LOW-3: usePrintTarget re-checks finishCurrent.current and finishActivePrint after finishActivePrint() callback (8a208b1f)",
+        "LOW-4: checkDestinationReuse returns undefined cleanly for non-string runtime destination inputs (8a208b1f)",
+        "LOW-5: split destinationReuse silent drop vs truncation assertions and clean own window.print restoration in Campaign 4 finally (8a208b1f)"
+      ],
+      "defenseInDepth": [
+        "usePresentationRetention validates identity === null || typeof identity !== 'object' before registering (8a208b1f)"
+      ]
+    }
+  }
+}
