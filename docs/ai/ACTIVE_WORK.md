@@ -6792,3 +6792,13 @@ Owned paths: `apps/web/public/ghostpay-embed-v2.js`, `apps/web/scripts/embed-sri
 `apps/web/src/features/policy/{withdrawalState,guard}.ts`, new isolated test files
 `apps/web/src/{embedSri.audit.test.ts,lib/useInvoiceDraft.audit.test.tsx,lib/webAuditRegressions.test.ts,features/policy/policyAuditRegressions.test.ts}`, and this claim.
 Acceptance: `useInvoiceDraft` guards stale async `resume()` and resets on slot change; `sanitizeDisplayText` handles controls (`\r`), default-ignorables, surrogates, and NFC; `ghostpay-embed-v2.js` guards detached DOM and external overlay removal cleanly; `prepareWalletSignature` rejects duplicate/prototype keys and depth `>=32`; `classifyQrText` rejects `U+00AD`/`U+061C`/`U+180E`/tag block; `withdrawalState`/`guard` compare hex quantities numerically and sort account events; `emitEmbedSri` emits optional `v2` SRI artifact.
+---
+
+## AI-assisted code audit write-up — 2026-12-06
+
+Worker: Claude Code. Branch: `claude/peaceful-tesla-qp1cq5`.
+Base: `3d233bc0f0358162229a9fb569d61c447ee5c83f`.
+Owned paths: `docs/audits/ai-assisted-code-audit-20261206.md` and this claim. Docs only; no product code, no
+stopped-product work.
+Acceptance: findings stated with file and line evidence and with the commands actually run; clearly labelled as a
+self-run AI-assisted review, not an independent audit.
