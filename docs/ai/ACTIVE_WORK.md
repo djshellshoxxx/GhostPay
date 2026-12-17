@@ -6322,3 +6322,14 @@ Acceptance:
 # Policy payment approval preflight against the durable journal (2026-12-14)
 
 Worker Codex, GP-PAYMENT-RECOVERY-FINAL. Branch `fix/policy-approval-journal-preflight-20261214`, base `2dc73377bb61f8286cd8b8de7eed9911cf85dfb4`. Own `apps/web/src/features/policy/send.ts`, the corresponding stale-mirror regression in `PolicyView.guard.test.tsx`, and this entry. Refuse a redundant ERC-20 approval when the payment guard is visible only to the authoritative journal. Verify the exact wallet request sequence and a distinct positive control. Reuse the wallet's existing in-lock admission hook. No changes to feature flags, journal internals, wallet, checkout, or the explicit-repeat contract on main.
+
+
+## P1/P2 standard-payment lane A: SDK docs and tested examples (2026-12-17)
+
+- Worker: Claude Code (P1/P2 UX, SDK and qualification worker, not the P0 or consolidation worker). Branch `claude/optimistic-knuth-m2qafj`. Base `origin/main` `d428dffc57472149bf64bfced016965a972e3b7a`.
+- Scope source: owner scope 2026-12-15 (`docs/ai/OWNER_SCOPE_20261215_PPV2_HOLD.md`, on open PR #1008, not on main yet): P1 portable SDK modules, P2 perf, a11y, mobile. Pages build, testnet only. No new dep, no new crypto, no backend.
+- Owned paths: `packages/sdk/README.md` (new), `packages/sdk/src/readme.test.ts` (new), this entry, and the lane results in `docs/ai/HANDOFF.md`. Nothing else.
+- Overlap check: `git fetch`, then local three-dot diff of all 253 open PR heads against main. No open PR touches `packages/sdk/README.md` or `packages/sdk/src` except dependabot #1001 (package.json only) and 37 giant old integration PRs that touch the whole tree (stale, not a lane claim). No `ACTIVE_WORK.md` claim names `packages/sdk`.
+- Acceptance: README snippets are real code in `readme.test.ts` and must appear verbatim in README (drift fails the test). Test run: `npm test -w packages/sdk` with coverage thresholds unchanged. README makes no anonymity, audit, deployment or mainnet claim. Merchant API shown as optional and outside the static Pages beta.
+- Hard boundary kept: no touch of consolidation, fund-recovery register, attempt journals, backup/export/vault code, `Pay.tsx`, policy, release or CI workflows. Items that need those: "needs P0 owner" in handoff.
+- Later lanes (B: a11y and mobile gaps in files no open PR touches, C: perf measure) get their own `claude/<topic>-<ts>` branch and a short append below before any code. Lane branches carry code only; claims and handoff live here to avoid append conflicts at end of file.
