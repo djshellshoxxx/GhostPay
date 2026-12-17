@@ -1,3 +1,13 @@
+# Release Build & Paused-Module Exclusion Gate (P0 Release Blocker R17 / PR #1009 item 4) — 2026-12-17
+
+Worker 3 on `fix/release-build-paused-exclusions`, base `d428dffc57472149bf64bfced016965a972e3b7a` (worktree `/home/antigravity/worktrees/gp-20261216/release-exclusions`). Additive claim only.
+
+- Owned paths: `scripts/release/verify-paused-exclusions.mjs` (new), `scripts/tests/release-paused-exclusions.test.mjs` (new), `scripts/release-build.sh`, and this additive claim in `docs/ai/ACTIVE_WORK.md`.
+- Untouched boundaries (owned by other open PRs): `scripts/release/verify-release-exclusions.mjs` (#929), `apps/web/scripts/stoppedProducts.mjs` (#929), `scripts/tests/release-exclusions.test.mjs` (#929), `scripts/tests/release-repro-check.test.mjs` (#1010), `scripts/pages/verify-pages-site.mjs` (#835), `scripts/pages/build-pages.sh` (#835), `.github/workflows/**` (#1010 and others).
+- Acceptance: `verify-paused-exclusions.mjs` fails closed on malformed/non-lean reports, symlinks, special files, unproved executables, emitted leaked markers, and any rendered module (`renderedLength > 0`) for canceled/paused/deferred/frozen/experimental non-beta modules (FHE/P13, Privacy Pools, RAILGUN, custom P14 ZK/GPL provers, experimental/non-beta rails, Node built-ins); `release-build.sh` defaults to `GP_BUILD_PROFILE=lean`, refuses `full` when `GP_REQUIRE_RELEASE=1` or `channel=release`, keeps `ghostpay-lean-build.json` out of `apps/web/dist` and the deterministic tarball, and runs both `verify-release-exclusions.mjs` and `verify-paused-exclusions.mjs` before creating the tarball.
+
+---
+
 # GP-CS-ENGINEERING-01 • dormant confidential payment review (2026-12-15)
 
 Codex coordinator on `feat/gp-cs-01-dormant-review`, base `2dc73377bb61f8286cd8b8de7eed9911cf85dfb4`. Scope per #990 revision 3. Reviewed open PRs, remote branches and released lease generation 88. Additive claim only.

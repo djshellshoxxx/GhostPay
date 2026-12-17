@@ -12,6 +12,7 @@
 #   SOURCE_DATE_EPOCH  default: commit time of HEAD (the tag commit when building a tag)
 #   GP_COMMIT          commit id to record when the tree has no .git (used by repro-check.sh --worktree)
 #   OUT_DIR            output directory
+#   GP_BUILD_PROFILE   web build profile: "lean" (default) or "full"; "full" is refused when GP_REQUIRE_RELEASE=1 or channel=release
 #   GP_SKIP_INSTALL=1  do not run `npm ci` (node_modules already installed by the caller)
 #   GP_REQUIRE_RELEASE=1  fail unless the manifest channel is "release" (used by .github/workflows/release.yml)
 #
@@ -28,6 +29,26 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$here/.."
 root="$(pwd)"
 
+GP_BUILD_PROFILE="${GP_BUILD_PROFILE:-lean}"
+case "$GP_BUILD_PROFILE" in
+  lean|full) ;;
+  *) gp_die "GP_BUILD_PROFILE must be exactly \"lean\" or \"full\" (got: $GP_BUILD_PROFILE)" ;;
+esac
+if [ "$GP_BUILD_PROFILE" = "full" ] && [ "${GP_REQUIRE_RELEASE:-0}" = "1" ]; then
+  gp_die "GP_BUILD_PROFILE=full is refused when GP_REQUIRE_RELEASE=1 (official releases must use lean profile)"
+fi
+
+tmp_report_dir=""
+# shellcheck disable=SC2329  # invoked via trap
+cleanup_release_build() {
+  if [ -n "${tmp_report_dir:-}" ]; then
+    rm -rf -- "$tmp_report_dir"
+  fi
+}
+trap cleanup_release_build EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
 if [ -z "${GP_COMMIT:-}" ]; then
   GP_COMMIT="$(git rev-parse HEAD 2>/dev/null)" || gp_die "no git metadata; set GP_COMMIT"
 fi
@@ -40,7 +61,7 @@ OUT_DIR="${OUT_DIR:-$root/release-out}"
 case "$OUT_DIR" in /*) ;; *) OUT_DIR="$root/$OUT_DIR" ;; esac
 export TZ=UTC LC_ALL=C
 
-echo "== release-build: version=$VERSION commit=$GP_COMMIT SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH"
+echo "== release-build: version=$VERSION profile=$GP_BUILD_PROFILE commit=$GP_COMMIT SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH"
 
 # Channel inputs (recorded in the manifest; see gen-release-manifest.mjs). Captured BEFORE building so build outputs
 # cannot hide local modifications. The output directory itself is excluded when it sits inside the tree.
@@ -65,9 +86,54 @@ node scripts/check-chain-matrix.mjs
 if [ "${GP_REQUIRE_RELEASE:-0}" = "1" ]; then
   node scripts/check-chain-matrix.mjs --release
 fi
-npm run build --workspace @ghostpay/web   # includes tsc and the postbuild bundle scan
 
-[ -f apps/web/dist/index.html ] || gp_die "apps/web/dist/index.html missing after build"
+if [ "$GP_BUILD_PROFILE" = "lean" ]; then
+  tmp_report_dir="$(mktemp -d "${TMPDIR:-/tmp}/ghostpay-release-report.XXXXXX")"
+  chmod 700 "$tmp_report_dir"
+  raw_report_file="$tmp_report_dir/local-module-report.json"
+  report_file="$tmp_report_dir/ghostpay-lean-build.json"
+  GHOSTPAY_LOCAL_BUILD_PROFILE=lean \
+  GHOSTPAY_LOCAL_MODULE_REPORT="$raw_report_file" \
+    npm run build --workspace @ghostpay/web   # includes tsc and the postbuild bundle scan
+  [ -f apps/web/dist/index.html ] || gp_die "apps/web/dist/index.html missing after build"
+
+  # Move ghostpay-lean-build.json out of apps/web/dist so it never enters the tarball, cross-check against
+  # GHOSTPAY_LOCAL_MODULE_REPORT, and fail closed if any report file remains in apps/web/dist.
+  if [ -L apps/web/dist/ghostpay-lean-build.json ]; then
+    gp_die "apps/web/dist/ghostpay-lean-build.json must not be a symlink"
+  elif [ -f apps/web/dist/ghostpay-lean-build.json ]; then
+    if [ -f "$raw_report_file" ]; then
+      node -e '
+        const fs = require("fs");
+        const a = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+        const b = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
+        for (const k of ["profile", "chunks", "workers", "publicCopied"]) {
+          if (JSON.stringify(a[k]) !== JSON.stringify(b[k])) {
+            console.error(`lean module report mismatch on ${k}`);
+            process.exit(1);
+          }
+        }
+      ' apps/web/dist/ghostpay-lean-build.json "$raw_report_file" || gp_die "lean module report consistency check failed"
+    fi
+    mv apps/web/dist/ghostpay-lean-build.json "$report_file"
+  elif [ -f "$raw_report_file" ]; then
+    report_file="$raw_report_file"
+  else
+    gp_die "lean module report missing after build"
+  fi
+
+  if [ -e apps/web/dist/ghostpay-lean-build.json ] || [ -L apps/web/dist/ghostpay-lean-build.json ] \
+    || [ -n "$(find apps/web/dist -name 'ghostpay-lean-build.json' -print -quit)" ]; then
+    gp_die "ghostpay-lean-build.json must not remain inside apps/web/dist"
+  fi
+
+  node "$here/release/verify-release-exclusions.mjs" "$report_file" apps/web/dist
+  node "$here/release/verify-paused-exclusions.mjs" "$report_file" apps/web/dist
+else
+  GHOSTPAY_LOCAL_BUILD_PROFILE=full \
+    npm run build --workspace @ghostpay/web   # includes tsc and the postbuild bundle scan
+  [ -f apps/web/dist/index.html ] || gp_die "apps/web/dist/index.html missing after build"
+fi
 
 rm -rf "$OUT_DIR"
 mkdir -p "$OUT_DIR"
@@ -93,6 +159,10 @@ node "$here/gen-release-manifest.mjs" --out-dir "$OUT_DIR" --tarball "$tarball" 
   --sbom sbom.cdx.json --tree-clean "$tree_clean" --tag-commit "$tag_commit" > "$OUT_DIR/release-manifest.json"
 channel="$(node -p 'require(process.argv[1]).channel' "$OUT_DIR/release-manifest.json")"
 echo "== release-build: channel=$channel"
+if [ "$channel" = "release" ] && [ "$GP_BUILD_PROFILE" != "lean" ]; then
+  rm -f "$OUT_DIR/$tarball" "$OUT_DIR/sbom.cdx.json" "$OUT_DIR/release-manifest.json"
+  gp_die "GP_BUILD_PROFILE=$GP_BUILD_PROFILE is refused for channel=release (official releases must use lean profile)"
+fi
 # Tagged local builds must satisfy the same matrix gate even without GP_REQUIRE_RELEASE.
 if [ "$channel" = "release" ] && [ "${GP_REQUIRE_RELEASE:-0}" != "1" ]; then
   node scripts/check-chain-matrix.mjs --release
