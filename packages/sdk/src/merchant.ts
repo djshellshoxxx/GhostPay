@@ -68,9 +68,75 @@ export interface MerchantConfig {
 const NONCE_RE = /^[0-9a-f]{32}$/;
 const DEC_RE = /^(?:0|[1-9][0-9]{0,29})$/;
 const HASH_RE = /^0x[0-9a-f]{64}$/;
+const MAX_API_KEY_LENGTH = 8192;
+const MAX_RESPONSE_BYTES = MAX_RESPONSE_CHARS * 3;
+
+interface ResponseWithOptionalStream {
+  readonly status: number;
+  readonly ok: boolean;
+  readonly headers?: { get?: (name: string) => string | null } | undefined;
+  readonly body?: {
+    getReader?: () => {
+      read(): Promise<{ done: boolean; value?: Uint8Array }>;
+      cancel(reason?: unknown): Promise<void>;
+      releaseLock?: () => void;
+    };
+    cancel?: (reason?: unknown) => Promise<void>;
+  } | null;
+  text(): Promise<string>;
+}
+
+function isAborted(signal: AbortSignal | undefined): boolean {
+  return signal?.aborted === true;
+}
+
+async function safeCancel(target: { cancel?: (reason?: unknown) => Promise<void> } | null | undefined): Promise<void> {
+  if (typeof target?.cancel !== 'function') return;
+  try {
+    await target.cancel();
+  } catch {
+    // Best-effort cancellation on error paths.
+  }
+}
+
+function hasControlChar(s: string): boolean {
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c <= 0x1f || c === 0x7f) return true;
+  }
+  return false;
+}
+
+function hasAuthorityAt(raw: string): boolean {
+  const schemeEnd = raw.indexOf('://');
+  if (schemeEnd === -1) return false;
+  const rest = raw.slice(schemeEnd + 3);
+  const authEnd = rest.search(/[/?#\\]/);
+  const authority = authEnd === -1 ? rest : rest.slice(0, authEnd);
+  return authority.includes('@');
+}
+
+function validateApiKey(apiKey: string): string {
+  if (typeof apiKey !== 'string' || apiKey.length === 0 || apiKey.length > MAX_API_KEY_LENGTH) {
+    throw new SdkConfigError('apiKey must be a non-empty printable ASCII token without whitespace');
+  }
+  for (let i = 0; i < apiKey.length; i++) {
+    const c = apiKey.charCodeAt(i);
+    if (c < 0x21 || c > 0x7e) {
+      throw new SdkConfigError('apiKey must be a non-empty printable ASCII token without whitespace');
+    }
+  }
+  return apiKey;
+}
 
 /** Normalizes and validates a merchant API base URL. https required except for loopback hosts. */
 export function normalizeBaseUrl(raw: string): string {
+  if (typeof raw !== 'string' || raw.length === 0 || raw !== raw.trim() || hasControlChar(raw)) {
+    throw new SdkConfigError('baseUrl is not a valid URL');
+  }
+  if (raw.includes('?') || raw.includes('#') || hasAuthorityAt(raw)) {
+    throw new SdkConfigError('baseUrl must not contain credentials, query or fragment');
+  }
   let u: URL;
   try {
     u = new URL(raw);
@@ -90,7 +156,7 @@ function rec(v: unknown): Record<string, unknown> {
 
 function exact(r: Record<string, unknown>, keys: readonly string[]): void {
   const present = Object.keys(r);
-  if (present.length !== keys.length || !keys.every((k) => k in r)) throw new SdkResponseError();
+  if (present.length !== keys.length || !keys.every((k) => Object.hasOwn(r, k))) throw new SdkResponseError();
 }
 
 function int(v: unknown): number {
@@ -103,13 +169,15 @@ function str(v: unknown, re: RegExp): string {
   return v;
 }
 
-function parseStatus(v: unknown): InvoiceStatus {
+function parseStatus(v: unknown, expectedNonce: string): InvoiceStatus {
   const r = rec(v);
   exact(r, ['nonce', 'state', 'receivedMinorUnits', 'updatedAt']);
   const state = r['state'];
   if (typeof state !== 'string' || !STATES.includes(state)) throw new SdkResponseError();
+  const nonce = str(r['nonce'], NONCE_RE);
+  if (nonce !== expectedNonce) throw new SdkResponseError();
   return {
-    nonce: str(r['nonce'], NONCE_RE),
+    nonce,
     state: state as InvoiceState,
     receivedMinorUnits: str(r['receivedMinorUnits'], DEC_RE),
     updatedAt: int(r['updatedAt']),
@@ -141,12 +209,65 @@ function parseHealth(v: unknown): Health {
   return { status: 'ok', version: str(r['version'], /^[0-9A-Za-z.+-]{1,32}$/) };
 }
 
-function checkRegister(q: RegisterInvoiceRequest): void {
-  if (!NONCE_RE.test(q.nonce)) throw new SdkInputError('nonce');
-  if (!Number.isSafeInteger(q.chainId) || q.chainId < 1) throw new SdkInputError('chainId');
-  if (!/^[A-Z]{3}$/.test(q.currency)) throw new SdkInputError('currency');
-  if (!DEC_RE.test(q.minorUnits)) throw new SdkInputError('minorUnits');
-  if (!Number.isSafeInteger(q.expiresAt) || q.expiresAt < 0) throw new SdkInputError('expiresAt');
+function sanitizeRegister(q: RegisterInvoiceRequest): RegisterInvoiceRequest {
+  if (typeof q !== 'object' || q === null || Array.isArray(q)) throw new SdkInputError('request');
+  const { nonce, chainId, currency, minorUnits, expiresAt } = q;
+  if (typeof nonce !== 'string' || !NONCE_RE.test(nonce)) throw new SdkInputError('nonce');
+  if (typeof chainId !== 'number' || !Number.isSafeInteger(chainId) || chainId < 1) throw new SdkInputError('chainId');
+  if (typeof currency !== 'string' || !/^[A-Z]{3}$/.test(currency)) throw new SdkInputError('currency');
+  if (typeof minorUnits !== 'string' || !DEC_RE.test(minorUnits)) throw new SdkInputError('minorUnits');
+  if (typeof expiresAt !== 'number' || !Number.isSafeInteger(expiresAt) || expiresAt < 0) throw new SdkInputError('expiresAt');
+  return { nonce, chainId, currency, minorUnits, expiresAt };
+}
+
+async function readBoundedText(res: ResponseWithOptionalStream, signal: AbortSignal | undefined): Promise<string> {
+  if (typeof res.headers?.get === 'function') {
+    const cl = res.headers.get('content-length');
+    if (cl !== null && /^\d+$/.test(cl.trim())) {
+      const len = Number(cl.trim());
+      if (!Number.isSafeInteger(len) || len > MAX_RESPONSE_BYTES) {
+        await safeCancel(res.body);
+        throw new SdkResponseError();
+      }
+    }
+  }
+  if (res.body !== null && res.body !== undefined && typeof res.body.getReader === 'function') {
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
+    let text = '';
+    let totalBytes = 0;
+    try {
+      for (;;) {
+        if (isAborted(signal)) {
+          await safeCancel(reader);
+          throw new SdkAbortedError();
+        }
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (value !== undefined) {
+          totalBytes += value.byteLength;
+          if (totalBytes > MAX_RESPONSE_BYTES) {
+            await safeCancel(reader);
+            throw new SdkResponseError();
+          }
+          text += decoder.decode(value, { stream: true });
+          if (text.length > MAX_RESPONSE_CHARS) {
+            await safeCancel(reader);
+            throw new SdkResponseError();
+          }
+        }
+      }
+      text += decoder.decode();
+      if (text.length > MAX_RESPONSE_CHARS) throw new SdkResponseError();
+      return text;
+    } finally {
+      reader.releaseLock?.();
+    }
+  }
+  const text = await res.text();
+  if (isAborted(signal)) throw new SdkAbortedError();
+  if (typeof text !== 'string' || text.length > MAX_RESPONSE_CHARS) throw new SdkResponseError();
+  return text;
 }
 
 /**
@@ -161,59 +282,106 @@ function checkRegister(q: RegisterInvoiceRequest): void {
  * facts in {@link RegisterInvoiceRequest}. Error messages never include response bodies.
  */
 export function createMerchantApi(config: MerchantConfig): MerchantApi {
-  async function call(method: string, route: string, path: string, body: unknown, options: CallOptions | undefined): Promise<unknown> {
-    if (config.baseUrl === undefined) throw new SdkConfigError('baseUrl is required for merchant API calls');
-    const doFetch = config.fetch ?? (globalThis as { fetch?: FetchLike }).fetch;
+  const baseUrl = config.baseUrl === undefined ? undefined : normalizeBaseUrl(config.baseUrl);
+  const apiKey = config.apiKey === undefined ? undefined : validateApiKey(config.apiKey);
+  const configuredFetch = config.fetch;
+  if (configuredFetch !== undefined && typeof configuredFetch !== 'function') {
+    throw new SdkConfigError('fetch must be a function');
+  }
+  const nowMs = config.nowMs;
+  const emitter = config.emitter;
+
+  async function call<T>(
+    method: string,
+    route: string,
+    path: string,
+    body: unknown,
+    options: CallOptions | undefined,
+    parse: (v: unknown) => T,
+  ): Promise<T> {
+    if (baseUrl === undefined) throw new SdkConfigError('baseUrl is required for merchant API calls');
+    const doFetch = configuredFetch ?? (globalThis as { fetch?: FetchLike }).fetch;
     if (doFetch === undefined) throw new SdkConfigError('no fetch implementation available');
+    const signal = options?.signal;
+    if (isAborted(signal)) {
+      emitter.emit({ type: 'http.error', at: nowMs(), route, errorCode: 'ABORTED' });
+      throw new SdkAbortedError();
+    }
     const headers: Record<string, string> = { accept: 'application/json' };
-    if (config.apiKey !== undefined) headers['authorization'] = `Bearer ${config.apiKey}`;
+    if (apiKey !== undefined) headers['authorization'] = `Bearer ${apiKey}`;
     const init: { method: string; headers: Record<string, string>; body?: string; signal?: AbortSignal } = { method, headers };
     if (body !== undefined) {
       headers['content-type'] = 'application/json';
       init.body = JSON.stringify(body);
     }
-    if (options?.signal !== undefined) init.signal = options.signal;
-    config.emitter.emit({ type: 'http.request', at: config.nowMs(), method, route });
-    const started = config.nowMs();
-    let res: Awaited<ReturnType<FetchLike>>;
+    if (signal !== undefined) init.signal = signal;
+    emitter.emit({ type: 'http.request', at: nowMs(), method, route });
+    const started = nowMs();
+    let rawRes: unknown;
     try {
-      res = await doFetch(config.baseUrl + path, init);
+      rawRes = await doFetch(baseUrl + path, init);
     } catch {
-      const aborted = options?.signal?.aborted === true;
-      config.emitter.emit({ type: 'http.error', at: config.nowMs(), route, errorCode: aborted ? 'ABORTED' : 'NETWORK' });
+      const aborted = isAborted(signal);
+      emitter.emit({ type: 'http.error', at: nowMs(), route, errorCode: aborted ? 'ABORTED' : 'NETWORK' });
       throw aborted ? new SdkAbortedError() : new SdkNetworkError();
     }
-    config.emitter.emit({ type: 'http.response', at: config.nowMs(), route, status: res.status, durationMs: config.nowMs() - started });
-    if (!res.ok) throw new SdkHttpError(res.status);
-    let text: string;
+    if (isAborted(signal)) {
+      emitter.emit({ type: 'http.error', at: nowMs(), route, errorCode: 'ABORTED' });
+      throw new SdkAbortedError();
+    }
+    if (typeof rawRes !== 'object' || rawRes === null) {
+      emitter.emit({ type: 'http.error', at: nowMs(), route, errorCode: 'RESPONSE' });
+      throw new SdkResponseError();
+    }
+    const res = rawRes as ResponseWithOptionalStream;
+    if (
+      typeof res.status !== 'number' ||
+      !Number.isInteger(res.status) ||
+      res.status < 100 ||
+      res.status > 599 ||
+      typeof res.ok !== 'boolean' ||
+      typeof res.text !== 'function'
+    ) {
+      emitter.emit({ type: 'http.error', at: nowMs(), route, errorCode: 'RESPONSE' });
+      throw new SdkResponseError();
+    }
+    const at = nowMs();
+    const finished = nowMs();
+    const durationMs = Number.isFinite(finished) && Number.isFinite(started) ? Math.max(0, finished - started) : 0;
+    emitter.emit({ type: 'http.response', at, route, status: res.status, durationMs });
+    if (!res.ok || res.status < 200 || res.status >= 300) throw new SdkHttpError(res.status);
     try {
-      text = await res.text();
-      if (text.length > MAX_RESPONSE_CHARS) throw new SdkResponseError();
-      return parseStrictJson(text);
-    } catch {
-      config.emitter.emit({ type: 'http.error', at: config.nowMs(), route, errorCode: 'RESPONSE' });
+      const text = await readBoundedText(res, signal);
+      return parse(parseStrictJson(text));
+    } catch (e) {
+      if (e instanceof SdkAbortedError || isAborted(signal)) {
+        emitter.emit({ type: 'http.error', at: nowMs(), route, errorCode: 'ABORTED' });
+        throw new SdkAbortedError();
+      }
+      emitter.emit({ type: 'http.error', at: nowMs(), route, errorCode: 'RESPONSE' });
       throw new SdkResponseError();
     }
   }
 
   const nonceArg = (n: string): string => {
-    if (!NONCE_RE.test(n)) throw new SdkInputError('nonce');
+    if (typeof n !== 'string' || !NONCE_RE.test(n)) throw new SdkInputError('nonce');
     return n;
   };
 
   return {
     async health(o) {
-      return parseHealth(await call('GET', '/v1/health', '/v1/health', undefined, o));
+      return call('GET', '/v1/health', '/v1/health', undefined, o, parseHealth);
     },
     async registerInvoice(q, o) {
-      checkRegister(q);
-      return parseStatus(await call('POST', '/v1/invoices', '/v1/invoices', q, o));
+      const clean = sanitizeRegister(q);
+      return call('POST', '/v1/invoices', '/v1/invoices', clean, o, (v) => parseStatus(v, clean.nonce));
     },
     async getInvoiceStatus(nonce, o) {
-      return parseStatus(await call('GET', '/v1/invoices/{nonce}', `/v1/invoices/${nonceArg(nonce)}`, undefined, o));
+      const cleanNonce = nonceArg(nonce);
+      return call('GET', '/v1/invoices/{nonce}', `/v1/invoices/${cleanNonce}`, undefined, o, (v) => parseStatus(v, cleanNonce));
     },
     async listPayments(nonce, o) {
-      return parsePayments(await call('GET', '/v1/invoices/{nonce}/payments', `/v1/invoices/${nonceArg(nonce)}/payments`, undefined, o));
+      return call('GET', '/v1/invoices/{nonce}/payments', `/v1/invoices/${nonceArg(nonce)}/payments`, undefined, o, parsePayments);
     },
   };
 }
