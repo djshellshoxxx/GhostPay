@@ -6419,3 +6419,25 @@ Owned paths: `apps/web/src/views/Pay.tsx` (the send-catch journal read only), ne
 Problem: in `onSend`'s catch, an unreadable attempt journal was swallowed, so an offline refusal returned to the chain check as though no wallet request existed (OFFLINE-JOURNAL-UNKNOWN-20261204).
 Overlap: the same one-line fix sits inside open #847 (draft, dirty) and #885 (broad C06, dirty); both untouched. This is a minimal extraction so the core payment-safety fix does not wait on those stacks; whichever merges second resolves a trivial conflict on the same lines.
 Acceptance: new regression fails on main and passes with the fix; readable-empty and readable-present controls unchanged; web Pay tests, typecheck, lint and full web suite pass; exact-head hosted CI green; merge only under the integration lock after review. No stopped product, dependency, contract or CI change.
+---
+
+## FABLE WP-2 gas-buffer calldata policy guard & send-time quote binding (SI-P2-a..c) — 2026-12-11 UTC
+
+Worker: Antigravity (`fable-wp2` lane). Branch: `fix/fable-wp2-buffer-tx-guard`. Base SHA: `origin/main` `5517b129`.
+
+Owned paths:
+- `apps/web/src/lib/txGuard.ts` (`guardRouterPayment` decode & policy verification for `payERC20WithBuffer`)
+- `apps/web/src/lib/txGuard.test.ts` (appended buffer-guard tests + flipped line 180)
+- `apps/web/src/lib/pay.ts` (`assertReadyToSend` buffer value / maxBufferWei / quote iff / policy checks)
+- `apps/web/src/lib/pay.test.ts` (appended `assertReadyToSend` buffer binding tests)
+- `apps/web/src/test/system-invariants/interleavings.test.ts` (`INV-C02` lines 177-281 only)
+- `apps/web/DEVIATIONS.md` (item 12 `SI-P2-a` / app-level guard note)
+- This additive claim in `docs/ai/ACTIVE_WORK.md`.
+
+Verified semantically non-conflicting across open PRs (with trivial import/context-boundary rebase adjacency noted): PR `#991` (adds `guardPermit` import/tests in `txGuard.ts`/`txGuard.test.ts` and `PreparedPaymentStaleError` in `pay.ts` lines 35, 349-368, 496-515; preserves `translation.key`), PR `#992` (`INV-C05`), PR `#993` (`WP-4` `INV-C01`), PR `#994` (`WP-5` `INV-C03`), PR `#981` (appends line 451+ of `interleavings.test.ts`), and PR `#955`. Keeps stopped/dormant features untouched and keeps `packages/tx-review` unchanged (`L-04`).
+
+Acceptance (`docs/handoffs/GP-SYSTEM-INVARIANTS/FABLE_RESOLUTION.md#L174-L320`):
+- `SI-P2-b`: `guardRouterPayment` decodes final calldata first via `decodePaymentCalldata` and enforces router, allowlisted token, deadline window, fee-share cap, and preview field equality on `payERC20WithBuffer` without `'skipped-buffer'` (`rg skipped-buffer apps/*/src packages/*/src` empty).
+- `SI-P2-c`: `assertReadyToSend` enforces buffer-quote <-> method iff, `built.tx.value === quote.bufferWei === p.maxBufferWei`, and `assertBufferWithinPolicy(built.tx.value, inv)`.
+- `SI-P2-a`: Documented in `apps/web/DEVIATIONS.md` item 12; `INV-C02` tightened + +60s TTL expiration sibling passes. Red-green regression tests, `txGuard*`/`pay*`/`Pay*` tests, typecheck, lint, and independent review pass.
+

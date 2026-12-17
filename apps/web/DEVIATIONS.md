@@ -91,7 +91,11 @@ wallet, a real chain or a real RPC provider; all of that is mocked.
     approval (permit + buffer needs a deferred router change). Invoice v2 `bufferPolicy` (ADR-0024): declined hides the buffer; accepted
     bounds it by `min(maxWei, cap)` and raises a smaller estimate to `minWei` (shown); `buildFinal` re-checks the bounds. The Create page
     has no control for the policy yet (v2 invoices can only be produced through `buildInvoiceLink({ bufferPolicy })`). The fiat
-    estimate stays hidden while no feed exists for the chain and pair.
+    estimate stays hidden while no feed exists for the chain and pair. `payERC20WithBuffer` is verified by an app-level guard in
+    `src/lib/txGuard.ts` (`guardRouterPayment`) because `@ghostpay/tx-review` intentionally refuses the buffer selector (`L-04`).
+    The gas-buffer quote is re-estimated before the wallet is asked and refused once it is 60 seconds old. A gas-price rise after
+    that point, including while the wallet prompt is open (which can wait up to the 20-minute router deadline), can leave the seller's
+    later sweep underfunded; the payment itself is unaffected and no funds are lost.
 13. **Permit domain version** is probed as `"2"` then `"1"`; each candidate is accepted only if the locally computed domain separator equals
     the token's on-chain `DOMAIN_SEPARATOR`. The wallet's permit signature is verified to recover to the payer before it is used.
     Spec 04 post-sign: `classifyPermit` (`chain-adapters/src/permit.ts`) re-reads allowance, nonce and domain and runs a static `permit`

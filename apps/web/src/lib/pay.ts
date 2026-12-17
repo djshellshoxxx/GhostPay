@@ -429,6 +429,8 @@ export function buildFinal(ctx: PayContext, opts: FinalBuildOptions): BuiltPayme
   return built;
 }
 
+const blockedAmounts = (): UserFacingError => new UserFacingError({ key: 'error.pay.blockedAmountsDifferFromTheReviewedAmounts' });
+
 /**
  * The last gate before the wallet is asked to send: the calldata the wallet will receive is decoded and compared to the
  * preview the user saw, and the preview is compared to the review (router from the manifest, token, gross, chain).
@@ -443,7 +445,13 @@ export function assertReadyToSend(built: BuiltPayment, ctx: PayContext): void {
   if (p.chainId !== inv.chainId) throw new UserFacingError({ key: 'error.pay.blockedChainDiffersFromTheInvoice' });
   if (p.token === 'native' ? inv.token !== 'native' : !same(p.token, inv.token)) throw new UserFacingError({ key: 'error.pay.blockedTokenDiffersFromTheInvoice' });
   if (p.gross !== ctx.request.grossAmount || p.fee !== ctx.request.feeAmount || p.net !== ctx.request.netAmount) {
-    throw new UserFacingError({ key: 'error.pay.blockedAmountsDifferFromTheReviewedAmounts' });
+    throw blockedAmounts();
+  }
+  const quote = builtBufferQuotes.get(built);
+  if ((p.method === 'payERC20WithBuffer') !== (quote !== undefined)) throw blockedAmounts();
+  if (quote !== undefined) {
+    if (built.tx.value !== quote.bufferWei || p.maxBufferWei !== quote.bufferWei) throw blockedAmounts();
+    assertBufferWithinPolicy(built.tx.value, inv);
   }
 }
 

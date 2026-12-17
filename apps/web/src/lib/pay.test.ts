@@ -5,13 +5,15 @@ import {
   erc20Abi,
   erc20MetadataAbi,
   erc2612PermitAbi,
+  ghostPayRouterAbi,
   type Address,
   type BuiltPayment,
   type Hex,
   type FeedConfig,
+  type PaymentPreview,
 } from '@ghostpay/chain-adapters';
 import { createInvoice, signInvoice, parseFragment, encodeFragment } from '@ghostpay/invoice-schema';
-import { decodeFunctionData, encodeFunctionResult, parseAbi } from 'viem/utils';
+import { decodeFunctionData, encodeFunctionData, encodeFunctionResult, parseAbi } from 'viem/utils';
 import { privateKeyToAccount } from 'viem/accounts';
 import { afterEach, describe, expect, it } from 'vitest';
 import { FAKE_FEE_RECIPIENT, FAKE_ROUTER, fakeManifest } from '../test/fakeManifest';
@@ -607,5 +609,145 @@ describe('expiry at final build and send (A3-2, adapted to integration helpers)'
     const b = buildFinal(ctx, { nowSeconds: NOW, buffer: q });
     expect(() => assertPreparedBufferFresh(b, NOW + 59)).not.toThrow();
     expect(() => assertPreparedBufferFresh(b, NOW + 60)).toThrow(/gas buffer quote expired/);
+  });
+
+  it('binds the buffer value to its quote at send', async () => {
+    type MutableQuote = { -readonly [K in keyof Awaited<ReturnType<typeof quoteBuffer>>]: Awaited<ReturnType<typeof quoteBuffer>>[K] };
+    type MutableTx = { -readonly [K in keyof BuiltPayment['tx']]: BuiltPayment['tx'][K] };
+    type MutablePreview = { -readonly [K in keyof PaymentPreview]: PaymentPreview[K] };
+    const expectErrorKey = (fn: () => void, key: string): void => {
+      try {
+        fn();
+        throw new Error(`expected UserFacingError(${key})`);
+      } catch (e) {
+        expect((e as { translation?: { key?: string } }).translation?.key).toBe(key);
+      }
+    };
+
+    // (i) value below quote: built.tx.value = built.preview.value = q - 1n (calldata and cap unchanged)
+    {
+      const { parsed } = await makeParsed();
+      const ctx = await createPayContext(reviewInvoice(parsed, NOW, LOADED(84532)), undefined, { nowSeconds: NOW });
+      const q = { bufferWei: 240_000_000_000_000n, maxFeePerGas: 2_000_000_000n, gasLimit: 100_000n, safetyBps: 2000n, quotedAt: NOW, expiresAt: NOW + 60, gasSource: 'default' } as const;
+      const b = buildFinal(ctx, { nowSeconds: NOW, buffer: q });
+      expect(() => assertReadyToSend(b, ctx)).not.toThrow();
+      (b.tx as MutableTx).value = q.bufferWei - 1n;
+      (b.preview as MutablePreview).value = q.bufferWei - 1n;
+      expectErrorKey(() => assertReadyToSend(b, ctx), 'error.pay.blockedAmountsDifferFromTheReviewedAmounts');
+    }
+
+    // (ii) cap above quote: maxBufferWei = q + 1n while value = q
+    {
+      const { parsed } = await makeParsed();
+      const ctx = await createPayContext(reviewInvoice(parsed, NOW, LOADED(84532)), undefined, { nowSeconds: NOW });
+      const q = { bufferWei: 240_000_000_000_000n, maxFeePerGas: 2_000_000_000n, gasLimit: 100_000n, safetyBps: 2000n, quotedAt: NOW, expiresAt: NOW + 60, gasSource: 'default' } as const;
+      const b = buildFinal(ctx, { nowSeconds: NOW, buffer: q });
+      expect(() => assertReadyToSend(b, ctx)).not.toThrow();
+      const newCap = q.bufferWei + 1n;
+      (b.tx as MutableTx).data = encodeFunctionData({
+        abi: ghostPayRouterAbi,
+        functionName: 'payERC20WithBuffer',
+        args: [
+          b.preview.token as Address,
+          b.preview.stealth,
+          b.preview.gross,
+          b.preview.minNet,
+          b.preview.deadline,
+          newCap,
+          b.preview.ephemeralPublicKey,
+          b.preview.metadata,
+        ],
+      });
+      (b.preview as MutablePreview).maxBufferWei = newCap;
+      expectErrorKey(() => assertReadyToSend(b, ctx), 'error.pay.blockedAmountsDifferFromTheReviewedAmounts');
+    }
+
+    // (iii) iff: ERC-20 payment built without a quote mutated in-place into payERC20WithBuffer
+    {
+      const { parsed } = await makeParsed();
+      const ctx = await createPayContext(reviewInvoice(parsed, NOW, LOADED(84532)), undefined, { nowSeconds: NOW });
+      const b = buildFinal(ctx, { nowSeconds: NOW });
+      expect(() => assertReadyToSend(b, ctx)).not.toThrow();
+      const injectedWei = 240_000_000_000_000n;
+      (b.tx as MutableTx).data = encodeFunctionData({
+        abi: ghostPayRouterAbi,
+        functionName: 'payERC20WithBuffer',
+        args: [
+          b.preview.token as Address,
+          b.preview.stealth,
+          b.preview.gross,
+          b.preview.minNet,
+          b.preview.deadline,
+          injectedWei,
+          b.preview.ephemeralPublicKey,
+          b.preview.metadata,
+        ],
+      });
+      (b.tx as MutableTx).value = injectedWei;
+      (b.preview as MutablePreview).method = 'payERC20WithBuffer';
+      (b.preview as MutablePreview).value = injectedWei;
+      (b.preview as MutablePreview).maxBufferWei = injectedWei;
+      expectErrorKey(() => assertReadyToSend(b, ctx), 'error.pay.blockedAmountsDifferFromTheReviewedAmounts');
+    }
+
+    // (iv) policy at send: app MAX_BUFFER_WEI cap and v2 seller maxWei enforced on assertReadyToSend
+    {
+      const { parsed } = await makeParsed();
+      const ctx = await createPayContext(reviewInvoice(parsed, NOW, LOADED(84532)), undefined, { nowSeconds: NOW });
+      const q: MutableQuote = { bufferWei: 240_000_000_000_000n, maxFeePerGas: 2_000_000_000n, gasLimit: 100_000n, safetyBps: 2000n, quotedAt: NOW, expiresAt: NOW + 60, gasSource: 'default' };
+      const b = buildFinal(ctx, { nowSeconds: NOW, buffer: q });
+      expect(() => assertReadyToSend(b, ctx)).not.toThrow();
+      const overCap = MAX_BUFFER_WEI + 1n;
+      q.bufferWei = overCap;
+      (b.tx as MutableTx).value = overCap;
+      (b.tx as MutableTx).data = encodeFunctionData({
+        abi: ghostPayRouterAbi,
+        functionName: 'payERC20WithBuffer',
+        args: [
+          b.preview.token as Address,
+          b.preview.stealth,
+          b.preview.gross,
+          b.preview.minNet,
+          b.preview.deadline,
+          overCap,
+          b.preview.ephemeralPublicKey,
+          b.preview.metadata,
+        ],
+      });
+      (b.preview as MutablePreview).value = overCap;
+      (b.preview as MutablePreview).maxBufferWei = overCap;
+      expectErrorKey(() => assertReadyToSend(b, ctx), 'error.pay.theGasBufferExceedsTheSafetyCap');
+    }
+
+    {
+      const sellerMax = 300_000_000_000_000n;
+      const { parsed } = await makeParsed({
+        bufferPolicy: { accepted: true, minWei: '100000000000000', maxWei: sellerMax.toString(), refund: 'none' },
+      });
+      const ctx = await createPayContext(reviewInvoice(parsed, NOW, LOADED(84532)), undefined, { nowSeconds: NOW });
+      const q: MutableQuote = { bufferWei: 240_000_000_000_000n, maxFeePerGas: 2_000_000_000n, gasLimit: 100_000n, safetyBps: 2000n, quotedAt: NOW, expiresAt: NOW + 60, gasSource: 'default' };
+      const b = buildFinal(ctx, { nowSeconds: NOW, buffer: q });
+      expect(() => assertReadyToSend(b, ctx)).not.toThrow();
+      const overSeller = sellerMax + 1n;
+      q.bufferWei = overSeller;
+      (b.tx as MutableTx).value = overSeller;
+      (b.tx as MutableTx).data = encodeFunctionData({
+        abi: ghostPayRouterAbi,
+        functionName: 'payERC20WithBuffer',
+        args: [
+          b.preview.token as Address,
+          b.preview.stealth,
+          b.preview.gross,
+          b.preview.minNet,
+          b.preview.deadline,
+          overSeller,
+          b.preview.ephemeralPublicKey,
+          b.preview.metadata,
+        ],
+      });
+      (b.preview as MutablePreview).value = overSeller;
+      (b.preview as MutablePreview).maxBufferWei = overSeller;
+      expectErrorKey(() => assertReadyToSend(b, ctx), 'error.pay.theGasBufferWouldExceedTheSellerSMaximumFor');
+    }
   });
 });
