@@ -131,6 +131,13 @@ PR #665 supplies independent synthetic-chain evidence. Preserve all of those bra
 Worker: Codex. Branch `codex/beta-acceptance-stage-evidence`, base `b4e7ff157efadf82139ae7f6e8b4c522c96f2851`.
 Owned paths: `scripts/beta/acceptance.sh`, `scripts/tests/beta-acceptance-stages.test.mjs` and this entry.
 Acceptance: a browser pass requires a browser-capable mode, partial runs identify their coverage, and failed stages fail the command. Test the command with isolated stage fixtures and check the local-chain journey separately.
+# GP-HAIKU-MAINTENANCE: apps/web README source-path corrections (Team A, documentation only) — 2026-12-10
+
+- Worker: Claude Code Haiku-maintenance lead (`GP-HAIKU-MAINTENANCE`). Read-only Haiku PR classifier runs in parallel and writes nothing.
+- Branch: `claude/sharp-edison-0ear1g`; base `origin/main` `49300d812`. Integration lock `automation/ghostpay-integration-lock` (`dc94104b`) not touched.
+- Owned paths: `apps/web/README.md` only (lines 31–35: `lib/…` and `features/…` references made `src/`-relative to match the README's other entries).
+- Not touched: every path claimed by the entries below; `packages/pool-prover/**` (P14 claim; its README and DEVIATIONS link to a handoff absent from main, reported to owner); `docs/handoffs/P13_TFHE_QA_20261208.md` (its missing evidence lives on the open P13 QA branch); historical `docs/COMPLETION_PLAN.md`, `docs/HANDOFF.md` and `docs/agent-results/**`.
+- Acceptance: every corrected path resolves under `apps/web/`; repo-wide relative-link scan shows no new breaks; `git diff --check` clean; no code or test change.
 
 # Wave 7 C09 encrypted history and invoice reconciliation — 2026-12-09 [MERGE_READY]
 
