@@ -1,0 +1,68 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> @ghostpay/invoice-schema@0.1.0 test
+> vitest run --coverage --maxWorkers=1 --reporter=dot
+
+
+ RUN  v5.0.5 /workspace/scratch/0d3243ee1417/GhostPay-c10/packages/invoice-schema
+      Coverage enabled with v8
+
+···························································································································································································································································································································stdout | src/receipts.c10-fuzz.test.ts > C10 signed receipt generated boundary campaigns > rejects generated malformed JSON without leaking supplied text
+{"campaign":"c10-signed-json","seed":12610001,"cases":10000}
+
+stdout | src/receipts.c10-fuzz.test.ts > C10 signed receipt generated boundary campaigns > rejects duplicate decoded keys, including escaped key spellings
+{"campaign":"c10-signed-duplicate-keys","seed":12610002,"cases":10000}
+
+·stdout | src/receipts.c10-fuzz.test.ts > C10 signed receipt generated boundary campaigns > enforces the byte bound before parsing oversized files
+{"campaign":"c10-signed-oversize","seed":12610003,"cases":10000}
+
+·stdout | src/receipts.c10-fuzz.test.ts > C10 signed receipt generated boundary campaigns > rejects invalid Unicode and non-ASCII signed-field substitutions
+{"campaign":"c10-signed-unicode","seed":12610004,"cases":10000}
+
+·stdout | src/receipts.c10-fuzz.test.ts > C10 signed receipt generated boundary campaigns > rejects unexpected properties and accessors without invoking them
+{"campaign":"c10-signed-object-shape","seed":12610005,"cases":10000}
+
+·stdout | src/receipts.c10-fuzz.test.ts > C10 signed receipt generated boundary campaigns > rejects amount overflow and non-integer precision encodings
+{"campaign":"c10-signed-amount","seed":12610006,"cases":10000}
+
+·stdout | src/receipts.c10-fuzz.test.ts > C10 signed receipt generated boundary campaigns > rejects invalid chain identifiers and timestamp numbers
+{"campaign":"c10-signed-integer-policy","seed":12610007,"cases":10000}
+
+·stdout | src/receipts.c10-fuzz.test.ts > C10 signed receipt generated boundary campaigns > rejects canonical but unsigned mutations of payment facts
+{"campaign":"c10-signed-signed-facts","seed":12610008,"cases":10000}
+
+·stdout | src/receipts.c10-fuzz.test.ts > C10 signed receipt generated boundary campaigns > rejects mutated compact signatures and digests
+{"campaign":"c10-signed-signature-digest","seed":12610009,"cases":10000}
+
+·stdout | src/receipts.c10-fuzz.test.ts > C10 signed receipt generated boundary campaigns > rejects replay under different invoice, payment or trust bindings
+{"campaign":"c10-signed-binding-replay","seed":12610010,"cases":10000}
+
+·················································································································································································································································································································································································································································································································································stdout | src/receipts.c10-stress.test.ts > C10: completes 2,500 signed import/bind/verify/export cycles with 10,000 verification operations
+C10_SIGNED_STRESS {"cycles":2500,"verificationOperations":10000,"fixtureSignatures":8,"fixtureExports":8,"elapsedMs":30081,"heapStart":19660512,"heapEnd":28990176,"peakHeap":35474680,"rssStart":75735040,"rssEnd":96702464,"peakRss":97882112,"fetchCalls":0}
+
+············
+
+ Test Files  18 passed (18)
+      Tests  864 passed (864)
+   Start at  17:08:47
+   Duration  421.98s (tests 99%)
+
+ % Coverage report from v8
+-------------------|---------|----------|---------|---------|-------------------
+File               | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s
+-------------------|---------|----------|---------|---------|-------------------
+All files          |   97.93 |    97.53 |     100 |   99.32 |
+ envelope.ts       |   98.57 |    97.52 |     100 |   99.44 | 545
+ ...hantProfile.ts |   89.58 |       92 |     100 |   97.26 | 172,180
+ receipts.ts       |   97.69 |    97.58 |     100 |   98.94 | 115
+ requestFile.ts    |   97.36 |    96.77 |     100 |     100 | 49
+ schema.ts         |   99.37 |    99.21 |     100 |     100 | 361
+ sign.ts           |   94.44 |      100 |     100 |   93.75 | 110
+-------------------|---------|----------|---------|---------|-------------------
+
+=============================== Coverage summary ===============================
+Statements   : 97.93% ( 902/921 )
+Branches     : 97.53% ( 633/649 )
+Functions    : 100% ( 116/116 )
+Lines        : 99.32% ( 740/745 )
+================================================================================

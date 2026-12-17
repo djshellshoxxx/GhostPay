@@ -1,0 +1,84 @@
+{
+  "head": "66dc71cc49d1692195523d05790d64a1074a5211",
+  "observed_utc": "2026-12-09 01:44:53 UTC",
+  "checks": [
+    {
+      "name": "CLI (windows-latest)",
+      "status": "queued",
+      "conclusion": null,
+      "url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/48206558285/job/147971842447"
+    },
+    {
+      "name": "CLI (ubuntu-24.04)",
+      "status": "queued",
+      "conclusion": null,
+      "url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/48206558285/job/147971842374"
+    },
+    {
+      "name": "CLI (macos-latest)",
+      "status": "queued",
+      "conclusion": null,
+      "url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/48206558285/job/147971842079"
+    },
+    {
+      "name": "Release gates (typecheck, lint, unit, mocked lean browser suite)",
+      "status": "completed",
+      "conclusion": "skipped",
+      "url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/48206558348/job/147971829884"
+    },
+    {
+      "name": "Build and verify the Pages site",
+      "status": "queued",
+      "conclusion": null,
+      "url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/48206558348/job/147971828815"
+    },
+    {
+      "name": "Pages artifact on anvil (browser)",
+      "status": "queued",
+      "conclusion": null,
+      "url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/48206558348/job/147971828286"
+    },
+    {
+      "name": "beta acceptance (lib + cli + browser on anvil)",
+      "status": "queued",
+      "conclusion": null,
+      "url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/48206558295/job/147971821413"
+    },
+    {
+      "name": "kit",
+      "status": "queued",
+      "conclusion": null,
+      "url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/48206558308/job/147971819275"
+    },
+    {
+      "name": "qualify-ghostpay-web",
+      "status": "queued",
+      "conclusion": null,
+      "url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/48206558308/job/147971818756"
+    },
+    {
+      "name": "Analyze (actions)",
+      "status": "queued",
+      "conclusion": null,
+      "url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/48206550582/job/147971793529"
+    },
+    {
+      "name": "Analyze (javascript-typescript)",
+      "status": "queued",
+      "conclusion": null,
+      "url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/48206550582/job/147971793510"
+    },
+    {
+      "name": "Analyze (python)",
+      "status": "queued",
+      "conclusion": null,
+      "url": "https://github.com/djshellshoxxx/GhostPay/actions/runs/48206550582/job/147971793162"
+    },
+    {
+      "name": "Mergify Merge Queue",
+      "status": "completed",
+      "conclusion": "neutral",
+      "url": "https://github.com/djshellshoxxx/GhostPay/runs/147971782434"
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+[
+  {
+    "Package": "libcairo-script-interpreter2",
+    "Version": "1.18.4-1+b1",
+    "Filename": "pool/main/c/cairo/libcairo-script-interpreter2_1.18.4-1+b1_amd64.deb",
+    "SHA256": "52b45eb6e49c53c0a35ef45555a9457b094482eafef27d27cd777b916a2f06de"
+  },
+  {
+    "Package": "libgraphene-1.0-0",
+    "Version": "1.10.8-5",
+    "Filename": "pool/main/g/graphene/libgraphene-1.0-0_1.10.8-5_amd64.deb",
+    "SHA256": "ddcf98f17f6c0a7c76974d7238be1468e59c186034c1b806638d32d9f446ea6e"
+  },
+  {
+    "Package": "libgtk-4-1",
+    "Version": "4.18.6+ds-2",
+    "Filename": "pool/main/g/gtk4/libgtk-4-1_4.18.6+ds-2_amd64.deb",
+    "SHA256": "51ab1114a57702e703cce745c24caf5bd31ec1d2a900c72fd15fe47c6c030e68"
+  },
+  {
+    "Package": "liblzo2-2",
+    "Version": "2.10-3+b1",
+    "Filename": "pool/main/l/lzo2/liblzo2-2_2.10-3+b1_amd64.deb",
+    "SHA256": "f3032201fe2928a87e13f05ce256ff3ac2a7860c7e594dc51ae6d7348a4466ce"
+  }
+]

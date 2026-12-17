@@ -1,0 +1,136 @@
+{
+  "profile": "lean",
+  "source_sha": "97e9bf6b9ffcb04b9d33307aa46729ba840dec2e",
+  "source_blobs": {
+    "packages/invoice-schema/src/receipts.ts": "7e3a2d345662c9a7bb97654252e0f72cca1cc1b5",
+    "apps/web/e2e/receipt-c10.spec.ts": "7479765085ec13f01d807ef2f49f20bd09a6f853",
+    "apps/web/playwright.c10.config.ts": "bec1a33ec81a016d295b4c3c7632e3b8c7661f4a"
+  },
+  "exit_code": 1,
+  "stats": {
+    "startTime": "2026-12-09T01:31:06.377Z",
+    "duration": 92778.406,
+    "expected": 11,
+    "skipped": 0,
+    "unexpected": 1,
+    "flaky": 0
+  },
+  "cases": [
+    {
+      "name": "scans in a real Web Worker under the CSP, finds my payment, verifies it, signs a receipt only on consent, and stores tags only as ciphertext",
+      "engine": "firefox",
+      "status": "passed",
+      "duration_ms": 14094,
+      "errors": []
+    },
+    {
+      "name": "scans in a real Web Worker under the CSP, finds my payment, verifies it, signs a receipt only on consent, and stores tags only as ciphertext",
+      "engine": "webkit",
+      "status": "failed",
+      "duration_ms": 6116,
+      "errors": [
+        "Error: expect(received).toEqual(expected) // deep equality\n\n- Expected  - 1\n+ Received  + 8\n\n- Array []\n+ Array [\n+   \"style-src-attr|inline\",\n+   \"style-src-attr|inline\",\n+   \"style-src-attr|inline\",\n+   \"style-src-attr|inline\",\n+   \"style-src-attr|inline\",\n+   \"style-src-attr|inline\",\n+ ]\n\n  813 |\n  814 |     // Real built Worker, no off-origin surprises, no CSP violations (CSP itself unchanged).\n> 815 |     expect(await page.evaluate(() => (window as unknown as { __csp: string[] }).__csp)).toEqual([]);\n      |                                                                                         ^\n  816 |     expect(cspConsole).toEqual([]);\n  817 |     expect(offOrigin).toEqual([]);\n  818 |\n    at /workspace/scratch/0d3243ee1417/GhostPay-c10/apps/web/e2e/flows.spec.ts:815:89"
+      ]
+    },
+    {
+      "name": "C10: signed receipt generation, file export and invoice-key import keep their limited guarantees",
+      "engine": "firefox",
+      "status": "passed",
+      "duration_ms": 4051,
+      "errors": [],
+      "lifecycle": {
+        "engine": "firefox",
+        "profile": "lean",
+        "signedFileRoundTrip": true,
+        "noInvoiceUrlFetch": true,
+        "issuerCsp": [],
+        "importerCsp": [],
+        "limit": "Receipt workflow evidence only; this does not clear the separate CSP or accessibility gates."
+      }
+    },
+    {
+      "name": "C10: correctly signed wrong bindings fail locally, while an explicit key pin never confirms settlement",
+      "engine": "firefox",
+      "status": "passed",
+      "duration_ms": 3676,
+      "errors": []
+    },
+    {
+      "name": "C10: delayed native file import cannot survive a changed trust key",
+      "engine": "firefox",
+      "status": "passed",
+      "duration_ms": 3895,
+      "errors": []
+    },
+    {
+      "name": "C10: delayed native file import cannot survive a changed invoice",
+      "engine": "firefox",
+      "status": "passed",
+      "duration_ms": 3646,
+      "errors": []
+    },
+    {
+      "name": "C10: signed receipt generation, file export and invoice-key import keep their limited guarantees",
+      "engine": "webkit",
+      "status": "passed",
+      "duration_ms": 2852,
+      "errors": [],
+      "lifecycle": {
+        "engine": "webkit",
+        "profile": "lean",
+        "signedFileRoundTrip": true,
+        "noInvoiceUrlFetch": true,
+        "issuerCsp": [
+          "style-src-attr|inline",
+          "style-src-attr|inline",
+          "style-src-attr|inline",
+          "style-src-attr|inline",
+          "style-src-attr|inline",
+          "style-src-attr|inline"
+        ],
+        "importerCsp": [],
+        "limit": "Receipt workflow evidence only; this does not clear the separate CSP or accessibility gates."
+      }
+    },
+    {
+      "name": "C10: correctly signed wrong bindings fail locally, while an explicit key pin never confirms settlement",
+      "engine": "webkit",
+      "status": "passed",
+      "duration_ms": 2333,
+      "errors": []
+    },
+    {
+      "name": "C10: delayed native file import cannot survive a changed trust key",
+      "engine": "webkit",
+      "status": "passed",
+      "duration_ms": 3272,
+      "errors": []
+    },
+    {
+      "name": "C10: delayed native file import cannot survive a changed invoice",
+      "engine": "webkit",
+      "status": "passed",
+      "duration_ms": 2456,
+      "errors": []
+    },
+    {
+      "name": "receipt creation requires a validated invoice (lean)",
+      "engine": "firefox",
+      "status": "passed",
+      "duration_ms": 1930,
+      "errors": []
+    },
+    {
+      "name": "receipt creation requires a validated invoice (lean)",
+      "engine": "webkit",
+      "status": "passed",
+      "duration_ms": 1597,
+      "errors": []
+    }
+  ],
+  "raw_report": {
+    "name": "c10-browser-final-lean.json",
+    "sha256": "adb96892234931090962b26fe5fff61706c7d1d11fc42ccd781f208ab4d3a957",
+    "bytes": 31257
+  }
+}

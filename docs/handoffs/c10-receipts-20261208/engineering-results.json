@@ -1,0 +1,248 @@
+{
+  "format": "ghostpay-c10-engineering-results/1",
+  "date_pacific": "2026-12-08",
+  "status": "scoped engineering passed; whole-feature qualification held",
+  "target_main": "ed1f19d13cb45c31cc42dff7f79a1c326bfa1cb3",
+  "production_commit": "97e9bf6b9ffcb04b9d33307aa46729ba840dec2e",
+  "production_blobs": {
+    "packages/invoice-schema/src/receipts.ts": "7e3a2d345662c9a7bb97654252e0f72cca1cc1b5",
+    "packages/ux-receipts/src/verify.ts": "5fa563d7fa667d2e4fb69f037ca5255611db9b21"
+  },
+  "schema": {
+    "execution_start_head": "6740650dc0f428e2b72bc2fb34ccd39fcd1a28e8",
+    "scope_unchanged_during_execution": true,
+    "command": "npm run test --workspace packages/invoice-schema -- --maxWorkers=1 --reporter=dot",
+    "exit_code": 0,
+    "files": 19,
+    "passed": 880,
+    "failed": 0,
+    "skipped": 0,
+    "duration_seconds": 426.45,
+    "coverage_percent": {
+      "statements": 97.97,
+      "branches": 97.6,
+      "functions": 100,
+      "lines": 99.34
+    },
+    "log": "schema-final-full.txt",
+    "sha256": "6f4686b82fa49df5432c4ef2faed0d269a1afe6d7587b35eebf4b523e0d81b29",
+    "raw_sha256": "8f7b9c3d15277a2dc7ebb3227fbf3aae2b406f07ca8458bf09c4fdc1bf8521b9"
+  },
+  "unsigned": {
+    "source_attribution": "Exact source and test blobs in unsigned-qualification.md; unchanged by main refresh and subsequent signed-only repairs.",
+    "working_directory": "packages/ux-receipts",
+    "command": "npx vitest run --coverage --silent=false --reporter=verbose",
+    "exit_code": 0,
+    "files": 10,
+    "passed": 184,
+    "failed": 0,
+    "skipped": 0,
+    "duration_seconds": 7.95,
+    "coverage_percent": {
+      "statements": 99.76,
+      "branches": 98.32,
+      "functions": 98.14,
+      "lines": 99.69
+    },
+    "log": "unsigned-full.txt",
+    "sha256": "e73a0466b62b9e23edeb86b6c4c206cb80ac4978085a188ba5bc26807259cd2c",
+    "raw_sha256": "201c2fe5e7048c8e3f1e3b3857ff8e476cd3f59eb63780a759c15285ce6bef2b"
+  },
+  "web_consumers": {
+    "production_commit": "97e9bf6b9ffcb04b9d33307aa46729ba840dec2e",
+    "files": 11,
+    "passed": 182,
+    "failed": 0,
+    "skipped": 0,
+    "selections": [
+      {
+        "files": 7,
+        "passed": 167,
+        "duration_seconds": 59.11,
+        "log": "web-final.txt",
+        "sha256": "b36fbab7fee1dd9c22d3baa0f4afd4b0dfdce160b1d38682872bd561e968a05f",
+        "command": "npm exec --workspace apps/web -- vitest run src/lib/receipts.test.ts src/components/ReceiptPanel.test.tsx src/components/ReceiptPanel.a11y.test.tsx src/components/ReceiptPanel.invoice.test.tsx src/components/ReceiptPanel.manual.test.tsx src/components/ReceiptPanel.net.test.tsx src/components/ReceiptPanel.privacy.test.tsx src/views/Pay.proofReceipt.test.tsx src/lib/reconciliationVault.invoices.test.ts src/lib/reconciliationVault.test.ts src/views/Pay.test.tsx --maxWorkers=1 --reporter=dot",
+        "unmatched_filters_not_counted": [
+          "ReceiptPanel.a11y.test.tsx",
+          "ReceiptPanel.manual.test.tsx",
+          "ReceiptPanel.net.test.tsx",
+          "ReceiptPanel.privacy.test.tsx"
+        ],
+        "raw_sha256": "96c1fe19c3a2963fa74c4360a96660bf62cc910922662e2496e526b72f106a34"
+      },
+      {
+        "files": 4,
+        "passed": 15,
+        "duration_seconds": 14.29,
+        "log": "web-final-panel.txt",
+        "sha256": "30f595c89e6dfe14929c0c79276eb456c0dba4942c1fbd807bf81219c6f1066f",
+        "command": "npm exec --workspace apps/web -- vitest run src/components/ReceiptPanel.i18n.test.tsx src/components/ReceiptPanel.archive.regeneration.test.tsx src/components/ReceiptPanel.profile.test.tsx src/components/ReceiptPanel.archive.test.tsx --maxWorkers=1 --reporter=dot",
+        "raw_sha256": "68c52ad8ebaee01af80ee458f74ed49036f025d07f80e9cea5f1cbdcc9b70dc4"
+      }
+    ]
+  },
+  "distinct_library_component_tests": {
+    "passed": 1246,
+    "failed": 0,
+    "skipped": 0,
+    "note": "880 schema + 184 unsigned + 182 web. Focused repeats and independent reruns are not added."
+  },
+  "fuzz": {
+    "signed": [
+      {
+        "campaign": "c10-signed-json",
+        "seed": 12610001,
+        "cases": 10000
+      },
+      {
+        "campaign": "c10-signed-duplicate-keys",
+        "seed": 12610002,
+        "cases": 10000
+      },
+      {
+        "campaign": "c10-signed-oversize",
+        "seed": 12610003,
+        "cases": 10000
+      },
+      {
+        "campaign": "c10-signed-unicode",
+        "seed": 12610004,
+        "cases": 10000
+      },
+      {
+        "campaign": "c10-signed-object-shape",
+        "seed": 12610005,
+        "cases": 10000
+      },
+      {
+        "campaign": "c10-signed-amount",
+        "seed": 12610006,
+        "cases": 10000
+      },
+      {
+        "campaign": "c10-signed-integer-policy",
+        "seed": 12610007,
+        "cases": 10000
+      },
+      {
+        "campaign": "c10-signed-signed-facts",
+        "seed": 12610008,
+        "cases": 10000
+      },
+      {
+        "campaign": "c10-signed-signature-digest",
+        "seed": 12610009,
+        "cases": 10000
+      },
+      {
+        "campaign": "c10-signed-binding-replay",
+        "seed": 12610010,
+        "cases": 10000
+      }
+    ],
+    "unsigned": {
+      "seed": 202375169,
+      "cases": 10000,
+      "counts": [
+        992,
+        991,
+        1004,
+        1014,
+        657,
+        674,
+        667,
+        676,
+        806,
+        845,
+        852,
+        822
+      ],
+      "queries": 9155,
+      "fetchCalls": 0
+    },
+    "unique_mission_workload_cases": 110000,
+    "counterexamples_in_qualified_campaigns": 0,
+    "note": "Counts identify the qualified campaign workloads; repeated runs and inherited unrelated campaigns are not added."
+  },
+  "stress": {
+    "signed": {
+      "cycles": 2500,
+      "verificationOperations": 10000,
+      "fixtureSignatures": 8,
+      "fixtureExports": 8,
+      "elapsedMs": 29347,
+      "heapStart": 19429168,
+      "heapEnd": 22037560,
+      "peakHeap": 34919896,
+      "rssStart": 76058624,
+      "rssEnd": 96903168,
+      "peakRss": 97628160,
+      "fetchCalls": 0
+    },
+    "unsigned": {
+      "operations": 10000,
+      "concurrency": [
+        1,
+        2,
+        5,
+        10,
+        25
+      ],
+      "maxOutstanding": 25,
+      "pending": 0,
+      "counts": {
+        "confirmed": 2500,
+        "unconfirmed": 2500,
+        "not_found": 2500,
+        "unavailable": 2500
+      },
+      "elapsedMs": 2760,
+      "heapStart": 32233808,
+      "heapEnd": 21434928,
+      "peakHeap": 61228888,
+      "rssStart": 125841408,
+      "rssEnd": 140546048,
+      "peakRss": 140652544,
+      "fetchCalls": 0
+    },
+    "unique_mission_workload_operations": 20000,
+    "limitations": "Synthetic bounded runs, no forced GC, no long-duration leak proof. Concurrency up to25 applies to unsigned verifier; account/session/dependency composition remains separate."
+  },
+  "review": {
+    "report": "final-review.md",
+    "focused_independent_passed": 27,
+    "remaining_changed_api_findings": 0,
+    "owned_dependency_finding": "C10-R2: #873 archive verification and storage must consume the same detached snapshot."
+  },
+  "qa": {
+    "summary": "browser-results.json",
+    "distinct_cases": 24,
+    "passed": 22,
+    "failed": 2,
+    "skipped": 0,
+    "supplemental_final_source_passed": 8,
+    "unverified_chromium_cases": 24,
+    "failed_gate": "Unchanged WebKit inline-style CSP assertion in both profiles."
+  },
+  "historical_transition_run": {
+    "log": "schema-review-transition.txt",
+    "passed": 878,
+    "failed": 2,
+    "scope": "Started before final review regressions/repair, completed while files changed. Two diagnostic regressions failed against loaded pre-repair code; not used for final qualification. Stable-source final run above supersedes it."
+  },
+  "security_limits": [
+    "A valid signature does not establish chain settlement.",
+    "An unsigned digest does not establish seller authenticity.",
+    "Imported receipts do not independently credit balances or mark invoices paid.",
+    "P12 remains separate and dormant."
+  ],
+  "qualification": {
+    "functional_verified": 13,
+    "functional_partial": 5,
+    "gate_groups_passed": 4,
+    "gate_groups_held_or_partial": 3,
+    "full_C10_complete": false,
+    "merge_authorized": false
+  },
+  "evidence_normalization": "evidence-normalization.json; retained logs omit trailing spaces and terminal blank lines only."
+}
