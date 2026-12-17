@@ -1,0 +1,51 @@
+run 20261209T111508Z-i2p-ff host=7qgioqgc6b3xg6pp2xmtx7xoh5nlnempran7dcmtnkjxfoiqatba.b32.i2p artifact=/tmp/claude-0/s/514763226977/scratchpad/pages-lean-final/site files=18
+idle baseline: browser started, no page loaded, 10 s
+CONTROL run (dom.securecontext.allowlist set to the synthetic host; excluded from totals)
+  [control] I2P-SECURE-CONTEXT: PASS - isSecureContext=true, crypto.subtle object, clipboard object, mediaDevices object; the app's "Secure browser context" row says "Passed"
+  [control] I2P-LOAD: PASS - secureContext=true subtle=true wasm=object
+  [control] I2P-ASSETS: FAIL - a resource or connection left the app origin
+  [control] I2P-NAV: FAIL - app connected beyond the onion origin during navigation
+  [control] I2P-INVOICE: FAIL - off-origin app connection while creating the invoice
+  [control] I2P-QR: PASS - QR drawn locally in the page (inline SVG)
+  [control] I2P-COPY-FEEDBACK: PASS - clipboard available and the page confirmed the copy
+  [control] I2P-QR-DECODE: PASS - the invoice QR decodes to exactly the copied link only after the element is enlarged to 625x625; at its natural on-page size (352x352) jsqr 
+  [control] I2P-QR-IMAGE: NOT APPLICABLE - the image was decoded and its text delivered, but the app refuses invoice links that are not HTTPS at its own host ("Use an exact GhostPay v
+  [control] I2P-IMPORT: FAIL - off-origin app connection during import
+  [control] I2P-BACKUP: FAIL - off-origin app connection during backup
+  [control] I2P-RESTORE: FAIL - off-origin app connection during restore
+  [control] I2P-RESTORE-EXTERNAL: NOT RUN - no keystore from another session was supplied
+  [control] I2P-OFFLINE: PASS - recovery from the encrypted backup works in the already-loaded tab with all network refused; a fresh load needs the network (no offline shel
+  [control] I2P-WALLET: PASS - truthful no-wallet state; the page issued discovery only in-page; zero provider/network requests
+  [control] I2P-UNSUPPORTED: FAIL - off-origin app connection
+  [control] I2P-LOCK: PASS - wipe/lock cleared keys, seller-only views (Create invoice) refused, and 10 s of silence followed
+  [control] I2P-RPC-CONSENT: PASS - zero RPC attempts before the explicit Test; the attempt appears only after it and was refused by the observer; none after the URL was cleare
+  [control] I2P-TRANSPORT-UI: PASS - Settings offers scan transports [direct, tor-browser, local-proxy]; no I2P option exists in the app UI; I2P mentioned in Settings text: fals
+  [control] I2P-IDLE: NOT RUN - the 60 s idle-lock case is not I2P-specific (no origin or secure-context dependence) and was not repeated here; see the Tor Browser runs
+qualification run (NO securecontext pref set)
+  [qual] I2P-SECURE-CONTEXT: PASS - isSecureContext=false, crypto.subtle undefined, clipboard undefined, mediaDevices undefined; the app's "Secure browser context" row says "Fa
+  [qual] I2P-LOAD: PASS - secureContext=false subtle=false wasm=object
+  [qual] I2P-ASSETS: PASS - all subresources same-origin; every app-isolated SOCKS connect targeted the app origin host and port
+  [qual] I2P-NAV: FAIL - views showed alerts: Pay, Public registry
+  [qual] I2P-INVOICE: PASS - invoice link created, copied (button feedback) and exported as .txt and payment-request file
+  [qual] I2P-QR: PASS - QR drawn locally in the page (inline SVG)
+  [qual] I2P-COPY-FEEDBACK: PASS - navigator.clipboard is undefined; the page does not claim success and shows: "Anyone who has this link or its QR code can pay it. Anyone wit
+  [qual] I2P-QR-DECODE: PASS - the invoice QR decodes to exactly the copied link only after the element is enlarged to 625x625; at its natural on-page size (352x352) jsqr 
+  [qual] I2P-QR-IMAGE: NOT APPLICABLE - the image was decoded and its text delivered, but the app refuses invoice links that are not HTTPS at its own host ("Use an exact GhostPay v
+  [qual] I2P-IMPORT: PASS - payment-request file and pasted link both reviewed locally
+  [qual] I2P-BACKUP: BLOCKED - expected UI state not reached or driver error: no new download appeared
+  [qual] I2P-RESTORE: BLOCKED - no backup file was produced (see I2P-BACKUP)
+  [qual] I2P-RESTORE-EXTERNAL: BLOCKED - expected UI state not reached or driver error: timeout waiting for: meta-address after restore
+  [qual] I2P-OFFLINE: BLOCKED - no backup file from TB-BACKUP
+  [qual] I2P-WALLET: PASS - truthful no-wallet state; the page issued discovery only in-page; zero provider/network requests
+  [qual] I2P-UNSUPPORTED: PASS - camera and malformed-input paths fail closed with a visible message
+  [qual] I2P-LOCK: PASS - wipe/lock cleared keys, seller-only views (Create invoice) refused, and 10 s of silence followed
+  [qual] I2P-RPC-CONSENT: PASS - zero RPC attempts before the explicit Test; the attempt appears only after it and was refused by the observer; none after the URL was cleare
+  [qual] I2P-TRANSPORT-UI: PASS - Settings offers scan transports [direct, tor-browser, local-proxy]; no I2P option exists in the app UI; I2P mentioned in Settings text: fals
+  [qual] I2P-IDLE: NOT RUN - the 60 s idle-lock case is not I2P-specific (no origin or secure-context dependence) and was not repeated here; see the Tor Browser runs
+  [qual] I2P-NAV: FAIL -> FAIL (compatibility) by the capability rule
+  [qual] I2P-BACKUP: BLOCKED -> FAIL (compatibility) by the capability rule
+  [qual] I2P-RESTORE: BLOCKED -> FAIL (compatibility) by the capability rule, depends on I2P-BACKUP
+  [qual] I2P-RESTORE-EXTERNAL: BLOCKED -> FAIL (compatibility) by the capability rule
+  [qual] I2P-OFFLINE: BLOCKED -> FAIL (compatibility) by the capability rule, depends on I2P-BACKUP
+  [qual] I2P-DNS: FAIL (browser-level) - 2 system DNS HTTPS query(ies) for the b32 host reached the system resolver during the session though only an HTTP proxy was configured; not ...
+report: /tmp/claude-0/s/514763226977/scratchpad/final-runs/i2p-final/20261209T111508Z-i2p-ff/report.json

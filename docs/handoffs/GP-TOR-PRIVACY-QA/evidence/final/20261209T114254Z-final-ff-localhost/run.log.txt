@@ -1,0 +1,27 @@
+run 20261209T114254Z-final-ff-localhost kind=firefox-esr origin=localhost profile=lean artifact=/tmp/claude-0/s/514763226977/scratchpad/pages-lean-final/site files=18
+pref probe (default-branch restore plan)
+pref plan: restore 3, clear 3, counts {"automation":94,"security":6,"equal-to-default":8,"bookkeeping":31}
+level Firefox ESR
+  Firefox ESR (no levels)/localhost FF-PREFS: PASS - no security/permission/privacy/fingerprinting/JS/NoScript pref differs from the browser default branch after start (rema
+  Firefox ESR (no levels)/localhost FF-LOAD: PASS - secureContext=true subtle=true wasm=object
+  Firefox ESR (no levels)/localhost FF-ASSETS: PASS - all subresources same-origin; every app-isolated SOCKS connect targeted the app origin host and port
+  Firefox ESR (no levels)/localhost FF-NAV: PASS - 9 lean views reachable
+  Firefox ESR (no levels)/localhost FF-INVOICE: FAIL - off-origin app connection while creating the invoice [includes 1 unattributed SOCKS connection(s): plain Firefox has no 
+  Firefox ESR (no levels)/localhost FF-QR: PASS - QR drawn locally in the page (inline SVG)
+  Firefox ESR (no levels)/localhost FF-QR-DECODE: PASS - the invoice QR decodes to exactly the copied link only after the element is enlarged to 625x625; at its natural on-page 
+  Firefox ESR (no levels)/localhost FF-QR-IMAGE: NOT APPLICABLE - the image was decoded and its text delivered, but the app refuses invoice links that are not HTTPS at its own host ("Use
+  Firefox ESR (no levels)/localhost FF-IMPORT: PASS - payment-request file and pasted link both reviewed locally
+  Firefox ESR (no levels)/localhost FF-BACKUP: PASS - encrypted keystore (scrypt/AES-GCM envelope) downloaded and verified in-app; passphrase and keys absent from file
+  Firefox ESR (no levels)/localhost FF-IDLE: FAIL - off-origin connection while idle
+  Firefox ESR (no levels)/localhost FF-RESTORE: PASS - backup restored in a fresh browser profile; public meta-address identical
+  Firefox ESR (no levels)/localhost FF-CSP-RESTORE: PASS - CSP meta present; zero CSP violations logged across all visited views (detector proven by the csp control)
+  Firefox ESR (no levels)/localhost FF-OFFLINE: PASS - recovery from the encrypted backup works in the already-loaded tab with all network refused; a fresh load needs the netw
+  Firefox ESR (no levels)/localhost FF-WALLET: PASS - truthful no-wallet state; the page issued discovery only in-page; zero provider/network requests
+  Firefox ESR (no levels)/localhost FF-UNSUPPORTED: PASS - camera and malformed-input paths fail closed with a visible message
+  Firefox ESR (no levels)/localhost FF-LOCK: PASS - wipe/lock cleared keys, seller-only views (Create invoice) refused, and 10 s of silence followed
+  Firefox ESR (no levels)/localhost FF-RPC-CONSENT: PASS - zero RPC attempts before the explicit Test; the attempt appears only after it and was refused by the observer; none afte
+  Firefox ESR (no levels)/localhost FF-CSP: PASS - CSP meta present; zero CSP violations logged across all visited views (detector proven by the csp control)
+  Firefox ESR (no levels)/localhost FF-DIRECT: PASS - strace of every browser session (main, restore) shows no direct connection (or loopback connect to an unlisted port) bey
+  Firefox ESR (no levels)/localhost FF-DNS: PASS - strace of every browser session (main, restore) shows no DNS (port 53) traffic beyond the idle-browser baseline (2 basel
+report: /tmp/claude-0/s/514763226977/scratchpad/final-runs/20261209T114254Z-final-ff-localhost/report.json
+exit code 1 (1 = a qualification case FAILed, 3 = none failed but one is BLOCKED/NOT RUN/missing, 0 otherwise; controls excluded)

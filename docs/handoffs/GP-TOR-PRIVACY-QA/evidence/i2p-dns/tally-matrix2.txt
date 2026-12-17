@@ -1,0 +1,2 @@
+tb-min-nontor_httpsfirst_on: sessions=10 err=0 len_s=52-53 navs=240 | sessions_with_b32_DNS_packet=0 packets=0 {} | sessions_with_resolver_request=0 requests_type65=0 typeA=0 issued_before_proxy_resolution=0 byNavIndex={} msAfterNav(min/max)=0/0
+tb-min-nontor_httpsfirst_on_dnsenabled_CONTROL: sessions=10 err=0 len_s=52-53 navs=240 | sessions_with_b32_DNS_packet=0 packets=0 {} | sessions_with_resolver_request=0 requests_type65=0 typeA=0 issued_before_proxy_resolution=0 byNavIndex={} msAfterNav(min/max)=0/0

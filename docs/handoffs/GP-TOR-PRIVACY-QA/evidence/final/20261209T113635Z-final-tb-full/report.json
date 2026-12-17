@@ -1,0 +1,3284 @@
+{
+ "runId": "20261209T113635Z-final-tb-full",
+ "startedAt": "2026-12-09T11:36:35.536Z",
+ "kind": "tor-browser",
+ "origin": "pages-https",
+ "artifactProfile": "full",
+ "browser": {
+  "name": "Tor Browser (Firefox base)",
+  "version": "153.9.0",
+  "buildId": "20261207140000",
+  "tarSha256": "8c2a2a21b697264e5e6fdd9d0646429db14672d2c0d0b4dae3b5c93dca121855",
+  "gdSha256": "edb9451774895a2ec21935da3ba8cafbebbbc3cd2d671b03a328f48b24739d7c",
+  "binarySha256": "bb2e95d95a86ecaf1630acf0eface8564766625301cc4b29918f1234649f3555",
+  "geckodriverBinarySha256": "ab84ac6052ecaea60553beb292e969d1c964d4209f77a539b3c526f51b942a5e"
+ },
+ "artifact": {
+  "dir": "/tmp/claude-0/s/514763226977/scratchpad/full-dist-final",
+  "files": [
+   {
+    "path": "_headers",
+    "sha256": "141e7a5d1c6faaab1b021eca591d24d3559b4486348965cfd8185162faa47f08"
+   },
+   {
+    "path": "appearance.css",
+    "sha256": "129c6851c1e450c37d46648bd39e99e26b8a717e64ca4515eefa69f6b630d867"
+   },
+   {
+    "path": "assets/ar-D9f421cG.js",
+    "sha256": "b35aea17763262dfcb917969b7b68c0e12dcb6940755358c2fa81b61f7f48913"
+   },
+   {
+    "path": "assets/es-CQBE6vxP.js",
+    "sha256": "9a009fe5d17baaf01949550ddd28a4e609eea6db02524803ca86319b59f4b7af"
+   },
+   {
+    "path": "assets/index-D8eU-obV.js",
+    "sha256": "ef946ae63234cd74421580a5ddbcb0c90856aa64eb4f32062fb6f6efaa45b31a"
+   },
+   {
+    "path": "assets/ja-C5QbR35j.js",
+    "sha256": "5a582edda8aed959eb46573a0d5c495036919739b665a3d3c0edb23a3bf2a314"
+   },
+   {
+    "path": "assets/jsqr-1.4.0-OrrplSRO.js",
+    "sha256": "b6cf717fd832375561ff2db02a32d5761e8a8546cfde017d23731299031b19be"
+   },
+   {
+    "path": "assets/scan.worker-C_Om2Jpt.js",
+    "sha256": "fd7c2532a7ff2b62a491465224f1bfa9d0d2478bbeb4a11b454901048d033eb7"
+   },
+   {
+    "path": "assets/scanner.worker-aBRK3D4k.js",
+    "sha256": "03b6482738650680fb02b7272232a207fb2d49a195ad960628683fd7e881f7b5"
+   },
+   {
+    "path": "assets/style-CsyH3U1v.css",
+    "sha256": "190ec5c4d0ad1ae8b64bee54f339faa16c9467d06195bf12c2672f6991683959"
+   },
+   {
+    "path": "build-info.json",
+    "sha256": "b7eadf22e12f1246d874676edb1af3f039a3978f01e90911ed76a76c9266628c"
+   },
+   {
+    "path": "cdl-mark.svg",
+    "sha256": "97324a7919b037e20c06b0f982127faafb1366785ecf68f68bd0b61b2fc036aa"
+   },
+   {
+    "path": "deployments/README.md",
+    "sha256": "526411b0a41d6acd550e5e256eee66163d5074b32f01145d03cf3acb4e47803d"
+   },
+   {
+    "path": "favicon.svg",
+    "sha256": "a4ce933ba39b987c17cd41f4042fc0f486ade2b2509c49eb785aba125962d503"
+   },
+   {
+    "path": "ghostpay-embed-v1.js",
+    "sha256": "ad77f44216d452869e856a029d7b17cb31045ba0f28ec4859f5dc400ae3b84cd"
+   },
+   {
+    "path": "ghostpay-embed-v2.js",
+    "sha256": "5d1616a48ae8a6e99bff9d9b0841570e6277c30d4b4dc7c6cb6f079090d19ae9"
+   },
+   {
+    "path": "help.css",
+    "sha256": "04b0df6b0e99dab286a1422709687e958cafe3808733a8481ea803f71b6fea28"
+   },
+   {
+    "path": "help.html",
+    "sha256": "c220bff84c3c8c425efcfdfc3a9826db14c6f730aab761801bb430f8894edf69"
+   },
+   {
+    "path": "index.html",
+    "sha256": "6f62688396c38dcd3ab227850eeedf3fd9c8b90f545d4ece07c4ba780d47e5a4"
+   },
+   {
+    "path": "licenses/jsqr-1.4.0.txt",
+    "sha256": "8b2f1c4a56d9d35cb7c47a0b590b79f69dce0c14cba6227ac6e8d238614520b0"
+   },
+   {
+    "path": "privacy.html",
+    "sha256": "eb8ce68d3be575fb5455d1d2e818ecfaea4baf3497cbba31b797c5d5a92c0c22"
+   }
+  ]
+ },
+ "syntheticOnion": null,
+ "levels": [
+  {
+   "kind": "tor-browser",
+   "level": "Standard",
+   "origin": "pages-https",
+   "base": "https://djshellshoxxx.github.io/GhostPay",
+   "prefs": {
+    "browser.security_level.security_slider": 4,
+    "browser.security_level.security_custom": false,
+    "javascript.enabled": true,
+    "javascript.options.wasm": true,
+    "javascript.options.ion": true,
+    "javascript.options.baselinejit": true,
+    "javascript.options.native_regexp": true,
+    "svg.disabled": false,
+    "media.webaudio.enabled": null,
+    "media.mp3.enabled": null,
+    "gfx.font_rendering.graphite.enabled": true,
+    "dom.security.https_only_mode": true,
+    "network.proxy.type": 1,
+    "network.proxy.socks_remote_dns": true,
+    "network.proxy.socks_port": 38337,
+    "network.dns.disabled": true,
+    "privacy.resistFingerprinting": true,
+    "extensions.torlauncher.start_tor": true,
+    "permissions.default.camera": 0,
+    "permissions.default.microphone": 0
+   },
+   "prefsAtStart": {
+    "browser.security_level.security_slider": 4,
+    "browser.security_level.security_custom": false,
+    "javascript.enabled": true,
+    "javascript.options.wasm": true,
+    "javascript.options.ion": true,
+    "javascript.options.baselinejit": true,
+    "javascript.options.native_regexp": true,
+    "svg.disabled": false,
+    "media.webaudio.enabled": null,
+    "media.mp3.enabled": null,
+    "gfx.font_rendering.graphite.enabled": true,
+    "dom.security.https_only_mode": true,
+    "network.proxy.type": 1,
+    "network.proxy.socks_remote_dns": true,
+    "network.proxy.socks_port": 38337,
+    "network.dns.disabled": true,
+    "privacy.resistFingerprinting": true,
+    "extensions.torlauncher.start_tor": true,
+    "permissions.default.camera": 0,
+    "permissions.default.microphone": 0
+   },
+   "restartedToApplyLevel": false,
+   "prefDiff": {
+    "verdict": "PASS",
+    "counts": {
+     "equal-to-default": 16,
+     "automation": 55,
+     "bookkeeping": 38,
+     "tb-security-level": 3
+    },
+    "securityResidual": [],
+    "table": [
+     {
+      "name": "app.update.checkInstallTime",
+      "class": "automation",
+      "value": false,
+      "default": true
+     },
+     {
+      "name": "app.update.disabledForTesting",
+      "class": "automation",
+      "value": true,
+      "default": null
+     },
+     {
+      "name": "app.update.lastUpdateTime.browser-cleanup-thumbnails",
+      "class": "automation",
+      "value": 0,
+      "default": null
+     },
+     {
+      "name": "app.update.lastUpdateTime.xpi-signature-verification",
+      "class": "automation",
+      "value": 0,
+      "default": null
+     },
+     {
+      "name": "basebrowser.migration.version",
+      "class": "bookkeeping",
+      "value": 7,
+      "default": null
+     },
+     {
+      "name": "browser.dom.window.dump.enabled",
+      "class": "automation",
+      "value": true,
+      "default": false
+     },
+     {
+      "name": "browser.download.always_ask_before_handling_new_types",
+      "class": "automation",
+      "value": false,
+      "default": true
+     },
+     {
+      "name": "browser.download.dir",
+      "class": "automation",
+      "value": "/tmp/claude-0/s/514763226977/scratchpad/final-runs/20261209T113635Z-final-tb-ful...",
+      "default": null
+     },
+     {
+      "name": "browser.download.folderList",
+      "class": "automation",
+      "value": 2,
+      "default": 1
+     },
+     {
+      "name": "browser.download.useDownloadDir",
+      "class": "automation",
+      "value": true,
+      "default": false
+     },
+     {
+      "name": "browser.download.viewableInternally.typeWasRegistered.avif",
+      "class": "automation",
+      "value": true,
+      "default": null
+     },
+     {
+      "name": "browser.download.viewableInternally.typeWasRegistered.webp",
+      "class": "automation",
+      "value": true,
+      "default": null
+     },
+     {
+      "name": "browser.helperApps.neverAsk.saveToDisk",
+      "class": "automation",
+      "value": "application/json,application/octet-stream,text/plain",
+      "default": ""
+     },
+     {
+      "name": "browser.migration.version",
+      "class": "bookkeeping",
+      "value": 175,
+      "default": null
+     },
+     {
+      "name": "browser.newtabpage.activity-stream.asrouter.providers.cfr-fxa",
+      "class": "automation",
+      "value": "null",
+      "default": null
+     },
+     {
+      "name": "browser.newtabpage.activity-stream.asrouter.providers.snippets",
+      "class": "automation",
+      "value": "null",
+      "default": null
+     },
+     {
+      "name": "browser.newtabpage.activity-stream.asrouter.providers.whats-new-panel",
+      "class": "automation",
+      "value": "null",
+      "default": null
+     },
+     {
+      "name": "browser.newtabpage.activity-stream.discoverystream.config",
+      "class": "automation",
+      "value": "[]",
+      "default": null
+     },
+     {
+      "name": "browser.newtabpage.activity-stream.feeds.snippets",
+      "class": "automation",
+      "value": false,
+      "default": null
+     },
+     {
+      "name": "browser.newtabpage.activity-stream.feeds.system.topstories",
+      "class": "automation",
+      "value": false,
+      "default": null
+     },
+     {
+      "name": "browser.newtabpage.activity-stream.fxaccounts.endpoint",
+      "class": "automation",
+      "value": "",
+      "default": "https://accounts.firefox.com/"
+     },
+     {
+      "name": "browser.newtabpage.activity-stream.tippyTop.service.endpoint",
+      "class": "automation",
+      "value": "",
+      "default": null
+     },
+     {
+      "name": "browser.pageActions.persistedActions",
+      "class": "bookkeeping",
+      "value": "{\"ids\":[\"bookmark\"],\"idsInUrlbar\":[\"bookmark\"],\"idsInUrlbarPreProton\":[],\"versio...",
+      "default": null
+     },
+     {
+      "name": "browser.pagethumbnails.storage_version",
+      "class": "bookkeeping",
+      "value": 3,
+      "default": null
+     },
+     {
+      "name": "browser.proton.toolbar.version",
+      "class": "bookkeeping",
+      "value": 3,
+      "default": 0
+     },
+     {
+      "name": "browser.security_level.noscript_inited",
+      "class": "tb-security-level",
+      "value": true,
+      "default": null
+     },
+     {
+      "name": "browser.security_level.security_custom",
+      "class": "tb-security-level",
+      "value": false,
+      "default": null
+     },
+     {
+      "name": "browser.security_level.security_slider",
+      "class": "tb-security-level",
+      "value": 4,
+      "default": null
+     },
+     {
+      "name": "browser.startup.couldRestoreSession.count",
+      "class": "automation",
+      "value": 1,
+      "default": 0
+     },
+     {
+      "name": "browser.startup.homepage_override.mstone",
+      "class": "automation",
+      "value": "ignore",
+      "default": null
+     },
+     {
+      "name": "browser.startup.lastColdStartupCheck",
+      "class": "automation",
+      "value": 1796816218,
+      "default": null
+     },
+     {
+      "name": "browser.startup.page",
+      "class": "automation",
+      "value": 0,
+      "default": 1
+     },
+     {
+      "name": "browser.termsofuse.prefMigrationCheck",
+      "class": "automation",
+      "value": true,
+      "default": null
+     },
+     {
+      "name": "browser.uiCustomization.state",
+      "class": "bookkeeping",
+      "value": "{\"placements\":{\"widget-overflow-fixed-list\":[],\"unified-extensions-area\":[],\"nav...",
+      "default": ""
+     },
+     {
+      "name": "browser.urlbar.placeholderName.private",
+      "class": "automation",
+      "value": "DuckDuckGo",
+      "default": null
+     },
+     {
+      "name": "browser.warnOnQuit",
+      "class": "automation",
+      "value": false,
+      "default": true
+     },
+     {
+      "name": "browser.webapps.checkForUpdates",
+      "class": "bookkeeping",
+      "value": 0,
+      "default": null
+     },
+     {
+      "name": "captchadetection.lastSubmission",
+      "class": "automation",
+      "value": 1796816,
+      "default": null
+     },
+     {
+      "name": "datareporting.healthreport.documentServerURI",
+      "class": "automation",
+      "value": "http://%(server)s/dummy/healthreport/",
+      "default": null
+     },
+     {
+      "name": "datareporting.healthreport.logging.consoleEnabled",
+      "class": "automation",
+      "value": false,
+      "default": null
+     },
+     {
+      "name": "datareporting.healthreport.service.enabled",
+      "class": "automation",
+      "value": false,
+      "default": null
+     },
+     {
+      "name": "datareporting.healthreport.service.firstRun",
+      "class": "automation",
+      "value": false,
+      "default": null
+     },
+     {
+      "name": "datareporting.policy.dataSubmissionPolicyBypassNotification",
+      "class": "automation",
+      "value": true,
+      "default": null
+     },
+     {
+      "name": "devtools.console.stdout.chrome",
+      "class": "automation",
+      "value": true,
+      "default": false
+     },
+     {
+      "name": "distribution.iniFile.exists.appversion",
+      "class": "bookkeeping",
+      "value": "153.9.0",
+      "default": null
+     },
+     {
+      "name": "distribution.iniFile.exists.value",
+      "class": "bookkeeping",
+      "value": false,
+      "default": null
+     },
+     {
+      "name": "doh-rollout.doneFirstRun",
+      "class": "bookkeeping",
+      "value": true,
+      "default": null
+     },
+     {
+      "name": "doh-rollout.home-region",
+      "class": "bookkeeping",
+      "value": "US",
+      "default": null
+     },
+     {
+      "name": "dom.file.createInChild",
+      "class": "automation",
+      "value": true,
+      "default": false
+     },
+     {
+      "name": "dom.ipc.reportProcessHangs",
+      "class": "automation",
+      "value": false,
+      "default": true
+     },
+     {
+      "name": "dom.security.https_only_mode_ever_enabled",
+      "class": "bookkeeping",
+      "value": true,
+      "default": false
+     },
+     {
+      "name": "dom.security.https_only_mode_ever_enabled_pbm",
+      "class": "bookkeeping",
+      "value": true,
+      "default": false
+     },
+     {
+      "name": "extensions.activeThemeID",
+      "class": "bookkeeping",
+      "value": "default-theme@mozilla.org",
+      "default": null
+     },
+     {
+      "name": "extensions.blocklist.pingCountVersion",
+      "class": "bookkeeping",
+      "value": 0,
+      "default": null
+     },
+     {
+      "name": "extensions.colorway-builtin-themes-cleanup",
+      "class": "bookkeeping",
+      "value": 1,
+      "default": null
+     },
+     {
+      "name": "extensions.databaseSchema",
+      "class": "bookkeeping",
+      "value": 37,
+      "default": null
+     },
+     {
+      "name": "extensions.installDistroAddons",
+      "class": "bookkeeping",
+      "value": false,
+      "default": null
+     },
+     {
+      "name": "extensions.lastAppBuildId",
+      "class": "bookkeeping",
+      "value": "20261207140000",
+      "default": null
+     },
+     {
+      "name": "extensions.lastAppVersion",
+      "class": "bookkeeping",
+      "value": "153.9.0",
+      "default": null
+     },
+     {
+      "name": "extensions.lastPlatformVersion",
+      "class": "bookkeeping",
+      "value": "153.9.0",
+      "default": null
+     },
+     {
+      "name": "extensions.lastTorBrowserVersion",
+      "class": "bookkeeping",
+      "value": "16.0.4",
+      "default": null
+     },
+     {
+      "name": "extensions.pendingOperations",
+      "class": "bookkeeping",
+      "value": false,
+      "default": null
+     },
+     {
+      "name": "extensions.signatureCheckpoint",
+      "class": "bookkeeping",
+      "value": 1,
+      "default": null
+     },
+     {
+      "name": "extensions.update.enabled",
+      "class": "automation",
+      "value": false,
+      "default": true
+     },
+     {
+      "name": "extensions.update.notifyUser",
+      "class": "automation",
+      "value": false,
+      "default": null
+     },
+     {
+      "name": "extensions.webextensions.ExtensionStorageIDB.migrated.{73a6fe31-595d-460b-a920-fcc0f8843232}",
+      "class": "bookkeeping",
+      "value": true,
+      "default": null
+     },
+     {
+      "name": "extensions.webextensions.uuids",
+      "class": "bookkeeping",
+      "value": "{\"{73a6fe31-595d-460b-a920-fcc0f8843232}\":\"bf38a5fa-9b0a-483a-812c-4b2633b2db49\"...",
+      "default": null
+     },
+     {
+      "name": "focusmanager.testmode",
+      "class": "automation",
+      "value": true,
+      "default": false
+     },
+     {
+      "name": "gecko.handlerService.defaultHandlersVersion",
+      "class": "bookkeeping",
+      "value": 1,
+      "default": null
+     },
+     {
+      "name": "general.useragent.updates.enabled",
+      "class": "automation",
+      "value": false,
+      "default": null
+     },
+     {
+      "name": "geo.wifi.scan",
+      "class": "automation",
+      "value": false,
+      "default": null
+     },
+     {
+      "name": "hangmonitor.timeout",
+      "class": "automation",
+      "value": 0,
+      "default": null
+     },
+     {
+      "name": "idle.lastDailyNotification",
+      "class": "automation",
+      "value": -1,
+      "default": null
+     },
+     {
+      "name": "intl.language_notification.shown",
+      "class": "bookkeeping",
+      "value": true,
+      "default": null
+     },
+     {
+      "name": "marionette.port",
+      "class": "automation",
+      "value": 33071,
+      "default": 2828
+     },
+     {
+      "name": "media.gmp.storage.version.observed",
+      "class": "automation",
+      "value": 1,
+      "default": null
+     },
+     {
+      "name": "media.sanity-test.disabled",
+      "class": "automation",
+      "value": true,
+      "default": false
+     },
+     {
+      "name": "network.cookie.CHIPS.lastMigrateDatabase",
+      "class": "bookkeeping",
+      "value": 2,
+      "default": 0
+     },
+     {
+      "name": "network.cookie.validation.lastEpoch",
+      "class": "bookkeeping",
+      "value": 1,
+      "default": 0
+     },
+     {
+      "name": "network.proxy.socks_port",
+      "class": "automation",
+      "value": 38337,
+      "default": 9150
+     },
+     {
+      "name": "network.sntp.pools",
+      "class": "automation",
+      "value": "%(server)s",
+      "default": null
+     },
+     {
+      "name": "nimbus.profileId",
+      "class": "automation",
+      "value": "e261137d-fda9-4b4e-b5cf-5938cc58cbfc",
+      "default": null
+     },
+     {
+      "name": "pdfjs.enabledCache.state",
+      "class": "bookkeeping",
+      "value": true,
+      "default": null
+     },
+     {
+      "name": "pdfjs.migrationVersion",
+      "class": "bookkeeping",
+      "value": 2,
+      "default": null
+     },
+     {
+      "name": "privacy.globalprivacycontrol.was_ever_enabled",
+      "class": "bookkeeping",
+      "value": true,
+      "default": null
+     },
+     {
+      "name": "privacy.resistFingerprinting.letterboxing.didForceSize",
+      "class": "bookkeeping",
+      "value": true,
+      "default": null
+     },
+     {
+      "name": "privacy.sanitize.pending",
+      "class": "bookkeeping",
+      "value": "[{\"id\":\"newtab-container\",\"itemsToClear\":[],\"options\":{}}]",
+      "default": null
+     },
+     {
+      "name": "remote.prefs.recommended",
+      "class": "automation",
+      "value": false,
+      "default": true
+     },
+     {
+      "name": "services.settings.server",
+      "class": "automation",
+      "value": "data:,#remote-settings-dummy/v1",
+      "default": null
+     },
+     {
+      "name": "sidebar.visibility",
+      "class": "bookkeeping",
+      "value": "hide-sidebar",
+      "default": "always-show"
+     },
+     {
+      "name": "startup.homepage_welcome_url",
+      "class": "automation",
+      "value": "about:blank",
+      "default": ""
+     },
+     {
+      "name": "termsofuse.bypassNotification",
+      "class": "automation",
+      "value": true,
+      "default": false
+     },
+     {
+      "name": "toolkit.profiles.storeID",
+      "class": "bookkeeping",
+      "value": "f76f1551",
+      "default": null
+     },
+     {
+      "name": "toolkit.startup.max_resumed_crashes",
+      "class": "automation",
+      "value": -1,
+      "default": 3
+     },
+     {
+      "name": "toolkit.telemetry.reportingpolicy.firstRun",
+      "class": "automation",
+      "value": false,
+      "default": null
+     },
+     {
+      "name": "torbrowser.migration.version",
+      "class": "bookkeeping",
+      "value": 9,
+      "default": null
+     }
+    ]
+   },
+   "prefDiffRestoreSession": {
+    "verdict": "PASS",
+    "counts": {
+     "equal-to-default": 16,
+     "automation": 55,
+     "bookkeeping": 38,
+     "tb-security-level": 3
+    },
+    "securityResidual": [],
+    "table": [
+     {
+      "name": "app.update.checkInstallTime",
+      "class": "automation",
+      "value": false,
+      "default": true
+     },
+     {
+      "name": "app.update.disabledForTesting",
+      "class": "automation",
+      "value": true,
+      "default": null
+     },
+     {
+      "name": "app.update.lastUpdateTime.browser-cleanup-thumbnails",
+      "class": "automation",
+      "value": 0,
+      "default": null
+     },
+     {
+      "name": "app.update.lastUpdateTime.xpi-signature-verification",
+      "class": "automation",
+      "value": 0,
+      "default": null
+     },
+     {
+      "name": "basebrowser.migration.version",
+      "class": "bookkeeping",
+      "value": 7,
+      "default": null
+     },
+     {
+      "name": "browser.dom.window.dump.enabled",
+      "class": "automation",
+      "value": true,
+      "default": false
+     },
+     {
+      "name": "browser.download.always_ask_before_handling_new_types",
+      "class": "automation",
+      "value": false,
+      "default": true
+     },
+     {
+      "name": "browser.download.dir",
+      "class": "automation",
+      "value": "/tmp/claude-0/s/514763226977/scratchpad/final-runs/20261209T113635Z-final-tb-ful...",
+      "default": null
+     },
+     {
+      "name": "browser.download.folderList",
+      "class": "automation",
+      "value": 2,
+      "default": 1
+     },
+     {
+      "name": "browser.download.useDownloadDir",
+      "class": "automation",
+      "value": true,
+      "default": false
+     },
+     {
+      "name": "browser.download.viewableInternally.typeWasRegistered.avif",
+      "class": "automation",
+      "value": true,
+      "default": null
+     },
+     {
+      "name": "browser.download.viewableInternally.typeWasRegistered.webp",
+      "class": "automation",
+      "value": true,
+      "default": null
+     },
+     {
+      "name": "browser.helperApps.neverAsk.saveToDisk",
+      "class": "automation",
+      "value": "application/json,application/octet-stream,text/plain",
+      "default": ""
+     },
+     {
+      "name": "browser.migration.version",
+      "class": "bookkeeping",
+      "value": 175,
+      "default": null
+     },
+     {
+      "name": "browser.newtabpage.activity-stream.asrouter.providers.cfr-fxa",
+      "class": "automation",
+      "value": "null",
+      "default": null
+     },
+     {
+      "name": "browser.newtabpage.activity-stream.asrouter.providers.snippets",
+      "class": "automation",
+      "value": "null",
+      "default": null
+     },
+     {
+      "name": "browser.newtabpage.activity-stream.asrouter.providers.whats-new-panel",
+      "class": "automation",
+      "value": "null",
+      "default": null
+     },
+     {
+      "name": "browser.newtabpage.activity-stream.discoverystream.config",
+      "class": "automation",
+      "value": "[]",
+      "default": null
+     },
+     {
+      "name": "browser.newtabpage.activity-stream.feeds.snippets",
+      "class": "automation",
+      "value": false,
+      "default": null
+     },
+     {
+      "name": "browser.newtabpage.activity-stream.feeds.system.topstories",
+      "class": "automation",
+      "value": false,
+      "default": null
+     },
+     {
+      "name": "browser.newtabpage.activity-stream.fxaccounts.endpoint",
+      "class": "automation",
+      "value": "",
+      "default": "https://accounts.firefox.com/"
+     },
+     {
+      "name": "browser.newtabpage.activity-stream.tippyTop.service.endpoint",
+      "class": "automation",
+      "value": "",
+      "default": null
+     },
+     {
+      "name": "browser.pageActions.persistedActions",
+      "class": "bookkeeping",
+      "value": "{\"ids\":[\"bookmark\"],\"idsInUrlbar\":[\"bookmark\"],\"idsInUrlbarPreProton\":[],\"versio...",
+      "default": null
+     },
+     {
+      "name": "browser.pagethumbnails.storage_version",
+      "class": "bookkeeping",
+      "value": 3,
+      "default": null
+     },
+     {
+      "name": "browser.proton.toolbar.version",
+      "class": "bookkeeping",
+      "value": 3,
+      "default": 0
+     },
+     {
+      "name": "browser.security_level.noscript_inited",
+      "class": "tb-security-level",
+      "value": true,
+      "default": null
+     },
+     {
+      "name": "browser.security_level.security_custom",
+      "class": "tb-security-level",
+      "value": false,
+      "default": null
+     },
+     {
+      "name": "browser.security_level.security_slider",
+      "class": "tb-security-level",
+      "value": 4,
+      "default": null
+     },
+     {
+      "name": "browser.startup.couldRestoreSession.count",
+      "class": "automation",
+      "value": 1,
+      "default": 0
+     },
+     {
+      "name": "browser.startup.homepage_override.mstone",
+      "class": "automation",
+      "value": "ignore",
+      "default": null
+     },
+     {
+      "name": "browser.startup.lastColdStartupCheck",
+      "class": "automation",
+      "value": 1796816318,
+      "default": null
+     },
+     {
+      "name": "browser.startup.page",
+      "class": "automation",
+      "value": 0,
+      "default": 1
+     },
+     {
+      "name": "browser.termsofuse.prefMigrationCheck",
+      "class": "automation",
+      "value": true,
+      "default": null
+     },
+     {
+      "name": "browser.uiCustomization.state",
+      "class": "bookkeeping",
+      "value": "{\"placements\":{\"widget-overflow-fixed-list\":[],\"unified-extensions-area\":[],\"nav...",
+      "default": ""
+     },
+     {
+      "name": "browser.urlbar.placeholderName.private",
+      "class": "automation",
+      "value": "DuckDuckGo",
+      "default": null
+     },
+     {
+      "name": "browser.warnOnQuit",
+      "class": "automation",
+      "value": false,
+      "default": true
+     },
+     {
+      "name": "browser.webapps.checkForUpdates",
+      "class": "bookkeeping",
+      "value": 0,
+      "default": null
+     },
+     {
+      "name": "captchadetection.lastSubmission",
+      "class": "automation",
+      "value": 1796816,
+      "default": null
+     },
+     {
+      "name": "datareporting.healthreport.documentServerURI",
+      "class": "automation",
+      "value": "http://%(server)s/dummy/healthreport/",
+      "default": null
+     },
+     {
+      "name": "datareporting.healthreport.logging.consoleEnabled",
+      "class": "automation",
+      "value": false,
+      "default": null
+     },
+     {
+      "name": "datareporting.healthreport.service.enabled",
+      "class": "automation",
+      "value": false,
+      "default": null
+     },
+     {
+      "name": "datareporting.healthreport.service.firstRun",
+      "class": "automation",
+      "value": false,
+      "default": null
+     },
+     {
+      "name": "datareporting.policy.dataSubmissionPolicyBypassNotification",
+      "class": "automation",
+      "value": true,
+      "default": null
+     },
+     {
+      "name": "devtools.console.stdout.chrome",
+      "class": "automation",
+      "value": true,
+      "default": false
+     },
+     {
+      "name": "distribution.iniFile.exists.appversion",
+      "class": "bookkeeping",
+      "value": "153.9.0",
+      "default": null
+     },
+     {
+      "name": "distribution.iniFile.exists.value",
+      "class": "bookkeeping",
+      "value": false,
+      "default": null
+     },
+     {
+      "name": "doh-rollout.doneFirstRun",
+      "class": "bookkeeping",
+      "value": true,
+      "default": null
+     },
+     {
+      "name": "doh-rollout.home-region",
+      "class": "bookkeeping",
+      "value": "US",
+      "default": null
+     },
+     {
+      "name": "dom.file.createInChild",
+      "class": "automation",
+      "value": true,
+      "default": false
+     },
+     {
+      "name": "dom.ipc.reportProcessHangs",
+      "class": "automation",
+      "value": false,
+      "default": true
+     },
+     {
+      "name": "dom.security.https_only_mode_ever_enabled",
+      "class": "bookkeeping",
+      "value": true,
+      "default": false
+     },
+     {
+      "name": "dom.security.https_only_mode_ever_enabled_pbm",
+      "class": "bookkeeping",
+      "value": true,
+      "default": false
+     },
+     {
+      "name": "extensions.activeThemeID",
+      "class": "bookkeeping",
+      "value": "default-theme@mozilla.org",
+      "default": null
+     },
+     {
+      "name": "extensions.blocklist.pingCountVersion",
+      "class": "bookkeeping",
+      "value": 0,
+      "default": null
+     },
+     {
+      "name": "extensions.colorway-builtin-themes-cleanup",
+      "class": "bookkeeping",
+      "value": 1,
+      "default": null
+     },
+     {
+      "name": "extensions.databaseSchema",
+      "class": "bookkeeping",
+      "value": 37,
+      "default": null
+     },
+     {
+      "name": "extensions.installDistroAddons",
+      "class": "bookkeeping",
+      "value": false,
+      "default": null
+     },
+     {
+      "name": "extensions.lastAppBuildId",
+      "class": "bookkeeping",
+      "value": "20261207140000",
+      "default": null
+     },
+     {
+      "name": "extensions.lastAppVersion",
+      "class": "bookkeeping",
+      "value": "153.9.0",
+      "default": null
+     },
+     {
+      "name": "extensions.lastPlatformVersion",
+      "class": "bookkeeping",
+      "value": "153.9.0",
+      "default": null
+     },
+     {
+      "name": "extensions.lastTorBrowserVersion",
+      "class": "bookkeeping",
+      "value": "16.0.4",
+      "default": null
+     },
+     {
+      "name": "extensions.pendingOperations",
+      "class": "bookkeeping",
+      "value": false,
+      "default": null
+     },
+     {
+      "name": "extensions.signatureCheckpoint",
+      "class": "bookkeeping",
+      "value": 1,
+      "default": null
+     },
+     {
+      "name": "extensions.update.enabled",
+      "class": "automation",
+      "value": false,
+      "default": true
+     },
+     {
+      "name": "extensions.update.notifyUser",
+      "class": "automation",
+      "value": false,
+      "default": null
+     },
+     {
+      "name": "extensions.webextensions.ExtensionStorageIDB.migrated.{73a6fe31-595d-460b-a920-fcc0f8843232}",
+      "class": "bookkeeping",
+      "value": true,
+      "default": null
+     },
+     {
+      "name": "extensions.webextensions.uuids",
+      "class": "bookkeeping",
+      "value": "{\"{73a6fe31-595d-460b-a920-fcc0f8843232}\":\"f087586f-f856-4e5a-93ce-e5007779046a\"...",
+      "default": null
+     },
+     {
+      "name": "focusmanager.testmode",
+      "class": "automation",
+      "value": true,
+      "default": false
+     },
+     {
+      "name": "gecko.handlerService.defaultHandlersVersion",
+      "class": "bookkeeping",
+      "value": 1,
+      "default": null
+     },
+     {
+      "name": "general.useragent.updates.enabled",
+      "class": "automation",
+      "value": false,
+      "default": null
+     },
+     {
+      "name": "geo.wifi.scan",
+      "class": "automation",
+      "value": false,
+      "default": null
+     },
+     {
+      "name": "hangmonitor.timeout",
+      "class": "automation",
+      "value": 0,
+      "default": null
+     },
+     {
+      "name": "idle.lastDailyNotification",
+      "class": "automation",
+      "value": -1,
+      "default": null
+     },
+     {
+      "name": "intl.language_notification.shown",
+      "class": "bookkeeping",
+      "value": true,
+      "default": null
+     },
+     {
+      "name": "marionette.port",
+      "class": "automation",
+      "value": 43091,
+      "default": 2828
+     },
+     {
+      "name": "media.gmp.storage.version.observed",
+      "class": "automation",
+      "value": 1,
+      "default": null
+     },
+     {
+      "name": "media.sanity-test.disabled",
+      "class": "automation",
+      "value": true,
+      "default": false
+     },
+     {
+      "name": "network.cookie.CHIPS.lastMigrateDatabase",
+      "class": "bookkeeping",
+      "value": 2,
+      "default": 0
+     },
+     {
+      "name": "network.cookie.validation.lastEpoch",
+      "class": "bookkeeping",
+      "value": 1,
+      "default": 0
+     },
+     {
+      "name": "network.proxy.socks_port",
+      "class": "automation",
+      "value": 38337,
+      "default": 9150
+     },
+     {
+      "name": "network.sntp.pools",
+      "class": "automation",
+      "value": "%(server)s",
+      "default": null
+     },
+     {
+      "name": "nimbus.profileId",
+      "class": "automation",
+      "value": "afbe3c73-2b7f-4d2f-a2d8-9200d9008f58",
+      "default": null
+     },
+     {
+      "name": "pdfjs.enabledCache.state",
+      "class": "bookkeeping",
+      "value": true,
+      "default": null
+     },
+     {
+      "name": "pdfjs.migrationVersion",
+      "class": "bookkeeping",
+      "value": 2,
+      "default": null
+     },
+     {
+      "name": "privacy.globalprivacycontrol.was_ever_enabled",
+      "class": "bookkeeping",
+      "value": true,
+      "default": null
+     },
+     {
+      "name": "privacy.resistFingerprinting.letterboxing.didForceSize",
+      "class": "bookkeeping",
+      "value": true,
+      "default": null
+     },
+     {
+      "name": "privacy.sanitize.pending",
+      "class": "bookkeeping",
+      "value": "[{\"id\":\"newtab-container\",\"itemsToClear\":[],\"options\":{}}]",
+      "default": null
+     },
+     {
+      "name": "remote.prefs.recommended",
+      "class": "automation",
+      "value": false,
+      "default": true
+     },
+     {
+      "name": "services.settings.server",
+      "class": "automation",
+      "value": "data:,#remote-settings-dummy/v1",
+      "default": null
+     },
+     {
+      "name": "sidebar.visibility",
+      "class": "bookkeeping",
+      "value": "hide-sidebar",
+      "default": "always-show"
+     },
+     {
+      "name": "startup.homepage_welcome_url",
+      "class": "automation",
+      "value": "about:blank",
+      "default": ""
+     },
+     {
+      "name": "termsofuse.bypassNotification",
+      "class": "automation",
+      "value": true,
+      "default": false
+     },
+     {
+      "name": "toolkit.profiles.storeID",
+      "class": "bookkeeping",
+      "value": "06c1acea",
+      "default": null
+     },
+     {
+      "name": "toolkit.startup.max_resumed_crashes",
+      "class": "automation",
+      "value": -1,
+      "default": 3
+     },
+     {
+      "name": "toolkit.telemetry.reportingpolicy.firstRun",
+      "class": "automation",
+      "value": false,
+      "default": null
+     },
+     {
+      "name": "torbrowser.migration.version",
+      "class": "bookkeeping",
+      "value": 9,
+      "default": null
+     }
+    ]
+   },
+   "environmentTrustAugmentation": {
+    "what": "synthetic test CA import into the throw-away test profile only (nsIX509CertDB.addCertFromBase64, trust C,,); see imported.method for what was actually possible",
+    "notASecurityLevelChange": true,
+    "production": "GitHub's real certificate",
+    "imported": {
+     "nocertdb": true,
+     "caImportError": "Component returned failure code: 0x805a1fe8 [nsIX509CertDB.addCertFromBase64]",
+     "method": "temporary-per-host-certificate-override (CA import impossible: security.nocertdb=true)",
+     "overrides": [
+      {
+       "host": "djshellshoxxx.github.io",
+       "sha256": "03:BC:A9:9F:E4:1A:8F:27:49:CD:85:14:C2:61:53:B0:85:7A:99:00:1E:1E:D5:C6:8C:31:26:08:E3:1D:D4:E3"
+      },
+      {
+       "host": "rpc.torqa-synthetic.example",
+       "sha256": "D0:D4:2E:0F:5F:90:FC:35:49:25:F2:FF:5D:40:DB:B5:8F:0B:3F:26:D6:28:45:9D:69:99:5D:19:43:1E:FD:4F"
+      }
+     ],
+     "nocertdbAfter": true
+    }
+   },
+   "browserVersion": {
+    "name": "Firefox",
+    "version": "153.9.0",
+    "buildID": "20261207140000",
+    "platformVersion": "153.9.0"
+   },
+   "cases": [
+    {
+     "id": "TB-PREFS",
+     "status": "PASS",
+     "evidence": {
+      "counts": {
+       "equal-to-default": 16,
+       "automation": 55,
+       "bookkeeping": 38,
+       "tb-security-level": 3
+      },
+      "restoredToDefaultBranchValue": [],
+      "clearedBecauseNoDefaultExists": [
+       "geo.provider.testing"
+      ],
+      "securityResidual": [],
+      "caImported": {
+       "nocertdb": true,
+       "caImportError": "Component returned failure code: 0x805a1fe8 [nsIX509CertDB.addCertFromBase64]",
+       "method": "temporary-per-host-certificate-override (CA import impossible: security.nocertdb=true)",
+       "overrides": [
+        {
+         "host": "djshellshoxxx.github.io",
+         "sha256": "03:BC:A9:9F:E4:1A:8F:27:49:CD:85:14:C2:61:53:B0:85:7A:99:00:1E:1E:D5:C6:8C:31:26:08:E3:1D:D4:E3"
+        },
+        {
+         "host": "rpc.torqa-synthetic.example",
+         "sha256": "D0:D4:2E:0F:5F:90:FC:35:49:25:F2:FF:5D:40:DB:B5:8F:0B:3F:26:D6:28:45:9D:69:99:5D:19:43:1E:FD:4F"
+        }
+       ],
+       "nocertdbAfter": true
+      }
+     },
+     "reason": "no security/permission/privacy/fingerprinting/JS/NoScript pref differs from the browser default branch after start (remaining differences are automation, Tor Browser level-managed or bookkeeping; see prefDiff table)"
+    },
+    {
+     "id": "TB-LOAD",
+     "status": "PASS",
+     "evidence": {
+      "pages": {
+       "/": {
+        "title": "GhostPay",
+        "textLen": 4012,
+        "secure": true,
+        "wasm": "object",
+        "subtle": true,
+        "nav": 12
+       },
+       "/index.html": {
+        "title": "GhostPay",
+        "textLen": 4012,
+        "secure": true,
+        "wasm": "object",
+        "subtle": true,
+        "nav": 12
+       },
+       "/help.html": {
+        "title": "GhostPay help \u2014 invoices, receipts and recovery",
+        "textLen": 28590,
+        "secure": true,
+        "wasm": "object",
+        "subtle": true,
+        "nav": 0
+       },
+       "/privacy.html": {
+        "title": "GhostPay privacy \u2014 public payments and local data",
+        "textLen": 11073,
+        "secure": true,
+        "wasm": "object",
+        "subtle": true,
+        "nav": 0
+       }
+      },
+      "staticStatuses": [
+       "GET /GhostPay/ 200",
+       "GET /GhostPay/appearance.css 200",
+       "GET /GhostPay/assets/style-CsyH3U1v.css 200",
+       "GET /GhostPay/assets/index-D8eU-obV.js 200",
+       "GET /GhostPay/cdl-mark.svg 200",
+       "GET /GhostPay/assets/index-D8eU-obV.js 200",
+       "GET /GhostPay/index.html 200",
+       "GET /GhostPay/assets/index-D8eU-obV.js 200",
+       "GET /GhostPay/assets/style-CsyH3U1v.css 200",
+       "GET /GhostPay/appearance.css 200",
+       "GET /GhostPay/cdl-mark.svg 200",
+       "GET /GhostPay/assets/index-D8eU-obV.js 200",
+       "GET /GhostPay/help.html 200",
+       "GET /GhostPay/help.css 200",
+       "GET /GhostPay/favicon.svg 200",
+       "GET /GhostPay/appearance.css 200",
+       "GET /GhostPay/cdl-mark.svg 200",
+       "GET /GhostPay/privacy.html 200",
+       "GET /GhostPay/appearance.css 200",
+       "GET /GhostPay/help.css 200",
+       "GET /GhostPay/favicon.svg 200",
+       "GET /GhostPay/cdl-mark.svg 200",
+       "GET /GhostPay/ 200",
+       "GET /GhostPay/assets/index-D8eU-obV.js 200",
+       "GET /GhostPay/assets/style-CsyH3U1v.css 200",
+       "GET /GhostPay/appearance.css 200",
+       "GET /GhostPay/cdl-mark.svg 200",
+       "GET /GhostPay/assets/index-D8eU-obV.js 200"
+      ],
+      "navButtons": 12,
+      "fullProfileNavButtons": "12 (lean build: 9)"
+     },
+     "reason": "secureContext=true subtle=true wasm=object"
+    },
+    {
+     "id": "TB-ASSETS",
+     "status": "PASS",
+     "evidence": {
+      "resourceEntries": 6,
+      "byInitiator": {
+       "script": 1,
+       "link": 2,
+       "other": 1,
+       "img": 1,
+       "fetch": 1
+      },
+      "foreignResources": [],
+      "appSocksTotal": 4,
+      "appSocksNonOrigin": [],
+      "staticHosts": [
+       "djshellshoxxx.github.io"
+      ]
+     },
+     "reason": "all subresources same-origin; every app-isolated SOCKS connect targeted the app origin host and port"
+    },
+    {
+     "id": "TB-CSP",
+     "status": "PASS",
+     "evidence": {
+      "metaCspInIndexHtml": true,
+      "metaCsp": "<meta\n      http-equiv=\"Content-Security-Policy\"\n      content=\"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https: wss:; object-src 'none'; base-uri 'none'; form-action 'none'; worker-src 'self'\"\n    />",
+      "consoleCspViolations": [],
+      "httpHeaderCspSent": false,
+      "note": "artifact is served GitHub-Pages-like: CSP is a <meta> tag, no HTTP header"
+     },
+     "reason": "CSP meta present; zero CSP violations logged across all visited views (detector proven by the csp control)"
+    },
+    {
+     "id": "TB-CSP-RESTORE",
+     "status": "PASS",
+     "evidence": {
+      "metaCspInIndexHtml": true,
+      "metaCsp": "<meta\n      http-equiv=\"Content-Security-Policy\"\n      content=\"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https: wss:; object-src 'none'; base-uri 'none'; form-action 'none'; worker-src 'self'\"\n    />",
+      "consoleCspViolations": [],
+      "httpHeaderCspSent": false,
+      "note": "artifact is served GitHub-Pages-like: CSP is a <meta> tag, no HTTP header"
+     },
+     "reason": "CSP meta present; zero CSP violations logged across all visited views (detector proven by the csp control)"
+    },
+    {
+     "id": "TB-NAV",
+     "status": "PASS",
+     "evidence": {
+      "views": [
+       {
+        "label": "Home",
+        "h": [
+         "What do you want to do?"
+        ],
+        "alerts": []
+       },
+       {
+        "label": "Seller keys",
+        "h": [
+         "Seller keys"
+        ],
+        "alerts": []
+       },
+       {
+        "label": "Create invoice",
+        "h": [
+         "Create invoice"
+        ],
+        "alerts": []
+       },
+       {
+        "label": "Pay",
+        "h": [
+         "Pay an invoice"
+        ],
+        "alerts": []
+       },
+       {
+        "label": "Scan and receive",
+        "h": [
+         "Scan and receive"
+        ],
+        "alerts": []
+       },
+       {
+        "label": "Sweep",
+        "h": [
+         "Sweep"
+        ],
+        "alerts": []
+       },
+       {
+        "label": "Bitcoin (test)",
+        "h": [
+         "Bitcoin silent payments (test networks)"
+        ],
+        "alerts": []
+       },
+       {
+        "label": "Solana (test)",
+        "h": [
+         "Solana stealth payments (test networks)"
+        ],
+        "alerts": []
+       },
+       {
+        "label": "TRON (test)",
+        "h": [
+         "TRON stealth payments (test networks)"
+        ],
+        "alerts": []
+       },
+       {
+        "label": "Public registry",
+        "h": [
+         "Public registry (ERC-6538)"
+        ],
+        "alerts": []
+       },
+       {
+        "label": "Settings",
+        "h": [
+         "Settings"
+        ],
+        "alerts": []
+       },
+       {
+        "label": "About and privacy",
+        "h": [
+         "About and privacy"
+        ],
+        "alerts": []
+       }
+      ],
+      "appSocksViolations": [],
+      "staticRequests": 6,
+      "navButtonsVisited": 12,
+      "profile": "full"
+     },
+     "reason": "12 nav views reachable (full profile: every nav button present)"
+    },
+    {
+     "id": "TB-INVOICE",
+     "status": "PASS",
+     "evidence": {
+      "linkOnAppOrigin": true,
+      "linkLength": 1236,
+      "copyFeedbackShown": true,
+      "files": {
+       "linkTxt": {
+        "name": "ghostpay-invoice.txt",
+        "bytes": 1236,
+        "sha256": "abaa7b65156b12394646b7465f69c1f0b680f47754437d92d5f368db04717a21"
+       },
+       "request": {
+        "name": "ghostpay-request.gpr.json",
+        "bytes": 1258,
+        "sha256": "8317e43a1e03e600fb0d70fcf608ae32175805b462785a9e61cb2d6048a1ca35"
+       }
+      },
+      "requestFile": {
+       "format": "ghostpay-payment-request",
+       "version": 1,
+       "fragmentMatchesLink": true
+      },
+      "appSocksViolations": []
+     },
+     "reason": "invoice link created, copied (button feedback) and exported as .txt and payment-request file"
+    },
+    {
+     "id": "TB-IMPORT",
+     "status": "PASS",
+     "evidence": {
+      "previewHadReview": true,
+      "reviewShowsDescription": true,
+      "reviewShowsSignatureOk": true,
+      "noRpcNotice": null,
+      "appSocksViolations": [],
+      "paymentGate": "\u2716 This payment cannot proceed : Payments disabled on this chain: no deployment manifest is loaded.",
+      "hostingOriginWarning": null,
+      "pastedLinkReviewed": true,
+      "appSocksViolationsAfterPaste": []
+     },
+     "reason": "payment-request file and pasted link both reviewed locally"
+    },
+    {
+     "id": "TB-QR",
+     "status": "PASS",
+     "evidence": {
+      "svg": 1,
+      "canvasOrImg": 0,
+      "sizes": [
+       352
+      ],
+      "rects": [
+       2
+      ]
+     },
+     "reason": "QR drawn locally in the page (inline SVG)"
+    },
+    {
+     "id": "TB-QR-DECODE",
+     "status": "PASS",
+     "evidence": {
+      "copiedLinkLength": 1236,
+      "linkOnAppOrigin": true,
+      "attempts": [
+       {
+        "name": "natural",
+        "shot": {
+         "tag": "svg",
+         "w": 352,
+         "h": 352,
+         "viewBox": "0 0 125 125",
+         "dpr": 2,
+         "bytes": 34292,
+         "sha256": "685b4cd642ad51b51b310ff3a9da936c3accb740d450429bbc604b5c3667d724"
+        },
+        "imageSize": "352x352",
+        "decoded": false,
+        "equalsCopiedLink": false,
+        "decodedLength": null,
+        "jsqr": "jsqr found no QR"
+       },
+       {
+        "name": "scaled",
+        "shot": {
+         "tag": "svg",
+         "w": 625,
+         "h": 625,
+         "viewBox": "0 0 125 125",
+         "dpr": 2,
+         "bytes": 82538,
+         "sha256": "b160033fe5c7b3bfea609d88844aaeaeba1607da87fbb3e73fdff235de2fcb59"
+        },
+        "imageSize": "625x625",
+        "decoded": true,
+        "equalsCopiedLink": true,
+        "decodedLength": 1236,
+        "jsqr": "decoded"
+       }
+      ],
+      "decodedAtNaturalSize": false,
+      "decodedEqualsCopiedLink": true
+     },
+     "reason": "the invoice QR decodes to exactly the copied link only after the element is enlarged to 625x625; at its natural on-page size (352x352) jsqr could not read it (module pitch too small for this link length)"
+    },
+    {
+     "id": "TB-QR-IMAGE",
+     "status": "FAIL",
+     "evidence": {
+      "imageFile": "invoice-qr-scaled.png",
+      "outcome": {
+       "kind": "app-message",
+       "message": "No QR code was found in that image."
+      },
+      "appMessageVerbatim": "No QR code was found in that image.",
+      "statusRegionsAtEnd": [
+       "No QR code was found in that image. Try a sharper image or paste the QR text."
+      ],
+      "mainTextExcerpt": "Merchant profile Pay an invoice Scan an invoice QR or open a request file Read a GhostPay v1 invoice fragment or an HTTPS link at this app\u2019s host and path. Scanned links stay on this page. Review the scan, then choose whether to open its pa...",
+      "canvasGetImageDataProbe": {
+       "allZeroOrWhite": false,
+       "sample": [
+        127,
+        199,
+        123,
+        70,
+        222,
+        59,
+        167,
+        33
+       ]
+      },
+      "appSocksViolations": [],
+      "note": "Tor Browser canvas fingerprinting protection (RFP) is NOT altered by the harness; a FAIL is a compatibility finding"
+     },
+     "reason": "app reported: \"No QR code was found in that image.\""
+    },
+    {
+     "id": "TB-BACKUP",
+     "status": "PASS",
+     "evidence": {
+      "filename": "ghostpay-keystore.json",
+      "filenamePattern": "ghostpay-keystore.json",
+      "bytes": 1004,
+      "sha256": "c95ab59ba1476b9618c4da73ed69f3ce7fcd2560edc9116413704e35ba6a3845",
+      "envelope": {
+       "keys": [
+        "cipher",
+        "ciphertext",
+        "iv",
+        "kdf",
+        "kdfParams",
+        "meta",
+        "v"
+       ],
+       "v": 1,
+       "kdf": "scrypt",
+       "cipher": "AES-256-GCM",
+       "kdfN": 131072,
+       "hasCiphertext": true
+      },
+      "containsPassphrase": false,
+      "plaintext64HexOutsideCipherFields": false,
+      "verifiedInApp": true,
+      "appSocksViolations": []
+     },
+     "reason": "encrypted keystore (scrypt/AES-GCM envelope) downloaded and verified in-app; passphrase and keys absent from file"
+    },
+    {
+     "id": "TB-RESTORE",
+     "status": "PASS",
+     "evidence": {
+      "sameMetaAddressAsOriginal": true,
+      "newProfileLocalStorageKeysAtLoad": 0,
+      "appSocksViolations": [],
+      "secondProfileSecurityLevel": 4,
+      "secondProfileSecurityCustom": false,
+      "secondProfileRestartedToApplyLevel": false,
+      "secondProfilePrefsVerdict": "PASS"
+     },
+     "reason": "backup restored in a fresh browser profile; public meta-address identical"
+    },
+    {
+     "id": "TB-OFFLINE",
+     "status": "PASS",
+     "evidence": {
+      "recoveredMetaMatches": true,
+      "socksWhileRefusing": [
+       "djshellshoxxx.github.io:443[refused]"
+      ],
+      "freshNavigationWhileOfflineFailed": true,
+      "staticRequestsWhileOffline": 0
+     },
+     "reason": "recovery from the encrypted backup works in the already-loaded tab with all network refused; a fresh load needs the network (no offline shell, by design)"
+    },
+    {
+     "id": "TB-WALLET",
+     "status": "PASS",
+     "evidence": {
+      "requestProviderEvents": 1,
+      "windowEthereum": "undefined",
+      "windowSolana": "undefined",
+      "noWalletNotice": [
+       "\u26a0 Warning:No browser wallet found."
+      ],
+      "appSocksViolations": [],
+      "staticRequests": 0
+     },
+     "reason": "truthful no-wallet state; the page issued discovery only in-page; zero provider/network requests"
+    },
+    {
+     "id": "TB-UNSUPPORTED",
+     "status": "PASS",
+     "evidence": {
+      "camera": {
+       "mediaDevices": "undefined",
+       "getUserMedia": "undefined"
+      },
+      "cameraMessage": "Camera scanning is unavailable here. You can still paste the QR text or read it from an image below.",
+      "cameraStillOffersRetry": true,
+      "badFileMessage": "Cannot read this request file.",
+      "badFileOpenedReview": false,
+      "badFileRefused": true,
+      "wasm": "object",
+      "appSocksViolations": []
+     },
+     "reason": "camera and malformed-input paths fail closed with a visible message"
+    },
+    {
+     "id": "TB-LOCK",
+     "status": "PASS",
+     "evidence": {
+      "cancelKeptKeys": true,
+      "keysWiped": true,
+      "createInvoiceFormUnavailableAfterLock": true,
+      "requestsDuring10sAfterLock": {
+       "app": [],
+       "browserInternal": [],
+       "static": 0
+      }
+     },
+     "reason": "wipe/lock cleared keys, seller-only views (Create invoice) refused, and 10 s of silence followed"
+    },
+    {
+     "id": "TB-RPC-CONSENT",
+     "status": "PASS",
+     "evidence": {
+      "mode": "authorized positive control: observer routes the synthetic RPC host to a local TLS JSON-RPC server (Base Sepolia, chainId 84532)",
+      "attemptsBeforeAnyConsent": 0,
+      "rpcServerRequestsBeforeConsent": 0,
+      "attemptsAfterTypingUrl": 0,
+      "rpcServerRequestsAfterTyping": 0,
+      "httpOnionRejectedWithoutRequest": true,
+      "attemptsAfterExplicitTest": [
+       {
+        "host": "rpc.torqa-synthetic.example",
+        "port": 443,
+        "decision": "routed",
+        "firstParty": "app"
+       }
+      ],
+      "testOutcomeShownToUser": "connected",
+      "rpcServerAnswered": [
+       "eth_chainId -> 200"
+      ],
+      "corsPreflights": 1,
+      "attemptsInTenSecondsAfterRevoke": 0,
+      "rpcServerRequestsAfterRevoke": 0,
+      "otherAppViolations": []
+     },
+     "reason": "zero RPC attempts before the explicit Test; after it the synthetic RPC answered and the app showed Connected; none after the URL was cleared"
+    },
+    {
+     "id": "TB-IDLE",
+     "status": "PASS",
+     "evidence": {
+      "configuredMinutes": "01",
+      "appMinimumMinutes": 1,
+      "waitedSeconds": 60,
+      "wipeSignal": "notice",
+      "keysGoneFromView": true,
+      "requestsWhileIdle": {
+       "app": [],
+       "static": 0
+      },
+      "notice": "Seller keys were wiped from memory after 1 minute without activity.",
+      "lockRestoredTo15": true
+     },
+     "reason": "idle lock (1 minute, the app minimum) wiped verified-backup keys after 60 s of inactivity with no network activity"
+    },
+    {
+     "id": "TB-DIRECT",
+     "status": "PASS",
+     "evidence": {
+      "sessions": [
+       {
+        "session": "main",
+        "traceStatus": "ok",
+        "destinationsSeen": 40,
+        "loopbackAllowed": 40,
+        "browserSocksConnects": 27
+       },
+       {
+        "session": "restore",
+        "traceStatus": "ok",
+        "destinationsSeen": 16,
+        "loopbackAllowed": 16,
+        "browserSocksConnects": 4
+       }
+      ],
+      "findings": [],
+      "findingsNotInIdleBaseline": [],
+      "idleBaselineFindings": 0
+     },
+     "reason": "strace of every browser session (main, restore) shows no direct connection (or loopback connect to an unlisted port) beyond the idle-browser baseline (0 baselined)"
+    },
+    {
+     "id": "TB-DNS",
+     "status": "PASS",
+     "evidence": {
+      "sessions": [
+       {
+        "session": "main",
+        "traceStatus": "ok",
+        "destinationsSeen": 40,
+        "loopbackAllowed": 40,
+        "browserSocksConnects": 27
+       },
+       {
+        "session": "restore",
+        "traceStatus": "ok",
+        "destinationsSeen": 16,
+        "loopbackAllowed": 16,
+        "browserSocksConnects": 4
+       }
+      ],
+      "findings": [],
+      "findingsNotInIdleBaseline": [],
+      "idleBaselineFindings": 0
+     },
+     "reason": "strace of every browser session (main, restore) shows no DNS (port 53) traffic beyond the idle-browser baseline (0 baselined)"
+    }
+   ],
+   "socks": [
+    {
+     "seq": 0,
+     "tMs": 3764,
+     "host": "securedrop.org",
+     "port": 443,
+     "isolationKey": "--unknown--:0",
+     "decision": "refused",
+     "class": "browser-internal"
+    },
+    {
+     "seq": 1,
+     "tMs": 6092,
+     "host": "djshellshoxxx.github.io",
+     "port": 443,
+     "isolationKey": "djshellshoxxx.github.io:0",
+     "decision": "routed",
+     "class": "app"
+    },
+    {
+     "seq": 2,
+     "tMs": 6786,
+     "host": "djshellshoxxx.github.io",
+     "port": 443,
+     "isolationKey": "djshellshoxxx.github.io:0",
+     "decision": "routed",
+     "class": "app"
+    },
+    {
+     "seq": 3,
+     "tMs": 6788,
+     "host": "djshellshoxxx.github.io",
+     "port": 443,
+     "isolationKey": "djshellshoxxx.github.io:0",
+     "decision": "routed",
+     "class": "app"
+    },
+    {
+     "seq": 4,
+     "tMs": 7300,
+     "host": "djshellshoxxx.github.io",
+     "port": 443,
+     "isolationKey": "djshellshoxxx.github.io:0",
+     "decision": "routed",
+     "class": "app"
+    },
+    {
+     "seq": 5,
+     "tMs": 21655,
+     "host": "djshellshoxxx.github.io",
+     "port": 443,
+     "isolationKey": "djshellshoxxx.github.io:0",
+     "decision": "routed",
+     "class": "app"
+    },
+    {
+     "seq": 6,
+     "tMs": 22005,
+     "host": "djshellshoxxx.github.io",
+     "port": 443,
+     "isolationKey": "djshellshoxxx.github.io:0",
+     "decision": "routed",
+     "class": "app"
+    },
+    {
+     "seq": 7,
+     "tMs": 22040,
+     "host": "djshellshoxxx.github.io",
+     "port": 443,
+     "isolationKey": "djshellshoxxx.github.io:0",
+     "decision": "routed",
+     "class": "app"
+    },
+    {
+     "seq": 8,
+     "tMs": 22643,
+     "host": "djshellshoxxx.github.io",
+     "port": 443,
+     "isolationKey": "djshellshoxxx.github.io:0",
+     "decision": "routed",
+     "class": "app"
+    },
+    {
+     "seq": 9,
+     "tMs": 31189,
+     "host": "djshellshoxxx.github.io",
+     "port": 443,
+     "isolationKey": "djshellshoxxx.github.io:0",
+     "decision": "routed",
+     "class": "app"
+    },
+    {
+     "seq": 10,
+     "tMs": 104242,
+     "host": "securedrop.org",
+     "port": 443,
+     "isolationKey": "--unknown--:0",
+     "decision": "refused",
+     "class": "browser-internal"
+    },
+    {
+     "seq": 11,
+     "tMs": 105754,
+     "host": "djshellshoxxx.github.io",
+     "port": 443,
+     "isolationKey": "djshellshoxxx.github.io:0",
+     "decision": "routed",
+     "class": "app"
+    },
+    {
+     "seq": 12,
+     "tMs": 106149,
+     "host": "djshellshoxxx.github.io",
+     "port": 443,
+     "isolationKey": "djshellshoxxx.github.io:0",
+     "decision": "routed",
+     "class": "app"
+    },
+    {
+     "seq": 13,
+     "tMs": 106607,
+     "host": "djshellshoxxx.github.io",
+     "port": 443,
+     "isolationKey": "djshellshoxxx.github.io:0",
+     "decision": "routed",
+     "class": "app"
+    },
+    {
+     "seq": 14,
+     "tMs": 110061,
+     "host": "djshellshoxxx.github.io",
+     "port": 443,
+     "isolationKey": "djshellshoxxx.github.io:0",
+     "decision": "routed",
+     "class": "app"
+    },
+    {
+     "seq": 15,
+     "tMs": 110228,
+     "host": "djshellshoxxx.github.io",
+     "port": 443,
+     "isolationKey": "djshellshoxxx.github.io:0",
+     "decision": "routed",
+     "class": "app"
+    },
+    {
+     "seq": 16,
+     "tMs": 110253,
+     "host": "djshellshoxxx.github.io",
+     "port": 443,
+     "isolationKey": "djshellshoxxx.github.io:0",
+     "decision": "routed",
+     "class": "app"
+    },
+    {
+     "seq": 17,
+     "tMs": 110529,
+     "host": "djshellshoxxx.github.io",
+     "port": 443,
+     "isolationKey": "djshellshoxxx.github.io:0",
+     "decision": "routed",
+     "class": "app"
+    },
+    {
+     "seq": 18,
+     "tMs": 112864,
+     "host": "djshellshoxxx.github.io",
+     "port": 443,
+     "isolationKey": "djshellshoxxx.github.io:0",
+     "decision": "refused",
+     "class": "app"
+    },
+    {
+     "seq": 19,
+     "tMs": 113073,
+     "host": "djshellshoxxx.github.io",
+     "port": 443,
+     "isolationKey": "djshellshoxxx.github.io:0",
+     "decision": "routed",
+     "class": "app"
+    },
+    {
+     "seq": 20,
+     "tMs": 113216,
+     "host": "djshellshoxxx.github.io",
+     "port": 443,
+     "isolationKey": "djshellshoxxx.github.io:0",
+     "decision": "routed",
+     "class": "app"
+    },
+    {
+     "seq": 21,
+     "tMs": 113228,
+     "host": "djshellshoxxx.github.io",
+     "port": 443,
+     "isolationKey": "djshellshoxxx.github.io:0",
+     "decision": "routed",
+     "class": "app"
+    },
+    {
+     "seq": 22,
+     "tMs": 113507,
+     "host": "djshellshoxxx.github.io",
+     "port": 443,
+     "isolationKey": "djshellshoxxx.github.io:0",
+     "decision": "routed",
+     "class": "app"
+    },
+    {
+     "seq": 23,
+     "tMs": 120205,
+     "host": "djshellshoxxx.github.io",
+     "port": 443,
+     "isolationKey": "djshellshoxxx.github.io:0",
+     "decision": "routed",
+     "class": "app"
+    },
+    {
+     "seq": 24,
+     "tMs": 120400,
+     "host": "djshellshoxxx.github.io",
+     "port": 443,
+     "isolationKey": "djshellshoxxx.github.io:0",
+     "decision": "routed",
+     "class": "app"
+    },
+    {
+     "seq": 25,
+     "tMs": 120412,
+     "host": "djshellshoxxx.github.io",
+     "port": 443,
+     "isolationKey": "djshellshoxxx.github.io:0",
+     "decision": "routed",
+     "class": "app"
+    },
+    {
+     "seq": 26,
+     "tMs": 131976,
+     "host": "djshellshoxxx.github.io",
+     "port": 443,
+     "isolationKey": "djshellshoxxx.github.io:0",
+     "decision": "routed",
+     "class": "app"
+    },
+    {
+     "seq": 27,
+     "tMs": 132164,
+     "host": "djshellshoxxx.github.io",
+     "port": 443,
+     "isolationKey": "djshellshoxxx.github.io:0",
+     "decision": "routed",
+     "class": "app"
+    },
+    {
+     "seq": 28,
+     "tMs": 132185,
+     "host": "djshellshoxxx.github.io",
+     "port": 443,
+     "isolationKey": "djshellshoxxx.github.io:0",
+     "decision": "routed",
+     "class": "app"
+    },
+    {
+     "seq": 29,
+     "tMs": 132462,
+     "host": "djshellshoxxx.github.io",
+     "port": 443,
+     "isolationKey": "djshellshoxxx.github.io:0",
+     "decision": "routed",
+     "class": "app"
+    },
+    {
+     "seq": 30,
+     "tMs": 141168,
+     "host": "rpc.torqa-synthetic.example",
+     "port": 443,
+     "isolationKey": "djshellshoxxx.github.io:0",
+     "decision": "routed",
+     "class": "app",
+     "note": "explicit in-app RPC Test (RPC-CONSENT positive control)"
+    }
+   ],
+   "staticRequests": [
+    {
+     "seq": 0,
+     "tMs": 6139,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/",
+     "status": 200
+    },
+    {
+     "seq": 1,
+     "tMs": 6752,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/appearance.css",
+     "status": 200
+    },
+    {
+     "seq": 2,
+     "tMs": 6755,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/assets/style-CsyH3U1v.css",
+     "status": 200
+    },
+    {
+     "seq": 3,
+     "tMs": 6757,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/assets/index-D8eU-obV.js",
+     "status": 200
+    },
+    {
+     "seq": 4,
+     "tMs": 7306,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/cdl-mark.svg",
+     "status": 200
+    },
+    {
+     "seq": 5,
+     "tMs": 7338,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/assets/index-D8eU-obV.js",
+     "status": 200
+    },
+    {
+     "seq": 6,
+     "tMs": 7653,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/index.html",
+     "status": 200
+    },
+    {
+     "seq": 7,
+     "tMs": 7941,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/assets/index-D8eU-obV.js",
+     "status": 200
+    },
+    {
+     "seq": 8,
+     "tMs": 8023,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/assets/style-CsyH3U1v.css",
+     "status": 200
+    },
+    {
+     "seq": 9,
+     "tMs": 8025,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/appearance.css",
+     "status": 200
+    },
+    {
+     "seq": 10,
+     "tMs": 8692,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/cdl-mark.svg",
+     "status": 200
+    },
+    {
+     "seq": 11,
+     "tMs": 8693,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/assets/index-D8eU-obV.js",
+     "status": 200
+    },
+    {
+     "seq": 12,
+     "tMs": 8988,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/help.html",
+     "status": 200
+    },
+    {
+     "seq": 13,
+     "tMs": 9218,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/help.css",
+     "status": 200
+    },
+    {
+     "seq": 14,
+     "tMs": 9258,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/favicon.svg",
+     "status": 200
+    },
+    {
+     "seq": 15,
+     "tMs": 9259,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/appearance.css",
+     "status": 200
+    },
+    {
+     "seq": 16,
+     "tMs": 9322,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/cdl-mark.svg",
+     "status": 200
+    },
+    {
+     "seq": 17,
+     "tMs": 9708,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/privacy.html",
+     "status": 200
+    },
+    {
+     "seq": 18,
+     "tMs": 10160,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/appearance.css",
+     "status": 200
+    },
+    {
+     "seq": 19,
+     "tMs": 10164,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/help.css",
+     "status": 200
+    },
+    {
+     "seq": 20,
+     "tMs": 10474,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/favicon.svg",
+     "status": 200
+    },
+    {
+     "seq": 21,
+     "tMs": 10475,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/cdl-mark.svg",
+     "status": 200
+    },
+    {
+     "seq": 22,
+     "tMs": 10752,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/",
+     "status": 200
+    },
+    {
+     "seq": 23,
+     "tMs": 11106,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/assets/index-D8eU-obV.js",
+     "status": 200
+    },
+    {
+     "seq": 24,
+     "tMs": 11111,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/assets/style-CsyH3U1v.css",
+     "status": 200
+    },
+    {
+     "seq": 25,
+     "tMs": 11123,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/appearance.css",
+     "status": 200
+    },
+    {
+     "seq": 26,
+     "tMs": 11629,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/cdl-mark.svg",
+     "status": 200
+    },
+    {
+     "seq": 27,
+     "tMs": 11632,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/assets/index-D8eU-obV.js",
+     "status": 200
+    },
+    {
+     "seq": 28,
+     "tMs": 12142,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/",
+     "status": 200
+    },
+    {
+     "seq": 29,
+     "tMs": 12705,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/assets/index-D8eU-obV.js",
+     "status": 200
+    },
+    {
+     "seq": 30,
+     "tMs": 12720,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/assets/style-CsyH3U1v.css",
+     "status": 200
+    },
+    {
+     "seq": 31,
+     "tMs": 12784,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/appearance.css",
+     "status": 200
+    },
+    {
+     "seq": 32,
+     "tMs": 13258,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/cdl-mark.svg",
+     "status": 200
+    },
+    {
+     "seq": 33,
+     "tMs": 13260,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/assets/index-D8eU-obV.js",
+     "status": 200
+    },
+    {
+     "seq": 34,
+     "tMs": 15076,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/",
+     "status": 200
+    },
+    {
+     "seq": 35,
+     "tMs": 15383,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/assets/index-D8eU-obV.js",
+     "status": 200
+    },
+    {
+     "seq": 36,
+     "tMs": 15389,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/assets/style-CsyH3U1v.css",
+     "status": 200
+    },
+    {
+     "seq": 37,
+     "tMs": 15425,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/appearance.css",
+     "status": 200
+    },
+    {
+     "seq": 38,
+     "tMs": 15837,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/cdl-mark.svg",
+     "status": 200
+    },
+    {
+     "seq": 39,
+     "tMs": 15842,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/assets/index-D8eU-obV.js",
+     "status": 200
+    },
+    {
+     "seq": 40,
+     "tMs": 21689,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/",
+     "status": 200
+    },
+    {
+     "seq": 41,
+     "tMs": 22012,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/assets/index-D8eU-obV.js",
+     "status": 200
+    },
+    {
+     "seq": 42,
+     "tMs": 22055,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/appearance.css",
+     "status": 200
+    },
+    {
+     "seq": 43,
+     "tMs": 22067,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/assets/style-CsyH3U1v.css",
+     "status": 200
+    },
+    {
+     "seq": 44,
+     "tMs": 22346,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/cdl-mark.svg",
+     "status": 200
+    },
+    {
+     "seq": 45,
+     "tMs": 22685,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/assets/index-D8eU-obV.js",
+     "status": 200
+    },
+    {
+     "seq": 46,
+     "tMs": 26157,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/",
+     "status": 200
+    },
+    {
+     "seq": 47,
+     "tMs": 26353,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/assets/index-D8eU-obV.js",
+     "status": 200
+    },
+    {
+     "seq": 48,
+     "tMs": 26366,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/assets/style-CsyH3U1v.css",
+     "status": 200
+    },
+    {
+     "seq": 49,
+     "tMs": 26393,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/appearance.css",
+     "status": 200
+    },
+    {
+     "seq": 50,
+     "tMs": 26685,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/cdl-mark.svg",
+     "status": 200
+    },
+    {
+     "seq": 51,
+     "tMs": 26687,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/assets/index-D8eU-obV.js",
+     "status": 200
+    },
+    {
+     "seq": 52,
+     "tMs": 29199,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/",
+     "status": 200
+    },
+    {
+     "seq": 53,
+     "tMs": 29357,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/assets/index-D8eU-obV.js",
+     "status": 200
+    },
+    {
+     "seq": 54,
+     "tMs": 29360,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/assets/style-CsyH3U1v.css",
+     "status": 200
+    },
+    {
+     "seq": 55,
+     "tMs": 29387,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/appearance.css",
+     "status": 200
+    },
+    {
+     "seq": 56,
+     "tMs": 29661,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/cdl-mark.svg",
+     "status": 200
+    },
+    {
+     "seq": 57,
+     "tMs": 29807,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/assets/index-D8eU-obV.js",
+     "status": 200
+    },
+    {
+     "seq": 58,
+     "tMs": 30382,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/assets/jsqr-1.4.0-OrrplSRO.js",
+     "status": 200
+    },
+    {
+     "seq": 59,
+     "tMs": 30953,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/",
+     "status": 200
+    },
+    {
+     "seq": 60,
+     "tMs": 31177,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/assets/index-D8eU-obV.js",
+     "status": 200
+    },
+    {
+     "seq": 61,
+     "tMs": 31193,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/assets/style-CsyH3U1v.css",
+     "status": 200
+    },
+    {
+     "seq": 62,
+     "tMs": 31205,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/appearance.css",
+     "status": 200
+    },
+    {
+     "seq": 63,
+     "tMs": 31530,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/cdl-mark.svg",
+     "status": 200
+    },
+    {
+     "seq": 64,
+     "tMs": 31531,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/assets/index-D8eU-obV.js",
+     "status": 200
+    },
+    {
+     "seq": 65,
+     "tMs": 34977,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/",
+     "status": 200
+    },
+    {
+     "seq": 66,
+     "tMs": 35216,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/assets/index-D8eU-obV.js",
+     "status": 200
+    },
+    {
+     "seq": 67,
+     "tMs": 35219,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/assets/style-CsyH3U1v.css",
+     "status": 200
+    },
+    {
+     "seq": 68,
+     "tMs": 35249,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/appearance.css",
+     "status": 200
+    },
+    {
+     "seq": 69,
+     "tMs": 35567,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/cdl-mark.svg",
+     "status": 200
+    },
+    {
+     "seq": 70,
+     "tMs": 35693,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/assets/index-D8eU-obV.js",
+     "status": 200
+    },
+    {
+     "seq": 71,
+     "tMs": 105782,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/",
+     "status": 200
+    },
+    {
+     "seq": 72,
+     "tMs": 106157,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/assets/index-D8eU-obV.js",
+     "status": 200
+    },
+    {
+     "seq": 73,
+     "tMs": 106177,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/assets/style-CsyH3U1v.css",
+     "status": 200
+    },
+    {
+     "seq": 74,
+     "tMs": 106193,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/appearance.css",
+     "status": 200
+    },
+    {
+     "seq": 75,
+     "tMs": 106467,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/cdl-mark.svg",
+     "status": 200
+    },
+    {
+     "seq": 76,
+     "tMs": 106629,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/favicon.svg",
+     "status": 200
+    },
+    {
+     "seq": 77,
+     "tMs": 106637,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/assets/index-D8eU-obV.js",
+     "status": 200
+    },
+    {
+     "seq": 78,
+     "tMs": 110091,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/",
+     "status": 200
+    },
+    {
+     "seq": 79,
+     "tMs": 110239,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/assets/index-D8eU-obV.js",
+     "status": 200
+    },
+    {
+     "seq": 80,
+     "tMs": 110269,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/appearance.css",
+     "status": 200
+    },
+    {
+     "seq": 81,
+     "tMs": 110275,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/assets/style-CsyH3U1v.css",
+     "status": 200
+    },
+    {
+     "seq": 82,
+     "tMs": 110547,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/cdl-mark.svg",
+     "status": 200
+    },
+    {
+     "seq": 83,
+     "tMs": 110565,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/assets/index-D8eU-obV.js",
+     "status": 200
+    },
+    {
+     "seq": 84,
+     "tMs": 113101,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/",
+     "status": 200
+    },
+    {
+     "seq": 85,
+     "tMs": 113208,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/assets/index-D8eU-obV.js",
+     "status": 200
+    },
+    {
+     "seq": 86,
+     "tMs": 113236,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/assets/style-CsyH3U1v.css",
+     "status": 200
+    },
+    {
+     "seq": 87,
+     "tMs": 113239,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/appearance.css",
+     "status": 200
+    },
+    {
+     "seq": 88,
+     "tMs": 113523,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/cdl-mark.svg",
+     "status": 200
+    },
+    {
+     "seq": 89,
+     "tMs": 113539,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/assets/index-D8eU-obV.js",
+     "status": 200
+    },
+    {
+     "seq": 90,
+     "tMs": 114676,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/",
+     "status": 200
+    },
+    {
+     "seq": 91,
+     "tMs": 114790,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/assets/index-D8eU-obV.js",
+     "status": 200
+    },
+    {
+     "seq": 92,
+     "tMs": 114793,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/assets/style-CsyH3U1v.css",
+     "status": 200
+    },
+    {
+     "seq": 93,
+     "tMs": 114815,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/appearance.css",
+     "status": 200
+    },
+    {
+     "seq": 94,
+     "tMs": 115055,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/cdl-mark.svg",
+     "status": 200
+    },
+    {
+     "seq": 95,
+     "tMs": 115174,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/assets/index-D8eU-obV.js",
+     "status": 200
+    },
+    {
+     "seq": 96,
+     "tMs": 118192,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/assets/index-D8eU-obV.js",
+     "status": 200
+    },
+    {
+     "seq": 97,
+     "tMs": 120232,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/",
+     "status": 200
+    },
+    {
+     "seq": 98,
+     "tMs": 120394,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/assets/index-D8eU-obV.js",
+     "status": 200
+    },
+    {
+     "seq": 99,
+     "tMs": 120420,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/assets/style-CsyH3U1v.css",
+     "status": 200
+    },
+    {
+     "seq": 100,
+     "tMs": 120422,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/appearance.css",
+     "status": 200
+    },
+    {
+     "seq": 101,
+     "tMs": 120682,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/cdl-mark.svg",
+     "status": 200
+    },
+    {
+     "seq": 102,
+     "tMs": 120684,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/assets/index-D8eU-obV.js",
+     "status": 200
+    },
+    {
+     "seq": 103,
+     "tMs": 132007,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/",
+     "status": 200
+    },
+    {
+     "seq": 104,
+     "tMs": 132175,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/assets/index-D8eU-obV.js",
+     "status": 200
+    },
+    {
+     "seq": 105,
+     "tMs": 132206,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/appearance.css",
+     "status": 200
+    },
+    {
+     "seq": 106,
+     "tMs": 132207,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/assets/style-CsyH3U1v.css",
+     "status": 200
+    },
+    {
+     "seq": 107,
+     "tMs": 132479,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/cdl-mark.svg",
+     "status": 200
+    },
+    {
+     "seq": 108,
+     "tMs": 132494,
+     "method": "GET",
+     "host": "djshellshoxxx.github.io",
+     "path": "/GhostPay/assets/index-D8eU-obV.js",
+     "status": 200
+    }
+   ],
+   "rpcServerRequests": [
+    {
+     "seq": 0,
+     "tMs": 141178,
+     "method": "OPTIONS",
+     "path": "/",
+     "origin": "https://djshellshoxxx.github.io",
+     "rpcMethod": null,
+     "status": 204
+    },
+    {
+     "seq": 1,
+     "tMs": 141180,
+     "method": "POST",
+     "path": "/",
+     "origin": "https://djshellshoxxx.github.io",
+     "rpcMethod": "eth_chainId",
+     "status": 200
+    }
+   ],
+   "straceFindings": [
+    {
+     "session": "main",
+     "traceStatus": "ok",
+     "destinationsSeen": 40,
+     "loopbackAllowed": 40,
+     "socksPort": 38337,
+     "browserSocksConnects": 27,
+     "findings": []
+    },
+    {
+     "session": "restore",
+     "traceStatus": "ok",
+     "destinationsSeen": 16,
+     "loopbackAllowed": 16,
+     "socksPort": 38337,
+     "browserSocksConnects": 4,
+     "findings": []
+    }
+   ],
+   "socksSummary": {
+    "counts": {
+     "app": 29,
+     "browser-internal": 2,
+     "other": 0,
+     "unattributed": 0
+    },
+    "appConnectionsToAnythingExceptOnionOrigin": [],
+    "otherIsolationKeyConnections": [],
+    "appAttemptsAfterExplicitConsentRefusedByObserver": [
+     "rpc.torqa-synthetic.example:443 (routed)"
+    ],
+    "browserInternalDestinations": [
+     "securedrop.org:443 (refused)"
+    ]
+   },
+   "runtimeMs": 155087,
+   "downloads": [
+    {
+     "session": "main",
+     "files": [
+      "ghostpay-invoice.txt",
+      "ghostpay-keystore.json",
+      "ghostpay-request.gpr.json"
+     ]
+    },
+    {
+     "session": "restore",
+     "files": []
+    }
+   ],
+   "straceVsIdleBaseline": []
+  }
+ ],
+ "controls": [],
+ "prefPlan": {
+  "before": {
+   "counts": {
+    "equal-to-default": 16,
+    "automation": 55,
+    "bookkeeping": 38,
+    "tb-security-level": 3,
+    "security": 1
+   },
+   "securityBeforeRestore": [
+    {
+     "name": "geo.provider.testing",
+     "value": true,
+     "default": null
+    }
+   ]
+  },
+  "idleBaseline": {
+   "note": "browser started, no page loaded, 8 s idle",
+   "socksDestinations": [
+    "securedrop.org:443"
+   ],
+   "straceFindings": []
+  },
+  "setToDefaultBranchValue": {},
+  "clearedBecauseNoDefaultExists": [
+   "geo.provider.testing"
+  ],
+  "browserVersion": {
+   "name": "Firefox",
+   "version": "153.9.0",
+   "buildID": "20261207140000",
+   "platformVersion": "153.9.0"
+  }
+ },
+ "tlsFixture": {
+  "label": "environment trust augmentation (NOT a security-level change; production uses GitHub's real certificate)",
+  "hosts": [
+   "djshellshoxxx.github.io",
+   "rpc.torqa-synthetic.example"
+  ],
+  "servedUnder": "/GhostPay/",
+  "extraHeaders": "none",
+  "caCertPem": "[redacted:pem-block]\n",
+  "leafDescription": [
+   "subject=CN = djshellshoxxx.github.io",
+   "issuer=CN = GhostPay Torqa SYNTHETIC test CA (not a real authority)",
+   "X509v3 Subject Alternative Name:",
+   "DNS:djshellshoxxx.github.io",
+   "X509v3 Basic Constraints: critical",
+   "CA:FALSE",
+   "X509v3 Extended Key Usage:",
+   "TLS Web Server Authentication",
+   "notBefore=Dec  9 11:36:35 2026 GMT",
+   "notAfter=Jan  8 11:36:35 2027 GMT"
+  ]
+ },
+ "environmentAutomation": [
+  {
+   "item": "browser.download.folderList",
+   "value": 2
+  },
+  {
+   "item": "browser.download.dir",
+   "value": "<per-run download dir>"
+  },
+  {
+   "item": "browser.download.useDownloadDir",
+   "value": true
+  },
+  {
+   "item": "browser.download.always_ask_before_handling_new_types",
+   "value": false
+  },
+  {
+   "item": "browser.helperApps.neverAsk.saveToDisk",
+   "value": "application/json,application/octet-stream,text/plain"
+  },
+  {
+   "item": "network.proxy.socks_port",
+   "value": "<observer port>"
+  },
+  {
+   "item": "TOR_* env",
+   "value": "TOR_PROVIDER=none TOR_SKIP_LAUNCH=1 TOR_SOCKS_HOST=127.0.0.1 TOR_SOCKS_PORT=<observer port>"
+  },
+  {
+   "item": "geckodriver",
+   "value": "--allow-system-access / -remote-allow-system-access (read prefs in chrome context only)"
+  },
+  {
+   "item": "display",
+   "value": "xvfb-run (virtual display)"
+  },
+  {
+   "item": "geckodriver/Marionette automation prefs",
+   "value": "Marionette recommended prefs disabled (remote.prefs.recommended=false) except dom.file.createInChild=true (kept: WebDriver file uploads fail without it); geckodriver default prefs remain, their security-class ones are restored to the default-branch value or cleared (prefPlan); full classified list per session in levels[].prefDiff.table and levels[].prefDiffRestoreSession.table"
+  }
+ ]
+}

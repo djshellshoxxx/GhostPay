@@ -240,6 +240,22 @@ Not touched: `apps/**`, `packages/ux-vault/**` (many open PRs), contracts, workf
 Overlap check (2026-12-10): 240 open PRs scanned by touched path; none touches `packages/selective-disclosure/src` or its docs (#850 and #87 are dependabot bumps of manifests only).
 Scope: closes pre-mount item R1-07 as dormant library code: `DurableReplayStore` implements the existing `ReplayStore` contract over the existing `AtomicRecordStore` port. P12 stays dormant (no app import, no activation, `scripts/tests/p12-dormancy.test.mjs` must stay green). Not an audit.
 Acceptance: unit, fault-injection (lost ack, dropped write, bad CAS type, garbage record), two-tab concurrency and reload tests; unchanged coverage thresholds, typecheck, lint; hosted CI green before merge.
+# GP-TOR-PRIVACY-QA — independent Tor, browser and network privacy qualification — 2026-12-09
+
+Worker: Claude Code lead (session `session_01KtKj8m5n8B6F6YsLiRw2jf`) with bounded subagents. Branch `nodata/vibrant-volta-lwbndz`;
+base main `b40f2eca` (#831); mains `1366f40c` and `27b2acd0` merged 2026-12-09. Qualification and evidence only: no application, networking, wallet, recovery, scanner, vault,
+privacy-profile, workflow, dependency or contract change. Donor Tor/browser work is reused read-only and stays with its owners:
+#363/#320/#308 (Tor static hosting, superseded by salvage #835), #843 (native Firefox/WebKit CI lane), #436 (scan-privacy save
+contract), P14 provider-consent work on main. Coordinators #380 and #907 keep integration and merge authority.
+Owned paths (all new): `docs/handoffs/GP-TOR-PRIVACY-QA/**`, `scripts/qa/tor-privacy/**` (request observer, native browser and
+Tor Browser harness, artifact audit, stress runners), new test files named `apps/web/src/**/*.torqa.test.ts` (seeded model fuzz and
+stress against existing exported functions; default budget small in CI, full budget by env), the shared helper
+`apps/web/src/test/torqaKit.ts`, and this entry.
+Acceptance: requirement-to-evidence ledger pinned to exact SHAs; every case PASS/FAIL/BLOCKED/NOT RUN/NOT APPLICABLE with
+command and artifact digest; Chromium, Firefox, WebKit and Tor Browser recorded separately (ordinary Firefox is never reported as
+Tor Browser; unavailable browsers are BLOCKED, not passes); no Tor Browser security setting weakened; synthetic data only; no
+deployment, live provider, real funds or activation of dormant features. Confirmed runtime defects go to their owners with a
+reproduction and acceptance test; this lane does not edit overlapping runtime files.
 
 ---
 
