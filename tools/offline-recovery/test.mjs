@@ -18,6 +18,7 @@ import * as refRecover from '../../scripts/recovery/stealth-export-recover.mjs';
 import {
   BACKUP_INVENTORY_DOMAIN,
   BACKUP_INVENTORY_FORMAT,
+  BACKUP_INVENTORY_KINDS,
   canonical,
   decryptBackupInventory,
   decryptKeypairFile,
@@ -27,16 +28,19 @@ import {
   deriveFromAnnouncement,
   deriveStealthPaymentKey,
   detectRecoveryFormat,
+  hashBackupBytes,
   inspectBackupInventory,
   inspectKeypairFile,
   inspectMasterFile,
   inspectSellerKeystore,
   inspectTagArchive,
   LIMITS,
+  parseAnnouncementJson,
   parsePublicRecord,
   parseRawPrivateKeyText,
   RecoveryError,
   verifyBackupInventory,
+  verifyBackupInventoryDigests,
   wipe,
 } from './crypto-core.ts';
 
@@ -682,3 +686,334 @@ test('build.mjs: produces byte-identical deterministic HTML with valid strict SH
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// --- 9. Security Review Regressions (H2, M1, M2, M3, M4, L2, I1) ---------------------------------------------------
+
+test('H2 & L2: shared filenames, two-pass matching, duplicate inputs, cross-entry metaAddress conflict, and filename-free reasons', async () => {
+  const ksBytes = utf8ToBytes(K.files.valid.text);
+  const kp1Bytes = utf8ToBytes(S.files.single.text);
+  const kp2Bytes = utf8ToBytes(S.files.archive.text);
+
+  // Two entries sharing the exact same fixed secret-free filename (ghostpay-stealth-keypairs.json)
+  const sharedInvText = await sealBackupInventory({
+    sessionProfile: 'tor-ephemeral',
+    entries: [
+      {
+        id: '01-keystore',
+        kind: 'seller-keystore-v1',
+        filename: 'ghostpay-keystore.json',
+        sha256: hex0x(sha256(ksBytes)),
+        byteLength: ksBytes.byteLength,
+        required: true,
+        metaAddress: K.seller.metaAddress,
+      },
+      {
+        id: '02-kp-first',
+        kind: 'stealth-keypair-v1',
+        filename: 'ghostpay-stealth-keypairs.json',
+        sha256: hex0x(sha256(kp1Bytes)),
+        byteLength: kp1Bytes.byteLength,
+        required: true,
+        chainId: S.chainId,
+      },
+      {
+        id: '03-kp-second',
+        kind: 'stealth-keypair-v1',
+        filename: 'ghostpay-stealth-keypairs.json',
+        sha256: hex0x(sha256(kp2Bytes)),
+        byteLength: kp2Bytes.byteLength,
+        required: true,
+        chainId: 84532,
+      },
+    ],
+  });
+
+  // decryptBackupInventory MUST allow shared filenames with unique ascending ids
+  const opened = await decryptBackupInventory(sharedInvText, S_PASS);
+  assert.equal(opened.entries.length, 3);
+
+  // Pass 1 matches both shared-filename files by exact (filename, sha256, byteLength) in reverse input order
+  const allMatch = verifyBackupInventory(opened, [
+    { filename: 'ghostpay-stealth-keypairs.json', bytes: kp2Bytes },
+    { filename: 'ghostpay-keystore.json', bytes: ksBytes },
+    { filename: 'ghostpay-stealth-keypairs.json', bytes: kp1Bytes },
+  ]);
+  assert.equal(allMatch.ok, true);
+  assert.deepEqual(allMatch.duplicateInputs, []);
+  assert.equal(allMatch.results.every((r) => r.status === 'verified'), true);
+
+  // Digest API matches verifyBackupInventory identically
+  const digestMatch = verifyBackupInventoryDigests(opened, [
+    { filename: 'ghostpay-stealth-keypairs.json', ...hashBackupBytes(kp2Bytes) },
+    { filename: 'ghostpay-keystore.json', ...hashBackupBytes(ksBytes) },
+    { filename: 'ghostpay-stealth-keypairs.json', ...hashBackupBytes(kp1Bytes) },
+  ]);
+  assert.deepEqual(digestMatch, allMatch);
+
+  // Only second shared file provided -> entry 3 verified in Pass 1, entry 2 missing (NOT falsely hash-mismatch)
+  const partialShared = verifyBackupInventory(opened, [
+    { filename: 'ghostpay-keystore.json', bytes: ksBytes },
+    { filename: 'ghostpay-stealth-keypairs.json', bytes: kp2Bytes },
+  ]);
+  assert.equal(partialShared.ok, false);
+  assert.equal(partialShared.results[1].status, 'missing');
+  assert.equal(partialShared.results[2].status, 'verified');
+
+  // One matching + one tampered shared file -> Pass 1 verifies match, Pass 2 flags unmatched entry tampered
+  const badKp2 = new Uint8Array(kp2Bytes);
+  badKp2[badKp2.length - 3] ^= 0x01;
+  const tamperedShared = verifyBackupInventory(opened, [
+    { filename: 'ghostpay-keystore.json', bytes: ksBytes },
+    { filename: 'ghostpay-stealth-keypairs.json', bytes: kp1Bytes },
+    { filename: 'ghostpay-stealth-keypairs.json', bytes: badKp2 },
+  ]);
+  assert.equal(tamperedShared.ok, false);
+  assert.equal(tamperedShared.results[1].status, 'verified');
+  assert.equal(tamperedShared.results[2].status, 'hash-mismatch');
+
+  // Unlisted duplicate filenames MUST fail ok even when allowExtraFiles is true (default)
+  const dupExtra = verifyBackupInventory(opened, [
+    { filename: 'ghostpay-keystore.json', bytes: ksBytes },
+    { filename: 'ghostpay-stealth-keypairs.json', bytes: kp1Bytes },
+    { filename: 'ghostpay-stealth-keypairs.json', bytes: kp2Bytes },
+    { filename: 'rogue-dup.json', bytes: utf8ToBytes('{}') },
+    { filename: 'rogue-dup.json', bytes: utf8ToBytes('{}') },
+  ]);
+  assert.equal(dupExtra.ok, false);
+  assert.deepEqual(dupExtra.duplicateInputs, ['rogue-dup.json']);
+  assert.ok(dupExtra.reasons.length > 0);
+  // L2: reasons must never embed raw OS/input filenames
+  for (const reason of dupExtra.reasons) {
+    assert.equal(reason.includes('rogue-dup.json'), false, `reason leaked raw filename: ${reason}`);
+  }
+  for (const reason of partialShared.reasons) {
+    assert.equal(reason.includes('ghostpay-stealth-keypairs.json'), false, `reason leaked raw filename: ${reason}`);
+  }
+
+  // Single-entry duplicate filename fails closed and does not verify key backup
+  const dupKs = verifyBackupInventory(opened, [
+    { filename: 'ghostpay-keystore.json', bytes: ksBytes },
+    { filename: 'ghostpay-keystore.json', bytes: ksBytes },
+    { filename: 'ghostpay-stealth-keypairs.json', bytes: kp1Bytes },
+    { filename: 'ghostpay-stealth-keypairs.json', bytes: kp2Bytes },
+  ]);
+  assert.equal(dupKs.ok, false);
+  assert.equal(dupKs.hasVerifiedKeyBackup, false);
+  assert.deepEqual(dupKs.duplicateInputs, ['ghostpay-keystore.json']);
+
+  // Cross-entry metaAddress conflict fails closed EVEN without options.expectedMetaAddress
+  const otherKsBytes = utf8ToBytes(K.files.otherSeller.text);
+  const conflictMetaInv = await sealBackupInventory({
+    sessionProfile: 'standard',
+    entries: [
+      {
+        id: '01-seller-a',
+        kind: 'seller-keystore-v1',
+        filename: 'keystore-a.json',
+        sha256: hex0x(sha256(ksBytes)),
+        byteLength: ksBytes.byteLength,
+        required: true,
+        metaAddress: K.seller.metaAddress,
+      },
+      {
+        id: '02-seller-b',
+        kind: 'seller-keystore-v1',
+        filename: 'keystore-b.json',
+        sha256: hex0x(sha256(otherKsBytes)),
+        byteLength: otherKsBytes.byteLength,
+        required: true,
+        metaAddress: K.otherSeller.metaAddress,
+      },
+    ],
+  });
+  const conflictOpened = await decryptBackupInventory(conflictMetaInv, S_PASS);
+  const conflictRes = verifyBackupInventory(conflictOpened, [
+    { filename: 'keystore-a.json', bytes: ksBytes },
+    { filename: 'keystore-b.json', bytes: otherKsBytes },
+  ]);
+  assert.equal(conflictRes.ok, false);
+  assert.ok(conflictRes.reasons.some((r) => r.toLowerCase().includes('meta-address')));
+});
+
+test('M1: verifyBackupInventory enforces file count <= 1024, Uint8Array type, and per-file byteLength cap', async () => {
+  const ksBytes = utf8ToBytes(K.files.valid.text);
+  const invText = await sealBackupInventory({
+    sessionProfile: 'standard',
+    entries: [{
+      id: '01-ks',
+      kind: 'seller-keystore-v1',
+      filename: 'ghostpay-keystore.json',
+      sha256: hex0x(sha256(ksBytes)),
+      byteLength: ksBytes.byteLength,
+      required: true,
+    }],
+  });
+  const opened = await decryptBackupInventory(invText, S_PASS);
+
+  // > 1024 files refused
+  const tooMany = Array.from({ length: 1025 }, (_, i) => ({
+    filename: `f${i}.bin`,
+    bytes: new Uint8Array(1),
+  }));
+  await refuses(() => verifyBackupInventory(opened, tooMany), 'tooLarge');
+
+  // Non-Uint8Array bytes refused
+  await refuses(() => verifyBackupInventory(opened, [{ filename: 'ghostpay-keystore.json', bytes: 'not-bytes' }]), 'invalidFile');
+
+  // Per-file byteLength > 20 MiB refused
+  const huge = new Uint8Array(LIMITS.tagArchiveBytes + 1);
+  await refuses(() => verifyBackupInventory(opened, [{ filename: 'ghostpay-keystore.json', bytes: huge }]), 'tooLarge');
+});
+
+test('M2: parseAnnouncementJson enforces strict JSON/size/depth/proto-keys and rejects future ghostpay-stealth-public-v2+', async () => {
+  const seller = await decryptSellerKeystore(K.files.valid.text, K_PASS);
+  try {
+    const a1 = byId('a1');
+    const parsed = parseAnnouncementJson(JSON.stringify(a1.announcement));
+    assert.equal(parsed.stealthAddress, a1.announcement.stealthAddress);
+
+    // Reject duplicate keys, __proto__, constructor, prototype, depth > 8, oversized, non-ASCII
+    await refuses(() => parseAnnouncementJson('{"a":1,"a":2}'), 'invalidAnnouncement');
+    await refuses(() => parseAnnouncementJson('{"__proto__":{"polluted":true}}'), 'invalidAnnouncement');
+    await refuses(() => parseAnnouncementJson('{"constructor":{}}'), 'invalidAnnouncement');
+    await refuses(() => parseAnnouncementJson('{"prototype":{}}'), 'invalidAnnouncement');
+    await refuses(() => parseAnnouncementJson('{"a":'.repeat(10) + '1' + '}'.repeat(10)), 'invalidAnnouncement');
+    await refuses(() => parseAnnouncementJson(' '.repeat(16_385)), 'tooLarge');
+    await refuses(() => parseAnnouncementJson('{"a":"é"}'), 'invalidAnnouncement');
+
+    // Future ghostpay-stealth-public-v2 MUST throw unsupportedVersion (never fall through to raw announcement!)
+    const futureV2 = {
+      ...JSON.parse(S.files.public.text),
+      format: 'ghostpay-stealth-public-v2',
+    };
+    await refuses(() => deriveStealthPaymentKey(seller, futureV2), 'unsupportedVersion');
+    await refuses(() => deriveFromAnnouncement(seller, futureV2), 'unsupportedVersion');
+
+    // Any other format string MUST throw invalidAnnouncement (never fall through to raw announcement!)
+    const bogusFormat = {
+      ...a1.announcement,
+      format: 'not-a-public-record-v1',
+    };
+    await refuses(() => deriveStealthPaymentKey(seller, bogusFormat), 'invalidAnnouncement');
+  } finally {
+    seller.wipe();
+  }
+
+  // Static check: app.ts must not use raw JSON.parse
+  const appSrc = readFileSync(join(here, 'app.ts'), 'utf8');
+  assert.doesNotMatch(appSrc, /\bJSON\.parse\s*\(/, 'app.ts must use parseAnnouncementJson instead of JSON.parse');
+});
+
+test('M3: crypto-core.ts keeps secret scalars out of JS strings / BigInt conversions', () => {
+  const coreSrc = readFileSync(join(here, 'crypto-core.ts'), 'utf8');
+  const inRangeMatch = coreSrc.match(/function inRange\([\s\S]*?\n\}/);
+  assert.ok(inRangeMatch, 'inRange function not found');
+  assert.doesNotMatch(inRangeMatch[0], /BigInt|bytesToHex/, 'inRange must be pure byte-wise comparison');
+
+  const deriveMatch = coreSrc.match(/export function deriveFromAnnouncement\([\s\S]*?\n\}/);
+  assert.ok(deriveMatch, 'deriveFromAnnouncement function not found');
+  assert.doesNotMatch(deriveMatch[0], /BigInt|toString\(16\)/, 'deriveFromAnnouncement must avoid BigInt/hex-string scalar conversions');
+});
+
+test('M4: Spec 19 tightened backup-inventory schema (ASCII-only plaintext, 280-char notes, 9 closed kinds, 64-char id, 128-char filename, depth<=8, proto keys)', async () => {
+  const ksBytes = utf8ToBytes(K.files.valid.text);
+  const baseEntry = {
+    id: '01-keystore',
+    kind: 'seller-keystore-v1',
+    filename: 'ghostpay-keystore.json',
+    sha256: hex0x(sha256(ksBytes)),
+    byteLength: ksBytes.byteLength,
+    required: true,
+  };
+
+  // Closed 9-kind set must match Spec 19
+  assert.deepEqual([...BACKUP_INVENTORY_KINDS], [
+    'seller-keystore-v1',
+    'stealth-master-v1',
+    'stealth-keypair-v1',
+    'stealth-public-v1',
+    'reconciliation-vault-v1',
+    'tag-archive-v1',
+    'payment-journal-v1',
+    'sweep-journal-v1',
+    'settings-exchange-v1',
+  ]);
+
+  // All 9 closed kinds accepted
+  const all9 = BACKUP_INVENTORY_KINDS.map((kind, i) => ({
+    ...baseEntry,
+    id: `k${String(i).padStart(2, '0')}-${kind}`,
+    kind,
+  }));
+  const all9Inv = await sealBackupInventory({ sessionProfile: 'standard', entries: all9, notes: 'a'.repeat(280) });
+  const opened9 = await decryptBackupInventory(all9Inv, S_PASS);
+  assert.equal(opened9.entries.length, 9);
+  assert.equal(opened9.notes.length, 280);
+
+  // Unknown kind refused
+  const badKindInv = await sealBackupInventory({
+    sessionProfile: 'standard',
+    entries: [{ ...baseEntry, kind: 'custom-unknown-v1' }],
+  });
+  await refuses(() => decryptBackupInventory(badKindInv, S_PASS), 'invalidFile');
+
+  // Non-ASCII notes refused (plaintext must be strictly printable ASCII 0x20..0x7e)
+  const unicodeNotesInv = await sealBackupInventory({
+    sessionProfile: 'standard',
+    entries: [baseEntry],
+    notes: 'Tor backup café',
+  });
+  await refuses(() => decryptBackupInventory(unicodeNotesInv, S_PASS), 'invalidFile');
+
+  // Notes > 280 chars refused
+  const longNotesInv = await sealBackupInventory({
+    sessionProfile: 'standard',
+    entries: [baseEntry],
+    notes: 'x'.repeat(281),
+  });
+  await refuses(() => decryptBackupInventory(longNotesInv, S_PASS), 'invalidFile');
+
+  // Control char in notes (\n escaped in JSON -> wait: raw control rejected; escaped \n is 0x5c 0x6e in JSON text -> notes value contains \n outside 0x20..0x7e -> refused!)
+  const ctrlNotesInv = await sealBackupInventory({
+    sessionProfile: 'standard',
+    entries: [baseEntry],
+    notes: 'line1\nline2',
+  });
+  await refuses(() => decryptBackupInventory(ctrlNotesInv, S_PASS), 'invalidFile');
+
+  // Uppercase or >64 char id refused
+  const upperIdInv = await sealBackupInventory({
+    sessionProfile: 'standard',
+    entries: [{ ...baseEntry, id: 'Keystore-01' }],
+  });
+  await refuses(() => decryptBackupInventory(upperIdInv, S_PASS), 'invalidFile');
+
+  const longIdInv = await sealBackupInventory({
+    sessionProfile: 'standard',
+    entries: [{ ...baseEntry, id: 'a'.repeat(65) }],
+  });
+  await refuses(() => decryptBackupInventory(longIdInv, S_PASS), 'invalidFile');
+
+  // Filename > 128 chars refused
+  const longFileInv = await sealBackupInventory({
+    sessionProfile: 'standard',
+    entries: [{ ...baseEntry, filename: `${'a'.repeat(124)}.json` }],
+  });
+  await refuses(() => decryptBackupInventory(longFileInv, S_PASS), 'invalidFile');
+
+  // __proto__ / constructor / prototype rejected in strict JSON parser (public record)
+  await refuses(() => parsePublicRecord('{"__proto__":1}'), 'invalidFile');
+  await refuses(() => parsePublicRecord('{"constructor":1}'), 'invalidFile');
+  await refuses(() => parsePublicRecord('{"prototype":1}'), 'invalidFile');
+  await refuses(() => parsePublicRecord('{"a":'.repeat(9) + '1' + '}'.repeat(9)), 'invalidFile');
+});
+
+test('I1: openSealed checks subtle() before running scryptAsync', () => {
+  const coreSrc = readFileSync(join(here, 'crypto-core.ts'), 'utf8');
+  const openSealedMatch = coreSrc.match(/async function openSealed\([\s\S]*?\n\}/);
+  assert.ok(openSealedMatch, 'openSealed function not found');
+  const subtlePos = openSealedMatch[0].indexOf('subtle()');
+  const scryptPos = openSealedMatch[0].indexOf('scryptAsync(');
+  assert.ok(subtlePos !== -1 && scryptPos !== -1 && subtlePos < scryptPos, 'subtle() must be checked before scryptAsync()');
+});
+

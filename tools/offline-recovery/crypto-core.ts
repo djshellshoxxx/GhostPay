@@ -24,21 +24,43 @@ export const BACKUP_KEY_KINDS: readonly string[] = Object.freeze([
   'stealth-master-v1',
 ]);
 
+export const BACKUP_INVENTORY_KINDS = Object.freeze([
+  'seller-keystore-v1',
+  'stealth-master-v1',
+  'stealth-keypair-v1',
+  'stealth-public-v1',
+  'reconciliation-vault-v1',
+  'tag-archive-v1',
+  'payment-journal-v1',
+  'sweep-journal-v1',
+  'settings-exchange-v1',
+] as const);
+
+export type BackupInventoryKind = (typeof BACKUP_INVENTORY_KINDS)[number];
+
 export const LIMITS = Object.freeze({
   publicRecordBytes: 4096,
   keypairFileBytes: 1_048_576,
   masterFileBytes: 8192,
   sellerKeystoreBytes: 8192,
   maxPayments: 1024,
+  maxAnnouncementBytes: 16_384,
   tagArchiveBytes: 20 * 1024 * 1024,
   maxTagRecords: 100_000,
   backupInventoryBytes: 262_144,
   maxBackupEntries: 256,
+  maxBackupFiles: 1024,
   minBackupCiphertextBytes: 18,
   maxBackupCiphertextBytes: 196_608,
 });
 
-const N_ORDER = secp256k1.Point.Fn.ORDER;
+/** secp256k1 curve order n in 32-byte big-endian form (used for string-free scalar math). */
+const N_ORDER_BYTES = new Uint8Array([
+  0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+  0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xfe,
+  0xba, 0xae, 0xdc, 0xe6, 0xaf, 0x48, 0xa0, 0x3b,
+  0xbf, 0xd2, 0x5e, 0x8c, 0xd0, 0x36, 0x41, 0x41,
+]);
 const MAX_BLOCK_NUMBER = (1n << 64n) - 1n;
 const TAG_BYTES = 16;
 const GPA_HEADER_BYTES = 24;
@@ -50,7 +72,7 @@ const MAX_R = 8;
 const MAX_P = 2;
 const MAX_TAG_LABEL = 200;
 const MAX_TAG_NOTES = 2000;
-const MAX_INVENTORY_NOTES = 2000;
+const MAX_INVENTORY_NOTES = 280;
 
 const SCOPES = ['single', 'selected', 'all-discovered'] as const;
 const SESSION_PROFILES = ['standard', 'tor-ephemeral'] as const;
@@ -407,6 +429,12 @@ export interface BackupFileInput {
   readonly bytes: Uint8Array;
 }
 
+export interface BackupFileDigestInput {
+  readonly filename: string;
+  readonly sha256: string;
+  readonly byteLength: number;
+}
+
 export type BackupEntryCheckStatus =
   | 'verified'
   | 'missing'
@@ -522,7 +550,7 @@ function parseStrictJson(s: string): unknown {
   };
 
   const parseValue = (depth: number): unknown => {
-    if (depth > 16) fail('invalidFile');
+    if (depth > 8) fail('invalidFile');
     const c = s[i];
     if (c === '{') return parseObject(depth);
     if (c === '[') return parseArray(depth);
@@ -577,6 +605,7 @@ function parseStrictJson(s: string): unknown {
       ws();
       if (s[i] !== '"') fail('invalidFile');
       const key = parseString();
+      if (key === '__proto__' || key === 'constructor' || key === 'prototype') fail('invalidFile');
       if (Object.hasOwn(out, key)) fail('invalidFile');
       ws();
       if (s[i++] !== ':') fail('invalidFile');
@@ -909,10 +938,71 @@ function decodeBody(plain: Uint8Array, literals: readonly string[]): Uint8Array[
   return keys;
 }
 
+function compareBytes32(a: Uint8Array, b: Uint8Array): number {
+  let result = 0;
+  for (let i = 0; i < 32; i++) {
+    const ai = a[i]!;
+    const bi = b[i]!;
+    if (result === 0 && ai !== bi) {
+      result = ai < bi ? -1 : 1;
+    }
+  }
+  return result;
+}
+
+function subtractOrderInPlace(buf: Uint8Array): void {
+  let borrow = 0;
+  for (let i = 31; i >= 0; i--) {
+    const diff = buf[i]! - N_ORDER_BYTES[i]! - borrow;
+    if (diff < 0) {
+      buf[i] = diff + 256;
+      borrow = 1;
+    } else {
+      buf[i] = diff;
+      borrow = 0;
+    }
+  }
+}
+
+/** Pure byte-wise scalar range check (1 <= key < n) with zero string or BigInt allocations. */
 function inRange(key: Uint8Array): boolean {
-  if (key.byteLength !== 32) return false;
-  const k = BigInt(`0x${bytesToHex(key)}`);
-  return k >= 1n && k < N_ORDER;
+  if (!(key instanceof Uint8Array) || key.byteLength !== 32) return false;
+  let nonZero = false;
+  for (let i = 0; i < 32; i++) {
+    if (key[i] !== 0) nonZero = true;
+  }
+  if (!nonZero) return false;
+  return compareBytes32(key, N_ORDER_BYTES) < 0;
+}
+
+/**
+ * Pure byte-wise (spendingKey + tweakHash) mod n without turning secret scalars into JS strings or BigInt.
+ * Precondition: 1 <= spendingKey < n, tweakHash is 32 bytes (0 <= tweakHash < 2^256 < 2*n).
+ */
+function addScalarsModN(spendingKey: Uint8Array, tweakHash: Uint8Array): Uint8Array {
+  const reducedTweak = new Uint8Array(32);
+  reducedTweak.set(tweakHash);
+  const out = new Uint8Array(32);
+  try {
+    if (compareBytes32(reducedTweak, N_ORDER_BYTES) >= 0) {
+      subtractOrderInPlace(reducedTweak);
+    }
+    let carry = 0;
+    for (let i = 31; i >= 0; i--) {
+      const sum = spendingKey[i]! + reducedTweak[i]! + carry;
+      out[i] = sum & 0xff;
+      carry = sum >>> 8;
+    }
+    if (carry !== 0 || compareBytes32(out, N_ORDER_BYTES) >= 0) {
+      subtractOrderInPlace(out);
+    }
+    return out;
+  } catch (error) {
+    wipe(out);
+    throw error;
+  } finally {
+    wipe(reducedTweak);
+  }
 }
 
 function compressedOf(key: Uint8Array): string {
@@ -938,6 +1028,8 @@ interface SealedParams {
 
 async function openSealed(passphrase: string, params: SealedParams): Promise<Uint8Array> {
   if (typeof passphrase !== 'string') fail('wrongPassphraseOrModified');
+  // Fail fast before expensive scrypt work if WebCrypto AES-GCM is unavailable (I1).
+  const cryptoSubtle = subtle();
   const passBytes = utf8ToBytes(passphrase.normalize('NFKC'));
   let rawKey: Uint8Array | undefined;
   let cryptoKey: CryptoKey;
@@ -951,7 +1043,7 @@ async function openSealed(passphrase: string, params: SealedParams): Promise<Uin
     });
     const ownedKey = toOwnedArrayBufferBytes(rawKey);
     try {
-      cryptoKey = await subtle().importKey('raw', ownedKey, { name: 'AES-GCM' }, false, ['decrypt']);
+      cryptoKey = await cryptoSubtle.importKey('raw', ownedKey, { name: 'AES-GCM' }, false, ['decrypt']);
     } finally {
       wipe(ownedKey);
     }
@@ -962,7 +1054,7 @@ async function openSealed(passphrase: string, params: SealedParams): Promise<Uin
   const aadCopy = toOwnedArrayBufferBytes(params.aad);
   const sealedCopy = toOwnedArrayBufferBytes(params.sealed);
   try {
-    const plainBuf = await subtle().decrypt(
+    const plainBuf = await cryptoSubtle.decrypt(
       { name: 'AES-GCM', iv: ivCopy, additionalData: aadCopy, tagLength: 128 },
       cryptoKey,
       sealedCopy,
@@ -1267,6 +1359,32 @@ export function parseRawPrivateKeyText(
 
 // --- 3. Offline ERC-5564 scheme-1 stealth payment key derivation ----------------------------------------------------
 
+/** Strict, bounded parser for Step 2 public record / announcement JSON inputs (M2). */
+export function parseAnnouncementJson(
+  input: string | Uint8Array,
+  maxBytes = LIMITS.maxAnnouncementBytes,
+): Record<string, unknown> {
+  let parsed: unknown;
+  try {
+    parsed = parseAsciiJson(input, maxBytes, false);
+  } catch (error) {
+    if (error instanceof RecoveryError && error.code === 'tooLarge') throw error;
+    fail('invalidAnnouncement');
+  }
+  if (!isRecord(parsed)) fail('invalidAnnouncement');
+  return parsed;
+}
+
+function rejectInvalidFormatClaim(obj: Record<string, unknown>): void {
+  if (!Object.hasOwn(obj, 'format') || obj['format'] === undefined) return;
+  const claimed = obj['format'];
+  if (typeof claimed === 'string') {
+    if (claimed === PUBLIC_FORMAT) return;
+    if (/^ghostpay-stealth-public-v[0-9]+$/.test(claimed)) fail('unsupportedVersion');
+  }
+  fail('invalidAnnouncement');
+}
+
 function extractAnnouncementFields(input: unknown): {
   readonly ephemeralPublicKey: string;
   readonly stealthAddress: string;
@@ -1274,6 +1392,7 @@ function extractAnnouncementFields(input: unknown): {
   readonly expectedPublicKey?: string;
 } {
   if (!isRecord(input)) fail('invalidAnnouncement');
+  rejectInvalidFormatClaim(input);
   if (input['format'] === PUBLIC_FORMAT) {
     const rec = validateRecord(input, 'invalidAnnouncement');
     return {
@@ -1287,6 +1406,7 @@ function extractAnnouncementFields(input: unknown): {
     input['ephemeralPublicKey'] === undefined && isRecord(input['announcement']) && input['announcement']['ephemeralPublicKey'] !== undefined
       ? input['announcement']
       : input;
+  rejectInvalidFormatClaim(candidate);
   const scheme = candidate['schemeId'];
   if (scheme !== undefined && scheme !== 1 && scheme !== '1') fail('unsupportedScheme');
   const rawEph = candidate['ephemeralPublicKey'];
@@ -1311,6 +1431,7 @@ function extractAnnouncementFields(input: unknown): {
 
 /**
  * ADR-0001 / ERC-5564 scheme-1 derivation matching scripts/recovery/stealth-export-recover.mjs.
+ * Keeps secret scalars in Uint8Array buffers without JS string/BigInt conversion and wipes intermediates on all paths.
  * Returns `{ owned: false }` without `privateKey` when the announcement belongs to another seller.
  */
 export function deriveFromAnnouncement(
@@ -1319,48 +1440,59 @@ export function deriveFromAnnouncement(
 ): DerivedAnnouncementResult {
   if (!inRange(pair.spendingKey) || !inRange(pair.viewingKey)) fail('invalidFile');
   const fields = extractAnnouncementFields(announcement);
-  const shared = secp256k1.getSharedSecret(pair.viewingKey, hexToBytes(fields.ephemeralPublicKey.slice(2)), true);
-  const sh = keccak_256(shared);
-  wipe(shared);
-  const k = (BigInt(`0x${bytesToHex(pair.spendingKey)}`) + BigInt(`0x${bytesToHex(sh)}`)) % N_ORDER;
-  const derivedViewTag = `0x${bytesToHex(sh.subarray(0, 1))}`;
-  wipe(sh);
-  if (k === 0n) fail('notOwned');
-  const privateKey = hexToBytes(k.toString(16).padStart(64, '0'));
-  const pub = secp256k1.getPublicKey(privateKey, true);
-  const publicKey = `0x${bytesToHex(pub)}`;
-  const stealthAddress = addressOfPoint(pub);
-  const addressMatches = stealthAddress.toLowerCase() === fields.stealthAddress.toLowerCase();
-  const pubKeyMatches = fields.expectedPublicKey === undefined || publicKey === fields.expectedPublicKey;
-  const owned = addressMatches && pubKeyMatches;
-  const tagExtras =
-    fields.announcedViewTag === undefined
-      ? {}
-      : {
-          announcedViewTag: fields.announcedViewTag,
-          viewTagMatches: fields.announcedViewTag === derivedViewTag,
-        };
-  if (!owned) {
-    wipe(privateKey);
+  let shared: Uint8Array | undefined;
+  let sh: Uint8Array | undefined;
+  let privateKey: Uint8Array | undefined;
+  let keepPrivateKey = false;
+  try {
+    shared = secp256k1.getSharedSecret(pair.viewingKey, hexToBytes(fields.ephemeralPublicKey.slice(2)), true);
+    sh = keccak_256(shared);
+    wipe(shared);
+    shared = undefined;
+    const derivedViewTag = `0x${bytesToHex(sh.subarray(0, 1))}`;
+    privateKey = addScalarsModN(pair.spendingKey, sh);
+    wipe(sh);
+    sh = undefined;
+    if (!inRange(privateKey)) fail('notOwned');
+    const pub = secp256k1.getPublicKey(privateKey, true);
+    const publicKey = `0x${bytesToHex(pub)}`;
+    const stealthAddress = addressOfPoint(pub);
+    const addressMatches = stealthAddress.toLowerCase() === fields.stealthAddress.toLowerCase();
+    const pubKeyMatches = fields.expectedPublicKey === undefined || publicKey === fields.expectedPublicKey;
+    const owned = addressMatches && pubKeyMatches;
+    const tagExtras =
+      fields.announcedViewTag === undefined
+        ? {}
+        : {
+            announcedViewTag: fields.announcedViewTag,
+            viewTagMatches: fields.announcedViewTag === derivedViewTag,
+          };
+    if (!owned) {
+      return {
+        owned: false,
+        stealthAddress,
+        publicKey,
+        ephemeralPublicKey: fields.ephemeralPublicKey,
+        derivedViewTag,
+        ...tagExtras,
+      };
+    }
+    const ownedKey = privateKey;
+    keepPrivateKey = true;
     return {
-      owned: false,
+      owned: true,
       stealthAddress,
       publicKey,
       ephemeralPublicKey: fields.ephemeralPublicKey,
       derivedViewTag,
       ...tagExtras,
+      privateKey: ownedKey,
+      wipe: () => wipe(ownedKey),
     };
+  } finally {
+    wipe(shared, sh);
+    if (!keepPrivateKey) wipe(privateKey);
   }
-  return {
-    owned: true,
-    stealthAddress,
-    publicKey,
-    ephemeralPublicKey: fields.ephemeralPublicKey,
-    derivedViewTag,
-    ...tagExtras,
-    privateKey,
-    wipe: () => wipe(privateKey),
-  };
 }
 
 /**
@@ -1570,12 +1702,14 @@ export function inspectBackupInventory(
   return { header, ciphertext };
 }
 
+const BACKUP_KIND_SET: ReadonlySet<string> = new Set<string>(BACKUP_INVENTORY_KINDS);
+
 function validateSafeFilename(v: unknown): string {
   if (
     typeof v !== 'string'
     || v.length < 1
-    || v.length > 255
-    || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,254}$/.test(v)
+    || v.length > 128
+    || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(v)
     || v.includes('..')
   ) {
     fail('invalidFile');
@@ -1588,9 +1722,9 @@ function validateInventoryEntry(raw: unknown): BackupInventoryEntry {
   const allowed = new Set(['id', 'kind', 'filename', 'sha256', 'byteLength', 'required', 'chainId', 'metaAddress']);
   if (Object.keys(raw).some((k) => !allowed.has(k))) fail('invalidFile');
   const id = raw['id'];
-  if (typeof id !== 'string' || !/^[\x21-\x7e]{1,128}$/.test(id)) fail('invalidFile');
+  if (typeof id !== 'string' || !/^[a-z0-9][a-z0-9._-]{0,63}$/.test(id)) fail('invalidFile');
   const kind = raw['kind'];
-  if (typeof kind !== 'string' || !/^[a-z][a-z0-9-]{0,63}$/.test(kind)) fail('invalidFile');
+  if (typeof kind !== 'string' || !BACKUP_KIND_SET.has(kind)) fail('invalidFile');
   const filename = validateSafeFilename(raw['filename']);
   const digest = lowerHex(raw['sha256'], 32, 32, 'invalidFile');
   const byteLength = integer(raw['byteLength'], 1, LIMITS.tagArchiveBytes, 'invalidFile');
@@ -1623,12 +1757,12 @@ export async function decryptBackupInventory(
   const { header, ciphertext } = inspectBackupInventory(input);
   const plain = await openSpecEnvelope(BACKUP_INVENTORY_DOMAIN, header, ciphertext, passphrase);
   try {
-    let text: string;
-    try {
-      text = new TextDecoder('utf-8', { fatal: true }).decode(plain);
-    } catch {
-      fail('invalidFile');
+    // Spec 19 (M4): decrypted plaintext bytes must be strictly printable ASCII (0x20..0x7e).
+    for (let i = 0; i < plain.byteLength; i++) {
+      const b = plain[i];
+      if (b === undefined || b < 0x20 || b > 0x7e) fail('invalidFile');
     }
+    const text = new TextDecoder('ascii').decode(plain);
     const rawDoc = parseStrictJson(text);
     if (!isRecord(rawDoc)) fail('invalidFile');
     const hasNotes = Object.hasOwn(rawDoc, 'notes');
@@ -1638,18 +1772,18 @@ export async function decryptBackupInventory(
     let notes: string | undefined;
     if (hasNotes) {
       const n = doc['notes'];
-      if (typeof n !== 'string' || n.length < 1 || n.length > MAX_INVENTORY_NOTES) fail('invalidFile');
+      if (typeof n !== 'string' || !/^[\x20-\x7e]{1,280}$/.test(n) || n.length > MAX_INVENTORY_NOTES) {
+        fail('invalidFile');
+      }
       notes = n;
     }
     const entries = rawEntries.map((item) => validateInventoryEntry(item));
+    // Spec 19 (H2): unique strictly ascending id only; multiple entries may share a fixed secret-free filename.
     const seenIds = new Set<string>();
-    const seenFiles = new Set<string>();
     for (let i = 0; i < entries.length; i++) {
       const entry = entries[i]!;
       if (seenIds.has(entry.id)) fail('duplicate');
       seenIds.add(entry.id);
-      if (seenFiles.has(entry.filename)) fail('duplicate');
-      seenFiles.add(entry.filename);
       if (i > 0) {
         const prev = entries[i - 1]!;
         if (prev.id >= entry.id) fail('invalidFile');
@@ -1663,53 +1797,144 @@ export async function decryptBackupInventory(
   }
 }
 
-export function verifyBackupInventory(
+/** Computes SHA-256 and byteLength for a single bounded backup file buffer. */
+export function hashBackupBytes(bytes: Uint8Array): { readonly sha256: string; readonly byteLength: number } {
+  if (!(bytes instanceof Uint8Array)) fail('invalidFile');
+  if (bytes.byteLength > LIMITS.tagArchiveBytes) fail('tooLarge');
+  return {
+    sha256: `0x${bytesToHex(sha256(bytes))}`,
+    byteLength: bytes.byteLength,
+  };
+}
+
+/** Two-pass Spec 19 verification over pre-hashed backup file digests (allows bounded streaming in the browser UI). */
+export function verifyBackupInventoryDigests(
   opened: OpenedBackupInventory,
-  files: readonly BackupFileInput[],
+  digests: readonly BackupFileDigestInput[],
   options: VerifyBackupInventoryOptions = {},
 ): BackupInventoryVerificationResult {
-  const byName = new Map<string, Uint8Array>();
-  const duplicateSet = new Set<string>();
-  for (const f of files) {
-    if (byName.has(f.filename)) {
-      duplicateSet.add(f.filename);
-    } else {
-      byName.set(f.filename, f.bytes);
+  const list: unknown = digests;
+  if (!Array.isArray(list)) fail('invalidFile');
+  if (list.length > LIMITS.maxBackupFiles) fail('tooLarge');
+  const validated: BackupFileDigestInput[] = [];
+  for (let idx = 0; idx < list.length; idx++) {
+    const raw: unknown = list[idx];
+    if (!isRecord(raw)) fail('invalidFile');
+    const filename = raw['filename'];
+    const digest = raw['sha256'];
+    const byteLength = raw['byteLength'];
+    if (
+      typeof filename !== 'string'
+      || typeof digest !== 'string'
+      || !/^0x[0-9a-f]{64}$/.test(digest)
+      || typeof byteLength !== 'number'
+      || !Number.isSafeInteger(byteLength)
+      || byteLength < 0
+    ) {
+      fail('invalidFile');
+    }
+    if (byteLength > LIMITS.tagArchiveBytes) fail('tooLarge');
+    validated.push({ filename, sha256: digest, byteLength });
+  }
+
+  const expectedCountByName = new Map<string, number>();
+  for (const entry of opened.entries) {
+    expectedCountByName.set(entry.filename, (expectedCountByName.get(entry.filename) ?? 0) + 1);
+  }
+  const providedCountByName = new Map<string, number>();
+  for (const d of validated) {
+    providedCountByName.set(d.filename, (providedCountByName.get(d.filename) ?? 0) + 1);
+  }
+
+  // Flag filenames provided more times than expected (including any unlisted duplicate filename).
+  const duplicateNameSet = new Set<string>();
+  for (const [name, providedCount] of providedCountByName.entries()) {
+    const allowedCount = Math.max(1, expectedCountByName.get(name) ?? 0);
+    if (providedCount > allowedCount) {
+      duplicateNameSet.add(name);
     }
   }
-  const expectedNames = new Set(opened.entries.map((e) => e.filename));
-  const extraFiles = [...byName.keys()]
-    .filter((name) => !expectedNames.has(name))
-    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
-  const duplicateInputs = [...duplicateSet].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  const duplicateInputs = [...duplicateNameSet].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+
+  const extraNameSet = new Set<string>();
+  for (const name of providedCountByName.keys()) {
+    if (!expectedCountByName.has(name)) {
+      extraNameSet.add(name);
+    }
+  }
+  const extraFiles = [...extraNameSet].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 
   const normalizedExpectedMeta =
     options.expectedMetaAddress === undefined
       ? undefined
       : normalizeExpectedMetaAddress(options.expectedMetaAddress);
 
-  const results: BackupEntryCheck[] = [];
+  const reasonSet = new Set<string>();
+  const seenMetaAddresses = new Set<string>();
+  let metaMismatch = false;
+  let hasKeyBackupEntry = false;
+
+  for (const entry of opened.entries) {
+    if (BACKUP_KEY_KINDS.includes(entry.kind)) hasKeyBackupEntry = true;
+    if (entry.metaAddress !== undefined) {
+      seenMetaAddresses.add(entry.metaAddress);
+      if (normalizedExpectedMeta !== undefined && entry.metaAddress !== normalizedExpectedMeta) {
+        metaMismatch = true;
+        reasonSet.add('One or more inventory entries belong to a different seller meta-address than expected.');
+      }
+    }
+  }
+  if (seenMetaAddresses.size > 1) {
+    metaMismatch = true;
+    reasonSet.add('Inventory entries reference conflicting seller meta-addresses.');
+  }
+
+  // Two-pass matching:
+  // Pass 1: consume exact (filename, sha256, byteLength) matches first (supports shared secret-free filenames).
+  // Pass 2: pair remaining unmatched input files with unmatched entries of the same filename as tampered.
+  const usedDigest = new Array<boolean>(validated.length).fill(false);
+  const matchedCheck = new Array<BackupEntryCheck | undefined>(opened.entries.length).fill(undefined);
+  let hasVerifiedKeyBackup = false;
+
+  for (let i = 0; i < opened.entries.length; i++) {
+    const entry = opened.entries[i]!;
+    if (duplicateNameSet.has(entry.filename)) continue;
+    for (let j = 0; j < validated.length; j++) {
+      if (usedDigest[j]) continue;
+      const d = validated[j]!;
+      if (d.filename === entry.filename && d.byteLength === entry.byteLength && d.sha256 === entry.sha256) {
+        usedDigest[j] = true;
+        if (BACKUP_KEY_KINDS.includes(entry.kind)) hasVerifiedKeyBackup = true;
+        matchedCheck[i] = {
+          id: entry.id,
+          kind: entry.kind,
+          filename: entry.filename,
+          required: entry.required,
+          expectedSha256: entry.sha256,
+          expectedByteLength: entry.byteLength,
+          actualSha256: d.sha256,
+          actualByteLength: d.byteLength,
+          status: 'verified',
+          ok: true,
+          ...(entry.chainId === undefined ? {} : { chainId: entry.chainId }),
+          ...(entry.metaAddress === undefined ? {} : { metaAddress: entry.metaAddress }),
+        };
+        break;
+      }
+    }
+  }
+
   const missingRequired: string[] = [];
   const missingOptional: string[] = [];
   const tampered: string[] = [];
-  const reasons: string[] = [];
-  let hasKeyBackupEntry = false;
-  let hasVerifiedKeyBackup = false;
-  let metaMismatch = false;
 
-  for (const entry of opened.entries) {
-    const isKeyBackup = BACKUP_KEY_KINDS.includes(entry.kind);
-    if (isKeyBackup) hasKeyBackupEntry = true;
-
-    if (normalizedExpectedMeta !== undefined && entry.metaAddress !== undefined && entry.metaAddress !== normalizedExpectedMeta) {
-      metaMismatch = true;
-      reasons.push(`Entry ${entry.filename} belongs to a different meta-address than expected.`);
-    }
-
-    if (duplicateSet.has(entry.filename)) {
+  for (let i = 0; i < opened.entries.length; i++) {
+    if (matchedCheck[i] !== undefined) continue;
+    const entry = opened.entries[i]!;
+    if (duplicateNameSet.has(entry.filename)) {
       tampered.push(entry.filename);
-      reasons.push(`Duplicate input file provided for ${entry.filename}.`);
-      results.push({
+      reasonSet.add('Duplicate input files were provided for one or more filenames.');
+      matchedCheck[i] = {
         id: entry.id,
         kind: entry.kind,
         filename: entry.filename,
@@ -1720,82 +1945,90 @@ export function verifyBackupInventory(
         ok: false,
         ...(entry.chainId === undefined ? {} : { chainId: entry.chainId }),
         ...(entry.metaAddress === undefined ? {} : { metaAddress: entry.metaAddress }),
-      });
+      };
       continue;
     }
 
-    const bytes = byName.get(entry.filename);
-    if (bytes === undefined) {
-      if (entry.required) {
-        missingRequired.push(entry.filename);
-        reasons.push(`Missing required backup file: ${entry.filename}.`);
-      } else {
-        missingOptional.push(entry.filename);
+    let pairedIdx = -1;
+    for (let j = 0; j < validated.length; j++) {
+      if (usedDigest[j]) continue;
+      if (validated[j]!.filename === entry.filename) {
+        pairedIdx = j;
+        break;
       }
-      results.push({
+    }
+
+    if (pairedIdx !== -1) {
+      usedDigest[pairedIdx] = true;
+      const d = validated[pairedIdx]!;
+      const status: BackupEntryCheckStatus =
+        d.byteLength !== entry.byteLength ? 'size-mismatch' : 'hash-mismatch';
+      tampered.push(entry.filename);
+      reasonSet.add(
+        status === 'size-mismatch'
+          ? 'One or more backup files did not match the expected byte length.'
+          : 'One or more backup files failed SHA-256 checksum verification.',
+      );
+      matchedCheck[i] = {
         id: entry.id,
         kind: entry.kind,
         filename: entry.filename,
         required: entry.required,
         expectedSha256: entry.sha256,
         expectedByteLength: entry.byteLength,
-        status: 'missing',
+        actualSha256: d.sha256,
+        actualByteLength: d.byteLength,
+        status,
         ok: false,
         ...(entry.chainId === undefined ? {} : { chainId: entry.chainId }),
         ...(entry.metaAddress === undefined ? {} : { metaAddress: entry.metaAddress }),
-      });
+      };
       continue;
     }
 
-    const actualByteLength = bytes.byteLength;
-    const actualSha256 = `0x${bytesToHex(sha256(bytes))}`;
-    let status: BackupEntryCheckStatus;
-    if (actualByteLength !== entry.byteLength) {
-      status = 'size-mismatch';
-      tampered.push(entry.filename);
-      reasons.push(
-        `Size mismatch for ${entry.filename}: expected ${String(entry.byteLength)} bytes, got ${String(actualByteLength)} bytes.`,
-      );
-    } else if (actualSha256 !== entry.sha256) {
-      status = 'hash-mismatch';
-      tampered.push(entry.filename);
-      reasons.push(`SHA-256 checksum mismatch for ${entry.filename}: file may be modified or corrupted.`);
+    if (entry.required) {
+      missingRequired.push(entry.filename);
+      reasonSet.add('One or more required backup files are missing.');
     } else {
-      status = 'verified';
-      if (isKeyBackup) hasVerifiedKeyBackup = true;
+      missingOptional.push(entry.filename);
     }
-
-    results.push({
+    matchedCheck[i] = {
       id: entry.id,
       kind: entry.kind,
       filename: entry.filename,
       required: entry.required,
       expectedSha256: entry.sha256,
       expectedByteLength: entry.byteLength,
-      actualSha256,
-      actualByteLength,
-      status,
-      ok: status === 'verified',
+      status: 'missing',
+      ok: false,
       ...(entry.chainId === undefined ? {} : { chainId: entry.chainId }),
       ...(entry.metaAddress === undefined ? {} : { metaAddress: entry.metaAddress }),
-    });
+    };
+  }
+
+  if (duplicateInputs.length > 0) {
+    reasonSet.add('Duplicate input files were provided for one or more filenames.');
   }
 
   const keyBackupRequired =
     options.requireKeyBackup ?? opened.header.sessionProfile === 'tor-ephemeral';
   if (keyBackupRequired && !hasVerifiedKeyBackup) {
-    reasons.push(
+    reasonSet.add(
       'Tor/ephemeral backup set requires a verified seller-keystore-v1 or stealth-master-v1 key backup before closing the browser.',
     );
   }
   const allowExtra = options.allowExtraFiles ?? true;
   if (!allowExtra && extraFiles.length > 0) {
-    reasons.push(`Unexpected unlisted file(s) present: ${extraFiles.join(', ')}.`);
+    reasonSet.add('One or more unexpected unlisted files were selected.');
   }
+
+  const results: BackupEntryCheck[] = matchedCheck.map((c) => c!);
+  const reasons = [...reasonSet];
 
   const ok =
     missingRequired.length === 0
     && tampered.length === 0
+    && duplicateInputs.length === 0
     && !metaMismatch
     && (!keyBackupRequired || hasVerifiedKeyBackup)
     && (allowExtra || extraFiles.length === 0);
@@ -1814,6 +2047,29 @@ export function verifyBackupInventory(
     duplicateInputs,
     reasons,
   };
+}
+
+export function verifyBackupInventory(
+  opened: OpenedBackupInventory,
+  files: readonly BackupFileInput[],
+  options: VerifyBackupInventoryOptions = {},
+): BackupInventoryVerificationResult {
+  const list: unknown = files;
+  if (!Array.isArray(list)) fail('invalidFile');
+  if (list.length > LIMITS.maxBackupFiles) fail('tooLarge');
+  const digests: BackupFileDigestInput[] = [];
+  for (let idx = 0; idx < list.length; idx++) {
+    const raw: unknown = list[idx];
+    if (!isRecord(raw)) fail('invalidFile');
+    const filename = raw['filename'];
+    const bytes = raw['bytes'];
+    if (typeof filename !== 'string' || !(bytes instanceof Uint8Array)) {
+      fail('invalidFile');
+    }
+    if (bytes.byteLength > LIMITS.tagArchiveBytes) fail('tooLarge');
+    digests.push({ filename, ...hashBackupBytes(bytes) });
+  }
+  return verifyBackupInventoryDigests(opened, digests, options);
 }
 
 // --- 6. Auto-detection helper ---------------------------------------------------------------------------------------

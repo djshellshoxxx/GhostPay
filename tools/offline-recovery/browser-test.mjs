@@ -357,6 +357,10 @@ async function runViewportSuite(browser, htmlUrl, fixtures, viewport) {
   await page.click('[data-reveal-key="spending-key"]');
   assert.equal(await page.textContent('[data-secret-display="spending-key"]'), K.seller.spendingPrivateKey);
 
+  // Verify L1: passphrase input is cleared & reset to password after successful unlock
+  assert.equal(await page.inputValue('#recovery-passphrase'), '', `[${label}] passphrase must be cleared after unlock`);
+  assert.equal(await page.getAttribute('#recovery-passphrase', 'type'), 'password');
+
   await page.click('#wipe-btn');
   await page.waitForFunction(() => document.getElementById('status')?.textContent?.includes('Cleared and wiped'));
 
@@ -373,6 +377,117 @@ async function runViewportSuite(browser, htmlUrl, fixtures, viewport) {
   for (const sec of ALL_SECRET_HEX) {
     assert.equal(bodyAfterWipe.includes(sec), false, `[${label}] secret remained in DOM after Clear & wipe`);
   }
+
+  // --- Scenario 7 (H1): Clear & wipe screen during an in-flight unlock must NEVER resurrect secrets ---
+  await page.click('#tab-recover');
+  await page.setInputFiles('#recovery-file', fixtures.keystorePath);
+  await page.waitForSelector('#detected-box:not([hidden])');
+  // L1 check: sellerKeystore shows expected-meta-field and hides expected-chain-field
+  await page.click('#recovery-options > summary');
+  assert.equal(await page.locator('#expected-meta-field').isHidden(), false, `[${label}] expected-meta-field should be visible for keystore`);
+  assert.equal(await page.locator('#expected-chain-field').isHidden(), true, `[${label}] expected-chain-field should be hidden for keystore`);
+
+  // Deterministically hold the next crypto.subtle.decrypt call in-flight so Clear & wipe runs mid-unlock!
+  await page.evaluate(() => {
+    window.__decryptInFlight = false;
+    window.__decryptResolved = false;
+    const origDecrypt = crypto.subtle.decrypt.bind(crypto.subtle);
+    window.__restoreDecrypt = () => {
+      crypto.subtle.decrypt = origDecrypt;
+    };
+    crypto.subtle.decrypt = async function (...args) {
+      window.__decryptInFlight = true;
+      await new Promise((resolve) => {
+        window.__releaseDecrypt = resolve;
+      });
+      const out = await origDecrypt(...args);
+      window.__decryptResolved = true;
+      return out;
+    };
+  });
+
+  await page.fill('#recovery-passphrase', K.passphrase);
+  await page.click('#recovery-submit');
+  await page.waitForFunction(() => window.__decryptInFlight === true);
+  // Trigger Clear & wipe while decryptSellerKeystore is actively awaiting crypto.subtle.decrypt!
+  await page.click('#wipe-btn');
+  await page.waitForFunction(() => document.getElementById('status')?.textContent?.includes('Cleared and wiped'));
+
+  // Now release the real WebCrypto decryption promise and wait for it to resolve after wipe
+  await page.evaluate(() => {
+    window.__releaseDecrypt();
+    window.__restoreDecrypt();
+  });
+  await page.waitForFunction(() => window.__decryptResolved === true);
+  await page.waitForTimeout(150);
+
+  assert.equal(await page.locator('#recovery-output').evaluate((n) => n.childNodes.length), 0, `[${label}] H1: stale unlock resurrected DOM output!`);
+  assert.equal(await page.locator('[data-secret-display]').count(), 0, `[${label}] H1: stale unlock resurrected secret display!`);
+  assert.equal(await page.isDisabled('#recovery-submit'), true, `[${label}] H1: stale unlock re-enabled submit button!`);
+  assert.ok((await page.textContent('#status')).includes('Cleared and wiped'), `[${label}] H1: stale unlock overwrote #status!`);
+  await page.click('#tab-derive');
+  assert.ok((await page.textContent('#derive-master-status')).includes('No master keys unlocked yet'), `[${label}] H1: stale unlock resurrected master session!`);
+  assert.equal(await page.isDisabled('#derive-submit'), true);
+  const bodyAfterRace = (await page.textContent('body')).toLowerCase();
+  for (const sec of ALL_SECRET_HEX) {
+    assert.equal(bodyAfterRace.includes(sec), false, `[${label}] H1: secret leaked into DOM after stale unlock resolved`);
+  }
+
+  // --- Scenario 8 (M1 & M2): 250-tag pagination + Step 2 oversized file cap + strict JSON / v2 rejection ---
+  await page.click('#tab-recover');
+  await page.setInputFiles('#recovery-file', fixtures.tagsPaginatedPath);
+  await page.waitForSelector('#detected-box:not([hidden])');
+  await page.fill('#recovery-passphrase', S.passphrase);
+  await page.click('#recovery-submit');
+  await page.waitForSelector('[data-tag-record="0"]');
+  assert.equal(await page.locator('[data-tag-record]').count(), 200, `[${label}] M1: initial page must render 200 tags`);
+  assert.equal(await page.locator('[data-tag-load-more="true"]').count(), 1, `[${label}] M1: Show more button missing`);
+  await page.click('[data-tag-load-more="true"]');
+  assert.equal(await page.locator('[data-tag-record]').count(), 250, `[${label}] M1: Show more should reveal remaining 50 tags`);
+  assert.equal(await page.locator('[data-tag-load-more="true"]').count(), 0, `[${label}] M1: Show more should hide when all loaded`);
+
+  // Unlock keystore to test Step 2 strict JSON, v2 rejection, and >16 KiB pre-read rejection
+  await page.setInputFiles('#recovery-file', fixtures.keystorePath);
+  await page.waitForSelector('#detected-box:not([hidden])');
+  await page.fill('#recovery-passphrase', K.passphrase);
+  await page.click('#recovery-submit');
+  await page.waitForSelector('[data-reveal-key="spending-key"]');
+
+  await page.click('#tab-derive');
+  await page.setInputFiles('#derive-file', fixtures.oversizedAnnouncementPath);
+  await page.waitForFunction(() => document.getElementById('status')?.textContent?.includes('tooLarge'));
+  await page.fill('#derive-json', '{"a":1,"a":2}');
+  await page.click('#derive-submit');
+  await page.waitForFunction(() => document.getElementById('status')?.textContent?.includes('invalidAnnouncement'));
+
+  const v2Public = { ...JSON.parse(S.files.public.text), format: 'ghostpay-stealth-public-v2' };
+  await page.fill('#derive-json', JSON.stringify(v2Public));
+  await page.click('#derive-submit');
+  await page.waitForFunction(() => document.getElementById('status')?.textContent?.includes('unsupportedVersion'));
+
+  // --- Scenario 9 (H2): Duplicate unlisted filename in Step 3 fails closed and renders in <bdi dir="auto"> ---
+  await page.click('#tab-inventory');
+  await page.setInputFiles('#inventory-file', fixtures.inventoryPath);
+  await page.fill('#inventory-passphrase', S.passphrase);
+  await page.click('#inventory-unlock');
+  await page.waitForSelector('#inventory-verify-section:not([hidden])');
+  assert.equal(await page.inputValue('#inventory-passphrase'), '', `[${label}] L1: inventory passphrase must clear after unlock`);
+  await page.setInputFiles('#inventory-backup-files', [
+    fixtures.invKeystorePath,
+    fixtures.invKeypairPath,
+    fixtures.invTagsPath,
+    fixtures.invDupExtra1Path,
+    fixtures.invDupExtra2Path,
+  ]);
+  await page.click('#inventory-verify-btn');
+  await page.waitForSelector('#inventory-output .banner-err');
+  assert.equal(await page.locator('[data-duplicate-inputs-banner="true"]').count(), 1, `[${label}] H2: duplicate inputs banner missing`);
+  const dupBdi = await page.locator('[data-duplicate-inputs-banner="true"] bdi[dir="auto"]').allTextContents();
+  assert.ok(dupBdi.includes('extra-dup.json'), `[${label}] H2: duplicate filename not rendered inside <bdi dir="auto">`);
+
+  // Clean wipe before finishing viewport check
+  await page.click('#wipe-btn');
+  await page.waitForFunction(() => document.getElementById('status')?.textContent?.includes('Cleared and wiped'));
 
   // Final runtime invariant assertions
   const storageWrites = await page.evaluate(() => window.__storageWrites);
@@ -481,17 +596,45 @@ async function main() {
     const inventoryPath = join(dir, 'ghostpay-backup-inventory.json');
     writeFileSync(inventoryPath, invText, 'utf8');
 
+    const paginatedRecords = Array.from({ length: 250 }, (_, i) => ({
+      chainId: 11155111,
+      createdAt: 1700000000000 + i,
+      updatedAt: 1700000100000 + i,
+      payload: {
+        stealthAddress: `0x${(i + 1).toString(16).padStart(40, '0')}`,
+        announcementId: `0x${'ab'.repeat(32)}:${i}`,
+        logIndex: i,
+        clientLabel: `Client #${i + 1}`,
+      },
+    }));
+    const tagsPaginatedPath = join(dir, 'paginated-250-tags.gpa');
+    writeFileSync(tagsPaginatedPath, await sealTestTagArchive(S.passphrase, paginatedRecords));
+
+    const oversizedAnnouncementPath = join(dir, 'oversized-announcement.json');
+    writeFileSync(oversizedAnnouncementPath, ' '.repeat(17_000), 'utf8');
+
+    const dupDir1 = mkdtempSync(join(dir, 'inv-dup1-'));
+    const dupDir2 = mkdtempSync(join(dir, 'inv-dup2-'));
+    const invDupExtra1Path = join(dupDir1, 'extra-dup.json');
+    const invDupExtra2Path = join(dupDir2, 'extra-dup.json');
+    writeFileSync(invDupExtra1Path, '{}', 'utf8');
+    writeFileSync(invDupExtra2Path, '{}', 'utf8');
+
     const fixtures = {
       keystorePath,
       keypairArchivePath,
       tamperedKeypairPath,
       tagsOfficialPath,
       tagsXssPath,
+      tagsPaginatedPath,
+      oversizedAnnouncementPath,
       inventoryPath,
       invKeystorePath,
       invKeypairPath,
       invTagsPath,
       invTamperedKeystorePath,
+      invDupExtra1Path,
+      invDupExtra2Path,
     };
 
     browser = await chromium.launch({
@@ -508,7 +651,7 @@ async function main() {
       chrome: CHROME_PATH,
       builtHtmlSha256: sha256Hex,
       viewports: [desktop, mobile],
-      scenariosPerViewport: 6,
+      scenariosPerViewport: 9,
     }, null, 2));
   } finally {
     if (browser !== undefined) await browser.close();

@@ -12,17 +12,20 @@ import {
   decryptTagArchive,
   deriveStealthPaymentKey,
   detectRecoveryFormat,
+  hashBackupBytes,
   inspectBackupInventory,
   inspectKeypairFile,
   inspectMasterFile,
   inspectSellerKeystore,
   inspectTagArchive,
+  LIMITS,
+  parseAnnouncementJson,
   parsePublicRecord,
   parseRawPrivateKeyText,
   RecoveryError,
-  verifyBackupInventory,
+  verifyBackupInventoryDigests,
   wipe,
-  type BackupFileInput,
+  type BackupFileDigestInput,
   type BackupInventoryVerificationResult,
   type DecryptedKeypairFile,
   type DecryptedMasterFile,
@@ -36,6 +39,7 @@ import {
 } from './crypto-core.ts';
 
 const MASKED_KEY = '••••••••••••••••••••••••••••••••••••••••••••••••••••••••••••••••';
+const TAG_PAGE_SIZE = 200;
 const PAYER_REFUND_WARNING =
   'Never send a payment private key to the original payer for a refund — send funds from a wallet instead. '
   + 'Giving a payment private key to the original payer (who knows the ephemeral secret) or to anyone who holds '
@@ -53,9 +57,9 @@ interface UnlockedMasterSession {
 type TabId = 'recover' | 'derive' | 'inventory';
 
 function byId<T extends HTMLElement>(id: string): T {
-  const el = document.getElementById(id);
-  if (el === null) throw new Error(`Missing required element #${id}`);
-  return el as T;
+  const node = document.getElementById(id);
+  if (node === null) throw new Error(`Missing required element #${id}`);
+  return node as T;
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -149,9 +153,16 @@ function safeErrorMessage(error: unknown): string {
   return 'Could not process the selected file. Check the file and passphrase and try again.';
 }
 
-async function readFileBytes(file: File): Promise<Uint8Array> {
+/** Rejects oversized files BEFORE reading into memory (M1). */
+async function readFileBytes(file: File, maxBytes: number): Promise<Uint8Array> {
+  if (file.size > maxBytes) throw new RecoveryError('tooLarge');
   const buf = await file.arrayBuffer();
-  return new Uint8Array(buf);
+  const bytes = new Uint8Array(buf);
+  if (bytes.byteLength > maxBytes) {
+    wipe(bytes);
+    throw new RecoveryError('tooLarge');
+  }
+  return bytes;
 }
 
 function init(): void {
@@ -177,6 +188,8 @@ function init(): void {
   const recoveryPassInput = byId<HTMLInputElement>('recovery-passphrase');
   const recoveryShowPass = byId<HTMLInputElement>('recovery-show-pass');
   const recoveryOptions = byId<HTMLDetailsElement>('recovery-options');
+  const expectedChainField = byId<HTMLDivElement>('expected-chain-field');
+  const expectedMetaField = byId<HTMLDivElement>('expected-meta-field');
   const expectedChainInput = byId<HTMLInputElement>('expected-chain');
   const expectedMetaInput = byId<HTMLInputElement>('expected-meta');
   const recoverySubmitBtn = byId<HTMLButtonElement>('recovery-submit');
@@ -201,9 +214,15 @@ function init(): void {
   const inventoryVerifyBtn = byId<HTMLButtonElement>('inventory-verify-btn');
   const inventoryOutput = byId<HTMLDivElement>('inventory-output');
 
-  // In-memory state (zero persistent storage; wiped on Clear & wipe / pagehide)
+  // Monotonic cancellation counters preventing stale async results or post-wipe secret resurrection (H1).
+  let wipeEpoch = 0;
+  let step1OpId = 0;
+  let deriveOpId = 0;
+  let inventoryOpId = 0;
+  let backupFilesOpId = 0;
+
+  // In-memory state (zero persistent storage; wiped on Clear & wipe / pagehide).
   let selectedRecoveryBytes: Uint8Array | null = null;
-  let selectedRecoveryFileName = '';
   let selectedDetected: DetectedRecoveryFormat | null = null;
   let unlockedMaster: UnlockedMasterSession | null = null;
   const step1Wipers: Array<() => void> = [];
@@ -211,7 +230,7 @@ function init(): void {
 
   let selectedInventoryBytes: Uint8Array | null = null;
   let openedInventory: OpenedBackupInventory | null = null;
-  let selectedBackupFiles: BackupFileInput[] = [];
+  let selectedBackupDigests: BackupFileDigestInput[] = [];
 
   function setStatus(tone: 'neutral' | 'ok' | 'warn' | 'err', message: string): void {
     statusEl.className = tone === 'neutral' ? 'status-bar' : `status-bar status-${tone}`;
@@ -231,9 +250,27 @@ function init(): void {
     wipers.length = 0;
   }
 
-  function wipeBackupFileBuffers(): void {
-    for (const f of selectedBackupFiles) wipe(f.bytes);
-    selectedBackupFiles = [];
+  function clearRecoveryPassphrase(): void {
+    recoveryPassInput.value = '';
+    recoveryPassInput.type = 'password';
+    recoveryShowPass.checked = false;
+  }
+
+  function clearInventoryPassphrase(): void {
+    inventoryPassInput.value = '';
+    inventoryPassInput.type = 'password';
+    inventoryShowPass.checked = false;
+  }
+
+  function configureOptionalChecks(format: DetectedRecoveryFormat['format'] | null): void {
+    const showChain = format === 'keypair' || format === 'public' || format === 'rawPrivateKey';
+    const showMeta = format === 'sellerKeystore' || format === 'master';
+    expectedChainField.hidden = !showChain;
+    expectedMetaField.hidden = !showMeta;
+    if (!showChain) expectedChainInput.value = '';
+    if (!showMeta) expectedMetaInput.value = '';
+    recoveryOptions.hidden = !showChain && !showMeta;
+    if (recoveryOptions.hidden) recoveryOptions.open = false;
   }
 
   function updateDeriveState(): void {
@@ -300,7 +337,7 @@ function init(): void {
     card.appendChild(list);
     inventorySummary.appendChild(card);
     inventoryVerifySection.hidden = false;
-    inventoryVerifyBtn.disabled = selectedBackupFiles.length === 0;
+    inventoryVerifyBtn.disabled = selectedBackupDigests.length === 0;
   }
 
   function renderInventoryVerification(res: BackupInventoryVerificationResult): void {
@@ -378,6 +415,20 @@ function init(): void {
       list.appendChild(li);
     }
     card.appendChild(list);
+
+    if (res.duplicateInputs.length > 0) {
+      const dupErr = el('div', 'banner banner-err');
+      dupErr.setAttribute('data-duplicate-inputs-banner', 'true');
+      dupErr.appendChild(el('p', 'banner-title', 'Duplicate input filenames detected (verification refused)'));
+      const ul = el('ul');
+      for (const name of res.duplicateInputs) {
+        const li = el('li');
+        li.appendChild(bdiText(name));
+        ul.appendChild(li);
+      }
+      dupErr.appendChild(ul);
+      card.appendChild(dupErr);
+    }
 
     if (res.extraFiles.length > 0) {
       const extraWarn = el('div', 'banner banner-warn');
@@ -482,6 +533,7 @@ function init(): void {
     summaryCard.appendChild(summaryKv);
     recoveryOutput.appendChild(summaryCard);
 
+    const frag = document.createDocumentFragment();
     res.payments.forEach((payment, idx) => {
       const card = el('div', 'card');
       card.appendChild(el('h3', '', `Payment #${String(idx + 1)}`));
@@ -504,8 +556,9 @@ function init(): void {
       card.appendChild(
         makeSecretBox(`One-Time Private Key #${String(idx + 1)}`, payment.privateKey, `payment-key-${String(idx)}`),
       );
-      recoveryOutput.appendChild(card);
+      frag.appendChild(card);
     });
+    recoveryOutput.appendChild(frag);
   }
 
   function renderPublicRecordResult(record: StealthPublicRecord): void {
@@ -599,28 +652,58 @@ function init(): void {
       return;
     }
 
-    res.records.forEach((entry, idx) => {
-      const card = el('div', 'card');
-      card.setAttribute('data-tag-record', String(idx));
-      const heading = el('h3');
-      heading.appendChild(document.createTextNode(`Tag #${String(idx + 1)}: `));
-      heading.appendChild(bdiText(entry.payload.clientLabel));
-      card.appendChild(heading);
+    // M1: Paginate large archives (up to 100k records) using DocumentFragment to prevent DOM freeze/DoS.
+    const recordsContainer = el('div');
+    const pagerRow = el('div', 'btn-row');
+    const countLabel = el('p', 'field-help');
+    let renderedCount = 0;
 
-      const entryKv = el('div', 'kv-list');
-      entryKv.appendChild(makeKvRow('Client Label', entry.payload.clientLabel, { untrusted: true }));
-      entryKv.appendChild(makeKvRow('Chain ID', String(entry.chainId), { mono: true }));
-      entryKv.appendChild(makeKvRow('Stealth Address', entry.payload.stealthAddress, { mono: true }));
-      entryKv.appendChild(makeKvRow('Announcement ID', entry.payload.announcementId, { mono: true }));
-      if (entry.payload.invoiceLabel !== undefined) {
-        entryKv.appendChild(makeKvRow('Invoice Label', entry.payload.invoiceLabel, { untrusted: true }));
+    const appendNextPage = (): void => {
+      const end = Math.min(renderedCount + TAG_PAGE_SIZE, res.records.length);
+      const frag = document.createDocumentFragment();
+      for (let idx = renderedCount; idx < end; idx++) {
+        const entry = res.records[idx]!;
+        const card = el('div', 'card');
+        card.setAttribute('data-tag-record', String(idx));
+        const heading = el('h3');
+        heading.appendChild(document.createTextNode(`Tag #${String(idx + 1)}: `));
+        heading.appendChild(bdiText(entry.payload.clientLabel));
+        card.appendChild(heading);
+
+        const entryKv = el('div', 'kv-list');
+        entryKv.appendChild(makeKvRow('Client Label', entry.payload.clientLabel, { untrusted: true }));
+        entryKv.appendChild(makeKvRow('Chain ID', String(entry.chainId), { mono: true }));
+        entryKv.appendChild(makeKvRow('Stealth Address', entry.payload.stealthAddress, { mono: true }));
+        entryKv.appendChild(makeKvRow('Announcement ID', entry.payload.announcementId, { mono: true }));
+        if (entry.payload.invoiceLabel !== undefined) {
+          entryKv.appendChild(makeKvRow('Invoice Label', entry.payload.invoiceLabel, { untrusted: true }));
+        }
+        if (entry.payload.notes !== undefined) {
+          entryKv.appendChild(makeKvRow('Notes', entry.payload.notes, { untrusted: true }));
+        }
+        card.appendChild(entryKv);
+        frag.appendChild(card);
       }
-      if (entry.payload.notes !== undefined) {
-        entryKv.appendChild(makeKvRow('Notes', entry.payload.notes, { untrusted: true }));
+      recordsContainer.appendChild(frag);
+      renderedCount = end;
+
+      countLabel.textContent = `Showing ${String(renderedCount)} of ${String(res.records.length)} tag record(s).`;
+      pagerRow.replaceChildren();
+      if (renderedCount < res.records.length) {
+        const remaining = res.records.length - renderedCount;
+        const nextBatch = Math.min(TAG_PAGE_SIZE, remaining);
+        const moreBtn = el('button', 'btn-primary', `Show more tags (next ${String(nextBatch)})`);
+        moreBtn.type = 'button';
+        moreBtn.setAttribute('data-tag-load-more', 'true');
+        moreBtn.addEventListener('click', appendNextPage);
+        pagerRow.appendChild(moreBtn);
       }
-      card.appendChild(entryKv);
-      recoveryOutput.appendChild(card);
-    });
+    };
+
+    recoveryOutput.appendChild(recordsContainer);
+    recoveryOutput.appendChild(countLabel);
+    recoveryOutput.appendChild(pagerRow);
+    appendNextPage();
   }
 
   function renderDerivedPaymentResult(res: DerivedOwnedPaymentKey): void {
@@ -667,6 +750,13 @@ function init(): void {
   }
 
   function clearAndWipeAll(showStatusMessage = true): void {
+    // H1: Advance epoch and every op counter BEFORE wiping so any in-flight async operation discards its result.
+    wipeEpoch++;
+    step1OpId++;
+    deriveOpId++;
+    inventoryOpId++;
+    backupFilesOpId++;
+
     wipeList(step1Wipers);
     wipeList(deriveWipers);
     if (unlockedMaster !== null) {
@@ -677,7 +767,6 @@ function init(): void {
       wipe(selectedRecoveryBytes);
       selectedRecoveryBytes = null;
     }
-    selectedRecoveryFileName = '';
     selectedDetected = null;
 
     if (selectedInventoryBytes !== null) {
@@ -685,18 +774,14 @@ function init(): void {
       selectedInventoryBytes = null;
     }
     openedInventory = null;
-    wipeBackupFileBuffers();
+    selectedBackupDigests = [];
 
     recoveryFileInput.value = '';
-    recoveryPassInput.value = '';
-    recoveryPassInput.type = 'password';
-    recoveryShowPass.checked = false;
-    expectedChainInput.value = '';
-    expectedMetaInput.value = '';
+    clearRecoveryPassphrase();
+    configureOptionalChecks(null);
     detectedBox.hidden = true;
     detectedDetails.replaceChildren();
     recoveryPassGroup.hidden = true;
-    recoveryOptions.hidden = true;
     recoverySubmitBtn.disabled = true;
     recoveryOutput.replaceChildren();
 
@@ -706,9 +791,7 @@ function init(): void {
     updateDeriveState();
 
     inventoryFileInput.value = '';
-    inventoryPassInput.value = '';
-    inventoryPassInput.type = 'password';
-    inventoryShowPass.checked = false;
+    clearInventoryPassphrase();
     inventoryUnlockBtn.disabled = true;
     inventorySummary.replaceChildren();
     inventoryVerifySection.hidden = true;
@@ -742,16 +825,20 @@ function init(): void {
 
   recoveryFileInput.addEventListener('change', () => {
     void (async () => {
+      const epoch = wipeEpoch;
+      const op = ++step1OpId;
+
       if (selectedRecoveryBytes !== null) {
         wipe(selectedRecoveryBytes);
         selectedRecoveryBytes = null;
       }
       wipeList(step1Wipers);
+      clearRecoveryPassphrase();
+      configureOptionalChecks(null);
       recoveryOutput.replaceChildren();
       detectedDetails.replaceChildren();
       detectedBox.hidden = true;
       recoveryPassGroup.hidden = true;
-      recoveryOptions.hidden = true;
       recoverySubmitBtn.disabled = true;
       selectedDetected = null;
 
@@ -761,18 +848,30 @@ function init(): void {
         return;
       }
 
-      selectedRecoveryFileName = file.name;
-      const bytes = await readFileBytes(file);
-      selectedRecoveryBytes = bytes;
+      const fileName = file.name;
+      let bytes: Uint8Array;
+      try {
+        bytes = await readFileBytes(file, LIMITS.tagArchiveBytes);
+      } catch (err) {
+        if (epoch !== wipeEpoch || op !== step1OpId) return;
+        setStatus('err', safeErrorMessage(err));
+        return;
+      }
+      if (epoch !== wipeEpoch || op !== step1OpId) {
+        wipe(bytes);
+        return;
+      }
+
       const detected = detectRecoveryFormat(bytes);
-      selectedDetected = detected;
 
       detectedBox.hidden = false;
-      detectedDetails.appendChild(makeKvRow('Filename', selectedRecoveryFileName, { untrusted: true }));
+      detectedDetails.appendChild(makeKvRow('Filename', fileName, { untrusted: true }));
       detectedDetails.appendChild(makeKvRow('Detected Format', detected.label));
       detectedDetails.appendChild(makeKvRow('File Size', `${String(bytes.byteLength)} bytes`));
 
       if (!detected.supported) {
+        // L3: Immediately wipe and drop rejected file buffers.
+        wipe(bytes);
         setStatus(
           'err',
           detected.format === 'unsupported'
@@ -807,12 +906,16 @@ function init(): void {
           detectedDetails.appendChild(makeKvRow('scrypt Cost', `N=${String(header.kdf.N)}, r=${String(header.kdf.r)}, p=${String(header.kdf.p)}`));
         }
       } catch (err) {
+        // L3: Immediately wipe and drop buffers whose header inspection failed.
+        wipe(bytes);
         setStatus('err', safeErrorMessage(err));
         return;
       }
 
+      selectedRecoveryBytes = bytes;
+      selectedDetected = detected;
       recoveryPassGroup.hidden = !detected.encrypted;
-      recoveryOptions.hidden = detected.format === 'tagArchive' || detected.format === 'backupInventory';
+      configureOptionalChecks(detected.format);
       recoverySubmitBtn.textContent = detected.encrypted ? 'Unlock & Verify' : 'Inspect & Verify';
       recoverySubmitBtn.disabled = false;
       setStatus(
@@ -827,10 +930,15 @@ function init(): void {
   recoverySubmitBtn.addEventListener('click', () => {
     void (async () => {
       if (selectedRecoveryBytes === null || selectedDetected === null || !selectedDetected.supported) return;
+      const epoch = wipeEpoch;
+      const op = ++step1OpId;
+      const detected = selectedDetected;
+      const bytesSnapshot = new Uint8Array(selectedRecoveryBytes);
+
       wipeList(step1Wipers);
       recoveryOutput.replaceChildren();
       recoverySubmitBtn.disabled = true;
-      setStatus('neutral', selectedDetected.encrypted ? 'Deriving key and verifying file offline…' : 'Verifying file…');
+      setStatus('neutral', detected.encrypted ? 'Deriving key and verifying file offline…' : 'Verifying file…');
 
       try {
         const expectedChainId = parseOptionalChainId(expectedChainInput.value);
@@ -838,12 +946,26 @@ function init(): void {
         const expectedMetaAddress = expectedMetaRaw === '' ? undefined : expectedMetaRaw;
         const pass = recoveryPassInput.value;
 
-        if (selectedDetected.format === 'sellerKeystore') {
+        // L1 defense-in-depth: refuse chain check on chain-neutral backups and meta check on payment files.
+        const isChainNeutral = detected.format === 'sellerKeystore' || detected.format === 'master';
+        if (expectedChainId !== undefined && (isChainNeutral || detected.format === 'tagArchive' || detected.format === 'backupInventory')) {
+          throw new RecoveryError('wrongChain');
+        }
+        if (expectedMetaAddress !== undefined && !isChainNeutral) {
+          throw new RecoveryError('wrongMetaAddress');
+        }
+
+        if (detected.format === 'sellerKeystore') {
           const res = await decryptSellerKeystore(
-            selectedRecoveryBytes,
+            bytesSnapshot,
             pass,
             expectedMetaAddress === undefined ? {} : { expectedMetaAddress },
           );
+          if (epoch !== wipeEpoch || op !== step1OpId) {
+            res.wipe();
+            return;
+          }
+          clearRecoveryPassphrase();
           setUnlockedMaster({
             sourceLabel: 'Seller Keystore v1',
             metaAddress: res.header.metaAddress,
@@ -853,12 +975,17 @@ function init(): void {
           });
           renderSellerKeystoreResult(res);
           setStatus('ok', 'Seller keystore unlocked and verified. Keys remain masked until revealed.');
-        } else if (selectedDetected.format === 'master') {
+        } else if (detected.format === 'master') {
           const res = await decryptMasterFile(
-            selectedRecoveryBytes,
+            bytesSnapshot,
             pass,
             expectedMetaAddress === undefined ? {} : { expectedMetaAddress },
           );
+          if (epoch !== wipeEpoch || op !== step1OpId) {
+            res.wipe();
+            return;
+          }
+          clearRecoveryPassphrase();
           setUnlockedMaster({
             sourceLabel: 'Master Stealth Backup v1',
             metaAddress: res.header.metaAddress,
@@ -868,36 +995,50 @@ function init(): void {
           });
           renderMasterBackupResult(res);
           setStatus('ok', 'Master stealth backup unlocked and verified. Keys remain masked until revealed.');
-        } else if (selectedDetected.format === 'keypair') {
+        } else if (detected.format === 'keypair') {
           const res = await decryptKeypairFile(
-            selectedRecoveryBytes,
+            bytesSnapshot,
             pass,
             expectedChainId === undefined ? {} : { expectedChainId },
           );
+          if (epoch !== wipeEpoch || op !== step1OpId) {
+            res.wipe();
+            return;
+          }
+          clearRecoveryPassphrase();
           step1Wipers.push(res.wipe);
           renderKeypairResult(res);
           setStatus('ok', `Unlocked and verified ${String(res.header.count)} payment key(s). Keys remain masked until revealed.`);
-        } else if (selectedDetected.format === 'public') {
-          const record = parsePublicRecord(selectedRecoveryBytes);
+        } else if (detected.format === 'public') {
+          const record = parsePublicRecord(bytesSnapshot);
           if (expectedChainId !== undefined && expectedChainId !== record.chainId) {
             throw new RecoveryError('wrongChain');
           }
+          if (epoch !== wipeEpoch || op !== step1OpId) return;
           renderPublicRecordResult(record);
           setStatus('ok', 'Public stealth payment record validated.');
-        } else if (selectedDetected.format === 'rawPrivateKey') {
+        } else if (detected.format === 'rawPrivateKey') {
           const res = parseRawPrivateKeyText(
-            selectedRecoveryBytes,
+            bytesSnapshot,
             expectedChainId === undefined ? {} : { expectedChainId },
           );
+          if (epoch !== wipeEpoch || op !== step1OpId) {
+            res.wipe();
+            return;
+          }
           step1Wipers.push(res.wipe);
           renderRawPrivateKeyResult(res);
           setStatus('ok', 'Raw private key file validated. Key remains masked until revealed.');
-        } else if (selectedDetected.format === 'tagArchive') {
-          const res = await decryptTagArchive(selectedRecoveryBytes, pass);
+        } else if (detected.format === 'tagArchive') {
+          const res = await decryptTagArchive(bytesSnapshot, pass);
+          if (epoch !== wipeEpoch || op !== step1OpId) return;
+          clearRecoveryPassphrase();
           renderTagArchiveResult(res);
           setStatus('ok', `Tag archive decrypted and verified (${String(res.records.length)} tag record(s)).`);
-        } else if (selectedDetected.format === 'backupInventory') {
-          const inv = await decryptBackupInventory(selectedRecoveryBytes, pass);
+        } else if (detected.format === 'backupInventory') {
+          const inv = await decryptBackupInventory(bytesSnapshot, pass);
+          if (epoch !== wipeEpoch || op !== step1OpId) return;
+          clearRecoveryPassphrase();
           openedInventory = inv;
           renderInventorySummary(inv);
           inventoryOutput.replaceChildren();
@@ -918,10 +1059,14 @@ function init(): void {
           setStatus('ok', 'Backup inventory unlocked. Continue to Step 3 to verify your saved backup files.');
         }
       } catch (err) {
+        if (epoch !== wipeEpoch || op !== step1OpId) return;
         recoveryOutput.replaceChildren();
         setStatus('err', safeErrorMessage(err));
       } finally {
-        recoverySubmitBtn.disabled = false;
+        wipe(bytesSnapshot);
+        if (epoch === wipeEpoch && op === step1OpId && selectedRecoveryBytes !== null) {
+          recoverySubmitBtn.disabled = false;
+        }
       }
     })();
   });
@@ -929,18 +1074,30 @@ function init(): void {
   // Step 2 wiring
   deriveFileInput.addEventListener('change', () => {
     void (async () => {
+      const epoch = wipeEpoch;
+      const op = ++deriveOpId;
+
       const file = deriveFileInput.files?.[0];
       if (file === undefined) return;
-      const bytes = await readFileBytes(file);
+      let bytes: Uint8Array;
       try {
+        bytes = await readFileBytes(file, LIMITS.maxAnnouncementBytes);
+      } catch (err) {
+        if (epoch !== wipeEpoch || op !== deriveOpId) return;
+        setStatus('err', safeErrorMessage(err));
+        return;
+      }
+      try {
+        if (epoch !== wipeEpoch || op !== deriveOpId) return;
         deriveJsonInput.value = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
         setStatus('neutral', 'Loaded announcement JSON. Click Derive & Verify Payment Key.');
       } catch {
+        if (epoch !== wipeEpoch || op !== deriveOpId) return;
         setStatus('err', 'invalidAnnouncement: could not decode selected file as UTF-8 text');
       } finally {
         wipe(bytes);
       }
-      updateDeriveState();
+      if (epoch === wipeEpoch && op === deriveOpId) updateDeriveState();
     })();
   });
 
@@ -954,33 +1111,30 @@ function init(): void {
     wipeList(deriveWipers);
     deriveOutput.replaceChildren();
     try {
-      const parsed: unknown = JSON.parse(deriveJsonInput.value);
-      if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-        throw new RecoveryError('invalidAnnouncement');
-      }
+      const parsed = parseAnnouncementJson(deriveJsonInput.value);
       const derived = deriveStealthPaymentKey(
         { spendingKey: unlockedMaster.spendingKey, viewingKey: unlockedMaster.viewingKey },
-        parsed as Record<string, unknown>,
+        parsed,
       );
       deriveWipers.push(derived.wipe);
       renderDerivedPaymentResult(derived);
       setStatus('ok', 'Derived and verified one-time payment key offline. Key remains masked until revealed.');
     } catch (err) {
-      if (err instanceof RecoveryError) {
-        setStatus('err', safeErrorMessage(err));
-      } else {
-        setStatus('err', 'invalidAnnouncement: the announcement JSON is malformed');
-      }
+      setStatus('err', safeErrorMessage(err));
     }
   });
 
   // Step 3 wiring
   inventoryFileInput.addEventListener('change', () => {
     void (async () => {
+      const epoch = wipeEpoch;
+      const op = ++inventoryOpId;
+
       if (selectedInventoryBytes !== null) {
         wipe(selectedInventoryBytes);
         selectedInventoryBytes = null;
       }
+      clearInventoryPassphrase();
       openedInventory = null;
       inventorySummary.replaceChildren();
       inventoryOutput.replaceChildren();
@@ -989,16 +1143,30 @@ function init(): void {
 
       const file = inventoryFileInput.files?.[0];
       if (file === undefined) return;
-      const bytes = await readFileBytes(file);
-      selectedInventoryBytes = bytes;
+      let bytes: Uint8Array;
+      try {
+        bytes = await readFileBytes(file, LIMITS.backupInventoryBytes);
+      } catch (err) {
+        if (epoch !== wipeEpoch || op !== inventoryOpId) return;
+        setStatus('err', safeErrorMessage(err));
+        return;
+      }
+      if (epoch !== wipeEpoch || op !== inventoryOpId) {
+        wipe(bytes);
+        return;
+      }
+
       try {
         const { header } = inspectBackupInventory(bytes);
+        selectedInventoryBytes = bytes;
         inventoryUnlockBtn.disabled = false;
         setStatus(
           'neutral',
           `Detected backup inventory (${header.sessionProfile}, ${String(header.count)} file(s)). Enter passphrase to unlock.`,
         );
       } catch (err) {
+        // L3: Immediately wipe and discard invalid inventory bytes.
+        wipe(bytes);
         setStatus('err', safeErrorMessage(err));
       }
     })();
@@ -1007,44 +1175,78 @@ function init(): void {
   inventoryUnlockBtn.addEventListener('click', () => {
     void (async () => {
       if (selectedInventoryBytes === null) return;
+      const epoch = wipeEpoch;
+      const op = ++inventoryOpId;
+      const bytesSnapshot = new Uint8Array(selectedInventoryBytes);
+
       inventoryUnlockBtn.disabled = true;
       inventoryOutput.replaceChildren();
       setStatus('neutral', 'Decrypting backup inventory offline…');
       try {
-        const opened = await decryptBackupInventory(selectedInventoryBytes, inventoryPassInput.value);
+        const opened = await decryptBackupInventory(bytesSnapshot, inventoryPassInput.value);
+        if (epoch !== wipeEpoch || op !== inventoryOpId) return;
+        clearInventoryPassphrase();
         openedInventory = opened;
         renderInventorySummary(opened);
         setStatus('ok', `Backup inventory unlocked (${String(opened.entries.length)} expected file(s)). Select your saved backup files to verify.`);
       } catch (err) {
+        if (epoch !== wipeEpoch || op !== inventoryOpId) return;
         openedInventory = null;
         inventorySummary.replaceChildren();
         inventoryVerifySection.hidden = true;
         setStatus('err', safeErrorMessage(err));
       } finally {
-        inventoryUnlockBtn.disabled = false;
+        wipe(bytesSnapshot);
+        if (epoch === wipeEpoch && op === inventoryOpId && selectedInventoryBytes !== null) {
+          inventoryUnlockBtn.disabled = false;
+        }
       }
     })();
   });
 
   inventoryBackupFilesInput.addEventListener('change', () => {
     void (async () => {
-      wipeBackupFileBuffers();
+      const epoch = wipeEpoch;
+      const op = ++backupFilesOpId;
+
+      selectedBackupDigests = [];
       inventoryOutput.replaceChildren();
+      inventoryVerifyBtn.disabled = true;
+
       const fileList = inventoryBackupFilesInput.files;
-      if (fileList === null || fileList.length === 0) {
-        inventoryVerifyBtn.disabled = true;
+      if (fileList === null || fileList.length === 0) return;
+
+      if (fileList.length > LIMITS.maxBackupFiles) {
+        setStatus('err', 'tooLarge: too many files selected (maximum 1024 files per backup set)');
         return;
       }
-      const loaded: BackupFileInput[] = [];
-      for (let i = 0; i < fileList.length; i++) {
-        const f = fileList[i];
-        if (f !== undefined) {
-          loaded.push({ filename: f.name, bytes: await readFileBytes(f) });
+
+      setStatus('neutral', `Hashing ${String(fileList.length)} selected backup file(s) locally…`);
+      const digests: BackupFileDigestInput[] = [];
+      try {
+        // M1: Stream-hash one file at a time and wipe each buffer immediately so memory stays bounded.
+        for (let i = 0; i < fileList.length; i++) {
+          const f = fileList[i];
+          if (f === undefined) continue;
+          const bytes = await readFileBytes(f, LIMITS.tagArchiveBytes);
+          try {
+            if (epoch !== wipeEpoch || op !== backupFilesOpId) return;
+            digests.push({ filename: f.name, ...hashBackupBytes(bytes) });
+          } finally {
+            wipe(bytes);
+          }
         }
+      } catch (err) {
+        if (epoch !== wipeEpoch || op !== backupFilesOpId) return;
+        selectedBackupDigests = [];
+        setStatus('err', safeErrorMessage(err));
+        return;
       }
-      selectedBackupFiles = loaded;
-      inventoryVerifyBtn.disabled = openedInventory === null || selectedBackupFiles.length === 0;
-      setStatus('neutral', `Loaded ${String(selectedBackupFiles.length)} backup file(s). Click Verify Selected Backup Files.`);
+
+      if (epoch !== wipeEpoch || op !== backupFilesOpId) return;
+      selectedBackupDigests = digests;
+      inventoryVerifyBtn.disabled = openedInventory === null || selectedBackupDigests.length === 0;
+      setStatus('neutral', `Hashed ${String(selectedBackupDigests.length)} backup file(s). Click Verify Selected Backup Files.`);
     })();
   });
 
@@ -1053,16 +1255,20 @@ function init(): void {
       setStatus('err', 'Unlock an encrypted backup inventory first.');
       return;
     }
-    const res = verifyBackupInventory(openedInventory, selectedBackupFiles, {
-      allowExtraFiles: !inventoryStrictExtra.checked,
-    });
-    renderInventoryVerification(res);
-    setStatus(
-      res.ok ? 'ok' : 'err',
-      res.ok
-        ? 'Backup set verification passed.'
-        : 'Backup set verification failed: missing, modified, or incomplete backup files.',
-    );
+    try {
+      const res = verifyBackupInventoryDigests(openedInventory, selectedBackupDigests, {
+        allowExtraFiles: !inventoryStrictExtra.checked,
+      });
+      renderInventoryVerification(res);
+      setStatus(
+        res.ok ? 'ok' : 'err',
+        res.ok
+          ? 'Backup set verification passed.'
+          : 'Backup set verification failed: missing, modified, duplicate, or incomplete backup files.',
+      );
+    } catch (err) {
+      setStatus('err', safeErrorMessage(err));
+    }
   });
 
   updateDeriveState();

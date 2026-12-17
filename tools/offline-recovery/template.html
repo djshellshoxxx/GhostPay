@@ -543,11 +543,11 @@ summary {
       <details id="recovery-options" hidden>
         <summary>Optional verification checks</summary>
         <div class="details-body">
-          <div class="field">
+          <div id="expected-chain-field" class="field" hidden>
             <label for="expected-chain">Expected Chain ID (for payment key files / public records)</label>
             <input id="expected-chain" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="e.g. 11155111">
           </div>
-          <div class="field">
+          <div id="expected-meta-field" class="field" hidden>
             <label for="expected-meta">Expected Meta-Address (for keystore / master backups)</label>
             <input id="expected-meta" type="text" autocomplete="off" spellcheck="false" placeholder="st:eth:0x...">
           </div>
