@@ -58,6 +58,13 @@ describe('Settings', () => {
     await user.click(screen.getByLabelText('Remove the invoice from the address bar after reading it'));
     await user.type(screen.getByLabelText(/Pinned seller signing keys/), pin);
     await user.click(screen.getByRole('button', { name: 'Save settings' }));
+    // Shorter delays and leaving invoices in the address bar lower protection: saved only after an explicit confirmation.
+    const weaker = screen.getByRole('alertdialog', { name: 'Confirm weaker privacy settings' });
+    expect(within(weaker).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+      'The invoice would remain in the address bar and could stay in browser history.',
+      'Payment delays change from 120–900 seconds to 30–90 seconds. Shorter delays can make payments easier to link.',
+    ]);
+    await user.click(within(weaker).getByRole('button', { name: 'Save the weaker settings' }));
     expect(await screen.findByText('Settings saved.')).toBeTruthy();
     expect(stored()).toMatchObject({
       rpcUrls: { '84532': 'https://rpc.example/v1' },
