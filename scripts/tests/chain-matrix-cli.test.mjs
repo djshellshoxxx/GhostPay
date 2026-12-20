@@ -20,9 +20,24 @@ test('actual release command fails closed while enabled chains lack runtime/depl
   assert.doesNotMatch(result.stdout, /passed/);
 });
 test('unknown flags cannot turn the release command into an inventory-only success', () => {
-  for (const args of [['--release=false'], ['--release', '--unknown']]) {
+  for (const args of [['--release=false'], ['--release', '--unknown'], ['--release', '--pending-json']]) {
     const result = run(...args);
     assert.equal(result.status, 1);
     assert.match(result.stderr, /usage:/);
+  }
+});
+
+test('qualification lists exactly the cells rejected by the release gate with reasons', () => {
+  const pending = run('--pending-json');
+  assert.equal(pending.status, 0, pending.stderr);
+  const cells = JSON.parse(pending.stdout);
+  const release = run('--release');
+  assert.equal(release.status, 1);
+  assert.deepEqual(cells.map(({ path }) => path + ': required release cell is not verified'),
+    release.stderr.trim().replace(/^Chain matrix rejected: /, '').split('\n'));
+  assert.ok(cells.length > 0);
+  for (const cell of cells) {
+    assert.ok(['unverified', 'n/a'].includes(cell.status));
+    assert.ok(cell.reason.trim());
   }
 });

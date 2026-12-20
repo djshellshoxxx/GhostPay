@@ -1,6 +1,7 @@
 // Regression tests for the paused/canceled/frozen/experimental module exclusion gate
 // (2026-12-15 Owner Scope Decision, PR #1008 / PR #1009 item 4).
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -571,7 +572,14 @@ test('qualify-lean.sh passes GP_LEAN_REPORT_OUT outside dist and exercises real 
 
     writeFileSync(join(repo, 'package.json'), JSON.stringify({ name: 'ghostpay-stub', private: true }) + '\n');
     writeFileSync(join(repo, 'package-lock.json'), JSON.stringify({ name: 'ghostpay-stub', lockfileVersion: 3, packages: {} }) + '\n');
-    writeFileSync(join(repo, 'scripts', 'check-chain-matrix.mjs'), 'console.log("ok");\n');
+    const pending = [{ path: 'chains[1].deployment', status: 'unverified', reason: 'Awaiting signature.' }];
+    writeFileSync(join(repo, 'scripts', 'check-chain-matrix.mjs'), `console.log('${JSON.stringify(pending)}');\n`);
+    for (const reader of ['offline-recovery', 'payment-journal-reader']) {
+      const dir = join(repo, 'tools', reader);
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, 'build.mjs'), `import { writeFileSync } from 'node:fs';
+        writeFileSync(process.argv[2], '${reader}', { flag: 'wx' });`);
+    }
 
     writeFileSync(join(stubBin, 'npm'), `#!/usr/bin/env node
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -632,6 +640,33 @@ process.exit(1);
     const copiedReport = JSON.parse(readFileSync(join(qualOut, 'candidate', 'ghostpay-lean-build.json'), 'utf8'));
     assert.equal(copiedReport.format, 'ghostpay-lean-build/1');
     assert.equal(copiedReport.profile, 'lean');
+    const receipt = JSON.parse(readFileSync(join(qualOut, 'qualification.json'), 'utf8'));
+    assert.deepEqual(receipt.pendingReleaseCells, pending);
+    assert.deepEqual(receipt.offlineReaders.map(entry => entry.name),
+      ['ghostpay-offline-recovery.html', 'payment-journal-reader.html']);
+    const manifest = JSON.parse(readFileSync(join(qualOut, 'candidate', 'release-manifest.json'), 'utf8'));
+    const web = manifest.artifacts.find(entry => entry.kind === 'web-bundle-tarball');
+    const listing = spawnSync('tar', ['-tzf', join(qualOut, 'candidate', web.name)], { encoding: 'utf8' });
+    assert.equal(listing.status, 0, listing.stderr);
+    assert.match(listing.stdout, /index\.html/);
+    for (const { name, sha256, bytes } of receipt.offlineReaders) {
+      assert.ok(!listing.stdout.includes(name));
+      assert.ok(!manifest.artifacts.some(entry => entry.name === name));
+      const html = readFileSync(join(qualOut, 'offline', name));
+      assert.equal(html.length, bytes);
+      assert.equal(createHash('sha256').update(html).digest('hex'), sha256);
+      assert.ok(!receipt.artifacts.some(entry => entry.name === name));
+    }
+    // A single nondeterministic reader must fail the whole comparison.
+    writeFileSync(join(repo, 'tools', 'payment-journal-reader', 'build.mjs'),
+      "import { writeFileSync } from 'node:fs'; writeFileSync(process.argv[2], import.meta.url);");
+    assert.equal(g('add', '.').status, 0);
+    assert.equal(g('commit', '-qm', 'vary reader by source directory').status, 0);
+    const mismatch = spawnSync('bash', [join(repo, 'scripts', 'qualify-lean.sh'), qualOut + '-different'], {
+      cwd: repo, env: { ...gitEnv, GITHUB_SHA: g('rev-parse', 'HEAD').stdout.trim() }, encoding: 'utf8',
+    });
+    assert.equal(mismatch.status, 1);
+    assert.match(mismatch.stderr, /two clean builds differ: payment-journal-reader.html/);
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }

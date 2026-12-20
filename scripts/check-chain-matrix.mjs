@@ -12,16 +12,17 @@ import { loadDeployment, MAX_MANIFEST_BYTES } from '../packages/chain-adapters/d
 
 try {
   const args = process.argv.slice(2);
-  if (args.length > 1 || (args.length === 1 && args[0] !== '--release')) throw new Error('usage: node scripts/check-chain-matrix.mjs [--release]');
+  if (args.length > 1 || (args.length === 1 && !['--release', '--pending-json'].includes(args[0]))) throw new Error('usage: node scripts/check-chain-matrix.mjs [--release|--pending-json]');
   const release = args[0] === '--release';
   const path = new URL('../packages/chain-adapters/config/matrix.json', import.meta.url);
   const info = await lstat(path);
   if (!info.isFile() || info.size > 1_048_576) throw new Error('matrix must be a regular file no larger than 1 MiB');
   const matrix = JSON.parse(await readFile(path, 'utf8'));
-  const errors = validateChainMatrix(matrix, {
+  const config = {
     chains: CHAINS, tokens: TOKENS, feeds: FEEDS,
     announcer: CANONICAL_ANNOUNCER, registry: ERC6538_REGISTRY_ADDRESS,
-  }, { release });
+  };
+  const errors = validateChainMatrix(matrix, config, { release });
   // Verified deployment evidence is tied to the exact checked-in manifest bytes.
   // The runtime verifier still authenticates the release signature and reads chain state.
   if (errors.length === 0) {
@@ -38,7 +39,13 @@ try {
     }
   }
   if (errors.length) throw new Error(errors.join('\n'));
-  console.log(`Chain matrix ${release ? 'release readiness' : 'schema/configuration'} passed: ${CHAINS.length} chains, ${TOKENS.length} tokens, ${FEEDS.length} feeds (${fileURLToPath(path)}).`);
+  if (args[0] === '--pending-json') {
+    // Report only after the regular configuration and manifest checks succeed.
+    const cells = [];
+    const blockers = validateChainMatrix(matrix, config, { release: true, onPending: cell => cells.push(cell) });
+    if (blockers.length !== cells.length) throw new Error(blockers.join('\n'));
+    console.log(JSON.stringify(cells));
+  } else console.log(`Chain matrix ${release ? 'release readiness' : 'schema/configuration'} passed: ${CHAINS.length} chains, ${TOKENS.length} tokens, ${FEEDS.length} feeds (${fileURLToPath(path)}).`);
 } catch (error) {
   console.error(`Chain matrix rejected: ${error instanceof Error ? error.message : 'invalid input'}`);
   process.exitCode = 1;

@@ -33,6 +33,30 @@ To compare two clean unsigned lean builds, run `bash scripts/qualify-lean.sh /ab
 
 Qualification still requires passing CI for the candidate, operator verification of the release matrix, signed testnet deployments, an owner-installed release trust root and release evidence. The normal Pages build has payments disabled until a trusted deployment is configured. This work grants no deployment authority.
 
+### What the unsigned candidate covers
+
+The two clean builds compare both standalone readers as well as the web artifacts. The `offline/` directory next to `candidate/` contains the [seller key utility](../../tools/offline-recovery/README.md) and [payer attempt reader](../../tools/payment-journal-reader/README.md). Neither belongs in the website or its release manifest. From the output directory, compare `sha256sum offline/*.html` to `offlineReaders` in `qualification.json`. Obtain independently trusted digests before using either file with private data. This unsigned receipt alone cannot authenticate them.
+
+After building the libraries, run `node scripts/check-chain-matrix.mjs --pending-json` to list required cells and reasons. The same list appears as `pendingReleaseCells` in the receipt. This inventory checks configuration and pinned files. Only `node scripts/check-chain-matrix.mjs --release` enforces release readiness for the matrix.
+
+At `c17bed2a2` the matrix has **66 required cells outstanding** across seven enabled testnets. Each needs finality depth, log range, announcer, registry and deployment evidence (35 cells). Each token below needs permit, blacklist and EIP-3009 evidence (27 cells). Each listed feed needs acceptance evidence (four cells).
+
+| Chain ID | Tokens | Feeds | Outstanding |
+| --- | --- | --- | ---: |
+| 11155111 | USDC, EURC | ETH/USD, USDC/USD | 13 |
+| 84532 | USDC, EURC | ETH/USD, USDC/USD | 13 |
+| 11155420 | USDC | — | 8 |
+| 421614 | USDC | — | 8 |
+| 80002 | USDC | — | 8 |
+| 97 | — | — | 5 |
+| 43113 | USDC, EURC | — | 11 |
+
+### Integration evidence at `c17bed2a2`
+
+The [checks](https://github.com/djshellshoxxx/GhostPay/commit/c17bed2a2b6b2b38bfe04ec6bf5d6907c8c294b8/checks) include passing core acceptance, Pages on Anvil, full and lean browser, mobile, Tor fixtures, CLI, CodeQL and lean candidate jobs. The [PR record](https://github.com/djshellshoxxx/GhostPay/pull/1033) reports local approval and permit journeys separately. Tor fixtures do not establish live routing. Lean labels still depend on the browser profile.
+
+[Mythril run 50568659724](https://github.com/djshellshoxxx/GhostPay/actions/runs/50568659724/job/156035273405) failed in the runner after setup succeeded. Report collection and upload passed. GitHub lists [artifact 17343613540](https://github.com/djshellshoxxx/GhostPay/actions/runs/50568659724/artifacts/17343613540) with SHA-256 `5ee792429b40117a9cd1436ad7ea226b5afd8271fa9fb75f631cd67e5436854c` and expiry 2027-01-03 02:58:55 UTC. Download was denied, so the digest and contents remain unverified. Compare the original ZIP, source metadata, exit status and report before classifying the failure. Route incomplete output or tool errors to the CI maintainer and recorded findings to the contract owner. The unchanged contract tree and [separate historical approval process](https://github.com/djshellshoxxx/GhostPay/pull/819) cannot clear this gate.
+
 ## Historical milestones
 
 **Issue #286 item 5, exports and notifications.** Integrated on main `e2c11634` by PR #675, which supersedes donor [PR #570](https://github.com/djshellshoxxx/GhostPay/pull/570), through qualification candidate #681 (hosted CI at the exact head: 42 pass, 0 fail). Download names are fixed and recovery-friendly, and alerts and live regions carry no hashes, amounts or addresses. Status on 2026-12-10: all five #286 items have merged source (masking #708, clipboard #668/#687/#874, lifecycle #691/#689, history #691, exports #675); the deliberate cross-tab lock merged on main `803cddea` (#972, main CI 32/32 passed); the deferred qualification list is in the [final #286 handoff](../handoffs/PRIVACY_UX_286_FINAL_20261210.md).
