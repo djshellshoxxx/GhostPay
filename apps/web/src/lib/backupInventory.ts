@@ -8,11 +8,12 @@ import {
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { inspectJournalBackup } from './attemptJournalPortable';
 import { MAX_ATTEMPT_JOURNAL_PLAINTEXT_BYTES } from './duplicateAttemptJournal';
-import { validateKeystoreEnvelope } from './keystore';
+import { MAX_KEYSTORE_BYTES, validateKeystoreEnvelope } from './keystore';
 import { getSessionPublic } from './session';
 import { inspectMasterBackup, inspectPaymentKeys, parsePublicRecord, STEALTH_EXPORT_FILENAMES } from './stealthExport';
 
 const { inspectReconciliationEnvelope } = createReconciliationApi();
+const SELLER_KEYSTORE = 'ghostpay-keystore.json';
 
 // Preserve a BOM for the strict parsers. Hash the exact bytes, never a re-encoding of the decoded string.
 const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
@@ -48,12 +49,15 @@ export async function createSavedInventory(
   }
   const entries: BackupInventoryEntry[] = [];
   for (const file of files) {
-    const entry = await readFile(file, limits.maxArtifactBytes, signal, (bytes) => {
-      const filename = file.name;
+    const filename = file.name;
+    const maximum = filename === SELLER_KEYSTORE ? MAX_KEYSTORE_BYTES : limits.maxArtifactBytes;
+    const entry = await readFile(file, maximum, signal, (bytes) => {
       const base = { id: String(entries.length + 1).padStart(3, '0'), filename, bytes };
       switch (filename) {
-        case 'ghostpay-keystore.json': {
-          const { meta } = validateKeystoreEnvelope(decoder.decode(bytes));
+        case SELLER_KEYSTORE: {
+          // Spec 18 permits one leading BOM when reading a seller keystore. Spec 19 binds the original bytes.
+          const text = decoder.decode(bytes);
+          const { meta } = validateKeystoreEnvelope(text.startsWith('\uFEFF') ? text.slice(1) : text);
           signers.add(meta.signer);
           return buildInventoryEntry({ ...base, kind: 'seller-keystore-v1', metaAddress: meta.metaAddress });
         }

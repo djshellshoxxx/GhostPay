@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { hexToBytes, utf8ToBytes } from '@noble/hashes/utils.js';
 import { openBackupInventory } from '@ghostpay/ux-vault/portable';
 import { describe, expect, it, vi } from 'vitest';
@@ -8,6 +9,7 @@ import history from '../../../../test-vectors/reconciliation.json';
 import { decryptBackupInventory, verifyBackupInventory } from '../../../../tools/offline-recovery/crypto-core';
 import { compareBackupFiles, createSavedInventory } from './backupInventory';
 import { sealJournal } from './attemptJournalPortable';
+import { MAX_KEYSTORE_BYTES } from './keystore';
 
 const passphrase = 'cobalt lantern cedar harbor';
 const seller = new File([keys.files.valid.text], 'ghostpay-keystore.json');
@@ -46,6 +48,25 @@ describe('inventory of separately saved browser exports', () => {
     await expect(compareBackupFiles(inventory, [...files, historyFile], passphrase, signal)).resolves.toBe(false);
     await expect(compareBackupFiles(inventory, files, 'wrong', signal)).rejects.toThrow();
   }, 120_000);
+
+  it('keeps the exact bytes of a saved seller keystore with its permitted single leading mark', async () => {
+    const text = keys.files.valid.text;
+    const marked = new File(['\uFEFF' + text], seller.name);
+    const sealed = await createSavedInventory([marked], 'tor-ephemeral', passphrase, signal);
+    const independent = await decryptBackupInventory(sealed, passphrase);
+    expect(independent.entries[0]).toMatchObject({
+      byteLength: marked.size,
+      sha256: '0x' + createHash('sha256').update(new Uint8Array(await marked.arrayBuffer())).digest('hex'),
+    });
+    const check = async (file: File): Promise<boolean> => verifyBackupInventory(independent, [
+      { filename: file.name, bytes: new Uint8Array(await file.arrayBuffer()) },
+    ]).ok;
+    expect(await check(marked)).toBe(true);
+    expect(await check(seller)).toBe(false);
+    for (const edited of ['\uFEFF\uFEFF' + text, '\uFEFF' + text.padEnd(MAX_KEYSTORE_BYTES)]) {
+      await expect(createSavedInventory([new File([edited], seller.name)], 'standard', passphrase, signal)).rejects.toThrow();
+    }
+  }, 60_000);
 
   it('checks actual names, envelope headers, seller scope and temporary-session key requirements before sealing', async () => {
     const invalid = [
