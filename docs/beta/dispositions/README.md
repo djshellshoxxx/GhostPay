@@ -11,7 +11,7 @@ The first December 20 snapshot contains 1,186 advertised branch heads and 262 op
 | [Open pull requests](pull-requests.jsonl) | One row per open PR head. Includes the advertised head, draft state, title, base ref and captured base tip. |
 | [Composition history](composition-history.json) | 41 merge events and four reverts in #1032, and 24 merge events in #991. Each merge points to the second-parent range and the effective first-parent tree change. |
 | [Path deltas](path-deltas.jsonl.gz) | Gzip-compressed JSON Lines. The first line is a zero-indexed `path_states` array. Subsequent lines associate a range ID and its exact endpoints with indexes into that array. |
-| [Continuation observations](continuation.json) | Follow-up ports and remaining scope through integration commit `4600906d7`, with a separately pinned #773 descendant. |
+| [Continuation observations](continuation.json) | Follow-up ports and remaining scope through integration commit `4600906d7`, with later ref observations pinned separately. |
 | [Second capture delta](snapshot-delta-20261220.json) | Both source snapshot counts and the exact branch and PR rows that changed by 17:26 UTC. |
 
 ### Reading a disposition
@@ -36,6 +36,7 @@ The second capture found 1,187 advertised branches and 263 open PRs. Two branch 
 | D7 local tooling | The trimmed #665 verifier and #790 local lab are present. Their source-pinned smoke summary covers two verifier scenarios and Chromium layout. Native-product and physical-device coverage remain separate. |
 | #1029 SDK and #780 experience | `0e5e3291d` adds bounded response streaming and cancellation for existing self-hosted Merchant API calls. `c1e795985` restores invalid-field focus and an independent test of the selected secondary RPC. |
 | #773 recovery recognition | `cf7c0f1a7`, a separately observed descendant, adds the file picker and recognition before credential entry. Its source and fixture changes are outside the `4600906d7` comparison. |
+| Later browser and keyboard safeguards | `1aef9be42` checks independent Chromium renderers in the stale checkpoint regression. `181e65145` gives safe seller-key confirmation controls initial focus and exercises Escape and unlock. |
 
 #1034 proposes CODEOWNERS routing from #1002. Repository owners still need to establish protected review on main and resolve #819 against the original Mythril evidence. The newer diagnostic text, prior advisory comparison and current required checks each have separate source pins. [Continuation observations](continuation.json)
 

@@ -228,6 +228,21 @@
       "relation": "descendant-of-integration-comparison",
       "disposition": "partially-recovered",
       "basis": "Recovery file picker recognizes saved keys without credentials and separates encrypted recovery from public receipt or manifest input. Current browser and recovery tests exercise the distinction. The original wider donor and dated records remain pinned."
+    },
+    {
+      "pull_request": 818,
+      "donor": "fd87c060cb3ac851d9ee6fcef90f28e9da0f0d56",
+      "commit": "1aef9be4277fe237d4f32ac6bc6e245878e6c002",
+      "relation": "descendant-of-integration-comparison",
+      "disposition": "partially-recovered",
+      "basis": "The stale-checkpoint browser regression verifies that the competing Chromium pages use independent renderers. The named D3f Firefox and Tor Browser storage-refusal evidence remains separately required."
+    },
+    {
+      "source_commit": "a2d0050f715225c90c06261845eaaf945c49e3ea",
+      "commit": "181e65145a10ebf0b1e34610d8887dc8535bad12",
+      "relation": "descendant-of-integration-comparison",
+      "disposition": "incorporated",
+      "basis": "Seller key confirmation puts Cancel first on destructive or replacement prompts and clears draft authorization on Escape when no confirmed write owns the deletion. The focused keyboard fixture exercises unlock and safe dismissal with encrypted test records."
     }
   ],
   "donor_residuals": [
@@ -267,5 +282,6 @@
       "disposition": "partially-recovered",
       "basis": "The narrower CODEOWNERS mapping is in the separate #1034 proposal at 108cf49ed5e7daeaed788c7d5ab2cd0dc2e8fa4c. Required owner review enforcement remains a protected repository action."
     }
-  ]
+  ],
+  "observed_integration_head": "181e65145a10ebf0b1e34610d8887dc8535bad12"
 }
