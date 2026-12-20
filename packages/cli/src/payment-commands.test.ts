@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { secp256k1 } from '@noble/curves/secp256k1.js';
 import { encodeAbiParameters, encodeFunctionData } from 'viem/utils';
 import { buildErc20Metadata } from '@ghostpay/core-crypto';
@@ -12,10 +12,24 @@ import type { TestIo } from './fixtures.testutil.js';
 import { G } from './fixtures.testutil.js';
 import { rpcSession, verifiedContext } from './payment-context.js';
 import { CHAINS } from '@ghostpay/chain-adapters';
+import * as chainAdapters from '@ghostpay/chain-adapters';
 
 async function execute(name: string, io: TestIo, args: readonly string[]): Promise<number> {
   const c = paymentCommands.find((command) => command.path.join(' ') === name)!;
   return c.handler(new Ctx(io, true), parseArgs(args, c.opts));
+}
+
+/** Change the provider only after the real shared verifier has returned final evidence. */
+async function verifyAfterChange(io: TestIo, args: readonly string[], change: () => void): Promise<number> {
+  const verify = chainAdapters.verifyClaimedPayment;
+  const check = vi.spyOn(chainAdapters, 'verifyClaimedPayment').mockImplementationOnce(async (input) => {
+    const evidence = await verify(input);
+    expect(evidence).toMatchObject({ status: 'received', final: true });
+    change();
+    return evidence;
+  });
+  try { return await execute('payment verify', io, args); }
+  finally { check.mockRestore(); }
 }
 
 describe('payment command trust boundary', () => {
@@ -98,28 +112,18 @@ describe('payment command trust boundary', () => {
     expect(calls).toHaveLength(0);
   });
   it('rejects an implausible head that appears only during the final read', async () => {
-    const { io } = paymentWorld();
-    const send = io.rpcTransport.send.bind(io.rpcTransport);
-    let headReads = 0;
-    io.rpcTransport.send = async (url, body, init) => {
-      const request = JSON.parse(body) as { method: string; id: number };
-      if (request.method === 'eth_blockNumber' && ++headReads > 1) return JSON.stringify({ jsonrpc: '2.0', id: request.id, result: '0x2540be401' });
-      return send(url, body, init);
-    };
-    await expect(execute('payment verify', io, VERIFY_ARGS)).rejects.toMatchObject({ code: 'RPC_FAILURE', exitCode: 4 });
+    const { io, state } = paymentWorld();
+    await expect(verifyAfterChange(io, VERIFY_ARGS, () => {
+      state.head = `0x${(chainAdapters.MAX_PLAUSIBLE_HEAD + 1n).toString(16)}`;
+    })).rejects.toMatchObject({ code: 'RPC_FAILURE', exitCode: 4 });
     expect(io.out).toHaveLength(0);
   });
 
   it('rechecks the secondary canonical block before promoting a corroborated payment', async () => {
     const { io, state } = paymentWorld();
-    const send = io.rpcTransport.send.bind(io.rpcTransport);
-    let primaryHeads = 0;
-    io.rpcTransport.send = async (url, body, init) => {
-      const request = JSON.parse(body) as { method: string };
-      if (request.method === 'eth_blockNumber' && !url.includes('secondary') && ++primaryHeads > 1) state.secondaryBlockHash = `0x${'ee'.repeat(32)}`;
-      return send(url, body, init);
-    };
-    expect(await execute('payment verify', io, [...VERIFY_ARGS, '--secondary-rpc-file', 'secondary.txt'])).toBe(1);
+    expect(await verifyAfterChange(io, [...VERIFY_ARGS, '--secondary-rpc-file', 'secondary.txt'], () => {
+      state.secondaryBlockHash = `0x${'ee'.repeat(32)}`;
+    })).toBe(1);
     expect(stdoutJson(io)).toMatchObject({ status: 'reorganization-detected', paymentVerified: false });
   });
 

@@ -6925,3 +6925,7 @@ Codex wallet on `mission/scan-consent` at `0c7d6516c601bcedb91d2cb8a718e6d42c4e1
 ### Direct sweep review browser checks, 2026-12-20
 
 Codex pay worker on `mission/sweep-browser` at `0c7d6516c601bcedb91d2cb8a718e6d42c4e1c18` owns only direct sweep checks and fixtures in `apps/web/e2e/**`, coordinated with the sweep worker on the approval step. Preserve native, ERC-20, replacement, recovery and multi-tab assertions. Use #772, #793 and #794 as references.
+
+### CLI seller finality fixtures, 2026-12-20
+
+Codex invoice worker on `mission/cli-finality` at `9db19c67ab9af85edef7495c870c703d9ebf03d7` owns the finality tests in `packages/cli/src/{reconcile-command,payment-commands}.test.ts`. Inject provider changes at the intended CLI review phase after #781's additional head read. Verify exact refusal codes and absence of publication while preserving the production checks.

@@ -169,17 +169,19 @@ it('rejects a mixed-fork context when a reorg happens between two individually v
 it('rejects an implausible chain head first reported by the final review guard', async () => {
   const { MAX_PLAUSIBLE_HEAD } = await import('@ghostpay/chain-adapters');
   const w = await reconciliationWorld();
-  const send = w.io.rpcTransport.send.bind(w.io.rpcTransport); let headReads = 0;
-  w.io.rpcTransport.send = async (...args) => {
-    const request = JSON.parse(args[1]) as { method: string };
-    const response = await send(...args);
-    if (request.method !== 'eth_blockNumber' || ++headReads < 3) return response;
-    const parsed = JSON.parse(response) as { result: string };
-    parsed.result = `0x${(MAX_PLAUSIBLE_HEAD + 1n).toString(16)}`;
-    return JSON.stringify(parsed);
-  };
-  expect(await run(['reconcile', 'propose', '--in', 'history.json', ...RECON_CREDS, ...RECON_LIVE, '--record', w.recordId, '--out', 'proposal.json', '--json'], w.io)).toBe(1);
-  expect(w.io.files.has('proposal.json')).toBe(false);
+  const proto = reconciliationApi.ReconciliationVault.prototype as ReconciliationVaultHandle;
+  const review = vi.spyOn(proto, 'proposals');
+  review.mockImplementationOnce(async function (this: ReconciliationVaultHandle, ...args) {
+    review.mockRestore();
+    const matches = await this.proposals(...args);
+    w.state.head = `0x${(MAX_PLAUSIBLE_HEAD + 1n).toString(16)}`;
+    return matches;
+  });
+  try {
+    expect(await run(['reconcile', 'propose', '--in', 'history.json', ...RECON_CREDS, ...RECON_LIVE, '--record', w.recordId, '--out', 'proposal.json', '--json'], w.io)).toBe(1);
+    expect(JSON.parse(w.io.err.join(''))).toMatchObject({ error: { code: 'STALE_CANONICAL_CONTEXT' } });
+    expect(w.io.files.has('proposal.json')).toBe(false);
+  } finally { review.mockRestore(); }
 });
 it('detects a source changed while current evidence is being read', async () => {
   const w = await reconciliationWorld(); await proposed(w);
@@ -278,15 +280,21 @@ it('rejects a reviewed record absent from current evidence and a changed provide
 it('fails final review if observations change or canonical finality disappears during work', async () => {
   for (const change of ['observations', 'canonical'] as const) {
     const w = await reconciliationWorld(); await proposed(w);
-    const send = w.io.rpcTransport.send.bind(w.io.rpcTransport); let heads = 0; let modified = false;
-    w.io.rpcTransport.send = async (...args) => {
-      const request = JSON.parse(args[1]) as { method: string };
-      const response = await send(...args);
-      if (change === 'observations' && !modified) { modified = true; w.io.files.set('current.json', w.io.files.get('current.json')! + '\n'); }
-      if (change !== 'canonical' || request.method !== 'eth_blockNumber' || ++heads < 3) return response;
-      const value = JSON.parse(response) as { result: string }; value.result = '0x64'; return JSON.stringify(value);
-    };
-    expect(await run(confirmArgs, w.io)).toBe(1); expect(w.io.files.has('confirmed.json')).toBe(false);
+    const proto = reconciliationApi.ReconciliationVault.prototype as ReconciliationVaultHandle;
+    const review = vi.spyOn(proto, 'confirmProposal');
+    review.mockImplementationOnce(async function (this: ReconciliationVaultHandle, ...args) {
+      review.mockRestore();
+      const result = await this.confirmProposal(...args);
+      if (change === 'observations') w.io.files.set('current.json', w.io.files.get('current.json')! + '\n');
+      else w.state.head = '0x64';
+      return result;
+    });
+    try {
+      expect(await run(confirmArgs, w.io)).toBe(1);
+      const code = change === 'observations' ? 'STALE_CONTEXT' : 'STALE_CANONICAL_CONTEXT';
+      expect(JSON.parse(w.io.err.join(''))).toMatchObject({ error: { code } });
+      expect(w.io.files.has('confirmed.json')).toBe(false);
+    } finally { review.mockRestore(); }
   }
 });
 
