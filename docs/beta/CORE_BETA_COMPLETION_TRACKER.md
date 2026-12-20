@@ -55,7 +55,17 @@ At `c17bed2a2` the matrix has **66 required cells outstanding** across seven ena
 
 The [checks](https://github.com/djshellshoxxx/GhostPay/commit/c17bed2a2b6b2b38bfe04ec6bf5d6907c8c294b8/checks) include passing core acceptance, Pages on Anvil, full and lean browser, mobile, Tor fixtures, CLI, CodeQL and lean candidate jobs. The [PR record](https://github.com/djshellshoxxx/GhostPay/pull/1033) reports local approval and permit journeys separately. Tor fixtures do not establish live routing. Lean labels still depend on the browser profile.
 
-[Mythril run 50568659724](https://github.com/djshellshoxxx/GhostPay/actions/runs/50568659724/job/156035273405) failed in the runner after setup succeeded. Report collection and upload passed. GitHub lists [artifact 17343613540](https://github.com/djshellshoxxx/GhostPay/actions/runs/50568659724/artifacts/17343613540) with SHA-256 `5ee792429b40117a9cd1436ad7ea226b5afd8271fa9fb75f631cd67e5436854c` and expiry 2027-01-03 02:58:55 UTC. Download was denied, so the digest and contents remain unverified. Compare the original ZIP, source metadata, exit status and report before classifying the failure. Route incomplete output or tool errors to the CI maintainer and recorded findings to the contract owner. The unchanged contract tree and [separate historical approval process](https://github.com/djshellshoxxx/GhostPay/pull/819) cannot clear this gate.
+[Mythril run 50568659724](https://github.com/djshellshoxxx/GhostPay/actions/runs/50568659724/job/156035273405) failed in the runner after setup succeeded. Report collection and upload passed. GitHub lists [artifact 17343613540](https://github.com/djshellshoxxx/GhostPay/actions/runs/50568659724/artifacts/17343613540) with SHA-256 `5ee792429b40117a9cd1436ad7ea226b5afd8271fa9fb75f631cd67e5436854c` and expiry 2027-01-03 02:58:55 UTC. A [read-only job](https://github.com/djshellshoxxx/GhostPay/actions/runs/50592788704/job/156110174507) verified the original ZIP digest, both source pins and the complete 283,806-byte report (SHA-256 `74ca39fc912af03cbe4a1996ae2dab71b2f15fd58d32659a11529c91143f94c0`). All five documents reported success and null errors. The three commands with findings exited 1. The runner therefore failed on reported issues. Neither a successful document nor the issue count establishes exploitability or complete analysis.
+
+| Runner target | Reported | Matching records |
+| --- | ---: | --- |
+| GhostPayRouter | 0 | — |
+| GhostPaySweepRelayer | 1 | R1 |
+| GhostPayPolicyRouter | 0 | — |
+| PolicyAccount | 2 | R2–R3 |
+| PolicyAccountFactory | 8 | R4–R11 |
+
+The [advisory comparison](https://github.com/djshellshoxxx/GhostPay/actions/runs/50592886978/job/156110475331) used the checker and registry from [#819 at cb1c5364](https://github.com/djshellshoxxx/GhostPay/tree/cb1c5364481967e84d82b3670aa67bbc33a5dc93) against the original checkout. All 11 records matched, with zero unlisted or blocked. It ran in report mode without Forge results. It confers no gate authority. Preserve the original failure metadata. The [owner handoff](https://github.com/djshellshoxxx/GhostPay/blob/cb1c5364481967e84d82b3670aa67bbc33a5dc93/docs/handoffs/MYTHRIL_DISPOSITION_GATE_20261202.md) requires protected review or CODEOWNERS and owner integration of #819. Keep #1033 blocked pending that decision and mandatory checks on the resulting candidate. The records apply to this source only.
 
 ## Historical milestones
 
