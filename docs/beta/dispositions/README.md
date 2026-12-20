@@ -6,6 +6,7 @@ The first December 20 snapshot contains 1,186 advertised branch heads and 262 op
 
 | File | Contents |
 | --- | --- |
+| [Check runs and commit statuses](CHECKS.md) | Paginated GitHub reads for all 1,144 distinct commits in the second capture. |
 | [Snapshot](snapshot.json) | Source pins, input and output digests, scope, row counts and path-state columns. |
 | [Branches](branches.jsonl) | One row per advertised `refs/heads/` head. Includes the exact open PR aliases, plus any same-named open PR whose head differs. |
 | [Open pull requests](pull-requests.jsonl) | One row per open PR head. Includes the advertised head, draft state, title, base ref and captured base tip. |

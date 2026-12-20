@@ -45,6 +45,9 @@ test.describe('help without JavaScript', () => {
     await expect(master).toContainText('Keep the encrypted keystore');
     await expect(master).toContainText('Implemented');
     const section = page.locator('#keys-backups').locator('..');
+    await expect(section).toContainText('Recover from a file');
+    await expect(section).toContainText('Only a seller keystore restores your original invoice-signing key');
+    await expect(section).toContainText('A public payment record needs no passphrase');
     await expect(section).toContainText('tools/offline-recovery/README.md');
     await expect(section).toContainText('tools/payment-journal-reader/README.md');
     await expect(section).toContainText('Restore the file in Pay');

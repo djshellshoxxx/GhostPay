@@ -1,13 +1,27 @@
 # Deviations, assumptions and open items (apps/web)
 
-Real code in `packages/*` wins over the docs. Items below are differences from `docs/APP_AND_RELAYER_SPEC.md` section 1,
-the roadmap features or the brief, plus things that are deliberately not done. Nothing here was verified against a real
-wallet, a real chain or a real RPC provider; all of that is mocked.
+The implementation in `packages/*` defines the supported behavior. Earlier notes below cover broader historical
+plans. For the current scope, source pins and remaining checks, see the
+[standard-payment tracker](../../docs/beta/CORE_BETA_COMPLETION_TRACKER.md). Browser fixtures and local Anvil
+transactions exercise different paths. Public testnet configuration, wallet checks and release signing need separate evidence.
+
+## Local recovery and scan limits
+
+The accepted [D3 decisions](https://github.com/djshellshoxxx/GhostPay/blob/d57edadaf8f98a9ea32d4d65333d5501afff0843/docs/engineering/OWNER_DECISIONS_20261203.md#L38-L45)
+replace the earlier presence-marker proposal. [Encrypted scan checkpoints](../../docs/developer/private-scan-checkpoints.md)
+keep a cursor and bounded observations together. A stale writer cannot overwrite a newer committed copy.
+Legacy v1–v4 bookmarks are ignored and removed by name on a best-effort basis. Resuming reveals historical block
+requests to the selected RPC providers. An outright storage refusal permits an explicitly temporary scan with no saved
+progress or invoice reconciliation. A damaged existing store or a failed write still blocks durable progress.
+Private-window qualification in both Firefox and Tor Browser remains a release requirement.
+
+Wallet history retains its 128-record and 100,000-character active snapshot limits. Diagnostics describe copy
+health without revealing records. Only a confirmed individual recovery can temporarily consider a 129th record while
+merging valid copies. Ambiguous outcomes, conflicts and unreadable history continue to block payment.
+Keep original files and browser data until the restored identity and history have been checked independently.
 
 ## Dependencies
-1. `@noble/hashes` (2.4.0) is declared in `package.json` because the keystore uses its scrypt. It was already installed (hoisted,
-   used by `core-crypto`), nothing was downloaded, but `package-lock.json` has no entry for it under `apps/web`. Run
-   `npm install --package-lock-only` once (a root-level change that was out of this task's ownership).
+1. The web workspace and lockfile pin `@noble/hashes` 2.4.0 for scrypt.
 2. The app resolves `@ghostpay/*` through their built `dist/` (their `main`/`types`). Build those packages first on a clean checkout.
 
 ## Not implemented (and why)

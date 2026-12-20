@@ -158,7 +158,6 @@ export function StealthExportRecovery(props: {
   const needsPassphrase = recognized !== undefined && recognized.kind !== 'public' && canLoad;
   const working = busy || props.recovery?.importing === true;
 
-
   const onDownloadRaw = (index: number): void => {
     const keys = held.current;
     try {
@@ -333,5 +332,3 @@ export function StealthExportRecovery(props: {
 }
 
 // i18n-use: recoveryFile.keystore recoveryFile.keypair recoveryFile.master stealthExport.open.scope.single stealthExport.open.scope.selected stealthExport.open.scope.allDiscovered stealthExport.open.chooseFile stealthExport.open.master.done stealthExport.open.working stealthExport.raw.done stealthExport.verify.success stealthExport.open.replace.savedTitle stealthExport.open.replace.savedBody stealthExport.open.replace.title stealthExport.open.replace.body
-
-// i18n-use: recoveryFile.keystore recoveryFile.keypair recoveryFile.master

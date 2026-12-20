@@ -1,9 +1,7 @@
 // @vitest-environment jsdom
 /**
- * Regression coverage for the unresolved QA-I1 and REV-I6 journal policy decisions.
- *
- * These are safety baselines, NOT an implementation of the optional recovery/reset flow
- * or a raised capacity.  In particular, never interpret an invalid journal as empty.
+ * D3b and D3g retain the journal limits and require a non-destructive diagnosis for QA-I1 and REV-I6.
+ * Never interpret an invalid journal as empty or evict an attempt to make room for another.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {

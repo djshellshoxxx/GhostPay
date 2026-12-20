@@ -832,6 +832,10 @@ Reachable only through `devDependencies`. None of these is shipped in `apps/web/
 | `bitcoin/bips` | see above | Source of test vectors | Data only. |
 | ERC-5564 / ERC-6538 / EIP-2612 / EIP-712 / EIP-1167 / ERC-4337 text | CC0 | Specifications implemented or referenced | No code taken, except the CC0 announcer above. |
 
+### Local browser qualification
+
+The optional [device compatibility tools](tools/device-compatibility/README.md) use Python’s standard library for the local server, matrix and native driver client. The optional automation driver uses [Python Playwright 1.62.0](https://github.com/microsoft/playwright-python/blob/v1.62.0/LICENSE) (Apache-2.0) in a separate environment. Operators supply their own browsers and device drivers. The lean site and standalone readers exclude these tools and binaries.
+
 ## 5. Not covered by this register
 
 - Tools installed outside npm: Foundry 1.8.5 (forge, anvil, cast), solc 0.8.28, Slither 0.11.6 and solc-select 1.2.0 (installed by CI with pip), Playwright browsers, Node 22. Their licences are not tabulated here; CI pins their versions in `.github/workflows/ci.yml`.
