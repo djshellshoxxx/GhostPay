@@ -624,9 +624,14 @@ summary {
       <div id="inventory-verify-section" class="card" hidden>
         <h3>2. Select Saved Backup Files to Check</h3>
         <div class="field">
-          <label for="inventory-backup-files">Choose all saved backup files in your set</label>
-          <input id="inventory-backup-files" type="file" multiple>
-          <p class="field-help">Files are hashed locally in memory with SHA-256 and never uploaded or stored.</p>
+          <label for="inventory-backup-files">Choose or replace saved backup files</label>
+          <input id="inventory-backup-files" type="file" multiple aria-describedby="inventory-file-help">
+          <p class="field-help" id="inventory-file-help">Files are hashed locally in memory with SHA-256 and never uploaded or stored. Keep files with the same name in separate folders and add each in turn.</p>
+        </div>
+        <div class="field">
+          <label for="inventory-add-files">Add files from another folder</label>
+          <input id="inventory-add-files" type="file" multiple disabled aria-describedby="inventory-file-help">
+          <p id="inventory-file-count" class="field-help"></p>
         </div>
         <label class="checkbox-row">
           <input id="inventory-strict-extra" type="checkbox">
@@ -634,6 +639,7 @@ summary {
         </label>
         <div class="btn-row">
           <button id="inventory-verify-btn" type="button" class="btn-primary" disabled>Verify Selected Backup Files</button>
+          <button id="inventory-clear-files" type="button">Clear file selection</button>
         </div>
       </div>
 

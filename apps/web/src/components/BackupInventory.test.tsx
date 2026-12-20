@@ -2,6 +2,8 @@
 import { File as BrowserFile } from 'node:buffer';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
+import { hexToBytes } from '@noble/hashes/utils.js';
+import tags from '../../../../test-vectors/tags.json';
 import { BACKUP_INVENTORY_FILENAME } from '@ghostpay/ux-vault/portable';
 import { notifyAppLock } from '../lib/appLock';
 import {
@@ -70,6 +72,49 @@ it('compares actual files in a fresh session without verifying or replacing the 
   }
 }, 120_000);
 
+it('adds distinct files with the same fixed name only when requested and clears selections on submit', async () => {
+  const save = vi.spyOn(common, 'downloadText').mockImplementation(() => undefined);
+  const files = tags.valid.slice(0, 2).map(({ archiveHex }) => new BrowserFile([hexToBytes(archiveHex)], 'ghostpay-tags.gpa'));
+  await open();
+  const add = 'Add files from another folder';
+  expect(screen.queryByLabelText(add)).toBeNull();
+  fields('Saved backup files', [files[0]!]);
+  fields(add, [files[1]!]);
+  expect(screen.getByText('Selected files 2')).toBeTruthy();
+  fields('Saved backup files', [files[1]!]);
+  expect(screen.getByText('Selected files 1')).toBeTruthy();
+  fields(add, [files[0]!]);
+  fill('Inventory passphrase', pass);
+  fill('Repeat inventory passphrase', pass);
+  submit('Download encrypted inventory');
+  expect(screen.queryByLabelText(add)).toBeNull();
+  await screen.findByText(/Inventory download started/, {}, { timeout: 60_000 });
+  const [name, sealed] = save.mock.calls[0]!;
+  expect(JSON.parse(sealed)).toMatchObject({ sessionProfile: 'standard', count: 2 });
+  fireEvent.click(screen.getByRole('button', { name: 'Check saved inventory' }));
+  fields('Encrypted inventory file', [new BrowserFile([sealed], name)]);
+  fields('Saved backup files', [files[0]!]);
+  fields(add, [files[1]!]);
+  fill('Inventory passphrase', pass);
+  submit('Compare saved files');
+  expect(screen.queryByLabelText(add)).toBeNull();
+  await screen.findByText(/All selected files match/, {}, { timeout: 60_000 });
+  expect(document.body.innerHTML).not.toContain(files[0]!.name);
+  expect(save).toHaveBeenCalledOnce();
+}, 120_000);
+
+it('refuses a cumulative over-limit selection without hashing a partial set', async () => {
+  const file = new BrowserFile(['text'], 'private-file-1.json');
+  const read = vi.spyOn(file, 'arrayBuffer');
+  await open();
+  fields('Saved backup files', Array<BrowserFile>(256).fill(file));
+  fields('Add files from another folder', [file]);
+  expect(screen.queryByText(/Selected files/)).toBeNull();
+  expect(screen.getByText(/Too many files/)).toBeTruthy();
+  expect(read).not.toHaveBeenCalled();
+  expect(document.body.innerHTML).not.toContain(file.name);
+});
+
 it.each(['lock', 'close', 'clear', 'replace', 'unmount'])('rejects a delayed download after %s', async (reason) => {
   const save = vi.spyOn(common, 'downloadText').mockImplementation(() => undefined);
   let finish!: (text: string) => void;
@@ -99,6 +144,7 @@ it('clears a partial credential on lock and never echoes a filename or an error 
   vi.spyOn(file, 'arrayBuffer').mockRejectedValue(new Error(privateName));
   create(file);
   await screen.findByText(/Could not create the inventory/);
+  expect(screen.queryByText(/Selected files/)).toBeNull();
   expect(document.body.innerHTML).not.toContain(privateName);
   expect(save).not.toHaveBeenCalled();
 });

@@ -284,6 +284,29 @@ async function runViewportSuite(browser, htmlUrl, fixtures, viewport) {
   await page.waitForSelector('#inventory-output .banner-err');
   assert.equal(await page.locator('[data-inventory-status="missing"]').count(), 2);
 
+  // A second directory can contain another real backup with the same fixed name. Adding is explicit.
+  await page.setInputFiles('#inventory-file', fixtures.multiInventoryPath);
+  await page.fill('#inventory-passphrase', S.passphrase);
+  await page.click('#inventory-unlock');
+  await page.waitForSelector('#inventory-verify-section:not([hidden])');
+  assert.equal(await page.isDisabled('#inventory-add-files'), true);
+  await page.setInputFiles('#inventory-backup-files', [fixtures.invKeystorePath, fixtures.invKeypairPath, fixtures.invTagsPath]);
+  await page.waitForSelector('#inventory-add-files:enabled');
+  await page.setInputFiles('#inventory-add-files', fixtures.otherTagsPath);
+  await page.click('#inventory-verify-btn');
+  await page.waitForSelector('#inventory-output .banner-ok');
+  assert.equal(await page.locator('[data-inventory-status="verified"]').count(), 4);
+  assert.equal(await page.locator('#inventory-add-files').evaluate(input => input.files.length), 0);
+  assert.equal(await page.locator('#inventory-backup-files').evaluate(input => input.files.length), 0);
+  await page.setInputFiles('#inventory-add-files', fixtures.otherTagsPath);
+  await page.click('#inventory-verify-btn');
+  await page.waitForSelector('#inventory-output .banner-err');
+  assert.equal(await page.locator('[data-duplicate-inputs-banner="true"]').count(), 1);
+  await page.click('#inventory-clear-files');
+  assert.equal(await page.isDisabled('#inventory-verify-btn'), true);
+  assert.equal(await page.isDisabled('#inventory-add-files'), true);
+  assert.equal(await page.textContent('#inventory-output'), '');
+
   // --- Scenario 5: Wrong passphrase & tampered ciphertext fail closed with zero secret leakage ---
   await page.click('#tab-recover');
   await page.setInputFiles('#recovery-file', fixtures.keystorePath);
@@ -543,6 +566,19 @@ async function main() {
     const inventoryPath = join(dir, 'ghostpay-backup-inventory.json');
     writeFileSync(inventoryPath, invText, 'utf8');
 
+    const otherTagsPath = join(mkdtempSync(join(dir, 'other-tags-')), 'ghostpay-tags.gpa');
+    const otherTags = hexToBytes(T.valid[1].archiveHex);
+    writeFileSync(otherTagsPath, otherTags);
+    const multi = createBackupInventory({
+      sessionProfile: 'tor-ephemeral',
+      createdAt: '2026-12-17T06:01:00Z',
+      entries: [...inventory.entries, buildInventoryEntry({
+        id: '04-tags', kind: 'tag-archive-v1', filename: 'ghostpay-tags.gpa', bytes: otherTags,
+      })],
+    });
+    const multiInventoryPath = join(dir, 'multi-folder-inventory.json');
+    writeFileSync(multiInventoryPath, await sealBackupInventory(multi, { passphrase: S.passphrase, N: 16384 }), 'utf8');
+
     const paginatedRecords = Array.from({ length: 250 }, (_, i) => ({
       chainId: 11155111,
       createdAt: 1700000000000 + i,
@@ -576,6 +612,8 @@ async function main() {
       tagsPaginatedPath,
       oversizedAnnouncementPath,
       inventoryPath,
+      multiInventoryPath,
+      otherTagsPath,
       invKeystorePath,
       invKeypairPath,
       invTagsPath,

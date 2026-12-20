@@ -1,5 +1,5 @@
 import { useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { BACKUP_INVENTORY_FILENAME } from '@ghostpay/ux-vault/portable';
+import { BACKUP_INVENTORY_FILENAME, BACKUP_INVENTORY_LIMITS } from '@ghostpay/ux-vault/portable';
 import { compareBackupFiles, createSavedInventory } from '../lib/backupInventory';
 import { displayMessage, type DisplayMessage } from '../lib/errors';
 import { downloadText, Field, Notice } from './Common';
@@ -29,6 +29,18 @@ export function BackupInventory(): ReactNode {
   const clear = (): void => { operation.stop(); reset(); };
   const changeMode = (next: boolean): void => { clear(); setChecking(next); };
 
+  const chooseFiles = (input: HTMLInputElement, append: boolean): void => {
+    const selection = input.files;
+    if (!selection?.length || busy) return;
+    const previous = append ? files : [];
+    const maximum = checking ? BACKUP_INVENTORY_LIMITS.maxVerifyFiles : BACKUP_INVENTORY_LIMITS.maxEntries;
+    if (previous.length + selection.length > maximum) {
+      setFiles([]);
+      setMessage({ kind: 'error', text: { key: 'backupInventory.tooMany', values: { maximum } } });
+    } else setFiles([...previous, ...Array.from(selection)]);
+    input.value = '';
+  };
+
   const submit = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
     if (busy || !details.current?.open) return;
@@ -38,6 +50,9 @@ export function BackupInventory(): ReactNode {
     const reject = (text: DisplayMessage): void => { setMessage({ kind: 'error', text }); };
     if (pass.current) pass.current.value = '';
     if (repeat.current) repeat.current.value = '';
+    // Release the controls even on validation or disk failure. Only this submission keeps the selected files.
+    setFiles([]);
+    setInventory(undefined);
     if (!files.length || (checking && !inventory)) return reject({ key: 'backupInventory.choose' });
     if (!checking) {
       const problem = newPassphraseProblem({ pass: secret, pass2: confirmation, suggested: undefined });
@@ -79,7 +94,7 @@ export function BackupInventory(): ReactNode {
         <button type="button" className="btn" disabled={busy} aria-pressed={!checking} onClick={() => { changeMode(false); }}>{t('backupInventory.create')}</button>
         <button type="button" className="btn" disabled={busy} aria-pressed={checking} onClick={() => { changeMode(true); }}>{t('backupInventory.check')}</button>
       </div>
-      <form ref={form} className="stack" key={String(checking)} onSubmit={submit} onChange={() => { setMessage(undefined); }} autoComplete="off">
+      <form ref={form} className="stack" key={String(checking)} onSubmit={submit} onChangeCapture={() => { setMessage(undefined); }} autoComplete="off">
         {!checking && <p className="hint">{t('backupInventory.privacy')}</p>}
         {checking && <Field label={t('backupInventory.inventoryFile')}>{(id) => <>
           <input id={id} type="file" disabled={busy} aria-describedby={inventory ? id + '-chosen' : undefined}
@@ -88,9 +103,12 @@ export function BackupInventory(): ReactNode {
         </>}</Field>}
         <Field label={t('backupInventory.files')} hint={t('backupInventory.formats')}>{(id, hint) => <>
           <input id={id} type="file" multiple disabled={busy} aria-describedby={files.length ? hint + ' ' + id + '-chosen' : hint}
-            onChange={(e) => { setFiles(Array.from(e.currentTarget.files ?? [])); e.currentTarget.value = ''; }} />
+            onChange={(e) => { chooseFiles(e.currentTarget, false); }} />
           {files.length > 0 && <p role="status" id={id + '-chosen'}>{t('backupInventory.count', { count: files.length })}</p>}
         </>}</Field>
+        {files.length > 0 && <Field label={t('backupInventory.addFiles')}>{(id) =>
+          <input id={id} type="file" multiple disabled={busy} onChange={(e) => { chooseFiles(e.currentTarget, true); }} />
+        }</Field>}
         {!checking && <div className="check">
           <label><input ref={temporary} type="checkbox" disabled={busy} /> {t('backupInventory.temporary')}</label>
           <p className="hint">{t('backupInventory.temporaryHint')}</p>

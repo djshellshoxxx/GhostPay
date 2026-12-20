@@ -210,6 +210,9 @@ function init(): void {
   const inventorySummary = byId<HTMLDivElement>('inventory-summary');
   const inventoryVerifySection = byId<HTMLDivElement>('inventory-verify-section');
   const inventoryBackupFilesInput = byId<HTMLInputElement>('inventory-backup-files');
+  const inventoryAddFilesInput = byId<HTMLInputElement>('inventory-add-files');
+  const inventoryFileCount = byId<HTMLParagraphElement>('inventory-file-count');
+  const inventoryClearFiles = byId<HTMLButtonElement>('inventory-clear-files');
   const inventoryStrictExtra = byId<HTMLInputElement>('inventory-strict-extra');
   const inventoryVerifyBtn = byId<HTMLButtonElement>('inventory-verify-btn');
   const inventoryOutput = byId<HTMLDivElement>('inventory-output');
@@ -773,13 +776,24 @@ function init(): void {
     return n;
   }
 
+  function clearSelectedBackups(): void {
+    backupFilesOpId++;
+    selectedBackupDigests = [];
+    inventoryBackupFilesInput.value = '';
+    inventoryAddFilesInput.value = '';
+    inventoryAddFilesInput.disabled = true;
+    inventoryFileCount.textContent = '';
+    inventoryVerifyBtn.disabled = true;
+    inventoryOutput.replaceChildren();
+  }
+
   function clearAndWipeAll(showStatusMessage = true): void {
     // H1: Advance epoch and every op counter BEFORE wiping so any in-flight async operation discards its result.
     wipeEpoch++;
     step1OpId++;
     deriveOpId++;
     inventoryOpId++;
-    backupFilesOpId++;
+    clearSelectedBackups();
 
     wipeList(step1Wipers);
     wipeList(deriveWipers);
@@ -798,7 +812,6 @@ function init(): void {
       selectedInventoryBytes = null;
     }
     openedInventory = null;
-    selectedBackupDigests = [];
 
     recoveryFileInput.value = '';
     clearRecoveryPassphrase();
@@ -819,10 +832,7 @@ function init(): void {
     inventoryUnlockBtn.disabled = true;
     inventorySummary.replaceChildren();
     inventoryVerifySection.hidden = true;
-    inventoryBackupFilesInput.value = '';
     inventoryStrictExtra.checked = false;
-    inventoryVerifyBtn.disabled = true;
-    inventoryOutput.replaceChildren();
 
     if (showStatusMessage) {
       setStatus('ok', 'Cleared and wiped all held key buffers and screen contents.');
@@ -1184,13 +1194,9 @@ function init(): void {
         selectedInventoryBytes = null;
       }
       clearInventoryPassphrase();
-      backupFilesOpId++;
-      selectedBackupDigests = [];
-      inventoryBackupFilesInput.value = '';
-      inventoryVerifyBtn.disabled = true;
+      clearSelectedBackups();
       openedInventory = null;
       inventorySummary.replaceChildren();
-      inventoryOutput.replaceChildren();
       inventoryVerifySection.hidden = true;
       inventoryUnlockBtn.disabled = true;
 
@@ -1228,9 +1234,9 @@ function init(): void {
   inventoryPassInput.addEventListener('input', () => {
     if (selectedInventoryBytes === null) return;
     inventoryOpId++;
+    clearSelectedBackups();
     openedInventory = null;
     inventorySummary.replaceChildren();
-    inventoryOutput.replaceChildren();
     inventoryVerifySection.hidden = true;
     updateUnlockButtons();
     setStatus('neutral', 'Unlock the inventory before checking the files.');
@@ -1245,7 +1251,7 @@ function init(): void {
 
       unlocking = true;
       updateUnlockButtons();
-      inventoryOutput.replaceChildren();
+      clearSelectedBackups();
       setStatus('neutral', 'Decrypting backup inventory offline…');
       const pass = inventoryPassInput.value;
       clearInventoryPassphrase();
@@ -1272,50 +1278,50 @@ function init(): void {
     })();
   });
 
-  inventoryBackupFilesInput.addEventListener('change', () => {
-    void (async () => {
-      const epoch = wipeEpoch;
-      const op = ++backupFilesOpId;
-
-      selectedBackupDigests = [];
-      inventoryOutput.replaceChildren();
-      inventoryVerifyBtn.disabled = true;
-
-      const fileList = inventoryBackupFilesInput.files;
-      if (fileList === null || fileList.length === 0) return;
-
-      if (fileList.length > LIMITS.maxBackupFiles) {
-        setStatus('err', 'tooLarge: too many files selected (maximum 1024 files per backup set)');
-        return;
-      }
-
-      setStatus('neutral', `Hashing ${String(fileList.length)} selected backup file(s) locally…`);
-      const digests: BackupFileDigestInput[] = [];
-      try {
-        // M1: Stream-hash one file at a time and wipe each buffer immediately so memory stays bounded.
-        for (let i = 0; i < fileList.length; i++) {
-          const f = fileList[i];
-          if (f === undefined) continue;
-          const bytes = await readFileBytes(f, LIMITS.tagArchiveBytes);
-          try {
-            if (epoch !== wipeEpoch || op !== backupFilesOpId) return;
-            digests.push({ filename: f.name, ...hashBackupBytes(bytes) });
-          } finally {
-            wipe(bytes);
-          }
+  async function selectBackupFiles(input: HTMLInputElement, append: boolean): Promise<void> {
+    const fileList = input.files;
+    if (openedInventory === null || fileList === null || fileList.length === 0) return;
+    const previous = append ? selectedBackupDigests : [];
+    if (previous.length + fileList.length > LIMITS.maxBackupFiles) {
+      clearSelectedBackups();
+      setStatus('err', 'tooLarge: too many files selected (maximum 1024 files per backup set)');
+      return;
+    }
+    // Release the picker immediately. Retain only local hashes and original names between selections.
+    const files = Array.from(fileList);
+    clearSelectedBackups();
+    const epoch = wipeEpoch;
+    const op = backupFilesOpId;
+    setStatus('neutral', `Hashing ${String(files.length)} selected backup file(s) locally…`);
+    const digests = [...previous];
+    try {
+      for (const file of files) {
+        const bytes = await readFileBytes(file, LIMITS.tagArchiveBytes);
+        try {
+          if (epoch !== wipeEpoch || op !== backupFilesOpId) return;
+          digests.push({ filename: file.name, ...hashBackupBytes(bytes) });
+        } finally {
+          wipe(bytes);
         }
-      } catch (err) {
-        if (epoch !== wipeEpoch || op !== backupFilesOpId) return;
-        selectedBackupDigests = [];
-        setStatus('err', safeErrorMessage(err));
-        return;
       }
-
+    } catch (err) {
       if (epoch !== wipeEpoch || op !== backupFilesOpId) return;
-      selectedBackupDigests = digests;
-      inventoryVerifyBtn.disabled = openedInventory === null || selectedBackupDigests.length === 0;
-      setStatus('neutral', `Hashed ${String(selectedBackupDigests.length)} backup file(s). Click Verify Selected Backup Files.`);
-    })();
+      setStatus('err', safeErrorMessage(err));
+      return;
+    }
+    if (epoch !== wipeEpoch || op !== backupFilesOpId) return;
+    selectedBackupDigests = digests;
+    inventoryFileCount.textContent = `Selected files ${String(digests.length)}`;
+    inventoryAddFilesInput.disabled = false;
+    inventoryVerifyBtn.disabled = false;
+    setStatus('neutral', `Hashed ${String(digests.length)} backup file(s). Click Verify Selected Backup Files.`);
+  }
+
+  inventoryBackupFilesInput.addEventListener('change', () => { void selectBackupFiles(inventoryBackupFilesInput, false); });
+  inventoryAddFilesInput.addEventListener('change', () => { void selectBackupFiles(inventoryAddFilesInput, true); });
+  inventoryClearFiles.addEventListener('click', () => {
+    clearSelectedBackups();
+    setStatus('neutral', 'Selection cleared. Choose the files to check.');
   });
 
   inventoryStrictExtra.addEventListener('change', () => {
