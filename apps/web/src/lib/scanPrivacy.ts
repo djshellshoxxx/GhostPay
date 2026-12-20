@@ -28,6 +28,7 @@ import {
   type RpcTransport,
 } from '@ghostpay/chain-adapters';
 import { FIRST_USE_NOTICE, TOR_BROWSER_NOTICE, createFetchTransport, type FetchLike } from '@ghostpay/net-transport/browser';
+import { parseStrictJson } from '@ghostpay/invoice-schema';
 import { createIndexerSource, padWindow, ScanSourceError, TESTNET_CHAIN_IDS, type HttpTransport, type HeadSource, type ScanAnnouncement } from '@ghostpay/scan-source/browser';
 import { encodeAbiParameters } from 'viem/utils';
 import { boundedRequest, BoundedRequestError } from './boundedRequest';
@@ -145,13 +146,15 @@ interface StorageLike {
   setItem(k: string, v: string): void;
 }
 
-/** `localStorage` when the browser allows it. */
+// Defer access to the browser's storage getter until the guarded read or write. Access denial has the same
+// meaning as a failed getItem, even if it was the localStorage property itself that threw.
+const scanStorage: StorageLike = {
+  getItem: (key) => globalThis.localStorage.getItem(key),
+  setItem: (key, value) => { globalThis.localStorage.setItem(key, value); },
+};
+
 export function browserStorage(): StorageLike | undefined {
-  try {
-    return globalThis.localStorage;
-  } catch {
-    return undefined;
-  }
+  return 'localStorage' in globalThis ? scanStorage : undefined;
 }
 
 const UNREADABLE_TEXT = 'They could not be read exactly as saved in this browser, so nothing is sent: scanning is blocked, the second RPC is not contacted and Sweep reads a balance only on request. Review and save them in Settings.';
@@ -197,7 +200,8 @@ export function loadScanPrivacy(storage: StorageLike | undefined): ScanPrivacySe
   if (text === null || text === undefined) return DEFAULT_SCAN_PRIVACY;
   let raw: unknown;
   try {
-    raw = JSON.parse(text);
+    // As for scan lanes, ambiguous saved consent (including duplicate URL or transport keys) must block the scan.
+    raw = parseStrictJson(text);
   } catch {
     return UNREADABLE_SCAN_PRIVACY;
   }

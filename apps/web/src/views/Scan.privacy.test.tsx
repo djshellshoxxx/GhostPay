@@ -34,6 +34,20 @@ beforeEach(() => {
 });
 
 describe('Scan privacy (spec 10)', () => {
+  it('opens neither provider when saved transport choices disagree', async () => {
+    generateSession();
+    bothRpcs();
+    window.localStorage.setItem(SCAN_PRIVACY_KEY, '{"transport":"local-proxy","transport":"direct"}');
+    const createRpc = vi.fn<Services['createRpc']>();
+    const fetchFn = vi.fn<Services['fetchFn']>();
+    const user = await openScan(makeServices({ loadManifest: loaded, createRpc, fetchFn }));
+    await user.type(screen.getByLabelText('Start block'), '100');
+    await user.click(screen.getByRole('button', { name: 'Start scan' }));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/Scan blocked: .*could not be read exactly as saved/);
+    expect(createRpc).not.toHaveBeenCalled();
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
+
   it('does not switch to a newly saved custom endpoint before the disclosure updates', async () => {
     generateSession();
     bothRpcs();
