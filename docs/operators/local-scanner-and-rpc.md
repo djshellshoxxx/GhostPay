@@ -14,9 +14,9 @@ Scanning means downloading every ERC-5564 announcement for a chain and testing e
 ## Options, from weakest to strongest
 
 1. **Public provider chosen in Settings.** Easy, rate limited (`eth_getLogs` caps vary; the app defaults to 1000-block windows, "conservative defaults, not provider-verified"). The provider sees everything above with your IP.
-2. **Provider reached over Tor or a VPN.** Hides your IP from the provider, not your activity. Browser-level configuration; the app has no Tor mode (Feature 5 stage 1 is **not built**; SPEC_REVIEW previously said otherwise, corrected).
+2. **Provider reached over Tor or a VPN.** Hides your IP from the provider, not your activity. In the browser, open GhostPay in Tor Browser (when served from a v3 `.onion` mirror, canonical v3 `http://<56-base32>.onion` RPC/relayer URLs are also accepted with Tor-aware timeouts). In the CLI (`@ghostpay/cli`), pass `--tor` (or set `GHOSTPAY_TOR_PROXY=socks5h://127.0.0.1:9050`) to route RPC and `.onion` traffic fail-closed through local Tor SOCKS5h with remote DNS and stream isolation; test connectivity with `ghostpay diagnostics tor --online --tor`. See [Tor compatibility](tor-compatibility.md).
 3. **Your own full node** (execution client, for example Geth/Erigon/Nethermind/Reth) on a machine you control, exposed to the browser over HTTPS or WSS on localhost or your LAN. Nobody else sees queries. You still need an archive-capable range for logs from your start block; a node that has pruned history cannot serve old logs.
-4. **Your own node reached from outside through Tor onion service or a VPN** to sweep from untrusted networks.
+4. **Your own node reached from outside through a Tor v3 onion service or a VPN** to scan or sweep from untrusted networks (`ghostpay scan --online --tor --rpc http://<56-base32>.onion:8545`, or via Tor Browser from an `.onion` mirror).
 
 Run the node for the chain you scan (Sepolia, Base Sepolia today). Do not point GhostPay at an RPC you do not trust with your browsing identity.
 

@@ -15,7 +15,7 @@
 | `chain-evm-extra` | Typed manifests and offline/online verifier for extra EVM chains (config only, no deployments). | - | - | - |
 | `chain-solana` | Dual-key ed25519 stealth address derive/scan/spend for Solana (testnet proof of concept). | - | cli | - |
 | `chain-tron` | Tron address codec, secp256k1 stealth (ERC-5564 scheme 1 maths) and TRC-20 transfer builders (testnet proof of concept). | core-crypto | cli | - |
-| `cli` | GhostPay command line: invoices, webhooks, schedules, splits, batch payouts, exports, sandbox, doctor. Offline by default. | btc-silent-payments, chain-adapters, chain-solana, chain-tron, core-crypto, i18n, invoice-schema, merchant-billing, merchant-hooks, merchant-ledger, merchant-multisig, qr-exchange, sandbox, ux-vault | - | test:compiled |
+| `cli` | GhostPay command line: invoices, webhooks, schedules, splits, batch payouts, exports, sandbox, doctor. Offline by default. | btc-silent-payments, chain-adapters, chain-solana, chain-tron, core-crypto, i18n, invoice-schema, merchant-billing, merchant-hooks, merchant-ledger, merchant-multisig, net-harness, net-transport, qr-exchange, sandbox, ux-vault | - | test:compiled |
 | `confidential-amounts` | GhostPay confidential-amount backends: ConfidentialBackend interface, pinned testnet manifest, CT-M cleartext test double, CT-1 Zama fhEVM adapter, metadata codec, decrypt scheduler. Testnet only (31337, 11155111). | invoice-schema | - | test:browser, qualify:tfhe-local, qualify:tfhe-verify, qualify:tfhe-reconcile, qualify:tfhe-fuzz, qualify:tfhe-stress, qualify:browser-artifacts, qualify:fuzz, qualify:mutation |
 | `confidential-contracts` | GhostPay CT-1 proof of concept: confidential checkout router for ERC-7984 tokens on the Zama fhEVM. Testnet only (31337, 11155111). Hardhat + fhEVM mock; not Foundry (see DEVIATIONS.md). | - | - | compile, test:quick, lint:sol, abi |
 | `core-crypto` | ERC-5564 scheme-1 stealth address engine for GhostPay (ADR-0001). | - | apps/web, chain-adapters, chain-tron, cli, hops, hygiene, metadata-hardening, policy-scheme, pool-sdk, qr-exchange, selective-disclosure, tron-adapter, ux-vault | - |
@@ -34,8 +34,8 @@
 | `merchant-multisig` | GhostPay m-of-n merchant account approval policy: proposals, canonical digests, domain-separated secp256k1 approvals, replay protection, timelocks. | - | cli | - |
 | `metadata-hardening` | Client-side metadata hardening helpers MH-* (testnet PoC). | core-crypto | - | - |
 | `metadata-timing-policy` | Offline P11 review of signed invoice disclosures and bounded testnet payment timing. | amount-blur, invoice-schema | - | test:browser |
-| `net-harness` | Local network-privacy test harness: fake SOCKS5h, HTTP, OHTTP gateway (testnet PoC). | - | net-transport | - |
-| `net-transport` | Transport profiles (Tor/I2P/Nym/OHTTP), SOCKS5h agent and config validation (testnet PoC). | chain-adapters, net-harness | apps/web | pretypecheck, pretest, prelint |
+| `net-harness` | Local network-privacy test harness: fake SOCKS5h, HTTP, OHTTP gateway (testnet PoC). | - | apps/relayer, cli, net-transport | - |
+| `net-transport` | Transport profiles (Tor/I2P/Nym/OHTTP), SOCKS5h agent and config validation (testnet PoC). | chain-adapters, net-harness | apps/relayer, apps/web, cli | pretypecheck, pretest, prelint |
 | `ops-monitor` | Read-only chain-side anomaly probes with Prometheus and webhook output. | chain-adapters | - | - |
 | `payer-sponsor` | Payer-address hiding modes for GhostPay (fresh payer wallet planning, permit relay, EIP-7702 sponsored, ERC-4337 paymaster) plus the testnet-only sponsor service core. Reduces the native-gas funding link only; the payer address stays public. | relayer-guard, secret-box | - | - |
 | `payment-uri` | Strict builders and parsers for payment payloads exchanged between computer and phone wallets (EIP-681, EIP-3770, BIP-21/321 with BIP-352 sp, Solana Pay, TRON, GhostPay invoice links). | - | apps/web | - |
@@ -75,7 +75,7 @@
 | `ux-sandbox` | GhostPay usability: sandbox (pure logic, no UI, no network). | sandbox | - | - |
 | `ux-schedule` | GhostPay usability: schedule (pure logic, no UI, no network). | - | - | - |
 | `ux-vault` | GhostPay usability: vault (pure logic, no UI, no network). | chain-adapters, core-crypto, invoice-schema | apps/web, cli | - |
-| `apps/relayer` | GhostPay gas-sponsorship relay service (node:http, viem). | chain-adapters, relayer-guard | - | start, ops, smoke:container |
+| `apps/relayer` | GhostPay gas-sponsorship relay service (node:http, viem). | chain-adapters, net-harness, net-transport, relayer-guard | - | start, ops, smoke:container |
 | `apps/web` | (no description) | address-safety, btc-silent-payments, chain-adapters, core-crypto, invoice-schema, net-transport, payment-uri, policy-scheme, qr-exchange, scan-source, secret-box, solana-stealth, tron-adapter, tx-review, ux-vault | - | dev, postbuild, preview, validate:deployments, test:e2e, e2e:devnet |
 
 ## Foundry projects (no package.json; run `forge` inside the directory)

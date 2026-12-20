@@ -50,9 +50,9 @@ Same `_headers` file works. Same cautions on build and account security.
 
 ### Tor onion service
 
-- Serve the same static files from a hidden service. Headers can be set by your web server (nginx/Caddy); use the `_headers` content. Publish the onion address through the same independent channels, with the release hash.
-- Browsers over Tor cannot use `wss:`/`https:` RPCs without leaking nothing extra, but your RPC provider still sees the exit node, not you. Run your own RPC reachable over Tor if possible ([local scanner and RPC](local-scanner-and-rpc.md)).
-- Do not enable any server logging beyond what you need. Not built or tested by the project (audit B-07).
+- Serve the same static files from a hidden service. Headers can be set by your web server (nginx/Caddy): use `deploy/nginx/security-headers.conf` if clients only call `https:`/`wss:` RPCs, or `deploy/nginx/security-headers-onion.conf` **only on the `.onion` virtual host** if Tor Browser users need the SPA to reach a canonical v3 `http://<56-base32>.onion` RPC, indexer, or relayer. Publish the onion address through the same independent channels, with the release hash.
+- In Tor Browser, `https:`/`wss:` RPC traffic exits Tor to the RPC provider (which sees the exit node and query content, not your IP). Run your own RPC reachable as a v3 `.onion` service when possible ([local scanner and RPC](local-scanner-and-rpc.md), [Tor compatibility](tor-compatibility.md)).
+- Do not enable any server logging beyond what you need. Live public onion hosting is not operated or externally verified by the project (audit B-07).
 
 ## 3. Mirror-specific rules
 
