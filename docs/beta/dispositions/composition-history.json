@@ -1,0 +1,2344 @@
+{
+  "original_candidate": "c10dc9d423a8a741b0d94a008e3942a7bfa1242c",
+  "comparison_target": "c10dc9d423a8a741b0d94a008e3942a7bfa1242c",
+  "compositions": {
+    "991": "e03eaa8c7fb2d486300cb25d30770ac7157998a1",
+    "1032": "11c368763e49c9d1298aab388e433ff5baf5c3db"
+  },
+  "events": [
+    {
+      "composition": 1032,
+      "pr": 1008,
+      "action": "merge",
+      "commit": "60928dba30be91a68e2c52efd07456885ee91a19",
+      "parent": "07aa1e79b0b123d1cdae222b788f80356dae8eae",
+      "effect": {
+        "head": "60928dba30be91a68e2c52efd07456885ee91a19",
+        "history": "diverged",
+        "comparison_source": "first-parent",
+        "merge_base": "07aa1e79b0b123d1cdae222b788f80356dae8eae",
+        "delta": 26,
+        "path_counts": {
+          "equal": 1
+        }
+      },
+      "source_head": "ce366af80644c8c9626f34899afac3091ef7e407",
+      "source_range": {
+        "head": "ce366af80644c8c9626f34899afac3091ef7e407",
+        "history": "diverged",
+        "comparison_source": "pre-merge-range",
+        "merge_base": "d428dffc57472149bf64bfced016965a972e3b7a",
+        "delta": 1098,
+        "path_counts": {
+          "equal": 1
+        }
+      },
+      "open_head": "ce366af80644c8c9626f34899afac3091ef7e407",
+      "candidate_disposition": "incorporated",
+      "note": "The binding December 15 owner decision is present as the exact blob."
+    },
+    {
+      "composition": 1032,
+      "pr": 1009,
+      "action": "merge",
+      "commit": "06df8838a9f31c7b0cf0d8a44bca6b421c732480",
+      "parent": "60928dba30be91a68e2c52efd07456885ee91a19",
+      "effect": {
+        "head": "06df8838a9f31c7b0cf0d8a44bca6b421c732480",
+        "history": "diverged",
+        "comparison_source": "first-parent",
+        "merge_base": "60928dba30be91a68e2c52efd07456885ee91a19",
+        "delta": 580,
+        "path_counts": {
+          "conflict": 2,
+          "equal": 18,
+          "structural": 1
+        }
+      },
+      "source_head": "8cdc9829ca3f5b1d6607b8b8d0472bfdabbeab63",
+      "source_range": {
+        "head": "8cdc9829ca3f5b1d6607b8b8d0472bfdabbeab63",
+        "history": "diverged",
+        "comparison_source": "pre-merge-range",
+        "merge_base": "ce366af80644c8c9626f34899afac3091ef7e407",
+        "delta": 1050,
+        "path_counts": {
+          "conflict": 2,
+          "equal": 18,
+          "structural": 1
+        }
+      },
+      "open_head": "8cdc9829ca3f5b1d6607b8b8d0472bfdabbeab63",
+      "candidate_disposition": "partially-recovered",
+      "note": "Scope reconciliation and eighteen exact source paths are present alongside further handoff changes. Preserve historical donor wording where it differs."
+    },
+    {
+      "composition": 1032,
+      "pr": 1015,
+      "action": "merge",
+      "commit": "cabe400613a7de040f40970f92f1bc08afb403e4",
+      "parent": "06df8838a9f31c7b0cf0d8a44bca6b421c732480",
+      "effect": {
+        "head": "cabe400613a7de040f40970f92f1bc08afb403e4",
+        "history": "diverged",
+        "comparison_source": "first-parent",
+        "merge_base": "06df8838a9f31c7b0cf0d8a44bca6b421c732480",
+        "delta": 23,
+        "path_counts": {
+          "conflict": 4,
+          "equal": 2,
+          "text-absorbed": 10
+        }
+      },
+      "source_head": "af8904c0225ed573ff1534108a91692e35958ca9",
+      "source_range": {
+        "head": "af8904c0225ed573ff1534108a91692e35958ca9",
+        "history": "diverged",
+        "comparison_source": "pre-merge-range",
+        "merge_base": "d428dffc57472149bf64bfced016965a972e3b7a",
+        "delta": 1093,
+        "path_counts": {
+          "conflict": 4,
+          "equal": 2,
+          "text-absorbed": 10
+        }
+      },
+      "open_head": "af8904c0225ed573ff1534108a91692e35958ca9",
+      "candidate_disposition": "partially-recovered",
+      "note": "Recovery UI and focused tests are incorporated; related storage, file-name and catalog code has concurrent integration changes."
+    },
+    {
+      "composition": 1032,
+      "pr": 1016,
+      "action": "merge",
+      "commit": "5ad05972c49a17c3438d39a95c4c0731e892e6d1",
+      "parent": "cabe400613a7de040f40970f92f1bc08afb403e4",
+      "effect": {
+        "head": "5ad05972c49a17c3438d39a95c4c0731e892e6d1",
+        "history": "diverged",
+        "comparison_source": "first-parent",
+        "merge_base": "cabe400613a7de040f40970f92f1bc08afb403e4",
+        "delta": 1040,
+        "path_counts": {
+          "conflict": 3,
+          "equal": 4,
+          "structural": 1,
+          "text-absorbed": 8
+        }
+      },
+      "source_head": "5e971020b4d7e4dad12e1694a090e6808e979bee",
+      "source_range": {
+        "head": "5e971020b4d7e4dad12e1694a090e6808e979bee",
+        "history": "diverged",
+        "comparison_source": "pre-merge-range",
+        "merge_base": "af8904c0225ed573ff1534108a91692e35958ca9",
+        "delta": 876,
+        "path_counts": {
+          "conflict": 4,
+          "equal": 4,
+          "structural": 1,
+          "text-absorbed": 7
+        }
+      },
+      "open_head": "5e971020b4d7e4dad12e1694a090e6808e979bee",
+      "candidate_disposition": "partially-recovered",
+      "note": "The observation-cap work is present with later invoice/receipt limit and stale-read-only checks. Compare the adapted import source and tests, excluding the stacked parent delta."
+    },
+    {
+      "composition": 1032,
+      "pr": 1017,
+      "action": "merge",
+      "commit": "20e4b7cd34718eac5693efb3af6da1533f047c25",
+      "parent": "5ad05972c49a17c3438d39a95c4c0731e892e6d1",
+      "effect": {
+        "head": "20e4b7cd34718eac5693efb3af6da1533f047c25",
+        "history": "diverged",
+        "comparison_source": "first-parent",
+        "merge_base": "5ad05972c49a17c3438d39a95c4c0731e892e6d1",
+        "delta": 563,
+        "path_counts": {
+          "conflict": 1,
+          "equal": 6,
+          "text-absorbed": 5
+        }
+      },
+      "source_head": "4a7c5563246573de421418b21f0a74472600381d",
+      "source_range": {
+        "head": "4a7c5563246573de421418b21f0a74472600381d",
+        "history": "diverged",
+        "comparison_source": "pre-merge-range",
+        "merge_base": "d428dffc57472149bf64bfced016965a972e3b7a",
+        "delta": 1076,
+        "path_counts": {
+          "conflict": 1,
+          "equal": 6,
+          "text-absorbed": 5
+        }
+      },
+      "open_head": "4a7c5563246573de421418b21f0a74472600381d",
+      "candidate_disposition": "incorporated",
+      "note": "Storage headroom, backup settings and opt-in persistence code and tests match or are absorbed."
+    },
+    {
+      "composition": 1032,
+      "pr": 1018,
+      "action": "merge",
+      "commit": "2614aee45ba3b402a7a0841fbc7dc7db7bfa99c1",
+      "parent": "20e4b7cd34718eac5693efb3af6da1533f047c25",
+      "effect": {
+        "head": "2614aee45ba3b402a7a0841fbc7dc7db7bfa99c1",
+        "history": "diverged",
+        "comparison_source": "first-parent",
+        "merge_base": "20e4b7cd34718eac5693efb3af6da1533f047c25",
+        "delta": 249,
+        "path_counts": {
+          "conflict": 1,
+          "equal": 4
+        }
+      },
+      "source_head": "0c8007d3f1a8907e75f5292f1fe63aa1ae74900c",
+      "source_range": {
+        "head": "0c8007d3f1a8907e75f5292f1fe63aa1ae74900c",
+        "history": "diverged",
+        "comparison_source": "pre-merge-range",
+        "merge_base": "d428dffc57472149bf64bfced016965a972e3b7a",
+        "delta": 1073,
+        "path_counts": {
+          "conflict": 1,
+          "equal": 4
+        }
+      },
+      "open_head": "0c8007d3f1a8907e75f5292f1fe63aa1ae74900c",
+      "candidate_disposition": "incorporated",
+      "note": "All four vector, generator, documentation and test files match the donor."
+    },
+    {
+      "composition": 1032,
+      "pr": 1019,
+      "action": "merge",
+      "commit": "e7c35c6364af71d79dbee7dd324bd7ab2a0d7a4c",
+      "parent": "2614aee45ba3b402a7a0841fbc7dc7db7bfa99c1",
+      "effect": {
+        "head": "e7c35c6364af71d79dbee7dd324bd7ab2a0d7a4c",
+        "history": "diverged",
+        "comparison_source": "first-parent",
+        "merge_base": "2614aee45ba3b402a7a0841fbc7dc7db7bfa99c1",
+        "delta": 266,
+        "path_counts": {
+          "conflict": 2,
+          "equal": 7,
+          "structural": 2,
+          "text-absorbed": 12
+        }
+      },
+      "source_head": "262bcbf864b4abd6f4218bc3dcf9e898a727b8aa",
+      "source_range": {
+        "head": "262bcbf864b4abd6f4218bc3dcf9e898a727b8aa",
+        "history": "diverged",
+        "comparison_source": "pre-merge-range",
+        "merge_base": "d428dffc57472149bf64bfced016965a972e3b7a",
+        "delta": 1075,
+        "path_counts": {
+          "conflict": 2,
+          "equal": 7,
+          "structural": 2,
+          "text-absorbed": 12
+        }
+      },
+      "open_head": "262bcbf864b4abd6f4218bc3dcf9e898a727b8aa",
+      "candidate_disposition": "partially-recovered",
+      "note": "First-run RPC actions and catalog reasons are present; several UI files are adapted along with the wider consent and layout changes."
+    },
+    {
+      "composition": 1032,
+      "pr": 1020,
+      "action": "merge",
+      "commit": "9229cd134fee3e7c0b53300822bf45f944658366",
+      "parent": "e7c35c6364af71d79dbee7dd324bd7ab2a0d7a4c",
+      "effect": {
+        "head": "9229cd134fee3e7c0b53300822bf45f944658366",
+        "history": "diverged",
+        "comparison_source": "first-parent",
+        "merge_base": "e7c35c6364af71d79dbee7dd324bd7ab2a0d7a4c",
+        "delta": 1172,
+        "path_counts": {
+          "conflict": 2,
+          "equal": 4,
+          "text-absorbed": 6
+        }
+      },
+      "source_head": "9c39788590fc4d3efd40b870507da1677948d6f4",
+      "source_range": {
+        "head": "9c39788590fc4d3efd40b870507da1677948d6f4",
+        "history": "diverged",
+        "comparison_source": "pre-merge-range",
+        "merge_base": "262bcbf864b4abd6f4218bc3dcf9e898a727b8aa",
+        "delta": 267,
+        "path_counts": {
+          "conflict": 2,
+          "equal": 4,
+          "text-absorbed": 6
+        }
+      },
+      "open_head": "9c39788590fc4d3efd40b870507da1677948d6f4",
+      "candidate_disposition": "partially-recovered",
+      "note": "Scan card accessibility regressions, catalogs and associated fixes are present; the Scan view also has consent and integration changes."
+    },
+    {
+      "composition": 1032,
+      "pr": 1021,
+      "action": "merge",
+      "commit": "d0ca342a10fd9db6838e8a53d9d60609398905b6",
+      "parent": "9229cd134fee3e7c0b53300822bf45f944658366",
+      "effect": {
+        "head": "d0ca342a10fd9db6838e8a53d9d60609398905b6",
+        "history": "diverged",
+        "comparison_source": "first-parent",
+        "merge_base": "9229cd134fee3e7c0b53300822bf45f944658366",
+        "delta": 781,
+        "path_counts": {
+          "equal": 2,
+          "text-absorbed": 4
+        }
+      },
+      "source_head": "707c2c8813b90374608f933b5efea725f9406cbc",
+      "source_range": {
+        "head": "707c2c8813b90374608f933b5efea725f9406cbc",
+        "history": "diverged",
+        "comparison_source": "pre-merge-range",
+        "merge_base": "9c39788590fc4d3efd40b870507da1677948d6f4",
+        "delta": 818,
+        "path_counts": {
+          "conflict": 1,
+          "equal": 2,
+          "text-absorbed": 3
+        }
+      },
+      "open_head": "707c2c8813b90374608f933b5efea725f9406cbc",
+      "candidate_disposition": "incorporated",
+      "note": "The isolated text changes and focused regression are represented in the candidate; the source PR is stacked on #1020."
+    },
+    {
+      "composition": 1032,
+      "pr": 1022,
+      "action": "merge",
+      "commit": "41b5ce4bf7773bb3d3a37ead1f86691704592e96",
+      "parent": "d0ca342a10fd9db6838e8a53d9d60609398905b6",
+      "effect": {
+        "head": "41b5ce4bf7773bb3d3a37ead1f86691704592e96",
+        "history": "diverged",
+        "comparison_source": "first-parent",
+        "merge_base": "d0ca342a10fd9db6838e8a53d9d60609398905b6",
+        "delta": 1062,
+        "path_counts": {
+          "conflict": 1,
+          "equal": 8
+        }
+      },
+      "source_head": "ddb8f05a7abda8d9f7887f7987906b7f17310066",
+      "source_range": {
+        "head": "ddb8f05a7abda8d9f7887f7987906b7f17310066",
+        "history": "diverged",
+        "comparison_source": "pre-merge-range",
+        "merge_base": "d428dffc57472149bf64bfced016965a972e3b7a",
+        "delta": 1101,
+        "path_counts": {
+          "conflict": 1,
+          "equal": 8
+        }
+      },
+      "open_head": "ddb8f05a7abda8d9f7887f7987906b7f17310066",
+      "candidate_disposition": "incorporated",
+      "note": "All eight substantive scan-source and status-reconciliation paths match."
+    },
+    {
+      "composition": 1032,
+      "pr": 1011,
+      "action": "merge",
+      "commit": "f580658075f812a44f0714446fce639883c22fca",
+      "parent": "41b5ce4bf7773bb3d3a37ead1f86691704592e96",
+      "effect": {
+        "head": "f580658075f812a44f0714446fce639883c22fca",
+        "history": "diverged",
+        "comparison_source": "first-parent",
+        "merge_base": "41b5ce4bf7773bb3d3a37ead1f86691704592e96",
+        "delta": 413,
+        "path_counts": {
+          "conflict": 2,
+          "equal": 2
+        }
+      },
+      "source_head": "c511daa2eca63c7bc6b97a389018ba9c5cd4dd05",
+      "source_range": {
+        "head": "c511daa2eca63c7bc6b97a389018ba9c5cd4dd05",
+        "history": "diverged",
+        "comparison_source": "pre-merge-range",
+        "merge_base": "d428dffc57472149bf64bfced016965a972e3b7a",
+        "delta": 1097,
+        "path_counts": {
+          "conflict": 2,
+          "equal": 2
+        }
+      },
+      "open_head": "c511daa2eca63c7bc6b97a389018ba9c5cd4dd05",
+      "candidate_disposition": "incorporated",
+      "note": "The dependency-drift gate and generator checks are represented; the generated register tracks the final dependency pins."
+    },
+    {
+      "composition": 1032,
+      "pr": 1012,
+      "action": "merge",
+      "commit": "16ab1edd0a555050bdc8ab45b78cfdc800a6c9fc",
+      "parent": "f580658075f812a44f0714446fce639883c22fca",
+      "effect": {
+        "head": "16ab1edd0a555050bdc8ab45b78cfdc800a6c9fc",
+        "history": "diverged",
+        "comparison_source": "first-parent",
+        "merge_base": "f580658075f812a44f0714446fce639883c22fca",
+        "delta": 1255,
+        "path_counts": {
+          "equal": 3,
+          "text-absorbed": 1
+        }
+      },
+      "source_head": "c16dff99b98f693b2aacb0620530444c85ebfb50",
+      "source_range": {
+        "head": "c16dff99b98f693b2aacb0620530444c85ebfb50",
+        "history": "diverged",
+        "comparison_source": "pre-merge-range",
+        "merge_base": "d428dffc57472149bf64bfced016965a972e3b7a",
+        "delta": 1096,
+        "path_counts": {
+          "conflict": 1,
+          "equal": 3
+        }
+      },
+      "open_head": "c16dff99b98f693b2aacb0620530444c85ebfb50",
+      "candidate_disposition": "incorporated",
+      "note": "Single-resolved-viem and Dependabot isolation changes match in the three substantive paths."
+    },
+    {
+      "composition": 1032,
+      "pr": 1000,
+      "action": "merge",
+      "commit": "d6c2735b51049bb99dfcb7f443cc6864632e4f1f",
+      "parent": "16ab1edd0a555050bdc8ab45b78cfdc800a6c9fc",
+      "effect": {
+        "head": "d6c2735b51049bb99dfcb7f443cc6864632e4f1f",
+        "history": "diverged",
+        "comparison_source": "first-parent",
+        "merge_base": "16ab1edd0a555050bdc8ab45b78cfdc800a6c9fc",
+        "delta": 156,
+        "path_counts": {
+          "at-base": 1,
+          "conflict": 2,
+          "equal": 1
+        }
+      },
+      "source_head": "cb9ad2b820ca49de0dfc65e4fbb139fcca26d461",
+      "source_range": {
+        "head": "cb9ad2b820ca49de0dfc65e4fbb139fcca26d461",
+        "history": "diverged",
+        "comparison_source": "pre-merge-range",
+        "merge_base": "803cddea11fe54f4c7357660c17f4b9e41b58ca2",
+        "delta": 713,
+        "path_counts": {
+          "at-base": 1,
+          "conflict": 2,
+          "equal": 1
+        }
+      },
+      "open_head": "cb9ad2b820ca49de0dfc65e4fbb139fcca26d461",
+      "candidate_disposition": "partially-recovered",
+      "note": "The unreadable-journal regression matches and the Pay guard is adapted in the integration. The dated donor handoff stays on the ref."
+    },
+    {
+      "composition": 1032,
+      "pr": 999,
+      "action": "merge",
+      "commit": "34e6a60ddb3841d01fa58a17764ae0de68844397",
+      "parent": "d6c2735b51049bb99dfcb7f443cc6864632e4f1f",
+      "effect": {
+        "head": "34e6a60ddb3841d01fa58a17764ae0de68844397",
+        "history": "diverged",
+        "comparison_source": "first-parent",
+        "merge_base": "d6c2735b51049bb99dfcb7f443cc6864632e4f1f",
+        "delta": 1110,
+        "path_counts": {
+          "conflict": 1,
+          "equal": 2
+        }
+      },
+      "source_head": "6448f549ea39b7459cae4ddfe2464f0dce394dac",
+      "source_range": {
+        "head": "6448f549ea39b7459cae4ddfe2464f0dce394dac",
+        "history": "diverged",
+        "comparison_source": "pre-merge-range",
+        "merge_base": "803cddea11fe54f4c7357660c17f4b9e41b58ca2",
+        "delta": 712,
+        "path_counts": {
+          "conflict": 1,
+          "equal": 2
+        }
+      },
+      "open_head": "6448f549ea39b7459cae4ddfe2464f0dce394dac",
+      "candidate_disposition": "incorporated",
+      "note": "Two substantive #286 close-out documentation paths match the source."
+    },
+    {
+      "composition": 1032,
+      "pr": 995,
+      "action": "merge",
+      "commit": "22161c1dbe8fb15edfaf137a0b8b70468cc21a5d",
+      "parent": "34e6a60ddb3841d01fa58a17764ae0de68844397",
+      "effect": {
+        "head": "22161c1dbe8fb15edfaf137a0b8b70468cc21a5d",
+        "history": "diverged",
+        "comparison_source": "first-parent",
+        "merge_base": "34e6a60ddb3841d01fa58a17764ae0de68844397",
+        "delta": 324,
+        "path_counts": {
+          "conflict": 4,
+          "equal": 1,
+          "text-absorbed": 2
+        }
+      },
+      "source_head": "d8fb4f4e737014b41e5fec366e720c8087b8887b",
+      "source_range": {
+        "head": "d8fb4f4e737014b41e5fec366e720c8087b8887b",
+        "history": "diverged",
+        "comparison_source": "pre-merge-range",
+        "merge_base": "5517b129afdecf709dd45cb4c8855435b1704246",
+        "delta": 536,
+        "path_counts": {
+          "conflict": 4,
+          "text-absorbed": 3
+        }
+      },
+      "open_head": "d8fb4f4e737014b41e5fec366e720c8087b8887b",
+      "candidate_disposition": "partially-recovered",
+      "note": "The candidate absorbs pay amount checks and develops stricter decoded calldata and handoff guards. The overlapping txGuard, tests and model are divergent."
+    },
+    {
+      "composition": 1032,
+      "pr": 993,
+      "action": "merge",
+      "commit": "236a1ebfd565c95a3112cdbcd928722dc86c8271",
+      "parent": "22161c1dbe8fb15edfaf137a0b8b70468cc21a5d",
+      "effect": {
+        "head": "236a1ebfd565c95a3112cdbcd928722dc86c8271",
+        "history": "diverged",
+        "comparison_source": "first-parent",
+        "merge_base": "22161c1dbe8fb15edfaf137a0b8b70468cc21a5d",
+        "delta": 253,
+        "path_counts": {
+          "conflict": 3,
+          "equal": 13,
+          "text-absorbed": 8
+        }
+      },
+      "source_head": "5fec940bd296d9e7cb29a27c6e8fa37d84b21540",
+      "source_range": {
+        "head": "5fec940bd296d9e7cb29a27c6e8fa37d84b21540",
+        "history": "diverged",
+        "comparison_source": "pre-merge-range",
+        "merge_base": "5517b129afdecf709dd45cb4c8855435b1704246",
+        "delta": 532,
+        "path_counts": {
+          "conflict": 3,
+          "equal": 12,
+          "text-absorbed": 9
+        }
+      },
+      "open_head": "5fec940bd296d9e7cb29a27c6e8fa37d84b21540",
+      "candidate_disposition": "partially-recovered",
+      "note": "Receipt binding, archive and focused tests are largely present; the overlapping receipt and coordination paths still differ."
+    },
+    {
+      "composition": 1032,
+      "pr": 992,
+      "action": "merge",
+      "commit": "3744d1f557a030e3b740e50b59f76fcc859775ad",
+      "parent": "236a1ebfd565c95a3112cdbcd928722dc86c8271",
+      "effect": {
+        "head": "3744d1f557a030e3b740e50b59f76fcc859775ad",
+        "history": "diverged",
+        "comparison_source": "first-parent",
+        "merge_base": "236a1ebfd565c95a3112cdbcd928722dc86c8271",
+        "delta": 258,
+        "path_counts": {
+          "conflict": 1,
+          "equal": 1,
+          "text-absorbed": 2
+        }
+      },
+      "source_head": "d8e681975c0471c0fb88101d77f82db1a3948499",
+      "source_range": {
+        "head": "d8e681975c0471c0fb88101d77f82db1a3948499",
+        "history": "diverged",
+        "comparison_source": "pre-merge-range",
+        "merge_base": "3fca20d7db963753aaff8d9001b7731c336c81cb",
+        "delta": 371,
+        "path_counts": {
+          "conflict": 1,
+          "equal": 1,
+          "text-absorbed": 2
+        }
+      },
+      "open_head": "d8e681975c0471c0fb88101d77f82db1a3948499",
+      "candidate_disposition": "incorporated",
+      "note": "Payment, reconciliation and scanner fixes are represented in all three substantive files."
+    },
+    {
+      "composition": 1032,
+      "pr": 988,
+      "action": "merge",
+      "commit": "56413fedfc634916efc15cd8d5ce2c542c9558fc",
+      "parent": "3744d1f557a030e3b740e50b59f76fcc859775ad",
+      "effect": {
+        "head": "56413fedfc634916efc15cd8d5ce2c542c9558fc",
+        "history": "diverged",
+        "comparison_source": "first-parent",
+        "merge_base": "3744d1f557a030e3b740e50b59f76fcc859775ad",
+        "delta": 339,
+        "path_counts": {
+          "equal": 5,
+          "text-absorbed": 2
+        }
+      },
+      "source_head": "9a3e2a4a87db520a113e810fa914e17bda5c3fa2",
+      "source_range": {
+        "head": "9a3e2a4a87db520a113e810fa914e17bda5c3fa2",
+        "history": "diverged",
+        "comparison_source": "pre-merge-range",
+        "merge_base": "3fca20d7db963753aaff8d9001b7731c336c81cb",
+        "delta": 369,
+        "path_counts": {
+          "conflict": 1,
+          "equal": 4,
+          "text-absorbed": 2
+        }
+      },
+      "open_head": "9a3e2a4a87db520a113e810fa914e17bda5c3fa2",
+      "candidate_disposition": "incorporated",
+      "note": "Receipt signer binding is represented across browser, CLI and vault, with exact or absorbed substantive paths."
+    },
+    {
+      "composition": 1032,
+      "pr": 987,
+      "action": "merge",
+      "commit": "1a5660372e76c264d9b87cfd879e4931fa68abdb",
+      "parent": "56413fedfc634916efc15cd8d5ce2c542c9558fc",
+      "effect": {
+        "head": "1a5660372e76c264d9b87cfd879e4931fa68abdb",
+        "history": "diverged",
+        "comparison_source": "first-parent",
+        "merge_base": "56413fedfc634916efc15cd8d5ce2c542c9558fc",
+        "delta": 544,
+        "path_counts": {
+          "conflict": 2,
+          "equal": 5,
+          "text-absorbed": 1
+        }
+      },
+      "source_head": "544496ef76c6434a12924cf834bb73119cd2fa16",
+      "source_range": {
+        "head": "544496ef76c6434a12924cf834bb73119cd2fa16",
+        "history": "diverged",
+        "comparison_source": "pre-merge-range",
+        "merge_base": "5517b129afdecf709dd45cb4c8855435b1704246",
+        "delta": 530,
+        "path_counts": {
+          "conflict": 2,
+          "equal": 5,
+          "text-absorbed": 1
+        }
+      },
+      "open_head": "544496ef76c6434a12924cf834bb73119cd2fa16",
+      "candidate_disposition": "partially-recovered",
+      "note": "Verification, tag rules and core tests are represented. One integrity test and release/SBOM context have later changes; compare the original #991 parent separately from the current open tip."
+    },
+    {
+      "composition": 1032,
+      "pr": 981,
+      "action": "merge",
+      "commit": "f06722cfbab57927699e5b2e98b86f8a7b394f71",
+      "parent": "1a5660372e76c264d9b87cfd879e4931fa68abdb",
+      "effect": {
+        "head": "f06722cfbab57927699e5b2e98b86f8a7b394f71",
+        "history": "diverged",
+        "comparison_source": "first-parent",
+        "merge_base": "1a5660372e76c264d9b87cfd879e4931fa68abdb",
+        "delta": 173,
+        "path_counts": {
+          "at-base": 14,
+          "conflict": 1,
+          "text-adds": 2
+        }
+      },
+      "source_head": "8453c935d25fb297550c60b1a4ead8e1b0bff125",
+      "source_range": {
+        "head": "8453c935d25fb297550c60b1a4ead8e1b0bff125",
+        "history": "diverged",
+        "comparison_source": "pre-merge-range",
+        "merge_base": "5517b129afdecf709dd45cb4c8855435b1704246",
+        "delta": 534,
+        "path_counts": {
+          "at-base": 13,
+          "conflict": 2,
+          "text-adds": 2
+        }
+      },
+      "open_head": "8453c935d25fb297550c60b1a4ead8e1b0bff125",
+      "candidate_disposition": "blocked",
+      "note": "#1032 reverted the model/oracle changes after an inconsistent reorg expectation. Most distinct model, differential and fuzz paths remain at donor base. A focused refresh needs the accepted finality semantics."
+    },
+    {
+      "composition": 1032,
+      "pr": 979,
+      "action": "merge",
+      "commit": "ffe04746336a78be163fcd560155c5a8073f3789",
+      "parent": "f06722cfbab57927699e5b2e98b86f8a7b394f71",
+      "effect": {
+        "head": "ffe04746336a78be163fcd560155c5a8073f3789",
+        "history": "diverged",
+        "comparison_source": "first-parent",
+        "merge_base": "f06722cfbab57927699e5b2e98b86f8a7b394f71",
+        "delta": 1237,
+        "path_counts": {
+          "conflict": 1,
+          "equal": 2
+        }
+      },
+      "source_head": "549bac0e75fa16821fea18c6780242d6ff2f2ff8",
+      "source_range": {
+        "head": "549bac0e75fa16821fea18c6780242d6ff2f2ff8",
+        "history": "diverged",
+        "comparison_source": "pre-merge-range",
+        "merge_base": "b4e7ff157efadf82139ae7f6e8b4c522c96f2851",
+        "delta": 905,
+        "path_counts": {
+          "conflict": 1,
+          "equal": 2
+        }
+      },
+      "open_head": "549bac0e75fa16821fea18c6780242d6ff2f2ff8",
+      "candidate_disposition": "incorporated",
+      "note": "The local Pages preview implementation and request-log regression match."
+    },
+    {
+      "composition": 1032,
+      "pr": 978,
+      "action": "merge",
+      "commit": "8a72c388e1f37aa8c1fa2c27ba38efc2aee0885b",
+      "parent": "ffe04746336a78be163fcd560155c5a8073f3789",
+      "effect": {
+        "head": "8a72c388e1f37aa8c1fa2c27ba38efc2aee0885b",
+        "history": "diverged",
+        "comparison_source": "first-parent",
+        "merge_base": "ffe04746336a78be163fcd560155c5a8073f3789",
+        "delta": 1289,
+        "path_counts": {
+          "conflict": 1,
+          "equal": 2
+        }
+      },
+      "source_head": "05d1db93d535b3d7d21c620c89809f4313016c6f",
+      "source_range": {
+        "head": "05d1db93d535b3d7d21c620c89809f4313016c6f",
+        "history": "diverged",
+        "comparison_source": "pre-merge-range",
+        "merge_base": "b4e7ff157efadf82139ae7f6e8b4c522c96f2851",
+        "delta": 903,
+        "path_counts": {
+          "conflict": 1,
+          "equal": 2
+        }
+      },
+      "open_head": "05d1db93d535b3d7d21c620c89809f4313016c6f",
+      "candidate_disposition": "incorporated",
+      "note": "The acceptance wrapper and test both match and require the browser stage."
+    },
+    {
+      "composition": 1032,
+      "pr": 959,
+      "action": "merge",
+      "commit": "3fa90aef2fa156dbc0131a46d11a2893baceabfd",
+      "parent": "8a72c388e1f37aa8c1fa2c27ba38efc2aee0885b",
+      "effect": {
+        "head": "3fa90aef2fa156dbc0131a46d11a2893baceabfd",
+        "history": "diverged",
+        "comparison_source": "first-parent",
+        "merge_base": "8a72c388e1f37aa8c1fa2c27ba38efc2aee0885b",
+        "delta": 748,
+        "path_counts": {
+          "conflict": 1,
+          "equal": 1
+        }
+      },
+      "source_head": "cc2bc93f32984e0ab27c4160516cae49de6471e7",
+      "source_range": {
+        "head": "cc2bc93f32984e0ab27c4160516cae49de6471e7",
+        "history": "diverged",
+        "comparison_source": "pre-merge-range",
+        "merge_base": "7886e1d22ab5ba51174d010c1f02989c06dbafd5",
+        "delta": 690,
+        "path_counts": {
+          "conflict": 1,
+          "equal": 1
+        }
+      },
+      "open_head": "cc2bc93f32984e0ab27c4160516cae49de6471e7",
+      "candidate_disposition": "incorporated",
+      "note": "The substantive web README edit is exact."
+    },
+    {
+      "composition": 1032,
+      "pr": 956,
+      "action": "merge",
+      "commit": "ea2c711d789c6a20e3856ff39bb2bd63774e6e49",
+      "parent": "3fa90aef2fa156dbc0131a46d11a2893baceabfd",
+      "effect": {
+        "head": "ea2c711d789c6a20e3856ff39bb2bd63774e6e49",
+        "history": "diverged",
+        "comparison_source": "first-parent",
+        "merge_base": "3fa90aef2fa156dbc0131a46d11a2893baceabfd",
+        "delta": 365,
+        "path_counts": {
+          "text-absorbed": 1
+        }
+      },
+      "source_head": "2d480cc8fba09794d90d407f6731a559df46bf21",
+      "source_range": {
+        "head": "2d480cc8fba09794d90d407f6731a559df46bf21",
+        "history": "diverged",
+        "comparison_source": "pre-merge-range",
+        "merge_base": "05a2925fa6277d9f14c17ef354f5bf4da46a5296",
+        "delta": 19,
+        "path_counts": {
+          "conflict": 1
+        }
+      },
+      "open_head": "2d480cc8fba09794d90d407f6731a559df46bf21",
+      "candidate_disposition": "superseded",
+      "note": "The donor range consists of an earlier claim. Current invoice, payment and independent acceptance evidence supersede that planning entry."
+    },
+    {
+      "composition": 1032,
+      "pr": 955,
+      "action": "merge",
+      "commit": "ae561af02ca004630d2a70dcccea89e7ae369b7e",
+      "parent": "ea2c711d789c6a20e3856ff39bb2bd63774e6e49",
+      "effect": {
+        "head": "ae561af02ca004630d2a70dcccea89e7ae369b7e",
+        "history": "diverged",
+        "comparison_source": "first-parent",
+        "merge_base": "ea2c711d789c6a20e3856ff39bb2bd63774e6e49",
+        "delta": 1184,
+        "path_counts": {
+          "at-base": 8,
+          "conflict": 1,
+          "text-adds": 2
+        }
+      },
+      "source_head": "80ecd1c06d3fec535fbbe1964e0dfa90fc35f30c",
+      "source_range": {
+        "head": "80ecd1c06d3fec535fbbe1964e0dfa90fc35f30c",
+        "history": "diverged",
+        "comparison_source": "pre-merge-range",
+        "merge_base": "bc5382a2dcc93f2a1680101774b7a9ba5e687ae0",
+        "delta": 932,
+        "path_counts": {
+          "at-base": 8,
+          "conflict": 2,
+          "text-adds": 1
+        }
+      },
+      "open_head": "80ecd1c06d3fec535fbbe1964e0dfa90fc35f30c",
+      "candidate_disposition": "partially-recovered",
+      "note": "328099e6 ports the canonical block recheck and rejects implausible heads while preserving current pending/reorg behavior. The distinct finality library, model and broad test delta stay on the reverted donor."
+    },
+    {
+      "composition": 1032,
+      "pr": 951,
+      "action": "merge",
+      "commit": "ed19b624e5e1080746e80e8bec576b2537a8ec8b",
+      "parent": "ae561af02ca004630d2a70dcccea89e7ae369b7e",
+      "effect": {
+        "head": "ed19b624e5e1080746e80e8bec576b2537a8ec8b",
+        "history": "diverged",
+        "comparison_source": "first-parent",
+        "merge_base": "ae561af02ca004630d2a70dcccea89e7ae369b7e",
+        "delta": 870,
+        "path_counts": {
+          "at-base": 1,
+          "equal": 1,
+          "structural": 2,
+          "text-absorbed": 1
+        }
+      },
+      "source_head": "19879ecdb080ebd3b477552b67ff81d8d7c0db21",
+      "source_range": {
+        "head": "19879ecdb080ebd3b477552b67ff81d8d7c0db21",
+        "history": "diverged",
+        "comparison_source": "pre-merge-range",
+        "merge_base": "7886e1d22ab5ba51174d010c1f02989c06dbafd5",
+        "delta": 684,
+        "path_counts": {
+          "at-base": 1,
+          "conflict": 1,
+          "equal": 1,
+          "structural": 2
+        }
+      },
+      "open_head": "19879ecdb080ebd3b477552b67ff81d8d7c0db21",
+      "candidate_disposition": "partially-recovered",
+      "note": "The send-path guard and focused tests were adapted and extended to direct sweep review. The donor's old qualification handoff is preserved separately."
+    },
+    {
+      "composition": 1032,
+      "pr": 943,
+      "action": "merge",
+      "commit": "a08f1c60e9d810bdd4797d4bae4dfd36064772c5",
+      "parent": "ed19b624e5e1080746e80e8bec576b2537a8ec8b",
+      "effect": {
+        "head": "a08f1c60e9d810bdd4797d4bae4dfd36064772c5",
+        "history": "diverged",
+        "comparison_source": "first-parent",
+        "merge_base": "ed19b624e5e1080746e80e8bec576b2537a8ec8b",
+        "delta": 1217,
+        "path_counts": {
+          "at-base": 93,
+          "conflict": 1
+        }
+      },
+      "source_head": "15333872df8f400aa1d0e2dc182ac847b1e1c1f7",
+      "source_range": {
+        "head": "15333872df8f400aa1d0e2dc182ac847b1e1c1f7",
+        "history": "diverged",
+        "comparison_source": "pre-merge-range",
+        "merge_base": "27b2acd0ea2098636ec3c8c69916eb649faa5bf1",
+        "delta": 273,
+        "path_counts": {
+          "at-base": 93,
+          "text-adds": 1
+        }
+      },
+      "open_head": "15333872df8f400aa1d0e2dc182ac847b1e1c1f7",
+      "candidate_disposition": "blocked",
+      "note": "The reverted optical suite expected a single QR header read. The original 94-path qualification stack is not in #1033. Reconcile a focused optical test with current reader behavior first."
+    },
+    {
+      "composition": 1032,
+      "pr": 931,
+      "action": "merge",
+      "commit": "0832790219f75b300b1e607c01e77a80fc30afae",
+      "parent": "a08f1c60e9d810bdd4797d4bae4dfd36064772c5",
+      "effect": {
+        "head": "0832790219f75b300b1e607c01e77a80fc30afae",
+        "history": "diverged",
+        "comparison_source": "first-parent",
+        "merge_base": "a08f1c60e9d810bdd4797d4bae4dfd36064772c5",
+        "delta": 826,
+        "path_counts": {
+          "at-base": 2,
+          "conflict": 1,
+          "equal": 9,
+          "text-absorbed": 2
+        }
+      },
+      "source_head": "d2619d9e4f3f13b97c02ed904b58726ee2e9978a",
+      "source_range": {
+        "head": "d2619d9e4f3f13b97c02ed904b58726ee2e9978a",
+        "history": "diverged",
+        "comparison_source": "pre-merge-range",
+        "merge_base": "e0ddf7598fdadd266a674d96f9126107174cbea1",
+        "delta": 1152,
+        "path_counts": {
+          "at-base": 2,
+          "conflict": 2,
+          "equal": 9,
+          "text-absorbed": 1
+        }
+      },
+      "open_head": "d2619d9e4f3f13b97c02ed904b58726ee2e9978a",
+      "candidate_disposition": "partially-recovered",
+      "note": "The browser/CLI backup and recovery pieces are mostly exact; the offline recovery script differs and dated qualification evidence stays on donor."
+    },
+    {
+      "composition": 1032,
+      "pr": 924,
+      "action": "merge",
+      "commit": "a8d8b00671f893e5b653ec8ab7dbf6a2071cd1da",
+      "parent": "0832790219f75b300b1e607c01e77a80fc30afae",
+      "effect": {
+        "head": "a8d8b00671f893e5b653ec8ab7dbf6a2071cd1da",
+        "history": "diverged",
+        "comparison_source": "first-parent",
+        "merge_base": "0832790219f75b300b1e607c01e77a80fc30afae",
+        "delta": 28,
+        "path_counts": {
+          "at-base": 2,
+          "conflict": 1,
+          "equal": 6,
+          "structural": 1,
+          "text-absorbed": 1
+        }
+      },
+      "source_head": "127b9d4fe8b834295005543423cd430e4c7764da",
+      "source_range": {
+        "head": "127b9d4fe8b834295005543423cd430e4c7764da",
+        "history": "diverged",
+        "comparison_source": "pre-merge-range",
+        "merge_base": "b40f2eca49318539a3c118d5a5bc797d7bd08f25",
+        "delta": 886,
+        "path_counts": {
+          "at-base": 2,
+          "conflict": 1,
+          "equal": 6,
+          "structural": 1,
+          "text-absorbed": 1
+        }
+      },
+      "open_head": "127b9d4fe8b834295005543423cd430e4c7764da",
+      "candidate_disposition": "partially-recovered",
+      "note": "Destination reuse, retention and printing safeguards are represented; old handoff and some fixtures differ."
+    },
+    {
+      "composition": 1032,
+      "pr": 920,
+      "action": "merge",
+      "commit": "39dfbdd39cff58347e4e054bda403f3ff12183ac",
+      "parent": "a8d8b00671f893e5b653ec8ab7dbf6a2071cd1da",
+      "effect": {
+        "head": "39dfbdd39cff58347e4e054bda403f3ff12183ac",
+        "history": "diverged",
+        "comparison_source": "first-parent",
+        "merge_base": "a8d8b00671f893e5b653ec8ab7dbf6a2071cd1da",
+        "delta": 853,
+        "path_counts": {
+          "at-base": 3,
+          "conflict": 2,
+          "equal": 2,
+          "structural": 2
+        }
+      },
+      "source_head": "6b07c1f90a70617ae105d7118aace59b22f587af",
+      "source_range": {
+        "head": "6b07c1f90a70617ae105d7118aace59b22f587af",
+        "history": "diverged",
+        "comparison_source": "pre-merge-range",
+        "merge_base": "b40f2eca49318539a3c118d5a5bc797d7bd08f25",
+        "delta": 889,
+        "path_counts": {
+          "at-base": 3,
+          "conflict": 2,
+          "equal": 2,
+          "structural": 2
+        }
+      },
+      "open_head": "6b07c1f90a70617ae105d7118aace59b22f587af",
+      "candidate_disposition": "partially-recovered",
+      "note": "Destination scope and OP fee reserve files are exact. The sweep journal, tests and browser scenario were adapted; the old test and whole tombstone design were reverted from #1032."
+    },
+    {
+      "composition": 1032,
+      "pr": 919,
+      "action": "merge",
+      "commit": "ad8ed01593421d9304066e9ee279cc64013893d3",
+      "parent": "39dfbdd39cff58347e4e054bda403f3ff12183ac",
+      "effect": {
+        "head": "ad8ed01593421d9304066e9ee279cc64013893d3",
+        "history": "diverged",
+        "comparison_source": "first-parent",
+        "merge_base": "39dfbdd39cff58347e4e054bda403f3ff12183ac",
+        "delta": 345,
+        "path_counts": {
+          "conflict": 1,
+          "equal": 6,
+          "text-absorbed": 1
+        }
+      },
+      "source_head": "9f20d3667204d60c048e5b7ab1b446c89669b689",
+      "source_range": {
+        "head": "9f20d3667204d60c048e5b7ab1b446c89669b689",
+        "history": "diverged",
+        "comparison_source": "pre-merge-range",
+        "merge_base": "79389d42ad60d58017e002f5ce031f0ebdddaf4c",
+        "delta": 696,
+        "path_counts": {
+          "conflict": 1,
+          "equal": 5,
+          "text-absorbed": 2
+        }
+      },
+      "open_head": "9f20d3667204d60c048e5b7ab1b446c89669b689",
+      "candidate_disposition": "partially-recovered",
+      "note": "Spec 18 donor protections and format handling are represented by exact or absorbed files. The payment-key export file also contains later changes."
+    },
+    {
+      "composition": 1032,
+      "pr": 916,
+      "action": "merge",
+      "commit": "33b99b2fa07ac3a2463d7753b2c94cbef9bc6aef",
+      "parent": "ad8ed01593421d9304066e9ee279cc64013893d3",
+      "effect": {
+        "head": "33b99b2fa07ac3a2463d7753b2c94cbef9bc6aef",
+        "history": "diverged",
+        "comparison_source": "first-parent",
+        "merge_base": "ad8ed01593421d9304066e9ee279cc64013893d3",
+        "delta": 867,
+        "path_counts": {
+          "at-base": 50,
+          "conflict": 1,
+          "equal": 51,
+          "structural": 1
+        }
+      },
+      "source_head": "3cdf8c4f247dc8f03b130c0775e71eb2e3e2a4a0",
+      "source_range": {
+        "head": "3cdf8c4f247dc8f03b130c0775e71eb2e3e2a4a0",
+        "history": "diverged",
+        "comparison_source": "pre-merge-range",
+        "merge_base": "27b2acd0ea2098636ec3c8c69916eb649faa5bf1",
+        "delta": 274,
+        "path_counts": {
+          "at-base": 50,
+          "conflict": 1,
+          "equal": 51,
+          "structural": 1
+        }
+      },
+      "open_head": "3cdf8c4f247dc8f03b130c0775e71eb2e3e2a4a0",
+      "candidate_disposition": "partially-recovered",
+      "note": "The Tor fixture and privacy evidence slices are represented. Preserve the donor's separate browser/network campaign data and exact dated observations."
+    },
+    {
+      "composition": 1032,
+      "pr": 904,
+      "action": "merge",
+      "commit": "b57cae1e19300413b5b0c18c64ce371f2b404858",
+      "parent": "33b99b2fa07ac3a2463d7753b2c94cbef9bc6aef",
+      "effect": {
+        "head": "b57cae1e19300413b5b0c18c64ce371f2b404858",
+        "history": "diverged",
+        "comparison_source": "first-parent",
+        "merge_base": "33b99b2fa07ac3a2463d7753b2c94cbef9bc6aef",
+        "delta": 323,
+        "path_counts": {
+          "at-base": 4,
+          "equal": 10,
+          "text-absorbed": 1
+        }
+      },
+      "source_head": "bb3303ab9882ec271b9f18d1056897c82f9543da",
+      "source_range": {
+        "head": "bb3303ab9882ec271b9f18d1056897c82f9543da",
+        "history": "diverged",
+        "comparison_source": "pre-merge-range",
+        "merge_base": "27b2acd0ea2098636ec3c8c69916eb649faa5bf1",
+        "delta": 276,
+        "path_counts": {
+          "at-base": 4,
+          "conflict": 1,
+          "equal": 10
+        }
+      },
+      "open_head": "bb3303ab9882ec271b9f18d1056897c82f9543da",
+      "candidate_disposition": "partially-recovered",
+      "note": "Ten source/test paths match. Dated planning inventories and storage-denial history stay on the donor."
+    },
+    {
+      "composition": 1032,
+      "pr": 900,
+      "action": "merge",
+      "commit": "916bca667331baa8a9b13ab02417a932b2be26c1",
+      "parent": "b57cae1e19300413b5b0c18c64ce371f2b404858",
+      "effect": {
+        "head": "916bca667331baa8a9b13ab02417a932b2be26c1",
+        "history": "diverged",
+        "comparison_source": "first-parent",
+        "merge_base": "b57cae1e19300413b5b0c18c64ce371f2b404858",
+        "delta": 909,
+        "path_counts": {
+          "at-base": 4,
+          "conflict": 1,
+          "equal": 11
+        }
+      },
+      "source_head": "12b92cecf241040db61b6fad93ccbc04e9540f37",
+      "source_range": {
+        "head": "12b92cecf241040db61b6fad93ccbc04e9540f37",
+        "history": "diverged",
+        "comparison_source": "pre-merge-range",
+        "merge_base": "1366f40c47fc4d61b10b6eb48916d1d34b628e5f",
+        "delta": 132,
+        "path_counts": {
+          "at-base": 4,
+          "conflict": 1,
+          "equal": 11
+        }
+      },
+      "open_head": "12b92cecf241040db61b6fad93ccbc04e9540f37",
+      "candidate_disposition": "incorporated",
+      "note": "Eleven substantive receipt files match. The upstream qualification handoff/corpus remains evidence for its original checkout."
+    },
+    {
+      "composition": 1032,
+      "pr": 898,
+      "action": "merge",
+      "commit": "f5906eacc8bc65a027dc5176034c16b355674889",
+      "parent": "916bca667331baa8a9b13ab02417a932b2be26c1",
+      "effect": {
+        "head": "f5906eacc8bc65a027dc5176034c16b355674889",
+        "history": "diverged",
+        "comparison_source": "first-parent",
+        "merge_base": "916bca667331baa8a9b13ab02417a932b2be26c1",
+        "delta": 779,
+        "path_counts": {
+          "at-base": 39,
+          "equal": 10,
+          "text-absorbed": 1
+        }
+      },
+      "source_head": "1c2d56f4d10d55f31ae6bfb17e30aab492f29ca2",
+      "source_range": {
+        "head": "1c2d56f4d10d55f31ae6bfb17e30aab492f29ca2",
+        "history": "diverged",
+        "comparison_source": "pre-merge-range",
+        "merge_base": "ed1f19d13cb45c31cc42dff7f79a1c326bfa1cb3",
+        "delta": 1219,
+        "path_counts": {
+          "at-base": 39,
+          "conflict": 1,
+          "equal": 10
+        }
+      },
+      "open_head": "1c2d56f4d10d55f31ae6bfb17e30aab492f29ca2",
+      "candidate_disposition": "partially-recovered",
+      "note": "Ten receipt and qualification paths match. The older corpus, reports and experiments are preserved on the donor."
+    },
+    {
+      "composition": 1032,
+      "pr": 899,
+      "action": "merge",
+      "commit": "2da6bdc90fba602f6283dc97f1646f6c2ce1be6d",
+      "parent": "f5906eacc8bc65a027dc5176034c16b355674889",
+      "effect": {
+        "head": "2da6bdc90fba602f6283dc97f1646f6c2ce1be6d",
+        "history": "diverged",
+        "comparison_source": "first-parent",
+        "merge_base": "f5906eacc8bc65a027dc5176034c16b355674889",
+        "delta": 1256,
+        "path_counts": {
+          "conflict": 1
+        }
+      },
+      "source_head": "16099cc48b48417715c40096b50f5f0c12ed36c4",
+      "source_range": {
+        "head": "16099cc48b48417715c40096b50f5f0c12ed36c4",
+        "history": "diverged",
+        "comparison_source": "pre-merge-range",
+        "merge_base": "ed1f19d13cb45c31cc42dff7f79a1c326bfa1cb3",
+        "delta": 1218,
+        "path_counts": {
+          "conflict": 1
+        }
+      },
+      "open_head": "16099cc48b48417715c40096b50f5f0c12ed36c4",
+      "candidate_disposition": "superseded",
+      "note": "Coordination-log delta only. Use current worker ownership and preserve the earlier claim history."
+    },
+    {
+      "composition": 1032,
+      "pr": 894,
+      "action": "merge",
+      "commit": "1f1e5a2292d5f784f259e5173ef37a1368a1b3d7",
+      "parent": "2da6bdc90fba602f6283dc97f1646f6c2ce1be6d",
+      "effect": {
+        "head": "1f1e5a2292d5f784f259e5173ef37a1368a1b3d7",
+        "history": "diverged",
+        "comparison_source": "first-parent",
+        "merge_base": "2da6bdc90fba602f6283dc97f1646f6c2ce1be6d",
+        "delta": 300,
+        "path_counts": {
+          "conflict": 1,
+          "equal": 13
+        }
+      },
+      "source_head": "0d47bbb3c0e603e04a2e7707a447a63b9c8dffea",
+      "source_range": {
+        "head": "0d47bbb3c0e603e04a2e7707a447a63b9c8dffea",
+        "history": "diverged",
+        "comparison_source": "pre-merge-range",
+        "merge_base": "b40f2eca49318539a3c118d5a5bc797d7bd08f25",
+        "delta": 884,
+        "path_counts": {
+          "conflict": 1,
+          "equal": 13
+        }
+      },
+      "open_head": "0d47bbb3c0e603e04a2e7707a447a63b9c8dffea",
+      "candidate_disposition": "incorporated",
+      "note": "Thirteen non-coordination hardening and regression paths match byte for byte."
+    },
+    {
+      "composition": 1032,
+      "pr": 871,
+      "action": "merge",
+      "commit": "3a7184b8d524a77eab384178ee2f8b090d3c5193",
+      "parent": "1f1e5a2292d5f784f259e5173ef37a1368a1b3d7",
+      "effect": {
+        "head": "3a7184b8d524a77eab384178ee2f8b090d3c5193",
+        "history": "diverged",
+        "comparison_source": "first-parent",
+        "merge_base": "1f1e5a2292d5f784f259e5173ef37a1368a1b3d7",
+        "delta": 237,
+        "path_counts": {
+          "equal": 1,
+          "text-absorbed": 1
+        }
+      },
+      "source_head": "bb7f3d13ea1d936b62e722ae2f63391ae4c11fd4",
+      "source_range": {
+        "head": "bb7f3d13ea1d936b62e722ae2f63391ae4c11fd4",
+        "history": "diverged",
+        "comparison_source": "pre-merge-range",
+        "merge_base": "b40f2eca49318539a3c118d5a5bc797d7bd08f25",
+        "delta": 892,
+        "path_counts": {
+          "conflict": 1,
+          "equal": 1
+        }
+      },
+      "open_head": "bb7f3d13ea1d936b62e722ae2f63391ae4c11fd4",
+      "candidate_disposition": "incorporated",
+      "note": "The accessibility test is exact; the donor's other path is a coordination claim."
+    },
+    {
+      "composition": 1032,
+      "pr": 869,
+      "action": "merge",
+      "commit": "2e24c352f235e98176106a793b4f70c72054e59d",
+      "parent": "3a7184b8d524a77eab384178ee2f8b090d3c5193",
+      "effect": {
+        "head": "2e24c352f235e98176106a793b4f70c72054e59d",
+        "history": "diverged",
+        "comparison_source": "first-parent",
+        "merge_base": "3a7184b8d524a77eab384178ee2f8b090d3c5193",
+        "delta": 346,
+        "path_counts": {
+          "text-absorbed": 1
+        }
+      },
+      "source_head": "5cc4f4e767cdcac5c474fd5db2e9f9c00d71aedd",
+      "source_range": {
+        "head": "5cc4f4e767cdcac5c474fd5db2e9f9c00d71aedd",
+        "history": "diverged",
+        "comparison_source": "pre-merge-range",
+        "merge_base": "7886e1d22ab5ba51174d010c1f02989c06dbafd5",
+        "delta": 688,
+        "path_counts": {
+          "text-absorbed": 1
+        }
+      },
+      "open_head": "5cc4f4e767cdcac5c474fd5db2e9f9c00d71aedd",
+      "candidate_disposition": "superseded",
+      "note": "The #1032 source delta is a coordination record with no separate runtime patch at the pin."
+    },
+    {
+      "composition": 1032,
+      "pr": 867,
+      "action": "merge",
+      "commit": "41c7ac0e6f4b265887a6712f19d198f0548089da",
+      "parent": "2e24c352f235e98176106a793b4f70c72054e59d",
+      "effect": {
+        "head": "41c7ac0e6f4b265887a6712f19d198f0548089da",
+        "history": "diverged",
+        "comparison_source": "first-parent",
+        "merge_base": "2e24c352f235e98176106a793b4f70c72054e59d",
+        "delta": 309,
+        "path_counts": {
+          "at-base": 3,
+          "conflict": 1
+        }
+      },
+      "source_head": "8b1e30c4ec2eca6d58d93fc9aa27d169a034bf98",
+      "source_range": {
+        "head": "8b1e30c4ec2eca6d58d93fc9aa27d169a034bf98",
+        "history": "diverged",
+        "comparison_source": "pre-merge-range",
+        "merge_base": "3d233bc0f0358162229a9fb569d61c447ee5c83f",
+        "delta": 356,
+        "path_counts": {
+          "at-base": 3,
+          "conflict": 1
+        }
+      },
+      "open_head": "8b1e30c4ec2eca6d58d93fc9aa27d169a034bf98",
+      "candidate_disposition": "deferred",
+      "note": "The dated audit write-up is preserved as evidence and is outside the runtime port."
+    },
+    {
+      "composition": 1032,
+      "pr": 856,
+      "action": "merge",
+      "commit": "13f241b67031cde14a14bcc0c0c77f5864f26847",
+      "parent": "41c7ac0e6f4b265887a6712f19d198f0548089da",
+      "effect": {
+        "head": "13f241b67031cde14a14bcc0c0c77f5864f26847",
+        "history": "diverged",
+        "comparison_source": "first-parent",
+        "merge_base": "41c7ac0e6f4b265887a6712f19d198f0548089da",
+        "delta": 414,
+        "path_counts": {
+          "conflict": 1,
+          "structural": 1,
+          "text-absorbed": 2
+        }
+      },
+      "source_head": "375cca9132baae4d023b66606eec53d01db2f936",
+      "source_range": {
+        "head": "375cca9132baae4d023b66606eec53d01db2f936",
+        "history": "diverged",
+        "comparison_source": "pre-merge-range",
+        "merge_base": "7567d0f32f1d8f1a7fe9fe65ae7366fb27539e83",
+        "delta": 671,
+        "path_counts": {
+          "conflict": 2,
+          "structural": 1,
+          "text-absorbed": 1
+        }
+      },
+      "open_head": "375cca9132baae4d023b66606eec53d01db2f936",
+      "candidate_disposition": "partially-recovered",
+      "note": "Canonical ERC-2612 nonce handling was adapted into the current checkout; txGuard and original tests overlap later changes."
+    },
+    {
+      "composition": 1032,
+      "pr": 920,
+      "action": "revert",
+      "commit": "0e757a917d7d5a4fa851e3e773db7527d31e1d6e",
+      "parent": "13f241b67031cde14a14bcc0c0c77f5864f26847",
+      "effect": {
+        "head": "0e757a917d7d5a4fa851e3e773db7527d31e1d6e",
+        "history": "diverged",
+        "comparison_source": "first-parent",
+        "merge_base": "13f241b67031cde14a14bcc0c0c77f5864f26847",
+        "delta": 143,
+        "path_counts": {
+          "at-base": 2,
+          "conflict": 1,
+          "equal": 3,
+          "structural": 2
+        }
+      },
+      "open_head": "6b07c1f90a70617ae105d7118aace59b22f587af",
+      "candidate_disposition": "partially-recovered",
+      "note": "Destination scope and OP fee reserve files are exact. The sweep journal, tests and browser scenario were adapted; the old test and whole tombstone design were reverted from #1032."
+    },
+    {
+      "composition": 1032,
+      "pr": 943,
+      "action": "revert",
+      "commit": "6b50441cc77e6eb56764598f41aa4a09c37c06e3",
+      "parent": "0e757a917d7d5a4fa851e3e773db7527d31e1d6e",
+      "effect": {
+        "head": "6b50441cc77e6eb56764598f41aa4a09c37c06e3",
+        "history": "diverged",
+        "comparison_source": "first-parent",
+        "merge_base": "0e757a917d7d5a4fa851e3e773db7527d31e1d6e",
+        "delta": 118,
+        "path_counts": {
+          "equal": 93
+        }
+      },
+      "open_head": "15333872df8f400aa1d0e2dc182ac847b1e1c1f7",
+      "candidate_disposition": "blocked",
+      "note": "The reverted optical suite expected a single QR header read. The original 94-path qualification stack is not in #1033. Reconcile a focused optical test with current reader behavior first."
+    },
+    {
+      "composition": 1032,
+      "pr": 981,
+      "action": "revert",
+      "commit": "9989e593955219cf71ed63d35c877a5acf438ee3",
+      "parent": "6b50441cc77e6eb56764598f41aa4a09c37c06e3",
+      "effect": {
+        "head": "9989e593955219cf71ed63d35c877a5acf438ee3",
+        "history": "diverged",
+        "comparison_source": "first-parent",
+        "merge_base": "6b50441cc77e6eb56764598f41aa4a09c37c06e3",
+        "delta": 619,
+        "path_counts": {
+          "conflict": 1,
+          "equal": 14,
+          "text-absorbed": 2
+        }
+      },
+      "open_head": "8453c935d25fb297550c60b1a4ead8e1b0bff125",
+      "candidate_disposition": "blocked",
+      "note": "#1032 reverted the model/oracle changes after an inconsistent reorg expectation. Most distinct model, differential and fuzz paths remain at donor base. A focused refresh needs the accepted finality semantics."
+    },
+    {
+      "composition": 1032,
+      "pr": 955,
+      "action": "revert",
+      "commit": "3752c2c61de71c0d4a62e5f2dabdb2d8b7eab5f3",
+      "parent": "9989e593955219cf71ed63d35c877a5acf438ee3",
+      "effect": {
+        "head": "3752c2c61de71c0d4a62e5f2dabdb2d8b7eab5f3",
+        "history": "diverged",
+        "comparison_source": "first-parent",
+        "merge_base": "9989e593955219cf71ed63d35c877a5acf438ee3",
+        "delta": 809,
+        "path_counts": {
+          "conflict": 2,
+          "equal": 8,
+          "text-absorbed": 1
+        }
+      },
+      "open_head": "80ecd1c06d3fec535fbbe1964e0dfa90fc35f30c",
+      "candidate_disposition": "partially-recovered",
+      "note": "328099e6 ports the canonical block recheck and rejects implausible heads while preserving current pending/reorg behavior. The distinct finality library, model and broad test delta stay on the reverted donor."
+    },
+    {
+      "composition": 991,
+      "pr": 987,
+      "action": "merge",
+      "commit": "63bbf3e9032e979a0e77dfaefdb5b4d3dc9609b4",
+      "parent": "5517b129afdecf709dd45cb4c8855435b1704246",
+      "effect": {
+        "head": "63bbf3e9032e979a0e77dfaefdb5b4d3dc9609b4",
+        "history": "diverged",
+        "comparison_source": "first-parent",
+        "merge_base": "5517b129afdecf709dd45cb4c8855435b1704246",
+        "delta": 533,
+        "path_counts": {
+          "conflict": 1,
+          "equal": 5,
+          "text-absorbed": 1,
+          "text-adds": 1
+        }
+      },
+      "source_head": "e284dbe2edcf428a3c0572aad3e2645e9976b30c",
+      "source_range": {
+        "head": "e284dbe2edcf428a3c0572aad3e2645e9976b30c",
+        "history": "diverged",
+        "comparison_source": "pre-merge-range",
+        "merge_base": "3fca20d7db963753aaff8d9001b7731c336c81cb",
+        "delta": 372,
+        "path_counts": {
+          "conflict": 2,
+          "equal": 5,
+          "text-absorbed": 1
+        }
+      },
+      "open_head": "544496ef76c6434a12924cf834bb73119cd2fa16",
+      "candidate_disposition": "partially-recovered",
+      "note": "Verification, tag rules and core tests are represented. One integrity test and release/SBOM context have later changes; compare the original #991 parent separately from the current open tip."
+    },
+    {
+      "composition": 991,
+      "pr": 982,
+      "action": "merge",
+      "commit": "22b630fbd10591ceab88e73dc2c9cfa9e2db7098",
+      "parent": "63bbf3e9032e979a0e77dfaefdb5b4d3dc9609b4",
+      "effect": {
+        "head": "22b630fbd10591ceab88e73dc2c9cfa9e2db7098",
+        "history": "diverged",
+        "comparison_source": "first-parent",
+        "merge_base": "63bbf3e9032e979a0e77dfaefdb5b4d3dc9609b4",
+        "delta": 587,
+        "path_counts": {
+          "at-base": 4,
+          "conflict": 1
+        }
+      },
+      "source_head": "0f4a2db2abe3f996848cf06dfe08fa3a22c260af",
+      "source_range": {
+        "head": "0f4a2db2abe3f996848cf06dfe08fa3a22c260af",
+        "history": "diverged",
+        "comparison_source": "pre-merge-range",
+        "merge_base": "3fca20d7db963753aaff8d9001b7731c336c81cb",
+        "delta": 368,
+        "path_counts": {
+          "at-base": 4,
+          "conflict": 1
+        }
+      },
+      "open_head": "546afc5e23cb462254a823fa283402bd1d665769",
+      "candidate_disposition": "deferred",
+      "note": "P13 confidential-contract differential evidence is preserved under the FHE cancellation and custom settlement freeze."
+    },
+    {
+      "composition": 991,
+      "pr": 979,
+      "action": "merge",
+      "commit": "81641f8296fb25673d73e58dc0743bfd057712b6",
+      "parent": "22b630fbd10591ceab88e73dc2c9cfa9e2db7098",
+      "effect": {
+        "head": "81641f8296fb25673d73e58dc0743bfd057712b6",
+        "history": "diverged",
+        "comparison_source": "first-parent",
+        "merge_base": "22b630fbd10591ceab88e73dc2c9cfa9e2db7098",
+        "delta": 254,
+        "path_counts": {
+          "conflict": 1,
+          "equal": 2
+        }
+      },
+      "source_head": "549bac0e75fa16821fea18c6780242d6ff2f2ff8",
+      "source_range": {
+        "head": "549bac0e75fa16821fea18c6780242d6ff2f2ff8",
+        "history": "diverged",
+        "comparison_source": "pre-merge-range",
+        "merge_base": "b4e7ff157efadf82139ae7f6e8b4c522c96f2851",
+        "delta": 905,
+        "path_counts": {
+          "conflict": 1,
+          "equal": 2
+        }
+      },
+      "open_head": "549bac0e75fa16821fea18c6780242d6ff2f2ff8",
+      "candidate_disposition": "incorporated",
+      "note": "The local Pages preview implementation and request-log regression match."
+    },
+    {
+      "composition": 991,
+      "pr": 978,
+      "action": "merge",
+      "commit": "5a413f9ed89ddc51b14aa29c2137067f05589def",
+      "parent": "81641f8296fb25673d73e58dc0743bfd057712b6",
+      "effect": {
+        "head": "5a413f9ed89ddc51b14aa29c2137067f05589def",
+        "history": "diverged",
+        "comparison_source": "first-parent",
+        "merge_base": "81641f8296fb25673d73e58dc0743bfd057712b6",
+        "delta": 718,
+        "path_counts": {
+          "conflict": 1,
+          "equal": 2
+        }
+      },
+      "source_head": "05d1db93d535b3d7d21c620c89809f4313016c6f",
+      "source_range": {
+        "head": "05d1db93d535b3d7d21c620c89809f4313016c6f",
+        "history": "diverged",
+        "comparison_source": "pre-merge-range",
+        "merge_base": "b4e7ff157efadf82139ae7f6e8b4c522c96f2851",
+        "delta": 903,
+        "path_counts": {
+          "conflict": 1,
+          "equal": 2
+        }
+      },
+      "open_head": "05d1db93d535b3d7d21c620c89809f4313016c6f",
+      "candidate_disposition": "incorporated",
+      "note": "The acceptance wrapper and test both match and require the browser stage."
+    },
+    {
+      "composition": 991,
+      "pr": 977,
+      "action": "merge",
+      "commit": "eeb13edf993024a1c3a2e02e2ef5df77727ad35b",
+      "parent": "5a413f9ed89ddc51b14aa29c2137067f05589def",
+      "effect": {
+        "head": "eeb13edf993024a1c3a2e02e2ef5df77727ad35b",
+        "history": "diverged",
+        "comparison_source": "first-parent",
+        "merge_base": "5a413f9ed89ddc51b14aa29c2137067f05589def",
+        "delta": 555,
+        "path_counts": {
+          "at-base": 6,
+          "conflict": 1
+        }
+      },
+      "source_head": "c8cec8e623bcafa77a1bbec2676da56fd5724826",
+      "source_range": {
+        "head": "c8cec8e623bcafa77a1bbec2676da56fd5724826",
+        "history": "diverged",
+        "comparison_source": "pre-merge-range",
+        "merge_base": "b4e7ff157efadf82139ae7f6e8b4c522c96f2851",
+        "delta": 906,
+        "path_counts": {
+          "at-base": 6,
+          "conflict": 1
+        }
+      },
+      "open_head": "c8cec8e623bcafa77a1bbec2676da56fd5724826",
+      "candidate_disposition": "deferred",
+      "note": "F07 private payout CSVs are outside the standard-payment journey; preserve the branch."
+    },
+    {
+      "composition": 991,
+      "pr": 976,
+      "action": "merge",
+      "commit": "bfeb8bb2a40648b81e6caca2d9abe8f683a9a830",
+      "parent": "eeb13edf993024a1c3a2e02e2ef5df77727ad35b",
+      "effect": {
+        "head": "bfeb8bb2a40648b81e6caca2d9abe8f683a9a830",
+        "history": "diverged",
+        "comparison_source": "first-parent",
+        "merge_base": "eeb13edf993024a1c3a2e02e2ef5df77727ad35b",
+        "delta": 1229,
+        "path_counts": {
+          "at-base": 6,
+          "conflict": 1
+        }
+      },
+      "source_head": "1067d549bb612d2ab8512a0ee55c9cf2cd5bbe6a",
+      "source_range": {
+        "head": "1067d549bb612d2ab8512a0ee55c9cf2cd5bbe6a",
+        "history": "diverged",
+        "comparison_source": "pre-merge-range",
+        "merge_base": "b4e7ff157efadf82139ae7f6e8b4c522c96f2851",
+        "delta": 904,
+        "path_counts": {
+          "at-base": 6,
+          "conflict": 1
+        }
+      },
+      "open_head": "1067d549bb612d2ab8512a0ee55c9cf2cd5bbe6a",
+      "candidate_disposition": "deferred",
+      "note": "P10 private-submission review is a dormant follow-up, outside the current standard checkout qualification."
+    },
+    {
+      "composition": 991,
+      "pr": 974,
+      "action": "merge",
+      "commit": "79b79a82ea00400ba396a00fbcff5740d9629c58",
+      "parent": "bfeb8bb2a40648b81e6caca2d9abe8f683a9a830",
+      "effect": {
+        "head": "79b79a82ea00400ba396a00fbcff5740d9629c58",
+        "history": "diverged",
+        "comparison_source": "first-parent",
+        "merge_base": "bfeb8bb2a40648b81e6caca2d9abe8f683a9a830",
+        "delta": 941,
+        "path_counts": {
+          "at-base": 4,
+          "conflict": 1,
+          "text-adds": 2
+        }
+      },
+      "source_head": "bd1f3abbde59980645598c0ffb36a9b71377e2a5",
+      "source_range": {
+        "head": "bd1f3abbde59980645598c0ffb36a9b71377e2a5",
+        "history": "diverged",
+        "comparison_source": "pre-merge-range",
+        "merge_base": "3fca20d7db963753aaff8d9001b7731c336c81cb",
+        "delta": 370,
+        "path_counts": {
+          "at-base": 4,
+          "conflict": 1,
+          "text-adds": 2
+        }
+      },
+      "open_head": "0379d66b9913d2418988f7f196d81b9faeee5146",
+      "candidate_disposition": "blocked",
+      "note": "The twice-daily deployment workflow requires separate owner publication authority. #991 used an older head."
+    },
+    {
+      "composition": 991,
+      "pr": 973,
+      "action": "merge",
+      "commit": "9432d528895fd2269e2e7b491801482bb95cccc5",
+      "parent": "79b79a82ea00400ba396a00fbcff5740d9629c58",
+      "effect": {
+        "head": "9432d528895fd2269e2e7b491801482bb95cccc5",
+        "history": "diverged",
+        "comparison_source": "first-parent",
+        "merge_base": "79b79a82ea00400ba396a00fbcff5740d9629c58",
+        "delta": 699,
+        "path_counts": {
+          "at-base": 7,
+          "conflict": 1
+        }
+      },
+      "source_head": "554dff17c08da7ae136505b5c5fe57fef3076403",
+      "source_range": {
+        "head": "554dff17c08da7ae136505b5c5fe57fef3076403",
+        "history": "diverged",
+        "comparison_source": "pre-merge-range",
+        "merge_base": "7886e1d22ab5ba51174d010c1f02989c06dbafd5",
+        "delta": 687,
+        "path_counts": {
+          "at-base": 7,
+          "conflict": 1
+        }
+      },
+      "open_head": "554dff17c08da7ae136505b5c5fe57fef3076403",
+      "candidate_disposition": "deferred",
+      "note": "P08 linkability and cluster analysis is standalone dormant work; retain core privacy warnings separately."
+    },
+    {
+      "composition": 991,
+      "pr": 970,
+      "action": "merge",
+      "commit": "2b896f5db16d0098d110c39018fe36f6ac66be63",
+      "parent": "9432d528895fd2269e2e7b491801482bb95cccc5",
+      "effect": {
+        "head": "2b896f5db16d0098d110c39018fe36f6ac66be63",
+        "history": "diverged",
+        "comparison_source": "first-parent",
+        "merge_base": "9432d528895fd2269e2e7b491801482bb95cccc5",
+        "delta": 788,
+        "path_counts": {
+          "at-base": 15,
+          "conflict": 1
+        }
+      },
+      "source_head": "a019b0e958c9fe43d81831adc6e3dea2f38e000d",
+      "source_range": {
+        "head": "a019b0e958c9fe43d81831adc6e3dea2f38e000d",
+        "history": "diverged",
+        "comparison_source": "pre-merge-range",
+        "merge_base": "7886e1d22ab5ba51174d010c1f02989c06dbafd5",
+        "delta": 689,
+        "path_counts": {
+          "at-base": 15,
+          "conflict": 1
+        }
+      },
+      "open_head": "a019b0e958c9fe43d81831adc6e3dea2f38e000d",
+      "candidate_disposition": "deferred",
+      "note": "The experimental two-server PIR layer stays dormant and outside the static beta source port."
+    },
+    {
+      "composition": 991,
+      "pr": 968,
+      "action": "merge",
+      "commit": "652238fa9cb4f282a4bd96ef8c1e385e04ca1039",
+      "parent": "2b896f5db16d0098d110c39018fe36f6ac66be63",
+      "effect": {
+        "head": "652238fa9cb4f282a4bd96ef8c1e385e04ca1039",
+        "history": "diverged",
+        "comparison_source": "first-parent",
+        "merge_base": "2b896f5db16d0098d110c39018fe36f6ac66be63",
+        "delta": 288,
+        "path_counts": {
+          "at-base": 10,
+          "text-adds": 1
+        }
+      },
+      "source_head": "f85fd4598c6196d4ab93528d2a8203f0d7717625",
+      "source_range": {
+        "head": "f85fd4598c6196d4ab93528d2a8203f0d7717625",
+        "history": "diverged",
+        "comparison_source": "pre-merge-range",
+        "merge_base": "7886e1d22ab5ba51174d010c1f02989c06dbafd5",
+        "delta": 691,
+        "path_counts": {
+          "at-base": 10,
+          "conflict": 1
+        }
+      },
+      "open_head": "f85fd4598c6196d4ab93528d2a8203f0d7717625",
+      "candidate_disposition": "deferred",
+      "note": "The proposed OHTTP transport/browser path stays dormant; the standard scan uses scoped RPC consent and existing transport."
+    },
+    {
+      "composition": 991,
+      "pr": 966,
+      "action": "merge",
+      "commit": "5744cbf0fa1f438a7b7c775a5995c25832820001",
+      "parent": "652238fa9cb4f282a4bd96ef8c1e385e04ca1039",
+      "effect": {
+        "head": "5744cbf0fa1f438a7b7c775a5995c25832820001",
+        "history": "diverged",
+        "comparison_source": "first-parent",
+        "merge_base": "652238fa9cb4f282a4bd96ef8c1e385e04ca1039",
+        "delta": 590,
+        "path_counts": {
+          "at-base": 1,
+          "conflict": 1,
+          "equal": 2
+        }
+      },
+      "source_head": "354b0bf28d90c252c6d866d72f4ec9616719022d",
+      "source_range": {
+        "head": "354b0bf28d90c252c6d866d72f4ec9616719022d",
+        "history": "diverged",
+        "comparison_source": "pre-merge-range",
+        "merge_base": "3cdb8da1f0bd8988d3c6de13e31575b199557095",
+        "delta": 353,
+        "path_counts": {
+          "at-base": 1,
+          "conflict": 1,
+          "equal": 2
+        }
+      },
+      "open_head": "354b0bf28d90c252c6d866d72f4ec9616719022d",
+      "candidate_disposition": "incorporated",
+      "note": "The focused Anvil test and helper match the donor; the former qualification memo is historical source evidence."
+    },
+    {
+      "composition": 991,
+      "pr": 954,
+      "action": "merge",
+      "commit": "4c2794de5fb14f04204b82ed15c44f7325d9ce2f",
+      "parent": "5744cbf0fa1f438a7b7c775a5995c25832820001",
+      "effect": {
+        "head": "4c2794de5fb14f04204b82ed15c44f7325d9ce2f",
+        "history": "diverged",
+        "comparison_source": "first-parent",
+        "merge_base": "5744cbf0fa1f438a7b7c775a5995c25832820001",
+        "delta": 548,
+        "path_counts": {
+          "at-base": 14,
+          "conflict": 2,
+          "text-adds": 1
+        }
+      },
+      "source_head": "3d57e6ff9c7f8594b500b28b4441df3783e57888",
+      "source_range": {
+        "head": "3d57e6ff9c7f8594b500b28b4441df3783e57888",
+        "history": "diverged",
+        "comparison_source": "pre-merge-range",
+        "merge_base": "7886e1d22ab5ba51174d010c1f02989c06dbafd5",
+        "delta": 686,
+        "path_counts": {
+          "at-base": 12,
+          "conflict": 2,
+          "text-adds": 3
+        }
+      },
+      "open_head": "d8fdaac4c1098921fe339ddbfb20b8d8ca7bec7b",
+      "candidate_disposition": "deferred",
+      "note": "Standalone selective-disclosure vault pre-mount remains dormant. #991 used an older head; ordinary receipts and existing selective disclosure remain core."
+    },
+    {
+      "composition": 991,
+      "pr": 950,
+      "action": "merge",
+      "commit": "536b8d69cb0afab11ddfe7b0a5b39aeab711f0c6",
+      "parent": "4c2794de5fb14f04204b82ed15c44f7325d9ce2f",
+      "effect": {
+        "head": "536b8d69cb0afab11ddfe7b0a5b39aeab711f0c6",
+        "history": "diverged",
+        "comparison_source": "first-parent",
+        "merge_base": "4c2794de5fb14f04204b82ed15c44f7325d9ce2f",
+        "delta": 434,
+        "path_counts": {
+          "conflict": 1
+        }
+      },
+      "source_head": "2c4cddf8831d2650e9d2b77469cf2850ae374c07",
+      "source_range": {
+        "head": "2c4cddf8831d2650e9d2b77469cf2850ae374c07",
+        "history": "diverged",
+        "comparison_source": "pre-merge-range",
+        "merge_base": "7886e1d22ab5ba51174d010c1f02989c06dbafd5",
+        "other_merge_bases": [
+          "9a924368403a2244fbc920c8ceeefa3a403e07f5"
+        ],
+        "delta": 685,
+        "path_counts": {
+          "conflict": 1,
+          "equal": 5
+        }
+      },
+      "open_head": "2c4cddf8831d2650e9d2b77469cf2850ae374c07",
+      "candidate_disposition": "deferred",
+      "note": "The S1 re-announcement path is restricted to dormant pre-mount scope. Its source presence does not activate the module."
+    },
+    {
+      "composition": 991,
+      "pr": 939,
+      "action": "merge",
+      "commit": "6fae1b9e50b75e980e2be654ba7c1341e8be95db",
+      "parent": "536b8d69cb0afab11ddfe7b0a5b39aeab711f0c6",
+      "effect": {
+        "head": "6fae1b9e50b75e980e2be654ba7c1341e8be95db",
+        "history": "diverged",
+        "comparison_source": "first-parent",
+        "merge_base": "536b8d69cb0afab11ddfe7b0a5b39aeab711f0c6",
+        "delta": 503,
+        "path_counts": {
+          "at-base": 23,
+          "text-adds": 3
+        }
+      },
+      "source_head": "d8d64911a7e5d2b482ac99acfb37b3888fcbdffc",
+      "source_range": {
+        "head": "d8d64911a7e5d2b482ac99acfb37b3888fcbdffc",
+        "history": "diverged",
+        "comparison_source": "pre-merge-range",
+        "merge_base": "1366f40c47fc4d61b10b6eb48916d1d34b628e5f",
+        "delta": 141,
+        "path_counts": {
+          "at-base": 23,
+          "conflict": 1,
+          "text-adds": 2
+        }
+      },
+      "open_head": "d8d64911a7e5d2b482ac99acfb37b3888fcbdffc",
+      "candidate_disposition": "deferred",
+      "note": "The distinct three-engine secret-box browser qualification and associated toolchain stay preserved. They confer no exact-candidate browser acceptance."
+    },
+    {
+      "composition": 991,
+      "pr": 936,
+      "action": "merge",
+      "commit": "797799cbfab64cd5d08fedb7ec33f8d2c9750c1d",
+      "parent": "6fae1b9e50b75e980e2be654ba7c1341e8be95db",
+      "effect": {
+        "head": "797799cbfab64cd5d08fedb7ec33f8d2c9750c1d",
+        "history": "diverged",
+        "comparison_source": "first-parent",
+        "merge_base": "6fae1b9e50b75e980e2be654ba7c1341e8be95db",
+        "delta": 628,
+        "path_counts": {
+          "at-base": 33,
+          "conflict": 1,
+          "text-adds": 1
+        }
+      },
+      "source_head": "5fc38b0d935162a1328d2c8edb1cd4d129a1e52d",
+      "source_range": {
+        "head": "5fc38b0d935162a1328d2c8edb1cd4d129a1e52d",
+        "history": "diverged",
+        "comparison_source": "pre-merge-range",
+        "merge_base": "1366f40c47fc4d61b10b6eb48916d1d34b628e5f",
+        "delta": 137,
+        "path_counts": {
+          "at-base": 33,
+          "conflict": 1,
+          "text-adds": 1
+        }
+      },
+      "open_head": "5fc38b0d935162a1328d2c8edb1cd4d129a1e52d",
+      "candidate_disposition": "deferred",
+      "note": "The TFHE soak record and dormant helper changes are preserved under the FHE cancellation."
+    },
+    {
+      "composition": 991,
+      "pr": 931,
+      "action": "merge",
+      "commit": "3d9ccff2c3fbe0dba023f6428672ad22ca041897",
+      "parent": "797799cbfab64cd5d08fedb7ec33f8d2c9750c1d",
+      "effect": {
+        "head": "3d9ccff2c3fbe0dba023f6428672ad22ca041897",
+        "history": "diverged",
+        "comparison_source": "first-parent",
+        "merge_base": "797799cbfab64cd5d08fedb7ec33f8d2c9750c1d",
+        "delta": 698,
+        "path_counts": {
+          "at-base": 2,
+          "conflict": 1,
+          "equal": 9,
+          "text-absorbed": 1,
+          "text-adds": 1
+        }
+      },
+      "source_head": "d2619d9e4f3f13b97c02ed904b58726ee2e9978a",
+      "source_range": {
+        "head": "d2619d9e4f3f13b97c02ed904b58726ee2e9978a",
+        "history": "diverged",
+        "comparison_source": "pre-merge-range",
+        "merge_base": "e0ddf7598fdadd266a674d96f9126107174cbea1",
+        "delta": 1152,
+        "path_counts": {
+          "at-base": 2,
+          "conflict": 2,
+          "equal": 9,
+          "text-absorbed": 1
+        }
+      },
+      "open_head": "d2619d9e4f3f13b97c02ed904b58726ee2e9978a",
+      "candidate_disposition": "partially-recovered",
+      "note": "The browser/CLI backup and recovery pieces are mostly exact; the offline recovery script differs and dated qualification evidence stays on donor."
+    },
+    {
+      "composition": 991,
+      "pr": 924,
+      "action": "merge",
+      "commit": "488ddbe7735ebc65d52400b24e3189e0fd0f07fc",
+      "parent": "3d9ccff2c3fbe0dba023f6428672ad22ca041897",
+      "effect": {
+        "head": "488ddbe7735ebc65d52400b24e3189e0fd0f07fc",
+        "history": "diverged",
+        "comparison_source": "first-parent",
+        "merge_base": "3d9ccff2c3fbe0dba023f6428672ad22ca041897",
+        "delta": 359,
+        "path_counts": {
+          "at-base": 2,
+          "conflict": 1,
+          "equal": 6,
+          "structural": 1,
+          "text-absorbed": 1
+        }
+      },
+      "source_head": "127b9d4fe8b834295005543423cd430e4c7764da",
+      "source_range": {
+        "head": "127b9d4fe8b834295005543423cd430e4c7764da",
+        "history": "diverged",
+        "comparison_source": "pre-merge-range",
+        "merge_base": "b40f2eca49318539a3c118d5a5bc797d7bd08f25",
+        "delta": 886,
+        "path_counts": {
+          "at-base": 2,
+          "conflict": 1,
+          "equal": 6,
+          "structural": 1,
+          "text-absorbed": 1
+        }
+      },
+      "open_head": "127b9d4fe8b834295005543423cd430e4c7764da",
+      "candidate_disposition": "partially-recovered",
+      "note": "Destination reuse, retention and printing safeguards are represented; old handoff and some fixtures differ."
+    },
+    {
+      "composition": 991,
+      "pr": 920,
+      "action": "merge",
+      "commit": "0b700ea6cb8638c3810c5c1a6460ced4cb569a5b",
+      "parent": "488ddbe7735ebc65d52400b24e3189e0fd0f07fc",
+      "effect": {
+        "head": "0b700ea6cb8638c3810c5c1a6460ced4cb569a5b",
+        "history": "diverged",
+        "comparison_source": "first-parent",
+        "merge_base": "488ddbe7735ebc65d52400b24e3189e0fd0f07fc",
+        "delta": 424,
+        "path_counts": {
+          "at-base": 3,
+          "conflict": 2,
+          "equal": 2,
+          "structural": 2
+        }
+      },
+      "source_head": "6b07c1f90a70617ae105d7118aace59b22f587af",
+      "source_range": {
+        "head": "6b07c1f90a70617ae105d7118aace59b22f587af",
+        "history": "diverged",
+        "comparison_source": "pre-merge-range",
+        "merge_base": "b40f2eca49318539a3c118d5a5bc797d7bd08f25",
+        "delta": 889,
+        "path_counts": {
+          "at-base": 3,
+          "conflict": 2,
+          "equal": 2,
+          "structural": 2
+        }
+      },
+      "open_head": "6b07c1f90a70617ae105d7118aace59b22f587af",
+      "candidate_disposition": "partially-recovered",
+      "note": "Destination scope and OP fee reserve files are exact. The sweep journal, tests and browser scenario were adapted; the old test and whole tombstone design were reverted from #1032."
+    },
+    {
+      "composition": 991,
+      "pr": 908,
+      "action": "merge",
+      "commit": "3fbde0300e204a2e749695118108fb354a0322bf",
+      "parent": "0b700ea6cb8638c3810c5c1a6460ced4cb569a5b",
+      "effect": {
+        "head": "3fbde0300e204a2e749695118108fb354a0322bf",
+        "history": "diverged",
+        "comparison_source": "first-parent",
+        "merge_base": "0b700ea6cb8638c3810c5c1a6460ced4cb569a5b",
+        "delta": 104,
+        "path_counts": {
+          "at-base": 4,
+          "conflict": 3,
+          "structural": 2,
+          "text-absorbed": 1
+        }
+      },
+      "source_head": "eae5cbe2b692a185013ee1c63be5e0ae4cdc959c",
+      "source_range": {
+        "head": "eae5cbe2b692a185013ee1c63be5e0ae4cdc959c",
+        "history": "diverged",
+        "comparison_source": "pre-merge-range",
+        "merge_base": "b40f2eca49318539a3c118d5a5bc797d7bd08f25",
+        "delta": 894,
+        "path_counts": {
+          "at-base": 4,
+          "conflict": 3,
+          "structural": 2,
+          "text-absorbed": 1
+        }
+      },
+      "open_head": "d693c7aab2958447b97a0e1eb2ad0729d3a24359",
+      "candidate_disposition": "partially-recovered",
+      "note": "Durable-payment safeguards and selected tests are represented in #1033; original harness/evidence and divergent journal tests remain. #991 merged the older eae5cbe2 head."
+    },
+    {
+      "composition": 991,
+      "pr": 899,
+      "action": "merge",
+      "commit": "6be6c760ce87b07079f9e5571f22a457b7f766ae",
+      "parent": "3fbde0300e204a2e749695118108fb354a0322bf",
+      "effect": {
+        "head": "6be6c760ce87b07079f9e5571f22a457b7f766ae",
+        "history": "diverged",
+        "comparison_source": "first-parent",
+        "merge_base": "3fbde0300e204a2e749695118108fb354a0322bf",
+        "delta": 366,
+        "path_counts": {
+          "conflict": 1
+        }
+      },
+      "source_head": "16099cc48b48417715c40096b50f5f0c12ed36c4",
+      "source_range": {
+        "head": "16099cc48b48417715c40096b50f5f0c12ed36c4",
+        "history": "diverged",
+        "comparison_source": "pre-merge-range",
+        "merge_base": "ed1f19d13cb45c31cc42dff7f79a1c326bfa1cb3",
+        "delta": 1218,
+        "path_counts": {
+          "conflict": 1
+        }
+      },
+      "open_head": "16099cc48b48417715c40096b50f5f0c12ed36c4",
+      "candidate_disposition": "superseded",
+      "note": "Coordination-log delta only. Use current worker ownership and preserve the earlier claim history."
+    },
+    {
+      "composition": 991,
+      "pr": 897,
+      "action": "merge",
+      "commit": "37226eeca91285013edb68c6015aeb96103743c9",
+      "parent": "6be6c760ce87b07079f9e5571f22a457b7f766ae",
+      "effect": {
+        "head": "37226eeca91285013edb68c6015aeb96103743c9",
+        "history": "diverged",
+        "comparison_source": "first-parent",
+        "merge_base": "6be6c760ce87b07079f9e5571f22a457b7f766ae",
+        "delta": 621,
+        "path_counts": {
+          "at-base": 9,
+          "conflict": 3,
+          "equal": 6,
+          "structural": 5,
+          "text-absorbed": 2,
+          "text-adds": 4
+        }
+      },
+      "source_head": "9dfda2453dea95286f193579d66bac7b9e5575f4",
+      "source_range": {
+        "head": "9dfda2453dea95286f193579d66bac7b9e5575f4",
+        "history": "diverged",
+        "comparison_source": "pre-merge-range",
+        "merge_base": "79389d42ad60d58017e002f5ce031f0ebdddaf4c",
+        "delta": 695,
+        "path_counts": {
+          "at-base": 9,
+          "conflict": 4,
+          "equal": 6,
+          "structural": 5,
+          "text-absorbed": 2,
+          "text-adds": 3
+        }
+      },
+      "open_head": "9dfda2453dea95286f193579d66bac7b9e5575f4",
+      "candidate_disposition": "partially-recovered",
+      "note": "Exact amount and ordinary invoice changes are represented. Prior fee proposals and separate qualification are preserved; the current fee policy governs."
+    },
+    {
+      "composition": 991,
+      "pr": 894,
+      "action": "merge",
+      "commit": "8b74ca2177da373400c11dc838627c5066a6d241",
+      "parent": "37226eeca91285013edb68c6015aeb96103743c9",
+      "effect": {
+        "head": "8b74ca2177da373400c11dc838627c5066a6d241",
+        "history": "diverged",
+        "comparison_source": "first-parent",
+        "merge_base": "37226eeca91285013edb68c6015aeb96103743c9",
+        "delta": 338,
+        "path_counts": {
+          "conflict": 1,
+          "equal": 13
+        }
+      },
+      "source_head": "0d47bbb3c0e603e04a2e7707a447a63b9c8dffea",
+      "source_range": {
+        "head": "0d47bbb3c0e603e04a2e7707a447a63b9c8dffea",
+        "history": "diverged",
+        "comparison_source": "pre-merge-range",
+        "merge_base": "b40f2eca49318539a3c118d5a5bc797d7bd08f25",
+        "delta": 884,
+        "path_counts": {
+          "conflict": 1,
+          "equal": 13
+        }
+      },
+      "open_head": "0d47bbb3c0e603e04a2e7707a447a63b9c8dffea",
+      "candidate_disposition": "incorporated",
+      "note": "Thirteen non-coordination hardening and regression paths match byte for byte."
+    },
+    {
+      "composition": 991,
+      "pr": 885,
+      "action": "merge",
+      "commit": "4c8d3fe6f6d6adb05079f9a8fb6de9132ef311a9",
+      "parent": "8b74ca2177da373400c11dc838627c5066a6d241",
+      "effect": {
+        "head": "4c8d3fe6f6d6adb05079f9a8fb6de9132ef311a9",
+        "history": "diverged",
+        "comparison_source": "first-parent",
+        "merge_base": "8b74ca2177da373400c11dc838627c5066a6d241",
+        "delta": 750,
+        "path_counts": {
+          "at-base": 4,
+          "conflict": 6,
+          "equal": 8,
+          "structural": 3,
+          "text-absorbed": 6,
+          "text-adds": 2
+        }
+      },
+      "source_head": "950112c0c7910e7acc1b1ad1a1e05d53e7b5c2a9",
+      "source_range": {
+        "head": "950112c0c7910e7acc1b1ad1a1e05d53e7b5c2a9",
+        "history": "diverged",
+        "comparison_source": "pre-merge-range",
+        "merge_base": "71c839a071dd6d10291ed3cbeb7c11f7413599c1",
+        "delta": 654,
+        "path_counts": {
+          "at-base": 4,
+          "conflict": 7,
+          "equal": 8,
+          "structural": 3,
+          "text-absorbed": 6,
+          "text-adds": 1
+        }
+      },
+      "open_head": "950112c0c7910e7acc1b1ad1a1e05d53e7b5c2a9",
+      "candidate_disposition": "partially-recovered",
+      "note": "Checkout authorization and nonce/approval safeguards were adapted. Several UI and model fixtures differ from the donor and do not imply whole-branch incorporation."
+    },
+    {
+      "composition": 991,
+      "pr": 871,
+      "action": "merge",
+      "commit": "e03eaa8c7fb2d486300cb25d30770ac7157998a1",
+      "parent": "4c8d3fe6f6d6adb05079f9a8fb6de9132ef311a9",
+      "effect": {
+        "head": "e03eaa8c7fb2d486300cb25d30770ac7157998a1",
+        "history": "diverged",
+        "comparison_source": "first-parent",
+        "merge_base": "4c8d3fe6f6d6adb05079f9a8fb6de9132ef311a9",
+        "delta": 435,
+        "path_counts": {
+          "conflict": 1,
+          "equal": 1
+        }
+      },
+      "source_head": "bb7f3d13ea1d936b62e722ae2f63391ae4c11fd4",
+      "source_range": {
+        "head": "bb7f3d13ea1d936b62e722ae2f63391ae4c11fd4",
+        "history": "diverged",
+        "comparison_source": "pre-merge-range",
+        "merge_base": "b40f2eca49318539a3c118d5a5bc797d7bd08f25",
+        "delta": 892,
+        "path_counts": {
+          "conflict": 1,
+          "equal": 1
+        }
+      },
+      "open_head": "bb7f3d13ea1d936b62e722ae2f63391ae4c11fd4",
+      "candidate_disposition": "incorporated",
+      "note": "The accessibility test is exact; the donor's other path is a coordination claim."
+    }
+  ]
+}

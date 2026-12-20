@@ -1,0 +1,59 @@
+{
+  "original_comparison": "c10dc9d423a8a741b0d94a008e3942a7bfa1242c",
+  "subsequent_source_observations": [
+    {
+      "pull_request": 940,
+      "donor": "a99f9ef7c6257be3389805b6f5f769587ea8ba2f",
+      "commit": "843fec660e2e8b44b6ac9b24dc28d2d3b1058004",
+      "disposition": "partially-recovered",
+      "basis": "CLI resume and publication independently require matching block numbers and hashes from selected providers. The bounded scan report and private output checks have focused current-fixture coverage. Donor-specific browser and fuzz cases remain preserved."
+    },
+    {
+      "pull_request": 943,
+      "donor": "15333872df8f400aa1d0e2dc182ac847b1e1c1f7",
+      "commit": "33c336139167b28742eddc4f3abdc18b6601859b",
+      "disposition": "partially-recovered",
+      "basis": "Focused continuation hardens cancellation, multipart assembly and image reader behavior with current tests. The reverted optical qualification campaign remains held to its own source."
+    },
+    {
+      "pull_request": 1029,
+      "donor": "8b6a939bfefa2e4ae7d2810d5c87753045819624",
+      "commit": "a61cbba4eacaef5bbab6611776220b229d835951",
+      "disposition": "partially-recovered",
+      "basis": "The existing SDK Merchant API binds status to the requested nonce and sends only reviewed public fields. The full donor's bounded streaming, other changes and separate broad QA remain beyond this slice."
+    },
+    {
+      "pull_request": 981,
+      "donor": "8453c935d25fb297550c60b1a4ead8e1b0bff125",
+      "commit": "f5546b8f7a1163fb88d9fe89fb7fb59cf7b87b0b",
+      "disposition": "partially-recovered",
+      "basis": "Current attempt-status behavior has a focused model and differential case. Preserve the original reverted 17-path model proposal and its dated evidence."
+    },
+    {
+      "pull_request": 994,
+      "donor": "b4ccb13065ff1f4650af130e0971458deb3ed1aa",
+      "commit": "f5546b8f7a1163fb88d9fe89fb7fb59cf7b87b0b",
+      "disposition": "partially-recovered",
+      "basis": "A decisive linked replacement is checked before account nonce lookup with a focused test. Other original and integration-specific source differences remain visible in the path inventory."
+    }
+  ],
+  "later_ref_observation": {
+    "pull_request": 819,
+    "snapshot_head": "50bf7897001df58f456fa145140c1cb532f8ea70",
+    "later_head": "aeb5c51e3ff0a8719042387d5cef74ca10962130",
+    "observed_utc": "2026-12-20T17:10:51Z",
+    "advisory_read_head": "cb1c5364481967e84d82b3670aa67bbc33a5dc93",
+    "disposition": "blocked",
+    "basis": "The newer head changes saved Forge evidence diagnostic wording. Original #1033 check failure and protected review requirements remain separate. Its evidence comparison remains associated with the pinned advisory read head."
+  },
+  "release_prerequisites": [
+    {
+      "disposition": "still-needed",
+      "basis": "Repository-owner protected review and disposition of the original Mythril failure, followed by mandatory exact-candidate checks. The #819 advisory result and #1002 ownership proposal have separate pins."
+    },
+    {
+      "disposition": "still-needed",
+      "basis": "Independent chain and deployment evidence for the release matrix, owner-installed trust roots, verified signed testnet deployment manifests and release qualification on the resulting candidate."
+    }
+  ]
+}

@@ -1,0 +1,60 @@
+# Standard beta source dispositions
+
+The December 20 snapshot contains 1,186 advertised branch heads and 262 open pull requests, including 206 drafts. Main was `d428dffc57472149bf64bfced016965a972e3b7a`. The original comparison candidate was [#1033 at `c10dc9d4`](https://github.com/djshellshoxxx/GhostPay/commit/c10dc9d423a8a741b0d94a008e3942a7bfa1242c). The machine-readable [snapshot](snapshot.json) identifies the tree used for each comparison. [Continuation observations](continuation.json) pin later source changes separately from the captured heads. Original source refs, archived products, patches and dated qualification evidence remain preserved.
+
+## Index
+
+| File | Contents |
+| --- | --- |
+| [Snapshot](snapshot.json) | Source pins, input and output digests, scope, row counts and path-state columns. |
+| [Branches](branches.jsonl) | One row per advertised `refs/heads/` head. Includes the exact open PR aliases, plus any same-named open PR whose head differs. |
+| [Open pull requests](pull-requests.jsonl) | One row per open PR head. Includes the advertised head, draft state, title, base ref and captured base tip. |
+| [Composition history](composition-history.json) | 41 merge events and four reverts in #1032, and 24 merge events in #991. Each merge points to the second-parent range and the effective first-parent tree change. |
+| [Path deltas](path-deltas.jsonl.gz) | Gzip-compressed JSON Lines. The first line is a zero-indexed `path_states` array. Subsequent lines associate a range ID and its exact endpoints with indexes into that array. |
+| [Continuation observations](continuation.json) | Narrow follow-up ports, residual scope, and the separately observed Mythril donor movement. |
+
+### Reading a disposition
+
+- `incorporated` means the candidate represents the compared source delta, an earlier head is already ancestral with no donor delta from its base, or a named reviewed objective is present. Read the `basis` and any `note` for the applicable limit.
+- `partially-recovered` means some compared source paths are present, or a known rewrite implements a named part of the donor. Remaining source, tests, CI and historical evidence stay pinned.
+- `superseded` means the compared tree equals its base or a named successor or current owner record replaces the proposal. A successor can leave donor-specific evidence on its original ref.
+- `deferred` covers owner-excluded or dormant product work, historical qualifications, and separately authorized optional work. It creates no current beta release obligation.
+- `blocked` means the source is held for a named authority, overlap, stale test or unresolved source comparison. Whole-PR mergeability, CI, authority and product acceptance have separate evidence.
+- `still-needed` applies to a specifically identified release prerequisite or narrow authorized residual. See the continuation observations. A donor can be partially recovered with a separate follow-up still needed.
+
+## How to verify a row
+
+Branch deltas are relative to main. PR deltas are relative to the pinned base ref, so a child such as #947 or #986 does not inherit its parent's proposed work into its own row. The comparison uses `git merge-base --all <base-tip> <head>`. When several best bases exist, `merge_base` is the lexicographically first common SHA and `other_merge_bases` lists the others. Those rows are held for review unless a named source or owner disposition resolves them. For the three unrelated branch histories, `merge_base` is null and the listed paths describe the separate tree. The original `gh-pages`, tracker and coordination refs should be read in that context.
+
+`git diff --raw --no-abbrev --no-renames <merge-base> <head>` reproduces a range's source paths. `git ls-tree -r <comparison-target>` supplies the candidate's file mode and object ID. Renames appear as a deletion and an addition. Equal changed modes and object IDs are `equal`. Candidate paths matching the comparison base are `at-base`. Other regular-file triples with the same mode use Git's three-way text merge, with the candidate blob as ours, the base blob as the ancestor and the donor blob as theirs.
+
+| Path evidence | Meaning |
+| --- | --- |
+| `equal` | The candidate path exactly matches the donor tree, including mode. |
+| `at-base` | The candidate path exactly matches the comparison base. |
+| `text-absorbed` | Applying the donor's three-way text delta yields the same candidate blob. |
+| `text-adds` | The three-way merge is clean and yields different content. |
+| `conflict` | Git reports overlapping text changes. |
+| `structural` | File addition, deletion or mode/type change with a different candidate state. |
+| `unmerged-size`, `unmerged-binary` | Regular-file text comparison is unavailable under the two-megabyte limit or Git declines to merge the file as text. |
+
+Zero modes and zero object IDs represent absent paths. `scope_hint` is a changed-path signal for triage. It does not make a file independently safe to copy. In particular, an inherited stopped path does not establish that a mixed source is a stopped-feature-only branch. Claims and handoff files remain in the evidence even when excluded from the automatic substantive-path count. A clean text merge, shared path, commit reachability or whole-file difference alone does not establish product behavior or a new failure. [Current owner boundaries](../../ai/STOP_WORK_20261125.md) and the [December scope update](../../ai/OWNER_SCOPE_20261215_PPV2_HOLD.md) control all ports.
+
+## Partial ports and reverts
+
+[#1032](https://github.com/djshellshoxxx/GhostPay/pull/1032) is pinned at `11c368763e49c9d1298aab388e433ff5baf5c3db`. Its four reverted donor merges remain in ancestry, so their reachability does not establish presence in its final tree or in #1033. The following source review uses the original #1033 tree and records any later focused continuation separately.
+
+| PR | Merge → revert in #1032 | Original #1033 disposition |
+| --- | --- | --- |
+| #920 | `39dfbdd39` → `0e757a917` | Exact destination scope and OP fee reserve. Adapted sweep journal and browser coverage. The obsolete backup-gate fixture and whole tombstone proposal stay on the donor. |
+| #943 | `a08f1c60e` → `6b50441cc` | The 94-path qualification range stays on the donor. The stale optical test assumed one header read where current main reads twice. |
+| #955 | `ae561af02` → `3752c2c61` | `328099e67` ports the canonical wallet-block recheck and implausible-height refusal while retaining current reorg/pending behavior. The independent finality library and donor model remain out. |
+| #981 | `f06722cfb` → `9989e5939` | The original #1033 did not carry the donor's different attempt-status oracle and 17-path model update. Any focused port must preserve the currently accepted pending behavior. |
+
+The [#991 draft](https://github.com/djshellshoxxx/GhostPay/pull/991) is pinned at `e03eaa8c7fb2d486300cb25d30770ac7157998a1`. Its merges for #908, #954, #974, #982 and #987 use older heads than the open PR snapshot. Standard slices such as #871, #894, #966, #978 and #979 are represented in #1033. Recovery and sale/sweep work from #885, #897, #908, #920, #924, #931 and #987 was selective. #950, #954, #968, #970, #973, #976, #977 and #982 contain dormant or excluded work. #974 needs separate deployment authority. The batch is held as a composition. Its source-only QA remains usable at the exact donor pins.
+
+The [open PR ledger](pull-requests.jsonl) also records selected non-composition work. Examples include the two test-only ERC-20 journeys from #753, the current scan consent and finality checks adapted from #769 and #781, #928's two late-payment regressions, and separate offline recovery tools from #1004 and #1027. #1026 leaves a donor-only fuzz suite. Both documented owner stops and the established-cryptography scope apply to the untouched proposal ranges.
+
+## Release evidence
+
+This inventory was verified against Git objects and the pinned branch and PR records. It does not record a fresh runtime suite. Historical checks stay tied to the checkout they ran on. The [beta tracker](../CORE_BETA_COMPLETION_TRACKER.md) records the protected Mythril decision, independently verified chain data, trusted testnet manifests, release keys and qualification evidence still required. The static candidate stays unsigned and payment-disabled by default.
