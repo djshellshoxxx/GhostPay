@@ -29,7 +29,10 @@ test('contextual RPC help is described, keyboard operable and dismissible at a m
   await expect(input).toHaveAccessibleDescription(/An RPC provider supplies blockchain data/);
   await help.focus();
   await expect(tooltip).toBeVisible();
-  await expect(tooltip).toContainText('A second, independent provider');
+  await expect(tooltip).toContainText('A second provider receives scan queries for comparison.');
+  await expect(tooltip).toContainText('A failure or disagreement can stop the scan.');
+  await expect(tooltip).toContainText('The endpoint test checks the reported chain ID only.');
+  await expect(tooltip).toContainText('It cannot establish that the provider is trustworthy or that a payment settled.');
   await expect(help).toHaveAttribute('aria-expanded', 'true');
   await noHorizontalOverflow(page);
   await auditAccessibility(page, 'settings-help-open-375px');
@@ -45,6 +48,7 @@ test('contextual RPC help is described, keyboard operable and dismissible at a m
   const secondary = page.locator('.rpc-row').filter({ has: input }).locator('input[type="url"]').nth(1);
   await page.keyboard.press('Tab');
   await expect(secondary).toBeFocused();
+  await expect(secondary).toHaveAccessibleDescription(/A different provider\./);
   await expect(tooltip).toBeHidden();
   await expect(help).toHaveAttribute('aria-expanded', 'false');
   await page.keyboard.press('Tab');

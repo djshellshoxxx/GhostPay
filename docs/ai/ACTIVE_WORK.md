@@ -6935,3 +6935,11 @@ Lead on `beta/standard-integration-20261220` at `6c86784c8` takes over the compl
 Lead at `7da0cdacd` on `beta/standard-integration-20261220` extends the transaction review guard and its focused tests in scripts to cover the single production directSweep caller. Require the visible review, bound terms and handoff guard. Keep lower-level recovery tests and the existing primitive allowlist intact.
 
 Release integration lead at `a6a7476f8` on `beta/standard-integration-20261220` owns scripts/normalize-sbom.mjs, its launch in scripts/release-build.sh, and focused release fixture coverage. Fix the npm 10 workspace name and repeated-installation mismatch exposed by verifying a real clean build against the locked dependencies. Retain all install paths and integrity data. Fail on ambiguity and require the existing independent verifier without changing authentication or tag rules.
+
+## Full-profile RPC contextual help (2026-12-20)
+
+Codex wallet on `mission/contextual-help` at `a6a7476f8b52d55ecf8f385e2439a22ee577102b`. Own `apps/web/e2e/contextual-help.spec.ts` and the associated RPC contextual help only if required. Match current RPC disclosure and verify keyboard focus, mobile layout and warnings on the existing full build. Preserve HTTPS and tab-only endpoint behavior.
+
+## P14 private indexer warning evidence (2026-12-20)
+
+Codex wallet on `mission/contextual-help` at `6cb044ebc581b86f7e1ddc95645b2165dd315206` owns the single credential rejection assertion in `apps/web/src/lib/scanPrivacy.test.ts`. Match the current HTTPS warning while preserving explicit redaction assertions for both private endpoint fields.
