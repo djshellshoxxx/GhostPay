@@ -103,13 +103,14 @@ function str(v: unknown, re: RegExp): string {
   return v;
 }
 
-function parseStatus(v: unknown): InvoiceStatus {
+function parseStatus(v: unknown, expectedNonce: string): InvoiceStatus {
   const r = rec(v);
   exact(r, ['nonce', 'state', 'receivedMinorUnits', 'updatedAt']);
+  if (r['nonce'] !== expectedNonce) throw new SdkResponseError();
   const state = r['state'];
   if (typeof state !== 'string' || !STATES.includes(state)) throw new SdkResponseError();
   return {
-    nonce: str(r['nonce'], NONCE_RE),
+    nonce: expectedNonce,
     state: state as InvoiceState,
     receivedMinorUnits: str(r['receivedMinorUnits'], DEC_RE),
     updatedAt: int(r['updatedAt']),
@@ -141,12 +142,21 @@ function parseHealth(v: unknown): Health {
   return { status: 'ok', version: str(r['version'], /^[0-9A-Za-z.+-]{1,32}$/) };
 }
 
-function checkRegister(q: RegisterInvoiceRequest): void {
-  if (!NONCE_RE.test(q.nonce)) throw new SdkInputError('nonce');
-  if (!Number.isSafeInteger(q.chainId) || q.chainId < 1) throw new SdkInputError('chainId');
-  if (!/^[A-Z]{3}$/.test(q.currency)) throw new SdkInputError('currency');
-  if (!DEC_RE.test(q.minorUnits)) throw new SdkInputError('minorUnits');
-  if (!Number.isSafeInteger(q.expiresAt) || q.expiresAt < 0) throw new SdkInputError('expiresAt');
+function nonceArg(nonce: string): string {
+  if (typeof nonce !== 'string' || !NONCE_RE.test(nonce)) throw new SdkInputError('nonce');
+  return nonce;
+}
+
+/** Serialize only the public fields we validated, even when the caller passed a larger object. */
+function registrationFacts(q: RegisterInvoiceRequest): RegisterInvoiceRequest {
+  if (typeof q !== 'object' || q === null || Array.isArray(q)) throw new SdkInputError('request');
+  const { nonce, chainId, currency, minorUnits, expiresAt } = q;
+  nonceArg(nonce);
+  if (!Number.isSafeInteger(chainId) || chainId < 1) throw new SdkInputError('chainId');
+  if (typeof currency !== 'string' || !/^[A-Z]{3}$/.test(currency)) throw new SdkInputError('currency');
+  if (typeof minorUnits !== 'string' || !DEC_RE.test(minorUnits)) throw new SdkInputError('minorUnits');
+  if (!Number.isSafeInteger(expiresAt) || expiresAt < 0) throw new SdkInputError('expiresAt');
+  return { nonce, chainId, currency, minorUnits, expiresAt };
 }
 
 /**
@@ -196,21 +206,17 @@ export function createMerchantApi(config: MerchantConfig): MerchantApi {
     }
   }
 
-  const nonceArg = (n: string): string => {
-    if (!NONCE_RE.test(n)) throw new SdkInputError('nonce');
-    return n;
-  };
-
   return {
     async health(o) {
       return parseHealth(await call('GET', '/v1/health', '/v1/health', undefined, o));
     },
     async registerInvoice(q, o) {
-      checkRegister(q);
-      return parseStatus(await call('POST', '/v1/invoices', '/v1/invoices', q, o));
+      const facts = registrationFacts(q);
+      return parseStatus(await call('POST', '/v1/invoices', '/v1/invoices', facts, o), facts.nonce);
     },
     async getInvoiceStatus(nonce, o) {
-      return parseStatus(await call('GET', '/v1/invoices/{nonce}', `/v1/invoices/${nonceArg(nonce)}`, undefined, o));
+      const id = nonceArg(nonce);
+      return parseStatus(await call('GET', '/v1/invoices/{nonce}', `/v1/invoices/${id}`, undefined, o), id);
     },
     async listPayments(nonce, o) {
       return parsePayments(await call('GET', '/v1/invoices/{nonce}/payments', `/v1/invoices/${nonceArg(nonce)}/payments`, undefined, o));

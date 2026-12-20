@@ -45,6 +45,47 @@ describe('normalizeBaseUrl', () => {
 });
 
 describe('merchant API', () => {
+  const facts = { nonce: NONCE, chainId: 84532, currency: 'USD', minorUnits: '12345', expiresAt: 1_800_003_600 };
+
+  it('projects just the checked fields without serializing extra invoice data or caller methods', async () => {
+    const { api, calls, events } = setup(() => reply(STATUS));
+    const extra = { ...facts, memo: 'private memo', fragment: '#gpi=v1.private', lineItems: ['private item'] };
+    await api.registerInvoice(extra);
+    let invoked = false;
+    const withSerializer = { ...extra, toJSON() { invoked = true; return extra; } };
+    await api.registerInvoice(withSerializer);
+    expect(invoked).toBe(false);
+    expect(calls.map(({ init }) => JSON.parse(init.body ?? '{}') as unknown)).toEqual([facts, facts]);
+    expect(JSON.stringify(events)).not.toContain('private');
+    expect(JSON.stringify(events)).not.toContain(NONCE);
+  });
+
+  it('binds both status responses to the original invoice nonce even if the caller changes it', async () => {
+    const other = 'cd'.repeat(16);
+    const { api } = setup(() => reply({ ...STATUS, nonce: other }));
+    const request = { ...facts };
+    const pending = api.registerInvoice(request);
+    request.nonce = other;
+    await expect(pending).rejects.toBeInstanceOf(SdkResponseError);
+    await expect(api.getInvoiceStatus(NONCE)).rejects.toBeInstanceOf(SdkResponseError);
+    expect(await api.getInvoiceStatus(other)).toEqual({ ...STATUS, nonce: other });
+  });
+
+  it('refuses non-string data before implicit conversion or a request', async () => {
+    const { api, calls } = setup(() => reply(STATUS));
+    let converted = false;
+    const wrap = (value: string) => ({ toString: () => { converted = true; return value; } }) as unknown as string;
+    for (const field of ['nonce', 'currency', 'minorUnits'] as const) {
+      await expect(api.registerInvoice({ ...facts, [field]: wrap(facts[field]) })).rejects.toBeInstanceOf(SdkInputError);
+    }
+    await expect(api.registerInvoice(null as never)).rejects.toBeInstanceOf(SdkInputError);
+    await expect(api.registerInvoice([] as never)).rejects.toBeInstanceOf(SdkInputError);
+    await expect(api.getInvoiceStatus(wrap(NONCE))).rejects.toBeInstanceOf(SdkInputError);
+    await expect(api.listPayments(wrap(NONCE))).rejects.toBeInstanceOf(SdkInputError);
+    expect(converted).toBe(false);
+    expect(calls).toHaveLength(0);
+  });
+
   it('health, status, payments parse strictly; money stays strings', async () => {
     const { api, calls } = setup((url) => {
       if (url.endsWith('/v1/health')) return reply({ status: 'ok', version: '0.1.0' });
