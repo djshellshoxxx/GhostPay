@@ -425,3 +425,19 @@ FHE remains cancelled. The automatically triggered P13 TFHE qualification and an
 Main remains unprotected with required checks off and zero rulesets. The authoritative integration lock remains normally released at generation 90 on `fc64e08dfaa078400b71f1b68432ec8006ef73f8`; expiration is irrelevant and no lease was acquired. Current inventory is 1,185 branch refs, 1,142 distinct tips, 35 archive refs and 262 open PRs. Required gates are final exact-head CI with accurate skip/failure accounting, independent executed review and bounded exact-tree tests, source/scope audit including cancelled FHE exclusion, protected approval/check enforcement, and only then normal non-force lease acquire/assert/merge/release plus post-main verification.
 
 No source ref was changed or deleted, no merge or deployment occurred, and scheduled-workflow pauses and the separate GP sequence remain. Payments-enabled release remains **NO-GO**.
+
+
+
+### Checkpoint — 2026-12-20T02:16:54Z — #1033 advanced to c17bed2; CodeQL findings superseded, final CI incomplete (marker: gp-final-pr1033-c17bed2-partial-ci)
+
+The active owner lane [#1033](https://github.com/djshellshoxxx/GhostPay/pull/1033) advanced from the prior pinned head to `c17bed2a2b6b2b38bfe04ec6bf5d6907c8c294b8`, now 47 commits and 564 changed files on unchanged main `d428dffc57472149bf64bfced016965a972e3b7a`. Head tree `b533b4ac6447a286a828dc4e6fd9405c7815c8a9` exactly matches current GitHub test-merge `6f62466388038829f43e96852ea111f26bd93b5a`, whose parents are the exact main/head pair.
+
+The initial-head CI and contract-analysis runs were cancelled by subsequent pushes and are superseded, not failures or passes. Two initial CodeQL comments—clear-text storage in a settings test and incomplete uppercase script filtering in the offline-reader test—are now resolved and outdated on the current head. They are bot review evidence, not an independent approving review; the PR still has no approval.
+
+Current exact-head workflow accounting is six allowed successes (Hosting kit, Beta acceptance, CLI qualification, Integration, Pages and mobile browser), three pending allowed workflows (CI queued; Tor Browser and contract analysis in progress), and two successful cancelled-scope P13/TFHE workflows. The latter two remain excluded from qualification because FHE is cancelled; they neither fail nor qualify the non-FHE candidate. No result from the superseded head is counted as current-head acceptance.
+
+The updated PR body reports multiple local/intermediate test stages and fixes, including testnet ERC-20 journeys, browser/Tor fixtures, recovery readers, invoice consistency and remaining release-matrix rejection. These remain owner-published source evidence until independently executed or reviewed against the exact final candidate. Branch active-work blob `b76939b0bf3b6b59df55bc118e73a93bbced3672` continues to record current worker claims and follow-up missions, confirming that the lane is still actively publishing. Consolidation did not duplicate or take over any claim.
+
+Repository controls are unchanged: main unprotected, required checks off, zero rulesets, authoritative lock released at generation 90 on `fc64e08dfaa078400b71f1b68432ec8006ef73f8`. Inventory remains 1,185 refs / 1,142 distinct tips / 35 archive refs / 262 open PRs. #1033 remains blocked on a stable final head, completed allowed CI with accurate accounting, explicit exclusion of cancelled FHE execution, independent exact-tree review/tests, protected approval enforcement, then its owner's normal lease/merge/release and post-main verification.
+
+No lease, merge, rerun, deployment, workflow enablement, source-ref deletion or source-ref change by consolidation. Payments-enabled release remains **NO-GO**.
