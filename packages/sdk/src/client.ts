@@ -1,6 +1,6 @@
 import type { Invoice, NewInvoice, ParsedInvoice, ParseOptions, RandomSource, SignedInvoice } from '@ghostpay/invoice-schema';
 import { buildInvoice, encodeCheckoutLink, extractInvoiceFragment, parseInvoiceLink, signInvoiceWith, type LinkOptions } from './builder.js';
-import { SdkConfigError, SdkInvoiceError } from './errors.js';
+import { SdkConfigError, SdkInputError, SdkInvoiceError } from './errors.js';
 import { TypedEmitter, type SdkEventListener } from './events.js';
 import { createMerchantApi, normalizeBaseUrl, type FetchLike, type MerchantApi } from './merchant.js';
 import { verifyFragment, type FragmentVerification, type VerifyFragmentOptions } from './verify.js';
@@ -88,6 +88,7 @@ export function createClient(options: ClientOptions = {}): GhostPayClient {
         }),
       parseLink: (link, o) => guarded(() => parseInvoiceLink(link, o)),
       verify: async (link, o) => {
+        if (o !== undefined && (typeof o !== 'object' || o === null || Array.isArray(o))) throw new SdkInputError('options');
         const { nowSeconds = Math.floor(nowMs() / 1000), pinnedSigners, expectedChainId, mode, passphrase } = o ?? {};
         const result = await verifyFragment(extractInvoiceFragment(link) ?? '', {
           nowSeconds,

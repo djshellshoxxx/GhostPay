@@ -214,21 +214,27 @@ function splitInvoice(invoice: Invoice): { pub: Record<string, unknown>; priv: R
  * @param signed Invoice with a valid signature.
  * @param options `encrypt` and an injectable RNG for tests.
  * @returns Fragment string including the leading `#`.
+ * @throws {SchemaError} If the signed input or encryption setting is malformed.
  * @throws {SigningError} If the signature is invalid; {@link FragmentTooLargeError} over 16384 bytes.
  * @security The result is a bearer secret. Never log or send it to a server; JS cannot guarantee zeroization of the key.
  * @testVector invoice-v1-sample
  */
 export async function encodeFragment(signed: SignedInvoice, options: EncodeOptions = {}): Promise<string> {
+  if (typeof signed !== 'object' || signed === null || Array.isArray(signed)) throw new SchemaError('$');
+  if (typeof options !== 'object' || options === null || Array.isArray(options)) throw new SchemaError('options');
+  const { encrypt, passphrase } = options;
+  // A misconfigured switch from JavaScript must never silently select the plaintext format.
+  if (encrypt !== undefined && typeof encrypt !== 'boolean') throw new SchemaError('encrypt');
   const invoice = validateInvoice(signed.invoice);
   const signature = signed.signature;
   if (!verifyInvoiceSignature({ invoice, signature })) throw new SigningError();
   let envelope: Record<string, unknown>;
-  if (options.passphrase !== undefined) {
-    if (options.encrypt === false) throw new UnsupportedError();
-    envelope = await encodePassphraseEnvelope(invoice, signature, options.passphrase, options);
+  if (passphrase !== undefined) {
+    if (encrypt === false) throw new UnsupportedError();
+    envelope = await encodePassphraseEnvelope(invoice, signature, passphrase, options);
   } else if (options.scryptN !== undefined) {
     throw new UnsupportedError();
-  } else if (options.encrypt === true) {
+  } else if (encrypt === true) {
     const { pub, priv } = splitInvoice(invoice);
     const key = randomBytes(32, options.rng);
     let plain: Uint8Array<ArrayBuffer> | undefined;

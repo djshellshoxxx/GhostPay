@@ -128,6 +128,15 @@ describe('portable checkout invoice links', () => {
     await expect(encodeInvoiceLink(signed, { encrypt: 'true' as unknown as boolean })).rejects.toBeInstanceOf(SdkInputError);
   });
 
+  it('returns typed errors for malformed link and verification arguments from untyped callers', async () => {
+    const api = createClient({ now: () => NOW * 1000 }).invoices;
+    const fragment = await api.toLink(signed, { encrypt: true });
+    for (const value of [null, true, 'bad policy', []]) {
+      await expect(api.verify(fragment, value as never)).rejects.toBeInstanceOf(SdkInputError);
+      await expect(api.toLink(value as never)).rejects.toBeInstanceOf(SdkInvoiceError);
+    }
+  });
+
   it('captures chain and signer policy before asynchronous invoice decryption', async () => {
     const fragment = await encodeFragment(signed, { encrypt: true, rng: testRng() });
     const pins: string[] = [];
