@@ -111,7 +111,7 @@ export async function loadJsQrDecoder(): Promise<QrFrameDecoder> {
   return {
     decode(frame) {
       const r = jsQR(frame.data, frame.width, frame.height, { inversionAttempts: 'dontInvert' });
-      return r === null ? null : r.data;
+      return boundedText(r?.data);
     },
   };
 }
@@ -358,10 +358,18 @@ export async function decodeQrImage(source: ImageFileLike, options: DecodeImageO
     } catch {
       throw new QrExchangeError('SCAN_FAILED');
     }
+  } catch (error) {
+    if (error instanceof QrExchangeError) throw error;
+    throwIfAborted(signal);
+    throw new QrExchangeError('SCAN_FAILED');
   } finally {
-    if (canvas !== null) {
-      canvas.width = 0;
-      canvas.height = 0;
+    try {
+      if (canvas !== null) {
+        canvas.width = 0;
+        canvas.height = 0;
+      }
+    } catch {
+      // Still close the bitmap if a discarded canvas cannot be resized.
     }
     try {
       bitmap.close();

@@ -17,7 +17,7 @@ Move data between computer and phone with QR codes. Pre-audit, not audited, no r
 
 - `session`: 16 lowercase hex = first 8 bytes of SHA-256(payload). After reassembly the assembler recomputes it; a mismatch discards everything (`INTEGRITY_FAILED`).
 - `i` 0-based, `n` 1..64, canonical decimals. `crc32`: 8 hex over `session/i/n/data` (accidental scan corruption only, not authentication).
-- Limits: payload 1..32768 bytes, n <= 64, 32..700 base64url chars per chunk, chunk text <= 737 chars. Non-last chunks must have equal length, the last no longer; base64url must be canonical (no padding, no spare bits).
+- Payloads contain 1–32,768 bytes in at most 64 chunks of up to 700 base64url characters each. The encoder accepts a target chunk size of 32–700 characters. The decoder also accepts shorter chunks for compatibility. Non-final chunks must have equal length and the last may be shorter. Each full chunk text fits in 737 characters. Base64url must be canonical with no padding or spare bits.
 - Parser rejects on any deviation. Duplicates are ignored; another session/total -> `SESSION_MISMATCH`; same index with different body -> `CHUNK_CONFLICT`; neither changes state. Errors carry fixed messages and never include scanned text.
 
 Integrity is not secrecy or authenticity: anyone who can show you QR frames can show you a valid transfer. Encrypt (keystore backups are already encrypted) and verify what you received (address, amount, invoice signature) after reassembly.
@@ -37,6 +37,7 @@ Defaults stay at version <= 14 (L) so a phone can read it off a laptop screen. T
 - Nothing starts the camera except an explicit `startCamera` call; the page must call it from a click.
 - `scanFromVideo` always (finish, abort, error) stops every track and detaches the stream. Frames stay in memory (one downscaled canvas, max 800 px), never leave the device. Decoded text is never logged here; callers must not log it either.
 - Read failures: 30 consecutive failures -> `SCAN_FAILED`. Text > 4096 chars is dropped. Consecutive identical texts are skipped.
+- If the camera loses all its tracks, scanning stops with `CAMERA_UNAVAILABLE`. A pending read from the disconnected camera cannot deliver its last frame. A new scan requires another user action.
 
 ## jsQR evaluation
 
