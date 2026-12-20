@@ -148,8 +148,11 @@ export interface ReconciliationImportPreview {
   readonly recordLimit: number;
   /** Whether `mergedRecordCount` exceeds `recordLimit`. Activation then refuses with its own error and writes nothing. */
   readonly overRecordLimit: boolean;
-  /** Present only if the merged registrations or receipts exceed their archive limit. */
+  /** Present only if registration, receipt or serialized size limits would prevent activation. */
   readonly overArchiveLimit?: boolean;
+  /** For size refusals, the same public error as the serializer or encrypted envelope writer. */
+  readonly archiveByteError?: 'error.reconciliationLedger.theLocalReconciliationLedgerReachedItsStorageLimit'
+    | 'error.reconciliationVault.encryptedReconciliationDataExceedsItsSafetyLimit';
 }
 
 export interface Cutoff {
@@ -277,16 +280,23 @@ function validateReconciliationRecord(rawValue: unknown): ReconciliationRecord {
 }
 
 
-function serialize(document: ReconciliationLedgerDocument): string {
+function utf8Length(value: string): number {
+  const bytes = encoder.encode(value);
+  const length = bytes.byteLength;
+  bytes.fill(0);
+  return length;
+}
+
+function serialize(document: ReconciliationLedgerDocument): string | undefined {
   const value = JSON.stringify({ version: 1, records: document.records });
-  if (new TextEncoder().encode(value).byteLength > MAX_LEDGER_BYTES) return fail({ key: 'error.reconciliationLedger.theLocalReconciliationLedgerReachedItsStorageLimit' });
-  return value;
+  return utf8Length(value) > MAX_LEDGER_BYTES ? undefined : value;
 }
 
 
 function exportReconciliationLedger(records: readonly ReconciliationRecord[]): string {
   if (!isArrayValue(records) || records.length > MAX_RECONCILIATION_RECORDS) return fail({ key: 'error.reconciliationLedger.theLocalReconciliationLedgerHasTooManyRecordsToExport' });
-  return serialize({ version: 1, records: records.map(validateReconciliationRecord) });
+  return serialize({ version: 1, records: records.map(validateReconciliationRecord) })
+    ?? fail({ key: 'error.reconciliationLedger.theLocalReconciliationLedgerReachedItsStorageLimit' });
 }
 
 
@@ -448,6 +458,9 @@ function proposeInvoiceMatch(
 
 /** Only ciphertext and public seller/chain scope identifiers are persisted. No plaintext document is cached. */
 const MAX_VAULT_BYTES = 8_000_000;
+const SALT_BYTES = 32;
+const IV_BYTES = 12;
+const TAG_BITS = 128;
 
 /** Canonical block-hash reads in flight during a reorg check (a rollback to genesis can cover every stored height). */
 const CANONICAL_READS_IN_FLIGHT = 8;
@@ -792,6 +805,32 @@ function mergeImport(document: Document, imported: Document): Document {
 const exceedsArchiveLimit = (merged: Document): boolean =>
   merged.invoices.length > MAX_REGISTERED_INVOICES || merged.receipts.length > MAX_ARCHIVED_RECEIPTS;
 
+function ledgerRecords(document: Document): ReconciliationRecord[] {
+  return document.records.map(({ provenance, ...record }) => { void provenance; return record; });
+}
+
+function envelopeHeader(scope: ReconciliationScope, salt: string, iv: string): Omit<Envelope, 'ciphertext'> {
+  return { format: 'ghostpay-reconciliation', version: 1, ...scope, salt, iv };
+}
+
+function envelopeText(header: Omit<Envelope, 'ciphertext'>, ciphertext: string): string {
+  return JSON.stringify({ ...header, ciphertext });
+}
+
+/** Preserve activation's count errors before measuring the already validated merged records. */
+function previewArchiveLimits(merged: Document, scope: ReconciliationScope): Pick<ReconciliationImportPreview, 'overArchiveLimit' | 'archiveByteError'> {
+  if (exceedsArchiveLimit(merged)) return { overArchiveLimit: true };
+  if (merged.records.length > MAX_RECONCILIATION_RECORDS) return {};
+  if (serialize({ version: 1, records: ledgerRecords(merged) }) === undefined)
+    return { overArchiveLimit: true, archiveByteError: 'error.reconciliationLedger.theLocalReconciliationLedgerReachedItsStorageLimit' };
+  // The header and hexadecimal ciphertext are ASCII. AES-GCM appends one tag and has no padding.
+  const header = envelopeHeader(scope, '0'.repeat(SALT_BYTES * 2), '0'.repeat(IV_BYTES * 2));
+  const wireBytes = envelopeText(header, '').length + 2 * (utf8Length(JSON.stringify(merged)) + TAG_BITS / 8);
+  if (wireBytes > MAX_VAULT_BYTES)
+    return { overArchiveLimit: true, archiveByteError: 'error.reconciliationVault.encryptedReconciliationDataExceedsItsSafetyLimit' };
+  return {};
+}
+
 const invalidCount = (document: Document): number =>
   document.records.filter((r) => r.evidenceStatus === 'invalidated-after-reorg').length;
 
@@ -875,7 +914,7 @@ class ReconciliationVault {
     try {
       plaintext = new Uint8Array(
         await crypto.subtle.decrypt(
-          { name: 'AES-GCM', iv: hexToBytes(envelope.iv), additionalData: this.aad(header), tagLength: 128 },
+          { name: 'AES-GCM', iv: hexToBytes(envelope.iv), additionalData: this.aad(header), tagLength: TAG_BITS },
           key,
           hexToBytes(ciphertext),
         ),
@@ -910,30 +949,18 @@ class ReconciliationVault {
     this.guard(revision);
     validateDocument(document, this.scope);
     // Also apply the legacy record byte bound before allocation/encryption.
-    exportReconciliationLedger(
-      document.records.map((value) => {
-        const { provenance, ...record } = value;
-        void provenance;
-        return record;
-      }),
-    );
-    const header = {
-      format: 'ghostpay-reconciliation' as const,
-      version: 1 as const,
-      ...this.scope,
-      salt: bytesToHex(random(32)),
-      iv: bytesToHex(random(12)),
-    };
+    exportReconciliationLedger(ledgerRecords(document));
+    const header = envelopeHeader(this.scope, bytesToHex(random(SALT_BYTES)), bytesToHex(random(IV_BYTES)));
     const key = await this.aes(header.salt);
     const plaintext = encoder.encode(JSON.stringify(document));
     try {
       const ciphertext = await crypto.subtle.encrypt(
-        { name: 'AES-GCM', iv: hexToBytes(header.iv), additionalData: this.aad(header), tagLength: 128 },
+        { name: 'AES-GCM', iv: hexToBytes(header.iv), additionalData: this.aad(header), tagLength: TAG_BITS },
         key,
         plaintext,
       );
       this.guard(revision);
-      const result = JSON.stringify({ ...header, ciphertext: bytesToHex(new Uint8Array(ciphertext)) });
+      const result = envelopeText(header, bytesToHex(new Uint8Array(ciphertext)));
       if (result.length > MAX_VAULT_BYTES) fail({ key: 'error.reconciliationVault.encryptedReconciliationDataExceedsItsSafetyLimit' });
       return result;
     } finally {
@@ -1558,7 +1585,7 @@ class ReconciliationVault {
       mergedRecordCount: merged.records.length,
       recordLimit: MAX_RECONCILIATION_RECORDS,
       overRecordLimit: merged.records.length > MAX_RECONCILIATION_RECORDS,
-      ...(exceedsArchiveLimit(merged) ? { overArchiveLimit: true } : {}),
+      ...previewArchiveLimits(merged, this.scope),
     });
     // Retain encrypted input only. Activation decrypts and validates again against the current database.
     this.previews.set(preview, { text, revision: this.revision });

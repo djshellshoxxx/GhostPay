@@ -86,6 +86,7 @@ describe('combined archive restore commit boundaries', () => {
     ['records', 'after preview', /2001 observations, over the limit of 2000/],
     ['archive', 'during preview', /exceed the invoice registration or receipt archive limit/],
     ['archive', 'after preview', /exceed the invoice registration or receipt archive limit/],
+    ['bytes', 'after preview', /local reconciliation ledger reached its storage limit/],
     ['read-only', 'after preview', /Preview this backup again before accepting a read-only vault/],
   ] as const)('refuses unsafe history (%s) %s before any tags or earlier histories commit', async (problem, when, expected) => {
     const f = await setup();
@@ -96,6 +97,7 @@ describe('combined archive restore commit boundaries', () => {
     const preview = last.previewImport.bind(last);
     vi.spyOn(last, 'previewImport').mockImplementation(async (text) => {
       const result = await preview(text);
+      if (problem === 'bytes') return { ...result, overArchiveLimit: true, archiveByteError: 'error.reconciliationLedger.theLocalReconciliationLedgerReachedItsStorageLimit' as const };
       if (problem === 'archive') return { ...result, overArchiveLimit: true };
       if (problem === 'read-only') return { ...result, readOnly: true };
       return { ...result, overRecordLimit: true, mergedRecordCount: result.recordLimit + 1 };

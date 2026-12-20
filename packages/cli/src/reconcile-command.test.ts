@@ -300,7 +300,11 @@ it('rejects wrong archive formats and seller scopes before changing any local st
   expect(w.io.files.has('bad.json')).toBe(false);
 });
 
-it.each(['RECONCILIATION_RECORD_LIMIT', 'RECONCILIATION_ARCHIVE_LIMIT'])('refuses %s in dry-run and approved import before activation or publication', async (code) => {
+it.each([
+  ['RECONCILIATION_RECORD_LIMIT', 'records'],
+  ['RECONCILIATION_ARCHIVE_LIMIT', 'invoices'],
+  ['RECONCILIATION_ARCHIVE_LIMIT', 'bytes'],
+])('refuses %s (%s) in dry-run and approved import before activation or publication', async (code, reason) => {
   const w = await reconciliationWorld();
   const original = w.io.files.get('history.json');
   const args = ['reconcile', 'import', '--in', 'history.json', '--backup', 'history.json', '--viewing-key-file', 'view.hex', '--json'];
@@ -308,8 +312,9 @@ it.each(['RECONCILIATION_RECORD_LIMIT', 'RECONCILIATION_ARCHIVE_LIMIT'])('refuse
   const limit = reconciliationApi.MAX_RECONCILIATION_RECORDS;
   const preview = vi.spyOn(proto, 'previewImport').mockResolvedValue({
     readOnly: false, recordCount: 1, invalidatedCount: 0, invoiceCount: 0, receiptCount: 0,
-    mergedRecordCount: limit + 1, recordLimit: limit, overRecordLimit: true,
+    mergedRecordCount: reason === 'bytes' ? limit : limit + 1, recordLimit: limit, overRecordLimit: reason !== 'bytes',
     ...(code === 'RECONCILIATION_ARCHIVE_LIMIT' ? { overArchiveLimit: true } : {}),
+    ...(reason === 'bytes' ? { archiveByteError: 'error.reconciliationVault.encryptedReconciliationDataExceedsItsSafetyLimit' as const } : {}),
   });
   const activate = vi.spyOn(proto, 'activateImport');
   try {
@@ -318,6 +323,7 @@ it.each(['RECONCILIATION_RECORD_LIMIT', 'RECONCILIATION_ARCHIVE_LIMIT'])('refuse
       expect(await run([...args, ...mode], w.io)).toBe(1);
       expect(w.io.out).toHaveLength(0);
       expect(JSON.parse(w.io.err.join(''))).toMatchObject({ ok: false, error: { code } });
+      if (reason === 'bytes') expect(w.io.err.join('')).toContain('storage size limit');
       if (code === 'RECONCILIATION_RECORD_LIMIT') {
         expect(w.io.err.join('')).toContain(String(limit + 1));
         expect(w.io.err.join('')).toContain(String(limit));

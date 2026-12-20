@@ -186,7 +186,7 @@ export function TagArchive(props: { readonly onExport?: (result: ArchiveExportRe
     if (preview.readOnly && reviewed?.readOnly === false)
       reason = { key: 'error.reconciliationVault.theReconciliationSafetyStateChangedPreviewThisBackupAgainBefore' };
     else if (preview.overArchiveLimit)
-      reason = { key: 'error.reconciliationVault.thisBackupWouldExceedTheInvoiceRegistrationOrReceiptArchive' };
+      reason = { key: preview.archiveByteError ?? 'error.reconciliationVault.thisBackupWouldExceedTheInvoiceRegistrationOrReceiptArchive' };
     else if (preview.overRecordLimit)
       reason = { key: 'error.reconciliationVault.thisBackupWouldExceedTheReconciliationRecordLimit',
         values: { count: String(preview.mergedRecordCount), limit: String(preview.recordLimit) } };

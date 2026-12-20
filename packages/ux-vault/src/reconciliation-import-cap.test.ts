@@ -94,6 +94,60 @@ describe('the preview reports what activation would leave', () => {
     expect(await vault.previewImport(backupOf(range(1500, LIMIT + 1)))).toMatchObject({ mergedRecordCount: LIMIT + 1, overRecordLimit: true });
   });
 
+  it('preflights the serialized observation byte limit at the allowed count and preserves count refusal precedence', async () => {
+    const rows = range(0, LIMIT + 1).map((r): DocumentRecord => ({
+      ...r, asset: `0x${'11'.repeat(20)}`, blockNumber: '10000000', blockTimestamp: '1800000000',
+      amountMinorUnits: '1000000000000000000', invoiceDigest: r.transactionHash, logIndex: 1000,
+      recordedAt: 1_800_000_000_000, lateAcceptedAt: 1_800_000_000_000,
+      id: `${scope.sellerKeyId}:${scope.chainId}:${r.transactionHash}:${r.stealthAddress}:${r.blockHash}:1000`,
+    }));
+    const exportLedger = (records: DocumentRecord[]) => api.exportReconciliationLedger(
+      records.map(({ provenance, ...record }) => { void provenance; return record; }),
+    );
+    const left = rows.slice(0, 1000);
+    const right = rows.slice(1000, LIMIT);
+    const byteError = 'error.reconciliationLedger.theLocalReconciliationLedgerReachedItsStorageLimit';
+    expect(() => exportLedger(left)).not.toThrow();
+    expect(() => exportLedger(right)).not.toThrow();
+    expect(() => exportLedger([...left, ...right])).toThrow(byteError);
+    const { store, vault } = await vaultHolding(left);
+    const before = store.data.get(storeKey);
+    const preview = await vault.previewImport(backupOf(right));
+    expect(preview).toMatchObject({ mergedRecordCount: LIMIT, overRecordLimit: false, overArchiveLimit: true, archiveByteError: byteError });
+    await expect(vault.activateImport(preview)).rejects.toMatchObject({ translation: { key: byteError } });
+    const tooMany = await vault.previewImport(backupOf(rows.slice(1000)));
+    expect(tooMany.overRecordLimit).toBe(true);
+    expect(tooMany.overArchiveLimit).toBeUndefined();
+    await expect(vault.activateImport(tooMany)).rejects.toMatchObject({ translation: { key: KEY } });
+    expect(store.data.get(storeKey)).toBe(before);
+    expect(store.writes).toBe(0);
+  });
+
+  it('checks the encrypted envelope including header, tag and hex at the wire byte limit', async () => {
+    // Valid scoped tombstones at the 400-character cap. UTF-8 and JSON escaping
+    // leave the plaintext below 4 MB but the complete envelope one byte over.
+    const tombstones = Array.from({ length: LIMIT }, (_, i) =>
+      `${scope.sellerKeyId}:${scope.chainId}:${String(i).padStart(4, '0')}${'\u0000'.repeat(319)}aaaaé${i < 280 ? 'a' : 'é'}`);
+    expect(backupOf([], { tombstones }).length).toBe(api.MAX_VAULT_BYTES + 1);
+    const store = new MemoryCasStore();
+    const before = backupOf([], { tombstones: tombstones.slice(0, 1000) });
+    store.data.set(storeKey, before);
+    const vault = await openVault(store);
+    const right = tombstones.slice(1000);
+    const preview = await vault.previewImport(backupOf([], { tombstones: right }));
+    const byteError = 'error.reconciliationVault.encryptedReconciliationDataExceedsItsSafetyLimit';
+    expect(preview).toMatchObject({ overArchiveLimit: true, archiveByteError: byteError, overRecordLimit: false });
+    await expect(vault.activateImport(preview)).rejects.toMatchObject({ translation: { key: byteError } });
+    expect(store.data.get(storeKey)).toBe(before);
+    expect(store.writes).toBe(0);
+    // One fewer plaintext byte removes two ciphertext hex digits.
+    right[0] = right[0]!.slice(0, -1) + 'a';
+    const fits = await vault.previewImport(backupOf([], { tombstones: right }));
+    expect(fits.overArchiveLimit).toBeUndefined();
+    await vault.activateImport(fits);
+    expect(store.data.get(storeKey)?.length).toBe(api.MAX_VAULT_BYTES - 1);
+  });
+
   it('does not count a backup observation the vault already holds twice', async () => {
     const { vault } = await vaultHolding(range(0, 1500));
     // 600 in the backup, 200 of them already local: 1500 + 400 distinct.

@@ -675,8 +675,8 @@ ghostpay reconcile export-receipts --in history-with-receipt.json \
   --viewing-key-env GHOSTPAY_VIEWING_KEY --out original-receipts.json
 ```
 
-Both `--dry-run` and `--approve` refuse a merge above the invoice or receipt
-limit (`RECONCILIATION_ARCHIVE_LIMIT`) or the observation limit
+Both `--dry-run` and `--approve` refuse a merge above the invoice, receipt or
+storage size limit (`RECONCILIATION_ARCHIVE_LIMIT`) or the observation count limit
 (`RECONCILIATION_RECORD_LIMIT`). Both exit 1 without writing output on refusal.
 Imports retain `imported-history` provenance, existing duplicate identities and
 reorganization invalidations. Archived receipt signatures are checked against

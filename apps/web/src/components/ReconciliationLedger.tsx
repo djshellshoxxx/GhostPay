@@ -717,7 +717,7 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
               {preview.overArchiveLimit || preview.overRecordLimit ? (
                 <>
                   <Notice kind="warn">{preview.overArchiveLimit
-                    ? t(ARCHIVE_LIMIT_KEY)
+                    ? t(preview.archiveByteError ?? ARCHIVE_LIMIT_KEY)
                     : t(RECORD_LIMIT_KEY, { count: String(preview.mergedRecordCount), limit: String(preview.recordLimit) })}</Notice>
                   <p>{t('ledger.import.counts', { records: preview.recordCount, invoices: preview.invoiceCount, receipts: preview.receiptCount })}</p>
                 </>
@@ -742,6 +742,8 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
                           // The vault grew after this preview, which no longer describes it: preview again to see the limit state.
                           const key = cause instanceof UserFacingError ? cause.translation?.key : undefined;
                           if (key === RECORD_LIMIT_KEY || key === ARCHIVE_LIMIT_KEY ||
+                              key === 'error.reconciliationLedger.theLocalReconciliationLedgerReachedItsStorageLimit' ||
+                              key === 'error.reconciliationVault.encryptedReconciliationDataExceedsItsSafetyLimit' ||
                               key === 'error.reconciliationVault.theReconciliationSafetyStateChangedPreviewThisBackupAgainBefore') setPreview(undefined);
                           throw cause;
                         }

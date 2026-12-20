@@ -222,7 +222,9 @@ async function importBackup(ctx: Ctx, a: Parsed): Promise<number> {
       if (incoming.format !== 'reconciliation') throw usageError('RECONCILIATION_FORMAT_REQUIRED', 'only encrypted reconciliation backups can merge into this state.');
       const preview = await op.vault.previewImport(incoming.text);
       if (preview.overArchiveLimit)
-        throw failError('RECONCILIATION_ARCHIVE_LIMIT', 'the merged history exceeds the invoice registration or receipt archive limit.');
+        throw failError('RECONCILIATION_ARCHIVE_LIMIT', preview.archiveByteError === undefined
+          ? 'the merged history exceeds the invoice registration or receipt archive limit.'
+          : 'the merged history exceeds its storage size limit.');
       if (preview.overRecordLimit)
         throw failError('RECONCILIATION_RECORD_LIMIT', `the merged history would contain ${preview.mergedRecordCount} observations, exceeding the limit of ${preview.recordLimit}.`);
       if (!a.flags.has('dry-run')) {
