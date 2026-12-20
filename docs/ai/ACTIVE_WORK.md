@@ -6943,3 +6943,7 @@ Codex wallet on `mission/contextual-help` at `a6a7476f8b52d55ecf8f385e2439a22ee5
 ## P14 private indexer warning evidence (2026-12-20)
 
 Codex wallet on `mission/contextual-help` at `6cb044ebc581b86f7e1ddc95645b2165dd315206` owns the single credential rejection assertion in `apps/web/src/lib/scanPrivacy.test.ts`. Match the current HTTPS warning while preserving explicit redaction assertions for both private endpoint fields.
+
+### Hosted Pages origin regression, 2026-12-20
+
+Codex vault worker on `mission/pages-origin` at `e73284e347f84f80063ba729d71c351ff5cbed01` owns `apps/web/src/lib/pagesOrigin.test.ts` for job 156020946874. Exercise the signature gate on the approved project origin using a structurally valid test deployment. Preserve rejection of unsigned deployment metadata, alternate origins and opaque browsing contexts. No production changes.

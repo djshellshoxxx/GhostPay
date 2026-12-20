@@ -46,7 +46,10 @@ describe('Pages payment origin', () => {
     const session = await connectWallet({ id: 'fixture', name: 'Fixture', kind: 'injected', provider }, 84532);
     expect(session.account).toBe(MOCK_ACCOUNT);
     expect(provider.calls.map(({ method }) => method)).toContain('eth_requestAccounts');
-    const state = loadBundledManifest(84532, { '84532': fakeManifestJson(84532) }, ['02' + '11'.repeat(32)]);
+    // A valid test public key lets this unsigned fixture reach the signature check.
+    const testKey = '0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798';
+    const state = loadBundledManifest(84532, { '84532': fakeManifestJson(84532) }, [testKey]);
+    expect(state).toEqual({ status: 'invalid', reason: { key: 'rpcSetup.manifest.badSignature' } });
     expect(state.status === 'invalid' && displayMessage(state.reason)).toMatch(/signature/);
     expect(loadBundledManifest(84532, {})).toEqual({ status: 'absent' });
   });
