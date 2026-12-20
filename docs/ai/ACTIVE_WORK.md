@@ -6905,3 +6905,5 @@ The same BL-03 claim covers the web ReconciliationLedger preview, guarding again
 ### Standard checkout receipt evidence, 2026-12-20
 
 Codex wallet worker on `mission/receipt-context` at `f00ee65a63bfcd0695398a72dbe1313b3a6fb653` owns `apps/web/src/lib/{wallet,payExec}*` receipt handling, related checkout test fixtures in `apps/web/src/{test,views,components}` and `apps/web/e2e/{flowMocks.ts,c06-wallet-authorization.spec.ts}`. Require canonical receipt and matching ERC-5564 evidence before reporting successful standard payments. Incomplete evidence preserves the submitted hash and duplicate guard. Keep approval and policy behavior unchanged. Coordinate shared test fixtures with the sweep worker.
+
+Lead, `beta/standard-integration-20261220` at `0c7d6516c601bcedb91d2cb8a718e6d42c4e1c18`, owns the direct-sweep handoff and backup refusal guidance in apps/web/help.html and the associated no-JavaScript checks in apps/web/e2e/static-help.spec.ts. Align with #772/#774, preserve the separate privacy and recovery warnings, and verify the local guide at narrow width before landing.
