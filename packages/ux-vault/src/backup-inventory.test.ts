@@ -18,6 +18,7 @@ import {
   openBackupInventory,
   sealBackupInventory,
   sha256Hex,
+  verifyBackupInventoryDigests,
   verifyBackupInventoryFiles,
   type BackupArtifactKind,
   type BackupInventoryDocument,
@@ -1055,5 +1056,27 @@ describe('verifyBackupInventoryFiles', () => {
     expect(codeOfSync(() => verifyBackupInventoryFiles({ ...doc, entries: [{ ...e1, sha256: '0xBAD' }] }, []))).toBe(
       'error.stealthExport.invalidRecord',
     );
+  });
+});
+
+describe('incremental backup selection', () => {
+  it('matches locally computed digests with the same rules as the raw file path', () => {
+    const file = { filename: 'ghostpay-keystore.json', bytes: utf8ToBytes('sample') };
+    const entry = buildInventoryEntry({ ...file, id: 'keys', kind: 'seller-keystore-v1', metaAddress: META_A });
+    const doc = createBackupInventory({ sessionProfile: 'tor-ephemeral', createdAt: CREATED_AT, entries: [entry] });
+    for (const files of [[], [file], [{ ...file, bytes: new Uint8Array() }], [file, { ...file, filename: 'extra.json' }]]) {
+      const digests = files.map(({ filename, bytes }) => ({ filename, sha256: sha256Hex(bytes), byteLength: bytes.length }));
+      for (const options of [{}, { expectedMetaAddress: META_B }, { hasUnresolvedPayments: true }]) {
+        expect(verifyBackupInventoryDigests(doc, digests, options)).toEqual(verifyBackupInventoryFiles(doc, files, options));
+      }
+    }
+    expect(verifyBackupInventoryDigests(doc, [entry]).ok).toBe(true);
+    expect(() => verifyBackupInventoryDigests(doc, [entry, entry])).toThrow();
+    expect(() => verifyBackupInventoryDigests(doc, [file as never])).toThrow();
+    // A claimed digest must never stand in for the bytes in the original API.
+    expect(() => verifyBackupInventoryFiles(doc, [entry as never])).toThrow();
+    for (const bad of [{ byteLength: -1 }, { byteLength: 20_971_521 }, { byteLength: 0.1 }, { sha256: '0xF' }, { sha256: null }]) {
+      expect(() => verifyBackupInventoryDigests(doc, [{ ...entry, ...bad } as never])).toThrow();
+    }
   });
 });

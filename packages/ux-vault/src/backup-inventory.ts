@@ -160,11 +160,13 @@ export interface BackupInventoryTamperedFile {
   readonly actualByteLength: number;
 }
 
-export interface BackupInventoryExtraFile {
+export interface BackupInventoryFileDigest {
   readonly filename: string;
   readonly sha256: string;
   readonly byteLength: number;
 }
+
+export type BackupInventoryExtraFile = BackupInventoryFileDigest;
 
 export interface BackupInventoryVerificationOptions {
   readonly expectedMetaAddress?: string | undefined;
@@ -705,6 +707,24 @@ export function createBackupInventoryApi(
     files: readonly BackupInventoryFileInput[],
     options: BackupInventoryVerificationOptions = {},
   ): BackupInventoryVerification {
+    return matchSelection(doc, files, options, 'bytes');
+  }
+
+  /** Compare caller-computed digests after each file has been read and released. Never trust digests from an inventory as evidence of file possession. */
+  function verifyBackupInventoryDigests(
+    doc: BackupInventoryDocument,
+    files: readonly BackupInventoryFileDigest[],
+    options: BackupInventoryVerificationOptions = {},
+  ): BackupInventoryVerification {
+    return matchSelection(doc, files, options, 'digests');
+  }
+
+  function matchSelection(
+    doc: BackupInventoryDocument,
+    files: readonly unknown[],
+    options: BackupInventoryVerificationOptions,
+    source: 'bytes' | 'digests',
+  ): BackupInventoryVerification {
     const validatedDoc = validateDocument(doc);
     if (!Array.isArray(files)) return invalid(INVALID_RECORD);
     if (files.length > BACKUP_INVENTORY_LIMITS.maxVerifyFiles) {
@@ -745,13 +765,23 @@ export function createBackupInventoryApi(
       if (typeof rawItem !== 'object' || rawItem === null || Array.isArray(rawItem)) return invalid(INVALID_RECORD);
       const item = rawItem as Record<string, unknown>;
       const filename = validateFilename(item['filename'], INVALID_RECORD);
-      const bytes = item['bytes'];
-      if (!(bytes instanceof Uint8Array)) return invalid(INVALID_RECORD);
-      if (bytes.byteLength > BACKUP_INVENTORY_LIMITS.maxArtifactBytes) return refuse('error.stealthExport.tooLarge');
+      let digest: string;
+      let byteLength: number;
+      if (source === 'bytes') {
+        const bytes = item['bytes'];
+        if (!(bytes instanceof Uint8Array)) return invalid(INVALID_RECORD);
+        if (bytes.byteLength > BACKUP_INVENTORY_LIMITS.maxArtifactBytes) return refuse('error.stealthExport.tooLarge');
+        digest = sha256Hex(bytes);
+        byteLength = bytes.byteLength;
+      } else {
+        const claimed = item['sha256'];
+        if (typeof claimed !== 'string' || !SHA256_RE.test(claimed)) return invalid(INVALID_RECORD);
+        digest = claimed;
+        byteLength = safeInt(item['byteLength'], 0, BACKUP_INVENTORY_LIMITS.maxArtifactBytes, INVALID_RECORD);
+      }
       const group = supplied.get(filename) ?? [];
-      const digest = sha256Hex(bytes);
       if (group.some((candidate) => candidate.sha256 === digest)) return refuse('error.stealthExport.duplicate');
-      group.push({ filename, sha256: digest, byteLength: bytes.byteLength, consumed: false });
+      group.push({ filename, sha256: digest, byteLength, consumed: false });
       supplied.set(filename, group);
     }
 
@@ -873,6 +903,7 @@ export function createBackupInventoryApi(
     inspectBackupInventoryHeader,
     sealBackupInventory,
     openBackupInventory,
+    verifyBackupInventoryDigests,
     verifyBackupInventoryFiles,
   };
 }
@@ -886,5 +917,6 @@ export const {
   inspectBackupInventoryHeader,
   sealBackupInventory,
   openBackupInventory,
+  verifyBackupInventoryDigests,
   verifyBackupInventoryFiles,
 } = DEFAULT_BACKUP_INVENTORY_API;
