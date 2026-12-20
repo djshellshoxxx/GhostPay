@@ -188,7 +188,9 @@
         "apps/web/src/lib/tags.ts",
         "apps/web/src/lib/idbStore.ts",
         "apps/web/src/views/Scan.tsx",
-        "apps/web/src/views/SellerKeys.tsx"
+        "apps/web/src/views/SellerKeys.tsx",
+        "apps/web/src/lib/privateScanStore.ts",
+        "apps/web/src/lib/privateScanLifecycle.ts"
       ],
       "tests": [
         {
@@ -206,6 +208,14 @@
         {
           "file": "apps/web/src/lib/reconciliationVault.test.ts",
           "title": "fails closed for tampered ciphertext, wrong seller, chain and key"
+        },
+        {
+          "file": "apps/web/src/lib/privateScanStore.test.ts",
+          "title": "atomically restores cursor and discoveries while discarding persisted payment authority"
+        },
+        {
+          "file": "apps/web/src/lib/privateScanLifecycle.test.ts",
+          "title": "excludes an old tab through tombstone CAS even with no invalidation message delivered"
         }
       ],
       "browserSpecs": [
@@ -216,14 +226,23 @@
         {
           "file": "apps/web/e2e/core-journey.spec.ts",
           "title": "core journey: keys -> signed invoice -> consented payment -> scan -> bound receipt -> sweep -> backup -> independent restore"
+        },
+        {
+          "file": "apps/web/e2e/private-scan-checkpoints.spec.ts",
+          "title": "private checkpoints preserve discovery through reload and independently recovered seller keys"
+        },
+        {
+          "file": "apps/web/e2e/private-scan-checkpoints.spec.ts",
+          "title": "concurrent tabs reject a stale checkpoint writer and can resume the committed history"
         }
       ],
       "userDocs": [
         "docs/user/reconciliation-and-receipts.md",
         "docs/user/session-security.md",
-        "docs/user/privacy-limits.md"
+        "docs/user/privacy-limits.md",
+        "docs/user/receive-and-scan.md"
       ],
-      "evidence": "(cd apps/web && npx vitest run src/lib/keyVault.test.ts src/lib/tags.test.ts src/lib/reconciliationVault.test.ts --coverage=false)",
+      "evidence": "(cd apps/web && npx vitest run src/lib/keyVault.test.ts src/lib/tags.test.ts src/lib/reconciliationVault.test.ts src/lib/privateScanStore.test.ts src/lib/privateScanLifecycle.test.ts --coverage=false)",
       "limits": "Run results: keyVault.test 24 passed, tags.test 16 passed, reconciliationVault.test 28 passed. Proves the seller key vault, payment labels (tags) and the reconciliation ledger reach IndexedDB only as ciphertext and fail closed on tampering or wrong scope. Does not prove protection against malware, a compromised browser profile or a weak passphrase, and plaintext is in memory while unlocked. The encrypted tag-vault archive/export UI is omitted in lean (AppLean.test.tsx \"omits tag archive in lean Seller keys while retaining its key backup flow\"); backup coverage belongs to the separate backups/recovery mechanism, not this row. Browser specs passed in the lean Playwright run on the recovered tree (--run=e2e, 2026-12-09)."
     },
     {
@@ -902,7 +921,9 @@
         "apps/web/src/lib/stealthExport.ts",
         "apps/web/src/components/StealthExportMaster.tsx",
         "apps/web/src/components/StealthExportArchive.tsx",
-        "apps/web/src/components/WalletAttemptsBackup.tsx"
+        "apps/web/src/components/WalletAttemptsBackup.tsx",
+        "apps/web/src/lib/backupInventory.ts",
+        "apps/web/src/components/BackupInventory.tsx"
       ],
       "tests": [
         {
@@ -920,6 +941,14 @@
         {
           "file": "apps/web/src/components/WalletAttemptsBackup.test.tsx",
           "title": "restores only the exporting account and chain in a fresh profile before a concurrent retry can reach a wallet"
+        },
+        {
+          "file": "apps/web/src/lib/backupInventory.test.ts",
+          "title": "opens the browser writer in both the portable codec and the independent offline reader"
+        },
+        {
+          "file": "apps/web/src/components/BackupInventory.test.tsx",
+          "title": "compares actual files in a fresh session without verifying or replacing the only loaded keys"
         }
       ],
       "browserSpecs": [
@@ -938,14 +967,19 @@
         {
           "file": "apps/web/e2e/stealth-archive-recovery.spec.ts",
           "title": "archive and master backup export behind re-authentication; a fresh browser recovers the payment key and the master keys"
+        },
+        {
+          "file": "apps/web/e2e/recovery.spec.ts",
+          "title": "checks the exact encrypted backup in a fresh profile without unlocking or verifying the seller by inventory alone"
         }
       ],
       "userDocs": [
         "docs/user/recover-stealth-payment-keys.md",
         "docs/user/privacy-limits.md",
-        "docs/guides/getting-started-payers.md"
+        "docs/guides/getting-started-payers.md",
+        "docs/user/set-up-stealth-meta-address.md"
       ],
-      "evidence": "(cd apps/web && npx vitest run src/lib/keystore.test.ts src/lib/session.test.ts src/components/StealthExportArchive.test.tsx src/components/WalletAttemptsBackup.test.tsx --coverage=false)",
+      "evidence": "(cd apps/web && npx vitest run src/lib/keystore.test.ts src/lib/session.test.ts src/components/StealthExportArchive.test.tsx src/components/WalletAttemptsBackup.test.tsx src/lib/backupInventory.test.ts src/components/BackupInventory.test.tsx --coverage=false)",
       "limits": "Lean offers an encrypted seller-keystore download with verify-the-exact-file, an encrypted payment-key archive and master export. Encrypted at rest with a user passphrase (scrypt + authenticated cipher); a weak passphrase or lost file is not recoverable. The backup-panel lean spec asserts the tag archive is absent, it does not prove an alternative exists.",
       "gap": "The lean Pages build keeps payment labels in the current browser profile. Clearing site data deletes them. The encrypted tag archive is available only in the full build.",
       "followUp": "Keep the lean limit visible in the backup guide and verify it against the lean exclusion check. Any change to that boundary needs a separate review."
