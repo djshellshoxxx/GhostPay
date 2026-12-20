@@ -1,5 +1,37 @@
 # GhostPay core functional-beta completion tracker
 
+## Standard payments and recovery, 2026-12-20
+
+This integration starts from main `d428dffc57472149bf64bfced016965a972e3b7a`. The [current owner scope](../ai/OWNER_SCOPE_20261215_PPV2_HOLD.md) and [stop-work record](../ai/STOP_WORK_20261125.md) supersede the older milestones below. Treat their checklists, branch numbers and dates as historical.
+
+Use a clean checkout with Node 22, the locked npm dependencies, Foundry 1.8.5, solc 0.8.28 and Chromium. These tests use temporary loopback chains, public development accounts and synthetic deployments. They do not use the release signing keys.
+
+```bash
+set -e
+npm ci --ignore-scripts
+bash scripts/beta/acceptance.sh
+BROWSER_DEVNET_MODE=pages bash scripts/beta/browser-devnet.sh
+(cd packages/contracts && forge build --offline test/mocks/MockERC20.sol test/mocks/PermitToken.sol)
+for mode in plain permit
+do
+  BROWSER_DEVNET_MODE=pages GHOSTPAY_PAGES_ERC20="$mode" bash scripts/beta/browser-devnet.sh
+done
+```
+
+The normal Pages run exercises native payment, reconciliation, reload, browser restart, independent recovery, sweep and refusal paths. Each optional ERC-20 invocation starts a fresh Anvil, installs a local mock at the USDC test address and selects a single journey. Neither changes the production token registry. Run all three Pages invocations separately.
+
+| Local evidence | Result | Boundary |
+| --- | --- | --- |
+| Pages on `a7639d9fa` | 22 of 22 passed | Chromium on Anvil. The native path also verifies restored receipt history and replacement outcomes. |
+| Token drivers on `21abe2288`, built on `a7639d9fa` | Exact approval and ERC-2612 permit both passed | Each paid 100 test USDC, verified a 0.25 fee, 99.75 net and zero residual allowance, then restored the seller in a fresh profile and swept the original funds. |
+| Release tooling on `d037ef36c` | 203 tests passed | Fixtures check the release gates. The candidate is unsigned. |
+
+These results cover the listed sources. Recheck the integrated revision after changes to receipts or recovery. Use the [offline reader](../../tools/offline-recovery/README.md) for seller backups and the [attempt reader](../../tools/payment-journal-reader/README.md) for saved payer evidence. The lean build keeps labels local to the browser profile. A wallet backup cannot restore a seller key.
+
+Qualification still requires passing CI for the candidate, operator verification of the release matrix, signed testnet deployments, an owner-installed release trust root and release evidence. The normal Pages build has payments disabled until a trusted deployment is configured. This work grants no deployment authority.
+
+## Historical milestones
+
 **Issue #286 item 5, exports and notifications.** Integrated on main `e2c11634` by PR #675, which supersedes donor [PR #570](https://github.com/djshellshoxxx/GhostPay/pull/570), through qualification candidate #681 (hosted CI at the exact head: 42 pass, 0 fail). Download names are fixed and recovery-friendly, and alerts and live regions carry no hashes, amounts or addresses. Status on 2026-12-10: all five #286 items have merged source (masking #708, clipboard #668/#687/#874, lifecycle #691/#689, history #691, exports #675); the deliberate cross-tab lock merged on main `803cddea` (#972, main CI 32/32 passed); the deferred qualification list is in the [final #286 handoff](../handoffs/PRIVACY_UX_286_FINAL_20261210.md).
 
 
