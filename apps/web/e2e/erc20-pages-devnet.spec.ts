@@ -286,7 +286,12 @@ test(`ERC-20 ${mode}: approved payment, final scan and receipt, then recovered o
     // The accessible name includes the scan position and payment summary after the action.
     await scanMatches(recovered).getByRole('button', { name: /^Sweep this payment\b/ }).click();
     const sweep = sweepView(recovered);
-    await expect(sweep.getByRole('button', { name: 'Sign and broadcast directly', exact: true })).toHaveCount(0);
+    // Without a configured relayer, the direct path is visible but blocked until an explicit balance read and review.
+    const sweepButton = sweep.getByRole('button', { name: 'Sign and broadcast directly', exact: true });
+    await expect(sweep.getByLabel('Directly (the one-time address must hold native coin for gas)', { exact: true })).toBeChecked();
+    await expect(sweep.getByRole('button', { name: 'Review direct sweep', exact: true })).toBeDisabled();
+    await expect(sweepButton).toBeDisabled();
+    expect(network.sentRaw).toHaveLength(0);
     await expect(sweep).toContainText('read only when you click');
     await expect(sweep).toContainText('not read yet (press the button below)');
     expect(countBalanceReads()).toBe(balanceReadsBefore);
@@ -295,7 +300,6 @@ test(`ERC-20 ${mode}: approved payment, final scan and receipt, then recovered o
     expect(countBalanceReads()).toBe(balanceReadsBefore + 1);
     await sweep.getByLabel('Directly (the one-time address must hold native coin for gas)', { exact: true }).check();
     await sweep.getByLabel('Destination address (your own wallet)', { exact: true }).fill(ANVIL_ACCOUNTS.destination);
-    const sweepButton = sweep.getByRole('button', { name: 'Sign and broadcast directly', exact: true });
     await expect(sweepButton).toBeDisabled();
     await sweep.getByRole('button', { name: 'Review direct sweep', exact: true }).click();
     await expect(sweep.getByText('The stealth address has no native coin for gas.', { exact: false })).toBeVisible({ timeout: 30_000 });
