@@ -78,14 +78,27 @@ async function fetchReceipt(rpc: RpcClient, hash: string, tx?: Observed): Promis
 
 /** A receipt counts only while its block hash is the canonical one at that height; `undefined` means reorged. */
 async function canonicalOutcome(rpc: RpcClient, receipt: Receipt, tx?: Observed): Promise<MinedOutcome | undefined> {
-  const block = await rpc.getBlock(receipt.blockNumber);
-  if (block === null || block.hash.toLowerCase() !== receipt.blockHash) return undefined;
+  if (!isSupportedBlockHeight(receipt.blockNumber)) return unusable();
+  const inclusion = tx?.inclusion;
+  if (inclusion !== undefined && (inclusion.blockHash !== receipt.blockHash || inclusion.blockNumber !== receipt.blockNumber)) return unusable();
+  const readHash = async (): Promise<string | undefined> => {
+    const block = await rpc.getBlock(receipt.blockNumber);
+    if (block === null) return undefined;
+    const hash = block.hash.toLowerCase();
+    if (block.number !== receipt.blockNumber || !HASH.test(hash)) return unusable();
+    return hash;
+  };
+  const first = await readHash();
+  if (first !== receipt.blockHash) {
+    // A single stale backend can misreport a reorg. Only a consistent absence or other hash stays unresolved.
+    if (await readHash() !== first) return unusable();
+    return undefined;
+  }
+  if (tx !== undefined && inclusion === undefined) return unusable();
   const head = await rpc.blockNumber();
   if (!isSupportedBlockHeight(head) || head < receipt.blockNumber) return unusable();
-  if (tx !== undefined && (tx.inclusion?.blockHash !== receipt.blockHash || tx.inclusion.blockNumber !== receipt.blockNumber)) return unusable();
   // The head read can cross a reorg. A changed or missing block now makes this observation inconsistent.
-  const rechecked = await rpc.getBlock(receipt.blockNumber);
-  if (rechecked === null || rechecked.hash.toLowerCase() !== receipt.blockHash) return unusable();
+  if (await readHash() !== receipt.blockHash) return unusable();
   return { state: receipt.status, blockNumber: receipt.blockNumber, blockHash: receipt.blockHash, confirmations: head - receipt.blockNumber + 1n };
 }
 

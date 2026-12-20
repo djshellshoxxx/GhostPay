@@ -37,6 +37,7 @@ interface Chain {
   readonly canonical: Map<bigint, string>;
   head: bigint;
   onHeadRead?: () => void;
+  onBlockRead?: () => void;
   latestNonce: bigint;
   fail?: string;
 }
@@ -50,6 +51,7 @@ function chain(chainId = CHAIN): Chain {
         case 'eth_getTransactionReceipt': return c.receipts.get(params[0] as string) ?? null;
         case 'eth_getBlockByNumber': {
           const h = c.canonical.get(params[0] as bigint);
+          c.onBlockRead?.();
           return h === undefined ? null : { hash: h, parentHash: `0x${'0'.repeat(64)}` };
         }
         case 'eth_blockNumber': c.onHeadRead?.(); return `0x${c.head.toString(16)}`;
@@ -138,6 +140,35 @@ describe('resolveAttempt', () => {
   });
 
   it.each([
+    ['original', 91n, 90n],
+    ['original', 91n, 92n],
+    ['replacement', 91n, undefined],
+    ['receipt only', undefined, 90n],
+  ] as const)('does not infer a reorg from a changing %s block (%s then %s)', async (source, first, second) => {
+    const c = chain();
+    const hash = source === 'replacement' ? R1 : H;
+    if (source !== 'receipt only') c.txs.set(hash, tx(hash));
+    mined(c, hash, 90n);
+    const setBlock = (value: bigint | undefined): void => {
+      if (value === undefined) c.canonical.delete(90n);
+      else c.canonical.set(90n, blockHash(value));
+    };
+    setBlock(first);
+    c.onBlockRead = () => { setBlock(second); };
+    const record = attempt({ nonce: 7, ...(source === 'replacement' ? { replacements: [R1] } : {}) });
+    await expect(resolveAttempt(c.rpc, record)).resolves.toEqual({ state: 'rpc-error' });
+    expect(c.rpc.calls.slice(-2)).toEqual(Array.from({ length: 2 }, () => ({ method: 'eth_getBlockByNumber', params: [90n] })));
+  });
+
+  it('rejects an unsupported receipt height before requesting its block', async () => {
+    const c = chain();
+    c.txs.set(H, tx(H));
+    mined(c, H, MAX_PLAUSIBLE_HEAD + 1n);
+    await expect(resolveAttempt(c.rpc, attempt({ nonce: 7 }))).resolves.toEqual({ state: 'rpc-error' });
+    expect(c.rpc.calls.map((call) => call.method)).toEqual(['eth_getTransactionByHash', 'eth_getTransactionReceipt']);
+  });
+
+  it.each([
     ['hash', { hash: R1 }],
     ['from', { from: OTHER }],
     ['chainId', { chainId: '0x1' }],
@@ -173,6 +204,10 @@ describe('resolveAttempt', () => {
     }],
     ['a receipt with a different recipient', (c: Chain) => { c.txs.set(H, tx(H)); mined(c, H, 90n, { to: OTHER }); }],
     ['inconsistent transaction and receipt blocks', (c: Chain) => { c.txs.set(H, tx(H)); mined(c, H, 90n); c.txs.set(H, tx(H)); }],
+    ['inconsistent mined transaction and receipt blocks during a reorg', (c: Chain) => {
+      c.txs.set(H, tx(H)); mined(c, H, 90n); c.canonical.set(90n, blockHash(91n));
+      c.txs.set(H, tx(H, { blockNumber: '0x5b', blockHash: blockHash(91n) }));
+    }],
     ['a receipt for another hash', (c: Chain) => { c.txs.set(H, tx(H)); mined(c, H, 90n, { transactionHash: R1 }); }],
     ['a malformed receipt block hash', (c: Chain) => { c.txs.set(H, tx(H)); mined(c, H, 90n, { blockHash: '0x12' }); }],
     ['a head below the receipt block', (c: Chain) => { c.txs.set(H, tx(H)); mined(c, H, 90n); c.head = 80n; }],
