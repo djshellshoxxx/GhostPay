@@ -193,21 +193,26 @@ export async function verifyClaimedPayment(i: VerifyClaimInput): Promise<Payment
     }
     clients.push(secondaryClient);
   }
-  // The chain tip can retreat while either provider reads the receipt and transaction.
-  // Recheck all payment blocks first, then use the lower fresh tip for confirmation depth.
+  // Bracket the depth samples with canonical checks on every selected provider. A reorg
+  // can replace the payment block without lowering the tip, even during the final head read.
   const { blockNumber, blockHash } = i.claim.announcement;
-  let confirmations: bigint;
-  try {
+  const stillCanonical = async (): Promise<boolean> => {
     const blocks = await Promise.all(clients.map((provider) => provider.getBlock(blockNumber)));
     throwIfAborted(i.signal);
-    if (blocks.some((block) => block === null || block.number !== blockNumber || block.hash.toLowerCase() !== blockHash.toLowerCase())) {
-      return withoutEvidenceId(primary, 'The payment block changed while its evidence was being checked. Rescan before relying on it.');
-    }
+    return blocks.every((block) => block !== null && block.number === blockNumber && block.hash.toLowerCase() === blockHash.toLowerCase());
+  };
+  const blockChanged = 'The payment block changed while its evidence was being checked. Rescan before relying on it.';
+  let confirmations: bigint;
+  try {
+    if (!await stillCanonical()) return withoutEvidenceId(primary, blockChanged);
+    throwIfAborted(i.signal);
     const heads = await Promise.all(clients.map((provider) => provider.blockNumber()));
     throwIfAborted(i.signal);
     if (heads.some((head) => !isSupportedBlockHeight(head) || head < blockNumber)) {
       return withoutEvidenceId(primary, 'Your RPC could not confirm this payment.');
     }
+    if (!await stillCanonical()) return withoutEvidenceId(primary, blockChanged);
+    throwIfAborted(i.signal);
     confirmations = heads.reduce((a, b) => a < b ? a : b) - blockNumber + 1n;
   } catch (e) {
     if (i.signal?.aborted === true || (e instanceof ChainAdapterError && e.code === 'ABORTED')) return fail('ABORTED', 'verification aborted');

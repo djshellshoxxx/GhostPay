@@ -748,7 +748,8 @@ describe('PRIV-06: provider disagreement is surfaced and the page checkpoint is 
     const clean = chainWith(HEAD, f.logs);
     await attempt(f, { client: clean, secondaryClient: chainWith(HEAD, f.logs), checkpoints: spyStore().store, maxPages: 1 });
     const reads = clean.calls.filter((c) => c.method === 'eth_getBlockByNumber' && c.params[0] === 4999n).length;
-    expect(reads).toBe(6);
+    // This page also contains a payment at 4,999. Its canonical block is checked on both sides of the tip read.
+    expect(reads).toBe(7);
     // Now answer the LAST of those reads (the anchor re-read after the independent provider) with another hash.
     const inner = chainWith(HEAD, f.logs);
     let seen = 0;

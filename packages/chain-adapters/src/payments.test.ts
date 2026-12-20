@@ -90,9 +90,10 @@ function node(w: World): Promise<RpcClient> {
       if (w.failAll === true) throw new Error('down');
       if (m === 'eth_blockNumber') return `0x${(w.head ?? 150n).toString(16)}`;
       if (m === 'eth_getBlockByNumber') {
-        if (w.canonicalHash === null) return null;
+        const canonicalHash = w.canonicalHash;
+        if (canonicalHash === null) return null;
         blockReads++;
-        return { number: p[0], hash: w.reorgAfterEvidence === true && blockReads > 1 ? `0x${'ee'.repeat(32)}` : w.canonicalHash ?? BLOCK_HASH, parentHash: `0x${'11'.repeat(32)}` };
+        return { number: p[0], hash: w.reorgAfterEvidence === true && blockReads > 1 ? `0x${'ee'.repeat(32)}` : canonicalHash ?? BLOCK_HASH, parentHash: `0x${'11'.repeat(32)}` };
       }
       if (m === 'eth_getLogs') return w.transferLogs ?? [];
       if (m === 'eth_getBalance') return `0x${(w.balance ?? 0n).toString(16)}`;
@@ -282,6 +283,29 @@ describe('verifyClaimedPayment', () => {
     expect(consumedTransfers.size).toBe(0);
   });
 
+  it.each(['single', 'primary', 'secondary'] as const)('withholds an orphaned %s payment block if a reorg crosses the final tip reads', async (which) => {
+    const { claim } = make();
+    const world: World = { claim, head: 200n, transferLogs: [transferLog(claim)] };
+    const stable = await node({ ...world });
+    const changing = await node(world);
+    let tips = 0;
+    const duringTip = (rpc: RpcClient): RpcClient => ({ ...rpc, blockNumber: async () => {
+      const tip = await rpc.blockNumber();
+      if (++tips === 2) world.canonicalHash = `0x${'ee'.repeat(32)}`;
+      return tip;
+    } });
+    const consumedTransfers = new Set<string>();
+    const input = which === 'single' ? base(duringTip(changing), claim)
+      : which === 'primary' ? { ...base(changing, claim), secondaryClient: duringTip(stable) }
+      : { ...base(duringTip(stable), claim), secondaryClient: changing };
+    const result = await verifyClaimedPayment({ ...input, consumedTransfers });
+    expect(tips).toBe(2);
+    expect(result).toMatchObject({ status: 'unverified-claim', confirmations: 0n, final: false });
+    expect(result.evidenceId).toBeUndefined();
+    expect(result.evidenceBinding).toBeUndefined();
+    expect(consumedTransfers.size).toBe(0);
+  });
+
   it.each([99n, MAX_PLAUSIBLE_HEAD + 1n])('withholds credit when the final tip is inconsistent (%s)', async (head) => {
     const { claim } = make({ token: 'native' });
     const world: World = { claim, head: 200n };
@@ -318,6 +342,23 @@ describe('verifyClaimedPayment', () => {
     const consumedTransfers = new Set<string>();
     const result = verifyClaimedPayment({ ...base(client, claim), consumedTransfers, signal: controller.signal });
     await expect(result).rejects.toMatchObject({ code: 'ABORTED' });
+    expect(consumedTransfers.size).toBe(0);
+  });
+  it('honors cancellation during the final payment block recheck without consuming the transfer', async () => {
+    const { claim } = make();
+    const controller = new AbortController();
+    let reads = 0;
+    const client = await node({
+      claim, head: 200n, transferLogs: [transferLog(claim)],
+      get canonicalHash() {
+        if (++reads === 3) controller.abort();
+        return BLOCK_HASH;
+      },
+    });
+    const consumedTransfers = new Set<string>();
+    const result = verifyClaimedPayment({ ...base(client, claim), consumedTransfers, signal: controller.signal });
+    await expect(result).rejects.toMatchObject({ code: 'ABORTED' });
+    expect(reads).toBe(3);
     expect(consumedTransfers.size).toBe(0);
   });
   it('sanitizes unexpected provider errors instead of leaking raw payloads', async () => {
