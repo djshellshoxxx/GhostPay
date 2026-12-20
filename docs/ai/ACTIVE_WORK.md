@@ -6857,3 +6857,7 @@ Codex pay worker on `mission/pay`, prior head `21a21798dbc8d54f511740919cbad0d8e
 ## CLI accounting export and output safety (2026-12-20)
 
 Codex invoice on `mission/invoice` at `964d88bcd`, matching `packages/cli` in ship `b4602d587`. Recover #1030 `a71937a62c9132025c2ec82afd9723f0e25bfce2` unchanged for optional accounting fields. Own CLI export, invocation context, Node I/O, focused tests and the CLI file-output paragraph. Refuse `--out -` clearly, preserve ordinary stdout when no output file was specified, and protect input files from overwrite including aliases. Verify normal replacement still works for distinct files.
+
+### Shared build dependency consolidation, 2026-12-20
+
+Codex integration lead on `beta/standard-integration-20261220` at `878f877c92a1bd93c2258e0f07d1320bd65846d2` owns the three existing shared Vite devDependency pins, root lock and generated THIRD_PARTY register. Port #1024 at `867a02039bd39aab5b3f54a7a819bb42c3654d80` including lock data missing from #1023. Verify clean install, audit, single build tool, register, browser and lean checks. No feature work, imports or activation in paused packages.
