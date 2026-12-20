@@ -6967,3 +6967,7 @@ Codex vault worker on `mission/late-recovery` from `82693ed12fa6a17e80a8f27c7907
 ### Portable SDK invoice examples, 2026-12-20
 
 Codex invoice worker on `mission/sdk-guide` at `82693ed12fa6a17e80a8f27c7907e1b05587e67f` owns `packages/sdk/README.md` and `packages/sdk/src/readme.test.ts` only. Adapt #1025's portable invoice examples from `6ce9947ae33ca5a283c94a206111c2a9a41c4a8e` to the integrated SDK. Verify local testnet build, sign, link and verification flows with origin checks, signer pins and privacy boundaries. Keep the guide within current static beta scope.
+
+### Testnet currency evidence, 2026-12-20
+
+Codex integration lead on `beta/standard-evidence-20261220`, base `7f0e9ee9ef5ee8390eabb5df63afbeff53e686e3`, owns only `packages/chain-adapters/config/matrix.json` and `docs/operators/chain-matrix.md`. Check each enabled testnet symbol against first-party, commit-pinned documentation with an independent read of the source. Update only supported gas-token cells. Verify configuration parity and the continued strict rejection of all outstanding release evidence. No network policy, contract, provider, deployment or payment change.
