@@ -88,6 +88,12 @@ const HASH = /^0x[0-9a-f]{64}$/;
 const TX_HASH = /^0x[0-9a-fA-F]{64}$/;
 /** Values above this bound are not a plausible EVM head and can drive a hostile, effectively endless scan. */
 export const MAX_PLAUSIBLE_HEAD = 10_000_000_000n;
+
+/** Reject malformed or out-of-range provider heights before computing confirmations. */
+export function isSupportedBlockHeight(value: unknown): value is bigint {
+  return typeof value === 'bigint' && value >= 0n && value <= MAX_PLAUSIBLE_HEAD;
+}
+
 const MAX_REQUESTS_PER_FETCH = 50;
 const MAX_LOGS_PER_FETCH = 10_000;
 // Ancillary eth_getBlockByNumber reads do not consume the eth_getLogs page budget. A fetch
@@ -315,7 +321,7 @@ export async function fetchAnnouncements(opts: FetchOptions): Promise<FetchResul
 
   const head = await o.client.blockNumber();
   checkAborted();
-  if (head > MAX_PLAUSIBLE_HEAD) return fail('RPC_FAILURE', 'implausible chain head');
+  if (!isSupportedBlockHeight(head)) return fail('RPC_FAILURE', 'implausible chain head');
   // A cursor more than finalityDepth beyond the reported head is poisoned (earlier lying head) or the provider lies low:
   // fail closed rather than save a cursor that silently skips the real blocks.
   if (o.cursor.nextBlock - 1n > head + depth) return fail('RPC_FAILURE', 'cursor is ahead of the chain head; clear the checkpoint and rescan');

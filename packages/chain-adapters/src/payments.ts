@@ -5,7 +5,7 @@ import type { ChainConfig } from './config/chains.js';
 import { findToken } from './config/tokens.js';
 import { checkAnnouncementDeep } from './deepscan.js';
 import { ChainAdapterError, fail } from './errors.js';
-import { ANNOUNCEMENT_TOPIC, MAX_PLAUSIBLE_HEAD, validateAnnouncementLog, type ScannedAnnouncement } from './logs.js';
+import { ANNOUNCEMENT_TOPIC, isSupportedBlockHeight, validateAnnouncementLog, type ScannedAnnouncement } from './logs.js';
 import { decodePaymentCalldata } from './router.js';
 import { parseQuantity, withSignal, type RpcClient, type RpcLog } from './rpc.js';
 import type { Address, Hex } from './types.js';
@@ -250,7 +250,7 @@ async function verifyClaimedPaymentOnClient(i: VerifyClaimInput): Promise<Paymen
   try {
     const head = await client.blockNumber();
     throwIfAborted(signal);
-    if (head > MAX_PLAUSIBLE_HEAD) fail('RPC_FAILURE', 'implausible chain head');
+    if (!isSupportedBlockHeight(head)) fail('RPC_FAILURE', 'implausible chain head');
     confirmations = head >= a.blockNumber ? head - a.blockNumber + 1n : 0n;
     const block = await client.getBlock(a.blockNumber);
     throwIfAborted(signal);
