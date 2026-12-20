@@ -758,6 +758,14 @@ export function Scan(): ReactNode {
         if (!scopeKeysAreCurrent()) return;
         if (privateMode) {
           assertScanPath();
+          // onPageMatches can veto a checkpoint without throwing. A completed RPC loop
+          // alone must not restore payment actions or report the previous save as this run's.
+          if (persistenceIssue) {
+            setPrivateStatus('failed');
+            setAutoRescan(false);
+            app.announce(''); // The visible error already has role=alert.
+            return;
+          }
           setScanOwner(owner);
           app.setMatches([...found]);
         }

@@ -286,6 +286,33 @@ describe('private seller checkpoint UI', () => {
     expect(screen.queryByText(/Finished\./)).toBeNull();
   });
 
+  it('never marks a replay complete or restores payment actions after a ledger write fails', async () => {
+    const s = setup();
+    const { user } = await open(s.services);
+    const start = screen.getByRole('button', { name: 'Start scan' });
+    await user.click(start);
+    await screen.findByText(/Finished\./);
+    expect(screen.getByTestId('payment-details')).toBeTruthy();
+    const before = [...s.saved.data.entries()];
+    const openLedger = vi.spyOn(reconciliationVault, 'createCurrentReconciliationVault')
+      .mockRejectedValue(new Error('untrusted storage diagnostic'));
+    await user.click(start);
+    await screen.findByText(/Payment observations could not be saved/);
+    await waitFor(() => expect(start.hasAttribute('disabled')).toBe(false));
+    expect(openLedger).toHaveBeenCalled();
+    expect([...s.saved.data.entries()]).toEqual(before);
+    expect(screen.getByTestId('private-scan-state').textContent).toContain('Interrupted by a recoverable error');
+    expect(screen.queryByText(/Finished\./)).toBeNull();
+    expect(screen.queryByTestId('payment-details')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Sweep this payment/ })).toBeNull();
+    expect(screen.queryByText('Seller-signed receipt')).toBeNull();
+    expect(screen.queryByText(/untrusted storage diagnostic/)).toBeNull();
+    openLedger.mockRestore();
+    await user.click(start);
+    await screen.findByText(/Finished\./);
+    expect(screen.getByTestId('payment-details')).toBeTruthy();
+  });
+
   it('withholds earlier payment actions throughout replay and a failed journal commit', async () => {
     const s = setup();
     const { user } = await open(s.services);
