@@ -48,6 +48,22 @@ test.describe('help without JavaScript', () => {
     await expect(section).toContainText('tools/offline-recovery/README.md');
     await expect(section).toContainText('tools/payment-journal-reader/README.md');
     await expect(section).toContainText('Restore the file in Pay');
+    await expect(section).toContainText('keep both copies');
+  });
+
+  test('the seller can reach sweep and retry guidance without scripts', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.goto('/help.html');
+    const link = page.getByRole('region', { name: 'Seller', exact: true }).getByRole('link', { name: 'direct sweep' });
+    await link.focus();
+    await link.press('Enter');
+    const heading = page.getByRole('heading', { name: 'Move a received payment' });
+    await expect(heading).toBeInViewport();
+    const steps = page.getByRole('region', { name: 'Move a received payment' });
+    await expect(steps).toContainText('native coin at the one-time address');
+    await expect(steps).toContainText('An unknown outcome');
+    await expect(steps).toContainText('Check every recorded hash');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   });
 
   for (const path of ['/help.html', '/privacy.html']) {

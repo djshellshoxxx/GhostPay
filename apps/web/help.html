@@ -41,6 +41,7 @@
         <li><a href="#invoice">Create an invoice</a></li>
         <li><a href="#pay">Pay an invoice</a></li>
         <li><a href="#evidence">What counts as evidence</a></li>
+        <li><a href="#direct-sweep">Move a received payment</a></li>
         <li><a href="#receipts">Receipts and QR codes</a></li>
         <li><a href="#files">Choose the correct file</a></li>
         <li><a href="#devices">Share public configuration and settings</a></li>
@@ -77,7 +78,7 @@
               <li><strong>Create an invoice.</strong> Choose the network, asset, exact amount, line items, expiry and fee policy. The invoice is signed with the invoice-signing key.</li>
               <li><strong>Share the original file or link.</strong> Use any channel you trust. Anyone holding a bearer link can read it.</li>
               <li><strong>Find the payment.</strong> Use <em>Scan and receive</em> with your viewing key. Scanning sends queries to the RPC provider you chose.</li>
-              <li><strong>Review and keep records.</strong> Optionally match the payment to the invoice, keep the receipt, and export backups.</li>
+              <li><strong>Review and keep records.</strong> Optionally match the payment to the invoice, keep the receipt, and export backups. Review the <a href="#direct-sweep">direct sweep</a> before moving funds.</li>
             </ol>
           </section>
           <section class="flow-lane" aria-labelledby="lane-buyer">
@@ -114,6 +115,7 @@
           <li>Keep other backups separate. Tag archives, reconciliation history and public configuration do not replace the keystore.</li>
           <li>Only the full build offers encrypted tag archives. In the lean Pages build, payment labels stay in this browser profile. Clearing site data loses them, even if you have saved the keystore.</li>
         </ol>
+        <p><strong>If a history import stops, keep both copies.</strong> The combined history can exceed a record or file size limit even when each backup opens separately. Export the current history before changing it. If you restore into a fresh profile, check the seller and network, then scan again to verify the payments. Do not delete the original profile to make space.</p>
         <h3>Which backup restores what</h3>
         <div class="table-wrap" tabindex="0" role="region" aria-labelledby="backup-table-caption">
           <table>
@@ -227,6 +229,17 @@
         </div>
         <p>Reconciliation statuses you may see include: an exact local match proposed (awaiting your confirmation), an ambiguous match that is not confirmed, no registered invoice matching the payment, a payment linked to a verified observation, an imported historical record that needs rescanning, and an observation invalidated after a reorganisation. Do not rely on an observation that the app marks invalidated.</p>
         <p>A block explorer is a useful external view. Its operator receives your lookup, its indexing may lag, and providers can disagree. It is not a substitute for the app's checks.</p>
+        <section aria-labelledby="direct-sweep">
+          <h3 id="direct-sweep">Move a received payment</h3>
+          <p>A direct sweep sends funds from the one-time address to a destination you control. Anyone watching the chain can connect those addresses. Reusing a destination can link several payments.</p>
+          <ol class="flow">
+            <li><strong>Check the payment.</strong> In Scan, verify the network, asset and amount. Wait for confirmation and open Sweep for that payment.</li>
+            <li><strong>Check the destination.</strong> Compare the entire address with the receiving wallet on the same network. A transfer to the wrong address may be irreversible.</li>
+            <li><strong>Review the fee and the amount you will receive.</strong> A native coin sweep reserves part of the balance for fees. A token sweep needs native coin at the one-time address to pay for gas. If simulation is unavailable, the transfer could fail and still cost gas. Stop if any detail is unexpected.</li>
+            <li><strong>Sign once.</strong> If the review expires or the details change, review again before signing. Keep the transaction reference. An unknown outcome can still mean the transfer reached the network.</li>
+          </ol>
+          <p>Check the original transaction before retrying. If you sign a replacement with the same nonce, either transaction could be included. Check every recorded hash. Clearing site data removes local evidence and cannot cancel a transfer.</p>
+        </section>
       </section>
 
       <section aria-labelledby="receipts">
