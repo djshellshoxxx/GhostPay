@@ -35,13 +35,18 @@ export async function sealJournal(passphrase: string, snapshot: () => Promise<st
   } finally { plain.fill(0); }
 }
 
-export async function openJournalBackup(file: string, passphrase: string, maxBytes: number): Promise<string> {
+/** Structural inspection only. Authentication and record validation still require the actual restore. */
+export function inspectJournalBackup(file: string, maxBytes: number): void {
   if (typeof file !== 'string' || file.length > journalFileSizeLimit(maxBytes) || !file.startsWith(DOMAIN)) {
     throw new Error('Invalid journal backup');
   }
   const body = file.slice(DOMAIN.length);
   if (body.length <= 2 * OVERHEAD || body.length % 2 !== 0 || /[^0-9a-f]/.test(body)) throw new Error('Invalid journal backup');
-  const bytes = new Uint8Array(hexToBytes(body));
+}
+
+export async function openJournalBackup(file: string, passphrase: string, maxBytes: number): Promise<string> {
+  inspectJournalBackup(file, maxBytes);
+  const bytes = new Uint8Array(hexToBytes(file.slice(DOMAIN.length)));
   const key = await journalKey(passphrase, bytes.subarray(0, 16));
   const plain = new Uint8Array(await crypto.subtle.decrypt({
     name: 'AES-GCM', iv: bytes.subarray(16, 28), additionalData: utf8ToBytes(DOMAIN),

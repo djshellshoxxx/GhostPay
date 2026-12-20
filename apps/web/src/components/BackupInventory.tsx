@@ -1,0 +1,114 @@
+import { useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { BACKUP_INVENTORY_FILENAME } from '@ghostpay/ux-vault/portable';
+import { compareBackupFiles, createSavedInventory } from '../lib/backupInventory';
+import { displayMessage, type DisplayMessage } from '../lib/errors';
+import { downloadText, Field, Notice } from './Common';
+import { newPassphraseProblem, useExportOperation, useExportT, type ExportMessage } from './StealthExportCommon';
+
+/** The inventory proves file matches only. Neither path changes the seller backup gate or any payment journal. */
+export function BackupInventory(): ReactNode {
+  const t = useExportT();
+  const details = useRef<HTMLDetailsElement>(null);
+  const form = useRef<HTMLFormElement>(null);
+  const pass = useRef<HTMLInputElement>(null);
+  const repeat = useRef<HTMLInputElement>(null);
+  const temporary = useRef<HTMLInputElement>(null);
+  const [checking, setChecking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [files, setFiles] = useState<File[]>([]);
+  const [inventory, setInventory] = useState<File>();
+  const [message, setMessage] = useState<ExportMessage>();
+  const reset = (): void => {
+    form.current?.reset();
+    setFiles([]);
+    setInventory(undefined);
+    setBusy(false);
+    setMessage(undefined);
+  };
+  const operation = useExportOperation(reset);
+  const clear = (): void => { operation.stop(); reset(); };
+  const changeMode = (next: boolean): void => { clear(); setChecking(next); };
+
+  const submit = (event: FormEvent<HTMLFormElement>): void => {
+    event.preventDefault();
+    if (busy || !details.current?.open) return;
+    const secret = pass.current?.value ?? '';
+    const confirmation = repeat.current?.value ?? '';
+    const profile = temporary.current?.checked === true ? 'tor-ephemeral' : 'standard';
+    const reject = (text: DisplayMessage): void => { setMessage({ kind: 'error', text }); };
+    if (pass.current) pass.current.value = '';
+    if (repeat.current) repeat.current.value = '';
+    if (!files.length || (checking && !inventory)) return reject({ key: 'backupInventory.choose' });
+    if (!checking) {
+      const problem = newPassphraseProblem({ pass: secret, pass2: confirmation, suggested: undefined });
+      if (problem) return reject(problem);
+    }
+    const controller = operation.start();
+    const current = (): boolean => operation.current(controller) && details.current?.open === true;
+    setBusy(true);
+    setMessage(undefined);
+    void (async () => {
+      try {
+        if (checking && inventory) {
+          const matches = await compareBackupFiles(inventory, files, secret, controller.signal);
+          if (!current()) return;
+          reset();
+          if (matches) setMessage({ kind: 'ok', text: { key: 'backupInventory.matches' } });
+          else reject({ key: 'backupInventory.mismatch' });
+        } else {
+          const sealed = await createSavedInventory(files, profile, secret, controller.signal);
+          if (!current()) return;
+          downloadText(BACKUP_INVENTORY_FILENAME, sealed, 'application/json');
+          reset();
+          setMessage({ kind: 'ok', text: { key: 'backupInventory.downloaded' } });
+        }
+      } catch {
+        if (current()) reject({ key: checking ? 'backupInventory.checkFailed' : 'backupInventory.createFailed' });
+      } finally {
+        if (current()) setBusy(false);
+      }
+    })();
+  };
+
+  return (
+    <details ref={details} className="panel" onToggle={(e) => { if (!e.currentTarget.open) clear(); }}>
+      <summary>{t('backupInventory.title')}</summary>
+      <p>{t('backupInventory.intro')}</p>
+      <Notice kind="warn">{t('backupInventory.limits')}</Notice>
+      <div className="actions">
+        <button type="button" className="btn" disabled={busy} aria-pressed={!checking} onClick={() => { changeMode(false); }}>{t('backupInventory.create')}</button>
+        <button type="button" className="btn" disabled={busy} aria-pressed={checking} onClick={() => { changeMode(true); }}>{t('backupInventory.check')}</button>
+      </div>
+      <form ref={form} className="stack" key={String(checking)} onSubmit={submit} onChange={() => { setMessage(undefined); }} autoComplete="off">
+        {!checking && <p className="hint">{t('backupInventory.privacy')}</p>}
+        {checking && <Field label={t('backupInventory.inventoryFile')}>{(id) => <>
+          <input id={id} type="file" disabled={busy} aria-describedby={inventory ? id + '-chosen' : undefined}
+            onChange={(e) => { setInventory(e.currentTarget.files?.[0]); e.currentTarget.value = ''; }} />
+          {inventory && <p className="hint" id={id + '-chosen'}>{t('upload.selectedFile')}</p>}
+        </>}</Field>}
+        <Field label={t('backupInventory.files')} hint={t('backupInventory.formats')}>{(id, hint) => <>
+          <input id={id} type="file" multiple disabled={busy} aria-describedby={files.length ? hint + ' ' + id + '-chosen' : hint}
+            onChange={(e) => { setFiles(Array.from(e.currentTarget.files ?? [])); e.currentTarget.value = ''; }} />
+          {files.length > 0 && <p role="status" id={id + '-chosen'}>{t('backupInventory.count', { count: files.length })}</p>}
+        </>}</Field>
+        {!checking && <div className="check">
+          <label><input ref={temporary} type="checkbox" disabled={busy} /> {t('backupInventory.temporary')}</label>
+          <p className="hint">{t('backupInventory.temporaryHint')}</p>
+        </div>}
+        <Field label={t('backupInventory.passphrase')}>{(id) =>
+          <input id={id} type="password" required autoComplete={checking ? 'off' : 'new-password'} disabled={busy} ref={pass} />}</Field>
+        {!checking && <Field label={t('backupInventory.repeat')}>{(id) =>
+          <input id={id} type="password" required autoComplete="new-password" disabled={busy} ref={repeat} />}</Field>}
+        <div className="actions">
+          <button type="submit" className="btn btn-primary" disabled={busy}>{checking ? t('backupInventory.compare') : t('backupInventory.download')}</button>
+          <button type="button" className="btn" onClick={clear}>{t('backupInventory.clear')}</button>
+        </div>
+        {busy && <p role="status">{t('walletAttempts.backup.busy')}</p>}
+        {message && (message.kind === 'error' ? <Notice kind="error">{displayMessage(message.text, t)}</Notice>
+          : <p role="status">{displayMessage(message.text, t)}</p>)}
+      </form>
+    </details>
+  );
+}
+
+// i18n-use: backupInventory.choose backupInventory.matches backupInventory.mismatch backupInventory.downloaded backupInventory.checkFailed backupInventory.createFailed
