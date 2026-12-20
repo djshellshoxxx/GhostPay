@@ -112,6 +112,7 @@
           <li>Store the keystore file and its passphrase in separate protected places.</li>
           <li>You can also save an encrypted vault in this browser. Tor Browser’s New Identity, closing a private session, or clearing site data can erase it. Keep the verified keystore file outside the browser.</li>
           <li>Keep other backups separate. Tag archives, reconciliation history and public configuration do not replace the keystore.</li>
+          <li>Only the full build offers encrypted tag archives. In the lean Pages build, payment labels stay in this browser profile. Clearing site data loses them, even if you have saved the keystore.</li>
         </ol>
         <h3>Which backup restores what</h3>
         <div class="table-wrap" tabindex="0" role="region" aria-labelledby="backup-table-caption">
@@ -259,7 +260,7 @@
       <section aria-labelledby="devices">
         <h2 id="devices">9. Share public configuration and settings</h2>
         <p>Public seller configuration can be exported as QR, text or a file. It contains public keys, the supported networks and a check value. Compare the public keys on both devices before you rely on the preview. The check value detects accidental changes. It does not authenticate the sender or prove the data is recent.</p>
-        <p>Settings exchange carries preferences by default: the delay range, idle-lock timeout, theme and address-bar clearing. Primary and second-provider RPC URLs, the relayer URL and pinned signer keys are <strong>optional sections</strong>. They are not ticked by default, so review each one before you export. Anything you tick leaves the device in the export file or QR code.</p>
+        <p>Settings exchange carries preferences by default, including the delay range, idle-lock timeout, theme and address-bar clearing. Primary and second-provider RPC URLs, the relayer URL and pinned signer keys are <strong>optional sections</strong>. The export omits session-only endpoints and URLs flagged as containing credentials. This check can miss secrets. Review the selected values before sharing a file or QR code.</p>
         <p>Camera use starts only when you request it. In Tor Browser, paste the invoice link, open a request file, or choose a PNG screenshot of the invoice QR. Standard and Safer require JavaScript for the interactive app. At Safest, use the static help. Leave canvas and camera protections enabled.</p>
       </section>
 
@@ -267,11 +268,11 @@
         <h2 id="rpc">10. RPC and network configuration</h2>
         <p>An RPC URL is the address of a node provider. Your browser asks it for chain data such as balances, transactions and logs. GhostPay ships no hard-coded EVM RPC endpoints. You enter a primary URL and may add a second one for comparison.</p>
         <ul>
-          <li><strong>Use an https:// address.</strong> The Settings check does not accept plain http, including localhost, on this path.</li>
-          <li><strong>Test</strong> sends one chain-identity request (<code>eth_chainId</code>) to the address in the field, when you click it. It can test a value you have not saved. It sends no credentials and does not follow redirects.</li>
-          <li><strong>A second provider is optional.</strong> When set, the reads that verify a deployment are compared with the primary. If the two disagree, the check fails and payments stay blocked until a later check agrees. Scanning withholds the checkpoint for any page where the providers disagree and scans that page again. The app does not retry a disagreement. Scanning also asks the second provider for block heights and blocks, to cap each page and corroborate anchors. Outside the deployment check and scanning, other calls, including transaction sends, use the primary only. A second provider also sends these queries to a second operator.</li>
+          <li><strong>Use HTTPS for both RPC URLs.</strong> The provider must allow browser requests from this site. Replace older WebSocket addresses. A saved WebSocket address for the second provider blocks scans that need it.</li>
+          <li><strong>Test</strong> checks the chain ID reported by the primary endpoint (<code>eth_chainId</code>). It uses the address you entered even before you save it. The request includes any key in the URL. It omits browser credentials and refuses redirects.</li>
+          <li><strong>A second provider is optional.</strong> It sees scan queries and cross-checks results. If it is unavailable or disagrees, the scan can stop before saving its progress. It does not take over if the primary fails, verify deployments or send payments.</li>
           <li><strong>What a provider learns:</strong> your IP address, the addresses and transaction data your requests name, and when you ask. A provider can log this. Choose an operator you trust, or run your own node if you can.</li>
-          <li><strong>Do not put secrets in a URL you save.</strong> Saved settings are stored in this browser without encryption, and a key in a path or query string is visible there.</li>
+          <li><strong>Keep secrets out of saved URLs.</strong> Saved settings are plaintext. To keep a primary or second RPC in page memory, tick <strong>this session only</strong> beside that endpoint and choose <strong>Save settings</strong>. Reloading clears it. This option does not cover scan overrides.</li>
         </ul>
         <h3>Networks and features</h3>
         <div class="table-wrap" tabindex="0" role="region" aria-labelledby="network-table-caption">
@@ -284,9 +285,9 @@
               <tr><th scope="row">Bitcoin testnet4, signet and regtest</th><td><span class="status status-experimental">Experimental</span> Full build only. Mainnet is <span class="status status-unsupported">Unsupported</span></td></tr>
               <tr><th scope="row">Solana devnet, testnet and localnet</th><td><span class="status status-experimental">Experimental</span> Full build only. Mainnet is <span class="status status-unsupported">Unsupported</span></td></tr>
               <tr><th scope="row">TRON nile, shasta and local</th><td><span class="status status-experimental">Experimental</span> Full build only</td></tr>
-              <tr><th scope="row">Scan transport: direct</th><td><span class="status status-implemented">Implemented</span> Queries go straight to your RPC provider</td></tr>
-              <tr><th scope="row">Scan transport: local proxy</th><td><span class="status status-experimental">Experimental</span></td></tr>
-              <tr><th scope="row">Scan transport: Tor Browser label</th><td><span class="status status-unsupported">Unsupported</span> as routing The label does not route the app through Tor. Use it only if you have configured and verified Tor yourself</td></tr>
+              <tr><th scope="row">Scan transport: Direct</th><td><span class="status status-implemented">Implemented</span> Uses your scan endpoint or, if left blank, the primary RPC in Settings.</td></tr>
+              <tr><th scope="row">Scan transport: Local proxy</th><td><span class="status status-experimental">Experimental</span> Use a local JSON-RPC forwarder. On Pages it needs HTTPS, a trusted certificate and permission for requests from this site. A SOCKS port cannot serve JSON-RPC.</td></tr>
+              <tr><th scope="row">Scan transport: Tor Browser</th><td><span class="status status-unsupported">Unsupported</span> as a routing switch. Open the app in Tor Browser yourself. The setting uses the browser's existing route and cannot verify the circuit.</td></tr>
               <tr><th scope="row">Sweep: direct</th><td><span class="status status-implemented">Implemented</span> Needs native gas at the one-time address. No GhostPay fee is charged</td></tr>
               <tr><th scope="row">Sweep: relayer</th><td><span class="status status-experimental">Experimental</span> Needs a relayer URL you set (empty by default). No hosted relayer is part of this project. A relayer sees the requested destination, amount, fee and timing</td></tr>
               <tr><th scope="row">Policy accounts</th><td><span class="status status-experimental">Experimental</span> Behind a build flag, testnet only. Their fee is not enforced yet</td></tr>
@@ -297,7 +298,7 @@
         <details>
           <summary>Technical details: endpoint validation and fail-closed behaviour</summary>
           <div class="technical">
-            <p>Endpoint validation accepts https only. Requests omit credentials and refuse redirects. The optional second provider is used for verification only when it is set. The app's verification check compares each covered read and does not retry, so a mismatch is not hidden. The library also contains a reconciled client that retries once after a short pause for tip races; the app does not use it. On a mismatch the deployment becomes unverified, so payments stop.</p>
+            <p><strong>Require the private path</strong> blocks Direct mode. With Local proxy selected, it also skips the direct second provider. Otherwise a configured second RPC can receive scan queries outside the proxy. The scan validator accepts loopback HTTP, but the Pages content security policy blocks cross-origin HTTP requests. Settings tests, payment checks, wallet traffic and Sweep use separate network paths.</p>
           </div>
         </details>
       </section>
