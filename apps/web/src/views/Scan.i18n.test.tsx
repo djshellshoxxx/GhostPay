@@ -7,7 +7,7 @@ import { I18nProvider, useI18n } from '../i18n/context';
 import { SOURCE_CATALOG, type MessageKey } from '../i18n/catalog';
 import { NEUTRAL_KEYS, SECURITY_KEYS } from '../i18n/securityKeys';
 import es from '../../locales/es.json';
-import type { RpcClient } from '@ghostpay/chain-adapters';
+import { IdbReconciliationVaultStore } from '../lib/reconciliationVault';
 import { clearSession, generateSession } from '../lib/session';
 import type { Services } from '../lib/services';
 import { SETTINGS_KEY } from '../lib/settings';
@@ -57,10 +57,12 @@ describe('Scan localization (neutral vs critical)', () => {
   it('renders a scan error that settles after a language change in the current language, not the one at start', async () => {
     generateSession();
     window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' } }));
-    let releaseRpc: (() => void) | undefined;
+    const privateScanStore = new IdbReconciliationVaultStore();
+    let releaseHistory: (() => void) | undefined;
+    let historyRequested = false;
     let rpcRequested = false;
     const rpc = withManifestChain(chainWithLogs(84532, 10, []));
-    const rpcOpened = new Promise<RpcClient>((resolve) => { releaseRpc = () => { resolve(rpc); }; });
+    const historyReady = new Promise<void>((resolve) => { releaseHistory = resolve; });
     const loaded: Services['loadManifest'] = (id) => Promise.resolve({ status: 'loaded', manifest: backedManifest(id), trust: 'unsigned-dev', warning: 'UNSIGNED DEV MANIFEST: test.' });
     function LocaleSwitch(): React.ReactNode {
       const { setPreference } = useI18n();
@@ -74,18 +76,25 @@ describe('Scan localization (neutral vs critical)', () => {
     const user = userEvent.setup();
     renderWith(
       <I18nProvider initialPreference="en" target={null}><LocaleSwitch /><App /></I18nProvider>,
-      makeServices({ loadManifest: loaded, createRpc: () => { rpcRequested = true; return rpcOpened; } }),
+      makeServices({ loadManifest: loaded, privateScanStore, createRpc: () => { rpcRequested = true; return Promise.resolve(rpc); } }),
     );
     await user.click(within(await screen.findByRole('navigation', { name: 'Main' })).getByRole('button', { name: 'Scan and receive' }));
     await user.selectOptions(screen.getByLabelText('Chain'), screen.getByRole('option', { name: 'Base Sepolia' }));
-    // No start block and no checkpoint: once RPC setup settles, the scan stops with the neutral start-block error.
+    // Give the live locale time to change while the scan reopens the encrypted checkpoint. An invalid
+    // draft with no checkpoint must fail before contacting even the explicitly configured provider.
+    await waitFor(() => { expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Start scan' }).disabled).toBe(false); });
+    const read = privateScanStore.read.bind(privateScanStore);
+    privateScanStore.read = async (key) => { historyRequested = true; await historyReady; return read(key); };
+    await user.clear(screen.getByLabelText('Start block'));
     await user.click(screen.getByRole('button', { name: 'Start scan' }));
-    await waitFor(() => { expect(rpcRequested).toBe(true); });
+    await waitFor(() => { expect(historyRequested).toBe(true); });
+    expect(rpcRequested).toBe(false);
     expect(screen.queryByRole('alert')).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Switch to es' }));
     expect(await screen.findByRole('heading', { level: 2, name: draft('scan.title') })).toBeTruthy();
-    await act(async () => { releaseRpc?.(); await rpcOpened; });
+    await act(async () => { releaseHistory?.(); await historyReady; });
     expect((await screen.findByRole('alert')).textContent).toContain(draft('scan.error.startBlock'));
+    expect(rpcRequested).toBe(false);
     expect(screen.queryByText(SOURCE_CATALOG.messages['scan.error.startBlock'] ?? 'MISSING')).toBeNull();
     // The stored descriptor follows any later change too.
     await user.click(screen.getByRole('button', { name: 'Switch to en' }));
