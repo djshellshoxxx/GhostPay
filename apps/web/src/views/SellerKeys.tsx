@@ -1,5 +1,5 @@
 import { subscribeAppLock } from '../lib/appLock';
-import { useEffect, useId, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { CopyButton, Field, Mono, Notice, SafeText, downloadText } from '../components/Common';
 import { CameraImporter } from '../components/CameraImporter';
 import { BrowserStorage } from '../components/BrowserStorage';
@@ -56,6 +56,32 @@ export function BackupGate(props: { readonly children: ReactNode; readonly headi
       {gate}
     </section>
   );
+}
+
+// Repeated Enter must land on Cancel. Restore focus only after dismissal, once the trigger has remounted.
+function useConfirmationFocus(open: boolean, dismiss: () => void, pending = false) {
+  const description = useId();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const cancel = useRef<HTMLButtonElement>(null);
+  const returning = useRef(false);
+  useLayoutEffect(() => {
+    if (open) cancel.current?.focus();
+    else if (returning.current) {
+      returning.current = false;
+      trigger.current?.focus();
+    }
+  }, [open]);
+  const onCancel = (): void => {
+    if (pending) return;
+    returning.current = true;
+    dismiss();
+  };
+  const onKeyDown = (event: KeyboardEvent<HTMLElement>): void => {
+    if (event.key !== 'Escape' || event.defaultPrevented || pending) return;
+    event.preventDefault();
+    onCancel();
+  };
+  return { description, trigger, cancel, onCancel, onKeyDown };
 }
 
 export function SellerKeys(props: { readonly archive?: ReactNode } = {}): ReactNode {
@@ -118,6 +144,13 @@ export function SellerKeys(props: { readonly archive?: ReactNode } = {}): ReactN
   // The exact ciphertext shown when deletion was requested; Confirm deletes only this record. Never plaintext keys.
   const [deleteExpected, setDeleteExpected] = useState<string | undefined>(undefined);
   const confirmVaultDelete = deleteExpected !== undefined;
+  const replacing = useConfirmationFocus(confirmReplace, () => { setConfirmReplace(false); });
+  const wiping = useConfirmationFocus(confirmWipe, () => { setConfirmWipe(false); });
+  const deleting = useConfirmationFocus(confirmVaultDelete, () => {
+    setDeleteExpected(undefined);
+    setDeletePass('');
+    setDeletePhrase('');
+  }, pendingVaultWrite?.kind === 'delete');
 
   // Read again for every key change: a saved vault for the keys loaded now arms their step-up (L1-02).
   useEffect(() => {
@@ -545,21 +578,23 @@ export function SellerKeys(props: { readonly archive?: ReactNode } = {}): ReactN
           <p>{t('sellerKeys.unlockExplain')}</p>
           <form onSubmit={onUnlockVault} className="stack" autoComplete="off">
             <Field label={t('sellerKeys.vaultPassphrase')} hint={t('sellerKeys.vaultNoBrowserSave')}>{(id, d) => <input id={id} aria-describedby={d} type="password" autoComplete="off" name="ghostpay-vault-unlock" value={vaultUnlockPass} onChange={(e) => { stopOperation(); setConfirmReplace(false); setVaultUnlockPass(e.target.value); }} />}</Field>
-            <button type="submit" className="btn" disabled={vaultBusy || vaultUnlockPass === ''}>{t('sellerKeys.unlockVault')}</button>
+            <button ref={replacing.trigger} type="submit" className="btn" disabled={vaultBusy || vaultUnlockPass === ''}>{t('sellerKeys.unlockVault')}</button>
             {unlockBusy && <button type="button" className="btn" onClick={cancelImport}>{t('sellerKeys.cancelUnlock')}</button>}
           </form>
           {confirmReplace && (
-            <Notice kind="warn" title={backup?.signerOnly === true ? t('sellerKeys.unlockReplacesSignerOnly.title') : backup?.backedUp === true ? t('sellerKeys.unlockReplacesUnverified.title') : t('sellerKeys.unlockReplaces.title')}>
-              <p>{backup?.signerOnly === true ? t('sellerKeys.unlockReplacesSignerOnly.body') : backup?.backedUp === true ? t('sellerKeys.unlockReplacesUnverified.body') : t('sellerKeys.unlockReplaces.body')}</p>
-              <button type="button" className="btn btn-danger" disabled={vaultBusy} onClick={() => { unlockVault(true); }}>{t('sellerKeys.unlockReplaces.confirm')}</button>{' '}
-              <button type="button" className="btn" onClick={() => { setConfirmReplace(false); }}>{t('sellerKeys.cancel')}</button>
-            </Notice>
+            <div role="alertdialog" aria-label={t('sellerKeys.unlockReplaces.confirm')} aria-describedby={replacing.description} onKeyDown={replacing.onKeyDown}>
+              <Notice kind="warn" title={backup?.signerOnly === true ? t('sellerKeys.unlockReplacesSignerOnly.title') : backup?.backedUp === true ? t('sellerKeys.unlockReplacesUnverified.title') : t('sellerKeys.unlockReplaces.title')}>
+                <p id={replacing.description}>{backup?.signerOnly === true ? t('sellerKeys.unlockReplacesSignerOnly.body') : backup?.backedUp === true ? t('sellerKeys.unlockReplacesUnverified.body') : t('sellerKeys.unlockReplaces.body')}</p>
+                <button ref={replacing.cancel} type="button" className="btn" onClick={replacing.onCancel}>{t('sellerKeys.cancel')}</button>{' '}
+                <button type="button" className="btn btn-danger" disabled={vaultBusy} onClick={() => { unlockVault(true); }}>{t('sellerKeys.unlockReplaces.confirm')}</button>
+              </Notice>
+            </div>
           )}
           {!confirmVaultDelete ? (
-            <button type="button" className="btn btn-danger" disabled={vaultBusy} onClick={onRequestDeleteVault}>{t('sellerKeys.deleteVault')}</button>
+            <button ref={deleting.trigger} type="button" className="btn btn-danger" disabled={vaultBusy} onClick={onRequestDeleteVault}>{t('sellerKeys.deleteVault')}</button>
           ) : (
-            <div>
-              <p>{t('sellerKeys.deleteExplain')}</p>
+            <div role="alertdialog" aria-label={deleteAction} aria-describedby={deleting.description} onKeyDown={deleting.onKeyDown}>
+              <p id={deleting.description}>{t('sellerKeys.deleteExplain')}</p>
               {deleteMeta === undefined ? <p>{t('sellerKeys.deleteUnreadable')}</p> : (
                 <>
                   <p>{t('sellerKeys.deleteHolds')}</p>
@@ -572,8 +607,8 @@ export function SellerKeys(props: { readonly archive?: ReactNode } = {}): ReactN
               ) : (
                 <Field label={t('sellerKeys.deleteSoleCopy', { phrase: deleteAction })}>{(id) => <input id={id} autoComplete="off" spellCheck={false} value={deletePhrase} onChange={(e) => { setDeletePhrase(e.target.value); }} />}</Field>
               )}
-              <button type="button" className="btn btn-danger" disabled={vaultBusy || !deleteAuthorized} onClick={onDeleteVault}>{deleteAction}</button>{' '}
-              <button type="button" className="btn" onClick={() => { setDeleteExpected(undefined); setDeletePass(''); }}>{t('sellerKeys.cancel')}</button>
+              <button ref={deleting.cancel} type="button" className="btn" disabled={pendingVaultWrite?.kind === 'delete'} onClick={deleting.onCancel}>{t('sellerKeys.cancel')}</button>{' '}
+              <button type="button" className="btn btn-danger" disabled={vaultBusy || !deleteAuthorized} onClick={onDeleteVault}>{deleteAction}</button>
             </div>
           )}
         </section>
@@ -713,16 +748,18 @@ export function SellerKeys(props: { readonly archive?: ReactNode } = {}): ReactN
           </section>
 
           <h3>{t('sellerKeys.forgetHeading')}</h3>
-          <button type="button" className="btn btn-danger" disabled={pendingVaultWrite?.kind === 'delete'} onClick={onWipe}>
+          <button ref={wiping.trigger} type="button" className="btn btn-danger" disabled={pendingVaultWrite?.kind === 'delete'} onClick={onWipe}>
             {t('sellerKeys.wipe')}
           </button>
           {confirmWipe && (
             // The typed hex still sweeps payments when only the signing key generated for it is unsaved (C-R10).
-            <Notice kind="warn" title={backup?.signerOnly === true ? t('sellerKeys.wipeSignerOnly.title') : backup?.backedUp === true ? t('sellerKeys.wipeUnverified.title') : t('sellerKeys.wipeUnsaved.title')}>
-              <p>{backup?.signerOnly === true ? t('sellerKeys.wipeSignerOnly.body') : backup?.backedUp === true ? t('sellerKeys.wipeUnverified.body') : t('sellerKeys.wipeUnsaved.body')}</p>
-              <button type="button" className="btn btn-danger" disabled={pendingVaultWrite?.kind === 'delete'} onClick={wipe}>{t('sellerKeys.wipeUnsaved.confirm')}</button>{' '}
-              <button type="button" className="btn" onClick={() => { setConfirmWipe(false); }}>{t('sellerKeys.cancel')}</button>
-            </Notice>
+            <div role="alertdialog" aria-label={t('sellerKeys.wipeUnsaved.confirm')} aria-describedby={wiping.description} onKeyDown={wiping.onKeyDown}>
+              <Notice kind="warn" title={backup?.signerOnly === true ? t('sellerKeys.wipeSignerOnly.title') : backup?.backedUp === true ? t('sellerKeys.wipeUnverified.title') : t('sellerKeys.wipeUnsaved.title')}>
+                <p id={wiping.description}>{backup?.signerOnly === true ? t('sellerKeys.wipeSignerOnly.body') : backup?.backedUp === true ? t('sellerKeys.wipeUnverified.body') : t('sellerKeys.wipeUnsaved.body')}</p>
+                <button ref={wiping.cancel} type="button" className="btn" onClick={wiping.onCancel}>{t('sellerKeys.cancel')}</button>{' '}
+                <button type="button" className="btn btn-danger" disabled={pendingVaultWrite?.kind === 'delete'} onClick={wipe}>{t('sellerKeys.wipeUnsaved.confirm')}</button>
+              </Notice>
+            </div>
           )}
           {/* Local scan state is keyed by a hash of the public keys and outlives the wipe (audit I-1). */}
           <p className="hint">{t('sellerKeys.wipeHint')}</p>
