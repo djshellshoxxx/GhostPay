@@ -185,7 +185,7 @@ export interface ClientOptions extends UrlOptions {
   readonly timeoutMs?: number;
   /** Response size cap in bytes, default 2 MiB. */
   readonly maxResponseBytes?: number;
-  /** Retries after the first attempt, default 2 (max 5). */
+  /** Retries after the first attempt, default 2 (max 5). Transaction submissions are never retried. */
   readonly retries?: number;
   /** Base back-off in ms, default 200. */
   readonly baseDelayMs?: number;
@@ -331,12 +331,15 @@ function toQuantity(n: bigint): string {
   return `0x${n.toString(16)}`;
 }
 
+// A provider may have accepted the transaction even if its reply was lost. Only the caller can resolve the outcome.
+const SUBMISSION = /^(?:eth|personal|wallet)_send/i;
+
 /**
  * Creates a client and verifies `eth_chainId` against `chain` before returning (fail closed).
  *
  * @remarks Retries (bounded, full-jitter exponential back-off) only on transport failures,
  * retryable HTTP statuses and JSON-RPC rate-limit errors (-32005, -32097); never on malformed
- * responses. Responses larger than the cap, batch responses and id mismatches are rejected.
+ * responses or transaction submissions. Responses larger than the cap, batch responses and id mismatches are rejected.
  * A JSON-RPC error keeps only its code, plus `reverted` on the thrown error when the node
  * reported failed execution (code 3, or -32000/-32003/-32015 with a revert, out-of-gas,
  * invalid-opcode or EVM-halt text). `executionReverted` distinguishes a positively identified plain revert
@@ -399,7 +402,7 @@ export async function createClient(chain: ChainConfig, url: string, opts: Client
           reconnect = true;
           failureGeneration++;
         }
-        if (attempt >= retries || !isRetryable(e)) return rethrow(e);
+        if (SUBMISSION.test(method) || attempt >= retries || !isRetryable(e)) return rethrow(e);
         await abortableSleep(sleep, Math.floor(random() * base * 2 ** attempt), signal);
       }
     }
@@ -559,7 +562,7 @@ function parseResponse(text: string, id: number): unknown {
 }
 
 /**
- * Cross-checks one request against two independent endpoints and requires identical results.
+ * Cross-checks one read against two independent endpoints and requires identical results.
  *
  * @remarks Use for high-value reads (block hash at a finalized height, manifest-adjacent calls).
  * Comparison is on canonical JSON of the `result`; any difference or failure on either side throws.
@@ -582,6 +585,7 @@ export async function requestWithFallbackCheck(
   if (a.chainId !== b.chainId) return fail('CHAIN_MISMATCH', 'clients target different chains');
   const isAborted = (): boolean => signal?.aborted === true;
   if (isAborted()) return fail('ABORTED', 'request aborted');
+  if (SUBMISSION.test(method)) return fail('RPC_FAILURE', 'cannot cross-check a transaction submission');
   const ca = signal === undefined ? a : withSignal(a, signal);
   const cb = signal === undefined ? b : withSignal(b, signal);
   const [ra, rb] = await Promise.all([ca.request(method, params, signal), cb.request(method, params, signal)]);

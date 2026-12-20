@@ -1,4 +1,4 @@
-import { eip712DomainSeparator, erc20MetadataAbi, erc2612PermitAbi, signDigest, signPermit, signSweep, type Address } from '@ghostpay/chain-adapters';
+import { createClient, eip712DomainSeparator, erc20MetadataAbi, erc2612PermitAbi, requireEnabledChain, signDigest, signPermit, signSweep, type Address } from '@ghostpay/chain-adapters';
 import { deriveStealthPayment, deriveStealthSecret, type PublicAnnouncement } from '@ghostpay/core-crypto';
 import { recoverTransactionAddress, type TransactionSerializedEIP1559 } from 'viem';
 import { encodeFunctionResult, keccak256, parseTransaction } from 'viem/utils';
@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeManifest } from '../test/fakeManifest';
 import { mockRpc } from '../test/mockRpc';
 import { clearSession, generateSession } from './session';
-import { directSweep, DirectSweepOutcomeUnknownError, relayedSweep, type SweepTarget } from './sweep';
+import { directSweep, DirectSweepOutcomeUnknownError, relayedSweep, reviewDirectSweep, type DirectSweepAttempt, type SweepTarget } from './sweep';
 
 // Observe actual signing and derivation while retaining their cryptographic implementations.
 // Assert call counts separately so a failure never asks the reporter to render secret arguments.
@@ -120,6 +120,35 @@ describe('Sweep helper review authority', () => {
     expect(h.rpc.calls.map((call) => call.method)).not.toContain('eth_sendRawTransaction');
     const secret = vi.mocked(deriveStealthSecret).mock.results[0]?.value as Uint8Array;
     expect(Array.from(secret).every((byte) => byte === 0)).toBe(true);
+  });
+
+  it('does not resend a reviewed sweep when the configured RPC drops the response after handoff', async () => {
+    const h = directInput();
+    const sends: string[] = [];
+    const reserved: DirectSweepAttempt[] = [];
+    const rpc = await createClient(requireEnabledChain(h.input.target.chainId), 'https://rpc.test', {
+      sleep: () => Promise.resolve(),
+      transport: {
+        async send(_url, body) {
+          const { id, method, params } = JSON.parse(body) as { id: number; method: string; params: unknown[] };
+          if (method === 'eth_sendRawTransaction') {
+            assertEip1559Transaction(params[0]);
+            sends.push(keccak256(params[0]));
+            h.authority.revoke();
+            throw new Error('response lost');
+          }
+          const result = method === 'eth_chainId' ? '0xaa36a7' : await h.rpc.request(method, params);
+          return JSON.stringify({ jsonrpc: '2.0', id, result });
+        },
+      },
+    });
+    const review = await reviewDirectSweep({ ...h.input, rpc });
+    const pending = directSweep({ ...h.input, rpc, review, onBeforeHandoff: (attempt) => { reserved.push(attempt); } });
+    await expect(pending).rejects.toBeInstanceOf(DirectSweepOutcomeUnknownError);
+    expect(sends).toHaveLength(1);
+    expect(reserved).toMatchObject([{ expectedHash: sends[0], nonce: 7, status: 'unknown-after-handoff' }]);
+    await expect(pending).rejects.toMatchObject({ attempt: reserved[0] });
+    expect(vi.mocked(signDigest).mock.calls.length).toBe(1);
   });
 
   it.each(['submitted', 'unknown'])('retains the direct %s outcome when review changes after transport begins', async (outcome) => {

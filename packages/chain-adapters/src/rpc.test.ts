@@ -89,6 +89,30 @@ describe('createClient', () => {
     expect(n).toBe(3);
     expect(sleeps).toEqual([50, 100]);
   });
+  it.each([
+    ['eth_sendRawTransaction', new Error('connection dropped')],
+    ['eth_sendRawTransaction', new ChainAdapterError('RPC_FAILURE', 'transport error or timeout')],
+    ['eth_sendRawTransaction', new RpcHttpError(503)],
+    ['eth_sendRawTransaction', new FakeRpcError(-32005)],
+    ['eth_sendTransaction', new RpcHttpError(429)],
+    ['personal_sendTransaction', new FakeRpcError(-32097)],
+    ['wallet_sendCalls', new Error('connection dropped')],
+  ] as const)('never retries %s after %s and keeps the next read guarded', async (method, failure) => {
+    const calls: string[] = [];
+    const sleep = vi.fn(noSleep);
+    const transport = fakeTransport((m) => {
+      calls.push(m);
+      if (m === 'eth_chainId') return '0xaa36a7';
+      if (m === 'eth_blockNumber') return '0x10';
+      throw failure;
+    });
+    const client = await createClient(SEPOLIA, URL_OK, { transport, sleep, retries: 5, chainRecheckMs: 0 });
+    await expect(client.request(method, [])).rejects.toMatchObject({ code: 'RPC_FAILURE' });
+    expect(sleep).not.toHaveBeenCalled();
+    expect(calls).toEqual(['eth_chainId', method]);
+    expect(await client.blockNumber()).toBe(16n);
+    expect(calls.slice(2)).toEqual(failure instanceof FakeRpcError ? ['eth_blockNumber'] : ['eth_chainId', 'eth_blockNumber']);
+  });
   it('bounds retries', async () => {
     let n = 0;
     const t: RpcTransport = { send: () => { n++; return Promise.reject(new RpcHttpError(500)); } };
@@ -411,6 +435,18 @@ describe('createReconciledClient', () => {
     expect(await r.request('eth_getCode', ['0x0', 'latest'])).toBe('0x6001');
     expect(await r.blockNumber()).toBe(16n);
     expect(r.chainId).toBe(11155111);
+  });
+  it('sends a transaction to the primary once and refuses to cross-check it as a read', async () => {
+    const method = 'eth_sendRawTransaction';
+    const first = vi.fn(() => Promise.resolve('hash'));
+    const second = vi.fn(() => Promise.resolve('hash'));
+    const a = { ...await mkNode({}), request: first };
+    const b = { ...await mkNode({}), request: second };
+    expect(await createReconciledClient(a, b).request(method, [])).toBe('hash');
+    await expect(requestWithFallbackCheck(a, b, method, [])).rejects.toMatchObject({ code: 'RPC_FAILURE' });
+    await expect(createReconciledClient(a, b, { methods: [method] }).request(method, [])).rejects.toMatchObject({ code: 'RPC_FAILURE' });
+    expect(first).toHaveBeenCalledTimes(1);
+    expect(second).not.toHaveBeenCalled();
   });
   it('fails closed when the providers disagree, after one re-try', async () => {
     const a = await mkNode({ eth_getCode: '0x6001' });
