@@ -153,7 +153,7 @@
   "release_prerequisites": [
     {
       "disposition": "still-needed",
-      "basis": "Land the #1034 ownership mapping with owner approval and verify repository review enforcement. Resolve the original Mythril failure through protected owner review of #819, then qualify the exact integrated candidate. The advisory match retains its original evidence pin."
+      "basis": "Main 26af5911131e6596b074e5ee185f1c7f39799374 includes #1034 routing. Owner must verify actual repository enforcement and obtain protected approval of #819 before relying on any disposition. Recheck the exact composed tree and require fresh approval. Advisory matches cannot turn a failed job green."
     },
     {
       "disposition": "still-needed",
@@ -179,7 +179,7 @@
         "D3f"
       ],
       "disposition": "partially-recovered",
-      "basis": "The named D3 runtime replacement is present: authenticated v5 journal, guarded replay and persistence, legacy v1\u2013v4 name purge, and explicit storage-refusal session-only behavior with current browser fixtures. Real Firefox and Tor Browser evidence for the session-only storage-refusal journey remains separately outstanding.",
+      "basis": "The named D3 runtime replacement is present: authenticated v5 journal, guarded replay and persistence, legacy v1–v4 name purge, and explicit storage-refusal session-only behavior with current browser fixtures. Real Firefox and Tor Browser evidence for the session-only storage-refusal journey remains separately outstanding.",
       "original_disposition": "still-needed",
       "original_basis": "The production Scan view still uses a v4 localStorage checkpoint service and no encrypted v5 state/lifecycle path. Preserve the accepted past-block disclosure, reconcile the authorized v4 purge and verify session-only behavior with real Firefox/Tor on the resulting candidate.",
       "commits": [
@@ -243,6 +243,28 @@
       "relation": "descendant-of-integration-comparison",
       "disposition": "incorporated",
       "basis": "Seller key confirmation puts Cancel first on destructive or replacement prompts and clears draft authorization on Escape when no confirmed write owns the deletion. The focused keyboard fixture exercises unlock and safe dismissal with encrypted test records."
+    },
+    {
+      "source_ref": "refs/heads/tor/w1-runtime-compat",
+      "donor": "71a2c93c7d559b549d119be0269e94ccc19cc5b5",
+      "commit": "2a958ec85b6f9e094e076b99d651dcadc23de9e0",
+      "disposition": "partially-recovered",
+      "basis": "Suggest PNG or paste after image failure in all four catalogs. No new permission or canvas probe."
+    },
+    {
+      "source_ref": "refs/heads/tor/w3-offline-recovery",
+      "donor": "b94f61a320fdf39e6e802542984f145e268de08c",
+      "commit": "b9e2889466df5f0cfcff3277ad5e25697ed03ec6",
+      "related_commit": "a4b083b93f4d3db802030e61192456d3e5b8d458",
+      "disposition": "partially-recovered",
+      "basis": "Preserve the saved-snapshot limitation and script-off guidance. Reject edited journal bytes and request a passphrase only after validating the standalone file shape."
+    },
+    {
+      "pull_request": 246,
+      "donor": "509a800439f2feb6173b20d2543746c3d74e9a42",
+      "commit": "0085f10d24600184c9f41e180c532943368385b0",
+      "disposition": "partially-recovered",
+      "basis": "Align client and deployment chain sets and signed deployment copies with the two current runbooks. No activation or alias changes."
     }
   ],
   "donor_residuals": [
@@ -261,8 +283,8 @@
     {
       "source_ref": "refs/heads/tor/w3-offline-recovery",
       "head": "b94f61a320fdf39e6e802542984f145e268de08c",
-      "disposition": "deferred",
-      "basis": "The strict reader and independent build checks are present. The older re-saved journal normalization, native kit and extended Tor qualification remain donor evidence or separate compatibility work."
+      "disposition": "partially-recovered",
+      "basis": "The standalone readers include disabled-script guidance and the payer snapshot warning. Both the payer app and standalone reader keep the strict v1 journal envelope. Permissive normalization of an edited journal and the additional native kit stay on the source ref."
     },
     {
       "pull_request": 753,
@@ -280,8 +302,9 @@
       "pull_request": 1002,
       "head": "a41e7669be02fec49a2f7b122d68f303dce74d0d",
       "disposition": "partially-recovered",
-      "basis": "The narrower CODEOWNERS mapping is in the separate #1034 proposal at 108cf49ed5e7daeaed788c7d5ab2cd0dc2e8fa4c. Required owner review enforcement remains a protected repository action."
+      "basis": "Main 26af59111 includes the narrower #1034 CODEOWNERS mapping. Its settings are separate. The broader script proposed by draft #1002 remains outside the D11a selection."
     }
   ],
-  "observed_integration_head": "181e65145a10ebf0b1e34610d8887dc8535bad12"
+  "observed_integration_head": "181e65145a10ebf0b1e34610d8887dc8535bad12",
+  "latest_branch_delta": "main-refresh-20261220.json"
 }

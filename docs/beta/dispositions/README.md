@@ -24,6 +24,12 @@ The first December 20 snapshot contains 1,186 advertised branch heads and 262 op
 - `blocked` means the source is held for a named authority, overlap, stale test or unresolved source comparison. Whole-PR mergeability, CI, authority and product acceptance have separate evidence.
 - `still-needed` applies to a specifically identified release prerequisite or narrow authorized residual. See the continuation observations. A donor can be partially recovered with a separate follow-up still needed.
 
+## Current base and source delta
+
+The [17:50 UTC refresh](main-refresh-20261220.json) found 1,187 branches and 262 open PRs. Only main and the integration lock moved since the second capture. GitHub records [#1034](https://github.com/djshellshoxxx/GhostPay/pull/1034) merged into main at `26af5911131e6596b074e5ee185f1c7f39799374`. The file routes reviews but main still reported `protected: false` with no effective rules. Generation 91 was released. The clean tree preview adds only `.github/CODEOWNERS` and the work claim. No other open PR row changed. Preserve the original path comparisons against the earlier base.
+
+The [continuation](continuation.json) gives later W1 and W3 selections and the two operator runbooks. Encrypted journal imports retain the same strict byte requirements in Pay and the offline reader. Pending owner and operator work is recorded in the [completion tracker](../CORE_BETA_COMPLETION_TRACKER.md).
+
 ## Second capture and integrated source
 
 The second capture found 1,187 advertised branches and 263 open PRs. Two branch heads moved and one branch was added. #819 changed head and title, and #1034 opened. Main and all 34 owner-frozen snapshots matched the first capture. The original path and composition files continue to describe #1033 at `c10dc9d4`. The second capture delta updates ref observations only, while the continuation record separately attributes source changes through `4600906d7`. [Second capture delta](snapshot-delta-20261220.json)
@@ -39,7 +45,7 @@ The second capture found 1,187 advertised branches and 263 open PRs. Two branch 
 | #773 recovery recognition | `cf7c0f1a7`, a separately observed descendant, adds the file picker and recognition before credential entry. Its source and fixture changes are outside the `4600906d7` comparison. |
 | Later browser and keyboard safeguards | `1aef9be42` checks independent Chromium renderers in the stale checkpoint regression. `181e65145` gives safe seller-key confirmation controls initial focus and exercises Escape and unlock. |
 
-#1034 proposes CODEOWNERS routing from #1002. Repository owners still need to establish protected review on main and resolve #819 against the original Mythril evidence. The newer diagnostic text, prior advisory comparison and current required checks each have separate source pins. [Continuation observations](continuation.json)
+At the second capture, #1034 proposed CODEOWNERS routing from #1002. Repository owners still need to establish protected review on main and resolve #819 against the original Mythril evidence. The newer diagnostic text, prior advisory comparison and current required checks each have separate source pins. [Continuation observations](continuation.json)
 
 ## How to verify a row
 
