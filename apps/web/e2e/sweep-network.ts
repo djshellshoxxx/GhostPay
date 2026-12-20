@@ -183,7 +183,7 @@ export async function installSweepNetwork(context: BrowserContext, page: Page, o
         const evidence = state.evidence.find((e) => e.txHash.toLowerCase() === hash);
         if (evidence !== undefined) return reply(evidence.receipt);
         const raw = state.raws.find((candidate) => keccak256(candidate) === hash);
-        return reply(state.mined && raw !== undefined ? { transactionHash: hash, status: '0x1' } : null);
+        return reply(state.mined && raw !== undefined ? { transactionHash: hash, status: '0x1', blockNumber: '0x1f4', blockHash: word('1f4') } : null);
       }
       case 'eth_sendRawTransaction': {
         const raw = body.params[0] as Hex;

@@ -237,7 +237,7 @@ class ChainSim {
         if (this.forkPlan?.stage === 'receipt' && hash === this.forkPlan.payment.toLowerCase()) this.forkPlan.stage = 'next-page';
         if (payment !== undefined) return reply(payment.receipt);
         const raw = this.raws.find((candidate) => keccak256(candidate) === hash);
-        return reply(this.sweepMined && raw !== undefined ? { transactionHash: hash, status: '0x1' } : null);
+        return reply(this.sweepMined && raw !== undefined ? { transactionHash: hash, status: '0x1', blockNumber: quantity(this.head), blockHash: this.blockHash(this.head) } : null);
       }
       case 'eth_sendRawTransaction': {
         const raw = body.params[0] as Hex;

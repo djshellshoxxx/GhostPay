@@ -176,7 +176,7 @@ async function installC12Network(context: BrowserContext, page: Page) {
         const hash = String(body.params[0]).toLowerCase();
         if (state.evidence !== undefined && hash === state.evidence.txHash.toLowerCase()) return reply(state.evidence.receipt);
         if (state.minedHash !== undefined && hash === state.minedHash.toLowerCase()) {
-          return reply({ transactionHash: hash, status: '0x1' });
+          return reply({ transactionHash: hash, status: '0x1', blockNumber: '0x1f4', blockHash: word('1f4') });
         }
         return reply(null);
       }

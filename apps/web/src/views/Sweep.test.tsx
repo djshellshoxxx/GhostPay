@@ -39,6 +39,9 @@ const loaded: Services['loadManifest'] = (id) => Promise.resolve({ status: 'load
 const DEST = '0x6666666666666666666666666666666666666666';
 const NONCE_USED_SELECTOR = encodeFunctionData({ abi: ghostPaySweepRelayerAbi, functionName: 'nonceUsed', args: [DEST, 0n] }).slice(0, 10);
 const TOKEN = '0x036CbD53842c5426634e7929541eC2318f3dCF7e';
+const minedBlock = { number: '0x64', hash: `0x${'f1'.repeat(32)}` };
+const minedReceipt = (transactionHash: unknown) =>
+  ({ transactionHash, status: '0x1', blockNumber: minedBlock.number, blockHash: minedBlock.hash });
 const VAULT_PASS = 'violet comet maple lantern';
 let vaultStore = new MemoryKeyVaultStore();
 
@@ -95,6 +98,7 @@ function extra(balance: bigint, nativeBalance: bigint, rawSink: RawSink) {
         return keccak256(params[0] as `0x${string}`);
       }
       case 'eth_getBlockByNumber':
+        if (params[0] === minedBlock.number) return minedBlock;
         if (params[0] === 'finalized' && rawSink.blockTimestamp !== undefined) return { hash: `0x${'f1'.repeat(32)}`, number: '0x64', timestamp: `0x${rawSink.blockTimestamp.toString(16)}` };
         if (params[0] === 'finalized') throw new ChainAdapterError('RPC_FAILURE', 'finalized not supported');
         return undefined;
@@ -104,9 +108,9 @@ function extra(balance: bigint, nativeBalance: bigint, rawSink: RawSink) {
         if (rawSink.receiptFailed === true) throw new Error('receipt unavailable');
         if (rawSink.mined !== undefined) {
           const mined = rawSink.raws?.[rawSink.mined];
-          return mined !== undefined && keccak256(mined as `0x${string}`) === params[0] ? { transactionHash: params[0], status: '0x1' } : null;
+          return mined !== undefined && keccak256(mined as `0x${string}`) === params[0] ? minedReceipt(params[0]) : null;
         }
-        return rawSink.receiptOk === true && rawSink.raw !== undefined ? { transactionHash: keccak256(rawSink.raw as `0x${string}`), status: '0x1' } : null;
+        return rawSink.receiptOk === true && rawSink.raw !== undefined ? minedReceipt(keccak256(rawSink.raw as `0x${string}`)) : null;
       }
       case 'eth_call': {
         const data = (params[0] as { data: string }).data;

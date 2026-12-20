@@ -5,6 +5,7 @@ import {
   ChainAdapterError,
   erc20Abi,
   ghostPaySweepRelayerAbi,
+  isSupportedBlockHeight,
   parseQuantity,
   signDigest,
   signPermit,
@@ -427,30 +428,43 @@ export interface DirectSweepResult {
 }
 
 /**
- * One receipt read by exact hash: its on-chain status, `absent` when the RPC answered an explicit `null` (no receipt), or
- * `unknown` for an RPC error, malformed data or a receipt for another hash.
+ * A mined receipt must name the selected RPC's current block at that height. A cancelled check or contradictory
+ * evidence stops reconciliation. Only a transient receipt lookup failure may be retried after the nonce is final.
  */
-async function readReceipt(rpc: Rpc, hash: Hex): Promise<'included' | 'reverted' | 'absent' | 'unknown'> {
+async function readReceipt(rpc: Rpc, hash: Hex): Promise<'included' | 'reverted' | 'absent' | 'unknown' | 'unverified'> {
   let receipt: unknown;
   try {
     receipt = await rpc.request('eth_getTransactionReceipt', [hash]);
-  } catch {
+  } catch (error) {
+    if (error instanceof UserFacingError || (error instanceof ChainAdapterError && error.code === 'ABORTED')) return 'unverified';
     return 'unknown';
   }
   if (receipt === null) return 'absent';
-  if (typeof receipt !== 'object') return 'unknown';
-  const r = receipt as { transactionHash?: unknown; status?: unknown };
-  if (typeof r.transactionHash !== 'string' || r.transactionHash.toLowerCase() !== hash) return 'unknown';
-  if (r.status === '0x1') return 'included';
-  if (r.status === '0x0') return 'reverted';
-  return 'unknown';
+  if (typeof receipt !== 'object' || Array.isArray(receipt)) return 'unverified';
+  const r = receipt as { transactionHash?: unknown; status?: unknown; blockNumber?: unknown; blockHash?: unknown };
+  if (typeof r.transactionHash !== 'string' || r.transactionHash.toLowerCase() !== hash ||
+    (r.status !== '0x1' && r.status !== '0x0') ||
+    typeof r.blockHash !== 'string' || !/^0x[0-9a-fA-F]{64}$/.test(r.blockHash)) return 'unverified';
+  try {
+    const height = parseQuantity(r.blockNumber);
+    if (!isSupportedBlockHeight(height)) return 'unverified';
+    const block = await rpc.request('eth_getBlockByNumber', [`0x${height.toString(16)}`, false]);
+    if (block === null || typeof block !== 'object' || Array.isArray(block)) return 'unverified';
+    const header = block as { number?: unknown; hash?: unknown };
+    if (parseQuantity(header.number) !== height || typeof header.hash !== 'string' ||
+      header.hash.toLowerCase() !== r.blockHash.toLowerCase()) return 'unverified';
+  } catch {
+    return 'unverified';
+  }
+  return r.status === '0x1' ? 'included' : 'reverted';
 }
 
 /**
  * Read-only receipt lookup by the exact expected hash through the configured RPC. A missing receipt, an RPC error or a
  * receipt for another hash leaves the attempt unchanged: absence is never proof that the transaction was not sent.
  */
-export async function reconcileDirectSweep<T extends { readonly expectedHash: Hex; readonly status: SweepLockStatus }>(rpc: Rpc, attempt: T): Promise<T> {
+export async function reconcileDirectSweep<T extends { readonly expectedHash: Hex; readonly status: SweepLockStatus; readonly chainId?: number }>(rpc: Rpc, attempt: T): Promise<T> {
+  if (rpc.chainId !== undefined && attempt.chainId !== undefined && rpc.chainId !== attempt.chainId) return attempt;
   const look = await readReceipt(rpc, attempt.expectedHash);
   return look === 'included' || look === 'reverted' ? { ...attempt, status: look } : attempt;
 }
@@ -555,6 +569,7 @@ async function readReceipts(rpc: Rpc, hashes: readonly Hex[]): Promise<{ readonl
   let allAbsent = true;
   for (const hash of hashes) {
     const look = await readReceipt(rpc, hash);
+    if (look === 'unverified') throw uncertainReceipt();
     if (look === 'included' || look === 'reverted') return { mined: { hash, status: look }, allAbsent: false };
     if (look === 'unknown') allAbsent = false;
   }

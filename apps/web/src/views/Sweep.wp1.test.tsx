@@ -56,6 +56,7 @@ function mountRealSweep(opts: { readonly receiptOk?: () => boolean; readonly fet
   const derived = deriveStealthPayment(pub.metaAddress);
   const owner = derived.stealthAddress;
   const raws: `0x${string}`[] = [];
+  const block = { number: '0x64', hash: `0x${'f1'.repeat(32)}` };
   const inner: RpcClient = {
     chainId: CHAIN,
     request: (method: string, params: readonly unknown[] = []): Promise<unknown> => {
@@ -69,10 +70,11 @@ function mountRealSweep(opts: { readonly receiptOk?: () => boolean; readonly fet
           raws.push(raw);
           return Promise.resolve(keccak256(raw));
         }
+        case 'eth_getBlockByNumber': return Promise.resolve(params[0] === block.number ? block : null);
         case 'eth_getTransactionReceipt': {
           const last = raws.at(-1);
           if (opts.receiptOk?.() === true && last !== undefined && keccak256(last) === params[0]) {
-            return Promise.resolve({ transactionHash: params[0], status: '0x1' });
+            return Promise.resolve({ transactionHash: params[0], status: '0x1', blockNumber: block.number, blockHash: block.hash });
           }
           return Promise.resolve(null);
         }

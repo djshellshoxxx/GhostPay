@@ -20,6 +20,14 @@ const PAYER = '0x7777777777777777777777777777777777777777' as Address;
 const FEE_TO = FAKE_FEE_RECIPIENT as Address;
 const NOW = 1_800_000_000;
 const manifest = fakeManifest(84532);
+const minedBlock = { number: '0x10', hash: `0x${'fa'.repeat(32)}` };
+const minedReceipt = (transactionHash: string, status: '0x0' | '0x1') =>
+  ({ transactionHash, status, blockNumber: minedBlock.number, blockHash: minedBlock.hash });
+const minedRpc = (hash: string, status: '0x0' | '0x1') => mockRpc(84532, (method) => {
+  if (method === 'eth_getTransactionReceipt') return minedReceipt(hash, status);
+  if (method === 'eth_getBlockByNumber') return minedBlock;
+  throw new Error(method);
+});
 
 let target: SweepTarget & { token: Address };
 beforeEach(() => {
@@ -543,9 +551,12 @@ describe('GP-SWEEP-OUTCOME-01: a direct sweep keeps its expected hash across an 
     expect((await reconcile!(absent, attempt)).status).toBe('unknown-after-handoff');
     expect(absent.calls).toEqual([{ method: 'eth_getTransactionReceipt', params: [attempt.expectedHash] }]);
     expect((await reconcile!(mockRpc(84532, () => { throw new Error('timeout'); }), attempt)).status).toBe('unknown-after-handoff');
-    expect((await reconcile!(mockRpc(84532, () => ({ transactionHash: attempt.expectedHash, status: '0x1', blockNumber: '0x10' })), attempt)).status).toBe('included');
-    expect((await reconcile!(mockRpc(84532, () => ({ transactionHash: attempt.expectedHash, status: '0x0', blockNumber: '0x10' })), attempt)).status).toBe('reverted');
-    expect((await reconcile!(mockRpc(84532, () => ({ transactionHash: `0x${'cc'.repeat(32)}`, status: '0x1', blockNumber: '0x10' })), attempt)).status).toBe('unknown-after-handoff');
+    expect((await reconcile!(minedRpc(attempt.expectedHash, '0x1'), attempt)).status).toBe('included');
+    expect((await reconcile!(minedRpc(attempt.expectedHash, '0x0'), attempt)).status).toBe('reverted');
+    expect((await reconcile!(minedRpc(`0x${'cc'.repeat(32)}`, '0x1'), attempt)).status).toBe('unknown-after-handoff');
+    const wrongChain = minedRpc(attempt.expectedHash, '0x1');
+    expect(await reconcile!(wrongChain, { ...attempt, chainId: 11155111 })).toMatchObject({ status: 'unknown-after-handoff' });
+    expect(wrongChain.calls).toEqual([]);
   });
 });
 
@@ -960,6 +971,7 @@ describe('L2-F2: a direct lock whose nonce is final without its own receipt reso
         if (r instanceof Error) throw r;
         return r;
       }
+      if (m === 'eth_getBlockByNumber') return minedBlock;
       if (m === 'eth_getTransactionCount') {
         expect(p).toEqual([OWNER, 'finalized']);
         if (finalized instanceof Error) throw finalized;
@@ -978,8 +990,50 @@ describe('L2-F2: a direct lock whose nonce is final without its own receipt reso
     expect(await reconcileSweepLock(rpc('nonsense'), lock)).toBe(lock);
   });
   it('a receipt for the recorded hash still wins, also when it appears on the second look', async () => {
-    expect((await reconcileSweepLock(rpc('0x4', [{ transactionHash: H, status: '0x1' }]), lock)).status).toBe('included');
-    expect((await reconcileSweepLock(rpc('0x4', [null, { transactionHash: H, status: '0x0' }]), lock)).status).toBe('reverted');
+    expect((await reconcileSweepLock(rpc('0x4', [minedReceipt(H, '0x1')]), lock)).status).toBe('included');
+    expect((await reconcileSweepLock(rpc('0x4', [null, minedReceipt(H, '0x0')]), lock)).status).toBe('reverted');
+  });
+  it('keeps the nonce locked when a receipt names a contradictory or unreadable block', async () => {
+    const hash = `0x${'cd'.repeat(32)}`;
+    const receipt = { transactionHash: H, status: '0x1', blockNumber: '0x10', blockHash: hash };
+    for (const block of [{ number: '0x10', hash: H }, { number: '0x11', hash }, null, new ChainAdapterError('ABORTED', 'request aborted')]) {
+      const client = mockRpc(84532, (method) => {
+        if (method === 'eth_getTransactionReceipt') return receipt;
+        if (method === 'eth_getBlockByNumber') {
+          if (block instanceof Error) throw block;
+          return block;
+        }
+        return '0x4';
+      });
+      await expect(reconcileSweepLock(client, lock)).rejects.toThrow(/outcome is still unknown/);
+      expect(client.calls).toEqual([
+        { method: 'eth_getTransactionReceipt', params: [H] },
+        { method: 'eth_getBlockByNumber', params: ['0x10', false] },
+      ]);
+    }
+  });
+  it('stops before a second disclosure for cancelled reads or malformed receipt block metadata', async () => {
+    for (const fields of [
+      new ChainAdapterError('ABORTED', 'request aborted'), {}, { blockHash: H }, { blockNumber: '0x10' },
+      { blockHash: null, blockNumber: '0x10' }, { blockHash: H, blockNumber: '0x00' }, { blockHash: H, blockNumber: '0xffffffffff' },
+    ]) {
+      const client = mockRpc(84532, () => {
+        if (fields instanceof Error) throw fields;
+        return { transactionHash: H, status: '0x0', ...fields };
+      });
+      await expect(reconcileSweepLock(client, lock)).rejects.toThrow(/outcome is still unknown/);
+      expect(client.calls).toEqual([{ method: 'eth_getTransactionReceipt', params: [H] }]);
+    }
+  });
+  it.each([['0x1', 'included'], ['0x0', 'reverted']])('settles a same-nonce hash with matching block evidence and status %s', async (status, expected) => {
+    const earlier = `0x${'ef'.repeat(32)}` as const;
+    const client = mockRpc(84532, (method, params) => {
+      if (method === 'eth_getTransactionReceipt') return params[0] === H ? null : { transactionHash: earlier, status, blockNumber: '0x10', blockHash: H };
+      if (method === 'eth_getBlockByNumber') return { number: '0x10', hash: `0x${'AB'.repeat(32)}` };
+      throw new Error(method);
+    });
+    expect(await reconcileSweepLock(client, { ...lock, otherHashes: [earlier] })).toEqual({ ...lock, expectedHash: earlier, otherHashes: [H], status: expected });
+    expect(client.calls.map((call) => call.method)).toEqual(['eth_getTransactionReceipt', 'eth_getTransactionReceipt', 'eth_getBlockByNumber']);
   });
   it('B-R1: a failed or malformed receipt read at the final look never concludes replaced', async () => {
     const limited = new ChainAdapterError('RPC_FAILURE', 'http status 429');
@@ -1003,22 +1057,24 @@ describe('L2-F2: a direct lock whose nonce is final without its own receipt reso
           if (r instanceof Error) throw r;
           return r;
         }
+        if (m === 'eth_getBlockByNumber') return minedBlock;
         if (m === 'eth_getTransactionCount') return finalized;
         throw new Error(m);
       });
 
     it('an earlier transaction that was mined resolves the lock as included, under its own hash', async () => {
-      const r = byHash('0x3', { [E1]: { transactionHash: E1, status: '0x1' } });
+      const r = byHash('0x3', { [E1]: minedReceipt(E1, '0x1') });
       expect(await reconcileSweepLock(r, resigned)).toEqual({ ...lock, expectedHash: E1, otherHashes: [H, E2], status: 'included' });
-      expect(r.calls.map((c) => c.params[0])).toEqual([H, E1]);
-      expect(await reconcileSweepLock(byHash('0x3', { [E2]: { transactionHash: E2, status: '0x0' } }), resigned)).toEqual({ ...lock, expectedHash: E2, otherHashes: [H, E1], status: 'reverted' });
+      expect(r.calls.map((c) => c.params[0])).toEqual([H, E1, minedBlock.number]);
+      expect(await reconcileSweepLock(byHash('0x3', { [E2]: minedReceipt(E2, '0x0') }), resigned)).toEqual({ ...lock, expectedHash: E2, otherHashes: [H, E1], status: 'reverted' });
       // The current hash keeps its place when it is the one mined.
-      expect(await reconcileSweepLock(byHash('0x3', { [H]: { transactionHash: H, status: '0x1' } }), resigned)).toEqual({ ...resigned, status: 'included' });
+      expect(await reconcileSweepLock(byHash('0x3', { [H]: minedReceipt(H, '0x1') }), resigned)).toEqual({ ...resigned, status: 'included' });
     });
     it('also on the final look, after the nonce is final', async () => {
       const receipts: Record<string, unknown> = {};
       const r = mockRpc(84532, (m, p) => {
-        if (m === 'eth_getTransactionCount') { receipts[E2] = { transactionHash: E2, status: '0x1' }; return '0x4'; }
+        if (m === 'eth_getTransactionCount') { receipts[E2] = minedReceipt(E2, '0x1'); return '0x4'; }
+        if (m === 'eth_getBlockByNumber') return minedBlock;
         if (m === 'eth_getTransactionReceipt') return receipts[p[0] as string] ?? null;
         throw new Error(m);
       });
@@ -1117,12 +1173,13 @@ describe('M1: relayed orders resolve from chain state alone (nonceUsed + finaliz
     expect(rpc.calls.map((c) => c.method)).not.toContain('eth_getTransactionReceipt');
   });
   it('reconcileSweepLock resolves direct locks by receipt, but a legacy hash-only relayed lock is not released by a revert', async () => {
-    const direct: SweepLock = { chainId: 84532, owner: OWNER, nonce: 3, expectedHash: `0x${'ab'.repeat(32)}`, status: 'unknown-after-handoff' };
-    expect((await reconcileSweepLock(mockRpc(84532, () => ({ transactionHash: `0x${'ab'.repeat(32)}`, status: '0x1' })), direct)).status).toBe('included');
-    expect((await reconcileSweepLock(mockRpc(84532, () => ({ transactionHash: `0x${'ab'.repeat(32)}`, status: '0x0' })), direct)).status).toBe('reverted');
-    const legacyRelayed: SweepLock = { chainId: 84532, owner: OWNER, expectedHash: `0x${'ab'.repeat(32)}`, status: 'submitted' };
-    expect(await reconcileSweepLock(mockRpc(84532, () => ({ transactionHash: `0x${'ab'.repeat(32)}`, status: '0x0' })), legacyRelayed)).toBe(legacyRelayed);
-    expect((await reconcileSweepLock(mockRpc(84532, () => ({ transactionHash: `0x${'ab'.repeat(32)}`, status: '0x1' })), legacyRelayed)).status).toBe('included');
+    const expectedHash = `0x${'ab'.repeat(32)}` as const;
+    const direct: SweepLock = { chainId: 84532, owner: OWNER, nonce: 3, expectedHash, status: 'unknown-after-handoff' };
+    expect((await reconcileSweepLock(minedRpc(expectedHash, '0x1'), direct)).status).toBe('included');
+    expect((await reconcileSweepLock(minedRpc(expectedHash, '0x0'), direct)).status).toBe('reverted');
+    const legacyRelayed: SweepLock = { chainId: 84532, owner: OWNER, expectedHash, status: 'submitted' };
+    expect(await reconcileSweepLock(minedRpc(expectedHash, '0x0'), legacyRelayed)).toBe(legacyRelayed);
+    expect((await reconcileSweepLock(minedRpc(expectedHash, '0x1'), legacyRelayed)).status).toBe('included');
   });
 });
 
