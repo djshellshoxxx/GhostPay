@@ -4,6 +4,8 @@ Read [AGENTS.md](AGENTS.md) first. Then read [docs/ai/WORKFLOW.md](docs/ai/WORKF
 
 **Owner stop-work scope (2026-11-25):** read current main [AGENTS.md](AGENTS.md), including its mandatory shared-core privacy clarification, and [the ten-feature freeze](docs/ai/STOP_WORK_20261125.md), including on an older branch. Archived specifications and completion prompts do not authorize continuation. Preserve core payment, privacy and recovery work.
 
+**Owner scope update (2026-12-15):** also read [the owner scope](docs/ai/OWNER_SCOPE_20261215_PPV2_HOLD.md) (established-cryptography-first; Privacy Pools v2 paused pending SDK access; RAILGUN deferred; custom P14 frozen; FHE canceled) and [its reconciliation](docs/ai/SCOPE_RECONCILIATION_20261216.md). It adds to, and does not reverse, the freeze above.
+
 Use isolated task branches/worktrees and explicit ownership. Delegate only independent scopes; reserve integration for the lead worker. Follow repository-specific test commands discovered from the current source. Do not assume documentation proves implementation.
 
 Experimental client-side invoices and stealth-address payments (EVM, plus Bitcoin/Solana/Tron proofs of concept).

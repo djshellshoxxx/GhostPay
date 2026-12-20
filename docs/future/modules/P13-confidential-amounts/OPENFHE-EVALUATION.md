@@ -1,5 +1,7 @@
 # P13: OpenFHE and FHE repository reuse evaluation (2026-12-06)
 
+> **Owner scope 2026-12-15:** FHE and hybrid FHE development are canceled. This code, its tests and its evidence are preserved and stay dormant (default off, testnet and fixtures only). Do not extend or activate it, and do not describe it as working confidential settlement. See the [owner scope](../../../ai/OWNER_SCOPE_20261215_PPV2_HOLD.md) and the [reconciliation](../../../ai/SCOPE_RECONCILIATION_20261216.md). Content below is preserved as history and may predate this decision.
+
 Status: research record. P13 stays default off; nothing here activates it, adds a dependency or makes a claim to
 users. Read-only review of shallow clones; no GhostPay runtime or contract changed by the review itself. The one
 reuse it recommended (a dormant table check) is recorded in `packages/confidential-amounts/DEVIATIONS.md` P13-28.
