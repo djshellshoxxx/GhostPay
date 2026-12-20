@@ -32,6 +32,7 @@ import {
   connectWallet,
   paymentAttemptKey,
   sendViaWallet,
+  walletAttemptKey,
   WalletBroadcastError,
   WalletRequestRejectedError,
   WalletSubmissionUnknownError,
@@ -178,6 +179,44 @@ const sends = (log: readonly SendEntry[]): number => log.length;
 
 beforeEach(() => { window.localStorage.clear(); window.sessionStorage.clear(); installTestLocks(); });
 afterEach(() => { vi.restoreAllMocks(); installTestLocks(); });
+
+describe('negative-only admission before disclosure or provider requests (H51)', () => {
+  it.each([
+    ['payment', 'explicit', true],
+    ['payment', 'mirror', true],
+    ['payment', 'mirror', false],
+    ['approval', 'explicit', true],
+    ['approval', 'mirror', true],
+    ['approval', 'explicit', false],
+  ] as const)('refuses a visible %s duplicate in %s without provider requests, disclosure (%s) or writes', async (kind, location, gated) => {
+    const wallet = new MockWallet({ account: accountOf(0), chainId: CHAIN });
+    const connected = await sessionFor(wallet);
+    const disclosure = vi.fn(() => Promise.resolve({ assertCurrent: () => undefined }));
+    const session: WalletSession = gated ? { ...connected, disclosure } : connected;
+    const options = { kind, scope: scopeOf(1) };
+    const key = walletAttemptKey(session, txOf(1), options);
+    const raw = JSON.stringify([record(1, { kind, key, status: 'submitted', hash: hashOf(1) })]);
+    const shared = profile(() => false);
+    if (location === 'explicit') shared.backing.set(ATTEMPT_JOURNAL_KEY, raw);
+    else window.localStorage.setItem(ATTEMPT_JOURNAL_KEY, raw);
+    const mirrorBefore = window.localStorage.getItem(ATTEMPT_JOURNAL_KEY);
+    const legacyBefore = window.sessionStorage.getItem(ATTEMPT_JOURNAL_KEY);
+    const lockManager = createTestLocks();
+    const requestLock = vi.spyOn(lockManager, 'request');
+    wallet.calls.length = 0;
+    await expect(sendViaWallet(session, txOf(1), undefined, {
+      ...options, lockManager, ...(location === 'explicit' ? { storage: shared.tab() } : {}),
+    })).rejects.toThrow(DUPLICATE_ERROR);
+    expect(disclosure).not.toHaveBeenCalled();
+    expect(wallet.calls).toEqual([]);
+    expect(wallet.sent).toBeUndefined();
+    expect(requestLock).not.toHaveBeenCalled();
+    expect(shared.raw()).toBe(location === 'explicit' ? raw : null);
+    expect(shared.outside()).toBe(0);
+    expect(window.localStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBe(mirrorBefore);
+    expect(window.sessionStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBe(legacyBefore);
+  });
+});
 
 describe('20 concurrent tabs under seeded cross-process scheduling', () => {
   it.each([

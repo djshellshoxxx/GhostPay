@@ -484,13 +484,13 @@ describe('required wallet lifecycle privacy in real EVM views', () => {
       throw new Error(`unexpected ${method}`);
     });
     const user = await open('Pay', wallet, { createRpc: () => Promise.resolve(withManifestChain(rpc)) }, undefined, { token: BASE_FORM.token, tokenAmount: '100' });
-    const approve = async (): Promise<void> => {
+    const requestApproval = async (): Promise<void> => {
       await user.click(await screen.findByRole('button', { name: 'Prepare payment' }));
       await user.click(await screen.findByRole('button', { name: 'Approve exactly, then send payment in my wallet' }));
-      await approveWalletDisclosure(user, 'eth_sendTransaction');
     };
     const sends = (): number => wallet.calls.filter(({ method }) => method === 'eth_sendTransaction').length;
-    await approve();
+    await requestApproval();
+    await approveWalletDisclosure(user, 'eth_sendTransaction');
     await screen.findByRole('heading', { name: 'Approval sent, verifying' });
     const recorded = readAttempts();
     expect(recorded).toMatchObject([{ status: 'submitted', kind: 'approval', account: MOCK_ACCOUNT }]);
@@ -503,8 +503,11 @@ describe('required wallet lifecycle privacy in real EVM views', () => {
     // Checkout is offered again; the durable journal, not a payment claim, refuses to repeat the approval.
     await user.click(await screen.findByRole('button', { name: /Connect Lifecycle Wallet/ }));
     await approveWalletDisclosure(user, 'eth_requestAccounts');
-    await approve();
+    const before = wallet.calls.length;
+    await requestApproval();
     expect(await screen.findByText(/A previous wallet attempt for this action already exists/)).toBeTruthy();
+    expect(screen.queryByRole('dialog', { name: 'Review wallet disclosure' })).toBeNull();
+    expect(wallet.calls.slice(before)).toEqual([]);
     expect(sends()).toBe(1);
     expect(readAttempts()).toEqual(recorded);
   }, 180_000);

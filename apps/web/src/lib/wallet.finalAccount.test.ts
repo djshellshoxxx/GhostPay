@@ -64,11 +64,13 @@ function attemptStore(): {
 }
 
 describe('the final wallet account reread without provider events', () => {
-  it('rejects a silently changed account before sending or touching the attempt journal', async () => {
+  it('rejects a silently changed account after only the local admission read, before any reservation or send', async () => {
     const { wallet, session, accountAnswers } = await connectedWallet(true);
     const { storage, initial, raw } = attemptStore();
+    const lockManager = createTestLocks();
+    const request = vi.spyOn(wallet, 'request');
 
-    await expect(sendViaWallet(session, TX, undefined, { kind: 'payment', scope: 'silent-change', storage })).rejects.toMatchObject({
+    await expect(sendViaWallet(session, TX, undefined, { kind: 'payment', scope: 'silent-change', storage, lockManager })).rejects.toMatchObject({
       translation: { key: 'error.wallet.theSelectedWalletAccountChangedReconnectAndReviewAgain' },
     });
 
@@ -76,7 +78,9 @@ describe('the final wallet account reread without provider events', () => {
     expect(accountAnswers).toEqual([[MOCK_ACCOUNT], [OTHER_ACCOUNT]]);
     expect(wallet.calls.map((call) => call.method)).toEqual(RECHECK_METHODS);
     expect(wallet.sent).toBeUndefined();
-    expect(storage.getItem).not.toHaveBeenCalled();
+    expect(storage.getItem).toHaveBeenCalledExactlyOnceWith(ATTEMPT_JOURNAL_KEY);
+    expect(storage.getItem).toHaveBeenCalledBefore(request);
+    expect(lockManager.granted(ATTEMPT_JOURNAL_LOCK)).toBe(0);
     expect(storage.setItem).not.toHaveBeenCalled();
     expect(raw()).toBe(initial);
   });

@@ -1,7 +1,7 @@
 import { ANNOUNCEMENT_TOPIC, isSupportedBlockHeight, parseQuantity, type Address, type Hex } from '@ghostpay/chain-adapters';
 import type { Abi } from 'viem';
 import { getAddress, isAddress, keccak256, toBytes } from 'viem/utils';
-import { attemptTxDigest, preflightAttemptAdmission, beginAttempt, readAttempts, removeUnsentAttempt, browserAttemptStorage, finishReturnedAttempt, withAttemptJournal, type AttemptInput, type AttemptLockManager, type AttemptStorage, type JournalAccess, type WalletAttempt } from './duplicateAttemptJournal';
+import { attemptTxDigest, preflightAttemptAdmission, beginAttempt, removeUnsentAttempt, browserAttemptStorage, finishReturnedAttempt, withAttemptJournal, type AttemptInput, type AttemptLockManager, type AttemptStorage, type JournalAccess, type WalletAttempt } from './duplicateAttemptJournal';
 import { assertPagesWalletOrigin } from './pagesOrigin';
 import { UserFacingError } from './errors';
 import { TransactionOutcomeError, WalletRequestRejectedError } from './transactionOutcome';
@@ -571,14 +571,9 @@ export async function sendViaWallet(s: WalletSession, tx: TxRequest, assertCurre
     // Negative-only: visible unsafe admission must not reach disclosure or provider requests. A valid legacy-only
     // duplicate must first survive tab closure; the preflight may migrate it under the same caller-owned lock.
     // Passing the visible check does not reserve capacity or authorize a send; beginAttempt still checks committed state.
-    if (input !== undefined && disclose !== undefined) {
-      if (input.kind === 'payment') {
-        const migration = preflightAttemptAdmission(input, access);
-        if (migration !== undefined) await migration;
-      } else {
-        // Approval and other nonpayment flows perform their own authoritative policy checks below.
-        readAttempts(explicitStorage);
-      }
+    if (input !== undefined) {
+      const migration = preflightAttemptAdmission(input, access);
+      if (migration !== undefined) await migration;
     }
     // The approval is checked again immediately before the provider call, never after it returns a hash. A gate that
     // answers without a usable approval cancels.
