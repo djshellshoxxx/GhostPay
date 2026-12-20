@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
 import { createStealthExportApi } from '@ghostpay/ux-vault/portable';
 import { toHex } from 'viem';
 import { privateKeyToAddress } from 'viem/accounts';
@@ -108,7 +108,40 @@ test('private checkpoints preserve discovery through reload and independently re
   } finally { await recovered.close(); }
 });
 
-test('concurrent tabs reject a stale checkpoint writer and can resume the committed history', async ({ context, page }) => {
+/**
+ * CKPT-L1 needs independent renderers sharing the same origin and IndexedDB. Two Page
+ * handles alone do not prove that. Collect only the process IDs of two synthetic timing
+ * marks in this disposable Chromium instance. No trace file or page data is retained.
+ */
+async function expectSeparateRenderers(browser: Browser, first: Page, second: Page): Promise<void> {
+  const trace = await browser.newBrowserCDPSession();
+  const marks = ['checkpoint-first-tab', 'checkpoint-second-tab'];
+  const processes = new Map<string, number>();
+  trace.on('Tracing.dataCollected', ({ value }) => {
+    for (const event of value as { name?: string; pid?: number }[]) {
+      if (event.name !== undefined && marks.includes(event.name) && typeof event.pid === 'number' && event.pid > 0) {
+        processes.set(event.name, event.pid);
+      }
+    }
+  });
+  try {
+    await trace.send('Tracing.start', { categories: '-*,blink.user_timing', transferMode: 'ReportEvents' });
+    try {
+      await Promise.all([first, second].map((tab, i) => tab.evaluate((mark) => {
+        performance.mark(mark);
+        performance.clearMarks(mark);
+      }, marks[i]!)));
+    } finally {
+      const finished = new Promise<void>((resolve) => { trace.once('Tracing.tracingComplete', () => { resolve(); }); });
+      await trace.send('Tracing.end');
+      await finished;
+    }
+  } finally { await trace.detach(); }
+  expect([...processes.keys()].sort()).toEqual(marks);
+  expect(new Set(processes.values()).size).toBe(2);
+}
+
+test('concurrent tabs reject a stale checkpoint writer and can resume the committed history', async ({ browser, browserName, context, page }) => {
   const state: MockNetworkState = {};
   await mockNetwork(context, state);
   await configureRpc(page);
@@ -120,6 +153,7 @@ test('concurrent tabs reject a stale checkpoint writer and can resume the commit
   await second.goto('/');
   await importSeller(second);
   await openScan(second);
+  if (browserName === 'chromium') await expectSeparateRenderers(browser, page, second);
   await Promise.all([page.getByLabel('Start block', { exact: true }).fill('100'), second.getByLabel('Start block', { exact: true }).fill('100')]);
   let release!: () => void;
   const gate = new Promise<void>((resolve) => { release = resolve; });
