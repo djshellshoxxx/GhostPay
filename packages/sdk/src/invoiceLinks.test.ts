@@ -1,4 +1,7 @@
-import { encodeFragment, parseFragment, signerPublicKeyHex } from '@ghostpay/invoice-schema';
+import {
+  encodeFragment, invoiceDigest, openFragment, parseFragment, parsePaymentRequestFile,
+  serializePaymentRequestFile, signerPublicKeyHex,
+} from '@ghostpay/invoice-schema';
 import { describe, expect, it } from 'vitest';
 import { NOW, SIGNER, SIGNING_KEY, input, key, testRng } from './fixtures.testutil.js';
 import {
@@ -12,6 +15,34 @@ const signed = signInvoiceWith(buildInvoice(input({
 }), testRng()), SIGNING_KEY);
 
 describe('portable checkout invoice links', () => {
+  it('preserves a signed v2 token request through the checkout file format and an independent payer client', async () => {
+    const seller = createClient().invoices;
+    const invoice = seller.build(input({
+      chainId: 84532,
+      token: '0x036cbd53842c5426634e7929541ec2318f3dcf7e',
+      amountPolicy: { mode: 'fixed_token', tokenAmount: '9007199254740993' },
+      bufferPolicy: { accepted: true, minWei: '1', maxWei: '1000000000000000', refund: 'none' },
+      lineItems: [],
+      memo: 'Private request 🌐',
+    }), testRng());
+    expect(invoice.v).toBe(2);
+    const request = seller.sign(invoice, SIGNING_KEY);
+    const fragment = await seller.toLink(request, { encrypt: true, rng: testRng() });
+    const file = serializePaymentRequestFile(fragment);
+    const received = parsePaymentRequestFile(file);
+    expect(received.fragment).toBe(fragment);
+    const opened = await openFragment(received.fragment, { requirePinnedSigner: true, pinnedSigners: [SIGNER] });
+    expect(opened).toMatchObject({ status: 'ok', parsed: { encrypted: true, signature: request.signature, invoice } });
+    const payer = createClient({ now: () => NOW * 1000 }).invoices;
+    const policy = { pinnedSigners: [SIGNER], expectedChainId: invoice.chainId };
+    const checked = await payer.verify(received.fragment, policy);
+    expect(checked).toMatchObject({ parsed: true, invoice, verdict: { ok: true, trust: 'trusted-seller' } });
+    if (!checked.parsed) throw new Error('request rejected');
+    expect(invoiceDigest(checked.invoice)).toEqual(invoiceDigest(invoice));
+    await expect(payer.verify(received.fragment, { ...policy, nowSeconds: invoice.expiresAt }))
+      .resolves.toMatchObject({ parsed: true, verdict: { ok: false, blockers: ['invoice-expired'] } });
+  });
+
   it('interoperates with the checkout schema for HTTPS, local development and bare encrypted fragments', async () => {
     const client = createClient({ now: () => NOW * 1000 });
     const fragment = await encodeFragment(signed, { encrypt: true, rng: testRng() });

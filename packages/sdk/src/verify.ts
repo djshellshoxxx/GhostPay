@@ -159,7 +159,7 @@ function verdict(
   if (!expiry.invoiceExpired && expiry.quoteExpired) add('quote-expired', 'warn');
   if (!expiry.invoiceExpired && expiry.secondsRemaining < EXPIRES_SOON_SECONDS) add('expires-soon', 'warn');
   if (valid && !pinned) add('unpinned-signer', 'warn');
-  if (!encrypted && invoice.lineItems.length > 0) add('unencrypted-private-part', 'info');
+  if (!encrypted && (invoice.lineItems.length > 0 || invoice.memo !== undefined)) add('unencrypted-private-part', 'info');
 
   const warnings = Object.freeze(w);
   const blockers = Object.freeze(w.filter((x) => x.severity === 'block').map((x) => x.code));

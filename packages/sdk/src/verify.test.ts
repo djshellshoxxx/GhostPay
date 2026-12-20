@@ -97,8 +97,20 @@ describe('verifyInvoice verdict matrix', () => {
     for (const bad of [-1, 1.5, NaN, Infinity]) expect(() => verifyInvoice(p, { nowSeconds: bad })).toThrow(SdkInvoiceError);
   });
   it('invoice without memo or line items works', async () => {
-    const v = verifyInvoice(await parsedFor({ lineItems: [] }), { nowSeconds: NOW });
+    const parsed = await parsedFor({ lineItems: [], memo: undefined });
+    expect(parsed.invoice).not.toHaveProperty('memo');
+    const v = verifyInvoice(parsed, { nowSeconds: NOW });
     expect(codes(v)).toEqual(['unpinned-signer']);
+  });
+  it('warns when the only unencrypted private detail is a memo', async () => {
+    const fields = { lineItems: [], memo: 'Do not expose this note' };
+    for (const encrypt of [false, true]) {
+      const parsed = await parsedFor(fields, [], encrypt);
+      const verdict = verifyInvoice(parsed, { nowSeconds: NOW, pinnedSigners: [SIGNER] });
+      expect(verdict.ok).toBe(true);
+      expect(verdict.warnings).toEqual(encrypt ? [] : [{ code: 'unencrypted-private-part', severity: 'info' }]);
+      expect(JSON.stringify(verdict)).not.toContain(fields.memo);
+    }
   });
 });
 
