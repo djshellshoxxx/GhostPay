@@ -369,3 +369,62 @@ test('damaged backup is refused and an occupied destination vault is never overw
     for (const e of envs) await e.context.close();
   }
 });
+
+test('checks the exact encrypted backup in a fresh profile without unlocking or verifying the seller by inventory alone', async ({ browser }) => {
+  const a = await newEnv(browser);
+  const file = (name: string, text: string) => ({ name, mimeType: 'application/json', buffer: Buffer.from(text, 'utf8') });
+  const keyName = 'ghostpay-keystore.json';
+  const inventoryName = 'ghostpay-backup-inventory.json';
+  const summary = 'Encrypted backup inventory';
+  const files = 'Saved backup files';
+  const secret = 'Inventory passphrase';
+  const options = { exact: true };
+  try {
+    const seller = view(a.page);
+    await seller.getByRole('button', { name: 'Generate new keys' }).click();
+    await kdfExpect(seller.getByText('New keys generated in memory.', options)).toBeVisible();
+    const backup = await exportBackup(a.page, PASS_A);
+    await expect(seller.getByText(summary, options)).toBeVisible();
+    await seller.getByText(summary, options).click();
+    await seller.getByLabel(files, options).setInputFiles(file(keyName, backup));
+    await seller.getByLabel('Tor or temporary session').check();
+    await seller.getByLabel(secret, options).fill(PASS_B);
+    await seller.getByLabel('Repeat inventory passphrase', options).fill(PASS_B);
+    const download = a.page.waitForEvent('download', { timeout: 60_000 });
+    await seller.getByRole('button', { name: 'Download encrypted inventory' }).click();
+    const saved = await download;
+    expect(saved.suggestedFilename()).toBe(inventoryName);
+    const inventory = readFileSync(await saved.path(), 'utf8');
+    expect(JSON.parse(inventory)).toMatchObject({ format: 'ghostpay-backup-inventory-v1', sessionProfile: 'tor-ephemeral', count: 1 });
+    for (const privateValue of [keyName, PASS_A, PASS_B, sha256(backup)]) expect(inventory).not.toContain(privateValue);
+    await expect(seller.getByLabel(secret, options)).toHaveValue('');
+    await expect(a.page.getByText('This backup is not verified yet')).toBeVisible();
+    // The seller still has keys in memory. Sharing must remain behind the separate backup gate.
+    await expect(a.page.getByText('Back up these seller keys first')).toBeVisible();
+    await expect(seller.locator('code', { hasText: /^st:eth:0x/ })).toHaveCount(0);
+    await expect(seller.getByRole('button', { name: 'Continue without a backup' })).toBeDisabled();
+    expect(await webStorageContains(a.page, PASS_B)).toBe(false);
+
+    const b = await newEnv(browser);
+    try {
+      const fresh = view(b.page);
+      await fresh.getByText(summary, options).click();
+      await fresh.getByRole('button', { name: 'Check saved inventory' }).click();
+      for (const copy of [backup + ' ', backup]) {
+        await fresh.getByLabel('Encrypted inventory file').setInputFiles(file(inventoryName, inventory));
+        await fresh.getByLabel(files, options).setInputFiles(file(keyName, copy));
+        await fresh.getByLabel(secret, options).fill(PASS_B);
+        await fresh.getByRole('button', { name: 'Compare saved files' }).click();
+        await kdfExpect(fresh.getByText(copy === backup ? /^All selected files match/ : /^Files differ from the inventory/)).toBeVisible();
+        await expect(fresh.getByLabel(secret, options)).toHaveValue('');
+        await expectNoIdentity(b.page);
+        expect(await readVault(b.page)).toBeNull();
+      }
+      expect(await webStorageContains(b.page, PASS_B)).toBe(false);
+      await submitImport(b.page, keyName, backup, PASS_A);
+      await kdfExpect(fresh.getByText('Keystore decrypted; keys are in memory.', options)).toBeVisible();
+      checkEnvelope(backup, await identityOf(b.page));
+      expect([...a.blocked, ...b.blocked]).toEqual([]);
+    } finally { await b.context.close(); }
+  } finally { await a.context.close(); }
+});
