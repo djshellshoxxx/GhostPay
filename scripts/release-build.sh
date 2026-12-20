@@ -198,7 +198,7 @@ tar --sort=name --owner=0 --group=0 --numeric-owner --mode='u=rwX,go=rX' \
 lock_sha="$(gp_sha256 package-lock.json)"
 npm sbom --sbom-format cyclonedx --omit dev --sbom-type application > "$OUT_DIR/sbom.cdx.json.tmp"
 root_pkg="$(node -p 'require("./package.json").name')"
-node "$here/normalize-sbom.mjs" "$OUT_DIR/sbom.cdx.json.tmp" "$lock_sha" "$SOURCE_DATE_EPOCH" "$root_pkg" > "$OUT_DIR/sbom.cdx.json"
+node "$here/normalize-sbom.mjs" "$OUT_DIR/sbom.cdx.json.tmp" "$lock_sha" "$SOURCE_DATE_EPOCH" "$root_pkg" package-lock.json > "$OUT_DIR/sbom.cdx.json"
 rm -f "$OUT_DIR/sbom.cdx.json.tmp"
 
 node "$here/gen-release-manifest.mjs" --out-dir "$OUT_DIR" --tarball "$tarball" --version "$VERSION" \

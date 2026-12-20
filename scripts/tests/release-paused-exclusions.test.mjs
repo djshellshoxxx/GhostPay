@@ -570,7 +570,7 @@ test('qualify-lean.sh passes GP_LEAN_REPORT_OUT outside dist and exercises real 
     chmodSync(join(repo, 'scripts', 'qualify-lean.sh'), 0o755);
 
     writeFileSync(join(repo, 'package.json'), JSON.stringify({ name: 'ghostpay-stub', private: true }) + '\n');
-    writeFileSync(join(repo, 'package-lock.json'), JSON.stringify({ name: 'ghostpay-stub', lockfileVersion: 3 }) + '\n');
+    writeFileSync(join(repo, 'package-lock.json'), JSON.stringify({ name: 'ghostpay-stub', lockfileVersion: 3, packages: {} }) + '\n');
     writeFileSync(join(repo, 'scripts', 'check-chain-matrix.mjs'), 'console.log("ok");\n');
 
     writeFileSync(join(stubBin, 'npm'), `#!/usr/bin/env node
