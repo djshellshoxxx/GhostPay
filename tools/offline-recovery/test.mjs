@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { JSDOM } from 'jsdom';
 import { scryptAsync } from '@noble/hashes/scrypt.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, hexToBytes, utf8ToBytes } from '@noble/hashes/utils.js';
@@ -673,21 +674,32 @@ test('build.mjs: produces byte-identical deterministic HTML with valid strict SH
     const sha2 = createHash('sha256').update(html2, 'utf8').digest('hex');
     assert.equal(sha1, sha2);
 
-    // Exact CSP verification
-    const styleMatch = html1.match(/<style>([\s\S]*?)<\/style>/);
-    const scriptMatch = html1.match(/<script>([\s\S]*?)<\/script>/);
-    assert.ok(styleMatch, 'inline <style> missing');
-    assert.ok(scriptMatch, 'inline <script> missing');
-    const styleHash = createHash('sha256').update(styleMatch[1], 'utf8').digest('base64');
-    const scriptHash = createHash('sha256').update(scriptMatch[1], 'utf8').digest('base64');
+    // Parse as HTML so case and attributes have browser semantics. The default DOM
+    // does not execute code or fetch external resources.
+    const document = new JSDOM(html1).window.document;
+    function inlineSource(name) {
+      const elements = document.querySelectorAll(name);
+      assert.equal(elements.length, 1, `expected one inline ${name}`);
+      const element = elements[0];
+      assert.equal(element.attributes.length, 0, `${name} must have no attributes`);
+      assert.ok(element.textContent.trim(), `inline ${name} must not be empty`);
+      return element.textContent;
+    }
+    const style = inlineSource('style');
+    const script = inlineSource('script');
+    const styleHash = createHash('sha256').update(style, 'utf8').digest('base64');
+    const scriptHash = createHash('sha256').update(script, 'utf8').digest('base64');
     const expectedCsp = `default-src 'none'; script-src 'sha256-${scriptHash}'; style-src 'sha256-${styleHash}'; connect-src 'none'; form-action 'none'; base-uri 'none'`;
+    const policies = document.querySelectorAll('meta[http-equiv="Content-Security-Policy" i]');
+    assert.equal(policies.length, 1);
+    assert.equal(policies[0].getAttribute('content'), expectedCsp);
     assert.ok(
       html1.includes(`<meta http-equiv="Content-Security-Policy" content="${expectedCsp}">`),
       `CSP meta mismatch; expected:\n${expectedCsp}`,
     );
 
     // Safety checks on built single-file artifact
-    assert.doesNotMatch(scriptMatch[1], /<\/script/i, 'script body must not contain </script');
+    assert.doesNotMatch(script, /<\/script/i, 'script body must not contain </script');
     assert.doesNotMatch(html1, /https?:\/\/|wss?:\/\//i, 'offline HTML must not contain external URLs');
     assert.doesNotMatch(html1, /\.innerHTML\s*=|\.outerHTML\s*=/, 'offline HTML must not contain innerHTML/outerHTML assignments');
     assert.doesNotMatch(html1, /@ghostpay\//, 'offline HTML must not reference @ghostpay/* packages');
