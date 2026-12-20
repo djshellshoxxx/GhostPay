@@ -3,11 +3,18 @@ import { createPublicClient, createWalletClient, defineChain, http } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts';
 import { monotonicNow, LossBudget } from '@ghostpay/relayer-guard';
 import { createAggregatorReader, createClient, findChain, verifyManifestOnChain, type ChainConfig, type RpcClient } from '@ghostpay/chain-adapters';
+import {
+  NetTransportError,
+  createResilientTorFetch,
+  createResilientTorTransport,
+  createTorTransportFactory,
+  type TorTransportFactory,
+} from '@ghostpay/net-transport';
 import { createViemChainClient, type ChainClient } from './chain.js';
 import { createWebhookAlerts, nullAlerts, type AlertSink } from './alerts.js';
 import { Metrics } from './metrics.js';
 import { MetricsHttpServer } from './metricsServer.js';
-import { DEV_CHAIN_ID, type RelayerConfig } from './config.js';
+import { DEV_CHAIN_ID, type RelayerConfig, type UpstreamTransportConfig } from './config.js';
 import { KeyHasher, RateLimiter } from './limiter.js';
 import type { Logger } from './log.js';
 import { RpcGasPriceSource } from './pricing.js';
@@ -36,6 +43,8 @@ export interface RuntimeDeps {
   readonly clients?: ReadonlyMap<number, ChainClient>;
   /** Replaces configured read-only source clients in tests. Required source entries still fail closed if absent. */
   readonly sourceClients?: ReadonlyMap<number, { readonly primary: RpcClient; readonly secondary?: RpcClient }>;
+  /** Optional Tor transport factory override (tests injecting a TLS CA). */
+  readonly torFactory?: TorTransportFactory;
   readonly now?: () => number;
   /** Monotonic ms clock for breaker, limiters and loss budget (default: `now` when given, else `performance.now`). */
   readonly monotonic?: () => number;
@@ -64,6 +73,19 @@ export interface Relayer {
 const LOCK_HEARTBEAT_MS = 10_000;
 /** Without a successful heartbeat for this long another process may take the lock over: treat it as lost. */
 const LOCK_GIVE_UP_MS = 25_000;
+
+async function ensureTorReady(
+  upstream: UpstreamTransportConfig,
+  override?: TorTransportFactory,
+): Promise<TorTransportFactory | undefined> {
+  if (upstream.type !== 'socks5h') return undefined;
+  const tor = override ?? createTorTransportFactory(upstream.tor);
+  const check = await tor.selfTest();
+  if (!check.ok) {
+    throw new NetTransportError('PROFILE_SELFTEST', 'Tor SOCKS5h proxy self-test failed; refusing clearnet fallback');
+  }
+  return tor;
+}
 
 /**
  * Opens the state journal named by the config: a locked file journal, or an in-memory one for `state.ephemeral`.
@@ -94,36 +116,131 @@ function hex(b: Uint8Array): `0x${string}` {
  * @param hotKey Hot key bytes.
  * @returns Chain clients by chain id.
  * @throws {ChainAdapterError} `CHAIN_MISMATCH` / `RPC_FAILURE` when an endpoint is wrong or down; `INVALID_MANIFEST` when
- * the chain does not match the deployment manifest.
+ * the chain does not match the deployment manifest; `NetTransportError` `PROFILE_SELFTEST` if Tor egress is configured
+ * and the SOCKS5h proxy is unreachable.
  */
-export async function buildChainClients(config: RelayerConfig, hotKey: Uint8Array, metrics?: Metrics, now: () => number = monotonicNow): Promise<Map<number, ChainClient>> {
+export async function buildChainClients(
+  config: RelayerConfig,
+  hotKey: Uint8Array,
+  metrics?: Metrics,
+  now: () => number = monotonicNow,
+  torFactory?: TorTransportFactory,
+): Promise<Map<number, ChainClient>> {
+  const tor = await ensureTorReady(config.upstreamTransport, torFactory);
+  const torOpts = config.upstreamTransport.type === 'socks5h' ? config.upstreamTransport : undefined;
   const account = privateKeyToAccount(hex(hotKey));
   const out = new Map<number, ChainClient>();
   for (const c of config.chains) {
     const known: ChainConfig =
       findChain(c.chainId) ??
       { chainId: DEV_CHAIN_ID, name: c.name, nativeSymbol: 'ETH', nativeDecimals: 18, testnet: true, enabled: true, finalityDepth: 1, getLogsMaxRange: 1000, blockTimeMs: 1000 };
-    const rpc = await createClient(known, c.rpcUrl, { allowInsecureLocalhost: config.allowInsecureLocalhostRpc });
+    const startupRpcOpts =
+      tor !== undefined && torOpts !== undefined
+        ? {
+            allowInsecureLocalhost: config.allowInsecureLocalhostRpc,
+            allowOnionHttp: tor.config.allowOnion,
+            timeoutMs: tor.config.requestTimeoutMs,
+            retries: 0,
+            transport: createResilientTorTransport(tor, 'health', { maxRetries: torOpts.retries, baseDelayMs: torOpts.baseDelayMs }),
+          }
+        : { allowInsecureLocalhost: config.allowInsecureLocalhostRpc };
+    const rpc = await createClient(known, c.rpcUrl, startupRpcOpts);
     // CHAIN-ADAPTERS-05: the manifest's router/fee recipient/announcer/code hashes must match the chain. Fail closed.
     if (c.manifest !== undefined) await verifyManifestOnChain(c.manifest, rpc);
     const chain = defineChain({ id: c.chainId, name: c.name, nativeCurrency: { name: 'Native', symbol: known.nativeSymbol, decimals: 18 }, rpcUrls: { default: { http: [c.rpcUrl] } } });
-    const transport = http(c.rpcUrl, { timeout: 10_000, retryCount: 1, ...(metrics === undefined ? {} : { fetchFn: timedRpcFetch(metrics, c.chainId, now) }) });
-    const publicClient = createPublicClient({ chain, transport });
-    const walletClient = createWalletClient({ chain, transport, account });
-    out.set(c.chainId, createViemChainClient({ publicClient, walletClient, account, chain }));
+    const wrapMetrics = (fetchImpl?: typeof fetch): { readonly fetchFn?: typeof fetch } => {
+      if (metrics !== undefined) return { fetchFn: timedRpcFetch(metrics, c.chainId, now, fetchImpl ?? fetch) };
+      return fetchImpl === undefined ? {} : { fetchFn: fetchImpl };
+    };
+    const readTransport =
+      tor !== undefined && torOpts !== undefined
+        ? http(c.rpcUrl, {
+            timeout: tor.config.requestTimeoutMs,
+            retryCount: 0,
+            ...wrapMetrics(
+              createResilientTorFetch(tor, 'read-address', {
+                maxRetries: torOpts.retries,
+                baseDelayMs: torOpts.baseDelayMs,
+                timeoutMs: tor.config.requestTimeoutMs,
+              }),
+            ),
+          })
+        : http(c.rpcUrl, { timeout: 10_000, retryCount: 1, ...wrapMetrics() });
+    const submitUrl = c.submit?.privateEndpoint ?? c.rpcUrl;
+    // Submit transport NEVER auto-retries: eth_sendRawTransaction executes strictly once per signed nonce.
+    const submitTransport =
+      tor !== undefined
+        ? http(submitUrl, {
+            timeout: tor.config.requestTimeoutMs,
+            retryCount: 0,
+            ...wrapMetrics(tor.fetch('submit', { timeoutMs: tor.config.requestTimeoutMs })),
+          })
+        : http(submitUrl, { timeout: 10_000, retryCount: 0, ...wrapMetrics() });
+    const publicClient = createPublicClient({ chain, transport: readTransport });
+    const walletClient = createWalletClient({ chain, transport: submitTransport, account });
+    const fallbackWalletClient =
+      c.submit?.fallbackPublic === true
+        ? createWalletClient({
+            chain,
+            transport:
+              tor !== undefined
+                ? http(c.rpcUrl, {
+                    timeout: tor.config.requestTimeoutMs,
+                    retryCount: 0,
+                    ...wrapMetrics(tor.fetch('submit', { timeoutMs: tor.config.requestTimeoutMs })),
+                  })
+                : http(c.rpcUrl, { timeout: 10_000, retryCount: 0, ...wrapMetrics() }),
+            account,
+          })
+        : undefined;
+    out.set(
+      c.chainId,
+      createViemChainClient({
+        publicClient,
+        walletClient,
+        ...(fallbackWalletClient === undefined ? {} : { fallbackWalletClient }),
+        account,
+        chain,
+      }),
+    );
   }
   return out;
 }
 
 /** Builds only explicitly requested read-only sources, with bounded requests and periodic chain-id checks. */
-export async function buildSourceClients(config: RelayerConfig): Promise<Map<number, { primary: RpcClient; secondary?: RpcClient }>> {
+export async function buildSourceClients(
+  config: RelayerConfig,
+  torFactory?: TorTransportFactory,
+): Promise<Map<number, { primary: RpcClient; secondary?: RpcClient }>> {
   const sources = new Map<number, { primary: RpcClient; secondary?: RpcClient }>();
+  const needed = config.chains.some((chain) => chain.secondaryRpcUrl !== undefined || chain.nativeUsdFeed !== undefined);
+  if (!needed) return sources;
+  const tor = await ensureTorReady(config.upstreamTransport, torFactory);
+  const torOpts = config.upstreamTransport.type === 'socks5h' ? config.upstreamTransport : undefined;
   for (const chain of config.chains) {
     if (chain.secondaryRpcUrl === undefined && chain.nativeUsdFeed === undefined) continue;
     const descriptor = findChain(chain.chainId) ?? { chainId: chain.chainId, name: chain.name, nativeSymbol: 'ETH', nativeDecimals: 18, testnet: true, enabled: true, finalityDepth: 1, getLogsMaxRange: 1000, blockTimeMs: 1000 };
-    const options = { allowInsecureLocalhost: config.allowInsecureLocalhostRpc, timeoutMs: 10_000, maxResponseBytes: 64 * 1024, retries: 0 };
-    const primary = await createClient(descriptor, chain.rpcUrl, options);
-    const secondary = chain.secondaryRpcUrl === undefined ? undefined : await createClient(descriptor, chain.secondaryRpcUrl, options);
+    const baseOptions =
+      tor !== undefined && torOpts !== undefined
+        ? {
+            allowInsecureLocalhost: config.allowInsecureLocalhostRpc,
+            allowOnionHttp: tor.config.allowOnion,
+            timeoutMs: tor.config.requestTimeoutMs,
+            maxResponseBytes: 64 * 1024,
+            retries: 0,
+            transport: createResilientTorTransport(tor, 'read-address', { maxRetries: torOpts.retries, baseDelayMs: torOpts.baseDelayMs }),
+          }
+        : { allowInsecureLocalhost: config.allowInsecureLocalhostRpc, timeoutMs: 10_000, maxResponseBytes: 64 * 1024, retries: 0 };
+    const primary = await createClient(descriptor, chain.rpcUrl, baseOptions);
+    // Secondary RPC gets fresh credentials via 'health' (or fresh per-request isolation) so providers are not correlated on one circuit.
+    const secondaryOptions =
+      tor !== undefined && torOpts !== undefined
+        ? {
+            ...baseOptions,
+            transport: createResilientTorTransport(tor, 'health', { maxRetries: torOpts.retries, baseDelayMs: torOpts.baseDelayMs }),
+          }
+        : baseOptions;
+    const secondary = chain.secondaryRpcUrl === undefined ? undefined : await createClient(descriptor, chain.secondaryRpcUrl, secondaryOptions);
     sources.set(chain.chainId, { primary, ...(secondary === undefined ? {} : { secondary }) });
   }
   return sources;
@@ -144,14 +261,29 @@ export async function buildRelayer(d: RuntimeDeps): Promise<Relayer> {
   const now = d.now ?? Date.now;
   const mono = d.monotonic ?? d.now ?? monotonicNow;
   const metrics = new Metrics();
-  const clients = d.clients ?? (await buildChainClients(d.config, d.hotKey, metrics, mono));
+  const tor = await ensureTorReady(d.config.upstreamTransport, d.torFactory);
+  const clients = d.clients ?? (await buildChainClients(d.config, d.hotKey, metrics, mono, tor));
   const hasher = new KeyHasher(d.config.rateLimit.saltRotationHours * 3_600_000, mono);
   const alerts =
     d.alerts ??
     (d.config.alertWebhookUrl === undefined || d.config.alertWebhookSecret === undefined || d.config.alertWebhookAllowedHosts === undefined
       ? nullAlerts
-      : createWebhookAlerts({ url: d.config.alertWebhookUrl, secret: d.config.alertWebhookSecret, allowedHosts: d.config.alertWebhookAllowedHosts, logger: d.logger, now: mono }));
-  const sourceClients = d.sourceClients ?? await buildSourceClients(d.config);
+      : createWebhookAlerts({
+          url: d.config.alertWebhookUrl,
+          secret: d.config.alertWebhookSecret,
+          allowedHosts: d.config.alertWebhookAllowedHosts,
+          logger: d.logger,
+          now: mono,
+          ...(tor === undefined
+            ? {}
+            : {
+                allowOnionHttp: tor.config.allowOnion,
+                torTransport: true,
+                timeoutMs: Math.min(30_000, tor.config.requestTimeoutMs),
+                fetchImpl: tor.fetch('health', { timeoutMs: Math.min(30_000, tor.config.requestTimeoutMs) }),
+              }),
+        }));
+  const sourceClients = d.sourceClients ?? await buildSourceClients(d.config, tor);
   const pairs = new Map<number, SourcePair>();
   const feeds = new Map<number, NativeFeedSource>();
   const fixed = new Map<number, bigint>();

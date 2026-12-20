@@ -2,7 +2,8 @@ import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createPublicClient, http, TransactionReceiptNotFoundError, type Address, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import { loadConfigFile, parseReleaseKeys, type ChainRuntimeConfig, type RelayerConfig } from './config.js';
+import { createTorTransportFactory, parseTorConfig, parseTorEnv } from '@ghostpay/net-transport';
+import { loadConfigFile, parseReleaseKeys, type ChainRuntimeConfig, type RelayerConfig, type UpstreamTransportConfig } from './config.js';
 import { HOT_KEY_SOURCE, QUOTE_SECRET_PREVIOUS_SOURCE, QUOTE_SECRET_SOURCE, loadOptionalSecret, loadSecret, type Env } from './secrets.js';
 import { FileStateBackend, decodeState, type ChainState, type SendRecord, type StateBackend } from './stateStore.js';
 
@@ -29,17 +30,17 @@ export interface OpsDeps {
   readonly now: () => number;
   readonly fetch: typeof fetch;
   /** Builds a read-only chain client for a configured chain. */
-  readonly chain: (c: ChainRuntimeConfig) => ReadOnlyChain;
+  readonly chain: (c: ChainRuntimeConfig, upstream?: UpstreamTransportConfig) => ReadOnlyChain;
   /** Opens the state file read-only (only `read` is ever called). */
   readonly stateBackend: (path: string) => StateBackend;
 }
 
 const USAGE = [
   'usage: node dist/ops.js <command>',
-  '  check-config                       validate config and secrets (no RPC calls)',
-  '  state [--file <path>] [--json]     show budget and unsettled transactions (read-only)',
-  '  health [--url <http://host:port>]  GET /healthz; exit 0 only for HTTP 200 and status ok',
-  '  reconcile-report [--json]          what the relayer will do with each unsettled transaction on next start',
+  '  check-config                                               validate config and secrets (no RPC calls)',
+  '  state [--file <path>] [--json]                             show budget and unsettled transactions (read-only)',
+  '  health [--url <http://host:port>] [--tor-proxy <socks5h>]  GET /healthz; exit 0 only for HTTP 200 and status ok',
+  '  reconcile-report [--json]                                  what the relayer will do with each unsettled transaction on next start',
 ].join('\n');
 
 const DEFAULT_HEALTH_URL = 'http://127.0.0.1:8787';
@@ -60,7 +61,7 @@ type OpsConfig = RelayerConfig & { readonly stateFile?: string };
 
 function safeMessage(e: unknown): string {
   // Same filtering as main.ts: only fixed classes with messages that name variables or paths, never arbitrary text.
-  if (e instanceof Error && (e.name === 'ConfigError' || e.name === 'ChainAdapterError' || e.name === 'StateError')) return e.message;
+  if (e instanceof Error && (e.name === 'ConfigError' || e.name === 'ChainAdapterError' || e.name === 'StateError' || e.name === 'NetTransportError')) return e.message;
   return 'failed';
 }
 
@@ -129,6 +130,9 @@ export function checkConfig(d: OpsDeps): number {
     d.out(`hot key address: ${address}`);
     d.out(`quote secret: loaded${previous ? ' (+ previous, rotation window)' : ''}`);
     d.out(`state: ${config.stateFile === undefined ? 'ephemeral (restart forgets budget and unsettled sends)' : `file ${config.stateFile}`}`);
+    if (config.upstreamTransport.type === 'socks5h') {
+      d.out(`upstream: socks5h (isolate=${config.upstreamTransport.tor.isolate}, strict=${String(config.upstreamTransport.tor.strict)})`);
+    }
     d.out(`listen: ${config.host}:${String(config.port)}`);
     return 0;
   } catch (e) {
@@ -244,19 +248,42 @@ function fail(d: OpsDeps, e: unknown): number {
   return 1;
 }
 
-/** `health`: GET /healthz with a short timeout; exit 0 only for HTTP 200 and `status: ok`. */
+/** `health`: GET /healthz with a short timeout (or over Tor SOCKS5h with `--tor-proxy`); exit 0 only for HTTP 200 and `status: ok`. */
 export async function health(d: OpsDeps, args: readonly string[]): Promise<number> {
   let target: URL;
+  let torProxyFlag: string | undefined;
   try {
-    const { flags } = parseFlags(args, ['--url'], []);
+    const { flags } = parseFlags(args, ['--url', '--tor-proxy'], []);
     const raw = flags.get('--url');
+    const proxy = flags.get('--tor-proxy');
+    torProxyFlag = typeof proxy === 'string' ? proxy : undefined;
     target = new URL('/healthz', (typeof raw === 'string' ? raw : undefined) ?? d.env['RELAYER_HEALTH_URL'] ?? DEFAULT_HEALTH_URL);
     if (target.protocol !== 'http:' && target.protocol !== 'https:') throw new UsageError('--url must be http or https');
   } catch (e) {
     return fail(d, e instanceof UsageError ? e : new UsageError('invalid --url'));
   }
+  let fetchFn: typeof fetch = d.fetch;
+  let timeoutMs = HEALTH_TIMEOUT_MS;
   try {
-    const res = await d.fetch(target, { signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS), redirect: 'error' });
+    const envTor = parseTorEnv(d.env);
+    if (torProxyFlag !== undefined || envTor.enabled) {
+      const torCfg = parseTorConfig({
+        ...envTor,
+        enabled: true,
+        strict: true,
+        ...(torProxyFlag === undefined ? {} : { proxyUrl: torProxyFlag }),
+      });
+      const tor = createTorTransportFactory(torCfg);
+      const check = await tor.selfTest();
+      if (!check.ok) throw new Failure('Tor SOCKS5h proxy self-test failed; refusing clearnet fallback');
+      timeoutMs = tor.config.requestTimeoutMs;
+      fetchFn = tor.fetch('health', { timeoutMs });
+    }
+  } catch (e) {
+    return fail(d, e);
+  }
+  try {
+    const res = await fetchFn(target, { signal: AbortSignal.timeout(timeoutMs), redirect: 'error' });
     let status = 'unknown';
     try {
       const body = (await res.json()) as { status?: unknown };
@@ -335,7 +362,7 @@ export async function reconcileReport(d: OpsDeps, args: readonly string[]): Prom
     for (const cfg of loaded.config.chains) {
       const sends = state.get(cfg.chainId)?.sends ?? [];
       if (sends.length === 0) continue;
-      const chain = d.chain(cfg);
+      const chain = d.chain(cfg, loaded.config.upstreamTransport);
       let seenSigned = false;
       for (const s of sends) {
         const firstSigned = s.status === 'signed' && !seenSigned;
@@ -360,9 +387,20 @@ export async function reconcileReport(d: OpsDeps, args: readonly string[]): Prom
   }
 }
 
-/** Default read-only viem client: no retries, bounded time, provider error text discarded. */
-export function viemReadOnlyChain(c: ChainRuntimeConfig): ReadOnlyChain {
-  const pub = createPublicClient({ transport: http(c.rpcUrl, { timeout: RPC_TIMEOUT_MS, retryCount: 0 }) });
+/** Default read-only viem client: no retries, bounded time, provider error text discarded; routes over Tor when configured. */
+export function viemReadOnlyChain(c: ChainRuntimeConfig, upstream?: UpstreamTransportConfig): ReadOnlyChain {
+  const transport =
+    upstream?.type === 'socks5h'
+      ? (() => {
+          const tor = createTorTransportFactory(upstream.tor);
+          return http(c.rpcUrl, {
+            timeout: tor.config.requestTimeoutMs,
+            retryCount: 0,
+            fetchFn: tor.fetch('read-address', { timeoutMs: tor.config.requestTimeoutMs }),
+          });
+        })()
+      : http(c.rpcUrl, { timeout: RPC_TIMEOUT_MS, retryCount: 0 });
+  const pub = createPublicClient({ transport });
   return {
     async getReceipt(hash) {
       try {

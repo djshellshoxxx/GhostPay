@@ -11,6 +11,8 @@ export default defineConfig({
       '@ghostpay/relayer-guard': here('../../packages/relayer-guard/src/index.ts'),
       '@ghostpay/core-crypto': here('../../packages/core-crypto/src/index.ts'),
       '@ghostpay/invoice-schema': here('../../packages/invoice-schema/src/index.ts'),
+      '@ghostpay/net-transport': here('../../packages/net-transport/src/index.ts'),
+      '@ghostpay/net-harness': here('../../packages/net-harness/src/index.ts'),
     },
   },
   test: {

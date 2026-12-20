@@ -54,8 +54,8 @@ for (const event of ['uncaughtException', 'unhandledRejection'] as const) {
 }
 
 main().catch((e: unknown) => {
-  // Startup errors name variables/paths only (ConfigError); never print arbitrary objects.
-  const msg = e instanceof Error && (e.name === 'ConfigError' || e.name === 'ChainAdapterError' || e.name === 'StateError') ? e.message : 'startup failed';
+  // Startup errors name variables/paths only (ConfigError / NetTransportError); never print arbitrary objects.
+  const msg = e instanceof Error && (e.name === 'ConfigError' || e.name === 'ChainAdapterError' || e.name === 'StateError' || e.name === 'NetTransportError') ? e.message : 'startup failed';
   process.stderr.write(`fatal: ${msg}\n`);
   process.exit(1);
 });

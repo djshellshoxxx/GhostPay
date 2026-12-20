@@ -159,6 +159,7 @@ export function testConfig(over: Partial<RelayerConfig> = {}): RelayerConfig {
     port: 0,
     allowedOrigins: [ORIGIN],
     allowInsecureLocalhostRpc: false,
+    upstreamTransport: { type: 'direct' },
     trustedProxies: [],
     allowFeeToHotKey: false,
     gas: { coverPercent: 100, maxMovePercent: 25, quoteCacheSeconds: 3 },

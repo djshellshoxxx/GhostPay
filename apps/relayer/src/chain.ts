@@ -117,6 +117,8 @@ export interface ChainClient {
 export interface ViemChainDeps {
   readonly publicClient: PublicClient;
   readonly walletClient: WalletClient<Transport, Chain, Account>;
+  /** Optional public fallback broadcaster used ONLY when a private submit endpoint explicitly refuses a tx before mempool admission. */
+  readonly fallbackWalletClient?: WalletClient<Transport, Chain, Account>;
   readonly account: Account;
   readonly chain: Chain;
   readonly receiptPollMs?: number;
@@ -295,8 +297,14 @@ export function createViemChainClient(d: ViemChainDeps): ChainClient {
       try {
         answered = await wallet.sendRawTransaction({ serializedTransaction: raw });
       } catch (e) {
-        if (nodeRefused(e)) throw new SendRefused();
-        throw new SendOutcomeUnknown(txHash);
+        if (!nodeRefused(e)) throw new SendOutcomeUnknown(txHash);
+        if (d.fallbackWalletClient === undefined) throw new SendRefused();
+        try {
+          answered = await d.fallbackWalletClient.sendRawTransaction({ serializedTransaction: raw });
+        } catch (fallbackErr) {
+          if (nodeRefused(fallbackErr)) throw new SendRefused();
+          throw new SendOutcomeUnknown(txHash);
+        }
       }
       // The hash is fixed by the signed bytes; an RPC that names another one is not trusted (it may still have broadcast).
       if (!sameHash(answered, txHash)) throw new SendOutcomeUnknown(txHash);

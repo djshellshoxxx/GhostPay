@@ -2,6 +2,7 @@ import { lookup as dnsLookup, type LookupAddress, type LookupOptions } from 'nod
 import { createHmac } from 'node:crypto';
 import { request as httpsRequest, type RequestOptions } from 'node:https';
 import { BlockList, isIP } from 'node:net';
+import { validateOnionUrl } from '@ghostpay/net-transport';
 import { nullLogger, type Logger } from './log.js';
 import { normalizeIp } from './clientip.js';
 import { ConfigError } from './secrets.js';
@@ -56,15 +57,27 @@ export function isPublicIp(raw: string): boolean {
   return ip !== undefined && !DENIED.check(ip, isIP(ip) === 4 ? 'ipv4' : 'ipv6');
 }
 
-/** Static SSRF checks for an alert endpoint. DNS results are checked again at connection time. */
-export function validateWebhookUrl(raw: string, allowedHosts?: readonly string[]): URL {
+/** Static SSRF checks for an alert endpoint. DNS results are checked again at connection time (or delegated remotely over Tor). */
+export function validateWebhookUrl(raw: string, allowedHosts?: readonly string[], opts?: { readonly allowOnionHttp?: boolean }): URL {
   const bad = (why: string): never => { throw new ConfigError(`alerts.webhookUrl: ${why}`); };
   if (raw.length > 2048) return bad('too long');
   let url: URL;
   try { url = new URL(raw); } catch { return bad('not a URL'); }
-  if (url.protocol !== 'https:') return bad('must be https');
   if (url.username !== '' || url.password !== '') return bad('credentials are not allowed');
-  const host = url.hostname.toLowerCase().replace(/\.$/, '');
+  const host = url.hostname.toLowerCase().replace(/\.+$/, '');
+  if (host.endsWith('.onion')) {
+    if (opts?.allowOnionHttp !== true) return bad('must be https');
+    try {
+      validateOnionUrl(raw, { allowHttp: true });
+    } catch {
+      return bad('invalid v3 onion host');
+    }
+    if (allowedHosts !== undefined && !allowedHosts.map((item) => item.toLowerCase().replace(/\.$/, '')).includes(host)) {
+      return bad('host is not allowlisted');
+    }
+    return url;
+  }
+  if (url.protocol !== 'https:') return bad('must be https');
   if (allowedHosts !== undefined && !allowedHosts.map((item) => item.toLowerCase().replace(/\.$/, '')).includes(host)) return bad('host is not allowlisted');
   const literal = host.startsWith('[') ? host.slice(1, -1) : host;
   if (isIP(literal) !== 0 || /^[0-9.]+$/.test(literal) || /^0x/i.test(literal)) {
@@ -119,7 +132,7 @@ function postPublicHttps(url: URL, body: string, headers: Readonly<Record<string
 
 /** Options of {@link createWebhookAlerts}. */
 export interface WebhookAlertOptions {
-  /** https URL (validated by the config loader). */
+  /** https URL (or canonical Tor v3 `.onion` URL when `allowOnionHttp` and Tor `fetchImpl` are provided). */
   readonly url: string;
   readonly secret: string;
   readonly allowedHosts: readonly string[];
@@ -128,9 +141,13 @@ export interface WebhookAlertOptions {
   readonly now: () => number;
   /** Minimum gap between deliveries of the same event and chain (default 15 min). */
   readonly minIntervalMs?: number;
-  /** Replaces `fetch` (tests). */
+  /** Replaces `fetch` (tests or Tor SOCKS5h fetch). */
   readonly fetchImpl?: typeof fetch;
-  /** Delivery timeout (default 3 s). */
+  /** Permit canonical Tor v3 `http://*.onion` alert URLs (requires Tor `fetchImpl`). */
+  readonly allowOnionHttp?: boolean;
+  /** True when `fetchImpl` routes over Tor (allows timeoutMs up to 30 s). */
+  readonly torTransport?: boolean;
+  /** Delivery timeout (default 3 s; up to 30 s when `torTransport` is true). */
   readonly timeoutMs?: number;
 }
 
@@ -145,10 +162,12 @@ export function createWebhookAlerts(o: WebhookAlertOptions): AlertSink {
   if (o.secret.length < 32 || o.secret.length > 256) throw new ConfigError('alerts.webhookSecret: invalid length');
   if (o.allowedHosts.length === 0) throw new ConfigError('alerts.allowedHosts: required');
   const gap = o.minIntervalMs ?? 900_000;
-  const timeoutMs = o.timeoutMs ?? 3000;
+  const maxTimeout = o.torTransport === true ? 30_000 : 3000;
+  const timeoutMs = o.timeoutMs ?? (o.torTransport === true ? 15_000 : 3000);
   if (!Number.isSafeInteger(gap) || gap < 1 || gap > 86_400_000) throw new ConfigError('alerts.minIntervalMs: invalid');
-  if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 3000) throw new ConfigError('alerts.timeoutMs: invalid');
-  const url = validateWebhookUrl(o.url, o.allowedHosts);
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > maxTimeout) throw new ConfigError('alerts.timeoutMs: invalid');
+  if (o.allowOnionHttp === true && o.fetchImpl === undefined) throw new ConfigError('alerts.fetchImpl: required for onion webhooks');
+  const url = validateWebhookUrl(o.url, o.allowedHosts, o.allowOnionHttp === true ? { allowOnionHttp: true } : {});
   const last = new Map<string, number>();
   const active = new Set<AbortController>();
   const queue: { body: string; headers: Readonly<Record<string, string>> }[] = [];

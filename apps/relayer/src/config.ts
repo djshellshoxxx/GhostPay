@@ -14,6 +14,13 @@ import {
   type FeedConfig,
   validateRpcUrl,
 } from '@ghostpay/chain-adapters';
+import {
+  NetTransportError,
+  parseTorConfig,
+  parseTorEnv,
+  validateOnionUrl,
+  type TorConfig,
+} from '@ghostpay/net-transport';
 import { TrustedProxies } from '@ghostpay/relayer-guard';
 import { parseAddress, parseObject, type JsonObject } from './codec.js';
 import { parseUsdMicro, type AllowedToken } from './pricing.js';
@@ -24,12 +31,30 @@ export const DEV_CHAIN_ID = 31337;
 /** Spec ceiling for the sweep deadline window. */
 export const MAX_DEADLINE_WINDOW_SECONDS = 1800;
 
+/** Resolved outbound transport configuration for RPC, source checks, and alert webhooks. */
+export type UpstreamTransportConfig =
+  | { readonly type: 'direct' }
+  | {
+      readonly type: 'socks5h';
+      readonly tor: TorConfig;
+      readonly retries: number;
+      readonly baseDelayMs: number;
+    };
+
+/** Optional dedicated private-transaction submission endpoint for `eth_sendRawTransaction`. */
+export interface ChainSubmitConfig {
+  readonly privateEndpoint: string;
+  readonly fallbackPublic: boolean;
+}
+
 /** Resolved per-chain settings. */
 export interface ChainRuntimeConfig {
   readonly chainId: number;
   readonly name: string;
   readonly rpcUrl: string;
   readonly secondaryRpcUrl?: string;
+  /** Optional dedicated private submit endpoint for `eth_sendRawTransaction`. */
+  readonly submit?: ChainSubmitConfig;
   readonly sweepRelayer: Address;
   readonly feeTo: Address;
   readonly tokens: readonly AllowedToken[];
@@ -51,6 +76,8 @@ export interface RelayerConfig {
   readonly port: number;
   readonly allowedOrigins: readonly string[];
   readonly allowInsecureLocalhostRpc: boolean;
+  /** Outbound transport for all relayer RPC, source check, and alert webhook traffic. */
+  readonly upstreamTransport: UpstreamTransportConfig;
   /** Addresses or CIDR blocks of reverse proxies whose `X-Forwarded-For` is honoured (empty: ignore the header). */
   readonly trustedProxies: readonly string[];
   readonly allowFeeToHotKey: boolean;
@@ -227,13 +254,18 @@ function parseTokens(chainId: number, v: unknown, path: string): AllowedToken[] 
   });
 }
 
-function parseChain(raw: unknown, i: number, top: { allowDevChain: boolean; insecureRpc: boolean; allowFeeToHotKey: boolean }, ctx: ConfigContext): ChainRuntimeConfig {
+function parseChain(
+  raw: unknown,
+  i: number,
+  top: { allowDevChain: boolean; insecureRpc: boolean; allowOnionHttp: boolean; allowFeeToHotKey: boolean },
+  ctx: ConfigContext,
+): ChainRuntimeConfig {
   const path = `chains[${String(i)}]`;
   const c = objectAt(
     raw,
     path,
     ['chainId', 'tokens', 'gasUnits', 'maxGasLimit', 'maxGasPriceWei', 'dailyBudgetWei', 'minBalanceWei'],
-    ['rpcUrl', 'rpcUrlEnv', 'secondaryRpcUrl', 'secondaryRpcUrlEnv', 'sweepRelayer', 'feeTo', 'nativeUsdPrice', 'nativeUsdFeed'],
+    ['rpcUrl', 'rpcUrlEnv', 'secondaryRpcUrl', 'secondaryRpcUrlEnv', 'submit', 'sweepRelayer', 'feeTo', 'nativeUsdPrice', 'nativeUsdFeed'],
   );
   const chainId = c['chainId'];
   if (typeof chainId !== 'number' || !Number.isSafeInteger(chainId) || chainId < 1) return bad(`${path}.chainId`, 'invalid');
@@ -281,6 +313,7 @@ function parseChain(raw: unknown, i: number, top: { allowDevChain: boolean; inse
   const feeToNumber = BigInt(feeTo);
   if (feeToNumber === 0n || (feeToNumber >= 1n && feeToNumber <= 10n)) return bad(`${path}.feeTo`, 'must not be the zero or a precompile address');
 
+  const urlOpts = { allowInsecureLocalhost: top.insecureRpc, allowOnionHttp: top.allowOnionHttp };
   if ((c['rpcUrl'] === undefined) === (c['rpcUrlEnv'] === undefined)) return bad(path, 'set exactly one of rpcUrl and rpcUrlEnv');
   const envName = c['rpcUrlEnv'];
   if (envName !== undefined && (typeof envName !== 'string' || !/^[A-Z_][A-Z0-9_]{0,63}$/.test(envName))) return bad(`${path}.rpcUrlEnv`, 'must be an env var name');
@@ -288,7 +321,7 @@ function parseChain(raw: unknown, i: number, top: { allowDevChain: boolean; inse
   if (typeof rpcRaw !== 'string' || rpcRaw === '') return bad(`${path}.rpcUrl`, 'missing');
   let rpcUrl: string;
   try {
-    rpcUrl = validateRpcUrl(rpcRaw, { allowInsecureLocalhost: top.insecureRpc });
+    rpcUrl = validateRpcUrl(rpcRaw, urlOpts);
   } catch {
     return bad(`${path}.rpcUrl`, 'rejected (https/wss only; credentials in URL not allowed)');
   }
@@ -301,10 +334,38 @@ function parseChain(raw: unknown, i: number, top: { allowDevChain: boolean; inse
     const rawSecondary = typeof secondaryEnv === 'string' ? ctx.env[secondaryEnv] : c['secondaryRpcUrl'];
     try {
       if (typeof rawSecondary !== 'string') throw new Error('missing');
-      secondaryRpcUrl = validateRpcUrl(rawSecondary, { allowInsecureLocalhost: top.insecureRpc });
+      secondaryRpcUrl = validateRpcUrl(rawSecondary, urlOpts);
       if (secondaryRpcUrl === rpcUrl) throw new Error('same endpoint');
     } catch { return bad(`${path}.secondaryRpcUrl`, 'must be a distinct valid endpoint'); }
   }
+
+  let submit: ChainSubmitConfig | undefined;
+  if (c['submit'] !== undefined) {
+    const subCfg = objectAt(c['submit'], `${path}.submit`, [], ['privateEndpoint', 'privateEndpointEnv', 'fallbackPublic']);
+    if ((subCfg['privateEndpoint'] === undefined) === (subCfg['privateEndpointEnv'] === undefined)) {
+      return bad(`${path}.submit`, 'set exactly one of privateEndpoint and privateEndpointEnv');
+    }
+    const submitEnv = subCfg['privateEndpointEnv'];
+    if (submitEnv !== undefined && (typeof submitEnv !== 'string' || !/^[A-Z_][A-Z0-9_]{0,63}$/.test(submitEnv))) {
+      return bad(`${path}.submit.privateEndpointEnv`, 'must be an env var name');
+    }
+    const rawSubmit = typeof submitEnv === 'string' ? ctx.env[submitEnv] : subCfg['privateEndpoint'];
+    if (typeof rawSubmit !== 'string' || rawSubmit === '') return bad(`${path}.submit.privateEndpoint`, 'missing');
+    let privateEndpoint: string;
+    try {
+      privateEndpoint = validateRpcUrl(rawSubmit, urlOpts);
+    } catch {
+      return bad(`${path}.submit.privateEndpoint`, 'rejected (valid https or Tor v3 onion endpoint required)');
+    }
+    if (!privateEndpoint.startsWith('http://') && !privateEndpoint.startsWith('https://')) {
+      return bad(`${path}.submit.privateEndpoint`, 'must be http(s)');
+    }
+    submit = {
+      privateEndpoint,
+      fallbackPublic: boolOr(subCfg, 'fallbackPublic', `${path}.submit`, false),
+    };
+  }
+
   if ((c['nativeUsdPrice'] === undefined) === (c['nativeUsdFeed'] === undefined)) return bad(path, 'set exactly one of nativeUsdPrice and nativeUsdFeed');
   let nativeUsdMicro: bigint | undefined;
   let nativeUsdFeed: ChainRuntimeConfig['nativeUsdFeed'];
@@ -325,6 +386,7 @@ function parseChain(raw: unknown, i: number, top: { allowDevChain: boolean; inse
     name,
     rpcUrl,
     ...(secondaryRpcUrl === undefined ? {} : { secondaryRpcUrl }),
+    ...(submit === undefined ? {} : { submit }),
     sweepRelayer: getAddress(sweepRelayer),
     feeTo,
     tokens: parseTokens(chainId, c['tokens'], path),
@@ -372,6 +434,62 @@ function parseTrustedProxies(v: unknown): readonly string[] {
   return out;
 }
 
+function parseUpstreamTransport(raw: unknown, ctx: ConfigContext): UpstreamTransportConfig {
+  if (raw === undefined) {
+    let envTor: TorConfig;
+    try {
+      envTor = parseTorEnv(ctx.env);
+    } catch (e) {
+      return bad('upstream.transport', e instanceof NetTransportError ? `${e.code}: ${e.message}` : 'invalid GHOSTPAY_TOR_* environment');
+    }
+    if (!envTor.enabled) return { type: 'direct' };
+    return { type: 'socks5h', tor: envTor, retries: 2, baseDelayMs: 500 };
+  }
+  const up = objectAt(raw, 'upstream', ['transport']);
+  const tr = objectAt(
+    up['transport'],
+    'upstream.transport',
+    ['type'],
+    ['url', 'urlEnv', 'isolate', 'connectTimeoutMs', 'requestTimeoutMs', 'retries', 'baseDelayMs', 'allowOnion', 'allowNonLoopbackProxy'],
+  );
+  const type = tr['type'];
+  if (type === 'direct') {
+    const extra = Object.keys(tr).find((k) => k !== 'type');
+    if (extra !== undefined) return bad(`upstream.transport.${extra}`, 'not allowed when type is direct');
+    return { type: 'direct' };
+  }
+  if (type !== 'socks5h') return bad('upstream.transport.type', 'must be direct or socks5h');
+  if (tr['url'] !== undefined && tr['urlEnv'] !== undefined) return bad('upstream.transport', 'set at most one of url and urlEnv');
+  let proxyUrl: string | undefined;
+  if (tr['urlEnv'] !== undefined) {
+    const name = tr['urlEnv'];
+    if (typeof name !== 'string' || !/^[A-Z_][A-Z0-9_]{0,63}$/.test(name)) return bad('upstream.transport.urlEnv', 'must be an env var name');
+    const val = ctx.env[name];
+    if (typeof val !== 'string' || val.trim() === '') return bad('upstream.transport.urlEnv', 'environment variable is unset');
+    proxyUrl = val.trim();
+  } else if (tr['url'] !== undefined) {
+    if (typeof tr['url'] !== 'string' || tr['url'].trim() === '') return bad('upstream.transport.url', 'must be a non-empty string');
+    proxyUrl = tr['url'].trim();
+  }
+  const retries = numberOr(tr, 'retries', 'upstream.transport', 2, 0, 5);
+  const baseDelayMs = numberOr(tr, 'baseDelayMs', 'upstream.transport', 500, 1, 30_000);
+  try {
+    const tor = parseTorConfig({
+      enabled: true,
+      strict: true,
+      ...(proxyUrl === undefined ? {} : { proxyUrl }),
+      ...(tr['isolate'] === undefined ? {} : { isolate: tr['isolate'] }),
+      ...(tr['connectTimeoutMs'] === undefined ? {} : { connectTimeoutMs: tr['connectTimeoutMs'] }),
+      ...(tr['requestTimeoutMs'] === undefined ? {} : { requestTimeoutMs: tr['requestTimeoutMs'] }),
+      ...(tr['allowOnion'] === undefined ? {} : { allowOnion: tr['allowOnion'] }),
+      ...(tr['allowNonLoopbackProxy'] === undefined ? {} : { allowNonLoopbackProxy: tr['allowNonLoopbackProxy'] }),
+    });
+    return { type: 'socks5h', tor, retries, baseDelayMs };
+  } catch (e) {
+    return bad('upstream.transport', e instanceof NetTransportError ? `${e.code}: ${e.message}` : 'invalid Tor transport config');
+  }
+}
+
 function envNameOf(o: JsonObject, key: string): string | undefined {
   const v = o[key];
   if (v === undefined) return undefined;
@@ -380,7 +498,11 @@ function envNameOf(o: JsonObject, key: string): string | undefined {
 }
 
 /** Resolves the metrics bearer token and the alert webhook URL from the environment (names only in the file). */
-function optionalSecrets(o: JsonObject, ctx: ConfigContext): { metricsEnabled: boolean; metricsBind: string; metricsPort: number; metricsToken?: string; alertWebhookUrl?: string; alertWebhookAllowedHosts?: readonly string[]; alertWebhookSecret?: string } {
+function optionalSecrets(
+  o: JsonObject,
+  ctx: ConfigContext,
+  allowOnionWebhook: boolean,
+): { metricsEnabled: boolean; metricsBind: string; metricsPort: number; metricsToken?: string; alertWebhookUrl?: string; alertWebhookAllowedHosts?: readonly string[]; alertWebhookSecret?: string } {
   const out: { metricsEnabled: boolean; metricsBind: string; metricsPort: number; metricsToken?: string; alertWebhookUrl?: string; alertWebhookAllowedHosts?: readonly string[]; alertWebhookSecret?: string } = {
     metricsEnabled: ctx.env['METRICS_ENABLED'] === '1',
     metricsBind: ctx.env['METRICS_BIND'] ?? '127.0.0.1',
@@ -410,7 +532,23 @@ function optionalSecrets(o: JsonObject, ctx: ConfigContext): { metricsEnabled: b
     } catch {
       u = undefined;
     }
-    if (u === undefined || u.protocol !== 'https:' || u.username !== '' || u.password !== '') return bad('alertWebhookUrlEnv', 'variable must hold an https URL without credentials');
+    const bareHost = u?.hostname.toLowerCase().replace(/\.+$/, '') ?? '';
+    let validWebhook = false;
+    if (u !== undefined && u.username === '' && u.password === '') {
+      if (bareHost.endsWith('.onion')) {
+        if (allowOnionWebhook) {
+          try {
+            validateOnionUrl(rawUrl as string, { allowHttp: true });
+            validWebhook = true;
+          } catch {
+            validWebhook = false;
+          }
+        }
+      } else if (u.protocol === 'https:') {
+        validWebhook = true;
+      }
+    }
+    if (u === undefined || !validWebhook) return bad('alertWebhookUrlEnv', 'variable must hold an https URL (or Tor v3 onion URL when Tor egress is active) without credentials');
     out.alertWebhookUrl = u.toString();
     const hosts = (ctx.env['ALERT_WEBHOOK_ALLOWED_HOSTS'] ?? '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
     const validHost = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?))+$/;
@@ -436,9 +574,11 @@ export function parseConfig(raw: unknown, ctx: ConfigContext): RelayerConfig {
     raw,
     '$',
     ['allowedOrigins', 'chains'],
-    ['listen', 'allowDevChain', 'allowInsecureLocalhostRpc', 'trustedProxies', 'allowFeeToHotKey', 'gas', 'quoteTtlSeconds', 'deadline', 'rateLimit', 'breaker', 'lossBudget', 'queue', 'shutdownGraceSeconds', 'metricsTokenEnv', 'alertWebhookUrlEnv', 'state'],
+    ['listen', 'upstream', 'allowDevChain', 'allowInsecureLocalhostRpc', 'trustedProxies', 'allowFeeToHotKey', 'gas', 'quoteTtlSeconds', 'deadline', 'rateLimit', 'breaker', 'lossBudget', 'queue', 'shutdownGraceSeconds', 'metricsTokenEnv', 'alertWebhookUrlEnv', 'state'],
   );
   const stateFile = parseState(o['state'], ctx);
+  const upstreamTransport = parseUpstreamTransport(o['upstream'], ctx);
+  const allowOnionHttp = upstreamTransport.type === 'socks5h' && upstreamTransport.tor.allowOnion;
   const listen = sub(o, 'listen', '$', ['host', 'port']);
   const host = listen['host'] ?? '127.0.0.1';
   if (typeof host !== 'string' || host === '' || host.length > 255) return bad('listen.host', 'invalid');
@@ -457,7 +597,7 @@ export function parseConfig(raw: unknown, ctx: ConfigContext): RelayerConfig {
 
   const chainsRaw = o['chains'];
   if (!Array.isArray(chainsRaw) || chainsRaw.length === 0 || chainsRaw.length > 16) return bad('chains', 'must be a non-empty array (max 16)');
-  const chains = chainsRaw.map((x: unknown, i) => parseChain(x, i, { allowDevChain, insecureRpc: allowInsecureLocalhostRpc, allowFeeToHotKey }, ctx));
+  const chains = chainsRaw.map((x: unknown, i) => parseChain(x, i, { allowDevChain, insecureRpc: allowInsecureLocalhostRpc, allowOnionHttp, allowFeeToHotKey }, ctx));
   if (new Set(chains.map((c) => c.chainId)).size !== chains.length) return bad('chains', 'duplicate chainId');
 
   const windowSize = numberOr(br, 'windowSize', 'breaker', 20, 2, 1000);
@@ -466,6 +606,7 @@ export function parseConfig(raw: unknown, ctx: ConfigContext): RelayerConfig {
     port: numberOr(listen, 'port', 'listen', 8787, 0, 65535),
     allowedOrigins: parseOrigins(o['allowedOrigins']),
     allowInsecureLocalhostRpc,
+    upstreamTransport,
     trustedProxies: parseTrustedProxies(o['trustedProxies']),
     allowFeeToHotKey,
     gas: {
@@ -503,7 +644,7 @@ export function parseConfig(raw: unknown, ctx: ConfigContext): RelayerConfig {
       globalWei: bigOr(lb, 'globalWei', 'lossBudget', 5n * 10n ** 16n),
       maxKeys: numberOr(lb, 'maxKeys', 'lossBudget', 10_000, 16, 1_000_000),
     },
-    ...optionalSecrets(o, ctx),
+    ...optionalSecrets(o, ctx, allowOnionHttp),
     queue: {
       maxPending: numberOr(q, 'maxPending', 'queue', 16, 1, 1024),
       receiptTimeoutSeconds: numberOr(q, 'receiptTimeoutSeconds', 'queue', 120, 5, 3600),
