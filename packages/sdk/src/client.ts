@@ -2,7 +2,7 @@ import type { Invoice, NewInvoice, ParsedInvoice, ParseOptions, RandomSource, Si
 import { buildInvoice, encodeCheckoutLink, extractInvoiceFragment, parseInvoiceLink, signInvoiceWith, type LinkOptions } from './builder.js';
 import { SdkConfigError, SdkInputError, SdkInvoiceError } from './errors.js';
 import { TypedEmitter, type SdkEventListener } from './events.js';
-import { createMerchantApi, normalizeBaseUrl, type FetchLike, type MerchantApi } from './merchant.js';
+import { createMerchantApi, type FetchLike, type MerchantApi } from './merchant.js';
 import { verifyFragment, type FragmentVerification, type VerifyFragmentOptions } from './verify.js';
 
 export interface ClientOptions {
@@ -50,7 +50,6 @@ export function createClient(options: ClientOptions = {}): GhostPayClient {
   const emitter = new TypedEmitter();
   const nowMs = options.now ?? ((): number => Date.now());
   if (options.onEvent !== undefined) emitter.on(options.onEvent);
-  const baseUrl = options.baseUrl === undefined ? undefined : normalizeBaseUrl(options.baseUrl);
 
   const guarded = async <T>(fn: () => Promise<T> | T): Promise<T> => {
     try {
@@ -103,6 +102,6 @@ export function createClient(options: ClientOptions = {}): GhostPayClient {
         return result;
       },
     },
-    merchant: createMerchantApi({ baseUrl, fetch: options.fetch, apiKey: options.apiKey, nowMs, emitter }),
+    merchant: createMerchantApi({ baseUrl: options.baseUrl, fetch: options.fetch, apiKey: options.apiKey, nowMs, emitter }),
   };
 }

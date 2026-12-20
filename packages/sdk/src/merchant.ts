@@ -1,15 +1,25 @@
 import { parseStrictJson } from '@ghostpay/invoice-schema';
+import { normalizeHttpUrl } from './builder.js';
 import { SdkAbortedError, SdkConfigError, SdkHttpError, SdkInputError, SdkNetworkError, SdkResponseError } from './errors.js';
 import type { TypedEmitter } from './events.js';
 
-/** Minimal fetch shape (browser, Node 18+, undici, or a test double). */
+interface FetchReply {
+  readonly status: number;
+  readonly ok: boolean;
+  readonly headers?: Pick<Headers, 'get'>;
+  readonly body?: ReadableStream<Uint8Array> | null;
+  text(): Promise<string>;
+}
+
+/** Native fetch responses support incremental reads. Text-only injected adapters must bound their own reads. */
 export type FetchLike = (
   input: string,
   init: { method: string; headers: Record<string, string>; body?: string; signal?: AbortSignal },
-) => Promise<{ status: number; ok: boolean; text(): Promise<string> }>;
+) => Promise<FetchReply>;
 
-/** Responses larger than this many UTF-16 units are rejected. */
+/** Historical character ceiling. The response must also fit in one MiB of UTF-8. */
 export const MAX_RESPONSE_CHARS = 1_048_576;
+const MAX_RESPONSE_BYTES = MAX_RESPONSE_CHARS;
 
 export type InvoiceState = 'pending' | 'partial' | 'paid' | 'over' | 'expired';
 const STATES: readonly string[] = ['pending', 'partial', 'paid', 'over', 'expired'];
@@ -71,16 +81,51 @@ const HASH_RE = /^0x[0-9a-f]{64}$/;
 
 /** Normalizes and validates a merchant API base URL. https required except for loopback hosts. */
 export function normalizeBaseUrl(raw: string): string {
-  let u: URL;
-  try {
-    u = new URL(raw);
-  } catch {
-    throw new SdkConfigError('baseUrl is not a valid URL');
+  const url = normalizeHttpUrl(raw);
+  if (url === undefined || raw.includes('?')) throw new SdkConfigError('invalid API base URL');
+  return url.replace(/\/+$/, '');
+}
+
+async function discard(body: { cancel(): Promise<void> } | null | undefined): Promise<void> {
+  try { await body?.cancel(); } catch { /* Cancellation must not mask the original failure. */ }
+}
+
+/** Bound the decoded response even for chunked, compressed, or incorrectly declared content. */
+async function readResponse(res: FetchReply, signal: AbortSignal | undefined): Promise<string> {
+  const length = res.headers?.get('content-length');
+  const body = res.body;
+  if (length != null && (!/^\d+$/.test(length.trim()) || Number(length) > MAX_RESPONSE_BYTES)) {
+    void discard(body);
+    throw new SdkResponseError();
   }
-  const loopback = u.hostname === 'localhost' || u.hostname === '127.0.0.1' || u.hostname === '[::1]';
-  if (u.protocol !== 'https:' && !(u.protocol === 'http:' && loopback)) throw new SdkConfigError('baseUrl must be https (http only for loopback)');
-  if (u.username !== '' || u.password !== '' || u.search !== '' || u.hash !== '') throw new SdkConfigError('baseUrl must not contain credentials, query or fragment');
-  return u.href.replace(/\/+$/, '');
+  if (!body) {
+    const text = await res.text();
+    if (typeof text !== 'string' || text.length > MAX_RESPONSE_CHARS || new TextEncoder().encode(text).length > MAX_RESPONSE_BYTES) {
+      throw new SdkResponseError();
+    }
+    return text;
+  }
+  const reader = body.getReader();
+  const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
+  const cancel = (): void => { void discard(reader); };
+  signal?.addEventListener('abort', cancel, { once: true });
+  let bytes = 0;
+  let text = '';
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return text + decoder.decode();
+      bytes += value.byteLength;
+      if (bytes > MAX_RESPONSE_BYTES) throw new SdkResponseError();
+      text += decoder.decode(value, { stream: true });
+    }
+  } catch {
+    cancel();
+    throw new SdkResponseError();
+  } finally {
+    signal?.removeEventListener('abort', cancel);
+    reader.releaseLock();
+  }
 }
 
 function rec(v: unknown): Record<string, unknown> {
@@ -171,55 +216,77 @@ function registrationFacts(q: RegisterInvoiceRequest): RegisterInvoiceRequest {
  * facts in {@link RegisterInvoiceRequest}. Error messages never include response bodies.
  */
 export function createMerchantApi(config: MerchantConfig): MerchantApi {
-  async function call(method: string, route: string, path: string, body: unknown, options: CallOptions | undefined): Promise<unknown> {
-    if (config.baseUrl === undefined) throw new SdkConfigError('baseUrl is required for merchant API calls');
-    const doFetch = config.fetch ?? (globalThis as { fetch?: FetchLike }).fetch;
-    if (doFetch === undefined) throw new SdkConfigError('no fetch implementation available');
+  if (typeof config !== 'object' || config === null || Array.isArray(config)) throw new SdkConfigError('invalid configuration');
+  const { baseUrl: rawUrl, apiKey, fetch: configuredFetch, nowMs, emitter } = config;
+  const baseUrl = rawUrl === undefined ? undefined : normalizeBaseUrl(rawUrl);
+  if (typeof nowMs !== 'function' || typeof emitter?.emit !== 'function') throw new SdkConfigError('invalid event configuration');
+  if (configuredFetch !== undefined && typeof configuredFetch !== 'function') throw new SdkConfigError('fetch must be a function');
+  if (apiKey !== undefined && (typeof apiKey !== 'string' || !/^[!-~]{1,8192}$/.test(apiKey))) throw new SdkConfigError('invalid bearer token');
+
+  async function call<T>(method: string, route: string, path: string, body: unknown, options: CallOptions | undefined, parse: (v: unknown) => T): Promise<T> {
+    if (baseUrl === undefined) throw new SdkConfigError('baseUrl is required for merchant API calls');
+    const doFetch = configuredFetch ?? (globalThis as { fetch?: FetchLike }).fetch;
+    if (typeof doFetch !== 'function') throw new SdkConfigError('no fetch implementation available');
+    const signal = options?.signal;
+    const aborted = (): boolean => signal?.aborted === true;
+    const fail = (error: SdkAbortedError | SdkNetworkError | SdkResponseError): never => {
+      emitter.emit({ type: 'http.error', at: nowMs(), route, errorCode: error.code });
+      throw error;
+    };
+    if (aborted()) return fail(new SdkAbortedError());
     const headers: Record<string, string> = { accept: 'application/json' };
-    if (config.apiKey !== undefined) headers['authorization'] = `Bearer ${config.apiKey}`;
-    const init: { method: string; headers: Record<string, string>; body?: string; signal?: AbortSignal } = { method, headers };
+    if (apiKey !== undefined) headers['authorization'] = `Bearer ${apiKey}`;
+    const init: Parameters<FetchLike>[1] = { method, headers };
     if (body !== undefined) {
       headers['content-type'] = 'application/json';
       init.body = JSON.stringify(body);
     }
-    if (options?.signal !== undefined) init.signal = options.signal;
-    config.emitter.emit({ type: 'http.request', at: config.nowMs(), method, route });
-    const started = config.nowMs();
-    let res: Awaited<ReturnType<FetchLike>>;
+    if (signal !== undefined) init.signal = signal;
+    emitter.emit({ type: 'http.request', at: nowMs(), method, route });
+    const started = nowMs();
+    let res: FetchReply;
+    if (aborted()) return fail(new SdkAbortedError());
     try {
-      res = await doFetch(config.baseUrl + path, init);
+      res = await doFetch(baseUrl + path, init);
     } catch {
-      const aborted = options?.signal?.aborted === true;
-      config.emitter.emit({ type: 'http.error', at: config.nowMs(), route, errorCode: aborted ? 'ABORTED' : 'NETWORK' });
-      throw aborted ? new SdkAbortedError() : new SdkNetworkError();
+      return fail(aborted() ? new SdkAbortedError() : new SdkNetworkError());
     }
-    config.emitter.emit({ type: 'http.response', at: config.nowMs(), route, status: res.status, durationMs: config.nowMs() - started });
-    if (!res.ok) throw new SdkHttpError(res.status);
-    let text: string;
+    if (aborted() || !res || !Number.isInteger(res.status) || res.status < 100 || res.status > 599 ||
+        typeof res.ok !== 'boolean' || typeof res.text !== 'function') {
+      void discard(res?.body);
+      return fail(aborted() ? new SdkAbortedError() : new SdkResponseError());
+    }
+    const at = nowMs();
+    const elapsed = nowMs() - started;
+    emitter.emit({ type: 'http.response', at, route, status: res.status, durationMs: Number.isFinite(elapsed) ? Math.max(0, elapsed) : 0 });
+    if (aborted() || !res.ok || res.status < 200 || res.status >= 300) {
+      void discard(res.body);
+      if (aborted()) return fail(new SdkAbortedError());
+      throw new SdkHttpError(res.status);
+    }
     try {
-      text = await res.text();
-      if (text.length > MAX_RESPONSE_CHARS) throw new SdkResponseError();
-      return parseStrictJson(text);
+      const text = await readResponse(res, signal);
+      if (aborted()) throw new SdkAbortedError();
+      return parse(parseStrictJson(text));
     } catch {
-      config.emitter.emit({ type: 'http.error', at: config.nowMs(), route, errorCode: 'RESPONSE' });
-      throw new SdkResponseError();
+      return fail(aborted() ? new SdkAbortedError() : new SdkResponseError());
     }
   }
 
   return {
     async health(o) {
-      return parseHealth(await call('GET', '/v1/health', '/v1/health', undefined, o));
+      return call('GET', '/v1/health', '/v1/health', undefined, o, parseHealth);
     },
     async registerInvoice(q, o) {
       const facts = registrationFacts(q);
-      return parseStatus(await call('POST', '/v1/invoices', '/v1/invoices', facts, o), facts.nonce);
+      return call('POST', '/v1/invoices', '/v1/invoices', facts, o, (v) => parseStatus(v, facts.nonce));
     },
     async getInvoiceStatus(nonce, o) {
       const id = nonceArg(nonce);
-      return parseStatus(await call('GET', '/v1/invoices/{nonce}', `/v1/invoices/${id}`, undefined, o), id);
+      return call('GET', '/v1/invoices/{nonce}', `/v1/invoices/${id}`, undefined, o, (v) => parseStatus(v, id));
     },
     async listPayments(nonce, o) {
-      return parsePayments(await call('GET', '/v1/invoices/{nonce}/payments', `/v1/invoices/${nonceArg(nonce)}/payments`, undefined, o));
+      return call('GET', '/v1/invoices/{nonce}/payments', `/v1/invoices/${nonceArg(nonce)}/payments`, undefined, o, parsePayments);
     },
   };
 }

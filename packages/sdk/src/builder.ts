@@ -47,8 +47,8 @@ function hasControlChar(s: string): boolean {
   return false;
 }
 
-/** Check the raw authority too. URL normalizes missing slashes, empty credentials and numeric host aliases. */
-function payPage(raw: string): string | undefined {
+/** @internal Check checkout and API authorities before URL normalizes missing slashes, credentials or host aliases. */
+export function normalizeHttpUrl(raw: string): string | undefined {
   if (typeof raw !== 'string' || raw !== raw.trim() || hasControlChar(raw) || raw.includes('\\') || raw.includes('#')) return undefined;
   const authority = /^https?:\/\/([^/?#]+)/i.exec(raw)?.[1];
   if (authority === undefined || authority.includes('@')) return undefined;
@@ -65,7 +65,7 @@ export function extractInvoiceFragment(link: unknown): string | undefined {
   if (typeof link !== 'string') return undefined;
   const at = link.indexOf('#');
   if (at < 0 || !link.startsWith(FRAGMENT_PREFIX, at)) return undefined;
-  if (at > 0 && payPage(link.slice(0, at)) === undefined) return undefined;
+  if (at > 0 && normalizeHttpUrl(link.slice(0, at)) === undefined) return undefined;
   return link.slice(at);
 }
 
@@ -105,7 +105,7 @@ export async function encodeCheckoutLink(signed: SignedInvoice, options: LinkOpt
   if (typeof options !== 'object' || options === null || Array.isArray(options)) throw new SdkInputError('options');
   const { baseUrl, encrypt, passphrase, rng, scryptN } = options;
   if (encrypt !== undefined && typeof encrypt !== 'boolean') throw new SdkInputError('encrypt');
-  const base = baseUrl === undefined ? undefined : payPage(baseUrl);
+  const base = baseUrl === undefined ? undefined : normalizeHttpUrl(baseUrl);
   if (baseUrl !== undefined && (base === undefined || baseUrl.includes('?'))) throw new SdkInputError('baseUrl');
   const fragment = await wrapInvoiceAsync(() => encodeFragment(signed, {
     ...(encrypt === undefined ? {} : { encrypt }),
