@@ -7007,3 +7007,5 @@ Coordinate any overlapping edits before proceeding. Preserve prior claims and re
 ### Coordinated overlaps on the same base
 
 The payments worker owns manifest readback in `lib/manifest.ts`, the Scan readback call and its message. Experience owns navigation continuity in Scan and the corresponding session type in `state.tsx`, plus the downgrade confirmation journeys. Recovery owns the inventory messages, storage health, `sweepJournalSalvage.ts` and `attemptJournalPortable.ts`. The coordinator integrates locale and state changes additively and checks the fresh-profile inventory journey in `apps/web/e2e/recovery.spec.ts`. Each assignment uses the isolated branch and base above.
+
+The coordinator at `58f2455b8` also owns `apps/web/src/lib/scanClient.ts` and its matching unit tests. Verify that a failed secondary head lookup cannot leave a payment credited after the visible primary head lost confirmation depth. Retain original evidence and the resume checkpoint for a corroborated replay.

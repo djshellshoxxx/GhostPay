@@ -288,6 +288,17 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
     const first = finalizedAt(head) + 1n;
     return first < 0n ? 0n : first < from ? first : from;
   };
+  // Losing either provider prevents corroboration. A reachable lower tip can
+  // still revoke confirmation depth behind the cursor, even before a log read.
+  const quarantineUnresolvedPage = async (secondaryHead?: bigint): Promise<void> => {
+    if (p.onUnresolvedEvidence === undefined || p.signal.aborted) return;
+    let from = cursor.nextBlock;
+    if (cursor.last !== undefined) {
+      if (secondaryHead !== undefined) from = uncertainFrom(from, secondaryHead);
+      try { from = uncertainFrom(from, await fetchClient.blockNumber()); } catch { /* Retain the known boundary. */ }
+    }
+    if (!p.signal.aborted) await p.onUnresolvedEvidence(from);
+  };
   // PRIV-06 F1: a rewind removes only the checkpoint this run still owns; another scan's write or clear stands.
   const clearOwnedCheckpoint = (): void => {
     if (p.checkpoints === undefined || checkpointYielded) return;
@@ -331,6 +342,8 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
           secondaryHead = await secondaryClient.blockNumber();
         } catch {
           if (p.signal.aborted) break;
+          await quarantineUnresolvedPage();
+          if (p.signal.aborted) break;
           const conflicts: readonly ProviderDiscrepancy[] = [{ kind: 'secondary_error', ref: cursor.nextBlock.toString() }];
           discrepancies.push(...conflicts);
           p.onDiscrepancy?.(conflicts);
@@ -346,15 +359,7 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
       }).catch(async (cause: unknown) => {
         // A read refused or dropped because the run was stopped is the cancellation itself, not a provider failure.
         if (p.signal.aborted || isAbortedError(cause)) throw ABORTED;
-        if (p.onUnresolvedEvidence !== undefined) {
-          let from = cursor.nextBlock;
-          if (cursor.last !== undefined) {
-            // A missing checkpoint header is inconclusive. A reachable lower tip can still revoke depth.
-            if (secondaryHead !== undefined) from = uncertainFrom(from, secondaryHead);
-            try { from = uncertainFrom(from, await fetchClient.blockNumber()); } catch { /* Retain the known boundary. */ }
-          }
-          if (!p.signal.aborted) await p.onUnresolvedEvidence(from);
-        }
+        await quarantineUnresolvedPage(secondaryHead);
         throw cause;
       });
       if (p.signal.aborted) break;

@@ -1565,9 +1565,10 @@ describe('two-provider replay-tail checkpoint anchor', () => {
   it.each([
     { initialHead: 239, lowerHead: 119, expectFinal: false }, // neither source can return the anchor
     { initialHead: 219, lowerHead: 119, expectFinal: false }, // checkpoint parent becomes the tip
+    { initialHead: 239, lowerHead: 218, expectFinal: false, secondaryDown: true },
     { initialHead: 239, lowerHead: 218, expectFinal: false }, // 99 confirmations behind the cursor
     { initialHead: 239, lowerHead: 219, expectFinal: true },  // exactly 100 confirmations
-  ])('rechecks retained invoice credit at a lower tip of $lowerHead with a canonical anchor', async ({ initialHead, lowerHead, expectFinal }) => {
+  ])('rechecks retained invoice credit at a lower tip of $lowerHead with a canonical anchor', async ({ initialHead, lowerHead, expectFinal, secondaryDown }) => {
     const s = setup();
     const scope = { chainId: chain.chainId, sellerKeyId: KEY };
     const vault = await unlockedScanVault(s, KEY);
@@ -1575,7 +1576,7 @@ describe('two-provider replay-tail checkpoint anchor', () => {
       asset: TOKEN_84532.toLowerCase(), expectedNetMinorUnits: '1000000', createdAt: 1000, expiresAt: 2000, registeredAt: 1 };
     await vault.registerInvoice(invoice);
     const checkpoints = memStore().store;
-    const rescan = async (head: number) => {
+    const rescan = async (head: number, offline = false) => {
       const clientAtHead = () => {
         const rpc = chainWith(head, [s.mine.log]);
         return { ...rpc, getBlock: async (height: bigint) => {
@@ -1584,7 +1585,10 @@ describe('two-provider replay-tail checkpoint anchor', () => {
           return block === null ? null : { ...block, timestamp: 2000n };
         } };
       };
-      return scan(s, KEY, { client: clientAtHead(), secondaryClient: clientAtHead(), cursor: checkpoints.load(chain.chainId, KEY) ?? { nextBlock: 0n },
+      const secondaryClient = offline
+        ? { ...clientAtHead(), blockNumber: () => Promise.reject(new Error('unavailable')) }
+        : clientAtHead();
+      return scan(s, KEY, { client: clientAtHead(), secondaryClient, cursor: checkpoints.load(chain.chainId, KEY) ?? { nextBlock: 0n },
         checkpoints, onUnresolvedEvidence: (from) => vault.quarantineInvoicePayments(from), onPageMatches: async (matches, page) => {
           await vault.observeInvoicePayments(matches.map((match) => recordFromObservedMatch(match, KEY)), undefined, page);
           return true;
@@ -1598,7 +1602,13 @@ describe('two-provider replay-tail checkpoint anchor', () => {
     expect(typeof original?.lateAcceptedAt).toBe('number');
     expect(checkpoints.load(chain.chainId, KEY)?.nextBlock).toBe(BigInt(initialHead - 99));
     const lostAnchor = lowerHead < initialHead - 100;
-    if (lostAnchor) {
+    if (secondaryDown) {
+      const before = checkpoints.load(chain.chainId, KEY);
+      const interrupted = await rescan(lowerHead, true);
+      expect(interrupted.discrepancies.map(({ kind }) => kind)).toEqual(['secondary_error']);
+      expect(interrupted.matches).toEqual([]);
+      expect(checkpoints.load(chain.chainId, KEY)).toEqual(before);
+    } else if (lostAnchor) {
       await expect(rescan(lowerHead)).rejects.toThrow(/checkpoint block unavailable/);
       expect(checkpoints.load(chain.chainId, KEY)?.nextBlock).toBe(BigInt(initialHead - 99));
     } else {
@@ -1609,7 +1619,7 @@ describe('two-provider replay-tail checkpoint anchor', () => {
     expect(summarizeInvoicePayments(invoice, await vault.read(), scope).kind).toBe(expectFinal ? 'equal' : 'unlinked');
     expect(await vault.read()).toMatchObject([{ id: payment.id, lateAcceptedAt: original!.lateAcceptedAt,
       invoiceDigest: invoice.invoiceDigest, evidenceStatus: expectFinal ? 'verified-at-scan' : 'unverified-at-scan' }]);
-    if (lostAnchor) {
+    if (lostAnchor || secondaryDown) {
       // Once the unchanged anchor is reachable, rewind to the earlier quarantined payment.
       expect((await rescan(269)).discrepancies).toEqual([]);
       expect(summarizeInvoicePayments(invoice, await vault.read(), scope).kind).toBe('unlinked');
