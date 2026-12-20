@@ -163,7 +163,7 @@ export function retrySweepJournalRead(): Promise<boolean> {
   return sweepStore.retryRead();
 }
 
-/** Keep all decodable locks on explicit recovery. An unsuccessful recovery leaves signing disarmed. */
+/** Preserve every recoverable pending attempt. Conflicting evidence leaves the originals intact and signing disabled. */
 export function discardSweepJournalAfterReview(): Promise<{ readonly kept: number } | undefined> {
   return sweepStore.discard();
 }

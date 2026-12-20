@@ -272,7 +272,7 @@
     "sweep.resign.nothingPending": "There is no pending direct sweep to replace. Check its status.",
     "sweep.dryRunUnavailable": "Your RPC could not dry-run this sweep, so it was signed and sent without that check. Check the transaction on a block explorer.",
     "sweep.journalBroken.title": "Signing disabled until the sweep record is reviewed",
-    "sweep.journalBroken.body": "Some sweep records are unreadable or conflict. Back up any unsaved seller keys, then close tabs running older versions of GhostPay. Check every address you swept from on a block explorer before discarding records. Recovery keeps one pending record per address and chain. When different nonces or relayed orders conflict, only the first pending record is kept.",
+    "sweep.journalBroken.body": "Some sweep records are unreadable or conflict. Back up any unsaved seller keys, then close tabs running older versions of GhostPay. Check every address you swept from on a block explorer before discarding records. Recovery keeps pending attempts together when they share a nonce. If different nonces or relayed orders conflict, recovery stops and signing stays disabled. Keep all copies.",
     "sweep.journalBroken.retry": "Re-read the saved record",
     "sweep.journalBroken.bodyWrite": "This browser could not update every copy of the sweep record. A sweep may still be pending. Back up any unsaved seller keys, then close tabs running older versions of GhostPay. Check every address you swept from on a block explorer, then re-read the saved record.",
     "sweep.journalBroken.discardFailed": "GhostPay could not complete recovery of the sweep record. Signing remains disabled.",

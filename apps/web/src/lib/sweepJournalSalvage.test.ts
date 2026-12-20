@@ -75,10 +75,38 @@ describe('salvageSweepJournal journal cap', () => {
     expect(() => salvageSweepJournal(journal(text(first)), journal(text(next)))).toThrow();
   });
 
-  it('never puts an unrelated owner nonce in the replacement hash list', () => {
+  it('refuses to discard either pending nonce or combine unrelated hashes', () => {
     const first = lock(1, 'unknown-after-handoff');
     const different = { ...first, nonce: 2, expectedHash: hash(2) };
-    expect(salvageSweepJournal(journal(text(first)), journal(text(different)))).toEqual([first]);
+    expect(() => salvageSweepJournal(journal(text(first)), journal(text(different)))).toThrow();
+    expect(() => salvageSweepJournal(journal(text(different), text(first)))).toThrow();
+  });
+
+  it('retains identical legacy attempts and refuses incompatible hash-only evidence', () => {
+    const legacy = { chainId: 84532, owner: owner(1), expectedHash: hash(1), status: 'submitted' } as const;
+    expect(salvageSweepJournal(journal(text(legacy)), journal(text(legacy)))).toEqual([legacy]);
+    for (const other of [{ ...legacy, expectedHash: hash(2) }, lock(1, 'submitted')]) {
+      expect(() => salvageSweepJournal(journal(text(legacy)), journal(text(other)))).toThrow();
+      expect(() => salvageSweepJournal(journal(text(other)), journal(text(legacy)))).toThrow();
+    }
+  });
+
+  it('combines a matching relayed order with its submitted hash and refuses any divergent order or hash', () => {
+    const order = { relayer: owner(2), nonce: '7', deadline: 1_800_000_000 };
+    const unknown = { chainId: 84532, owner: owner(1), status: 'unknown-after-handoff', order };
+    const submitted = { ...unknown, status: 'submitted', expectedHash: hash(3) };
+    const copy = (value: unknown): string => JSON.stringify([value]);
+    for (const copies of [[unknown, submitted], [submitted, unknown]]) {
+      expect(salvageSweepJournal(...copies.map(copy))).toEqual([{ ...submitted, order: { ...order, nonce: 7n } }]);
+    }
+    for (const other of [{ ...submitted, expectedHash: hash(4) }, { ...unknown, order: { ...order, nonce: '8' } }, lock(1, 'submitted')]) {
+      expect(() => salvageSweepJournal(copy(submitted), copy(other))).toThrow();
+      expect(() => salvageSweepJournal(copy(other), copy(submitted))).toThrow();
+    }
+  });
+
+  it('refuses to treat a copy larger than the salvage bound as an empty journal', () => {
+    expect(() => salvageSweepJournal(' '.repeat(1_000_000) + journal(text(lock(1, 'submitted'))))).toThrow();
   });
 
   it('keeps every unresolved lock when more than the journal cap are readable, dropping resolved ones first', () => {

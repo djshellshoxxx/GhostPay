@@ -652,13 +652,31 @@ describe('FABLE-P1: fail closed (SI-P1-e)', () => {
     expect(journalRecords(origin.shared.get(SWEEP_JOURNAL_KEY))).toEqual([L_A]);
   });
 
-  it('reconcile conflict (two unresolved different attempts) writes nothing, latches, and discard clears it', async () => {
+  it.each(['storage', 'legacy'] as const)('keeps all copies and signing disabled when the pending %s nonce cannot fit alongside the authoritative one', async (copy) => {
     const s = await seeded();
-    origin.shared.set(SWEEP_JOURNAL_KEY, JSON.stringify([{ ...L_A, nonce: 9, expectedHash: HASH_3 }]));
+    const conflict = JSON.stringify([{ ...L_A, nonce: 9, expectedHash: HASH_3 }]);
+    s.tab[copy].setItem(SWEEP_JOURNAL_KEY, conflict);
+    const mirror = s.tab.storage.getItem(SWEEP_JOURNAL_KEY);
+    const legacy = s.tab.legacy.getItem(SWEEP_JOURNAL_KEY);
+    await expect(s.tab.store.begin(L_OWNER2)).rejects.toMatchObject({ translation: { key: INVALID } });
+    expect(await origin.readSnapshot()).toBe(s.snapshot);
+    expect(s.tab.store.isBroken()).toBe(true);
+    expect(await s.tab.store.discard()).toBeUndefined();
+    expect(s.tab.store.isBroken()).toBe(true);
+    expect(await origin.readSnapshot()).toBe(s.snapshot);
+    expect(s.tab.storage.getItem(SWEEP_JOURNAL_KEY)).toBe(mirror);
+    expect(s.tab.legacy.getItem(SWEEP_JOURNAL_KEY)).toBe(legacy);
+    await expect(s.tab.store.begin(L_B)).rejects.toMatchObject({ translation: { key: INVALID } });
+  });
+
+  it('a same-nonce reconcile conflict writes nothing, latches, and discard combines the hashes', async () => {
+    const s = await seeded();
+    origin.shared.set(SWEEP_JOURNAL_KEY, JSON.stringify([{ ...L_A, expectedHash: HASH_3 }]));
     await expect(s.tab.store.begin(L_OWNER2)).rejects.toMatchObject({ translation: { key: INVALID } });
     expect(await origin.readSnapshot()).toBe(s.snapshot);
     expect(s.tab.store.isBroken()).toBe(true);
     expect(await s.tab.store.discard()).toEqual({ kept: 1 });
+    expect(journalRecords(await origin.readSnapshot())).toEqual([{ ...L_A, otherHashes: [HASH_3] }]);
     await expect(s.tab.store.begin(L_B)).rejects.toMatchObject({ translation: { key: PENDING } });
   });
 

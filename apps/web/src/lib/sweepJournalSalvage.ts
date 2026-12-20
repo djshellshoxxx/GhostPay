@@ -1,6 +1,6 @@
 import type { SweepLock } from './sweep';
 import {
-  encodeSweepJournal, isUnresolvedSweepLock, MAX_OTHER_HASHES, MAX_SWEEP_ATTEMPTS, parseSweepJournal, sweepAttemptKey,
+  encodeSweepJournal, isUnresolvedSweepLock, MAX_OTHER_HASHES, MAX_SWEEP_ATTEMPTS, parseSweepJournal, sameSweepAttempt, sweepAttemptKey,
   SweepJournalUnavailableError,
 } from './sweepAttemptJournal';
 
@@ -49,12 +49,20 @@ function decodeOne(record: string): SweepLock | undefined {
   }
 }
 
-/** A single direct nonce can track several signed transactions. Only one can settle that nonce. */
+/** Combine evidence only where resolving one lock necessarily settles both attempts. */
 function combinePending(first: SweepLock, next: SweepLock): SweepLock {
-  if (first.nonce === undefined || first.nonce !== next.nonce) return first;
-  // The strict decoder requires hashes on direct locks. Do not offer a replacement for a submitted transaction.
+  // A submitted transaction cannot be offered for a new replacement after recovery.
   const [primary, secondary] = first.status !== 'submitted' && next.status === 'submitted' ? [next, first] : [first, next];
-  if (primary.expectedHash === undefined || secondary.expectedHash === undefined) throw new SweepJournalUnavailableError();
+  if (primary.nonce === undefined || secondary.nonce === undefined) {
+    // A legacy hash-only lock or a relayed order has no replacement list. Keep a returned hash on the same order.
+    if (!sameSweepAttempt(primary, secondary)) throw new SweepJournalUnavailableError();
+    if (secondary.expectedHash === undefined || primary.expectedHash === secondary.expectedHash) return primary;
+    if (primary.expectedHash !== undefined) throw new SweepJournalUnavailableError();
+    return { ...primary, expectedHash: secondary.expectedHash };
+  }
+  if (primary.nonce !== secondary.nonce || primary.expectedHash === undefined || secondary.expectedHash === undefined) {
+    throw new SweepJournalUnavailableError();
+  }
   const hashes = new Set([...(primary.otherHashes ?? []), secondary.expectedHash, ...(secondary.otherHashes ?? [])]);
   hashes.delete(primary.expectedHash);
   if (hashes.size > MAX_OTHER_HASHES) throw new SweepJournalUnavailableError();
@@ -63,14 +71,14 @@ function combinePending(first: SweepLock, next: SweepLock): SweepLock {
 
 /**
  * Recovery after explicit review applies the journal's strict decoder separately to each readable record.
- * The normal read path still fails closed. A broken array or oversized copy has no separable records to keep.
- * Retain one pending lock per address and chain, combining same-nonce direct hashes.
- * Different nonces and relayed orders cannot share a lock, so only the first pending lock survives explicit review.
+ * An unreadable array has no separable records. If a copy exceeds the inspection bound or pending attempts
+ * cannot share a lock, refuse the write so the authoritative, mirror and legacy copies all remain available.
  */
 export function salvageSweepJournal(...copies: readonly (string | null)[]): readonly SweepLock[] {
   const kept = new Map<string, SweepLock>();
   for (const raw of copies) {
-    if (raw === null || raw.length > MAX_SALVAGE_BYTES) continue;
+    if (raw === null) continue;
+    if (raw.length > MAX_SALVAGE_BYTES) throw new SweepJournalUnavailableError();
     for (const record of splitArrayItems(raw) ?? []) {
       const lock = decodeOne(record);
       if (lock === undefined) continue;
