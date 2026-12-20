@@ -25,6 +25,15 @@ async function open(services = makeServices()): Promise<ReturnType<typeof userEv
 
 const stored = (): Record<string, unknown> => JSON.parse(window.localStorage.getItem(SETTINGS_KEY) ?? '{}') as Record<string, unknown>;
 
+function expectFieldError(label: string | RegExp): void {
+  const input = screen.getByLabelText(label);
+  expect(document.activeElement).toBe(input);
+  expect(input.getAttribute('aria-invalid')).toBe('true');
+  const error = screen.getByRole('alert');
+  expect(error.id).not.toBe('');
+  expect(input.getAttribute('aria-describedby')?.split(' ')).toContain(error.id);
+}
+
 describe('Settings', () => {
   it('warns that settings are plaintext and that no RPC is built in', async () => {
     await open();
@@ -90,6 +99,8 @@ describe('Settings', () => {
     await user.type(screen.getByLabelText('Base Sepolia second RPC URL (optional)'), 'http://insecure.example');
     await user.click(screen.getByRole('button', { name: 'Save settings' }));
     expect((await screen.findByRole('alert')).textContent).toMatch(/RPC URL rejected/);
+    expectFieldError('Base Sepolia second RPC URL (optional)');
+    expect(stored()).toMatchObject({ rpcUrlsSecondary: { '84532': 'https://rpc2.example/' } });
   });
 
   it.each([
@@ -101,6 +112,7 @@ describe('Settings', () => {
     await user.type(screen.getByLabelText(label), value);
     await user.click(screen.getByRole('button', { name: 'Save settings' }));
     expect((await screen.findByRole('alert')).textContent).toMatch(re);
+    expectFieldError(label);
     expect(window.localStorage.getItem(SETTINGS_KEY)).toBeNull();
   });
 
@@ -112,17 +124,73 @@ describe('Settings', () => {
     await user.type(screen.getByLabelText('Maximum delay (seconds)'), '5');
     await user.click(screen.getByRole('button', { name: 'Save settings' }));
     expect((await screen.findByRole('alert')).textContent).toMatch(/Delay range/);
+    expectFieldError('Maximum delay (seconds)');
     await user.clear(screen.getByLabelText('Minimum delay (seconds)'));
     await user.type(screen.getByLabelText('Minimum delay (seconds)'), '1');
     await user.clear(screen.getByLabelText(/Idle lock after minutes/));
     await user.type(screen.getByLabelText(/Idle lock after minutes/), '999');
     await user.click(screen.getByRole('button', { name: 'Save settings' }));
     await waitFor(() => { expect(screen.getByRole('alert').textContent).toMatch(/Lock timeout/); });
+    expectFieldError(/Idle lock after minutes/);
     await user.clear(screen.getByLabelText(/Idle lock after minutes/));
     await user.type(screen.getByLabelText(/Idle lock after minutes/), '5');
     await user.type(screen.getByLabelText(/Pinned seller signing keys/), 'not-a-key');
     await user.click(screen.getByRole('button', { name: 'Save settings' }));
     await waitFor(() => { expect(screen.getByRole('alert').textContent).toMatch(/Pinned signer keys/); });
+    expectFieldError(/Pinned seller signing keys/);
+  });
+
+  it('rejects an empty delay instead of treating it as zero, then clears the error after correction', async () => {
+    const user = await open();
+    const label = 'Minimum delay (seconds)';
+    const input = screen.getByLabelText<HTMLInputElement>(label);
+    await user.clear(input);
+    expect(input.value).toBe('');
+    await user.click(screen.getByRole('button', { name: 'Save settings' }));
+    expectFieldError(label);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(window.localStorage.getItem(SETTINGS_KEY)).toBeNull();
+    await user.type(input, '120');
+    expect(input.getAttribute('aria-invalid')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Save settings' }));
+    expect(stored()).toMatchObject({ delayMinSec: 120 });
+  });
+
+  it('keeps the scan privacy error next to the invalid field and does not write the draft', async () => {
+    const user = await open();
+    const label = 'Fixed scan window (blocks, 0 = off)';
+    await user.clear(screen.getByLabelText(label));
+    await user.click(screen.getByRole('button', { name: 'Save scan privacy' }));
+    expectFieldError(label);
+    expect(window.localStorage.getItem('ghostpay.scanPrivacy.v1')).toBeNull();
+  });
+
+  it('tests only the chosen RPC, aborting a stale secondary result independently of primary status', async () => {
+    let finish: (() => void) | undefined;
+    const rpc = mockRpc(84532, () => '0x');
+    const createRpc = vi.fn<ReturnType<typeof makeServices>['createRpc']>((_chain, url) =>
+      url.includes('second') ? new Promise((resolve) => { finish = () => resolve(rpc); }) : Promise.resolve(rpc));
+    const user = await open(makeServices({ createRpc }));
+    const primary = screen.getByLabelText('Base Sepolia RPC URL');
+    const secondary = screen.getByLabelText('Base Sepolia second RPC URL (optional)');
+    fireEvent.change(primary, { target: { value: 'https://first.example' } });
+    fireEvent.change(secondary, { target: { value: 'https://second.example' } });
+    expect(createRpc).not.toHaveBeenCalled();
+    expect(screen.getByText(/Testing contacts the selected endpoint directly/)).toBeTruthy();
+    const firstTest = 'Test Base Sepolia';
+    const secondTest = 'Test second Base Sepolia RPC';
+    await user.click(screen.getByRole('button', { name: firstTest }));
+    await user.click(screen.getByRole('button', { name: secondTest }));
+    expect(createRpc.mock.calls.map(([, url]) => url)).toEqual(['https://first.example/', 'https://second.example/']);
+    const signal = createRpc.mock.calls[1]?.[2]?.openSignal;
+    expect(signal?.aborted).toBe(false);
+    fireEvent.change(secondary, { target: { value: 'https://replacement.example' } });
+    expect(signal?.aborted).toBe(true);
+    await act(async () => { finish?.(); await Promise.resolve(); });
+    expect(screen.getByRole('status', { name: firstTest }).textContent).toMatch(/Connected/);
+    expect(screen.getByRole('status', { name: secondTest }).textContent).toBe('');
+    expect(window.localStorage.getItem(SETTINGS_KEY)).toBeNull();
   });
 
   it('applies settings for this tab and says so when storage is unavailable', async () => {

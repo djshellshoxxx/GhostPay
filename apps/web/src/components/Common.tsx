@@ -25,6 +25,7 @@ export function Notice(props: { readonly kind: 'info' | 'warn' | 'error' | 'ok';
 
 export function Field(props: {
   readonly label: string;
+  readonly error?: string | undefined;
   readonly hint?: string;
   readonly help?: { readonly label: string; readonly text: string };
   readonly children: (id: string, describedBy: string | undefined) => ReactNode;
@@ -32,11 +33,13 @@ export function Field(props: {
   const id = useId();
   const hintId = props.hint === undefined ? undefined : `${id}-hint`;
   const helpId = props.help === undefined ? undefined : `${id}-help`;
-  const describedBy = [hintId, helpId].filter((value) => value !== undefined).join(' ') || undefined;
+  const errorId = props.error === undefined ? undefined : `${id}-error`;
+  const describedBy = [errorId, hintId, helpId].filter((value) => value !== undefined).join(' ') || undefined;
   return (
     <div className="field">
       <label htmlFor={id}>{props.label}</label>
       {props.children(id, describedBy)}
+      {props.error !== undefined && <p className="notice notice-error" id={errorId} role="alert">{props.error}</p>}
       {props.help !== undefined && <ContextHelp id={`${id}-help`} label={props.help.label}>{props.help.text}</ContextHelp>}
       {props.hint !== undefined && (
         <p className="hint" id={hintId}>

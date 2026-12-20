@@ -1266,6 +1266,8 @@ export const SECURITY_KEY_GROUPS = {
     'settings.invoiceClipboard.off',
     'settings.invoiceClipboard.seconds',
     'settings.notice.plaintext',
+    'settings.rpc.testDisclosure',
+    'settings.rpc.testSecondary',
     'settings.rpc.hint',
     'settings.rpc.secretWarning',
     'settings.rpc.secretStored',

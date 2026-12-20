@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useSettingsValidation } from './useSettingsValidation';
 import { CameraImporter } from '../components/CameraImporter';
 import { QrFrame } from '../components/QrFrame';
 import {
@@ -63,6 +64,7 @@ export function Settings(): ReactNode {
   const i18n = useI18nOptional();
   const t = i18n?.t ?? SOURCE_TRANSLATOR.t;
   const s = app.settings;
+  const validation = useSettingsValidation();
   const [rpc, setRpc] = useState<Record<string, string>>({ ...s.rpcUrls });
   const [rpc2, setRpc2] = useState<Record<string, string>>({ ...s.rpcUrlsSecondary });
   // TM4: chains whose endpoint the user keeps for this page session only (never written to localStorage or exported).
@@ -89,10 +91,7 @@ export function Settings(): ReactNode {
   // A public summary intentionally omits endpoint URLs. Invalidate even an identical summary if a field changed.
   const revision = useMemo(() => ({}), [s, rpc, rpc2, sessionOnly, relayer, minSec, maxSec, lock, theme, clipboardDelaySec, autoClear, pins]);
   const [downgrade, setDowngrade] = useState<{ readonly list: readonly Downgrade[]; readonly revision: object }>();
-  const testRevision = useRef(new Map<number, number>());
-  const mounted = useRef(true);
-
-  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  const pendingTests = useRef(new Map<string, AbortController>());
 
   // The saved values this form last followed. Another tab's save is shown wherever it changed one, so that saving this
   // form cannot put the old value back; fields it did not change keep what was typed.
@@ -127,16 +126,23 @@ export function Settings(): ReactNode {
     if (changed) setMessage({ kind: 'warn', text: { key: 'settings.changedElsewhere' } });
   }, [s]);
 
-  const invalidateTest = (chainId: number): void => {
-    testRevision.current.set(chainId, (testRevision.current.get(chainId) ?? 0) + 1);
-    setChecks((current) => { const next = { ...current }; delete next[chainId]; return next; });
+  const invalidateTest = (key: string): void => {
+    pendingTests.current.get(key)?.abort();
+    pendingTests.current.delete(key);
+    setChecks((current) => { const next = { ...current }; delete next[key]; return next; });
   };
 
-  // A saved-settings change invalidates pending RPC tests (the exchange section resets its own review and export).
+  // A settings change or navigation revokes pending requests, even before a retry is sent.
+  const clearValidation = validation.clear;
   useEffect(() => {
-    for (const [chainId, revision] of testRevision.current) testRevision.current.set(chainId, revision + 1);
+    const pending = pendingTests.current;
+    clearValidation();
     setChecks({});
-  }, [s]);
+    return () => {
+      for (const controller of pending.values()) controller.abort();
+      pending.clear();
+    };
+  }, [s, clearValidation]);
 
   const onSave = (e: FormEvent): void => {
     e.preventDefault();
@@ -147,24 +153,35 @@ export function Settings(): ReactNode {
 
   /** Validates and saves; a save that lowers a protection is saved only with `confirmed` matching exactly that list. */
   const save = (confirmed: string | undefined): void => {
+    let field = '';
+    validation.clear();
+    setMessage(undefined);
     try {
-      const rpcUrls: Record<string, string> = {};
-      for (const [k, v] of Object.entries(rpc)) if (v.trim() !== '') rpcUrls[k] = checkRpcUrl(v);
-      const rpcUrlsSecondary: Record<string, string> = {};
-      for (const [k, v] of Object.entries(rpc2)) if (v.trim() !== '') rpcUrlsSecondary[k] = checkRpcUrl(v);
+      const readUrls = (values: Record<string, string>, kind: string): Record<string, string> => {
+        const urls: Record<string, string> = {};
+        for (const [chainId, url] of Object.entries(values)) {
+          if (url.trim() === '') continue;
+          field = `${kind}-${chainId}`;
+          urls[chainId] = checkRpcUrl(url);
+        }
+        return urls;
+      };
+      const rpcUrls = readUrls(rpc, 'primary');
+      const rpcUrlsSecondary = readUrls(rpc2, 'secondary');
+      field = 'relayer';
+      const relayerUrl = checkRelayerUrl(relayer);
+      field = !Number.isInteger(minSec) || minSec < 0 || minSec > 86400 ? 'minSec' : 'maxSec';
       checkDelayRange(minSec, maxSec);
-      if (!Number.isInteger(lock) || lock < 1 || lock > 240) throw new Error('lock');
-      const pinnedSigners = pins
-        .split('\n')
-        .map((l) => l.trim().toLowerCase())
-        .filter((l) => l !== '');
-      if (pinnedSigners.some((p) => !/^(?:02|03)[0-9a-f]{64}$/.test(p))) {
-        setMessage({ kind: 'error', text: { key: 'settings.error.pins' } });
-        return;
-      }
+      field = 'lock';
+      const lockTimeoutMin = lock;
+      if (!Number.isInteger(lockTimeoutMin) || lockTimeoutMin < 1 || lockTimeoutMin > 240) throw new UserFacingError({ key: 'settings.error.lock' });
+      const pinnedSigners = pins.split('\n').map((line) => line.trim().toLowerCase()).filter(Boolean);
+      field = 'pins';
+      if (pinnedSigners.some((pin) => !/^(?:02|03)[0-9a-f]{64}$/.test(pin))) throw new UserFacingError({ key: 'settings.error.pins' });
+      field = '';
       const next: SettingsData = {
-        rpcUrls, rpcUrlsSecondary, relayerUrl: checkRelayerUrl(relayer), delayMinSec: minSec, delayMaxSec: maxSec,
-        lockTimeoutMin: lock, theme, autoClearFragment: autoClear, invoiceLinkClipboardDelaySec: clipboardDelaySec, pinnedSigners,
+        rpcUrls, rpcUrlsSecondary, relayerUrl, delayMinSec: minSec, delayMaxSec: maxSec,
+        lockTimeoutMin, theme, autoClearFragment: autoClear, invoiceLinkClipboardDelaySec: clipboardDelaySec, pinnedSigners,
       };
       const weaker = [
         ...sessionOnlyDowngrades(
@@ -192,9 +209,10 @@ export function Settings(): ReactNode {
       });
       followed.current = next;
       setMessage(saved ? { kind: 'ok', text: { key: 'settings.saved' } } : { kind: 'warn', text: { key: 'settings.storageUnavailable' } });
-      app.announce(t('settings.announce'));
+      if (saved) app.announce(t('settings.announce'));
     } catch (err) {
-      setMessage({ kind: 'error', text: err instanceof Error && err.message === 'lock' ? { key: 'settings.error.lock' } : captureUserMessage(err) });
+      const text = captureUserMessage(err);
+      if (!validation.reject(field, text)) setMessage({ kind: 'error', text });
     }
   };
 
@@ -220,22 +238,35 @@ export function Settings(): ReactNode {
     setMessage({ kind: 'warn', text: { key: 'settings.downgrade.cancelled' } });
   };
 
-  const onTest = (chainId: number): void => {
+  const rpcTest = (chainId: number, slot: RpcSlot): ReactNode => {
     const chain = services.chains.find((c) => c.chainId === chainId);
-    const url = rpc[String(chainId)] ?? '';
-    if (chain === undefined) return;
-    const revision = (testRevision.current.get(chainId) ?? 0) + 1;
-    testRevision.current.set(chainId, revision);
-    const current = (): boolean => mounted.current && testRevision.current.get(chainId) === revision;
-    setChecks((c) => ({ ...c, [chainId]: { key: 'settings.rpc.checking' } }));
-    void (async () => {
+    const url = (slot === 'primary' ? rpc : rpc2)[String(chainId)] ?? '';
+    if (chain === undefined || (slot === 'secondary' && url.trim() === '')) return null;
+    const key = `${slot}-${String(chainId)}`;
+    const label = t(slot === 'primary' ? 'settings.rpc.test' : 'settings.rpc.testSecondary', { chain: chain.name });
+    const test = async (): Promise<void> => {
+      pendingTests.current.get(key)?.abort();
+      const controller = new AbortController();
+      pendingTests.current.set(key, controller);
+      const report = (result: DisplayMessage): void => {
+        if (!controller.signal.aborted) setChecks((current) => ({ ...current, [key]: result }));
+      };
+      report({ key: 'settings.rpc.checking' });
       try {
-        await services.createRpc(chain, checkRpcUrl(url));
-        if (current()) setChecks((c) => ({ ...c, [chainId]: { key: 'settings.rpc.connected' } }));
+        await services.createRpc(chain, checkRpcUrl(url), { openSignal: controller.signal });
+        report({ key: 'settings.rpc.connected' });
       } catch (err) {
-        if (current()) setChecks((c) => ({ ...c, [chainId]: err instanceof Error && err.name === 'ChainAdapterError' ? { key: 'settings.rpc.failed' } : captureUserMessage(err) }));
+        report(err instanceof Error && err.name === 'ChainAdapterError' ? { key: 'settings.rpc.failed' } : captureUserMessage(err));
+      } finally {
+        if (pendingTests.current.get(key) === controller) pendingTests.current.delete(key);
       }
-    })();
+    };
+    return (
+      <div className="rpc-test-row">
+        <button type="button" className="btn" aria-describedby={`${uid}-rpc-test-notice`} onClick={() => { void test(); }}>{label}</button>
+        <p role="status" aria-label={label} className="hint">{displayMessage(checks[key] ?? '', t)}</p>
+      </div>
+    );
   };
 
   const sessionToggle = (slot: RpcSlot, chainId: string, chain: string, value: string, saved: string | undefined): ReactNode => {
@@ -266,45 +297,44 @@ export function Settings(): ReactNode {
       {/* #287 item 4: device-local, default-off preferences for closing on-screen previews; they save immediately. */}
       <MetadataRetentionControls manual={false} />
       <MetadataRetentionControls scope="proof" manual={false} />
-      <form onSubmit={onSave} className="stack" noValidate>
+      <form onSubmit={onSave} onChange={validation.clear} className="stack" noValidate>
         <fieldset>
           <legend>{t('settings.rpc.legend')}</legend>
           <p className="hint">{t('settings.rpc.hint')}</p>
+          <p className="hint" id={`${uid}-rpc-test-notice`}>{t('settings.rpc.testDisclosure')}</p>
           {services.chains.map((c) => (
             <div key={c.chainId} className="rpc-row">
-              <Field label={t('settings.rpc.url', { chain: c.name })} help={{ label: t('help.about', { control: t('settings.rpc.url', { chain: c.name }) }), text: t('help.rpc') }}>
-                {(id, describedBy) => <input id={id} aria-describedby={describedBy} type="url" autoComplete="off" dir="ltr" spellCheck={false} value={rpc[String(c.chainId)] ?? ''} onChange={(e) => { invalidateTest(c.chainId); setRpc({ ...rpc, [String(c.chainId)]: e.target.value }); }} />}
+              <Field error={validation.fieldError(`primary-${String(c.chainId)}`)} label={t('settings.rpc.url', { chain: c.name })} help={{ label: t('help.about', { control: t('settings.rpc.url', { chain: c.name }) }), text: t('help.rpc') }}>
+                {(id, describedBy) => <input id={id} {...validation.control(`primary-${String(c.chainId)}`)} aria-describedby={describedBy} type="url" autoComplete="off" dir="ltr" spellCheck={false} value={rpc[String(c.chainId)] ?? ''} onChange={(e) => { invalidateTest(`primary-${String(c.chainId)}`); setRpc({ ...rpc, [String(c.chainId)]: e.target.value }); }} />}
               </Field>
               {sessionToggle('primary', String(c.chainId), c.name, rpc[String(c.chainId)] ?? '', s.rpcUrls[String(c.chainId)])}
-              <Field label={t('settings.rpc.secondary.label', { chain: c.name })} hint={t('settings.rpc.secondary.hint')}>
-                {(id, d) => <input id={id} aria-describedby={d} type="url" autoComplete="off" spellCheck={false} value={rpc2[String(c.chainId)] ?? ''} onChange={(e) => { setRpc2({ ...rpc2, [String(c.chainId)]: e.target.value }); }} />}
+              <Field error={validation.fieldError(`secondary-${String(c.chainId)}`)} label={t('settings.rpc.secondary.label', { chain: c.name })} hint={t('settings.rpc.secondary.hint')}>
+                {(id, d) => <input id={id} {...validation.control(`secondary-${String(c.chainId)}`)} aria-describedby={d} type="url" autoComplete="off" dir="ltr" spellCheck={false} value={rpc2[String(c.chainId)] ?? ''} onChange={(e) => { invalidateTest(`secondary-${String(c.chainId)}`); setRpc2({ ...rpc2, [String(c.chainId)]: e.target.value }); }} />}
               </Field>
               {sessionToggle('secondary', String(c.chainId), c.name, rpc2[String(c.chainId)] ?? '', s.rpcUrlsSecondary[String(c.chainId)])}
-              <div className="rpc-test-row">
-                <button type="button" className="btn" onClick={() => { onTest(c.chainId); }}>{t('settings.rpc.test', { chain: c.name })}</button>
-                <p role="status" className="hint">{displayMessage(checks[c.chainId] ?? '', t)}</p>
-              </div>
+              {rpcTest(c.chainId, 'primary')}
+              {rpcTest(c.chainId, 'secondary')}
             </div>
           ))}
         </fieldset>
         <fieldset>
           <legend>{t('settings.relayer.legend')}</legend>
-          <Field label={t('settings.relayer.label')} hint={t('settings.relayer.hint')}>
-            {(id, d) => <input id={id} aria-describedby={d} type="url" autoComplete="off" spellCheck={false} value={relayer} onChange={(e) => { setRelayer(e.target.value); }} />}
+          <Field error={validation.fieldError('relayer')} label={t('settings.relayer.label')} hint={t('settings.relayer.hint')}>
+            {(id, d) => <input id={id} {...validation.control('relayer')} aria-describedby={d} type="url" autoComplete="off" spellCheck={false} value={relayer} onChange={(e) => { setRelayer(e.target.value); }} />}
           </Field>
         </fieldset>
         <fieldset>
           <legend>{t('settings.delay.legend')}</legend>
-          <Field label={t('settings.delay.min')}>{(id) => <input id={id} type="number" min={0} value={minSec} onChange={(e) => { setMinSec(Number(e.target.value)); }} />}</Field>
-          <Field label={t('settings.delay.max')}>{(id) => <input id={id} type="number" min={0} value={maxSec} onChange={(e) => { setMaxSec(Number(e.target.value)); }} />}</Field>
-          <p className="hint">{t('settings.delay.range', { min: minSec, max: maxSec })}</p>
+          <Field error={validation.fieldError('minSec')} label={t('settings.delay.min')}>{(id, d) => <input id={id} aria-describedby={d} {...validation.control('minSec')} type="number" min={0} value={Number.isNaN(minSec) ? '' : minSec} onChange={(e) => { setMinSec(e.target.valueAsNumber); }} />}</Field>
+          <Field error={validation.fieldError('maxSec')} label={t('settings.delay.max')}>{(id, d) => <input id={id} aria-describedby={d} {...validation.control('maxSec')} type="number" min={0} value={Number.isNaN(maxSec) ? '' : maxSec} onChange={(e) => { setMaxSec(e.target.valueAsNumber); }} />}</Field>
+          {Number.isFinite(minSec) && Number.isFinite(maxSec) && <p className="hint">{t('settings.delay.range', { min: minSec, max: maxSec })}</p>}
         </fieldset>
         <fieldset>
           <legend>{t('settings.safety.legend')}</legend>
-          <Field label={t('settings.lock.idleLabel')} hint={t('settings.lock.keysHint')}>
-            {(id, d) => <input id={id} aria-describedby={d} type="number" min={1} max={240} value={lock} onChange={(e) => { setLock(Number(e.target.value)); }} />}
+          <Field error={validation.fieldError('lock')} label={t('settings.lock.idleLabel')} hint={t('settings.lock.keysHint')}>
+            {(id, d) => <input id={id} {...validation.control('lock')} aria-describedby={d} type="number" min={1} max={240} value={Number.isNaN(lock) ? '' : lock} onChange={(e) => { setLock(e.target.valueAsNumber); }} />}
           </Field>
-          <p className="hint">{t('settings.lock.summary', { minutes: lock })}</p>
+          {Number.isFinite(lock) && <p className="hint">{t('settings.lock.summary', { minutes: lock })}</p>}
           <Field label={t('settings.theme.label')}>
             {(id) => (
               <select id={id} value={theme} onChange={(e) => { setTheme(e.target.value as SettingsData['theme']); }}>
@@ -329,8 +359,8 @@ export function Settings(): ReactNode {
               </select>
             )}
           </Field>
-          <Field label={t('settings.pins.label')} hint={t('settings.pins.hint')}>
-            {(id, d) => <textarea id={id} aria-describedby={d} rows={3} spellCheck={false} value={pins} onChange={(e) => { setPins(e.target.value); }} />}
+          <Field error={validation.fieldError('pins')} label={t('settings.pins.label')} hint={t('settings.pins.hint')}>
+            {(id, d) => <textarea id={id} {...validation.control('pins')} aria-describedby={d} rows={3} spellCheck={false} value={pins} onChange={(e) => { setPins(e.target.value); }} />}
           </Field>
           <p className="hint">{t('settings.pins.count', { count: pins.split('\n').filter((line) => line.trim() !== '').length })}</p>
         </fieldset>
@@ -588,6 +618,7 @@ function ScanPrivacySection(): ReactNode {
   const services = useServices();
   const i18n = useI18nOptional();
   const t = i18n?.t ?? SOURCE_TRANSLATOR.t;
+  const validation = useSettingsValidation();
   // What this form was filled from: saving over a newer save could undo a private path or cover lookups turned on there.
   const filledFrom = useRef<string | undefined>(undefined);
   const [cfg, setCfg] = useState<ScanPrivacySettings>(() => {
@@ -613,6 +644,7 @@ function ScanPrivacySection(): ReactNode {
   };
 
   const save = (confirmed: string | undefined): void => {
+    validation.clear();
     if (scanOptionsText() !== filledFrom.current) {
       filledFrom.current = scanOptionsText();
       setCfg(loadScanPrivacy(browserStorage()));
@@ -620,16 +652,31 @@ function ScanPrivacySection(): ReactNode {
       setMessage({ kind: 'warn', text: { key: 'settings.changedElsewhere' } });
       return;
     }
+    setMessage(undefined);
+    let field = '';
     try {
       const endpoints: Record<string, string> = {};
-      for (const [k, v] of Object.entries(cfg.endpoints)) if (v.trim() !== '') endpoints[k] = checkScanEndpoint(v, cfg.transport);
+      for (const [k, v] of Object.entries(cfg.endpoints)) {
+        if (v.trim() === '') continue;
+        field = `endpoint-${k}`;
+        endpoints[k] = checkScanEndpoint(v, cfg.transport);
+      }
       const indexerUrls: Record<string, string> = {};
-      for (const [k, v] of Object.entries(cfg.indexerUrls)) if (v.trim() !== '') indexerUrls[k] = checkIndexerUrl(v, cfg.transport);
+      for (const [k, v] of Object.entries(cfg.indexerUrls)) {
+        if (v.trim() === '') continue;
+        field = cfg.source === 'indexer' ? `indexer-${k}` : 'source';
+        indexerUrls[k] = checkIndexerUrl(v, cfg.transport);
+      }
       const ok = (n: number, min: number, max: number): boolean => Number.isInteger(n) && n >= min && n <= max;
+      field = 'window';
       if (!ok(cfg.windowBlocks, 0, 100_000)) throw new UserFacingError({ key: 'settings.scanPrivacy.errWindow' });
+      field = !ok(cfg.jitterMinMs, 0, 10_000) ? 'jitterMin' : 'jitterMax';
       if (!ok(cfg.jitterMinMs, 0, 10_000) || !ok(cfg.jitterMaxMs, 0, 10_000) || cfg.jitterMinMs > cfg.jitterMaxMs) throw new UserFacingError({ key: 'settings.scanPrivacy.errDelays' });
+      field = 'budget';
       if (!ok(cfg.openLaneBudget, 1, 100_000)) throw new UserFacingError({ key: 'settings.scanPrivacy.errBudget' });
+      field = 'flood';
       if (!ok(lanes.floodPerBlock, 1, MAX_FLOOD_PER_BLOCK)) throw new UserFacingError({ key: 'settings.scanLanes.errFlood' });
+      field = '';
       const next = { ...cfg, endpoints, indexerUrls };
       // The stored values match what this form was filled from (checked above): compare against them.
       const before = loadScanPrivacy(browserStorage());
@@ -647,7 +694,8 @@ function ScanPrivacySection(): ReactNode {
       filledFrom.current = scanOptionsText();
       setMessage(saved ? { kind: 'ok', text: { key: 'settings.scanPrivacy.saved' } } : { kind: 'warn', text: { key: 'settings.scanPrivacy.refused' } });
     } catch (err) {
-      setMessage({ kind: 'error', text: captureUserMessage(err) });
+      const text = captureUserMessage(err);
+      if (!validation.reject(field, text)) setMessage({ kind: 'error', text });
     }
   };
 
@@ -677,7 +725,7 @@ function ScanPrivacySection(): ReactNode {
   };
 
   return (
-    <form onSubmit={onSave} className="stack" noValidate>
+    <form onSubmit={onSave} onChange={validation.clear} className="stack" noValidate>
       <fieldset>
         <legend>{t('settings.scanPrivacy.legend')}</legend>
         <p className="hint">
@@ -697,33 +745,33 @@ function ScanPrivacySection(): ReactNode {
           <label htmlFor="scan-require-proxy">{t('settings.scanPrivacy.requireProxy')}</label>
         </div>
         {services.chains.map((c) => (
-          <Field key={c.chainId} label={t('settings.scanPrivacy.endpoint', { chain: c.name })} hint={cfg.transport === 'local-proxy' ? t('settings.scanPrivacy.endpointRequired') : t('settings.scanPrivacy.endpointOptional')}>
-            {(id, d) => <input id={id} aria-describedby={d} type="url" autoComplete="off" spellCheck={false} value={cfg.endpoints[String(c.chainId)] ?? ''} onChange={(e) => { set({ endpoints: { ...cfg.endpoints, [String(c.chainId)]: e.target.value } }); }} />}
+          <Field error={validation.fieldError(`endpoint-${String(c.chainId)}`)} key={c.chainId} label={t('settings.scanPrivacy.endpoint', { chain: c.name })} hint={cfg.transport === 'local-proxy' ? t('settings.scanPrivacy.endpointRequired') : t('settings.scanPrivacy.endpointOptional')}>
+            {(id, d) => <input id={id} {...validation.control(`endpoint-${String(c.chainId)}`)} aria-describedby={d} type="url" autoComplete="off" spellCheck={false} value={cfg.endpoints[String(c.chainId)] ?? ''} onChange={(e) => { set({ endpoints: { ...cfg.endpoints, [String(c.chainId)]: e.target.value } }); }} />}
           </Field>
         ))}
-        <Field label={t('settings.scanPrivacy.source')}>
-          {(id) => (
-            <select id={id} value={cfg.source} onChange={(e) => { set({ source: e.target.value === 'indexer' ? 'indexer' : 'rpc' }); }}>
+        <Field error={validation.fieldError('source')} label={t('settings.scanPrivacy.source')}>
+          {(id, d) => (
+            <select id={id} aria-describedby={d} {...validation.control('source')} value={cfg.source} onChange={(e) => { set({ source: e.target.value === 'indexer' ? 'indexer' : 'rpc' }); }}>
               <option value="rpc">{t('settings.scanPrivacy.sourceRpc')}</option>
               <option value="indexer">{t('settings.scanPrivacy.sourceIndexer')}</option>
             </select>
           )}
         </Field>
         {cfg.source === 'indexer' && services.chains.map((c) => (
-          <Field key={c.chainId} label={t('settings.scanPrivacy.indexerUrl', { chain: c.name })}>
-            {(id) => <input id={id} type="url" autoComplete="off" spellCheck={false} value={cfg.indexerUrls[String(c.chainId)] ?? ''} onChange={(e) => { set({ indexerUrls: { ...cfg.indexerUrls, [String(c.chainId)]: e.target.value } }); }} />}
+          <Field error={validation.fieldError(`indexer-${String(c.chainId)}`)} key={c.chainId} label={t('settings.scanPrivacy.indexerUrl', { chain: c.name })}>
+            {(id, d) => <input id={id} aria-describedby={d} {...validation.control(`indexer-${String(c.chainId)}`)} type="url" autoComplete="off" spellCheck={false} value={cfg.indexerUrls[String(c.chainId)] ?? ''} onChange={(e) => { set({ indexerUrls: { ...cfg.indexerUrls, [String(c.chainId)]: e.target.value } }); }} />}
           </Field>
         ))}
-        <Field label={t('settings.scanPrivacy.window')} hint={t('settings.scanPrivacy.windowHint')}>
-          {(id, d) => <input id={id} aria-describedby={d} type="number" min={0} value={Number.isNaN(cfg.windowBlocks) ? '' : cfg.windowBlocks} onChange={(e) => { set({ windowBlocks: num(e.target.value) }); }} />}
+        <Field error={validation.fieldError('window')} label={t('settings.scanPrivacy.window')} hint={t('settings.scanPrivacy.windowHint')}>
+          {(id, d) => <input id={id} {...validation.control('window')} aria-describedby={d} type="number" min={0} value={Number.isNaN(cfg.windowBlocks) ? '' : cfg.windowBlocks} onChange={(e) => { set({ windowBlocks: num(e.target.value) }); }} />}
         </Field>
-        <Field label={t('settings.scanPrivacy.jitterMin')}>{(id) => <input id={id} type="number" min={0} value={Number.isNaN(cfg.jitterMinMs) ? '' : cfg.jitterMinMs} onChange={(e) => { set({ jitterMinMs: num(e.target.value) }); }} />}</Field>
-        <Field label={t('settings.scanPrivacy.jitterMax')}>{(id) => <input id={id} type="number" min={0} value={Number.isNaN(cfg.jitterMaxMs) ? '' : cfg.jitterMaxMs} onChange={(e) => { set({ jitterMaxMs: num(e.target.value) }); }} />}</Field>
-        <Field label={t('settings.scanPrivacy.budget')} hint={t('settings.scanPrivacy.budgetHint')}>
-          {(id, d) => <input id={id} aria-describedby={d} type="number" min={1} value={Number.isNaN(cfg.openLaneBudget) ? '' : cfg.openLaneBudget} onChange={(e) => { set({ openLaneBudget: num(e.target.value) }); }} />}
+        <Field error={validation.fieldError('jitterMin')} label={t('settings.scanPrivacy.jitterMin')}>{(id, d) => <input id={id} aria-describedby={d} {...validation.control('jitterMin')} type="number" min={0} value={Number.isNaN(cfg.jitterMinMs) ? '' : cfg.jitterMinMs} onChange={(e) => { set({ jitterMinMs: num(e.target.value) }); }} />}</Field>
+        <Field error={validation.fieldError('jitterMax')} label={t('settings.scanPrivacy.jitterMax')}>{(id, d) => <input id={id} aria-describedby={d} {...validation.control('jitterMax')} type="number" min={0} value={Number.isNaN(cfg.jitterMaxMs) ? '' : cfg.jitterMaxMs} onChange={(e) => { set({ jitterMaxMs: num(e.target.value) }); }} />}</Field>
+        <Field error={validation.fieldError('budget')} label={t('settings.scanPrivacy.budget')} hint={t('settings.scanPrivacy.budgetHint')}>
+          {(id, d) => <input id={id} {...validation.control('budget')} aria-describedby={d} type="number" min={1} value={Number.isNaN(cfg.openLaneBudget) ? '' : cfg.openLaneBudget} onChange={(e) => { set({ openLaneBudget: num(e.target.value) }); }} />}
         </Field>
-        <Field label={t('settings.scanLanes.flood')} hint={t('settings.scanLanes.floodHint')}>
-          {(id, d) => <input id={id} aria-describedby={d} type="number" min={1} max={MAX_FLOOD_PER_BLOCK} value={Number.isNaN(lanes.floodPerBlock) ? '' : lanes.floodPerBlock} onChange={(e) => { setLane({ floodPerBlock: num(e.target.value) }); }} />}
+        <Field error={validation.fieldError('flood')} label={t('settings.scanLanes.flood')} hint={t('settings.scanLanes.floodHint')}>
+          {(id, d) => <input id={id} {...validation.control('flood')} aria-describedby={d} type="number" min={1} max={MAX_FLOOD_PER_BLOCK} value={Number.isNaN(lanes.floodPerBlock) ? '' : lanes.floodPerBlock} onChange={(e) => { setLane({ floodPerBlock: num(e.target.value) }); }} />}
         </Field>
         <div className="check">
           <input id="scan-spam-score" type="checkbox" checked={lanes.spamScoring} onChange={(e) => { setLane({ spamScoring: e.target.checked }); }} />

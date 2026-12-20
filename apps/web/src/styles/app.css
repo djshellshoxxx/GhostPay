@@ -203,6 +203,7 @@ legend { padding: 0 6px; font-weight: var(--font-weight-semibold); }
     grid-template-rows: subgrid;
     grid-row: span 3;
   }
+  .rpc-row > .field:has([aria-invalid="true"]) { grid-row: span 4; }
   .rpc-test-row { grid-column: 1 / -1; }
 }
 
