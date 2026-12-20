@@ -312,3 +312,22 @@ test('L7-M2: a nonempty archive without index.html is rejected', () => {
     expectFail(verify(rel), /FAIL {2}ghostpay-web\/index\.html missing/);
   });
 });
+
+// SUPPLY-CHAIN-CI-07 (BL-02): the CI release build job installs no Foundry, so its manifest records tools.forge as
+// `not-installed`. The `tools` block describes the builder's machine; verification must not depend on it at all.
+test('the manifest tools block is not read: any tools value, or none, verifies the same way', () => {
+  const normalised = [];
+  for (const tools of [undefined, {}, { node: 'v22.0.0', forge: 'not-installed' }, { node: 'v22.0.0', forge: 'forge Version: 1.8.5-stable' }, 'not an object']) {
+    withRelease({}, (rel) => {
+      const p = join(rel.dir, 'release-manifest.json');
+      const m = JSON.parse(readFileSync(p, 'utf8'));
+      if (tools === undefined) delete m.tools; else m.tools = tools;
+      writeFileSync(p, `${JSON.stringify(m, null, 2)}\n`);
+      writeSums(rel.dir, [rel.tarball, 'sbom.cdx.json', 'release-manifest.json']);
+      const res = verify(rel);
+      assert.equal(res.status, 0, `tools=${JSON.stringify(tools)}: ${res.out}`);
+      normalised.push(res.out.split(rel.dir).join('<dir>').replace(/[0-9a-f]{64}/g, '<sha256>').replace(/\b\d+ bytes\b/g, '<n> bytes'));
+    });
+  }
+  for (const out of normalised) assert.equal(out, normalised[0], 'verification output does not depend on the tools block');
+});

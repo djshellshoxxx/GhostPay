@@ -1,5 +1,30 @@
 # AI development handoff
 
+## Standard payment integration, 2026-12-20
+
+- Base `d428dffc57472149bf64bfced016965a972e3b7a`. All 261 inventoried PR tips rechecked. The reviewed sources start with draft #1032 at `11c368763e49c9d1298aab388e433ff5baf5c3db`. Its PR description pins the sources and four reverts. Prior logs and planning inventories remain on the donor refs. No historical result qualifies the current commit.
+- Integrated additional payment, key, recovery and release work from #770, #836, #838, #847, #854, #885, #886, #897, #908, #914, #920 (selected recovery checks only), #929, #940, #941, #947, #966, #975, #994, #1010, #1014, #1026–#1031. Preserve the source refs. Scope and ownership are recorded in [ACTIVE_WORK.md](ACTIVE_WORK.md).
+- The local library and Chromium devnet stages passed at `5c6af9f2e`. Its CLI doctor failed because of a test fixture with overlapping key roles. The corrected CLI passed 124 checks at `b4602d587`. Lean browser journeys passed seven focused checks at `5c6af9f2e` including encrypted journal restore and independent browser recovery. Seven full-build checks passed at `d30fd9f7d` including recovery and script-free help. Run the pinned candidate gates again before qualification.
+- Keep the [offline key reader](../../tools/offline-recovery/README.md) and [attempt reader](../../tools/payment-journal-reader/README.md) separate from the hosted site. Close older tabs before upgrading. A browser vault alone is insufficient protection against site data loss.
+- Unsigned, testnet only. Hosted CI, native Tor verification, release trust roots, independently verified chain data and signed deployment manifests remain separate gates. The normal unconfigured Pages build disables payment. Never supply synthetic keys or test manifests to satisfy release checks.
+
+## Lane A + Lane B result, 2026-12-17 (lead session `01Tj2Yd2ty97sH1h9nNq5Zgp`)
+
+Main pin `d428dffc57472149bf64bfced016965a972e3b7a`. Scope: standard-payment beta; nothing merged to main by this worker.
+
+- **Lane A:** branch `claude/kind-noether-z6oaeu`, draft PR #1032. 37 source PR heads net (41 merged, 4 reverted: #920, #943, #955, #981). Heads and CI per PR are in the #1032 body. Dependencies, workflow, contract, relayer, crypto and dormant-module PRs were left out on purpose; list in #1032.
+- **Lane B:** #1030 (CLI `export` refuses wrong-typed optional fields, head `a71937a62`), #1031 (sweep discard salvage keeps good locks and never drops a pending lock; backup merge order, head `a967faf68`). Both drafts, red first, lead re-ran red on base and green on head. B3 (`claude/release-trust-1797493641`, head `e0ff00fd7`) reviewed `releaseKeys.ts` and `bundledManifests.ts`: no defect, claim commit only, no PR.
+- **Real results.** First full `node scripts/agent/affected.mjs --run --checks typecheck,lint,test` on `13f241b67` (root config changed, so full suite): exit 1. Typecheck and lint clean. Tests: 1 failure in `packages/qr-exchange` (`optical-boundary.test.ts`, from #943) and 2 in `apps/web` (`attemptStatus.differential`, `lifecycle.regressions` case 8). Hosted CI on the same head was red in `ts-test (rest-0)`, `ts-test (web)`, `e2e (full)`, `e2e (lean)` for the same causes plus the `c12-sweep-safety` e2e (from #920).
+- **Causes, each checked:** #943 and #920 were green only on a base older than main commit `e051cc005` (2026-12-10, vault-only seller keys, QR header read); main now needs backup before the meta address shows, and reads the QR header twice. #955 returns `rpc-error` for a reorged block whose transaction still reports it; main's own `lifecycle.regressions` case 8 expects `pending`. #981 carries the older expectation. Not settled by rule: all four merges reverted, none edited or closed. Owners of those PRs must refresh against main or settle the finality semantics.
+- **After reverts (head `3752c2c61`), scoped re-runs only:** qr-exchange 17 files, 297 tests passed; web system-invariants, attemptStatus, WalletAttempts 11 files, 114 tests passed; chain-adapters 28 files, 573 passed, 22 skipped (no forge or anvil here, a skip is not a pass); typecheck clean for web and chain-adapters. **Not re-run:** the full 71-workspace suite and any e2e. Hosted CI on #1032 is the gate. `bash scripts/scan-secrets.sh`: OK on the Lane A branch.
+- **Not run anywhere:** forge, anvil, solc, browser matrix beyond one local Playwright repro of the c12 spec (failed before the revert, then removed with #920).
+- **Open items:** `discardSweepJournalAfterReview` in `apps/web/src/state.tsx` drops the legacy sessionStorage journal without salvaging its locks (file claimed by other PRs, not touched). `RELEASE_PUBLIC_KEYS` is not frozen (hardening only). CLI `--out -` writes a file named `-`; `export --in X --out X --force` overwrites input. Context7 was down all session; no library API was needed.
+
+Refreshed 2026-12-16 (scope reconciliation worker); the 2026-12-03 body below is kept for its dated findings. Read the [2026-12-15 owner scope](OWNER_SCOPE_20261215_PPV2_HOLD.md) and [reconciliation](SCOPE_RECONCILIATION_20261216.md) first.
+
+- **Current pin (2026-12-16):** main `d428dffc57472149bf64bfced016965a972e3b7a` (merge of #1005). Open PRs: 237, of which 185 are drafts (GitHub search API, 2026-12-16). Integration lease generation 90 was released after #1005. `main` still has no branch protection (`404 Branch not protected`, 2026-12-16). #938, #971, #1003 and #1005 are merged; #1008 (owner scope) is open.
+- **Superseded below:** the sweep-journal known-gap bullet. #947 (cross-tab Web Lock) is a clean open draft, not landed; do not describe it as merged.
+
 Source-pinned on 2026-12-03 by the docs-salvage worker. Replaces the unfilled template.
 
 - Repository: djshellshoxxx/GhostPay. Target: GitHub Pages browser beta (lean build), experimental, testnet-only, not audited.

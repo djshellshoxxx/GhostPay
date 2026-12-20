@@ -48,6 +48,11 @@ No dependency, workflow, contract, network, storage-format or chain change. No s
 - After the review fixes: 380 focused tests passed (i18n, session, tags, payment-key export, App shell, Seller keys),
   `tsc` clean, ESLint clean on the changed files.
 
+- Hosted CI at the final head `5ae13a96`: 42 passed, 0 failed, 3 deploy-only or release jobs skipped.
+- Merged on main `803cddea11fe54f4c7357660c17f4b9e41b58ca2` (tree identical to `5ae13a96`) through PR #972 under
+  integration lock generation 88, acquired and released on `automation/ghostpay-integration-lock`. Hosted CI on that
+  main commit: 32 of 32 passed.
+
 ## Independent review (AI-assisted, light) and disposition
 
 No critical or high findings.
