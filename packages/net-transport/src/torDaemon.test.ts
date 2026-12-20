@@ -96,11 +96,13 @@ describe.skipIf(!HAS_TOR)('M5: real local Tor daemon integration (tor binary on 
     const child = spawn('tor', ['-f', torrcPath], { stdio: ['ignore', 'pipe', 'pipe'] });
     procs.push(child);
     await new Promise<void>((resolveReady, rejectReady) => {
-      const timeout = setTimeout(() => rejectReady(new Error(`tor failed to open SocksPort: ${logs.join('')}`)), 10_000);
+      const timeout = setTimeout(() => rejectReady(new Error(`tor failed to start event loop: ${logs.join('')}`)), 15_000);
       const onChunk = (chunk: Buffer): void => {
         const text = chunk.toString('utf8');
         logs.push(text);
-        if (logs.join('').includes('Opened Socks listener connection (ready)')) {
+        const joined = logs.join('');
+        // Wait until Tor finishes geoip parsing and enters its libevent loop servicing SocksPort
+        if (joined.includes('Opened Socks listener connection (ready)') && joined.includes('Bootstrapped 0%')) {
           clearTimeout(timeout);
           resolveReady();
         }
@@ -120,14 +122,14 @@ describe.skipIf(!HAS_TOR)('M5: real local Tor daemon integration (tor binary on 
           enabled: true,
           proxyUrl: `socks5h://127.0.0.1:${String(socksPort)}`,
           isolate: 'per-purpose',
-          connectTimeoutMs: 600,
-          requestTimeoutMs: 600,
+          connectTimeoutMs: 5_000,
+          requestTimeoutMs: 5_000,
         }),
       );
 
       // 1) Real Tor daemon accepts GhostPay's RFC 1928 + RFC 1929 IsolateSOCKSAuth handshake
       const st = await tor.selfTest();
-      expect(st.ok).toBe(true);
+      expect(st.ok, JSON.stringify(st.checks)).toBe(true);
       expect(tor.isBlocked()).toBe(false);
 
       // 2) Hostname & v3 onion requests send ATYP 0x03 (never IP literal); offline Tor holds or refuses without circuit
@@ -143,7 +145,7 @@ describe.skipIf(!HAS_TOR)('M5: real local Tor daemon integration (tor binary on 
         }
       };
 
-      await expectOfflineTorReject(tor.fetch('health')(`http://${DDG}/health`));
+      await expectOfflineTorReject(tor.fetch('health', { timeoutMs: 600 })(`http://${DDG}/health`));
       await expectOfflineTorReject(
         tor.rpcTransport('read-address').send('https://rpc.example.test/v1', '{"jsonrpc":"2.0","id":1,"method":"eth_chainId","params":[]}', {
           timeoutMs: 600,
