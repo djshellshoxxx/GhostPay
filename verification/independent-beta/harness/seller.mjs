@@ -33,12 +33,25 @@ export async function createSellerKeys(page, origin) {
 export async function unlockSellerKeys(page, origin) {
   if (page.url() === 'about:blank' || !page.url().startsWith(origin)) await page.goto(`${origin}/`);
   await nav(page).getByRole('button', { name: 'Seller keys' }).click();
-  if (await visible(page.locator('code', { hasText: /^st:eth:0x/ }), 1_500)) return 'already-loaded';
+  const meta = page.locator('code', { hasText: /^st:eth:0x/ });
+  if (await visible(meta, 1_500)) return 'already-loaded';
   const pass = page.getByLabel('Vault passphrase', { exact: true });
-  if (!(await visible(pass, 10_000))) return 'no-vault-form';
-  await pass.fill(SELLER_PASSPHRASE);
-  await page.getByRole('button', { name: 'Unlock saved vault' }).click();
-  return (await visible(page.locator('code', { hasText: /^st:eth:0x/ }), 30_000)) ? 'unlocked' : 'unlock-failed';
+  const waiver = page.getByLabel(/To continue without a backup, type/);
+  if (await visible(pass, 10_000)) {
+    await pass.fill(SELLER_PASSPHRASE);
+    await page.getByRole('button', { name: 'Unlock saved vault' }).click();
+    if (!(await visible(page.getByText('Encrypted vault unlocked. Seller keys are back in memory.', { exact: true }), 30_000))) {
+      return 'unlock-failed';
+    }
+  } else if (!(await visible(waiver, 1_500))) {
+    return 'no-vault-form';
+  }
+  // A vault-only session must acknowledge the backup warning separately in each tab.
+  if (await visible(waiver, 1_500)) {
+    await waiver.fill('continue without backup');
+    await page.getByRole('button', { name: 'Continue without a backup' }).click();
+  }
+  return (await visible(meta, 5_000)) ? 'unlocked' : 'unlock-failed';
 }
 
 /** Create a fixed-price native invoice on Base Sepolia, registered for local matching. Returns { link }. */

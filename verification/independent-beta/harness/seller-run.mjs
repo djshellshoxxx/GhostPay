@@ -149,7 +149,10 @@ async function runScenario(launcher, origin, scenario) {
       adopt(world.sellerCtx, 'S2', await world.sellerCtx.newPage());
     };
     const S2 = adopt(sellerCtx, 'S2', await sellerCtx.newPage());
-    if ((await unlockSellerKeys(S2, origin)) === 'unlock-failed') throw new Error('harness: second seller tab could not unlock keys');
+    const sellerUnlock = await unlockSellerKeys(S2, origin);
+    if (sellerUnlock !== 'already-loaded' && sellerUnlock !== 'unlocked') {
+      throw new Error(`harness: second seller tab could not unlock keys (${sellerUnlock})`);
+    }
     adopt(payerCtx, 'P', payerCtx.pages()[0] ?? (await payerCtx.newPage()));
     // A second, independent payer (its own profile and journal) for a second payment of the same invoice.
     world.payer2 = async () => {

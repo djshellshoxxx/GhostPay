@@ -34,10 +34,10 @@ $('run').onclick = async function() {
       return 'Home heading visible in the application';
     });
     if (boot) {
-      await check('Four browser self-checks', async () => {
+      await check('Browser self-checks', async () => {
         const nodes = await until(() => {
           const nodes = app.document.querySelectorAll('.browser-checks-list strong[data-result]');
-          return nodes.length === 4 ? Array.from(nodes) : null;
+          return nodes.length >= 5 ? Array.from(nodes) : null;
         }, 'Capability results unavailable');
         const values = nodes.map(el => el.parentNode.querySelector('span').textContent + ' = ' + el.dataset.result);
         positive(nodes.every(el => el.dataset.result === 'pass'), values.join(', ')); return values;
