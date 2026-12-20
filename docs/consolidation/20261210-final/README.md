@@ -441,3 +441,19 @@ The updated PR body reports multiple local/intermediate test stages and fixes, i
 Repository controls are unchanged: main unprotected, required checks off, zero rulesets, authoritative lock released at generation 90 on `fc64e08dfaa078400b71f1b68432ec8006ef73f8`. Inventory remains 1,185 refs / 1,142 distinct tips / 35 archive refs / 262 open PRs. #1033 remains blocked on a stable final head, completed allowed CI with accurate accounting, explicit exclusion of cancelled FHE execution, independent exact-tree review/tests, protected approval enforcement, then its owner's normal lease/merge/release and post-main verification.
 
 No lease, merge, rerun, deployment, workflow enablement, source-ref deletion or source-ref change by consolidation. Payments-enabled release remains **NO-GO**.
+
+
+
+### Checkpoint — 2026-12-20T03:17:08Z — #1033 exact-head CI settled; sole allowed failure is known Mythril registry set (marker: gp-final-pr1033-c17bed2-ci-mythril-known11)
+
+The exact [#1033](https://github.com/djshellshoxxx/GhostPay/pull/1033) head remains `c17bed2a2b6b2b38bfe04ec6bf5d6907c8c294b8`, tree `b533b4ac6447a286a828dc4e6fd9405c7815c8a9`, exactly matching GitHub test-merge `6f62466388038829f43e96852ea111f26bd93b5a` on unchanged main.
+
+All current-head allowed workflows settled. Eight succeeded: CI, Integration, Beta acceptance, Pages, Hosting kit, CLI operator qualification, Tor Browser compatibility and mobile browser qualification. Contract analysis failed only in Mythril; Echidna succeeded. Two separately successful P13/TFHE workflows remain cancelled-scope and are excluded from qualification rather than counted as passes.
+
+The Mythril artifact [17343613540](https://github.com/djshellshoxxx/GhostPay/actions/runs/50568659724/artifacts/17343613540) was independently downloaded and parsed. Metadata pins requested and checkout commits to the exact #1033 head, runner exit 1, complete untruncated 283,806-byte report, SHA-256 `74ca39fc912af03cbe4a1996ae2dab71b2f15fd58d32659a11529c91143f94c0`. All five target documents completed with `success: true`. The report contains 11 findings (eight Low, three Medium), and every exact fingerprint matches existing #819 registry records R1–R11. Timeout-dependent R12 and R13 did not reproduce. Comparing main to #1033 shows no `packages/contracts/**` changes, so there is no candidate contract-source delta or new analyzer finding.
+
+The strict gate remains correctly red because the #819 disposition registry/gate is not on main. This classification does not import its owner approvals or authorize bypass. #1033 still lacks an independent approving review; branch-local active claims remain current; main is unprotected with required checks off and zero rulesets. The authoritative lock remains released generation 90 at `fc64e08dfaa078400b71f1b68432ec8006ef73f8`.
+
+Inventory remains 1,185 refs / 1,142 distinct tips / 35 archive refs / 262 open PRs. Remaining gates are the existing owner lane's independent exact-tree review and bounded validation; explicit non-FHE scope acceptance; protected approval/check enforcement; resolution through a refreshed, protected #819 gate or an owner-approved equivalent without suppressing evidence; then normal non-force lease/merge/release and post-main verification.
+
+No consolidation lease, merge, rerun, deployment, workflow enablement or ref change/deletion occurred. Payments-enabled release remains **NO-GO**.
