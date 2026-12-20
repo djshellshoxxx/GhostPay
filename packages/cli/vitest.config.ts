@@ -23,6 +23,8 @@ export default defineConfig({
       '@ghostpay/merchant-hooks': src('merchant-hooks'),
       '@ghostpay/merchant-ledger': src('merchant-ledger'),
       '@ghostpay/sandbox': src('sandbox'),
+      '@ghostpay/net-transport': src('net-transport'),
+      '@ghostpay/net-harness': src('net-harness'),
     },
   },
   test: {

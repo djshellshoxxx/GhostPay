@@ -2,6 +2,7 @@ import { constants } from 'node:fs';
 import { link, lstat, mkdtemp, open, rename, rm } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fetchTransport } from '@ghostpay/chain-adapters';
+import { createTorTransportFactory } from '@ghostpay/net-transport';
 import { MAX_BINARY_BYTES, MAX_INPUT_CHARS, type Io } from './io.js';
 
 /** The slice of `process` the adapter needs; injectable for tests. */
@@ -123,6 +124,7 @@ export function createNodeIo(p: NodeEnv): Io {
     readFile: readTextFile,
     readSecretFile: (path) => readTextFile(path, true, p.platform ?? process.platform),
     rpcTransport: fetchTransport,
+    createTorTransport: (config) => createTorTransportFactory(config),
     readBinaryFile,
     writeBinaryFile: (path, data, options) => writeTextFile(path, data, options.overwrite),
     readBinaryStdin: async () => {

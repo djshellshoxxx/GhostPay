@@ -62,7 +62,7 @@ export const scanCommands: readonly Command[] = [{
         if (saved.complete) throw usageError('SCAN_COMPLETE', 'this scan range is complete; start a new explicit range.');
         cursor = reportCursor(saved);
       }
-      const session = await verifiedContext(ctx, a, chain);
+      const session = await verifiedContext(ctx, a, chain, 'scan-bulk');
       if (session.manifestDigest !== trust.digest) throw failError('MANIFEST_CHANGED', 'manifest changed while the scan was prepared.');
       if (cursor.last !== undefined) {
         const last = await session.client.getBlock(cursor.last.number);

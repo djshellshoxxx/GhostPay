@@ -7,20 +7,47 @@ import {
 import { SolanaStealthError } from '@ghostpay/chain-solana';
 import { TronError } from '@ghostpay/chain-tron';
 import { parseStrictJson } from '@ghostpay/invoice-schema';
+import {
+  DEFAULT_TOR_CONFIG, NetTransportError, parseTorConfig, parseTorEnv,
+  type Purpose, type TorConfig,
+} from '@ghostpay/net-transport';
 import { parseIntOption, requireValue, type Parsed } from './args.js';
 import type { Ctx } from './ctx.js';
 import { CliError, failError, ioError, usageError } from './io.js';
 
-export const ONLINE_OPTS = { online: 'flag', 'rpc-file': 'value', 'rpc-env': 'value', 'secondary-rpc-file': 'value', 'secondary-rpc-env': 'value', 'allow-insecure-localhost': 'flag' } as const;
+export const TOR_OPTS = {
+  tor: 'flag',
+  'tor-proxy': 'value',
+  'tor-strict': 'flag',
+  'tor-isolate': 'value',
+  'tor-timeout-ms': 'value',
+  'tor-allow-non-loopback-proxy': 'flag',
+} as const;
+export const ONLINE_OPTS = {
+  online: 'flag',
+  'rpc-file': 'value',
+  'rpc-env': 'value',
+  'secondary-rpc-file': 'value',
+  'secondary-rpc-env': 'value',
+  'allow-insecure-localhost': 'flag',
+  ...TOR_OPTS,
+} as const;
 export const MANIFEST_OPTS = { manifest: 'value', 'manifest-digest': 'value', 'release-key': 'multi' } as const;
 const MAX_RPC_CALLS = 256;
 const MAX_RPC_BYTES = 16 * 1024 * 1024;
 const RPC_DEADLINE_MS = 60_000;
+const ONION_HOST_RE = /^https?:\/\/[^/?#]*\.onion\.?(?:[:/?#]|$)/i;
+
+function mapNetTransportError(error: NetTransportError): CliError {
+  const isConfig = ['PROXY_LOCAL_DNS', 'PROXY_URL', 'INVALID_CONFIG', 'ONION_URL', 'URL_REJECTED'].includes(error.code);
+  return new CliError(isConfig ? 'config' : 'network', error.code, `Tor transport rejected (${error.code}): ${error.message}.`);
+}
 
 /** Sanitize library/provider failures without leaking their response bodies or endpoints. */
 export async function chainBoundary<T>(operation: () => Promise<T> | T): Promise<T> {
   try { return await operation(); } catch (error) {
     if (error instanceof CliError) throw error;
+    if (error instanceof NetTransportError) throw mapNetTransportError(error);
     if (error instanceof ChainAdapterError) {
       const kind = ['RPC_FAILURE', 'RESPONSE_TOO_LARGE'].includes(error.code) ? 'network'
         : ['RPC_URL_REJECTED', 'CHAIN_MISMATCH', 'INVALID_MANIFEST', 'DEPLOYMENT_UNVERIFIED'].includes(error.code) ? 'config'
@@ -33,6 +60,71 @@ export async function chainBoundary<T>(operation: () => Promise<T> | T): Promise
       throw failError(error.code, `chain input rejected (${error.code}): ${error.message}.`);
     throw failError('INVALID_INPUT', 'chain input or evidence is invalid.');
   }
+}
+
+/**
+ * Resolves Tor settings from `GHOSTPAY_TOR_*` environment variables and CLI Tor flags.
+ * Only called inside explicitly online commands (offline commands must not touch `env`).
+ */
+export function resolveCliTorConfig(ctx: Ctx, a: Parsed, forceEnabled = false): TorConfig {
+  const envCfg = parseTorEnv(ctx.io.env);
+  const proxyFlag = a.values.get('tor-proxy');
+  const isolateFlag = a.values.get('tor-isolate');
+  const timeoutFlag = a.values.get('tor-timeout-ms');
+  const requestTimeoutMs = timeoutFlag === undefined
+    ? envCfg.requestTimeoutMs
+    : parseIntOption(timeoutFlag, 'tor-timeout-ms', 1_000, 120_000);
+  const connectTimeoutMs = Math.min(envCfg.connectTimeoutMs, requestTimeoutMs);
+  const enabled = forceEnabled || a.flags.has('tor') || a.flags.has('tor-strict') || proxyFlag !== undefined || envCfg.enabled;
+  const envStrictSet = ctx.io.env['GHOSTPAY_TOR_STRICT'] !== undefined && ctx.io.env['GHOSTPAY_TOR_STRICT'].trim() !== '';
+  const strict = a.flags.has('tor-strict')
+    ? true
+    : envStrictSet
+      ? envCfg.strict
+      : enabled;
+  const merged: Record<string, unknown> = {
+    enabled,
+    strict,
+    proxyUrl: proxyFlag ?? envCfg.proxyUrl,
+    isolate: isolateFlag ?? envCfg.isolate,
+    connectTimeoutMs: enabled ? connectTimeoutMs : DEFAULT_TOR_CONFIG.connectTimeoutMs,
+    requestTimeoutMs,
+    allowOnion: envCfg.allowOnion,
+    allowNonLoopbackProxy: a.flags.has('tor-allow-non-loopback-proxy') || envCfg.allowNonLoopbackProxy,
+  };
+  return parseTorConfig(merged);
+}
+
+/** Reads and validates a private RPC endpoint from `--<prefix>-file` or `--<prefix>-env`. */
+export async function readRpcEndpoint(
+  ctx: Ctx,
+  a: Parsed,
+  prefix: 'rpc' | 'secondary-rpc',
+  opts: { readonly allowInsecureLocalhost: boolean; readonly torEnabled: boolean; readonly allowOnion: boolean },
+): Promise<string> {
+  const path = a.values.get(`${prefix}-file`);
+  const name = a.values.get(`${prefix}-env`);
+  if (path !== undefined && name !== undefined) throw usageError('RPC_SOURCE_AMBIGUOUS', 'choose one file or named environment source for each RPC endpoint.');
+  if (path === undefined && name === undefined) throw usageError('RPC_SOURCE_MISSING', 'a private RPC endpoint source is required: --rpc-file PATH or --rpc-env NAME.');
+  let value: string;
+  if (path !== undefined) value = await ctx.secret(path);
+  else {
+    if (name === undefined || !/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(name)) throw usageError('BAD_ENV_NAME', 'RPC environment options take a variable NAME, never its value.');
+    const configured = ctx.io.env[name];
+    if (configured === undefined || configured === '') throw ioError('ENV_UNSET', 'the requested RPC environment variable is not set.');
+    value = configured;
+  }
+  const raw = value.trim();
+  if (raw.length > 4096) throw new CliError('config', 'RPC_URL_REJECTED', 'RPC endpoint is too long.');
+  if (ONION_HOST_RE.test(raw) && !opts.torEnabled) {
+    throw new CliError('config', 'TOR_REQUIRED_FOR_ONION', 'a .onion RPC endpoint requires --tor (or GHOSTPAY_TOR_ENABLED=1) with a SOCKS5h proxy.');
+  }
+  const url = validateRpcUrl(raw, {
+    allowInsecureLocalhost: opts.allowInsecureLocalhost,
+    allowOnionHttp: opts.torEnabled && opts.allowOnion,
+  });
+  if (!url.startsWith('https:') && !url.startsWith('http:')) throw new CliError('config', 'RPC_URL_REJECTED', 'the CLI RPC transport requires HTTPS, or explicit loopback HTTP.');
+  return url;
 }
 
 export function configuredChain(a: Parsed, enabledOnly = false): ChainConfig {
@@ -78,44 +170,51 @@ export interface RpcSession {
 }
 
 /** Explicit opt-in, private endpoints, one shared request/byte/time budget per invocation. */
-export async function rpcSession(ctx: Ctx, a: Parsed, chain: ChainConfig): Promise<RpcSession> {
+export async function rpcSession(ctx: Ctx, a: Parsed, chain: ChainConfig, purpose: Purpose = 'read-address'): Promise<RpcSession> {
   if (!a.flags.has('online')) throw usageError('ONLINE_REQUIRED', 'this command needs explicit --online consent for read-only RPC requests.');
-  const transport = ctx.io.rpcTransport;
-  if (transport === undefined) throw new CliError('network', 'RPC_UNAVAILABLE', 'no RPC transport is available in this runtime.');
+  const torConfig = resolveCliTorConfig(ctx, a);
   const allowInsecureLocalhost = a.flags.has('allow-insecure-localhost');
-  const endpoint = async (prefix: 'rpc' | 'secondary-rpc'): Promise<string> => {
-    const path = a.values.get(`${prefix}-file`);
-    const name = a.values.get(`${prefix}-env`);
-    if (path !== undefined && name !== undefined) throw usageError('RPC_SOURCE_AMBIGUOUS', 'choose one file or named environment source for each RPC endpoint.');
-    if (path === undefined && name === undefined) throw usageError('RPC_SOURCE_MISSING', 'a private RPC endpoint source is required: --rpc-file PATH or --rpc-env NAME.');
-    let value: string;
-    if (path !== undefined) value = await ctx.secret(path);
-    else {
-      if (name === undefined || !/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(name)) throw usageError('BAD_ENV_NAME', 'RPC environment options take a variable NAME, never its value.');
-      const configured = ctx.io.env[name];
-      if (configured === undefined || configured === '') throw ioError('ENV_UNSET', 'the requested RPC environment variable is not set.');
-      value = configured;
-    }
-    const raw = value.trim();
-    if (raw.length > 4096) throw new CliError('config', 'RPC_URL_REJECTED', 'RPC endpoint is too long.');
-    const url = validateRpcUrl(raw, { allowInsecureLocalhost });
-    if (!url.startsWith('https:') && !url.startsWith('http:')) throw new CliError('config', 'RPC_URL_REJECTED', 'the CLI RPC transport requires HTTPS, or explicit loopback HTTP.');
-    return url;
-  };
-  const primary = await endpoint('rpc');
-  const secondaryUrl = a.values.has('secondary-rpc-file') || a.values.has('secondary-rpc-env') ? await endpoint('secondary-rpc') : undefined;
+  const endpointOpts = { allowInsecureLocalhost, torEnabled: torConfig.enabled, allowOnion: torConfig.allowOnion };
+  const primary = await readRpcEndpoint(ctx, a, 'rpc', endpointOpts);
+  const secondaryUrl = a.values.has('secondary-rpc-file') || a.values.has('secondary-rpc-env')
+    ? await readRpcEndpoint(ctx, a, 'secondary-rpc', endpointOpts)
+    : undefined;
   if (secondaryUrl === primary) throw new CliError('config', 'DUPLICATE_PROVIDER', 'the secondary endpoint must differ from the primary endpoint.');
-  const providerFingerprint = createHash('sha256').update('GhostPay/cli-rpc-configuration/v1\n').update(JSON.stringify({
-    chainId: chain.chainId, primary, secondary: secondaryUrl ?? null, allowInsecureLocalhost,
-  })).digest('hex');
+
+  let primaryTransport: RpcTransport;
+  let secondaryTransport: RpcTransport;
+  if (torConfig.enabled) {
+    if (ctx.io.createTorTransport === undefined) {
+      throw new CliError('network', 'TOR_UNAVAILABLE', 'Tor transport is not available in this runtime; refusing clearnet fallback.');
+    }
+    const torPrimary = ctx.io.createTorTransport(torConfig);
+    const check = await torPrimary.selfTest();
+    if (!check.ok) {
+      throw new CliError('network', 'TOR_PROXY_UNREACHABLE', 'Tor SOCKS5h proxy self-test failed; refusing clearnet fallback.');
+    }
+    primaryTransport = torPrimary.rpcTransport(purpose);
+    // Secondary provider uses an independent Tor credential source so two providers never share one circuit.
+    secondaryTransport = secondaryUrl === undefined ? primaryTransport : ctx.io.createTorTransport(torConfig).rpcTransport(purpose);
+  } else {
+    const direct = ctx.io.rpcTransport;
+    if (direct === undefined) throw new CliError('network', 'RPC_UNAVAILABLE', 'no RPC transport is available in this runtime.');
+    primaryTransport = direct;
+    secondaryTransport = direct;
+  }
+
+  const fingerprintPayload = torConfig.enabled
+    ? { chainId: chain.chainId, primary, secondary: secondaryUrl ?? null, allowInsecureLocalhost, tor: true, torIsolate: torConfig.isolate }
+    : { chainId: chain.chainId, primary, secondary: secondaryUrl ?? null, allowInsecureLocalhost };
+  const providerFingerprint = createHash('sha256').update('GhostPay/cli-rpc-configuration/v1\n').update(JSON.stringify(fingerprintPayload)).digest('hex');
   const stats = { calls: 0, bytes: 0, transportFailures: 0 };
   // Reserve each outstanding response's *maximum* before starting transport.
   // Both providers share this budget, including their initialization calls.
   let reservedBytes = 0;
   const started = ctx.io.nowSeconds() * 1000;
-  const bounded: RpcTransport = {
+  const deadlineMs = torConfig.enabled ? Math.max(RPC_DEADLINE_MS, torConfig.requestTimeoutMs * 6) : RPC_DEADLINE_MS;
+  const wrapTransport = (inner: RpcTransport): RpcTransport => ({
     async send(url, body, init) {
-      const remaining = RPC_DEADLINE_MS - (ctx.io.nowSeconds() * 1000 - started);
+      const remaining = deadlineMs - (ctx.io.nowSeconds() * 1000 - started);
       if (++stats.calls > MAX_RPC_CALLS || remaining <= 0)
         throw new ChainAdapterError('RPC_FAILURE', 'command RPC budget exhausted');
       const availableBytes = MAX_RPC_BYTES - stats.bytes - reservedBytes;
@@ -128,24 +227,35 @@ export async function rpcSession(ctx: Ctx, a: Parsed, chain: ChainConfig): Promi
       const allowance = Math.min(init.maxBytes, availableBytes);
       reservedBytes += allowance;
       try {
-        const text = await transport.send(url, body, { timeoutMs: Math.min(init.timeoutMs, remaining), maxBytes: allowance });
+        const text = await inner.send(url, body, { timeoutMs: Math.min(init.timeoutMs, remaining), maxBytes: allowance });
         const bytes = new TextEncoder().encode(text).length;
         // Do not trust injected or nonconforming transports to enforce maxBytes.
         if (bytes > allowance) throw new ChainAdapterError('RESPONSE_TOO_LARGE', 'RPC response exceeds its reserved byte limit');
         stats.bytes += bytes;
         return text;
-      } catch {
+      } catch (e) {
         stats.transportFailures++;
+        if (e instanceof NetTransportError) throw e;
         throw new ChainAdapterError('RPC_FAILURE', 'bounded RPC request failed');
       } finally {
         reservedBytes -= allowance;
       }
     },
+  });
+  const baseOptions = {
+    retries: torConfig.enabled ? 2 : 0,
+    ...(torConfig.enabled ? { baseDelayMs: 500 } : {}),
+    timeoutMs: torConfig.enabled ? torConfig.requestTimeoutMs : 5000,
+    maxResponseBytes: 1024 * 1024,
+    allowInsecureLocalhost,
+    allowOnionHttp: torConfig.enabled && torConfig.allowOnion,
+    chainRecheckMs: 0,
+    now: () => ctx.io.nowSeconds() * 1000,
   };
-  const options = { transport: bounded, retries: 0, timeoutMs: 5000, maxResponseBytes: 1024 * 1024,
-    allowInsecureLocalhost, chainRecheckMs: 0, now: () => ctx.io.nowSeconds() * 1000 };
-  const client = await createClient(chain, primary, options);
-  const secondary = secondaryUrl === undefined ? undefined : await createClient(chain, secondaryUrl, options);
+  const client = await createClient(chain, primary, { ...baseOptions, transport: wrapTransport(primaryTransport) });
+  const secondary = secondaryUrl === undefined
+    ? undefined
+    : await createClient(chain, secondaryUrl, { ...baseOptions, transport: wrapTransport(secondaryTransport) });
   return { client, ...(secondary === undefined ? {} : { secondary }), providerFingerprint, stats };
 }
 
@@ -154,11 +264,11 @@ export interface VerifiedContext extends RpcSession {
   readonly manifestDigest: string;
 }
 
-export async function verifiedContext(ctx: Ctx, a: Parsed, chain: ChainConfig): Promise<VerifiedContext> {
+export async function verifiedContext(ctx: Ctx, a: Parsed, chain: ChainConfig, purpose: Purpose = 'read-address'): Promise<VerifiedContext> {
   if (!chain.enabled || !chain.testnet) throw new CliError('unsupported', 'CHAIN_DISABLED', 'live GhostPay verification is limited to enabled testnets.');
   const manifest = await readManifest(ctx, requireValue(a, 'manifest'), chain.chainId);
   const trust = manifestTrust(manifest, a, true);
-  const session = await rpcSession(ctx, a, chain);
+  const session = await rpcSession(ctx, a, chain, purpose);
   await verifyDeployment(manifest, session.client, session.secondary === undefined ? {} : { secondary: session.secondary });
   return { ...session, manifest, manifestDigest: trust.digest };
 }
