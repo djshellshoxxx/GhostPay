@@ -1,7 +1,7 @@
 import { decodeMetaAddress } from '@ghostpay/core-crypto';
 import {
   BACKUP_INVENTORY_LIMITS as limits, buildInventoryEntry, checkpointKeyId, createBackupInventory,
-  createReconciliationApi, createTagArchiveApi, openBackupInventory, sealBackupInventory,
+  createReconciliationApi, inspectTagArchiveHeader, openBackupInventory, sealBackupInventory,
   sha256Hex, verifyBackupInventoryDigests,
   type BackupInventoryEntry, type BackupInventoryFileDigest, type BackupSessionProfile,
 } from '@ghostpay/ux-vault/portable';
@@ -13,7 +13,6 @@ import { getSessionPublic } from './session';
 import { inspectMasterBackup, inspectPaymentKeys, parsePublicRecord, STEALTH_EXPORT_FILENAMES } from './stealthExport';
 
 const { inspectReconciliationEnvelope } = createReconciliationApi();
-const { inspectArchive } = createTagArchiveApi();
 
 // Preserve a BOM for the strict parsers. Hash the exact bytes, never a re-encoding of the decoded string.
 const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
@@ -80,7 +79,7 @@ export async function createSavedInventory(
           inspectJournalBackup(decoder.decode(bytes), MAX_ATTEMPT_JOURNAL_PLAINTEXT_BYTES);
           return buildInventoryEntry({ ...base, kind: 'payment-journal-v1' });
         case 'ghostpay-tags.gpa':
-          inspectArchive(bytes);
+          inspectTagArchiveHeader(bytes);
           return buildInventoryEntry({ ...base, kind: 'tag-archive-v1' });
         default:
           return invalid();

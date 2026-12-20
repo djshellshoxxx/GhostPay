@@ -1,9 +1,10 @@
-import { createTagArchiveApi, type TagPayload, type TagSnapshotEntry } from '@ghostpay/ux-vault/portable';
+import { createTagPayloadValidator, type TagPayload, type TagSnapshotEntry } from '@ghostpay/ux-vault/portable';
 export type { TagPayload, TagSnapshotEntry } from '@ghostpay/ux-vault/portable';
-export const { validatePayload } = createTagArchiveApi(UserFacingError);
 import { bytesToHex, hexToBytes, utf8ToBytes } from '@noble/hashes/utils.js';
 import { UserFacingError } from './errors';
 import { captureActiveSessionVersionGuard } from './session';
+
+export const validatePayload = createTagPayloadValidator(UserFacingError);
 
 export interface EncryptedTagRecord {
   readonly schemaVersion: 1 | 2;
