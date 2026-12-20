@@ -1,5 +1,5 @@
 import { createReconciledClient, findChain, tokensForChain, verifyClaimedPayment, withSignal, type RpcClient } from '@ghostpay/chain-adapters';
-import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Field, Mono, Notice } from '../components/Common';
 import { isNeedsRpcMessage, NeedsRpcNotice } from '../components/NeedsRpcNotice';
 import { StealthExportArchive } from '../components/StealthExportArchive';
@@ -87,7 +87,9 @@ export function Scan(): ReactNode {
   const services = useServices();
   const currentSettings = useRef(app.settings);
   useLayoutEffect(() => { currentSettings.current = app.settings; }, [app.settings]);
-  const [chainId, setChainId] = useState<number>(services.chains[0]?.chainId ?? 84532);
+  const snapshot = app.scanSnapshot?.session === app.session ? app.scanSnapshot : undefined;
+  const [chainId, setChainId] = useState<number>(() => snapshot?.chainId ?? services.chains[0]?.chainId ?? 84532);
+  const startInput = useRef<HTMLInputElement>(null);
   const [start, setStart] = useState('');
   const [resume, setResume] = useState(true);
   const [deepScan, setDeepScan] = useState(false);
@@ -99,6 +101,7 @@ export function Scan(): ReactNode {
   const [routerOnlyBlocks, setRouterOnlyBlocks] = useState<readonly bigint[] | undefined>(undefined);
   const [lagNote, setLagNote] = useState<ScanText | undefined>(undefined);
   const [scanOwner, setScanOwner] = useState<{
+    readonly history: WeakSet<ScanMatch>;
     readonly exportRpc: ExportRpc;
     readonly assertRescanPath: () => void;
     readonly chainId: number;
@@ -125,6 +128,10 @@ export function Scan(): ReactNode {
   const keyId = app.session === undefined ? undefined : checkpointKeyId(app.session.spendingPublicKey, app.session.viewingPublicKey);
   const checkpoint = keyId === undefined ? undefined : services.checkpoints.load(chainId, keyId);
   const ownsCurrentScope = scanOwner !== undefined && keyId !== undefined && scanOwner.chainId === chainId && scanOwner.keyId === keyId && scanOwner.signerPublicKey === app.session?.signerPublicKey;
+  // The reconciliation ledger also compares array identity while an action is in flight.
+  const liveMatches = useMemo(() => ownsCurrentScope
+    ? app.matches.filter((m) => m.chainId === chainId && !scanOwner.history.has(m))
+    : [], [app.matches, chainId, ownsCurrentScope, scanOwner]);
   const autoArmed = autoRescan && !running && error === undefined && done !== undefined && ownsCurrentScope && checkpoint !== undefined;
 
   useEffect(() => {
@@ -190,7 +197,7 @@ export function Scan(): ReactNode {
   }, [app.session?.signerPublicKey, chainId, keyId]);
 
   useEffect(() => {
-    if (scanOwner !== undefined && (scanOwner.chainId !== chainId || scanOwner.keyId !== keyId || scanOwner.signerPublicKey !== app.session?.signerPublicKey)) {
+    if ((snapshot !== undefined && snapshot.chainId !== chainId) || (scanOwner !== undefined && !ownsCurrentScope)) {
       activeRun.current += 1;
       abort.current?.abort();
       abort.current = undefined;
@@ -207,7 +214,7 @@ export function Scan(): ReactNode {
       setLagNote(undefined);
       setAutoRescan(false);
     }
-  }, [app.session?.signerPublicKey, app.setMatches, chainId, keyId, scanOwner]);
+  }, [app.setMatches, chainId, ownsCurrentScope, scanOwner, snapshot]);
 
   if (app.session === undefined) {
     return (
@@ -219,8 +226,8 @@ export function Scan(): ReactNode {
     );
   }
 
-  const scanMatchesCurrentScope = scanOwner !== undefined && scanOwner.chainId === chainId && scanOwner.keyId === keyId && scanOwner.signerPublicKey === app.session.signerPublicKey;
-  const scopedMatches = scanMatchesCurrentScope ? app.matches.filter((match) => match.chainId === chainId) : [];
+  const remembered = snapshot?.chainId === chainId ? snapshot : undefined;
+  const scopedMatches = ownsCurrentScope || remembered !== undefined ? app.matches.filter((match) => match.chainId === chainId) : [];
   const routerOnlyNote = routerOnlyBlocks === undefined ? undefined : describeRouterOnly(routerOnlyBlocks, t);
 
   const begin = (opts?: { readonly append: true }): void => {
@@ -229,8 +236,12 @@ export function Scan(): ReactNode {
     if (sessionAtStart === undefined) return;
     // An automatic re-check only continues a clean scan of this exact scope from its checkpoint, and keeps its results.
     const append = opts?.append === true;
-    if (append && (!scanMatchesCurrentScope || checkpoint === undefined)) return;
-    const seed: readonly ScanMatch[] = append ? scopedMatches : [];
+    if (append && (!ownsCurrentScope || checkpoint === undefined)) return;
+    // An announcement in the replayed range may have disappeared even if the preceding anchor is unchanged.
+    // A manual resume carries older rows only as history. Only an automatic check continues the same live route.
+    const continuing = (append || resume) && checkpoint !== undefined && (append || remembered !== undefined);
+    const seed = continuing ? scopedMatches.filter((m) => m.announcement.blockNumber < checkpoint.nextBlock) : [];
+    const history = append && scanOwner !== undefined ? scanOwner.history : new WeakSet(seed);
     const guardSession = captureSessionGuard();
     const scope = { chainId, keyId, signerPublicKey: sessionAtStart.signerPublicKey };
     const ctl = new AbortController();
@@ -241,13 +252,12 @@ export function Scan(): ReactNode {
     setLateReview(undefined);
     setError(undefined);
     setDone(undefined);
+    setProgress(undefined);
     setPrivacyNote(undefined);
     setRouterOnlyBlocks(undefined);
     setLagNote(undefined);
-    if (!append) {
-      setScanOwner(undefined);
-      app.setMatches([]);
-    }
+    if (!append) setScanOwner(undefined);
+    app.setMatches(seed, continuing ? remembered : undefined);
     const scopeKeysAreCurrent = (): boolean => {
       if (!mounted.current || activeRun.current !== runId || currentChainRef.current !== scope.chainId) return false;
       try { guardSession(); return true; } catch { return false; }
@@ -348,7 +358,7 @@ export function Scan(): ReactNode {
           request: (method, params, opts) => rpc.request(method, params, opts),
           assertCurrent: assertScanRoute,
         };
-        setScanOwner({ ...scope, exportRpc, assertRescanPath: () => { assertScanPath(true); } });
+        setScanOwner({ ...scope, history, exportRpc, assertRescanPath: () => { assertScanPath(true); } });
         let found: ScanMatch[] = [...seed];
         let quarantined: ScanMatch[] = [];
         // Only a copy of the viewing key leaves the session, and runScan wipes it; spending and signing keys stay boxed.
@@ -420,6 +430,9 @@ export function Scan(): ReactNode {
             }
           },
           onUnresolvedEvidence: async (from) => {
+            if (!scopeIsCurrent()) return;
+            found = found.filter((m) => m.announcement.blockNumber < from);
+            app.setMatches([...found]);
             try {
               await withReconciliation((vault) => vault.quarantineInvoicePayments(from, assertScopeCurrent));
             } catch {
@@ -457,6 +470,10 @@ export function Scan(): ReactNode {
           assertScanPath();
           if (caughtUp && !persistenceIssue && res.discrepancies.length === 0 &&
               !res.limitReached && !res.backlog && res.secondaryLag === undefined) {
+            // No additional checkpoint fields. The session boundary clears these public observations on lock or key change.
+            const startBlock = continuing && remembered !== undefined && remembered.startBlock < cursor.nextBlock
+              ? remembered.startBlock : cursor.nextBlock;
+            app.setMatches([...found], { session: sessionAtStart, chainId, startBlock });
             const matches = res.matches.filter((match) => match.receipt === 'verified');
             setLateReview({
               matches,
@@ -547,12 +564,23 @@ export function Scan(): ReactNode {
         {manifest?.status === 'loaded' && manifest.trust === 'unsigned-dev' && <Notice kind="warn">{manifest.warning ?? t('scan.manifest.unsignedFallback')}</Notice>}
         {manifest !== undefined && manifest.status !== 'loaded' && <Notice kind="warn">{t('scan.manifest.disabled')}</Notice>}
         <Field label={t('scan.startBlock')} hint={checkpoint === undefined ? t('scan.startBlock.hint') : t('scan.startBlock.checkpoint', { block: checkpoint.nextBlock.toString() })}>
-          {(id, d) => <input id={id} aria-describedby={d} inputMode="numeric" value={start} onChange={(e) => { setStart(e.target.value); }} disabled={running} />}
+          {(id, d) => <input ref={startInput} id={id} aria-describedby={d} inputMode="numeric" value={start} onChange={(e) => { setStart(e.target.value); }} disabled={running} />}
         </Field>
         {checkpoint !== undefined && (
           <div className="check">
-            <input id="resume" type="checkbox" checked={resume} onChange={(e) => { setResume(e.target.checked); }} />
+            <input id="resume" type="checkbox" checked={resume} onChange={(e) => { setResume(e.target.checked); }} disabled={running} />
             <label htmlFor="resume">{t('scan.resume')}</label>
+          </div>
+        )}
+        {(checkpoint !== undefined || remembered !== undefined) && (
+          <div>
+            <button type="button" className="btn" disabled={running} aria-describedby="scan-earlier-hint" onClick={() => {
+              setResume(false);
+              setAutoRescan(false);
+              if (remembered !== undefined) setStart(remembered.startBlock.toString());
+              startInput.current?.focus();
+            }}>{t('scan.earlier.find')}</button>
+            <p id="scan-earlier-hint" className="hint">{t('scan.earlier.hint')}</p>
           </div>
         )}
         <div className="check">
@@ -589,17 +617,18 @@ export function Scan(): ReactNode {
       <Matches
         chainId={chainId}
         matches={scopedMatches}
-        exportRpc={scanMatchesCurrentScope ? scanOwner.exportRpc : undefined}
+        liveMatches={liveMatches}
+        exportRpc={ownsCurrentScope ? scanOwner.exportRpc : undefined}
         sellerSignerPublicKey={app.session.signerPublicKey}
-        receiptSignerPublicKey={scanMatchesCurrentScope ? scanOwner.signerPublicKey : undefined}
+        receiptSignerPublicKey={ownsCurrentScope ? scanOwner.signerPublicKey : undefined}
       />
       <ReconciliationLedger
         chainId={chainId}
         sellerKeyId={keyId}
-        matches={app.matches}
-        scanMatchesCurrentScope={scanMatchesCurrentScope}
-        freshLateMatches={scanMatchesCurrentScope && !running ? lateReview?.matches : undefined}
-        verifyLateEvidence={scanMatchesCurrentScope && !running ? lateReview?.verify : undefined}
+        matches={liveMatches}
+        scanMatchesCurrentScope={ownsCurrentScope}
+        freshLateMatches={ownsCurrentScope && !running ? lateReview?.matches : undefined}
+        verifyLateEvidence={ownsCurrentScope && !running ? lateReview?.verify : undefined}
         onAnnounce={app.announce}
       />
       <Tags key={chainId} chainId={chainId} sellerKeyId={keyId} />
@@ -622,7 +651,7 @@ function describe(m: ScanMatch, chainId: number, t: T): string {
   return token === undefined ? t('scan.match.unlistedToken', { amount: m.metadata.netAmount.toString(), token: m.metadata.token }) : `${formatUnits(m.metadata.netAmount, token.decimals)} ${token.symbol}`;
 }
 
-function Matches(props: { readonly exportRpc: ExportRpc | undefined; readonly chainId: number; readonly matches: readonly ScanMatch[]; readonly sellerSignerPublicKey: string; readonly receiptSignerPublicKey: string | undefined }): ReactNode {
+function Matches(props: { readonly exportRpc: ExportRpc | undefined; readonly chainId: number; readonly matches: readonly ScanMatch[]; readonly liveMatches: readonly ScanMatch[]; readonly sellerSignerPublicKey: string; readonly receiptSignerPublicKey: string | undefined }): ReactNode {
   const t = useScanT();
   const latestT = useLatestScanT(t);
   const app = useApp();
@@ -668,10 +697,11 @@ function Matches(props: { readonly exportRpc: ExportRpc | undefined; readonly ch
 
   if (matches.length === 0) return <p className="hint">{t('scan.matches.none')}</p>;
   const shared = sharedRouterAddresses(matches);
+  const live = new Set(props.liveMatches);
   return (
     <div>
       <h3>{t('scan.matches.heading')}</h3>
-      <StealthExportArchive matches={matches} chainId={props.chainId} rpc={props.exportRpc} announce={app.announce} />
+      {live.size > 0 && <StealthExportArchive matches={props.liveMatches} chainId={props.chainId} rpc={props.exportRpc} announce={app.announce} />}
       {err !== undefined && <Notice kind="error">{show(err, t)}</Notice>}
       {shared.size > 0 && <Notice kind="warn">{t('scan.matches.sharedAddress')}</Notice>}
       <ul className="plain-list matches">
@@ -683,6 +713,7 @@ function Matches(props: { readonly exportRpc: ExportRpc | undefined; readonly ch
           const named = (own: string): string => `${own} ${ref}-position ${ref}-summary`;
           return (
             <li key={id} className="card">
+              {!live.has(m) && <Notice kind="warn">{t('scan.earlier.history')}</Notice>}
               <p>
                 <span id={`${ref}-position`} className="sr-only">{t('scan.a11y.matchPosition', { position: String(index + 1), total: String(matches.length) })}</span>{' '}
                 <span id={`${ref}-summary`}><strong>{m.receipt === 'verified' ? describe(m, m.chainId, t) : t('scan.match.claimedPrefix', { amount: describe(m, m.chainId, t) })}</strong> {t('scan.match.inBlock', { block: m.announcement.blockNumber.toString() })}</span>
@@ -740,10 +771,10 @@ function Matches(props: { readonly exportRpc: ExportRpc | undefined; readonly ch
                   </button>
                 </div>
               )}
-              {m.announcement.schemeId === 1n && (
+              {live.has(m) && m.announcement.schemeId === 1n && (
                 <StealthExportPayment match={m} chainId={props.chainId} rpc={props.exportRpc} announce={app.announce} />
               )}
-              {m.receipt === 'verified' && m.metadata !== undefined && props.receiptSignerPublicKey !== undefined && props.receiptSignerPublicKey === props.sellerSignerPublicKey && (
+              {live.has(m) && m.receipt === 'verified' && m.metadata !== undefined && props.receiptSignerPublicKey !== undefined && props.receiptSignerPublicKey === props.sellerSignerPublicKey && (
                 <ReceiptPanel match={m} sellerSignerPublicKey={props.receiptSignerPublicKey} />
               )}
               <button type="button" id={`${ref}-sweep`} aria-labelledby={named(`${ref}-sweep`)} className="btn btn-primary" onClick={() => { app.selectForSweep({ match: m, chainId: m.chainId }); app.setView('sweep'); }}>

@@ -68,6 +68,33 @@ async function openScan(services: Services, pickBaseSepolia = true): Promise<Ret
   return user;
 }
 
+function verifiedRouterPayment(metaAddress: string) {
+  const mine = makeLog({ announcer: FAKE_ANNOUNCER, metaAddress, block: 120, index: 1, caller: FAKE_ROUTER, amount: 2_500_000n });
+  const txHash = `0x${'a'.repeat(64)}`;
+  const announcement = { ...mine.log, transactionHash: txHash };
+  const payer = '0x2222222222222222222222222222222222222222' as Address;
+  const [ephemeral, metadata] = decodeAbiParameters([{ type: 'bytes' }, { type: 'bytes' }], announcement.data as Hex);
+  const parsed = parseMetadata(metadata);
+  if (parsed.kind !== 'erc20') throw new Error('ERC20 fixture required');
+  const transfer = {
+    address: '0x036cbd53842c5426634e7929541ec2318f3dcf7e',
+    topics: [TRANSFER_TOPIC, topicAddress(payer), announcement.topics?.[2] ?? '0x'],
+    data: `0x${2_500_000n.toString(16).padStart(64, '0')}`,
+    blockNumber: announcement.blockNumber,
+    blockHash: announcement.blockHash,
+    transactionHash: txHash,
+    logIndex: '0x0',
+  };
+  const rpc = chainWithLogs(84532, 500, [announcement], (method, params) => {
+    if (method === 'eth_getLogs' && (params[0] as { address?: string }).address?.toLowerCase() === transfer.address) return [transfer];
+    const common = { to: FAKE_ROUTER, from: payer, blockHash: announcement.blockHash, blockNumber: announcement.blockNumber };
+    if (method === 'eth_getTransactionReceipt') return { ...common, status: '0x1', transactionHash: txHash, logs: [transfer, announcement] };
+    if (method === 'eth_getTransactionByHash') return { ...common, hash: txHash, value: '0x0', input: encodeFunctionData({ abi: ghostPayRouterAbi, functionName: 'payERC20', args: [parsed.token, mine.stealthAddress as Address, grossForNet(parsed.netAmount), parsed.netAmount, 9999999999n, ephemeral, metadata] }) };
+    return undefined;
+  });
+  return { rpc, mine, txHash };
+}
+
 describe('Scan and receive', () => {
   it('needs keys first', async () => {
     const user = await openScan(makeServices(), false);
@@ -227,32 +254,66 @@ describe('Scan and receive', () => {
     });
   });
 
+  it('retains earlier payments across navigation and resume without transferring provider or receipt authority', async () => {
+    const seller = generateSession();
+    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' } }));
+    const { rpc, mine, txHash } = verifiedRouterPayment(seller.metaAddress);
+    const createRpc = vi.fn<Services['createRpc']>(() => Promise.resolve(withManifestChain(rpc)));
+    const checkpoints = scanClient.localCheckpointStore(window.localStorage);
+    const user = await openScan(makeServices({ loadManifest: loaded, createRpc, checkpoints, createScanWorker: () => new InlineWorker() }));
+    const scan = async (): Promise<void> => {
+      await user.click(screen.getByRole('button', { name: 'Start scan' }));
+      await screen.findByText(/Finished\./);
+    };
+    await user.type(screen.getByLabelText('Start block'), '100');
+    await scan();
+    expect(screen.getByText('Seller-signed receipt')).toBeTruthy();
+    const keyId = checkpointKeyId(seller.spendingPublicKey, seller.viewingPublicKey);
+    expect(checkpoints.load(84532, keyId)?.nextBlock).toBeGreaterThan(120n);
+    const nav = within(screen.getByRole('navigation', { name: 'Main' }));
+    await user.click(nav.getByRole('button', { name: 'Settings' }));
+    createRpc.mockClear();
+    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://next.test/' } }));
+    act(() => { window.dispatchEvent(new StorageEvent('storage', { key: SETTINGS_KEY })); });
+    await user.click(nav.getByRole('button', { name: 'Scan and receive' }));
+    expect(screen.getByLabelText<HTMLSelectElement>('Chain').value).toBe('84532');
+    expect(screen.getByText(mine.stealthAddress)).toBeTruthy();
+    expect(screen.getByText(/Earlier result/)).toBeTruthy();
+    expect(screen.queryByText('Seller-signed receipt')).toBeNull();
+    expect(screen.queryByTestId('payment-details')).toBeNull();
+    expect(createRpc).not.toHaveBeenCalled();
+
+    await scan();
+    expect(createRpc.mock.calls.map(([, url]) => url)).toEqual(['https://next.test/']);
+    expect(screen.getAllByRole('button', { name: /^Sweep this payment/ })).toHaveLength(1);
+    expect(screen.queryByText('Seller-signed receipt')).toBeNull();
+    expect(screen.queryByTestId('payment-details')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Unlock encrypted reconciliation vault' }));
+    await screen.findByRole('button', { name: /Lock reconciliation vault/ });
+    expect(screen.queryByRole('button', { name: 'Add verified payment to ledger' })).toBeNull();
+
+    createRpc.mockClear();
+    await user.click(screen.getByRole('button', { name: 'Find earlier payments' }));
+    const start = screen.getByLabelText<HTMLInputElement>('Start block');
+    expect(start.value).toBe('100');
+    expect(document.activeElement).toBe(start);
+    expect(screen.getByLabelText<HTMLInputElement>('Resume from checkpoint').checked).toBe(false);
+    expect(createRpc).not.toHaveBeenCalled();
+    await scan();
+    expect(screen.getByText('Seller-signed receipt')).toBeTruthy();
+    expect(screen.getByTestId('payment-details')).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: /^Sweep this payment/ })).toHaveLength(1);
+    expect(screen.queryByText(/Earlier result/)).toBeNull();
+    const storage = JSON.stringify(window.localStorage);
+    expect(storage).not.toContain(mine.stealthAddress);
+    expect(storage).not.toContain(txHash);
+    expect(storage).not.toContain('recoveryStart');
+  });
+
   it('signs and exports a receipt from immutable finalized match data only', async () => {
     const pub = generateSession();
     window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' } }));
-    const mine = makeLog({ announcer: FAKE_ANNOUNCER, metaAddress: pub.metaAddress, block: 120, index: 1, caller: FAKE_ROUTER, amount: 2_500_000n });
-    const txHash = `0x${'a'.repeat(64)}`;
-    const announcement = { ...mine.log, transactionHash: txHash };
-    const payer = '0x2222222222222222222222222222222222222222' as Address;
-    const [ephemeral, metadata] = decodeAbiParameters([{ type: 'bytes' }, { type: 'bytes' }], announcement.data as Hex);
-    const parsed = parseMetadata(metadata);
-    if (parsed.kind !== 'erc20') throw new Error('ERC20 fixture required');
-    const transfer = {
-      address: '0x036cbd53842c5426634e7929541ec2318f3dcf7e',
-      topics: [TRANSFER_TOPIC, topicAddress(payer), announcement.topics?.[2] ?? '0x'],
-      data: `0x${2_500_000n.toString(16).padStart(64, '0')}`,
-      blockNumber: announcement.blockNumber,
-      blockHash: announcement.blockHash,
-      transactionHash: txHash,
-      logIndex: '0x0',
-    };
-    const rpc = chainWithLogs(84532, 500, [announcement], (method, params) => {
-      if (method === 'eth_getLogs' && (params[0] as { address?: string }).address?.toLowerCase() === transfer.address) return [transfer];
-      const common = { to: FAKE_ROUTER, from: payer, blockHash: announcement.blockHash, blockNumber: announcement.blockNumber };
-      if (method === 'eth_getTransactionReceipt') return { ...common, status: '0x1', transactionHash: txHash, logs: [transfer, announcement] };
-      if (method === 'eth_getTransactionByHash') return { ...common, hash: txHash, value: '0x0', input: encodeFunctionData({ abi: ghostPayRouterAbi, functionName: 'payERC20', args: [parsed.token, mine.stealthAddress as Address, grossForNet(parsed.netAmount), parsed.netAmount, 9999999999n, ephemeral, metadata] }) };
-      return undefined;
-    });
+    const { rpc, mine, txHash } = verifiedRouterPayment(pub.metaAddress);
     const user = await openScan(makeServices({ loadManifest: loaded, createRpc: () => Promise.resolve(withManifestChain(rpc)), createScanWorker: () => new InlineWorker() }));
     await user.type(screen.getByLabelText('Start block'), '100');
     await user.click(screen.getByRole('button', { name: 'Start scan' }));

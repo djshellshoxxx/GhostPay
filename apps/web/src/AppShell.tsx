@@ -8,7 +8,6 @@ import { PrivacyProvider, usePrivacyModePreference } from './lib/privacyMode';
 import type { RpcClient } from '@ghostpay/chain-adapters';
 import { clearFragment, readInvoiceFragment } from './lib/fragment';
 import { loadedKeysRecoverable } from './lib/keyVault';
-import type { ScanMatch } from './lib/scanClient';
 import { useServices } from './lib/services';
 import { captureSessionVersionGuard, clearSession, getSessionBackup, getSessionPublic, hasSession, isSessionSuspended, sessionHasExternalCopy, subscribeSession, subscribeSessionBackup, subscribeSessionExpiryCheck, suspendSession } from './lib/session';
 import { cancelClipboardCleanup } from './lib/clipboardPrivacy';
@@ -140,7 +139,10 @@ export function AppShell(props: AppShellProps): ReactNode {
     return withSessionOnlyRpc(raw);
   });
   const [unsavedRpcBaseline, setUnsavedRpcBaseline] = useState<SettingsData>();
-  const [matches, setMatches] = useState<readonly ScanMatch[]>([]);
+  const [scan, setScan] = useState<Pick<AppState, 'matches' | 'scanSnapshot'>>({ matches: [] });
+  const setMatches = useCallback<AppState['setMatches']>((matches, scanSnapshot) => {
+    setScan({ matches, scanSnapshot });
+  }, []);
   const [sweepTarget, selectForSweep] = useState<AppState['sweepTarget']>(undefined);
   const [live, setLive] = useState<string | { readonly key: MessageKey }>('');
   // Show the wipe notice until a new seller is loaded or the user dismisses it.
@@ -385,7 +387,7 @@ export function AppShell(props: AppShellProps): ReactNode {
       document.removeEventListener('resume', check);
       document.removeEventListener('freeze', check);
     };
-  }, [services, settings.lockTimeoutMin]);
+  }, [services, settings.lockTimeoutMin, setMatches]);
 
   // A cached local-vault copy can disappear in another tab before this tab learns about it. Closing is synchronous:
   // protect loaded keys unless a full verified copy exists outside this browser profile (SEC-40). Check custody at
@@ -465,7 +467,7 @@ export function AppShell(props: AppShellProps): ReactNode {
       session,
       fragment,
       setFragment,
-      matches,
+      ...scan,
       setMatches,
       sweepTarget,
       selectForSweep,
@@ -473,7 +475,7 @@ export function AppShell(props: AppShellProps): ReactNode {
       getSecondaryRpc,
       announce: setLive,
     }),
-    [view, setView, settings, unsavedRpcBaseline, session, fragment, matches, sweepTarget, getRpc, getSecondaryRpc, adoptStoredSettings],
+    [view, setView, settings, unsavedRpcBaseline, session, fragment, scan, setMatches, sweepTarget, getRpc, getSecondaryRpc, adoptStoredSettings],
   );
   // One gate scope for the life of the shell: a connected wallet keeps working across key or settings changes, which
   // each view's own authority checks handle. Such a change only cancels a review that is open at that moment.

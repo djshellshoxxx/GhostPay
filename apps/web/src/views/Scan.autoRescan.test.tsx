@@ -119,6 +119,24 @@ describe('Scan: automatic re-check while the page is open', () => {
     expect(resumed?.cursor?.nextBlock).not.toBe(100n);
   });
 
+  it('removes a replayed announcement absent from the next provider response', async () => {
+    visibility = 'hidden';
+    const pub = generateSession();
+    const first = makeLog({ announcer: FAKE_ANNOUNCER, metaAddress: pub.metaAddress, block: 120, index: 0, caller: FAKE_ROUTER });
+    const logs: RpcLog[] = [first.log];
+    const chain = growingChain(logs);
+    const user = await startScan(chain.services, true);
+    expect(screen.getByText(first.stealthAddress)).toBeTruthy();
+    // The router claim could not be verified, so the saved checkpoint retries its block.
+    logs.length = 0;
+    chain.setHead(550);
+    visibility = 'visible';
+    await screen.findByText(/Finished\. 0 announcements checked/);
+    await user.click(screen.getByLabelText(AUTO));
+    expect(screen.queryByText(first.stealthAddress)).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Sweep this payment/ })).toBeNull();
+  });
+
   it('waits while the tab is hidden and continues once it is visible again', async () => {
     generateSession();
     const runner = vi.spyOn(scanClient, 'runScan');

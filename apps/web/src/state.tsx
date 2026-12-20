@@ -27,6 +27,13 @@ export const VIEW_LABELS: Readonly<Record<ViewId, MessageKey>> = {
   about: 'app.nav.about',
 };
 
+/** Earlier evidence is display-only. Keep neither the RPC client nor its authorization alive across navigation. */
+export interface ScanSnapshot {
+  readonly session: SessionPublic;
+  readonly chainId: number;
+  readonly startBlock: bigint;
+}
+
 export interface AppState {
   readonly view: ViewId;
   readonly setView: (v: ViewId) => void;
@@ -46,7 +53,8 @@ export interface AppState {
   readonly fragment: string | undefined;
   readonly setFragment: (f: string | undefined) => void;
   readonly matches: readonly ScanMatch[];
-  readonly setMatches: (m: readonly ScanMatch[]) => void;
+  readonly scanSnapshot?: ScanSnapshot | undefined;
+  readonly setMatches: (m: readonly ScanMatch[], snapshot?: ScanSnapshot) => void;
   readonly sweepTarget: { readonly match: ScanMatch; readonly chainId: number } | undefined;
   readonly selectForSweep: (m: { readonly match: ScanMatch; readonly chainId: number } | undefined) => void;
   /** Verified RPC for a chain from the user's settings, or undefined when none is configured. */
