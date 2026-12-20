@@ -34,14 +34,30 @@ async function pauseMasterExport(page: Page): Promise<void> {
       if (authenticated) timing.sealed = true;
       return result;
     };
-    const { scheduler } = window as unknown as { scheduler: { yield(): Promise<void> } };
-    const next = scheduler.yield.bind(scheduler);
-    scheduler.yield = async () => {
-      await next();
-      if (!authenticated) return;
+    const pauseOnce = async (): Promise<void> => {
+      if (!authenticated || timing.sealed) return;
       timing.yields++;
       if (timing.yields === 1) await new Promise<void>((resolve) => { timing.resume = resolve; });
     };
+    // Follow the installed @noble/hashes nextTick implementation, including WebKit's timer path.
+    const { scheduler } = window as unknown as { scheduler?: { yield?: () => Promise<void> } };
+    if (typeof scheduler?.yield === 'function') {
+      const next = scheduler.yield.bind(scheduler);
+      scheduler.yield = async () => { await next(); await pauseOnce(); };
+    } else {
+      globalThis.setTimeout = new Proxy(globalThis.setTimeout, {
+        apply(target, receiver: unknown, args: unknown[]): unknown {
+          const callback = args[0];
+          if (authenticated && !timing.sealed && args[1] === 0 && typeof callback === 'function') {
+            args[0] = function (this: unknown, ...values: unknown[]): void {
+              void pauseOnce().then(() => { Reflect.apply(callback, this, values); });
+            };
+          }
+          const handle: unknown = Reflect.apply(target, receiver, args);
+          return handle;
+        },
+      });
+    }
   });
 }
 
