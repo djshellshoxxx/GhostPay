@@ -32,6 +32,8 @@ export interface ScanSnapshot {
   readonly session: SessionPublic;
   readonly chainId: number;
   readonly startBlock: bigint;
+  /** Ties display-only history to the active scan configuration. Never persisted. */
+  readonly privateContext?: string;
 }
 
 export interface AppState {

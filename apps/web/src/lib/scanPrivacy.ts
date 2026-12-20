@@ -352,7 +352,7 @@ export function describeScanDisclosure(s: ScanPrivacySettings, o: { readonly has
   const logsFrom = s.source === 'indexer' ? 'block hashes for the scanned windows and announcement blocks' : `that you read GhostPay announcements, ${windows}, and when`;
   // Windows cover only the eth_getLogs ranges: block reads at the checkpoint, window ends and page ends are exact.
   const position = 'The block reads that check your checkpoint and each page still show exactly how far you have scanned.';
-  rows.push({ party: 'Scan RPC', learns: `${ip}; ${logsFrom}. ${position} Checking a router payment that matched asks for its receipt, which can reveal which announcement is yours.` });
+  rows.push({ party: 'Scan RPC', learns: `${ip}; ${logsFrom}. ${position} Checking a router payment that matched asks for its receipt, which can reveal which announcement is yours. Resuming a scan with saved payments reads their blocks again and checks those payments again, so the provider can tell which past blocks hold payments you have saved.` });
   if (s.source === 'indexer') {
     rows.push({ party: 'Indexer operator', learns: `${ip}; ${windows}, and when. Block hashes are cross-checked against your RPC, but the indexer could still omit announcements inside blocks it reports.` });
   }
@@ -853,6 +853,7 @@ export interface ScanClients {
  */
 export async function openScanClients(o: OpenScanOptions): Promise<ScanClients | undefined> {
   const { plan, assertCurrent } = o;
+  assertCurrent?.();
   const fetchImpl = assertCurrent === undefined
     ? o.fetchImpl
     : (url: string, init: RequestInit): Promise<Response> => checkedCall(assertCurrent, () => o.fetchImpl(url, init));
@@ -877,6 +878,7 @@ export async function openScanClients(o: OpenScanOptions): Promise<ScanClients |
     if (assertCurrent !== undefined) assertCurrent();
     base = await o.appRpc();
   }
+  assertCurrent?.();
   if (base === undefined) return undefined;
   // Guard this scan's use of the base client before each operation and when its answer arrives.
   if (assertCurrent !== undefined) base = guardScanClient(base, assertCurrent);
