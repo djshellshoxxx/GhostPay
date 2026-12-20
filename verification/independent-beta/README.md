@@ -11,7 +11,7 @@ or add dependencies. Ordinary CI does **not** run it; a green CI run is no evide
   reorg) must be detected, or the run is a harness error;
   a scenario with no wallet handoff at all is also a harness error (vacuity guard)
 
-This trimmed import is derived from [#665 at `429dc6e4`](https://github.com/djshellshoxxx/GhostPay/commit/429dc6e4ae4a539c4be5c2c50b97f3e00e2df867). The historical handoff, summaries and raw records remain on that source pin.
+This trimmed import is derived from [#665 at `429dc6e4`](https://github.com/djshellshoxxx/GhostPay/commit/429dc6e4ae4a539c4be5c2c50b97f3e00e2df867). The [historical handoff](HANDOFF.md) and per-run summaries retain their source context. Each raw record stays on the donor, linked from its summary.
 
 ## What it exercises (milestone 1)
 

@@ -84,7 +84,7 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             pass
 
-def make_server(root, host, port, revision):
+def make_server(root, host, port, revision, *, expected_sha256=None):
     if host not in (LOOPBACK, "localhost"):
         raise ValueError("The compatibility server only binds to loopback")
     root = root.resolve()
@@ -94,11 +94,16 @@ def make_server(root, host, port, revision):
     metadata = json.loads(files["build-info.json"])
     if metadata.get("commit") != revision:
         raise ValueError("The supplied source revision differs from build-info.json")
-    identity = {"source": revision, "tree_sha256": snapshot_id(files)}
+    digest = snapshot_id(files)
+    if expected_sha256 is not None and digest != expected_sha256:
+        raise ValueError("The bundled snapshot digest changed")
+    identity = {"source": revision, "tree_sha256": digest}
     routes = snapshot_routes(files)
     routes.update(snapshot_routes(read_snapshot(HERE / "web"), "/qa"))
     routes["/qa/build.json"] = (json.dumps(identity).encode(), "application/json")
-    return ThreadingHTTPServer((LOOPBACK, port), partial(Handler, routes=MappingProxyType(routes)))
+    server = ThreadingHTTPServer((LOOPBACK, port), partial(Handler, routes=MappingProxyType(routes)))
+    server.snapshot_sha256 = digest
+    return server
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
@@ -115,9 +120,11 @@ if __name__ == "__main__":
     if not args.revision and not bundled:
         parser.error("Supply --revision for an alternate build")
     info = json.loads((HERE / "snapshot-id.json").read_text()) if bundled else {}
-    if bundled and build_id(args.build) != info["tree_sha256"]:
-        parser.error("The bundled snapshot digest changed")
-    server = make_server(args.build, args.bind, args.port, args.revision or info["source"])
+    try:
+        server = make_server(args.build, args.bind, args.port, args.revision or info["source"],
+                             expected_sha256=info.get("tree_sha256"))
+    except ValueError as exc:
+        parser.error(str(exc))
     if args.cert:
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         context.minimum_version = ssl.TLSVersion.TLSv1_2

@@ -36,8 +36,8 @@ class SnapshotServerTests(unittest.TestCase):
             (self.root / relative).write_bytes(data)
 
     @contextlib.contextmanager
-    def running_server(self):
-        server = serve.make_server(self.root, "127.0.0.1", 0, self.revision)
+    def running_server(self, *, expected_sha256=None):
+        server = serve.make_server(self.root, "127.0.0.1", 0, self.revision, expected_sha256=expected_sha256)
         thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": .01})
         thread.start()
         try:
@@ -106,13 +106,22 @@ class SnapshotServerTests(unittest.TestCase):
 
     def test_served_snapshot_and_build_identity_remain_consistent(self):
         original_id = serve.build_id(self.root)
-        with self.running_server() as server:
+        with self.running_server(expected_sha256=original_id) as server:
+            self.assertEqual(server.snapshot_sha256, original_id)
             (self.root / "assets/main.js").write_text("changed after server startup")
             self.assertEqual(self.get(server, "/assets/main.js")[2], self.files["assets/main.js"])
             status, headers, body = self.get(server, "/qa/build.json")
             self.assertEqual(status, 200)
             self.assertEqual(headers["Content-Type"], "application/json")
             self.assertEqual(json.loads(body), {"source": self.revision, "tree_sha256": original_id})
+
+    def test_changed_bundle_is_refused_before_binding(self):
+        original_id = serve.build_id(self.root)
+        (self.root / "assets/main.js").write_text("another build")
+        with mock.patch.object(serve, "ThreadingHTTPServer") as factory:
+            with self.assertRaisesRegex(ValueError, "bundled snapshot digest changed"):
+                serve.make_server(self.root, "127.0.0.1", 0, self.revision, expected_sha256=original_id)
+            factory.assert_not_called()
 
     def test_build_digest_preserves_the_existing_file_order_and_format(self):
         # A directory and a similarly named file exercise the existing Path ordering.
