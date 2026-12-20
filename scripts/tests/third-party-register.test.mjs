@@ -254,22 +254,9 @@ test('row order is locale independent: --check passes under every locale', () =>
   }
 });
 
-// Direct runtime dependencies that still carry the generator's generic "Transitive dependency" purpose because
-// docs/tools/third-party-table.mjs has no curated NOTES entry for them. SECURITY.md requires a purpose and a
-// review note for every runtime dependency, so this list is a ratchet, not an exemption: a NEW direct runtime
-// dependency without a curated entry fails the test below, and an entry that is curated (or no longer a direct
-// runtime dependency) must be removed from this list. Curating an entry needs a human review judgement (for
-// example the GPL-3.0 licence of snarkjs, which pool-prover imports at runtime), so it is not done by this test.
-const KNOWN_UNCURATED_DIRECT_RUNTIME = [
-  '@0xbow/privacy-pools-core-sdk',
-  '@scure/btc-signer',
-  '@solana/kit',
-  '@zk-kit/lean-imt',
-  '@zk-kit/poseidon-cipher',
-  'jsqr',
-  'poseidon-lite',
-  'snarkjs',
-];
+// All direct runtime dependencies now have a recorded purpose and review scope.
+// Keep the exception list empty, including when refreshing a donor or lockfile.
+const KNOWN_UNCURATED_DIRECT_RUNTIME = [];
 
 /** Names of direct runtime dependencies whose register row still has a generic, uncurated purpose. */
 function uncuratedDirectRuntime(markdown) {
@@ -280,15 +267,15 @@ function uncuratedDirectRuntime(markdown) {
   for (const line of markdown.slice(start, end).split('\n')) {
     if (!line.startsWith('| `')) continue;
     // | label | version | licence | used; how | purpose | review note |   (cells may contain escaped pipes)
-    const [, label, , , usedBy, purpose] = line.split(/(?<!\\)\|/).map((cell) => cell.trim());
+    const [, label, , , usedBy, purpose, review] = line.split(/(?<!\\)\|/).map((cell) => cell.trim());
     if (!/; direct: .*\(runtime\)/.test(usedBy)) continue;
-    if (!/^(Transitive dependency|Nested copy of )/.test(purpose)) continue;
+    if (purpose && !/^(Transitive dependency|Nested copy of )/.test(purpose) && review && review !== '-') continue;
     names.add(label.match(/^`([^`]+)`/)[1]);
   }
   return [...names].sort();
 }
 
-test('every direct runtime dependency has a curated purpose, apart from the shrinking known list', () => {
+test('every direct runtime dependency has a curated purpose and review note', () => {
   const found = uncuratedDirectRuntime(readFileSync(join(ROOT, 'THIRD_PARTY.md'), 'utf8'));
   const added = found.filter((name) => !KNOWN_UNCURATED_DIRECT_RUNTIME.includes(name));
   assert.deepEqual(
@@ -331,4 +318,19 @@ test('a new direct runtime dependency without a curated note is detected', (t) =
 
   const after = uncuratedDirectRuntime(read(dir, 'THIRD_PARTY.md'));
   assert.ok(after.includes(name), `${name} must be reported once a workspace depends on it directly: ${after.join(', ')}`);
+});
+
+test('installed licence evidence must match reviewed files for packages missing licence metadata', (t) => {
+  const dir = freshSandbox(t);
+  const pkg = 'node_modules/memorystream';
+  const target = join(dir, pkg);
+  mkdirSync(target, { recursive: true });
+  const lock = JSON.parse(read(dir, 'package-lock.json'));
+  writeFileSync(join(target, 'package.json'), JSON.stringify({ version: lock.packages[pkg].version }));
+  for (const state of ['missing', 'changed']) {
+    if (state === 'changed') writeFileSync(join(target, 'LICENSE'), 'unreviewed');
+    const result = run(dir, ['--verify']);
+    assert.equal(result.status, 1, state);
+    assert.match(result.stdout, /MISMATCH node_modules\/memorystream\/LICENSE/);
+  }
 });

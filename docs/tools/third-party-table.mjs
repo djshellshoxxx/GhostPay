@@ -13,6 +13,7 @@
 // note); everything else (version, licence, scope, who pulls it in) is derived from the lockfile.
 // Node >= 22, no dependencies.
 
+import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -23,6 +24,23 @@ const END = '<!-- END GENERATED -->';
 
 /** Curated purpose / review notes for direct dependencies and for packages that need a warning. */
 const NOTES = {
+  jsqr: ['Offline image decoding for local invoice QR exchange.', 'Apache-2.0. The vendor provenance test checks the adapted distribution and browser notice in apps/web/public/licenses/jsqr-1.4.0.txt.'],
+  '@scure/btc-signer': ['Bitcoin transaction and PSBT handling for btc-silent-payments and btc-payjoin.', 'MIT. These Bitcoin paths are excluded from the lean EVM site.'],
+  '@solana/kit': ['Solana instruction construction and transaction encoding in solana-stealth.', 'MIT. Solana is outside the lean EVM profile.'],
+  '@0xbow/privacy-pools-core-sdk': ['Historical adapter dependency in external-pools-privacypools.', 'Apache-2.0. The installed version does not qualify Privacy Pools v2. Integration remains paused and excluded.'],
+  '@zk-kit/poseidon-cipher': ['Permutation import in the preserved external-pools-privacypools adapter.', 'MIT. Paused adapter only, excluded from the lean build.'],
+  '@zk-kit/lean-imt': ['Tree container in pool-sdk and test dependency of pool-circuits.', 'MIT. Frozen P14 source only, excluded from the lean build.'],
+  'poseidon-lite': ['Hash dependency of pool-sdk and pool-circuits.', 'MIT. Frozen P14 and paused dependency trees stay out of the lean build.'],
+  snarkjs: ['Runtime prover dependency of pool-prover and development dependency of pool-circuits.', 'GPL-3.0. Both copies are excluded from the lean profile. See section 7 before considering distribution.'],
+  circomlib: ['Circuit library used by pool-circuits.', 'GPL-3.0. Frozen development dependency, excluded from the lean profile.'],
+  ffjavascript: ['Field arithmetic dependency of the dormant proving toolchain.', 'GPL-3.0. Excluded from the lean profile, including nested copies.'],
+  ...Object.fromEntries([
+    '@fhevm/hardhat-plugin', '@fhevm/host-contracts', '@fhevm/mock-utils', '@fhevm/solidity',
+    '@nomicfoundation/hardhat-chai-matchers', '@nomicfoundation/hardhat-ethers', '@nomicfoundation/hardhat-network-helpers',
+    '@openzeppelin/confidential-contracts', '@openzeppelin/contracts', '@types/chai', '@types/mocha',
+    '@zama-fhe/relayer-sdk', 'chai', 'encrypted-types', 'ethers', 'hardhat', 'ts-node',
+  ].map(name => [name, ['Development toolchain for confidential-contracts.', 'Direct dev use belongs to the canceled FHE workspace. No FHE distribution or activation authorized.']])),
+
   viem: ['EVM client: ABI coding, EIP-712 hashing, transaction building, RPC transport.', 'Pinned exactly. Brings its own `@noble/*` 1.x copies (see ADR-0004 contradiction below).'],
   '@noble/curves': ['secp256k1 / ECDH / ECDSA / Schnorr primitives for stealth derivation, invoice signatures and BIP-352.', 'Direct dependency is 2.x per ADR-0004. Independently audited upstream; GhostPay code has not audited it.'],
   '@noble/hashes': ['keccak-256, SHA-256, HMAC, HKDF and scrypt (keystore).', 'Direct dependency is 2.x per ADR-0004.'],
@@ -138,6 +156,15 @@ for (const [wsPath, wsEntry] of workspaces) {
   }
 }
 
+// Some installed tarballs supply licence files without an SPDX field. Keep the
+// lockfile value visible and bind the separate file review to a specific version.
+const licenceFiles = new Map([
+  ['esprima@1.2.5', ['LICENSE.BSD', 'BSD-2-Clause', '0e74697a68cebdcd61502c30fe80ab7f9e341d995dcd452023654d57133534b1']],
+  ['maci-crypto@2.5.0', ['LICENSE', 'MIT', '5b90d32a2b5d38478f14db5f38e68b657ab5d9fc9faed3efab97927da58b9e06']],
+  ['memorystream@0.3.1', ['LICENSE', 'MIT', '0077a46edebed7dbeb627dcf8643f5aa07af296fc3699c43a34d095311a856a9']],
+  ['@scopelift/stealth-address-sdk@1.0.0-beta.5', ['LICENSE', 'MIT', '22435e387b6c5fe8b8a1f588079afc34b23d4481a28beec1f52ca25b6bbadc41']],
+]);
+
 /** licence from lockfile, falling back to the installed package.json */
 function licenceOf(path, entry) {
   if (entry.license) return { value: entry.license, source: 'lock' };
@@ -168,7 +195,9 @@ for (const [path, entry] of Object.entries(packages)) {
   if (nested) flags.push(`nested copy at \`${path}\``);
   if (entry.optional) flags.push('optional');
   if (entry.hasInstallScript) flags.push('has install script');
-  if (lic.source !== 'lock') flags.push(lic.source === 'installed' ? 'licence read from installed package.json' : 'no licence declared: check manually');
+  const file = licenceFiles.get(`${name}@${entry.version}`);
+  if (lic.source === 'none' && file) flags.push(`Installed ${file[0]} reviewed as ${file[1]} (section 6).`);
+  else if (lic.source !== 'lock') flags.push(lic.source === 'installed' ? 'licence read from installed package.json' : 'no licence declared: check manually');
   if (/MPL|GPL|AGPL|LGPL|SSPL|BUSL/i.test(lic.value)) flags.push(`${lic.value} copyleft: confirm it stays build-time only`);
   rows.push({
     path, name, label: nested ? `\`${name}\` (nested in \`${owner}\`)` : `\`${name}\``, version: entry.version, licence: lic.value, runtime, nested,
@@ -245,6 +274,15 @@ if (mode === '--verify') {
     const j = read(f);
     const installed = typeof j.license === 'string' ? j.license : j.license?.type ?? '(none)';
     const locked = entry.license ?? '(none)';
+    const file = licenceFiles.get(`${nameOf(path)}@${entry.version}`);
+    if (!entry.license && file) {
+      const [filename, , digest] = file;
+      const source = join(ROOT, path, filename);
+      if (!existsSync(source) || createHash('sha256').update(readFileSync(source)).digest('hex') !== digest) {
+        bad++;
+        console.log(`MISMATCH ${path}/${filename}: missing or changed licence evidence`);
+      }
+    }
     if (installed !== locked || j.version !== entry.version) {
       bad++;
       console.log(`MISMATCH ${path}: lock ${entry.version} ${locked} / installed ${j.version} ${installed}`);
