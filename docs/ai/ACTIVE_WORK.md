@@ -6870,3 +6870,8 @@ Codex invoice on `mission/invoice` at `9c715f68851b8a32f8e12e078a52940a9b473f80`
 ### Shared development matcher patch, 2026-12-20
 
 Codex wallet worker on `mission/transitive-patches` at `a7639d9fa310e6695a371ae0531329df43ff8f6f` owns the shared minimatch override in root `package.json`, `package-lock.json` and generated `THIRD_PARTY.md`. Update only the shared development copy used by ESLint and related tooling to 11.0.10. Verify npm resolution, dependency register and focused matching behavior. Leave isolated toolchains and runtime dependencies untouched.
+
+### Wallet attempt evidence recheck, 2026-12-20
+
+Codex sweep worker on `mission/status-head`, pinned at `a7639d9fa310e6695a371ae0531329df43ff8f6f`, owns `apps/web/src/lib/attemptStatus.ts`, `attemptStatus.test.ts` and any directly impacted status-call tests. Preserve existing reorg and replacement classifications and duplicate locks. Port only the implausible-head and changed-block refusals from #955. Keep the check on the user's selected, scoped RPC without new tags or policies.
+The same status worker owns the matching seller verification head bound in `packages/chain-adapters/src/payments.ts` and a focused `payments.test.ts` regression. Reuse the current chain-adapter head cap, preserving existing refusal behavior and evidence checks.

@@ -1,4 +1,4 @@
-import { parseQuantity, type Hex, type RpcClient } from '@ghostpay/chain-adapters';
+import { MAX_PLAUSIBLE_HEAD, parseQuantity, type Hex, type RpcClient } from '@ghostpay/chain-adapters';
 import { addReplacement, attemptTxDigest, readAttempts, recordAttemptNonce, withAttemptJournal, type JournalAccess, type WalletAttempt } from './duplicateAttemptJournal';
 import { UserFacingError } from './errors';
 import { parseSeenTx, type SeenTx } from './wallet';
@@ -81,8 +81,11 @@ async function canonicalOutcome(rpc: RpcClient, receipt: Receipt, tx?: Observed)
   const block = await rpc.getBlock(receipt.blockNumber);
   if (block === null || block.hash.toLowerCase() !== receipt.blockHash) return undefined;
   const head = await rpc.blockNumber();
-  if (head < receipt.blockNumber) return unusable();
+  if (head < receipt.blockNumber || head > MAX_PLAUSIBLE_HEAD) return unusable();
   if (tx !== undefined && (tx.inclusion?.blockHash !== receipt.blockHash || tx.inclusion.blockNumber !== receipt.blockNumber)) return unusable();
+  // The head read can cross a reorg. A changed or missing block now makes this observation inconsistent.
+  const rechecked = await rpc.getBlock(receipt.blockNumber);
+  if (rechecked === null || rechecked.hash.toLowerCase() !== receipt.blockHash) return unusable();
   return { state: receipt.status, blockNumber: receipt.blockNumber, blockHash: receipt.blockHash, confirmations: head - receipt.blockNumber + 1n };
 }
 

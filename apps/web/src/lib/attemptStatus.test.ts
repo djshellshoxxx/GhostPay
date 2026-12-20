@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest';
+import { MAX_PLAUSIBLE_HEAD } from '@ghostpay/chain-adapters';
 import { ATTEMPT_JOURNAL_KEY, attemptTxDigest, readAttempts, type WalletAttempt } from './duplicateAttemptJournal';
 import { linkReplacement, resolveAttempt } from './attemptStatus';
 import { mockRpc, type MockRpc } from '../test/mockRpc';
@@ -35,6 +36,7 @@ interface Chain {
   readonly receipts: Map<string, unknown>;
   readonly canonical: Map<bigint, string>;
   head: bigint;
+  onHeadRead?: () => void;
   latestNonce: bigint;
   fail?: string;
 }
@@ -50,7 +52,7 @@ function chain(chainId = CHAIN): Chain {
           const h = c.canonical.get(params[0] as bigint);
           return h === undefined ? null : { hash: h, parentHash: `0x${'0'.repeat(64)}` };
         }
-        case 'eth_blockNumber': return `0x${c.head.toString(16)}`;
+        case 'eth_blockNumber': c.onHeadRead?.(); return `0x${c.head.toString(16)}`;
         case 'eth_getTransactionCount': return params[0] === ACCOUNT && params[1] === 'latest' ? `0x${c.latestNonce.toString(16)}` : 'bad';
         default: throw new Error(`unexpected ${method}`);
       }
@@ -92,6 +94,35 @@ describe('resolveAttempt', () => {
     await expect(resolveAttempt(c.rpc, attempt())).resolves.toEqual({ state: 'confirmed', blockNumber: 90n, blockHash: blockHash(90n), confirmations: 11n, nonce: 7 });
     mined(c, H, 90n, { status: '0x0' });
     await expect(resolveAttempt(c.rpc, attempt())).resolves.toMatchObject({ state: 'reverted', blockNumber: 90n, confirmations: 11n });
+  });
+
+  it('refuses an implausible head instead of counting it as confirmations', async () => {
+    const c = chain();
+    c.txs.set(H, tx(H));
+    mined(c, H, 90n);
+    c.head = MAX_PLAUSIBLE_HEAD + 1n;
+    await expect(resolveAttempt(c.rpc, attempt({ nonce: 7 }))).resolves.toEqual({ state: 'rpc-error' });
+    c.head = MAX_PLAUSIBLE_HEAD;
+    await expect(resolveAttempt(c.rpc, attempt({ nonce: 7 }))).resolves.toMatchObject({ state: 'confirmed' });
+  });
+
+  it.each(['original', 'replacement'] as const)('rejects a changed or missing %s block after the head read', async (which) => {
+    const hash = which === 'original' ? H : R1;
+    const record = attempt(which === 'original' ? { nonce: 7 } : { nonce: 7, replacements: [R1] });
+    const c = chain();
+    c.txs.set(H, tx(H));
+    c.txs.set(hash, tx(hash));
+    mined(c, hash, 90n);
+    c.onHeadRead = () => { c.canonical.set(90n, blockHash(91n)); };
+    await expect(resolveAttempt(c.rpc, record)).resolves.toEqual({ state: 'rpc-error' });
+    expect(c.rpc.calls.slice(-3)).toEqual([
+      { method: 'eth_getBlockByNumber', params: [90n] },
+      { method: 'eth_blockNumber', params: [] },
+      { method: 'eth_getBlockByNumber', params: [90n] },
+    ]);
+    mined(c, hash, 90n, { status: '0x0' });
+    c.onHeadRead = () => { c.canonical.delete(90n); };
+    await expect(resolveAttempt(c.rpc, record)).resolves.toEqual({ state: 'rpc-error' });
   });
 
   it('treats a receipt whose block is no longer canonical as reorged, not confirmed', async () => {
