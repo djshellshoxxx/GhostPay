@@ -7003,3 +7003,7 @@ Codex coordinator on `beta/continue-1033`, base `c10dc9d423a8a741b0d94a008e3942a
 | Coordinator | All remaining integration, scripts, release and licensing records, CLI, browser journeys, tracker, handoff and cross-lane changes after handoff | Preserve gates and historical evidence, integrate only supported residuals and qualify the exact unsigned result |
 
 Coordinate any overlapping edits before proceeding. Preserve prior claims and review progress against the current source heads.
+
+### Coordinated overlaps on the same base
+
+The payments worker owns manifest readback in `lib/manifest.ts`, the Scan readback call and its message. Experience owns navigation continuity in Scan and the corresponding session type in `state.tsx`, plus the downgrade confirmation journeys. Recovery owns the inventory messages, storage health, `sweepJournalSalvage.ts` and `attemptJournalPortable.ts`. The coordinator integrates locale and state changes additively and checks the fresh-profile inventory journey in `apps/web/e2e/recovery.spec.ts`. Each assignment uses the isolated branch and base above.

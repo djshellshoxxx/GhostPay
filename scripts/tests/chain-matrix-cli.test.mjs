@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
+import { CHAINS } from '../../packages/chain-adapters/dist/config/chains.js';
+import { TOKENS } from '../../packages/chain-adapters/dist/config/tokens.js';
+import { FEEDS } from '../../packages/chain-adapters/dist/quote.js';
 import { fileURLToPath } from 'node:url';
 
 const script = fileURLToPath(new URL('../check-chain-matrix.mjs', import.meta.url));
@@ -40,4 +44,16 @@ test('qualification lists exactly the cells rejected by the release gate with re
     assert.ok(['unverified', 'n/a'].includes(cell.status));
     assert.ok(cell.reason.trim());
   }
+});
+
+test('operator checklist lists exactly the enabled testnets, default depths, tokens and feeds', () => {
+  const guide = readFileSync(new URL('../../docs/operators/chain-enablement-checklist.md', import.meta.url), 'utf8');
+  const rows = guide.split('\n').filter(line => /^\| [^|]+ \| \d+ \|/.test(line));
+  const enabled = CHAINS.filter(chain => chain.enabled);
+  assert.ok(enabled.every(chain => chain.testnet && chain.getLogsMaxRange === 1000));
+  assert.deepEqual(rows, enabled.map(({ chainId, name, nativeSymbol, finalityDepth }) => {
+    const tokens = TOKENS.filter(t => t.chainId === chainId).map(t => t.symbol).join(', ') || '—';
+    const feeds = FEEDS.filter(f => f.chainId === chainId).map(f => `${f.base}/${f.quote}`).join(', ') || '—';
+    return `| ${name} | ${chainId} | ${nativeSymbol} | ${finalityDepth} | ${tokens} | ${feeds} |`;
+  }));
 });
