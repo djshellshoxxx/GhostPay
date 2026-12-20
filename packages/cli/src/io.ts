@@ -27,6 +27,8 @@ export interface Io {
   readonly rpcTransport?: RpcTransport;
   readonly readBinaryFile?: (path: string) => Promise<Uint8Array>;
   readonly readBinaryStdin?: () => Promise<Uint8Array>;
+  /** Filesystem adapters check aliases before --force replaces an existing output. */
+  readonly outputMatchesInput?: (target: string, inputs: ReadonlySet<string>) => Promise<boolean>;
   readonly writeBinaryFile?: (path: string, data: Uint8Array, options: { readonly overwrite: boolean }) => Promise<void>;
   /** Writes a text file. Must fail if it exists and `overwrite` is false. */
   readonly writeFile: (path: string, data: string, options: { readonly overwrite: boolean }) => Promise<void>;

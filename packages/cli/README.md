@@ -194,12 +194,14 @@ signing a webhook body. A hostile process controlling the file and its metadata
 is outside the snapshot guarantee; process a stable private copy.
 
 `--out FILE` normally requires a new destination. A command that lists `--force`
-may explicitly replace it. **Scan reports, backup generation/restoration, receipt
-creation, and reconciliation successor/proposal files require new paths.**
+may replace an existing output. Input files, including keys and encrypted
+archives, remain protected even with `--force`. **Scan reports, backup
+generation/restoration, receipt creation, and reconciliation successor/proposal
+files require new paths.**
 `backup create` and `backup rekey`
 follow the ordinary opt-in `--force` behavior; preserve older backups when
-maintaining recovery history. An output path of `-` is not a stdout shortcut;
-omit `--out` for commands that support terminal output.
+maintaining recovery history. The CLI rejects `--out -`. Omit `--out` for
+commands that support terminal output. Use `--in -` to read from stdin.
 
 Publication stages a complete file in a private same-directory temporary folder,
 fsyncs it, and publishes atomically. POSIX output mode is `0600`; Windows does not

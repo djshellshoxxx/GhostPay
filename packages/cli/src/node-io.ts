@@ -55,6 +55,20 @@ async function readTextFile(path: string, secret = false, platform = process.pla
   }
 }
 
+/** Catch aliases through linked directories, hard links and case-insensitive filesystems. */
+async function outputMatchesInput(target: string, inputs: ReadonlySet<string>): Promise<boolean> {
+  const output = await lstat(target, { bigint: true }).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return undefined;
+    throw error;
+  });
+  if (output === undefined) return false;
+  for (const path of inputs) {
+    const input = await lstat(path, { bigint: true });
+    if (input.dev === output.dev && input.ino === output.ino) return true;
+  }
+  return false;
+}
+
 /** Stage privately, fsync, then publish atomically. Parent directories must be trusted. */
 async function writeTextFile(path: string, data: string | Uint8Array, overwrite: boolean): Promise<void> {
   if (typeof data !== 'string' && data.byteLength > MAX_BINARY_BYTES) throw new Error('too large');
@@ -124,6 +138,7 @@ export function createNodeIo(p: NodeEnv): Io {
     readSecretFile: (path) => readTextFile(path, true, p.platform ?? process.platform),
     rpcTransport: fetchTransport,
     readBinaryFile,
+    outputMatchesInput,
     writeBinaryFile: (path, data, options) => writeTextFile(path, data, options.overwrite),
     readBinaryStdin: async () => {
       const chunks: Uint8Array[] = []; let total = 0;

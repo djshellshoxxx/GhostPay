@@ -41,7 +41,8 @@ before(async () => {
 after(async () => { await rm(dir, { recursive: true, force: true }); key = undefined; secret = undefined; });
 
 test('compiled doctor and create → sign → verify → links → verify from a directory with spaces', async () => {
-  assert.equal(cli(['doctor']).checks.find(c => c.name === 'node').ok, true);
+  const { checks } = cli(['doctor']);
+  for (const name of ['node', 'signing', 'webcrypto']) assert.equal(checks.find(c => c.name === name)?.ok, true, name);
   cli(['invoice', 'create', '--in', 'invoice spec.json', '--out', 'unsigned invoice.json']);
   cli(['invoice', 'sign', '--in', 'unsigned invoice.json', ...keySource, '--out', 'signed invoice.json'], { env: { GHOSTPAY_SIGNING_KEY: 'invalid ignored environment value' } });
   assert.equal(cli(['invoice', 'verify', '--in', 'signed invoice.json', '--pin', signer]).trust, 'trusted-seller');

@@ -65,6 +65,27 @@ describe('binary archive transport', () => {
     const cappedSecret = { ...makeIo(), readSecretFile: () => Promise.resolve('x'.repeat(MAX_INPUT_CHARS + 1)) };
     await expect(new Ctx(cappedSecret, true).secret('key')).rejects.toMatchObject({ code: 'SECRET_READ_FAILED' });
   });
+  it('protects archive inputs across directory aliases and allows a distinct --force target', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'ghostpay-archive-')); dirs.push(dir);
+    const archive = join(dir, 'archive'); const copy = join(dir, 'copy'); const alias = join(dir, 'alias');
+    await symlink(dir, alias, 'junction');
+    const adapter = io();
+    const original = Uint8Array.of(0xff); const replacement = Uint8Array.of(1);
+    await adapter.writeBinaryFile!(archive, original, { overwrite: false });
+    await adapter.writeBinaryFile!(copy, original, { overwrite: false });
+    const ctx = new Ctx(adapter, true);
+    await ctx.readBytes(archive);
+    const options = (path: string) => parseArgs(['--out', path, '--force'], OUT_OPTS);
+    await expect(ctx.writeBytesOut(options(join(alias, 'archive')), replacement)).rejects.toMatchObject({ code: 'OVERWRITE_REFUSED' });
+    expect(await adapter.readBinaryFile!(archive)).toEqual(original);
+    expect(await ctx.writeBytesOut(options(join(dir, 'new-copy')), replacement)).toBe(true);
+    expect(await ctx.writeBytesOut(options(copy), replacement)).toBe(true);
+    await rm(archive);
+    await expect(ctx.writeBytesOut(options(copy), original)).rejects.toMatchObject({
+      code: 'WRITE_FAILED', message: 'cannot confirm that the output is separate from all input files.',
+    });
+    expect(await adapter.readBinaryFile!(copy)).toEqual(replacement);
+  });
   it('requires an explicit binary output adapter and reports atomic publication failures safely', async () => {
     const context = new Ctx(makeIo(), true); const bytes = Uint8Array.of(0xff);
     expect(await context.writeBytesOut(parseArgs([], OUT_OPTS), bytes)).toBe(false);

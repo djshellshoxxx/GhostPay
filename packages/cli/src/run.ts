@@ -180,6 +180,8 @@ export async function run(argv: readonly string[], io: Io): Promise<number> {
       ctx.out({ ok: true, usage: found.command.usage }, commandHelp(found.command));
       return EXIT_OK;
     }
+    if (parsed.values.get('out') === '-')
+      throw usageError('OVERWRITE_REFUSED', '--out requires a file path.', 'Omit --out for commands that support stdout.');
     return await found.command.handler(ctx, parsed);
   } catch (e) {
     const err = describe(e);
