@@ -6987,3 +6987,19 @@ Integration coordinator on `beta/standard-integration-20261220`, base `c17bed2a2
 ### SDK coverage follow-up (2026-12-20)
 
 Integration coordinator on `beta/standard-integration-20261220` at `025c4dbc721cfb1d388f7ddcafa4343354915986` takes over packages/sdk/src/{invoiceLinks,react,builder}.test.ts after local/product handoff. Run the mandatory SDK coverage command under build load. Keep real scrypt parameters, all verdict assertions and existing coverage thresholds.
+
+## Standard beta continuation from #1033 · 2026-12-20
+
+Codex coordinator on `beta/continue-1033`, base `c10dc9d423a8a741b0d94a008e3942a7bfa1242c` after main `d428dffc57472149bf64bfced016965a972e3b7a`. The following isolated local branches share this source and claim commit. No donor writes, activation, release signing, public broadcasts, contract changes or protected gate changes.
+
+| Codex worker and branch | Owned paths | Acceptance |
+| --- | --- | --- |
+| Inventory, beta/inventory | docs/beta/dispositions/ | Pin all fetched refs and open PRs, compare patches and trees, distinguish partial and reverted work, flag residuals for integration |
+| Payments, beta/payments | apps/web/src payment, wallet, attempt, approval and sweep modules and views except state.tsx, packages/chain-adapters/src and relevant unit tests | Prove authorized amounts, durable refusal, canonical outcomes and reviewed sweeps |
+| Recovery, beta/recovery | packages/ux-vault, apps/web/src/state.tsx, backup, reconciliation and recovery UI and libraries, tools/offline-recovery, tools/payment-journal-reader and unit tests | Preserve sole copies and unknowns, verify encrypted restore and independent readers |
+| Experience, beta/experience | apps/web/src shared UI, privacy, settings, styles, i18n, Scan view and associated tests | Preserve Tor, masking, disclosure, keyboard and mobile operation |
+| Portable, beta/portable | packages/sdk, packages/invoice-schema, packages/qr-exchange and tests | Verify portable invoice and QR interoperation and correct outstanding source differences |
+| Independent reviewer, beta/review | Read only | Check standard beta against requirements and current protected review evidence |
+| Coordinator | All remaining integration, scripts, release and licensing records, CLI, browser journeys, tracker, handoff and cross-lane changes after handoff | Preserve gates and historical evidence, integrate only supported residuals and qualify the exact unsigned result |
+
+Coordinate any overlapping edits before proceeding. Preserve prior claims and review progress against the current source heads.
