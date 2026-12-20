@@ -1,10 +1,10 @@
 import { fromBase64Url, toBase64Url, utf8Decode, utf8Encode } from './bytes.js';
 import type { AddressBook } from './contacts.js';
 import {
+  MAX_BLOB_BYTES,
   type CryptoDeps,
   newKeyContext,
   normalizeNewPassword,
-  normalizePasswordForUnlock,
   open,
   seal,
 } from './envelope.js';
@@ -13,6 +13,9 @@ import { parsePayload, serializePayload } from './schema.js';
 
 /** Text prefix for the printable form of a backup. */
 export const BACKUP_TEXT_PREFIX = 'GPVB1.';
+/** Maximum length of a legal normalized backup string (prefix + base64url of MAX_BLOB_BYTES). */
+export const MAX_BACKUP_TEXT_CHARS = BACKUP_TEXT_PREFIX.length + Math.ceil((MAX_BLOB_BYTES * 4) / 3);
+const MAX_BACKUP_TEXT_RAW_CHARS = MAX_BACKUP_TEXT_CHARS + 1024;
 
 /** Result of decoding a backup. */
 export interface DecodedBackup {
@@ -36,6 +39,9 @@ export async function createBackup(
   backupPassword: string,
   exportedAt: number,
 ): Promise<Uint8Array<ArrayBuffer>> {
+  if (typeof exportedAt !== 'number' || !Number.isSafeInteger(exportedAt) || exportedAt < 0) {
+    return fail('INVALID_INPUT', 'invalid exportedAt');
+  }
   const pw = normalizeNewPassword(backupPassword);
   const ctx = await newKeyContext(deps, pw, sourceProfileId, 'backup');
   const pt = utf8Encode(serializePayload(book, exportedAt));
@@ -57,8 +63,7 @@ export async function decodeBackup(
   blob: Uint8Array,
   password: string,
 ): Promise<DecodedBackup> {
-  const pw = normalizePasswordForUnlock(password);
-  const { plaintext, header } = await open(deps, blob, pw, 'backup');
+  const { plaintext, header } = await open(deps, blob, password, 'backup');
   try {
     const { payload, migratedFrom, exportedAt } = parsePayload(utf8Decode(plaintext));
     return { book: payload.book, sourceProfileId: header.profileId, exportedAt, migratedFrom };
@@ -74,8 +79,11 @@ export function backupToText(blob: Uint8Array): string {
 
 /** Inverse of {@link backupToText}; surrounding whitespace is tolerated, anything else is CORRUPT. */
 export function backupFromText(text: string): Uint8Array<ArrayBuffer> {
+  if (typeof text !== 'string') return fail('CORRUPT', 'not a ghostpay vault backup');
+  if (text.length > MAX_BACKUP_TEXT_RAW_CHARS) return fail('LIMIT', 'backup text too large');
   const t = text.trim();
   if (!t.startsWith(BACKUP_TEXT_PREFIX)) return fail('CORRUPT', 'not a ghostpay vault backup');
+  if (t.length > MAX_BACKUP_TEXT_CHARS) return fail('LIMIT', 'backup text too large');
   try {
     return fromBase64Url(t.slice(BACKUP_TEXT_PREFIX.length));
   } catch {

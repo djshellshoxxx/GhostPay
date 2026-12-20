@@ -220,33 +220,34 @@ function splitInvoice(invoice: Invoice): { pub: Record<string, unknown>; priv: R
  */
 export async function encodeFragment(signed: SignedInvoice, options: EncodeOptions = {}): Promise<string> {
   const invoice = validateInvoice(signed.invoice);
-  if (!verifyInvoiceSignature({ invoice, signature: signed.signature })) throw new SigningError();
+  const signature = signed.signature;
+  if (!verifyInvoiceSignature({ invoice, signature })) throw new SigningError();
   let envelope: Record<string, unknown>;
   if (options.passphrase !== undefined) {
     if (options.encrypt === false) throw new UnsupportedError();
-    envelope = await encodePassphraseEnvelope(invoice, signed.signature, options.passphrase, options);
+    envelope = await encodePassphraseEnvelope(invoice, signature, options.passphrase, options);
   } else if (options.scryptN !== undefined) {
     throw new UnsupportedError();
   } else if (options.encrypt === true) {
     const { pub, priv } = splitInvoice(invoice);
     const key = randomBytes(32, options.rng);
-    const nonce = randomBytes(12, options.rng);
-    const ct = await aesGcm(
-      'encrypt',
-      key,
-      nonce,
-      buildAad(invoice.chainId, invoice.signer),
-      utf8ToBytes(canonicalize(priv)),
-    );
-    envelope = {
-      alg: 'A256GCM',
-      pub,
-      enc: { k: bytesToHex(key), n: bytesToHex(nonce), c: bytesToHex(ct) },
-      sig: signed.signature,
-    };
-    key.fill(0);
+    let plain: Uint8Array<ArrayBuffer> | undefined;
+    try {
+      const nonce = randomBytes(12, options.rng);
+      plain = utf8ToBytes(canonicalize(priv));
+      const ct = await aesGcm('encrypt', key, nonce, buildAad(invoice.chainId, invoice.signer), plain);
+      envelope = {
+        alg: 'A256GCM',
+        pub,
+        enc: { k: bytesToHex(key), n: bytesToHex(nonce), c: bytesToHex(ct) },
+        sig: signature,
+      };
+    } finally {
+      key.fill(0);
+      plain?.fill(0);
+    }
   } else {
-    envelope = { alg: 'none', inv: invoice, sig: signed.signature };
+    envelope = { alg: 'none', inv: invoice, sig: signature };
   }
   const bytes = utf8ToBytes(canonicalize(envelope));
   if (bytes.length > MAX_DECODED_BYTES) throw new FragmentTooLargeError();
@@ -532,10 +533,11 @@ async function parseV1(root: Record<string, unknown>, options: ParseOptions): Pr
       throw new SchemaError('chainId');
     const signer = str(p['signer'], PUBKEY_RE, 'signer');
     let plain: Uint8Array;
+    const keyBytes = hexToBytes(key);
     try {
       plain = await aesGcm(
         'decrypt',
-        hexToBytes(key),
+        keyBytes,
         hexToBytes(nonce),
         buildAad(chainId, signer),
         hexToBytes(ct),
@@ -543,12 +545,14 @@ async function parseV1(root: Record<string, unknown>, options: ParseOptions): Pr
     } catch (err) {
       if (err instanceof InvoiceError) throw err;
       throw new DecryptionError();
+    } finally {
+      keyBytes.fill(0);
     }
     let plainText: string;
     try {
-      plainText = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(plain);
-    } catch {
-      throw new Utf8Error();
+      plainText = decodeUtf8(plain);
+    } finally {
+      plain.fill(0);
     }
     const privParsed = parseStrictJson(plainText);
     if (canonicalize(privParsed) !== plainText) throw new NonCanonicalError();

@@ -161,8 +161,21 @@ function header(N: number, r: number, p: number, salt: Uint8Array): Uint8Array<A
 
 /** Encrypts archive contents under a passphrase. Throws on a weak passphrase or out-of-cap contents. */
 async function encodeArchive(contents: ArchiveContents, passphrase: string, options: ArchiveOptions = {}): Promise<Uint8Array<ArrayBuffer>> {
+  const rawContents: unknown = contents;
+  if (
+    typeof rawContents !== 'object'
+    || rawContents === null
+    || Array.isArray(rawContents)
+    || !Array.isArray((rawContents as { readonly records?: unknown }).records)
+  ) {
+    throw new UserFacingError(BAD);
+  }
   const problem = passphraseProblemMessage(passphrase);
   if (problem !== undefined) throw new UserFacingError(problem);
+  const rawOptions: unknown = options;
+  if (typeof rawOptions !== 'object' || rawOptions === null || Array.isArray(rawOptions)) {
+    throw new UserFacingError({ key: 'error.tagArchive.invalidScryptCost' });
+  }
   const N = options.N ?? DEFAULT_SCRYPT.N;
   if (!Number.isInteger(N) || N < MIN_N || N > MAX_N || (N & (N - 1)) !== 0) throw new UserFacingError({ key: 'error.tagArchive.invalidScryptCost' });
   if (contents.records.length > MAX_ARCHIVE_RECORDS) throw new UserFacingError({ key: 'error.tagArchive.capacity', values: { maximum: String(MAX_ARCHIVE_RECORDS) } });
@@ -170,7 +183,11 @@ async function encodeArchive(contents: ArchiveContents, passphrase: string, opti
     version: 1,
     createdAt: contents.createdAt,
     keyVersion: contents.keyVersion,
-    records: contents.records.map((e) => ({ chainId: e.chainId, createdAt: e.createdAt, updatedAt: e.updatedAt, payload: e.payload })),
+    records: contents.records.map((e) => {
+      const rawEntry: unknown = e;
+      if (typeof rawEntry !== 'object' || rawEntry === null || Array.isArray(rawEntry)) throw new UserFacingError(BAD);
+      return { chainId: e.chainId, createdAt: e.createdAt, updatedAt: e.updatedAt, payload: e.payload };
+    }),
     history: contents.history,
   })) as Uint8Array<ArrayBuffer>;
   try {
@@ -203,6 +220,7 @@ function time(v: unknown): number {
 
 /** Validates the header (every length and parameter bounded) BEFORE any key derivation or allocation. */
 function parseHeader(bytes: Uint8Array): { N: number; r: number; p: number; salt: Uint8Array; iv: Uint8Array; ct: Uint8Array } {
+  if (!(bytes instanceof Uint8Array)) throw new UserFacingError(BAD);
   if (bytes.byteLength > MAX_ARCHIVE_BYTES || bytes.byteLength < HEADER + IV_LEN + 16) throw new UserFacingError(BAD);
   if (new TextDecoder().decode(bytes.subarray(0, 4)) !== ARCHIVE_MAGIC || bytes[4] !== KDF_SCRYPT) throw new UserFacingError(BAD);
   const log2N = bytes[5] as number; const r = bytes[6] as number; const p = bytes[7] as number;
@@ -213,9 +231,12 @@ function parseHeader(bytes: Uint8Array): { N: number; r: number; p: number; salt
 
 /** Parses and decrypts an archive with a strict schema. Wrong passphrase and any modified byte are indistinguishable. */
 async function decodeArchive(bytes: Uint8Array, passphrase: string, signal?: AbortSignal): Promise<ArchiveContents> {
+  const isAborted = (): boolean => signal?.aborted === true;
+  if (isAborted()) throw new UserFacingError({ key: 'error.tagArchive.importCancelled' });
   const h = parseHeader(bytes);
+  if (typeof passphrase !== 'string') throw new UserFacingError(AUTH);
   const key = await derive(passphrase, h.salt, h.N, h.r, h.p);
-  if (signal?.aborted === true) throw new UserFacingError({ key: 'error.tagArchive.importCancelled' });
+  if (isAborted()) throw new UserFacingError({ key: 'error.tagArchive.importCancelled' });
   let plain: Uint8Array;
   try {
     plain = new Uint8Array(await subtle().decrypt({ name: 'AES-GCM', iv: h.iv as Uint8Array<ArrayBuffer>, additionalData: bytes.slice(0, HEADER), tagLength: 128 }, key, h.ct as Uint8Array<ArrayBuffer>));

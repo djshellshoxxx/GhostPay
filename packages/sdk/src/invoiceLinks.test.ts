@@ -1,0 +1,111 @@
+import { encodeFragment, parseFragment } from '@ghostpay/invoice-schema';
+import { describe, expect, it } from 'vitest';
+import { NOW, SIGNER, SIGNING_KEY, input, testRng } from './fixtures.testutil.js';
+import {
+  SdkConfigError, SdkInputError, SdkInvoiceError, TypedEmitter,
+  buildInvoice, createClient, encodeInvoiceLink, parseInvoiceLink, signInvoiceWith, verifyFragment, verifyInvoice,
+  type SdkEvent, type VerifyOptions,
+} from './index.js';
+
+const signed = signInvoiceWith(buildInvoice(input({
+  chainId: 84532, amountPolicy: { mode: 'fixed_token', tokenAmount: '1500000' },
+}), testRng()), SIGNING_KEY);
+
+describe('portable checkout invoice links', () => {
+  it('interoperates with the checkout schema for HTTPS, local development and bare encrypted fragments', async () => {
+    const client = createClient({ now: () => NOW * 1000 });
+    const fragment = await encodeFragment(signed, { encrypt: true, rng: testRng() });
+    for (const prefix of ['', 'https://pay.example.test/GhostPay/', 'http://127.0.0.1:5173/', 'http://localhost/', 'http://[::1]/']) {
+      const link = prefix + fragment;
+      const result = await client.invoices.verify(link, { expectedChainId: 84532, pinnedSigners: [SIGNER] });
+      expect(result.parsed && result.verdict.trust).toBe('trusted-seller');
+      expect((await client.invoices.parseLink(link)).invoice).toEqual(signed.invoice);
+      if (prefix) expect(await encodeInvoiceLink(signed, { baseUrl: prefix, encrypt: true, rng: testRng() })).toBe(link);
+    }
+  });
+
+  it('refuses unsafe page prefixes even with a valid signed fragment, with no sensitive event fields', async () => {
+    const events: SdkEvent[] = [];
+    const client = createClient({ now: () => NOW * 1000, onEvent: (event) => { events.push(event); } });
+    const fragment = await encodeFragment(signed);
+    for (const baseUrl of [
+      'http://pay.example.test/', 'http://localhost.example.test/', 'http://127.1/', 'https://@pay.example.test/',
+      'https://user:pass@pay.example.test/', 'https:pay.example.test/', 'https:///pay.example.test/', 'https://pay.example.test/\\path',
+      ' https://pay.example.test/', 'https://pay.example.test/a\tb', 'javascript:void(0)', 'file:///pay', 'data:,text', 'https://[bad',
+    ]) {
+      await expect(encodeInvoiceLink(signed, { baseUrl })).rejects.toBeInstanceOf(SdkInputError);
+      await expect(parseInvoiceLink(baseUrl + fragment)).rejects.toBeInstanceOf(SdkInputError);
+      await expect(client.invoices.verify(baseUrl + fragment)).resolves.toMatchObject({ parsed: false });
+    }
+    for (const baseUrl of ['https://pay.example.test/?', 'https://pay.example.test/#']) {
+      await expect(encodeInvoiceLink(signed, { baseUrl })).rejects.toBeInstanceOf(SdkInputError);
+    }
+    expect(events.every((event) => event.type === 'invoice.rejected')).toBe(true);
+    expect(JSON.stringify(events)).not.toContain(fragment);
+  });
+
+  it('reports passphrase encryption accurately even if options change while the link is generated', async () => {
+    const events: SdkEvent[] = [];
+    const client = createClient({ onEvent: (event) => { events.push(event); } });
+    const passphrase = 'indigo-river-lantern';
+    const options = { passphrase, rng: testRng(), scryptN: 2 ** 15 };
+    const pending = client.invoices.toLink(signed, options);
+    Reflect.deleteProperty(options, 'passphrase');
+    const link = await pending;
+    expect((await parseFragment(link, { passphrase })).passphraseProtected).toBe(true);
+    expect(events).toMatchObject([{ type: 'invoice.linked', encrypted: true, length: link.length }]);
+    expect(JSON.stringify(events)).not.toContain(passphrase);
+  });
+
+  it('preserves non-enumerable privacy options and refuses a malformed encryption switch', async () => {
+    const options = Object.defineProperty({ rng: testRng() }, 'encrypt', { value: true });
+    const link = await encodeInvoiceLink(signed, options);
+    expect((await parseFragment(link)).encrypted).toBe(true);
+    const strict = Object.defineProperty({}, 'requirePinnedSigner', { value: true });
+    await expect(parseInvoiceLink(link, strict)).rejects.toBeInstanceOf(SdkInvoiceError);
+    await expect(encodeInvoiceLink(signed, { encrypt: 'true' as unknown as boolean })).rejects.toBeInstanceOf(SdkInputError);
+  });
+
+  it('captures chain and signer policy before asynchronous invoice decryption', async () => {
+    const fragment = await encodeFragment(signed, { encrypt: true, rng: testRng() });
+    const pins: string[] = [];
+    const policy = { nowSeconds: NOW, expectedChainId: 11155111, pinnedSigners: pins };
+    const verify = verifyFragment(fragment, policy);
+    const parse = parseInvoiceLink(fragment, { pinnedSigners: pins });
+    const strict = parseInvoiceLink(fragment, { pinnedSigners: pins, requirePinnedSigner: true });
+    policy.expectedChainId = 84532;
+    pins.push(SIGNER);
+    await expect(strict).rejects.toBeInstanceOf(SdkInvoiceError);
+    expect((await parse).trust).toBe('valid-signature');
+    expect(await verify).toMatchObject({ parsed: true, verdict: { blockers: ['chain-mismatch'], trust: 'valid-signature' } });
+    await expect(parseInvoiceLink(fragment, { pinnedSigners: [SIGNER, 1] as unknown as string[] })).rejects.toBeInstanceOf(SdkInputError);
+  });
+
+  it('rejects malformed verification policy and invoice fields, and never promotes coerced flags', async () => {
+    const fragment = await encodeFragment(signed);
+    const parsed = await parseFragment(fragment);
+    for (const policy of [{ mode: 'unknown' }, { mode: null }, { expectedChainId: 0 }, { expectedChainId: NaN }]) {
+      await expect(verifyFragment(fragment, { nowSeconds: NOW, ...policy } as VerifyOptions)).rejects.toBeInstanceOf(SdkInputError);
+    }
+    await expect(verifyFragment('', { nowSeconds: NaN })).rejects.toBeInstanceOf(SdkInvoiceError);
+    const altered = { ...parsed, invoice: { ...parsed.invoice, expiresAt: NaN } };
+    expect(() => verifyInvoice(altered, { nowSeconds: NOW })).toThrow(SdkInputError);
+    const forged = { ...parsed, verification: { signatureValid: 'false' as unknown as boolean, signerPinned: true } };
+    expect(verifyInvoice(forged, { nowSeconds: NOW }).blockers).toContain('invalid-signature');
+    const changed = { ...parsed, invoice: { ...parsed.invoice, memo: 'Different terms' } };
+    expect(verifyInvoice(changed, { nowSeconds: NOW }).blockers).toContain('invalid-signature');
+  });
+
+  it('prevents listeners from changing verification blockers for other listeners', async () => {
+    const client = createClient({ now: () => (NOW + 7200) * 1000 });
+    client.on((event) => { if (event.type === 'invoice.verified') (event.blockers as string[]).length = 0; });
+    const events: SdkEvent[] = [];
+    client.on((event) => { events.push(event); });
+    const result = await client.invoices.verify(await encodeFragment(signed));
+    expect(result).toMatchObject({ parsed: true, verdict: { blockers: ['invoice-expired'] } });
+    expect(events).toMatchObject([{ type: 'invoice.verified', ok: false, blockers: ['invoice-expired'] }]);
+    expect(() => new TypedEmitter().on(42 as never)).toThrow(SdkInputError);
+    expect(() => createClient({ onEvent: 42 as never })).toThrow(SdkConfigError);
+    expect(() => createClient({ now: 42 as never })).toThrow(SdkConfigError);
+  });
+});

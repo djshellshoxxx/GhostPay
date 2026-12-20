@@ -633,7 +633,8 @@ describe('direct and fetch-based profiles', () => {
     expect((e1 as Error).message).toContain('RPC_URL_REJECTED');
     expect((e1 as Error).message).not.toContain('127.0.0.1');
     expect((await errOf(strict.send('https://u:p@a.test/', 'x', LIM)) as Error).message).toContain('RPC_URL_REJECTED');
-    expect(code(await errOf(strict.send('wss://a.test/', 'x', LIM)))).toBe('URL_REJECTED');
+    // wss is refused by validateRpcUrl itself (no transport speaks WebSocket; bug hunt 2026-12-03 #3).
+    expect((await errOf(strict.send('wss://a.test/', 'x', LIM)) as Error).message).toContain('RPC_URL_REJECTED');
   });
   it('fetch-based profiles use the injected fetch with hardened options; empty body and missing fetch handled', async () => {
     const seen: unknown[] = [];

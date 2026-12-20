@@ -220,16 +220,15 @@ describe('sanitizeHolding / sanitizePipeline', () => {
     ];
     for (const b of bad) expect(sanitizeHolding(b)).toBeNull();
   });
-  it('drops unknown params, keeps known ones, resets layers, rejects bad input', () => {
+  it('drops unknown params, keeps known controls and defaults omitted layer fields', () => {
     const p = pipe('payer', [s('src.wallet'), s('pay.submit', { route: 'direct-no-fee' })]);
     const raw = JSON.parse(JSON.stringify(p)) as Record<string, any>;
     raw['steps'][1]['params']['evil'] = 'x';
     raw['steps'][1]['params']['payerMode'] = { nested: 1 };
     raw['extra'] = 1;
     raw['layers'] = {
-      transport: { rpc: 'tor-socks', relayer: 'carrier-pigeon', bogus: 'direct' },
+      transport: { rpc: 'tor-socks' },
       rpcMode: 'quorum',
-      scanMode: 'nope',
     };
     const out = sanitizePipeline(raw);
     expect(out?.steps[1]?.params).toEqual({ route: 'direct-no-fee' });
@@ -262,8 +261,8 @@ describe('sanitizeHolding / sanitizePipeline', () => {
       { ...p, steps: [{ kind: 'pay.submit', params: { route: 'free' } }] },
     ];
     for (const b of bad) expect(sanitizePipeline(b)).toBeNull();
-    expect(sanitizePipeline({ ...p, layers: 5 })?.layers.rpcMode).toBe('single');
-    expect(sanitizePipeline({ ...p, layers: { transport: 5 } })?.layers.transport).toEqual({});
+    expect(sanitizePipeline({ ...p, layers: 5 })).toBeNull();
+    expect(sanitizePipeline({ ...p, layers: { transport: 5 } })).toBeNull();
     expect(
       sanitizePipeline({
         ...p,

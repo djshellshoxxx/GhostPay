@@ -62,7 +62,7 @@ export interface Invoice {
   /** 16 random bytes, lowercase hex (32 chars). */
   readonly nonce: string;
   readonly fiat: { readonly currency: string; readonly minorUnits: string };
-  /** `'native'` or a lowercase 0x address. */
+  /** `'native'` or a non-zero lowercase 0x address. */
   readonly token: string;
   readonly amountPolicy: AmountPolicy;
   readonly quote: Quote;
@@ -112,6 +112,7 @@ const CURRENCY_RE = /^[A-Z]{3}$/;
 const SOURCE_RE = /^[a-z0-9][a-z0-9._:-]{0,63}$/;
 const NONCE_RE = /^[0-9a-f]{32}$/;
 const ADDRESS_RE = /^0x[0-9a-f]{40}$/;
+const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
 const META_RE = /^st:eth:0x([0-9a-f]{132})$/;
 const PUBKEY_RE = /^(?:02|03)[0-9a-f]{64}$/;
 const MAX_UINT256 = (1n << 256n) - 1n;
@@ -134,10 +135,17 @@ function record(
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return fail(path);
   const proto: unknown = Object.getPrototypeOf(v);
   if (proto !== null && proto !== Object.prototype) return fail(path);
-  const rec = v as Record<string, unknown>;
-  for (const k of Object.keys(rec)) if (!allowed.includes(k)) return fail(path);
+  // Only own enumerable data can be part of signed JSON. Never invoke accessors or
+  // admit inherited values when reading required or optional fields.
+  const rec = Object.create(null) as Record<string, unknown>;
+  for (const key of Reflect.ownKeys(v)) {
+    if (typeof key !== 'string' || !allowed.includes(key)) return fail(path);
+    const field = Object.getOwnPropertyDescriptor(v, key);
+    if (field?.enumerable !== true || !('value' in field)) return fail(path);
+    rec[key] = field.value;
+  }
   for (const k of required)
-    if (!(k in rec) || rec[k] === undefined) return fail(path === '$' ? k : `${path}.${k}`);
+    if (rec[k] === undefined) return fail(path === '$' ? k : `${path}.${k}`);
   return rec;
 }
 
@@ -190,11 +198,14 @@ function text(v: unknown, path: string, max: number, allowLf = false): string {
 
 function validateLineItems(v: unknown, path: string): readonly LineItem[] {
   if (!Array.isArray(v) || v.length > MAX_LINE_ITEMS) return fail(path);
-  // Array#map skips holes; visit every slot so missing items fail validation too.
-  return Array.from(v as unknown[], (raw, i) => {
+  // Dense indices and length only. A custom iterator could substitute a different list.
+  if (Reflect.ownKeys(v).length !== v.length + 1) return fail(path);
+  return Array.from({ length: v.length }, (_, i) => {
     const p = `${path}[${i}]`;
+    const item = Object.getOwnPropertyDescriptor(v, i);
+    if (item?.enumerable !== true || !('value' in item)) return fail(p);
     const r = record(
-      raw,
+      item.value,
       p,
       ['description', 'quantity', 'unitMinorUnits'],
       ['description', 'quantity', 'unitMinorUnits'],
@@ -275,6 +286,7 @@ export function validateInvoice(value: unknown): Invoice {
 
   const tokenRaw = r['token'];
   const token = tokenRaw === 'native' ? 'native' : matching(tokenRaw, 'token', ADDRESS_RE);
+  if (token === ZERO_ADDRESS) fail('token');
 
   const ap = record(r['amountPolicy'], 'amountPolicy', ['mode', 'tokenAmount'], ['mode']);
   let amountPolicy: AmountPolicy;

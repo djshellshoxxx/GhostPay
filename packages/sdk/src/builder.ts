@@ -37,20 +37,50 @@ export function signInvoiceWith(invoice: Invoice, signingKey: Uint8Array): Signe
   return wrapInvoice(() => signInvoice(invoice, signingKey));
 }
 
-function checkBase(baseUrl: string): string {
-  let u: URL;
-  try {
-    u = new URL(baseUrl);
-  } catch {
-    throw new SdkInputError('baseUrl');
+function hasControlChar(s: string): boolean {
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c <= 0x1f || c === 0x7f) return true;
   }
-  if ((u.protocol !== 'https:' && u.protocol !== 'http:') || u.username !== '' || u.password !== '' || u.search !== '' || u.hash !== '')
-    throw new SdkInputError('baseUrl');
-  return u.href;
+  return false;
+}
+
+/** Check the raw authority too. URL normalizes missing slashes, empty credentials and numeric host aliases. */
+function payPage(raw: string): string | undefined {
+  if (typeof raw !== 'string' || raw !== raw.trim() || hasControlChar(raw) || raw.includes('\\') || raw.includes('#')) return undefined;
+  const authority = /^https?:\/\/([^/?#]+)/i.exec(raw)?.[1];
+  if (authority === undefined || authority.includes('@')) return undefined;
+  try {
+    const url = new URL(raw);
+    if (url.username || url.password) return undefined;
+    if (url.protocol === 'http:' && !/^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i.test(authority)) return undefined;
+    return url.href;
+  } catch { return undefined; }
+}
+
+/** @internal Both public parsers accept a bare fragment or a checkout URL. Neither visits the page. */
+export function extractInvoiceFragment(link: unknown): string | undefined {
+  if (typeof link !== 'string') return undefined;
+  const at = link.indexOf('#');
+  if (at < 0 || !link.startsWith(FRAGMENT_PREFIX, at)) return undefined;
+  if (at > 0 && payPage(link.slice(0, at)) === undefined) return undefined;
+  return link.slice(at);
+}
+
+/** @internal A mutable caller pin list must never grant trust while decryption is pending. */
+export function snapshotPins(raw: readonly string[] | undefined): Pick<ParseOptions, 'pinnedSigners'> {
+  if (raw === undefined) return {};
+  if (!Array.isArray(raw)) throw new SdkInputError('pinnedSigners');
+  const pinnedSigners: string[] = [];
+  for (const pin of raw) {
+    if (typeof pin !== 'string') throw new SdkInputError('pinnedSigners');
+    pinnedSigners.push(pin);
+  }
+  return { pinnedSigners };
 }
 
 export interface LinkOptions extends EncodeOptions {
-  /** Pay-page URL (http/https, no credentials, query or hash). Omit to get the bare fragment. */
+  /** Pay-page URL (HTTPS or loopback HTTP, no credentials, query or hash). Omit to get the bare fragment. */
   readonly baseUrl?: string;
 }
 
@@ -59,30 +89,46 @@ export interface LinkOptions extends EncodeOptions {
  *
  * @security The fragment is a bearer secret (it contains the decryption key when `encrypt` is set).
  * It lives after `#`, which browsers never send to servers; do not move it into a query string or log it.
- * @throws {SdkInputError} If `baseUrl` is not a clean http(s) URL.
+ * @throws {SdkInputError} If the pay page is unsafe or options are malformed.
  * @throws {SdkInvoiceError} Invalid signature, oversize, or crypto unavailable.
  */
 export async function encodeInvoiceLink(signed: SignedInvoice, options: LinkOptions = {}): Promise<string> {
-  const base = options.baseUrl === undefined ? undefined : checkBase(options.baseUrl);
-  const { baseUrl: _unused, ...encodeOptions } = options;
-  void _unused;
-  const fragment = await wrapInvoiceAsync(() => encodeFragment(signed, encodeOptions));
-  return base === undefined ? fragment : base + fragment;
+  return (await encodeCheckoutLink(signed, options)).link;
+}
+
+/** @internal Event details and encoded bytes must refer to one snapshot, including non-enumerable options. */
+export async function encodeCheckoutLink(signed: SignedInvoice, options: LinkOptions = {}): Promise<{ link: string; encrypted: boolean }> {
+  if (typeof options !== 'object' || options === null || Array.isArray(options)) throw new SdkInputError('options');
+  const { baseUrl, encrypt, passphrase, rng, scryptN } = options;
+  if (encrypt !== undefined && typeof encrypt !== 'boolean') throw new SdkInputError('encrypt');
+  const base = baseUrl === undefined ? undefined : payPage(baseUrl);
+  if (baseUrl !== undefined && (base === undefined || baseUrl.includes('?'))) throw new SdkInputError('baseUrl');
+  const fragment = await wrapInvoiceAsync(() => encodeFragment(signed, {
+    ...(encrypt === undefined ? {} : { encrypt }),
+    ...(passphrase === undefined ? {} : { passphrase }),
+    ...(rng === undefined ? {} : { rng }),
+    ...(scryptN === undefined ? {} : { scryptN }),
+  }));
+  return { link: base === undefined ? fragment : base + fragment, encrypted: encrypt === true || passphrase !== undefined };
 }
 
 /**
  * Extracts the fragment from a link (or accepts a bare fragment) and parses + authenticates it.
  *
- * @throws {SdkInputError} If no `#gpi=v1.` fragment is present.
+ * @throws {SdkInputError} If the page, fragment prefix or options are malformed.
  * @throws {SdkInvoiceError} On any parse failure; an invalid signature does not throw (see `trust`).
  * @security Treat a result with `trust: 'invalid-signature'` as a hard stop. Prefer `verifyFragment` for a full verdict.
  */
 export async function parseInvoiceLink(link: string, options: ParseOptions = {}): Promise<ParsedInvoice> {
-  if (typeof link !== 'string') throw new SdkInputError('link');
-  const at = link.indexOf('#');
-  const fragment = at === -1 ? '' : link.slice(at);
-  if (!fragment.startsWith(FRAGMENT_PREFIX)) throw new SdkInputError('link');
-  return wrapInvoiceAsync(() => parseFragment(fragment, options));
+  const fragment = extractInvoiceFragment(link);
+  if (fragment === undefined) throw new SdkInputError('link');
+  if (typeof options !== 'object' || options === null || Array.isArray(options)) throw new SdkInputError('options');
+  const { pinnedSigners, passphrase, requirePinnedSigner } = options;
+  return wrapInvoiceAsync(() => parseFragment(fragment, {
+    ...snapshotPins(pinnedSigners),
+    ...(passphrase === undefined ? {} : { passphrase }),
+    ...(requirePinnedSigner === undefined ? {} : { requirePinnedSigner }),
+  }));
 }
 
 /** Immutable invoice builder with defaults, convenient for merchants creating many similar invoices. */
