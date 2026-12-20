@@ -87,6 +87,13 @@ describe('builder', () => {
     expect(other.build(testRng())).toMatchObject({ memo: 'New invoice', quote: { source: 'chainlink:eth-usd' } });
   });
 
+  it('refuses sparse line items before a patch can hide missing records', () => {
+    const lineItems = [{ description: 'Item', quantity: '1', unitMinorUnits: '200' }];
+    lineItems.length = 2;
+    expect(() => invoiceBuilder({ lineItems })).toThrow(SdkInvoiceError);
+    expect(() => invoiceBuilder(input()).with({ lineItems })).toThrow(SdkInvoiceError);
+  });
+
   it('refuses accessors and inconsistent descriptors before combining caller fields', () => {
     let reads = 0;
     const accessor = Object.defineProperty(input(), 'memo', { get: () => { reads++; return 'different'; } });

@@ -9,6 +9,7 @@ function fakeReact() {
   const slots: unknown[] = [];
   const effects: { deps: readonly unknown[] | undefined; cleanup: void | (() => void) }[] = [];
   const pendingEffects: (() => void)[] = [];
+  let onUpdate: (() => void) | undefined;
   let si = 0;
   let ei = 0;
   const react: ReactLike = {
@@ -19,6 +20,7 @@ function fakeReact() {
         slots[i] as S,
         (v) => {
           slots[i] = typeof v === 'function' ? (v as (p: S) => S)(slots[i] as S) : v;
+          onUpdate?.();
         },
       ];
     },
@@ -43,6 +45,12 @@ function fakeReact() {
       for (const e of pendingEffects.splice(0)) e();
       return out;
     },
+    nextUpdate: () => new Promise<void>((resolve) => {
+      onUpdate = () => {
+        onUpdate = undefined;
+        resolve();
+      };
+    }),
     unmount: (): void => {
       for (const e of effects) if (typeof e.cleanup === 'function') e.cleanup();
     },
@@ -92,8 +100,21 @@ describe('createReactHooks (no react import)', () => {
     const s = use();
     expect(s.status === 'done' && s.result).toEqual({ parsed: false, invoiceCode: 'UNKNOWN', verdict: undefined });
   });
+  it('does not reuse a trusted verdict or drop the pin policy when a signer is malformed', async () => {
+    const { react, render, nextUpdate } = fakeReact();
+    const hooks = createReactHooks(react);
+    const fragment = await encodeInvoiceLink(signInvoiceWith(buildInvoice(input(), testRng()), SIGNING_KEY));
+    const use = (pinnedSigners: readonly string[]) => render(() =>
+      hooks.useInvoiceVerdict(fragment, { nowSeconds: NOW, pinnedSigners }));
+    use([SIGNER]);
+    await nextUpdate();
+    expect(use([SIGNER])).toMatchObject({ status: 'done', result: { verdict: { trust: 'trusted-seller' } } });
+    const malformed = [null] as unknown as string[];
+    expect(use(malformed).status).not.toBe('done');
+    expect(use(malformed)).toEqual({ status: 'done', result: { parsed: false, invoiceCode: 'UNKNOWN', verdict: undefined } });
+  });
   it('rechecks when the passphrase changes and immediately hides a prior unlocked invoice', async () => {
-    const { react, render } = fakeReact();
+    const { react, render, nextUpdate } = fakeReact();
     const hooks = createReactHooks(react);
     const signed = signInvoiceWith(buildInvoice(input(), testRng()), SIGNING_KEY);
     const passphrase = 'violet comet maple lantern';
@@ -105,15 +126,18 @@ describe('createReactHooks (no react import)', () => {
     };
 
     use();
-    await expect.poll(() => use()).toMatchObject({ status: 'done', result: { parsed: false, invoiceCode: 'PASSPHRASE_REQUIRED' } });
+    await nextUpdate();
+    expect(use()).toMatchObject({ status: 'done', result: { parsed: false, invoiceCode: 'PASSPHRASE_REQUIRED' } });
     use(passphrase, () => { pinnedSigners.length = 0; });
     pinnedSigners.push(SIGNER);
-    await expect.poll(() => use(passphrase), { timeout: 10_000 }).toMatchObject({
+    await nextUpdate();
+    expect(use(passphrase)).toMatchObject({
       status: 'done', result: { parsed: true, invoice: signed.invoice, verdict: { trust: 'trusted-seller' } },
     });
     expect(use().status).not.toBe('done');
-    await expect.poll(() => use()).toMatchObject({ status: 'done', result: { parsed: false, invoiceCode: 'PASSPHRASE_REQUIRED' } });
-  }, 15_000);
+    await nextUpdate();
+    expect(use()).toMatchObject({ status: 'done', result: { parsed: false, invoiceCode: 'PASSPHRASE_REQUIRED' } });
+  });
   it('useGhostPayEvents subscribes once per client/handler and unsubscribes on cleanup', () => {
     const { react, render, unmount } = fakeReact();
     const hooks = createReactHooks(react);

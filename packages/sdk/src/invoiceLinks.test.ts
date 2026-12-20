@@ -86,7 +86,7 @@ describe('portable checkout invoice links', () => {
     expect(serialized).not.toContain(passphrase);
     expect(serialized).not.toContain(link);
     expect(serialized).not.toContain('different synthetic passphrase');
-  }, 15_000);
+  });
 
   it('preserves non-enumerable privacy options and refuses a malformed encryption switch', async () => {
     const options = Object.defineProperty({ rng: testRng() }, 'encrypt', { value: true });

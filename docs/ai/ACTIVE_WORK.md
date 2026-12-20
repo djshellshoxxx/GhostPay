@@ -6983,3 +6983,7 @@ Codex integration lead on `mission/invoice-consistency`, base `82693ed12fa6a17e8
 ## Standard beta qualification follow-up (2026-12-20)
 
 Integration coordinator on `beta/standard-integration-20261220`, base `c17bed2a2b6b2b38bfe04ec6bf5d6907c8c294b8`, owns scripts/qualify-lean.sh, scripts/check-chain-matrix.mjs, scripts/lib/chain-matrix.mjs, associated scripts/tests and docs/beta/CORE_BETA_COMPLETION_TRACKER.md. Compare both offline readers from two clean builds outside the hosted archive, retain required pending cells from the existing validator and preserve the rejecting release gate. Coordinate SDK changes from local/product. Read-only local/myth, local/donors and local/review workers share this base for original evidence, donor reconciliation and independent review. No activation, publication, signing, contract or deployment changes.
+
+### SDK coverage follow-up (2026-12-20)
+
+Integration coordinator on `beta/standard-integration-20261220` at `025c4dbc721cfb1d388f7ddcafa4343354915986` takes over packages/sdk/src/{invoiceLinks,react,builder}.test.ts after local/product handoff. Run the mandatory SDK coverage command under build load. Keep real scrypt parameters, all verdict assertions and existing coverage thresholds.
