@@ -22,11 +22,14 @@ The normal Pages run exercises native payment, reconciliation, reload, browser r
 
 | Local evidence | Result | Boundary |
 | --- | --- | --- |
-| Pages on `a7639d9fa` | 22 of 22 passed | Chromium on Anvil. The native path also verifies restored receipt history and replacement outcomes. |
-| Token drivers on `21abe2288`, built on `a7639d9fa` | Exact approval and ERC-2612 permit both passed | Each paid 100 test USDC, verified a 0.25 fee, 99.75 net and zero residual allowance, then restored the seller in a fresh profile and swept the original funds. |
-| Release tooling on `d037ef36c` | 203 tests passed | Fixtures check the release gates. The candidate is unsigned. |
+| Core acceptance on `0c7d6516c` | All three stages passed | 14 library transactions, 124 CLI checks and three browser cases on loopback. |
+| Pages on `0a1aab782` | 22 of 22 passed | Native payment, reviewed sweep, restart, signed receipt and expiry. Replacement checks covered a cancellation and a speed-up. All 280 observed journey requests stayed on the local origins. |
+| ERC-20 on `0a1aab782` | Exact approval and ERC-2612 permit both passed | Each paid 100 test USDC, verified a 0.25 fee, 99.75 net and zero remaining allowance, then restored a fresh seller profile. Signing stayed blocked without gas. After a test gas top-up, the reviewed transfer delivered the original net amount once. |
+| Release tooling on `e73284e34` | Normalized npm inventory verified against the lockfile | All 145 installation paths retained under 142 dependency references. Repeated installations must agree on their metadata, file integrity and dependency edges. |
 
 These results cover the listed sources. Recheck the integrated revision after changes to receipts or recovery. Use the [offline reader](../../tools/offline-recovery/README.md) for seller backups and the [attempt reader](../../tools/payment-journal-reader/README.md) for saved payer evidence. The lean build keeps labels local to the browser profile. A wallet backup cannot restore a seller key.
+
+To compare two clean unsigned lean builds, run `bash scripts/qualify-lean.sh /absolute/new/output-directory` from a clean checkout. The directory must be outside the checkout. Verify the files with `sha256sum -c SHA256SUMS` from its `candidate` directory. The release verifier must reject an unsigned development candidate.
 
 Qualification still requires passing CI for the candidate, operator verification of the release matrix, signed testnet deployments, an owner-installed release trust root and release evidence. The normal Pages build has payments disabled until a trusted deployment is configured. This work grants no deployment authority.
 
