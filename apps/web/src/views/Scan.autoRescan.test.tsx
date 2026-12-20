@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Opt-in automatic re-check while the page is open (GitHub Pages release: there is no background server).
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as scanClient from '../lib/scanClient';
@@ -153,6 +153,23 @@ describe('Scan: automatic re-check while the page is open', () => {
     const calls = runner.mock.calls.length;
     await sleep(250);
     expect(runner.mock.calls.length).toBe(calls);
+  });
+
+  it('requires a new manual start before using a replacement provider for automatic checks', async () => {
+    generateSession();
+    visibility = 'hidden';
+    const { services } = growingChain([]);
+    const createRpc = vi.fn(services.createRpc);
+    const user = await startScan({ ...services, createRpc }, true);
+    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://next.test/' } }));
+    act(() => { window.dispatchEvent(new StorageEvent('storage', { key: SETTINGS_KEY })); });
+    visibility = 'visible';
+    expect(await screen.findByText(/Automatic checking stopped/, {}, { timeout: 5000 })).toBeTruthy();
+    expect(createRpc.mock.calls.map(([, url]) => url)).toEqual(['https://rpc.test/']);
+    await user.click(screen.getByLabelText(AUTO));
+    await user.click(screen.getByRole('button', { name: 'Start scan' }));
+    expect(await screen.findByText(/Finished\./)).toBeTruthy();
+    expect(createRpc.mock.calls.map(([, url]) => url)).toEqual(['https://rpc.test/', 'https://next.test/']);
   });
 
   it('stops when the user turns it off', async () => {

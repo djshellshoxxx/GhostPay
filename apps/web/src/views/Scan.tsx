@@ -1,5 +1,5 @@
-import { findChain, tokensForChain, verifyClaimedPayment, type RpcClient } from '@ghostpay/chain-adapters';
-import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { findChain, tokensForChain, verifyClaimedPayment, withSignal, type RpcClient } from '@ghostpay/chain-adapters';
+import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Field, Mono, Notice } from '../components/Common';
 import { isNeedsRpcMessage, NeedsRpcNotice } from '../components/NeedsRpcNotice';
 import { StealthExportArchive } from '../components/StealthExportArchive';
@@ -14,7 +14,7 @@ import { formatUnits } from '../lib/format';
 import { UserFacingError, displayMessage, captureUserMessage, type DisplayMessage } from '../lib/errors';
 import { checkpointKeyId, runScan, type ScanMatch, type ScanProgress } from '../lib/scanClient';
 import { placeScanMatch, sharedRouterAddresses } from '../lib/scanMatches';
-import { browserStorage, createWindowedScanClient, describeScanDisclosureMessages, guardScanClient, loadScanPrivacy, openScanClients, planScan, SCAN_ROUTE_CHANGED } from '../lib/scanPrivacy';
+import { browserStorage, createWindowedScanClient, describeScanDisclosureMessages, guardScanClient, loadScanPrivacy, openScanClients, openSettingsScanRpc, planScan, SCAN_ROUTE_CHANGED } from '../lib/scanPrivacy';
 import { PRIVACY_TRANSFER_WINDOW_BLOCKS, loadScanLanes, type AnonymitySet } from '../lib/scanSpam';
 import { useServices } from '../lib/services';
 import { captureSessionGuard, revealViewingKey, subscribeSession } from '../lib/session';
@@ -85,6 +85,8 @@ export function Scan(): ReactNode {
   const latestT = useLatestScanT(t);
   const app = useApp();
   const services = useServices();
+  const currentSettings = useRef(app.settings);
+  useLayoutEffect(() => { currentSettings.current = app.settings; }, [app.settings]);
   const [chainId, setChainId] = useState<number>(services.chains[0]?.chainId ?? 84532);
   const [start, setStart] = useState('');
   const [resume, setResume] = useState(true);
@@ -96,7 +98,13 @@ export function Scan(): ReactNode {
   const [privacyNote, setPrivacyNote] = useState<AnonymitySet | undefined>(undefined);
   const [routerOnlyBlocks, setRouterOnlyBlocks] = useState<readonly bigint[] | undefined>(undefined);
   const [lagNote, setLagNote] = useState<ScanText | undefined>(undefined);
-  const [scanOwner, setScanOwner] = useState<{ readonly exportRpc: ExportRpc; readonly chainId: number; readonly keyId: string; readonly signerPublicKey: string } | undefined>(undefined);
+  const [scanOwner, setScanOwner] = useState<{
+    readonly exportRpc: ExportRpc;
+    readonly assertRescanPath: () => void;
+    readonly chainId: number;
+    readonly keyId: string;
+    readonly signerPublicKey: string;
+  }>();
   const [lateReview, setLateReview] = useState<{
     readonly matches: readonly ScanMatch[];
     readonly verify: (match: ScanMatch) => Promise<boolean>;
@@ -253,38 +261,34 @@ export function Scan(): ReactNode {
       try {
         const chain = findChain(chainId);
         if (chain === undefined || manifest?.status !== 'loaded') throw new Error('manifest');
+        // An automatic re-check continues the previous disclosure. Changing providers requires a fresh manual start.
+        if (append) scanOwner?.assertRescanPath();
         // Spec 10: the scan path is planned first; a required private path that is missing blocks the scan, never downgrades.
-        const privacy = loadScanPrivacy(browserStorage());
-        const lanes = loadScanLanes(browserStorage());
+        // Bind the scan to the choices shown on this render, even before a storage event reaches this tab.
+        const privacy = scanPrivacy;
+        const lanes = scanLanes;
         const plan = planScan(privacy, chain);
         const scanPrivacySelection = JSON.stringify(privacy);
-        const selectedRpcUrl = app.settings.rpcUrls[String(chainId)];
+        const key = String(chainId);
+        const selected = app.settings;
+        const persisted = app.unsavedRpcBaseline ?? selected;
         if (plan.kind === 'blocked') throw new UserFacingError(plan.reasonMessage);
-        // Unreadable lane settings may hold a cover opt-in: block instead of verifying matches without cover.
         if (lanes.unreadable === true) throw new UserFacingError({ key: 'scanPrivacy.blocked.settingsUnreadable' });
-        // Every request of this scan re-checks the saved route it started with: its privacy settings, its cover choice,
-        // the Settings RPC it uses and its second RPC. A change in this or another tab stops it before anything more is
-        // sent.
-        const savedAtStart = loadEffectiveSettings();
-        const startRpcUrl = savedAtStart.rpcUrls[String(chainId)];
-        const startSecondaryUrl = savedAtStart.rpcUrlsSecondary[String(chainId)];
-        const assertScanPath = (): void => {
-          const saved = loadEffectiveSettings();
-          const cover = loadScanLanes(browserStorage());
+        // Only compare the endpoints on this path. A private proxy never opens an unused Settings client.
+        const sameEndpoints = (settings: typeof selected, baseline: typeof persisted): boolean =>
+          (plan.endpoint !== undefined || settings.rpcUrls[key] === baseline.rpcUrls[key]) &&
+          (!plan.useSecondary || settings.rpcUrlsSecondary[key] === baseline.rpcUrlsSecondary[key]);
+        const assertScanPath = (checkTransfers = abort.current === ctl): void => {
+          const currentLanes = loadScanLanes(browserStorage());
           if (JSON.stringify(loadScanPrivacy(browserStorage())) !== scanPrivacySelection ||
-              cover.unreadable === true || cover.matchCover !== lanes.matchCover ||
-              (plan.endpoint === undefined && saved.rpcUrls[String(chainId)] !== startRpcUrl) ||
-              (plan.useSecondary && saved.rpcUrlsSecondary[String(chainId)] !== startSecondaryUrl)) {
+              currentLanes.unreadable === true || currentLanes.matchCover !== lanes.matchCover ||
+              (checkTransfers && currentLanes.privacySetTransfers !== lanes.privacySetTransfers) ||
+              !sameEndpoints(loadEffectiveSettings(), persisted) || !sameEndpoints(currentSettings.current, selected)) {
             throw new UserFacingError(SCAN_ROUTE_CHANGED);
           }
         };
-        // A newer stored endpoint may have arrived before React adopted the storage event.
-        // A missing stored entry can still have an explicitly selected in-memory endpoint.
-        if ((plan.endpoint === undefined && startRpcUrl !== undefined && startRpcUrl !== selectedRpcUrl) ||
-            (plan.useSecondary && startSecondaryUrl !== undefined && startSecondaryUrl !== app.settings.rpcUrlsSecondary[String(chainId)])) {
-          throw new UserFacingError(SCAN_ROUTE_CHANGED);
-        }
-        const clients = await openScanClients({ plan, chain, announcer: manifest.manifest.announcer, router: manifest.manifest.router, appRpc: () => app.getRpc(chainId), fetchImpl: services.fetchFn, sleep: services.sleep, assertCurrent: assertScanPath, signal: ctl.signal });
+        const openSettingsRpc = (url: string | undefined) => openSettingsScanRpc(chain, url, services.createRpc, assertScanPath, ctl.signal);
+        const clients = await openScanClients({ plan, chain, announcer: manifest.manifest.announcer, router: manifest.manifest.router, appRpc: () => openSettingsRpc(selected.rpcUrls[key]), fetchImpl: services.fetchFn, sleep: services.sleep, assertCurrent: assertScanPath, signal: ctl.signal });
         assertScopeCurrent();
         if (clients === undefined) {
           setError(msg('scan.error.noRpc'));
@@ -297,14 +301,15 @@ export function Scan(): ReactNode {
         assertScanPath();
         let rpc2: RpcClient | undefined;
         try {
-          rpc2 = plan.useSecondary ? await app.getSecondaryRpc(chainId) : undefined;
+          rpc2 = plan.useSecondary ? await openSettingsRpc(selected.rpcUrlsSecondary[key]) : undefined;
         } catch {
           assertScopeCurrent();
+          assertScanPath();
           setError(msg('scan.error.secondRpc'));
           return;
         }
         assertScanPath();
-        if (plan.useSecondary && app.settings.rpcUrlsSecondary[String(chainId)] !== undefined && rpc2 === undefined) {
+        if (plan.useSecondary && selected.rpcUrlsSecondary[key] !== undefined && rpc2 === undefined) {
           throw new UserFacingError({ key: 'scan.error.secondRpc' });
         }
         if (rpc2 !== undefined) rpc2 = guardScanClient(rpc2, assertScanPath);
@@ -317,8 +322,9 @@ export function Scan(): ReactNode {
           }
           cursor = { nextBlock: BigInt(start.trim()) };
         }
-        const checked = await verifyManifestState(manifest, rpc);
+        const checked = await verifyManifestState(manifest, withSignal(rpc, ctl.signal));
         assertScopeCurrent();
+        assertScanPath();
         if (checked.status !== 'loaded') {
           setError(msg('scan.error.manifestMismatch'));
           return;
@@ -330,8 +336,7 @@ export function Scan(): ReactNode {
         // Check the saved route again before sending an address or returning an export.
         const assertScanRoute = (): void => {
           guardSession();
-          if (JSON.stringify(loadScanPrivacy(browserStorage())) !== scanPrivacySelection ||
-              (plan.endpoint === undefined && loadEffectiveSettings().rpcUrls[String(chainId)] !== selectedRpcUrl)) {
+          try { assertScanPath(); } catch {
             throw new UserFacingError({ key: 'error.paymentKeyExport.noRpc' });
           }
         };
@@ -340,7 +345,7 @@ export function Scan(): ReactNode {
           request: (method, params, opts) => rpc.request(method, params, opts),
           assertCurrent: assertScanRoute,
         };
-        setScanOwner({ ...scope, exportRpc });
+        setScanOwner({ ...scope, exportRpc, assertRescanPath: () => { assertScanPath(true); } });
         let found: ScanMatch[] = [...seed];
         let quarantined: ScanMatch[] = [];
         // Only a copy of the viewing key leaves the session, and runScan wipes it; spending and signing keys stay boxed.
@@ -446,6 +451,7 @@ export function Scan(): ReactNode {
         if (!scopeKeysAreCurrent()) return;
         if (!ctl.signal.aborted) {
           assertScopeCurrent();
+          assertScanPath();
           if (caughtUp && !persistenceIssue && res.discrepancies.length === 0 &&
               !res.limitReached && !res.backlog && res.secondaryLag === undefined) {
             const matches = res.matches.filter((match) => match.receipt === 'verified');
@@ -456,19 +462,19 @@ export function Scan(): ReactNode {
                 assertScanRoute();
                 const { announcement, metadata } = match;
                 if (!matches.includes(match) || metadata === undefined || announcement.blockTimestamp === undefined) return false;
+                const clientsToCheck = secondary === undefined ? [clients.scan] : [clients.scan, secondary];
+                const blocks = await Promise.all(clientsToCheck.map((client) => client.getBlock(announcement.blockNumber)));
+                assertScanRoute();
+                if (!blocks.every((block) => block !== null && block.number === announcement.blockNumber &&
+                  block.hash.toLowerCase() === announcement.blockHash.toLowerCase() &&
+                  block.timestamp?.toString() === announcement.blockTimestamp)) return false;
                 const evidence = await verifyClaimedPayment({
                   chain, client: clients.scan, router: manifest.manifest.router, announcer: manifest.manifest.announcer,
                   claim: { ...match, metadata },
                   ...(secondary === undefined ? {} : { secondaryClient: secondary }),
                 });
                 assertScanRoute();
-                if (evidence.status !== 'received' || !evidence.final) return false;
-                const clientsToCheck = secondary === undefined ? [clients.scan] : [clients.scan, secondary];
-                const blocks = await Promise.all(clientsToCheck.map((client) => client.getBlock(announcement.blockNumber)));
-                assertScanRoute();
-                return blocks.every((block) => block !== null && block.number === announcement.blockNumber &&
-                  block.hash.toLowerCase() === announcement.blockHash.toLowerCase() &&
-                  block.timestamp?.toString() === announcement.blockTimestamp);
+                return evidence.status === 'received' && evidence.final;
               },
             });
           }

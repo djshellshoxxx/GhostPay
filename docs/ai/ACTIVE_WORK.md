@@ -6917,3 +6917,7 @@ Codex vault worker on `mission/seller-finality` from `0c7d6516c601bcedb91d2cb8a7
 ### Direct sweep and replacement review, 2026-12-20
 
 Codex sweep worker on `mission/sweep-review` at `0c7d6516c601bcedb91d2cb8a718e6d42c4e1c18` owns direct sweep review and confirmation in `apps/web/src/lib/sweep.ts`, `apps/web/src/views/Sweep.tsx`, their unit tests, review messages in `apps/web/locales/` and `apps/web/src/i18n/securityKeys.ts`. Consolidate #772 and #774. Keep existing authorization, durable handoff and status guards. Verify fee, net, simulation, deadline and cancellation with focused checks. Browser fixtures belong to the payment worker.
+
+## P14 seller scan consent (2026-12-20)
+
+Codex wallet on `mission/scan-consent` at `0c7d6516c601bcedb91d2cb8a718e6d42c4e1c18`. Own `apps/web/src/{AppShell.tsx,state.tsx,views/Scan.tsx,lib/{defaultServices,services,settings,scanPrivacy,scanClient}.ts}` and focused tests. Recover #781 and #769 consent checks at handshake, retry and subsequent dispatch, verify timestamps before final seller checks, and retain custom and tab-only endpoint selection. No new endpoints, exports, or payment transports.

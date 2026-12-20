@@ -12,7 +12,7 @@ import type { ScanMatch } from './lib/scanClient';
 import { useServices } from './lib/services';
 import { captureSessionVersionGuard, clearSession, getSessionBackup, getSessionPublic, hasSession, isSessionSuspended, sessionHasExternalCopy, subscribeSession, subscribeSessionBackup, subscribeSessionExpiryCheck, suspendSession } from './lib/session';
 import { cancelClipboardCleanup } from './lib/clipboardPrivacy';
-import { loadSettings, mergeSettings, pruneSessionOnlyAgainst, retainSessionOnlyFor, withSessionOnlyRpc, saveSettings, storedSettingsText, SETTINGS_KEY, type Settings as SettingsData } from './lib/settings';
+import { settingsFromText, mergeSettings, pruneSessionOnlyAgainst, retainSessionOnlyFor, withSessionOnlyRpc, saveSettings, storedSettingsText, SETTINGS_KEY, type Settings as SettingsData } from './lib/settings';
 import { UserFacingError } from './lib/errors';
 import { AppContext, VIEW_LABELS, type AppState, type ViewId } from './state';
 import { RegistryView } from './features/registry/RegistryView';
@@ -135,10 +135,11 @@ export function AppShell(props: AppShellProps): ReactNode {
   const [settings, setSettings] = useState<SettingsData>(() => {
     settingsText.current = storedSettingsText();
     // Session-only endpoints (TM4) survive a remount within this page; a fresh page load has none.
-    const raw = loadSettings();
+    const raw = settingsFromText(settingsText.current);
     pruneSessionOnlyAgainst(raw);
     return withSessionOnlyRpc(raw);
   });
+  const [unsavedRpcBaseline, setUnsavedRpcBaseline] = useState<SettingsData>();
   const [matches, setMatches] = useState<readonly ScanMatch[]>([]);
   const [sweepTarget, selectForSweep] = useState<AppState['sweepTarget']>(undefined);
   const [live, setLive] = useState<string | { readonly key: MessageKey }>('');
@@ -167,9 +168,10 @@ export function AppShell(props: AppShellProps): ReactNode {
     settingsText.current = storedSettingsText();
     rpcCache.current.clear();
     // This tab's session-only endpoints are never stored; keep them when adopting another tab's save.
-    const raw = loadSettings();
+    const raw = settingsFromText(settingsText.current);
     pruneSessionOnlyAgainst(raw);
     const stored = withSessionOnlyRpc(raw);
+    setUnsavedRpcBaseline(undefined);
     setSettings((current) => mergeSettings(current, stored));
   }, []);
   useEffect(() => {
@@ -440,6 +442,7 @@ export function AppShell(props: AppShellProps): ReactNode {
       view,
       setView,
       settings,
+      ...(unsavedRpcBaseline === undefined ? {} : { unsavedRpcBaseline }),
       updateSettings: (s, commit) => {
         // Values chosen before another tab saved must not replace that tab's choice, even before its notice arrives.
         if (storedSettingsText() !== settingsText.current) {
@@ -454,7 +457,9 @@ export function AppShell(props: AppShellProps): ReactNode {
         if (s.invoiceLinkClipboardDelaySec !== settings.invoiceLinkClipboardDelaySec) cancelClipboardCleanup();
         setSettings(s);
         const saved = saveSettings(s);
-        settingsText.current = storedSettingsText();
+        // A failed write keeps the deliberate in-tab selection only while its prior stored route still matches.
+        setUnsavedRpcBaseline(saved ? undefined : withSessionOnlyRpc(settingsFromText(settingsText.current)));
+        if (saved) settingsText.current = storedSettingsText();
         return saved;
       },
       session,
@@ -468,7 +473,7 @@ export function AppShell(props: AppShellProps): ReactNode {
       getSecondaryRpc,
       announce: setLive,
     }),
-    [view, setView, settings, session, fragment, matches, sweepTarget, getRpc, getSecondaryRpc, adoptStoredSettings],
+    [view, setView, settings, unsavedRpcBaseline, session, fragment, matches, sweepTarget, getRpc, getSecondaryRpc, adoptStoredSettings],
   );
   // One gate scope for the life of the shell: a connected wallet keeps working across key or settings changes, which
   // each view's own authority checks handle. Such a change only cancels a review that is open at that moment.

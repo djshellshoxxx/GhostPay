@@ -31,6 +31,8 @@ export interface AppState {
   readonly view: ViewId;
   readonly setView: (v: ViewId) => void;
   readonly settings: Settings;
+  /** Effective stored route when this tab last applied settings that the browser refused to save. */
+  readonly unsavedRpcBaseline?: Pick<Settings, 'rpcUrls' | 'rpcUrlsSecondary'>;
   /**
    * Persists settings; returns false if browser storage refused (settings still apply for this tab).
    * `commit` runs only once the staleness check passed, just before the write: in-memory choices the save depends on
