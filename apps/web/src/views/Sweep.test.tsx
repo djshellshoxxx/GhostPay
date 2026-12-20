@@ -7,7 +7,8 @@ import { decodeFunctionData, encodeAbiParameters, encodeFunctionData, encodeFunc
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Services } from '../lib/services';
 import * as sweepLib from '../lib/sweep';
-import { clearSession, generateSession } from '../lib/session';
+import { clearSession, generateSession, getSessionPublic } from '../lib/session';
+import { checkDestinationReuse } from '../lib/destinationReuse';
 import { notifyAppLock } from '../lib/appLock';
 import * as appState from '../state';
 import { MemoryKeyVaultStore, saveEncryptedVault, setKeyVaultStoreForTests } from '../lib/keyVault';
@@ -19,13 +20,16 @@ import { FAKE_CODE, backedManifest, withManifestChain } from '../test/manifestCh
 import { chainWithLogs } from '../test/mockChain';
 import { makeServices, renderApp } from '../test/render';
 
-beforeEach(() => {
+beforeEach(async () => {
+  // Drain a refresh the previous test left in flight, so it cannot write the mirror after storage is cleared.
+  await appState.refreshSweepAttemptsForTests(true);
   clearSession();
   vaultStore = new MemoryKeyVaultStore();
   setKeyVaultStoreForTests(vaultStore);
   window.localStorage.clear();
-  window.localStorage.clear();
+  window.sessionStorage.clear();
   appState.resetSweepAttemptsForTests();
+  await appState.refreshSweepAttemptsForTests();
   window.history.replaceState(null, '', '/');
 });
 
@@ -164,7 +168,7 @@ async function toSweep(opts: { balance?: bigint; native?: bigint; relayer?: bool
   await user.type(screen.getByLabelText('Start block'), '0');
   if (opts.wrongTag === true) await user.click(screen.getByLabelText('Deep scan (also check wrong view tags)'));
   await user.click(screen.getByRole('button', { name: 'Start scan' }));
-  await user.click((await screen.findAllByRole('button', { name: 'Sweep this payment' }))[0]!);
+  await user.click((await screen.findAllByRole('button', { name: /^Sweep this payment\b/ }))[0]!);
   await user.click(screen.getByRole('button', { name: 'Read balance from the Settings RPC' }));
   return user;
 }
@@ -264,6 +268,37 @@ describe('Sweep', () => {
     await user.clear(destination);
     await user.type(destination, secondAddress.toLowerCase());
     expect(await screen.findByText(/another one-time address announced/)).toBeTruthy();
+    await user.click(screen.getByLabelText(/Directly/));
+    await user.click(screen.getByRole('button', { name: 'Sign and broadcast directly' }));
+    expect(await screen.findByText('Submitted')).toBeTruthy();
+    expect(raw.raw).toMatch(/^0x02/);
+  });
+
+  it('renders the address-reuse warning for a destination this tab already swept to, for this or another seller profile', async () => {
+    // Destination-reuse records live in sessionStorage, which the shared beforeEach no longer clears (the sweep journal
+    // moved to localStorage in REC-P1-03). Start from an empty record so an earlier test's sweep to DEST cannot leak in.
+    window.sessionStorage.clear();
+    const raw: { raw?: string } = {};
+    const user = await toSweep({ raw });
+    expect(await screen.findByText('5 USDC')).toBeTruthy();
+    const seller = getSessionPublic()?.metaAddress;
+    expect(seller).toMatch(/^st:/);
+    const destination = screen.getByLabelText('Destination address (your own wallet)');
+    // A fresh destination raises no reuse warning.
+    await user.type(destination, DEST);
+    expect(screen.queryByText(/You previously submitted a sweep to this destination/)).toBeNull();
+    // An earlier accepted sweep from this seller profile to DEST on Base Sepolia, recorded the way Sweep records it.
+    checkDestinationReuse({ kind: 'sweep', metaAddress: seller! }, 84532, DEST, true);
+    await user.clear(destination);
+    await user.type(destination, DEST);
+    expect(await screen.findByText(/You previously submitted a sweep to this destination from this seller profile on this network/)).toBeTruthy();
+    // The same destination used by a different seller profile in this tab: linking the two profiles is named.
+    window.sessionStorage.clear();
+    checkDestinationReuse({ kind: 'sweep', metaAddress: 'st:eth:0xother' }, 84532, DEST, true);
+    await user.clear(destination);
+    await user.type(destination, DEST);
+    expect(await screen.findByText(/from a different seller profile on this network in this tab/)).toBeTruthy();
+    // Advisory only: the sweep stays available.
     await user.click(screen.getByLabelText(/Directly/));
     await user.click(screen.getByRole('button', { name: 'Sign and broadcast directly' }));
     expect(await screen.findByText('Submitted')).toBeTruthy();
@@ -508,12 +543,13 @@ describe('Sweep', () => {
     await screen.findByText('5 USDC');
     await user.click(screen.getByLabelText(/Directly/));
     await user.type(screen.getByLabelText('Destination address (your own wallet)'), DEST);
-    await user.click(screen.getByRole('button', { name: 'Discard the unreadable sweep record' }));
+    expect(screen.getByText(/check every address you swept from/i).textContent).toMatch(/different nonces or relayed orders/);
+    await user.click(screen.getByRole('button', { name: 'Review and discard conflicting or unreadable records' }));
     // One click only asks for confirmation: the record is still there and signing is still disarmed.
     expect(window.localStorage.getItem(SWEEP_JOURNAL_KEY)).toBe('{not json');
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Sign and broadcast directly' }).disabled).toBe(true);
-    await user.click(screen.getByRole('button', { name: 'Confirm: I checked every address I swept from, discard the unreadable part' }));
-    expect(window.localStorage.getItem(SWEEP_JOURNAL_KEY)).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'I checked every address. Discard the conflicting or unreadable records.' }));
+    await waitFor(() => { expect(window.localStorage.getItem(SWEEP_JOURNAL_KEY)).toBeNull(); });
     expect(screen.queryByText('Signing disabled until the sweep record is reviewed')).toBeNull();
     await waitFor(() => { expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Sign and broadcast directly' }).disabled).toBe(false); });
   });
@@ -524,9 +560,9 @@ describe('Sweep', () => {
     appState.resetSweepAttemptsForTests({ keepStorage: true });
     const user = await toSweep({ raw: { calls: [] } });
     await screen.findByText('5 USDC');
-    await user.click(screen.getByRole('button', { name: 'Discard the unreadable sweep record' }));
-    await user.click(screen.getByRole('button', { name: 'Confirm: I checked every address I swept from, discard the unreadable part' }));
-    expect(JSON.parse(window.localStorage.getItem(SWEEP_JOURNAL_KEY) ?? '[]')).toEqual([other]);
+    await user.click(screen.getByRole('button', { name: 'Review and discard conflicting or unreadable records' }));
+    await user.click(screen.getByRole('button', { name: 'I checked every address. Discard the conflicting or unreadable records.' }));
+    await waitFor(() => { expect(JSON.parse(window.localStorage.getItem(SWEEP_JOURNAL_KEY) ?? '[]')).toEqual([other]); });
     expect(screen.queryByText('Signing disabled until the sweep record is reviewed')).toBeNull();
   });
 
@@ -577,11 +613,22 @@ describe('Sweep', () => {
     try {
       await user.click(screen.getByRole('button', { name: 'Sign and broadcast directly' }));
       expect(await screen.findByText('Signing disabled until the sweep record is reviewed')).toBeTruthy();
+      expect(screen.getByText(/signed transaction may already be on the network/)).toBeTruthy();
+      expect(screen.getByText(/close tabs running older versions of GhostPay/)).toBeTruthy();
+      await user.click(screen.getByRole('button', { name: 'Re-read the saved record' }));
+      expect(await screen.findByText(/could not complete recovery/)).toBeTruthy();
+      expect(screen.queryByText(/record could not be removed/)).toBeNull();
     } finally {
       Object.defineProperty(proto, 'setItem', descriptor);
     }
     expect(sink.calls ?? []).not.toContain('eth_sendRawTransaction');
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Sign and broadcast directly' }).disabled).toBe(true);
+    await user.click(screen.getByRole('button', { name: 'Re-read the saved record' }));
+    await waitFor(() => { expect(screen.queryByText('Signing disabled until the sweep record is reviewed')).toBeNull(); });
+    expect(screen.queryByText(/saved sweep attempt record is unavailable or invalid/)).toBeNull();
+    expect(screen.getByText('Outcome unknown')).toBeTruthy();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Sign and broadcast directly' }).disabled).toBe(true);
+    expect(sink.calls ?? []).not.toContain('eth_sendRawTransaction');
   });
 
   describe('L2-F2: native sweeps on OP Stack, and unjamming a lock by a same-nonce replacement', () => {
@@ -612,7 +659,9 @@ describe('Sweep', () => {
       expect((await screen.findByRole('alert')).textContent).toMatch(/not hold enough native coin for the network fee, including the L1 data fee/);
       expect(sink.raws).toHaveLength(0);
       expect(screen.queryByText('Outcome unknown')).toBeNull();
-      expect(window.localStorage.getItem(SWEEP_JOURNAL_KEY)).toBeNull();
+      // The authoritative journal is mirrored after every commit (FABLE-P1), so an empty journal reads as `[]`, not as a
+      // missing key: what matters is that no lock was recorded.
+      expect(JSON.parse(window.localStorage.getItem(SWEEP_JOURNAL_KEY) ?? '[]')).toEqual([]);
       expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Sign and broadcast directly' }).disabled).toBe(false);
     });
 
@@ -656,12 +705,12 @@ describe('Sweep', () => {
       await user.click(screen.getByRole('button', { name: 'Sign and broadcast directly' }));
       await screen.findByText('Outcome unknown');
       const lock = (JSON.parse(window.localStorage.getItem(SWEEP_JOURNAL_KEY) ?? '[]') as import('../lib/sweep').SweepLock[])[0]!;
-      act(() => { appState.recordSweepAttempt({ ...lock, otherHashes: [1, 2, 3].map((n) => `0x${n.toString(16).padStart(64, '0')}` as const) }); });
+      await act(async () => { await appState.recordSweepAttempt({ ...lock, otherHashes: [1, 2, 3].map((n) => `0x${n.toString(16).padStart(64, '0')}` as const) }); });
       expect(screen.queryByRole('button', { name: RESIGN })).toBeNull();
       expect(screen.getByText(/Replacement limit reached/)).toBeTruthy();
       // A submitted-at-cap lock can become uncertain again, but still cannot gain another hash slot.
       sink.pendingAbsent = true;
-      act(() => { appState.recordSweepAttempt({ ...appState.getSweepAttempt(lock.chainId, lock.owner)!, status: 'submitted' }); });
+      await act(async () => { await appState.recordSweepAttempt({ ...appState.getSweepAttempt(lock.chainId, lock.owner)!, status: 'submitted' }); });
       await user.click(screen.getByRole('button', { name: 'Check status' }));
       expect(await screen.findByText(/The configured RPC no longer reports/)).toBeTruthy();
       expect(screen.queryByRole('button', { name: RESIGN })).toBeNull();
@@ -690,7 +739,8 @@ describe('Sweep', () => {
       expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Sign and broadcast directly' }).disabled).toBe(true);
       sink.gasPrice = '0x77359400';
       await user.click(screen.getByRole('button', { name: RESIGN }));
-      await waitFor(() => { expect(sink.raws).toHaveLength(2); });
+      expect((await screen.findAllByText('Submitted')).length).toBeGreaterThan(0);
+      expect(sink.raws).toHaveLength(2);
       expect(parseTransaction(sink.raws![1] as `0x${string}`).nonce).toBe(parseTransaction(sink.raws![0] as `0x${string}`).nonce);
       // Even after recovery, the earlier transaction can still be the one mined.
       sink.mined = 0;
@@ -778,6 +828,9 @@ describe('Sweep', () => {
       await fill(user);
       await user.click(screen.getByRole('button', { name: 'Sign and broadcast directly' }));
       expect(await screen.findByText('Outcome unknown')).toBeTruthy();
+      // The replacement must differ from the first transaction, so a new lock has to be persisted: an identical re-sign
+      // adds nothing to the journal (the authoritative record already holds it and the mirror already matches).
+      sink.gasPrice = '0x77359400';
       const proto = Object.getPrototypeOf(window.localStorage) as Storage;
       const descriptor = Object.getOwnPropertyDescriptor(proto, 'setItem')!;
       const original = descriptor.value as (this: Storage, k: string, v: string) => void;
@@ -937,7 +990,7 @@ describe('Sweep', () => {
       const sink: RawSink = { calls: [] };
       const user = await submitRelayed(quoteThen(() => Promise.reject(new TypeError('connection reset'))), sink);
       expect(await screen.findByText('Outcome unknown')).toBeTruthy();
-      expect(screen.getByText(/signed order was handed to the relayer/)).toBeTruthy();
+      expect(screen.getByText(/relayer may have received the signed order/)).toBeTruthy();
       const journal = window.localStorage.getItem(SWEEP_JOURNAL_KEY) ?? '';
       expect(journal).toContain(`"deadline":${String(DEADLINE)}`);
       expect(journal).not.toContain(DEST.slice(2));
@@ -1030,7 +1083,8 @@ describe('Sweep', () => {
       const sink: RawSink = { calls: [] };
       const user = await submitRelayed(quoteThen(() => Promise.resolve(new Response(JSON.stringify({ txHash: `0x${'36'.repeat(32)}` }), { status: 200 }))), sink);
       expect((await screen.findAllByText('Submitted')).length).toBeGreaterThan(0);
-      expect(screen.getByText(/reported by the relayer, not verified/)).toBeTruthy();
+      // The relayer's hash is recorded on the lock by an awaited compare-and-swap after the response.
+      expect(await screen.findByText(/reported by the relayer, not verified/)).toBeTruthy();
       expect(window.localStorage.getItem(SWEEP_JOURNAL_KEY)).toContain('"order"');
       expect(await directDisabled(user)).toBe(true);
       sink.blockTimestamp = 1_800_000_010;
@@ -1079,9 +1133,11 @@ describe('Sweep', () => {
       }
       expect(posted).toEqual(['https://relay.test/v1/quote']);
       // A failed write offers a re-read of the saved record, not a discard; nothing is removed.
-      expect(screen.queryByRole('button', { name: 'Discard the unreadable sweep record' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Review and discard conflicting or unreadable records' })).toBeNull();
       await user.click(screen.getByRole('button', { name: 'Re-read the saved record' }));
-      expect(screen.queryByText('Signing disabled until the sweep record is reviewed')).toBeNull();
+      await waitFor(() => { expect(screen.queryByText('Signing disabled until the sweep record is reviewed')).toBeNull(); });
+      expect(screen.queryByText(/saved sweep attempt record is unavailable or invalid/)).toBeNull();
+      expect(screen.getByText(/relayer may have received the signed order/)).toBeTruthy();
     });
   });
 });

@@ -32,7 +32,7 @@ function Harness(props: { readonly initial: SettingsData; readonly save?: (s: Se
   const [settings, setSettings] = useState(props.initial);
   const app: AppState = {
     view: 'settings', setView: () => undefined, settings,
-    updateSettings: (s) => { const ok = (props.save ?? (() => true))(s); setSettings(s); return ok; },
+    updateSettings: (s, commit) => { commit(); const ok = (props.save ?? (() => true))(s); setSettings(s); return ok; },
     session: undefined, fragment: undefined, setFragment: () => undefined, matches: [], setMatches: () => undefined,
     sweepTarget: undefined, selectForSweep: () => undefined, getRpc: () => Promise.resolve(undefined),
     getSecondaryRpc: () => Promise.resolve(undefined), announce: () => undefined,

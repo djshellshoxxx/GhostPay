@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type React
 import { CameraImporter } from '../components/CameraImporter';
 import { QrFrame } from '../components/QrFrame';
 import {
-  applySettingsExchange, buildSettingsExport, DEFAULT_EXPORT_SECTIONS, defaultExchangeSelection, EXCHANGE_SECTIONS, exportSectionAvailable,
+  applySettingsExchange, buildSettingsExport, DEFAULT_EXPORT_SECTIONS, defaultExchangeSelection, EXCHANGE_SECTIONS, exportSectionAvailable, withheldFromExport,
   exportSettingsExchange, needsTrustConfirmation, parseSettingsExchange, previewSettingsExchange, selectionChangesSomething, weakensPreferences,
   type ExchangeSection, type SettingsExchangePreview, type SettingsExchangeSelection, type SharedSettings,
 } from '../lib/settingsExchange';
@@ -11,7 +11,7 @@ import type { MessageKey } from '../i18n/sourceCatalog';
 import { Field, Notice } from '../components/Common';
 import { MetadataRetentionControls } from '../components/MetadataRetentionControls';
 import { displayMessage, captureUserMessage, type DisplayMessage, UserFacingError } from '../lib/errors';
-import { checkDelayRange, checkRelayerUrl, checkRpcUrl, INVOICE_LINK_CLIPBOARD_DELAYS_SEC, invoiceLinkClipboardDelay, type Settings as SettingsData } from '../lib/settings';
+import { checkDelayRange, checkRelayerUrl, checkRpcUrl, INVOICE_LINK_CLIPBOARD_DELAYS_SEC, invoiceLinkClipboardDelay, isRpcSessionOnly, rpcUrlLooksSecret, setRpcSessionOnly, type RpcSlot, type Settings as SettingsData } from '../lib/settings';
 import { SCAN_PRIVACY_KEY, applyParanoidPreset, browserStorage, checkIndexerUrl, checkScanEndpoint, describeScanDisclosureMessages, loadScanPrivacy, saveScanPrivacy, type ScanPrivacySettings, type ScanTransportKind } from '../lib/scanPrivacy';
 import { MAX_FLOOD_PER_BLOCK, PRIVACY_TRANSFER_WINDOW_BLOCKS, SCAN_LANES_KEY, loadScanLanes, saveScanLanes, type ScanLaneSettings } from '../lib/scanSpam';
 import { useServices } from '../lib/services';
@@ -26,6 +26,27 @@ function followMap(typed: Readonly<Record<string, string>>, before: Readonly<Rec
   return out;
 }
 
+/**
+ * TM4 ticks after the saved endpoints changed from `before` to `after`: for every chain whose endpoint changed (union of
+ * both maps) the tick shows whether the endpoint now in use is session-only; every other tick is the user's unsaved
+ * choice and stays.
+ */
+function reconcileTicks(ticked: Readonly<Record<string, boolean>>, before: SettingsData, after: SettingsData): Record<string, boolean> {
+  const next: Record<string, boolean> = { ...ticked };
+  for (const slot of ['primary', 'secondary'] as const) {
+    const was = slot === 'primary' ? before.rpcUrls : before.rpcUrlsSecondary;
+    const now = slot === 'primary' ? after.rpcUrls : after.rpcUrlsSecondary;
+    for (const chainId of new Set([...Object.keys(was), ...Object.keys(now)])) {
+      if (was[chainId] === now[chainId]) continue;
+      const key = `${slot}:${chainId}`;
+      const url = now[chainId];
+      if (url !== undefined && url !== '' && isRpcSessionOnly(slot, chainId, url)) next[key] = true;
+      else delete next[key];
+    }
+  }
+  return next;
+}
+
 export function Settings(): ReactNode {
   const app = useApp();
   const services = useServices();
@@ -35,6 +56,15 @@ export function Settings(): ReactNode {
   const s = app.settings;
   const [rpc, setRpc] = useState<Record<string, string>>({ ...s.rpcUrls });
   const [rpc2, setRpc2] = useState<Record<string, string>>({ ...s.rpcUrlsSecondary });
+  // TM4: chains whose endpoint the user keeps for this page session only (never written to localStorage or exported).
+  const [sessionOnly, setSessionOnly] = useState<Record<string, boolean>>(() => {
+    const out: Record<string, boolean> = {};
+    for (const [slot, map] of [['primary', s.rpcUrls], ['secondary', s.rpcUrlsSecondary]] as const) {
+      for (const [k, v] of Object.entries(map)) if (isRpcSessionOnly(slot, k, v)) out[`${slot}:${k}`] = true;
+    }
+    return out;
+  });
+  const uid = useId();
   const [relayer, setRelayer] = useState(s.relayerUrl);
   const [minSec, setMinSec] = useState(s.delayMinSec);
   const [maxSec, setMaxSec] = useState(s.delayMaxSec);
@@ -65,6 +95,12 @@ export function Settings(): ReactNode {
     };
     follow('rpcUrls', (to) => { setRpc((typed) => followMap(typed, before.rpcUrls, to)); });
     follow('rpcUrlsSecondary', (to) => { setRpc2((typed) => followMap(typed, before.rpcUrlsSecondary, to)); });
+    // TM4: where a saved endpoint changed, the tick shows whether the endpoint now in use is session-only, never a stale
+    // choice; elsewhere the user's unsaved tick stays. Never dropping a tick blindly keeps a resurfacing session-only
+    // endpoint from being written to storage by the next ordinary save.
+    if (JSON.stringify(before.rpcUrls) !== JSON.stringify(s.rpcUrls) || JSON.stringify(before.rpcUrlsSecondary) !== JSON.stringify(s.rpcUrlsSecondary)) {
+      setSessionOnly((ticked) => reconcileTicks(ticked, before, s));
+    }
     follow('relayerUrl', setRelayer);
     follow('delayMinSec', setMinSec);
     follow('delayMaxSec', setMaxSec);
@@ -108,7 +144,15 @@ export function Settings(): ReactNode {
         rpcUrls, rpcUrlsSecondary, relayerUrl: checkRelayerUrl(relayer), delayMinSec: minSec, delayMaxSec: maxSec,
         lockTimeoutMin: lock, theme, autoClearFragment: autoClear, invoiceLinkClipboardDelaySec: clipboardDelaySec, pinnedSigners,
       };
-      const saved = app.updateSettings(next);
+      // Retention choices are committed only after the whole form validated AND updateSettings found no newer save from
+      // another tab (it runs `commit` after that check): a rejected or refused form never changes a session-only
+      // decision, and the refused form's endpoint never reaches the adopted settings.
+      const saved = app.updateSettings(next, () => {
+        for (const [slot, map] of [['primary', rpcUrls], ['secondary', rpcUrlsSecondary]] as const) {
+          const known = slot === 'primary' ? rpc : rpc2;
+          for (const k of Object.keys(known)) setRpcSessionOnly(slot, k, sessionOnly[`${slot}:${k}`] === true ? map[k] : undefined);
+        }
+      });
       followed.current = next;
       setMessage(saved ? { kind: 'ok', text: { key: 'settings.saved' } } : { kind: 'warn', text: { key: 'settings.storageUnavailable' } });
       app.announce(t('settings.announce'));
@@ -135,6 +179,21 @@ export function Settings(): ReactNode {
     })();
   };
 
+  const sessionToggle = (slot: RpcSlot, chainId: string, chain: string, value: string, saved: string | undefined): ReactNode => {
+    if (value.trim() === '') return null;
+    const key = `${slot}:${chainId}`;
+    const stored = saved !== undefined && saved === value && !isRpcSessionOnly(slot, chainId, value);
+    return (
+      <div className="stack">
+        {rpcUrlLooksSecret(value) && <Notice kind="warn">{t(stored ? 'settings.rpc.secretStored' : 'settings.rpc.secretWarning')}</Notice>}
+        <div className="check">
+          <input id={`${uid}-so-${slot}-${chainId}`} type="checkbox" checked={sessionOnly[key] === true} onChange={(e) => { setSessionOnly({ ...sessionOnly, [key]: e.target.checked }); }} />
+          <label htmlFor={`${uid}-so-${slot}-${chainId}`}>{t(slot === 'primary' ? 'settings.rpc.sessionOnly' : 'settings.rpc.sessionOnlySecondary', { chain })}</label>
+        </div>
+      </div>
+    );
+  };
+
   return (
     <section aria-labelledby="set-h">
       <h2 id="set-h">{t('settings.title')}</h2>
@@ -155,11 +214,13 @@ export function Settings(): ReactNode {
           {services.chains.map((c) => (
             <div key={c.chainId} className="rpc-row">
               <Field label={t('settings.rpc.url', { chain: c.name })} help={{ label: t('help.about', { control: t('settings.rpc.url', { chain: c.name }) }), text: t('help.rpc') }}>
-                {(id, describedBy) => <input id={id} aria-describedby={describedBy} type="url" dir="ltr" spellCheck={false} value={rpc[String(c.chainId)] ?? ''} onChange={(e) => { invalidateTest(c.chainId); setRpc({ ...rpc, [String(c.chainId)]: e.target.value }); }} />}
+                {(id, describedBy) => <input id={id} aria-describedby={describedBy} type="url" autoComplete="off" dir="ltr" spellCheck={false} value={rpc[String(c.chainId)] ?? ''} onChange={(e) => { invalidateTest(c.chainId); setRpc({ ...rpc, [String(c.chainId)]: e.target.value }); }} />}
               </Field>
+              {sessionToggle('primary', String(c.chainId), c.name, rpc[String(c.chainId)] ?? '', s.rpcUrls[String(c.chainId)])}
               <Field label={t('settings.rpc.secondary.label', { chain: c.name })} hint={t('settings.rpc.secondary.hint')}>
-                {(id, d) => <input id={id} aria-describedby={d} type="url" spellCheck={false} value={rpc2[String(c.chainId)] ?? ''} onChange={(e) => { setRpc2({ ...rpc2, [String(c.chainId)]: e.target.value }); }} />}
+                {(id, d) => <input id={id} aria-describedby={d} type="url" autoComplete="off" spellCheck={false} value={rpc2[String(c.chainId)] ?? ''} onChange={(e) => { setRpc2({ ...rpc2, [String(c.chainId)]: e.target.value }); }} />}
               </Field>
+              {sessionToggle('secondary', String(c.chainId), c.name, rpc2[String(c.chainId)] ?? '', s.rpcUrlsSecondary[String(c.chainId)])}
               <div className="rpc-test-row">
                 <button type="button" className="btn" onClick={() => { onTest(c.chainId); }}>{t('settings.rpc.test', { chain: c.name })}</button>
                 <p role="status" className="hint">{displayMessage(checks[c.chainId] ?? '', t)}</p>
@@ -170,7 +231,7 @@ export function Settings(): ReactNode {
         <fieldset>
           <legend>{t('settings.relayer.legend')}</legend>
           <Field label={t('settings.relayer.label')} hint={t('settings.relayer.hint')}>
-            {(id, d) => <input id={id} aria-describedby={d} type="url" spellCheck={false} value={relayer} onChange={(e) => { setRelayer(e.target.value); }} />}
+            {(id, d) => <input id={id} aria-describedby={d} type="url" autoComplete="off" spellCheck={false} value={relayer} onChange={(e) => { setRelayer(e.target.value); }} />}
           </Field>
         </fieldset>
         <fieldset>
@@ -223,6 +284,8 @@ export function Settings(): ReactNode {
         if (applied.preferences === true) { setMinSec(next.delayMinSec); setMaxSec(next.delayMaxSec); setLock(next.lockTimeoutMin); setTheme(next.theme); setAutoClear(next.autoClearFragment); }
         if (applied.rpcUrls === true) setRpc({ ...next.rpcUrls });
         if (applied.rpcUrlsSecondary === true) setRpc2({ ...next.rpcUrlsSecondary });
+        // Imported endpoints replace session-only ones: updateSettings dropped their marks, the ticks follow.
+        setSessionOnly((ticked) => reconcileTicks(ticked, app.settings, next));
         if (applied.relayerUrl === true) setRelayer(next.relayerUrl);
         if ((applied.addSigners ?? []).length > 0 || applied.removeSigners === true) setPins(next.pinnedSigners.join('\n'));
         setMessage(undefined);
@@ -304,7 +367,8 @@ function SettingsExchangeSection({ onApplied }: { readonly onApplied: (next: Set
     // Validate everything first, then one save call; any failure leaves settings and form fields untouched.
     try {
       next = applySettingsExchange(app.settings, preview, selection);
-      saved = app.updateSettings(next);
+      // An imported code carries no session-only choice; updateSettings drops marks for endpoints it replaces.
+      saved = app.updateSettings(next, () => undefined);
     } catch (err) {
       setConfirming(false);
       setMessage({ kind: 'error', text: err instanceof UserFacingError ? captureUserMessage(err) : { key: 'settings.exchange.applyFailed' } });
@@ -360,12 +424,18 @@ function SettingsExchangeSection({ onApplied }: { readonly onApplied: (next: Set
         <p className="hint">{t('settings.exchange.exportHint')}</p>
         {EXCHANGE_SECTIONS.map((section) => {
           const available = exportSectionAvailable(s, section, chainIds);
+          const withheld = withheldFromExport(s, section, chainIds);
           const id = `${uid}-export-${section}`;
           return (
             <div className="check" key={section}>
               <input id={id} type="checkbox" disabled={!available} checked={available && sections.includes(section)} aria-describedby={available ? undefined : `${id}-empty`} onChange={(e) => { toggleSection(section, e.target.checked); }} />
               <label htmlFor={id}>{t(SECTION_LABEL[section])}</label>
-              {!available && <span id={`${id}-empty`} className="hint"> {t('settings.exchange.nothingSaved')}</span>}
+              {!available && withheld.length === 0 && <span id={`${id}-empty`} className="hint"> {t('settings.exchange.nothingSaved')}</span>}
+              {withheld.length > 0 && (
+                <span id={available ? undefined : `${id}-empty`} className="hint">
+                  {' '}{section === 'relayerUrl' ? t('settings.exchange.withheldRelayer') : t('settings.exchange.withheldSecret', { chains: withheld.map((c) => chainLabel(c)).join(', ') })}
+                </span>
+              )}
             </div>
           );
         })}
@@ -524,7 +594,7 @@ function ScanPrivacySection(): ReactNode {
         </div>
         {services.chains.map((c) => (
           <Field key={c.chainId} label={t('settings.scanPrivacy.endpoint', { chain: c.name })} hint={cfg.transport === 'local-proxy' ? t('settings.scanPrivacy.endpointRequired') : t('settings.scanPrivacy.endpointOptional')}>
-            {(id, d) => <input id={id} aria-describedby={d} type="url" spellCheck={false} value={cfg.endpoints[String(c.chainId)] ?? ''} onChange={(e) => { set({ endpoints: { ...cfg.endpoints, [String(c.chainId)]: e.target.value } }); }} />}
+            {(id, d) => <input id={id} aria-describedby={d} type="url" autoComplete="off" spellCheck={false} value={cfg.endpoints[String(c.chainId)] ?? ''} onChange={(e) => { set({ endpoints: { ...cfg.endpoints, [String(c.chainId)]: e.target.value } }); }} />}
           </Field>
         ))}
         <Field label={t('settings.scanPrivacy.source')}>
@@ -537,7 +607,7 @@ function ScanPrivacySection(): ReactNode {
         </Field>
         {cfg.source === 'indexer' && services.chains.map((c) => (
           <Field key={c.chainId} label={t('settings.scanPrivacy.indexerUrl', { chain: c.name })}>
-            {(id) => <input id={id} type="url" spellCheck={false} value={cfg.indexerUrls[String(c.chainId)] ?? ''} onChange={(e) => { set({ indexerUrls: { ...cfg.indexerUrls, [String(c.chainId)]: e.target.value } }); }} />}
+            {(id) => <input id={id} type="url" autoComplete="off" spellCheck={false} value={cfg.indexerUrls[String(c.chainId)] ?? ''} onChange={(e) => { set({ indexerUrls: { ...cfg.indexerUrls, [String(c.chainId)]: e.target.value } }); }} />}
           </Field>
         ))}
         <Field label={t('settings.scanPrivacy.window')} hint={t('settings.scanPrivacy.windowHint')}>

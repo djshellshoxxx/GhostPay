@@ -144,6 +144,8 @@ describe('critical translation native-review boundary (IN-3)', () => {
       'tron.warning.body', 'tron.appLocked', 'tron.sameAddress',
       'settings.exchange.privacyWarning', 'settings.exchange.signersTrustHint', 'settings.exchange.signerAdd', 'settings.exchange.signersRemove',
       'settings.exchange.relayerTrustHint', 'settings.exchange.confirmBody', 'settings.exchange.confirm', 'settings.exchange.applyFailed',
+      'backup.storage.notBackup', 'backup.storage.persistent', 'backup.storage.notPersistent', 'backup.storage.unsupported',
+      'backup.storage.requestGranted', 'backup.storage.requestDeclined',
     ];
     for (const key of required) expect(SECURITY_KEYS.has(key), key).toBe(true);
   });

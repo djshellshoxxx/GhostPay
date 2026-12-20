@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useClipboardDelayMs } from '../state';
+import { subscribeAppLock } from '../lib/appLock';
 import { copyClipboardText } from '../lib/clipboardPrivacy';
 import { sanitizeDisplayText } from '../lib/sanitize';
 import { neutralDownloadName } from '../lib/downloadNames';
@@ -114,23 +115,40 @@ export function downloadBlob(filename: string, blob: Blob): void {
   } finally {
     a.remove();
   }
-  // Allow the browser to consume a successfully initiated download before revocation.
+  // Allow the browser to consume a successfully initiated download before revocation, or revoke immediately on app lock.
   const downloadUrl = url;
-  setTimeout(() => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let stopLockWatch: (() => void) | undefined;
+  const revoke = (): void => {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      timer = undefined;
+    }
+    if (stopLockWatch !== undefined) {
+      const unsubscribe = stopLockWatch;
+      stopLockWatch = undefined;
+      unsubscribe();
+    }
     URL.revokeObjectURL(downloadUrl);
-  }, 1000);
+  };
+  stopLockWatch = subscribeAppLock(revoke);
+  timer = setTimeout(revoke, 1000);
 }
 
 /**
  * Renders untrusted text with bidi, zero-width and tag characters made visible (S3-12). `notice` adds an inline explanation
  * once, next to the first use, so the reader knows why markers appear.
+ *
+ * The text sits alone in a `<bdi>`: strongly right-to-left or left-to-right letters in it cannot reorder the amounts, names
+ * or localized notice next to it, and its own direction follows its content (`dir`, "auto" unless the caller fixes one).
+ * The notice stays outside the isolate because it is catalog text in the page's direction.
  */
-export function SafeText(props: { readonly value: string; readonly notice?: boolean }): ReactNode {
+export function SafeText(props: { readonly value: string; readonly notice?: boolean; readonly dir?: 'auto' | 'ltr' | 'rtl' }): ReactNode {
   const s = sanitizeDisplayText(props.value);
   const t = useI18nOptional()?.t ?? SOURCE_TRANSLATOR.t;
   return (
     <>
-      <span className="isolate">{s.text}</span>
+      <bdi dir={props.dir ?? 'auto'}>{s.text}</bdi>
       {props.notice !== false && (s.replaced > 0 || s.mixedScript) && (
         <span className="hint">
           {' '}

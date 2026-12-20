@@ -484,8 +484,8 @@ describe('PRIV-06: caughtUp is only true for a scan that reached the head with n
     expect(first.result?.secondaryLag).toEqual({ secondaryHead: 11_000n, head: BigInt(HEAD) });
     expect(first.result?.cursor).toEqual(cursorAt(11_001));
     expect(idsOf(first.result?.matches ?? [])).toEqual(f.truth);
-    // The providers disagree about this tip payment's finality; retain its claim until both can verify it.
-    expect(first.result?.matches.at(-1)?.receipt).toBe('claimed');
+    // Both providers confirm the payment evidence while secondary is below finalityDepth -> pending until final.
+    expect(first.result?.matches.at(-1)?.receipt).toBe('pending');
     expect(windowsOf(primary)).toHaveLength(111);
     expect(windowsOf(primary).at(-1)?.to).toBe(11_000n);
     const resumeAt = store.load(CHAIN_ID, KEY)!;

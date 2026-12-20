@@ -34,7 +34,7 @@ async function fixture() {
   const match = {
     chainId: parsed.invoice.chainId, stealthAddress: payment.stealthAddress, metadata: parseMetadata(metadata),
     receipt: 'verified', viaRouter: true, tagMatches: true,
-    announcement: { id: 'fixture', schemeId: 1n, stealthAddress: payment.stealthAddress, ephemeralPublicKey: `0x${bytesToHex(payment.ephemeralPublicKey)}`, metadata, transactionHash: `0x${'c'.repeat(64)}` },
+    announcement: { id: 'fixture', schemeId: 1n, stealthAddress: payment.stealthAddress, ephemeralPublicKey: `0x${bytesToHex(payment.ephemeralPublicKey)}`, metadata, transactionHash: `0x${'c'.repeat(64)}`, blockTimestamp: String(NOW + 60) },
   } as unknown as ScanMatch;
   const view = render(<ReceiptPanel match={match} sellerSignerPublicKey={seller.signerPublicKey} />);
   const user = userEvent.setup();
@@ -59,7 +59,7 @@ describe('ReceiptPanel invoice binding', () => {
     expect(screen.getByText(seller.signerPublicKey)).toBeTruthy();
     await user.click(screen.getByLabelText('I consent to signing these invoice and payment facts.'));
     await user.click(screen.getByRole('button', { name: 'Sign receipt' }));
-    const text = screen.getByLabelText<HTMLTextAreaElement>('Signed receipt JSON').value;
+    const text = (await screen.findByLabelText<HTMLTextAreaElement>('Signed receipt JSON')).value;
     const receipt: unknown = JSON.parse(text);
     expect(verifyReceipt(receipt)).toBe(true);
     if (!verifyReceipt(receipt)) throw new Error('valid receipt required');
@@ -84,13 +84,36 @@ describe('ReceiptPanel invoice binding', () => {
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Sign receipt' }).disabled).toBe(true);
   });
 
-  it('rechecks expiry immediately before signing', async () => {
+  it('allows signing on-time settled payments after wall-clock expiry while refusing late-settled block timestamps', async () => {
     const { user, validate, parsed } = await fixture();
     await validate();
     await user.click(screen.getByLabelText('I consent to signing these invoice and payment facts.'));
     vi.mocked(Date.now).mockReturnValue(parsed.invoice.expiresAt * 1000);
     await user.click(screen.getByRole('button', { name: 'Sign receipt' }));
-    expect((await screen.findByRole('alert')).textContent).toContain('expired');
+    expect(await screen.findByLabelText('Signed receipt JSON')).toBeTruthy();
+
+    // A match whose canonical blockTimestamp settled at or after expiry is refused even before wall-clock expiry.
+    vi.mocked(Date.now).mockReturnValue(NOW * 1000);
+    cleanup();
+    clearSession();
+    const late = await (async () => {
+      const { parsed: p2, link: l2 } = await makeParsed({ feePolicy: 'payer_pays' });
+      const s2 = getSessionPublic()!;
+      const payment2 = deriveStealthPayment(p2.invoice.metaAddress);
+      const amt2 = p2.invoice.amountPolicy.mode === 'fixed_token' ? BigInt(p2.invoice.amountPolicy.tokenAmount) : 0n;
+      const meta2 = `0x${bytesToHex(buildErc20Metadata(payment2.viewTag, p2.invoice.token, routerSplit(grossForNet(amt2)).net))}`;
+      const m2 = {
+        chainId: p2.invoice.chainId, stealthAddress: payment2.stealthAddress, metadata: parseMetadata(meta2),
+        receipt: 'verified', viaRouter: true, tagMatches: true,
+        announcement: { id: 'fixture-late', schemeId: 1n, stealthAddress: payment2.stealthAddress, ephemeralPublicKey: `0x${bytesToHex(payment2.ephemeralPublicKey)}`, metadata: meta2, transactionHash: `0x${'d'.repeat(64)}`, blockTimestamp: String(p2.invoice.expiresAt) },
+      } as unknown as ScanMatch;
+      render(<ReceiptPanel match={m2} sellerSignerPublicKey={s2.signerPublicKey} />);
+      return { p2, l2 };
+    })();
+    fireEvent.change(screen.getByLabelText('Signed invoice link or fragment'), { target: { value: late.l2 } });
+    await user.click(screen.getByLabelText('I consent to opening this invoice locally to bind the receipt.'));
+    await user.click(screen.getByRole('button', { name: 'Validate invoice for receipt' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('expiry');
     expect(screen.queryByLabelText('Signed receipt JSON')).toBeNull();
   });
 
@@ -179,8 +202,8 @@ describe('ReceiptPanel invoice binding', () => {
     expect(screen.queryByLabelText('Signed receipt JSON')).toBeNull();
   });
 
-  it('refuses invalid signatures, tampered invoice fields and expiry before preview', async () => {
-    const { user, fill, parsed } = await fixture();
+  it('refuses invalid signatures, tampered invoice fields and late payment time before preview', async () => {
+    const { user, fill, parsed, link, match, seller } = await fixture();
     await fill();
     for (const response of [
       { ...parsed, verification: { signatureValid: false, signerPinned: false } },
@@ -189,12 +212,17 @@ describe('ReceiptPanel invoice binding', () => {
     ]) {
       vi.mocked(openFragment).mockResolvedValueOnce({ status: 'ok', parsed: response });
       await user.click(screen.getByRole('button', { name: 'Validate invoice for receipt' }));
-      await screen.findByRole('alert');
+      expect((await screen.findByRole('alert')).textContent).toContain('signature');
       await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Validate invoice for receipt' }).disabled).toBe(false));
       expect(screen.queryByText(/Validated invoice matches this scan/)).toBeNull();
     }
-    vi.mocked(Date.now).mockReturnValue(parsed.invoice.expiresAt * 1000);
+    cleanup();
+    const lateMatch = { ...match, announcement: { ...match.announcement, blockTimestamp: String(parsed.invoice.expiresAt) } } as unknown as ScanMatch;
+    render(<ReceiptPanel match={lateMatch} sellerSignerPublicKey={seller.signerPublicKey} />);
+    fireEvent.change(screen.getByLabelText('Signed invoice link or fragment'), { target: { value: link } });
+    await user.click(screen.getByLabelText('I consent to opening this invoice locally to bind the receipt.'));
     await user.click(screen.getByRole('button', { name: 'Validate invoice for receipt' }));
-    expect((await screen.findByRole('alert')).textContent).toContain('expired');
+    expect((await screen.findByRole('alert')).textContent).toContain('expiry');
+    expect(screen.queryByText(/Validated invoice matches this scan/)).toBeNull();
   });
 });

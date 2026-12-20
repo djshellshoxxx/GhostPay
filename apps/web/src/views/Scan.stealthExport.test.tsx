@@ -7,7 +7,7 @@ import { MemoryKeyVaultStore, saveEncryptedVault, setKeyVaultStoreForTests } fro
 import * as exportModule from '../lib/paymentKeyExport';
 import { TEST_N, captureDownloads } from '../lib/paymentKeyExport.testutil';
 import { clearSession, generateSession } from '../lib/session';
-import { SETTINGS_KEY } from '../lib/settings';
+import { SETTINGS_KEY, clearRpcSessionOnly, setRpcSessionOnly } from '../lib/settings';
 import { decryptPaymentKeys } from '../lib/stealthExport';
 import type { Services } from '../lib/services';
 import { FAKE_ANNOUNCER, FAKE_ROUTER } from '../test/fakeManifest';
@@ -31,6 +31,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  clearRpcSessionOnly();
   downloads.restore();
   setKeyVaultStoreForTests(undefined);
   vi.restoreAllMocks();
@@ -38,12 +39,18 @@ afterEach(() => {
 });
 
 /** Runs a scan that finds one payment to freshly generated keys, with every eth_getCode the scan RPC answers recorded. */
-async function scanOnePayment(codeFor: (stealthAddress: string) => Record<string, string> = () => ({})): Promise<{ user: ReturnType<typeof userEvent.setup>; stealthAddress: string; codeQueries: string[] }> {
+async function scanOnePayment(codeFor: (stealthAddress: string) => Record<string, string> = () => ({}), sessionOnlyRpc = false): Promise<{ user: ReturnType<typeof userEvent.setup>; stealthAddress: string; codeQueries: string[] }> {
   const pub = generateSession();
   const store = new MemoryKeyVaultStore();
   setKeyVaultStoreForTests(store);
   await saveEncryptedVault(VAULT_PASS, { N: TEST_N }, store);
-  window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' } }));
+  if (sessionOnlyRpc) {
+    // TM4: the Settings RPC is kept for this session only, so storage never holds it.
+    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({}));
+    setRpcSessionOnly('primary', '84532', 'https://rpc.test');
+  } else {
+    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' } }));
+  }
   const mine = makeLog({ announcer: FAKE_ANNOUNCER, metaAddress: pub.metaAddress, block: 120, index: 0, caller: FAKE_ROUTER, amount: 2_500_000n });
   const scanRpc = withManifestChain(chainWithLogs(84532, 500, [mine.log]), { code: { ...FAKE_CODE, ...codeFor(mine.stealthAddress) } });
   const codeQueries: string[] = [];
@@ -120,5 +127,25 @@ describe('Scan > Payment details (spec 18)', () => {
     expect(screen.queryByText(stealthAddress)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Payment details' })).toBeNull();
     expect(screen.queryByLabelText('Passphrase of your encrypted vault')).toBeNull();
+  });
+});
+
+// Salvage PR #836 review M2: the scan's route checks must see a session-only Settings RPC; comparing storage alone
+// refused every export with "The address check needs the RPC this scan used".
+describe('Scan > Payment details with a session-only Settings RPC (TM4)', () => {
+  it('scans and exports through the session-only RPC without a false route refusal', async () => {
+    const encrypted = exportModule.exportEncryptedPayment;
+    vi.spyOn(exportModule, 'exportEncryptedPayment').mockImplementation((m, c, p, o) => encrypted(m, c, p, { ...o, N: TEST_N }));
+    const { user, stealthAddress, codeQueries } = await scanOnePayment(() => ({}), true);
+    expect(window.localStorage.getItem(SETTINGS_KEY) ?? '').not.toContain('rpc.test');
+    const row = screen.getByText(stealthAddress).closest('li') as HTMLElement;
+    await user.click(within(row).getByRole('button', { name: 'Payment details' }));
+    await user.type(within(row).getByLabelText('Passphrase of your encrypted vault'), VAULT_PASS);
+    await user.type(within(row).getByLabelText('New passphrase for the export file (at least 14 characters)'), FILE_PASS);
+    await user.type(within(row).getByLabelText('Repeat the export file passphrase'), FILE_PASS);
+    await user.click(within(row).getByRole('button', { name: 'Download encrypted keypair' }));
+    await waitFor(() => { expect(downloads.files).toHaveLength(1); }, { timeout: 30_000 });
+    expect(screen.queryByText(/The address check needs the RPC this scan used/)).toBeNull();
+    expect(codeQueries.filter((a) => a === stealthAddress.toLowerCase())).toHaveLength(1);
   });
 });

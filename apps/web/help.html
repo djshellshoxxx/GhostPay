@@ -122,14 +122,19 @@
               <tr><th scope="row">Encrypted keystore (download in Seller keys)</th><td>Spending, viewing and signing keys, by file or QR import</td><td>Tags, scan history, settings, pinned signers, wallet attempt records</td><td><span class="status status-implemented">Implemented</span> both builds</td></tr>
               <tr><th scope="row">Browser vault (optional, this browser only)</th><td>The keystore ciphertext, unlocked by its passphrase</td><td>Anything after clearing site data. Keep a separate keystore file</td><td><span class="status status-implemented">Implemented</span> both builds</td></tr>
               <tr><th scope="row">Public seller configuration (QR, text or file)</th><td>Preview and comparison of public keys and supported networks on another device</td><td>Any private key. Preview only: it cannot change your keys</td><td><span class="status status-implemented">Implemented</span> both builds</td></tr>
+              <tr><th scope="row">Wallet attempts (encrypted, in Pay)</th><td>Attempt records and duplicate checks for the connected account and network. Restore in Pay before paying in a new profile</td><td>Wallet keys, proof of payment or attempts missing from the file</td><td><span class="status status-implemented">Implemented</span> both builds</td></tr>
               <tr><th scope="row">Reconciliation history backup (encrypted)</th><td>Scan history rows, for the same viewing key only</td><td>Keys. Imported observations are untrusted until rescanned</td><td><span class="status status-implemented">Implemented</span> both builds</td></tr>
               <tr><th scope="row">Tag archive (.gpa file with passphrase)</th><td>Local tags, and optionally encrypted reconciliation history, into this browser</td><td>Seller keys, settings, wallet attempts</td><td><span class="status status-implemented">Implemented</span> full build only</td></tr>
               <tr><th scope="row">Settings exchange (preferences file or QR)</th><td>Delay range, idle-lock timeout, theme and address-bar clearing. primary and second-provider RPC URLs, relayer URL and pinned signer keys only if you tick them</td><td>Keys</td><td><span class="status status-implemented">Implemented</span> both builds</td></tr>
-              <tr><th scope="row">Single-payment stealth key export (Scan)</th><td>The private key of one payment, encrypted, or raw after a confirmation. Raw keys are sensitive</td><td>Other payments or the seller's key set</td><td><span class="status status-implemented">Implemented</span> both builds</td></tr>
-              <tr><th scope="row">Master stealth backup (one file for every stealth key)</th><td>Not available in the app</td><td>Everything</td><td><span class="status status-planned">Planned</span> library code only</td></tr>
+              <tr><th scope="row">Single-payment stealth key export (Scan)</th><td>The private key of one payment, encrypted, or raw after a confirmation. Never send the key to the original payer. They can recover your master spending key without your viewing key. For a refund, send funds and keep the key private.</td><td>Other payments or the seller's key set</td><td><span class="status status-implemented">Implemented</span> both builds</td></tr>
+              <tr><th scope="row">Payment key archive (Scan)</th><td>Keys for the payments found by that scan. The public header links these addresses. The RPC provider can also link them during export.</td><td>Master keys, undiscovered payments or future payments</td><td><span class="status status-implemented">Implemented</span> both builds</td></tr>
+              <tr><th scope="row">Master stealth backup (Seller keys)</th><td>Spending and viewing keys. Loading the file generates a new invoice-signing key.</td><td>Your previous invoice-signing key. Keep the encrypted keystore to preserve it.</td><td><span class="status status-implemented">Implemented</span> both builds</td></tr>
             </tbody>
           </table>
         </div>
+        <h3>Prepare for offline recovery</h3>
+        <p>Before you go offline, prepare the standalone readers from a trusted copy of the same GhostPay source. The website download excludes them. Follow <code>tools/offline-recovery/README.md</code> for seller keys and archives or <code>tools/payment-journal-reader/README.md</code> for wallet attempts. Keep a trusted SHA-256 digest for each reader separately.</p>
+        <p>Verify the reader before opening it. Disconnect from the network and open the saved HTML file locally. Never upload a backup or enter a passphrase on an unfamiliar site. The journal reader only shows saved records. Restore the file in Pay to recover duplicate checks and check the wallet and chain before retrying a payment.</p>
         <details>
           <summary>Technical details: key protection</summary>
           <div class="technical">
@@ -189,10 +194,11 @@
         <ol>
           <li>Open or paste the original invoice in <strong>Pay</strong>. Confirm the seller's signing key, network, asset, exact amounts and expiry against a source you trust. A valid signature shows that the invoice fields were signed by that key. It does not show who controls the key.</li>
           <li>Connect the wallet on the invoice's network (section 3). If the invoice has expired, GhostPay blocks the payment.</li>
-          <li>Approve only the wallet prompts you understand. A rejected prompt (user refusal) is a clean stop.</li>
+          <li>Approve only the wallet prompts you understand. A refusal in GhostPay before it asks your wallet stops that request.</li>
           <li>After the transaction is sent, GhostPay shows its state. Save the transaction reference and the local record before you close the tab.</li>
         </ol>
-        <p><strong>An unknown outcome may already be on-chain.</strong> After a transaction is sent, any failure other than a user rejection is recorded as <em>unknown</em>. A timeout, disconnected provider or closed prompt does not prove nothing was sent. Check the wallet and the transaction reference before you start another payment. Clearing a local record only removes it from this browser. It cannot cancel a transaction.</p>
+        <p><strong>An unknown outcome may already be on-chain.</strong> After GhostPay asks your wallet to send, a timeout, rejection or disconnected provider can leave the outcome unknown. Check your wallet and the chain before you start another payment. Clearing a payment hides it but keeps a local record to block a duplicate. It cannot cancel a transaction.</p>
+        <p>Before closing a private session or using New Identity in Tor Browser, choose <strong>Back up wallet attempts</strong> in Pay for each account and network. Save the encrypted file and its passphrase separately. Use <strong>Restore wallet attempts</strong> in a fresh profile before paying. The file cannot cover later attempts.</p>
         <details>
           <summary>Technical details: states GhostPay records</summary>
           <div class="technical">
@@ -291,7 +297,7 @@
         <details>
           <summary>Technical details: endpoint validation and fail-closed behaviour</summary>
           <div class="technical">
-            <p>Endpoint validation accepts https (and wss, which the browser transport refuses). Requests omit credentials and refuse redirects. The optional second provider is used for verification only when it is set. The app's verification check compares each covered read and does not retry, so a mismatch is not hidden. The library also contains a reconciled client that retries once after a short pause for tip races; the app does not use it. On a mismatch the deployment becomes unverified, so payments stop.</p>
+            <p>Endpoint validation accepts https only. Requests omit credentials and refuse redirects. The optional second provider is used for verification only when it is set. The app's verification check compares each covered read and does not retry, so a mismatch is not hidden. The library also contains a reconciled client that retries once after a short pause for tip races; the app does not use it. On a mismatch the deployment becomes unverified, so payments stop.</p>
           </div>
         </details>
       </section>

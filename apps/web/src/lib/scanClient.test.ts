@@ -277,7 +277,7 @@ describe('runScan', () => {
     expect(invalidated).not.toHaveBeenCalled();
   });
   it('rejects missing, failing, drifting or inconsistent canonical rollback anchors', async () => {
-    for (const mode of ['missing', 'error', 'wrong-chain', 'rollback-disagreement', 'drift', 'replacement-drift'] as const) {
+    for (const mode of ['missing', 'error', 'independent-abort', 'wrong-chain', 'rollback-disagreement', 'drift', 'replacement-drift'] as const) {
       const s = setup(); const primary = chainWith(300, []); const secondary = chainWith(300, []);
       let primaryCheckpointReads = 0; let secondaryCheckpointReads = 0; let primaryEndReads = 0;
       const invalidated = vi.fn(); const emitted = vi.fn();
@@ -292,6 +292,7 @@ describe('runScan', () => {
           if (n === 200n) {
             if (mode === 'missing') return Promise.resolve(null);
             if (mode === 'error') return Promise.reject(new Error('private RPC detail'));
+            if (mode === 'independent-abort') return Promise.reject(new ChainAdapterError('ABORTED', 'private RPC detail'));
             if (++secondaryCheckpointReads > 1 && mode === 'drift') return Promise.resolve({ number: n, hash: blockHash(10200) as Hex, parentHash: blockHash(10199) as Hex });
           }
           if (n === 0n && mode === 'rollback-disagreement') return Promise.resolve({ number: n, hash: blockHash(10000) as Hex, parentHash: blockHash(9999) as Hex });

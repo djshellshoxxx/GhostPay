@@ -2,18 +2,21 @@ import { subscribeAppLock } from '../lib/appLock';
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react';
 import { CopyButton, Field, Mono, Notice, SafeText, downloadText } from '../components/Common';
 import { CameraImporter } from '../components/CameraImporter';
+import { BackupChecklist } from '../components/BackupChecklist';
 import { QrFrame } from '../components/QrFrame';
 import { StealthExportMaster } from '../components/StealthExportMaster';
 import { StealthExportRecovery } from '../components/StealthExportRecovery';
 import { displayMessage, captureUserMessage, type DisplayMessage } from '../lib/errors';
 import { GENERATED_PASSPHRASE_BITS, GENERATED_PASSPHRASE_WORDS, generatePassphrase, MAX_KEYSTORE_BYTES, passphraseProblemMessage, validateKeystoreEnvelope } from '../lib/keystore';
-import { captureSessionVersionGuard, clearSession, exportKeystore, generateSession, getSessionBackup, getSessionPublic, importKeystore, importSession, isSessionSuspended, markKeystoreDownloaded, sessionHasExternalCopy, subscribeSession, subscribeSessionBackup, verifyDownloadedBackup, waiveSessionBackup, type SessionPublic } from '../lib/session';
+import { captureSessionVersionGuard, clearSession, exportKeystore, generateSession, getSessionBackup, getSessionPublic, importKeystore, importSession, isSessionSuspended, markKeystoreDownloaded, sessionHasExternalCopy, sessionHasStoredVault, subscribeSession, subscribeSessionBackup, verifyDownloadedBackup, waiveSessionBackup, type SessionPublic } from '../lib/session';
 import { authorizeKeyExport, deleteEncryptedVault, loadedKeysRecoverable, readEncryptedVault, saveEncryptedVault, unlockEncryptedVault, VaultChangedError, vaultMetaAddress, VaultSavedForPreviousKeysError } from '../lib/keyVault';
 import { useApp } from '../state';
 import { multipartIfNeeded } from '../lib/qrMultipart';
 import { SellerPairing, pairingChainIds } from './SellerPairing';
 import { SOURCE_TRANSLATOR, useI18nOptional } from '../i18n/context';
 import type { Translator } from '../i18n/translator';
+
+interface VaultWrite { readonly kind: 'save' | 'delete' }
 
 interface KeyOperation {
   readonly kind: 'export' | 'import' | 'unlock' | 'verify';
@@ -42,7 +45,7 @@ export function BackupGate(props: { readonly children: ReactNode; readonly headi
     <div className="panel">
       <Notice kind="warn" title={t('backupGate.title')}>{backup.signerOnly ? t('backupGate.signerOnly.body') : t('backupGate.body')}</Notice>
       <Field label={t('backupGate.waiverLabel', { phrase })}>{(id) => <input id={id} autoComplete="off" spellCheck={false} value={typed} onChange={(e) => { setTyped(e.target.value); }} />}</Field>
-      <button type="button" className="btn" disabled={typed.trim().toLowerCase() !== phrase.toLowerCase()} onClick={() => { waiveSessionBackup(); }}>{t('backupGate.waive')}</button>
+      <button type="button" className="btn" disabled={typed.trim().toLowerCase() !== phrase.toLowerCase()} onClick={() => { if (app.session !== undefined) waiveSessionBackup(app.session); }}>{t('backupGate.waive')}</button>
     </div>
   );
   return props.heading === undefined ? gate : (
@@ -98,9 +101,9 @@ export function SellerKeys(props: { readonly archive?: ReactNode } = {}): ReactN
   const [vaultSavePass2, setVaultSavePass2] = useState('');
   const [vaultUnlockPass, setVaultUnlockPass] = useState('');
   // Durable save/delete writes outlive cancellation, form edits and session changes.
-  const vaultWrite = useRef<symbol | null>(null);
-  const [vaultWriteBusy, setVaultWriteBusy] = useState(false);
-  const vaultBusy = unlockBusy || vaultWriteBusy;
+  const vaultWrite = useRef<VaultWrite | null>(null);
+  const [pendingVaultWrite, setPendingVaultWrite] = useState<VaultWrite | null>(null);
+  const vaultBusy = unlockBusy || pendingVaultWrite !== null;
   // Step-up passphrases of the vault the loaded keys are tied to (L1-02), and the delete confirmation's passphrase.
   const [exportStepUp, setExportStepUp] = useState('');
   const [saveStepUp, setSaveStepUp] = useState('');
@@ -198,18 +201,18 @@ export function SellerKeys(props: { readonly archive?: ReactNode } = {}): ReactN
     operation.current = null;
     if (mounted.current) setPendingOperation(null);
   };
-  const startVaultWrite = (): symbol | undefined => {
+  const startVaultWrite = (kind: VaultWrite['kind']): VaultWrite | undefined => {
     if (vaultWrite.current !== null || operation.current?.kind === 'unlock') return undefined;
-    const owner = Symbol('vault-write');
+    const owner = { kind };
     vaultWrite.current = owner;
-    setVaultWriteBusy(true);
+    setPendingVaultWrite(owner);
     return owner;
   };
-  const currentVaultWrite = (owner: symbol): boolean => mounted.current && vaultWrite.current === owner;
-  const finishVaultWrite = (owner: symbol): void => {
+  const currentVaultWrite = (owner: VaultWrite): boolean => mounted.current && vaultWrite.current === owner;
+  const finishVaultWrite = (owner: VaultWrite): void => {
     if (vaultWrite.current !== owner) return;
     vaultWrite.current = null;
-    if (mounted.current) setVaultWriteBusy(false);
+    if (mounted.current) setPendingVaultWrite(null);
   };
   // Installing our own keys triggers the session effect above. Only explicit cancellation, edits or another operation
   // revoke this completion; a new session, even with identical public keys, has a different summary object.
@@ -258,14 +261,24 @@ export function SellerKeys(props: { readonly archive?: ReactNode } = {}): ReactN
     setMessage({ kind: 'ok', text: { key: 'sellerKeys.encrypting' } });
     void (async () => {
       // Keys tied to a vault leave this tab only with that vault's passphrase (L1-02).
-      await authorizeKeyExport(stepUp);
+      const authorized = await authorizeKeyExport(stepUp);
       if (!currentOperation(controller)) return undefined;
       unchanged();
-      return exportKeystore(pass);
+      authorized();
+      return { text: await exportKeystore(pass), authorized };
     })().then(
-      (text) => {
-        if (!currentOperation(controller) || text === undefined) return;
-        try { unchanged(); } catch (error) { fail(error); return; }
+      (result) => {
+        if (!currentOperation(controller) || result === undefined) return;
+        const { text, authorized } = result;
+        try {
+          unchanged();
+          authorized();
+        } catch (error) {
+          setExportStepUp('');
+          refreshVault();
+          fail(error);
+          return;
+        }
         try {
           downloadText('ghostpay-keystore.json', text, 'application/json');
         } catch (error) {
@@ -356,7 +369,7 @@ export function SellerKeys(props: { readonly archive?: ReactNode } = {}): ReactN
     const problem = passphraseProblemMessage(vaultSavePass);
     if (problem !== undefined) { setMessage({ kind: 'error', text: problem }); return; }
     if (vaultSavePass !== vaultSavePass2) { setMessage({ kind: 'error', text: { key: 'sellerKeys.passphrasesDiffer' } }); return; }
-    const owner = startVaultWrite();
+    const owner = startVaultWrite('save');
     if (owner === undefined) return;
     const unchanged = captureSessionVersionGuard();
     // Only the initiating save may report; it may claim success only for the keys that were loaded when it started.
@@ -428,19 +441,23 @@ export function SellerKeys(props: { readonly archive?: ReactNode } = {}): ReactN
   };
 
   const onWipe = (): void => {
+    if (vaultWrite.current?.kind === 'delete') return;
     // Keys with no backup exist only here, and every payment to them would be lost with them (L1-01). A copy outside this
     // browser survives the wipe; a vault copy is looked up in storage first, because another tab may have deleted it since
     // this page last read it (C-R9). A key change during that read drops the request.
     if (sessionHasExternalCopy()) { wipe(); return; }
     const unchanged = captureSessionVersionGuard();
     void loadedKeysRecoverable().then((recoverable) => {
-      if (!mounted.current) return;
+      if (!mounted.current || vaultWrite.current?.kind === 'delete') return;
       try { unchanged(); } catch { return; }
-      if (recoverable) wipe(); else setConfirmWipe(true);
+      // A concurrent delete may have completed after the read. Do not rely on a copy we now know is gone.
+      if (recoverable && (sessionHasExternalCopy() || sessionHasStoredVault())) wipe();
+      else setConfirmWipe(true);
     });
   };
 
   const wipe = (): void => {
+    if (vaultWrite.current?.kind === 'delete') return;
     setConfirmWipe(false);
     clearSession();
     setBackupQr(undefined);
@@ -471,7 +488,7 @@ export function SellerKeys(props: { readonly archive?: ReactNode } = {}): ReactN
   const onDeleteVault = (): void => {
     const expected = deleteExpected;
     if (expected === undefined || !deleteAuthorized) return;
-    const owner = startVaultWrite();
+    const owner = startVaultWrite('delete');
     if (owner === undefined) return;
     const passphrase = deletePass;
     void deleteEncryptedVault(expected, undefined, passphrase).then(
@@ -599,6 +616,7 @@ export function SellerKeys(props: { readonly archive?: ReactNode } = {}): ReactN
         </>
       ) : (
         <>
+          <BackupChecklist backup={backup} />
           {!suspended && <>
           <h3>{t('sellerKeys.metaHeading')}</h3>
           <BackupGate paymentsOnly>
@@ -625,7 +643,7 @@ export function SellerKeys(props: { readonly archive?: ReactNode } = {}): ReactN
                 {(id, d) => <input id={id} aria-describedby={d} type="password" autoComplete="off" name="ghostpay-step-up-export" value={exportStepUp} onChange={(e) => { setExportStepUp(e.target.value); }} />}
               </Field>
             )}
-            <button type="submit" className="btn" disabled={busy}>{t('sellerKeys.downloadKeystore')}</button>
+            <button type="submit" className="btn btn-primary" disabled={busy}>{t('sellerKeys.downloadKeystore')}</button>
           </form>
           <p className="hint">{t('sellerKeys.formatNote')}</p>
           {backupQr !== undefined && (
@@ -689,14 +707,14 @@ export function SellerKeys(props: { readonly archive?: ReactNode } = {}): ReactN
           </section>
 
           <h3>{t('sellerKeys.forgetHeading')}</h3>
-          <button type="button" className="btn btn-danger" onClick={onWipe}>
+          <button type="button" className="btn btn-danger" disabled={pendingVaultWrite?.kind === 'delete'} onClick={onWipe}>
             {t('sellerKeys.wipe')}
           </button>
           {confirmWipe && (
             // The typed hex still sweeps payments when only the signing key generated for it is unsaved (C-R10).
             <Notice kind="warn" title={backup?.signerOnly === true ? t('sellerKeys.wipeSignerOnly.title') : backup?.backedUp === true ? t('sellerKeys.wipeUnverified.title') : t('sellerKeys.wipeUnsaved.title')}>
               <p>{backup?.signerOnly === true ? t('sellerKeys.wipeSignerOnly.body') : backup?.backedUp === true ? t('sellerKeys.wipeUnverified.body') : t('sellerKeys.wipeUnsaved.body')}</p>
-              <button type="button" className="btn btn-danger" onClick={wipe}>{t('sellerKeys.wipeUnsaved.confirm')}</button>{' '}
+              <button type="button" className="btn btn-danger" disabled={pendingVaultWrite?.kind === 'delete'} onClick={wipe}>{t('sellerKeys.wipeUnsaved.confirm')}</button>{' '}
               <button type="button" className="btn" onClick={() => { setConfirmWipe(false); }}>{t('sellerKeys.cancel')}</button>
             </Notice>
           )}

@@ -189,10 +189,10 @@ describe('policy pay: no second wallet request after a broadcast or an unknown o
   });
 });
 
-const ALREADY_PAID = /You already sent this exact payment \(same payee, token and amount\) from this tab\. Check it in your wallet or a block explorer\. To pay again on purpose, clear this payment under Wallet attempts first, and for a token payment also its approval\./;
+const ALREADY_PAID = /Your wallet returned a hash for this exact payment/;
 const journal = () => screen.getByRole('region', { name: 'Wallet attempt journal' });
 
-describe('policy pay: a verified repeat stays blocked until cleared (by design)', () => {
+describe('policy pay: a payment remains guarded after dismissal', () => {
   it('M2: after a verified successful policy payment, an identical re-review does not reach the wallet', async () => {
     const w = new MockWallet({ chainId: SEPOLIA });
     const rpc = fakeChain(SEPOLIA, { ...deploymentCalls(), extra: walletMirror(w) });
@@ -241,7 +241,7 @@ describe('policy pay: a verified repeat stays blocked until cleared (by design)'
     expect(walletSends(w)).toBe(2);
   });
 
-  it('M2: after an explicit clear under Wallet attempts, the same payment can be sent on purpose', async () => {
+  it('M2: dismissing a native payment keeps its guard but allows a distinct request', async () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     const w = new MockWallet({ chainId: SEPOLIA });
     const rpc = fakeChain(SEPOLIA, { ...deploymentCalls(), extra: walletMirror(w) });
@@ -249,14 +249,17 @@ describe('policy pay: a verified repeat stays blocked until cleared (by design)'
     await connect(user);
     await reviewPay(user, 'native', '1000');
     await user.click(screen.getByRole('button', { name: 'Send payment' }));
-    await screen.findByText(/Payment submitted/);
+    await screen.findByText(/Payment submitted/, {}, { timeout: 5000 });
     await user.click(within(journal()).getByRole('button', { name: 'Clear this attempt after checking my wallet' }));
-    await vi.waitFor(() => { expect(screen.queryByRole('region', { name: 'Wallet attempt journal' })).toBeNull(); });
+    await vi.waitFor(() => { expect(screen.queryByRole('region', { name: 'Wallet attempt journal' })).toBeNull(); }, { timeout: 5000 });
     await reviewPay(user, 'native', '1000');
     await user.click(screen.getByRole('button', { name: 'Send payment' }));
-    await vi.waitFor(() => { expect(walletSends(w)).toBe(2); });
-    // Let the second payment finish recording its hash in the durable journal before the next test starts.
+    await screen.findByText(/A previous wallet attempt for this action already exists/);
+    expect(walletSends(w)).toBe(1);
+    await reviewPay(user, 'native', '1001');
+    await user.click(screen.getByRole('button', { name: 'Send payment' }));
     await screen.findByText(/Payment submitted/, {}, { timeout: 5000 });
+    expect(walletSends(w)).toBe(2);
   });
 
   it('fails closed when the attempt journal cannot be read: no wallet request', async () => {
@@ -342,21 +345,30 @@ describe('policy pay: ERC-20 repeats and the attempt journal', () => {
     expect(asked).toEqual([TOKEN.toLowerCase(), ROUTER.toLowerCase(), TOKEN.toLowerCase(), ROUTER.toLowerCase()]);
   });
 
-  it('a deliberate ERC-20 repeat is sent after clearing both the payment and its approval', async () => {
+  it('dismissing both ERC-20 records cannot trigger a second approval or payment', async () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     const { user, asked } = await erc20Fixture();
     await reviewPay(user, TOKEN, '5000');
     await user.click(screen.getByRole('button', { name: 'Send payment' }));
-    await screen.findByText(/Payment submitted: 0x9{64} \(confirmed\)/);
+    await screen.findByText(/Payment submitted: 0x9{64} \(confirmed\)/, {}, { timeout: 5000 });
     await reviewPay(user, TOKEN, '5000');
     await user.click(screen.getByRole('button', { name: 'Send payment' }));
     expect(await screen.findByText(ALREADY_PAID)).toBeTruthy();
     expect(asked).toHaveLength(2);
     await clearRecord(user, 'payment');
+    await vi.waitFor(() => {
+      expect(within(journal()).getAllByRole('listitem').map((li) => li.textContent)).toEqual([expect.stringMatching(/^approval on chain/)]);
+    }, { timeout: 5000 });
     await clearRecord(user, 'approval');
+    await vi.waitFor(() => { expect(screen.queryByRole('region', { name: 'Wallet attempt journal' })).toBeNull(); }, { timeout: 5000 });
     await reviewPay(user, TOKEN, '5000');
     await user.click(screen.getByRole('button', { name: 'Send payment' }));
-    await vi.waitFor(() => { expect(asked).toEqual([TOKEN.toLowerCase(), ROUTER.toLowerCase(), TOKEN.toLowerCase(), ROUTER.toLowerCase()]); });
+    await screen.findByText(ALREADY_PAID);
+    expect(asked).toEqual([TOKEN.toLowerCase(), ROUTER.toLowerCase()]);
+    await reviewPay(user, TOKEN, '4999');
+    await user.click(screen.getByRole('button', { name: 'Send payment' }));
+    await screen.findByText(/Payment submitted/, {}, { timeout: 5000 });
+    expect(asked).toEqual([TOKEN.toLowerCase(), ROUTER.toLowerCase(), TOKEN.toLowerCase(), ROUTER.toLowerCase()]);
   });
 });
 

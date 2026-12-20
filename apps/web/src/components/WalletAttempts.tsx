@@ -7,6 +7,7 @@ import type { Translator } from '../i18n/translator';
 import { displayMessage, captureUserMessage, UserFacingError, type DisplayMessage } from '../lib/errors';
 import { Mono, Notice } from './Common';
 import { useWalletDisclosure } from './WalletDisclosure';
+import { WalletAttemptsBackup } from './WalletAttemptsBackup';
 import { ServicesContext } from '../lib/services';
 import { connectWallet, walletWarnings, type WalletInfo, type WalletSession } from '../lib/wallet';
 import { scopeWalletRpc, useWalletPrivacy, type WalletPrivacyScope } from '../lib/useWalletPrivacy';
@@ -21,8 +22,9 @@ function statusText(outcome: AttemptResolution, attempt: WalletAttempt, t: Trans
       const observed = outcome.state === 'replaced' ? outcome.outcome : outcome;
       const depth = CHAINS.find((chain) => chain.chainId === attempt.chainId)?.finalityDepth;
       const result = observed.state === 'pending' ? t('walletAttempts.pending')
+        : observed.state === 'reverted' ? t('walletAttempts.reverted')
         : depth === undefined || observed.confirmations < BigInt(depth) ? t('walletAttempts.included')
-        : observed.state === 'reverted' ? t('walletAttempts.reverted') : t('walletAttempts.confirmed');
+        : t('walletAttempts.confirmed');
       if (outcome.state !== 'replaced') return result;
       // A cancel (different call) confirming is not the original action confirming: never word it as such.
       // The hash is shown next to the status, outside the live region (#286 item 5).
@@ -160,13 +162,17 @@ function OwnedAttempts({ wallet, getRpc, t, capture }: {
 }
 
 /** Local bookkeeping across tabs. An explicit connected account and chain are required to reveal its entries. */
-export function WalletAttempts({ getRpc, wallet: supplied }: { readonly getRpc?: GetRpc; readonly wallet?: WalletSession | undefined } = {}): ReactNode {
+export function WalletAttempts({ getRpc, wallet: supplied, allowBackup = false }: {
+  readonly getRpc?: GetRpc;
+  readonly wallet?: WalletSession | undefined;
+  readonly allowBackup?: boolean;
+} = {}): ReactNode {
   const t = useI18nOptional()?.t ?? SOURCE_TRANSLATOR.t;
   const services = useContext(ServicesContext);
   const disclosure = useWalletDisclosure();
   const [recovered, setRecovered] = useState<WalletSession>();
   const [revoked] = useState(() => new WeakSet<WalletSession>());
-  const [, refreshScope] = useState(0);
+  const [privacyRevision, refreshScope] = useState(0);
   const [wallets, setWallets] = useState<readonly WalletInfo[]>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<DisplayMessage>();
@@ -206,7 +212,7 @@ export function WalletAttempts({ getRpc, wallet: supplied }: { readonly getRpc?:
     void migrateBrowserAttempts().catch((e: unknown) => { if (mounted) setError(captureUserMessage(e)); });
     return () => { mounted = false; alive.current = false; unsubscribe(); };
   }, []);
-  if (!hasEntries && error === undefined) return null;
+  if (!allowBackup && !hasEntries && error === undefined) return null;
   const warnings = walletWarnings(wallets ?? [], t);
   // An unsaved hash the shown owner cannot see (none connected, or another account/chain) still needs this tab open.
   // Say only that one exists: no account, chain, hash or count before the matching owner connects.
@@ -228,38 +234,41 @@ export function WalletAttempts({ getRpc, wallet: supplied }: { readonly getRpc?:
       if (scope?.signal.aborted !== true) setError(captureUserMessage(e));
     } finally { if (scope?.signal.aborted !== true) setBusy(false); }
   };
-  return <section className="panel" aria-label={t('walletAttempts.aria')}>
-    <h3>{t('walletAttempts.heading')}</h3>
-    {hasEntries && <Notice kind="warn">{t('walletAttempts.privateWarning')}</Notice>}
-    {error !== undefined && <Notice kind="error">{displayMessage(error, t)}</Notice>}
-    {unownedUnsaved && <>
-      <Notice kind="warn">{t('walletAttempts.unsavedOther')}</Notice>
-      <button type="button" className="btn" disabled={saving} onClick={retrySaving}>{t('walletAttempts.retrySave')}</button>
-    </>}
-    {wallet !== undefined
-      ? <OwnedAttempts key={owner.generation} wallet={wallet} getRpc={getRpc} t={t} capture={privacy.capture} />
-      : <>
-        <p>{t('walletAttempts.connectToReveal')}</p>
-        {services !== undefined && <>
-          <label>{t('walletAttempts.recoveryChain')} <select value={chainId ?? ''} disabled={busy} onChange={(event) => {
-            privacy.invalidate(); setChainId(Number(event.target.value));
-          }}>{chains.map((chain) => <option key={chain.chainId} value={chain.chainId}>{chain.name}</option>)}</select></label>
-          <button type="button" className="btn" disabled={busy || chainId === undefined} onClick={() => {
-            let scope: WalletPrivacyScope;
-            try { scope = privacy.begin(); } catch (e) { setError(captureUserMessage(e)); return; }
-            setBusy(true); setError(undefined);
-            void services.discoverWallets().then((found) => { scope.assertCurrent(); setWallets(found); })
-              .catch((e: unknown) => { if (!scope.signal.aborted) setError(captureUserMessage(e)); })
-              .finally(() => { if (!scope.signal.aborted) setBusy(false); });
-          }}>{t('walletAttempts.findWallet')}</button>
-          {wallets?.length === 0 && <p>{t('pay.noWallet')}</p>}
-          {wallets?.map((info) => <div key={info.id}>
-            <button type="button" className="btn" disabled={busy} onClick={() => { void connect(info); }}>{t('pay.connect', { name: info.name })}</button>
-            {(warnings.get(info.id) ?? []).map((warning) => <p key={warning} className="hint">{warning}</p>)}
-          </div>)}
-        </>}
+  return <>
+    {allowBackup && <WalletAttemptsBackup key={`${owner.generation}:${privacyRevision}`} wallet={wallet} capture={privacy.capture} />}
+    {(hasEntries || error !== undefined) && <section className="panel" aria-label={t('walletAttempts.aria')}>
+      <h3>{t('walletAttempts.heading')}</h3>
+      {hasEntries && <Notice kind="warn">{t('walletAttempts.privateWarning')}</Notice>}
+      {error !== undefined && <Notice kind="error">{displayMessage(error, t)}</Notice>}
+      {unownedUnsaved && <>
+        <Notice kind="warn">{t('walletAttempts.unsavedOther')}</Notice>
+        <button type="button" className="btn" disabled={saving} onClick={retrySaving}>{t('walletAttempts.retrySave')}</button>
       </>}
-  </section>;
+      {wallet !== undefined
+        ? <OwnedAttempts key={owner.generation} wallet={wallet} getRpc={getRpc} t={t} capture={privacy.capture} />
+        : <>
+          <p>{t('walletAttempts.connectToReveal')}</p>
+          {services !== undefined && <>
+            <label>{t('walletAttempts.recoveryChain')} <select value={chainId ?? ''} disabled={busy} onChange={(event) => {
+              privacy.invalidate(); setChainId(Number(event.target.value));
+            }}>{chains.map((chain) => <option key={chain.chainId} value={chain.chainId}>{chain.name}</option>)}</select></label>
+            <button type="button" className="btn" disabled={busy || chainId === undefined} onClick={() => {
+              let scope: WalletPrivacyScope;
+              try { scope = privacy.begin(); } catch (e) { setError(captureUserMessage(e)); return; }
+              setBusy(true); setError(undefined);
+              void services.discoverWallets().then((found) => { scope.assertCurrent(); setWallets(found); })
+                .catch((e: unknown) => { if (!scope.signal.aborted) setError(captureUserMessage(e)); })
+                .finally(() => { if (!scope.signal.aborted) setBusy(false); });
+            }}>{t('walletAttempts.findWallet')}</button>
+            {wallets?.length === 0 && <p>{t('pay.noWallet')}</p>}
+            {wallets?.map((info) => <div key={info.id}>
+              <button type="button" className="btn" disabled={busy} onClick={() => { void connect(info); }}>{t('pay.connect', { name: info.name })}</button>
+              {(warnings.get(info.id) ?? []).map((warning) => <p key={warning} className="hint">{warning}</p>)}
+            </div>)}
+          </>}
+        </>}
+    </section>}
+  </>;
 }
 
-// i18n-use: walletAttempts.pending walletAttempts.included walletAttempts.confirmed walletAttempts.reverted walletAttempts.replaced walletAttempts.unresolved walletAttempts.rpcRequired
+// i18n-use: walletAttempts.pending walletAttempts.included walletAttempts.confirmed walletAttempts.reverted walletAttempts.replaced walletAttempts.replacedDifferent walletAttempts.unresolved walletAttempts.rpcRequired

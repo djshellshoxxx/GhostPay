@@ -65,6 +65,8 @@ async function fetchReceipt(rpc: RpcClient, hash: string, tx?: Observed): Promis
   const blockHash = o['blockHash'];
   if (typeof o['transactionHash'] !== 'string' || o['transactionHash'].toLowerCase() !== hash) return unusable();
   if (tx !== undefined) {
+    const from = o['from'];
+    if (from !== undefined && (typeof from !== 'string' || from.toLowerCase() !== tx.from.toLowerCase())) return unusable();
     const to = o['to'];
     if (tx.to === null ? to !== null : typeof to !== 'string' || to.toLowerCase() !== tx.to.toLowerCase()) return unusable();
   }
@@ -163,13 +165,21 @@ async function resolveSubmitted(rpc: RpcClient, attempt: WalletAttempt, hash: st
       if (outcome !== undefined) return { ...outcome, nonce };
       reorged = true;
     } else if (tx.inclusion !== undefined) return unusable();
-    if (await accountNonce(rpc, attempt.account) <= BigInt(nonce)) return { state: 'pending', reorged, nonce };
+    if (await accountNonce(rpc, attempt.account) <= BigInt(nonce)) {
+      // An inconsistent node can still show the original while a linked replacement already has a canonical receipt.
+      const linked = await resolveReplacements(rpc, attempt, nonce); // zero RPC calls when there are no replacements
+      if (linked === undefined) return { state: 'pending', reorged, nonce };
+      if (linked.state !== 'replaced' || linked.outcome.state !== 'pending') return linked; // mined replacement, or mismatch
+      return { state: 'pending', reorged, nonce }; // SI-P5-b
+    }
   } else reorged = await receiptWithoutTx(rpc, hash);
   if (nonce === undefined) return { state: 'not-found', reorged };
   const replaced = await resolveReplacements(rpc, attempt, nonce);
   if (replaced !== undefined) return replaced;
   const latest = await accountNonce(rpc, attempt.account);
-  // Another transaction used this nonce, so this one can no longer be mined. Which one is for the wallet to show.
+  // A stale backend can still report the original mined in a noncanonical block. A higher nonce alone
+  // cannot tell whether the original was re-included or replaced. Do not declare another transaction.
+  if (latest > BigInt(nonce) && reorged && tx?.inclusion !== undefined) return unusable();
   if (latest > BigInt(nonce)) return { state: 'nonce-consumed', nonce, accountNonce: latest };
   return tx === undefined ? { state: 'not-found', reorged } : { state: 'pending', reorged, nonce };
 }

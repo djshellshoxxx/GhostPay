@@ -37,6 +37,20 @@ describe('ScanSession', () => {
     expect(s.scanned).toBe(logs.length);
     expect(seen).toEqual([128]);
   }, 15_000);
+  it('short-circuits non-scheme-1 announcements without calling checkAnnouncement', () => {
+    const f = fixture();
+    const s = new ScanSession(unsafeRevealSecret(f.keys.viewingSecret), f.spendHex);
+    vi.mocked(checkAnnouncement).mockClear();
+    const badSchemes: WireLog[] = [
+      { ...f.mine, id: 's0', schemeId: 0n },
+      { ...f.mine, id: 's2', schemeId: 2n },
+      { ...f.mine, id: 's2-deep', schemeId: 2n, skipTag: true },
+    ];
+    expect(s.processBatch(badSchemes)).toEqual([]);
+    expect(s.scanned).toBe(3);
+    expect(vi.mocked(checkAnnouncement)).not.toHaveBeenCalled();
+    s.dispose();
+  });
   it('deep-scan bypasses only the view tag and reports that diagnostic', () => {
     const f = fixture();
     const bytes = Uint8Array.from(f.mine.metadata.slice(2).match(/../g) ?? [], (h) => parseInt(h, 16));

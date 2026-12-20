@@ -90,7 +90,7 @@
               </tr>
               <tr>
                 <th scope="row">Sweep, direct <span class="status status-implemented">Implemented</span> gated on testnets</th>
-                <td>An attempt record in sessionStorage, which ends with the tab session</td>
+                <td>A direct sweep attempt record can survive a browser restart if site storage is available. Clearing site data removes this local record. Check the transaction on chain before retrying.</td>
                 <td>The RPC provider; the chain shows funds moving from the one-time address to your destination</td>
                 <td>The destination can link the payment to the address and to your wallet. Gas must be present at the one-time address</td>
               </tr>
@@ -127,8 +127,8 @@
               <tr>
                 <th scope="row">Export one payment's stealth key <span class="status status-implemented">Implemented</span></th>
                 <td>Nothing. The export file goes to your downloads</td>
-                <td>Anyone who obtains the file. A raw key gives full control of that one payment</td>
-                <td>Raw export needs a confirmation. Store the file as a secret</td>
+                <td>Anyone who can decrypt the file or read the raw key can spend from that payment address. The file restores only that address.</td>
+                <td>Never send the key to the original payer. They can recover your master spending key without your viewing key. For a refund, send funds and keep the key private.</td>
               </tr>
               <tr>
                 <th scope="row">Bitcoin, Solana and TRON views <span class="status status-experimental">Experimental</span> full build</th>

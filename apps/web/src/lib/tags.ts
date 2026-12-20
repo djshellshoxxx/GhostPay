@@ -266,7 +266,13 @@ export class TagVault {
     const existing = snapshot.records.find((r) => r.chainId === chainId && r.lookupKey === lookupKey);
     const iv = rand(12);
     const recordId = existing?.recordId ?? bytesToHex(rand(16));
-    const ct = new Uint8Array(await subtle().encrypt({ name: 'AES-GCM', iv, additionalData: recordAad(chainId, recordId, lookupKey), tagLength: 128 }, aes, utf8ToBytes(JSON.stringify(clean))));
+    const plain = utf8ToBytes(JSON.stringify(clean));
+    let ct: Uint8Array;
+    try {
+      ct = new Uint8Array(await subtle().encrypt({ name: 'AES-GCM', iv, additionalData: recordAad(chainId, recordId, lookupKey), tagLength: 128 }, aes, plain));
+    } finally {
+      plain.fill(0);
+    }
     const t = this.now();
     const keyVersion = snapshot.meta?.keyVersion ?? 1;
     await this.store.applyBatch({ puts: [{
@@ -446,7 +452,13 @@ export class TagVault {
       if (local === undefined) added++; else updated++;
       const recordId = local?.recordId ?? bytesToHex(rand(16));
       const iv = rand(12);
-      const ct = new Uint8Array(await subtle().encrypt({ name: 'AES-GCM', iv, additionalData: recordAad(e.chainId, recordId, lookupKey), tagLength: 128 }, aes, utf8ToBytes(JSON.stringify(e.payload))));
+      const plain = utf8ToBytes(JSON.stringify(e.payload));
+      let ct: Uint8Array;
+      try {
+        ct = new Uint8Array(await subtle().encrypt({ name: 'AES-GCM', iv, additionalData: recordAad(e.chainId, recordId, lookupKey), tagLength: 128 }, aes, plain));
+      } finally {
+        plain.fill(0);
+      }
       puts.push({ schemaVersion: 2, chainId: e.chainId, recordId, lookupKey, iv: bytesToHex(iv), ciphertext: bytesToHex(ct), createdAt: local === undefined ? e.createdAt : Math.min(local.createdAt, e.createdAt), updatedAt: e.updatedAt, keyVersion });
     }
     const deleteIds = mode === 'replace' ? existing.filter((r) => !keep.has(r.recordId)).map((r) => r.recordId) : [];
@@ -495,7 +507,13 @@ export class TagVault {
         const payload = await this.peek(r, old);
         const lookupKey = bytesToHex(new Uint8Array(await subtle().sign('HMAC', fresh.hmac, utf8ToBytes(`${String(r.chainId)}|${payload.stealthAddress}`))));
         const iv = rand(12);
-        const ct = new Uint8Array(await subtle().encrypt({ name: 'AES-GCM', iv, additionalData: recordAad(r.chainId, r.recordId, lookupKey), tagLength: 128 }, fresh.aes, utf8ToBytes(JSON.stringify(payload))));
+        const plain = utf8ToBytes(JSON.stringify(payload));
+        let ct: Uint8Array;
+        try {
+          ct = new Uint8Array(await subtle().encrypt({ name: 'AES-GCM', iv, additionalData: recordAad(r.chainId, r.recordId, lookupKey), tagLength: 128 }, fresh.aes, plain));
+        } finally {
+          plain.fill(0);
+        }
         puts.push({ ...r, schemaVersion: 2, lookupKey, iv: bytesToHex(iv), ciphertext: bytesToHex(ct), keyVersion });
       }
       const checkIv = rand(12);

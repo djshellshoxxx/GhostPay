@@ -1,10 +1,11 @@
 import { findChain, tokensForChain, verifyClaimedPayment, type RpcClient } from '@ghostpay/chain-adapters';
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Field, Mono, Notice } from '../components/Common';
+import { isNeedsRpcMessage, NeedsRpcNotice } from '../components/NeedsRpcNotice';
 import { StealthExportArchive } from '../components/StealthExportArchive';
 import { StealthExportPayment } from '../components/StealthExportPayment';
 import type { ExportRpc } from '../lib/paymentKeyExport';
-import { loadSettings } from '../lib/settings';
+import { loadEffectiveSettings } from '../lib/settings';
 import { ReceiptPanel } from '../components/ReceiptPanel';
 import { ReconciliationLedger } from '../components/ReconciliationLedger';
 import { useManifest } from '../components/Disclosure';
@@ -106,6 +107,10 @@ export function Scan(): ReactNode {
   const autoTick = useRef<() => void>(() => undefined);
   const abort = useRef<AbortController | undefined>(undefined);
   const startingScope = useRef<{ readonly chainId: number; readonly keyId: string; readonly signerPublicKey: string } | undefined>(undefined);
+  const mounted = useRef(true);
+  const currentChainRef = useRef(chainId);
+  currentChainRef.current = chainId;
+  const activeRun = useRef(0);
   const manifest = useManifest(chainId);
   const scanPrivacy = loadScanPrivacy(browserStorage());
   const scanLanes = loadScanLanes(browserStorage());
@@ -128,36 +133,71 @@ export function Scan(): ReactNode {
     // as false, and would otherwise leave no timer for the next one.
   }, [autoArmed, autoWake, done]);
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      activeRun.current += 1;
       abort.current?.abort();
-    },
-    [],
-  );
+      abort.current = undefined;
+      startingScope.current = undefined;
+    };
+  }, []);
 
   useEffect(() => subscribeSession(() => {
     // A revision change invalidates even a clear-and-restore of identical public keys.
+    activeRun.current += 1;
     abort.current?.abort();
+    abort.current = undefined;
+    startingScope.current = undefined;
+    setRunning(false);
     app.setMatches([]);
     setScanOwner(undefined);
     setLateReview(undefined);
     setProgress(undefined);
     setDone(undefined);
+    setError(undefined);
+    setPrivacyNote(undefined);
+    setRouterOnlyBlocks(undefined);
+    setLagNote(undefined);
+    setAutoRescan(false);
   }), [app.setMatches]);
 
   useEffect(() => {
     const scope = startingScope.current;
     if (scope !== undefined && (scope.chainId !== chainId || scope.keyId !== keyId || scope.signerPublicKey !== app.session?.signerPublicKey)) {
+      activeRun.current += 1;
       abort.current?.abort();
+      abort.current = undefined;
+      startingScope.current = undefined;
+      setRunning(false);
+      setProgress(undefined);
+      setDone(undefined);
+      setError(undefined);
+      setPrivacyNote(undefined);
+      setRouterOnlyBlocks(undefined);
+      setLagNote(undefined);
+      setAutoRescan(false);
     }
   }, [app.session?.signerPublicKey, chainId, keyId]);
 
   useEffect(() => {
     if (scanOwner !== undefined && (scanOwner.chainId !== chainId || scanOwner.keyId !== keyId || scanOwner.signerPublicKey !== app.session?.signerPublicKey)) {
+      activeRun.current += 1;
       abort.current?.abort();
+      abort.current = undefined;
+      startingScope.current = undefined;
+      setRunning(false);
       app.setMatches([]);
       setScanOwner(undefined);
       setLateReview(undefined);
+      setProgress(undefined);
+      setDone(undefined);
+      setError(undefined);
+      setPrivacyNote(undefined);
+      setRouterOnlyBlocks(undefined);
+      setLagNote(undefined);
+      setAutoRescan(false);
     }
   }, [app.session?.signerPublicKey, app.setMatches, chainId, keyId, scanOwner]);
 
@@ -186,6 +226,7 @@ export function Scan(): ReactNode {
     const guardSession = captureSessionGuard();
     const scope = { chainId, keyId, signerPublicKey: sessionAtStart.signerPublicKey };
     const ctl = new AbortController();
+    const runId = ++activeRun.current;
     abort.current = ctl;
     startingScope.current = scope;
     setRunning(true);
@@ -200,6 +241,7 @@ export function Scan(): ReactNode {
       app.setMatches([]);
     }
     const scopeKeysAreCurrent = (): boolean => {
+      if (!mounted.current || activeRun.current !== runId || currentChainRef.current !== scope.chainId) return false;
       try { guardSession(); return true; } catch { return false; }
     };
     const scopeIsCurrent = (): boolean => !ctl.signal.aborted && scopeKeysAreCurrent();
@@ -223,11 +265,11 @@ export function Scan(): ReactNode {
         // Every request of this scan re-checks the saved route it started with: its privacy settings, its cover choice,
         // the Settings RPC it uses and its second RPC. A change in this or another tab stops it before anything more is
         // sent.
-        const savedAtStart = loadSettings();
+        const savedAtStart = loadEffectiveSettings();
         const startRpcUrl = savedAtStart.rpcUrls[String(chainId)];
         const startSecondaryUrl = savedAtStart.rpcUrlsSecondary[String(chainId)];
         const assertScanPath = (): void => {
-          const saved = loadSettings();
+          const saved = loadEffectiveSettings();
           const cover = loadScanLanes(browserStorage());
           if (JSON.stringify(loadScanPrivacy(browserStorage())) !== scanPrivacySelection ||
               cover.unreadable === true || cover.matchCover !== lanes.matchCover ||
@@ -236,6 +278,12 @@ export function Scan(): ReactNode {
             throw new UserFacingError(SCAN_ROUTE_CHANGED);
           }
         };
+        // A newer stored endpoint may have arrived before React adopted the storage event.
+        // A missing stored entry can still have an explicitly selected in-memory endpoint.
+        if ((plan.endpoint === undefined && startRpcUrl !== undefined && startRpcUrl !== selectedRpcUrl) ||
+            (plan.useSecondary && startSecondaryUrl !== undefined && startSecondaryUrl !== app.settings.rpcUrlsSecondary[String(chainId)])) {
+          throw new UserFacingError(SCAN_ROUTE_CHANGED);
+        }
         const clients = await openScanClients({ plan, chain, announcer: manifest.manifest.announcer, router: manifest.manifest.router, appRpc: () => app.getRpc(chainId), fetchImpl: services.fetchFn, sleep: services.sleep, assertCurrent: assertScanPath, signal: ctl.signal });
         assertScopeCurrent();
         if (clients === undefined) {
@@ -246,6 +294,7 @@ export function Scan(): ReactNode {
         // A configured second RPC is a user-chosen cross-check. If it cannot be opened (unreachable, wrong chain),
         // block instead of silently scanning with one provider; the user can remove it in Settings to opt out.
         // Behind a required local proxy it is not contacted at all (it would be reached directly).
+        assertScanPath();
         let rpc2: RpcClient | undefined;
         try {
           rpc2 = plan.useSecondary ? await app.getSecondaryRpc(chainId) : undefined;
@@ -253,6 +302,10 @@ export function Scan(): ReactNode {
           assertScopeCurrent();
           setError(msg('scan.error.secondRpc'));
           return;
+        }
+        assertScanPath();
+        if (plan.useSecondary && app.settings.rpcUrlsSecondary[String(chainId)] !== undefined && rpc2 === undefined) {
+          throw new UserFacingError({ key: 'scan.error.secondRpc' });
         }
         if (rpc2 !== undefined) rpc2 = guardScanClient(rpc2, assertScanPath);
         assertScopeCurrent();
@@ -271,20 +324,20 @@ export function Scan(): ReactNode {
           return;
         }
         // The second RPC gets the same aligned announcement windows as the scan RPC, never the exact checkpoint range.
-        const secondary = rpc2 === undefined ? undefined : createWindowedScanClient(rpc2, { chain, announcer: manifest.manifest.announcer, router: manifest.manifest.router, policy: plan.window, sleep: services.sleep });
+        const secondary = rpc2 === undefined ? undefined : createWindowedScanClient(rpc2, { chain, announcer: manifest.manifest.announcer, router: manifest.manifest.router, policy: plan.window, sleep: services.sleep, signal: ctl.signal });
         assertScopeCurrent();
         // A stopped scan can still export its matches. Reuse only its verified client.
         // Check the saved route again before sending an address or returning an export.
         const assertScanRoute = (): void => {
           guardSession();
           if (JSON.stringify(loadScanPrivacy(browserStorage())) !== scanPrivacySelection ||
-              (plan.endpoint === undefined && loadSettings().rpcUrls[String(chainId)] !== selectedRpcUrl)) {
+              (plan.endpoint === undefined && loadEffectiveSettings().rpcUrls[String(chainId)] !== selectedRpcUrl)) {
             throw new UserFacingError({ key: 'error.paymentKeyExport.noRpc' });
           }
         };
         const exportRpc: ExportRpc = {
           chainId: rpc.chainId,
-          request: (method, params) => rpc.request(method, params),
+          request: (method, params, opts) => rpc.request(method, params, opts),
           assertCurrent: assertScanRoute,
         };
         setScanOwner({ ...scope, exportRpc });
@@ -390,6 +443,7 @@ export function Scan(): ReactNode {
             app.setMatches([...found]);
           },
         });
+        if (!scopeKeysAreCurrent()) return;
         if (!ctl.signal.aborted) {
           assertScopeCurrent();
           if (caughtUp && !persistenceIssue && res.discrepancies.length === 0 &&
@@ -444,7 +498,7 @@ export function Scan(): ReactNode {
       } finally {
         if (abort.current === ctl) abort.current = undefined;
         if (startingScope.current === scope) startingScope.current = undefined;
-        setRunning(false);
+        if (activeRun.current === runId) setRunning(false);
       }
     })();
   };
@@ -493,7 +547,7 @@ export function Scan(): ReactNode {
           </div>
         )}
         <div className="check">
-          <input id="deep-scan" type="checkbox" checked={deepScan} onChange={(e) => { setDeepScan(e.target.checked); }} disabled={running} />
+          <input id="deep-scan" type="checkbox" checked={deepScan} onChange={(e) => { const next = e.target.checked; setDeepScan(next); if (next) setResume(false); }} disabled={running} />
           <label htmlFor="deep-scan">{t('scan.deepScan')}</label>
         </div>
         {deepScan && <Notice kind="warn">{t('scan.deepScan.warn')}</Notice>}
@@ -520,7 +574,7 @@ export function Scan(): ReactNode {
       {privacyNote !== undefined && <Notice kind="info" title={t('scan.privacySet.title')}>{describePrivacySet(privacyNote, t)}</Notice>}
       {routerOnlyNote !== undefined && <Notice kind="warn">{routerOnlyNote}</Notice>}
       {lagNote !== undefined && <Notice kind="warn">{show(lagNote, t)}</Notice>}
-      {error !== undefined && <Notice kind="error">{show(error, t)}</Notice>}
+      {error !== undefined && (isNeedsRpcMessage(error) ? <NeedsRpcNotice kind="error">{show(error, t)}</NeedsRpcNotice> : <Notice kind="error">{show(error, t)}</Notice>)}
       {autoRescan && error !== undefined && <Notice kind="warn">{t('scan.autoRescan.stopped')}</Notice>}
 
       <Matches
@@ -571,6 +625,7 @@ function Matches(props: { readonly exportRpc: ExportRpc | undefined; readonly ch
   const [displayAccess, setDisplayAccess] = useState(access);
   const unlocked = services.vault.unlocked;
   const matches = props.matches;
+  const cardIdPrefix = useId();
   if (displayAccess !== access) {
     setDisplayAccess(access);
     setTags({});
@@ -611,12 +666,17 @@ function Matches(props: { readonly exportRpc: ExportRpc | undefined; readonly ch
       {err !== undefined && <Notice kind="error">{show(err, t)}</Notice>}
       {shared.size > 0 && <Notice kind="warn">{t('scan.matches.sharedAddress')}</Notice>}
       <ul className="plain-list matches">
-        {matches.map((m) => {
+        {matches.map((m, index) => {
           const id = m.announcement.id;
+          // Per-card controls repeat in every card, so each is named by the payment it acts on: its position (unique even
+          // for identical payments) and its amount and block. Both elements sit inside the card, so masking removes them with it.
+          const ref = `${cardIdPrefix}-${String(index)}`;
+          const named = (own: string): string => `${own} ${ref}-position ${ref}-summary`;
           return (
             <li key={id} className="card">
               <p>
-                <strong>{m.receipt === 'verified' ? describe(m, m.chainId, t) : t('scan.match.claimedPrefix', { amount: describe(m, m.chainId, t) })}</strong> {t('scan.match.inBlock', { block: m.announcement.blockNumber.toString() })}
+                <span id={`${ref}-position`} className="sr-only">{t('scan.a11y.matchPosition', { position: String(index + 1), total: String(matches.length) })}</span>{' '}
+                <span id={`${ref}-summary`}><strong>{m.receipt === 'verified' ? describe(m, m.chainId, t) : t('scan.match.claimedPrefix', { amount: describe(m, m.chainId, t) })}</strong> {t('scan.match.inBlock', { block: m.announcement.blockNumber.toString() })}</span>
                 {m.viaRouter ? '' : ` ${t('scan.match.direct')}`}
                 {m.viaRouter && shared.has(m.stealthAddress.toLowerCase()) && ` ${t('scan.match.sharedAddress')}`}
                 {!m.tagMatches && ` ${t('scan.match.deepFound')}`}
@@ -628,11 +688,13 @@ function Matches(props: { readonly exportRpc: ExportRpc | undefined; readonly ch
               {unlocked && (
                 <div className="row">
                   <div className="field">
-                    <label htmlFor={`tag-${id}`}>{t('scan.tag.label')}</label>
-                    <input id={`tag-${id}`} value={label[id] ?? ''} maxLength={200} onChange={(e) => { setLabel({ ...label, [id]: e.target.value }); }} />
+                    <label id={`${ref}-tag-label`} htmlFor={`tag-${id}`}>{t('scan.tag.label')}</label>
+                    <input id={`tag-${id}`} aria-labelledby={named(`${ref}-tag-label`)} value={label[id] ?? ''} maxLength={200} onChange={(e) => { setLabel({ ...label, [id]: e.target.value }); }} />
                   </div>
                   <button
                     type="button"
+                    id={`${ref}-save`}
+                    aria-labelledby={named(`${ref}-save`)}
                     className="btn"
                     onClick={() => {
                       const payload: TagPayload = { stealthAddress: m.stealthAddress, announcementId: id, logIndex: m.announcement.logIndex, clientLabel: label[id] ?? '' };
@@ -675,7 +737,7 @@ function Matches(props: { readonly exportRpc: ExportRpc | undefined; readonly ch
               {m.receipt === 'verified' && m.metadata !== undefined && props.receiptSignerPublicKey !== undefined && props.receiptSignerPublicKey === props.sellerSignerPublicKey && (
                 <ReceiptPanel match={m} sellerSignerPublicKey={props.receiptSignerPublicKey} />
               )}
-              <button type="button" className="btn btn-primary" onClick={() => { app.selectForSweep({ match: m, chainId: m.chainId }); app.setView('sweep'); }}>
+              <button type="button" id={`${ref}-sweep`} aria-labelledby={named(`${ref}-sweep`)} className="btn btn-primary" onClick={() => { app.selectForSweep({ match: m, chainId: m.chainId }); app.setView('sweep'); }}>
                 {t('scan.sweep')}
               </button>
             </li>
@@ -789,14 +851,29 @@ function Tags(props: { readonly chainId: number; readonly sellerKeyId: string | 
           type="button"
           className="btn btn-danger"
           onClick={() => {
+            let guard: () => void;
+            try {
+              guard = captureSessionGuard();
+            } catch (e) {
+              setErr({ error: captureUserMessage(e) });
+              return;
+            }
             if (window.confirm(t('scan.tags.deleteConfirm'))) {
+              try {
+                guard();
+              } catch (e) {
+                setErr({ error: captureUserMessage(e) });
+                return;
+              }
               services.vault.wipe().then(
                 () => {
+                  try { guard(); } catch { return; }
                   setList(undefined);
                   force((n) => n + 1);
                   app.announce(latestT.current('scan.tags.deleted'));
                 },
                 (e: unknown) => {
+                  try { guard(); } catch { return; }
                   setErr({ error: captureUserMessage(e) });
                 },
               );

@@ -46,6 +46,23 @@ An unverified download is not proof that a usable file reached disk. An unreadab
 vault is not proof that a recoverable copy exists. A delayed custody answer is ignored
 if the wallet changed or the responsible shell effect was disposed meanwhile.
 
+## Browser storage report in the backup checklist
+
+Under **Seller keys**, the backup checklist ends with a **Browser storage (not a backup)** block. When the
+page loads it only reads what the browser says about its storage for this site: whether the browser reports the
+storage as persistent (`navigator.storage.persisted()`) and, roughly, how much of the allowed space is in use
+(`navigator.storage.estimate()`). It reports one of four things: persistent, not persistent, little space left, or not
+reported when the browser has no such feature, refuses access to it or does not answer. That can happen with browser
+settings that limit site storage; the block then says so quietly and nothing else on the page changes. Nothing is sent
+anywhere and the block never changes a checklist item.
+
+The block has one optional button, **Ask this browser to keep storage for this site**. Only pressing it calls
+`navigator.storage.persist()`; the page never asks on load, on focus or on a timer. The browser decides: Firefox asks
+you, while Chromium-based browsers and Safari decide from how you use the site and may refuse without a prompt. Even
+when it agrees, the data is not a backup. Clearing site data, resetting or switching the browser profile, or a Tor
+Browser New Identity still removes it. Only a verified copy outside the browser (the keystore file or the tag archive)
+survives that.
+
 ## Recovering a retained sole copy
 
 The locked recovery state preserves the existing Seller keys interface and its custody

@@ -17,6 +17,7 @@ import {
   isLogLimitError,
   rawCallerTopic,
   validateRpcUrl,
+  withSignal,
   type Address,
   type ChainConfig,
   type Hex,
@@ -26,8 +27,9 @@ import {
   type RpcTransport,
 } from '@ghostpay/chain-adapters';
 import { FIRST_USE_NOTICE, TOR_BROWSER_NOTICE, createFetchTransport, type FetchLike } from '@ghostpay/net-transport/browser';
-import { createIndexerSource, padWindow, ScanSourceError, TESTNET_CHAIN_IDS, type HttpTransport, type HeadSource, type ScanAnnouncement } from '@ghostpay/scan-source';
+import { createIndexerSource, padWindow, ScanSourceError, TESTNET_CHAIN_IDS, type HttpTransport, type HeadSource, type ScanAnnouncement } from '@ghostpay/scan-source/browser';
 import { encodeAbiParameters } from 'viem/utils';
+import { boundedRequest, BoundedRequestError } from './boundedRequest';
 import { UserFacingError, displayMessage, type MessageDescriptor } from './errors';
 import { randomDelayMs, type CryptoLike } from './jitter';
 
@@ -391,6 +393,64 @@ function parseHexNumber(v: unknown): bigint | undefined {
   return typeof v === 'string' && /^0x[0-9a-fA-F]{1,16}$/.test(v) ? BigInt(v) : undefined;
 }
 
+const windowCacheClearers = new WeakMap<RpcClient, () => void>();
+
+/** Clears finalized-window cache entries retained by a windowed scan client (e.g. after a confirmed reorg). */
+export function clearScanWindowCache(client: RpcClient): void {
+  windowCacheClearers.get(client)?.();
+}
+
+function abortScanError(): ChainAdapterError {
+  return new ChainAdapterError('ABORTED', 'scan stopped');
+}
+
+function mergeSignals(a: AbortSignal | undefined, b: AbortSignal | undefined): AbortSignal | undefined {
+  if (a === undefined) return b;
+  if (b === undefined || a === b) return a;
+  if (typeof AbortSignal.any === 'function') return AbortSignal.any([a, b]);
+  const ctl = new AbortController();
+  const forward = (): void => { ctl.abort(); };
+  if (a.aborted || b.aborted) {
+    ctl.abort();
+    return ctl.signal;
+  }
+  a.addEventListener('abort', forward, { once: true });
+  b.addEventListener('abort', forward, { once: true });
+  return ctl.signal;
+}
+
+async function abortableSleep(sleep: (ms: number) => Promise<void>, ms: number, signal: AbortSignal | undefined): Promise<void> {
+  if (signal === undefined) {
+    await sleep(ms);
+    return;
+  }
+  if (signal.aborted) throw abortScanError();
+  await new Promise<void>((resolve, reject) => {
+    let settled = false;
+    const onAbort = (): void => {
+      if (settled) return;
+      settled = true;
+      signal.removeEventListener('abort', onAbort);
+      reject(abortScanError());
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+    void Promise.resolve(sleep(ms)).then(
+      () => {
+        if (settled) return;
+        settled = true;
+        signal.removeEventListener('abort', onAbort);
+        resolve();
+      },
+      (err: unknown) => {
+        if (settled) return;
+        settled = true;
+        signal.removeEventListener('abort', onAbort);
+        reject(err instanceof Error ? err : new Error(String(err)));
+      },
+    );
+  });
+}
+
 export interface WindowedOptions {
   readonly chain: ChainConfig;
   readonly announcer: Address;
@@ -399,6 +459,8 @@ export interface WindowedOptions {
   readonly policy: WindowPolicy;
   readonly sleep: (ms: number) => Promise<void>;
   readonly cryptoApi?: CryptoLike;
+  /** Stops pending window loops, splits, jitter sleeps and inner RPC reads when aborted. */
+  readonly signal?: AbortSignal;
 }
 
 /**
@@ -425,157 +487,145 @@ export function createWindowedScanClient(inner: RpcClient, o: WindowedOptions): 
   // Windows a provider refused as too large; they are requested as their two halves from then on.
   const split = new Set<string>();
   const SPLIT_MAX = 4096;
+  const maxRequests = 4096;
+  const overBudget = (): never => { throw new ChainAdapterError('INVALID_INPUT', 'scan request budget exceeded'); };
   const nodeKey = (f: LogFilter, start: bigint, end: bigint): string => `${String(f.topics[1])}|${String(f.topics[3] ?? '')}:${start.toString()}:${end.toString()}`;
+  const clearCache = (): void => { cache.clear(); };
 
-  async function fetchWindow(f: LogFilter, start: bigint, end: bigint): Promise<readonly RpcLog[]> {
-    const key = nodeKey(f, start, end);
-    const hit = cache.get(key);
-    if (hit !== undefined) return hit;
-    if (networkRequests > 0 && jMax > 0) await o.sleep(randomDelayMs(jMin, jMax, cryptoApi));
-    networkRequests++;
-    const logs = await inner.getLogs({ address: f.address, topics: f.topics, fromBlock: start, toBlock: end });
-    const list: unknown = logs;
-    if (!Array.isArray(list)) throw new ChainAdapterError('RPC_FAILURE', 'logs not an array');
-    const caller = f.topics[3];
-    for (const raw of list as readonly unknown[]) {
-      const l = typeof raw === 'object' && raw !== null ? (raw as Partial<RpcLog>) : undefined;
-      const n = parseHexNumber(l?.blockNumber);
-      const topics: unknown = l?.topics;
-      if (typeof l?.address !== 'string' || l.address.toLowerCase() !== f.address.toLowerCase() || !Array.isArray(topics) ||
-          String(topics[0]).toLowerCase() !== String(f.topics[0]).toLowerCase() || String(topics[1]).toLowerCase() !== String(f.topics[1]).toLowerCase() ||
-          (typeof caller === 'string' && rawCallerTopic(l as RpcLog) !== caller.toLowerCase()) ||
-          n === undefined || n < start || n > end) {
-        throw new ChainAdapterError('INVALID_LOG', 'provider returned a log outside the requested window or filter');
+  const buildView = (signal: AbortSignal | undefined): RpcClient => {
+    const rpc = signal === undefined ? inner : withSignal(inner, signal);
+    const checkAborted = (): void => {
+      if (signal?.aborted === true) throw abortScanError();
+    };
+
+    async function fetchWindow(f: LogFilter, start: bigint, end: bigint, budget: { remaining: number }): Promise<readonly RpcLog[]> {
+      checkAborted();
+      const key = nodeKey(f, start, end);
+      const hit = cache.get(key);
+      if (hit !== undefined) return hit;
+      if (budget.remaining === 0) overBudget();
+      budget.remaining--;
+      if (networkRequests > 0 && jMax > 0) await abortableSleep(o.sleep, randomDelayMs(jMin, jMax, cryptoApi), signal);
+      checkAborted();
+      networkRequests++;
+      const logs = await rpc.getLogs({ address: f.address, topics: f.topics, fromBlock: start, toBlock: end });
+      checkAborted();
+      const list: unknown = logs;
+      if (!Array.isArray(list)) throw new ChainAdapterError('RPC_FAILURE', 'logs not an array');
+      const caller = f.topics[3];
+      for (const raw of list as readonly unknown[]) {
+        const l = typeof raw === 'object' && raw !== null ? (raw as Partial<RpcLog>) : undefined;
+        const n = parseHexNumber(l?.blockNumber);
+        const topics: unknown = l?.topics;
+        if (typeof l?.address !== 'string' || l.address.toLowerCase() !== f.address.toLowerCase() || !Array.isArray(topics) ||
+            String(topics[0]).toLowerCase() !== String(f.topics[0]).toLowerCase() || String(topics[1]).toLowerCase() !== String(f.topics[1]).toLowerCase() ||
+            (typeof caller === 'string' && rawCallerTopic(l as RpcLog) !== caller.toLowerCase()) ||
+            n === undefined || n < start || n > end) {
+          throw new ChainAdapterError('INVALID_LOG', 'provider returned a log outside the requested window or filter');
+        }
+      }
+      if (head !== undefined && end + depth <= head) {
+        if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value as string);
+        cache.set(key, logs);
+      }
+      return logs;
+    }
+
+    /** Collects the logs of grid window [start, end] that fall in [from, to], splitting refused windows into halves. */
+    async function fetchNode(f: LogFilter, start: bigint, end: bigint, out: RpcLog[], budget: { remaining: number }): Promise<void> {
+      checkAborted();
+      if (end < f.fromBlock || start > f.toBlock) return;
+      const key = nodeKey(f, start, end);
+      if (end > start && split.has(key)) {
+        const mid = start + (end - start + 1n) / 2n - 1n;
+        const halves: [bigint, bigint][] = [[start, mid], [mid + 1n, end]];
+        // CSPRNG order inside a split window as well.
+        if (randomDelayMs(0, 1, cryptoApi) === 1) halves.reverse();
+        for (const [s, e] of halves) await fetchNode(f, s, e, out, budget);
+        return;
+      }
+      let logs: readonly RpcLog[];
+      try {
+        logs = await fetchWindow(f, start, end, budget);
+      } catch (e) {
+        if (signal?.aborted === true) throw abortScanError();
+        // Too large: split this window and retry it. Only a single block too large to return is left to the scanner.
+        if (!isLogLimitError(e) || end === start) throw e;
+        if (split.size >= SPLIT_MAX) split.delete(split.values().next().value as string);
+        split.add(key);
+        await fetchNode(f, start, end, out, budget);
+        return;
+      }
+      for (const l of logs) {
+        const n = BigInt(l.blockNumber);
+        if (n >= f.fromBlock && n <= f.toBlock) out.push(l);
       }
     }
-    if (head !== undefined && end + depth <= head) {
-      if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value as string);
-      cache.set(key, logs);
-    }
-    return logs;
-  }
 
-  /** Collects the logs of grid window [start, end] that fall in [from, to], splitting refused windows into halves. */
-  async function fetchNode(f: LogFilter, start: bigint, end: bigint, out: RpcLog[]): Promise<void> {
-    if (end < f.fromBlock || start > f.toBlock) return;
-    const key = nodeKey(f, start, end);
-    if (end > start && split.has(key)) {
-      const mid = start + (end - start + 1n) / 2n - 1n;
-      const halves: [bigint, bigint][] = [[start, mid], [mid + 1n, end]];
-      // CSPRNG order inside a split window as well.
-      if (randomDelayMs(0, 1, cryptoApi) === 1) halves.reverse();
-      for (const [s, e] of halves) await fetchNode(f, s, e, out);
-      return;
-    }
-    let logs: readonly RpcLog[];
-    try {
-      logs = await fetchWindow(f, start, end);
-    } catch (e) {
-      // Too large: split this window and retry it. Only a single block too large to return is left to the scanner.
-      if (!isLogLimitError(e) || end === start) throw e;
-      if (split.size >= SPLIT_MAX) split.delete(split.values().next().value as string);
-      split.add(key);
-      await fetchNode(f, start, end, out);
-      return;
-    }
-    for (const l of logs) {
-      const n = BigInt(l.blockNumber);
-      if (n >= f.fromBlock && n <= f.toBlock) out.push(l);
-    }
-  }
-
-  return {
-    chainId: inner.chainId,
-    request: (m, p) => inner.request(m, p),
-    getBlock: (n) => inner.getBlock(n),
-    async blockNumber() {
-      const h = await inner.blockNumber();
-      head = h;
-      return h;
-    },
-    async getLogs(f) {
-      if (!isAnnouncerQuery(f, o.announcer)) return inner.getLogs(f);
-      assertScanFilter(f, o.router);
-      if (W === 0) return inner.getLogs(f);
-      if (f.fromBlock < 0n || f.toBlock < f.fromBlock) throw new ChainAdapterError('INVALID_INPUT', 'invalid scan range');
-      head ??= await inner.blockNumber();
-      const grid = padWindow(f.fromBlock, f.toBlock, W, W);
-      // The window containing the head is clamped to it (inherent: it shows roughly where the head is, which is public).
-      const limit = head > f.toBlock ? head : f.toBlock;
-      const windows: [bigint, bigint][] = [];
-      for (let s = grid.from; s <= grid.to && s <= limit; s += BigInt(W)) {
-        const e = s + BigInt(W) - 1n;
-        windows.push([s, e < limit ? e : limit]);
-      }
-      // Fisher-Yates with the CSPRNG: request order does not follow scan progress.
-      for (let i = windows.length - 1; i > 0; i--) {
-        const j = randomDelayMs(0, i, cryptoApi);
-        [windows[i], windows[j]] = [windows[j] as [bigint, bigint], windows[i] as [bigint, bigint]];
-      }
-      const out: RpcLog[] = [];
-      for (const [s, e] of windows) await fetchNode(f, s, e, out);
-      const pos = (l: RpcLog): bigint => (BigInt(l.blockNumber) << 32n) + (parseHexNumber(l.logIndex) ?? 0n);
-      out.sort((a, b) => (pos(a) < pos(b) ? -1 : pos(a) > pos(b) ? 1 : 0));
-      return out;
-    },
+    const client: RpcClient = {
+      chainId: rpc.chainId,
+      request: (m, p) => rpc.request(m, p),
+      getBlock: (n) => rpc.getBlock(n),
+      withSignal: (next) => buildView(mergeSignals(signal, next)),
+      async blockNumber() {
+        checkAborted();
+        const h = await rpc.blockNumber();
+        head = h;
+        return h;
+      },
+      async getLogs(f) {
+        checkAborted();
+        if (!isAnnouncerQuery(f, o.announcer)) return rpc.getLogs(f);
+        assertScanFilter(f, o.router);
+        if (W === 0) return rpc.getLogs(f);
+        if (f.fromBlock < 0n || f.toBlock < f.fromBlock) throw new ChainAdapterError('INVALID_INPUT', 'invalid scan range');
+        head ??= await rpc.blockNumber();
+        checkAborted();
+        const grid = padWindow(f.fromBlock, f.toBlock, W, W);
+        // The window containing the head is clamped to it (inherent: it shows roughly where the head is, which is public).
+        const limit = head > f.toBlock ? head : f.toBlock;
+        const last = grid.to < limit ? grid.to : limit;
+        if ((last - grid.from) / BigInt(W) >= BigInt(maxRequests)) overBudget();
+        const budget = { remaining: maxRequests };
+        const windows: [bigint, bigint][] = [];
+        for (let s = grid.from; s <= grid.to && s <= limit; s += BigInt(W)) {
+          const e = s + BigInt(W) - 1n;
+          windows.push([s, e < limit ? e : limit]);
+        }
+        // Fisher-Yates with the CSPRNG: request order does not follow scan progress.
+        for (let i = windows.length - 1; i > 0; i--) {
+          const j = randomDelayMs(0, i, cryptoApi);
+          [windows[i], windows[j]] = [windows[j] as [bigint, bigint], windows[i] as [bigint, bigint]];
+        }
+        const out: RpcLog[] = [];
+        for (const [s, e] of windows) await fetchNode(f, s, e, out, budget);
+        const pos = (l: RpcLog): bigint => (BigInt(l.blockNumber) << 32n) + (parseHexNumber(l.logIndex) ?? 0n);
+        out.sort((a, b) => (pos(a) < pos(b) ? -1 : pos(a) > pos(b) ? 1 : 0));
+        return out;
+      },
+    };
+    windowCacheClearers.set(client, clearCache);
+    return client;
   };
+
+  return buildView(o.signal);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
 // Indexer
 
-/**
- * Reads at most `max` bytes of a response body. A declared Content-Length above the cap is refused unread; otherwise the
- * stream is counted chunk by chunk and, once it passes the cap, the reader is cancelled and the request aborted, so at most
- * one chunk beyond the cap is ever held. A response without a body reads as empty. (The capped readers in net-transport
- * and the Esplora client are private and throw their own error types, so this one stays local.)
- */
-async function readBodyCapped(res: Response, max: number, ctl: AbortController): Promise<Uint8Array> {
-  const tooLarge = (): ScanSourceError => new ScanSourceError('TRANSPORT', 'response too large');
-  const declared = Number(res.headers.get('content-length'));
-  if (Number.isFinite(declared) && declared > max) {
-    await res.body?.cancel().catch(() => undefined);
-    ctl.abort();
-    throw tooLarge();
-  }
-  if (res.body === null) return new Uint8Array(0);
-  const reader = res.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
-    if (total > max) {
-      await reader.cancel().catch(() => undefined);
-      ctl.abort();
-      throw tooLarge();
-    }
-    chunks.push(value);
-  }
-  const all = new Uint8Array(total);
-  let off = 0;
-  for (const c of chunks) {
-    all.set(c, off);
-    off += c.byteLength;
-  }
-  return all;
-}
-
-/** Browser GET transport for the indexer: no redirects, no cookies, no referrer, streamed size cap, timeout. */
+/** Browser GET transport for the indexer: no redirects, cookies, referrer or cache; one deadline over fetch and the streamed, size-capped body. */
 export function fetchHttpTransport(fetchImpl: (url: string, init: RequestInit) => Promise<Response>): HttpTransport {
   return {
     async request(req) {
-      const ctl = new AbortController();
-      const timer = setTimeout(() => { ctl.abort(); }, req.timeoutMs);
-      const onAbort = (): void => { ctl.abort(); };
-      req.signal?.addEventListener('abort', onAbort, { once: true });
       try {
-        const res = await fetchImpl(req.url, { method: req.method, signal: ctl.signal, redirect: 'error', credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', headers: { accept: 'application/json' } });
-        return { status: res.status, body: await readBodyCapped(res, req.maxBytes, ctl) };
-      } finally {
-        clearTimeout(timer);
-        req.signal?.removeEventListener('abort', onAbort);
+        const res = await boundedRequest(fetchImpl, req.url, { method: req.method, headers: { accept: 'application/json' } }, {
+          timeoutMs: req.timeoutMs, maxBytes: req.maxBytes, signal: req.signal,
+        });
+        return { status: res.status, body: res.body };
+      } catch (e) {
+        // Only fixed local classifications reach the source; never surface request URLs or transport errors.
+        throw new ScanSourceError('TRANSPORT', e instanceof BoundedRequestError && e.code === 'TOO_LARGE' ? 'response too large' : 'request failed or cancelled');
       }
     },
   };
@@ -639,11 +689,12 @@ export interface IndexerClientOptions {
  */
 export function createIndexerScanClient(inner: RpcClient, o: IndexerClientOptions): RpcClient {
   const w = o.windowBlocks > 0 ? o.windowBlocks : o.chain.getLogsMaxRange;
+  const witness = o.signal === undefined ? inner : withSignal(inner, o.signal);
   const source = createIndexerSource({
     chainId: o.chain.chainId,
     baseUrl: o.baseUrl,
     transport: fetchHttpTransport(o.fetchImpl),
-    secondSource: headSourceFrom(inner),
+    secondSource: headSourceFrom(witness),
     windowBlocks: w,
     align: w,
     minSpan: w,
@@ -652,18 +703,25 @@ export function createIndexerScanClient(inner: RpcClient, o: IndexerClientOption
     // announcement block of it is still confirmed by the user's RPC, one read each, as an RPC scan reads them.
     maxCrossChecks: (Math.ceil(o.chain.getLogsMaxRange / w) + 1) * w,
   });
+  const isAborted = (): boolean => o.signal?.aborted === true;
   return {
-    chainId: inner.chainId,
-    request: (m, p) => inner.request(m, p),
-    blockNumber: () => inner.blockNumber(),
-    getBlock: (n) => inner.getBlock(n),
+    chainId: witness.chainId,
+    request: (m, p) => witness.request(m, p),
+    blockNumber: () => witness.blockNumber(),
+    getBlock: (n) => witness.getBlock(n),
+    withSignal: (next) => {
+      const merged = mergeSignals(o.signal, next);
+      return createIndexerScanClient(inner, { ...o, ...(merged === undefined ? {} : { signal: merged }) });
+    },
     async getLogs(f) {
-      if (!isAnnouncerQuery(f, o.announcer)) return inner.getLogs(f);
+      if (isAborted()) throw abortScanError();
+      if (!isAnnouncerQuery(f, o.announcer)) return witness.getLogs(f);
       assertScanFilter(f, o.router);
       let res;
       try {
         res = await source.fetch({ chainId: o.chain.chainId, fromBlock: f.fromBlock, toBlock: f.toBlock }, o.signal);
       } catch (e) {
+        if (isAborted()) throw abortScanError();
         if (e instanceof ChainAdapterError) throw e;
         throw new ChainAdapterError('RPC_FAILURE', `indexer ${e instanceof ScanSourceError ? e.code : 'failure'}`);
       }
@@ -731,13 +789,17 @@ async function checkedCall<T>(assertCurrent: () => void, call: () => Promise<T>)
  * already sent cannot be recalled.
  */
 export function guardScanClient(inner: RpcClient, assertCurrent: () => void): RpcClient {
-  return {
+  const clearer = windowCacheClearers.get(inner);
+  const guarded: RpcClient = {
     chainId: inner.chainId,
-    request: (method, params) => checkedCall(assertCurrent, () => inner.request(method, params)),
+    request: (method, params, opts) => checkedCall(assertCurrent, () => inner.request(method, params, opts)),
     blockNumber: () => checkedCall(assertCurrent, () => inner.blockNumber()),
     getBlock: (n) => checkedCall(assertCurrent, () => inner.getBlock(n)),
     getLogs: (f) => checkedCall(assertCurrent, () => inner.getLogs(f)),
+    withSignal: (signal) => guardScanClient(withSignal(inner, signal), assertCurrent),
   };
+  if (clearer !== undefined) windowCacheClearers.set(guarded, clearer);
+  return guarded;
 }
 
 /**
@@ -785,10 +847,14 @@ export async function openScanClients(o: OpenScanOptions): Promise<ScanClients |
     const fetchTransport = createFetchTransport({ fetchImpl: fetchImpl as unknown as FetchLike, allowInsecureLocalhost: plan.allowLoopbackHttp });
     const transport = assertCurrent === undefined ? fetchTransport : guardTransport(fetchTransport, assertCurrent);
     try {
-      const open = (): Promise<RpcClient> => createClient(o.chain, plan.endpoint as string, { allowInsecureLocalhost: plan.allowLoopbackHttp, transport });
+      const open = (): Promise<RpcClient> => createClient(o.chain, plan.endpoint as string, {
+        allowInsecureLocalhost: plan.allowLoopbackHttp,
+        transport,
+        ...(o.signal === undefined ? {} : { openSignal: o.signal }),
+      });
       base = assertCurrent === undefined ? await open() : await checkedCall(assertCurrent, open);
     } catch (e) {
-      if (isScanRouteChanged(e)) throw e;
+      if (isScanRouteChanged(e) || (e instanceof ChainAdapterError && e.code === 'ABORTED')) throw e;
       const blocked = new UserFacingError({ key: 'error.scanPrivacy.scanBlockedThePrivateScanEndpointCouldNotBeUsed' });
       blocked.cause = e;
       throw blocked;
@@ -803,7 +869,7 @@ export async function openScanClients(o: OpenScanOptions): Promise<ScanClients |
   const router = o.router === undefined ? {} : { router: o.router };
   const stop = o.signal === undefined ? {} : { signal: o.signal };
   const logs = plan.indexerUrl === undefined ? base : createIndexerScanClient(base, { chain: o.chain, announcer: o.announcer, ...router, ...stop, baseUrl: plan.indexerUrl, fetchImpl, windowBlocks: plan.window.windowBlocks });
-  const scan = createWindowedScanClient(logs, { chain: o.chain, announcer: o.announcer, ...router, policy: plan.window, sleep: o.sleep });
+  const scan = createWindowedScanClient(logs, { chain: o.chain, announcer: o.announcer, ...router, ...stop, policy: plan.window, sleep: o.sleep });
   // The outer guard also turns an indexer or window failure that follows a route change into SCAN_ROUTE_CHANGED.
   return { base, scan: assertCurrent === undefined ? scan : guardScanClient(scan, assertCurrent) };
 }

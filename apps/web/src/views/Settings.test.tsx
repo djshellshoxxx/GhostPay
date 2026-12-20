@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ChainAdapterError } from '@ghostpay/chain-adapters';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { SETTINGS_KEY } from '../lib/settings';
+import { DEFAULT_SETTINGS, SETTINGS_KEY, clearRpcSessionOnly, isRpcSessionOnly } from '../lib/settings';
+import { exportSettingsExchange } from '../lib/settingsExchange';
 import { SCAN_LANES_KEY } from '../lib/scanSpam';
 import { mockRpc } from '../test/mockRpc';
 import { makeServices, renderApp } from '../test/render';
@@ -12,6 +13,7 @@ beforeEach(() => {
   window.localStorage.clear();
   window.history.replaceState(null, '', '/');
   document.documentElement.removeAttribute('data-theme');
+  clearRpcSessionOnly();
 });
 
 async function open(services = makeServices()): Promise<ReturnType<typeof userEvent.setup>> {
@@ -266,5 +268,131 @@ describe('Settings: scan lanes and privacy-set options (spec 05)', () => {
     expect(await within(section).findByText(/Scan privacy settings saved/)).toBeTruthy();
     expect(within(section).queryByText(/could not be read exactly as saved/)).toBeNull();
     expect(lanes()).toMatchObject({ matchCover: true });
+  });
+});
+
+// Salvaged from PR #222 (72c4b533) and PR #249 (221cfa0d): TM4 session-only RPC endpoint retention.
+describe('Settings RPC secrets (TM4)', () => {
+  const SECRET = 'https://rpc.example/v2/AbCdEf0123456789AbCdEf0123456789';
+  it('warns about a key-like URL and keeps it out of localStorage when session-only is ticked', async () => {
+    const user = await open();
+    await user.type(screen.getByLabelText('Base Sepolia RPC URL'), SECRET);
+    expect(screen.getByText(/looks like it contains a provider key/)).toBeTruthy();
+    await user.click(screen.getByLabelText(/Keep the Base Sepolia endpoint for this session only/));
+    await user.click(screen.getByRole('button', { name: 'Save settings' }));
+    expect(await screen.findByText('Settings saved.')).toBeTruthy();
+    expect(isRpcSessionOnly('primary', '84532', SECRET)).toBe(true);
+    expect(window.localStorage.getItem(SETTINGS_KEY) ?? '').not.toContain('AbCdEf');
+    // Still usable in this session: the form keeps the endpoint.
+    expect(screen.getByLabelText<HTMLInputElement>('Base Sepolia RPC URL').value).toBe(SECRET);
+  });
+  it('without the tick the URL is saved as before (no silent change)', async () => {
+    const user = await open();
+    await user.type(screen.getByLabelText('Base Sepolia RPC URL'), SECRET);
+    await user.click(screen.getByRole('button', { name: 'Save settings' }));
+    expect(await screen.findByText('Settings saved.')).toBeTruthy();
+    expect((stored()['rpcUrls'] as Record<string, string>)['84532']).toBe(SECRET);
+  });
+  it('flags an already persisted secret-looking URL and keeps it', async () => {
+    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': SECRET } }));
+    await open();
+    expect(await screen.findByText(/saved endpoint URL looks like it contains a provider key/)).toBeTruthy();
+    expect(window.localStorage.getItem(SETTINGS_KEY) ?? '').toContain('AbCdEf');
+  });
+  it('offers session-only storage even when a provider credential is not recognized by the heuristic', async () => {
+    const user = await open();
+    const endpoint = 'https://rpc.example/provider-assigned-opaque-value';
+    await user.type(screen.getByLabelText('Base Sepolia RPC URL'), endpoint);
+    expect(screen.queryByText(/looks like it contains a provider key/)).toBeNull();
+    await user.click(screen.getByLabelText(/Keep the Base Sepolia endpoint for this session only/));
+    await user.click(screen.getByRole('button', { name: 'Save settings' }));
+    expect(await screen.findByText('Settings saved.')).toBeTruthy();
+    expect(isRpcSessionOnly('primary', '84532', endpoint)).toBe(true);
+    expect(window.localStorage.getItem(SETTINGS_KEY) ?? '').not.toContain('provider-assigned-opaque-value');
+  });
+  it('does not clear session-only consent when a settings form fails validation', async () => {
+    const user = await open();
+    await user.type(screen.getByLabelText('Base Sepolia RPC URL'), SECRET);
+    await user.click(screen.getByLabelText(/Keep the Base Sepolia endpoint for this session only/));
+    await user.click(screen.getByRole('button', { name: 'Save settings' }));
+    expect(await screen.findByText('Settings saved.')).toBeTruthy();
+    expect(isRpcSessionOnly('primary', '84532', SECRET)).toBe(true);
+    await user.click(screen.getByLabelText(/Keep the Base Sepolia endpoint for this session only/));
+    await user.clear(screen.getByLabelText(/Idle lock after minutes/));
+    await user.type(screen.getByLabelText(/Idle lock after minutes/), '0');
+    await user.click(screen.getByRole('button', { name: 'Save settings' }));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/[Ll]ock/);
+    expect(isRpcSessionOnly('primary', '84532', SECRET)).toBe(true);
+    expect(window.localStorage.getItem(SETTINGS_KEY) ?? '').not.toContain('AbCdEf');
+  });
+});
+
+// Lead review B1: a save refused because another tab saved first must not leak the refused form's session-only
+// endpoint into the adopted settings, and a later save must never write it to storage.
+describe('Settings TM4 refused save (another tab saved first)', () => {
+  const SECRET = 'https://rpc.example/v2/AbCdEf0123456789AbCdEf0123456789';
+  it('keeps the refused endpoint out of app settings, the session-only map and storage, also after remount', async () => {
+    const user = await open();
+    await user.type(screen.getByLabelText('Base Sepolia RPC URL'), SECRET);
+    await user.click(screen.getByLabelText(/Keep the Base Sepolia endpoint for this session only/));
+    // Another tab saved; its storage event has not been handled yet.
+    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ theme: 'light' }));
+    await user.click(screen.getByRole('button', { name: 'Save settings' }));
+    expect((await screen.findAllByText(/changed in another tab|changed elsewhere|another tab/i)).length).toBeGreaterThan(0);
+    expect(isRpcSessionOnly('primary', '84532', SECRET)).toBe(false);
+    expect(window.localStorage.getItem(SETTINGS_KEY) ?? '').not.toContain('AbCdEf');
+    // Leave and come back: the form shows the adopted settings, without the refused endpoint.
+    const nav = within(screen.getByRole('navigation', { name: 'Main' }));
+    await user.click(nav.getByRole('button', { name: 'About and privacy' }));
+    await user.click(nav.getByRole('button', { name: 'Settings' }));
+    expect(screen.getByLabelText<HTMLInputElement>('Base Sepolia RPC URL').value).toBe('');
+    await user.click(screen.getByRole('button', { name: 'Save settings' }));
+    expect(await screen.findByText('Settings saved.')).toBeTruthy();
+    expect(window.localStorage.getItem(SETTINGS_KEY) ?? '').not.toContain('AbCdEf');
+  });
+
+  it('shows which endpoints an export withholds instead of "Nothing saved to include."', async () => {
+    const user = await open();
+    await user.type(screen.getByLabelText('Base Sepolia RPC URL'), SECRET);
+    await user.click(screen.getByRole('button', { name: 'Save settings' }));
+    expect(await screen.findByText('Settings saved.')).toBeTruthy();
+    expect(screen.getByText(/Not included for Base Sepolia: kept for this session only, or the URL looks like it contains a provider key/)).toBeTruthy();
+  });
+
+  it('does not autofill-store endpoint URLs', async () => {
+    await open();
+    expect(screen.getByLabelText('Base Sepolia RPC URL').getAttribute('autocomplete')).toBe('off');
+  });
+});
+
+// Lead delta review (d0cb8e92): an imported endpoint replaced a session-only one but left its mark behind; another tab's
+// save without that chain then resurfaced the session-only endpoint, its tick was dropped, and the next ordinary save
+// wrote the key-bearing URL to localStorage.
+describe('Settings TM4 session-only mark after an imported endpoint', () => {
+  const SECRET = 'https://rpc.example/v2/AbCdEf0123456789AbCdEf0123456789';
+  const IMPORTED = 'https://imported.example/';
+  it('never persists the replaced session-only endpoint', async () => {
+    const user = await open();
+    await user.type(screen.getByLabelText('Base Sepolia RPC URL'), SECRET);
+    await user.click(screen.getByLabelText(/Keep the Base Sepolia endpoint for this session only/));
+    await user.click(screen.getByRole('button', { name: 'Save settings' }));
+    expect(await screen.findByText('Settings saved.')).toBeTruthy();
+    // Import a code whose RPC section sets Base Sepolia to another endpoint.
+    const panel = (): HTMLElement => screen.getByRole('region', { name: 'Move settings to your other devices' });
+    const code = exportSettingsExchange({ ...DEFAULT_SETTINGS, rpcUrls: { '84532': IMPORTED } }, ['preferences', 'rpcUrls'], [84532]);
+    fireEvent.change(within(panel()).getByLabelText('Or paste QR text'), { target: { value: code } });
+    await user.click(within(panel()).getByRole('button', { name: 'Use pasted text' }));
+    await user.click(within(panel()).getByRole('checkbox', { name: 'Apply RPC endpoints' }));
+    await user.click(within(panel()).getByRole('button', { name: 'Apply selected settings' }));
+    await user.click(within(within(panel()).getByRole('alertdialog', { name: 'Confirm trust changes' })).getByRole('button', { name: 'Confirm and apply' }));
+    await waitFor(() => { expect(stored()['rpcUrls']).toEqual({ '84532': IMPORTED }); });
+    expect(isRpcSessionOnly('primary', '84532', SECRET)).toBe(false);
+    // Another tab saves without any Base Sepolia endpoint while this view stays open.
+    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...stored(), rpcUrls: {} }));
+    act(() => { window.dispatchEvent(new StorageEvent('storage', { key: SETTINGS_KEY })); });
+    expect(screen.getByLabelText<HTMLInputElement>('Base Sepolia RPC URL').value).not.toBe(SECRET);
+    await user.click(screen.getByRole('button', { name: 'Save settings' }));
+    await waitFor(() => { expect(screen.getByRole('button', { name: 'Save settings' })).toBeTruthy(); });
+    expect(window.localStorage.getItem(SETTINGS_KEY) ?? '').not.toContain('AbCdEf');
   });
 });

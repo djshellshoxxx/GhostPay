@@ -101,13 +101,12 @@ describe('Sweep helper review authority', () => {
     expect(h.rpc.calls).toHaveLength(0); expect(h.handoff).not.toHaveBeenCalled();
   });
 
-  it.each(['eth_gasPrice', 'eth_getTransactionCount', 'eth_getBalance', 'eth_estimateGas', 'eth_call'])('refuses a changed direct review during %s before signing', async (pausedMethod) => {
+  it.each(['eth_gasPrice', 'eth_getTransactionCount', 'eth_getBalance', 'eth_estimateGas', 'eth_call'])('refuses a changed direct review during %s before deriving or signing', async (pausedMethod) => {
     const h = directInput((method) => { if (method === pausedMethod) h.authority.revoke(); });
     await expect(directSweep(h.input)).rejects.toThrow('review replaced');
+    expect(vi.mocked(deriveStealthSecret).mock.calls.length).toBe(0);
     expect(vi.mocked(signDigest).mock.calls.length).toBe(0); expect(h.handoff).not.toHaveBeenCalled();
     expect(h.rpc.calls.map((call) => call.method)).not.toContain('eth_sendRawTransaction');
-    const secret = vi.mocked(deriveStealthSecret).mock.results[0]?.value as Uint8Array;
-    expect(Array.from(secret).every((byte) => byte === 0)).toBe(true);
   });
 
   it('discards a direct signature completed after its review was revoked', async () => {
@@ -119,6 +118,8 @@ describe('Sweep helper review authority', () => {
     await expect(directSweep(h.input)).rejects.toThrow('review replaced');
     expect(vi.mocked(signDigest).mock.calls.length).toBe(1); expect(h.handoff).not.toHaveBeenCalled();
     expect(h.rpc.calls.map((call) => call.method)).not.toContain('eth_sendRawTransaction');
+    const secret = vi.mocked(deriveStealthSecret).mock.results[0]?.value as Uint8Array;
+    expect(Array.from(secret).every((byte) => byte === 0)).toBe(true);
   });
 
   it.each(['submitted', 'unknown'])('retains the direct %s outcome when review changes after transport begins', async (outcome) => {
@@ -147,7 +148,7 @@ describe('Sweep helper review authority', () => {
     expect(h.handoff).not.toHaveBeenCalled(); expect(h.fetchFn).not.toHaveBeenCalled();
   });
 
-  it('does not obtain a permit after the review changes during the sweep signature', async () => {
+  it('does not sign the permit after the review changes during the sweep signature', async () => {
     const h = relayedInput();
     const actual = await vi.importActual<typeof import('@ghostpay/chain-adapters')>('@ghostpay/chain-adapters');
     vi.mocked(signSweep).mockImplementationOnce(async (...args) => {
@@ -155,13 +156,16 @@ describe('Sweep helper review authority', () => {
     });
     await expect(relayedSweep(h.input)).rejects.toThrow('review replaced');
     expect(vi.mocked(signSweep).mock.calls.length).toBe(1); expect(vi.mocked(signPermit).mock.calls.length).toBe(0);
-    expect(h.rpc.calls).toHaveLength(0); expect(h.handoff).not.toHaveBeenCalled(); expect(h.fetchFn).not.toHaveBeenCalled();
+    expect(h.handoff).not.toHaveBeenCalled(); expect(h.fetchFn).not.toHaveBeenCalled();
+    const secret = vi.mocked(deriveStealthSecret).mock.results[0]?.value as Uint8Array;
+    expect(Array.from(secret).every((byte) => byte === 0)).toBe(true);
   });
 
-  it('refuses a changed relayed review after permit RPC reads and before signing the permit', async () => {
+  it('refuses a changed relayed review during permit RPC reads before deriving or signing keys', async () => {
     const h = relayedInput(() => { h.authority.revoke(); });
     await expect(relayedSweep(h.input)).rejects.toThrow('review replaced');
-    expect(vi.mocked(signSweep).mock.calls.length).toBe(1); expect(vi.mocked(signPermit).mock.calls.length).toBe(0);
+    expect(vi.mocked(deriveStealthSecret).mock.calls.length).toBe(0);
+    expect(vi.mocked(signSweep).mock.calls.length).toBe(0); expect(vi.mocked(signPermit).mock.calls.length).toBe(0);
     expect(h.handoff).not.toHaveBeenCalled(); expect(h.fetchFn).not.toHaveBeenCalled();
   });
 
@@ -185,17 +189,16 @@ describe('Sweep helper review authority', () => {
 });
 
 describe('native sweep reviewed balance', () => {
-  it.each([BALANCE + 1n, BALANCE - 1n])('refuses a native balance changed to %s before signing or creating an attempt', async (freshBalance) => {
+  it.each([BALANCE + 1n, BALANCE - 1n])('refuses a native balance changed to %s before deriving, signing or creating an attempt', async (freshBalance) => {
     const h = directInput();
     const base = h.input.rpc;
     const input = { ...h.input, rpc: { ...base, request: (method: string, params: readonly unknown[]) =>
       method === 'eth_getBalance' ? Promise.resolve(`0x${freshBalance.toString(16)}`) : base.request(method, params) } };
     await expect(directSweep(input)).rejects.toThrow('Your RPC returned an unexpected balance');
+    expect(vi.mocked(deriveStealthSecret).mock.calls.length).toBe(0);
     expect(vi.mocked(signDigest).mock.calls.length).toBe(0); expect(h.handoff).not.toHaveBeenCalled();
     expect(base.calls.map((call) => call.method)).not.toContain('eth_estimateGas');
     expect(base.calls.map((call) => call.method)).not.toContain('eth_sendRawTransaction');
-    const secret = vi.mocked(deriveStealthSecret).mock.results[0]?.value as Uint8Array;
-    expect(Array.from(secret).every((byte) => byte === 0)).toBe(true);
   });
 
   it('refuses a changed balance returned by a pending native read with an otherwise current review', async () => {

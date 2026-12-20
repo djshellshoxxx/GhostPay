@@ -1,18 +1,18 @@
 import { createTestLocks, stubJournalWindow } from '../test/locks';
 import type { AttemptLockManager } from './duplicateAttemptJournal';
-import { ChainAdapterError, PERMIT_STATES, chainlinkAggregatorAbi, erc2612PermitAbi, erc20MetadataAbi, eip712DomainSeparator, type FeedConfig } from '@ghostpay/chain-adapters';
+import { ANNOUNCEMENT_TOPIC, ChainAdapterError, PERMIT_STATES, chainlinkAggregatorAbi, erc2612PermitAbi, erc20MetadataAbi, eip712DomainSeparator, type FeedConfig } from '@ghostpay/chain-adapters';
 import { privateKeyToAccount } from 'viem/accounts';
 import { encodeFunctionResult } from 'viem/utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ATTEMPT_JOURNAL_KEY } from './duplicateAttemptJournal';
+import { ATTEMPT_JOURNAL_KEY, ATTEMPT_JOURNAL_LOCK, clearAttemptLocked, readAttempts } from './duplicateAttemptJournal';
 import { FAKE_ROUTER, fakeManifest } from '../test/fakeManifest';
 import { NOW, USDC_84532, makeParsed } from '../test/invoiceFixtures';
 import { MOCK_ACCOUNT, MockWallet } from '../test/mockWallet';
 import { mockRpc, type MockRpc } from '../test/mockRpc';
-import { DEADLINE_SECONDS, createPayContext, permitPreflightReader, permitStateMessage, reviewInvoice, type BufferQuote, type PayContext } from './pay';
-import { PermitRejectedError, PostBroadcastError, buildReceipt, classifyPayerPermit, grantApproval, planApproval, preparePayment, revokeApproval, sendPayment, submitTx, type ApprovalPlan, type Runtime } from './payExec';
+import { DEADLINE_SECONDS, buildFinal, createPayContext, permitPreflightReader, permitStateMessage, reviewInvoice, type BufferQuote, type PayContext } from './pay';
+import { PermitRejectedError, PostBroadcastError, approvalScope, buildReceipt, classifyAllowance, classifyPayerPermit, grantApproval, planApproval, preparePayment, previousCheckoutApproval, revalidateAllowance, revokeApproval, sendPayment, submitTx, type ApprovalPlan, type Runtime } from './payExec';
 import { clearSession } from './session';
-import { userMessage } from './errors';
+import { PreparedPaymentStaleError, userMessage } from './errors';
 import { SubmissionMismatchError, connectWallet, type WalletInfo, type WalletSession } from './wallet';
 
 afterEach(() => {
@@ -382,6 +382,49 @@ describe('ERC-20 flows', () => {
     expect(msgs.join(' ')).toMatch(/Approve exactly 100 USDC/);
     expect(hashes).toEqual([`0x${'9'.repeat(64)}`]);
   });
+  it('only carries the reviewed approval and its generation for the same checkout scope', async () => {
+    const { ctx, session, wallet } = await setup();
+    const other = await setup();
+    const rpc = chainSeeing(wallet, () => `0x${'00'.repeat(32)}`);
+    const plan = await planApproval(ctx, session, USDC_84532, { rpc, nowSeconds: () => NOW, sleep });
+    const previous = { ...plan, invoice: ctx.review.invoice, wallet: session, generation: `0x${'9'.repeat(64)}` as const };
+    expect(previousCheckoutApproval(previous, session, ctx, plan.token)).toBe(previous);
+    expect(previousCheckoutApproval(previous, other.session, ctx, plan.token)).toBeUndefined();
+    expect(previousCheckoutApproval(previous, session, other.ctx, plan.token)).toBeUndefined();
+    expect(previousCheckoutApproval(previous, session, ctx, FAKE_ROUTER)).toBeUndefined();
+    const changedRouter: PayContext = { ...ctx, manifest: { ...ctx.manifest, router: USDC_84532 } };
+    expect(previousCheckoutApproval(previous, session, changedRouter, plan.token)).toBeUndefined();
+    const wrongChainSession = { ...session, chainId: 1 };
+    expect(previousCheckoutApproval(previous, wrongChainSession, ctx, plan.token)).toBeUndefined();
+  });
+  it.each([1n, 100_000_000n, 500_000_000n])('refuses an allowance of %s appearing during disclosure before reserving the approval', async (changed) => {
+    const journal = stubAttemptJournal();
+    const locks = createTestLocks();
+    vi.stubGlobal('navigator', { locks });
+    const { ctx, session, wallet } = await setup();
+    let allowance = 0n;
+    const order: string[] = [];
+    const rpc = chainSeeing(wallet, (method) => {
+      if (method !== 'eth_call') return undefined;
+      if (allowance !== 0n) order.push(locks.isHeld(ATTEMPT_JOURNAL_LOCK) ? 'locked' : 'allowance');
+      return `0x${allowance.toString(16).padStart(64, '0')}`;
+    });
+    const rt = { rpc, nowSeconds: () => NOW, sleep };
+    const plan = await planApproval(ctx, session, USDC_84532, rt);
+    const reviewed: WalletSession = {
+      ...delayedSession(session, wallet, (method) => { if (method === 'net_version') order.push('wallet'); }),
+      disclosure: () => {
+        order.push('disclosure');
+        allowance = changed;
+        return Promise.resolve({ assertCurrent: () => undefined });
+      },
+    };
+    await expect(grantApproval(reviewed, ctx, plan, rt, noStatus)).rejects.toMatchObject({ have: changed });
+    expect(order).toEqual(['disclosure', 'wallet', 'allowance']);
+    expect(wallet.sent).toBeUndefined();
+    expect(locks.granted(ATTEMPT_JOURNAL_LOCK)).toBe(0);
+    expect(JSON.parse(journal.get(ATTEMPT_JOURNAL_KEY) ?? '[]')).toEqual([]);
+  });
   it('skips approval when the allowance already covers the payment', async () => {
     const { ctx, session, wallet } = await setup();
     const rpc = chainSeeing(wallet, () => `0x${(10n ** 12n).toString(16).padStart(64, '0')}`);
@@ -423,6 +466,7 @@ describe('ERC-20 flows', () => {
     const { ctx, session, wallet } = await setup();
     const rpc = chainSeeing(wallet, (method) => {
       if (method !== 'eth_call') return undefined;
+      if (wallet.sent === undefined) return `0x${'0'.repeat(64)}`;
       if (failure === 'transport') throw new Error('secret RPC URL https://credential.invalid');
       const after = action === 'grant' ? 0n : ctx.request.grossAmount;
       return `0x${after.toString(16).padStart(64, '0')}`;
@@ -526,7 +570,7 @@ describe('ERC-20 flows', () => {
       const rt = (rpc: MockRpc): Runtime => ({ rpc, nowSeconds: () => NOW });
       expect(await classifyPayerPermit(ctx, session, rt(permitRpc()))).toBe('ok_to_permit');
       expect(await classifyPayerPermit(ctx, session, rt(permitRpc({ allowance: ctx.request.grossAmount })))).toBe('already_allowed');
-      expect(await classifyPayerPermit(ctx, session, rt(permitRpc({ allowance: ctx.request.grossAmount - 1n })))).toBe('ok_to_permit');
+      expect(await classifyPayerPermit(ctx, session, rt(permitRpc({ allowance: ctx.request.grossAmount - 1n })))).toBe('partial_allowance');
       // DAI-style / non-standard domain: neither version 2 nor 1 matches the on-chain separator.
       expect(await classifyPayerPermit(ctx, session, rt(permitRpc({ separator: () => `0x${'ab'.repeat(32)}` })))).toBe('unsupported_token');
       expect(await classifyPayerPermit(ctx, session, rt(permitRpc({ separator: () => { throw new Error('execution reverted'); } })))).toBe('unsupported_token');
@@ -589,7 +633,7 @@ describe('approval and revoke attempts are scoped to their invoice (L2-I3)', () 
   const allowanceChain = (wallet: MockWallet): MockRpc => {
     let allowance = 0n;
     return chainSeeing(wallet, (m) => {
-      if (m === 'eth_getTransactionByHash' && wallet.sent !== undefined) allowance = BigInt(`0x${String(wallet.sent['data']).slice(-64)}`);
+      if (m === 'eth_getTransactionByHash' && wallet.sent?.['to'] === USDC_84532) allowance = BigInt(`0x${String(wallet.sent['data']).slice(-64)}`);
       return m === 'eth_call' ? `0x${allowance.toString(16).padStart(64, '0')}` : undefined;
     });
   };
@@ -617,6 +661,97 @@ describe('approval and revoke attempts are scoped to their invoice (L2-I3)', () 
     const attempts = JSON.parse(journal.get(ATTEMPT_JOURNAL_KEY) ?? '[]') as { key: string; kind: string; status: string }[];
     expect(attempts.map((a) => [a.kind, a.status])).toEqual(Array.from({ length: 4 }, () => ['approval', 'submitted']));
     expect(new Set(attempts.map((a) => a.key)).size).toBe(4);
+  });
+
+  it('a verified revoke starts a new approval generation; repeats within a generation are still refused (bug hunt #5)', async () => {
+    const journal = stubAttemptJournal();
+    const wallet = new MockWallet();
+    const { ctx, session } = await setup({}, wallet);
+    const rt: Runtime = { rpc: allowanceChain(wallet), nowSeconds: () => NOW, sleep };
+    const plan = await planApproval(ctx, session, USDC_84532, rt);
+    await expect(grantApproval(session, ctx, plan, rt, noStatus)).resolves.toBe(plan.need);
+    const revoked = await revokeApproval(session, ctx, plan, rt, noStatus);
+    expect(revoked).toMatch(/^0x[0-9a-f]{64}$/);
+    const again = { ...plan, have: 0n, required: true };
+    await expect(grantApproval(session, ctx, again, rt, noStatus)).rejects.toThrow(/previous wallet attempt/);
+    expect(sends(wallet)).toBe(2);
+    const next = { ...again, generation: revoked };
+    await expect(grantApproval(session, ctx, next, rt, noStatus)).resolves.toBe(plan.need);
+    expect(sends(wallet)).toBe(3);
+    // Even if the allowance has since been spent, a repeat in the same generation must not reserve another grant.
+    await expect(grantApproval(session, ctx, next, { ...rt, rpc: allowanceChain(wallet) }, noStatus)).rejects.toThrow(/previous wallet attempt/);
+    await revokeApproval(session, ctx, next, rt, noStatus);
+    await expect(revokeApproval(session, ctx, next, rt, noStatus)).rejects.toThrow(/previous wallet attempt/);
+    expect(sends(wallet)).toBe(4);
+    const attempts = JSON.parse(journal.get(ATTEMPT_JOURNAL_KEY) ?? '[]') as { key: string }[];
+    expect(new Set(attempts.map((a) => a.key)).size).toBe(4);
+  });
+
+  it('rejects session chain mismatches across all 6 payExec entry points with zero RPC or wallet calls', async () => {
+    const wallet = new MockWallet();
+    const { ctx, session } = await setup({}, wallet);
+    const rpcCalls: string[] = [];
+    const spyingRpc = mockRpc(84532, (m) => {
+      rpcCalls.push(m);
+      return `0x${'0'.repeat(64)}`;
+    });
+    const rt: Runtime = { rpc: spyingRpc, nowSeconds: () => NOW, sleep };
+    const plan = await planApproval(ctx, session, USDC_84532, rt);
+    const built = await preparePayment(session, ctx, { usePermit: false }, rt, noStatus);
+    rpcCalls.length = 0;
+    wallet.calls.length = 0;
+
+    const wrongChain: WalletSession = { ...session, chainId: 1 };
+    await expect(classifyPayerPermit(ctx, wrongChain, rt)).rejects.toThrow(/requires chain 84532/);
+    await expect(planApproval(ctx, wrongChain, USDC_84532, rt)).rejects.toThrow(/requires chain 84532/);
+    await expect(grantApproval(wrongChain, ctx, plan, rt, noStatus)).rejects.toThrow(/requires chain 84532/);
+    await expect(revokeApproval(wrongChain, ctx, plan, rt, noStatus)).rejects.toThrow(/requires chain 84532/);
+    await expect(preparePayment(wrongChain, ctx, { usePermit: false }, rt, noStatus)).rejects.toThrow(/requires chain 84532/);
+    await expect(sendPayment(wrongChain, ctx, built, rt, noStatus)).rejects.toThrow(/requires chain 84532/);
+    const wrongRpc = { ...rt, rpc: mockRpc(11155111, () => { throw new Error('unexpected call'); }) };
+    await expect(grantApproval(session, ctx, plan, wrongRpc, noStatus)).rejects.toThrow(/chain/i);
+    await expect(sendPayment(session, ctx, built, wrongRpc, noStatus)).rejects.toThrow(/chain/i);
+    expect(rpcCalls).toEqual([]);
+    expect(wallet.calls).toEqual([]);
+  });
+
+  it('rejects malformed generation values in approvalScope and normalizes uppercase 32-byte hashes', async () => {
+    const { ctx, session, wallet } = await setup();
+    const rt: Runtime = { rpc: allowanceChain(wallet), nowSeconds: () => NOW, sleep };
+    const plan = await planApproval(ctx, session, USDC_84532, rt);
+    expect(() => approvalScope(ctx, { generation: '0x1234' })).toThrow(/Invalid approval generation/);
+    expect(() => approvalScope(ctx, { generation: 'not-hex' as `0x${string}` })).toThrow(/Invalid approval generation/);
+    const upper = approvalScope(ctx, { generation: `0x${'AB'.repeat(32)}` });
+    const lower = approvalScope(ctx, { generation: `0x${'ab'.repeat(32)}` });
+    expect(upper).toBe(lower);
+    await expect(grantApproval(session, ctx, { ...plan, generation: '0x1234' }, rt, noStatus)).rejects.toThrow(/Invalid approval generation/);
+    await expect(revokeApproval(session, ctx, { ...plan, generation: '0x1234' }, rt, noStatus)).rejects.toThrow(/Invalid approval generation/);
+  });
+
+  it('refuses fresh approval when an earlier payment survives only in the authoritative journal', async () => {
+    const journal = stubAttemptJournal();
+    const { ctx, session, wallet } = await setup();
+    const rt: Runtime = { rpc: allowanceChain(wallet), nowSeconds: () => NOW, sleep };
+    const plan = await planApproval(ctx, session, USDC_84532, rt);
+    const built = await preparePayment(session, ctx, { usePermit: false }, rt, noStatus);
+    await sendPayment(session, ctx, built, rt, noStatus);
+    const payment = readAttempts()[0]!;
+    expect(payment.kind).toBe('payment');
+    await clearAttemptLocked(payment.key, true);
+    journal.delete(ATTEMPT_JOURNAL_KEY);
+    await expect(grantApproval(session, ctx, plan, rt, noStatus)).rejects.toThrow(/previous wallet attempt/);
+    expect(wallet.calls.filter((call) => call.method === 'eth_sendTransaction')).toHaveLength(1);
+  });
+
+  it('binds approval and revoke to the reviewed token, router and gross amount before wallet handoff', async () => {
+    const { ctx, session, wallet } = await setup();
+    const rt: Runtime = { rpc: allowanceChain(wallet), nowSeconds: () => NOW, sleep };
+    const plan = await planApproval(ctx, session, USDC_84532, rt);
+    for (const changed of [{ ...plan, token: MOCK_ACCOUNT }, { ...plan, spender: MOCK_ACCOUNT }, { ...plan, need: plan.need + 1n }] as const) {
+      await expect(grantApproval(session, ctx, changed, rt, noStatus)).rejects.toThrow(/review/i);
+      await expect(revokeApproval(session, ctx, changed, rt, noStatus)).rejects.toThrow(/review/i);
+    }
+    expect(wallet.calls.some((call) => call.method === 'eth_sendTransaction')).toBe(false);
   });
 
   it('a rejected approval still leaves its attempt unknown and blocks repeating it for that invoice', async () => {
@@ -705,7 +840,7 @@ describe('permit post-sign pre-flight and fallback ladder (spec 04)', () => {
     expect(t.rpc.calls.some((c) => ((c.params[0] as { data?: string }).data ?? '').startsWith('0xd505accf'))).toBe(true);
   });
 
-  it('blocks final submission when invoice expiry passes during the post-sign permit preflight', async () => {
+  it('blocks preparation immediately when invoice expiry passes during the post-sign permit preflight', async () => {
     const journal = stubAttemptJournal();
     let releaseSimulation!: () => void;
     let simulationEntered!: () => void;
@@ -730,14 +865,53 @@ describe('permit post-sign pre-flight and fallback ladder (spec 04)', () => {
       ]);
       expect(t.signs()).toBe(1);
 
-      // The static permit call is in flight after signing; completing it at expiry must not make a payable send.
+      // The static permit call is in flight after signing; completing it at expiry must fail before building a tx.
       now = expiresAt;
+      releaseSimulation();
+      await expect(preparing).rejects.toThrow(/invoice has expired/);
+      expect(t.wallet.calls.filter((call) => call.method === 'eth_sendTransaction')).toHaveLength(0);
+      expect(t.wallet.sent).toBeUndefined();
+      expect(JSON.parse(journal.get(ATTEMPT_JOURNAL_KEY) ?? '[]')).toEqual([]);
+    } finally {
+      releaseSimulation();
+      await preparing.catch(() => undefined);
+    }
+  });
+
+  it('refreshes nowSeconds on ok_to_permit before buildFinal and still blocks at sendPayment if expiry passes later', async () => {
+    const journal = stubAttemptJournal();
+    let releaseSimulation!: () => void;
+    let simulationEntered!: () => void;
+    const heldSimulation = new Promise<void>((resolve) => { releaseSimulation = resolve; });
+    const enteredSimulation = new Promise<void>((resolve) => { simulationEntered = resolve; });
+    const t = await permitSetup({
+      allowance: 0n,
+      nonce: 0n,
+      beforePermitSimulation: () => {
+        simulationEntered();
+        return heldSimulation;
+      },
+    });
+    const expiresAt = t.ctx.review.invoice.expiresAt;
+    let now = expiresAt - 60;
+    const rt: Runtime = { rpc: t.rpc, nowSeconds: () => now };
+    const preparing = preparePayment(t.session, t.ctx, { usePermit: true }, rt, noStatus);
+    try {
+      await Promise.race([
+        enteredSimulation,
+        preparing.then(() => { throw new Error('Expected a held post-sign permit simulation'); }),
+      ]);
+      expect(t.signs()).toBe(1);
+
+      // Clock advances within the valid window during preflight; buildFinal accepts and caps deadline below expiresAt.
+      now = expiresAt - 10;
       releaseSimulation();
       const built = await preparing;
       expect(built.preview.method).toBe('payERC20WithPermit');
       expect(built.preview.deadline).toBeLessThan(BigInt(expiresAt));
       const readsAfterPreparation = t.rpc.calls.length;
 
+      now = expiresAt;
       await expect(sendPayment(t.session, t.ctx, built, rt, noStatus)).rejects.toThrow(/invoice has expired/);
       expect(t.rpc.calls).toHaveLength(readsAfterPreparation);
       expect(t.wallet.calls.filter((call) => call.method === 'eth_sendTransaction')).toHaveLength(0);
@@ -788,11 +962,37 @@ describe('permit post-sign pre-flight and fallback ladder (spec 04)', () => {
     await expect(simulate(reader(() => 42))).resolves.toBe(false);
   });
 
-  it('expired: a permit whose deadline passed while the wallet was open is refused', async () => {
+  it('refuses a permit whose deadline passed before disclosure without requesting a signature', async () => {
     const t = await permitSetup({ allowance: 0n, nonce: 0n });
     let now = NOW;
     const err: unknown = await preparePayment(t.session, t.ctx, { usePermit: true }, { rpc: t.rpc, nowSeconds: () => { const n = now; now += 20 * 60; return n; } }, noStatus).catch((e: unknown) => e);
     expect((err as PermitRejectedError).state).toBe('expired');
+    expect(t.signs()).toBe(0);
+  });
+
+  it('refuses a permit whose deadline passed while the wallet was open', async () => {
+    let now = NOW;
+    const t = await permitSetup({ allowance: 0n, nonce: 0n, onSign: () => { now += DEADLINE_SECONDS; } });
+    await expect(preparePayment(t.session, t.ctx, { usePermit: true }, { rpc: t.rpc, nowSeconds: () => now }, noStatus))
+      .rejects.toMatchObject({ state: 'expired' });
+    expect(t.signs()).toBe(1);
+    expect(t.wallet.sent).toBeUndefined();
+  });
+  it.each(['invoice', 'router'] as const)('refuses at the %s permit deadline reached during disclosure, before requesting a signature', async (limit) => {
+    const t = await permitSetup({ allowance: 0n, nonce: 0n });
+    const expiresAt = t.ctx.review.invoice.expiresAt;
+    let now = limit === 'invoice' ? expiresAt - 60 : NOW;
+    const reviewed: WalletSession = {
+      ...t.session,
+      disclosure: () => {
+        now = limit === 'invoice' ? expiresAt - 1 : NOW + DEADLINE_SECONDS;
+        return Promise.resolve({ assertCurrent: () => undefined });
+      },
+    };
+    await expect(preparePayment(reviewed, t.ctx, { usePermit: true }, { rpc: t.rpc, nowSeconds: () => now }, noStatus))
+      .rejects.toMatchObject({ state: 'expired' });
+    expect(t.signs()).toBe(0);
+    expect(t.wallet.sent).toBeUndefined();
   });
 });
 
@@ -899,12 +1099,27 @@ describe('submitTx compares a transaction that only became visible after it was 
   });
 
   it('an approval whose transaction appears only after mining is compared too', async () => {
-    const { ctx, session, wallet } = await setup({}, new MockWallet({ mutateTx: (tx) => ({ ...tx, to: '0x9999999999999999999999999999999999999999' }) }));
+    const { ctx, session, wallet } = await setup({}, new MockWallet({
+      mutateTx: (tx) => ({ ...tx, data: `${String(tx['data']).slice(0, -64)}${'f'.repeat(64)}` }),
+    }));
     let lookupsSoFar = 0;
     const rpc = chainSeeing(wallet, (m, params) => {
       if (m === 'eth_call') return `0x${'0'.repeat(64)}`;
       if (m === 'eth_getTransactionByHash' && ++lookupsSoFar <= 6) return null;
-      // A receipt without `to`, as some nodes return it, so only the transaction comparison can catch the redirect.
+      if (m === 'eth_getTransactionReceipt') return { transactionHash: params[0], status: '0x1', blockNumber: '0x64', to: USDC_84532 };
+      return undefined;
+    });
+    const rt = { rpc, nowSeconds: () => NOW, sleep };
+    const plan = await planApproval(ctx, session, USDC_84532, rt);
+    const error: unknown = await grantApproval(session, ctx, plan, rt, noStatus).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(PostBroadcastError);
+    expect(error).toMatchObject({ cause: { field: 'call data' } });
+  });
+
+  it('a receipt missing destination (to: null) fails closed even when the RPC reports status 0x1', async () => {
+    const { ctx, session, wallet } = await setup();
+    const rpc = chainSeeing(wallet, (m, params) => {
+      if (m === 'eth_call') return `0x${'0'.repeat(64)}`;
       if (m === 'eth_getTransactionReceipt') return { transactionHash: params[0], status: '0x1', blockNumber: '0x64', to: null };
       return undefined;
     });
@@ -912,7 +1127,7 @@ describe('submitTx compares a transaction that only became visible after it was 
     const plan = await planApproval(ctx, session, USDC_84532, rt);
     const error: unknown = await grantApproval(session, ctx, plan, rt, noStatus).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(PostBroadcastError);
-    expect(error).toMatchObject({ cause: { field: 'destination contract' } });
+    expect(error).toMatchObject({ cause: { field: 'receipt destination' } });
   });
 });
 
@@ -939,7 +1154,8 @@ describe('an approval or revoke whose transaction the RPC never returns is not r
     expect(hashes).toEqual([`0x${'9'.repeat(64)}`]);
     // The attempt journal is unchanged: the broadcast approval stays recorded, so repeating it for this invoice is refused.
     expect(JSON.parse(journal.get(ATTEMPT_JOURNAL_KEY) ?? '[]')).toMatchObject([{ kind: 'approval', status: 'submitted', hash: `0x${'9'.repeat(64)}` }]);
-    await expect(grantApproval(session, ctx, plan, rt, noStatus)).rejects.toThrow(/previous wallet attempt/);
+    const afterSpend = chainSeeing(wallet, (m) => m === 'eth_call' ? `0x${'0'.repeat(64)}` : undefined);
+    await expect(grantApproval(session, ctx, plan, { ...rt, rpc: afterSpend }, noStatus)).rejects.toThrow(/previous wallet attempt/);
     expect(sends(wallet)).toBe(1);
   });
 
@@ -1133,5 +1349,270 @@ describe('prepared gas buffer quote freshness at send (P2)', () => {
     await expect(sendPayment(s, ctx, built, rt, noStatus)).rejects.toThrow(/gas buffer quote expired/);
     expect(sends(wallet)).toBe(1);
     allowance = 0n;
+  });
+});
+
+describe('M02 allowance classification and live revalidation', () => {
+  it('classifies zero, partial, exact, excessive, and rejects negative inputs fail-closed', () => {
+    expect(classifyAllowance(0n, 100n)).toBe('zero');
+    expect(classifyAllowance(1n, 100n)).toBe('partial');
+    expect(classifyAllowance(99n, 100n)).toBe('partial');
+    expect(classifyAllowance(100n, 100n)).toBe('exact');
+    expect(classifyAllowance(101n, 100n)).toBe('excessive');
+    expect(classifyAllowance(0n, 0n)).toBe('exact');
+    expect(classifyAllowance(1n, 0n)).toBe('excessive');
+    expect(() => classifyAllowance(-1n, 100n)).toThrow(/unexpected allowance/);
+    expect(() => classifyAllowance(0n, -1n)).toThrow(/unexpected allowance/);
+  });
+
+  it('revalidates live allowance and fails closed on missing RPC, chain mismatch, malformed word, or RPC error', async () => {
+    const { ctx, session, wallet } = await setup();
+    const zeroRpc = chainSeeing(wallet, () => `0x${'0'.repeat(64)}`);
+    const basePlan = await planApproval(ctx, session, USDC_84532, { rpc: zeroRpc, nowSeconds: () => NOW, sleep });
+
+    await expect(revalidateAllowance(ctx, { ...session, chainId: 1 }, basePlan, { rpc: zeroRpc, nowSeconds: () => NOW, sleep })).rejects.toThrow(/requires chain/);
+    await expect(revalidateAllowance(ctx, session, basePlan, { rpc: undefined, nowSeconds: () => NOW, sleep })).rejects.toThrow(/needs an RPC/);
+    await expect(revalidateAllowance(ctx, session, basePlan, { rpc: chainSeeing(wallet, () => '0x01'), nowSeconds: () => NOW, sleep })).rejects.toThrow(/unexpected allowance/);
+    await expect(revalidateAllowance(ctx, session, basePlan, {
+      rpc: chainSeeing(wallet, (m) => {
+        if (m === 'eth_call') throw new Error('rpc down');
+        return undefined;
+      }),
+      nowSeconds: () => NOW,
+      sleep,
+    })).rejects.toThrow(/rpc down/);
+
+    let current = 0n;
+    const rt: Runtime = {
+      rpc: chainSeeing(wallet, (m) => (m === 'eth_call' ? `0x${current.toString(16).padStart(64, '0')}` : undefined)),
+      nowSeconds: () => NOW,
+      sleep,
+    };
+    await expect(revalidateAllowance(ctx, session, basePlan, rt)).resolves.toEqual({ have: 0n, state: 'zero' });
+    current = 1n;
+    await expect(revalidateAllowance(ctx, session, basePlan, rt)).resolves.toEqual({ have: 1n, state: 'partial' });
+    current = basePlan.need;
+    await expect(revalidateAllowance(ctx, session, basePlan, rt)).resolves.toEqual({ have: basePlan.need, state: 'exact' });
+    current = basePlan.need + 5n;
+    await expect(revalidateAllowance(ctx, session, basePlan, rt)).resolves.toEqual({ have: basePlan.need + 5n, state: 'excessive' });
+  });
+});
+
+describe('send-time canonical permit revalidation (M03)', () => {
+  const account = privateKeyToAccount(`0x${'cd'.repeat(32)}`);
+
+  async function preparedPermitHarness() {
+    let allowance = 0n;
+    let nonce = 0n;
+    let nonceReply: string | undefined;
+    const baseWallet = new MockWallet({ account: account.address });
+    const signing = winfo({
+      request: async (a) => {
+        if (a.method === 'eth_signTypedData_v4') {
+          const td = JSON.parse((a.params as [string, string])[1]) as { domain: never; types: { Permit: never }; message: Record<string, string> };
+          return account.signTypedData({
+            domain: td.domain,
+            types: { Permit: td.types.Permit },
+            primaryType: 'Permit',
+            message: {
+              owner: td.message['owner'],
+              spender: td.message['spender'],
+              value: BigInt(td.message['value'] as string),
+              nonce: BigInt(td.message['nonce'] as string),
+              deadline: BigInt(td.message['deadline'] as string),
+            },
+          });
+        }
+        return baseWallet.request(a);
+      },
+    });
+    const { parsed } = await makeParsed();
+    const ctx = await createPayContext(reviewInvoice(parsed, NOW, { status: 'loaded', manifest: fakeManifest(84532) }), undefined, { nowSeconds: NOW });
+    const session = await connectWallet(signing, 84532);
+    const baseRpc = chainSeeing(baseWallet);
+    const rpc = mockRpc(84532, (method, params) => {
+      if (method !== 'eth_call') return baseRpc.request(method, params);
+      const data = (params[0] as { data?: string }).data ?? '';
+      if (data.startsWith('0x06fdde03')) return encodeFunctionResult({ abi: erc20MetadataAbi, functionName: 'name', result: 'USDC' });
+      if (data.startsWith('0x7ecebe00')) return nonceReply ?? encodeFunctionResult({ abi: erc2612PermitAbi, functionName: 'nonces', result: nonce });
+      if (data.startsWith('0xdd62ed3e')) return `0x${allowance.toString(16).padStart(64, '0')}`;
+      if (data.startsWith('0x3644e515')) return eip712DomainSeparator({ name: 'USDC', version: '2', chainId: 84532, verifyingContract: USDC_84532 });
+      if (data.startsWith('0xd505accf')) return '0x';
+      return '0x';
+    });
+    const rt: Runtime = { rpc, nowSeconds: () => NOW, sleep };
+    const built = await preparePayment(session, ctx, { usePermit: true }, rt, noStatus);
+    return {
+      ctx,
+      session,
+      rt,
+      built,
+      baseWallet,
+      setNonce: (n: bigint) => { nonce = n; },
+      setAllowance: (a: bigint) => { allowance = a; },
+      setNonceReply: (raw: string | undefined) => { nonceReply = raw; },
+    };
+  }
+
+  it('rejects nonce consumption between prepare and send with PermitRejectedError(nonce_consumed)', async () => {
+    const h = await preparedPermitHarness();
+    h.setNonce(1n);
+    const err = await sendPayment(h.session, h.ctx, h.built, h.rt, noStatus).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(PermitRejectedError);
+    expect((err as PermitRejectedError).state).toBe('nonce_consumed');
+    expect(h.baseWallet.calls.some((c) => c.method === 'eth_sendTransaction')).toBe(false);
+  });
+
+  it('requires a fresh review if a partial allowance appears after the permit was signed', async () => {
+    const h = await preparedPermitHarness();
+    h.setAllowance(1n);
+    await expect(sendPayment(h.session, h.ctx, h.built, h.rt, noStatus)).rejects.toBeInstanceOf(PermitRejectedError);
+    expect(h.baseWallet.calls.some((c) => c.method === 'eth_sendTransaction')).toBe(false);
+  });
+
+  it('never silently downgrades when allowance appears between prepare and send', async () => {
+    const h = await preparedPermitHarness();
+    h.setAllowance(h.ctx.request.grossAmount);
+    const err = await sendPayment(h.session, h.ctx, h.built, h.rt, noStatus).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(PermitRejectedError);
+    expect((err as PermitRejectedError).state).toBe('already_allowed');
+    expect(h.baseWallet.calls.some((c) => c.method === 'eth_sendTransaction')).toBe(false);
+  });
+
+  it('refuses send when the wallet account changed or the live nonce read is malformed', async () => {
+    const h = await preparedPermitHarness();
+    const otherSession: WalletSession = { ...h.session, account: MOCK_ACCOUNT };
+    await expect(sendPayment(otherSession, h.ctx, h.built, h.rt, noStatus)).rejects.toThrow(/different reviewed invoice/i);
+    h.setNonceReply('0x00');
+    await expect(sendPayment(h.session, h.ctx, h.built, h.rt, noStatus)).rejects.toThrow(/unexpected result/i);
+    expect(h.baseWallet.calls.some((c) => c.method === 'eth_sendTransaction')).toBe(false);
+  });
+
+  it('refuses a forged buildFinal permit that bypassed preparePayment', async () => {
+    const { ctx, session, wallet } = await setup();
+    const sig = await account.signTypedData({
+      domain: { name: 'USDC', version: '2', chainId: 84532, verifyingContract: USDC_84532 },
+      types: {
+        Permit: [
+          { name: 'owner', type: 'address' },
+          { name: 'spender', type: 'address' },
+          { name: 'value', type: 'uint256' },
+          { name: 'nonce', type: 'uint256' },
+          { name: 'deadline', type: 'uint256' },
+        ],
+      },
+      primaryType: 'Permit',
+      message: { owner: account.address, spender: FAKE_ROUTER, value: ctx.request.grossAmount, nonce: 0n, deadline: BigInt(NOW + DEADLINE_SECONDS) },
+    });
+    const forged = buildFinal(ctx, { nowSeconds: NOW, permitSignature: sig });
+    const rt: Runtime = { rpc: chainSeeing(wallet), nowSeconds: () => NOW, sleep };
+    await expect(sendPayment(session, ctx, forged, rt, noStatus)).rejects.toThrow(/different reviewed invoice/i);
+    expect(wallet.calls.some((c) => c.method === 'eth_sendTransaction')).toBe(false);
+  });
+
+  it('refuses send-time permit when rt.rpc is missing or deadline expires before submission', async () => {
+    const h = await preparedPermitHarness();
+    await expect(sendPayment(h.session, h.ctx, h.built, { rpc: undefined, nowSeconds: () => NOW, sleep }, noStatus)).rejects.toThrow(/needs an RPC/i);
+    let now = NOW;
+    const err = await sendPayment(h.session, h.ctx, h.built, {
+      rpc: h.rt.rpc,
+      nowSeconds: () => {
+        const cur = now;
+        now = NOW + DEADLINE_SECONDS;
+        return cur;
+      },
+      sleep,
+    }, noStatus).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(PreparedPaymentStaleError);
+    expect((err as PreparedPaymentStaleError).kind).toBe('deadline');
+    expect(h.baseWallet.calls.some((c) => c.method === 'eth_sendTransaction')).toBe(false);
+  });
+});
+
+describe('sendPayment receipt hardening (M03)', () => {
+  const BLOCK_HASH = `0x${'12'.repeat(32)}` as const;
+  const OTHER_HASH = `0x${'34'.repeat(32)}` as const;
+  const OTHER_ACCOUNT = '0x9999999999999999999999999999999999999999' as const;
+  const topicAddr = (a: string): string => `0x${'0'.repeat(24)}${a.slice(2).toLowerCase()}`;
+  const validLog = (announcer: string, stealth: string, router: string, txHash: string): Record<string, unknown> => ({
+    address: announcer,
+    topics: [ANNOUNCEMENT_TOPIC, `0x${'0'.repeat(63)}1`, topicAddr(stealth), topicAddr(router)],
+    transactionHash: txHash,
+    blockHash: BLOCK_HASH,
+    removed: false,
+  });
+
+  it('accepts a realistic receipt with matching sender, canonical blockHash, and ERC-5564 Announcement log', async () => {
+    const { ctx, session, wallet } = await setup({ token: 'native', tokenAmount: '0.5' });
+    let builtStealth = '';
+    const rpc = chainSeeing(wallet, (method, params) => {
+      if (method === 'eth_getTransactionReceipt') {
+        return {
+          transactionHash: params[0],
+          status: '0x1',
+          blockNumber: '0x64',
+          blockHash: BLOCK_HASH,
+          from: session.account,
+          to: ctx.manifest.router,
+          logs: [validLog(ctx.manifest.announcer, builtStealth, ctx.manifest.router, String(params[0]))],
+        };
+      }
+      if (method === 'eth_getBlockByNumber') {
+        return params[0] === '0x64' ? { number: '0x64', hash: BLOCK_HASH } : null;
+      }
+      return undefined;
+    });
+    const rt: Runtime = { rpc, nowSeconds: () => NOW, sleep };
+    const built = await preparePayment(session, ctx, { usePermit: false }, rt, noStatus);
+    builtStealth = built.preview.stealth;
+    const res = await sendPayment(session, ctx, built, rt, noStatus);
+    expect(res).toMatchObject({ verification: 'verified', receipt: { status: 'success', blockNumber: 100n } });
+  });
+
+  it('rejects a payment receipt whose sender mismatches session.account', async () => {
+    const { ctx, session, wallet } = await setup({ token: 'native', tokenAmount: '0.5' });
+    const rpc = chainSeeing(wallet, (method, params) => {
+      if (method === 'eth_getTransactionReceipt') {
+        return { transactionHash: params[0], status: '0x1', blockNumber: '0x64', to: ctx.manifest.router, from: OTHER_ACCOUNT };
+      }
+      return undefined;
+    });
+    const rt: Runtime = { rpc, nowSeconds: () => NOW, sleep };
+    const built = await preparePayment(session, ctx, { usePermit: false }, rt, noStatus);
+    const err = await sendPayment(session, ctx, built, rt, noStatus).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(PostBroadcastError);
+    expect(err).toMatchObject({ cause: { field: 'sender' } });
+  });
+
+  it('rejects a payment receipt whose blockHash contradicts eth_getBlockByNumber', async () => {
+    const { ctx, session, wallet } = await setup({ token: 'native', tokenAmount: '0.5' });
+    const rpc = chainSeeing(wallet, (method, params) => {
+      if (method === 'eth_getTransactionReceipt') {
+        return { transactionHash: params[0], status: '0x1', blockNumber: '0x64', blockHash: BLOCK_HASH, to: ctx.manifest.router };
+      }
+      if (method === 'eth_getBlockByNumber') return { number: '0x64', hash: OTHER_HASH };
+      return undefined;
+    });
+    const rt: Runtime = { rpc, nowSeconds: () => NOW, sleep };
+    const built = await preparePayment(session, ctx, { usePermit: false }, rt, noStatus);
+    const err = await sendPayment(session, ctx, built, rt, noStatus).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(PostBroadcastError);
+    expect(err).toMatchObject({ cause: { translation: { key: 'error.wallet.yourRPCReturnedAnUnexpectedReceiptShape' } } });
+  });
+
+  it('rejects a successful payment receipt that carries logs without the expected ERC-5564 Announcement event', async () => {
+    const { ctx, session, wallet } = await setup({ token: 'native', tokenAmount: '0.5' });
+    const rpc = chainSeeing(wallet, (method, params) => {
+      if (method === 'eth_getTransactionReceipt') {
+        return { transactionHash: params[0], status: '0x1', blockNumber: '0x64', blockHash: BLOCK_HASH, to: ctx.manifest.router, logs: [] };
+      }
+      if (method === 'eth_getBlockByNumber') return { number: '0x64', hash: BLOCK_HASH };
+      return undefined;
+    });
+    const rt: Runtime = { rpc, nowSeconds: () => NOW, sleep };
+    const built = await preparePayment(session, ctx, { usePermit: false }, rt, noStatus);
+    const err = await sendPayment(session, ctx, built, rt, noStatus).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(PostBroadcastError);
+    expect(err).toMatchObject({ cause: { translation: { key: 'error.wallet.yourRPCReturnedAnUnexpectedReceiptShape' } } });
   });
 });

@@ -280,7 +280,7 @@ describe('idle lock revokes session authority before retaining or disposing keys
     mount();
     await expire();
     expect(() => session.withSessionSecrets(() => undefined)).toThrow(/The session is locked\. Back up/);
-    await expect(authorizeKeyExport('')).resolves.toBeUndefined();
+    await expect(authorizeKeyExport('')).resolves.toBeTypeOf('function');
     const guard = session.captureSessionBackupGuard();
     const text = await session.exportKeystore(PASS, COST);
     session.markKeystoreDownloaded(guard);

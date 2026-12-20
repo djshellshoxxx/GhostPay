@@ -16,13 +16,13 @@ import type {
 export const FABLE_REVIEW_INVARIANTS: readonly FableInvariantEntry[] = Object.freeze([
   {
     id: 'FABLE-INV-01',
-    title: 'Cross-process localStorage linearizability gap for sweep locks and scan checkpoints',
+    title: 'Cross-process localStorage linearizability gap for scan checkpoints',
     classification: 'FABLE_REVIEW_REQUIRED',
     stages: [9, 12],
     summary:
-      'Synchronous localStorage-only sweep locks (REC-P1-03) and scan checkpoint CAS lack Web Locks and IndexedDB strict durability; two renderer processes with stale localStorage caches can pass local CAS checks concurrently.',
+      'Scan checkpoint CAS still uses localStorage. Two renderer processes with stale caches can pass its checks concurrently. Sweep admission uses a strict IndexedDB transaction under a Web Lock.',
     sourceRefs: [
-      'apps/web/src/lib/sweepAttemptJournal.ts:7-18',
+      'apps/web/src/lib/sweepAttemptStore.ts',
       'apps/web/src/state.tsx',
       'apps/web/src/lib/scanClient.ts:950-980',
       'docs/audits/fund-recovery-register-20261203.md:11',
@@ -59,7 +59,7 @@ export const FABLE_REVIEW_INVARIANTS: readonly FableInvariantEntry[] = Object.fr
     classification: 'FABLE_REVIEW_REQUIRED',
     stages: [2, 3],
     summary:
-      'If Tab 2 deletes the IndexedDB vault while Tab 1 is awaiting scrypt decryption inside unlockEncryptedVault -> importKeystore, Tab 1 can temporarily show a stored vault until it rechecks the record. The independent backup remains unverified throughout.',
+      'Unlock checks the persisted record after decryption. The backup gate rechecks that record before relying on it because another tab can still delete or replace the vault. Independent backup verification remains separate.',
     sourceRefs: [
       'apps/web/src/lib/keyVault.ts:345-362,385-400',
       'apps/web/src/lib/session.ts:578-595',

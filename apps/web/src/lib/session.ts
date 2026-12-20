@@ -96,6 +96,7 @@ let backupSummary: SessionBackup | undefined;
 let sessionRevision = 0;
 let suspended = false;
 const asyncSecretCopies = new Set<readonly Uint8Array[]>();
+const trackedEphemeral = new Map<Uint8Array, readonly Uint8Array[]>();
 const expiryChecks = new Set<() => void>();
 let checkingExpiry = false;
 const listeners = new Set<() => void>();
@@ -144,6 +145,23 @@ function checkSessionExpiry(): void {
 function wipeAsyncCopies(): void {
   for (const copies of asyncSecretCopies) wipe(...copies);
   asyncSecretCopies.clear();
+  trackedEphemeral.clear();
+}
+
+/** Registers an ephemeral caller-held secret copy so suspendSession() and clearSession() wipe it immediately. */
+export function trackEphemeralSecret(buf: Uint8Array): void {
+  if (trackedEphemeral.has(buf)) return;
+  const entry: readonly Uint8Array[] = [buf];
+  trackedEphemeral.set(buf, entry);
+  asyncSecretCopies.add(entry);
+}
+
+/** Unregisters an ephemeral caller-held secret copy after the caller wipes and finishes with it. */
+export function untrackEphemeralSecret(buf: Uint8Array): void {
+  const entry = trackedEphemeral.get(buf);
+  if (entry === undefined) return;
+  trackedEphemeral.delete(buf);
+  asyncSecretCopies.delete(entry);
 }
 
 /** True while a retained copy is available only for encrypted backup and normal restoration. */
@@ -189,8 +207,10 @@ export function markKeystoreDownloaded(guard: () => void): void {
 }
 
 /** Records the typed waiver: invoices and the meta-address may be shared before a backup exists (L1-01). */
-export function waiveSessionBackup(): void {
-  updateCustody(() => undefined, (c) => ({ ...c, waived: true }));
+export function waiveSessionBackup(expected = getSessionPublic()): void {
+  checkSessionExpiry();
+  if (suspended || expected !== publicSummary || custody === undefined) return;
+  setCustody({ ...custody, waived: true }, true);
 }
 
 /** The vault record that guards spending and export for the loaded keys, if any (L1-02). */
@@ -216,14 +236,17 @@ export function sessionHasUnverifiedCopy(): boolean {
 /**
  * Ties the loaded keys to a vault record that holds them (L1-02). `replace` is for a record the user just saved after any
  * step-up; otherwise the first record stays, so a vault saved elsewhere later cannot swap the step-up passphrase.
- * `stored` marks a record saved here whose passphrase the user chose or proved, which makes it a backup (L1-01).
+ * `stored` marks a local record whose passphrase the user chose or proved. Only an external copy verifies a backup.
  */
 export function armSessionVault(record: string, guard: () => void, options: { readonly replace?: boolean; readonly stored?: boolean } = {}): void {
-  updateCustody(guard, (c) => ({
-    ...c,
-    vaultRecord: c.vaultRecord === undefined || options.replace === true ? record : c.vaultRecord,
-    vaultStored: options.stored === true ? true : c.vaultStored,
-  }));
+  updateCustody(guard, (c) => {
+    if (c.vaultRecord !== undefined && c.vaultRecord !== record && options.replace !== true) return c;
+    return {
+      ...c,
+      vaultRecord: record,
+      vaultStored: options.stored === true || (c.vaultRecord === record && c.vaultStored),
+    };
+  });
 }
 
 /** `record` is no longer saved here (deleted, or found missing); if it was the keys' backup they count as unsaved again. The step-up stays armed. */
@@ -284,9 +307,10 @@ export function getSessionPublic(): SessionPublic | undefined {
 
 /**
  * How freshly installed keys can be recovered: generated keys exist nowhere else yet, and hex imported without its signing
- * key loads the spending and viewing keys again, but not the signing key generated for it here (C-R10).
+ * key loads the spending and viewing keys again, but not the signing key generated for it here (C-R10). For vault keys,
+ * `stored` says that the record was read back from this browser's storage after it was decrypted (INV-C07).
  */
-type Origin = { readonly from: 'generated' | 'import' | 'import-new-signer' } | { readonly from: 'vault'; readonly record: string };
+type Origin = { readonly from: 'generated' | 'import' | 'import-new-signer' } | { readonly from: 'vault'; readonly record: string; readonly stored: boolean };
 
 function install(next: SessionSecrets, origin: Origin): SessionPublic {
   let nextSummary: SessionPublic;
@@ -305,7 +329,7 @@ function install(next: SessionSecrets, origin: Origin): SessionPublic {
   current = nextStored;
   const vault = origin.from === 'vault' ? origin.record : undefined;
   const imported = origin.from === 'import' || origin.from === 'import-new-signer';
-  setCustody({ external: origin.from === 'import' ? 'verified' : 'none', paymentKeysExternal: imported, vaultRecord: vault, vaultStored: vault !== undefined, waived: false }, false);
+  setCustody({ external: origin.from === 'import' ? 'verified' : 'none', paymentKeysExternal: imported, vaultRecord: vault, vaultStored: origin.from === 'vault' && origin.stored, waived: false }, false);
   emit();
   return publicSummary;
 }
@@ -348,6 +372,24 @@ function keySetFromScalars(spending: SecretScalar, viewing: SecretScalar): Steal
   if (spending.every((b, i) => b === viewing[i])) throw new UserFacingError({ key: 'error.session.spendingAndViewingKeysMustDiffer' });
   const pub = (secret: SecretScalar): CompressedPoint => parseCompressedPoint(hexToBytes(signerPublicKeyHex(secret)));
   return { spendingSecret: spending, viewingSecret: viewing, spendingPublicKey: pub(spending), viewingPublicKey: pub(viewing) };
+}
+
+/** Import a master export without materializing immutable hex strings. It contains no invoice signer. */
+export function importSessionBytes(input: { readonly spendingKey: Uint8Array; readonly viewingKey: Uint8Array }): SessionPublic {
+  let spending: SecretScalar | undefined;
+  let viewing: SecretScalar | undefined;
+  let signing: SecretScalar | undefined;
+  try {
+    spending = secretScalarFromBytes(input.spendingKey);
+    viewing = secretScalarFromBytes(input.viewingKey);
+    const keys = keySetFromScalars(spending, viewing);
+    signing = randomScalar();
+    return install({ keys, signingKey: signing }, { from: 'import-new-signer' });
+  } finally {
+    if (spending !== undefined) zeroize(spending);
+    if (viewing !== undefined) zeroize(viewing);
+    if (signing !== undefined) zeroize(signing);
+  }
 }
 
 /** Imports keys typed or pasted by the user. Keys stay in memory only. */
@@ -405,6 +447,71 @@ export async function withSessionSecretsAsync<T>(fn: (s: SessionSecrets) => Prom
   } finally {
     asyncSecretCopies.delete(copies);
     wipeOpened(opened);
+  }
+}
+
+/** Unboxes only the invoice-signing key for synchronous use and wipes it before returning. */
+export function withSigningKey<T>(fn: (signingKey: Uint8Array) => T): T {
+  const holder = activeSession();
+  const signingKey = scalarOf(holder.signing);
+  try {
+    return fn(signingKey);
+  } finally {
+    zeroize(signingKey);
+  }
+}
+
+/** Unboxes only spending and viewing secrets for synchronous use without opening the signing key. */
+export function withMasterKeys<T>(fn: (keys: { spendingSecret: SecretScalar; viewingSecret: SecretScalar }) => T): T {
+  const holder = activeSession();
+  const spendingSecret = scalarOf(holder.spending);
+  let viewingSecret: SecretScalar | undefined;
+  try {
+    viewingSecret = scalarOf(holder.viewing);
+    return fn({ spendingSecret, viewingSecret });
+  } finally {
+    if (viewingSecret !== undefined) zeroize(viewingSecret);
+    zeroize(spendingSecret);
+  }
+}
+
+/** Async variant of {@link withMasterKeys}: wiped when settled or immediately on suspend/clear. */
+export async function withMasterKeysAsync<T>(fn: (keys: { spendingSecret: SecretScalar; viewingSecret: SecretScalar }) => Promise<T>): Promise<T> {
+  const holder = activeSession();
+  const guard = keyHolderGuard(holder, sessionRevision);
+  const spendingSecret = scalarOf(holder.spending);
+  let viewingSecret: SecretScalar | undefined;
+  let copies: readonly Uint8Array[] | undefined;
+  try {
+    viewingSecret = scalarOf(holder.viewing);
+    copies = [spendingSecret, viewingSecret];
+    asyncSecretCopies.add(copies);
+    const result = await fn({ spendingSecret, viewingSecret });
+    guard();
+    return result;
+  } finally {
+    if (copies !== undefined) asyncSecretCopies.delete(copies);
+    if (viewingSecret !== undefined) zeroize(viewingSecret);
+    zeroize(spendingSecret);
+  }
+}
+
+/** Unboxes only viewing and signing secrets without unboxing the spending secret. */
+export function withViewingAndSigningKey<T>(
+  fn: (arg: { keys: Pick<StealthKeySet, 'viewingSecret' | 'spendingPublicKey' | 'viewingPublicKey'>; signingKey: Uint8Array }) => T,
+): T {
+  const holder = activeSession();
+  const viewingSecret = scalarOf(holder.viewing);
+  let signingKey: SecretScalar | undefined;
+  try {
+    signingKey = scalarOf(holder.signing);
+    return fn({
+      keys: { viewingSecret, spendingPublicKey: holder.spendingPublicKey, viewingPublicKey: holder.viewingPublicKey },
+      signingKey,
+    });
+  } finally {
+    if (signingKey !== undefined) zeroize(signingKey);
+    zeroize(viewingSecret);
   }
 }
 
@@ -579,8 +686,13 @@ export async function exportKeystore(passphrase: string, options: KeystoreOption
 /**
  * Decrypts a keystore and loads it into memory. `from: 'vault'` (keyVault.ts) ties the keys to that vault record for the
  * spending step-up (L1-02); a keystore file is a copy outside this browser (L1-01).
+ *
+ * Decrypting takes seconds, and another tab can delete or replace the vault record meanwhile (INV-C07). Vault keys count
+ * as saved in this browser only when `vaultStillStored`, asked after the decrypt and before the keys are installed,
+ * confirms the record. Without that (no callback, a missing or different record, an unreadable store) they are installed
+ * as unsaved, with the step-up armed. They are installed either way: they may be the only copy left.
  */
-export async function importKeystore(text: string, passphrase: string, signal?: AbortSignal, from: 'file' | 'vault' = 'file'): Promise<SessionPublic> {
+export async function importKeystore(text: string, passphrase: string, signal?: AbortSignal, from: 'file' | 'vault' = 'file', vaultStillStored?: () => Promise<boolean>): Promise<SessionPublic> {
   const assertOpen = (): void => { if (signal?.aborted === true) throw new UserFacingError({ key: 'error.session.theKeystoreImportWasClosed' }); };
   assertOpen();
   checkSessionExpiry();
@@ -590,13 +702,35 @@ export async function importKeystore(text: string, passphrase: string, signal?: 
   let viewing: SecretScalar | undefined;
   let signing: SecretScalar | undefined;
   try {
-    assertOpen();
-    checkSessionExpiry();
-    if (sessionRevision !== revision) throw new UserFacingError({ key: 'error.session.sellerKeysChangedWhileTheKeystoreWasUnlockingTryAgain' });
+    const assertCurrent = (): void => {
+      assertOpen();
+      checkSessionExpiry();
+      if (sessionRevision !== revision) throw new UserFacingError({ key: 'error.session.sellerKeysChangedWhileTheKeystoreWasUnlockingTryAgain' });
+    };
+    assertCurrent();
+    let stored = false;
+    if (from === 'vault' && vaultStillStored !== undefined) {
+      // The decrypted bytes wait on one storage read. A suspension or a wipe meanwhile clears them at once, and the
+      // revision check below then refuses to use them. An unreadable store confirms nothing.
+      const copies = [secrets.spendingKey, secrets.viewingKey, secrets.signingKey];
+      asyncSecretCopies.add(copies);
+      const onAbort = (): void => { wipe(...copies); };
+      signal?.addEventListener('abort', onAbort, { once: true });
+      try {
+        stored = (await vaultStillStored()) === true;
+      } catch {
+        stored = false;
+      } finally {
+        signal?.removeEventListener('abort', onAbort);
+        asyncSecretCopies.delete(copies);
+      }
+      assertCurrent();
+    }
+    // No await between the last check and install().
     spending = secretScalarFromBytes(secrets.spendingKey);
     viewing = secretScalarFromBytes(secrets.viewingKey);
     signing = secretScalarFromBytes(secrets.signingKey);
-    return install({ keys: keySetFromScalars(spending, viewing), signingKey: signing }, from === 'vault' ? { from: 'vault', record: text } : { from: 'import' });
+    return install({ keys: keySetFromScalars(spending, viewing), signingKey: signing }, from === 'vault' ? { from: 'vault', record: text, stored } : { from: 'import' });
   } catch (e) {
     if (e instanceof UserFacingError) throw e;
     throw new UserFacingError({ key: 'error.session.theKeystoreContainsInvalidKeys' });

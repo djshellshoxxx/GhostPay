@@ -38,6 +38,18 @@ for (const guide of [
 test.describe('help without JavaScript', () => {
   test.use({ javaScriptEnabled: false });
 
+  test('the backup guide separates the master keys, signer and attempt history', async ({ page }) => {
+    await page.goto('/help.html');
+    const master = page.getByRole('row').filter({ hasText: 'Master stealth backup (Seller keys)' });
+    await expect(master).toContainText('new invoice-signing key');
+    await expect(master).toContainText('Keep the encrypted keystore');
+    await expect(master).toContainText('Implemented');
+    const section = page.locator('#keys-backups').locator('..');
+    await expect(section).toContainText('tools/offline-recovery/README.md');
+    await expect(section).toContainText('tools/payment-journal-reader/README.md');
+    await expect(section).toContainText('Restore the file in Pay');
+  });
+
   for (const path of ['/help.html', '/privacy.html']) {
     test(`${path} returns keyboard focus to the heading from the footer`, async ({ page }) => {
       await page.goto(path);

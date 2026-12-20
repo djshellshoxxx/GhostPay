@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { parseFragment } from '@ghostpay/invoice-schema';
-import { screen, within } from '@testing-library/react';
+import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearSession } from '../lib/session';
@@ -72,6 +72,20 @@ describe('Create invoice: opt-in registration for local matching', () => {
     await user.click(screen.getByRole('button', { name: 'Create invoice link' }));
     await screen.findByRole('alert');
     expect(screen.queryByText(/could not be registered/)).toBeNull();
+  });
+
+  it('does not register when the seller opts out while the vault is opening', async () => {
+    generateWaivedSession();
+    const vault = { registerInvoice: vi.fn(), lock: vi.fn() };
+    let opened!: () => void;
+    factory.create.mockReturnValue(new Promise((resolve) => { opened = () => { resolve(vault); }; }));
+    const user = await create(true);
+    await screen.findByText(/Registering the invoice/);
+    await user.click(screen.getByRole('checkbox', { name: /Register this invoice in my encrypted reconciliation vault/ }));
+    await act(async () => { opened(); await Promise.resolve(); });
+    expect(vault.registerInvoice).not.toHaveBeenCalled();
+    expect(vault.lock).toHaveBeenCalledOnce();
+    expect(screen.getByLabelText('Link')).toBeTruthy();
   });
 
   it('shows progress while the vault is opening', async () => {

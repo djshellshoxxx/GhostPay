@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { UserFacingError } from './errors';
 import * as keystore from './keystore';
-import { sessionHasStoredVault, armSessionVault, sessionHasExternalCopy, sessionHasUnverifiedCopy, verifyDownloadedBackup, captureSessionGuard, clearSession, exportKeystore, forgetSessionVaultCopy, getSessionBackup, markKeystoreDownloaded, revealViewingKey, sessionVaultRecord, subscribeSessionBackup, waiveSessionBackup, withSessionSecrets, withSessionSecretsAsync, generateSession, getSessionPublic, hasSession, importKeystore, importSession, subscribeSession } from './session';
+import { sessionHasStoredVault, suspendSession, subscribeSessionExpiryCheck, armSessionVault, sessionHasExternalCopy, sessionHasUnverifiedCopy, verifyDownloadedBackup, captureSessionGuard, clearSession, exportKeystore, forgetSessionVaultCopy, getSessionBackup, markKeystoreDownloaded, revealViewingKey, sessionVaultRecord, subscribeSessionBackup, waiveSessionBackup, withSessionSecrets, withSessionSecretsAsync, generateSession, getSessionPublic, hasSession, importKeystore, importSession, subscribeSession } from './session';
 
 afterEach(() => {
   clearSession();
@@ -262,9 +262,13 @@ describe('L1-01: backup state of the loaded keys', () => {
     expect(getSessionBackup()).toEqual({ backedUp: false, verified: false, signerOnly: false, waived: false, vaultStepUp: true });
     armSessionVault('record-b', guard, { stored: true });
     expect(sessionVaultRecord()).toBe('record-a');
+    expect(sessionHasStoredVault()).toBe(false);
+    armSessionVault('record-a', guard, { stored: true });
     expect(sessionHasStoredVault()).toBe(true);
     armSessionVault('record-b', guard, { replace: true });
     expect(sessionVaultRecord()).toBe('record-b');
+    expect(sessionHasStoredVault()).toBe(false);
+    armSessionVault('record-b', guard, { stored: true });
     forgetSessionVaultCopy('record-a');
     expect(sessionHasStoredVault()).toBe(true);
     forgetSessionVaultCopy('record-b');
@@ -275,13 +279,94 @@ describe('L1-01: backup state of the loaded keys', () => {
     forgetSessionVaultCopy('record-b');
     expect(getSessionBackup()).toBeUndefined();
   });
+  it('INV-C07: vault keys count as saved only when the record is confirmed after the decrypt', async () => {
+    const original = generateSession();
+    const text = await exportKeystore('a long passphrase', { N: 1 << 14 });
+    const armed = { backedUp: false, verified: false, signerOnly: false, waived: false, vaultStepUp: true };
+    // No confirmation, a negative one and a failing one all install the keys as unsaved with the step-up armed.
+    for (const confirm of [undefined, () => Promise.resolve(false), () => Promise.reject(new Error('storage'))]) {
+      clearSession();
+      const pub = await importKeystore(text, 'a long passphrase', undefined, 'vault', confirm);
+      expect(pub.metaAddress).toBe(original.metaAddress);
+      expect(getSessionBackup()).toEqual(armed);
+      expect(sessionHasStoredVault()).toBe(false);
+      expect(sessionVaultRecord()).toBe(text);
+    }
+    clearSession();
+    await importKeystore(text, 'a long passphrase', undefined, 'vault', () => Promise.resolve(true));
+    expect(getSessionBackup()).toEqual(armed);
+    expect(sessionHasStoredVault()).toBe(true);
+    // The confirmation is never asked for a keystore file: that copy is outside this browser.
+    clearSession();
+    let asked = 0;
+    await importKeystore(text, 'a long passphrase', undefined, 'file', () => { asked += 1; return Promise.resolve(false); });
+    expect(asked).toBe(0);
+    expect(getSessionBackup()).toMatchObject({ backedUp: true, verified: true, vaultStepUp: false });
+  });
+
+  it('INV-C07: keys that change, or an import that is closed, during the confirming read install nothing', async () => {
+    generateSession();
+    const text = await exportKeystore('a long passphrase', { N: 1 << 14 });
+    const pending = (during: () => void): Promise<unknown> => importKeystore(text, 'a long passphrase', undefined, 'vault', () => {
+      during();
+      return Promise.resolve(true);
+    });
+    // Wiped during the read: nothing is installed.
+    clearSession();
+    await expect(pending(() => { clearSession(); })).rejects.toThrow(/changed while the keystore was unlocking/);
+    expect(hasSession()).toBe(false);
+    // Other keys loaded during the read stay.
+    let other: ReturnType<typeof generateSession> | undefined;
+    await expect(pending(() => { other = generateSession(); })).rejects.toThrow(/changed while the keystore was unlocking/);
+    expect(getSessionPublic()).toBe(other);
+    // Closed during the read.
+    clearSession();
+    const controller = new AbortController();
+    await expect(importKeystore(text, 'a long passphrase', controller.signal, 'vault', () => { controller.abort(); return Promise.resolve(true); })).rejects.toThrow(/closed/);
+    expect(hasSession()).toBe(false);
+  });
+
+  it('INV-C07: suspension, clearing and cancellation wipe keys immediately during the confirming read', async () => {
+    const controller = new AbortController();
+    for (const revoke of [suspendSession, clearSession, () => { controller.abort(); }]) {
+      const secrets = { spendingKey: new Uint8Array(32).fill(1), viewingKey: new Uint8Array(32).fill(2), signingKey: new Uint8Array(32).fill(3) };
+      const spy = vi.spyOn(keystore, 'decryptKeystore').mockResolvedValue(secrets);
+      try {
+        let wipedDuringRead = false;
+        await expect(importKeystore('record', 'a long passphrase', controller.signal, 'vault', () => {
+          revoke();
+          // Checked before the import resumes: the bytes are gone while the read is still pending, not only afterwards.
+          wipedDuringRead = [secrets.spendingKey, secrets.viewingKey, secrets.signingKey].every((key) => key.every((byte) => byte === 0));
+          return Promise.resolve(true);
+        })).rejects.toThrow(/changed while the keystore was unlocking|closed/);
+        expect(wipedDuringRead).toBe(true);
+        expect(hasSession()).toBe(false);
+      } finally {
+        spy.mockRestore();
+      }
+    }
+  });
+
+  it('INV-C06: ignores a waiver for an expired or replaced session', () => {
+    const previous = generateSession();
+    generateSession();
+    waiveSessionBackup(previous);
+    expect(getSessionBackup()?.waived).toBe(false);
+    const stop = subscribeSessionExpiryCheck(suspendSession);
+    try {
+      waiveSessionBackup();
+      expect(getSessionBackup()?.waived).toBe(false);
+    } finally {
+      stop();
+    }
+  });
 });
 
 describe('GP-PAGES-02: a downloaded keystore is unverified until "Verify backup" opens it again', () => {
   const PASS = 'a long passphrase';
   afterEach(() => { clearSession(); });
 
-  it('a download alone lifts the gate but is not a proven copy; verifying the exact file makes it one', async () => {
+  it('a download alone keeps the gate closed; verifying the exact file makes it one', async () => {
     generateSession();
     const guard = captureSessionGuard();
     const text = await exportKeystore(PASS, { N: 1 << 14 });
