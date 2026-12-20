@@ -108,7 +108,7 @@ export function parseTorConfig(raw: unknown): TorConfig {
   const connectTimeoutMs = intIn(o['connectTimeoutMs'], DEFAULT_TOR_CONFIG.connectTimeoutMs, 100, 120_000, 'connectTimeoutMs');
   const requestTimeoutMs = intIn(o['requestTimeoutMs'], DEFAULT_TOR_CONFIG.requestTimeoutMs, 100, 300_000, 'requestTimeoutMs');
   const retries = intIn(o['retries'], DEFAULT_TOR_CONFIG.retries, 0, 5, 'retries');
-  const baseDelayMs = intIn(o['baseDelayMs'], DEFAULT_TOR_CONFIG.baseDelayMs, 0, 10_000, 'baseDelayMs');
+  const baseDelayMs = intIn(o['baseDelayMs'], DEFAULT_TOR_CONFIG.baseDelayMs, 1, 10_000, 'baseDelayMs');
   const allowOnion = boolOr(o['allowOnion'], DEFAULT_TOR_CONFIG.allowOnion, 'allowOnion');
   return Object.freeze({
     enabled,
@@ -152,7 +152,7 @@ function parseEnvInt(raw: string | undefined, name: string): number | undefined 
  * - `GHOSTPAY_TOR_CONNECT_TIMEOUT_MS` (integer ms, 100..120000)
  * - `GHOSTPAY_TOR_REQUEST_TIMEOUT_MS` (integer ms, 100..300000)
  * - `GHOSTPAY_TOR_RETRIES` (integer, 0..5)
- * - `GHOSTPAY_TOR_BASE_DELAY_MS` (integer ms, 0..10000)
+ * - `GHOSTPAY_TOR_BASE_DELAY_MS` (integer ms, 1..10000)
  * - `GHOSTPAY_TOR_ALLOW_ONION` (`0|1|true|false`, default `true`)
  * - `GHOSTPAY_TOR_ALLOW_NON_LOOPBACK_PROXY` (`0|1|true|false`, default `false`)
  */
