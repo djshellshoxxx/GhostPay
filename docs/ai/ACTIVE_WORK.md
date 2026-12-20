@@ -6963,3 +6963,7 @@ Codex pay worker on `mission/checkout-ci` at `e73284e347f84f80063ba729d71c351ff5
 ### Late payment recovery regression coverage, 2026-12-20
 
 Codex vault worker on `mission/late-recovery` from `82693ed12fa6a17e80a8f27c7907e1b05587e67f` owns `apps/web/src/components/ReconciliationLedger.invoices.test.tsx` and `apps/web/src/lib/reconciliationVault.invoices.test.ts`. Recover only two missing REC-P1-04 regressions from #928 at `0daf143395fc047e5bf7d768029b6744905d92e2`. Check that expired and open invoices with no observations have distinct labels, and an encrypted import preserves the seller's late decision as history without current payment credit.
+
+### Portable SDK invoice examples, 2026-12-20
+
+Codex invoice worker on `mission/sdk-guide` at `82693ed12fa6a17e80a8f27c7907e1b05587e67f` owns `packages/sdk/README.md` and `packages/sdk/src/readme.test.ts` only. Adapt #1025's portable invoice examples from `6ce9947ae33ca5a283c94a206111c2a9a41c4a8e` to the integrated SDK. Verify local testnet build, sign, link and verification flows with origin checks, signer pins and privacy boundaries. Keep the guide within current static beta scope.
