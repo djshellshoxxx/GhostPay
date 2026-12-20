@@ -1,7 +1,7 @@
 import { decodeMetaAddress } from '@ghostpay/core-crypto';
 import {
   BACKUP_INVENTORY_LIMITS as limits, buildInventoryEntry, checkpointKeyId, createBackupInventory,
-  createReconciliationApi, inspectTagArchiveHeader, openBackupInventory, sealBackupInventory,
+  createReconciliationApi, inspectBackupInventoryHeader, inspectTagArchiveHeader, openBackupInventory, sealBackupInventory,
   sha256Hex, verifyBackupInventoryDigests,
   type BackupInventoryEntry, type BackupInventoryFileDigest, type BackupSessionProfile,
 } from '@ghostpay/ux-vault/portable';
@@ -97,6 +97,11 @@ export async function createSavedInventory(
   // The codec rejects duplicate copies and requires a key backup for the temporary profile.
   if (!verifyBackupInventoryDigests(doc, entries).ok) invalid();
   return sealBackupInventory(doc, { passphrase });
+}
+
+/* Only a bounded inventory envelope can request a passphrase. The authenticated open rechecks the whole file. */
+export async function inspectSavedInventory(file: File, signal: AbortSignal): Promise<void> {
+  await readFile(file, limits.maxFileBytes, signal, (bytes) => inspectBackupInventoryHeader(decoder.decode(bytes)));
 }
 
 /** Hash one file at a time, including repeated fixed export names. A match never grants permission to wipe. */

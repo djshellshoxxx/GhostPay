@@ -2,6 +2,8 @@
 
 This testnet utility opens as a single local HTML file. It works without the payment app or a wallet. The built file uses bundled Noble libraries and browser WebCrypto. Its content security policy blocks network connections and permits only the bundled script and style by SHA-256 hash.
 
+This reader needs JavaScript. With scripts off, keep Tor Browser’s protections unchanged. Open the trusted local file in another browser on the same computer with the network disconnected. The reader asks for no credentials while scripts are off.
+
 ## Before going offline
 
 Prepare `ghostpay-offline-recovery.html` separately using the [build instructions](#build-and-check). The web release archive excludes this standalone file. Keep the HTML and a separately trusted record of its SHA-256 digest. The HTML requires no installation on the recovery device.

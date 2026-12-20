@@ -53,16 +53,29 @@ it('compares actual files in a fresh session without verifying or replacing the 
   clearSession();
   await open();
   fireEvent.click(screen.getByRole('button', { name: 'Check saved inventory' }));
-  const compare = (artifact: BrowserFile): void => {
+  // Cancel while a valid header is still being read. Neither the bytes nor the passphrase prompt may survive.
+  const delayed = new BrowserFile([sealed], name);
+  const lateBytes = await delayed.arrayBuffer();
+  let resolve!: (bytes: ArrayBuffer) => void;
+  const read = new Promise<ArrayBuffer>((done) => { resolve = done; });
+  vi.spyOn(delayed, 'arrayBuffer').mockReturnValueOnce(read);
+  fields('Encrypted inventory file', [delayed]);
+  fireEvent.click(screen.getByRole('button', { name: 'Clear selection' }));
+  await act(async () => { resolve(lateBytes); await read; });
+  expect(new Uint8Array(lateBytes).every((byte) => byte === 0)).toBe(true);
+  expect(screen.queryByLabelText('Inventory passphrase')).toBeNull();
+  expect(screen.queryByRole('alert')).toBeNull();
+  const compare = async (artifact: BrowserFile): Promise<void> => {
     fields('Encrypted inventory file', [new BrowserFile([sealed], name)]);
+    await screen.findByLabelText('Inventory passphrase');
     fields('Saved backup files', [artifact]);
     fill('Inventory passphrase', pass);
     submit('Compare saved files');
   };
-  compare(file);
+  await compare(file);
   await screen.findByText(/All selected files match/, {}, { timeout: 60_000 });
   expect(getSessionPublic()).toBeUndefined();
-  compare(new BrowserFile([text + ' '], file.name));
+  await compare(new BrowserFile([text + ' '], file.name));
   expect(screen.queryByText(/All selected files match/)).toBeNull();
   await screen.findByText(/Files differ/, {}, { timeout: 60_000 });
   expect(save).toHaveBeenCalledOnce();
@@ -93,6 +106,7 @@ it('adds distinct files with the same fixed name only when requested and clears 
   expect(JSON.parse(sealed)).toMatchObject({ sessionProfile: 'standard', count: 2 });
   fireEvent.click(screen.getByRole('button', { name: 'Check saved inventory' }));
   fields('Encrypted inventory file', [new BrowserFile([sealed], name)]);
+  await screen.findByLabelText('Inventory passphrase');
   fields('Saved backup files', [files[0]!]);
   fields(add, [files[1]!]);
   fill('Inventory passphrase', pass);
@@ -102,6 +116,17 @@ it('adds distinct files with the same fixed name only when requested and clears 
   expect(document.body.innerHTML).not.toContain(files[0]!.name);
   expect(save).toHaveBeenCalledOnce();
 }, 120_000);
+
+it('asks for no passphrase when a saved inventory cannot be recognized', async () => {
+  await open();
+  fireEvent.click(screen.getByRole('button', { name: 'Check saved inventory' }));
+  expect(screen.queryByLabelText('Inventory passphrase')).toBeNull();
+  fields('Encrypted inventory file', [new BrowserFile(['{"format":"ghostpay-backup-inventory-v2"}'], 'my-private-name.json')]);
+  await screen.findByRole('alert');
+  expect(screen.queryByLabelText('Inventory passphrase')).toBeNull();
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Compare saved files' }).disabled).toBe(true);
+  expect(document.body.innerHTML).not.toContain('my-private-name.json');
+});
 
 it('refuses a cumulative over-limit selection without hashing a partial set', async () => {
   const file = new BrowserFile(['text'], 'private-file-1.json');

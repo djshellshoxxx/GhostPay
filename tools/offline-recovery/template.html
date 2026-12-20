@@ -485,7 +485,15 @@ summary {
 </style>
 </head>
 <body>
-<div class="app-shell">
+<noscript>
+  <main class="app-shell" aria-label="Scripts are off">
+    <h1 class="app-title">GhostPay Offline Recovery Utility</h1>
+    <h2>This page needs JavaScript</h2>
+    <p>Scripts are off, as they can be at Tor Browser’s Safest level. This page cannot open or verify backups here. Do not lower Tor Browser's security level or change its protections, and do not install an extension.</p>
+    <p>Keep your backups. Open the saved utility in a different browser on this computer that you trust and that runs scripts. Always switch the network off before you type the passphrase.</p>
+  </main>
+</noscript>
+<div class="app-shell" id="recovery-controls" hidden>
   <header class="app-header">
     <div>
       <h1 class="app-title">GhostPay Offline Recovery Utility</h1>
@@ -606,7 +614,7 @@ summary {
         <input id="inventory-file" type="file" accept=".json,application/json">
       </div>
 
-      <div class="field">
+      <div class="field" id="inventory-pass-group" hidden>
         <label for="inventory-passphrase">Inventory passphrase</label>
         <input id="inventory-passphrase" type="password" autocomplete="off" spellcheck="false" placeholder="Enter inventory passphrase">
         <label class="checkbox-row">

@@ -35,6 +35,7 @@ export const SECURITY_KEY_GROUPS = {
     'backupInventory.check',
     'backupInventory.privacy',
     'backupInventory.inventoryFile',
+    'backupInventory.invalidHeader',
     'backupInventory.files',
     'backupInventory.addFiles',
     'backupInventory.tooMany',

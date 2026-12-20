@@ -46,6 +46,30 @@ function sealTestTagArchive(passphrase, records) {
 
 async function runViewportSuite(browser, htmlUrl, fixtures, viewport) {
   const label = `${viewport.width}x${viewport.height}`;
+  const scriptsOff = await browser.newContext({ viewport, offline: true, javaScriptEnabled: false, serviceWorkers: 'block' });
+  try {
+    const requests = [];
+    scriptsOff.on('request', (request) => requests.push(request.url()));
+    const fallback = await scriptsOff.newPage();
+    await fallback.goto(htmlUrl);
+    const notice = fallback.getByRole('main', { name: 'Scripts are off' });
+    assert.equal(await notice.isVisible(), true);
+    const guidance = await notice.innerText();
+    assert.match(guidance, /This page needs JavaScript/);
+    assert.match(guidance, /Do not lower Tor Browser's security level/);
+    assert.match(guidance, /do not install an extension/);
+    assert.match(guidance, /different browser on this computer/);
+    assert.match(guidance, /switch the network off before you type the passphrase/);
+    assert.equal(await notice.locator('a, script, style, img, link, form, input, iframe').count(), 0);
+    assert.equal(await fallback.locator('input:visible, button:visible, textarea:visible').count(), 0);
+    assert.equal(await fallback.isVisible('#status'), false);
+    assert.equal(await fallback.isVisible('#inventory-output'), false);
+    assert.ok(await fallback.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+    assert.deepEqual(requests.filter((url) => url !== htmlUrl), []);
+  } finally {
+    await scriptsOff.close();
+  }
+
   const context = await browser.newContext({ viewport, offline: true });
   const page = await context.newPage();
 
@@ -242,6 +266,12 @@ async function runViewportSuite(browser, htmlUrl, fixtures, viewport) {
   );
 
   // --- Scenario 4: Unlock Backup Inventory v1 -> complete set passes, tampered & missing fail closed ---
+  await page.setInputFiles('#recovery-file', {
+    name: 'future.json', mimeType: 'application/json', buffer: Buffer.from('{"format":"ghostpay-stealth-master-v2"}'),
+  });
+  await page.waitForFunction(() => document.getElementById('status')?.textContent?.includes('unsupportedVersion'));
+  assert.equal(await page.isVisible('#recovery-passphrase'), false);
+  assert.equal(await page.isDisabled('#recovery-submit'), true);
   // An inventory selected in Step 1 must use the same file and controls as Step 3.
   await page.setInputFiles('#recovery-file', fixtures.inventoryPath);
   await page.waitForSelector('#panel-inventory:not([hidden])');
@@ -306,6 +336,14 @@ async function runViewportSuite(browser, htmlUrl, fixtures, viewport) {
   assert.equal(await page.isDisabled('#inventory-verify-btn'), true);
   assert.equal(await page.isDisabled('#inventory-add-files'), true);
   assert.equal(await page.textContent('#inventory-output'), '');
+
+  await page.setInputFiles('#inventory-file', {
+    name: 'future.json', mimeType: 'application/json', buffer: Buffer.from('{"format":"ghostpay-backup-inventory-v2"}'),
+  });
+  await page.waitForFunction(() => document.getElementById('status')?.textContent?.includes('unsupportedVersion'));
+  assert.equal(await page.isVisible('#inventory-passphrase'), false);
+  assert.equal(await page.isDisabled('#inventory-unlock'), true);
+  assert.equal(await page.isVisible('#inventory-verify-section'), false);
 
   // --- Scenario 5: Wrong passphrase & tampered ciphertext fail closed with zero secret leakage ---
   await page.click('#tab-recover');
@@ -635,7 +673,7 @@ async function main() {
       chrome: CHROME_PATH,
       builtHtmlSha256: sha256Hex,
       viewports: [desktop, mobile],
-      scenariosPerViewport: 9,
+      scenariosPerViewport: 10,
     }, null, 2));
   } finally {
     if (browser !== undefined) await browser.close();

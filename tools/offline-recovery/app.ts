@@ -204,6 +204,7 @@ function init(): void {
 
   // Step 3 controls
   const inventoryFileInput = byId<HTMLInputElement>('inventory-file');
+  const inventoryPassGroup = byId<HTMLDivElement>('inventory-pass-group');
   const inventoryPassInput = byId<HTMLInputElement>('inventory-passphrase');
   const inventoryShowPass = byId<HTMLInputElement>('inventory-show-pass');
   const inventoryUnlockBtn = byId<HTMLButtonElement>('inventory-unlock');
@@ -280,6 +281,7 @@ function init(): void {
   }
 
   function clearInventoryPassphrase(): void {
+    inventoryPassGroup.hidden = selectedInventoryBytes === null;
     inventoryPassInput.value = '';
     inventoryPassInput.type = 'password';
     inventoryShowPass.checked = false;
@@ -1218,6 +1220,7 @@ function init(): void {
       try {
         const { header } = inspectBackupInventory(bytes);
         selectedInventoryBytes = bytes;
+        inventoryPassGroup.hidden = false;
         updateUnlockButtons();
         setStatus(
           'neutral',
@@ -1351,6 +1354,7 @@ function init(): void {
   });
 
   updateDeriveState();
+  byId<HTMLDivElement>('recovery-controls').hidden = false;
 }
 
 if (document.readyState === 'loading') {

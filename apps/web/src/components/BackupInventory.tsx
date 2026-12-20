@@ -1,6 +1,6 @@
 import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { BACKUP_INVENTORY_FILENAME, BACKUP_INVENTORY_LIMITS } from '@ghostpay/ux-vault/portable';
-import { compareBackupFiles, createSavedInventory } from '../lib/backupInventory';
+import { compareBackupFiles, createSavedInventory, inspectSavedInventory } from '../lib/backupInventory';
 import { displayMessage, type DisplayMessage } from '../lib/errors';
 import { downloadText, Field, Notice } from './Common';
 import { newPassphraseProblem, useExportOperation, useExportT, type ExportMessage } from './StealthExportCommon';
@@ -28,6 +28,21 @@ export function BackupInventory(): ReactNode {
   const operation = useExportOperation(reset);
   const clear = (): void => { operation.stop(); reset(); };
   const changeMode = (next: boolean): void => { clear(); setChecking(next); };
+
+  const chooseInventory = (file?: File): void => {
+    if (!file || busy) return;
+    const controller = operation.start();
+    if (pass.current) pass.current.value = '';
+    if (inventory) setFiles([]);
+    setInventory(undefined);
+    void inspectSavedInventory(file, controller.signal).then(
+      () => { if (operation.current(controller)) setInventory(file); },
+      () => {
+        if (operation.current(controller))
+          setMessage({ kind: 'error', text: { key: 'backupInventory.invalidHeader' } });
+      },
+    );
+  };
 
   const chooseFiles = (input: HTMLInputElement, append: boolean): void => {
     const selection = input.files;
@@ -98,7 +113,7 @@ export function BackupInventory(): ReactNode {
         {!checking && <p className="hint">{t('backupInventory.privacy')}</p>}
         {checking && <Field label={t('backupInventory.inventoryFile')}>{(id) => <>
           <input id={id} type="file" disabled={busy} aria-describedby={inventory ? id + '-chosen' : undefined}
-            onChange={(e) => { setInventory(e.currentTarget.files?.[0]); e.currentTarget.value = ''; }} />
+            onChange={(e) => { chooseInventory(e.currentTarget.files?.[0]); e.currentTarget.value = ''; }} />
           {inventory && <p className="hint" id={id + '-chosen'}>{t('upload.selectedFile')}</p>}
         </>}</Field>}
         <Field label={t('backupInventory.files')} hint={t('backupInventory.formats')}>{(id, hint) => <>
@@ -113,12 +128,12 @@ export function BackupInventory(): ReactNode {
           <label><input ref={temporary} type="checkbox" disabled={busy} /> {t('backupInventory.temporary')}</label>
           <p className="hint">{t('backupInventory.temporaryHint')}</p>
         </div>}
-        <Field label={t('backupInventory.passphrase')}>{(id) =>
-          <input id={id} type="password" required autoComplete={checking ? 'off' : 'new-password'} disabled={busy} ref={pass} />}</Field>
+        {(!checking || inventory) && <Field label={t('backupInventory.passphrase')}>{(id) =>
+          <input id={id} type="password" required autoComplete={checking ? 'off' : 'new-password'} disabled={busy} ref={pass} />}</Field>}
         {!checking && <Field label={t('backupInventory.repeat')}>{(id) =>
           <input id={id} type="password" required autoComplete="new-password" disabled={busy} ref={repeat} />}</Field>}
         <div className="actions">
-          <button type="submit" className="btn btn-primary" disabled={busy}>{checking ? t('backupInventory.compare') : t('backupInventory.download')}</button>
+          <button type="submit" className="btn btn-primary" disabled={busy || (checking && !inventory)}>{checking ? t('backupInventory.compare') : t('backupInventory.download')}</button>
           <button type="button" className="btn" onClick={clear}>{t('backupInventory.clear')}</button>
         </div>
         {busy && <p role="status">{t('walletAttempts.backup.busy')}</p>}

@@ -108,12 +108,50 @@ test('opens the application export offline and leaves the wallet and storage unt
   page.on('pageerror', (error) => errors.push(error.message));
   const url = pathToFileURL(html).href;
   await page.goto(url);
+  const scriptsOff = await browser.newContext({ javaScriptEnabled: false, offline: true, serviceWorkers: 'block', viewport: { width: 390, height: 844 } });
+  try {
+    const requests = [];
+    scriptsOff.on('request', (request) => requests.push(request.url()));
+    const reader = await scriptsOff.newPage();
+    await reader.goto(url);
+    const notice = reader.getByRole('region', { name: 'Scripts are off' });
+    await expect(notice).toBeVisible();
+    for (const phrase of [
+      'This page needs JavaScript', "Do not lower Tor Browser's security level", 'do not install an extension',
+      'different browser on this computer', 'switch the network off before you type the passphrase',
+      'scripts/recovery/stealth-export-recover.mjs', 'key exports and seller keystores only', 'cannot open a payment journal',
+    ]) await expect(notice).toContainText(phrase);
+    await expect(notice.locator('a, script, style, img, link, form, input, iframe')).toHaveCount(0);
+    await expect(reader.locator('#passphrase')).toBeHidden();
+    await expect(reader.locator('input:visible, button:visible')).toHaveCount(0);
+    await expect(reader.locator('#status')).toHaveText('');
+    await expect(reader.locator('#evidence')).toHaveText('');
+    assert.ok(await reader.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+    assert.deepEqual(requests.filter((request) => request !== url), []);
+  } finally {
+    await scriptsOff.close();
+  }
   const evidence = page.locator('#evidence');
   const password = page.locator('#passphrase');
+  const choose = (contents) => page.locator('#journal-file').setInputFiles({
+    name: 'payment-attempts.txt', mimeType: 'text/plain', buffer: Buffer.from(contents),
+  });
+  await expect(password).toBeHidden();
+  const guidance = page.locator('#retry-guidance');
+  await expect(guidance).toBeHidden();
+  for (const edited of [backup.replace('.v1.', '.v2.'), '\uFEFF' + backup, ' ' + backup, backup + '\r\n']) {
+    await choose(edited);
+    await expect(page.locator('#status')).toHaveText('Unable to open this journal. Check the file and passphrase.');
+    await expect(password).toBeHidden();
+    await expect(page.locator('#open-journal')).toBeDisabled();
+    await expect(guidance).toBeVisible();
+    await expect(guidance).toContainText('Keep all copies');
+    await expect(guidance).toContainText('original unedited download');
+    await expect(guidance).toContainText('cannot show that a payment failed');
+    await expect(evidence).toHaveText('');
+  }
   const open = async (contents, phrase) => {
-    await page.locator('#journal-file').setInputFiles({
-      name: 'payment-attempts.txt', mimeType: 'text/plain', buffer: Buffer.from(contents),
-    });
+    await choose(contents);
     await password.fill(phrase);
     await page.locator('#open-journal').click();
     await expect(password).toHaveValue('');
@@ -123,6 +161,10 @@ test('opens the application export offline and leaves the wallet and storage unt
   for (const text of [account, unknownKey, submittedKey, dismissedKey, originalHash, replacementHash, '37']) {
     await expect(evidence).toContainText(text, { timeout: 30000 });
   }
+  const scope = evidence.locator('#export-scope:first-child');
+  await expect(scope).toContainText('when it was saved');
+  await expect(scope).toContainText('cannot show payments made after it, or whether any record is absent');
+  await expect(guidance).toBeHidden();
   await expect(evidence.getByRole('heading', { name: 'Active attempts (2)' })).toBeVisible();
   await expect(evidence.getByRole('heading', { name: 'Dismissed payments (1)' })).toBeVisible();
   const record = (key) => evidence.locator('article').filter({ hasText: key });
@@ -135,6 +177,8 @@ test('opens the application export offline and leaves the wallet and storage unt
     await expect(page.locator('#status')).toHaveText('Unable to open this journal. Check the file and passphrase.', { timeout: 30000 });
     await expect(evidence).toHaveText('');
     await expect(page.locator('body')).not.toContainText(originalHash);
+    await expect(guidance).toBeVisible();
+    await expect(scope).toHaveCount(0);
   }
   await open(backup, passphrase);
   await expect(evidence).toContainText(originalHash, { timeout: 30000 });
@@ -149,21 +193,45 @@ test('opens the application export offline and leaves the wallet and storage unt
   await expect(record(dismissedKey).filter({ hasText: 'submitted' })).toContainText(lateHash);
   await expect(record(dismissedKey).filter({ hasText: 'unknown' })).toHaveCount(1);
   await expect(page.locator('#overlap-warning')).toContainText(repeatedId);
+  await expect(scope).toBeVisible();
+  const desktop = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+  await expect(page.locator('#overlap-warning')).toBeVisible();
+  if (desktop) await page.setViewportSize(desktop);
 
   // Delay reading a valid file so Clear deterministically wins the race.
   await page.evaluate(() => {
     const read = File.prototype.text;
     File.prototype.text = async function () {
-      await new Promise((resolveRead) => { window.releaseReaderTest = resolveRead; });
+      await new Promise((resolveRead) => {
+        window.releaseReaderTest = () => { File.prototype.text = read; resolveRead(); };
+      });
       return read.call(this);
     };
   });
-  await open(backup, passphrase);
+  await choose(backup);
   await page.waitForFunction(() => typeof window.releaseReaderTest === 'function');
+  await expect(password).toBeHidden();
   await page.locator('#clear-journal').click();
   await page.evaluate(() => window.releaseReaderTest());
-  await expect(page.locator('#open-journal')).toBeEnabled();
+  await expect(page.locator('#open-journal')).toBeDisabled();
+  await expect(password).toBeHidden();
   await expect(evidence).toHaveText('');
+  await expect(page.locator('#status')).toHaveText('');
+
+  // Clear must also win during a real asynchronous decryption. A subsequent selection remains usable.
+  await choose(backup);
+  await password.fill(passphrase);
+  await page.evaluate(() => {
+    document.getElementById('open-journal').click();
+    document.getElementById('clear-journal').click();
+  });
+  await expect(password).toBeHidden();
+  await choose(backup);
+  await expect(page.locator('#open-journal')).toBeEnabled({ timeout: 30000 });
+  await expect(evidence).toHaveText('');
+  await page.locator('#clear-journal').click();
   await expect(page.locator('#status')).toHaveText('');
   assert.deepEqual(await page.evaluate(() => window.readerTestCalls), []);
   // Firefox can omit the initial file navigation from request events. In all
