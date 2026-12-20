@@ -473,3 +473,20 @@ Remaining gates are exact-head CI settlement and independent bounded validation/
 
 No consolidation lease, merge, rerun, deployment, workflow enablement, source-ref deletion or source-ref change occurred. Payments-enabled release remains **NO-GO**.
 
+
+### Checkpoint — 2026-12-20T08:18:20.985Z — #1033 c10dc9d CI settled; Mythril is known 10-finding subset (marker: gp-final-pr1033-c10dc9d-ci-mythril-known10)
+
+The exact active owner-lane [#1033](https://github.com/djshellshoxxx/GhostPay/pull/1033) head remains `c10dc9d423a8a741b0d94a008e3942a7bfa1242c`, tree `bb131c7025eda873496a5b869eb5810ce3928163`, exactly matching GitHub test-merge [799d8824](https://github.com/djshellshoxxx/GhostPay/commit/799d8824a4cc0a1f35e59093d880a64c29ed5e18) on unchanged main `d428dffc57472149bf64bfced016965a972e3b7a`.
+
+All exact-head allowed workflows settled. Eight succeeded: [CI](https://github.com/djshellshoxxx/GhostPay/actions/runs/50593825364), [Pages](https://github.com/djshellshoxxx/GhostPay/actions/runs/50593825325), [Integration](https://github.com/djshellshoxxx/GhostPay/actions/runs/50593825310), [CLI operator qualification](https://github.com/djshellshoxxx/GhostPay/actions/runs/50593825302), [Tor Browser compatibility](https://github.com/djshellshoxxx/GhostPay/actions/runs/50593825329), [mobile browser qualification](https://github.com/djshellshoxxx/GhostPay/actions/runs/50593825333), [Hosting kit](https://github.com/djshellshoxxx/GhostPay/actions/runs/50593825314), and [Beta acceptance](https://github.com/djshellshoxxx/GhostPay/actions/runs/50593825290). [Contract analysis](https://github.com/djshellshoxxx/GhostPay/actions/runs/50593825330) failed only in Mythril; Echidna succeeded. Two separately successful P13/TFHE workflows remain cancelled-scope and are excluded rather than counted.
+
+The Mythril artifact [17353904726](https://github.com/djshellshoxxx/GhostPay/actions/runs/50593825330/artifacts/17353904726), ZIP SHA-256 `4c87d11c75444afe35db6f7dfc4e5a30bc297949c6ee571e696c9743001d9dfd`, was independently downloaded and parsed. Metadata pins requested and checkout commits to exact head, runner exit 1, complete untruncated 254,863-byte report, report SHA-256 `a0b3b39165d9c31e3b6b89db486e1f032d7ddbb88a6121a86478ab679e984753`. All five target documents completed with `success: true`. The report has 10 findings (seven Low, three Medium).
+
+A field-for-field identity comparison against the previously reconciled exact-head artifact 17343613540 shows the new set is a strict subset: all 10 identities are unchanged and previously matched #819 R1–R11; the earlier Low SWC-113 `PolicyAccountFactory.deploy` record at `PolicyAccountFactory.sol:132`, PC 1781 did not reproduce. There are no new identities. R12 and R13 also remain absent. #1033 changes no contract source.
+
+The strict contract gate remains correctly red because the approved #819 disposition mechanism is not on main; this comparison does not import approval authority or suppress evidence. #1033 still has no independent approving review, and branch-local active owner claims remain current. Main is unprotected with required checks and reviews unset and zero rulesets. The integration lock remains released generation 90 at `fc64e08dfaa078400b71f1b68432ec8006ef73f8`. Inventory remains 1,186 refs / 1,143 distinct tips / 35 archive refs / 262 open PRs.
+
+Remaining gates are independent exact-tree review and bounded validation; explicit non-FHE scope acceptance; protected approval/check enforcement; resolution through a refreshed, protected #819 disposition gate or owner-approved equivalent preserving the analyzer evidence; then the active owner's normal non-force lease/merge/release and post-main verification.
+
+No consolidation lease, merge, rerun, deployment, workflow enablement, source-ref deletion or source-ref change occurred. Payments-enabled release remains **NO-GO**.
+
