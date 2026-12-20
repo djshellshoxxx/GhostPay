@@ -6881,3 +6881,5 @@ Network documentation follow-up, 2026-12-20. Codex offline worker on `mission/ne
 Coordinator extended network guidance ownership on the same branch/base to English RPC guidance in `apps/web/locales/en.json`, a focused `apps/web/src/i18n/privacyWording.test.ts` regression and a short note on the lifetime of lean-browser labels. Existing native-review gating stays unchanged.
 
 Lead, `beta/standard-integration-20261220` at `f00ee65a6`, owns the shared height predicate in chain-adapters logs, payment verification and the attempted payment height check. Reuse the existing cap for receipts and avoid false telemetry matches. Preserve the privacy and receipt gates.
+
+Lead on `beta/standard-integration-20261220` at `183141a5a` reconciles docs/privacy/CORE_PRIVACY_RETENTION.md and core-privacy-retention.json with the two remaining limits, and cites existing account-scoped journal and archive recovery tests. Both partial rows must stay partial. Keep earlier test evidence separate from release candidate evidence.

@@ -1,9 +1,9 @@
 {
   "format": "ghostpay-core-privacy-retention/1",
   "clause": "AGENTS.md: Owner clarification — mandatory shared-core privacy preservation (2026-11-25)",
-  "baseSha": "79389d42ad60d58017e002f5ce031f0ebdddaf4c",
-  "reviewed": "2026-12-09",
-  "review": "AI-assisted source review and test runs. Not an audit. No anonymity or unlinkability claim.",
+  "baseSha": "183141a5ab66afc406d9c73b312c0f4aa9dc3395",
+  "reviewed": "2026-12-20",
+  "review": "AI-assisted integration review. Historical results are identified in CORE_PRIVACY_RETENTION.md. Static checks establish the presence of cited tests only. No anonymity or unlinkability claim.",
   "profile": "lean (apps/web/src/AppLean.tsx, GitHub Pages build); browser specs run with GHOSTPAY_LOCAL_BUILD_PROFILE=lean",
   "mechanisms": [
     {
@@ -801,12 +801,13 @@
       ],
       "userDocs": [
         "docs/user/privacy-limits.md",
-        "deploy/TOR.md"
+        "deploy/TOR.md",
+        "docs/pages/tor-rpc-compatibility.md"
       ],
       "evidence": "(cd apps/web && npx vitest run src/lib/scanPrivacy.test.ts src/views/Settings.scanPrivacy.test.tsx src/views/Scan.privacy.test.tsx --coverage=false)",
       "limits": "Proves the Tor Browser / local-proxy preference changes disclosure copy truthfully (states GhostPay cannot verify Tor or SOCKS) and that required-proxy never silently downgrades to direct. The browser spec runs in ordinary Chromium and says it cannot certify Tor routing. Nothing proves behaviour in real Tor Browser. No anonymity claim.",
-      "gap": "Tor Browser acceptance never run (docs/engineering/RELEASE_READINESS_20261126.md:82 \"Not run\"); the only Tor-labelled browser spec uses ordinary Chromium (apps/web/e2e/https-rpc-compatibility.spec.ts:13-14); onion service in deploy/TOR.md is untested (docs/user/privacy-limits.md:65). Transport is a user-declared preference (apps/web/src/lib/scanPrivacy.ts:10-11), so compatibility is unproven.",
-      "followUp": "Separate core follow-up: run and record a Tor Browser acceptance pass (scan, pay, sweep with the Tor Browser preference) before any Tor compatibility claim beyond the disclosure copy."
+      "gap": "Ordinary Chromium cannot establish Tor Browser behavior. The Tor Browser workflow exercises static HTTPS and onion hosting with synthetic network fixtures. It does not establish live routing or qualify the complete payment and recovery journey.",
+      "followUp": "Record Tor Browser results against the specific release candidate and qualify scan, pay, sweep and independent recovery separately before claiming compatibility."
     },
     {
       "id": "sweep-linkability-warnings",
@@ -900,7 +901,8 @@
         "apps/web/src/views/SellerKeys.tsx",
         "apps/web/src/lib/stealthExport.ts",
         "apps/web/src/components/StealthExportMaster.tsx",
-        "apps/web/src/components/StealthExportArchive.tsx"
+        "apps/web/src/components/StealthExportArchive.tsx",
+        "apps/web/src/components/WalletAttemptsBackup.tsx"
       ],
       "tests": [
         {
@@ -914,6 +916,10 @@
         {
           "file": "apps/web/src/components/StealthExportArchive.test.tsx",
           "title": "shows the distinct count and chain before confirming and exports one encrypted archive"
+        },
+        {
+          "file": "apps/web/src/components/WalletAttemptsBackup.test.tsx",
+          "title": "restores only the exporting account and chain in a fresh profile before a concurrent retry can reach a wallet"
         }
       ],
       "browserSpecs": [
@@ -924,16 +930,25 @@
         {
           "file": "apps/web/e2e/recovery.spec.ts",
           "title": "cross-browser recovery: A backup -> independent B, B re-encrypts under a new passphrase"
+        },
+        {
+          "file": "apps/web/e2e/flows.spec.ts",
+          "title": "restores an encrypted attempt in a fresh profile offline and refuses the same invoice after reload"
+        },
+        {
+          "file": "apps/web/e2e/stealth-archive-recovery.spec.ts",
+          "title": "archive and master backup export behind re-authentication; a fresh browser recovers the payment key and the master keys"
         }
       ],
       "userDocs": [
         "docs/user/recover-stealth-payment-keys.md",
-        "docs/user/privacy-limits.md"
+        "docs/user/privacy-limits.md",
+        "docs/guides/getting-started-payers.md"
       ],
-      "evidence": "(cd apps/web && npx vitest run src/lib/keystore.test.ts src/lib/session.test.ts src/components/StealthExportArchive.test.tsx --coverage=false)",
+      "evidence": "(cd apps/web && npx vitest run src/lib/keystore.test.ts src/lib/session.test.ts src/components/StealthExportArchive.test.tsx src/components/WalletAttemptsBackup.test.tsx --coverage=false)",
       "limits": "Lean offers an encrypted seller-keystore download with verify-the-exact-file, an encrypted payment-key archive and master export. Encrypted at rest with a user passphrase (scrypt + authenticated cipher); a weak passphrase or lost file is not recoverable. The backup-panel lean spec asserts the tag archive is absent, it does not prove an alternative exists.",
-      "gap": "Lean has no encrypted export/import of the local tag vault (client labels and optional scan-history texts): BackupPanel/TagArchive/tagArchive.ts are mounted only by full App.tsx (apps/web/src/App.tsx:26 sellerArchive={<BackupPanel />}; SellerKeys renders props.archive at apps/web/src/views/SellerKeys.tsx:710) and rejected from the lean bundle by apps/web/scripts/localBuildProfile.mjs:123. Lean Scan still writes tags to the vault (apps/web/src/views/Scan.tsx:591-632), so labels are lost if the browser profile is wiped.",
-      "followUp": "Separately scoped core work: add a lean-safe encrypted tag/label backup (or explicitly document that lean tags are non-portable) without importing full-only BackupPanel."
+      "gap": "The lean Pages build keeps payment labels in the current browser profile. Clearing site data deletes them. The encrypted tag archive is available only in the full build.",
+      "followUp": "Keep the lean limit visible in the backup guide and verify it against the lean exclusion check. Any change to that boundary needs a separate review."
     },
     {
       "id": "independent-recovery",
