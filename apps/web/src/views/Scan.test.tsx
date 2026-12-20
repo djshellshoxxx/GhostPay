@@ -8,6 +8,7 @@ import * as scanClient from '../lib/scanClient';
 import { clearSession, generateSession, importSession, withSessionSecrets } from '../lib/session';
 import * as sessionModule from '../lib/session';
 import { SETTINGS_KEY } from '../lib/settings';
+import { SOURCE_TRANSLATOR } from '../i18n/context';
 import { FAKE_ANNOUNCER, FAKE_ROUTER } from '../test/fakeManifest';
 import { backedManifest, withManifestChain } from '../test/manifestChain';
 import { InlineWorker } from '../test/inlineWorker';
@@ -367,7 +368,7 @@ describe('Scan and receive', () => {
     const created: string[] = [];
     const createRpc: Services['createRpc'] = (_c, url) => {
       created.push(url);
-      return Promise.resolve(new URL(url).host === 'rpc2.test' ? secondary : withManifestChain(primary));
+      return Promise.resolve(withManifestChain(new URL(url).host === 'rpc2.test' ? secondary : primary));
     };
     const user = await openScan(makeServices({ loadManifest: loaded, createRpc }));
     await user.type(screen.getByLabelText('Start block'), '100');
@@ -740,7 +741,8 @@ describe('Scan and receive', () => {
     expect(await screen.findByText(/UNSIGNED DEV MANIFEST/)).toBeTruthy();
     await user.type(screen.getByLabelText('Start block'), '0');
     await user.click(screen.getByRole('button', { name: 'Start scan' }));
-    expect((await screen.findByRole('alert')).textContent).toMatch(/do not match the deployment manifest/);
+    expect((await screen.findByRole('alert')).textContent).toContain(SOURCE_TRANSLATOR.t('scan.error.manifestMismatch'));
+    expect(rpc.calls.some((c) => c.method === 'eth_getLogs')).toBe(false);
   });
   it('aborts pending scan setup when identical seller keys are cleared and reimported', async () => {
     generateSession();

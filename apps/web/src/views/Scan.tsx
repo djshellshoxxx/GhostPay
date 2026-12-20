@@ -1,4 +1,4 @@
-import { findChain, tokensForChain, verifyClaimedPayment, withSignal, type RpcClient } from '@ghostpay/chain-adapters';
+import { createReconciledClient, findChain, tokensForChain, verifyClaimedPayment, withSignal, type RpcClient } from '@ghostpay/chain-adapters';
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Field, Mono, Notice } from '../components/Common';
 import { isNeedsRpcMessage, NeedsRpcNotice } from '../components/NeedsRpcNotice';
@@ -322,7 +322,10 @@ export function Scan(): ReactNode {
           }
           cursor = { nextBlock: BigInt(start.trim()) };
         }
-        const checked = await verifyManifestState(manifest, withSignal(rpc, ctl.signal));
+        // Cross-check public contract reads only on the scan path the user authorized. Both clients
+        // retain their route guards during the disagreement retry. Log requests stay windowed below.
+        const readback = rpc2 === undefined ? rpc : createReconciledClient(rpc, rpc2, { sleep: services.sleep });
+        const checked = await verifyManifestState(manifest, withSignal(readback, ctl.signal));
         assertScopeCurrent();
         assertScanPath();
         if (checked.status !== 'loaded') {

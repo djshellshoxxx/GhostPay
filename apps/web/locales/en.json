@@ -979,7 +979,7 @@
     "scan.error.noRpc": "Configure an RPC for this chain in Settings first.",
     "scan.error.secondRpc": "Scan blocked: the second RPC configured for this chain could not be used. Check it in Settings, or remove it to scan with one provider.",
     "scan.error.startBlock": "Enter the block number to start scanning from.",
-    "scan.error.manifestMismatch": "Scan blocked: the contracts on this chain do not match the deployment manifest.",
+    "scan.error.manifestMismatch": "Scan blocked because the configured RPCs could not confirm that the contracts match the deployment manifest. Check your RPC settings and try again.",
     "scan.error.reorg": "A scan reorg was detected, but encrypted reconciliation invalidation could not be committed. Stop relying on historical records until this is resolved.",
     "scan.error.observationLimit": "The scan observation safety limit was reached. Start a fresh scan to continue.",
     "scan.error.discrepancy": "The second RPC provider disagreed on {count} check(s). Results may be incomplete or forged; checkpoints were not advanced. Try another provider.",
