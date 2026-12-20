@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { File as BrowserFile } from 'node:buffer';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readJournalSnapshot, updateJournalSnapshot } from './attemptJournalStorage';
 import {
@@ -479,9 +480,17 @@ describe('portable C07 payment evidence', () => {
     await expect(importAttemptJournal(backup, 'other passphrase')).rejects.toThrow();
     const tampered = backup.slice(0, -1) + (backup.endsWith('a') ? 'b' : 'a');
     await expect(importAttemptJournal(tampered, pass)).rejects.toThrow();
+    // jsdom lacks File.text(). Node's File implements it, including removal of a leading UTF-8 BOM.
+    // Only size and text() are consumed. The Node and DOM declarations disagree on the type returned by bytes().
+    const download = (contents: string): Blob => new BrowserFile([contents], 'ghostpay-wallet-attempts.txt') as unknown as Blob;
+    for (const edited of ['\uFEFF' + backup, ' ' + backup, backup + '\r\n']) {
+      await expect(importAttemptJournal(download(edited), pass)).rejects.toThrow();
+    }
     expect(await readJournalSnapshot()).toBeUndefined();
     expect(readAttempts()).toEqual([existing]);
     await importAttemptJournal(backup, pass);
+    expect(await withAttemptJournal(readAttempts)).toEqual(expect.arrayContaining([...rows, unknown, existing]));
+    await importAttemptJournal(download(backup), pass);
     expect(await withAttemptJournal(readAttempts)).toEqual(expect.arrayContaining([...rows, unknown, existing]));
     await finishReturnedAttempt(unknown, hexOf(99));
     await importAttemptJournal(backup, pass);

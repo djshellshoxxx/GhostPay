@@ -889,6 +889,7 @@ export async function importAttemptJournal(file: string | Blob, passphrase: stri
     try {
       const contents = typeof file === 'string' ? file : await file.text();
       assertCurrent?.();
+      if (contents.length !== size) throw new Error('Invalid journal backup'); // File.text() can drop a BOM from the ASCII envelope.
       plain = await openJournalBackup(contents, passphrase, MAX_ATTEMPT_JOURNAL_PLAINTEXT_BYTES);
     } catch { return fail(); }
     assertCurrent?.();
