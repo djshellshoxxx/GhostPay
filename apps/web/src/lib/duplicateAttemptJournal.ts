@@ -68,6 +68,8 @@ export interface WalletAttempt extends AttemptInput {
   readonly replacements?: readonly string[];
 }
 function fail(): never { throw new UserFacingError({ key: 'error.duplicateAttemptJournal.theWalletAttemptJournalIsUnavailableOrInvalidNoNew' }); }
+// i18n-use: error.duplicateAttemptJournal.combinedOverLimit
+function combinedOverLimit(): never { throw new UserFacingError({ key: 'error.duplicateAttemptJournal.combinedOverLimit' }); }
 
 /** keccak256 of canonical JSON `[chainId, from, to, data, value (decimal)]`: identifies the exact call without storing it. */
 export function attemptTxDigest(chainId: number, from: string, to: string, data: string, value: bigint): string {
@@ -236,7 +238,7 @@ function mergeRecords(
     }
     return fail();
   }
-  if (merged.length > maxAttempts) return fail();
+  if (merged.length > maxAttempts) return combinedOverLimit();
   return merged;
 }
 interface ReturnedAttempt {
@@ -508,6 +510,9 @@ async function updateBrowserJournal<T>(
           : a.id !== confirmedClearKey && a.key !== confirmedClearKey);
       }
       let raw = JSON.stringify(strictMigration ? mergeRecords(remaining, retained) : mergeRetainedRecords(remaining, retained));
+      // Check the actual staging copy after any authorized exact-ID recovery and optional digest deferral.
+      // Validated records serialize to ASCII. Preserve all original stores if the union still cannot fit.
+      if (raw.length > MAX_BYTES) return combinedOverLimit();
       const staged: AttemptStorage = {
         getItem: () => raw,
         setItem: (_key, value) => { raw = value; },
@@ -675,6 +680,7 @@ export function preflightAttemptAdmission(input: AttemptInput, access: JournalAc
     const old = legacy === undefined ? [] : readStore(legacy);
     const retained = readReturnedAttempts(storage);
     const visible = mergeRecords(mergeRecords(local, old), retained);
+    if (JSON.stringify(visible).length > MAX_BYTES) return combinedOverLimit();
     const matching = (record: WalletAttempt): boolean => record.key === input.key;
     if (!old.some(matching) || local.some(matching) || retained.some(matching)) {
       prepareAdmission(input, visible, () => '00000000-0000-4000-8000-000000000000');

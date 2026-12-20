@@ -9,6 +9,7 @@ import {
   clearAttemptLocked,
   exportAttemptJournal,
   importAttemptJournal,
+  preflightAttemptAdmission,
   readAttempts,
   diagnoseAttemptJournal,
   finishAttempt,
@@ -208,6 +209,12 @@ describe('diagnoseAttemptJournal (QA-I1)', () => {
     expect(overUnion.snapshot).toBe('readable');
     expect(overUnion.mirror).toBe('readable');
     expect(overUnion.complete).toBe(false);
+    const operation = vi.fn();
+    const combinedError = { translation: { key: 'error.duplicateAttemptJournal.combinedOverLimit' } };
+    await expect(withAttemptJournal(operation)).rejects.toMatchObject(combinedError);
+    expect(operation).not.toHaveBeenCalled();
+    expect(await readJournalSnapshot()).toBe(JSON.stringify(batch1));
+    expect(localStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBe(JSON.stringify(batch2));
 
     // Over-100k-byte valid union across mirror + snapshot -> complete: false
     const largeMirror = Array.from({ length: 65 }, (_, i) =>
@@ -228,6 +235,19 @@ describe('diagnoseAttemptJournal (QA-I1)', () => {
     await updateJournalSnapshot(() => ({ result: undefined, snapshot: JSON.stringify(largeSnapshot) }));
     window.localStorage.setItem(ATTEMPT_JOURNAL_KEY, JSON.stringify(largeMirror));
     expect((await diagnoseAttemptJournal()).complete).toBe(false);
+    await expect(withAttemptJournal(operation)).rejects.toMatchObject(combinedError);
+    expect(operation).not.toHaveBeenCalled();
+    expect(await readJournalSnapshot()).toBe(JSON.stringify(largeSnapshot));
+    expect(localStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBe(JSON.stringify(largeMirror));
+
+    // The same oversized union in the mirror and legacy tab must also fail in the pre-disclosure check.
+    sessionStorage.setItem(ATTEMPT_JOURNAL_KEY, JSON.stringify(largeSnapshot));
+    const lock = vi.spyOn(navigator.locks, 'request');
+    const input = { key: keyOf(10000), chainId: CHAIN, account: ACCOUNT, kind: 'payment' } as const;
+    expect(() => preflightAttemptAdmission(input, {})).toThrow(/exceed the journal's safety limit when combined/);
+    expect(lock).not.toHaveBeenCalled();
+    expect(localStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBe(JSON.stringify(largeMirror));
+    expect(sessionStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBe(JSON.stringify(largeSnapshot));
   });
 
   it('marks complete false if an in-memory retained outcome conflicts with stored snapshot', async () => {
