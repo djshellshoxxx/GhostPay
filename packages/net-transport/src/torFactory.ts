@@ -40,6 +40,8 @@ export interface TorTransportFactory {
    * probe through Tor without contacting any third-party IP-check service.
    */
   selfTest(opts?: SelfTestOptions): Promise<SelfTestResult>;
+  /** Rotates cached RFC 1929 stream-isolation credentials for `purpose` so subsequent calls use a new Tor circuit. */
+  rotateCircuit(purpose: Purpose): void;
   /** Returns a chain-adapters `RpcTransport` bound to the given isolation purpose. */
   rpcTransport(purpose: Purpose): RpcTransport;
   /**
@@ -202,6 +204,10 @@ export function createTorTransportFactory(rawConfig: TorConfig, opts: TorFactory
       const ok = checks.every((c) => c.ok);
       blocked = !ok;
       return { ok, checks };
+    },
+    rotateCircuit(purpose: Purpose): void {
+      checkPurpose(purpose);
+      creds.next(purpose, true);
     },
     rpcTransport(purpose: Purpose): RpcTransport {
       checkPurpose(purpose);

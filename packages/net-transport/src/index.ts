@@ -81,3 +81,11 @@ export { requestOverTunnel, postOverTunnel } from './request.js';
 export type { RequestLimits, TunnelRequestOptions, TunnelResponse, OpenTunnel, TlsExtras } from './request.js';
 export { createTorTransportFactory } from './torFactory.js';
 export type { TorTransportFactory, TorFactoryOptions, TorFetchDefaults } from './torFactory.js';
+export {
+  IDEMPOTENT_RPC_METHODS,
+  isIdempotentJsonRpcBody,
+  isTorRetryableError,
+  createResilientTorTransport,
+  createResilientTorFetch,
+} from './resilience.js';
+export type { TorResilienceOptions } from './resilience.js';
