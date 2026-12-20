@@ -98,6 +98,14 @@ A matching pin establishes continuity with a key. It cannot establish a person's
 on a previously parsed invoice, supply `pinnedSigners` again. The SDK reserves `mode: 'test'` for local chain IDs
 31337–31399. Base Sepolia uses the default mode with `expectedChainId: 84532`.
 
+For a passphrase-protected invoice, supply `passphrase` to `toLink` when creating the link. Share it separately and
+pass it to `client.invoices.verify` or `verifyFragment` during review. A protected link opened without its passphrase
+yields `PASSPHRASE_REQUIRED`.
+`PASSPHRASE_POLICY` indicates an invalid passphrase format, while `PASSPHRASE` covers an incorrect passphrase or a
+damaged link. `PASSPHRASE_UNEXPECTED` indicates that the supplied passphrase was for a link without passphrase protection.
+Each returns `parsed: false` without a verdict. Invalid review settings, such as a malformed chain ID or clock value,
+can throw a typed error instead. Keep the passphrase out of logs and URLs.
+
 ## Keep the fragment private
 
 - Treat the entire `#gpi=v1.` fragment as a secret. With `encrypt: true`, the fragment carries the key for `lineItems`
@@ -109,8 +117,9 @@ on a previously parsed invoice, supply `pinnedSigners` again. The SDK reserves `
   in Tor Browser and paste the bare fragment into Pay. The full-link example above deliberately rejects bare fragments.
 
 The invoice helpers run without a network request. Creation can throw `SdkInputError` for bad link options or
-`SdkInvoiceError` for a schema or encoding failure. Use `invoiceCode` and `path` where available. Invalid verification
-options can also throw. See the [verification rules](../../docs/remote/usability/specs/invoice-verification-api.md)
+`SdkInvoiceError` for a schema or encoding failure. `invoiceBuilder` copies ordinary data from defaults and patches
+when supplied. Missing required fields surface when you call `build()`. Use `invoiceCode` and `path` where available.
+See the [verification rules](../../docs/remote/usability/specs/invoice-verification-api.md)
 and [privacy limits](../../docs/user/privacy-limits.md).
 
 To check these examples from the repository root, run `npx vitest run --root packages/sdk src/readme.test.ts`.

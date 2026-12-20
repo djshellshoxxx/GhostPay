@@ -3,7 +3,7 @@ import { buildInvoice, encodeCheckoutLink, extractInvoiceFragment, parseInvoiceL
 import { SdkConfigError, SdkInvoiceError } from './errors.js';
 import { TypedEmitter, type SdkEventListener } from './events.js';
 import { createMerchantApi, normalizeBaseUrl, type FetchLike, type MerchantApi } from './merchant.js';
-import { verifyFragment, type FragmentVerification, type VerifyOptions } from './verify.js';
+import { verifyFragment, type FragmentVerification, type VerifyFragmentOptions } from './verify.js';
 
 export interface ClientOptions {
   /** Merchant API base URL. Only needed for `client.merchant.*`; creating a client never touches the network. */
@@ -27,7 +27,7 @@ export interface GhostPayClient {
     toLink(signed: SignedInvoice, options?: LinkOptions): Promise<string>;
     parseLink(link: string, options?: ParseOptions): Promise<ParsedInvoice>;
     /** Parse + verify with the client's clock. Never throws on a bad link; see `parsed`. */
-    verify(link: string, options?: Omit<VerifyOptions, 'nowSeconds'> & { readonly nowSeconds?: number }): Promise<FragmentVerification>;
+    verify(link: string, options?: Omit<VerifyFragmentOptions, 'nowSeconds'> & { readonly nowSeconds?: number }): Promise<FragmentVerification>;
   };
   readonly merchant: MerchantApi;
   /** Test hook: how many listener exceptions were swallowed. */
@@ -88,12 +88,13 @@ export function createClient(options: ClientOptions = {}): GhostPayClient {
         }),
       parseLink: (link, o) => guarded(() => parseInvoiceLink(link, o)),
       verify: async (link, o) => {
-        const { nowSeconds = Math.floor(nowMs() / 1000), pinnedSigners, expectedChainId, mode } = o ?? {};
+        const { nowSeconds = Math.floor(nowMs() / 1000), pinnedSigners, expectedChainId, mode, passphrase } = o ?? {};
         const result = await verifyFragment(extractInvoiceFragment(link) ?? '', {
           nowSeconds,
           ...(pinnedSigners === undefined ? {} : { pinnedSigners }),
           ...(expectedChainId === undefined ? {} : { expectedChainId }),
           ...(mode === undefined ? {} : { mode }),
+          ...(passphrase === undefined ? {} : { passphrase }),
         });
         if (result.parsed)
           emitter.emit(Object.freeze({ type: 'invoice.verified', at: nowMs(), ok: result.verdict.ok, trust: result.verdict.trust, blockers: result.verdict.blockers }));

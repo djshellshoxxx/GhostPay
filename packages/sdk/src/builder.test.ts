@@ -1,3 +1,4 @@
+import type { NewInvoice } from '@ghostpay/invoice-schema';
 import { describe, expect, it } from 'vitest';
 import { buildInvoice, encodeInvoiceLink, invoiceBuilder, parseInvoiceLink, signInvoiceWith } from './builder.js';
 import { SdkInputError, SdkInvoiceError } from './errors.js';
@@ -65,5 +66,41 @@ describe('builder', () => {
     expect(base.build(testRng()).memo).toBe('Ref #42');
     expect(other.build(testRng()).memo).toBe('Other');
     expect(() => invoiceBuilder().build()).toThrow(SdkInvoiceError);
+  });
+
+  it('takes ownership of partial defaults and patches when creating each builder', () => {
+    const item = { description: 'Original work', quantity: '1', unitMinorUnits: '200' };
+    const lineItems = [item];
+    const defaults = { memo: 'Original memo', lineItems };
+    const base = invoiceBuilder(defaults);
+    defaults.memo = 'Later memo';
+    item.unitMinorUnits = '800';
+    lineItems.length = 0;
+
+    const patch = input({ memo: 'New invoice' });
+    const other = base.with(patch);
+    Reflect.set(patch.quote, 'source', 'later:source');
+    const missing: Partial<NewInvoice> = input();
+    Reflect.deleteProperty(missing, 'memo');
+    Reflect.deleteProperty(missing, 'lineItems');
+    expect(base.with(missing).build(testRng())).toMatchObject({ memo: 'Original memo', lineItems: [{ unitMinorUnits: '200' }] });
+    expect(other.build(testRng())).toMatchObject({ memo: 'New invoice', quote: { source: 'chainlink:eth-usd' } });
+  });
+
+  it('refuses accessors and inconsistent descriptors before combining caller fields', () => {
+    let reads = 0;
+    const accessor = Object.defineProperty(input(), 'memo', { get: () => { reads++; return 'different'; } });
+    expect(() => invoiceBuilder(accessor)).toThrow(SdkInvoiceError);
+    expect(() => invoiceBuilder().with(accessor)).toThrow(SdkInvoiceError);
+    expect(reads).toBe(0);
+
+    const changed = new Proxy(input(), {
+      get: (target, field, receiver): unknown => field === 'memo' ? 'inconsistent' : Reflect.get(target, field, receiver),
+    });
+    expect(() => invoiceBuilder().with(changed)).toThrow(SdkInvoiceError);
+
+    const quote = Object.defineProperty(input().quote, 'source', { get: () => { reads++; return 'different'; } });
+    expect(() => invoiceBuilder({ quote })).toThrow(SdkInvoiceError);
+    expect(reads).toBe(0);
   });
 });

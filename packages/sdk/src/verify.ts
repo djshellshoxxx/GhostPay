@@ -51,6 +51,11 @@ export interface VerifyOptions {
   readonly mode?: 'live' | 'test' | 'any';
 }
 
+export interface VerifyFragmentOptions extends VerifyOptions {
+  /** Optional passphrase shared separately from a passphrase-protected invoice link. */
+  readonly passphrase?: string;
+}
+
 /** Structured, UI-ready verification result. */
 export interface Verdict {
   /** True only when there are no `block` warnings. Not a statement about the seller's identity. */
@@ -174,21 +179,25 @@ function verdict(
 }
 
 /**
- * Parses a `#gpi=v1.` fragment and verifies it in one step, without throwing on bad input.
+ * Parses and verifies a `#gpi=v1.` fragment. Failure to open or parse the fragment returns a code.
  *
  * @param fragment Fragment string (bearer secret: never log it).
- * @param options Clock, pinned signers and policy.
+ * @param options Clock, pinned signers, policy and the passphrase if the link requires one.
  * @returns `parsed: false` with the invoice-schema error code, or the invoice plus its verdict.
  * @throws {SdkInvoiceError} If `nowSeconds` is invalid.
  * @throws {SdkInputError} If `options`, `mode`, or `expectedChainId` is invalid.
  * @security Parse failures (including unexpected ones, as `UNKNOWN`) are reported by code only (no input echoed) and never yield a verdict. No network is used.
  * @testVector verdict-matrix
  */
-export async function verifyFragment(fragment: string, options: VerifyOptions): Promise<FragmentVerification> {
+export async function verifyFragment(fragment: string, options: VerifyFragmentOptions): Promise<FragmentVerification> {
   const policy = validatePolicyOptions(options);
   let parsed: ParsedInvoice;
   try {
-    parsed = await parseFragment(fragment, snapshotPins(options.pinnedSigners));
+    const { pinnedSigners, passphrase } = options;
+    parsed = await parseFragment(fragment, {
+      ...snapshotPins(pinnedSigners),
+      ...(passphrase === undefined ? {} : { passphrase }),
+    });
   } catch (e) {
     return { parsed: false, invoiceCode: e instanceof InvoiceError ? e.code : 'UNKNOWN', verdict: undefined };
   }

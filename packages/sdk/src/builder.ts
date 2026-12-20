@@ -4,6 +4,8 @@ import {
   parseFragment,
   signInvoice,
   FRAGMENT_PREFIX,
+  MAX_LINE_ITEMS,
+  SchemaError,
   type EncodeOptions,
   type Invoice,
   type NewInvoice,
@@ -141,12 +143,61 @@ export interface InvoiceBuilder {
   readonly build: (rng?: RandomSource) => Invoice;
 }
 
+/** Copy the bounded, ordinary data used by invoice fields before defaults and patches are merged. */
+function copyBuilderData(source: unknown, depth: number): unknown {
+  if (source === null || typeof source !== 'object') return source;
+  const keys = Reflect.ownKeys(source);
+  // The deepest object in an invoice is a line item inside the lineItems array.
+  if (depth > 2 || keys.length > MAX_LINE_ITEMS + 1) throw new SchemaError('$');
+
+  const read = (key: string, enumerable = true): unknown => {
+    const field = Object.getOwnPropertyDescriptor(source, key);
+    if (field?.enumerable !== enumerable || !Object.hasOwn(field, 'value')) throw new SchemaError('$');
+    const value: unknown = Reflect.get(source, key);
+    if (!Object.is(value, field.value)) throw new SchemaError('$');
+    return value;
+  };
+  if (Array.isArray(source)) {
+    const length = read('length', false);
+    if (typeof length !== 'number' || !Number.isSafeInteger(length) || length < 0 || length > MAX_LINE_ITEMS || keys.length !== length + 1) {
+      throw new SchemaError('$');
+    }
+    return Array.from({ length }, (_, index) => copyBuilderData(read(String(index)), depth + 1));
+  }
+
+  const prototype: unknown = Object.getPrototypeOf(source);
+  if (prototype !== null && prototype !== Object.prototype) throw new SchemaError('$');
+  const copy = Object.create(null) as Record<string, unknown>;
+  for (const key of keys) {
+    if (typeof key !== 'string') throw new SchemaError('$');
+    copy[key] = copyBuilderData(read(key), depth + 1);
+  }
+  return copy;
+}
+
+function snapshotBuilderFields(fields: Partial<NewInvoice>): Partial<NewInvoice> {
+  return wrapInvoice(() => {
+    try {
+      if (typeof fields !== 'object' || fields === null || Array.isArray(fields)) throw new SchemaError('$');
+      return copyBuilderData(fields, 0) as Partial<NewInvoice>;
+    } catch {
+      // A caller's property lookup can throw an error containing sensitive input.
+      throw new SchemaError('$');
+    }
+  });
+}
+
+function builderFromFields(fields: Partial<NewInvoice>): InvoiceBuilder {
+  return {
+    with: (patch) => builderFromFields({ ...fields, ...snapshotBuilderFields(patch) }),
+    build: (rng) => buildInvoice(fields as NewInvoice, rng),
+  };
+}
+
 /**
- * Creates an {@link InvoiceBuilder}. Missing required fields surface as `SdkInvoiceError` at `build()`.
+ * Creates an {@link InvoiceBuilder}. Defaults and patches must be ordinary data and are copied on entry.
+ * Missing required fields surface as `SdkInvoiceError` at `build()`.
  */
 export function invoiceBuilder(defaults: Partial<NewInvoice> = {}): InvoiceBuilder {
-  return {
-    with: (patch) => invoiceBuilder({ ...defaults, ...patch }),
-    build: (rng) => buildInvoice(defaults as NewInvoice, rng),
-  };
+  return builderFromFields(snapshotBuilderFields(defaults));
 }

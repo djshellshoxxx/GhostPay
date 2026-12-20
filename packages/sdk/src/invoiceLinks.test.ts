@@ -59,6 +59,35 @@ describe('portable checkout invoice links', () => {
     expect(JSON.stringify(events)).not.toContain(passphrase);
   });
 
+  it('verifies a separately shared passphrase with the existing chain and signer policy', async () => {
+    const events: SdkEvent[] = [];
+    const client = createClient({ now: () => NOW * 1000, onEvent: (event) => { events.push(event); } });
+    const passphrase = 'violet comet maple lantern';
+    const page = 'https://pay.example.test/GhostPay/';
+    const link = await client.invoices.toLink(signed, { baseUrl: page, passphrase, rng: testRng(), scryptN: 2 ** 15 });
+    const policy = { expectedChainId: 84532, pinnedSigners: [SIGNER] };
+    const withPassphrase = { ...policy, passphrase };
+    await expect(client.invoices.verify(link, withPassphrase)).resolves.toMatchObject({
+      parsed: true, invoice: signed.invoice, verdict: { ok: true, trust: 'trusted-seller' },
+    });
+    await expect(verifyFragment(link.slice(page.length), { ...withPassphrase, nowSeconds: NOW, expectedChainId: 8453 }))
+      .resolves.toMatchObject({ parsed: true, verdict: { ok: false, blockers: ['chain-mismatch'] } });
+    for (const [credentials, invoiceCode] of [
+      [policy, 'PASSPHRASE_REQUIRED'],
+      [{ ...policy, passphrase: 'different synthetic passphrase' }, 'PASSPHRASE'],
+      [{ ...policy, passphrase: 'short' }, 'PASSPHRASE_POLICY'],
+    ] as const) {
+      await expect(client.invoices.verify(link, credentials)).resolves.toEqual({ parsed: false, invoiceCode, verdict: undefined });
+    }
+    const unprotected = await client.invoices.toLink(signed, { baseUrl: page });
+    await expect(client.invoices.verify(unprotected, withPassphrase))
+      .resolves.toEqual({ parsed: false, invoiceCode: 'PASSPHRASE_UNEXPECTED', verdict: undefined });
+    const serialized = JSON.stringify(events);
+    expect(serialized).not.toContain(passphrase);
+    expect(serialized).not.toContain(link);
+    expect(serialized).not.toContain('different synthetic passphrase');
+  }, 15_000);
+
   it('preserves non-enumerable privacy options and refuses a malformed encryption switch', async () => {
     const options = Object.defineProperty({ rng: testRng() }, 'encrypt', { value: true });
     const link = await encodeInvoiceLink(signed, options);

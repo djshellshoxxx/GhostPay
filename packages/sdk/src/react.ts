@@ -1,5 +1,6 @@
-import type { FragmentVerification, VerifyOptions } from './verify.js';
+import type { FragmentVerification, VerifyFragmentOptions } from './verify.js';
 import { verifyFragment } from './verify.js';
+import { snapshotPins } from './builder.js';
 import type { GhostPayClient } from './client.js';
 import type { SdkEvent } from './events.js';
 
@@ -17,12 +18,17 @@ export type VerdictState =
   | { readonly status: 'loading' }
   | { readonly status: 'done'; readonly result: FragmentVerification };
 
+const UNKNOWN_VERDICT = Object.freeze({
+  status: 'done',
+  result: Object.freeze({ parsed: false, invoiceCode: 'UNKNOWN', verdict: undefined }),
+} as const);
+
 export interface ReactHooks {
   /**
    * Verifies a fragment (typically `location.hash`) whenever it or the policy inputs change.
    * `null` means idle. Stale async results are discarded; the fragment is never logged or sent anywhere.
    */
-  useInvoiceVerdict: (fragment: string | null, options: VerifyOptions) => VerdictState;
+  useInvoiceVerdict: (fragment: string | null, options: VerifyFragmentOptions) => VerdictState;
   /** Subscribes to a client's local events for the component's lifetime. */
   useGhostPayEvents: (client: GhostPayClient, handler: (event: SdkEvent) => void) => void;
 }
@@ -37,28 +43,48 @@ export interface ReactHooks {
 export function createReactHooks(React: ReactLike): ReactHooks {
   return {
     useInvoiceVerdict(fragment, options) {
-      const [state, setState] = React.useState<VerdictState>({ status: 'idle' });
-      const pinKey = options.pinnedSigners?.join(',') ?? '';
+      const { nowSeconds, expectedChainId, mode, passphrase } = options;
+      let pins: ReturnType<typeof snapshotPins> | undefined;
+      try {
+        pins = snapshotPins(options.pinnedSigners);
+      } catch {
+        // Malformed policies yield an unparsed result rather than falling back to no pins.
+      }
+      const pinKey = pins === undefined ? undefined : JSON.stringify(pins.pinnedSigners ?? []);
+      const inputs = [fragment, nowSeconds, expectedChainId, mode, pinKey, passphrase] as const;
+      const [state, setState] = React.useState<{ inputs: typeof inputs; verdict: VerdictState } | undefined>(undefined);
       React.useEffect(() => {
         if (fragment === null) {
-          setState({ status: 'idle' });
+          setState(undefined);
+          return undefined;
+        }
+        if (pins === undefined) {
+          setState({ inputs, verdict: UNKNOWN_VERDICT });
           return undefined;
         }
         let cancelled = false;
-        setState({ status: 'loading' });
-        void verifyFragment(fragment, options).then(
+        const publish = (verdict: VerdictState): void => {
+          if (!cancelled) setState({ inputs, verdict });
+        };
+        publish({ status: 'loading' });
+        void verifyFragment(fragment, {
+          nowSeconds,
+          ...(expectedChainId === undefined ? {} : { expectedChainId }),
+          ...(mode === undefined ? {} : { mode }),
+          ...pins,
+          ...(passphrase === undefined ? {} : { passphrase }),
+        }).then(
           (result) => {
-            if (!cancelled) setState({ status: 'done', result });
+            publish({ status: 'done', result });
           },
-          () => {
-            if (!cancelled) setState({ status: 'done', result: { parsed: false, invoiceCode: 'UNKNOWN', verdict: undefined } });
-          },
+          () => { publish(UNKNOWN_VERDICT); },
         );
         return () => {
           cancelled = true;
         };
-      }, [fragment, options.nowSeconds, options.expectedChainId, options.mode, pinKey]);
-      return state;
+      }, inputs);
+      // A new input can render before the previous effect is cleaned up.
+      return state && inputs.every((value, index) => Object.is(value, state.inputs[index])) ? state.verdict : { status: 'idle' };
     },
     useGhostPayEvents(client, handler) {
       React.useEffect(() => client.on(handler), [client, handler]);
