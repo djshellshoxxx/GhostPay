@@ -1,5 +1,6 @@
 import { RejectSpikeDetector } from './rejectSpike.js';
 import { randomUUID } from 'node:crypto';
+import { chmodSync, lstatSync, unlinkSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import {
@@ -112,8 +113,20 @@ function parseJson(buf: Buffer): unknown {
   }
 }
 
+/** Removes an existing stale socket ONLY if `lstat` confirms it is a Unix socket; refuses regular files or symlinks. */
+function removeStaleSocket(path: string): void {
+  try {
+    const st = lstatSync(path);
+    if (!st.isSocket()) throw new Error('listen.unix target exists and is not a socket');
+    unlinkSync(path);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return;
+    throw e;
+  }
+}
+
 /**
- * The HTTP front end: routing, CORS allowlist, security headers, body limits, IP rate limit and
+ * The HTTP front end: routing, CORS allowlist, security headers, body limits, IP or owner+global rate limit and
  * graceful shutdown. All business rules live in {@link RelayerService}.
  */
 export class RelayerHttpServer {
@@ -123,6 +136,7 @@ export class RelayerHttpServer {
   private readonly proxies: TrustedProxies;
   private readonly quoteBudget: TokenBucketLimiter;
   private draining = false;
+  private boundUnixPath: string | undefined;
   private readonly rejects: RejectSpikeDetector;
 
   public constructor(private readonly d: HttpDeps) {
@@ -138,18 +152,41 @@ export class RelayerHttpServer {
     this.server = createServer({ maxHeaderSize: 8192 }, (req, res) => {
       void this.handle(req, res);
     });
-    this.server.headersTimeout = 10_000;
-    this.server.requestTimeout = 15_000;
+    const torInbound = d.config.listenUnix !== undefined || d.config.allowOnionOrigins || rl.bucketBy === 'owner+global';
+    this.server.headersTimeout = torInbound ? 20_000 : 10_000;
+    this.server.requestTimeout = torInbound ? 30_000 : 15_000;
     this.server.keepAliveTimeout = 5_000;
     this.server.maxConnections = 1024;
   }
 
   /**
-   * Starts listening on the configured host/port.
+   * Starts listening on the configured Unix socket (`listenUnix`) or TCP host/port.
    *
-   * @returns The bound address (port 0 binds an ephemeral port).
+   * @returns The bound address (port 0 binds an ephemeral port; Unix sockets report `{ address: path, family: 'unix', port: 0 }`).
    */
   public listen(): Promise<AddressInfo> {
+    const unixPath = this.d.config.listenUnix;
+    if (unixPath !== undefined) {
+      return new Promise((resolve, reject) => {
+        try {
+          removeStaleSocket(unixPath);
+        } catch (e) {
+          return reject(e instanceof Error ? e : new Error('failed to prepare Unix socket'));
+        }
+        this.server.once('error', reject);
+        this.server.listen(unixPath, () => {
+          this.server.removeListener('error', reject);
+          try {
+            chmodSync(unixPath, 0o600);
+          } catch (e) {
+            this.server.close();
+            return reject(e instanceof Error ? e : new Error('failed to chmod Unix socket'));
+          }
+          this.boundUnixPath = unixPath;
+          resolve({ address: unixPath, family: 'unix', port: 0 });
+        });
+      });
+    }
     return new Promise((resolve, reject) => {
       this.server.once('error', reject);
       this.server.listen(this.d.config.port, this.d.config.host, () => {
@@ -161,7 +198,7 @@ export class RelayerHttpServer {
 
   /**
    * Graceful shutdown: stop accepting, answer new requests 503, let queued sweeps settle, then close
-   * all connections after the configured grace period at the latest.
+   * all connections after the configured grace period at the latest and clean up any bound Unix socket.
    */
   public async close(): Promise<void> {
     this.draining = true;
@@ -178,6 +215,15 @@ export class RelayerHttpServer {
     await Promise.race([Promise.all([this.d.service.shutdown(), closed]), grace]);
     this.server.closeAllConnections();
     await closed;
+    if (this.boundUnixPath !== undefined) {
+      const path = this.boundUnixPath;
+      this.boundUnixPath = undefined;
+      try {
+        removeStaleSocket(path);
+      } catch {
+        // Best-effort cleanup on shutdown.
+      }
+    }
   }
 
   private send(c: Ctx, status: number, body: unknown, extra: Readonly<Record<string, string>> = {}): void {
@@ -296,13 +342,19 @@ export class RelayerHttpServer {
         return;
       case '/v1/quote':
       case '/v1/sweep': {
-        const { key: clientKey, group: clientGroupKey } = this.clientKeys(req);
-        const limit = this.d.ipLimiter.take(clientKey, clientGroupKey);
-        if (!limit.ok) throw new RelayerError(429, 'rate_limited_ip', limit.retryAfterSeconds);
-        if (path === '/v1/quote') {
-          // Many /32s or /64s of one network share a group budget, so one network cannot drain the global one (L5-03).
-          const group = this.d.quoteGroupLimiter.take(clientGroupKey);
-          if (!group.ok) throw new RelayerError(429, 'rate_limited_ip', group.retryAfterSeconds);
+        let clientKey: string | undefined;
+        let clientGroupKey: string | undefined;
+        if (this.d.config.rateLimit.bucketBy !== 'owner+global') {
+          const keys = this.clientKeys(req);
+          clientKey = keys.key;
+          clientGroupKey = keys.group;
+          const limit = this.d.ipLimiter.take(clientKey, clientGroupKey);
+          if (!limit.ok) throw new RelayerError(429, 'rate_limited_ip', limit.retryAfterSeconds);
+          if (path === '/v1/quote') {
+            // Many /32s or /64s of one network share a group budget, so one network cannot drain the global one (L5-03).
+            const group = this.d.quoteGroupLimiter.take(clientGroupKey);
+            if (!group.ok) throw new RelayerError(429, 'rate_limited_ip', group.retryAfterSeconds);
+          }
         }
         const ct = req.headers['content-type'];
         if (ct === undefined || !JSON_TYPE.test(ct)) throw new RelayerError(415, 'unsupported_media_type');
@@ -315,13 +367,14 @@ export class RelayerHttpServer {
         } else {
           const sweep = parseSweepRequest(body);
           c.chainId = sweep.chainId;
+          const ownerBucket = `onion:${sweep.sweep.owner.toLowerCase()}`;
           this.send(
             c,
             200,
             await this.d.service.sweep(sweep, {
               requestId: c.requestId,
-              clientKey,
-              clientGroupKey,
+              clientKey: clientKey ?? ownerBucket,
+              clientGroupKey: clientGroupKey ?? ownerBucket,
             }),
           );
         }

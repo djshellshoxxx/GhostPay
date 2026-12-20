@@ -1,0 +1,24 @@
+# Hardened Tor SOCKS5h egress daemon configuration for GhostPay relayer outbound traffic
+# (RPC reads, secondary RPC corroboration, private tx submit, and alert webhooks).
+# Verify syntax before starting: `tor --verify-config -f deploy/tor/torrc.relayer-egress.example`
+
+DataDirectory /var/lib/tor-egress
+Log notice stderr
+RunAsDaemon 0
+AvoidDiskWrites 1
+
+# Loopback-only SOCKS5h listener with RFC 1929 stream isolation.
+# GhostPay sends unique per-purpose / per-request credentials (`gp1-<purpose>-<id>`),
+# so IsolateSOCKSAuth isolates health checks, reads, secondary providers, and tx submits
+# onto separate Tor circuits.
+SocksPort 127.0.0.1:9050 IsolateSOCKSAuth IsolateDestAddr IsolateDestPort
+
+# Refuse SOCKS4 / SOCKS5 IP-literal leaks (defense in depth alongside GhostPay's ATYP 0x03 enforcement).
+SafeSocks 1
+
+# Disable unused control and DNS listeners unless explicitly required by your supervisor.
+ControlPort 0
+DNSPort 0
+
+# Staging tip: temporarily add `TestSocks 1` to log every safe vs unsafe SOCKS request
+# during integration testing, then remove it in production to minimize logs.

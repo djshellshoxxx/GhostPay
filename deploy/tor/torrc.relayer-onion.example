@@ -1,0 +1,31 @@
+# Hardened Tor v3 Onion Service configuration for the GhostPay relayer.
+# Run as a dedicated service user; never share keys across hosts.
+# Verify syntax before starting: `tor --verify-config -f deploy/tor/torrc.relayer-onion.example`
+
+DataDirectory /var/lib/tor
+Log notice stderr
+SocksPort 0
+ControlPort 0
+RunAsDaemon 0
+AvoidDiskWrites 1
+
+# Dedicated v3 hidden service directory (mode 0700, owned by the tor user).
+HiddenServiceDir /var/lib/tor/ghostpay-relayer
+HiddenServiceVersion 3
+
+# Recommended when Tor and the relayer share a dedicated service UID/container user:
+# forward onion port 80 directly to the relayer Unix domain socket (mode 0600, owner-only).
+# Configure relayer with `"listen": { "unix": "/run/ghostpay/relayer.sock" }`,
+# `"allowOnionOrigins": true`, and `"rateLimit": { "bucketBy": "owner+global" }`.
+HiddenServicePort 80 unix:/run/ghostpay/relayer.sock
+
+# Alternative when running Tor and the relayer under separate Linux users or containers
+# (still set `"allowOnionOrigins": true` and `"rateLimit": { "bucketBy": "owner+global" }`):
+# HiddenServicePort 80 127.0.0.1:8787
+
+# DoS & flood hardening for public onion services (Tor >= 0.4.8 with Equi-X PoW support).
+HiddenServicePoWDefensesEnabled 1
+HiddenServiceMaxStreams 64
+HiddenServiceMaxStreamsCloseCircuit 1
+
+# Single-hop non-anonymous mode is intentionally NOT enabled.

@@ -16,6 +16,7 @@ import {
 } from '@ghostpay/chain-adapters';
 import {
   NetTransportError,
+  isValidV3OnionHost,
   parseTorConfig,
   parseTorEnv,
   validateOnionUrl,
@@ -70,11 +71,18 @@ export interface ChainRuntimeConfig {
   readonly manifest?: DeploymentManifest;
 }
 
+/** Rate-limit bucketing strategy (`owner+global` avoids collapsing distinct Tor users onto 127.0.0.1 or Unix sockets). */
+export type RateLimitBucketBy = 'ip' | 'owner+global';
+
 /** Resolved relayer configuration. */
 export interface RelayerConfig {
   readonly host: string;
   readonly port: number;
+  /** Optional Unix domain socket path for Tor `HiddenServicePort 80 unix:<path>` (mutually exclusive with host/port). */
+  readonly listenUnix?: string;
   readonly allowedOrigins: readonly string[];
+  /** Permit canonical Tor v3 `http://<56-base32>.onion` origins in `allowedOrigins`. Default `false`. */
+  readonly allowOnionOrigins: boolean;
   readonly allowInsecureLocalhostRpc: boolean;
   /** Outbound transport for all relayer RPC, source check, and alert webhook traffic. */
   readonly upstreamTransport: UpstreamTransportConfig;
@@ -87,6 +95,7 @@ export interface RelayerConfig {
   readonly minDeadlineSeconds: number;
   readonly maxDeadlineSeconds: number;
   readonly rateLimit: {
+    readonly bucketBy?: RateLimitBucketBy;
     readonly ipPerMinute: number;
     readonly ipBurst: number;
     readonly ownerPerMinute: number;
@@ -210,7 +219,7 @@ function objectAt(v: unknown, path: string, required: readonly string[], optiona
   return wrap(() => parseObject(v, 'config', required, optional), path);
 }
 
-function parseOrigins(v: unknown): string[] {
+function parseOrigins(v: unknown, allowOnionOrigins: boolean): string[] {
   if (!Array.isArray(v) || v.length === 0 || v.length > 32) return bad('allowedOrigins', 'must be a non-empty array (max 32)');
   return v.map((x: unknown): string => {
     if (typeof x !== 'string') return bad('allowedOrigins', 'entries must be strings');
@@ -220,9 +229,18 @@ function parseOrigins(v: unknown): string[] {
     } catch {
       return bad('allowedOrigins', 'entry is not a URL');
     }
+    if (u.origin !== x) return bad('allowedOrigins', 'entries must be exact origins with no path, query, or fragment');
+    const bareHost = u.hostname.toLowerCase().replace(/\.+$/, '');
+    if (bareHost.endsWith('.onion')) {
+      const exactRawHost = x.slice(u.protocol.length + 2).split(':')[0] ?? '';
+      if (!isValidV3OnionHost(exactRawHost) || !(u.protocol === 'https:' || (u.protocol === 'http:' && allowOnionOrigins))) {
+        return bad('allowedOrigins', 'onion entries must be canonical lowercase v3 .onion origins (http requires allowOnionOrigins: true)');
+      }
+      return x;
+    }
     const local = u.hostname === 'localhost' || u.hostname === '127.0.0.1';
-    if (u.origin !== x || !(u.protocol === 'https:' || (u.protocol === 'http:' && local))) {
-      return bad('allowedOrigins', 'entries must be exact https origins (http only for localhost); no wildcards');
+    if (!(u.protocol === 'https:' || (u.protocol === 'http:' && local))) {
+      return bad('allowedOrigins', 'entries must be exact https origins (http only for localhost or v3 .onion with allowOnionOrigins); no wildcards');
     }
     return x;
   });
@@ -574,19 +592,43 @@ export function parseConfig(raw: unknown, ctx: ConfigContext): RelayerConfig {
     raw,
     '$',
     ['allowedOrigins', 'chains'],
-    ['listen', 'upstream', 'allowDevChain', 'allowInsecureLocalhostRpc', 'trustedProxies', 'allowFeeToHotKey', 'gas', 'quoteTtlSeconds', 'deadline', 'rateLimit', 'breaker', 'lossBudget', 'queue', 'shutdownGraceSeconds', 'metricsTokenEnv', 'alertWebhookUrlEnv', 'state'],
+    ['listen', 'upstream', 'allowOnionOrigins', 'allowDevChain', 'allowInsecureLocalhostRpc', 'trustedProxies', 'allowFeeToHotKey', 'gas', 'quoteTtlSeconds', 'deadline', 'rateLimit', 'breaker', 'lossBudget', 'queue', 'shutdownGraceSeconds', 'metricsTokenEnv', 'alertWebhookUrlEnv', 'state'],
   );
   const stateFile = parseState(o['state'], ctx);
   const upstreamTransport = parseUpstreamTransport(o['upstream'], ctx);
   const allowOnionHttp = upstreamTransport.type === 'socks5h' && upstreamTransport.tor.allowOnion;
-  const listen = sub(o, 'listen', '$', ['host', 'port']);
+  const allowOnionOrigins = boolOr(o, 'allowOnionOrigins', '$', false);
+  const listen = sub(o, 'listen', '$', ['host', 'port', 'unix']);
+  let listenUnix: string | undefined;
+  if (listen['unix'] !== undefined) {
+    if (listen['host'] !== undefined || listen['port'] !== undefined) {
+      return bad('listen.unix', 'mutually exclusive with listen.host and listen.port');
+    }
+    const u = listen['unix'];
+    if (typeof u !== 'string' || !isAbsolute(u) || u.length < 2 || u.length > 104 || u.includes('\0') || u.endsWith('/')) {
+      return bad('listen.unix', 'must be an absolute POSIX socket path (<= 104 chars, no trailing slash)');
+    }
+    listenUnix = u;
+  }
   const host = listen['host'] ?? '127.0.0.1';
   if (typeof host !== 'string' || host === '' || host.length > 255) return bad('listen.host', 'invalid');
   const dl = sub(o, 'deadline', '$', ['minSeconds', 'maxSeconds']);
   const minDeadlineSeconds = numberOr(dl, 'minSeconds', 'deadline', 30, 1, MAX_DEADLINE_WINDOW_SECONDS);
   const maxDeadlineSeconds = numberOr(dl, 'maxSeconds', 'deadline', MAX_DEADLINE_WINDOW_SECONDS, 1, MAX_DEADLINE_WINDOW_SECONDS);
   if (minDeadlineSeconds >= maxDeadlineSeconds) return bad('deadline', 'minSeconds must be below maxSeconds');
-  const rl = sub(o, 'rateLimit', '$', ['ipPerMinute', 'ipBurst', 'ownerPerMinute', 'ownerBurst', 'maxKeys', 'saltRotationHours', 'quoteGlobalPerMinute', 'quoteGlobalBurst', 'quoteGroupPerMinute', 'quoteGroupBurst']);
+  const rl = sub(o, 'rateLimit', '$', ['bucketBy', 'ipPerMinute', 'ipBurst', 'ownerPerMinute', 'ownerBurst', 'maxKeys', 'saltRotationHours', 'quoteGlobalPerMinute', 'quoteGlobalBurst', 'quoteGroupPerMinute', 'quoteGroupBurst']);
+  const rawBucketBy = rl['bucketBy'];
+  let bucketBy: RateLimitBucketBy;
+  if (rawBucketBy === undefined) {
+    bucketBy = listenUnix !== undefined ? 'owner+global' : 'ip';
+  } else if (rawBucketBy === 'ip' || rawBucketBy === 'owner+global') {
+    if (listenUnix !== undefined && rawBucketBy === 'ip') {
+      return bad('rateLimit.bucketBy', 'listen.unix requires bucketBy = "owner+global" (Unix sockets have no client IP)');
+    }
+    bucketBy = rawBucketBy;
+  } else {
+    return bad('rateLimit.bucketBy', 'must be "ip" or "owner+global"');
+  }
   const br = sub(o, 'breaker', '$', ['windowSize', 'minSamples', 'failureRatio', 'cooldownSeconds', 'probeTimeoutSeconds']);
   const lb = sub(o, 'lossBudget', '$', ['windowSeconds', 'perKeyWei', 'globalWei', 'maxKeys']);
   const ga = sub(o, 'gas', '$', ['coverPercent', 'maxMovePercent', 'quoteCacheSeconds', 'griefReserveBps']);
@@ -604,7 +646,9 @@ export function parseConfig(raw: unknown, ctx: ConfigContext): RelayerConfig {
   return {
     host,
     port: numberOr(listen, 'port', 'listen', 8787, 0, 65535),
-    allowedOrigins: parseOrigins(o['allowedOrigins']),
+    ...(listenUnix === undefined ? {} : { listenUnix }),
+    allowedOrigins: parseOrigins(o['allowedOrigins'], allowOnionOrigins),
+    allowOnionOrigins,
     allowInsecureLocalhostRpc,
     upstreamTransport,
     trustedProxies: parseTrustedProxies(o['trustedProxies']),
@@ -620,6 +664,7 @@ export function parseConfig(raw: unknown, ctx: ConfigContext): RelayerConfig {
     minDeadlineSeconds,
     maxDeadlineSeconds,
     rateLimit: {
+      bucketBy,
       ipPerMinute: numberOr(rl, 'ipPerMinute', 'rateLimit', 30, 1, 100_000, false),
       ipBurst: numberOr(rl, 'ipBurst', 'rateLimit', 10, 1, 100_000, false),
       ownerPerMinute: numberOr(rl, 'ownerPerMinute', 'rateLimit', 6, 1, 100_000, false),

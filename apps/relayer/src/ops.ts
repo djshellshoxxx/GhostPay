@@ -133,7 +133,7 @@ export function checkConfig(d: OpsDeps): number {
     if (config.upstreamTransport.type === 'socks5h') {
       d.out(`upstream: socks5h (isolate=${config.upstreamTransport.tor.isolate}, strict=${String(config.upstreamTransport.tor.strict)})`);
     }
-    d.out(`listen: ${config.host}:${String(config.port)}`);
+    d.out(`listen: ${config.listenUnix === undefined ? `${config.host}:${String(config.port)}` : `unix:${config.listenUnix}`}`);
     return 0;
   } catch (e) {
     d.err(`fatal: ${safeMessage(e)}`);
