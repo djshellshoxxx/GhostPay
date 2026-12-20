@@ -802,6 +802,8 @@ export interface ReceiptInfo {
 
 export interface PollReceiptOptions {
   readonly expectedFrom?: Address;
+  /** Direct standard-checkout approve or revoke. These do not emit a router announcement. */
+  readonly standardApproval?: boolean;
   readonly expectedAnnouncer?: Address;
   readonly expectedStealth?: Address;
   readonly expectedAnnouncementData?: Hex;
@@ -821,8 +823,9 @@ export async function pollReceipt(
   attempts = 20,
   options?: PollReceiptOptions,
 ): Promise<ReceiptInfo | undefined> {
-  // Only a standard router payment supplies an expected announcement. A sparse receipt cannot establish its outcome.
+  // A sparse receipt cannot establish an allowance change or a standard router payment.
   const routerPayment = options?.expectedAnnouncer !== undefined || options?.expectedStealth !== undefined || options?.expectedAnnouncementData !== undefined;
+  const requireCanonical = routerPayment || options?.standardApproval === true;
   for (let i = 0; i < attempts; i++) {
     const r = await rpc.request('eth_getTransactionReceipt', [hash]);
     if (r !== null) {
@@ -842,10 +845,10 @@ export async function pollReceipt(
           throw new UserFacingError({ key: 'error.wallet.yourRPCReturnedAnUnexpectedReceiptShape' });
         }
         if (getAddress(o['to']) !== getAddress(expectedTo)) throw new SubmissionMismatchError('receipt destination');
-        if (routerPayment && options?.expectedFrom === undefined) {
+        if (requireCanonical && options?.expectedFrom === undefined) {
           throw new UserFacingError({ key: 'error.wallet.yourRPCReturnedAnUnexpectedReceiptShape' });
         }
-        if (routerPayment || o['from'] !== undefined) {
+        if (requireCanonical || o['from'] !== undefined) {
           if (typeof o['from'] !== 'string' || !isAddress(o['from'], { strict: false })) {
             throw new UserFacingError({ key: 'error.wallet.yourRPCReturnedAnUnexpectedReceiptShape' });
           }
@@ -858,10 +861,10 @@ export async function pollReceipt(
           throw new UserFacingError({ key: 'error.wallet.yourRPCReturnedAnUnexpectedReceiptShape' });
         }
         blockNumber = parseQuantity(o['blockNumber']);
-        if (routerPayment && !isSupportedBlockHeight(blockNumber)) {
+        if (requireCanonical && !isSupportedBlockHeight(blockNumber)) {
           throw new UserFacingError({ key: 'error.wallet.yourRPCReturnedAnUnexpectedReceiptShape' });
         }
-        if (routerPayment || o['blockHash'] !== undefined) {
+        if (requireCanonical || o['blockHash'] !== undefined) {
           if (typeof o['blockHash'] !== 'string' || !HASH_RE.test(o['blockHash'])) {
             throw new UserFacingError({ key: 'error.wallet.yourRPCReturnedAnUnexpectedReceiptShape' });
           }
@@ -878,7 +881,7 @@ export async function pollReceipt(
         }
         const fields = block as Record<string, unknown>;
         if (typeof fields['hash'] !== 'string' || fields['hash'].toLowerCase() !== blockHash ||
-          ((routerPayment || fields['number'] !== undefined) && receiptQuantity(fields['number']) !== blockNumber)) {
+          ((requireCanonical || fields['number'] !== undefined) && receiptQuantity(fields['number']) !== blockNumber)) {
           throw new UserFacingError({ key: 'error.wallet.yourRPCReturnedAnUnexpectedReceiptShape' });
         }
       }

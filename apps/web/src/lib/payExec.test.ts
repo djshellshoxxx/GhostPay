@@ -1112,10 +1112,9 @@ describe('submitTx compares a transaction that only became visible after it was 
       mutateTx: (tx) => ({ ...tx, data: `${String(tx['data']).slice(0, -64)}${'f'.repeat(64)}` }),
     }));
     let lookupsSoFar = 0;
-    const rpc = chainSeeing(wallet, (m, params) => {
+    const rpc = chainSeeing(wallet, (m) => {
       if (m === 'eth_call') return `0x${'0'.repeat(64)}`;
       if (m === 'eth_getTransactionByHash' && ++lookupsSoFar <= 6) return null;
-      if (m === 'eth_getTransactionReceipt') return { transactionHash: params[0], status: '0x1', blockNumber: '0x64', to: USDC_84532 };
       return undefined;
     });
     const rt = { rpc, nowSeconds: () => NOW, sleep };
@@ -1123,6 +1122,7 @@ describe('submitTx compares a transaction that only became visible after it was 
     const error: unknown = await grantApproval(session, ctx, plan, rt, noStatus).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(PostBroadcastError);
     expect(error).toMatchObject({ cause: { field: 'call data' } });
+    expect(lookupsSoFar).toBe(7);
   });
 
   it('a receipt missing destination (to: null) fails closed even when the RPC reports status 0x1', async () => {
@@ -1140,7 +1140,7 @@ describe('submitTx compares a transaction that only became visible after it was 
   });
 });
 
-describe('an approval or revoke whose transaction the RPC never returns is not relied on (B2-R2)', () => {
+describe('approval and revoke require both a matching transaction and a canonical receipt (B2-R2)', () => {
   /** Receipts appear, the transaction never does; the allowance is the amount of the approve the wallet really sent. */
   const receiptOnlyChain = (wallet: MockWallet): MockRpc =>
     chainSeeing(wallet, (m) => {
@@ -1148,6 +1148,34 @@ describe('an approval or revoke whose transaction the RPC never returns is not r
       return m === 'eth_call' ? `0x${wallet.sent === undefined ? '0'.repeat(64) : String(wallet.sent['data']).slice(-64)}` : undefined;
     });
   const sends = (w: MockWallet): number => w.calls.filter((c) => c.method === 'eth_sendTransaction').length;
+
+  it.each(['grant', 'revoke'] as const)('keeps a submitted %s unresolved if the receipt lacks sender or canonical block evidence', async (action) => {
+    for (const omitted of ['from', 'blockHash', 'number'] as const) {
+      const journal = stubAttemptJournal();
+      const { ctx, session, wallet } = await setup();
+      const rpc = chainSeeing(wallet, (method, params) => {
+        if (method === 'eth_call') {
+          const value = action === 'grant' && wallet.sent !== undefined ? ctx.request.grossAmount : 0n;
+          return `0x${value.toString(16).padStart(64, '0')}`;
+        }
+        if (method === 'eth_getTransactionReceipt' && omitted !== 'number') {
+          return { ...checkoutReceipt(params[0], wallet.sent), [omitted]: undefined };
+        }
+        if (method === 'eth_getBlockByNumber' && omitted === 'number') return { hash: checkoutBlock(params[0]).hash };
+        return undefined;
+      });
+      const have = action === 'grant' ? 0n : ctx.request.grossAmount;
+      const plan: ApprovalPlan = { token: USDC_84532, spender: FAKE_ROUTER, need: ctx.request.grossAmount, have, required: have === 0n };
+      const operation = action === 'grant' ? grantApproval : revokeApproval;
+      const hash = `0x${'9'.repeat(64)}`;
+      const result = operation(session, ctx, plan, { rpc, nowSeconds: () => NOW, sleep }, noStatus);
+      await expect(result, omitted).rejects.toMatchObject({
+        hash, cause: { translation: { key: 'error.wallet.yourRPCReturnedAnUnexpectedReceiptShape' } },
+      });
+      expect(JSON.parse(journal.get(ATTEMPT_JOURNAL_KEY) ?? '[]')).toMatchObject([{ kind: 'approval', status: 'submitted', hash }]);
+      expect(sends(wallet)).toBe(1);
+    }
+  });
 
   it('a larger approve swapped in for the same spender passes the readback but stops before the payment', async () => {
     const journal = stubAttemptJournal();

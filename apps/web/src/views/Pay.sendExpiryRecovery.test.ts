@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { checkoutBlock, checkoutReceipt } from '../test/checkoutReceipt';
 import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { invoiceDigest } from '@ghostpay/invoice-schema';
@@ -43,7 +44,8 @@ function chainSeeing(wallet: MockWallet) {
       const s = wallet.sent;
       return s === undefined ? null : { hash: params[0], from: s['from'], to: s['to'], input: s['data'], value: s['value'], chainId: '0x14a34' };
     }
-    if (method === 'eth_getTransactionReceipt') return { transactionHash: params[0], status: '0x1', blockNumber: '0x64', to: wallet.sent?.['to'] };
+    if (method === 'eth_getTransactionReceipt') return checkoutReceipt(params[0], wallet.sent);
+    if (method === 'eth_getBlockByNumber') return checkoutBlock(params[0]);
     if (method === 'eth_gasPrice') return '0x3b9aca00';
     if (method === 'eth_call' && (params[0] as { to?: unknown }).to === '0x420000000000000000000000000000000000000F') return `0x${'0'.repeat(64)}`;
     throw new Error(`unexpected ${method}`);
@@ -192,7 +194,8 @@ describe('Pay: send-time stale recovery, revoke interactions, and unreadable-jou
         if (String(sent['to']).toLowerCase() === USDC) allowance = BigInt(`0x${String(sent['data']).slice(-64)}`);
         return { hash: params[0], from: sent['from'], to: sent['to'], input: sent['data'], value: sent['value'], chainId: '0x14a34' };
       }
-      if (method === 'eth_getTransactionReceipt') return { transactionHash: params[0], status: '0x1', blockNumber: '0x64', to: sent?.['to'] };
+      if (method === 'eth_getTransactionReceipt') return checkoutReceipt(params[0], sent);
+      if (method === 'eth_getBlockByNumber') return checkoutBlock(params[0]);
       if (method === 'eth_gasPrice') return '0x3b9aca00';
       if (method === 'eth_estimateGas') return '0xfde8';
       throw new Error(`unexpected ${method}`);

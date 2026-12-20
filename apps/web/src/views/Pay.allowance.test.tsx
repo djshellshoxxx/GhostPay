@@ -328,7 +328,8 @@ describe('Pay: M02 ERC-20 allowance correctness across all 8 states', () => {
         if (method === 'eth_getTransactionByHash') {
           return s === undefined ? null : { hash: params[0], from: s['from'], to: s['to'], input: s['data'], value: s['value'], chainId: '0x14a34' };
         }
-        if (method === 'eth_getTransactionReceipt') return { transactionHash: params[0], status: '0x0', blockNumber: '0x64', to: s?.['to'] };
+        if (method === 'eth_getTransactionReceipt') return checkoutReceipt(params[0], s, '0x0');
+        if (method === 'eth_getBlockByNumber') return checkoutBlock(params[0]);
         if (method === 'eth_gasPrice') return '0x3b9aca00';
         if (method === 'eth_estimateGas') return '0xfde8';
         throw new Error(`unexpected ${method}`);

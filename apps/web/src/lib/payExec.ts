@@ -156,7 +156,7 @@ export async function submitTx(
   assertCurrent?: () => void,
   onBroadcast?: BroadcastFn,
   attempt?: WalletAttemptOptions,
-  receiptExpectation?: SubmitReceiptExpectation,
+  receiptExpectation?: SubmitReceiptExpectation | { readonly standardApproval: true },
 ): Promise<SubmitResult> {
   assertCurrent?.();
   reportTransactionStatus(status, { phase: 'awaiting-authorization', message: { key: 'transaction.phase.authorization' } });
@@ -398,7 +398,7 @@ export async function grantApproval(session: WalletSession, ctx: PayContext, pla
       if (paymentAttemptRecorded(ctx.review.invoice, store)) throw new UserFacingError({ key: DUPLICATE_ATTEMPT_MESSAGE });
     },
     ...(onWalletRequest === undefined ? {} : { onWalletRequest }),
-  });
+  }, { standardApproval: true });
   try {
     if (res.receipt === undefined || res.receipt.status !== 'success') throw new UserFacingError({ key: 'error.payExec.theApprovalWasNotConfirmedNothingWasPaid' });
     // B2-R2: uncompared, the mined approve may be another one (a larger one to this spender passes the readback below).
@@ -424,7 +424,8 @@ export async function revokeApproval(session: WalletSession, ctx: PayContext, pl
   guardApprove(tx, ctx.chain.chainId, { token: plan.token, spender: plan.spender, amount: 0n }, ctx.manifest, rt.nowSeconds());
   reportTransactionStatus(status, { phase: 'awaiting-authorization', message: { key: 'transaction.status.revoke', values: { spender: plan.spender } } });
   assertCurrent?.();
-  const res = await submitTx(session, tx, rt, status, assertCurrent, onBroadcast, { kind: 'approval', scope: approvalScope(ctx, plan) });
+  const res = await submitTx(session, tx, rt, status, assertCurrent, onBroadcast,
+    { kind: 'approval', scope: approvalScope(ctx, plan) }, { standardApproval: true });
   try {
     if (res.receipt === undefined || res.receipt.status !== 'success') throw new UserFacingError({ key: 'error.payExec.theRevokeWasNotConfirmedCheckYourAllowancesInYour' });
     if (res.verification !== 'verified') throw new UserFacingError({ key: 'error.payExec.yourRPCReportsAReceiptForTheRevokeButDid' });

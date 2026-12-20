@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { checkoutBlock, checkoutReceipt } from '../test/checkoutReceipt';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { approveWalletDisclosure } from '../test/walletDisclosure';
@@ -478,7 +479,8 @@ describe('required wallet lifecycle privacy in real EVM views', () => {
         const sent = wallet.sent;
         return sent === undefined ? null : { hash: params[0], from: sent['from'], to: sent['to'], input: sent['data'], value: sent['value'], chainId: '0x14a34' };
       }
-      if (method === 'eth_getTransactionReceipt') return { transactionHash: params[0], status: '0x1', blockNumber: '0x64', to: wallet.sent?.['to'] };
+      if (method === 'eth_getTransactionReceipt') return checkoutReceipt(params[0], wallet.sent);
+      if (method === 'eth_getBlockByNumber') return checkoutBlock(params[0]);
       throw new Error(`unexpected ${method}`);
     });
     const user = await open('Pay', wallet, { createRpc: () => Promise.resolve(withManifestChain(rpc)) }, undefined, { token: BASE_FORM.token, tokenAmount: '100' });
