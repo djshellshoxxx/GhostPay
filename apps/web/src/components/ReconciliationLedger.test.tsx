@@ -295,6 +295,20 @@ describe('encrypted reconciliation UI', () => {
       expect(screen.queryByText(/after a reorg/)).toBeNull();
     }
   });
+  it('withholds activation when merging would exceed the invoice or receipt archive limit', async () => {
+    vi.spyOn(vault, 'previewImport').mockResolvedValue({
+      recordCount: 0, invalidatedCount: 0, readOnly: false, invoiceCount: 1, receiptCount: 0,
+      mergedRecordCount: 0, recordLimit: 2000, overRecordLimit: false, overArchiveLimit: true,
+    });
+    const user = userEvent.setup();
+    render(panel());
+    await user.click(screen.getByRole('button', { name: 'Unlock encrypted reconciliation vault' }));
+    fireEvent.change(await screen.findByLabelText('Encrypted reconciliation backup'), { target: { value: 'encrypted' } });
+    await user.click(screen.getByRole('button', { name: 'Preview encrypted backup' }));
+    expect(await screen.findByText(/exceed the invoice registration or receipt archive limit/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Activate previewed historical records' })).toBeNull();
+    expect(data.size).toBe(0);
+  });
   it('rejects stale preview callbacks after encrypted input changes', async () => {
     const staged = { recordCount: 4, invalidatedCount: 0, readOnly: false, invoiceCount: 0, receiptCount: 0, mergedRecordCount: 4, recordLimit: 2000, overRecordLimit: false };
     let release!: (value: typeof staged) => void;

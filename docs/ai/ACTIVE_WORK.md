@@ -6895,3 +6895,9 @@ Codex pay worker on `mission/payment-devnet` at `a7639d9fa310e6695a371ae0531329d
 Codex vault worker on `mission/vault-stdin`, pinned at `f00ee65a63bfcd0695398a72dbe1313b3a6fb653`, following the invoice worker's CLI handoff. Own `packages/cli/src/{ctx,io,node-io,binary-io.test}.ts`, `packages/cli/test/compiled.test.mjs` and the publication paragraph in `packages/cli/README.md`. A regular file redirected to stdin must survive an attempted forced output to the same file. Preserve distinct outputs, pipes, terminals, and all flags without opening extra paths.
 
 Lead at `0db7089c8` on `beta/standard-integration-20261220` owns the current section in docs/beta/CORE_BETA_COMPLETION_TRACKER.md and test-only token mode labeling in scripts/beta/browser-devnet.sh. Distinguish the two isolated ERC-20 driver cases from the default 22 Pages tests and the three-stage release prerequisite.
+
+## BL-03 archive capacity and changed safety state (2026-12-20)
+
+Codex invoice on `mission/invoice` at `641663464f68477e398d6ef5d760ba0f79358d24`. Own `packages/ux-vault/src/reconciliation-portable.ts`, its import cap tests, web TagArchive, CLI reconciliation import and error mapping plus targeted tests and the CLI README paragraph. Surface invoice/receipt overflow from the existing merged data before import and refuse a newly read-only archive before the first tag write. Preserve original activation tokens, storage and activation guards. Verify capacity, stale safety state and successful imports.
+
+The same BL-03 claim covers the web ReconciliationLedger preview, guarding against activation of a known over-limit archive, and its focused test.

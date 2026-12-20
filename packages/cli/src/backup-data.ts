@@ -75,6 +75,8 @@ export function withBackupErrors<T>(task: () => Promise<T>): Promise<T> {
     if (error instanceof CliError) throw error;
     if (error instanceof PortableVaultError) {
       const code = error.code;
+      if (code === 'error.reconciliationVault.thisBackupWouldExceedTheInvoiceRegistrationOrReceiptArchive')
+        throw failError('RECONCILIATION_ARCHIVE_LIMIT', 'the merged history exceeds the invoice registration or receipt archive limit.');
       if (code === 'error.reconciliationVault.thisBackupWouldExceedTheReconciliationRecordLimit')
         throw failError('RECONCILIATION_RECORD_LIMIT', 'the merged history exceeds the observation limit.');
       if (/wrongPassphrase|authentication|couldNotDecrypt/.test(code))

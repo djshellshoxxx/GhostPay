@@ -32,8 +32,9 @@ import { UserFacingError, userMessage } from '../lib/errors';
 import type { MessageKey } from '../i18n/catalog';
 import type { Translator } from '../i18n/translator';
 
-/** The refusal of a backup whose merge would hold more observations than the vault allows, in the preview and at activation. */
+/** The same capacity warnings apply to preview and to a merge that no longer fits at activation. */
 const RECORD_LIMIT_KEY = 'error.reconciliationVault.thisBackupWouldExceedTheReconciliationRecordLimit' satisfies MessageKey;
+const ARCHIVE_LIMIT_KEY = 'error.reconciliationVault.thisBackupWouldExceedTheInvoiceRegistrationOrReceiptArchive' satisfies MessageKey;
 
 function publicLedgerError(error: unknown): UserFacingError {
   return error instanceof UserFacingError ? error : new UserFacingError({ key: 'ledger.error.actionFailed' });
@@ -713,9 +714,11 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
           >{t('ledger.ui.previewEncryptedBackup')}</button>
           {preview !== undefined && (
             <div className="panel">
-              {preview.overRecordLimit ? (
+              {preview.overArchiveLimit || preview.overRecordLimit ? (
                 <>
-                  <Notice kind="warn">{t(RECORD_LIMIT_KEY, { count: String(preview.mergedRecordCount), limit: String(preview.recordLimit) })}</Notice>
+                  <Notice kind="warn">{preview.overArchiveLimit
+                    ? t(ARCHIVE_LIMIT_KEY)
+                    : t(RECORD_LIMIT_KEY, { count: String(preview.mergedRecordCount), limit: String(preview.recordLimit) })}</Notice>
                   <p>{t('ledger.import.counts', { records: preview.recordCount, invoices: preview.invoiceCount, receipts: preview.receiptCount })}</p>
                 </>
               ) : (
@@ -737,7 +740,9 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
                           await current.activateImport(preview);
                         } catch (cause) {
                           // The vault grew after this preview, which no longer describes it: preview again to see the limit state.
-                          if (cause instanceof UserFacingError && cause.translation?.key === RECORD_LIMIT_KEY) setPreview(undefined);
+                          const key = cause instanceof UserFacingError ? cause.translation?.key : undefined;
+                          if (key === RECORD_LIMIT_KEY || key === ARCHIVE_LIMIT_KEY ||
+                              key === 'error.reconciliationVault.theReconciliationSafetyStateChangedPreviewThisBackupAgainBefore') setPreview(undefined);
                           throw cause;
                         }
                         guard();

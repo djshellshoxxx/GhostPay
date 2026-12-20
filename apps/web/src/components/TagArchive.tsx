@@ -180,13 +180,21 @@ export function TagArchive(props: { readonly onExport?: (result: ArchiveExportRe
     if (!vault.unlocked) await vault.unlock(revealViewingKey());
   };
   const fail = (e: unknown): void => { setMessage({ kind: 'error', text: captureUserMessage(e) }); };
-  const refuseOverLimit = (chainId: number, preview: ReconciliationImportPreview): boolean => {
-    if (!preview.overRecordLimit) return false;
+  const refuseUnsafeHistory = (chainId: number, preview: ReconciliationImportPreview, reviewed?: ReconciliationImportPreview): boolean => {
+    // Follow activation's precedence. A read-only merge requires an explicit review of that state.
+    let reason: MessageDescriptor;
+    if (preview.readOnly && reviewed?.readOnly === false)
+      reason = { key: 'error.reconciliationVault.theReconciliationSafetyStateChangedPreviewThisBackupAgainBefore' };
+    else if (preview.overArchiveLimit)
+      reason = { key: 'error.reconciliationVault.thisBackupWouldExceedTheInvoiceRegistrationOrReceiptArchive' };
+    else if (preview.overRecordLimit)
+      reason = { key: 'error.reconciliationVault.thisBackupWouldExceedTheReconciliationRecordLimit',
+        values: { count: String(preview.mergedRecordCount), limit: String(preview.recordLimit) } };
+    else return false;
     setStaged(undefined); setImportPass(''); setBusy(false);
     setMessage({ kind: 'error', text: { parts: [
       { key: 'tagArchive.msg.historyOutcome', values: { chain: String(chainId), outcome: { key: 'tagArchive.outcome.notStarted' } } },
-      { key: 'error.reconciliationVault.thisBackupWouldExceedTheReconciliationRecordLimit',
-        values: { count: String(preview.mergedRecordCount), limit: String(preview.recordLimit) } },
+      reason,
     ] } });
     return true;
   };
@@ -310,7 +318,7 @@ export function TagArchive(props: { readonly onExport?: (result: ArchiveExportRe
           const preview = await h.vault.previewImport(text);
           if (!current(c)) return;
           unchanged();
-          if (refuseOverLimit(h.chainId, preview)) return;
+          if (refuseUnsafeHistory(h.chainId, preview)) return;
           history.push({ ...h, encrypted: text, preview });
         }
         if (!current(c)) return;
@@ -346,7 +354,7 @@ export function TagArchive(props: { readonly onExport?: (result: ArchiveExportRe
         for (const h of s.history) {
           const currentPreview = await h.vault.previewImport(h.encrypted);
           guard();
-          if (refuseOverLimit(h.chainId, currentPreview)) return;
+          if (refuseUnsafeHistory(h.chainId, currentPreview, h.preview)) return;
         }
         tags = 'unknown';
         await vault.applyImport(s.archive.tags);

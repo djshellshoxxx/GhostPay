@@ -241,6 +241,24 @@ describe('activation refuses an over-limit merge before any write', () => {
     expect(store.data.get(storeKey)).not.toBe(before);
   });
 
+  it('checks merged invoice capacity after duplicate suppression and preserves a full archive', async () => {
+    const invoice = (n: number) => ({
+      version: 1, invoiceDigest: `0x${n.toString(16).padStart(64, '0')}`, nonce: n.toString(16).padStart(32, '0'),
+      chainId: scope.chainId, asset: 'native', expectedNetMinorUnits: '100', createdAt: 1_000, expiresAt: 2_000, registeredAt: T0,
+    });
+    const store = new MemoryCasStore();
+    const full = backupOf([], { invoices: Array.from({ length: api.MAX_REGISTERED_INVOICES }, (_, i) => invoice(i)) });
+    store.data.set(storeKey, full);
+    const vault = await openVault(store);
+    const duplicate = await vault.previewImport(backupOf([], { invoices: [invoice(0)] }));
+    expect(duplicate).not.toHaveProperty('overArchiveLimit');
+    const extra = await vault.previewImport(backupOf([], { invoices: [invoice(api.MAX_REGISTERED_INVOICES)] }));
+    expect(extra).toMatchObject({ overArchiveLimit: true, overRecordLimit: false });
+    await expect(vault.activateImport(extra)).rejects.toMatchObject({ translation: { key: RECEIPT_OR_INVOICE_KEY } });
+    expect(store.data.get(storeKey)).toBe(full);
+    expect(store.writes).toBe(0);
+  });
+
   it('keeps refusing an invoice or receipt overflow with its own error, ahead of the record limit', async () => {
     const store = new MemoryCasStore();
     store.data.set(storeKey, encryptDocument(emptyDocument({
@@ -251,7 +269,7 @@ describe('activation refuses an over-limit merge before any write', () => {
     const many = Array.from({ length: 500 }, (_, i) => ({ receipt: receiptFor(i + 1), archivedAt: i + 1 }));
     // Over both limits: the observations would be 2100 and the receipts 501.
     const preview = await vault.previewImport(backupOf(range(1500, 2100), { receipts: many }));
-    expect(preview).toMatchObject({ mergedRecordCount: 2100, overRecordLimit: true });
+    expect(preview).toMatchObject({ mergedRecordCount: 2100, overRecordLimit: true, overArchiveLimit: true });
     const before = store.data.get(storeKey);
     await expect(vault.activateImport(preview)).rejects.toMatchObject({ translation: { key: RECEIPT_OR_INVOICE_KEY } });
     expect(store.data.get(storeKey)).toBe(before);

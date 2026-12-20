@@ -81,7 +81,13 @@ async function setup() {
 }
 
 describe('combined archive restore commit boundaries', () => {
-  it.each(['during preview', 'after preview'])('refuses an over-limit history %s before any tags or earlier histories commit', async (when) => {
+  it.each([
+    ['records', 'during preview', /2001 observations, over the limit of 2000/],
+    ['records', 'after preview', /2001 observations, over the limit of 2000/],
+    ['archive', 'during preview', /exceed the invoice registration or receipt archive limit/],
+    ['archive', 'after preview', /exceed the invoice registration or receipt archive limit/],
+    ['read-only', 'after preview', /Preview this backup again before accepting a read-only vault/],
+  ] as const)('refuses unsafe history (%s) %s before any tags or earlier histories commit', async (problem, when, expected) => {
     const f = await setup();
     if (when === 'after preview') await f.preview();
     const locks = f.vaults.map((vault) => vi.spyOn(vault, 'lock'));
@@ -90,13 +96,15 @@ describe('combined archive restore commit boundaries', () => {
     const preview = last.previewImport.bind(last);
     vi.spyOn(last, 'previewImport').mockImplementation(async (text) => {
       const result = await preview(text);
+      if (problem === 'archive') return { ...result, overArchiveLimit: true };
+      if (problem === 'read-only') return { ...result, readOnly: true };
       return { ...result, overRecordLimit: true, mergedRecordCount: result.recordLimit + 1 };
     });
     const decrypt = screen.getByRole('button', { name: 'Decrypt and preview' });
     await f.user.click(when === 'after preview' ? screen.getByRole('button', { name: 'Apply import' }) : decrypt);
     await waitFor(() => { expect(decrypt.hasAttribute('disabled')).toBe(false); }, { timeout: 15_000 });
     const message = screen.getByRole('alert').textContent;
-    expect(message).toMatch(/2001 observations, over the limit of 2000/);
+    expect(message).toMatch(expected);
     expect(message).toContain(String(f.services.chains[1]!.chainId));
     expect(screen.queryByRole('button', { name: 'Apply import' })).toBeNull();
     expect(apply).not.toHaveBeenCalled();
@@ -106,11 +114,16 @@ describe('combined archive restore commit boundaries', () => {
   });
 
   it('restores histories with imported provenance, without promoting them to live scan evidence', async () => {
-    const f = await setup(); await f.preview();
+    const f = await setup();
+    const preview = vi.spyOn(f.vaults[0]!, 'previewImport');
+    const activate = vi.spyOn(f.vaults[0]!, 'activateImport');
+    await f.preview();
+    const reviewed: unknown = await preview.mock.results[0]!.value;
     expect(await f.services.vault.list()).toHaveLength(0);
     expect(f.stores.every((store) => store.data.size === 0)).toBe(true);
     await f.user.click(screen.getByRole('button', { name: 'Apply import' }));
     await waitFor(() => { expect(screen.queryByRole('button', { name: 'Apply import' })).toBeNull(); });
+    expect(activate.mock.calls[0]?.[0]).toBe(reviewed);
     expect(await f.services.vault.list()).toHaveLength(1);
     for (const vault of f.vaults) {
       await vault.unlock(revealViewingKey());

@@ -148,6 +148,8 @@ export interface ReconciliationImportPreview {
   readonly recordLimit: number;
   /** Whether `mergedRecordCount` exceeds `recordLimit`. Activation then refuses with its own error and writes nothing. */
   readonly overRecordLimit: boolean;
+  /** Present only if the merged registrations or receipts exceed their archive limit. */
+  readonly overArchiveLimit?: boolean;
 }
 
 export interface Cutoff {
@@ -786,6 +788,9 @@ function mergeImport(document: Document, imported: Document): Document {
     receipts,
   };
 }
+
+const exceedsArchiveLimit = (merged: Document): boolean =>
+  merged.invoices.length > MAX_REGISTERED_INVOICES || merged.receipts.length > MAX_ARCHIVED_RECEIPTS;
 
 const invalidCount = (document: Document): number =>
   document.records.filter((r) => r.evidenceStatus === 'invalidated-after-reorg').length;
@@ -1553,6 +1558,7 @@ class ReconciliationVault {
       mergedRecordCount: merged.records.length,
       recordLimit: MAX_RECONCILIATION_RECORDS,
       overRecordLimit: merged.records.length > MAX_RECONCILIATION_RECORDS,
+      ...(exceedsArchiveLimit(merged) ? { overArchiveLimit: true } : {}),
     });
     // Retain encrypted input only. Activation decrypts and validates again against the current database.
     this.previews.set(preview, { text, revision: this.revision });
@@ -1572,7 +1578,7 @@ class ReconciliationVault {
         throw new UserFacingError(
           { key: 'error.reconciliationVault.theReconciliationSafetyStateChangedPreviewThisBackupAgainBefore' },
         );
-      if (merged.invoices.length > MAX_REGISTERED_INVOICES || merged.receipts.length > MAX_ARCHIVED_RECEIPTS)
+      if (exceedsArchiveLimit(merged))
         throw new UserFacingError(
           { key: 'error.reconciliationVault.thisBackupWouldExceedTheInvoiceRegistrationOrReceiptArchive' },
         );
