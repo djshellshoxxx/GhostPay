@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { cleanup, configure, render, screen, waitFor, within } from '@testing-library/react';
+import { File as BrowserFile } from 'node:buffer';
+import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { recordFromVerifiedMatch } from '../lib/reconciliationLedger';
@@ -116,6 +117,11 @@ async function unlock(user: ReturnType<typeof userEvent.setup>): Promise<void> {
 const TITLE = 'Encrypted reconciliation data cannot be opened';
 const EXPORT = 'Export the stored text unchanged';
 const DISCARD = 'Discard the unreadable data';
+const SAVED = 'Check the saved copy';
+const VERIFIED = /The saved file matches/;
+async function selectSaved(file = new BrowserFile([CORRUPT], 'saved.json')): Promise<void> {
+  fireEvent.change(await screen.findByLabelText(SAVED), { target: { files: [file] } });
+}
 const CONFIRM = 'Discard and start an empty ledger';
 const NORMAL_EXPORT = 'Export encrypted reconciliation backup';
 const NORMAL_DELETE = 'Delete encrypted observations';
@@ -148,7 +154,7 @@ describe('reconciliation ledger: unreadable stored vault', () => {
     expect(writes).toBe(0);
   });
 
-  it('exports the stored text exactly as it is, and offers discard only after that export', async () => {
+  it('exports the exact stored text and waits for a matching file before offering discard', async () => {
     data.set(storeKey, CORRUPT);
     const downloads = captureDownloads();
     const user = userEvent.setup();
@@ -161,8 +167,84 @@ describe('reconciliation ledger: unreadable stored vault', () => {
     await waitFor(() => expect(downloads.blobs).toHaveLength(1));
     expect(await downloads.blobs[0]!.text()).toBe(CORRUPT);
     expect(downloads.names).toEqual(['ghostpay-reconciliation-unreadable.json']);
-    expect(await screen.findByText(/Exported\. Keep this file/)).toBeTruthy();
+    expect(await screen.findByText(/Download started/)).toBeTruthy();
+    expect(button(DISCARD).disabled).toBe(true);
+    const picker = await screen.findByLabelText(SAVED);
+    fireEvent.change(picker, { target: { files: [] } });
+    expect(button(DISCARD).disabled).toBe(true);
+    await selectSaved(new BrowserFile([new Uint8Array(await downloads.blobs[0]!.arrayBuffer())], 'my-saved-file.json'));
+    expect(await screen.findByText(VERIFIED)).toBeTruthy();
     await waitFor(() => expect(button(DISCARD).disabled).toBe(false));
+    expect(data.get(storeKey)).toBe(CORRUPT);
+    expect(writes).toBe(0);
+  });
+
+  it('rejects edited, truncated and unreadable files privately and forgets a prior match on a new export', async () => {
+    data.set(storeKey, CORRUPT);
+    captureDownloads();
+    const user = userEvent.setup();
+    render(panel());
+    await unlock(user);
+    await user.click(await screen.findByRole('button', { name: EXPORT }));
+    const privateName = 'private-filename-41.json';
+    for (const contents of [CORRUPT.slice(1), CORRUPT + '\n', '\uFEFF' + CORRUPT, CORRUPT.slice(0, -1) + 'x', CORRUPT]) {
+      const file = new BrowserFile([contents], privateName);
+      const read = vi.spyOn(file, 'arrayBuffer');
+      if (contents === CORRUPT) read.mockRejectedValueOnce(new Error(privateName));
+      await selectSaved(file);
+      await waitFor(() => expect(button(EXPORT).disabled).toBe(false));
+      expect(screen.getByText(/could not be checked or does not match/)).toBeTruthy();
+      expect(button(DISCARD).disabled).toBe(true);
+      if (file.size !== CORRUPT.length) expect(read).not.toHaveBeenCalled();
+      expect(document.body.innerHTML).not.toContain(privateName);
+      expect(document.body.innerHTML).not.toContain(CORRUPT);
+      expect(data.get(storeKey)).toBe(CORRUPT);
+      expect(writes).toBe(0);
+    }
+    await selectSaved();
+    expect(await screen.findByText(VERIFIED)).toBeTruthy();
+    await user.click(button(EXPORT));
+    await screen.findByText(/Download started/);
+    expect(button(DISCARD).disabled).toBe(true);
+  });
+
+  it('preserves the only copy if the stored text cannot round-trip through a UTF-8 download', async () => {
+    const damaged = CORRUPT + '\ud800';
+    data.set(storeKey, damaged);
+    const downloads = captureDownloads();
+    const user = userEvent.setup();
+    render(panel());
+    await unlock(user);
+    await user.click(await screen.findByRole('button', { name: EXPORT }));
+    expect(await screen.findByText(/cannot be saved unchanged/)).toBeTruthy();
+    expect(downloads.blobs).toEqual([]);
+    expect(button(DISCARD).disabled).toBe(true);
+    expect(data.get(storeKey)).toBe(damaged);
+    expect(writes).toBe(0);
+  });
+
+  it('drops and clears a late file read after a vault lock', async () => {
+    data.set(storeKey, CORRUPT);
+    captureDownloads();
+    const user = userEvent.setup();
+    render(panel());
+    await unlock(user);
+    await user.click(await screen.findByRole('button', { name: EXPORT }));
+    const file = new BrowserFile([CORRUPT], 'saved.json');
+    const bytes = await file.arrayBuffer();
+    let finish!: (bytes: ArrayBuffer) => void;
+    const pending = new Promise<ArrayBuffer>((resolve) => { finish = resolve; });
+    const read = vi.spyOn(file, 'arrayBuffer').mockReturnValueOnce(pending);
+    await selectSaved(file);
+    expect(read).toHaveBeenCalledOnce();
+    await user.click(button('Lock reconciliation vault'));
+    await unlock(user);
+    await screen.findByText(TITLE);
+    await act(async () => { finish(bytes); await pending; });
+    expect(new Uint8Array(bytes).every((value) => value === 0)).toBe(true);
+    expect(screen.queryByText(VERIFIED)).toBeNull();
+    expect(screen.queryByLabelText(SAVED)).toBeNull();
+    expect(button(DISCARD).disabled).toBe(true);
     expect(data.get(storeKey)).toBe(CORRUPT);
     expect(writes).toBe(0);
   });
@@ -176,6 +258,7 @@ describe('reconciliation ledger: unreadable stored vault', () => {
     render(panel({ onAnnounce: announce }));
     await unlock(user);
     await user.click(await screen.findByRole('button', { name: EXPORT }));
+    await selectSaved();
     await waitFor(() => expect(button(DISCARD).disabled).toBe(false));
     await user.click(screen.getByRole('button', { name: DISCARD }));
 
@@ -215,6 +298,7 @@ describe('reconciliation ledger: unreadable stored vault', () => {
     render(panel());
     await unlock(user);
     await user.click(await screen.findByRole('button', { name: EXPORT }));
+    await selectSaved();
     await waitFor(() => expect(button(DISCARD).disabled).toBe(false));
     await user.click(screen.getByRole('button', { name: DISCARD }));
     data.set(storeKey, 'another tab wrote different unreadable text');
@@ -236,6 +320,7 @@ describe('reconciliation ledger: unreadable stored vault', () => {
     render(panel());
     await unlock(user);
     await user.click(await screen.findByRole('button', { name: EXPORT }));
+    await selectSaved();
     await waitFor(() => expect(button(DISCARD).disabled).toBe(false));
     await user.click(screen.getByRole('button', { name: DISCARD }));
     // The text still matches the export when it is read and checked, then another tab writes before the swap lands.
@@ -259,6 +344,7 @@ describe('reconciliation ledger: unreadable stored vault', () => {
     render(panel({ onAnnounce: announce }));
     await unlock(user);
     await user.click(await screen.findByRole('button', { name: EXPORT }));
+    await selectSaved();
     await waitFor(() => expect(button(DISCARD).disabled).toBe(false));
     await user.click(screen.getByRole('button', { name: DISCARD }));
     failNext = 'abort';
@@ -274,6 +360,7 @@ describe('reconciliation ledger: unreadable stored vault', () => {
     expect(button(DISCARD).disabled).toBe(true);
 
     await user.click(screen.getByRole('button', { name: EXPORT }));
+    await selectSaved();
     await waitFor(() => expect(button(DISCARD).disabled).toBe(false));
     await user.click(screen.getByRole('button', { name: DISCARD }));
     await user.click(await screen.findByRole('button', { name: CONFIRM }));
@@ -290,6 +377,7 @@ describe('reconciliation ledger: unreadable stored vault', () => {
     render(panel({ onAnnounce: announce }));
     await unlock(user);
     await user.click(await screen.findByRole('button', { name: EXPORT }));
+    await selectSaved();
     await waitFor(() => expect(button(DISCARD).disabled).toBe(false));
     await user.click(screen.getByRole('button', { name: DISCARD }));
     failNext = 'throw-after-commit';
@@ -315,6 +403,7 @@ describe('reconciliation ledger: unreadable stored vault', () => {
     render(panel());
     await unlock(user);
     await user.click(await screen.findByRole('button', { name: EXPORT }));
+    await selectSaved();
     await waitFor(() => expect(button(DISCARD).disabled).toBe(false));
     await user.click(screen.getByRole('button', { name: DISCARD }));
     // Another tab repaired the vault: here, a healthy vault with one observation takes its place.
@@ -360,6 +449,7 @@ describe('reconciliation ledger: unreadable stored vault', () => {
     const group = (name: string): HTMLElement => screen.getByRole('group', { name });
     const exportThenAskDiscard = async (user: ReturnType<typeof userEvent.setup>): Promise<void> => {
       await user.click(await screen.findByRole('button', { name: EXPORT }));
+      await selectSaved();
       await waitFor(() => expect(button(DISCARD).disabled).toBe(false));
       await user.click(screen.getByRole('button', { name: DISCARD }));
     };
@@ -413,7 +503,10 @@ describe('reconciliation ledger: unreadable stored vault', () => {
       const status = within(view).getByRole('status');
       expect(status.textContent).toBe('');
       await user.click(screen.getByRole('button', { name: EXPORT }));
-      await waitFor(() => expect(status.textContent).toMatch(/Exported\. Keep this file/));
+      await waitFor(() => expect(status.textContent).toMatch(/Download started/));
+      expect(button(DISCARD).disabled).toBe(true);
+      await selectSaved();
+      await waitFor(() => expect(status.textContent).toMatch(VERIFIED));
       // The same element was filled in, not a new one inserted already filled.
       expect(within(view).getByRole('status')).toBe(status);
     });
@@ -426,6 +519,7 @@ describe('reconciliation ledger: unreadable stored vault', () => {
     render(panel());
     await unlock(user);
     await user.click(await screen.findByRole('button', { name: EXPORT }));
+    await selectSaved();
     await waitFor(() => expect(button(DISCARD).disabled).toBe(false));
     await user.click(screen.getByRole('button', { name: DISCARD }));
     expect(await screen.findByRole('button', { name: CONFIRM })).toBeTruthy();
@@ -485,6 +579,7 @@ describe('reconciliation ledger: unreadable stored vault', () => {
     render(panel({ matches: [] }));
     await unlock(user);
     await user.click(await screen.findByRole('button', { name: EXPORT }));
+    await selectSaved();
     await waitFor(() => expect(button(DISCARD).disabled).toBe(false));
     await user.click(screen.getByRole('button', { name: DISCARD }));
     await user.click(await screen.findByRole('button', { name: CONFIRM }));

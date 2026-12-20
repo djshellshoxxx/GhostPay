@@ -99,11 +99,14 @@ corruption), the ledger does not read, export or change it. It shows a recovery 
 nothing is deleted until you choose to. While the data cannot be opened a scan cannot record observations in it, so that
 scan's saved checkpoint stops advancing.
 
-1. **Export the stored text unchanged** downloads exactly what is stored, still encrypted, as
-   `ghostpay-reconciliation-unreadable.json`. This vault cannot import that file. Keep it in case the cause is fixed later.
-2. **Discard the unreadable data** is available only after that export, and asks for a second confirmation on the page.
-   It replaces the stored text with an empty encrypted ledger, and only if the stored text is still exactly the text you
-   exported and still cannot be opened. If another tab changed it first, nothing is discarded.
+1. Choose **Export the stored text unchanged** and save `ghostpay-reconciliation-unreadable.json` in a private place.
+   The file may contain sensitive data. This vault cannot import it. Keep it in case the cause is fixed later.
+2. Under **Check the saved copy**, select the downloaded file. GhostPay checks the file on this device against the
+   exported data. If the download was canceled, export it again. If the stored text cannot be saved unchanged as UTF-8,
+   leave this browser's data intact.
+3. **Discard the unreadable data** becomes available only after the file matches. You must confirm again on the page.
+   GhostPay replaces the stored text with an empty encrypted ledger only if it still matches the export and still cannot
+   be opened. If another tab changed it first, nothing is discarded.
 
 Discarding loses the recorded observations, registered invoices, archived receipts and reorg invalidation history that the
 unreadable data held. The **Scan and receive** screen resumes from its saved checkpoint by default, and that checkpoint is

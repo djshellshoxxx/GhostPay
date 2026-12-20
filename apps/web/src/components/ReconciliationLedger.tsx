@@ -1,5 +1,5 @@
 import { findChain, tokensForChain } from '@ghostpay/chain-adapters';
-import { createInvoicePaymentSummarizer } from '@ghostpay/ux-vault/portable';
+import { createInvoicePaymentSummarizer, sha256Hex } from '@ghostpay/ux-vault/portable';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Field, Mono, Notice, downloadText } from './Common';
 import { InvoicePaymentSummary } from './InvoicePaymentSummary';
@@ -177,6 +177,34 @@ function MatchLedgerAction(props: {
     </div>
   );
 }
+interface RawExport {
+  readonly size: number;
+  readonly digest: string;
+  readonly verified: boolean;
+}
+
+/** Keep only the download's size and checksum in UI state. Blob replaces lone surrogates, so refuse a lossy copy. */
+function identifyExport(text: string): RawExport {
+  const bytes = new Uint8Array(new TextEncoder().encode(text).buffer);
+  try {
+    if (new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes) !== text)
+      throw new UserFacingError({ key: 'ledger.unreadable.inexact' });
+    return { size: bytes.length, digest: sha256Hex(bytes), verified: false };
+  } finally {
+    bytes.fill(0);
+  }
+}
+
+async function matchesExport(file: File, exported: RawExport): Promise<boolean> {
+  if (file.size !== exported.size) return false;
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  try {
+    return bytes.length === exported.size && sha256Hex(bytes) === exported.digest;
+  } finally {
+    bytes.fill(0);
+  }
+}
+
 export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNode {
   const i18n = useI18nOptional();
   const t = i18n?.t ?? SOURCE_TRANSLATOR.t;
@@ -193,9 +221,9 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
   const [busy, setBusy] = useState(false);
   const [backup, setBackup] = useState('');
   const [preview, setPreview] = useState<ReconciliationImportPreview | undefined>();
-  // The stored vault cannot be opened: recovery view, the exact text the owner exported, and the confirmation step.
+  // A download request alone cannot establish that the user saved a copy.
   const [unreadable, setUnreadable] = useState(false);
-  const [rawExport, setRawExport] = useState<string | undefined>();
+  const [rawExport, setRawExport] = useState<RawExport | undefined>();
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
   const unreadableRef = useRef(false);
   const vault = useRef<ReconciliationVault | undefined>(undefined);
@@ -471,24 +499,44 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
         <UnreadableRecovery
           busy={busy}
           exported={rawExport !== undefined}
+          verified={rawExport?.verified === true}
           confirming={confirmingDiscard}
           onLock={reset}
           onExport={() =>
             run(async (current, guard) => {
               const raw = await current.exportRaw();
               guard();
+              const exported = identifyExport(raw);
               downloadText('ghostpay-reconciliation-unreadable.json', raw, 'application/json');
-              setRawExport(raw);
+              guard();
+              setRawExport(exported);
               setConfirmingDiscard(false);
             }, false, false)
           }
-          onAskDiscard={() => setConfirmingDiscard(true)}
+          onVerify={(file) => {
+            if (rawExport === undefined || confirmingDiscard) return;
+            run(async (_, guard) => {
+              setRawExport({ ...rawExport, verified: false });
+              const verified = await matchesExport(file, rawExport).catch(() => false);
+              guard();
+              if (!unreadableRef.current) return;
+              if (verified) setRawExport({ ...rawExport, verified: true });
+              else setError(new UserFacingError({ key: 'ledger.unreadable.mismatch' }));
+            }, false, false);
+          }}
+          onAskDiscard={() => { if (rawExport?.verified) setConfirmingDiscard(true); }}
           onCancel={() => setConfirmingDiscard(false)}
           onConfirm={() => {
             const exported = rawExport;
-            if (exported === undefined) return;
+            if (!exported?.verified || !confirmingDiscard) return;
             run(async (current, guard) => {
-              await current.discardUnreadable(exported);
+              // Read the exact text again for the vault's independent readability and compare-and-swap checks.
+              const raw = await current.exportRaw();
+              guard();
+              const fresh = identifyExport(raw);
+              if (fresh.size !== exported.size || fresh.digest !== exported.digest)
+                throw new UserFacingError({ key: 'error.reconciliationVault.storedReconciliationDataChangedAndWasNotDiscarded' });
+              await current.discardUnreadable(raw);
               guard();
               setRecovery(false);
               props.onAnnounce?.(latestT.current('ledger.unreadable.discarded'));
@@ -829,15 +877,17 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
 
 /**
  * Shown only while the stored vault cannot be opened. Nothing here reads or changes observations: the owner first
- * exports the stored text unchanged, then confirms on the page (no browser dialog) that the unreadable data is replaced
- * by an empty ledger.
+ * exports the stored text unchanged, checks the saved copy, then confirms on the page that the unreadable data
+ * should be replaced by an empty ledger.
  */
 function UnreadableRecovery(props: {
   readonly busy: boolean;
   readonly exported: boolean;
+  readonly verified: boolean;
   readonly confirming: boolean;
   readonly onLock: () => void;
   readonly onExport: () => void;
+  readonly onVerify: (file: File) => void;
   readonly onAskDiscard: () => void;
   readonly onCancel: () => void;
   readonly onConfirm: () => void;
@@ -855,7 +905,7 @@ function UnreadableRecovery(props: {
   // the view when a refused discard has made the owner export again first.
   useEffect(() => {
     if (props.confirming) confirmRef.current?.focus();
-    else if (wasConfirming.current) (props.exported ? discardRef.current : panelRef.current)?.focus();
+    else if (wasConfirming.current) (props.verified ? discardRef.current : panelRef.current)?.focus();
     wasConfirming.current = props.confirming;
   }, [props.confirming]);
   return (
@@ -866,16 +916,36 @@ function UnreadableRecovery(props: {
       <div className="actions">
         <button type="button" className="btn" onClick={props.onLock}>{t('ledger.ui.lockReconciliationVault')}</button>
         <button type="button" className="btn" disabled={props.busy} onClick={props.onExport}>{t('ledger.unreadable.export')}</button>
+      </div>
+      {/* Keep the live region in place before either status is announced. */}
+      <p className="hint" role="status">
+        {props.verified ? t('ledger.unreadable.verified') : props.exported ? t('ledger.unreadable.exported') : ''}
+      </p>
+      {props.exported && (
+        <Field label={t('ledger.unreadable.verifyFile')}>
+          {(id) => (
+            <input
+              id={id}
+              type="file"
+              disabled={props.busy || props.confirming}
+              onChange={(event) => {
+                const file = event.currentTarget.files?.[0];
+                event.currentTarget.value = '';
+                if (file !== undefined) props.onVerify(file);
+              }}
+            />
+          )}
+        </Field>
+      )}
+      <div className="actions">
         <button
           type="button"
           className="btn btn-danger"
           ref={discardRef}
-          disabled={props.busy || !props.exported || props.confirming}
+          disabled={props.busy || !props.verified || props.confirming}
           onClick={props.onAskDiscard}
         >{t('ledger.unreadable.discard')}</button>
       </div>
-      {/* Always present, so the text appearing in it is announced; a region inserted already filled often is not. */}
-      <p className="hint" role="status">{props.exported ? t('ledger.unreadable.exported') : ''}</p>
       {props.confirming && (
         <div ref={confirmRef} tabIndex={-1} role="group" aria-label={t('ledger.unreadable.confirmTitle')}>
           <Notice kind="warn" title={t('ledger.unreadable.confirmTitle')}>
