@@ -89,6 +89,8 @@ export function postOverTunnel(
         }
         tunnel.resume();
         const payload = Buffer.from(body, 'utf8');
+        const defaultPort = target.tls ? 443 : 80;
+        const hostHeader = target.port === defaultPort ? target.host : `${target.host}:${String(target.port)}`;
         req = http.request({
           createConnection: () => conn,
           method: 'POST',
@@ -96,6 +98,7 @@ export function postOverTunnel(
           port: target.port,
           path: target.path,
           headers: {
+            host: hostHeader,
             'content-type': 'application/json',
             accept: 'application/json',
             'content-length': String(payload.length),

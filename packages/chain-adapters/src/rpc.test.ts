@@ -45,6 +45,45 @@ describe('validateRpcUrl', () => {
       expect((e as Error).message).not.toMatch(/alice|secret|example/);
     }
   });
+  it('accepts canonical v3 .onion http/ws URLs only with allowOnionHttp and enforces v3 checksum', () => {
+    const v3 = 'duckduckgogg42xjoc72x3sjasowoarfbgcmvfimaftt6twagswzczad.onion';
+    // Plain http/ws .onion rejected without opt-in
+    expect(() => validateRpcUrl(`http://${v3}/rpc`)).toThrow(/RPC_URL_REJECTED/);
+    expect(() => validateRpcUrl(`ws://${v3}/ws`)).toThrow(/RPC_URL_REJECTED/);
+    // Accepted with allowOnionHttp: true
+    expect(validateRpcUrl(`http://${v3}/rpc`, { allowOnionHttp: true })).toBe(`http://${v3}/rpc`);
+    expect(validateRpcUrl(`http://${v3}:8545/rpc`, { allowOnionHttp: true })).toBe(`http://${v3}:8545/rpc`);
+    expect(validateRpcUrl(`ws://${v3}/ws`, { allowOnionHttp: true })).toBe(`ws://${v3}/ws`);
+    expect(validateRpcUrl(`https://${v3}/rpc`, { allowOnionHttp: true })).toBe(`https://${v3}/rpc`);
+    expect(validateRpcUrl(`wss://${v3}/ws`, { allowOnionHttp: true })).toBe(`wss://${v3}/ws`);
+    // Still rejects clearnet http even with allowOnionHttp
+    expect(() => validateRpcUrl('http://rpc.example.test/rpc', { allowOnionHttp: true })).toThrow(/RPC_URL_REJECTED/);
+    // Rejects v2 (16-char), bad checksum, uppercase, percent-encoded, subdomains, credentials, fragments
+    const badCheck = `${v3.slice(0, 55)}${v3[55] === 'a' ? 'b' : 'a'}.onion`;
+    for (const bad of [
+      'http://propub3r6espa33w.onion/rpc',
+      'https://propub3r6espa33w.onion/rpc',
+      `http://${badCheck}/rpc`,
+      `https://${badCheck}/rpc`,
+      `http://${v3.toUpperCase()}/rpc`,
+      `https://${v3.toUpperCase()}/rpc`,
+      `http://%64uckduckgogg42xjoc72x3sjasowoarfbgcmvfimaftt6twagswzczad.onion/rpc`,
+      `http://sub.${v3}/rpc`,
+      `https://${v3}./rpc`,
+      'https://propub3r6espa33w.onion./rpc',
+      `http://user:pw@${v3}/rpc`,
+      `http://${v3}/rpc#frag`,
+    ]) {
+      try {
+        validateRpcUrl(bad, { allowOnionHttp: true });
+        throw new Error(`expected rejection for ${bad}`);
+      } catch (e) {
+        expect(e).toBeInstanceOf(ChainAdapterError);
+        expect((e as Error).message).toContain('RPC_URL_REJECTED');
+        expect((e as Error).message).not.toMatch(/duckduckgo|propub3r|user|pw|\.onion/i);
+      }
+    }
+  });
 });
 
 describe('parseQuantity', () => {

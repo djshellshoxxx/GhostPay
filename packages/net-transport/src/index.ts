@@ -75,3 +75,5 @@ export { PROFILE_LABELS, SCAN_MODE_LABELS, RPC_MODE_LABELS, FIRST_USE_NOTICE, TO
 export type { ProfileLabel } from './claims.js';
 export { parseTargetUrl } from './url.js';
 export type { Target, TargetUrlOptions } from './url.js';
+export { DEFAULT_TOR_PROXY_URL, DEFAULT_TOR_CONFIG, parseTorConfig, parseTorEnv } from './torConfig.js';
+export type { TorConfig, TorConfigInput } from './torConfig.js';
