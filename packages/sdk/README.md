@@ -123,3 +123,9 @@ See the [verification rules](../../docs/remote/usability/specs/invoice-verificat
 and [privacy limits](../../docs/user/privacy-limits.md).
 
 To check these examples from the repository root, run `npx vitest run --root packages/sdk src/readme.test.ts`.
+
+To check the built packages together, run `npm run build:libs` followed by
+`node --test packages/sdk/browser/portable.test.mjs` with Playwright Chromium installed.
+Set `GHOSTPAY_CHROMIUM` to use an existing Chromium executable. The check transfers a synthetic
+payment request as PNG QR images between two offline browser contexts. It also stops a canvas
+video stream during a scan, so it needs no camera, wallet, RPC provider or test funds.
