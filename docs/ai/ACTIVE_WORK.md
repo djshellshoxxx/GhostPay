@@ -6909,3 +6909,7 @@ Codex wallet worker on `mission/receipt-context` at `f00ee65a63bfcd0695398a72dbe
 Lead, `beta/standard-integration-20261220` at `0c7d6516c601bcedb91d2cb8a718e6d42c4e1c18`, owns the direct-sweep handoff and backup refusal guidance in apps/web/help.html and the associated no-JavaScript checks in apps/web/e2e/static-help.spec.ts. Align with #772/#774, preserve the separate privacy and recovery warnings, and verify the local guide at narrow width before landing.
 
 Lead, `beta/standard-integration-20261220` based on PR #1033 head `0c7d6516c`, owns the two CodeQL findings on the synthetic endpoint setup in apps/web/src/views/Settings.test.tsx and generated document checks in tools/offline-recovery/test.mjs. Use the real settings persistence boundary with synthetic data and parsed HTML checks without executing any script. Require passing focused tests and a green hosted check.
+
+### Seller payment finality recheck, 2026-12-20
+
+Codex vault worker on `mission/seller-finality` from `0c7d6516c601bcedb91d2cb8a718e6d42c4e1c18`, following integration of the shared height predicate. Own `packages/chain-adapters/src/payments.ts` and `payments.test.ts` for the standard seller verification portion of #781 at `549a71e40b9be56ef329211fae991aa6fa823d7e`. Confirm the payment block and current depth on all configured providers after reading the transaction and receipt evidence. Preserve cancellation, bounded heights and the lower canonical confirmation count across providers. No UI or contract changes.

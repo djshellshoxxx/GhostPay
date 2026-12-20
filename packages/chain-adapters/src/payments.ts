@@ -167,14 +167,14 @@ function throwIfAborted(signal: AbortSignal | undefined): void {
 
 export async function verifyClaimedPayment(i: VerifyClaimInput): Promise<PaymentVerification> {
   throwIfAborted(i.signal);
-  const client = i.signal === undefined ? i.client : withSignal(i.client, i.signal);
-  const primary = await verifyClaimedPaymentOnClient({ ...i, client });
+  const client = withSignal(i.client, i.signal);
+  const primary = await readPaymentEvidence({ ...i, client });
   throwIfAborted(i.signal);
   if (primary.status !== 'received') return primary;
-  let result = primary;
+  const clients = [client];
   if (i.secondaryClient !== undefined) {
-    const secondaryClient = i.signal === undefined ? i.secondaryClient : withSignal(i.secondaryClient, i.signal);
-    const secondary = await verifyClaimedPaymentOnClient({
+    const secondaryClient = withSignal(i.secondaryClient, i.signal);
+    const secondary = await readPaymentEvidence({
       chain: i.chain,
       client: secondaryClient,
       router: i.router,
@@ -191,41 +191,58 @@ export async function verifyClaimedPayment(i: VerifyClaimInput): Promise<Payment
     ) {
       return withoutEvidenceId(primary, 'The two RPC providers did not agree on the payment evidence.');
     }
-    const confirmations = primary.confirmations < secondary.confirmations ? primary.confirmations : secondary.confirmations;
-    const final = primary.final && secondary.final;
-    result = { ...primary, confirmations, final };
+    clients.push(secondaryClient);
   }
-  if (result.evidenceId !== undefined && i.consumedTransfers?.has(result.evidenceId) === true) {
-    return withoutEvidenceId(result, 'This transfer evidence has already been credited to another announcement in this scan.');
+  // The chain tip can retreat while either provider reads the receipt and transaction.
+  // Recheck all payment blocks first, then use the lower fresh tip for confirmation depth.
+  const { blockNumber, blockHash } = i.claim.announcement;
+  let confirmations: bigint;
+  try {
+    const blocks = await Promise.all(clients.map((provider) => provider.getBlock(blockNumber)));
+    throwIfAborted(i.signal);
+    if (blocks.some((block) => block === null || block.number !== blockNumber || block.hash.toLowerCase() !== blockHash.toLowerCase())) {
+      return withoutEvidenceId(primary, 'The payment block changed while its evidence was being checked. Rescan before relying on it.');
+    }
+    const heads = await Promise.all(clients.map((provider) => provider.blockNumber()));
+    throwIfAborted(i.signal);
+    if (heads.some((head) => !isSupportedBlockHeight(head) || head < blockNumber)) {
+      return withoutEvidenceId(primary, 'Your RPC could not confirm this payment.');
+    }
+    confirmations = heads.reduce((a, b) => a < b ? a : b) - blockNumber + 1n;
+  } catch (e) {
+    if (i.signal?.aborted === true || (e instanceof ChainAdapterError && e.code === 'ABORTED')) return fail('ABORTED', 'verification aborted');
+    return withoutEvidenceId(primary, 'Your RPC could not confirm this payment.');
   }
-  if (result.evidenceId !== undefined) i.consumedTransfers?.add(result.evidenceId);
-  return result;
+  if (primary.evidenceId !== undefined && i.consumedTransfers?.has(primary.evidenceId) === true) {
+    return withoutEvidenceId(primary, 'This transfer evidence has already been credited to another announcement in this scan.');
+  }
+  if (primary.evidenceId !== undefined) i.consumedTransfers?.add(primary.evidenceId);
+  return { ...primary, confirmations, final: confirmations >= BigInt(i.chain.finalityDepth) };
 }
 
 function withoutEvidenceId(result: PaymentVerification, reason: string): PaymentVerification {
   return {
     status: 'unverified-claim',
     reason,
-    confirmations: result.confirmations,
-    final: result.final,
+    confirmations: 0n,
+    final: false,
     ...(result.observedBalance === undefined ? {} : { observedBalance: result.observedBalance }),
     evidence: result.evidence,
   };
 }
 
-async function verifyClaimedPaymentOnClient(i: VerifyClaimInput): Promise<PaymentVerification> {
+async function readPaymentEvidence(i: VerifyClaimInput): Promise<PaymentVerification> {
   const { claim, client, chain, signal } = i;
   throwIfAborted(signal);
   const a = claim.announcement;
   const evidence: Evidence[] = [];
   let evidenceId: string | undefined;
   let evidenceBinding: Hex | undefined;
-  let confirmations = 0n;
   const done = (status: PaymentVerification['status'], reason: string | undefined, observed: bigint | undefined): PaymentVerification => ({
     status,
     ...(reason === undefined ? {} : { reason }),
-    confirmations,
-    final: confirmations >= BigInt(chain.finalityDepth),
+    confirmations: 0n,
+    final: false,
     ...(observed === undefined ? {} : { observedBalance: observed }),
     evidence,
     ...(evidenceId === undefined ? {} : { evidenceId }),
@@ -246,15 +263,15 @@ async function verifyClaimedPaymentOnClient(i: VerifyClaimInput): Promise<Paymen
   throwIfAborted(signal);
   evidence.push('router-caller');
   if (meta === undefined || asset === undefined) return done('unverified-claim', 'The announcement metadata is not in the router layout.', observed);
-  if (a.blockNumber < 0n || meta.netAmount <= 0n || (meta.kind === 'erc20' && findToken(chain.chainId, meta.token) === undefined)) return done('unverified-claim', 'The announcement position or metadata is invalid or names an unsupported asset.', observed);
+  if (!isSupportedBlockHeight(a.blockNumber) || meta.netAmount <= 0n || (meta.kind === 'erc20' && findToken(chain.chainId, meta.token) === undefined)) return done('unverified-claim', 'The announcement position or metadata is invalid or names an unsupported asset.', observed);
   try {
+    // Refuse implausible providers before disclosing which transaction we are checking.
     const head = await client.blockNumber();
     throwIfAborted(signal);
     if (!isSupportedBlockHeight(head)) fail('RPC_FAILURE', 'implausible chain head');
-    confirmations = head >= a.blockNumber ? head - a.blockNumber + 1n : 0n;
     const block = await client.getBlock(a.blockNumber);
     throwIfAborted(signal);
-    if (block === null || block.hash.toLowerCase() !== a.blockHash.toLowerCase()) {
+    if (block === null || block.number !== a.blockNumber || block.hash.toLowerCase() !== a.blockHash.toLowerCase()) {
       return done('unverified-claim', 'The announcement’s block hash is not the canonical hash of that block on your RPC.', observed);
     }
     evidence.push('block-hash');
@@ -273,12 +290,6 @@ async function verifyClaimedPaymentOnClient(i: VerifyClaimInput): Promise<Paymen
     } else {
       // Credit one native value-bearing transaction at most once.
       supportingId = `native:${a.blockNumber.toString()}:${a.transactionHash!.toLowerCase()}:${a.blockHash.toLowerCase()}`;
-    }
-    // A reorg may happen while the receipt and transaction were being read. Never release stale evidence.
-    const confirmedBlock = await client.getBlock(a.blockNumber);
-    throwIfAborted(signal);
-    if (confirmedBlock === null || confirmedBlock.hash.toLowerCase() !== a.blockHash.toLowerCase()) {
-      return done('unverified-claim', 'The payment block changed while its evidence was being checked. Rescan before relying on it.', observed);
     }
     evidenceId = supportingId;
     evidenceBinding = direct.binding;

@@ -251,10 +251,74 @@ describe('verifyClaimedPayment', () => {
       { ...direct, receipt: { ...direct.receipt, status: '0x0' } },
     ]) expect((await verifyClaimedPayment(base(await node(bad), claim))).status).toBe('unverified-claim');
   });
+  it.each([false, true])('samples the primary tip after all receipt reads, including a second provider (%s)', async (twoProviders) => {
+    const { claim } = make({ token: 'native' });
+    const world: World = { claim, head: 200n };
+    const primary = await node(world);
+    const reader = twoProviders ? await node({ claim, head: 164n }) : primary;
+    const duringReceipt: RpcClient = { ...reader, request: async (method, params) => {
+      const value = await reader.request(method, params);
+      if (method === 'eth_getTransactionReceipt') world.head = 162n;
+      return value;
+    } };
+    const input = twoProviders ? { ...base(primary, claim), secondaryClient: duringReceipt } : base(duringReceipt, claim);
+    expect(await verifyClaimedPayment(input)).toMatchObject({ status: 'received', confirmations: 63n, final: false });
+  });
+
+  it('rechecks the primary token payment block after the secondary transaction read', async () => {
+    const { claim } = make();
+    const world: World = { claim, head: 200n, transferLogs: [transferLog(claim)] };
+    const primary = await node(world);
+    const reader = await node({ ...world });
+    const secondaryClient: RpcClient = { ...reader, request: async (method, params) => {
+      const value = await reader.request(method, params);
+      if (method === 'eth_getTransactionByHash') world.canonicalHash = null;
+      return value;
+    } };
+    const consumedTransfers = new Set<string>();
+    const result = await verifyClaimedPayment({ ...base(primary, claim), secondaryClient, consumedTransfers });
+    expect(result).toMatchObject({ status: 'unverified-claim', confirmations: 0n, final: false });
+    expect(result.evidenceId).toBeUndefined();
+    expect(consumedTransfers.size).toBe(0);
+  });
+
+  it.each([99n, MAX_PLAUSIBLE_HEAD + 1n])('withholds credit when the final tip is inconsistent (%s)', async (head) => {
+    const { claim } = make({ token: 'native' });
+    const world: World = { claim, head: 200n };
+    const reader = await node(world);
+    let blockReads = 0;
+    const client: RpcClient = { ...reader, getBlock: async (height) => {
+      const block = await reader.getBlock(height);
+      if (++blockReads === 2) world.head = head;
+      return block;
+    } };
+    const consumedTransfers = new Set<string>();
+    const result = await verifyClaimedPayment({ ...base(client, claim), consumedTransfers });
+    expect(result).toMatchObject({ status: 'unverified-claim', confirmations: 0n, final: false });
+    expect(result.evidenceId).toBeUndefined();
+    expect(consumedTransfers.size).toBe(0);
+  });
+
   it('does not accept evidence orphaned during receipt retrieval', async () => {
     const { claim } = make({ token: 'native' });
     const result = await verifyClaimedPayment(base(await node({ ...directEvidence(claim), reorgAfterEvidence: true }), claim));
     expect(result.status).toBe('unverified-claim');
+  });
+  it('honors cancellation during the final depth check without consuming the payment', async () => {
+    const { claim } = make({ token: 'native' });
+    const controller = new AbortController();
+    let tips = 0;
+    const client = await node({
+      claim,
+      get head() {
+        if (++tips === 2) controller.abort();
+        return 200n;
+      },
+    });
+    const consumedTransfers = new Set<string>();
+    const result = verifyClaimedPayment({ ...base(client, claim), consumedTransfers, signal: controller.signal });
+    await expect(result).rejects.toMatchObject({ code: 'ABORTED' });
+    expect(consumedTransfers.size).toBe(0);
   });
   it('sanitizes unexpected provider errors instead of leaking raw payloads', async () => {
     const { claim } = make();
