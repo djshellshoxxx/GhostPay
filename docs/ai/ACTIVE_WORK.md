@@ -1,3 +1,12 @@
+# End-to-end Tor compatibility (2026-12-20)
+
+Worker: Antigravity autonomous security engineer. Branch `feat/tor-compatibility`, base `main` `d428dffc57472149bf64bfced016965a972e3b7a`.
+- Owned paths: `packages/chain-adapters/src/{rpc,rpc.test}.ts`, `packages/net-transport/src/{torConfig,torFactory,resilience,request,socks5,socketReader,profiles,index,browser,*.test}.ts`, `packages/cli/{package.json,vitest.config.ts,src/{payment-context,node-io,io,commands/chain,tor*.test}.ts}`, `apps/relayer/{package.json,vitest.config.ts,src/{config,runtime,alerts,ops,server,tor*.test}.ts}`, `apps/web/src/lib/{settings,scanPrivacy,relayerClient,defaultServices,tor*.test}.ts`, `deploy/{TOR.md,tor/**,nginx/security-headers-onion.conf}`, `docs/operators/{tor-compatibility,local-scanner-and-rpc,mirror-hosting}.md`, `docs/user/privacy-limits.md`, `.claude/skills/ghostpay-package-map/PACKAGE_MAP.md`, `package-lock.json` (internal workspace links only), and this additive entry.
+- Untouched: contracts, stopped/deferred products (`F01/F02/F04/F08/F09/F11/F12/F13/F14/P07`), dormant `P12/P13/P14`, `packages/ops-monitor` (#911), `packages/net-transport/src/{bhttp,hpke,ohttp-browser}.ts` (#968), `apps/web/src/lib/defaultServices.test.ts` (#1019), `apps/web/src/lib/scanPrivacy.torqa.test.ts` (#916/#1032), `apps/web/public/_headers` and `apps/web/index.html` default CSP. Zero new third-party dependencies.
+- Acceptance: full network inventory; strict fail-closed Tor SOCKS5h remote-DNS routing (`socks5h://` only; `socks5://` rejected); v3 `.onion` validation and support; Tor-resilient timeouts & idempotent-only circuit retries; relayer hidden-service compatibility (`allowOnionOrigins`, `listen.unix`, `rateLimit.bucketBy: 'owner+global'`, hardened `torrc` templates); browser Tor/onion support with zero `node:*` bundle imports and truthful non-anonymity disclosures; passing unit/security/leak-prevention/poisoned-DNS tests, coverage thresholds intact, typecheck, lint, builds, `scan-bundle.mjs`, `scan-secrets.sh`, and package-map check.
+
+---
+
 # GP-CS-ENGINEERING-01 • dormant confidential payment review (2026-12-15)
 
 Codex coordinator on `feat/gp-cs-01-dormant-review`, base `2dc73377bb61f8286cd8b8de7eed9911cf85dfb4`. Scope per #990 revision 3. Reviewed open PRs, remote branches and released lease generation 88. Additive claim only.
