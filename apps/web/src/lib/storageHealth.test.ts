@@ -335,13 +335,13 @@ describe('where persist() may be called from', () => {
   const text = (file: URL): string => readFileSync(file, 'utf8');
   const relative = (file: URL): string => file.href.slice(root.href.length);
 
-  it('is reachable from the shipped source only through the helper and the backup panel button', () => {
+  it('is reachable from the shipped source only through the helper and the shared storage button', () => {
     const callers = sources(root).filter((file) => /\.persist\s*\(|\brequestPersistentStorage\b/.test(text(file))).map(relative).sort();
-    expect(callers).toEqual(['components/BackupPanel.tsx', 'lib/storageHealth.ts']);
+    expect(callers).toEqual(['components/BrowserStorage.tsx', 'lib/storageHealth.ts']);
   });
 
-  it('is never started by an effect, a timer or an event listener in the backup panel', () => {
-    const panel = text(new URL('components/BackupPanel.tsx', root));
+  it('is never started by an effect, a timer or an event listener in the shared storage panel', () => {
+    const panel = text(new URL('components/BrowserStorage.tsx', root));
     const calls = [...panel.matchAll(/requestPersistentStorage\(/g)];
     expect(calls).toHaveLength(1);
     const before = panel.slice(0, calls[0]?.index);

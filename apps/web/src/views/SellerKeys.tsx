@@ -2,6 +2,7 @@ import { subscribeAppLock } from '../lib/appLock';
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react';
 import { CopyButton, Field, Mono, Notice, SafeText, downloadText } from '../components/Common';
 import { CameraImporter } from '../components/CameraImporter';
+import { BrowserStorage } from '../components/BrowserStorage';
 import { BackupInventory } from '../components/BackupInventory';
 import { BackupChecklist } from '../components/BackupChecklist';
 import { QrFrame } from '../components/QrFrame';
@@ -727,7 +728,7 @@ export function SellerKeys(props: { readonly archive?: ReactNode } = {}): ReactN
       <StealthExportRecovery announce={app.announce} />
 
       {!suspended && <BackupInventory />}
-      {!suspended && props.archive}
+      {!suspended && (props.archive ?? (s !== undefined && <BrowserStorage />))}
 
       {!suspended && <>
       <h3>{t('sellerKeys.registryHeading')}</h3>
