@@ -4,7 +4,9 @@ import { loadBundledManifest } from './manifest';
 import { BUNDLED_MANIFESTS } from './bundledManifests';
 import { RELEASE_PUBLIC_KEYS } from './releaseKeys';
 import { localCheckpointStore } from './scanClient';
+import { TOR_RPC_BASE_DELAY_MS, TOR_RPC_RETRIES, TOR_RPC_TIMEOUT_MS } from './scanPrivacy';
 import type { Services } from './services';
+import { isOnionPageOrigin } from './settings';
 import { TagVault, MemoryTagStore, type TagStore } from './tags';
 import { discoverWallets } from './wallet';
 import { createBrowserScanWorker } from './workerFactory';
@@ -36,7 +38,15 @@ export function createDefaultServices(): Services {
     sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
     fetchFn: (u, i) => fetch(u, i),
     loadManifest: (id) => loadDefaultManifest(id),
-    createRpc: (chain, url) => createClient(chain, url),
+    createRpc: (chain, url) =>
+      isOnionPageOrigin()
+        ? createClient(chain, url, {
+            allowOnionHttp: true,
+            timeoutMs: TOR_RPC_TIMEOUT_MS,
+            retries: TOR_RPC_RETRIES,
+            baseDelayMs: TOR_RPC_BASE_DELAY_MS,
+          })
+        : createClient(chain, url),
     discoverWallets: () => discoverWallets(window),
     createScanWorker: createBrowserScanWorker,
     checkpoints: localCheckpointStore(safeStorage()),

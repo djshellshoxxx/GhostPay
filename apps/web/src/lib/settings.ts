@@ -1,4 +1,5 @@
 import { validateRpcUrl } from '@ghostpay/chain-adapters';
+import { isValidV3OnionHost, validateOnionUrl } from '@ghostpay/net-transport/browser';
 import { validateSettingsDelayRange } from '@ghostpay/qr-exchange';
 import { UserFacingError } from './errors';
 
@@ -39,17 +40,49 @@ export const DEFAULT_SETTINGS: Settings = Object.freeze({
 
 export const SETTINGS_KEY = 'ghostpay.settings.v1';
 
-/** Validates a user-entered RPC URL (https/wss only, no credentials, no fragment). Returns the normalized URL. */
-export function checkRpcUrl(raw: string): string {
+/** Options for validating URLs when the web client is served from a Tor v3 `.onion` mirror. */
+export interface OnionUrlValidationOptions {
+  /** Permit canonical v3 `http://<56-base32>.onion` URLs. Defaults to {@link isOnionPageOrigin}. */
+  readonly allowOnionHttp?: boolean;
+}
+
+/**
+ * True when `origin` (defaulting to the current browser page origin) is a canonical Tor v3 `.onion` origin.
+ * Never detects Tor Browser on clearnet pages; only recognises onion-hosted mirrors where `http://*.onion`
+ * is authenticated end-to-end by the v3 onion public key inside Tor.
+ */
+export function isOnionPageOrigin(origin?: string): boolean {
+  let raw = origin;
+  if (raw === undefined) {
+    try {
+      raw = globalThis.location?.origin;
+    } catch {
+      return false;
+    }
+  }
+  if (typeof raw !== 'string' || raw === '' || raw === 'null') return false;
+  let u: URL;
   try {
-    return validateRpcUrl(raw.trim());
+    u = new URL(raw);
+  } catch {
+    return false;
+  }
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
+  return isValidV3OnionHost(u.hostname);
+}
+
+/** Validates a user-entered RPC URL (https/wss, or canonical v3 `http://*.onion` on an onion origin). Returns the normalized URL. */
+export function checkRpcUrl(raw: string, opts?: OnionUrlValidationOptions): string {
+  const allowOnionHttp = opts?.allowOnionHttp ?? isOnionPageOrigin();
+  try {
+    return validateRpcUrl(raw.trim(), allowOnionHttp ? { allowOnionHttp: true } : {});
   } catch {
     throw new UserFacingError({ key: 'error.settings.rPCURLRejectedUseHttpsOrWssWithNoUsername' });
   }
 }
 
-/** Validates a relayer base URL (https only, no credentials, no query or fragment). */
-export function checkRelayerUrl(raw: string): string {
+/** Validates a relayer base URL (https, or canonical v3 `http://*.onion` on an onion origin; no credentials, query or fragment). */
+export function checkRelayerUrl(raw: string, opts?: OnionUrlValidationOptions): string {
   const trimmed = raw.trim();
   if (trimmed === '') return '';
   let u: URL;
@@ -58,7 +91,18 @@ export function checkRelayerUrl(raw: string): string {
   } catch {
     throw new UserFacingError({ key: 'error.settings.relayerURLIsNotAValidURL' });
   }
-  if (u.protocol !== 'https:' || u.username !== '' || u.password !== '' || u.search !== '' || u.hash !== '') {
+  if (u.username !== '' || u.password !== '' || u.search !== '' || u.hash !== '') {
+    throw new UserFacingError({ key: 'error.settings.relayerURLMustBeHttpsWithNoCredentialsQueryOr' });
+  }
+  const allowOnionHttp = opts?.allowOnionHttp ?? isOnionPageOrigin();
+  const bareHost = u.hostname.toLowerCase().replace(/\.+$/, '');
+  if (bareHost.endsWith('.onion')) {
+    try {
+      validateOnionUrl(trimmed, { allowHttp: allowOnionHttp });
+    } catch {
+      throw new UserFacingError({ key: 'error.settings.relayerURLMustBeHttpsWithNoCredentialsQueryOr' });
+    }
+  } else if (u.protocol !== 'https:') {
     throw new UserFacingError({ key: 'error.settings.relayerURLMustBeHttpsWithNoCredentialsQueryOr' });
   }
   return u.origin + u.pathname.replace(/\/+$/, '');
@@ -72,13 +116,13 @@ export function checkDelayRange(minSec: number, maxSec: number): void {
   }
 }
 
-function sanitizeRpcMap(raw: unknown): Record<string, string> {
+function sanitizeRpcMap(raw: unknown, opts?: OnionUrlValidationOptions): Record<string, string> {
   const out: Record<string, string> = {};
   if (typeof raw === 'object' && raw !== null && !Array.isArray(raw)) {
     for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
       if (!/^[1-9][0-9]{0,15}$/.test(k) || typeof v !== 'string') continue;
       try {
-        out[k] = checkRpcUrl(v);
+        out[k] = checkRpcUrl(v, opts);
       } catch {
         /* drop invalid entry */
       }
@@ -88,14 +132,14 @@ function sanitizeRpcMap(raw: unknown): Record<string, string> {
 }
 
 /** Coerces untrusted stored JSON to a valid `Settings`; anything unexpected falls back to defaults field by field. */
-export function sanitizeSettings(raw: unknown): Settings {
+export function sanitizeSettings(raw: unknown, opts?: OnionUrlValidationOptions): Settings {
   const o = typeof raw === 'object' && raw !== null && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
-  const rpcUrls = sanitizeRpcMap(o['rpcUrls']);
-  const rpcUrlsSecondary = sanitizeRpcMap(o['rpcUrlsSecondary'] ?? o['secondaryRpcUrls']);
+  const rpcUrls = sanitizeRpcMap(o['rpcUrls'], opts);
+  const rpcUrlsSecondary = sanitizeRpcMap(o['rpcUrlsSecondary'] ?? o['secondaryRpcUrls'], opts);
   let relayerUrl = '';
   if (typeof o['relayerUrl'] === 'string') {
     try {
-      relayerUrl = checkRelayerUrl(o['relayerUrl']);
+      relayerUrl = checkRelayerUrl(o['relayerUrl'], opts);
     } catch {
       relayerUrl = '';
     }

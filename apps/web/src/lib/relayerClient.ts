@@ -1,6 +1,7 @@
 import type { Address } from '@ghostpay/chain-adapters';
 import { getAddress, isAddress } from 'viem/utils';
 import { UserFacingError, type MessageDescriptor } from './errors';
+import { isOnionPageOrigin } from './settings';
 
 export type FetchFn = (url: string, init: RequestInit) => Promise<Response>;
 
@@ -76,6 +77,19 @@ function errorClass(text: string): string | undefined {
 
 const MAX_RESPONSE = 16 * 1024;
 const TIMEOUT_MS = 15_000;
+const ONION_TIMEOUT_MS = 30_000;
+
+/** Optional per-request overrides for {@link requestQuote} and {@link submitSweep}. */
+export interface RelayerRequestOptions {
+  /** Abort deadline in ms (1_000..120_000). Defaults to 30 s on `.onion` origins, 15 s otherwise. */
+  readonly timeoutMs?: number;
+}
+
+function resolveTimeoutMs(opts?: RelayerRequestOptions): number {
+  const custom = opts?.timeoutMs;
+  if (typeof custom === 'number' && Number.isInteger(custom) && custom >= 1_000 && custom <= 120_000) return custom;
+  return isOnionPageOrigin() ? ONION_TIMEOUT_MS : TIMEOUT_MS;
+}
 
 /** Enforce the response budget while receiving bytes, before a remote body can be fully buffered. */
 async function readBoundedResponse(res: Response): Promise<string> {
@@ -115,11 +129,11 @@ async function readBoundedResponse(res: Response): Promise<string> {
   }
 }
 
-async function post(base: string, path: string, body: unknown, fetchFn: FetchFn): Promise<unknown> {
+async function post(base: string, path: string, body: unknown, fetchFn: FetchFn, timeoutMs = TIMEOUT_MS): Promise<unknown> {
   const ctl = new AbortController();
   const timer = setTimeout(() => {
     ctl.abort();
-  }, TIMEOUT_MS);
+  }, timeoutMs);
   try {
     const res = await fetchFn(`${base}${path}`, {
       method: 'POST',
@@ -159,8 +173,21 @@ function obj(v: unknown): Record<string, unknown> {
 }
 
 /** POST /v1/quote. The caller must still check the fee against the published cap before signing. */
-export async function requestQuote(base: string, q: QuoteRequest, fetchFn: FetchFn = (u, i) => fetch(u, i)): Promise<RelayerQuote> {
-  const o = obj(await post(base, '/v1/quote', { chainId: q.chainId, token: q.token, owner: q.owner, destination: q.destination, amount: q.amount.toString() }, fetchFn));
+export async function requestQuote(
+  base: string,
+  q: QuoteRequest,
+  fetchFn: FetchFn = (u, i) => fetch(u, i),
+  opts?: RelayerRequestOptions,
+): Promise<RelayerQuote> {
+  const o = obj(
+    await post(
+      base,
+      '/v1/quote',
+      { chainId: q.chainId, token: q.token, owner: q.owner, destination: q.destination, amount: q.amount.toString() },
+      fetchFn,
+      resolveTimeoutMs(opts),
+    ),
+  );
   const fee = o['fee'];
   const feeTo = o['feeTo'];
   const expiresAt = o['expiresAt'];
@@ -193,9 +220,14 @@ export interface SweepSubmission {
   readonly quoteToken: string;
 }
 
-/** POST /v1/sweep. Returns the transaction hash the relayer reports (verify it on your own RPC). */
-export async function submitSweep(base: string, s: SweepSubmission, fetchFn: FetchFn = (u, i) => fetch(u, i)): Promise<string> {
-  const o = obj(await post(base, '/v1/sweep', s, fetchFn));
+/** POST /v1/sweep. Never auto-retried; returns the transaction hash the relayer reports (verify it on your own RPC). */
+export async function submitSweep(
+  base: string,
+  s: SweepSubmission,
+  fetchFn: FetchFn = (u, i) => fetch(u, i),
+  opts?: RelayerRequestOptions,
+): Promise<string> {
+  const o = obj(await post(base, '/v1/sweep', s, fetchFn, resolveTimeoutMs(opts)));
   const h = o['txHash'];
   if (typeof h !== 'string' || !/^0x[0-9a-fA-F]{64}$/.test(h)) throw new UserFacingError({ key: 'error.relayerClient.theRelayerReturnedAnInvalidTransactionHash' });
   return h.toLowerCase();

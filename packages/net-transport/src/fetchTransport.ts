@@ -22,6 +22,8 @@ export interface FetchTransportOptions {
   readonly fetchImpl?: FetchLike | undefined;
   /** Permit `http://localhost|127.0.0.1|[::1]` (development). */
   readonly allowInsecureLocalhost?: boolean | undefined;
+  /** Permit canonical Tor v3 `http://<56-base32>.onion` URLs (when reached over Tor / an onion mirror). */
+  readonly allowOnionHttp?: boolean | undefined;
 }
 
 /**
@@ -29,7 +31,7 @@ export interface FetchTransportOptions {
  * `maxBytes` cap, non-2xx -> `RpcHttpError`, `redirect: 'error'`, no cookies, no referrer.
  *
  * @security The URL is validated with chain-adapters `validateRpcUrl` (https, no userinfo/fragment;
- * loopback http only with the flag) and must be http(s) (this transport cannot do `wss`).
+ * loopback http or v3 `.onion` http only with explicit flags) and must be http(s) (this transport cannot do `wss`).
  * @param o Options.
  */
 export function createFetchTransport(o: FetchTransportOptions = {}): RpcTransport {
@@ -40,7 +42,10 @@ export function createFetchTransport(o: FetchTransportOptions = {}): RpcTranspor
           !Number.isSafeInteger(init.maxBytes) || init.maxBytes < 1) {
         throw new NetTransportError('INVALID_CONFIG', 'invalid transport limits');
       }
-      const checked = validateRpcUrl(url, o.allowInsecureLocalhost === true ? { allowInsecureLocalhost: true } : {});
+      const checked = validateRpcUrl(url, {
+        ...(o.allowInsecureLocalhost === true ? { allowInsecureLocalhost: true } : {}),
+        ...(o.allowOnionHttp === true ? { allowOnionHttp: true } : {}),
+      });
       if (!checked.startsWith('http')) throw new NetTransportError('URL_REJECTED', 'destination URL rejected');
       const f = o.fetchImpl ?? (typeof fetch === 'function' ? fetch : undefined);
       if (f === undefined) throw new NetTransportError('UNSUPPORTED_ENV', 'no fetch implementation available');

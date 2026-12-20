@@ -25,14 +25,39 @@ import {
   type RpcLog,
   type RpcTransport,
 } from '@ghostpay/chain-adapters';
-import { FIRST_USE_NOTICE, TOR_BROWSER_NOTICE, createFetchTransport, type FetchLike } from '@ghostpay/net-transport/browser';
+import { FIRST_USE_NOTICE, TOR_BROWSER_NOTICE, createFetchTransport, validateOnionUrl, type FetchLike } from '@ghostpay/net-transport/browser';
 import { createIndexerSource, padWindow, ScanSourceError, TESTNET_CHAIN_IDS, type HttpTransport, type HeadSource, type ScanAnnouncement } from '@ghostpay/scan-source';
 import { encodeAbiParameters } from 'viem/utils';
 import { UserFacingError, displayMessage, type MessageDescriptor } from './errors';
 import { randomDelayMs, type CryptoLike } from './jitter';
+import { isOnionPageOrigin, type OnionUrlValidationOptions } from './settings';
 
 export type ScanTransportKind = 'direct' | 'tor-browser' | 'local-proxy';
 export type ScanLogSource = 'rpc' | 'indexer';
+
+/** Tor-resilient client RPC timeout (ms) accounting for Tor circuit setup and onion rendezvous latency. */
+export const TOR_RPC_TIMEOUT_MS = 30_000;
+/** Read-only retry budget over Tor for transient circuit drops. */
+export const TOR_RPC_RETRIES = 3;
+/** Exponential backoff base delay (ms) between read-only retries over Tor. */
+export const TOR_RPC_BASE_DELAY_MS = 500;
+/** Tor-resilient relayer HTTP request timeout (ms). Never triggers automatic sweep retries. */
+export const TOR_RELAYER_TIMEOUT_MS = 30_000;
+
+/** Returns Tor-resilient `createClient` options when running in `tor-browser` mode or from an `.onion` mirror, else `{}`. */
+export function torAwareRpcOptions(
+  transport: ScanTransportKind,
+  opts?: OnionUrlValidationOptions,
+): { readonly timeoutMs?: number; readonly retries?: number; readonly baseDelayMs?: number; readonly allowOnionHttp?: boolean } {
+  const allowOnionHttp = opts?.allowOnionHttp ?? isOnionPageOrigin();
+  if (transport !== 'tor-browser' && !allowOnionHttp) return {};
+  return {
+    timeoutMs: TOR_RPC_TIMEOUT_MS,
+    retries: TOR_RPC_RETRIES,
+    baseDelayMs: TOR_RPC_BASE_DELAY_MS,
+    ...(allowOnionHttp ? { allowOnionHttp: true } : {}),
+  };
+}
 
 /** Non-secret scan privacy preferences (plain text in this browser, like the RPC settings). */
 export interface ScanPrivacySettings {
@@ -77,7 +102,7 @@ const MAX_OPEN_BUDGET = 100_000;
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]']);
 
 /** Validates a scan endpoint for a transport. Returns the normalized URL. */
-export function checkScanEndpoint(raw: string, transport: ScanTransportKind): string {
+export function checkScanEndpoint(raw: string, transport: ScanTransportKind, opts?: OnionUrlValidationOptions): string {
   const trimmed = raw.trim();
   if (transport === 'local-proxy') {
     let u: URL | undefined;
@@ -87,19 +112,31 @@ export function checkScanEndpoint(raw: string, transport: ScanTransportKind): st
     }
     try { return validateRpcUrl(trimmed, { allowInsecureLocalhost: true }); } catch { throw new UserFacingError({ key: 'error.scanPrivacy.localProxyEndpointRejectedNoUsernamePasswordOrFragment' }); }
   }
-  try { return validateRpcUrl(trimmed); } catch { throw new UserFacingError({ key: 'error.scanPrivacy.scanEndpointRejectedUseHttpsWithNoUsernamePasswordOr' }); }
+  const allowOnionHttp = opts?.allowOnionHttp ?? isOnionPageOrigin();
+  try { return validateRpcUrl(trimmed, allowOnionHttp ? { allowOnionHttp: true } : {}); } catch { throw new UserFacingError({ key: 'error.scanPrivacy.scanEndpointRejectedUseHttpsWithNoUsernamePasswordOr' }); }
 }
 
-/** Validates an indexer base URL: https (loopback http only behind a local proxy), no credentials, query or fragment. */
-export function checkIndexerUrl(raw: string, transport: ScanTransportKind): string {
+/** Validates an indexer base URL: https (loopback http behind a local proxy, or canonical v3 `.onion` http on an onion mirror), no credentials, query or fragment. */
+export function checkIndexerUrl(raw: string, transport: ScanTransportKind, opts?: OnionUrlValidationOptions): string {
+  const trimmed = raw.trim();
   let u: URL;
-  try { u = new URL(raw.trim()); } catch { throw new UserFacingError({ key: 'error.scanPrivacy.indexerURLIsNotAValidURL' }); }
+  try { u = new URL(trimmed); } catch { throw new UserFacingError({ key: 'error.scanPrivacy.indexerURLIsNotAValidURL' }); }
   const loop = LOOPBACK.has(u.hostname);
-  const okScheme = u.protocol === 'https:' || (u.protocol === 'http:' && loop);
-  if (!okScheme || u.username !== '' || u.password !== '' || u.search !== '' || u.hash !== '') {
+  if (u.username !== '' || u.password !== '' || u.search !== '' || u.hash !== '') {
     throw new UserFacingError({ key: 'error.scanPrivacy.indexerURLMustBeHttpsOrHttpOn1270' });
   }
   if (transport === 'local-proxy' && !loop) throw new UserFacingError({ key: 'error.scanPrivacy.withALocalProxyTheIndexerMustAlsoBeReached' });
+  const bareHost = u.hostname.toLowerCase().replace(/\.+$/, '');
+  if (bareHost.endsWith('.onion')) {
+    const allowOnionHttp = opts?.allowOnionHttp ?? isOnionPageOrigin();
+    try {
+      validateOnionUrl(trimmed, { allowHttp: allowOnionHttp });
+    } catch {
+      throw new UserFacingError({ key: 'error.scanPrivacy.indexerURLMustBeHttpsOrHttpOn1270' });
+    }
+  } else if (!(u.protocol === 'https:' || (u.protocol === 'http:' && loop))) {
+    throw new UserFacingError({ key: 'error.scanPrivacy.indexerURLMustBeHttpsOrHttpOn1270' });
+  }
   const path = u.pathname;
   let end = path.length;
   while (end > 0 && path[end - 1] === '/') end--;
@@ -236,6 +273,8 @@ export type ScanPlan =
       /** Undefined: use the Settings RPC. */
       readonly endpoint: string | undefined;
       readonly allowLoopbackHttp: boolean;
+      readonly allowOnionHttp?: boolean;
+      readonly torResilient?: boolean;
       readonly useSecondary: boolean;
       readonly indexerUrl: string | undefined;
       readonly window: WindowPolicy;
@@ -256,16 +295,17 @@ export function privatePathForbidsDirect(s: ScanPrivacySettings): boolean {
 }
 
 /** Decides how one chain is scanned. Never falls back silently: a missing private path is a blocked scan. */
-export function planScan(s: ScanPrivacySettings, chain: ChainConfig): ScanPlan {
+export function planScan(s: ScanPrivacySettings, chain: ChainConfig, opts?: OnionUrlValidationOptions): ScanPlan {
   const id = String(chain.chainId);
   if (s.unreadable === true) return blockedPlan({ key: 'scanPrivacy.blocked.settingsUnreadable' });
   if (s.requireProxy && s.transport === 'direct') {
     return blockedPlan({ key: 'scanPrivacy.blocked.requirePrivatePath' });
   }
+  const allowOnionHttp = opts?.allowOnionHttp ?? isOnionPageOrigin();
   let endpoint: string | undefined;
   try {
     const raw = s.endpoints[id];
-    endpoint = raw === undefined || raw === '' ? undefined : checkScanEndpoint(raw, s.transport);
+    endpoint = raw === undefined || raw === '' ? undefined : checkScanEndpoint(raw, s.transport, { allowOnionHttp });
   } catch (e) {
     return blockedPlan(e instanceof UserFacingError && e.translation !== undefined ? e.translation : { key: 'scanPrivacy.blocked.endpointRejected' });
   }
@@ -277,13 +317,16 @@ export function planScan(s: ScanPrivacySettings, chain: ChainConfig): ScanPlan {
     if (!TESTNET_CHAIN_IDS.includes(chain.chainId)) return blockedPlan({ key: 'scanPrivacy.blocked.indexerChain' });
     const raw = s.indexerUrls[id];
     if (raw === undefined || raw === '') return blockedPlan({ key: 'scanPrivacy.blocked.indexerMissing' });
-    try { indexerUrl = checkIndexerUrl(raw, s.transport); } catch (e) { return blockedPlan(e instanceof UserFacingError && e.translation !== undefined ? e.translation : { key: 'scanPrivacy.blocked.indexerRejected' }); }
+    try { indexerUrl = checkIndexerUrl(raw, s.transport, { allowOnionHttp }); } catch (e) { return blockedPlan(e instanceof UserFacingError && e.translation !== undefined ? e.translation : { key: 'scanPrivacy.blocked.indexerRejected' }); }
   }
   const windowBlocks = s.windowBlocks <= 0 ? 0 : Math.min(s.windowBlocks, chain.getLogsMaxRange);
+  const torResilient = s.transport === 'tor-browser' || allowOnionHttp;
   return {
     kind: 'ready',
     endpoint,
     allowLoopbackHttp: s.transport === 'local-proxy',
+    ...(allowOnionHttp ? { allowOnionHttp: true } : {}),
+    ...(torResilient ? { torResilient: true } : {}),
     // The second RPC from Settings is contacted directly; behind a required local proxy that would leak the IP.
     useSecondary: !privatePathForbidsDirect(s),
     indexerUrl,
@@ -782,10 +825,21 @@ export async function openScanClients(o: OpenScanOptions): Promise<ScanClients |
     : (url: string, init: RequestInit): Promise<Response> => checkedCall(assertCurrent, () => o.fetchImpl(url, init));
   let base: RpcClient | undefined;
   if (plan.endpoint !== undefined) {
-    const fetchTransport = createFetchTransport({ fetchImpl: fetchImpl as unknown as FetchLike, allowInsecureLocalhost: plan.allowLoopbackHttp });
+    const fetchTransport = createFetchTransport({
+      fetchImpl: fetchImpl as unknown as FetchLike,
+      allowInsecureLocalhost: plan.allowLoopbackHttp,
+      allowOnionHttp: plan.allowOnionHttp === true,
+    });
     const transport = assertCurrent === undefined ? fetchTransport : guardTransport(fetchTransport, assertCurrent);
     try {
-      const open = (): Promise<RpcClient> => createClient(o.chain, plan.endpoint as string, { allowInsecureLocalhost: plan.allowLoopbackHttp, transport });
+      const open = (): Promise<RpcClient> => createClient(o.chain, plan.endpoint as string, {
+        allowInsecureLocalhost: plan.allowLoopbackHttp,
+        ...(plan.allowOnionHttp === true ? { allowOnionHttp: true } : {}),
+        ...(plan.torResilient === true
+          ? { timeoutMs: TOR_RPC_TIMEOUT_MS, retries: TOR_RPC_RETRIES, baseDelayMs: TOR_RPC_BASE_DELAY_MS }
+          : {}),
+        transport,
+      });
       base = assertCurrent === undefined ? await open() : await checkedCall(assertCurrent, open);
     } catch (e) {
       if (isScanRouteChanged(e)) throw e;
