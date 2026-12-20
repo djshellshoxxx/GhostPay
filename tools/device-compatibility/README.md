@@ -12,7 +12,7 @@ Use Python 3.9 or later and an ordinary lean build from the next section. From t
 python3 tools/device-compatibility/serve.py --build apps/web/dist --revision "$(git rev-parse HEAD)"
 ```
 
-Open **http://127.0.0.1:4173/qa/** in the browser under test. In a fresh English profile, expand **Record a hardware or VM run** and enter the matrix target ID, hardware, OS build/architecture/patch, browser product and exact About version. Run the checks and download the JSON. The page keeps results on the device. A blocked app can still be recorded manually in the run log. Use the **Open GhostPay full screen** link for operational cases. Record the device model from Settings, never its serial number or personal identifiers.
+Open **http://127.0.0.1:4173/qa/** in the browser under test. In a fresh English profile, expand **Record a hardware or VM run** and enter the matrix target ID, hardware, OS build/architecture/patch, browser product and exact About version. Run the checks and download the JSON. The check uses a new tab so the release profile keeps its normal framing protections. The page keeps results on the device. A blocked app can still be recorded manually in the run log. Use the **Open GhostPay full screen** link for operational cases. Record the device model from Settings, never its serial number or personal identifiers.
 
 The lab serves only loopback addresses. Run it on the test device or test VM. In a connected Android lab with USB debugging already authorized, `adb reverse tcp:4173 tcp:4173` maps the device's loopback port to the lab computer's loopback port. Use disposable profiles and synthetic test data. Optional local TLS uses a certificate and key supplied by the operator.
 
