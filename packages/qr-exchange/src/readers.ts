@@ -246,9 +246,9 @@ function boundedText(text: string | null | undefined): string | null {
 }
 
 /**
- * Reads one QR code from an image file entirely on this device. RGB(A) PNG screenshots can be read directly
- * from selected file bytes without canvas readback. Otherwise the platform decodes the file into a bitmap
- * (createImageBitmap, no object URL, nothing uploaded), then BarcodeDetector or a downscaled canvas + jsQR reads it.
+ * Reads one QR code from an image file entirely on this device. Prefer the platform detector when available.
+ * Before reading canvas pixels, try RGB(A) PNG screenshots directly from the selected bytes. Other formats
+ * use a downscaled canvas + jsQR (createImageBitmap, no object URL, nothing uploaded).
  * Limits are enforced before decoding (MIME, MAX_IMAGE_BYTES, and MAX_IMAGE_PIXELS from a PNG/GIF/JPEG/WebP header)
  * and after (MAX_IMAGE_PIXELS on the decoded bitmap for every format, downscale to maxDim).
  * Resolves the text, or null when no QR was found. Throws BAD_INPUT (not a raster image), TOO_LARGE, SCAN_FAILED
@@ -274,6 +274,8 @@ export async function decodeQrImage(source: ImageFileLike, options: DecodeImageO
   throwIfAborted(signal);
   const env: DecodeImageEnv = options.env ?? globalThis;
   if (typeof env !== 'object' || env === null) throw new QrExchangeError('SCAN_FAILED');
+  // undefined means this PNG encoding needs the browser. null means a frame decoded but held no readable QR.
+  let readPng: (() => Promise<string | null | undefined>) | undefined;
   // Refuse a declared decompression bomb before the platform decoder allocates it (formats it can read).
   if (typeof source.slice === 'function') {
     let header: Uint8Array<ArrayBuffer>;
@@ -288,45 +290,51 @@ export async function decodeQrImage(source: ImageFileLike, options: DecodeImageO
     if (declared === null) throw new QrExchangeError('SCAN_FAILED');
     if (declared !== undefined && declared.width * declared.height > MAX_IMAGE_PIXELS) throw new QrExchangeError('TOO_LARGE');
     if (type === 'image/png' && declared && header[24] === 8 && (header[25] === 2 || header[25] === 6) &&
-        header[28] === 0 && env.BarcodeDetector === undefined) {
+        header[28] === 0) {
       const { width, height } = declared;
       const scale = Math.min(1, maxDim / Math.max(width, height));
-      try {
-        const bytes = header.length === size ? header : new Uint8Array(await source.slice(0, size).arrayBuffer());
+      const slice = source.slice.bind(source);
+      readPng = async () => {
+        const bytes = header.length === size ? header : new Uint8Array(await slice(0, size).arrayBuffer());
         throwIfAborted(signal);
-        if (bytes.length === size) {
-          const { screenshotPngFrame } = await import('./pngFrame.js');
-          const frame = await screenshotPngFrame(bytes, width, height,
-            Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)), signal);
-          throwIfAborted(signal);
-          if (frame) {
-            const decoder = options.decoder ?? await loadJsQrDecoder();
-            throwIfAborted(signal);
-            return boundedText(decoder.decode(frame));
-          }
-        }
-      } catch {
+        if (bytes.length !== size) return undefined;
+        const { screenshotPngFrame } = await import('./pngFrame.js');
+        const frame = await screenshotPngFrame(bytes, width, height,
+          Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)), signal);
         throwIfAborted(signal);
-        throw new QrExchangeError('SCAN_FAILED');
-      }
+        if (!frame) return undefined;
+        const decoder = options.decoder ?? await loadJsQrDecoder();
+        throwIfAborted(signal);
+        return boundedText(decoder.decode(frame));
+      };
     }
   }
-  if (typeof env.createImageBitmap !== 'function') throw new QrExchangeError('SCAN_FAILED');
-  let bitmap: ImageBitmapLike;
-  try {
-    bitmap = await env.createImageBitmap(source as never);
-  } catch {
-    throw new QrExchangeError('SCAN_FAILED');
-  }
+  let bitmap: ImageBitmapLike | undefined;
   let canvas: Canvas2dLike | null = null;
   try {
+    const detector = typeof env.createImageBitmap === 'function' ? await createPlatformDetector(env.BarcodeDetector) : null;
+    throwIfAborted(signal);
+    // Exposing BarcodeDetector doesn't guarantee QR support. Avoid the bitmap allocation if we can.
+    if (detector === null && readPng) {
+      const text = await readPng();
+      if (text !== undefined) return text;
+      readPng = undefined;
+    }
+    if (typeof env.createImageBitmap !== 'function') throw new QrExchangeError('SCAN_FAILED');
+    try {
+      bitmap = await env.createImageBitmap(source as never);
+    } catch {
+      throwIfAborted(signal);
+      const text = await readPng?.();
+      if (text !== undefined) return text;
+      throw new QrExchangeError('SCAN_FAILED');
+    }
     throwIfAborted(signal);
     const { width, height } = bitmap;
     if (!Number.isFinite(width) || !Number.isFinite(height) || !(width > 0 && height > 0)) {
       throw new QrExchangeError('SCAN_FAILED');
     }
     if (width * height > MAX_IMAGE_PIXELS) throw new QrExchangeError('TOO_LARGE');
-    const detector = await createPlatformDetector(env.BarcodeDetector);
     if (detector !== null) {
       let found: readonly { readonly rawValue: string }[] = [];
       try {
@@ -338,6 +346,8 @@ export async function decodeQrImage(source: ImageFileLike, options: DecodeImageO
       throwIfAborted(signal);
       const nativeText = firstBoundedText(found);
       if (found.length > 0) return nativeText;
+      const text = await readPng?.();
+      if (text !== undefined) return text;
     }
     const doc = env.document;
     if (doc === undefined) throw new QrExchangeError('SCAN_FAILED');
@@ -372,7 +382,7 @@ export async function decodeQrImage(source: ImageFileLike, options: DecodeImageO
       // Still close the bitmap if a discarded canvas cannot be resized.
     }
     try {
-      bitmap.close();
+      bitmap?.close();
     } catch {
       /* already released */
     }
