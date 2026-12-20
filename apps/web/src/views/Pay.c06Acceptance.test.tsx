@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { checkoutBlock, checkoutReceipt } from '../test/checkoutReceipt';
 import { eip712DomainSeparator, erc20MetadataAbi, PERMIT_TYPES } from '@ghostpay/chain-adapters';
 import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -47,7 +48,8 @@ describe('Pay: composed #847 + #856 C06 acceptance matrix (M05)', () => {
         if (String(s['to']).toLowerCase() === USDC) allowance = BigInt(`0x${String(s['data']).slice(-64)}`);
         return { hash: params[0], from: s['from'], to: s['to'], input: s['data'], value: s['value'], chainId: '0x14a34' };
       }
-      if (method === 'eth_getTransactionReceipt') return { transactionHash: params[0], status: '0x1', blockNumber: '0x64', to: s?.['to'] };
+      if (method === 'eth_getBlockByNumber') return checkoutBlock(params[0]);
+      if (method === 'eth_getTransactionReceipt') return checkoutReceipt(params[0], s);
       if (method === 'eth_gasPrice') return '0x3b9aca00';
       if (method === 'eth_estimateGas') return '0xfde8';
       throw new Error(`unexpected ${method}`);
@@ -131,7 +133,8 @@ describe('Pay: composed #847 + #856 C06 acceptance matrix (M05)', () => {
         if (String(s['to']).toLowerCase() === USDC) currentAllowance = BigInt(`0x${String(s['data']).slice(-64)}`);
         return { hash: params[0], from: s['from'], to: s['to'], input: s['data'], value: s['value'], chainId: '0x14a34' };
       }
-      if (method === 'eth_getTransactionReceipt') return { transactionHash: params[0], status: '0x1', blockNumber: '0x64', to: wallet.sent?.['to'] };
+      if (method === 'eth_getBlockByNumber') return checkoutBlock(params[0]);
+      if (method === 'eth_getTransactionReceipt') return checkoutReceipt(params[0], wallet.sent);
       if (method === 'eth_call') {
         const { data } = params[0] as { data: string };
         if (data.startsWith('0x06fdde03')) return encodeFunctionResult({ abi: erc20MetadataAbi, functionName: 'name', result: 'USDC' });
@@ -195,7 +198,8 @@ describe('Pay: composed #847 + #856 C06 acceptance matrix (M05)', () => {
         const s = wallet.sent;
         return s === undefined ? null : { hash: params[0], from: s['from'], to: s['to'], input: s['data'], value: s['value'], chainId: '0x14a34' };
       }
-      if (method === 'eth_getTransactionReceipt') return { transactionHash: params[0], status: '0x1', blockNumber: '0x64', to: wallet.sent?.['to'] };
+      if (method === 'eth_getBlockByNumber') return checkoutBlock(params[0]);
+      if (method === 'eth_getTransactionReceipt') return checkoutReceipt(params[0], wallet.sent);
       return '0x';
     });
     setHash(fragment);
@@ -309,7 +313,8 @@ describe('Pay: composed #847 + #856 C06 acceptance matrix (M05)', () => {
         if (String(s['to']).toLowerCase() === USDC) allowance = BigInt(`0x${String(s['data']).slice(-64)}`);
         return { hash: params[0], from: s['from'], to: s['to'], input: s['data'], value: s['value'], chainId: '0x14a34' };
       }
-      if (method === 'eth_getTransactionReceipt') return { transactionHash: params[0], status: '0x1', blockNumber: '0x64', to: s?.['to'] };
+      if (method === 'eth_getBlockByNumber') return checkoutBlock(params[0]);
+      if (method === 'eth_getTransactionReceipt') return checkoutReceipt(params[0], s);
       if (method === 'eth_gasPrice') return '0x3b9aca00';
       if (method === 'eth_estimateGas') return '0xfde8';
       throw new Error(`unexpected ${method}`);
@@ -395,7 +400,8 @@ describe('Pay: composed #847 + #856 C06 acceptance matrix (M05)', () => {
         }
         return { hash: params[0], from: s['from'], to: s['to'], input: s['data'], value: s['value'], chainId: '0x14a34' };
       }
-      if (method === 'eth_getTransactionReceipt') return { transactionHash: params[0], status: '0x1', blockNumber: '0x64', to: s?.['to'] };
+      if (method === 'eth_getBlockByNumber') return checkoutBlock(params[0]);
+      if (method === 'eth_getTransactionReceipt') return checkoutReceipt(params[0], s);
       if (method === 'eth_gasPrice') return gasPrice;
       if (method === 'eth_estimateGas') return '0xfde8';
       throw new Error(`unexpected ${method}`);

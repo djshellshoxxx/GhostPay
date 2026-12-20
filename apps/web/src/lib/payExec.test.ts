@@ -1,8 +1,9 @@
+import { checkoutBlock, checkoutReceipt } from '../test/checkoutReceipt';
 import { createTestLocks, stubJournalWindow } from '../test/locks';
 import type { AttemptLockManager } from './duplicateAttemptJournal';
 import { ANNOUNCEMENT_TOPIC, ChainAdapterError, PERMIT_STATES, chainlinkAggregatorAbi, erc2612PermitAbi, erc20MetadataAbi, eip712DomainSeparator, type FeedConfig } from '@ghostpay/chain-adapters';
 import { privateKeyToAccount } from 'viem/accounts';
-import { encodeFunctionResult } from 'viem/utils';
+import { encodeAbiParameters, encodeFunctionResult } from 'viem/utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ATTEMPT_JOURNAL_KEY, ATTEMPT_JOURNAL_LOCK, clearAttemptLocked, readAttempts } from './duplicateAttemptJournal';
 import { FAKE_ROUTER, fakeManifest } from '../test/fakeManifest';
@@ -56,7 +57,8 @@ function chainSeeing(wallet: MockWallet, extra: (m: string, p: readonly unknown[
       const s = wallet.sent;
       return s === undefined ? null : { hash: params[0], from: s['from'], to: s['to'], input: s['data'], value: s['value'], chainId: '0x14a34' };
     }
-    if (method === 'eth_getTransactionReceipt') return { transactionHash: params[0], status: '0x1', blockNumber: '0x64', to: wallet.sent?.['to'] };
+    if (method === 'eth_getBlockByNumber') return checkoutBlock(params[0]);
+    if (method === 'eth_getTransactionReceipt') return checkoutReceipt(params[0], wallet.sent);
     throw new Error(`unexpected ${method}`);
   });
 }
@@ -307,7 +309,7 @@ describe('native payment end to end (mock wallet, mock RPC)', () => {
 
   it('records a reverted receipt', async () => {
     const { ctx, session, wallet } = await setup({ token: 'native', tokenAmount: '0.5' });
-    const rpc = chainSeeing(wallet, (m, params) => (m === 'eth_getTransactionReceipt' ? { transactionHash: params[0], status: '0x0', blockNumber: '0x1', to: FAKE_ROUTER } : undefined));
+    const rpc = chainSeeing(wallet, (m, params) => (m === 'eth_getTransactionReceipt' ? checkoutReceipt(params[0], wallet.sent, '0x0', '0x1') : undefined));
     const rt: Runtime = { rpc, nowSeconds: () => NOW, sleep };
     const built = await preparePayment(session, ctx, { usePermit: false }, rt, noStatus);
     const res = await sendPayment(session, ctx, built, rt, noStatus);
@@ -1081,8 +1083,15 @@ describe('submitTx compares a transaction that only became visible after it was 
   it('delayed visibility, then a different transaction: refused after the broadcast, never reported as included', async () => {
     const mutate = (tx: Record<string, unknown>): Record<string, unknown> => ({ ...tx, data: `${String(tx['data']).slice(0, -2)}ff` });
     const { ctx, session, wallet } = await setup({ token: 'native', tokenAmount: '0.5' }, new MockWallet({ mutateTx: mutate }));
-    const rt: Runtime = { rpc: lateChain(wallet, 6), nowSeconds: () => NOW, sleep };
-    const built = await preparePayment(session, ctx, { usePermit: false }, rt, noStatus);
+    const built = await preparePayment(session, ctx, { usePermit: false }, { rpc: undefined, nowSeconds: () => NOW }, noStatus);
+    // A plausible receipt for the reviewed payment does not excuse a later mismatch in the actual transaction.
+    let reads = 0;
+    const rpc = chainSeeing(wallet, (method, params) => {
+      if (method === 'eth_getTransactionByHash' && ++reads <= 6) return null;
+      if (method === 'eth_getTransactionReceipt') return checkoutReceipt(params[0], { ...built.tx, from: session.account });
+      return undefined;
+    });
+    const rt: Runtime = { rpc, nowSeconds: () => NOW, sleep };
     const p = sendPayment(session, ctx, built, rt, noStatus);
     await expect(p).rejects.toThrow(PostBroadcastError);
     await expect(p).rejects.toMatchObject({ cause: expect.any(SubmissionMismatchError) as unknown, hash: `0x${'9'.repeat(64)}` });
@@ -1539,12 +1548,33 @@ describe('sendPayment receipt hardening (M03)', () => {
     topics: [ANNOUNCEMENT_TOPIC, `0x${'0'.repeat(63)}1`, topicAddr(stealth), topicAddr(router)],
     transactionHash: txHash,
     blockHash: BLOCK_HASH,
+    blockNumber: '0x64',
     removed: false,
+  });
+
+  it.each(['0x1', '0x0'])('keeps a sparse mined router receipt (%s) unverified and blocks another payment', async (status) => {
+    const journal = stubAttemptJournal();
+    const { ctx, session, wallet } = await setup({ token: 'native', tokenAmount: '0.5' });
+    const rpc = chainSeeing(wallet, (method, params) => method === 'eth_getTransactionReceipt'
+      ? { transactionHash: params[0], status, blockNumber: '0x64', to: ctx.manifest.router }
+      : undefined);
+    const rt = { rpc, nowSeconds: () => NOW, sleep };
+    const built = await preparePayment(session, ctx, { usePermit: false }, rt, noStatus);
+    const hash = `0x${'9'.repeat(64)}`;
+    await expect(sendPayment(session, ctx, built, rt, noStatus)).rejects.toMatchObject({
+      hash, outcome: { phase: 'verification-incomplete', hash },
+      cause: { translation: { key: 'error.wallet.yourRPCReturnedAnUnexpectedReceiptShape' } },
+    });
+    expect(JSON.parse(journal.get(ATTEMPT_JOURNAL_KEY) ?? '[]')).toMatchObject([{ kind: 'payment', status: 'submitted', hash }]);
+    expect(rpc.calls.some(({ method }) => method === 'eth_getBlockByNumber' || method === 'eth_getLogs')).toBe(false);
+    await expect(sendPayment(session, ctx, built, rt, noStatus)).rejects.toThrow(/previous wallet attempt/);
+    expect(wallet.calls.filter(({ method }) => method === 'eth_sendTransaction')).toHaveLength(1);
   });
 
   it('accepts a realistic receipt with matching sender, canonical blockHash, and ERC-5564 Announcement log', async () => {
     const { ctx, session, wallet } = await setup({ token: 'native', tokenAmount: '0.5' });
     let builtStealth = '';
+    let announcementData = '';
     const rpc = chainSeeing(wallet, (method, params) => {
       if (method === 'eth_getTransactionReceipt') {
         return {
@@ -1554,7 +1584,7 @@ describe('sendPayment receipt hardening (M03)', () => {
           blockHash: BLOCK_HASH,
           from: session.account,
           to: ctx.manifest.router,
-          logs: [validLog(ctx.manifest.announcer, builtStealth, ctx.manifest.router, String(params[0]))],
+          logs: [{ ...validLog(ctx.manifest.announcer, builtStealth, ctx.manifest.router, String(params[0])), data: announcementData }],
         };
       }
       if (method === 'eth_getBlockByNumber') {
@@ -1565,6 +1595,7 @@ describe('sendPayment receipt hardening (M03)', () => {
     const rt: Runtime = { rpc, nowSeconds: () => NOW, sleep };
     const built = await preparePayment(session, ctx, { usePermit: false }, rt, noStatus);
     builtStealth = built.preview.stealth;
+    announcementData = encodeAbiParameters([{ type: 'bytes' }, { type: 'bytes' }], [built.preview.ephemeralPublicKey, built.preview.metadata]);
     const res = await sendPayment(session, ctx, built, rt, noStatus);
     expect(res).toMatchObject({ verification: 'verified', receipt: { status: 'success', blockNumber: 100n } });
   });
@@ -1588,7 +1619,7 @@ describe('sendPayment receipt hardening (M03)', () => {
     const { ctx, session, wallet } = await setup({ token: 'native', tokenAmount: '0.5' });
     const rpc = chainSeeing(wallet, (method, params) => {
       if (method === 'eth_getTransactionReceipt') {
-        return { transactionHash: params[0], status: '0x1', blockNumber: '0x64', blockHash: BLOCK_HASH, to: ctx.manifest.router };
+        return { transactionHash: params[0], status: '0x1', blockNumber: '0x64', blockHash: BLOCK_HASH, from: session.account, to: ctx.manifest.router };
       }
       if (method === 'eth_getBlockByNumber') return { number: '0x64', hash: OTHER_HASH };
       return undefined;
@@ -1604,7 +1635,7 @@ describe('sendPayment receipt hardening (M03)', () => {
     const { ctx, session, wallet } = await setup({ token: 'native', tokenAmount: '0.5' });
     const rpc = chainSeeing(wallet, (method, params) => {
       if (method === 'eth_getTransactionReceipt') {
-        return { transactionHash: params[0], status: '0x1', blockNumber: '0x64', blockHash: BLOCK_HASH, to: ctx.manifest.router, logs: [] };
+        return { transactionHash: params[0], status: '0x1', blockNumber: '0x64', blockHash: BLOCK_HASH, from: session.account, to: ctx.manifest.router, logs: [] };
       }
       if (method === 'eth_getBlockByNumber') return { number: '0x64', hash: BLOCK_HASH };
       return undefined;

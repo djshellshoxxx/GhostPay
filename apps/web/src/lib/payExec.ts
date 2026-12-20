@@ -1,5 +1,6 @@
 import { invoiceDigest } from '@ghostpay/invoice-schema';
 import { bytesToHex } from '@noble/hashes/utils.js';
+import { encodeAbiParameters } from 'viem/utils';
 import { ChainAdapterError, classifyPermit, type Address, type BuiltPayment, type Hex, type PermitState, type PermitTypedData, type RpcClient } from '@ghostpay/chain-adapters';
 import { PreparedPaymentStaleError, UserFacingError, type MessageDescriptor } from './errors';
 import { TransactionOutcomeError, reportTransactionStatus, type TransactionStatusFn } from './transactionOutcome';
@@ -141,8 +142,9 @@ async function saveObservedNonce(session: WalletSession, tx: TxRequest, hash: He
 }
 
 export interface SubmitReceiptExpectation {
-  readonly expectedAnnouncer?: Address;
-  readonly expectedStealth?: Address;
+  readonly expectedAnnouncer: Address;
+  readonly expectedStealth: Address;
+  readonly expectedAnnouncementData: Hex;
 }
 
 /** Sends one transaction, cross-checks it on the user's own RPC and waits for a receipt when an RPC exists. */
@@ -617,6 +619,10 @@ export async function sendPayment(session: WalletSession, ctx: PayContext, built
   }, {
     expectedAnnouncer: ctx.manifest.announcer,
     expectedStealth: built.preview.stealth,
+    expectedAnnouncementData: encodeAbiParameters(
+      [{ type: 'bytes' }, { type: 'bytes' }],
+      [built.preview.ephemeralPublicKey, built.preview.metadata],
+    ),
   });
 }
 

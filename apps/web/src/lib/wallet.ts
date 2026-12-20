@@ -1,4 +1,4 @@
-import { ANNOUNCEMENT_TOPIC, parseQuantity, type Address, type Hex } from '@ghostpay/chain-adapters';
+import { ANNOUNCEMENT_TOPIC, isSupportedBlockHeight, parseQuantity, type Address, type Hex } from '@ghostpay/chain-adapters';
 import type { Abi } from 'viem';
 import { getAddress, isAddress, keccak256, toBytes } from 'viem/utils';
 import { attemptTxDigest, preflightAttemptAdmission, beginAttempt, readAttempts, removeUnsentAttempt, browserAttemptStorage, finishReturnedAttempt, withAttemptJournal, type AttemptInput, type AttemptLockManager, type AttemptStorage, type JournalAccess, type WalletAttempt } from './duplicateAttemptJournal';
@@ -804,6 +804,7 @@ export interface PollReceiptOptions {
   readonly expectedFrom?: Address;
   readonly expectedAnnouncer?: Address;
   readonly expectedStealth?: Address;
+  readonly expectedAnnouncementData?: Hex;
 }
 
 function receiptQuantity(value: unknown): bigint {
@@ -820,6 +821,8 @@ export async function pollReceipt(
   attempts = 20,
   options?: PollReceiptOptions,
 ): Promise<ReceiptInfo | undefined> {
+  // Only a standard router payment supplies an expected announcement. A sparse receipt cannot establish its outcome.
+  const routerPayment = options?.expectedAnnouncer !== undefined || options?.expectedStealth !== undefined || options?.expectedAnnouncementData !== undefined;
   for (let i = 0; i < attempts; i++) {
     const r = await rpc.request('eth_getTransactionReceipt', [hash]);
     if (r !== null) {
@@ -839,7 +842,10 @@ export async function pollReceipt(
           throw new UserFacingError({ key: 'error.wallet.yourRPCReturnedAnUnexpectedReceiptShape' });
         }
         if (getAddress(o['to']) !== getAddress(expectedTo)) throw new SubmissionMismatchError('receipt destination');
-        if (o['from'] !== undefined) {
+        if (routerPayment && options?.expectedFrom === undefined) {
+          throw new UserFacingError({ key: 'error.wallet.yourRPCReturnedAnUnexpectedReceiptShape' });
+        }
+        if (routerPayment || o['from'] !== undefined) {
           if (typeof o['from'] !== 'string' || !isAddress(o['from'], { strict: false })) {
             throw new UserFacingError({ key: 'error.wallet.yourRPCReturnedAnUnexpectedReceiptShape' });
           }
@@ -852,7 +858,10 @@ export async function pollReceipt(
           throw new UserFacingError({ key: 'error.wallet.yourRPCReturnedAnUnexpectedReceiptShape' });
         }
         blockNumber = parseQuantity(o['blockNumber']);
-        if (o['blockHash'] !== undefined) {
+        if (routerPayment && !isSupportedBlockHeight(blockNumber)) {
+          throw new UserFacingError({ key: 'error.wallet.yourRPCReturnedAnUnexpectedReceiptShape' });
+        }
+        if (routerPayment || o['blockHash'] !== undefined) {
           if (typeof o['blockHash'] !== 'string' || !HASH_RE.test(o['blockHash'])) {
             throw new UserFacingError({ key: 'error.wallet.yourRPCReturnedAnUnexpectedReceiptShape' });
           }
@@ -869,20 +878,17 @@ export async function pollReceipt(
         }
         const fields = block as Record<string, unknown>;
         if (typeof fields['hash'] !== 'string' || fields['hash'].toLowerCase() !== blockHash ||
-          (fields['number'] !== undefined && receiptQuantity(fields['number']) !== blockNumber)) {
+          ((routerPayment || fields['number'] !== undefined) && receiptQuantity(fields['number']) !== blockNumber)) {
           throw new UserFacingError({ key: 'error.wallet.yourRPCReturnedAnUnexpectedReceiptShape' });
         }
       }
-      if (
-        status === 1n &&
-        options?.expectedAnnouncer !== undefined &&
-        options?.expectedStealth !== undefined &&
-        o['logs'] !== undefined
-      ) {
-        if (!Array.isArray(o['logs'])) {
+      if (status === 1n && routerPayment) {
+        if (options?.expectedAnnouncer === undefined || options.expectedStealth === undefined ||
+          options.expectedAnnouncementData === undefined || !Array.isArray(o['logs'])) {
           throw new UserFacingError({ key: 'error.wallet.yourRPCReturnedAnUnexpectedReceiptShape' });
         }
         const wantAnnouncer = getAddress(options.expectedAnnouncer);
+        const wantData = options.expectedAnnouncementData.toLowerCase();
         const wantStealthTopic = `0x${'0'.repeat(24)}${getAddress(options.expectedStealth).slice(2).toLowerCase()}`;
         const wantSchemeTopic = `0x${'0'.repeat(63)}1`;
         const wantCallerTopic = `0x${'0'.repeat(24)}${getAddress(expectedTo).slice(2).toLowerCase()}`;
@@ -897,9 +903,10 @@ export async function pollReceipt(
           const topics = log['topics'].map((t) => t.toLowerCase());
           if (topics[0] !== ANNOUNCEMENT_TOPIC || topics[1] !== wantSchemeTopic || topics[2] !== wantStealthTopic) return false;
           if (topics[3] !== wantCallerTopic) return false;
-          if (log['blockNumber'] !== undefined && receiptQuantity(log['blockNumber']) !== blockNumber) return false;
-          if (log['transactionHash'] !== undefined && (typeof log['transactionHash'] !== 'string' || log['transactionHash'].toLowerCase() !== hash.toLowerCase())) return false;
-          if (blockHash !== undefined && log['blockHash'] !== undefined && (typeof log['blockHash'] !== 'string' || log['blockHash'].toLowerCase() !== blockHash)) return false;
+          if (typeof log['data'] !== 'string' || log['data'].toLowerCase() !== wantData) return false;
+          if (receiptQuantity(log['blockNumber']) !== blockNumber) return false;
+          if (typeof log['transactionHash'] !== 'string' || log['transactionHash'].toLowerCase() !== hash.toLowerCase()) return false;
+          if (typeof log['blockHash'] !== 'string' || log['blockHash'].toLowerCase() !== blockHash) return false;
           return true;
         });
         if (!hasAnnouncement) {

@@ -9,6 +9,7 @@ import { expect, test, type BrowserContext, type Page, type Route } from '@playw
 import { privateKeyToAccount } from 'viem/accounts';
 import { encodeFunctionResult, keccak256, toBytes } from 'viem';
 import { FAKE_ANNOUNCER, FAKE_FEE_RECIPIENT, FAKE_ROUTER, FAKE_SWEEP_RELAYER } from '../src/test/fakeManifest';
+import { checkoutReceipt } from '../src/test/checkoutReceipt';
 import { ORIGIN, createInvoice, generateKeys, openFresh } from './helpers';
 import { approveWalletDisclosures, shownWalletDisclosures } from './walletDisclosure';
 
@@ -182,14 +183,7 @@ class C06Sim {
         const hash = String(body.params[0]).toLowerCase();
         const tx = this.sentHashes.get(hash);
         if (tx === undefined) return reply(null);
-        return reply({
-          transactionHash: hash,
-          status: '0x1',
-          blockHash: word('1f4'),
-          blockNumber: '0x1f4',
-          to: tx.to.toLowerCase(),
-          transactionIndex: '0x0',
-        });
+        return reply(checkoutReceipt(hash, { ...tx, from: tx.from ?? SIGNER.address }, '0x1', '0x1f4'));
       }
       default:
         this.unexpectedRequests.push(`rpc:${body.method}`);

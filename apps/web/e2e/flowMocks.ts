@@ -3,6 +3,7 @@ import { decodeAbiParameters, encodeFunctionData, encodeFunctionResult, keccak25
 import { eip712DomainSeparator, erc20MetadataAbi, ghostPayRouterAbi, grossForNet, type Address, type Hex } from '@ghostpay/chain-adapters';
 import { parseMetadata } from '@ghostpay/core-crypto';
 import { makeLog } from '../src/test/announcements';
+import { checkoutReceipt } from '../src/test/checkoutReceipt';
 import { FAKE_ANNOUNCER, FAKE_FEE_RECIPIENT, FAKE_ROUTER, FAKE_SWEEP_RELAYER, fakeManifestJson } from '../src/test/fakeManifest';
 import { ORIGIN } from './helpers';
 
@@ -133,9 +134,7 @@ export async function mockNetwork(
         if (state.evidence !== undefined) {
           return reply(state.evidence.get(String(body.params[0]).toLowerCase())?.receipt ?? null);
         }
-        return reply(
-          state.sent === undefined ? null : { transactionHash: body.params[0], status: '0x1', blockNumber: '0x1f5', to: state.sent.to },
-        );
+        return reply(checkoutReceipt(body.params[0], state.sent, '0x1', '0x1f4'));
       case 'eth_gasPrice':
         return reply('0x3b9aca00');
       case 'eth_getCode':

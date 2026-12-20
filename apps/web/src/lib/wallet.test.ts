@@ -436,7 +436,7 @@ describe('pollReceipt', () => {
       translation: { key: 'error.wallet.yourRPCReturnedAnUnexpectedReceiptShape' },
     });
   });
-  it('verifies ERC-5564 Announcement logs on successful payment receipts when logs are included', async () => {
+  it('requires canonical sender, block and matching ERC-5564 evidence for router payments', async () => {
     const ANNOUNCER = '0xcccccccccccccccccccccccccccccccccccccccc' as const;
     const STEALTH = '0xdddddddddddddddddddddddddddddddddddddddd' as const;
     const OTHER = '0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee' as const;
@@ -447,27 +447,44 @@ describe('pollReceipt', () => {
       topics: [ANNOUNCEMENT_TOPIC, `0x${'0'.repeat(63)}1`, topicAddr(STEALTH), topicAddr(ROUTER)],
       transactionHash: HASH,
       blockHash: BLOCK_HASH,
+      blockNumber: '0x10',
+      data: '0xabcd',
       removed: false,
       ...patch,
     });
-    const opts = { expectedAnnouncer: ANNOUNCER, expectedStealth: STEALTH };
-    const rpcWith = (patch: Record<string, unknown>) => ({
+    const opts = { expectedFrom: MOCK_ACCOUNT, expectedAnnouncer: ANNOUNCER, expectedStealth: STEALTH, expectedAnnouncementData: '0xabcd' } as const;
+    const rpcWith = (patch: Record<string, unknown>, block: unknown = { number: '0x10', hash: BLOCK_HASH }) => ({
       request: (method: string) => {
-        if (method === 'eth_getTransactionReceipt') return Promise.resolve(receipt({ blockHash: BLOCK_HASH, ...patch }));
-        if (method === 'eth_getBlockByNumber') return Promise.resolve({ number: '0x10', hash: BLOCK_HASH });
+        if (method === 'eth_getTransactionReceipt') return Promise.resolve(receipt({ from: MOCK_ACCOUNT, blockHash: BLOCK_HASH, ...patch }));
+        if (method === 'eth_getBlockByNumber') return Promise.resolve(block);
         throw new Error(`unexpected ${method}`);
       },
     });
 
     await expect(pollReceipt(rpcWith({ logs: [validLog()] }), HASH as `0x${string}`, ROUTER, noSleep, 1, opts)).resolves.toEqual({ status: 'success', blockNumber: 16n });
-    await expect(pollReceipt(rpcWith({}), HASH as `0x${string}`, ROUTER, noSleep, 1, opts)).resolves.toEqual({ status: 'success', blockNumber: 16n });
     await expect(pollReceipt(rpcWith({ status: '0x0', logs: [] }), HASH as `0x${string}`, ROUTER, noSleep, 1, opts)).resolves.toEqual({ status: 'reverted', blockNumber: 16n });
+    for (const sparse of [
+      rpcWith({}),
+      rpcWith({ from: undefined, logs: [validLog()] }),
+      rpcWith({ blockHash: undefined, logs: [validLog()] }),
+      rpcWith({ logs: [validLog()] }, { hash: BLOCK_HASH }),
+      rpcWith({ status: '0x0', blockNumber: '0xffffffffffffffff' }, { number: '0xffffffffffffffff', hash: BLOCK_HASH }),
+    ]) {
+      await expect(pollReceipt(sparse, HASH as `0x${string}`, ROUTER, noSleep, 1, opts)).rejects.toMatchObject({
+        translation: { key: 'error.wallet.yourRPCReturnedAnUnexpectedReceiptShape' },
+      });
+    }
 
     for (const badLogs of [
       [],
       'not-an-array',
       [validLog({ removed: true })],
       [validLog({ removed: 'false' })],
+      [validLog({ blockNumber: undefined })],
+      [validLog({ blockHash: undefined })],
+      [validLog({ transactionHash: undefined })],
+      [validLog({ data: undefined })],
+      [validLog({ data: '0xabce' })],
       [validLog({ blockNumber: '0x11' })],
       [validLog({ blockNumber: 'invalid' })],
       [validLog({ address: OTHER })],

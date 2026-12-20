@@ -6901,3 +6901,7 @@ Lead at `0db7089c8` on `beta/standard-integration-20261220` owns the current sec
 Codex invoice on `mission/invoice` at `641663464f68477e398d6ef5d760ba0f79358d24`. Own `packages/ux-vault/src/reconciliation-portable.ts`, its import cap tests, web TagArchive, CLI reconciliation import and error mapping plus targeted tests and the CLI README paragraph. Surface invoice/receipt overflow from the existing merged data before import and refuse a newly read-only archive before the first tag write. Preserve original activation tokens, storage and activation guards. Verify capacity, stale safety state and successful imports.
 
 The same BL-03 claim covers the web ReconciliationLedger preview, guarding against activation of a known over-limit archive, and its focused test.
+
+### Standard checkout receipt evidence, 2026-12-20
+
+Codex wallet worker on `mission/receipt-context` at `f00ee65a63bfcd0695398a72dbe1313b3a6fb653` owns `apps/web/src/lib/{wallet,payExec}*` receipt handling, related checkout test fixtures in `apps/web/src/{test,views,components}` and `apps/web/e2e/{flowMocks.ts,c06-wallet-authorization.spec.ts}`. Require canonical receipt and matching ERC-5564 evidence before reporting successful standard payments. Incomplete evidence preserves the submitted hash and duplicate guard. Keep approval and policy behavior unchanged. Coordinate shared test fixtures with the sweep worker.

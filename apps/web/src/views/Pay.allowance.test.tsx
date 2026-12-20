@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { checkoutBlock, checkoutReceipt } from '../test/checkoutReceipt';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -71,7 +72,8 @@ describe('Pay: M02 ERC-20 allowance correctness across all 8 states', () => {
           if (String(s['to']).toLowerCase() === USDC) allowance = BigInt(`0x${String(s['data']).slice(-64)}`);
           return { hash: params[0], from: s['from'], to: s['to'], input: s['data'], value: s['value'], chainId: '0x14a34' };
         }
-        if (method === 'eth_getTransactionReceipt') return { transactionHash: params[0], status: '0x1', blockNumber: '0x64', to: s?.['to'] };
+        if (method === 'eth_getBlockByNumber') return checkoutBlock(params[0]);
+        if (method === 'eth_getTransactionReceipt') return checkoutReceipt(params[0], s);
         if (method === 'eth_gasPrice') return '0x3b9aca00';
         if (method === 'eth_estimateGas') return '0xfde8';
         throw new Error(`unexpected ${method}`);
@@ -103,7 +105,8 @@ describe('Pay: M02 ERC-20 allowance correctness across all 8 states', () => {
           if (String(s['to']).toLowerCase() === USDC) allowance = BigInt(`0x${String(s['data']).slice(-64)}`);
           return { hash: params[0], from: s['from'], to: s['to'], input: s['data'], value: s['value'], chainId: '0x14a34' };
         }
-        if (method === 'eth_getTransactionReceipt') return { transactionHash: params[0], status: '0x1', blockNumber: '0x64', to: s?.['to'] };
+        if (method === 'eth_getBlockByNumber') return checkoutBlock(params[0]);
+        if (method === 'eth_getTransactionReceipt') return checkoutReceipt(params[0], s);
         if (method === 'eth_gasPrice') return '0x3b9aca00';
         if (method === 'eth_estimateGas') return '0xfde8';
         throw new Error(`unexpected ${method}`);
@@ -136,7 +139,8 @@ describe('Pay: M02 ERC-20 allowance correctness across all 8 states', () => {
         if (method === 'eth_getTransactionByHash') {
           return s === undefined ? null : { hash: params[0], from: s['from'], to: s['to'], input: s['data'], value: s['value'], chainId: '0x14a34' };
         }
-        if (method === 'eth_getTransactionReceipt') return { transactionHash: params[0], status: '0x1', blockNumber: '0x64', to: s?.['to'] };
+        if (method === 'eth_getBlockByNumber') return checkoutBlock(params[0]);
+        if (method === 'eth_getTransactionReceipt') return checkoutReceipt(params[0], s);
         if (method === 'eth_gasPrice') return '0x3b9aca00';
         if (method === 'eth_estimateGas') return '0xfde8';
         throw new Error(`unexpected ${method}`);
@@ -176,7 +180,8 @@ describe('Pay: M02 ERC-20 allowance correctness across all 8 states', () => {
           if (String(s['to']).toLowerCase() === USDC) allowance = GROSS_AMOUNT * 5n;
           return { hash: params[0], from: s['from'], to: s['to'], input: s['data'], value: s['value'], chainId: '0x14a34' };
         }
-        if (method === 'eth_getTransactionReceipt') return { transactionHash: params[0], status: '0x1', blockNumber: '0x64', to: s?.['to'] };
+        if (method === 'eth_getBlockByNumber') return checkoutBlock(params[0]);
+        if (method === 'eth_getTransactionReceipt') return checkoutReceipt(params[0], s);
         if (method === 'eth_gasPrice') return '0x3b9aca00';
         if (method === 'eth_estimateGas') return '0xfde8';
         throw new Error(`unexpected ${method}`);
