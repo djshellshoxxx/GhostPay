@@ -6866,3 +6866,7 @@ A review follow-up at `e673497a48af81b3c3d27dd46069550270c7f9a0` adds the direct
 ## BL-03 recovery preview follow-up (2026-12-20)
 
 Codex invoice on `mission/invoice` at `9c715f68851b8a32f8e12e078a52940a9b473f80`. Own web TagArchive and CLI reconcile import handlers, related CLI backup error handling if needed, and focused tests. Reuse the reconciliation preview's merged count and record limit. Refuse over-limit imports before staging a combined archive or writing any tags, history or CLI successor file. Dry-run must accurately report refusal. Keep the existing storage, activation and partial import safeguards.
+
+### Shared development matcher patch, 2026-12-20
+
+Codex wallet worker on `mission/transitive-patches` at `a7639d9fa310e6695a371ae0531329df43ff8f6f` owns the shared minimatch override in root `package.json`, `package-lock.json` and generated `THIRD_PARTY.md`. Update only the shared development copy used by ESLint and related tooling to 11.0.10. Verify npm resolution, dependency register and focused matching behavior. Leave isolated toolchains and runtime dependencies untouched.
