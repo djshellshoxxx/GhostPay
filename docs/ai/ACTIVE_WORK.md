@@ -6981,3 +6981,7 @@ Codex integration lead on `mission/invoice-consistency`, base `82693ed12fa6a17e8
 Coordinator on `evidence/run-50568659724`, base `c17bed2a2b6b2b38bfe04ec6bf5d6907c8c294b8`, owns only this claim and .github/workflows/readback-50568659724.yml. One-time read-only CI evidence check for #1033. Verify the original GitHub artifact digest, metadata and report integrity, then report bounded aggregate results without reproducing raw logs. No source checkout, analyzer execution, disposition, deployment or gate change. Do not merge this evidence branch.
 
 Follow-up on `a1c77a59d` by the same coordinator, same files. Compare the verified original report with #819 at `cb1c5364481967e84d82b3670aa67bbc33a5dc93` in advisory report mode only, against the original source. No gate mode, approval, waiver or merge.
+
+## Final candidate evidence check, 2026-12-20
+
+Coordinator on the separate `evidence/run-50568659724` branch at `fbcbb8fba`. Reuse the same read-only CI comparison on artifact 17353904726 for #1033 head `c10dc9d423a8a741b0d94a008e3942a7bfa1242c`. Own this entry and .github/workflows/readback-50568659724.yml only. Check the new archive, metadata and exact source, then compare against the same pinned #819 in report mode. No gate changes, scans or merge.

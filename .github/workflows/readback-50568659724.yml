@@ -1,4 +1,4 @@
-name: Original report integrity for run 50568659724
+name: Final candidate report integrity for run 50593825330
 on:
   push:
     branches: [evidence/run-50568659724]
@@ -8,7 +8,7 @@ permissions:
   contents: read
 jobs:
   receipt:
-    if: github.event.before == 'a1c77a59da5c169e64c0e0307417f2cef2020d69' && github.repository == 'djshellshoxxx/GhostPay'
+    if: github.event.before == 'fbcbb8fbaebde2dc2ede332f96cac160c930a63d' && github.repository == 'djshellshoxxx/GhostPay'
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     steps:
@@ -17,13 +17,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh api repos/djshellshoxxx/GhostPay/actions/artifacts/17343613540/zip > original.zip
-          echo '5ee792429b40117a9cd1436ad7ea226b5afd8271fa9fb75f631cd67e5436854c  original.zip' | sha256sum --check
+          gh api repos/djshellshoxxx/GhostPay/actions/artifacts/17353904726/zip > original.zip
+          echo '4c87d11c75444afe35db6f7dfc4e5a30bc297949c6ee571e696c9743001d9dfd  original.zip' | sha256sum --check
       - name: Verify source and report, count existing outcomes only
         shell: python
         run: |
           import hashlib, json, re, zipfile
-          sha = 'c17bed2a2b6b2b38bfe04ec6bf5d6907c8c294b8'
+          sha = 'c10dc9d423a8a741b0d94a008e3942a7bfa1242c'
           with zipfile.ZipFile('original.zip') as archive:
               assert sorted(archive.namelist()) == ['metadata.json', 'report.log']
               assert sum(x.file_size for x in archive.infolist()) < 9 * 1024**2
@@ -57,11 +57,12 @@ jobs:
           print(f'::notice::Valid JSON results {len(counts)}, issue counts in runner order {counts}, error or malformed JSON lines {malformed}, flagged command exits {exits}')
           assert len(counts) == 5 and malformed == 0, 'Incomplete result set requires owner inspection'
 
+          open('expected-count','w').write(str(sum(counts)))
           open('report.log','wb').write(data)
           open('metadata.json','w').write(json.dumps(metadata))
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: c17bed2a2b6b2b38bfe04ec6bf5d6907c8c294b8
+          ref: c10dc9d423a8a741b0d94a008e3942a7bfa1242c
           path: original
           persist-credentials: false
       - name: Read the pinned historical comparison files from the same repository
@@ -85,7 +86,7 @@ jobs:
           result = json.load(open('result.json'))
           assert result['mode'] == 'report' and not result['forgeResultsProvided']
           counts = result['counts']
-          assert counts['issues'] == 11
+          assert counts['issues'] == int(open('expected-count').read())
           ids = [str(i['entryId']) for i in result['issues']]
           codes = sorted({f['code'] for f in result['failures']})
           assert all(re.fullmatch('[A-Za-z0-9_-]+', v) for v in ids + codes)
