@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
+import { erc20Abi, type Hex } from '@ghostpay/chain-adapters';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { decodeFunctionData, encodeFunctionData } from 'viem/utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import en from '../../locales/en.json';
 import { clearSession, generateSession } from '../lib/session';
@@ -10,11 +12,13 @@ import { DEFAULT_SETTINGS, SETTINGS_KEY } from '../lib/settings';
 import { ServicesContext, type Services } from '../lib/services';
 import type { WalletInfo } from '../lib/wallet';
 import { AppContext, resetSweepAttemptsForTests, type AppState } from '../state';
+import { checkoutBlock, checkoutReceipt } from '../test/checkoutReceipt';
+import { FAKE_ROUTER } from '../test/fakeManifest';
 import { generateWaivedSession } from '../test/keys';
 import { backedManifest, withManifestChain } from '../test/manifestChain';
 import { mockRpc, type RpcHandler } from '../test/mockRpc';
 import { makeParsed } from '../test/invoiceFixtures';
-import { MockWallet } from '../test/mockWallet';
+import { MOCK_ACCOUNT, MockWallet } from '../test/mockWallet';
 import { makeServices, renderApp, setHash } from '../test/render';
 import { useAutoApprovedWalletDisclosures } from '../test/walletDisclosure';
 import type { ScanMatch } from '../lib/scanClient';
@@ -45,7 +49,7 @@ describe('isNeedsRpcMessage', () => {
     expect(isNeedsRpcMessage({ error: { key: 'rpcSetup.manifest.needsRpc' } })).toBe(true);
   });
 
-  // Checkout messages that can only appear after an RPC was removed mid flow; the revocation one is also shown end to end below.
+  // Checkout messages that can appear after an RPC was removed mid flow.
   const CHECKOUT_KEYS = [
     'error.payExec.approvingATokenNeedsAnRPCForThisChainConfigure',
     'error.payExec.revokingNeedsAnRPCForThisChainConfigureOneIn',
@@ -117,7 +121,10 @@ describe('NeedsRpcNotice', () => {
     const button = screen.getByRole('button', SETTINGS_BUTTON);
     expect(button.classList.contains('btn')).toBe(true);
     const css = readFileSync(join(import.meta.dirname, '../styles/app.css'), 'utf8');
-    expect(/\n\.btn \{[^}]*min-height: 44px;/.test(css)).toBe(true);
+    const tokens = readFileSync(join(import.meta.dirname, '../styles/tokens.css'), 'utf8');
+    expect(css).toContain("@import './tokens.css';");
+    expect(css).toMatch(/\n\.btn\s*\{[^}]*min-height:\s*var\(--control-height\);/);
+    expect(tokens).toMatch(/:root\s*\{[^}]*--control-height:\s*44px;/);
   });
 });
 
@@ -162,23 +169,32 @@ const APPROVE_BUTTON = 'Approve exactly, then send payment in my wallet';
 async function toPreparedTokenCheckout(gate: Promise<void>): Promise<{ readonly user: ReturnType<typeof userEvent.setup>; readonly sends: () => number }> {
   const wallet = new MockWallet();
   const real = wallet.request.bind(wallet);
+  const allowanceQuery = encodeFunctionData({ abi: erc20Abi, functionName: 'allowance', args: [MOCK_ACCOUNT, FAKE_ROUTER] });
   let allowance = 0n;
   let sends = 0;
   vi.spyOn(wallet, 'request').mockImplementation(async (args) => {
     if (args.method !== 'eth_sendTransaction') return real(args);
     if (++sends === 1) await gate;
-    const hash = await real(args);
-    const [tx] = args.params as [{ readonly to: string; readonly data: string }];
-    if (tx.to.toLowerCase() === USDC_BASE_SEPOLIA) allowance = BigInt(`0x${tx.data.slice(-64)}`);
-    return hash;
+    return real(args);
   });
   const answers: RpcHandler = (method, params) => {
     const sent = wallet.sent;
     if (method === 'eth_getTransactionByHash') return sent === undefined ? null : { hash: params[0], from: sent['from'], to: sent['to'], input: sent['data'], value: sent['value'], chainId: '0x14a34' };
-    if (method === 'eth_getTransactionReceipt') return sent === undefined ? null : { transactionHash: params[0], status: '0x1', blockNumber: '0x64', to: sent['to'] };
+    if (method === 'eth_getBlockByNumber') return checkoutBlock(params[0]);
+    if (method === 'eth_getTransactionReceipt') {
+      const receipt = checkoutReceipt(params[0], sent);
+      if (receipt?.status === '0x1' && sent !== undefined && String(sent['to']).toLowerCase() === USDC_BASE_SEPOLIA) {
+        const call = decodeFunctionData({ abi: erc20Abi, data: sent['data'] as Hex });
+        if (call.functionName === 'approve' && call.args[0] === FAKE_ROUTER) allowance = call.args[1];
+      }
+      return receipt;
+    }
     if (method === 'eth_gasPrice') return '0x3b9aca00';
-    // Every other contract read answers one word: the allowance, and zero for the L2 fee oracle.
-    if (method === 'eth_call') return `0x${((params[0] as { to?: string }).to === L2_FEE_ORACLE ? 0n : allowance).toString(16).padStart(64, '0')}`;
+    if (method === 'eth_call') {
+      const { to, data } = params[0] as { to?: string; data?: string };
+      if (to === L2_FEE_ORACLE) return `0x${'0'.repeat(64)}`;
+      if (to?.toLowerCase() === USDC_BASE_SEPOLIA && data === allowanceQuery) return `0x${allowance.toString(16).padStart(64, '0')}`;
+    }
     return '0x';
   };
   window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' } }));
@@ -214,6 +230,7 @@ describe('Pay after an approval, with the RPC removed in another tab', () => {
     await waitFor(() => { expect(checkout.sends()).toBe(1); });
     otherTabRemovesRpc();
     release();
+    await screen.findByText(/Allowance now: 100 USDC/);
     return checkout;
   }
 
@@ -222,7 +239,8 @@ describe('Pay after an approval, with the RPC removed in another tab', () => {
     const revoke = (): HTMLButtonElement => screen.getByRole<HTMLButtonElement>('button', { name: 'Revoke approval' });
     await waitFor(() => { expect(revoke().disabled).toBe(false); });
     await user.click(revoke());
-    const notice = (await screen.findByText(/Revoking needs an RPC for this chain/)).closest('.notice');
+    // A changed Settings route requires manifest verification before revocation can reach the wallet.
+    const notice = (await screen.findByText(en.messages['rpcSetup.manifest.needsRpc'])).closest('.notice');
     expect(notice).not.toBeNull();
     // The wallet was not asked again: only the approval was ever sent.
     expect(sends()).toBe(1);

@@ -6951,3 +6951,7 @@ Codex vault worker on `mission/pages-origin` at `e73284e347f84f80063ba729d71c351
 ## Offline wallet handoff fixtures (2026-12-20)
 
 Codex wallet on `mission/offline-handoff` at `e73284e347f84f80063ba729d71c351ff5cbed01` owns only `apps/web/src/views/Pay.offlineHandoff.test.tsx`. Model the approved token amount and receipt evidence faithfully. Preserve connection-loss guards and revocation checks, run focused handoff tests and ESLint.
+
+### Settings RPC notice regressions, 2026-12-20
+
+Codex sweep worker on `mission/rpc-notice` at `e73284e347f84f80063ba729d71c351ff5cbed01` owns only `apps/web/src/components/NeedsRpcNotice.test.tsx` for the 44 px touch target and revoked approval RPC regression. Retain the actual touch target gate and use verified approval and receipt fixtures. Run focused tests and lint.
