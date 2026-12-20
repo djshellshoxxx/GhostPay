@@ -27,7 +27,7 @@ const QUOTE = 'Get relayer quote';
 const SIGN = 'Sign and submit to relayer';
 const DIRECT = 'Sign and broadcast directly';
 const RESIGN = 'Sign a replacement with the same nonce';
-const HASH = '0x' + '34'.repeat(32);
+const HASH = `0x${'34'.repeat(32)}` as const;
 const ORIGINAL_DIRECT_LOCK: sweepLib.SweepLock = {
   chainId: CHAIN, owner: OWNER, nonce: 7, expectedHash: `0x${'12'.repeat(32)}`,
   otherHashes: [`0x${'56'.repeat(32)}`], status: 'unknown-after-handoff',
@@ -332,23 +332,27 @@ function directAttempt(input: sweepLib.DirectSweepInput): sweepLib.DirectSweepAt
   return {
     chainId: input.target.chainId, owner: input.target.owner, nonce: input.replaceNonce ?? 7,
     destination: input.destination, asset: input.target.token, amount: input.amount,
-    expectedHash: HASH as `0x${string}`, status: 'unknown-after-handoff',
+    expectedHash: HASH, status: 'unknown-after-handoff',
   };
 }
 
 function directResult(input: sweepLib.DirectSweepInput): sweepLib.DirectSweepResult {
   return {
-    hash: HASH as `0x${string}`, sent: input.amount, maxGasCost: 1n,
+    hash: HASH, sent: input.amount, maxGasCost: 1n,
     attempt: { ...directAttempt(input), status: 'submitted' }, simulation: 'ok',
   };
 }
 
 async function reviewedDirect(m: ReturnType<typeof mount>, resign: boolean): Promise<void> {
+  vi.spyOn(sweepLib, 'reviewDirectSweep').mockImplementation(({ target, destination, amount }) => Promise.resolve<sweepLib.DirectSweepReview>({
+    owner: target.owner, destination, sent: amount, feeBudget: 1n, maxGasCost: 1n, reviewedAt: 1_800_000_000, digest: HASH, simulation: 'ok',
+  }));
   await ready(m);
   fireEvent.click(screen.getByLabelText(/^Directly/));
   if (resign) await act(async () => { await beginSweepAttempt(ORIGINAL_DIRECT_LOCK); });
   await settle();
-  expect(screen.getByRole<HTMLButtonElement>('button', { name: resign ? RESIGN : DIRECT }).disabled).toBe(false);
+  fireEvent.click(screen.getByRole('button', { name: resign ? 'Review replacement' : 'Review direct sweep' }));
+  await waitFor(() => { expect(screen.getByRole<HTMLButtonElement>('button', { name: resign ? RESIGN : DIRECT }).disabled).toBe(false); });
 }
 
 describe.each(['direct', 'same-nonce replacement'] as const)('Sweep %s signing context', (flow) => {

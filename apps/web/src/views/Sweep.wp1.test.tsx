@@ -199,6 +199,8 @@ describe('Sweep view FABLE-P1 integration (real sweep.ts + state.tsx)', () => {
     // Hold the sweep Web Lock so beginSweepAttempt queues after onBeforeHandoff's pre-commit review check; then edit
     // the destination so begin commits and the post-admission assertCurrent() triggers onHandoffAbandoned.
     const lock = await holdSweepLock();
+    await user.click(screen.getByRole('button', { name: 'Review direct sweep' }));
+    await screen.findByRole('region', { name: 'Review direct sweep' });
     await user.click(screen.getByRole('button', { name: 'Sign and broadcast directly' }));
     await lock.nextWaiter;
     fireEvent.change(destInput, { target: { value: OTHER_DEST } });
@@ -254,6 +256,8 @@ describe('Sweep view FABLE-P1 integration (real sweep.ts + state.tsx)', () => {
     await screen.findByText('5 USDC');
     await user.click(screen.getByLabelText(/Directly/));
     fireEvent.change(screen.getByLabelText('Destination address (your own wallet)'), { target: { value: DEST } });
+    await user.click(screen.getByRole('button', { name: 'Review direct sweep' }));
+    await screen.findByRole('region', { name: 'Review direct sweep' });
     await user.click(screen.getByRole('button', { name: 'Sign and broadcast directly' }));
     expect((await screen.findAllByText('Submitted')).length).toBeGreaterThan(0);
 

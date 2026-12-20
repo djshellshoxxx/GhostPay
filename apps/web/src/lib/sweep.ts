@@ -307,12 +307,28 @@ export async function relayedSweep(i: RelayedSweepInput): Promise<string> {
   );
 }
 
+export const DIRECT_SWEEP_REVIEW_TTL_SECONDS = 120;
+
+/** Public terms bound to the exact unsigned transaction. OP Stack fees are outside the signed gas cap. */
+export interface DirectSweepReview {
+  readonly digest: Hex;
+  readonly owner: Address;
+  readonly destination: Address;
+  readonly sent: bigint;
+  readonly maxGasCost: bigint;
+  readonly feeBudget: bigint;
+  readonly simulation: Simulation;
+  readonly reviewedAt: number;
+}
+
 export interface DirectSweepInput {
   readonly target: SweepTarget;
   /** Authenticated manifest: the review policy (allowlist, protocol contracts) is built from it. */
   readonly manifest: DeploymentManifest;
-  /** Unix seconds (default: now). */
-  readonly nowSeconds?: number;
+  /** Unix seconds. The view supplies a live clock for every signing checkpoint. */
+  readonly nowSeconds?: number | (() => number);
+  /** The terms shown by the direct sweep or same-nonce replacement review. */
+  readonly review?: DirectSweepReview;
   readonly destination: Address;
   /**
    * For ERC-20 the amount to move; for native the whole balance minus every fee (gas, and on OP Stack the L1 data fee)
@@ -629,12 +645,14 @@ async function sweepNonce(i: DirectSweepInput): Promise<number> {
   return i.replaceNonce;
 }
 
-/** Signs a plain EIP-1559 transfer with the stealth key (the stealth address pays gas) and broadcasts it. */
-export async function directSweep(i: DirectSweepInput): Promise<DirectSweepResult> {
+function sweepNow(clock: DirectSweepInput['nowSeconds']): number {
+  const now = typeof clock === 'function' ? clock() : clock ?? Math.floor(Date.now() / 1000);
+  if (!Number.isSafeInteger(now) || now < 0) throw new UserFacingError({ key: 'error.sweep.theLocalClockIsInvalidRefusingToSignASweep' });
+  return now;
+}
+
+async function prepareDirectSweep(i: DirectSweepInput, assertCurrent: () => void) {
   assertSweepChains(i.target.chainId, i.manifest, i.rpc);
-  const assertSessionUnchanged = captureSessionGuard();
-  const assertCurrent = (): void => { assertSessionUnchanged(); i.assertReviewCurrent?.(); };
-  // A loaded session does not authorize a review that the user has since changed or cancelled.
   assertCurrent();
   const { owner, chainId, token } = i.target;
   const gasPrice = parseQuantity(await i.rpc.request('eth_gasPrice', []));
@@ -653,6 +671,7 @@ export async function directSweep(i: DirectSweepInput): Promise<DirectSweepResul
   let data: Hex = '0x';
   let value: bigint;
   let gas: bigint;
+  let reserve: bigint;
   if (token === 'native') {
     to = i.destination;
     if (nativeBalance <= TRANSFER_GAS * maxFeePerGas) throw new UserFacingError({ key: 'error.sweep.theBalanceDoesNotCoverTheNetworkFee' });
@@ -666,7 +685,7 @@ export async function directSweep(i: DirectSweepInput): Promise<DirectSweepResul
     // An OP Stack node also charges an L1 data fee (and an operator fee) outside gas * price and refuses a transaction
     // whose total cost exceeds the balance (L2-F2). They are priced on this transaction's unsigned bytes with the
     // largest value it can carry: the value only shrinks, so the encoding never grows.
-    const reserve = await sweepFeeReserve(i.rpc, { chainId, nonce, maxFeePerGas, maxPriorityFeePerGas: priority, gas, to, value: nativeBalance - gasCost, data });
+    reserve = await sweepFeeReserve(i.rpc, { chainId, nonce, maxFeePerGas, maxPriorityFeePerGas: priority, gas, to, value: nativeBalance - gasCost, data });
     assertCurrent();
     if (nativeBalance <= gasCost + reserve) throw new UserFacingError({ key: 'error.sweep.theBalanceDoesNotCoverTheNetworkFeeIncludingThe' });
     value = nativeBalance - gasCost - reserve;
@@ -686,7 +705,7 @@ export async function directSweep(i: DirectSweepInput): Promise<DirectSweepResul
     }
     // On OP Stack the native coin must also cover the L1 data fee and operator fee of this transfer, priced on its
     // exact unsigned bytes; the node refuses a transaction it cannot pay for, and the sweep lock would jam.
-    const reserve = await sweepFeeReserve(i.rpc, { chainId, nonce, maxFeePerGas, maxPriorityFeePerGas: priority, gas, to, value, data });
+    reserve = await sweepFeeReserve(i.rpc, { chainId, nonce, maxFeePerGas, maxPriorityFeePerGas: priority, gas, to, value, data });
     assertCurrent();
     if (nativeBalance < gas * maxFeePerGas + reserve) {
       throw new UserFacingError({ key: 'error.sweep.theStealthAddressDoesNotHoldEnoughNativeCoinFor' });
@@ -718,13 +737,46 @@ export async function directSweep(i: DirectSweepInput): Promise<DirectSweepResul
       gasLimit: gas,
     },
     reviewPolicy(i.manifest, chainId, { maxFeeShareBps: DIRECT_MAX_FEE_SHARE_BPS }),
-    i.nowSeconds ?? Math.floor(Date.now() / 1000),
+    sweepNow(i.nowSeconds),
   );
   // Dry run with the gas limit that is signed, where the node supports it: a transfer that would revert is never signed
   // (S3-09, S3-19). A node that cannot run it is reported to the caller as a warning, not a refusal (L2-F1).
   const simulation = await simulateCall(i.rpc, { from: owner, to, data, value, gas }, token !== 'native');
   assertCurrent();
-  const digest = keccak256(serializeTransaction(unsigned));
+  const maxGasCost = gas * maxFeePerGas;
+  const review: DirectSweepReview = Object.freeze({
+    digest: keccak256(serializeTransaction(unsigned)), owner, destination: i.destination,
+    sent: token === 'native' ? value : i.amount, maxGasCost, feeBudget: maxGasCost + reserve,
+    simulation, reviewedAt: sweepNow(i.nowSeconds),
+  });
+  return { unsigned, review };
+}
+
+/** Public reads only. No spending key, journal lock or broadcast is needed to review a sweep. */
+export async function reviewDirectSweep(i: DirectSweepInput): Promise<DirectSweepReview> {
+  return (await prepareDirectSweep(i, () => { i.assertReviewCurrent?.(); })).review;
+}
+
+/** Rebuild the transaction before using its one-time key. A stale review cannot authorize a different handoff. */
+export async function directSweep(i: DirectSweepInput): Promise<DirectSweepResult> {
+  const assertSessionUnchanged = captureSessionGuard();
+  const shown = i.review;
+  const assertCurrent = (): void => {
+    assertSessionUnchanged();
+    i.assertReviewCurrent?.();
+    if (shown === undefined) return;
+    const now = sweepNow(i.nowSeconds);
+    if (!Number.isSafeInteger(shown.reviewedAt) || shown.reviewedAt < 0 || now < shown.reviewedAt ||
+      now - shown.reviewedAt > DIRECT_SWEEP_REVIEW_TTL_SECONDS) throw new UserFacingError({ key: 'error.sweep.directReviewExpired' });
+  };
+  const { unsigned, review } = await prepareDirectSweep(i, assertCurrent);
+  const { chainId, nonce } = unsigned;
+  const { digest, owner, destination, sent, maxGasCost, simulation } = review;
+  if (shown !== undefined && (shown.digest !== digest || shown.owner !== owner || shown.destination !== destination ||
+    shown.sent !== sent || shown.maxGasCost !== maxGasCost || shown.feeBudget !== review.feeBudget || shown.simulation !== simulation)) {
+    throw new UserFacingError({ key: 'sweep.reviewChanged' });
+  }
+  assertCurrent();
   const secret = deriveVerifiedSweepKey(i.target);
   trackEphemeralSecret(secret);
   let raw: Hex;
@@ -738,10 +790,9 @@ export async function directSweep(i: DirectSweepInput): Promise<DirectSweepResul
     zeroize(secret);
     untrackEphemeralSecret(secret);
   }
-  const sent = token === 'native' ? value : i.amount;
   // Known before handoff, so an uncertain broadcast can still be tracked by its exact hash (GP-SWEEP-OUTCOME-01).
   const expectedHash = keccak256(raw);
-  const attempt: DirectSweepAttempt = { chainId, owner, nonce, destination: i.destination, asset: token, amount: sent, expectedHash, status: 'unknown-after-handoff' };
+  const attempt: DirectSweepAttempt = { chainId, owner, nonce, destination, asset: i.target.token, amount: sent, expectedHash, status: 'unknown-after-handoff' };
   // Last pre-handoff checkpoint: a failure up to here means the signed bytes never left this page.
   assertCurrent();
   await i.onBeforeHandoff?.(attempt);
@@ -772,7 +823,7 @@ export async function directSweep(i: DirectSweepInput): Promise<DirectSweepResul
       'RPC_HASH_MISMATCH',
     );
   }
-  return { hash: expectedHash, sent, maxGasCost: gas * maxFeePerGas, attempt: { ...attempt, status: 'submitted' }, simulation };
+  return { hash: expectedHash, sent, maxGasCost, attempt: { ...attempt, status: 'submitted' }, simulation };
 }
 
 /**
@@ -834,4 +885,4 @@ export function sweepPermitSuggestsDirect(key: MessageKey): boolean {
   return key === 'sweep.permit.failed' || key === 'sweep.permit.simulationFailed' || key === 'sweep.permit.unsupported' || key === 'sweep.permit.noAllowance';
 }
 
-// i18n-use: error.sweep.aTransactionWithThisNonceIsAlreadyOnChainSo error.sweep.blockedADryRunOfThisTransferFailsItWould error.sweep.blockedTheDerivedKeyDoesNotControlThatAddress error.sweep.blockedThisAddressLooksAlmostIdenticalToAnAddressYou error.sweep.couldNotCheckEveryTransactionReceiptTheOutcomeIsStill error.sweep.couldNotCheckTheOrderOnChainTheRPCFailed error.sweep.couldNotReadTheL1DataFeeFromThisChain error.sweep.enterAValidDestinationAddress0xMixedCaseAddressesMust error.sweep.excessiveFee error.sweep.invalidNonceForAReplacementTransaction error.sweep.setARelayerURLInSettingsOrSweepDirectly error.sweep.theBalanceDoesNotCoverTheNetworkFee error.sweep.theBalanceDoesNotCoverTheNetworkFeeIncludingThe error.sweep.theDestinationMustDifferFromTheStealthAddress error.sweep.theDestinationMustNotBeAGhostPayContractOrThe error.sweep.theDestinationMustNotBeATokenContract error.sweep.theLocalClockIsInvalidRefusingToSignASweep error.sweep.theRelayerAskedForAFeeAboveThePublishedCap error.sweep.theRelayerFeeAddressDoesNotMatchTheDeploymentFee error.sweep.theRelayerFeeAddressIsUnacceptable error.sweep.theRelayerFeeIsAboveThePublishedCapForThis error.sweep.theRelayerQuoteHasAlreadyExpired error.sweep.theRelayerQuoteHasExpiredOrIsAboutToRequest error.sweep.theStealthAddressDoesNotHoldEnoughNativeCoinFor error.sweep.theStealthAddressHasNoNativeCoinForGasUse error.sweep.yourRPCReturnedAnUnexpectedBalance sweep.permit.alreadyAllowed sweep.permit.expired sweep.permit.failed sweep.permit.noAllowance sweep.permit.nonceConsumed sweep.permit.ok sweep.permit.ownerFailureLimit sweep.permit.simulationFailed sweep.permit.unsupported sweep.permit.valueTooLow transaction.sweep.hashMismatch transaction.sweep.legacy transaction.sweep.unknown
+// i18n-use: error.sweep.directReviewExpired sweep.reviewChanged error.sweep.aTransactionWithThisNonceIsAlreadyOnChainSo error.sweep.blockedADryRunOfThisTransferFailsItWould error.sweep.blockedTheDerivedKeyDoesNotControlThatAddress error.sweep.blockedThisAddressLooksAlmostIdenticalToAnAddressYou error.sweep.couldNotCheckEveryTransactionReceiptTheOutcomeIsStill error.sweep.couldNotCheckTheOrderOnChainTheRPCFailed error.sweep.couldNotReadTheL1DataFeeFromThisChain error.sweep.enterAValidDestinationAddress0xMixedCaseAddressesMust error.sweep.excessiveFee error.sweep.invalidNonceForAReplacementTransaction error.sweep.setARelayerURLInSettingsOrSweepDirectly error.sweep.theBalanceDoesNotCoverTheNetworkFee error.sweep.theBalanceDoesNotCoverTheNetworkFeeIncludingThe error.sweep.theDestinationMustDifferFromTheStealthAddress error.sweep.theDestinationMustNotBeAGhostPayContractOrThe error.sweep.theDestinationMustNotBeATokenContract error.sweep.theLocalClockIsInvalidRefusingToSignASweep error.sweep.theRelayerAskedForAFeeAboveThePublishedCap error.sweep.theRelayerFeeAddressDoesNotMatchTheDeploymentFee error.sweep.theRelayerFeeAddressIsUnacceptable error.sweep.theRelayerFeeIsAboveThePublishedCapForThis error.sweep.theRelayerQuoteHasAlreadyExpired error.sweep.theRelayerQuoteHasExpiredOrIsAboutToRequest error.sweep.theStealthAddressDoesNotHoldEnoughNativeCoinFor error.sweep.theStealthAddressHasNoNativeCoinForGasUse error.sweep.yourRPCReturnedAnUnexpectedBalance sweep.permit.alreadyAllowed sweep.permit.expired sweep.permit.failed sweep.permit.noAllowance sweep.permit.nonceConsumed sweep.permit.ok sweep.permit.ownerFailureLimit sweep.permit.simulationFailed sweep.permit.unsupported sweep.permit.valueTooLow transaction.sweep.hashMismatch transaction.sweep.legacy transaction.sweep.unknown

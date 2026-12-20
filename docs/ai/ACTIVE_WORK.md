@@ -6913,3 +6913,7 @@ Lead, `beta/standard-integration-20261220` based on PR #1033 head `0c7d6516c`, o
 ### Seller payment finality recheck, 2026-12-20
 
 Codex vault worker on `mission/seller-finality` from `0c7d6516c601bcedb91d2cb8a718e6d42c4e1c18`, following integration of the shared height predicate. Own `packages/chain-adapters/src/payments.ts` and `payments.test.ts` for the standard seller verification portion of #781 at `549a71e40b9be56ef329211fae991aa6fa823d7e`. Confirm the payment block and current depth on all configured providers after reading the transaction and receipt evidence. Preserve cancellation, bounded heights and the lower canonical confirmation count across providers. No UI or contract changes.
+
+### Direct sweep and replacement review, 2026-12-20
+
+Codex sweep worker on `mission/sweep-review` at `0c7d6516c601bcedb91d2cb8a718e6d42c4e1c18` owns direct sweep review and confirmation in `apps/web/src/lib/sweep.ts`, `apps/web/src/views/Sweep.tsx`, their unit tests, review messages in `apps/web/locales/` and `apps/web/src/i18n/securityKeys.ts`. Consolidate #772 and #774. Keep existing authorization, durable handoff and status guards. Verify fee, net, simulation, deadline and cancellation with focused checks. Browser fixtures belong to the payment worker.

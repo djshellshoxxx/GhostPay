@@ -460,6 +460,43 @@ describe('GP-SWEEP-OUTCOME-01: a direct sweep keeps its expected hash across an 
   };
   const caught = (p: Promise<unknown>): Promise<unknown> => p.then(() => { throw new Error('expected the sweep not to report success'); }, (e: unknown) => e);
 
+  it.each(['eth_getTransactionCount', 'eth_getBalance', 'eth_call'])('refuses handoff when the review expires during %s', async (delayedMethod) => {
+    const sent = { sends: 0 };
+    const rpc = balanceRpc(sent, (raw) => Promise.resolve(keccak256(raw)));
+    const input = { target, manifest, destination: DEST, amount: 777n, rpc };
+    const review = await sweepModule.reviewDirectSweep({ ...input, nowSeconds: NOW });
+    let now = NOW + sweepModule.DIRECT_SWEEP_REVIEW_TTL_SECONDS;
+    const request = async (method: string, params: readonly unknown[]): Promise<unknown> => {
+      const result = await rpc.request(method, params);
+      if (method === delayedMethod) now += 1;
+      return result;
+    };
+    const onBeforeHandoff = vi.fn();
+    await expect(directSweep({ ...input, review, rpc: { ...rpc, request }, nowSeconds: () => now, onBeforeHandoff })).rejects.toThrow(/expired/);
+    expect(onBeforeHandoff).not.toHaveBeenCalled();
+    expect(sent.sends).toBe(0);
+  });
+
+  it('keeps the replacement at its nonce, releases an expired admission, and accepts the exact deadline', async () => {
+    const sent = { sends: 0 };
+    const rpc = balanceRpc(sent, (raw) => Promise.resolve(keccak256(raw)));
+    const input = { target, manifest, destination: DEST, amount: 777n, rpc, replaceNonce: 7 };
+    const review = await sweepModule.reviewDirectSweep({ ...input, nowSeconds: NOW });
+    const boundary = NOW + sweepModule.DIRECT_SWEEP_REVIEW_TTL_SECONDS;
+    let now = boundary;
+    const onHandoffAbandoned = vi.fn(() => Promise.resolve());
+    await expect(directSweep({
+      ...input, review, nowSeconds: () => now, onHandoffAbandoned,
+      onBeforeHandoff: () => Promise.resolve().then(() => { now += 1; }),
+    })).rejects.toThrow(/expired/);
+    expect(sent.sends).toBe(0);
+    expect(onHandoffAbandoned).toHaveBeenCalledOnce();
+    await expect(directSweep({ ...input, review, nowSeconds: NOW - 1 })).rejects.toThrow(/clock moved back/);
+    expect(sent.sends).toBe(0);
+    await expect(directSweep({ ...input, review, nowSeconds: () => boundary })).resolves.toMatchObject({ attempt: { nonce: 7, status: 'submitted' } });
+    expect(sent.sends).toBe(1);
+  });
+
   it('a rejected eth_sendRawTransaction after handoff yields an unknown outcome carrying the public descriptor', async () => {
     const sent: { raw?: `0x${string}`; sends: number } = { sends: 0 };
     const rpc = balanceRpc(sent, () => Promise.reject(new ChainAdapterError('RPC_FAILURE', 'connection reset after write')));

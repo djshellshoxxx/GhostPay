@@ -14,7 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeManifest } from '../test/fakeManifest';
 import { mockRpc } from '../test/mockRpc';
 import { clearSession, generateSession, suspendSession } from './session';
-import { directSweep, reconcileSweepLock, relayedSweep, type SweepTarget } from './sweep';
+import { DIRECT_SWEEP_REVIEW_TTL_SECONDS, directSweep, reconcileSweepLock, relayedSweep, reviewDirectSweep, type SweepTarget } from './sweep';
 
 vi.mock('@ghostpay/chain-adapters', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@ghostpay/chain-adapters')>();
@@ -158,6 +158,42 @@ describe('sweep C01 safety invariants', () => {
     })).rejects.toThrow(/RPC_NONCE_OUT_OF_RANGE/);
     expect(vi.mocked(deriveStealthSecret)).not.toHaveBeenCalled();
     expect(vi.mocked(signDigest)).not.toHaveBeenCalled();
+  });
+
+  it('reviews without a spending key and refuses a changed nonce before derivation or handoff', async () => {
+    const input = {
+      target: { ...target, chainId: 11155111, token: 'native' as const }, manifest: fakeManifest(11155111),
+      destination: DEST, amount: BALANCE, rpc: makeDirectRpc(11155111), nowSeconds: NOW,
+    };
+    const review = await reviewDirectSweep(input);
+    expect(deriveStealthSecret).not.toHaveBeenCalled();
+    const changed = makeDirectRpc(11155111, [], '0x8');
+    const onBeforeHandoff = vi.fn();
+    await expect(directSweep({ ...input, review, rpc: changed, onBeforeHandoff })).rejects.toThrow(/review changed/i);
+    expect(deriveStealthSecret).not.toHaveBeenCalled();
+    expect(signDigest).not.toHaveBeenCalled();
+    expect(onBeforeHandoff).not.toHaveBeenCalled();
+    expect([...input.rpc.calls, ...changed.calls].map((c) => c.method)).not.toContain('eth_sendRawTransaction');
+  });
+
+  it('rejects a review expiring during signing before any journal admission or broadcast', async () => {
+    let now = NOW;
+    const input = {
+      target: { ...target, chainId: 11155111, token: 'native' as const }, manifest: fakeManifest(11155111),
+      destination: DEST, amount: BALANCE, rpc: makeDirectRpc(11155111), nowSeconds: () => now,
+    };
+    const review = await reviewDirectSweep(input);
+    const chain = await vi.importActual<typeof import('@ghostpay/chain-adapters')>('@ghostpay/chain-adapters');
+    vi.mocked(signDigest).mockImplementationOnce(async (digest, secret) => {
+      const signature = await chain.signDigest(digest, secret);
+      now += DIRECT_SWEEP_REVIEW_TTL_SECONDS + 1;
+      return signature;
+    });
+    const onBeforeHandoff = vi.fn();
+    await expect(directSweep({ ...input, review, onBeforeHandoff })).rejects.toThrow(/expired/);
+    expect(signDigest).toHaveBeenCalledOnce();
+    expect(onBeforeHandoff).not.toHaveBeenCalled();
+    expect(input.rpc.calls.map((c) => c.method)).not.toContain('eth_sendRawTransaction');
   });
 
   it('derives stealth key only after unsigned RPC reads & simulation in directSweep, without unboxing signing key', async () => {
