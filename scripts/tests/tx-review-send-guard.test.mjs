@@ -39,6 +39,21 @@ test('checkout guards each approval, revocation, permit and transfer before its 
   assert.ok(check(late).some((v) => v.includes('guardPermit')));
 });
 
+test('only the direct sweep review screen may sign and hand off reviewed terms', () => {
+  const path = 'apps/web/src/views/Sweep.tsx';
+  const source = readFileSync(new URL('../../' + path, import.meta.url), 'utf8');
+  const check = (text, file = path) => checkSendGuard([{ path: file, source: text }], {
+    allowlist: {}, knownUnguarded: {},
+  }).violations;
+  assert.deepEqual(check(source), []);
+  for (const marker of ['reviewDirectSweep(', 'review: terms', 'onBeforeHandoff: async']) {
+    assert.ok(check(source.replace(marker, 'other')).some(v => v.includes('directSweep')), marker);
+  }
+  assert.ok(check(source + '\nawait directSweep(input);').length);
+  assert.ok(check('await directSweep(input);', 'apps/web/src/views/Other.tsx').length);
+  assert.deepEqual(check('// directSweep(input);', 'apps/web/src/views/Other.tsx'), []);
+});
+
 test('synthetic: guarded file that imports txGuard and calls guardTx passes when allowlisted', () => {
   const source = `${GUARDED_IMPORT}export async function go(i) {\n  guardTx(i.tx, i.expected, i.policy, i.now);\n  return rpc.request('eth_sendRawTransaction', [raw]);\n}\n`;
   const lists = { allowlist: { 'apps/x/a.ts': { kind: 'guarded', reason: 'test' } }, knownUnguarded: {} };

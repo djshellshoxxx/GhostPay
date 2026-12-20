@@ -47,6 +47,7 @@ const GUARD_CALL = /\b(?:guardTx|guardTypedData|guardApprove|guardPermit|guardRo
  * - `label-only`: names a method for display or comparison; sends nothing.
  */
 const CHECKOUT = 'apps/web/src/lib/payExec.ts';
+const SWEEP_VIEW = 'apps/web/src/views/Sweep.tsx';
 const CHECKOUT_GUARDS = [
   ['grantApproval', 'guardApprove', 'submitTx'],
   ['revokeApproval', 'guardApprove', 'submitTx'],
@@ -147,6 +148,22 @@ export function checkSendGuard(files, lists = {}) {
 
   for (const { path, source } of files) {
     if (isExcludedPath(path)) continue;
+    // The lower-level sweep helper is also exercised directly by recovery tests.
+    // Constrain its production caller without allowlisting other sends on that screen.
+    if (path === SWEEP_VIEW || source.includes('directSweep')) {
+      const code = stripComments(source);
+      const calls = [...code.matchAll(/\bdirectSweep\s*\(/g)];
+      if (path === SWEEP_VIEW) {
+        const at = calls[0]?.index ?? 0;
+        const handoff = code.slice(at).split(';', 1)[0];
+        if (calls.length !== 1 || !/\breviewDirectSweep\s*\(/.test(code.slice(0, at)) ||
+            !/\breview\s*:\s*terms\b/.test(handoff) || !/\bonBeforeHandoff\s*:/.test(handoff)) {
+          violations.push(path + ': directSweep requires reviewDirectSweep, reviewed terms and a journal handoff');
+        }
+      } else if (calls.length && path !== 'apps/web/src/lib/sweep.ts') {
+        violations.push(path + ': directSweep must go through the sweep review screen');
+      }
+    }
     const hits = findPrimitives(source);
     if (hits.length === 0) continue;
     seen.add(path);
