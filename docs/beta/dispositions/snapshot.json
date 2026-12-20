@@ -12,22 +12,25 @@
   "open_pr_count": 262,
   "open_draft_count": 206,
   "owner_frozen_count": 34,
-  "delta_count": 1289,
-  "path_state_count": 18062,
-  "path_comparison_count": 160201,
+  "delta_count": 1439,
+  "incremental_branch_ranges": 151,
+  "path_state_count": 20349,
+  "path_comparison_count": 175644,
   "branch_dispositions": {
-    "blocked": 358,
-    "deferred": 115,
-    "incorporated": 592,
-    "partially-recovered": 108,
-    "superseded": 13
+    "blocked": 132,
+    "deferred": 269,
+    "incorporated": 608,
+    "partially-recovered": 149,
+    "still-needed": 4,
+    "superseded": 24
   },
   "pr_dispositions": {
-    "blocked": 101,
-    "deferred": 46,
-    "incorporated": 24,
-    "partially-recovered": 79,
-    "superseded": 12
+    "blocked": 15,
+    "deferred": 76,
+    "incorporated": 33,
+    "partially-recovered": 112,
+    "still-needed": 3,
+    "superseded": 23
   },
   "delta_columns": [
     "path",
@@ -41,10 +44,10 @@
     "scope_hint"
   ],
   "sha256": {
-    "branches.jsonl": "7a1eda20a782a3298d1fc5b78624443e65807bb1b56509a124c7f66466463cfd",
-    "pull-requests.jsonl": "9851e903cf0f85da91329f202a8947419843fc5d1a00ac758d9728de0af03668",
-    "composition-history.json": "db0f3f094dd19316d91838e973f3cc8819cdd20d22923f8275f0d095c5fe772e",
-    "continuation.json": "6de975e649bec55ae24746f610bac62f62a1dd55f7501346ae2014e47c55b331",
-    "path-deltas.jsonl.gz": "50e5e521232922b06313a56014f97441d7b66c4bad543d3bac5fe43162a66b88"
+    "branches.jsonl": "34476d2a44cb17c17f97a3e296f5579c12a25b24ea2bd8c7fecbb188a263c2ba",
+    "pull-requests.jsonl": "9121cd0a6033cbfe9fa67ecf368a6c9dcb1f6c32fac0eb4928e054a3fcab8d5a",
+    "composition-history.json": "b535cfd4f0efb72623abbbe18247e9283733bede67eb93400035a52fdb647c51",
+    "continuation.json": "77eb79d490670064cdc067f32ea6fe63e1186834c162c124189ab9742847cf0e",
+    "path-deltas.jsonl.gz": "8369ef53dc0873516687166fa47837654a33eb24cb3056b2f94cf4eb90aa329d"
   }
 }

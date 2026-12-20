@@ -35,6 +35,34 @@
       "commit": "f5546b8f7a1163fb88d9fe89fb7fb59cf7b87b0b",
       "disposition": "partially-recovered",
       "basis": "A decisive linked replacement is checked before account nonce lookup with a focused test. Other original and integration-specific source differences remain visible in the path inventory."
+    },
+    {
+      "pull_request": 852,
+      "donor": "749ad428161908fae833c6c0344ea50fc92aae3c",
+      "commit": "b6605568c787d8e4c9d21d5d1ea2d5a91492a86b",
+      "disposition": "partially-recovered",
+      "basis": "The selected secondary-provider failure now quarantines the affected evidence and preserves unchecked history. The older #248 replay-loop mechanism remains separate."
+    },
+    {
+      "pull_request": 906,
+      "donor": "d57edadaf8f98a9ea32d4d65333d5501afff0843",
+      "commit": "7b15a6ebc6e79029a79b427280a9ac3d2d8df75b",
+      "disposition": "partially-recovered",
+      "basis": "The imported settings downgrade confirmation compares to the reviewed draft and has focused current browser coverage. The old mixed integration remains preserved."
+    },
+    {
+      "pull_request": 1026,
+      "donor": "6300786421d634fa598c1aedc6ddc3214c867582",
+      "commit": "10fcfb891baa0e7592cfc48af66dc5962c2a689b",
+      "disposition": "partially-recovered",
+      "basis": "Seller keys can create and compare encrypted inventories against actual saved files. The donor-only fuzz suite remains separate."
+    },
+    {
+      "pull_request": 780,
+      "donor": "66813814ab3b5563a77e04e7e414978f229045e3",
+      "commit": "586df0b6334cdf511e2a84e7964c4e1a36837b46",
+      "disposition": "partially-recovered",
+      "basis": "Earlier scan rows remain bound to the active seller session. The donor also covers separate Settings and Back/Forward behavior."
     }
   ],
   "later_ref_observation": {
@@ -54,6 +82,40 @@
     {
       "disposition": "still-needed",
       "basis": "Independent chain and deployment evidence for the release matrix, owner-installed trust roots, verified signed testnet deployment manifests and release qualification on the resulting candidate."
+    }
+  ],
+  "owner_decision_record": {
+    "commit": "d57edadaf8f98a9ea32d4d65333d5501afff0843",
+    "path": "docs/engineering/OWNER_DECISIONS_20261203.md"
+  },
+  "remaining_core_dispositions": [
+    {
+      "pull_request": 818,
+      "head": "fd87c060cb3ac851d9ee6fcef90f28e9da0f0d56",
+      "owner_decisions": [
+        "D3a",
+        "D3d",
+        "D3e",
+        "D3f"
+      ],
+      "disposition": "still-needed",
+      "basis": "The production Scan view still uses a v4 localStorage checkpoint service and no encrypted v5 state/lifecycle path. Preserve the accepted past-block disclosure, reconcile the authorized v4 purge and verify session-only behavior with real Firefox/Tor on the resulting candidate."
+    },
+    {
+      "pull_request": 632,
+      "head": "0036fe1656579e0e9551bb9ae07cc63d802fb667",
+      "owner_decisions": [
+        "D11d"
+      ],
+      "disposition": "still-needed",
+      "basis": "The current reflow objective is represented. Independently identify and qualify the wipe-during-master-backup-encryption and wallet token-request disclosure browser assertions; related current tests alone do not establish the exact requested boundaries."
+    },
+    {
+      "source_ref": "refs/heads/tor/w4-network-ux",
+      "head": "bcbed9b4d14f7efd555b10878ae27f284c185e30",
+      "donor_slice": "1a8b089bb1c8632d7ba4ec3609af0a22510dffd8",
+      "disposition": "still-needed",
+      "basis": "As of the original c10 tree, the generic transport retry loop can send the same raw bytes again after an ambiguous eth_sendRawTransaction response. Narrowly preserve single submission and the durable unknown outcome; unrelated read retry and UX changes remain separate."
     }
   ]
 }
