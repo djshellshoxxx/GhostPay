@@ -2,6 +2,10 @@
 
 Codex integration coordinator on `audit/mythril-disposition-gate-20261202`, head `cb1c5364481967e84d82b3670aa67bbc33a5dc93` and main `d428dffc57472149bf64bfced016965a972e3b7a`, owns only this ledger conflict. Preserve the two complete sets of entries and verify the workflow and disposition tests. The owner retains the protected decision and merge. No change to the registry, gate, contract sources or release authority.
 
+### #819 release workflow compatibility, 2026-12-20
+
+Codex integration coordinator on `audit/mythril-disposition-gate-20261202`, base `50bf7897001df58f456fa145140c1cb532f8ea70`, owns the input diagnostics in `scripts/contract-analysis/mythril-disposition-check.mjs` and this claim. In combination with #1033 at `c10dc9d423a8a741b0d94a008e3942a7bfa1242c`, the release guard mistakes diagnostic strings for executable commands. Describe the saved evidence as data. Preserve every check, test assertion, owner entry and merge requirement. Verify both suites together.
+
 # Mythril owner-approvable disposition gate — 2026-12-02 UTC
 
 Worker: Claude Code (lead, single worker), branch `audit/mythril-disposition-gate-20261202`, base main

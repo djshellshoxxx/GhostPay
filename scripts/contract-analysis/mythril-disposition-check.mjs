@@ -336,14 +336,14 @@ export function checkMetadata(metadata, reportBytes, issueCount, fail, { mode = 
  * Throws InputError for a shape forge does not produce.
  */
 export function parseForgeResults(value) {
-  if (!isObject(value)) throw new InputError('forge results must be the JSON object of `forge test --json`');
+  if (!isObject(value)) throw new InputError('Expected forge results as a JSON object keyed by test suite');
   const results = new Map();
   for (const [suite, body] of Object.entries(value)) {
     const file = /^(test\/[^:]+\.t\.sol):[A-Za-z_][A-Za-z0-9_]*$/.exec(suite)?.[1];
-    if (!file || !isObject(body) || !isObject(body.test_results)) throw new InputError(`forge results suite ${JSON.stringify(suite)} is malformed`);
+    if (!file || !isObject(body) || !isObject(body.test_results)) throw new InputError(`Malformed suite in forge results for ${JSON.stringify(suite)}`);
     for (const [signature, result] of Object.entries(body.test_results)) {
       const name = signature.slice(0, signature.indexOf('('));
-      if (!TEST_NAME.test(name) || !isObject(result) || typeof result.status !== 'string') throw new InputError(`forge result ${suite} ${signature} is malformed`);
+      if (!TEST_NAME.test(name) || !isObject(result) || typeof result.status !== 'string') throw new InputError(`Malformed forge result for ${suite} ${signature}`);
       const runs = result.kind?.Fuzz?.runs;
       const key = `${CONTRACTS_DIR}/${file}::${name}`;
       // The same test name in two suites of one file is judged by its weakest result: any failure wins, and two
@@ -590,7 +590,7 @@ export function main(argv, { stdout = process.stdout, stderr = process.stderr } 
       now,
       mode: options.mode ?? 'report',
       expectedCommit: options.expectedCommit,
-      forgeResults: options.forgeResults === undefined ? undefined : readJson(options.forgeResults, 'forge results'),
+      forgeResults: options.forgeResults === undefined ? undefined : readJson(options.forgeResults, 'The forge results file'),
     });
     const markdown = toMarkdown(result);
     if (options.jsonOut) writeFileSync(options.jsonOut, `${JSON.stringify(result, null, 2)}\n`);
