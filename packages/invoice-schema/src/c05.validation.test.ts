@@ -6,6 +6,7 @@ import {
   SigningError,
   decodeBase64Url,
   canonicalize,
+  createInvoice,
   encodeBase64Url,
   encodeFragment,
   parseFragment,
@@ -16,7 +17,7 @@ import {
   type Invoice,
   type SignedInvoice,
 } from './index.js';
-import { OTHER_META, SIGNING_KEY, sampleInvoice, sampleSigned } from './fixtures.testutil.js';
+import { OTHER_META, OTHER_SIGNER, SIGNING_KEY, newInvoiceInput, sampleInvoice, sampleSigned } from './fixtures.testutil.js';
 
 const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
 const MAX_UINT256 = (1n << 256n) - 1n;
@@ -65,6 +66,76 @@ describe('Strict invoice validation and signature snapshots', () => {
     expect(() => validateInvoice(unsafe)).toThrow(SchemaError);
     const items = Object.assign([...invoice.lineItems], { [Symbol.iterator]: () => [][Symbol.iterator]() });
     expect(() => validateInvoice({ ...invoice, lineItems: items })).toThrow(SchemaError);
+  });
+
+  it('binds a single observable read of each field to the signed invoice snapshot', () => {
+    const input = sampleInvoice({ chainId: 84532 });
+    const reads = new Map<PropertyKey, number>();
+    const wrapped = new Proxy(input, {
+      get(target, key): unknown {
+        reads.set(key, (reads.get(key) ?? 0) + 1);
+        return Reflect.get(target, key);
+      },
+    });
+    const signed = signInvoice(wrapped, SIGNING_KEY);
+    for (const key of Object.keys(input)) expect(reads.get(key)).toBe(1);
+    expect(signed.invoice).toEqual(input);
+    expect(signed.invoice === wrapped).toBe(false);
+    expect(verifyInvoiceSignature(signed)).toBe(true);
+  });
+
+  it('rejects an invoice whose visible terms disagree with its data descriptors', () => {
+    const signed = sampleSigned({ chainId: 84532 });
+    const { invoice } = signed;
+    function change<T extends object>(data: T, field: string, replacement: unknown): T {
+      return new Proxy(data, {
+        get: (target, key): unknown => key === field ? replacement : Reflect.get(target, key),
+      });
+    }
+    for (const input of [
+      change(invoice, 'chainId', 11155111),
+      change(invoice, 'signer', OTHER_SIGNER),
+      change(invoice, 'metaAddress', OTHER_META),
+      { ...invoice, fiat: change(invoice.fiat, 'minorUnits', '1') },
+      { ...invoice, lineItems: change(invoice.lineItems, '0', invoice.lineItems[1]) },
+    ]) {
+      expect(() => signInvoice(input, SIGNING_KEY)).toThrow(SchemaError);
+      expect(() => verifyInvoiceSignature({ ...signed, invoice: input })).toThrow(SchemaError);
+    }
+  });
+
+  it('turns throwing field reads into a schema error without invoking declared accessors', () => {
+    const invoice = sampleInvoice();
+    const input = new Proxy(invoice, {
+      get(): never { throw new Error('caller detail'); },
+    });
+    expect(() => validateInvoice(input)).toThrow(SchemaError);
+    let reads = 0;
+    const items = [...invoice.lineItems];
+    Object.defineProperty(items, '0', { get() { reads += 1; return invoice.lineItems[0]; } });
+    expect(() => validateInvoice({ ...invoice, lineItems: items })).toThrow(SchemaError);
+    expect(reads).toBe(0);
+  });
+
+  it('selects the invoice version from the same validated input snapshot', () => {
+    const input = newInvoiceInput({
+      bufferPolicy: { accepted: false, maxWei: '0', minWei: '0', refund: 'none' },
+    });
+    let reads = 0;
+    const wrapped = new Proxy(input, {
+      get(target, key): unknown {
+        if (key === 'bufferPolicy' && ++reads > 1) return undefined;
+        return Reflect.get(target, key);
+      },
+    });
+    expect(createInvoice(wrapped).v).toBe(2);
+    expect(reads).toBe(1);
+    let accessorReads = 0;
+    const unsafe = Object.defineProperty({ ...input }, 'token', {
+      get() { accessorReads += 1; return input.token; },
+    });
+    expect(() => createInvoice(unsafe)).toThrow(SchemaError);
+    expect(accessorReads).toBe(0);
   });
 
   it('rejects own Symbol keys at invoice root, nested objects, and private part', () => {

@@ -6971,3 +6971,7 @@ Codex invoice worker on `mission/sdk-guide` at `82693ed12fa6a17e80a8f27c7907e1b0
 ### Testnet currency evidence, 2026-12-20
 
 Codex integration lead on `beta/standard-evidence-20261220`, base `7f0e9ee9ef5ee8390eabb5df63afbeff53e686e3`, owns only `packages/chain-adapters/config/matrix.json` and `docs/operators/chain-matrix.md`. Check each enabled testnet symbol against first-party, commit-pinned documentation with an independent read of the source. Update only supported gas-token cells. Verify configuration parity and the continued strict rejection of all outstanding release evidence. No network policy, contract, provider, deployment or payment change.
+
+### Shared invoice field consistency, 2026-12-20
+
+Codex integration lead on `mission/invoice-consistency`, base `82693ed12fa6a17e80a8f27c7907e1b05587e67f`, owns `packages/invoice-schema/src/schema.ts` and `packages/invoice-schema/src/c05.validation.test.ts`. Require the public values of signed invoice fields to agree with their own data descriptors. Verify single-read snapshots and rejection of inconsistent inputs without calling declared accessors. Preserve signing checks and the existing CI gate. No changes to unrelated packages.

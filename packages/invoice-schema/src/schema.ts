@@ -126,6 +126,22 @@ function fail(path: string): never {
   throw new SchemaError(path);
 }
 
+// A programmatic invoice can expose different terms via a Proxy's descriptor
+// and get traps. Reject declared accessors before reading, then validate and
+// sign only the single observed value that agrees with its data descriptor.
+function dataField(source: object, key: string, path: string, enumerable = true): unknown {
+  try {
+    const field = Object.getOwnPropertyDescriptor(source, key);
+    if (field?.enumerable === enumerable && Object.hasOwn(field, 'value')) {
+      const value: unknown = Reflect.get(source, key);
+      if (Object.is(value, field.value)) return value;
+    }
+  } catch {
+    // A throwing trap can include caller data in its error.
+  }
+  return fail(path);
+}
+
 function record(
   v: unknown,
   path: string,
@@ -140,9 +156,7 @@ function record(
   const rec = Object.create(null) as Record<string, unknown>;
   for (const key of Reflect.ownKeys(v)) {
     if (typeof key !== 'string' || !allowed.includes(key)) return fail(path);
-    const field = Object.getOwnPropertyDescriptor(v, key);
-    if (field?.enumerable !== true || !('value' in field)) return fail(path);
-    rec[key] = field.value;
+    rec[key] = dataField(v, key, path);
   }
   for (const k of required)
     if (rec[k] === undefined) return fail(path === '$' ? k : `${path}.${k}`);
@@ -197,15 +211,14 @@ function text(v: unknown, path: string, max: number, allowLf = false): string {
 }
 
 function validateLineItems(v: unknown, path: string): readonly LineItem[] {
-  if (!Array.isArray(v) || v.length > MAX_LINE_ITEMS) return fail(path);
+  if (!Array.isArray(v)) return fail(path);
+  const length = safeInt(dataField(v, 'length', path, false), path, 0, MAX_LINE_ITEMS);
   // Dense indices and length only. A custom iterator could substitute a different list.
-  if (Reflect.ownKeys(v).length !== v.length + 1) return fail(path);
-  return Array.from({ length: v.length }, (_, i) => {
+  if (Reflect.ownKeys(v).length !== length + 1) return fail(path);
+  return Array.from({ length }, (_, i) => {
     const p = `${path}[${i}]`;
-    const item = Object.getOwnPropertyDescriptor(v, i);
-    if (item?.enumerable !== true || !('value' in item)) return fail(p);
     const r = record(
-      item.value,
+      dataField(v, String(i), p),
       p,
       ['description', 'quantity', 'unitMinorUnits'],
       ['description', 'quantity', 'unitMinorUnits'],
@@ -393,7 +406,7 @@ export function randomBytes(length: number, rng?: RandomSource): Uint8Array<Arra
 }
 
 /**
- * Creates a validated v1 invoice with a fresh 128-bit random nonce.
+ * Creates a validated invoice with a fresh 128-bit random nonce.
  *
  * @remarks Fills `v` (1, or 2 when `bufferPolicy` is given), `schemeId: 1` and `nonce` (16 bytes from
  * `crypto.getRandomValues`, lowercase hex) and validates the result. The
@@ -407,6 +420,9 @@ export function randomBytes(length: number, rng?: RandomSource): Uint8Array<Arra
  * @testVector invoice-v1-sample
  */
 export function createInvoice(input: NewInvoice, rng?: RandomSource): Invoice {
+  // Snapshot before spreading so version selection and validation see the
+  // same policy. Generated fields always replace any values from the caller.
+  const fields = record(input, '$', INVOICE_KEYS, []);
   const nonce = bytesToHex(randomBytes(16, rng));
-  return validateInvoice({ ...input, v: input.bufferPolicy === undefined ? 1 : 2, schemeId: 1, nonce });
+  return validateInvoice({ ...fields, v: fields['bufferPolicy'] === undefined ? 1 : 2, schemeId: 1, nonce });
 }
