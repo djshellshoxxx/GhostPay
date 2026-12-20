@@ -336,6 +336,7 @@ details[open] > summary::before { transform: rotate(45deg); }
   text-align: start;
 }
 .context-help-text[hidden] { display: none; }
+.context-help-space { visibility: hidden; pointer-events: none; user-select: none; }
 
 /* Home: one task hub. The receive and pay tasks lead; status and disclosures follow in reading order. */
 .lead { font-size: var(--font-size-md); max-inline-size: var(--measure); margin: 0 0 var(--space-4); }
