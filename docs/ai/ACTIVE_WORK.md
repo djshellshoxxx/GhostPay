@@ -7,6 +7,12 @@ Codex coordinator on `feat/gp-cs-01-dormant-review`, base `2dc73377bb61f8286cd8b
 
 ---
 
+## Protected review for the Mythril registry and workflows (2026-12-20)
+
+Codex coordinator on `review/protect-mythril-20261220`, base `d428dffc57472149bf64bfced016965a972e3b7a`, owns .github/CODEOWNERS and this claim. Port the owner mappings from #1002 at `a41e7669be02fec49a2f7b122d68f303dce74d0d`. Cover the policy file, gate inputs, checker, workflows and release trust paths. Verify syntax and identity with GitHub. Preserve the draft and its separate settings proposals. The owner must enable required review in repository settings. No self-approval, bypass or release authority follows from this file.
+
+---
+
 # SCAN-A/SCAN-B slice — optional reference service for the public `/v1/logs` announcement API (2026-11-25 UTC)
 
 - Worker: Claude Code session `serene-hawking-kjd54q` (single lead worker; no delegated workers). Branch `claude/serene-hawking-kjd54q`, base `main` `5dc05bd6b73effef3d6fd3443a2e2fdde1103d3a`.
@@ -6322,7 +6328,3 @@ Acceptance:
 # Policy payment approval preflight against the durable journal (2026-12-14)
 
 Worker Codex, GP-PAYMENT-RECOVERY-FINAL. Branch `fix/policy-approval-journal-preflight-20261214`, base `2dc73377bb61f8286cd8b8de7eed9911cf85dfb4`. Own `apps/web/src/features/policy/send.ts`, the corresponding stale-mirror regression in `PolicyView.guard.test.tsx`, and this entry. Refuse a redundant ERC-20 approval when the payment guard is visible only to the authoritative journal. Verify the exact wallet request sequence and a distinct positive control. Reuse the wallet's existing in-lock admission hook. No changes to feature flags, journal internals, wallet, checkout, or the explicit-repeat contract on main.
-
-## Protected review for the Mythril registry and workflows (2026-12-20)
-
-Codex coordinator on `review/protect-mythril-20261220`, base `d428dffc57472149bf64bfced016965a972e3b7a`, owns .github/CODEOWNERS and this claim. Port the owner mappings from #1002 at `a41e7669be02fec49a2f7b122d68f303dce74d0d`. Cover the policy file, gate inputs, checker, workflows and release trust paths. Verify syntax and identity with GitHub. Preserve the draft and its separate settings proposals. The owner must enable required review in repository settings. No self-approval, bypass or release authority follows from this file.
