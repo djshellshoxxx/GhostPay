@@ -402,23 +402,43 @@ async function decryptPassphraseEnvelope(
   }
 }
 
+interface SignerPolicy {
+  readonly pinnedSigners: readonly string[];
+  readonly requirePinnedSigner: boolean;
+}
+
+/** Capture the caller's decision before either asynchronous decryption path. */
+function signerPolicy(options: ParseOptions): SignerPolicy {
+  if (typeof options !== 'object' || options === null || Array.isArray(options)) throw new SchemaError('options');
+  const { pinnedSigners, requirePinnedSigner } = options;
+  const pins: string[] = [];
+  if (pinnedSigners !== undefined) {
+    if (!Array.isArray(pinnedSigners)) throw new SchemaError('pinnedSigners');
+    for (let i = 0; i < pinnedSigners.length; i++) {
+      const pin: unknown = pinnedSigners[i];
+      if (typeof pin !== 'string') throw new SchemaError('pinnedSigners');
+      pins.push(pin);
+    }
+  }
+  // Only an absent or explicitly false value disables the guard, including for untyped callers.
+  return { pinnedSigners: pins, requirePinnedSigner: requirePinnedSigner !== undefined && requirePinnedSigner !== false };
+}
+
 function finish(
   invoice: Invoice,
   signature: string,
   encrypted: boolean,
   passphraseProtected: boolean,
-  options: ParseOptions,
+  policy: SignerPolicy,
 ): ParsedInvoice {
   const signatureValid = verifyInvoiceSignature({ invoice, signature });
-  const pinned = options.pinnedSigners ?? [];
-  const signerPinned = signatureValid && pinned.some((k) => k.toLowerCase() === invoice.signer);
+  const signerPinned = signatureValid && policy.pinnedSigners.some((k) => k.toLowerCase() === invoice.signer);
   const trust: TrustLevel = !signatureValid
     ? 'invalid-signature'
     : signerPinned
       ? 'trusted-seller'
       : 'valid-signature';
-  // Only an absent or explicitly false option disables the requested policy, including for untyped callers.
-  if (options.requirePinnedSigner !== undefined && options.requirePinnedSigner !== false) {
+  if (policy.requirePinnedSigner) {
     if (!signatureValid) throw new InvalidSignatureError();
     if (!signerPinned) throw new UntrustedSignerError();
   }
@@ -437,20 +457,22 @@ async function parseRoot(
   options: ParseOptions,
   prompt: boolean,
 ): Promise<OpenFragmentResult> {
+  const policy = signerPolicy(options);
+  const { passphrase } = options;
   const alg = root['alg'];
   if (alg === PASSPHRASE_ALG) {
     const env = readPassphraseEnvelope(root);
-    if (options.passphrase === undefined) {
+    if (passphrase === undefined) {
       if (prompt) return { status: 'needsPassphrase', header: env.header };
       throw new PassphraseRequiredError();
     }
-    const { invoice, signature } = await decryptPassphraseEnvelope(env, options.passphrase);
-    return { status: 'ok', parsed: finish(invoice, signature, true, true, options) };
+    const { invoice, signature } = await decryptPassphraseEnvelope(env, passphrase);
+    return { status: 'ok', parsed: finish(invoice, signature, true, true, policy) };
   }
-  if (options.passphrase !== undefined && (alg === 'none' || alg === 'A256GCM')) {
+  if (passphrase !== undefined && (alg === 'none' || alg === 'A256GCM')) {
     throw new PassphraseUnexpectedError();
   }
-  return { status: 'ok', parsed: await parseV1(root, options) };
+  return { status: 'ok', parsed: await parseV1(root, policy) };
 }
 
 /**
@@ -508,7 +530,7 @@ export async function openFragment(
   return parseRoot(decodeEnvelopeRoot(fragment), options, true);
 }
 
-async function parseV1(root: Record<string, unknown>, options: ParseOptions): Promise<ParsedInvoice> {
+async function parseV1(root: Record<string, unknown>, policy: SignerPolicy): Promise<ParsedInvoice> {
   const alg = root['alg'];
   let invoice: Invoice;
   let signature: string;
@@ -564,5 +586,5 @@ async function parseV1(root: Record<string, unknown>, options: ParseOptions): Pr
     throw new UnsupportedError();
   }
 
-  return finish(invoice, signature, encrypted, false, options);
+  return finish(invoice, signature, encrypted, false, policy);
 }
