@@ -2,11 +2,13 @@ name: Original report integrity for run 50568659724
 on:
   push:
     branches: [evidence/run-50568659724]
+    paths: [.github/workflows/readback-50568659724.yml]
 permissions:
   actions: read
+  contents: read
 jobs:
   receipt:
-    if: github.event.created && github.repository == 'djshellshoxxx/GhostPay'
+    if: github.event.before == 'a1c77a59da5c169e64c0e0307417f2cef2020d69' && github.repository == 'djshellshoxxx/GhostPay'
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     steps:
@@ -54,3 +56,39 @@ jobs:
           exits = [int(code) for code in re.findall(r'::error::mythril: \w+ reported issues or failed \(rc=(\d+)\)', log)]
           print(f'::notice::Valid JSON results {len(counts)}, issue counts in runner order {counts}, error or malformed JSON lines {malformed}, flagged command exits {exits}')
           assert len(counts) == 5 and malformed == 0, 'Incomplete result set requires owner inspection'
+
+          open('report.log','wb').write(data)
+          open('metadata.json','w').write(json.dumps(metadata))
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: c17bed2a2b6b2b38bfe04ec6bf5d6907c8c294b8
+          path: original
+          persist-credentials: false
+      - name: Read the pinned historical comparison files from the same repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api -H 'Accept: application/vnd.github.raw+json' 'repos/djshellshoxxx/GhostPay/contents/scripts/contract-analysis/mythril-disposition-check.mjs?ref=cb1c5364481967e84d82b3670aa67bbc33a5dc93' > compare.mjs
+          echo '9fb9169998500e2d2d65887c2d325b7f1d1f4ab8a6b171313aa14b9663cf0363  compare.mjs' | sha256sum --check
+          gh api -H 'Accept: application/vnd.github.raw+json' 'repos/djshellshoxxx/GhostPay/contents/docs/audits/mythril-dispositions.json?ref=cb1c5364481967e84d82b3670aa67bbc33a5dc93' > registry.json
+          echo 'd37b637a864c0b2e7f5dac80ad158ae5fa72709e22d7e00e1937b29d32cf93f9  registry.json' | sha256sum --check
+
+      - name: Advisory comparison only, no gate authority or Forge claims
+        run: |
+          set -euo pipefail
+          rc=0
+          node compare.mjs --mode report --root original --report report.log --metadata metadata.json --registry registry.json --json-out result.json > /dev/null || rc=$?
+          test "$rc" -lt 2
+          python3 - <<'PYTHON'
+          import json,re
+          result = json.load(open('result.json'))
+          assert result['mode'] == 'report' and not result['forgeResultsProvided']
+          counts = result['counts']
+          assert counts['issues'] == 11
+          ids = [str(i['entryId']) for i in result['issues']]
+          codes = sorted({f['code'] for f in result['failures']})
+          assert all(re.fullmatch('[A-Za-z0-9_-]+', v) for v in ids + codes)
+          print(f"::notice::Advisory #819 only. Matched {counts['matched']}, unlisted {counts['unlisted']}, blocked {counts['blocked']}, record IDs {ids}, failure codes {codes}. No Forge result or gate authority.")
+          PYTHON
+          exit "$rc"
