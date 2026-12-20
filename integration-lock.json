@@ -1,15 +1,13 @@
 {
   "format": "ghostpay-integration-lock/1",
-  "status": "released",
-  "generation": 90,
-  "owner": "codex-payment-recovery-pr1005",
-  "token": "68b22a3e-938a-4198-a4f6-65cf2e676b02",
-  "base_sha": "fff150d57db7b309e0cfc2557593fbc11eea0ad0",
-  "head_sha": "e2559ed4f6ad1fc0157d03fac13f50e2da45d83f",
-  "merge_tree_sha": "7bd83442b8b94047c11d806607421524a24e71a7",
-  "acquired_at": "2026-12-15T05:23:52.903Z",
-  "heartbeat_at": "2026-12-15T05:23:52.903Z",
-  "expires_at": "2026-12-15T05:53:52.903Z",
-  "merged_sha": "d428dffc57472149bf64bfced016965a972e3b7a",
-  "released_at": "2026-12-15T05:24:24.759Z"
+  "status": "acquired",
+  "generation": 91,
+  "owner": "codex-main-review-routing-pr1034",
+  "token": "a85acc1a-6845-4d5a-88ac-357b1c15e72d",
+  "base_sha": "d428dffc57472149bf64bfced016965a972e3b7a",
+  "head_sha": "108cf49ed5e7daeaed788c7d5ab2cd0dc2e8fa4c",
+  "merge_tree_sha": "78ca4b5523fee347a4befae50282365ae7525bf6",
+  "acquired_at": "2026-12-20T17:38:47.729Z",
+  "heartbeat_at": "2026-12-20T17:38:47.729Z",
+  "expires_at": "2026-12-20T18:08:47.729Z"
 }
