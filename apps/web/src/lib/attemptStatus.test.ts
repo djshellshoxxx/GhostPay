@@ -312,6 +312,31 @@ describe('resolveAttempt', () => {
     }
   });
 
+  it('does not depend on account nonce availability when a linked replacement has a canonical receipt', async () => {
+    const c = chain();
+    c.txs.set(H, tx(H));
+    c.txs.set(R1, tx(R1, { to: ACCOUNT, input: '0x', value: '0x0' }));
+    mined(c, R1, 95n);
+    c.fail = 'eth_getTransactionCount';
+    const record = attempt({ nonce: 7, replacements: [R1] });
+    await expect(resolveAttempt(c.rpc, record)).resolves.toEqual({
+      state: 'replaced', hash: R1, kind: 'different-call',
+      outcome: { state: 'confirmed', blockNumber: 95n, blockHash: blockHash(95n), confirmations: 6n },
+    });
+    expect(c.rpc.calls.some(({ method }) => method === 'eth_getTransactionCount')).toBe(false);
+    c.txs.set(R1, tx(R1));
+    c.receipts.delete(R1);
+    await expect(resolveAttempt(c.rpc, record)).resolves.toEqual({ state: 'rpc-error' });
+  });
+
+  it('uses one account nonce observation when deciding whether an unmined original was replaced', async () => {
+    const c = chain();
+    c.txs.set(H, tx(H));
+    c.latestNonce = 8n;
+    await expect(resolveAttempt(c.rpc, attempt({ nonce: 7 }))).resolves.toEqual({ state: 'nonce-consumed', nonce: 7, accountNonce: 8n });
+    expect(c.rpc.calls.filter(({ method }) => method === 'eth_getTransactionCount')).toHaveLength(1);
+  });
+
   it('keeps pending while the original and a linked replacement are both unmined', async () => {
     const c = chain();
     c.txs.set(H, tx(H));
