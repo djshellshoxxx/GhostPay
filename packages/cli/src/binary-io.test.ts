@@ -1,4 +1,5 @@
-import { mkdtemp, open, readFile, rm, symlink } from 'node:fs/promises';
+import { createReadStream } from 'node:fs';
+import { link, mkdtemp, open, readFile, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -85,6 +86,25 @@ describe('binary archive transport', () => {
       code: 'WRITE_FAILED', message: 'cannot confirm that the output is separate from all input files.',
     });
     expect(await adapter.readBinaryFile!(copy)).toEqual(replacement);
+  });
+  it('preserves binary stdin and hard-link aliases after its descriptor closes', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'ghostpay-archive-')); dirs.push(dir);
+    const path = join(dir, 'archive'); const alias = join(dir, 'alias');
+    const original = Uint8Array.of(0xff, 0xc3, 0xa9); const replacement = Uint8Array.of(1);
+    await io().writeBinaryFile!(path, original, { overwrite: false });
+    await link(path, alias);
+    const stdin = createReadStream(path);
+    const adapter = createNodeIo({ env: {}, version: process.versions.node, write: () => {}, stdin });
+    const ctx = new Ctx(adapter, true);
+    expect(stdin.pending).toBe(true);
+    expect(await ctx.readBytes('-')).toEqual(original);
+    expect(stdin.closed).toBe(true);
+    const options = (out: string) => parseArgs(['--out', out, '--force'], OUT_OPTS);
+    for (const out of [path, alias]) {
+      await expect(ctx.writeBytesOut(options(out), replacement)).rejects.toMatchObject({ code: 'OVERWRITE_REFUSED' });
+      expect(await adapter.readBinaryFile!(out)).toEqual(original);
+    }
+    expect(await ctx.writeBytesOut(options(join(dir, 'separate')), replacement)).toBe(true);
   });
   it('requires an explicit binary output adapter and reports atomic publication failures safely', async () => {
     const context = new Ctx(makeIo(), true); const bytes = Uint8Array.of(0xff);

@@ -71,13 +71,13 @@ export class Ctx {
   /** --force may replace a separate output, never an input to the current command. */
   private async outputPath(a: Parsed): Promise<string | undefined> {
     const path = a.values.get('out');
-    if (path === undefined || this.inputPaths.size === 0) return path;
+    if (path === undefined || (this.inputPaths.size === 0 && !this.stdinUsed)) return path;
     const target = resolve(path);
     const conflict = () => usageError('OVERWRITE_REFUSED', '--out must be a different file from every input, even with --force.');
     for (const input of this.inputPaths) if (resolve(input) === target) throw conflict();
     if (a.flags.has('force') && this.io.outputMatchesInput !== undefined) {
       let matches: boolean;
-      try { matches = await this.io.outputMatchesInput(target, this.inputPaths); }
+      try { matches = await this.io.outputMatchesInput(target, this.inputPaths, this.stdinUsed); }
       catch { throw ioError('WRITE_FAILED', 'cannot confirm that the output is separate from all input files.'); }
       if (matches) throw conflict();
     }

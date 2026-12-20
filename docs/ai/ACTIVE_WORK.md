@@ -6889,3 +6889,7 @@ The worker also owns sparse mined direct receipt fixture updates in `apps/web/sr
 ## 2026-12-20 • Opt-in ERC-20 Pages payment and recovery
 
 Codex pay worker on `mission/payment-devnet` at `a7639d9fa310e6695a371ae0531329df43ff8f6f`. Port only the plain approval and permit journeys from #753 `6bb0d3de76d863470d66040f184b7f961072f0df` to `apps/web/e2e/devnet/erc20*.ts`, `apps/web/e2e/erc20-pages-devnet.spec.ts` and `apps/web/playwright.pages-devnet.config.ts`. A synthetic local Anvil chain and the real lean Pages build must demonstrate fee, payment, receipt, fresh-profile restore and sweep. Keep existing deployment checks, token lists, contracts, default invocation and workflows unchanged.
+
+### Preserve redirected CLI inputs, 2026-12-20
+
+Codex vault worker on `mission/vault-stdin`, pinned at `f00ee65a63bfcd0695398a72dbe1313b3a6fb653`, following the invoice worker's CLI handoff. Own `packages/cli/src/{ctx,io,node-io,binary-io.test}.ts`, `packages/cli/test/compiled.test.mjs` and the publication paragraph in `packages/cli/README.md`. A regular file redirected to stdin must survive an attempted forced output to the same file. Preserve distinct outputs, pipes, terminals, and all flags without opening extra paths.

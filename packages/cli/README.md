@@ -195,7 +195,9 @@ is outside the snapshot guarantee; process a stable private copy.
 
 `--out FILE` normally requires a new destination. A command that lists `--force`
 may replace an existing output. Input files, including keys and encrypted
-archives, remain protected even with `--force`. **Scan reports, backup
+archives, remain protected even with `--force`. This includes regular files
+redirected to stdin with `<`. A pipe carries bytes without identifying the
+upstream file. **Scan reports, backup
 generation/restoration, receipt creation, and reconciliation successor/proposal
 files require new paths.**
 `backup create` and `backup rekey`

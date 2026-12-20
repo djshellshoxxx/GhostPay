@@ -1,6 +1,6 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdtemp, open, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,8 +19,13 @@ const keySource = process.platform === 'win32' ? ['--key-env', 'CLI_TEST_SIGNING
 const secretSource = process.platform === 'win32' ? ['--secret-env', 'CLI_TEST_WEBHOOK_SECRET'] : ['--secret-file', 'webhook secret.txt'];
 const fixture = (name) => join(dir, name);
 const put = (name, data) => writeFile(fixture(name), typeof data === 'string' || data instanceof Uint8Array ? data : JSON.stringify(data), { mode: 0o600 });
-function cli(args, { input, env = {}, code = 0 } = {}) {
-  const result = spawnSync(process.execPath, [bin, ...args, '--json'], { cwd: dir, encoding: 'utf8', input, env: { ...process.env, ...(process.platform === 'win32' ? { CLI_TEST_SIGNING_KEY: key, CLI_TEST_WEBHOOK_SECRET: secret } : {}), ...env }, timeout: 20_000, maxBuffer: 8 * 1024 * 1024 });
+function cli(args, { input, stdinFd, env = {}, code = 0 } = {}) {
+  const result = spawnSync(process.execPath, [bin, ...args, '--json'], {
+    cwd: dir, encoding: 'utf8', input,
+    ...(stdinFd === undefined ? {} : { stdio: [stdinFd, 'pipe', 'pipe'] }),
+    env: { ...process.env, ...(process.platform === 'win32' ? { CLI_TEST_SIGNING_KEY: key, CLI_TEST_WEBHOOK_SECRET: secret } : {}), ...env },
+    timeout: 20_000, maxBuffer: 8 * 1024 * 1024,
+  });
   assert.ifError(result.error);
   assert.equal(result.status, code, `${args[0]} ${args[1] ?? ''}: ${result.stderr}`);
   assert.equal(result.signal, null);
@@ -54,6 +59,33 @@ test('compiled doctor and create → sign → verify → links → verify from a
   if (process.platform !== 'win32') assert.equal((await stat(fixture('signed invoice.json'))).mode & 0o077, 0);
   assert.equal(cli(['invoice', 'sign', '--in', 'unsigned invoice.json', ...keySource, '--out', 'signed invoice.json'], { code: 3 }).error.code, 'WRITE_FAILED');
   cli(['invoice', 'sign', '--in', 'unsigned invoice.json', ...keySource, '--out', 'signed invoice.json', '--force']);
+});
+
+test('compiled CLI protects regular files redirected to stdin during forced output', async () => {
+  // Pass an actual input descriptor, as the shell does for < file. The source path is absent from input flags.
+  const redirected = async (file, args, code) => {
+    const source = await open(fixture(file), 'r');
+    try { return cli(args, { stdinFd: source.fd, code }); }
+    finally { await source.close(); }
+  };
+  const source = 'redirected key.txt';
+  const target = 'redirected signed.json';
+  await put(source, key);
+  await put(target, 'old output');
+  const sign = ['invoice', 'create', '--in', 'invoice spec.json', '--key-stdin', '--force', '--out'];
+  assert.equal((await redirected(source, [...sign, source], 2)).error.code, 'OVERWRITE_REFUSED');
+  assert.ok(await readFile(fixture(source), 'utf8') === key, 'the input key must remain unchanged');
+  await redirected(source, [...sign, target], 0);
+  assert.equal(cli(['invoice', 'verify', '--in', target, '--pin', signer]).trust, 'trusted-seller');
+  assert.ok(await readFile(fixture(source), 'utf8') === key, 'writing another output must preserve the key');
+
+  const spec = await readFile(fixture('invoice spec.json'), 'utf8');
+  await put('redirected input.json', spec);
+  const create = ['invoice', 'create', '--in', '-', '--force', '--out', 'redirected input.json'];
+  assert.equal((await redirected('redirected input.json', create, 2)).error.code, 'OVERWRITE_REFUSED');
+  assert.equal(await readFile(fixture('redirected input.json'), 'utf8'), spec);
+  cli(create, { input: spec }); // Piped data has no file identity.
+  assert.notEqual(await readFile(fixture('redirected input.json'), 'utf8'), spec);
 });
 
 test('compiled webhook authenticates Unicode bytes but reports stateless replay checking', async () => {
