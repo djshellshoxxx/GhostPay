@@ -14,7 +14,7 @@ import { grossForNet } from './fees.js';
 import { describe, expect, it } from 'vitest';
 import { checkAnnouncementDeep } from './deepscan.js';
 import { FAKE, SEPOLIA, USDC_SEPOLIA } from './fixtures.testutil.js';
-import { ANNOUNCEMENT_TOPIC, type ScannedAnnouncement } from './logs.js';
+import { ANNOUNCEMENT_TOPIC, MAX_PLAUSIBLE_HEAD, type ScannedAnnouncement } from './logs.js';
 import { dedupeClaims, verifyClaimedPayment, verifyPaymentByTxHash, type ClaimedPayment } from './payments.js';
 import { createClient, type RpcClient } from './rpc.js';
 import { fakeTransport, noSleep } from './rpc.testutil.js';
@@ -415,6 +415,24 @@ describe('verifyClaimedPayment', () => {
     const { claim } = make({ block: 500n });
     const v = await verifyClaimedPayment(base(await node({ claim, head: 150n, transferLogs: [transferLog(claim)] }), claim));
     expect(v.confirmations).toBe(0n);
+  });
+
+  it('refuses an implausible verification head without crediting the transfer, while accepting the exact head limit', async () => {
+    const { claim } = make({ block: MAX_PLAUSIBLE_HEAD - 63n });
+    const consumedTransfers = new Set<string>();
+    const calls: string[] = [];
+    const check = async (head: bigint) => verifyClaimedPayment({
+      ...base(await node({ claim, head, transferLogs: [transferLog(claim)], calls }), claim),
+      consumedTransfers,
+    });
+    const refused = await check(MAX_PLAUSIBLE_HEAD + 1n);
+    expect(refused).toMatchObject({ status: 'unverified-claim', confirmations: 0n, final: false });
+    expect(refused.reason).toMatch(/could not confirm/);
+    expect(refused.evidenceId).toBeUndefined();
+    expect(consumedTransfers.size).toBe(0);
+    expect(calls.filter((method) => method !== 'eth_chainId')).toEqual(['eth_blockNumber']);
+    expect(await check(MAX_PLAUSIBLE_HEAD)).toMatchObject({ status: 'received', confirmations: 64n, final: true });
+    expect(consumedTransfers.size).toBe(1);
   });
 
   describe('native', () => {
