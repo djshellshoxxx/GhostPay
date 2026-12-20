@@ -75,6 +75,8 @@ export function withBackupErrors<T>(task: () => Promise<T>): Promise<T> {
     if (error instanceof CliError) throw error;
     if (error instanceof PortableVaultError) {
       const code = error.code;
+      if (code === 'error.reconciliationVault.thisBackupWouldExceedTheReconciliationRecordLimit')
+        throw failError('RECONCILIATION_RECORD_LIMIT', 'the merged history exceeds the observation limit.');
       if (/wrongPassphrase|authentication|couldNotDecrypt/.test(code))
         throw failError('BACKUP_AUTHENTICATION_FAILED', 'backup authentication failed: wrong credentials or modified data.');
       if (/passphraseShort|passphraseWeak/.test(code)) throw usageError('BAD_PASSPHRASE', 'the new passphrase does not satisfy the existing backup strength policy.');

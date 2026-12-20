@@ -1,6 +1,6 @@
-import { encodeFragment, parseFragment } from '@ghostpay/invoice-schema';
+import { encodeFragment, parseFragment, signerPublicKeyHex } from '@ghostpay/invoice-schema';
 import { describe, expect, it } from 'vitest';
-import { NOW, SIGNER, SIGNING_KEY, input, testRng } from './fixtures.testutil.js';
+import { NOW, SIGNER, SIGNING_KEY, input, key, testRng } from './fixtures.testutil.js';
 import {
   SdkConfigError, SdkInputError, SdkInvoiceError, TypedEmitter,
   buildInvoice, createClient, encodeInvoiceLink, parseInvoiceLink, signInvoiceWith, verifyFragment, verifyInvoice,
@@ -46,7 +46,9 @@ describe('portable checkout invoice links', () => {
 
   it('reports passphrase encryption accurately even if options change while the link is generated', async () => {
     const events: SdkEvent[] = [];
-    const client = createClient({ onEvent: (event) => { events.push(event); } });
+    const client = createClient();
+    client.on((event) => { if (event.type === 'invoice.linked') Reflect.set(event, 'encrypted', false); });
+    client.on((event) => { events.push(event); });
     const passphrase = 'indigo-river-lantern';
     const options = { passphrase, rng: testRng(), scryptN: 2 ** 15 };
     const pending = client.invoices.toLink(signed, options);
@@ -94,6 +96,23 @@ describe('portable checkout invoice links', () => {
     expect(verifyInvoice(forged, { nowSeconds: NOW }).blockers).toContain('invalid-signature');
     const changed = { ...parsed, invoice: { ...parsed.invoice, memo: 'Different terms' } };
     expect(verifyInvoice(changed, { nowSeconds: NOW }).blockers).toContain('invalid-signature');
+  });
+
+  it('binds direct trust to explicitly pinned signer keys, even when a valid signed pair is swapped', async () => {
+    const original = await parseInvoiceLink(await encodeInvoiceLink(signed), { pinnedSigners: [SIGNER] });
+    const otherKey = key(8);
+    const otherSigned = signInvoiceWith({ ...signed.invoice, signer: signerPublicKeyHex(otherKey) }, otherKey);
+    const swapped = { ...original, ...otherSigned };
+    const policy = { nowSeconds: NOW, pinnedSigners: [SIGNER.toUpperCase()] };
+    const untrusted = { signature: 'valid', trust: 'valid-signature', mayShowVerifiedSeller: false };
+    expect(verifyInvoice(swapped, policy)).toMatchObject(untrusted);
+    expect(verifyInvoice(original, { nowSeconds: NOW })).toMatchObject(untrusted);
+    expect(verifyInvoice({ ...swapped, verification: { signatureValid: true, signerPinned: true } }, policy)).toMatchObject(untrusted);
+    const hidden = Object.defineProperty({ ...original }, 'verification', { enumerable: false });
+    const verified = verifyInvoice(hidden, policy);
+    policy.pinnedSigners.length = 0;
+    expect(verified).toMatchObject({ trust: 'trusted-seller', mayShowVerifiedSeller: true });
+    expect(verifyInvoice(hidden, policy)).toMatchObject(untrusted);
   });
 
   it('prevents listeners from changing verification blockers for other listeners', async () => {

@@ -25,19 +25,19 @@ describe('verifyInvoice verdict matrix', () => {
     expect(v.blockers).toEqual([]);
   });
   it('pinned signer is trusted-seller, no unpinned warning; encrypted drops the private-part note', async () => {
-    const v = verifyInvoice(await parsedFor({}, [SIGNER], true), { nowSeconds: NOW });
+    const v = verifyInvoice(await parsedFor({}, [SIGNER], true), { nowSeconds: NOW, pinnedSigners: [SIGNER] });
     expect(v.trust).toBe('trusted-seller');
     expect(v.mayShowVerifiedSeller).toBe(true);
     expect(codes(v)).toEqual([]);
   });
   it('pin set that does not contain the signer stays untrusted', async () => {
-    const v = verifyInvoice(await parsedFor({}, [`02${'11'.repeat(32)}`]), { nowSeconds: NOW });
+    const v = verifyInvoice(await parsedFor({}, [SIGNER]), { nowSeconds: NOW, pinnedSigners: [`02${'11'.repeat(32)}`] });
     expect(v.trust).toBe('valid-signature');
   });
   it('invalid signature blocks and can never be trusted even if pinned flag is forged', async () => {
     const good = await parsedFor();
     const forged: ParsedInvoice = { ...good, verification: { signatureValid: false, signerPinned: true }, trust: 'trusted-seller' };
-    const v = verifyInvoice(forged, { nowSeconds: NOW });
+    const v = verifyInvoice(forged, { nowSeconds: NOW, pinnedSigners: [SIGNER] });
     expect(v.ok).toBe(false);
     expect(v.signature).toBe('invalid');
     expect(v.trust).toBe('invalid-signature');

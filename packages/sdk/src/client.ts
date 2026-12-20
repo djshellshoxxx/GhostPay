@@ -83,7 +83,7 @@ export function createClient(options: ClientOptions = {}): GhostPayClient {
       toLink: (signed, o) =>
         guarded(async () => {
           const { link, encrypted } = await encodeCheckoutLink(signed, o);
-          emitter.emit({ type: 'invoice.linked', at: nowMs(), encrypted, length: link.length });
+          emitter.emit(Object.freeze({ type: 'invoice.linked', at: nowMs(), encrypted, length: link.length }));
           return link;
         }),
       parseLink: (link, o) => guarded(() => parseInvoiceLink(link, o)),

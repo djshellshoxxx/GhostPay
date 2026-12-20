@@ -43,7 +43,7 @@ export interface VerdictWarning {
 export interface VerifyOptions {
   /** Current unix time in whole seconds. Required: the function never reads a clock. */
   readonly nowSeconds: number;
-  /** Lowercase 66-hex signer keys the caller trusts (only used by {@link verifyFragment}). */
+  /** Trusted compressed signer keys, 66 hex characters without a prefix. Supply independently of the invoice. */
   readonly pinnedSigners?: readonly string[];
   /** If set, an invoice for any other chain id is blocked. */
   readonly expectedChainId?: number;
@@ -57,7 +57,7 @@ export interface Verdict {
   readonly ok: boolean;
   readonly signature: 'valid' | 'invalid';
   readonly trust: TrustLevel;
-  /** UIs may say "verified seller" only when this is true (valid signature AND pinned key). */
+  /** A trusted key matched a valid signature. This does not establish the identity of a person or business. */
   readonly mayShowVerifiedSeller: boolean;
   readonly expired: boolean;
   readonly quoteExpired: boolean;
@@ -108,29 +108,36 @@ function validatePolicyOptions(options: Omit<VerifyOptions, 'pinnedSigners'>): {
  * integrity under the embedded key only; seller identity requires a pinned key
  * (`trust === 'trusted-seller'`). `quote-expired` and `expires-soon` are warnings, not blockers.
  *
- * @param parsed Result of `parseFragment` (its `trust` is re-derived, never assumed).
- * @param options Clock value and policy.
+ * @param parsed Result of `parseFragment`. Its `trust` and `signerPinned` flags cannot authorize a seller.
+ * @param options Clock value and policy. Pass trusted pins again for this check. Without a matching pin,
+ * a valid signature yields only `valid-signature`, even if a previous parser matched the signer.
  * @returns Verdict with deterministic warning order.
  * @throws {SdkInvoiceError} If `nowSeconds` is not a non-negative safe integer.
  * @throws {SdkInputError} If `parsed`, `options`, `mode`, or `expectedChainId` is malformed.
  * @security Fails closed: any invalid signature yields `ok: false`. Treat `ok: true` as "no known problem", never as "safe seller".
  * @testVector verdict-matrix
  */
-export function verifyInvoice(parsed: ParsedInvoice, options: Omit<VerifyOptions, 'pinnedSigners'>): Verdict {
+export function verifyInvoice(parsed: ParsedInvoice, options: VerifyOptions): Verdict {
   const policy = validatePolicyOptions(options);
-  if (!parsed || typeof parsed.verification !== 'object' || parsed.verification === null || Array.isArray(parsed.verification)) {
-    throw new SdkInputError('parsed');
-  }
-  // A caller can change a parsed invoice before passing it back. Bind the flags to the same signed fields.
+  const { pinnedSigners } = snapshotPins(options.pinnedSigners);
+  if (typeof parsed !== 'object' || parsed === null) throw new SdkInputError('parsed');
+  const { verification, signature, encrypted } = parsed;
+  if (typeof verification !== 'object' || verification === null || Array.isArray(verification)) throw new SdkInputError('parsed');
+  // A caller may have replaced the invoice and signature together since parsing. Recheck both against independent pins.
   let invoice: Invoice;
   try { invoice = validateInvoice(parsed.invoice); } catch { throw new SdkInputError('parsed'); }
-  const valid = parsed.verification.signatureValid === true && typeof parsed.signature === 'string' && verifyInvoiceSignature({ invoice, signature: parsed.signature });
-  return verdict({ ...parsed, invoice }, policy, valid);
+  const valid = verification.signatureValid === true && typeof signature === 'string' && verifyInvoiceSignature({ invoice, signature });
+  const pinned = valid && pinnedSigners?.some((pin) => pin.toLowerCase() === invoice.signer) === true;
+  return verdict(invoice, policy, { valid, pinned, encrypted: encrypted === true });
 }
 
-function verdict(parsed: ParsedInvoice, policy: ReturnType<typeof validatePolicyOptions>, valid: boolean): Verdict {
+function verdict(
+  invoice: Invoice,
+  policy: ReturnType<typeof validatePolicyOptions>,
+  evidence: { readonly valid: boolean; readonly pinned: boolean; readonly encrypted: boolean },
+): Verdict {
   const { nowSeconds, mode, expectedChainId } = policy;
-  const { invoice, verification } = parsed;
+  const { valid, pinned, encrypted } = evidence;
   const expiry = wrapInvoice(() => checkExpiry(invoice, nowSeconds));
   const testChain = inTestRange(invoice.chainId);
   const marked = invoice.memo?.startsWith(TEST_MEMO_PREFIX) === true;
@@ -138,8 +145,6 @@ function verdict(parsed: ParsedInvoice, policy: ReturnType<typeof validatePolicy
   const w: VerdictWarning[] = [];
   const add = (code: WarningCode, severity: Severity): void => void w.push(Object.freeze({ code, severity }));
 
-  const pinned = valid && verification.signerPinned === true;
-  const encrypted = parsed.encrypted === true;
   if (!valid) add('invalid-signature', 'block');
   if (expiry.invoiceExpired) add('invoice-expired', 'block');
   if (expectedChainId !== undefined && expectedChainId !== invoice.chainId) add('chain-mismatch', 'block');
@@ -154,7 +159,7 @@ function verdict(parsed: ParsedInvoice, policy: ReturnType<typeof validatePolicy
   const warnings = Object.freeze(w);
   const blockers = Object.freeze(w.filter((x) => x.severity === 'block').map((x) => x.code));
   const trust: TrustLevel = !valid ? 'invalid-signature' : pinned ? 'trusted-seller' : 'valid-signature';
-  return {
+  return Object.freeze<Verdict>({
     ok: blockers.length === 0,
     signature: valid ? 'valid' : 'invalid',
     trust,
@@ -165,7 +170,7 @@ function verdict(parsed: ParsedInvoice, policy: ReturnType<typeof validatePolicy
     test,
     warnings,
     blockers,
-  };
+  });
 }
 
 /**
@@ -187,5 +192,8 @@ export async function verifyFragment(fragment: string, options: VerifyOptions): 
   } catch (e) {
     return { parsed: false, invoiceCode: e instanceof InvoiceError ? e.code : 'UNKNOWN', verdict: undefined };
   }
-  return { parsed: true, invoice: parsed.invoice, verdict: verdict(parsed, policy, parsed.verification.signatureValid === true) };
+  // This parse used our own pin snapshot and has not been exposed to the caller.
+  const valid = parsed.verification.signatureValid === true;
+  const pinned = valid && parsed.verification.signerPinned === true;
+  return { parsed: true, invoice: parsed.invoice, verdict: verdict(parsed.invoice, policy, { valid, pinned, encrypted: parsed.encrypted }) };
 }

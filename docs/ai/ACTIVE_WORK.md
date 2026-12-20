@@ -6861,3 +6861,8 @@ Codex invoice on `mission/invoice` at `964d88bcd`, matching `packages/cli` in sh
 ### Shared build dependency consolidation, 2026-12-20
 
 Codex integration lead on `beta/standard-integration-20261220` at `878f877c92a1bd93c2258e0f07d1320bd65846d2` owns the three existing shared Vite devDependency pins, root lock and generated THIRD_PARTY register. Port #1024 at `867a02039bd39aab5b3f54a7a819bb42c3654d80` including lock data missing from #1023. Verify clean install, audit, single build tool, register, browser and lean checks. No feature work, imports or activation in paused packages.
+A review follow-up at `e673497a48af81b3c3d27dd46069550270c7f9a0` adds the direct pinned-verdict fixture in `packages/sdk/src/verify.test.ts` and the existing `docs/remote/usability/specs/{typed-sdk,invoice-verification-api}.md` references to the same worker's scope. Direct endorsements require an explicit trusted signer key matching the validated invoice. Full HTTP onion URLs remain excluded, with the existing bare-fragment flow documented for Tor.
+
+## BL-03 recovery preview follow-up (2026-12-20)
+
+Codex invoice on `mission/invoice` at `9c715f68851b8a32f8e12e078a52940a9b473f80`. Own web TagArchive and CLI reconcile import handlers, related CLI backup error handling if needed, and focused tests. Reuse the reconciliation preview's merged count and record limit. Refuse over-limit imports before staging a combined archive or writing any tags, history or CLI successor file. Dry-run must accurately report refusal. Keep the existing storage, activation and partial import safeguards.

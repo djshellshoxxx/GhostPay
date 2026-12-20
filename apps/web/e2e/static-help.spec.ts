@@ -53,6 +53,13 @@ test.describe('help without JavaScript', () => {
   for (const path of ['/help.html', '/privacy.html']) {
     test(`${path} returns keyboard focus to the heading from the footer`, async ({ page }) => {
       await page.goto(path);
+      const guide = page.getByRole('main');
+      await expect(guide).toContainText('Never send the key to the original payer.');
+      await expect(guide).toContainText('recover your master spending key without your viewing key');
+      if (path === '/privacy.html') {
+        await expect(guide).toContainText('direct sweep attempt record can survive a browser restart');
+        await expect(guide).not.toContainText('ends with the tab session');
+      }
       const backToTop = page.getByRole('contentinfo').getByRole('link', { name: 'Back to top', exact: true });
       await backToTop.press('Enter');
       const heading = page.getByRole('heading', { level: 1 });

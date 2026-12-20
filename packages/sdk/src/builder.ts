@@ -86,6 +86,8 @@ export interface LinkOptions extends EncodeOptions {
 
 /**
  * Encodes a signed invoice as a shareable link (or bare `#gpi=v1.` fragment).
+ * Use HTTPS for full links. HTTP is limited to loopback development. For an HTTP onion mirror in Tor,
+ * omit `baseUrl` and paste the bare fragment into Pay on a separately verified copy of the app.
  *
  * @security The fragment is a bearer secret (it contains the decryption key when `encrypt` is set).
  * It lives after `#`, which browsers never send to servers; do not move it into a query string or log it.

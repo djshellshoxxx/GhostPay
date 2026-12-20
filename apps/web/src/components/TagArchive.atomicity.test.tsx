@@ -81,6 +81,30 @@ async function setup() {
 }
 
 describe('combined archive restore commit boundaries', () => {
+  it.each(['during preview', 'after preview'])('refuses an over-limit history %s before any tags or earlier histories commit', async (when) => {
+    const f = await setup();
+    if (when === 'after preview') await f.preview();
+    const locks = f.vaults.map((vault) => vi.spyOn(vault, 'lock'));
+    const apply = vi.spyOn(f.services.vault, 'applyImport');
+    const last = f.vaults[1]!;
+    const preview = last.previewImport.bind(last);
+    vi.spyOn(last, 'previewImport').mockImplementation(async (text) => {
+      const result = await preview(text);
+      return { ...result, overRecordLimit: true, mergedRecordCount: result.recordLimit + 1 };
+    });
+    const decrypt = screen.getByRole('button', { name: 'Decrypt and preview' });
+    await f.user.click(when === 'after preview' ? screen.getByRole('button', { name: 'Apply import' }) : decrypt);
+    await waitFor(() => { expect(decrypt.hasAttribute('disabled')).toBe(false); }, { timeout: 15_000 });
+    const message = screen.getByRole('alert').textContent;
+    expect(message).toMatch(/2001 observations, over the limit of 2000/);
+    expect(message).toContain(String(f.services.chains[1]!.chainId));
+    expect(screen.queryByRole('button', { name: 'Apply import' })).toBeNull();
+    expect(apply).not.toHaveBeenCalled();
+    expect(await f.services.vault.list()).toHaveLength(0);
+    expect(f.stores.every((store) => store.data.size === 0)).toBe(true);
+    for (const lock of locks) expect(lock).toHaveBeenCalled();
+  });
+
   it('restores histories with imported provenance, without promoting them to live scan evidence', async () => {
     const f = await setup(); await f.preview();
     expect(await f.services.vault.list()).toHaveLength(0);

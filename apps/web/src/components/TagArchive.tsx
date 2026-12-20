@@ -16,7 +16,7 @@ import { ContextHelp } from './ContextHelp';
 
 interface Staged {
   readonly archive: ArchiveImportPreview;
-  readonly history: readonly { readonly chainId: number; readonly vault: ReconciliationVault; readonly preview: ReconciliationImportPreview }[];
+  readonly history: readonly { readonly chainId: number; readonly vault: ReconciliationVault; readonly encrypted: string; readonly preview: ReconciliationImportPreview }[];
 }
 
 type ImportOutcome = 'notStarted' | 'unknown' | 'committed';
@@ -180,6 +180,16 @@ export function TagArchive(props: { readonly onExport?: (result: ArchiveExportRe
     if (!vault.unlocked) await vault.unlock(revealViewingKey());
   };
   const fail = (e: unknown): void => { setMessage({ kind: 'error', text: captureUserMessage(e) }); };
+  const refuseOverLimit = (chainId: number, preview: ReconciliationImportPreview): boolean => {
+    if (!preview.overRecordLimit) return false;
+    setStaged(undefined); setImportPass(''); setBusy(false);
+    setMessage({ kind: 'error', text: { parts: [
+      { key: 'tagArchive.msg.historyOutcome', values: { chain: String(chainId), outcome: { key: 'tagArchive.outcome.notStarted' } } },
+      { key: 'error.reconciliationVault.thisBackupWouldExceedTheReconciliationRecordLimit',
+        values: { count: String(preview.mergedRecordCount), limit: String(preview.recordLimit) } },
+    ] } });
+    return true;
+  };
   const done = (text: ArchiveMessage): void => { setMessage({ kind: 'ok', text }); app.announce(t('common.notice.ok')); };
 
   const historyVaults = async (c: AbortController): Promise<{ vaults: { chainId: number; vault: ReconciliationVault }[]; skipped: number }> => {
@@ -297,7 +307,11 @@ export function TagArchive(props: { readonly onExport?: (result: ArchiveExportRe
           unchanged();
           const text = archive.contents.history[String(h.chainId)];
           if (text === undefined) { closeVaults([h]); continue; }
-          history.push({ ...h, preview: await h.vault.previewImport(text) });
+          const preview = await h.vault.previewImport(text);
+          if (!current(c)) return;
+          unchanged();
+          if (refuseOverLimit(h.chainId, preview)) return;
+          history.push({ ...h, encrypted: text, preview });
         }
         if (!current(c)) return;
         unchanged();
@@ -327,6 +341,13 @@ export function TagArchive(props: { readonly onExport?: (result: ArchiveExportRe
     void (async () => {
       try {
         guard();
+        // History can grow in another tab during review. Recheck every chain before
+        // writing tags. Activation still validates the original reviewed preview.
+        for (const h of s.history) {
+          const currentPreview = await h.vault.previewImport(h.encrypted);
+          guard();
+          if (refuseOverLimit(h.chainId, currentPreview)) return;
+        }
         tags = 'unknown';
         await vault.applyImport(s.archive.tags);
         tags = 'committed';

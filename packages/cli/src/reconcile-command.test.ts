@@ -1,7 +1,7 @@
-import { expect, it } from 'vitest';
-import { createReconciliationApi } from '@ghostpay/ux-vault/portable';
+import { expect, it, vi } from 'vitest';
+import { createReconciliationApi, PortableVaultError, type ReconciliationVaultHandle } from '@ghostpay/ux-vault/portable';
 import { run } from './run.js';
-import { MemoryReconciliationStore } from './backup-data.js';
+import { MemoryReconciliationStore, reconciliationApi } from './backup-data.js';
 import { makeIo, stdoutJson } from './fixtures.testutil.js';
 it('inspects reconciliation safety state without confirming any payment', async () => {
   const api = createReconciliationApi();
@@ -298,6 +298,44 @@ it('rejects wrong archive formats and seller scopes before changing any local st
   changed['sellerKeyId'] = 'ab'.repeat(32); w.io.files.set('history.json', JSON.stringify(changed));
   expect(await run(['reconcile', 'register', '--in', 'history.json', '--invoice', 'invoice.json', ...RECON_CREDS, '--out', 'bad.json', '--json'], w.io)).toBe(1);
   expect(w.io.files.has('bad.json')).toBe(false);
+});
+
+it('refuses over-limit history in both dry-run and approved import before activation or publication', async () => {
+  const w = await reconciliationWorld();
+  const original = w.io.files.get('history.json');
+  const args = ['reconcile', 'import', '--in', 'history.json', '--backup', 'history.json', '--viewing-key-file', 'view.hex', '--json'];
+  const proto = reconciliationApi.ReconciliationVault.prototype as ReconciliationVaultHandle;
+  const limit = reconciliationApi.MAX_RECONCILIATION_RECORDS;
+  const preview = vi.spyOn(proto, 'previewImport').mockResolvedValue({
+    readOnly: false, recordCount: 1, invalidatedCount: 0, invoiceCount: 0, receiptCount: 0,
+    mergedRecordCount: limit + 1, recordLimit: limit, overRecordLimit: true,
+  });
+  const activate = vi.spyOn(proto, 'activateImport');
+  try {
+    for (const mode of [['--dry-run'], ['--approve', '--out', 'merged.json']]) {
+      clear(w);
+      expect(await run([...args, ...mode], w.io)).toBe(1);
+      expect(w.io.out).toHaveLength(0);
+      expect(JSON.parse(w.io.err.join(''))).toMatchObject({ ok: false, error: { code: 'RECONCILIATION_RECORD_LIMIT' } });
+      expect(w.io.err.join('')).toContain(String(limit + 1));
+      expect(w.io.err.join('')).toContain(String(limit));
+      expect(w.io.files.has('merged.json')).toBe(false);
+      expect(w.io.files.get('history.json')).toBe(original);
+    }
+    expect(activate).not.toHaveBeenCalled();
+  } finally { preview.mockRestore(); activate.mockRestore(); }
+});
+
+it('keeps the record-limit error distinct from damaged backups if activation refuses the merge', async () => {
+  const w = await reconciliationWorld();
+  const activate = vi.spyOn(reconciliationApi.ReconciliationVault.prototype as ReconciliationVaultHandle, 'activateImport').mockRejectedValue(
+    new PortableVaultError({ key: 'error.reconciliationVault.thisBackupWouldExceedTheReconciliationRecordLimit' }),
+  );
+  try {
+    expect(await run(['reconcile', 'import', '--in', 'history.json', '--backup', 'history.json', '--viewing-key-file', 'view.hex', '--approve', '--out', 'merged.json', '--json'], w.io)).toBe(1);
+    expect(JSON.parse(w.io.err.join(''))).toMatchObject({ ok: false, error: { code: 'RECONCILIATION_RECORD_LIMIT' } });
+    expect(w.io.files.has('merged.json')).toBe(false);
+  } finally { activate.mockRestore(); }
 });
 
 it('dry-runs imports without publication and rejects missing approval, wrong formats and scope changes', async () => {
