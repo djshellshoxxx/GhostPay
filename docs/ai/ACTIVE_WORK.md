@@ -6985,3 +6985,7 @@ Follow-up on `a1c77a59d` by the same coordinator, same files. Compare the verifi
 ## Final candidate evidence check, 2026-12-20
 
 Coordinator on the separate `evidence/run-50568659724` branch at `fbcbb8fba`. Reuse the same read-only CI comparison on artifact 17353904726 for #1033 head `c10dc9d423a8a741b0d94a008e3942a7bfa1242c`. Own this entry and .github/workflows/readback-50568659724.yml only. Check the new archive, metadata and exact source, then compare against the same pinned #819 in report mode. No gate changes, scans or merge.
+
+## Protected review evidence for #819, 2026-12-20
+
+Coordinator on the separate `evidence/run-50568659724` branch at `0a364a64677f6d75fd9f1e65fa4f52ba551c60cf`. Own only this entry and .github/workflows/readback-50568659724.yml for a single read of artifact 17380250431. Confirm its digest, two source pins, report integrity and recorded gate and Forge totals for `aeb5c51e3ff0a8719042387d5cef74ca10962130`. No analyzer rerun, execution of artifact contents, change to an application branch, approval or merge of this evidence branch.

@@ -1,4 +1,4 @@
-name: Final candidate report integrity for run 50593825330
+name: Check the saved outcome for run 50654914714
 on:
   push:
     branches: [evidence/run-50568659724]
@@ -8,7 +8,7 @@ permissions:
   contents: read
 jobs:
   receipt:
-    if: github.event.before == 'fbcbb8fbaebde2dc2ede332f96cac160c930a63d' && github.repository == 'djshellshoxxx/GhostPay'
+    if: github.event.before == '0a364a64677f6d75fd9f1e65fa4f52ba551c60cf' && github.repository == 'djshellshoxxx/GhostPay'
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     steps:
@@ -17,79 +17,43 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh api repos/djshellshoxxx/GhostPay/actions/artifacts/17353904726/zip > original.zip
-          echo '4c87d11c75444afe35db6f7dfc4e5a30bc297949c6ee571e696c9743001d9dfd  original.zip' | sha256sum --check
-      - name: Verify source and report, count existing outcomes only
+          gh api repos/djshellshoxxx/GhostPay/actions/artifacts/17380250431/zip > original.zip
+          echo '966fa726997248abdcbb8ed4ccbd986e5d5b153c8f036e7c43688ef5b4c6bbb0  original.zip' | sha256sum --check
+      - name: Verify the recorded inputs and count gate and test outcomes
         shell: python
         run: |
           import hashlib, json, re, zipfile
-          sha = 'c10dc9d423a8a741b0d94a008e3942a7bfa1242c'
+          sha = 'aeb5c51e3ff0a8719042387d5cef74ca10962130'
           with zipfile.ZipFile('original.zip') as archive:
-              assert sorted(archive.namelist()) == ['metadata.json', 'report.log']
-              assert sum(x.file_size for x in archive.infolist()) < 9 * 1024**2
-              metadata = json.loads(archive.read('metadata.json'))
-              data = archive.read('report.log')
-          assert metadata['checkoutCommit'] == metadata['requestedCommit'] == sha
-          assert metadata['analyzer'] == 'mythril' and metadata['analysisOutcome'] == 'failure'
-          assert metadata['truncated'] is False and metadata['reportPresent'] is True
-          assert metadata['retainedBytes'] == metadata['fullReportBytes'] == len(data)
-          digest = hashlib.sha256(data).hexdigest()
-          assert digest == metadata['fullReportSha256']
-          rc = metadata['runnerExitCode']
-          assert type(rc) is int and 0 < rc <= 255
-          print(f'::notice::Original ZIP verified. Source {sha}, runner exit {rc}, full report {len(data)} bytes sha256 {digest}')
-          log = data.decode('utf-8')
-          counts = []
-          malformed = 0
-          for line in log.splitlines():
-              if not line.lstrip().startswith('{'):
-                  continue
-              try:
-                  doc = json.loads(line)
-              except ValueError:
-                  malformed += 1
-                  continue
-              if doc.get('success') is True and 'error' in doc and doc['error'] is None and isinstance(doc.get('issues'), list):
-                  counts.append(len(doc['issues']))
-              else:
-                  malformed += 1
-          exits = [int(code) for code in re.findall(r'::error::mythril: \w+ reported issues or failed \(rc=(\d+)\)', log)]
-          print(f'::notice::Valid JSON results {len(counts)}, issue counts in runner order {counts}, error or malformed JSON lines {malformed}, flagged command exits {exits}')
-          assert len(counts) == 5 and malformed == 0, 'Incomplete result set requires owner inspection'
-
-          open('expected-count','w').write(str(sum(counts)))
-          open('report.log','wb').write(data)
-          open('metadata.json','w').write(json.dumps(metadata))
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: c10dc9d423a8a741b0d94a008e3942a7bfa1242c
-          path: original
-          persist-credentials: false
-      - name: Read the pinned historical comparison files from the same repository
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          gh api -H 'Accept: application/vnd.github.raw+json' 'repos/djshellshoxxx/GhostPay/contents/scripts/contract-analysis/mythril-disposition-check.mjs?ref=cb1c5364481967e84d82b3670aa67bbc33a5dc93' > compare.mjs
-          echo '9fb9169998500e2d2d65887c2d325b7f1d1f4ab8a6b171313aa14b9663cf0363  compare.mjs' | sha256sum --check
-          gh api -H 'Accept: application/vnd.github.raw+json' 'repos/djshellshoxxx/GhostPay/contents/docs/audits/mythril-dispositions.json?ref=cb1c5364481967e84d82b3670aa67bbc33a5dc93' > registry.json
-          echo 'd37b637a864c0b2e7f5dac80ad158ae5fa72709e22d7e00e1937b29d32cf93f9  registry.json' | sha256sum --check
-
-      - name: Advisory comparison only, no gate authority or Forge claims
-        run: |
-          set -euo pipefail
-          rc=0
-          node compare.mjs --mode report --root original --report report.log --metadata metadata.json --registry registry.json --json-out result.json > /dev/null || rc=$?
-          test "$rc" -lt 2
-          python3 - <<'PYTHON'
-          import json,re
-          result = json.load(open('result.json'))
-          assert result['mode'] == 'report' and not result['forgeResultsProvided']
-          counts = result['counts']
-          assert counts['issues'] == int(open('expected-count').read())
-          ids = [str(i['entryId']) for i in result['issues']]
-          codes = sorted({f['code'] for f in result['failures']})
-          assert all(re.fullmatch('[A-Za-z0-9_-]+', v) for v in ids + codes)
-          print(f"::notice::Advisory #819 only. Matched {counts['matched']}, unlisted {counts['unlisted']}, blocked {counts['blocked']}, record IDs {ids}, failure codes {codes}. No Forge result or gate authority.")
-          PYTHON
-          exit "$rc"
+              assert sorted(archive.namelist()) == ['disposition-check.json', 'disposition-check.md', 'forge-evidence.json', 'metadata.json', 'report.log']
+              assert sum(e.file_size for e in archive.infolist()) < 12 * 1024**2
+              meta = json.loads(archive.read('metadata.json'))
+              report = archive.read('report.log')
+              gate = json.loads(archive.read('disposition-check.json'))
+              suites = json.loads(archive.read('forge-evidence.json'))
+          assert meta['checkoutCommit'] == meta['requestedCommit'] == sha
+          assert meta['schemaVersion'] == 1 and meta['analyzer'] == 'mythril'
+          assert meta['analysisOutcome'] == 'success' and type(meta['runnerExitCode']) is int and meta['runnerExitCode'] == 1
+          assert meta['truncated'] is False and meta['reportPresent'] is True
+          assert meta['retainedBytes'] == meta['fullReportBytes'] == len(report)
+          digest = hashlib.sha256(report).hexdigest()
+          assert digest == meta['fullReportSha256']
+          docs = [json.loads(line) for line in report.decode().splitlines() if line.lstrip().startswith('{')]
+          assert len(docs) == 5 and all(d['success'] is True and d['error'] is None and isinstance(d['issues'], list) for d in docs)
+          counts = [len(d['issues']) for d in docs]
+          assert gate['mode'] == 'gate' and gate['expectedCommit'] == sha and gate['forgeResultsProvided'] is True
+          assert gate['ok'] is True and gate['verdict'] == 'pass' and gate['failures'] == []
+          c = gate['counts']
+          assert c['documents'] == c['targets'] == 5 and c['entries'] == 13
+          assert c['issues'] == c['matched'] == c['suppressed'] == sum(counts) == len(gate['issues']) > 0
+          assert c['awaitingOwner'] == c['blocked'] == c['unlisted'] == 0
+          ids = [issue['entryId'] for issue in gate['issues']]
+          assert len(set(ids)) == len(ids) and all(re.fullmatch(r'R([1-9]|1[0-3])', x) for x in ids)
+          assert all(i['status'] == 'suppressed' and not i['blockers'] for i in gate['issues'])
+          tests = [t for s in suites.values() for t in s['test_results'].values()]
+          assert tests and all(t['status'] == 'Success' for t in tests)
+          fuzz = [t['kind']['Fuzz']['runs'] for t in tests if isinstance(t['kind'], dict) and 'Fuzz' in t['kind']]
+          assert fuzz and all(type(n) is int and n >= 10000 for n in fuzz)
+          print(f'::notice::Verified source {sha}, runner exit 1, report {len(report)} bytes sha256 {digest}')
+          print(f'::notice::Recorded gate passed. Counts {counts}, matched and suppressed {len(ids)}, unlisted 0, blocked 0, awaiting 0. IDs {ids}')
+          print(f'::notice::Saved Forge results show {len(tests)} successes in {len(suites)} suites, fuzz runs {fuzz}. No scan, approval or gate rerun.')
