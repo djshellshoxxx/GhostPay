@@ -1,6 +1,6 @@
 # Standard beta source dispositions
 
-The December 20 snapshot contains 1,186 advertised branch heads and 262 open pull requests, including 206 drafts. Main was `d428dffc57472149bf64bfced016965a972e3b7a`. The original comparison candidate was [#1033 at `c10dc9d4`](https://github.com/djshellshoxxx/GhostPay/commit/c10dc9d423a8a741b0d94a008e3942a7bfa1242c). The machine-readable [snapshot](snapshot.json) identifies the tree used for each comparison. [Continuation observations](continuation.json) pin later source changes separately from the captured heads. Original source refs, archived products, patches and dated qualification evidence remain preserved.
+The first December 20 snapshot contains 1,186 advertised branch heads and 262 open pull requests, including 206 drafts. Main was `d428dffc57472149bf64bfced016965a972e3b7a`. The original comparison candidate was [#1033 at `c10dc9d4`](https://github.com/djshellshoxxx/GhostPay/commit/c10dc9d423a8a741b0d94a008e3942a7bfa1242c). The machine-readable [snapshot](snapshot.json) identifies the tree used for each comparison. [Continuation observations](continuation.json) pin later source changes separately from the captured heads. Original source refs, archived products, patches and dated qualification evidence remain preserved.
 
 ## Index
 
@@ -11,7 +11,8 @@ The December 20 snapshot contains 1,186 advertised branch heads and 262 open pul
 | [Open pull requests](pull-requests.jsonl) | One row per open PR head. Includes the advertised head, draft state, title, base ref and captured base tip. |
 | [Composition history](composition-history.json) | 41 merge events and four reverts in #1032, and 24 merge events in #991. Each merge points to the second-parent range and the effective first-parent tree change. |
 | [Path deltas](path-deltas.jsonl.gz) | Gzip-compressed JSON Lines. The first line is a zero-indexed `path_states` array. Subsequent lines associate a range ID and its exact endpoints with indexes into that array. |
-| [Continuation observations](continuation.json) | Narrow follow-up ports, residual scope, and the separately observed Mythril donor movement. |
+| [Continuation observations](continuation.json) | Follow-up ports and remaining scope through integration commit `4600906d7`, with a separately pinned #773 descendant. |
+| [Second capture delta](snapshot-delta-20261220.json) | Both source snapshot counts and the exact branch and PR rows that changed by 17:26 UTC. |
 
 ### Reading a disposition
 
@@ -21,6 +22,22 @@ The December 20 snapshot contains 1,186 advertised branch heads and 262 open pul
 - `deferred` covers owner-excluded or dormant product work, historical qualifications, and separately authorized optional work. It creates no current beta release obligation.
 - `blocked` means the source is held for a named authority, overlap, stale test or unresolved source comparison. Whole-PR mergeability, CI, authority and product acceptance have separate evidence.
 - `still-needed` applies to a specifically identified release prerequisite or narrow authorized residual. See the continuation observations. A donor can be partially recovered with a separate follow-up still needed.
+
+## Second capture and integrated source
+
+The second capture found 1,187 advertised branches and 263 open PRs. Two branch heads moved and one branch was added. #819 changed head and title, and #1034 opened. Main and all 34 owner-frozen snapshots matched the first capture. The original path and composition files continue to describe #1033 at `c10dc9d4`. The second capture delta updates ref observations only, while the continuation record separately attributes source changes through `4600906d7`. [Second capture delta](snapshot-delta-20261220.json)
+
+| Scope | Integrated result |
+| --- | --- |
+| #818 encrypted scan state | `06b6d658c` and `599d0acf4` add authenticated v5 state, historical rechecks and guarded writes. The authorized v1–v4 bookmark purge and explicit storage-refusal session-only mode are present. `b9dbf5f7` adds the session-only browser cases. The Firefox and Tor Browser storage-refusal journey has a separate evidence requirement. |
+| D3 wallet journal | `d70f1ea32` refuses visible duplicate attempts before provider contact or wallet disclosure. `a72ef3cc9` adds copy-health diagnostics without exposing activity records. #822 remains superseded by #818. |
+| Tor W4 transaction handoff | `a4c5f1f86` excludes raw transaction submission from RPC retries while retaining the unknown result. Separate read retry and network UX work stays on its donor. |
+| D11d backup and wallet regressions | `a3176d192` brings in both browser regressions. `b3e96f0d8` updates the master-backup interruption test for the current scheduling path. |
+| D7 local tooling | The trimmed #665 verifier and #790 local lab are present. Their source-pinned smoke summary covers two verifier scenarios and Chromium layout. Native-product and physical-device coverage remain separate. |
+| #1029 SDK and #780 experience | `0e5e3291d` adds bounded response streaming and cancellation for existing self-hosted Merchant API calls. `c1e795985` restores invalid-field focus and an independent test of the selected secondary RPC. |
+| #773 recovery recognition | `cf7c0f1a7`, a separately observed descendant, adds the file picker and recognition before credential entry. Its source and fixture changes are outside the `4600906d7` comparison. |
+
+#1034 proposes CODEOWNERS routing from #1002. Repository owners still need to establish protected review on main and resolve #819 against the original Mythril evidence. The newer diagnostic text, prior advisory comparison and current required checks each have separate source pins. [Continuation observations](continuation.json)
 
 ## How to verify a row
 
@@ -57,7 +74,7 @@ The [open PR ledger](pull-requests.jsonl) also records selected non-composition 
 
 ## Owner decisions still relevant to the candidate
 
-The December 3 record selected the encrypted cursor design in #818 and retired #822 and the scanner half of #821. The original #1033 retains a v4 `localCheckpointStore`; the related encrypted v5 design survives on #818, #784 and #248. The approved old-v4 purge and native Firefox/Tor session-only qualification are separately outstanding. D3b selected #800 for the journal with the existing limits and a separate diagnostic/wording slice from #821. The #1033 journal has substantive policy and recovery changes; the retired limit reduction and destructive recovery proposals remain excluded. [Owner decisions D3a–D3g](https://github.com/djshellshoxxx/GhostPay/blob/d57edadaf8f98a9ea32d4d65333d5501afff0843/docs/engineering/OWNER_DECISIONS_20261203.md)
+The December 3 record selected the encrypted cursor design in #818 and retired #822 and the scanner half of #821. The original #1033 retained a v4 `localCheckpointStore`. The continuation implements encrypted v5 and the approved best-effort purge of legacy bookmark names. D3b selected #800 for the journal with existing limits and a separate diagnostic and wording slice from #821. The continuation carries that scoped recovery and disclosure work while the retired limit-reduction and destructive-recovery proposals remain excluded. [Owner decisions D3a–D3g](https://github.com/djshellshoxxx/GhostPay/blob/d57edadaf8f98a9ea32d4d65333d5501afff0843/docs/engineering/OWNER_DECISIONS_20261203.md)
 
 D4a defers the invoice/receipt timestamp-erasure chain. D7a selects #790 as the successor to #783, and D7b approves the trimmed #665 independent verifier while preserving raw logs separately. D9 keeps the native-lane policy and individual engine evidence distinct. D11c defers TM12/TM15, and D11d calls for two scoped orphaned tests. The tool and fixture dispositions are listed in the open PR rows and continuation record. [Owner decisions D4, D7, D9 and D11](https://github.com/djshellshoxxx/GhostPay/blob/d57edadaf8f98a9ea32d4d65333d5501afff0843/docs/engineering/OWNER_DECISIONS_20261203.md)
 
