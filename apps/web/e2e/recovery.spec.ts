@@ -411,12 +411,20 @@ test('checks the exact encrypted backup in a fresh profile without unlocking or 
       await fresh.getByText(summary, options).click();
       await fresh.getByRole('button', { name: 'Check saved inventory' }).click();
       for (const copy of [backup + ' ', backup]) {
+        const credential = fresh.getByLabel(secret, options);
+        await expect(credential).toHaveCount(0);
         await fresh.getByLabel('Encrypted inventory file').setInputFiles(file(inventoryName, inventory));
         await fresh.getByLabel(files, options).setInputFiles(file(keyName, copy));
-        await fresh.getByLabel(secret, options).fill(PASS_B);
+        await expect(credential).toHaveValue('');
+        await credential.fill(PASS_B);
+        // Submission removes the credential field. Retain its original DOM node so we also prove
+        // the value was wiped, including for a mismatch, before the form released it.
+        const supplied = await credential.elementHandle();
         await fresh.getByRole('button', { name: 'Compare saved files' }).click();
         await kdfExpect(fresh.getByText(copy === backup ? /^All selected files match/ : /^Files differ from the inventory/)).toBeVisible();
-        await expect(fresh.getByLabel(secret, options)).toHaveValue('');
+        await expect(credential).toHaveCount(0);
+        expect(await supplied.evaluate((input) => input instanceof HTMLInputElement && !input.isConnected && input.value === '')).toBe(true);
+        await supplied.dispose();
         await expectNoIdentity(b.page);
         expect(await readVault(b.page)).toBeNull();
       }
