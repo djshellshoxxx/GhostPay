@@ -6975,3 +6975,7 @@ Codex integration lead on `beta/standard-evidence-20261220`, base `7f0e9ee9ef5ee
 ### Shared invoice field consistency, 2026-12-20
 
 Codex integration lead on `mission/invoice-consistency`, base `82693ed12fa6a17e80a8f27c7907e1b05587e67f`, owns `packages/invoice-schema/src/schema.ts` and `packages/invoice-schema/src/c05.validation.test.ts`. Require the public values of signed invoice fields to agree with their own data descriptors. Verify single-read snapshots and rejection of inconsistent inputs without calling declared accessors. Preserve signing checks and the existing CI gate. No changes to unrelated packages.
+
+## Original analysis evidence readback, 2026-12-20
+
+Coordinator on `evidence/run-50568659724`, base `c17bed2a2b6b2b38bfe04ec6bf5d6907c8c294b8`, owns only this claim and .github/workflows/readback-50568659724.yml. One-time read-only CI evidence check for #1033. Verify the original GitHub artifact digest, metadata and report integrity, then report bounded aggregate results without reproducing raw logs. No source checkout, analyzer execution, disposition, deployment or gate change. Do not merge this evidence branch.

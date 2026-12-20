@@ -1,0 +1,56 @@
+name: Original report integrity for run 50568659724
+on:
+  push:
+    branches: [evidence/run-50568659724]
+permissions:
+  actions: read
+jobs:
+  receipt:
+    if: github.event.created && github.repository == 'djshellshoxxx/GhostPay'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Fetch the exact GitHub Actions artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/djshellshoxxx/GhostPay/actions/artifacts/17343613540/zip > original.zip
+          echo '5ee792429b40117a9cd1436ad7ea226b5afd8271fa9fb75f631cd67e5436854c  original.zip' | sha256sum --check
+      - name: Verify source and report, count existing outcomes only
+        shell: python
+        run: |
+          import hashlib, json, re, zipfile
+          sha = 'c17bed2a2b6b2b38bfe04ec6bf5d6907c8c294b8'
+          with zipfile.ZipFile('original.zip') as archive:
+              assert sorted(archive.namelist()) == ['metadata.json', 'report.log']
+              assert sum(x.file_size for x in archive.infolist()) < 9 * 1024**2
+              metadata = json.loads(archive.read('metadata.json'))
+              data = archive.read('report.log')
+          assert metadata['checkoutCommit'] == metadata['requestedCommit'] == sha
+          assert metadata['analyzer'] == 'mythril' and metadata['analysisOutcome'] == 'failure'
+          assert metadata['truncated'] is False and metadata['reportPresent'] is True
+          assert metadata['retainedBytes'] == metadata['fullReportBytes'] == len(data)
+          digest = hashlib.sha256(data).hexdigest()
+          assert digest == metadata['fullReportSha256']
+          rc = metadata['runnerExitCode']
+          assert type(rc) is int and 0 < rc <= 255
+          print(f'::notice::Original ZIP verified. Source {sha}, runner exit {rc}, full report {len(data)} bytes sha256 {digest}')
+          log = data.decode('utf-8')
+          counts = []
+          malformed = 0
+          for line in log.splitlines():
+              if not line.lstrip().startswith('{'):
+                  continue
+              try:
+                  doc = json.loads(line)
+              except ValueError:
+                  malformed += 1
+                  continue
+              if doc.get('success') is True and 'error' in doc and doc['error'] is None and isinstance(doc.get('issues'), list):
+                  counts.append(len(doc['issues']))
+              else:
+                  malformed += 1
+          exits = [int(code) for code in re.findall(r'::error::mythril: \w+ reported issues or failed \(rc=(\d+)\)', log)]
+          print(f'::notice::Valid JSON results {len(counts)}, issue counts in runner order {counts}, error or malformed JSON lines {malformed}, flagged command exits {exits}')
+          assert len(counts) == 5 and malformed == 0, 'Incomplete result set requires owner inspection'
