@@ -2,6 +2,7 @@ import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { keccak256, type Hex } from 'viem';
 import { acknowledgeBackupWaiver, generateKeys } from './helpers';
 import { DESTINATION, expectDirectSweepRaw, installSweepNetwork, readSweepJournal, readSweepSnapshot, SWEEP_JOURNAL, SWEEP_RPC, type JournalLock } from './sweep-network';
+import { reviewSweep } from './sweep-review';
 
 // FABLE-P1 / INV-C08 integration (docs/handoffs/GP-SYSTEM-INVARIANTS/FABLE_RESOLUTION.md, "Integration tests"):
 // one browser context, two pages, the real built app with real IndexedDB, Web Locks, vault KDF and signing. Only the RPC
@@ -131,6 +132,10 @@ test('two pages, one stealth address, stale mirror in page B: one admission, one
   await scanAndSelect(pageB, mine.stealthAddress, 1);
   await arm(pageA, DESTINATION);
   await arm(pageB, DESTINATION_B);
+  // Both tabs have a complete review before either attempts to sign.
+  await reviewSweep(sweep(pageA), { asset: 'USDC', balance: payment.amount, destination: DESTINATION });
+  await reviewSweep(sweep(pageB), { asset: 'USDC', balance: payment.amount, destination: DESTINATION_B });
+  expect(network.state.raws).toHaveLength(0);
   await expect(sign(pageA)).toBeEnabled();
   await expect(sign(pageB)).toBeEnabled();
 
@@ -176,6 +181,7 @@ test('two pages, one stealth address, stale mirror in page B: one admission, one
   await expect(pendingAttempt(pageB)).toHaveCount(1);
   await expect(pendingAttempt(pageB).locator('code')).toHaveText(keccak256(rawA));
   await arm(pageB);
+  await expect(sweep(pageB).getByRole('button', { name: 'Review direct sweep' })).toBeDisabled();
   await expect(sign(pageB)).toBeDisabled();
   await sign(pageB).dispatchEvent('click');
   expect(distinct()).toBe(1);
@@ -207,6 +213,9 @@ test('two pages, two stealth addresses, stale mirror in page B: both sweeps sent
   await scanAndSelect(pageB, second.stealthAddress, 2);
   await arm(pageA);
   await arm(pageB);
+  await reviewSweep(sweep(pageA), { asset: 'USDC', balance: paymentA.amount, destination: DESTINATION });
+  await reviewSweep(sweep(pageB), { asset: 'USDC', balance: paymentB.amount, destination: DESTINATION });
+  expect(network.state.raws).toHaveLength(0);
   await expect(sign(pageA)).toBeEnabled();
   await expect(sign(pageB)).toBeEnabled();
 

@@ -12,6 +12,7 @@ import { Erc20Wallet, installErc20Fixture } from './devnet/erc20';
 import { createErc20Invoice, createErc20Seller, importSellerKeystore, KEYSTORE_PASS, ledger, scanErc20, walletDisclosure } from './devnet/erc20Ui';
 import { configureRpc, gitHead, openSite, PagesNetwork, PAGES_BASE, readSellerVault, storedSettings, tamperCiphertext } from './devnet/pages';
 import { identityOf, keysView, nav, receiptPanel, scanMatches, sweepJournal, sweepView } from './devnet/ui';
+import { reviewSweep } from './sweep-review';
 
 /**
  * The lean Pages build uses its real scanner and wallet controls on a disposable local Anvil deployment.
@@ -295,9 +296,10 @@ test(`ERC-20 ${mode}: approved payment, final scan and receipt, then recovered o
     await sweep.getByLabel('Directly (the one-time address must hold native coin for gas)', { exact: true }).check();
     await sweep.getByLabel('Destination address (your own wallet)', { exact: true }).fill(ANVIL_ACCOUNTS.destination);
     const sweepButton = sweep.getByRole('button', { name: 'Sign and broadcast directly', exact: true });
-    await expect(sweepButton).toBeEnabled();
-    await sweepButton.click();
+    await expect(sweepButton).toBeDisabled();
+    await sweep.getByRole('button', { name: 'Review direct sweep', exact: true }).click();
     await expect(sweep.getByText('The stealth address has no native coin for gas.', { exact: false })).toBeVisible({ timeout: 30_000 });
+    await expect(sweepButton).toBeDisabled();
     expect(network.sentRaw).toHaveLength(0);
     expect(await anvil.nonce(stealth)).toBe(0);
     expect(await fixture.tokenBalance(stealth)).toBe(NET);
@@ -306,7 +308,10 @@ test(`ERC-20 ${mode}: approved payment, final scan and receipt, then recovered o
     expect((await anvil.receipt(fundingHash))?.status).toBe('0x1');
     expect((await anvil.tx(fundingHash))?.to?.toLowerCase()).toBe(stealth.toLowerCase());
     const destinationBefore = await fixture.tokenBalance(ANVIL_ACCOUNTS.destination);
-    await sweepButton.click();
+    const review = await reviewSweep(sweep, { asset: 'USDC', balance: NET, destination: ANVIL_ACCOUNTS.destination });
+    expect(network.sentRaw).toHaveLength(0);
+    expect(await sweepJournal(recovered)).toEqual([]);
+    await review.sign.click();
     await expect.poll(() => network.sentRaw.length, { timeout: 60_000 }).toBe(1);
     const raw = network.sentRaw[0];
     assertEip1559(raw);
@@ -314,6 +319,7 @@ test(`ERC-20 ${mode}: approved payment, final scan and receipt, then recovered o
     const transfer = parseTransaction(raw);
     expect(transfer.chainId).toBe(84532);
     expect(transfer.nonce).toBe(0);
+    expect((transfer.gas ?? 0n) * (transfer.maxFeePerGas ?? 0n)).toBe(review.gas);
     expect(transfer.to?.toLowerCase()).toBe(fixture.usdc.toLowerCase());
     expect(transfer.value ?? 0n).toBe(0n);
     expect((await recoverTransactionAddress({ serializedTransaction: raw })).toLowerCase()).toBe(stealth.toLowerCase());

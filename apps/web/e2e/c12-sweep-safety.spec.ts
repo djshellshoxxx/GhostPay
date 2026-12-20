@@ -5,6 +5,7 @@ import { decodeAbiParameters, encodeFunctionData, keccak256, parseTransaction, t
 import { makeLog } from '../src/test/announcements';
 import { FAKE_ANNOUNCER, FAKE_FEE_RECIPIENT, FAKE_ROUTER, FAKE_SWEEP_RELAYER } from '../src/test/fakeManifest';
 import { acknowledgeBackupWaiver, generateKeys, ORIGIN } from './helpers';
+import { reviewSweep } from './sweep-review';
 
 test.setTimeout(180_000);
 
@@ -50,6 +51,10 @@ interface C12JournalLock {
 const nav = (page: Page) => page.getByRole('navigation', { name: 'Main' });
 const keys = (page: Page) => page.locator('section[aria-labelledby="keys-h"]');
 const sweepSection = (page: Page) => page.locator('section[aria-labelledby="sw-h"]');
+const reviewDirect = (page: Page) => sweepSection(page).getByRole('button', { name: 'Review direct sweep' });
+const pendingAttempt = (page: Page) => sweepSection(page).getByRole('note').filter({
+  has: page.getByRole('button', { name: 'Check status', exact: true }),
+});
 const signDirect = (page: Page) => sweepSection(page).getByRole('button', { name: 'Sign and broadcast directly' });
 const resignSameNonce = (page: Page) => sweepSection(page).getByRole('button', { name: 'Sign a replacement with the same nonce' });
 
@@ -286,17 +291,20 @@ test.describe('C12 sweep safety, OP Stack fee reserve, and re-sign Chrome QA', (
     await setupScannedPayment(page, net);
     await sweepSection(page).getByLabel('Destination address (your own wallet)').fill(DESTINATION);
     await sweepSection(page).getByLabel('Vault passphrase (required for each sweep action)').fill(PASS);
-    await signDirect(page).click();
+    await reviewDirect(page).click();
 
     await expect(sweepSection(page).getByText(/The stealth address does not hold enough native coin for the network fee, including the L1 data fee\./)).toBeVisible({ timeout: 30_000 });
+    await expect(signDirect(page)).toBeDisabled();
     expect(net.state.raws).toHaveLength(0);
     expect(await readLocalJournal(page)).toEqual([]);
 
     net.state.ethBalanceWei = 100_000_000_000_000_000n;
     await sweepSection(page).getByLabel('Vault passphrase (required for each sweep action)').fill(PASS);
+    await reviewSweep(sweepSection(page), { asset: 'USDC', balance: net.state.amount, destination: DESTINATION, reserve: 300_000_000_000_000n });
+    expect(net.state.raws).toHaveLength(0);
     await signDirect(page).click();
 
-    await expect(sweepSection(page).locator('.notice-title', { hasText: 'Submitted' })).toBeVisible({ timeout: 30_000 });
+    await expect(pendingAttempt(page).locator('.notice-title', { hasText: 'Submitted' })).toBeVisible({ timeout: 30_000 });
     expect(net.state.raws).toHaveLength(1);
     const locks = await readLocalJournal(page);
     expect(locks).toHaveLength(1);
@@ -317,21 +325,25 @@ test.describe('C12 sweep safety, OP Stack fee reserve, and re-sign Chrome QA', (
     await sweepSection(page).getByLabel('Destination address (your own wallet)').fill(DESTINATION);
 
     await sweepSection(page).getByLabel('Vault passphrase (required for each sweep action)').fill(PASS);
-    await signDirect(page).click();
+    await reviewDirect(page).click();
     await expect(sweepSection(page).getByText(/Could not read the L1 data fee from this chain's fee oracle/)).toBeVisible({ timeout: 30_000 });
+    await expect(signDirect(page)).toBeDisabled();
     expect(net.state.raws).toHaveLength(0);
 
     net.state.oracleMode = 'malformed-hex';
     await sweepSection(page).getByLabel('Vault passphrase (required for each sweep action)').fill(PASS);
-    await signDirect(page).click();
+    await reviewDirect(page).click();
     await expect(sweepSection(page).getByText(/Could not read the L1 data fee from this chain's fee oracle/)).toBeVisible({ timeout: 30_000 });
+    await expect(signDirect(page)).toBeDisabled();
     expect(net.state.raws).toHaveLength(0);
     expect(await readLocalJournal(page)).toEqual([]);
 
     net.state.oracleMode = 'pre-isthmus-revert';
     await sweepSection(page).getByLabel('Vault passphrase (required for each sweep action)').fill(PASS);
+    await reviewSweep(sweepSection(page), { asset: 'USDC', balance: net.state.amount, destination: DESTINATION, reserve: 100_000_000_000_000n });
+    expect(net.state.raws).toHaveLength(0);
     await signDirect(page).click();
-    await expect(sweepSection(page).locator('.notice-title', { hasText: 'Submitted' })).toBeVisible({ timeout: 30_000 });
+    await expect(pendingAttempt(page).locator('.notice-title', { hasText: 'Submitted' })).toBeVisible({ timeout: 30_000 });
     expect(net.state.raws).toHaveLength(1);
     expect(net.state.unexpected).toEqual([]);
   });
@@ -356,6 +368,7 @@ test.describe('C12 sweep safety, OP Stack fee reserve, and re-sign Chrome QA', (
     await expect(sweepSection(page).getByText(/Signing disabled until the sweep record is reviewed/)).toBeVisible();
     await sweepSection(page).getByLabel('Destination address (your own wallet)').fill(DESTINATION);
     await expect(signDirect(page)).toBeDisabled();
+    await expect(reviewDirect(page)).toBeDisabled();
     expect(net.state.raws).toHaveLength(0);
     expect(await page.evaluate((k) => localStorage.getItem(k), SWEEP_JOURNAL)).toBe(hybridRaw);
     expect(net.state.unexpected).toEqual([]);
@@ -372,6 +385,8 @@ test.describe('C12 sweep safety, OP Stack fee reserve, and re-sign Chrome QA', (
     const meta = await setupScannedPayment(page, net);
     await sweepSection(page).getByLabel('Destination address (your own wallet)').fill(DESTINATION);
     await sweepSection(page).getByLabel('Vault passphrase (required for each sweep action)').fill(PASS);
+    await reviewSweep(sweepSection(page), { asset: 'USDC', balance: net.state.amount, destination: DESTINATION });
+    expect(net.state.raws).toHaveLength(0);
     await signDirect(page).click();
 
     await expect(sweepSection(page).getByRole('status').filter({ hasText: 'Working…' })).toHaveCount(0, { timeout: 30_000 });
@@ -381,16 +396,26 @@ test.describe('C12 sweep safety, OP Stack fee reserve, and re-sign Chrome QA', (
 
     await page.reload();
     await setupScannedPayment(page, net, meta);
-    await expect(resignSameNonce(page)).toBeEnabled();
+    await expect(sweepSection(page).getByRole('button', { name: 'Review replacement' })).toBeEnabled();
+    await expect(resignSameNonce(page)).toBeDisabled();
     await expect(signDirect(page)).toBeDisabled();
 
     net.state.gasPriceWei = 1_500_000_000n;
     net.state.broadcastMode = 'success';
     await sweepSection(page).getByLabel('Destination address (your own wallet)').fill(DESTINATION);
     await sweepSection(page).getByLabel('Vault passphrase (required for each sweep action)').fill(PASS);
+    const beforeReplacement = net.state.raws.length;
+    const replacement = await reviewSweep(sweepSection(page), { asset: 'USDC', balance: net.state.amount, destination: DESTINATION, replacement: true });
+    expect(net.state.raws).toHaveLength(beforeReplacement);
     await resignSameNonce(page).click();
 
-    await expect(sweepSection(page).locator('.notice-title', { hasText: 'Submitted' })).toBeVisible({ timeout: 30_000 });
+    await expect(pendingAttempt(page).locator('.notice-title', { hasText: 'Submitted' })).toBeVisible({ timeout: 30_000 });
+    const secondRaw = net.state.raws[beforeReplacement];
+    if (secondRaw === undefined) throw new Error('Expected a signed same-nonce replacement.');
+    const second = parseTransaction(secondRaw);
+    expect(second.nonce).toBe(parseTransaction(net.state.raws[0]!).nonce);
+    expect((second.gas ?? 0n) * (second.maxFeePerGas ?? 0n)).toBe(replacement.gas);
+    expect(keccak256(secondRaw)).not.toBe(firstHash);
     const preHandoffSecond = net.state.handoffLocks.at(-1)?.[0];
     expect(preHandoffSecond?.otherHashes).toEqual([firstHash]);
 

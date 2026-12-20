@@ -19,6 +19,7 @@ import {
   readSellerVault, storedSettings, tamperCiphertext, type PagesNetworkOptions,
 } from './devnet/pages';
 import { shownWalletDisclosures } from './walletDisclosure';
+import { reviewSweep } from './sweep-review';
 
 /*
  * The ACTUAL GitHub Pages artifact (scripts/pages/build-pages.sh: lean profile, relative base, this run's signed 84532
@@ -134,14 +135,18 @@ async function expectNoKeys(page: Page): Promise<void> {
   await expect(keysView(page).locator('code', { hasText: /^st:eth:0x/ })).toHaveCount(0);
 }
 
-/** Direct-sweep attempt of the currently selected payment; returns the sign button for the caller to click. */
-async function prepareDirectSweep(page: Page, vaultPass?: string): Promise<Locator> {
+/** Select a destination. A dust balance must fail at review before signing becomes available. */
+async function prepareDirectSweep(page: Page, vaultPass?: string): Promise<void> {
   await sweepView(page).getByLabel(/Directly/).check();
   await sweepView(page).getByLabel('Destination address (your own wallet)').fill(ACCOUNTS.destination);
   if (vaultPass !== undefined) await sweepView(page).getByLabel('Vault passphrase (required for each sweep action)').fill(vaultPass);
-  const sign = sweepView(page).getByRole('button', { name: 'Sign and broadcast directly' });
-  await expect(sign).toBeEnabled();
-  return sign;
+}
+
+async function expectDustRefused(page: Page, vaultPass?: string): Promise<void> {
+  await prepareDirectSweep(page, vaultPass);
+  await sweepView(page).getByRole('button', { name: 'Review direct sweep', exact: true }).click();
+  await expect(sweepView(page).getByText('The balance does not cover the network fee.', { exact: false })).toBeVisible({ timeout: 30_000 });
+  await expect(sweepView(page).getByRole('button', { name: 'Sign and broadcast directly', exact: true })).toBeDisabled();
 }
 
 async function scanFromZero(page: Page, resume: boolean): Promise<void> {
@@ -599,14 +604,18 @@ test.describe.serial('GitHub Pages artifact on a real devnet', () => {
     await nav(s).getByRole('button', { name: 'Scan and receive' }).click();
     await scanMatches(s).getByRole('button', { name: 'Sweep this payment' }).click();
     await sweepView(s).getByRole('button', { name: 'Read balance from the Settings RPC' }).click();
-    const sign = await prepareDirectSweep(s, VAULT_PASS);
-    await sign.click();
+    await prepareDirectSweep(s, VAULT_PASS);
+    const review = await reviewSweep(sweepView(s), { asset: 'ETH', balance: net0, destination: ACCOUNTS.destination });
+    expect(net.sentRaw).toHaveLength(rawBefore);
+    await review.sign.click();
     await expect.poll(() => net.sentRaw.length, { timeout: 60_000 }).toBe(rawBefore + 1);
     const raw = net.sentRaw.at(-1) as `0x02${string}`;
     sweepHash = keccak256(raw);
     const sweepTx = parseTransaction(raw);
     expect(sweepTx.chainId).toBe(84532);
     expect(sweepTx.nonce).toBe(0);
+    expect(sweepTx.value).toBe(review.net);
+    expect((sweepTx.gas ?? 0n) * (sweepTx.maxFeePerGas ?? 0n)).toBe(review.gas);
     expect(sweepTx.to?.toLowerCase()).toBe(ACCOUNTS.destination.toLowerCase());
     expect((await recoverTransactionAddress({ serializedTransaction: raw })).toLowerCase()).toBe(stealth.toLowerCase());
     await expect.poll(async () => (await anvil.receipt(sweepHash))?.status, { timeout: 30_000 }).toBe('0x1');
@@ -630,9 +639,7 @@ test.describe.serial('GitHub Pages artifact on a real devnet', () => {
     await nav(s).getByRole('button', { name: 'Sweep' }).click();
     await sweepView(s).getByRole('button', { name: 'Read balance from the Settings RPC' }).click();
     await expect(sweepView(s).locator('code', { hasText: stealth })).toBeVisible();
-    const again = await prepareDirectSweep(s, VAULT_PASS);
-    await again.click();
-    await expect(sweepView(s).getByText('The balance does not cover the network fee.', { exact: false })).toBeVisible({ timeout: 30_000 });
+    await expectDustRefused(s, VAULT_PASS);
     expect(net.sentRaw.length).toBe(rawBefore + 1);
     expect(await anvil.nonce(stealth)).toBe(1);
     expect(await anvil.balance(ACCOUNTS.destination)).toBe(destAfterSweep);
@@ -716,9 +723,7 @@ test.describe.serial('GitHub Pages artifact on a real devnet', () => {
     const rawBefore = net.sentRaw.length;
     await scanMatches(sp).getByRole('button', { name: 'Sweep this payment' }).click();
     await sweepView(sp).getByRole('button', { name: 'Read balance from the Settings RPC' }).click();
-    const sign = await prepareDirectSweep(sp, VAULT_PASS);
-    await sign.click();
-    await expect(sweepView(sp).getByText('The balance does not cover the network fee.', { exact: false })).toBeVisible({ timeout: 30_000 });
+    await expectDustRefused(sp, VAULT_PASS);
     expect(net.sentRaw.length).toBe(rawBefore);
     expect(await anvil.nonce(stealth)).toBe(1);
     expect(await anvil.balance(ACCOUNTS.destination)).toBe(destAfterSweep);
@@ -811,9 +816,7 @@ test.describe.serial('GitHub Pages artifact on a real devnet', () => {
     await scanMatches(rp).getByRole('button', { name: 'Sweep this payment' }).click();
     await sweepView(rp).getByRole('button', { name: 'Read balance from the Settings RPC' }).click();
     await expect(sweepView(rp).locator('code', { hasText: stealth })).toBeVisible();
-    const sign = await prepareDirectSweep(rp);
-    await sign.click();
-    await expect(sweepView(rp).getByText('The balance does not cover the network fee.', { exact: false })).toBeVisible({ timeout: 30_000 });
+    await expectDustRefused(rp);
     expect(net.sentRaw.length).toBe(rawBefore);
     expect(await anvil.nonce(stealth)).toBe(1);
     expect(await anvil.balance(ACCOUNTS.destination)).toBe(destAfterSweep);
@@ -828,12 +831,17 @@ test.describe.serial('GitHub Pages artifact on a real devnet', () => {
     await nav(rp).getByRole('button', { name: 'Sweep' }).click();
     // The balance is read only on request, and remounting Sweep clears it (FC-02 consent model).
     await sweepView(rp).getByRole('button', { name: 'Read balance from the Settings RPC' }).click();
-    await (await prepareDirectSweep(rp)).click();
+    await prepareDirectSweep(rp);
+    const review = await reviewSweep(sweepView(rp), { asset: 'ETH', balance: await anvil.balance(stealth), destination: ACCOUNTS.destination });
+    expect(net.sentRaw).toHaveLength(rawBefore);
+    await review.sign.click();
     await expect.poll(() => net.sentRaw.length, { timeout: 60_000 }).toBe(rawBefore + 1);
     const raw = net.sentRaw.at(-1) as `0x02${string}`;
     const tx = parseTransaction(raw);
     expect(tx.chainId).toBe(84532);
     expect(tx.nonce).toBe(1);
+    expect(tx.value).toBe(review.net);
+    expect((tx.gas ?? 0n) * (tx.maxFeePerGas ?? 0n)).toBe(review.gas);
     expect(tx.to?.toLowerCase()).toBe(ACCOUNTS.destination.toLowerCase());
     expect(await recoverTransactionAddress({ serializedTransaction: raw })).toBe(getAddress(stealth));
     const hash = keccak256(raw);

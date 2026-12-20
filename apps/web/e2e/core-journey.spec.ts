@@ -10,6 +10,7 @@ import { verifyReceipt } from '../src/lib/receipts';
 import { ORIGIN, createInvoice, generateKeys, openFresh } from './helpers';
 import { DESTINATION, readSweepJournal } from './sweep-network';
 import { approveWalletDisclosures } from './walletDisclosure';
+import { reviewSweep } from './sweep-review';
 
 /*
  * One chained lean-core journey on authored, test-only data: seller keys -> signed invoice -> payer consent and payment
@@ -558,8 +559,9 @@ test('core journey: keys -> signed invoice -> consented payment -> scan -> bound
     await sweepView(s).getByLabel(/Directly/).check();
     await sweepView(s).getByLabel('Destination address (your own wallet)').fill(DESTINATION);
     await sweepView(s).getByLabel('Vault passphrase (required for each sweep action)').fill(VAULT_PASS);
-    const sign = sweepView(s).getByRole('button', { name: 'Sign and broadcast directly' });
-    await expect(sign).toBeEnabled();
+    const { sign, net, gas } = await reviewSweep(sweepView(s), { asset: 'ETH', balance: payment.net, destination: DESTINATION });
+    expect(sim.raws).toHaveLength(0);
+    expect(await readSweepJournal(s)).toEqual([]);
     await sign.click();
     await kdfExpect.poll(() => sim.raws.length).toBe(1);
     const raw = sim.raws[0];
@@ -567,6 +569,8 @@ test('core journey: keys -> signed invoice -> consented payment -> scan -> bound
     const sweepTx = parseTransaction(raw);
     expect(sweepTx.chainId).toBe(84532);
     expect(sweepTx.nonce).toBe(0);
+    expect(sweepTx.value).toBe(net);
+    expect((sweepTx.gas ?? 0n) * (sweepTx.maxFeePerGas ?? 0n)).toBe(gas);
     expect(sweepTx.to?.toLowerCase()).toBe(DESTINATION.toLowerCase());
     expect(sweepTx.value ?? 0n).toBeGreaterThan(0n);
     expect((sweepTx.value ?? 0n) + (sweepTx.gas ?? 0n) * (sweepTx.maxFeePerGas ?? 0n)).toBeLessThanOrEqual(payment.net);
@@ -576,6 +580,7 @@ test('core journey: keys -> signed invoice -> consented payment -> scan -> bound
     await kdfExpect(attemptCard).toHaveCount(1);
     await expect(attemptCard.locator('code')).toHaveText(sweepHash);
     await expect(sign).toBeDisabled(); // One unresolved attempt per address: no duplicate signature.
+    await expect(sweepView(s).getByRole('button', { name: 'Review direct sweep' })).toBeDisabled();
     await expect.poll(() => readSweepJournal(s)).toMatchObject([{ chainId: 84532, owner: payment.stealth, nonce: 0, expectedHash: sweepHash, status: 'submitted' }]);
     sim.sweepMined = true;
     await sweepView(s).getByRole('button', { name: 'Check status', exact: true }).click();
@@ -647,14 +652,17 @@ test('stale session: a lock and reimport of the same keys mid-sweep refuses the 
     await verifyBackup(s, keystore);
     const link = await createInvoice(s);
     const payer = await openPayer(open, sim);
-    await payAndDetect(payer.page, sim, link, s);
+    const payment = await payAndDetect(payer.page, sim, link, s);
 
     await scanMatches(s).getByRole('button', { name: 'Sweep this payment' }).click();
     await sweepView(s).getByRole('button', { name: 'Read balance from the Settings RPC' }).click();
     await sweepView(s).getByLabel(/Directly/).check();
     await sweepView(s).getByLabel('Destination address (your own wallet)').fill(DESTINATION);
-    const held = sim.hold('eth_gasPrice'); // The first RPC read inside the actual direct sweep, after its session capture.
-    await sweepView(s).getByRole('button', { name: 'Sign and broadcast directly' }).click();
+    const { sign } = await reviewSweep(sweepView(s), { asset: 'ETH', balance: payment.net, destination: DESTINATION });
+    // Pause the confirmation read, after the separate read-only review has finished.
+    const servedBeforeConfirmation = sim.served.length;
+    const held = sim.hold('eth_gasPrice');
+    await sign.click();
     await held.arrived;
 
     // Lock (wipe from memory), then reimport the very same keys while the sweep waits on its RPC.
@@ -665,7 +673,7 @@ test('stale session: a lock and reimport of the same keys mid-sweep refuses the 
     expect(await identityOf(s)).toEqual(identity);
     const afterRelease = sim.methods.length;
     held.release();
-    await expect.poll(() => sim.served.includes('eth_gasPrice')).toBe(true);
+    await expect.poll(() => sim.served.slice(servedBeforeConfirmation).includes('eth_gasPrice')).toBe(true);
     // Even identical public keys start a new session: the earlier scan results and receipt eligibility are gone.
     await nav(s).getByRole('button', { name: 'Scan and receive' }).click();
     await expect(s.getByText('No payments found yet.', { exact: true })).toBeVisible();

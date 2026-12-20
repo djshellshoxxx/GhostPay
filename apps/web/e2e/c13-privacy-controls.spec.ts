@@ -3,6 +3,7 @@ import { expectMaskedDocument } from './assertMaskedDocument';
 import { mockNetwork } from './flowMocks';
 import { createInvoice, generateKeys, openFresh } from './helpers';
 import { DESTINATION, installSweepNetwork, SWEEP_RPC } from './sweep-network';
+import { reviewSweep } from './sweep-review';
 
 const PASS = 'violet comet maple lantern harbor';
 const nav = (page: Page) => page.getByRole('navigation', { name: 'Main' });
@@ -100,7 +101,9 @@ test('corrupt or prototype-polluted destination reuse history fails closed and c
   await expect(sweep(page).getByText('Local destination history is unavailable for this review. You can still continue.')).toHaveCount(0);
 
   await sweep(page).getByLabel('Vault passphrase (required for each sweep action)').fill(PASS);
-  await sweep(page).getByRole('button', { name: 'Sign and broadcast directly' }).click();
+  const { sign } = await reviewSweep(sweep(page), { asset: 'USDC', balance: network.state.amount, destination: DESTINATION });
+  expect(await page.evaluate(() => sessionStorage.getItem('ghostpay.destination-review.v1'))).toBeNull();
+  await sign.click();
   await expect.poll(() => network.state.handoffLocks.length, { timeout: 30_000 }).toBe(1);
   network.state.releaseBroadcast?.();
 

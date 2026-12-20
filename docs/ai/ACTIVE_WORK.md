@@ -6921,3 +6921,7 @@ Codex sweep worker on `mission/sweep-review` at `0c7d6516c601bcedb91d2cb8a718e6d
 ## P14 seller scan consent (2026-12-20)
 
 Codex wallet on `mission/scan-consent` at `0c7d6516c601bcedb91d2cb8a718e6d42c4e1c18`. Own `apps/web/src/{AppShell.tsx,state.tsx,views/Scan.tsx,lib/{defaultServices,services,settings,scanPrivacy,scanClient}.ts}` and focused tests. Recover #781 and #769 consent checks at handshake, retry and subsequent dispatch, verify timestamps before final seller checks, and retain custom and tab-only endpoint selection. No new endpoints, exports, or payment transports.
+
+### Direct sweep review browser checks, 2026-12-20
+
+Codex pay worker on `mission/sweep-browser` at `0c7d6516c601bcedb91d2cb8a718e6d42c4e1c18` owns only direct sweep checks and fixtures in `apps/web/e2e/**`, coordinated with the sweep worker on the approval step. Preserve native, ERC-20, replacement, recovery and multi-tab assertions. Use #772, #793 and #794 as references.
