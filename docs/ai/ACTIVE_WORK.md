@@ -6959,3 +6959,7 @@ Codex sweep worker on `mission/rpc-notice` at `e73284e347f84f80063ba729d71c351ff
 ### Hosted checkout approval regressions, 2026-12-20
 
 Codex pay worker on `mission/checkout-ci` at `e73284e347f84f80063ba729d71c351ff5cbed01` owns only `apps/web/src/views/Pay.test.tsx` to reproduce and repair four hosted checkout failures from job `156020946874`. Keep the approval, payment ambiguity and expiry assertions. Coordinate production findings with the lead.
+
+### Late payment recovery regression coverage, 2026-12-20
+
+Codex vault worker on `mission/late-recovery` from `82693ed12fa6a17e80a8f27c7907e1b05587e67f` owns `apps/web/src/components/ReconciliationLedger.invoices.test.tsx` and `apps/web/src/lib/reconciliationVault.invoices.test.ts`. Recover only two missing REC-P1-04 regressions from #928 at `0daf143395fc047e5bf7d768029b6744905d92e2`. Check that expired and open invoices with no observations have distinct labels, and an encrypted import preserves the seller's late decision as history without current payment credit.
