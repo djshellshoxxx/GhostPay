@@ -12,7 +12,7 @@ import { clearSession, generateSession } from '../lib/session';
 import { SETTINGS_KEY } from '../lib/settings';
 import type { WalletInfo } from '../lib/wallet';
 import { FAKE_FEE_RECIPIENT, FAKE_ROUTER } from '../test/fakeManifest';
-import { BASE_FORM, NOW, makeParsed } from '../test/invoiceFixtures';
+import { BASE_FORM, NOW, USDC_84532, makeParsed } from '../test/invoiceFixtures';
 import { backedManifest, withManifestChain } from '../test/manifestChain';
 import { MockWallet } from '../test/mockWallet';
 import { mockRpc } from '../test/mockRpc';
@@ -23,9 +23,9 @@ import * as payExec from '../lib/payExec';
 import { buildApproveTx } from '../lib/pay';
 import * as embedHost from '../lib/embedHost';
 import { withSessionSecrets } from '../lib/session';
-import { PERMIT_TYPES, eip712DomainSeparator, erc20MetadataAbi } from '@ghostpay/chain-adapters';
+import { PERMIT_TYPES, eip712DomainSeparator, erc20Abi, erc20MetadataAbi, type Hex } from '@ghostpay/chain-adapters';
 import { privateKeyToAccount } from 'viem/accounts';
-import { encodeFunctionResult } from 'viem/utils';
+import { decodeFunctionData, encodeFunctionData, encodeFunctionResult, getAddress } from 'viem/utils';
 import { useAutoApprovedWalletDisclosures } from '../test/walletDisclosure';
 import { readAttempts } from '../lib/duplicateAttemptJournal';
 
@@ -68,6 +68,36 @@ function chainSeeing(wallet: MockWallet) {
     // Base Sepolia is OP Stack: its GasPriceOracle prices no L1 data or operator fee here.
     if (method === 'eth_call' && (params[0] as { to?: unknown }).to === '0x420000000000000000000000000000000000000F') return `0x${'0'.repeat(64)}`;
     throw new Error(`unexpected ${method}`);
+  });
+}
+
+/** The buffered checkout starts at zero. Only a mined approval changes the payer's router allowance. */
+function bufferApprovalChain(wallet: MockWallet, beforeReceipt?: () => Promise<void>) {
+  const base = chainSeeing(wallet);
+  const read = encodeFunctionData({ abi: erc20Abi, functionName: 'allowance', args: [getAddress(wallet.account), FAKE_ROUTER] });
+  let allowance = 0n;
+  return mockRpc(84532, async (method, params) => {
+    if (method === 'eth_call') {
+      const call = params[0] as { to: string; data: string };
+      if (call.to.toLowerCase() === USDC_84532 && call.data === read) {
+        return encodeFunctionResult({ abi: erc20Abi, functionName: 'allowance', result: allowance });
+      }
+      return `0x${'0'.repeat(64)}`; // No permit domain or OP fee in this fixture.
+    }
+    if (method === 'eth_estimateGas') return '0xfde8';
+    if (method !== 'eth_getTransactionReceipt') return base.request(method, params);
+    await beforeReceipt?.();
+    const sent = wallet.sent;
+    const receipt = checkoutReceipt(params[0], sent);
+    if (receipt?.status === '0x1' && sent !== undefined && sent['from'] === wallet.account) {
+      if (String(sent['to']).toLowerCase() === USDC_84532) {
+        const tx = decodeFunctionData({ abi: erc20Abi, data: sent['data'] as Hex });
+        if (tx.functionName === 'approve' && tx.args[0].toLowerCase() === FAKE_ROUTER) allowance = tx.args[1];
+      } else if (sent['to'] === FAKE_ROUTER) {
+        allowance = 0n; // The successful payment consumes the exact grant.
+      }
+    }
+    return receipt;
   });
 }
 
@@ -815,14 +845,7 @@ describe('Pay: optional delay (Feature 6) and gas buffer (Feature 1)', () => {
     const { fragment } = await makeParsed();
     const wallet = new MockWallet();
     window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' } }));
-    let allowance = 0n;
-    const base = chainSeeing(wallet);
-    const rpc = mockRpc(84532, (method, params) => {
-      if (method === 'eth_call') return `0x${allowance.toString(16).padStart(64, '0')}`;
-      if (method === 'eth_estimateGas') return '0xfde8';
-      if (method === 'eth_getTransactionByHash' && (wallet.sent?.['to'] as string | undefined)?.toLowerCase() === '0x036cbd53842c5426634e7929541ec2318f3dcf7e') allowance = 10n ** 12n;
-      return base.request(method, params);
-    });
+    const rpc = bufferApprovalChain(wallet);
     const user = openWith(fragment, makeServices({ loadManifest: loaded(84532), createRpc: () => Promise.resolve(withManifestChain(rpc)), discoverWallets: () => Promise.resolve([walletInfo(wallet)]) }));
     await user.click(await screen.findByLabelText(/Add a gas buffer/));
     await screen.findByText(/Extra 0\.00024 ETH/);
@@ -838,6 +861,8 @@ describe('Pay: optional delay (Feature 6) and gas buffer (Feature 1)', () => {
     expect(wallet.sent?.['to']).toBe(FAKE_ROUTER);
     expect(rpc.calls.some((c) => c.method === 'eth_estimateGas')).toBe(true);
     // The exact approval and the payment are separate wallet requests, each disclosed first.
+    const approval = wallet.calls.find((c) => c.method === 'eth_sendTransaction')?.params as [{ data: string }];
+    expect(approval[0].data).toBe(buildApproveTx(USDC_84532, FAKE_ROUTER, 100_000_000n).data);
     expect(disclosures.methods).toEqual(['eth_requestAccounts', 'eth_sendTransaction', 'eth_sendTransaction']);
   });
 
@@ -1043,17 +1068,11 @@ describe('Pay: optional delay (Feature 6) and gas buffer (Feature 1)', () => {
 
 describe('Pay: validity is rechecked before the initial approval', () => {
   /** ERC-20 buffer flow (approval required) prepared at `startSeconds`; returns a clock setter and the wallet. */
-  async function toPreparedBuffer(startSeconds: (expiresAt: number) => number, opts: { wallet?: MockWallet; allowanceAfterSend?: boolean; beforeReceipt?: () => Promise<void> } = {}): Promise<{ user: ReturnType<typeof userEvent.setup>; wallet: MockWallet; setNow: (s: number) => void; expiresAt: number }> {
+  async function toPreparedBuffer(startSeconds: (expiresAt: number) => number, opts: { wallet?: MockWallet; beforeReceipt?: () => Promise<void> } = {}): Promise<{ user: ReturnType<typeof userEvent.setup>; wallet: MockWallet; setNow: (s: number) => void; expiresAt: number }> {
     const { fragment, parsed } = await makeParsed();
     const wallet = opts.wallet ?? new MockWallet();
     window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' } }));
-    const base = chainSeeing(wallet);
-    const rpc = mockRpc(84532, (method, params) => {
-      if (method === 'eth_call') return opts.allowanceAfterSend === true && wallet.sent !== undefined ? `0x${(10n ** 12n).toString(16).padStart(64, '0')}` : `0x${'0'.repeat(64)}`;
-      if (method === 'eth_getTransactionReceipt' && opts.beforeReceipt !== undefined) return opts.beforeReceipt().then(() => base.request(method, params));
-      if (method === 'eth_estimateGas') return '0xfde8';
-      return base.request(method, params);
-    });
+    const rpc = bufferApprovalChain(wallet, opts.beforeReceipt);
     const expiresAt = parsed.invoice.expiresAt;
     let clock = startSeconds(expiresAt) * 1000;
     const user = openWith(fragment, makeServices({ nowMs: () => clock, loadManifest: loaded(84532), createRpc: () => Promise.resolve(withManifestChain(rpc)), discoverWallets: () => Promise.resolve([walletInfo(wallet)]) }));
@@ -1092,7 +1111,7 @@ describe('Pay: validity is rechecked before the initial approval', () => {
       }
     }
     const wallet = new DeferredApprovalWallet();
-    const t = await toPreparedBuffer((expiresAt) => expiry === 'invoice' ? expiresAt - 30 : NOW, { wallet, allowanceAfterSend: true });
+    const t = await toPreparedBuffer((expiresAt) => expiry === 'invoice' ? expiresAt - 30 : NOW, { wallet });
     await t.user.click(approveButton());
     await waitFor(() => expect(releaseSend).toBeDefined());
     t.setNow(expiry === 'invoice' ? t.expiresAt : NOW + 61);
@@ -1135,7 +1154,7 @@ describe('Pay: validity is rechecked before the initial approval', () => {
       }
     }
     const wallet = new LostPaymentResponseWallet();
-    const t = await toPreparedBuffer(() => NOW, { wallet, allowanceAfterSend: true });
+    const t = await toPreparedBuffer(() => NOW, { wallet });
     await t.user.click(approveButton());
     await screen.findByText(/unknown outcome and may already have been submitted/i);
     expect(document.body.textContent).not.toMatch(/no payment was sent/i);
@@ -1150,7 +1169,6 @@ describe('Pay: validity is rechecked before the initial approval', () => {
   it('keeps the approval hash account-scoped when the invoice changes after broadcast but before confirmation', async () => {
     let releaseReceipt: (() => void) | undefined;
     const t = await toPreparedBuffer(() => NOW, {
-      allowanceAfterSend: true,
       beforeReceipt: () => new Promise<void>((resolve) => { releaseReceipt = resolve; }),
     });
     await t.user.click(approveButton());

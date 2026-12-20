@@ -6955,3 +6955,7 @@ Codex wallet on `mission/offline-handoff` at `e73284e347f84f80063ba729d71c351ff5
 ### Settings RPC notice regressions, 2026-12-20
 
 Codex sweep worker on `mission/rpc-notice` at `e73284e347f84f80063ba729d71c351ff5cbed01` owns only `apps/web/src/components/NeedsRpcNotice.test.tsx` for the 44 px touch target and revoked approval RPC regression. Retain the actual touch target gate and use verified approval and receipt fixtures. Run focused tests and lint.
+
+### Hosted checkout approval regressions, 2026-12-20
+
+Codex pay worker on `mission/checkout-ci` at `e73284e347f84f80063ba729d71c351ff5cbed01` owns only `apps/web/src/views/Pay.test.tsx` to reproduce and repair four hosted checkout failures from job `156020946874`. Keep the approval, payment ambiguity and expiry assertions. Coordinate production findings with the lead.
