@@ -1,6 +1,13 @@
 # AI development handoff
 
-## Standard payment integration, 2026-12-20
+## Standard-payment #1033 continuation · 2026-12-20 UTC
+
+- Continue the existing [PR #1033](https://github.com/djshellshoxxx/GhostPay/pull/1033) from `c10dc9d423a8a741b0d94a008e3942a7bfa1242c`. [The completion ledger](../beta/CORE_BETA_COMPLETION_TRACKER.md) owns acceptance. [Source dispositions](../beta/dispositions/README.md) preserve the snapshots, PR bases, patches, check records and later selections. Keep #1032, #991 and the original donor refs intact.
+- The source and tests at `5c1a658082238b0c0532153814fb4e3322b7edba` cover wallet handoff, canonical evidence, replacement, encrypted scan replay, seller and payer backups, both readers, privacy, SDK, mobile and release checks. The bounded matrix, release, privacy, network and register run passed 82/82. The inventory browser regression checked both exact and edited files. The managed local browser blocks native zoom extensions and local-file navigation. Check the hosted results separately.
+- Main advanced to `26af5911131e6596b074e5ee185f1c7f39799374` through #1034. The integration lock was released at generation 91. A read-only comparison with that main yields tree `8e0b0e23efd77ab28652d5f11e4b75e809b8cc04` for the source above, adding only CODEOWNERS and the work entry. Check both protection settings and eligible independent review. Hold #1033 for owner-controlled #819 integration and fresh qualification. Do not copy its checker or treat any evidence comparison as approval.
+- Keep all real networks disabled pending verified data, signed testnet deployments and trusted keys. Follow the [private-window steps](../operators/release-candidate-qualification.md#standard-payment-private-window-checks) and the [operator matrix](../operators/chain-enablement-checklist.md). No release, deployment, payment broadcast or owner sign-off is implied by a local run.
+
+## Earlier standard payment integration, 2026-12-20
 
 - Base `d428dffc57472149bf64bfced016965a972e3b7a`. All 261 inventoried PR tips rechecked. [PR #1033](https://github.com/djshellshoxxx/GhostPay/pull/1033) selectively ports work from draft #1032 at `11c368763e49c9d1298aab388e433ff5baf5c3db`. Its PR description pins the sources and four reverts. Prior logs and planning inventories remain on the donor refs. No historical result qualifies the current commit.
 - Integrated additional payment, key, recovery and release work from #753, #769, #770, #772, #774, #781, #796, #836, #838, #845, #847, #854, #885, #886, #897, #908, #914, #920 (selected recovery checks only), #929, #940, #941, #947, #955 (canonical recheck only), #966, issue #975, #994, #1010, #1014, #1023–#1024 and #1026–#1031. Preserve the source refs. Scope and ownership are recorded in [ACTIVE_WORK.md](ACTIVE_WORK.md).
