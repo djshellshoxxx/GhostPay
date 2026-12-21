@@ -7021,3 +7021,15 @@ The coordinator and Experience continue from `586df0b6334cdf511e2a84e7964c4e1a36
 At `a72ef3cc96c6c56be5373b19a310c241a8a27294` the coordinator takes over the integrated Scan view and its private-checkpoint regressions to check failed reconciliation, cancellation and the new archive journeys. The tab-only mode must never claim a durable save. Experience retains Settings and field tests, Recovery takes the file picker and its two browser specs, and Portable owns the isolated master-wipe and token disclosure tests. The coordinator also owns the D9 browser fixtures, lab notices, the source disposition follow-up, Pages help and final evidence.
 
 At `cf7c0f1a7b3c66a3ea3c1a3a983048913a4be00b` Payments takes `beta/runbook-alignment` for the two operator runbooks, `docs/operators/testnet-runbook.md` and `deployment-runbook.md`. Match the current chain sets and approval gates. Portable takes `beta/portable-tor` for the camera image error strings and direct tests only. Preserve the pinned Tor fixture prefixes and avoid new reads. Recovery retains its original branch and takes the exact journal import byte check in `duplicateAttemptJournal.ts` and its `.c07.test.ts` with Pay guidance after Payments handed those paths back. Verify a file that changes on read cannot be accepted as an unedited backup. Locale edits stay on distinct keys. The coordinator owns final composition, evidence and test repairs. Inventory has handed back `docs/beta/dispositions/` from `beta/inventory-update` based on `4600906d7`. Experience has handed back Seller keys after keyboard verification.
+
+## Claude swarm lead, 2026-12-21 · branch `claude/quirky-fermat-ftbz2m`
+
+Base: #1033 head `9406a47ee02fb5255b1eda723b5f788ac20b0b98` merged with main `26af5911131e6596b074e5ee185f1c7f39799374`. Draft PR targets `beta/standard-integration-20261220` (#1033); no push to donor or #1033 branches. Local worker branches `work/<lane>`; lead integrates serially. Ledger: [swarm-20261221.md](swarm-20261221.md). No contract, workflow, CODEOWNERS, release-trust, relayer or stopped-product changes; FHE cancelled.
+
+| Lane (branch) | Owned paths | Acceptance |
+| --- | --- | --- |
+| e2e (`work/e2e`) | `apps/web/e2e/` failing specs and the app code they cover | #1033 e2e lean/full red cases pass locally |
+| tor (`work/tor`) | `packages/net-transport/src`, `packages/chain-adapters/src/rpc*.ts`, `packages/cli/src` Tor wiring, `apps/web/src/lib/{torCompat,settings,defaultServices,scanPrivacy}*`, Tor docs | #1035 non-relayer scope ported, focused tests pass |
+| pay (`work/pay`) | payment residuals of #993/#908/#995 in `apps/web/src/lib` attempt, receipt, txGuard modules | functional residuals ported or recorded absent |
+| rec (`work/rec`) | recovery residuals of #931/#1031/#1026/#1027 in `packages/ux-vault`, `tools/offline-recovery`, CLI recovery | functional residuals ported or recorded absent |
+| deps (`work/deps`) | read-only on #1036-#1038 | failure cause and safe subset recorded |
