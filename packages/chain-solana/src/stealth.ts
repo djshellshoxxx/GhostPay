@@ -45,12 +45,26 @@ export interface AnnouncementFields {
 
 /** @internal ADR-0017 view tag: `SHA-256(dst("view-tag") || R || Z)[0]`. */
 export function viewTagOf(R: Uint8Array, Z: EdPoint): number {
-  return taggedSha256(TAG_VIEW_TAG, R, Z.toBytes())[0] as number;
+  const zBytes = Z.toBytes();
+  try {
+    return taggedSha256(TAG_VIEW_TAG, R, zBytes)[0] as number;
+  } finally {
+    zBytes.fill(0);
+  }
 }
 
 /** @internal ADR-0017 tweak: `h = SHA-512(dst("shared") || R || Z || S) mod L`, rejected if zero. */
 export function tweakOf(R: Uint8Array, Z: EdPoint, S: Uint8Array): bigint {
-  return reduceDigestNonZero(taggedSha512(TAG_SHARED, R, Z.toBytes(), S));
+  let zBytes: Uint8Array | undefined;
+  let digest: Uint8Array | undefined;
+  try {
+    zBytes = Z.toBytes();
+    digest = taggedSha512(TAG_SHARED, R, zBytes, S);
+    return reduceDigestNonZero(digest);
+  } finally {
+    if (zBytes !== undefined) zBytes.fill(0);
+    if (digest !== undefined) digest.fill(0);
+  }
 }
 
 /**
@@ -91,12 +105,13 @@ export function deriveWithEphemeral(
   ephemeral: SecretScalar,
 ): DerivedSolanaStealthPayment {
   const S = decodePrimeOrderPoint(meta.spendPublicKey);
+  const Sbytes = brandPoint(S);
   const V = decodePrimeOrderPoint(meta.viewPublicKey);
   if (S.equals(V)) fail('KEY_REUSE');
   const r = scalarValue(ephemeral);
   const R = brandPoint(Point.BASE.multiply(r));
   const Z = sharedSecretPoint(V, r);
-  const h = tweakOf(R, Z, meta.spendPublicKey);
+  const h = tweakOf(R, Z, Sbytes);
   const P = brandPoint(addTweak(S, h));
   const viewTag = viewTagOf(R, Z);
   return {
@@ -168,18 +183,23 @@ export function checkAnnouncement(
   expectedAddress?: string,
 ): DetectedStealthOutput | null {
   const S = decodePrimeOrderPoint(spendPublicKey);
+  const Sbytes = brandPoint(S);
   const v = scalarValue(viewSecret);
   const expected = expectedAddress === undefined ? undefined : decodeAddress(expectedAddress);
-  if (!Number.isInteger(ann.viewTag) || ann.viewTag < 0 || ann.viewTag > 255) return null;
+  if (typeof ann !== 'object' || ann === null) return null;
+  const viewTag = ann.viewTag;
+  const rawEphem = ann.ephemeralPublicKey;
+  if (!Number.isInteger(viewTag) || viewTag < 0 || viewTag > 255) return null;
   let R: EdPoint;
   try {
-    R = decodePrimeOrderPoint(ann.ephemeralPublicKey);
+    R = decodePrimeOrderPoint(rawEphem);
   } catch {
     return null;
   }
+  const Rbytes = brandPoint(R);
   const Z = sharedSecretPoint(R, v);
-  if (viewTagOf(ann.ephemeralPublicKey, Z) !== ann.viewTag) return null;
-  const h = tweakOf(ann.ephemeralPublicKey, Z, spendPublicKey);
+  if (viewTagOf(Rbytes, Z) !== viewTag) return null;
+  const h = tweakOf(Rbytes, Z, Sbytes);
   const P = brandPoint(addTweak(S, h));
   if (expected !== undefined && !equalBytes(expected, P)) return null;
   return { stealthAddress: encodeAddress(P), stealthPublicKey: P, tweak: scalarFromValue(h) };
@@ -205,7 +225,10 @@ export function deriveStealthSpendScalar(
 ): SecretScalar {
   const x = (scalarValue(spendSecret) + scalarValue(tweak)) % L;
   if (x === 0n) fail('ZERO_STEALTH_KEY');
-  if (expectedPublicKey !== undefined && !equalBytes(Point.BASE.multiply(x).toBytes(), expectedPublicKey)) {
+  if (
+    expectedPublicKey !== undefined &&
+    (!(expectedPublicKey instanceof Uint8Array) || !equalBytes(Point.BASE.multiply(x).toBytes(), expectedPublicKey))
+  ) {
     fail('KEY_MISMATCH');
   }
   return scalarFromValue(x);

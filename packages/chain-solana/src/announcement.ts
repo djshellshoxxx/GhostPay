@@ -46,19 +46,22 @@ export interface AnnouncementInput {
  */
 export function encodeAnnouncement(a: AnnouncementInput): Uint8Array {
   const metadata = a.metadata ?? new Uint8Array(0);
-  if (!Number.isInteger(a.viewTag) || a.viewTag < 0 || a.viewTag > 255) return fail('INVALID_ANNOUNCEMENT');
+  const viewTag = a.viewTag;
+  const ephemeralPublicKey = a.ephemeralPublicKey;
+  if (!Number.isInteger(viewTag) || viewTag < 0 || viewTag > 255) return fail('INVALID_ANNOUNCEMENT');
   if (!(metadata instanceof Uint8Array) || metadata.length > MAX_ANNOUNCEMENT_METADATA) {
     return fail('INVALID_ANNOUNCEMENT');
   }
+  let canonicalEphem: Uint8Array;
   try {
-    decodePrimeOrderPoint(a.ephemeralPublicKey);
+    canonicalEphem = decodePrimeOrderPoint(ephemeralPublicKey).toBytes();
   } catch {
     return fail('INVALID_ANNOUNCEMENT');
   }
   const out = new Uint8Array(ANNOUNCEMENT_HEADER_LENGTH + metadata.length);
   out[0] = ANNOUNCEMENT_VERSION;
-  out.set(a.ephemeralPublicKey, 1);
-  out[33] = a.viewTag;
+  out.set(canonicalEphem, 1);
+  out[33] = viewTag;
   out.set(metadata, ANNOUNCEMENT_HEADER_LENGTH);
   return out;
 }
@@ -108,8 +111,13 @@ export function decodeAnnouncement(bytes: Uint8Array): SolanaAnnouncement {
  * @throws {SolanaStealthError} `INVALID_ANNOUNCEMENT`.
  */
 export function encodeAnnouncementMemo(a: AnnouncementInput): string {
-  if (a.metadata !== undefined && a.metadata.length > 0) return fail('INVALID_ANNOUNCEMENT');
-  const bin = encodeAnnouncement({ ephemeralPublicKey: a.ephemeralPublicKey, viewTag: a.viewTag });
+  const metadata = a.metadata;
+  const ephemeralPublicKey = a.ephemeralPublicKey;
+  const viewTag = a.viewTag;
+  if (metadata !== undefined && (!(metadata instanceof Uint8Array) || metadata.length > 0)) {
+    return fail('INVALID_ANNOUNCEMENT');
+  }
+  const bin = encodeAnnouncement({ ephemeralPublicKey, viewTag });
   return MEMO_PREFIX + base58.encode(bin.subarray(1)); // R || view_tag (metadata is empty)
 }
 

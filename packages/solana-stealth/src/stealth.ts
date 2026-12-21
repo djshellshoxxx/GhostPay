@@ -11,7 +11,7 @@ import {
   type PublicPoint,
   type RandomSource,
 } from './ed25519.js';
-import { L, scalarValue, wrapScalar, type SecretScalar } from './secret.js';
+import { L, scalarValue, wrapScalar, zeroize, type SecretScalar } from './secret.js';
 
 /** Sender-side result: everything that goes on chain, nothing secret. */
 export interface StealthPayment {
@@ -66,18 +66,22 @@ export function deriveStealthPaymentWithEphemeral(
   viewPublicKey: Uint8Array,
   ephemeralSecret: SecretScalar,
 ): StealthPayment {
-  decodePoint(spendPublicKey);
+  const Sbytes = encodePoint(decodePoint(spendPublicKey));
   const V = decodePoint(viewPublicKey);
   const r = scalarValue(ephemeralSecret);
   const R = G.multiply(r).toBytes();
   const Z = V.multiply(r).toBytes();
-  const { P, viewTag } = core(R, Z, spendPublicKey);
-  return {
-    stealthPublicKey: P,
-    stealthAddress: base58.encode(P),
-    ephemeralPublicKey: R as PublicPoint,
-    viewTag,
-  };
+  try {
+    const { P, viewTag } = core(R, Z, Sbytes);
+    return {
+      stealthPublicKey: P,
+      stealthAddress: base58.encode(P),
+      ephemeralPublicKey: R as PublicPoint,
+      viewTag,
+    };
+  } finally {
+    zeroize(Z);
+  }
 }
 
 /**
@@ -93,7 +97,12 @@ export function deriveStealthPayment(
   viewPublicKey: Uint8Array,
   rng?: RandomSource,
 ): StealthPayment {
-  return deriveStealthPaymentWithEphemeral(spendPublicKey, viewPublicKey, randomScalar(rng));
+  const r = randomScalar(rng);
+  try {
+    return deriveStealthPaymentWithEphemeral(spendPublicKey, viewPublicKey, r);
+  } finally {
+    zeroize(r);
+  }
 }
 
 /**
@@ -116,15 +125,28 @@ export function checkAnnouncement(
   viewTag: number | undefined,
   expectedStealthPublicKey?: Uint8Array,
 ): StealthMatch | null {
-  decodePoint(spendPublicKey);
-  const R = decodePoint(ephemeralPublicKey);
-  const Z = R.multiply(scalarValue(viewSecret)).toBytes();
-  if (viewTag !== undefined && hash256('view-tag', ephemeralPublicKey, Z)[0] !== viewTag) {
-    return null;
+  if (expectedStealthPublicKey !== undefined && !(expectedStealthPublicKey instanceof Uint8Array)) {
+    return fail('INVALID_INPUT');
   }
-  const { P, h } = core(ephemeralPublicKey, Z, spendPublicKey);
-  if (expectedStealthPublicKey !== undefined && !equalBytes(P, expectedStealthPublicKey)) return null;
-  return { stealthPublicKey: P, stealthAddress: base58.encode(P), tweak: wrapScalar(h) };
+  const Sbytes = encodePoint(decodePoint(spendPublicKey));
+  const R = decodePoint(ephemeralPublicKey);
+  const Rbytes = encodePoint(R);
+  const Z = R.multiply(scalarValue(viewSecret)).toBytes();
+  try {
+    if (viewTag !== undefined) {
+      const vt = hash256('view-tag', Rbytes, Z);
+      try {
+        if (vt[0] !== viewTag) return null;
+      } finally {
+        zeroize(vt);
+      }
+    }
+    const { P, h } = core(Rbytes, Z, Sbytes);
+    if (expectedStealthPublicKey !== undefined && !equalBytes(P, expectedStealthPublicKey)) return null;
+    return { stealthPublicKey: P, stealthAddress: base58.encode(P), tweak: wrapScalar(h) };
+  } finally {
+    zeroize(Z);
+  }
 }
 
 /**
@@ -145,7 +167,7 @@ export function deriveSpendKey(
   if (p === 0n) return fail('DERIVED_KEY_INVALID');
   if (
     expectedStealthPublicKey !== undefined &&
-    !equalBytes(G.multiply(p).toBytes(), expectedStealthPublicKey)
+    (!(expectedStealthPublicKey instanceof Uint8Array) || !equalBytes(G.multiply(p).toBytes(), expectedStealthPublicKey))
   ) {
     return fail('DERIVED_KEY_INVALID');
   }
