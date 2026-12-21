@@ -353,4 +353,71 @@ describe('CLI Tor compatibility (M2b)', () => {
     expect(scanCode).toBe(0);
     expect(proxy.records.some((r) => r.username?.includes('-scan-bulk-'))).toBe(true);
   });
+
+  it('recovers across transient SOCKS5h circuit drops by rotating Tor credentials (fresh circuit) with zero local DNS', async () => {
+    const rpcHandler = (body: string): string => {
+      const req = JSON.parse(body) as { id: number; method: string };
+      if (req.method === 'eth_chainId') return JSON.stringify({ jsonrpc: '2.0', id: req.id, result: '0xaa36a7' });
+      if (req.method === 'eth_blockNumber') return JSON.stringify({ jsonrpc: '2.0', id: req.id, result: '0xc8' });
+      if (req.method === 'eth_getBlockByNumber') {
+        return JSON.stringify({
+          jsonrpc: '2.0',
+          id: req.id,
+          result: { number: '0xc8', hash: `0x${'cd'.repeat(32)}`, parentHash: `0x${'11'.repeat(32)}`, timestamp: '0x69000000' },
+        });
+      }
+      return JSON.stringify({ jsonrpc: '2.0', id: req.id, error: { code: -32601, message: 'unsupported' } });
+    };
+    const onionRpc = await startRpcServer(rpcHandler, false);
+    let failFirstConnect = true;
+    const proxy = track(
+      await startSocks5Server({
+        auth: 'userpass',
+        hosts: { [DDG]: '127.0.0.1' },
+        forceReply: (rec) => {
+          if (failFirstConnect && rec.host === DDG) {
+            failFirstConnect = false;
+            return 0x04; // transient host unreachable -> must rotate circuit & retry
+          }
+          return undefined;
+        },
+      }),
+    );
+    const poisoned = installPoisonedResolver();
+    try {
+      const io = Object.assign(makeIo({ 'onion.txt': `http://${DDG}:${String(onionRpc.port)}/rpc` }), {
+        env: { GHOSTPAY_TOR_BASE_DELAY_MS: '10', GHOSTPAY_TOR_RETRIES: '2' },
+        createTorTransport: (cfg: Parameters<typeof createTorTransportFactory>[0]) => createTorTransportFactory(cfg),
+      });
+      const code = await run(
+        [
+          'diagnostics',
+          'rpc',
+          '--chain',
+          '11155111',
+          '--online',
+          '--rpc-file',
+          'onion.txt',
+          '--tor',
+          '--tor-proxy',
+          `socks5h://127.0.0.1:${String(proxy.port)}`,
+          '--json',
+        ],
+        io,
+      );
+      expect(code).toBe(0);
+      expect(failFirstConnect).toBe(false);
+      expect(poisoned.calls).toEqual([]);
+      const ddgRecs = proxy.records.filter((r) => r.host === DDG);
+      expect(ddgRecs.length).toBeGreaterThanOrEqual(2);
+      // First attempt failed with 0x04; retry MUST have rotated RFC 1929 credentials for a fresh circuit
+      expect(ddgRecs[0]?.reply).toBe(0x04);
+      expect(ddgRecs[1]?.reply).toBe(0x00);
+      expect(ddgRecs[0]?.username).toBeDefined();
+      expect(ddgRecs[1]?.username).toBeDefined();
+      expect(ddgRecs[1]?.username).not.toBe(ddgRecs[0]?.username);
+    } finally {
+      poisoned.restore();
+    }
+  });
 });

@@ -33,7 +33,14 @@ export async function httpConnect(o: HttpConnectOptions): Promise<net.Socket> {
     throw new NetTransportError('URL_REJECTED', 'destination host cannot be sent to the proxy');
   }
   const authority = `${o.host}:${String(o.port)}`;
-  const sock = net.connect({ host: o.proxy.host, port: o.proxy.port });
+  const sock = net.connect({
+    host: o.proxy.host,
+    port: o.proxy.port,
+    lookup: (_hostname, _opts, cb) => {
+      cb(new NetTransportError('PROXY_LOCAL_DNS', 'local DNS resolution is forbidden'), '', 4);
+    },
+  });
+  sock.setNoDelay(true);
   const reader = new SocketReader(sock, o.timeoutMs);
   try {
     sock.write(`CONNECT ${authority} HTTP/1.1\r\nHost: ${authority}\r\n\r\n`);

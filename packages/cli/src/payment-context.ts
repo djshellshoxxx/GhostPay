@@ -8,7 +8,7 @@ import { SolanaStealthError } from '@ghostpay/chain-solana';
 import { TronError } from '@ghostpay/chain-tron';
 import { parseStrictJson } from '@ghostpay/invoice-schema';
 import {
-  DEFAULT_TOR_CONFIG, NetTransportError, parseTorConfig, parseTorEnv,
+  DEFAULT_TOR_CONFIG, NetTransportError, createResilientTorTransport, parseTorConfig, parseTorEnv,
   type Purpose, type TorConfig,
 } from '@ghostpay/net-transport';
 import { parseIntOption, requireValue, type Parsed } from './args.js';
@@ -192,9 +192,12 @@ export async function rpcSession(ctx: Ctx, a: Parsed, chain: ChainConfig, purpos
     if (!check.ok) {
       throw new CliError('network', 'TOR_PROXY_UNREACHABLE', 'Tor SOCKS5h proxy self-test failed; refusing clearnet fallback.');
     }
-    primaryTransport = torPrimary.rpcTransport(purpose);
+    const resilienceOpts = { maxRetries: torConfig.retries, baseDelayMs: torConfig.baseDelayMs };
+    primaryTransport = createResilientTorTransport(torPrimary, purpose, resilienceOpts);
     // Secondary provider uses an independent Tor credential source so two providers never share one circuit.
-    secondaryTransport = secondaryUrl === undefined ? primaryTransport : ctx.io.createTorTransport(torConfig).rpcTransport(purpose);
+    secondaryTransport = secondaryUrl === undefined
+      ? primaryTransport
+      : createResilientTorTransport(ctx.io.createTorTransport(torConfig), purpose, resilienceOpts);
   } else {
     const direct = ctx.io.rpcTransport;
     if (direct === undefined) throw new CliError('network', 'RPC_UNAVAILABLE', 'no RPC transport is available in this runtime.');
@@ -243,8 +246,8 @@ export async function rpcSession(ctx: Ctx, a: Parsed, chain: ChainConfig, purpos
     },
   });
   const baseOptions = {
-    retries: torConfig.enabled ? 2 : 0,
-    ...(torConfig.enabled ? { baseDelayMs: 500 } : {}),
+    // When Tor is enabled, createResilientTorTransport owns idempotent-only retries with fresh circuit rotation.
+    retries: 0,
     timeoutMs: torConfig.enabled ? torConfig.requestTimeoutMs : 5000,
     maxResponseBytes: 1024 * 1024,
     allowInsecureLocalhost,
