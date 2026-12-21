@@ -1,3 +1,9 @@
+## Stale findings and handoff reconciliation (2026-12-21)
+
+Worker: Antigravity (`docs/reconcile-findings-and-handoff-20261221`). Base: `origin/main` `61bde7ab235d11cb86a99ff7961f92db56109eca`.
+Owned paths: `docs/ai/ACTIVE_WORK.md` (this entry), `docs/ai/HANDOFF.md` (dated continuation note), `docs/engineering/SECURITY_FINDINGS.md` (rows `JRNL-L4`, `RCPT-L1`, `RCPT-L2`), and `docs/engineering/BUG_HUNT_20261203.md` (summary rows 1–5).
+Acceptance: every updated status row is verified directly against `origin/main` `61bde7ab` source and regression test files; note explicitly that `registry.npmjs.org` is unreachable (`EAI_AGAIN`) in this VM so Vitest/typecheck/build/Playwright/Foundry were not re-run; verify all runnable pure-stdlib checks (`scripts/tests/*.test.mjs`, `scripts/agent/*.test.mjs`, `scripts/pages/*.test.mjs`, `scripts/tests/audit-*.test.py`, `scripts/scan-secrets.sh`, `scripts/check-tx-review-guard.mjs`) and `git diff --check`; no code, contract, dependency, workflow, stopped-product, or paused/canceled cryptography changes.
+
 ## Standard payment link verification and offline recovery proof, 2026-12-20
 
 Codex product worker on `local/product` at PR #1033 head `c17bed2a2b6b2b38bfe04ec6bf5d6907c8c294b8` owns the invoice verifier, client, React verdict hook, builder, focused tests and README in `packages/sdk`. Acceptance covers successful local verification of a passphrase-protected testnet link using an independent signer pin and chain policy, rejection with missing or incorrect credentials, stale verdict clearance on input changes, and no passphrase or link material in SDK events. Builder defaults and patches must preserve the invoice field consistency checks and stay independent of later caller mutations. Verify the integrated seller and payer readers from disk with existing synthetic fixtures. Preserve release defaults, existing format, wallet signing, and recovery interfaces.

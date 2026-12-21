@@ -1,5 +1,29 @@
 # AI development handoff
 
+## Post-Batch-4 verification & stale-findings reconciliation · 2026-12-21 UTC
+
+- **Scope & base:** `origin/main` `61bde7ab235d11cb86a99ff7961f92db56109eca` (lock released at gen 94 after PR `#1067`). Enforced `STOP_WORK_20261125.md` and `OWNER_SCOPE_20261215_PPV2_HOLD.md`: no edits to the ten stopped products, canceled FHE, paused Privacy Pools v2, deferred RAILGUN, or frozen P14. `ghostenvelope` verified clean at `main` `a09a95d` (0 open PRs, CI & Pages green).
+- **Environment limit:** `registry.npmjs.org` is unreachable in this VM (`EAI_AGAIN`), and Foundry (`forge`/`anvil`/`solc`) is absent. No `npm ci`, Vitest, `tsc`, ESLint, Vite build, Playwright, or `forge` runs were executed here. GitHub Actions remains blocked before job startup by the account billing cap (`steps: []`, ~3s failures on runs `50870280091` and `50885823472`).
+- **Checks actually run (Node `v22.23.5`, Python `3.12.16`):**
+  - 44 pure-stdlib script/agent/pages test files (`node --test`): **42/44 files (554/556 subtests) passed**; 2 files failed (1 subtest each) only due to absent `node_modules`/`dist` (`scripts/tests/chain-matrix-cli.test.mjs`: missing `packages/chain-adapters/dist/config/chains.js`; `scripts/tests/network-isolation-native.test.mjs`: missing `typescript`).
+  - `node --test scripts/tests/beta-acceptance-stages.test.mjs`: **5/5 passed** (already integrated on `main`).
+  - `python3 scripts/tests/audit-cli.test.py`: **13/13 passed**; `python3 scripts/tests/audit-permissions.test.py`: **16/16 passed**.
+  - `node scripts/check-tx-review-guard.mjs`: `tx-review guard: ok` (5 documented `KNOWN_UNGUARDED` files).
+  - `bash scripts/scan-secrets.sh`: `OK: no committed env files or key material found.`
+- **Reconciled stale docs (source verified on `61bde7ab`, Vitest not re-run):**
+  - `docs/engineering/SECURITY_FINDINGS.md`: updated `JRNL-L4`, `RCPT-L1`, and `RCPT-L2` from pending/branch status to fixed on `main`.
+  - `docs/engineering/BUG_HUNT_20261203.md`: updated summary rows `#1–#5` from open to fixed on `main` (note: `en.json:1786` message text updated, though key name still includes `OrWss`).
+  - Verified already integrated on `main` `61bde7ab` (despite open PR status): `#978`, `#988`, `#993`, `#995`, `#1000`, `#1009`, `#1015`/`#1016` (`BL-01`/`BL-03`), `#1019`/`#1020` (`BL-08`/`BL-09`), `BL-04`–`BL-07`, `HANDOFF` L47 items (`discardSweepJournalAfterReview`, `RELEASE_PUBLIC_KEYS` freeze, CLI `--out -`, `export --in X --out X --force`), `BL-03` CLI dry-run and `TagArchive` combined-import checks.
+- **Actionable remaining work (for an npm/Foundry/CI-capable worker):**
+  1. **PR `#911`** (`packages/ops-monitor`): genuinely unmerged (28 files, +2,394/-177 lines) including `src/url.ts` (`::ffff:0:0/96` IPv4-mapped IPv6 `BlockList` fix, SSRF bounds, credential redaction) and `src/metrics.ts`.
+  2. **BL-03 residual (`packages/cli/src/backup-data.ts:78-87`):** map the two byte-limit keys thrown in `packages/ux-vault/src/reconciliation-portable.ts:299,550,964,1628` (`theLocalReconciliationLedgerReachedItsStorageLimit`, `encryptedReconciliationDataExceedsItsSafetyLimit`) instead of falling through to `BACKUP_INVALID`.
+  3. **BL-08 follow-ups:** `policy.error.noRpc` (`PolicyReceive.tsx:60,272`, `PolicyView.tsx:98`), `walletAttempts.rpcRequired` (`WalletAttempts.tsx:76,106`), and `Pay.tsx:1333-1334,1487-1490` post-approval RPC removal falling through `transactionOutcome.ts:81-94`.
+  4. **BL-09 follow-up:** `StealthExportPayment.tsx:144-189` and `ReceiptPanel.tsx:355-442` repeat identical accessible names per card in `Scan.tsx:1195,1198`.
+  5. **BL-10 follow-up:** split multi-line memos into one `<bdi dir="auto">` per line in `Pay.tsx:1780-1784` and `PrintableBill.tsx:94` (also duplicate `safeText(inv.memo)` call at `Pay.tsx:1782` and missing `pay.memo.flagged` on `PrintableBill.tsx:94`).
+  6. **`RCPT-I1`:** `packages/ux-receipts/src/verify.ts` and `types.ts` lack lookup timeout, confirmation count/block hash, and token decimals/contract comparison.
+  7. **CODEOWNERS workflow/dependency PRs:** **PR `#1036`** updates `actions/setup-node` to `v7.2.0` (`8fccf151`) in workflows but misses `.github/actions/setup-node-libs/action.yml:14` (`v7.1.0` `949feb24`); separately, **`actions/cache`** has version skew (`v5.0.5` `27d5ce7f` in `.github/actions/{setup-forge,setup-node-libs}/action.yml` vs `v6.1.0` `55cc8345` in `.github/workflows/{beta-acceptance,ci,integration}.yml`). **PR `#1064`** was closed at `2026-12-21T18:27:06Z` and replaced by **PR `#1066`** (`npm-minor-patch`, 17 updates), which bumps workspace `viem` to `2.58.14` without updating the root `overrides` pin at `package.json:37` (`2.57.13`), violating `BL-07`. **PR `#1065`** (`npm-major`, 12 updates) and **PR `#1002`** (`BRANCH_PROTECTION.md` + `docs/developer/ci.md`) remain open.
+  8. **Owner/external gates:** unblock Actions billing cap, decide branch protection plan/visibility (`#1002`), supply 66 pending testnet chain-matrix cells, run native Tor/Firefox/device QA, install release trust keys, and commission independent third-party audit.
+
 ## Consolidation Batch 3, #1033 beta integration & Batch 4 · 2026-12-21 UTC
 
 - **Merged onto `main` (all source branch refs preserved intact on `origin`):**
