@@ -1,0 +1,5 @@
+started 2026-12-13T10:03Z (approx)
+finished 2026-12-13T10:53Z (approx)
+host: cloud container, Python 3.12, mythril 0.24.8 via mythril-compat.py, solc 0.8.28 (official sha256 9a0fb7e0...636f25, from the v0.8.28 GitHub release)
+command (packages/contracts, checkout main 2dc73377): PATH=<myth wrapper>:$PATH bash scripts/run-mythril.sh > report.log 2>&1; then collect-analysis-report.py
+analysed sources are main 2dc73377; packages/contracts/src and run-mythril.sh byte-identical on this branch after the merge of main

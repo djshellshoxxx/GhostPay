@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "analyzer": "mythril",
+  "requestedCommit": "2dc73377bb61f8286cd8b8de7eed9911cf85dfb4",
+  "checkoutCommit": "2dc73377bb61f8286cd8b8de7eed9911cf85dfb4",
+  "analysisOutcome": "failure",
+  "runnerExitCode": 1,
+  "reportPresent": true,
+  "fullReportBytes": 254068,
+  "fullReportSha256": "8102be46cbc0941d5bc592f5dc1244ebfe887092283f27256e07e1a562e5f308",
+  "retainedBytes": 254068,
+  "truncated": false,
+  "retention": "At most the last 8 MiB; truncation applies only to the artifact, not the gate's input."
+}

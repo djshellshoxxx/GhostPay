@@ -6,6 +6,37 @@ Acceptance: zero source-file conflicts across Batch 3; all 18 constituent PR hea
 
 ---
 
+### #819 ledger reconciliation, 2026-12-20
+
+Codex integration coordinator on `audit/mythril-disposition-gate-20261202`, head `cb1c5364481967e84d82b3670aa67bbc33a5dc93` and main `d428dffc57472149bf64bfced016965a972e3b7a`, owns only this ledger conflict. Preserve the two complete sets of entries and verify the workflow and disposition tests. The owner retains the protected decision and merge. No change to the registry, gate, contract sources or release authority.
+
+### #819 release workflow compatibility, 2026-12-20
+
+Codex integration coordinator on `audit/mythril-disposition-gate-20261202`, base `50bf7897001df58f456fa145140c1cb532f8ea70`, owns the input diagnostics in `scripts/contract-analysis/mythril-disposition-check.mjs` and this claim. In combination with #1033 at `c10dc9d423a8a741b0d94a008e3942a7bfa1242c`, the release guard mistakes diagnostic strings for executable commands. Describe the saved evidence as data. Preserve every check, test assertion, owner entry and merge requirement. Verify both suites together.
+
+# Mythril owner-approvable disposition gate — 2026-12-02 UTC
+
+Worker: Claude Code (lead, single worker), branch `audit/mythril-disposition-gate-20261202`, base main
+`0934ea094cb1db90293b74d2d1e9d9324e09a883`. Draft PR only: no merge, no integration lock. Status: **done** (draft
+djshellshoxxx/GhostPay#819, awaiting owner decision; handoff `docs/handoffs/MYTHRIL_DISPOSITION_GATE_20261202.md`).
+
+Owned paths: `docs/audits/mythril-dispositions.json`, `docs/audits/MYTHRIL_OWNER_DECISION_PACKET.md`,
+`docs/audits/mythril-disposition-gate-authority.patch` (stored, not applied), `docs/audits/data/mythril-disposition-gate-20261202/`,
+`scripts/contract-analysis/mythril-disposition-check.mjs`, `scripts/tests/mythril-disposition-check.test.mjs`, `packages/contracts/test/MythrilFactoryPostFeeRead.t.sol` and its
+`.gas-snapshot` lines (ported from #763), the mythril job's new disposition step in `.github/workflows/contract-analysis.yml`,
+the matching expectations in `scripts/tests/{contract-analysis-workflow,mythril-runner}.test.mjs`,
+`docs/handoffs/MYTHRIL_DISPOSITION_GATE_20261202.md`, additive pointers in `docs/engineering/SECURITY_FINDINGS.md` and
+`docs/engineering/RELEASE_READINESS_20261126.md`, this entry.
+Overlap: #212, #225, #255, #468, #763 (donor code ported with provenance headers; not merged), #278, #492 (workflow file,
+separate hunks). Acceptance: checker fails closed and stays red until the owner records approval; `run-mythril.sh`,
+detector settings and `packages/contracts/src` byte-identical to main; no dependency, lockfile or permission change.
+2026-12-13 follow-up (Claude Code, same branch, no force-push): merged main `2dc73377` to clear the ACTIVE_WORK conflict;
+local Mythril re-run on `2dc73377` recorded under `local-2dc73377/`; 10/10 matched, 0 unlisted. Owner chose option A on 2026-12-13: approvals recorded
+and the gate-authority patch applied on this branch; owner merges.
+Same day: the checker's two reviewed fail-closed corrections (#819 comments 7403061492, 7404316721) applied with
+regressions: duplicate successful fuzz results keep the lower depth; report sizes must equal the given report; gate
+mode accepts only analysis outcome "success" (the patched step's outcome), matching `release.yml`.
+
 # GP-CS-ENGINEERING-01 • dormant confidential payment review (2026-12-15)
 
 Codex coordinator on `feat/gp-cs-01-dormant-review`, base `2dc73377bb61f8286cd8b8de7eed9911cf85dfb4`. Scope per #990 revision 3. Reviewed open PRs, remote branches and released lease generation 88. Additive claim only.
