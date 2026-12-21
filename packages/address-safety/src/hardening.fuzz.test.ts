@@ -49,6 +49,8 @@ describe('address-safety hardening fuzz (seed 20261221, 10,000 cases)', () => {
   it('sanitizeDisplayText: 6,000 cases never throw and agree with the mark-run and noncharacter oracles', () => {
     const rng = makeRng(SEED);
     const pick = <T>(xs: readonly T[]): T => xs[Math.floor(rng() * xs.length)]!;
+    const refused = new Map<string, number>();
+    let accepted = 0;
     for (let i = 0; i < 6000; i++) {
       const ctx = `seed=${SEED} case=${i}`;
       const clean = rng() < 0.6;
@@ -61,15 +63,26 @@ describe('address-safety hardening fuzz (seed 20261221, 10,000 cases)', () => {
         else s += clean ? pick(SAFE_BASE) : pick(HOSTILE);
       }
       const res = sanitizeDisplayText(s, { allowZwjEmoji: rng() < 0.5 });
-      if (isReason(res)) continue;
+      if (isReason(res)) {
+        refused.set(res.reason, (refused.get(res.reason) ?? 0) + 1);
+        continue;
+      }
+      accepted++;
       expect(longestMarkRun(s), ctx).toBeLessThanOrEqual(4);
       expect(NONCHAR.test(res.text), ctx).toBe(false);
       expect(res.text.includes('\u2800'), ctx).toBe(false);
+    }
+    // Both branches must run, or the invariants above would pass on an empty set.
+    expect(accepted).toBeGreaterThan(500);
+    for (const reason of ['excessive_marks', 'noncharacter', 'default_ignorable']) {
+      expect(refused.get(reason) ?? 0, reason).toBeGreaterThan(50);
     }
   });
 
   it('sanitizeDisplayText: mark-only inputs are refused exactly when a run exceeds four', () => {
     const rng = makeRng(SEED + 1);
+    let refusedCount = 0;
+    let acceptedCount = 0;
     for (let i = 0; i < 2000; i++) {
       let s = 'a';
       const parts = 1 + Math.floor(rng() * 6);
@@ -79,9 +92,16 @@ describe('address-safety hardening fuzz (seed 20261221, 10,000 cases)', () => {
       }
       const res = sanitizeDisplayText(s);
       const tooMany = longestMarkRun(s) > 4;
-      if (tooMany) expect(res, `case=${i}`).toEqual({ ok: false, reason: 'excessive_marks' });
-      else expect(isReason(res), `case=${i}`).toBe(false);
+      if (tooMany) {
+        refusedCount++;
+        expect(res, `case=${i}`).toEqual({ ok: false, reason: 'excessive_marks' });
+      } else {
+        acceptedCount++;
+        expect(isReason(res), `case=${i}`).toBe(false);
+      }
     }
+    expect(refusedCount).toBeGreaterThan(200);
+    expect(acceptedCount).toBeGreaterThan(200);
   });
 
   it('list checks: 1,000 cases throw exactly when a list exceeds MAX_ADDRESS_LIST', () => {
