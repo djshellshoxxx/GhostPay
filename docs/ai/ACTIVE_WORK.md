@@ -6484,3 +6484,15 @@ Acceptance:
 - `creditsFor` matches `pre.owner === owner && pre.mint === post.mint` (`SetAuthority`), `rpc.ts` enforces `<= U64_MAX`, `opts.before` snapshot, and string `opts.url`, `parsePublicPoint`/`parsePrimeOrderPoint`/`decodePoint`/`decodePrimeOrderPoint` snapshot point bytes once, `addSignature` clones before verifying, and `tx.ts`/`scan.ts`/`adapter.ts`/`chain-solana` eliminate TOCTOU multi-reads (`fromSlot`, `amount`, `rentExemptMinimum`, `cluster`, `maxPages`, `rentDestination === source`, `payment.stealthAddress`, `compileTransaction` `SolanaError` mapping, upfront `TOKEN_PROGRAMS` validation).
 - Regressions FAIL before fixes and PASS after fixes; `@ghostpay/solana-stealth` + `@ghostpay/chain-solana` tests/coverage/typecheck/lint/build, affected `@ghostpay/web` Solana & `@ghostpay/cli` chain tests, `scripts/scan-secrets.sh`, and independent read-only review PASS.
 - Status: COMPLETED & QUALIFIED (`fix/solana-stealth-key-hardening`). `@ghostpay/solana-stealth` build/typecheck/lint + Vitest 8/8 files (150/150 tests, 97.02% Stmts, 94.09% Branch, 99.04% Funcs, 99.13% Lines), `@ghostpay/chain-solana` build/typecheck/lint + Vitest 12/12 files (124/124 tests, 98.51% Stmts, 95.04% Branch, 98.41% Funcs, 99.69% Lines), `@ghostpay/cli` typecheck + 3/3 affected files (132/132 tests), `@ghostpay/web` typecheck + 4/4 `src/features/solana` files (44/44 tests), `bash scripts/scan-secrets.sh` clean, and independent read-only review PASS (0 Critical/High/Medium/Low).
+
+---
+
+### Policy Scheme-2 Router Spoofing & Spam-Block Fallback Fix — 2026-12-21
+
+- Worker: Antigravity autonomous developer. Branch `fix/policy-scan2-router-spoof-guard`, base `origin/main` `26af5911131e6596b074e5ee185f1c7f39799374`.
+- Owned paths: `apps/web/src/features/policy/scan2.ts`, `apps/web/src/features/policy/policy.logic.test.ts`, and this additive claim in `docs/ai/ACTIVE_WORK.md`.
+- Explicitly untouched (zero overlap with `#1033`, `#1035`, `#1039`–`#1049`): `apps/web/src/features/policy/{PolicyView*,guard.ts,send.ts,withdrawalState.ts,policyAuditRegressions.test.ts}`, `packages/chain-adapters/src/logs.ts`, relayer, contracts, feature flags.
+- Acceptance:
+  1. `fetchScheme2Announcements` passes `router: p.deployment.router` to `fetchAnnouncements` (and forwards optional `routerOnlyBlocks`) so ERC-5564 announcer spam blocks trigger the router-filtered fallback lane instead of failing/dropping legitimate payments.
+  2. `matchScheme2` requires `a.caller.toLowerCase() === deployment.router.toLowerCase()` so spoofed third-party `ERC-5564` announcements cannot shadow genuine router matches in `mergeMatches` or mimic genuine policy announcements (including mixed-case addresses).
+  3. RED regression tests fail before fixes and pass after fixes across `@ghostpay/web` policy tests, `typecheck`, `lint`, lean build (`GHOSTPAY_LOCAL_BUILD_PROFILE=lean`), `scripts/tests/release-exclusions.test.mjs`, `bash scripts/scan-secrets.sh`, and independent read-only review.
