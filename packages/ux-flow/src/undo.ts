@@ -67,6 +67,25 @@ function isTime(n: unknown): n is number {
  * @security This is a client-side safety net, not a protocol guarantee. It never reverses an executed on-chain
  *   effect; use a real on-chain cancel transaction for that where the contract allows it.
  */
+function readOwnDataObject(v: unknown): Record<string, unknown> | null {
+  try {
+    if (typeof v !== 'object' || v === null || Array.isArray(v)) return null;
+    const proto = Object.getPrototypeOf(v) as unknown;
+    if (proto !== Object.prototype && proto !== null) return null;
+    if (Object.getOwnPropertySymbols(v).length !== 0) return null;
+    const own = Object.keys(v);
+    const out: Record<string, unknown> = Object.create(null) as Record<string, unknown>;
+    for (const k of own) {
+      const desc = Object.getOwnPropertyDescriptor(v, k);
+      if (!desc || !desc.enumerable || !('value' in desc)) return null;
+      out[k] = desc.value;
+    }
+    return out;
+  } catch {
+    return null;
+  }
+}
+
 export class UndoQueue {
   private readonly items = new Map<string, PendingChange>();
   private lastNow = 0;
@@ -78,9 +97,20 @@ export class UndoQueue {
     private readonly clock: Clock,
     opts: UndoOptions = {},
   ) {
-    this.minDelayMs = opts.minDelayMs ?? 1000;
-    this.maxDelayMs = opts.maxDelayMs ?? 30 * 24 * 3600 * 1000;
-    this.maxPending = opts.maxPending ?? 256;
+    if (typeof clock !== 'function') throw new FlowError('BAD_CLOCK');
+    if (typeof opts !== 'object' || opts === null || Array.isArray(opts)) {
+      throw new FlowError('BAD_OPTION');
+    }
+    try {
+      const rawMin = opts.minDelayMs;
+      const rawMax = opts.maxDelayMs;
+      const rawMaxPending = opts.maxPending;
+      this.minDelayMs = rawMin === undefined ? 1000 : rawMin;
+      this.maxDelayMs = rawMax === undefined ? 30 * 24 * 3600 * 1000 : rawMax;
+      this.maxPending = rawMaxPending === undefined ? 256 : rawMaxPending;
+    } catch {
+      throw new FlowError('BAD_OPTION');
+    }
     if (
       !isTime(this.minDelayMs) ||
       !isTime(this.maxDelayMs) ||
@@ -101,25 +131,46 @@ export class UndoQueue {
 
   /** Queue a change. @throws FlowError BAD_CHANGE | DUPLICATE_ID | QUEUE_FULL | BAD_CLOCK */
   submit(input: SubmitInput): PendingChange {
-    if (!ID_RE.test(input.id) || !KIND_RE.test(input.kind)) throw new FlowError('BAD_CHANGE');
-    if (typeof input.summary !== 'string' || input.summary.length === 0 || input.summary.length > MAX_SUMMARY)
+    if (typeof input !== 'object' || input === null || Array.isArray(input)) {
       throw new FlowError('BAD_CHANGE');
-    if (typeof input.payload !== 'string' || input.payload.length > MAX_PAYLOAD)
+    }
+    let id: unknown;
+    let kind: unknown;
+    let summary: unknown;
+    let payload: unknown;
+    let delayMs: unknown;
+    try {
+      id = input.id;
+      kind = input.kind;
+      summary = input.summary;
+      payload = input.payload;
+      delayMs = input.delayMs;
+    } catch {
       throw new FlowError('BAD_CHANGE');
-    if (!isTime(input.delayMs) || input.delayMs < this.minDelayMs || input.delayMs > this.maxDelayMs)
+    }
+    if (typeof id !== 'string' || !ID_RE.test(id) || typeof kind !== 'string' || !KIND_RE.test(kind)) {
       throw new FlowError('BAD_CHANGE');
-    if (this.items.has(input.id)) throw new FlowError('DUPLICATE_ID');
+    }
+    if (typeof summary !== 'string' || summary.length === 0 || summary.length > MAX_SUMMARY)
+      throw new FlowError('BAD_CHANGE');
+    if (typeof payload !== 'string' || payload.length > MAX_PAYLOAD)
+      throw new FlowError('BAD_CHANGE');
+    if (!isTime(delayMs) || delayMs < this.minDelayMs || delayMs > this.maxDelayMs)
+      throw new FlowError('BAD_CHANGE');
+    if (this.items.has(id)) throw new FlowError('DUPLICATE_ID');
     let pending = 0;
     for (const c of this.items.values()) if (c.status === 'pending') pending++;
     if (pending >= this.maxPending) throw new FlowError('QUEUE_FULL');
     const now = this.now();
+    const activatesAt = now + delayMs;
+    if (!Number.isSafeInteger(activatesAt) || activatesAt < now) throw new FlowError('BAD_CHANGE');
     const c: PendingChange = {
-      id: input.id,
-      kind: input.kind,
-      summary: input.summary,
-      payload: input.payload,
+      id,
+      kind,
+      summary,
+      payload,
       createdAt: now,
-      activatesAt: now + input.delayMs,
+      activatesAt,
       status: 'pending',
     };
     this.items.set(c.id, c);
@@ -128,6 +179,7 @@ export class UndoQueue {
 
   /** Cancel a pending change strictly before its activation time. Never throws for refusals. */
   cancel(id: string): CancelResult {
+    if (typeof id !== 'string') return { ok: false, reason: 'NOT_FOUND' };
     const c = this.items.get(id);
     if (c === undefined) return { ok: false, reason: 'NOT_FOUND' };
     if (c.status === 'cancelled') return { ok: false, reason: 'ALREADY_CANCELLED' };
@@ -148,7 +200,7 @@ export class UndoQueue {
 
   /** Mark a due change as activated (the caller then performs the real action). @throws FlowError INVALID_TRANSITION */
   activate(id: string): PendingChange {
-    const c = this.items.get(id);
+    const c = typeof id === 'string' ? this.items.get(id) : undefined;
     const now = this.now();
     if (c === undefined || c.status !== 'pending' || now < c.activatesAt)
       throw new FlowError('INVALID_TRANSITION');
@@ -159,8 +211,8 @@ export class UndoQueue {
 
   /** Record that an activated change took effect on chain; from here it can never be cancelled. */
   markExecuted(id: string, ref: string): PendingChange {
-    const c = this.items.get(id);
-    if (c === undefined || c.status !== 'activated' || !REF_RE.test(ref))
+    const c = typeof id === 'string' ? this.items.get(id) : undefined;
+    if (c === undefined || c.status !== 'activated' || typeof ref !== 'string' || !REF_RE.test(ref))
       throw new FlowError('INVALID_TRANSITION');
     const next: PendingChange = { ...c, status: 'executed', executedRef: ref };
     this.items.set(id, next);
@@ -169,13 +221,14 @@ export class UndoQueue {
 
   /** Milliseconds left to cancel, or 0 when the window is closed or the change is not pending. */
   remainingMs(id: string): number {
+    if (typeof id !== 'string') return 0;
     const c = this.items.get(id);
     if (c === undefined || c.status !== 'pending') return 0;
     return Math.max(0, c.activatesAt - this.now());
   }
 
   get(id: string): PendingChange | undefined {
-    return this.items.get(id);
+    return typeof id === 'string' ? this.items.get(id) : undefined;
   }
 
   /** All changes ordered by (createdAt, id). */
@@ -196,54 +249,74 @@ export class UndoQueue {
    */
   static restore(clock: Clock, data: unknown, opts: UndoOptions = {}): UndoQueue {
     const q = new UndoQueue(clock, opts);
-    if (typeof data !== 'object' || data === null) throw new FlowError('BAD_SNAPSHOT');
-    const d = data as { lastNow?: unknown; items?: unknown };
-    if (!isTime(d.lastNow) || !Array.isArray(d.items) || d.items.length > 100000)
+    const snap = readOwnDataObject(data);
+    if (snap === null) throw new FlowError('BAD_SNAPSHOT');
+    const lastNow = snap['lastNow'];
+    const rawList = snap['items'];
+    if (!isTime(lastNow) || !Array.isArray(rawList) || rawList.length > 100000)
       throw new FlowError('BAD_SNAPSHOT');
-    q.lastNow = d.lastNow;
-    for (const raw of d.items as unknown[]) {
-      if (typeof raw !== 'object' || raw === null) throw new FlowError('BAD_SNAPSHOT');
-      const r = raw as Record<string, unknown>;
+    const itemsList: readonly unknown[] = rawList;
+    q.lastNow = lastNow;
+    for (let i = 0; i < itemsList.length; i += 1) {
+      let elem: unknown;
+      try {
+        if (!Object.hasOwn(itemsList, i)) throw new FlowError('BAD_SNAPSHOT');
+        elem = itemsList[i];
+      } catch {
+        throw new FlowError('BAD_SNAPSHOT');
+      }
+      const r = readOwnDataObject(elem);
+      if (r === null) throw new FlowError('BAD_SNAPSHOT');
       const st = r['status'];
+      const id = r['id'];
+      const kind = r['kind'];
+      const summary = r['summary'];
+      const payload = r['payload'];
+      const createdAt = r['createdAt'];
+      const activatesAt = r['activatesAt'];
       if (
-        typeof r['id'] !== 'string' ||
-        !ID_RE.test(r['id']) ||
-        typeof r['kind'] !== 'string' ||
-        !KIND_RE.test(r['kind']) ||
-        typeof r['summary'] !== 'string' ||
-        r['summary'].length === 0 ||
-        r['summary'].length > MAX_SUMMARY ||
-        typeof r['payload'] !== 'string' ||
-        r['payload'].length > MAX_PAYLOAD ||
-        !isTime(r['createdAt']) ||
-        !isTime(r['activatesAt']) ||
-        r['activatesAt'] < r['createdAt'] ||
+        typeof id !== 'string' ||
+        !ID_RE.test(id) ||
+        typeof kind !== 'string' ||
+        !KIND_RE.test(kind) ||
+        typeof summary !== 'string' ||
+        summary.length === 0 ||
+        summary.length > MAX_SUMMARY ||
+        typeof payload !== 'string' ||
+        payload.length > MAX_PAYLOAD ||
+        !isTime(createdAt) ||
+        !isTime(activatesAt) ||
+        activatesAt < createdAt ||
         (st !== 'pending' && st !== 'cancelled' && st !== 'activated' && st !== 'executed') ||
-        q.items.has(r['id'])
+        q.items.has(id)
       ) {
         throw new FlowError('BAD_SNAPSHOT');
       }
       const base: PendingChange = {
-        id: r['id'],
-        kind: r['kind'],
-        summary: r['summary'],
-        payload: r['payload'],
-        createdAt: r['createdAt'],
-        activatesAt: r['activatesAt'],
+        id,
+        kind,
+        summary,
+        payload,
+        createdAt,
+        activatesAt,
         status: st,
       };
       let c: PendingChange = base;
       if (st === 'cancelled') {
-        if (!isTime(r['cancelledAt'])) throw new FlowError('BAD_SNAPSHOT');
-        c = { ...base, cancelledAt: r['cancelledAt'] };
-      } else if (st === 'activated' || st === 'executed') {
-        if (!isTime(r['activatedAt']) || r['activatedAt'] < r['activatesAt'])
+        const cancelledAt = r['cancelledAt'];
+        if (!isTime(cancelledAt) || cancelledAt < createdAt || cancelledAt >= activatesAt)
           throw new FlowError('BAD_SNAPSHOT');
-        c = { ...base, activatedAt: r['activatedAt'] };
+        c = { ...base, cancelledAt };
+      } else if (st === 'activated' || st === 'executed') {
+        const activatedAt = r['activatedAt'];
+        if (!isTime(activatedAt) || activatedAt < activatesAt)
+          throw new FlowError('BAD_SNAPSHOT');
+        c = { ...base, activatedAt };
         if (st === 'executed') {
-          if (typeof r['executedRef'] !== 'string' || !REF_RE.test(r['executedRef']))
+          const executedRef = r['executedRef'];
+          if (typeof executedRef !== 'string' || !REF_RE.test(executedRef))
             throw new FlowError('BAD_SNAPSHOT');
-          c = { ...c, executedRef: r['executedRef'] };
+          c = { ...c, executedRef };
         }
       }
       q.items.set(c.id, c);
