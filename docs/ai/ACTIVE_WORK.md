@@ -1,3 +1,12 @@
+# Trimmed W5 independent beta verifier salvage — PR #665 (Owner Decision D7b) (2026-12-21)
+
+- Worker: Antigravity subagent in isolated worktree `/home/antigravity/wt-w5-665`.
+- Branch: `feat/w5-independent-beta-trimmed`; base: `origin/main` `26af5911131e6596b074e5ee185f1c7f39799374`.
+- Owned paths: `verification/independent-beta/**` and this additive `docs/ai/ACTIVE_WORK.md` entry. No production code, tests, dependencies, workflows, or stopped/archived products touched.
+- Acceptance: import `verification/independent-beta/` from `origin/nodata/elegant-tesla-kpeojx` (`429dc6e4ae4a539c4be5c2c50b97f3e00e2df867`, PR #665) without the 11 raw `results/*/run.json` files (17,134,685 bytes) per Owner Decision D7b (Option A), keeping total size well under 1 MB; document the preserved raw evidence links and note current `main` (`26af5911`) line/status discrepancies in `README.md` and `HANDOFF.md`; pass `selftest.test.mjs` at default scale and `W5_PROPERTY_SCALE=10`, lean reachability check, `scripts/scan-secrets.sh`, and `git diff --check`. Local commit only (coordinator verifies and pushes).
+
+---
+
 # GP-CS-ENGINEERING-01 • dormant confidential payment review (2026-12-15)
 
 Codex coordinator on `feat/gp-cs-01-dormant-review`, base `2dc73377bb61f8286cd8b8de7eed9911cf85dfb4`. Scope per #990 revision 3. Reviewed open PRs, remote branches and released lease generation 88. Additive claim only.
