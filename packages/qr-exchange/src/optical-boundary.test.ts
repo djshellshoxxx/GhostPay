@@ -841,7 +841,7 @@ describe('jsQR frame decoder boundary (DEF-A-3 fixed)', () => {
     const decoder = await getDecoder();
     expect(decoder.decode(qrFrame)).toBe(QR_TEXT);
     for (const dw of [-3, -1, 1, 2, 7]) {
-      let out: string | null = null;
+      let out: string | null;
       try {
         out = decoder.decode({ data: qrFrame.data, width: qrFrame.width + dw, height: qrFrame.height });
       } catch {
