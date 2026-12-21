@@ -6536,3 +6536,22 @@ Status: COMPLETED & QUALIFIED (`2026-12-21`):
 - `@ghostpay/tron-adapter`: `build`, `typecheck`, `lint`, Vitest 11/11 files, 115/115 tests passed (incl. 1,000-trial seeded fuzz, `node:vm` cross-realm, `Proxy`/`SharedArrayBuffer`/detached-buffer, getter TOCTOU, RPC path control-char, and `VIEW_TAG_MISMATCH -> KEY_MISMATCH` checks); coverage **95.35% Stmts, 94.27% Branch, 100% Funcs, 97.69% Lines**.
 - `@ghostpay/chain-tron`: `build`, `typecheck`, `lint`, Vitest 7/7 files, 60/60 tests passed (incl. 1,000-run fast-check fuzz & mid-call zeroize isolation); coverage **96.66% Stmts, 94.15% Branch, 100% Funcs, 100% Lines**.
 - Downstream checks: `@ghostpay/cli` `typecheck` + 3/3 affected files (132/132 tests); `@ghostpay/web` `typecheck` + 5/5 `src/features/tron` files (66/66 tests); `bash scripts/scan-secrets.sh` clean; independent read-only review (`0b32e9b41c852f332e91ceba07de7150`) -> **PASS (0 Critical/High/Medium)**.
+
+## BTC Silent Payments reorg, scanner, signer, and key-zeroization hardening — 2026-12-21 UTC
+
+Worker: Antigravity (`btc-hardening` lane). Branch: `fix/btc-silent-payments-reorg-signer-hardening`. Base SHA: `origin/main` `26af5911131e6596b074e5ee185f1c7f39799374`.
+Status: **COMPLETED & QUALIFIED** (ready for Draft PR review).
+
+Owned paths:
+- `packages/btc-silent-payments/src/{scan/state.ts,scan/scanner.ts,scan/blindbit.ts,scan/headersync.ts,spend.ts,witness.ts,keys.ts,bip32.ts,adapter.ts}`
+- `packages/btc-silent-payments/src/hardening.regressions.test.ts` (regression + 1,000-run seeded fast-check fuzz suite)
+- This additive claim in `docs/ai/ACTIVE_WORK.md`.
+
+Zero open PR overlap verified (`packages/light-indexer/**` is actively owned by PR #1047 / PR #1035 and is intentionally untouched; zero open PR touches `packages/btc-silent-payments/**`). Keep mainnet disabled and all stopped/dormant features untouched.
+
+Qualification evidence:
+- `@ghostpay/btc-silent-payments`: `npm run build`, `npm run typecheck`, `npm run lint` PASS; `npm test -- --run` PASS (**35/35 files, 588/588 tests**, coverage **97.03% Stmts, 95.48% Branch, 97.98% Funcs, 99.18% Lines**).
+- `@ghostpay/cli`: `npm run typecheck` PASS; targeted `vitest run src/cli.test.ts src/chain-commands.test.ts src/scan-commands.test.ts --coverage=false` PASS (**3/3 files, 132/132 tests**).
+- `@ghostpay/web`: `npm run typecheck` PASS; `vitest run src/features/btc --coverage=false` PASS (**24 passed | 1 skipped `regtest.e2e.test.ts` (25), 272 passed | 1 skipped (273)**).
+- `bash scripts/scan-secrets.sh`: `OK: no committed env files or key material found.`
+- Independent read-only code review (`80d0f6a3`): **PASS (0 Critical, 0 High, 0 Medium)**; 2 minor Low residual edges noted (`headersync.ts:301-304` clamping invalid inner tip below `checkpointHeight - 1`, and pre-existing `state.ts:309-314` default `hashAt` missing response shape check on custom untrusted `TweakSource`).

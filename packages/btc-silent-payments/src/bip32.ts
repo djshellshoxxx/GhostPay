@@ -83,10 +83,15 @@ export function bip32Child(parent: Bip32Node, index: number): Bip32Node {
  */
 export function bip32Derive(seed: Uint8Array, path: readonly number[]): Bip32Node {
   let node = bip32Master(seed);
-  for (const index of path) {
-    const next = bip32Child(node, index);
+  try {
+    for (const index of path) {
+      const next = bip32Child(node, index);
+      zeroize(node.privateKey, node.chainCode);
+      node = next;
+    }
+    return node;
+  } catch (e) {
     zeroize(node.privateKey, node.chainCode);
-    node = next;
+    throw e;
   }
-  return node;
 }
