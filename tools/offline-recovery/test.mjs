@@ -664,13 +664,23 @@ test('build.mjs: produces byte-identical deterministic HTML with valid strict SH
     const sha2 = createHash('sha256').update(html2, 'utf8').digest('hex');
     assert.equal(sha1, sha2);
 
-    // Exact CSP verification
-    const styleMatch = html1.match(/<style>([\s\S]*?)<\/style>/);
-    const scriptMatch = html1.match(/<script>([\s\S]*?)<\/script>/);
-    assert.ok(styleMatch, 'inline <style> missing');
-    assert.ok(scriptMatch, 'inline <script> missing');
-    const styleHash = createHash('sha256').update(styleMatch[1], 'utf8').digest('base64');
-    const scriptHash = createHash('sha256').update(scriptMatch[1], 'utf8').digest('base64');
+    // Exact CSP verification (indexOf/lastIndexOf avoids HTML-tag regexes flagged by CodeQL)
+    const extractUniqueTagBody = (html, tag) => {
+      const open = `<${tag}>`;
+      const close = `</${tag}>`;
+      const start = html.indexOf(open);
+      const end = html.lastIndexOf(close);
+      assert.notEqual(start, -1, `inline ${open} missing`);
+      assert.notEqual(end, -1, `closing ${close} missing`);
+      assert.equal(html.indexOf(open, start + open.length), -1, `duplicate ${open} found`);
+      assert.equal(html.indexOf(close), end, `duplicate ${close} found`);
+      assert.ok(end > start + open.length, `empty ${open} body`);
+      return html.slice(start + open.length, end);
+    };
+    const styleBody = extractUniqueTagBody(html1, 'style');
+    const scriptBody = extractUniqueTagBody(html1, 'script');
+    const styleHash = createHash('sha256').update(styleBody, 'utf8').digest('base64');
+    const scriptHash = createHash('sha256').update(scriptBody, 'utf8').digest('base64');
     const expectedCsp = `default-src 'none'; script-src 'sha256-${scriptHash}'; style-src 'sha256-${styleHash}'; connect-src 'none'; form-action 'none'; base-uri 'none'`;
     assert.ok(
       html1.includes(`<meta http-equiv="Content-Security-Policy" content="${expectedCsp}">`),
@@ -678,7 +688,7 @@ test('build.mjs: produces byte-identical deterministic HTML with valid strict SH
     );
 
     // Safety checks on built single-file artifact
-    assert.doesNotMatch(scriptMatch[1], /<\/script/i, 'script body must not contain </script');
+    assert.doesNotMatch(scriptBody, /<\/script/i, 'script body must not contain </script');
     assert.doesNotMatch(html1, /https?:\/\/|wss?:\/\//i, 'offline HTML must not contain external URLs');
     assert.doesNotMatch(html1, /\.innerHTML\s*=|\.outerHTML\s*=/, 'offline HTML must not contain innerHTML/outerHTML assignments');
     assert.doesNotMatch(html1, /@ghostpay\//, 'offline HTML must not reference @ghostpay/* packages');
