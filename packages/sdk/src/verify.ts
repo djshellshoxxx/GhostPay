@@ -1,8 +1,9 @@
-import { wrapInvoice } from './errors.js';
+import { SdkInputError, SdkInvoiceError, wrapInvoice } from './errors.js';
 import {
   checkExpiry,
   parseFragment,
   InvoiceError,
+  SchemaError,
   type Invoice,
   type ParsedInvoice,
   type TrustLevel,
@@ -72,6 +73,95 @@ function inTestRange(chainId: number): boolean {
   return chainId >= TEST_CHAIN_ID_MIN && chainId <= TEST_CHAIN_ID_MAX;
 }
 
+function validatePolicyOptions(options: Omit<VerifyOptions, 'pinnedSigners'>): {
+  readonly nowSeconds: number;
+  readonly mode: 'live' | 'test' | 'any';
+  readonly expectedChainId?: number;
+} {
+  if (typeof options !== 'object' || options === null || Array.isArray(options)) {
+    throw new SdkInputError('options');
+  }
+  const { nowSeconds, expectedChainId } = options;
+  const mode = options.mode === undefined ? 'live' : options.mode;
+  if (typeof nowSeconds !== 'number' || !Number.isSafeInteger(nowSeconds) || nowSeconds < 0) {
+    throw new SdkInvoiceError(new SchemaError('now'));
+  }
+  if (mode !== 'live' && mode !== 'test' && mode !== 'any') {
+    throw new SdkInputError('mode');
+  }
+  if (
+    expectedChainId !== undefined &&
+    (typeof expectedChainId !== 'number' || !Number.isSafeInteger(expectedChainId) || expectedChainId < 1)
+  ) {
+    throw new SdkInputError('expectedChainId');
+  }
+  return expectedChainId === undefined ? { nowSeconds, mode } : { nowSeconds, mode, expectedChainId };
+}
+
+interface ParsedSnapshot {
+  readonly chainId: number;
+  readonly expiresAt: number;
+  readonly quoteExpiresAt: number;
+  readonly lineItemsLength: number;
+  readonly memo: string | undefined;
+  readonly valid: boolean;
+  readonly pinned: boolean;
+  readonly encrypted: boolean;
+}
+
+function snapshotParsedInvoice(parsed: ParsedInvoice): ParsedSnapshot {
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    throw new SdkInputError('parsed');
+  }
+  const { invoice, verification, encrypted } = parsed;
+  if (
+    typeof invoice !== 'object' ||
+    invoice === null ||
+    Array.isArray(invoice) ||
+    typeof verification !== 'object' ||
+    verification === null ||
+    Array.isArray(verification)
+  ) {
+    throw new SdkInputError('parsed');
+  }
+  const { chainId, expiresAt, quote, lineItems, memo } = invoice;
+  if (
+    typeof chainId !== 'number' ||
+    !Number.isSafeInteger(chainId) ||
+    chainId < 1 ||
+    typeof expiresAt !== 'number' ||
+    !Number.isSafeInteger(expiresAt) ||
+    expiresAt < 0 ||
+    typeof quote !== 'object' ||
+    quote === null ||
+    Array.isArray(quote)
+  ) {
+    throw new SdkInputError('parsed');
+  }
+  const { expiresAt: quoteExpiresAt } = quote;
+  if (
+    typeof quoteExpiresAt !== 'number' ||
+    !Number.isSafeInteger(quoteExpiresAt) ||
+    quoteExpiresAt < 0 ||
+    !Array.isArray(lineItems) ||
+    (memo !== undefined && typeof memo !== 'string')
+  ) {
+    throw new SdkInputError('parsed');
+  }
+  const valid = verification.signatureValid === true;
+  const pinned = valid && verification.signerPinned === true;
+  return {
+    chainId,
+    expiresAt,
+    quoteExpiresAt,
+    lineItemsLength: lineItems.length,
+    memo,
+    valid,
+    pinned,
+    encrypted: encrypted === true,
+  };
+}
+
 /**
  * Pure verdict over an already parsed invoice. No network, no clock, no randomness.
  *
@@ -84,33 +174,37 @@ function inTestRange(chainId: number): boolean {
  * @param options Clock value and policy.
  * @returns Verdict with deterministic warning order.
  * @throws {SdkInvoiceError} If `nowSeconds` is not a non-negative safe integer.
+ * @throws {SdkInputError} If `parsed`, `options`, `mode`, or `expectedChainId` is malformed.
  * @security Fails closed: any invalid signature yields `ok: false`. Treat `ok: true` as "no known problem", never as "safe seller".
  * @testVector verdict-matrix
  */
 export function verifyInvoice(parsed: ParsedInvoice, options: Omit<VerifyOptions, 'pinnedSigners'>): Verdict {
-  const { invoice, verification } = parsed;
-  const expiry = wrapInvoice(() => checkExpiry(invoice, options.nowSeconds));
-  const mode = options.mode ?? 'live';
-  const testChain = inTestRange(invoice.chainId);
-  const marked = invoice.memo?.startsWith(TEST_MEMO_PREFIX) === true;
+  const { nowSeconds, mode, expectedChainId } = validatePolicyOptions(options);
+  const snap = snapshotParsedInvoice(parsed);
+  const expiry = wrapInvoice(() =>
+    checkExpiry({ expiresAt: snap.expiresAt, quote: { expiresAt: snap.quoteExpiresAt } } as Invoice, nowSeconds),
+  );
+  const testChain = inTestRange(snap.chainId);
+  const marked = snap.memo?.startsWith(TEST_MEMO_PREFIX) === true;
   const test = testChain && marked;
   const w: VerdictWarning[] = [];
-  const add = (code: WarningCode, severity: Severity): void => void w.push({ code, severity });
+  const add = (code: WarningCode, severity: Severity): void => void w.push(Object.freeze({ code, severity }));
 
-  const valid = verification.signatureValid;
+  const { valid, pinned, encrypted } = snap;
   if (!valid) add('invalid-signature', 'block');
   if (expiry.invoiceExpired) add('invoice-expired', 'block');
-  if (options.expectedChainId !== undefined && options.expectedChainId !== invoice.chainId) add('chain-mismatch', 'block');
+  if (expectedChainId !== undefined && expectedChainId !== snap.chainId) add('chain-mismatch', 'block');
   if (testChain && mode === 'live') add('test-invoice-in-live-mode', 'block');
   if (!testChain && mode === 'test') add('live-invoice-in-test-mode', 'block');
   if (testChain && !marked) add('test-chain-without-marker', 'warn');
   if (!expiry.invoiceExpired && expiry.quoteExpired) add('quote-expired', 'warn');
   if (!expiry.invoiceExpired && expiry.secondsRemaining < EXPIRES_SOON_SECONDS) add('expires-soon', 'warn');
-  if (valid && !verification.signerPinned) add('unpinned-signer', 'warn');
-  if (!parsed.encrypted && invoice.lineItems.length > 0) add('unencrypted-private-part', 'info');
+  if (valid && !pinned) add('unpinned-signer', 'warn');
+  if (!encrypted && snap.lineItemsLength > 0) add('unencrypted-private-part', 'info');
 
-  const blockers = w.filter((x) => x.severity === 'block').map((x) => x.code);
-  const trust: TrustLevel = !valid ? 'invalid-signature' : verification.signerPinned ? 'trusted-seller' : 'valid-signature';
+  const warnings = Object.freeze(w);
+  const blockers = Object.freeze(w.filter((x) => x.severity === 'block').map((x) => x.code));
+  const trust: TrustLevel = !valid ? 'invalid-signature' : pinned ? 'trusted-seller' : 'valid-signature';
   return {
     ok: blockers.length === 0,
     signature: valid ? 'valid' : 'invalid',
@@ -120,7 +214,7 @@ export function verifyInvoice(parsed: ParsedInvoice, options: Omit<VerifyOptions
     quoteExpired: expiry.quoteExpired,
     secondsRemaining: expiry.secondsRemaining,
     test,
-    warnings: w,
+    warnings,
     blockers,
   };
 }
@@ -131,16 +225,30 @@ export function verifyInvoice(parsed: ParsedInvoice, options: Omit<VerifyOptions
  * @param fragment Fragment string (bearer secret: never log it).
  * @param options Clock, pinned signers and policy.
  * @returns `parsed: false` with the invoice-schema error code, or the invoice plus its verdict.
- * @throws {SdkInvoiceError} Only if `nowSeconds` is invalid.
+ * @throws {SdkInvoiceError} If `nowSeconds` is invalid.
+ * @throws {SdkInputError} If `options`, `mode`, or `expectedChainId` is invalid.
  * @security Parse failures (including unexpected ones, as `UNKNOWN`) are reported by code only (no input echoed) and never yield a verdict. No network is used.
  * @testVector verdict-matrix
  */
 export async function verifyFragment(fragment: string, options: VerifyOptions): Promise<FragmentVerification> {
+  const policy = validatePolicyOptions(options);
+  const rawPins = options.pinnedSigners;
   let parsed: ParsedInvoice;
   try {
-    parsed = await parseFragment(fragment, options.pinnedSigners === undefined ? {} : { pinnedSigners: options.pinnedSigners });
+    let parseOpts: { readonly pinnedSigners?: readonly string[] } = {};
+    if (rawPins !== undefined) {
+      if (!Array.isArray(rawPins)) throw new TypeError('invalid pinnedSigners');
+      const pins: string[] = [];
+      for (let i = 0; i < rawPins.length; i++) {
+        const pin: unknown = rawPins[i];
+        if (typeof pin !== 'string') throw new TypeError('invalid pinnedSigner');
+        pins.push(pin);
+      }
+      parseOpts = { pinnedSigners: pins };
+    }
+    parsed = await parseFragment(fragment, parseOpts);
   } catch (e) {
     return { parsed: false, invoiceCode: e instanceof InvoiceError ? e.code : 'UNKNOWN', verdict: undefined };
   }
-  return { parsed: true, invoice: parsed.invoice, verdict: verifyInvoice(parsed, options) };
+  return { parsed: true, invoice: parsed.invoice, verdict: verifyInvoice(parsed, policy) };
 }

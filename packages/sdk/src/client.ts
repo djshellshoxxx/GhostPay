@@ -1,6 +1,6 @@
 import type { Invoice, NewInvoice, ParsedInvoice, ParseOptions, RandomSource, SignedInvoice } from '@ghostpay/invoice-schema';
-import { buildInvoice, encodeInvoiceLink, parseInvoiceLink, signInvoiceWith, type LinkOptions } from './builder.js';
-import { SdkInvoiceError } from './errors.js';
+import { buildInvoice, encodeInvoiceLink, extractInvoiceFragment, parseInvoiceLink, signInvoiceWith, type LinkOptions } from './builder.js';
+import { SdkConfigError, SdkInvoiceError } from './errors.js';
 import { TypedEmitter, type SdkEventListener } from './events.js';
 import { createMerchantApi, normalizeBaseUrl, type FetchLike, type MerchantApi } from './merchant.js';
 import { verifyFragment, type FragmentVerification, type VerifyOptions } from './verify.js';
@@ -40,14 +40,27 @@ export interface GhostPayClient {
  * @remarks Creating the client performs NO network calls, reads no storage, and starts no
  * timers. Telemetry is local only: events go to listeners you register, nowhere else.
  *
- * @throws {SdkConfigError} If `baseUrl` is not https (or loopback http), or carries credentials/query/fragment.
+ * @throws {SdkConfigError} If options are malformed, `apiKey` is unsafe, or `baseUrl` is not https (or loopback http) without credentials/query/fragment.
  * @security Untrusted inputs (links, responses) are validated before use; errors are typed and never echo input.
  */
 export function createClient(options: ClientOptions = {}): GhostPayClient {
+  if (typeof options !== 'object' || options === null || Array.isArray(options)) {
+    throw new SdkConfigError('options must be an object');
+  }
+  if (options.now !== undefined && typeof options.now !== 'function') {
+    throw new SdkConfigError('now must be a function');
+  }
+  if (options.fetch !== undefined && typeof options.fetch !== 'function') {
+    throw new SdkConfigError('fetch must be a function');
+  }
+  if (options.onEvent !== undefined && typeof options.onEvent !== 'function') {
+    throw new SdkConfigError('onEvent must be a function');
+  }
   const emitter = new TypedEmitter();
   const nowMs = options.now ?? ((): number => Date.now());
   if (options.onEvent !== undefined) emitter.on(options.onEvent);
   const baseUrl = options.baseUrl === undefined ? undefined : normalizeBaseUrl(options.baseUrl);
+  const merchant = createMerchantApi({ baseUrl, fetch: options.fetch, apiKey: options.apiKey, nowMs, emitter });
 
   const guarded = async <T>(fn: () => Promise<T> | T): Promise<T> => {
     try {
@@ -80,22 +93,23 @@ export function createClient(options: ClientOptions = {}): GhostPayClient {
       toLink: (signed, o) =>
         guarded(async () => {
           const link = await encodeInvoiceLink(signed, o);
-          emitter.emit({ type: 'invoice.linked', at: nowMs(), encrypted: o?.encrypt === true, length: link.length });
+          const encrypted = o?.encrypt === true || o?.passphrase !== undefined;
+          emitter.emit({ type: 'invoice.linked', at: nowMs(), encrypted, length: link.length });
           return link;
         }),
       parseLink: (link, o) => guarded(() => parseInvoiceLink(link, o)),
       verify: async (link, o) => {
-        const at = typeof link === 'string' ? link.indexOf('#') : -1;
-        const result = await verifyFragment(at === -1 ? '' : link.slice(at), {
+        const fragment = extractInvoiceFragment(link) ?? '';
+        const result = await verifyFragment(fragment, {
           ...o,
           nowSeconds: o?.nowSeconds ?? Math.floor(nowMs() / 1000),
         });
         if (result.parsed)
-          emitter.emit({ type: 'invoice.verified', at: nowMs(), ok: result.verdict.ok, trust: result.verdict.trust, blockers: result.verdict.blockers });
+          emitter.emit({ type: 'invoice.verified', at: nowMs(), ok: result.verdict.ok, trust: result.verdict.trust, blockers: [...result.verdict.blockers] });
         else emitter.emit({ type: 'invoice.rejected', at: nowMs(), invoiceCode: result.invoiceCode });
         return result;
       },
     },
-    merchant: createMerchantApi({ baseUrl, fetch: options.fetch, apiKey: options.apiKey, nowMs, emitter }),
+    merchant,
   };
 }

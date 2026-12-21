@@ -1,3 +1,5 @@
+import { SdkInputError } from './errors.js';
+
 /**
  * Local-only observability events. They carry codes, counts and booleans only: never
  * fragments, keys, memos, line items, API keys, URLs with identifiers or response bodies.
@@ -35,6 +37,7 @@ export class TypedEmitter {
 
   /** @returns An unsubscribe function (idempotent). */
   public on(listener: SdkEventListener): () => void {
+    if (typeof listener !== 'function') throw new SdkInputError('listener');
     this.listeners.add(listener);
     return () => {
       this.listeners.delete(listener);

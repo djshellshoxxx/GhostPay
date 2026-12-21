@@ -1,3 +1,13 @@
+# `@ghostpay/sdk` security hardening & 12.5k fuzz port (PR #1029) — 2026-12-21
+
+- Worker: Antigravity subagent (worktree `/home/antigravity/wt-sdk-1029`).
+- Branch: `fix/sdk-security-hardening-1029`; base `origin/main` `26af5911131e6596b074e5ee185f1c7f39799374`.
+- Donor: PR #1029 (`origin/fix/sdk-security-hardening-fuzz`, commit `8b6a939bfefa2e4ae7d2810d5c87753045819624`).
+- Owned paths: `packages/sdk/src/**` and this additive `docs/ai/ACTIVE_WORK.md` claim.
+- Acceptance: port the 8 `packages/sdk/src/` files cleanly onto `origin/main` (zero `packages/sdk/` changes between `#1029` merge-base `d428dffc` and `origin/main` `26af5911`); reproduce and fix any concrete defects found during security review with failing regression tests first; build workspace deps + `@ghostpay/sdk`; pass `typecheck`, `lint`, `test` (coverage thresholds unchanged, 12.5k seeded fuzz runs), zero `node:*` imports in production `packages/sdk/src/*.ts`, `scripts/scan-secrets.sh`, and `git diff --check`; record read-only comparison of `merchant.ts` against PR #1033 (`9406a47e`); local commit only (no push, no PR).
+
+---
+
 # GP-CS-ENGINEERING-01 • dormant confidential payment review (2026-12-15)
 
 Codex coordinator on `feat/gp-cs-01-dormant-review`, base `2dc73377bb61f8286cd8b8de7eed9911cf85dfb4`. Scope per #990 revision 3. Reviewed open PRs, remote branches and released lease generation 88. Additive claim only.
