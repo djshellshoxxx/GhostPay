@@ -960,7 +960,7 @@ Behavior and limits:
 
 - A proxy self-test runs before the first request. If it fails, the command stops with `TOR_PROXY_UNREACHABLE`; there is no clearnet fallback.
 - A `.onion` RPC endpoint without Tor is refused (`TOR_REQUIRED_FOR_ONION`).
-- Read-only RPC requests are retried up to twice with backoff. Transaction submissions are never retried, and this CLI does not sign or send transactions.
+- Read-only RPC requests are retried up to twice with backoff. The CLI fixes this count: `GHOSTPAY_TOR_RETRIES` and `GHOSTPAY_TOR_BASE_DELAY_MS` are accepted but do not change CLI retries. Transaction submissions are never retried, and this CLI does not sign or send transactions.
 - Tor hides your IP address from the RPC endpoint and keeps name lookups off your local resolver. It does not hide on-chain links, amounts or timing, and the endpoint still sees every request. This is not an anonymity guarantee; see [privacy limits](../../docs/user/privacy-limits.md).
 - Cancelling a command aborts its in-flight RPC request, including through the shared request, byte and time budget.
 
