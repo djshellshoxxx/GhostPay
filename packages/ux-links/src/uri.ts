@@ -2,7 +2,7 @@ import { fail } from './errors.js';
 import { parseAmount, validateAsset } from './amount.js';
 import { validateText } from './text.js';
 import { validateMetaAddress } from './target.js';
-import { isPosInt } from './validate.js';
+import { isPosInt, snapshotFields } from './validate.js';
 
 /** Maximum accepted URI length in UTF-16 units (checked before any parsing). */
 export const MAX_URI_LENGTH = 2048;
@@ -52,19 +52,20 @@ function validateSecret(v: unknown): string {
  * @testVector uri-canonical
  */
 export function buildPaymentUri(p: PaymentUri): string {
-  const target = validateMetaAddress(p.target);
+  const s = snapshotFields(p, ['target', 'amount', 'asset', 'chainId', 'expiresAt', 'memo', 'secret'], 'URI_FORMAT', 'uri');
+  const target = validateMetaAddress(s['target']);
   const q: Record<(typeof QUERY_ORDER)[number], string | undefined> = {
-    amount: p.amount === undefined ? undefined : (parseAmount(p.amount, 18), p.amount),
-    asset: p.asset === undefined ? undefined : validateAsset(p.asset),
+    amount: s['amount'] === undefined ? undefined : (parseAmount(s['amount'], 18), s['amount'] as string),
+    asset: s['asset'] === undefined ? undefined : validateAsset(s['asset']),
     chain:
-      p.chainId === undefined ? undefined : isPosInt(p.chainId) ? String(p.chainId) : fail('PARAM', 'chain'),
+      s['chainId'] === undefined ? undefined : isPosInt(s['chainId']) ? String(s['chainId']) : fail('PARAM', 'chain'),
     exp:
-      p.expiresAt === undefined
+      s['expiresAt'] === undefined
         ? undefined
-        : isPosInt(p.expiresAt)
-          ? String(p.expiresAt)
+        : isPosInt(s['expiresAt'])
+          ? String(s['expiresAt'])
           : fail('PARAM', 'exp'),
-    memo: p.memo === undefined ? undefined : validateText(p.memo, MAX_MEMO, 'TEXT', 'memo'),
+    memo: s['memo'] === undefined ? undefined : validateText(s['memo'], MAX_MEMO, 'TEXT', 'memo'),
   };
   const parts: string[] = [];
   for (const k of QUERY_ORDER) {
@@ -73,7 +74,7 @@ export function buildPaymentUri(p: PaymentUri): string {
   }
   let out = SCHEME + target;
   if (parts.length > 0) out += `?${parts.join('&')}`;
-  if (p.secret !== undefined) out += `#k=${validateSecret(p.secret)}`;
+  if (s['secret'] !== undefined) out += `#k=${validateSecret(s['secret'])}`;
   // Worst case (140 four-byte code points + all params + secret) is < 2048 by construction; see tests.
   return out;
 }
@@ -168,12 +169,42 @@ export function parsePaymentUri(uri: unknown): PaymentUri {
   return out;
 }
 
+const SECRET_PARAM_NAME = /^(?:k|gpi)$|(?:key|secret|seed|priv|token|pass|mnemonic|sig|auth)/i;
+
+function redactQuerySecrets(s: string): string {
+  const re = /([?&]|%3[fF]|%26|%253[fF]|%2526)([A-Za-z0-9_.-]+)(=|%3[dD]|%253[dD])/g;
+  let out = '';
+  let pos = 0;
+  for (;;) {
+    re.lastIndex = pos;
+    const m = re.exec(s);
+    if (m === null) {
+      out += s.slice(pos);
+      break;
+    }
+    const name = m[2] as string;
+    if (!SECRET_PARAM_NAME.test(name)) {
+      const end = m.index + m[0].length;
+      out += s.slice(pos, end);
+      pos = end;
+      continue;
+    }
+    const valStart = m.index + m[0].length;
+    const rem = s.slice(valStart);
+    const stopMatch = /(?:&|#|%26|%23|%2526|%2523|\s)/.exec(rem);
+    const valEnd = stopMatch === null ? s.length : valStart + stopMatch.index;
+    out += s.slice(pos, m.index + (m[1] as string).length + name.length) + '=[redacted]';
+    pos = valEnd;
+  }
+  return out;
+}
+
 /**
- * Returns the URI with its fragment (secret) removed, safe for logs and analytics-free
- * diagnostics. Does not validate.
+ * Returns the URI with its fragment (including `%23`/`%2523`) and query secret parameters removed, safe for logs and
+ * analytics-free diagnostics. Does not validate.
  * @security Use before displaying or storing a link anywhere that is not the payer's own device.
  */
 export function redactUri(uri: string): string {
-  const i = uri.indexOf('#');
-  return i < 0 ? uri : `${uri.slice(0, i)}#[redacted]`;
+  if (typeof uri !== 'string') return '';
+  return redactQuerySecrets(uri.replace(/(?:#|%23|%2523).*$/i, '#[redacted]'));
 }

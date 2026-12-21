@@ -1,4 +1,4 @@
-import { fail, type LinkErrorCode } from './errors.js';
+import { fail, LinkError, type LinkErrorCode } from './errors.js';
 
 /**
  * Strict object-shape check for untrusted (e.g. JSON-imported) data.
@@ -7,7 +7,7 @@ import { fail, type LinkErrorCode } from './errors.js';
  * (so no attacker getter ever runs), unknown keys (this also rejects
  * `__proto__`/`constructor` injected as own keys) and missing required keys.
  * @security Defence against prototype-pollution-style and mass-assignment input.
- * @returns The same object typed as a record of unknowns.
+ * @returns A detached plain object containing only the verified own data values.
  */
 export function exactRecord(
   v: unknown,
@@ -17,19 +17,55 @@ export function exactRecord(
   path: string,
 ): Record<string, unknown> {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return fail(code, path);
-  const proto = Object.getPrototypeOf(v) as unknown;
-  if (proto !== Object.prototype && proto !== null) return fail(code, path);
-  if (Object.getOwnPropertySymbols(v).length > 0) return fail(code, path);
+  try {
+    const proto = Object.getPrototypeOf(v) as unknown;
+    if (proto !== Object.prototype && proto !== null) return fail(code, path);
+    if (Object.getOwnPropertySymbols(v).length > 0) return fail(code, path);
+    const out: Record<string, unknown> = {};
+    const rec = v as Record<string, unknown>;
+    for (const k of Object.getOwnPropertyNames(rec)) {
+      if (!allowed.includes(k)) return fail(code, path);
+      const d = Object.getOwnPropertyDescriptor(rec, k);
+      if (d === undefined || !('value' in d)) return fail(code, path);
+      Object.defineProperty(out, k, { value: d.value, enumerable: true, writable: true, configurable: true });
+    }
+    for (const k of required) {
+      if (!Object.hasOwn(out, k)) return fail(code, `${path}.${k}`);
+    }
+    return out;
+  } catch (e) {
+    if (e instanceof LinkError) throw e;
+    return fail(code, path);
+  }
+}
+
+/**
+ * Reads allowed fields from a typed input object at most once into a detached record,
+ * converting Proxy/getter throws into typed {@link LinkError} and preventing getter TOCTOU.
+ */
+export function snapshotFields(
+  v: unknown,
+  allowed: readonly string[],
+  code: LinkErrorCode,
+  path: string,
+): Record<string, unknown> {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return fail(code, path);
+  const out: Record<string, unknown> = {};
   const rec = v as Record<string, unknown>;
-  for (const k of Object.getOwnPropertyNames(rec)) {
-    if (!allowed.includes(k)) return fail(code, path);
-    const d = Object.getOwnPropertyDescriptor(rec, k);
-    if (d === undefined || !('value' in d)) return fail(code, path);
+  try {
+    for (const k of allowed) {
+      if (k in rec) {
+        const val = rec[k];
+        if (val !== undefined) {
+          Object.defineProperty(out, k, { value: val, enumerable: true, writable: true, configurable: true });
+        }
+      }
+    }
+  } catch (e) {
+    if (e instanceof LinkError) throw e;
+    return fail(code, path);
   }
-  for (const k of required) {
-    if (!Object.prototype.hasOwnProperty.call(rec, k)) return fail(code, `${path}.${k}`);
-  }
-  return rec;
+  return out;
 }
 
 /** True for a non-negative safe integer. */

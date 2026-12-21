@@ -6328,3 +6328,19 @@ Acceptance:
 # Policy payment approval preflight against the durable journal (2026-12-14)
 
 Worker Codex, GP-PAYMENT-RECOVERY-FINAL. Branch `fix/policy-approval-journal-preflight-20261214`, base `2dc73377bb61f8286cd8b8de7eed9911cf85dfb4`. Own `apps/web/src/features/policy/send.ts`, the corresponding stale-mirror regression in `PolicyView.guard.test.tsx`, and this entry. Refuse a redundant ERC-20 approval when the payment guard is visible only to the authoritative journal. Verify the exact wallet request sequence and a distinct positive control. Reuse the wallet's existing in-lock admission hook. No changes to feature flags, journal internals, wallet, checkout, or the explicit-repeat contract on main.
+
+---
+
+# `@ghostpay/ux-intake` & `@ghostpay/ux-links` input boundary, TOCTOU, log-redaction, and confusable hardening — 2026-12-21 UTC
+
+- Worker: Antigravity continuous-development agent (`ux-intake` + `ux-links` lane).
+- Branch: `fix/ux-intake-links-hardening`, base `origin/main` `26af5911131e6596b074e5ee185f1c7f39799374`.
+- Owned paths: `packages/ux-intake/src/{deeplink,nlamount,payload,qr}.ts`, `packages/ux-links/src/{validate,handle,uri,book,request}.ts`, new `packages/ux-intake/src/hardening.regressions.test.ts`, new `packages/ux-intake/src/ux-intake.fuzz.test.ts`, new `packages/ux-links/src/hardening.regressions.test.ts`, new `packages/ux-links/src/ux-links.fuzz.test.ts`, and this additive claim in `docs/ai/ACTIVE_WORK.md`.
+- Overlap & stop-work check: verified across all open PRs (#1022-#1045, including #1033) that neither `packages/ux-intake/**` nor `packages/ux-links/**` has active PR edits. Stopped F01 feature `packages/ux-links/src/tip.ts` remains completely untouched and dormant per AGENTS.md stop-work directives.
+- Acceptance:
+  1. Write failing TDD regressions observed RED before production fixes:
+     - `ux-intake`: reject non-positive/NaN/Infinity `maxChars` cleanly instead of bypassing `raw.length > NaN + 64`; validate `addScan` `nowMs` (`NaN`/`Infinity`/`< 0`) and malformed/sparse `ScanState` cleanly without throwing; snapshot `policy` fields (`maxChars`, `allowedSchemes`, `allowedHosts`, `routes`) up front against Proxy/getter TOCTOU; harden `redactForLog` against non-strings, percent-encoded fragments (`%23`), and short query secrets (`?k=`, `?gpi=`, `?secret=`, `?token=`, etc.); harden `parseNlAmount` (`opts.maxBase` validation, dense `aliases` array validation, non-string `separatorsForLocale`, own-property locale/word lookups).
+     - `ux-links`: eliminate Proxy/getter TOCTOU in `exactRecord` by copying own enumerable data descriptors safely into a clean record and wrapping descriptor inspection in typed `LinkError`; fold homoglyph digits (`0/1/i/5/3`) BEFORE digraphs (`rn`/`vv`/`cl`) in `skeleton()` so `c1`/`ci` match `cl`/`d`; harden `redactUri` against non-strings, encoded `%23`, and query secret parameters; validate `book` / `addEntry` and `request` / `requestStatus` / throwing `rng` deterministically without leaking raw `TypeError`.
+  2. Add deterministic property/fuzz suites (`>= 10,000` cases combined across both packages) and preserve all existing tests and >=95% statements/functions/lines, >=90% branches V8 coverage thresholds.
+  3. Verify `build`, `typecheck`, `lint`, `test` (with coverage), `scan-secrets.sh`, `package-map.mjs --check`, and independent code review before commit/push/PR.
+

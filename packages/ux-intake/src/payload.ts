@@ -97,7 +97,49 @@ const PARAM_KEYS = ['amount', 'asset', 'chain', 'label'] as const;
  * @param maxChars Cap applied to the trimmed value.
  * @security Rejecting non-ASCII outright removes IDN/homoglyph host tricks and bidi spoofing from URLs.
  */
+/** Snapshots a {@link PayloadPolicy} once into detached arrays so mutating getters cannot shift rules mid-parse. */
+export function snapshotPayloadPolicy(policy: PayloadPolicy): PayloadPolicy {
+  if (policy === null || typeof policy !== 'object' || Array.isArray(policy)) {
+    throw new TypeError('invalid policy');
+  }
+  const rawHosts: unknown = policy.allowedHosts;
+  if (!Array.isArray(rawHosts)) throw new TypeError('invalid allowedHosts');
+  const hostsArr: readonly unknown[] = rawHosts;
+  const allowedHosts: string[] = [];
+  for (let i = 0; i < hostsArr.length; i++) {
+    if (!Object.hasOwn(hostsArr, i)) throw new TypeError('invalid allowedHosts');
+    const h = hostsArr[i];
+    if (typeof h !== 'string') throw new TypeError('invalid allowedHosts');
+    allowedHosts.push(h);
+  }
+  const rawAssets: unknown = policy.assetAllowlist;
+  let assetAllowlist: string[] | undefined;
+  if (rawAssets !== undefined) {
+    if (!Array.isArray(rawAssets)) throw new TypeError('invalid assetAllowlist');
+    const assetsArr: readonly unknown[] = rawAssets;
+    assetAllowlist = [];
+    for (let i = 0; i < assetsArr.length; i++) {
+      if (!Object.hasOwn(assetsArr, i)) throw new TypeError('invalid assetAllowlist');
+      const a = assetsArr[i];
+      if (typeof a !== 'string') throw new TypeError('invalid assetAllowlist');
+      assetAllowlist.push(a);
+    }
+  }
+  const maxChars = policy.maxChars;
+  if (maxChars !== undefined && (typeof maxChars !== 'number' || !Number.isSafeInteger(maxChars) || maxChars < 1)) {
+    throw new TypeError('invalid maxChars');
+  }
+  return {
+    allowedHosts,
+    ...(assetAllowlist === undefined ? {} : { assetAllowlist }),
+    ...(maxChars === undefined ? {} : { maxChars }),
+  };
+}
+
 export function sanitizeInput(raw: unknown, maxChars: number): Result<string, PayloadErrorCode> {
+  if (typeof maxChars !== 'number' || !Number.isSafeInteger(maxChars) || maxChars < 1) {
+    throw new TypeError('invalid maxChars');
+  }
   if (typeof raw !== 'string') return err('not-string');
   if (raw.length > maxChars + 64) return err('too-large'); // cheap pre-check before trimming
   const s = raw.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '');
@@ -231,15 +273,16 @@ function parsePaymentUri(s: string, policy: PayloadPolicy): Result<PaymentUriPay
  * caller to hand to `parseFragment`; it is absent from `safeDisplay`. No signature or trust is checked here.
  */
 export function classifyPayload(raw: unknown, policy: PayloadPolicy): Result<Payload, PayloadErrorCode> {
-  const clean = sanitizeInput(raw, policy.maxChars ?? MAX_SCAN_CHARS);
+  const pol = snapshotPayloadPolicy(policy);
+  const clean = sanitizeInput(raw, pol.maxChars ?? MAX_SCAN_CHARS);
   if (!clean.ok) return clean;
   const s = clean.value;
-  if (s.startsWith('#')) return parseInvoiceLink(s, policy);
+  if (s.startsWith('#')) return parseInvoiceLink(s, pol);
   const scheme = /^([A-Za-z][A-Za-z0-9+.-]*):/.exec(s);
   if (scheme !== null) {
     const name = (scheme[1] as string).toLowerCase();
-    if (name === 'ghostpay') return parsePaymentUri(s, policy);
-    if (name === 'https' || name === 'http') return parseInvoiceLink(s, policy);
+    if (name === 'ghostpay') return parsePaymentUri(s, pol);
+    if (name === 'https' || name === 'http') return parseInvoiceLink(s, pol);
     return err('scheme-not-allowed');
   }
   const addr = validateAddress(s);
