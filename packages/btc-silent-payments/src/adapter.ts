@@ -70,9 +70,11 @@ export function createBitcoinAdapter(deps: BitcoinAdapterDeps): BitcoinChainAdap
 
     parseRecipient(input: string): RecipientAddress {
       const a = decodeSilentPaymentAddress(input, network);
+      const canonical =
+        a.version === 0 ? encodeSilentPaymentAddress(a.network, a.scanPublicKey, a.spendPublicKey) : input;
       return {
         family: 'bitcoin',
-        canonical: encodeSilentPaymentAddress(a.network, a.scanPublicKey, a.spendPublicKey),
+        canonical,
         spendingPublicKey: a.spendPublicKey,
         viewingPublicKey: a.scanPublicKey,
       };
@@ -83,11 +85,10 @@ export function createBitcoinAdapter(deps: BitcoinAdapterDeps): BitcoinChainAdap
       const recipient = decodeSilentPaymentAddress(inv.address, network);
       const amount = inv.amountSats ?? opts.quotedTokenAmount;
       if (amount === undefined || amount <= 0n || amount > MAX_MONEY_SATS) return fail('INVALID_AMOUNT');
-      const canonical = encodeSilentPaymentAddress(
-        recipient.network,
-        recipient.scanPublicKey,
-        recipient.spendPublicKey,
-      );
+      const canonical =
+        recipient.version === 0
+          ? encodeSilentPaymentAddress(recipient.network, recipient.scanPublicKey, recipient.spendPublicKey)
+          : inv.address;
       return {
         family: 'bitcoin',
         chainId,

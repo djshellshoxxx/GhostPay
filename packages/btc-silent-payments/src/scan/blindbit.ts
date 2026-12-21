@@ -133,24 +133,43 @@ export class BlindBitClient implements TweakSource {
     return `${url.origin}${path}`;
   }
 
+  private isAborted(signal?: AbortSignal): boolean {
+    return signal?.aborted === true;
+  }
+
   private async get(path: string, signal?: AbortSignal): Promise<unknown> {
+    if (this.isAborted(signal)) return fail('ABORTED');
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let onAbort: (() => void) | undefined;
     const deadline = new Promise<never>((_resolve, reject) => {
       timer = setTimeout(() => {
         reject(new Error('timeout'));
       }, this.timeoutMs);
     });
+    const aborted = new Promise<never>((_resolve, reject) => {
+      if (signal !== undefined && typeof signal.addEventListener === 'function') {
+        onAbort = () => {
+          reject(new SilentPaymentError('ABORTED'));
+        };
+        signal.addEventListener('abort', onAbort, { once: true });
+      }
+    });
     try {
-      return await Promise.race([this.fetchJson(path, signal), deadline]);
+      return await Promise.race([this.fetchJson(path, signal), deadline, aborted]);
     } catch (e) {
+      if (this.isAborted(signal)) return fail('ABORTED');
       if (e instanceof SilentPaymentError) throw e;
-      return signal?.aborted === true ? fail('ABORTED') : fail('TRANSPORT_FAILURE');
+      return fail('TRANSPORT_FAILURE');
     } finally {
       clearTimeout(timer);
+      if (onAbort !== undefined && signal !== undefined && typeof signal.removeEventListener === 'function') {
+        signal.removeEventListener('abort', onAbort);
+      }
     }
   }
 
   private async fetchJson(path: string, signal?: AbortSignal): Promise<unknown> {
+    if (this.isAborted(signal)) return fail('ABORTED');
     let res: FetchResponseLike;
     try {
       res = await this.transport(
@@ -158,30 +177,35 @@ export class BlindBitClient implements TweakSource {
         signal === undefined ? { method: 'GET' } : { method: 'GET', signal },
       );
     } catch {
-      return signal?.aborted === true ? fail('ABORTED') : fail('TRANSPORT_FAILURE');
+      return this.isAborted(signal) ? fail('ABORTED') : fail('TRANSPORT_FAILURE');
     }
     if (!res.ok) {
-      await res.body?.cancel().catch(() => undefined);
+      void res.body?.cancel().catch(() => undefined);
       return fail('TRANSPORT_FAILURE');
     }
     const declared = res.headers?.get('content-length');
     if (declared !== null && declared !== undefined && /^\d+$/.test(declared) && Number(declared) > this.maxBytes) {
-      await res.body?.cancel().catch(() => undefined);
+      void res.body?.cancel().catch(() => undefined);
       return fail('INVALID_RESPONSE');
     }
+    let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
     try {
       if (res.body === undefined) return await res.json();
       if (res.body === null) return fail('INVALID_RESPONSE');
-      const reader = res.body.getReader();
+      reader = res.body.getReader();
       const chunks: Uint8Array[] = [];
       let total = 0;
       for (;;) {
+        if (this.isAborted(signal)) {
+          void reader.cancel().catch(() => undefined);
+          return fail('ABORTED');
+        }
         const { done, value } = await reader.read();
         if (done) break;
         if (value === undefined) continue;
         total += value.length;
         if (total > this.maxBytes) {
-          await reader.cancel().catch(() => undefined);
+          void reader.cancel().catch(() => undefined);
           return fail('INVALID_RESPONSE');
         }
         chunks.push(value);
@@ -192,8 +216,10 @@ export class BlindBitClient implements TweakSource {
         all.set(c, off);
         off += c.length;
       }
-      return JSON.parse(new TextDecoder().decode(all)) as unknown;
+      return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(all)) as unknown;
     } catch (e) {
+      void (reader?.cancel() ?? res.body?.cancel())?.catch(() => undefined);
+      if (this.isAborted(signal)) return fail('ABORTED');
       if (e instanceof SilentPaymentError) throw e;
       return fail('INVALID_RESPONSE');
     }

@@ -8,6 +8,30 @@ import { spendPrivateKey } from './receiver.js';
 import { buildSenderContext, createSilentPaymentOutputs, senderEcdhSharedSecret, silentPaymentOutputsFromShares } from './sender.js';
 import { parseCompressedPoint, secretScalarFromBytes, zeroize, type CompressedPoint, type SecretScalar } from './secret.js';
 
+const TYPED_ARRAY_PROTO = Reflect.getPrototypeOf(Uint8Array.prototype) as object;
+const TA_TAG = (Reflect.getOwnPropertyDescriptor(TYPED_ARRAY_PROTO, Symbol.toStringTag) as { readonly get: (this: unknown) => string | undefined }).get;
+const TA_LEN = (Reflect.getOwnPropertyDescriptor(TYPED_ARRAY_PROTO, 'length') as { readonly get: (this: unknown) => number }).get;
+const TA_BUF = (Reflect.getOwnPropertyDescriptor(TYPED_ARRAY_PROTO, 'buffer') as { readonly get: (this: unknown) => ArrayBufferLike }).get;
+const AB_LEN = (Reflect.getOwnPropertyDescriptor(ArrayBuffer.prototype, 'byteLength') as { readonly get: (this: unknown) => number }).get;
+
+function isUnsharedUint8Array(v: unknown, expectedLen?: number): v is Uint8Array {
+  if (!ArrayBuffer.isView(v)) return false;
+  try {
+    if (TA_TAG.call(v) !== 'Uint8Array') return false;
+    const buf = TA_BUF.call(v);
+    AB_LEN.call(buf);
+    if ((buf as { readonly detached?: boolean }).detached === true) return false;
+    const len = TA_LEN.call(v);
+    return expectedLen === undefined ? true : len === expectedLen;
+  } catch {
+    return false;
+  }
+}
+
+function isAborted(signal?: AbortSignal): boolean {
+  return signal?.aborted === true;
+}
+
 /** A detected silent-payment output the wallet can spend (key-path, BIP-341/BIP-352). */
 export interface SpendableOutput {
   /** Funding txid, display (RPC / explorer) order hex. */
@@ -178,7 +202,15 @@ export function verifyKeyPathSpend(
   for (let i = 0; i < prevouts.length; i++) {
     const script = scripts[i];
     const witness = tx.getInput(i).finalScriptWitness;
-    if (script === undefined || script.length !== P2TR_SCRIPT_LEN || witness?.length !== 1) return false;
+    if (
+      script === undefined ||
+      script.length !== P2TR_SCRIPT_LEN ||
+      script[0] !== 0x51 ||
+      script[1] !== 0x20 ||
+      witness?.length !== 1
+    ) {
+      return false;
+    }
     const sig = witness[0];
     if (sig?.length !== 64) return false;
     const digest = tx.preimageWitnessV1(i, scripts, 0, amounts);
@@ -226,7 +258,10 @@ export function previewSweep(p: PreviewSweepParams): SweepPreview {
   if (p.feeRate > MAX_FEE_RATE_SAT_PER_VB) return fail('FEE_TOO_HIGH');
   const dust = dustLimit(p.dustLimitSats);
   let total = 0n;
-  for (const a of p.inputAmountsSats) total += amount(a);
+  for (const a of p.inputAmountsSats) {
+    total += amount(a);
+    if (total > SATS_MAX) return fail('INVALID_AMOUNT');
+  }
   const isSp = isSilentPaymentAddress(p.address);
   // Prefix recognition is not validation: the signing path decodes against this network.
   if (isSp) decodeSilentPaymentAddress(p.address, p.network);
@@ -326,6 +361,7 @@ function planSpend(params: Omit<BuildSpendParams, 'spendSecret'>): SpendPlan {
     }
     seen.add(id);
     total += amount(o.amountSats);
+    if (total > SATS_MAX) return fail('INVALID_AMOUNT');
   }
 
   const sweep = destinations.length === 1 && destinations[0]?.amountSats === undefined;
@@ -335,8 +371,13 @@ function planSpend(params: Omit<BuildSpendParams, 'spendSecret'>): SpendPlan {
     amountSats: sweep ? 0n : amount(d.amountSats),
   }));
   const hasChangeSlot = !sweep && params.changeAddress !== undefined;
-  const lenOf = (p: { address: string; isSp: boolean }): number =>
-    p.isSp ? P2TR_SCRIPT_LEN : scriptOf(p.address, network, params.regtest === true).length;
+  const lenOf = (p: { address: string; isSp: boolean }): number => {
+    if (p.isSp) {
+      decodeSilentPaymentAddress(p.address, network);
+      return P2TR_SCRIPT_LEN;
+    }
+    return scriptOf(p.address, network, params.regtest === true).length;
+  };
   const destLens = planned.map(lenOf);
   const changeLen =
     params.changeAddress === undefined
@@ -525,10 +566,12 @@ export async function buildSpendTransactionWithSigner(
     ),
   );
   if (!Array.isArray(sigs) || sigs.length !== outputs.length) return fail('SIGNER_REFUSED');
-  sigs.forEach((sig: unknown, i) => {
-    if (!(sig instanceof Uint8Array) || sig.length !== 64) return fail('SIGNER_REFUSED');
-    tx.updateInput(i, { tapKeySig: sig });
-  });
+  for (let i = 0; i < outputs.length; i++) {
+    if (!Object.hasOwn(sigs, i)) return fail('SIGNER_REFUSED');
+    const sig: unknown = sigs[i];
+    if (!isUnsharedUint8Array(sig, 64)) return fail('SIGNER_REFUSED');
+    tx.updateInput(i, { tapKeySig: sig instanceof Uint8Array ? sig : new Uint8Array(sig) });
+  }
   return finishSigned(tx, prevouts, plan, outputs.length);
 }
 
@@ -542,9 +585,9 @@ async function callSigner<T>(f: () => Promise<T>): Promise<T> {
 }
 
 function parseSignerPoint(v: unknown): CompressedPoint {
-  if (!(v instanceof Uint8Array)) return fail('SIGNER_REFUSED');
+  if (!isUnsharedUint8Array(v, 33)) return fail('SIGNER_REFUSED');
   try {
-    return parseCompressedPoint(v);
+    return parseCompressedPoint(v instanceof Uint8Array ? v : new Uint8Array(v));
   } catch {
     return fail('SIGNER_REFUSED');
   }
@@ -603,63 +646,128 @@ export class SoftwareSilentPaymentSigner implements SilentPaymentSigner {
   }
 
   /** Derives and checks every input key; the caller must zeroize the result. */
-  #keys(inputs: readonly SignerInput[]): SecretScalar[] {
+  #keys(inputs: readonly SignerInput[]): readonly {
+    readonly key: SecretScalar;
+    readonly txid: string;
+    readonly vout: number;
+    readonly amountSats: bigint;
+    readonly xOnlyPublicKey: Uint8Array;
+  }[] {
     const list: readonly SignerInput[] = Array.isArray(inputs) ? inputs : [];
     if (list.length === 0 || list.length > MAX_INPUTS) return fail('SIGNER_REFUSED');
-    const keys: SecretScalar[] = [];
+    const derived: {
+      readonly key: SecretScalar;
+      readonly txid: string;
+      readonly vout: number;
+      readonly amountSats: bigint;
+      readonly xOnlyPublicKey: Uint8Array;
+    }[] = [];
+    const seenOutpoints = new Set<string>();
+    let totalSats = 0n;
     try {
-      for (const i of list) {
-        const k = spendPrivateKey(this.#spendSecret, i.spendTweak);
-        keys.push(k.privateKey);
-        if (toHex(k.xOnlyPublicKey) !== toHex(i.xOnlyPublicKey)) return fail('SIGNER_REFUSED');
+      for (let idx = 0; idx < list.length; idx++) {
+        if (!Object.hasOwn(list, idx)) return fail('SIGNER_REFUSED');
+        const i = list[idx];
+        if (typeof i !== 'object' || i === null) return fail('SIGNER_REFUSED');
+        const txid = i.txid;
+        const vout = i.vout;
+        const amountSats = i.amountSats;
+        const spendTweak = i.spendTweak;
+        const xOnlyPublicKey = i.xOnlyPublicKey;
+        if (
+          typeof txid !== 'string' ||
+          !/^[0-9a-fA-F]{64}$/.test(txid) ||
+          typeof vout !== 'number' ||
+          !Number.isInteger(vout) ||
+          vout < 0 ||
+          vout > 0xffffffff ||
+          typeof amountSats !== 'bigint' ||
+          amountSats <= 0n ||
+          amountSats > SATS_MAX
+        ) {
+          return fail('SIGNER_REFUSED');
+        }
+        if (!isUnsharedUint8Array(spendTweak, 32) || !isUnsharedUint8Array(xOnlyPublicKey, 32)) {
+          return fail('SIGNER_REFUSED');
+        }
+        totalSats += amountSats;
+        if (totalSats > SATS_MAX) return fail('SIGNER_REFUSED');
+        const normTxid = txid.toLowerCase();
+        const outpoint = `${normTxid}:${String(vout)}`;
+        if (seenOutpoints.has(outpoint)) return fail('SIGNER_REFUSED');
+        seenOutpoints.add(outpoint);
+        const xOnlyCopy = Uint8Array.from(xOnlyPublicKey);
+        let validatedTweak: SecretScalar;
+        try {
+          validatedTweak = secretScalarFromBytes(spendTweak instanceof Uint8Array ? spendTweak : new Uint8Array(spendTweak));
+        } catch {
+          return fail('SIGNER_REFUSED');
+        }
+        try {
+          const k = spendPrivateKey(this.#spendSecret, validatedTweak);
+          derived.push({ key: k.privateKey, txid: normTxid, vout, amountSats, xOnlyPublicKey: xOnlyCopy });
+          if (toHex(k.xOnlyPublicKey) !== toHex(xOnlyCopy)) {
+            return fail('SIGNER_REFUSED');
+          }
+        } finally {
+          zeroize(validatedTweak);
+        }
       }
-      return keys;
+      return derived;
     } catch (e) {
-      zeroize(...keys);
+      zeroize(...derived.map((d) => d.key));
       throw e;
     }
   }
 
   public computeEcdhShare(req: { readonly inputs: readonly SignerInput[]; readonly scanPublicKey: Uint8Array }, signal?: AbortSignal): Promise<Uint8Array> {
-    if (signal?.aborted === true) return Promise.reject(new SilentPaymentError('ABORTED'));
-    if (this.#disposed) return Promise.reject(new SilentPaymentError('SIGNER_REFUSED'));
-    const keys = this.#keys(req.inputs);
     try {
-      const ctx = buildSenderContext(
-        keys.map((privateKey) => ({ privateKey, isTaproot: true })),
-        req.inputs.map((i) => ({ txid: i.txid, vout: i.vout })),
-      );
-      try {
-        return Promise.resolve(senderEcdhSharedSecret(ctx, req.scanPublicKey));
-      } finally {
-        zeroize(ctx.inputPrivateKeySum, ctx.inputHash);
+      if (isAborted(signal)) return fail('ABORTED');
+      if (this.#disposed) return fail('SIGNER_REFUSED');
+      if (typeof req !== 'object' || req === null || !isUnsharedUint8Array(req.scanPublicKey)) {
+        return fail('SIGNER_REFUSED');
       }
-    } finally {
-      zeroize(...keys);
+      const derived = this.#keys(req.inputs);
+      try {
+        const ctx = buildSenderContext(
+          derived.map((d) => ({ privateKey: d.key, isTaproot: true })),
+          derived.map((d) => ({ txid: d.txid, vout: d.vout })),
+        );
+        try {
+          return Promise.resolve(senderEcdhSharedSecret(ctx, req.scanPublicKey instanceof Uint8Array ? req.scanPublicKey : new Uint8Array(req.scanPublicKey)));
+        } finally {
+          zeroize(ctx.inputPrivateKeySum, ctx.inputHash);
+        }
+      } finally {
+        zeroize(...derived.map((d) => d.key));
+      }
+    } catch (e) {
+      return Promise.reject(e instanceof Error ? e : new SilentPaymentError('SIGNER_REFUSED'));
     }
   }
 
   public async signSpend(req: SignSpendRequest, signal?: AbortSignal): Promise<readonly Uint8Array[]> {
-    if (signal?.aborted === true) return fail('ABORTED');
+    if (isAborted(signal)) return fail('ABORTED');
     if (this.#disposed) return fail('SIGNER_REFUSED');
+    if (typeof req !== 'object' || req === null || !isUnsharedUint8Array(req.psbt)) return fail('SIGNER_REFUSED');
     let tx: Transaction;
     try {
-      tx = Transaction.fromPSBT(req.psbt, { allowUnknownOutputs: true });
+      tx = Transaction.fromPSBT(req.psbt instanceof Uint8Array ? req.psbt : new Uint8Array(req.psbt), { allowUnknownOutputs: true });
     } catch {
       return fail('SIGNER_REFUSED');
     }
-    const keys = this.#keys(req.inputs);
+    const derived = this.#keys(req.inputs);
     try {
-      if (tx.inputsLength !== req.inputs.length) return fail('SIGNER_REFUSED');
+      if (tx.inputsLength !== derived.length) return fail('SIGNER_REFUSED');
       const scripts: Uint8Array[] = [];
       const amounts: bigint[] = [];
       let inputsSats = 0n;
-      req.inputs.forEach((want, i) => {
+      derived.forEach((want, i) => {
         const got = tx.getInput(i);
         const script = Uint8Array.of(0x51, 0x20, ...want.xOnlyPublicKey);
         const utxo = got.witnessUtxo;
         if (
-          got.txid === undefined || toHex(got.txid) !== want.txid.toLowerCase() || got.index !== want.vout ||
+          got.txid === undefined || toHex(got.txid) !== want.txid || got.index !== want.vout ||
           utxo === undefined || toHex(utxo.script) !== toHex(script) || utxo.amount !== want.amountSats ||
           (got.sighashType !== undefined && got.sighashType !== 0) || got.tapKeySig !== undefined
         ) {
@@ -671,21 +779,38 @@ export class SoftwareSilentPaymentSigner implements SilentPaymentSigner {
       });
 
       // Re-derive every silent-payment output from this signer's own keys.
-      const sp = req.silentPaymentOutputs;
-      const indices = new Set(sp.map((s) => s.outputIndex));
-      if (indices.size !== sp.length || sp.some((s) => !Number.isInteger(s.outputIndex) || s.outputIndex < 0 || s.outputIndex >= tx.outputsLength)) {
-        return fail('SIGNER_REFUSED');
+      const rawSp = req.silentPaymentOutputs;
+      if (!Array.isArray(rawSp)) return fail('SIGNER_REFUSED');
+      const sp: { readonly outputIndex: number; readonly address: string }[] = [];
+      const indices = new Set<number>();
+      for (let j = 0; j < rawSp.length; j++) {
+        if (!Object.hasOwn(rawSp, j)) return fail('SIGNER_REFUSED');
+        const entry = rawSp[j] as unknown;
+        if (typeof entry !== 'object' || entry === null) return fail('SIGNER_REFUSED');
+        const { outputIndex, address } = entry as Record<string, unknown>;
+        if (
+          typeof outputIndex !== 'number' ||
+          !Number.isInteger(outputIndex) ||
+          outputIndex < 0 ||
+          outputIndex >= tx.outputsLength ||
+          typeof address !== 'string' ||
+          indices.has(outputIndex)
+        ) {
+          return fail('SIGNER_REFUSED');
+        }
+        indices.add(outputIndex);
+        sp.push({ outputIndex, address });
       }
       if (sp.length > 0) {
-        const derived = createSilentPaymentOutputs({
-          inputs: keys.map((privateKey) => ({ privateKey, isTaproot: true })),
-          outpoints: req.inputs.map((i) => ({ txid: i.txid, vout: i.vout })),
+        const derivedSp = createSilentPaymentOutputs({
+          inputs: derived.map((d) => ({ privateKey: d.key, isTaproot: true })),
+          outpoints: derived.map((d) => ({ txid: d.txid, vout: d.vout })),
           recipients: sp.map((s) => s.address),
           network: req.network,
         });
         sp.forEach((s, j) => {
           const script = tx.getOutput(s.outputIndex).script;
-          const d = derived[j] as { xOnlyPublicKey: Uint8Array };
+          const d = derivedSp[j] as { xOnlyPublicKey: Uint8Array };
           if (script === undefined || toHex(script) !== toHex(Uint8Array.of(0x51, 0x20, ...d.xOnlyPublicKey))) return fail('SIGNER_REFUSED');
         });
       }
@@ -719,11 +844,12 @@ export class SoftwareSilentPaymentSigner implements SilentPaymentSigner {
       } catch {
         ok = false;
       }
-      if (ok !== true) return fail('SIGNER_REFUSED');
+      if (isAborted(signal)) return fail('ABORTED');
+      if (this.#disposed || ok !== true) return fail('SIGNER_REFUSED');
 
-      return keys.map((key, i) => schnorr.sign(tx.preimageWitnessV1(i, scripts, 0, amounts), key));
+      return derived.map((d, i) => schnorr.sign(tx.preimageWitnessV1(i, scripts, 0, amounts), d.key));
     } finally {
-      zeroize(...keys);
+      zeroize(...derived.map((d) => d.key));
     }
   }
 }
