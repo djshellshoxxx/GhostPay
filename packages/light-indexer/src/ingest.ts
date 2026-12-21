@@ -1,7 +1,7 @@
 import { decodeAnnouncementLog } from './abi.js';
 import type { ChainHeader, ChainReader } from './rpc.js';
 import type { BlockBatch, LogStore, StoredAnnouncement } from './store.js';
-import { ANNOUNCEMENT_TOPIC, MAX_BLOCK_NUMBER, type Hex } from './wire.js';
+import { ANNOUNCEMENT_TOPIC, MAX_BLOCK_NUMBER, TESTNET_CHAIN_IDS, type Hex } from './wire.js';
 
 /** Options for {@link Indexer}. */
 export interface IndexerOptions {
@@ -45,6 +45,12 @@ export interface IngestCounters {
   errors: number;
 }
 
+const normHeader = (h: ChainHeader): ChainHeader => ({
+  number: h.number,
+  hash: h.hash.toLowerCase() as Hex,
+  parentHash: h.parentHash.toLowerCase() as Hex,
+});
+
 /**
  * Follows one chain's ERC-5564 Announcer logs into a {@link LogStore}.
  *
@@ -53,7 +59,7 @@ export interface IngestCounters {
  * that height (the common ancestor), deletes everything above it in one transaction, and continues from there. When no
  * common ancestor exists within `maxReorgDepth`, the store is marked halted and the service answers `HALTED`.
  * New blocks are written only after their parent links and every log's block hash match the headers read for the
- * batch; any disagreement discards the batch (`retry`).
+ * batch and the batch end header hash is re-confirmed after reading logs; any disagreement discards the batch (`retry`).
  *
  * @security Reads public chain data only. Never receives or stores client requests.
  */
@@ -66,12 +72,19 @@ export class Indexer {
   private readonly batch: bigint;
   private readonly maxDepth: bigint;
   private readonly stats: IngestCounters = { blocks: 0, announcements: 0, omitted: 0, rollbacks: 0, retries: 0, errors: 0 };
+  private inflight: Promise<void> | undefined;
 
   public constructor(o: IndexerOptions) {
     const int = (v: number, lo: number, hi: number, name: string): bigint => {
       if (!Number.isSafeInteger(v) || v < lo || v > hi) throw new RangeError(`${name} out of range`);
       return BigInt(v);
     };
+    if (!Number.isSafeInteger(o.chainId) || !TESTNET_CHAIN_IDS.includes(o.chainId)) {
+      throw new RangeError('chainId out of range');
+    }
+    if (typeof o.announcer !== 'string' || !/^0x[0-9a-fA-F]{40}$/.test(o.announcer)) {
+      throw new RangeError('announcer invalid');
+    }
     this.store = o.store;
     this.reader = o.reader;
     this.chainIdValue = o.chainId;
@@ -91,15 +104,35 @@ export class Indexer {
     if ((await this.reader.chainId(signal)) !== this.chainIdValue) throw new IngestError('rpc chain id does not match the configured chain');
   }
 
-  /** One step: reorg check, then at most `batchBlocks` new blocks. */
-  public async syncOnce(signal?: AbortSignal): Promise<SyncResult> {
+  /** One serialized step: reorg check, then at most `batchBlocks` new blocks. */
+  public syncOnce(signal?: AbortSignal): Promise<SyncResult> {
+    const prev = this.inflight ?? Promise.resolve();
+    const next = prev.then(() => {
+      if (signal?.aborted) throw new IngestError('aborted');
+      return this.syncOnceInner(signal);
+    });
+    const settled: Promise<void> = next
+      .then(
+        () => undefined,
+        () => undefined,
+      )
+      .finally(() => {
+        if (this.inflight === settled) this.inflight = undefined;
+      });
+    this.inflight = settled;
+    return next;
+  }
+
+  private async syncOnceInner(signal?: AbortSignal): Promise<SyncResult> {
     if (this.store.halted) return { kind: 'halted' };
     const tip = this.store.tip();
     if (tip !== undefined) {
-      const remote = await this.reader.header(tip.number, signal);
+      const remoteRaw = await this.reader.header(tip.number, signal);
+      const remote = remoteRaw === undefined ? undefined : normHeader(remoteRaw);
       if (remote?.hash !== tip.hash) return this.rollback(tip.number, signal);
     }
     const remoteHead = await this.reader.blockNumber(signal);
+    if (remoteHead > MAX_BLOCK_NUMBER) throw new IngestError('block number out of range');
     const head = remoteHead - this.confirmations;
     const start = tip === undefined ? this.store.indexedFrom : tip.number + 1n;
     if (head < start) return { kind: 'idle' };
@@ -109,8 +142,9 @@ export class Indexer {
 
     const headers: ChainHeader[] = [];
     for (let n = start; n <= end; n++) {
-      const h = await this.reader.header(n, signal);
-      if (h === undefined) return this.retry();
+      const rawH = await this.reader.header(n, signal);
+      if (rawH === undefined) return this.retry();
+      const h = normHeader(rawH);
       const parent = headers.length === 0 ? tip : headers[headers.length - 1];
       if (parent !== undefined && h.parentHash !== parent.hash) return this.retry();
       headers.push(h);
@@ -118,25 +152,38 @@ export class Indexer {
     const byNumber = new Map<bigint, ChainHeader>(headers.map((h) => [h.number, h]));
     const logs = await this.reader.announcerLogs(start, end, this.announcer, signal);
 
+    // Re-confirm the canonical batch tip hash after fetching logs so an in-flight reorg
+    // onto an empty-log fork cannot silently omit announcements from the winning blocks.
+    const lastHeader = headers[headers.length - 1]!;
+    const confirmLastRaw = await this.reader.header(lastHeader.number, signal);
+    if (confirmLastRaw === undefined || normHeader(confirmLastRaw).hash !== lastHeader.hash) {
+      return this.retry();
+    }
+
     const anns = new Map<bigint, StoredAnnouncement[]>();
     const omitted = new Map<bigint, number>();
     const seen = new Set<string>();
     for (const log of logs) {
       const h = byNumber.get(log.blockNumber);
-      if (h === undefined || log.blockHash !== h.hash || log.removed) return this.retry();
-      if (log.address !== this.announcer || log.topics[0] !== ANNOUNCEMENT_TOPIC) throw new IngestError('rpc returned a log outside the filter');
+      const logBlockHash = log.blockHash.toLowerCase() as Hex;
+      const logAddress = log.address.toLowerCase() as Hex;
+      const logTxHash = log.transactionHash.toLowerCase() as Hex;
+      const topic0 = log.topics[0]?.toLowerCase();
+      if (h === undefined || logBlockHash !== h.hash || log.removed) return this.retry();
+      if (logAddress !== this.announcer || topic0 !== ANNOUNCEMENT_TOPIC) throw new IngestError('rpc returned a log outside the filter');
       const key = `${log.blockNumber.toString()}:${String(log.logIndex)}`;
       if (seen.has(key)) throw new IngestError('rpc returned a duplicate log');
       seen.add(key);
-      const d = decodeAnnouncementLog(log);
+      const d = decodeAnnouncementLog({ ...log, address: logAddress, topics: log.topics.map((t) => t.toLowerCase() as Hex), blockHash: logBlockHash, transactionHash: logTxHash });
       if (d === undefined) {
         omitted.set(log.blockNumber, (omitted.get(log.blockNumber) ?? 0) + 1);
         continue;
       }
       const list = anns.get(log.blockNumber) ?? [];
-      list.push({ ...d, blockNumber: log.blockNumber, blockHash: log.blockHash, logIndex: log.logIndex, transactionHash: log.transactionHash });
+      list.push({ ...d, blockNumber: log.blockNumber, blockHash: logBlockHash, logIndex: log.logIndex, transactionHash: logTxHash });
       anns.set(log.blockNumber, list);
     }
+    if (this.store.halted) return { kind: 'halted' };
     const blocks: BlockBatch[] = headers.map((h) => ({
       header: { ...h, omitted: omitted.get(h.number) ?? 0 },
       announcements: (anns.get(h.number) ?? []).sort((a, b) => a.logIndex - b.logIndex),
@@ -161,7 +208,7 @@ export class Indexer {
       if (tipNumber - k > this.maxDepth) return this.halt();
       const local = this.store.header(k);
       const remote = await this.reader.header(k, signal);
-      if (local !== undefined && remote?.hash === local.hash) return this.rolledBack(k);
+      if (local !== undefined && remote?.hash.toLowerCase() === local.hash) return this.rolledBack(k);
     }
     // Every stored block diverged: the index restarts from its first block if that is within the depth limit.
     if (tipNumber - (floor - 1n) > this.maxDepth) return this.halt();
@@ -169,6 +216,7 @@ export class Indexer {
   }
 
   private rolledBack(ancestor: bigint): SyncResult {
+    if (this.store.halted) return { kind: 'halted' };
     this.store.rollbackTo(ancestor);
     this.stats.rollbacks++;
     return { kind: 'rolledBack', ancestor };
@@ -184,6 +232,9 @@ export class Indexer {
    * after an error; `onError` receives the error (it carries fixed text only).
    */
   public async run(o: { readonly intervalMs: number; readonly signal: AbortSignal; readonly onError?: (e: unknown) => void }): Promise<void> {
+    if (!Number.isFinite(o.intervalMs) || o.intervalMs < 0 || o.intervalMs > 86_400_000) {
+      throw new RangeError('intervalMs out of range');
+    }
     while (!o.signal.aborted) {
       let pause: boolean;
       try {
@@ -202,6 +253,7 @@ export class Indexer {
 }
 
 function sleep(ms: number, signal: AbortSignal): Promise<void> {
+  if (signal.aborted) return Promise.resolve();
   return new Promise((resolve) => {
     const t = setTimeout(done, ms);
     function done(): void {

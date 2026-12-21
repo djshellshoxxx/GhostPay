@@ -91,14 +91,15 @@ export function createSolanaAdapter(deps: SolanaAdapterDeps): SolanaChainAdapter
     buildPaymentRequest(inv: SolanaInvoice, opts = {}): SolanaPaymentRequest {
       if (inv.chainId !== chainId) fail('INVALID_INVOICE');
       const amount = inv.amount ?? opts.quotedTokenAmount;
-      if (amount === undefined || amount <= 0n || amount >= 1n << 64n) fail('INVALID_INVOICE');
-      const isNative = inv.asset === 'native';
-      if (!isNative) decodeAddress(inv.asset);
+      if (typeof amount !== 'bigint' || amount <= 0n || amount >= 1n << 64n) fail('INVALID_INVOICE');
+      const asset = inv.asset;
+      const isNative = asset === 'native';
+      if (!isNative) decodeAddress(asset);
       const meta = decodeMetaAddress(inv.metaAddress, cluster);
       return {
         family: 'solana',
         chainId,
-        asset: inv.asset,
+        asset,
         grossAmount: amount,
         netAmount: amount,
         feeAmount: 0n,
@@ -112,7 +113,7 @@ export function createSolanaAdapter(deps: SolanaAdapterDeps): SolanaChainAdapter
             stealthAddress: p.stealthAddress,
             ...(isNative
               ? {}
-              : { associatedTokenAddress: getAssociatedTokenAddress(p.stealthAddress, inv.asset) }),
+              : { associatedTokenAddress: getAssociatedTokenAddress(p.stealthAddress, asset) }),
             announcement: p.announcement,
             memo,
           };

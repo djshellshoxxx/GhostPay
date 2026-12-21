@@ -55,7 +55,10 @@ export function wrapScalar(v: bigint): SecretScalar {
 
 /** @internal Scalar value of a secret (caller must not leak it). */
 export function scalarValue(secret: SecretScalar): bigint {
-  return bytesToNumberLE(secret);
+  if (!(secret instanceof Uint8Array) || secret.length !== 32) return fail('INVALID_SCALAR');
+  const v = bytesToNumberLE(secret);
+  if (v < 1n || v >= L) return fail('INVALID_SCALAR');
+  return v;
 }
 
 /**
@@ -68,7 +71,7 @@ export function scalarValue(secret: SecretScalar): bigint {
  * @security Never log, serialize or transmit the result.
  */
 export function secretScalarFromBytes(bytes: Uint8Array): SecretScalar {
-  if (bytes.length !== 32) return fail('INVALID_SCALAR');
+  if (!(bytes instanceof Uint8Array) || bytes.length !== 32) return fail('INVALID_SCALAR');
   const v = bytesToNumberLE(bytes);
   if (v < 1n || v >= L) return fail('INVALID_SCALAR');
   return wrapScalar(v);

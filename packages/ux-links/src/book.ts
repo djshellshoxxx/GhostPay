@@ -1,9 +1,9 @@
-import { fail } from './errors.js';
+import { fail, LinkError } from './errors.js';
 import { assertHandle, skeleton } from './handle.js';
 import { validateText } from './text.js';
 import { validateMetaAddress } from './target.js';
 import { buildPaymentUri } from './uri.js';
-import { exactRecord, isUint } from './validate.js';
+import { exactRecord, isUint, snapshotFields } from './validate.js';
 
 /** Maximum entries in a local handle book. */
 export const MAX_ENTRIES = 1000;
@@ -72,16 +72,19 @@ export function addEntry(
   book: HandleBook,
   input: { handle: string; metaAddress: string; label?: string; addedAt: number },
 ): HandleBook {
-  if (book.entries.length >= MAX_ENTRIES) return fail('BOOK', 'entries');
-  const e = validateEntry({ ...input, handle: assertHandle(input.handle).handle }, 'entry');
-  checkCollisions(book.entries, e, 'entry');
-  return { version: 1, entries: [...book.entries, e] };
+  const b = validateBook(book);
+  if (b.entries.length >= MAX_ENTRIES) return fail('BOOK', 'entries');
+  const s = snapshotFields(input, ['handle', 'metaAddress', 'label', 'addedAt'], 'BOOK', 'entry');
+  const e = validateEntry({ ...s, handle: assertHandle(s['handle']).handle }, 'entry');
+  checkCollisions(b.entries, e, 'entry');
+  return { version: 1, entries: [...b.entries, e] };
 }
 
 /** Removes the entry for a handle (no-op if absent). */
 export function removeEntry(book: HandleBook, handle: string): HandleBook {
+  const b = validateBook(book);
   const h = assertHandle(handle).handle;
-  return { version: 1, entries: book.entries.filter((e) => e.handle !== h) };
+  return { version: 1, entries: b.entries.filter((e) => e.handle !== h) };
 }
 
 /**
@@ -89,8 +92,9 @@ export function removeEntry(book: HandleBook, handle: string): HandleBook {
  * @throws {LinkError} `HANDLE` for an invalid handle.
  */
 export function resolveHandle(book: HandleBook, input: string): HandleEntry | undefined {
+  const b = validateBook(book);
   const h = assertHandle(input).handle;
-  return book.entries.find((e) => e.handle === h);
+  return b.entries.find((e) => e.handle === h);
 }
 
 /**
@@ -98,8 +102,9 @@ export function resolveHandle(book: HandleBook, input: string): HandleEntry | un
  * as a warning ("looks like ...") before the user pays or saves.
  */
 export function findLookalikes(book: HandleBook, input: string): readonly HandleEntry[] {
+  const b = validateBook(book);
   const { handle, skeleton: sk } = assertHandle(input);
-  return book.entries.filter((e) => e.handle !== handle && skeleton(e.handle) === sk);
+  return b.entries.filter((e) => e.handle !== handle && skeleton(e.handle) === sk);
 }
 
 /** `ghostpay:` URI (target only) for a book entry. */
@@ -119,10 +124,16 @@ export function validateBook(v: unknown): HandleBook {
   const raw = r['entries'];
   if (!Array.isArray(raw) || raw.length > MAX_ENTRIES) return fail('BOOK', 'entries');
   const entries: HandleEntry[] = [];
-  for (const [i, x] of raw.entries()) {
-    const e = validateEntry(x, `entries[${i}]`);
-    checkCollisions(entries, e, `entries[${i}]`);
-    entries.push(e);
+  try {
+    for (let i = 0; i < raw.length; i++) {
+      if (!Object.hasOwn(raw, i)) return fail('BOOK', 'entries');
+      const e = validateEntry(raw[i], `entries[${i}]`);
+      checkCollisions(entries, e, `entries[${i}]`);
+      entries.push(e);
+    }
+  } catch (e) {
+    if (e instanceof LinkError) throw e;
+    return fail('BOOK', 'entries');
   }
   return { version: 1, entries };
 }

@@ -17,6 +17,7 @@ export interface Scheme2Fetch {
   readonly truncated: boolean;
   readonly skipped: number;
   readonly reorg?: { readonly rolledBackTo: bigint };
+  readonly routerOnlyBlocks?: readonly bigint[];
 }
 
 export async function fetchScheme2Announcements(p: {
@@ -30,11 +31,19 @@ export async function fetchScheme2Announcements(p: {
     chain: p.chain,
     client: p.client,
     announcer: p.deployment.announcer,
+    router: p.deployment.router,
     cursor: p.cursor,
     schemeId: SCHEME_ID,
     ...(p.maxRequests === undefined ? {} : { maxRequests: p.maxRequests }),
   });
-  return { announcements: r.announcements, cursor: r.cursor, truncated: r.truncated, skipped: r.skipped, ...(r.reorg === undefined ? {} : { reorg: r.reorg }) };
+  return {
+    announcements: r.announcements,
+    cursor: r.cursor,
+    truncated: r.truncated,
+    skipped: r.skipped,
+    ...(r.reorg === undefined ? {} : { reorg: r.reorg }),
+    ...(r.routerOnlyBlocks === undefined ? {} : { routerOnlyBlocks: r.routerOnlyBlocks }),
+  };
 }
 
 /** A discovered scheme-2 announcement to these keys; not payment evidence. `metadata` holds the payer's (unauthenticated) amount claim. */
@@ -60,11 +69,13 @@ export function matchScheme2(
   deployment: PolicyChainDeployment,
 ): Scheme2Match[] {
   if (policyHashes.length === 0) return [];
+  const router = deployment.router.toLowerCase();
   const out: Scheme2Match[] = [];
   const seen = new Set<string>();
   for (const a of announcements) {
     if (seen.has(a.id)) continue;
     seen.add(a.id);
+    if (a.caller.toLowerCase() !== router) continue;
     const c = checkScheme2Announcement(
       { schemeId: a.schemeId, stealthAddress: a.stealthAddress, ephemeralPublicKey: a.ephemeralPublicKey, metadata: a.metadata },
       viewingSecret,

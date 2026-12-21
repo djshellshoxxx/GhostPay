@@ -141,6 +141,7 @@ export function decodeUint256Result(hex: string): bigint {
  * @returns 8 hex chars.
  */
 export function selectorOf(signature: string): string {
+  if (typeof signature !== 'string') return fail('INVALID_INPUT');
   return bytesToHex(keccak_256(new TextEncoder().encode(signature)).subarray(0, 4));
 }
 
@@ -160,8 +161,10 @@ export function selectorOf(signature: string): string {
  * fails closed with `MEMO_NOT_BOUND` for that reason (ADR-0019). Do not compose them. Testnet proof of concept only.
  */
 export function buildTrc20TransferRequest(p: Trc20TransferParams): TriggerSmartContractBody {
+  if (typeof p !== 'object' || p === null) return fail('INVALID_INPUT');
   const callValue = p.callValue ?? 0n;
-  if (typeof p.feeLimit !== 'bigint' || p.feeLimit < 1n || p.feeLimit > MAX_FEE_LIMIT_SUN) {
+  const feeLimit = p.feeLimit;
+  if (typeof feeLimit !== 'bigint' || feeLimit < 1n || feeLimit > MAX_FEE_LIMIT_SUN) {
     return fail('INVALID_FEE_LIMIT');
   }
   if (typeof callValue !== 'bigint' || callValue < 0n || callValue > MAX_CALL_VALUE_SUN) {
@@ -172,7 +175,7 @@ export function buildTrc20TransferRequest(p: Trc20TransferParams): TriggerSmartC
     contract_address: tronAddressToHex(parseTronAddress(p.contract)),
     function_selector: TRC20_TRANSFER_SIGNATURE,
     parameter: bytesToHex(encodeTrc20TransferArgs(p.to, p.amount)),
-    fee_limit: Number(p.feeLimit),
+    fee_limit: Number(feeLimit),
     call_value: Number(callValue),
     visible: false,
   };

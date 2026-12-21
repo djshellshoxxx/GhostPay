@@ -54,7 +54,14 @@ export function parseConfig(env: Readonly<Record<string, string | undefined>>): 
   } catch {
     rpc = undefined;
   }
-  if (rpc === undefined || (rpc.protocol !== 'https:' && rpc.protocol !== 'http:')) fail('RPC_URL');
+  if (
+    rpc === undefined ||
+    (rpc.protocol !== 'https:' && rpc.protocol !== 'http:') ||
+    rpc.username !== '' ||
+    rpc.password !== ''
+  ) {
+    fail('RPC_URL');
+  }
 
   const chainId = int('CHAIN_ID', -1, 1, Number.MAX_SAFE_INTEGER);
   if (!TESTNET_CHAIN_IDS.includes(chainId)) fail('CHAIN_ID');
@@ -79,7 +86,7 @@ export function parseConfig(env: Readonly<Record<string, string | undefined>>): 
     pollMs: int('POLL_MS', 4000, 100, 3_600_000),
     maxReorgDepth: int('MAX_REORG_DEPTH', 128, 1, 100_000),
     alignBlocks,
-    maxWindowBlocks: int('MAX_WINDOW_BLOCKS', 2 * alignBlocks, alignBlocks, 1_000_000),
+    maxWindowBlocks: int('MAX_WINDOW_BLOCKS', Math.min(2 * alignBlocks, 1_000_000), alignBlocks, 1_000_000),
     maxPageSize: int('MAX_PAGE_SIZE', 1000, 1, 100_000),
     maxResponseBytes: int('MAX_RESPONSE_BYTES', 8 * 1024 * 1024, 64 * 1024, 64 * 1024 * 1024),
   };

@@ -1,3 +1,50 @@
+# Consolidation Batch 3 & Beta Integration Follow-Through — 2026-12-21 UTC
+
+Worker: Antigravity consolidation coordinator. Branches: `integration/batch-3-20261221` (base `origin/main` `26af5911131e6596b074e5ee185f1c7f39799374`) and follow-up integration onto `beta/standard-integration-20261220` (#1033).
+Owned paths: additive `docs/ai/ACTIVE_WORK.md` conflict resolution across consolidated PRs (`#819`, `#1008`, `#1038`, `#1044`–`#1054`, `#1057`–`#1060`), plus bounded defect fixes on `#1059` (`packages/policy-scheme/src/calldata.ts`) and `#1042` (`packages/qr-exchange/src/optical-boundary.test.ts`), and `#1033` integration reconciliation.
+Acceptance: zero source-file conflicts across Batch 3; all 18 constituent PR heads preserved as merge parents; full local build, typecheck, lint, `ts-check`, `secrets-and-egress`, `forge test`, and `REQUIRE_ANVIL=1` workspace tests green before merging; all source branch refs preserved on `origin`; `STOP_WORK_20261125.md` and `OWNER_SCOPE_20261215_PPV2_HOLD.md` boundaries strictly preserved.
+
+---
+
+### #819 ledger reconciliation, 2026-12-20
+
+Codex integration coordinator on `audit/mythril-disposition-gate-20261202`, head `cb1c5364481967e84d82b3670aa67bbc33a5dc93` and main `d428dffc57472149bf64bfced016965a972e3b7a`, owns only this ledger conflict. Preserve the two complete sets of entries and verify the workflow and disposition tests. The owner retains the protected decision and merge. No change to the registry, gate, contract sources or release authority.
+
+### #819 release workflow compatibility, 2026-12-20
+
+Codex integration coordinator on `audit/mythril-disposition-gate-20261202`, base `50bf7897001df58f456fa145140c1cb532f8ea70`, owns the input diagnostics in `scripts/contract-analysis/mythril-disposition-check.mjs` and this claim. In combination with #1033 at `c10dc9d423a8a741b0d94a008e3942a7bfa1242c`, the release guard mistakes diagnostic strings for executable commands. Describe the saved evidence as data. Preserve every check, test assertion, owner entry and merge requirement. Verify both suites together.
+
+# Mythril owner-approvable disposition gate — 2026-12-02 UTC
+
+Worker: Claude Code (lead, single worker), branch `audit/mythril-disposition-gate-20261202`, base main
+`0934ea094cb1db90293b74d2d1e9d9324e09a883`. Draft PR only: no merge, no integration lock. Status: **done** (draft
+djshellshoxxx/GhostPay#819, awaiting owner decision; handoff `docs/handoffs/MYTHRIL_DISPOSITION_GATE_20261202.md`).
+
+Owned paths: `docs/audits/mythril-dispositions.json`, `docs/audits/MYTHRIL_OWNER_DECISION_PACKET.md`,
+`docs/audits/mythril-disposition-gate-authority.patch` (stored, not applied), `docs/audits/data/mythril-disposition-gate-20261202/`,
+`scripts/contract-analysis/mythril-disposition-check.mjs`, `scripts/tests/mythril-disposition-check.test.mjs`, `packages/contracts/test/MythrilFactoryPostFeeRead.t.sol` and its
+`.gas-snapshot` lines (ported from #763), the mythril job's new disposition step in `.github/workflows/contract-analysis.yml`,
+the matching expectations in `scripts/tests/{contract-analysis-workflow,mythril-runner}.test.mjs`,
+`docs/handoffs/MYTHRIL_DISPOSITION_GATE_20261202.md`, additive pointers in `docs/engineering/SECURITY_FINDINGS.md` and
+`docs/engineering/RELEASE_READINESS_20261126.md`, this entry.
+Overlap: #212, #225, #255, #468, #763 (donor code ported with provenance headers; not merged), #278, #492 (workflow file,
+separate hunks). Acceptance: checker fails closed and stays red until the owner records approval; `run-mythril.sh`,
+detector settings and `packages/contracts/src` byte-identical to main; no dependency, lockfile or permission change.
+2026-12-13 follow-up (Claude Code, same branch, no force-push): merged main `2dc73377` to clear the ACTIVE_WORK conflict;
+local Mythril re-run on `2dc73377` recorded under `local-2dc73377/`; 10/10 matched, 0 unlisted. Owner chose option A on 2026-12-13: approvals recorded
+and the gate-authority patch applied on this branch; owner merges.
+Same day: the checker's two reviewed fail-closed corrections (#819 comments 7403061492, 7404316721) applied with
+regressions: duplicate successful fuzz results keep the lower depth; report sizes must equal the given report; gate
+mode accepts only analysis outcome "success" (the patched step's outcome), matching `release.yml`.
+
+# Strict QR classification fuzz and stress tests (PR #934 salvage) — 2026-12-21
+
+- Worker: Antigravity execution coordinator. Branch `test/qr-kinds-strict-934`, base `origin/main` `26af5911131e6596b074e5ee185f1c7f39799374`.
+- Owned paths: `apps/web/src/lib/qrKinds.strictValidation.test.ts` (ported from `origin/test/gp-qr-290-final-20261209`, PR #934) and this claim entry.
+- Acceptance: 10,000-case seeded `fast-check` fuzz and 5,000-operation stateful stress tests pass on `main`; eslint, `@ghostpay/web` typecheck, and `scripts/scan-secrets.sh` clean. No runtime, workflow, dependency, or CODEOWNERS changes; zero overlap with PRs #1033, #1039, and #1042.
+
+---
+
 # GP-CS-ENGINEERING-01 • dormant confidential payment review (2026-12-15)
 
 Codex coordinator on `feat/gp-cs-01-dormant-review`, base `2dc73377bb61f8286cd8b8de7eed9911cf85dfb4`. Scope per #990 revision 3. Reviewed open PRs, remote branches and released lease generation 88. Additive claim only.
@@ -10,6 +57,26 @@ Codex coordinator on `feat/gp-cs-01-dormant-review`, base `2dc73377bb61f8286cd8b
 ## Protected review for the Mythril registry and workflows (2026-12-20)
 
 Codex coordinator on `review/protect-mythril-20261220`, base `d428dffc57472149bf64bfced016965a972e3b7a`, owns .github/CODEOWNERS and this claim. Port the owner mappings from #1002 at `a41e7669be02fec49a2f7b122d68f303dce74d0d`. Cover the policy file, gate inputs, checker, workflows and release trust paths. Verify syntax and identity with GitHub. Preserve the draft and its separate settings proposals. The owner must enable required review in repository settings. No self-approval, bypass or release authority follows from this file.
+
+---
+
+## Standard/core package hardening: btc-family, chain-evm-extra, plugin-api, i18n — 2026-12-21 UTC
+
+Worker: Antigravity (`core-hardening-2` coordinator + 4 disjoint worker subagents + independent security reviewer). Branch: `fix/core-btc-evm-plugin-i18n-hardening`; base `origin/main` `26af5911131e6596b074e5ee185f1c7f39799374`.
+
+Owned paths (verified 0 overlap against all 283 open PR titles/recent PR diffs, all 716 files of PR #1033, `.github/CODEOWNERS`, stopped/excluded F01–F14/P07 products, canceled FHE, and frozen custom P14):
+- `packages/btc-family/src/**` (standard BIP-352/BIP-32/address/tx/key/rng/scan hardening, regressions, deterministic 10k+ fuzz suite).
+- `packages/chain-evm-extra/src/**` (EVM chain manifest/address/hex/RPC verification/cli-lib hardening, regressions, deterministic 10k+ fuzz suite).
+- `packages/plugin-api/src/**` (manifest/privacy/registry/sandbox/storage/validate capability-isolation hardening, regressions, deterministic 10k+ fuzz suite).
+- `packages/i18n/src/**` (BCP47/negotiate/parse/format/completeness/rtl/i18n/ux hardening, regressions, deterministic 10k+ fuzz suite; zero `package.json` edits).
+- `docs/handoffs/BTC_EVM_PLUGIN_I18N_HARDENING_20261221.md` and this additive claim in `docs/ai/ACTIVE_WORK.md`.
+
+Out of scope: `package.json`, `package-lock.json`, `apps/**`, contracts, `.github/**`, canceled FHE (`confidential-*`), frozen custom P14 (`pool-*`), paused PPv2 (`external-pools-privacypools`), stopped products (`F01/F02/F04/F08/F09/F11/F12/F13/F14/P07`), and all files touched by open PRs #1033–#1058.
+
+Acceptance:
+- Strict TDD red-then-green regressions reproducing confirmed defects (TOCTOU/getter/Proxy snapshots, detached `ArrayBuffer`/`SharedArrayBuffer`/cross-realm guards, `Object.prototype` pollution guards, `NaN`/bounds/overflow/DoS checks, key/secret zeroization, storage/revocation fail-closed invariants, canonical encoding/parsing).
+- Deterministic seeded fuzz suites (10,000+ cases per package) preserving existing API and error-code contracts and coverage thresholds (`95/90/95/95`).
+- Full package build, typecheck, lint, `vitest run --coverage`, downstream checks (`@ghostpay/cli`, `@ghostpay/ux-i18n` build/test/typecheck), `npm run ci:scan-secrets`, `npm run ci:check-actions`, `npm run ci:check-tx-origin`, and independent security review PASS before pushing branch/opening PR.
 
 ---
 
@@ -6328,3 +6395,218 @@ Acceptance:
 # Policy payment approval preflight against the durable journal (2026-12-14)
 
 Worker Codex, GP-PAYMENT-RECOVERY-FINAL. Branch `fix/policy-approval-journal-preflight-20261214`, base `2dc73377bb61f8286cd8b8de7eed9911cf85dfb4`. Own `apps/web/src/features/policy/send.ts`, the corresponding stale-mirror regression in `PolicyView.guard.test.tsx`, and this entry. Refuse a redundant ERC-20 approval when the payment guard is visible only to the authoritative journal. Verify the exact wallet request sequence and a distinct positive control. Reuse the wallet's existing in-lock admission hook. No changes to feature flags, journal internals, wallet, checkout, or the explicit-repeat contract on main.
+
+# Recover PR #846 Bech32 HRP spoofing fix (bug hunt #1) — 2026-12-21
+
+Worker: Antigravity. Branch `fix/payment-uri-bech32-hrp-846`, base `origin/main` `26af5911131e6596b074e5ee185f1c7f39799374`.
+Owned paths: `packages/payment-uri/src/addresses.ts`, `packages/payment-uri/src/btc-address-hrp.test.ts`, `packages/payment-uri/DEVIATIONS.md`, and this claim.
+Acceptance: `parseBtcAddress` rejects checksum-valid Bech32/Bech32m strings whose decoded prefix (split at the last `1`) differs from `bc`/`tb`/`bcrt` (e.g. `bc1x`); hosted CI `ts-typecheck`, `ts-lint`, `ts-test (rest-2)`, and `secrets-and-egress` pass.
+
+## Pre-sign TxReview decoder and policy hardening — 2026-12-21 UTC
+
+Worker: Antigravity (`tx-review-hardening` lane). Branch: `fix/tx-review-hardening`. Base SHA: `origin/main` `26af5911131e6596b074e5ee185f1c7f39799374`.
+
+Owned paths:
+- `packages/tx-review/src/decode.ts`
+- `packages/tx-review/src/review.ts`
+- `packages/tx-review/DEVIATIONS.md`
+- `packages/tx-review/src/hardening.regressions.test.ts` (new regression + seeded fuzz tests)
+- This additive claim in `docs/ai/ACTIVE_WORK.md`.
+
+Zero open PR overlap verified on `packages/tx-review/src/**` (PRs `#951`/`#1033`/`#1032` touch only `DEVIATIONS.md` and `scripts/check-tx-review-guard.mjs`). Keep stopped/dormant features untouched.
+
+Acceptance:
+- `decodeTx` and `decodeTypedData` are fail-closed and never throw on `null`/non-object containers, non-array `types[k]`, throwing getters, or prototype-chain pollution; input fields are snapshotted once to prevent getter TOCTOU (`tx.chainId`, `tx.value`, `tx.from`, `tx.to`, `tx.data`, `td.primaryType`, `td.domain.*`, `td.message.*`).
+- `exactKeys` and `sameTypes` enforce own enumerable plain-object properties via `Reflect.ownKeys` (closing non-enumerable/inherited `domain.salt` and `EIP712Domain` bypasses).
+- `directSweep` validates `isUint(amount) && amount > 0n` and `maxPriorityFeePerGas <= maxFeePerGas`; `relayed_sweep_sig` enforces `amount > 0n && amount > fee` (matching `GhostPaySweepRelayer.sol:84`) in `decodeTypedData`.
+- `review()` and `validatePolicy()` reject `ZERO_ADDRESS` protocol/feeRecipient contracts, non-object/null policy/expected/intent containers with typed `TxReviewError`, unsafe `maxDeadlineSeconds`, and non-bigint/negative/`> MAX_UINT256` `ctx.paymentGross` (preventing `erc20_approve` cap bypass via strings/`NaN`/`Infinity`); `same` fails on missing own fields.
+- Regressions FAIL before fixes and PASS after fixes; `@ghostpay/tx-review` tests/coverage/typecheck/lint/build, `@ghostpay/web` affected `txGuard`/`sweep`/`payExec` checks, `scripts/scan-secrets.sh`, and independent read-only review PASS.
+- Status: COMPLETED & QUALIFIED (`fix/tx-review-hardening`). `@ghostpay/tx-review` build/typecheck/lint + Vitest 10/10 files (200/200 tests, 98.97% Stmts, 98.46% Branch, 100% Funcs, 100% Lines), `@ghostpay/web` typecheck/lint + 4/4 affected Vitest files (248/248 tests), `bash scripts/scan-secrets.sh` clean, and independent read-only review PASS (0 Critical/High/Medium/Low).
+
+---
+
+# `@ghostpay/light-indexer` reorg safety, DoS bounds, and RPC/ABI/store/CLI hardening — 2026-12-21 UTC
+
+- Worker: Antigravity continuous-development agent (`light-indexer` lane).
+- Branch: `fix/light-indexer-security-reorg-dos`, base `origin/main` `26af5911131e6596b074e5ee185f1c7f39799374`.
+- Owned paths: `packages/light-indexer/src/{abi,cli,config,ingest,page,rpc,store}.ts`, new `packages/light-indexer/src/hardening.regressions.test.ts`, new `packages/light-indexer/src/light-indexer.fuzz.test.ts`, and this additive claim in `docs/ai/ACTIVE_WORK.md`.
+- Overlap check: verified across open PRs (#1022-#1045 and full open PR scan) that no active PR modifies `packages/light-indexer/src/**` (only #1037 Dependabot touches `package.json`). Stops/paused products, `packages/scan-source/**`, `apps/web/**`, contracts, and dependencies untouched.
+- Acceptance:
+  1. Write failing TDD regressions (`hardening.regressions.test.ts`) observed RED before fixes:
+     - `ingest.ts`: mid-sync reorg detection before committing (preventing silent missed announcements on empty-log forks), single-flight concurrency serialization across `syncOnce()`, re-checking `store.halted` after async awaits, invalid `chainId`/non-testnet or invalid `announcer`/`intervalMs` validation, lowercase normalization of log addresses/hashes, `sleep()` already-aborted signal immediate return.
+     - `page.ts`: chunked/bounded header verification and per-block/bounded announcement fetching in `buildPage` eliminating O(window)/O(pageSize) heap DoS when `maxResponseBytes` is tight; fail-closed checks on malformed direct `LogsQuery`/`maxResponseBytes`/`announcer` inputs (`q.to < q.from`, non-positive `pageSize`, etc.) preventing empty-header `TypeError` crash.
+     - `store.ts`: enforce `halted` guard in `appendBlocks` and `rollbackTo`; validate `ancestor <= MAX_BLOCK_NUMBER` in `rollbackTo`; validate testnet `chainId` and hex `announcer` in `LogStore.open`; atomic identity initialization; validate `blocks` inputs (hashes/addresses/logIndex/schemeId/omitted) and guard `ROLLBACK` errors in `tx()` so original error is never masked.
+     - `rpc.ts`: cancel response body on non-2xx HTTP status; validate finite integer `timeoutMs` and `maxResponseBytes` in constructor (rejecting `NaN`/`<=0`/overflow); isolate `readCapped` stream/abort failures into `RpcError`; support JSON-RPC `"error": null` when `Object.hasOwn(d, 'result')` and check `!Array.isArray(doc)`/`!Array.isArray(r)`; handle sparse arrays safely in `announcerLogs`.
+     - `abi.ts`: return `undefined` without throwing `SyntaxError` on non-hex/malformed `topics[1]` or `log.data`; reject head-word aliasing (`offset < 64n`); validate `log.data` and `schemeTopic` hex syntax cleanly.
+     - `config.ts`: clamp default `MAX_WINDOW_BLOCKS` to `min(2 * alignBlocks, 1_000_000)` so high `ALIGN_BLOCKS` does not fail `assertQueryLimits`; reject embedded URL credentials (`username`/`password`) in `GHOSTPAY_INDEXER_RPC_URL`.
+     - `cli.ts`: extract/test halt wait lifecycle so when `store.halted` triggers during `run()`, the HTTP server stays up serving `503 HALTED` (and `/v1/status` `halted: true`) with `process.exitCode = 1` until shutdown signal, plus handle startup `server.listen` error & ensure `store.close()` cleanup.
+  2. Maintain `privacy.test.ts` invariants, wire contract parity (`contract.test.ts`), and V8 coverage thresholds (`>=95%` statements/functions/lines, `>=90%` branches).
+  3. Add deterministic seeded fuzz & concurrency/reorg stress tests in `packages/light-indexer/src/light-indexer.fuzz.test.ts`.
+  4. Verify `build`, `test` (with coverage), `typecheck`, `lint`, `bash scripts/scan-secrets.sh`, `node scripts/agent/package-map.mjs --check`, and independent reviewer subagent before commit/push/PR.
+
+---
+
+# Relayer abuse budget, daily budget TOCTOU, nonce RPC error & IPv4-mapped IPv6 normalization — 2026-12-21
+
+- Worker: Antigravity autonomous developer. Branch `fix/relayer-abuse-budget-ip-hardening`, base `origin/main` `26af5911131e6596b074e5ee185f1c7f39799374`.
+- Owned paths: `apps/relayer/src/{limiter,abuse,budget,service,clientip}.ts`, `apps/relayer/src/{abuse,clientip,units,api}.test.ts`, and this additive claim in `docs/ai/ACTIVE_WORK.md`.
+- Explicitly untouched (zero overlap with `#1035` Tor compatibility, `#1033`, `#1039`, `#1042`, `#911`, `#879`): `apps/relayer/src/{alerts,chain,config,main,ops,runtime,server,metrics,metricsServer}.ts`, `packages/relayer-guard/**`, `packages/ops-monitor/**`, `apps/web/**`, contracts, dependencies, workflows.
+- Acceptance:
+  1. `FailureBudgets.check()` never inserts clean keys or refreshes LRU positions, deletes expired entries, and skips disabled budgets (`max <= 0`).
+  2. `DailyBudget.reserveDay()` reserves and captures the UTC day atomically in one `roll()`, eliminating the `reserve()` + `currentDay` midnight TOCTOU in `RelayerService`.
+  3. `RelayerService` wraps `nonces.acquire()` in `op(...)` and preserves `503 rpc_unavailable` / `rpc_error` on pre-handoff nonce RPC failure instead of `send_failed`.
+  4. `normalizeIp` and `TrustedProxies` unwrap hex and expanded IPv4-mapped IPv6 addresses (`::ffff:c000:0204`) cleanly.
+  5. RED regression tests fail before fixes and pass after fixes across full `@ghostpay/relayer` (`test`, `typecheck`, `lint`, `build`) plus `scan-secrets.sh`, `check-actions-pinned.sh`, `check-tx-origin.sh`, and independent read-only review.
+
+---
+
+### P12 Verifier Port Snapshot (`countAnnouncements`) Fix — 2026-12-21
+
+- Worker: Antigravity autonomous developer. Branch `fix/selective-disclosure-reannounce-snapshot`, base `origin/main` `26af5911131e6596b074e5ee185f1c7f39799374`.
+- Owned paths: `packages/selective-disclosure/src/verify.ts`, `packages/selective-disclosure/src/statements/stealthReceipt.reannounce.test.ts`, and this additive claim in `docs/ai/ACTIVE_WORK.md`.
+- Explicitly untouched (zero overlap with `#954` `vaultRecordStore.ts`/`idbCasBackend.ts`, `#1033`, `#1035`, `#1039`–`#1048`): `vaultRecordStore.ts`, `idbCasBackend.ts`, apps, relayer, contracts, dormancy state (`@ghostpay/selective-disclosure` stays dormant / unmounted).
+- Acceptance:
+  1. `snapshotValue()` in `packages/selective-disclosure/src/verify.ts` snapshots optional `port.countAnnouncements`, rejects non-function values as `TypeError` (`BAD_CONTEXT`), preserves receiver `this`, and freezes `{ lookup, countAnnouncements }` when present.
+  2. `createVerifier([stealthReceiptStatement])` enforces R1-09 (`EVIDENCE_REANNOUNCED` on `count > 1`, `announcement-unique-for-address` on `count === 1 && complete`, `EVIDENCE_UNAVAILABLE` on `count === 1 && !complete`, and unchanged behavior when omitted).
+  3. RED regression tests fail before the fix and pass after fixes across `@ghostpay/selective-disclosure` (`typecheck`, `lint`, `build`, `test`), `scripts/tests/lean-core-reachability.test.mjs`, `scripts/tests/release-exclusions.test.mjs`, `bash scripts/scan-secrets.sh`, and independent read-only review.
+
+---
+
+# `@ghostpay/ux-intake` & `@ghostpay/ux-links` input boundary, TOCTOU, log-redaction, and confusable hardening — 2026-12-21 UTC
+
+- Worker: Antigravity continuous-development agent (`ux-intake` + `ux-links` lane).
+- Branch: `fix/ux-intake-links-hardening`, base `origin/main` `26af5911131e6596b074e5ee185f1c7f39799374`.
+- Owned paths: `packages/ux-intake/src/{deeplink,nlamount,payload,qr}.ts`, `packages/ux-links/src/{validate,handle,uri,book,request}.ts`, new `packages/ux-intake/src/hardening.regressions.test.ts`, new `packages/ux-intake/src/ux-intake.fuzz.test.ts`, new `packages/ux-links/src/hardening.regressions.test.ts`, new `packages/ux-links/src/ux-links.fuzz.test.ts`, and this additive claim in `docs/ai/ACTIVE_WORK.md`.
+- Overlap & stop-work check: verified across all open PRs (#1022-#1045, including #1033) that neither `packages/ux-intake/**` nor `packages/ux-links/**` has active PR edits. Stopped F01 feature `packages/ux-links/src/tip.ts` remains completely untouched and dormant per AGENTS.md stop-work directives.
+- Acceptance:
+  1. Write failing TDD regressions observed RED before production fixes:
+     - `ux-intake`: reject non-positive/NaN/Infinity `maxChars` cleanly instead of bypassing `raw.length > NaN + 64`; validate `addScan` `nowMs` (`NaN`/`Infinity`/`< 0`) and malformed/sparse `ScanState` cleanly without throwing; snapshot `policy` fields (`maxChars`, `allowedSchemes`, `allowedHosts`, `routes`) up front against Proxy/getter TOCTOU; harden `redactForLog` against non-strings, percent-encoded fragments (`%23`), and short query secrets (`?k=`, `?gpi=`, `?secret=`, `?token=`, etc.); harden `parseNlAmount` (`opts.maxBase` validation, dense `aliases` array validation, non-string `separatorsForLocale`, own-property locale/word lookups).
+     - `ux-links`: eliminate Proxy/getter TOCTOU in `exactRecord` by copying own enumerable data descriptors safely into a clean record and wrapping descriptor inspection in typed `LinkError`; fold homoglyph digits (`0/1/i/5/3`) BEFORE digraphs (`rn`/`vv`/`cl`) in `skeleton()` so `c1`/`ci` match `cl`/`d`; harden `redactUri` against non-strings, encoded `%23`, and query secret parameters; validate `book` / `addEntry` and `request` / `requestStatus` / throwing `rng` deterministically without leaking raw `TypeError`.
+  2. Add deterministic property/fuzz suites (`>= 10,000` cases combined across both packages) and preserve all existing tests and >=95% statements/functions/lines, >=90% branches V8 coverage thresholds.
+  3. Verify `build`, `typecheck`, `lint`, `test` (with coverage), `scan-secrets.sh`, `package-map.mjs --check`, and independent code review before commit/push/PR.
+
+## Solana stealth key validation, zeroization, and TOCTOU hardening — 2026-12-21 UTC
+
+Worker: Antigravity (`solana-stealth-hardening` lane). Branch: `fix/solana-stealth-key-hardening`. Base SHA: `origin/main` `26af5911131e6596b074e5ee185f1c7f39799374`.
+
+Owned paths:
+- `packages/solana-stealth/src/{secret.ts,ed25519.ts,stealth.ts,tx.ts,scan.ts,rpc.ts,adapter.ts}`
+- `packages/solana-stealth/src/hardening.regressions.test.ts` (new regression + seeded fuzz tests)
+- `packages/chain-solana/src/{keys.ts,stealth.ts,sign.ts,announcement.ts,adapter.ts,hash.ts,secret.ts,point.ts}`
+- `packages/chain-solana/src/hardening.regressions.test.ts` (new regression + seeded fuzz tests)
+- This additive claim in `docs/ai/ACTIVE_WORK.md`.
+
+Zero open PR overlap verified on `packages/solana-stealth/**` and `packages/chain-solana/**`. Keep stopped/dormant features untouched.
+
+Acceptance:
+- `solana-stealth/src/secret.ts` and `chain-solana/src/secret.ts` enforce `instanceof Uint8Array && length === 32 && 1n <= v < L` with single-snapshot copying in `scalarValue` and `secretScalarFromBytes`, eliminating zeroized-tweak root key leakage and uncaught noble `RangeError`.
+- `solana-stealth/src/{ed25519.ts,stealth.ts}` and `chain-solana/src/{hash.ts,sign.ts,stealth.ts}` wipe intermediate secret/digest/preimage buffers (`hashToScalar`, `hash256`, `taggedSha512`, `taggedSha256`, `tweakOf`, `viewTagOf`, `signWithScalar`, `signExpanded`, ephemeral `r`, ECDH `Z`, view-tag `vt`) inside `try...finally` and validate `expectedPublicKey` / `message` with `instanceof Uint8Array`.
+- `creditsFor` matches `pre.owner === owner && pre.mint === post.mint` (`SetAuthority`), `rpc.ts` enforces `<= U64_MAX`, `opts.before` snapshot, and string `opts.url`, `parsePublicPoint`/`parsePrimeOrderPoint`/`decodePoint`/`decodePrimeOrderPoint` snapshot point bytes once, `addSignature` clones before verifying, and `tx.ts`/`scan.ts`/`adapter.ts`/`chain-solana` eliminate TOCTOU multi-reads (`fromSlot`, `amount`, `rentExemptMinimum`, `cluster`, `maxPages`, `rentDestination === source`, `payment.stealthAddress`, `compileTransaction` `SolanaError` mapping, upfront `TOKEN_PROGRAMS` validation).
+- Regressions FAIL before fixes and PASS after fixes; `@ghostpay/solana-stealth` + `@ghostpay/chain-solana` tests/coverage/typecheck/lint/build, affected `@ghostpay/web` Solana & `@ghostpay/cli` chain tests, `scripts/scan-secrets.sh`, and independent read-only review PASS.
+- Status: COMPLETED & QUALIFIED (`fix/solana-stealth-key-hardening`). `@ghostpay/solana-stealth` build/typecheck/lint + Vitest 8/8 files (150/150 tests, 97.02% Stmts, 94.09% Branch, 99.04% Funcs, 99.13% Lines), `@ghostpay/chain-solana` build/typecheck/lint + Vitest 12/12 files (124/124 tests, 98.51% Stmts, 95.04% Branch, 98.41% Funcs, 99.69% Lines), `@ghostpay/cli` typecheck + 3/3 affected files (132/132 tests), `@ghostpay/web` typecheck + 4/4 `src/features/solana` files (44/44 tests), `bash scripts/scan-secrets.sh` clean, and independent read-only review PASS (0 Critical/High/Medium/Low).
+
+---
+
+### Policy Scheme-2 Router Spoofing & Spam-Block Fallback Fix — 2026-12-21
+
+- Worker: Antigravity autonomous developer. Branch `fix/policy-scan2-router-spoof-guard`, base `origin/main` `26af5911131e6596b074e5ee185f1c7f39799374`.
+- Owned paths: `apps/web/src/features/policy/scan2.ts`, `apps/web/src/features/policy/policy.logic.test.ts`, and this additive claim in `docs/ai/ACTIVE_WORK.md`.
+- Explicitly untouched (zero overlap with `#1033`, `#1035`, `#1039`–`#1049`): `apps/web/src/features/policy/{PolicyView*,guard.ts,send.ts,withdrawalState.ts,policyAuditRegressions.test.ts}`, `packages/chain-adapters/src/logs.ts`, relayer, contracts, feature flags.
+- Acceptance:
+  1. `fetchScheme2Announcements` passes `router: p.deployment.router` to `fetchAnnouncements` (and forwards optional `routerOnlyBlocks`) so ERC-5564 announcer spam blocks trigger the router-filtered fallback lane instead of failing/dropping legitimate payments.
+  2. `matchScheme2` requires `a.caller.toLowerCase() === deployment.router.toLowerCase()` so spoofed third-party `ERC-5564` announcements cannot shadow genuine router matches in `mergeMatches` or mimic genuine policy announcements (including mixed-case addresses).
+  3. RED regression tests fail before fixes and pass after fixes across `@ghostpay/web` policy tests, `typecheck`, `lint`, lean build (`GHOSTPAY_LOCAL_BUILD_PROFILE=lean`), `scripts/tests/release-exclusions.test.mjs`, `bash scripts/scan-secrets.sh`, and independent read-only review.
+
+---
+
+# `@ghostpay/ux-presets` & `@ghostpay/ux-flow` TOCTOU, CryptoKey, state-invariant, and boundary hardening — 2026-12-21 UTC
+
+- Worker: Antigravity continuous-development agent (`ux-presets` + `ux-flow` lane).
+- Branch: `fix/ux-presets-flow-security-hardening`, base `origin/main` `26af5911131e6596b074e5ee185f1c7f39799374`.
+- Owned paths: `packages/ux-presets/src/{payAgain,seal,store,validate}.ts`, `packages/ux-flow/src/{proof,reconcile,ret,undo}.ts`, new `packages/ux-presets/src/hardening.regressions.test.ts`, new `packages/ux-presets/src/ux-presets.fuzz.test.ts`, new `packages/ux-flow/src/hardening.regressions.test.ts`, and this additive claim in `docs/ai/ACTIVE_WORK.md`.
+- Overlap & exclusion check: verified across all open PRs (#1022-#1050, including #1033/#1046/#1049) that neither `packages/ux-presets/**` nor `packages/ux-flow/**` has active PR edits. Excluded `ux-flow/src/embed.ts` and stopped products remain untouched per AGENTS.md stop-work directives.
+- Acceptance:
+  1. Write failing TDD regressions observed RED before fixes:
+     - `ux-presets`: eliminate `PayContext`/`PayAgainOptions` getter TOCTOU and null-`opts` `TypeError` in `payAgain.ts`; reject Proxy/accessor getters cleanly inside `validate.ts` & `store.ts`; harden `resolveKey`/`seal` native WebCrypto `CryptoKey` algorithm/usages getter checks and argument boundaries; validate `createPresetStore` options/storage/crypto adapters cleanly into `Result` without throwing raw `TypeError`, reject sparse blobs in `decode()`.
+     - `ux-flow`: eliminate getter TOCTOU & raw `TypeError` crashes on malformed/null inputs in `proof.ts` (`encodeProof`), `ret.ts` (`buildReturnUrl`, `isAllowedReturn`, `verifyProofOffline`), `reconcile.ts` (`assertInvoice`, `assertTransfer`, `assertTolerance`, `reconcile`, `confirm`, `transition` including sparse array holes), and `undo.ts` (`UndoQueue` clock/opts validation, string type guards before `ID_RE`/`KIND_RE`/`REF_RE`, safe-int `activatesAt` bound, single-read `restore` with `createdAt <= cancelledAt < activatesAt` window enforcement).
+  2. Add deterministic fuzz & property coverage in `packages/ux-presets/src/ux-presets.fuzz.test.ts` and preserve `packages/ux-flow/src/reconcile.fuzz.test.ts` + >=95% statements/functions/lines, >=90% branches V8 thresholds.
+  3. Verify `build`, `typecheck`, `lint`, `test` (with coverage), `scan-secrets.sh`, `package-map.mjs --check`, and independent code review before commit/push/PR.
+
+## Tron signing, protobuf decoding, scanner, and key validation hardening — 2026-12-21 UTC
+
+Worker: Antigravity (`tron-hardening` lane). Branch: `fix/tron-adapter-signing-scan-hardening`. Base SHA: `origin/main` `26af5911131e6596b074e5ee185f1c7f39799374`.
+
+Owned paths:
+- `packages/tron-adapter/src/{errors.ts,tx.ts,protobuf.ts,scan.ts,rpc.ts,meta.ts,adapter.ts,fees.ts,address.ts}`
+- `packages/tron-adapter/src/hardening.regressions.test.ts` (new regression + seeded fuzz tests)
+- `packages/chain-tron/src/{errors.ts,trc20.ts,adapter.ts,stealth.ts,meta.ts,address.ts}`
+- `packages/chain-tron/src/hardening.regressions.test.ts` (new regression + seeded fuzz tests)
+- This additive claim in `docs/ai/ACTIVE_WORK.md`.
+
+Zero open PR overlap verified on `packages/tron-adapter/**` and `packages/chain-tron/**`. Keep stopped/dormant features untouched.
+
+Acceptance:
+- `tron-adapter/src/tx.ts`: `signTronTx` snapshots `tx.txID` and unshared non-empty `tx.rawData` once (closing getter TOCTOU), checks `equalBytes(recovered, pub)` over full 33-byte keys, `rawData` snapshots `c.refBlock` once, and `encodeSignedTransactionHex` validates unshared non-empty `rawData` + `sha256(rawData) === txID`.
+- `tron-adapter/src/{errors.ts,tx.ts,protobuf.ts,meta.ts,address.ts}` & `chain-tron/src/{errors.ts,meta.ts,address.ts}`: enforce `I64_MAX`, `typeof === 'bigint'`, realm-safe intrinsic `%TypedArray%` snapshotting (`snapshotUint8Array`, rejecting `Proxy`, forged `Symbol.toStringTag` views, `SharedArrayBuffer`, and detached `ArrayBuffer` while preserving cross-realm `Uint8Array` compatibility), non-overflow varint/field checks (`field << 3`), wire type 2 on field 11 in `decodeRawTx`, canonical refBlock/timestamp/expiration/feeLimit/amount validation.
+- `tron-adapter/src/{scan.ts,rpc.ts,meta.ts}` (`AUD-P1-05`): reject `0n` TRC-20 amounts, multi-entry failed `ret`, spoofed non-`41`/20-byte contract log prefixes, top-level `r['result'] === 'FAILED'` responses, `pageSize` `NaN`/non-integer, RPC path control/percent-encoded traversal chars (`\n/\r/\t/%2e/%2f/%3f/%23/%5c`), and `GhostPayCryptoError` leakage (including `VIEW_TAG_MISMATCH -> KEY_MISMATCH`); validate spending/viewing keys before deriving addresses/stealth keys while preserving existing `SOLANA-TRON-02` `scan.test.ts` and omitted-receipt test contracts.
+- `tron-adapter/src/{adapter.ts,fees.ts,address.ts,scan.ts}` & `chain-tron/src/{trc20.ts,adapter.ts,stealth.ts,meta.ts,address.ts}`: snapshot getters (`feeLimit`, `amount`, `asset`, `recipient`, `payer`, `refBlock`, `params`, `trustedTokens`, `txID`, `range`, `announcement`), validate null/object/signal args cleanly without untyped `TypeError` leaks, freeze `TRON_FEES`, enforce strict Base58 length precheck, and guard against `Array`/prototype lookups.
+- Regressions FAIL before fixes and PASS after fixes; `@ghostpay/tron-adapter` + `@ghostpay/chain-tron` tests/coverage/typecheck/lint/build, `@ghostpay/web` Tron checks, `@ghostpay/cli`, `scripts/scan-secrets.sh`, and independent read-only review PASS.
+
+Status: COMPLETED & QUALIFIED (`2026-12-21`):
+- `@ghostpay/tron-adapter`: `build`, `typecheck`, `lint`, Vitest 11/11 files, 115/115 tests passed (incl. 1,000-trial seeded fuzz, `node:vm` cross-realm, `Proxy`/`SharedArrayBuffer`/detached-buffer, getter TOCTOU, RPC path control-char, and `VIEW_TAG_MISMATCH -> KEY_MISMATCH` checks); coverage **95.35% Stmts, 94.27% Branch, 100% Funcs, 97.69% Lines**.
+- `@ghostpay/chain-tron`: `build`, `typecheck`, `lint`, Vitest 7/7 files, 60/60 tests passed (incl. 1,000-run fast-check fuzz & mid-call zeroize isolation); coverage **96.66% Stmts, 94.15% Branch, 100% Funcs, 100% Lines**.
+- Downstream checks: `@ghostpay/cli` `typecheck` + 3/3 affected files (132/132 tests); `@ghostpay/web` `typecheck` + 5/5 `src/features/tron` files (66/66 tests); `bash scripts/scan-secrets.sh` clean; independent read-only review (`0b32e9b41c852f332e91ceba07de7150`) -> **PASS (0 Critical/High/Medium)**.
+
+## BTC Silent Payments reorg, scanner, signer, and key-zeroization hardening — 2026-12-21 UTC
+
+Worker: Antigravity (`btc-hardening` lane). Branch: `fix/btc-silent-payments-reorg-signer-hardening`. Base SHA: `origin/main` `26af5911131e6596b074e5ee185f1c7f39799374`.
+Status: **COMPLETED & QUALIFIED** (ready for Draft PR review).
+
+Owned paths:
+- `packages/btc-silent-payments/src/{scan/state.ts,scan/scanner.ts,scan/blindbit.ts,scan/headersync.ts,spend.ts,witness.ts,keys.ts,bip32.ts,adapter.ts}`
+- `packages/btc-silent-payments/src/hardening.regressions.test.ts` (regression + 1,000-run seeded fast-check fuzz suite)
+- This additive claim in `docs/ai/ACTIVE_WORK.md`.
+
+Zero open PR overlap verified (`packages/light-indexer/**` is actively owned by PR #1047 / PR #1035 and is intentionally untouched; zero open PR touches `packages/btc-silent-payments/**`). Keep mainnet disabled and all stopped/dormant features untouched.
+
+Qualification evidence:
+- `@ghostpay/btc-silent-payments`: `npm run build`, `npm run typecheck`, `npm run lint` PASS; `npm test -- --run` PASS (**35/35 files, 588/588 tests**, coverage **97.03% Stmts, 95.48% Branch, 97.98% Funcs, 99.18% Lines**).
+- `@ghostpay/cli`: `npm run typecheck` PASS; targeted `vitest run src/cli.test.ts src/chain-commands.test.ts src/scan-commands.test.ts --coverage=false` PASS (**3/3 files, 132/132 tests**).
+- `@ghostpay/web`: `npm run typecheck` PASS; `vitest run src/features/btc --coverage=false` PASS (**24 passed | 1 skipped `regtest.e2e.test.ts` (25), 272 passed | 1 skipped (273)**).
+- `bash scripts/scan-secrets.sh`: `OK: no committed env files or key material found.`
+- Independent read-only code review (`80d0f6a3`): **PASS (0 Critical, 0 High, 0 Medium)**; 2 minor Low residual edges noted (`headersync.ts:301-304` clamping invalid inner tip below `checkpointHeight - 1`, and pre-existing `state.ts:309-314` default `hashAt` missing response shape check on custom untrusted `TweakSource`).
+
+## Core crypto, invoice schema, UX privacy, and relayer guard hardening — 2026-12-21 UTC
+
+Worker: Antigravity (`core-hardening` coordinator + 3 disjoint subagents). Branch: `fix/core-privacy-relayer-hardening` (dropped earlier `tx-review` and `ux-flow` worktree edits to avoid overlapping newly opened PRs #1046 and #1053); base `origin/main` `26af5911131e6596b074e5ee185f1c7f39799374`.
+
+Owned paths (zero overlap with `beta/standard-integration-20261220` #1033, #1035–#1057 excluding Dependabot #1037, `.github/CODEOWNERS`, or stopped/excluded products):
+- `packages/core-crypto/src/{metadata,secret,hex}.ts` and new test `packages/core-crypto/src/hardening.regressions.test.ts` (keeps `keys.ts`, `rng.ts`, `stealth.ts` untouched for #1033).
+- `packages/invoice-schema/src/{passphrase,json,json.test,expiry}.ts` and new test `packages/invoice-schema/src/hardening.regressions.test.ts` (keeps `envelope.ts`, `receipts.ts`, `schema.ts`, `sign.ts`, `requestFile.ts` untouched for #1033).
+- `packages/ux-privacy/src/{policy,score}.ts` and new tests `packages/ux-privacy/src/{hardening.regressions,ux-privacy.fuzz}.test.ts`.
+- `packages/relayer-guard/src/{secrets,ip,client,breaker,limiter,challenge}.ts` and new tests `packages/relayer-guard/src/{hardening.regressions,relayer-guard.fuzz}.test.ts`.
+- `docs/handoffs/CORE_SECURITY_HARDENING_20261221.md` and this additive entry in `docs/ai/ACTIVE_WORK.md`.
+
+Acceptance:
+- Strictly TDD red-then-green regressions reproducing: `core-crypto` `parseMetadata`/`strictHexToBytes`/`assertAddress` O(1) oversized hex guards and `zeroize`/`isByteArray` detached/sabotage guards; `invoice-schema` `canonicalize` object-accessor/Proxy/depth hardening, `passphrase` single-read + `detached` ArrayBuffer fail-closed guards, and `expiry` single-read/revoked-Proxy guards; `ux-privacy` `describePolicy`/`toSchemePolicyInput`/`validateFriendlyPolicy`/`computePrivacyScore` TOCTOU and crash elimination; `relayer-guard` `loadSecret`/`loadOptionalSecret` `NaN` bound & double-read fixes, `parseIp`/`parseCidr`/`TrustedProxies`/`resolveClientIp` type/TOCTOU/hostile-header hardening, and `GuardedBreaker`/`TokenBucketLimiter` input snapshot fixes.
+- Deterministic seeded `fast-check` fuzz suites (10,000+ runs per package/target) preserving existing error-code and API contracts.
+- Package unit/fuzz/coverage (`95/90/95/95` thresholds), `npm run build:libs`, affected workspace `typecheck` + `lint`, targeted `apps/web` / `apps/relayer` integration tests, `scripts/scan-secrets.sh`, action/origin CI checks, clean merge-check with #1033, and independent `research` subagent security review passing before opening PR.
+
+## Policy Scheme sparse-array, TOCTOU snapshot, domain-bound, and rollover hardening — 2026-12-21 UTC
+
+Worker: Antigravity (`policy-scheme-hardening` lane). Branch: `fix/policy-scheme-sparse-toctou-hardening`. Base SHA: `origin/main` `26af5911131e6596b074e5ee185f1c7f39799374`.
+Status: **COMPLETED & QUALIFIED** (ready for Draft PR review).
+
+Owned paths:
+- `packages/policy-scheme/src/{limits.ts,record.ts,eip712.ts,calldata.ts,router.ts,window.ts,derive.ts}`
+- `packages/policy-scheme/src/hardening.regressions.test.ts` (regression + 1,000-run seeded fast-check fuzz suite)
+- This additive claim in `docs/ai/ACTIVE_WORK.md`.
+
+Zero open PR overlap on `packages/policy-scheme/src/**` verified (PR #1037 is dependabot only; PR #1052 touches only `apps/web/src/features/policy/{scan2.ts,policy.logic.test.ts}`). Keep mainnet disabled and all stopped/dormant features untouched.
+
+Qualification evidence:
+- `@ghostpay/policy-scheme`: `npm run build`, `npm run typecheck`, `npm run lint` PASS; `npm test -- --run` PASS (**8 passed | 1 skipped `anvil.test.ts` (9), 111 passed | 7 skipped (118)**, coverage **95.77% Stmts, 94.22% Branch, 100% Funcs, 99.22% Lines**).
+- `@ghostpay/payer-sponsor`: `npm run typecheck` PASS; `vitest run --coverage=false` PASS (**15 passed | 1 skipped `e2e.anvil.test.ts` (16), 150 passed | 4 skipped (154)**).
+- `@ghostpay/web`: `npm run typecheck` PASS; `vitest run src/features/policy --coverage=false` PASS (**21 passed | 1 skipped `paymentEvidence.anvil.test.ts` (22), 275 passed | 4 skipped (279)**).
+- `bash scripts/scan-secrets.sh`: `OK: no committed env files or key material found.`
+- Independent read-only code review (`23b79c1bf5b098f3bfb613e1ec13207b`): **PASS (0 Critical, 0 High, 0 Medium, 0 Low)**.

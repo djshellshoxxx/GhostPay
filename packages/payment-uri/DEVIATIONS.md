@@ -12,3 +12,5 @@
 10. **Invoice link** is checked structurally only (host charset, no userinfo/query, base64url alphabet); the envelope is NOT decoded, authenticated or length-checked against 16384 bytes, which `@ghostpay/invoice-schema` does. `FRAGMENT_PREFIX` is duplicated (no cross-package import). Passphrase-protected links use the same wrapper. Whole `.` and `..` path segments are rejected (a browser would rewrite the path before loading it), and `origin` omits the scheme's default port (`:443` for https, `:80` for http) so it equals the browser's `location.origin`.
 11. **Single-QR capacity:** links and URIs above ~2.9 KB do not fit one QR; use `@ghostpay/qr-exchange` multipart.
 12. **Not done:** no ADR-LOG entry (outside owned paths); no browser or device test; `dist` only built locally.
+13. **Bitcoin bech32 HRP** is taken from the decoded prefix and must be exactly `bc`, `tb` or `bcrt`. A string whose real HRP merely
+    starts with one of them (for example `bc1x`) is rejected, whatever its checksum.

@@ -3,6 +3,8 @@ import {
   checkAnnouncement,
   deriveStealthPayment,
   deriveStealthSecret,
+  parseCompressedPoint,
+  secretScalarFromBytes,
   unsafeRevealSecret,
   zeroize,
   type CompressedPoint,
@@ -11,6 +13,7 @@ import {
   type StealthKeySet,
 } from '@ghostpay/core-crypto';
 import { evmToTronAddress, tronAddressFromPublicKey, tronToEvmAddress, type TronAddress } from './address.js';
+import { fail } from './errors.js';
 import { buildTronAnnouncementMemo, toSchemeOneMetaAddress } from './meta.js';
 
 /** Sender-side result; all fields are public data. */
@@ -88,15 +91,41 @@ export function checkTronAnnouncement(
   viewingSecret: SecretScalar,
   spendingPublicKey: CompressedPoint,
 ): TronAnnouncementCheck {
-  let evm: string;
+  const safeSpend = parseCompressedPoint(spendingPublicKey);
+  const revealed = unsafeRevealSecret(viewingSecret);
+  let safeViewing: SecretScalar;
   try {
-    evm = tronToEvmAddress(announcement.stealthAddress);
-  } catch {
-    return { matches: false };
+    safeViewing = secretScalarFromBytes(revealed);
+  } finally {
+    zeroize(revealed);
   }
-  const res = checkAnnouncement({ ...announcement, stealthAddress: evm }, viewingSecret, spendingPublicKey);
-  if (!res.matches) return { matches: false };
-  return { matches: true, stealthAddress: evmToTronAddress(res.stealthAddress) };
+  try {
+    if (typeof announcement !== 'object' || announcement === null) return { matches: false };
+    const schemeId = announcement.schemeId;
+    const stealthAddress = announcement.stealthAddress;
+    const ephemeralPublicKey = announcement.ephemeralPublicKey;
+    const metadata = announcement.metadata;
+    let evm: string;
+    try {
+      evm = tronToEvmAddress(stealthAddress);
+    } catch {
+      return { matches: false };
+    }
+    const res = checkAnnouncement(
+      {
+        ...(schemeId === undefined ? {} : { schemeId }),
+        stealthAddress: evm,
+        ephemeralPublicKey,
+        metadata,
+      },
+      safeViewing,
+      safeSpend,
+    );
+    if (!res.matches) return { matches: false };
+    return { matches: true, stealthAddress: evmToTronAddress(res.stealthAddress) };
+  } finally {
+    zeroize(safeViewing);
+  }
 }
 
 /**
@@ -113,7 +142,22 @@ export function deriveTronStealthSecret(
   announcement: TronAnnouncement,
   keys: Pick<StealthKeySet, 'viewingSecret' | 'spendingSecret'>,
 ): SecretScalar {
-  return deriveStealthSecret({ ...announcement, stealthAddress: tronToEvmAddress(announcement.stealthAddress) }, keys);
+  if (typeof announcement !== 'object' || announcement === null || typeof keys !== 'object' || keys === null) {
+    return fail('INVALID_INPUT');
+  }
+  const schemeId = announcement.schemeId;
+  const stealthAddress = announcement.stealthAddress;
+  const ephemeralPublicKey = announcement.ephemeralPublicKey;
+  const metadata = announcement.metadata;
+  return deriveStealthSecret(
+    {
+      ...(schemeId === undefined ? {} : { schemeId }),
+      stealthAddress: tronToEvmAddress(stealthAddress),
+      ephemeralPublicKey,
+      metadata,
+    },
+    keys,
+  );
 }
 
 /**
