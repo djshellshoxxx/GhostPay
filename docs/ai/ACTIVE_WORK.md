@@ -6328,3 +6328,15 @@ Acceptance:
 # Policy payment approval preflight against the durable journal (2026-12-14)
 
 Worker Codex, GP-PAYMENT-RECOVERY-FINAL. Branch `fix/policy-approval-journal-preflight-20261214`, base `2dc73377bb61f8286cd8b8de7eed9911cf85dfb4`. Own `apps/web/src/features/policy/send.ts`, the corresponding stale-mirror regression in `PolicyView.guard.test.tsx`, and this entry. Refuse a redundant ERC-20 approval when the payment guard is visible only to the authoritative journal. Verify the exact wallet request sequence and a distinct positive control. Reuse the wallet's existing in-lock admission hook. No changes to feature flags, journal internals, wallet, checkout, or the explicit-repeat contract on main.
+
+---
+
+### Policy Scheme-2 Router Spoofing & Spam-Block Fallback Fix — 2026-12-21
+
+- Worker: Antigravity autonomous developer. Branch `fix/policy-scan2-router-spoof-guard`, base `origin/main` `26af5911131e6596b074e5ee185f1c7f39799374`.
+- Owned paths: `apps/web/src/features/policy/scan2.ts`, `apps/web/src/features/policy/policy.logic.test.ts`, and this additive claim in `docs/ai/ACTIVE_WORK.md`.
+- Explicitly untouched (zero overlap with `#1033`, `#1035`, `#1039`–`#1049`): `apps/web/src/features/policy/{PolicyView*,guard.ts,send.ts,withdrawalState.ts,policyAuditRegressions.test.ts}`, `packages/chain-adapters/src/logs.ts`, relayer, contracts, feature flags.
+- Acceptance:
+  1. `fetchScheme2Announcements` passes `router: p.deployment.router` to `fetchAnnouncements` (and forwards optional `routerOnlyBlocks`) so ERC-5564 announcer spam blocks trigger the router-filtered fallback lane instead of failing/dropping legitimate payments.
+  2. `matchScheme2` requires `a.caller.toLowerCase() === deployment.router.toLowerCase()` so spoofed third-party `ERC-5564` announcements cannot shadow genuine router matches in `mergeMatches` or mimic genuine policy announcements (including mixed-case addresses).
+  3. RED regression tests fail before fixes and pass after fixes across `@ghostpay/web` policy tests, `typecheck`, `lint`, lean build (`GHOSTPAY_LOCAL_BUILD_PROFILE=lean`), `scripts/tests/release-exclusions.test.mjs`, `bash scripts/scan-secrets.sh`, and independent read-only review.
