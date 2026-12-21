@@ -16,7 +16,7 @@ interface StandaloneDecoder {
   }>;
 }
 
-test('a cancelled scan can export the selected payment keypair after vault reauthentication', async ({ page, context }) => {
+test('a cancelled scan keeps unsaved payments hidden, then the rescanned payment exports its keypair after vault reauthentication', async ({ page, context }) => {
   test.setTimeout(120_000);
   const state: MockNetworkState = {};
   await mockNetwork(context, state);
@@ -28,8 +28,10 @@ test('a cancelled scan can export the selected payment keypair after vault reaut
   await page.getByRole('button', { name: 'Save encrypted vault in this browser' }).click();
   await expect(page.getByRole('main').getByText('Encrypted seller vault saved in this browser. The passphrase was cleared.', { exact: true })).toBeVisible({ timeout: 60_000 });
 
-  // The fixture head is 500 and its finality depth is 100. Hold the checkpoint read
-  // at 400 after the payment row is published, so Cancel always acts on a live scan.
+  // The fixture head is 500 and its finality depth is 100. Hold the checkpoint read at 400 after the payment was
+  // verified, so Cancel always acts on a live scan. With encrypted scan history a payment stays provisional (no row, no
+  // receipt or export authority) until its checkpoint commits, so the cancelled scan shows nothing and a completed
+  // rescan then offers the row for export.
   let checkpointHeld = false;
   let release!: () => void;
   const resume = new Promise<void>((resolve) => { release = resolve; });
@@ -54,17 +56,20 @@ test('a cancelled scan can export the selected payment keypair after vault reaut
   await scan.getByLabel('Chain', { exact: true }).selectOption({ label: 'Base Sepolia' });
   await scan.getByLabel('Start block').fill('0');
   await scan.getByRole('button', { name: 'Start scan' }).click();
-  let selectedAddress: string;
   try {
-    await expect(address).toHaveText(mine.stealthAddress);
-    selectedAddress = await address.innerText();
     await expect.poll(() => checkpointHeld).toBe(true);
+    await expect(address).toHaveCount(0);
     await scan.getByRole('button', { name: 'Cancel', exact: true }).click();
   } finally {
     release();
   }
   await expect(scan.getByText(/^Cancelled\./)).toBeVisible();
   await expect(scan.getByRole('button', { name: 'Start scan' })).toBeEnabled();
+  await expect(address).toHaveCount(0);
+  await scan.getByRole('button', { name: 'Start scan' }).click();
+  await expect(address).toHaveText(mine.stealthAddress);
+  const selectedAddress = await address.innerText();
+  await expect(scan.getByText(/^Finished\./)).toBeVisible();
   stopped = true;
 
   const toggle = row.getByRole('button', { name: 'Payment details', exact: true });
