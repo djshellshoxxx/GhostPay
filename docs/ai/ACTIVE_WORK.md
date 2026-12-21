@@ -6328,3 +6328,24 @@ Acceptance:
 # Policy payment approval preflight against the durable journal (2026-12-14)
 
 Worker Codex, GP-PAYMENT-RECOVERY-FINAL. Branch `fix/policy-approval-journal-preflight-20261214`, base `2dc73377bb61f8286cd8b8de7eed9911cf85dfb4`. Own `apps/web/src/features/policy/send.ts`, the corresponding stale-mirror regression in `PolicyView.guard.test.tsx`, and this entry. Refuse a redundant ERC-20 approval when the payment guard is visible only to the authoritative journal. Verify the exact wallet request sequence and a distinct positive control. Reuse the wallet's existing in-lock admission hook. No changes to feature flags, journal internals, wallet, checkout, or the explicit-repeat contract on main.
+
+---
+
+# `@ghostpay/light-indexer` reorg safety, DoS bounds, and RPC/ABI/store/CLI hardening — 2026-12-21 UTC
+
+- Worker: Antigravity continuous-development agent (`light-indexer` lane).
+- Branch: `fix/light-indexer-security-reorg-dos`, base `origin/main` `26af5911131e6596b074e5ee185f1c7f39799374`.
+- Owned paths: `packages/light-indexer/src/{abi,cli,config,ingest,page,rpc,store}.ts`, new `packages/light-indexer/src/hardening.regressions.test.ts`, new `packages/light-indexer/src/light-indexer.fuzz.test.ts`, and this additive claim in `docs/ai/ACTIVE_WORK.md`.
+- Overlap check: verified across open PRs (#1022-#1045 and full open PR scan) that no active PR modifies `packages/light-indexer/src/**` (only #1037 Dependabot touches `package.json`). Stops/paused products, `packages/scan-source/**`, `apps/web/**`, contracts, and dependencies untouched.
+- Acceptance:
+  1. Write failing TDD regressions (`hardening.regressions.test.ts`) observed RED before fixes:
+     - `ingest.ts`: mid-sync reorg detection before committing (preventing silent missed announcements on empty-log forks), single-flight concurrency serialization across `syncOnce()`, re-checking `store.halted` after async awaits, invalid `chainId`/non-testnet or invalid `announcer`/`intervalMs` validation, lowercase normalization of log addresses/hashes, `sleep()` already-aborted signal immediate return.
+     - `page.ts`: chunked/bounded header verification and per-block/bounded announcement fetching in `buildPage` eliminating O(window)/O(pageSize) heap DoS when `maxResponseBytes` is tight; fail-closed checks on malformed direct `LogsQuery`/`maxResponseBytes`/`announcer` inputs (`q.to < q.from`, non-positive `pageSize`, etc.) preventing empty-header `TypeError` crash.
+     - `store.ts`: enforce `halted` guard in `appendBlocks` and `rollbackTo`; validate `ancestor <= MAX_BLOCK_NUMBER` in `rollbackTo`; validate testnet `chainId` and hex `announcer` in `LogStore.open`; atomic identity initialization; validate `blocks` inputs (hashes/addresses/logIndex/schemeId/omitted) and guard `ROLLBACK` errors in `tx()` so original error is never masked.
+     - `rpc.ts`: cancel response body on non-2xx HTTP status; validate finite integer `timeoutMs` and `maxResponseBytes` in constructor (rejecting `NaN`/`<=0`/overflow); isolate `readCapped` stream/abort failures into `RpcError`; support JSON-RPC `"error": null` when `Object.hasOwn(d, 'result')` and check `!Array.isArray(doc)`/`!Array.isArray(r)`; handle sparse arrays safely in `announcerLogs`.
+     - `abi.ts`: return `undefined` without throwing `SyntaxError` on non-hex/malformed `topics[1]` or `log.data`; reject head-word aliasing (`offset < 64n`); validate `log.data` and `schemeTopic` hex syntax cleanly.
+     - `config.ts`: clamp default `MAX_WINDOW_BLOCKS` to `min(2 * alignBlocks, 1_000_000)` so high `ALIGN_BLOCKS` does not fail `assertQueryLimits`; reject embedded URL credentials (`username`/`password`) in `GHOSTPAY_INDEXER_RPC_URL`.
+     - `cli.ts`: extract/test halt wait lifecycle so when `store.halted` triggers during `run()`, the HTTP server stays up serving `503 HALTED` (and `/v1/status` `halted: true`) with `process.exitCode = 1` until shutdown signal, plus handle startup `server.listen` error & ensure `store.close()` cleanup.
+  2. Maintain `privacy.test.ts` invariants, wire contract parity (`contract.test.ts`), and V8 coverage thresholds (`>=95%` statements/functions/lines, `>=90%` branches).
+  3. Add deterministic seeded fuzz & concurrency/reorg stress tests in `packages/light-indexer/src/light-indexer.fuzz.test.ts`.
+  4. Verify `build`, `test` (with coverage), `typecheck`, `lint`, `bash scripts/scan-secrets.sh`, `node scripts/agent/package-map.mjs --check`, and independent reviewer subagent before commit/push/PR.
