@@ -12,10 +12,11 @@ Every outbound and inbound network surface in GhostPay is mapped below:
 
 | Component | Surface | Direction | Protocol | Tor Support | Failure Mode when Tor Enabled |
 |---|---|---|---|---|---|
-| `@ghostpay/net-transport` | `createTorTransportFactory` (`rpcTransport`, `fetch`, `selfTest`) | Outbound | SOCKS5h (`ATYP 0x03`, TCP CONNECT only) + HTTPS or v3 `.onion` HTTP/HTTPS | Native (`socks5h://` / `socks://`; RFC 1929 `IsolateSOCKSAuth`) | Fail-closed (`PROXY_LOCAL_DNS`, `PROXY_CONNECT`, `PROXY_AUTH`, `SOCKS_REPLY`, `PROFILE_SELFTEST`); zero clearnet fallback, 3xx redirects refused |
-| `@ghostpay/cli` | `scan`, `reconcile`, `balance`, `sweep`, `status`, `pay`, `chain` (`--online`), `diagnostics tor` | Outbound | JSON-RPC over HTTPS or v3 `.onion` | `--tor`, `--tor-proxy`, `--tor-strict`, `--tor-isolate`, `--tor-timeout-ms`, `--tor-allow-non-loopback-proxy`, or `GHOSTPAY_TOR_*` | Fail-closed; `.onion` RPCs require `--tor`; offline commands (`diagnostics`, `doctor`, `keygen`, etc.) never read `GHOSTPAY_TOR_*` or open sockets |
-| `@ghostpay/relayer` (outbound) | Primary RPC (`publicClient`), secondary RPC (`sourceClients`), tx submission (`walletClient` / `submit.privateEndpoint`), signed alert webhooks, `ops` (`health`, `reconcile-report`) | Outbound | JSON-RPC & HTTP POST over SOCKS5h | `upstream.transport.type = "socks5h"` or `GHOSTPAY_TOR_*`; v3 `.onion` RPC, submit, and webhook endpoints supported | Fail-closed startup `selfTest()`; zero `dns.lookup` in alert webhooks; `eth_sendRawTransaction` executes strictly once (never retried on Tor drop) |
+| `@ghostpay/net-transport` | `createTorTransportFactory` (`rpcTransport`, `fetch`, `selfTest`), `httpConnect` proxy tunnel | Outbound | SOCKS5h (`ATYP 0x03`, TCP CONNECT only) + HTTPS or v3 `.onion` HTTP/HTTPS | Native (`socks5h://` / `socks://`; RFC 1929 `IsolateSOCKSAuth`; `httpConnect` rejects local DNS lookups) | Fail-closed (`PROXY_LOCAL_DNS`, `PROXY_CONNECT`, `PROXY_AUTH`, `SOCKS_REPLY`, `PROFILE_SELFTEST`); zero clearnet fallback, 3xx redirects refused |
+| `@ghostpay/cli` | `scan`, `reconcile`, `balance`, `sweep`, `status`, `pay`, `chain` (`--online`), `diagnostics tor` | Outbound | JSON-RPC over HTTPS or v3 `.onion` | `--tor`, `--tor-proxy`, `--tor-strict`, `--tor-isolate`, `--tor-timeout-ms`, `--tor-allow-non-loopback-proxy`, or `GHOSTPAY_TOR_*`; circuit-rotating resilient retries for read-only calls | Fail-closed; `.onion` RPCs require `--tor`; offline commands (`diagnostics`, `doctor`, `keygen`, etc.) never read `GHOSTPAY_TOR_*` or open sockets |
+| `@ghostpay/relayer` (outbound) | Primary RPC (`publicClient`), secondary RPC (`sourceClients`), tx submission (`walletClient` / `submit.privateEndpoint`), signed alert webhooks, `ops` (`health` TCP/Tor/`--unix`, `reconcile-report`) | Outbound | JSON-RPC & HTTP POST over SOCKS5h (or local Unix socket for `ops health --unix`) | `upstream.transport.type = "socks5h"` or `GHOSTPAY_TOR_*`; v3 `.onion` RPC, submit, and webhook endpoints supported | Fail-closed startup `selfTest()`; zero `dns.lookup` in alert webhooks; `eth_sendRawTransaction` executes strictly once (never retried on Tor drop) |
 | `@ghostpay/relayer` (inbound) | HTTP API (`/healthz`, `/v1/info`, `/v1/quote`, `/v1/sweep`) | Inbound | HTTP/1.1 over Unix socket (`listen.unix`) or loopback TCP (`listen.host`/`port`) | `listen.unix` (mode `0600`), `allowOnionOrigins: true`, `rateLimit.bucketBy: "owner+global"`, Tor-aware `headersTimeout` (20s) / `requestTimeout` (30s) | Refuses non-socket/symlink `listen.unix`; rejects v2/invalid `.onion` origins; global quote budget and per-owner sweep limits remain active |
+| `@ghostpay/light-indexer` | Upstream RPC sync (`createTorChainReader`) & inbound HTTP API (`/v1/status`, `/v1/logs`) | Outbound & Inbound | JSON-RPC over SOCKS5h (egress); HTTP/1.1 over `GHOSTPAY_INDEXER_UNIX` (mode `0600`) or loopback TCP (inbound) | `GHOSTPAY_TOR_*` egress with circuit-rotating read retries & v3 `.onion` RPC support; `GHOSTPAY_INDEXER_UNIX`, v3 `.onion` `GHOSTPAY_INDEXER_CORS_ORIGINS`, Tor-aware timeouts (20s/30s) | Fail-closed startup `selfTest()`; rejects `.onion` RPC without Tor enabled; refuses non-socket/symlink `GHOSTPAY_INDEXER_UNIX`; rejects v2/malformed `.onion` CORS origins |
 | `@ghostpay/web` (SPA) | Settings RPCs, secondary RPC, scan indexer, relayer client | Outbound (browser-managed) | `fetch` HTTPS / v3 `.onion` HTTP (only when page origin itself is `.onion`) | Tor Browser routes browser `fetch` over Tor; Tor-aware timeouts (30s) & read-only retries (3); `POST /v1/sweep` strictly single-attempt | Clearnet origins reject `http://*.onion`; browser cannot open raw SOCKS sockets or verify Tor Browser; `connect-src` controlled by host headers |
 | External Wallets | Connected browser extensions / mobile wallets (`window.ethereum`, WalletConnect) | Outbound (outside GhostPay) | Wallet-controlled RPC | **Outside GhostPay's control** — configure the wallet's own network/Tor settings | Disclosed in the in-app **Review wallet disclosure** prompt before signing |
 | Telemetry / Update Checks / P2P | None | None | N/A | GhostPay ships zero analytics, zero telemetry, zero auto-update calls, and zero P2P sockets | Enforced statically by `apps/web/scripts/scan-bundle.mjs` and offline CLI tests |
@@ -77,7 +78,7 @@ CLI Tor flags available on all `--online` commands:
 - `--tor-timeout-ms <ms>` — request timeout over Tor.
 - `--tor-allow-non-loopback-proxy` — opt in to a non-loopback SOCKS5h proxy IP.
 
-Primary and secondary (`--second-rpc`) providers automatically use isolated circuits (`scan-bulk` vs `read-address`).
+Primary and secondary (`--second-rpc`) providers automatically use isolated circuits (`scan-bulk` vs `read-address`). Read-only JSON-RPC calls retry transient Tor circuit drops across freshly rotated RFC 1929 circuits using `GHOSTPAY_TOR_RETRIES` / `GHOSTPAY_TOR_BASE_DELAY_MS`, while non-idempotent broadcast calls never auto-retry.
 
 ---
 
@@ -149,6 +150,9 @@ Key relayer Tor behaviors:
   ```bash
   node apps/relayer/dist/ops.js check-config
   node apps/relayer/dist/ops.js health --url http://<relayer-v3>.onion --tor-proxy socks5h://127.0.0.1:9050
+  node apps/relayer/dist/ops.js health --unix /run/ghostpay/relayer.sock
+  # Or via environment variable (e.g., container healthcheck when bound to listen.unix):
+  RELAYER_HEALTH_UNIX=/run/ghostpay/relayer.sock node apps/relayer/dist/ops.js health
   node apps/relayer/dist/ops.js reconcile-report --state /var/lib/ghostpay/relayer-state.json
   ```
 
@@ -162,6 +166,13 @@ Use [`deploy/tor/torrc.relayer-onion.example`](../../deploy/tor/torrc.relayer-on
 - **Tor Onion Service DoS / PoW defense:** `deploy/tor/torrc.relayer-onion.example` enables `HiddenServicePoWDefensesEnabled 1`, `HiddenServiceMaxStreams 64`, and `HiddenServiceMaxStreamsCloseCircuit 1` (verified with `tor --verify-config` on Tor `0.4.9.11`).
 - **Reverse proxy (nginx/Caddy) in front of the web bundle:** If serving the static web bundle from an `.onion` mirror so Tor Browser users can connect to a v3 `.onion` RPC, indexer, or relayer, use [`deploy/nginx/security-headers-onion.conf`](../../deploy/nginx/security-headers-onion.conf) **only on the `.onion` virtual host** (`connect-src 'self' https: wss: http://*.onion`). Never apply `security-headers-onion.conf` to a clearnet HTTPS host — keep `deploy/nginx/security-headers.conf` on clearnet origins.
 - **Tor ControlPort:** Keep `ControlPort 0` in all GhostPay `torrc` templates. GhostPay achieves circuit isolation and rotation purely via RFC 1929 `IsolateSOCKSAuth` credentials without ever requiring ControlPort access or `SIGNAL NEWNYM` privileges. If external supervision needs ControlPort, bind it strictly to a mode-`0600` Unix socket with `CookieAuthentication 1` and never expose it to the GhostPay process.
+
+### 3.3 Light Indexer Over Tor (`@ghostpay/light-indexer`)
+
+The optional testnet announcement indexer (`/v1/status`, `/v1/logs`) supports both outbound Tor SOCKS5h RPC syncing and inbound v3 onion service exposure:
+
+- **Outbound RPC over Tor:** Set `GHOSTPAY_TOR_PROXY=socks5h://127.0.0.1:9050` (and optionally other `GHOSTPAY_TOR_*` variables). Startup runs a fail-closed `selfTest()` before serving traffic, routes all upstream JSON-RPC reads through SOCKS5h (`ATYP 0x03`, zero local DNS) with circuit-rotating retries, and accepts canonical v3 `http://<v3>.onion` `GHOSTPAY_INDEXER_RPC_URL` values only when Tor and `GHOSTPAY_TOR_ALLOW_ONION` are enabled.
+- **Inbound onion service:** Set `GHOSTPAY_INDEXER_UNIX=/run/ghostpay/indexer.sock` (mutually exclusive with explicit `GHOSTPAY_INDEXER_HOST` / `GHOSTPAY_INDEXER_PORT`; socket created mode `0600`, refusing stale regular files or symlinks) and pair with [`deploy/tor/torrc.indexer-onion.example`](../../deploy/tor/torrc.indexer-onion.example). Set `GHOSTPAY_INDEXER_CORS_ORIGINS=http://<web-mirror-56-base32>.onion` to allow an `.onion` web mirror to query `/v1/logs` (v2 and malformed `.onion` origins are rejected at startup). Inbound onion mode automatically applies Tor-aware HTTP timeouts (20s headers / 30s request).
 
 ---
 

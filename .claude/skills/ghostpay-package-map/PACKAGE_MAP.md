@@ -27,15 +27,15 @@
 | `hygiene` | Own-leak hygiene options HY-DST/CON/VER/BUF/FUND (testnet PoC). | chain-adapters, core-crypto | - | - |
 | `i18n` | GhostPay localisation framework: message catalogs, ICU-lite plural/placeholder formatting, locale negotiation, RTL, BCP47 validation, completeness checks. | - | cli, ux-i18n | - |
 | `invoice-schema` | GhostPay v1 invoice schema, canonical serialization, signing and fragment envelope (ADR-0002, ADR-0005). | - | apps/web, chain-adapters, cli, confidential-amounts, merchant-billing, merchant-hooks, merchant-ledger, metadata-timing-policy, qr-exchange, sdk, selective-disclosure, ux-vault | - |
-| `light-indexer` | Optional reference service for the public /v1/logs ERC-5564 announcement API (testnet PoC, unaudited, not deployed). | scan-source | - | pretypecheck, pretest, start |
+| `light-indexer` | Optional reference service for the public /v1/logs ERC-5564 announcement API (testnet PoC, unaudited, not deployed). | net-harness, net-transport, scan-source | - | pretypecheck, pretest, prelint, start |
 | `merchant-billing` | Pure merchant billing logic for GhostPay: subscriptions (reminder invoices), deposits and installments, private refund plans, split and bulk payouts. | invoice-schema, merchant-hooks | cli | - |
 | `merchant-hooks` | Self-hosted order webhooks, payment buttons, POS/QR and NFC payload builders (pure). | invoice-schema | cli, merchant-billing | - |
 | `merchant-ledger` | Merchant reconciliation and accounting/tax exports (pure, bigint money). | invoice-schema | cli | - |
 | `merchant-multisig` | GhostPay m-of-n merchant account approval policy: proposals, canonical digests, domain-separated secp256k1 approvals, replay protection, timelocks. | - | cli | - |
 | `metadata-hardening` | Client-side metadata hardening helpers MH-* (testnet PoC). | core-crypto | - | - |
 | `metadata-timing-policy` | Offline P11 review of signed invoice disclosures and bounded testnet payment timing. | amount-blur, invoice-schema | - | test:browser |
-| `net-harness` | Local network-privacy test harness: fake SOCKS5h, HTTP, OHTTP gateway (testnet PoC). | - | apps/relayer, cli, net-transport | - |
-| `net-transport` | Transport profiles (Tor/I2P/Nym/OHTTP), SOCKS5h agent and config validation (testnet PoC). | chain-adapters, net-harness | apps/relayer, apps/web, cli | pretypecheck, pretest, prelint |
+| `net-harness` | Local network-privacy test harness: fake SOCKS5h, HTTP, OHTTP gateway (testnet PoC). | - | apps/relayer, cli, light-indexer, net-transport | - |
+| `net-transport` | Transport profiles (Tor/I2P/Nym/OHTTP), SOCKS5h agent and config validation (testnet PoC). | chain-adapters, net-harness | apps/relayer, apps/web, cli, light-indexer | pretypecheck, pretest, prelint |
 | `ops-monitor` | Read-only chain-side anomaly probes with Prometheus and webhook output. | chain-adapters | - | - |
 | `payer-sponsor` | Payer-address hiding modes for GhostPay (fresh payer wallet planning, permit relay, EIP-7702 sponsored, ERC-4337 paymaster) plus the testnet-only sponsor service core. Reduces the native-gas funding link only; the payer address stays public. | relayer-guard, secret-box | - | - |
 | `payment-uri` | Strict builders and parsers for payment payloads exchanged between computer and phone wallets (EIP-681, EIP-3770, BIP-21/321 with BIP-352 sp, Solana Pay, TRON, GhostPay invoice links). | - | apps/web | - |
