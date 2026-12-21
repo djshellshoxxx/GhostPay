@@ -1,0 +1,30 @@
+# Hardened Tor v3 Onion Service configuration for the GhostPay light-indexer (/v1/logs).
+# Run as a dedicated service user; never share keys across hosts.
+# Verify syntax before starting: `tor --verify-config -f deploy/tor/torrc.indexer-onion.example`
+
+DataDirectory /var/lib/tor
+Log notice stderr
+SocksPort 0
+ControlPort 0
+RunAsDaemon 0
+AvoidDiskWrites 1
+
+# Dedicated v3 hidden service directory (mode 0700, owned by the tor user).
+HiddenServiceDir /var/lib/tor/ghostpay-indexer
+HiddenServiceVersion 3
+
+# Recommended when Tor and light-indexer share a dedicated service UID/container user:
+# forward onion port 80 directly to the light-indexer Unix domain socket (mode 0600, owner-only).
+# Configure light-indexer with `GHOSTPAY_INDEXER_UNIX=/run/ghostpay/indexer.sock` and
+# `GHOSTPAY_INDEXER_CORS_ORIGINS=http://<web-mirror-56-base32>.onion`.
+HiddenServicePort 80 unix:/run/ghostpay/indexer.sock
+
+# Alternative when running Tor and light-indexer under separate Linux users or containers:
+# HiddenServicePort 80 127.0.0.1:8787
+
+# DoS & flood hardening for public onion services (Tor >= 0.4.8 with Equi-X PoW support).
+HiddenServicePoWDefensesEnabled 1
+HiddenServiceMaxStreams 64
+HiddenServiceMaxStreamsCloseCircuit 1
+
+# Single-hop non-anonymous mode is intentionally NOT enabled.

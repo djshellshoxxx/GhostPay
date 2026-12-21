@@ -55,6 +55,7 @@ describe.skipIf(!HAS_TOR)('M5: real local Tor daemon integration (tor binary on 
       'deploy/tor/torrc.client.example',
       'deploy/tor/torrc.relayer-egress.example',
       'deploy/tor/torrc.relayer-onion.example',
+      'deploy/tor/torrc.indexer-onion.example',
     ]) {
       const raw = readFileSync(join(REPO_ROOT, rel), 'utf8');
       const rewritten = raw

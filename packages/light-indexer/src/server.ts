@@ -1,3 +1,4 @@
+import { chmodSync, lstatSync, unlinkSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { buildPage } from './page.js';
 import type { LogStore } from './store.js';
@@ -15,6 +16,8 @@ export interface ServiceOptions {
   readonly maxResponseBytes?: number;
   /** Exact origins allowed to read responses from a browser (CORS). Empty: no CORS headers. */
   readonly allowedOrigins?: readonly string[];
+  /** Enable Tor-aware HTTP timeouts (20s headers / 30s request) when exposed as a hidden service. */
+  readonly torInbound?: boolean;
 }
 
 /**
@@ -133,10 +136,75 @@ export function createLogsHandler(o: ServiceOptions): { readonly handle: (req: I
   };
 }
 
-/** A `node:http` server around {@link createLogsHandler} with conservative timeouts. Call `listen` yourself. */
+/** Listen target for {@link listenLogsServer}: either TCP `host`/`port` or a POSIX Unix domain socket. */
+export type ListenTarget = { readonly host: string; readonly port: number } | { readonly unix: string };
+
+/** Removes an existing stale socket ONLY if `lstat` confirms it is a Unix socket; refuses regular files or symlinks. */
+function removeStaleSocket(path: string): void {
+  try {
+    const st = lstatSync(path);
+    if (!st.isSocket()) throw new Error('listen unix target exists and is not a socket');
+    unlinkSync(path);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return;
+    throw e;
+  }
+}
+
+/** A `node:http` server around {@link createLogsHandler} with conservative (or Tor-aware) timeouts. Call `listen` or {@link listenLogsServer}. */
 export function createLogsServer(o: ServiceOptions): { readonly server: Server; readonly counters: () => ServiceCounters } {
   const h = createLogsHandler(o);
-  const server = createServer({ requestTimeout: 15_000, headersTimeout: 10_000, keepAliveTimeout: 5_000, maxHeaderSize: 8 * 1024 }, h.handle);
+  const torInbound = o.torInbound === true;
+  const server = createServer(
+    { requestTimeout: torInbound ? 30_000 : 15_000, headersTimeout: torInbound ? 20_000 : 10_000, keepAliveTimeout: 5_000, maxHeaderSize: 8 * 1024 },
+    h.handle,
+  );
   server.maxHeadersCount = 64;
   return { server, counters: h.counters };
+}
+
+/**
+ * Starts listening on a TCP `host`/`port` or a mode-`0600` Unix domain socket (for Tor `HiddenServicePort 80 unix:<path>`).
+ * Refuses to unlink regular files or symlinks and removes the Unix socket on `close()`.
+ */
+export function listenLogsServer(server: Server, target: ListenTarget): Promise<{ readonly close: () => Promise<void> }> {
+  if ('unix' in target) {
+    const unixPath = target.unix;
+    return new Promise((resolve, reject) => {
+      try {
+        removeStaleSocket(unixPath);
+      } catch (e) {
+        return reject(e instanceof Error ? e : new Error('failed to prepare Unix socket'));
+      }
+      server.once('error', reject);
+      server.listen(unixPath, () => {
+        server.removeListener('error', reject);
+        try {
+          chmodSync(unixPath, 0o600);
+        } catch (e) {
+          server.close();
+          return reject(e instanceof Error ? e : new Error('failed to chmod Unix socket'));
+        }
+        resolve({
+          close: async () => {
+            await new Promise<void>((res) => server.close(() => res()));
+            try {
+              removeStaleSocket(unixPath);
+            } catch {
+              // Best-effort cleanup on shutdown.
+            }
+          },
+        });
+      });
+    });
+  }
+  return new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(target.port, target.host, () => {
+      server.removeListener('error', reject);
+      resolve({
+        close: () => new Promise<void>((res) => server.close(() => res())),
+      });
+    });
+  });
 }

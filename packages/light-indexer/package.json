@@ -21,16 +21,21 @@
   },
   "sideEffects": false,
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
-    "pretypecheck": "npm run build -w @ghostpay/scan-source --if-present",
+    "build": "npm run build -w @ghostpay/net-transport --if-present && tsc -p tsconfig.build.json",
+    "pretypecheck": "npm run build -w @ghostpay/scan-source -w @ghostpay/net-transport -w @ghostpay/net-harness --if-present",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "pretest": "npm run build -w @ghostpay/scan-source --if-present",
+    "pretest": "npm run build -w @ghostpay/scan-source -w @ghostpay/net-transport -w @ghostpay/net-harness --if-present",
     "test": "vitest run --coverage",
+    "prelint": "npm run build -w @ghostpay/scan-source -w @ghostpay/net-transport -w @ghostpay/net-harness --if-present",
     "lint": "eslint --config ../../eslint.config.js src",
     "start": "node dist/cli.js"
   },
+  "dependencies": {
+    "@ghostpay/net-transport": "0.1.0"
+  },
   "devDependencies": {
     "@eslint/js": "10.0.1",
+    "@ghostpay/net-harness": "0.1.0",
     "@ghostpay/scan-source": "0.1.0",
     "@noble/hashes": "2.4.0",
     "@types/node": "22.20.5",

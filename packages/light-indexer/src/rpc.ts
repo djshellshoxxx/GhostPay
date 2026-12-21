@@ -1,3 +1,4 @@
+import { createResilientTorFetch, createTorTransportFactory, type TorConfig } from '@ghostpay/net-transport';
 import type { RawLog } from './abi.js';
 import { ANNOUNCEMENT_TOPIC, type Hex } from './wire.js';
 
@@ -35,6 +36,16 @@ export interface JsonRpcOptions {
   readonly maxResponseBytes?: number;
   /** Injected for tests; defaults to the global `fetch`. */
   readonly fetchImpl?: typeof fetch;
+}
+
+/** Options for {@link createTorChainReader}. */
+export interface TorChainReaderOptions {
+  /** Per-call timeout override (defaults to `tor.requestTimeoutMs`). */
+  readonly timeoutMs?: number;
+  /** Response size cap in bytes, default 32 MiB. */
+  readonly maxResponseBytes?: number;
+  /** Extra TLS CA certificate. TEST ONLY. */
+  readonly tlsCa?: string | Buffer;
 }
 
 const QTY = /^0x(?:0|[1-9a-fA-F][0-9a-fA-F]*)$/;
@@ -173,4 +184,29 @@ export class JsonRpcChainReader implements ChainReader {
     if (!Array.isArray(r)) return bad();
     return (r as unknown[]).map(parseLog);
   }
+}
+
+/**
+ * Builds a {@link JsonRpcChainReader} routed strictly through Tor SOCKS5h (`ATYP 0x03`, remote DNS)
+ * with fail-closed startup self-test and idempotent read retries across rotated Tor circuits.
+ *
+ * @throws {RpcError} When Tor configuration is invalid or the SOCKS5h proxy self-test fails.
+ */
+export async function createTorChainReader(
+  url: string,
+  tor: TorConfig,
+  opts: TorChainReaderOptions = {},
+): Promise<JsonRpcChainReader> {
+  const factory = createTorTransportFactory(tor, opts.tlsCa === undefined ? {} : { tlsCa: opts.tlsCa });
+  const check = await factory.selfTest();
+  if (!check.ok) throw new RpcError('tor proxy self-test failed');
+  const timeoutMs = opts.timeoutMs ?? factory.config.requestTimeoutMs;
+  const maxResponseBytes = opts.maxResponseBytes ?? 32 * 1024 * 1024;
+  const fetchImpl = createResilientTorFetch(factory, 'scan-bulk', {
+    maxRetries: factory.config.retries,
+    baseDelayMs: factory.config.baseDelayMs,
+    timeoutMs,
+    maxBytes: maxResponseBytes,
+  });
+  return new JsonRpcChainReader({ url, timeoutMs, maxResponseBytes, fetchImpl });
 }

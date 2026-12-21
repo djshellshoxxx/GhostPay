@@ -1,3 +1,5 @@
+import { isAbsolute } from 'node:path';
+import { parseTorEnv, validateOnionUrl, type TorConfig } from '@ghostpay/net-transport';
 import { TESTNET_CHAIN_IDS, type Hex } from './wire.js';
 
 /** Service configuration, from environment variables (see README "Run"). */
@@ -9,6 +11,10 @@ export interface ServiceConfig {
   readonly dbPath: string;
   readonly host: string;
   readonly port: number;
+  /** Optional Unix domain socket path for Tor `HiddenServicePort 80 unix:<path>` (mutually exclusive with explicit HOST/PORT). */
+  readonly listenUnix?: string;
+  /** Optional Tor SOCKS5h egress config parsed from `GHOSTPAY_TOR_*` (present only when Tor is enabled). */
+  readonly tor?: TorConfig;
   readonly allowedOrigins: readonly string[];
   readonly confirmations: number;
   readonly pollMs: number;
@@ -29,6 +35,19 @@ export class ConfigError extends Error {
 
 const P = 'GHOSTPAY_INDEXER_';
 
+function isOnionHost(host: string): boolean {
+  return host.toLowerCase().replace(/\.+$/, '').endsWith('.onion');
+}
+
+function isValidOnionUrl(raw: string): boolean {
+  try {
+    validateOnionUrl(raw, { allowHttp: true });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Parses and validates the service configuration. Defaults bind to loopback; testnet chain ids only. */
 export function parseConfig(env: Readonly<Record<string, string | undefined>>): ServiceConfig {
   const get = (k: string): string | undefined => {
@@ -47,6 +66,13 @@ export function parseConfig(env: Readonly<Record<string, string | undefined>>): 
     return n >= lo && n <= hi ? n : fail(k);
   };
 
+  let tor: TorConfig;
+  try {
+    tor = parseTorEnv(env);
+  } catch {
+    throw new ConfigError('GHOSTPAY_TOR_PROXY');
+  }
+
   const rpcUrl = req('RPC_URL');
   let rpc: URL | undefined;
   try {
@@ -55,6 +81,9 @@ export function parseConfig(env: Readonly<Record<string, string | undefined>>): 
     rpc = undefined;
   }
   if (rpc === undefined || (rpc.protocol !== 'https:' && rpc.protocol !== 'http:')) fail('RPC_URL');
+  if (isOnionHost((rpc as URL).hostname)) {
+    if (!tor.enabled || !tor.allowOnion || !isValidOnionUrl(rpcUrl)) fail('RPC_URL');
+  }
 
   const chainId = int('CHAIN_ID', -1, 1, Number.MAX_SAFE_INTEGER);
   if (!TESTNET_CHAIN_IDS.includes(chainId)) fail('CHAIN_ID');
@@ -62,6 +91,14 @@ export function parseConfig(env: Readonly<Record<string, string | undefined>>): 
   if (!/^0x[0-9a-fA-F]{40}$/.test(announcer)) fail('ANNOUNCER');
   const start = req('START_BLOCK');
   if (!/^(?:0|[1-9][0-9]{0,15})$/.test(start) || BigInt(start) > BigInt(Number.MAX_SAFE_INTEGER)) fail('START_BLOCK');
+
+  const rawUnix = get('UNIX');
+  let listenUnix: string | undefined;
+  if (rawUnix !== undefined) {
+    if (get('HOST') !== undefined || get('PORT') !== undefined) fail('UNIX');
+    if (!isAbsolute(rawUnix) || rawUnix.length < 2 || rawUnix.length > 104 || rawUnix.includes('\0') || rawUnix.endsWith('/')) fail('UNIX');
+    listenUnix = rawUnix;
+  }
 
   const origins = (get('CORS_ORIGINS') ?? '').split(',').map((s) => s.trim()).filter((s) => s !== '');
   for (const o of origins) if (!isExactOrigin(o)) fail('CORS_ORIGINS');
@@ -74,6 +111,8 @@ export function parseConfig(env: Readonly<Record<string, string | undefined>>): 
     dbPath: get('DB') ?? './light-indexer.sqlite',
     host: get('HOST') ?? '127.0.0.1',
     port: int('PORT', 8787, 0, 65_535),
+    ...(listenUnix === undefined ? {} : { listenUnix }),
+    ...(tor.enabled ? { tor } : {}),
     allowedOrigins: origins,
     confirmations: int('CONFIRMATIONS', 0, 0, 10_000),
     pollMs: int('POLL_MS', 4000, 100, 3_600_000),
@@ -88,7 +127,9 @@ export function parseConfig(env: Readonly<Record<string, string | undefined>>): 
 function isExactOrigin(o: string): boolean {
   try {
     const u = new URL(o);
-    return u.origin === o && (u.protocol === 'https:' || u.protocol === 'http:');
+    if (u.origin !== o || (u.protocol !== 'https:' && u.protocol !== 'http:')) return false;
+    if (isOnionHost(u.hostname)) return isValidOnionUrl(o);
+    return true;
   } catch {
     return false;
   }
