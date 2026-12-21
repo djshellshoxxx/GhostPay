@@ -1,15 +1,13 @@
 {
   "format": "ghostpay-integration-lock/1",
-  "status": "released",
-  "generation": 93,
-  "owner": "antigravity-consolidation-1033",
-  "token": "9b77f77a-ab89-448b-bfb7-9436c656b484",
-  "base_sha": "01eb7162da2e05947056281695742723d9f77ba5",
-  "head_sha": "2bbbe2d528f5aef6a30fa7d3362785f3cf85b0a7",
-  "merge_tree_sha": "4c0f16d17a17c2c9159c8f9b9b96d89af7eaf733",
-  "acquired_at": "2026-12-21T18:18:13.769Z",
-  "heartbeat_at": "2026-12-21T18:18:13.769Z",
-  "expires_at": "2026-12-21T18:48:13.769Z",
-  "released_at": "2026-12-21T18:18:19.100Z",
-  "merged_sha": "50135e9c74f614fc830256551adfce4714ad506b"
+  "status": "acquired",
+  "generation": 94,
+  "owner": "antigravity-consolidation-batch4",
+  "token": "9537b639-a945-49e8-9497-8c5692e88989",
+  "base_sha": "50135e9c74f614fc830256551adfce4714ad506b",
+  "head_sha": "44c0cc882ce993e967b6ca53cf11b392e0496f7b",
+  "merge_tree_sha": "df74a6ed0fe40d0308d21a45386d3c5228d42d33",
+  "acquired_at": "2026-12-21T18:32:22.901Z",
+  "heartbeat_at": "2026-12-21T18:32:22.901Z",
+  "expires_at": "2026-12-21T19:02:22.901Z"
 }
