@@ -6571,3 +6571,22 @@ Acceptance:
 - Strictly TDD red-then-green regressions reproducing: `core-crypto` `parseMetadata`/`strictHexToBytes`/`assertAddress` O(1) oversized hex guards and `zeroize`/`isByteArray` detached/sabotage guards; `invoice-schema` `canonicalize` object-accessor/Proxy/depth hardening, `passphrase` single-read + `detached` ArrayBuffer fail-closed guards, and `expiry` single-read/revoked-Proxy guards; `ux-privacy` `describePolicy`/`toSchemePolicyInput`/`validateFriendlyPolicy`/`computePrivacyScore` TOCTOU and crash elimination; `relayer-guard` `loadSecret`/`loadOptionalSecret` `NaN` bound & double-read fixes, `parseIp`/`parseCidr`/`TrustedProxies`/`resolveClientIp` type/TOCTOU/hostile-header hardening, and `GuardedBreaker`/`TokenBucketLimiter` input snapshot fixes.
 - Deterministic seeded `fast-check` fuzz suites (10,000+ runs per package/target) preserving existing error-code and API contracts.
 - Package unit/fuzz/coverage (`95/90/95/95` thresholds), `npm run build:libs`, affected workspace `typecheck` + `lint`, targeted `apps/web` / `apps/relayer` integration tests, `scripts/scan-secrets.sh`, action/origin CI checks, clean merge-check with #1033, and independent `research` subagent security review passing before opening PR.
+
+## Policy Scheme sparse-array, TOCTOU snapshot, domain-bound, and rollover hardening — 2026-12-21 UTC
+
+Worker: Antigravity (`policy-scheme-hardening` lane). Branch: `fix/policy-scheme-sparse-toctou-hardening`. Base SHA: `origin/main` `26af5911131e6596b074e5ee185f1c7f39799374`.
+Status: **COMPLETED & QUALIFIED** (ready for Draft PR review).
+
+Owned paths:
+- `packages/policy-scheme/src/{limits.ts,record.ts,eip712.ts,calldata.ts,router.ts,window.ts,derive.ts}`
+- `packages/policy-scheme/src/hardening.regressions.test.ts` (regression + 1,000-run seeded fast-check fuzz suite)
+- This additive claim in `docs/ai/ACTIVE_WORK.md`.
+
+Zero open PR overlap on `packages/policy-scheme/src/**` verified (PR #1037 is dependabot only; PR #1052 touches only `apps/web/src/features/policy/{scan2.ts,policy.logic.test.ts}`). Keep mainnet disabled and all stopped/dormant features untouched.
+
+Qualification evidence:
+- `@ghostpay/policy-scheme`: `npm run build`, `npm run typecheck`, `npm run lint` PASS; `npm test -- --run` PASS (**8 passed | 1 skipped `anvil.test.ts` (9), 111 passed | 7 skipped (118)**, coverage **95.77% Stmts, 94.22% Branch, 100% Funcs, 99.22% Lines**).
+- `@ghostpay/payer-sponsor`: `npm run typecheck` PASS; `vitest run --coverage=false` PASS (**15 passed | 1 skipped `e2e.anvil.test.ts` (16), 150 passed | 4 skipped (154)**).
+- `@ghostpay/web`: `npm run typecheck` PASS; `vitest run src/features/policy --coverage=false` PASS (**21 passed | 1 skipped `paymentEvidence.anvil.test.ts` (22), 275 passed | 4 skipped (279)**).
+- `bash scripts/scan-secrets.sh`: `OK: no committed env files or key material found.`
+- Independent read-only code review (`23b79c1bf5b098f3bfb613e1ec13207b`): **PASS (0 Critical, 0 High, 0 Medium, 0 Low)**.
