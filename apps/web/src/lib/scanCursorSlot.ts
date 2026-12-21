@@ -49,13 +49,28 @@ export const sessionViewingKey: ViewingKeyLender = Object.assign(<T>(keyId: stri
 export const CHECKPOINT_SLOT_PREFIX = 'ghostpay.scan.checkpoint.v4.';
 const SLOT_INFO = 'GhostPay/scan-checkpoint/v4/slot';
 
+function isValidChainId(chainId: unknown): chainId is number {
+  return typeof chainId === 'number' && Number.isSafeInteger(chainId) && chainId > 0;
+}
+
+function isValidKeyId(keyId: unknown): keyId is string {
+  return typeof keyId === 'string' && keyId.length > 0 && !keyId.includes('|');
+}
+
 /**
  * Storage slot of the scan cursor of `keyId` on `chainId`: HKDF-SHA256(viewing key, no salt, label|chainId|keyId) as hex.
  * Holding only the public meta-address is not sufficient to derive the seller/chain slot name.
  */
 export function checkpointSlot(viewingKey: Uint8Array, chainId: number, keyId: string): string {
-  if (viewingKey.length !== 32) throw new Error('invalid viewing key');
-  return `${CHECKPOINT_SLOT_PREFIX}${bytesToHex(hkdf(sha256, viewingKey, undefined, utf8ToBytes(`${SLOT_INFO}|${String(chainId)}|${keyId}`), 32))}`;
+  if (!(viewingKey instanceof Uint8Array) || viewingKey.length !== 32) throw new Error('invalid viewing key');
+  if (!isValidChainId(chainId)) throw new Error('invalid chain id');
+  if (!isValidKeyId(keyId)) throw new Error('invalid key id');
+  const derived = hkdf(sha256, viewingKey, undefined, utf8ToBytes(`${SLOT_INFO}|${String(chainId)}|${keyId}`), 32);
+  try {
+    return `${CHECKPOINT_SLOT_PREFIX}${bytesToHex(derived)}`;
+  } finally {
+    wipe(derived);
+  }
 }
 
 /**
@@ -67,10 +82,12 @@ export function checkpointSlot(viewingKey: Uint8Array, chainId: number, keyId: s
  * Only derived slot names are retained, never viewing-key bytes. Every cache access still checks the loaded-session token.
  */
 export function checkpointSlotNamer(lender: ViewingKeyLender): (chainId: number, keyId: string) => string | undefined {
+  if (typeof lender !== 'function') throw new Error('invalid viewing key lender');
   const names = new Map<string, string>();
   let token: object | undefined;
   const derive = (chainId: number, keyId: string): string | undefined => lender(keyId, (vk) => checkpointSlot(vk, chainId, keyId));
   return (chainId, keyId) => {
+    if (!isValidChainId(chainId) || !isValidKeyId(keyId)) return undefined;
     if (lender.loaded === undefined) return derive(chainId, keyId);
     const now = lender.loaded(keyId);
     if (now !== token) {
@@ -82,6 +99,11 @@ export function checkpointSlotNamer(lender: ViewingKeyLender): (chainId: number,
     let name = names.get(id);
     if (name === undefined) {
       name = derive(chainId, keyId);
+      if (lender.loaded(keyId) !== now) {
+        names.clear();
+        token = undefined;
+        return undefined;
+      }
       if (name !== undefined) names.set(id, name);
     }
     return name;
@@ -97,6 +119,8 @@ const V3_PREFIX = 'ghostpay.scan.checkpoint.v3.';
  * read; deleted after the first v4 save and on clear, and swept for every chain and key set (see {@link isLegacyCheckpointSlot}).
  */
 export function legacyCheckpointSlot(chainId: number, keyId: string): string {
+  if (!isValidChainId(chainId)) throw new Error('invalid chain id');
+  if (!isValidKeyId(keyId)) throw new Error('invalid key id');
   return `${V2_PREFIX}${String(chainId)}.${keyId}`;
 }
 
@@ -106,5 +130,5 @@ export function legacyCheckpointSlot(chainId: number, keyId: string): string {
  * needing keys, then requires a deliberate rescan from the chosen start block. Other prefixes, including v4, are untouched.
  */
 export function isLegacyCheckpointSlot(name: string): boolean {
-  return name.startsWith(V1_PREFIX) || name.startsWith(V2_PREFIX) || name.startsWith(V3_PREFIX);
+  return typeof name === 'string' && (name.startsWith(V1_PREFIX) || name.startsWith(V2_PREFIX) || name.startsWith(V3_PREFIX));
 }

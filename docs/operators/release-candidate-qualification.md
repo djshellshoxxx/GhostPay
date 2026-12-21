@@ -25,6 +25,26 @@ These cannot be automated or delegated to an agent:
 Until G1 is done, the `verify` job fails at "Verify tag signature" with `no release-signing keys are pinned`; that is
 expected and is the correct behavior.
 
+## Standard payment private-window checks
+
+Before qualifying the static testnet beta, record the following for **both Firefox and Tor Browser** on the
+candidate under review. See [decision D3f](https://github.com/djshellshoxxx/GhostPay/blob/d57edadaf8f98a9ea32d4d65333d5501afff0843/docs/engineering/OWNER_DECISIONS_FULL_20261203.md#L301-L321)
+and the [privacy evidence limits](../privacy/CORE_PRIVACY_RETENTION.md). Use disposable profiles, synthetic keys
+and an approved isolated fixture. Leave browser protections enabled. Never use a live seller profile for this check.
+
+1. Record the source commit, build digest, operating system, browser version, privacy mode and date. Open a new
+   private window. Keep a verified copy of the disposable keystore and attempt backup outside the profile.
+2. Scan a known range with a fixture payment. Record whether storage is available, temporary or refused. If the
+   browser refuses IndexedDB, confirm the page-only notice, cancel and retry. Reopening must offer no saved
+   checkpoint or invoice credit from that scan. If storage works, verify that resume rechecks observations.
+   Record that outcome separately from a refusal. A failed write must never report successful persistence.
+3. Close all private windows. In the dedicated Tor test profile also repeat with New Identity, which affects all
+   open tabs. Reopen the site and check for retained keys, attempts and scan state. Recover the same seller from
+   the saved file, restore the attempt history under its original account and chain, and rescan from the known start.
+4. Retain only the outcome, fixture identifier and sanitized counts. Omit keys, addresses, routes, screenshots of
+   private data and raw traces. Record missing coverage explicitly. Simulated refusal, mobile emulation and static
+   HTTPS or onion fixtures alone cannot qualify these steps.
+
 ## Procedure
 
 1. **Clean checkout of the candidate commit.**

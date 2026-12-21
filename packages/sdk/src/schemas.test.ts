@@ -19,8 +19,8 @@ function valid(schema: S, v: unknown): boolean {
       return (
         typeof v === 'string' &&
         (schema['pattern'] === undefined || new RegExp(schema['pattern'] as string).test(v)) &&
-        (schema['minLength'] === undefined || v.length >= (schema['minLength'] as number)) &&
-        (schema['maxLength'] === undefined || v.length <= (schema['maxLength'] as number))
+        (schema['minLength'] === undefined || [...v].length >= (schema['minLength'] as number)) &&
+        (schema['maxLength'] === undefined || [...v].length <= (schema['maxLength'] as number))
       );
     case 'array':
       return Array.isArray(v) && (schema['maxItems'] === undefined || v.length <= (schema['maxItems'] as number)) && v.every((x) => valid(schema['items'] as S, x));
@@ -63,6 +63,19 @@ describe('JSON Schemas', () => {
     void _m;
     expect(valid(s, noMemo)).toBe(true);
     expect(valid(s, buildInvoice(input({ amountPolicy: { mode: 'fixed_token', tokenAmount: '1000000' }, token: `0x${'a'.repeat(40)}` }), testRng()))).toBe(true);
+  });
+  it.each(['A', '🌐'])('uses the same code-point limits as the invoice validator for %s', (symbol) => {
+    const forText = (description: string, memo: string): NewInvoice => input({
+      lineItems: [{ description, quantity: '1', unitMinorUnits: '100' }], memo,
+    });
+    const description = symbol.repeat(200);
+    const memo = symbol.repeat(500);
+    const invoice = buildInvoice(forText(description, memo), testRng());
+    expect(valid(invoiceJsonSchema, invoice)).toBe(true);
+    for (const over of [forText(description + symbol, memo), forText(description, memo + symbol)]) {
+      expect(valid(invoiceJsonSchema, { ...invoice, ...over })).toBe(false);
+      expect(() => buildInvoice(over, testRng())).toThrow(SdkInvoiceError);
+    }
   });
   it('adversarial invoices fail', () => {
     const s = invoiceJsonSchema;

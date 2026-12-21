@@ -1,3 +1,4 @@
+import { checkoutBlock, checkoutReceipt } from '../test/checkoutReceipt';
 import { stubJournalWindow } from '../test/locks';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FAKE_ROUTER, fakeManifest } from '../test/fakeManifest';
@@ -51,9 +52,8 @@ function allowanceRpc(wallet: MockWallet): MockRpc {
       if (s === undefined) return null;
       return { hash: params[0], from: s['from'], to: s['to'], input: s['data'], value: s['value'], chainId: '0x14a34' };
     }
-    if (method === 'eth_getTransactionReceipt') {
-      return { transactionHash: params[0], status: '0x1', blockNumber: '0x64', to: wallet.sent?.['to'] };
-    }
+    if (method === 'eth_getBlockByNumber') return checkoutBlock(params[0]);
+    if (method === 'eth_getTransactionReceipt') return checkoutReceipt(params[0], wallet.sent);
     throw new Error(`unexpected ${method}`);
   });
 }

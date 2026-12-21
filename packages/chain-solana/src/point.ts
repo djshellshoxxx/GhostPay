@@ -32,13 +32,15 @@ export type PrimeOrderPoint = Uint8Array & { readonly [pointBrand]: 'PrimeOrderP
  */
 export function decodePrimeOrderPoint(bytes: Uint8Array): EdPoint {
   if (!(bytes instanceof Uint8Array) || bytes.length !== 32) return fail('INVALID_POINT');
+  const snap = new Uint8Array(bytes);
+  if (snap.length !== 32) return fail('INVALID_POINT');
   let p: EdPoint;
   try {
-    p = Point.fromBytes(bytes, false); // RFC 8032 strict decoding
+    p = Point.fromBytes(snap, false); // RFC 8032 strict decoding
   } catch {
     return fail('INVALID_POINT');
   }
-  if (!equalBytes(p.toBytes(), bytes)) return fail('INVALID_POINT');
+  if (!equalBytes(p.toBytes(), snap)) return fail('INVALID_POINT');
   if (p.is0() || p.isSmallOrder() || !p.isTorsionFree()) return fail('INVALID_POINT');
   return p;
 }
@@ -51,8 +53,7 @@ export function decodePrimeOrderPoint(bytes: Uint8Array): EdPoint {
  * @throws {SolanaStealthError} `INVALID_POINT`.
  */
 export function parsePrimeOrderPoint(bytes: Uint8Array): PrimeOrderPoint {
-  decodePrimeOrderPoint(bytes);
-  return Uint8Array.from(bytes) as PrimeOrderPoint;
+  return brandPoint(decodePrimeOrderPoint(bytes));
 }
 
 /** @internal Encode a point already known to be prime-order and non-identity. */

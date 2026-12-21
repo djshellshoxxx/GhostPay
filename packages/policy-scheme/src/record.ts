@@ -35,16 +35,29 @@ export interface PolicyRecordInput {
   readonly limits: readonly TokenLimit[];
 }
 
+function copyDenseLimits(raw: unknown, max?: number): TokenLimit[] {
+  if (!Array.isArray(raw)) return fail('INVALID_INPUT', 'limits');
+  const len = raw.length;
+  if (max !== undefined && len > max) return fail('INVALID_INPUT', 'too many limits');
+  const out: TokenLimit[] = [];
+  for (let i = 0; i < len; i++) {
+    if (!Object.hasOwn(raw, i)) return fail('INVALID_INPUT', 'limits');
+    out.push(raw[i] as TokenLimit);
+  }
+  return out;
+}
+
 /** @internal Shared checks of build and parse. */
 function assemble(metaAddress: string, policy: Policy, limits: readonly TokenLimit[], claimedHash?: Hex): PolicyRecord {
   const meta = decodeScheme2MetaAddress(metaAddress);
+  if (typeof policy !== 'object' || policy === null) return fail('INVALID_POLICY', 'policy');
   const p = validatePolicy(policy);
-  if (limits.length > MAX_LIMITS) return fail('INVALID_INPUT', 'too many limits');
+  const cleanLimits = copyDenseLimits(limits, MAX_LIMITS);
   let tree: LimitsTree | null = null;
   if (p.limitsRoot === ZERO_HASH) {
-    if (limits.length !== 0) return fail('INVALID_POLICY', 'limits given for a zero limitsRoot');
+    if (cleanLimits.length !== 0) return fail('INVALID_POLICY', 'limits given for a zero limitsRoot');
   } else {
-    tree = buildLimitsTree(limits);
+    tree = buildLimitsTree(cleanLimits);
     if (tree.root !== p.limitsRoot) return fail('INVALID_POLICY', 'limits do not match limitsRoot');
   }
   const policyHash = computePolicyHash(p);
@@ -74,8 +87,8 @@ function assemble(metaAddress: string, policy: Policy, limits: readonly TokenLim
  * @testVector client-v1.records
  */
 export function buildPolicyRecord(input: PolicyRecordInput): PolicyRecord {
-  if (!Array.isArray(input.limits)) return fail('INVALID_INPUT', 'limits');
-  return assemble(input.metaAddress, input.policy, input.limits);
+  if (typeof input !== 'object' || input === null) return fail('INVALID_INPUT', 'input');
+  return assemble(input.metaAddress, input.policy, copyDenseLimits(input.limits, MAX_LIMITS));
 }
 
 /**
@@ -101,18 +114,38 @@ export function buildPolicyRecord(input: PolicyRecordInput): PolicyRecord {
  */
 export function policyCoversToken(record: Pick<PolicyRecord, 'policy' | 'tree'>, token: Address | 'native'): boolean {
   const t = (token === 'native' ? ZERO_ADDRESS : addr(token, 'token')).toLowerCase();
-  const root = bytes32(record.policy.limitsRoot, 'limitsRoot');
+  if (typeof record !== 'object' || record === null) {
+    return fail('INVALID_INPUT', 'record');
+  }
+  const policy = record.policy;
+  if (typeof policy !== 'object' || policy === null) {
+    return fail('INVALID_INPUT', 'record');
+  }
+  const root = bytes32(policy.limitsRoot, 'limitsRoot');
   if (root === ZERO_HASH) return true;
-  const tree = record.tree;
-  if (tree === null || tree.root.toLowerCase() !== root) return false;
-  const entry = tree.leaves.find((l) => l.token.toLowerCase() === t);
-  if (entry === undefined) return false;
   try {
+    const tree = record.tree;
+    if (typeof tree !== 'object' || tree === null || typeof tree.root !== 'string' || tree.root.toLowerCase() !== root || !Array.isArray(tree.leaves)) {
+      return false;
+    }
+    const cleanLeaves: TokenLimit[] = [];
+    let matched: TokenLimit | undefined;
+    for (let i = 0; i < tree.leaves.length; i++) {
+      if (!Object.hasOwn(tree.leaves, i)) return false;
+      const l = tree.leaves[i] as TokenLimit;
+      if (typeof l !== 'object' || l === null) return false;
+      const item = { token: l.token, limit: l.limit, windowSeconds: l.windowSeconds };
+      cleanLeaves.push(item);
+      if (matched === undefined && typeof item.token === 'string' && item.token.toLowerCase() === t) {
+        matched = item;
+      }
+    }
+    if (matched === undefined) return false;
     // Recompute every leaf like the contract does: an appended or altered entry changes the rebuilt root.
-    const rebuilt = buildLimitsTree(tree.leaves.map(({ token: k, limit, windowSeconds }) => ({ token: k, limit, windowSeconds })));
+    const rebuilt = buildLimitsTree(cleanLeaves);
     if (rebuilt.root.toLowerCase() !== root) return false;
-    const leaf = limitLeafHash({ token: entry.token, limit: entry.limit, windowSeconds: entry.windowSeconds });
-    const proof = getLimitProof(rebuilt, entry.token);
+    const leaf = limitLeafHash(matched);
+    const proof = getLimitProof(rebuilt, matched.token);
     return proof.leaf === leaf && verifyLimitProof(root, leaf, proof.proof);
   } catch {
     return false;
@@ -183,7 +216,8 @@ export function parsePolicyRecord(input: unknown): PolicyRecord {
   if (o['format'] !== POLICY_RECORD_FORMAT) return fail('INVALID_INPUT', 'format');
   if (o['version'] !== POLICY_RECORD_VERSION) return fail('INVALID_INPUT', 'version');
   if (o['schemeId'] !== '0x47500002') return fail('INVALID_INPUT', 'schemeId');
-  if (typeof o['metaAddress'] !== 'string') return fail('INVALID_INPUT', 'metaAddress');
+  const metaAddress = o['metaAddress'];
+  if (typeof metaAddress !== 'string') return fail('INVALID_INPUT', 'metaAddress');
   const claimed = bytes32(o['policyHash'], 'policyHash');
   const p = obj(o['policy'], ['destination', 'delaySeconds', 'limitsRoot'], 'policy');
   const policy: Policy = {
@@ -193,11 +227,13 @@ export function parsePolicyRecord(input: unknown): PolicyRecord {
   };
   const list = o['limits'];
   if (!Array.isArray(list) || list.length > MAX_LIMITS) return fail('INVALID_INPUT', 'limits');
-  const limits = list.map((l: unknown, i): TokenLimit => {
-    const e = obj(l, ['token', 'limit', 'windowSeconds'], `limits[${String(i)}]`);
-    return { token: addr(e['token'], `limits[${String(i)}].token`), limit: dec(e['limit'], 'limit'), windowSeconds: dec(e['windowSeconds'], 'windowSeconds') };
-  });
-  return assemble(o['metaAddress'], policy, limits, claimed);
+  const limits: TokenLimit[] = [];
+  for (let i = 0; i < list.length; i++) {
+    if (!Object.hasOwn(list, i)) return fail('INVALID_INPUT', `limits[${String(i)}]`);
+    const e = obj(list[i], ['token', 'limit', 'windowSeconds'], `limits[${String(i)}]`);
+    limits.push({ token: addr(e['token'], `limits[${String(i)}].token`), limit: dec(e['limit'], 'limit'), windowSeconds: dec(e['windowSeconds'], 'windowSeconds') });
+  }
+  return assemble(metaAddress, policy, limits, claimed);
 }
 
 /** Candidate values for {@link findPolicyFromCandidates}. */

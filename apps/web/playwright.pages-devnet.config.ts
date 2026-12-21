@@ -7,9 +7,15 @@ import { defineConfig } from '@playwright/test';
  * which starts anvil, deploys, signs the 84532 devnet manifest and then runs this config). The web server is the actual
  * Pages build (scripts/pages/build-pages.sh: lean profile, relative base, bundle scans, site verifier) with that signed
  * manifest bundled, served by scripts/pages/serve-pages.mjs under /GhostPay/ exactly like a GitHub project page (no
- * security headers, sub-path only). Only e2e/pages-devnet.spec.ts runs here. The build goes to a new directory under
+ * security headers, sub-path only). Set GHOSTPAY_PAGES_ERC20=plain or permit to run only the token journey. The build goes to a new directory under
  * the runner's temp dir and its own port (default 4175), so it never touches apps/web/dist or the other suites' 4173/4174.
  */
+
+const erc20Mode = process.env['GHOSTPAY_PAGES_ERC20'];
+if (erc20Mode !== undefined && erc20Mode !== 'plain' && erc20Mode !== 'permit') {
+  throw new Error('GHOSTPAY_PAGES_ERC20 must be plain, permit or unset.');
+}
+const erc20Spec = /(^|[/\\])erc20-pages-devnet\.spec\.ts$/;
 
 // Chromium is pre-installed in this environment; never run `playwright install`.
 const CANDIDATES = [
@@ -37,7 +43,8 @@ const site = `${out}/site`;
 
 export default defineConfig({
   testDir: './e2e',
-  testMatch: /pages-devnet\.spec\.ts$/,
+  // Preserve the native and replacement-recovery specs in the stock invocation.
+  ...(erc20Mode === undefined ? { testMatch: /pages-devnet\.spec\.ts$/, testIgnore: erc20Spec } : { testMatch: erc20Spec, forbidOnly: true }),
   // Traces/screenshots of a failed run stay with the runner's temp directory, never in the source tree.
   outputDir: `${out}-results`,
   timeout: 240_000,

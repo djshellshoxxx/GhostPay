@@ -2,12 +2,25 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_SETTINGS, SETTINGS_KEY, checkDelayRange, checkRelayerUrl, checkRpcUrl, loadSettings, sanitizeSettings, saveSettings } from './settings';
 
 describe('settings validation', () => {
-  it('accepts https/wss RPC URLs and rejects the rest', () => {
+  it('accepts https RPC URLs and rejects the rest', () => {
     expect(checkRpcUrl(' https://rpc.example/key ')).toBe('https://rpc.example/key');
-    expect(checkRpcUrl('wss://rpc.example/ws')).toBe('wss://rpc.example/ws');
-    for (const bad of ['http://rpc.example', 'https://user:pw@rpc.example', 'https://rpc.example/#x', 'ftp://x', 'nope', 'javascript:alert(1)']) {
+    for (const bad of ['wss://rpc.example/ws', 'http://rpc.example', 'https://user:pw@rpc.example', 'https://rpc.example/#x', 'ftp://x', 'nope', 'javascript:alert(1)']) {
       expect(() => checkRpcUrl(bad)).toThrow(/RPC URL rejected/);
     }
+  });
+  it('retains a long legacy second RPC so a scan cannot silently omit the cross-check', () => {
+    const legacy = 'wss://two.example/' + 'a'.repeat(4096);
+    expect(sanitizeSettings({ rpcUrlsSecondary: { '84532': legacy } }).rpcUrlsSecondary['84532']).toBe(legacy);
+  });
+  it('keeps a stored WebSocket second RPC as given so it blocks, and drops a WebSocket primary (bug hunt #3)', () => {
+    const s = sanitizeSettings({
+      rpcUrls: { '84532': 'wss://one.example/ws', '1': 'https://ok.example/' },
+      rpcUrlsSecondary: { '84532': ' wss://two.example/ws ', '11155111': 'ws://localhost:8546', '1': 'ftp://x.example/', '10': 'javascript:alert(1)' },
+    });
+    expect(s.rpcUrls).toEqual({ '1': 'https://ok.example/' });
+    // Unusable on purpose: opening it fails, so a scan blocks instead of silently using one provider.
+    expect(s.rpcUrlsSecondary).toEqual({ '84532': 'wss://two.example/ws', '11155111': 'ws://localhost:8546' });
+    expect(() => checkRpcUrl(s.rpcUrlsSecondary['84532'] as string)).toThrow(/RPC URL rejected/);
   });
   it('validates the relayer URL', () => {
     expect(checkRelayerUrl('')).toBe('');

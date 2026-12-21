@@ -1,4 +1,5 @@
 /** JSON Schema (draft 2020-12) objects. Emitted to `schema/*.json` by `scripts/emit-schema.mjs`; a test guards drift. */
+import { MAX_DESCRIPTION_LENGTH, MAX_LINE_ITEMS, MAX_MEMO_LENGTH } from '@ghostpay/invoice-schema';
 
 export type JsonSchema = { readonly [key: string]: unknown };
 
@@ -7,14 +8,17 @@ const dec = { type: 'string', pattern: '^(?:0|[1-9][0-9]{0,29})$' } as const;
 const unixSeconds = { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER } as const;
 /** Invoice and quote times: `validateInvoice` stops them at 9999-12-31T23:59:59Z (253402300799) so Date code stays total. */
 const invoiceTime = { type: 'integer', minimum: 0, maximum: 253_402_300_799 } as const;
-const text = (maxCodePoints: number): JsonSchema => ({ type: 'string', minLength: 1, maxLength: maxCodePoints * 2, description: `Plain text, NFC, no control characters, at most ${maxCodePoints} code points. Never render as markup.` });
+const text = (maxCodePoints: number, allowLineFeed = false): JsonSchema => ({
+  type: 'string', minLength: 1, maxLength: maxCodePoints,
+  description: `Plain text, NFC, no control characters${allowLineFeed ? ' except line feed' : ''}, at most ${maxCodePoints} code points. Never render as markup.`,
+});
 
 /**
  * JSON Schema of the GhostPay v1 invoice (`@ghostpay/invoice-schema` `Invoice`).
  *
  * @remarks Documentation and tooling aid only. The authoritative validator is `validateInvoice`,
- * which additionally checks curve points, NFC/lone-surrogate hygiene, code-point counts and
- * `quote.expiresAt >= quote.timestamp`, none of which JSON Schema can express.
+ * which additionally checks curve points, NFC/lone-surrogate hygiene, uint256 range and
+ * `quote.expiresAt >= quote.timestamp`.
  */
 export const invoiceJsonSchema: JsonSchema = {
   $schema: SCHEMA,
@@ -61,12 +65,12 @@ export const invoiceJsonSchema: JsonSchema = {
     expiresAt: invoiceTime,
     lineItems: {
       type: 'array',
-      maxItems: 50,
+      maxItems: MAX_LINE_ITEMS,
       items: {
         type: 'object',
         additionalProperties: false,
         required: ['description', 'quantity', 'unitMinorUnits'],
-        properties: { description: text(200), quantity: { type: 'string', pattern: '^[1-9][0-9]{0,8}$' }, unitMinorUnits: dec },
+        properties: { description: text(MAX_DESCRIPTION_LENGTH), quantity: { type: 'string', pattern: '^[1-9][0-9]{0,8}$' }, unitMinorUnits: dec },
       },
     },
     tax: {
@@ -76,7 +80,7 @@ export const invoiceJsonSchema: JsonSchema = {
       properties: { rateBps: { type: 'integer', minimum: 0, maximum: 10000 }, minorUnits: dec },
     },
     feePolicy: { enum: ['payer_pays', 'seller_pays'] },
-    memo: text(500),
+    memo: text(MAX_MEMO_LENGTH, true),
     signer: { type: 'string', pattern: '^0[23][0-9a-f]{64}$' },
   },
 };

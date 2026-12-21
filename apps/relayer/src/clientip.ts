@@ -4,15 +4,27 @@ import { ConfigError } from './secrets.js';
 /** Upper bound on `X-Forwarded-For` entries inspected (the header itself is capped by the header size limit). */
 const MAX_XFF_ENTRIES = 32;
 
-/** Strips an IPv6 zone id and unwraps IPv4-mapped IPv6 (`::ffff:1.2.3.4`). Returns `undefined` for non-IPs. */
-export function normalizeIp(raw: string): string | undefined {
+function cleanIpText(raw: string): string {
   let ip = raw.trim();
   if (ip.startsWith('[') && ip.endsWith(']')) ip = ip.slice(1, -1);
   const zone = ip.indexOf('%');
   if (zone >= 0) ip = ip.slice(0, zone);
-  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(ip);
-  if (mapped?.[1] !== undefined) ip = mapped[1];
-  return isIP(ip) === 0 ? undefined : ip.toLowerCase();
+  return ip;
+}
+
+/** Strips an IPv6 zone id and unwraps IPv4-mapped IPv6 (`::ffff:1.2.3.4` or `::ffff:c000:0204`). Returns `undefined` for non-IPs. */
+export function normalizeIp(raw: string): string | undefined {
+  const ip = cleanIpText(raw);
+  const fam = isIP(ip);
+  if (fam === 0) return undefined;
+  if (fam === 4) return ip;
+  const h = hextets(ip);
+  if (h.length === 8 && h[0] === 0 && h[1] === 0 && h[2] === 0 && h[3] === 0 && h[4] === 0 && h[5] === 0xffff) {
+    const hi = h[6] ?? 0;
+    const lo = h[7] ?? 0;
+    return `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`;
+  }
+  return ip.toLowerCase();
 }
 
 /** Expands an IPv6 address into its 8 hextet values. */
@@ -58,12 +70,15 @@ export class TrustedProxies {
   public constructor(cidrs: readonly string[]) {
     for (const c of cidrs) {
       const [addr = '', len, ...extra] = c.split('/');
+      const rawFam = isIP(cleanIpText(addr));
       const ip = normalizeIp(addr);
       const fam = ip === undefined ? 0 : isIP(ip);
-      const max = fam === 4 ? 32 : 128;
+      if (ip === undefined || rawFam === 0 || extra.length > 0) throw new ConfigError('config trustProxy: invalid CIDR');
+      const isMapped = rawFam === 6 && fam === 4;
+      const max = fam === 4 && !isMapped ? 32 : 128;
       const bits = len === undefined ? max : /^\d{1,3}$/.test(len) ? Number(len) : -1;
-      if (ip === undefined || extra.length > 0 || bits < 0 || bits > max) throw new ConfigError('config trustProxy: invalid CIDR');
-      this.list.addSubnet(ip, bits, fam === 4 ? 'ipv4' : 'ipv6');
+      if (bits < (isMapped ? 96 : 0) || bits > max) throw new ConfigError('config trustProxy: invalid CIDR');
+      this.list.addSubnet(ip, isMapped ? bits - 96 : bits, fam === 4 ? 'ipv4' : 'ipv6');
     }
     this.size = cidrs.length;
   }

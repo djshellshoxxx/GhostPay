@@ -2,7 +2,7 @@ import { createReconciliationApi, type ReconciliationVaultStore, type Reconcilia
 import { UserFacingError, type MessageDescriptor } from './errors';
 import { captureSessionGuard, getSessionPublic, revealViewingKey } from './session';
 import { checkpointKeyId } from './scanClient';
-export type { ReconciliationScope, VaultRecord, ArchivedReceipt, ReconciliationVaultStore, ReconciliationState, ReconciliationImportPreview } from '@ghostpay/ux-vault/portable';
+export type { ReconciliationScope, VaultRecord, ArchivedReceipt, ReconciliationVaultStore, ReconciliationState, ReconciliationImportPreview, StoredVaultState } from '@ghostpay/ux-vault/portable';
 export const { MAX_VAULT_BYTES, MAX_ARCHIVED_RECEIPTS, ReconciliationVault } = createReconciliationApi({ Error: UserFacingError, notify: announce });
 export type ReconciliationVault = ReconciliationVaultHandle;
 
@@ -220,6 +220,28 @@ export class IdbReconciliationVaultStore implements ReconciliationVaultStore {
       };
     }));
   }
+
+  /** Replace a bounded namespace atomically, retaining tombstones so previously opened handles cannot revive it. */
+  public replacePrefix(prefix: string, replacement: () => string): Promise<void> {
+    return this.withDb((db) => new Promise((resolve, reject) => {
+      const tx = db.transaction('vaults', 'readwrite');
+      const request = tx.objectStore('vaults').openCursor(IDBKeyRange.bound(prefix, `${prefix}\uffff`));
+      let count = 0;
+      request.onsuccess = () => {
+        const cursor = request.result;
+        if (cursor === null) return;
+        try {
+          if (++count > 10_000 || typeof cursor.key !== 'string' || !cursor.key.startsWith(prefix)) { tx.abort(); return; }
+          const next = replacement();
+          if (next.length > MAX_VAULT_BYTES) { tx.abort(); return; }
+          cursor.update(next);
+          cursor.continue();
+        } catch { tx.abort(); }
+      };
+      tx.oncomplete = () => resolve();
+      tx.onabort = tx.onerror = () => reject(new UserFacingError({ key: 'error.reconciliationVault.encryptedReconciliationWriteDidNotCommit' }));
+    }));
+  }
 }
 
 /** `transaction()` on a connection the browser closed throws this; the adapters then open again once. */
@@ -245,7 +267,7 @@ export async function createCurrentReconciliationVault(
     checkpointKeyId(session.spendingPublicKey, session.viewingPublicKey) !== sellerKeyId
   )
     fail({ key: 'error.reconciliationVault.theCurrentSellerScopeChanged' });
-  const vault = new ReconciliationVault(browserStore, { chainId, sellerKeyId }, guard);
+  const vault = new ReconciliationVault(browserStore, { chainId, sellerKeyId }, guard, undefined, session.signerPublicKey);
   try {
     await vault.unlock(revealViewingKey());
     guard();
@@ -260,3 +282,7 @@ export async function createCurrentReconciliationVault(
 // i18n-use: error.reconciliationVault.invoiceCapacity
 
 // i18n-use: error.reconciliationVault.receiptCapacity
+
+// i18n-use: error.reconciliationVault.noStoredReconciliationDataToExport error.reconciliationVault.storedReconciliationDataChangedAndWasNotDiscarded error.reconciliationVault.storedReconciliationDataChangedWhileDiscardingAndWasNotDiscarded error.reconciliationVault.storedReconciliationDataIsReadableAndWasNotDiscarded
+
+// i18n-use: error.reconciliationVault.thisBackupWouldExceedTheReconciliationRecordLimit

@@ -13,6 +13,8 @@
  */
 export const DOWNLOAD_NAMES = Object.freeze([
   'ghostpay-keystore.json',
+  'ghostpay-backup-inventory.json',
+  'ghostpay-wallet-attempts.txt',
   'ghostpay-seller-public.json',
   'ghostpay-receipt.json',
   'ghostpay-receipts.json',
@@ -21,6 +23,8 @@ export const DOWNLOAD_NAMES = Object.freeze([
   'ghostpay-invoice.txt',
   'ghostpay-proof-of-payment.json',
   'ghostpay-reconciliation-encrypted.json',
+  // BL-01: the stored reconciliation text exactly as held, kept before an unreadable vault is discarded.
+  'ghostpay-reconciliation-unreadable.json',
   'ghostpay-untrusted-legacy-ledger.txt',
   'ghostpay-policy-record.json',
   'ghostpay-tags.gpa',
@@ -55,6 +59,6 @@ const EXTENSION = /\.(json|svg|gpa|txt|csv|pdf|png|zip)$/i;
 export function neutralDownloadName(requested: unknown): string {
   if (typeof requested !== 'string') return 'export.bin';
   if (FIXED.has(requested)) return requested;
-  const extension = EXTENSION.exec(requested)?.[1]?.toLowerCase();
+  const extension = EXTENSION.exec(requested.slice(-8))?.[1]?.toLowerCase();
   return `export.${extension ?? 'bin'}`;
 }

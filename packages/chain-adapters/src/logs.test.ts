@@ -2,7 +2,7 @@ import { encodeAbiParameters, getAddress } from 'viem/utils';
 import { describe, expect, it } from 'vitest';
 import { ChainAdapterError } from './errors.js';
 import { FAKE, SEPOLIA, payment, recipient } from './fixtures.testutil.js';
-import { ANNOUNCEMENT_TOPIC, fetchAnnouncements, isLogLimitError, isLogSizeError, MAX_PLAUSIBLE_HEAD, validateAnnouncementLog, type ScanCursor } from './logs.js';
+import { ANNOUNCEMENT_TOPIC, fetchAnnouncements, isLogLimitError, isLogSizeError, isSupportedBlockHeight, MAX_PLAUSIBLE_HEAD, validateAnnouncementLog, type ScanCursor } from './logs.js';
 import { createClient, RpcHttpError, type RpcClient, type RpcLog } from './rpc.js';
 import { FakeRpcError, fakeTransport, noSleep } from './rpc.testutil.js';
 import type { Hex } from './types.js';
@@ -483,5 +483,15 @@ describe('fetchAnnouncements', () => {
   it('ChainAdapterError type is exported for consumers', () => {
     expect(new ChainAdapterError('INVALID_LOG', 'x').code).toBe('INVALID_LOG');
     void (FAKE.router);
+  });
+});
+
+describe('supported RPC block heights', () => {
+  it('accepts the closed bigint interval and refuses coercion', () => {
+    expect(isSupportedBlockHeight(0n)).toBe(true);
+    expect(isSupportedBlockHeight(MAX_PLAUSIBLE_HEAD)).toBe(true);
+    for (const bad of [-1n, MAX_PLAUSIBLE_HEAD + 1n, 1, '0x1', null, undefined]) {
+      expect(isSupportedBlockHeight(bad)).toBe(false);
+    }
   });
 });

@@ -20,7 +20,7 @@ export async function fetchAccountEvents(client: RpcClient, chain: ChainConfig, 
   if (client.chainId !== chain.chainId) throw new UserFacingError('The RPC is on a different chain.');
   const head = toBlock ?? (await client.blockNumber());
   const step = BigInt(Math.max(1, chain.getLogsMaxRange));
-  const events: AccountEvent[] = [];
+  const collected: { readonly event: AccountEvent; readonly block: bigint; readonly logIndex: bigint }[] = [];
   let from = fromBlock;
   let requests = 0;
   while (from <= head && requests < MAX_REQUESTS) {
@@ -35,25 +35,32 @@ export async function fetchAccountEvents(client: RpcClient, chain: ChainConfig, 
       } catch {
         continue;
       }
-      const block = BigInt(log.blockNumber);
+      let block: bigint;
+      let logIndex: bigint;
+      try {
+        block = BigInt(log.blockNumber);
+        logIndex = log.logIndex === undefined ? 0n : BigInt(log.logIndex);
+      } catch {
+        continue;
+      }
       const args = d.args ?? {};
       const rawId = args['id'];
       if (typeof rawId !== 'string') continue;
       const id = rawId.toLowerCase() as Hex;
       switch (d.eventName) {
         case 'WithdrawRequested':
-          events.push({ kind: 'WithdrawRequested', id, token: getAddress(args['token'] as string), amount: args['amount'] as bigint, executeAfter: BigInt(args['executeAfter'] as bigint), block });
+          collected.push({ event: { kind: 'WithdrawRequested', id, token: getAddress(args['token'] as string), amount: args['amount'] as bigint, executeAfter: BigInt(args['executeAfter'] as bigint), block }, block, logIndex });
           break;
         case 'WithdrawExecuted':
         case 'WithdrawCancelled':
         case 'DestinationChangeCancelled':
-          events.push({ kind: d.eventName, id, block });
+          collected.push({ event: { kind: d.eventName, id, block }, block, logIndex });
           break;
         case 'DestinationProposed':
-          events.push({ kind: 'DestinationProposed', id, newDestination: getAddress(args['newDestination'] as string), effectiveAt: BigInt(args['effectiveAt'] as bigint), block });
+          collected.push({ event: { kind: 'DestinationProposed', id, newDestination: getAddress(args['newDestination'] as string), effectiveAt: BigInt(args['effectiveAt'] as bigint), block }, block, logIndex });
           break;
         case 'DestinationChanged':
-          events.push({ kind: 'DestinationChanged', id, newDestination: getAddress(args['newDestination'] as string), block });
+          collected.push({ event: { kind: 'DestinationChanged', id, newDestination: getAddress(args['newDestination'] as string), block }, block, logIndex });
           break;
         default:
           break;
@@ -61,7 +68,8 @@ export async function fetchAccountEvents(client: RpcClient, chain: ChainConfig, 
     }
     from = to + 1n;
   }
-  return { events, complete: from > head };
+  collected.sort((a, b) => (a.block < b.block ? -1 : a.block > b.block ? 1 : a.logIndex < b.logIndex ? -1 : a.logIndex > b.logIndex ? 1 : 0));
+  return { events: collected.map((x) => x.event), complete: from > head };
 }
 
 export interface PendingWithdrawal {

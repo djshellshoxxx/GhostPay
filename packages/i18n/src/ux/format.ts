@@ -54,10 +54,17 @@ export function formatNumberParts(
     throw new I18nError('bad-number', 'number must be finite');
   if (typeof value !== 'number' && typeof value !== 'bigint')
     throw new I18nError('bad-number', 'not a number');
-  if (spec.style === 'currency' && !/^[A-Z]{3}$/.test(spec.currency ?? '')) {
+  if (spec === null || typeof spec !== 'object')
+    throw new I18nError('bad-input', 'invalid format spec');
+  const style = spec.style;
+  const currency = style === 'currency' ? spec.currency : undefined;
+  const unit = style === 'unit' ? spec.unit : undefined;
+  const notation = spec.notation;
+  const signDisplay = spec.signDisplay;
+  if (style === 'currency' && !/^[A-Z]{3}$/.test(currency ?? '')) {
     throw new I18nError('bad-input', 'currency must be a 3-letter upper-case code');
   }
-  if (spec.style === 'unit' && !/^[a-z-]{1,30}$/.test(spec.unit ?? '')) {
+  if (style === 'unit' && !/^[a-z-]{1,30}$/.test(unit ?? '')) {
     throw new I18nError('bad-input', 'invalid unit');
   }
   const min = digits(spec.minimumFractionDigits);
@@ -65,13 +72,13 @@ export function formatNumberParts(
   if (min !== undefined && max !== undefined && min > max)
     throw new I18nError('bad-input', 'min > max digits');
   const o: Intl.NumberFormatOptions = {};
-  if (spec.style !== undefined) o.style = spec.style;
-  if (spec.currency !== undefined) o.currency = spec.currency;
-  if (spec.unit !== undefined) o.unit = spec.unit;
+  if (style !== undefined) o.style = style;
+  if (currency !== undefined) o.currency = currency;
+  if (unit !== undefined) o.unit = unit;
   if (min !== undefined) o.minimumFractionDigits = min;
   if (max !== undefined) o.maximumFractionDigits = max;
-  if (spec.notation !== undefined) o.notation = spec.notation;
-  if (spec.signDisplay !== undefined) o.signDisplay = spec.signDisplay;
+  if (notation !== undefined) o.notation = notation;
+  if (signDisplay !== undefined) o.signDisplay = signDisplay;
   try {
     return new intl.NumberFormat(loc(locale, intl.NumberFormat), o).formatToParts(value);
   } catch (e) {
@@ -116,14 +123,19 @@ export function formatDateParts(
   if (typeof ms !== 'number' || !Number.isFinite(ms) || Math.abs(ms) > 8.64e15) {
     throw new I18nError('bad-date', 'invalid date');
   }
-  if (spec.timeZone !== undefined && !/^[A-Za-z0-9_+\-/]{1,40}$/.test(spec.timeZone)) {
+  if (spec === null || typeof spec !== 'object')
+    throw new I18nError('bad-input', 'invalid format spec');
+  const dateStyle = spec.dateStyle;
+  const timeStyle = spec.timeStyle;
+  const timeZone = spec.timeZone;
+  if (timeZone !== undefined && !/^[A-Za-z0-9_+\-/]{1,40}$/.test(timeZone)) {
     throw new I18nError('bad-input', 'invalid time zone');
   }
   const o: Intl.DateTimeFormatOptions = {
-    dateStyle: spec.dateStyle ?? 'medium',
-    timeZone: spec.timeZone ?? 'UTC',
+    dateStyle: dateStyle ?? 'medium',
+    timeZone: timeZone ?? 'UTC',
   };
-  if (spec.timeStyle !== undefined) o.timeStyle = spec.timeStyle;
+  if (timeStyle !== undefined) o.timeStyle = timeStyle;
   try {
     return new intl.DateTimeFormat(loc(locale, intl.DateTimeFormat), o).formatToParts(ms);
   } catch (e) {

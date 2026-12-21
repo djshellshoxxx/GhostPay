@@ -10,6 +10,16 @@ export const ERC5564_SALT = '0xd0103a290d760f027c9ca72675f5121d725397fb2f618f05b
 
 const ADDR_RE = /^0x[0-9a-fA-F]{40}$/;
 
+function isRawAddress(addr: unknown): addr is string {
+  return (
+    typeof addr === 'string' &&
+    addr.length === 42 &&
+    addr.charCodeAt(0) === 0x30 &&
+    addr.charCodeAt(1) === 0x78 &&
+    ADDR_RE.test(addr)
+  );
+}
+
 /**
  * EIP-55 checksum encoding.
  *
@@ -18,7 +28,7 @@ const ADDR_RE = /^0x[0-9a-fA-F]{40}$/;
  * @throws {Error} When `addr` is not a 20-byte hex address.
  */
 export function toChecksumAddress(addr: string): string {
-  if (!ADDR_RE.test(addr)) throw new Error('invalid address');
+  if (!isRawAddress(addr)) throw new Error('invalid address');
   const lower = addr.slice(2).toLowerCase();
   const h = bytesToHex(keccak_256(new TextEncoder().encode(lower))).slice(2);
   let out = '0x';
@@ -38,7 +48,7 @@ export function toChecksumAddress(addr: string): string {
  * @returns Whether `addr` is a correctly checksummed address.
  */
 export function isChecksumAddress(addr: string): boolean {
-  return ADDR_RE.test(addr) && toChecksumAddress(addr) === addr;
+  return isRawAddress(addr) && toChecksumAddress(addr) === addr;
 }
 
 /**
@@ -53,9 +63,11 @@ export function isChecksumAddress(addr: string): boolean {
  * @throws {Error} On malformed inputs.
  */
 export function computeCreate2Address(deployer: string, salt: string, initCodeHash: string): string {
-  if (!ADDR_RE.test(deployer)) throw new Error('invalid deployer');
-  if (!isHexBytes(salt) || salt.length !== 66) throw new Error('invalid salt');
-  if (!isHexBytes(initCodeHash) || initCodeHash.length !== 66) throw new Error('invalid init code hash');
+  if (!isRawAddress(deployer)) throw new Error('invalid deployer');
+  if (typeof salt !== 'string' || salt.length !== 66 || !isHexBytes(salt)) throw new Error('invalid salt');
+  if (typeof initCodeHash !== 'string' || initCodeHash.length !== 66 || !isHexBytes(initCodeHash)) {
+    throw new Error('invalid init code hash');
+  }
   const buf = new Uint8Array(1 + 20 + 32 + 32);
   buf[0] = 0xff;
   buf.set(hexToBytes(deployer), 1);

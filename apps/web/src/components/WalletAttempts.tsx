@@ -1,12 +1,16 @@
 import { CHAINS, type RpcClient } from '@ghostpay/chain-adapters';
 import { useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { linkReplacement, resolveAttempt, type AttemptResolution } from '../lib/attemptStatus';
-import { clearAttemptLocked, migrateBrowserAttempts, readAttempts, readReturnedAttempts, retryReturnedAttempts, subscribeAttempts, type WalletAttempt } from '../lib/duplicateAttemptJournal';
+import {
+  clearAttemptLocked, diagnoseAttemptJournal, migrateBrowserAttempts, readAttempts, readReturnedAttempts, retryReturnedAttempts,
+  subscribeAttempts, type AttemptJournalDiagnostic, type JournalCopyStatus, type WalletAttempt,
+} from '../lib/duplicateAttemptJournal';
 import { SOURCE_TRANSLATOR, useI18nOptional } from '../i18n/context';
 import type { Translator } from '../i18n/translator';
 import { displayMessage, captureUserMessage, UserFacingError, type DisplayMessage } from '../lib/errors';
 import { Mono, Notice } from './Common';
 import { useWalletDisclosure } from './WalletDisclosure';
+import { WalletAttemptsBackup } from './WalletAttemptsBackup';
 import { ServicesContext } from '../lib/services';
 import { connectWallet, walletWarnings, type WalletInfo, type WalletSession } from '../lib/wallet';
 import { scopeWalletRpc, useWalletPrivacy, type WalletPrivacyScope } from '../lib/useWalletPrivacy';
@@ -21,8 +25,9 @@ function statusText(outcome: AttemptResolution, attempt: WalletAttempt, t: Trans
       const observed = outcome.state === 'replaced' ? outcome.outcome : outcome;
       const depth = CHAINS.find((chain) => chain.chainId === attempt.chainId)?.finalityDepth;
       const result = observed.state === 'pending' ? t('walletAttempts.pending')
+        : observed.state === 'reverted' ? t('walletAttempts.reverted')
         : depth === undefined || observed.confirmations < BigInt(depth) ? t('walletAttempts.included')
-        : observed.state === 'reverted' ? t('walletAttempts.reverted') : t('walletAttempts.confirmed');
+        : t('walletAttempts.confirmed');
       if (outcome.state !== 'replaced') return result;
       // A cancel (different call) confirming is not the original action confirming: never word it as such.
       // The hash is shown next to the status, outside the live region (#286 item 5).
@@ -159,18 +164,62 @@ function OwnedAttempts({ wallet, getRpc, t, capture }: {
   </>;
 }
 
+const COPY_STATUS = {
+  absent: 'walletAttempts.copy.absent',
+  readable: 'walletAttempts.copy.readable',
+  invalid: 'walletAttempts.copy.invalid',
+  'over-limit': 'walletAttempts.copy.overLimit',
+  unavailable: 'walletAttempts.copy.unavailable',
+} as const satisfies Record<JournalCopyStatus, string>;
+
+/** Available without a wallet. Only display copy health, never record details or counts. */
+function JournalBlocked({ t }: { readonly t: Translator['t'] }): ReactNode {
+  const [diagnostic, setDiagnostic] = useState<Pick<AttemptJournalDiagnostic, 'mirror' | 'snapshot' | 'legacy' | 'complete'> | null>();
+  const [checking, setChecking] = useState(false);
+  const check = async (): Promise<void> => {
+    setChecking(true);
+    setDiagnostic(undefined);
+    try {
+      const { mirror, snapshot, legacy, complete } = await diagnoseAttemptJournal();
+      setDiagnostic({ mirror, snapshot, legacy, complete });
+    } catch {
+      setDiagnostic(null);
+    } finally {
+      setChecking(false);
+    }
+  };
+  return <>
+    <p>{t('walletAttempts.blocked')}</p>
+    <button type="button" className="btn" disabled={checking} aria-busy={checking} onClick={() => { void check(); }}>
+      {t('walletAttempts.diagnose')}
+    </button>
+    {diagnostic !== undefined && <p role="status">{diagnostic === null ? t('walletAttempts.backup.unavailable') : t('walletAttempts.diagnostic', {
+      mirror: t(COPY_STATUS[diagnostic.mirror]),
+      snapshot: t(COPY_STATUS[diagnostic.snapshot]),
+      legacy: t(COPY_STATUS[diagnostic.legacy]),
+      complete: t(diagnostic.complete ? 'walletAttempts.copy.yes' : 'walletAttempts.copy.no'),
+    })}</p>}
+  </>;
+}
+
 /** Local bookkeeping across tabs. An explicit connected account and chain are required to reveal its entries. */
-export function WalletAttempts({ getRpc, wallet: supplied }: { readonly getRpc?: GetRpc; readonly wallet?: WalletSession | undefined } = {}): ReactNode {
+export function WalletAttempts({ getRpc, wallet: supplied, allowBackup = false }: {
+  readonly getRpc?: GetRpc;
+  readonly wallet?: WalletSession | undefined;
+  readonly allowBackup?: boolean;
+} = {}): ReactNode {
   const t = useI18nOptional()?.t ?? SOURCE_TRANSLATOR.t;
   const services = useContext(ServicesContext);
   const disclosure = useWalletDisclosure();
   const [recovered, setRecovered] = useState<WalletSession>();
   const [revoked] = useState(() => new WeakSet<WalletSession>());
-  const [, refreshScope] = useState(0);
+  const [privacyRevision, refreshScope] = useState(0);
   const [wallets, setWallets] = useState<readonly WalletInfo[]>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<DisplayMessage>();
   const [hasEntries, setHasEntries] = useState(false);
+  // This failure belongs to local storage. Connecting or changing a wallet cannot clear it.
+  const [journalError, setJournalError] = useState<DisplayMessage>();
   // In-memory returned hashes are evidence for this tab only; their details stay behind the owner connection.
   const [returned, setReturned] = useState<readonly WalletAttempt[]>([]);
   const [saving, setSaving] = useState(false);
@@ -196,17 +245,20 @@ export function WalletAttempts({ getRpc, wallet: supplied }: { readonly getRpc?:
     alive.current = true;
     const refresh = (): void => {
       if (!mounted) return;
-      try { setHasEntries(readAttempts().length > 0); }
-      catch { setHasEntries(true); }
+      try { setHasEntries(readAttempts().length > 0); setJournalError(undefined); }
+      catch (e) { setHasEntries(true); setJournalError(captureUserMessage(e)); }
       try { setReturned(readReturnedAttempts()); }
       catch { setReturned([]); }
     };
     const unsubscribe = subscribeAttempts(refresh);
     refresh();
-    void migrateBrowserAttempts().catch((e: unknown) => { if (mounted) setError(captureUserMessage(e)); });
+    void migrateBrowserAttempts().catch((e: unknown) => { if (mounted) setJournalError(captureUserMessage(e)); });
     return () => { mounted = false; alive.current = false; unsubscribe(); };
   }, []);
-  if (!hasEntries && error === undefined) return null;
+  const showHistory = hasEntries || error !== undefined || journalError !== undefined;
+  if (!allowBackup && !showHistory) return null;
+  const blocked = typeof journalError === 'object' && (journalError.key === 'error.duplicateAttemptJournal.theWalletAttemptJournalIsUnavailableOrInvalidNoNew' ||
+    journalError.key === 'error.duplicateAttemptJournal.combinedOverLimit');
   const warnings = walletWarnings(wallets ?? [], t);
   // An unsaved hash the shown owner cannot see (none connected, or another account/chain) still needs this tab open.
   // Say only that one exists: no account, chain, hash or count before the matching owner connects.
@@ -228,38 +280,44 @@ export function WalletAttempts({ getRpc, wallet: supplied }: { readonly getRpc?:
       if (scope?.signal.aborted !== true) setError(captureUserMessage(e));
     } finally { if (scope?.signal.aborted !== true) setBusy(false); }
   };
-  return <section className="panel" aria-label={t('walletAttempts.aria')}>
-    <h3>{t('walletAttempts.heading')}</h3>
-    {hasEntries && <Notice kind="warn">{t('walletAttempts.privateWarning')}</Notice>}
-    {error !== undefined && <Notice kind="error">{displayMessage(error, t)}</Notice>}
-    {unownedUnsaved && <>
-      <Notice kind="warn">{t('walletAttempts.unsavedOther')}</Notice>
-      <button type="button" className="btn" disabled={saving} onClick={retrySaving}>{t('walletAttempts.retrySave')}</button>
-    </>}
-    {wallet !== undefined
-      ? <OwnedAttempts key={owner.generation} wallet={wallet} getRpc={getRpc} t={t} capture={privacy.capture} />
-      : <>
-        <p>{t('walletAttempts.connectToReveal')}</p>
-        {services !== undefined && <>
-          <label>{t('walletAttempts.recoveryChain')} <select value={chainId ?? ''} disabled={busy} onChange={(event) => {
-            privacy.invalidate(); setChainId(Number(event.target.value));
-          }}>{chains.map((chain) => <option key={chain.chainId} value={chain.chainId}>{chain.name}</option>)}</select></label>
-          <button type="button" className="btn" disabled={busy || chainId === undefined} onClick={() => {
-            let scope: WalletPrivacyScope;
-            try { scope = privacy.begin(); } catch (e) { setError(captureUserMessage(e)); return; }
-            setBusy(true); setError(undefined);
-            void services.discoverWallets().then((found) => { scope.assertCurrent(); setWallets(found); })
-              .catch((e: unknown) => { if (!scope.signal.aborted) setError(captureUserMessage(e)); })
-              .finally(() => { if (!scope.signal.aborted) setBusy(false); });
-          }}>{t('walletAttempts.findWallet')}</button>
-          {wallets?.length === 0 && <p>{t('pay.noWallet')}</p>}
-          {wallets?.map((info) => <div key={info.id}>
-            <button type="button" className="btn" disabled={busy} onClick={() => { void connect(info); }}>{t('pay.connect', { name: info.name })}</button>
-            {(warnings.get(info.id) ?? []).map((warning) => <p key={warning} className="hint">{warning}</p>)}
-          </div>)}
-        </>}
+  return <>
+    {allowBackup && <WalletAttemptsBackup key={`${owner.generation}:${privacyRevision}`} wallet={wallet} capture={privacy.capture} />}
+    {showHistory && <section className="panel" aria-label={t('walletAttempts.aria')}>
+      <h3>{t('walletAttempts.heading')}</h3>
+      {hasEntries && <Notice kind="warn">{t('walletAttempts.privateWarning')}</Notice>}
+      {journalError !== undefined && <Notice kind="error">{displayMessage(journalError, t)}</Notice>}
+      {blocked && <JournalBlocked t={t} />}
+      {error !== undefined && <Notice kind="error">{displayMessage(error, t)}</Notice>}
+      {unownedUnsaved && <>
+        <Notice kind="warn">{t('walletAttempts.unsavedOther')}</Notice>
+        <button type="button" className="btn" disabled={saving} onClick={retrySaving}>{t('walletAttempts.retrySave')}</button>
       </>}
-  </section>;
+      {wallet !== undefined
+        ? <OwnedAttempts key={owner.generation} wallet={wallet} getRpc={getRpc} t={t} capture={privacy.capture} />
+        : <>
+          <p>{t('walletAttempts.connectToReveal')}</p>
+          {services !== undefined && <>
+            <label>{t('walletAttempts.recoveryChain')} <select value={chainId ?? ''} disabled={busy} onChange={(event) => {
+              privacy.invalidate(); setChainId(Number(event.target.value));
+            }}>{chains.map((chain) => <option key={chain.chainId} value={chain.chainId}>{chain.name}</option>)}</select></label>
+            <button type="button" className="btn" disabled={busy || chainId === undefined} onClick={() => {
+              let scope: WalletPrivacyScope;
+              try { scope = privacy.begin(); } catch (e) { setError(captureUserMessage(e)); return; }
+              setBusy(true); setError(undefined);
+              void services.discoverWallets().then((found) => { scope.assertCurrent(); setWallets(found); })
+                .catch((e: unknown) => { if (!scope.signal.aborted) setError(captureUserMessage(e)); })
+                .finally(() => { if (!scope.signal.aborted) setBusy(false); });
+            }}>{t('walletAttempts.findWallet')}</button>
+            {wallets?.length === 0 && <p>{t('pay.noWallet')}</p>}
+            {wallets?.map((info) => <div key={info.id}>
+              <button type="button" className="btn" disabled={busy} onClick={() => { void connect(info); }}>{t('pay.connect', { name: info.name })}</button>
+              {(warnings.get(info.id) ?? []).map((warning) => <p key={warning} className="hint">{warning}</p>)}
+            </div>)}
+          </>}
+        </>}
+    </section>}
+  </>;
 }
 
-// i18n-use: walletAttempts.pending walletAttempts.included walletAttempts.confirmed walletAttempts.reverted walletAttempts.replaced walletAttempts.unresolved walletAttempts.rpcRequired
+// i18n-use: walletAttempts.pending walletAttempts.included walletAttempts.confirmed walletAttempts.reverted walletAttempts.replaced walletAttempts.replacedDifferent walletAttempts.unresolved walletAttempts.rpcRequired
+// i18n-use: walletAttempts.copy.absent walletAttempts.copy.readable walletAttempts.copy.invalid walletAttempts.copy.overLimit walletAttempts.copy.unavailable walletAttempts.copy.yes walletAttempts.copy.no

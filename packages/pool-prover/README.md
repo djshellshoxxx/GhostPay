@@ -1,5 +1,7 @@
 # @ghostpay/pool-prover
 
+> **Owner scope 2026-12-15:** Custom P14 shielded-pool circuits, settlement protocol and contracts are frozen. Existing code, tests and evidence are preserved; no new development, no activation, and no new cryptographic protocol without explicit owner approval. See the [owner scope](../../docs/ai/OWNER_SCOPE_20261215_PPV2_HOLD.md) and the [reconciliation](../../docs/ai/SCOPE_RECONCILIATION_20261216.md). Content below is preserved as history and may predate this decision.
+
 Local Groth16 prover wrapper (snarkjs 0.7.6) for the GhostPay testnet pool. **GPL-3.0 isolated package**: snarkjs is
 GPL-3.0; the repo is `UNLICENSED`. That is an OWNER DECISION and is not resolved here. Keep this package out of any bundle that
 is not the pool option chunk.

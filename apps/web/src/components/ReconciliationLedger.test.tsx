@@ -283,7 +283,7 @@ describe('encrypted reconciliation UI', () => {
   });
   it('words the preview count as what activating would mark invalid, not as a future reorg (A-R4)', async () => {
     const preview = vi.spyOn(vault, 'previewImport');
-    for (const count of [1, 3]) preview.mockResolvedValueOnce({ recordCount: 4, invalidatedCount: count, readOnly: false, invoiceCount: 0, receiptCount: 0 });
+    for (const count of [1, 3]) preview.mockResolvedValueOnce({ recordCount: 4, invalidatedCount: count, readOnly: false, invoiceCount: 0, receiptCount: 0, mergedRecordCount: 4, recordLimit: 2000, overRecordLimit: false });
     const user = userEvent.setup();
     render(panel());
     await user.click(screen.getByRole('button', { name: 'Unlock encrypted reconciliation vault' }));
@@ -295,8 +295,22 @@ describe('encrypted reconciliation UI', () => {
       expect(screen.queryByText(/after a reorg/)).toBeNull();
     }
   });
+  it('withholds activation when merging would exceed the invoice or receipt archive limit', async () => {
+    vi.spyOn(vault, 'previewImport').mockResolvedValue({
+      recordCount: 0, invalidatedCount: 0, readOnly: false, invoiceCount: 1, receiptCount: 0,
+      mergedRecordCount: 0, recordLimit: 2000, overRecordLimit: false, overArchiveLimit: true,
+    });
+    const user = userEvent.setup();
+    render(panel());
+    await user.click(screen.getByRole('button', { name: 'Unlock encrypted reconciliation vault' }));
+    fireEvent.change(await screen.findByLabelText('Encrypted reconciliation backup'), { target: { value: 'encrypted' } });
+    await user.click(screen.getByRole('button', { name: 'Preview encrypted backup' }));
+    expect(await screen.findByText(/exceed the invoice registration or receipt archive limit/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Activate previewed historical records' })).toBeNull();
+    expect(data.size).toBe(0);
+  });
   it('rejects stale preview callbacks after encrypted input changes', async () => {
-    const staged = { recordCount: 4, invalidatedCount: 0, readOnly: false, invoiceCount: 0, receiptCount: 0 };
+    const staged = { recordCount: 4, invalidatedCount: 0, readOnly: false, invoiceCount: 0, receiptCount: 0, mergedRecordCount: 4, recordLimit: 2000, overRecordLimit: false };
     let release!: (value: typeof staged) => void;
     vi.spyOn(vault, 'previewImport').mockReturnValue(
       new Promise((resolve) => {

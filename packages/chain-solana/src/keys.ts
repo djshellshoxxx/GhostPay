@@ -113,16 +113,17 @@ function checksum(payload: Uint8Array): Uint8Array {
  * @throws {SolanaStealthError} `INVALID_META_ADDRESS` (unknown cluster), `INVALID_POINT` or `KEY_REUSE`.
  */
 export function encodeMetaAddress(meta: SolanaMetaAddress): string {
-  if (typeof meta.cluster !== 'string' || !Object.hasOwn(SOLANA_CLUSTER_BYTES, meta.cluster)) {
+  const cluster = meta.cluster;
+  if (typeof cluster !== 'string' || !Object.hasOwn(SOLANA_CLUSTER_BYTES, cluster)) {
     return fail('INVALID_META_ADDRESS');
   }
-  decodePrimeOrderPoint(meta.spendPublicKey);
-  decodePrimeOrderPoint(meta.viewPublicKey);
-  if (equalBytes(meta.spendPublicKey, meta.viewPublicKey)) fail('KEY_REUSE');
+  const spendBytes = decodePrimeOrderPoint(meta.spendPublicKey).toBytes();
+  const viewBytes = decodePrimeOrderPoint(meta.viewPublicKey).toBytes();
+  if (equalBytes(spendBytes, viewBytes)) fail('KEY_REUSE');
   const payload = concatBytes(
-    Uint8Array.of(META_ADDRESS_VERSION, SOLANA_CLUSTER_BYTES[meta.cluster]),
-    meta.spendPublicKey,
-    meta.viewPublicKey,
+    Uint8Array.of(META_ADDRESS_VERSION, SOLANA_CLUSTER_BYTES[cluster]),
+    spendBytes,
+    viewBytes,
   );
   return META_ADDRESS_PREFIX + base58.encode(concatBytes(payload, checksum(payload)));
 }

@@ -51,4 +51,54 @@ describe('FailureBudgets', () => {
     hasher.refresh();
     expect(budgets.check('owner-a', 'dest-a')).toEqual({ ok: true });
   });
+
+  it('clean check() lookups do not insert entries or evict struck owners from the LRU', () => {
+    const now = 0;
+    const hasher = new KeyHasher(10_000, () => now, (n) => Buffer.alloc(n, 4));
+    const budgets = new FailureBudgets({ ownerMax: 1, destinationMax: 0, windowMs: 60_000, maxKeys: 2 }, hasher, () => now);
+    budgets.record('owner-banned', 'dest-1');
+    expect(budgets.check('owner-banned', 'dest-1')).toEqual({ ok: false, retryAfterSeconds: 60 });
+
+    // Clean sweeps / checks across far more than maxKeys distinct owners must not evict the banned owner.
+    for (let i = 0; i < 10; i += 1) {
+      expect(budgets.check(`clean-owner-${i}`, `dest-${i}`)).toEqual({ ok: true });
+    }
+    expect(budgets.check('owner-banned', 'dest-1')).toEqual({ ok: false, retryAfterSeconds: 60 });
+  });
+
+  it('check() on a partially-struck owner does not promote its LRU rank to evict an older banned owner', () => {
+    const now = 0;
+    const hasher = new KeyHasher(10_000, () => now, (n) => Buffer.alloc(n, 5));
+    const budgets = new FailureBudgets({ ownerMax: 2, destinationMax: 0, windowMs: 60_000, maxKeys: 2 }, hasher, () => now);
+    budgets.record('owner-1', 'd'); // 1 strike (oldest)
+    budgets.record('owner-2', 'd'); // 2 strikes -> banned (newer)
+    budgets.record('owner-2', 'd');
+
+    // Repeatedly checking owner-1 must not move owner-1 ahead of owner-2 in the LRU.
+    for (let i = 0; i < 5; i += 1) {
+      expect(budgets.check('owner-1', 'd')).toEqual({ ok: true });
+    }
+    // Recording one more struck owner should evict owner-1 (older), leaving owner-2 banned.
+    budgets.record('owner-3', 'd');
+    expect(budgets.check('owner-2', 'd')).toEqual({ ok: false, retryAfterSeconds: 60 });
+  });
+
+  it('expired strikes do not promote over active owners on check() and ownerMax 0 skips owner tracking', () => {
+    let now = 0;
+    const hasher = new KeyHasher(100_000, () => now, (n) => Buffer.alloc(n, 6));
+    const budgets = new FailureBudgets({ ownerMax: 1, destinationMax: 0, windowMs: 1_000, maxKeys: 2 }, hasher, () => now);
+    budgets.record('owner-expired', 'd-other');
+    now = 500;
+    budgets.record('owner-active', 'd-other');
+    now = 1_000;
+    expect(budgets.check('owner-expired', 'd-other')).toEqual({ ok: true });
+    budgets.record('owner-new', 'd-other');
+    expect(budgets.check('owner-active', 'd-other')).toEqual({ ok: false, retryAfterSeconds: 1 });
+    expect(budgets.check('owner-new', 'd-other')).toEqual({ ok: false, retryAfterSeconds: 1 });
+
+    const destOnly = new FailureBudgets({ ownerMax: 0, destinationMax: 1, windowMs: 1_000, maxKeys: 2 }, hasher, () => now);
+    destOnly.record('owner-1', 'dest-1');
+    expect(destOnly.check('owner-1', 'dest-2')).toEqual({ ok: true });
+    expect(destOnly.check('owner-2', 'dest-1')).toEqual({ ok: false, retryAfterSeconds: 1 });
+  });
 });

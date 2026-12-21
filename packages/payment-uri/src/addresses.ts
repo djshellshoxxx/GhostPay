@@ -102,6 +102,8 @@ export function parseBtcAddress(a: string): BtcAddress {
         return fail('INVALID_ADDRESS');
       }
     }
+    // The decoder splits the HRP at the LAST '1'; the prefix check above only saw the first. Require the real HRP.
+    if (dec.prefix !== hrp) return fail('INVALID_ADDRESS');
     const version = dec.words[0];
     if (version === undefined || version > 16) return fail('INVALID_ADDRESS');
     if ((version === 0) === isM) return fail('INVALID_ADDRESS');

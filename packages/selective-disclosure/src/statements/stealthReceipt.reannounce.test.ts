@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { EvidenceOutcome } from '../types.js';
-import { fakePort, foundEvidence, makeStealthFixture, EMITTER, bodyOf } from '../testutil/stealth.testutil.js';
+import { fakePort, foundEvidence, makeStealthFixture, EMITTER, bodyOf, AUDIENCE, CHALLENGE } from '../testutil/stealth.testutil.js';
 import type {
   AnnouncementCount,
   AnnouncementCountQuery,
   AnnouncementEvidencePort,
   AnnouncementLookup,
 } from '../types.js';
+import { MemoryReplayStore } from '../replay.js';
+import { createVerifier } from '../verify.js';
 import { stealthReceiptStatement as stmt } from './stealthReceipt.js';
 
 const f = makeStealthFixture();
@@ -132,5 +134,171 @@ describe('S1 re-announcement check (R1-09)', () => {
     const pending = r.evidence(ac.signal);
     setTimeout(() => ac.abort(), 5);
     expect(await pending).toEqual(UNAVAILABLE);
+  });
+});
+
+describe('createVerifier port snapshot for R1-09 countAnnouncements', () => {
+  const verify = createVerifier([stmt]);
+  const verifyWith = (port: AnnouncementEvidencePort) =>
+    verify(f.envelope, {
+      statement: stmt.id,
+      audience: AUDIENCE,
+      challenge: CHALLENGE,
+      nowSec: f.context.issuedAt + 60,
+      challengeIssuedAtSec: f.context.issuedAt - 1,
+      maxAgeSec: 600,
+      replay: { policy: 'reusable-evidence' },
+      expectations: {
+        chainId: f.chainId,
+        evidence: { mode: 'required', port, approvedAnnouncers: [EMITTER] },
+      },
+    });
+
+  it('rejects re-announced proofs through createVerifier (count > 1 -> EVIDENCE_REANNOUNCED)', async () => {
+    const res = await verifyWith(portWith(counted(2)));
+    expect(res).toMatchObject({ status: 'invalid', reason: 'EVIDENCE_REANNOUNCED', established: [] });
+    expect(res.disclosed).toBeUndefined();
+  });
+
+  it('fails closed on incomplete count through createVerifier (count === 1, complete: false)', async () => {
+    const res = await verifyWith(portWith(counted(1, false)));
+    expect(res).toMatchObject({ status: 'indeterminate', reason: 'EVIDENCE_UNAVAILABLE', established: [] });
+    expect(res.disclosed).toBeUndefined();
+  });
+
+  it('establishes announcement-unique-for-address through createVerifier when count === 1 and complete', async () => {
+    const res = await verifyWith(portWith(counted(1, true)));
+    expect(res).toMatchObject({ status: 'valid' });
+    expect(res.established).toEqual([
+      'stealth-key-control-at-issuance',
+      'audience-challenge-binding',
+      'announcement-on-chain-final',
+      'announcement-unique-for-address',
+    ]);
+    expect(res.notEstablished).toContain('announcement-authenticity');
+    expect(res.disclosed).toBeDefined();
+  });
+
+  it('allows omitted and explicit undefined countAnnouncements without claiming uniqueness', async () => {
+    const omitted = await verifyWith(portWith(undefined));
+    expect(omitted).toMatchObject({ status: 'valid' });
+    expect(omitted.established).toEqual([
+      'stealth-key-control-at-issuance',
+      'audience-challenge-binding',
+      'announcement-on-chain-final',
+    ]);
+
+    const base = portWith(counted(1));
+    const explicitUndefined = await verifyWith({
+      lookup: (q: AnnouncementLookup, s: AbortSignal) => base.lookup(q, s),
+      countAnnouncements: undefined,
+    } as unknown as AnnouncementEvidencePort);
+    expect(explicitUndefined).toMatchObject({ status: 'valid' });
+    expect(explicitUndefined.established).not.toContain('announcement-unique-for-address');
+  });
+
+  it('rejects non-function, null, and throwing-getter countAnnouncements with BAD_CONTEXT', async () => {
+    const base = portWith(counted(1));
+    const lookup: AnnouncementEvidencePort['lookup'] = (q, s) => base.lookup(q, s);
+    const nonFn = { lookup, countAnnouncements: 'not-a-function' } as unknown as AnnouncementEvidencePort;
+    expect(await verifyWith(nonFn)).toMatchObject({ status: 'invalid', reason: 'BAD_CONTEXT', established: [] });
+
+    const nullCounter = { lookup, countAnnouncements: null } as unknown as AnnouncementEvidencePort;
+    expect(await verifyWith(nullCounter)).toMatchObject({ status: 'invalid', reason: 'BAD_CONTEXT', established: [] });
+
+    const throwingPort = {
+      lookup,
+      get countAnnouncements() {
+        throw new Error('getter failed');
+      },
+    } as unknown as AnnouncementEvidencePort;
+    expect(await verifyWith(throwingPort)).toMatchObject({ status: 'invalid', reason: 'BAD_CONTEXT', established: [] });
+  });
+
+  it('snapshots countAnnouncements once against mid-lookup mutation and preserves port this receiver (plain and class instance)', async () => {
+    const base = fakePort(foundEvidence(f));
+    let getterReads = 0;
+    let seenSameReceiver = false;
+    let seenTag: unknown;
+    const tag = 'port-receiver-ok';
+    const portObj: {
+      tag: string;
+      lookup: AnnouncementEvidencePort['lookup'];
+      countAnnouncements?: AnnouncementEvidencePort['countAnnouncements'];
+    } = {
+      tag,
+      lookup(q, s) {
+        // Replace countAnnouncements on the caller port object during lookup: frozen snapshot must ignore it.
+        portObj.countAnnouncements = () => Promise.resolve(counted(1));
+        return base.lookup(q, s);
+      },
+    };
+    const countMethod = function (this: { tag: string }): Promise<AnnouncementCount> {
+      seenSameReceiver = this === portObj;
+      seenTag = this.tag;
+      return Promise.resolve(counted(2));
+    };
+    let currentCounter: AnnouncementEvidencePort['countAnnouncements'] = countMethod;
+    Object.defineProperty(portObj, 'countAnnouncements', {
+      enumerable: true,
+      configurable: true,
+      get() {
+        getterReads += 1;
+        return getterReads === 1 ? currentCounter : () => Promise.resolve(counted(1));
+      },
+      set(next: AnnouncementEvidencePort['countAnnouncements']) {
+        currentCounter = next;
+      },
+    });
+    const res = await verifyWith(portObj as AnnouncementEvidencePort);
+    expect(getterReads).toBe(1);
+    expect(seenSameReceiver).toBe(true);
+    expect(seenTag).toBe(tag);
+    expect(res).toMatchObject({ status: 'invalid', reason: 'EVIDENCE_REANNOUNCED', established: [] });
+
+    class ClassPort implements AnnouncementEvidencePort {
+      private readonly label = 'class-port';
+      public seenLabel: string | undefined;
+      public lookup(q: AnnouncementLookup, s: AbortSignal) {
+        return base.lookup(q, s);
+      }
+      public countAnnouncements(): Promise<AnnouncementCount> {
+        this.seenLabel = this.label;
+        return Promise.resolve(counted(1, true));
+      }
+    }
+    const clsPort = new ClassPort();
+    const clsRes = await verifyWith(clsPort);
+    expect(clsPort.seenLabel).toBe('class-port');
+    expect(clsRes).toMatchObject({ status: 'valid' });
+    expect(clsRes.established).toContain('announcement-unique-for-address');
+  });
+
+  it('does not consume single-use replay key when countAnnouncements causes EVIDENCE_REANNOUNCED or EVIDENCE_UNAVAILABLE', async () => {
+    const store = new MemoryReplayStore(() => f.context.issuedAt + 60);
+    const verifySingleUse = (port: AnnouncementEvidencePort) =>
+      verify(f.envelope, {
+        statement: stmt.id,
+        audience: AUDIENCE,
+        challenge: CHALLENGE,
+        nowSec: f.context.issuedAt + 60,
+        challengeIssuedAtSec: f.context.issuedAt - 1,
+        maxAgeSec: 600,
+        replay: { policy: 'single-use', store },
+        expectations: {
+          chainId: f.chainId,
+          evidence: { mode: 'required', port, approvedAnnouncers: [EMITTER] },
+        },
+      });
+
+    expect(await verifySingleUse(portWith(counted(2)))).toMatchObject({ status: 'invalid', reason: 'EVIDENCE_REANNOUNCED' });
+    expect(store.size).toBe(0);
+    expect(await verifySingleUse(portWith(() => Promise.reject(new Error('rpc down'))))).toMatchObject({
+      status: 'indeterminate',
+      reason: 'EVIDENCE_UNAVAILABLE',
+    });
+    expect(store.size).toBe(0);
+    expect(await verifySingleUse(portWith(counted(1, true)))).toMatchObject({ status: 'valid' });
+    expect(store.size).toBe(1);
   });
 });

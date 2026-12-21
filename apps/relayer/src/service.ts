@@ -893,12 +893,13 @@ export class RelayerService {
       throw new RelayerError(429, 'loss_budget_exhausted', this.d.config.lossBudget.windowSeconds);
     }
     if (loss.overflow) this.d.metrics?.inc('relayer_loss_budget_overflow_total', { chain_id: cfg.chainId });
-    if (!budget.reserve(reserved)) {
+    const budgetRes = budget.reserveDay(reserved);
+    if (!budgetRes.ok) {
       loss.release();
       this.alerts.send({ kind: 'daily_budget_exhausted', chainId: cfg.chainId });
       throw new RelayerError(503, 'budget_exhausted', budget.secondsToReset());
     }
-    const reservedDay = budget.currentDay;
+    const reservedDay = budgetRes.day;
 
     let txHash: Hex;
     let preHandoffRefusal: RelayerError | undefined;
@@ -907,7 +908,7 @@ export class RelayerService {
     let signedHash: Hex | undefined;
     let journalFailed = false;
     try {
-      nonce = await nonces.acquire();
+      nonce = await op(() => nonces.acquire());
       // Cold/resync nonce acquisition is another RPC await. A deadline that lapses there is still a neutral refusal,
       // before handoff, not a send failure. The shared cleanup below also discards this unused nonce allocation.
       if (deadlineTooSoon()) {
@@ -960,6 +961,7 @@ export class RelayerService {
         const id = recordId;
         if (id !== undefined) this.journalWrite(rt, () => this.journal.removeSend(cfg.chainId, id, budget.snapshot()));
         if (preHandoffRefusal !== undefined) throw preHandoffRefusal;
+        if (nonce === undefined && e instanceof RelayerError) throw e;
         if (journalFailed && e instanceof SendRefused) {
           this.d.metrics?.inc('relayer_state_write_failures_total', { chain_id: cfg.chainId });
           this.alerts.send({ kind: 'state_write_failed', chainId: cfg.chainId });

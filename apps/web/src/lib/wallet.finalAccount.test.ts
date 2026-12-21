@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createTestLocks } from '../test/locks';
 import { MOCK_ACCOUNT, MockWallet } from '../test/mockWallet';
-import { ATTEMPT_JOURNAL_KEY, readAttempts, type AttemptStorage, type WalletAttempt } from './duplicateAttemptJournal';
+import { ATTEMPT_JOURNAL_KEY, ATTEMPT_JOURNAL_LOCK, readAttempts, type AttemptStorage, type WalletAttempt } from './duplicateAttemptJournal';
 import { connectWallet, sendViaWallet, signTypedDataViaWallet, type TxRequest, type WalletSession } from './wallet';
 
 const OTHER_ACCOUNT = '0x6666666666666666666666666666666666666666';
@@ -64,11 +64,13 @@ function attemptStore(): {
 }
 
 describe('the final wallet account reread without provider events', () => {
-  it('rejects a silently changed account before sending or touching the attempt journal', async () => {
+  it('rejects a silently changed account after only the local admission read, before any reservation or send', async () => {
     const { wallet, session, accountAnswers } = await connectedWallet(true);
     const { storage, initial, raw } = attemptStore();
+    const lockManager = createTestLocks();
+    const request = vi.spyOn(wallet, 'request');
 
-    await expect(sendViaWallet(session, TX, undefined, { kind: 'payment', scope: 'silent-change', storage })).rejects.toMatchObject({
+    await expect(sendViaWallet(session, TX, undefined, { kind: 'payment', scope: 'silent-change', storage, lockManager })).rejects.toMatchObject({
       translation: { key: 'error.wallet.theSelectedWalletAccountChangedReconnectAndReviewAgain' },
     });
 
@@ -76,9 +78,33 @@ describe('the final wallet account reread without provider events', () => {
     expect(accountAnswers).toEqual([[MOCK_ACCOUNT], [OTHER_ACCOUNT]]);
     expect(wallet.calls.map((call) => call.method)).toEqual(RECHECK_METHODS);
     expect(wallet.sent).toBeUndefined();
-    expect(storage.getItem).not.toHaveBeenCalled();
+    expect(storage.getItem).toHaveBeenCalledExactlyOnceWith(ATTEMPT_JOURNAL_KEY);
+    expect(storage.getItem).toHaveBeenCalledBefore(request);
+    expect(lockManager.granted(ATTEMPT_JOURNAL_LOCK)).toBe(0);
     expect(storage.setItem).not.toHaveBeenCalled();
     expect(raw()).toBe(initial);
+  });
+
+  it('checks approval state outside the journal lock and rechecks a silent network switch before reserving', async () => {
+    const { wallet, session } = await connectedWallet(false);
+    const { storage } = attemptStore();
+    const lockManager = createTestLocks();
+    const beforeAttemptReservation = vi.fn(() => {
+      expect(wallet.calls.map((call) => call.method)).toEqual(RECHECK_METHODS);
+      expect(lockManager.isHeld(ATTEMPT_JOURNAL_LOCK)).toBe(false);
+      wallet.chainId = 11155111;
+      return Promise.resolve();
+    });
+
+    await expect(sendViaWallet(session, TX, undefined, {
+      kind: 'approval', storage, lockManager, beforeAttemptReservation,
+    })).rejects.toMatchObject({
+      translation: { key: 'error.wallet.theWalletNetworkChangedReconnectAndReviewAgain' },
+    });
+    expect(beforeAttemptReservation).toHaveBeenCalledTimes(1);
+    expect(wallet.sent).toBeUndefined();
+    expect(storage.setItem).not.toHaveBeenCalled();
+    expect(lockManager.granted(ATTEMPT_JOURNAL_LOCK)).toBe(0);
   });
 
   it('rejects a silently changed account before requesting a typed-data signature', async () => {
@@ -108,6 +134,17 @@ describe('the final wallet account reread without provider events', () => {
       PRIOR_ATTEMPT,
       expect.objectContaining({ account: MOCK_ACCOUNT, kind: 'payment', status: 'submitted', hash: HASH }),
     ]);
+  });
+
+  it('blocks an expired permit after the last account read and before any signature request', async () => {
+    const { wallet, session } = await connectedWallet(false);
+    const expired = vi.fn(() => {
+      expect(wallet.calls.map((call) => call.method)).toEqual(RECHECK_METHODS);
+      throw new Error('Expired permit');
+    });
+    await expect(signTypedDataViaWallet(session, '{}', undefined, expired)).rejects.toThrow('Expired permit');
+    expect(expired).toHaveBeenCalledTimes(1);
+    expect(wallet.calls.map((call) => call.method)).toEqual(RECHECK_METHODS);
   });
 
   it('requests the typed-data signature when the account remains unchanged', async () => {

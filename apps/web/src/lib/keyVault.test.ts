@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { sessionHasStoredVault, clearSession, exportKeystore, generateSession, getSessionBackup, getSessionPublic, importKeystore, importSession, markKeystoreDownloaded, captureSessionGuard, verifyDownloadedBackup, withSessionSecrets } from './session';
+import { armSessionVault, sessionHasStoredVault, sessionVaultRecord, subscribeSessionBackup, clearSession, exportKeystore, generateSession, getSessionBackup, getSessionPublic, importKeystore, importSession, markKeystoreDownloaded, captureSessionGuard, verifyDownloadedBackup, withSessionSecrets } from './session';
 import {
   authorizeEncryptedVault,
   authorizeKeyExport,
@@ -124,7 +124,7 @@ describe('encrypted seller vault', () => {
     const store = new IndexedDbKeyVaultStore();
     await expect(store.get()).rejects.toThrow(/storage is unavailable/);
     await expect(store.putIfEmpty('ciphertext', () => undefined)).rejects.toThrow(/storage is unavailable/);
-    await expect(store.delete('ciphertext')).rejects.toThrow(/storage is unavailable/);
+    await expect(store.delete('ciphertext', () => undefined)).rejects.toThrow(/storage is unavailable/);
     const empty = new MemoryKeyVaultStore();
     expect(await authorizeEncryptedVault(PASS, empty)).toBeUndefined();
     await expect(unlockEncryptedVault(PASS, empty)).rejects.toThrow(/No encrypted seller vault/);
@@ -249,7 +249,7 @@ describe('L1-02: the vault step-up belongs to the session', () => {
   it('requires the vault passphrase to export keys tied to a vault, including a saved vault for the same meta-address', async () => {
     const store = new MemoryKeyVaultStore();
     importSession({ spendingKeyHex: SPEND, viewingKeyHex: VIEW, signingKeyHex: SIGN });
-    expect(await authorizeKeyExport('', store)).toBeUndefined();
+    expect(await authorizeKeyExport('', store)).toBeTypeOf('function');
     await saveEncryptedVault(PASS, { N: 1 << 14 }, store);
     await expect(authorizeKeyExport('attacker chosen phrase 42!', store)).rejects.toThrow(/Wrong passphrase/);
     expect(await authorizeKeyExport(PASS, store)).toBeTypeOf('function');
@@ -261,7 +261,7 @@ describe('L1-02: the vault step-up belongs to the session', () => {
     const guard = await authorizeKeyExport(PASS, store);
     importSession(OTHER);
     expect(() => guard?.()).toThrow(/changed during this action/);
-    expect(await authorizeKeyExport('', store)).toBeUndefined();
+    expect(await authorizeKeyExport('', store)).toBeTypeOf('function');
   });
 
   it('arms the step-up when a saved vault for exactly the loaded keys is read', async () => {
@@ -416,5 +416,106 @@ describe('L1-01: only keys with a copy elsewhere may be wiped', () => {
     // Explicitly confirmed destructive replacement remains available.
     await unlockEncryptedVault(PASS, store, undefined, { replaceUnsavedKeys: true });
     expect(getSessionPublic()?.metaAddress).toBe(replacement.metaAddress);
+  });
+});
+
+describe('INV-C07: a vault unlock confirms the record after decrypting it', () => {
+  /** A store that answers the unlock's first read with `ciphertext` and every later read with `later()`: the decrypt runs in between. */
+  const racingStore = (ciphertext: string, later: () => Promise<string | undefined>): KeyVaultStore => {
+    let reads = 0;
+    return {
+      get: () => { reads += 1; return reads === 1 ? Promise.resolve(ciphertext) : later(); },
+      putIfEmpty: () => Promise.reject(new Error('unused')),
+      delete: () => Promise.reject(new Error('unused')),
+    };
+  };
+  const savedVault = async (): Promise<{ readonly ciphertext: string; readonly metaAddress: string }> => {
+    const saved = new MemoryKeyVaultStore();
+    const { metaAddress } = generateSession();
+    await saveEncryptedVault(PASS, { N: 1 << 14 }, saved);
+    const ciphertext = (await saved.get())!;
+    clearSession();
+    return { ciphertext, metaAddress };
+  };
+  /** Every local vault flag a backup subscriber sees while `run` is pending. */
+  const observed = async (run: () => Promise<unknown>): Promise<readonly (boolean)[]> => {
+    const seen: (boolean)[] = [];
+    const stop = subscribeSessionBackup(() => { seen.push(sessionHasStoredVault()); });
+    try { await run(); } finally { stop(); }
+    return seen;
+  };
+  const unsaved = { backedUp: false, verified: false, vaultStepUp: true };
+
+  it('retains the sweep step-up without claiming a local copy if the newly verified record disappears', async () => {
+    generateSession();
+    const record = await exportKeystore(PASS, { N: 1 << 14 });
+    const store = racingStore(record, () => Promise.resolve(undefined));
+    const guard = await authorizeEncryptedVault(PASS, store);
+    expect(sessionVaultRecord()).toBe(record);
+    expect(sessionHasStoredVault()).toBe(false);
+    expect(guard).not.toThrow();
+    armSessionVault('new-record', captureSessionGuard(), { replace: true });
+    expect(guard).toThrow(/changed during this action/);
+  });
+
+  it('revokes a sweep authorized without a vault when a vault is subsequently armed', async () => {
+    generateSession();
+    const guard = await authorizeEncryptedVault('', new MemoryKeyVaultStore());
+    armSessionVault('new-record', captureSessionGuard());
+    expect(guard).toThrow(/changed during this action/);
+  });
+
+  it('loads the keys as unsaved, step-up armed, when the record is deleted or replaced while it is decrypted', async () => {
+    const { ciphertext, metaAddress } = await savedVault();
+    const other = await savedVault();
+    for (const after of [undefined, other.ciphertext]) {
+      clearSession();
+      // The unlock resolves: the keys may now be the only copy, so they are neither refused nor cleared.
+      const seen = await observed(async () => {
+        await expect(unlockEncryptedVault(PASS, racingStore(ciphertext, () => Promise.resolve(after)))).resolves.toMatchObject({ metaAddress });
+      });
+      expect(getSessionPublic()?.metaAddress).toBe(metaAddress);
+      expect(getSessionBackup()).toMatchObject(unsaved);
+      // The step-up stays bound to the record whose passphrase was just proven (L1-02).
+      expect(sessionVaultRecord()).toBe(ciphertext);
+      // No subscriber ever saw these keys as locally stored.
+      expect(seen).not.toContain(true);
+    }
+  });
+
+  it('loads the keys as unsaved when the record cannot be read again', async () => {
+    const { ciphertext, metaAddress } = await savedVault();
+    const failing = racingStore(ciphertext, () => Promise.reject(new Error('storage')));
+    await expect(unlockEncryptedVault(PASS, failing)).resolves.toMatchObject({ metaAddress });
+    expect(getSessionBackup()).toMatchObject(unsaved);
+    expect(sessionHasStoredVault()).toBe(false);
+    expect(sessionVaultRecord()).toBe(ciphertext);
+    expect(await loadedKeysRecoverable(failing)).toBe(false);
+  });
+
+  it('counts the keys as saved when the same record is still stored, without a transient unsaved state', async () => {
+    const { ciphertext, metaAddress } = await savedVault();
+    const seen = await observed(() => unlockEncryptedVault(PASS, racingStore(ciphertext, () => Promise.resolve(ciphertext))));
+    expect(getSessionPublic()?.metaAddress).toBe(metaAddress);
+    expect(getSessionBackup()).toMatchObject({ backedUp: false, verified: false, vaultStepUp: true });
+    expect(seen).not.toContain(false);
+    expect(seen).toContain(true);
+  });
+
+  it('installs nothing when the keys are wiped during the confirming read', async () => {
+    const { ciphertext } = await savedVault();
+    const wiping = racingStore(ciphertext, () => { clearSession(); return Promise.resolve(ciphertext); });
+    await expect(unlockEncryptedVault(PASS, wiping)).rejects.toThrow(/changed while the keystore was unlocking/);
+    expect(getSessionPublic()).toBeUndefined();
+    expect(getSessionBackup()).toBeUndefined();
+  });
+
+  it('confirms the record only after the decrypt: a wrong passphrase never reads it again', async () => {
+    const { ciphertext } = await savedVault();
+    let later = 0;
+    const store = racingStore(ciphertext, () => { later += 1; return Promise.resolve(ciphertext); });
+    await expect(unlockEncryptedVault('not the passphrase', store)).rejects.toThrow();
+    expect(later).toBe(0);
+    expect(getSessionPublic()).toBeUndefined();
   });
 });

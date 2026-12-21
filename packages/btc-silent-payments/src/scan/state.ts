@@ -64,8 +64,8 @@ export function createScanState(network: HeaderNetwork, birthHeight: number): Sc
   return { version: 1, network, birthHeight, lastHeight: birthHeight - 1, lastHash: null, recent: [], matches: [] };
 }
 
-const matchKey = (m: { readonly txid?: string; readonly vout?: number; readonly xOnlyPublicKey: string }): string =>
-  m.txid !== undefined && m.vout !== undefined ? `${m.txid}:${String(m.vout)}` : `key:${m.xOnlyPublicKey}`;
+const matchKey = (m: { readonly height: number; readonly k: number; readonly txid?: string; readonly vout?: number; readonly xOnlyPublicKey: string }): string =>
+  m.txid !== undefined && m.vout !== undefined ? `${m.txid}:${String(m.vout)}` : `key:${m.xOnlyPublicKey}:${String(m.height)}:${String(m.k)}`;
 
 /**
  * Appends one fully scanned block (must be `lastHeight + 1`), its outputs and the spends it reported. Pending outputs
@@ -296,17 +296,45 @@ export interface ResumeScanParams extends Omit<ScanBlocksParams, 'fromHeight' | 
  * @returns Yields received outputs; the generator's return value is the final state.
  */
 export async function* resumeScan(p: ResumeScanParams): AsyncGenerator<ReceivedOutput, ScanState> {
-  const hashAt = p.hashAt ?? (async (h: number) => (await p.source.getTweaks(h, p.signal)).blockHash);
+  if (p.signal?.aborted === true) {
+    return fail('ABORTED');
+  }
+  if (p.toHeight !== undefined && (!Number.isInteger(p.toHeight) || p.toHeight < p.state.birthHeight - 1 || p.toHeight > 0xffffffff)) {
+    return fail('INVALID_INPUT');
+  }
+  const sourceTip = p.hashAt === undefined ? await p.source.getTipHeight(p.signal) : undefined;
+  if (sourceTip !== undefined && (!Number.isInteger(sourceTip) || sourceTip < -1 || sourceTip > 0xffffffff)) {
+    return fail('INVALID_RESPONSE');
+  }
+  const hashAt =
+    p.hashAt ??
+    (async (h: number): Promise<string | undefined> => {
+      if (sourceTip !== undefined && h > sourceTip) return undefined;
+      return (await p.source.getTweaks(h, p.signal)).blockHash;
+    });
   const rec = await reconcileScanState(p.state, hashAt);
   let state = rec.state;
   if (rec.rolledBack && p.onState !== undefined) await p.onState(state);
   const from = rec.resumeHeight;
-  const tip = p.toHeight ?? (await p.source.getTipHeight(p.signal));
+  const tip = p.toHeight ?? sourceTip ?? (await p.source.getTipHeight(p.signal));
+  if (!Number.isInteger(tip) || tip < -1 || tip > 0xffffffff) {
+    return fail('INVALID_RESPONSE');
+  }
+  if (p.toHeight !== undefined && tip < from - 1) {
+    return fail('INVALID_INPUT');
+  }
   if (from > tip) return state;
   let pending: ReceivedOutput[] = [];
   let spends: SpendEvent[] = [];
   const watchOutpoints = new Set<string>();
-  for (const m of state.matches) if (m.status === 'confirmed' && m.txid !== undefined && m.vout !== undefined && m.spent === undefined) watchOutpoints.add(`${m.txid}:${String(m.vout)}`);
+  const confirmedOutpoints = new Map<string, number>();
+  for (const m of state.matches) {
+    if (m.status === 'confirmed' && m.txid !== undefined && m.vout !== undefined) {
+      const key = `${m.txid.toLowerCase()}:${String(m.vout)}`;
+      confirmedOutpoints.set(key, m.height);
+      if (m.spent === undefined) watchOutpoints.add(`${m.txid}:${String(m.vout)}`);
+    }
+  }
   for await (const r of scanBlocks({
     ...p,
     fromHeight: from,
@@ -317,11 +345,25 @@ export async function* resumeScan(p: ResumeScanParams): AsyncGenerator<ReceivedO
     },
     onBlock: async ({ height, blockHash }) => {
       state = recordScannedBlock(state, height, blockHash, pending, spends, p.source.getSpends !== undefined);
+      if (pending.length > 0) {
+        for (const m of state.matches) {
+          if (m.status === 'confirmed' && m.txid !== undefined && m.vout !== undefined) {
+            confirmedOutpoints.set(`${m.txid.toLowerCase()}:${String(m.vout)}`, m.height);
+          }
+        }
+      }
       pending = [];
       spends = [];
       if (p.onState !== undefined) await p.onState(state);
     },
   })) {
+    if (r.txid !== undefined && r.vout !== undefined) {
+      const key = `${r.txid.toLowerCase()}:${String(r.vout)}`;
+      const prevH = confirmedOutpoints.get(key);
+      if (prevH !== undefined && prevH !== r.height) {
+        return fail('INVALID_INPUT');
+      }
+    }
     pending.push(r);
     yield r;
   }

@@ -2,12 +2,28 @@
 
 `main` had no branch protection and no rulesets when PR #203 merged (API `404 Branch not protected`, `rulesets: []`).
 Re-checked 2026-12-14 on `main` `2dc73377`: still `404 Branch not protected`, `rulesets: []`.
+Re-checked 2026-12-21 on `main` `61bde7ab`: the repository is now **private** and the protection and rulesets
+endpoints answer `403 Upgrade to GitHub Pro or make this repository public`. `.github/CODEOWNERS` is on `main`
+(`13252a60`); #819 is merged (`a23d47a2`), so the Mythril registry approvals are live without this protection.
 The GitHub tools available to Claude sessions cannot change repository settings, so this is an owner action. Run the
 script below on your own machine with an authenticated `gh` (repository admin). It backs up the current settings, is
 safe to rerun, and prints the result.
 
 It is also the precondition of option A in [`MYTHRIL_OWNER_DECISION_PACKET.md`](../../audits/MYTHRIL_OWNER_DECISION_PACKET.md)
 (#819): approval of the Mythril registry must be a protected owner action.
+
+## Visibility and plan decide what can be enforced
+
+| Setting | Public repo (any plan) | Private repo, GitHub Free | Private repo, GitHub Pro |
+|---|---|---|---|
+| Branch protection on `main`, code-owner review | yes | no | yes |
+| `v*` tag ruleset | yes | no | yes |
+| `release` environment required reviewers | yes | no | no (Enterprise only) |
+| Code-scanning `Analyze (...)` checks | yes | no (needs Advanced Security) | no (needs Advanced Security) |
+
+Source: GitHub REST docs for branch protection, rulesets and deployment environments (checked 2026-12-21). The script
+reads the repository's visibility, stops with that message when protection is unavailable, drops the three
+`Analyze (...)` checks on a private repository and skips the environment step there with a warning.
 
 Choices encoded here:
 
@@ -51,6 +67,16 @@ command -v gh >/dev/null || die "gh CLI not found"
 command -v jq >/dev/null || die "jq not found"
 gh auth status >/dev/null 2>&1 || die "run: gh auth login"
 [ "$(gh api "repos/$REPO" --jq .permissions.admin)" = "true" ] || die "this gh account is not an admin of $REPO"
+
+# 0. Private repositories: protection needs GitHub Pro or higher; code scanning and environment reviewers are absent.
+private="$(gh api "repos/$REPO" --jq .private)"
+if [ "$private" = "true" ]; then
+  if ! probe="$(gh api "repos/$REPO/branches/main/protection" 2>&1)" && grep -q "Upgrade to GitHub Pro" <<<"$probe"; then
+    die "$REPO is private on a plan without branch protection: make it public or upgrade to GitHub Pro, then rerun"
+  fi
+  kept=(); for c in "${CHECKS[@]}"; do [[ "$c" == Analyze\ * ]] || kept+=("$c"); done; CHECKS=("${kept[@]}")
+  echo "private repo: code-scanning checks not required; release environment reviewers unavailable"
+fi
 
 # 1. Every required check must have reported on main's head, from GitHub Actions.
 head_sha="$(gh api "repos/$REPO/commits/main" --jq .sha)"
@@ -101,7 +127,9 @@ fi
 
 # 5. release environment: add the owner as required reviewer only if none is set; keep timer and branch policy.
 env_json="$(cat "$backup/env-release.json")"
-if jq -e 'any(.protection_rules[]?; .type == "required_reviewers")' <<<"$env_json" >/dev/null; then
+if [ "$private" = "true" ]; then
+  echo "WARNING: release environment reviewers need a public repo (or Enterprise); release builds are not gated by approval"
+elif jq -e 'any(.protection_rules[]?; .type == "required_reviewers")' <<<"$env_json" >/dev/null; then
   echo "release environment already has required reviewers"
 else
   uid="$(gh api "users/$OWNER_LOGIN" --jq .id)"
@@ -123,7 +151,7 @@ gh api "repos/$REPO/branches/main/protection" --jq '{
   force_push: .allow_force_pushes.enabled,
   deletions: .allow_deletions.enabled}'
 gh api "repos/$REPO/rulesets" --jq '[.[] | {name, target, enforcement}]'
-gh api "repos/$REPO/environments/release" --jq '[.protection_rules[] | .type]'
+gh api "repos/$REPO/environments/release" --jq '[.protection_rules[] | .type]' 2>/dev/null || echo "release environment: not readable"
 echo "rollback main: gh api -X DELETE repos/$REPO/branches/main/protection"
 echo "rollback tags: delete 'Protect release tags' under Settings > Rules; previous settings in $backup"
 SCRIPT

@@ -54,21 +54,34 @@ async function readCapped(res: Response, max: number): Promise<string> {
   if (reader === undefined) return '';
   const chunks: Uint8Array[] = [];
   let total = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
-    if (total > max) {
-      await reader.cancel();
-      throw new RpcError('rpc response too large');
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!(value instanceof Uint8Array)) throw new RpcError('rpc request failed');
+      total += value.byteLength;
+      if (total > max) {
+        await reader.cancel().catch(() => undefined);
+        throw new RpcError('rpc response too large');
+      }
+      chunks.push(value);
     }
-    chunks.push(value);
+  } catch (e) {
+    await reader.cancel().catch(() => undefined);
+    if (e instanceof RpcError) throw e;
+    throw new RpcError('rpc request failed');
+  } finally {
+    try {
+      reader.releaseLock();
+    } catch {
+      // already released
+    }
   }
   return new TextDecoder().decode(Buffer.concat(chunks));
 }
 
 function parseLog(raw: unknown): RawLog {
-  if (typeof raw !== 'object' || raw === null) return bad();
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return bad();
   const r = raw as Record<string, unknown>;
   const address = r['address'];
   const topics = r['topics'];
@@ -78,9 +91,14 @@ function parseLog(raw: unknown): RawLog {
   if (!Array.isArray(topics) || topics.length > 4 || logIndex > 0xffff_ffffn) return bad();
   const removed = r['removed'];
   if (removed !== undefined && typeof removed !== 'boolean') return bad();
+  const normTopics: Hex[] = [];
+  for (let i = 0; i < topics.length; i++) {
+    if (!Object.hasOwn(topics, i)) return bad();
+    normTopics.push(h32(topics[i]));
+  }
   return {
     address: address.toLowerCase() as Hex,
-    topics: (topics as unknown[]).map(h32),
+    topics: normTopics,
     data: data.toLowerCase() as Hex,
     blockNumber: qty(r['blockNumber']),
     blockHash: h32(r['blockHash']),
@@ -111,30 +129,52 @@ export class JsonRpcChainReader implements ChainReader {
       throw new RpcError('malformed rpc url');
     }
     if (u.protocol !== 'https:' && u.protocol !== 'http:') throw new RpcError('unsupported rpc url scheme');
+    if (u.username !== '' || u.password !== '') throw new RpcError('unsupported rpc url credentials');
+    const timeoutMs = o.timeoutMs ?? 15_000;
+    if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 300_000) {
+      throw new RpcError('invalid rpc timeout');
+    }
+    const maxBytes = o.maxResponseBytes ?? 32 * 1024 * 1024;
+    if (!Number.isSafeInteger(maxBytes) || maxBytes < 1 || maxBytes > 128 * 1024 * 1024) {
+      throw new RpcError('invalid rpc response limit');
+    }
     this.url = o.url;
-    this.timeoutMs = o.timeoutMs ?? 15_000;
-    this.maxBytes = o.maxResponseBytes ?? 32 * 1024 * 1024;
+    this.timeoutMs = timeoutMs;
+    this.maxBytes = maxBytes;
     this.fetchImpl = o.fetchImpl ?? fetch;
   }
 
   private async call(method: string, params: readonly unknown[], signal?: AbortSignal): Promise<unknown> {
     const id = ++this.id;
-    const timeout = AbortSignal.timeout(this.timeoutMs);
-    const sig = signal === undefined ? timeout : AbortSignal.any([signal, timeout]);
+    const ctl = new AbortController();
+    const onAbort = (): void => {
+      ctl.abort();
+    };
+    if (signal !== undefined) {
+      if (signal.aborted) ctl.abort();
+      else signal.addEventListener('abort', onAbort, { once: true });
+    }
+    const timer = setTimeout(() => ctl.abort(), this.timeoutMs);
     let text: string;
     try {
       const res = await this.fetchImpl(this.url, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ jsonrpc: '2.0', id, method, params }),
-        signal: sig,
+        signal: ctl.signal,
         redirect: 'error',
       });
-      if (!res.ok) throw new RpcError('rpc http error');
+      if (!res.ok) {
+        await res.body?.cancel().catch(() => undefined);
+        throw new RpcError('rpc http error');
+      }
       text = await readCapped(res, this.maxBytes);
     } catch (e) {
       if (e instanceof RpcError) throw e;
       throw new RpcError('rpc request failed');
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
     }
     let doc: unknown;
     try {
@@ -142,10 +182,18 @@ export class JsonRpcChainReader implements ChainReader {
     } catch {
       return bad();
     }
-    if (typeof doc !== 'object' || doc === null || (doc as Record<string, unknown>)['id'] !== id) return bad();
+    if (
+      typeof doc !== 'object' ||
+      doc === null ||
+      Array.isArray(doc) ||
+      !Object.hasOwn(doc, 'id') ||
+      (doc as Record<string, unknown>)['id'] !== id
+    ) {
+      return bad();
+    }
     const d = doc as Record<string, unknown>;
-    if (d['error'] !== undefined) throw new RpcError('rpc returned an error');
-    if (!('result' in d)) return bad();
+    if (d['error'] !== undefined && d['error'] !== null) throw new RpcError('rpc returned an error');
+    if (!Object.hasOwn(d, 'result')) return bad();
     return d['result'];
   }
 
@@ -161,7 +209,7 @@ export class JsonRpcChainReader implements ChainReader {
   public async header(n: bigint, signal?: AbortSignal): Promise<ChainHeader | undefined> {
     const r = await this.call('eth_getBlockByNumber', [toQty(n), false], signal);
     if (r === null) return undefined;
-    if (typeof r !== 'object') return bad();
+    if (typeof r !== 'object' || Array.isArray(r)) return bad();
     const b = r as Record<string, unknown>;
     const number = qty(b['number']);
     if (number !== n) return bad();
@@ -171,6 +219,11 @@ export class JsonRpcChainReader implements ChainReader {
   public async announcerLogs(from: bigint, to: bigint, announcer: Hex, signal?: AbortSignal): Promise<RawLog[]> {
     const r = await this.call('eth_getLogs', [{ fromBlock: toQty(from), toBlock: toQty(to), address: announcer, topics: [ANNOUNCEMENT_TOPIC] }], signal);
     if (!Array.isArray(r)) return bad();
-    return (r as unknown[]).map(parseLog);
+    const out: RawLog[] = [];
+    for (let i = 0; i < r.length; i++) {
+      if (!Object.hasOwn(r, i)) return bad();
+      out.push(parseLog(r[i]));
+    }
+    return out;
   }
 }

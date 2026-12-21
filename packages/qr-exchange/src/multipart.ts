@@ -3,7 +3,7 @@ import { bytesToHex } from '@noble/hashes/utils.js';
 import { b64urlEncode } from './base64url.js';
 import { QrExchangeError } from './errors.js';
 
-/** Hard limits (all enforced on encode and decode). */
+/** The encoder sets a minimum chunk size. Both paths enforce the maximum payload, count and chunk size. */
 export const MAX_PAYLOAD_BYTES = 32 * 1024;
 export const MAX_CHUNKS = 64;
 export const MIN_CHUNK_CHARS = 32;

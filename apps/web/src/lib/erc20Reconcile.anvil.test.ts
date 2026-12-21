@@ -91,7 +91,7 @@ describe.skipIf(!erc20AnvilAvailable)('ERC-20 seller reconciliation on a real lo
     expect(summarizeInvoicePayments(registered, await vault.read(), scope)).toMatchObject({ kind: 'equal', observationCount: 1 });
 
     // The receipt is bound to the signed invoice, this transaction, this recipient and the exact router net.
-    const binding = withSessionSecrets((s) => receiptBindingForInvoice(parsed, match, getSessionPublic()!.signerPublicKey, s.keys, realNow()));
+    const binding = withSessionSecrets((s) => receiptBindingForInvoice(parsed, match, getSessionPublic()!.signerPublicKey, s.keys));
     expect(binding).toMatchObject({ invoiceDigest: digestOf(parsed), chainId: local.chainId, asset: local.usdc.toLowerCase(), amountMinorUnits: registered.expectedNetMinorUnits, txHash: result.hash, stealthAddress: built.preview.stealth.toLowerCase() });
     const receipt = withSessionSecrets((s) => signReceipt({
       invoiceDigest: binding.invoiceDigest, chainId: binding.chainId, txHash: binding.txHash!, stealthAddress: binding.stealthAddress!,
@@ -149,7 +149,7 @@ describe.skipIf(!erc20AnvilAvailable)('ERC-20 seller reconciliation on a real lo
       expect(await vault.read()).toEqual([]);
       // No signed receipt can be produced for an invoice whose amount the payment does not equal.
       let refusal: unknown;
-      try { withSessionSecrets((s) => receiptBindingForInvoice(parsed, match, getSessionPublic()!.signerPublicKey, s.keys, realNow())); } catch (error) { refusal = error; }
+      try { withSessionSecrets((s) => receiptBindingForInvoice(parsed, match, getSessionPublic()!.signerPublicKey, s.keys)); } catch (error) { refusal = error; }
       expect((refusal as { translation?: { key?: string } }).translation?.key).toBe('receipt.validation.sellerAmountMismatch');
       // The seller may still link it by hand; the summary then says below/above with the exact observed and expected nets.
       await vault.save(recordFromVerifiedMatch(match, sellerKeyId, registered.invoiceDigest));
@@ -219,7 +219,7 @@ describe.skipIf(!erc20AnvilAvailable)('ERC-20 seller reconciliation on a real lo
     expect([...(await vault.proposals(records)).values()].map((p) => p.kind)).toEqual(['none']);
     expect(summarizeInvoicePayments(registered, await vault.read(), scope).kind).toBe('unlinked');
     let refusal: unknown;
-    try { withSessionSecrets((s) => receiptBindingForInvoice(parsed, matches[0]!, getSessionPublic()!.signerPublicKey, s.keys, realNow())); } catch (error) { refusal = error; }
+    try { withSessionSecrets((s) => receiptBindingForInvoice(parsed, matches[0]!, getSessionPublic()!.signerPublicKey, s.keys)); } catch (error) { refusal = error; }
     expect((refusal as { translation?: { key?: string } }).translation?.key).toBe('receipt.validation.invoiceAssetMismatch');
   });
 
@@ -244,7 +244,7 @@ describe.skipIf(!erc20AnvilAvailable)('ERC-20 seller reconciliation on a real lo
     expect(() => recordFromVerifiedMatch(matches[0]!, keyIdOfSession())).toThrow();
     expect(() => recordFromObservedMatch(matches[0]!, keyIdOfSession())).toThrow();
     let refusal: unknown;
-    try { withSessionSecrets((s) => receiptBindingForInvoice(parsed, matches[0]!, pub.signerPublicKey, s.keys, realNow())); } catch (error) { refusal = error; }
+    try { withSessionSecrets((s) => receiptBindingForInvoice(parsed, matches[0]!, pub.signerPublicKey, s.keys)); } catch (error) { refusal = error; }
     expect((refusal as { translation?: { key?: string } }).translation?.key).toBe('receipt.validation.completePayment');
   });
 
@@ -257,7 +257,7 @@ describe.skipIf(!erc20AnvilAvailable)('ERC-20 seller reconciliation on a real lo
     await finalize(local);
     const [match] = await scanSeller(local);
     let refusal: unknown;
-    try { withSessionSecrets((s) => receiptBindingForInvoice(parsed, match!, getSessionPublic()!.signerPublicKey, s.keys, realNow())); } catch (error) { refusal = error; }
+    try { withSessionSecrets((s) => receiptBindingForInvoice(parsed, match!, getSessionPublic()!.signerPublicKey, s.keys)); } catch (error) { refusal = error; }
     expect((refusal as { translation?: { key?: string } }).translation?.key).toBe('receipt.validation.invoiceChainMismatch');
   });
 

@@ -14,6 +14,14 @@ import type { Address, Hex } from './types.js';
  */
 export const CANONICAL_ANNOUNCER: Address = '0x55649E01B5Df198D18D95b5cc5051630cfD45564';
 
+function isRecordValue(v: unknown): boolean {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+function isArrayValue(v: unknown): boolean {
+  return Array.isArray(v);
+}
+
 /**
  * Canonical announcer for a chain, or `undefined` for a chain this package does not know (fail closed).
  *
@@ -21,6 +29,7 @@ export const CANONICAL_ANNOUNCER: Address = '0x55649E01B5Df198D18D95b5cc5051630c
  * @returns The announcer constant.
  */
 export function canonicalAnnouncer(chainId: number): Address | undefined {
+  if (typeof chainId !== 'number' || !Number.isSafeInteger(chainId) || chainId <= 0) return undefined;
   return findChain(chainId) === undefined ? undefined : CANONICAL_ANNOUNCER;
 }
 
@@ -35,6 +44,9 @@ export function canonicalAnnouncer(chainId: number): Address | undefined {
  * @returns Canonical JSON.
  */
 export function canonicalManifestJson(m: DeploymentManifest): string {
+  if (!isRecordValue(m) || !isRecordValue(m.deployTx) || !isRecordValue(m.bytecodeHashes)) {
+    return fail('INVALID_INPUT', 'manifest is malformed');
+  }
   const deployTx: Record<string, string> = { router: m.deployTx.router, sweepRelayer: m.deployTx.sweepRelayer };
   const bytecodeHashes: Record<string, string> = { router: m.bytecodeHashes.router, sweepRelayer: m.bytecodeHashes.sweepRelayer };
   const wire: Record<string, unknown> = {
@@ -51,6 +63,9 @@ export function canonicalManifestJson(m: DeploymentManifest): string {
     bytecodeHashes,
   };
   if (m.policy !== undefined) {
+    if (!isRecordValue(m.policy) || !isRecordValue(m.policy.deployTx) || !isRecordValue(m.policy.bytecodeHashes) || typeof m.policy.flatFee !== 'bigint') {
+      return fail('INVALID_INPUT', 'manifest policy section is malformed');
+    }
     wire['policyImplementation'] = m.policy.implementation;
     wire['policyFactory'] = m.policy.factory;
     wire['policyFeeToken'] = m.policy.feeToken;
@@ -113,13 +128,23 @@ function hexBytes(h: string): Uint8Array {
  * @param m Validated manifest.
  * @param releaseKeys Compressed public keys, possibly empty.
  * @returns Signature status.
- * @throws {ChainAdapterError} `INVALID_INPUT` when a release key is malformed.
+ * @throws {ChainAdapterError} `INVALID_INPUT` when a release key or manifest is malformed.
  */
 export function verifyManifestSignature(m: DeploymentManifest, releaseKeys: readonly string[]): ManifestSignatureResult {
-  for (const k of releaseKeys) if (!COMPRESSED_KEY.test(k)) return fail('INVALID_INPUT', 'release key must be a compressed secp256k1 public key');
+  if (!isRecordValue(m) || !isArrayValue(releaseKeys)) return fail('INVALID_INPUT', 'manifest and release keys must be valid objects');
+  for (const k of releaseKeys) {
+    if (typeof k !== 'string' || !COMPRESSED_KEY.test(k)) {
+      return fail('INVALID_INPUT', 'release key must be a compressed secp256k1 public key');
+    }
+    try {
+      secp256k1.Point.fromBytes(hexBytes(k));
+    } catch {
+      return fail('INVALID_INPUT', 'release key must be a valid secp256k1 point');
+    }
+  }
   if (m.signature === undefined) return { status: 'unsigned' };
   if (releaseKeys.length === 0) return { status: 'unverifiable' };
-  if (!SIG64.test(m.signature)) return { status: 'invalid' };
+  if (typeof m.signature !== 'string' || !SIG64.test(m.signature)) return { status: 'invalid' };
   const digest = hexBytes(manifestDigest(m).slice(2));
   const sig = hexBytes(m.signature.slice(2));
   for (let i = 0; i < releaseKeys.length; i++) {
@@ -179,11 +204,18 @@ const CODE = /^0x(?:[0-9a-fA-F]{2})+$/;
  * @param client Verified client for the manifest chain.
  * @param opts Options.
  * @returns The values read from the chain.
- * @throws {ChainAdapterError} `DEPLOYMENT_UNVERIFIED` (any mismatch), `CHAIN_MISMATCH`, `RPC_FAILURE`.
+ * @throws {ChainAdapterError} `DEPLOYMENT_UNVERIFIED` (any mismatch), `CHAIN_MISMATCH`, `RPC_FAILURE`, `INVALID_INPUT`.
  */
 export async function verifyDeployment(m: DeploymentManifest, client: RpcClient, opts: VerifyDeploymentOptions = {}): Promise<VerifiedDeployment> {
+  if (!isRecordValue(m) || !isRecordValue(m.bytecodeHashes) || !isRecordValue(client) || !isRecordValue(opts)) {
+    return fail('INVALID_INPUT', 'deployment verification arguments are malformed');
+  }
   if (client.chainId !== m.chainId) return fail('CHAIN_MISMATCH', 'client and manifest are on different chains');
   const second = opts.secondary;
+  if (second !== undefined && !isRecordValue(second)) return fail('INVALID_INPUT', 'second provider is malformed');
+  if (second !== undefined && second === client) {
+    return fail('DEPLOYMENT_UNVERIFIED', 'second provider must be independent from primary provider');
+  }
   if (second !== undefined && second.chainId !== m.chainId) return fail('CHAIN_MISMATCH', 'second provider is on a different chain');
   if (opts.requireSecondary === true && second === undefined) return fail('DEPLOYMENT_UNVERIFIED', 'a second independent provider is required but not configured');
   const announcer = canonicalAnnouncer(m.chainId);
@@ -205,8 +237,11 @@ export async function verifyDeployment(m: DeploymentManifest, client: RpcClient,
   if (!same(await codeHash(m.sweepRelayer), m.bytecodeHashes.sweepRelayer)) {
     return fail('DEPLOYMENT_UNVERIFIED', 'sweep relayer code hash differs from the manifest');
   }
-  if (m.policy !== undefined && !same(await codeHash(m.policy.factory), m.policy.bytecodeHashes.factory)) {
-    return fail('DEPLOYMENT_UNVERIFIED', 'policy factory code hash differs from the manifest');
+  if (m.policy !== undefined) {
+    if (!isRecordValue(m.policy) || !isRecordValue(m.policy.bytecodeHashes)) return fail('INVALID_INPUT', 'manifest policy section is malformed');
+    if (!same(await codeHash(m.policy.factory), m.policy.bytecodeHashes.factory)) {
+      return fail('DEPLOYMENT_UNVERIFIED', 'policy factory code hash differs from the manifest');
+    }
   }
   await codeHash(announcer); // the canonical announcer must exist on this chain (its hash is not pinned here)
 

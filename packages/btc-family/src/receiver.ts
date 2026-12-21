@@ -4,6 +4,7 @@ import {
   compress,
   hasEvenY,
   K_MAX,
+  MAX_HEX_BYTES,
   modN,
   mulG,
   parseHex,
@@ -16,8 +17,19 @@ import {
   xOnly,
 } from './ecc.js';
 import { fail } from './errors.js';
+import {
+  isRecord,
+  isTrustedLabelTable,
+  readOwnProp,
+  requireOwnProp,
+  snapshotArray,
+  snapshotBytes,
+  snapshotLabelEntries,
+  snapshotScalar,
+  type SnapshotLabelEntry,
+} from './guards.js';
 import { extractInputPublicKey, spendsFutureSegwit } from './inputs.js';
-import type { ChainParams } from './params.js';
+import { defineChainParams, type ChainParams } from './params.js';
 import { CURVE_ORDER, wrapSecret, zeroize, type CompressedPoint, type SecretScalar } from './secret.js';
 import { smallestOutpoint, taprootOutputKey, type TxInput } from './tx.js';
 
@@ -54,6 +66,46 @@ export interface TransactionTweak {
   readonly tweak: CompressedPoint;
 }
 
+function snapshotTxInput(raw: unknown): TxInput {
+  if (!isRecord(raw)) return fail('INVALID_INPUT');
+  const txid = requireOwnProp(raw, 'txid', 'INVALID_INPUT');
+  const vout = requireOwnProp(raw, 'vout', 'INVALID_INPUT');
+  const scriptSig = snapshotBytes(requireOwnProp(raw, 'scriptSig', 'INVALID_INPUT'), 0, MAX_HEX_BYTES, 'INVALID_INPUT');
+  const witness = snapshotArray(
+    requireOwnProp(raw, 'witness', 'INVALID_INPUT'),
+    (item) => snapshotBytes(item, 0, MAX_HEX_BYTES, 'INVALID_INPUT'),
+    Number.MAX_SAFE_INTEGER,
+    'INVALID_INPUT',
+  );
+  const prevoutScriptPubKey = snapshotBytes(
+    requireOwnProp(raw, 'prevoutScriptPubKey', 'INVALID_INPUT'),
+    0,
+    MAX_HEX_BYTES,
+    'INVALID_INPUT',
+  );
+  return { txid: txid as string, vout: vout as number, scriptSig, witness, prevoutScriptPubKey };
+}
+
+function snapshotScanKeys(keys: unknown): {
+  scanSecret: Uint8Array;
+  spendPublicKey: CompressedPoint;
+  labels: LabelTable | undefined;
+} {
+  if (!isRecord(keys)) return fail('INVALID_INPUT');
+  const rawScan = requireOwnProp(keys, 'scanSecret', 'INVALID_INPUT');
+  const rawSpend = requireOwnProp(keys, 'spendPublicKey', 'INVALID_INPUT');
+  const labelsEntry = readOwnProp(keys, 'labels', 'INVALID_INPUT');
+  const scanSecret = snapshotScalar(rawScan, 'INVALID_SCALAR');
+  try {
+    const spendPoint = pointFromCompressed(rawSpend as Uint8Array);
+    const labels = labelsEntry.present ? (labelsEntry.value as LabelTable | undefined) : undefined;
+    return { scanSecret, spendPublicKey: compress(spendPoint), labels };
+  } catch (err) {
+    zeroize(scanSecret);
+    throw err;
+  }
+}
+
 /**
  * Receiver-side tweak data for a transaction (`input_hash * A`).
  *
@@ -63,25 +115,27 @@ export interface TransactionTweak {
  * @param params Chain parameters (input eligibility; the future-SegWit rule applies only to SegWit chains).
  * @param inputs All inputs of the transaction with the spent scripts.
  * @returns The tweak data or `null`.
- * @throws {BtcFamilyError} `INPUT_HASH_INVALID` when `input_hash` is not a valid scalar.
+ * @throws {BtcFamilyError} `INPUT_HASH_INVALID`, `INVALID_PARAMS`, `INVALID_INPUT`.
  * @security Public data only (this is what an indexer would publish).
  */
 export function computeTransactionTweak(
   params: ChainParams,
   inputs: readonly TxInput[],
 ): TransactionTweak | null {
-  if (inputs.length === 0) return null;
-  if (params.segwit && inputs.some(spendsFutureSegwit)) return null;
+  const chain = defineChainParams(params);
+  const snapped = snapshotArray(inputs, snapshotTxInput, Number.MAX_SAFE_INTEGER, 'INVALID_INPUT');
+  if (snapped.length === 0) return null;
+  if (chain.segwit && snapped.some(spendsFutureSegwit)) return null;
   let sum: ReturnType<typeof pointFromCompressed> | undefined;
-  for (const input of inputs) {
-    const key = extractInputPublicKey(params, input);
+  for (const input of snapped) {
+    const key = extractInputPublicKey(chain, input);
     if (key === null) continue;
     const p = pointFromCompressed(key.publicKey);
     sum = sum === undefined ? p : sum.add(p);
   }
   if (sum === undefined || sum.is0()) return null;
   const A = compress(sum);
-  const h = taggedHash('BIP0352/Inputs', smallestOutpoint(inputs), A);
+  const h = taggedHash('BIP0352/Inputs', smallestOutpoint(snapped), A);
   const scalar = strictScalar(h);
   if (scalar === null) return fail('INPUT_HASH_INVALID');
   return { inputPublicKeySum: A, tweak: compress(sum.multiply(scalar)) };
@@ -89,7 +143,12 @@ export function computeTransactionTweak(
 
 /** `ecdh_shared_secret = b_scan * (input_hash * A)`. @security Confidential per transaction. */
 export function receiverEcdhSharedSecret(scanSecret: SecretScalar, tweak: Uint8Array): CompressedPoint {
-  return compress(pointFromCompressed(tweak).multiply(bytesToNumberBE(scanSecret)));
+  const scan = snapshotScalar(scanSecret, 'INVALID_SCALAR');
+  try {
+    return compress(pointFromCompressed(tweak).multiply(bytesToNumberBE(scan)));
+  } finally {
+    zeroize(scan);
+  }
 }
 
 /**
@@ -107,7 +166,7 @@ export function receiverEcdhSharedSecret(scanSecret: SecretScalar, tweak: Uint8A
  * @param outputKeys 32-byte x-only keys of candidate taproot outputs.
  * @param labelTable Optional precomputed labels overriding `keys.labels`.
  * @returns Found outputs in increasing `k`.
- * @throws {BtcFamilyError} `INVALID_POINT`, `TWEAK_INVALID`, `DERIVED_KEY_INVALID`, `INVALID_INPUT`.
+ * @throws {BtcFamilyError} `INVALID_POINT`, `INVALID_SCALAR`, `TWEAK_INVALID`, `DERIVED_KEY_INVALID`, `INVALID_INPUT`.
  * @security Uses the scan secret locally. Not constant-time.
  */
 export function scanOutputsForTweak(
@@ -116,11 +175,14 @@ export function scanOutputsForTweak(
   outputKeys: readonly Uint8Array[],
   labelTable?: LabelTable,
 ): FoundOutput[] {
+  const snappedOutputs = snapshotArray(
+    outputKeys,
+    (o) => snapshotBytes(o, 32, 32, 'INVALID_INPUT'),
+    Number.MAX_SAFE_INTEGER,
+    'INVALID_INPUT',
+  );
   const candidates = new Set<string>();
-  for (const o of outputKeys) {
-    if (o.length !== 32) return fail('INVALID_INPUT');
-    candidates.add(toHex(o));
-  }
+  for (const o of snappedOutputs) candidates.add(toHex(o));
   return scanTweakAgainstSet(keys, tweak, candidates, labelTable);
 }
 
@@ -142,28 +204,64 @@ export function scanTweakAgainstSet(
   candidates: ReadonlySet<string>,
   labelTable?: LabelTable,
 ): FoundOutput[] {
-  const labels = labelTable ?? keys.labels ?? createLabelTable(keys.scanSecret);
-  const spendPoint = pointFromCompressed(keys.spendPublicKey);
-  const ecdh = receiverEcdhSharedSecret(keys.scanSecret, tweak);
-  const consumed = new Set<string>();
-  const found: FoundOutput[] = [];
+  if (!isRecord(candidates)) return fail('INVALID_INPUT');
+  let candidateSize: unknown;
+  let candidateHas: unknown;
   try {
-    for (let k = 0; k < K_MAX && consumed.size < candidates.size; k++) {
+    candidateSize = (candidates as { size?: unknown }).size;
+    candidateHas = (candidates as { has?: unknown }).has;
+  } catch {
+    return fail('INVALID_INPUT');
+  }
+  if (
+    typeof candidateSize !== 'number' ||
+    !Number.isSafeInteger(candidateSize) ||
+    candidateSize < 0 ||
+    typeof candidateHas !== 'function'
+  ) {
+    return fail('INVALID_INPUT');
+  }
+  const hasCandidate = (hex: string): boolean =>
+    Boolean(Reflect.apply(candidateHas as (v: string) => boolean, candidates, [hex]));
+
+  const snappedKeys = snapshotScanKeys(keys);
+  const tempTweaks: Uint8Array[] = [];
+  let ecdh: Uint8Array | undefined;
+  try {
+    const labels =
+      labelTable !== undefined
+        ? labelTable
+        : snappedKeys.labels !== undefined
+          ? snappedKeys.labels
+          : createLabelTable(snappedKeys.scanSecret as SecretScalar);
+    const snappedLabels = snapshotLabelEntries(labels, isTrustedLabelTable(labels));
+    tempTweaks.push(...snappedLabels.tweaks);
+    const labelEntries: readonly SnapshotLabelEntry[] = snappedLabels.entries;
+
+    const spendPoint = pointFromCompressed(snappedKeys.spendPublicKey);
+    ecdh = receiverEcdhSharedSecret(snappedKeys.scanSecret as SecretScalar, tweak);
+    const consumed = new Set<string>();
+    const found: FoundOutput[] = [];
+    for (let k = 0; k < K_MAX && consumed.size < candidateSize; k++) {
       const t = taggedHash('BIP0352/SharedSecret', ecdh, ser32(k));
-      const tk = strictScalar(t);
-      zeroize(t);
+      let tk: bigint | null;
+      try {
+        tk = strictScalar(t);
+      } finally {
+        zeroize(t);
+      }
       if (tk === null) return fail('TWEAK_INVALID');
       const pk = spendPoint.add(mulG(tk));
       if (pk.is0()) return fail('DERIVED_KEY_INVALID');
       let hit: { x: string; label: number | null; tweak: bigint } | undefined;
       const x0 = toHex(xOnly(pk));
-      if (candidates.has(x0) && !consumed.has(x0)) hit = { x: x0, label: null, tweak: tk };
+      if (hasCandidate(x0) && !consumed.has(x0)) hit = { x: x0, label: null, tweak: tk };
       else {
-        for (const entry of labels.entries) {
+        for (const entry of labelEntries) {
           const q = pk.add(entry.point);
           if (q.is0()) continue;
           const xq = toHex(xOnly(q));
-          if (candidates.has(xq) && !consumed.has(xq)) {
+          if (hasCandidate(xq) && !consumed.has(xq)) {
             hit = { x: xq, label: entry.m, tweak: modN(tk + bytesToNumberBE(entry.tweak)) };
             break;
           }
@@ -173,18 +271,23 @@ export function scanTweakAgainstSet(
       if (hit.tweak === 0n) return fail('DERIVED_KEY_INVALID');
       consumed.add(hit.x);
       const tweakBytes = scalarBytes(hit.tweak);
-      found.push({
-        xOnlyPublicKey: parseHex(hit.x, 32),
-        k,
-        label: hit.label,
-        spendTweak: wrapSecret(tweakBytes),
-      });
-      zeroize(tweakBytes);
+      try {
+        found.push({
+          xOnlyPublicKey: parseHex(hit.x, 32),
+          k,
+          label: hit.label,
+          spendTweak: wrapSecret(tweakBytes),
+        });
+      } finally {
+        zeroize(tweakBytes);
+      }
     }
+    return found;
   } finally {
-    zeroize(ecdh);
+    if (ecdh !== undefined) zeroize(ecdh);
+    for (const tw of tempTweaks) zeroize(tw);
+    zeroize(snappedKeys.scanSecret);
   }
-  return found;
 }
 
 /**
@@ -204,10 +307,17 @@ export function scanTransaction(
   inputs: readonly TxInput[],
   outputScripts: readonly Uint8Array[],
 ): FoundOutput[] {
-  const tweak = computeTransactionTweak(params, inputs);
+  const chain = defineChainParams(params);
+  const scripts = snapshotArray(
+    outputScripts,
+    (s) => snapshotBytes(s, 0, MAX_HEX_BYTES, 'INVALID_INPUT'),
+    Number.MAX_SAFE_INTEGER,
+    'INVALID_INPUT',
+  );
+  const tweak = computeTransactionTweak(chain, inputs);
   if (tweak === null) return [];
   const taproot: Uint8Array[] = [];
-  for (const s of outputScripts) {
+  for (const s of scripts) {
     const key = taprootOutputKey(s);
     if (key !== undefined) taproot.push(key);
   }
@@ -231,18 +341,24 @@ export interface SpendKey {
  * @param spendSecret `b_spend`.
  * @param spendTweak {@link FoundOutput.spendTweak}.
  * @returns Parity-normalized key and its x-only public key.
- * @throws {BtcFamilyError} `DERIVED_KEY_INVALID` when the sum is zero.
+ * @throws {BtcFamilyError} `INVALID_SCALAR`, `DERIVED_KEY_INVALID` when the sum is zero.
  * @security Output is a spending secret. Spending/PSBT signing is out of scope for this package.
  */
 export function spendPrivateKey(spendSecret: SecretScalar, spendTweak: SecretScalar): SpendKey {
-  let d = modN(bytesToNumberBE(spendSecret) + bytesToNumberBE(spendTweak));
-  if (d === 0n) return fail('DERIVED_KEY_INVALID');
-  const p = mulG(d);
-  if (!hasEvenY(p)) d = CURVE_ORDER - d;
-  const bytes = scalarBytes(d);
+  const secretCopy = snapshotScalar(spendSecret, 'INVALID_SCALAR');
+  let tweakCopy: Uint8Array | undefined;
+  let bytes: Uint8Array | undefined;
   try {
+    tweakCopy = snapshotScalar(spendTweak, 'INVALID_SCALAR');
+    let d = modN(bytesToNumberBE(secretCopy) + bytesToNumberBE(tweakCopy));
+    if (d === 0n) return fail('DERIVED_KEY_INVALID');
+    const p = mulG(d);
+    if (!hasEvenY(p)) d = CURVE_ORDER - d;
+    bytes = scalarBytes(d);
     return { privateKey: wrapSecret(bytes), xOnlyPublicKey: xOnly(p) };
   } finally {
-    zeroize(bytes);
+    if (bytes !== undefined) zeroize(bytes);
+    if (tweakCopy !== undefined) zeroize(tweakCopy);
+    zeroize(secretCopy);
   }
 }

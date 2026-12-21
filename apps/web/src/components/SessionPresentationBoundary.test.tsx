@@ -34,13 +34,15 @@ it.each(['rapid reinstall', 'manual lock', 'idle lock'] as const)('revokes cache
   }
   renderWith(<AppShell order={['home', 'about']} mainPrelude={<Probe />} />);
   const write = (state: AppState): void => {
-    state.setMatches([match]);
+    if (state.session === undefined) throw new Error('Session missing');
+    state.setMatches([match], { session: state.session, chainId: match.chainId, startBlock: 100n });
     state.selectForSweep({ match, chainId: match.chainId });
     state.setFragment('#gpi=v1.private-test');
     state.announce('previous private notice');
   };
   const original = active;
   act(() => { write(original); });
+  expect(active.scanSnapshot?.startBlock).toBe(100n);
   expect(screen.getByRole('main').textContent).toContain(ADDRESS);
   const away = screen.getByRole('navigation').querySelector<HTMLButtonElement>('[data-view="about"]');
   if (away === null) throw new Error('About navigation is unavailable');
@@ -54,10 +56,12 @@ it.each(['rapid reinstall', 'manual lock', 'idle lock'] as const)('revokes cache
   expect(active.fragment).toBeUndefined();
   expect(active.sweepTarget).toBeUndefined();
   expect(active.matches).toEqual([]);
+  expect(active.scanSnapshot).toBeUndefined();
   expect(location.hash).toBe('');
   expect(document.body.textContent).not.toContain('previous private notice');
   act(() => { write(original); });
   expect(document.body.textContent).not.toContain(ADDRESS);
+  expect(active.scanSnapshot).toBeUndefined();
   expect(active.fragment).toBeUndefined();
   act(() => { active.setMatches([match]); });
   expect(active.matches).toEqual([match]);

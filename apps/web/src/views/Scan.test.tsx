@@ -8,6 +8,7 @@ import * as scanClient from '../lib/scanClient';
 import { clearSession, generateSession, importSession, withSessionSecrets } from '../lib/session';
 import * as sessionModule from '../lib/session';
 import { SETTINGS_KEY } from '../lib/settings';
+import { SOURCE_TRANSLATOR } from '../i18n/context';
 import { FAKE_ANNOUNCER, FAKE_ROUTER } from '../test/fakeManifest';
 import { backedManifest, withManifestChain } from '../test/manifestChain';
 import { InlineWorker } from '../test/inlineWorker';
@@ -65,6 +66,33 @@ async function openScan(services: Services, pickBaseSepolia = true): Promise<Ret
   await user.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('button', { name: 'Scan and receive' }));
   if (pickBaseSepolia) await user.selectOptions(screen.getByLabelText('Chain'), screen.getByRole('option', { name: 'Base Sepolia' }));
   return user;
+}
+
+function verifiedRouterPayment(metaAddress: string) {
+  const mine = makeLog({ announcer: FAKE_ANNOUNCER, metaAddress, block: 120, index: 1, caller: FAKE_ROUTER, amount: 2_500_000n });
+  const txHash = `0x${'a'.repeat(64)}`;
+  const announcement = { ...mine.log, transactionHash: txHash };
+  const payer = '0x2222222222222222222222222222222222222222' as Address;
+  const [ephemeral, metadata] = decodeAbiParameters([{ type: 'bytes' }, { type: 'bytes' }], announcement.data as Hex);
+  const parsed = parseMetadata(metadata);
+  if (parsed.kind !== 'erc20') throw new Error('ERC20 fixture required');
+  const transfer = {
+    address: '0x036cbd53842c5426634e7929541ec2318f3dcf7e',
+    topics: [TRANSFER_TOPIC, topicAddress(payer), announcement.topics?.[2] ?? '0x'],
+    data: `0x${2_500_000n.toString(16).padStart(64, '0')}`,
+    blockNumber: announcement.blockNumber,
+    blockHash: announcement.blockHash,
+    transactionHash: txHash,
+    logIndex: '0x0',
+  };
+  const rpc = chainWithLogs(84532, 500, [announcement], (method, params) => {
+    if (method === 'eth_getLogs' && (params[0] as { address?: string }).address?.toLowerCase() === transfer.address) return [transfer];
+    const common = { to: FAKE_ROUTER, from: payer, blockHash: announcement.blockHash, blockNumber: announcement.blockNumber };
+    if (method === 'eth_getTransactionReceipt') return { ...common, status: '0x1', transactionHash: txHash, logs: [transfer, announcement] };
+    if (method === 'eth_getTransactionByHash') return { ...common, hash: txHash, value: '0x0', input: encodeFunctionData({ abi: ghostPayRouterAbi, functionName: 'payERC20', args: [parsed.token, mine.stealthAddress as Address, grossForNet(parsed.netAmount), parsed.netAmount, 9999999999n, ephemeral, metadata] }) };
+    return undefined;
+  });
+  return { rpc, mine, txHash };
 }
 
 describe('Scan and receive', () => {
@@ -155,7 +183,7 @@ describe('Scan and receive', () => {
     await user.click(screen.getByRole('button', { name: 'Unlock tags' }));
     const input = await screen.findByLabelText(/Client tag/);
     await user.type(input, 'Acme Corp');
-    await user.click(screen.getByRole('button', { name: 'Save tag' }));
+    await user.click(screen.getByRole('button', { name: /^Save tag\b/ }));
     expect(await screen.findByText('Acme Corp', { selector: 'strong' })).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Lock tags' }));
     await waitFor(() => { expect(screen.queryByText('Acme Corp', { selector: 'strong' })).toBeNull(); });
@@ -170,7 +198,7 @@ describe('Scan and receive', () => {
     await user.click(screen.getByRole('button', { name: 'Clear checkpoint' }));
     expect(checkpoints.load(84532, checkpointKeyId(pub.spendingPublicKey, pub.viewingPublicKey))).toBeUndefined();
 
-    await user.click(screen.getByRole('button', { name: 'Sweep this payment' }));
+    await user.click(screen.getByRole('button', { name: /^Sweep this payment\b/ }));
     expect(screen.getByRole('heading', { level: 2, name: 'Sweep' })).toBeTruthy();
     expect(screen.getByText(mine.stealthAddress)).toBeTruthy();
   });
@@ -200,11 +228,11 @@ describe('Scan and receive', () => {
     const user = await openScan(makeServices({ loadManifest: loaded, createRpc: () => Promise.resolve(withManifestChain(rpc)), createScanWorker: () => new InlineWorker() }));
     await user.type(screen.getByLabelText('Start block'), '100');
     await user.click(screen.getByRole('button', { name: 'Start scan' }));
-    expect(await screen.findByRole('button', { name: 'Sweep this payment' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: /^Sweep this payment\b/ })).toBeTruthy();
     expect(screen.getByText(mine.stealthAddress)).toBeTruthy();
     await user.selectOptions(screen.getByLabelText('Chain'), '11155111');
     await waitFor(() => {
-      expect(screen.queryByRole('button', { name: 'Sweep this payment' })).toBeNull();
+      expect(screen.queryByRole('button', { name: /^Sweep this payment\b/ })).toBeNull();
       expect(screen.queryByText(mine.stealthAddress)).toBeNull();
     });
   });
@@ -217,41 +245,75 @@ describe('Scan and receive', () => {
     const user = await openScan(makeServices({ loadManifest: loaded, createRpc: () => Promise.resolve(withManifestChain(rpc)), createScanWorker: () => new InlineWorker() }));
     await user.type(screen.getByLabelText('Start block'), '100');
     await user.click(screen.getByRole('button', { name: 'Start scan' }));
-    expect(await screen.findByRole('button', { name: 'Sweep this payment' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: /^Sweep this payment\b/ })).toBeTruthy();
     expect(screen.getByText(mine.stealthAddress)).toBeTruthy();
     act(() => { clearSession(); generateSession(); });
     await waitFor(() => {
-      expect(screen.queryByRole('button', { name: 'Sweep this payment' })).toBeNull();
+      expect(screen.queryByRole('button', { name: /^Sweep this payment\b/ })).toBeNull();
       expect(screen.queryByText(mine.stealthAddress)).toBeNull();
     });
+  });
+
+  it('retains earlier payments across navigation and resume without transferring provider or receipt authority', async () => {
+    const seller = generateSession();
+    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' } }));
+    const { rpc, mine, txHash } = verifiedRouterPayment(seller.metaAddress);
+    const createRpc = vi.fn<Services['createRpc']>(() => Promise.resolve(withManifestChain(rpc)));
+    const checkpoints = scanClient.localCheckpointStore(window.localStorage);
+    const user = await openScan(makeServices({ loadManifest: loaded, createRpc, checkpoints, createScanWorker: () => new InlineWorker() }));
+    const scan = async (): Promise<void> => {
+      await user.click(screen.getByRole('button', { name: 'Start scan' }));
+      await screen.findByText(/Finished\./);
+    };
+    await user.type(screen.getByLabelText('Start block'), '100');
+    await scan();
+    expect(screen.getByText('Seller-signed receipt')).toBeTruthy();
+    const keyId = checkpointKeyId(seller.spendingPublicKey, seller.viewingPublicKey);
+    expect(checkpoints.load(84532, keyId)?.nextBlock).toBeGreaterThan(120n);
+    const nav = within(screen.getByRole('navigation', { name: 'Main' }));
+    await user.click(nav.getByRole('button', { name: 'Settings' }));
+    createRpc.mockClear();
+    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://next.test/' } }));
+    act(() => { window.dispatchEvent(new StorageEvent('storage', { key: SETTINGS_KEY })); });
+    await user.click(nav.getByRole('button', { name: 'Scan and receive' }));
+    expect(screen.getByLabelText<HTMLSelectElement>('Chain').value).toBe('84532');
+    expect(screen.getByText(mine.stealthAddress)).toBeTruthy();
+    expect(screen.getByText(/Earlier result/)).toBeTruthy();
+    expect(screen.queryByText('Seller-signed receipt')).toBeNull();
+    expect(screen.queryByTestId('payment-details')).toBeNull();
+    expect(createRpc).not.toHaveBeenCalled();
+
+    await scan();
+    expect(createRpc.mock.calls.map(([, url]) => url)).toEqual(['https://next.test/']);
+    expect(screen.getAllByRole('button', { name: /^Sweep this payment/ })).toHaveLength(1);
+    expect(screen.queryByText('Seller-signed receipt')).toBeNull();
+    expect(screen.queryByTestId('payment-details')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Unlock encrypted reconciliation vault' }));
+    await screen.findByRole('button', { name: /Lock reconciliation vault/ });
+    expect(screen.queryByRole('button', { name: 'Add verified payment to ledger' })).toBeNull();
+
+    createRpc.mockClear();
+    await user.click(screen.getByRole('button', { name: 'Find earlier payments' }));
+    const start = screen.getByLabelText<HTMLInputElement>('Start block');
+    expect(start.value).toBe('100');
+    expect(document.activeElement).toBe(start);
+    expect(screen.getByLabelText<HTMLInputElement>('Resume from checkpoint').checked).toBe(false);
+    expect(createRpc).not.toHaveBeenCalled();
+    await scan();
+    expect(screen.getByText('Seller-signed receipt')).toBeTruthy();
+    expect(screen.getByTestId('payment-details')).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: /^Sweep this payment/ })).toHaveLength(1);
+    expect(screen.queryByText(/Earlier result/)).toBeNull();
+    const storage = JSON.stringify(window.localStorage);
+    expect(storage).not.toContain(mine.stealthAddress);
+    expect(storage).not.toContain(txHash);
+    expect(storage).not.toContain('recoveryStart');
   });
 
   it('signs and exports a receipt from immutable finalized match data only', async () => {
     const pub = generateSession();
     window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' } }));
-    const mine = makeLog({ announcer: FAKE_ANNOUNCER, metaAddress: pub.metaAddress, block: 120, index: 1, caller: FAKE_ROUTER, amount: 2_500_000n });
-    const txHash = `0x${'a'.repeat(64)}`;
-    const announcement = { ...mine.log, transactionHash: txHash };
-    const payer = '0x2222222222222222222222222222222222222222' as Address;
-    const [ephemeral, metadata] = decodeAbiParameters([{ type: 'bytes' }, { type: 'bytes' }], announcement.data as Hex);
-    const parsed = parseMetadata(metadata);
-    if (parsed.kind !== 'erc20') throw new Error('ERC20 fixture required');
-    const transfer = {
-      address: '0x036cbd53842c5426634e7929541ec2318f3dcf7e',
-      topics: [TRANSFER_TOPIC, topicAddress(payer), announcement.topics?.[2] ?? '0x'],
-      data: `0x${2_500_000n.toString(16).padStart(64, '0')}`,
-      blockNumber: announcement.blockNumber,
-      blockHash: announcement.blockHash,
-      transactionHash: txHash,
-      logIndex: '0x0',
-    };
-    const rpc = chainWithLogs(84532, 500, [announcement], (method, params) => {
-      if (method === 'eth_getLogs' && (params[0] as { address?: string }).address?.toLowerCase() === transfer.address) return [transfer];
-      const common = { to: FAKE_ROUTER, from: payer, blockHash: announcement.blockHash, blockNumber: announcement.blockNumber };
-      if (method === 'eth_getTransactionReceipt') return { ...common, status: '0x1', transactionHash: txHash, logs: [transfer, announcement] };
-      if (method === 'eth_getTransactionByHash') return { ...common, hash: txHash, value: '0x0', input: encodeFunctionData({ abi: ghostPayRouterAbi, functionName: 'payERC20', args: [parsed.token, mine.stealthAddress as Address, grossForNet(parsed.netAmount), parsed.netAmount, 9999999999n, ephemeral, metadata] }) };
-      return undefined;
-    });
+    const { rpc, mine, txHash } = verifiedRouterPayment(pub.metaAddress);
     const user = await openScan(makeServices({ loadManifest: loaded, createRpc: () => Promise.resolve(withManifestChain(rpc)), createScanWorker: () => new InlineWorker() }));
     await user.type(screen.getByLabelText('Start block'), '100');
     await user.click(screen.getByRole('button', { name: 'Start scan' }));
@@ -367,7 +429,7 @@ describe('Scan and receive', () => {
     const created: string[] = [];
     const createRpc: Services['createRpc'] = (_c, url) => {
       created.push(url);
-      return Promise.resolve(new URL(url).host === 'rpc2.test' ? secondary : withManifestChain(primary));
+      return Promise.resolve(withManifestChain(new URL(url).host === 'rpc2.test' ? secondary : primary));
     };
     const user = await openScan(makeServices({ loadManifest: loaded, createRpc }));
     await user.type(screen.getByLabelText('Start block'), '100');
@@ -407,9 +469,9 @@ describe('Scan and receive', () => {
     try {
       const user = await openScan(makeServices({ loadManifest: loaded, createRpc: () => Promise.resolve(withManifestChain(chainWithLogs(84532, 500, []))) }));
       await user.type(screen.getByLabelText('Start block'), '0'); await user.click(screen.getByRole('button', { name: 'Start scan' }));
-      expect(await screen.findByRole('button', { name: 'Sweep this payment' })).toBeTruthy();
+      expect(await screen.findByRole('button', { name: /^Sweep this payment\b/ })).toBeTruthy();
       act(() => { params.onQuarantine?.(0n); });
-      expect(screen.queryByRole('button', { name: 'Sweep this payment' })).toBeNull();
+      expect(screen.queryByRole('button', { name: /^Sweep this payment\b/ })).toBeNull();
       expect(screen.queryByRole('button', { name: 'Sign receipt' })).toBeNull();
       expect(vaultData.size).toBe(0);
       // Both providers report another block at height 120: the unsaved observation is tombstoned.
@@ -449,7 +511,7 @@ describe('Scan and receive', () => {
     try {
       const user = await openScan(makeServices({ loadManifest: loaded, createRpc: () => Promise.resolve(withManifestChain(chainWithLogs(84532, 500, []))) }));
       await user.type(screen.getByLabelText('Start block'), '0'); await user.click(screen.getByRole('button', { name: 'Start scan' }));
-      await waitFor(() => { expect(screen.getAllByRole('button', { name: 'Sweep this payment' })).toHaveLength(2); });
+      await waitFor(() => { expect(screen.getAllByRole('button', { name: /^Sweep this payment\b/ })).toHaveLength(2); });
       release(); await waitFor(() => expect(screen.getByText(/Finished\./)).toBeTruthy());
     } finally { release(); runner.mockRestore(); }
   });
@@ -472,7 +534,7 @@ describe('Scan and receive', () => {
     try {
       const user = await openScan(makeServices({ loadManifest: loaded, createRpc: () => Promise.resolve(withManifestChain(chainWithLogs(84532, 500, []))) }));
       await user.type(screen.getByLabelText('Start block'), '0'); await user.click(screen.getByRole('button', { name: 'Start scan' }));
-      await screen.findByRole('button', { name: 'Sweep this payment' });
+      await screen.findByRole('button', { name: /^Sweep this payment\b/ });
       act(() => { params.onQuarantine?.(0n); });
       const replacedBlock: Hex = `0x${'9'.repeat(64)}`;
       const invalidation = Promise.resolve(params.onReorg?.(0n, () => Promise.resolve(replacedBlock))).catch(() => undefined);
@@ -510,7 +572,7 @@ describe('Scan and receive', () => {
       const user = await openScan(makeServices({ loadManifest: loaded, createRpc: () => Promise.resolve(withManifestChain(chainWithLogs(84532, 500, []))) }));
       await user.type(screen.getByLabelText('Start block'), '0'); await user.click(screen.getByRole('button', { name: 'Start scan' }));
       await waitFor(() => expect(screen.getByText(/Finished\./)).toBeTruthy());
-      expect(screen.getAllByRole('button', { name: 'Sweep this payment' })).toHaveLength(2);
+      expect(screen.getAllByRole('button', { name: /^Sweep this payment\b/ })).toHaveLength(2);
       expect(screen.getByText(/name the same one-time address/)).toBeTruthy();
       expect(screen.getAllByText(/shares its one-time address with another router announcement/)).toHaveLength(2);
       expect(screen.queryByText(/paid directly, no GhostPay fee/)).toBeNull();
@@ -532,7 +594,7 @@ describe('Scan and receive', () => {
     try {
       const user = await openScan(makeServices({ loadManifest: loaded, createRpc: () => Promise.resolve(withManifestChain(chainWithLogs(84532, 500, []))) }));
       await user.type(screen.getByLabelText('Start block'), '0'); await user.click(screen.getByRole('button', { name: 'Start scan' }));
-      await screen.findByRole('button', { name: 'Sweep this payment' });
+      await screen.findByRole('button', { name: /^Sweep this payment\b/ });
       act(() => { params.onQuarantine?.(0n); });
       await act(async () => { await params.onReorg?.(0n, () => Promise.resolve(announcement.blockHash)); });
       const { createCurrentReconciliationVault } = await import('../lib/reconciliationVault');
@@ -655,7 +717,7 @@ describe('Scan and receive', () => {
     await waitFor(() => { expect(screen.getByText(/Finished\./)).toBeTruthy(); });
     await user.click(screen.getByRole('button', { name: 'Unlock tags' }));
     await user.type(await screen.findByLabelText(/Client tag/), 'Acme Corp');
-    await user.click(screen.getByRole('button', { name: 'Save tag' }));
+    await user.click(screen.getByRole('button', { name: /^Save tag\b/ }));
     await waitFor(() => expect(waiting).toBe(true));
     act(() => { clearSession(); generateSession(); });
     await act(async () => { release(); await gate; });
@@ -740,7 +802,8 @@ describe('Scan and receive', () => {
     expect(await screen.findByText(/UNSIGNED DEV MANIFEST/)).toBeTruthy();
     await user.type(screen.getByLabelText('Start block'), '0');
     await user.click(screen.getByRole('button', { name: 'Start scan' }));
-    expect((await screen.findByRole('alert')).textContent).toMatch(/do not match the deployment manifest/);
+    expect((await screen.findByRole('alert')).textContent).toContain(SOURCE_TRANSLATOR.t('scan.error.manifestMismatch'));
+    expect(rpc.calls.some((c) => c.method === 'eth_getLogs')).toBe(false);
   });
   it('aborts pending scan setup when identical seller keys are cleared and reimported', async () => {
     generateSession();

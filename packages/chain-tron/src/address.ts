@@ -3,7 +3,7 @@ import { keccak_256 } from '@noble/hashes/sha3.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
 import { createBase58check } from '@scure/base';
-import { fail } from './errors.js';
+import { fail, snapshotUint8Array } from './errors.js';
 
 /** Tron mainnet/testnet address prefix byte. */
 export const TRON_PREFIX = 0x41;
@@ -31,9 +31,10 @@ export type TronAddress = string & { readonly __tronAddress: true };
  * @security Public data only.
  */
 export function encodeTronAddress(raw: Uint8Array): TronAddress {
-  if (raw.length !== TRON_ADDRESS_BYTES) return fail('INVALID_LENGTH');
-  if (raw[0] !== TRON_PREFIX) return fail('INVALID_PREFIX');
-  return b58c.encode(raw) as TronAddress;
+  const snap = snapshotUint8Array(raw);
+  if (snap === undefined || snap.length !== TRON_ADDRESS_BYTES) return fail('INVALID_LENGTH');
+  if (snap[0] !== TRON_PREFIX) return fail('INVALID_PREFIX');
+  return b58c.encode(snap) as TronAddress;
 }
 
 /**
@@ -49,6 +50,9 @@ export function encodeTronAddress(raw: Uint8Array): TronAddress {
  */
 export function decodeTronAddress(address: string): Uint8Array {
   if (typeof address !== 'string') return fail('INVALID_ADDRESS');
+  if (address.length < 25 || address.length > 48) {
+    return fail(isBase58String(address) ? 'INVALID_LENGTH' : 'INVALID_ADDRESS');
+  }
   let raw: Uint8Array;
   try {
     raw = b58c.decode(address);

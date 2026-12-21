@@ -1,4 +1,4 @@
-import { CHAINS } from '@ghostpay/chain-adapters';
+import { CHAINS, ChainAdapterError } from '@ghostpay/chain-adapters';
 import { parseCompressedPoint, secretScalarFromBytes } from '@ghostpay/core-crypto';
 import {
   ZERO_ADDRESS,
@@ -11,7 +11,7 @@ import {
   type Address,
   type Hex,
 } from '@ghostpay/policy-scheme';
-import { recoverTypedDataAddress } from 'viem';
+import { getAddress, recoverTypedDataAddress } from 'viem';
 import { decodeFunctionData } from 'viem/utils';
 import { describe, expect, it } from 'vitest';
 import { PINNED_POLICY_DEPLOYMENTS, readAccount, readBalance, readWindow, verifyPolicyDeployment, chainNow, readNonceUsed } from './chain';
@@ -369,5 +369,89 @@ describe('edge cases', () => {
     const fresh = { window: 0n, bucket: 0n, current: 0n, previous: 0n };
     expect(() => planWithdraw({ record: rec1, view, token: '0xnot', balance: 1n, window: fresh, pendingSameToken: 0n, nowSec: 1n })).toThrow(/invalid address/);
     expect(() => planWithdraw({ record: rec1, view, token: ZERO_ADDRESS, balance: 1n, window: { ...fresh, current: -1n }, pendingSameToken: 0n, nowSec: 1n })).toThrow(/invalid input/);
+  });
+});
+
+describe('scheme-2 router filtering and spam-block fallback', () => {
+  const SPOOF_CALLER: Address = '0x9999999999999999999999999999999999999999';
+  const HEX_ROUTER = getAddress('0x1111111111111111111111111111111111abcdef');
+
+  it('passes deployment.router so multi-block scan narrows ERC-5564 spam blocks to the router lane and recovers genuine matches', async () => {
+    const { metadata } = vectorAnnouncement(500);
+    const genuineLog = scheme2Log({ stealth: a1.accountAddress, ephemeralPublicKey: a1.ephemeralPublicKey, metadata, block: 500, index: 0, caller: ROUTER });
+    const spamLog = scheme2Log({ stealth: a2.accountAddress, ephemeralPublicKey: a2.ephemeralPublicKey, metadata, block: 500, index: 1, caller: SPOOF_CALLER });
+    const logs = [genuineLog, spamLog];
+    const client = fakeChain(SEPOLIA, {
+      head: 501,
+      logs,
+      extra(method, params) {
+        if (method !== 'eth_getLogs') return undefined;
+        const f = params[0] as { address: string; topics: (Hex | null)[]; fromBlock: bigint; toBlock: bigint };
+        if (f.topics.length < 4 && f.fromBlock <= 500n && f.toBlock >= 500n) {
+          throw new ChainAdapterError('RESPONSE_TOO_LARGE', 'response exceeds cap');
+        }
+        const callerTopic = f.topics[3];
+        return logs.filter(
+          (l) =>
+            l.address.toLowerCase() === f.address.toLowerCase() &&
+            BigInt(l.blockNumber) >= f.fromBlock &&
+            BigInt(l.blockNumber) <= f.toBlock &&
+            (callerTopic == null || l.topics[3]?.toLowerCase() === callerTopic.toLowerCase()),
+        );
+      },
+    });
+    const fetched = await fetchScheme2Announcements({ chain: sepolia, client, deployment: DEPLOYMENT, cursor: { nextBlock: 499n } });
+    expect(fetched.truncated).toBe(false);
+    expect(fetched.cursor.nextBlock).toBe(502n);
+    expect(fetched.routerOnlyBlocks).toEqual([500n]);
+    expect(fetched.announcements).toHaveLength(1);
+    expect(fetched.announcements[0]).toMatchObject({
+      stealthAddress: getAddress(a1.accountAddress),
+      caller: ROUTER,
+      blockNumber: 500n,
+    });
+
+    const viewing = secretScalarFromBytes(hexToU8(a1.viewingPrivateKey));
+    const spend = parseCompressedPoint(hexToU8(a1.spendingPublicKey));
+    const matched = matchScheme2(fetched.announcements, viewing, spend, [a1.policyHash], DEPLOYMENT);
+    expect(matched).toHaveLength(1);
+    expect(matched[0]).toMatchObject({ accountAddress: a1.accountAddress, caller: ROUTER, blockNumber: 500n });
+  });
+
+  it('rejects non-router announcements (same-block and earlier-block) and matches EIP-55 vs lower/upper hex router addresses', async () => {
+    const { metadata } = vectorAnnouncement(500);
+    const earlierSpoof = scheme2Log({ stealth: a1.accountAddress, ephemeralPublicKey: a1.ephemeralPublicKey, metadata, block: 499, index: 0, caller: SPOOF_CALLER });
+    const sameBlockSpoof = scheme2Log({ stealth: a1.accountAddress, ephemeralPublicKey: a1.ephemeralPublicKey, metadata, block: 500, index: 0, caller: SPOOF_CALLER });
+    const genuineLog = scheme2Log({ stealth: a1.accountAddress, ephemeralPublicKey: a1.ephemeralPublicKey, metadata, block: 500, index: 1, caller: HEX_ROUTER });
+    const client = fakeChain(SEPOLIA, { head: 500, logs: [earlierSpoof, sameBlockSpoof, genuineLog] });
+    const hexDeployment = { ...DEPLOYMENT, router: HEX_ROUTER };
+    const f = await fetchScheme2Announcements({ chain: sepolia, client, deployment: hexDeployment, cursor: { nextBlock: 499n } });
+    expect(f.announcements).toHaveLength(3);
+    expect(f.announcements[2]?.caller).toBe(HEX_ROUTER);
+
+    const viewing = secretScalarFromBytes(hexToU8(a1.viewingPrivateKey));
+    const spend = parseCompressedPoint(hexToU8(a1.spendingPublicKey));
+    expect(matchScheme2([f.announcements[0]!, f.announcements[1]!], viewing, spend, [a1.policyHash], hexDeployment)).toEqual([]);
+
+    const lowerRouter: Address = `0x${HEX_ROUTER.slice(2).toLowerCase()}`;
+    const upperRouter: Address = `0x${HEX_ROUTER.slice(2).toUpperCase()}`;
+    const lowerDeployment = { ...DEPLOYMENT, router: lowerRouter };
+    const upperDeployment = { ...DEPLOYMENT, router: upperRouter };
+    expect(lowerDeployment.router).not.toBe(HEX_ROUTER);
+    expect(upperDeployment.router).not.toBe(HEX_ROUTER);
+
+    for (const dep of [lowerDeployment, upperDeployment]) {
+      const matched = matchScheme2(f.announcements, viewing, spend, [a1.policyHash], dep);
+      expect(matched).toHaveLength(1);
+      const merged = mergeMatches([], matched);
+      expect(merged).toHaveLength(1);
+      expect(merged[0]).toMatchObject({
+        accountAddress: a1.accountAddress,
+        caller: HEX_ROUTER,
+        blockNumber: 500n,
+        logIndex: 1,
+        transactionHash: genuineLog.transactionHash,
+      });
+    }
   });
 });

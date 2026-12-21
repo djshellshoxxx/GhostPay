@@ -84,6 +84,7 @@ export async function createSyntheticSettlementFixture(opts: {
     metadata: toHex(metadataBytes),
     blockNumber,
     blockHash,
+    blockTimestamp: String(NOW + 60),
     transactionHash: txHash,
     logIndex: txIndex,
   };

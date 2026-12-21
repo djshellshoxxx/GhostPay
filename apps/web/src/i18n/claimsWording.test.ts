@@ -198,6 +198,22 @@ function pageText(html: string): string {
 const SHIPPED_PAGES = ['index.html', 'help.html', 'privacy.html'] as const;
 const messages: Messages = SOURCE_CATALOG.messages;
 
+describe('script-free recovery guides', () => {
+  it.each(['help.html', 'privacy.html'])('%s warns about disclosure to the payer', (page) => {
+    const text = pageText(readFileSync(new URL(`../../${page}`, import.meta.url), 'utf8'));
+    expect(text).toContain('Never send the key to the original payer.');
+    expect(text).toContain('recover your master spending key without your viewing key');
+    expect(text).toContain('For a refund, send funds and keep the key private.');
+  });
+
+  it('explains direct sweep retention and clearing', () => {
+    const text = pageText(readFileSync(new URL('../../privacy.html', import.meta.url), 'utf8'));
+    expect(text).toContain('direct sweep attempt record can survive a browser restart');
+    expect(text).toContain('Clearing site data removes this local record');
+    expect(text).not.toContain('ends with the tab session');
+  });
+});
+
 describe('shipped wording: forbidden claims', () => {
   it('the English source catalog affirms none of them', () => {
     expect(Object.entries(messages).flatMap(([key, text]) => forbiddenClaims(key, text))).toEqual([]);
