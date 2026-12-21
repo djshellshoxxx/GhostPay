@@ -6328,3 +6328,19 @@ Acceptance:
 # Policy payment approval preflight against the durable journal (2026-12-14)
 
 Worker Codex, GP-PAYMENT-RECOVERY-FINAL. Branch `fix/policy-approval-journal-preflight-20261214`, base `2dc73377bb61f8286cd8b8de7eed9911cf85dfb4`. Own `apps/web/src/features/policy/send.ts`, the corresponding stale-mirror regression in `PolicyView.guard.test.tsx`, and this entry. Refuse a redundant ERC-20 approval when the payment guard is visible only to the authoritative journal. Verify the exact wallet request sequence and a distinct positive control. Reuse the wallet's existing in-lock admission hook. No changes to feature flags, journal internals, wallet, checkout, or the explicit-repeat contract on main.
+
+---
+
+# `@ghostpay/ux-presets` & `@ghostpay/ux-flow` TOCTOU, CryptoKey, state-invariant, and boundary hardening — 2026-12-21 UTC
+
+- Worker: Antigravity continuous-development agent (`ux-presets` + `ux-flow` lane).
+- Branch: `fix/ux-presets-flow-security-hardening`, base `origin/main` `26af5911131e6596b074e5ee185f1c7f39799374`.
+- Owned paths: `packages/ux-presets/src/{payAgain,seal,store,validate}.ts`, `packages/ux-flow/src/{proof,reconcile,ret,undo}.ts`, new `packages/ux-presets/src/hardening.regressions.test.ts`, new `packages/ux-presets/src/ux-presets.fuzz.test.ts`, new `packages/ux-flow/src/hardening.regressions.test.ts`, and this additive claim in `docs/ai/ACTIVE_WORK.md`.
+- Overlap & exclusion check: verified across all open PRs (#1022-#1050, including #1033/#1046/#1049) that neither `packages/ux-presets/**` nor `packages/ux-flow/**` has active PR edits. Excluded `ux-flow/src/embed.ts` and stopped products remain untouched per AGENTS.md stop-work directives.
+- Acceptance:
+  1. Write failing TDD regressions observed RED before fixes:
+     - `ux-presets`: eliminate `PayContext`/`PayAgainOptions` getter TOCTOU and null-`opts` `TypeError` in `payAgain.ts`; reject Proxy/accessor getters cleanly inside `validate.ts` & `store.ts`; harden `resolveKey`/`seal` native WebCrypto `CryptoKey` algorithm/usages getter checks and argument boundaries; validate `createPresetStore` options/storage/crypto adapters cleanly into `Result` without throwing raw `TypeError`, reject sparse blobs in `decode()`.
+     - `ux-flow`: eliminate getter TOCTOU & raw `TypeError` crashes on malformed/null inputs in `proof.ts` (`encodeProof`), `ret.ts` (`buildReturnUrl`, `isAllowedReturn`, `verifyProofOffline`), `reconcile.ts` (`assertInvoice`, `assertTransfer`, `assertTolerance`, `reconcile`, `confirm`, `transition` including sparse array holes), and `undo.ts` (`UndoQueue` clock/opts validation, string type guards before `ID_RE`/`KIND_RE`/`REF_RE`, safe-int `activatesAt` bound, single-read `restore` with `createdAt <= cancelledAt < activatesAt` window enforcement).
+  2. Add deterministic fuzz & property coverage in `packages/ux-presets/src/ux-presets.fuzz.test.ts` and preserve `packages/ux-flow/src/reconcile.fuzz.test.ts` + >=95% statements/functions/lines, >=90% branches V8 thresholds.
+  3. Verify `build`, `typecheck`, `lint`, `test` (with coverage), `scan-secrets.sh`, `package-map.mjs --check`, and independent code review before commit/push/PR.
+
