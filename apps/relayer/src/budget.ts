@@ -58,6 +58,14 @@ export class DailyBudget {
     }
   }
 
+  /** Atomically rolls to the current UTC day, reserving `wei` when within cap and returning the bound UTC day. */
+  public reserveDay(wei: bigint): { readonly ok: boolean; readonly day: number } {
+    this.roll();
+    if (this.spent + wei > this.limitWei) return { ok: false, day: this.day };
+    this.spent += wei;
+    return { ok: true, day: this.day };
+  }
+
   /**
    * Reserves `wei`.
    *
@@ -65,10 +73,7 @@ export class DailyBudget {
    * @returns False when it would exceed today's limit (nothing reserved).
    */
   public reserve(wei: bigint): boolean {
-    this.roll();
-    if (this.spent + wei > this.limitWei) return false;
-    this.spent += wei;
-    return true;
+    return this.reserveDay(wei).ok;
   }
 
   /**

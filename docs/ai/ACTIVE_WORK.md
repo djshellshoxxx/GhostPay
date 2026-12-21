@@ -6328,3 +6328,17 @@ Acceptance:
 # Policy payment approval preflight against the durable journal (2026-12-14)
 
 Worker Codex, GP-PAYMENT-RECOVERY-FINAL. Branch `fix/policy-approval-journal-preflight-20261214`, base `2dc73377bb61f8286cd8b8de7eed9911cf85dfb4`. Own `apps/web/src/features/policy/send.ts`, the corresponding stale-mirror regression in `PolicyView.guard.test.tsx`, and this entry. Refuse a redundant ERC-20 approval when the payment guard is visible only to the authoritative journal. Verify the exact wallet request sequence and a distinct positive control. Reuse the wallet's existing in-lock admission hook. No changes to feature flags, journal internals, wallet, checkout, or the explicit-repeat contract on main.
+
+---
+
+# Relayer abuse budget, daily budget TOCTOU, nonce RPC error & IPv4-mapped IPv6 normalization — 2026-12-21
+
+- Worker: Antigravity autonomous developer. Branch `fix/relayer-abuse-budget-ip-hardening`, base `origin/main` `26af5911131e6596b074e5ee185f1c7f39799374`.
+- Owned paths: `apps/relayer/src/{limiter,abuse,budget,service,clientip}.ts`, `apps/relayer/src/{abuse,clientip,units,api}.test.ts`, and this additive claim in `docs/ai/ACTIVE_WORK.md`.
+- Explicitly untouched (zero overlap with `#1035` Tor compatibility, `#1033`, `#1039`, `#1042`, `#911`, `#879`): `apps/relayer/src/{alerts,chain,config,main,ops,runtime,server,metrics,metricsServer}.ts`, `packages/relayer-guard/**`, `packages/ops-monitor/**`, `apps/web/**`, contracts, dependencies, workflows.
+- Acceptance:
+  1. `FailureBudgets.check()` never inserts clean keys or refreshes LRU positions, deletes expired entries, and skips disabled budgets (`max <= 0`).
+  2. `DailyBudget.reserveDay()` reserves and captures the UTC day atomically in one `roll()`, eliminating the `reserve()` + `currentDay` midnight TOCTOU in `RelayerService`.
+  3. `RelayerService` wraps `nonces.acquire()` in `op(...)` and preserves `503 rpc_unavailable` / `rpc_error` on pre-handoff nonce RPC failure instead of `send_failed`.
+  4. `normalizeIp` and `TrustedProxies` unwrap hex and expanded IPv4-mapped IPv6 addresses (`::ffff:c000:0204`) cleanly.
+  5. RED regression tests fail before fixes and pass after fixes across full `@ghostpay/relayer` (`test`, `typecheck`, `lint`, `build`) plus `scan-secrets.sh`, `check-actions-pinned.sh`, `check-tx-origin.sh`, and independent read-only review.
