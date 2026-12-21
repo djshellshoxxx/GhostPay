@@ -6512,3 +6512,27 @@ Acceptance:
   2. Add deterministic fuzz & property coverage in `packages/ux-presets/src/ux-presets.fuzz.test.ts` and preserve `packages/ux-flow/src/reconcile.fuzz.test.ts` + >=95% statements/functions/lines, >=90% branches V8 thresholds.
   3. Verify `build`, `typecheck`, `lint`, `test` (with coverage), `scan-secrets.sh`, `package-map.mjs --check`, and independent code review before commit/push/PR.
 
+## Tron signing, protobuf decoding, scanner, and key validation hardening — 2026-12-21 UTC
+
+Worker: Antigravity (`tron-hardening` lane). Branch: `fix/tron-adapter-signing-scan-hardening`. Base SHA: `origin/main` `26af5911131e6596b074e5ee185f1c7f39799374`.
+
+Owned paths:
+- `packages/tron-adapter/src/{errors.ts,tx.ts,protobuf.ts,scan.ts,rpc.ts,meta.ts,adapter.ts,fees.ts,address.ts}`
+- `packages/tron-adapter/src/hardening.regressions.test.ts` (new regression + seeded fuzz tests)
+- `packages/chain-tron/src/{errors.ts,trc20.ts,adapter.ts,stealth.ts,meta.ts,address.ts}`
+- `packages/chain-tron/src/hardening.regressions.test.ts` (new regression + seeded fuzz tests)
+- This additive claim in `docs/ai/ACTIVE_WORK.md`.
+
+Zero open PR overlap verified on `packages/tron-adapter/**` and `packages/chain-tron/**`. Keep stopped/dormant features untouched.
+
+Acceptance:
+- `tron-adapter/src/tx.ts`: `signTronTx` snapshots `tx.txID` and unshared non-empty `tx.rawData` once (closing getter TOCTOU), checks `equalBytes(recovered, pub)` over full 33-byte keys, `rawData` snapshots `c.refBlock` once, and `encodeSignedTransactionHex` validates unshared non-empty `rawData` + `sha256(rawData) === txID`.
+- `tron-adapter/src/{errors.ts,tx.ts,protobuf.ts,meta.ts,address.ts}` & `chain-tron/src/{errors.ts,meta.ts,address.ts}`: enforce `I64_MAX`, `typeof === 'bigint'`, realm-safe intrinsic `%TypedArray%` snapshotting (`snapshotUint8Array`, rejecting `Proxy`, forged `Symbol.toStringTag` views, `SharedArrayBuffer`, and detached `ArrayBuffer` while preserving cross-realm `Uint8Array` compatibility), non-overflow varint/field checks (`field << 3`), wire type 2 on field 11 in `decodeRawTx`, canonical refBlock/timestamp/expiration/feeLimit/amount validation.
+- `tron-adapter/src/{scan.ts,rpc.ts,meta.ts}` (`AUD-P1-05`): reject `0n` TRC-20 amounts, multi-entry failed `ret`, spoofed non-`41`/20-byte contract log prefixes, top-level `r['result'] === 'FAILED'` responses, `pageSize` `NaN`/non-integer, RPC path control/percent-encoded traversal chars (`\n/\r/\t/%2e/%2f/%3f/%23/%5c`), and `GhostPayCryptoError` leakage (including `VIEW_TAG_MISMATCH -> KEY_MISMATCH`); validate spending/viewing keys before deriving addresses/stealth keys while preserving existing `SOLANA-TRON-02` `scan.test.ts` and omitted-receipt test contracts.
+- `tron-adapter/src/{adapter.ts,fees.ts,address.ts,scan.ts}` & `chain-tron/src/{trc20.ts,adapter.ts,stealth.ts,meta.ts,address.ts}`: snapshot getters (`feeLimit`, `amount`, `asset`, `recipient`, `payer`, `refBlock`, `params`, `trustedTokens`, `txID`, `range`, `announcement`), validate null/object/signal args cleanly without untyped `TypeError` leaks, freeze `TRON_FEES`, enforce strict Base58 length precheck, and guard against `Array`/prototype lookups.
+- Regressions FAIL before fixes and PASS after fixes; `@ghostpay/tron-adapter` + `@ghostpay/chain-tron` tests/coverage/typecheck/lint/build, `@ghostpay/web` Tron checks, `@ghostpay/cli`, `scripts/scan-secrets.sh`, and independent read-only review PASS.
+
+Status: COMPLETED & QUALIFIED (`2026-12-21`):
+- `@ghostpay/tron-adapter`: `build`, `typecheck`, `lint`, Vitest 11/11 files, 115/115 tests passed (incl. 1,000-trial seeded fuzz, `node:vm` cross-realm, `Proxy`/`SharedArrayBuffer`/detached-buffer, getter TOCTOU, RPC path control-char, and `VIEW_TAG_MISMATCH -> KEY_MISMATCH` checks); coverage **95.35% Stmts, 94.27% Branch, 100% Funcs, 97.69% Lines**.
+- `@ghostpay/chain-tron`: `build`, `typecheck`, `lint`, Vitest 7/7 files, 60/60 tests passed (incl. 1,000-run fast-check fuzz & mid-call zeroize isolation); coverage **96.66% Stmts, 94.15% Branch, 100% Funcs, 100% Lines**.
+- Downstream checks: `@ghostpay/cli` `typecheck` + 3/3 affected files (132/132 tests); `@ghostpay/web` `typecheck` + 5/5 `src/features/tron` files (66/66 tests); `bash scripts/scan-secrets.sh` clean; independent read-only review (`0b32e9b41c852f332e91ceba07de7150`) -> **PASS (0 Critical/High/Medium)**.
