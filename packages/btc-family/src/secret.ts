@@ -1,6 +1,7 @@
 import { secp256k1 } from '@noble/curves/secp256k1.js';
 import { bytesToNumberBE } from '@noble/curves/utils.js';
 import { fail } from './errors.js';
+import { safeZeroizeOne, snapshotBytes, snapshotScalar } from './guards.js';
 
 declare const secretBrand: unique symbol;
 declare const pointBrand: unique symbol;
@@ -47,16 +48,30 @@ class SecretBytes extends Uint8Array<ArrayBuffer> {
 
 /** @internal Wrap raw bytes (already validated) as a redacting secret. Copies. */
 export function wrapSecret(bytes: Uint8Array): SecretScalar {
-  const s = new SecretBytes(bytes.length);
-  s.set(bytes);
+  const copy = snapshotBytes(bytes, 32, 32, 'INVALID_SCALAR');
+  const s = new SecretBytes(copy.length);
+  try {
+    s.set(copy);
+  } finally {
+    safeZeroizeOne(copy);
+  }
   return s as unknown as SecretScalar;
 }
 
 /** @internal True when `bytes` is a canonical scalar encoding in [1, n-1]. */
 export function isScalarBytes(bytes: Uint8Array): boolean {
-  if (bytes.length !== 32) return false;
-  const v = bytesToNumberBE(bytes);
-  return v >= 1n && v < CURVE_ORDER;
+  let copy: Uint8Array;
+  try {
+    copy = snapshotBytes(bytes, 32, 32, 'INVALID_SCALAR');
+  } catch {
+    return false;
+  }
+  try {
+    const v = bytesToNumberBE(copy);
+    return v >= 1n && v < CURVE_ORDER;
+  } finally {
+    safeZeroizeOne(copy);
+  }
 }
 
 /**
@@ -72,8 +87,12 @@ export function isScalarBytes(bytes: Uint8Array): boolean {
  * constant-time guarantee for any operation in this package.
  */
 export function secretScalarFromBytes(bytes: Uint8Array): SecretScalar {
-  if (!isScalarBytes(bytes)) fail('INVALID_SCALAR');
-  return wrapSecret(bytes);
+  const copy = snapshotScalar(bytes, 'INVALID_SCALAR');
+  try {
+    return wrapSecret(copy);
+  } finally {
+    safeZeroizeOne(copy);
+  }
 }
 
 /**
@@ -84,10 +103,11 @@ export function secretScalarFromBytes(bytes: Uint8Array): SecretScalar {
  *
  * @param secret Secret to expose.
  * @returns A fresh plain `Uint8Array` copy.
+ * @throws {BtcFamilyError} `INVALID_SCALAR` on invalid, detached, or shared buffers.
  * @security The copy is unprotected; callers own its confidentiality.
  */
 export function unsafeRevealSecret(secret: SecretScalar): Uint8Array {
-  return new Uint8Array(secret);
+  return snapshotBytes(secret, 32, 32, 'INVALID_SCALAR');
 }
 
 /**
@@ -95,12 +115,14 @@ export function unsafeRevealSecret(secret: SecretScalar): Uint8Array {
  *
  * @remarks JavaScript engines may have copied the data (JIT, GC compaction,
  * structured clone, bigint intermediates), so this reduces but cannot eliminate residue.
+ * Invalid, detached, or revoked buffers are skipped without throwing so all remaining
+ * buffers are still wiped.
  *
  * @param buffers Buffers to overwrite in place.
  * @security Not a guarantee of erasure.
  */
 export function zeroize(...buffers: readonly Uint8Array[]): void {
-  for (const b of buffers) b.fill(0);
+  for (const b of buffers) safeZeroizeOne(b);
 }
 
 /**
@@ -115,11 +137,12 @@ export function zeroize(...buffers: readonly Uint8Array[]): void {
  * @security Public data only.
  */
 export function parseCompressedPoint(bytes: Uint8Array): CompressedPoint {
-  if (bytes.length !== 33 || (bytes[0] !== 0x02 && bytes[0] !== 0x03)) fail('INVALID_POINT');
+  const copy = snapshotBytes(bytes, 33, 33, 'INVALID_POINT');
+  if (copy[0] !== 0x02 && copy[0] !== 0x03) return fail('INVALID_POINT');
   try {
-    secp256k1.Point.fromBytes(bytes);
+    secp256k1.Point.fromBytes(copy);
   } catch {
     return fail('INVALID_POINT');
   }
-  return Uint8Array.from(bytes) as CompressedPoint;
+  return copy as CompressedPoint;
 }
