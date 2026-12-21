@@ -37,6 +37,14 @@ Same day: the checker's two reviewed fail-closed corrections (#819 comments 7403
 regressions: duplicate successful fuzz results keep the lower depth; report sizes must equal the given report; gate
 mode accepts only analysis outcome "success" (the patched step's outcome), matching `release.yml`.
 
+# Strict QR classification fuzz and stress tests (PR #934 salvage) — 2026-12-21
+
+- Worker: Antigravity execution coordinator. Branch `test/qr-kinds-strict-934`, base `origin/main` `26af5911131e6596b074e5ee185f1c7f39799374`.
+- Owned paths: `apps/web/src/lib/qrKinds.strictValidation.test.ts` (ported from `origin/test/gp-qr-290-final-20261209`, PR #934) and this claim entry.
+- Acceptance: 10,000-case seeded `fast-check` fuzz and 5,000-operation stateful stress tests pass on `main`; eslint, `@ghostpay/web` typecheck, and `scripts/scan-secrets.sh` clean. No runtime, workflow, dependency, or CODEOWNERS changes; zero overlap with PRs #1033, #1039, and #1042.
+
+---
+
 # GP-CS-ENGINEERING-01 • dormant confidential payment review (2026-12-15)
 
 Codex coordinator on `feat/gp-cs-01-dormant-review`, base `2dc73377bb61f8286cd8b8de7eed9911cf85dfb4`. Scope per #990 revision 3. Reviewed open PRs, remote branches and released lease generation 88. Additive claim only.
