@@ -86,29 +86,80 @@ async function readCapped(res: Response, max: number, signal: AbortSignal): Prom
     all.set(c, off);
     off += c.byteLength;
   }
-  return new TextDecoder().decode(all);
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(all);
+  } catch {
+    throw RESPONSE_LIMIT_FAILURE;
+  }
 }
 
 /** https only (localhost / 127.0.0.1 / [::1] may use http for a local devnet). */
 export function createHttpRpc(o: HttpRpcOptions): TronRpc {
+  if (o === null || typeof o !== 'object') return fail('INVALID_INPUT');
+  const rawBase = o.baseUrl;
+  if (typeof rawBase !== 'string') return fail('INVALID_INPUT');
   let u: URL;
   try {
-    u = new URL(o.baseUrl);
+    u = new URL(rawBase);
   } catch {
     return fail('INVALID_INPUT');
   }
   const local = u.hostname === 'localhost' || u.hostname === '127.0.0.1' || u.hostname === '[::1]';
   if (u.protocol !== 'https:' && !(local && u.protocol === 'http:')) return fail('INSECURE_ENDPOINT');
   // A query or fragment would absorb the appended API path. Use apiKey for header authentication.
-  if (u.username !== '' || u.password !== '' || o.baseUrl.includes('?') || o.baseUrl.includes('#')) return fail('INVALID_INPUT');
-  const f = o.fetch ?? globalThis.fetch;
-  const base = u.toString().replace(/\/$/, '');
+  if (u.username !== '' || u.password !== '' || rawBase.includes('?') || rawBase.includes('#')) return fail('INVALID_INPUT');
+  const apiKey = o.apiKey;
+  if (apiKey !== undefined && typeof apiKey !== 'string') return fail('INVALID_INPUT');
+  const customFetch = o.fetch;
+  if (customFetch !== undefined && typeof customFetch !== 'function') return fail('INVALID_INPUT');
+  const f = customFetch ?? globalThis.fetch;
+  if (typeof f !== 'function') return fail('INVALID_INPUT');
+  const base = u.toString().replace(/\/+$/, '');
+  const basePath = u.pathname.replace(/\/+$/, '');
   const timeoutMs = o.timeoutMs ?? 15_000;
-  if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 0 || timeoutMs > 2_147_483_647) return fail('INVALID_INPUT');
+  if (typeof timeoutMs !== 'number' || !Number.isSafeInteger(timeoutMs) || timeoutMs < 0 || timeoutMs > 2_147_483_647) {
+    return fail('INVALID_INPUT');
+  }
+  const hasControlChar = (s: string): boolean => {
+    for (let i = 0; i < s.length; i++) {
+      const c = s.charCodeAt(i);
+      if (c <= 0x1f || c === 0x7f) return true;
+    }
+    return false;
+  };
   return {
     async post(path, body, signal) {
-      if (!path.startsWith('/')) return fail('INVALID_INPUT');
+      if (
+        typeof path !== 'string' ||
+        !path.startsWith('/') ||
+        path.startsWith('//') ||
+        hasControlChar(path) ||
+        /[?#\\]/.test(path) ||
+        /%(?:2e|2f|5c|3f|23)/i.test(path) ||
+        path.includes('..')
+      ) {
+        return fail('INVALID_INPUT');
+      }
+      let resolved: URL;
+      try {
+        resolved = new URL(base + path);
+      } catch {
+        return fail('INVALID_INPUT');
+      }
+      if (resolved.origin !== u.origin || !resolved.pathname.startsWith(basePath)) {
+        return fail('INVALID_INPUT');
+      }
       if (isAborted(signal)) return fail('ABORTED');
+      let payload: string;
+      try {
+        const serialized = JSON.stringify(body);
+        if (isAborted(signal)) return fail('ABORTED');
+        if (typeof serialized !== 'string') return fail('INVALID_INPUT');
+        payload = serialized;
+      } catch {
+        if (isAborted(signal)) return fail('ABORTED');
+        return fail('INVALID_INPUT');
+      }
       const controller = new AbortController();
       const abort = () => controller.abort();
       signal?.addEventListener('abort', abort, { once: true });
@@ -116,13 +167,12 @@ export function createHttpRpc(o: HttpRpcOptions): TronRpc {
       let text: string;
       let received: Response | undefined;
       try {
-        const payload = JSON.stringify(body);
         const res = await interruptible(() => f(base + path, {
           method: 'POST',
           headers: {
             'content-type': 'application/json',
             accept: 'application/json',
-            ...(o.apiKey === undefined ? {} : { 'TRON-PRO-API-KEY': o.apiKey }),
+            ...(apiKey === undefined ? {} : { 'TRON-PRO-API-KEY': apiKey }),
           },
           body: payload,
           redirect: 'error',
@@ -189,7 +239,15 @@ export async function getNowBlock(rpc: TronRpc, signal?: AbortSignal): Promise<T
 
 /** Blocks in [from, to] (inclusive), in order, via `/wallet/getblockbylimitnext` (end exclusive, UNVERIFIED). */
 export async function getBlockRange(rpc: TronRpc, from: bigint, to: bigint, signal?: AbortSignal): Promise<TronBlock[]> {
-  if (from < 0n || to < from || to > BigInt(Number.MAX_SAFE_INTEGER)) return fail('INVALID_INPUT');
+  if (
+    typeof from !== 'bigint' ||
+    typeof to !== 'bigint' ||
+    from < 0n ||
+    to < from ||
+    to >= BigInt(Number.MAX_SAFE_INTEGER)
+  ) {
+    return fail('INVALID_INPUT');
+  }
   const resp = asRecord(await rpc.post('/wallet/getblockbylimitnext', { startNum: Number(from), endNum: Number(to) + 1 }, signal));
   const list = resp['block'];
   if (list !== undefined && !Array.isArray(list)) return fail('INVALID_RESPONSE');
@@ -212,21 +270,43 @@ export interface TronTxInfo {
 
 /** `/wallet/gettransactioninfobyid`. */
 export async function getTransactionInfo(rpc: TronRpc, txID: string, signal?: AbortSignal): Promise<TronTxInfo> {
+  if (typeof txID !== 'string' || txID.length === 0) return fail('INVALID_INPUT');
   const r = asRecord(await rpc.post('/wallet/gettransactioninfobyid', { value: txID }, signal));
   if (r['id'] !== txID) return fail('INVALID_RESPONSE');
+  const topResult = r['result'];
+  if (topResult !== undefined && typeof topResult !== 'string') return fail('INVALID_RESPONSE');
   const receipt = r['receipt'] === undefined ? {} : asRecord(r['receipt']);
   const result = receipt['result'];
+  if (result !== undefined && typeof result !== 'string') return fail('INVALID_RESPONSE');
   const rawLogs = r['log'] === undefined ? [] : r['log'];
   if (!Array.isArray(rawLogs)) return fail('INVALID_RESPONSE');
-  const logs = rawLogs.map((l) => {
-    const o = asRecord(l);
-    const topics = o['topics'] ?? [];
-    if (typeof o['address'] !== 'string' || !Array.isArray(topics) || topics.some((t) => typeof t !== 'string')) {
+  const logs: { readonly address: string; readonly topics: readonly string[]; readonly data: string }[] = [];
+  for (let i = 0; i < rawLogs.length; i++) {
+    if (!Object.hasOwn(rawLogs, i)) return fail('INVALID_RESPONSE');
+    const o = asRecord(rawLogs[i]);
+    const addr = o['address'];
+    const rawTopics = o['topics'] ?? [];
+    if (typeof addr !== 'string' || !Array.isArray(rawTopics)) {
       return fail('INVALID_RESPONSE');
     }
-    return { address: o['address'].toLowerCase(), topics: (topics as string[]).map((t) => t.toLowerCase()), data: (typeof o['data'] === 'string' ? o['data'] : '').toLowerCase() };
-  });
-  return { id: txID, resultOk: result === undefined || result === 'SUCCESS', logs };
+    const topics: string[] = [];
+    for (let j = 0; j < rawTopics.length; j++) {
+      if (!Object.hasOwn(rawTopics, j) || typeof rawTopics[j] !== 'string') {
+        return fail('INVALID_RESPONSE');
+      }
+      topics.push((rawTopics[j] as string).toLowerCase());
+    }
+    const data = o['data'];
+    if (data !== undefined && typeof data !== 'string') return fail('INVALID_RESPONSE');
+    logs.push({
+      address: addr.toLowerCase(),
+      topics,
+      data: (data ?? '').toLowerCase(),
+    });
+  }
+  const topOk = topResult === undefined || topResult === 'SUCCESS';
+  const receiptOk = result === undefined || result === 'SUCCESS';
+  return { id: txID, resultOk: topOk && receiptOk, logs };
 }
 
 /** `/wallet/getchainparameters` raw response. */

@@ -31,7 +31,12 @@ function dst(tag: string): Uint8Array {
  * @returns 64-byte digest.
  */
 export function taggedSha512(tag: string, ...parts: readonly Uint8Array[]): Uint8Array {
-  return sha512(concatBytes(dst(tag), ...parts));
+  const preimage = concatBytes(dst(tag), ...parts);
+  try {
+    return sha512(preimage);
+  } finally {
+    preimage.fill(0);
+  }
 }
 
 /**
@@ -42,7 +47,12 @@ export function taggedSha512(tag: string, ...parts: readonly Uint8Array[]): Uint
  * @returns 32-byte digest.
  */
 export function taggedSha256(tag: string, ...parts: readonly Uint8Array[]): Uint8Array {
-  return sha256(concatBytes(dst(tag), ...parts));
+  const preimage = concatBytes(dst(tag), ...parts);
+  try {
+    return sha256(preimage);
+  } finally {
+    preimage.fill(0);
+  }
 }
 
 /**

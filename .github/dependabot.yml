@@ -18,11 +18,10 @@ updates:
       interval: weekly
       day: monday
     open-pull-requests-limit: 5
-    # The fhEVM plugin validates exact paired Solidity/SDK versions; upgrade this stack together.
+    # FHE canceled by owner on 2026-12-13; do not propose FHE upgrades.
     ignore:
-      - dependency-name: "@fhevm/solidity"
-        update-types: ["version-update:semver-minor", "version-update:semver-major"]
-      - dependency-name: "@zama-fhe/relayer-sdk"
+      - dependency-name: "@fhevm/*"
+      - dependency-name: "@zama-fhe/*"
     groups:
       # Dependabot assigns a dependency to the first group it matches, so this group has to stay first. A viem bump
       # must move the root override (@0xbow/privacy-pools-core-sdk subtree) and the workspace pins in one PR, so it is

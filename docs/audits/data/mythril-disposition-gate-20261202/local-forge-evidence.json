@@ -1,0 +1,426 @@
+{
+ "test/MythrilExpiryDispositions.t.sol:MythrilExpiryPolicyTest": {
+  "test_results": {
+   "testFuzz_exp2_producerTimestampOnlyGatesAcceptance(uint256,uint256)": {
+    "status": "Success",
+    "kind": {
+     "Fuzz": {
+      "runs": 10000
+     }
+    }
+   },
+   "testFuzz_exp3_producerTimestampOnlyGatesAcceptance(uint256,uint256)": {
+    "status": "Success",
+    "kind": {
+     "Fuzz": {
+      "runs": 10000
+     }
+    }
+   },
+   "test_exp2_atDeadline_inclusiveAndStartsFullDelay()": {
+    "status": "Success",
+    "kind": {
+     "Unit": {}
+    }
+   },
+   "test_exp2_deadlineBoundsSubmissionNotExecution()": {
+    "status": "Success",
+    "kind": {
+     "Unit": {}
+    }
+   },
+   "test_exp2_exp3_implementationModelNeverPassesAuthorization()": {
+    "status": "Success",
+    "kind": {
+     "Unit": {}
+    }
+   },
+   "test_exp2_lateAcceptedRequestStaysCancellableForFullDelay()": {
+    "status": "Success",
+    "kind": {
+     "Unit": {}
+    }
+   },
+   "test_exp2_mythrilCounterexample_bothBranchesRevertWithoutEffect()": {
+    "status": "Success",
+    "kind": {
+     "Unit": {}
+    }
+   },
+   "test_exp2_mythrilCounterexample_decodesToZeroDeadlineOrder()": {
+    "status": "Success",
+    "kind": {
+     "Unit": {}
+    }
+   },
+   "test_exp2_oneSecondAfterDeadline_revertsWithoutEffect()": {
+    "status": "Success",
+    "kind": {
+     "Unit": {}
+    }
+   },
+   "test_exp2_oneSecondBeforeDeadline_accepts()": {
+    "status": "Success",
+    "kind": {
+     "Unit": {}
+    }
+   },
+   "test_exp2_replayAfterExpiry_rejectedByDeadlineThenByNonce()": {
+    "status": "Success",
+    "kind": {
+     "Unit": {}
+    }
+   },
+   "test_exp2_wrongChainOrCloneAtDeadline_revertsInvalidSignature()": {
+    "status": "Success",
+    "kind": {
+     "Unit": {}
+    }
+   },
+   "test_exp3_atDeadline_inclusiveAndStartsFullTimelock()": {
+    "status": "Success",
+    "kind": {
+     "Unit": {}
+    }
+   },
+   "test_exp3_deadlineBoundsSubmissionNotExecution()": {
+    "status": "Success",
+    "kind": {
+     "Unit": {}
+    }
+   },
+   "test_exp3_lateAcceptedProposalStaysCancellableForFullTimelock()": {
+    "status": "Success",
+    "kind": {
+     "Unit": {}
+    }
+   },
+   "test_exp3_mythrilCounterexample_bothBranchesRevertWithoutEffect()": {
+    "status": "Success",
+    "kind": {
+     "Unit": {}
+    }
+   },
+   "test_exp3_mythrilCounterexample_decodesToFarFutureDeadline()": {
+    "status": "Success",
+    "kind": {
+     "Unit": {}
+    }
+   },
+   "test_exp3_oneSecondAfterDeadline_revertsWithoutEffect()": {
+    "status": "Success",
+    "kind": {
+     "Unit": {}
+    }
+   },
+   "test_exp3_oneSecondBeforeDeadline_accepts()": {
+    "status": "Success",
+    "kind": {
+     "Unit": {}
+    }
+   },
+   "test_exp3_replayAfterExpiry_rejectedByDeadlineThenByNonce()": {
+    "status": "Success",
+    "kind": {
+     "Unit": {}
+    }
+   },
+   "test_exp3_wrongChainAtDeadline_revertsInvalidSignature()": {
+    "status": "Success",
+    "kind": {
+     "Unit": {}
+    }
+   }
+  }
+ },
+ "test/MythrilExpiryDispositions.t.sol:MythrilExpirySweepTest": {
+  "test_results": {
+   "testFuzz_exp1_producerTimestampOnlyGatesAcceptance(uint256,uint256)": {
+    "status": "Success",
+    "kind": {
+     "Fuzz": {
+      "runs": 10000
+     }
+    }
+   },
+   "test_exp1_atDeadline_inclusiveOnBothEntryPoints()": {
+    "status": "Success",
+    "kind": {
+     "Unit": {}
+    }
+   },
+   "test_exp1_expiredUnusedOrder_staysDeadAfterNonceIsReused()": {
+    "status": "Success",
+    "kind": {
+     "Unit": {}
+    }
+   },
+   "test_exp1_mythrilCounterexample_bothBranchesRevertWithoutEffect()": {
+    "status": "Success",
+    "kind": {
+     "Unit": {}
+    }
+   },
+   "test_exp1_mythrilCounterexample_decodesToZeroDeadlineOrder()": {
+    "status": "Success",
+    "kind": {
+     "Unit": {}
+    }
+   },
+   "test_exp1_oneSecondAfterDeadline_revertsOnBothEntryPointsWithoutEffect()": {
+    "status": "Success",
+    "kind": {
+     "Unit": {}
+    }
+   },
+   "test_exp1_oneSecondBeforeDeadline_sweeps()": {
+    "status": "Success",
+    "kind": {
+     "Unit": {}
+    }
+   },
+   "test_exp1_replayAfterExpiry_rejectedByDeadlineThenByNonce()": {
+    "status": "Success",
+    "kind": {
+     "Unit": {}
+    }
+   },
+   "test_exp1_sameNonceReplacementRevokesOrderBeforeItsDeadline()": {
+    "status": "Success",
+    "kind": {
+     "Unit": {}
+    }
+   },
+   "test_exp1_wrongChainOrRelayerAtDeadline_revertsInvalidSignature()": {
+    "status": "Success",
+    "kind": {
+     "Unit": {}
+    }
+   }
+  }
+ },
+ "test/MythrilFactoryDispositions.t.sol:MythrilFactoryDispositionsTest": {
+  "test_results": {
+   "testFuzz_R10_callTargetsAreFixedForAnyCallerInput(address,address,uint256,bytes32,address)": {
+    "status": "Success",
+    "kind": {
+     "Fuzz": {
+      "runs": 10000
+     }
+    }
+   },
+   "test_R11_falseReturnWithFunds_waivesWithoutAnyBalanceChange()": {
+    "status": "Success",
+    "kind": {
+     "Unit": {}
+    }
+   },
+   "test_R11_falseReturnWithoutFunds_revertsFeeTransferFailed()": {
+    "status": "Success",
+    "kind": {
+     "Unit": {}
+    }
+   },
+   "test_R11_gasStarvationOfOrdinaryFeeTransferNeverWaives()": {
+    "status": "Success",
+    "kind": {
+     "Unit": {}
+    }
+   },
+   "test_R11_noReturnDataToken_collectsExactFee_insufficientAllowanceReverts()": {
+    "status": "Success",
+    "kind": {
+     "Unit": {}
+    }
+   },
+   "test_R11_nonCanonicalTrue_movingFundsReverts_notMovingWaives()": {
+    "status": "Success",
+    "kind": {
+     "Unit": {}
+    }
+   },
+   "test_R11_residual_gasHungryFeeTokenCanBeStarvedIntoWaiver()": {
+    "status": "Success",
+    "kind": {
+     "Unit": {}
+    }
+   },
+   "test_R11_revertingTransferWithInsufficientAllowance_doesNotWaive()": {
+    "status": "Success",
+    "kind": {
+     "Unit": {}
+    }
+   },
+   "test_R11_revertingTransferWithReturnDataBomb_waivesWithBoundedCopy()": {
+    "status": "Success",
+    "kind": {
+     "Unit": {}
+    }
+   },
+   "test_R4_R5_doubleInitAndImplementationInitRevert()": {
+    "status": "Success",
+    "kind": {
+     "Unit": {}
+    }
+   },
+   "test_R4_cloneFallbackRevertsWithoutPanic_receiveAccepts()": {
+    "status": "Success",
+    "kind": {
+     "Unit": {}
+    }
+   },
+   "test_R4_cloneRuntimeIsExactEip1167_pc30IsGasNotInvalid()": {
+    "status": "Success",
+    "kind": {
+     "Unit": {}
+    }
+   },
+   "test_R4_mythrilCloneAccountAddressIsCreateNonceZeroOfModelFactory()": {
+    "status": "Success",
+    "kind": {
+     "Unit": {}
+    }
+   },
+   "test_R4_mythrilImplementationModelIsRejectedByConstructor()": {
+    "status": "Success",
+    "kind": {
+     "Unit": {}
+    }
+   },
+   "test_R5_R6_R9_R10_exactCallOrderAndOnlyGuardWrites()": {
+    "status": "Success",
+    "kind": {
+     "Unit": {}
+    }
+   },
+   "test_R5_R9_feeCallbackCannotPreInitialiseHijackOrBlockTheClone()": {
+    "status": "Success",
+    "kind": {
+     "Unit": {}
+    }
+   },
+   "test_R5_R9_reentrantFeeTokenCannotReenterBeforeCreate2OrInitialize()": {
+    "status": "Success",
+    "kind": {
+     "Unit": {}
+    }
+   },
+   "test_R5_foreignCloneCannotBeInitialisedByThirdParty()": {
+    "status": "Success",
+    "kind": {
+     "Unit": {}
+    }
+   },
+   "test_R5_initializeFailureAfterFeePullRollsBackFee()": {
+    "status": "Success",
+    "kind": {
+     "Unit": {}
+    }
+   },
+   "test_R5_initializeIssuesNoExternalCallBelowTheClone()": {
+    "status": "Success",
+    "kind": {
+     "Unit": {}
+    }
+   },
+   "test_R6_feeFreeDeployMakesNoTokenCallAndReleasesGuard()": {
+    "status": "Success",
+    "kind": {
+     "Unit": {}
+    }
+   },
+   "test_R6_guardIsHeldDuringInitialize_reentryFromCloneReverts()": {
+    "status": "Success",
+    "kind": {
+     "Unit": {}
+    }
+   },
+   "test_R7_R8_feeReadsAreStaticCalls_mutatingReadsFailClosed()": {
+    "status": "Success",
+    "kind": {
+     "Unit": {}
+    }
+   },
+   "test_R7_R8_feeTokenWithoutCodeFailsClosed_feeFreeFactoryUnaffected()": {
+    "status": "Success",
+    "kind": {
+     "Unit": {}
+    }
+   },
+   "test_R7_recipientBalanceOfRevertFailsClosedWithFullRollback()": {
+    "status": "Success",
+    "kind": {
+     "Unit": {}
+    }
+   },
+   "test_R8_allowanceRevertFailsClosedWithFullRollback()": {
+    "status": "Success",
+    "kind": {
+     "Unit": {}
+    }
+   },
+   "test_R9_create2FailureAfterFeeCallRevertsAtomically()": {
+    "status": "Success",
+    "kind": {
+     "Unit": {}
+    }
+   },
+   "test_R9_frontRunSameSaltDeploysVictimPolicy_victimPaysNothing()": {
+    "status": "Success",
+    "kind": {
+     "Unit": {}
+    }
+   },
+   "test_R9_otherFactoryWithSameImplementationCannotOccupyAddress()": {
+    "status": "Success",
+    "kind": {
+     "Unit": {}
+    }
+   },
+   "test_replay_R11_twoCallerSequenceWaivesOnlyBecauseTokenReturnsFalse()": {
+    "status": "Success",
+    "kind": {
+     "Unit": {}
+    }
+   },
+   "test_replay_R5_R9_R10_attackerTokenWithMythrilArguments()": {
+    "status": "Success",
+    "kind": {
+     "Unit": {}
+    }
+   },
+   "test_replay_R7_R8_secondIdenticalDeployRevertsBeforeAnyTokenCall()": {
+    "status": "Success",
+    "kind": {
+     "Unit": {}
+    }
+   },
+   "test_replay_allMythrilCreationStepsAreInfeasible()": {
+    "status": "Success",
+    "kind": {
+     "Unit": {}
+    }
+   }
+  }
+ },
+ "test/MythrilFactoryPostFeeRead.t.sol:MythrilFactoryPostFeeReadTest": {
+  "test_results": {
+   "test_postFailurePayerReadOutageRollsBackAndSameDeploymentCanRetry()": {
+    "status": "Success",
+    "kind": {
+     "Unit": {}
+    }
+   }
+  }
+ },
+ "test/MythrilFactoryTransferAfterReads.t.sol:MythrilFactoryTransferAfterReadsTest": {
+  "test_results": {
+   "test_R13_failedPriorReadMeansTransferNeverRunsAndDeployRetries()": {
+    "status": "Success",
+    "kind": {
+     "Unit": {}
+    }
+   }
+  }
+ }
+}

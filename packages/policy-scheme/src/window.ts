@@ -22,21 +22,27 @@ export interface WindowLeaf {
 
 /** @internal */
 function checkState(s: WindowState): WindowState {
-  for (const k of ['window', 'bucket'] as const) {
-    if (typeof s[k] !== 'bigint' || s[k] < 0n || s[k] > MAX_UINT64) fail('INVALID_INPUT', `state.${k}`);
-  }
-  for (const k of ['current', 'previous'] as const) {
-    if (typeof s[k] !== 'bigint' || s[k] < 0n || s[k] > MAX_UINT256) fail('INVALID_INPUT', `state.${k}`);
-  }
-  return s;
+  if (typeof s !== 'object' || s === null) return fail('INVALID_INPUT', 'state');
+  const window = s.window;
+  const bucket = s.bucket;
+  const current = s.current;
+  const previous = s.previous;
+  if (typeof window !== 'bigint' || window < 0n || window > MAX_UINT64) fail('INVALID_INPUT', 'state.window');
+  if (typeof bucket !== 'bigint' || bucket < 0n || bucket > MAX_UINT64) fail('INVALID_INPUT', 'state.bucket');
+  if (typeof current !== 'bigint' || current < 0n || current > MAX_UINT256) fail('INVALID_INPUT', 'state.current');
+  if (typeof previous !== 'bigint' || previous < 0n || previous > MAX_UINT256) fail('INVALID_INPUT', 'state.previous');
+  return { window, bucket, current, previous };
 }
 
 /** @internal Limited leaf only. */
 function checkLeaf(l: WindowLeaf): WindowLeaf {
-  if (typeof l.limit !== 'bigint' || l.limit < 1n || l.limit > MAX_UINT256) return fail('INVALID_LIMIT', 'limit');
-  if (typeof l.windowSeconds !== 'bigint' || l.windowSeconds < 0n || l.windowSeconds > MAX_UINT64) return fail('INVALID_LIMIT', 'windowSeconds');
-  if (l.limit !== UNLIMITED && l.windowSeconds === 0n) return fail('INVALID_LIMIT', 'windowSeconds');
-  return l;
+  if (typeof l !== 'object' || l === null) return fail('INVALID_LIMIT', 'leaf');
+  const limit = l.limit;
+  const windowSeconds = l.windowSeconds;
+  if (typeof limit !== 'bigint' || limit < 1n || limit > MAX_UINT256) return fail('INVALID_LIMIT', 'limit');
+  if (typeof windowSeconds !== 'bigint' || windowSeconds < 0n || windowSeconds > MAX_UINT64) return fail('INVALID_LIMIT', 'windowSeconds');
+  if (limit !== UNLIMITED && windowSeconds === 0n) return fail('INVALID_LIMIT', 'windowSeconds');
+  return { limit, windowSeconds };
 }
 
 /** @internal State after rolling to `at`, exactly as `_consume` does before the comparison. */
@@ -44,6 +50,7 @@ function roll(s: WindowState, window: bigint, at: bigint): WindowState {
   if (s.window !== 0n && s.window !== window) return fail('INVALID_LIMIT', 'window mismatch');
   if (typeof at !== 'bigint' || at < 0n || at > MAX_UINT64) return fail('INVALID_INPUT', 'at');
   const bucket = at / window;
+  if (bucket < s.bucket) return fail('INVALID_INPUT', 'at precedes state bucket');
   if (bucket === s.bucket) return { window, bucket, current: s.current, previous: s.previous };
   return { window, bucket, current: 0n, previous: bucket === s.bucket + 1n ? s.current : 0n };
 }

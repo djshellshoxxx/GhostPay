@@ -1,0 +1,5 @@
+started 2026-12-02T03:47:14Z
+finished 2026-12-02T04:37:33Z
+host: 4 vCPU container, Python 3.12, mythril 0.24.8 via mythril-compat.py, solc 0.8.28 (official sha256 9a0fb7e0...636f25)
+command (packages/contracts): PATH=<myth wrapper>:$PATH bash scripts/run-mythril.sh > report.log 2>&1; then collect-analysis-report.py
+analysed sources byte-identical to main 0934ea09 (packages/contracts/src unchanged on this branch)

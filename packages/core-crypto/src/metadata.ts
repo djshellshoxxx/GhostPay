@@ -100,11 +100,13 @@ export function buildNativeMetadata(viewTag: number | Uint8Array, netAmount: big
  * @testVector scheme1-001
  */
 export function parseMetadata(metadata: Uint8Array | string): ParsedMetadata {
-  const bytes =
-    typeof metadata === 'string'
-      ? strictHexToBytes(metadata, 'INVALID_METADATA')
-      : (copyCanonicalBytes(metadata, METADATA_LENGTH) ?? fail('INVALID_METADATA'));
-  if (bytes.length !== METADATA_LENGTH) return fail('INVALID_METADATA');
+  let bytes: Uint8Array;
+  if (typeof metadata === 'string') {
+    if (metadata.length !== 2 + METADATA_LENGTH * 2) return fail('INVALID_METADATA');
+    bytes = strictHexToBytes(metadata, 'INVALID_METADATA');
+  } else {
+    bytes = copyCanonicalBytes(metadata, METADATA_LENGTH) ?? fail('INVALID_METADATA');
+  }
   const hex = bytesToHex(bytes);
   const selector = hex.slice(2, 10);
   const tokenLower = `0x${hex.slice(10, 50)}`;

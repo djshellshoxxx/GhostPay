@@ -19,14 +19,24 @@ import { L, scalarValue, zeroize, type SecretScalar } from './secret.js';
  * @returns 64-byte signature.
  */
 export function signExpanded(a: bigint, prefix: Uint8Array, message: Uint8Array): Uint8Array {
-  if (prefix.length !== 32) fail('INVALID_SCALAR');
+  if (!(prefix instanceof Uint8Array) || prefix.length !== 32) fail('INVALID_SCALAR');
+  if (!(message instanceof Uint8Array)) fail('INVALID_SCALAR');
   const A = Point.BASE.multiply(a).toBytes();
-  const r = reduceDigest(sha512(concatBytes(prefix, message)));
-  // r = 0 happens with probability 2^-252; RFC 8032 then gives R = identity.
-  const R = (r === 0n ? Point.ZERO : Point.BASE.multiply(r)).toBytes();
-  const k = reduceDigest(sha512(concatBytes(R, A, message)));
-  const S = (r + k * a) % L;
-  return concatBytes(R, numberToBytesLE(S, 32));
+  let rInput: Uint8Array | undefined;
+  let rDigest: Uint8Array | undefined;
+  try {
+    rInput = concatBytes(prefix, message);
+    rDigest = sha512(rInput);
+    const r = reduceDigest(rDigest);
+    // r = 0 happens with probability 2^-252; RFC 8032 then gives R = identity.
+    const R = (r === 0n ? Point.ZERO : Point.BASE.multiply(r)).toBytes();
+    const k = reduceDigest(sha512(concatBytes(R, A, message)));
+    const S = (r + k * a) % L;
+    return concatBytes(R, numberToBytesLE(S, 32));
+  } finally {
+    if (rInput !== undefined) zeroize(rInput);
+    if (rDigest !== undefined) zeroize(rDigest);
+  }
 }
 
 /**
@@ -54,14 +64,21 @@ export function signWithScalar(
   expectedPublicKey?: Uint8Array,
 ): Uint8Array {
   const x = scalarValue(secret);
+  if (!(message instanceof Uint8Array)) fail('INVALID_SCALAR');
   const A = Point.BASE.multiply(x).toBytes();
-  if (expectedPublicKey !== undefined && !equalBytes(A, expectedPublicKey)) fail('KEY_MISMATCH');
+  if (expectedPublicKey !== undefined && (!(expectedPublicKey instanceof Uint8Array) || !equalBytes(A, expectedPublicKey))) {
+    fail('KEY_MISMATCH');
+  }
   const xBytes = numberToBytesLE(x, 32);
-  const digest = taggedSha512(TAG_NONCE_PREFIX, xBytes, A);
-  const prefix = digest.slice(0, 32);
+  let digest: Uint8Array | undefined;
+  let prefix: Uint8Array | undefined;
   try {
+    digest = taggedSha512(TAG_NONCE_PREFIX, xBytes, A);
+    prefix = digest.slice(0, 32);
     return signExpanded(x, prefix, message);
   } finally {
-    zeroize(xBytes, digest, prefix);
+    zeroize(xBytes);
+    if (digest !== undefined) zeroize(digest);
+    if (prefix !== undefined) zeroize(prefix);
   }
 }

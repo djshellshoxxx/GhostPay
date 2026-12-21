@@ -117,16 +117,18 @@ async function readCapped(res: Response, max: number, signal: AbortSignal): Prom
  * `RPC_ERROR`, `ABORTED`.
  */
 export function createHttpRpc(opts: HttpRpcOptions): SolanaRpc {
+  const rawUrl = opts.url;
+  if (typeof rawUrl !== 'string') return fail('INVALID_INPUT');
   let url: URL;
   try {
-    url = new URL(opts.url);
+    url = new URL(rawUrl);
   } catch {
     return fail('INVALID_INPUT');
   }
   if (!(url.protocol === 'https:' || (url.protocol === 'http:' && isLocalHost(url.hostname)))) {
     return fail('INVALID_INPUT');
   }
-  if (url.username !== '' || url.password !== '' || opts.url.includes('#')) return fail('INVALID_INPUT');
+  if (url.username !== '' || url.password !== '' || rawUrl.includes('#')) return fail('INVALID_INPUT');
   const doFetch = opts.fetch ?? globalThis.fetch;
   const timeoutMs = opts.timeoutMs ?? 20_000;
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 0 || timeoutMs > 2_147_483_647) return fail('INVALID_INPUT');
@@ -186,9 +188,11 @@ export function createHttpRpc(opts: HttpRpcOptions): SolanaRpc {
   };
 }
 
+const U64_MAX = (1n << 64n) - 1n;
+
 /** @internal number|bigint -> bigint, non-negative integer only. */
 export function toU64(v: unknown): bigint {
-  if (typeof v === 'bigint' && v >= 0n) return v;
+  if (typeof v === 'bigint' && v >= 0n && v <= U64_MAX) return v;
   if (typeof v === 'number' && Number.isSafeInteger(v) && v >= 0) return BigInt(v);
   return fail('INVALID_RESPONSE');
 }
@@ -250,8 +254,9 @@ export async function getSignaturesForAddress(
   opts: { readonly before?: string; readonly limit: number; readonly commitment?: Commitment },
   signal?: AbortSignal,
 ): Promise<SignatureInfo[]> {
+  const before = opts.before;
   const cfg: Record<string, unknown> = { limit: opts.limit, commitment: opts.commitment ?? 'finalized' };
-  if (opts.before !== undefined) cfg['before'] = opts.before;
+  if (before !== undefined) cfg['before'] = before;
   const r = await rpc.request('getSignaturesForAddress', [address, cfg], signal);
   if (!Array.isArray(r)) return fail('INVALID_RESPONSE');
   return r.map((e) => {
@@ -305,11 +310,13 @@ function tokenBalances(v: unknown): TokenBalance[] {
     const ui = obj(o['uiTokenAmount']);
     const amt = str(ui['amount']);
     if (!/^\d{1,20}$/.test(amt)) return fail('INVALID_RESPONSE');
+    const amount = BigInt(amt);
+    if (amount > U64_MAX) return fail('INVALID_RESPONSE');
     return {
       accountIndex: index(o['accountIndex']),
       mint: str(o['mint']),
       owner: o['owner'] === undefined ? undefined : str(o['owner']),
-      amount: BigInt(amt),
+      amount,
     };
   });
 }

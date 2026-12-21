@@ -23,6 +23,16 @@ export class LruMap<K, V> {
     return v;
   }
 
+  /** Reads without modifying recency order or inserting a missing entry. */
+  public peek(key: K): V | undefined {
+    return this.map.get(key);
+  }
+
+  /** Removes a key if present. Returns whether it existed. */
+  public delete(key: K): boolean {
+    return this.map.delete(key);
+  }
+
   /** Inserts/refreshes; evicts the least recently used entry beyond the bound. */
   public set(key: K, value: V): void {
     this.map.delete(key);

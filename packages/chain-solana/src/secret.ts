@@ -50,15 +50,23 @@ export function wrapSecret(bytes: Uint8Array): SecretScalar {
 
 /** @internal Canonical LE scalar encoding check: 32 bytes, value in [1, L-1]. */
 export function isScalarBytes(bytes: Uint8Array): boolean {
-  if (bytes.length !== 32) return false;
+  if (!(bytes instanceof Uint8Array) || bytes.length !== 32) return false;
   const v = bytesToNumberLE(bytes);
   return v >= 1n && v < L;
 }
 
 /** @internal Secret -> bigint (caller must not log the result). */
 export function scalarValue(secret: SecretScalar): bigint {
-  if (!isScalarBytes(secret)) fail('INVALID_SCALAR');
-  return bytesToNumberLE(secret);
+  if (!(secret instanceof Uint8Array) || secret.length !== 32) fail('INVALID_SCALAR');
+  const snap = new Uint8Array(secret);
+  try {
+    if (snap.length !== 32) fail('INVALID_SCALAR');
+    const v = bytesToNumberLE(snap);
+    if (v < 1n || v >= L) fail('INVALID_SCALAR');
+    return v;
+  } finally {
+    zeroize(snap);
+  }
 }
 
 /** @internal bigint in [1, L-1] -> redacting secret. */
@@ -85,8 +93,14 @@ export function scalarFromValue(v: bigint): SecretScalar {
  * @security Never log, serialize or send the returned value.
  */
 export function secretScalarFromBytes(bytes: Uint8Array): SecretScalar {
-  if (!isScalarBytes(bytes)) fail('INVALID_SCALAR');
-  return wrapSecret(bytes);
+  if (!(bytes instanceof Uint8Array) || bytes.length !== 32) fail('INVALID_SCALAR');
+  const snap = new Uint8Array(bytes);
+  try {
+    if (!isScalarBytes(snap)) fail('INVALID_SCALAR');
+    return wrapSecret(snap);
+  } finally {
+    zeroize(snap);
+  }
 }
 
 /**

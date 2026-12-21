@@ -2,6 +2,7 @@ import {
   classifyPayload,
   MAX_PAYLOAD_CHARS,
   sanitizeInput,
+  snapshotPayloadPolicy,
   type InvoiceLinkPayload,
   type PaymentUriPayload,
   type Payload,
@@ -84,14 +85,47 @@ export type LinkWarning = 'fragment-in-query';
 
 const DEFAULT_ROUTES = ['/pay', '/invoice', '/share-target'] as const;
 
-function schemes(policy: LinkPolicy): readonly string[] {
-  const s = policy.allowedSchemes ?? SUPPORTED_SCHEMES;
+function validateStringList(raw: unknown, name: string): readonly string[] {
+  if (!Array.isArray(raw)) throw new TypeError(`invalid ${name}`);
+  const arr: readonly unknown[] = raw;
+  const out: string[] = [];
+  for (let i = 0; i < arr.length; i++) {
+    if (!Object.hasOwn(arr, i)) throw new TypeError(`invalid ${name}`);
+    const item = arr[i];
+    if (typeof item !== 'string') throw new TypeError(`invalid ${name}`);
+    out.push(item);
+  }
+  return out;
+}
+
+function schemes(rawSchemes: readonly string[] | undefined): readonly string[] {
+  const s = rawSchemes === undefined ? SUPPORTED_SCHEMES : validateStringList(rawSchemes, 'allowedSchemes');
   for (const x of s) {
     if (!(SUPPORTED_SCHEMES as readonly string[]).includes(x)) {
       throw new TypeError(`unsupported scheme in allowlist: ${x}`);
     }
   }
   return s;
+}
+
+interface SnapLinkPolicy {
+  readonly allowedHosts: readonly string[];
+  readonly assetAllowlist?: readonly string[];
+  readonly allowedSchemes: readonly string[];
+  readonly routes: readonly string[];
+}
+
+function snapshotLinkPolicy(policy: LinkPolicy): SnapLinkPolicy {
+  const base = snapshotPayloadPolicy(policy);
+  const allowedSchemes = schemes(policy.allowedSchemes);
+  const rawRoutes = policy.routes;
+  const routes = rawRoutes === undefined ? DEFAULT_ROUTES : validateStringList(rawRoutes, 'routes');
+  return {
+    allowedHosts: base.allowedHosts,
+    ...(base.assetAllowlist === undefined ? {} : { assetAllowlist: base.assetAllowlist }),
+    allowedSchemes,
+    routes,
+  };
 }
 
 /**
@@ -120,17 +154,49 @@ export function stripFragment(url: string): string {
   return i < 0 ? url : url.slice(0, i);
 }
 
+const SECRET_PARAM_NAME = /^(?:k|gpi)$|(?:key|secret|seed|priv|token|pass|mnemonic|sig|auth)/i;
+
+function redactQuerySecrets(s: string): string {
+  const re = /([?&]|%3[fF]|%26|%253[fF]|%2526)([A-Za-z0-9_.-]+)(=|%3[dD]|%253[dD])/g;
+  let out = '';
+  let pos = 0;
+  for (;;) {
+    re.lastIndex = pos;
+    const m = re.exec(s);
+    if (m === null) {
+      out += s.slice(pos);
+      break;
+    }
+    const name = m[2] as string;
+    if (!SECRET_PARAM_NAME.test(name)) {
+      const end = m.index + m[0].length;
+      out += s.slice(pos, end);
+      pos = end;
+      continue;
+    }
+    const valStart = m.index + m[0].length;
+    const rem = s.slice(valStart);
+    const stopMatch = /(?:&|#|%26|%23|%2526|%2523|\s)/.exec(rem);
+    const valEnd = stopMatch === null ? s.length : valStart + stopMatch.index;
+    out += s.slice(pos, m.index + (m[1] as string).length + name.length) + '=[redacted]';
+    pos = valEnd;
+  }
+  return out;
+}
+
 /**
- * Redacts secrets from free text destined for logs or error reports: any `#…` fragment,
- * `gpi=v1.…` (also percent-encoded), and long base64url blobs (40+ chars).
+ * Redacts secrets from free text destined for logs or error reports: any `#…` fragment (including `%23`/`%2523`),
+ * `gpi=v1.…` (also percent-encoded), query secret params (plain or encoded), and long base64url blobs (40+ chars).
  *
  * @security Logging a raw invoice link leaks a bearer key (ADR-0005). Call this on every string you log.
  */
 export function redactForLog(s: string): string {
-  return s
-    .replace(/#\S*/g, '#[redacted]')
-    .replace(/gpi(?:=|%3[dD])v1(?:\.|%2[eE])[A-Za-z0-9_%-]*/g, 'gpi=[redacted]')
-    .replace(/[A-Za-z0-9_-]{40,}/g, '[redacted-blob]');
+  if (typeof s !== 'string') return '';
+  return redactQuerySecrets(
+    s
+      .replace(/(?:#|%23|%2523)\S*/gi, '#[redacted]')
+      .replace(/gpi(?:=|%3[dD]|%253[dD])v1(?:\.|%2[eE]|%252[eE])[A-Za-z0-9_%-]*/g, 'gpi=[redacted]'),
+  ).replace(/[A-Za-z0-9_-]{40,}/g, '[redacted-blob]');
 }
 
 function toIncoming(p: Payload, warnings: readonly LinkWarning[]): Incoming {
@@ -157,6 +223,11 @@ function trimToken(t: string): string {
  * @security Fragments are not sent to servers by browsers, but a shared URL embedded in a query value is.
  */
 export function parseShareTarget(search: unknown, policy: LinkPolicy): Result<Incoming, LinkErrorCode> {
+  const pol = snapshotPayloadPolicy(policy);
+  return parseShareTargetInner(search, pol);
+}
+
+function parseShareTargetInner(search: unknown, pol: ReturnType<typeof snapshotPayloadPolicy>): Result<Incoming, LinkErrorCode> {
   if (typeof search !== 'string') return err('not-string');
   if (search.length > MAX_SHARE_QUERY_CHARS) return err('too-large');
   const q = search.startsWith('?') ? search.slice(1) : search;
@@ -183,7 +254,7 @@ export function parseShareTarget(search: unknown, policy: LinkPolicy): Result<In
   const found = new Map<string, Payload>();
   let firstErr: PayloadErrorCode | null = null;
   for (const c of candidates) {
-    const r = classifyPayload(c, { ...policy, maxChars: MAX_PAYLOAD_CHARS });
+    const r = classifyPayload(c, { ...pol, maxChars: MAX_PAYLOAD_CHARS });
     if (r.ok) {
       // Labels are intentionally absent from safeDisplay but still distinguish payment requests.
       const key = JSON.stringify([
@@ -223,17 +294,17 @@ export function parseShareTarget(search: unknown, policy: LinkPolicy): Result<In
  * @security Any redirect-like parameter that is not a same-origin allowlisted path rejects the whole link.
  */
 export function parseDeepLink(raw: unknown, policy: LinkPolicy): Result<Incoming, LinkErrorCode> {
-  const allowed = schemes(policy);
+  const pol = snapshotLinkPolicy(policy);
   const clean = sanitizeInput(raw, MAX_SHARE_QUERY_CHARS);
   if (!clean.ok) return clean;
   const s = clean.value;
   const m = /^([A-Za-z][A-Za-z0-9+.-]*):/.exec(s);
   if (m === null) return err('scheme-not-allowed');
   const scheme = (m[1] as string).toLowerCase();
-  if (!allowed.includes(scheme)) return err('scheme-not-allowed');
+  if (!pol.allowedSchemes.includes(scheme)) return err('scheme-not-allowed');
   if (scheme !== 'https') {
     const norm = scheme === 'web+ghostpay' ? `ghostpay:${s.slice(m[0].length)}` : s;
-    const r = classifyPayload(norm, { ...policy, maxChars: MAX_PAYLOAD_CHARS });
+    const r = classifyPayload(norm, { ...pol, maxChars: MAX_PAYLOAD_CHARS });
     return r.ok ? ok(toIncoming(r.value, [])) : r;
   }
   let url: URL;
@@ -246,24 +317,23 @@ export function parseDeepLink(raw: unknown, policy: LinkPolicy): Result<Incoming
   // URL.port hides explicit default/empty HTTPS ports. Enforce the raw-authority policy first.
   const authority = /^https:[\\/]*([^\\/?#]*)/i.exec(s)?.[1] ?? '';
   if (/:\d*$/.test(authority) || url.port !== '') return err('port-not-allowed');
-  if (!policy.allowedHosts.includes(url.hostname)) return err('host-not-allowed');
-  const routes = policy.routes ?? DEFAULT_ROUTES;
+  if (!pol.allowedHosts.includes(url.hostname)) return err('host-not-allowed');
   const path = url.pathname;
-  if (!routes.includes(path)) return err('route-not-allowed');
+  if (!pol.routes.includes(path)) return err('route-not-allowed');
   let returnTo: string | undefined;
   for (const [k, v] of url.searchParams) {
     if (!REDIRECT_PARAM_NAMES.includes(k.toLowerCase())) continue;
-    const t = safeRedirectTarget(v, routes);
+    const t = safeRedirectTarget(v, pol.routes);
     if (!t.ok) return t;
     returnTo = t.value;
   }
   if (url.hash.startsWith('#gpi=')) {
-    const r = classifyPayload(`${url.origin}${path}${url.hash}`, { ...policy, maxChars: MAX_PAYLOAD_CHARS });
+    const r = classifyPayload(`${url.origin}${path}${url.hash}`, { ...pol, maxChars: MAX_PAYLOAD_CHARS });
     if (!r.ok) return r;
     return ok(toIncoming(r.value, []));
   }
   if (url.hash !== '') return err('bad-fragment');
-  if (path === '/share-target') return parseShareTarget(url.search, policy);
+  if (path === '/share-target') return parseShareTargetInner(url.search, pol);
   return ok({
     kind: 'navigate',
     path,

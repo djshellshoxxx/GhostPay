@@ -9,6 +9,71 @@ export interface ParsedIp {
 }
 
 const MAX_TEXT = 64;
+const MAX_CIDR_TEXT = 256;
+
+const TYPED_ARRAY_PROTO = Reflect.getPrototypeOf(Uint8Array.prototype) as object;
+function getIntrinsicGetter<T>(proto: object, prop: PropertyKey): (this: unknown) => T {
+  return (Reflect.getOwnPropertyDescriptor(proto, prop) as { readonly get: (this: unknown) => T }).get;
+}
+const TYPED_ARRAY_TAG = getIntrinsicGetter<string | undefined>(TYPED_ARRAY_PROTO, Symbol.toStringTag);
+const TYPED_ARRAY_LENGTH = getIntrinsicGetter<number>(TYPED_ARRAY_PROTO, 'length');
+const TYPED_ARRAY_BYTE_OFFSET = getIntrinsicGetter<number>(TYPED_ARRAY_PROTO, 'byteOffset');
+const TYPED_ARRAY_BUFFER = getIntrinsicGetter<ArrayBufferLike>(TYPED_ARRAY_PROTO, 'buffer');
+const ARRAY_BUFFER_BYTE_LENGTH = getIntrinsicGetter<number>(ArrayBuffer.prototype, 'byteLength');
+const ARRAY_BUFFER_DETACHED = (
+  Reflect.getOwnPropertyDescriptor(ArrayBuffer.prototype, 'detached') as
+    | { readonly get?: (this: unknown) => boolean }
+    | undefined
+)?.get;
+
+function ownProp(obj: object, key: string): unknown {
+  return Object.hasOwn(obj, key) ? (obj as Readonly<Record<string, unknown>>)[key] : undefined;
+}
+
+function copyBytes(rawBytes: unknown, expectedLen: number): Uint8Array | null {
+  try {
+    if (!ArrayBuffer.isView(rawBytes) || TYPED_ARRAY_TAG.call(rawBytes) !== 'Uint8Array') return null;
+    const buf = TYPED_ARRAY_BUFFER.call(rawBytes);
+    ARRAY_BUFFER_BYTE_LENGTH.call(buf);
+    if (ARRAY_BUFFER_DETACHED?.call(buf)) return null;
+    if (TYPED_ARRAY_LENGTH.call(rawBytes) !== expectedLen) return null;
+    const copy = new Uint8Array(expectedLen);
+    copy.set(new Uint8Array(buf, TYPED_ARRAY_BYTE_OFFSET.call(rawBytes), expectedLen));
+    return copy;
+  } catch {
+    return null;
+  }
+}
+
+/** @internal Snapshots and validates a {@link ParsedIp} once; returns `null` if malformed. */
+export function readParsedIp(ip: unknown): ParsedIp | null {
+  try {
+    if (typeof ip !== 'object' || ip === null || Array.isArray(ip) || ArrayBuffer.isView(ip)) return null;
+    const family = ownProp(ip, 'family');
+    const rawBytes = ownProp(ip, 'bytes');
+    if (family !== 4 && family !== 6) return null;
+    const bytes = copyBytes(rawBytes, family === 4 ? 4 : 16);
+    return bytes === null ? null : { family, bytes };
+  } catch {
+    return null;
+  }
+}
+
+function readCidr(block: unknown): Cidr | null {
+  try {
+    if (typeof block !== 'object' || block === null || Array.isArray(block) || ArrayBuffer.isView(block)) return null;
+    const family = ownProp(block, 'family');
+    const rawBytes = ownProp(block, 'bytes');
+    const prefix = ownProp(block, 'prefix');
+    if (family !== 4 && family !== 6) return null;
+    const maxPrefix = family === 4 ? 32 : 128;
+    if (typeof prefix !== 'number' || !Number.isInteger(prefix) || prefix < 0 || prefix > maxPrefix) return null;
+    const bytes = copyBytes(rawBytes, family === 4 ? 4 : 16);
+    return bytes === null ? null : { family, bytes, prefix };
+  } catch {
+    return null;
+  }
+}
 
 function parseV4(s: string): Uint8Array {
   return Uint8Array.from(s.split('.').map(Number));
@@ -49,7 +114,7 @@ function parseV6(s: string): Uint8Array {
  *   zone ids `fe80::1%eth0`, which Node accepts, are rejected here explicitly) yields `null`.
  */
 export function parseIp(text: string): ParsedIp | null {
-  if (text.length === 0 || text.length > MAX_TEXT || text.includes('%')) return null;
+  if (typeof text !== 'string' || text.length === 0 || text.length > MAX_TEXT || text.includes('%')) return null;
   if (isIPv4(text)) return { family: 4, bytes: parseV4(text) };
   if (!isIPv6(text)) return null;
   const b = parseV6(text.toLowerCase());
@@ -72,6 +137,9 @@ export interface Cidr {
  * @throws GuardError INVALID_ADDRESS on malformed input.
  */
 export function parseCidr(text: string): Cidr {
+  if (typeof text !== 'string' || text.length > MAX_CIDR_TEXT) {
+    throw new GuardError('INVALID_ADDRESS', 'invalid CIDR block');
+  }
   const [addr, pfx, extra] = text.trim().split('/');
   const ip = parseIp(addr ?? '');
   const max = ip?.family === 4 ? 32 : 128;
@@ -93,9 +161,11 @@ function maskBytes(bytes: Uint8Array, prefix: number): Uint8Array {
 
 /** @returns Whether `ip` lies inside `block`. */
 export function cidrContains(block: Cidr, ip: ParsedIp): boolean {
-  if (block.family !== ip.family) return false;
-  const masked = maskBytes(ip.bytes, block.prefix);
-  return masked.every((b, i) => b === block.bytes[i]);
+  const safeBlock = readCidr(block);
+  const safeIp = readParsedIp(ip);
+  if (safeBlock === null || safeIp === null || safeBlock.family !== safeIp.family) return false;
+  const masked = maskBytes(safeIp.bytes, safeBlock.prefix);
+  return masked.every((b, i) => b === safeBlock.bytes[i]);
 }
 
 function formatMasked(ip: ParsedIp, prefix: number): string {
@@ -125,11 +195,26 @@ export interface BucketPrefixes {
  *   if the operator's privacy notice promises hashed IPs (the relayer's `KeyHasher` does this).
  */
 export function bucketKey(ip: ParsedIp, prefixes: BucketPrefixes = {}): string {
-  const v4 = prefixes.v4 ?? 32;
-  const v6 = prefixes.v6 ?? 64;
-  requireConfig(Number.isInteger(v4) && v4 >= 1 && v4 <= 32, 'v4 prefix must be 1..32');
-  requireConfig(Number.isInteger(v6) && v6 >= 1 && v6 <= 128, 'v6 prefix must be 1..128');
-  return formatMasked(ip, ip.family === 4 ? v4 : v6);
+  const safeIp = readParsedIp(ip);
+  if (safeIp === null) throw new GuardError('INVALID_ADDRESS', 'invalid IP address');
+  let v4Raw: unknown;
+  let v6Raw: unknown;
+  try {
+    requireConfig(
+      typeof prefixes === 'object' && prefixes !== null && !Array.isArray(prefixes) && !ArrayBuffer.isView(prefixes),
+      'prefixes must be an object',
+    );
+    v4Raw = ownProp(prefixes, 'v4');
+    v6Raw = ownProp(prefixes, 'v6');
+  } catch (e) {
+    if (e instanceof GuardError) throw e;
+    throw new GuardError('INVALID_CONFIG', 'invalid bucket prefixes');
+  }
+  const v4 = v4Raw === undefined ? 32 : v4Raw;
+  const v6 = v6Raw === undefined ? 64 : v6Raw;
+  requireConfig(typeof v4 === 'number' && Number.isInteger(v4) && v4 >= 1 && v4 <= 32, 'v4 prefix must be 1..32');
+  requireConfig(typeof v6 === 'number' && Number.isInteger(v6) && v6 >= 1 && v6 <= 128, 'v6 prefix must be 1..128');
+  return formatMasked(safeIp, safeIp.family === 4 ? (v4 as number) : (v6 as number));
 }
 
 /** Abuse group for client addresses: IPv4 /24 or IPv6 /48. */
@@ -139,6 +224,9 @@ export function groupKey(ip: ParsedIp): string {
 
 /** Derives a network abuse group from a canonical {@link bucketKey}; opaque keys group by themselves. */
 export function groupOfBucketKey(key: string): string {
-  const ip = parseIp(key.slice(2).split('/')[0] ?? '');
+  requireConfig(typeof key === 'string', 'bucket key must be a string');
+  if (key.length > 80 || (!key.startsWith('4:') && !key.startsWith('6:'))) return key;
+  const slash = key.indexOf('/', 2);
+  const ip = parseIp(slash === -1 ? key.slice(2) : key.slice(2, slash));
   return ip === null ? key : groupKey(ip);
 }

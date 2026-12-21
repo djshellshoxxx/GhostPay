@@ -39,34 +39,78 @@ interface Base {
   readonly source: PaymentDraft['source'];
 }
 
-function checkContext(ctx: PayContext, opts: PayAgainOptions): Result<{ tol: bigint; stale: number }> {
-  const bad = (m: string) => err<{ tol: bigint; stale: number }>('invalid-context', m);
-  if (typeof ctx !== 'object' || ctx === null) return bad('context');
-  if (!Number.isInteger(ctx.now) || ctx.now < 0) return bad('now');
-  if (typeof ctx.validateAddress !== 'function') return bad('validateAddress');
-  if (ctx.supported !== undefined && typeof ctx.supported !== 'function') return bad('supported');
-  if (!isRisk(ctx.addressRisk)) return bad('addressRisk');
-  if (ctx.quotedFee !== null && !isNonNegativeAmount(ctx.quotedFee)) return bad('quotedFee');
-  if (ctx.resolvedAddress !== null && typeof ctx.resolvedAddress !== 'string') return bad('resolvedAddress');
-  const tol = opts.feeToleranceBps ?? DEFAULT_FEE_TOLERANCE_BPS;
-  if (!Number.isInteger(tol) || tol < 0 || tol > 10_000) return bad('feeToleranceBps');
-  const stale = opts.staleAfterMs ?? DEFAULT_STALE_AFTER_MS;
-  if (!Number.isInteger(stale) || stale < 0) return bad('staleAfterMs');
-  return ok({ tol: BigInt(tol), stale });
+interface ContextSnapshot {
+  readonly rawCtx: PayContext;
+  readonly now: number;
+  readonly resolvedAddress: string | null;
+  readonly addressRisk: AddressRisk;
+  readonly quotedFee: bigint | null;
+  readonly validateAddress: PayContext['validateAddress'];
+  readonly supported: PayContext['supported'];
+  readonly tol: bigint;
+  readonly stale: number;
 }
 
-function safeValidateAddress(ctx: PayContext, chain: string, address: string): boolean {
+function snapshotContext(ctx: PayContext, opts: PayAgainOptions): Result<ContextSnapshot> {
+  const bad = (m: string) => err<ContextSnapshot>('invalid-context', m);
+  let now: unknown;
+  let validateAddress: unknown;
+  let supported: unknown;
+  let addressRisk: unknown;
+  let quotedFee: unknown;
+  let resolvedAddress: unknown;
+  let rawTol: unknown;
+  let rawStale: unknown;
   try {
-    return ctx.validateAddress(chain, address) === true;
+    if (typeof ctx !== 'object' || ctx === null || Array.isArray(ctx)) return bad('context');
+    if (typeof opts !== 'object' || opts === null || Array.isArray(opts)) return bad('options');
+    now = ctx.now;
+    validateAddress = ctx.validateAddress;
+    supported = ctx.supported;
+    addressRisk = ctx.addressRisk;
+    quotedFee = ctx.quotedFee;
+    resolvedAddress = ctx.resolvedAddress;
+    rawTol = opts.feeToleranceBps;
+    rawStale = opts.staleAfterMs;
+  } catch {
+    return bad('context');
+  }
+  if (typeof now !== 'number' || !Number.isSafeInteger(now) || now < 0) return bad('now');
+  if (typeof validateAddress !== 'function') return bad('validateAddress');
+  if (supported !== undefined && typeof supported !== 'function') return bad('supported');
+  if (!isRisk(addressRisk)) return bad('addressRisk');
+  if (quotedFee !== null && !isNonNegativeAmount(quotedFee)) return bad('quotedFee');
+  if (resolvedAddress !== null && typeof resolvedAddress !== 'string') return bad('resolvedAddress');
+  const tol = rawTol === undefined ? DEFAULT_FEE_TOLERANCE_BPS : rawTol;
+  if (typeof tol !== 'number' || !Number.isSafeInteger(tol) || tol < 0 || tol > 10_000)
+    return bad('feeToleranceBps');
+  const stale = rawStale === undefined ? DEFAULT_STALE_AFTER_MS : rawStale;
+  if (typeof stale !== 'number' || !Number.isSafeInteger(stale) || stale < 0) return bad('staleAfterMs');
+  return ok({
+    rawCtx: ctx,
+    now,
+    resolvedAddress,
+    addressRisk,
+    quotedFee,
+    validateAddress: validateAddress as PayContext['validateAddress'],
+    supported: supported as PayContext['supported'],
+    tol: BigInt(tol),
+    stale,
+  });
+}
+
+function safeValidateAddress(snap: ContextSnapshot, chain: string, address: string): boolean {
+  try {
+    return snap.validateAddress.call(snap.rawCtx, chain, address) === true;
   } catch {
     return false;
   }
 }
 
-function safeSupported(ctx: PayContext, chain: string, asset: string): boolean {
-  if (ctx.supported === undefined) return true;
+function safeSupported(snap: ContextSnapshot, chain: string, asset: string): boolean {
+  if (snap.supported === undefined) return true;
   try {
-    return ctx.supported(chain, asset) === true;
+    return snap.supported.call(snap.rawCtx, chain, asset) === true;
   } catch {
     return false;
   }
@@ -84,14 +128,12 @@ function addressesMatch(chain: string, previous: string, current: string): boole
   );
 }
 
-function buildDraft(base: Base, ctx: PayContext, opts: PayAgainOptions): Result<PaymentDraft> {
-  const c = checkContext(ctx, opts);
-  if (!c.ok) return c;
-  if (!safeSupported(ctx, base.chain, base.asset))
+function buildDraft(base: Base, snap: ContextSnapshot): Result<PaymentDraft> {
+  if (!safeSupported(snap, base.chain, base.asset))
     return err('chain-mismatch', 'chain or asset not supported');
-  const address = ctx.resolvedAddress;
+  const address = snap.resolvedAddress;
   if (address === null) return err('payee-mismatch', 'payee no longer resolves to an address');
-  if (!isAddressShape(address) || !safeValidateAddress(ctx, base.chain, address)) {
+  if (!isAddressShape(address) || !safeValidateAddress(snap, base.chain, address)) {
     return err('invalid-address', 'resolved address is not valid for the chain');
   }
 
@@ -105,7 +147,7 @@ function buildDraft(base: Base, ctx: PayContext, opts: PayAgainOptions): Result<
     });
   }
 
-  const risk = ctx.addressRisk;
+  const risk = snap.addressRisk;
   if (risk === 'high') {
     flags.push({ code: 'address-risk-high', severity: 'block' });
   } else if (risk === 'unknown') {
@@ -122,12 +164,12 @@ function buildDraft(base: Base, ctx: PayContext, opts: PayAgainOptions): Result<
     });
   }
 
-  const fee = ctx.quotedFee;
+  const fee = snap.quotedFee;
   if (fee === null) {
     flags.push({ code: 'fee-unavailable', severity: 'warn' });
   } else if (base.prevFee !== null && fee !== base.prevFee) {
     const diff = fee > base.prevFee ? fee - base.prevFee : base.prevFee - fee;
-    if (diff * 10_000n > base.prevFee * c.value.tol) {
+    if (diff * 10_000n > base.prevFee * snap.tol) {
       flags.push({
         code: 'fee-changed',
         severity: fee > base.prevFee ? 'warn' : 'info',
@@ -136,7 +178,7 @@ function buildDraft(base: Base, ctx: PayContext, opts: PayAgainOptions): Result<
     }
   }
 
-  if (base.ageMs !== null && base.ageMs > c.value.stale) {
+  if (base.ageMs !== null && base.ageMs > snap.stale) {
     flags.push({ code: 'record-stale', severity: 'info', detail: { ageMs: String(base.ageMs) } });
   }
 
@@ -178,10 +220,10 @@ export function derivePayAgain(
 ): Result<PaymentDraft> {
   const r = validateRecord(record);
   if (!r.ok) return r;
+  const c = snapshotContext(ctx, opts);
+  if (!c.ok) return c;
   const rec = r.value;
-  if (typeof ctx !== 'object' || ctx === null || !Number.isInteger(ctx.now) || ctx.now < 0)
-    return err('invalid-context', 'now');
-  const age = ctx.now - rec.paidAt;
+  const age = c.value.now - rec.paidAt;
   if (age < 0) return err('invalid-record', 'record is dated in the future');
   return buildDraft(
     {
@@ -198,8 +240,7 @@ export function derivePayAgain(
       ageMs: age,
       source: { kind: 'record', id: rec.id },
     },
-    ctx,
-    opts,
+    c.value,
   );
 }
 
@@ -216,6 +257,8 @@ export function presetToDraft(
 ): Result<PaymentDraft> {
   const p = validatePreset(preset);
   if (!p.ok) return p;
+  const c = snapshotContext(ctx, opts);
+  if (!c.ok) return c;
   const rule = p.value.amountRule;
   let amount: bigint | null = null;
   let maxAmount: bigint | null = null;
@@ -246,7 +289,6 @@ export function presetToDraft(
       ageMs: null,
       source: { kind: 'preset', id: p.value.id },
     },
-    ctx,
-    opts,
+    c.value,
   );
 }
