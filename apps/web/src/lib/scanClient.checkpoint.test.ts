@@ -684,6 +684,40 @@ describe('PRIV-06: cancellation persists nothing beyond verified pages', () => {
     expect(out.result?.cursor).toEqual({ nextBlock: 0n });
   });
 
+  it.each([true, false])('handles a checkpoint RPC abort with owning scan cancelled: %s', async (cancelled) => {
+    const f = fixture();
+    const ctl = new AbortController();
+    const store = spyStore();
+    const error = new ChainAdapterError('ABORTED', 'checkpoint request aborted');
+    let checkpointRequested = false;
+    let rejectCheckpoint!: (reason: ChainAdapterError) => void;
+    const checkpoint = new Promise<never>((_resolve, reject) => { rejectCheckpoint = reject; });
+    const client = hooked(chainWith(500, [f.logs[0]!]), { getBlock: (n) => {
+      if (n !== 490n) return;
+      checkpointRequested = true;
+      return checkpoint;
+    } });
+    const task = attempt(f, { client, checkpoints: store.store, signal: ctl.signal });
+    await vi.waitFor(() => expect(checkpointRequested).toBe(true));
+    if (cancelled) ctl.abort();
+    rejectCheckpoint(error);
+
+    const out = await task;
+    expect(idsOf(out.matches)).toEqual([f.truth[0]]);
+    expect(out.matches[0]?.receipt).toBe('verified');
+    if (cancelled) {
+      expect(out.error).toBeUndefined();
+      expect(out.result?.matches).toEqual(out.matches);
+    } else {
+      expect(out.error).toBe(error);
+      expect(out.result).toBeUndefined();
+    }
+    expect(store.save).not.toHaveBeenCalled();
+    expect(store.clear).not.toHaveBeenCalled();
+    expect(out.worker.terminated).toBe(true);
+    expect(out.viewingKey.every((byte) => byte === 0)).toBe(true);
+  });
+
   it('cancelled while a second-provider anchor check is pending: the page is not saved', async () => {
     const f = fixture();
     const ctl = new AbortController();
