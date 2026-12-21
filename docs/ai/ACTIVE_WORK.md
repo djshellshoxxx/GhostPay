@@ -1,3 +1,12 @@
+# `@ghostpay/address-safety` hardening: bounded lists, blank/noncharacter/stacked-mark rejection (2026-12-21)
+
+Worker: Claude Code, session `session_01Tj2YcxuZG3pyFjLRpcZ7vh`, branch `claude/beautiful-euler-li21j2`, base main `26af5911`. Another free core lane next to the open hardening PRs (#1041-#1060); among all open PRs only draft #835 (one test file, `text.test.ts`) and Dependabot #1037 (manifest) touch `packages/address-safety`.
+Owned paths: `packages/address-safety/src/{address,meta,text,errors,index}.ts`, the new `hardening.regressions.test.ts` and `hardening.fuzz.test.ts`, small edits to `address-safety.fuzz.test.ts` and `parity-regression.test.ts` (reason list, one NFC-length input), `packages/address-safety/DEVIATIONS.md`, this entry.
+Not touched: `apps/web/**` (its `displayText.ts` keeps its own script and hostile-character lists; see DEVIATIONS item 8), `packages/payment-uri`, other packages, contracts, workflows, dependencies.
+Acceptance: red tests first; list checks read each length once and refuse lists over 10,000; `payeeTrust` stops at 10,000 pinned entries; sanitizer refuses noncharacters, U+2800 and runs of more than four `Mn`/`Me` marks; 10,000-case seeded fuzz; package coverage thresholds unchanged. Unaudited, no activation.
+
+---
+
 # GP-CS-ENGINEERING-01 • dormant confidential payment review (2026-12-15)
 
 Codex coordinator on `feat/gp-cs-01-dormant-review`, base `2dc73377bb61f8286cd8b8de7eed9911cf85dfb4`. Scope per #990 revision 3. Reviewed open PRs, remote branches and released lease generation 88. Additive claim only.

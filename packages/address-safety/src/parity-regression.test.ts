@@ -236,7 +236,8 @@ describe('sanitizeDisplayText separators, Cf format chars, ZWJ/VS16 and NFC/NFKC
       replaced: 0,
       mixedScript: false,
     });
-    expect(sanitizeDisplayText('\u0F73'.repeat(4096))).toEqual(reject('too_long'));
+    // 'a' keeps the nonspacing-mark run at one; U+0F73 decomposes under NFC, so 4096 units grow to 6144.
+    expect(sanitizeDisplayText('a\u0F73'.repeat(2048))).toEqual(reject('too_long'));
   });
 
   it('NFC/NFKC interplay: normalizes NFD/canonical singletons idempotently without destructive NFKC collapsing', () => {

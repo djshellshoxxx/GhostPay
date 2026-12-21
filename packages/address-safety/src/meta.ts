@@ -4,6 +4,9 @@ import { AddressSafetyError } from './errors.js';
 
 const MAX_META = 4096;
 
+/** Largest pinned-seller collection {@link payeeTrust} will scan; a longer one throws instead of being walked. */
+export const MAX_PINNED_SELLERS = 10_000;
+
 /** Trust level of an invoice payee, see {@link payeeTrust}. */
 export type PayeeTrust = 'pinned' | 'unpinned_valid_signature' | 'invalid';
 
@@ -65,7 +68,7 @@ function isPinnedCollection(pinned: unknown): pinned is PinnedSellers {
  * @param inv Verification result of the invoice.
  * @param pinned Caller's pinned seller keys.
  * @returns `pinned`, `unpinned_valid_signature` or `invalid`.
- * @throws {AddressSafetyError} If `pinned` is not a valid array or Set.
+ * @throws {AddressSafetyError} If `pinned` is not a valid array or Set, or holds more than {@link MAX_PINNED_SELLERS} entries.
  * @security A valid signature from an unpinned key proves integrity, not identity (haiku M-1): the
  * UI must block or require explicit confirmation of the meta-address fingerprint. Fails closed on
  * non-own/non-true `signatureValid`, throwing accessors, or empty/whitespace/non-ASCII signer
@@ -94,12 +97,15 @@ export function payeeTrust(inv: InvoiceTrustInput, pinned: PinnedSellers): Payee
   }
   const key = signer.toLowerCase();
   try {
+    let seen = 0;
     for (const p of pinned) {
+      if (++seen > MAX_PINNED_SELLERS) throw new AddressSafetyError('pinned sellers collection is too large');
       if (typeof p === 'string' && PRINTABLE_ASCII_KEY.test(p) && p.toLowerCase() === key) {
         return 'pinned';
       }
     }
-  } catch {
+  } catch (err) {
+    if (err instanceof AddressSafetyError) throw err;
     throw new AddressSafetyError('pinned sellers must be a valid array or Set');
   }
   return 'unpinned_valid_signature';
