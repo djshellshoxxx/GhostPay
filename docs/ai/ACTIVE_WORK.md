@@ -1,3 +1,11 @@
+# Consolidation Batch 3 & Beta Integration Follow-Through — 2026-12-21 UTC
+
+Worker: Antigravity consolidation coordinator. Branches: `integration/batch-3-20261221` (base `origin/main` `26af5911131e6596b074e5ee185f1c7f39799374`) and follow-up integration onto `beta/standard-integration-20261220` (#1033).
+Owned paths: additive `docs/ai/ACTIVE_WORK.md` conflict resolution across consolidated PRs (`#819`, `#1008`, `#1038`, `#1044`–`#1054`, `#1057`–`#1060`), plus bounded defect fixes on `#1059` (`packages/policy-scheme/src/calldata.ts`) and `#1042` (`packages/qr-exchange/src/optical-boundary.test.ts`), and `#1033` integration reconciliation.
+Acceptance: zero source-file conflicts across Batch 3; all 18 constituent PR heads preserved as merge parents; full local build, typecheck, lint, `ts-check`, `secrets-and-egress`, `forge test`, and `REQUIRE_ANVIL=1` workspace tests green before merging; all source branch refs preserved on `origin`; `STOP_WORK_20261125.md` and `OWNER_SCOPE_20261215_PPV2_HOLD.md` boundaries strictly preserved.
+
+---
+
 # GP-CS-ENGINEERING-01 • dormant confidential payment review (2026-12-15)
 
 Codex coordinator on `feat/gp-cs-01-dormant-review`, base `2dc73377bb61f8286cd8b8de7eed9911cf85dfb4`. Scope per #990 revision 3. Reviewed open PRs, remote branches and released lease generation 88. Additive claim only.
