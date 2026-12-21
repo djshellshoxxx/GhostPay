@@ -1,4 +1,4 @@
-import { createReconciledClient, findChain, manifestDigest, tokensForChain, verifyClaimedPayment, withSignal, type RpcClient } from '@ghostpay/chain-adapters';
+import { findChain, manifestDigest, tokensForChain, verifyClaimedPayment, withSignal, type RpcClient } from '@ghostpay/chain-adapters';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
@@ -11,7 +11,7 @@ import { loadEffectiveSettings, SETTINGS_KEY } from '../lib/settings';
 import { ReceiptPanel } from '../components/ReceiptPanel';
 import { ReconciliationLedger } from '../components/ReconciliationLedger';
 import { useManifest } from '../components/Disclosure';
-import { verifyManifestState } from '../lib/manifest';
+import { NO_SECONDARY, verifyManifestState } from '../lib/manifest';
 import { formatUnits } from '../lib/format';
 import { UserFacingError, displayMessage, captureUserMessage, type DisplayMessage } from '../lib/errors';
 import { checkpointKeyId, runScan, type ScanMatch, type ScanProgress } from '../lib/scanClient';
@@ -55,7 +55,7 @@ function useLatestScanT(t: T): { readonly current: T } {
 /** Scan state keeps public message data so outcomes render with the current translator. */
 type ScanText = { readonly key: MessageKey; readonly values?: MessageValues } | { readonly error: DisplayMessage };
 // msg('key') descriptors are not seen by scripts/i18n/extract.mjs; the keys built through msg() in this file:
-// i18n-use: scan.error.noRpc scan.error.secondRpc scan.error.startBlock scan.error.manifestMismatch scan.error.noManifest
+// i18n-use: scan.error.manifestDisagree scan.error.manifestUnreadable scan.error.noRpc scan.error.secondRpc scan.error.startBlock scan.error.manifestMismatch scan.error.noManifest
 // i18n-use: scan.error.discrepancy scan.error.backlog scan.error.limitReached scan.error.keysChanged scan.lag
 // i18n-use: scan.done.note scan.done.cancelled scan.done.limit scan.done.finished scan.done.cancelledEarly scan.done.indexerCaveat
 const msg = (key: MessageKey, values?: MessageValues): ScanText => (values === undefined ? { key } : { key, values });
@@ -569,12 +569,21 @@ export function Scan(): ReactNode {
         assertScopeCurrent();
         // Cross-check public contract reads only on the scan path the user authorized. Both clients
         // retain their route guards during the disagreement retry. Log requests stay windowed below.
-        const readback = rpc2 === undefined ? rpc : createReconciledClient(rpc, rpc2, { sleep: services.sleep });
-        const checked = await awaitCurrent(() => verifyManifestState(manifest, withSignal(readback, ctl.signal)));
+        // verifyManifestState reconciles the two providers (L2-I4) and names which one failed, so the refusal can say so.
+        const checked = await awaitCurrent(() => verifyManifestState(
+          manifest,
+          withSignal(rpc, ctl.signal),
+          rpc2 === undefined ? NO_SECONDARY : { kind: 'client', client: withSignal(rpc2, ctl.signal) },
+          { sleep: services.sleep },
+        ));
         assertScopeCurrent();
         assertScanPath();
         if (checked.status !== 'loaded') {
-          setError(msg('scan.error.manifestMismatch'));
+          const cause = checked.status === 'invalid' ? checked.cause : undefined;
+          setError(msg(cause === 'second-rpc-unavailable' ? 'scan.error.secondRpc'
+            : cause === 'providers-disagree' ? 'scan.error.manifestDisagree'
+              : cause === 'rpc-unreadable' ? 'scan.error.manifestUnreadable'
+                : 'scan.error.manifestMismatch'));
           if (privateMode) setPrivateStatus('failed');
           return;
         }

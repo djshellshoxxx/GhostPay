@@ -21,8 +21,11 @@ const base = (over: Partial<FeePreviewInput> = {}): FeePreviewInput => ({
 function refRouterFee(gross: bigint): bigint {
   return (gross * 25n) / 10_000n;
 }
+function refGrossForNet(net: bigint): bigint {
+  return ((net - 1n) * 10_000n) / 9_975n + 1n;
+}
 
-describe('Exact fee arithmetic and MAX_AMOUNT total boundaries', () => {
+describe('C05 ux-fees exact arithmetic and MAX_AMOUNT total boundaries', () => {
   it.each([25, 1000])('handles amount = MAX_AMOUNT in net mode at %i bps without throwing', (routerFeeBps) => {
     const p = buildFeePrivacyPreview(
       base({
@@ -38,7 +41,7 @@ describe('Exact fee arithmetic and MAX_AMOUNT total boundaries', () => {
     expect(p.recipientReceives).toBe(MAX_AMOUNT);
     expect(p.payerTotals).toHaveLength(1);
     expect(p.payerTotals[0]?.amount).toBe(p.gross);
-    expect(p.payerTotals[0]?.display?.replace('.', '')).toBe(p.gross.toString());
+    expect(p.payerTotals[0]?.display).toBe(formatTotalUnits(p.gross, USDC.decimals));
   });
 
   it('handles amount = MAX_AMOUNT in gross mode plus same-asset networkFee, gasBuffer and flatSecurityFee', () => {
@@ -54,7 +57,7 @@ describe('Exact fee arithmetic and MAX_AMOUNT total boundaries', () => {
     expect(p.canProceed).toBe(true);
     expect(p.payerTotals).toHaveLength(1);
     expect(p.payerTotals[0]?.amount).toBe(MAX_AMOUNT + 6n);
-    expect(p.payerTotals[0]?.display?.replace('.', '')).toBe((MAX_AMOUNT + 6n).toString());
+    expect(p.payerTotals[0]?.display).toBe(formatTotalUnits(MAX_AMOUNT + 6n, USDC.decimals));
   });
 
   it.each([
@@ -62,7 +65,10 @@ describe('Exact fee arithmetic and MAX_AMOUNT total boundaries', () => {
     99_750_000n, 10n ** 6n, 10n ** 18n, 10n ** 36n, MAX_AMOUNT,
   ])('matches chain-adapters 25-bps exact net/gross arithmetic at %s', (net) => {
     const p = buildFeePrivacyPreview(base({ amount: net, amountMode: 'net' }));
-    expect(p.ghostPayFeeNow).toBe(refRouterFee(p.gross));
+    const expectedGross = refGrossForNet(net);
+    const expectedFee = refRouterFee(expectedGross);
+    expect(p.gross).toBe(expectedGross);
+    expect(p.ghostPayFeeNow).toBe(expectedFee);
     expect(p.recipientReceives).toBe(net);
     expect(p.ghostPayFeeNow + p.recipientReceives).toBe(p.gross);
     if (p.gross > 1n) {
