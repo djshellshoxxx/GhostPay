@@ -1,3 +1,4 @@
+import { sha3_256 } from '@noble/hashes/sha3.js';
 import type { ChainConfig } from './config/chains.js';
 import { ChainAdapterError, fail } from './errors.js';
 import type { Address, Hex } from './types.js';
@@ -59,14 +60,48 @@ export class RpcHttpError extends Error {
 export interface UrlOptions {
   /** Permit `http://localhost`, `http://127.0.0.1` and `http://[::1]` (development only). */
   readonly allowInsecureLocalhost?: boolean;
+  /**
+   * Permit `http://` for canonical Tor v3 `.onion` hosts (Tor authenticates v3 onion
+   * services via their Ed25519 public key). Default false.
+   */
+  readonly allowOnionHttp?: boolean;
 }
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+const ONION_B32 = 'abcdefghijklmnopqrstuvwxyz234567';
+const ONION_CHECKSUM_PREFIX = new TextEncoder().encode('.onion checksum');
+
+/** Verifies a canonical lowercase Tor v3 `.onion` hostname (56 base32 chars, version 3, SHA3-256 checksum). */
+function isValidV3OnionHost(host: string): boolean {
+  if (!/^[a-z2-7]{56}\.onion$/.test(host)) return false;
+  let bits = 0;
+  let acc = 0;
+  const out: number[] = [];
+  for (let i = 0; i < 56; i++) {
+    const v = ONION_B32.indexOf(host[i] as string);
+    if (v < 0) return false;
+    acc = (acc << 5) | v;
+    bits += 5;
+    if (bits >= 8) {
+      bits -= 8;
+      out.push((acc >> bits) & 0xff);
+    }
+  }
+  if (out.length !== 35 || out[34] !== 3) return false;
+  const input = new Uint8Array(15 + 32 + 1);
+  input.set(ONION_CHECKSUM_PREFIX, 0);
+  input.set(out.slice(0, 32), 15);
+  input[47] = 3;
+  const sum = sha3_256(input);
+  return sum[0] === out[32] && sum[1] === out[33];
+}
 
 /**
  * Validates an RPC endpoint URL.
  *
- * @remarks Accepts `https:`; `http:` only for loopback hosts with the explicit flag. No `RpcTransport` speaks WebSocket,
+ * @remarks Accepts `https:`; `http:` only for loopback hosts with `allowInsecureLocalhost` or canonical Tor v3
+ * `.onion` hosts with `allowOnionHttp`. Any `.onion` host (https included) is validated strictly against the
+ * canonical lowercase v3 format and SHA3-256 checksum before acceptance. No `RpcTransport` speaks WebSocket,
  * so `wss:`/`ws:` are refused here rather than saved and then rejected by every request (bug hunt 2026-12-03 #3).
  * Rejects credentials in the userinfo (they leak into logs and referrers), fragments, empty hosts and
  * other schemes.
@@ -77,6 +112,7 @@ const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
  * @throws {ChainAdapterError} `RPC_URL_REJECTED`; messages never echo the URL.
  */
 export function validateRpcUrl(raw: string, opts: UrlOptions = {}): string {
+  if (typeof raw !== 'string') return fail('RPC_URL_REJECTED', 'not a valid URL');
   let u: URL;
   try {
     u = new URL(raw);
@@ -86,7 +122,18 @@ export function validateRpcUrl(raw: string, opts: UrlOptions = {}): string {
   if (u.username !== '' || u.password !== '') return fail('RPC_URL_REJECTED', 'credentials in URL are not allowed');
   if (u.hash !== '') return fail('RPC_URL_REJECTED', 'fragment not allowed');
   if (u.hostname === '') return fail('RPC_URL_REJECTED', 'empty host');
+  const isOnion = u.hostname.replace(/\.+$/, '').endsWith('.onion');
+  if (isOnion) {
+    // Check raw authority before URL lowercasing / percent-decoding can mask non-canonical v3 onion input.
+    const m = /^[a-z][a-z0-9+.-]*:\/\/([^/?#]*)/i.exec(raw);
+    const authority = m?.[1] ?? '';
+    if (authority === '' || authority.includes('%') || authority.includes('@') || authority !== authority.toLowerCase()) {
+      return fail('RPC_URL_REJECTED', 'invalid v3 onion host');
+    }
+    if (!isValidV3OnionHost(u.hostname)) return fail('RPC_URL_REJECTED', 'invalid v3 onion host');
+  }
   if (u.protocol === 'https:') return u.toString();
+  if (u.protocol === 'http:' && opts.allowOnionHttp === true && isOnion) return u.toString();
   if (u.protocol === 'http:' && opts.allowInsecureLocalhost === true && LOCAL_HOSTS.has(u.hostname)) {
     return u.toString();
   }

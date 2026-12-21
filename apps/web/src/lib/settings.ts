@@ -1,4 +1,5 @@
 import { validateRpcUrl } from '@ghostpay/chain-adapters';
+import { isValidV3OnionHost } from '@ghostpay/net-transport/browser';
 import { validateSettingsDelayRange } from '@ghostpay/qr-exchange';
 import { UserFacingError } from './errors';
 
@@ -39,10 +40,45 @@ export const DEFAULT_SETTINGS: Settings = Object.freeze({
 
 export const SETTINGS_KEY = 'ghostpay.settings.v1';
 
-/** Validates a user-entered RPC URL (https only, no credentials, no fragment). Returns the normalized URL. */
-export function checkRpcUrl(raw: string): string {
+/** Options for validating URLs when the web client is served from a Tor v3 `.onion` mirror. */
+export interface OnionUrlValidationOptions {
+  /** Permit canonical v3 `http://<56-base32>.onion` URLs. Defaults to {@link isOnionPageOrigin}. */
+  readonly allowOnionHttp?: boolean;
+}
+
+/**
+ * True when `origin` (defaulting to the current browser page origin) is a canonical Tor v3 `.onion` origin.
+ * Never detects Tor Browser on clearnet pages; only recognises onion-hosted mirrors where `http://*.onion`
+ * is authenticated end-to-end by the v3 onion public key inside Tor.
+ */
+export function isOnionPageOrigin(origin?: string): boolean {
+  let raw = origin;
+  if (raw === undefined) {
+    try {
+      raw = globalThis.location?.origin;
+    } catch {
+      return false;
+    }
+  }
+  if (typeof raw !== 'string' || raw === '' || raw === 'null') return false;
+  let u: URL;
   try {
-    return validateRpcUrl(raw.trim());
+    u = new URL(raw);
+  } catch {
+    return false;
+  }
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
+  return isValidV3OnionHost(u.hostname);
+}
+
+/**
+ * Validates a user-entered RPC URL (https only, or canonical v3 `http://*.onion` when the page itself is served from a
+ * v3 `.onion` origin; no credentials, no fragment). Returns the normalized URL.
+ */
+export function checkRpcUrl(raw: string, opts?: OnionUrlValidationOptions): string {
+  const allowOnionHttp = opts?.allowOnionHttp ?? isOnionPageOrigin();
+  try {
+    return validateRpcUrl(raw.trim(), allowOnionHttp ? { allowOnionHttp: true } : {});
   } catch {
     throw new UserFacingError({ key: 'error.settings.rPCURLRejectedUseHttpsOrWssWithNoUsername' });
   }
@@ -196,13 +232,13 @@ function isStoredWebSocketUrl(v: string): boolean {
  * version is kept as given (unusable), so opening it fails and Scan blocks until the user fixes or removes
  * it, instead of silently falling back to one provider. Saving Settings re-validates it and shows the RPC URL error.
  */
-function sanitizeRpcMap(raw: unknown, keepRejectedWebSocket = false): Record<string, string> {
+function sanitizeRpcMap(raw: unknown, keepRejectedWebSocket = false, opts?: OnionUrlValidationOptions): Record<string, string> {
   const out: Record<string, string> = {};
   if (typeof raw === 'object' && raw !== null && !Array.isArray(raw)) {
     for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
       if (!/^[1-9][0-9]{0,15}$/.test(k) || typeof v !== 'string') continue;
       try {
-        out[k] = checkRpcUrl(v);
+        out[k] = checkRpcUrl(v, opts);
       } catch {
         if (keepRejectedWebSocket && isStoredWebSocketUrl(v)) out[k] = v.trim();
         /* otherwise drop the invalid entry */
@@ -213,10 +249,10 @@ function sanitizeRpcMap(raw: unknown, keepRejectedWebSocket = false): Record<str
 }
 
 /** Coerces untrusted stored JSON to a valid `Settings`; anything unexpected falls back to defaults field by field. */
-export function sanitizeSettings(raw: unknown): Settings {
+export function sanitizeSettings(raw: unknown, opts?: OnionUrlValidationOptions): Settings {
   const o = typeof raw === 'object' && raw !== null && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
-  const rpcUrls = sanitizeRpcMap(o['rpcUrls']);
-  const rpcUrlsSecondary = sanitizeRpcMap(o['rpcUrlsSecondary'] ?? o['secondaryRpcUrls'], true);
+  const rpcUrls = sanitizeRpcMap(o['rpcUrls'], false, opts);
+  const rpcUrlsSecondary = sanitizeRpcMap(o['rpcUrlsSecondary'] ?? o['secondaryRpcUrls'], true, opts);
   let relayerUrl = '';
   if (typeof o['relayerUrl'] === 'string') {
     try {

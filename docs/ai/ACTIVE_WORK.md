@@ -85,6 +85,12 @@ Codex coordinator on `feat/gp-cs-01-dormant-review`, base `2dc73377bb61f8286cd8b
 
 ---
 
+## Protected review for the Mythril registry and workflows (2026-12-20)
+
+Codex coordinator on `review/protect-mythril-20261220`, base `d428dffc57472149bf64bfced016965a972e3b7a`, owns .github/CODEOWNERS and this claim. Port the owner mappings from #1002 at `a41e7669be02fec49a2f7b122d68f303dce74d0d`. Cover the policy file, gate inputs, checker, workflows and release trust paths. Verify syntax and identity with GitHub. Preserve the draft and its separate settings proposals. The owner must enable required review in repository settings. No self-approval, bypass or release authority follows from this file.
+
+---
+
 # SCAN-A/SCAN-B slice — optional reference service for the public `/v1/logs` announcement API (2026-11-25 UTC)
 
 - Worker: Claude Code session `serene-hawking-kjd54q` (single lead worker; no delegated workers). Branch `claude/serene-hawking-kjd54q`, base `main` `5dc05bd6b73effef3d6fd3443a2e2fdde1103d3a`.
@@ -7015,3 +7021,15 @@ The coordinator and Experience continue from `586df0b6334cdf511e2a84e7964c4e1a36
 At `a72ef3cc96c6c56be5373b19a310c241a8a27294` the coordinator takes over the integrated Scan view and its private-checkpoint regressions to check failed reconciliation, cancellation and the new archive journeys. The tab-only mode must never claim a durable save. Experience retains Settings and field tests, Recovery takes the file picker and its two browser specs, and Portable owns the isolated master-wipe and token disclosure tests. The coordinator also owns the D9 browser fixtures, lab notices, the source disposition follow-up, Pages help and final evidence.
 
 At `cf7c0f1a7b3c66a3ea3c1a3a983048913a4be00b` Payments takes `beta/runbook-alignment` for the two operator runbooks, `docs/operators/testnet-runbook.md` and `deployment-runbook.md`. Match the current chain sets and approval gates. Portable takes `beta/portable-tor` for the camera image error strings and direct tests only. Preserve the pinned Tor fixture prefixes and avoid new reads. Recovery retains its original branch and takes the exact journal import byte check in `duplicateAttemptJournal.ts` and its `.c07.test.ts` with Pay guidance after Payments handed those paths back. Verify a file that changes on read cannot be accepted as an unedited backup. Locale edits stay on distinct keys. The coordinator owns final composition, evidence and test repairs. Inventory has handed back `docs/beta/dispositions/` from `beta/inventory-update` based on `4600906d7`. Experience has handed back Seller keys after keyboard verification.
+
+## Claude swarm lead, 2026-12-21 · branch `claude/quirky-fermat-ftbz2m`
+
+Base: #1033 head `9406a47ee02fb5255b1eda723b5f788ac20b0b98` merged with main `26af5911131e6596b074e5ee185f1c7f39799374`. Draft PR targets `beta/standard-integration-20261220` (#1033); no push to donor or #1033 branches. Local worker branches `work/<lane>`; lead integrates serially. Ledger: [swarm-20261221.md](swarm-20261221.md). No contract, workflow, CODEOWNERS, release-trust, relayer or stopped-product changes; FHE cancelled.
+
+| Lane (branch) | Owned paths | Acceptance |
+| --- | --- | --- |
+| e2e (`work/e2e`) | `apps/web/e2e/` failing specs and the app code they cover | #1033 e2e lean/full red cases pass locally |
+| tor (`work/tor`) | `packages/net-transport/src`, `packages/chain-adapters/src/rpc*.ts`, `packages/cli/src` Tor wiring, `apps/web/src/lib/{torCompat,settings,defaultServices,scanPrivacy}*`, Tor docs | #1035 non-relayer scope ported, focused tests pass |
+| pay (`work/pay`) | payment residuals of #993/#908/#995 in `apps/web/src/lib` attempt, receipt, txGuard modules | functional residuals ported or recorded absent |
+| rec (`work/rec`) | recovery residuals of #931/#1031/#1026/#1027 in `packages/ux-vault`, `tools/offline-recovery`, CLI recovery | functional residuals ported or recorded absent |
+| deps (`work/deps`) | read-only on #1036-#1038 | failure cause and safe subset recorded |
