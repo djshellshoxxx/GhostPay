@@ -125,7 +125,7 @@ function validatePolicyOptions(options: Omit<VerifyOptions, 'pinnedSigners'>): {
 export function verifyInvoice(parsed: ParsedInvoice, options: VerifyOptions): Verdict {
   const policy = validatePolicyOptions(options);
   const { pinnedSigners } = snapshotPins(options.pinnedSigners);
-  if (typeof parsed !== 'object' || parsed === null) throw new SdkInputError('parsed');
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) throw new SdkInputError('parsed');
   const { verification, signature, encrypted } = parsed;
   if (typeof verification !== 'object' || verification === null || Array.isArray(verification)) throw new SdkInputError('parsed');
   // A caller may have replaced the invoice and signature together since parsing. Recheck both against independent pins.

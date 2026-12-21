@@ -62,7 +62,7 @@ export function normalizeHttpUrl(raw: string): string | undefined {
 
 /** @internal Both public parsers accept a bare fragment or a checkout URL. Neither visits the page. */
 export function extractInvoiceFragment(link: unknown): string | undefined {
-  if (typeof link !== 'string') return undefined;
+  if (typeof link !== 'string' || link !== link.trim() || hasControlChar(link)) return undefined;
   const at = link.indexOf('#');
   if (at < 0 || !link.startsWith(FRAGMENT_PREFIX, at)) return undefined;
   if (at > 0 && normalizeHttpUrl(link.slice(0, at)) === undefined) return undefined;
@@ -74,7 +74,8 @@ export function snapshotPins(raw: readonly string[] | undefined): Pick<ParseOpti
   if (raw === undefined) return {};
   if (!Array.isArray(raw)) throw new SdkInputError('pinnedSigners');
   const pinnedSigners: string[] = [];
-  for (const pin of raw) {
+  for (let i = 0; i < raw.length; i++) {
+    const pin: unknown = raw[i];
     if (typeof pin !== 'string') throw new SdkInputError('pinnedSigners');
     pinnedSigners.push(pin);
   }

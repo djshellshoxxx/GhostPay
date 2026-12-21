@@ -7040,3 +7040,14 @@ Base: #1033 head `9406a47ee02fb5255b1eda723b5f788ac20b0b98` merged with main `26
 - **Base SHA:** `9406a47ee02fb5255b1eda723b5f788ac20b0b98`
 - **Owned paths:** integration of `#1039` (`ad494a7d`), `#1042` (`50629155`), and `origin/main` (`01eb7162` Batch 3) onto `#1033`
 - **Acceptance criteria:** clean build/typecheck/lint, `secrets-and-egress` + `verify-core-privacy-retention.mjs`, targeted + Tor + residual Vitest suites, Playwright `lean` & `full` E2E, offline recovery tools, and `scripts/qualify-lean.sh` reproducible candidate check.
+
+## Antigravity parallel residual recovery, 2026-12-21 · branch `feat/beta-core-residuals-20261221`
+
+Base: `#1033` head `9406a47ee02fb5255b1eda723b5f788ac20b0b98` (`origin/beta/standard-integration-20261220`). Draft PR targets `beta/standard-integration-20261220` (`#1033`); no push to `main`, `#1033`, `#1039`, or donor branches. Integration lock `generation 91` verified `released`. Zero overlap with `#1039` (`e2e`/`tor`/`pay`/`rec`/`deps`) and CODEOWNERS-protected paths. No FHE, frozen custom P14, stopped-product, contract, workflow, relayer, or new dependency changes.
+
+| Lane | Owned paths | Donor source | Acceptance |
+| --- | --- | --- | --- |
+| `secret-box` | `packages/secret-box/**` | `#914` (`packages/secret-box/src/{scope,secretBox,c03.secretBox.test}.ts`) | TDD regressions for `SecretScope.keep`, `rejectIfThenable`, `SecretBox.from` wipe-on-error, and runtime callback/options guards; build, typecheck, lint, coverage tests pass |
+| `sdk` | `packages/sdk/**` | `#1029` residuals (`merchant.ts`, `sdk.fuzz.test.ts`, `security.hardening.test.ts`, and any missed `SEC-SDK-*` guards without regressing `#1033`) | All `SEC-SDK-01..10` checks verified on top of `#1033` (`invoiceLinks.test.ts`, `merchant.test.ts`, `readme.test.ts`, `schemas.ts` preserved); 12.5k seeded fuzz + hardening suites, build, typecheck, lint, coverage tests pass |
+| `invariants` | `apps/web/src/test/system-invariants/**`, `scripts/qa/system-invariants/**` | `#981` (`MR-01..MR-16`, `attemptStatus` differential oracle, `lifecycle.fuzz.nocov.test.ts`, `interleavings.test.ts`, `mutation.test.ts`) | Model/oracle refreshed against `#1033` accepted finality semantics (`model/attemptStatus.ts`); zero production edits (any real defect reported); invariant, differential, mutation, and nocov fuzz suites pass |
+| `qr-optical` | `packages/qr-exchange/**` | `#943` confirmed defects (`DEF-B-1`, `DEF-C-1`, etc.) and focused optical/protocol reconciliation tests (preserving `#1033` `readers.ts`/`pngFrame.ts`/Tor PNG decoding) | Confirmed defects fixed via TDD if still open on `#1033`; focused optical boundary + protocol model tests reconciled with current reader behavior; build, typecheck, lint, coverage tests pass |
