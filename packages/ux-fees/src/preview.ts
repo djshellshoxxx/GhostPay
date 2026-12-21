@@ -1,4 +1,4 @@
-import { bigintIn, ceilDiv, formatUnits, intIn, msg, symbolOf, type MessageRef } from './amount.js';
+import { bigintIn, ceilDiv, formatTotalUnits, formatUnits, intIn, msg, symbolOf, type MessageRef } from './amount.js';
 import { fail } from './errors.js';
 
 /** Mirrors `FeeStatus` of packages/chain-adapters (copied, not imported). */
@@ -162,12 +162,9 @@ function feeOf(gross: bigint, bps: number): bigint {
 
 /** Smallest gross whose net (gross - fee) is at least `net`. */
 function grossFor(net: bigint, bps: number): bigint {
-  if (bps === 0) return net;
+  // Same inverse of the floor-rounded router fee as chain-adapters/grossForNet.
   const denom = BPS - BigInt(bps);
-  let g = ceilDiv(net * BPS, denom);
-  while (g > 1n && g - 1n - feeOf(g - 1n, bps) >= net) g -= 1n;
-  while (g - feeOf(g, bps) < net) g += 1n;
-  return g;
+  return ((net - 1n) * BPS) / denom + 1n;
 }
 
 function shortAddr(a: string): string {
@@ -183,8 +180,8 @@ function line(l: Omit<FeeLine, 'display'>): FeeLine {
  *
  * @remarks Pure view-model: itemised lines with exact bigint amounts and i18n keys, per-asset totals,
  * privacy notes and severity-tagged warnings. Rounding matches the router (`floor(gross * bps / 10_000)`;
- * gross < ceil(10_000 / bps) pays no fee). In `net` mode the payer adds the fee (the recipient may receive
- * up to 1 base unit more than asked because the fee is floor-rounded; an info warning says so). The
+ * gross < ceil(10_000 / bps) pays no fee). In `net` mode the payer adds the fee and the recipient
+ * receives exactly the requested amount. The
  * `direct` route and chains where the checkout fee is `not_enforceable` show NO GhostPay fee line and say
  * why, never an invented zero fee. A `not_deployed` checkout, a zero/oversized amount, a router payment
  * without a well-formed non-zero fee recipient, or a fee recipient not taken from a signed manifest set
@@ -389,7 +386,7 @@ export function buildFeePrivacyPreview(input: FeePreviewInput): FeePrivacyPrevie
       symbol: asset.symbol,
       decimals: asset.decimals,
       amount: sum,
-      display: formatUnits(sum, asset.decimals),
+      display: formatTotalUnits(sum, asset.decimals),
     });
   };
   add(input.asset, gross);

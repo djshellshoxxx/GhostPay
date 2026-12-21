@@ -8,11 +8,10 @@ import { PrivacyProvider, usePrivacyModePreference } from './lib/privacyMode';
 import type { RpcClient } from '@ghostpay/chain-adapters';
 import { clearFragment, readInvoiceFragment } from './lib/fragment';
 import { loadedKeysRecoverable } from './lib/keyVault';
-import type { ScanMatch } from './lib/scanClient';
 import { useServices } from './lib/services';
 import { captureSessionVersionGuard, clearSession, getSessionBackup, getSessionPublic, hasSession, isSessionSuspended, sessionHasExternalCopy, subscribeSession, subscribeSessionBackup, subscribeSessionExpiryCheck, suspendSession } from './lib/session';
 import { cancelClipboardCleanup } from './lib/clipboardPrivacy';
-import { loadSettings, mergeSettings, saveSettings, storedSettingsText, SETTINGS_KEY, type Settings as SettingsData } from './lib/settings';
+import { settingsFromText, mergeSettings, pruneSessionOnlyAgainst, retainSessionOnlyFor, withSessionOnlyRpc, saveSettings, storedSettingsText, SETTINGS_KEY, type Settings as SettingsData } from './lib/settings';
 import { UserFacingError } from './lib/errors';
 import { AppContext, VIEW_LABELS, type AppState, type ViewId } from './state';
 import { RegistryView } from './features/registry/RegistryView';
@@ -30,6 +29,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { BrowserChecks } from './components/BrowserChecks';
 import { CopiedBackupNotice } from './components/SecretBackup';
 import { notifyAppLock, onAppLockRequest, type AppLockReason } from './lib/appLock';
+import { FRAME_REFUSAL, embedModeEnabled, frameRefusesView, isFramed } from './lib/frameGuard';
 import { useBrowserOnline } from './lib/browserOnline';
 
 /** How often the idle lock compares the wall clock with the last activity, for devices whose timers paused in sleep (GP-PAGES-04). */
@@ -70,10 +70,27 @@ export interface AppShellProps {
   readonly profile?: 'full' | 'lean';
 }
 
+/** True only when chains are enabled and every one is a test network: the shell's "Testnet only" badge. */
+export function isTestnetOnly(chains: readonly { readonly testnet: boolean }[]): boolean {
+  return chains.length > 0 && chains.every((chain) => chain.testnet);
+}
+
 export const CORE_ORDER: readonly ViewId[] = Object.freeze<ViewId[]>(['home', 'seller', 'create', 'pay', 'scan', 'sweep', 'registry', 'settings', 'about']);
 
-function ViewSwitch(props: { readonly view: ViewId; readonly extraViews: ExtraViews; readonly profile: 'full' | 'lean'; readonly sellerArchive?: ReactNode }): ReactNode {
+/** Shown instead of a key, sweep or settings view while the page is framed by another site (SEC-18). */
+function FrameRefusal(): ReactNode {
+  return (
+    <Notice kind="warn" title={FRAME_REFUSAL.title}>
+      {FRAME_REFUSAL.body}{' '}
+      {/* The app root without the current fragment: an invoice link is never handed to the new tab. */}
+      <a href="./" target="_blank" rel="noopener noreferrer">{FRAME_REFUSAL.action}</a>
+    </Notice>
+  );
+}
+
+function ViewSwitch(props: { readonly view: ViewId; readonly extraViews: ExtraViews; readonly profile: 'full' | 'lean'; readonly sellerArchive?: ReactNode; readonly framedRefusal: boolean }): ReactNode {
   const t = useI18nOptional()?.t ?? SOURCE_TRANSLATOR.t;
+  if (props.framedRefusal) return <FrameRefusal />;
   switch (props.view) {
     case 'home':
       return <Home />;
@@ -106,6 +123,7 @@ export function AppShell(props: AppShellProps): ReactNode {
   const extraViews = props.extraViews ?? {};
   const order = profile === 'lean' ? props.order.filter((id) => CORE_ORDER.includes(id)) : props.order;
   const services = useServices();
+  const testnetOnly = isTestnetOnly(services.chains);
   const [fragment, setFragment] = useState<string | undefined>(() => readInvoiceFragment(window.location));
   const [selectedView, setViewState] = useState<ViewId>(() => (readInvoiceFragment(window.location) === undefined ? 'home' : 'pay'));
   const setView = useCallback((next: ViewId): void => {
@@ -115,9 +133,16 @@ export function AppShell(props: AppShellProps): ReactNode {
   const settingsText = useRef<string | null | undefined>(undefined);
   const [settings, setSettings] = useState<SettingsData>(() => {
     settingsText.current = storedSettingsText();
-    return loadSettings();
+    // Session-only endpoints (TM4) survive a remount within this page; a fresh page load has none.
+    const raw = settingsFromText(settingsText.current);
+    pruneSessionOnlyAgainst(raw);
+    return withSessionOnlyRpc(raw);
   });
-  const [matches, setMatches] = useState<readonly ScanMatch[]>([]);
+  const [unsavedRpcBaseline, setUnsavedRpcBaseline] = useState<SettingsData>();
+  const [scan, setScan] = useState<Pick<AppState, 'matches' | 'scanSnapshot'>>({ matches: [] });
+  const setMatches = useCallback<AppState['setMatches']>((matches, scanSnapshot) => {
+    setScan({ matches, scanSnapshot });
+  }, []);
   const [sweepTarget, selectForSweep] = useState<AppState['sweepTarget']>(undefined);
   const [live, setLive] = useState<string | { readonly key: MessageKey }>('');
   // Show the wipe notice until a new seller is loaded or the user dismisses it.
@@ -132,6 +157,9 @@ export function AppShell(props: AppShellProps): ReactNode {
   const t = i18n?.t ?? SOURCE_TRANSLATOR.t;
   const main = useRef<HTMLElement>(null);
   const first = useRef(true);
+  // Framed by another site outside the explicit embed mode: key, sweep and settings views are refused (SEC-18).
+  const [framed] = useState(() => isFramed(window));
+  const embedMode = embedModeEnabled(import.meta.env.VITE_EMBED_IFRAME, profile);
   const rpcCache = useRef(new Map<string, Promise<RpcClient>>());
   // Configuration/service rerenders do not count as activity. Only actual key installation starts a new session lease.
   const idleLease = useRef<IdleLease | undefined>(undefined);
@@ -141,7 +169,11 @@ export function AppShell(props: AppShellProps): ReactNode {
   const adoptStoredSettings = useCallback((): void => {
     settingsText.current = storedSettingsText();
     rpcCache.current.clear();
-    const stored = loadSettings();
+    // This tab's session-only endpoints are never stored; keep them when adopting another tab's save.
+    const raw = settingsFromText(settingsText.current);
+    pruneSessionOnlyAgainst(raw);
+    const stored = withSessionOnlyRpc(raw);
+    setUnsavedRpcBaseline(undefined);
     setSettings((current) => mergeSettings(current, stored));
   }, []);
   useEffect(() => {
@@ -355,7 +387,7 @@ export function AppShell(props: AppShellProps): ReactNode {
       document.removeEventListener('resume', check);
       document.removeEventListener('freeze', check);
     };
-  }, [services, settings.lockTimeoutMin]);
+  }, [services, settings.lockTimeoutMin, setMatches]);
 
   // A cached local-vault copy can disappear in another tab before this tab learns about it. Closing is synchronous:
   // protect loaded keys unless a full verified copy exists outside this browser profile (SEC-40). Check custody at
@@ -384,6 +416,10 @@ export function AppShell(props: AppShellProps): ReactNode {
 
   const rpcFor = useCallback(
     (urls: Readonly<Record<string, string>>, chainId: number): Promise<RpcClient | undefined> => {
+      // A storage event may still be queued. Do not open even a cached client under stale consent.
+      if (storedSettingsText() !== settingsText.current) {
+        return Promise.reject(new UserFacingError({ key: 'settings.changedElsewhere' }));
+      }
       const url = urls[String(chainId)];
       const chain = services.chains.find((c) => c.chainId === chainId);
       if (url === undefined || chain === undefined) return Promise.resolve(undefined);
@@ -408,22 +444,30 @@ export function AppShell(props: AppShellProps): ReactNode {
       view,
       setView,
       settings,
-      updateSettings: (s) => {
+      ...(unsavedRpcBaseline === undefined ? {} : { unsavedRpcBaseline }),
+      updateSettings: (s, commit) => {
         // Values chosen before another tab saved must not replace that tab's choice, even before its notice arrives.
         if (storedSettingsText() !== settingsText.current) {
           adoptStoredSettings();
           throw new UserFacingError({ key: 'settings.changedElsewhere' });
         }
+        // Only now may the caller apply choices the save reads (TM4 session-only endpoints): a refused save above leaves
+        // them untouched, so adopting the other tab's save never picks up a refused form's endpoint.
+        commit();
+        // This tab's own save is authoritative: no session-only mark may outlive the endpoint it was given for.
+        retainSessionOnlyFor(s);
         if (s.invoiceLinkClipboardDelaySec !== settings.invoiceLinkClipboardDelaySec) cancelClipboardCleanup();
         setSettings(s);
         const saved = saveSettings(s);
-        settingsText.current = storedSettingsText();
+        // A failed write keeps the deliberate in-tab selection only while its prior stored route still matches.
+        setUnsavedRpcBaseline(saved ? undefined : withSessionOnlyRpc(settingsFromText(settingsText.current)));
+        if (saved) settingsText.current = storedSettingsText();
         return saved;
       },
       session,
       fragment,
       setFragment,
-      matches,
+      ...scan,
       setMatches,
       sweepTarget,
       selectForSweep,
@@ -431,7 +475,7 @@ export function AppShell(props: AppShellProps): ReactNode {
       getSecondaryRpc,
       announce: setLive,
     }),
-    [view, setView, settings, session, fragment, matches, sweepTarget, getRpc, getSecondaryRpc, adoptStoredSettings],
+    [view, setView, settings, unsavedRpcBaseline, session, fragment, scan, setMatches, sweepTarget, getRpc, getSecondaryRpc, adoptStoredSettings],
   );
   // One gate scope for the life of the shell: a connected wallet keeps working across key or settings changes, which
   // each view's own authority checks handle. Such a change only cancels a review that is open at that moment.
@@ -449,7 +493,11 @@ export function AppShell(props: AppShellProps): ReactNode {
       <WalletDisclosureProvider scope={walletDisclosureScope} revokeOn={walletDisclosureRevision}>
       <a className="skip" href="#main" onClick={() => { main.current?.focus(); }}>{t('app.shell.skip')}</a>
       <header className="site-header">
-        <h1>GhostPay</h1>
+        <div className="brand-row">
+          <h1>GhostPay</h1>
+          {/* Derived from the enabled chain list, so it cannot claim testnet-only for a build that enables a mainnet. */}
+          {testnetOnly && <span className="env-badge">{t('app.shell.testnetBadge')}</span>}
+        </div>
         <p className="tagline">{t('app.shell.tagline')}</p>
         <nav aria-label={t('app.shell.main')}>
           <ul className="nav">
@@ -462,11 +510,14 @@ export function AppShell(props: AppShellProps): ReactNode {
             ))}
           </ul>
         </nav>
-        <PrivacyControls />
-        {session !== undefined && !suspended && <LockNowButton onLocked={() => { main.current?.focus(); }} />}
+        <div className="header-tools">
+          {!framed && <PrivacyControls />}
+          {!framed && session !== undefined && !suspended && <LockNowButton onLocked={() => { main.current?.focus(); }} />}
+        </div>
       </header>
       <main id="main" tabIndex={-1} ref={main}>
-        <SensitiveContent>{!suspended && props.mainPrelude}</SensitiveContent>
+        {/* Only the explicit full embed may run the handshake. Its panel suppresses framed controls. */}
+        <SensitiveContent>{!suspended && (!framed || embedMode) && props.mainPrelude}</SensitiveContent>
         {!pagesOriginAllowsPayments() && <Notice kind="warn">{t('app.pagesOriginMismatch')}</Notice>}
         {!online && <Notice kind="warn">{t('app.offline')}</Notice>}
         {suspended && <Notice kind="warn" title={t(lockReason === 'idle' ? 'app.idle.suspended.title' : 'app.lock.suspended.title')}>{t('app.idle.suspended.body')}</Notice>}
@@ -501,7 +552,7 @@ export function AppShell(props: AppShellProps): ReactNode {
           <ShellProfileContext.Provider value={profile}>
             {/* Home and About show only the public deployment: fee schedule, contracts and project text. */}
             <SensitiveContent active={view !== 'home' && view !== 'about'}>
-              <ViewSwitch view={view} extraViews={extraViews} profile={profile} sellerArchive={suspended ? undefined : props.sellerArchive} />
+              <ViewSwitch view={view} extraViews={extraViews} profile={profile} sellerArchive={suspended ? undefined : props.sellerArchive} framedRefusal={frameRefusesView(view, framed, embedMode)} />
             </SensitiveContent>
           </ShellProfileContext.Provider>
         </ErrorBoundary>

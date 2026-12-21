@@ -161,6 +161,14 @@ describe('release boundary: preserved scan-source code stays out of apps/web (au
     expect(await ruleFor(repo, join(repo, 'packages', 'scan-source', 'src', 'create.ts'))).toBeUndefined();
   });
 
+  it('limits the browser entry to the existing indexer and window helpers', async () => {
+    const browser = await import('@ghostpay/scan-source/browser');
+    const root = await import('@ghostpay/scan-source');
+    const allowed = ['createIndexerSource', 'padWindow', 'ScanSourceError', 'TESTNET_CHAIN_IDS'] as const;
+    expect(Object.keys(browser).sort()).toEqual([...allowed].sort());
+    for (const name of allowed) expect(browser[name]).toBe(root[name]);
+  });
+
   it('every restricted name is a real export of @ghostpay/scan-source', async () => {
     const mod = (await import('@ghostpay/scan-source')) as Record<string, unknown>;
     for (const name of RESTRICTED) expect(mod[name], name).toBeDefined();

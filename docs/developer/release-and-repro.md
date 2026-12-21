@@ -111,8 +111,10 @@ registered and its fingerprint published through an independent channel.
 5. Publish the draft by hand. Hosting remains off (ADR-0015); publishing static copies needs a new ADR.
 
 Packages are `0.1.0`, `private: true` and not published to npm; there is no version-bump automation. Dependency updates arrive
-as grouped weekly Dependabot PRs (actions: one group; npm: minor/patch group and major group), each needing review of the
-lockfile diff, `THIRD_PARTY.md` and a green CI. Refresh the register with `node docs/tools/third-party-table.mjs --write`
+as grouped weekly Dependabot PRs (actions: one group; npm: a viem-only group, then a minor/patch group and a major group), each
+needing review of the lockfile diff, `THIRD_PARTY.md` and a green CI. A viem bump has to move the root `overrides` entry
+(`@0xbow/privacy-pools-core-sdk` subtree) and the workspace pins in one PR; `scripts/tests/dependency-tooling.test.mjs` fails
+while `package-lock.json` resolves more than one viem version. Refresh the register with `node docs/tools/third-party-table.mjs --write`
 (`--check` fails if stale, `--verify` compares the lockfile with `node_modules`).
 
 ## 6. Deploying contracts

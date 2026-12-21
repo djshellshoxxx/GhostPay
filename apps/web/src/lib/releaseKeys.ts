@@ -6,4 +6,6 @@ declare const __GHOSTPAY_RELEASE_KEYS__: readonly string[] | undefined;
  * app service then disables deployment manifests instead of silently accepting an unsigned one. The keys travel in the
  * same bundle as the code, so they only help if you obtained the bundle itself out of band (README, "Release verification").
  */
-export const RELEASE_PUBLIC_KEYS: readonly string[] = typeof __GHOSTPAY_RELEASE_KEYS__ === 'undefined' ? [] : __GHOSTPAY_RELEASE_KEYS__;
+export const RELEASE_PUBLIC_KEYS: readonly string[] = Object.freeze(
+  typeof __GHOSTPAY_RELEASE_KEYS__ === 'undefined' ? [] : [...__GHOSTPAY_RELEASE_KEYS__],
+);

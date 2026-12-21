@@ -68,6 +68,14 @@ describe('recover', () => {
       expect(guidance.steps.length).toBeGreaterThan(0);
     }
   });
+  it('provides calm static guidance for ABORTED without adding network recovery prompts', () => {
+    const g = recover('ABORTED', { ...ctx, hasRpc: false, online: false, phase: 'prepare' });
+    expect(g.code).toBe('ABORTED');
+    expect(g.severity).toBe('info');
+    expect(g.retrySafe).toBe('unknown');
+    expect(g.docAnchor).toBe('rpc');
+    expect(g.steps.map((s) => s.key)).toEqual(['step.noChange']);
+  });
   it('T-3 first step names Settings when no RPC', () => {
     const g = recover('RPC_UNREACHABLE', { ...ctx, hasRpc: false });
     expect(g.steps[0]?.action).toBe('open-settings-rpc');

@@ -56,6 +56,22 @@ beforeEach(() => { window.localStorage.clear(); window.sessionStorage.clear(); i
 afterEach(() => { vi.restoreAllMocks(); });
 
 describe('sendViaWallet on the durable cross-tab journal', () => {
+  it('refuses a visible duplicate before inviting approval or contacting the provider', async () => {
+    const wallet = new MockWallet();
+    const s = await session(wallet);
+    await sendViaWallet(s, tx, undefined, invoice('a'));
+    const before = readAttempts();
+    wallet.calls.length = 0;
+    const disclosure = vi.fn(() => Promise.resolve({ assertCurrent: () => undefined }));
+    await expect(sendViaWallet({ ...s, disclosure }, tx, undefined, invoice('a'))).rejects.toThrow(/previous wallet attempt/);
+    expect(disclosure).not.toHaveBeenCalled();
+    expect(wallet.calls).toEqual([]);
+    expect(readAttempts()).toEqual(before);
+    await sendViaWallet({ ...s, disclosure }, tx, undefined, invoice('b'));
+    expect(disclosure).toHaveBeenCalledOnce();
+    expect(wallet.calls.filter((call) => call.method === 'eth_sendTransaction')).toHaveLength(1);
+  });
+
   it('lets exactly one of two tabs reach the wallet for the same invoice', async () => {
     const locks = createTestLocks();
     const shared = profile(locks);

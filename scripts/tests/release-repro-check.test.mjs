@@ -39,7 +39,11 @@ else
 fi
 tar --sort=name --owner=0 --group=0 --numeric-owner --mtime="@\${SOURCE_DATE_EPOCH:-1700000000}" -C "$tmpd" -cf - ghostpay-web | gzip -n -9 > "$OUT_DIR/$tarball"
 printf '{"bomFormat":"CycloneDX","specVersion":"1.5","components":[]}\n' > "$OUT_DIR/sbom.cdx.json"
-printf '{"schemaVersion":1,"commit":"%s","lockfile":{"sha256":"%s"}}\n' "$GP_COMMIT" "${lockSha}" > "$OUT_DIR/release-manifest.json"
+if [ "${buildMode}" = "tools-differ" ]; then
+  printf '{"schemaVersion":1,"commit":"%s","lockfile":{"sha256":"%s"},"tools":{"forge":"built in %s"}}\n' "$GP_COMMIT" "${lockSha}" "$(pwd)" > "$OUT_DIR/release-manifest.json"
+else
+  printf '{"schemaVersion":1,"commit":"%s","lockfile":{"sha256":"%s"}}\n' "$GP_COMMIT" "${lockSha}" > "$OUT_DIR/release-manifest.json"
+fi
 `, { mode: 0o755 });
 
   const gitEnv = {
@@ -103,4 +107,26 @@ test('repro-check.sh supports --help and rejects invalid arguments with nonzero 
   assert.equal(help.status, 0);
   const bad = spawnSync('bash', [REPRO, '--invalid-flag'], { encoding: 'utf8' });
   assert.notEqual(bad.status, 0);
+});
+
+// SUPPLY-CHAIN-CI-07 (BL-02): the CI release build job installs no Foundry, so the manifest's `tools` block differs
+// between machines (and a CI-built one reads forge as not-installed). The reproducibility gate must not compare it.
+test('repro-check.sh does not compare the manifest tools block', () => {
+  const { rdir } = setupStubRepo('repro-tools', 'tools-differ');
+  const res = spawnSync('bash', [join(rdir, 'scripts', 'repro-check.sh'), '--head'], {
+    cwd: rdir,
+    encoding: 'utf8',
+    env: { ...process.env, KEEP: '1' },
+  });
+  const kept = /^kept (.+)$/m.exec(res.stdout)?.[1];
+  assert.ok(kept, res.stdout);
+  try {
+    const forge = ['a-first/ghostpay', 'b-second/nested/GhostPay-repro']
+      .map((run) => JSON.parse(readFileSync(join(kept, run, 'release-out', 'release-manifest.json'), 'utf8')).tools.forge);
+    assert.notEqual(forge[0], forge[1], 'the two builds must record different tools for this test to prove anything');
+    assert.equal(res.status, 0, res.stderr || res.stdout);
+    assert.match(res.stdout, /REPRODUCIBLE: both builds are byte-identical/);
+  } finally {
+    rmSync(kept, { recursive: true, force: true });
+  }
 });

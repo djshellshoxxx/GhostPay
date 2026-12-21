@@ -10,6 +10,7 @@ import { verifyReceipt } from '../src/lib/receipts';
 import { ORIGIN, createInvoice, generateKeys, openFresh } from './helpers';
 import { DESTINATION, readSweepJournal } from './sweep-network';
 import { approveWalletDisclosures } from './walletDisclosure';
+import { reviewSweep } from './sweep-review';
 
 /*
  * One chained lean-core journey on authored, test-only data: seller keys -> signed invoice -> payer consent and payment
@@ -237,7 +238,7 @@ class ChainSim {
         if (this.forkPlan?.stage === 'receipt' && hash === this.forkPlan.payment.toLowerCase()) this.forkPlan.stage = 'next-page';
         if (payment !== undefined) return reply(payment.receipt);
         const raw = this.raws.find((candidate) => keccak256(candidate) === hash);
-        return reply(this.sweepMined && raw !== undefined ? { transactionHash: hash, status: '0x1' } : null);
+        return reply(this.sweepMined && raw !== undefined ? { transactionHash: hash, status: '0x1', blockNumber: quantity(this.head), blockHash: this.blockHash(this.head) } : null);
       }
       case 'eth_sendRawTransaction': {
         const raw = body.params[0] as Hex;
@@ -402,6 +403,10 @@ async function reviewToFinalCheck(payer: Page, sim: ChainSim, link: string, idle
     await nav(payer).getByRole('button', { name: 'Settings' }).click();
     await payer.getByLabel('Idle lock after minutes without activity', { exact: true }).fill(String(idleLockMinutes));
     await payer.getByRole('button', { name: 'Save settings' }).click();
+    // 240 minutes is longer than the default 15-minute lock, a downgrade: it is saved only after the explicit confirmation.
+    const weaker = payer.getByRole('alertdialog', { name: 'Confirm weaker privacy settings' });
+    await expect(weaker).toBeVisible();
+    await weaker.getByRole('button', { name: 'Save the weaker settings' }).click();
     await expect(payer.getByText('Settings saved.', { exact: true })).toBeVisible();
     expect(await payer.evaluate(() => JSON.parse(window.localStorage.getItem('ghostpay.settings.v1') ?? '{}') as unknown))
       .toMatchObject({ lockTimeoutMin: idleLockMinutes });
@@ -437,6 +442,44 @@ async function scan(page: Page, opts: { fromStart?: boolean } = {}): Promise<voi
   await page.getByLabel('Start block').fill('0');
   await page.getByRole('button', { name: 'Start scan' }).click();
   await expect(page.getByText(/^Finished\./)).toBeVisible({ timeout: 30_000 });
+}
+
+/** Value-free request trace for one synthetic payment; records only this seller page's RPC traffic. */
+function paymentScanReads(page: Page, payment: MinedPayment): string[] {
+  const reads: string[] = [];
+  page.on('request', (request) => {
+    if (request.method() !== 'POST' || new URL(request.url()).origin !== RPC) return;
+    const body: unknown = request.postDataJSON();
+    if (typeof body !== 'object' || body === null || !('method' in body) || !('params' in body) || !Array.isArray(body.params)) return;
+    const params: readonly unknown[] = body.params;
+    const first = params[0];
+    if (body.method === 'eth_blockNumber') reads.push('head');
+    if (body.method === 'eth_getBlockByNumber' && first === quantity(payment.block)) reads.push('payment-block');
+    if (typeof first === 'string' && first.toLowerCase() === payment.hash.toLowerCase()) {
+      if (body.method === 'eth_getTransactionReceipt') reads.push('payment-receipt');
+      if (body.method === 'eth_getTransactionByHash') reads.push('payment-transaction');
+    }
+    if (body.method === 'eth_getLogs' && typeof first === 'object' && first !== null && 'fromBlock' in first && 'toBlock' in first) {
+      const { fromBlock, toBlock } = first;
+      if (typeof fromBlock === 'string' && /^0x[0-9a-f]+$/i.test(fromBlock) &&
+          typeof toBlock === 'string' && /^0x[0-9a-f]+$/i.test(toBlock) &&
+          BigInt(fromBlock) <= BigInt(payment.block) && BigInt(toBlock) >= BigInt(payment.block)) reads.push('payment-range');
+    }
+  });
+  return reads;
+}
+
+function expectFreshPaymentScan(reads: readonly string[]): void {
+  expect(reads.filter((read) => read === 'payment-receipt' || read === 'payment-transaction').sort())
+    .toEqual(['payment-receipt', 'payment-transaction']);
+  const receipt = reads.indexOf('payment-receipt');
+  const transaction = reads.indexOf('payment-transaction');
+  const firstEvidence = Math.min(receipt, transaction);
+  expect(reads.slice(0, firstEvidence)).toContain('payment-range');
+  expect(reads.slice(0, firstEvidence)).toContain('payment-block');
+  // The receipt and transaction may arrive in either order, but both precede the final canonical/depth checks.
+  expect(reads.slice(Math.max(receipt, transaction) + 1, Math.max(receipt, transaction) + 3))
+    .toEqual(['payment-block', 'head']);
 }
 
 async function expectVerifiedMatch(page: Page, payment: MinedPayment): Promise<void> {
@@ -510,6 +553,7 @@ test('core journey: keys -> signed invoice -> consented payment -> scan -> bound
     const opened = await parseFragment(new URL(link).hash);
     expect(opened.verification.signatureValid).toBe(true);
     const digest = `0x${bytesToHex(calculateInvoiceDigest(opened.invoice))}`;
+    sim.blockTimes.set(sim.mineAt, opened.invoice.quote.timestamp);
 
     // 3. An independent payer profile reviews, consents and pays the exact previewed transaction.
     const payer = await openPayer(open, sim);
@@ -557,8 +601,9 @@ test('core journey: keys -> signed invoice -> consented payment -> scan -> bound
     await sweepView(s).getByLabel(/Directly/).check();
     await sweepView(s).getByLabel('Destination address (your own wallet)').fill(DESTINATION);
     await sweepView(s).getByLabel('Vault passphrase (required for each sweep action)').fill(VAULT_PASS);
-    const sign = sweepView(s).getByRole('button', { name: 'Sign and broadcast directly' });
-    await expect(sign).toBeEnabled();
+    const { sign, net, gas } = await reviewSweep(sweepView(s), { asset: 'ETH', balance: payment.net, destination: DESTINATION });
+    expect(sim.raws).toHaveLength(0);
+    expect(await readSweepJournal(s)).toEqual([]);
     await sign.click();
     await kdfExpect.poll(() => sim.raws.length).toBe(1);
     const raw = sim.raws[0];
@@ -566,6 +611,8 @@ test('core journey: keys -> signed invoice -> consented payment -> scan -> bound
     const sweepTx = parseTransaction(raw);
     expect(sweepTx.chainId).toBe(84532);
     expect(sweepTx.nonce).toBe(0);
+    expect(sweepTx.value).toBe(net);
+    expect((sweepTx.gas ?? 0n) * (sweepTx.maxFeePerGas ?? 0n)).toBe(gas);
     expect(sweepTx.to?.toLowerCase()).toBe(DESTINATION.toLowerCase());
     expect(sweepTx.value ?? 0n).toBeGreaterThan(0n);
     expect((sweepTx.value ?? 0n) + (sweepTx.gas ?? 0n) * (sweepTx.maxFeePerGas ?? 0n)).toBeLessThanOrEqual(payment.net);
@@ -575,6 +622,7 @@ test('core journey: keys -> signed invoice -> consented payment -> scan -> bound
     await kdfExpect(attemptCard).toHaveCount(1);
     await expect(attemptCard.locator('code')).toHaveText(sweepHash);
     await expect(sign).toBeDisabled(); // One unresolved attempt per address: no duplicate signature.
+    await expect(sweepView(s).getByRole('button', { name: 'Review direct sweep' })).toBeDisabled();
     await expect.poll(() => readSweepJournal(s)).toMatchObject([{ chainId: 84532, owner: payment.stealth, nonce: 0, expectedHash: sweepHash, status: 'submitted' }]);
     sim.sweepMined = true;
     await sweepView(s).getByRole('button', { name: 'Check status', exact: true }).click();
@@ -646,14 +694,17 @@ test('stale session: a lock and reimport of the same keys mid-sweep refuses the 
     await verifyBackup(s, keystore);
     const link = await createInvoice(s);
     const payer = await openPayer(open, sim);
-    await payAndDetect(payer.page, sim, link, s);
+    const payment = await payAndDetect(payer.page, sim, link, s);
 
     await scanMatches(s).getByRole('button', { name: 'Sweep this payment' }).click();
     await sweepView(s).getByRole('button', { name: 'Read balance from the Settings RPC' }).click();
     await sweepView(s).getByLabel(/Directly/).check();
     await sweepView(s).getByLabel('Destination address (your own wallet)').fill(DESTINATION);
-    const held = sim.hold('eth_gasPrice'); // The first RPC read inside the actual direct sweep, after its session capture.
-    await sweepView(s).getByRole('button', { name: 'Sign and broadcast directly' }).click();
+    const { sign } = await reviewSweep(sweepView(s), { asset: 'ETH', balance: payment.net, destination: DESTINATION });
+    // Pause the confirmation read, after the separate read-only review has finished.
+    const servedBeforeConfirmation = sim.served.length;
+    const held = sim.hold('eth_gasPrice');
+    await sign.click();
     await held.arrived;
 
     // Lock (wipe from memory), then reimport the very same keys while the sweep waits on its RPC.
@@ -664,7 +715,7 @@ test('stale session: a lock and reimport of the same keys mid-sweep refuses the 
     expect(await identityOf(s)).toEqual(identity);
     const afterRelease = sim.methods.length;
     held.release();
-    await expect.poll(() => sim.served.includes('eth_gasPrice')).toBe(true);
+    await expect.poll(() => sim.served.slice(servedBeforeConfirmation).includes('eth_gasPrice')).toBe(true);
     // Even identical public keys start a new session: the earlier scan results and receipt eligibility are gone.
     await nav(s).getByRole('button', { name: 'Scan and receive' }).click();
     await expect(s.getByText('No payments found yet.', { exact: true })).toBeVisible();
@@ -787,7 +838,7 @@ async function latePaymentJourney(browser: Browser, scenario: 'reorg' | 'missing
   test.setTimeout(120_000);
   await withChain(browser, async (sim, open) => {
     const s = await openSeller(open);
-    if (scenario !== 'unlinked-recovery') await saveVault(s); // The reorg cases also restore after reload.
+    await saveVault(s); // Every scenario qualifies the same seller's durable history after a reload.
     const link = await createShortInvoice(s, 1, true);
     const { invoice } = await parseFragment(new URL(link).hash);
     const digest = `0x${bytesToHex(calculateInvoiceDigest(invoice))}`;
@@ -844,15 +895,59 @@ async function latePaymentJourney(browser: Browser, scenario: 'reorg' | 'missing
       await expect(saved).toBeVisible();
       await expect(accept).toHaveCount(0);
       await expect(amountPaid).toHaveCount(0);
+      await expect(s.getByRole('button', { name: 'Start scan' })).toBeEnabled();
 
+      const reads = paymentScanReads(s, late);
       sim.head = healthyHead;
       await scan(s);
-      const checkpoint = s.getByText(/^A checkpoint exists at block \d+\.$/);
-      expect(await checkpoint.innerText()).toBe(`A checkpoint exists at block ${late.block}.`);
+      // Historical journal replay now revalidates the old payment in this first healthy resume. Advancing the
+      // checkpoint is acceptable only with fresh evidence and a still-uncredited, explicit seller decision.
+      expectFreshPaymentScan(reads);
+      await expect(registration).toContainText('Verified late transfer — invoice decision pending');
+      await expect(accept).toBeEnabled();
       await expect(amountPaid).toHaveCount(0);
+      await expect(saved).toBeVisible();
+
+      const repeatedAt = reads.length;
       await scan(s);
+      expectFreshPaymentScan(reads.slice(repeatedAt));
       await expect(saved).toBeVisible();
       await expect(registration).toContainText('Verified late transfer — invoice decision pending');
+      await expect(amountPaid).toHaveCount(0);
+      await expect(resume).toBeChecked();
+
+      await s.reload();
+      await nav(s).getByRole('button', { name: 'Seller keys' }).click();
+      await keysView(s).getByLabel('Vault passphrase', { exact: true }).fill(VAULT_PASS);
+      await keysView(s).getByRole('button', { name: 'Unlock saved vault' }).click();
+      await kdfExpect(keysView(s).getByText('Encrypted vault unlocked. Seller keys are back in memory.')).toBeVisible();
+      await nav(s).getByRole('button', { name: 'Scan and receive' }).click();
+      await s.getByLabel('Chain', { exact: true }).selectOption({ label: 'Base Sepolia' });
+      await ledger.getByRole('button', { name: 'Unlock encrypted reconciliation vault' }).click();
+      await expect(registration).toBeVisible();
+      await expect(saved).toBeVisible();
+      await expect(scanMatches(s)).toHaveCount(0);
+      await expect(accept).toHaveCount(0);
+      await expect(amountPaid).toHaveCount(0);
+
+      // A failed historical read after reload must preserve the journal without granting current evidence.
+      sim.unavailableHeader = late.block;
+      await s.getByRole('button', { name: 'Start scan' }).click();
+      const privateScanState = s.getByTestId('private-scan-state');
+      await expect(privateScanState).toContainText(`Completed through block ${healthyHead - finality}.`);
+      await expect(privateScanState).toContainText('1 saved payment observations were not re-checked in this run');
+      await expect(s.getByRole('button', { name: 'Start scan' })).toBeEnabled();
+      await expect(saved).toBeVisible();
+      await expect(scanMatches(s)).toHaveCount(0);
+      await expect(accept).toHaveCount(0);
+      await expect(amountPaid).toHaveCount(0);
+      sim.unavailableHeader = undefined;
+      const recoveredAt = reads.length;
+      await scan(s);
+      expectFreshPaymentScan(reads.slice(recoveredAt));
+      await expect(saved).toBeVisible();
+      await expect(registration).toContainText('Verified late transfer — invoice decision pending');
+      await expect(accept).toBeEnabled();
       await expect(amountPaid).toHaveCount(0);
       await expect(resume).toBeChecked();
     }

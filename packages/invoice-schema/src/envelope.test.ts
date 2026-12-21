@@ -100,6 +100,19 @@ describe('plain fragments', () => {
     const s = sampleSigned();
     expect(await encodeFragment(s)).toBe(await encodeFragment(s));
   });
+  it('never falls back to a plaintext invoice on malformed encryption settings', async () => {
+    const signed = sampleSigned();
+    for (const encrypt of ['true', 'false', 0, 1, null, {}, []]) {
+      expect(await code(encodeFragment(signed, { encrypt: encrypt as boolean }))).toBe('SchemaError');
+    }
+    for (const invalid of [null, [], false, 'true']) {
+      expect(await code(encodeFragment(signed, invalid as never))).toBe('SchemaError');
+      expect(await code(encodeFragment(invalid as never))).toBe('SchemaError');
+    }
+    const enabled = Object.defineProperty({}, 'encrypt', { value: true });
+    expect((await parseFragment(await encodeFragment(signed, enabled))).encrypted).toBe(true);
+    expect(await encodeFragment(signed, { encrypt: false })).toBe(await encodeFragment(signed));
+  });
   it('a valid signature is not a trusted seller until the signer is pinned', async () => {
     const f = await encodeFragment(sampleSigned());
     const unpinned = await parseFragment(f);

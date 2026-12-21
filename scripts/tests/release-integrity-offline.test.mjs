@@ -234,6 +234,7 @@ test('offline SSH signature + external trust root + strict bundle + lockfile pro
     assert.deepEqual(report.verdicts, {
       integrity: 'verified',
       authenticity: 'verified',
+      tagAuthenticity: 'unchecked',
       reproducibility: 'matching',
       securityQualification: 'not-established-offline',
       policyStatus: 'ok',
@@ -801,7 +802,8 @@ test('audit #1-#4 regressions: SSH fingerprint & secondary/tag revocation, krl.t
         repoDir,
       });
       assert.equal(resRel.ok, true, resRel.errors.join('; '));
-      assert.equal(resRel.verdicts.authenticity, 'verified');
+      assert.equal(resRel.verdicts.tagAuthenticity, 'verified');
+      assert.equal(resRel.verdicts.authenticity, 'unverified');
     } finally {
       relTagFx.cleanup();
     }

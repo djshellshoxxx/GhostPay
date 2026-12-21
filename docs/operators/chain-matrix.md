@@ -42,6 +42,15 @@ metadata come from the saved primary documents and checksums recorded in the sup
 `docs/chains/SOURCES-2026-11-04.md`. Those files were not re-fetched in this change. Neither saved source metadata nor
 its retrieval date proves that a proxy currently runs the intended implementation or that a feed is currently fresh.
 
+On 2026-12-20 we checked the seven enabled testnets' gas currency symbols against the network maintainers'
+documentation. Each `gasToken.source` points to the relevant lines at a fixed commit. For Ethereum Sepolia the same
+tutorial identifies [chain 11155111](https://github.com/ethereum/ethereum-org-website/blob/eab97dcf57d2c08d847155558eb36609ce9a57bc/public/content/developers/tutorials/creating-a-wagmi-ui-for-your-contract/index.md#L160-L163),
+and the [Ethereum fee guide](https://github.com/ethereum/ethereum-org-website/blob/eab97dcf57d2c08d847155558eb36609ce9a57bc/public/content/developers/docs/intro-to-ether/index.md#L21)
+confirms payment in ETH. Arbitrum's deployment guide calls the fee token ETH. Its
+[bridge guide](https://github.com/OffchainLabs/arbitrum-docs/blob/9e15adfaf04b5c98a2d9c94791f4007d0ac5c61f/content/docs/arbitrum-bridge/quickstart.mdx#L48-L54)
+also uses the wallet label `SepoliaETH` for chain 421614. Check the chain ID even when a wallet uses a familiar symbol.
+The Polygon Amoy entry cites Polygon's prior documentation repository.
+
 The runtime permits current testnet development separately from production release qualification. Engineering
 finality/range defaults, canonical contract runtime hashes, deployment manifests, per-deployment permit/blacklist/
 EIP-3009 acceptance and live feed acceptance remain explicitly unverified. Therefore the strict release command

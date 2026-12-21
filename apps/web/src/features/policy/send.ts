@@ -152,7 +152,7 @@ function markSent(guard: PolicySendGuard, prepared: PreparedPolicyPayment): void
   sentReviews.add(prepared.built.tx);
 }
 
-/** A payment with this scope already returned a hash in this tab; `hash` is that transaction. */
+/** A payment with this scope already returned a hash in this profile; `hash` is that transaction. */
 export class PolicyAlreadyPaidError extends UserFacingError {
   public constructor(public readonly hash: string) {
     super({ key: 'policy.pay.alreadyPaid' });
@@ -186,11 +186,8 @@ function refuseIfAlreadyPaid(key: string, journal?: AttemptStorage): void {
  * Duplicate-attempt scope of a policy payment (M2), stable across re-review: chain, payer, router, payee
  * meta-address, token and gross (each review derives a fresh stealth account and deadline, so the calldata differs).
  * Any earlier attempt with this scope blocks the wallet request: one with an unknown outcome, one that returned a hash,
- * and one that was verified and confirmed. Records do not expire; only the user clears them under Wallet attempts.
- * Policy payments have no invoice identity and the router has no replay guard, so this record is the only thing that
- * stops a silent second payment; a deliberate repeat needs that explicit clear (or a new tab). For a token payment the
- * approval record (same scope plus the approve calldata) must be cleared too, or the new approve is refused. Matches Pay, whose
- * scope is the invoice digest.
+ * and one that was verified and confirmed. Dismissing a payment removes it from active history but retains
+ * its replay guard across tabs, including when the user has also cleared its separate approval record.
  */
 export function policyPaymentScope(session: WalletSession, prepared: PreparedPolicyPayment, deployment: PolicyChainDeployment): Hex {
   return keccak256(toBytes(JSON.stringify([

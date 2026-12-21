@@ -1,14 +1,18 @@
 // @vitest-environment jsdom
 // A connection loss while wallet work has not reached the wallet: the pending request is refused, even after the browser
 // reconnects, and nothing is sent. Disclosures are approved one by one here, so the loss can happen while one is open.
+import { erc20Abi, type Hex } from '@ghostpay/chain-adapters';
 import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { decodeFunctionData } from 'viem/utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readAttempts } from '../lib/duplicateAttemptJournal';
 import { clearSession } from '../lib/session';
 import { SETTINGS_KEY } from '../lib/settings';
 import type { WalletInfo } from '../lib/wallet';
-import { makeParsed } from '../test/invoiceFixtures';
+import { checkoutBlock, checkoutReceipt } from '../test/checkoutReceipt';
+import { FAKE_ROUTER } from '../test/fakeManifest';
+import { makeParsed, USDC_84532 } from '../test/invoiceFixtures';
 import { backedManifest, withManifestChain } from '../test/manifestChain';
 import { MockWallet } from '../test/mockWallet';
 import { mockRpc } from '../test/mockRpc';
@@ -16,7 +20,6 @@ import { makeServices, renderApp, setHash } from '../test/render';
 import { approveWalletDisclosure } from '../test/walletDisclosure';
 
 const OFFLINE = 'Chain verification is unavailable while offline. Reconnect and check again.';
-const USDC = '0x036cbd53842c5426634e7929541ec2318f3dcf7e';
 const word = (n: bigint): string => `0x${n.toString(16).padStart(64, '0')}`;
 
 let online = true;
@@ -71,16 +74,29 @@ class ControlledWallet extends MockWallet {
   }
 }
 
-/** Opens a 100 USDC invoice up to the wallet list. `allowance` answers every token read. */
+/** Opens a 100 USDC invoice. A mined approval replaces the initial allowance with the wallet's exact grant. */
 async function toWalletList(wallet: MockWallet, allowance: () => unknown = () => word(10n ** 12n)): Promise<ReturnType<typeof userEvent.setup>> {
   const { fragment } = await makeParsed();
+  let granted: bigint | undefined;
   const rpc = mockRpc(84532, (method, params) => {
-    if (method === 'eth_call') return allowance();
+    if (method === 'eth_call') {
+      const { to, data } = params[0] as { to: string; data: string };
+      if (granted !== undefined && to.toLowerCase() === USDC_84532 && data.startsWith('0xdd62ed3e')) return word(granted);
+      return allowance();
+    }
     const sent = wallet.sent;
     if (method === 'eth_getTransactionByHash') {
       return sent === undefined ? null : { hash: params[0], from: sent['from'], to: sent['to'], input: sent['data'], value: sent['value'], chainId: '0x14a34' };
     }
-    if (method === 'eth_getTransactionReceipt') return { transactionHash: params[0], status: '0x1', blockNumber: '0x64', to: sent?.['to'] };
+    if (method === 'eth_getBlockByNumber') return checkoutBlock(params[0]);
+    if (method === 'eth_getTransactionReceipt') {
+      const receipt = checkoutReceipt(params[0], sent);
+      if (sent !== undefined && String(sent['to']).toLowerCase() === USDC_84532) {
+        const call = decodeFunctionData({ abi: erc20Abi, data: sent['data'] as Hex });
+        if (call.functionName === 'approve' && call.args[0].toLowerCase() === FAKE_ROUTER.toLowerCase()) granted = call.args[1];
+      }
+      return receipt;
+    }
     if (method === 'eth_gasPrice') return '0x3b9aca00';
     throw new Error(`unexpected ${method}`);
   });
@@ -145,8 +161,8 @@ describe('Pay: a connection loss before the wallet is asked', () => {
 
   it('sends no revocation when the connection drops during its review, and keeps the granted allowance', async () => {
     const wallet = new OneSendWallet();
-    // The permit domain cannot be read (a zero word), so the exact approval path is used; it takes effect once sent.
-    const user = await toWalletList(wallet, () => word((wallet.sent?.['to'] as string | undefined)?.toLowerCase() === USDC ? 10n ** 12n : 0n));
+    // A zero permit domain selects the exact approval path.
+    const user = await toWalletList(wallet, () => word(0n));
     await connect(user);
     await user.click(await screen.findByRole('button', { name: 'Prepare payment' }));
     await user.click(await screen.findByRole('button', { name: 'Approve exactly, then send payment in my wallet' }, { timeout: 5000 }));
@@ -166,6 +182,7 @@ describe('Pay: a connection loss before the wallet is asked', () => {
     await waitFor(() => { expect(screen.getAllByText(OFFLINE).length).toBeGreaterThan(0); });
     expect(asked(wallet, 'eth_sendTransaction')).toBe(1);
     expect(revoke()).toBeTruthy();
+    expect(screen.getByText(/Allowance now: 100 USDC/)).toBeTruthy();
   });
 });
 
@@ -207,7 +224,7 @@ describe('Pay: a connection loss while the Send review is open', () => {
 
   it('sends no payment after a confirmed approval when the connection dropped during its review, and keeps the allowance', async () => {
     const wallet = new OneSendWallet();
-    const user = await toWalletList(wallet, () => word((wallet.sent?.['to'] as string | undefined)?.toLowerCase() === USDC ? 10n ** 12n : 0n));
+    const user = await toWalletList(wallet, () => word(0n));
     await connect(user);
     await user.click(await screen.findByRole('button', { name: 'Prepare payment' }, WAIT));
     await user.click(await screen.findByRole('button', { name: APPROVE }, WAIT));
@@ -221,6 +238,7 @@ describe('Pay: a connection loss while the Send review is open', () => {
     expect(await screen.findByText(/Approval was confirmed, but no payment was sent/, undefined, WAIT)).toBeTruthy();
     expect(asked(wallet, 'eth_sendTransaction')).toBe(1); // The approval only.
     expect(screen.getByRole('button', { name: 'Revoke approval' })).toBeTruthy();
+    expect(screen.getByText(/Allowance now: 100 USDC/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: RETRY })).toBeNull();
   });
 });

@@ -1,13 +1,27 @@
 # Deviations, assumptions and open items (apps/web)
 
-Real code in `packages/*` wins over the docs. Items below are differences from `docs/APP_AND_RELAYER_SPEC.md` section 1,
-the roadmap features or the brief, plus things that are deliberately not done. Nothing here was verified against a real
-wallet, a real chain or a real RPC provider; all of that is mocked.
+The implementation in `packages/*` defines the supported behavior. Earlier notes below cover broader historical
+plans. For the current scope, source pins and remaining checks, see the
+[standard-payment tracker](../../docs/beta/CORE_BETA_COMPLETION_TRACKER.md). Browser fixtures and local Anvil
+transactions exercise different paths. Public testnet configuration, wallet checks and release signing need separate evidence.
+
+## Local recovery and scan limits
+
+The accepted [D3 decisions](https://github.com/djshellshoxxx/GhostPay/blob/d57edadaf8f98a9ea32d4d65333d5501afff0843/docs/engineering/OWNER_DECISIONS_20261203.md#L38-L45)
+replace the earlier presence-marker proposal. [Encrypted scan checkpoints](../../docs/developer/private-scan-checkpoints.md)
+keep a cursor and bounded observations together. A stale writer cannot overwrite a newer committed copy.
+Legacy v1–v4 bookmarks are ignored and removed by name on a best-effort basis. Resuming reveals historical block
+requests to the selected RPC providers. An outright storage refusal permits an explicitly temporary scan with no saved
+progress or invoice reconciliation. A damaged existing store or a failed write still blocks durable progress.
+Private-window qualification in both Firefox and Tor Browser remains a release requirement.
+
+Wallet history retains its 128-record and 100,000-character active snapshot limits. Diagnostics describe copy
+health without revealing records. Only a confirmed individual recovery can temporarily consider a 129th record while
+merging valid copies. Ambiguous outcomes, conflicts and unreadable history continue to block payment.
+Keep original files and browser data until the restored identity and history have been checked independently.
 
 ## Dependencies
-1. `@noble/hashes` (2.4.0) is declared in `package.json` because the keystore uses its scrypt. It was already installed (hoisted,
-   used by `core-crypto`), nothing was downloaded, but `package-lock.json` has no entry for it under `apps/web`. Run
-   `npm install --package-lock-only` once (a root-level change that was out of this task's ownership).
+1. The web workspace and lockfile pin `@noble/hashes` 2.4.0 for scrypt.
 2. The app resolves `@ghostpay/*` through their built `dist/` (their `main`/`types`). Build those packages first on a clean checkout.
 
 ## Not implemented (and why)
@@ -66,19 +80,15 @@ wallet, a real chain or a real RPC provider; all of that is mocked.
     in every record; each record has its own fresh 96-bit IV. Unlocked tag keys belong to the seller keys that unlocked them: any key
     change locks the tag vault (audit L1-04). **Idle lock** (Settings, default 15 minutes without a click or key press): it always
     locks the tag vault and clears key hex and passphrases typed into Seller keys (its tag archive form included) and Sweep (audit
-    G2-05, review C-R11), and it wipes the seller keys only when a copy survives the wipe: keys imported from a keystore or as hex, a
-    keystore downloaded in this tab, or the vault record they were unlocked from or saved to still saved in this browser. That record
-    is looked up in storage when the lock fires, before "Wipe keys from memory" wipes the keys (review C-R9), whenever Seller keys
-    reads the saved vault, and at the step-up for a keystore download or a new vault, so a record deleted in another tab or with
-    the site data makes them unsaved again from then on; unlocking a vault and the sweep step-up do not look for it. A signing key
-    generated at a hex import exists only in this tab: until a keystore download or a vault save, the banner says that this key
-    has no backup while payments stay sweepable from the hex, and the notice after an idle-lock wipe says that it is gone (review
-    C-R10). Keys with no copy anywhere stay in memory under a visible "no backup" banner, because wiping them would lose every
-    payment sent to their meta-address (audit L1-01); after a wipe a visible notice says what happened. Until the keys are backed
-    up, Create invoice, the meta-address text, QR and copy button on Seller keys, the publish path of the ERC-6538 registry page
-    and the create form of the experimental policy view need a backup or a typed waiver (when only that generated signing key
-    lacks one, the meta-address on Seller keys is shown, since nothing is signed with it); the waiver never lets the idle lock
-    wipe keys with no copy anywhere. "Unlock saved vault" and "Wipe keys from memory" over keys without a backup ask first, naming
+    G2-05, review C-R11). Session authority is suspended immediately. Only a verified external copy permits automatic
+    wiping. A keystore download must be opened and checked against the loaded keys. A browser vault alone cannot prove
+    an external backup because browser storage can disappear, especially in a private session. When unlocking, GhostPay
+    checks the exact ciphertext again after decryption. A deleted, replaced or unreadable record leaves the keys loaded
+    and unsaved, with the original step-up still armed. Manual wipe checks the vault again before relying on it.
+    Create invoice, the meta-address text, QR and copy button on Seller keys, registry publishing and the experimental
+    policy form require a verified backup or a typed waiver. When a hex import generated a new signing key, the payment
+    keys still exist outside GhostPay and the meta-address can be shown. The sole signer remains protected. A suspended
+    or replaced session cannot grant a waiver. Unlocking over unsaved keys and wiping them ask for confirmation, naming
     what would be lost. Keys unlocked from, saved to or found in the vault keep that record's passphrase as a step-up for sweeps,
     keystore export and a new vault for the rest of the session, also if the saved record is deleted; deleting a vault that names
     the loaded meta-address needs its passphrase, any other vault is deleted after its meta-address is shown (audit L1-02). Keys
@@ -91,7 +101,11 @@ wallet, a real chain or a real RPC provider; all of that is mocked.
     approval (permit + buffer needs a deferred router change). Invoice v2 `bufferPolicy` (ADR-0024): declined hides the buffer; accepted
     bounds it by `min(maxWei, cap)` and raises a smaller estimate to `minWei` (shown); `buildFinal` re-checks the bounds. The Create page
     has no control for the policy yet (v2 invoices can only be produced through `buildInvoiceLink({ bufferPolicy })`). The fiat
-    estimate stays hidden while no feed exists for the chain and pair.
+    estimate stays hidden while no feed exists for the chain and pair. `payERC20WithBuffer` is verified by an app-level guard in
+    `src/lib/txGuard.ts` (`guardRouterPayment`) because `@ghostpay/tx-review` intentionally refuses the buffer selector (`L-04`).
+    The gas-buffer quote is re-estimated before the wallet is asked and refused once it is 60 seconds old. A gas-price rise after
+    that point, including while the wallet prompt is open (which can wait up to the 20-minute router deadline), can leave the seller's
+    later sweep underfunded; the payment itself is unaffected and no funds are lost.
 13. **Permit domain version** is probed as `"2"` then `"1"`; each candidate is accepted only if the locally computed domain separator equals
     the token's on-chain `DOMAIN_SEPARATOR`. The wallet's permit signature is verified to recover to the payer before it is used.
     Spec 04 post-sign: `classifyPermit` (`chain-adapters/src/permit.ts`) re-reads allowance, nonce and domain and runs a static `permit`

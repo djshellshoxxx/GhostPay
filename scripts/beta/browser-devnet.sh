@@ -11,6 +11,8 @@
 #      chain and signs it with the public Playwright test key (refuses unless loopback + chain 84532 + anvil);
 #   5. Playwright builds the app with that manifest and runs the devnet spec; anvil is torn down on exit.
 #
+# GHOSTPAY_PAGES_ERC20=plain or permit selects one token case in Pages mode. Leave unset for the normal Pages journey.
+# See docs/beta/CORE_BETA_COMPLETION_TRACKER.md for local mock build prerequisites.
 # BROWSER_DEVNET_MODE=reconciliation runs the chain-backed encrypted-vault expiry/reorg test in Node.
 # Public anvil dev keys only (local, world-known, no value). Exit status is Playwright's (or the first failing step's).
 # Env: BROWSER_DEVNET_PORT (8546), BROWSER_DEVNET_WEB_PORT (4174), BROWSER_DEVNET_KEEP=1 keeps the temp dir.
@@ -108,7 +110,11 @@ elif [ "$MODE" = "pages" ]; then
   cd "$ROOT/apps/web"
   GHOSTPAY_DEVNET_STATE="$WORK/devnet.json" GHOSTPAY_PAGES_OUT="$WORK/pages" GHOSTPAY_PAGES_WEB_PORT="$PAGES_PORT" \
     npx playwright test -c playwright.pages-devnet.config.ts
-  echo "browser-devnet: PASS (pages)"
+  if [ -n "${GHOSTPAY_PAGES_ERC20:-}" ]; then
+    echo "browser-devnet: PASS (pages, ERC-20 ${GHOSTPAY_PAGES_ERC20} only)"
+  else
+    echo "browser-devnet: PASS (pages)"
+  fi
 else
 echo "== playwright (built app on http://localhost:$WEB_PORT against $RPC_URL)"
 cd "$ROOT/apps/web"

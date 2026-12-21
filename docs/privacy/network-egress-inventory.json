@@ -333,7 +333,8 @@
       ],
       "sourcePaths": [
         "apps/web/src/lib/scanPrivacy.ts",
-        "packages/scan-source/src/indexer.ts"
+        "packages/scan-source/src/indexer.ts",
+        "apps/web/src/lib/boundedRequest.ts"
       ],
       "symbols": [
         "checkIndexerUrl",
@@ -358,7 +359,8 @@
       ],
       "ownership": "#222 owns scanPrivacy and scan-source work; verify exact indexer source path before final integration.",
       "status": "baseline-source-reviewed",
-      "remainingTransportQualification": "Active owner follow-up: abort-only/non-cooperative injected transport deadline behavior remains unqualified; Esplora cap cancellation can await an unresponsive stream. This branch does not change these owned modules."
+      "remainingTransportQualification": "Synthetic deadline and cancellation checks cover the fetch and streamed body. Live provider qualification remains separate.",
+      "testPaths": ["apps/web/src/lib/boundedRequest.test.ts", "apps/web/src/lib/indexerDeadline.test.ts"]
     },
     {
       "id": "evm-scan-verification",

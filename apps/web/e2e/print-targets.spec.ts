@@ -33,6 +33,7 @@ test('printing the second signed receipt shows only its transaction beside anoth
   await page.getByLabel('Item 1 unit price').fill('1.00');
   await page.getByRole('button', { name: 'Create invoice link' }).click();
   const link = await page.getByRole('textbox', { name: 'Link', exact: true }).inputValue();
+  state.blockTimestamp = Math.floor(Date.now() / 1000);
 
   // Pay and Scan are separate views. Keep the rendered bill as an unselected sibling of the live Scan panels.
   const buyer = await context.newPage();

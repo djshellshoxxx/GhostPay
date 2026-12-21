@@ -1,0 +1,310 @@
+{
+  "original_comparison": "c10dc9d423a8a741b0d94a008e3942a7bfa1242c",
+  "subsequent_source_observations": [
+    {
+      "pull_request": 940,
+      "donor": "a99f9ef7c6257be3389805b6f5f769587ea8ba2f",
+      "commit": "843fec660e2e8b44b6ac9b24dc28d2d3b1058004",
+      "disposition": "partially-recovered",
+      "basis": "CLI resume and publication independently require matching block numbers and hashes from selected providers. The bounded scan report and private output checks have focused current-fixture coverage. Donor-specific browser and fuzz cases remain preserved."
+    },
+    {
+      "pull_request": 943,
+      "donor": "15333872df8f400aa1d0e2dc182ac847b1e1c1f7",
+      "commit": "33c336139167b28742eddc4f3abdc18b6601859b",
+      "disposition": "partially-recovered",
+      "basis": "Focused continuation hardens cancellation, multipart assembly and image reader behavior with current tests. The reverted optical qualification campaign remains held to its own source.",
+      "follow_up_commits": [
+        "7050829f80a20439b7c0095552d2efdc51d1f86e",
+        "cafd4df1cdd8c6105dfe75169b347cb805a29a50"
+      ],
+      "basis_at_integration": "Production falls back to selected PNG bytes when native detection is unavailable or inconclusive and has an offline Chromium interaction case. The old qualification campaign and alternate Tor readback diagnostic remain separate."
+    },
+    {
+      "pull_request": 1029,
+      "donor": "8b6a939bfefa2e4ae7d2810d5c87753045819624",
+      "commit": "a61cbba4eacaef5bbab6611776220b229d835951",
+      "disposition": "partially-recovered",
+      "basis": "The existing SDK Merchant API binds status to the requested nonce and sends only reviewed public fields. The full donor's bounded streaming, other changes and separate broad QA remain beyond this slice.",
+      "follow_up_commits": [
+        "c646c6b70b2b68079e0ba8837f63c6d18e4e5908",
+        "4e2df85ddabbb33a90772d6a86bcc51e200e3610",
+        "dd8b4331bdaf98eb39b2bd9fc55f310e7cd0e2c5",
+        "0e5e3291daa3417d0a8dc2f946afda942f9803c4"
+      ],
+      "basis_at_integration": "Portable validation, signer snapshots and bounded self-hosted Merchant response streaming are now present. The older bulk fuzz and stress suite remains donor-only."
+    },
+    {
+      "pull_request": 981,
+      "donor": "8453c935d25fb297550c60b1a4ead8e1b0bff125",
+      "commit": "f5546b8f7a1163fb88d9fe89fb7fb59cf7b87b0b",
+      "disposition": "partially-recovered",
+      "basis": "Current attempt-status behavior has a focused model and differential case. Preserve the original reverted 17-path model proposal and its dated evidence."
+    },
+    {
+      "pull_request": 994,
+      "donor": "b4ccb13065ff1f4650af130e0971458deb3ed1aa",
+      "commit": "f5546b8f7a1163fb88d9fe89fb7fb59cf7b87b0b",
+      "disposition": "partially-recovered",
+      "basis": "A decisive linked replacement is checked before account nonce lookup with a focused test. Other original and integration-specific source differences remain visible in the path inventory."
+    },
+    {
+      "pull_request": 852,
+      "donor": "749ad428161908fae833c6c0344ea50fc92aae3c",
+      "commit": "b6605568c787d8e4c9d21d5d1ea2d5a91492a86b",
+      "disposition": "partially-recovered",
+      "basis": "The selected secondary-provider failure now quarantines the affected evidence and preserves unchecked history. The older #248 replay-loop mechanism remains separate."
+    },
+    {
+      "pull_request": 906,
+      "donor": "d57edadaf8f98a9ea32d4d65333d5501afff0843",
+      "commit": "7b15a6ebc6e79029a79b427280a9ac3d2d8df75b",
+      "disposition": "partially-recovered",
+      "basis": "The imported settings downgrade confirmation compares to the reviewed draft and has focused current browser coverage. The old mixed integration remains preserved."
+    },
+    {
+      "pull_request": 1026,
+      "donor": "6300786421d634fa598c1aedc6ddc3214c867582",
+      "commit": "10fcfb891baa0e7592cfc48af66dc5962c2a689b",
+      "disposition": "partially-recovered",
+      "basis": "Seller keys can create and compare encrypted inventories against actual saved files. The donor-only fuzz suite remains separate.",
+      "follow_up_commits": [
+        "39742315fbf785cf20caae25c8454787182099e2",
+        "86ceaa090f56d73e99f24b048ed2cc8023f2cf6c",
+        "255580dae947eb6cb226918a594dcb631e47754c"
+      ],
+      "basis_at_integration": "Inventory comparison handles separately selected paths and the browser journey downloads a real encrypted inventory. The donor-only fuzz campaign remains separate."
+    },
+    {
+      "pull_request": 780,
+      "donor": "66813814ab3b5563a77e04e7e414978f229045e3",
+      "commit": "586df0b6334cdf511e2a84e7964c4e1a36837b46",
+      "disposition": "partially-recovered",
+      "basis": "Earlier scan rows remain bound to the active seller session. The donor also covers separate Settings and Back/Forward behavior.",
+      "follow_up_commits": [
+        "c1e795985b6208902ccf262c506e3526188e2728"
+      ],
+      "basis_at_integration": "Invalid setting focus and independent testing of a selected secondary RPC were added. Historical broad responsive and Back/Forward source remains preserved."
+    },
+    {
+      "pull_request": 800,
+      "donor": "4f55f9ba2eaf3e1f1be0662ec8f726ea3616c535",
+      "commits": [
+        "d70f1ea32dc86d755b163129aef9fc2e26e7d1af",
+        "a72ef3cc96c6c56be5373b19a310c241a8a27294"
+      ],
+      "disposition": "partially-recovered",
+      "basis": "Visible duplicates are refused before provider contact or disclosure. Diagnostics explain blocked copies without revealing the records. Preserve the original mixed migration and historical browser cases separately, with the existing durable capacity retained."
+    },
+    {
+      "pull_request": 821,
+      "donor": "9ec4649d4807c4a5aebe7da73c6d0912dd107f71",
+      "commits": [
+        "a72ef3cc96c6c56be5373b19a310c241a8a27294"
+      ],
+      "disposition": "partially-recovered",
+      "basis": "Only the D3b wording and non-destructive diagnostics slice is represented here. D3a retires the scanner half in favor of #818. Earlier reduced limits and destructive recovery proposals remain excluded."
+    },
+    {
+      "pull_request": 665,
+      "donor": "429dc6e4ae4a539c4be5c2c50b97f3e00e2df867",
+      "commits": [
+        "6204db957c20282d3842ae90b3d42421bae88c08",
+        "460363f85d372346b9bec7f4c24624f10bb0567b",
+        "85d08e9e8cca7bae20b0f90c77ff8e095c318111",
+        "4600906d79ce1d80bbf06a1e417b4d9461bec8ac"
+      ],
+      "disposition": "incorporated",
+      "basis": "D7b trimmed verifier, safety model, original Markdown summaries and exact donor links are in the integration. The original raw logs remain on #665. The recorded two named smoke results apply to the exact tool/build sources named in their summary."
+    },
+    {
+      "pull_request": 790,
+      "donor": "c3602a9c4e05cdec54908bf7d472d7a1a25c8b26",
+      "commits": [
+        "6204db957c20282d3842ae90b3d42421bae88c08",
+        "b544fa8560860931bf2ca026b6d972923dc96298",
+        "460363f85d372346b9bec7f4c24624f10bb0567b",
+        "85d08e9e8cca7bae20b0f90c77ff8e095c318111",
+        "4600906d79ce1d80bbf06a1e417b4d9461bec8ac"
+      ],
+      "disposition": "partially-recovered",
+      "basis": "D7a local lab, native runner and immutable served-snapshot verification are present. Desktop viewport smoke is source-pinned. The donor hosted workflow and physical-device/native-product qualification remain separate, with no new hosted workflow introduced."
+    },
+    {
+      "pull_request": 843,
+      "donor": "68fd97f9248eab0e8a32cc2b20a8f753e613a66b",
+      "commits": [
+        "11c5a6eccfeba452b3164ef081de7ef53d6f1037",
+        "459cfe2a20db906f662f06822e64f407a7b12c24"
+      ],
+      "disposition": "partially-recovered",
+      "basis": "The supplemental WebKit configuration, browser test helpers and contextual help position fix are in source. Historical Firefox issue and D9 invocation/scheduling remain separate from ordinary required browser checks."
+    }
+  ],
+  "later_ref_observation": {
+    "pull_request": 819,
+    "snapshot_head": "50bf7897001df58f456fa145140c1cb532f8ea70",
+    "later_head": "aeb5c51e3ff0a8719042387d5cef74ca10962130",
+    "observed_utc": "2026-12-20T17:10:51Z",
+    "advisory_read_head": "cb1c5364481967e84d82b3670aa67bbc33a5dc93",
+    "disposition": "blocked",
+    "basis": "The newer head changes saved Forge evidence diagnostic wording. Original #1033 check failure and protected review requirements remain separate. Its evidence comparison remains associated with the pinned advisory read head."
+  },
+  "release_prerequisites": [
+    {
+      "disposition": "still-needed",
+      "basis": "Main 26af5911131e6596b074e5ee185f1c7f39799374 includes #1034 routing. Owner must verify actual repository enforcement and obtain protected approval of #819 before relying on any disposition. Recheck the exact composed tree and require fresh approval. Advisory matches cannot turn a failed job green."
+    },
+    {
+      "disposition": "still-needed",
+      "basis": "D3f requires actual Firefox and Tor Browser storage-refusal evidence for the session-only scanner. The added supplemental native configuration is WebKit-only, and the existing Tor fixture lane has its own test selection."
+    },
+    {
+      "disposition": "still-needed",
+      "basis": "Independent chain and deployment evidence for the release matrix, owner-installed trust roots, verified signed testnet deployment manifests and release qualification on the resulting candidate."
+    }
+  ],
+  "owner_decision_record": {
+    "commit": "d57edadaf8f98a9ea32d4d65333d5501afff0843",
+    "path": "docs/engineering/OWNER_DECISIONS_20261203.md"
+  },
+  "remaining_core_dispositions": [
+    {
+      "pull_request": 818,
+      "head": "fd87c060cb3ac851d9ee6fcef90f28e9da0f0d56",
+      "owner_decisions": [
+        "D3a",
+        "D3d",
+        "D3e",
+        "D3f"
+      ],
+      "disposition": "partially-recovered",
+      "basis": "The named D3 runtime replacement is present: authenticated v5 journal, guarded replay and persistence, legacy v1–v4 name purge, and explicit storage-refusal session-only behavior with current browser fixtures. Real Firefox and Tor Browser evidence for the session-only storage-refusal journey remains separately outstanding.",
+      "original_disposition": "still-needed",
+      "original_basis": "The production Scan view still uses a v4 localStorage checkpoint service and no encrypted v5 state/lifecycle path. Preserve the accepted past-block disclosure, reconcile the authorized v4 purge and verify session-only behavior with real Firefox/Tor on the resulting candidate.",
+      "commits": [
+        "06b6d658cff4b3cb4a8676f64a68180c7bbabd23",
+        "599d0acf4eae7fd04c6b069a3cdfd07497e5cdbc",
+        "b9dbf5f789a8f2739b3191c96d6befd0139763bb",
+        "11c5a6eccfeba452b3164ef081de7ef53d6f1037",
+        "585c6d31a4436ecb194634f20fb2c474498bad17"
+      ]
+    },
+    {
+      "pull_request": 632,
+      "head": "0036fe1656579e0e9551bb9ae07cc63d802fb667",
+      "owner_decisions": [
+        "D11d"
+      ],
+      "disposition": "incorporated",
+      "basis": "D11d regressions now exercise wiping the sole-copy master backup during encryption and exact token wallet disclosure in browser source. The master-backup test uses the current scheduling path. Runtime results attach to their exact candidate checks.",
+      "original_disposition": "still-needed",
+      "original_basis": "The current reflow objective is represented. Independently identify and qualify the wipe-during-master-backup-encryption and wallet token-request disclosure browser assertions; related current tests alone do not establish the exact requested boundaries.",
+      "commits": [
+        "a3176d192c48ac8d304bc303f56757036698142b",
+        "b3e96f0d8309684da4b58a52207d27610ec4bf81"
+      ]
+    },
+    {
+      "source_ref": "refs/heads/tor/w4-network-ux",
+      "head": "bcbed9b4d14f7efd555b10878ae27f284c185e30",
+      "donor_slice": "1a8b089bb1c8632d7ba4ec3609af0a22510dffd8",
+      "disposition": "partially-recovered",
+      "basis": "The standard-payment send path refuses transport retries after submission and retains the durable unknown result. The donor Retry-After, broader network UX and stress fixtures remain separate.",
+      "original_disposition": "still-needed",
+      "original_basis": "As of the original c10 tree, the generic transport retry loop can send the same raw bytes again after an ambiguous eth_sendRawTransaction response. Narrowly preserve single submission and the durable unknown outcome; unrelated read retry and UX changes remain separate.",
+      "commits": [
+        "a4c5f1f86b50f1c33408ce8464cec9a6b6ab48b0"
+      ]
+    }
+  ],
+  "integration_comparison": "4600906d79ce1d80bbf06a1e417b4d9461bec8ac",
+  "remote_ref_delta": "snapshot-delta-20261220.json",
+  "subsequent_integration_refs": [
+    {
+      "pull_request": 773,
+      "donor": "3a7ce73ed3dffda3a7e8072d126632264bab87fb",
+      "commit": "cf7c0f1a7b3c66a3ea3c1a3a983048913a4be00b",
+      "relation": "descendant-of-integration-comparison",
+      "disposition": "partially-recovered",
+      "basis": "Recovery file picker recognizes saved keys without credentials and separates encrypted recovery from public receipt or manifest input. Current browser and recovery tests exercise the distinction. The original wider donor and dated records remain pinned."
+    },
+    {
+      "pull_request": 818,
+      "donor": "fd87c060cb3ac851d9ee6fcef90f28e9da0f0d56",
+      "commit": "1aef9be4277fe237d4f32ac6bc6e245878e6c002",
+      "relation": "descendant-of-integration-comparison",
+      "disposition": "partially-recovered",
+      "basis": "The stale-checkpoint browser regression verifies that the competing Chromium pages use independent renderers. The named D3f Firefox and Tor Browser storage-refusal evidence remains separately required."
+    },
+    {
+      "source_commit": "a2d0050f715225c90c06261845eaaf945c49e3ea",
+      "commit": "181e65145a10ebf0b1e34610d8887dc8535bad12",
+      "relation": "descendant-of-integration-comparison",
+      "disposition": "incorporated",
+      "basis": "Seller key confirmation puts Cancel first on destructive or replacement prompts and clears draft authorization on Escape when no confirmed write owns the deletion. The focused keyboard fixture exercises unlock and safe dismissal with encrypted test records."
+    },
+    {
+      "source_ref": "refs/heads/tor/w1-runtime-compat",
+      "donor": "71a2c93c7d559b549d119be0269e94ccc19cc5b5",
+      "commit": "2a958ec85b6f9e094e076b99d651dcadc23de9e0",
+      "disposition": "partially-recovered",
+      "basis": "Suggest PNG or paste after image failure in all four catalogs. No new permission or canvas probe."
+    },
+    {
+      "source_ref": "refs/heads/tor/w3-offline-recovery",
+      "donor": "b94f61a320fdf39e6e802542984f145e268de08c",
+      "commit": "b9e2889466df5f0cfcff3277ad5e25697ed03ec6",
+      "related_commit": "a4b083b93f4d3db802030e61192456d3e5b8d458",
+      "disposition": "partially-recovered",
+      "basis": "Preserve the saved-snapshot limitation and script-off guidance. Reject edited journal bytes and request a passphrase only after validating the standalone file shape."
+    },
+    {
+      "pull_request": 246,
+      "donor": "509a800439f2feb6173b20d2543746c3d74e9a42",
+      "commit": "0085f10d24600184c9f41e180c532943368385b0",
+      "disposition": "partially-recovered",
+      "basis": "Align client and deployment chain sets and signed deployment copies with the two current runbooks. No activation or alias changes."
+    }
+  ],
+  "donor_residuals": [
+    {
+      "source_ref": "refs/heads/tor/w1-runtime-compat",
+      "head": "71a2c93c7d559b549d119be0269e94ccc19cc5b5",
+      "disposition": "deferred",
+      "basis": "The opt-in canvas-readback diagnostic and parked capability probes remain on the donor. The selected PNG fallback, QR cancellation and ordinary browser capability checks are distinct implemented paths."
+    },
+    {
+      "source_ref": "refs/heads/tor/w2-journal-backup",
+      "head": "e9552d3d019599cb48a9bb80e7765fb3c155ee60",
+      "disposition": "blocked",
+      "basis": "The alternative prepayment backup policy is explicitly tagged for owner review; the existing encrypted export/restore and offline reader path remains separate."
+    },
+    {
+      "source_ref": "refs/heads/tor/w3-offline-recovery",
+      "head": "b94f61a320fdf39e6e802542984f145e268de08c",
+      "disposition": "partially-recovered",
+      "basis": "The standalone readers include disabled-script guidance and the payer snapshot warning. Both the payer app and standalone reader keep the strict v1 journal envelope. Permissive normalization of an edited journal and the additional native kit stay on the source ref."
+    },
+    {
+      "pull_request": 753,
+      "head": "6bb0d3de76d863470d66040f184b7f961072f0df",
+      "disposition": "deferred",
+      "basis": "The two isolated ERC-20 journeys remain in the integration. The separate workflow, boundary suite and membership report tooling have their original donor pins and no independent activation authority."
+    },
+    {
+      "pull_request": 822,
+      "head": "a10b0af1f2096b161836db8505bb211d1d34bff6",
+      "disposition": "superseded",
+      "basis": "D3a selected #818 and retired this related presence-marker design. The integrated v5 source fulfills the chosen design rather than the earlier fallback."
+    },
+    {
+      "pull_request": 1002,
+      "head": "a41e7669be02fec49a2f7b122d68f303dce74d0d",
+      "disposition": "partially-recovered",
+      "basis": "Main 26af59111 includes the narrower #1034 CODEOWNERS mapping. Its settings are separate. The broader script proposed by draft #1002 remains outside the D11a selection."
+    }
+  ],
+  "observed_integration_head": "181e65145a10ebf0b1e34610d8887dc8535bad12",
+  "latest_branch_delta": "main-refresh-20261220.json"
+}

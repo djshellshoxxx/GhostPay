@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useClipboardDelayMs } from '../state';
+import { subscribeAppLock } from '../lib/appLock';
 import { copyClipboardText } from '../lib/clipboardPrivacy';
 import { sanitizeDisplayText } from '../lib/sanitize';
 import { neutralDownloadName } from '../lib/downloadNames';
@@ -24,6 +25,7 @@ export function Notice(props: { readonly kind: 'info' | 'warn' | 'error' | 'ok';
 
 export function Field(props: {
   readonly label: string;
+  readonly error?: string | undefined;
   readonly hint?: string;
   readonly help?: { readonly label: string; readonly text: string };
   readonly children: (id: string, describedBy: string | undefined) => ReactNode;
@@ -31,11 +33,13 @@ export function Field(props: {
   const id = useId();
   const hintId = props.hint === undefined ? undefined : `${id}-hint`;
   const helpId = props.help === undefined ? undefined : `${id}-help`;
-  const describedBy = [hintId, helpId].filter((value) => value !== undefined).join(' ') || undefined;
+  const errorId = props.error === undefined ? undefined : `${id}-error`;
+  const describedBy = [errorId, hintId, helpId].filter((value) => value !== undefined).join(' ') || undefined;
   return (
     <div className="field">
       <label htmlFor={id}>{props.label}</label>
       {props.children(id, describedBy)}
+      {props.error !== undefined && <p className="notice notice-error" id={errorId} role="alert">{props.error}</p>}
       {props.help !== undefined && <ContextHelp id={`${id}-help`} label={props.help.label}>{props.help.text}</ContextHelp>}
       {props.hint !== undefined && (
         <p className="hint" id={hintId}>
@@ -114,23 +118,40 @@ export function downloadBlob(filename: string, blob: Blob): void {
   } finally {
     a.remove();
   }
-  // Allow the browser to consume a successfully initiated download before revocation.
+  // Allow the browser to consume a successfully initiated download before revocation, or revoke immediately on app lock.
   const downloadUrl = url;
-  setTimeout(() => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let stopLockWatch: (() => void) | undefined;
+  const revoke = (): void => {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      timer = undefined;
+    }
+    if (stopLockWatch !== undefined) {
+      const unsubscribe = stopLockWatch;
+      stopLockWatch = undefined;
+      unsubscribe();
+    }
     URL.revokeObjectURL(downloadUrl);
-  }, 1000);
+  };
+  stopLockWatch = subscribeAppLock(revoke);
+  timer = setTimeout(revoke, 1000);
 }
 
 /**
  * Renders untrusted text with bidi, zero-width and tag characters made visible (S3-12). `notice` adds an inline explanation
  * once, next to the first use, so the reader knows why markers appear.
+ *
+ * The text sits alone in a `<bdi>`: strongly right-to-left or left-to-right letters in it cannot reorder the amounts, names
+ * or localized notice next to it, and its own direction follows its content (`dir`, "auto" unless the caller fixes one).
+ * The notice stays outside the isolate because it is catalog text in the page's direction.
  */
-export function SafeText(props: { readonly value: string; readonly notice?: boolean }): ReactNode {
+export function SafeText(props: { readonly value: string; readonly notice?: boolean; readonly dir?: 'auto' | 'ltr' | 'rtl' }): ReactNode {
   const s = sanitizeDisplayText(props.value);
   const t = useI18nOptional()?.t ?? SOURCE_TRANSLATOR.t;
   return (
     <>
-      <span className="isolate">{s.text}</span>
+      <bdi dir={props.dir ?? 'auto'}>{s.text}</bdi>
       {props.notice !== false && (s.replaced > 0 || s.mixedScript) && (
         <span className="hint">
           {' '}

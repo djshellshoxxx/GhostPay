@@ -14,7 +14,7 @@ import { grossForNet } from './fees.js';
 import { describe, expect, it } from 'vitest';
 import { checkAnnouncementDeep } from './deepscan.js';
 import { FAKE, SEPOLIA, USDC_SEPOLIA } from './fixtures.testutil.js';
-import { ANNOUNCEMENT_TOPIC, type ScannedAnnouncement } from './logs.js';
+import { ANNOUNCEMENT_TOPIC, MAX_PLAUSIBLE_HEAD, type ScannedAnnouncement } from './logs.js';
 import { dedupeClaims, verifyClaimedPayment, verifyPaymentByTxHash, type ClaimedPayment } from './payments.js';
 import { createClient, type RpcClient } from './rpc.js';
 import { fakeTransport, noSleep } from './rpc.testutil.js';
@@ -90,9 +90,10 @@ function node(w: World): Promise<RpcClient> {
       if (w.failAll === true) throw new Error('down');
       if (m === 'eth_blockNumber') return `0x${(w.head ?? 150n).toString(16)}`;
       if (m === 'eth_getBlockByNumber') {
-        if (w.canonicalHash === null) return null;
+        const canonicalHash = w.canonicalHash;
+        if (canonicalHash === null) return null;
         blockReads++;
-        return { number: p[0], hash: w.reorgAfterEvidence === true && blockReads > 1 ? `0x${'ee'.repeat(32)}` : w.canonicalHash ?? BLOCK_HASH, parentHash: `0x${'11'.repeat(32)}` };
+        return { number: p[0], hash: w.reorgAfterEvidence === true && blockReads > 1 ? `0x${'ee'.repeat(32)}` : canonicalHash ?? BLOCK_HASH, parentHash: `0x${'11'.repeat(32)}` };
       }
       if (m === 'eth_getLogs') return w.transferLogs ?? [];
       if (m === 'eth_getBalance') return `0x${(w.balance ?? 0n).toString(16)}`;
@@ -251,10 +252,114 @@ describe('verifyClaimedPayment', () => {
       { ...direct, receipt: { ...direct.receipt, status: '0x0' } },
     ]) expect((await verifyClaimedPayment(base(await node(bad), claim))).status).toBe('unverified-claim');
   });
+  it.each([false, true])('samples the primary tip after all receipt reads, including a second provider (%s)', async (twoProviders) => {
+    const { claim } = make({ token: 'native' });
+    const world: World = { claim, head: 200n };
+    const primary = await node(world);
+    const reader = twoProviders ? await node({ claim, head: 164n }) : primary;
+    const duringReceipt: RpcClient = { ...reader, request: async (method, params) => {
+      const value = await reader.request(method, params);
+      if (method === 'eth_getTransactionReceipt') world.head = 162n;
+      return value;
+    } };
+    const input = twoProviders ? { ...base(primary, claim), secondaryClient: duringReceipt } : base(duringReceipt, claim);
+    expect(await verifyClaimedPayment(input)).toMatchObject({ status: 'received', confirmations: 63n, final: false });
+  });
+
+  it('rechecks the primary token payment block after the secondary transaction read', async () => {
+    const { claim } = make();
+    const world: World = { claim, head: 200n, transferLogs: [transferLog(claim)] };
+    const primary = await node(world);
+    const reader = await node({ ...world });
+    const secondaryClient: RpcClient = { ...reader, request: async (method, params) => {
+      const value = await reader.request(method, params);
+      if (method === 'eth_getTransactionByHash') world.canonicalHash = null;
+      return value;
+    } };
+    const consumedTransfers = new Set<string>();
+    const result = await verifyClaimedPayment({ ...base(primary, claim), secondaryClient, consumedTransfers });
+    expect(result).toMatchObject({ status: 'unverified-claim', confirmations: 0n, final: false });
+    expect(result.evidenceId).toBeUndefined();
+    expect(consumedTransfers.size).toBe(0);
+  });
+
+  it.each(['single', 'primary', 'secondary'] as const)('withholds an orphaned %s payment block if a reorg crosses the final tip reads', async (which) => {
+    const { claim } = make();
+    const world: World = { claim, head: 200n, transferLogs: [transferLog(claim)] };
+    const stable = await node({ ...world });
+    const changing = await node(world);
+    let tips = 0;
+    const duringTip = (rpc: RpcClient): RpcClient => ({ ...rpc, blockNumber: async () => {
+      const tip = await rpc.blockNumber();
+      if (++tips === 2) world.canonicalHash = `0x${'ee'.repeat(32)}`;
+      return tip;
+    } });
+    const consumedTransfers = new Set<string>();
+    const input = which === 'single' ? base(duringTip(changing), claim)
+      : which === 'primary' ? { ...base(changing, claim), secondaryClient: duringTip(stable) }
+      : { ...base(duringTip(stable), claim), secondaryClient: changing };
+    const result = await verifyClaimedPayment({ ...input, consumedTransfers });
+    expect(tips).toBe(2);
+    expect(result).toMatchObject({ status: 'unverified-claim', confirmations: 0n, final: false });
+    expect(result.evidenceId).toBeUndefined();
+    expect(result.evidenceBinding).toBeUndefined();
+    expect(consumedTransfers.size).toBe(0);
+  });
+
+  it.each([99n, MAX_PLAUSIBLE_HEAD + 1n])('withholds credit when the final tip is inconsistent (%s)', async (head) => {
+    const { claim } = make({ token: 'native' });
+    const world: World = { claim, head: 200n };
+    const reader = await node(world);
+    let blockReads = 0;
+    const client: RpcClient = { ...reader, getBlock: async (height) => {
+      const block = await reader.getBlock(height);
+      if (++blockReads === 2) world.head = head;
+      return block;
+    } };
+    const consumedTransfers = new Set<string>();
+    const result = await verifyClaimedPayment({ ...base(client, claim), consumedTransfers });
+    expect(result).toMatchObject({ status: 'unverified-claim', confirmations: 0n, final: false });
+    expect(result.evidenceId).toBeUndefined();
+    expect(consumedTransfers.size).toBe(0);
+  });
+
   it('does not accept evidence orphaned during receipt retrieval', async () => {
     const { claim } = make({ token: 'native' });
     const result = await verifyClaimedPayment(base(await node({ ...directEvidence(claim), reorgAfterEvidence: true }), claim));
     expect(result.status).toBe('unverified-claim');
+  });
+  it('honors cancellation during the final depth check without consuming the payment', async () => {
+    const { claim } = make({ token: 'native' });
+    const controller = new AbortController();
+    let tips = 0;
+    const client = await node({
+      claim,
+      get head() {
+        if (++tips === 2) controller.abort();
+        return 200n;
+      },
+    });
+    const consumedTransfers = new Set<string>();
+    const result = verifyClaimedPayment({ ...base(client, claim), consumedTransfers, signal: controller.signal });
+    await expect(result).rejects.toMatchObject({ code: 'ABORTED' });
+    expect(consumedTransfers.size).toBe(0);
+  });
+  it('honors cancellation during the final payment block recheck without consuming the transfer', async () => {
+    const { claim } = make();
+    const controller = new AbortController();
+    let reads = 0;
+    const client = await node({
+      claim, head: 200n, transferLogs: [transferLog(claim)],
+      get canonicalHash() {
+        if (++reads === 3) controller.abort();
+        return BLOCK_HASH;
+      },
+    });
+    const consumedTransfers = new Set<string>();
+    const result = verifyClaimedPayment({ ...base(client, claim), consumedTransfers, signal: controller.signal });
+    await expect(result).rejects.toMatchObject({ code: 'ABORTED' });
+    expect(reads).toBe(3);
+    expect(consumedTransfers.size).toBe(0);
   });
   it('sanitizes unexpected provider errors instead of leaking raw payloads', async () => {
     const { claim } = make();
@@ -415,6 +520,24 @@ describe('verifyClaimedPayment', () => {
     const { claim } = make({ block: 500n });
     const v = await verifyClaimedPayment(base(await node({ claim, head: 150n, transferLogs: [transferLog(claim)] }), claim));
     expect(v.confirmations).toBe(0n);
+  });
+
+  it('refuses an implausible verification head without crediting the transfer, while accepting the exact head limit', async () => {
+    const { claim } = make({ block: MAX_PLAUSIBLE_HEAD - 63n });
+    const consumedTransfers = new Set<string>();
+    const calls: string[] = [];
+    const check = async (head: bigint) => verifyClaimedPayment({
+      ...base(await node({ claim, head, transferLogs: [transferLog(claim)], calls }), claim),
+      consumedTransfers,
+    });
+    const refused = await check(MAX_PLAUSIBLE_HEAD + 1n);
+    expect(refused).toMatchObject({ status: 'unverified-claim', confirmations: 0n, final: false });
+    expect(refused.reason).toMatch(/could not confirm/);
+    expect(refused.evidenceId).toBeUndefined();
+    expect(consumedTransfers.size).toBe(0);
+    expect(calls.filter((method) => method !== 'eth_chainId')).toEqual(['eth_blockNumber']);
+    expect(await check(MAX_PLAUSIBLE_HEAD)).toMatchObject({ status: 'received', confirmations: 64n, final: true });
+    expect(consumedTransfers.size).toBe(1);
   });
 
   describe('native', () => {

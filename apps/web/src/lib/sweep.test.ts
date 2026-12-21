@@ -3,7 +3,7 @@ import { deriveStealthPayment, type PublicAnnouncement } from '@ghostpay/core-cr
 import { recoverTransactionAddress } from 'viem';
 import { encodeAbiParameters, encodeFunctionResult, keccak256, parseAbi, recoverAddress, parseTransaction, decodeFunctionData } from 'viem/utils';
 import { encodeFunctionData } from 'viem/utils';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FAKE_ANNOUNCER, FAKE_FEE_RECIPIENT, FAKE_ROUTER, FAKE_SWEEP_RELAYER, fakeManifest } from '../test/fakeManifest';
 import { mockRpc } from '../test/mockRpc';
 import { clearSession, generateSession } from './session';
@@ -20,6 +20,14 @@ const PAYER = '0x7777777777777777777777777777777777777777' as Address;
 const FEE_TO = FAKE_FEE_RECIPIENT as Address;
 const NOW = 1_800_000_000;
 const manifest = fakeManifest(84532);
+const minedBlock = { number: '0x10', hash: `0x${'fa'.repeat(32)}` };
+const minedReceipt = (transactionHash: string, status: '0x0' | '0x1') =>
+  ({ transactionHash, status, blockNumber: minedBlock.number, blockHash: minedBlock.hash });
+const minedRpc = (hash: string, status: '0x0' | '0x1') => mockRpc(84532, (method) => {
+  if (method === 'eth_getTransactionReceipt') return minedReceipt(hash, status);
+  if (method === 'eth_getBlockByNumber') return minedBlock;
+  throw new Error(method);
+});
 
 let target: SweepTarget & { token: Address };
 beforeEach(() => {
@@ -239,6 +247,72 @@ describe('relayedSweep (EIP-712 sweep + ERC-2612 permit, signed in memory)', () 
     expect(events).toEqual([]);
   });
 
+  describe('FABLE-P1: the awaited lock hook', () => {
+    const relayedInput = (events: string[], fetchError?: Error) => ({
+      target, manifest, destination: DEST, amount: 1_000_000n,
+      quote: { fee: 5000n, feeTo: FEE_TO, expiresAt: NOW + 60, quoteToken: 'tok' },
+      relayerUrl: 'https://relay.test',
+      rpc: mockRpc(84532, (_m, params) => {
+        const data = (params[0] as { data: string }).data;
+        if (data.startsWith('0x06fdde03')) return encodeFunctionResult({ abi: erc20MetadataAbi, functionName: 'name', result: 'USDC' });
+        if (data.startsWith('0x7ecebe00')) return encodeFunctionResult({ abi: erc2612PermitAbi, functionName: 'nonces', result: 4n });
+        return eip712DomainSeparator({ name: 'USDC', version: '2', chainId: 84532, verifyingContract: TOKEN });
+      }),
+      nowSeconds: () => NOW, randomNonce: () => 42n,
+      fetchFn: (): Promise<Response> => {
+        events.push('post');
+        return fetchError === undefined ? Promise.resolve(new Response(JSON.stringify({ txHash: `0x${'12'.repeat(32)}` }))) : Promise.reject(fetchError);
+      },
+    });
+
+    it('handoff waits for an async onBeforeHandoff, and posts nothing when it rejects', async () => {
+      const events: string[] = [];
+      let resolveHook = (): void => undefined;
+      const pending = relayedSweep({ ...relayedInput(events), onBeforeHandoff: () => new Promise<void>((r) => { events.push('lock'); resolveHook = r; }) });
+      await vi.waitFor(() => { expect(events).toEqual(['lock']); });
+      await new Promise((r) => setTimeout(r, 20));
+      expect(events).toEqual(['lock']);
+      resolveHook();
+      await pending;
+      expect(events).toEqual(['lock', 'post']);
+
+      events.length = 0;
+      await expect(relayedSweep({ ...relayedInput(events), onBeforeHandoff: () => Promise.reject(new Error('journal unreachable')) })).rejects.toThrow('journal unreachable');
+      expect(events).toEqual([]);
+    });
+
+    it('review or quote change during the awaited hook: nothing posted, onHandoffAbandoned called once', async () => {
+      for (const change of ['review', 'quote'] as const) {
+        const events: string[] = [];
+        let now = NOW;
+        let current = true;
+        const abandoned = vi.fn(() => Promise.resolve());
+        await expect(relayedSweep({
+          ...relayedInput(events),
+          nowSeconds: () => now,
+          assertReviewCurrent: () => { if (!current) throw new Error('review changed'); },
+          onBeforeHandoff: async () => {
+            events.push('lock');
+            await Promise.resolve();
+            if (change === 'review') current = false;
+            else now = NOW + 61;
+          },
+          onHandoffAbandoned: abandoned,
+        })).rejects.toThrow();
+        expect(events).toEqual(['lock']);
+        expect(abandoned).toHaveBeenCalledTimes(1);
+      }
+    });
+
+    it('an error from submitSweep never calls onHandoffAbandoned', async () => {
+      const events: string[] = [];
+      const abandoned = vi.fn(() => Promise.resolve());
+      await expect(relayedSweep({ ...relayedInput(events, new Error('socket closed')), onBeforeHandoff: () => Promise.resolve(), onHandoffAbandoned: abandoned })).rejects.toThrow();
+      expect(events).toEqual(['post']);
+      expect(abandoned).not.toHaveBeenCalled();
+    });
+  });
+
   it('wipes the stealth key even when submission fails', async () => {
     const rpc = mockRpc(84532, () => {
       throw new Error('rpc down');
@@ -250,8 +324,8 @@ describe('relayedSweep (EIP-712 sweep + ERC-2612 permit, signed in memory)', () 
 });
 
 describe('directSweep (stealth address pays gas, signs a plain transfer)', () => {
-  function rpcFor(balance: bigint, sent: { raw?: `0x${string}` }, estimate = '0xc350' /* 50_000 */) {
-    return mockRpc(84532, (method, params) => {
+  function rpcFor(balance: bigint, sent: { raw?: `0x${string}` }, estimate = '0xc350' /* 50_000 */, chainId = 84532) {
+    return mockRpc(chainId, (method, params) => {
       if (feeOracleCall(method, params)) return NO_FEE;
       switch (method) {
         case 'eth_gasPrice':
@@ -291,7 +365,7 @@ describe('directSweep (stealth address pays gas, signs a plain transfer)', () =>
 
   it('sweeps native balance minus the maximum fee (a chain without an L1 data fee, plain-transfer destination)', async () => {
     const sent: { raw?: `0x${string}` } = {};
-    const base = rpcFor(10n ** 17n, sent, '0x5208');
+    const base = rpcFor(10n ** 17n, sent, '0x5208', 11155111);
     const rpc = { ...base, request: (m: string, p: readonly unknown[]) => { if (m === 'eth_sendRawTransaction') sent.raw = p[0] as `0x${string}`; return base.request(m, p).then((r) => (m === 'eth_sendRawTransaction' ? keccak256(p[0] as `0x${string}`) : r)); } };
     const res = await directSweep({ target: { ...target, chainId: 11155111, token: 'native' }, manifest: fakeManifest(11155111), destination: DEST, amount: 10n ** 17n, rpc });
     const tx = parseTransaction(sent.raw!);
@@ -386,6 +460,43 @@ describe('GP-SWEEP-OUTCOME-01: a direct sweep keeps its expected hash across an 
   };
   const caught = (p: Promise<unknown>): Promise<unknown> => p.then(() => { throw new Error('expected the sweep not to report success'); }, (e: unknown) => e);
 
+  it.each(['eth_getTransactionCount', 'eth_getBalance', 'eth_call'])('refuses handoff when the review expires during %s', async (delayedMethod) => {
+    const sent = { sends: 0 };
+    const rpc = balanceRpc(sent, (raw) => Promise.resolve(keccak256(raw)));
+    const input = { target, manifest, destination: DEST, amount: 777n, rpc };
+    const review = await sweepModule.reviewDirectSweep({ ...input, nowSeconds: NOW });
+    let now = NOW + sweepModule.DIRECT_SWEEP_REVIEW_TTL_SECONDS;
+    const request = async (method: string, params: readonly unknown[]): Promise<unknown> => {
+      const result = await rpc.request(method, params);
+      if (method === delayedMethod) now += 1;
+      return result;
+    };
+    const onBeforeHandoff = vi.fn();
+    await expect(directSweep({ ...input, review, rpc: { ...rpc, request }, nowSeconds: () => now, onBeforeHandoff })).rejects.toThrow(/expired/);
+    expect(onBeforeHandoff).not.toHaveBeenCalled();
+    expect(sent.sends).toBe(0);
+  });
+
+  it('keeps the replacement at its nonce, releases an expired admission, and accepts the exact deadline', async () => {
+    const sent = { sends: 0 };
+    const rpc = balanceRpc(sent, (raw) => Promise.resolve(keccak256(raw)));
+    const input = { target, manifest, destination: DEST, amount: 777n, rpc, replaceNonce: 7 };
+    const review = await sweepModule.reviewDirectSweep({ ...input, nowSeconds: NOW });
+    const boundary = NOW + sweepModule.DIRECT_SWEEP_REVIEW_TTL_SECONDS;
+    let now = boundary;
+    const onHandoffAbandoned = vi.fn(() => Promise.resolve());
+    await expect(directSweep({
+      ...input, review, nowSeconds: () => now, onHandoffAbandoned,
+      onBeforeHandoff: () => Promise.resolve().then(() => { now += 1; }),
+    })).rejects.toThrow(/expired/);
+    expect(sent.sends).toBe(0);
+    expect(onHandoffAbandoned).toHaveBeenCalledOnce();
+    await expect(directSweep({ ...input, review, nowSeconds: NOW - 1 })).rejects.toThrow(/clock moved back/);
+    expect(sent.sends).toBe(0);
+    await expect(directSweep({ ...input, review, nowSeconds: () => boundary })).resolves.toMatchObject({ attempt: { nonce: 7, status: 'submitted' } });
+    expect(sent.sends).toBe(1);
+  });
+
   it('a rejected eth_sendRawTransaction after handoff yields an unknown outcome carrying the public descriptor', async () => {
     const sent: { raw?: `0x${string}`; sends: number } = { sends: 0 };
     const rpc = balanceRpc(sent, () => Promise.reject(new ChainAdapterError('RPC_FAILURE', 'connection reset after write')));
@@ -419,6 +530,43 @@ describe('GP-SWEEP-OUTCOME-01: a direct sweep keeps its expected hash across an 
     });
   });
 
+  it('FABLE-P1: the direct handoff waits for an async onBeforeHandoff and broadcasts nothing when it rejects', async () => {
+    const sent: { raw?: `0x${string}`; sends: number } = { sends: 0 };
+    const rpc = balanceRpc(sent, (raw) => Promise.resolve(keccak256(raw)));
+    let resolveHook = (): void => undefined;
+    let hooked = false;
+    const pending = directSweep({ target, manifest, destination: DEST, amount: 777n, rpc, nowSeconds: NOW, onBeforeHandoff: () => new Promise<void>((r) => { hooked = true; resolveHook = r; }) });
+    await vi.waitFor(() => { expect(hooked).toBe(true); });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(sent.sends).toBe(0);
+    resolveHook();
+    await pending;
+    expect(sent.sends).toBe(1);
+    await expect(directSweep({ target, manifest, destination: DEST, amount: 777n, rpc, nowSeconds: NOW, onBeforeHandoff: () => Promise.reject(new Error('journal unreachable')) })).rejects.toThrow('journal unreachable');
+    expect(sent.sends).toBe(1);
+  });
+
+  it('FABLE-P1: a review change during the awaited direct hook broadcasts nothing and abandons once; a send error never abandons', async () => {
+    const sent: { raw?: `0x${string}`; sends: number } = { sends: 0 };
+    const rpc = balanceRpc(sent, (raw) => Promise.resolve(keccak256(raw)));
+    let current = true;
+    const abandoned = vi.fn(() => Promise.resolve());
+    await expect(directSweep({
+      target, manifest, destination: DEST, amount: 777n, rpc, nowSeconds: NOW,
+      assertReviewCurrent: () => { if (!current) throw new Error('review changed'); },
+      onBeforeHandoff: async () => { await Promise.resolve(); current = false; },
+      onHandoffAbandoned: abandoned,
+    })).rejects.toThrow('review changed');
+    expect(sent.sends).toBe(0);
+    expect(abandoned).toHaveBeenCalledTimes(1);
+
+    const failing = balanceRpc(sent, () => Promise.reject(new ChainAdapterError('RPC_FAILURE', 'connection reset after write')));
+    const notAbandoned = vi.fn(() => Promise.resolve());
+    await expect(directSweep({ target, manifest, destination: DEST, amount: 777n, rpc: failing, nowSeconds: NOW, onBeforeHandoff: () => Promise.resolve(), onHandoffAbandoned: notAbandoned })).rejects.toThrow();
+    expect(sent.sends).toBe(1);
+    expect(notAbandoned).not.toHaveBeenCalled();
+  });
+
   it('a successful send reports a submitted descriptor; pre-handoff failures carry no descriptor', async () => {
     const sent: { raw?: `0x${string}`; sends: number } = { sends: 0 };
     const ok = balanceRpc(sent, (raw) => Promise.resolve(keccak256(raw)));
@@ -440,15 +588,18 @@ describe('GP-SWEEP-OUTCOME-01: a direct sweep keeps its expected hash across an 
     expect((await reconcile!(absent, attempt)).status).toBe('unknown-after-handoff');
     expect(absent.calls).toEqual([{ method: 'eth_getTransactionReceipt', params: [attempt.expectedHash] }]);
     expect((await reconcile!(mockRpc(84532, () => { throw new Error('timeout'); }), attempt)).status).toBe('unknown-after-handoff');
-    expect((await reconcile!(mockRpc(84532, () => ({ transactionHash: attempt.expectedHash, status: '0x1', blockNumber: '0x10' })), attempt)).status).toBe('included');
-    expect((await reconcile!(mockRpc(84532, () => ({ transactionHash: attempt.expectedHash, status: '0x0', blockNumber: '0x10' })), attempt)).status).toBe('reverted');
-    expect((await reconcile!(mockRpc(84532, () => ({ transactionHash: `0x${'cc'.repeat(32)}`, status: '0x1', blockNumber: '0x10' })), attempt)).status).toBe('unknown-after-handoff');
+    expect((await reconcile!(minedRpc(attempt.expectedHash, '0x1'), attempt)).status).toBe('included');
+    expect((await reconcile!(minedRpc(attempt.expectedHash, '0x0'), attempt)).status).toBe('reverted');
+    expect((await reconcile!(minedRpc(`0x${'cc'.repeat(32)}`, '0x1'), attempt)).status).toBe('unknown-after-handoff');
+    const wrongChain = minedRpc(attempt.expectedHash, '0x1');
+    expect(await reconcile!(wrongChain, { ...attempt, chainId: 11155111 })).toMatchObject({ status: 'unknown-after-handoff' });
+    expect(wrongChain.calls).toEqual([]);
   });
 });
 
 describe('S3-09 / S3-12 / S3-22 integration (tx-review + address-safety)', () => {
-  const rpcWith = (over: Record<string, unknown>, balance = 10n ** 17n) =>
-    mockRpc(84532, (method, params) => {
+  const rpcWith = (over: Record<string, unknown>, balance = 10n ** 17n, chainId = 84532) =>
+    mockRpc(chainId, (method, params) => {
       if (feeOracleCall(method, params)) return NO_FEE;
       if (method in over) {
         const v = over[method];
@@ -490,7 +641,7 @@ describe('S3-09 / S3-12 / S3-22 integration (tx-review + address-safety)', () =>
   });
 
   it('refuses a native sweep whose fee would eat most of the balance', async () => {
-    const rpc = rpcWith({ eth_estimateGas: '0x5208' }, 10n ** 14n);
+    const rpc = rpcWith({ eth_estimateGas: '0x5208' }, 10n ** 14n, 11155111);
     await expect(directSweep({ target: { ...target, chainId: 11155111, token: 'native' }, manifest: fakeManifest(11155111), destination: DEST, amount: 10n ** 14n, rpc })).rejects.toThrow(/FEE_SHARE_ABOVE_CAP/);
   });
 
@@ -857,6 +1008,7 @@ describe('L2-F2: a direct lock whose nonce is final without its own receipt reso
         if (r instanceof Error) throw r;
         return r;
       }
+      if (m === 'eth_getBlockByNumber') return minedBlock;
       if (m === 'eth_getTransactionCount') {
         expect(p).toEqual([OWNER, 'finalized']);
         if (finalized instanceof Error) throw finalized;
@@ -875,8 +1027,50 @@ describe('L2-F2: a direct lock whose nonce is final without its own receipt reso
     expect(await reconcileSweepLock(rpc('nonsense'), lock)).toBe(lock);
   });
   it('a receipt for the recorded hash still wins, also when it appears on the second look', async () => {
-    expect((await reconcileSweepLock(rpc('0x4', [{ transactionHash: H, status: '0x1' }]), lock)).status).toBe('included');
-    expect((await reconcileSweepLock(rpc('0x4', [null, { transactionHash: H, status: '0x0' }]), lock)).status).toBe('reverted');
+    expect((await reconcileSweepLock(rpc('0x4', [minedReceipt(H, '0x1')]), lock)).status).toBe('included');
+    expect((await reconcileSweepLock(rpc('0x4', [null, minedReceipt(H, '0x0')]), lock)).status).toBe('reverted');
+  });
+  it('keeps the nonce locked when a receipt names a contradictory or unreadable block', async () => {
+    const hash = `0x${'cd'.repeat(32)}`;
+    const receipt = { transactionHash: H, status: '0x1', blockNumber: '0x10', blockHash: hash };
+    for (const block of [{ number: '0x10', hash: H }, { number: '0x11', hash }, null, new ChainAdapterError('ABORTED', 'request aborted')]) {
+      const client = mockRpc(84532, (method) => {
+        if (method === 'eth_getTransactionReceipt') return receipt;
+        if (method === 'eth_getBlockByNumber') {
+          if (block instanceof Error) throw block;
+          return block;
+        }
+        return '0x4';
+      });
+      await expect(reconcileSweepLock(client, lock)).rejects.toThrow(/outcome is still unknown/);
+      expect(client.calls).toEqual([
+        { method: 'eth_getTransactionReceipt', params: [H] },
+        { method: 'eth_getBlockByNumber', params: ['0x10', false] },
+      ]);
+    }
+  });
+  it('stops before a second disclosure for cancelled reads or malformed receipt block metadata', async () => {
+    for (const fields of [
+      new ChainAdapterError('ABORTED', 'request aborted'), {}, { blockHash: H }, { blockNumber: '0x10' },
+      { blockHash: null, blockNumber: '0x10' }, { blockHash: H, blockNumber: '0x00' }, { blockHash: H, blockNumber: '0xffffffffff' },
+    ]) {
+      const client = mockRpc(84532, () => {
+        if (fields instanceof Error) throw fields;
+        return { transactionHash: H, status: '0x0', ...fields };
+      });
+      await expect(reconcileSweepLock(client, lock)).rejects.toThrow(/outcome is still unknown/);
+      expect(client.calls).toEqual([{ method: 'eth_getTransactionReceipt', params: [H] }]);
+    }
+  });
+  it.each([['0x1', 'included'], ['0x0', 'reverted']])('settles a same-nonce hash with matching block evidence and status %s', async (status, expected) => {
+    const earlier = `0x${'ef'.repeat(32)}` as const;
+    const client = mockRpc(84532, (method, params) => {
+      if (method === 'eth_getTransactionReceipt') return params[0] === H ? null : { transactionHash: earlier, status, blockNumber: '0x10', blockHash: H };
+      if (method === 'eth_getBlockByNumber') return { number: '0x10', hash: `0x${'AB'.repeat(32)}` };
+      throw new Error(method);
+    });
+    expect(await reconcileSweepLock(client, { ...lock, otherHashes: [earlier] })).toEqual({ ...lock, expectedHash: earlier, otherHashes: [H], status: expected });
+    expect(client.calls.map((call) => call.method)).toEqual(['eth_getTransactionReceipt', 'eth_getTransactionReceipt', 'eth_getBlockByNumber']);
   });
   it('B-R1: a failed or malformed receipt read at the final look never concludes replaced', async () => {
     const limited = new ChainAdapterError('RPC_FAILURE', 'http status 429');
@@ -900,22 +1094,24 @@ describe('L2-F2: a direct lock whose nonce is final without its own receipt reso
           if (r instanceof Error) throw r;
           return r;
         }
+        if (m === 'eth_getBlockByNumber') return minedBlock;
         if (m === 'eth_getTransactionCount') return finalized;
         throw new Error(m);
       });
 
     it('an earlier transaction that was mined resolves the lock as included, under its own hash', async () => {
-      const r = byHash('0x3', { [E1]: { transactionHash: E1, status: '0x1' } });
+      const r = byHash('0x3', { [E1]: minedReceipt(E1, '0x1') });
       expect(await reconcileSweepLock(r, resigned)).toEqual({ ...lock, expectedHash: E1, otherHashes: [H, E2], status: 'included' });
-      expect(r.calls.map((c) => c.params[0])).toEqual([H, E1]);
-      expect(await reconcileSweepLock(byHash('0x3', { [E2]: { transactionHash: E2, status: '0x0' } }), resigned)).toEqual({ ...lock, expectedHash: E2, otherHashes: [H, E1], status: 'reverted' });
+      expect(r.calls.map((c) => c.params[0])).toEqual([H, E1, minedBlock.number]);
+      expect(await reconcileSweepLock(byHash('0x3', { [E2]: minedReceipt(E2, '0x0') }), resigned)).toEqual({ ...lock, expectedHash: E2, otherHashes: [H, E1], status: 'reverted' });
       // The current hash keeps its place when it is the one mined.
-      expect(await reconcileSweepLock(byHash('0x3', { [H]: { transactionHash: H, status: '0x1' } }), resigned)).toEqual({ ...resigned, status: 'included' });
+      expect(await reconcileSweepLock(byHash('0x3', { [H]: minedReceipt(H, '0x1') }), resigned)).toEqual({ ...resigned, status: 'included' });
     });
     it('also on the final look, after the nonce is final', async () => {
       const receipts: Record<string, unknown> = {};
       const r = mockRpc(84532, (m, p) => {
-        if (m === 'eth_getTransactionCount') { receipts[E2] = { transactionHash: E2, status: '0x1' }; return '0x4'; }
+        if (m === 'eth_getTransactionCount') { receipts[E2] = minedReceipt(E2, '0x1'); return '0x4'; }
+        if (m === 'eth_getBlockByNumber') return minedBlock;
         if (m === 'eth_getTransactionReceipt') return receipts[p[0] as string] ?? null;
         throw new Error(m);
       });
@@ -1014,12 +1210,13 @@ describe('M1: relayed orders resolve from chain state alone (nonceUsed + finaliz
     expect(rpc.calls.map((c) => c.method)).not.toContain('eth_getTransactionReceipt');
   });
   it('reconcileSweepLock resolves direct locks by receipt, but a legacy hash-only relayed lock is not released by a revert', async () => {
-    const direct: SweepLock = { chainId: 84532, owner: OWNER, nonce: 3, expectedHash: `0x${'ab'.repeat(32)}`, status: 'unknown-after-handoff' };
-    expect((await reconcileSweepLock(mockRpc(84532, () => ({ transactionHash: `0x${'ab'.repeat(32)}`, status: '0x1' })), direct)).status).toBe('included');
-    expect((await reconcileSweepLock(mockRpc(84532, () => ({ transactionHash: `0x${'ab'.repeat(32)}`, status: '0x0' })), direct)).status).toBe('reverted');
-    const legacyRelayed: SweepLock = { chainId: 84532, owner: OWNER, expectedHash: `0x${'ab'.repeat(32)}`, status: 'submitted' };
-    expect(await reconcileSweepLock(mockRpc(84532, () => ({ transactionHash: `0x${'ab'.repeat(32)}`, status: '0x0' })), legacyRelayed)).toBe(legacyRelayed);
-    expect((await reconcileSweepLock(mockRpc(84532, () => ({ transactionHash: `0x${'ab'.repeat(32)}`, status: '0x1' })), legacyRelayed)).status).toBe('included');
+    const expectedHash = `0x${'ab'.repeat(32)}` as const;
+    const direct: SweepLock = { chainId: 84532, owner: OWNER, nonce: 3, expectedHash, status: 'unknown-after-handoff' };
+    expect((await reconcileSweepLock(minedRpc(expectedHash, '0x1'), direct)).status).toBe('included');
+    expect((await reconcileSweepLock(minedRpc(expectedHash, '0x0'), direct)).status).toBe('reverted');
+    const legacyRelayed: SweepLock = { chainId: 84532, owner: OWNER, expectedHash, status: 'submitted' };
+    expect(await reconcileSweepLock(minedRpc(expectedHash, '0x0'), legacyRelayed)).toBe(legacyRelayed);
+    expect((await reconcileSweepLock(minedRpc(expectedHash, '0x1'), legacyRelayed)).status).toBe('included');
   });
 });
 

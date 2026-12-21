@@ -22,31 +22,33 @@ function usageText() {
     'Usage: verify-release.mjs [options] <tarball> <SHA256SUMS> <expected-commit> <release-manifest.json>',
     '',
     'Options:',
-    '  --allowed-signers FILE     External SSH allowed_signers trust root (never inside artifact dir)',
-    '  --pgp-keys FILE            External PGP public key bundle (never inside artifact dir)',
-    '  --revocation-file FILE     External SSH key revocation file (KRL/key list)',
-    '  --signature FILE           Detached signature over SHA256SUMS',
-    '  --manifest-signature FILE  Detached signature over release-manifest.json',
-    '  --signature-namespace NS   SSH signature namespace (default: ghostpay-release)',
-    '  --verify-tag               Verify signed annotated git tag in --repo against trust root',
-    '  --repo DIR                 Git repository directory for --verify-tag or lockfile lookup',
-    '  --tag TAG                  Release tag name (defaults to manifest version)',
-    '  --ancestor-of REF          Require commit to be reachable from REF during --verify-tag',
-    '  --lockfile FILE            Explicit package-lock.json to verify SBOM provenance against',
-    '  --policy FILE              Signed release policy JSON (minimumVersion, revocations, latestVersion)',
-    '  --policy-sig FILE          Detached signature over --policy (namespace: ghostpay-release-policy)',
-    '  --min-version TAG          Minimum allowed release tag (downgrade/rollback protection)',
-    '  --fail-on-stale            Fail closed when a stale-release or expired-policy warning occurs',
-    '  --now ISO_OR_EPOCH         Override current time for policy expiration checks',
-    '  --compare-repro PATH       Compare raw tarball (and SBOM if dir) against second independent build',
-    '  --strict-bundle            Require build-info.json, HTML CSP, and complete static assets',
-    '  --strict-dir               Fail if unexpected files exist in the artifact directory',
-    '  --require-authenticity     Fail unless at least one trusted signature or signed tag verifies',
-    '  --max-uncompressed-bytes N Override uncompressed archive limit (positive integer)',
-    '  --max-members N            Override archive member limit (positive integer)',
-    '  --json                     Print sanitized JSON verification report to stdout',
-    '  --report FILE              Write sanitized JSON verification report atomically to FILE',
-    '  -h, --help                 Show this help',
+    '  --allowed-signers FILE          External SSH allowed_signers trust root (never inside artifact dir)',
+    '  --pgp-keys FILE                 External PGP public key bundle (never inside artifact dir)',
+    '  --revocation-file FILE          External SSH key revocation file (KRL/key list)',
+    '  --signature FILE                Detached signature over SHA256SUMS',
+    '  --manifest-signature FILE       Detached signature over release-manifest.json',
+    '  --signature-namespace NS        SSH signature namespace (default: ghostpay-release)',
+    '  --verify-tag                    Verify signed annotated git tag in --repo against trust root',
+    '  --repo DIR                      Git repository directory for --verify-tag or lockfile lookup',
+    '  --tag TAG                       Release tag name for --verify-tag (defaults to manifest version)',
+    '  --ancestor-of REF               Require commit to be reachable from REF during --verify-tag',
+    '  --lockfile FILE                 Explicit package-lock.json to verify SBOM provenance against',
+    '  --policy FILE                   Signed release policy JSON (minimumVersion, revocations, latestVersion)',
+    '  --policy-sig FILE               Detached signature over --policy (namespace: ghostpay-release-policy)',
+    '  --policy-min-generated-at TIME  Minimum allowed policy generatedAt timestamp (ISO or epoch)',
+    '  --require-policy-expiry         Require policy expiresAt field to be present',
+    '  --min-version TAG               Minimum allowed release tag (downgrade/rollback protection)',
+    '  --fail-on-stale                 Fail closed when a stale-release or expired-policy warning occurs',
+    '  --now ISO_OR_EPOCH              Override current time for policy expiration checks',
+    '  --compare-repro PATH            Compare raw tarball (and SBOM if dir) against second independent build',
+    '  --strict-bundle                 Require build-info.json, HTML CSP, and complete static assets',
+    '  --strict-dir                    Fail if unexpected files exist in the artifact directory',
+    '  --require-authenticity          Fail unless a trusted detached artifact signature verifies',
+    '  --max-uncompressed-bytes N      Override uncompressed archive limit (positive integer)',
+    '  --max-members N                 Override archive member limit (positive integer)',
+    '  --json                          Print sanitized JSON verification report to stdout',
+    '  --report FILE                   Write sanitized JSON verification report atomically to FILE',
+    '  -h, --help                      Show this help',
   ].join('\n');
 }
 
@@ -61,12 +63,12 @@ function parsePositiveInt(val, flag) {
   return n;
 }
 
-function parseNow(val) {
+function parseNow(val, flag = '--now') {
   if (/^[0-9]{1,12}$/.test(val ?? '')) {
     return Number(val) * 1000;
   }
   const ms = Date.parse(val ?? '');
-  if (Number.isNaN(ms)) throw new UsageError(`--now must be an ISO timestamp or epoch seconds`);
+  if (Number.isNaN(ms)) throw new UsageError(`${flag} must be an ISO timestamp or epoch seconds`);
   return ms;
 }
 
@@ -85,6 +87,8 @@ function parseArgs(argv) {
     lockfilePath: null,
     policyPath: null,
     policySigPath: null,
+    minPolicyGeneratedAtMs: null,
+    requirePolicyExpiry: false,
     minVersion: null,
     failOnStale: false,
     nowMs: Date.now(),
@@ -127,6 +131,8 @@ function parseArgs(argv) {
       case '--lockfile': opts.lockfilePath = needVal(i++, a); break;
       case '--policy': opts.policyPath = needVal(i++, a); break;
       case '--policy-sig': opts.policySigPath = needVal(i++, a); break;
+      case '--policy-min-generated-at': opts.minPolicyGeneratedAtMs = parseNow(needVal(i++, a), a); break;
+      case '--require-policy-expiry': opts.requirePolicyExpiry = true; break;
       case '--min-version': opts.minVersion = needVal(i++, a); break;
       case '--fail-on-stale': opts.failOnStale = true; break;
       case '--now': opts.nowMs = parseNow(needVal(i++, a)); break;
@@ -143,6 +149,12 @@ function parseArgs(argv) {
         positional.push(a);
     }
   }
+  if ((opts.tagName !== null || opts.ancestorOf !== null) && !opts.verifyTag) {
+    throw new UsageError('--tag and --ancestor-of require --verify-tag');
+  }
+  if ((opts.policySigPath !== null || opts.minPolicyGeneratedAtMs !== null || opts.requirePolicyExpiry) && !opts.policyPath) {
+    throw new UsageError('--policy-sig, --policy-min-generated-at, and --require-policy-expiry require --policy');
+  }
   return { opts, positional };
 }
 
@@ -158,7 +170,7 @@ function lstatExists(p) {
 function formatChecklist(ver, name, wantCommit) {
   return [
     '',
-    'Hash checks above only show that these files are consistent with each other. They do not show they are authentic unless a pinned signature or signed tag was also verified.',
+    'Hash checks above only show that these files are consistent with each other. They do not show they are authentic unless a pinned detached signature was also verified.',
     'Remaining steps (see docs/operators/release-and-verify.md):',
     `  [ ] Verify the signed tag against the independently published key, and that it points at the commit you passed:`,
     `        bash scripts/verify-tag.sh --allowed-signers <your copy of allowed_signers> ${ver || '<tag>'} ${wantCommit}`,
@@ -210,13 +222,14 @@ function main() {
   }
   const manSt = lstatExists(manifestPath);
   if (!manSt) {
-    const msg = `release manifest not found: ${basename(manifestPath)} (download release-manifest.json next to SHA256SUMS)`;
+    const msg = sanitizeDiagnosticText(`release manifest not found: ${basename(manifestPath)} (download release-manifest.json next to SHA256SUMS)`, [manifestPath]);
     if (opts.json) {
       const failReport = {
         ok: false,
         verdicts: {
           integrity: 'failed',
           authenticity: 'failed',
+          tagAuthenticity: 'unchecked',
           reproducibility: 'unchecked',
           securityQualification: 'not-established-offline',
           policyStatus: 'not-checked',
@@ -227,7 +240,7 @@ function main() {
         errors: [msg],
       };
       if (opts.reportPath) {
-        try { writeSanitizedReportAtomic(opts.reportPath, failReport); } catch (e) { console.error(`ERROR: cannot write report: ${e.message}`); }
+        try { writeSanitizedReportAtomic(opts.reportPath, failReport); } catch (e) { console.error(`ERROR: cannot write report: ${sanitizeDiagnosticText(e.message, [opts.reportPath])}`); }
       }
       console.log(JSON.stringify(failReport, null, 2));
     } else {
@@ -273,7 +286,7 @@ function main() {
   for (const p of result.passes) console.log(`PASS  ${p}`);
   for (const w of result.warnings) console.log(`WARN  ${w}`);
   for (const e of result.errors) console.log(`FAIL  ${e}`);
-  console.log(`VERDICTS  integrity=${result.verdicts.integrity} authenticity=${result.verdicts.authenticity} reproducibility=${result.verdicts.reproducibility} policy=${result.verdicts.policyStatus} security_qualification=${result.verdicts.securityQualification}`);
+  console.log(`VERDICTS  integrity=${result.verdicts.integrity} authenticity=${result.verdicts.authenticity} tag=${result.verdicts.tagAuthenticity} reproducibility=${result.verdicts.reproducibility} policy=${result.verdicts.policyStatus} security_qualification=${result.verdicts.securityQualification}`);
 
   if (result.verdicts.integrity === 'verified' && result.verdicts.authenticity !== 'verified') {
     console.log(formatChecklist(result.release.version, result.release.tarball, expectedCommit));
@@ -282,6 +295,8 @@ function main() {
   if (result.ok) {
     if (result.verdicts.authenticity === 'verified') {
       console.log('RESULT: verified (integrity + authenticity); hash checks passed');
+    } else if (result.verdicts.tagAuthenticity === 'verified') {
+      console.log('RESULT: tag verified, artifact signatures unchecked; hash checks passed');
     } else {
       console.log('RESULT: hash checks passed');
     }

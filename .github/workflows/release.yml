@@ -190,9 +190,9 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-      - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
-        with:
-          version: v1.8.5
+      # No Foundry here: this job holds id-token and attestations write, so it runs only GitHub-owned actions
+      # (scripts/tests/release-workflow-first-party.test.mjs). release-build.sh needs no forge; the manifest then
+      # records tools.forge as not-installed, and tools are not compared across builds.
       - name: Deterministic release build
         env:
           VERSION: ${{ github.ref_name }}

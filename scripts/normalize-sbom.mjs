@@ -4,26 +4,19 @@
 // `npm sbom` names the root component after the checkout DIRECTORY (e.g. "GhostPay" on a GitHub runner, "ghostpay"
 // in a fresh clone), which made the SBOM depend on where the tree was checked out; the root component name is set to
 // the root package.json name instead.
-// Usage: normalize-sbom.mjs <sbom.json> <lockfile-sha256> <source-date-epoch> [root-package-name]
+// Release builds also pass the pinned lockfile to resolve npm workspace names and repeated installations.
+// Usage: normalize-sbom.mjs <sbom.json> <lockfile-sha256> <source-date-epoch> [root-package-name [lockfile]]
 import { createHash } from 'node:crypto';
-import { lstatSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { LIMITS, parseStrictJson, readRegularFileSnapshot } from './release/verify-release-core.mjs';
-
-const here = dirname(fileURLToPath(import.meta.url));
-void here;
+import { lstatSync } from 'node:fs';
+import { isDeepStrictEqual } from 'node:util';
+import { LIMITS, parseStrictJson, readRegularFileSnapshot, validateSbom } from './release/verify-release-core.mjs';
 
 const argv = process.argv.slice(2);
-if (argv.length < 3 || argv.length > 4) {
-  console.error('usage: normalize-sbom.mjs <sbom.json> <lockfile-sha256> <source-date-epoch> [root-package-name]');
-  process.exit(2);
-}
-
-const [file, lockSha, epoch, rootName] = argv;
-if (!file || !/^[0-9a-f]{64}$/.test(lockSha ?? '') || !/^[0-9]{1,12}$/.test(epoch ?? '')
+const [file, lockSha, epoch, rootName, lockfile] = argv;
+if (argv.length < 3 || argv.length > 5 || lockfile === '' ||
+  !file || !/^[0-9a-f]{64}$/.test(lockSha ?? '') || !/^[0-9]{1,12}$/.test(epoch ?? '')
   || (rootName !== undefined && !/^(@[a-z0-9._~-]+\/)?[a-z0-9._~-]+$/.test(rootName))) {
-  console.error('usage: normalize-sbom.mjs <sbom.json> <lockfile-sha256> <source-date-epoch> [root-package-name]');
+  console.error('usage: normalize-sbom.mjs <sbom.json> <lockfile-sha256> <source-date-epoch> [root-package-name [lockfile]]');
   process.exit(2);
 }
 
@@ -97,5 +90,89 @@ if (sbom.metadata && typeof sbom.metadata === 'object' && !Array.isArray(sbom.me
     sbom.metadata.component.name = rootName;
   }
 }
-void join;
-process.stdout.write(`${JSON.stringify(sbom, null, 2)}\n`);
+
+// npm 10 names workspaces after their directory, and emits one component per
+// installation with the same bom-ref. Keep one identity and every install path.
+const pathProperty = 'cdx:npm:package:path';
+function installPaths(component) {
+  return (component.properties ?? []).filter(p => p.name === pathProperty).map(p => p.value);
+}
+function withoutPaths(component) {
+  return { ...component, properties: component.properties.filter(p => p.name !== pathProperty) };
+}
+function normalizeNpmInventory(packages) {
+  const byRef = new Map();
+  const locations = new Set();
+  const repeated = new Set();
+  sbom.components = sbom.components.filter(component => {
+    const ref = component['bom-ref'];
+    const paths = installPaths(component);
+    if (!paths.length) fail('npm component has no installation path');
+    for (const path of paths) {
+      if (typeof path !== 'string' || locations.has(path) || !Object.hasOwn(packages, path)) {
+        fail('missing or repeated npm installation path');
+      }
+      locations.add(path);
+      const entry = packages[path];
+      const workspace = /^(apps|packages)\/[^/]+$/.test(path);
+      const name = entry.name ?? (workspace ? undefined : path.split('node_modules/').pop());
+      if (workspace && paths.length === 1 && component.name === path.split('/')[1]) component.name = name;
+      if (typeof name !== 'string' || component.name !== name || component.version !== entry.version ||
+          ref !== `${name}@${entry.version}` || component.purl !== `pkg:npm/${name.replace(/^@/, '%40')}@${entry.version}`) {
+        fail('npm identity differs from lockfile or package URL');
+      }
+      // Check each physical copy, including already grouped input. Name and
+      // version alone cannot distinguish different contents at two paths.
+      if (!workspace) {
+        const hashes = (component.hashes ?? []).filter(h => /^sha-?512$/i.test(h.alg));
+        if (!path.includes('node_modules/') || hashes.length !== 1 ||
+            !/^[a-f0-9]{128}$/i.test(hashes[0].content) ||
+            entry.integrity !== 'sha512-' + Buffer.from(hashes[0].content, 'hex').toString('base64')) {
+          fail('npm installation hash differs from the pinned path');
+        }
+      }
+    }
+    const prior = byRef.get(ref);
+    if (!prior) {
+      byRef.set(ref, component);
+      return true;
+    }
+    if (!isDeepStrictEqual(withoutPaths(component), withoutPaths(prior))) {
+      fail('conflicting npm installations share a bom-ref');
+    }
+    prior.properties.push(...component.properties.filter(p => p.name === pathProperty));
+    repeated.add(ref);
+    return false;
+  });
+  const edges = new Map();
+  if (Array.isArray(sbom.dependencies)) sbom.dependencies = sbom.dependencies.filter(edge => {
+    if (!edges.has(edge.ref)) {
+      edges.set(edge.ref, edge);
+      return true;
+    }
+    if (!repeated.has(edge.ref) || !isDeepStrictEqual(edges.get(edge.ref), edge)) {
+      fail('conflicting or unexpected dependency entries share a ref');
+    }
+    return false;
+  });
+}
+
+let lockfileBytes;
+if (lockfile !== undefined) {
+  try {
+    const options = { maxBytes: LIMITS.MAX_LOCKFILE_BYTES };
+    lockfileBytes = readRegularFileSnapshot(lockfile, options).bytes;
+    if (createHash('sha256').update(lockfileBytes).digest('hex') !== lockSha) fail('lockfile digest mismatch');
+    normalizeNpmInventory(parseStrictJson(lockfileBytes, options).packages);
+  } catch (e) {
+    fail(`could not normalize npm inventory: ${e.message}`);
+  }
+}
+const output = `${JSON.stringify(sbom, null, 2)}\n`;
+if (lockfileBytes !== undefined) {
+  const check = validateSbom(Buffer.from(output), {
+    lockfileBytes, lockfileSha256: lockSha, sourceDateEpoch: epochNum, strictBundle: true,
+  });
+  if (!check.ok) fail(check.errors.join('\n'));
+}
+process.stdout.write(output);

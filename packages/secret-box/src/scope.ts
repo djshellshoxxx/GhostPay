@@ -1,4 +1,4 @@
-import { SecretBox, SecretBoxError, wipe } from './secretBox.js';
+import { SecretBox, SecretBoxError, rejectIfThenable, wipe } from './secretBox.js';
 
 /**
  * Collects temporary secret buffers and boxes so one `close()` wipes all of them, on success and on
@@ -55,7 +55,11 @@ export class SecretScope {
    * @returns The same box.
    */
   public keep(box: SecretBox): SecretBox {
-    this.boxes = this.boxes.filter((b) => b !== box);
+    if (this.closed) throw new SecretBoxError('DISPOSED', 'scope is closed');
+    if (!SecretBox.isSecretBox(box)) throw new SecretBoxError('INVALID_INPUT', 'keep() needs a SecretBox');
+    const idx = this.boxes.indexOf(box);
+    if (idx === -1) throw new SecretBoxError('INVALID_INPUT', 'box is not tracked by this scope');
+    this.boxes.splice(idx, 1);
     return box;
   }
 
@@ -97,13 +101,12 @@ export class SecretScope {
  *   the awaited work ran); use {@link withScopeAsync}.
  */
 export function withScope<T>(fn: (scope: SecretScope) => T): T {
+  if (typeof fn !== 'function') throw new SecretBoxError('INVALID_INPUT', 'withScope() needs a callback function');
   const scope = new SecretScope();
   let result: T;
   try {
     result = fn(scope);
-    if (typeof result === 'object' && result !== null && typeof (result as { then?: unknown }).then === 'function') {
-      throw new SecretBoxError('ASYNC_IN_SYNC_USE', 'withScope() callback returned a promise; use withScopeAsync()');
-    }
+    rejectIfThenable(result, 'withScope() callback returned a promise; use withScopeAsync()');
   } catch (e) {
     closeQuietly(scope);
     throw e;
@@ -123,6 +126,7 @@ function closeQuietly(scope: SecretScope): void {
 
 /** Async variant of {@link withScope}: the scope closes when `fn`'s promise settles. */
 export async function withScopeAsync<T>(fn: (scope: SecretScope) => Promise<T>): Promise<T> {
+  if (typeof fn !== 'function') throw new SecretBoxError('INVALID_INPUT', 'withScopeAsync() needs a callback function');
   const scope = new SecretScope();
   let result: T;
   try {

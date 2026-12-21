@@ -1,0 +1,45 @@
+import { createHash } from 'node:crypto';
+import { readFile, writeFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { build } from 'vite';
+
+const [destination, ...extra] = process.argv.slice(2);
+if (!destination || extra.length) throw new Error('Usage: node tools/payment-journal-reader/build.mjs <new-output.html>');
+
+const template = await readFile(new URL('template.html', import.meta.url), 'utf8');
+const result = await build({
+  configFile: false,
+  envDir: false,
+  publicDir: false,
+  // Keep the standard decryption, import parser and typed errors. The reader
+  // replaces only the app's message catalog with its own opaque diagnostic.
+  resolve: { alias: [{
+    find: /^\.\.\/i18n\/source$/,
+    replacement: fileURLToPath(new URL('messages.ts', import.meta.url)),
+  }] },
+  root: fileURLToPath(new URL('../../', import.meta.url)),
+  build: {
+    write: false,
+    sourcemap: false,
+    lib: { entry: fileURLToPath(new URL('reader.ts', import.meta.url)), name: 'GhostPayJournalReader', formats: ['iife'] },
+  },
+});
+const outputs = (Array.isArray(result) ? result : [result]).flatMap(bundle => bundle.output);
+if (outputs.length !== 1 || outputs[0].type !== 'chunk' || outputs[0].imports.length || outputs[0].dynamicImports.length) {
+  throw new Error('Expected a self-contained reader script.');
+}
+const script = outputs[0].code;
+if (/\b(?:localStorage|sessionStorage|indexedDB|XMLHttpRequest|WebSocket)\b|ghostId\.|https?:\/\//i.test(script)) {
+  throw new Error('Offline journal reader unexpectedly includes storage, network or app catalog references.');
+}
+const style = template.match(/<style>([\s\S]*?)<\/style>/)?.[1];
+if (!style || /<\/script/i.test(script)) throw new Error('Cannot safely embed the reader.');
+const hash = value => "'sha256-" + createHash('sha256').update(value).digest('base64') + "'";
+const policy = [
+  "default-src 'none'", 'script-src ' + hash(script), 'style-src ' + hash(style),
+  "connect-src 'none'", "form-action 'none'", "base-uri 'none'",
+].join('; ');
+const html = template
+  .replace('<!--CSP-->', () => '<meta http-equiv="Content-Security-Policy" content="' + policy + '">')
+  .replace('<!--SCRIPT-->', () => '<script>' + script + '</script>');
+await writeFile(destination, html, { flag: 'wx' });
