@@ -6328,3 +6328,22 @@ Acceptance:
 # Policy payment approval preflight against the durable journal (2026-12-14)
 
 Worker Codex, GP-PAYMENT-RECOVERY-FINAL. Branch `fix/policy-approval-journal-preflight-20261214`, base `2dc73377bb61f8286cd8b8de7eed9911cf85dfb4`. Own `apps/web/src/features/policy/send.ts`, the corresponding stale-mirror regression in `PolicyView.guard.test.tsx`, and this entry. Refuse a redundant ERC-20 approval when the payment guard is visible only to the authoritative journal. Verify the exact wallet request sequence and a distinct positive control. Reuse the wallet's existing in-lock admission hook. No changes to feature flags, journal internals, wallet, checkout, or the explicit-repeat contract on main.
+
+## Policy Scheme sparse-array, TOCTOU snapshot, domain-bound, and rollover hardening — 2026-12-21 UTC
+
+Worker: Antigravity (`policy-scheme-hardening` lane). Branch: `fix/policy-scheme-sparse-toctou-hardening`. Base SHA: `origin/main` `26af5911131e6596b074e5ee185f1c7f39799374`.
+Status: **COMPLETED & QUALIFIED** (ready for Draft PR review).
+
+Owned paths:
+- `packages/policy-scheme/src/{limits.ts,record.ts,eip712.ts,calldata.ts,router.ts,window.ts,derive.ts}`
+- `packages/policy-scheme/src/hardening.regressions.test.ts` (regression + 1,000-run seeded fast-check fuzz suite)
+- This additive claim in `docs/ai/ACTIVE_WORK.md`.
+
+Zero open PR overlap on `packages/policy-scheme/src/**` verified (PR #1037 is dependabot only; PR #1052 touches only `apps/web/src/features/policy/{scan2.ts,policy.logic.test.ts}`). Keep mainnet disabled and all stopped/dormant features untouched.
+
+Qualification evidence:
+- `@ghostpay/policy-scheme`: `npm run build`, `npm run typecheck`, `npm run lint` PASS; `npm test -- --run` PASS (**8 passed | 1 skipped `anvil.test.ts` (9), 111 passed | 7 skipped (118)**, coverage **95.77% Stmts, 94.22% Branch, 100% Funcs, 99.22% Lines**).
+- `@ghostpay/payer-sponsor`: `npm run typecheck` PASS; `vitest run --coverage=false` PASS (**15 passed | 1 skipped `e2e.anvil.test.ts` (16), 150 passed | 4 skipped (154)**).
+- `@ghostpay/web`: `npm run typecheck` PASS; `vitest run src/features/policy --coverage=false` PASS (**21 passed | 1 skipped `paymentEvidence.anvil.test.ts` (22), 275 passed | 4 skipped (279)**).
+- `bash scripts/scan-secrets.sh`: `OK: no committed env files or key material found.`
+- Independent read-only code review (`23b79c1bf5b098f3bfb613e1ec13207b`): **PASS (0 Critical, 0 High, 0 Medium, 0 Low)**.

@@ -5,7 +5,7 @@ import { fail } from './errors.js';
 import { limitLeafHash, type LimitProof } from './limits.js';
 import { computePolicyHash, predictAccountAddress, validatePolicy, type Policy, type PolicyDeployment } from './policy.js';
 import type { PolicySignature, ProposeDestinationTypedData, WithdrawTypedData } from './eip712.js';
-import { ZERO_HASH, bytes32, hexBytes, nonZeroAddr, type Address, type Hex } from './types.js';
+import { MAX_UINT256, MAX_UINT64, ZERO_HASH, addr, bytes32, hexBytes, nonZeroAddr, uint, type Address, type Hex } from './types.js';
 
 /** A transaction request without gas fields. */
 export interface CallRequest {
@@ -16,7 +16,14 @@ export interface CallRequest {
 
 /** @internal 65-byte signature hex. */
 function sigHex(sig: PolicySignature | Hex): Hex {
-  const s = hexBytes(typeof sig === 'string' ? sig : sig.signature, 'signature');
+  if (typeof sig === 'string') {
+    const s = hexBytes(sig, 'signature');
+    if (s.length !== 132) return fail('INVALID_HEX', 'signature');
+    return s;
+  }
+  if (typeof sig !== 'object' || sig === null) return fail('INVALID_HEX', 'signature');
+  const rawSig = sig.signature;
+  const s = hexBytes(rawSig, 'signature');
   if (s.length !== 132) return fail('INVALID_HEX', 'signature');
   return s;
 }
@@ -72,21 +79,50 @@ export function encodeRequestWithdraw(
   proof: LimitProof,
   signature: PolicySignature | Hex,
 ): CallRequest {
+  if (typeof td !== 'object' || td === null) return fail('INVALID_INPUT', 'typedData');
+  const domain = td.domain;
   const m = td.message;
-  if (m.limitLeafHash !== ZERO_HASH) {
-    const leaf = limitLeafHash({ token: m.token, limit: proof.limit, windowSeconds: proof.windowSeconds });
-    if (leaf !== m.limitLeafHash) return fail('INVALID_PROOF', 'proof leaf is not the signed limitLeafHash');
+  if (typeof domain !== 'object' || domain === null || typeof m !== 'object' || m === null) {
+    return fail('INVALID_INPUT', 'typedData');
+  }
+  const to = nonZeroAddr(domain.verifyingContract, 'verifyingContract');
+  const token = addr(m.token, 'token');
+  if (token === to) return fail('INVALID_INPUT', 'token equals account');
+  const amount = uint(m.amount, MAX_UINT256, 'amount');
+  if (amount === 0n) return fail('INVALID_INPUT', 'amount');
+  const deadline = uint(m.deadline, MAX_UINT256, 'deadline');
+  const nonce = uint(m.nonce, MAX_UINT256, 'nonce');
+  const leafHash = bytes32(m.limitLeafHash, 'limitLeafHash');
+
+  if (typeof proof !== 'object' || proof === null) return fail('INVALID_HEX', 'proof');
+  const proofLimit = proof.limit;
+  const proofWindow = proof.windowSeconds;
+  const rawProof = proof.proof;
+  if (!Array.isArray(rawProof)) return fail('INVALID_HEX', 'proof');
+  const proofLen = rawProof.length;
+  const proofList: Hex[] = [];
+  for (let i = 0; i < proofLen; i++) {
+    if (!Object.hasOwn(rawProof, i)) return fail('INVALID_HEX', `proof[${String(i)}]`);
+    proofList.push(bytes32(rawProof[i], `proof[${String(i)}]`));
+  }
+  const sig = sigHex(signature);
+  if (leafHash === ZERO_HASH) {
+    if (typeof proofLimit !== 'bigint' || proofLimit < 0n || proofLimit > MAX_UINT256) return fail('INVALID_LIMIT', 'limit');
+    if (typeof proofWindow !== 'bigint' || proofWindow < 0n || proofWindow > MAX_UINT64) return fail('INVALID_LIMIT', 'windowSeconds');
+  } else {
+    const leaf = limitLeafHash({ token, limit: proofLimit, windowSeconds: proofWindow });
+    if (leaf !== leafHash) return fail('INVALID_PROOF', 'proof leaf is not the signed limitLeafHash');
   }
   const data = encodeFunctionData({
     abi: policyAccountAbi,
     functionName: 'requestWithdraw',
     args: [
-      { token: m.token, amount: m.amount, deadline: m.deadline, nonce: m.nonce, limitLeafHash: m.limitLeafHash },
-      { limit: proof.limit, windowSeconds: proof.windowSeconds, proof: proof.proof.map((x, i) => bytes32(x, `proof[${String(i)}]`)) },
-      sigHex(signature),
+      { token, amount, deadline, nonce, limitLeafHash: leafHash },
+      { limit: proofLimit, windowSeconds: proofWindow, proof: proofList },
+      sig,
     ],
   });
-  return Object.freeze({ to: td.domain.verifyingContract, data, value: 0n });
+  return Object.freeze({ to, data, value: 0n });
 }
 
 /**
@@ -129,13 +165,24 @@ export function encodeCancelWithdraw(account: Address, id: Hex, signature: Polic
  * @testVector policy-scheme.withdraws
  */
 export function encodeProposeDestination(td: ProposeDestinationTypedData, signature: PolicySignature | Hex): CallRequest {
+  if (typeof td !== 'object' || td === null) return fail('INVALID_INPUT', 'typedData');
+  const domain = td.domain;
   const m = td.message;
+  if (typeof domain !== 'object' || domain === null || typeof m !== 'object' || m === null) {
+    return fail('INVALID_INPUT', 'typedData');
+  }
+  const to = nonZeroAddr(domain.verifyingContract, 'verifyingContract');
+  const newDestination = nonZeroAddr(m.newDestination, 'newDestination');
+  if (newDestination === to) return fail('INVALID_INPUT', 'newDestination equals account');
+  const deadline = uint(m.deadline, MAX_UINT256, 'deadline');
+  const nonce = uint(m.nonce, MAX_UINT256, 'nonce');
+  const sig = sigHex(signature);
   const data = encodeFunctionData({
     abi: policyAccountAbi,
     functionName: 'proposeDestination',
-    args: [m.newDestination, m.deadline, m.nonce, sigHex(signature)],
+    args: [newDestination, deadline, nonce, sig],
   });
-  return Object.freeze({ to: td.domain.verifyingContract, data, value: 0n });
+  return Object.freeze({ to, data, value: 0n });
 }
 
 /**
