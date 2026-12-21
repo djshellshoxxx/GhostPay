@@ -74,7 +74,7 @@
     "settings.rpc.connected": "接続しました。エンドポイントは想定どおりのチェーン ID を返しています。",
     "settings.rpc.failed": "失敗：エンドポイントに到達できないか、別のチェーンを返しています。",
     "settings.rpc.secondary.label": "{chain} の 2 つ目の RPC URL（任意）",
-    "settings.rpc.secondary.hint": "別のプロバイダーを指定します。スキャンではメインの RPC と比較し、一致しない場合はチェックポイントを保留します。",
+    "settings.rpc.secondary.hint": "別のプロバイダーです。スキャンはメインの RPC と比較し、一致しない場合はチェックポイントを保存しません。支払いとスイープもこの RPC でコントラクトを読み取り、接続できない場合や一致しない場合は停止します。",
     "settings.relayer.legend": "リレイヤー",
     "settings.relayer.label": "リレイヤー URL（任意）",
     "settings.relayer.hint": "https のみ。リレイヤーは、処理する各スイープのワンタイムアドレス、宛先、トークン、金額、タイミングを確認できます。",

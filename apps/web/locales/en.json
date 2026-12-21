@@ -74,7 +74,7 @@
     "settings.rpc.connected": "Connected. The endpoint reports the expected chain id.",
     "settings.rpc.failed": "Failed: the endpoint is unreachable or reports a different chain.",
     "settings.rpc.secondary.label": "{chain} second RPC URL (optional)",
-    "settings.rpc.secondary.hint": "A different provider. Scans compare it with the main RPC and withhold the checkpoint when they disagree.",
+    "settings.rpc.secondary.hint": "A different provider. Scans compare it with the main RPC and withhold the checkpoint when they disagree. Payments and sweeps also read the contracts through it and stop if it cannot be reached or disagrees.",
     "settings.relayer.legend": "Relayer",
     "settings.relayer.label": "Relayer URL (optional)",
     "settings.relayer.hint": "https only. The relayer sees the one-time address, destination, token, amount and timing of each sweep it handles.",

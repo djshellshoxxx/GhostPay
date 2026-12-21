@@ -74,7 +74,7 @@
     "settings.rpc.connected": "Conectado. El punto de conexión informa del identificador de cadena esperado.",
     "settings.rpc.failed": "Error: no se puede acceder al punto de conexión o informa de otra cadena.",
     "settings.rpc.secondary.label": "Segunda URL de RPC de {chain} (opcional)",
-    "settings.rpc.secondary.hint": "Un proveedor distinto. Los análisis lo comparan con el RPC principal y retienen el punto de control si no coinciden.",
+    "settings.rpc.secondary.hint": "Un proveedor distinto. Los análisis lo comparan con el RPC principal y retienen el punto de control si no coinciden. Los pagos y barridos también leen los contratos a través de él y se detienen si no se puede contactar o no coincide.",
     "settings.relayer.legend": "Retransmisor",
     "settings.relayer.label": "URL del retransmisor (opcional)",
     "settings.relayer.hint": "Solo https. El retransmisor ve la dirección de un solo uso, el destino, el token, el importe y la hora de cada barrido que gestiona.",
