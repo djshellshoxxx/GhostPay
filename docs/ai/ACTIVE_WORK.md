@@ -6423,3 +6423,17 @@ Acceptance:
   2. Maintain `privacy.test.ts` invariants, wire contract parity (`contract.test.ts`), and V8 coverage thresholds (`>=95%` statements/functions/lines, `>=90%` branches).
   3. Add deterministic seeded fuzz & concurrency/reorg stress tests in `packages/light-indexer/src/light-indexer.fuzz.test.ts`.
   4. Verify `build`, `test` (with coverage), `typecheck`, `lint`, `bash scripts/scan-secrets.sh`, `node scripts/agent/package-map.mjs --check`, and independent reviewer subagent before commit/push/PR.
+
+---
+
+# Relayer abuse budget, daily budget TOCTOU, nonce RPC error & IPv4-mapped IPv6 normalization — 2026-12-21
+
+- Worker: Antigravity autonomous developer. Branch `fix/relayer-abuse-budget-ip-hardening`, base `origin/main` `26af5911131e6596b074e5ee185f1c7f39799374`.
+- Owned paths: `apps/relayer/src/{limiter,abuse,budget,service,clientip}.ts`, `apps/relayer/src/{abuse,clientip,units,api}.test.ts`, and this additive claim in `docs/ai/ACTIVE_WORK.md`.
+- Explicitly untouched (zero overlap with `#1035` Tor compatibility, `#1033`, `#1039`, `#1042`, `#911`, `#879`): `apps/relayer/src/{alerts,chain,config,main,ops,runtime,server,metrics,metricsServer}.ts`, `packages/relayer-guard/**`, `packages/ops-monitor/**`, `apps/web/**`, contracts, dependencies, workflows.
+- Acceptance:
+  1. `FailureBudgets.check()` never inserts clean keys or refreshes LRU positions, deletes expired entries, and skips disabled budgets (`max <= 0`).
+  2. `DailyBudget.reserveDay()` reserves and captures the UTC day atomically in one `roll()`, eliminating the `reserve()` + `currentDay` midnight TOCTOU in `RelayerService`.
+  3. `RelayerService` wraps `nonces.acquire()` in `op(...)` and preserves `503 rpc_unavailable` / `rpc_error` on pre-handoff nonce RPC failure instead of `send_failed`.
+  4. `normalizeIp` and `TrustedProxies` unwrap hex and expanded IPv4-mapped IPv6 addresses (`::ffff:c000:0204`) cleanly.
+  5. RED regression tests fail before fixes and pass after fixes across full `@ghostpay/relayer` (`test`, `typecheck`, `lint`, `build`) plus `scan-secrets.sh`, `check-actions-pinned.sh`, `check-tx-origin.sh`, and independent read-only review.
