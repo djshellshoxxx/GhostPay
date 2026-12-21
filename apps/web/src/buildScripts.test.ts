@@ -133,6 +133,54 @@ describe('connect-src tightening (S3-11)', () => {
   });
 });
 
+// Salvaged from PR #836 (donor PR #249, 221cfa0d): strict origin validation before an origin is written into HTML/CSP/nginx text.
+describe('connect-src origin validation is strict and never echoes input', () => {
+  it('rejects wildcards, policy syntax, quoting and whitespace that URL() would repair or accept', () => {
+    for (const bad of ['https://*.a.test', "https://a.test'", 'https://a.test;script-src', 'https://a test', 'https://a.test\\',
+      'https://a.test"', 'https://a.test<x>', 'https://a.test`', 'https://a.$test', 'https://a_b.test', ' https://a.test/ ,', 'HTTPS://a.test:99999']) {
+      expect(() => parseOrigins(bad), bad).toThrow(/GHOSTPAY_CONNECT_ORIGINS/);
+    }
+    expect(() => connectSrc(["https://a.test; script-src 'unsafe-inline'"])).toThrow(/GHOSTPAY_CONNECT_ORIGINS/);
+    expect(parseOrigins('  ')).toEqual([]);
+    expect(parseOrigins(undefined)).toEqual([]);
+    expect(parseOrigins('https://[::1]:8545')).toEqual(['https://[::1]:8545']);
+  });
+  it('does not echo a mistaken path, query or userinfo that may carry an endpoint credential', () => {
+    for (const bad of ['https://rpc.example/v2/SECRETfixture123', 'https://user:SECRETfixture123@rpc.example', 'https://rpc.example/?apikey=SECRETfixture123',
+      "https://rpc.example';SECRETfixture123", 'not a url SECRETfixture123']) {
+      let message = '';
+      try { parseOrigins(bad); } catch (e) { message = (e as Error).message; }
+      expect(message, bad).toMatch(/GHOSTPAY_CONNECT_ORIGINS/);
+      expect(message, bad).not.toContain('SECRETfixture123');
+    }
+  });
+  it('accepted origins never contain CSP or HTML metacharacters (seeded light fuzz)', () => {
+    let seed = 0xc59;
+    const next = (): number => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed; };
+    const safe = 'ab9.-';
+    const hostile = "-:/[]*;'\" <>`$,_@?#%\\";
+    let accepted = 0;
+    let rejected = 0;
+    for (let i = 0; i < 3000; i++) {
+      // Mostly valid hosts, with one hostile character injected half of the time, so both outcomes are exercised.
+      let tail = 'a';
+      const n = next() % 12;
+      for (let j = 0; j < n; j++) tail += safe[next() % safe.length];
+      if (next() % 2 === 0) {
+        const at = next() % (tail.length + 1);
+        tail = tail.slice(0, at) + hostile[next() % hostile.length] + tail.slice(at);
+      }
+      const raw = (next() % 2 === 0 ? 'https://' : 'wss://') + tail;
+      let out: string[] | undefined;
+      try { out = parseOrigins(raw); } catch { rejected += 1; continue; }
+      for (const origin of out) { accepted += 1; expect(origin, raw).toMatch(/^(?:https|wss):\/\/(?:[a-z0-9.-]+|\[[0-9a-f:.]+\])(?::\d+)?$/); }
+    }
+    // A fuzz that only ever rejects (or only ever accepts) proves nothing.
+    expect(accepted).toBeGreaterThan(200);
+    expect(rejected).toBeGreaterThan(200);
+  });
+});
+
 describe('release boundary: preserved scan-source code stays out of apps/web (audit L8-04)', () => {
   const RESTRICTED = ['createScanSource', 'createPir2Source', 'createLightSource', 'createQuorumSource', 'describeScanMode', 'SCAN_MODE_CLAIMS'];
   const web = fileURLToPath(new URL('..', import.meta.url));

@@ -7297,3 +7297,11 @@ Zero open PR overlap on `packages/policy-scheme/src/**` verified (PR #1037 is de
 - **Base SHA:** `50135e9c74f614fc830256551adfce4714ad506b`
 - **Owned paths:** consolidation of `#1056` (`package-lock.json` `semver`), `#1061` (`apps/web/scripts/csp.mjs`), `#1062` (`packages/address-safety`), and `docs/ai/HANDOFF.md`
 - **Acceptance criteria:** clean build, typecheck, lint, `address-safety` + `payment-uri` + `apps/web` CSP/displayText/sweep Vitest suites, `third-party-table.mjs --check`, `package-map.mjs --check`, and `secrets-and-egress`.
+
+## Lane priv-csp — strict CSP connect origins (2026-12-21)
+
+Worker: Claude Code (`other lanes`, session `01Tj2YcyvpwMgZtLj5K6Prrh`). Branch: `claude/blissful-bell-ag1y3u`, base main `26af5911` (the change applies unchanged to #1033 head `9406a47e`). Lead swarm (`01Tj2YcypbtSa82hqa55uLmD`, branch `claude/quirky-fermat-ftbz2m`) holds pay, deps, rec, ui-res, cancel, c01, e2e, sdk, Tor and pay2; this lane does not touch those.
+
+Owned paths: `apps/web/scripts/csp.mjs`, `apps/web/src/buildScripts.test.ts` (csp block only), one sentence in `apps/web/DEVIATIONS.md` item 20, this claim.
+
+Acceptance: `parseOrigins` and `connectSrc` refuse wildcards, quotes, `;`, whitespace, backtick and credentials, and never echo the rejected value; tests red on the old parser and green on the new one; web typecheck and eslint clean. Not touched: `scanPrivacy.ts`, `relayerClient.ts` (Tor lane), workflows, stopped products.
