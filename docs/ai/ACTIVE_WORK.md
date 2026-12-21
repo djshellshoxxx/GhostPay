@@ -85,6 +85,12 @@ Codex coordinator on `feat/gp-cs-01-dormant-review`, base `2dc73377bb61f8286cd8b
 
 ---
 
+## Protected review for the Mythril registry and workflows (2026-12-20)
+
+Codex coordinator on `review/protect-mythril-20261220`, base `d428dffc57472149bf64bfced016965a972e3b7a`, owns .github/CODEOWNERS and this claim. Port the owner mappings from #1002 at `a41e7669be02fec49a2f7b122d68f303dce74d0d`. Cover the policy file, gate inputs, checker, workflows and release trust paths. Verify syntax and identity with GitHub. Preserve the draft and its separate settings proposals. The owner must enable required review in repository settings. No self-approval, bypass or release authority follows from this file.
+
+---
+
 # SCAN-A/SCAN-B slice — optional reference service for the public `/v1/logs` announcement API (2026-11-25 UTC)
 
 - Worker: Claude Code session `serene-hawking-kjd54q` (single lead worker; no delegated workers). Branch `claude/serene-hawking-kjd54q`, base `main` `5dc05bd6b73effef3d6fd3443a2e2fdde1103d3a`.

@@ -1,0 +1,20 @@
+# GitHub uses the base branch's copy of this file to request reviews.
+# Enforce code owner review in the main branch rules. Authors cannot
+# approve their own changes. Keep independent review and owner sign-off.
+
+# CI, reusable actions and dependency automation
+/.github/workflows/                      @djshellshoxxx
+/.github/actions/                        @djshellshoxxx
+/.github/dependabot.yml                  @djshellshoxxx
+/.github/CODEOWNERS                      @djshellshoxxx
+
+# Release trust root and tag verification (docs/operators/release-and-verify.md, step 4)
+/.github/release-signers/                @djshellshoxxx
+/scripts/verify-tag.sh                   @djshellshoxxx
+
+# Mythril disposition registry, checker and analysis evidence
+/docs/audits/mythril-dispositions.json   @djshellshoxxx
+/scripts/contract-analysis/              @djshellshoxxx
+/packages/contracts/scripts/run-mythril.sh   @djshellshoxxx
+/packages/contracts/scripts/mythril-compat.py @djshellshoxxx
+/packages/contracts/scripts/collect-analysis-report.py @djshellshoxxx
