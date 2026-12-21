@@ -6328,3 +6328,11 @@ Acceptance:
 # Policy payment approval preflight against the durable journal (2026-12-14)
 
 Worker Codex, GP-PAYMENT-RECOVERY-FINAL. Branch `fix/policy-approval-journal-preflight-20261214`, base `2dc73377bb61f8286cd8b8de7eed9911cf85dfb4`. Own `apps/web/src/features/policy/send.ts`, the corresponding stale-mirror regression in `PolicyView.guard.test.tsx`, and this entry. Refuse a redundant ERC-20 approval when the payment guard is visible only to the authoritative journal. Verify the exact wallet request sequence and a distinct positive control. Reuse the wallet's existing in-lock admission hook. No changes to feature flags, journal internals, wallet, checkout, or the explicit-repeat contract on main.
+
+## Lane priv-csp — strict CSP connect origins (2026-12-21)
+
+Worker: Claude Code (`other lanes`, session `01Tj2YcyvpwMgZtLj5K6Prrh`). Branch: `claude/blissful-bell-ag1y3u`, base main `26af5911` (the change applies unchanged to #1033 head `9406a47e`). Lead swarm (`01Tj2YcypbtSa82hqa55uLmD`, branch `claude/quirky-fermat-ftbz2m`) holds pay, deps, rec, ui-res, cancel, c01, e2e, sdk, Tor and pay2; this lane does not touch those.
+
+Owned paths: `apps/web/scripts/csp.mjs`, `apps/web/src/buildScripts.test.ts` (csp block only), one sentence in `apps/web/DEVIATIONS.md` item 20, this claim.
+
+Acceptance: `parseOrigins` and `connectSrc` refuse wildcards, quotes, `;`, whitespace, backtick and credentials, and never echo the rejected value; tests red on the old parser and green on the new one; web typecheck and eslint clean. Not touched: `scanPrivacy.ts`, `relayerClient.ts` (Tor lane), workflows, stopped products.
