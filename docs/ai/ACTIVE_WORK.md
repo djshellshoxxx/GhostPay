@@ -6449,3 +6449,19 @@ Acceptance:
   1. `snapshotValue()` in `packages/selective-disclosure/src/verify.ts` snapshots optional `port.countAnnouncements`, rejects non-function values as `TypeError` (`BAD_CONTEXT`), preserves receiver `this`, and freezes `{ lookup, countAnnouncements }` when present.
   2. `createVerifier([stealthReceiptStatement])` enforces R1-09 (`EVIDENCE_REANNOUNCED` on `count > 1`, `announcement-unique-for-address` on `count === 1 && complete`, `EVIDENCE_UNAVAILABLE` on `count === 1 && !complete`, and unchanged behavior when omitted).
   3. RED regression tests fail before the fix and pass after fixes across `@ghostpay/selective-disclosure` (`typecheck`, `lint`, `build`, `test`), `scripts/tests/lean-core-reachability.test.mjs`, `scripts/tests/release-exclusions.test.mjs`, `bash scripts/scan-secrets.sh`, and independent read-only review.
+
+---
+
+# `@ghostpay/ux-intake` & `@ghostpay/ux-links` input boundary, TOCTOU, log-redaction, and confusable hardening — 2026-12-21 UTC
+
+- Worker: Antigravity continuous-development agent (`ux-intake` + `ux-links` lane).
+- Branch: `fix/ux-intake-links-hardening`, base `origin/main` `26af5911131e6596b074e5ee185f1c7f39799374`.
+- Owned paths: `packages/ux-intake/src/{deeplink,nlamount,payload,qr}.ts`, `packages/ux-links/src/{validate,handle,uri,book,request}.ts`, new `packages/ux-intake/src/hardening.regressions.test.ts`, new `packages/ux-intake/src/ux-intake.fuzz.test.ts`, new `packages/ux-links/src/hardening.regressions.test.ts`, new `packages/ux-links/src/ux-links.fuzz.test.ts`, and this additive claim in `docs/ai/ACTIVE_WORK.md`.
+- Overlap & stop-work check: verified across all open PRs (#1022-#1045, including #1033) that neither `packages/ux-intake/**` nor `packages/ux-links/**` has active PR edits. Stopped F01 feature `packages/ux-links/src/tip.ts` remains completely untouched and dormant per AGENTS.md stop-work directives.
+- Acceptance:
+  1. Write failing TDD regressions observed RED before production fixes:
+     - `ux-intake`: reject non-positive/NaN/Infinity `maxChars` cleanly instead of bypassing `raw.length > NaN + 64`; validate `addScan` `nowMs` (`NaN`/`Infinity`/`< 0`) and malformed/sparse `ScanState` cleanly without throwing; snapshot `policy` fields (`maxChars`, `allowedSchemes`, `allowedHosts`, `routes`) up front against Proxy/getter TOCTOU; harden `redactForLog` against non-strings, percent-encoded fragments (`%23`), and short query secrets (`?k=`, `?gpi=`, `?secret=`, `?token=`, etc.); harden `parseNlAmount` (`opts.maxBase` validation, dense `aliases` array validation, non-string `separatorsForLocale`, own-property locale/word lookups).
+     - `ux-links`: eliminate Proxy/getter TOCTOU in `exactRecord` by copying own enumerable data descriptors safely into a clean record and wrapping descriptor inspection in typed `LinkError`; fold homoglyph digits (`0/1/i/5/3`) BEFORE digraphs (`rn`/`vv`/`cl`) in `skeleton()` so `c1`/`ci` match `cl`/`d`; harden `redactUri` against non-strings, encoded `%23`, and query secret parameters; validate `book` / `addEntry` and `request` / `requestStatus` / throwing `rng` deterministically without leaking raw `TypeError`.
+  2. Add deterministic property/fuzz suites (`>= 10,000` cases combined across both packages) and preserve all existing tests and >=95% statements/functions/lines, >=90% branches V8 coverage thresholds.
+  3. Verify `build`, `typecheck`, `lint`, `test` (with coverage), `scan-secrets.sh`, `package-map.mjs --check`, and independent code review before commit/push/PR.
+
