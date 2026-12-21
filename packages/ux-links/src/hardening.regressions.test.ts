@@ -135,4 +135,17 @@ describe('address book and payment request LinkError safety', () => {
     expect(requestFromUri(validUri, NOW, hostileOpts).expired).toBe(false);
     expect(lifeReads).toBe(1);
   });
+
+  it('redacts fragments across newlines in linear time without polynomial regex backtracking', () => {
+    expect(redactUri(`ghostpay:${META_A}?amount=1#k=supersecret\nleaked-line`)).toBe(
+      `ghostpay:${META_A}?amount=1#[redacted]`,
+    );
+    expect(redactUri(`ghostpay:${META_A}%23k=supersecret\r\nleaked-line`)).toBe(
+      `ghostpay:${META_A}#[redacted]`,
+    );
+
+    const pathological = `ghostpay:${META_A}${'#'.repeat(25_000)}\ntrailer`;
+    const out = redactUri(pathological);
+    expect(out).toBe(`ghostpay:${META_A}#[redacted]`);
+  });
 });

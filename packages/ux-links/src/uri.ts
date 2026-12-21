@@ -206,5 +206,7 @@ function redactQuerySecrets(s: string): string {
  */
 export function redactUri(uri: string): string {
   if (typeof uri !== 'string') return '';
-  return redactQuerySecrets(uri.replace(/(?:#|%23|%2523).*$/i, '#[redacted]'));
+  const fragIdx = uri.search(/#|%23|%2523/i);
+  const stripped = fragIdx === -1 ? uri : `${uri.slice(0, fragIdx)}#[redacted]`;
+  return redactQuerySecrets(stripped);
 }
