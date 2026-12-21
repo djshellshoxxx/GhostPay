@@ -6437,3 +6437,15 @@ Acceptance:
   3. `RelayerService` wraps `nonces.acquire()` in `op(...)` and preserves `503 rpc_unavailable` / `rpc_error` on pre-handoff nonce RPC failure instead of `send_failed`.
   4. `normalizeIp` and `TrustedProxies` unwrap hex and expanded IPv4-mapped IPv6 addresses (`::ffff:c000:0204`) cleanly.
   5. RED regression tests fail before fixes and pass after fixes across full `@ghostpay/relayer` (`test`, `typecheck`, `lint`, `build`) plus `scan-secrets.sh`, `check-actions-pinned.sh`, `check-tx-origin.sh`, and independent read-only review.
+
+---
+
+### P12 Verifier Port Snapshot (`countAnnouncements`) Fix — 2026-12-21
+
+- Worker: Antigravity autonomous developer. Branch `fix/selective-disclosure-reannounce-snapshot`, base `origin/main` `26af5911131e6596b074e5ee185f1c7f39799374`.
+- Owned paths: `packages/selective-disclosure/src/verify.ts`, `packages/selective-disclosure/src/statements/stealthReceipt.reannounce.test.ts`, and this additive claim in `docs/ai/ACTIVE_WORK.md`.
+- Explicitly untouched (zero overlap with `#954` `vaultRecordStore.ts`/`idbCasBackend.ts`, `#1033`, `#1035`, `#1039`–`#1048`): `vaultRecordStore.ts`, `idbCasBackend.ts`, apps, relayer, contracts, dormancy state (`@ghostpay/selective-disclosure` stays dormant / unmounted).
+- Acceptance:
+  1. `snapshotValue()` in `packages/selective-disclosure/src/verify.ts` snapshots optional `port.countAnnouncements`, rejects non-function values as `TypeError` (`BAD_CONTEXT`), preserves receiver `this`, and freezes `{ lookup, countAnnouncements }` when present.
+  2. `createVerifier([stealthReceiptStatement])` enforces R1-09 (`EVIDENCE_REANNOUNCED` on `count > 1`, `announcement-unique-for-address` on `count === 1 && complete`, `EVIDENCE_UNAVAILABLE` on `count === 1 && !complete`, and unchanged behavior when omitted).
+  3. RED regression tests fail before the fix and pass after fixes across `@ghostpay/selective-disclosure` (`typecheck`, `lint`, `build`, `test`), `scripts/tests/lean-core-reachability.test.mjs`, `scripts/tests/release-exclusions.test.mjs`, `bash scripts/scan-secrets.sh`, and independent read-only review.
