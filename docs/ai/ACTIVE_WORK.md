@@ -1,3 +1,13 @@
+# Device compatibility lab snapshot server port and finish (PR #790 / Owner Decision D7a) — 2026-12-21
+
+- Worker: Antigravity subagent (`devlab-790`). Branch: `feat/device-compatibility-lab-790`; base `origin/main` `26af5911131e6596b074e5ee185f1c7f39799374`.
+- Source ported: `tools/device-compatibility/**` and `.github/workflows/device-compatibility.yml` from PR #790 (`origin/fix/owner-device-lab-20261128` at `c3602a9c4e05cdec54908bf7d472d7a1a25c8b26`) per Owner Decision D7a (finish and merge #790; #783 superseded by #790).
+- Owned paths: `tools/device-compatibility/**`, `.github/workflows/device-compatibility.yml`, and this additive claim in `docs/ai/ACTIVE_WORK.md`. No other workflow or application files modified.
+- Acceptance criteria: (1) add a fast `server-tests` job to `.github/workflows/device-compatibility.yml` running `python3 -m unittest discover -s tools/device-compatibility -p 'test_*.py' -v` with pinned `actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1`, `persist-credentials: false`, `permissions: contents: read`, and `timeout-minutes: 5`, matching current `main` action pins; (2) clarify packaged-ZIP (`python3 serve.py`) vs source-checkout (`python3 tools/device-compatibility/serve.py --build apps/web/dist --revision "$(git rev-parse HEAD)"`) workflows and document the Python unit test command in `tools/device-compatibility/README.md`; (3) audit all 12 ported files and fix confirmed drift where `web/check.js` expected 4 browser self-checks instead of the 5 rendered by `apps/web/src/components/BrowserChecks.tsx` after PR #798 (`e5d96cc5`) added Web Locks, with failing-then-passing regression coverage (`tools/device-compatibility/test_check.py`) and updated `cases.csv` row `S2`; (4) verify Python unit tests, `py_compile`, `--help`, `scripts/check-actions-pinned.sh`, `scripts/tests/workflows.test.mjs`, `scripts/scan-secrets.sh`, and `git diff --check`; (5) local commit only (no push, no PR).
+- CODEOWNERS note: `.github/workflows/device-compatibility.yml` is protected by `.github/CODEOWNERS` (`/.github/workflows/ @djshellshoxxx`) and requires repository owner review before merge.
+
+---
+
 # GP-CS-ENGINEERING-01 • dormant confidential payment review (2026-12-15)
 
 Codex coordinator on `feat/gp-cs-01-dormant-review`, base `2dc73377bb61f8286cd8b8de7eed9911cf85dfb4`. Scope per #990 revision 3. Reviewed open PRs, remote branches and released lease generation 88. Additive claim only.
