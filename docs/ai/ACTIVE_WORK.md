@@ -6328,3 +6328,19 @@ Acceptance:
 # Policy payment approval preflight against the durable journal (2026-12-14)
 
 Worker Codex, GP-PAYMENT-RECOVERY-FINAL. Branch `fix/policy-approval-journal-preflight-20261214`, base `2dc73377bb61f8286cd8b8de7eed9911cf85dfb4`. Own `apps/web/src/features/policy/send.ts`, the corresponding stale-mirror regression in `PolicyView.guard.test.tsx`, and this entry. Refuse a redundant ERC-20 approval when the payment guard is visible only to the authoritative journal. Verify the exact wallet request sequence and a distinct positive control. Reuse the wallet's existing in-lock admission hook. No changes to feature flags, journal internals, wallet, checkout, or the explicit-repeat contract on main.
+
+## Core crypto, invoice schema, UX privacy, and relayer guard hardening — 2026-12-21 UTC
+
+Worker: Antigravity (`core-hardening` coordinator + 3 disjoint subagents). Branch: `fix/core-privacy-relayer-hardening` (dropped earlier `tx-review` and `ux-flow` worktree edits to avoid overlapping newly opened PRs #1046 and #1053); base `origin/main` `26af5911131e6596b074e5ee185f1c7f39799374`.
+
+Owned paths (zero overlap with `beta/standard-integration-20261220` #1033, #1035–#1057 excluding Dependabot #1037, `.github/CODEOWNERS`, or stopped/excluded products):
+- `packages/core-crypto/src/{metadata,secret,hex}.ts` and new test `packages/core-crypto/src/hardening.regressions.test.ts` (keeps `keys.ts`, `rng.ts`, `stealth.ts` untouched for #1033).
+- `packages/invoice-schema/src/{passphrase,json,json.test,expiry}.ts` and new test `packages/invoice-schema/src/hardening.regressions.test.ts` (keeps `envelope.ts`, `receipts.ts`, `schema.ts`, `sign.ts`, `requestFile.ts` untouched for #1033).
+- `packages/ux-privacy/src/{policy,score}.ts` and new tests `packages/ux-privacy/src/{hardening.regressions,ux-privacy.fuzz}.test.ts`.
+- `packages/relayer-guard/src/{secrets,ip,client,breaker,limiter,challenge}.ts` and new tests `packages/relayer-guard/src/{hardening.regressions,relayer-guard.fuzz}.test.ts`.
+- `docs/handoffs/CORE_SECURITY_HARDENING_20261221.md` and this additive entry in `docs/ai/ACTIVE_WORK.md`.
+
+Acceptance:
+- Strictly TDD red-then-green regressions reproducing: `core-crypto` `parseMetadata`/`strictHexToBytes`/`assertAddress` O(1) oversized hex guards and `zeroize`/`isByteArray` detached/sabotage guards; `invoice-schema` `canonicalize` object-accessor/Proxy/depth hardening, `passphrase` single-read + `detached` ArrayBuffer fail-closed guards, and `expiry` single-read/revoked-Proxy guards; `ux-privacy` `describePolicy`/`toSchemePolicyInput`/`validateFriendlyPolicy`/`computePrivacyScore` TOCTOU and crash elimination; `relayer-guard` `loadSecret`/`loadOptionalSecret` `NaN` bound & double-read fixes, `parseIp`/`parseCidr`/`TrustedProxies`/`resolveClientIp` type/TOCTOU/hostile-header hardening, and `GuardedBreaker`/`TokenBucketLimiter` input snapshot fixes.
+- Deterministic seeded `fast-check` fuzz suites (10,000+ runs per package/target) preserving existing error-code and API contracts.
+- Package unit/fuzz/coverage (`95/90/95/95` thresholds), `npm run build:libs`, affected workspace `typecheck` + `lint`, targeted `apps/web` / `apps/relayer` integration tests, `scripts/scan-secrets.sh`, action/origin CI checks, clean merge-check with #1033, and independent `research` subagent security review passing before opening PR.

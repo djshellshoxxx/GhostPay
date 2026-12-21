@@ -1,21 +1,36 @@
-import { monotonicNow, requireConfig, type Clock } from './errors.js';
+import { GuardError, monotonicNow, requireConfig, type Clock } from './errors.js';
 import { groupOfBucketKey } from './ip.js';
 
 /** Key used for every request that arrives while the table is full of active entries. */
 export const OVERFLOW_KEY = '\u0000overflow';
 
+const MAX_KEY_LENGTH = 256;
+const MAX_LOSS_SOURCES = 256;
+
+function ownProp(obj: object, key: string): unknown {
+  return Object.hasOwn(obj, key) ? (obj as Readonly<Record<string, unknown>>)[key] : undefined;
+}
+
+function readStringKey(value: unknown, label: string): string {
+  requireConfig(
+    typeof value === 'string' && value.length >= 1 && value.length <= MAX_KEY_LENGTH,
+    `${label} must be 1..256 characters`,
+  );
+  return value as string;
+}
+
 /**
  * Insertion-ordered bounded map that never evicts an entry the caller still considers live.
  * @internal
  */
-class BoundedTable<V> {
+class BoundedTable<V, C> {
   private readonly map = new Map<string, V>();
   private readonly groups = new Map<string, number>();
   private readonly keyGroups = new Map<string, string>();
 
   public constructor(
     private readonly max: number,
-    private readonly idle: (v: V) => boolean,
+    private readonly idle: (v: V, ctx: C) => boolean,
   ) {}
 
   public get size(): number {
@@ -41,15 +56,15 @@ class BoundedTable<V> {
   }
 
   /** @returns Whether {@link insert} would succeed now. */
-  public canInsert(): boolean {
+  public canInsert(ctx: C): boolean {
     if (this.map.size < this.max) return true;
     const oldest = this.map.values().next().value;
-    return oldest !== undefined && this.idle(oldest);
+    return oldest !== undefined && this.idle(oldest, ctx);
   }
 
   /** Inserts `key`, evicting the least-recently-used entry only if it is idle. @returns false if full. */
-  public insert(key: string, v: V, group: string): boolean {
-    if (!this.canInsert()) return false;
+  public insert(key: string, v: V, group: string, ctx: C): boolean {
+    if (!this.canInsert(ctx)) return false;
     if (this.map.size >= this.max) {
       const oldest = this.map.keys().next().value;
       if (oldest !== undefined) this.remove(oldest);
@@ -118,7 +133,11 @@ interface Bucket {
  *   hashed. The limiter stores keys as given.
  */
 export class TokenBucketLimiter {
-  private readonly table: BoundedTable<Bucket>;
+  private readonly ratePerSecond: number;
+  private readonly burst: number;
+  private readonly groupOf: (key: string) => string;
+  private readonly now: Clock;
+  private readonly table: BoundedTable<Bucket, number>;
   private readonly overflowBucket: Bucket;
   private readonly overflowBurst: number;
   private readonly groupOverflow = new Map<string, Bucket>();
@@ -129,30 +148,73 @@ export class TokenBucketLimiter {
    * @param opts Tunables (validated).
    * @param now Monotonic clock in ms.
    */
-  public constructor(
-    private readonly opts: TokenBucketOptions,
-    private readonly now: Clock = monotonicNow,
-  ) {
-    requireConfig(Number.isFinite(opts.ratePerSecond) && opts.ratePerSecond > 0, 'ratePerSecond must be > 0');
-    requireConfig(Number.isFinite(opts.burst) && opts.burst >= 1, 'burst must be >= 1');
-    requireConfig(Number.isInteger(opts.maxKeys) && opts.maxKeys >= 1, 'maxKeys must be an integer >= 1');
-    this.overflowBurst = opts.overflowBurst ?? opts.burst;
+  public constructor(opts: TokenBucketOptions, now: Clock = monotonicNow) {
+    requireConfig(typeof now === 'function', 'clock must be a function');
+    let ratePerSecond: unknown;
+    let burst: unknown;
+    let maxKeys: unknown;
+    let overflowBurstRaw: unknown;
+    let maxPerGroupRaw: unknown;
+    let maxOverflowGroupsRaw: unknown;
+    let groupOfRaw: unknown;
+    try {
+      requireConfig(
+        typeof opts === 'object' && opts !== null && !Array.isArray(opts) && !ArrayBuffer.isView(opts),
+        'opts must be an object',
+      );
+      ratePerSecond = ownProp(opts, 'ratePerSecond');
+      burst = ownProp(opts, 'burst');
+      maxKeys = ownProp(opts, 'maxKeys');
+      overflowBurstRaw = ownProp(opts, 'overflowBurst');
+      maxPerGroupRaw = ownProp(opts, 'maxPerGroup');
+      maxOverflowGroupsRaw = ownProp(opts, 'maxOverflowGroups');
+      groupOfRaw = ownProp(opts, 'groupOf');
+    } catch (e) {
+      if (e instanceof GuardError) throw e;
+      throw new GuardError('INVALID_CONFIG', 'invalid token bucket options');
+    }
     requireConfig(
-      Number.isFinite(this.overflowBurst) && this.overflowBurst >= 1,
+      typeof ratePerSecond === 'number' && Number.isFinite(ratePerSecond) && ratePerSecond > 0,
+      'ratePerSecond must be > 0',
+    );
+    requireConfig(typeof burst === 'number' && Number.isFinite(burst) && burst >= 1, 'burst must be >= 1');
+    requireConfig(
+      typeof maxKeys === 'number' && Number.isInteger(maxKeys) && maxKeys >= 1,
+      'maxKeys must be an integer >= 1',
+    );
+    const overflowBurst = overflowBurstRaw === undefined ? (burst as number) : overflowBurstRaw;
+    requireConfig(
+      typeof overflowBurst === 'number' && Number.isFinite(overflowBurst) && overflowBurst >= 1,
       'overflowBurst must be >= 1',
     );
-    this.maxPerGroup = opts.maxPerGroup ?? Math.max(1, Math.ceil(opts.maxKeys / 8));
-    this.maxOverflowGroups = opts.maxOverflowGroups ?? 0;
+    const maxPerGroup =
+      maxPerGroupRaw === undefined ? Math.max(1, Math.ceil((maxKeys as number) / 8)) : maxPerGroupRaw;
+    const maxOverflowGroups = maxOverflowGroupsRaw === undefined ? 0 : maxOverflowGroupsRaw;
     requireConfig(
-      Number.isInteger(this.maxPerGroup) && this.maxPerGroup >= 1,
+      typeof maxPerGroup === 'number' && Number.isInteger(maxPerGroup) && maxPerGroup >= 1,
       'maxPerGroup must be an integer >= 1',
     );
     requireConfig(
-      Number.isInteger(this.maxOverflowGroups) && this.maxOverflowGroups >= 0,
+      typeof maxOverflowGroups === 'number' && Number.isInteger(maxOverflowGroups) && maxOverflowGroups >= 0,
       'maxOverflowGroups must be an integer >= 0',
     );
-    this.table = new BoundedTable(opts.maxKeys, (b) => this.refilled(b, opts.burst) >= opts.burst);
-    this.overflowBucket = { tokens: this.overflowBurst, last: now() };
+    requireConfig(
+      groupOfRaw === undefined || typeof groupOfRaw === 'function',
+      'groupOf must be a function',
+    );
+
+    this.ratePerSecond = ratePerSecond as number;
+    this.burst = burst as number;
+    this.overflowBurst = overflowBurst as number;
+    this.maxPerGroup = maxPerGroup as number;
+    this.maxOverflowGroups = maxOverflowGroups as number;
+    this.groupOf = groupOfRaw === undefined ? groupOfBucketKey : (groupOfRaw as (key: string) => string);
+    this.now = now;
+    this.table = new BoundedTable<Bucket, number>(
+      maxKeys as number,
+      (b, t) => this.refilled(b, this.burst, t) >= this.burst,
+    );
+    this.overflowBucket = { tokens: this.overflowBurst, last: this.currentTime() };
   }
 
   /** Number of tracked keys (excluding overflow). */
@@ -167,20 +229,23 @@ export class TokenBucketLimiter {
    * @param cost Tokens, >= 0 (default 1). A cost above the capacity can never succeed.
    */
   public take(key: string, cost = 1, abuseGroup?: string): TakeResult {
-    requireConfig(Number.isFinite(cost) && cost >= 0, 'cost must be >= 0');
-    const group = abuseGroup ?? (this.opts.groupOf ?? groupOfBucketKey)(key);
-    requireConfig(group.length > 0 && group.length <= 256, 'group must be 1..256 characters');
-    let bucket = this.table.get(key);
+    const safeKey = readStringKey(key, 'key');
+    requireConfig(typeof cost === 'number' && Number.isFinite(cost) && cost >= 0, 'cost must be >= 0');
+    requireConfig(abuseGroup === undefined || typeof abuseGroup === 'string', 'group must be a string');
+    const groupRaw: unknown = abuseGroup ?? this.groupOf(safeKey);
+    const group = readStringKey(groupRaw, 'group');
+    const now = this.currentTime();
+    let bucket = this.table.get(safeKey);
     let overflow = false;
-    let cap = this.opts.burst;
+    let cap = this.burst;
     if (bucket === undefined) {
-      const fresh = { tokens: this.opts.burst, last: this.now() };
-      if (this.table.groupSize(group) < this.maxPerGroup && this.table.insert(key, fresh, group))
+      const fresh = { tokens: this.burst, last: now };
+      if (this.table.groupSize(group) < this.maxPerGroup && this.table.insert(safeKey, fresh, group, now))
         bucket = fresh;
       else {
         bucket = this.groupOverflow.get(group);
         if (bucket === undefined && this.groupOverflow.size < this.maxOverflowGroups) {
-          bucket = { tokens: this.overflowBurst, last: this.now() };
+          bucket = { tokens: this.overflowBurst, last: now };
           this.groupOverflow.set(group, bucket);
         }
         bucket ??= this.overflowBucket;
@@ -188,8 +253,8 @@ export class TokenBucketLimiter {
         cap = this.overflowBurst;
       }
     }
-    bucket.tokens = this.refilled(bucket, cap);
-    bucket.last = Math.max(bucket.last, this.now());
+    bucket.tokens = this.refilled(bucket, cap, now);
+    bucket.last = Math.max(bucket.last, now);
     if (bucket.tokens >= cost) {
       bucket.tokens -= cost;
       return { ok: true, retryAfterMs: 0, overflow };
@@ -197,13 +262,19 @@ export class TokenBucketLimiter {
     const retryAfterMs =
       cost > cap
         ? Number.POSITIVE_INFINITY
-        : Math.ceil(((cost - bucket.tokens) / this.opts.ratePerSecond) * 1000);
+        : Math.ceil(((cost - bucket.tokens) / this.ratePerSecond) * 1000);
     return { ok: false, retryAfterMs, overflow };
   }
 
-  private refilled(b: Bucket, cap: number): number {
-    const elapsed = Math.max(0, this.now() - b.last);
-    return Math.min(cap, b.tokens + (elapsed / 1000) * this.opts.ratePerSecond);
+  private currentTime(): number {
+    const t = this.now();
+    requireConfig(typeof t === 'number' && Number.isFinite(t), 'clock must return a finite number');
+    return t;
+  }
+
+  private refilled(b: Bucket, cap: number, now = this.currentTime()): number {
+    const elapsed = Math.max(0, now - b.last);
+    return Math.min(cap, b.tokens + (elapsed / 1000) * this.ratePerSecond);
   }
 }
 
@@ -239,6 +310,12 @@ export interface LossSource {
   readonly kind?: string;
 }
 
+interface ValidatedLossSource {
+  readonly key: string;
+  readonly group: string;
+  readonly kind: string;
+}
+
 interface Spend {
   window: number;
   /** Reserved and charged in `window`. */
@@ -258,6 +335,38 @@ interface Resolved {
 /** Most distinct {@link LossSource.kind} values (each holds one key and one group overflow entry). */
 const MAX_LOSS_KINDS = 8;
 
+function readSources(sources: readonly LossSource[]): readonly ValidatedLossSource[] {
+  const out: ValidatedLossSource[] = [];
+  try {
+    requireConfig(Array.isArray(sources), 'sources must be a non-empty array');
+    const len = sources.length;
+    requireConfig(
+      Number.isInteger(len) && len >= 1 && len <= MAX_LOSS_SOURCES,
+      'sources must be a non-empty array',
+    );
+    for (let i = 0; i < len; i++) {
+      if (!Object.hasOwn(sources, i)) throw new GuardError('INVALID_CONFIG', 'sparse sources array');
+      const raw: unknown = sources[i];
+      requireConfig(
+        typeof raw === 'object' && raw !== null && !Array.isArray(raw) && !ArrayBuffer.isView(raw),
+        'source must be an object',
+      );
+      const src = raw as object;
+      const key = readStringKey(ownProp(src, 'key'), 'key');
+      const groupRaw = ownProp(src, 'group');
+      const group = groupRaw === undefined ? key : readStringKey(groupRaw, 'group');
+      const kindRaw = ownProp(src, 'kind');
+      const kind = kindRaw === undefined ? '' : kindRaw;
+      requireConfig(typeof kind === 'string' && kind.length <= MAX_KEY_LENGTH, 'kind must be <= 256 characters');
+      out.push({ key, group, kind: kind as string });
+    }
+  } catch (e) {
+    if (e instanceof GuardError) throw e;
+    throw new GuardError('INVALID_CONFIG', 'invalid loss sources');
+  }
+  return out;
+}
+
 /**
  * Caps gas the relayer paid without being reimbursed (reverted or front-run sweeps, S3-06), per
  * source key, per abuse group and globally, in fixed windows.
@@ -274,8 +383,12 @@ const MAX_LOSS_KINDS = 8;
  *   {@link LossSource.kind}, and the reservation reports it.
  */
 export class LossBudget {
-  private readonly keys: BoundedTable<Spend>;
-  private readonly groups: BoundedTable<Spend>;
+  private readonly windowMs: number;
+  private readonly perKeyLimit: bigint;
+  private readonly globalLimit: bigint;
+  private readonly now: Clock;
+  private readonly keys: BoundedTable<Spend, number>;
+  private readonly groups: BoundedTable<Spend, number>;
   private readonly overflowKeys = new Map<string, Spend>();
   private readonly overflowGroups = new Map<string, Spend>();
   private readonly global: Spend = { window: -1, spent: 0n, lost: 0n };
@@ -286,36 +399,75 @@ export class LossBudget {
    * @param opts Tunables (validated).
    * @param now Monotonic clock in ms.
    */
-  public constructor(
-    private readonly opts: LossBudgetOptions,
-    private readonly now: Clock = monotonicNow,
-  ) {
-    requireConfig(Number.isFinite(opts.windowMs) && opts.windowMs > 0, 'windowMs must be > 0');
-    requireConfig(opts.perKeyLimit >= 0n && opts.globalLimit >= 0n, 'limits must be >= 0');
-    requireConfig(Number.isInteger(opts.maxKeys) && opts.maxKeys >= 1, 'maxKeys must be an integer >= 1');
-    this.maxPerGroup = opts.maxPerGroup ?? Math.max(1, Math.ceil(opts.maxKeys / 8));
+  public constructor(opts: LossBudgetOptions, now: Clock = monotonicNow) {
+    requireConfig(typeof now === 'function', 'clock must be a function');
+    let windowMs: unknown;
+    let perKeyLimit: unknown;
+    let globalLimit: unknown;
+    let maxKeys: unknown;
+    let maxPerGroupRaw: unknown;
+    let cleanReserveRaw: unknown;
+    try {
+      requireConfig(
+        typeof opts === 'object' && opts !== null && !Array.isArray(opts) && !ArrayBuffer.isView(opts),
+        'opts must be an object',
+      );
+      windowMs = ownProp(opts, 'windowMs');
+      perKeyLimit = ownProp(opts, 'perKeyLimit');
+      globalLimit = ownProp(opts, 'globalLimit');
+      maxKeys = ownProp(opts, 'maxKeys');
+      maxPerGroupRaw = ownProp(opts, 'maxPerGroup');
+      cleanReserveRaw = ownProp(opts, 'cleanReserve');
+    } catch (e) {
+      if (e instanceof GuardError) throw e;
+      throw new GuardError('INVALID_CONFIG', 'invalid loss budget options');
+    }
     requireConfig(
-      Number.isInteger(this.maxPerGroup) && this.maxPerGroup >= 1,
+      typeof windowMs === 'number' && Number.isFinite(windowMs) && windowMs > 0,
+      'windowMs must be > 0',
+    );
+    requireConfig(
+      typeof perKeyLimit === 'bigint' && perKeyLimit >= 0n && typeof globalLimit === 'bigint' && globalLimit >= 0n,
+      'limits must be >= 0',
+    );
+    requireConfig(
+      typeof maxKeys === 'number' && Number.isInteger(maxKeys) && maxKeys >= 1,
+      'maxKeys must be an integer >= 1',
+    );
+    const maxPerGroup =
+      maxPerGroupRaw === undefined ? Math.max(1, Math.ceil((maxKeys as number) / 8)) : maxPerGroupRaw;
+    requireConfig(
+      typeof maxPerGroup === 'number' && Number.isInteger(maxPerGroup) && maxPerGroup >= 1,
       'maxPerGroup must be an integer >= 1',
     );
-    this.cleanReserve = opts.cleanReserve ?? 0n;
+    const cleanReserve = cleanReserveRaw === undefined ? 0n : cleanReserveRaw;
     requireConfig(
-      this.cleanReserve >= 0n && this.cleanReserve <= opts.globalLimit,
+      typeof cleanReserve === 'bigint' && cleanReserve >= 0n && cleanReserve <= (globalLimit as bigint),
       'cleanReserve must be in 0..globalLimit',
     );
-    const idle = (e: Spend): boolean => e.window !== this.windowIndex();
-    this.keys = new BoundedTable(opts.maxKeys, idle);
-    this.groups = new BoundedTable(opts.maxKeys, idle);
+    this.windowMs = windowMs as number;
+    this.perKeyLimit = perKeyLimit as bigint;
+    this.globalLimit = globalLimit as bigint;
+    this.maxPerGroup = maxPerGroup as number;
+    this.cleanReserve = cleanReserve as bigint;
+    this.now = now;
+    const idle = (e: Spend, w: number): boolean => e.window !== w;
+    this.keys = new BoundedTable<Spend, number>(maxKeys as number, idle);
+    this.groups = new BoundedTable<Spend, number>(maxKeys as number, idle);
   }
 
   /** @returns Whether one more unreimbursed spend is allowed for `key` (every limit strictly unspent). */
   public allows(key: string, group = key): boolean {
-    return this.allowsAll([{ key, group }]);
+    const safeKey = readStringKey(key, 'key');
+    const safeGroup = readStringKey(group, 'group');
+    return this.allowsAll([{ key: safeKey, group: safeGroup }]);
   }
 
   /** @returns Whether one more unreimbursed spend is allowed for a loss attributed to all of `sources`. */
   public allowsAll(sources: readonly LossSource[]): boolean {
-    return this.admits(this.resolve(sources, false), 1n);
+    const safeSources = readSources(sources);
+    const w = this.windowIndex();
+    return this.admits(this.resolve(safeSources, false, w), 1n, w);
   }
 
   /**
@@ -326,15 +478,20 @@ export class LossBudget {
    * @returns The key's total in the current window after charging.
    */
   public charge(key: string, amount: bigint, group = key): bigint {
-    requireConfig(amount >= 0n, 'amount must be >= 0');
-    const r = this.resolve([{ key, group }], true);
-    this.add(r, amount, amount);
+    const safeKey = readStringKey(key, 'key');
+    const safeGroup = readStringKey(group, 'group');
+    requireConfig(typeof amount === 'bigint' && amount >= 0n, 'amount must be >= 0');
+    const w = this.windowIndex();
+    const r = this.resolve([{ key: safeKey, group: safeGroup, kind: '' }], true, w);
+    this.add(r, amount, amount, w);
     return (r.entries[0] as Spend).spent;
   }
 
   /** Atomically reserves a worst-case loss estimate so concurrent sends cannot overspend the budget. */
   public reserve(key: string, estimate: bigint, group = key): LossReservation | null {
-    return this.reserveAll([{ key, group }], estimate);
+    const safeKey = readStringKey(key, 'key');
+    const safeGroup = readStringKey(group, 'group');
+    return this.reserveAll([{ key: safeKey, group: safeGroup }], estimate);
   }
 
   /**
@@ -344,31 +501,33 @@ export class LossBudget {
    * @returns The reservation, or `null` when any limit would be exceeded (nothing reserved).
    */
   public reserveAll(sources: readonly LossSource[], estimate: bigint): LossReservation | null {
-    requireConfig(estimate >= 0n, 'estimate must be >= 0');
-    requireConfig(sources.length > 0, 'at least one source is required');
+    requireConfig(typeof estimate === 'bigint' && estimate >= 0n, 'estimate must be >= 0');
+    const safeSources = readSources(sources);
     const window = this.windowIndex();
     // Admit against the entries the reservation really gets: with one free slot left, a second new key spills into
     // an overflow entry that a read-only probe would not have charged.
-    const held = this.resolve(sources, true);
-    if (!this.admits(held, estimate)) {
+    const held = this.resolve(safeSources, true, window);
+    if (!this.admits(held, estimate, window)) {
       held.undo();
       return null;
     }
-    this.add(held, estimate, 0n);
+    this.add(held, estimate, 0n, window);
     let settled = false;
     const settle = (actual: bigint): boolean => {
-      requireConfig(actual >= 0n, 'actual must be >= 0');
+      requireConfig(typeof actual === 'bigint' && actual >= 0n, 'actual must be >= 0');
       if (settled) return false;
       settled = true;
+      const w = this.windowIndex();
       // A late settlement is a loss of the current window, charged once like any other.
-      if (this.windowIndex() === window) this.add(held, actual - estimate, actual);
-      else this.add(this.resolve(sources, true), actual, actual);
+      if (w === window) this.add(held, actual - estimate, actual, w);
+      else this.add(this.resolve(safeSources, true, w), actual, actual, w);
       return true;
     };
     const release = (): boolean => {
       if (settled) return false;
       settled = true;
-      if (this.windowIndex() === window) this.add(held, -estimate, 0n);
+      const w = this.windowIndex();
+      if (w === window) this.add(held, -estimate, 0n, w);
       return true;
     };
     return {
@@ -384,13 +543,33 @@ export class LossBudget {
   }
 
   /** Finds (or with `create`, inserts) the distinct entries of `sources`; a read-only probe changes nothing. */
-  private resolve(sources: readonly LossSource[], create: boolean): Resolved {
-    const w = this.windowIndex();
+  private resolve(sources: readonly ValidatedLossSource[], create: boolean, w: number): Resolved {
+    const newKeyKinds = new Set<string>();
+    const newGroupKinds = new Set<string>();
+    for (const src of sources) {
+      if (!this.overflowKeys.has(src.kind)) newKeyKinds.add(src.kind);
+      if (!this.overflowGroups.has(src.kind)) newGroupKinds.add(src.kind);
+    }
+    requireConfig(
+      this.overflowKeys.size + newKeyKinds.size <= MAX_LOSS_KINDS &&
+        this.overflowGroups.size + newGroupKinds.size <= MAX_LOSS_KINDS,
+      'at most 8 loss source kinds',
+    );
+
     const entries = new Set<Spend>();
     const inserted: (() => void)[] = [];
     let overflow = false;
+    const spillOf = (spills: Map<string, Spend>, kind: string): Spend => {
+      let spill = spills.get(kind);
+      if (spill === undefined) {
+        spill = { window: -1, spent: 0n, lost: 0n };
+        spills.set(kind, spill);
+        if (create) inserted.push(() => spills.delete(kind));
+      }
+      return spill;
+    };
     const pick = (
-      table: BoundedTable<Spend>,
+      table: BoundedTable<Spend, number>,
       key: string,
       group: string,
       spill: Spend,
@@ -398,10 +577,10 @@ export class LossBudget {
     ): Spend => {
       const hit = create ? table.get(key) : table.peek(key);
       if (hit !== undefined) return hit;
-      if ((!partition || table.groupSize(group) < this.maxPerGroup) && table.canInsert()) {
+      if ((!partition || table.groupSize(group) < this.maxPerGroup) && table.canInsert(w)) {
         const fresh = { window: w, spent: 0n, lost: 0n };
         if (create) {
-          table.insert(key, fresh, group);
+          table.insert(key, fresh, group, w);
           inserted.push(() => table.remove(key));
         }
         return fresh;
@@ -410,10 +589,8 @@ export class LossBudget {
       return spill;
     };
     for (const src of sources) {
-      const group = src.group ?? src.key;
-      const kind = src.kind ?? '';
-      entries.add(pick(this.keys, src.key, group, this.overflowOf(this.overflowKeys, kind), true));
-      entries.add(pick(this.groups, group, '', this.overflowOf(this.overflowGroups, kind), false));
+      entries.add(pick(this.keys, src.key, src.group, spillOf(this.overflowKeys, src.kind), true));
+      entries.add(pick(this.groups, src.group, '', spillOf(this.overflowGroups, src.kind), false));
     }
     return {
       entries: [...entries],
@@ -424,32 +601,21 @@ export class LossBudget {
     };
   }
 
-  private overflowOf(spills: Map<string, Spend>, kind: string): Spend {
-    let spill = spills.get(kind);
-    if (spill === undefined) {
-      requireConfig(spills.size < MAX_LOSS_KINDS, 'at most 8 loss source kinds');
-      spill = { window: -1, spent: 0n, lost: 0n };
-      spills.set(kind, spill);
-    }
-    return spill;
-  }
-
-  private admits(r: Resolved, amount: bigint): boolean {
-    const w = this.windowIndex();
+  private admits(r: Resolved, amount: bigint, w: number): boolean {
     let clean = true;
     for (const e of r.entries) {
-      if (e.window !== w) continue;
-      if (amount > this.opts.perKeyLimit - e.spent) return false;
-      if (e.lost > 0n) clean = false;
+      const spent = e.window === w ? e.spent : 0n;
+      const lost = e.window === w ? e.lost : 0n;
+      if (amount > this.perKeyLimit - spent) return false;
+      if (lost > 0n) clean = false;
     }
     const globalSpent = this.global.window === w ? this.global.spent : 0n;
-    const cap = clean ? this.opts.globalLimit : this.opts.globalLimit - this.cleanReserve;
+    const cap = clean ? this.globalLimit : this.globalLimit - this.cleanReserve;
     return amount <= cap - globalSpent;
   }
 
   /** Adds `delta` to every entry and once to the global total; `lost` marks settled or charged loss. */
-  private add(r: Resolved, delta: bigint, lost: bigint): void {
-    const w = this.windowIndex();
+  private add(r: Resolved, delta: bigint, lost: bigint, w: number): void {
     for (const e of [...r.entries, this.global]) {
       if (e.window !== w) {
         e.window = w;
@@ -462,7 +628,11 @@ export class LossBudget {
   }
 
   private windowIndex(): number {
-    return Math.floor(Math.max(0, this.now()) / this.opts.windowMs);
+    const t = this.now();
+    requireConfig(typeof t === 'number' && Number.isFinite(t), 'clock must return a finite number');
+    const w = Math.floor(Math.max(0, t) / this.windowMs);
+    requireConfig(Number.isFinite(w), 'window out of range');
+    return w;
   }
 }
 

@@ -85,10 +85,21 @@ const TYPED_ARRAY_LENGTH = getIntrinsicGetter<number>(TYPED_ARRAY_PROTO, 'length
 const TYPED_ARRAY_BYTE_OFFSET = getIntrinsicGetter<number>(TYPED_ARRAY_PROTO, 'byteOffset');
 const TYPED_ARRAY_BUFFER = getIntrinsicGetter<ArrayBufferLike>(TYPED_ARRAY_PROTO, 'buffer');
 const ARRAY_BUFFER_BYTE_LENGTH = getIntrinsicGetter<number>(ArrayBuffer.prototype, 'byteLength');
+const ARRAY_BUFFER_DETACHED = (
+  Reflect.getOwnPropertyDescriptor(ArrayBuffer.prototype, 'detached') as
+    | { readonly get?: (this: unknown) => boolean }
+    | undefined
+)?.get;
+const TYPED_ARRAY_FILL = (
+  Reflect.getOwnPropertyDescriptor(TYPED_ARRAY_PROTO, 'fill') as {
+    readonly value: (this: Uint8Array, value: number) => Uint8Array;
+  }
+).value;
 
 function isUnsharedArrayBuffer(buf: unknown): boolean {
   try {
     ARRAY_BUFFER_BYTE_LENGTH.call(buf);
+    if (ARRAY_BUFFER_DETACHED !== undefined && ARRAY_BUFFER_DETACHED.call(buf)) return false;
     return true;
   } catch {
     return false;
@@ -97,8 +108,12 @@ function isUnsharedArrayBuffer(buf: unknown): boolean {
 
 /** @internal True for genuine unshared `Uint8Array` views (including `SecretBytes`, `Buffer`, and cross-realm views). */
 export function isByteArray(value: unknown): value is Uint8Array {
-  if (!ArrayBuffer.isView(value) || TYPED_ARRAY_TAG.call(value) !== 'Uint8Array') return false;
-  return isUnsharedArrayBuffer(TYPED_ARRAY_BUFFER.call(value));
+  try {
+    if (!ArrayBuffer.isView(value) || TYPED_ARRAY_TAG.call(value) !== 'Uint8Array') return false;
+    return isUnsharedArrayBuffer(TYPED_ARRAY_BUFFER.call(value));
+  } catch {
+    return false;
+  }
 }
 
 /** @internal Reads intrinsic `%TypedArray%.prototype.length` (returns `0` on non-Uint8Array, SharedArrayBuffer, or detached buffers). */
@@ -110,12 +125,16 @@ export function byteLengthOf(bytes: unknown): number {
 /** @internal Validates `isByteArray(bytes)` and intrinsic length `expectedLen`, returning a detached-safe private copy. */
 export function copyCanonicalBytes(bytes: unknown, expectedLen: number): Uint8Array | null {
   if (!isByteArray(bytes)) return null;
-  const len = TYPED_ARRAY_LENGTH.call(bytes);
-  if (len !== expectedLen) return null;
-  const view = new Uint8Array(TYPED_ARRAY_BUFFER.call(bytes), TYPED_ARRAY_BYTE_OFFSET.call(bytes), len);
-  const copy = new Uint8Array(len);
-  copy.set(view);
-  return copy;
+  try {
+    const len = TYPED_ARRAY_LENGTH.call(bytes);
+    if (len !== expectedLen) return null;
+    const view = new Uint8Array(TYPED_ARRAY_BUFFER.call(bytes), TYPED_ARRAY_BYTE_OFFSET.call(bytes), len);
+    const copy = new Uint8Array(len);
+    copy.set(view);
+    return copy;
+  } catch {
+    return null;
+  }
 }
 
 /** @internal Wrap raw bytes (already validated) as a redacting secret. Copies. */
@@ -194,7 +213,14 @@ export function unsafeRevealSecret(secret: SecretScalar): Uint8Array {
  * @security Not a guarantee of erasure; see README.
  */
 export function zeroize(...buffers: readonly Uint8Array[]): void {
-  for (const b of buffers) b.fill(0);
+  for (const b of buffers) {
+    try {
+      if (!ArrayBuffer.isView(b) || TYPED_ARRAY_TAG.call(b) !== 'Uint8Array') continue;
+      TYPED_ARRAY_FILL.call(b, 0);
+    } catch {
+      // Best-effort cleanup: ignore detached buffers or hostile objects so later arguments are still wiped.
+    }
+  }
 }
 
 /**
@@ -208,12 +234,16 @@ export function zeroize(...buffers: readonly Uint8Array[]): void {
  * @security Never copies or returns secret bytes; scans every byte without short-circuiting.
  */
 export function isZeroized(bytes: Uint8Array): boolean {
-  const len = byteLengthOf(bytes);
-  if (len === 0) return false;
-  const view = new Uint8Array(TYPED_ARRAY_BUFFER.call(bytes), TYPED_ARRAY_BYTE_OFFSET.call(bytes), len);
-  let acc = 0;
-  for (let i = 0; i < len; i++) acc |= view[i] as number;
-  return acc === 0;
+  try {
+    const len = byteLengthOf(bytes);
+    if (len === 0) return false;
+    const view = new Uint8Array(TYPED_ARRAY_BUFFER.call(bytes), TYPED_ARRAY_BYTE_OFFSET.call(bytes), len);
+    let acc = 0;
+    for (let i = 0; i < len; i++) acc |= view[i] as number;
+    return acc === 0;
+  } catch {
+    return false;
+  }
 }
 
 /**
