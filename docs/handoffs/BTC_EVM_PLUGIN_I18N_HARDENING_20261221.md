@@ -1,0 +1,48 @@
+# Core Package Hardening Handoff — btc-family, chain-evm-extra, plugin-api, i18n (2026-12-21)
+
+- Branch: `fix/core-btc-evm-plugin-i18n-hardening`
+- Base: `origin/main` (`26af5911131e6596b074e5ee185f1c7f39799374`)
+- Scope: Four disjoint packages with zero overlap against all 283 open PRs (queried 2026-12-21), all 716 files of PR `#1033`, `.github/CODEOWNERS`, stopped/excluded F01–F14/P07 products, canceled FHE, paused PPv2, and frozen custom P14.
+- Changed outside `packages/*/src/**`: additive claim in `docs/ai/ACTIVE_WORK.md` and this handoff. Zero `package.json`, `package-lock.json`, `apps/**`, contract, or workflow edits.
+
+## Summary of Hardening & Review Remediation
+
+### 1. `@ghostpay/btc-family` (`packages/btc-family/src/**`)
+- Added internal `guards.ts` (not re-exported by `src/index.ts`) using captured `%TypedArray%`/`ArrayBuffer` intrinsic getters/methods for cross-realm `Uint8Array` safety, Proxy/revoked-Proxy/`SharedArrayBuffer`/detached-`ArrayBuffer` rejection, resilient intrinsic `zeroize`, O(1) sparse-array rejection (`out.push`), and `snapshotLabelEntries` (re-validates `tweak` scalars even on trusted `LabelTable` instances).
+- Hardened `errors.ts` (`Object.hasOwn(MESSAGES, code)`), `secret.ts`, `rng.ts` (single `getRandomValues` snapshot, `Reflect.apply`, detached RNG buffer guard), `ecc.ts` (O(1) hex bounds), `bech32m.ts` / `address.ts` (`NaN`/invalid `limit`, mixed-case HRP, O(1) length precheck before `toLowerCase()`), `params.ts` (single-read own descriptors, frozen `ALL_INPUT_TYPES`, reserved experimental HRP/ID checks, hostile Proxy & `0xffffffff` sparse array safety in `findByField`), `bip32.ts` / `keys.ts` (path pre-validation, cross-realm seeds, error-path zeroization), `labels.ts` (`-0` normalization, frozen table), `inputs.ts` / `tx.ts` (uint32 `vout`, witness bounds, P2PKH prefix check), `sender.ts` (closed `params.chain` getter TOCTOU bypass between `assertFundsAllowed` and `decodeAddress`/`buildSenderContext`), `receiver.ts` (4-read TOCTOU, explicit `labelTable: null` fix, trusted zeroized-tweak guard), `scan.ts` (fixed infinite loop on `fromHeight: 2 ** 53`, canonical lowercase `txid`/`blockHash` dedupe, single `explicitLabels` snapshot, unyielded `spendTweak` zeroization on early break), and `adapter.ts` (frozen `BTC_FAMILY_FEES`, strict `bigint` amount bounds, single `chain`/`deps` snapshot).
+- Tests: `hardening.regressions.test.ts` (38 tests, TDD RED→GREEN) + `btc-family.fuzz.test.ts` (13 properties, 15,100 runs, base seed `0x5f3759df`).
+
+### 2. `@ghostpay/chain-evm-extra` (`packages/chain-evm-extra/src/**`)
+- Hardened `address.ts` (O(1) length/`0x`/string guards), `hex.ts` (1 MiB cap, intrinsic `Uint8Array` / `SharedArrayBuffer` / detached `ArrayBuffer` checks, `Object.hasOwn(desc, 'get')`), `chains.ts` (`Object.hasOwn` for optional `zk`/`notes`), `manifest-check.ts` (single-read descriptor snapshots immune to `Object.prototype.get` and `Object.prototype.value`, `MAX_MANIFEST_ENTRIES`, `/^https?:\/\//i` + raw userinfo/backslash checks, strict DNS/non-IP/non-loopback `isValidExplorerHost`, zkSync ID guards), `verify.ts` (descriptor safety, intrinsic `abortSignalAbortedGetter` for `isAbortSignal` and `byUser`, `MAX_TIMEOUT_MS` + explicit `clearTimeout`, `isValidObservedChainId`, 128 KiB bytecode cap), and `cli-lib.ts` (descriptor safety, `/^https?:\/\//i` + raw userinfo/backslash checks, 512 KiB response cap, `redirect: 'error'`, JSON-RPC `parse` body-prefix redaction, ANSI/control/URL redaction, duplicate/unsafe-int arg rejection).
+- Tests: `hardening.regressions.test.ts` (42 tests, TDD RED→GREEN) + `chain-evm-extra.fuzz.test.ts` (15 properties, 15,000 runs, base seed `0x47504159`).
+
+### 3. `@ghostpay/plugin-api` (`packages/plugin-api/src/**`)
+- Hardened `validate.ts` (moved `Array.isArray` inside `try/catch` for revoked Proxies, `Object.hasOwn(d, 'value')`, `safeKey` error-path sanitization, extra/symbol/non-canonical array-key rejection, `-0` canonicalization, bidi/line-sep/lone-surrogate rejection), `manifest.ts` (strict SemVer prerelease leading-zero rejection, exported `ID_RE`/`HOST_RE`), `privacy.ts` (strict `tighten` validation, fail-closed `isWeaker` with single-read `baseline` snapshots), `sandbox.ts` (`pluginId`/`clock` validation, single-read grant/port/method binding, null-prototype `ctx`, `network.fetch` `init`/control-char/`href <= 2048`/`readOwnData` response checks; conservative `~index` reservation on post-write revoke intentionally preserved per `packages/plugin-api/README.md`), and `registry.ts` (options/scheduler validation, null-prototype `hooks`, single-read `grant`/`opts.required`, `resolveTimeout` before `fn`, `void run.catch(() => undefined)`, antisymmetric comparators, TOCTOU-safe `applyPrivacySelection`).
+- Tests: `hardening.regressions.test.ts` (23 tests, TDD RED→GREEN) + `plugin-api.fuzz.test.ts` (6 properties, 12,000 runs, seeds `0x50410001`–`0x50410005`).
+
+### 4. `@ghostpay/i18n` (`packages/i18n/src/**`)
+- Hardened `completeness.ts` (linear `HTML_LIKE` fixing 896 ms ReDoS, non-string syntax error reporting, single-pass `Map` snapshots, `isRecord` check), `negotiate.ts` (canonical locale dedup, sparse-array snapshot consistency), `parse.ts` (empty plural branches counted toward `MAX_NODES`), `format.ts` (negative exact plural fix, `argCache` single read, `null` `args` guard, oversized string precheck before regex strip, valid locale check before `Intl.PluralRules`, `MAX_DEPTH` in `formatNodes`, bounded `ruleCache`), `i18n.ts` (non-string `key`, frozen `locales`, `isRecord` catalogs, snapshotted `opts.format`/`onMissing`, `MissingKeyTracker` `NaN` clamp + `JSON.stringify` dedup key), `ux/locale.ts` (duplicate `q` revival & case-insensitive `Q=`), `ux/message.ts` (surrogate-pair boundary truncation + U+061C ALM, huge `bigint` plural reduction, `-0` → `0` normalization, duplicate `=0`/`=00`, `params` TOCTOU & `null` guard), `ux/catalog.ts` (non-string/`null` guards, `find(key)` inside `try/catch` in `t()`/`has()`, single descriptor read with `Object.hasOwn(desc, 'get')`, capped parse cache), `ux/format.ts` (single-read spec snapshot, `null` guard), `ux/a11y.ts` (single-read snapshots, sanitized `unknown-role` text), `ux/glossary.ts` (`buildLowerWithMap` for Turkish `İ` + Unicode `Final_Sigma` context for Greek `ς`, `validateRegistry` single read), and `ux/readability.ts` (non-string guards).
+- Tests: `hardening.regressions.test.ts` (34 tests, TDD RED→GREEN) + `i18n.fuzz.test.ts` (12 tests, 13,000 Mulberry32 runs, seed `0x67686f73`; zero `package.json` edits).
+
+## Verification Results (Exact Commands Run on Final Working Tree)
+
+| Package / Check | Result | Coverage (Stmts / Branch / Funcs / Lines) |
+| --- | --- | --- |
+| `@ghostpay/btc-family` (`build`, `typecheck`, `lint`, `test`) | PASS — 11 files, 213/213 tests (incl. 15,100 fuzz runs) | 96.07% / 92.85% / 99.27% / 99.14% |
+| `@ghostpay/chain-evm-extra` (`build`, `typecheck`, `lint`, `test`) | PASS — 7 files, 101/101 tests (incl. 15,000 fuzz runs) | 95.57% / 93.59% / 98.33% / 98.48% |
+| `@ghostpay/plugin-api` (`build`, `typecheck`, `lint`, `test`) | PASS — 6 files, 74/74 tests (incl. 12,000 fuzz runs) | 95.92% / 93.46% / 98.63% / 97.48% |
+| `examples/plugin-conformance/conformance.test.mjs` | PASS — 3/3 tests | N/A |
+| `@ghostpay/i18n` (`build`, `typecheck`, `lint`, `test`) | PASS — 19 files, 283/283 tests (incl. 13,000 fuzz runs) | 99.16% / 96.81% / 100% / 99.57% |
+| `@ghostpay/ux-i18n` (`build`, `typecheck`, `test`) | PASS — 1 file, 2/2 tests (fresh run on final tree) | thin re-export (no non-index src) |
+| `@ghostpay/cli` (`build`, `typecheck`, `test -- --maxWorkers=2`) | PASS — 41 files, 1,000/1,000 tests (run prior to Round-2 `i18n/src/ux/*` follow-ups; `@ghostpay/cli` passed 98.56% / 97.41% / 99.1% / 99.4%) | 98.56% / 97.41% / 99.1% / 99.4% |
+| `npm run ci:scan-secrets` / `ci:check-actions` / `ci:check-tx-origin` | PASS (0 secrets, 130 pinned uses, 40 Solidity files clean) | N/A |
+| Production `node:*` import audit | PASS (0 in `btc-family`, `plugin-api`, `i18n`; only `chain-evm-extra/src/cli.ts`) | N/A |
+| Independent security review (Round 1 → remediation → Round 2) | **PASS** (1 High, 5 Medium, and all actionable Low findings resolved; 1 non-blocking Info note below) | N/A |
+
+## Residual Notes & Known Limits
+- **Non-blocking Info (`i18n/src/ux/glossary.ts:213-220`)**: for the 268 Unicode code points that are simultaneously `Cased` and `Case_Ignorable` (modifier letters like `ʰ`), `isFinalSigma` stops on `Cased` rather than skipping `Case_Ignorable` first as V8 `.toLowerCase()` does. Zero security impact.
+- **`btc-family`**: JS provides no constant-time or guaranteed memory erasure (`zeroize` is best effort). ES2024 shrunk resizable `ArrayBuffer` OOB views report `{ byteLength: 0, byteOffset: 0 }` identically to valid empty views (`minLength > 0` rejects; `minLength === 0` treats as empty; documented in `guards.ts`).
+- **`chain-evm-extra`**: `createFetchRpc` checks `text.length > 512 KiB` after `await res.text()` because `FetchLike` exposes `text()`, not a streaming body reader.
+- **`plugin-api`**: same-realm capability discipline only (not CPU/memory isolation); conservative `~index` reservations on post-write revoke remain per `README.md`.
+- **`i18n`**: `linkGlossaryTerms` intentionally advances `from = at + 1` for overlapping multi-word phrases; `ux/message.ts` has no `MAX_OUTPUT_LENGTH` code.
+- **Not qualified here**: live network/mainnet/real-fund runs, browser/Tor/mobile manual QA, or external third-party audit (this is an internal AI-assisted review only, not an independent human security audit).

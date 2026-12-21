@@ -9,6 +9,7 @@ export interface ReadingLevel {
 
 /** Heuristic English syllable count (>= 1 for any word). */
 export function countSyllables(word: string): number {
+  if (typeof word !== 'string') return 0;
   const w = word.toLowerCase().replace(/[^a-z]/g, '');
   if (w === '') return 0;
   let n = (w.match(/[aeiouy]+/g) ?? []).length;
@@ -21,6 +22,7 @@ export function countSyllables(word: string): number {
  * guarantee: heuristic syllables, English only. Bands: plain <= 8, standard <= 11, advanced.
  */
 export function estimateReadingLevel(text: string): ReadingLevel {
+  if (typeof text !== 'string') return { words: 0, sentences: 1, grade: 0, band: 'plain' };
   const words = text.match(/[A-Za-z][A-Za-z'-]*/g) ?? [];
   // Only the last mark before a boundary matters; matching a whole run can backtrack quadratically.
   const sentences = Math.max(1, (text.match(/[.!?](?:\s|$)/g) ?? []).length);

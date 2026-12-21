@@ -60,6 +60,26 @@ Codex coordinator on `review/protect-mythril-20261220`, base `d428dffc57472149bf
 
 ---
 
+## Standard/core package hardening: btc-family, chain-evm-extra, plugin-api, i18n — 2026-12-21 UTC
+
+Worker: Antigravity (`core-hardening-2` coordinator + 4 disjoint worker subagents + independent security reviewer). Branch: `fix/core-btc-evm-plugin-i18n-hardening`; base `origin/main` `26af5911131e6596b074e5ee185f1c7f39799374`.
+
+Owned paths (verified 0 overlap against all 283 open PR titles/recent PR diffs, all 716 files of PR #1033, `.github/CODEOWNERS`, stopped/excluded F01–F14/P07 products, canceled FHE, and frozen custom P14):
+- `packages/btc-family/src/**` (standard BIP-352/BIP-32/address/tx/key/rng/scan hardening, regressions, deterministic 10k+ fuzz suite).
+- `packages/chain-evm-extra/src/**` (EVM chain manifest/address/hex/RPC verification/cli-lib hardening, regressions, deterministic 10k+ fuzz suite).
+- `packages/plugin-api/src/**` (manifest/privacy/registry/sandbox/storage/validate capability-isolation hardening, regressions, deterministic 10k+ fuzz suite).
+- `packages/i18n/src/**` (BCP47/negotiate/parse/format/completeness/rtl/i18n/ux hardening, regressions, deterministic 10k+ fuzz suite; zero `package.json` edits).
+- `docs/handoffs/BTC_EVM_PLUGIN_I18N_HARDENING_20261221.md` and this additive claim in `docs/ai/ACTIVE_WORK.md`.
+
+Out of scope: `package.json`, `package-lock.json`, `apps/**`, contracts, `.github/**`, canceled FHE (`confidential-*`), frozen custom P14 (`pool-*`), paused PPv2 (`external-pools-privacypools`), stopped products (`F01/F02/F04/F08/F09/F11/F12/F13/F14/P07`), and all files touched by open PRs #1033–#1058.
+
+Acceptance:
+- Strict TDD red-then-green regressions reproducing confirmed defects (TOCTOU/getter/Proxy snapshots, detached `ArrayBuffer`/`SharedArrayBuffer`/cross-realm guards, `Object.prototype` pollution guards, `NaN`/bounds/overflow/DoS checks, key/secret zeroization, storage/revocation fail-closed invariants, canonical encoding/parsing).
+- Deterministic seeded fuzz suites (10,000+ cases per package) preserving existing API and error-code contracts and coverage thresholds (`95/90/95/95`).
+- Full package build, typecheck, lint, `vitest run --coverage`, downstream checks (`@ghostpay/cli`, `@ghostpay/ux-i18n` build/test/typecheck), `npm run ci:scan-secrets`, `npm run ci:check-actions`, `npm run ci:check-tx-origin`, and independent security review PASS before pushing branch/opening PR.
+
+---
+
 # SCAN-A/SCAN-B slice — optional reference service for the public `/v1/logs` announcement API (2026-11-25 UTC)
 
 - Worker: Claude Code session `serene-hawking-kjd54q` (single lead worker; no delegated workers). Branch `claude/serene-hawking-kjd54q`, base `main` `5dc05bd6b73effef3d6fd3443a2e2fdde1103d3a`.
