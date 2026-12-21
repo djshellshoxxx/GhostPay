@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { privateKeyToAccount } from 'viem/accounts';
 import { buildSweepTypedData } from '@ghostpay/chain-adapters';
 import { parseConfig, type ConfigContext } from './config.js';
-import { checkConfig } from './ops.js';
+import { checkConfig, runOps } from './ops.js';
 import {
   CHAIN_ID,
   DEST,
@@ -230,10 +230,35 @@ describe('relayer inbound Tor hidden service support (M4)', () => {
       expect(bound.address).toBe(sockPath);
       expect(statSync(sockPath).mode & 0o777).toBe(0o600);
 
-      // /healthz + /v1/info
+      // /healthz + ops health --unix & RELAYER_HEALTH_UNIX + /v1/info
       const h = await unixRequest(sockPath, '/healthz');
       expect(h.status).toBe(200);
       expect(JSON.parse(h.body)).toMatchObject({ status: 'ok' });
+
+      const opsOut: string[] = [];
+      const opsErr: string[] = [];
+      const opsDeps = {
+        env: {} as Record<string, string | undefined>,
+        out: (s: string) => { opsOut.push(s); },
+        err: (s: string) => { opsErr.push(s); },
+        fetch: () => Promise.reject(new Error('should not call fetch for --unix')),
+        chain: () => { throw new Error('no chain'); },
+        stateBackend: () => new MemoryStateBackend(),
+        now: () => NOW_MS,
+      };
+      expect(await runOps(['health', '--unix', sockPath], opsDeps)).toBe(0);
+      expect(opsOut).toEqual(['http 200 status ok']);
+      expect(opsErr).toEqual([]);
+
+      opsOut.length = 0;
+      expect(await runOps(['health'], { ...opsDeps, env: { RELAYER_HEALTH_UNIX: sockPath } })).toBe(0);
+      expect(opsOut).toEqual(['http 200 status ok']);
+
+      // Mutual exclusivity & path validation
+      expect(await runOps(['health', '--unix', sockPath, '--url', 'http://127.0.0.1:8787'], opsDeps)).toBe(2);
+      expect(await runOps(['health', '--unix', sockPath, '--tor-proxy', 'socks5h://127.0.0.1:9050'], opsDeps)).toBe(2);
+      expect(await runOps(['health', '--unix', 'relative.sock'], opsDeps)).toBe(2);
+      expect(await runOps(['health', '--unix', join(dir, 'missing.sock')], opsDeps)).toBe(1);
 
       const info = await unixRequest(sockPath, '/v1/info', { headers: { Origin: `http://${DDG}` } });
       expect(info.status).toBe(200);

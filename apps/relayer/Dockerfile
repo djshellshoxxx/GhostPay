@@ -35,6 +35,8 @@ COPY --from=build --chown=nonroot:nonroot /repo/packages/core-crypto/package.jso
 COPY --from=build --chown=nonroot:nonroot /repo/packages/core-crypto/dist /repo/packages/core-crypto/dist
 COPY --from=build --chown=nonroot:nonroot /repo/packages/invoice-schema/package.json /repo/packages/invoice-schema/package.json
 COPY --from=build --chown=nonroot:nonroot /repo/packages/invoice-schema/dist /repo/packages/invoice-schema/dist
+COPY --from=build --chown=nonroot:nonroot /repo/packages/net-transport/package.json /repo/packages/net-transport/package.json
+COPY --from=build --chown=nonroot:nonroot /repo/packages/net-transport/dist /repo/packages/net-transport/dist
 COPY --from=build --chown=nonroot:nonroot /repo/apps/relayer/package.json /repo/apps/relayer/package.json
 COPY --from=build --chown=nonroot:nonroot /repo/apps/relayer/dist /repo/apps/relayer/dist
 # Writable by the runtime uid (65532); a named volume mounted here inherits this ownership.
@@ -43,8 +45,8 @@ VOLUME /var/lib/ghostpay-relayer
 USER nonroot
 EXPOSE 8787
 # No curl in distroless: the ops CLI does the probe (GET http://127.0.0.1:8787/healthz, 3 s timeout; exit 0 only for
-# HTTP 200 + status ok). Set RELAYER_HEALTH_URL when listen.port is not 8787. `degraded` (breaker open) marks the
-# container unhealthy on purpose: alert on it, but do not auto-restart on it (a restart resets nothing useful).
+# HTTP 200 + status ok). Set RELAYER_HEALTH_URL when listen.port is not 8787, or RELAYER_HEALTH_UNIX when using listen.unix.
+# `degraded` (breaker open) marks the container unhealthy on purpose: alert on it, but do not auto-restart on it.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 CMD ["/nodejs/bin/node", "dist/ops.js", "health"]
 # RELAYER_CONFIG, DEPLOYMENTS_DIR, RELAYER_KEY_FILE, QUOTE_SECRET_FILE are supplied at run time.
 # Secret files must be mode 600 and owned by uid 65532 (nonroot) or root, otherwise startup is refused.

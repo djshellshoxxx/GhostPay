@@ -82,13 +82,25 @@ test('apps/web workspace dependency closure is REVIEWED plus the named PENDING_O
   );
 });
 
-test('apps/relayer workspace dependency closure is the reviewed allowlist', () => {
-  assert.deepEqual(closure('apps/relayer', workspaceIndex()), [
-    '@ghostpay/chain-adapters',
-    '@ghostpay/core-crypto',
-    '@ghostpay/invoice-schema',
-    '@ghostpay/relayer-guard',
-  ]);
+const RELAYER_REVIEWED = [
+  '@ghostpay/chain-adapters',
+  '@ghostpay/core-crypto',
+  '@ghostpay/invoice-schema',
+  '@ghostpay/relayer-guard',
+];
+// Present on the Tor compatibility branch for optional fail-closed SOCKS5h egress and v3 .onion validation;
+// requires owner sign-off before promoting to RELAYER_REVIEWED (same contract as WEB_PENDING_OWNER_REVIEW).
+const RELAYER_PENDING_OWNER_REVIEW = [
+  '@ghostpay/net-transport', // PR #1035: apps/relayer direct dep for Tor SOCKS5h egress & v3 .onion support
+];
+
+test('apps/relayer workspace dependency closure is REVIEWED plus the named PENDING_OWNER_REVIEW list', () => {
+  assert.equal(RELAYER_PENDING_OWNER_REVIEW.filter((n) => RELAYER_REVIEWED.includes(n)).length, 0);
+  assert.deepEqual(
+    closure('apps/relayer', workspaceIndex()),
+    [...RELAYER_REVIEWED, ...RELAYER_PENDING_OWNER_REVIEW].sort(),
+    'apps/relayer closure must equal RELAYER_REVIEWED + RELAYER_PENDING_OWNER_REVIEW (not owner-reviewed: ' + RELAYER_PENDING_OWNER_REVIEW.join(', ') + ')',
+  );
 });
 
 const SRC = join(ROOT, 'apps/web/src');

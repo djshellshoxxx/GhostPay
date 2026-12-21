@@ -1,4 +1,6 @@
 import { realpathSync } from 'node:fs';
+import { request as httpRequest } from 'node:http';
+import { isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createPublicClient, http, TransactionReceiptNotFoundError, type Address, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
@@ -37,10 +39,10 @@ export interface OpsDeps {
 
 const USAGE = [
   'usage: node dist/ops.js <command>',
-  '  check-config                                               validate config and secrets (no RPC calls)',
-  '  state [--file <path>] [--json]                             show budget and unsettled transactions (read-only)',
-  '  health [--url <http://host:port>] [--tor-proxy <socks5h>]  GET /healthz; exit 0 only for HTTP 200 and status ok',
-  '  reconcile-report [--json]                                  what the relayer will do with each unsettled transaction on next start',
+  '  check-config                                                                 validate config and secrets (no RPC calls)',
+  '  state [--file <path>] [--json]                                               show budget and unsettled transactions (read-only)',
+  '  health [--url <http://host:port>] [--unix <socket>] [--tor-proxy <socks5h>]  GET /healthz; exit 0 only for HTTP 200 and status ok',
+  '  reconcile-report [--json]                                                    what the relayer will do with each unsettled transaction on next start',
 ].join('\n');
 
 const DEFAULT_HEALTH_URL = 'http://127.0.0.1:8787';
@@ -248,19 +250,89 @@ function fail(d: OpsDeps, e: unknown): number {
   return 1;
 }
 
-/** `health`: GET /healthz with a short timeout (or over Tor SOCKS5h with `--tor-proxy`); exit 0 only for HTTP 200 and `status: ok`. */
+const MAX_HEALTH_BODY_BYTES = 64 * 1024;
+
+function parseHealthStatus(text: string): string {
+  try {
+    const body = JSON.parse(text) as { status?: unknown };
+    if (typeof body.status === 'string' && /^[a-z_]{1,32}$/.test(body.status)) return body.status;
+  } catch {
+    // body is not JSON: the HTTP status alone decides
+  }
+  return 'unknown';
+}
+
+function probeUnixHealth(socketPath: string, timeoutMs: number): Promise<{ readonly statusCode: number; readonly body: string }> {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const finish = (fn: () => void): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      fn();
+    };
+    const req = httpRequest({ socketPath, path: '/healthz', method: 'GET' }, (res) => {
+      const chunks: Buffer[] = [];
+      let total = 0;
+      res.on('data', (chunk: Buffer) => {
+        total += chunk.byteLength;
+        if (total > MAX_HEALTH_BODY_BYTES) {
+          req.destroy();
+          finish(() => reject(new Error('response too large')));
+          return;
+        }
+        chunks.push(chunk);
+      });
+      res.on('end', () => finish(() => resolve({ statusCode: res.statusCode ?? 0, body: Buffer.concat(chunks).toString('utf8') })));
+      res.once('error', (err) => finish(() => reject(err)));
+    });
+    const timer = setTimeout(() => {
+      req.destroy();
+      finish(() => reject(new Error('timeout')));
+    }, timeoutMs);
+    req.once('error', (err) => finish(() => reject(err)));
+    req.end();
+  });
+}
+
+/** `health`: GET /healthz with a short timeout (over HTTP, local `--unix` socket, or Tor SOCKS5h with `--tor-proxy`); exit 0 only for HTTP 200 and `status: ok`. */
 export async function health(d: OpsDeps, args: readonly string[]): Promise<number> {
-  let target: URL;
+  let target: URL | undefined;
+  let unixSocket: string | undefined;
   let torProxyFlag: string | undefined;
   try {
-    const { flags } = parseFlags(args, ['--url', '--tor-proxy'], []);
-    const raw = flags.get('--url');
+    const { flags } = parseFlags(args, ['--url', '--unix', '--tor-proxy'], []);
+    const rawUrl = flags.get('--url');
+    const rawUnix = flags.get('--unix');
     const proxy = flags.get('--tor-proxy');
     torProxyFlag = typeof proxy === 'string' ? proxy : undefined;
-    target = new URL('/healthz', (typeof raw === 'string' ? raw : undefined) ?? d.env['RELAYER_HEALTH_URL'] ?? DEFAULT_HEALTH_URL);
-    if (target.protocol !== 'http:' && target.protocol !== 'https:') throw new UsageError('--url must be http or https');
+    const envUnix = d.env['RELAYER_HEALTH_UNIX'];
+    const unixCandidate = typeof rawUnix === 'string' ? rawUnix : rawUrl === undefined && torProxyFlag === undefined && envUnix !== undefined && envUnix !== '' ? envUnix : undefined;
+    if (unixCandidate !== undefined) {
+      if (rawUrl !== undefined || torProxyFlag !== undefined) {
+        throw new UsageError('--unix is mutually exclusive with --url and --tor-proxy');
+      }
+      if (!isAbsolute(unixCandidate) || unixCandidate.length < 2 || unixCandidate.length > 104 || unixCandidate.includes('\0') || unixCandidate.endsWith('/')) {
+        throw new UsageError('--unix must be an absolute POSIX socket path (<= 104 chars, no trailing slash)');
+      }
+      unixSocket = unixCandidate;
+    } else {
+      target = new URL('/healthz', (typeof rawUrl === 'string' ? rawUrl : undefined) ?? d.env['RELAYER_HEALTH_URL'] ?? DEFAULT_HEALTH_URL);
+      if (target.protocol !== 'http:' && target.protocol !== 'https:') throw new UsageError('--url must be http or https');
+    }
   } catch (e) {
     return fail(d, e instanceof UsageError ? e : new UsageError('invalid --url'));
+  }
+  if (unixSocket !== undefined) {
+    try {
+      const res = await probeUnixHealth(unixSocket, HEALTH_TIMEOUT_MS);
+      const status = parseHealthStatus(res.body);
+      d.out(`http ${String(res.statusCode)} status ${status}`);
+      return res.statusCode === 200 && status === 'ok' ? 0 : 1;
+    } catch {
+      d.err('fatal: health check failed (no response)');
+      return 1;
+    }
   }
   let fetchFn: typeof fetch = d.fetch;
   let timeoutMs = HEALTH_TIMEOUT_MS;
@@ -283,7 +355,7 @@ export async function health(d: OpsDeps, args: readonly string[]): Promise<numbe
     return fail(d, e);
   }
   try {
-    const res = await fetchFn(target, { signal: AbortSignal.timeout(timeoutMs), redirect: 'error' });
+    const res = await fetchFn(target as URL, { signal: AbortSignal.timeout(timeoutMs), redirect: 'error' });
     let status = 'unknown';
     try {
       const body = (await res.json()) as { status?: unknown };
