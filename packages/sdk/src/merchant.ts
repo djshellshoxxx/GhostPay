@@ -86,45 +86,91 @@ export function normalizeBaseUrl(raw: string): string {
   return url.replace(/\/+$/, '');
 }
 
-async function discard(body: { cancel(): Promise<void> } | null | undefined): Promise<void> {
-  try { await body?.cancel(); } catch { /* Cancellation must not mask the original failure. */ }
+async function discard(body: { cancel?: () => Promise<void> } | null | undefined): Promise<void> {
+  if (typeof body?.cancel !== 'function') return;
+  try { await body.cancel(); } catch { /* Cancellation must not mask the original failure. */ }
 }
 
 /** Bound the decoded response even for chunked, compressed, or incorrectly declared content. */
 async function readResponse(res: FetchReply, signal: AbortSignal | undefined): Promise<string> {
-  const length = res.headers?.get('content-length');
   const body = res.body;
-  if (length != null && (!/^\d+$/.test(length.trim()) || Number(length) > MAX_RESPONSE_BYTES)) {
-    void discard(body);
+  const aborted = (): boolean => signal?.aborted === true;
+  let length: unknown = null;
+  try {
+    const headers = res.headers;
+    if (headers !== null && headers !== undefined && typeof headers.get === 'function') {
+      length = headers.get('content-length');
+    }
+  } catch {
+    await discard(body);
     throw new SdkResponseError();
   }
-  if (!body) {
+  if (length !== null && length !== undefined) {
+    if (typeof length !== 'string') {
+      await discard(body);
+      throw new SdkResponseError();
+    }
+    const trimmed = length.replace(/^[ \t]+|[ \t]+$/g, '');
+    const declared = Number(trimmed);
+    if (!/^\d+$/.test(trimmed) || !Number.isSafeInteger(declared) || declared > MAX_RESPONSE_BYTES) {
+      await discard(body);
+      throw new SdkResponseError();
+    }
+  }
+  if (body === null || body === undefined) {
     const text = await res.text();
+    if (aborted()) throw new SdkAbortedError();
     if (typeof text !== 'string' || text.length > MAX_RESPONSE_CHARS || new TextEncoder().encode(text).length > MAX_RESPONSE_BYTES) {
       throw new SdkResponseError();
     }
     return text;
   }
-  const reader = body.getReader();
+  if (typeof body.getReader !== 'function') {
+    await discard(body);
+    throw new SdkResponseError();
+  }
+  let reader: ReadableStreamDefaultReader<Uint8Array>;
+  try {
+    reader = body.getReader();
+  } catch {
+    await discard(body);
+    throw new SdkResponseError();
+  }
   const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
-  const cancel = (): void => { void discard(reader); };
-  signal?.addEventListener('abort', cancel, { once: true });
+  let cancelPromise: Promise<void> | undefined;
+  const cancel = (): Promise<void> => {
+    cancelPromise ??= discard(reader);
+    return cancelPromise;
+  };
+  const onAbort = (): void => { void cancel(); };
+  signal?.addEventListener('abort', onAbort, { once: true });
   let bytes = 0;
   let text = '';
+  let streamDone = false;
   try {
     for (;;) {
+      if (aborted()) throw new SdkAbortedError();
       const { done, value } = await reader.read();
-      if (done) return text + decoder.decode();
+      if (aborted()) throw new SdkAbortedError();
+      if (done) {
+        streamDone = true;
+        const tail = text + decoder.decode();
+        if (tail.length > MAX_RESPONSE_CHARS) throw new SdkResponseError();
+        return tail;
+      }
+      if (!(value instanceof Uint8Array)) throw new SdkResponseError();
       bytes += value.byteLength;
       if (bytes > MAX_RESPONSE_BYTES) throw new SdkResponseError();
       text += decoder.decode(value, { stream: true });
+      if (text.length > MAX_RESPONSE_CHARS) throw new SdkResponseError();
     }
-  } catch {
-    cancel();
+  } catch (err) {
+    if (!streamDone) await cancel();
+    if (err instanceof SdkAbortedError || aborted()) throw new SdkAbortedError();
     throw new SdkResponseError();
   } finally {
-    signal?.removeEventListener('abort', cancel);
-    reader.releaseLock();
+    signal?.removeEventListener('abort', onAbort);
+    if (typeof reader.releaseLock === 'function') reader.releaseLock();
   }
 }
 
@@ -135,7 +181,7 @@ function rec(v: unknown): Record<string, unknown> {
 
 function exact(r: Record<string, unknown>, keys: readonly string[]): void {
   const present = Object.keys(r);
-  if (present.length !== keys.length || !keys.every((k) => k in r)) throw new SdkResponseError();
+  if (present.length !== keys.length || !keys.every((k) => Object.hasOwn(r, k))) throw new SdkResponseError();
 }
 
 function int(v: unknown): number {
@@ -219,7 +265,9 @@ export function createMerchantApi(config: MerchantConfig): MerchantApi {
   if (typeof config !== 'object' || config === null || Array.isArray(config)) throw new SdkConfigError('invalid configuration');
   const { baseUrl: rawUrl, apiKey, fetch: configuredFetch, nowMs, emitter } = config;
   const baseUrl = rawUrl === undefined ? undefined : normalizeBaseUrl(rawUrl);
-  if (typeof nowMs !== 'function' || typeof emitter?.emit !== 'function') throw new SdkConfigError('invalid event configuration');
+  if (typeof nowMs !== 'function' || typeof emitter !== 'object' || emitter === null || typeof emitter.emit !== 'function') {
+    throw new SdkConfigError('invalid event configuration');
+  }
   if (configuredFetch !== undefined && typeof configuredFetch !== 'function') throw new SdkConfigError('fetch must be a function');
   if (apiKey !== undefined && (typeof apiKey !== 'string' || !/^[!-~]{1,8192}$/.test(apiKey))) throw new SdkConfigError('invalid bearer token');
 
@@ -244,13 +292,14 @@ export function createMerchantApi(config: MerchantConfig): MerchantApi {
     if (signal !== undefined) init.signal = signal;
     emitter.emit({ type: 'http.request', at: nowMs(), method, route });
     const started = nowMs();
-    let res: FetchReply;
+    let rawRes: unknown;
     if (aborted()) return fail(new SdkAbortedError());
     try {
-      res = await doFetch(baseUrl + path, init);
+      rawRes = await doFetch(baseUrl + path, init);
     } catch {
       return fail(aborted() ? new SdkAbortedError() : new SdkNetworkError());
     }
+    const res = typeof rawRes === 'object' && rawRes !== null ? (rawRes as FetchReply) : undefined;
     if (aborted() || !res || !Number.isInteger(res.status) || res.status < 100 || res.status > 599 ||
         typeof res.ok !== 'boolean' || typeof res.text !== 'function') {
       void discard(res?.body);
