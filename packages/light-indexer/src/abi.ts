@@ -22,22 +22,25 @@ export interface DecodedAnnouncement {
 }
 
 const WORD = 64; // hex chars per 32-byte word
+const HEX32 = /^0x[0-9a-fA-F]{64}$/;
+const HEX_BYTES = /^0x(?:[0-9a-fA-F]{2})*$/;
 
 function topicAddress(topic: Hex): Hex | undefined {
+  if (!HEX32.test(topic)) return undefined;
   const body = topic.slice(2);
-  if (body.length !== WORD || !/^0{24}/.test(body)) return undefined;
-  return `0x${body.slice(24)}`;
+  if (!/^0{24}/.test(body)) return undefined;
+  return `0x${body.slice(24).toLowerCase()}`;
 }
 
 /** Reads `bytes` at byte offset `offset` of the ABI data body (hex without 0x). Bounds-checked. */
 function readBytes(body: string, offset: bigint): string | undefined {
   const start = offset * 2n;
-  if (offset % 32n !== 0n || start + BigInt(WORD) > BigInt(body.length)) return undefined;
+  if (offset < 64n || offset % 32n !== 0n || start + BigInt(WORD) > BigInt(body.length)) return undefined;
   const at = Number(start);
   const len = BigInt(`0x${body.slice(at, at + WORD)}`);
   const dataStart = start + BigInt(WORD);
   if (dataStart + len * 2n > BigInt(body.length)) return undefined;
-  return body.slice(Number(dataStart), Number(dataStart + len * 2n));
+  return body.slice(Number(dataStart), Number(dataStart + len * 2n)).toLowerCase();
 }
 
 /**
@@ -54,7 +57,8 @@ export function decodeAnnouncementLog(log: RawLog): DecodedAnnouncement | undefi
   const [, schemeTopic, stealthTopic, callerTopic] = log.topics as readonly [Hex, Hex, Hex, Hex];
   const stealthAddress = topicAddress(stealthTopic);
   const caller = topicAddress(callerTopic);
-  if (schemeTopic.length !== WORD + 2 || stealthAddress === undefined || caller === undefined) return undefined;
+  if (!HEX32.test(schemeTopic) || stealthAddress === undefined || caller === undefined) return undefined;
+  if (typeof log.data !== 'string' || !HEX_BYTES.test(log.data)) return undefined;
   const schemeId = BigInt(schemeTopic);
   const body = log.data.slice(2);
   if (body.length < 2 * WORD) return undefined;
