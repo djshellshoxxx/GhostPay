@@ -613,6 +613,7 @@ process.exit(1);
       GIT_AUTHOR_DATE: '2026-01-01T00:00:00Z',
       GIT_COMMITTER_DATE: '2026-01-01T00:00:00Z',
     };
+    delete gitEnv.GITHUB_SHA;
     const g = (...args) => spawnSync('git', args, { cwd: repo, env: gitEnv, encoding: 'utf8' });
     assert.equal(g('init', '-q', '-b', 'main').status, 0);
     assert.equal(g('add', '.').status, 0);
