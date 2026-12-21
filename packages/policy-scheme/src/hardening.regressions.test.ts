@@ -498,6 +498,7 @@ describe('policy-scheme sparse, TOCTOU, domain, and rollover hardening regressio
     expect(code(() => encodeRequestWithdraw(null as never, lp, sig))).toBe('INVALID_INPUT');
     expect(code(() => encodeRequestWithdraw({ ...td, message: { ...td.message, token: A.accountAddress } }, lp, sig))).toBe('INVALID_INPUT');
     expect(code(() => encodeRequestWithdraw({ ...td, message: { ...td.message, amount: 0n } }, lp, sig))).toBe('INVALID_INPUT');
+    expect(() => encodeRequestWithdraw(td, { ...lp, windowSeconds: lp.windowSeconds + 1n }, '0x')).toThrow(/limitLeafHash/);
     const propTd = buildProposeDestinationTypedData({ chainId: 1, account: A.accountAddress, newDestination: DEST, deadline: 10n, nonce: 1n });
     expect(code(() => encodeProposeDestination(null as never, sig))).toBe('INVALID_INPUT');
     expect(code(() => encodeProposeDestination({ ...propTd, message: { ...propTd.message, newDestination: A.accountAddress } }, sig))).toBe('INVALID_INPUT');

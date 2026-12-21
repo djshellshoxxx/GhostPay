@@ -105,7 +105,6 @@ export function encodeRequestWithdraw(
     if (!Object.hasOwn(rawProof, i)) return fail('INVALID_HEX', `proof[${String(i)}]`);
     proofList.push(bytes32(rawProof[i], `proof[${String(i)}]`));
   }
-  const sig = sigHex(signature);
   if (leafHash === ZERO_HASH) {
     if (typeof proofLimit !== 'bigint' || proofLimit < 0n || proofLimit > MAX_UINT256) return fail('INVALID_LIMIT', 'limit');
     if (typeof proofWindow !== 'bigint' || proofWindow < 0n || proofWindow > MAX_UINT64) return fail('INVALID_LIMIT', 'windowSeconds');
@@ -113,6 +112,7 @@ export function encodeRequestWithdraw(
     const leaf = limitLeafHash({ token, limit: proofLimit, windowSeconds: proofWindow });
     if (leaf !== leafHash) return fail('INVALID_PROOF', 'proof leaf is not the signed limitLeafHash');
   }
+  const sig = sigHex(signature);
   const data = encodeFunctionData({
     abi: policyAccountAbi,
     functionName: 'requestWithdraw',
