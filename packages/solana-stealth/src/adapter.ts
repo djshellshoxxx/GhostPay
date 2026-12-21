@@ -11,6 +11,7 @@ import type {
 } from './adapter-types.js';
 import { fail } from './errors.js';
 import { decodeMetaAddress, encodeMetaAddress, type SolanaCluster } from './meta-address.js';
+import { TOKEN_PROGRAMS } from './programs.js';
 import { getMinimumBalanceForRentExemption, type SolanaRpc } from './rpc.js';
 import { fetchAnnouncements, scanAnnouncements, type DetectedSolanaPayment } from './scan.js';
 import { buildStealthPaymentTx, parseSolanaAddress, type BuiltStealthPayment } from './tx.js';
@@ -74,32 +75,52 @@ export function createSolanaAdapter(deps: SolanaAdapterDeps): SolanaChainAdapter
       if (inv.chainId !== chainId) return fail('CHAIN_MISMATCH');
       const recipient = decodeMetaAddress(inv.recipient, cluster);
       const amount = inv.amount ?? opts.quotedTokenAmount;
-      if (amount === undefined || amount <= 0n || amount > U64_MAX) return fail('INVALID_AMOUNT');
-      const asset = inv.asset.kind === 'native' ? 'native' : parseSolanaAddress(inv.asset.mint);
+      if (typeof amount !== 'bigint' || amount <= 0n || amount > U64_MAX) return fail('INVALID_AMOUNT');
+      const rawAsset = inv.asset;
+      if (typeof rawAsset !== 'object' || rawAsset === null) return fail('INVALID_INPUT');
+      let safeAsset: typeof rawAsset;
+      let assetLabel: string;
+      if (rawAsset.kind === 'native') {
+        safeAsset = { kind: 'native' };
+        assetLabel = 'native';
+      } else if (rawAsset.kind === 'spl') {
+        const mint = parseSolanaAddress(rawAsset.mint);
+        const tokenProgram = parseSolanaAddress(rawAsset.tokenProgram);
+        if (!TOKEN_PROGRAMS.includes(tokenProgram)) return fail('INVALID_ADDRESS');
+        const decimals = rawAsset.decimals;
+        if (!Number.isInteger(decimals) || decimals < 0 || decimals > 255) return fail('INVALID_INPUT');
+        safeAsset = { kind: 'spl', mint, decimals, tokenProgram };
+        assetLabel = mint;
+      } else {
+        return fail('INVALID_INPUT');
+      }
       return {
         family: 'solana',
         chainId,
-        asset,
+        asset: assetLabel,
         grossAmount: amount,
         netAmount: amount,
         feeAmount: 0n,
         async build(b: SolanaBuildOptions): Promise<BuiltStealthPayment> {
           let rentExemptMinimum = b.rentExemptMinimum;
-          if (inv.asset.kind === 'native' && rentExemptMinimum === undefined) {
+          if (safeAsset.kind === 'native' && rentExemptMinimum === undefined) {
             if (rpc === undefined) return fail('INVALID_INPUT');
             rentExemptMinimum = await getMinimumBalanceForRentExemption(rpc, 0);
           }
+          const feePayer = b.feePayer;
+          const payerTokenAccount = b.payerTokenAccount;
+          const rng = b.rng;
           return buildStealthPaymentTx({
             payer: b.payer,
-            ...(b.feePayer === undefined ? {} : { feePayer: b.feePayer }),
+            ...(feePayer === undefined ? {} : { feePayer }),
             spendPublicKey: recipient.spendPublicKey,
             viewPublicKey: recipient.viewPublicKey,
-            asset: inv.asset,
+            asset: safeAsset,
             amount,
             lifetime: b.lifetime,
             ...(rentExemptMinimum === undefined ? {} : { rentExemptMinimum }),
-            ...(b.payerTokenAccount === undefined ? {} : { payerTokenAccount: b.payerTokenAccount }),
-            ...(b.rng === undefined ? {} : { rng: b.rng }),
+            ...(payerTokenAccount === undefined ? {} : { payerTokenAccount }),
+            ...(rng === undefined ? {} : { rng }),
           });
         },
       };
@@ -107,12 +128,12 @@ export function createSolanaAdapter(deps: SolanaAdapterDeps): SolanaChainAdapter
 
     scan(range: ScanRange, keys: ViewCapability, signal: AbortSignal): AsyncIterable<DetectedSolanaPayment> {
       if (rpc === undefined) return fail('UNSUPPORTED');
+      const toBlock = range.toBlock;
+      const indexAddress = deps.announcementIndexAddress;
       const records = fetchAnnouncements(rpc, {
         fromSlot: range.fromBlock,
-        ...(range.toBlock === undefined ? {} : { toSlot: range.toBlock }),
-        ...(deps.announcementIndexAddress === undefined
-          ? {}
-          : { indexAddress: deps.announcementIndexAddress }),
+        ...(toBlock === undefined ? {} : { toSlot: toBlock }),
+        ...(indexAddress === undefined ? {} : { indexAddress }),
         signal,
       });
       return scanAnnouncements(records, keys.viewingSecret, keys.spendingPublicKey, signal);

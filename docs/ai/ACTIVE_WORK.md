@@ -6465,3 +6465,22 @@ Acceptance:
   2. Add deterministic property/fuzz suites (`>= 10,000` cases combined across both packages) and preserve all existing tests and >=95% statements/functions/lines, >=90% branches V8 coverage thresholds.
   3. Verify `build`, `typecheck`, `lint`, `test` (with coverage), `scan-secrets.sh`, `package-map.mjs --check`, and independent code review before commit/push/PR.
 
+## Solana stealth key validation, zeroization, and TOCTOU hardening — 2026-12-21 UTC
+
+Worker: Antigravity (`solana-stealth-hardening` lane). Branch: `fix/solana-stealth-key-hardening`. Base SHA: `origin/main` `26af5911131e6596b074e5ee185f1c7f39799374`.
+
+Owned paths:
+- `packages/solana-stealth/src/{secret.ts,ed25519.ts,stealth.ts,tx.ts,scan.ts,rpc.ts,adapter.ts}`
+- `packages/solana-stealth/src/hardening.regressions.test.ts` (new regression + seeded fuzz tests)
+- `packages/chain-solana/src/{keys.ts,stealth.ts,sign.ts,announcement.ts,adapter.ts,hash.ts,secret.ts,point.ts}`
+- `packages/chain-solana/src/hardening.regressions.test.ts` (new regression + seeded fuzz tests)
+- This additive claim in `docs/ai/ACTIVE_WORK.md`.
+
+Zero open PR overlap verified on `packages/solana-stealth/**` and `packages/chain-solana/**`. Keep stopped/dormant features untouched.
+
+Acceptance:
+- `solana-stealth/src/secret.ts` and `chain-solana/src/secret.ts` enforce `instanceof Uint8Array && length === 32 && 1n <= v < L` with single-snapshot copying in `scalarValue` and `secretScalarFromBytes`, eliminating zeroized-tweak root key leakage and uncaught noble `RangeError`.
+- `solana-stealth/src/{ed25519.ts,stealth.ts}` and `chain-solana/src/{hash.ts,sign.ts,stealth.ts}` wipe intermediate secret/digest/preimage buffers (`hashToScalar`, `hash256`, `taggedSha512`, `taggedSha256`, `tweakOf`, `viewTagOf`, `signWithScalar`, `signExpanded`, ephemeral `r`, ECDH `Z`, view-tag `vt`) inside `try...finally` and validate `expectedPublicKey` / `message` with `instanceof Uint8Array`.
+- `creditsFor` matches `pre.owner === owner && pre.mint === post.mint` (`SetAuthority`), `rpc.ts` enforces `<= U64_MAX`, `opts.before` snapshot, and string `opts.url`, `parsePublicPoint`/`parsePrimeOrderPoint`/`decodePoint`/`decodePrimeOrderPoint` snapshot point bytes once, `addSignature` clones before verifying, and `tx.ts`/`scan.ts`/`adapter.ts`/`chain-solana` eliminate TOCTOU multi-reads (`fromSlot`, `amount`, `rentExemptMinimum`, `cluster`, `maxPages`, `rentDestination === source`, `payment.stealthAddress`, `compileTransaction` `SolanaError` mapping, upfront `TOKEN_PROGRAMS` validation).
+- Regressions FAIL before fixes and PASS after fixes; `@ghostpay/solana-stealth` + `@ghostpay/chain-solana` tests/coverage/typecheck/lint/build, affected `@ghostpay/web` Solana & `@ghostpay/cli` chain tests, `scripts/scan-secrets.sh`, and independent read-only review PASS.
+- Status: COMPLETED & QUALIFIED (`fix/solana-stealth-key-hardening`). `@ghostpay/solana-stealth` build/typecheck/lint + Vitest 8/8 files (150/150 tests, 97.02% Stmts, 94.09% Branch, 99.04% Funcs, 99.13% Lines), `@ghostpay/chain-solana` build/typecheck/lint + Vitest 12/12 files (124/124 tests, 98.51% Stmts, 95.04% Branch, 98.41% Funcs, 99.69% Lines), `@ghostpay/cli` typecheck + 3/3 affected files (132/132 tests), `@ghostpay/web` typecheck + 4/4 `src/features/solana` files (44/44 tests), `bash scripts/scan-secrets.sh` clean, and independent read-only review PASS (0 Critical/High/Medium/Low).
