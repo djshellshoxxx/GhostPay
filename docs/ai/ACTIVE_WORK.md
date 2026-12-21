@@ -6381,3 +6381,24 @@ Worker Codex, GP-PAYMENT-RECOVERY-FINAL. Branch `fix/policy-approval-journal-pre
 Worker: Antigravity. Branch `fix/payment-uri-bech32-hrp-846`, base `origin/main` `26af5911131e6596b074e5ee185f1c7f39799374`.
 Owned paths: `packages/payment-uri/src/addresses.ts`, `packages/payment-uri/src/btc-address-hrp.test.ts`, `packages/payment-uri/DEVIATIONS.md`, and this claim.
 Acceptance: `parseBtcAddress` rejects checksum-valid Bech32/Bech32m strings whose decoded prefix (split at the last `1`) differs from `bc`/`tb`/`bcrt` (e.g. `bc1x`); hosted CI `ts-typecheck`, `ts-lint`, `ts-test (rest-2)`, and `secrets-and-egress` pass.
+
+## Pre-sign TxReview decoder and policy hardening — 2026-12-21 UTC
+
+Worker: Antigravity (`tx-review-hardening` lane). Branch: `fix/tx-review-hardening`. Base SHA: `origin/main` `26af5911131e6596b074e5ee185f1c7f39799374`.
+
+Owned paths:
+- `packages/tx-review/src/decode.ts`
+- `packages/tx-review/src/review.ts`
+- `packages/tx-review/DEVIATIONS.md`
+- `packages/tx-review/src/hardening.regressions.test.ts` (new regression + seeded fuzz tests)
+- This additive claim in `docs/ai/ACTIVE_WORK.md`.
+
+Zero open PR overlap verified on `packages/tx-review/src/**` (PRs `#951`/`#1033`/`#1032` touch only `DEVIATIONS.md` and `scripts/check-tx-review-guard.mjs`). Keep stopped/dormant features untouched.
+
+Acceptance:
+- `decodeTx` and `decodeTypedData` are fail-closed and never throw on `null`/non-object containers, non-array `types[k]`, throwing getters, or prototype-chain pollution; input fields are snapshotted once to prevent getter TOCTOU (`tx.chainId`, `tx.value`, `tx.from`, `tx.to`, `tx.data`, `td.primaryType`, `td.domain.*`, `td.message.*`).
+- `exactKeys` and `sameTypes` enforce own enumerable plain-object properties via `Reflect.ownKeys` (closing non-enumerable/inherited `domain.salt` and `EIP712Domain` bypasses).
+- `directSweep` validates `isUint(amount) && amount > 0n` and `maxPriorityFeePerGas <= maxFeePerGas`; `relayed_sweep_sig` enforces `amount > 0n && amount > fee` (matching `GhostPaySweepRelayer.sol:84`) in `decodeTypedData`.
+- `review()` and `validatePolicy()` reject `ZERO_ADDRESS` protocol/feeRecipient contracts, non-object/null policy/expected/intent containers with typed `TxReviewError`, unsafe `maxDeadlineSeconds`, and non-bigint/negative/`> MAX_UINT256` `ctx.paymentGross` (preventing `erc20_approve` cap bypass via strings/`NaN`/`Infinity`); `same` fails on missing own fields.
+- Regressions FAIL before fixes and PASS after fixes; `@ghostpay/tx-review` tests/coverage/typecheck/lint/build, `@ghostpay/web` affected `txGuard`/`sweep`/`payExec` checks, `scripts/scan-secrets.sh`, and independent read-only review PASS.
+- Status: COMPLETED & QUALIFIED (`fix/tx-review-hardening`). `@ghostpay/tx-review` build/typecheck/lint + Vitest 10/10 files (200/200 tests, 98.97% Stmts, 98.46% Branch, 100% Funcs, 100% Lines), `@ghostpay/web` typecheck/lint + 4/4 affected Vitest files (248/248 tests), `bash scripts/scan-secrets.sh` clean, and independent read-only review PASS (0 Critical/High/Medium/Low).
