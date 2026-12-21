@@ -112,11 +112,11 @@ export interface TronChainAdapter {
 }
 
 /** No fee contract exists on TRON in this PoC, so no fee line is enforceable. */
-export const TRON_FEES: FeeCapability = {
+export const TRON_FEES: FeeCapability = Object.freeze({
   checkout: 'not_deployed',
   gasSponsorship: 'not_deployed',
   flatSecurity: 'not_deployed',
-};
+});
 
 /** Adapter dependencies. */
 export interface TronAdapterDeps {
@@ -127,7 +127,7 @@ export interface TronAdapterDeps {
   readonly trustedTokens?: readonly string[];
 }
 
-const U64_MAX = (1n << 64n) - 1n;
+const I64_MAX = (1n << 63n) - 1n;
 const U256_MAX = (1n << 256n) - 1n;
 
 /**
@@ -135,9 +135,28 @@ const U256_MAX = (1n << 256n) - 1n;
  * @throws {TronAdapterError} `CHAIN_DISABLED` for mainnet (unconditionally).
  */
 export function createTronAdapter(deps: TronAdapterDeps): TronChainAdapter {
-  const net = TRON_NETWORKS[deps.network];
-  if (net === undefined || !net.enabled) return fail('CHAIN_DISABLED');
+  if (typeof deps !== 'object' || deps === null) return fail('CHAIN_DISABLED');
+  const network = deps.network;
+  if (typeof network !== 'string' || !Object.hasOwn(TRON_NETWORKS, network)) {
+    return fail('CHAIN_DISABLED');
+  }
+  const net = TRON_NETWORKS[network];
+  if (!net.enabled) return fail('CHAIN_DISABLED');
   const chainId = net.chainId;
+  const rpc = deps.rpc;
+  const rawTrusted = deps.trustedTokens;
+  let trustedTokens: readonly string[] | undefined;
+  if (rawTrusted !== undefined) {
+    if (typeof rawTrusted !== 'object' || rawTrusted === null || !(Symbol.iterator in rawTrusted)) {
+      return fail('INVALID_INPUT');
+    }
+    const copy: string[] = [];
+    for (const tok of rawTrusted) {
+      if (typeof tok !== 'string') return fail('INVALID_INPUT');
+      copy.push(tok);
+    }
+    trustedTokens = copy;
+  }
   return {
     family: 'tron',
     chainId,
@@ -147,14 +166,29 @@ export function createTronAdapter(deps: TronAdapterDeps): TronChainAdapter {
       return { family: 'tron', canonical: encodeTronMetaAddress(k), spendingPublicKey: k.spendingPublicKey, viewingPublicKey: k.viewingPublicKey };
     },
     buildPaymentRequest(inv, opts = {}) {
-      if (inv.chainId !== chainId) return fail('CHAIN_MISMATCH');
-      const recipient = decodeTronMetaAddress(inv.recipient);
-      void recipient;
-      const amount = inv.amount ?? opts.quotedTokenAmount;
-      const isNative = inv.asset.kind === 'native';
-      if (amount === undefined || amount <= 0n || amount > (isNative ? U64_MAX : U256_MAX)) return fail('INVALID_AMOUNT');
-      const contract = inv.asset.kind === 'trc20' ? inv.asset.contract : undefined;
-      if (contract !== undefined) decodeTronAddress(contract);
+      if (typeof inv !== 'object' || inv === null || inv.chainId !== chainId) return fail('CHAIN_MISMATCH');
+      if (typeof opts !== 'object' || opts === null) return fail('INVALID_INPUT');
+      const recipientStr = inv.recipient;
+      decodeTronMetaAddress(recipientStr);
+      const rawInvAmount = inv.amount;
+      const amount = rawInvAmount !== undefined ? rawInvAmount : opts.quotedTokenAmount;
+      const rawAsset = inv.asset;
+      if (typeof rawAsset !== 'object' || rawAsset === null) return fail('INVALID_INPUT');
+      const assetKind = rawAsset.kind;
+      let isNative: boolean;
+      let contract: string | undefined;
+      if (assetKind === 'native') {
+        isNative = true;
+      } else if (assetKind === 'trc20') {
+        isNative = false;
+        contract = rawAsset.contract;
+        decodeTronAddress(contract);
+      } else {
+        return fail('INVALID_INPUT');
+      }
+      if (typeof amount !== 'bigint' || amount <= 0n || amount > (isNative ? I64_MAX : U256_MAX)) {
+        return fail('INVALID_AMOUNT');
+      }
       return {
         family: 'tron',
         chainId,
@@ -163,14 +197,17 @@ export function createTronAdapter(deps: TronAdapterDeps): TronChainAdapter {
         netAmount: amount,
         feeAmount: 0n,
         build(b) {
-          decodeTronAddress(b.payer);
-          const s = deriveTronStealth(inv.recipient, b.rng);
-          if (s.stealthAddress === b.payer) return fail('INVALID_INPUT');
+          if (typeof b !== 'object' || b === null) return fail('INVALID_INPUT');
+          const payer = b.payer;
+          decodeTronAddress(payer);
+          const s = deriveTronStealth(recipientStr, b.rng);
+          if (s.stealthAddress === payer) return fail('INVALID_INPUT');
+          const expirationMs = b.expirationMs;
           const common = {
-            owner: b.payer,
+            owner: payer,
             refBlock: b.refBlock,
             timestampMs: b.timestampMs,
-            ...(b.expirationMs === undefined ? {} : { expirationMs: b.expirationMs }),
+            ...(expirationMs === undefined ? {} : { expirationMs }),
             memo: s.memo,
           };
           let tx: UnsignedTronTx;
@@ -178,8 +215,9 @@ export function createTronAdapter(deps: TronAdapterDeps): TronChainAdapter {
           if (contract === undefined) {
             tx = buildTrxTransfer({ ...common, to: s.stealthAddress, amountSun: amount });
           } else {
-            if (b.feeLimitSun === undefined) return fail('INVALID_INPUT');
-            fee = b.feeLimitSun;
+            const feeLimit = b.feeLimitSun;
+            if (typeof feeLimit !== 'bigint') return fail('INVALID_INPUT');
+            fee = feeLimit;
             tx = buildTrc20Transfer({ ...common, contract, to: s.stealthAddress, amount, feeLimitSun: fee });
           }
           return {
@@ -187,19 +225,34 @@ export function createTronAdapter(deps: TronAdapterDeps): TronChainAdapter {
             stealthAddress: s.stealthAddress,
             ephemeralPublicKey: s.ephemeralPublicKey,
             viewTag: s.viewTag,
-            preview: { from: b.payer, to: s.stealthAddress, asset: contract ?? 'native', amount, feeLimitSun: fee },
+            preview: { from: payer, to: s.stealthAddress, asset: contract ?? 'native', amount, feeLimitSun: fee },
           };
         },
       };
     },
     scan(range, keys, signal) {
-      if (deps.rpc === undefined) return fail('UNSUPPORTED');
-      return scanTron(deps.rpc, {
-        fromBlock: range.fromBlock,
-        ...(range.toBlock === undefined ? {} : { toBlock: range.toBlock }),
-        viewingSecret: keys.viewingSecret,
-        spendingPublicKey: keys.spendingPublicKey,
-        ...(deps.trustedTokens === undefined ? {} : { trustedTokens: deps.trustedTokens }),
+      if (rpc === undefined) return fail('UNSUPPORTED');
+      if (
+        typeof range !== 'object' ||
+        range === null ||
+        typeof keys !== 'object' ||
+        keys === null ||
+        typeof signal !== 'object' ||
+        signal === null ||
+        typeof signal.aborted !== 'boolean'
+      ) {
+        return fail('INVALID_INPUT');
+      }
+      const fromBlock = range.fromBlock;
+      const toBlock = range.toBlock;
+      const viewingSecret = keys.viewingSecret;
+      const spendingPublicKey = keys.spendingPublicKey;
+      return scanTron(rpc, {
+        fromBlock,
+        ...(toBlock === undefined ? {} : { toBlock }),
+        viewingSecret,
+        spendingPublicKey,
+        ...(trustedTokens === undefined ? {} : { trustedTokens }),
         signal,
       });
     },
