@@ -134,7 +134,7 @@ Keep original files and browser data until the restored identity and history hav
     **Still open: audit S3-10 and S3-11.** `scripts/embed-sri.mjs` (content-addressed SDK copy, `embed-sri.json` with the SHA-384 SRI
     value, immutable `_headers` rule) and `scripts/csp.mjs` (`GHOSTPAY_CONNECT_ORIGINS` narrows `connect-src`) are unit-tested
     (`src/buildScripts.test.ts`) but **not wired into `npm run build`**: `dist/` has no content-addressed SDK file and no SRI value, and
-    `connect-src` stays broad whatever `GHOSTPAY_CONNECT_ORIGINS` is set to.
+    `connect-src` stays broad whatever `GHOSTPAY_CONNECT_ORIGINS` is set to. The origin parser is strict (PR #836 salvage): it refuses wildcards, quotes, `;`, whitespace and credentials, and its error never echoes the rejected value.
 21. **Bundle scan allowlist.** The scan fails on `eval`, `new Function`, `Function()`, string timers, `document.write`, `insertAdjacentHTML`,
     `outerHTML=`, `importScripts`, stray `Math.random`, any `innerHTML=` outside two React DOM fingerprints, any
     `dangerouslySetInnerHTML:`/`=` use, source maps, `@font-face`, remote CSS, inline HTML, shipped manifests and any URL host not in

@@ -7290,3 +7290,24 @@ Zero open PR overlap on `packages/policy-scheme/src/**` verified (PR #1037 is de
 - `@ghostpay/payer-sponsor`: `npm run typecheck` PASS; `vitest run --coverage=false` PASS (**15 passed | 1 skipped `e2e.anvil.test.ts` (16), 150 passed | 4 skipped (154)**).
 - `@ghostpay/web`: `npm run typecheck` PASS; `vitest run src/features/policy --coverage=false` PASS (**21 passed | 1 skipped `paymentEvidence.anvil.test.ts` (22), 275 passed | 4 skipped (279)**).
 - Independent read-only code review (`23b79c1bf5b098f3bfb613e1ec13207b`): **PASS (0 Critical, 0 High, 0 Medium, 0 Low)**.
+
+### antigravity-consolidation-batch4 (2026-12-21)
+- **Worker:** `antigravity-consolidation-batch4`
+- **Branch:** `integration/batch-4-20261221`
+- **Base SHA:** `50135e9c74f614fc830256551adfce4714ad506b`
+- **Owned paths:** consolidation of `#1056` (`package-lock.json` `semver`), `#1061` (`apps/web/scripts/csp.mjs`), `#1062` (`packages/address-safety`), and `docs/ai/HANDOFF.md`
+- **Acceptance criteria:** clean build, typecheck, lint, `address-safety` + `payment-uri` + `apps/web` CSP/displayText/sweep Vitest suites, `third-party-table.mjs --check`, `package-map.mjs --check`, and `secrets-and-egress`.
+
+## Lane priv-csp — strict CSP connect origins (2026-12-21)
+
+Worker: Claude Code (`other lanes`, session `01Tj2YcyvpwMgZtLj5K6Prrh`). Branch: `claude/blissful-bell-ag1y3u`, base main `26af5911` (the change applies unchanged to #1033 head `9406a47e`). Lead swarm (`01Tj2YcypbtSa82hqa55uLmD`, branch `claude/quirky-fermat-ftbz2m`) holds pay, deps, rec, ui-res, cancel, c01, e2e, sdk, Tor and pay2; this lane does not touch those.
+
+Owned paths: `apps/web/scripts/csp.mjs`, `apps/web/src/buildScripts.test.ts` (csp block only), one sentence in `apps/web/DEVIATIONS.md` item 20, this claim.
+
+Acceptance: `parseOrigins` and `connectSrc` refuse wildcards, quotes, `;`, whitespace, backtick and credentials, and never echo the rejected value; tests red on the old parser and green on the new one; web typecheck and eslint clean. Not touched: `scanPrivacy.ts`, `relayerClient.ts` (Tor lane), workflows, stopped products.
+# `@ghostpay/address-safety` hardening: bounded lists, blank/noncharacter/stacked-mark rejection (2026-12-21)
+
+Worker: Claude Code, session `session_01Tj2YcxuZG3pyFjLRpcZ7vh`, branch `claude/beautiful-euler-li21j2`, base main `26af5911`. Another free core lane next to the open hardening PRs (#1041-#1060); among all open PRs only draft #835 (one test file, `text.test.ts`) and Dependabot #1037 (manifest) touch `packages/address-safety`.
+Owned paths: `packages/address-safety/src/{address,meta,text,errors,index}.ts`, the new `hardening.regressions.test.ts` and `hardening.fuzz.test.ts`, small edits to `address-safety.fuzz.test.ts` and `parity-regression.test.ts` (reason list, one NFC-length input), `packages/address-safety/DEVIATIONS.md`, this entry.
+Not touched: `apps/web/**` (its `displayText.ts` keeps its own script and hostile-character lists; see DEVIATIONS item 8), `packages/payment-uri`, other packages, contracts, workflows, dependencies.
+Acceptance: red tests first; list checks read each length once and refuse lists over 10,000; `payeeTrust` stops at 10,000 pinned entries; sanitizer refuses noncharacters, U+2800 and runs of more than four `Mn`/`Me` marks; 10,000-case seeded fuzz; package coverage thresholds unchanged. Unaudited, no activation.
