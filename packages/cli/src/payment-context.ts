@@ -230,7 +230,13 @@ export async function rpcSession(ctx: Ctx, a: Parsed, chain: ChainConfig, purpos
       const allowance = Math.min(init.maxBytes, availableBytes);
       reservedBytes += allowance;
       try {
-        const text = await inner.send(url, body, { timeoutMs: Math.min(init.timeoutMs, remaining), maxBytes: allowance });
+        // Forward the caller's AbortSignal so cancelling a command stops the in-flight request; the
+        // inner transport composes it with the (budget-clamped) timeout below.
+        const text = await inner.send(url, body, {
+          timeoutMs: Math.min(init.timeoutMs, remaining),
+          maxBytes: allowance,
+          ...(init.signal === undefined ? {} : { signal: init.signal }),
+        });
         const bytes = new TextEncoder().encode(text).length;
         // Do not trust injected or nonconforming transports to enforce maxBytes.
         if (bytes > allowance) throw new ChainAdapterError('RESPONSE_TOO_LARGE', 'RPC response exceeds its reserved byte limit');
