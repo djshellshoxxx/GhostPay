@@ -1,5 +1,46 @@
 # AI development handoff
 
+## Consolidation Batch 5 (parallel 5-team wave) · 2026-12-22 UTC
+
+- **Branch & base:** `integration/batch-5-20261222` branched from `origin/main` `61bde7ab235d11cb86a99ff7961f92db56109eca`. Enforced `STOP_WORK_20261125.md`, `OWNER_SCOPE_20261215_PPV2_HOLD.md`, and `SCOPE_RECONCILIATION_20261216.md`: zero new third-party deps, no locale/lockfile churn, zero changes to the ten stopped products or paused/canceled/frozen cryptography, and all donor branch refs preserved intact on `origin`.
+- **Merged / integrated scope (5 disjoint parallel teams):**
+  - **Team 1 — Core CLI & receipt verification:**
+    - `BL-03` residual (`packages/cli/src/backup-data.ts`, `backup-data.test.ts`): mapped `error.reconciliationLedger.theLocalReconciliationLedgerReachedItsStorageLimit` → `RECONCILIATION_STORAGE_LIMIT` and `error.reconciliationVault.encryptedReconciliationDataExceedsItsSafetyLimit` → `RECONCILIATION_SIZE_LIMIT`.
+    - `RCPT-I1` (`packages/ux-receipts/src/verify.ts`, `verify.rcpt-i1.test.ts`): added optional `lookupTimeoutMs`/`minConfirmations` on `VerifyOptions` (safe timer cleanup, suppressed late rejections) and single-read-snapshotted `confirmations`/`blockHash`/`assetDecimals`/`assetContract` on `ChainFacts` (`RCPT-L2` preserved; `assetDecimals` compared; `assetContract` type-validated while `AssetInfo` stays strictly `{ symbol, decimals }`).
+  - **Team 2 — Web core UX, accessibility & bidi isolation:**
+    - `BL-08`: replaced text-only `policy.error.noRpc` (`PolicyReceive.tsx`, `PolicyView.tsx`) and `walletAttempts.rpcRequired` (`WalletAttempts.tsx`) with `NeedsRpcNotice`; added `NeedsRpcNotice` on post-approval RPC removal in `Pay.tsx` preserving approved-payment wording; added both keys to `NEEDS_RPC_KEYS` (`NeedsRpcNotice.tsx`) and cleared `followUps` (`NeedsRpcNotice.test.tsx`).
+    - `BL-09`: passed `labelContextId` from `Scan.tsx` into `StealthExportPayment.tsx` and `ReceiptPanel.tsx`; forwarded optional `id`/`ariaLabelledBy` on `CopyButton` (`Common.tsx`) for `"Copy receipt JSON"`; updated `Scan.test.tsx`, `Scan.stealthExport.test.tsx`, and 11 `apps/web/e2e/` Scan-card button queries to anchored prefix regexes.
+    - `BL-10`: split multi-line memos into one `<bdi dir="auto">` per line preserving `\n` in `Pay.tsx` and `PrintableBill.tsx`, removed duplicate `safeText(inv.memo)` call in `Pay.tsx`, and rendered `pay.memo.flagged` outside isolates on `PrintableBill.tsx`.
+  - **Team 3 — Unmerged hardening PR salvage:**
+    - **PR `#911`** (`origin/pr-911` `4b612dcc`, `packages/ops-monitor/**`, 27 files): SSRF/ReDoS/metrics/atomic-write hardening, `::ffff:0:0/96` IPv4-mapped IPv6 `BlockList` fix, 10k seeded fuzz suite (6 inherited EOF blank lines trimmed).
+    - **PR `#973`** (`origin/pr-973` `554dff17`, `packages/hygiene/**`, 7 files): P08 local linkability & cluster risk analysis (verified dormant/unwired from `apps/web`).
+  - **Team 4 — Workflow pin consistency & docs reconciliation:**
+    - **PR `#1036`** + pin alignment (12 `.github/` files): aligned `actions/setup-node` (`8fccf151` `v7.2.0`), `actions/cache` + `actions/cache/restore` (`55cc8345` `v6.1.0`), `actions/setup-python` (`6d4fd22b` `v7.1.0`), `actions/upload-pages-artifact` (`184611a9` `v5.0.1`), `openai/codex-action` (`7c536bb5` `v1`), and `peter-evans/create-pull-request` (`197560e4` `v8.1.4`) with zero SHA skew.
+    - **PR `#1002`**: ported `docs/handoffs/consolidation-20261118/BRANCH_PROTECTION.md` and `docs/developer/ci.md`.
+    - **PR `#1068`**: reconciled `docs/engineering/SECURITY_FINDINGS.md` (`JRNL-L4`, `RCPT-L1`, `RCPT-L2`, `RCPT-I1`) and `docs/engineering/BUG_HUNT_20261203.md` (`#1–#5`) with real Batch 5 Vitest counts.
+- **Verification executed (Node `v22.23.5`, Python `3.12.16`, Chromium `/usr/bin/google-chrome`, `npm` `12.2.2`):**
+  - `bash scripts/scan-secrets.sh`, `node scripts/check-tx-review-guard.mjs`, `node scripts/i18n/check.mjs` (4 catalogs, 0 errors), `bash scripts/check-actions-pinned.sh` (129/129 pinned, 0 skewed), `git diff --check`: PASS.
+  - `node --test scripts/tests/*.test.mjs scripts/agent/*.test.mjs scripts/pages/*.test.mjs`: **631/631 passed** (0 failed, 0 skipped).
+  - `python3 scripts/tests/audit-cli.test.py`: **13/13 OK**; `python3 scripts/tests/audit-permissions.test.py`: **16/16 OK**.
+  - `npm run build` (all libraries, `@ghostpay/relayer`, `@ghostpay/web`), `npm run typecheck` (all 69 workspaces), and `npm run lint` (first 68 workspaces in combined run; standalone `npm -w @ghostpay/web run lint` exit 0 after combined task timed out on the last workspace): PASS.
+  - Vitest: `@ghostpay/cli` **48/48 files (1,139/1,139)**, `@ghostpay/ux-receipts` **15/15 files (252/252)** incl. `verify.accessor-boundary` **11/11** & `verify.rcpt-i1` **47/47**, `@ghostpay/ops-monitor` **10/10 files (170/170)**, `@ghostpay/hygiene` **11/11 files (191/191)**, `@ghostpay/payment-uri` **2/2 files (18/18)**, `@ghostpay/chain-adapters` `rpcUrlTransportAgreement` **6/6**, `@ghostpay/web` targeted **14/14 files (156/156)** (incl. `JRNL-L4` 3/3, `BUG_HUNT` `#4` 11/11, `#5` 4/4, `NeedsRpcNotice` 25/25, `SafeText.bidi` 13/13, `Scan.matchCards.a11y` 9/9).
+  - Playwright E2E (`GHOSTPAY_LOCAL_BUILD_PROFILE=lean`, Chromium): **47/47 passed** (`app`, `c05-signed-invoices`, `c07-durable-attempts`, `c09-encrypted-history-reconciliation`, `print-targets`, `receipt-lean`, `sensitive-clipboard`, `stopped-scan-payment-export`).
+- **Not run / external blockers:**
+  - `forge test` not run (Foundry/`forge`/`anvil`/`solc` absent in this VM).
+  - `scripts/qualify-lean.sh` two-build SBOM check not run (requires `npm 10.9.x`; local VM has `npm 12.2.2`).
+  - Hosted GitHub Actions remain blocked before job startup by the account billing cap; `statusCheckRollup` is not readable by this integration token.
+- **Team 5 read-only PR & dependency triage (against `61bde7ab`):**
+
+| PR | Area | Scope Status | Conflict / Deps | Disposition | Key Rationale & Blocker |
+| --- | --- | --- | --- | --- | --- |
+| `#1066` | `npm-minor-patch` (17 updates; replaces closed `#1064`) | Violates `BL-07` & touches frozen P14 | `merge-tree` clean; no root `package.json` change | Owner Decision | Bundles `viem 2.58.14` without updating root override `2.57.13` (`BL-07`); `TS2322` in canceled `zama-sdk.ts`; bumps `ffjavascript`/`snarkjs` in frozen P14. Split `viem` and drop P14 bumps. |
+| `#1065` | `npm-major` (12 updates) | High breaking risk; touches canceled FHE pkg | `merge-tree` clean; no root `package.json` change | Owner Decision | Bulk major churn (`typescript 7`, `@scure/* 2.x`, `hardhat 3`, `chai 6`, `jsdom 31`, `fast-check 5`, `@types/node 26`) + edits canceled `confidential-contracts/package.json`. Split per package. |
+| `#954` | `selective-disclosure` encrypted `AtomicRecordStore` + IDB | In-scope / dormant (`deferred`) | Conflicts: `THIRD_PARTY.md`, `ACTIVE_WORK.md`; devDep `fake-indexeddb@6.2.9` | Safe Next Batch (optional dormant) | Uses `@ghostpay/secret-box`; zero runtime deps; needs rebase and `npm 10.9.x` SBOM check if included. |
+| `#968` | `net-transport` RFC 9180 HPKE / RFC 9458 OHTTP | Custom crypto (`OWNER_SCOPE_20261215`) | Conflict: `ACTIVE_WORK.md`; zero new deps | Owner Decision | Hand-rolls `src/hpke.ts` (448 lines); requires necessity + specialist review or audited upstream library. |
+| `#970` | `pir-two-server` / `scan-source` BGI-16 DPF-PIR | Custom crypto + non-static backend | Conflict: `ACTIVE_WORK.md`; zero new deps | Owner Decision | Hand-rolls `src/dpf.ts` (279 lines) + requires two non-colluding PIR servers outside static Pages beta. |
+| `#976` | `p10-private-submission` offline testnet review | Not stopped; dormant (`deferred`) | Conflict: `ACTIVE_WORK.md`; zero new deps | Safe Next Batch (optional dormant) | Pure offline TS helpers + tests; unmounted; zero overlap with `main`. |
+| `#977` | `ghostpayouts` offline payout CSV review (`F07 ≠ P07`) | Not stopped; dormant (`deferred`) | Conflict: `ACTIVE_WORK.md`; zero new deps | Safe Next Batch (optional dormant) | Pure offline review + dormant components; optional follow-up to replace deep relative type imports with `@ghostpay/merchant-billing`. |
+
 ## Consolidation Batch 3, #1033 beta integration & Batch 4 · 2026-12-21 UTC
 
 - **Merged onto `main` (all source branch refs preserved intact on `origin`):**
