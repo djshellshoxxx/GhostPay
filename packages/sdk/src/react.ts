@@ -1,3 +1,4 @@
+import { SdkConfigError } from './errors.js';
 import type { FragmentVerification, VerifyFragmentOptions } from './verify.js';
 import { verifyFragment } from './verify.js';
 import { snapshotPins } from './builder.js';
@@ -37,10 +38,14 @@ export interface ReactHooks {
  * Creates React hooks bound to the supplied React.
  *
  * @param React Real React (or a compatible subset).
+ * @throws {SdkConfigError} If `React` does not provide `useState` and `useEffect`.
  * @security `useInvoiceVerdict` re-runs on `nowSeconds` changes, so supply a coarse (e.g. per-second) clock
  * value from state rather than `Date.now()` on every render, or it will re-verify each render.
  */
 export function createReactHooks(React: ReactLike): ReactHooks {
+  if (typeof React !== 'object' || React === null || typeof React.useState !== 'function' || typeof React.useEffect !== 'function') {
+    throw new SdkConfigError('React implementation with useState and useEffect is required');
+  }
   return {
     useInvoiceVerdict(fragment, options) {
       const { nowSeconds, expectedChainId, mode, passphrase } = options;

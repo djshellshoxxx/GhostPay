@@ -1,5 +1,6 @@
+// Salvaged from PR #249 (221cfa0d) via #906, adapted: main aborts with ChainAdapterError ABORTED (not the "scan-aborted" sentinel).
 // Salvaged from PR #249 (221cfa0d), adapted: main's window policy has no padBlocks (TM15 extra padding not ported).
-import { ANNOUNCEMENT_TOPIC, CHAINS, ChainAdapterError, type LogFilter } from '@ghostpay/chain-adapters';
+import { ANNOUNCEMENT_TOPIC, CHAINS, ChainAdapterError, type LogFilter, type RpcLog } from '@ghostpay/chain-adapters';
 import { describe, expect, it } from 'vitest';
 import { FAKE_ANNOUNCER } from '../test/fakeManifest';
 import { mockRpc } from '../test/mockRpc';
@@ -18,7 +19,93 @@ const fixedCrypto = { getRandomValues: <T extends ArrayBufferView | null>(a: T):
 } };
 const sleep = (): Promise<void> => Promise.resolve();
 
-describe('window request budget', () => {
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((yes, no) => { resolve = yes; reject = no; });
+  return { promise, resolve, reject };
+}
+
+describe('browser window scheduler cancellation and request budget', () => {
+  it.each([0, 1000])('makes no call for a pre-aborted query with windowBlocks=%i', async (windowBlocks) => {
+    const ctl = new AbortController();
+    ctl.abort(new Error('private cancellation reason'));
+    const inner = mockRpc(chain.chainId, (method) => method === 'eth_blockNumber' ? '0x1388' : []);
+    const client = createWindowedScanClient(inner, {
+      chain, announcer: FAKE_ANNOUNCER, policy: { windowBlocks, jitterMs: [0, 0] },
+      signal: ctl.signal, sleep, cryptoApi: fixedCrypto,
+    });
+    await expect(client.getLogs(filter())).rejects.toMatchObject({ code: 'ABORTED' });
+    expect(inner.calls).toEqual([]);
+  });
+
+  it.each(['implicit query head', 'explicit head'] as const)('does not accept an %s response after cancellation', async (kind) => {
+    const ctl = new AbortController();
+    const pending = deferred<string>();
+    const inner = mockRpc(chain.chainId, (method) => method === 'eth_blockNumber' ? pending.promise : []);
+    const client = createWindowedScanClient(inner, {
+      chain, announcer: FAKE_ANNOUNCER, policy: { windowBlocks: 1000, jitterMs: [0, 0] },
+      signal: ctl.signal, sleep, cryptoApi: fixedCrypto,
+    });
+    const request = kind === 'implicit query head' ? client.getLogs(filter()) : client.blockNumber();
+    const rejected = expect(request).rejects.toMatchObject({ code: 'ABORTED' });
+    expect(inner.calls.map((c) => c.method)).toEqual(['eth_blockNumber']);
+    ctl.abort();
+    pending.resolve('0x1388');
+    await rejected;
+    expect(inner.calls.map((c) => c.method)).toEqual(['eth_blockNumber']);
+  });
+
+  it.each(['grid window', 'final window', 'provider-sized range', 'provider-limit rejection'] as const)(
+    'rejects a late %s response and schedules no following request', async (kind) => {
+      const ctl = new AbortController();
+      const pending = deferred<readonly RpcLog[]>();
+      const entered = deferred<void>();
+      let logRequests = 0;
+      const inner = mockRpc(chain.chainId, (method) => {
+        if (method === 'eth_blockNumber') return '0x1388';
+        if (method === 'eth_getLogs' && ++logRequests === 1) { entered.resolve(); return pending.promise; }
+        return [];
+      });
+      const client = createWindowedScanClient(inner, {
+        chain, announcer: FAKE_ANNOUNCER,
+        policy: { windowBlocks: kind === 'provider-sized range' ? 0 : 1000, jitterMs: [0, 0] },
+        signal: ctl.signal, sleep, cryptoApi: fixedCrypto,
+      });
+      const request = client.getLogs(filter());
+      const rejected = expect(request).rejects.toMatchObject({ code: 'ABORTED' });
+      await entered.promise;
+      ctl.abort();
+      if (kind === 'provider-limit rejection') pending.reject(new ChainAdapterError('RESPONSE_TOO_LARGE', 'provider limit'));
+      else pending.resolve([]);
+      await rejected;
+      expect(logRequests).toBe(1);
+      await expect(client.getLogs(filter())).rejects.toMatchObject({ code: 'ABORTED' });
+      expect(logRequests).toBe(1);
+    },
+  );
+
+  it('stops before the next dispatch when cancelled during window jitter', async () => {
+    const ctl = new AbortController();
+    const sleeping = deferred<void>();
+    const entered = deferred<void>();
+    let sleeps = 0;
+    const inner = mockRpc(chain.chainId, (method) => method === 'eth_blockNumber' ? '0x1388' : []);
+    const client = createWindowedScanClient(inner, {
+      chain, announcer: FAKE_ANNOUNCER, policy: { windowBlocks: 1000, jitterMs: [1, 1] },
+      signal: ctl.signal, cryptoApi: fixedCrypto,
+      sleep: () => { sleeps++; entered.resolve(); return sleeping.promise; },
+    });
+    const request = client.getLogs(filter(1000n, 2999n));
+    const rejected = expect(request).rejects.toMatchObject({ code: 'ABORTED' });
+    await entered.promise;
+    ctl.abort();
+    sleeping.resolve();
+    await rejected;
+    expect(sleeps).toBe(1);
+    expect(inner.calls.filter((c) => c.method === 'eth_getLogs')).toHaveLength(1);
+  });
+
   it('rejects an excessive window count before allocation, shuffle or log dispatch', async () => {
     let draws = 0;
     const inner = mockRpc(chain.chainId, (method) => method === 'eth_blockNumber' ? '0xc350' : []);

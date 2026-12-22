@@ -1,7 +1,3 @@
-## e2e lane for #1033: three red Playwright cases, 2026-12-22
-
-Claude Code worker on `claude/exciting-knuth-eqlwae`, base #1039 head `276397a691fa45952295332ca4d13d71c85a9031`. Owns only `apps/web/e2e/{c09-encrypted-history-reconciliation,sensitive-clipboard,stopped-scan-payment-export}.spec.ts` and `docs/handoffs/e2e-lane-1033-20261222.md`. Acceptance: the three cases pass in the lean and full profiles with their assertions intact (no skip, no weaker check); no product source change. The tor, pay and rec lanes of #1039 are not claimed here.
-
 ## Standard payment link verification and offline recovery proof, 2026-12-20
 
 Codex product worker on `local/product` at PR #1033 head `c17bed2a2b6b2b38bfe04ec6bf5d6907c8c294b8` owns the invoice verifier, client, React verdict hook, builder, focused tests and README in `packages/sdk`. Acceptance covers successful local verification of a passphrase-protected testnet link using an independent signer pin and chain policy, rejection with missing or incorrect credentials, stale verdict clearance on input changes, and no passphrase or link material in SDK events. Builder defaults and patches must preserve the invoice field consistency checks and stay independent of later caller mutations. Verify the integrated seller and payer readers from disk with existing synthetic fixtures. Preserve release defaults, existing format, wallet signing, and recovery interfaces.

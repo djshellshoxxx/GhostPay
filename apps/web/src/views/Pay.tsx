@@ -35,7 +35,8 @@ import {
   type SweepSimulation,
   type PayContext,
 } from '../lib/pay';
-import { verifyManifestForFlow } from '../lib/manifest';
+import { NO_SECONDARY, openSecondaryReadback, verifyManifestForFlow } from '../lib/manifest';
+import { browserStorage, loadScanPrivacy, privatePathForbidsDirect } from '../lib/scanPrivacy';
 import {
   approvalGenerationKey,
   clearAllApprovalGenerations,
@@ -640,7 +641,14 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
       const rpc = await app.getRpc(p.invoice.chainId);
       if (!current()) return undefined;
       // WEB-APP-01: read the manifest back from the chain before any payment is built from it.
-      const checked = await verifyManifestForFlow(m, rpc);
+      // A configured second RPC must agree (L2-I4) and an unusable one blocks instead of falling back to one provider.
+      // It is not opened without a primary (nothing to cross-check) nor behind a required private path (never contacted
+      // directly, as in Scan).
+      const secondary = rpc === undefined || privatePathForbidsDirect(loadScanPrivacy(browserStorage()))
+        ? NO_SECONDARY
+        : await openSecondaryReadback(() => app.getSecondaryRpc(p.invoice.chainId));
+      if (!current()) return undefined;
+      const checked = await verifyManifestForFlow(m, rpc, secondary, { sleep: services.sleep });
       if (!current()) return undefined;
       if (checked.status !== 'loaded') {
         setCtx(undefined);
@@ -1149,7 +1157,11 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
         const rt = await runtime();
         guard();
         if (contextSettings.current !== app.settings || reviewedSettings.current !== app.settings) {
-          const checked = manifest === undefined ? undefined : await verifyManifestForFlow(manifest, rt.rpc);
+          // Same two-provider rule as the first read-back (L2-I4), except behind a required private path.
+          const secondary = manifest === undefined || rt.rpc === undefined || privatePathForbidsDirect(loadScanPrivacy(browserStorage()))
+            ? NO_SECONDARY
+            : await openSecondaryReadback(() => app.getSecondaryRpc(ctx.review.invoice.chainId));
+          const checked = manifest === undefined ? undefined : await verifyManifestForFlow(manifest, rt.rpc, secondary, { sleep: services.sleep });
           if (checked?.status !== 'loaded') throw new UserFacingError(checked?.status === 'invalid' ? checked.reason : { key: 'pay.error.noManifest' });
           if (reviewInvoice(parsed, rt.nowSeconds(), checked).blockers.length > 0) {
             throw new UserFacingError({ key: 'pay.error.reviewChanged' });
@@ -1314,7 +1326,11 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
         // A handed-off checkout keeps its context when other settings are saved. Before the wallet is asked again, the
         // contracts are read back through the saved RPC saved now; without one, or on a failed check, nothing is asked.
         if (contextSettings.current !== app.settings || reviewedSettings.current !== app.settings) {
-          const checked = manifest === undefined ? undefined : await verifyManifestForFlow(manifest, rt.rpc);
+          // Same two-provider rule as the first read-back (L2-I4), except behind a required private path.
+          const secondary = manifest === undefined || rt.rpc === undefined || privatePathForbidsDirect(loadScanPrivacy(browserStorage()))
+            ? NO_SECONDARY
+            : await openSecondaryReadback(() => app.getSecondaryRpc(ctx.review.invoice.chainId));
+          const checked = manifest === undefined ? undefined : await verifyManifestForFlow(manifest, rt.rpc, secondary, { sleep: services.sleep });
           if (checked?.status !== 'loaded') throw new UserFacingError(checked?.status === 'invalid' ? checked.reason : { key: 'pay.error.noManifest' });
           if (reviewInvoice(parsed, rt.nowSeconds(), checked).blockers.length > 0) {
             throw new UserFacingError({ key: 'pay.error.reviewChanged' });
@@ -1517,7 +1533,11 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
         };
         guardRevoke();
         if (contextSettings.current !== app.settings || reviewedSettings.current !== app.settings) {
-          const checked = manifest === undefined ? undefined : await verifyManifestForFlow(manifest, rt.rpc);
+          // Same two-provider rule as the first read-back (L2-I4), except behind a required private path.
+          const secondary = manifest === undefined || rt.rpc === undefined || privatePathForbidsDirect(loadScanPrivacy(browserStorage()))
+            ? NO_SECONDARY
+            : await openSecondaryReadback(() => app.getSecondaryRpc(ctx.review.invoice.chainId));
+          const checked = manifest === undefined ? undefined : await verifyManifestForFlow(manifest, rt.rpc, secondary, { sleep: services.sleep });
           if (checked?.status !== 'loaded') throw new UserFacingError(checked?.status === 'invalid' ? checked.reason : { key: 'pay.error.noManifest' });
           guardRevoke();
         }

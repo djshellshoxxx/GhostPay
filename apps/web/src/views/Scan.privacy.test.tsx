@@ -284,7 +284,8 @@ describe('Scan privacy (spec 10)', () => {
     expect(request).not.toHaveBeenCalled();
     await user.type(screen.getByLabelText('Start block'), '1234');
     await user.click(screen.getByRole('button', { name: 'Start scan' }));
-    expect(await screen.findByText(SOURCE_TRANSLATOR.t('scan.error.manifestMismatch'))).toBeTruthy();
+    // The refusal names the cause (L2-I4): disagreement between the providers, or the second RPC failing.
+    expect(await screen.findByText(SOURCE_TRANSLATOR.t(problem === 'unavailable' ? 'scan.error.secondRpc' : 'scan.error.manifestDisagree'))).toBeTruthy();
     expect(request).toHaveBeenCalled();
     expect(worker).not.toHaveBeenCalled();
     expect([...primary.calls, ...secondary.calls].some((c) => c.method === 'eth_getLogs')).toBe(false);

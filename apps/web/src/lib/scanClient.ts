@@ -1065,12 +1065,15 @@ function parseCursor(text: string): ScanCursor | undefined {
   const o = JSON.parse(text) as { nextBlock?: unknown; last?: { number?: unknown; hash?: unknown } };
   if (typeof o.nextBlock !== 'string' || !/^\d{1,20}$/.test(o.nextBlock)) return undefined;
   const last = o.last;
+  if (last === undefined) return { nextBlock: BigInt(o.nextBlock) };
+  // A present but malformed reorg anchor makes the whole slot untrusted (fail closed, like other damaged local state):
+  // resuming without it would skip the reorg check, so the scan restarts from the user's chosen block instead.
   // Block hashes are compared case-insensitively everywhere (sameCursor, reorg checks). A cursor saved with uppercase hex
   // (INV-C05) keeps its reorg anchor and is normalised to lowercase on read.
-  if (last !== undefined && typeof last.number === 'string' && /^\d{1,20}$/.test(last.number) && typeof last.hash === 'string' && /^0x[0-9a-fA-F]{64}$/.test(last.hash)) {
+  if (typeof last === 'object' && last !== null && typeof last.number === 'string' && /^\d{1,20}$/.test(last.number) && typeof last.hash === 'string' && /^0x[0-9a-fA-F]{64}$/.test(last.hash)) {
     return { nextBlock: BigInt(o.nextBlock), last: { number: BigInt(last.number), hash: last.hash.toLowerCase() as `0x${string}` } };
   }
-  return { nextBlock: BigInt(o.nextBlock) };
+  return undefined;
 }
 
 /** localCheckpointStore's read result when getItem throws (distinct from an empty or malformed slot). */
