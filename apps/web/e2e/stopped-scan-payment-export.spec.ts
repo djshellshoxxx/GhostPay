@@ -72,7 +72,7 @@ test('a cancelled scan keeps unsaved payments hidden, then the rescanned payment
   await expect(scan.getByText(/^Finished\./)).toBeVisible();
   stopped = true;
 
-  const toggle = row.getByRole('button', { name: 'Payment details', exact: true });
+  const toggle = row.getByRole('button', { name: /^Payment details\b/ });
   await expect(toggle).toBeVisible();
   await toggle.click();
   const details = row.getByRole('region', { name: 'Payment details' });

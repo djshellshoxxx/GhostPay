@@ -321,7 +321,7 @@ describe('Scan and receive', () => {
     expect(screen.getByText(/2\.5 USDC/, { selector: 'dd' })).toBeTruthy();
     const invoiceDigest = `0x${'b'.repeat(64)}`;
     await user.type(screen.getByLabelText('Invoice digest (entered manually)'), invoiceDigest);
-    await user.click(screen.getByRole('button', { name: 'Sign receipt' }));
+    await user.click(screen.getByRole('button', { name: /^Sign receipt\b/ }));
     const json = await screen.findByLabelText<HTMLTextAreaElement>('Signed receipt JSON');
     const decoded: unknown = JSON.parse(json.value);
     expect(verifyReceipt(decoded)).toBe(true);

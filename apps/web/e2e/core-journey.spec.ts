@@ -574,10 +574,10 @@ test('core journey: keys -> signed invoice -> consented payment -> scan -> bound
     await panel.getByLabel('I consent to opening this invoice locally to bind the receipt.').check();
     await panel.getByRole('button', { name: 'Validate invoice for receipt' }).click();
     await expect(panel.getByText(/Validated invoice matches this scan/)).toBeVisible();
-    await expect(panel.getByRole('button', { name: 'Sign receipt', exact: true })).toBeDisabled();
+    await expect(panel.getByRole('button', { name: /^Sign receipt\b/ })).toBeDisabled();
     await expect(s.getByLabel('Signed receipt JSON')).toHaveCount(0);
     await panel.getByLabel('I consent to signing these invoice and payment facts.').check();
-    await panel.getByRole('button', { name: 'Sign receipt', exact: true }).click();
+    await panel.getByRole('button', { name: /^Sign receipt\b/ }).click();
     const receiptText = await panel.getByLabel('Signed receipt JSON').inputValue();
     const receipt: unknown = JSON.parse(receiptText);
     expect(verifyReceipt(receipt)).toBe(true);

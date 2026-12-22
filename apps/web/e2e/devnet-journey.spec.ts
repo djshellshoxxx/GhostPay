@@ -188,7 +188,7 @@ test('real chain: keys -> signed invoice -> consented payment (pending, then inc
     await panel.getByRole('button', { name: 'Validate invoice for receipt' }).click();
     await expect(panel.getByText(/Validated invoice matches this scan/)).toBeVisible();
     await panel.getByLabel('I consent to signing these invoice and payment facts.').check();
-    await panel.getByRole('button', { name: 'Sign receipt', exact: true }).click();
+    await panel.getByRole('button', { name: /^Sign receipt\b/ }).click();
     const receiptText = await panel.getByLabel('Signed receipt JSON').inputValue();
     const receipt: unknown = JSON.parse(receiptText);
     expect(verifyReceipt(receipt)).toBe(true);

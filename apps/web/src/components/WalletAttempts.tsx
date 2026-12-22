@@ -9,11 +9,17 @@ import { SOURCE_TRANSLATOR, useI18nOptional } from '../i18n/context';
 import type { Translator } from '../i18n/translator';
 import { displayMessage, captureUserMessage, UserFacingError, type DisplayMessage } from '../lib/errors';
 import { Mono, Notice } from './Common';
+import { isNeedsRpcMessage, NeedsRpcNotice } from './NeedsRpcNotice';
 import { useWalletDisclosure } from './WalletDisclosure';
 import { WalletAttemptsBackup } from './WalletAttemptsBackup';
 import { ServicesContext } from '../lib/services';
+import { AppContext } from '../state';
 import { connectWallet, walletWarnings, type WalletInfo, type WalletSession } from '../lib/wallet';
 import { scopeWalletRpc, useWalletPrivacy, type WalletPrivacyScope } from '../lib/useWalletPrivacy';
+
+// Keep matching walletAttempts.rpcRequired locally until NeedsRpcNotice.tsx adds it to NEEDS_RPC_KEYS.
+const isAttemptRpcRequired = (msg: DisplayMessage | undefined): boolean =>
+  isNeedsRpcMessage(msg) || (typeof msg === 'object' && msg.key === 'walletAttempts.rpcRequired');
 
 type GetRpc = (chainId: number) => Promise<RpcClient | undefined>;
 
@@ -46,6 +52,7 @@ function AttemptRow({ attempt, getRpc, t, capture }: {
   readonly t: Translator['t'];
   readonly capture: () => WalletPrivacyScope;
 }): ReactNode {
+  const hasApp = useContext(AppContext) !== undefined;
   const [outcome, setOutcome] = useState<AttemptResolution>();
   const [replacement, setReplacement] = useState('');
   const [busy, setBusy] = useState(false);
@@ -103,7 +110,9 @@ function AttemptRow({ attempt, getRpc, t, capture }: {
     </>}
     {outcome !== undefined && <p role="status" className="status">{statusText(outcome, attempt, t)}</p>}
     {outcome?.state === 'replaced' && <p>{t('walletAttempts.replacementHash')}: <Mono>{outcome.hash}</Mono></p>}
-    {error !== undefined && <Notice kind="error">{displayMessage(error, t)}</Notice>}
+    {error !== undefined && (hasApp && isAttemptRpcRequired(error)
+      ? <NeedsRpcNotice kind="error">{displayMessage(error, t)}</NeedsRpcNotice>
+      : <Notice kind="error">{displayMessage(error, t)}</Notice>)}
     <button type="button" className="btn" disabled={busy} onClick={() => {
       let scope: WalletPrivacyScope;
       try { scope = lease(); } catch { return; }

@@ -96,10 +96,10 @@ export async function scanOnePayment(page: Page, stealthAddress: string, opts: {
 
 /** Opens "Payment details" of a match and returns the labelled section. */
 export async function openDetails(match: Locator): Promise<Locator> {
-  const toggle = match.getByTestId('payment-details').getByRole('button', { name: 'Payment details', exact: true });
+  const toggle = match.getByTestId('payment-details').getByRole('button', { name: /^Payment details\b/ });
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-  const details = match.getByRole('region', { name: 'Payment details', exact: true });
+  const details = match.getByRole('region', { name: /^Payment details\b/ });
   await expect(details).toBeVisible();
   return details;
 }

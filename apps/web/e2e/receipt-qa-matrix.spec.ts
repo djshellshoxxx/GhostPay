@@ -51,7 +51,7 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 375, height: 667 
 
     // A hostile / malformed invoice fragment is rejected locally and never navigated to.
     await panel.getByLabel('Signed invoice link or fragment').fill('javascript:alert(1)//https://evil.example/x');
-    await panel.getByRole('button', { name: 'Sign receipt', exact: true }).click();
+    await panel.getByRole('button', { name: /^Sign receipt\b/ }).click();
     await expect(page.getByLabel('Signed receipt JSON')).toHaveCount(0);
 
     await auditAccessibility(page, `receipt panel ${viewport.width}px`);

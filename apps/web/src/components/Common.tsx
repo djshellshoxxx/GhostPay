@@ -50,7 +50,13 @@ export function Field(props: {
   );
 }
 
-export function CopyButton(props: { readonly text: string; readonly label: string; readonly autoClearAfterMs?: number }): ReactNode {
+export function CopyButton(props: {
+  readonly text: string;
+  readonly label: string;
+  readonly autoClearAfterMs?: number;
+  readonly id?: string | undefined;
+  readonly ariaLabelledBy?: string | undefined;
+}): ReactNode {
   const delay = useClipboardDelayMs();
   const [result, setResult] = useState<{ readonly text: string; readonly state: 'copied' | 'failed' } | undefined>();
   const attempt = useRef(0);
@@ -65,6 +71,8 @@ export function CopyButton(props: { readonly text: string; readonly label: strin
   return (
     <button
       type="button"
+      id={props.id}
+      aria-labelledby={props.ariaLabelledBy}
       className="btn"
       onClick={() => {
         const text = props.text;

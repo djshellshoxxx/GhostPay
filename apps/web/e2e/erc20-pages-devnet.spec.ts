@@ -222,9 +222,9 @@ test(`ERC-20 ${mode}: approved payment, final scan and receipt, then recovered o
     await signed.getByLabel('I consent to opening this invoice locally to bind the receipt.', { exact: true }).check();
     await signed.getByRole('button', { name: 'Validate invoice for receipt', exact: true }).click();
     await expect(signed.getByText(/Validated invoice matches this scan/)).toBeVisible();
-    await expect(signed.getByRole('button', { name: 'Sign receipt', exact: true })).toBeDisabled();
+    await expect(signed.getByRole('button', { name: /^Sign receipt\b/ })).toBeDisabled();
     await signed.getByLabel('I consent to signing these invoice and payment facts.', { exact: true }).check();
-    await signed.getByRole('button', { name: 'Sign receipt', exact: true }).click();
+    await signed.getByRole('button', { name: /^Sign receipt\b/ }).click();
     const sellerReceipt: unknown = JSON.parse(await signed.getByLabel('Signed receipt JSON', { exact: true }).inputValue());
     expect(verifyReceipt(sellerReceipt)).toBe(true);
     expect(sellerReceipt).toMatchObject({ invoiceDigest: digest, chainId: 84532, asset: fixture.usdc.toLowerCase(), amountMinorUnits: NET.toString(), txHash: payHash.toLowerCase(), stealthAddress: stealth.toLowerCase(), signerPublicKey: backup.identity.signer });
