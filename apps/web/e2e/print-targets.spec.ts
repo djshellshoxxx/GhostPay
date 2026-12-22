@@ -59,7 +59,7 @@ test('printing the second signed receipt shows only its transaction beside anoth
     await panel.getByLabel('I consent to opening this invoice locally to bind the receipt.').check();
     await panel.getByRole('button', { name: 'Validate invoice for receipt' }).click();
     await panel.getByLabel('I consent to signing these invoice and payment facts.').check();
-    await panel.getByRole('button', { name: 'Sign receipt', exact: true }).click();
+    await panel.getByRole('button', { name: /^Sign receipt\b/ }).click();
     const signed = parseVerifiedReceipt(await panel.getByLabel('Signed receipt JSON').inputValue());
     expect(signed.txHash).toBe(payment.txHash);
   }
@@ -78,7 +78,7 @@ test('printing the second signed receipt shows only its transaction beside anoth
   await expect(page.locator('[data-print-target]')).toHaveCount(0);
 
   await page.evaluate(() => { window.print = () => { performance.mark('receipt-print-request'); }; });
-  await receipts.nth(1).getByRole('button', { name: 'Print receipt', exact: true }).click();
+  await receipts.nth(1).getByRole('button', { name: /^Print receipt\b/ }).click();
   expect(await page.evaluate(() => performance.getEntriesByName('receipt-print-request').length)).toBe(1);
   await page.emulateMedia({ media: 'print' });
   await expect(secondId).toBeVisible();

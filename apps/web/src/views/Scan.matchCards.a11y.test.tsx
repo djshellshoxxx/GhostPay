@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
+import { ghostPayRouterAbi, grossForNet, type Address, type Hex } from '@ghostpay/chain-adapters';
+import { parseMetadata } from '@ghostpay/core-crypto';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { decodeAbiParameters, encodeFunctionData } from 'viem';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PRIVACY_MODE_KEY, resetPrivacyModeForTests } from '../lib/privacyMode';
 import { clearSession, generateSession } from '../lib/session';
@@ -15,8 +18,8 @@ import { makeServices, renderApp } from '../test/render';
 
 // Every payment a scan finds is a card with a fund-moving button and tag controls. Assistive technology lists controls
 // by their accessible name, so identical names ("Sweep this payment" once per card) hide which payment a control acts on.
-// Scope: Sweep, Save tag and the tag input only. The "Payment details" toggle and the receipt buttons come from other components and
-// still repeat their names in every card (a follow-up), so nothing here claims that every button in the list is unique.
+// Scope: Sweep, Save tag, tag input, Payment details toggle, and ReceiptPanel action buttons.
+// CopyButton ("Copy receipt JSON") lives in Common.tsx outside this lane and still repeats its name.
 
 const loaded: Services['loadManifest'] = (id) => Promise.resolve({ status: 'loaded', manifest: backedManifest(id), trust: 'unsigned-dev', warning: 'UNSIGNED DEV MANIFEST: test.' });
 
@@ -32,13 +35,44 @@ beforeEach(() => {
 });
 afterEach(() => { vi.restoreAllMocks(); resetPrivacyModeForTests(); clearSession(); });
 
+const TRANSFER_TOPIC = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
+const topicAddress = (address: string): string => `0x${address.slice(2).toLowerCase().padStart(64, '0')}`;
+
 /** Scans a synthetic chain holding one router payment per spec, all to freshly generated keys. Addresses follow `specs`. */
-async function scanPayments(specs: readonly Spec[], opts: { readonly tagsUnlocked?: boolean; readonly privacyMode?: boolean } = {}): Promise<Found> {
+async function scanPayments(specs: readonly Spec[], opts: { readonly tagsUnlocked?: boolean; readonly privacyMode?: boolean; readonly verified?: boolean } = {}): Promise<Found> {
   const pub = generateSession();
   window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' } }));
   if (opts.privacyMode === true) window.localStorage.setItem(PRIVACY_MODE_KEY, '1');
   const made = specs.map((s) => makeLog({ announcer: FAKE_ANNOUNCER, metaAddress: pub.metaAddress, block: s.block, index: s.index, caller: FAKE_ROUTER, amount: s.amount }));
-  const rpc = withManifestChain(chainWithLogs(84532, 500, made.map((m) => m.log)));
+  const payer = '0x2222222222222222222222222222222222222222' as Address;
+  const entries = made.map((m, i) => {
+    const txHash = `0x${(i + 1).toString(16).padStart(64, '0')}`;
+    const announcement = opts.verified === true ? { ...m.log, transactionHash: txHash } : m.log;
+    const [ephemeral, metadata] = decodeAbiParameters([{ type: 'bytes' }, { type: 'bytes' }], announcement.data as Hex);
+    const parsed = parseMetadata(metadata);
+    const transfer = parsed.kind === 'erc20' ? {
+      address: '0x036cbd53842c5426634e7929541ec2318f3dcf7e',
+      topics: [TRANSFER_TOPIC, topicAddress(payer), announcement.topics?.[2] ?? '0x'],
+      data: `0x${parsed.netAmount.toString(16).padStart(64, '0')}`,
+      blockNumber: announcement.blockNumber,
+      blockHash: announcement.blockHash,
+      transactionHash: txHash,
+      logIndex: `0x${(i * 2).toString(16)}`,
+    } : undefined;
+    return { m, txHash, announcement, ephemeral, metadata, parsed, transfer };
+  });
+  const rpc = withManifestChain(chainWithLogs(84532, 500, entries.map((e) => e.announcement), opts.verified === true ? (method, params) => {
+    if (method === 'eth_getLogs' && (params[0] as { address?: string }).address?.toLowerCase() === '0x036cbd53842c5426634e7929541ec2318f3dcf7e') {
+      return entries.map((e) => e.transfer).filter((t) => t !== undefined);
+    }
+    const txHash = params[0];
+    const hit = entries.find((e) => e.txHash === txHash);
+    if (hit === undefined || hit.parsed.kind !== 'erc20' || hit.transfer === undefined) return undefined;
+    const common = { to: FAKE_ROUTER, from: payer, blockHash: hit.announcement.blockHash, blockNumber: hit.announcement.blockNumber };
+    if (method === 'eth_getTransactionReceipt') return { ...common, status: '0x1', transactionHash: hit.txHash, logs: [hit.transfer, hit.announcement] };
+    if (method === 'eth_getTransactionByHash') return { ...common, hash: hit.txHash, value: '0x0', input: encodeFunctionData({ abi: ghostPayRouterAbi, functionName: 'payERC20', args: [hit.parsed.token, hit.m.stealthAddress as Address, grossForNet(hit.parsed.netAmount), hit.parsed.netAmount, 9999999999n, hit.ephemeral, hit.metadata] }) };
+    return undefined;
+  } : undefined));
   const services = makeServices({ loadManifest: loaded, createRpc: () => Promise.resolve(rpc), createScanWorker: () => new InlineWorker() });
   if (opts.tagsUnlocked === true) {
     // The real tag controls, without a real vault: unlocked and holding no tags yet.
@@ -58,7 +92,11 @@ async function scanPayments(specs: readonly Spec[], opts: { readonly tagsUnlocke
   return { user, addresses: made.map((m) => m.stealthAddress) };
 }
 
-const cardOf = (address: string): HTMLElement => screen.getByText(address).closest('li') as HTMLElement;
+const cardOf = (address: string): HTMLElement => {
+  const cards = [...new Set(screen.getAllByText(address).map((el) => el.closest('li')))];
+  expect(cards).toHaveLength(1);
+  return cards[0] as HTMLElement;
+};
 /** The results list: other views and the navigation have their own "Sweep" and "Save tag" controls. */
 const resultsList = (): HTMLElement => document.querySelector<HTMLElement>('ul.matches') as HTMLElement;
 
@@ -202,5 +240,43 @@ describe('Scan match cards: accessible names (BL-09)', () => {
     expect(document.body.textContent).not.toMatch(/block 120|block 130/);
     await user.click(screen.getByRole('button', { name: 'Reveal details for 30 seconds' }));
     expect(namesIn(resultsList(), 'button', /sweep/i)).toHaveLength(2);
+  });
+
+  it('names Payment details toggle and Sign receipt uniquely per card, even for identical payments', async () => {
+    const same = { block: 150, amount: 3_000_000n };
+    const { user, addresses } = await scanPayments([{ ...same, index: 1 }, { ...same, index: 3 }], { verified: true });
+    const toggles = namesIn(resultsList(), 'button', /^Payment details\b/);
+    const signs = namesIn(resultsList(), 'button', /^Sign receipt\b/);
+    expect(toggles).toHaveLength(2);
+    expect(signs).toHaveLength(2);
+    expect(distinct(toggles)).toBe(true);
+    expect(distinct(signs)).toBe(true);
+    for (const address of addresses) {
+      const card = cardOf(address);
+      const toggle = within(card).getByRole('button', { name: /^Payment details\b/ });
+      const sign = within(card).getByRole('button', { name: /^Sign receipt\b/ });
+      expect(toggle.textContent).toBe('Payment details');
+      expect(sign.textContent).toBe('Sign receipt');
+      expect(cardControlName(card, 'button', /^Payment details\b/)).toMatch(/block 150/);
+      expect(cardControlName(card, 'button', /^Sign receipt\b/)).toMatch(/block 150/);
+      for (const id of [toggle, sign].flatMap((el) => (el.getAttribute('aria-labelledby') ?? '').split(/\s+/))) {
+        const target = document.getElementById(id);
+        expect(target, `aria-labelledby id ${id}`).not.toBeNull();
+        expect(card.contains(target)).toBe(true);
+      }
+    }
+    // Sign both receipts and verify the post-sign receipt action buttons are uniquely named per card too.
+    const digest = `0x${'b'.repeat(64)}`;
+    for (const address of addresses) {
+      const card = cardOf(address);
+      await user.type(within(card).getByLabelText('Invoice digest (entered manually)'), digest);
+      await user.click(within(card).getByRole('button', { name: /^Sign receipt\b/ }));
+      await within(card).findByLabelText('Signed receipt JSON');
+    }
+    for (const label of [/^Download JSON\b/, /^Show receipt QR\b/, /^Print receipt\b/, /^Archive in encrypted vault\b/]) {
+      const names = namesIn(resultsList(), 'button', label);
+      expect(names).toHaveLength(2);
+      expect(distinct(names)).toBe(true);
+    }
   });
 });

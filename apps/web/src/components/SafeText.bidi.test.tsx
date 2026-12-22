@@ -151,6 +151,30 @@ describe('PrintableBill isolates seller text from the amounts around it', () => 
     expect(root.querySelector('.bill-memo')).toBeNull();
     expect(root.querySelectorAll('bdi')).toHaveLength(1);
   });
+
+  it('splits a multi-line memo into one bdi dir=auto per line and preserves newlines', async () => {
+    const line1 = ARABIC_MEMO;
+    const line2 = 'Order #12 (paid in full).';
+    const { root } = await bill({ memo: `${line1}\n${line2}` });
+    const memoParagraph = must(root.querySelector('.bill-memo'), 'bill memo');
+    const bdis = [...memoParagraph.querySelectorAll('bdi')];
+    expect(bdis).toHaveLength(2);
+    expect(bdis.map((el) => el.getAttribute('dir'))).toEqual(['auto', 'auto']);
+    expect(bdis.map((el) => el.textContent)).toEqual([line1, line2]);
+    // The newline separator stays between the two per-line isolates.
+    expect(bdis[0]?.nextSibling?.nodeType).toBe(Node.TEXT_NODE);
+    expect(bdis[0]?.nextSibling?.textContent).toBe('\n');
+    expect(bdis[0]?.nextSibling?.nextSibling).toBe(bdis[1]);
+  });
+
+  it('shows pay.memo.flagged outside the isolate when characters are flagged', async () => {
+    const { root } = await bill({ memo: CONTROL_MEMO });
+    const memoParagraph = must(root.querySelector('.bill-memo'), 'bill memo');
+    const bdis = [...memoParagraph.querySelectorAll('bdi')];
+    expect(bdis).toHaveLength(1);
+    expect(bdis[0]?.textContent).not.toContain('hidden or look-alike');
+    expect(memoParagraph.textContent).toContain('(this text contained hidden or look-alike characters; they are shown as markers)');
+  });
 });
 
 const loaded = (id: number) => () => Promise.resolve({ status: 'loaded' as const, manifest: backedManifest(id) });
@@ -210,6 +234,23 @@ describe('Pay review isolates seller text from the amounts around it', () => {
     expect(after?.nodeType).toBe(Node.TEXT_NODE);
     expect((after?.textContent ?? '').trim().length).toBeGreaterThan(0);
     expect(paragraph.querySelector('strong')?.contains(memo)).toBe(false);
+  });
+
+  it('splits a multi-line memo into one bdi dir=auto per line and preserves newlines', async () => {
+    const line1 = ARABIC_MEMO;
+    const line2 = 'Order #12 (paid in full).';
+    const main = await review({ memo: `${line1}\n${line2}`, description: 'Consulting' }, 'ar', /شكراً/);
+    const first = isolateOf(main, line1);
+    const second = isolateOf(main, line2);
+    const paragraph = must(first.parentElement, 'memo paragraph');
+    expect(second.parentElement).toBe(paragraph);
+    const bdis = [...paragraph.querySelectorAll('bdi')];
+    expect(bdis).toEqual([first, second]);
+    expect(first.nextSibling?.nodeType).toBe(Node.TEXT_NODE);
+    expect(first.nextSibling?.textContent).toBe('\n');
+    expect(first.nextSibling?.nextSibling).toBe(second);
+    expectAlone(first, [...main.querySelectorAll('dd'), ...main.querySelectorAll('code')]);
+    expectAlone(second, [...main.querySelectorAll('dd'), ...main.querySelectorAll('code')]);
   });
 });
 

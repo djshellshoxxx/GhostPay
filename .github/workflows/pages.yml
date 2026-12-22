@@ -82,7 +82,7 @@ jobs:
       # Not ./.github/actions/setup-node-libs: it restores packages/*/dist from the shared libs Actions cache and skips
       # the build on a hit, so a poisoned cache entry would be bundled into the published site (SUPPLY-CHAIN-CI-02,
       # audit L7-M4). Only the npm download cache is used; npm ci checks every tarball against the lockfile.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
           cache: npm
@@ -174,7 +174,7 @@ jobs:
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - name: Package the deployment artifact
         id: archive
-        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           name: ${{ steps.mode.outputs.archive_name }}
           path: ${{ runner.temp }}/pages/site
@@ -190,7 +190,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
       - name: Download the deployment archive by its immutable ID
@@ -240,7 +240,7 @@ jobs:
           fetch-depth: 1
       # No Actions cache anywhere in this workflow (audit L7-M4, SUPPLY-CHAIN-CI-02; pinned by
       # scripts/tests/workflows.test.mjs): libraries, solc and the browser are built or downloaded fresh in every job.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
           cache: npm
@@ -277,7 +277,7 @@ jobs:
           fetch-depth: 1
       # No Actions cache anywhere in this workflow (audit L7-M4, SUPPLY-CHAIN-CI-02; pinned by
       # scripts/tests/workflows.test.mjs): libraries, solc and the browser are built or downloaded fresh in every job.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
           cache: npm
@@ -345,7 +345,7 @@ jobs:
           fetch-depth: 1
       # No Actions cache anywhere in this workflow (audit L7-M4, SUPPLY-CHAIN-CI-02; pinned by
       # scripts/tests/workflows.test.mjs): libraries, solc and the browser are built or downloaded fresh in every job.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
           cache: npm

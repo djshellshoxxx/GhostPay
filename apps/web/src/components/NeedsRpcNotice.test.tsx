@@ -21,9 +21,17 @@ import { makeParsed } from '../test/invoiceFixtures';
 import { MOCK_ACCOUNT, MockWallet } from '../test/mockWallet';
 import { makeServices, renderApp, setHash } from '../test/render';
 import { useAutoApprovedWalletDisclosures } from '../test/walletDisclosure';
+import { findChain } from '@ghostpay/chain-adapters';
+import type { PolicyRecord } from '@ghostpay/policy-scheme';
+import { attemptTxDigest, beginAttempt, finishAttempt } from '../lib/duplicateAttemptJournal';
+import { PolicyReceive } from '../features/policy/PolicyReceive';
+import { PolicyView } from '../features/policy/PolicyView';
+import { POLICY_FLAG } from '../features/policy/flag';
+import type { PolicyChainDeployment } from '../features/policy/chain';
 import type { ScanMatch } from '../lib/scanClient';
 import { Sweep } from '../views/Sweep';
 import { isNeedsRpcMessage, NeedsRpcNotice } from './NeedsRpcNotice';
+import { WalletAttempts } from './WalletAttempts';
 
 beforeEach(() => {
   clearSession();
@@ -64,9 +72,11 @@ describe('isNeedsRpcMessage', () => {
   });
 
   it('leaves no catalog message that asks for an RPC in Settings without the action or a named follow-up', () => {
-    // Surfaces that still show these as text only; finish one, then move its key out of this list.
-    const followUps = ['policy.error.noRpc', 'walletAttempts.rpcRequired'];
-    for (const key of followUps) expect(key in en.messages).toBe(true);
+    const followUps: readonly string[] = [];
+    for (const key of ['policy.error.noRpc', 'walletAttempts.rpcRequired']) {
+      expect(key in en.messages).toBe(true);
+      expect(isNeedsRpcMessage({ key })).toBe(true);
+    }
     const asksForRpc = /\b(?:configure|set an RPC)\b[^.]*\bin Settings\b/i;
     const unclassified = Object.entries(en.messages as Record<string, string>)
       .filter(([key, text]) => asksForRpc.test(text) && !isNeedsRpcMessage({ key }) && !followUps.includes(key))
@@ -250,14 +260,20 @@ describe('Pay after an approval, with the RPC removed in another tab', () => {
     expect(document.activeElement).toBe(document.getElementById('main'));
   });
 
-  it('shows its own outcome, not a Settings action, when Send is refused for the same reason', async () => {
+  it('keeps the approved-payment outcome and offers Open Settings when Send is refused for a missing RPC', async () => {
     const { user, sends } = await approvedThenRpcRemoved();
     const send = (): HTMLButtonElement => screen.getByRole<HTMLButtonElement>('button', { name: 'Send payment in my wallet' });
     await waitFor(() => { expect(send().disabled).toBe(false); });
     await user.click(send());
-    expect(await screen.findByText(/Approval was confirmed, but no payment was sent/)).toBeTruthy();
+    const outcome = await screen.findByText(/Approval was confirmed, but no payment was sent/);
+    const notice = outcome.closest('.notice');
+    expect(notice).not.toBeNull();
+    expect(notice?.textContent).toContain(en.messages['rpcSetup.manifest.needsRpc']);
     expect(sends()).toBe(1);
-    expect(screen.queryByRole('button', SETTINGS_BUTTON)).toBeNull();
+
+    await user.click(within(notice as HTMLElement).getByRole('button', SETTINGS_BUTTON));
+    expect(await screen.findByRole('heading', { level: 2, name: 'Settings' })).toBeTruthy();
+    expect(document.activeElement).toBe(document.getElementById('main'));
   });
 });
 
@@ -367,6 +383,80 @@ describe('Sweep without an RPC', () => {
     available = false;
     fireEvent.click(screen.getByRole('button', { name: 'Get relayer quote' }));
     const notice = (await screen.findByText(/RPC for this chain is needed to verify the contracts/)).closest('.notice');
+    expect(notice).not.toBeNull();
+    fireEvent.click(within(notice as HTMLElement).getByRole('button', SETTINGS_BUTTON));
+    expect(setView).toHaveBeenCalledWith('settings');
+  });
+});
+
+describe('PolicyView, PolicyReceive and WalletAttempts without an RPC', () => {
+  function appState(overrides: Partial<AppState> = {}): AppState {
+    return {
+      view: 'policy', setView: vi.fn(), settings: DEFAULT_SETTINGS, updateSettings: () => true, session: undefined,
+      fragment: undefined, setFragment: () => undefined, matches: [], setMatches: () => undefined,
+      sweepTarget: undefined, selectForSweep: () => undefined,
+      getRpc: () => Promise.resolve(undefined), getSecondaryRpc: () => Promise.resolve(undefined), announce: () => undefined,
+      ...overrides,
+    };
+  }
+
+  it('PolicyView offers Open Settings when verifying on-chain with no RPC', async () => {
+    vi.stubEnv(POLICY_FLAG, '1');
+    try {
+      const setView = vi.fn();
+      render(
+        <ServicesContext.Provider value={makeServices()}>
+          <AppContext.Provider value={appState({ setView })}><PolicyView /></AppContext.Provider>
+        </ServicesContext.Provider>,
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Verify on-chain' }));
+      const notice = (await screen.findByText(en.messages['policy.error.noRpc'])).closest('.notice');
+      expect(notice).not.toBeNull();
+      fireEvent.click(within(notice as HTMLElement).getByRole('button', SETTINGS_BUTTON));
+      expect(setView).toHaveBeenCalledWith('settings');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('PolicyReceive offers Open Settings when scanning with no RPC', async () => {
+    const setView = vi.fn();
+    const session = generateSession();
+    const chain = findChain(84532)!;
+    const deployment = {
+      factory: `0x${'1'.repeat(40)}`, implementation: `0x${'2'.repeat(40)}`, router: `0x${'3'.repeat(40)}`,
+      feeRecipient: `0x${'4'.repeat(40)}`, announcer: `0x${'5'.repeat(40)}`,
+    } as unknown as PolicyChainDeployment;
+    const record = { metaAddress: 'st:eth:0x', policyHash: `0x${'6'.repeat(64)}` } as unknown as PolicyRecord;
+    render(
+      <ServicesContext.Provider value={makeServices()}>
+        <AppContext.Provider value={appState({ setView, session })}>
+          <PolicyReceive ctx={{ chain, deployment, wallet: undefined, records: [record], addRecord: () => false, assertDeploymentCurrent: () => undefined }} />
+        </AppContext.Provider>
+      </ServicesContext.Provider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Scan for policy payments' }));
+    const notice = (await screen.findByText(en.messages['policy.error.noRpc'])).closest('.notice');
+    expect(notice).not.toBeNull();
+    fireEvent.click(within(notice as HTMLElement).getByRole('button', SETTINGS_BUTTON));
+    expect(setView).toHaveBeenCalledWith('settings');
+  });
+
+  it('WalletAttempts offers Open Settings when checking an attempt with no RPC configured', async () => {
+    const setView = vi.fn();
+    const from: Hex = `0x${'1'.repeat(40)}`;
+    const to = `0x${'2'.repeat(40)}`;
+    const hash = `0x${'b'.repeat(64)}`;
+    const attempt = beginAttempt({ key: hash, chainId: 84532, account: from, kind: 'payment', txDigest: attemptTxDigest(84532, from, to, '0x', 1n) }, window.localStorage);
+    finishAttempt(attempt, hash, window.localStorage);
+    const wallet = { account: from, chainId: 84532, wallet: { id: 'fixture', name: 'Fixture', kind: 'injected' as const, provider: new MockWallet({ account: from, chainId: 84532 }) } };
+    render(
+      <AppContext.Provider value={appState({ setView })}>
+        <WalletAttempts wallet={wallet} getRpc={() => Promise.resolve(undefined)} />
+      </AppContext.Provider>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Check status on my RPC' }));
+    const notice = (await screen.findByText(en.messages['walletAttempts.rpcRequired'])).closest('.notice');
     expect(notice).not.toBeNull();
     fireEvent.click(within(notice as HTMLElement).getByRole('button', SETTINGS_BUTTON));
     expect(setView).toHaveBeenCalledWith('settings');

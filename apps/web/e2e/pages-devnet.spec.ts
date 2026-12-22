@@ -570,7 +570,7 @@ test.describe.serial('GitHub Pages artifact on a real devnet', () => {
     await panel.getByRole('button', { name: 'Validate invoice for receipt' }).click();
     await expect(panel.getByText(/Validated invoice matches this scan/)).toBeVisible();
     await panel.getByLabel('I consent to signing these invoice and payment facts.').check();
-    await panel.getByRole('button', { name: 'Sign receipt', exact: true }).click();
+    await panel.getByRole('button', { name: /^Sign receipt\b/ }).click();
     const receipt: unknown = JSON.parse(await panel.getByLabel('Signed receipt JSON').inputValue());
     expect(verifyReceipt(receipt)).toBe(true);
     expect(receipt).toMatchObject({

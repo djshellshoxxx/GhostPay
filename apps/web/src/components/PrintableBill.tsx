@@ -1,4 +1,4 @@
-import { useState, type ReactNode, type RefCallback } from 'react';
+import { Fragment, useState, type ReactNode, type RefCallback } from 'react';
 import { flushSync } from 'react-dom';
 import type { Invoice } from '@ghostpay/invoice-schema';
 import { SOURCE_TRANSLATOR, useI18nOptional } from '../i18n/context';
@@ -33,7 +33,7 @@ export function PrintableBill(props: PrintableBillProps & { readonly printRef?: 
   const t = i18n?.t ?? SOURCE_TRANSLATOR.t;
   const inv = props.invoice;
   const policy = printQrPolicy(props.link, props.passphraseProtected);
-  const memo = inv.memo === undefined ? undefined : safeText(inv.memo).text;
+  const memo = inv.memo === undefined ? undefined : safeText(inv.memo);
   const subtotal = inv.lineItems.reduce((sum, li) => sum + BigInt(li.quantity) * BigInt(li.unitMinorUnits), 0n);
   const hasLink = props.link !== undefined && props.link.length > 0;
   return (
@@ -91,7 +91,17 @@ export function PrintableBill(props: PrintableBillProps & { readonly printRef?: 
           </>
         )}
       </dl>
-      {memo !== undefined && memo !== '' && <p className="bill-memo"><bdi dir="auto">{memo}</bdi></p>}
+      {memo !== undefined && memo.text !== '' && (
+        <p className="bill-memo">
+          {memo.text.split('\n').map((line, i) => (
+            <Fragment key={i}>
+              {i > 0 && '\n'}
+              <bdi dir="auto">{line}</bdi>
+            </Fragment>
+          ))}
+          {memo.flagged ? ` ${t('pay.memo.flagged')}` : ''}
+        </p>
+      )}
       {hasLink && policy.includeQr && props.link !== undefined && (
         <QrFrame kind={policy.kind} text={props.link} caption={t('bill.qrCaption')} />
       )}

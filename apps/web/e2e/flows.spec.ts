@@ -809,7 +809,7 @@ test.describe('with a (fake, test-only) manifest, a mock wallet and a mock RPC',
     if (lean) {
       // Lean refuses unbound receipts: no manual-digest mode, and the sign handler itself refuses (receipt-lean.spec.ts covers this too).
       await expect(panel.getByLabel('Invoice digest (entered manually)')).toHaveCount(0);
-      await panel.getByRole('button', { name: 'Sign receipt', exact: true }).click();
+      await panel.getByRole('button', { name: /^Sign receipt\b/ }).click();
       await expect(page.getByRole('alert').filter({ hasText: 'only signs receipts bound to a validated signed invoice' })).toBeVisible();
       await expect(page.getByLabel('Signed receipt JSON')).toHaveCount(0);
     } else {
@@ -928,11 +928,11 @@ test.describe('with a (fake, test-only) manifest, a mock wallet and a mock RPC',
     await panel.getByLabel('I consent to opening this invoice locally to bind the receipt.').check();
     await panel.getByRole('button', { name: 'Validate invoice for receipt' }).click();
     await expect(panel.getByText(/Validated invoice matches this scan/)).toBeVisible();
-    await expect(panel.getByRole('button', { name: 'Sign receipt', exact: true })).toBeDisabled();
+    await expect(panel.getByRole('button', { name: /^Sign receipt\b/ })).toBeDisabled();
     await expect(page.getByLabel('Signed receipt JSON')).toHaveCount(0);
     await auditAccessibility(page, 'flow-bound-receipt-awaiting-signing-consent');
     await panel.getByLabel('I consent to signing these invoice and payment facts.').check();
-    await panel.getByRole('button', { name: 'Sign receipt', exact: true }).click();
+    await panel.getByRole('button', { name: /^Sign receipt\b/ }).click();
     const boundText = await panel.getByLabel('Signed receipt JSON').inputValue();
     const boundDecoded: unknown = JSON.parse(boundText);
     expect(verifyReceipt(boundDecoded)).toBe(true);

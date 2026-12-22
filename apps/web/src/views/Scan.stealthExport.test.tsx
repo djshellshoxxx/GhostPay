@@ -89,7 +89,7 @@ describe('Scan > Payment details (spec 18)', () => {
     expect(publicRecord).not.toHaveBeenCalled();
     expect(codeQueries).not.toContain(stealthAddress.toLowerCase());
     const row = screen.getByText(stealthAddress).closest('li') as HTMLElement;
-    expect(within(row).getByRole('button', { name: 'Payment details' }).getAttribute('aria-expanded')).toBe('false');
+    expect(within(row).getByRole('button', { name: /^Payment details\b/ }).getAttribute('aria-expanded')).toBe('false');
     expect(screen.getByRole('button', { name: 'Export all payment keys (encrypted)' })).toBeTruthy();
   });
 
@@ -100,14 +100,14 @@ describe('Scan > Payment details (spec 18)', () => {
     // A later change to the optional scan statistic does not revoke a separately confirmed export.
     window.localStorage.setItem(SCAN_LANES_KEY, JSON.stringify({ privacySetTransfers: true }));
     const row = screen.getByText(stealthAddress).closest('li') as HTMLElement;
-    await user.click(within(row).getByRole('button', { name: 'Payment details' }));
+    await user.click(within(row).getByRole('button', { name: /^Payment details\b/ }));
     expect(within(row).getByText(/could not be verified as a payment/)).toBeTruthy();
     expect(within(row).getByText('Your keys control this address. This is not payment confirmation or finality.')).toBeTruthy();
     expect(within(row).getByText('Base Sepolia (chain ID 84532)')).toBeTruthy();
     await user.type(within(row).getByLabelText('Passphrase of your encrypted vault'), VAULT_PASS);
     await user.type(within(row).getByLabelText('New passphrase for the export file (at least 14 characters)'), FILE_PASS);
     await user.type(within(row).getByLabelText('Repeat the export file passphrase'), FILE_PASS);
-    await user.click(within(row).getByRole('button', { name: 'Download encrypted keypair' }));
+    await user.click(within(row).getByRole('button', { name: /^Download encrypted keypair\b/ }));
     await waitFor(() => { expect(downloads.files).toHaveLength(1); }, { timeout: 30_000 });
     expect(spy.mock.calls[0]?.[3].rpc?.chainId).toBe(84532);
     expect(codeQueries.filter((a) => a === stealthAddress.toLowerCase())).toHaveLength(1);
@@ -121,15 +121,15 @@ describe('Scan > Payment details (spec 18)', () => {
     const read = vi.fn<(signal?: AbortSignal) => Promise<string>>().mockReturnValue(waiting);
     const { user, stealthAddress } = await scanOnePayment(undefined, false, read);
     const row = screen.getByText(stealthAddress).closest('li') as HTMLElement;
-    await user.click(within(row).getByRole('button', { name: 'Payment details' }));
+    await user.click(within(row).getByRole('button', { name: /^Payment details\b/ }));
     await user.type(within(row).getByLabelText('Passphrase of your encrypted vault'), VAULT_PASS);
-    await user.click(within(row).getByRole('button', { name: 'Prepare the private key download' }));
-    await user.click(within(row).getByRole('button', { name: 'Download the private key' }));
+    await user.click(within(row).getByRole('button', { name: /^Prepare the private key download\b/ }));
+    await user.click(within(row).getByRole('button', { name: /^Download the private key\b/ }));
     try {
       await waitFor(() => { expect(read).toHaveBeenCalledOnce(); }, { timeout: 30_000 });
       const signal = read.mock.calls[0]?.[0];
       expect(signal?.aborted).toBe(false);
-      await user.click(within(row).getByRole('button', { name: 'Cancel' }));
+      await user.click(within(row).getByRole('button', { name: /^Cancel\b/ }));
       expect(signal?.aborted).toBe(true);
     } finally {
       release('0x');
@@ -154,13 +154,13 @@ describe('Scan > Payment details (spec 18)', () => {
       return completed;
     });
     const panel = within(mode === 'single' ? screen.getByText(stealthAddress).closest('li')! : screen.getByTestId('payment-keys-archive'));
-    await user.click(panel.getByRole('button', { name: mode === 'single' ? 'Payment details' : 'Export all payment keys (encrypted)' }));
+    await user.click(panel.getByRole('button', { name: mode === 'single' ? /^Payment details\b/ : 'Export all payment keys (encrypted)' }));
     await user.type(panel.getByLabelText('Passphrase of your encrypted vault'), VAULT_PASS);
     await user.type(panel.getByLabelText('New passphrase for the export file (at least 14 characters)'), FILE_PASS);
     await user.type(panel.getByLabelText('Repeat the export file passphrase'), FILE_PASS);
-    await user.click(panel.getByRole('button', { name: mode === 'single' ? 'Download encrypted keypair' : 'Download encrypted archive' }));
+    await user.click(panel.getByRole('button', { name: mode === 'single' ? /^Download encrypted keypair\b/ : 'Download encrypted archive' }));
     await waitFor(() => { expect(resumeRetry).toBeDefined(); }, { timeout: 30_000 });
-    await user.click(panel.getByRole('button', { name: 'Cancel' }));
+    await user.click(panel.getByRole('button', { name: /^Cancel\b/ }));
     resumeRetry!();
     await expect(completed).rejects.toThrow();
     expect(lookups).toBe(1);
@@ -170,10 +170,10 @@ describe('Scan > Payment details (spec 18)', () => {
   it('refuses the private key of an address that holds code (contract or EIP-7702 delegation)', async () => {
     const { user, stealthAddress, codeQueries } = await scanOnePayment((a) => ({ [a.toLowerCase()]: '0xef0100aabbccddeeff00112233445566778899aabbcc' }));
     const row = screen.getByText(stealthAddress).closest('li') as HTMLElement;
-    await user.click(within(row).getByRole('button', { name: 'Payment details' }));
+    await user.click(within(row).getByRole('button', { name: /^Payment details\b/ }));
     await user.type(within(row).getByLabelText('Passphrase of your encrypted vault'), VAULT_PASS);
-    await user.click(within(row).getByRole('button', { name: 'Prepare the private key download' }));
-    await user.click(within(row).getByRole('button', { name: 'Download the private key' }));
+    await user.click(within(row).getByRole('button', { name: /^Prepare the private key download\b/ }));
+    await user.click(within(row).getByRole('button', { name: /^Download the private key\b/ }));
     await waitFor(() => { expect(within(row).getByRole('alert').textContent).toMatch(/contract code/); }, { timeout: 30_000 });
     expect(codeQueries).toContain(stealthAddress.toLowerCase());
     expect(downloads.files).toEqual([]);
@@ -189,12 +189,12 @@ describe('Scan > Payment details (spec 18)', () => {
   it('a key change clears the results and with them every export panel', async () => {
     const { user, stealthAddress } = await scanOnePayment();
     const row = screen.getByText(stealthAddress).closest('li') as HTMLElement;
-    await user.click(within(row).getByRole('button', { name: 'Payment details' }));
+    await user.click(within(row).getByRole('button', { name: /^Payment details\b/ }));
     await user.type(within(row).getByLabelText('Passphrase of your encrypted vault'), VAULT_PASS);
     const { act } = await import('@testing-library/react');
     act(() => { generateSession(); });
     expect(screen.queryByText(stealthAddress)).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Payment details' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Payment details\b/ })).toBeNull();
     expect(screen.queryByLabelText('Passphrase of your encrypted vault')).toBeNull();
   });
 });
@@ -208,11 +208,11 @@ describe('Scan > Payment details with a session-only Settings RPC (TM4)', () => 
     const { user, stealthAddress, codeQueries } = await scanOnePayment(() => ({}), true);
     expect(window.localStorage.getItem(SETTINGS_KEY) ?? '').not.toContain('rpc.test');
     const row = screen.getByText(stealthAddress).closest('li') as HTMLElement;
-    await user.click(within(row).getByRole('button', { name: 'Payment details' }));
+    await user.click(within(row).getByRole('button', { name: /^Payment details\b/ }));
     await user.type(within(row).getByLabelText('Passphrase of your encrypted vault'), VAULT_PASS);
     await user.type(within(row).getByLabelText('New passphrase for the export file (at least 14 characters)'), FILE_PASS);
     await user.type(within(row).getByLabelText('Repeat the export file passphrase'), FILE_PASS);
-    await user.click(within(row).getByRole('button', { name: 'Download encrypted keypair' }));
+    await user.click(within(row).getByRole('button', { name: /^Download encrypted keypair\b/ }));
     await waitFor(() => { expect(downloads.files).toHaveLength(1); }, { timeout: 30_000 });
     expect(screen.queryByText(/The address check needs the RPC this scan used/)).toBeNull();
     expect(codeQueries.filter((a) => a === stealthAddress.toLowerCase())).toHaveLength(1);

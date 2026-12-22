@@ -19,6 +19,7 @@ export interface W5Options {
 
 const ANNOUNCEMENT = topicOf('Announcement(uint256,address,address,bytes,bytes)');
 const FEE_COLLECTED = topicOf('FeeCollected(address,uint256)');
+const MAX_UINT256 = (1n << 256n) - 1n;
 
 const word = (n: bigint): `0x${string}` => `0x${n.toString(16).padStart(64, '0')}`;
 
@@ -35,10 +36,12 @@ export function createW5Probe(opts: W5Options): Probe {
   const warnF = opts.warnFactor ?? 3;
   const pageF = opts.pageFactor ?? 10;
   const minShare = opts.minFeeShare ?? 0.2;
-  requireConfig(opts.baselinePerBlock > 0 && Number.isFinite(opts.baselinePerBlock), 'baselinePerBlock');
-  requireConfig(Number.isInteger(window) && window >= 1 && window <= 5000, 'windowBlocks');
-  requireConfig(warnF > 0 && pageF >= warnF, 'factors');
-  requireConfig(schemes.length > 0, 'schemeIds');
+  requireConfig(Number.isFinite(opts.baselinePerBlock) && opts.baselinePerBlock > 0, 'baselinePerBlock');
+  requireConfig(Number.isSafeInteger(window) && window >= 1 && window <= 5000, 'windowBlocks');
+  requireConfig(Number.isFinite(warnF) && warnF > 0 && Number.isFinite(pageF) && pageF >= warnF, 'factors');
+  requireConfig(Number.isFinite(minShare) && minShare >= 0 && minShare <= 1, 'minFeeShare');
+  requireConfig(schemes.length >= 1 && schemes.length <= 16, 'schemeIds');
+  requireConfig(schemes.every((s) => s >= 0n && s <= MAX_UINT256) && new Set(schemes).size === schemes.length, 'schemeIds');
   return {
     id: 'W5',
     async run(ctx) {
@@ -51,14 +54,23 @@ export function createW5Probe(opts: W5Options): Probe {
         }
         try {
           const head = await rpc.blockNumber();
+          if (head < 0n) {
+            out.push(mk('W5', 'warn', m.announcer, 'provider returned negative blockNumber', m.chainId));
+            continue;
+          }
           const from = head >= BigInt(window) ? head - BigInt(window) + 1n : 0n;
           const blocks = Number(head - from + 1n);
+          const activeCount = (xs: readonly unknown[]): number =>
+            xs.filter((l) => typeof l !== 'object' || l === null || (l as { readonly removed?: unknown }).removed !== true).length;
           let count = 0;
           for (const s of schemes) {
-            const logs = await rpc.getLogs({ address: m.announcer, topics: [ANNOUNCEMENT, word(s)], fromBlock: from, toBlock: head });
-            count += logs.length;
+            const logs: unknown = await rpc.getLogs({ address: m.announcer, topics: [ANNOUNCEMENT, word(s)], fromBlock: from, toBlock: head });
+            if (!Array.isArray(logs)) throw new Error('malformed');
+            count += activeCount(logs);
           }
-          const fees = (await rpc.getLogs({ address: m.router, topics: [FEE_COLLECTED], fromBlock: from, toBlock: head })).length;
+          const feeLogs: unknown = await rpc.getLogs({ address: m.router, topics: [FEE_COLLECTED], fromBlock: from, toBlock: head });
+          if (!Array.isArray(feeLogs)) throw new Error('malformed');
+          const fees = activeCount(feeLogs);
           const ratio = count / blocks / opts.baselinePerBlock;
           const share = count === 0 ? 1 : fees / count;
           const info = `${String(count)} announcements in ${String(blocks)} blocks (${ratio.toFixed(2)}x baseline), fee-backed share ${share.toFixed(2)}`;

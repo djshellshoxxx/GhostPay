@@ -8,14 +8,14 @@ import { Notice } from './Common';
  * Catalog messages that tell the user an RPC must be configured before the flow can go on. A first-time visitor has no
  * RPC saved, so each of these gets the same Open Settings action instead of leaving a dead-end sentence.
  *
- * Not covered yet, as follow-ups on surfaces outside the BL-08 paths: `policy.error.noRpc` (the policy panels build a
- * plain string) and `walletAttempts.rpcRequired` (the wallet attempt list). A new catalog message that asks the user to
- * configure an RPC in Settings must be added here or named as a follow-up in `NeedsRpcNotice.test.tsx`, which fails
- * until one of the two is done.
+ * A new catalog message that asks the user to configure an RPC in Settings must be added here or named as a follow-up
+ * in `NeedsRpcNotice.test.tsx`, which fails until one of the two is done.
  */
 const NEEDS_RPC_KEYS: ReadonlySet<string> = new Set([
   // The four first-run surfaces: Pay review and Sweep quote check, Scan start, Sweep balance read, Registry.
   'rpcSetup.manifest.needsRpc', 'scan.error.noRpc', 'sweep.balanceRead.noRpc', 'registry.noRpc',
+  // Policy panels and wallet attempt status surfaces.
+  'policy.error.noRpc', 'walletAttempts.rpcRequired',
   // Checkout steps that need the RPC again after it was removed mid flow (approve, revoke, permit, fiat price, gas buffer).
   'error.payExec.approvingATokenNeedsAnRPCForThisChainConfigure', 'error.payExec.revokingNeedsAnRPCForThisChainConfigureOneIn',
   'error.payExec.aPermitPaymentNeedsAnRPCToReadTheToken', 'error.pay.thisInvoiceIsPricedInFiatConfigureAnRPCFor',

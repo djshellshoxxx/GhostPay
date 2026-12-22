@@ -88,9 +88,9 @@ test('C10: signed receipt generation, file export and invoice-key import keep th
   await panel.getByLabel('I consent to opening this invoice locally to bind the receipt.').check();
   await panel.getByRole('button', { name: 'Validate invoice for receipt' }).click();
   await expect(panel.getByText(/Validated invoice matches this scan/)).toBeVisible();
-  await expect(panel.getByRole('button', { name: 'Sign receipt', exact: true })).toBeDisabled();
+  await expect(panel.getByRole('button', { name: /^Sign receipt\b/ })).toBeDisabled();
   await panel.getByLabel('I consent to signing these invoice and payment facts.').check();
-  await panel.getByRole('button', { name: 'Sign receipt', exact: true }).click();
+  await panel.getByRole('button', { name: /^Sign receipt\b/ }).click();
   const text = await panel.getByLabel('Signed receipt JSON').inputValue();
   const receipt = parseVerifiedReceipt(text);
   expect(receipt).toMatchObject({ invoiceDigest: `0x${bytesToHex(invoiceDigest(parsed.invoice))}`, signerPublicKey: signer,

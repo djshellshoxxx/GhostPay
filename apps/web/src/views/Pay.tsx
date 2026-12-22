@@ -239,6 +239,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
   const [resultForContext, setResultForContext] = useState<PayContext | undefined>(undefined);
   const [status, setStatus] = useState<DisplayMessage>('');
   const [error, setError] = useState<DisplayMessage | undefined>(undefined);
+  const [postApprovalRpcError, setPostApprovalRpcError] = useState<{ readonly forError: DisplayMessage; readonly reason: MessageDescriptor } | undefined>(undefined);
   const [result, setResult] = useState<SubmitResult | undefined>(undefined);
   const [boundReceipt, setBoundReceipt] = useState<BoundReceipt | undefined>(undefined);
   const [receiptTrustedKey, setReceiptTrustedKey] = useState('');
@@ -1299,6 +1300,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
     const scopedStatus = (message: string, outcome?: TransactionOutcome): void => { if (isCurrent()) setStatus(outcome?.message ?? message); };
     sending.current = true;
     setError(undefined);
+    setPostApprovalRpcError(undefined);
     setPhase('busy');
     let actualAllowance = granted;
     let approvalBroadcastHash = approvalHash;
@@ -1486,7 +1488,11 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
         }
         if (actualAllowance !== undefined) {
           const outcome = approvedPaymentOutcome(e, earlierRequest || journalUnreadable, approvalBroadcastHash as Hex | undefined);
+          const rpcReason = e instanceof UserFacingError && e.translation !== undefined && isNeedsRpcMessage(e.translation)
+            ? e.translation
+            : undefined;
           setError(outcome.message);
+          setPostApprovalRpcError(rpcReason === undefined ? undefined : { forError: outcome.message, reason: rpcReason });
           announce({ key: earlierRequest || journalUnreadable ? 'transaction.approved.announceUnknown' : 'transaction.approved.announceNotSent' });
         } else if (priorAttemptUnknown && !requestedThisAttempt && !(e instanceof TransactionOutcomeError)) {
           setError(refusedAfterEarlierRequest(e));
@@ -1777,11 +1783,22 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
           <p>{t('pay.tax', { rate: String(inv.tax.rateBps / 100), amount: formatFiat(BigInt(inv.tax.minorUnits), inv.fiat.currency) })}</p>
         </div>
       )}
-      {inv.memo !== undefined && (
-        <p className="wrap">
-          <strong>{t('pay.memo.label')}</strong> <bdi dir="auto">{safeText(inv.memo).text}</bdi>{safeText(inv.memo).flagged ? ` ${t('pay.memo.flagged')}` : ''}
-        </p>
-      )}
+      {inv.memo !== undefined && (() => {
+        const memo = safeText(inv.memo);
+        const lines = memo.text.split('\n');
+        return (
+          <p className="wrap">
+            <strong>{t('pay.memo.label')}</strong>{' '}
+            {lines.map((line, i) => (
+              <Fragment key={i}>
+                {i > 0 && '\n'}
+                <bdi dir="auto">{line}</bdi>
+              </Fragment>
+            ))}
+            {memo.flagged ? ` ${t('pay.memo.flagged')}` : ''}
+          </p>
+        );
+      })()}
 
       <PrintBillButton
         invoice={inv}
@@ -1960,7 +1977,11 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
       )}
 
       {status !== '' && <TransactionStatusLine status={status} />}
-      {error !== undefined && (isNeedsRpcMessage(error) ? <NeedsRpcNotice kind="error">{displayMessage(error, t)}</NeedsRpcNotice> : <Notice kind="error">{displayMessage(error, t)}</Notice>)}
+      {error !== undefined && (isNeedsRpcMessage(error)
+        ? <NeedsRpcNotice kind="error">{displayMessage(error, t)}</NeedsRpcNotice>
+        : postApprovalRpcError !== undefined && postApprovalRpcError.forError === error
+          ? <NeedsRpcNotice kind="error">{displayMessage(error, t)}{' '}{displayMessage(postApprovalRpcError.reason, t)}</NeedsRpcNotice>
+          : <Notice kind="error">{displayMessage(error, t)}</Notice>)}
 
       {phase === 'submitted' && broadcast !== undefined && (
         <div className="panel">

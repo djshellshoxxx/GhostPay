@@ -1130,7 +1130,8 @@ function Matches(props: { readonly exportRpc: ExportRpc | undefined; readonly ch
           // Per-card controls repeat in every card, so each is named by the payment it acts on: its position (unique even
           // for identical payments) and its amount and block. Both elements sit inside the card, so masking removes them with it.
           const ref = `${cardIdPrefix}-${String(index)}`;
-          const named = (own: string): string => `${own} ${ref}-position ${ref}-summary`;
+          const labelIds = `${ref}-position ${ref}-summary`;
+          const named = (own: string): string => `${own} ${labelIds}`;
           return (
             <li key={id} className="card">
               {!live.has(m) && <Notice kind="warn">{t('scan.earlier.history')}</Notice>}
@@ -1192,10 +1193,10 @@ function Matches(props: { readonly exportRpc: ExportRpc | undefined; readonly ch
                 </div>
               )}
               {live.has(m) && m.announcement.schemeId === 1n && (
-                <StealthExportPayment match={m} chainId={props.chainId} rpc={props.exportRpc} announce={app.announce} />
+                <StealthExportPayment match={m} chainId={props.chainId} rpc={props.exportRpc} announce={app.announce} labelContextId={labelIds} />
               )}
               {live.has(m) && m.receipt === 'verified' && m.metadata !== undefined && props.receiptSignerPublicKey !== undefined && props.receiptSignerPublicKey === props.sellerSignerPublicKey && (
-                <ReceiptPanel match={m} sellerSignerPublicKey={props.receiptSignerPublicKey} />
+                <ReceiptPanel match={m} sellerSignerPublicKey={props.receiptSignerPublicKey} labelContextId={labelIds} />
               )}
               <button type="button" id={`${ref}-sweep`} aria-labelledby={named(`${ref}-sweep`)} className="btn btn-primary" onClick={() => { app.selectForSweep({ match: m, chainId: m.chainId }); app.setView('sweep'); }}>
                 {t('scan.sweep')}
