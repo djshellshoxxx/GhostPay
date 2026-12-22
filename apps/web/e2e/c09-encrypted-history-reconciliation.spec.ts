@@ -100,8 +100,17 @@ test('encrypted reconciliation keeps ciphertext-only IDB, refuses tampered/wrong
     };
   });
 
-  expect(storageAudit.idbEntries).toHaveLength(1);
-  const rawStored = storageAudit.idbEntries[0]!.value;
+  // The private scan journal shares this database; its slots (checkpoint ciphertext or a content-free tombstone) are
+  // audited for plaintext below. Exactly one reconciliation vault must remain.
+  const scanSlots = storageAudit.idbEntries.filter((entry) => entry.key.startsWith('ghostpay.scan.checkpoint.v5.'));
+  const vaultEntries = storageAudit.idbEntries.filter((entry) => !entry.key.startsWith('ghostpay.scan.checkpoint.v5.'));
+  for (const slot of scanSlots) {
+    expect(typeof slot.value).toBe('string');
+    expect(slot.value as string).not.toContain(digest.slice(2));
+    expect(slot.value as string).not.toContain('C09 invoice confidentiality fixture');
+  }
+  expect(vaultEntries).toHaveLength(1);
+  const rawStored = vaultEntries[0]!.value;
   expect(typeof rawStored).toBe('string');
   const storedString = rawStored as string;
   const parsedEnvelope = JSON.parse(storedString) as { format: string; version: number; chainId: number; ciphertext: string };

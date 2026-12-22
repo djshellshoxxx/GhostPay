@@ -1,10 +1,16 @@
 import { expect, test, type Page } from '@playwright/test';
 import { generateKeys } from './helpers';
 
-async function saveDelay(page: Page, seconds: 0 | 30 | 60) {
+// Turning clearing off, or waiting longer, is a weaker setting: Settings asks before it saves (no silent downgrades).
+async function saveDelay(page: Page, seconds: 0 | 30 | 60, weaker = false) {
   await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByLabel('Clear copied invoice links and other sensitive data').selectOption(String(seconds));
   await page.getByRole('button', { name: 'Save settings', exact: true }).click();
+  if (weaker) {
+    const dialog = page.getByRole('alertdialog', { name: 'Confirm weaker privacy settings' });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button', { name: 'Save the weaker settings' }).click();
+  }
   await expect(page.getByText('Settings saved.', { exact: true })).toBeVisible();
 }
 
@@ -47,7 +53,7 @@ test('saving Off after leaving Seller keys cancels its outstanding clipboard che
   const clipboard = await mockClipboard(page);
   await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1_000));
   await page.getByRole('button', { name: 'Copy meta-address', exact: true }).click();
-  await saveDelay(page, 0);
+  await saveDelay(page, 0, true);
   await page.clock.fastForward(60_001);
   expect(await clipboard.evaluate((state, text) => state.reads === 0 && state.writes === 1 && state.value === text, meta)).toBe(true);
 });
