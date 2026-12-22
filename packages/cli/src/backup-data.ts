@@ -79,6 +79,10 @@ export function withBackupErrors<T>(task: () => Promise<T>): Promise<T> {
         throw failError('RECONCILIATION_ARCHIVE_LIMIT', 'the merged history exceeds the invoice registration or receipt archive limit.');
       if (code === 'error.reconciliationVault.thisBackupWouldExceedTheReconciliationRecordLimit')
         throw failError('RECONCILIATION_RECORD_LIMIT', 'the merged history exceeds the observation limit.');
+      if (code === 'error.reconciliationLedger.theLocalReconciliationLedgerReachedItsStorageLimit')
+        throw failError('RECONCILIATION_STORAGE_LIMIT', 'the local reconciliation ledger exceeded its storage size limit.');
+      if (code === 'error.reconciliationVault.encryptedReconciliationDataExceedsItsSafetyLimit')
+        throw failError('RECONCILIATION_SIZE_LIMIT', 'the encrypted reconciliation data exceeds its safety size limit.');
       if (/wrongPassphrase|authentication|couldNotDecrypt/.test(code))
         throw failError('BACKUP_AUTHENTICATION_FAILED', 'backup authentication failed: wrong credentials or modified data.');
       if (/passphraseShort|passphraseWeak/.test(code)) throw usageError('BAD_PASSPHRASE', 'the new passphrase does not satisfy the existing backup strength policy.');
