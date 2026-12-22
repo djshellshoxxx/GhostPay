@@ -15,7 +15,7 @@
 // Usage: node scripts/pages/verify-pages-site.mjs <site dir> <lean report json> [--expect-commit <sha>]
 import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync, readdirSync } from 'node:fs';
-import { join, relative, resolve, sep } from 'node:path';
+import { join, posix, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /** EVM testnets the app knows (packages/chain-adapters/src/config/chains.ts, `testnet: true`). 84532 also backs devnet. */
@@ -49,7 +49,28 @@ const SECRET_PATTERNS = [
 
 /** Module paths that must never be rendered into the Pages bundle. */
 // GPL-3.0 prover dependencies stay out of every published build until the owner's GPL distribution decision (THIRD_PARTY.md section 7).
-const EXCLUDED_MODULE = /(?:^|\/)(?:apps\/relayer\/|src\/features\/(?:btc|solana|tron|policy|future)\/|(?:packages|node_modules\/@ghostpay)\/(?:btc-silent-payments|btc-family|btc-payjoin|chain-solana|chain-tron|solana-stealth|tron-adapter|policy-scheme|pool-[^/]+|external-pools(?:-[^/]+)?|pir-[^/]+|payer-sponsor|pool-relayer|merchant-billing|merchant-hooks|confidential-amounts)\/|node_modules\/(?:@zama-fhe|snarkjs|ffjavascript|wasmcurves|wasmbuilder|fastfile|r1csfile|@iden3\/(?:binfileutils|bigarray))\/)|^(?:virtual:)?node:/;
+const EXCLUDED_MODULE = /(?:^|\/)(?:apps\/relayer\/|src\/features\/(?:btc|solana|tron|policy|future)\/|(?:packages|node_modules\/@ghostpay)\/(?:btc-silent-payments|btc-family|btc-payjoin|chain-evm-extra|chain-solana|chain-tron|solana-stealth|tron-adapter|policy-scheme|payer-hiding-contracts|pool-[^/]+|external-pools(?:-[^/]+)?|pir-[^/]+|payer-sponsor|pool-relayer|merchant-billing|merchant-hooks|confidential-amounts|confidential-contracts)\/|node_modules\/(?:\.pnpm\/)?(?:@zama-fhe|@fhevm|@railgun-community|@0xbow|@zk-kit|tfhe|node-tfhe|tkms|fhevm(?:js)?|snarkjs|ffjavascript|wasmcurves|wasmbuilder|fastfile|r1csfile|poseidon-lite|circomlib|@iden3\/(?:binfileutils|bigarray))(?:\/|[@+])|node_modules\/\.pnpm\/(?:@zama-fhe|@fhevm|@railgun-community|@0xbow|@zk-kit|@iden3)\+(?:[^/]*)\/)|^(?:browser-external:)?node:/i;
+
+/** Canonicalizes a bundler module id before matching exclusions (mirrors verify-paused-exclusions.mjs). */
+function normalizeModuleId(id) {
+  let clean = id.replace(/^(?:\0|virtual:)+/, '').split(/[?#]/)[0];
+  if (/^file:/i.test(clean)) {
+    try {
+      clean = fileURLToPath(clean);
+    } catch {
+      clean = clean.replace(/^file:\/{0,2}/i, '');
+      try {
+        clean = decodeURIComponent(clean);
+      } catch {
+        // Keep raw if percent-encoding is malformed; segment checks still run on normalized slashes.
+      }
+    }
+  }
+  clean = clean.replaceAll('\\', '/');
+  if (/^(?:browser-external:)?node:/i.test(clean)) return clean;
+  const normalized = posix.normalize(clean.startsWith('/') ? clean : `/${clean}`);
+  return normalized.startsWith('/') ? normalized : `/${normalized}`;
+}
 
 function walk(dir, root, out, problems) {
   for (const name of readdirSync(dir).sort()) {
@@ -136,6 +157,70 @@ export function scanHtml(html) {
   return { live, scripts, problems };
 }
 
+/** Extracts HTML attribute key/value pairs from a `<meta ...>` tag body (lowercase keys). */
+function parseTagAttrs(attrText) {
+  const attrs = new Map();
+  let i = 0;
+  const n = attrText.length;
+  while (i < n) {
+    while (i < n && /[\s/]/.test(attrText[i])) i++;
+    if (i >= n) break;
+    const nameStart = i;
+    while (i < n && !/[\s=/>]/.test(attrText[i])) i++;
+    const name = attrText.slice(nameStart, i).toLowerCase();
+    while (i < n && /\s/.test(attrText[i])) i++;
+    let value = '';
+    if (attrText[i] === '=') {
+      i++;
+      while (i < n && /\s/.test(attrText[i])) i++;
+      if (attrText[i] === '"' || attrText[i] === "'") {
+        const quote = attrText[i++];
+        const valStart = i;
+        while (i < n && attrText[i] !== quote) i++;
+        value = attrText.slice(valStart, i);
+        if (i < n) i++;
+      } else {
+        const valStart = i;
+        while (i < n && !/[\s>]/.test(attrText[i])) i++;
+        value = attrText.slice(valStart, i);
+      }
+    }
+    if (name !== '' && !attrs.has(name)) attrs.set(name, value);
+  }
+  return attrs;
+}
+
+/** Collects every `<meta http-equiv="Content-Security-Policy">` content value in quote-aware tag scanning. */
+function findCspMetaPolicies(liveHtml) {
+  const policies = [];
+  let i = 0;
+  while (i < liveHtml.length) {
+    const lt = liveHtml.indexOf('<', i);
+    if (lt === -1) break;
+    if (!/^<meta(?=[\s/>])/i.test(liveHtml.slice(lt, lt + 6))) {
+      i = lt + 1;
+      continue;
+    }
+    let k = lt + 5;
+    let quote = '';
+    let prev = '';
+    for (; k < liveHtml.length; k++) {
+      const ch = liveHtml[k];
+      if (quote !== '') { if (ch === quote) quote = ''; continue; }
+      if ((ch === '"' || ch === "'") && prev === '=') { quote = ch; continue; }
+      if (ch === '>') break;
+      if (!/\s/.test(ch)) prev = ch;
+    }
+    if (k >= liveHtml.length) break;
+    const attrs = parseTagAttrs(liveHtml.slice(lt + 5, k));
+    if ((attrs.get('http-equiv') ?? '').trim().toLowerCase() === 'content-security-policy') {
+      policies.push(attrs.get('content') ?? '');
+    }
+    i = k + 1;
+  }
+  return policies;
+}
+
 /** Every src/href in an HTML document must be a relative same-site path (no scheme, no leading slash, no `//`). */
 export function checkHtml(rel, html) {
   const problems = [];
@@ -143,15 +228,16 @@ export function checkHtml(rel, html) {
   const scan = scanHtml(html);
   const liveHtml = scan.live;
   for (const msg of scan.problems) problems.push(`${rel}: ${msg}`);
-  const csp = /<meta\s+http-equiv="Content-Security-Policy"\s+content="([^"]*)"/i.exec(liveHtml);
-  if (csp === null) problems.push(`${rel}: missing meta Content-Security-Policy`);
+  const cspPolicies = findCspMetaPolicies(liveHtml);
+  if (cspPolicies.length === 0) problems.push(`${rel}: missing meta Content-Security-Policy`);
   else {
-    const policy = csp[1] ?? '';
-    for (const directive of ["default-src 'self'", "object-src 'none'", "base-uri 'none'"]) {
-      if (!policy.includes(directive)) problems.push(`${rel}: CSP lacks ${directive}`);
+    for (const policy of cspPolicies) {
+      for (const directive of ["default-src 'self'", "object-src 'none'", "base-uri 'none'"]) {
+        if (!policy.includes(directive)) problems.push(`${rel}: CSP lacks ${directive}`);
+      }
+      // The app entry runs same-origin modules only; static help pages run no script at all.
+      if (!/(?:^|;)\s*script-src '(?:self|none)'\s*(?:;|$)/.test(policy)) problems.push(`${rel}: CSP script-src must be exactly 'self' or 'none'`);
     }
-    // The app entry runs same-origin modules only; static help pages run no script at all.
-    if (!/(?:^|;)\s*script-src '(?:self|none)'\s*(?:;|$)/.test(policy)) problems.push(`${rel}: CSP script-src must be exactly 'self' or 'none'`);
   }
   for (const sc of scan.scripts) {
     if (!/\bsrc\s*=/.test(sc.attrs)) problems.push(`${rel}: inline <script> without src`);
@@ -197,9 +283,18 @@ export function checkLeanReport(report) {
   const groups = [...(Array.isArray(report.chunks) ? report.chunks : []), ...(Array.isArray(report.workers) ? report.workers.flatMap((w) => w?.chunks ?? []) : [])];
   for (const chunk of groups) {
     for (const m of Array.isArray(chunk?.modules) ? chunk.modules : []) {
-      const id = typeof m?.id === 'string' ? m.id.replaceAll('\\', '/') : '';
-      if (id === '') problems.push(`lean report chunk ${String(chunk?.fileName)} has a module without id`);
-      else if ((m.renderedLength ?? 0) > 0 && EXCLUDED_MODULE.test(id)) problems.push(`excluded module rendered into the site: ${id}`);
+      const id = typeof m?.id === 'string' ? m.id : '';
+      if (id === '') {
+        problems.push(`lean report chunk ${String(chunk?.fileName)} has a module without id`);
+        continue;
+      }
+      const rendered = m.renderedLength;
+      if (typeof rendered !== 'number' || !Number.isFinite(rendered) || rendered < 0) {
+        problems.push(`lean report module ${id} has a missing or malformed renderedLength`);
+        continue;
+      }
+      const normalized = normalizeModuleId(id);
+      if (rendered > 0 && EXCLUDED_MODULE.test(normalized)) problems.push(`excluded module rendered into the site: ${id}`);
     }
   }
   return problems;
