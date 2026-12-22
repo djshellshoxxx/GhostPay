@@ -7317,3 +7317,11 @@ Worker: Claude Code, session `session_01Tj2YcxuZG3pyFjLRpcZ7vh`, branch `claude/
 Owned paths: `packages/address-safety/src/{address,meta,text,errors,index}.ts`, the new `hardening.regressions.test.ts` and `hardening.fuzz.test.ts`, small edits to `address-safety.fuzz.test.ts` and `parity-regression.test.ts` (reason list, one NFC-length input), `packages/address-safety/DEVIATIONS.md`, this entry.
 Not touched: `apps/web/**` (its `displayText.ts` keeps its own script and hostile-character lists; see DEVIATIONS item 8), `packages/payment-uri`, other packages, contracts, workflows, dependencies.
 Acceptance: red tests first; list checks read each length once and refuse lists over 10,000; `payeeTrust` stops at 10,000 pinned entries; sanitizer refuses noncharacters, U+2800 and runs of more than four `Mn`/`Me` marks; 10,000-case seeded fuzz; package coverage thresholds unchanged. Unaudited, no activation.
+
+## Lane lookalike-scripts — address-safety mixed-script list and web refused-line markers (2026-12-22)
+
+Worker: Claude Code (`other lanes`, session `01Tj2YcyvpwMgZtLj5K6Prrh`). Branch: `claude/blissful-bell-ag1y3u`, base main `a9a42a25`. Previous lane #1061 merged.
+
+Owned paths: `packages/address-safety/src/text.ts`, `src/index.ts`, `src/text.test.ts`, its `DEVIATIONS.md` item 8 and README line; `apps/web/src/lib/displayText.ts` and `displayText.test.ts`; this claim. Closes the open follow-up recorded in item 8 after #1062. Not touched: `address.ts` (lookalike address scoring), stopped products, workflows.
+
+Acceptance: Latin mixed with Armenian, Cherokee, Coptic, Lisu or Canadian Syllabics letters is marked in `sanitizeDisplayText` and on a refused web line; no mark for pure scripts, CJK beside Latin, accents; noncharacters and U+2800 show as `U+XXXX` markers in `safeText`; one script list shared by both; tests red before and green after; address-safety coverage thresholds hold.

@@ -15,7 +15,8 @@ const MARK = /[\p{Mn}\p{Me}]/u;
 const CONTROL = /[\p{Cc}\u2028\u2029]/u;
 const SURROGATE = /\p{Cs}/u;
 const LATIN = /\p{Script=Latin}/u;
-const LOOKALIKE_SCRIPT = /[\p{Script=Cyrillic}\p{Script=Greek}]/u;
+/** Scripts with letters that pass for Latin ones: Cyrillic and Greek, Armenian o/u/n, Cherokee A/S, Coptic, Lisu A/C, Canadian Syllabics C. */
+const LOOKALIKE_SCRIPT = /[\p{Script=Cyrillic}\p{Script=Greek}\p{Script=Armenian}\p{Script=Cherokee}\p{Script=Coptic}\p{Script=Lisu}\p{Script=Canadian_Aboriginal}]/u;
 const TOKEN = /\S+/gu;
 
 /** Policy for {@link sanitizeDisplayText}. */
@@ -31,12 +32,21 @@ export interface SanitizedText {
   readonly text: string;
   /** Number of marker insertions. */
   readonly replaced: number;
-  /** Whether any token mixed Latin with Cyrillic or Greek. */
+  /** Whether any token mixed Latin with a look-alike script (Cyrillic, Greek, Armenian, Cherokee, Coptic, Lisu or Canadian Syllabics). */
   readonly mixedScript: boolean;
 }
 
 /** Marker prefixed to mixed-script tokens. */
 export const MIXED_SCRIPT_MARKER = '⚠';
+
+/**
+ * Whether one whitespace-free token mixes Latin letters with letters of a script that has Latin look-alikes. Latin beside
+ * Han, kana, Hangul, digits or accents is not a mix, and a pure look-alike script is not either. {@link sanitizeDisplayText}
+ * and the web app's refused-line path both use it, so the two never disagree.
+ */
+export function isMixedScriptToken(token: string): boolean {
+  return typeof token === 'string' && LATIN.test(token) && LOOKALIKE_SCRIPT.test(token);
+}
 
 function badChar(ch: string, prev: string, next: string, allowZwj: boolean): Reason | null {
   if (SURROGATE.test(ch)) return reject('unpaired_surrogate');
@@ -102,7 +112,7 @@ export function sanitizeDisplayText(s: string, policy: SanitizePolicy = {}): San
   if (normalized.length > MAX_TEXT) return reject('too_long');
   let replaced = 0;
   const text = normalized.replace(TOKEN, (tok) => {
-    if (LATIN.test(tok) && LOOKALIKE_SCRIPT.test(tok)) {
+    if (isMixedScriptToken(tok)) {
       replaced++;
       return MIXED_SCRIPT_MARKER + tok;
     }
