@@ -21,9 +21,14 @@ Hosted GitHub Actions jobs end in about 3 seconds with no step run: "The job was
 | `REQUIRE_ANVIL=1`: `packages/light-indexer` | 12 files, 92 passed |
 | `REQUIRE_ANVIL=1`: `npm test -w apps/web` (coverage run, then no-coverage run) | 469 of 470 files passed, 1 file skipped (not identified); 6398 tests passed, 1 expected fail, 1 skipped; no-coverage run 11 files, 35 passed; exit 0 |
 | `REQUIRE_ANVIL=1 node --test scripts/recovery/*.test.mjs` | 50 passed, 0 failed, 0 skipped |
+| `npm test` for the other 67 workspaces, with `REQUIRE_ANVIL=1` set for all of them (stricter than CI) | 875 files passed, 2 failed, 10 skipped; 15,961 tests passed, 2 failed, 85 skipped |
+| The 2 failures rerun the way CI runs them (no `REQUIRE_ANVIL`) | `external-pools-privacypools` 76 passed, 4 skipped; `external-pools-railgun` 28 passed, 1 skipped; exit 0 |
+
+## The 2 failures and the 5 skips behind them
+Both failures are `src/anvil.integration.test.ts` in `packages/external-pools-privacypools` (needs real contracts and circuits) and `packages/external-pools-railgun` (needs the RAILGUN contracts). Each throws "REQUIRE_ANVIL=1 but contracts, circuits or anvil are missing" because those artifacts are not built in this VM. CI sets `REQUIRE_ANVIL=1` only for `apps/web`, `chain-adapters`, `policy-scheme` and `light-indexer`, so there those tests skip. **Five tests are therefore unverified here**: they stay unrun until the contracts and circuits are built. Both products are on hold (`OWNER_SCOPE_20261215_PPV2_HOLD.md`, #1013 evaluation), so this is outside the beta scope; it is not a defect found in code.
 
 ## In progress
-- `npm test` for every other workspace (the CI "rest" shards minus the four above). Result below when it finishes.
+Nothing running. 
 
 ## Not run
 - `scripts/qualify-lean.sh` two-build check (needs npm 10.9.x; this VM has a newer npm).
@@ -40,5 +45,6 @@ Hosted GitHub Actions jobs end in about 3 seconds with no step run: "The job was
 2. `apps/web/src/lib/displayText.ts` keeps its own script list and hostile-character class. The three new `address-safety` rejections (noncharacter, U+2800, more than four stacked marks) therefore only flag a line in the web view and are not shown as visible `U+XXXX` markers. Latin mixed with Armenian, Cherokee, Coptic or Lisu is unmarked in both places (`packages/address-safety/DEVIATIONS.md` items 8 and 8a). Needs a web-owner decision.
 
 ## Next unblocked
-- Finish the rest-shard run, record failures by name with root cause.
+- If the owner wants the 5 skipped external-pools tests proven, build their contracts and circuits and run both workspaces with `REQUIRE_ANVIL=1`.
+- Rerun this table after the next `main` change; rebuild libraries first.
 - Remaining free core lanes by open-PR file map (2026-12-21): `ux-export`, `metadata-timing-policy`, `ux-guide`, `hops`. All four are unwired from `apps/web`, so expect low user impact.
