@@ -7334,3 +7334,10 @@ Owned paths: `packages/address-safety/src/text.ts`, `src/index.ts`, `src/text.te
 Acceptance: Latin mixed with Armenian, Cherokee, Coptic, Lisu or Canadian Syllabics letters is marked in `sanitizeDisplayText` and on a refused web line; no mark for pure scripts, CJK beside Latin, accents; noncharacters and U+2800 show as `U+XXXX` markers in `safeText`; one script list shared by both; tests red before and green after; address-safety coverage thresholds hold.
 
 Handoff (lane lookalike-scripts, 2026-12-22): Done: #1061 merged (strict CSP origin parser); #1074 draft (this lane). Checked and already on main, no work left: #940 CLI resume checks (843fec66), #947 sweep store legacy merge, #847 RPC map and wss handling, #941 INV-C07. In progress: none. Next unblocked, unclaimed: `ux-guide`, `hops` (#932 holds its anvil tests), `metadata-timing-policy` (dormant) probes; `apps/web` payExec/Pay residuals from #885 are small and mostly rewritten. Open owner questions: fullwidth Latin mixed with ASCII (same script, would need an NFKC skeleton check, UTS #39); hosted Actions blocked by the account billing cap, so none of these PRs has had real CI.
+---
+
+# CODEOWNERS and branch-protection script for the beta release gates (2026-12-14)
+
+Worker: Claude Code thread session (single worker). Branch `chore/codeowners-release-gates`, base `main` `2dc73377bb61f8286cd8b8de7eed9911cf85dfb4`.
+Owned paths: `docs/handoffs/consolidation-20261118/BRANCH_PROTECTION.md` (script refreshed; 2026-12-21: private-repo and plan preflight added, `.github/CODEOWNERS` dropped from this branch because `main` already has it from `13252a60`); one line in `docs/developer/ci.md`; this additive claim.
+Acceptance: CODEOWNERS covers workflows, actions, dependabot config, release-signers, `scripts/verify-tag.sh`, the Mythril registry, checker and runner; the protection script verifies every required check on `main`'s head before applying, backs up settings, is idempotent and prints rollback. No repository setting is changed by this PR (owner action). Docs and config only; no code or workflow change.
