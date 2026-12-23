@@ -7,6 +7,7 @@ set -euo pipefail
 root="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 status=0
 count=0
+seen_pins=""
 
 while IFS= read -r file; do
   lineno=0
@@ -26,12 +27,27 @@ while IFS= read -r file; do
         fi
         continue
       fi
-      if [[ ! "$ref" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@[0-9a-f]{40}$ ]]; then
+      if [[ ! "$ref" =~ ^([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)(/[A-Za-z0-9_./-]+)?@([0-9a-f]{40})$ ]]; then
         echo "ERROR $file:$lineno: action is not pinned to a 40-hex commit SHA: $ref"; status=1
         continue
       fi
+      repo="${BASH_REMATCH[1]}"
+      sha="${BASH_REMATCH[3]}"
       if [[ ! "$rest" =~ \#[[:space:]]*v[0-9] ]]; then
         echo "ERROR $file:$lineno: pinned SHA has no '# vX.Y.Z' version comment: $ref"; status=1
+      fi
+      prev=""
+      while IFS=$'\t' read -r s_repo s_sha s_origin; do
+        if [ "$s_repo" = "$repo" ]; then
+          prev="$s_sha ($s_origin)"
+          if [ "$s_sha" != "$sha" ]; then
+            echo "ERROR $file:$lineno: SHA skew for $repo: $sha differs from $prev"; status=1
+          fi
+          break
+        fi
+      done <<< "$seen_pins"
+      if [ -z "$prev" ]; then
+        seen_pins="${seen_pins}${repo}"$'\t'"${sha}"$'\t'"${file}:${lineno}"$'\n'
       fi
     fi
   done < "$file"

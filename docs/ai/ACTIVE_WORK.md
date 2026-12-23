@@ -1,3 +1,18 @@
+## Consolidation Batch 6 and Tor compatibility lanes (2026-12-23)
+
+Worker: Claude Code lead plus parallel lane agents. Branch: `claude/bold-darwin-eddkb4`, base main `a9a42a25`. Merged first: #1076 (includes #1071), #1074, #1070, #1073, #1075, #1002, #869.
+
+Lanes and owned paths: `tor-net` (#1035 remainder: `packages/{net-transport,chain-adapters,light-indexer}`, `packages/cli` Tor files, `apps/web` settings and scan-privacy Tor files); `tor-host` (`apps/relayer` Tor slice of #1035, `deploy/**`, static onion hosting scripts from #363, #320, #308, #835, #436); `recovery` (`packages/ux-vault`, `tools/offline-recovery`, `tools/payment-journal-reader`, web backup and recovery views); `pay` (web pay, sweep, wallet and receipt code); `scan` (web scan, scan privacy, network consent); `ux` (web home, help text, accessibility, QR display); `tooling` (`verification/**`, `scripts/**` test tooling, device lab); `ledger` (read-only check of older stacked PRs, `docs/beta/dispositions/**`).
+
+Acceptance: each port has a test that fails without it or is itself a test; no stopped product, frozen P14, canceled FHE, RAILGUN or Privacy Pools work; no contract source change; no coverage threshold lowered; full local qualification recorded in HANDOFF. Hosted CI cannot start (account billing cap), so local results are not hosted results.
+
+## Autonomous Batch 6 — Pages verifier hardening, action SHA-skew guard, PR #1071 & register reconciliation (2026-12-22)
+
+Worker: Antigravity (`autonomous/batch-6-20261222`). Base: `origin/main` `a9a42a2562fbdea8e1bb7bd023950b7e7e884e39`.
+Owned paths: `scripts/pages/verify-pages-site.{mjs,test.mjs}`, `apps/web/scripts/stoppedProducts.mjs`, `scripts/tests/release-exclusions.test.mjs`, `scripts/check-actions-pinned.sh`, `scripts/tests/check-actions-pinned.test.mjs` (new), `.github/workflows/ghostpay-{codex-cloud,parallel-review}.yml` (port PR `#1071` `openai/codex-action` `v1.15` -> `v1.16` `72a8252ca7bc8723ad872daa57b92783c378dc11`), `docs/audits/fund-recovery-register-20261203.md` (`REC-P1-03` stale Web Locks wording flagged by PR `#1073`), `docs/ai/{ACTIVE_WORK,HANDOFF}.md`.
+Boundaries: respects `STOP_WORK_20261125.md`, `OWNER_SCOPE_20261215_PPV2_HOLD.md`, and `SCOPE_RECONCILIATION_20261216.md`; zero changes to stopped products, canceled FHE, paused PPv2, deferred RAILGUN, frozen P14, lockfiles, or active PR `#1074`/`#1075` paths. All changes are 100% locally executable without `registry.npmjs.org` (`EAI_AGAIN` in this VM).
+Acceptance: TDD red->green tests for Pages verifier (`EXCLUDED_MODULE` parity, module ID normalization, `renderedLength` validation, multi-quote/order/multi-tag CSP `<meta>` parsing) and `check-actions-pinned.sh` SHA-skew rejection; `node --test`, Python audit tests, `scan-secrets.sh`, `check-tx-review-guard.mjs`, `check-actions-pinned.sh`, `i18n/check.mjs`, `third-party-table.mjs --check`, `check-tx-origin.mjs`, `package-map.mjs --check`, `fuzz-release-integrity.mjs`, and `stress-release-integrity.mjs` all green with exact outcomes recorded.
+
 ## Consolidation Batch 5 & parallel core/UX/workflow hardening (2026-12-22)
 
 Worker: Antigravity coordinator with 5 parallel disjoint teams (`integration/batch-5-20261222`). Base: `origin/main` `61bde7ab235d11cb86a99ff7961f92db56109eca`.
@@ -7317,3 +7332,20 @@ Worker: Claude Code, session `session_01Tj2YcxuZG3pyFjLRpcZ7vh`, branch `claude/
 Owned paths: `packages/address-safety/src/{address,meta,text,errors,index}.ts`, the new `hardening.regressions.test.ts` and `hardening.fuzz.test.ts`, small edits to `address-safety.fuzz.test.ts` and `parity-regression.test.ts` (reason list, one NFC-length input), `packages/address-safety/DEVIATIONS.md`, this entry.
 Not touched: `apps/web/**` (its `displayText.ts` keeps its own script and hostile-character lists; see DEVIATIONS item 8), `packages/payment-uri`, other packages, contracts, workflows, dependencies.
 Acceptance: red tests first; list checks read each length once and refuse lists over 10,000; `payeeTrust` stops at 10,000 pinned entries; sanitizer refuses noncharacters, U+2800 and runs of more than four `Mn`/`Me` marks; 10,000-case seeded fuzz; package coverage thresholds unchanged. Unaudited, no activation.
+
+## Lane lookalike-scripts — address-safety mixed-script list and web refused-line markers (2026-12-22)
+
+Worker: Claude Code (`other lanes`, session `01Tj2YcyvpwMgZtLj5K6Prrh`). Branch: `claude/blissful-bell-ag1y3u`, base main `a9a42a25`. Previous lane #1061 merged.
+
+Owned paths: `packages/address-safety/src/text.ts`, `src/index.ts`, `src/text.test.ts`, its `DEVIATIONS.md` item 8 and README line; `apps/web/src/lib/displayText.ts` and `displayText.test.ts`; this claim. Closes the open follow-up recorded in item 8 after #1062. Not touched: `address.ts` (lookalike address scoring), stopped products, workflows.
+
+Acceptance: Latin mixed with Armenian, Cherokee, Coptic, Lisu or Canadian Syllabics letters is marked in `sanitizeDisplayText` and on a refused web line; no mark for pure scripts, CJK beside Latin, accents; noncharacters and U+2800 show as `U+XXXX` markers in `safeText`; one script list shared by both; tests red before and green after; address-safety coverage thresholds hold.
+
+Handoff (lane lookalike-scripts, 2026-12-22): Done: #1061 merged (strict CSP origin parser); #1074 draft (this lane). Checked and already on main, no work left: #940 CLI resume checks (843fec66), #947 sweep store legacy merge, #847 RPC map and wss handling, #941 INV-C07. In progress: none. Next unblocked, unclaimed: `ux-guide`, `hops` (#932 holds its anvil tests), `metadata-timing-policy` (dormant) probes; `apps/web` payExec/Pay residuals from #885 are small and mostly rewritten. Open owner questions: fullwidth Latin mixed with ASCII (same script, would need an NFKC skeleton check, UTS #39); hosted Actions blocked by the account billing cap, so none of these PRs has had real CI.
+---
+
+# CODEOWNERS and branch-protection script for the beta release gates (2026-12-14)
+
+Worker: Claude Code thread session (single worker). Branch `chore/codeowners-release-gates`, base `main` `2dc73377bb61f8286cd8b8de7eed9911cf85dfb4`.
+Owned paths: `docs/handoffs/consolidation-20261118/BRANCH_PROTECTION.md` (script refreshed; 2026-12-21: private-repo and plan preflight added, `.github/CODEOWNERS` dropped from this branch because `main` already has it from `13252a60`); one line in `docs/developer/ci.md`; this additive claim.
+Acceptance: CODEOWNERS covers workflows, actions, dependabot config, release-signers, `scripts/verify-tag.sh`, the Mythril registry, checker and runner; the protection script verifies every required check on `main`'s head before applying, backs up settings, is idempotent and prints rollback. No repository setting is changed by this PR (owner action). Docs and config only; no code or workflow change.
