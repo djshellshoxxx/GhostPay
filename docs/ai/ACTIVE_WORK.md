@@ -1,3 +1,10 @@
+## Autonomous Batch 6 — Pages verifier hardening, action SHA-skew guard, PR #1071 & register reconciliation (2026-12-22)
+
+Worker: Antigravity (`autonomous/batch-6-20261222`). Base: `origin/main` `a9a42a2562fbdea8e1bb7bd023950b7e7e884e39`.
+Owned paths: `scripts/pages/verify-pages-site.{mjs,test.mjs}`, `apps/web/scripts/stoppedProducts.mjs`, `scripts/tests/release-exclusions.test.mjs`, `scripts/check-actions-pinned.sh`, `scripts/tests/check-actions-pinned.test.mjs` (new), `.github/workflows/ghostpay-{codex-cloud,parallel-review}.yml` (port PR `#1071` `openai/codex-action` `v1.15` -> `v1.16` `72a8252ca7bc8723ad872daa57b92783c378dc11`), `docs/audits/fund-recovery-register-20261203.md` (`REC-P1-03` stale Web Locks wording flagged by PR `#1073`), `docs/ai/{ACTIVE_WORK,HANDOFF}.md`.
+Boundaries: respects `STOP_WORK_20261125.md`, `OWNER_SCOPE_20261215_PPV2_HOLD.md`, and `SCOPE_RECONCILIATION_20261216.md`; zero changes to stopped products, canceled FHE, paused PPv2, deferred RAILGUN, frozen P14, lockfiles, or active PR `#1074`/`#1075` paths. All changes are 100% locally executable without `registry.npmjs.org` (`EAI_AGAIN` in this VM).
+Acceptance: TDD red->green tests for Pages verifier (`EXCLUDED_MODULE` parity, module ID normalization, `renderedLength` validation, multi-quote/order/multi-tag CSP `<meta>` parsing) and `check-actions-pinned.sh` SHA-skew rejection; `node --test`, Python audit tests, `scan-secrets.sh`, `check-tx-review-guard.mjs`, `check-actions-pinned.sh`, `i18n/check.mjs`, `third-party-table.mjs --check`, `check-tx-origin.mjs`, `package-map.mjs --check`, `fuzz-release-integrity.mjs`, and `stress-release-integrity.mjs` all green with exact outcomes recorded.
+
 ## Consolidation Batch 5 & parallel core/UX/workflow hardening (2026-12-22)
 
 Worker: Antigravity coordinator with 5 parallel disjoint teams (`integration/batch-5-20261222`). Base: `origin/main` `61bde7ab235d11cb86a99ff7961f92db56109eca`.
