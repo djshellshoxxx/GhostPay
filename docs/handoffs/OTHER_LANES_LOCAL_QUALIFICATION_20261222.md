@@ -28,7 +28,7 @@ Hosted GitHub Actions jobs end in about 3 seconds with no step run: "The job was
 Both failures are `src/anvil.integration.test.ts` in `packages/external-pools-privacypools` (needs real contracts and circuits) and `packages/external-pools-railgun` (needs the RAILGUN contracts). Each throws "REQUIRE_ANVIL=1 but contracts, circuits or anvil are missing" because those artifacts are not built in this VM. CI sets `REQUIRE_ANVIL=1` only for `apps/web`, `chain-adapters`, `policy-scheme` and `light-indexer`, so there those tests skip. **Five tests are therefore unverified here**: they stay unrun until the contracts and circuits are built. Both products are on hold (`OWNER_SCOPE_20261215_PPV2_HOLD.md`, #1013 evaluation), so this is outside the beta scope; it is not a defect found in code.
 
 ## In progress
-Nothing running. 
+Nothing running.
 
 ## Not run
 - `scripts/qualify-lean.sh` two-build check (needs npm 10.9.x; this VM has a newer npm).
