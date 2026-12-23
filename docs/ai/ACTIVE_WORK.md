@@ -1,3 +1,11 @@
+## Consolidation Batch 6 and Tor compatibility lanes (2026-12-23)
+
+Worker: Claude Code lead plus parallel lane agents. Branch: `claude/bold-darwin-eddkb4`, base main `a9a42a25`. Merged first: #1076 (includes #1071), #1074, #1070, #1073, #1075, #1002, #869.
+
+Lanes and owned paths: `tor-net` (#1035 remainder: `packages/{net-transport,chain-adapters,light-indexer}`, `packages/cli` Tor files, `apps/web` settings and scan-privacy Tor files); `tor-host` (`apps/relayer` Tor slice of #1035, `deploy/**`, static onion hosting scripts from #363, #320, #308, #835, #436); `recovery` (`packages/ux-vault`, `tools/offline-recovery`, `tools/payment-journal-reader`, web backup and recovery views); `pay` (web pay, sweep, wallet and receipt code); `scan` (web scan, scan privacy, network consent); `ux` (web home, help text, accessibility, QR display); `tooling` (`verification/**`, `scripts/**` test tooling, device lab); `ledger` (read-only check of older stacked PRs, `docs/beta/dispositions/**`).
+
+Acceptance: each port has a test that fails without it or is itself a test; no stopped product, frozen P14, canceled FHE, RAILGUN or Privacy Pools work; no contract source change; no coverage threshold lowered; full local qualification recorded in HANDOFF. Hosted CI cannot start (account billing cap), so local results are not hosted results.
+
 ## Autonomous Batch 6 — Pages verifier hardening, action SHA-skew guard, PR #1071 & register reconciliation (2026-12-22)
 
 Worker: Antigravity (`autonomous/batch-6-20261222`). Base: `origin/main` `a9a42a2562fbdea8e1bb7bd023950b7e7e884e39`.
