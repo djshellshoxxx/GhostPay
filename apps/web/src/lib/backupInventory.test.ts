@@ -7,7 +7,10 @@ import stealth from '../../../../test-vectors/stealth-export.json';
 import tags from '../../../../test-vectors/tags.json';
 import history from '../../../../test-vectors/reconciliation.json';
 import { decryptBackupInventory, verifyBackupInventory } from '../../../../tools/offline-recovery/crypto-core';
-import { compareBackupFiles, createSavedInventory } from './backupInventory';
+import {
+  compareBackupFiles, createFailureMessage, createSavedInventory, inspectFailureMessage, inspectSavedInventory,
+  type PaymentJournalProbe,
+} from './backupInventory';
 import { sealJournal } from './attemptJournalPortable';
 import { MAX_KEYSTORE_BYTES } from './keystore';
 
@@ -42,10 +45,17 @@ describe('inventory of separately saved browser exports', () => {
     expect(verifyBackupInventory(independent, bytes).ok).toBe(true);
     expect(verifyBackupInventory(independent, bytes.slice(1)).ok).toBe(false);
     const inventory = new File([sealed], 'ghostpay-backup-inventory.json');
-    await expect(compareBackupFiles(inventory, [...files].reverse(), passphrase, signal)).resolves.toBe(true);
-    await expect(compareBackupFiles(inventory, files.slice(1), passphrase, signal)).resolves.toBe(false);
-    await expect(compareBackupFiles(inventory, [other, ...files.slice(1)], passphrase, signal)).resolves.toBe(false);
-    await expect(compareBackupFiles(inventory, [...files, historyFile], passphrase, signal)).resolves.toBe(false);
+    const complete = { ok: true, status: 'complete', blockers: [], counts: { matched: 7, missing: 0, tampered: 0, extra: 0 } };
+    await expect(compareBackupFiles(inventory, [...files].reverse(), passphrase, signal)).resolves.toEqual(complete);
+    await expect(compareBackupFiles(inventory, files.slice(1), passphrase, signal)).resolves.toEqual({
+      ok: false, status: 'incomplete', blockers: ['missing-required-artifact'], counts: { matched: 6, missing: 1, tampered: 0, extra: 0 },
+    });
+    await expect(compareBackupFiles(inventory, [other, ...files.slice(1)], passphrase, signal)).resolves.toEqual({
+      ok: false, status: 'tampered', blockers: ['tampered-artifact'], counts: { matched: 6, missing: 0, tampered: 1, extra: 0 },
+    });
+    await expect(compareBackupFiles(inventory, [...files, historyFile], passphrase, signal)).resolves.toEqual({
+      ok: false, status: 'incomplete', blockers: ['extra-file'], counts: { matched: 7, missing: 0, tampered: 0, extra: 1 },
+    });
     await expect(compareBackupFiles(inventory, files, 'wrong', signal)).rejects.toThrow();
   }, 120_000);
 
@@ -105,5 +115,96 @@ describe('inventory of separately saved browser exports', () => {
     await expect(compareBackupFiles(oversized, [second], passphrase, signal)).rejects.toThrow();
     expect(read).not.toHaveBeenCalled();
     expect(next).not.toHaveBeenCalled();
+  });
+});
+
+describe('payment journal blocker, structured verification result and failure messages', () => {
+  const journalState = (readable: boolean, unresolved: boolean): PaymentJournalProbe => () => Promise.resolve({ readable, unresolved });
+  const wallet = async (): Promise<File> =>
+    new File([await sealJournal(passphrase, () => Promise.resolve('[[],[]]'))], 'ghostpay-wallet-attempts.txt');
+  const sealed = async (files: readonly File[], profile: 'standard' | 'tor-ephemeral' = 'standard'): Promise<File> =>
+    new File([await createSavedInventory(files, profile, passphrase, signal, journalState(true, false))], 'ghostpay-backup-inventory.json');
+
+  it('reports missing-payment-journal only when unresolved payments exist and no matching journal file is selected', async () => {
+    const journal = await wallet();
+    const withJournal = await sealed([seller, journal]);
+    const withoutJournal = await sealed([seller]);
+    const counts = (matched: number, missing = 0) => ({ matched, missing, tampered: 0, extra: 0 });
+    // An inventory without a payment journal entry cannot cover unresolved payments.
+    await expect(compareBackupFiles(withoutJournal, [seller], passphrase, signal, journalState(true, true))).resolves.toEqual({
+      ok: false, status: 'incomplete', blockers: ['missing-payment-journal'], counts: counts(1),
+    });
+    // Nothing unresolved: the same files match.
+    await expect(compareBackupFiles(withoutJournal, [seller], passphrase, signal, journalState(true, false))).resolves.toEqual({
+      ok: true, status: 'complete', blockers: [], counts: counts(1),
+    });
+    // The journal entry is present and its file matches.
+    await expect(compareBackupFiles(withJournal, [journal, seller], passphrase, signal, journalState(true, true))).resolves.toEqual({
+      ok: true, status: 'complete', blockers: [], counts: counts(2),
+    });
+    // The journal entry exists but its file was not selected.
+    await expect(compareBackupFiles(withJournal, [seller], passphrase, signal, journalState(true, true))).resolves.toEqual({
+      ok: false, status: 'incomplete', blockers: ['missing-required-artifact', 'missing-payment-journal'], counts: counts(1, 1),
+    });
+  }, 120_000);
+
+  it('never treats an unreadable journal as clear and never returns file names, digests or notes', async () => {
+    const journal = await wallet();
+    const inventory = await sealed([seller, journal]);
+    const files = [seller, journal];
+    const unreadable = { ok: false, status: 'incomplete', blockers: ['journal-unreadable'], counts: { matched: 2, missing: 0, tampered: 0, extra: 0 } };
+    await expect(compareBackupFiles(inventory, files, passphrase, signal, journalState(false, false))).resolves.toEqual(unreadable);
+    // A probe that itself fails is the same blocker, not a silent pass.
+    await expect(compareBackupFiles(inventory, files, passphrase, signal, () => Promise.reject(new Error('private-journal-detail'))))
+      .resolves.toEqual(unreadable);
+    const result = await compareBackupFiles(inventory, [...files, historyFile], passphrase, signal, journalState(false, true));
+    const text = JSON.stringify(result);
+    expect(result.blockers).toEqual(['journal-unreadable', 'extra-file']);
+    for (const secret of [seller.name, journal.name, historyFile.name, 'private-journal-detail']) expect(text).not.toContain(secret);
+    expect(text).not.toMatch(/[0-9a-f]{64}/);
+    expect(Object.keys(result).sort()).toEqual(['blockers', 'counts', 'ok', 'status']);
+  }, 120_000);
+
+  it('refuses to seal a temporary-session inventory over unresolved or unreadable attempts without a journal file', async () => {
+    const journal = await wallet();
+    const refuse = async (files: readonly File[], profile: 'standard' | 'tor-ephemeral', state: PaymentJournalProbe): Promise<unknown> => {
+      try {
+        await createSavedInventory(files, profile, passphrase, signal, state);
+      } catch (error) { return createFailureMessage(error); }
+      return undefined;
+    };
+    const required = { key: 'backupInventory.journalRequired' };
+    expect(await refuse([seller], 'tor-ephemeral', journalState(true, true))).toEqual(required);
+    expect(await refuse([seller], 'tor-ephemeral', journalState(false, false))).toEqual(required);
+    expect(await refuse([seller], 'tor-ephemeral', () => Promise.reject(new Error('detail')))).toEqual(required);
+    // Allowed: a journal file is included, nothing is unresolved, or this is not a temporary session.
+    expect(await refuse([seller, journal], 'tor-ephemeral', journalState(true, true))).toBeUndefined();
+    expect(await refuse([seller], 'tor-ephemeral', journalState(true, false))).toBeUndefined();
+    expect(await refuse([seller], 'standard', journalState(true, true))).toBeUndefined();
+    expect(createFailureMessage(new Error('disk'))).toEqual({ key: 'backupInventory.createFailed' });
+  }, 120_000);
+
+  it('names a newer version or an oversized file when the inventory header is refused, and keeps the generic text otherwise', async () => {
+    const failure = async (file: File): Promise<unknown> => {
+      try {
+        await inspectSavedInventory(file, signal);
+      } catch (error) { return inspectFailureMessage(error); }
+      return undefined;
+    };
+    const newer = { key: 'error.stealthExport.unsupportedVersion' };
+    expect(await failure(new File(['{"format":"ghostpay-backup-inventory-v2"}'], 'a.json'))).toEqual(newer);
+    expect(await failure(new File(['{"format":"ghostpay-backup-inventory-v1","version":2}'], 'a.json'))).toEqual(newer);
+    const oversized = new File(['{}'], 'a.json');
+    Object.defineProperty(oversized, 'size', { value: 262_145 });
+    const read = vi.spyOn(oversized, 'arrayBuffer');
+    expect(await failure(oversized)).toEqual({ key: 'error.stealthExport.tooLarge' });
+    expect(read).not.toHaveBeenCalled();
+    const invalid = { key: 'backupInventory.invalidHeader' };
+    for (const text of ['not json', '{"format":"other"}', '{"format":"ghostpay-backup-inventory-v1"}']) {
+      expect(await failure(new File([text], 'a.json'))).toEqual(invalid);
+    }
+    expect(await failure(new File([], 'a.json'))).toEqual(invalid);
+    expect(inspectFailureMessage(new Error('error.stealthExport.unsupportedVersion'))).toEqual(invalid);
+    expect(inspectFailureMessage('error.stealthExport.tooLarge')).toEqual(invalid);
   });
 });
