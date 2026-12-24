@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-24T12:43:54Z",
+  "updated_at": "2026-12-24T12:44:44Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -610,6 +610,32 @@
       "coordinator": "ghostpay-swarm-03",
       "heartbeat_at": "2026-12-24T12:42:39Z",
       "claimed_at": "2026-12-24T12:42:15Z"
+    },
+    {
+      "id": "C6",
+      "coordinator": "C6",
+      "worker": "browser-experience-qualification",
+      "status": "active",
+      "claimed_at": "2026-12-24T12:44:44Z",
+      "heartbeat_at": "2026-12-24T12:44:44Z",
+      "base_sha": "7c72d5dab",
+      "branch": "nodata/magical-fermat-0is8d0",
+      "scope": "Browser experience qualification of the shipped lean web app: first-time seller and payer journey on desktop, tablet, phone and 320px in Chromium, Firefox and WebKit; WCAG 2.2 AA; load, bundle and scan speed; owned user guides. Measured fixes only. No redesign, no new features, no string changes.",
+      "paths": [
+        "apps/web/src/styles/**",
+        "apps/web/e2e/experience/** (new, with its own Playwright config)",
+        "apps/web/playwright.native.config.ts",
+        "apps/web/playwright.mobile.config.ts",
+        "apps/web/src/views/{Home,SellerKeys,CreateInvoice}.tsx (and their tests)",
+        "apps/web/src/components/{SetupStatus,BackupChecklist,BackupPanel,ContextHelp,Disclosure,InvoiceSharing,InvoicePaymentSummary,FeeSummary,PrintableBill,QrFrame,QrView,CameraImporter,TransactionStatusLine,ErrorBoundary}.tsx (and their tests)",
+        "apps/web/src/lib/{scannerCore,scanClient,scanner.worker}.ts (performance only)",
+        "docs/user/** except privacy-limits.md, receive-and-scan.md, set-up-stealth-meta-address.md",
+        "docs/ai/ACTIVE_WORK.md (one additive entry on the task branch)"
+      ],
+      "shared_interfaces": "none planned",
+      "dependencies": "Does not edit files held by #1082-#1102 or lanes C2, C4, C5; fixes that belong there go to the owning PR as a comment or a queued follow-up. P-M3 (2026-11-28) names CreateInvoice.tsx and S-DOCS-ACCURACY (2026-11-28) names some docs/user files; the owner assigned those files to C6 on 2026-12-24.",
+      "acceptance": "Route by engine by viewport results table with real outcomes; each fixed defect has a failing-then-passing test; before and after speed numbers; skipped tests are reported as skipped.",
+      "integration": "one PR to main, marked ready for lane C1; not merged by C6"
     }
   ],
   "observed_external": [
