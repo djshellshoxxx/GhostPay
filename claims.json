@@ -474,15 +474,15 @@
       "paths": [
         "docs/consolidation/c1-20261224/**",
         "batch 1 (integration/c1-batch1, #1077 and three patch bumps): .github/workflows/ghostpay-codex-cloud.yml, .github/workflows/ghostpay-parallel-review.yml, THIRD_PARTY.md, apps/web/package.json, apps/web/scripts/stoppedProducts.mjs, apps/web/src/lib/displayText.test.ts, apps/web/src/lib/displayText.ts, docs/ai/HANDOFF.md, docs/audits/fund-recovery-register-20261203.md, docs/handoffs/OTHER_LANES_LOCAL_QUALIFICATION_20261222.md, docs/handoffs/residual-donor-check-20261222.md, docs/tools/third-party-table.mjs, package-lock.json, packages/address-safety/DEVIATIONS.md, packages/address-safety/README.md, packages/address-safety/src/index.ts, packages/address-safety/src/text.test.ts, packages/address-safety/src/text.ts, scripts/check-actions-pinned.sh, scripts/pages/verify-pages-site.mjs, scripts/pages/verify-pages-site.test.mjs, scripts/tests/check-actions-pinned.test.mjs, scripts/tests/release-exclusions.test.mjs",
-        "batch 2 (integration/c1-batch2): packages/cli/src/{payment-input,backup-data}.ts and tests, tools/portable-hosting-kit/** (onion origin checks), apps/web/privacy.html, apps/web/scripts/scan-bundle.mjs, apps/web/src/scanBundle.test.ts, apps/web/e2e/static-help.spec.ts, docs/audits/poc/static-server*.mjs",
+        "batch 2 (integration/c1-batch2): packages/cli/src/{payment-input,backup-data}.ts and tests, tools/portable-hosting-kit/** (onion origin checks), apps/web/privacy.html, apps/web/scripts/scan-bundle.mjs, apps/web/src/scanBundle.test.ts, apps/web/e2e/static-help.spec.ts, apps/web/DEVIATIONS.md, docs/audits/poc/static-server*.mjs",
         "docs/ai/HANDOFF.md and docs/ai/ACTIVE_WORK.md (archive and refresh, last, only when no live branch holds them)"
       ],
       "shared_interfaces": "none. Later batches wait for the lanes that hold their files: packages/invoice-schema/src/envelope.ts (C5), recoveryFile and backup-inventory fuzz tests (C4), native WebKit workflow (C2, C6).",
       "dependencies": "Does not touch #1082 to #1102, their branches, or any branch pushed in the last 24 hours.",
       "acceptance": "Every non-live open PR has a recorded disposition; still-needed work is merged or in a green batch; no branch is deleted.",
-      "integration": "own integration PRs to main, under automation/ghostpay-integration-lock, after green hosted CI on the exact head",
+      "integration": "#1105 (batch 1) and #1106 (batch 2), drafts based on #1083; ports for files other lanes hold are on integration/c1-held-ports. Own integration PRs and ready lane PRs go to main under automation/ghostpay-integration-lock, after green hosted CI on the exact head",
       "coordinator": "ghostpay-c1-consolidation",
-      "heartbeat_at": "2026-12-24T13:09:30Z",
+      "heartbeat_at": "2026-12-24T13:43:24Z",
       "claimed_at": "2026-12-24T12:39:22Z"
     },
     {
