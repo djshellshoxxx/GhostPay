@@ -296,7 +296,7 @@ export const invoiceCommands: readonly Command[] = [
   {
     path: ['invoice', 'inspect'],
     summary: 'inspect invoice fields, version, signature and expiry without verifying payment',
-    usage: 'ghostpay invoice inspect --in FILE|- [--allow-insecure-localhost] [--passphrase-file P | --passphrase-env NAME | --passphrase-stdin] [--expected-chain ID] [--expected-asset ASSET] [--expected-recipient META] [--expected-amount BASE_UNITS]\n  Example: ghostpay invoice inspect --in invoice.json --json\n  Accepts bare/signed JSON, a payment URL or an invoice fragment. Expired invoices remain readable.',
+    usage: 'ghostpay invoice inspect --in FILE|- [--allow-insecure-localhost] [--passphrase-file P | --passphrase-env NAME | --passphrase-stdin] [--expected-chain ID] [--expected-asset ASSET] [--expected-recipient META] [--expected-amount BASE_UNITS]\n  Example: ghostpay invoice inspect --in invoice.json --json\n  Accepts bare/signed JSON, a payment URL or an invoice fragment. Expired invoices remain readable. From a terminal, give a file path: "-" is refused because a link may carry its key.',
     opts: { in: 'value', 'allow-insecure-localhost': 'flag', ...PASSPHRASE_OPTS, ...EXPECT_OPTS },
     handler: inspect,
   },
@@ -317,7 +317,7 @@ export const invoiceCommands: readonly Command[] = [
   {
     path: ['invoice', 'verify'],
     summary: 'verify a signed invoice, payment link or fragment (offline)',
-    usage: 'ghostpay invoice verify --in FILE|- [--pin SIGNER_PUBKEY]... [--allow-insecure-localhost] [--passphrase-file P | --passphrase-env NAME | --passphrase-stdin] [--expected-chain ID] [--expected-asset ASSET] [--expected-recipient META] [--expected-amount BASE_UNITS]\n  Example: ghostpay invoice verify --in invoice.json --expected-chain 84532 --expected-asset native --json\n  FILE holds signed JSON, a #gpi=v1. fragment or a payment URL. Exit 1 if the signature is bad, the invoice expired or no supplied pin matches. A matching pin confirms the expected key, not real-world seller identity or payment.',
+    usage: 'ghostpay invoice verify --in FILE|- [--pin SIGNER_PUBKEY]... [--allow-insecure-localhost] [--passphrase-file P | --passphrase-env NAME | --passphrase-stdin] [--expected-chain ID] [--expected-asset ASSET] [--expected-recipient META] [--expected-amount BASE_UNITS]\n  Example: ghostpay invoice verify --in invoice.json --expected-chain 84532 --expected-asset native --json\n  FILE holds signed JSON, a #gpi=v1. fragment or a payment URL. Exit 1 if the signature is bad, the invoice expired or no supplied pin matches. A matching pin confirms the expected key, not real-world seller identity or payment. From a terminal, give a file path: "-" is refused because a link may carry its key.',
     opts: { in: 'value', pin: 'multi', 'allow-insecure-localhost': 'flag', ...PASSPHRASE_OPTS, ...EXPECT_OPTS },
     handler: verify,
   },

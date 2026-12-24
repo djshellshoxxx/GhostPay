@@ -1,9 +1,10 @@
+import { signReceipt } from '@ghostpay/invoice-schema';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { parseArgs } from './args.js';
 import { invoiceCommands, readInvoiceInput, PASSPHRASE_OPTS } from './commands/invoice.js';
 import { Ctx } from './ctx.js';
 import { invoke } from './exchange.testutil.js';
-import { allOutput, KEY_HEX, makeIo, SIGNER, SPEC, stdoutJson, type TestIo } from './fixtures.testutil.js';
+import { allOutput, KEY_BYTES, KEY_HEX, makeIo, SIGNER, SPEC, stdoutJson, type TestIo } from './fixtures.testutil.js';
 import type { ExtrasIo } from './node-extras.js';
 import { run } from './run.js';
 
@@ -150,7 +151,10 @@ describe('TTY-2: an invoice or link may not be read from an interactive terminal
     // The same command cannot be fed a link, so no decryption key can arrive through this input.
     const link = terminal(files());
     link.stdinText = docs.encrypted;
-    expect(await run(['invoice', 'link', '--in', '-', '--base', BASE, '--json'], link)).not.toBe(0);
+    expect(await run(['invoice', 'link', '--in', '-', '--base', BASE, '--json'], link)).toBe(1);
+    expect(errorOf(link).code).toBe('JSON');
+    expect(link.out).toEqual([]);
+    expect(allOutput(link)).not.toContain(fragmentOf(docs.encrypted));
   });
 
   it('invoice sign --in - stays readable from a terminal: an unsigned invoice is a plain document with no key', async () => {
@@ -359,5 +363,43 @@ describe('TTY-3: invoice link resolves the passphrase before it reads the signed
     expect(await run(linkArgv('--in', '-', '--encrypt'), without)).toBe(0);
     expect(without.stdinReads).toBe(1);
     expect(stdoutJson(without)['encrypted']).toBe(true);
+  });
+});
+
+describe('TTY-5: guard coverage and usage text', () => {
+  const receiptFiles = (): Record<string, string> => ({
+    ...files(),
+    'receipt.json': JSON.stringify(signReceipt({
+      invoiceDigest: `0x${'a'.repeat(64)}`, chainId: 84532, txHash: `0x${'b'.repeat(64)}`, stealthAddress: `0x${'c'.repeat(40)}`,
+      asset: 'native', amountMinorUnits: '1000', issuedAt: 1_800_000_000,
+    }, KEY_BYTES)),
+  });
+
+  it('receipt verify --invoice - on a terminal is refused as INVOICE_STDIN_TERMINAL and reads nothing', async () => {
+    const io = terminal(receiptFiles());
+    io.stdinText = `${docs.encrypted}\n`;
+    expect(await run(['receipt', 'verify', '--in', 'receipt.json', '--invoice', '-', '--json'], io)).toBe(2);
+    expect(io.stdinReads).toBe(0);
+    expect(errorOf(io).code).toBe('INVOICE_STDIN_TERMINAL');
+    expect(io.out).toEqual([]);
+    expect(allOutput(io)).not.toContain(fragmentOf(docs.encrypted));
+  });
+
+  it('receipt verify --invoice - from a pipe still reads the document (the receipt itself comes from a file)', async () => {
+    const io = piped(receiptFiles());
+    io.stdinText = `${docs.signed}\n`;
+    // The invoice is a fiat quote, so the seller-net amount must be given; reaching that check proves the document was read.
+    expect(await run(['receipt', 'verify', '--in', 'receipt.json', '--invoice', '-', '--json'], io)).toBe(2);
+    expect(errorOf(io).code).toBe('EXPECTED_AMOUNT_REQUIRED');
+    expect(io.stdinReads).toBe(1);
+  });
+
+  it.each([['inspect'], ['verify']] as const)('invoice %s usage says that "-" is refused from a terminal', async (name) => {
+    const io = makeIo();
+    expect(await run(['invoice', name, '--help', '--json'], io)).toBe(0);
+    const usage = (stdoutJson(io) as { usage: string }).usage;
+    expect(usage).toBe(invoiceCommands.find((c) => c.path.join(' ') === `invoice ${name}`)!.usage);
+    expect(usage).toContain('From a terminal, give a file path: "-" is refused because a link may carry its key.');
+    expect(usage).toContain('ghostpay invoice');
   });
 });
