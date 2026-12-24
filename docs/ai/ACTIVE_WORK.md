@@ -1,3 +1,9 @@
+## Render out-of-range stored receipt and ledger times without throwing (P12F-019, 2026-12-24)
+
+Worker: Claude Code. Branch `claude/receipt-time`. Base `origin/main` `a9a42a256`. Takes only the change in commit `010085d6` (from PR `#906`), not the rest of that PR.
+Owned paths: `apps/web/src/lib/format.ts` and `format.test.ts`, the time render lines in `apps/web/src/components/ReconciliationLedger.tsx`, `apps/web/src/components/ReceiptPanel.tsx` and `apps/web/src/views/Sweep.tsx`, one added case in `apps/web/src/components/ReconciliationLedger.invoices.test.tsx`, and this claim. No receipt format, validation, vault or string catalog change. Open PRs `#1032`, `#1016`, `#1015` and `#993` also edit some of these components; reconcile at integration.
+Acceptance: an archived receipt whose `issuedAt` is outside the `Date` range renders `invalid time`, the ledger stays usable and that receipt can be deleted; the ledger, receipt panel and relayed sweep deadline times no longer throw on out-of-range values; valid values render as before.
+
 ## Consolidation Batch 5 & parallel core/UX/workflow hardening (2026-12-22)
 
 Worker: Antigravity coordinator with 5 parallel disjoint teams (`integration/batch-5-20261222`). Base: `origin/main` `61bde7ab235d11cb86a99ff7961f92db56109eca`.
