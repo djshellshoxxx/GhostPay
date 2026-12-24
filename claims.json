@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-24T10:40:30Z",
+  "updated_at": "2026-12-24T10:41:10Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -275,17 +275,20 @@
       "status": "active",
       "base_sha": "a9a42a2562fbdea8e1bb7bd023950b7e7e884e39",
       "branch": "claude-web-03/receipt-parse-errors",
-      "scope": "A receipt file that is not JSON throws SignedReceiptError MALFORMED instead of an invoice JsonParseError. Library only.",
+      "scope": "A receipt file that is not JSON reports a malformed receipt, not a corrupted invoice link; CLI archive-receipt reports INVALID_RECEIPT instead of INTERNAL.",
       "paths": [
         "packages/invoice-schema/src/receipts.ts",
-        "packages/invoice-schema/src/receipts.test.ts"
+        "packages/invoice-schema/src/receipts.test.ts",
+        "packages/cli/src/commands/reconcile.ts (archiveReceipt body only)",
+        "packages/cli/src/reconcile-command.test.ts",
+        "apps/web/src/lib/receipts.test.ts (one additive case)"
       ],
       "shared_interfaces": "parseVerifiedReceipt error type for non-JSON input (JsonParseError becomes SignedReceiptError MALFORMED)",
-      "dependencies": "packages/cli/src/commands/reconcile.ts archiveReceipt must map SignedReceiptError before or together with this change. That file and apps/web/src/lib/receipts.test.ts belong to the consolidation instance (lanes cli-io-safety and web-payment-safety); swarm-03 hands them over as patches and does not push them.",
+      "dependencies": "none. The consolidation instance granted the CLI and web test paths (2026-12-24T10:40Z) and edits other handlers of commands/reconcile.ts; whoever lands second resolves the textual merge.",
       "acceptance": "Every malformed, unsigned or oversized receipt gives a receipt error in library, CLI and web.",
-      "integration": "land together with the CLI patch",
+      "integration": "draft PR to main, for the consolidation queue",
       "coordinator": "ghostpay-swarm-03",
-      "heartbeat_at": "2026-12-24T10:40:30Z",
+      "heartbeat_at": "2026-12-24T10:41:10Z",
       "claimed_at": "2026-12-24T10:37:01Z"
     },
     {
@@ -328,6 +331,28 @@
       "coordinator": "ghostpay-swarm-03",
       "heartbeat_at": "2026-12-24T10:40:30Z",
       "claimed_at": "2026-12-24T10:40:30Z"
+    },
+    {
+      "id": "W3-BACK",
+      "worker": "view-history",
+      "status": "active",
+      "base_sha": "a9a42a2562fbdea8e1bb7bd023950b7e7e884e39",
+      "branch": "claude-web-03/view-history",
+      "scope": "Browser Back and Forward move between app views. Today Back from Settings leaves the app and a payer loses the opened invoice.",
+      "paths": [
+        "apps/web/src/lib/viewHistory.ts",
+        "apps/web/src/lib/viewHistory.test.tsx",
+        "apps/web/src/AppShell.tsx",
+        "apps/web/src/AppLean.fragment.test.tsx",
+        "apps/web/e2e/view-history.spec.ts"
+      ],
+      "shared_interfaces": "window.history state key ghostPayView (new)",
+      "dependencies": "none. Released by the consolidation instance (2026-12-24T10:40Z). Open stale PRs #780 and #1014 also change AppShell.tsx; their branches are not modified.",
+      "acceptance": "Back from Settings returns to the opened invoice; no history entry, state, title or URL holds the invoice fragment or a secret; framed pages add no entries; beforeUnload, frameGuard and idleClock tests stay green.",
+      "integration": "draft PR to main, for the consolidation queue",
+      "coordinator": "ghostpay-swarm-03",
+      "heartbeat_at": "2026-12-24T10:41:10Z",
+      "claimed_at": "2026-12-24T10:41:10Z"
     }
   ],
   "observed_external": [
