@@ -93,6 +93,19 @@ describe('TTY-2: an invoice or link may not be read from an interactive terminal
     expect(io.stdinReads).toBe(0);
   });
 
+  it('the shared reader refuses a stdin document plus a stdin passphrase before any read, on a pipe and on a terminal', async () => {
+    for (const make of [piped, terminal]) {
+      for (const argv of [['--in', '-', '--passphrase-stdin'], ['--in', '-', '--passphrase-file', '-']]) {
+        const io = make(files());
+        io.stdinText = `${docs.encrypted}\n`;
+        const ctx = new Ctx(io, true);
+        await expect(readInvoiceInput(ctx, parseArgs(argv, { in: 'value', ...PASSPHRASE_OPTS }), '-')).rejects.toMatchObject({ code: 'STDIN_TWICE', kind: 'usage' });
+        expect(io.stdinReads).toBe(0);
+        expect(ctx.stdinUsed).toBe(false);
+      }
+    }
+  });
+
   it('does not consume the single stdin slot when it refuses', async () => {
     const io = terminal(files());
     const ctx = new Ctx(io, true);
@@ -158,12 +171,12 @@ describe('TTY-1: the passphrase is resolved before the document is read', () => 
   ];
 
   describe.each(argvs)('%s', (_command, base) => {
-    it.each(sources)('--in - %s on a terminal refuses at once with SECRET_STDIN_TERMINAL and waits for nothing', async (_name, flag) => {
+    it.each(sources)('--in - %s on a terminal is refused at once as STDIN_TWICE and waits for nothing', async (_name, flag) => {
       const io = terminal(files());
       io.stdinText = `${PASS}\n`;
       expect(await run([...base, '--in', '-', ...flag, '--json'], io)).toBe(2);
       expect(io.stdinReads).toBe(0);
-      expect(errorOf(io).code).toBe('SECRET_STDIN_TERMINAL');
+      expect(errorOf(io).code).toBe('STDIN_TWICE');
       expect(io.out).toEqual([]);
       expect(allOutput(io)).not.toContain(PASS);
     });
@@ -216,14 +229,40 @@ describe('TTY-1: the passphrase is resolved before the document is read', () => 
       expect(without.stdinReads).toBe(1);
     });
 
-    it.each(sources)('--in - with %s from a pipe is an explicit STDIN_TWICE usage error (stdin is read once)', async (_name, flag) => {
+    it.each(sources)('--in - with %s from a pipe is an explicit STDIN_TWICE usage error before any read', async (_name, flag) => {
       const io = piped(files());
       io.stdinText = `${PASS}\n`;
       expect(await run([...base, '--in', '-', ...flag, '--json'], io)).toBe(2);
       expect(errorOf(io).code).toBe('STDIN_TWICE');
-      expect(io.stdinReads).toBe(1);
+      expect(io.stdinReads).toBe(0);
       expect(io.out).toEqual([]);
       expect(allOutput(io)).not.toContain(PASS);
+    });
+
+    it.each(sources)('--in - with %s from a pipe that carries a real document (over 1024 bytes) is STDIN_TWICE, never BAD_PASSPHRASE', async (_name, flag) => {
+      for (const text of [docs.encrypted, docs.signed, docs.protectedLink]) {
+        // A document is far longer than the 1024-byte passphrase limit: if it were read as the passphrase it would fail as BAD_PASSPHRASE.
+        expect(text.length).toBeGreaterThan(1024);
+        const io = piped(files());
+        io.stdinText = `${text}\n`;
+        expect(await run([...base, '--in', '-', ...flag, '--json'], io)).toBe(2);
+        const error = errorOf(io);
+        expect(error.code).toBe('STDIN_TWICE');
+        expect(error.message).toMatch(/only one input can be read from stdin/);
+        expect(error.hint).toMatch(/file/i);
+        expect(io.stdinReads).toBe(0);
+        expect(io.out).toEqual([]);
+        expect(allOutput(io)).not.toContain(fragmentOf(text));
+      }
+    });
+
+    it('an ambiguous passphrase source still reports SECRET_SOURCE_AMBIGUOUS, before any read', async () => {
+      const io = piped(files());
+      io.env['LINK_PASSPHRASE'] = PASS;
+      io.stdinText = `${docs.encrypted}\n`;
+      expect(await run([...base, '--in', '-', '--passphrase-stdin', '--passphrase-env', 'LINK_PASSPHRASE', '--json'], io)).toBe(2);
+      expect(errorOf(io).code).toBe('SECRET_SOURCE_AMBIGUOUS');
+      expect(io.stdinReads).toBe(0);
     });
   });
 });

@@ -116,14 +116,28 @@ export interface InvoiceInput {
   readonly passphraseProtected: boolean;
 }
 
+/** True when exactly one passphrase source is given and it is stdin (`--passphrase-stdin` or `--passphrase-file -`). */
+function passphraseOnStdin(a: Parsed): boolean {
+  const file = a.values.get('passphrase-file');
+  const stdin = a.flags.has('passphrase-stdin');
+  const given = Number(file !== undefined) + Number(a.values.has('passphrase-env')) + Number(stdin);
+  return given === 1 && (stdin || file === '-');
+}
+
 /**
  * Bounded local input only. Even when given a URL, no network request is made.
  *
- * The passphrase is resolved before the document is read, so a passphrase source that cannot work (a terminal
- * on stdin) is refused at once instead of after the user has typed the document, and a document and a passphrase
- * that both want the single stdin fail with the explicit `STDIN_TWICE` usage error.
+ * Nothing is read until the arguments are known to be usable. A document and a passphrase that both want the single
+ * stdin are refused up front with the `STDIN_TWICE` usage error, on a pipe and on a terminal alike: the passphrase
+ * would otherwise swallow the whole piped document (a real link or signed JSON is far over the 1024-byte passphrase
+ * limit and would fail as `BAD_PASSPHRASE`, hiding the real cause), and a terminal would wait for typed input first.
+ * The passphrase is then resolved before the document is read, so a passphrase source that cannot work (a terminal
+ * on stdin) is refused at once instead of after the user has typed the document. An ambiguous passphrase source is
+ * left to `readPassphrase`, which reports it as before.
  */
 export async function readInvoiceInput(ctx: Ctx, a: Parsed, path = requireValue(a, 'in')): Promise<InvoiceInput> {
+  if (path === '-' && passphraseOnStdin(a))
+    throw usageError('STDIN_TWICE', 'only one input can be read from stdin.', 'Read the document from a file instead of "-", or give the passphrase with --passphrase-file PATH or --passphrase-env NAME.');
   const passphrase = await readPassphrase(ctx, a, 'passphrase', false);
   const text = (await ctx.invoiceInput(path)).trim();
   return parseInvoiceInput(text, { allowInsecureLocalhost: a.flags.has('allow-insecure-localhost'), ...(passphrase === undefined ? {} : { passphrase }) });
