@@ -153,9 +153,13 @@ endpoint (`--passphrase-file -`, `--rpc-file -`), `scan inspect --in -` and
 `scan run --resume -`. The command exits 2 with `SECRET_STDIN_TERMINAL` instead of
 reading that value. Pipe or redirect the value from a file or secret manager, or pass
 a private file path; keys, passphrases and endpoints also accept a named environment
-variable. Other `-` inputs are **not** checked: with `--in -`, an invoice or payment
-link that you type or paste stays visible, and a link encrypted without a passphrase
-contains its own decryption key.
+variable.
+
+`invoice inspect --in -`, `invoice verify --in -` and `receipt verify --invoice -`
+refuse a terminal in the same way, with `INVOICE_STDIN_TERMINAL`: a payment link
+encrypted without a passphrase contains its own decryption key. Other `-` inputs are
+**not** checked. `qr encode --in -` and `qr decode --in -` also accept a payment link,
+so give them a file or a pipe, not typed text.
 
 On POSIX, secret-file readers require an owned, regular, single-link file with no
 group/other permission bits, normally mode `0600`. Symlinks and nonregular files
@@ -971,13 +975,13 @@ ghostpay diagnostics rpc --chain 11155111 --online --rpc-file rpc.txt --tor --js
 Behavior and limits:
 
 - A proxy self-test runs before the first request. If it fails, the command stops with `TOR_PROXY_UNREACHABLE`; there is no clearnet fallback.
-- `diagnostics tor` works differently: it reports a failed check and exits 1, never retries, and its RPC probe always uses a 30 second limit instead of `--tor-timeout-ms`.
+- `diagnostics tor` works differently: it reports a failed check and exits 1, and it never retries. `--tor-timeout-ms` also limits its RPC probe.
 - A `.onion` RPC endpoint without Tor is refused (`TOR_REQUIRED_FOR_ONION`).
 - `GHOSTPAY_TOR_STRICT=1` is refused (`INVALID_CONFIG`, exit 6) when nothing turns Tor on. Together with a Tor flag or another variable that turns Tor on, it is accepted and does not change routing.
 - A read-only RPC request that fails with a transient error is retried up to `GHOSTPAY_TOR_RETRIES` times (0 to 5, default 3, so 4 attempts), each time on a fresh Tor circuit unless isolation is `none`. Transient means a proxy or circuit failure, a timeout, a failed or dropped connection to the endpoint (TLS errors included), HTTP 429 or HTTP 5xx.
 - The wait before the first retry is at most `GHOSTPAY_TOR_BASE_DELAY_MS` (default 500). That limit doubles for each later retry, up to 5 seconds, or up to the base delay if it is larger.
 - Other failures end the request at once: a redirect, another HTTP 4xx such as 401, a permanent proxy refusal, or a JSON-RPC error inside a normal reply, including a provider's rate-limit error. Run the command again later if a provider limits you.
-- Each attempt has its own time limit, so one stalled circuit does not use up the retries. A request can take that limit times the number of attempts, plus the waits. The session budget is checked before each request, not before each retry, so a request already running can end well after the budget.
+- Each attempt has its own time limit, so one stalled circuit does not use up the retries. A request can take that limit times the number of attempts, plus the waits, but the session budget is a hard limit to within about a second: it cuts a running attempt short, and no retry starts once it is used up.
 - Transaction submissions are never retried, and this CLI does not sign or send transactions.
 - Tor hides your IP address from the RPC endpoint and keeps name lookups off your local resolver. It does not hide on-chain links, amounts or timing, and the endpoint still sees every request. This is not an anonymity guarantee; see [privacy limits](../../docs/user/privacy-limits.md).
 - Cancelling a command aborts its in-flight RPC request, including through the shared request, byte and time budget.
