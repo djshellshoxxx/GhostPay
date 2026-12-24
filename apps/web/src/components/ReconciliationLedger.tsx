@@ -223,6 +223,8 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
   const [preview, setPreview] = useState<ReconciliationImportPreview | undefined>();
   // A download request alone cannot establish that the user saved a copy.
   const [unreadable, setUnreadable] = useState(false);
+  // A later GhostPay wrote the unreadable text. The recovery steps stay as they are, but the owner is told to update first.
+  const [newerVersion, setNewerVersion] = useState(false);
   const [rawExport, setRawExport] = useState<RawExport | undefined>();
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
   const unreadableRef = useRef(false);
@@ -279,6 +281,7 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
     if (!value) {
       setRawExport(undefined);
       setConfirmingDiscard(false);
+      setNewerVersion(false);
     }
   };
   const apply = (next: ReconciliationState): void => {
@@ -334,8 +337,9 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
         // Another tab may have replaced the unreadable text: leave the recovery view once it can be opened again.
         void current.inspectStored().then(
           (stored) => {
-            if (mounted.current && revision.current === actionRevision && vault.current === current && stored.kind !== 'unreadable')
-              setRecovery(false);
+            if (!mounted.current || revision.current !== actionRevision || vault.current !== current) return;
+            if (stored.kind !== 'unreadable') setRecovery(false);
+            else setNewerVersion(stored.cause === 'newer-version');
           },
           () => undefined,
         );
@@ -373,6 +377,7 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
     const stored = await current.inspectStored();
     guard();
     if (stored.kind === 'unreadable') {
+      setNewerVersion(stored.cause === 'newer-version');
       setRawExport(undefined);
       setConfirmingDiscard(false);
       if (!unreadableRef.current) {
@@ -498,6 +503,7 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
       {unreadable ? (
         <UnreadableRecovery
           busy={busy}
+          newer={newerVersion}
           exported={rawExport !== undefined}
           verified={rawExport?.verified === true}
           confirming={confirmingDiscard}
@@ -882,6 +888,7 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
  */
 function UnreadableRecovery(props: {
   readonly busy: boolean;
+  readonly newer: boolean;
   readonly exported: boolean;
   readonly verified: boolean;
   readonly confirming: boolean;
@@ -912,6 +919,7 @@ function UnreadableRecovery(props: {
     <div className="panel" ref={panelRef} tabIndex={-1} role="group" aria-label={t('ledger.unreadable.title')}>
       <Notice kind="warn" title={t('ledger.unreadable.title')}>
         <p>{t('ledger.unreadable.body')}</p>
+        {props.newer && <p>{t('ledger.unreadable.newer')}</p>}
       </Notice>
       <div className="actions">
         <button type="button" className="btn" onClick={props.onLock}>{t('ledger.ui.lockReconciliationVault')}</button>
@@ -1129,4 +1137,4 @@ function ReceiptArchive(props: {
 }
 
 // i18n-use: ledger.ambiguity.invoices ledger.ambiguity.payments ledger.ambiguity.late ledger.ambiguity.blockTimeMissing
-// i18n-use: ledger.unreadable.discarded
+// i18n-use: ledger.unreadable.discarded ledger.unreadable.newer
