@@ -1,3 +1,10 @@
+## W3-LOGS: getlogs-http-400 (2026-12-24)
+
+Worker: ghostpay-swarm-03 (Claude Code). Branch `claude-web-03/getlogs-http-400`. Base: `origin/main` `a9a42a256`. Registry entry `W3-LOGS` in `claims.json` on `automation/ghostpay-work-claims`.
+Scope: An eth_getLogs range refusal that a provider sends with HTTP 400 halves the window like HTTP 413 does, instead of failing the whole scan.
+Owned paths: `packages/chain-adapters/src/logs.ts`, `packages/chain-adapters/src/logs.test.ts`, `packages/chain-adapters/DEVIATIONS.md`, this claim.
+Acceptance: A provider that refuses wide ranges with 400 is scanned to the head; a persistent 400 still fails with the same error and skips no block; size and rate limit handling unchanged.
+
 ## Consolidation Batch 5 & parallel core/UX/workflow hardening (2026-12-22)
 
 Worker: Antigravity coordinator with 5 parallel disjoint teams (`integration/batch-5-20261222`). Base: `origin/main` `61bde7ab235d11cb86a99ff7961f92db56109eca`.
