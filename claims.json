@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-24T14:05:04Z",
+  "updated_at": "2026-12-24T14:12:45Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -632,10 +632,11 @@
         "packages/cli/README.md (limits table, stdin source rules, i18n check sentence, Tor section)"
       ],
       "scope": "Documentation only. Describes behavior that is in PR #1108 (lead, head 0bb54e413), so it must merge after #1108. Text handed over by the lead session on 2026-12-24.",
-      "dependencies": "PR #1108",
+      "dependencies": "PR #1108 (merge first)",
       "coordinator": "ghostpay-swarm-03",
-      "heartbeat_at": "2026-12-24T14:05:04Z",
-      "claimed_at": "2026-12-24T14:05:04Z"
+      "heartbeat_at": "2026-12-24T14:12:45Z",
+      "claimed_at": "2026-12-24T14:05:04Z",
+      "pr": 1109
     }
   ],
   "observed_external": [
