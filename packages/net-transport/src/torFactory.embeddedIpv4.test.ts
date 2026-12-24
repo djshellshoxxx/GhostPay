@@ -230,9 +230,9 @@ describe('Tor factory still allows IPv6 literals that embed a public IPv4 addres
 });
 
 describe('operator doc names the embedded-IPv4 refusal and its limit (TOR-T2)', () => {
-  it('docs/operators/tor-compatibility.md lists NAT64 and 6to4 and says Teredo and ISATAP are not decoded', () => {
+  it('docs/operators/tor-compatibility.md lists NAT64, 6to4 and IPv4-translated and says Teredo and ISATAP are not decoded', () => {
     const doc = readFileSync(new URL('../../../docs/operators/tor-compatibility.md', import.meta.url), 'utf8').replace(/\s+/g, ' ');
-    expect(/NAT64 `64:ff9b::\/96` and 6to4 `2002::\/16` literals that carry a non-public IPv4 address/.test(doc)).toBe(true);
+    expect(/NAT64 `64:ff9b::\/96`, 6to4 `2002::\/16` and IPv4-translated `::ffff:0:0:0\/96` literals that carry a non-public IPv4 address/.test(doc)).toBe(true);
     expect(/Teredo and ISATAP forms are not decoded/.test(doc)).toBe(true);
   });
 });
