@@ -57,6 +57,11 @@ describe('SECRET_STDIN_TERMINAL says only what is true for the source that raise
   });
 
   it('every alternative the dash hint names works at a terminal without touching stdin', async () => {
+    // Read the hint the CLI itself raises for a dash source, so each alternative exercised below is one it names.
+    const hinted = worldAtTerminal();
+    expect(await run(['scan', 'inspect', '--in', '-', '--json'], hinted.io)).toBe(2);
+    for (const alternative of ['--...-file PATH', '--in/--resume PATH', '--...-env NAME']) expect(errorOf(hinted.io).hint).toContain(alternative);
+
     // A private scan report to point --in / --resume at, produced by the CLI itself.
     const { io, state } = worldAtTerminal();
     state.head = '0x63'; // the range is ahead of the head, so the saved report is incomplete and can be resumed
