@@ -1,3 +1,10 @@
+## W3-VECTORS: attempt-journal-vectors (2026-12-24)
+
+Worker: ghostpay-swarm-03 (Claude Code). Branch `claude-web-03/attempt-journal-vectors`. Base: `origin/main` `a9a42a256`. Registry entry `W3-VECTORS` in `claims.json` on `automation/ghostpay-work-claims`.
+Scope: Frozen recovery vectors for the encrypted wallet-attempt journal backup (v1). New files plus a README entry; no source change. Compatible with PR #1080.
+Owned paths: `test-vectors/generate-attempt-journal.mjs`, `test-vectors/attempt-journal-v1.json`, `test-vectors/README.md`, `apps/web/src/lib/attemptJournal.vectors.test.ts`, this claim.
+Acceptance: A change to the domain string, KDF cost or envelope layout fails the vector test; synthetic data only.
+
 ## Consolidation Batch 5 & parallel core/UX/workflow hardening (2026-12-22)
 
 Worker: Antigravity coordinator with 5 parallel disjoint teams (`integration/batch-5-20261222`). Base: `origin/main` `61bde7ab235d11cb86a99ff7961f92db56109eca`.
