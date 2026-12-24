@@ -38,8 +38,10 @@ export class Ctx {
   }
 
   /**
-   * Reads a secret from stdin. An interactive terminal is refused before anything is read: typed text would be
-   * echoed on screen and kept in the terminal scrollback. Pipes and redirected files are accepted.
+   * Reads a secret from stdin for an explicit `--...-stdin` option. An interactive terminal is refused before
+   * anything is read: typed text would be echoed on screen and kept in the terminal scrollback. Pipes and
+   * redirected files are accepted. Every `--<name>-stdin` option is declared through `secretOpts`, so it always
+   * has the matching `--<name>-file` and `--<name>-env` siblings that the hint names.
    */
   public async secretStdin(): Promise<string> {
     if (stdinIsTerminal(this.io))
@@ -47,6 +49,22 @@ export class Ctx {
         'SECRET_STDIN_TERMINAL',
         'refusing to read a secret from an interactive terminal; typed text would be echoed on screen.',
         'Pipe the secret in on stdin, or use the matching --...-file PATH or --...-env NAME option.',
+      );
+    return this.stdin();
+  }
+
+  /**
+   * The same terminal guard for the `-` path form of a private input. That form is not only a secret option:
+   * `scan ... --in -` and `--resume -` (an encrypted scan report) and `--rpc-file -` (a private endpoint) reach it
+   * too, and the scan options have no `--...-file` or `--...-env` sibling. The wording therefore names only
+   * alternatives that exist for every such source.
+   */
+  private async privateStdin(): Promise<string> {
+    if (stdinIsTerminal(this.io))
+      throw usageError(
+        'SECRET_STDIN_TERMINAL',
+        'refusing to read private input from an interactive terminal; typed text would be echoed on screen.',
+        'Pipe it in on stdin, or pass the path of a private file instead of "-" (--...-file PATH, or --in/--resume PATH for scan reports). Options with an --...-env NAME form accept that too.',
       );
     return this.stdin();
   }
@@ -60,7 +78,7 @@ export class Ctx {
 
   /** Secret paths use the private descriptor reader; test adapters may use readFile. */
   public async secret(path: string): Promise<string> {
-    if (path === '-') return this.secretStdin();
+    if (path === '-') return this.privateStdin();
     this.inputPaths.add(path);
     try {
       return this.limit(await (this.io.readSecretFile ?? this.io.readFile)(path));
