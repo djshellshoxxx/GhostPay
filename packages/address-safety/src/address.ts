@@ -42,7 +42,7 @@ export interface DestinationContext {
 
 /**
  * Strictly parses an EVM address: `0x` + 40 hex. All-lowercase is accepted, mixed case must be a
- * valid EIP-55 checksum, all-uppercase letters are rejected.
+ * valid EIP-55 checksum, all-uppercase letters are rejected unless the input is exactly the EIP-55 form.
  * @param s Candidate text (no trimming is performed).
  * @returns The EIP-55 checksummed address, or a {@link Reason}.
  * @security Rejects whitespace, `0X`, short/long input and wrong checksums; the returned value is
@@ -55,9 +55,9 @@ export function parseStrictAddress(s: string): Address | Reason {
   const body = s.slice(2);
   const lower = body.toLowerCase();
   if (body === lower) return getAddress(s);
-  if (body === body.toUpperCase()) return reject('all_uppercase');
   const checksummed = getAddress(s);
-  return checksummed === s ? checksummed : reject('bad_checksum');
+  if (checksummed === s) return checksummed;
+  return reject(body === body.toUpperCase() ? 'all_uppercase' : 'bad_checksum');
 }
 
 const isUnknownArray: (v: unknown) => v is readonly unknown[] = Array.isArray;
