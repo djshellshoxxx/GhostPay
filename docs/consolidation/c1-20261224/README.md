@@ -10,7 +10,7 @@
 | `SUPERSEDED` | Newer work replaces it. `replacement` names that work. | Closed. |
 | `OUT_OF_SCOPE` | A recorded owner decision leaves it out of the beta. | Closed. |
 | `STILL_NEEDED` | Something specific is missing from `main`. `ports` lists it. | Closed after the missing part is merged. |
-| `OWNER_DECISION` | It needs the owner's answer. | Left open, except #957, which was closed before its branch received new code. |
+| `OWNER_DECISION` | It needs the owner's answer. | `owner_decision` gives the answer. #1065 and #1066 are still open. #957 was closed before its branch received new code. |
 | `LIVE` | Another worker is still changing it. | Not touched. |
 
 No branch was deleted. To bring back a closed pull request, reopen it, or start from the commit in `head`.
@@ -26,6 +26,8 @@ No branch was deleted. To bring back a closed pull request, reopen it, or start 
 | `disposition`, `replacement`, `reason`, `evidence`, `ports` | The current result. |
 | `carried_by` | The batch that brings a still-needed part to `main`, or the work lane that holds the file. |
 | `action`, `closed_at` | Present when this pass closed the pull request. |
+| `owner_decision` | The owner's answer, for the 15 feature pull requests closed on it. |
+| `head_at_close` | Present when the branch moved between the capture and the closing. |
 | `head_after_close`, `note` | Present when a branch received new commits after its pull request was closed. |
 
 "You" in a reason means the repository owner. Decision numbers such as D4a refer to the owner's answers of December 3, 2026.
