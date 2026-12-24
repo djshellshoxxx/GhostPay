@@ -34,8 +34,14 @@ const MAX_RANDOM = 65_536;
 
 /** Intrinsic `fill` captured at load; never looked up on the (possibly attacker-shaped) buffer. */
 const TYPED_FILL = (Reflect.getPrototypeOf(Uint8Array.prototype) as { fill: (this: Uint8Array, v: number) => Uint8Array }).fill;
-const MAP_FOR_EACH = Map.prototype.forEach;
-const SET_FOR_EACH = Set.prototype.forEach;
+const MAP_FOR_EACH = Object.getOwnPropertyDescriptor(Map.prototype, 'forEach')?.value as (
+  this: Map<unknown, unknown>,
+  callbackfn: (value: unknown, key: unknown, map: Map<unknown, unknown>) => void,
+) => void;
+const SET_FOR_EACH = Object.getOwnPropertyDescriptor(Set.prototype, 'forEach')?.value as (
+  this: Set<unknown>,
+  callbackfn: (value: unknown, value2: unknown, set: Set<unknown>) => void,
+) => void;
 const noop = (): void => undefined;
 
 /** Fails closed if a synchronous callback returned a thenable (object or function) or hostile `.then` getter. */
