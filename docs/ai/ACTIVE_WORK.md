@@ -1,3 +1,10 @@
+## CLI batch, refund status and JSON errors (2026-12-24)
+
+Worker: ghostpay-swarm-03 (Claude Code). Branch `claude-web-03/cli-business-answers`. Base: `origin/main` `7c72d5dab`.
+Scope: `batch preview` reports a zero amount instead of leaving the row out when `--min` is 0; a batch accepts the 10,000 rows that `--max-recipients` allows, within the unchanged 1 MiB file limit; `merchant refunds status` tells a nonce that is not reached yet from a consumed one; a JSON syntax error is no longer reported as a rejected invoice.
+Owned paths: `packages/merchant-billing/src/payouts{,.test}.ts`, `packages/cli/src/commands/{batch,merchant-refund}.ts`, `packages/cli/src/run.ts` (JSON branch of `describe`), `packages/cli/src/merchant-refund.test.ts`, new `packages/cli/src/batch-and-json-errors.test.ts`, three sentences in `packages/cli/README.md`, this claim.
+Acceptance: a regression test per behavior that fails on the old code; preview hashes of files without a zero amount unchanged; exit codes unchanged.
+
 ## Pay: no direct Settings RPC contact behind a required private path (2026-12-24)
 
 Worker: Claude Code. Branch `claude/pay-private-path`. Base: `origin/main` `a9a42a256`.
