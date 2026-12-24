@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import process from 'node:process';
 import { createNodeIo } from './node-io.js';
-import { PipeGuard, withExtras } from './node-extras.js';
+import { nodeOutputState, PipeGuard, withExtras } from './node-extras.js';
 import { run } from './run.js';
 
 // Keep raw bytes so the adapter can reject malformed UTF-8 and preserve body bytes.
@@ -23,7 +23,7 @@ const io = withExtras(
     },
     stdin: process.stdin,
   }),
-  { stdinIsTerminal: process.stdin.isTTY === true },
+  { stdinIsTerminal: process.stdin.isTTY === true, outputState: nodeOutputState },
 );
 // An error that arrives after this assignment goes through the same settle rule in the handler above.
 process.exitCode = pipes.settle(await run(process.argv.slice(2), io));

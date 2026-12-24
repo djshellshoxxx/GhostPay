@@ -1,7 +1,7 @@
 import { resolve } from 'node:path';
 import { type Parsed, parseArgs, type OptSpec } from './args.js';
 import { displayPath, ioError, MAX_BINARY_BYTES, MAX_INPUT_CHARS, type Io, usageError } from './io.js';
-import { stdinIsTerminal } from './node-extras.js';
+import { outputProbe, stdinIsTerminal, type OutputState } from './node-extras.js';
 
 /** "file \"name.json\"" for a plain local path; otherwise a generic phrase that does not echo the value. */
 function named(noun: string, path: string): string {
@@ -122,6 +122,25 @@ export class Ctx {
     if (text.length > MAX_INPUT_CHARS)
       throw ioError('INPUT_TOO_LARGE', `input exceeds the ${MAX_INPUT_CHARS} character limit.`);
     return text;
+  }
+
+  /**
+   * Refuses an unusable `--out` before any RPC, keystore decryption or other expensive work: an existing file
+   * without `--force`, a directory or symlink, or a missing or unwritable parent. Advisory (the state can change
+   * afterwards) and skipped when the adapter cannot look at paths; `writeOut` stays the authoritative exclusive
+   * publish, and the input-alias checks of `outputPath` still run there, with the inputs known by then.
+   */
+  public async preflightOutput(a: Parsed): Promise<void> {
+    const path = a.values.get('out');
+    const probe = outputProbe(this.io);
+    if (path === undefined || probe === undefined) return;
+    let state: OutputState;
+    try { state = await probe(path); }
+    catch { throw ioError('OUTPUT_NOT_WRITABLE', `cannot inspect ${named('output file', path)}.`, 'Check that its directory exists and is writable.'); }
+    if (state.target === 'other' || !state.parentWritable)
+      throw ioError('OUTPUT_NOT_WRITABLE', `cannot write ${named('output file', path)}.`, 'The output must be a regular file in an existing, writable directory.');
+    if (state.target === 'file' && !a.flags.has('force'))
+      throw ioError('OUTPUT_EXISTS', `${named('output file', path)} already exists.`, 'Choose a new path, or pass --force to replace it.');
   }
 
   /** Writes `--out` if requested. @returns whether a file was written. */

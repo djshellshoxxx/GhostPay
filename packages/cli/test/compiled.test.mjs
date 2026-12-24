@@ -1,6 +1,6 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { mkdtemp, open, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, open, readFile, readdir, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -179,6 +179,26 @@ test('compiled executable refuses a secret from an interactive terminal and stil
   await assert.rejects(stat(fixture('tty signed.json')), { code: 'ENOENT' });
   cli(args.slice(0, -1), { input: key }); // The same command from a pipe is accepted.
   assert.equal(cli(['invoice', 'verify', '--in', 'tty signed.json', '--pin', signer]).trust, 'trusted-seller');
+});
+
+test('compiled executable refuses an unusable --out before any provider is contacted', async () => {
+  await put('preflight existing.json', 'previous output');
+  await mkdir(fixture('preflight folder'), { recursive: true });
+  // The endpoint is unreachable, so a request would end as RPC_FAILURE (4); the destination check must come first.
+  const lookup = (out, ...extra) => ['registry', 'lookup', '--chain', '11155111', '--registrant', '0x1111111111111111111111111111111111111111',
+    '--online', '--rpc-env', 'PREFLIGHT_RPC', '--out', out, ...extra];
+  const env = { PREFLIGHT_RPC: 'https://127.0.0.1:9/never-contacted' };
+  assert.equal(cli(lookup('preflight existing.json'), { env, code: 3 }).error.code, 'OUTPUT_EXISTS');
+  assert.equal(cli(lookup('preflight folder', '--force'), { env, code: 3 }).error.code, 'OUTPUT_NOT_WRITABLE');
+  assert.equal(cli(lookup('preflight missing folder/report.json'), { env, code: 3 }).error.code, 'OUTPUT_NOT_WRITABLE');
+  assert.equal(await readFile(fixture('preflight existing.json'), 'utf8'), 'previous output');
+  if (process.platform !== 'win32') {
+    await symlink(fixture('preflight existing.json'), fixture('preflight link.json'));
+    assert.equal(cli(lookup('preflight link.json', '--force'), { env, code: 3 }).error.code, 'OUTPUT_NOT_WRITABLE');
+  }
+  // --force may replace a regular file, so the run proceeds to the provider and fails there.
+  assert.equal(cli(lookup('preflight existing.json', '--force'), { env, code: 4 }).error.code, 'RPC_FAILURE');
+  assert.equal(await readFile(fixture('preflight existing.json'), 'utf8'), 'previous output');
 });
 
 test('SIGTERM before output publication preserves the existing file and private staging', async () => {

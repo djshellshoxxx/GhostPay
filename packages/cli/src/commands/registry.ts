@@ -14,6 +14,7 @@ export const registryCommands: readonly Command[] = [{
     const chain = configuredChain(a, true);
     const registrant = requireValue(a, 'registrant');
     const preview = buildLookupCall(registrant).preview;
+    await ctx.preflightOutput(a);
     const session = await rpcSession(ctx, a, chain);
     await verifyRegistry(session.client);
     const metaAddress = await lookupMetaAddress(session.client, registrant);

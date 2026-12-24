@@ -60,6 +60,7 @@ async function create(ctx: Ctx, a: Parsed): Promise<number> {
   immutableOutput(a);
   return withBackupErrors(async () => {
     const chain = configuredChain(a, true);
+    await ctx.preflightOutput(a);
     const seller = await loadSeller(ctx, a);
     const vault = new reconciliationApi.ReconciliationVault(new MemoryReconciliationStore(), { sellerKeyId: seller.sellerKeyId, chainId: chain.chainId }, () => undefined, () => ctx.io.nowSeconds() * 1000);
     try {
@@ -72,6 +73,7 @@ async function create(ctx: Ctx, a: Parsed): Promise<number> {
 }
 async function register(ctx: Ctx, a: Parsed): Promise<number> {
   immutableOutput(a);
+  await ctx.preflightOutput(a);
   return withBackupErrors(async () => {
     const op = await operatorVault(ctx, a, true);
     try {
@@ -92,6 +94,7 @@ async function register(ctx: Ctx, a: Parsed): Promise<number> {
 }
 async function propose(ctx: Ctx, a: Parsed): Promise<number> {
   noPositionals(a);
+  await ctx.preflightOutput(a);
   return withBackupErrors(async () => {
     const live = a.values.has('observations');
     const op = await operatorVault(ctx, a, live);
@@ -125,6 +128,7 @@ async function confirm(ctx: Ctx, a: Parsed): Promise<number> {
   immutableOutput(a);
   if (!a.flags.has('approve')) throw usageError('APPROVAL_REQUIRED', 'confirmation requires explicit --approve after reviewing the proposal file.');
   if (a.values.get('in') === '-') throw usageError('REPEATABLE_CONTEXT_REQUIRED', 'confirmation needs a state file so its exact bytes can be rechecked.');
+  await ctx.preflightOutput(a);
   return withBackupErrors(async () => {
     const proposal = parseProposal(await ctx.read(requireValue(a, 'proposal')), ctx.io.nowSeconds());
     const op = await operatorVault(ctx, a, true);
@@ -161,6 +165,7 @@ async function recordPayments(ctx: Ctx, a: Parsed): Promise<number> {
   const annotation = a.values.get('manual-invoice-digest');
   if (annotation !== undefined && (selectedId === undefined || !/^0x[0-9a-f]{64}$/.test(annotation)))
     throw usageError('MANUAL_ANNOTATION_INVALID', 'a manual annotation requires --record and a canonical 32-byte lowercase --manual-invoice-digest.');
+  await ctx.preflightOutput(a);
   return withBackupErrors(async () => {
     const op = await operatorVault(ctx, a, true);
     try {
@@ -191,6 +196,7 @@ async function removeLocal(ctx: Ctx, a: Parsed, kind: Removal): Promise<number> 
   if (kind !== 'records' && (Number(id !== undefined) + Number(all) !== 1 ||
       (id !== undefined && !(kind === 'invoice' ? /^0x[0-9a-f]{64}$/ : /^[0-9a-f]{128}$/).test(id))))
     throw usageError('REMOVAL_SELECTOR_INVALID', `choose either --all or one canonical --${selector}.`);
+  await ctx.preflightOutput(a);
   return withBackupErrors(async () => {
     const op = await operatorVault(ctx, a);
     try {
@@ -214,7 +220,11 @@ async function removeLocal(ctx: Ctx, a: Parsed, kind: Removal): Promise<number> 
 
 async function importBackup(ctx: Ctx, a: Parsed): Promise<number> {
   noPositionals(a);
-  if (!a.flags.has('dry-run')) { immutableOutput(a); if (!a.flags.has('approve')) throw usageError('APPROVAL_REQUIRED', 'import requires --approve or --dry-run.'); }
+  if (!a.flags.has('dry-run')) {
+    immutableOutput(a);
+    if (!a.flags.has('approve')) throw usageError('APPROVAL_REQUIRED', 'import requires --approve or --dry-run.');
+    await ctx.preflightOutput(a);
+  }
   return withBackupErrors(async () => {
     const op = await operatorVault(ctx, a);
     try {
@@ -239,6 +249,7 @@ async function importBackup(ctx: Ctx, a: Parsed): Promise<number> {
 }
 async function archiveReceipt(ctx: Ctx, a: Parsed): Promise<number> {
   immutableOutput(a);
+  await ctx.preflightOutput(a);
   return withBackupErrors(async () => {
     const op = await operatorVault(ctx, a, true);
     try {
@@ -254,6 +265,7 @@ async function archiveReceipt(ctx: Ctx, a: Parsed): Promise<number> {
 }
 async function exportReceipts(ctx: Ctx, a: Parsed): Promise<number> {
   immutableOutput(a);
+  await ctx.preflightOutput(a);
   return withBackupErrors(async () => {
     const op = await operatorVault(ctx, a);
     try {
