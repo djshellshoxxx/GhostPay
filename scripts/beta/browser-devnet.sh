@@ -96,7 +96,7 @@ echo "== deploy (script/devnet/DeployDevnet.s.sol, isolated forge out/cache/broa
 (
   cd "$ROOT/packages/contracts"
   FOUNDRY_OUT="$WORK/forge-out" FOUNDRY_CACHE_PATH="$WORK/forge-cache" FOUNDRY_BROADCAST="$WORK/broadcast" \
-    FEE_RECIPIENT="$DEV_FEE_RECIPIENT" ANNOUNCER="$CANONICAL_ANNOUNCER" forge script script/devnet/DeployDevnet.s.sol:DeployDevnet --offline \
+    FEE_RECIPIENT="$DEV_FEE_RECIPIENT" DEVNET_ANNOUNCER="$CANONICAL_ANNOUNCER" forge script script/devnet/DeployDevnet.s.sol:DeployDevnet --offline \
     --rpc-url "$RPC_URL" --broadcast --private-key "$DEV_DEPLOYER_KEY" --slow >"$WORK/forge.log" 2>&1
 ) || { tail -n 30 "$WORK/forge.log" >&2; die "forge deploy failed"; }
 BROADCAST="$WORK/broadcast/DeployDevnet.s.sol/31337/run-latest.json"

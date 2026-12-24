@@ -56,11 +56,11 @@ contract DeployDevnet is DeployBase {
     }
 
     /// @dev The browser runner places the reference announcer at the canonical ERC-5564 address and names it in
-    /// `ANNOUNCER`; without it a fresh one is deployed.
+    /// `DEVNET_ANNOUNCER`; without it a fresh one is deployed.
     function _announcer() private returns (ERC5564Announcer announcer) {
-        string memory raw = _env("ANNOUNCER");
+        string memory raw = _env("DEVNET_ANNOUNCER");
         if (bytes(raw).length == 0) return new ERC5564Announcer();
-        announcer = ERC5564Announcer(_parseChecksummedAddress("ANNOUNCER", raw));
-        require(address(announcer).code.length != 0, "ANNOUNCER has no code");
+        announcer = ERC5564Announcer(_parseChecksummedAddress("DEVNET_ANNOUNCER", raw));
+        require(address(announcer).code.length != 0, "DEVNET_ANNOUNCER has no code");
     }
 }
