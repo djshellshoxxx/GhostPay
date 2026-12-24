@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-24T10:41:10Z",
+  "updated_at": "2026-12-24T10:41:43Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -353,6 +353,26 @@
       "coordinator": "ghostpay-swarm-03",
       "heartbeat_at": "2026-12-24T10:41:10Z",
       "claimed_at": "2026-12-24T10:41:10Z"
+    },
+    {
+      "id": "W3-LOGS",
+      "worker": "getlogs-http-400",
+      "status": "active",
+      "base_sha": "a9a42a2562fbdea8e1bb7bd023950b7e7e884e39",
+      "branch": "claude-web-03/getlogs-http-400",
+      "scope": "An eth_getLogs range refusal that a provider sends with HTTP 400 halves the window like HTTP 413 does, instead of failing the whole scan.",
+      "paths": [
+        "packages/chain-adapters/src/logs.ts",
+        "packages/chain-adapters/src/logs.test.ts",
+        "packages/chain-adapters/DEVIATIONS.md"
+      ],
+      "shared_interfaces": "isLogLimitError (400 becomes a range limit)",
+      "dependencies": "none. Released by the consolidation instance (2026-12-24T10:41Z).",
+      "acceptance": "A provider that refuses wide ranges with 400 is scanned to the head; a persistent 400 still fails with the same error and skips no block; size and rate limit handling unchanged.",
+      "integration": "draft PR to main, for the consolidation queue",
+      "coordinator": "ghostpay-swarm-03",
+      "heartbeat_at": "2026-12-24T10:41:43Z",
+      "claimed_at": "2026-12-24T10:41:43Z"
     }
   ],
   "observed_external": [
