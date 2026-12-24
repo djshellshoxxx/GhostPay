@@ -1,3 +1,9 @@
+## Receipt verification and address-matching hardening (2026-12-24)
+
+Worker: Antigravity. Branch: `fix/ux-receipts-verification-hardening`. Base: `origin/main` `7c72d5dab32ac600a59aa4e72dff73e094c8b3d2`.
+Owned paths: `packages/ux-receipts/src/{address,verify}.ts`, `packages/ux-receipts/src/{core,verify.rcpt-i1}.test.ts`, this claim.
+Acceptance: (1) `matchesAddress` rejects empty head/tail, extra `'...'`, and mismatched `0x`/`0X` prefix presence; (2) `verifyReceipt` snapshots and validates `opts`, `opts.nowMs`, and `opts.maxSkewMs` inside `try/catch` (failing closed to `invalid` on non-finite/negative values instead of bypassing future-date checks); (3) `checkChain` requires `isAddress` on `facts.sender`/`facts.recipient`, non-blank `facts.blockHash`, rejects contradictory `confirmed: true` with `confirmations: 0` when `minConfirmations` is omitted (preserving explicit `minConfirmations: 0`), and requires matching at least one of `amount`, `sender`, or `recipient` before returning `chain_confirmed`. Zero overlap with active 2026-12-24 PRs (`#1082–#1112`). Local syntax/static checks run (`registry.npmjs.org` unreachable in this VM); Vitest, typecheck, lint and CI verified on GitHub Actions.
+
 ## Pay: no direct Settings RPC contact behind a required private path (2026-12-24)
 
 Worker: Claude Code. Branch `claude/pay-private-path`. Base: `origin/main` `a9a42a256`.
