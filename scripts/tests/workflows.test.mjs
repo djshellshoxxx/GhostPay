@@ -136,6 +136,7 @@ test('web builds from the committed manifests receive the release public keys, a
     ['ci.yml', 'npm run build'],
     ['hosting-kit.yml', 'npm run build --workspace @ghostpay/web'],
     ['release.yml', 'bash scripts/release-build.sh'],
+    ['nightly.yml', 'bash scripts/repro-check.sh --head'],
   ]) {
     const wf = read(`.github/workflows/${file}`);
     const keyed = wf.split(/\n(?= {6}- )/).filter((step) => step.includes(env));
