@@ -22,6 +22,8 @@ Branch `claude/vibrant-bardeen-mn6l4l`, merged with `origin/main` `7c72d5dab` on
 | Fuzz + stress (`vitest.nocov.config.ts`) | 9 passed; about 41,000 fuzz cases, 10,000-row stress run |
 | Coverage of `src/lib/activity/**/*.ts` | 100% statements, branches, functions, lines |
 | Mutation run | 23 mutants, all killed (one needed a test added first; see `MUTATIONS.md`) |
+| `node scripts/agent/affected.mjs --run --checks typecheck,lint,test` (apps/web, head `32a34564f`) | exit 0: typecheck and lint (src and e2e) pass; 478 test files, 7075 tests passed (1 expected fail, 53 skipped); global coverage 94.14% statements, 91.25% branches, 96.33% functions, 97.66% lines (thresholds 90/85/90/90); nocov suite 44 passed |
+| `bash scripts/scan-secrets.sh` | OK: no committed env files or key material |
 | Independent review (Opus, read-only) | 11 findings, all addressed with regression tests; see below |
 
 Review findings and disposition: F1 validators looser than the source (fixed: case-strict, couplings, id recomputation, key and prototype checks); F2 snapshot kept the producer's array and read accessors once (fixed: deep frozen copy, row-shape guard); F3 Proxy or subclass finality set (fixed: copied with the intrinsic iterator); F4 sort tie-break incomplete (fixed: full-content canonical tie-break); F5 second-granularity sort (fixed: milliseconds; ranges take integer seconds); F6 unusable block time silently replaced by the device clock (fixed: `unknown`); F7 unverified scans shared a code with verified ones (fixed: new `unverified` status); F8 exclusion counters over-claimed (fixed: counted only when that limitation alone excludes the row); F9 unknown filter values returned "no matches" (fixed: `invalid-query`); F10 inherited `state` read (fixed: own properties only); F11 masking failed open on truthy non-booleans, compatibility-form symbols unflagged (fixed).
@@ -35,7 +37,7 @@ Review findings and disposition: F1 validators looser than the source (fixed: ca
 - The status mapping is a presentation mapping, not an approved lifecycle. `TransactionPhase` `failed` has no producer found in a quick search; whether it can mean "before broadcast" was not confirmed.
 - Context7 was unreachable for most of the session and answered one vitest documentation query late; no other library documentation was consulted.
 - Fuzz and stress use fixed seeds; other seeds were not swept.
-- The full `apps/web` suite and the repository's CI were not run against this branch before this note was written (see the run record in the final report).
+- Hosted CI has not run on this branch (no PR is open), and the Playwright e2e suite was not run. The local `affected.mjs` run below is a fast path, not a replacement for CI.
 
 ## Team B (consolidation)
 
