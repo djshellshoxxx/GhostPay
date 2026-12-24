@@ -11,6 +11,10 @@ type Listener = (reason: AppLockReason) => void;
 const listeners = new Set<Listener>();
 /** A listener that locks again from inside a broadcast nests this deep at most; every outer broadcast still completes. */
 const MAX_LOCK_DEPTH = 8;
+/** Listeners subscribed while a broadcast runs are locked in later rounds; a chain of them is cut off after this many. */
+const MAX_BROADCAST_ROUNDS = 8;
+/** What an unknown reason becomes. 'manual' is the stricter of the two: it also wipes what an idle lock would keep. */
+const FALLBACK_LOCK_REASON: AppLockReason = 'manual';
 let activeLockDepth = 0;
 
 /** Runs `listener` on every app lock until the returned function is called. */
@@ -23,20 +27,29 @@ export function subscribeAppLock(listener: Listener): () => void {
 }
 
 /**
- * Locks every subscribed view. A listener that throws does not keep the others unlocked, a listener unsubscribed earlier
- * in the same broadcast is skipped, and a re-entrant call is bounded instead of growing the stack.
+ * Locks every subscribed view. This is the fail-closed lock path, so it never throws: an unknown reason locks with
+ * {@link FALLBACK_LOCK_REASON} instead of leaving views unlocked, and a listener that throws does not keep the others
+ * unlocked. A listener unsubscribed earlier in the same broadcast is skipped, a listener subscribed during it (a
+ * synchronous effect re-run that swaps the old subscription for a new one) is locked in a following round, and a
+ * re-entrant call is bounded instead of growing the stack.
  */
 export function notifyAppLock(reason: AppLockReason): void {
-  if (reason !== 'idle' && reason !== 'manual') throw new TypeError('Invalid app lock reason');
+  const effective: AppLockReason = reason === 'idle' || reason === 'manual' ? reason : FALLBACK_LOCK_REASON;
   if (activeLockDepth >= MAX_LOCK_DEPTH) return;
   activeLockDepth += 1;
   try {
-    for (const listener of [...listeners]) {
-      if (!listeners.has(listener)) continue;
-      try {
-        listener(reason);
-      } catch {
-        // Best effort per view; the remaining views still lock.
+    const locked = new Set<Listener>();
+    for (let round = 0; round < MAX_BROADCAST_ROUNDS; round += 1) {
+      const pending = [...listeners].filter((listener) => !locked.has(listener));
+      if (pending.length === 0) break;
+      for (const listener of pending) {
+        if (!listeners.has(listener)) continue;
+        locked.add(listener);
+        try {
+          listener(effective);
+        } catch {
+          // Best effort per view; the remaining views still lock.
+        }
       }
     }
   } finally {
