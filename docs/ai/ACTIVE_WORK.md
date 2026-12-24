@@ -1,3 +1,9 @@
+## Attempt journal v2 upgrade blocking, tag store strict durability, and sweep salvage whitespace (2026-12-24)
+
+Worker: Antigravity. Branch: `fix/storage-durability-and-salvage-hardening`. Base: `origin/main` `7c72d5dab32ac600a59aa4e72dff73e094c8b3d2`.
+Owned paths: `apps/web/src/lib/attemptJournalStorage.ts`, `apps/web/src/lib/duplicateAttemptJournal.c07.test.ts`, `apps/web/src/lib/idbStore.ts`, `apps/web/src/lib/idbStore.test.ts`, `apps/web/src/lib/sweepJournalSalvage.ts`, `apps/web/src/lib/sweepJournalSalvage.test.ts`, this claim.
+Acceptance: (1) `attemptJournalStorage.ts` waits up to `OPEN_TIMEOUT_MS` on `onblocked` during `openJournal(true)` v1->v2 upgrades, guards `onsuccess` with `settled`, and attaches `db.onversionchange = () => db.close()` on returned handles in `openJournal` and `openExistingJournal`; (2) `idbStore.ts` opens `applyBatch` transactions with `{ durability: 'strict' }` and falls back only on `TypeError`; (3) `sweepJournalSalvage.ts` trims each split record before checking `{` and calling `parseSweepJournal`. Zero overlap with active PRs (`#1082–#1116`). Local syntax/static checks run (`registry.npmjs.org` unreachable in this VM); Vitest, typecheck, lint and CI verified on GitHub Actions.
+
 ## Pay: no direct Settings RPC contact behind a required private path (2026-12-24)
 
 Worker: Claude Code. Branch `claude/pay-private-path`. Base: `origin/main` `a9a42a256`.
