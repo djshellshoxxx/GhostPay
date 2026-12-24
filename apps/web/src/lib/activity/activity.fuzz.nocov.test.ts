@@ -149,7 +149,7 @@ describe('format fuzz', () => {
 
 const hexOk = (v: unknown, bytes: number): boolean => {
   if (typeof v !== 'string' || v.length !== 2 + bytes * 2 || v.slice(0, 2) !== '0x') return false;
-  for (const c of v.slice(2).toLowerCase()) if ('0123456789abcdef'.indexOf(c) < 0) return false;
+  for (const c of v.slice(2)) if ('0123456789abcdef'.indexOf(c) < 0) return false;
   return true;
 };
 const digitsOk = (v: unknown): boolean => typeof v === 'string' && v.length >= 1 && v.length <= 16 && [...v].every((c) => c >= '0' && c <= '9') && (v === '0' || v[0] !== '0');
@@ -169,9 +169,18 @@ function oracleRecordOk(r: Record<string, unknown>, seller: string, chains: read
     optional('invoiceDigest', (v) => hexOk(v, 32)) && msOk(r['recordedAt']) &&
     ['verified-at-scan', 'pending-at-scan', 'unverified-at-scan', 'invalidated-after-reorg'].includes(r['evidenceStatus'] as string) &&
     ['verified-router-scan', 'router-scan-candidate'].includes(r['evidenceSource'] as string) &&
-    optional('lateAcceptedAt', msOk) && optional('provenance', (v) => v === 'live-scan' || v === 'imported-history') &&
-    r['sellerKeyId'].toLowerCase() === seller && chains.includes(r['chainId'] as number);
+    // The source couples a verified status to a verified scan and a pending one to a candidate scan.
+    (r['evidenceStatus'] !== 'verified-at-scan' || r['evidenceSource'] === 'verified-router-scan') &&
+    (r['evidenceStatus'] !== 'pending-at-scan' || r['evidenceSource'] === 'router-scan-candidate') &&
+    optional('lateAcceptedAt', (v) => msOk(v) && r['invoiceDigest'] !== undefined && r['blockTimestamp'] !== undefined && r['evidenceSource'] === 'verified-router-scan') &&
+    optional('provenance', (v) => v === 'live-scan' || v === 'imported-history') &&
+    Object.keys(r).every((k) => RECORD_KEYS.includes(k)) &&
+    r['id'] === `${String(r['sellerKeyId'])}:${String(r['chainId'])}:${String(r['transactionHash'])}:${String(r['stealthAddress'])}:${String(r['blockHash'])}:${String(r['logIndex'])}` &&
+    r['sellerKeyId'] === seller && chains.includes(r['chainId'] as number);
 }
+const RECORD_KEYS = ['version', 'id', 'sellerKeyId', 'chainId', 'transactionHash', 'blockNumber', 'blockHash', 'logIndex', 'stealthAddress', 'asset',
+  'amountMinorUnits', 'viewTagMatched', 'invoiceDigest', 'blockTimestamp', 'recordedAt', 'evidenceStatus', 'evidenceSource', 'lateAcceptedAt', 'provenance'];
+const ATTEMPT_KEYS = ['id', 'key', 'chainId', 'account', 'kind', 'createdAt', 'status', 'hash', 'txDigest', 'nonce', 'replacements'];
 
 function oracleAttemptOk(a: Record<string, unknown>, account: string, chains: readonly number[]): boolean {
   const uuidish = typeof a['id'] === 'string' && a['id'].length === 36 && [...a['id']].every((c) => '0123456789abcdef-'.includes(c));
@@ -181,14 +190,12 @@ function oracleAttemptOk(a: Record<string, unknown>, account: string, chains: re
   let repOk = a['replacements'] === undefined;
   if (!repOk && a['nonce'] !== undefined && Array.isArray(a['replacements'])) {
     const reps = a['replacements'] as unknown[];
-    const lowered = reps.map((h) => (typeof h === 'string' ? h.toLowerCase() : ''));
-    repOk = reps.length >= 1 && reps.length <= 8 && reps.every((h) => hexOk(h, 32)) && new Set(lowered).size === reps.length &&
-      !lowered.includes(String(a['hash']).toLowerCase());
+    repOk = reps.length >= 1 && reps.length <= 8 && reps.every((h) => hexOk(h, 32)) && new Set(reps).size === reps.length && !reps.includes(a['hash']);
   }
   return uuidish && hexOk(a['key'], 32) && posInt(a['chainId']) && hexOk(a['account'], 20) &&
     ['payment', 'approval', 'registry', 'transaction'].includes(a['kind'] as string) && msOk(a['createdAt']) &&
     (a['status'] === 'submitted' || a['status'] === 'unknown') && hashOk && (a['txDigest'] === undefined || hexOk(a['txDigest'], 32)) && nonceOk && repOk &&
-    (a['account'] as string).toLowerCase() === account && chains.includes(a['chainId'] as number);
+    Object.keys(a).every((k) => ATTEMPT_KEYS.includes(k)) && a['account'] === account && chains.includes(a['chainId'] as number);
 }
 
 const THROWING = { get [Symbol.toPrimitive](): never { throw new Error('boom'); } };
@@ -242,6 +249,11 @@ describe('mapper fuzz', () => {
         const keys = Object.keys(rec);
         rec[pick(rand, keys)] = pick(rand, HOSTILE_VALUES);
         if (chance(rand, 0.2)) delete rec[pick(rand, keys)];
+        if (chance(rand, 0.1)) rec['extra'] = 1;
+        if (chance(rand, 0.1)) {
+          const hex = pick(rand, ['transactionHash', 'blockHash', 'stealthAddress', 'asset', 'invoiceDigest', 'sellerKeyId']);
+          if (typeof rec[hex] === 'string' && /[a-f]/.test(rec[hex] as string)) rec[hex] = (rec[hex] as string).replace(/^0x/, '0x').toUpperCase().replace(/^0X/, '0x');
+        }
       }
       generated += 1;
       const t = tag('record', i);
@@ -265,7 +277,7 @@ describe('mapper fuzz', () => {
       if (row.status === 'finalized') finalized += 1;
       expect(ACTIVITY_STATUSES, t).toContain(row.status);
       const evidence = rec['evidenceStatus'] as string;
-      const eligible = finalSet.size > 0 && evidence === 'verified-at-scan' && rec['provenance'] !== 'imported-history';
+      const eligible = finalSet.size > 0 && evidence === 'verified-at-scan' && rec['evidenceSource'] === 'verified-router-scan' && rec['provenance'] !== 'imported-history';
       const base: Record<string, ActivityStatus> = { 'verified-at-scan': 'observed', 'pending-at-scan': 'pending', 'unverified-at-scan': 'observed', 'invalidated-after-reorg': 'needs-reconciliation' };
       expect(row.status, `${t}: status`).toBe(eligible ? 'finalized' : base[evidence]);
       const minor = BigInt(rec['amountMinorUnits'] as string);
@@ -282,8 +294,9 @@ describe('mapper fuzz', () => {
       expect(row.fee, t).toEqual({ kind: 'not-applicable' });
       expect(row.scopeKey, t).toBe(ctx.scope.key);
       const stamp = rec['blockTimestamp'];
-      if (typeof stamp === 'string' && BigInt(stamp) <= 8_640_000_000_000n) expect(row.time, t).toEqual({ kind: 'block', seconds: Number(stamp) });
-      else expect(row.time, t).toEqual({ kind: 'recorded', ms: rec['recordedAt'] });
+      if (stamp === undefined) expect(row.time, t).toEqual({ kind: 'recorded', ms: rec['recordedAt'] });
+      else if (BigInt(stamp as string) <= 8_640_000_000_000n) expect(row.time, t).toEqual({ kind: 'block', seconds: Number(stamp) });
+      else expect(row.time, t).toEqual({ kind: 'unknown' });
     }
     // The generator must exercise both outcomes, otherwise the differential check proves little.
     expect(accepted, `seed=${String(SEED)} accepted records`).toBeGreaterThan(1000);
@@ -330,6 +343,8 @@ describe('mapper fuzz', () => {
         const keys = Object.keys(attempt);
         attempt[pick(rand, keys)] = pick(rand, HOSTILE_VALUES);
         if (chance(rand, 0.2)) delete attempt[pick(rand, keys)];
+        if (chance(rand, 0.1)) attempt['extra'] = 1;
+        if (chance(rand, 0.1) && typeof attempt['hash'] === 'string') attempt['hash'] = `0x${(attempt['hash'] as string).slice(2).toUpperCase()}`;
       }
       let res: unknown;
       const roll = rand();

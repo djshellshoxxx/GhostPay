@@ -2,7 +2,9 @@
  * Maps existing authoritative records onto {@link ActivityRow}s. Presentation only: it never decides settlement or
  * finality, never reads a clock, storage or the network, and never throws on input.
  *
- * Inputs are `unknown`-grade. Every field is validated against the same rules as the source's own validator; a record
+ * Inputs are `unknown`-grade. Every field is validated against the same rules as the source's own validators
+ * (`validateReconciliationRecord` in ux-vault and `validAttempt` in the attempt journal: case-strict hex, plain objects,
+ * no unknown keys, the status/source and lateAcceptedAt couplings, and the recomputed record id); a record
  * that fails comes back as `{ ok: false, reason, field?, id? }` (field names are fixed literals, never input text). The
  * caller keeps the untouched source record, and {@link partitionMapResults} keeps every rejection countable.
  *
@@ -55,6 +57,26 @@ export interface MapContext {
   readonly verifiedFinalTx: ReadonlySet<string>;
 }
 
+const MAX_FINAL_KEYS = 200_000;
+
+/**
+ * Own copy of the verified-finality keys, read with the intrinsic Set iterator: a subclass's `has`, a Proxy or a later
+ * mutation by the caller cannot change what is finalized. Strings only. Anything unreadable finalizes nothing.
+ */
+function copyFinalSet(value: unknown): ReadonlySet<string> {
+  const out = new Set<string>();
+  if (!(value instanceof Set)) return out;
+  try {
+    for (const item of Set.prototype.values.call(value) as Iterable<unknown>) {
+      if (out.size >= MAX_FINAL_KEYS) break;
+      if (typeof item === 'string') out.add(item);
+    }
+  } catch {
+    return new Set<string>();
+  }
+  return out;
+}
+
 export function createMapContext(options: MapContextOptions): { readonly ok: true; readonly ctx: MapContext } | { readonly ok: false; readonly reason: ScopeFailure } {
   const parsed = parseScope(options.scope);
   if (!parsed.ok) return { ok: false, reason: parsed.reason };
@@ -64,7 +86,7 @@ export function createMapContext(options: MapContextOptions): { readonly ok: tru
       scope: parsed.scope,
       chains: new Set(parsed.scope.chainIds),
       assets: options.assets ?? registryAssetResolver,
-      verifiedFinalTx: options.verifiedFinalTx instanceof Set ? (options.verifiedFinalTx as ReadonlySet<string>) : new Set<string>(),
+      verifiedFinalTx: copyFinalSet(options.verifiedFinalTx),
     },
   };
 }
@@ -86,19 +108,27 @@ function failure(reason: MapFailureReason, field?: string, id?: string): MapResu
 type Fields = Readonly<Record<string, unknown>>;
 type Check = (value: unknown, fields: Fields) => boolean;
 
-/** Own properties only; a prototype-supplied field is not a field. */
-function readFields(value: unknown, names: readonly string[]): { readonly fields: Fields } | { readonly reason: 'not-an-object' | 'unreadable' } {
+/**
+ * Own properties of a plain object only; a prototype-supplied field is not a field. Like the source validators, an
+ * object with another prototype (a class instance, a Proxy-wrapped exotic) is not a record, and an unknown key marks the
+ * record unsupported (reported as a fixed field literal, never as input text).
+ */
+function readFields(value: unknown, names: readonly string[]): { readonly fields: Fields; readonly unsupported: boolean } | { readonly reason: 'not-an-object' | 'unreadable' } {
   try {
     if (typeof value !== 'object' || value === null || Array.isArray(value)) return { reason: 'not-an-object' };
+    const proto: unknown = Object.getPrototypeOf(value);
+    if (proto !== Object.prototype && proto !== null) return { reason: 'not-an-object' };
+    const known = new Set(names);
+    const unsupported = Object.keys(value).some((key) => !known.has(key));
     const out: Record<string, unknown> = {};
     for (const name of names) out[name] = Object.hasOwn(value, name) ? (value as Record<string, unknown>)[name] : undefined;
-    return { fields: out };
+    return { fields: out, unsupported };
   } catch {
     return { reason: 'unreadable' };
   }
 }
 
-const matches = (re: RegExp): Check => (v) => typeof v === 'string' && v.length <= 200 && re.test(v.toLowerCase());
+const matches = (re: RegExp): Check => (v) => typeof v === 'string' && v.length <= 200 && re.test(v);
 const optional = (check: Check): Check => (v, f) => v === undefined || check(v, f);
 const chain: Check = (v) => typeof v === 'number' && Number.isSafeInteger(v) && v > 0;
 const millis: Check = (v) => typeof v === 'number' && Number.isSafeInteger(v) && v > 0 && v <= MAX_MS;
@@ -106,7 +136,6 @@ const validId: Check = (v) => typeof v === 'string' && v.length > 0 && v.length 
 const oneOf = (set: ReadonlySet<unknown>): Check => (v) => set.has(v);
 const evidence: Check = (v) => statusFromEvidence(v) !== undefined;
 const amount: Check = (v) => typeof v === 'string' && v.length <= 78 && AMOUNT.test(v) && BigInt(v) <= MAX_UINT256;
-const lowerOf = (value: unknown): string => (value as string).toLowerCase();
 
 /** Validation order is the order a rejection is reported in. */
 const RECORD_CHECKS: readonly (readonly [string, Check])[] = [
@@ -126,11 +155,16 @@ const RECORD_CHECKS: readonly (readonly [string, Check])[] = [
   ['invoiceDigest', optional(matches(HASH32))],
   ['recordedAt', millis],
   ['evidenceStatus', evidence],
-  ['evidenceSource', oneOf(EVIDENCE_SOURCES)],
-  ['lateAcceptedAt', optional(millis)],
+  // Same coupling as the source: a verified record came from a verified scan, a pending one from a candidate.
+  ['evidenceSource', (v, f) => oneOf(EVIDENCE_SOURCES)(v, f) && (f['evidenceStatus'] !== 'verified-at-scan' || v === 'verified-router-scan') &&
+    (f['evidenceStatus'] !== 'pending-at-scan' || v === 'router-scan-candidate')],
+  ['lateAcceptedAt', (v, f) => v === undefined || (f['invoiceDigest'] !== undefined && f['blockTimestamp'] !== undefined &&
+    f['evidenceSource'] === 'verified-router-scan' && millis(v, f))],
   ['provenance', optional(oneOf(PROVENANCE))],
+  // Last: the identity is recomputed from the evidence fields, which are all valid by now.
+  ['id', (v, f) => v === `${f['sellerKeyId'] as string}:${String(f['chainId'])}:${f['transactionHash'] as string}:${f['stealthAddress'] as string}:${f['blockHash'] as string}:${String(f['logIndex'])}`],
 ];
-const RECORD_FIELDS = RECORD_CHECKS.map(([name]) => name);
+const RECORD_FIELDS = [...new Set(RECORD_CHECKS.map(([name]) => name))];
 
 const ATTEMPT_CHECKS: readonly (readonly [string, Check])[] = [
   ['id', (v) => typeof v === 'string' && ATTEMPT_ID.test(v)],
@@ -154,9 +188,8 @@ function validReplacements(value: unknown, hash: unknown): boolean {
   const seen = new Set<string>();
   for (const item of value as unknown[]) {
     if (!matches(HASH32)(item, {})) return false;
-    const lower = lowerOf(item);
-    if (lower === lowerOf(hash) || seen.has(lower)) return false;
-    seen.add(lower);
+    if (item === hash || seen.has(item as string)) return false;
+    seen.add(item as string);
   }
   return true;
 }
@@ -176,11 +209,15 @@ function amountFor(ctx: MapContext, chainId: number, assetKey: string, minorUnit
   return unknownAssetAmount(minorUnits);
 }
 
-/** Block time when the source has one that fits a Date, otherwise the local record time, labelled as such. */
+/**
+ * Block time when the source has one that fits a Date; the local record time (labelled as such) only when the source
+ * has no block time at all (legacy records). A block time the source recorded but a Date cannot hold is `unknown`:
+ * showing the device clock in its place would present a different fact as the chain's.
+ */
 function incomingTime(f: Fields): ActivityTime {
   const seconds = f['blockTimestamp'];
-  if (typeof seconds === 'string' && BigInt(seconds) <= MAX_BLOCK_SECONDS) return { kind: 'block', seconds: Number(seconds) };
-  return { kind: 'recorded', ms: f['recordedAt'] as number };
+  if (seconds === undefined) return { kind: 'recorded', ms: f['recordedAt'] as number };
+  return typeof seconds === 'string' && BigInt(seconds) <= MAX_BLOCK_SECONDS ? { kind: 'block', seconds: Number(seconds) } : { kind: 'unknown' };
 }
 
 /**
@@ -192,16 +229,17 @@ export function rowFromReconciliationRecord(record: unknown, ctx: MapContext): M
   if (!('fields' in read)) return failure(read.reason);
   const f = read.fields;
   const id = validId(f['id'], f) ? (f['id'] as string) : undefined;
+  if (read.unsupported) return failure('invalid-field', 'unsupported-fields', id);
   const bad = firstInvalid(RECORD_CHECKS, f);
   if (bad !== undefined) return failure('invalid-field', bad, id);
   const chainId = f['chainId'] as number;
-  if (lowerOf(f['sellerKeyId']) !== ctx.scope.sellerKeyId || !ctx.chains.has(chainId)) return failure('out-of-scope', undefined, id);
+  if (f['sellerKeyId'] !== ctx.scope.sellerKeyId || !ctx.chains.has(chainId)) return failure('out-of-scope', undefined, id);
 
   const evidenceStatus = f['evidenceStatus'] as EvidenceStatus;
   const provenance = f['provenance'] as 'live-scan' | 'imported-history' | undefined;
-  const txRef = lowerOf(f['transactionHash']);
-  const assetKey = f['asset'] === 'native' ? 'native' : lowerOf(f['asset']);
-  const eligible = ctx.verifiedFinalTx.has(finalityKey(chainId, txRef)) && evidenceStatus === 'verified-at-scan' && provenance !== 'imported-history';
+  const txRef = f['transactionHash'] as string;
+  const assetKey = f['asset'] as string;
+  const eligible = ctx.verifiedFinalTx.has(finalityKey(chainId, txRef)) && evidenceStatus === 'verified-at-scan' && f['evidenceSource'] === 'verified-router-scan' && provenance !== 'imported-history';
   const status = promoteFinalized(EVIDENCE_STATUS_TO_ACTIVITY[evidenceStatus], eligible);
   const statusSource: ActivityStatusSource = { kind: 'reconciliation-evidence', evidenceStatus, provenance, finalityAsserted: status === 'finalized' };
   const invoice = f['invoiceDigest'];
@@ -211,7 +249,7 @@ export function rowFromReconciliationRecord(record: unknown, ctx: MapContext): M
       id: `in:${id as string}`, sourceId: id as string, direction: 'incoming', kind: 'payment', chainId, assetKey,
       amount: amountFor(ctx, chainId, assetKey, BigInt(f['amountMinorUnits'] as string)),
       fee: { kind: 'not-applicable' }, status, statusSource, time: incomingTime(f), txRef,
-      invoiceRef: invoice === undefined ? undefined : lowerOf(invoice),
+      invoiceRef: invoice === undefined ? undefined : (invoice as string),
       ordinal: f['logIndex'] as number, privacyMode: 'stealth', verification: evidenceStatus, provenance, scopeKey: ctx.scope.key,
     },
   };
@@ -227,12 +265,13 @@ export function rowFromWalletAttempt(attempt: unknown, resolution: unknown, ctx:
   if (!('fields' in read)) return failure(read.reason);
   const f = read.fields;
   const id = typeof f['id'] === 'string' && ATTEMPT_ID.test(f['id']) ? f['id'] : undefined;
+  if (read.unsupported) return failure('invalid-field', 'unsupported-fields', id);
   const bad = firstInvalid(ATTEMPT_CHECKS, f);
   if (bad !== undefined) return failure('invalid-field', bad, id);
   const chainId = f['chainId'] as number;
-  if (lowerOf(f['account']) !== ctx.scope.account || !ctx.chains.has(chainId)) return failure('out-of-scope', undefined, id);
+  if (f['account'] !== ctx.scope.account || !ctx.chains.has(chainId)) return failure('out-of-scope', undefined, id);
 
-  const txRef = f['hash'] === undefined ? undefined : lowerOf(f['hash']);
+  const txRef = f['hash'] as string | undefined;
   const resolved = statusFromAttempt(txRef !== undefined, resolution);
   const eligible = txRef !== undefined && resolved.resolution === 'confirmed' && !resolved.reorged && ctx.verifiedFinalTx.has(finalityKey(chainId, txRef));
   const status = promoteFinalized(resolved.status, eligible);

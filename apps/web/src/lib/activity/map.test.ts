@@ -36,6 +36,30 @@ describe('createMapContext', () => {
   });
 });
 
+describe('verified-finality input is copied and cannot throw or lie', () => {
+  const key = finalityKey(SEPOLIA, TX);
+  it('does not throw on a Proxy-wrapped Set and finalizes nothing', () => {
+    const c = context({ verifiedFinalTx: new Proxy(new Set([key]), {}) });
+    expect(rowOf(rowFromReconciliationRecord(validRecord(), c)).status).toBe('observed');
+  });
+  it('ignores a subclass whose has() lies or throws, reading only the real members', () => {
+    class Liar extends Set<string> { override has(): boolean { return true; } }
+    class Thrower extends Set<string> { override has(): boolean { throw new Error('boom'); } }
+    expect(rowOf(rowFromReconciliationRecord(validRecord(), context({ verifiedFinalTx: new Liar() }))).status).toBe('observed');
+    expect(rowOf(rowFromReconciliationRecord(validRecord(), context({ verifiedFinalTx: new Thrower([key]) }))).status).toBe('finalized');
+  });
+  it('is a snapshot: a later change to the caller\'s Set does not finalize anything', () => {
+    const live = new Set<string>();
+    const c = context({ verifiedFinalTx: live });
+    live.add(key);
+    expect(rowOf(rowFromReconciliationRecord(validRecord(), c)).status).toBe('observed');
+  });
+  it('keeps only string members', () => {
+    const c = context({ verifiedFinalTx: new Set<unknown>([5, null, key]) });
+    expect(rowOf(rowFromReconciliationRecord(validRecord(), c)).status).toBe('finalized');
+  });
+});
+
 describe('rowFromReconciliationRecord', () => {
   it('maps a router-verified USDC record to an exact, block-timed, stealth row', () => {
     const rec = validRecord({ invoiceDigest: DIGEST });
@@ -56,9 +80,9 @@ describe('rowFromReconciliationRecord', () => {
     const row = rowOf(rowFromReconciliationRecord(legacy, ctx));
     expect(row.time).toEqual({ kind: 'recorded', ms: 1_700_000_100_000 });
   });
-  it.each(['9999999999999999', '8640000000001'])('falls back to the recorded clock for a block time outside the Date range (%s)', (blockTimestamp) => {
+  it.each(['9999999999999999', '8640000000001'])('shows a block time outside the Date range as unknown, never as the device clock (%s)', (blockTimestamp) => {
     const row = rowOf(rowFromReconciliationRecord(validRecord({ blockTimestamp }), ctx));
-    expect(row.time.kind).toBe('recorded');
+    expect(row.time).toEqual({ kind: 'unknown' });
   });
   it('accepts the largest representable block time', () => {
     const row = rowOf(rowFromReconciliationRecord(validRecord({ blockTimestamp: '8640000000000' }), ctx));
@@ -82,12 +106,21 @@ describe('rowFromReconciliationRecord', () => {
     expect(row.amount).toMatchObject({ kind: 'exact', minorUnits: MAX_UINT256, decimals: 6 });
     expect(row.amount.kind === 'exact' ? BigInt(row.amount.exact.replace('.', '').padEnd(MAX_UINT256.toString().length, '0')) : 0n).toBe(MAX_UINT256);
   });
-  it('lowercases a mixed-case transaction hash and asset', () => {
-    const row = rowOf(rowFromReconciliationRecord(
-      { ...validRecord(), transactionHash: `0x${'AB'.repeat(32)}`, asset: SEPOLIA_USDC.toUpperCase().replace('0X', '0x') }, ctx));
-    expect(row.txRef).toBe(`0x${'ab'.repeat(32)}`);
-    expect(row.assetKey).toBe(SEPOLIA_USDC);
-    expect(row.amount.kind).toBe('exact');
+  it.each([
+    ['transactionHash', `0x${'AB'.repeat(32)}`], ['blockHash', `0x${'AB'.repeat(32)}`], ['stealthAddress', `0x${'AB'.repeat(20)}`],
+    ['asset', `0x${SEPOLIA_USDC.slice(2).toUpperCase()}`], ['invoiceDigest', `0x${'AB'.repeat(32)}`], ['sellerKeyId', 'AB'.repeat(32)],
+    ['transactionHash', `0X${'ab'.repeat(32)}`],
+  ] as const)('rejects upper-case or 0X hex like the source does (%s)', (field, value) => {
+    const result = rowFromReconciliationRecord({ ...validRecord({ invoiceDigest: DIGEST }), [field]: value }, ctx);
+    expect(result).toMatchObject({ ok: false, reason: 'invalid-field', field });
+  });
+  it('rejects an upper-case seller key even when it names the scoped seller (the scope key is already lower-case)', () => {
+    const upper = { ...validRecord(), sellerKeyId: SELLER.toUpperCase() };
+    expect(rowFromReconciliationRecord(upper, ctx)).toMatchObject({ ok: false, reason: 'invalid-field', field: 'sellerKeyId' });
+  });
+  it('rejects an upper-case account on an attempt even when it names the scoped account', () => {
+    const upper = { ...validAttempt(), account: `0x${ACCOUNT.slice(2).toUpperCase()}` };
+    expect(rowFromWalletAttempt(upper, undefined, ctx)).toMatchObject({ ok: false, reason: 'invalid-field', field: 'account' });
   });
   it('passes the provenance of an imported record through', () => {
     const row = rowOf(rowFromReconciliationRecord({ ...validRecord(), provenance: 'imported-history' }, ctx));
@@ -112,7 +145,10 @@ describe('rowFromReconciliationRecord', () => {
           for (const lateAcceptedAt of [undefined, 1_700_000_300_000]) {
             const rec = { ...validRecord({ evidenceStatus, evidenceSource, invoiceDigest: DIGEST }), ...(provenance === undefined ? {} : { provenance }),
               ...(lateAcceptedAt === undefined ? {} : { lateAcceptedAt }) };
-            expect(rowOf(rowFromReconciliationRecord(rec, ctx)).status).not.toBe('finalized');
+            const result = rowFromReconciliationRecord(rec, ctx);
+            // A lateAcceptedAt on a non-verified source is invalid at the source too and must be rejected, never finalized.
+            if (result.ok) expect(result.row.status).not.toBe('finalized');
+            else expect(result).toMatchObject({ reason: 'invalid-field', field: 'lateAcceptedAt' });
           }
         }
       }
@@ -196,9 +232,37 @@ describe('rowFromReconciliationRecord', () => {
     it.each(only<unknown>([undefined, null, 5, 'record', true, [], [validRecord()], 10n, Symbol('r'), () => 1]))('rejects a non-object record %s', (rec) => {
       expect(rowFromReconciliationRecord(rec, ctx)).toEqual({ ok: false, reason: 'not-an-object' });
     });
-    it('does not read inherited fields', () => {
+    it('does not read inherited fields, and rejects any object that is not plain', () => {
       const inherited = Object.create(validRecord()) as unknown;
-      expect(rowFromReconciliationRecord(inherited, ctx)).toMatchObject({ ok: false, reason: 'invalid-field' });
+      expect(rowFromReconciliationRecord(inherited, ctx)).toEqual({ ok: false, reason: 'not-an-object' });
+      class Holder { constructor(source: object) { Object.assign(this, source); } }
+      expect(rowFromReconciliationRecord(new Holder(validRecord()), ctx)).toEqual({ ok: false, reason: 'not-an-object' });
+      expect(rowFromWalletAttempt(new Holder(validAttempt()), undefined, ctx)).toEqual({ ok: false, reason: 'not-an-object' });
+    });
+    it('accepts a null-prototype record, as the source validator does', () => {
+      expect(rowFromReconciliationRecord(Object.assign(Object.create(null) as object, validRecord()), ctx).ok).toBe(true);
+    });
+    it('rejects an unknown key on a record or an attempt, naming a fixed field', () => {
+      expect(rowFromReconciliationRecord({ ...validRecord(), extra: 1 }, ctx)).toMatchObject({ ok: false, reason: 'invalid-field', field: 'unsupported-fields' });
+      expect(rowFromWalletAttempt({ ...validAttempt(), extra: 1 }, undefined, ctx)).toMatchObject({ ok: false, reason: 'invalid-field', field: 'unsupported-fields' });
+    });
+    it('couples evidenceStatus to evidenceSource like the source (a verified status needs a verified scan)', () => {
+      expect(rowFromReconciliationRecord(validRecord({ evidenceStatus: 'verified-at-scan', evidenceSource: 'router-scan-candidate' }), ctx))
+        .toMatchObject({ ok: false, reason: 'invalid-field', field: 'evidenceSource' });
+      expect(rowFromReconciliationRecord(validRecord({ evidenceStatus: 'pending-at-scan', evidenceSource: 'verified-router-scan' }), ctx))
+        .toMatchObject({ ok: false, reason: 'invalid-field', field: 'evidenceSource' });
+    });
+    it('never finalizes a record the source would reject, even with an explicit finality input', () => {
+      const withFinality = context({ verifiedFinalTx: new Set([finalityKey(SEPOLIA, TX)]) });
+      const invalid = validRecord({ evidenceStatus: 'verified-at-scan', evidenceSource: 'router-scan-candidate' });
+      expect(rowFromReconciliationRecord(invalid, withFinality).ok).toBe(false);
+    });
+    it('couples lateAcceptedAt to an invoice digest, a block time and a verified source', () => {
+      const late = 1_700_000_300_000;
+      expect(rowFromReconciliationRecord({ ...validRecord({ invoiceDigest: DIGEST }), lateAcceptedAt: late }, ctx).ok).toBe(true);
+      expect(rowFromReconciliationRecord({ ...validRecord(), lateAcceptedAt: late }, ctx)).toMatchObject({ ok: false, field: 'lateAcceptedAt' });
+      expect(rowFromReconciliationRecord({ ...without(validRecord({ invoiceDigest: DIGEST }), 'blockTimestamp'), lateAcceptedAt: late }, ctx))
+        .toMatchObject({ ok: false, field: 'lateAcceptedAt' });
     });
     it('does not throw on a hostile object', () => {
       const getter = { ...validRecord(), get amountMinorUnits(): string { throw new Error('boom'); } };
@@ -221,9 +285,9 @@ describe('rowFromReconciliationRecord', () => {
       rowFromReconciliationRecord({ ...rec, amountMinorUnits: 'bad' }, ctx);
       expect(JSON.stringify(rec)).toBe(before);
     });
-    it('does not trust a spoofed id that does not match its evidence (the id is only an opaque key)', () => {
+    it('rejects an id that does not match the evidence it names, as the source does', () => {
       const rec = { ...validRecord(), id: 'spoofed' };
-      expect(rowOf(rowFromReconciliationRecord(rec, ctx)).sourceId).toBe('spoofed');
+      expect(rowFromReconciliationRecord(rec, ctx)).toEqual({ ok: false, reason: 'invalid-field', field: 'id', id: 'spoofed' });
       expect(recordId(validRecord())).toBe(validRecord().id);
     });
   });
@@ -299,11 +363,17 @@ describe('rowFromWalletAttempt', () => {
     }
     expect(rowOf(rowFromWalletAttempt(validAttempt(), undefined, ctx)).status).not.toBe('finalized');
   });
-  it('accepts the optional fields and lowercases the hash', () => {
-    const attempt = validAttempt({ hash: `0x${'AB'.repeat(32)}`, nonce: 0, replacements: [`0x${'99'.repeat(32)}`], txDigest: DIGEST });
+  it('accepts the optional fields', () => {
+    const attempt = validAttempt({ hash: `0x${'ab'.repeat(32)}`, nonce: 0, replacements: [`0x${'99'.repeat(32)}`], txDigest: DIGEST });
     const row = rowOf(rowFromWalletAttempt(attempt, undefined, ctx));
     expect(row.txRef).toBe(`0x${'ab'.repeat(32)}`);
     expect(row.ordinal).toBe(0);
+  });
+  it('rejects an upper-case or 0X hash and never finalizes it', () => {
+    const withFinality = context({ verifiedFinalTx: new Set([finalityKey(SEPOLIA, `0x${'ab'.repeat(32)}`)]) });
+    for (const hash of [`0x${'AB'.repeat(32)}`, `0X${'ab'.repeat(32)}`]) {
+      expect(rowFromWalletAttempt(validAttempt({ hash }), resolution('confirmed'), withFinality)).toMatchObject({ ok: false, reason: 'invalid-field', field: 'hash' });
+    }
   });
 
   describe('malformed input is rejected, never thrown, never altered', () => {
