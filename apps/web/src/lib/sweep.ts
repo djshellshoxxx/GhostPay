@@ -635,6 +635,12 @@ async function sweepNonce(i: DirectSweepInput): Promise<number> {
     if (pending > BigInt(Number.MAX_SAFE_INTEGER)) {
       throw new UserFacingError({ key: 'error.txGuard.reviewFailed', values: { code: 'RPC_NONCE_OUT_OF_RANGE' } });
     }
+    // A nonce above the mined count cannot be mined until the gap is filled, and the saved lock would then allow only
+    // a re-sign at that same unusable nonce. Either a transaction is still waiting or the RPC's count is wrong.
+    const mined = parseQuantity(await i.rpc.request('eth_getTransactionCount', [owner, 'latest']));
+    if (pending !== mined) {
+      throw new UserFacingError({ key: 'error.txGuard.reviewFailed', values: { code: 'RPC_NONCE_NOT_NEXT' } });
+    }
     return Number(pending);
   }
   if (!Number.isSafeInteger(i.replaceNonce) || i.replaceNonce < 0) throw new UserFacingError({ key: 'error.sweep.invalidNonceForAReplacementTransaction' });

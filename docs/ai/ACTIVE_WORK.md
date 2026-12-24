@@ -1,3 +1,9 @@
+## Direct sweep: refuse gapped or skewed pending nonce (C5-RX-1, 2026-12-24)
+
+Worker: Antigravity. Branch: `fix/sweep-gapped-nonce-c5-rx-1`. Base: `origin/main` `7c72d5dab32ac600a59aa4e72dff73e094c8b3d2`.
+Owned paths: `apps/web/src/lib/sweep.ts` (`sweepNonce` only), new `apps/web/src/lib/sweep.gappedNonce.test.ts`, this claim.
+Acceptance: when `replaceNonce === undefined`, `sweepNonce` reads both `'pending'` and `'latest'` via `eth_getTransactionCount` and refuses with `RPC_NONCE_NOT_NEXT` (via existing `error.txGuard.reviewFailed`, no locale edit) if `pending !== mined`, preventing a gapped or skewed RPC nonce from stranding a one-time stealth address behind its own sweep lock. `replaceNonce` keeps reading `'latest'` only. Zero overlap with active 2026-12-24 PRs (`#1082–#1109`). Local Node syntax/static/script checks run (`registry.npmjs.org` unreachable in this VM); Vitest, typecheck, lint and CI verified on GitHub Actions.
+
 ## Pay: no direct Settings RPC contact behind a required private path (2026-12-24)
 
 Worker: Claude Code. Branch `claude/pay-private-path`. Base: `origin/main` `a9a42a256`.
