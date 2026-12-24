@@ -71,8 +71,22 @@ const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 const ONION_B32 = 'abcdefghijklmnopqrstuvwxyz234567';
 const ONION_CHECKSUM_PREFIX = new TextEncoder().encode('.onion checksum');
 
-/** Verifies a canonical lowercase Tor v3 `.onion` hostname (56 base32 chars, version 3, SHA3-256 checksum). */
-function isValidV3OnionHost(host: string): boolean {
+/**
+ * Verifies a canonical lowercase Tor v3 `.onion` hostname. THE single implementation in this repository:
+ * `@ghostpay/net-transport` (Node and browser entry points) re-exports it, so the RPC URL validator and the
+ * onion transport validator cannot drift apart.
+ *
+ * @remarks Construction per Tor rend-spec, "Encoding onion addresses"
+ * (https://spec.torproject.org/rend-spec/encoding-onion-addresses.html):
+ * `onion_address = base32(PUBKEY | CHECKSUM | VERSION) + ".onion"`, with
+ * `CHECKSUM = SHA3-256(".onion checksum" | PUBKEY | VERSION)[:2]` and `VERSION = 0x03`. The host must be
+ * exactly 56 lowercase base32 characters (35 bytes) plus `.onion`. A valid checksum proves the address is
+ * well-formed, NOT that the service is the one the user intended or is online.
+ *
+ * @param host Bare hostname including `.onion`, exactly as `URL#hostname` produced it.
+ * @returns True when well-formed.
+ */
+export function isValidV3OnionHost(host: string): boolean {
   if (!/^[a-z2-7]{56}\.onion$/.test(host)) return false;
   let bits = 0;
   let acc = 0;
