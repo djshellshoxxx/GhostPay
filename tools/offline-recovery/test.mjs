@@ -5,17 +5,15 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { JSDOM } from 'jsdom';
 import { scryptAsync } from '@noble/hashes/scrypt.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, hexToBytes, utf8ToBytes } from '@noble/hashes/utils.js';
-
-import { buildInventoryEntry, createBackupInventory, verifyBackupInventoryFiles } from '@ghostpay/ux-vault/portable';
 
 import * as refRecover from '../../scripts/recovery/stealth-export-recover.mjs';
 import {
@@ -49,6 +47,37 @@ import {
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, '../..');
+
+// The production backup-inventory writers and verifier live in the built @ghostpay/ux-vault library (dist/). Only the
+// parity tests compare against them, so they are loaded on demand: a checkout whose libraries are not built still runs
+// every standalone test, and the parity tests are skipped with the reason printed. A library that is built but broken
+// (the entry exists and fails to load) is never skipped: that import error fails the test.
+const PRODUCTION_PORTABLE = '@ghostpay/ux-vault/portable';
+let productionLoad;
+async function importProduction() {
+  let entry;
+  try {
+    entry = fileURLToPath(import.meta.resolve(PRODUCTION_PORTABLE));
+  } catch (err) {
+    if (err?.code !== 'ERR_MODULE_NOT_FOUND') throw err;
+    return { absent: `${PRODUCTION_PORTABLE} cannot be resolved (workspace packages are not installed); run: npm ci --ignore-scripts && npm run build:libs` };
+  }
+  if (!existsSync(entry)) return { absent: `${PRODUCTION_PORTABLE} is not built (${relative(repoRoot, entry)} is missing); run: npm run build:libs` };
+  return { module: await import(PRODUCTION_PORTABLE) };
+}
+
+let production;
+/** The production module, or undefined after skipping the calling test with a printed reason when it is genuinely absent. */
+async function productionOrSkip(t) {
+  productionLoad ??= importProduction();
+  const loaded = await productionLoad;
+  if (loaded.module === undefined) {
+    t.skip(loaded.absent);
+    return undefined;
+  }
+  production = loaded.module;
+  return production;
+}
 const K = JSON.parse(readFileSync(resolve(repoRoot, 'test-vectors/seller-keystore-v1.json'), 'utf8'));
 const S = JSON.parse(readFileSync(resolve(repoRoot, 'test-vectors/stealth-export.json'), 'utf8'));
 const T = JSON.parse(readFileSync(resolve(repoRoot, 'test-vectors/tags.json'), 'utf8'));
@@ -1233,7 +1262,7 @@ test('I1: openSealed checks subtle() before running scryptAsync', () => {
   assert.ok(subtlePos !== -1 && scryptPos !== -1 && subtlePos < scryptPos, 'subtle() must be checked before scryptAsync()');
 });
 
-// --- 9. Randomized parity: production vs standalone backup-inventory verifier -------------------------------------
+// --- 10. Randomized parity: production vs standalone backup-inventory verifier ------------------------------------
 //
 // The standalone verifier decides whether it is safe to close a Tor session without the production code present, so
 // it must never say ok where production says not ok (or throws). This seeded property test builds inventories with
@@ -1269,10 +1298,10 @@ function buildParityScenarios(count) {
     });
     let doc;
     try {
-      doc = createBackupInventory({
+      doc = production.createBackupInventory({
         sessionProfile: profile,
         createdAt: '2026-12-24T00:00:00Z',
-        entries: specs.map((e, i) => buildInventoryEntry({
+        entries: specs.map((e, i) => production.buildInventoryEntry({
           id: `e${i}`, kind: e.kind, filename: e.filename, bytes: e.content, required: e.required,
           ...(e.metaAddress === undefined ? {} : { metaAddress: e.metaAddress }),
         })),
@@ -1340,7 +1369,7 @@ function compareParity(scenario, mutate = {}) {
   let prod;
   let prodThrew = false;
   try {
-    prod = verifyBackupInventoryFiles(prodDoc, prodFiles, scenario.options);
+    prod = production.verifyBackupInventoryFiles(prodDoc, prodFiles, scenario.options);
   } catch {
     prodThrew = true;
   }
@@ -1394,7 +1423,8 @@ function runParity(scenarios, mutate) {
 let parityCache;
 const parityScenarios = () => (parityCache ??= buildParityScenarios(PARITY_SCENARIOS));
 
-test('parity: production and standalone backup-inventory verifiers agree on 2400 seeded scenarios', (t) => {
+test('parity: production and standalone backup-inventory verifiers agree on 2400 seeded scenarios', async (t) => {
+  if ((await productionOrSkip(t)) === undefined) return;
   const parity = parityScenarios();
   assert.equal(parity.scenarios.length, PARITY_SCENARIOS, `only ${String(parity.scenarios.length)} scenarios built`);
   const stats = runParity(parity.scenarios);
@@ -1422,7 +1452,8 @@ test('parity: production and standalone backup-inventory verifiers agree on 2400
   assert.ok(stats.threw >= 300, `only ${String(stats.threw)} production refusals`);
 });
 
-test('parity: relaxing the tor-ephemeral rule or the duplicate rule on either side is detected', () => {
+test('parity: relaxing the tor-ephemeral rule or the duplicate rule on either side is detected', async (t) => {
+  if ((await productionOrSkip(t)) === undefined) return;
   const parity = parityScenarios();
   for (const mutate of [
     { standaloneProfile: 'standard' },
@@ -1477,7 +1508,8 @@ async function loadMutatedStandalone({ from, to }) {
   }
 }
 
-test('parity: relaxing a rule inside the standalone verifier source turns the parity run red', async () => {
+test('parity: relaxing a rule inside the standalone verifier source turns the parity run red', async (t) => {
+  if ((await productionOrSkip(t)) === undefined) return;
   const parity = parityScenarios();
   for (const mutation of STANDALONE_RULE_MUTATIONS) {
     const mutated = await loadMutatedStandalone(mutation);
@@ -1489,12 +1521,13 @@ test('parity: relaxing a rule inside the standalone verifier source turns the pa
   assert.deepEqual(runParity(parity.scenarios, { standaloneVerify: control.verifyBackupInventoryDigests }).divergences, []);
 });
 
-test('parity: an unlisted file supplied twice is refused by production and blocks the standalone verdict', () => {
+test('parity: an unlisted file supplied twice is refused by production and blocks the standalone verdict', async (t) => {
+  if ((await productionOrSkip(t)) === undefined) return;
   const content = utf8ToBytes('ghostpay-tags.gpa:v0');
-  const doc = createBackupInventory({
+  const doc = production.createBackupInventory({
     sessionProfile: 'standard',
     createdAt: '2026-12-24T00:00:00Z',
-    entries: [buildInventoryEntry({ id: 'e0', kind: BACKUP_INVENTORY_KINDS[0], filename: 'a.bin', bytes: content, required: true })],
+    entries: [production.buildInventoryEntry({ id: 'e0', kind: BACKUP_INVENTORY_KINDS[0], filename: 'a.bin', bytes: content, required: true })],
   });
   const opened = { header: { sessionProfile: 'standard' }, entries: doc.entries };
   for (const [label, second] of [['identical bytes', utf8ToBytes('x')], ['different bytes', utf8ToBytes('y')]]) {
@@ -1503,7 +1536,7 @@ test('parity: an unlisted file supplied twice is refused by production and block
       { filename: 'x.txt', bytes: utf8ToBytes('x') },
       { filename: 'x.txt', bytes: second },
     ];
-    assert.throws(() => verifyBackupInventoryFiles(doc, files, {}), (err) => String(err?.message ?? err).includes('error.stealthExport.duplicate'), `production, ${label}`);
+    assert.throws(() => production.verifyBackupInventoryFiles(doc, files, {}), (err) => String(err?.message ?? err).includes('error.stealthExport.duplicate'), `production, ${label}`);
     const digests = files.map((file) => ({ filename: file.filename, ...hashBackupBytes(file.bytes) }));
     const result = verifyBackupInventoryDigests(opened, digests, {});
     assert.equal(result.ok, false, `standalone, ${label}`);
