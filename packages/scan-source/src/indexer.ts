@@ -82,10 +82,11 @@ function headFollows(prev: unknown, next: unknown): boolean {
  * @security The first request carries only chain id, padded window and page size: no key, view tag, address or meta
  * address (NP-S-2). A continuation also carries a block number the server chose. Following it or not tells the server
  * whether that block is at or below the second source's head (within the window), and the value can link the requests
- * of one fetch to each other, for example across Tor circuits. It does not depend on which announcements are yours. Hides: which announcements are yours (matching is local). Does NOT hide: your IP unless the
- * supplied transport is a non-direct profile; the (padded) range and timing; that you use this indexer. The indexer can
- * still withhold records inside blocks it reports (header contents are not hash-recomputed): integrity is `quorum`-like
- * only for block identity, hence reported as `unverified`.
+ * of one fetch to each other, for example across Tor circuits. It does not depend on which announcements are yours.
+ * Hides: which announcements are yours (matching is local). Does NOT hide: your IP unless the supplied transport is a
+ * non-direct profile; the (padded) range and timing; that you use this indexer. The indexer can still withhold records
+ * inside blocks it reports (header contents are not hash-recomputed): integrity is `quorum`-like only for block
+ * identity, hence reported as `unverified`.
  * @throws ScanSourceError `TESTNET_ONLY`, `TRANSPORT`, `BAD_RESPONSE`, `CONTINUITY`, `HEAD_MISMATCH`, `TRUNCATED`.
  */
 export function createIndexerSource(o: IndexerSourceOptions): PublicLogSource {
