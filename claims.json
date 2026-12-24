@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-24T10:41:43Z",
+  "updated_at": "2026-12-24T11:40:07Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -179,28 +179,23 @@
     },
     {
       "id": "W3-ADDR",
-      "worker": "address-uri-parsing",
-      "status": "active",
+      "worker": "address-exact-checksum",
+      "status": "blocked",
       "base_sha": "a9a42a2562fbdea8e1bb7bd023950b7e7e884e39",
-      "branch": "claude-web-03/address-uri-parsing",
-      "scope": "Accept an EVM address that exactly equals its EIP-55 form even when that form has no lowercase letter (about 1 in 4,050 addresses; today GhostPay refuses addresses and EIP-681/EIP-3770 strings it built itself). Parse BIP-21 requests that carry a signet BOLT11 invoice (lntbs).",
+      "branch": "claude-web-03/address-exact-checksum",
+      "scope": "address-safety half: parseStrictAddress accepts the exact EIP-55 form without lowercase letters.",
       "paths": [
         "packages/address-safety/src/address.ts",
         "packages/address-safety/src/address.test.ts",
         "packages/address-safety/src/address-safety.fuzz.test.ts",
-        "packages/payment-uri/src/addresses.ts",
-        "packages/payment-uri/src/bitcoin.ts",
-        "packages/payment-uri/src/vectors.test.ts",
-        "packages/payment-uri/src/input-qa.regressions.test.ts",
-        "packages/payment-uri/DEVIATIONS.md",
         "docs/remote/specs/address-safety.md"
       ],
       "shared_interfaces": "parseStrictAddress, parseEvmAddress (accept one more exact form; no signature change)",
-      "dependencies": "none",
+      "dependencies": "apps/web/src/lib/sweep.test.ts:77-79 pins the old message and is held by P-M1-sweep-review; needs the owner's release or that claim's holder",
       "acceptance": "All other all-uppercase and wrong-checksum input keeps its rejection code. lntbs parses as network test, and mismatches with a mainnet address.",
-      "integration": "draft PR to main, for the consolidation queue",
+      "integration": "held, not pushed",
       "coordinator": "ghostpay-swarm-03",
-      "heartbeat_at": "2026-12-24T10:37:01Z",
+      "heartbeat_at": "2026-12-24T11:40:07Z",
       "claimed_at": "2026-12-24T10:37:01Z"
     },
     {
@@ -305,11 +300,11 @@
         "apps/web/src/lib/attemptJournal.vectors.test.ts"
       ],
       "shared_interfaces": "none",
-      "dependencies": "none (test-vectors released to swarm-03 by the consolidation instance, 2026-12-24T10:39Z)",
+      "dependencies": "none; will also cover the compact guard form that PR #1080 put on main",
       "acceptance": "A change to the domain string, KDF cost or envelope layout fails the vector test; synthetic data only.",
       "integration": "draft PR to main, for the consolidation queue",
       "coordinator": "ghostpay-swarm-03",
-      "heartbeat_at": "2026-12-24T10:40:30Z",
+      "heartbeat_at": "2026-12-24T11:40:07Z",
       "claimed_at": "2026-12-24T10:37:01Z"
     },
     {
@@ -335,7 +330,7 @@
     {
       "id": "W3-BACK",
       "worker": "view-history",
-      "status": "active",
+      "status": "released",
       "base_sha": "a9a42a2562fbdea8e1bb7bd023950b7e7e884e39",
       "branch": "claude-web-03/view-history",
       "scope": "Browser Back and Forward move between app views. Today Back from Settings leaves the app and a payer loses the opened invoice.",
@@ -349,9 +344,9 @@
       "shared_interfaces": "window.history state key ghostPayView (new)",
       "dependencies": "none. Released by the consolidation instance (2026-12-24T10:40Z). Open stale PRs #780 and #1014 also change AppShell.tsx; their branches are not modified.",
       "acceptance": "Back from Settings returns to the opened invoice; no history entry, state, title or URL holds the invoice fragment or a secret; framed pages add no entries; beforeUnload, frameGuard and idleClock tests stay green.",
-      "integration": "draft PR to main, for the consolidation queue",
+      "integration": "not started: PR #1085 (claude/view-history) already does this",
       "coordinator": "ghostpay-swarm-03",
-      "heartbeat_at": "2026-12-24T10:41:10Z",
+      "heartbeat_at": "2026-12-24T11:40:07Z",
       "claimed_at": "2026-12-24T10:41:10Z"
     },
     {
@@ -373,6 +368,27 @@
       "coordinator": "ghostpay-swarm-03",
       "heartbeat_at": "2026-12-24T10:41:43Z",
       "claimed_at": "2026-12-24T10:41:43Z"
+    },
+    {
+      "id": "W3-URI",
+      "worker": "payment-uri-parsing",
+      "status": "active",
+      "base_sha": "7c72d5dab",
+      "branch": "claude-web-03/payment-uri-parsing",
+      "scope": "payment-uri half of the former W3-ADDR: exact EIP-55 form without lowercase letters, and signet lntbs invoices in BIP-21.",
+      "paths": [
+        "packages/payment-uri/src/addresses.ts",
+        "packages/payment-uri/src/bitcoin.ts",
+        "packages/payment-uri/src/vectors.test.ts",
+        "packages/payment-uri/src/input-qa.regressions.test.ts",
+        "packages/payment-uri/DEVIATIONS.md"
+      ],
+      "shared_interfaces": "parseEvmAddress accepts one more exact form",
+      "dependencies": "none",
+      "integration": "draft PR to main, for the consolidation queue",
+      "coordinator": "ghostpay-swarm-03",
+      "heartbeat_at": "2026-12-24T11:40:07Z",
+      "claimed_at": "2026-12-24T11:40:07Z"
     }
   ],
   "observed_external": [
