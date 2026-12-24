@@ -45,8 +45,10 @@ selected() {
   return 0
 }
 
-# Also shows the line on the console, which run_step's redirect to the step log would hide.
-note() { echo "$1"; echo "$1" >&3; }
+# Kept for the console too: run_step's redirect to the step log would hide the line. No spare descriptor is used,
+# because a background process left by a step would inherit it and keep a caller's pipe open.
+notes=""
+note() { echo "$1"; notes+="$1"$'\n'; }
 
 # The script suites of ci.yml. set -e has no effect inside "if run_step", so each status is kept.
 scripts_tests() {
@@ -91,16 +93,18 @@ run_step() {
 }
 
 fail=0
-exec 3>&1
 for name in "${STEPS[@]}"; do
   selected "$name" || continue
   t0=$SECONDS
+  notes=""
   if run_step "$name" >"$log/$name.log" 2>&1; then
-    echo "PASS $name ($((SECONDS - t0))s)"
+    result="PASS $name ($((SECONDS - t0))s)"
   else
-    echo "FAIL $name ($((SECONDS - t0))s) see $log/$name.log"
+    result="FAIL $name ($((SECONDS - t0))s) see $log/$name.log"
     fail=1
   fi
+  printf '%s' "$notes"
+  echo "$result"
 done
 echo "DONE fail=$fail logs=$log"
 exit "$fail"

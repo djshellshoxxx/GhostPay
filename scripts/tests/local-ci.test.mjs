@@ -32,6 +32,7 @@ function runStep({ tools = ['forge', 'anvil', 'cast'], fail = '' } = {}) {
       `#!${which('bash')}
 line="${name} $* REQUIRE_ANVIL=\${REQUIRE_ANVIL-} cwd=\${PWD##*/}"
 echo "$line" >> "$CALLS"
+{ true >&3; } 2>/dev/null && echo "fd 3 open in ${name}" >> "$CALLS"
 [[ -n "$FAIL" && "$line" == *"$FAIL"* ]] && exit 1
 exit 0
 `,
@@ -71,6 +72,12 @@ describe('local-ci.sh scripts-tests', () => {
       assert.match(r.stdout, /skipping scripts\/recovery/);
     });
   }
+
+  // A background process of a step must not keep the caller's stdout open.
+  it('gives the step commands no extra descriptor', () => {
+    const r = runStep();
+    assert.deepEqual(r.calls.filter((c) => c.startsWith('fd ')), []);
+  });
 
   for (const [what, fail] of [
     ['the first suite run', 'scripts/regtest'],
