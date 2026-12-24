@@ -110,7 +110,7 @@ describe('Solana scan and signing hardening', () => {
   it('returns an empty bounded result when the finalized head precedes the requested slot', async () => {
     const chain = mockChain('localnet', walletA());
     const result = await scanForPayments({ rpc: createRpc('http://127.0.0.1:8899', chain.fetchFn), wallet: walletA(), fromSlot: 601n });
-    expect(result).toEqual({ fromSlot: 601n, toSlot: 600n, found: [], emptiedCount: 0 });
+    expect(result).toEqual({ fromSlot: 601n, toSlot: 600n, found: [], emptiedCount: 0, tokenCount: 0 });
     expect(chain.calls).toEqual(['getSlot']);
   });
 
@@ -126,6 +126,28 @@ describe('Solana scan and signing hardening', () => {
     const result = await scanForPayments({ rpc: createRpc('http://127.0.0.1:8899', chain.fetchFn), wallet: walletA(), fromSlot: 0n });
     expect(result.emptiedCount).toBe(1);
     expect(result.found).toEqual([]);
+  });
+
+  it.each([
+    ['only SPL tokens', 'tokenOnly'],
+    ['SOL and tokens whose SOL was already swept', 'tokenWithSol'],
+  ] as const)('counts a payment of %s with no SOL left as a token payment, never as already swept', async (_name, flag) => {
+    const chain = mockChain('localnet', walletA());
+    chain[flag] = true;
+    chain.balance = 0n;
+    const result = await scanForPayments({ rpc: createRpc('http://127.0.0.1:8899', chain.fetchFn), wallet: walletA(), fromSlot: 0n });
+    expect(result.tokenCount).toBe(1);
+    expect(result.emptiedCount).toBe(0);
+    expect(result.found).toEqual([]);
+  });
+
+  it('keeps a SOL-and-token payment that still holds SOL in the list, not in either count', async () => {
+    const chain = mockChain('localnet', walletA());
+    chain.tokenWithSol = true;
+    const result = await scanForPayments({ rpc: createRpc('http://127.0.0.1:8899', chain.fetchFn), wallet: walletA(), fromSlot: 0n });
+    expect(result.found.map((f) => f.tokenReceiptCount)).toEqual([1]);
+    expect(result.tokenCount).toBe(0);
+    expect(result.emptiedCount).toBe(0);
   });
 
   it('treats a disappeared finalized transaction as absent and rejects a slot mismatch', async () => {
