@@ -8,7 +8,7 @@ export type ActivityDirection = 'incoming' | 'outgoing';
 
 /** Closed presentation codes. This is a read-only mapping target (see status.ts), not a state machine. */
 export const ACTIVITY_STATUSES = [
-  'submitted', 'pending', 'observed', 'confirmed', 'finalized', 'failed', 'unknown', 'needs-reconciliation',
+  'submitted', 'pending', 'observed', 'unverified', 'confirmed', 'finalized', 'failed', 'unknown', 'needs-reconciliation',
 ] as const;
 export type ActivityStatus = (typeof ACTIVITY_STATUSES)[number];
 

@@ -50,7 +50,7 @@ Consequences, all tested:
 
 ## Status mapping
 
-`ActivityStatus` is one of `submitted | pending | observed | confirmed | finalized | failed | unknown | needs-reconciliation`. It is a thin mapping over vocabularies that already exist (`TransactionPhase`, `AttemptResolution`, `ReconciliationRecord.evidenceStatus`, `WalletAttempt.status`). It is not an approved lifecycle and it adds no transitions. The `ux-export` `LedgerStatus` vocabulary is not mapped here: `apps/web` does not depend on that package.
+`ActivityStatus` is one of `submitted | pending | observed | unverified | confirmed | finalized | failed | unknown | needs-reconciliation`. It is a thin mapping over vocabularies that already exist (`TransactionPhase`, `AttemptResolution`, `ReconciliationRecord.evidenceStatus`, `WalletAttempt.status`). It is not an approved lifecycle and it adds no transitions. The `ux-export` `LedgerStatus` vocabulary is not mapped here: `apps/web` does not depend on that package.
 
 Each table in `status.ts` is typed `Record<SourceUnion, ...>` against the real source type, so a state added upstream fails typecheck until it is mapped on purpose. The tables below mirror `STATUS_MAPPING_ROWS` (checked by `readme.test.ts`).
 
@@ -58,7 +58,7 @@ Each table in `status.ts` is typed `Record<SourceUnion, ...>` against the real s
 |---|---|---|---|
 | reconciliation-evidence | `verified-at-scan` | `observed` | Router-verified when scanned; a historical observation, not current payment proof. |
 | reconciliation-evidence | `pending-at-scan` | `pending` | Transfer evidence has not yet reached the required confirmations. |
-| reconciliation-evidence | `unverified-at-scan` | `observed` | Seen by a scan but not verified; the verification field carries the caveat. |
+| reconciliation-evidence | `unverified-at-scan` | `unverified` | Seen by a scan but not verified; the verification field carries the caveat. |
 | reconciliation-evidence | `invalidated-after-reorg` | `needs-reconciliation` | A reorg replaced the block; the earlier evidence must be re-verified. |
 | attempt-resolution | `no-hash` | `unknown` | The wallet never returned a hash; nothing is known about the request. |
 | attempt-resolution | `not-found` | `unknown` | Not found on the RPC is not proof that nothing was broadcast. |
@@ -90,7 +90,7 @@ Rules on top of the tables (all in `status.ts` and `map.ts`, all tested):
 - A `pending` or `not-found` resolution with `reorged: true` is `needs-reconciliation`: a receipt was seen in a block that is no longer canonical.
 - A resolution that is malformed, or contradicts the record (any state but `no-hash` for a hashless attempt, `no-hash` for a hashed one), is not used: the row is `unknown`. A hashed attempt with no resolution at all is `submitted`.
 - `submitted` is never shown as paid, confirmed or finalized. `unknown` is never failed and never unpaid.
-- `observed` is not payment proof. UIs must show `verification` (`verified-at-scan`, `pending-at-scan`, `unverified-at-scan`, `invalidated-after-reorg`) next to it.
+- `observed` is not payment proof, and `unverified` is weaker still (a scan saw it but did not verify it). UIs must show `verification` (`verified-at-scan`, `pending-at-scan`, `unverified-at-scan`, `invalidated-after-reorg`) next to it.
 
 ## Time
 

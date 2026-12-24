@@ -47,7 +47,8 @@ describe('isActivityRow', () => {
     ['ordinal negative', { ordinal: -1 }], ['privacyMode', { privacyMode: 'public' }], ['verification', { verification: 'trusted' }],
     ['provenance', { provenance: 'cloud' }], ['scopeKey', { scopeKey: 5 }],
   ] as const)('rejects %s', (_name, patch) => {
-    expect(isActivityRow(patch !== null && typeof patch === 'object' && !Array.isArray(patch) && Object.keys(patch).length > 0 ? variant(patch) : patch)).toBe(false);
+    const input: unknown = patch !== null && typeof patch === 'object' && !Array.isArray(patch) && Object.keys(patch).length > 0 ? variant(patch as Record<string, unknown>) : patch;
+    expect(isActivityRow(input)).toBe(false);
   });
   it('is false, never a throw, for a throwing getter or Proxy', () => {
     const row = makeRow() as unknown as Record<string, unknown>;

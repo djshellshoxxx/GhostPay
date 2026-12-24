@@ -27,8 +27,9 @@ export const EVIDENCE_STATUS_TO_ACTIVITY = {
   'verified-at-scan': 'observed',
   // "Pending transfer evidence. The payment has yet to reach the required confirmations."
   'pending-at-scan': 'pending',
-  // "Unverified observation. Scan again before relying on it." Still an observation; `verification` carries the caveat.
-  'unverified-at-scan': 'observed',
+  // "Unverified observation. Scan again before relying on it." Its own code, so a status filter or a status-only list
+  // never groups it with router-verified observations.
+  'unverified-at-scan': 'unverified',
   // "Reorg invalidated earlier payment evidence. Verify again before relying on this invoice."
   'invalidated-after-reorg': 'needs-reconciliation',
 } as const satisfies Readonly<Record<EvidenceStatus, ActivityStatus>>;
@@ -156,7 +157,11 @@ export function statusFromAttempt(hasHash: boolean, resolution: unknown): Attemp
   let state: unknown;
   let reorged: unknown;
   try {
-    if (typeof resolution === 'object' && resolution !== null) ({ state, reorged } = resolution as { state?: unknown; reorged?: unknown });
+    if (typeof resolution === 'object' && resolution !== null) {
+      // Own properties only, like every other untrusted read in this layer: a prototype-supplied `state` is not a state.
+      if (Object.hasOwn(resolution, 'state')) state = (resolution as { state?: unknown }).state;
+      if (Object.hasOwn(resolution, 'reorged')) reorged = (resolution as { reorged?: unknown }).reorged;
+    }
   } catch {
     // A throwing getter leaves `state` unset: the resolution is then untrusted like any other malformed one.
   }

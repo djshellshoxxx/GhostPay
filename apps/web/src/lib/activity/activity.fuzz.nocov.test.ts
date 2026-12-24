@@ -278,7 +278,7 @@ describe('mapper fuzz', () => {
       expect(ACTIVITY_STATUSES, t).toContain(row.status);
       const evidence = rec['evidenceStatus'] as string;
       const eligible = finalSet.size > 0 && evidence === 'verified-at-scan' && rec['evidenceSource'] === 'verified-router-scan' && rec['provenance'] !== 'imported-history';
-      const base: Record<string, ActivityStatus> = { 'verified-at-scan': 'observed', 'pending-at-scan': 'pending', 'unverified-at-scan': 'observed', 'invalidated-after-reorg': 'needs-reconciliation' };
+      const base: Record<string, ActivityStatus> = { 'verified-at-scan': 'observed', 'pending-at-scan': 'pending', 'unverified-at-scan': 'unverified', 'invalidated-after-reorg': 'needs-reconciliation' };
       expect(row.status, `${t}: status`).toBe(eligible ? 'finalized' : base[evidence]);
       const minor = BigInt(rec['amountMinorUnits'] as string);
       if (row.amount.kind === 'exact') {

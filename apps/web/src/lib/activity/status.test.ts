@@ -10,7 +10,7 @@ import { ACTIVITY_STATUSES, type ActivityStatus } from './types';
 const EVIDENCE_EXPECTED: readonly (readonly [string, ActivityStatus])[] = [
   ['verified-at-scan', 'observed'],
   ['pending-at-scan', 'pending'],
-  ['unverified-at-scan', 'observed'],
+  ['unverified-at-scan', 'unverified'],
   ['invalidated-after-reorg', 'needs-reconciliation'],
 ];
 const RESOLUTION_EXPECTED: readonly (readonly [AttemptResolution['state'], ActivityStatus])[] = [
@@ -136,6 +136,21 @@ describe('statusFromAttempt', () => {
   });
   it('a no-hash resolution contradicting a recorded hash is not trusted', () => {
     expect(statusFromAttempt(HASHED, { state: 'no-hash' })).toEqual({ status: 'unknown', resolution: 'ignored', reorged: false });
+  });
+});
+
+describe('statusFromAttempt reads own properties only', () => {
+  it('ignores a state or reorged supplied by the prototype', () => {
+    const inheritedState = Object.create({ state: 'confirmed' }) as unknown;
+    expect(statusFromAttempt(true, inheritedState)).toEqual({ status: 'unknown', resolution: 'invalid', reorged: false });
+    expect(statusFromAttempt(false, inheritedState)).toEqual({ status: 'unknown', resolution: 'ignored', reorged: false });
+    const inheritedReorg = Object.assign(Object.create({ reorged: true }) as object, { state: 'pending' });
+    expect(statusFromAttempt(true, inheritedReorg)).toEqual({ status: 'unknown', resolution: 'invalid', reorged: false });
+  });
+  it('keeps unverified observations apart from verified ones', () => {
+    expect(EVIDENCE_STATUS_TO_ACTIVITY['unverified-at-scan']).toBe('unverified');
+    expect(EVIDENCE_STATUS_TO_ACTIVITY['unverified-at-scan']).not.toBe(EVIDENCE_STATUS_TO_ACTIVITY['verified-at-scan']);
+    expect(promoteFinalized('unverified', true)).toBe('unverified');
   });
 });
 
