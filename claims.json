@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-24T12:11:14Z",
+  "updated_at": "2026-12-24T12:38:07Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -313,8 +313,10 @@
       "acceptance": "A change to the domain string, KDF cost or envelope layout fails the vector test; synthetic data only.",
       "integration": "draft PR to main, for the consolidation queue",
       "coordinator": "ghostpay-swarm-03",
-      "heartbeat_at": "2026-12-24T11:49:44Z",
-      "claimed_at": "2026-12-24T10:37:01Z"
+      "heartbeat_at": "2026-12-24T12:38:07Z",
+      "claimed_at": "2026-12-24T10:37:01Z",
+      "pr": 1102,
+      "head": "a4cc7731f"
     },
     {
       "id": "W3-VECTORS2",
@@ -333,8 +335,10 @@
       "acceptance": "An independent generator reproduces the committed file byte for byte; the real codec opens every positive vector and refuses every negative one with its typed error; synthetic data only.",
       "integration": "draft PR to main, for the consolidation queue",
       "coordinator": "ghostpay-swarm-03",
-      "heartbeat_at": "2026-12-24T11:49:44Z",
-      "claimed_at": "2026-12-24T10:40:30Z"
+      "heartbeat_at": "2026-12-24T12:38:07Z",
+      "claimed_at": "2026-12-24T10:40:30Z",
+      "pr": 1102,
+      "head": "a4cc7731f"
     },
     {
       "id": "W3-BACK",
