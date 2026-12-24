@@ -87,7 +87,7 @@ and [seller privacy](seller-privacy.md).
 
 ### What the scan privacy settings cover, and what they do not
 
-- **Require the private path** blocks Direct mode. With Local proxy selected, it also skips the second RPC.
+- **Require the private path** blocks Direct mode. With Direct or Local proxy selected, it also skips the second RPC.
   Otherwise a configured second RPC can receive scan queries outside the local proxy.
 - They apply to the requests GhostPay sends while scanning: to the scan RPC or your local proxy, the optional indexer
   and the second RPC. Before each of those requests, and again when its answer arrives, the app checks that the saved
@@ -100,7 +100,7 @@ and [seller privacy](seller-privacy.md).
   you ask, until you review and save the settings.
 - Sweep, paying an invoice and checking a receipt use the RPC in Settings directly, not the scan path (see the table
   above).
-- With **Require the private path** and Local proxy selected, invoice checkout does not contact the RPC in Settings on
+- With **Require the private path** and Direct or Local proxy selected, invoice checkout does not contact the RPC in Settings on
   its own. It shows a direct-connection warning and checks the chain, prepares, sends or revokes only after you choose
   **Use the Settings RPC for this invoice**. That choice is not saved. It is asked again for another invoice, after a
   reload, after the RPC or scan privacy settings change and after the connected wallet changes. It does not send the

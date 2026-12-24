@@ -71,6 +71,15 @@ describe('Pay behind a required private path', () => {
     expect(continueButton().disabled).toBe(true);
   });
 
+  it('holds back too when the path is required but the transport is still direct', async () => {
+    window.localStorage.setItem(SCAN_PRIVACY_KEY, JSON.stringify({ ...DEFAULT_SCAN_PRIVACY, transport: 'direct', requireProxy: true }));
+    const m = await open();
+    expect(await screen.findByText(WARNING, { exact: false })).toBeTruthy();
+    await settle();
+    expect(m.opened()).toEqual([]);
+    expect(m.requests).toEqual([]);
+  });
+
   it('checks the chain through the Settings RPC only after the click, never the second RPC, and saves nothing', async () => {
     requirePrivatePath();
     const m = await open();
