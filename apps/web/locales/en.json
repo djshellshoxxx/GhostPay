@@ -985,7 +985,7 @@
     "scan.startBlock.checkpoint": "A checkpoint exists at block {block}.",
     "scan.start.deployment": "The start block was empty, so this scan starts at block {block}, the deployment block of the GhostPay router. Payments announced before it are not included, such as ones another wallet or an earlier GhostPay deployment sent through the shared announcer. To include them, enter an earlier block (0 scans everything), clear Resume from checkpoint if shown, and scan again.",
     "scan.start.saved": "The start block was empty, so this scan starts at block {block}, where your saved scan history starts. Enter an earlier block to include older payments.",
-    "scan.start.fallback": "The router deployment block could not be confirmed with your RPC, so this scan starts at block 0. That takes many requests. You can cancel and enter a start block instead.",
+    "scan.start.fallback": "The router deployment block could not be confirmed with your RPC, so this scan starts at block 0. That takes many requests. You can cancel, enter a start block, clear Resume from checkpoint if shown, and scan again.",
     "scan.checkpoint.replayDisclosure": "Resuming rechecks saved payments. These requests can show your scan providers which past blocks contain your payments.",
     "scan.checkpoint.retry": "Reload saved scan history",
     "scan.checkpoint.loading": "Loading encrypted scan history…",

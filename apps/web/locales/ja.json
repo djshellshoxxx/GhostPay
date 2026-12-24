@@ -985,7 +985,7 @@
     "scan.startBlock.checkpoint": "ブロック {block} にチェックポイントがあります。",
     "scan.start.deployment": "開始ブロックが空欄だったため、このスキャンはGhostPayルーターのデプロイブロックである {block} から開始します。それより前にアナウンスされた支払い（別のウォレットや以前のGhostPayデプロイが共有アナウンサー経由で送ったものなど）は含まれません。含めるには、より前のブロックを入力し（0はすべてをスキャンします）、チェックポイントからの再開が表示されていればオフにして、もう一度スキャンしてください。",
     "scan.start.saved": "開始ブロックが空欄だったため、このスキャンは保存済みのスキャン履歴が始まるブロック {block} から開始します。古い支払いを含めるには、より前のブロックを入力してください。",
-    "scan.start.fallback": "ルーターのデプロイブロックをお使いのRPCで確認できなかったため、このスキャンはブロック 0 から開始します。多数のリクエストが必要です。キャンセルして開始ブロックを入力することもできます。",
+    "scan.start.fallback": "ルーターのデプロイブロックをお使いのRPCで確認できなかったため、このスキャンはブロック 0 から開始します。多数のリクエストが必要です。キャンセルしてから開始ブロックを入力し、チェックポイントからの再開が表示されていればオフにして、もう一度スキャンすることもできます。",
     "scan.checkpoint.replayDisclosure": "Resuming rechecks saved payments. These requests can show your scan providers which past blocks contain your payments.",
     "scan.checkpoint.retry": "Reload saved scan history",
     "scan.checkpoint.loading": "Loading encrypted scan history…",

@@ -985,7 +985,7 @@
     "scan.startBlock.checkpoint": "توجد نقطة تحقق عند الكتلة {block}.",
     "scan.start.deployment": "كانت كتلة البداية فارغة، لذا يبدأ هذا المسح من الكتلة {block}، وهي كتلة نشر موجّه GhostPay. لا تشمل النتائج المدفوعات المعلنة قبلها، مثل ما أرسلته محفظة أخرى أو نشر سابق لـ GhostPay عبر المُعلِن المشترك. لتضمينها، أدخل كتلة أقدم (0 يمسح كل شيء)، وألغ خيار الاستئناف من نقطة التحقق إن ظهر، ثم امسح مجددا.",
     "scan.start.saved": "كانت كتلة البداية فارغة، لذا يبدأ هذا المسح من الكتلة {block} التي يبدأ منها سجل المسح المحفوظ. أدخل كتلة أقدم لتضمين المدفوعات الأقدم.",
-    "scan.start.fallback": "تعذر تأكيد كتلة نشر الموجّه عبر RPC الخاص بك، لذا يبدأ هذا المسح من الكتلة 0. يتطلب ذلك طلبات كثيرة. يمكنك الإلغاء وإدخال كتلة بداية بدلا من ذلك.",
+    "scan.start.fallback": "تعذر تأكيد كتلة نشر الموجّه عبر RPC الخاص بك، لذا يبدأ هذا المسح من الكتلة 0. يتطلب ذلك طلبات كثيرة. يمكنك بدلا من ذلك الإلغاء وإدخال كتلة بداية، وإلغاء خيار الاستئناف من نقطة التحقق إن ظهر، ثم المسح مجددا.",
     "scan.checkpoint.replayDisclosure": "Resuming rechecks saved payments. These requests can show your scan providers which past blocks contain your payments.",
     "scan.checkpoint.retry": "Reload saved scan history",
     "scan.checkpoint.loading": "Loading encrypted scan history…",

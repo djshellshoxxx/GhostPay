@@ -985,7 +985,7 @@
     "scan.startBlock.checkpoint": "Existe un punto de control en el bloque {block}.",
     "scan.start.deployment": "El bloque inicial estaba vacío, así que este análisis empieza en el bloque {block}, el de despliegue del router de GhostPay. No se incluyen los pagos anunciados antes, como los que otra cartera o un despliegue anterior de GhostPay enviaron a través del anunciador compartido. Para incluirlos, introduce un bloque anterior (0 analiza todo), desmarca la reanudación desde el punto de control si aparece y analiza de nuevo.",
     "scan.start.saved": "El bloque inicial estaba vacío, así que este análisis empieza en el bloque {block}, donde empieza tu historial de análisis guardado. Introduce un bloque anterior para incluir pagos más antiguos.",
-    "scan.start.fallback": "No se pudo confirmar con tu RPC el bloque de despliegue del router, así que este análisis empieza en el bloque 0. Eso requiere muchas solicitudes. Puedes cancelar e introducir un bloque inicial.",
+    "scan.start.fallback": "No se pudo confirmar con tu RPC el bloque de despliegue del router, así que este análisis empieza en el bloque 0. Eso requiere muchas solicitudes. Puedes cancelar, introducir un bloque inicial, desmarcar la reanudación desde el punto de control si aparece y analizar de nuevo.",
     "scan.checkpoint.replayDisclosure": "Resuming rechecks saved payments. These requests can show your scan providers which past blocks contain your payments.",
     "scan.checkpoint.retry": "Reload saved scan history",
     "scan.checkpoint.loading": "Loading encrypted scan history…",
