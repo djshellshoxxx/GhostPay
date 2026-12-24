@@ -1,3 +1,4 @@
+import net from 'node:net';
 import type { RpcTransport } from '@ghostpay/chain-adapters';
 import { CredentialSource, PURPOSES, type Purpose, type RandomBytes } from './credentials.js';
 import { NetTransportError, requireConfig } from './errors.js';
@@ -81,6 +82,65 @@ function extractBody(input: BodyInit | null | undefined): string | Uint8Array | 
   throw new NetTransportError('INVALID_CONFIG', 'unsupported request body type');
 }
 
+/** Destination ranges a Tor exit can never legitimately reach and must never be told about. */
+function buildNonPublicRanges(): net.BlockList {
+  const list = new net.BlockList();
+  const v4: ReadonlyArray<readonly [string, number]> = [
+    ['0.0.0.0', 8], // "this network", includes 0.0.0.0
+    ['10.0.0.0', 8], // RFC 1918
+    ['100.64.0.0', 10], // carrier-grade NAT, RFC 6598
+    ['127.0.0.0', 8], // loopback
+    ['169.254.0.0', 16], // link-local, cloud metadata
+    ['172.16.0.0', 12], // RFC 1918
+    ['192.0.0.0', 24], // IETF protocol assignments
+    ['192.0.2.0', 24], // TEST-NET-1
+    ['192.168.0.0', 16], // RFC 1918
+    ['198.18.0.0', 15], // benchmarking
+    ['198.51.100.0', 24], // TEST-NET-2
+    ['203.0.113.0', 24], // TEST-NET-3
+    ['224.0.0.0', 4], // multicast
+    ['240.0.0.0', 4], // reserved, includes broadcast
+  ];
+  for (const [addr, prefix] of v4) list.addSubnet(addr, prefix, 'ipv4');
+  const v6: ReadonlyArray<readonly [string, number]> = [
+    ['::', 96], // unspecified, loopback and deprecated IPv4-compatible forms
+    ['64:ff9b:1::', 48], // local-use NAT64
+    ['100::', 64], // discard-only
+    ['2001:db8::', 32], // documentation
+    ['fc00::', 7], // unique local
+    ['fe80::', 10], // link-local
+    ['fec0::', 10], // deprecated site-local
+    ['ff00::', 8], // multicast
+  ];
+  for (const [addr, prefix] of v6) list.addSubnet(addr, prefix, 'ipv6');
+  return list;
+}
+
+const NON_PUBLIC_RANGES = buildNonPublicRanges();
+
+/** Final labels (and `home.arpa`) that name a local or private network, never a public Tor exit target. */
+const LOCAL_SUFFIXES = ['localhost', 'local', 'internal', 'lan', 'localdomain', 'home.arpa', 'intranet', 'corp', 'home'] as const;
+
+/**
+ * True when the URL-normalized `host` is a loopback, private, link-local, unspecified, multicast or
+ * reserved IP literal (IPv4-mapped IPv6 included), `localhost`, a single-label name, or a name under a
+ * local-network suffix. Pure string and bit arithmetic: no `dns.*` call (NP-T-3).
+ *
+ * @remarks `host` comes from `new URL(...).hostname`, so integer, hex, octal, short and full-width
+ * spellings of an IPv4 address and percent-escaped names are already normalized.
+ */
+function isNonPublicHost(host: string): boolean {
+  if (host.startsWith('[') && host.endsWith(']')) {
+    const v6 = host.slice(1, -1);
+    return !net.isIPv6(v6) || NON_PUBLIC_RANGES.check(v6, 'ipv6');
+  }
+  const name = host.replace(/\.+$/, '').toLowerCase();
+  if (name === '') return true;
+  if (net.isIPv4(name)) return NON_PUBLIC_RANGES.check(name, 'ipv4');
+  if (!name.includes('.')) return true;
+  return LOCAL_SUFFIXES.some((suffix) => name === suffix || name.endsWith(`.${suffix}`));
+}
+
 function resolveTarget(url: string, allowOnion: boolean, allowPlainHttp: boolean): Target {
   if (/^https?:\/\/[^/?#]*\.onion\.?(?:[:/?#]|$)/i.test(url)) {
     if (!allowOnion) throw new NetTransportError('ONION_URL', 'onion destinations are disabled');
@@ -90,6 +150,12 @@ function resolveTarget(url: string, allowOnion: boolean, allowPlainHttp: boolean
   const parsed = parseTargetUrl(url, allowPlainHttp ? { allowPlainHttp: true } : {});
   if (parsed.host.replace(/\.+$/, '').endsWith('.onion')) {
     throw new NetTransportError('ONION_URL', 'onion destinations require valid v3 onion URLs');
+  }
+  // A Tor exit cannot reach a local or private destination, and sending its name or address as a SOCKS
+  // destination tells the exit about the user's internal network. Refuse here, before any SOCKS traffic.
+  // Fixed message: never echoes the host.
+  if (isNonPublicHost(parsed.host)) {
+    throw new NetTransportError('URL_REJECTED', 'destination is a local or private network address');
   }
   return parsed;
 }
