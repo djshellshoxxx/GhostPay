@@ -3,6 +3,7 @@ import {
   MAX_SCOPE_CHAINS, ScopeMismatchError, acceptSnapshot, assertSameScope, emptySnapshot, parseScope, scopeKey, switchScope,
   type HistorySnapshot,
 } from './scope';
+import { makeRow } from './testkit.testutil';
 import { MAX_ACTIVITY_ROWS, type ActivityRow } from './types';
 
 const SELLER = 'ab'.repeat(32);
@@ -11,7 +12,7 @@ const OTHER_ACCOUNT = `0x${'ef'.repeat(20)}`;
 
 /** `it.each` spreads array items into arguments; wrap every case so arrays are passed as values. */
 const only = <T,>(values: readonly T[]): (readonly [T])[] => values.map((v) => [v] as const);
-const rowIn = (key: string, id = 'in:1'): ActivityRow => ({ id, scopeKey: key } as unknown as ActivityRow);
+const rowIn = (key: string, id = 'in:1'): ActivityRow => makeRow({ id, sourceId: id.slice(3), scopeKey: key });
 const snap = (key: string, generation: number, rows: readonly ActivityRow[] = []): HistorySnapshot => ({ scopeKey: key, generation, rows });
 
 describe('parseScope / scopeKey', () => {
@@ -118,6 +119,9 @@ describe('acceptSnapshot', () => {
     { scopeKey: A, generation: Number.NaN, rows: [] }, { scopeKey: A, generation: '2', rows: [] },
     { scopeKey: A, generation: Number.MAX_SAFE_INTEGER + 1, rows: [] },
     { scopeKey: A, generation: 2, rows: [null] }, { scopeKey: A, generation: 2, rows: ['row'] }, { scopeKey: A, generation: 2, rows: [{}] },
+    { scopeKey: A, generation: 2, rows: [{ scopeKey: A }] }, { scopeKey: A, generation: 2, rows: [{ id: 'in:1', scopeKey: A }] },
+    { scopeKey: A, generation: 2, rows: [() => 1] }, { scopeKey: A, generation: 2, rows: [Symbol('row')] },
+    { scopeKey: A, generation: 2, rows: [{ ...makeRow({ scopeKey: A }), status: 'bogus' }] },
   ]))('rejects a malformed snapshot %s', (incoming) => {
     expect(acceptSnapshot(snap(A, 0), incoming)).toEqual({ accepted: false, reason: 'invalid-snapshot' });
   });
@@ -126,6 +130,37 @@ describe('acceptSnapshot', () => {
     expect(acceptSnapshot(snap(A, 0), hostile)).toEqual({ accepted: false, reason: 'invalid-snapshot' });
     const rowThrows = { scopeKey: A, generation: 3, rows: [{ get scopeKey(): string { throw new Error('boom'); } }] };
     expect(acceptSnapshot(snap(A, 0), rowThrows)).toEqual({ accepted: false, reason: 'invalid-snapshot' });
+  });
+  it('keeps its own frozen copy: a producer that keeps the array or a row cannot change what was accepted', () => {
+    const rows = [rowIn(A, 'in:1')];
+    const result = acceptSnapshot(snap(A, 1), snap(A, 2, rows));
+    if (!result.accepted) throw new Error('expected accepted');
+    rows.push(rowIn(B, 'in:2'));
+    (rows[0] as { scopeKey: string }).scopeKey = B;
+    expect(result.snapshot.rows).toHaveLength(1);
+    expect(result.snapshot.rows[0]?.scopeKey).toBe(A);
+    expect(Object.isFrozen(result.snapshot)).toBe(false);
+    expect(Object.isFrozen(result.snapshot.rows)).toBe(true);
+    expect(Object.isFrozen(result.snapshot.rows[0])).toBe(true);
+    expect(Object.isFrozen(result.snapshot.rows[0]?.amount)).toBe(true);
+    expect(() => { (result.snapshot.rows as ActivityRow[]).push(rowIn(B)); }).toThrow(TypeError);
+  });
+  it('reads a getter-backed scopeKey once, into the copy, so a getter that changes its answer cannot split check from use', () => {
+    let reads = 0;
+    const row = Object.defineProperties({ ...rowIn(A) }, { scopeKey: { enumerable: true, get(): string { reads += 1; return reads === 1 ? A : B; } } });
+    const result = acceptSnapshot(snap(A, 1), snap(A, 2, [row as ActivityRow]));
+    expect(result.accepted).toBe(true);
+    expect(reads).toBe(1);
+    if (result.accepted) expect(result.snapshot.rows[0]?.scopeKey).toBe(A);
+    expect(reads).toBe(1);
+  });
+  it('rejects, not throws, when the copy itself is hostile', () => {
+    const row = Object.defineProperties({ ...rowIn(A) }, { scopeKey: { enumerable: true, get(): never { throw new Error('boom'); } } });
+    expect(acceptSnapshot(snap(A, 1), snap(A, 2, [row as ActivityRow]))).toEqual({ accepted: false, reason: 'invalid-snapshot' });
+  });
+  it('rejects a Proxy row or array it cannot copy', () => {
+    expect(acceptSnapshot(snap(A, 1), snap(A, 2, [new Proxy(rowIn(A), {}) as ActivityRow]))).toEqual({ accepted: false, reason: 'invalid-snapshot' });
+    expect(acceptSnapshot(snap(A, 1), { scopeKey: A, generation: 2, rows: new Proxy([rowIn(A)], {}) })).toEqual({ accepted: false, reason: 'invalid-snapshot' });
   });
   it('never mutates the current snapshot or the incoming one', () => {
     const current = Object.freeze(snap(A, 1, Object.freeze([rowIn(A)])));

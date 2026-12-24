@@ -5,6 +5,7 @@
  * The scope key embeds public identifiers (seller key id, wallet address, chain ids) so two scopes compare by plain
  * string equality. It is an in-memory comparison value: do not persist it, log it, or put it in an error message.
  */
+import { isActivityRow } from './shape';
 import { MAX_ACTIVITY_ROWS, type ActivityRow } from './types';
 
 export const MAX_SCOPE_CHAINS = 64;
@@ -103,10 +104,22 @@ export function emptySnapshot(key: string, generation: number): HistorySnapshot 
   return { scopeKey: key, generation, rows: [] };
 }
 
+function deepFreeze<T>(value: T): T {
+  if (typeof value === 'object' && value !== null && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    for (const child of Object.values(value)) deepFreeze(child);
+  }
+  return value;
+}
+
 /**
  * What to show next. Accepts `incoming` only when it is for the same scope as `current`, is strictly newer than
- * `current`, is within the row bound, and every row carries that scope key. Anything else is rejected and the caller
- * keeps `current`. Never mutates either snapshot.
+ * `current`, is within the row bound, and every row is a well-formed row carrying that scope key. Anything else is
+ * rejected and the caller keeps `current`. Never mutates either snapshot.
+ *
+ * The accepted snapshot is an own, frozen deep copy: the producer keeps its array and row objects, and changing them
+ * afterwards (pushing another account's row, flipping a `scopeKey`, a getter that answers differently the second time)
+ * cannot change what was checked here. Rows with accessors, functions or Proxies cannot be copied and are rejected.
  */
 export function acceptSnapshot(current: HistorySnapshot, incoming: unknown): SnapshotResult {
   let key: unknown;
@@ -125,17 +138,18 @@ export function acceptSnapshot(current: HistorySnapshot, incoming: unknown): Sna
   if (key !== current.scopeKey) return reject('scope-mismatch');
   if (generation <= current.generation) return reject('stale-generation');
   if (rows.length > MAX_ACTIVITY_ROWS) return reject('too-many-rows');
+  let copy: unknown;
   try {
-    for (const row of rows as readonly unknown[]) {
-      if (typeof row !== 'object' || row === null) return reject('invalid-snapshot');
-      const rowKey = (row as { scopeKey?: unknown }).scopeKey;
-      if (typeof rowKey !== 'string') return reject('invalid-snapshot');
-      if (rowKey !== key) return reject('row-scope-mismatch');
-    }
+    copy = structuredClone(rows);
   } catch {
     return reject('invalid-snapshot');
   }
-  return { accepted: true, snapshot: { scopeKey: key, generation, rows: rows as readonly ActivityRow[] } };
+  if (!Array.isArray(copy) || copy.length !== rows.length) return reject('invalid-snapshot');
+  for (const row of copy as readonly unknown[]) {
+    if (!isActivityRow(row)) return reject('invalid-snapshot');
+    if (row.scopeKey !== key) return reject('row-scope-mismatch');
+  }
+  return { accepted: true, snapshot: { scopeKey: key, generation, rows: deepFreeze(copy as readonly ActivityRow[]) } };
 }
 
 /**
