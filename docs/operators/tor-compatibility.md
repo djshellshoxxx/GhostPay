@@ -73,8 +73,12 @@ general failure, network or host unreachable, connection refused, TTL expired, o
 could not be found, whose introduction failed or timed out, or whose rendezvous failed. Never retried: permanent SOCKS
 replies (ruleset denial, unsupported command or address type, invalid onion address, invalid descriptor, client
 authorization missing or wrong, any unlisted reply), redirects, 4xx responses, invalid or disabled `.onion` URLs and
-aborts. All attempts of one request share that request's `--tor-timeout-ms`, and a request counts once against the
-per-command call and byte budget however many attempts it took. Over Tor the client no longer retries JSON-RPC error
+aborts. Every attempt gets its own `--tor-timeout-ms` limit, so one hung attempt (a request-level timeout counts as
+transient) is abandoned and retried on a fresh circuit instead of using up the whole request. A single request is
+still bounded: at most `--tor-timeout-ms` times the number of attempts plus the backoff waits, and an abort ends it at
+once. A request counts once against the per-command call and byte budget however many attempts it took. The command's
+overall time budget is checked before each request starts, so the request that crosses it may run to its own bound.
+Over Tor the client no longer retries JSON-RPC error
 responses (for example the rate-limit codes `-32005` and `-32097`); run the command again if a provider rate-limits
 you. Transaction submissions are never retried, and the CLI does not broadcast transactions.
 
