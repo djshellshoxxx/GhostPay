@@ -36,8 +36,9 @@ beforeAll(async () => {
   docs.plain = await link();
   docs.encrypted = await link('--encrypt');
   docs.protectedLink = await link('--passphrase-file', 'pass.txt');
-  // The passphrase-protected link derives its key with scrypt; on a loaded CI runner the setup can pass the 10 s default.
-}, 60_000);
+  // The passphrase-protected link derives its key with scrypt; on a loaded CI runner (hosted Windows needs
+  // tens of seconds for it) the setup can pass the 10 s default.
+}, 180_000);
 
 const files = (): Record<string, string> => ({
   'signed.json': docs.signed, 'plain.txt': docs.plain, 'enc.txt': docs.encrypted, 'prot.txt': docs.protectedLink, 'pass.txt': `${PASS}\n`,

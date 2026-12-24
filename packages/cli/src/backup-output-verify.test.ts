@@ -24,6 +24,10 @@ const OUT = 'published.out';
 const EXISTING = 'EXISTING FILE THAT MUST SURVIVE';
 const CODE = 'BACKUP_OUTPUT_UNVERIFIED';
 
+// These tests run the real scrypt profile several times (encrypt, verify and test-side decrypt). Hosted Windows runners
+// are several times slower than Linux at it and a test then exceeds the suite's 60 s default; no assertion depends on it.
+vi.setConfig({ testTimeout: 180_000 });
+
 // vi.restoreAllMocks() does not reset vi.fn() implementations, so restore the pass-through explicitly.
 const realCreateBackup = vi.mocked(createBackup).getMockImplementation() as typeof createBackup;
 afterEach(() => { vi.restoreAllMocks(); vi.mocked(createBackup).mockImplementation(realCreateBackup); });
