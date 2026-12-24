@@ -20,6 +20,17 @@ function kindOf(a: Parsed): Kind {
   return kind as Kind;
 }
 
+/**
+ * Reads one input path (`--in`, or a `--frame-file`) of an exchange payload. Only the invoice kind carries an invoice
+ * or payment link (see `payloadOf`: no other kind goes through `parseInvoiceInput`), and a link encrypted without a
+ * passphrase holds its decryption key in the fragment, so `-` is read with the invoice terminal guard: an interactive
+ * terminal is refused before anything is read. Every other kind (receipt, seller, meta, keystore, settings) is a
+ * public or already encrypted payload and keeps the plain `read`. Files and pipes behave exactly as `read` does.
+ */
+function readInput(ctx: Ctx, kind: Kind, path: string): Promise<string> {
+  return kind === 'invoice' ? ctx.invoiceInput(path) : ctx.read(path);
+}
+
 async function payloadOf(kind: Kind, raw: string, ctx: Ctx, a: Parsed): Promise<string> {
   if (raw.length > MAX_PAYLOAD_BYTES || new TextEncoder().encode(raw).byteLength > MAX_PAYLOAD_BYTES)
     throw failError('INVALID_QR_PAYLOAD', 'QR payload exceeds the 32 KiB transfer limit.');
@@ -130,7 +141,7 @@ async function encode(ctx: Ctx, a: Parsed): Promise<number> {
   const frameValue = a.values.get('frame');
   if (frameValue !== undefined && format !== 'multipart') throw usageError('BAD_QR_FORMAT', '--frame applies only to multipart format.');
   if (frameValue !== undefined && !/^[1-9][0-9]?$/.test(frameValue)) throw usageError('BAD_QR_FRAME', 'frame must be the one-based index of an available transfer frame.');
-  const payload = await payloadOf(kind, await ctx.read(requireValue(a, 'in')), ctx, a);
+  const payload = await payloadOf(kind, await readInput(ctx, kind, requireValue(a, 'in')), ctx, a);
   let encoded = payload;
   let frameCount: number | undefined;
   if (format === 'svg') {
@@ -162,13 +173,13 @@ async function decode(ctx: Ctx, a: Parsed): Promise<number> {
   const kind = kindOf(a);
   const additional = a.multi.get('frame-file') ?? [];
   if (additional.length >= MAX_CHUNKS) throw failError('INVALID_QR_TRANSFER', 'a transfer accepts at most 64 frame files.');
-  let text = (await ctx.read(requireValue(a, 'in'))).trim();
+  let text = (await readInput(ctx, kind, requireValue(a, 'in'))).trim();
   if (text.startsWith('<')) text = await decodeSvg(text);
   if (additional.length > 0) {
     const scans: string[] = [];
     appendScans(scans, text);
     for (const path of additional) {
-      const raw = (await ctx.read(path)).trim();
+      const raw = (await readInput(ctx, kind, path)).trim();
       appendScans(scans, raw.startsWith('<') ? await decodeSvg(raw) : raw);
     }
     text = assemble(scans);
