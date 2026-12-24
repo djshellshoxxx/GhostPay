@@ -9,23 +9,38 @@ export type AppLockReason = 'idle' | 'manual';
 type Listener = (reason: AppLockReason) => void;
 
 const listeners = new Set<Listener>();
+/** A listener that locks again from inside a broadcast nests this deep at most; every outer broadcast still completes. */
+const MAX_LOCK_DEPTH = 8;
+let activeLockDepth = 0;
 
 /** Runs `listener` on every app lock until the returned function is called. */
 export function subscribeAppLock(listener: Listener): () => void {
+  if (typeof listener !== 'function') throw new TypeError('App lock listener must be a function');
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
   };
 }
 
-/** Locks every subscribed view. A listener that throws does not keep the others unlocked. */
+/**
+ * Locks every subscribed view. A listener that throws does not keep the others unlocked, a listener unsubscribed earlier
+ * in the same broadcast is skipped, and a re-entrant call is bounded instead of growing the stack.
+ */
 export function notifyAppLock(reason: AppLockReason): void {
-  for (const listener of [...listeners]) {
-    try {
-      listener(reason);
-    } catch {
-      // Best effort per view; the remaining views still lock.
+  if (reason !== 'idle' && reason !== 'manual') throw new TypeError('Invalid app lock reason');
+  if (activeLockDepth >= MAX_LOCK_DEPTH) return;
+  activeLockDepth += 1;
+  try {
+    for (const listener of [...listeners]) {
+      if (!listeners.has(listener)) continue;
+      try {
+        listener(reason);
+      } catch {
+        // Best effort per view; the remaining views still lock.
+      }
     }
+  } finally {
+    activeLockDepth -= 1;
   }
 }
 

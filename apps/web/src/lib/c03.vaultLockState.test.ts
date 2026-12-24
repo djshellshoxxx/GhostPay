@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { type AppLockReason, notifyAppLock, subscribeAppLock } from './appLock';
 import { IdbTagStore } from './idbStore';
 
 interface FakeTxOptions {
@@ -251,4 +252,51 @@ describe('C03 IdbTagStore revision, record shape, and handle-close hardening', (
       expect(batchMock.abortCalls).toHaveLength(1);
     },
   );
+});
+
+describe('C03 appLock broadcast validation and re-entrancy bounds', () => {
+  it('rejects non-function listeners and invalid lock reasons with TypeError', () => {
+    expect(() => subscribeAppLock(null as unknown as (r: AppLockReason) => void)).toThrow(TypeError);
+    expect(() => notifyAppLock('timeout' as unknown as AppLockReason)).toThrow(TypeError);
+  });
+
+  it('skips a listener unsubscribed earlier during the same notifyAppLock broadcast', () => {
+    const called: string[] = [];
+    let offB: () => void = () => undefined;
+    const offA = subscribeAppLock(() => {
+      called.push('a');
+      offB();
+    });
+    offB = subscribeAppLock(() => {
+      called.push('b');
+    });
+    try {
+      notifyAppLock('manual');
+      expect(called).toEqual(['a']);
+    } finally {
+      offA();
+      offB();
+    }
+  });
+
+  it('bounds re-entrant notifyAppLock calls without throwing RangeError while still locking subscribers', () => {
+    let calls = 0;
+    const secondary = vi.fn();
+    const offRecursive = subscribeAppLock(() => {
+      calls += 1;
+      notifyAppLock('idle');
+    });
+    const offSecondary = subscribeAppLock(secondary);
+    try {
+      expect(() => {
+        notifyAppLock('idle');
+      }).not.toThrow();
+      expect(calls).toBeGreaterThanOrEqual(1);
+      expect(calls).toBeLessThanOrEqual(8);
+      expect(secondary).toHaveBeenCalledTimes(calls);
+    } finally {
+      offRecursive();
+      offSecondary();
+    }
+  });
 });
