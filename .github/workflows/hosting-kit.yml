@@ -88,6 +88,9 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-node-libs
       - run: npm run build --workspace @ghostpay/web
+        env:
+          # Public keys only (a repository variable, not a secret). Empty means no manifest can verify.
+          GHOSTPAY_RELEASE_PUBKEYS: ${{ vars.GHOSTPAY_RELEASE_PUBKEYS }}
       - name: Validate, package and verify apps/web/dist
         working-directory: tools/portable-hosting-kit
         run: |

@@ -1,3 +1,9 @@
+## Release public keys for the CI web builds (2026-12-24)
+
+Worker: Claude Code. Branch `claude/release-pubkeys-ci`. Base: `origin/main` `7c72d5dab`.
+Owned paths: the `env` of the web-build step only in `.github/workflows/{ci,hosting-kit,release}.yml`, one test in `scripts/tests/workflows.test.mjs`, this claim. Draft #946 also edits `ci.yml`, in other places.
+Acceptance: each step that builds the web app from the committed `apps/web/deployments/` directory receives `vars.GHOSTPAY_RELEASE_PUBKEYS`, as `pages.yml` does; builds that use a fixture or empty deployments directory are unchanged; an empty variable with no committed manifest still builds. No new permission, action or secret.
+
 ## Pay: no direct Settings RPC contact behind a required private path (2026-12-24)
 
 Worker: Claude Code. Branch `claude/pay-private-path`. Base: `origin/main` `a9a42a256`.

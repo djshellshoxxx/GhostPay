@@ -129,6 +129,23 @@ test('Pages mirror builds every workspace lib from source, never from the Action
   }
 });
 
+// A committed signed manifest under apps/web/deployments/ fails any web build that has no verification key.
+test('web builds from the committed manifests receive the release public keys, and no other step does', () => {
+  const env = 'GHOSTPAY_RELEASE_PUBKEYS: ${{ vars.GHOSTPAY_RELEASE_PUBKEYS }}';
+  for (const [file, command] of [
+    ['ci.yml', 'npm run build'],
+    ['hosting-kit.yml', 'npm run build --workspace @ghostpay/web'],
+    ['release.yml', 'bash scripts/release-build.sh'],
+  ]) {
+    const wf = read(`.github/workflows/${file}`);
+    const keyed = wf.split(/\n(?= {6}- )/).filter((step) => step.includes(env));
+    assert.equal(keyed.length, 1, `${file}: exactly one step is given the keys`);
+    assert.ok(keyed[0].split('\n').some((l) => l.trim().replace(/^- /, '') === `run: ${command}`), `${file}: that step runs ${command}`);
+    // Never workflow- or job-wide: Playwright and qualify-lean builds choose their own keys and manifests.
+    assert.equal(wf.split('GHOSTPAY_RELEASE_PUBKEYS:').length - 1, 1, file);
+  }
+});
+
 test('hosting-kit qualification runs for app-only changes and ties the package to the commit', () => {
   const wf = read('.github/workflows/hosting-kit.yml');
   const onBlock = wf.slice(wf.indexOf('\non:'), wf.indexOf('\npermissions:'));
