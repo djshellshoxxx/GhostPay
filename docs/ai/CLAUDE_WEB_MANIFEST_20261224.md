@@ -26,12 +26,14 @@ anything else.
 | small-fixes | `packages/chain-adapters/src/permit.ts`, `packages/cli/src/commands/i18n.ts`, `packages/net-transport/src/fetchAdapter.ts` |
 | web-failclosed | `apps/web/src/lib/{appLock,sweepAttemptStore}.ts` |
 | cli-io-polish | `packages/cli/src/ctx.ts` (hint text), `tools/offline-recovery/test.mjs` |
+| tor-hard-deadline (round 3) | `packages/net-transport/src/{resilience,torFactory}.ts` (deadlineAtMs, probe limit), `packages/cli/src/payment-context.ts` (session clock and deadline wiring in `rpcSession` only), `docs/operators/tor-compatibility.md` |
+| cli-tty-input, cli-tty-followup (rounds 3 and 4) | `packages/cli/src/ctx.ts` (`invoiceInput`), `packages/cli/src/commands/{invoice (readInvoiceInput, top of link, usage),qr}.ts`, `packages/cli/src/{invoice-tty,qr-tty}.test.ts` |
 
 Paths held by others and not touched: the peer swarm (`packages/{qr-exchange,invoice-schema,ux-links,ux-intake,sdk}`, `examples/**`,
 `test-vectors/**`, `archiveReceipt`, `AppShell.tsx`), and live drafts #1100 (CLI Tor retry, export bounds, invoice escaping),
 #1101, #1106, #1086 and the stack around it.
 
-## What changed (47 commits)
+## What changed (62 commits)
 
 Payment safety and recovery: hostile wallet-gate objects refuse with the typed cancelled error; sweep journal discard keeps unresolved
 locks for a missing or malformed authority row; receipt JSON parse failures map to the localized malformed error; app lock broadcast is
@@ -41,13 +43,13 @@ fails and counts payments held only in the journal snapshot; reconciliation vaul
 reported as such; real-chain Anvil qualification of interrupted direct sweeps and of a client-signed relayed sweep.
 
 CLI: encrypted backup output is decrypt-verified before it is published (create, generate, rekey); deliberate backup error mapping and
-damaged-keystore classification; secret `--*-stdin` refused from a terminal; `--out` preflight before RPC and keystore work; `--out`
+damaged-keystore classification; secret `--*-stdin` refused from a terminal; an invoice or payment link is refused from a terminal for `invoice inspect|verify`, `receipt verify --invoice -` and `qr encode|decode --kind invoice` (`INVOICE_STDIN_TERMINAL`), and a stdin document plus a stdin passphrase is `STDIN_TWICE` before any read (also `invoice link`); `--out` preflight before RPC and keystore work; `--out`
 escaped in invoice output; `i18n check` refuses a locale given twice; the CLI uses the resilient Tor transport with circuit rotation and
 `GHOSTPAY_TOR_RETRIES` / `GHOSTPAY_TOR_BASE_DELAY_MS`; `GHOSTPAY_TOR_STRICT=1` no longer refuses an explicit `--tor`.
 
 Tor transport: SOCKS reply classification (retry only transient replies); every retry attempt has its own time limit with a bounded
 total (one hung attempt no longer ends the command); the factory refuses local and private destinations, including NAT64, 6to4 and
-IPv4-translated literals; one v3 onion checksum implementation with parity tests; `transportToFetch` forwards the abort signal; a
+IPv4-translated literals; the command's session time limit is a hard limit for retried requests (whole-second CLI clock, about 1 s slack; the Tor self-test counts against it); `diagnostics tor` uses `--tor-timeout-ms` as its probe limit; one v3 onion checksum implementation with parity tests; `transportToFetch` forwards the abort signal; a
 structural no-clearnet tripwire for `packages/cli/src`.
 
 Offline recovery: wrong-tool guidance between the recovery utility and the journal reader; seeded parity between the production and
@@ -68,7 +70,7 @@ mainnet or public-testnet traffic.
 
 | PR | Overlap | Recipe |
 | --- | --- | --- |
-| #1100 | `packages/cli/src/payment-context.ts` (git conflict). Same defect as lane tor-hardening: #1100 keeps `createClient` retries and subtracts recovered failures; this PR retries below `wrapTransport` with rotation and sets `createClient` retries to 0. `commands/invoice.ts` escaping is the same change and merges cleanly. | Keep this PR's `rpcSession` retry wiring and `resolveCliTorConfig`. Keep from #1100 the `RPC_URL_REJECTED` mapping for config errors and the `ABORTED` / `RESPONSE_TOO_LARGE` pass-through in `wrapTransport`; drop its `pendingFailures` subtraction (dead code once retries sit below the wrapper). Re-run `tor-retry-semantics.test.ts` and its own `payment-commands.test.ts` case. |
+| #1100 | `packages/cli/src/payment-context.ts` (git conflict). Same defect as lane tor-hardening: #1100 keeps `createClient` retries and subtracts recovered failures; this PR retries below `wrapTransport` with rotation and sets `createClient` retries to 0. `commands/invoice.ts` escaping is the same change and merges cleanly. | Keep this PR's `rpcSession` retry wiring (resilience options with `now` and `deadlineAtMs`, session clock started above the transports) and `resolveCliTorConfig`. Keep from #1100 the `RPC_URL_REJECTED` mapping for config errors and the `ABORTED` / `RESPONSE_TOO_LARGE` pass-through in `wrapTransport`; drop its `pendingFailures` subtraction (dead code once retries sit below the wrapper). Re-run `tor-retry-semantics.test.ts` and its own `payment-commands.test.ts` case. |
 | #1101 | `tools/offline-recovery/app.ts` (message branches next to each other) and `tools/payment-journal-reader/build.mjs` (it hardens the guard regex this PR replaces by the shared `assertOfflineBundle`). | Keep both app.ts branches; take this PR's `assertOfflineBundle` call and move #1101's extra patterns into `tools/offline-bundle-guard.mjs`. |
 
 Dropped because a live draft covers them: malformed observation `blockNumber` as INVALID_INPUT (donor #218, in #1106) and the idle-lock
