@@ -334,15 +334,20 @@ async function encryptKeystore(
     throw new UserFacingError({ key: 'error.keystore.invalidKeys' });
   }
   const rawMeta: unknown = meta;
+  if (typeof rawMeta !== 'object' || rawMeta === null || Array.isArray(rawMeta)) {
+    throw new UserFacingError(BAD);
+  }
+  const rawMetaObj = rawMeta as Record<string, unknown>;
+  const metaAddress = rawMetaObj['metaAddress'];
+  const signer = rawMetaObj['signer'];
   if (
-    typeof rawMeta !== 'object' ||
-    rawMeta === null ||
-    Array.isArray(rawMeta) ||
-    typeof (rawMeta as { readonly metaAddress?: unknown }).metaAddress !== 'string' ||
-    typeof (rawMeta as { readonly signer?: unknown }).signer !== 'string'
+    Object.keys(rawMetaObj).sort().join('|') !== 'metaAddress|signer' ||
+    typeof metaAddress !== 'string' ||
+    typeof signer !== 'string'
   ) {
     throw new UserFacingError(BAD);
   }
+  const metaSnapshot: KeystoreFile['meta'] = { metaAddress, signer };
   const problem = passphraseProblemMessage(passphrase);
   if (problem !== undefined) throw new UserFacingError(problem);
   const rawOptions: unknown = options;
@@ -363,14 +368,14 @@ async function encryptKeystore(
     }),
   ) as Uint8Array<ArrayBuffer>;
   try {
-    const ct = new Uint8Array(await subtle().encrypt({ name: 'AES-GCM', iv, additionalData: aad(meta, N, r, p), tagLength: 128 }, key, plain));
+    const ct = new Uint8Array(await subtle().encrypt({ name: 'AES-GCM', iv, additionalData: aad(metaSnapshot, N, r, p), tagLength: 128 }, key, plain));
     const file: KeystoreFile = {
       v: 1,
       kdf: 'scrypt',
       kdfParams: { N, r, p, salt: bytesToHex(salt) },
       cipher: 'AES-256-GCM',
       iv: bytesToHex(iv),
-      meta,
+      meta: metaSnapshot,
       ciphertext: bytesToHex(ct),
     };
     return JSON.stringify(file, null, 2);

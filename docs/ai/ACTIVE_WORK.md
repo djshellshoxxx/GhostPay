@@ -1,3 +1,9 @@
+## Key vault future-version safety, durability, export scope and keystore meta snapshot (2026-12-24)
+
+Worker: Antigravity. Branch: `fix/keyvault-future-version-and-durability`. Base: `origin/main` `7c72d5dab32ac600a59aa4e72dff73e094c8b3d2`.
+Owned paths: `apps/web/src/lib/{keyVault,paymentKeyExport}.ts`, `apps/web/src/lib/{keyVault,keystore,paymentKeyExport.c01}.test.ts`, `packages/ux-vault/src/keystore-portable.ts`, this claim.
+Acceptance: (1) `keyVault.ts` refuses passphrase-free deletion and step-up bypass for unsupported future-version vaults (`error.keystore.unsupportedVersion`), uses `{ durability: 'strict' }` (with `TypeError` fallback) on `readwrite` transactions, and bounds `indexedDB.open` with a 10 s timeout; (2) `paymentKeyExport.ts` validates runtime `scope` before `authorize()` and RPC `eth_getCode` calls; (3) `keystore-portable.ts` rejects extra `meta` keys and snapshots `{ metaAddress, signer }` once for both AAD and serialized envelope. Zero overlap with active 2026-12-24 PRs (`#1082–#1111`). Local syntax/static checks run (`registry.npmjs.org` unreachable in this VM); Vitest, typecheck, lint and CI verified on GitHub Actions.
+
 ## Pay: no direct Settings RPC contact behind a required private path (2026-12-24)
 
 Worker: Claude Code. Branch `claude/pay-private-path`. Base: `origin/main` `a9a42a256`.
