@@ -212,6 +212,17 @@ describe('SolanaView', () => {
     expect(screen.queryByText('Signed transaction')).toBeNull();
   });
 
+  it('reports a payment with token receipts and no SOL left as tokens not swept, never as already swept', async () => {
+    const { chain, user } = await setup();
+    chain.tokenOnly = true;
+    chain.balance = 0n;
+    await importSeed(user);
+    await user.type(screen.getByLabelText(/First slot/), '0');
+    await user.click(screen.getByRole('button', { name: 'Scan' }));
+    expect(await screen.findByText(/1 payment\(s\) received SPL tokens and hold no SOL at the one-time address/)).toBeTruthy();
+    expect(screen.queryByText(/already swept/)).toBeNull();
+  });
+
   it('can fail to broadcast and keeps the signed transaction', async () => {
     const { chain, user } = await setup();
     await importSeed(user);
