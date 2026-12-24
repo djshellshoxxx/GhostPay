@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
@@ -1303,7 +1303,19 @@ function buildParityScenarios(count) {
     });
     if (rnd() < 0.3) {
       features.add('extra');
-      files.push({ filename: pick(['extra.txt', 'zzz.json']), bytes: parityBytes('x', 'y') });
+      const extraName = pick(['extra.txt', 'zzz.json']);
+      files.push({ filename: extraName, bytes: parityBytes('x', 'y') });
+      // An unlisted filename supplied twice yields no tampered entry, so only the duplicate rule can block it.
+      const dupRoll = rnd();
+      if (dupRoll < 0.2) {
+        features.add('duplicate-extra');
+        features.add('duplicate-extra-identical');
+        files.push({ filename: extraName, bytes: parityBytes('x', 'y') });
+      } else if (dupRoll < 0.4) {
+        features.add('duplicate-extra');
+        features.add('duplicate-extra-different');
+        files.push({ filename: extraName, bytes: parityBytes('x', 'z') });
+      }
     }
     if (new Set(doc.entries.map((entry) => entry.filename)).size < doc.entries.length) features.add('shared-filename');
     const options = {};
@@ -1338,7 +1350,7 @@ function compareParity(scenario, mutate = {}) {
     const opened = { header: { sessionProfile: mutate.standaloneProfile ?? scenario.profile }, entries: scenario.doc.entries };
     const digests = (mutate.standaloneDedupe === true ? dedupe(scenario.files) : scenario.files)
       .map((file) => ({ filename: file.filename, ...hashBackupBytes(file.bytes) }));
-    sa = verifyBackupInventoryDigests(opened, digests, scenario.options);
+    sa = (mutate.standaloneVerify ?? verifyBackupInventoryDigests)(opened, digests, scenario.options);
   } catch {
     saThrew = true;
   }
@@ -1394,8 +1406,11 @@ test('parity: production and standalone backup-inventory verifiers agree on 2400
   const count = (predicate) => parity.scenarios.filter(predicate).length;
   assert.ok(count((s) => s.profile === 'tor-ephemeral') >= 600);
   assert.ok(count((s) => s.profile === 'standard') >= 600);
-  for (const feature of ['tamper-hash', 'tamper-size', 'duplicate-copy', 'missing', 'extra', 'shared-filename']) {
+  for (const feature of ['tamper-hash', 'tamper-size', 'duplicate-copy', 'missing', 'extra', 'shared-filename', 'duplicate-extra']) {
     assert.ok(count((s) => s.features.has(feature)) >= 200, `feature ${feature} under-covered`);
+  }
+  for (const feature of ['duplicate-extra-identical', 'duplicate-extra-different']) {
+    assert.ok(count((s) => s.features.has(feature)) >= 100, `feature ${feature} under-covered`);
   }
   for (const value of [true, false, undefined]) {
     assert.ok(count((s) => s.options.requireKeyBackup === value) >= 200, `requireKeyBackup=${String(value)} under-covered`);
@@ -1417,5 +1432,82 @@ test('parity: relaxing the tor-ephemeral rule or the duplicate rule on either si
   ]) {
     const { divergences } = runParity(parity.scenarios, mutate);
     assert.ok(divergences.length > 0, `mutation ${JSON.stringify(mutate)} went unnoticed`);
+  }
+});
+
+// Real source mutations of the standalone verifier. The harness-input mutations above only prove the comparison can
+// see a different input; these relax an actual rule in crypto-core.ts (one copy per mutation, loaded from a scratch
+// directory, then deleted) and require the parity run to turn red. The anchor must still match exactly once, so a
+// refactor of the verifier cannot silently turn this into a no-op.
+const STANDALONE_RULE_MUTATIONS = [
+  {
+    rule: 'duplicate inputs block ok',
+    from: '    && duplicateInputs.length === 0\n',
+    to: '',
+  },
+  {
+    rule: 'tor-ephemeral requires a verified key backup',
+    from: "opened.header.sessionProfile === 'tor-ephemeral' || options.requireKeyBackup === true",
+    to: 'options.requireKeyBackup === true',
+  },
+  {
+    rule: 'a file provided more often than listed is a duplicate',
+    from: 'if (providedCount > allowedCount) {',
+    to: 'if (providedCount > allowedCount + 1000) {',
+  },
+  {
+    rule: 'identical bytes supplied twice are a duplicate',
+    from: 'if (seenFiles.has(identity)) duplicateNameSet.add(d.filename);',
+    to: '',
+  },
+];
+
+async function loadMutatedStandalone({ from, to }) {
+  const source = readFileSync(join(here, 'crypto-core.ts'), 'utf8');
+  assert.equal(source.split(from).length - 1, 1, `mutation anchor must match exactly once: ${JSON.stringify(from)}`);
+  const dir = mkdtempSync(join(tmpdir(), 'gp-parity-mutation-'));
+  try {
+    // Node does not strip types inside node_modules, so the copy lives in a scratch dir that links to the repo's.
+    symlinkSync(join(repoRoot, 'node_modules'), join(dir, 'node_modules'), 'dir');
+    const file = join(dir, 'crypto-core.ts');
+    writeFileSync(file, source.replace(from, () => to));
+    return await import(pathToFileURL(file).href);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test('parity: relaxing a rule inside the standalone verifier source turns the parity run red', async () => {
+  const parity = parityScenarios();
+  for (const mutation of STANDALONE_RULE_MUTATIONS) {
+    const mutated = await loadMutatedStandalone(mutation);
+    const { divergences } = runParity(parity.scenarios, { standaloneVerify: mutated.verifyBackupInventoryDigests });
+    assert.ok(divergences.length > 0, `relaxing "${mutation.rule}" in crypto-core.ts went unnoticed by the parity run`);
+  }
+  // Control: an unmodified copy loaded the same way still agrees everywhere.
+  const control = await loadMutatedStandalone({ from: STANDALONE_RULE_MUTATIONS[0].from, to: STANDALONE_RULE_MUTATIONS[0].from });
+  assert.deepEqual(runParity(parity.scenarios, { standaloneVerify: control.verifyBackupInventoryDigests }).divergences, []);
+});
+
+test('parity: an unlisted file supplied twice is refused by production and blocks the standalone verdict', () => {
+  const content = utf8ToBytes('ghostpay-tags.gpa:v0');
+  const doc = createBackupInventory({
+    sessionProfile: 'standard',
+    createdAt: '2026-12-24T00:00:00Z',
+    entries: [buildInventoryEntry({ id: 'e0', kind: BACKUP_INVENTORY_KINDS[0], filename: 'a.bin', bytes: content, required: true })],
+  });
+  const opened = { header: { sessionProfile: 'standard' }, entries: doc.entries };
+  for (const [label, second] of [['identical bytes', utf8ToBytes('x')], ['different bytes', utf8ToBytes('y')]]) {
+    const files = [
+      { filename: 'a.bin', bytes: content },
+      { filename: 'x.txt', bytes: utf8ToBytes('x') },
+      { filename: 'x.txt', bytes: second },
+    ];
+    assert.throws(() => verifyBackupInventoryFiles(doc, files, {}), (err) => String(err?.message ?? err).includes('error.stealthExport.duplicate'), `production, ${label}`);
+    const digests = files.map((file) => ({ filename: file.filename, ...hashBackupBytes(file.bytes) }));
+    const result = verifyBackupInventoryDigests(opened, digests, {});
+    assert.equal(result.ok, false, `standalone, ${label}`);
+    assert.deepEqual(result.duplicateInputs, ['x.txt']);
+    assert.deepEqual(result.tampered, [], 'an unlisted duplicate produces no tampered entry, so only the duplicate rule can block it');
   }
 });
