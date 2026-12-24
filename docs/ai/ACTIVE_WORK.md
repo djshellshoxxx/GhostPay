@@ -1,3 +1,10 @@
+## W3-TOOLS: agent-occupancy-tool (2026-12-24)
+
+Worker: ghostpay-swarm-03 (Claude Code). Branch `claude-web-03/agent-occupancy-tool`. Base: `origin/main` `a9a42a256`. Registry entry `W3-TOOLS` in `claims.json` on `automation/ghostpay-work-claims`.
+Scope: New utility scripts/agent/occupied.mjs: which live branches hold which paths. local-ci.sh runs the same script tests as ci.yml.
+Owned paths: `scripts/agent/occupied.mjs`, `scripts/agent/occupied.test.mjs`, `scripts/dev/local-ci.sh`, `scripts/dev/README.md`, `scripts/tests/local-ci.test.mjs`, this claim.
+Acceptance: Reads Git objects only (no fetch, no network, no ref change); behavioural tests in temporary repositories.
+
 ## Consolidation Batch 5 & parallel core/UX/workflow hardening (2026-12-22)
 
 Worker: Antigravity coordinator with 5 parallel disjoint teams (`integration/batch-5-20261222`). Base: `origin/main` `61bde7ab235d11cb86a99ff7961f92db56109eca`.
