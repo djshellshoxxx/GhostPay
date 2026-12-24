@@ -1,7 +1,8 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { parseArgs } from './args.js';
-import { readInvoiceInput, PASSPHRASE_OPTS } from './commands/invoice.js';
+import { invoiceCommands, readInvoiceInput, PASSPHRASE_OPTS } from './commands/invoice.js';
 import { Ctx } from './ctx.js';
+import { invoke } from './exchange.testutil.js';
 import { allOutput, KEY_HEX, makeIo, SIGNER, SPEC, stdoutJson, type TestIo } from './fixtures.testutil.js';
 import type { ExtrasIo } from './node-extras.js';
 import { run } from './run.js';
@@ -266,5 +267,97 @@ describe('TTY-1: the passphrase is resolved before the document is read', () => 
       expect(errorOf(io).code).toBe('SECRET_SOURCE_AMBIGUOUS');
       expect(io.stdinReads).toBe(0);
     });
+  });
+});
+
+describe('TTY-3: invoice link resolves the passphrase before it reads the signed invoice', () => {
+  const sources: readonly (readonly [string, readonly string[]])[] = [
+    ['--passphrase-stdin', ['--passphrase-stdin']],
+    ['--passphrase-file -', ['--passphrase-file', '-']],
+  ];
+  const linkArgv = (...rest: string[]): string[] => ['invoice', 'link', '--base', BASE, ...rest, '--json'];
+
+  it.each(sources)('--in - %s on a terminal is refused at once as STDIN_TWICE and waits for nothing', async (_name, flag) => {
+    const io = terminal(files());
+    io.stdinText = docs.signed;
+    expect(await run(linkArgv('--in', '-', ...flag), io)).toBe(2);
+    expect(io.stdinReads).toBe(0);
+    expect(errorOf(io).code).toBe('STDIN_TWICE');
+    expect(io.out).toEqual([]);
+    expect(allOutput(io)).not.toContain(PASS);
+  });
+
+  it.each(sources)('--in - %s from a pipe is an explicit STDIN_TWICE usage error before any read', async (_name, flag) => {
+    // The signed invoice is far longer than the 1024-byte passphrase limit, so it must never be taken for a passphrase.
+    expect(docs.signed.length).toBeGreaterThan(1024);
+    const io = piped(files());
+    io.stdinText = docs.signed;
+    await expect(invoke(invoiceCommands, 'invoice link', ['--in', '-', '--base', BASE, ...flag], io)).rejects.toMatchObject({ code: 'STDIN_TWICE', kind: 'usage' });
+    expect(io.stdinReads).toBe(0);
+    expect(io.out).toEqual([]);
+  });
+
+  it('the STDIN_TWICE refusal reads exactly like the one of the shared invoice reader', async () => {
+    const shared = await readInvoiceInput(new Ctx(piped(files()), true), parseArgs(['--in', '-', '--passphrase-stdin'], { in: 'value', ...PASSPHRASE_OPTS }), '-').catch((e: unknown) => e) as CliError;
+    const io = piped(files());
+    expect(await run(linkArgv('--in', '-', '--passphrase-stdin'), io)).toBe(2);
+    expect(errorOf(io)).toEqual({ code: shared.code, message: shared.message, hint: shared.hint });
+  });
+
+  it.each(sources)('with a document from a file, %s on a terminal is refused as SECRET_STDIN_TERMINAL even when the document is unreadable', async (_name, flag) => {
+    const io = terminal(files());
+    expect(await run(linkArgv('--in', 'missing.json', ...flag), io)).toBe(2);
+    expect(errorOf(io).code).toBe('SECRET_STDIN_TERMINAL');
+    expect(io.stdinReads).toBe(0);
+    expect(io.out).toEqual([]);
+  });
+
+  it('a document that is not a signed invoice does not hide a passphrase source that cannot work', async () => {
+    const io = terminal({ ...files(), 'plain.json': '{}' });
+    expect(await run(linkArgv('--in', 'plain.json', '--passphrase-stdin'), io)).toBe(2);
+    expect(errorOf(io).code).toBe('SECRET_STDIN_TERMINAL');
+    expect(io.stdinReads).toBe(0);
+  });
+
+  it('an ambiguous passphrase source is reported as SECRET_SOURCE_AMBIGUOUS before any read', async () => {
+    const io = piped(files());
+    io.env['LINK_PASSPHRASE'] = PASS;
+    io.stdinText = docs.signed;
+    expect(await run(linkArgv('--in', '-', '--passphrase-stdin', '--passphrase-env', 'LINK_PASSPHRASE'), io)).toBe(2);
+    expect(errorOf(io).code).toBe('SECRET_SOURCE_AMBIGUOUS');
+    expect(io.stdinReads).toBe(0);
+  });
+
+  it('with a passphrase from a file, a signed invoice typed or piped on stdin is still read: it is a plain document with no key', async () => {
+    for (const make of [terminal, piped]) {
+      const io = make(files());
+      io.stdinText = docs.signed;
+      expect(await run(linkArgv('--in', '-', '--passphrase-file', 'pass.txt'), io)).toBe(0);
+      expect(io.stdinReads).toBe(1);
+      expect(stdoutJson(io)['passphraseProtected']).toBe(true);
+    }
+  });
+
+  it('piped stdin behaves as before: the passphrase on stdin protects a link made from a document file', async () => {
+    const io = piped(files());
+    io.stdinText = `${PASS}\n`;
+    expect(await run(linkArgv('--in', 'signed.json', '--passphrase-stdin'), io)).toBe(0);
+    expect(io.stdinReads).toBe(1);
+    expect(stdoutJson(io)['passphraseProtected']).toBe(true);
+  });
+
+  it('piped stdin behaves as before: a signed invoice on stdin with the passphrase from an env variable, or none', async () => {
+    const withEnv = piped(files());
+    withEnv.env['LINK_PASSPHRASE'] = PASS;
+    withEnv.stdinText = docs.signed;
+    expect(await run(linkArgv('--in', '-', '--passphrase-env', 'LINK_PASSPHRASE'), withEnv)).toBe(0);
+    expect(withEnv.stdinReads).toBe(1);
+    expect(stdoutJson(withEnv)['passphraseProtected']).toBe(true);
+
+    const without = piped(files());
+    without.stdinText = docs.signed;
+    expect(await run(linkArgv('--in', '-', '--encrypt'), without)).toBe(0);
+    expect(without.stdinReads).toBe(1);
+    expect(stdoutJson(without)['encrypted']).toBe(true);
   });
 });

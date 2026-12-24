@@ -262,10 +262,18 @@ async function inspect(ctx: Ctx, a: Parsed): Promise<number> {
 
 async function link(ctx: Ctx, a: Parsed): Promise<number> {
   noPositionals(a);
-  const signed = signedOf(await readJson(ctx, requireValue(a, 'in')));
+  const path = requireValue(a, 'in');
+  // Same order as readInvoiceInput: a document and a passphrase that both want the single stdin are refused before
+  // any read, and the passphrase is resolved before the document, so a passphrase source that cannot work (a
+  // terminal on stdin) is refused at once instead of after the signed invoice has been typed or piped.
+  if (path === '-' && passphraseOnStdin(a))
+    throw usageError('STDIN_TWICE', 'only one input can be read from stdin.', 'Read the document from a file instead of "-", or give the passphrase with --passphrase-file PATH or --passphrase-env NAME.');
+  const passphrase = await readPassphrase(ctx, a, 'passphrase', false);
+  // The document is a plain signed invoice JSON and carries no decryption key, so it keeps `read` and is not guarded
+  // by INVOICE_STDIN_TERMINAL (that guard is for the payment links read by inspect and verify).
+  const signed = signedOf(await readJson(ctx, path));
   const allow = a.flags.has('allow-insecure-localhost');
   const base = assertBaseUrl(requireValue(a, 'base'), { allowInsecureLocalhost: allow });
-  const passphrase = await readPassphrase(ctx, a, 'passphrase', false);
   const encrypted = a.flags.has('encrypt') || passphrase !== undefined;
   const fragment = await encodeFragment(signed, { encrypt: encrypted, rng: ctx.io.random, ...(passphrase === undefined ? {} : { passphrase }) });
   const url = `${base.href}${fragment}`;
