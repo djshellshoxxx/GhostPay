@@ -45,6 +45,27 @@ selected() {
   return 0
 }
 
+# Also shows the line on the console, which run_step's redirect to the step log would hide.
+note() { echo "$1"; echo "$1" >&3; }
+
+# The script suites of ci.yml. set -e has no effect inside "if run_step", so each status is kept.
+scripts_tests() {
+  local status=0
+  # scripts/testnet needs Foundry's cast; CI installs it, so it runs only when cast is on PATH.
+  if command -v cast >/dev/null; then
+    node --test scripts/testnet/*.test.mjs scripts/regtest/*.test.mjs scripts/tests/*.test.mjs scripts/agent/*.test.mjs || status=1
+  else
+    note "cast not found: skipping scripts/testnet"
+    node --test scripts/regtest/*.test.mjs scripts/tests/*.test.mjs scripts/agent/*.test.mjs || status=1
+  fi
+  if command -v anvil >/dev/null && command -v cast >/dev/null && command -v forge >/dev/null; then
+    { (cd packages/contracts && forge build) && REQUIRE_ANVIL=1 node --test scripts/recovery/*.test.mjs; } || status=1
+  else
+    note "anvil, cast or forge not found: skipping scripts/recovery"
+  fi
+  return "$status"
+}
+
 run_step() {
   local name="$1"
   case "$name" in
@@ -55,10 +76,7 @@ run_step() {
     scan-secrets) bash scripts/scan-secrets.sh ;;
     check-headers) bash infra/proxy/check-headers.sh ;;
     deploy-selftest) bash deploy/selftest.sh ;;
-    # scripts/testnet needs Foundry's cast; CI installs it, so it runs only when cast is on PATH.
-    scripts-tests)
-      if command -v cast >/dev/null; then node --test scripts/testnet/*.test.mjs scripts/regtest/*.test.mjs scripts/tests/*.test.mjs
-      else echo "cast not found: skipping scripts/testnet"; node --test scripts/regtest/*.test.mjs scripts/tests/*.test.mjs; fi ;;
+    scripts-tests) scripts_tests ;;
     php) php integrations/woocommerce/tests/run.php && php integrations/prestashop/tests/run.php ;;
     kit) (cd tools/portable-hosting-kit && npm test) ;;
     web-build) npm run build -w @ghostpay/web ;;
@@ -73,6 +91,7 @@ run_step() {
 }
 
 fail=0
+exec 3>&1
 for name in "${STEPS[@]}"; do
   selected "$name" || continue
   t0=$SECONDS
