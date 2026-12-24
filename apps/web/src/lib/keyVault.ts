@@ -10,6 +10,7 @@ import {
   getSessionPublic,
   importKeystore,
   sessionHasExternalCopy,
+  sessionHasStoredVault,
   sessionVaultRecord,
   verifyVaultForCurrentSession,
   verifyCredentialForCurrentSession,
@@ -18,6 +19,7 @@ import {
 import { decryptKeystore, validateKeystoreEnvelope, type KeystoreOptions } from './keystore';
 import { UserFacingError } from './errors';
 import { isClosedConnection, isQuotaError } from './reconciliationVault';
+import { invalidatePrivateScanHistory } from './privateScanLifecycle';
 
 /** Store interface kept deliberately small so the browser adapter can be replaced in tests. */
 export interface KeyVaultStore {
@@ -27,8 +29,8 @@ export interface KeyVaultStore {
    * gone; adapters call it after any asynchronous wait and before the write can commit, and must not commit after it throws.
    */
   putIfEmpty(ciphertext: string, stillCurrent: () => void): Promise<void>;
-  /** Deletes the vault only if the stored record still equals `expected`, atomically; otherwise rejects with VaultChangedError. */
-  delete(expected: string): Promise<void>;
+  /** Atomically deletes only the confirmed ciphertext and only while its confirming session remains current. */
+  delete(expected: string, stillCurrent: () => void): Promise<void>;
 }
 
 /** The stored vault is no longer the record the user confirmed deleting; nothing was deleted. */
@@ -151,20 +153,32 @@ export class IndexedDbKeyVaultStore implements KeyVaultStore {
     }));
   }
 
-  async delete(expected: string): Promise<void> {
+  async delete(expected: string, stillCurrent: () => void): Promise<void> {
     await this.withDb((db) => new Promise<void>((resolve, reject) => {
+      stillCurrent();
       // Compare and delete inside one readwrite transaction so another tab cannot replace the record in between.
       const tx = db.transaction(STORE_NAME, 'readwrite');
       const store = tx.objectStore(STORE_NAME);
       const request = store.get(RECORD_KEY);
       let changed = false;
+      let stale: Error | undefined;
+      const authorized = (): boolean => {
+        try { stillCurrent(); return true; } catch (error) {
+          stale = error instanceof Error ? error : new UserFacingError({ key: 'error.keyVault.sellerKeysChangedDuringThisActionTryAgain' });
+          tx.abort();
+          return false;
+        }
+      };
       request.onsuccess = () => {
-        if (request.result === expected) store.delete(RECORD_KEY);
-        else changed = true;
+        if (request.result !== expected) { changed = true; return; }
+        if (!authorized()) return;
+        // Revocation before commit (e.g. a memory wipe) must leave the encrypted copy intact.
+        store.delete(RECORD_KEY).onsuccess = () => { authorized(); };
       };
       tx.oncomplete = () => { if (changed) reject(new VaultChangedError()); else resolve(); };
-      tx.onerror = () => { reject(new UserFacingError({ key: 'error.keyVault.couldNotDeleteEncryptedBrowserStorage' })); };
-      tx.onabort = () => { reject(new UserFacingError({ key: 'error.keyVault.couldNotDeleteEncryptedBrowserStorage' })); };
+      const failed = (): void => { reject(stale ?? new UserFacingError({ key: 'error.keyVault.couldNotDeleteEncryptedBrowserStorage' })); };
+      tx.onerror = failed;
+      tx.onabort = failed;
     }));
   }
 }
@@ -180,7 +194,8 @@ export class MemoryKeyVaultStore implements KeyVaultStore {
     this.ciphertext = ciphertext;
     return Promise.resolve();
   }
-  delete(expected: string): Promise<void> {
+  delete(expected: string, stillCurrent?: () => void): Promise<void> {
+    stillCurrent?.();
     if (this.ciphertext !== expected) return Promise.reject(new VaultChangedError());
     this.ciphertext = undefined;
     return Promise.resolve();
@@ -251,22 +266,39 @@ export async function readEncryptedVault(store: KeyVaultStore = activeStore()): 
   return record;
 }
 
+/** A newly armed or replaced vault can require a different passphrase even if the loaded keys did not change. */
+function guardVaultRecord(guard: () => void, expected: string | undefined): () => void {
+  const check = (): void => {
+    guard();
+    if (sessionVaultRecord() !== expected) throw new UserFacingError({ key: 'error.keyVault.sellerKeysChangedDuringThisActionTryAgain' });
+  };
+  check();
+  return check;
+}
+
 /**
  * Step-up before the loaded keys leave this tab under a new passphrase (keystore download, a new vault record): when they
  * are tied to a vault (unlocked from, saved to, found in or verified against it in this session, or a saved vault names
- * the same meta-address) its passphrase is required (L1-02). Resolves to a guard for the same keys, or to undefined when no
- * vault is involved; a store that cannot be read counts as no vault, because a record the keys are tied to is held in memory.
+ * the same meta-address) its passphrase is required (L1-02). The returned guard also checks for a newly armed vault.
+ * A read error blocks re-export of imported keys. Fresh keys and a new signer may have no other
+ * copy, so they keep their encrypted backup path even without storage. A bound vault always requires its passphrase.
  */
-export async function authorizeKeyExport(vaultPassphrase: string, store: KeyVaultStore = activeStore()): Promise<(() => void) | undefined> {
+export async function authorizeKeyExport(vaultPassphrase: string, store: KeyVaultStore = activeStore()): Promise<() => void> {
   const unchanged = captureSessionBackupGuard();
   const loaded = getSessionPublic();
   let record = sessionVaultRecord();
   if (record === undefined) {
-    const stored = await store.get().catch(() => undefined);
+    let stored: string | undefined;
+    try {
+      stored = await store.get();
+    } catch (error) {
+      if (sessionHasExternalCopy()) throw error;
+    }
     unchanged();
-    if (stored !== undefined && vaultMetaAddress(stored) === loaded?.metaAddress) record = stored;
+    record = sessionVaultRecord();
+    if (record === undefined && stored !== undefined && vaultMetaAddress(stored) === loaded?.metaAddress) record = stored;
   }
-  if (record === undefined) return undefined;
+  if (record === undefined) return guardVaultRecord(unchanged, undefined);
   if (vaultPassphrase === '') throw new UserFacingError({ key: 'error.keyVault.theseSellerKeysAreTiedToAnEncryptedVaultIn' });
   await provePassphrase(record, vaultPassphrase);
   unchanged();
@@ -276,8 +308,10 @@ export async function authorizeKeyExport(vaultPassphrase: string, store: KeyVaul
     armSessionVault(record, unchanged, { stored: saved?.value === record });
     // Deleted in another tab or with the site data: the keys count as unsaved again (L1-01); the step-up stays armed.
     if (saved !== undefined && saved.value !== record) forgetSessionVaultCopy(record);
+    return guardVaultRecord(unchanged, record);
   }
-  return unchanged;
+  // A saved record for the same payment keys under a different invoice signer cannot arm these keys.
+  return guardVaultRecord(unchanged, undefined);
 }
 
 /** A credential for the loaded keys: the passphrase of their encrypted vault, or a keystore backup file of them with its passphrase. */
@@ -298,11 +332,12 @@ export async function requireSecretExportAuthorization(credential: SecretExportC
   assertOpen();
   const unchanged = captureSessionGuard();
   if (credential.passphrase === '') throw new UserFacingError({ key: credential.kind === 'vault' ? 'error.keyVault.secretExportNeedsVaultPassphrase' : 'error.keyVault.secretExportNeedsKeystorePassphrase' });
+  const armed = sessionVaultRecord();
   let record: string | undefined;
   if (credential.kind === 'keystore') {
     record = credential.text;
   } else {
-    record = sessionVaultRecord();
+    record = armed;
     if (record === undefined) {
       const loaded = getSessionPublic();
       const stored = await store.get().catch(() => undefined);
@@ -314,7 +349,7 @@ export async function requireSecretExportAuthorization(credential: SecretExportC
   }
   const guard = await verifyCredentialForCurrentSession(record, credential.passphrase, credential.kind, signal);
   unchanged();
-  return guard;
+  return credential.kind === 'vault' ? guardVaultRecord(guard, armed) : guard;
 }
 
 /** Saves the loaded keys as the browser vault; keys already tied to a vault need that vault's passphrase first (L1-02). */
@@ -322,19 +357,33 @@ export async function saveEncryptedVault(passphrase: string, options: KeystoreOp
   const unchanged = captureSessionBackupGuard();
   if (await store.get() !== undefined) throw new UserFacingError({ key: 'error.keyVault.aSavedEncryptedVaultAlreadyExistsDeleteItBeforeSaving' });
   unchanged();
-  if (sessionVaultRecord() !== undefined) {
-    await authorizeKeyExport(vaultPassphrase, store);
-    unchanged();
-  }
+  const authorized = sessionVaultRecord() === undefined
+    ? guardVaultRecord(unchanged, undefined)
+    : await authorizeKeyExport(vaultPassphrase, store);
+  authorized();
   const ciphertext = await exportKeystore(passphrase, options);
-  unchanged();
+  authorized();
   if (await store.get() !== undefined) throw new UserFacingError({ key: 'error.keyVault.aSavedEncryptedVaultAlreadyExistsDeleteItBeforeSaving' });
-  unchanged();
-  await store.putIfEmpty(ciphertext, unchanged);
+  authorized();
+  const loadedAtStart = getSessionPublic();
+  await store.putIfEmpty(ciphertext, authorized);
   // The write is durable now. Never roll it back; if the keys changed after the commit, say exactly what happened.
-  try { unchanged(); } catch { throw new VaultSavedForPreviousKeysError(); }
+  // If idle lock suspended these same retained keys after the write, re-arm the vault on them instead of failing.
+  let vaultGuard = unchanged;
+  try {
+    unchanged();
+  } catch {
+    try {
+      vaultGuard = captureSessionBackupGuard();
+    } catch {
+      throw new VaultSavedForPreviousKeysError();
+    }
+    if (loadedAtStart === undefined || getSessionPublic() !== loadedAtStart) {
+      throw new VaultSavedForPreviousKeysError();
+    }
+  }
   // These keys now have a copy in this browser, and its passphrase guards them from here on.
-  armSessionVault(ciphertext, unchanged, { replace: true, stored: true });
+  armSessionVault(ciphertext, vaultGuard, { replace: true, stored: true });
 }
 
 /**
@@ -344,7 +393,7 @@ export async function saveEncryptedVault(passphrase: string, options: KeystoreOp
  */
 export async function unlockEncryptedVault(passphrase: string, store: KeyVaultStore = activeStore(), signal?: AbortSignal, options: { readonly replaceUnsavedKeys?: boolean } = {}): Promise<SessionPublic> {
   if (signal?.aborted === true) throw new UserFacingError({ key: 'error.keyVault.theKeystoreImportWasClosed' });
-  if (getSessionBackup()?.verified === false && options.replaceUnsavedKeys !== true) {
+  if (getSessionBackup()?.verified === false && !sessionHasStoredVault() && options.replaceUnsavedKeys !== true) {
     throw new UserFacingError({ key: 'error.keyVault.theSellerKeysLoadedNowHaveNoBackupAndUnlocking' });
   }
   const unchanged = captureSessionVersionGuard();
@@ -355,10 +404,10 @@ export async function unlockEncryptedVault(passphrase: string, store: KeyVaultSt
   const tied = sessionVaultRecord();
   if (tied !== undefined && ciphertext !== tied) forgetSessionVaultCopy(tied);
   if (ciphertext === undefined) throw new UserFacingError({ key: 'error.keyVault.noEncryptedSellerVaultIsSavedInThisBrowser' });
-  if (getSessionBackup()?.verified === false && options.replaceUnsavedKeys !== true) {
+  if (getSessionBackup()?.verified === false && !sessionHasStoredVault() && options.replaceUnsavedKeys !== true) {
     throw new UserFacingError({ key: 'error.keyVault.theSellerKeysLoadedNowHaveNoBackupAndUnlocking' });
   }
-  return importKeystore(ciphertext, passphrase, signal, 'vault');
+  return importKeystore(ciphertext, passphrase, signal, 'vault', async () => (await store.get()) === ciphertext);
 }
 
 /**
@@ -370,10 +419,17 @@ export async function authorizeEncryptedVault(passphrase: string, store: KeyVaul
   const armed = sessionVaultRecord();
   const ciphertext = armed ?? await store.get();
   unchanged();
-  if (ciphertext === undefined) return undefined;
+  if (ciphertext === undefined) {
+    return getSessionPublic() === undefined ? undefined : guardVaultRecord(unchanged, undefined);
+  }
   const guard = await verifyVaultForCurrentSession(ciphertext, passphrase);
-  if (armed === undefined) armSessionVault(ciphertext, guard, { stored: true });
-  return guard;
+  if (armed === undefined) {
+    // A successful challenge proves possession, not that the record survived decryption in this browser.
+    let stored = false;
+    try { stored = (await store.get()) === ciphertext; } catch { /* Keep the step-up without claiming a copy. */ }
+    armSessionVault(ciphertext, guard, { stored });
+  }
+  return guardVaultRecord(guard, ciphertext);
 }
 
 /**
@@ -384,8 +440,9 @@ export async function authorizeEncryptedVault(passphrase: string, store: KeyVaul
  */
 export async function loadedKeysRecoverable(store: KeyVaultStore = activeStore()): Promise<boolean> {
   const backup = getSessionBackup();
-  if (backup === undefined || !backup.backedUp) return false;
+  if (backup === undefined) return false;
   if (sessionHasExternalCopy()) return true;
+  if (!sessionHasStoredVault()) return false;
   const record = sessionVaultRecord();
   if (record === undefined) return false;
   let stored: string | undefined;
@@ -412,9 +469,13 @@ export async function deleteEncryptedVault(expected: string, store: KeyVaultStor
     await verifyVaultForCurrentSession(expected, passphrase);
   }
   unchanged();
-  await store.delete(expected);
+  await store.delete(expected, unchanged);
   forgetSessionVaultCopy(expected);
+  try { await invalidatePrivateScanHistory(); }
+  catch { throw new UserFacingError({ key: 'scan.checkpoint.deleteIncomplete' }); }
 }
+
+// i18n-use: scan.checkpoint.deleteIncomplete
 
 // i18n-use: error.keyVault.theSavedEncryptedVaultChangedSinceYouAskedToDelete error.keyVault.encryptedBrowserStorageIsUnavailable error.keyVault.couldNotOpenEncryptedBrowserStorage error.keyVault.encryptedBrowserStorageIsBlockedByAnotherTab error.keyVault.couldNotReadEncryptedBrowserStorage error.keyVault.theSavedEncryptedVaultRecordIsInvalid error.keyVault.sellerKeysChangedDuringThisActionTryAgain error.keyVault.couldNotDeleteEncryptedBrowserStorage error.keyVault.aSavedEncryptedVaultAlreadyExistsDeleteItBeforeSaving error.keyVault.theEncryptedVaultWasSavedForTheSellerKeysThat error.keyVault.theseSellerKeysAreTiedToAnEncryptedVaultIn error.keyVault.theKeystoreImportWasClosed error.keyVault.theSellerKeysLoadedNowHaveNoBackupAndUnlocking error.keyVault.noEncryptedSellerVaultIsSavedInThisBrowser error.keyVault.thisVaultHoldsTheSellerKeysLoadedNowEnterIts
 

@@ -64,6 +64,11 @@ export async function buildProposal(
   const V0 = BigInt(c.vsize);
   const payment = outputInfo(orig, c.paymentIndex);
 
+  const minFeeRate = params.minFeeRateSatPerVb;
+  if (minFeeRate !== undefined && (!Number.isFinite(minFeeRate) || minFeeRate < 0)) fail('uri_invalid', 'invalid minfeerate');
+  const capRate = ctx.maxContributionFeeRate ?? DEFAULT_MAX_CONTRIBUTION_FEE_RATE;
+  if (!Number.isFinite(capRate) || capRate < 0) fail('uri_invalid', 'invalid maxContributionFeeRate');
+
   const senderKinds = new Set<string>();
   let maxSenderVsize = 0;
   for (const p of c.prevOuts.values()) {
@@ -84,8 +89,8 @@ export async function buildProposal(
     const extraFeerate = ceilDiv(F0 * BigInt(vi), V0);
     if (u.amount <= 3n * extraFeerate) continue; // BPJ-RCV-10
     let extra = extraFeerate;
-    if (params.minFeeRateSatPerVb !== undefined) {
-      const need = ceilDiv(BigInt(Math.ceil(params.minFeeRateSatPerVb * 1_000_000)) * (V0 + BigInt(vi)), 1_000_000n);
+    if (minFeeRate !== undefined) {
+      const need = ceilDiv(BigInt(Math.ceil(minFeeRate * 1_000_000)) * (V0 + BigInt(vi)), 1_000_000n);
       if (need - F0 > extra) extra = need - F0;
     }
     cands.push({ u, vi, extra, key });
@@ -105,6 +110,8 @@ export async function buildProposal(
   let feeIdx: number | undefined;
   if (
     params.additionalFeeOutputIndex !== undefined &&
+    Number.isInteger(params.additionalFeeOutputIndex) &&
+    params.additionalFeeOutputIndex >= 0 &&
     params.maxAdditionalFeeContributionSats !== undefined &&
     params.maxAdditionalFeeContributionSats >= 0n &&
     params.additionalFeeOutputIndex < orig.outputsLength &&
@@ -113,7 +120,6 @@ export async function buildProposal(
     feeIdx = params.additionalFeeOutputIndex;
   }
 
-  const capRate = ctx.maxContributionFeeRate ?? DEFAULT_MAX_CONTRIBUTION_FEE_RATE;
   const ownCap = (vi: number): bigint => ceilDiv(BigInt(Math.ceil(capRate * 1_000_000)) * BigInt(vi), 1_000_000n);
   let chosen: { cand: Cand; senderShare: bigint; ownShare: bigint } | undefined;
   for (const cand of cands) {

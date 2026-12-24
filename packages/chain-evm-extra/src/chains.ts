@@ -67,7 +67,8 @@ interface Row {
 }
 
 function build(r: Row): ExtraChainEntry {
-  const zk = r.zk === true;
+  const zk = Object.hasOwn(r, 'zk') && r.zk === true;
+  const rowNotes = Object.hasOwn(r, 'notes') && r.notes !== undefined ? r.notes : [];
   return Object.freeze({
     chainId: r.chainId,
     name: r.name,
@@ -85,7 +86,7 @@ function build(r: Row): ExtraChainEntry {
     create2: zk ? 'zksync-custom' : 'standard',
     announcer: 'unverified',
     arachnidDeployer: 'unverified',
-    notes: Object.freeze([...(r.notes ?? [])]),
+    notes: Object.freeze([...rowNotes]),
   } satisfies ExtraChainEntry);
 }
 

@@ -97,17 +97,43 @@ const MAX_SATS = 21_000_000n * 100_000_000n;
 const TXID = /^[0-9a-f]{64}$/;
 const OUTPOINT = /^[0-9a-f]{64}:(0|[1-9][0-9]{0,9})$/;
 
+const TYPED_ARRAY_PROTO = Reflect.getPrototypeOf(Uint8Array.prototype) as object;
+const TA_TAG = (Reflect.getOwnPropertyDescriptor(TYPED_ARRAY_PROTO, Symbol.toStringTag) as { readonly get: (this: unknown) => string | undefined }).get;
+const TA_LEN = (Reflect.getOwnPropertyDescriptor(TYPED_ARRAY_PROTO, 'length') as { readonly get: (this: unknown) => number }).get;
+const TA_BUF = (Reflect.getOwnPropertyDescriptor(TYPED_ARRAY_PROTO, 'buffer') as { readonly get: (this: unknown) => ArrayBufferLike }).get;
+const AB_LEN = (Reflect.getOwnPropertyDescriptor(ArrayBuffer.prototype, 'byteLength') as { readonly get: (this: unknown) => number }).get;
+
+function isUnsharedUint8Array(v: unknown, expectedLen: number): v is Uint8Array {
+  if (!ArrayBuffer.isView(v)) return false;
+  try {
+    if (TA_TAG.call(v) !== 'Uint8Array') return false;
+    const buf = TA_BUF.call(v);
+    AB_LEN.call(buf);
+    if ((buf as { readonly detached?: boolean }).detached === true) return false;
+    return TA_LEN.call(v) === expectedLen;
+  } catch {
+    return false;
+  }
+}
+
+function isReadonlyArray(v: unknown): v is readonly unknown[] {
+  return Array.isArray(v);
+}
+
+function checkTweaksBounds(tweaks: readonly unknown[]): void {
+  for (let i = 0; i < tweaks.length; i++) {
+    if (!Object.hasOwn(tweaks, i) || !isUnsharedUint8Array(tweaks[i], 33)) return fail('INVALID_RESPONSE');
+  }
+}
+
 /** Rejects chain metadata no honest source can produce (a source is untrusted, whichever implementation). */
 function checkOutputBounds(o: BlockOutput): void {
+  if (typeof o !== 'object' || o === null || !isUnsharedUint8Array(o.xOnlyPublicKey, 32)) return fail('INVALID_RESPONSE');
   if (o.txid !== undefined && (typeof o.txid !== 'string' || !TXID.test(o.txid))) return fail('INVALID_RESPONSE');
   if (o.vout !== undefined && (!Number.isInteger(o.vout) || o.vout < 0 || o.vout > MAX_VOUT)) return fail('INVALID_RESPONSE');
   if (o.amountSats !== undefined && (typeof o.amountSats !== 'bigint' || o.amountSats < 0n || o.amountSats > MAX_SATS)) {
     return fail('INVALID_RESPONSE');
   }
-}
-
-function sameOutput(a: BlockOutput, b: BlockOutput): boolean {
-  return toHex(a.xOnlyPublicKey) === toHex(b.xOnlyPublicKey) && a.txid === b.txid && a.vout === b.vout && a.amountSats === b.amountSats;
 }
 
 function checkSpendBounds(s: unknown): asserts s is BlockSpend {
@@ -170,9 +196,22 @@ export async function* scanBlocks(p: ScanBlocksParams): AsyncGenerator<ReceivedO
       source.getTweaks(height, signal),
       source.getOutputs(height, signal),
     ]);
-    if (tw.height !== height || outs.height !== height || tw.blockHash !== outs.blockHash) {
+    if (
+      typeof tw !== 'object' ||
+      tw === null ||
+      typeof outs !== 'object' ||
+      outs === null ||
+      typeof tw.blockHash !== 'string' ||
+      !/^[0-9a-f]{64}$/.test(tw.blockHash) ||
+      !isReadonlyArray(tw.tweaks) ||
+      !isReadonlyArray(outs.outputs) ||
+      tw.height !== height ||
+      outs.height !== height ||
+      tw.blockHash !== outs.blockHash
+    ) {
       return fail('REORG_DETECTED');
     }
+    checkTweaksBounds(tw.tweaks);
     for (const o of outs.outputs) checkOutputBounds(o);
     // Several outputs of one block may pay the same x-only key (nothing on chain prevents it, and
     // anyone can copy a key they saw). Keep every occurrence: each is spendable by this wallet and
@@ -185,7 +224,9 @@ export async function* scanBlocks(p: ScanBlocksParams): AsyncGenerator<ReceivedO
       else list.push(o);
     }
     const candidates = new Set(byKey.keys());
-    const found: ReceivedOutput[] = [];
+    const found: { readonly r: ReceivedOutput; readonly keyHex: string; readonly outpoint?: string }[] = [];
+    const blockKeys = new Set<string>();
+    const blockOutpoints = new Set<string>();
     const priorKey = new Map<string, boolean>();
     for (const tweak of tw.tweaks) {
       if (isAborted(signal)) return;
@@ -194,51 +235,61 @@ export async function* scanBlocks(p: ScanBlocksParams): AsyncGenerator<ReceivedO
         const metas = byKey.get(keyHex) ?? [];
         let prior = priorKey.get(keyHex);
         if (prior === undefined) {
-          prior = seenKeys.has(keyHex);
+          prior = seenKeys.has(keyHex) || blockKeys.has(keyHex);
           priorKey.set(keyHex, prior);
-          seenKeys.add(keyHex);
+          blockKeys.add(keyHex);
         }
         for (const meta of metas) {
+          let outpoint: string | undefined;
           if (meta.txid !== undefined && meta.vout !== undefined) {
-            const outpoint = `${meta.txid}:${meta.vout}`;
-            if (seenOutpoints.has(outpoint)) continue;
-            seenOutpoints.add(outpoint);
+            outpoint = `${meta.txid}:${meta.vout}`;
+            if (seenOutpoints.has(outpoint) || blockOutpoints.has(outpoint)) continue;
+            blockOutpoints.add(outpoint);
           }
           found.push({
-            ...f,
-            height,
-            blockHash: tw.blockHash,
-            ...(meta.txid === undefined ? {} : { txid: meta.txid }),
-            ...(meta.vout === undefined ? {} : { vout: meta.vout }),
-            ...(meta.amountSats === undefined ? {} : { amountSats: meta.amountSats }),
-            duplicateKey: metas.length > 1 || prior,
-            verified: false,
+            r: {
+              ...f,
+              height,
+              blockHash: tw.blockHash,
+              ...(meta.txid === undefined ? {} : { txid: meta.txid }),
+              ...(meta.vout === undefined ? {} : { vout: meta.vout }),
+              ...(meta.amountSats === undefined ? {} : { amountSats: meta.amountSats }),
+              duplicateKey: metas.length > 1 || prior,
+              verified: false,
+            },
+            keyHex,
+            ...(outpoint === undefined ? {} : { outpoint }),
           });
         }
       }
     }
+    const foundOutputs = found.map((x) => x.r);
     if (p.crossCheck !== undefined) {
-      if (found.length > 0) await crossCheckBlock(p.crossCheck, height, tw.blockHash, found, byKey, signal);
+      if (foundOutputs.length > 0) await crossCheckBlock(p.crossCheck, height, tw.blockHash, foundOutputs, byKey, signal);
       else if (sample !== undefined && sampled(sample)) await crossCheckWholeBlock(p.crossCheck, tw, outs, signal);
     }
-    for (const r of found) {
+    for (const item of found) {
       if (isAborted(signal)) return;
+      const { r, keyHex, outpoint } = item;
       if (p.verifyOutput !== undefined) await runHook(p.verifyOutput, r, signal);
-      if (p.verifier === undefined) {
-        yield r;
-      } else if (await runVerifier(p.verifier, r, signal)) {
-        yield { ...r, verified: true };
-      }
+      if (p.verifier !== undefined && !(await runVerifier(p.verifier, r, signal))) continue;
+      seenKeys.add(keyHex);
+      if (outpoint !== undefined) seenOutpoints.add(outpoint);
+      yield p.verifier === undefined ? r : { ...r, verified: true };
     }
     if (isAborted(signal)) return;
     if (p.onSpend !== undefined && source.getSpends !== undefined) {
       const sp = await source.getSpends(height, signal);
-      if (sp.height !== height || sp.blockHash !== tw.blockHash) return fail('REORG_DETECTED');
-      if (!Array.isArray(sp.spends) || sp.spends.length > MAX_SPENDS_PER_BLOCK) return fail('INVALID_RESPONSE');
+      if (typeof sp !== 'object' || sp === null || sp.height !== height || sp.blockHash !== tw.blockHash) {
+        return fail('REORG_DETECTED');
+      }
+      if (!isReadonlyArray(sp.spends) || sp.spends.length > MAX_SPENDS_PER_BLOCK) return fail('INVALID_RESPONSE');
       // A block cannot spend one outpoint twice: conflicting entries are an invalid response, watched or not.
       // Recovered-from: 78e50547 (PR #254). The map is bounded by MAX_SPENDS_PER_BLOCK and dropped per block.
       const consumers = new Map<string, string>();
-      for (const sIn of sp.spends) {
+      for (let idx = 0; idx < sp.spends.length; idx++) {
+        if (!Object.hasOwn(sp.spends, idx)) return fail('INVALID_RESPONSE');
+        const sIn = sp.spends[idx]!;
         checkSpendBounds(sIn);
         const id = `${sIn.txid}:${sIn.vout}`;
         const previous = consumers.get(id);
@@ -285,12 +336,18 @@ async function crossCheckBlock(
   signal?: AbortSignal,
 ): Promise<void> {
   const other = await second.getOutputs(height, signal);
-  if (other.height !== height || other.blockHash !== blockHash) return fail('REORG_DETECTED');
+  if (typeof other !== 'object' || other === null || other.height !== height || other.blockHash !== blockHash) return fail('REORG_DETECTED');
+  if (!isReadonlyArray(other.outputs)) return fail('INVALID_RESPONSE');
   for (const o of other.outputs) checkOutputBounds(o);
-  for (const f of found) {
-    const mine = (byKey.get(toHex(f.xOnlyPublicKey)) ?? []).find((m) => m.txid === f.txid && m.vout === f.vout && m.amountSats === f.amountSats);
-    if (mine === undefined || !other.outputs.some((o) => sameOutput(o, mine))) return fail('INVALID_RESPONSE');
+  const matchedKeys = new Set(found.map((f) => toHex(f.xOnlyPublicKey)));
+  const expected: string[] = [];
+  for (const k of matchedKeys) {
+    for (const m of byKey.get(k) ?? []) expected.push(outputKey(m));
   }
+  const actual = other.outputs
+    .filter((o) => matchedKeys.has(toHex(o.xOnlyPublicKey)))
+    .map(outputKey);
+  if (!sameMultiset(expected, actual)) return fail('INVALID_RESPONSE');
 }
 
 const outputKey = (o: BlockOutput): string => `${toHex(o.xOnlyPublicKey)}|${o.txid ?? ''}|${o.vout === undefined ? '' : String(o.vout)}|${o.amountSats === undefined ? '' : String(o.amountSats)}`;
@@ -305,9 +362,20 @@ function sameMultiset(a: readonly string[], b: readonly string[]): boolean {
 /** Sampled check of a block without matches: the second source must serve the same hash, tweaks and outputs. */
 async function crossCheckWholeBlock(second: TweakSource, tw: BlockTweaks, outs: BlockOutputs, signal?: AbortSignal): Promise<void> {
   const [otherTw, otherOuts] = await Promise.all([second.getTweaks(tw.height, signal), second.getOutputs(tw.height, signal)]);
-  if (otherTw.height !== tw.height || otherTw.blockHash !== tw.blockHash || otherOuts.height !== tw.height || otherOuts.blockHash !== tw.blockHash) {
+  if (
+    typeof otherTw !== 'object' ||
+    otherTw === null ||
+    typeof otherOuts !== 'object' ||
+    otherOuts === null ||
+    otherTw.height !== tw.height ||
+    otherTw.blockHash !== tw.blockHash ||
+    otherOuts.height !== tw.height ||
+    otherOuts.blockHash !== tw.blockHash
+  ) {
     return fail('REORG_DETECTED');
   }
+  if (!isReadonlyArray(otherTw.tweaks) || !isReadonlyArray(otherOuts.outputs)) return fail('INVALID_RESPONSE');
+  checkTweaksBounds(otherTw.tweaks);
   for (const o of otherOuts.outputs) checkOutputBounds(o);
   if (!sameMultiset(otherTw.tweaks.map(toHex), tw.tweaks.map(toHex))) return fail('INVALID_RESPONSE');
   if (!sameMultiset(otherOuts.outputs.map(outputKey), outs.outputs.map(outputKey))) return fail('INVALID_RESPONSE');

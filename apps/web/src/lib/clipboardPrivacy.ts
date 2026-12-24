@@ -16,6 +16,8 @@ let deferredCleanup: (() => Promise<void>) | undefined;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let revision = 0;
 let nativeWrite: Promise<void> | undefined;
+/** One retry for a timed copy whose check the browser refused, e.g. an unfocused tab. Runs at the next click or key press. */
+let activationCleanup: (() => Promise<void>) | undefined;
 
 /**
  * A confirmed wallet backup that may still be on the clipboard. Only its length and digest are kept. Hide, Lock,
@@ -51,6 +53,39 @@ export function cancelClipboardCleanup(): void {
   clearTimeout(timer);
   timer = undefined;
   deferredCleanup = undefined;
+  disarmCleanupActivation();
+}
+
+/** Escape and standalone modifier keys do not grant browser user activation (HTML §6.4.3), so wait for the real key. */
+const NON_ACTIVATING_KEYS = new Set([
+  'Escape', 'Shift', 'Control', 'Alt', 'Meta', 'AltGraph', 'CapsLock',
+  'NumLock', 'ScrollLock', 'Fn', 'FnLock', 'Hyper', 'Super', 'Symbol', 'SymbolLock', 'OS',
+]);
+
+function isActivationEvent(event?: Event): boolean {
+  if (event?.type !== 'keydown' || !('key' in event)) return true;
+  const { key } = event as { readonly key?: unknown };
+  return typeof key !== 'string' || key === '' || !NON_ACTIVATING_KEYS.has(key);
+}
+
+function onCleanupActivation(event?: Event): void {
+  if (!isActivationEvent(event)) return;
+  const retry = activationCleanup;
+  disarmCleanupActivation();
+  void retry?.();
+}
+
+function disarmCleanupActivation(): void {
+  activationCleanup = undefined;
+  if (typeof window === 'undefined') return;
+  for (const type of ['click', 'keydown'] as const) window.removeEventListener(type, onCleanupActivation, true);
+}
+
+function armCleanupActivation(retry: () => Promise<void>): void {
+  if (typeof window === 'undefined') return;
+  disarmCleanupActivation();
+  activationCleanup = retry;
+  for (const type of ['click', 'keydown'] as const) window.addEventListener(type, onCleanupActivation, true);
 }
 
 /** Hash exact UTF-16 code units, including lone surrogates, without retaining recovery text in a timer. */
@@ -103,7 +138,8 @@ function setRecoveryUnverified(next: boolean): void {
   for (const listener of [...recoveryListeners]) listener();
 }
 
-function onActivation(): void {
+function onActivation(event?: Event): void {
+  if (!isActivationEvent(event)) return;
   armActivationRetry(false);
   const entry = recovery;
   if (entry === undefined) return;
@@ -224,6 +260,7 @@ export async function copyClipboardText(
     clearTimeout(timer);
     timer = undefined;
     deferredCleanup = undefined;
+    disarmCleanupActivation();
     const digest = value ? fingerprint(value) : '';
     // The newest successful copy replaced whatever was there: only a backup it wrote itself remains tracked.
     const entry = options.recovery === true && value ? { generation, clipboard, length: value.length, digest, activationRetried: false } : undefined;
@@ -260,9 +297,15 @@ function scheduleCleanup(generation: number, copyRevision: number, clipboard: Cl
     return true;
   }
 
+  let retried = false;
   async function clearIfUnchanged(): Promise<void> {
     // Denied or unavailable clipboard access leaves the user's copy alone.
-    await clearIfStillCopied(clipboard, length, digest, canClear);
+    const outcome = await clearIfStillCopied(clipboard, length, digest, canClear);
+    // A refused check (the tab was unfocused when the timer fired) is repeated once, at the next user activation.
+    if (outcome === 'unverified' && !retried && copyRevision === revision && generation === latestSuccessfulCopy) {
+      retried = true;
+      armCleanupActivation(clearIfUnchanged);
+    }
   }
 
   timer = setTimeout(() => { timer = undefined; void clearIfUnchanged(); }, delay);

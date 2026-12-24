@@ -42,8 +42,8 @@ export {
   encodeUnwrap,
   encodeFinalizeUnwrap,
 } from './calldata.js';
-export { classifyPayment, wrapWarnings } from './payment.js';
-export type { PaymentStatus, WrapWarning } from './payment.js';
+export { classifyPayment, wrapWarnings, verifyPaymentProvenance, MAX_RECEIPT_LOGS } from './payment.js';
+export type { PaymentStatus, WrapWarning, PaymentLog, PinnedPayment, ProvenanceResult } from './payment.js';
 export { NOT_PROTECTED_KEYS, CT_COPY, findForbiddenWording } from './copy.js';
 export type { NotProtectedKey } from './copy.js';
 export { DecryptScheduler } from './decrypt.js';
@@ -51,7 +51,7 @@ export type { DecryptJob, DecryptSchedulerOptions, Transport } from './decrypt.j
 export { getBackend, BACKEND_INFOS } from './registry.js';
 export type { BackendDeps } from './registry.js';
 export { ZamaBackend, CT1_INFO } from './backends/zama.js';
-export type { ZamaSdkPort, ZamaSession } from './backends/zama.js';
+export type { ZamaOpenOptions, ZamaSdkPort, ZamaSession } from './backends/zama.js';
 export { CleartextBackend, CTM_INFO } from './backends/cleartext.js';
 export { CleartextLedger, LEDGER_FEE_EPOCH } from './backends/ledger.js';
 export type { LedgerEvent, LedgerReceipt } from './backends/ledger.js';

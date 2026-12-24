@@ -1,5 +1,6 @@
 import { poseidon1, poseidon2, poseidon3 } from 'poseidon-lite';
 import { fail } from './errors.js';
+import { assertField } from './field.js';
 
 let verified = false;
 
@@ -15,18 +16,24 @@ function ensure(): void {
 
 /** Poseidon over bn254, 1 input (`nullifierHash`). */
 export function poseidonT2(a: bigint): bigint {
+  assertField(a, 'a');
   ensure();
   return poseidon1([a]);
 }
 
 /** Poseidon over bn254, 2 inputs (`precommitment`, Merkle node). */
 export function poseidonT3(a: bigint, b: bigint): bigint {
+  assertField(a, 'a');
+  assertField(b, 'b');
   ensure();
   return poseidon2([a, b]);
 }
 
 /** Poseidon over bn254, 3 inputs (`commitment`). */
 export function poseidonT4(a: bigint, b: bigint, c: bigint): bigint {
+  assertField(a, 'a');
+  assertField(b, 'b');
+  assertField(c, 'c');
   ensure();
   return poseidon3([a, b, c]);
 }

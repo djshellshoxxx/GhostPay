@@ -9,12 +9,15 @@
  * - `unavailable`: the browser does not offer, or refuses access to, the capability.
  * Neither `fail` nor `unavailable` is ever reported as a pass.
  */
-export type BrowserCheckId = 'secure' | 'digest' | 'storage' | 'indexeddb';
+export type BrowserCheckId = 'secure' | 'digest' | 'storage' | 'indexeddb' | 'locks';
 export type BrowserCheckStatus = 'pass' | 'fail' | 'unavailable';
 export type BrowserCheck = Readonly<{ id: BrowserCheckId; status: BrowserCheckStatus }>;
 
 type ProbeStorage = Pick<Storage, 'setItem' | 'getItem' | 'removeItem'>;
 type ProbeIndexedDb = Pick<IDBFactory, 'open' | 'deleteDatabase'>;
+type ProbeLocks = {
+  request(name: string, options: LockOptions, callback: (lock: Lock | null) => void): Promise<void>;
+};
 
 export interface BrowserCheckEnvironment {
   /** Omitted when the browser does not expose `isSecureContext`. */
@@ -23,9 +26,11 @@ export interface BrowserCheckEnvironment {
   readonly storage?: ProbeStorage;
   /** Omitted when IndexedDB is absent, null, throws on access or cannot delete databases. */
   readonly indexedDb?: ProbeIndexedDb;
+  /** Omitted when the browser does not expose a callable, accessible Web Locks manager. */
+  readonly locks?: ProbeLocks;
   /**
-   * Random name of the temporary localStorage key and IndexedDB database. Omitted when the browser offers no
-   * cryptographic randomness: both storage probes then report unavailable rather than use a name another tab could share.
+   * Random name for the temporary storage, database and lock probes. Omitted when the browser offers no
+   * cryptographic randomness: named probes then report unavailable rather than use a name another tab could share.
    */
   readonly probeKey?: string;
 }
@@ -34,8 +39,8 @@ const EXPECTED_ABC_SHA256 = 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb41
 const PROBE_VALUE = 'ghostpay-capability-probe';
 const IDB_STORE = 'probe';
 const IDB_RECORD = 'probe';
-/** Upper bound for each of the open/round-trip and delete phases; a browser database that never answers fails. */
-const IDB_TIMEOUT_MS = 5_000;
+/** Upper bound for the digest, lock request and each IndexedDB phase; a capability that never answers fails. */
+const PROBE_TIMEOUT_MS = 5_000;
 const PROBE_PREFIX = '__ghostpay_capability_';
 
 /**
@@ -60,6 +65,7 @@ export function browserCheckEnvironment(): BrowserCheckEnvironment {
   let digest: BrowserCheckEnvironment['digest'];
   let storage: ProbeStorage | undefined;
   let indexedDb: ProbeIndexedDb | undefined;
+  let locks: ProbeLocks | undefined;
   let browserCrypto: Crypto | undefined;
   try { browserCrypto = window.crypto; } catch { /* The check will report unavailable cryptography. */ }
   try {
@@ -81,6 +87,10 @@ export function browserCheckEnvironment(): BrowserCheckEnvironment {
       indexedDb = factory;
     }
   } catch { /* IndexedDB access can be denied. */ }
+  try {
+    const manager = window.navigator?.locks as LockManager | null | undefined;
+    if (manager !== null && manager !== undefined && typeof manager.request === 'function') locks = manager;
+  } catch { /* Web Locks access can be denied. */ }
   const secureContext: unknown = window.isSecureContext;
 
   return {
@@ -88,6 +98,7 @@ export function browserCheckEnvironment(): BrowserCheckEnvironment {
     ...(digest !== undefined ? { digest } : {}),
     ...(storage !== undefined ? { storage } : {}),
     ...(indexedDb !== undefined ? { indexedDb } : {}),
+    ...(locks !== undefined ? { locks } : {}),
     ...(randomId !== undefined ? { probeKey: `${PROBE_PREFIX}${randomId}` } : {}),
   };
 }
@@ -129,8 +140,35 @@ function checkStorage(storage: ProbeStorage | undefined, key: string): BrowserCh
 
 function withDeadline<T>(work: Promise<T>, fallback: T): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const deadline = new Promise<T>((resolve) => { timer = setTimeout(() => { resolve(fallback); }, IDB_TIMEOUT_MS); });
+  const deadline = new Promise<T>((resolve) => { timer = setTimeout(() => { resolve(fallback); }, PROBE_TIMEOUT_MS); });
   return Promise.race([work, deadline]).finally(() => { clearTimeout(timer); });
+}
+
+async function checkLocks(locks: ProbeLocks | undefined, key: string): Promise<BrowserCheckStatus> {
+  if (locks === undefined) return 'unavailable';
+  let controller: AbortController | undefined;
+  try {
+    const cancellation = new AbortController();
+    controller = cancellation;
+    const name = `${key}:locks`;
+    let acquired = false;
+    // A separate random name cannot queue behind a payment operation. The callback performs no work and returns
+    // synchronously; request resolution means the lock has been released. Do not inspect or acquire app locks.
+    const request = locks.request(name, { mode: 'exclusive', signal: cancellation.signal }, (lock) => {
+      if (cancellation.signal.aborted) return;
+      acquired = lock !== null && lock.name === name && lock.mode === 'exclusive';
+    });
+    const released = request.then<BrowserCheckStatus, BrowserCheckStatus>(
+      () => acquired ? 'pass' : 'fail',
+      () => 'fail',
+    );
+    return await withDeadline(released, 'fail');
+  } catch {
+    return 'fail';
+  } finally {
+    // Cancel a queued request at the deadline. A late callback cannot change the settled diagnostic result.
+    controller?.abort();
+  }
 }
 
 // onblocked is not handled: the probe closes its only connection to a uniquely named database before deleting it, so a
@@ -202,16 +240,54 @@ async function checkIndexedDb(factory: ProbeIndexedDb | undefined, name: string)
   return removed ? status : 'fail';
 }
 
+/** Error names browsers use when site storage is refused (private windows, blocked site data), not when it is full or broken. */
+const REFUSAL_ERRORS = new Set(['InvalidStateError', 'SecurityError', 'NotAllowedError']);
+
+/**
+ * True only when this browser refuses IndexedDB outright: the factory is missing, or opening a fresh probe database is
+ * refused with a storage-refusal error (for example a private window or a hardened profile that blocks site storage).
+ * A quota, unknown or version error, a database that opens, a timeout, or no randomness for a probe name is NOT a
+ * refusal: callers must keep failing closed.
+ */
+export async function indexedDbRefused(env: BrowserCheckEnvironment = browserCheckEnvironment()): Promise<boolean> {
+  if (env.indexedDb === undefined) {
+    try { return window.indexedDB === undefined || window.indexedDB === null; } catch { return true; }
+  }
+  if (env.probeKey === undefined) return false;
+  const factory = env.indexedDb;
+  const name = env.probeKey;
+  let request: IDBOpenDBRequest;
+  try {
+    request = factory.open(name, 1);
+  } catch (error) {
+    return error instanceof DOMException && REFUSAL_ERRORS.has(error.name);
+  }
+  const outcome = await withDeadline(new Promise<'opened' | 'refused' | 'error'>((resolve) => {
+    request.onsuccess = () => { try { request.result.close(); } catch { /* closed below by delete */ } resolve('opened'); };
+    request.onerror = () => {
+      let refused = false;
+      try { refused = REFUSAL_ERRORS.has(request.error?.name ?? ''); } catch { /* unknown: not a refusal */ }
+      resolve(refused ? 'refused' : 'error');
+    };
+  }), 'error' as const);
+  if (outcome === 'opened') {
+    try { await withDeadline(settled(factory.deleteDatabase(name)), false); } catch { /* best effort cleanup of the empty probe */ }
+  }
+  return outcome === 'refused';
+}
+
 export async function runBrowserChecks(env: BrowserCheckEnvironment): Promise<readonly BrowserCheck[]> {
   const secure: BrowserCheckStatus = env.secureContext === undefined ? 'unavailable' : env.secureContext ? 'pass' : 'fail';
-  const digest = await checkDigest(env.digest);
-  // Without a random probe name, writing could collide with another tab's probe, so neither storage probe runs.
+  const digest = await withDeadline(checkDigest(env.digest), 'fail');
+  // Without a random probe name, writing or locking could collide with another tab's probe, so named probes do not run.
   const storage = env.probeKey === undefined ? 'unavailable' : checkStorage(env.storage, env.probeKey);
   const indexedDb = env.probeKey === undefined ? 'unavailable' : await checkIndexedDb(env.indexedDb, env.probeKey);
+  const locks = env.probeKey === undefined ? 'unavailable' : await checkLocks(env.locks, env.probeKey);
   return [
     { id: 'secure', status: secure },
     { id: 'digest', status: digest },
     { id: 'storage', status: storage },
     { id: 'indexeddb', status: indexedDb },
+    { id: 'locks', status: locks },
   ];
 }

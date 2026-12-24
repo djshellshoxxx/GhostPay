@@ -4,7 +4,7 @@ import { decodePolicyPaymentCalldata, ghostPayPolicyRouterAbi, type Hex } from '
 import { UserFacingError } from '../../lib/errors';
 import { assertApproveTx, readAllowance } from '../../lib/pay';
 import { PostBroadcastError, submitTx, type BroadcastFn, type Runtime, type StatusFn, type SubmitResult } from '../../lib/payExec';
-import { browserAttemptStorage, readAttempts, type WalletAttempt } from '../../lib/duplicateAttemptJournal';
+import { browserAttemptStorage, readAttempts, type AttemptStorage, type WalletAttempt } from '../../lib/duplicateAttemptJournal';
 import { walletAttemptKey, type TxRequest, type WalletSession } from '../../lib/wallet';
 import type { PolicyChainDeployment } from './chain';
 import { paysDerivedPayment, type PreparedPolicyPayment } from './pay';
@@ -100,7 +100,8 @@ export async function sendPolicyPayment(
   if (sentReviews.has(guard.reviewed) || sentReviews.has(prepared.built.tx)) throw new UserFacingError(ALREADY_SENT);
   check();
   const scope = policyPaymentScope(session, prepared, guard.deployment);
-  refuseIfAlreadyPaid(walletAttemptKey(session, prepared.built.tx, { kind: 'payment', scope }));
+  const paymentKey = walletAttemptKey(session, prepared.built.tx, { kind: 'payment', scope });
+  refuseIfAlreadyPaid(paymentKey);
   const router = prepared.built.tx.to;
   let approvalHash: Hex | undefined;
   const gross = prepared.built.tx.value === 0n ? grossOf(prepared) : prepared.built.tx.value;
@@ -113,7 +114,11 @@ export async function sendPolicyPayment(
     if (have < gross) {
       status('Approve the router for exactly this amount.');
       markSent(guard, prepared);
-      const res = await submitTx(session, approval, rt, status, check, onBroadcast, { kind: 'approval', scope });
+      const res = await submitTx(session, approval, rt, status, check, onBroadcast, {
+        kind: 'approval', scope,
+        // The mirror can be stale. Check the payment inside the same journal transaction that reserves the approval.
+        beforeAttemptStart: (_approvalKey, journal) => refuseIfAlreadyPaid(paymentKey, journal),
+      });
       try {
         if (res.receipt === undefined || res.receipt.status !== 'success') throw new UserFacingError('The approval was not confirmed. Nothing was paid.');
         // Same rule as Pay's grantApproval (B2-R2): an uncompared mined approve may be another one.
@@ -147,7 +152,7 @@ function markSent(guard: PolicySendGuard, prepared: PreparedPolicyPayment): void
   sentReviews.add(prepared.built.tx);
 }
 
-/** A payment with this scope already returned a hash in this tab; `hash` is that transaction. */
+/** A payment with this scope already returned a hash in this profile; `hash` is that transaction. */
 export class PolicyAlreadyPaidError extends UserFacingError {
   public constructor(public readonly hash: string) {
     super({ key: 'policy.pay.alreadyPaid' });
@@ -163,10 +168,10 @@ export class PolicyAlreadyPaidError extends UserFacingError {
  * `beginAttempt` would refuse for the payment, only earlier. Fails closed: a journal that cannot be read refuses.
  * Without tab storage the wallet layer keeps no journal either, so there is nothing to look up.
  */
-function refuseIfAlreadyPaid(key: string): void {
+function refuseIfAlreadyPaid(key: string, journal?: AttemptStorage): void {
   let earlier: WalletAttempt | undefined;
   try {
-    const storage = browserAttemptStorage();
+    const storage = journal ?? browserAttemptStorage();
     if (storage === undefined) return;
     earlier = readAttempts(storage).find((a) => a.key === key);
   } catch (e) {
@@ -181,11 +186,8 @@ function refuseIfAlreadyPaid(key: string): void {
  * Duplicate-attempt scope of a policy payment (M2), stable across re-review: chain, payer, router, payee
  * meta-address, token and gross (each review derives a fresh stealth account and deadline, so the calldata differs).
  * Any earlier attempt with this scope blocks the wallet request: one with an unknown outcome, one that returned a hash,
- * and one that was verified and confirmed. Records do not expire; only the user clears them under Wallet attempts.
- * Policy payments have no invoice identity and the router has no replay guard, so this record is the only thing that
- * stops a silent second payment; a deliberate repeat needs that explicit clear (or a new tab). For a token payment the
- * approval record (same scope plus the approve calldata) must be cleared too, or the new approve is refused. Matches Pay, whose
- * scope is the invoice digest.
+ * and one that was verified and confirmed. Dismissing a payment removes it from active history but retains
+ * its replay guard across tabs, including when the user has also cleared its separate approval record.
  */
 export function policyPaymentScope(session: WalletSession, prepared: PreparedPolicyPayment, deployment: PolicyChainDeployment): Hex {
   return keccak256(toBytes(JSON.stringify([

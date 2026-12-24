@@ -96,11 +96,13 @@ for (const width of widths) {
   });
 }
 
-test('native 200% browser zoom reflows supported pages to 320 CSS pixels', async () => {
+test('native 200% browser zoom reflows supported pages to 320 CSS pixels', async ({ launchOptions }) => {
   // A normal Chromium build exposes the browser's tab zoom API. Headless shell,
   // deviceScaleFactor, pinch zoom and CSS text scaling cannot exercise it.
+  const { executablePath } = launchOptions;
   const context = await chromium.launchPersistentContext('', {
-    channel: 'chromium', viewport: null, headless: true,
+    ...(executablePath ? { executablePath } : { channel: 'chromium' }),
+    viewport: null, headless: true,
     ignoreDefaultArgs: ['--disable-extensions'],
     args: ['--window-size=640,950', `--disable-extensions-except=${extension}`, `--load-extension=${extension}`],
   });
@@ -136,14 +138,14 @@ test('app and guides use the dark palette, and the app respects a saved theme', 
   await page.emulateMedia({ colorScheme: 'light' });
   for (const path of ['/help.html', '/privacy.html', '/']) {
     await page.goto(path);
-    await background('rgb(5, 9, 18)');
+    await background('rgb(14, 17, 22)');
   }
   await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByLabel('Theme', { exact: true }).selectOption('system');
   await page.getByRole('button', { name: 'Save settings', exact: true }).click();
   await background('rgb(247, 248, 250)');
   await page.emulateMedia({ colorScheme: 'dark' });
-  await background('rgb(5, 9, 18)');
+  await background('rgb(14, 17, 22)');
   await page.getByLabel('Theme', { exact: true }).selectOption('light');
   await page.getByRole('button', { name: 'Save settings', exact: true }).click();
   await page.reload();

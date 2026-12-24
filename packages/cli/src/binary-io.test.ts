@@ -1,4 +1,5 @@
-import { mkdtemp, open, readFile, rm, symlink } from 'node:fs/promises';
+import { createReadStream } from 'node:fs';
+import { link, mkdtemp, open, readFile, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -64,6 +65,46 @@ describe('binary archive transport', () => {
     await expect(new Ctx(broken, true).readBytes('-')).rejects.toMatchObject({ code: 'READ_FAILED', message: 'cannot read the bounded archive input.' });
     const cappedSecret = { ...makeIo(), readSecretFile: () => Promise.resolve('x'.repeat(MAX_INPUT_CHARS + 1)) };
     await expect(new Ctx(cappedSecret, true).secret('key')).rejects.toMatchObject({ code: 'SECRET_READ_FAILED' });
+  });
+  it('protects archive inputs across directory aliases and allows a distinct --force target', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'ghostpay-archive-')); dirs.push(dir);
+    const archive = join(dir, 'archive'); const copy = join(dir, 'copy'); const alias = join(dir, 'alias');
+    await symlink(dir, alias, 'junction');
+    const adapter = io();
+    const original = Uint8Array.of(0xff); const replacement = Uint8Array.of(1);
+    await adapter.writeBinaryFile!(archive, original, { overwrite: false });
+    await adapter.writeBinaryFile!(copy, original, { overwrite: false });
+    const ctx = new Ctx(adapter, true);
+    await ctx.readBytes(archive);
+    const options = (path: string) => parseArgs(['--out', path, '--force'], OUT_OPTS);
+    await expect(ctx.writeBytesOut(options(join(alias, 'archive')), replacement)).rejects.toMatchObject({ code: 'OVERWRITE_REFUSED' });
+    expect(await adapter.readBinaryFile!(archive)).toEqual(original);
+    expect(await ctx.writeBytesOut(options(join(dir, 'new-copy')), replacement)).toBe(true);
+    expect(await ctx.writeBytesOut(options(copy), replacement)).toBe(true);
+    await rm(archive);
+    await expect(ctx.writeBytesOut(options(copy), original)).rejects.toMatchObject({
+      code: 'WRITE_FAILED', message: 'cannot confirm that the output is separate from all input files.',
+    });
+    expect(await adapter.readBinaryFile!(copy)).toEqual(replacement);
+  });
+  it('preserves binary stdin and hard-link aliases after its descriptor closes', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'ghostpay-archive-')); dirs.push(dir);
+    const path = join(dir, 'archive'); const alias = join(dir, 'alias');
+    const original = Uint8Array.of(0xff, 0xc3, 0xa9); const replacement = Uint8Array.of(1);
+    await io().writeBinaryFile!(path, original, { overwrite: false });
+    await link(path, alias);
+    const stdin = createReadStream(path);
+    const adapter = createNodeIo({ env: {}, version: process.versions.node, write: () => {}, stdin });
+    const ctx = new Ctx(adapter, true);
+    expect(stdin.pending).toBe(true);
+    expect(await ctx.readBytes('-')).toEqual(original);
+    expect(stdin.closed).toBe(true);
+    const options = (out: string) => parseArgs(['--out', out, '--force'], OUT_OPTS);
+    for (const out of [path, alias]) {
+      await expect(ctx.writeBytesOut(options(out), replacement)).rejects.toMatchObject({ code: 'OVERWRITE_REFUSED' });
+      expect(await adapter.readBinaryFile!(out)).toEqual(original);
+    }
+    expect(await ctx.writeBytesOut(options(join(dir, 'separate')), replacement)).toBe(true);
   });
   it('requires an explicit binary output adapter and reports atomic publication failures safely', async () => {
     const context = new Ctx(makeIo(), true); const bytes = Uint8Array.of(0xff);

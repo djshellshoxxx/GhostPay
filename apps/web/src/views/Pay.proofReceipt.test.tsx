@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { checkoutBlock, checkoutReceipt } from '../test/checkoutReceipt';
 import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -32,7 +33,8 @@ describe('Pay: payer proof of a completed payment', () => {
       if (method === 'eth_getTransactionByHash') {
         return sent === undefined ? null : { hash: params[0], from: sent['from'], to: sent['to'], input: sent['data'], value: sent['value'], chainId: '0x14a34' };
       }
-      if (method === 'eth_getTransactionReceipt') return { transactionHash: params[0], status: '0x1', blockNumber: '0x64', to: sent?.['to'] };
+      if (method === 'eth_getBlockByNumber') return checkoutBlock(params[0]);
+      if (method === 'eth_getTransactionReceipt') return checkoutReceipt(params[0], sent);
       if (method === 'eth_gasPrice') return '0x3b9aca00';
       if (method === 'eth_call' && (params[0] as { to?: unknown }).to === '0x420000000000000000000000000000000000000F') return `0x${'0'.repeat(64)}`;
       throw new Error(`unexpected ${method}`);

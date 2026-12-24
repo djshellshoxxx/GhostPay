@@ -3,7 +3,7 @@ import {
   encodeMetaAddress as encodeEvmMetaAddress,
   type MetaAddressKeys,
 } from '@ghostpay/core-crypto';
-import { fail } from './errors.js';
+import { fail, snapshotUint8Array } from './errors.js';
 
 /**
  * TRON meta-address prefix (ADR-0019 section 2): `st:trx:0x<spend33><view33>`, the format `@ghostpay/tron-adapter`
@@ -66,9 +66,10 @@ export function toSchemeOneMetaAddress(input: string): string {
  * @throws {TronError} `INVALID_INPUT`.
  */
 export function buildTronAnnouncementMemo(ephemeralPublicKey: Uint8Array, viewTag: number): Uint8Array {
+  const snap = snapshotUint8Array(ephemeralPublicKey);
   if (
-    !(ephemeralPublicKey instanceof Uint8Array) ||
-    ephemeralPublicKey.length !== 33 ||
+    snap === undefined ||
+    snap.length !== 33 ||
     !Number.isInteger(viewTag) ||
     viewTag < 0 ||
     viewTag > 255
@@ -77,7 +78,7 @@ export function buildTronAnnouncementMemo(ephemeralPublicKey: Uint8Array, viewTa
   }
   const out = new Uint8Array(TRON_MEMO_LENGTH);
   out.set(TRON_MEMO_MAGIC, 0);
-  out.set(ephemeralPublicKey, 4);
+  out.set(snap, 4);
   out[37] = viewTag;
   return out;
 }
@@ -92,7 +93,8 @@ export function buildTronAnnouncementMemo(ephemeralPublicKey: Uint8Array, viewTa
 export function parseTronAnnouncementMemo(
   memo: Uint8Array,
 ): { readonly ephemeralPublicKey: Uint8Array; readonly viewTag: number } | undefined {
-  if (!(memo instanceof Uint8Array) || memo.length !== TRON_MEMO_LENGTH) return undefined;
-  if (TRON_MEMO_MAGIC.some((b, i) => memo[i] !== b)) return undefined;
-  return { ephemeralPublicKey: memo.slice(4, 37), viewTag: memo[37] as number };
+  const snap = snapshotUint8Array(memo);
+  if (snap === undefined || snap.length !== TRON_MEMO_LENGTH) return undefined;
+  if (TRON_MEMO_MAGIC.some((b, i) => snap[i] !== b)) return undefined;
+  return { ephemeralPublicKey: snap.slice(4, 37), viewTag: snap[37] as number };
 }

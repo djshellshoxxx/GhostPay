@@ -52,25 +52,30 @@ interface Candidate {
 
 /** @internal Extracts a GhostPay-shaped candidate from a block transaction; undefined if not one. */
 export function parseCandidate(tx: unknown): (Candidate & { txID: string }) | undefined {
-  if (!isRec(tx) || typeof tx['txID'] !== 'string') return undefined;
+  if (!isRec(tx)) return undefined;
+  const rawTxId = tx['txID'];
+  if (typeof rawTxId !== 'string') return undefined;
   const raw = tx['raw_data'];
   const rawHex = tx['raw_data_hex'];
   if (!isRec(raw) || typeof rawHex !== 'string' || !HEX.test(rawHex) || rawHex.length % 2 !== 0) return undefined;
+  const txID = rawTxId.toLowerCase();
   // Never trust a node-supplied id: recompute it from the bytes the node claims it signed.
-  if (bytesToHex(sha256(hexToBytes(rawHex))) !== tx['txID'].toLowerCase()) return undefined;
+  if (bytesToHex(sha256(hexToBytes(rawHex))) !== txID) return undefined;
   const ret = tx['ret'];
-  if (!Array.isArray(ret) || !isRec(ret[0]) || ret[0]['contractRet'] !== 'SUCCESS') return undefined;
+  if (!Array.isArray(ret) || ret.length !== 1 || !isRec(ret[0]) || ret[0]['contractRet'] !== 'SUCCESS') return undefined;
   const memoHex = raw['data'];
   if (typeof memoHex !== 'string' || !HEX.test(memoHex) || memoHex.length !== 76) return undefined;
   const contracts = raw['contract'];
   if (!Array.isArray(contracts) || contracts.length !== 1 || !isRec(contracts[0])) return undefined;
   const c = contracts[0];
-  const value = isRec(c['parameter']) && isRec(c['parameter']['value']) ? c['parameter']['value'] : undefined;
-  if (value === undefined || typeof value['owner_address'] !== 'string') return undefined;
+  const param = c['parameter'];
+  const value = isRec(param) && isRec(param['value']) ? param['value'] : undefined;
+  if (value === undefined) return undefined;
+  const ownerAddrHex = value['owner_address'];
+  if (typeof ownerAddrHex !== 'string') return undefined;
   const memo = hexToBytes(memoHex);
   try {
-    const payer = tronAddressFromHex(value['owner_address']);
-    const txID = tx['txID'].toLowerCase();
+    const payer = tronAddressFromHex(ownerAddrHex);
     const cand = jsonCandidate(c, value, payer, txID, memo);
     if (cand === undefined) return undefined;
     // The node-supplied JSON `raw_data` is NOT covered by the txID hash; only `raw_data_hex` is.
@@ -93,22 +98,27 @@ function jsonCandidate(
   memo: Uint8Array,
 ): (Candidate & { txID: string }) | undefined {
   try {
-    if (c['type'] === 'TransferContract') {
+    const cType = c['type'];
+    if (cType === 'TransferContract') {
       const amt = value['amount'];
-      if (typeof value['to_address'] !== 'string' || typeof amt !== 'number' || !Number.isSafeInteger(amt) || amt <= 0) return undefined;
-      return { txID, to: tronAddressFromHex(value['to_address']), asset: 'native', amount: BigInt(amt), payer, memo };
+      const toAddrHex = value['to_address'];
+      if (typeof toAddrHex !== 'string' || typeof amt !== 'number' || !Number.isSafeInteger(amt) || amt <= 0) return undefined;
+      return { txID, to: tronAddressFromHex(toAddrHex), asset: 'native', amount: BigInt(amt), payer, memo };
     }
-    if (c['type'] === 'TriggerSmartContract') {
+    if (cType === 'TriggerSmartContract') {
       const data = value['data'];
       const ch = value['contract_address'];
+      const callVal = value['call_value'];
       if (typeof data !== 'string' || typeof ch !== 'string' || data.length !== 136 || !HEX.test(data)) return undefined;
       if (data.slice(0, 8).toLowerCase() !== TRC20_TRANSFER_SELECTOR || !/^0{24}$/.test(data.slice(8, 32))) return undefined;
-      if (value['call_value'] !== undefined && value['call_value'] !== 0) return undefined;
+      if (callVal !== undefined && callVal !== 0) return undefined;
+      const amount = BigInt(`0x${data.slice(72, 136)}`);
+      if (amount <= 0n) return undefined;
       return {
         txID,
         to: tronAddressFromHex(`41${data.slice(32, 72)}`),
         asset: tronAddressFromHex(ch),
-        amount: BigInt(`0x${data.slice(72, 136)}`),
+        amount,
         payer,
         memo,
         contractHex: ch.toLowerCase(),
@@ -129,7 +139,8 @@ async function confirmTrc20(rpc: TronRpc, c: Candidate & { txID: string }, signa
   const amountData = c.amount.toString(16).padStart(64, '0');
   return info.logs.some(
     (l) =>
-      (l.address.length === 42 ? l.address.slice(2) : l.address) === contract20 &&
+      contract20.length === 40 &&
+      (l.address === contract20 || l.address === `41${contract20}`) &&
       l.topics.length === 3 &&
       l.topics[0] === TRANSFER_TOPIC &&
       l.topics[2] === toTopic &&
@@ -144,17 +155,42 @@ async function confirmTrc20(rpc: TronRpc, c: Candidate & { txID: string }, signa
  * transactions are skipped, never thrown on.
  */
 export async function* scanTron(rpc: TronRpc, o: TronScanOptions): AsyncGenerator<DetectedTronPayment> {
+  if (typeof rpc !== 'object' || rpc === null || typeof rpc.post !== 'function') fail('INVALID_INPUT');
+  if (typeof o !== 'object' || o === null) fail('INVALID_INPUT');
+  const signal = o.signal;
+  if (typeof signal !== 'object' || signal === null || typeof signal.aborted !== 'boolean') fail('INVALID_INPUT');
   const assertActive = (): void => {
-    if (o.signal.aborted) fail('ABORTED');
+    if (signal.aborted) fail('ABORTED');
   };
-  const page = BigInt(Math.min(Math.max(o.pageSize ?? 50, 1), 100));
-  const head = o.toBlock ?? (await getNowBlock(rpc, o.signal)).number;
   assertActive();
-  const trusted = o.trustedTokens === undefined ? undefined : new Set(o.trustedTokens);
-  for (let start = o.fromBlock; start <= head; start += page) {
+  const rawPage = o.pageSize ?? 50;
+  if (!Number.isSafeInteger(rawPage)) fail('INVALID_INPUT');
+  const page = BigInt(Math.min(Math.max(rawPage, 1), 100));
+  const fromBlock = o.fromBlock;
+  const rawToBlock = o.toBlock;
+  if (typeof fromBlock !== 'bigint' || fromBlock < 0n) fail('INVALID_INPUT');
+  if (rawToBlock !== undefined && (typeof rawToBlock !== 'bigint' || rawToBlock < 0n)) fail('INVALID_INPUT');
+  const rawTrusted = o.trustedTokens;
+  let trusted: Set<string> | undefined;
+  if (rawTrusted !== undefined) {
+    if (typeof rawTrusted !== 'object' || rawTrusted === null || !(Symbol.iterator in rawTrusted)) fail('INVALID_INPUT');
+    trusted = new Set<string>();
+    for (const t of rawTrusted) {
+      if (typeof t !== 'string') fail('INVALID_INPUT');
+      trusted.add(t);
+    }
+  }
+  const viewingSecret = o.viewingSecret;
+  const spendingPublicKey = o.spendingPublicKey;
+  // AUD-P1-05: validate viewingSecret & spendingPublicKey before any RPC query.
+  checkTronAnnouncement({ stealthAddress: '', memo: new Uint8Array(0) }, viewingSecret, spendingPublicKey);
+  const head = rawToBlock ?? (await getNowBlock(rpc, signal)).number;
+  if (head < fromBlock) fail('INVALID_INPUT');
+  assertActive();
+  for (let start = fromBlock; start <= head; start += page) {
     assertActive();
     const end = start + page - 1n > head ? head : start + page - 1n;
-    const blocks = await getBlockRange(rpc, start, end, o.signal);
+    const blocks = await getBlockRange(rpc, start, end, signal);
     assertActive();
     for (const block of blocks) {
       assertActive();
@@ -164,9 +200,9 @@ export async function* scanTron(rpc: TronRpc, o: TronScanOptions): AsyncGenerato
         assertActive();
         const c = parseCandidate(tx);
         if (c === undefined) continue;
-        if (!checkTronAnnouncement({ stealthAddress: c.to, memo: c.memo }, o.viewingSecret, o.spendingPublicKey)) continue;
+        if (!checkTronAnnouncement({ stealthAddress: c.to, memo: c.memo }, viewingSecret, spendingPublicKey)) continue;
         if (c.asset !== 'native') {
-          const confirmed = await confirmTrc20(rpc, c, o.signal);
+          const confirmed = await confirmTrc20(rpc, c, signal);
           assertActive();
           if (!confirmed) continue;
         }

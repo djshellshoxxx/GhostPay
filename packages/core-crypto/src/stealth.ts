@@ -62,9 +62,14 @@ interface ParsedAnnouncement {
 
 /** @internal Strict announcement parse; throws INVALID_ANNOUNCEMENT-class errors. */
 function parseAnnouncement(a: PublicAnnouncement): ParsedAnnouncement {
+  if (a === null || typeof a !== 'object') fail('INVALID_ANNOUNCEMENT');
   if (a.schemeId !== undefined && a.schemeId !== 1n) fail('INVALID_ANNOUNCEMENT');
   const address = assertAddress(a.stealthAddress, 'INVALID_ANNOUNCEMENT');
-  const ephemeral = parseCompressedPoint(strictHexToBytes(a.ephemeralPublicKey, 'INVALID_ANNOUNCEMENT'));
+  const encodedPoint = a.ephemeralPublicKey;
+  // Reject oversized input before decoding. Keep the existing error for short, valid hex.
+  if (typeof encodedPoint !== 'string') fail('INVALID_ANNOUNCEMENT');
+  if (encodedPoint.length > 68) fail('INVALID_POINT');
+  const ephemeral = parseCompressedPoint(strictHexToBytes(encodedPoint, 'INVALID_ANNOUNCEMENT'));
   const metadata = strictHexToBytes(a.metadata, 'INVALID_ANNOUNCEMENT');
   const tag = metadata[0];
   if (tag === undefined) return fail('INVALID_ANNOUNCEMENT');
@@ -77,12 +82,17 @@ function parseAnnouncement(a: PublicAnnouncement): ParsedAnnouncement {
  */
 function sharedHash(secret: Uint8Array, point: Uint8Array): { tag: number; h: bigint } {
   const shared = secp256k1.getSharedSecret(secret, point, true);
-  const digest = keccak_256(shared);
-  const tag = digest[0] as number;
-  const h = bytesToNumberBE(digest) % CURVE_ORDER;
-  zeroize(shared, digest);
-  if (h === 0n) fail('ZERO_HASH');
-  return { tag, h };
+  let digest: Uint8Array | undefined;
+  try {
+    digest = keccak_256(shared);
+    const tag = digest[0] as number;
+    const h = bytesToNumberBE(digest) % CURVE_ORDER;
+    if (h === 0n) fail('ZERO_HASH');
+    return { tag, h };
+  } finally {
+    zeroize(shared);
+    if (digest !== undefined) zeroize(digest);
+  }
 }
 
 /** @internal EIP-55 address of a (non-infinity) point. */
@@ -161,32 +171,37 @@ export function checkAnnouncement(
   options: CheckAnnouncementOptions = {},
 ): AnnouncementCheck {
   const spend = parseCompressedPoint(spendingPublicKey);
-  let parsed: ParsedAnnouncement;
+  const viewCopy = unsafeRevealSecret(viewingSecret);
   try {
-    parsed = parseAnnouncement(announcement);
-  } catch (e) {
-    if (e instanceof GhostPayCryptoError) return { matches: false };
-    throw e;
+    let parsed: ParsedAnnouncement;
+    try {
+      parsed = parseAnnouncement(announcement);
+    } catch (e) {
+      if (e instanceof GhostPayCryptoError) return { matches: false };
+      throw e;
+    }
+    let derived: { tag: number; h: bigint };
+    try {
+      derived = sharedHash(viewCopy, parsed.ephemeral);
+    } catch (e) {
+      if (e instanceof GhostPayCryptoError && e.code === 'ZERO_HASH') return { matches: false };
+      throw e;
+    }
+    const ignoreViewTag = options !== null && typeof options === 'object' && options.ignoreViewTag === true;
+    if (!ignoreViewTag && derived.tag !== parsed.viewTag) return { matches: false };
+    let address: Address;
+    try {
+      address = stealthAddressFor(spend, derived.h);
+    } catch (e) {
+      if (e instanceof GhostPayCryptoError && e.code === 'INFINITY_POINT') return { matches: false };
+      throw e;
+    }
+    if (address.toLowerCase() !== parsed.address.toLowerCase()) return { matches: false };
+    if (ignoreViewTag) return { matches: true, stealthAddress: address, tagMatches: derived.tag === parsed.viewTag };
+    return { matches: true, stealthAddress: address };
+  } finally {
+    zeroize(viewCopy);
   }
-  let derived: { tag: number; h: bigint };
-  try {
-    derived = sharedHash(viewingSecret, parsed.ephemeral);
-  } catch (e) {
-    if (e instanceof GhostPayCryptoError && e.code === 'ZERO_HASH') return { matches: false };
-    throw e;
-  }
-  const ignoreViewTag = options.ignoreViewTag === true;
-  if (!ignoreViewTag && derived.tag !== parsed.viewTag) return { matches: false };
-  let address: Address;
-  try {
-    address = stealthAddressFor(spend, derived.h);
-  } catch (e) {
-    if (e instanceof GhostPayCryptoError && e.code === 'INFINITY_POINT') return { matches: false };
-    throw e;
-  }
-  if (address.toLowerCase() !== parsed.address.toLowerCase()) return { matches: false };
-  if (ignoreViewTag) return { matches: true, stealthAddress: address, tagMatches: derived.tag === parsed.viewTag };
-  return { matches: true, stealthAddress: address };
 }
 
 /**
@@ -214,19 +229,29 @@ export function deriveStealthSecret(
   keys: Pick<StealthKeySet, 'viewingSecret' | 'spendingSecret'>,
   options: CheckAnnouncementOptions = {},
 ): SecretScalar {
-  const parsed = parseAnnouncement(announcement);
-  const { tag, h } = sharedHash(keys.viewingSecret, parsed.ephemeral);
-  if (options.ignoreViewTag !== true && tag !== parsed.viewTag) fail('VIEW_TAG_MISMATCH');
-  const spendBytes = unsafeRevealSecret(keys.spendingSecret);
-  const sum = (bytesToNumberBE(spendBytes) + h) % CURVE_ORDER;
-  zeroize(spendBytes);
-  if (sum === 0n) fail('ZERO_STEALTH_KEY');
-  const keyBytes = numberToBytesBE(sum, 32);
+  if (keys === null || typeof keys !== 'object') fail('INVALID_SCALAR');
+  const { viewingSecret, spendingSecret } = keys;
+  const viewCopy = unsafeRevealSecret(viewingSecret);
+  let spendCopy: Uint8Array | undefined;
   try {
-    const address = addressOfPoint(Point.fromBytes(secp256k1.getPublicKey(keyBytes, true)));
-    if (address.toLowerCase() !== parsed.address.toLowerCase()) fail('ADDRESS_MISMATCH');
-    return wrapSecret(keyBytes);
+    spendCopy = unsafeRevealSecret(spendingSecret);
+    const parsed = parseAnnouncement(announcement);
+    const { tag, h } = sharedHash(viewCopy, parsed.ephemeral);
+    const ignoreViewTag = options !== null && typeof options === 'object' && options.ignoreViewTag === true;
+    if (!ignoreViewTag && tag !== parsed.viewTag) fail('VIEW_TAG_MISMATCH');
+    const sum = (bytesToNumberBE(spendCopy) + h) % CURVE_ORDER;
+    zeroize(spendCopy);
+    if (sum === 0n) fail('ZERO_STEALTH_KEY');
+    const keyBytes = numberToBytesBE(sum, 32);
+    try {
+      const address = addressOfPoint(Point.fromBytes(secp256k1.getPublicKey(keyBytes, true)));
+      if (address.toLowerCase() !== parsed.address.toLowerCase()) fail('ADDRESS_MISMATCH');
+      return wrapSecret(keyBytes);
+    } finally {
+      zeroize(keyBytes);
+    }
   } finally {
-    zeroize(keyBytes);
+    if (spendCopy !== undefined) zeroize(spendCopy);
+    zeroize(viewCopy);
   }
 }

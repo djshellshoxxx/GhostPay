@@ -1,8 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { browserCheckEnvironment, runBrowserChecks, type BrowserCheck } from './browserChecks';
+import { browserCheckEnvironment, indexedDbRefused, runBrowserChecks, type BrowserCheck, type BrowserCheckEnvironment } from './browserChecks';
 import { memoryIndexedDb } from '../test/memoryIndexedDb';
 
 const validDigest = (bytes: ArrayBuffer): Promise<ArrayBuffer> => crypto.subtle.digest('SHA-256', bytes);
+const healthyLocks: NonNullable<BrowserCheckEnvironment['locks']> = {
+  request(name, _options, callback) { callback({ name, mode: 'exclusive' }); return Promise.resolve(); },
+};
 
 function temporaryStorage(): { store: Map<string, string>; storage: Pick<Storage, 'setItem' | 'getItem' | 'removeItem'> } {
   const store = new Map<string, string>();
@@ -92,6 +95,7 @@ describe('local-only browser capability checks', () => {
         { id: 'digest', status: 'unavailable' },
         { id: 'storage', status: 'unavailable' },
         { id: 'indexeddb', status: 'unavailable' },
+        { id: 'locks', status: 'unavailable' },
       ]);
       expect(JSON.stringify(checks)).not.toContain('storage access denied');
     });
@@ -104,7 +108,7 @@ describe('local-only browser capability checks', () => {
       expect(Object.hasOwn(env, 'digest')).toBe(false);
       expect(Object.hasOwn(env, 'storage')).toBe(false);
       expect(Object.hasOwn(env, 'indexedDb')).toBe(false);
-      expect((await runBrowserChecks(env)).map((check) => check.status)).toEqual(['unavailable', 'unavailable', 'unavailable', 'unavailable']);
+      expect((await runBrowserChecks(env)).map((check) => check.status)).toEqual(['unavailable', 'unavailable', 'unavailable', 'unavailable', 'unavailable']);
     });
   });
 
@@ -119,10 +123,11 @@ describe('local-only browser capability checks', () => {
       },
       localStorage: storage,
       indexedDB: memoryIndexedDb(),
+      navigator: { locks: healthyLocks },
     }, async () => {
       const env = browserCheckEnvironment();
       expect(env.probeKey).toMatch(/^__ghostpay_capability_[0-9a-f]{32}$/);
-      expect((await runBrowserChecks(env)).map((check) => check.status)).toEqual(['pass', 'pass', 'pass', 'pass']);
+      expect((await runBrowserChecks(env)).map((check) => check.status)).toEqual(['pass', 'pass', 'pass', 'pass', 'pass']);
     });
     await withWindow({ isSecureContext: true, get crypto() { throw new Error('blocked'); } }, async () => {
       const env = browserCheckEnvironment();
@@ -135,13 +140,14 @@ describe('local-only browser capability checks', () => {
     const { store, storage } = temporaryStorage();
     const indexedDb = memoryIndexedDb();
     const checks = await runBrowserChecks({
-      secureContext: true, digest: validDigest, storage, indexedDb, probeKey: '__ghostpay_test_probe__',
+      secureContext: true, digest: validDigest, storage, indexedDb, locks: healthyLocks, probeKey: '__ghostpay_test_probe__',
     });
     expect(checks).toEqual([
       { id: 'secure', status: 'pass' },
       { id: 'digest', status: 'pass' },
       { id: 'storage', status: 'pass' },
       { id: 'indexeddb', status: 'pass' },
+      { id: 'locks', status: 'pass' },
     ]);
     expect(store.size).toBe(0);
     expect(await indexedDb.databases()).toEqual([]);
@@ -154,6 +160,7 @@ describe('local-only browser capability checks', () => {
       { id: 'digest', status: 'unavailable' },
       { id: 'storage', status: 'unavailable' },
       { id: 'indexeddb', status: 'unavailable' },
+      { id: 'locks', status: 'unavailable' },
     ]);
   });
 
@@ -175,6 +182,43 @@ describe('local-only browser capability checks', () => {
       expect(checks.find((check) => check.id === 'digest')?.status).toBe('fail');
       expect(JSON.stringify(checks)).not.toContain('secret provider details');
     }
+  });
+
+  it('fails a digest that never answers within the probe deadline and continues to check storage', async () => {
+    vi.useFakeTimers();
+    const { store, storage } = temporaryStorage();
+    let result: readonly BrowserCheck[] | undefined;
+    const pending = runBrowserChecks({
+      secureContext: true, digest: () => new Promise<ArrayBuffer>(() => {}), storage, probeKey: 'probe',
+    }).then((checks) => { result = checks; });
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect(result).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(result).toEqual([
+      { id: 'secure', status: 'pass' },
+      { id: 'digest', status: 'fail' },
+      { id: 'storage', status: 'pass' },
+      { id: 'indexeddb', status: 'unavailable' },
+      { id: 'locks', status: 'unavailable' },
+    ]);
+    await pending;
+    expect(store.size).toBe(0);
+  });
+
+  it('does not relabel a timed-out digest after a late correct answer', async () => {
+    const correct = await validDigest(new TextEncoder().encode('abc').buffer);
+    vi.useFakeTimers();
+    let complete: ((value: ArrayBuffer) => void) | undefined;
+    let result: readonly BrowserCheck[] | undefined;
+    const pending = runBrowserChecks({
+      digest: () => new Promise<ArrayBuffer>((resolve) => { complete = resolve; }),
+    }).then((checks) => { result = checks; });
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(result?.find((check) => check.id === 'digest')?.status).toBe('fail');
+    await pending;
+    complete?.(correct);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(result?.find((check) => check.id === 'digest')?.status).toBe('fail');
   });
 
   it('fails when storage silently loses its write and removes the temporary probe', async () => {
@@ -341,5 +385,30 @@ describe('local-only browser capability checks', () => {
     expect(statusOf(first, 'indexeddb')).toBe('pass');
     expect(statusOf(second, 'indexeddb')).toBe('pass');
     expect(await indexedDb.databases()).toEqual([{ name: 'ghostpay-tags', version: 2 }]);
+  });
+});
+
+describe('indexedDbRefused', () => {
+  const env = (indexedDb: unknown, probeKey: string | null = '__ghostpay_capability_t') =>
+    ({ ...(indexedDb === undefined ? {} : { indexedDb }), ...(probeKey === null ? {} : { probeKey }) }) as BrowserCheckEnvironment;
+  const failingOpen = (name: string) => ({
+    open: () => { const req = { error: new DOMException('x', name) } as { error: DOMException; onerror?: () => void }; setTimeout(() => { req.onerror?.(); }, 0); return req; },
+    deleteDatabase: () => ({}),
+  });
+  it('is true only for a refused or missing IndexedDB', async () => {
+    expect(await indexedDbRefused(env({ open: () => { throw new DOMException('blocked', 'SecurityError'); }, deleteDatabase: () => ({}) }))).toBe(true);
+    expect(await indexedDbRefused(env(failingOpen('InvalidStateError')))).toBe(true);
+  });
+  it('is false for quota, unknown or non-DOM failures, so callers keep failing closed', async () => {
+    expect(await indexedDbRefused(env(failingOpen('QuotaExceededError')))).toBe(false);
+    expect(await indexedDbRefused(env(failingOpen('UnknownError')))).toBe(false);
+    expect(await indexedDbRefused(env({ open: () => { throw new Error('x'); }, deleteDatabase: () => ({}) }))).toBe(false);
+  });
+  it('is false for a working IndexedDB', async () => {
+    expect(await indexedDbRefused(env(memoryIndexedDb()))).toBe(false);
+  });
+  it('is false when no random probe name exists, so callers keep failing closed', async () => {
+    const throwing = { open: () => { throw new DOMException('blocked', 'SecurityError'); }, deleteDatabase: () => ({}) };
+    expect(await indexedDbRefused(env(throwing, null))).toBe(false);
   });
 });

@@ -1,0 +1,236 @@
+{
+  "milestone": "M4",
+  "seed": 20261208,
+  "environment": {
+    "os": "linux-x64",
+    "node": "v22.23.5",
+    "offline": true
+  },
+  "soakNote": "Bounded 300s sustained soak executed in this run; pass --soak-seconds 3600 for unattended 1-hour execution.",
+  "passed": true,
+  "repeated1000": {
+    "operations": 1000,
+    "signedOperations": 100,
+    "failures": 0,
+    "elapsedMs": 18929,
+    "latencyMs": {
+      "p50": 1.578,
+      "p95": 170.989,
+      "p99": 180.134,
+      "max": 243
+    },
+    "memoryMb": {
+      "start": {
+        "rssMb": 678.87,
+        "heapUsedMb": 7.75
+      },
+      "peakRssMb": 691.87,
+      "end": {
+        "rssMb": 691.87,
+        "heapUsedMb": 13.64
+      }
+    },
+    "fds": {
+      "start": 21,
+      "end": 21,
+      "leaked": 0
+    }
+  },
+  "concurrency": [
+    {
+      "concurrency": 1,
+      "operations": 25,
+      "passed": 25,
+      "errors": 0,
+      "elapsedMs": 423
+    },
+    {
+      "concurrency": 2,
+      "operations": 50,
+      "passed": 50,
+      "errors": 0,
+      "elapsedMs": 448
+    },
+    {
+      "concurrency": 4,
+      "operations": 100,
+      "passed": 100,
+      "errors": 0,
+      "elapsedMs": 1038
+    },
+    {
+      "concurrency": 8,
+      "operations": 200,
+      "passed": 200,
+      "errors": 0,
+      "elapsedMs": 2277
+    }
+  ],
+  "largeInventory": {
+    "valid5000Files2000Deps": {
+      "filesInTarball": 5002,
+      "sbomComponents": 2001,
+      "passed": true,
+      "elapsedMs": 212,
+      "errors": []
+    },
+    "over20000MembersRejected": true
+  },
+  "largeArchive": {
+    "valid32MiB": {
+      "bytes": 33554432,
+      "passed": true,
+      "elapsedMs": 410,
+      "errors": []
+    },
+    "bomb300MiB": {
+      "compressedBytes": 305937,
+      "uncompressedBytes": 314572800,
+      "rejected": true,
+      "elapsedMs": 404,
+      "errors": [
+        "tarball exceeds 268435456 byte uncompressed limit (decompression bomb)"
+      ]
+    }
+  },
+  "faultInjection": {
+    "interruptedSigint": {
+      "code": null,
+      "sig": "SIGINT",
+      "interrupted": true
+    },
+    "interruptedSigterm": {
+      "code": null,
+      "sig": "SIGTERM",
+      "interrupted": true
+    },
+    "readOnlyReportDirRejected": true,
+    "diskExhaustionUlimitClean": true,
+    "permissionFailures": [
+      {
+        "target": "tarball",
+        "rejected": true
+      },
+      {
+        "target": "SHA256SUMS",
+        "rejected": true
+      },
+      {
+        "target": "release-manifest.json",
+        "rejected": true
+      },
+      {
+        "target": "sbom.cdx.json",
+        "rejected": true
+      },
+      {
+        "target": "allowed_signers",
+        "rejected": true
+      }
+    ],
+    "missingAllToolsExitNonzero": true,
+    "missingSshKeygenExitNonzero": true,
+    "missingToolsTagExitNonzero": true,
+    "unwritableTmpdirRejected": true,
+    "hostileMetacharTmpdirSafe": true,
+    "leftoverTempEntriesCount": 0
+  },
+  "sustainedSoak": {
+    "soakSeconds": 300,
+    "concurrency": 4,
+    "samples": [
+      {
+        "elapsedSeconds": 30.3,
+        "opsInWindow": 3483,
+        "errors": 0,
+        "rssMb": 457.5,
+        "heapUsedMb": 6.94,
+        "fds": 32,
+        "leakedTempEntries": 0
+      },
+      {
+        "elapsedSeconds": 60.6,
+        "opsInWindow": 3477,
+        "errors": 0,
+        "rssMb": 464.68,
+        "heapUsedMb": 7.11,
+        "fds": 27,
+        "leakedTempEntries": 0
+      },
+      {
+        "elapsedSeconds": 90.9,
+        "opsInWindow": 3492,
+        "errors": 0,
+        "rssMb": 427.41,
+        "heapUsedMb": 5.76,
+        "fds": 27,
+        "leakedTempEntries": 0
+      },
+      {
+        "elapsedSeconds": 121.1,
+        "opsInWindow": 3480,
+        "errors": 0,
+        "rssMb": 434.02,
+        "heapUsedMb": 5.93,
+        "fds": 32,
+        "leakedTempEntries": 0
+      },
+      {
+        "elapsedSeconds": 151.4,
+        "opsInWindow": 3540,
+        "errors": 0,
+        "rssMb": 433.99,
+        "heapUsedMb": 5.83,
+        "fds": 27,
+        "leakedTempEntries": 0
+      },
+      {
+        "elapsedSeconds": 181.6,
+        "opsInWindow": 3542,
+        "errors": 0,
+        "rssMb": 434.52,
+        "heapUsedMb": 6,
+        "fds": 27,
+        "leakedTempEntries": 0
+      },
+      {
+        "elapsedSeconds": 211.8,
+        "opsInWindow": 3537,
+        "errors": 0,
+        "rssMb": 435.26,
+        "heapUsedMb": 6.17,
+        "fds": 27,
+        "leakedTempEntries": 0
+      },
+      {
+        "elapsedSeconds": 242.1,
+        "opsInWindow": 3496,
+        "errors": 0,
+        "rssMb": 436.11,
+        "heapUsedMb": 6.35,
+        "fds": 27,
+        "leakedTempEntries": 0
+      },
+      {
+        "elapsedSeconds": 272.4,
+        "opsInWindow": 3475,
+        "errors": 0,
+        "rssMb": 436.22,
+        "heapUsedMb": 6.51,
+        "fds": 27,
+        "leakedTempEntries": 0
+      },
+      {
+        "elapsedSeconds": 300.2,
+        "opsInWindow": 3064,
+        "errors": 0,
+        "rssMb": 436.63,
+        "heapUsedMb": 5.92,
+        "fds": 27,
+        "leakedTempEntries": 0
+      }
+    ],
+    "totalOperations": 34586,
+    "totalErrors": 0
+  }
+}

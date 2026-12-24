@@ -1,0 +1,343 @@
+{
+  "schema": "ghostpay.p13cv.browser-qa-result/v1",
+  "note": "Sanitized: states, reasons, counts and timings only. Mock-chain fixtures; local integrity and RPC/caller-trusted verdicts, not live-chain proof.",
+  "provenance": {
+    "commit": "a21e2166d970fb5f25eff171a8e158572fe88973",
+    "dirty": false,
+    "bundleSha256": "90fd10d027de841f47ff04821995fc0ffc6853909c9f493bc3c8ce12385d07e1"
+  },
+  "platform": "darwin",
+  "target": "chrome",
+  "browser": "158.0.8127.108",
+  "node": "v22.23.5",
+  "phase1": {
+    "fixtures": [
+      {
+        "label": "seller-pays-1e6",
+        "calldata": "ok",
+        "attestation": "ok",
+        "payer": {
+          "state": "verified",
+          "reason": "delivered",
+          "checks": {
+            "receipt": "ok",
+            "calldata": "ok",
+            "announcement": "ok",
+            "symbolic": "ok",
+            "inputProof": "ok",
+            "decryption": "caller-attested",
+            "finality": "ok"
+          }
+        },
+        "seller": {
+          "state": "verified",
+          "reason": "delivered",
+          "checks": {
+            "receipt": "ok",
+            "calldata": "not-applicable",
+            "announcement": "ok",
+            "symbolic": "ok",
+            "inputProof": "not-applicable",
+            "decryption": "caller-attested",
+            "finality": "ok"
+          }
+        }
+      },
+      {
+        "label": "payer-pays-net-1e6",
+        "calldata": "ok",
+        "attestation": "ok",
+        "payer": {
+          "state": "verified",
+          "reason": "delivered",
+          "checks": {
+            "receipt": "ok",
+            "calldata": "ok",
+            "announcement": "ok",
+            "symbolic": "ok",
+            "inputProof": "ok",
+            "decryption": "caller-attested",
+            "finality": "ok"
+          }
+        },
+        "seller": {
+          "state": "verified",
+          "reason": "delivered",
+          "checks": {
+            "receipt": "ok",
+            "calldata": "not-applicable",
+            "announcement": "ok",
+            "symbolic": "ok",
+            "inputProof": "not-applicable",
+            "decryption": "caller-attested",
+            "finality": "ok"
+          }
+        }
+      },
+      {
+        "label": "fee-boundary-400",
+        "calldata": "ok",
+        "attestation": "ok",
+        "payer": {
+          "state": "verified",
+          "reason": "delivered",
+          "checks": {
+            "receipt": "ok",
+            "calldata": "ok",
+            "announcement": "ok",
+            "symbolic": "ok",
+            "inputProof": "ok",
+            "decryption": "caller-attested",
+            "finality": "ok"
+          }
+        },
+        "seller": {
+          "state": "verified",
+          "reason": "delivered",
+          "checks": {
+            "receipt": "ok",
+            "calldata": "not-applicable",
+            "announcement": "ok",
+            "symbolic": "ok",
+            "inputProof": "not-applicable",
+            "decryption": "caller-attested",
+            "finality": "ok"
+          }
+        }
+      },
+      {
+        "label": "zero-fee-399",
+        "calldata": "ok",
+        "attestation": "ok",
+        "payer": {
+          "state": "verified",
+          "reason": "delivered",
+          "checks": {
+            "receipt": "ok",
+            "calldata": "ok",
+            "announcement": "ok",
+            "symbolic": "ok",
+            "inputProof": "ok",
+            "decryption": "caller-attested",
+            "finality": "ok"
+          }
+        },
+        "seller": {
+          "state": "verified",
+          "reason": "delivered",
+          "checks": {
+            "receipt": "ok",
+            "calldata": "not-applicable",
+            "announcement": "ok",
+            "symbolic": "ok",
+            "inputProof": "not-applicable",
+            "decryption": "caller-attested",
+            "finality": "ok"
+          }
+        }
+      },
+      {
+        "label": "silent-zero-insufficient",
+        "calldata": "ok",
+        "attestation": "ok",
+        "payer": {
+          "state": "unknown",
+          "reason": "zero-delivery",
+          "checks": {
+            "receipt": "ok",
+            "calldata": "ok",
+            "announcement": "ok",
+            "symbolic": "ok",
+            "inputProof": "ok",
+            "decryption": "caller-attested",
+            "finality": "ok"
+          }
+        },
+        "seller": {
+          "state": "unknown",
+          "reason": "zero-delivery",
+          "checks": {
+            "receipt": "ok",
+            "calldata": "not-applicable",
+            "announcement": "ok",
+            "symbolic": "ok",
+            "inputProof": "not-applicable",
+            "decryption": "caller-attested",
+            "finality": "ok"
+          }
+        }
+      },
+      {
+        "label": "second-payer",
+        "calldata": "ok",
+        "attestation": "ok",
+        "payer": {
+          "state": "verified",
+          "reason": "delivered",
+          "checks": {
+            "receipt": "ok",
+            "calldata": "ok",
+            "announcement": "ok",
+            "symbolic": "ok",
+            "inputProof": "ok",
+            "decryption": "caller-attested",
+            "finality": "ok"
+          }
+        },
+        "seller": {
+          "state": "verified",
+          "reason": "delivered",
+          "checks": {
+            "receipt": "ok",
+            "calldata": "not-applicable",
+            "announcement": "ok",
+            "symbolic": "ok",
+            "inputProof": "not-applicable",
+            "decryption": "caller-attested",
+            "finality": "ok"
+          }
+        }
+      },
+      {
+        "label": "other-router-token",
+        "calldata": "ok",
+        "attestation": "ok",
+        "payer": {
+          "state": "verified",
+          "reason": "delivered",
+          "checks": {
+            "receipt": "ok",
+            "calldata": "ok",
+            "announcement": "ok",
+            "symbolic": "ok",
+            "inputProof": "ok",
+            "decryption": "caller-attested",
+            "finality": "ok"
+          }
+        },
+        "seller": {
+          "state": "verified",
+          "reason": "delivered",
+          "checks": {
+            "receipt": "ok",
+            "calldata": "not-applicable",
+            "announcement": "ok",
+            "symbolic": "ok",
+            "inputProof": "not-applicable",
+            "decryption": "caller-attested",
+            "finality": "ok"
+          }
+        }
+      }
+    ],
+    "verdictTally": {
+      "verified": 12,
+      "zeroDelivery": 2
+    },
+    "negatives": {
+      "controlPayer": {
+        "state": "verified",
+        "reason": "delivered"
+      },
+      "controlSeller": {
+        "state": "verified",
+        "reason": "delivered"
+      },
+      "tamperedPayer": {
+        "state": "unknown",
+        "reason": "conservation-mismatch"
+      },
+      "tamperedSeller": {
+        "state": "unknown",
+        "reason": "underpaid"
+      }
+    },
+    "pinControls": {
+      "pinnedPayer": {
+        "state": "verified",
+        "reason": "delivered",
+        "inputProof": "ok",
+        "retryable": false
+      },
+      "unpinnedPayer": {
+        "state": "unknown",
+        "reason": "unverified-source",
+        "inputProof": "unpinned",
+        "retryable": false
+      },
+      "unpinnedReorg": {
+        "state": "unknown",
+        "reason": "reorged",
+        "inputProof": "unpinned",
+        "retryable": true
+      },
+      "unpinnedSeller": {
+        "state": "verified",
+        "reason": "delivered",
+        "inputProof": "not-applicable",
+        "retryable": false
+      }
+    }
+  },
+  "phase2": {
+    "registered": 6,
+    "transitions": {
+      "locked": 6,
+      "submitted": 6,
+      "bound": 6
+    },
+    "duplicateInvoice": "P13_RECORD_CONFLICT",
+    "leakScanBeforeReload": {
+      "values": 1,
+      "keys": 1,
+      "needles": 37,
+      "hits": 0,
+      "controlDetected": true
+    },
+    "reloaded": {
+      "keyType": "AES-GCM/256/false",
+      "exportable": false,
+      "listed": 6,
+      "bound": 6,
+      "matching": 6,
+      "wrongKey": "P13_RECORD_AUTH"
+    },
+    "leakScanAfterReload": {
+      "values": 1,
+      "keys": 1,
+      "needles": 37,
+      "hits": 0,
+      "controlDetected": true
+    },
+    "localStorage": 0,
+    "sessionStorage": 0
+  },
+  "phase3": {
+    "rounds": 25,
+    "oneWinner": 25,
+    "bothWon": 0,
+    "noWinner": 0,
+    "winsA": 17,
+    "winsB": 8,
+    "loserCodes": [
+      "P13_RECORD_CONFLICT"
+    ],
+    "agreeingReads": 25
+  },
+  "phase4": {
+    "sequences": 200,
+    "listed": 200,
+    "bound": 200,
+    "totalMs": 5012,
+    "meanMs": 25.06,
+    "p95Ms": 50.3,
+    "maxMs": 102.9,
+    "sealedBytes": 90505,
+    "budgetMs": 120000
+  },
+  "phase5": {
+    "requests": 6,
+    "foreign": 0,
+    "problems": 0
+  }
+}

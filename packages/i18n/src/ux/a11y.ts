@@ -24,12 +24,17 @@ export interface AccessibleNameInput {
  * @security Output is plain text for `aria-label`; set via setAttribute, never innerHTML.
  */
 export function buildAccessibleName(input: AccessibleNameInput): string {
-  const parts = [input.label, input.context, input.state, input.hint]
-    .map((p) => (p === undefined ? '' : clean(p)))
-    .filter((p) => p !== '');
-  if (parts.length === 0 || clean(input.label) === '') {
+  const rawLabel = input.label;
+  if (typeof rawLabel !== 'string') {
     throw new I18nError('bad-input', 'accessible name requires a non-empty label');
   }
+  const label = clean(rawLabel);
+  if (label === '') {
+    throw new I18nError('bad-input', 'accessible name requires a non-empty label');
+  }
+  const parts = [label, input.context, input.state, input.hint]
+    .map((p, idx) => (idx === 0 ? label : p === undefined ? '' : clean(p)))
+    .filter((p) => p !== '');
   const joined = parts.join(', ');
   if (joined.length <= MAX_NAME) return joined;
   let end = MAX_NAME - 1;
@@ -60,6 +65,7 @@ export function buildLiveRegionMessage(
   politeness: Politeness = 'polite',
   previous?: string,
 ): LiveRegionMessage {
+  if (typeof message !== 'string') throw new I18nError('bad-input', 'live message must be non-empty');
   let text = clean(message);
   if (text === '') throw new I18nError('bad-input', 'live message must be non-empty');
   if (previous !== undefined && previous === text) text = `${text}\u00a0`;
@@ -73,6 +79,7 @@ export function buildLiveRegionMessage(
 
 /** Parse `#rgb` or `#rrggbb` to 0-255 channels, or undefined. Alpha is unsupported on purpose. */
 export function parseHexColor(hex: string): readonly [number, number, number] | undefined {
+  if (typeof hex !== 'string' || (hex.length !== 4 && hex.length !== 7)) return undefined;
   const m = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.exec(hex);
   if (m === null) return undefined;
   let h = m[1] ?? '';
@@ -152,7 +159,22 @@ export function validateFocusOrder(
 ): A11yFinding[] {
   const out: A11yFinding[] = [];
   const seen = new Set<string>();
-  for (const it of items) {
+  const snapped: FocusItem[] = [];
+  for (let i = 0; i < items.length; i++) {
+    const raw = items[i];
+    if (raw === undefined) continue;
+    const rawTabIndex = raw.tabIndex;
+    const rawHidden = raw.hidden;
+    const rawDisabled = raw.disabled;
+    const rawRect = raw.rect;
+    const it: FocusItem = {
+      id: raw.id,
+      ...(rawTabIndex === undefined ? {} : { tabIndex: rawTabIndex }),
+      ...(rawHidden === undefined ? {} : { hidden: rawHidden }),
+      ...(rawDisabled === undefined ? {} : { disabled: rawDisabled }),
+      ...(rawRect === undefined ? {} : { rect: { x: rawRect.x, y: rawRect.y } }),
+    };
+    snapped.push(it);
     if (seen.has(it.id)) {
       out.push({ code: 'duplicate-id', severity: 'error', id: it.id, message: 'duplicate id in focus list' });
     }
@@ -182,7 +204,7 @@ export function validateFocusOrder(
       });
     }
   }
-  const reachable = items.filter(
+  const reachable = snapped.filter(
     (i) =>
       i.rect !== undefined &&
       i.hidden !== true &&
@@ -278,20 +300,41 @@ export function validateAriaLabels(nodes: readonly AriaNode[]): A11yFinding[] {
   const out: A11yFinding[] = [];
   const ids = new Set<string>();
   const byId = new Map<string, AriaNode>();
-  for (const n of nodes) {
+  const snapped: AriaNode[] = [];
+  for (let i = 0; i < nodes.length; i++) {
+    const raw = nodes[i];
+    if (raw === undefined) continue;
+    const rawName = raw.name;
+    const rawLabelledBy = raw.labelledBy;
+    const rawDescribedBy = raw.describedBy;
+    const rawFocusable = raw.focusable;
+    const rawAriaHidden = raw.ariaHidden;
+    const rawVisibleText = raw.visibleText;
+    const n: AriaNode = {
+      id: raw.id,
+      role: raw.role,
+      ...(rawName === undefined ? {} : { name: rawName }),
+      ...(rawLabelledBy === undefined ? {} : { labelledBy: [...rawLabelledBy] }),
+      ...(rawDescribedBy === undefined ? {} : { describedBy: [...rawDescribedBy] }),
+      ...(rawFocusable === undefined ? {} : { focusable: rawFocusable }),
+      ...(rawAriaHidden === undefined ? {} : { ariaHidden: rawAriaHidden }),
+      ...(rawVisibleText === undefined ? {} : { visibleText: rawVisibleText }),
+    };
+    snapped.push(n);
     if (ids.has(n.id))
       out.push({ code: 'duplicate-id', severity: 'error', id: n.id, message: 'duplicate id' });
     ids.add(n.id);
     byId.set(n.id, n);
   }
   const textOf = (n: AriaNode): string => clean(n.name ?? n.visibleText ?? '');
-  for (const n of nodes) {
+  for (const n of snapped) {
     if (!KNOWN_ROLES.has(n.role)) {
+      const safeRole = typeof n.role === 'string' ? clean(n.role).slice(0, 30) : '';
       out.push({
         code: 'unknown-role',
         severity: 'error',
         id: n.id,
-        message: `unknown role ${n.role.slice(0, 30)}`,
+        message: `unknown role ${safeRole}`,
       });
     }
     const referenced = (n.labelledBy ?? []).map((r) => {

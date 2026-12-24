@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { createInvoice, generateKeys, openFresh } from './helpers';
+import { acknowledgeBackupWaiver, createInvoice, generateKeys, openFresh } from './helpers';
 
 test('passphrase invoice stays closed after a wrong passphrase and opens with the right one', async ({ page }) => {
   test.setTimeout(120_000);
@@ -60,6 +60,7 @@ test('encrypted seller vault survives reload, rejects a wrong passphrase, then u
 
   await page.getByLabel('Vault passphrase').fill(passphrase);
   await page.getByRole('button', { name: 'Unlock saved vault' }).click();
+  await acknowledgeBackupWaiver(page);
   await expect(page.getByText(metaAddress, { exact: true })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByLabel('Vault passphrase')).toHaveValue('');
 });

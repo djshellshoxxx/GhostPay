@@ -4,6 +4,7 @@ export type BuildProfile = 'full' | 'lean';
 
 export const PROFILE_ENV: 'GHOSTPAY_LOCAL_BUILD_PROFILE';
 export const REPORT_ENV: 'GHOSTPAY_LOCAL_MODULE_REPORT';
+export const ALLOW_FLAGS_ENV: 'GHOSTPAY_LEAN_EXCLUSION_TEST_ALLOW_FLAGS';
 export const EMBED_SDK_FILES: readonly string[];
 
 export interface ChunkModuleEntry {

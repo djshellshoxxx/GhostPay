@@ -51,6 +51,14 @@ Issue a receipt from an eligible scan result, review the fields, then explicitly
 stores the signed receipt; it never contributes to invoice matching or chain verification. A signature establishes that
 the corresponding private key signed the fields, not the person's identity or independent proof of payment.
 
+Binding a receipt to a signed invoice checks the payment announcement's settled block timestamp against the invoice
+time window (with a local clock-skew allowance before the quote timestamp, and strictly before `expiresAt`). Payments
+settled on time remain bindable even after wall-clock expiry, while late-settled payments or scans without a verified
+block timestamp are refused. Before signing a receipt, GhostPay also checks active encrypted reconciliation vault links
+on this device and refuses to bind or sign a payment already linked to another non-invalidated invoice; if the local
+vault cannot be opened or read, a notice discloses that the vault uniqueness check could not run (the receipt archive
+itself is not checked as a uniqueness conflict at signing time, and this check only sees links stored locally).
+
 The vault deduplicates receipt signatures and keeps at most 500 receipts and 500 invoice registrations per seller and
 chain. The archive offers individual deletion, deletion of all archived receipts, and a plaintext receipt export after
 confirmation. That export reveals payment details; keep it out of shared locations unless you intend to share them.
@@ -70,6 +78,11 @@ Locking the vault clears access from the current component; it does not erase st
   your encrypted seller keystore separately. A public seller-configuration QR cannot restore this archive.
 - Backup import first previews the merged counts, then requires activation. Imported observations are historical and
   untrusted until rescanned; known reorg invalidation is retained.
+- One vault holds at most 2,000 observations. The preview counts what the vault would hold after the import, so an
+  observation already stored here is not counted twice. If that total is over the limit, the preview says so and offers no
+  activation, and nothing is imported. Export what this device holds if you want to keep it, delete the observations here,
+  then preview the backup again. If another tab adds observations after the preview and the total is then over the limit,
+  activation refuses with the same message and changes nothing.
 - Deleting observations keeps invoice registrations, receipts and reorg invalidation history. Delete registrations and
   archived receipts separately in their sections. Removing a registration does not remove an existing observation link.
 - Clearing this site's data in browser settings removes the vault and other GhostPay site data. Back up what you need
@@ -78,3 +91,27 @@ Locking the vault clears access from the current component; it does not erase st
 If invalidation history reaches capacity, the vault becomes read-only; export and deletion still work. It retains that
 safety state so an old backup cannot revive invalidated observations. See [ADR-0026](../adr/ADR-0026-local-reconciliation-and-receipt-archive.md)
 for the exact format, limits and lifecycle.
+
+## If the stored data cannot be opened
+
+If the encrypted data stored for a seller and chain cannot be decrypted, or fails its checks (for example after storage
+corruption), the ledger does not read, export or change it. It shows a recovery view instead of the observations, and
+nothing is deleted until you choose to. While the data cannot be opened a scan cannot record observations in it, so that
+scan's saved checkpoint stops advancing.
+
+1. Choose **Export the stored text unchanged** and save `ghostpay-reconciliation-unreadable.json` in a private place.
+   The file may contain sensitive data. This vault cannot import it. Keep it in case the cause is fixed later.
+2. Under **Check the saved copy**, select the downloaded file. GhostPay checks the file on this device against the
+   exported data. If the download was canceled, export it again. If the stored text cannot be saved unchanged as UTF-8,
+   leave this browser's data intact.
+3. **Discard the unreadable data** becomes available only after the file matches. You must confirm again on the page.
+   GhostPay replaces the stored text with an empty encrypted ledger only if it still matches the export and still cannot
+   be opened. If another tab changed it first, nothing is discarded.
+
+Discarding loses the recorded observations, registered invoices, archived receipts and reorg invalidation history that the
+unreadable data held. The **Scan and receive** screen resumes from its saved checkpoint by default, and that checkpoint is
+already past the payments that were lost, so a plain rescan does not record them again. To record earlier payments, untick
+**Resume from checkpoint** (or choose **Clear checkpoint**) on that screen and scan from the block of your first payment.
+Because that invalidation history is gone, the empty ledger treats every observation in a backup made before the discard
+as invalidated when you restore it; a new verified scan can record it again. The marking uses this device's clock, so a
+device whose clock was set back after that backup was made may not mark all of its observations.

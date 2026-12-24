@@ -97,10 +97,10 @@ export function skeleton(ascii: string): string {
   return ascii
     .toLowerCase()
     .replace(/[-_]/g, '')
+    .replace(/[01i53]/g, (c) => ({ '0': 'o', '1': 'l', i: 'l', '5': 's', '3': 'e' })[c] ?? c)
     .replace(/rn/g, 'm')
     .replace(/vv/g, 'w')
-    .replace(/cl/g, 'd')
-    .replace(/[01i53]/g, (c) => ({ '0': 'o', '1': 'l', i: 'l', '5': 's', '3': 'e' })[c] ?? c);
+    .replace(/cl/g, 'd');
 }
 
 const RESERVED_SKELETONS: ReadonlySet<string> = new Set(RESERVED.map(skeleton));

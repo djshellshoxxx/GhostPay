@@ -1,8 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
 import { keccak256 } from 'viem';
-import { generateKeys } from './helpers';
+import { acknowledgeBackupWaiver, generateKeys } from './helpers';
 import { auditAccessibility, retainAccessibilityAudit } from './accessibility-audit';
-import { DESTINATION, installSweepNetwork, readSweepJournal, SWEEP_RPC } from './sweep-network';
+import { DESTINATION, installSweepNetwork, readSweepJournal, readSweepSnapshot, SWEEP_RPC } from './sweep-network';
+import { reviewSweep } from './sweep-review';
 
 // Real production-cost vault KDF on save, action step-up and reload unlock. No KDF/signing substitution.
 // Additional default-rule axe checkpoints run inside the same real signing and reload journey.
@@ -15,6 +16,7 @@ const PASS = 'violet comet maple lantern harbor';
 const nav = (page: Page) => page.getByRole('navigation', { name: 'Main' });
 const keys = (page: Page) => page.locator('section[aria-labelledby="keys-h"]');
 const sweep = (page: Page) => page.locator('section[aria-labelledby="sw-h"]');
+const review = (page: Page) => sweep(page).getByRole('button', { name: 'Review direct sweep', exact: true });
 const sign = (page: Page) => sweep(page).getByRole('button', { name: 'Sign and broadcast directly' });
 // A successful send also renders a separate Submitted summary. Check the durable attempt card, identified by its
 // read-only status control, rather than choosing an arbitrary matching title/hash. Notice titles include an icon/colon.
@@ -69,14 +71,23 @@ for (const outcome of ['success', 'unknown'] as const) {
     expect(workers.some((url) => /\/assets\/scanner\.worker-/.test(url))).toBe(true);
     await sweep(page).getByLabel('Destination address (your own wallet)').fill(DESTINATION);
     await sweep(page).getByLabel('Vault passphrase (required for each sweep action)').fill(PASS);
-    await expect(sign(page)).toBeEnabled();
+    await reviewSweep(sweep(page), { asset: 'USDC', balance: network.state.amount, destination: DESTINATION });
+    expect(network.state.raws).toHaveLength(0);
+    expect(await readSweepSnapshot(page)).toEqual([]);
     await auditAccessibility(page, `sweep-${outcome}-direct-signing-ready`);
     await sign(page).click();
     // The route deliberately holds the real signed raw transaction while the UI is busy and the journal is durable.
     await slowExpect.poll(() => network.state.handoffLocks.length).toBe(1);
+    // SI-P1-c: at the raw-broadcast boundary the authoritative IndexedDB snapshot already held exactly this lock.
+    await slowExpect.poll(() => network.state.handoffSnapshots.length).toBe(1);
+    const heldRaw = network.state.raws[0];
+    if (heldRaw === undefined) throw new Error('Expected the held raw transaction');
+    expect(network.state.handoffSnapshots[0]).toEqual([{ chainId: 84532, owner: mine.stealthAddress, nonce: 0, expectedHash: keccak256(heldRaw), status: 'unknown-after-handoff' }]);
     const working = sweep(page).getByRole('status').filter({ hasText: 'Working…' });
     await expect(working).toBeVisible();
     await expect(sign(page)).toBeDisabled();
+    await expect(review(page)).toBeDisabled();
+    await review(page).dispatchEvent('click');
     await sign(page).dispatchEvent('click');
     expect(network.state.raws).toHaveLength(1);
     // The route publishes its lock before asynchronous signer recovery finishes. Wait for the held response itself.
@@ -100,15 +111,18 @@ for (const outcome of ['success', 'unknown'] as const) {
     await expect(sign(page)).toBeDisabled();
     await expect(sweep(page).getByLabel('Vault passphrase (required for each sweep action)')).toHaveValue('');
     await expect.poll(() => readSweepJournal(page)).toMatchObject([{ nonce: 0, expectedHash, status: outcome === 'success' ? 'submitted' : 'unknown-after-handoff' }]);
+    expect(await readSweepSnapshot(page)).toEqual(await readSweepJournal(page)); // The mirror follows the authority.
     await sweep(page).getByRole('button', { name: 'Check status', exact: true }).click();
     await expect(sweep(page).getByRole('button', { name: 'Check status', exact: true })).toBeEnabled();
     await expect(sign(page)).toBeDisabled(); // An absent receipt does not erase the lock.
+    await expect(review(page)).toBeDisabled();
     await auditAccessibility(page, `sweep-${outcome}-pending-status-lock-retained`);
 
     await page.reload();
     await nav(page).getByRole('button', { name: 'Seller keys' }).click();
     await keys(page).getByLabel('Vault passphrase', { exact: true }).fill(PASS);
     await keys(page).getByRole('button', { name: 'Unlock saved vault' }).click();
+    await acknowledgeBackupWaiver(page);
     await slowExpect(keys(page).locator('code', { hasText: meta })).toBeVisible();
     await nav(page).getByRole('button', { name: 'Sweep', exact: true }).click();
     await expect(page.getByText('Choose a payment to sweep from Scan and receive.', { exact: true })).toBeVisible();
@@ -123,6 +137,8 @@ for (const outcome of ['success', 'unknown'] as const) {
     await expect(pendingAttempt(page).locator('code')).toHaveText(expectedHash);
     await sweep(page).getByLabel('Destination address (your own wallet)').fill(DESTINATION);
     await expect(sign(page)).toBeDisabled();
+    await expect(review(page)).toBeDisabled();
+    await review(page).dispatchEvent('click');
     await sign(page).dispatchEvent('click');
     expect(network.state.raws).toHaveLength(broadcastRequests);
     await expect.poll(() => readSweepJournal(page)).toMatchObject([{ nonce: 0, expectedHash }]);

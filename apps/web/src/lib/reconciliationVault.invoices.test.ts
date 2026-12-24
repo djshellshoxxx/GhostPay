@@ -448,7 +448,8 @@ describe('encrypted seller receipt archive', () => {
     await expect(vault.archiveReceipt({ ...receipt, amountMinorUnits: '1' })).rejects.toThrow(/valid signed receipt/);
     await expect(vault.archiveReceipt(receiptFor(rec(1), `0x${'1'.repeat(64)}`, 1))).rejects.toThrow(/scope/);
     const template = await vault.exportEncrypted();
-    const filler = Array.from({ length: MAX_ARCHIVED_RECEIPTS }, (_, i) => ({ receipt: { ...receipt, signature: i.toString(16).padStart(128, '0') }, archivedAt: 1 }));
+    // Distinct payments: the archive keeps one receipt per payment, and this checks only the capacity bound.
+    const filler = Array.from({ length: MAX_ARCHIVED_RECEIPTS }, (_, i) => ({ receipt: { ...receipt, txHash: `0x${(i + 0x1000).toString(16).padStart(64, '0')}`, signature: i.toString(16).padStart(128, '0') }, archivedAt: 1 }));
     store.data.set(`${scope.sellerKeyId}:${scope.chainId}`, encryptBody(template, doc({ receipts: filler })));
     await expect(vault.archiveReceipt(receipt)).rejects.toThrow(/At most 500 receipts/);
   });
@@ -525,6 +526,23 @@ describe('late payments in the encrypted reconciliation vault', () => {
     expect(await vault.read()).toMatchObject([{ invoiceDigest: invoice.invoiceDigest, lateAcceptedAt: decisionTime }]);
     await expect(vault.confirmProposal(final, synthetic(2).invoiceDigest, { current: [final], acceptLate: true })).rejects.toThrow(/single exact/);
     expect([...store.data.values()][0]).not.toContain(invoice.invoiceDigest.slice(2));
+  });
+
+  it('restores an accepted late decision from an encrypted backup as history only, never as current credit (REC-P1-04)', async () => {
+    const source = await unlocked();
+    const invoice = registrationFromInvoice(testInvoice(), 1);
+    await source.registerInvoice(invoice);
+    const late = rec(1, { blockTimestamp: String(invoice.expiresAt) });
+    await source.observeInvoicePayments([late]);
+    await source.confirmProposal(late, invoice.invoiceDigest, { current: [late], acceptLate: true });
+    expect(summarizeInvoicePayments(invoice, await source.read(), scope).kind).toBe('equal');
+
+    const restored = await unlocked();
+    await restored.activateImport(await restored.previewImport(await source.exportEncrypted()));
+    const records = await restored.read();
+    expect(records).toMatchObject([{ id: late.id, invoiceDigest: invoice.invoiceDigest, lateAcceptedAt: decisionTime, provenance: 'imported-history' }]);
+    // A restored decision is historical annotation: it never counts toward the invoice total until a current scan verifies it.
+    expect(summarizeInvoicePayments(invoice, records, scope).kind).toBe('unlinked');
   });
 
   it('withholds ambiguous amount/asset/chain/association and conflicting inclusions', async () => {

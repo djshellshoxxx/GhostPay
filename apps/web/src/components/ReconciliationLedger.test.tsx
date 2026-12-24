@@ -199,6 +199,31 @@ describe('encrypted reconciliation UI', () => {
     expect(await screen.findByText(/Unverified observation/)).toBeTruthy();
     expect(screen.queryByText(/Linked to a verified observation/)).toBeNull();
   });
+  it('invalidates the previous backup as soon as a replacement file is selected', async () => {
+    const backup = await vault.exportEncrypted();
+    const user = userEvent.setup();
+    render(panel({ matches: [] }));
+    await user.click(screen.getByRole('button', { name: 'Unlock encrypted reconciliation vault' }));
+    const input = await screen.findByLabelText<HTMLTextAreaElement>('Encrypted reconciliation backup');
+    const fileInput = screen.getByLabelText('Encrypted reconciliation backup file');
+    const preview = screen.getByRole<HTMLButtonElement>('button', { name: 'Preview encrypted backup' });
+    fireEvent.change(input, { target: { value: backup } });
+    expect(preview.disabled).toBe(false);
+
+    let failRead!: () => void;
+    const read = new Promise<string>((_, reject) => { failRead = () => reject(new Error('private-file-path')); });
+    fireEvent.change(fileInput, { target: { files: [{ size: 64, text: () => read }] } });
+    expect(input.value).toBe('');
+    expect(preview.disabled).toBe(true);
+    await act(async () => { failRead(); await read.catch(() => undefined); });
+    expect(screen.queryByText(/private-file-path/)).toBeNull();
+    expect(preview.disabled).toBe(true);
+
+    fireEvent.change(fileInput, { target: { files: [{ size: backup.length, text: () => Promise.resolve(backup) }] } });
+    await waitFor(() => expect(input.value).toBe(backup));
+    expect(preview.disabled).toBe(false);
+  });
+
   it('activates only a previewed encrypted backup as imported untrusted history', async () => {
     await vault.save(recordFromVerifiedMatch(match(), keyId));
     const backup = await vault.exportEncrypted();
@@ -258,7 +283,7 @@ describe('encrypted reconciliation UI', () => {
   });
   it('words the preview count as what activating would mark invalid, not as a future reorg (A-R4)', async () => {
     const preview = vi.spyOn(vault, 'previewImport');
-    for (const count of [1, 3]) preview.mockResolvedValueOnce({ recordCount: 4, invalidatedCount: count, readOnly: false, invoiceCount: 0, receiptCount: 0 });
+    for (const count of [1, 3]) preview.mockResolvedValueOnce({ recordCount: 4, invalidatedCount: count, readOnly: false, invoiceCount: 0, receiptCount: 0, mergedRecordCount: 4, recordLimit: 2000, overRecordLimit: false });
     const user = userEvent.setup();
     render(panel());
     await user.click(screen.getByRole('button', { name: 'Unlock encrypted reconciliation vault' }));
@@ -270,8 +295,22 @@ describe('encrypted reconciliation UI', () => {
       expect(screen.queryByText(/after a reorg/)).toBeNull();
     }
   });
+  it('withholds activation when merging would exceed the invoice or receipt archive limit', async () => {
+    vi.spyOn(vault, 'previewImport').mockResolvedValue({
+      recordCount: 0, invalidatedCount: 0, readOnly: false, invoiceCount: 1, receiptCount: 0,
+      mergedRecordCount: 0, recordLimit: 2000, overRecordLimit: false, overArchiveLimit: true,
+    });
+    const user = userEvent.setup();
+    render(panel());
+    await user.click(screen.getByRole('button', { name: 'Unlock encrypted reconciliation vault' }));
+    fireEvent.change(await screen.findByLabelText('Encrypted reconciliation backup'), { target: { value: 'encrypted' } });
+    await user.click(screen.getByRole('button', { name: 'Preview encrypted backup' }));
+    expect(await screen.findByText(/exceed the invoice registration or receipt archive limit/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Activate previewed historical records' })).toBeNull();
+    expect(data.size).toBe(0);
+  });
   it('rejects stale preview callbacks after encrypted input changes', async () => {
-    const staged = { recordCount: 4, invalidatedCount: 0, readOnly: false, invoiceCount: 0, receiptCount: 0 };
+    const staged = { recordCount: 4, invalidatedCount: 0, readOnly: false, invoiceCount: 0, receiptCount: 0, mergedRecordCount: 4, recordLimit: 2000, overRecordLimit: false };
     let release!: (value: typeof staged) => void;
     vi.spyOn(vault, 'previewImport').mockReturnValue(
       new Promise((resolve) => {

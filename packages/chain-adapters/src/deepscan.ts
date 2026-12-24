@@ -1,4 +1,4 @@
-import { checkAnnouncement, type CompressedPoint, type PublicAnnouncement, type SecretScalar } from '@ghostpay/core-crypto';
+import { checkAnnouncement, parseCompressedPoint, secretScalarFromBytes, type CompressedPoint, type PublicAnnouncement, type SecretScalar } from '@ghostpay/core-crypto';
 import type { Address } from './types.js';
 
 /** Result of {@link checkAnnouncementDeep}. */
@@ -25,6 +25,20 @@ export type DeepAnnouncementCheck =
  * @returns Match result.
  */
 export function checkAnnouncementDeep(a: PublicAnnouncement, viewingSecret: SecretScalar, spendingPublicKey: CompressedPoint): DeepAnnouncementCheck {
+  parseCompressedPoint(spendingPublicKey);
+  if (!(viewingSecret instanceof Uint8Array) || viewingSecret.length !== 32) {
+    secretScalarFromBytes(new Uint8Array(0));
+  }
+  if (typeof a !== 'object' || a === null || Array.isArray(a)) return { matches: false };
+  const raw = a as unknown as Record<string, unknown>;
+  if (
+    typeof raw['ephemeralPublicKey'] !== 'string' ||
+    typeof raw['stealthAddress'] !== 'string' ||
+    typeof raw['metadata'] !== 'string' ||
+    (raw['schemeId'] !== undefined && typeof raw['schemeId'] !== 'bigint')
+  ) {
+    return { matches: false };
+  }
   const r = checkAnnouncement(a, viewingSecret, spendingPublicKey, { ignoreViewTag: true });
   if (!r.matches) return { matches: false };
   return { matches: true, stealthAddress: r.stealthAddress, tagMatches: r.tagMatches === true };

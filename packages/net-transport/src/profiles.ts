@@ -76,6 +76,8 @@ interface SocksCommon extends Common {
 /** `tor-socks`: SOCKS5h to a local Tor. */
 export interface TorSocksConfig extends SocksCommon {
   readonly id: 'tor-socks';
+  /** Permit canonical v3 `.onion` (`http://` and `https://`) destinations over the Tor proxy. Default false. */
+  readonly allowOnion?: boolean;
 }
 
 /** `onion`: onion-service URLs over SOCKS5h. */
@@ -223,16 +225,41 @@ function buildProfile(
   };
 }
 
+const isAborted = (signal: AbortSignal | undefined): boolean => signal?.aborted === true;
+
 async function runProbe(t: RpcTransport, opts: SelfTestOptions): Promise<SelfTestCheck> {
   const probe = opts.probe as NonNullable<SelfTestOptions['probe']>;
+  const sig = opts.signal;
+  if (isAborted(sig)) return { id: 'probe-chain-id', ok: false, detail: 'aborted' };
+  let abortedBySignal = false;
   try {
-    if (opts.signal?.aborted === true) return { id: 'probe-chain-id', ok: false, detail: 'aborted' };
-    const text = await t.send(probe.url, '{"jsonrpc":"2.0","id":1,"method":"eth_chainId","params":[]}', { timeoutMs: 15_000, maxBytes: 4096 });
+    const sendPromise = t.send(probe.url, '{"jsonrpc":"2.0","id":1,"method":"eth_chainId","params":[]}', { timeoutMs: 15_000, maxBytes: 4096 });
+    let onAbort: (() => void) | undefined;
+    const text =
+      sig === undefined
+        ? await sendPromise
+        : await new Promise<string>((resolve, reject) => {
+            onAbort = (): void => {
+              abortedBySignal = true;
+              void sendPromise.catch(() => undefined);
+              reject(new Error('aborted'));
+            };
+            sig.addEventListener('abort', onAbort, { once: true });
+            if (isAborted(sig)) {
+              onAbort();
+              return;
+            }
+            sendPromise.then(resolve, reject);
+          }).finally(() => {
+            if (onAbort !== undefined) sig.removeEventListener('abort', onAbort);
+          });
+    if (abortedBySignal || isAborted(sig)) return { id: 'probe-chain-id', ok: false, detail: 'aborted' };
     const j = JSON.parse(text) as { result?: unknown };
     const want = `0x${probe.expectedChainId.toString(16)}`;
     const got = typeof j.result === 'string' ? j.result.toLowerCase().replace(/^0x0+(?=.)/, '0x') : '';
     return got === want ? { id: 'probe-chain-id', ok: true, detail: 'eth_chainId matched' } : { id: 'probe-chain-id', ok: false, detail: 'eth_chainId did not match' };
   } catch (e) {
+    if (abortedBySignal || isAborted(sig)) return { id: 'probe-chain-id', ok: false, detail: 'aborted' };
     return { id: 'probe-chain-id', ok: false, detail: e instanceof NetTransportError ? `failed: ${e.code}` : 'request failed' };
   }
 }
@@ -310,20 +337,25 @@ function socksTransport(
   });
 }
 
-function socksProfile(id: 'tor-socks' | 'onion' | 'nym-socks5', cfg: SocksCommon, experimental: boolean): TransportProfile {
+function socksProfile(id: 'tor-socks' | 'onion' | 'nym-socks5', cfg: SocksCommon & { readonly allowOnion?: boolean }, experimental: boolean): TransportProfile {
   assertTestnet(cfg.network);
   const proxy = parseProxyUrl(cfg.proxyUrl, cfg.allowNonLoopbackProxy === true ? { allowNonLoopback: true } : {});
   const isolate: Isolation = cfg.isolate ?? (id === 'nym-socks5' ? 'none' : 'per-purpose');
   const src = new CredentialSource(isolate, cfg.rand);
   const timeoutMs = cfg.connectTimeoutMs ?? DEFAULT_CONNECT_TIMEOUT_MS;
   requireConfig(Number.isInteger(timeoutMs) && timeoutMs > 0, 'connectTimeoutMs must be a positive integer');
+  const allowOnion = id === 'tor-socks' && cfg.allowOnion === true;
   const target = (url: string): ReturnType<typeof parseTargetUrl> => {
     if (id === 'onion') {
       const checked = validateOnionUrl(url, { allowHttp: true });
       return parseTargetUrl(checked, { allowPlainHttp: true });
     }
+    if (allowOnion && /^https?:\/\/[^/?#]*\.onion\.?(?:[:/?#]|$)/i.test(url)) {
+      const checked = validateOnionUrl(url, { allowHttp: true });
+      return parseTargetUrl(checked, { allowPlainHttp: true });
+    }
     const t = parseTargetUrl(url, cfg.allowPlainHttp === true ? { allowPlainHttp: true } : {});
-    if (t.host.endsWith('.onion')) throw new NetTransportError('ONION_URL', 'onion destinations need the onion profile');
+    if (t.host.replace(/\.+$/, '').endsWith('.onion')) throw new NetTransportError('ONION_URL', 'onion destinations need the onion profile');
     return t;
   };
   const extras: TlsExtras = { ca: cfg.tlsCa };

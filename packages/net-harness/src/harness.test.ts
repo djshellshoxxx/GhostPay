@@ -218,6 +218,13 @@ describe('socks5 server', () => {
     const f = track(await startSocks5Server({ forceReply: 5 }));
     const r3 = await exchange(f.port, [greet(0), connectReq('x.test', 80)], 12);
     expect(r3[3]).toBe(5);
+    const echo = track(await startHttpEcho({ responseBody: 'cb' }));
+    let tries = 0;
+    const cb = track(await startSocks5Server({ hosts: { 'cb.test': '127.0.0.1' }, forceReply: () => (++tries === 1 ? 4 : 0) }));
+    const rc1 = await exchange(cb.port, [greet(0), connectReq('cb.test', echo.port)], 12);
+    expect(rc1[3]).toBe(4);
+    const rc2 = await exchange(cb.port, [greet(0), connectReq('cb.test', echo.port), Buffer.from('GET / HTTP/1.0\r\n\r\n')], 500, 300);
+    expect(rc2.toString('latin1')).toContain('cb');
     const g = track(await startSocks5Server({ hosts: { 'far.test': '8.8.8.8' } }));
     const r4 = await exchange(g.port, [greet(0), connectReq('far.test', 80)], 12);
     expect(r4[3]).toBe(2);

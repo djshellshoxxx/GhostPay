@@ -1,0 +1,18 @@
+# Hardened local Tor SOCKS5h client configuration for GhostPay CLI (`ghostpay --tor`)
+# and local scanner/operator tools.
+# Verify syntax before starting: `tor --verify-config -f deploy/tor/torrc.client.example`
+
+DataDirectory /var/lib/tor-client
+Log notice stderr
+RunAsDaemon 0
+AvoidDiskWrites 1
+
+# Loopback-only SOCKS5h listener with RFC 1929 stream isolation.
+# Matches GhostPay's default proxy URL: `socks5h://127.0.0.1:9050`.
+SocksPort 127.0.0.1:9050 IsolateSOCKSAuth
+
+# Reject unsafe SOCKS4/SOCKS5 requests that resolve DNS locally.
+SafeSocks 1
+
+# Keep control port closed unless an operator explicitly enables CookieAuthentication.
+ControlPort 0

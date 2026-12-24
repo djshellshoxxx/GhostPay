@@ -48,3 +48,28 @@ export class TronAdapterError extends Error {
 export function fail(code: TronErrorCode): never {
   throw new TronAdapterError(code);
 }
+
+const TYPED_ARRAY_PROTO = Reflect.getPrototypeOf(Uint8Array.prototype) as object;
+const TA_TAG = (Reflect.getOwnPropertyDescriptor(TYPED_ARRAY_PROTO, Symbol.toStringTag) as { readonly get: (this: unknown) => string | undefined }).get;
+const TA_LEN = (Reflect.getOwnPropertyDescriptor(TYPED_ARRAY_PROTO, 'length') as { readonly get: (this: unknown) => number }).get;
+const TA_OFF = (Reflect.getOwnPropertyDescriptor(TYPED_ARRAY_PROTO, 'byteOffset') as { readonly get: (this: unknown) => number }).get;
+const TA_BUF = (Reflect.getOwnPropertyDescriptor(TYPED_ARRAY_PROTO, 'buffer') as { readonly get: (this: unknown) => ArrayBufferLike }).get;
+const AB_LEN = (Reflect.getOwnPropertyDescriptor(ArrayBuffer.prototype, 'byteLength') as { readonly get: (this: unknown) => number }).get;
+
+/** @internal Intrinsic unshared snapshot; rejects Proxy, forged toStringTag, SharedArrayBuffer, and detached buffers across realms. */
+export function snapshotUint8Array(v: unknown): Uint8Array | undefined {
+  if (!ArrayBuffer.isView(v)) return undefined;
+  try {
+    if (TA_TAG.call(v) !== 'Uint8Array') return undefined;
+    const buf = TA_BUF.call(v);
+    AB_LEN.call(buf);
+    if ((buf as { readonly detached?: boolean }).detached === true) return undefined;
+    const len = TA_LEN.call(v);
+    const off = TA_OFF.call(v);
+    const copy = new Uint8Array(len);
+    copy.set(new Uint8Array(buf, off, len));
+    return copy;
+  } catch {
+    return undefined;
+  }
+}

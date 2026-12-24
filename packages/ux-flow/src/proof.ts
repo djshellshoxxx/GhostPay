@@ -40,11 +40,24 @@ export function assertChainId(c: number): void {
  * @throws FlowError on invalid fields
  */
 export function encodeProof(p: Proof): string {
-  assertNonce(p.nonce);
-  assertChainId(p.chainId);
-  const t = normalizeTxHash(p.txHash);
-  if (t !== p.txHash) throw new FlowError('BAD_TX_HASH');
-  const json = `{"v":1,"n":"${p.nonce}","c":${p.chainId},"t":"${t}"}`;
+  if (typeof p !== 'object' || p === null || Array.isArray(p)) {
+    throw new FlowError('PROOF_FORMAT');
+  }
+  let nonce: string;
+  let chainId: number;
+  let rawTxHash: string;
+  try {
+    nonce = p.nonce;
+    chainId = p.chainId;
+    rawTxHash = p.txHash;
+  } catch {
+    throw new FlowError('PROOF_FORMAT');
+  }
+  assertNonce(nonce);
+  assertChainId(chainId);
+  const t = normalizeTxHash(rawTxHash);
+  if (t !== rawTxHash) throw new FlowError('BAD_TX_HASH');
+  const json = `{"v":1,"n":"${nonce}","c":${chainId},"t":"${t}"}`;
   return b64urlEncode(new TextEncoder().encode(json));
 }
 

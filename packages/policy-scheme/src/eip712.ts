@@ -150,13 +150,27 @@ export function policyDomain(chainId: number, account: Address): PolicyDomain {
  * @testVector policy-scheme.withdraws
  */
 export function policyDomainSeparator(domain: PolicyDomain): Hex {
+  if (typeof domain !== 'object' || domain === null) return fail('INVALID_INPUT', 'domain');
+  const name = domain.name;
+  const version = domain.version;
+  if (typeof name !== 'string' || typeof version !== 'string') return fail('INVALID_INPUT', 'domain');
+  const rawChain = domain.chainId as unknown;
+  const chainId =
+    typeof rawChain === 'bigint'
+      ? ((): bigint => {
+          const c = uint(rawChain, MAX_UINT256, 'chainId');
+          if (c === 0n) return fail('INVALID_INPUT', 'chainId');
+          return c;
+        })()
+      : BigInt(chainIdOf(rawChain));
+  const verifyingContract = nonZeroAddr(domain.verifyingContract, 'verifyingContract');
   const typeHash = keccak256(
     toHex('EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)'),
   );
   return keccak256(
     encodeAbiParameters(
       [{ type: 'bytes32' }, { type: 'bytes32' }, { type: 'bytes32' }, { type: 'uint256' }, { type: 'address' }],
-      [typeHash, keccak256(toHex(domain.name)), keccak256(toHex(domain.version)), BigInt(domain.chainId), domain.verifyingContract],
+      [typeHash, keccak256(toHex(name)), keccak256(toHex(version)), chainId, verifyingContract],
     ),
   );
 }
@@ -237,6 +251,7 @@ export interface WithdrawParams {
  * @testVector policy-scheme.withdraws
  */
 export function buildWithdrawTypedData(p: WithdrawParams): WithdrawTypedData {
+  if (typeof p !== 'object' || p === null) return fail('INVALID_INPUT', 'params');
   const domain = policyDomain(p.chainId, p.account);
   const token = addr(p.token, 'token');
   if (token === domain.verifyingContract) return fail('INVALID_INPUT', 'token equals account');
@@ -245,18 +260,32 @@ export function buildWithdrawTypedData(p: WithdrawParams): WithdrawTypedData {
   const deadline = uint(p.deadline, MAX_UINT256, 'deadline');
   const nonce = uint(p.nonce, MAX_UINT256, 'nonce');
   let limitLeafHash: Hex = ZERO_HASH;
-  if (p.limit !== null) {
-    const root = bytes32(p.limit.limitsRoot, 'limitsRoot');
+  const rawLimit = p.limit;
+  if (rawLimit !== null) {
+    if (typeof rawLimit !== 'object' || rawLimit === undefined) return fail('INVALID_INPUT', 'limit');
+    const root = bytes32(rawLimit.limitsRoot, 'limitsRoot');
     if (root === ZERO_HASH) return fail('INVALID_INPUT', 'limitsRoot is zero; pass limit: null');
-    const lp = p.limit.proof;
-    if (!verifyLimitProof(root, lp.leaf, lp.proof)) return fail('INVALID_PROOF');
+    const lp = rawLimit.proof;
+    if (typeof lp !== 'object' || lp === null) return fail('INVALID_PROOF');
+    const lpLimit = lp.limit;
+    const lpWindow = lp.windowSeconds;
+    const lpLeaf = lp.leaf;
+    const rawProof = lp.proof;
+    if (!Array.isArray(rawProof)) return fail('INVALID_HEX', 'proof');
+    const proofLen = rawProof.length;
+    const lpProof: Hex[] = [];
+    for (let i = 0; i < proofLen; i++) {
+      if (!Object.hasOwn(rawProof, i)) return fail('INVALID_HEX', `proof[${String(i)}]`);
+      lpProof.push(bytes32(rawProof[i], 'proof'));
+    }
+    if (!verifyLimitProof(root, lpLeaf, lpProof)) return fail('INVALID_PROOF');
     // Never trust caller-supplied limit data: recompute the leaf from (token, limit, window). This binds
     // the proof to the token being withdrawn and refuses an inner node passed as a leaf.
-    if (!isLimitLeaf({ token, limit: lp.limit, windowSeconds: lp.windowSeconds }, lp.leaf)) {
+    if (!isLimitLeaf({ token, limit: lpLimit, windowSeconds: lpWindow }, lpLeaf)) {
       return fail('INVALID_PROOF', 'leaf does not match token, limit and window');
     }
-    if (amount > lp.limit) return fail('INVALID_LIMIT', 'amount exceeds limit');
-    limitLeafHash = bytes32(lp.leaf, 'leaf');
+    if (amount > lpLimit) return fail('INVALID_LIMIT', 'amount exceeds limit');
+    limitLeafHash = bytes32(lpLeaf, 'leaf');
   }
   const message = { token, amount, deadline, nonce, limitLeafHash } satisfies WithdrawMessage;
   return finish(domain, 'Withdraw', message, policyStructHash('Withdraw', message));
@@ -355,10 +384,19 @@ function policyField(type: string, value: unknown, name: string): unknown {
  * The caller's `digest` must equal it. Nothing read from `td` (getters, inherited or hidden fields) reaches
  * the signer.
  */
+function hasExactOwnKeys(obj: object, expected: readonly string[]): boolean {
+  const own = Reflect.ownKeys(obj);
+  if (own.length !== expected.length) return false;
+  for (const k of expected) if (!Object.hasOwn(obj, k)) return false;
+  return true;
+}
+
+const DOMAIN_OWN_KEYS = ['name', 'version', 'chainId', 'verifyingContract'] as const;
+
 function rebuildPolicyDigest(td: unknown): Hex {
   try {
     if (typeof td !== 'object' || td === null) return fail('SIGNING_FAILED', 'not typed data');
-    const { domain: d, types, primaryType: pt, message: m, digest: claimed } = td as Readonly<Record<string, unknown>>;
+    const { domain: d, types, primaryType: pt, message: m, structHash: claimedStructHash, digest: claimed } = td as Readonly<Record<string, unknown>>;
     if (typeof pt !== 'string' || !Object.hasOwn(POLICY_TYPES, pt)) return fail('SIGNING_FAILED', 'unknown primary type');
     const primaryType = pt as keyof typeof POLICY_TYPES;
     const keys = typeof types === 'object' && types !== null ? Object.keys(types) : [];
@@ -366,18 +404,20 @@ function rebuildPolicyDigest(td: unknown): Hex {
       return fail('SIGNING_FAILED', 'types are not policy types');
     }
     // Exactly the four own fields of the contract's domain and no salt anywhere (own, inherited or not enumerable).
-    const domainKeys = typeof d === 'object' && d !== null ? Reflect.ownKeys(d).map(String).sort().join(',') : '';
-    if (domainKeys !== 'chainId,name,verifyingContract,version' || 'salt' in (d as object)) {
+    if (typeof d !== 'object' || d === null || !hasExactOwnKeys(d, DOMAIN_OWN_KEYS) || 'salt' in d) {
       return fail('SIGNING_FAILED', 'domain is not the policy account domain');
     }
     const { name, version, chainId, verifyingContract } = d as Readonly<Record<string, unknown>>;
     if (name !== POLICY_DOMAIN_NAME || version !== POLICY_DOMAIN_VERSION) return fail('SIGNING_FAILED', 'domain is not the policy account domain');
     const domain = policyDomain(chainId as number, verifyingContract as Address);
     if (typeof m !== 'object' || m === null) return fail('SIGNING_FAILED', 'message');
+    const wantFields = POLICY_TYPES[primaryType].map((f) => f.name);
+    if (!hasExactOwnKeys(m, wantFields)) return fail('SIGNING_FAILED', 'message fields mismatch');
     const message: Record<string, unknown> = {};
     for (const f of POLICY_TYPES[primaryType]) message[f.name] = policyField(f.type, (m as Readonly<Record<string, unknown>>)[f.name], f.name);
-    const { digest } = finish(domain, primaryType, message, policyStructHash(primaryType, message));
-    if (claimed !== digest) return fail('SIGNING_FAILED', 'digest mismatch');
+    const sh = policyStructHash(primaryType, message);
+    const { digest } = finish(domain, primaryType, message, sh);
+    if (claimedStructHash !== sh || claimed !== digest) return fail('SIGNING_FAILED', 'digest mismatch');
     return digest;
   } catch (e) {
     if (e instanceof PolicySchemeError && e.code === 'SIGNING_FAILED') throw e;

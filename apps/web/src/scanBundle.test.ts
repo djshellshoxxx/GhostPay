@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -48,6 +48,18 @@ describe('scan-bundle', () => {
 
   it('passes a clean build', () => {
     expect(scan(build())).toEqual([]);
+  });
+
+  it('keeps the actual branded app entry compatible with the bundle privacy gate', () => {
+    const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+    expect(scan(build({}, { html }))).toEqual([]);
+  });
+
+  it('rejects the CDL destination in the app entry and executable bundle', () => {
+    const destination = 'https://djshellshoxxx.github.io/circuitdriftlabs/';
+    const html = GOOD_HTML.replace('</body>', `<a href="${destination}" rel="noreferrer">Circuit Drift Labs</a></body>`);
+    expect(scan(build({}, { html }))).toContainEqual(expect.stringContaining('unexpected origin'));
+    expect(scan(build({ 'dist/assets/a.js': `fetch("${destination}")` }))).toContainEqual(expect.stringContaining('unexpected origin'));
   });
 
   it('fails when dist is missing', () => {

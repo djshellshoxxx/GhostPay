@@ -23,6 +23,8 @@ GitHub Pages (static files) -> your browser (keys, invoices, scanning, signing) 
 
 The lean EVM profile only: Seller keys, Create invoice, Pay, Scan and receive, Sweep, Public registry (ERC-6538, testnet), Settings and About. Bitcoin, Solana, TRON, the experimental policy account (scheme 2), the tag archive and merchant embedding are not part of this build.
 
+Payment labels in the lean build stay encrypted in the browser profile. Clearing site data loses them. The seller keystore does not include labels. Only the full build offers encrypted tag archive export and import.
+
 A yellow banner at the top says that you are on the GitHub Pages mirror and whether payments are enabled:
 
 - **Demonstration build.** No deployment manifest is bundled, so every chain says "payments disabled". You can create keys, back them up, and create and open invoices, but you cannot pay, scan or sweep.
@@ -45,10 +47,11 @@ Details: [privacy limits](../user/privacy-limits.md), [receive and scan](../user
 
 ### Settings you must make yourself
 
-- **RPC URL per chain.** No provider is built in and no provider is substituted silently. Only `https://` and `wss://` URLs without a username, password or fragment are accepted. The app checks `eth_chainId` before use. A configured second RPC is used as a cross-check; if it cannot be opened the scan stops instead of continuing with one provider.
-- **Your own node.** Give it an HTTPS or WSS endpoint, or choose the local-proxy scan path in Settings, which accepts `http://127.0.0.1`, `http://localhost` or `http://[::1]` for scanning.
-- **Scan privacy.** A "private path required" setting (Tor Browser or a local proxy) blocks the scan when that path is not available instead of falling back to a direct connection.
-- **Idle lock.** After the configured idle time the app locks local tags and records, and clears seller keys from memory when they can be loaded again (encrypted storage, imported keys, or a downloaded backup that you verified). Keys that exist only in the tab, or whose only copy is a downloaded file you have not verified yet, are kept loaded and the app tells you to back them up or verify the backup. The deadline is a wall-clock check: a device that slept past it locks as soon as the page is visible or used again.
+- **RPC URL per chain.** Enter an HTTPS JSON-RPC endpoint without a username, password or fragment. It must allow browser requests from your site origin via CORS. WebSocket URLs are rejected. **Test** checks the reported chain ID only. No provider is built in.
+- **Save settings.** Choose **this session only** separately for each primary or second RPC you want to keep in page memory. Reloading clears these entries. Saved endpoints and scan overrides are otherwise stored in plaintext. Avoid keys in URLs.
+- **Second RPC.** An optional second provider sees scan queries and can reveal disagreements. If a scan needs that provider and cannot open it, the scan stops. Replace an old WebSocket entry with HTTPS. The app uses no automatic fallback.
+- **Scan privacy.** For a local proxy on Pages, use a trusted HTTPS JSON-RPC forwarder on `localhost`, `127.0.0.1` or `[::1]` with CORS configured. The Pages content security policy blocks cross-origin HTTP loopback requests. Choose **Require the private path** to block Direct mode and suppress the direct second RPC when using the proxy. Tor Browser mode uses the browser's existing route. See [Tor and RPC setup](tor-rpc-compatibility.md) for the limits of each mode.
+- **Idle lock.** After inactivity, GhostPay locks tags and suspends signing and scanning. It clears seller keys from memory when a complete external copy has been verified or imported. With only a browser vault or an unverified download, the keys remain available for encrypted recovery. A device that slept past the deadline locks as soon as the page is visible or used again.
 
 ### Typical flow (testnet beta)
 
@@ -218,7 +221,7 @@ Record them in a dated file under `docs/handoffs/`. Local anvil results do not c
 ### Limits of a GitHub Pages host
 
 - Only the `<meta>` CSP applies. `frame-ancestors`, `X-Frame-Options`, `X-Content-Type-Options`, `Permissions-Policy`, COOP/CORP and `Cache-Control` cannot be set, so the site can be framed (clickjacking) and the iframe embed mode is unavailable.
-- `connect-src 'self' https: wss:` is broad on purpose, because users choose their own RPCs.
+- `connect-src 'self' https: wss:` allows connections to user-chosen origins. The EVM RPC client accepts HTTPS endpoints only in the primary and second RPC fields.
 - GitHub (and anyone who controls the repository or its Actions) controls the code you run. Compare served files with `SHA256SUMS` from the workflow run.
 - ADR-0015 (hosting gating) and [ADR-0029](../adr/ADR-0029-github-pages-static-beta.md) record which hosting gates are met and which still need the owner.
 

@@ -89,6 +89,9 @@ Clean worktree. `npm ci --ignore-scripts && npm run build:libs`, Node 22.23.5, F
   and 2026-11-25. Eleven historical records carry AI-assisted dispositions (intended behaviour or analyser artifact) in
   [`docs/audits/security-remediation-20261118.md`](../audits/security-remediation-20261118.md). The CI job is not wired
   to a disposition checker, so it stays red. **Decision needed:** accept and wire the dispositions, or remediate.
+  Update 2026-12-02 (additive): a fingerprinted registry of all 13 records seen in retained reports (including SWC-113 PC 2272 from #763 and SWC-113 PC 2978) and a
+  report-only disposition checker are proposed; all entries await owner approval and the gate stays red. Options and
+  the ready-to-apply gate patch: [MYTHRIL_OWNER_DECISION_PACKET](../audits/MYTHRIL_OWNER_DECISION_PACKET.md).
 
 ## Unresolved security and owner decisions
 

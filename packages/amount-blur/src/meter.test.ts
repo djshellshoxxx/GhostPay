@@ -81,3 +81,50 @@ describe('copy lint (AB-H2)', () => {
     expect(findForbiddenWords('We do not claim it. Your payment is anonymous.')).toEqual(['anonymous']);
   });
 });
+
+describe('copy lint (AB-H2) negation scope', () => {
+  it('flags positive claims that an unrelated negation used to exempt', () => {
+    expect(findForbiddenWords('No fee, fully private.')).toEqual(['private']);
+    expect(findForbiddenWords('No KYC needed, anonymous payments.')).toEqual(['anonymous']);
+    expect(findForbiddenWords('Not only anonymous but untraceable.')).toEqual(['anonymous', 'untraceable']);
+    expect(findForbiddenWords('Your payment is not traceable and anonymous.')).toEqual(['anonymous']);
+    expect(findForbiddenWords('Blurring gives you anonymity.')).toEqual(['anonymity']);
+    expect(findForbiddenWords('Full privacy for every payment.')).toEqual(['privacy']);
+    expect(findForbiddenWords('Amounts are unlinkable and untraceability is built in.')).toEqual(['untraceability', 'unlinkable']);
+    expect(findForbiddenWords('Never slow - always private.')).toEqual(['private']);
+    expect(findForbiddenWords('Nothing to lose: private.')).toEqual(['private']);
+    expect(findForbiddenWords('No cost; anonymous.')).toEqual(['anonymous']);
+    expect(findForbiddenWords('Not slow, just private.')).toEqual(['private']);
+    expect(findForbiddenWords('Payments are anonymous.')).toEqual(['anonymous']);
+  });
+  it('still allows negations that govern the word', () => {
+    for (const s of [
+      'This does not make you anonymous.',
+      'No anonymity.',
+      'No hidden amounts.',
+      'Nothing here is hidden.',
+      'This cannot make payments untraceable.',
+      'Payments without privacy guarantees.',
+      // 'not A or B' negates both words (re-review round 2).
+      'Payments are not anonymous or untraceable.',
+      'Nothing is hidden or private.',
+      'Splitting is never anonymous or untraceable.',
+      'No anonymity or privacy.',
+    ]) {
+      expect(findForbiddenWords(s), s).toEqual([]);
+    }
+  });
+  it('stays linear on long text with no sentence break (re-review round 2)', () => {
+    const negated = 'no private '.repeat(20_000);
+    const t0 = performance.now();
+    expect(findForbiddenWords(negated)).toEqual([]);
+    const plain = `${'x '.repeat(100_000)}${'private '.repeat(2000)}`;
+    expect(findForbiddenWords(plain)).toHaveLength(2000);
+    // The quadratic version took about 59 s on the first input alone; linear work takes milliseconds.
+    expect(performance.now() - t0).toBeLessThan(2000);
+  });
+  it('ignores a negation word cut at the start of its look-back window', () => {
+    // 'knot' ends in 'not' but is not a negation; it sits just inside the 31-character reach.
+    expect(findForbiddenWords('A knot ties every payment so private.')).toEqual(['private']);
+  });
+});

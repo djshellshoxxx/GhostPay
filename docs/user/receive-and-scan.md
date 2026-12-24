@@ -11,9 +11,17 @@ Sellers do not get a notification when someone pays. The router (or a payer payi
 3. The app downloads announcement logs in ranges your RPC allows and tests each one in a background worker. A **view tag** (one byte per announcement) lets the scanner skip about 255 out of 256 non-matching announcements cheaply. It does not reduce what is downloaded.
 4. Matches appear under *Payments found*. A checkpoint lets you resume later.
 
+## Resume a scan
+
+Use the same seller keys, chain, scan mode and provider settings. The browser stores an encrypted checkpoint with the payment observations it covers. Select **Start scan** to check them again. A saved row alone cannot verify a payment or authorize a receipt. If a previous payment could not be checked, try again with the provider available. If the history limit removed older observations, start a new scan from a block before those payments.
+
+After moving to another browser or upgrading from a version that saved only a bookmark, rescan from your original start block. Older bookmarks are discarded because they cannot show which payments were found. Deleting the saved seller vault also clears the saved scan histories for this browser profile. Keep a verified copy of your keys first.
+
+If the browser refuses site storage, a warning identifies the scan as temporary. Keep the page open while you check payments. If encrypted storage instead reports a conflict, damage or a full device, resolve that problem before resuming. A rescan cannot reconstruct private labels or invoice decisions.
+
 ## What your RPC provider learns
 
-The RPC provider sees your IP address and which blocks and addresses you ask about, and it can see that you are scanning GhostPay announcements. It does not receive your viewing key. For better privacy run your own node or use an RPC you trust; see [Run a local scanner and RPC](../operators/local-scanner-and-rpc.md).
+The RPC provider sees your IP address and which blocks and addresses you ask about, and it can see that you are scanning GhostPay announcements. On resume, a provider can identify the past blocks you check again and associate receipt lookups with saved payments. It does not receive your viewing key. For better privacy run your own node or use an RPC you trust; see [Run a local scanner and RPC](../operators/local-scanner-and-rpc.md).
 
 ## Do not trust the amount shown on a match
 

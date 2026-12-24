@@ -62,7 +62,7 @@ export interface Invoice {
   /** 16 random bytes, lowercase hex (32 chars). */
   readonly nonce: string;
   readonly fiat: { readonly currency: string; readonly minorUnits: string };
-  /** `'native'` or a lowercase 0x address. */
+  /** `'native'` or a non-zero lowercase 0x address. */
   readonly token: string;
   readonly amountPolicy: AmountPolicy;
   readonly quote: Quote;
@@ -112,6 +112,7 @@ const CURRENCY_RE = /^[A-Z]{3}$/;
 const SOURCE_RE = /^[a-z0-9][a-z0-9._:-]{0,63}$/;
 const NONCE_RE = /^[0-9a-f]{32}$/;
 const ADDRESS_RE = /^0x[0-9a-f]{40}$/;
+const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
 const META_RE = /^st:eth:0x([0-9a-f]{132})$/;
 const PUBKEY_RE = /^(?:02|03)[0-9a-f]{64}$/;
 const MAX_UINT256 = (1n << 256n) - 1n;
@@ -125,6 +126,22 @@ function fail(path: string): never {
   throw new SchemaError(path);
 }
 
+// A programmatic invoice can expose different terms via a Proxy's descriptor
+// and get traps. Reject declared accessors before reading, then validate and
+// sign only the single observed value that agrees with its data descriptor.
+function dataField(source: object, key: string, path: string, enumerable = true): unknown {
+  try {
+    const field = Object.getOwnPropertyDescriptor(source, key);
+    if (field?.enumerable === enumerable && Object.hasOwn(field, 'value')) {
+      const value: unknown = Reflect.get(source, key);
+      if (Object.is(value, field.value)) return value;
+    }
+  } catch {
+    // A throwing trap can include caller data in its error.
+  }
+  return fail(path);
+}
+
 function record(
   v: unknown,
   path: string,
@@ -134,10 +151,15 @@ function record(
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return fail(path);
   const proto: unknown = Object.getPrototypeOf(v);
   if (proto !== null && proto !== Object.prototype) return fail(path);
-  const rec = v as Record<string, unknown>;
-  for (const k of Object.keys(rec)) if (!allowed.includes(k)) return fail(path);
+  // Only own enumerable data can be part of signed JSON. Never invoke accessors or
+  // admit inherited values when reading required or optional fields.
+  const rec = Object.create(null) as Record<string, unknown>;
+  for (const key of Reflect.ownKeys(v)) {
+    if (typeof key !== 'string' || !allowed.includes(key)) return fail(path);
+    rec[key] = dataField(v, key, path);
+  }
   for (const k of required)
-    if (!(k in rec) || rec[k] === undefined) return fail(path === '$' ? k : `${path}.${k}`);
+    if (rec[k] === undefined) return fail(path === '$' ? k : `${path}.${k}`);
   return rec;
 }
 
@@ -189,12 +211,14 @@ function text(v: unknown, path: string, max: number, allowLf = false): string {
 }
 
 function validateLineItems(v: unknown, path: string): readonly LineItem[] {
-  if (!Array.isArray(v) || v.length > MAX_LINE_ITEMS) return fail(path);
-  // Array#map skips holes; visit every slot so missing items fail validation too.
-  return Array.from(v as unknown[], (raw, i) => {
+  if (!Array.isArray(v)) return fail(path);
+  const length = safeInt(dataField(v, 'length', path, false), path, 0, MAX_LINE_ITEMS);
+  // Dense indices and length only. A custom iterator could substitute a different list.
+  if (Reflect.ownKeys(v).length !== length + 1) return fail(path);
+  return Array.from({ length }, (_, i) => {
     const p = `${path}[${i}]`;
     const r = record(
-      raw,
+      dataField(v, String(i), p),
       p,
       ['description', 'quantity', 'unitMinorUnits'],
       ['description', 'quantity', 'unitMinorUnits'],
@@ -275,6 +299,7 @@ export function validateInvoice(value: unknown): Invoice {
 
   const tokenRaw = r['token'];
   const token = tokenRaw === 'native' ? 'native' : matching(tokenRaw, 'token', ADDRESS_RE);
+  if (token === ZERO_ADDRESS) fail('token');
 
   const ap = record(r['amountPolicy'], 'amountPolicy', ['mode', 'tokenAmount'], ['mode']);
   let amountPolicy: AmountPolicy;
@@ -381,7 +406,7 @@ export function randomBytes(length: number, rng?: RandomSource): Uint8Array<Arra
 }
 
 /**
- * Creates a validated v1 invoice with a fresh 128-bit random nonce.
+ * Creates a validated invoice with a fresh 128-bit random nonce.
  *
  * @remarks Fills `v` (1, or 2 when `bufferPolicy` is given), `schemeId: 1` and `nonce` (16 bytes from
  * `crypto.getRandomValues`, lowercase hex) and validates the result. The
@@ -395,6 +420,9 @@ export function randomBytes(length: number, rng?: RandomSource): Uint8Array<Arra
  * @testVector invoice-v1-sample
  */
 export function createInvoice(input: NewInvoice, rng?: RandomSource): Invoice {
+  // Snapshot before spreading so version selection and validation see the
+  // same policy. Generated fields always replace any values from the caller.
+  const fields = record(input, '$', INVOICE_KEYS, []);
   const nonce = bytesToHex(randomBytes(16, rng));
-  return validateInvoice({ ...input, v: input.bufferPolicy === undefined ? 1 : 2, schemeId: 1, nonce });
+  return validateInvoice({ ...fields, v: fields['bufferPolicy'] === undefined ? 1 : 2, schemeId: 1, nonce });
 }

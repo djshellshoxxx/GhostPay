@@ -1,0 +1,255 @@
+{
+  "schema": "ghostpay.p13-fuzz-ledger/v2",
+  "date": "20261209",
+  "headSha": "9e225cbd98c8f6d369f41b84ee74b71c734ad54d",
+  "workingTreeChanges": [
+    "M packages/confidential-amounts/DEVIATIONS.md",
+    " M packages/confidential-amounts/browser/harness.ts",
+    " M packages/confidential-amounts/browser/run.mjs",
+    " M packages/confidential-amounts/package.json",
+    "?? packages/confidential-amounts/.vitest/",
+    "?? packages/confidential-amounts/scripts/",
+    "?? packages/confidential-amounts/src/future/p13/qual.claims.test.ts",
+    "?? packages/confidential-amounts/src/future/p13/qual.terms-modes.test.ts",
+    "?? packages/confidential-amounts/src/future/p13/security.mutants.test.ts",
+    "?? packages/confidential-amounts/src/qual-scripts.test.ts",
+    "?? packages/confidential-amounts/src/qual.ct1.test.ts",
+    "?? packages/confidential-amounts/src/qual.sdk-pins.test.ts",
+    "?? packages/confidential-amounts/src/qual.testutil.ts",
+    "?? packages/confidential-amounts/src/security.mutants.test.ts"
+  ],
+  "nodeVersion": "v22.23.5",
+  "fastCheckVersion": "4.10.2",
+  "command": "node scripts/p13-qual-fuzz.mjs --runs 100000 --min-per-property 100000 --min-aggregate 1000000 --date 20261209",
+  "perJobCommand": "P13_QUAL_RUNS=100000 P13_QUAL_LEDGER=<ledger> npx vitest run <file> [-t <describe>] --coverage=false",
+  "jobs": [
+    {
+      "file": "src/qual.ct1.test.ts"
+    },
+    {
+      "file": "src/qual.sdk-pins.test.ts"
+    },
+    {
+      "file": "src/future/p13/qual.terms-modes.test.ts"
+    },
+    {
+      "file": "src/future/p13/qual.claims.test.ts",
+      "grep": "one transaction hash settles"
+    },
+    {
+      "file": "src/future/p13/qual.claims.test.ts",
+      "grep": "claim salt removed"
+    }
+  ],
+  "counting": "one row per property name (max executed runs); repeated rows are collapsed, never summed; precondition skips are not counted",
+  "thresholds": {
+    "perCriticalProperty": 100000,
+    "aggregate": 1000000
+  },
+  "verdict": "thresholds met",
+  "totals": {
+    "properties": 19,
+    "criticalProperties": 19,
+    "aggregateRuns": 1900000,
+    "criticalAggregateRuns": 1900000,
+    "repeatedLedgerRowsCollapsed": 0,
+    "wallMsElapsed": 1216703,
+    "wallMsSumOfProperties": 2931275,
+    "jobsRunConcurrently": true
+  },
+  "problems": [],
+  "properties": [
+    {
+      "name": "calldata.assert-proof-bytes-format-and-cap",
+      "file": "src/qual.ct1.test.ts",
+      "critical": true,
+      "runs": 100000,
+      "skips": 0,
+      "seed": 20261209,
+      "wallMs": 8935
+    },
+    {
+      "name": "claims.one-hash-one-record",
+      "file": "src/future/p13/qual.claims.test.ts",
+      "critical": true,
+      "runs": 100000,
+      "skips": 0,
+      "seed": 20261209,
+      "wallMs": 1213742
+    },
+    {
+      "name": "claims.salt-removed-with-claims-fails-closed",
+      "file": "src/future/p13/qual.claims.test.ts",
+      "critical": true,
+      "runs": 100000,
+      "skips": 0,
+      "seed": 20261209,
+      "wallMs": 749319
+    },
+    {
+      "name": "ct1.backend.evidence-gate",
+      "file": "src/qual.ct1.test.ts",
+      "critical": true,
+      "runs": 100000,
+      "skips": 0,
+      "seed": 20261209,
+      "wallMs": 36917
+    },
+    {
+      "name": "ct1.decryption-proof.mutation-oracle",
+      "file": "src/qual.ct1.test.ts",
+      "critical": true,
+      "runs": 100000,
+      "skips": 0,
+      "seed": 20261209,
+      "wallMs": 5557
+    },
+    {
+      "name": "ct1.decryption-proof.synthetic-structure-oracle",
+      "file": "src/qual.ct1.test.ts",
+      "critical": true,
+      "runs": 100000,
+      "skips": 0,
+      "seed": 20261209,
+      "wallMs": 15330
+    },
+    {
+      "name": "ct1.handle.kind-oracle",
+      "file": "src/qual.ct1.test.ts",
+      "critical": true,
+      "runs": 100000,
+      "skips": 0,
+      "seed": 20261209,
+      "wallMs": 3187
+    },
+    {
+      "name": "ct1.input-evidence.mutation-oracle",
+      "file": "src/qual.ct1.test.ts",
+      "critical": true,
+      "runs": 100000,
+      "skips": 0,
+      "seed": 20261209,
+      "wallMs": 6045
+    },
+    {
+      "name": "ct1.input-proof.synthetic-structure-oracle",
+      "file": "src/qual.ct1.test.ts",
+      "critical": true,
+      "runs": 100000,
+      "skips": 0,
+      "seed": 20261209,
+      "wallMs": 20770
+    },
+    {
+      "name": "ct1.parser-totality.random-bytes",
+      "file": "src/qual.ct1.test.ts",
+      "critical": true,
+      "runs": 100000,
+      "skips": 0,
+      "seed": 20261209,
+      "wallMs": 3802
+    },
+    {
+      "name": "ct1.parser-totality.strings-and-anything",
+      "file": "src/qual.ct1.test.ts",
+      "critical": true,
+      "runs": 100000,
+      "skips": 0,
+      "seed": 20261209,
+      "wallMs": 12525
+    },
+    {
+      "name": "ct1.uint64-range",
+      "file": "src/qual.ct1.test.ts",
+      "critical": true,
+      "runs": 100000,
+      "skips": 0,
+      "seed": 20261209,
+      "wallMs": 998
+    },
+    {
+      "name": "modes.selectable-fail-closed",
+      "file": "src/future/p13/qual.terms-modes.test.ts",
+      "critical": true,
+      "runs": 100000,
+      "skips": 0,
+      "seed": 20261209,
+      "wallMs": 9374
+    },
+    {
+      "name": "sdk.key-pin-and-readback-oracle",
+      "file": "src/qual.sdk-pins.test.ts",
+      "critical": true,
+      "runs": 100000,
+      "skips": 0,
+      "seed": 20261209,
+      "wallMs": 11636
+    },
+    {
+      "name": "sdk.preset-vs-manifest-oracle",
+      "file": "src/qual.sdk-pins.test.ts",
+      "critical": true,
+      "runs": 100000,
+      "skips": 0,
+      "seed": 20261209,
+      "wallMs": 5755
+    },
+    {
+      "name": "terms.bind-only-named-invoice",
+      "file": "src/future/p13/qual.terms-modes.test.ts",
+      "critical": true,
+      "runs": 100000,
+      "skips": 0,
+      "seed": 20261209,
+      "wallMs": 559412
+    },
+    {
+      "name": "terms.resolve-no-downgrade",
+      "file": "src/future/p13/qual.terms-modes.test.ts",
+      "critical": true,
+      "runs": 100000,
+      "skips": 169,
+      "seed": 20261209,
+      "wallMs": 225200
+    },
+    {
+      "name": "terms.settlement-mode-only-bound",
+      "file": "src/future/p13/qual.terms-modes.test.ts",
+      "critical": true,
+      "runs": 100000,
+      "skips": 0,
+      "seed": 20261209,
+      "wallMs": 4623
+    },
+    {
+      "name": "terms.single-char-tamper-rejected",
+      "file": "src/future/p13/qual.terms-modes.test.ts",
+      "critical": true,
+      "runs": 100000,
+      "skips": 840,
+      "seed": 20261209,
+      "wallMs": 38148
+    }
+  ],
+  "criticalDescriptions": {
+    "ct1.input-evidence.mutation-oracle": "encrypt evidence (handle and input proof) under byte mutation, resizing and case change: accepted exactly when the independent oracle accepts",
+    "ct1.decryption-proof.mutation-oracle": "KMS public-decryption proof (v0 and v1) under byte mutation and resizing: accepted exactly when the oracle accepts",
+    "ct1.input-proof.synthetic-structure-oracle": "synthetic input proofs: numHandles, signer count and cap, declared count, extraData 0x00, embedded handle, v/r/s low-s and duplicate rules",
+    "ct1.decryption-proof.synthetic-structure-oracle": "synthetic KMS proofs: signer count and cap, truncation, extraData empty or 0x01||non-zero context, signature rules",
+    "ct1.handle.kind-oracle": "handle chain, euint64 type, version and input/computed/any index kind, with the caller-selected error code",
+    "ct1.parser-totality.random-bytes": "random bytes: only the documented refusal, decided by the oracle",
+    "ct1.parser-totality.strings-and-anything": "strings and any value: CtError with the documented code, never a raw error (evidence, handle, uint64, proof bytes)",
+    "ct1.uint64-range": "decrypted cleartext accepted only in [0, 2^64 - 1] and returned unchanged",
+    "ct1.backend.evidence-gate": "ZamaBackend passes to calldata exactly the evidence the oracle accepts and always closes the session",
+    "calldata.assert-proof-bytes-format-and-cap": "assertProofBytes: non-empty whole-byte 0x hex of at most 64 KiB only, INVALID_INPUT without echo otherwise",
+    "sdk.preset-vs-manifest-oracle": "SDK chain preset vs pinned manifest, field by field: MANIFEST_MISMATCH before any signer exists",
+    "sdk.key-pin-and-readback-oracle": "key metadata, unpinned fail-closed encrypt, decrypt-only sessions, key read-back once per session, failure not remembered",
+    "terms.single-char-tamper-rejected": "any single-character change to signed terms fails verification or binding",
+    "terms.resolve-no-downgrade": "present terms never resolve to standard unless they are verified standard terms bound to this invoice",
+    "terms.bind-only-named-invoice": "terms bind only to the invoice, chain and signer they name",
+    "terms.settlement-mode-only-bound": "assertSettlementMode returns only the bound, offered and selectable mode, else the documented refusal",
+    "modes.selectable-fail-closed": "no gate configuration makes a mode other than standard selectable",
+    "claims.one-hash-one-record": "one transaction hash settles at most one record, across tabs and concurrent claims; storage key classes; no hash in keys or values",
+    "claims.salt-removed-with-claims-fails-closed": "a removed, corrupted or truncated claim salt with claims present fails closed for a fresh store and is never replaced"
+  }
+}

@@ -2,7 +2,14 @@ import { bytesToNumberBE } from '@noble/curves/utils.js';
 import { encodeAddress } from './address.js';
 import { compress, mulG, pointFromCompressed, ser32, strictScalar, taggedHash, type Pt } from './ecc.js';
 import { fail } from './errors.js';
-import type { ChainParams } from './params.js';
+import {
+  isRecord,
+  markTrustedLabelTable,
+  requireOwnProp,
+  snapshotArray,
+  snapshotScalar,
+} from './guards.js';
+import { defineChainParams, type ChainParams } from './params.js';
 import { wrapSecret, zeroize, type CompressedPoint, type SecretScalar } from './secret.js';
 
 /** Label index reserved for change outputs (BIP-352 "Creating outputs" and "Scanning"). */
@@ -10,8 +17,10 @@ export const CHANGE_LABEL = 0;
 
 /** @internal Validates a label index. */
 export function checkLabel(m: number): number {
-  if (!Number.isInteger(m) || m < 0 || m > 0xffffffff) return fail('INVALID_LABEL');
-  return m;
+  if (typeof m !== 'number' || !Number.isInteger(m) || m < 0 || m > 0xffffffff) {
+    return fail('INVALID_LABEL');
+  }
+  return m === 0 ? 0 : m;
 }
 
 /**
@@ -20,17 +29,20 @@ export function checkLabel(m: number): number {
  * @param scanSecret `b_scan`.
  * @param m Label index in [0, 2^32-1].
  * @returns The tweak as a secret scalar.
- * @throws {BtcFamilyError} `INVALID_LABEL`, `TWEAK_INVALID` (hash is 0 or >= n).
+ * @throws {BtcFamilyError} `INVALID_LABEL`, `INVALID_SCALAR`, `TWEAK_INVALID` (hash is 0 or >= n).
  * @security Derived from the scan secret: treat as secret.
  */
 export function labelTweak(scanSecret: SecretScalar, m: number): SecretScalar {
-  checkLabel(m);
-  const h = taggedHash('BIP0352/Label', scanSecret, ser32(m));
+  const index = checkLabel(m);
+  const scan = snapshotScalar(scanSecret, 'INVALID_SCALAR');
+  let h: Uint8Array | undefined;
   try {
+    h = taggedHash('BIP0352/Label', scan, ser32(index));
     if (strictScalar(h) === null) return fail('TWEAK_INVALID');
     return wrapSecret(h);
   } finally {
-    zeroize(h);
+    if (h !== undefined) zeroize(h);
+    zeroize(scan);
   }
 }
 
@@ -41,7 +53,7 @@ export function labelTweak(scanSecret: SecretScalar, m: number): SecretScalar {
  * @param scanSecret `b_scan`.
  * @param m Label index (0 is the change label; see {@link changeAddress}).
  * @returns `B_m`.
- * @throws {BtcFamilyError} `INVALID_LABEL`, `TWEAK_INVALID`, `INVALID_POINT`, `DERIVED_KEY_INVALID`.
+ * @throws {BtcFamilyError} `INVALID_LABEL`, `INVALID_SCALAR`, `TWEAK_INVALID`, `INVALID_POINT`, `DERIVED_KEY_INVALID`.
  * @security Public output; the input scan secret must stay private.
  */
 export function labeledSpendPublicKey(
@@ -71,7 +83,11 @@ export function silentPaymentAddress(
   params: ChainParams,
   keys: Pick<AddressKeys, 'scanPublicKey' | 'spendPublicKey'>,
 ): string {
-  return encodeAddress(params, keys.scanPublicKey, keys.spendPublicKey);
+  const chain = defineChainParams(params);
+  if (!isRecord(keys)) return fail('INVALID_INPUT');
+  const scanPublicKey = requireOwnProp(keys, 'scanPublicKey', 'INVALID_INPUT') as Uint8Array;
+  const spendPublicKey = requireOwnProp(keys, 'spendPublicKey', 'INVALID_INPUT') as Uint8Array;
+  return encodeAddress(chain, scanPublicKey, spendPublicKey);
 }
 
 /**
@@ -82,21 +98,27 @@ export function silentPaymentAddress(
  * @throws {BtcFamilyError} `RESERVED_LABEL`, `INVALID_LABEL`.
  */
 export function labeledAddress(params: ChainParams, keys: AddressKeys, m: number): string {
-  checkLabel(m);
-  if (m === CHANGE_LABEL) return fail('RESERVED_LABEL');
-  return encodeAddress(
-    params,
-    keys.scanPublicKey,
-    labeledSpendPublicKey(keys.spendPublicKey, keys.scanSecret, m),
-  );
+  const index = checkLabel(m);
+  if (index === CHANGE_LABEL) return fail('RESERVED_LABEL');
+  const chain = defineChainParams(params);
+  if (!isRecord(keys)) return fail('INVALID_INPUT');
+  const scanSecret = requireOwnProp(keys, 'scanSecret', 'INVALID_INPUT') as SecretScalar;
+  const scanPublicKey = requireOwnProp(keys, 'scanPublicKey', 'INVALID_INPUT') as Uint8Array;
+  const spendPublicKey = requireOwnProp(keys, 'spendPublicKey', 'INVALID_INPUT') as Uint8Array;
+  return encodeAddress(chain, scanPublicKey, labeledSpendPublicKey(spendPublicKey, scanSecret, index));
 }
 
 /** The address carrying the reserved change label (`m = 0`), for a wallet paying its own change. */
 export function changeAddress(params: ChainParams, keys: AddressKeys): string {
+  const chain = defineChainParams(params);
+  if (!isRecord(keys)) return fail('INVALID_INPUT');
+  const scanSecret = requireOwnProp(keys, 'scanSecret', 'INVALID_INPUT') as SecretScalar;
+  const scanPublicKey = requireOwnProp(keys, 'scanPublicKey', 'INVALID_INPUT') as Uint8Array;
+  const spendPublicKey = requireOwnProp(keys, 'spendPublicKey', 'INVALID_INPUT') as Uint8Array;
   return encodeAddress(
-    params,
-    keys.scanPublicKey,
-    labeledSpendPublicKey(keys.spendPublicKey, keys.scanSecret, CHANGE_LABEL),
+    chain,
+    scanPublicKey,
+    labeledSpendPublicKey(spendPublicKey, scanSecret, CHANGE_LABEL),
   );
 }
 
@@ -121,17 +143,35 @@ export interface LabelTable {
  *
  * @param scanSecret `b_scan`.
  * @param labels Label indices in use (duplicates ignored).
- * @returns A table for {@link scanOutputsForTweak}.
- * @throws {BtcFamilyError} `INVALID_LABEL`, `TWEAK_INVALID`.
+ * @returns A frozen table for {@link scanOutputsForTweak}.
+ * @throws {BtcFamilyError} `INVALID_LABEL`, `INVALID_SCALAR`, `TWEAK_INVALID`.
  * @security Holds label tweaks (derived from the scan secret).
  */
 export function createLabelTable(scanSecret: SecretScalar, labels: readonly number[] = []): LabelTable {
+  const scan = snapshotScalar(scanSecret, 'INVALID_SCALAR');
+  const validated = snapshotArray(
+    labels,
+    (m) => checkLabel(m as number),
+    Number.MAX_SAFE_INTEGER,
+    'INVALID_LABEL',
+  );
   const byIndex = new Map<number, LabelEntry>();
-  for (const m of [CHANGE_LABEL, ...labels]) {
-    checkLabel(m);
-    if (byIndex.has(m)) continue;
-    const tweak = labelTweak(scanSecret, m);
-    byIndex.set(m, { m, tweak, point: mulG(bytesToNumberBE(tweak)) });
+  try {
+    for (const m of [CHANGE_LABEL, ...validated]) {
+      if (byIndex.has(m)) continue;
+      const tweak = labelTweak(scan as SecretScalar, m);
+      byIndex.set(m, Object.freeze({ m, tweak, point: mulG(bytesToNumberBE(tweak)) }));
+    }
+    const table: LabelTable = Object.freeze({
+      entries: Object.freeze([...byIndex.values()]),
+      get: (m: number) => byIndex.get(m),
+    });
+    markTrustedLabelTable(table);
+    return table;
+  } catch (err) {
+    for (const entry of byIndex.values()) zeroize(entry.tweak);
+    throw err;
+  } finally {
+    zeroize(scan);
   }
-  return { entries: [...byIndex.values()], get: (m) => byIndex.get(m) };
 }

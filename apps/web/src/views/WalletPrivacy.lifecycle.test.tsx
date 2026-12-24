@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { checkoutBlock, checkoutReceipt } from '../test/checkoutReceipt';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { approveWalletDisclosure } from '../test/walletDisclosure';
@@ -478,17 +479,18 @@ describe('required wallet lifecycle privacy in real EVM views', () => {
         const sent = wallet.sent;
         return sent === undefined ? null : { hash: params[0], from: sent['from'], to: sent['to'], input: sent['data'], value: sent['value'], chainId: '0x14a34' };
       }
-      if (method === 'eth_getTransactionReceipt') return { transactionHash: params[0], status: '0x1', blockNumber: '0x64', to: wallet.sent?.['to'] };
+      if (method === 'eth_getTransactionReceipt') return checkoutReceipt(params[0], wallet.sent);
+      if (method === 'eth_getBlockByNumber') return checkoutBlock(params[0]);
       throw new Error(`unexpected ${method}`);
     });
     const user = await open('Pay', wallet, { createRpc: () => Promise.resolve(withManifestChain(rpc)) }, undefined, { token: BASE_FORM.token, tokenAmount: '100' });
-    const approve = async (): Promise<void> => {
+    const requestApproval = async (): Promise<void> => {
       await user.click(await screen.findByRole('button', { name: 'Prepare payment' }));
       await user.click(await screen.findByRole('button', { name: 'Approve exactly, then send payment in my wallet' }));
-      await approveWalletDisclosure(user, 'eth_sendTransaction');
     };
     const sends = (): number => wallet.calls.filter(({ method }) => method === 'eth_sendTransaction').length;
-    await approve();
+    await requestApproval();
+    await approveWalletDisclosure(user, 'eth_sendTransaction');
     await screen.findByRole('heading', { name: 'Approval sent, verifying' });
     const recorded = readAttempts();
     expect(recorded).toMatchObject([{ status: 'submitted', kind: 'approval', account: MOCK_ACCOUNT }]);
@@ -501,8 +503,11 @@ describe('required wallet lifecycle privacy in real EVM views', () => {
     // Checkout is offered again; the durable journal, not a payment claim, refuses to repeat the approval.
     await user.click(await screen.findByRole('button', { name: /Connect Lifecycle Wallet/ }));
     await approveWalletDisclosure(user, 'eth_requestAccounts');
-    await approve();
+    const before = wallet.calls.length;
+    await requestApproval();
     expect(await screen.findByText(/A previous wallet attempt for this action already exists/)).toBeTruthy();
+    expect(screen.queryByRole('dialog', { name: 'Review wallet disclosure' })).toBeNull();
+    expect(wallet.calls.slice(before)).toEqual([]);
     expect(sends()).toBe(1);
     expect(readAttempts()).toEqual(recorded);
   }, 180_000);

@@ -108,6 +108,19 @@ describe('limiter primitives', () => {
     m.clear();
     expect(m.size).toBe(0);
   });
+  it('LruMap.peek reads without promoting recency and LruMap.delete deletes keys', () => {
+    const m = new LruMap<string, number>(2);
+    m.set('a', 1);
+    m.set('b', 2);
+    expect(m.peek('a')).toBe(1);
+    m.set('c', 3); // 'a' stays least recently used so 'a' is evicted, not 'b'
+    expect(m.peek('a')).toBeUndefined();
+    expect(m.peek('b')).toBe(2);
+    expect(m.delete('b')).toBe(true);
+    expect(m.delete('b')).toBe(false);
+    expect(m.peek('b')).toBeUndefined();
+    expect(m.size).toBe(1);
+  });
   it('KeyHasher is keyed, never echoes input, and rotates', () => {
     let t = 0;
     const h = new KeyHasher(1000, () => t);
@@ -312,6 +325,33 @@ describe('DailyBudget', () => {
     expect(ahead.currentDay).toBe(11);
     expect(new DailyBudget(100n, () => t, { day: 9, spentWei: 70n }).snapshot()).toEqual({ day: 10, spentWei: 0n });
   });
+
+  it('reserveDay captures the reservation day atomically in a single clock roll', () => {
+    const DAY_MS = 86_400_000;
+    let wall = DAY_MS * 10 - 1;
+    let mono = DAY_MS * 10 - 1;
+    let calls = 0;
+    const bTick = new DailyBudget(
+      100n,
+      () => {
+        calls += 1;
+        const cur = wall;
+        // Call 1 = constructor (day 9); Call 2 = first reserveDay().roll() -> ticks to midnight right after reading wall.
+        if (calls === 2) {
+          wall = DAY_MS * 10;
+          mono = DAY_MS * 10;
+        }
+        return cur;
+      },
+      undefined,
+      () => mono,
+    );
+    expect(bTick.reserveDay(60n)).toEqual({ ok: true, day: 9 });
+    // Now on day 10: prior-day release(day=9) must not alter day 10, while reserveDay(60n) + reserveDay(60n) respects day 10 cap.
+    expect(bTick.reserveDay(60n)).toEqual({ ok: true, day: 10 });
+    bTick.release(20n, 9);
+    expect(bTick.reserveDay(60n)).toEqual({ ok: false, day: 10 });
+  });
 });
 
 describe('logging', () => {
@@ -458,12 +498,23 @@ describe('Metrics', () => {
 
 describe('webhook alerts', () => {
   it('rejects private webhook destinations and mixed public/private DNS answers', () => {
-    for (const ip of ['127.0.0.1', '10.0.0.1', '169.254.1.1', '::1', 'fc00::1', '::ffff:192.168.1.2']) {
+    for (const ip of [
+      '127.0.0.1',
+      '10.0.0.1',
+      '169.254.1.1',
+      '::1',
+      'fc00::1',
+      '::ffff:192.168.1.2',
+      '::ffff:7f00:0001',
+      '0:0:0:0:0:ffff:c0a8:0102',
+      '::ffff:a9fe:a9fe',
+    ]) {
       expect(isPublicIp(ip)).toBe(false);
     }
     expect(isPublicIp('8.8.8.8')).toBe(true);
     expect(() => validateWebhookUrl('http://hooks.example/path')).toThrow(/https/);
     expect(() => validateWebhookUrl('https://127.0.0.1/hook')).toThrow(/private/);
+    expect(() => validateWebhookUrl('https://[::ffff:7f00:1]/hook')).toThrow(/private/);
     expect(() => validateWebhookUrl('https://hooks.internal/hook')).toThrow(/public DNS/);
     expect(() => validateWebhookUrl('https://hooks.example/hook', ['other.example'])).toThrow(/allowlisted/);
 

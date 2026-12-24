@@ -60,8 +60,10 @@ it('warns, instead of reporting an unknown outcome, when the RPC shows a differe
   expect(await statusFor({ state: 'mismatch', field: 'txDigest' })).toMatch(/^Warning: your RPC shows a different transaction/);
 });
 
-it('says the nonce was used by another transaction instead of reporting an unknown outcome', async () => {
-  expect(await statusFor({ state: 'nonce-consumed', nonce: 3, accountNonce: 4n })).toMatch(/already used its nonce/);
+it('reports a used nonce without asserting that a replacement was mined', async () => {
+  const text = await statusFor({ state: 'nonce-consumed', nonce: 3, accountNonce: 4n });
+  expect(text).toMatch(/^Outcome unknown.*already used its nonce/);
+  expect(text).not.toContain('another transaction took its place');
 });
 
 it('never words a confirmed cancel replacement as the original action confirming', async () => {
@@ -118,4 +120,28 @@ it.each(['resolve', 'reject'] as const)('settles a delayed migration %s after th
   expect(screen.queryByRole('alert')).toBeNull();
   expect(captureError).not.toHaveBeenCalled();
   expect(getRpc).not.toHaveBeenCalled();
+});
+
+it('reports a reverted transaction as reverted even when confirmations are below finalityDepth', async () => {
+  const text = await statusFor({
+    state: 'reverted', blockNumber: 1n, blockHash, confirmations: 1n, nonce: 0,
+  });
+  expect(text).toBe('The RPC reports that this transaction reverted in the current chain. Recheck its status before retrying.');
+  expect(text).not.toMatch(/Waiting for the chain’s configured confirmation depth/);
+});
+
+it.each(['same-call', 'different-call'] as const)('reports a reverted %s replacement as reverted even below finalityDepth', async (kind) => {
+  const text = await statusFor({
+    state: 'replaced', hash: other, kind,
+    outcome: { state: 'reverted', blockNumber: 1n, blockHash, confirmations: 1n },
+  });
+  expect(text).toContain('The RPC reports that this transaction reverted in the current chain. Recheck its status before retrying.');
+  expect(text).not.toMatch(/Waiting for the chain’s configured confirmation depth/);
+});
+
+it('keeps confirmed transactions below finalityDepth in the included-waiting state', async () => {
+  const text = await statusFor({
+    state: 'confirmed', blockNumber: 1n, blockHash, confirmations: 1n, nonce: 0,
+  });
+  expect(text).toBe('Included in a canonical block. Waiting for the chain’s configured confirmation depth.');
 });

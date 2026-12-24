@@ -2268,4 +2268,140 @@ describe('unknown broadcast outcome (EVM-3)', () => {
       }
     });
   });
+
+  it('classifies a pre-handoff nonce acquisition RPC failure (cold and resync) as 503 rpc_unavailable without send_failed, owner strikes, or leaking reservations', async () => {
+    const estimate = 150_000n * 1_000_000_000n;
+    const chain = testConfig().chains[0]!;
+    const s = await start({
+      config: {
+        chains: [{ ...chain, dailyBudgetWei: estimate }],
+        lossBudget: { windowSeconds: 3600, perKeyWei: estimate, globalWei: 10n ** 18n, maxKeys: 100 },
+      },
+    });
+    const readPending = s.fake.getPendingNonce.bind(s.fake);
+    s.fake.getPendingNonce = () => Promise.reject(new Error('rpc down'));
+    const res = await call(s, 'POST', '/v1/sweep', (await prepare(s, { nonce: 1n })).body);
+    expect(res.status).toBe(503);
+    expect(errCode(res)).toBe('rpc_unavailable');
+    expect(s.fake.sent).toHaveLength(0);
+    const metrics = s.relayer.metrics.render();
+    expect(metrics).toMatch(/relayer_daily_budget_used_wei\{[^}]*\} 0$/m);
+    expect(metrics).not.toContain('relayer_owner_failures_total');
+    expect(metrics).toContain('relayer_sweeps_total{chain_id="11155111",outcome="failure"} 1');
+
+    // A retry filling 100% of dailyBudget + perKey lossBudget succeeds once RPC recovers (both reservations freed).
+    s.fake.getPendingNonce = readPending;
+    expect((await call(s, 'POST', '/v1/sweep', (await prepare(s, { nonce: 2n })).body)).status).toBe(200);
+    await settle();
+
+    // Resync path on a fresh relayer instance: broadcast refusal invalidates nonces, and resync RPC failure returns rpc_unavailable.
+    await s.stop();
+    const s2 = await start();
+    s2.fake.sendFails = true;
+    expect(errCode(await call(s2, 'POST', '/v1/sweep', (await prepare(s2, { nonce: 1n })).body))).toBe('send_failed');
+    s2.fake.sendFails = false;
+    s2.fake.getPendingNonce = () => Promise.reject(new Error('rpc down on resync'));
+    expect(errCode(await call(s2, 'POST', '/v1/sweep', (await prepare(s2, { nonce: 2n })).body))).toBe('rpc_unavailable');
+    expect(s2.relayer.metrics.render()).not.toContain('relayer_owner_failures_total');
+  });
+
+  it('binds reservation day atomically so a UTC midnight tick right after reserve cannot release against the new day budget', async () => {
+    const DAY_MS = 86_400_000;
+    const midnightMs = (Math.floor(NOW_SEC * 1000 / DAY_MS) + 1) * DAY_MS;
+    const fake = new (await import('./harness.testutil.js')).FakeChain();
+    fake.gasLimit = 150_000n;
+    fake.gasEstimate = 125_000n;
+    let minedReceipt: { status: 'success'; gasUsed: bigint } | null = null;
+    let waitResult: { status: 'timeout' | 'success'; gasUsed: bigint } = { status: 'timeout', gasUsed: 0n };
+    fake.waitForReceipt = () => Promise.resolve(waitResult);
+    fake.getReceipt = () => Promise.resolve(minedReceipt);
+
+    const { buildRelayer } = await import('./runtime.js');
+    const { createLogger } = await import('./log.js');
+    const { MemoryStateBackend, StateJournal } = await import('./stateStore.js');
+
+    let wall = midnightMs - 1;
+    let mono = midnightMs - 1;
+    let afterFinalSim = false;
+    let nowCallsAfterFinalSim = 0;
+    const origSim = fake.simulateSweep.bind(fake);
+    fake.simulateSweep = async (c) => {
+      const r = await origSim(c);
+      if (fake.simulations === 2) afterFinalSim = true;
+      return r;
+    };
+    const readNow = (): number => {
+      const cur = wall;
+      if (afterFinalSim) {
+        nowCallsAfterFinalSim += 1;
+        // Calls after finalSimulation: (1) deadlineTooSoon, (2) DailyBudget.reserve -> roll(), (3) budget.currentDay.
+        // Returning midnightMs - 1 to call 2 while advancing wall to midnightMs guarantees reserve() books on day D
+        // and an unatomic budget.currentDay call right after sees day D+1.
+        if (nowCallsAfterFinalSim === 2) {
+          wall = midnightMs;
+          mono = midnightMs;
+        }
+      }
+      return cur;
+    };
+
+    const baseCfg = testConfig();
+    const chain = baseCfg.chains[0]!;
+    const relayer = await buildRelayer({
+      config: {
+        ...baseCfg,
+        chains: [{ ...chain, dailyBudgetWei: 200_000n * 1_000_000_000n }],
+        lossBudget: { windowSeconds: 3600, perKeyWei: 10n ** 18n, globalWei: 10n ** 18n, maxKeys: 100 },
+      },
+      hotKey: new Uint8Array(32).fill(3),
+      quoteSecret: new Uint8Array(32).fill(9),
+      logger: createLogger(() => {}, () => wall),
+      clients: new Map([[CHAIN_ID, fake]]),
+      journal: new StateJournal(new MemoryStateBackend(), () => wall),
+      now: readNow,
+      monotonic: () => mono,
+    });
+    const addr = await relayer.server.listen();
+    const url = `http://127.0.0.1:${String(addr.port)}`;
+    const harnessLike: Harness = {
+      relayer,
+      fake,
+      url,
+      logs: [],
+      clock: { ms: wall },
+      stop: async () => {
+        await relayer.server.close();
+        relayer.dispose();
+      },
+    };
+    try {
+      // Sweep 1 reserves 150k * 1e9 right before UTC midnight and times out receipt wait so it stays pending across midnight.
+      const req1 = await prepare(harnessLike, { nonce: 1n });
+      const r1 = await call(harnessLike, 'POST', '/v1/sweep', req1.body);
+      expect(r1.status).toBe(200);
+      await settle();
+
+      afterFinalSim = false;
+      wall = midnightMs + 1000;
+      mono = midnightMs + 1000;
+      harnessLike.clock.ms = wall;
+
+      // Sweep 2 reserves and consumes 150k * 1e9 on day D+1 (out of 200k * 1e9 daily budget) while Sweep 1 is still unmined.
+      waitResult = { status: 'success', gasUsed: 150_000n };
+      const r2 = await call(harnessLike, 'POST', '/v1/sweep', (await prepare(harnessLike, { nonce: 2n })).body);
+      expect(r2.status).toBe(200);
+      await settle();
+
+      // Now Sweep 1 mines with gasUsed=50k (releasing 100k * 1e9 from day D).
+      // Before Sweep 3 reserves, reconcilePending settles Sweep 1 on day D+1:
+      // its prior-day release must NOT subtract from Sweep 2's 150k reservation on day D+1,
+      // so Sweep 3 (150k) must exceed 200k and be refused as budget_exhausted.
+      minedReceipt = { status: 'success', gasUsed: 50_000n };
+      const r3 = await call(harnessLike, 'POST', '/v1/sweep', (await prepare(harnessLike, { nonce: 3n })).body);
+      expect(r3.status).toBe(503);
+      expect(errCode(r3)).toBe('budget_exhausted');
+    } finally {
+      await harnessLike.stop();
+    }
+  });
 });

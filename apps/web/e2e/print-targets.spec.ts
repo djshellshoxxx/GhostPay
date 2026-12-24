@@ -33,6 +33,7 @@ test('printing the second signed receipt shows only its transaction beside anoth
   await page.getByLabel('Item 1 unit price').fill('1.00');
   await page.getByRole('button', { name: 'Create invoice link' }).click();
   const link = await page.getByRole('textbox', { name: 'Link', exact: true }).inputValue();
+  state.blockTimestamp = Math.floor(Date.now() / 1000);
 
   // Pay and Scan are separate views. Keep the rendered bill as an unselected sibling of the live Scan panels.
   const buyer = await context.newPage();
@@ -58,7 +59,7 @@ test('printing the second signed receipt shows only its transaction beside anoth
     await panel.getByLabel('I consent to opening this invoice locally to bind the receipt.').check();
     await panel.getByRole('button', { name: 'Validate invoice for receipt' }).click();
     await panel.getByLabel('I consent to signing these invoice and payment facts.').check();
-    await panel.getByRole('button', { name: 'Sign receipt', exact: true }).click();
+    await panel.getByRole('button', { name: /^Sign receipt\b/ }).click();
     const signed = parseVerifiedReceipt(await panel.getByLabel('Signed receipt JSON').inputValue());
     expect(signed.txHash).toBe(payment.txHash);
   }
@@ -77,7 +78,7 @@ test('printing the second signed receipt shows only its transaction beside anoth
   await expect(page.locator('[data-print-target]')).toHaveCount(0);
 
   await page.evaluate(() => { window.print = () => { performance.mark('receipt-print-request'); }; });
-  await receipts.nth(1).getByRole('button', { name: 'Print receipt', exact: true }).click();
+  await receipts.nth(1).getByRole('button', { name: /^Print receipt\b/ }).click();
   expect(await page.evaluate(() => performance.getEntriesByName('receipt-print-request').length)).toBe(1);
   await page.emulateMedia({ media: 'print' });
   await expect(secondId).toBeVisible();
@@ -156,14 +157,14 @@ test('dark screen colors switch to white paper and legible receipt notes when pr
   await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
   const paper = page.locator('body');
   const note = page.getByTestId('receipt-two').locator('.hint');
-  await expect(paper).toHaveCSS('background-color', 'rgb(5, 9, 18)');
-  await expect(note).toHaveCSS('color', 'rgb(168, 195, 218)');
+  await expect(paper).toHaveCSS('background-color', 'rgb(14, 17, 22)');
+  await expect(note).toHaveCSS('color', 'rgb(168, 178, 188)');
   await page.emulateMedia({ media: 'print' });
   await expect(paper).toHaveCSS('background-color', 'rgb(255, 255, 255)');
   await expect(note).toHaveCSS('color', 'rgb(74, 82, 96)');
   await page.emulateMedia({ media: 'screen' });
-  await expect(paper).toHaveCSS('background-color', 'rgb(5, 9, 18)');
-  await expect(note).toHaveCSS('color', 'rgb(168, 195, 218)');
+  await expect(paper).toHaveCSS('background-color', 'rgb(14, 17, 22)');
+  await expect(note).toHaveCSS('color', 'rgb(168, 178, 188)');
 });
 
 async function expectReceiptVisible(page: Page, target: 'receipt-one' | 'receipt-two'): Promise<void> {

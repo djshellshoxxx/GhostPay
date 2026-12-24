@@ -1,7 +1,9 @@
-import { constants } from 'node:fs';
+import { once } from 'node:events';
+import { constants, fstatSync, ReadStream, type BigIntStats } from 'node:fs';
 import { link, lstat, mkdtemp, open, rename, rm } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fetchTransport } from '@ghostpay/chain-adapters';
+import { createTorTransportFactory } from '@ghostpay/net-transport';
 import { MAX_BINARY_BYTES, MAX_INPUT_CHARS, type Io } from './io.js';
 
 /** The slice of `process` the adapter needs; injectable for tests. */
@@ -53,6 +55,32 @@ async function readTextFile(path: string, secret = false, platform = process.pla
   } finally {
     await file.close();
   }
+}
+
+type FileIdentity = Pick<BigIntStats, 'dev' | 'ino'>;
+
+/** Capture a redirected regular file before reading can close its descriptor. Pipes and terminals have no input path. */
+async function redirectedFile(stdin: NodeEnv['stdin']): Promise<FileIdentity | undefined> {
+  if (!(stdin instanceof ReadStream)) return undefined;
+  if (stdin.pending && !stdin.destroyed) await once(stdin, 'open');
+  if (!('fd' in stdin) || typeof stdin.fd !== 'number') throw new Error('stdin file descriptor unavailable');
+  const file = fstatSync(stdin.fd, { bigint: true });
+  return file.isFile() ? { dev: file.dev, ino: file.ino } : undefined;
+}
+
+/** Catch aliases through linked directories, hard links and case-insensitive filesystems. */
+async function outputMatchesInput(target: string, inputs: ReadonlySet<string>, redirected?: FileIdentity): Promise<boolean> {
+  const output = await lstat(target, { bigint: true }).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return undefined;
+    throw error;
+  });
+  if (output === undefined) return false;
+  if (redirected !== undefined && output.dev === redirected.dev && output.ino === redirected.ino) return true;
+  for (const path of inputs) {
+    const input = await lstat(path, { bigint: true });
+    if (input.dev === output.dev && input.ino === output.ino) return true;
+  }
+  return false;
 }
 
 /** Stage privately, fsync, then publish atomically. Parent directories must be trusted. */
@@ -117,15 +145,19 @@ async function readBinaryFile(path: string): Promise<Uint8Array> {
 
 /** Real-world adapter. Commands must require explicit online consent before using the transport. */
 export function createNodeIo(p: NodeEnv): Io {
+  let stdinFile: FileIdentity | undefined;
   return {
     stdout: (t) => p.write('stdout', t),
     stderr: (t) => p.write('stderr', t),
     readFile: readTextFile,
     readSecretFile: (path) => readTextFile(path, true, p.platform ?? process.platform),
     rpcTransport: fetchTransport,
+    createTorTransport: (config) => createTorTransportFactory(config),
     readBinaryFile,
+    outputMatchesInput: (target, inputs, stdinUsed) => outputMatchesInput(target, inputs, stdinUsed === true ? stdinFile : undefined),
     writeBinaryFile: (path, data, options) => writeTextFile(path, data, options.overwrite),
     readBinaryStdin: async () => {
+      stdinFile = await redirectedFile(p.stdin);
       const chunks: Uint8Array[] = []; let total = 0;
       for await (const chunk of p.stdin) {
         const bytes = typeof chunk === 'string' ? new TextEncoder().encode(chunk) : chunk;
@@ -137,6 +169,7 @@ export function createNodeIo(p: NodeEnv): Io {
     },
     writeFile: (path, data, options) => writeTextFile(path, data, options.overwrite),
     readStdin: async () => {
+      stdinFile = await redirectedFile(p.stdin);
       let out = '';
       let bytes = 0;
       const utf8 = decoder();

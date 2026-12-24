@@ -136,7 +136,10 @@ export function parseMessage(src: string): MessageNode[] {
       const key = src.slice(ks, i);
       const keyRe = type === 'plural' ? PLURAL_KEY_RE : SELECT_KEY_RE;
       if (!keyRe.test(key)) fail('bad case selector');
-      if (cases.some((c) => c.key === key)) fail('duplicate case');
+      const normKey = (k: string): string =>
+        type === 'plural' && k.startsWith('=') ? `=${String(Number(k.slice(1)))}` : k;
+      const nk = normKey(key);
+      if (cases.some((c) => normKey(c.key) === nk)) fail('duplicate case');
       ws();
       if (src.charAt(i) !== '{') fail('expected {');
       i++;
@@ -171,13 +174,19 @@ export function messageParamNames(nodes: readonly MessageNode[]): string[] {
 
 /**
  * Remove characters that enable spoofing or layout attacks from a value: C0/C1 controls
- * (except none), bidi embeddings/overrides/isolates, zero-width and BOM. Truncates to 1000 chars.
+ * (except none), Arabic letter mark, bidi embeddings/overrides/isolates, zero-width and BOM.
+ * Truncates to 1000 chars without splitting a surrogate pair.
  * @security Defends against Trojan-Source style bidi reordering in addresses/labels shown to users.
  */
 export function sanitizeValue(s: string): string {
   // eslint-disable-next-line no-control-regex
-  const cleaned = s.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g, '');
-  return cleaned.length > MAX_VALUE ? cleaned.slice(0, MAX_VALUE) : cleaned;
+  const cleaned = s.replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g, '');
+  if (cleaned.length <= MAX_VALUE) return cleaned;
+  let end = MAX_VALUE;
+  const last = cleaned.charCodeAt(end - 1);
+  const next = cleaned.charCodeAt(end);
+  if (last >= 0xd800 && last <= 0xdbff && next >= 0xdc00 && next <= 0xdfff) end--;
+  return cleaned.slice(0, end);
 }
 
 /** Escape for insertion into HTML text or quoted attribute context. */
@@ -204,10 +213,11 @@ function safeLocale(l: string): string {
 }
 
 function fmtNum(v: number | bigint, locale: string, intl: IntlLike): string {
+  const norm = Object.is(v, -0) ? 0 : v;
   try {
-    return new intl.NumberFormat(locale).format(v);
+    return new intl.NumberFormat(locale).format(norm);
   } catch {
-    return new intl.NumberFormat('en').format(v);
+    return new intl.NumberFormat('en').format(norm);
   }
 }
 
@@ -217,6 +227,20 @@ function pluralCategory(n: number, locale: string, intl: IntlLike): string {
   } catch {
     return new intl.PluralRules('en').select(n);
   }
+}
+
+function toPluralSelectorNumber(v: number | bigint): { num: number; exactKey: number | undefined } {
+  if (typeof v === 'bigint') {
+    const abs = v < 0n ? -v : v;
+    const withinSafe = abs <= BigInt(Number.MAX_SAFE_INTEGER);
+    const reduced = withinSafe ? Number(abs) : Number(abs % 1_000_000_000n) + 1_000_000_000;
+    const num = v < 0n ? -reduced : reduced;
+    const exactKey = v === 0n ? 0 : v > 0n && withinSafe ? reduced : undefined;
+    return { num, exactKey };
+  }
+  const num = Object.is(v, -0) ? 0 : v;
+  const exactKey = num === 0 ? 0 : num > 0 && Number.isInteger(num) ? num : undefined;
+  return { num, exactKey };
 }
 
 /**
@@ -229,14 +253,21 @@ export function renderMessage(
   params: MessageParams,
   opts: RenderOptions,
 ): string {
+  if (params === null || typeof params !== 'object') {
+    throw new I18nError('bad-param', 'parameters must be an object');
+  }
   const intl = opts.intl ?? defaultIntl;
   const locale = safeLocale(opts.locale);
   const esc = opts.escape ?? 'html';
+  const paramCache = new Map<string, MessageParam>();
   const getParam = (name: string): MessageParam => {
+    if (paramCache.has(name)) return paramCache.get(name) as MessageParam;
     if (!Object.hasOwn(params, name)) throw new I18nError('missing-param', `missing parameter ${name}`);
     const v = params[name];
-    if (typeof v === 'string' || typeof v === 'bigint') return v;
-    if (typeof v === 'number' && Number.isFinite(v)) return v;
+    if (typeof v === 'string' || typeof v === 'bigint' || (typeof v === 'number' && Number.isFinite(v))) {
+      paramCache.set(name, v);
+      return v;
+    }
     throw new I18nError('bad-param', `bad parameter ${name}`);
   };
   const valueText = (v: MessageParam): string => {
@@ -262,11 +293,14 @@ export function renderMessage(
         case 'plural': {
           const v = getParam(n.name);
           if (typeof v === 'string') throw new I18nError('bad-param', `plural needs number: ${n.name}`);
-          const num = Number(v);
-          const exact = n.cases.find((c) => c.key === `=${String(num)}`);
+          const { num, exactKey } = toPluralSelectorNumber(v);
+          const exact =
+            exactKey !== undefined
+              ? n.cases.find((c) => c.key.startsWith('=') && Number(c.key.slice(1)) === exactKey)
+              : undefined;
           const cat = exact ?? n.cases.find((c) => c.key === pluralCategory(num, locale, intl));
           const chosen = cat ?? n.cases.find((c) => c.key === 'other');
-          out += go(chosen?.body ?? [], v);
+          out += go(chosen?.body ?? [], Object.is(v, -0) ? 0 : v);
           break;
         }
         case 'select': {

@@ -1,0 +1,7 @@
+cmd: AMTSHAPE_FUZZ=full npx vitest run src/financial.stress.test.ts src/partial-payment.test.ts --coverage=false --disable-console-intercept
+Wed Dec  9 07:20:57 UTC 2026
+727339eddd92d8b660d82ea34b4a71e3e6b39471
+AMTSHAPE_STRESS {"repeatedCalculations":{"ms":1858,"heapDeltaMb":3,"heapPeakGrowthMb":15,"plansPlanned":45000,"invalidPlans":0},"maxInputs":{"ms":186,"heapDeltaMb":6,"heapPeakGrowthMb":6,"plans":2000},"denomGreedy":{"ms":262,"heapDeltaMb":-4,"heapPeakGrowthMb":0,"n":3000,"tally":{"CAP_EXCEEDED":2000,"OK":1000}},"groupHistory1e4":{"ms":28,"heapDeltaMb":0,"heapPeakGrowthMb":0,"payments":10000},"groupHistory1e5":{"ms":1245,"heapDeltaMb":106,"heapPeakGrowthMb":106,"payments":1000000,"candidates":256,"capped":true},"remainingAfter":{"ms":228,"heapDeltaMb":-6,"heapPeakGrowthMb":7,"calls":100000},"invalidBurst":{"ms":1006,"heapDeltaMb":9,"heapPeakGrowthMb":9,"calls":100000,"failuresByCode":{"INVALID_INPUT":72222,"CHAIN_NOT_ALLOWED":11111,"PART_BELOW_FLOOR":11111,"HORIZON_TOO_SHORT":5556},"notRejected":0},"worstCase16Equal":{"ms":3347,"heapDeltaMb":149,"heapPeakGrowthMb":149,"reps":100},"maxLengthIds":{"ms":1278,"heapDeltaMb":71,"heapPeakGrowthMb":71,"reps":50,"idLength":256},"total":{"ms":10823}}
+ Test Files  2 passed (2)
+      Tests  32 passed (32)
+   Duration  11.36s (tests 93%, import 6%, transform 1%)

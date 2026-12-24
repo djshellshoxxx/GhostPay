@@ -13,7 +13,7 @@ import {
 } from '@ghostpay/invoice-schema';
 import { UserFacingError } from './errors';
 import { fiatDecimals, parseUnits, taxFor } from './format';
-import { getSessionPublic, withSessionSecrets } from './session';
+import { getSessionPublic, withSigningKey } from './session';
 import { passphraseProblemMessage } from './keystore';
 
 export interface LineItemInput {
@@ -168,8 +168,8 @@ export async function buildInvoiceLink(
     },
     rng,
   );
-  // The scalars are borrowed for this call only and wiped before it returns (L1-07). Nothing above awaits, so they belong to `pub`.
-  const signed = withSessionSecrets((s) => signInvoice(invoice, s.signingKey));
+  // Only the signing key is borrowed for this call and wiped before it returns (M04/L1-07). Nothing above awaits, so it belongs to `pub`.
+  const signed = withSigningKey((signingKey) => signInvoice(invoice, signingKey));
   const fragment = await encodeFragment(signed, {
     encrypt: form.passphrase === undefined ? form.encrypt : true,
     ...(form.passphrase === undefined ? {} : { passphrase: form.passphrase }),

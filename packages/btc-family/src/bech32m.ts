@@ -1,8 +1,11 @@
 import { bech32m } from '@scure/base';
 import { fail } from './errors.js';
+import { snapshotArray } from './guards.js';
 
 /** BIP-352 suggested maximum address length (BIP-352, "Address encoding"). */
 export const SP_MAX_LENGTH = 1023;
+
+const MIN_BECH32M_LEN = 8;
 
 /** Decoded Bech32m string. */
 export interface Bech32mDecoded {
@@ -20,8 +23,29 @@ export interface Bech32mDecoded {
  * @throws {BtcFamilyError} `INVALID_ADDRESS` on any malformed input.
  */
 export function bech32mEncode(hrp: string, words: readonly number[], limit: number): string {
+  if (
+    typeof hrp !== 'string' ||
+    hrp.length === 0 ||
+    !Number.isSafeInteger(limit) ||
+    limit < MIN_BECH32M_LEN ||
+    hrp.length + 7 > limit
+  ) {
+    return fail('INVALID_ADDRESS');
+  }
+  const lower = hrp.toLowerCase();
+  if (hrp !== lower && hrp !== hrp.toUpperCase()) return fail('INVALID_ADDRESS');
+  const maxWords = limit - hrp.length - 7;
+  const copied = snapshotArray(
+    words,
+    (w) => {
+      if (typeof w !== 'number' || !Number.isInteger(w) || w < 0 || w > 31) return fail('INVALID_ADDRESS');
+      return w;
+    },
+    maxWords,
+    'INVALID_ADDRESS',
+  );
   try {
-    return bech32m.encode(hrp, [...words], limit);
+    return bech32m.encode(lower, copied, limit);
   } catch {
     return fail('INVALID_ADDRESS');
   }
@@ -37,7 +61,15 @@ export function bech32mEncode(hrp: string, words: readonly number[], limit: numb
  * @throws {BtcFamilyError} `INVALID_ADDRESS`.
  */
 export function bech32mDecode(str: string, limit: number): Bech32mDecoded {
-  if (typeof str !== 'string') return fail('INVALID_ADDRESS');
+  if (
+    typeof str !== 'string' ||
+    !Number.isSafeInteger(limit) ||
+    limit < MIN_BECH32M_LEN ||
+    str.length < MIN_BECH32M_LEN ||
+    str.length > limit
+  ) {
+    return fail('INVALID_ADDRESS');
+  }
   try {
     const { prefix, words } = bech32m.decode(str as `${string}1${string}`, limit);
     return { hrp: prefix, words };

@@ -61,22 +61,25 @@ async function regenerateReceiptB(user: ReturnType<typeof userEvent.setup>) {
 
 describe('ReceiptPanel archive ownership across receipt regeneration', () => {
   it('lets a distinct receipt B be archived after receipt A was already archived', async () => {
-    const vault = { archiveReceipt: vi.fn().mockResolvedValue(undefined), lock: vi.fn() };
+    const vault = { readState: vi.fn().mockResolvedValue({ records: [] }), archiveReceipt: vi.fn().mockResolvedValue(undefined), lock: vi.fn() };
     vaultFactory.create.mockResolvedValue(vault);
     const { user, first } = await startWithReceiptA();
+    vault.lock.mockClear();
     await user.click(screen.getByRole('button', { name: 'Archive in encrypted vault' }));
     await screen.findByRole('button', { name: 'Receipt archived' });
     expect(vault.archiveReceipt).toHaveBeenCalledWith(expect.objectContaining({ signature: first.signature }));
+    expect(vault.lock).toHaveBeenCalledTimes(1);
 
     const second = await regenerateReceiptB(user);
     expect(second.signature).not.toBe(first.signature);
+    vault.lock.mockClear();
     const button = screen.getByRole<HTMLButtonElement>('button', { name: 'Archive in encrypted vault' });
     expect(button.disabled).toBe(false);
     await user.click(button);
     await waitFor(() => expect(vault.archiveReceipt).toHaveBeenCalledTimes(2));
     expect(vault.archiveReceipt).toHaveBeenLastCalledWith(expect.objectContaining({ signature: second.signature }));
     await screen.findByRole('button', { name: 'Receipt archived' });
-    expect(vault.lock).toHaveBeenCalledTimes(2);
+    expect(vault.lock).toHaveBeenCalledTimes(1);
   });
 
   it('does not attribute the delayed archive completion of A to B', async () => {
@@ -84,7 +87,7 @@ describe('ReceiptPanel archive ownership across receipt regeneration', () => {
     const archiveReceipt = vi.fn()
       .mockImplementationOnce(() => new Promise<void>((resolve) => { finishArchiveA = resolve; }))
       .mockResolvedValue(undefined);
-    const vault = { archiveReceipt, lock: vi.fn() };
+    const vault = { readState: vi.fn().mockResolvedValue({ records: [] }), archiveReceipt, lock: vi.fn() };
     vaultFactory.create.mockResolvedValue(vault);
     const { user, first } = await startWithReceiptA();
     await user.click(screen.getByRole('button', { name: 'Archive in encrypted vault' }));
@@ -96,6 +99,7 @@ describe('ReceiptPanel archive ownership across receipt regeneration', () => {
     // The immutable archive write for A must settle before a B write may start.
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Archive in encrypted vault' }).disabled).toBe(true);
     expect(archiveReceipt).toHaveBeenCalledTimes(1);
+    vault.lock.mockClear();
     await act(async () => { finishArchiveA(); await Promise.resolve(); });
     await waitFor(() => expect(vault.lock).toHaveBeenCalledTimes(1));
     expect(screen.queryByRole('button', { name: 'Receipt archived' })).toBeNull();

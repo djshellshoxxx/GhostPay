@@ -25,6 +25,26 @@ These cannot be automated or delegated to an agent:
 Until G1 is done, the `verify` job fails at "Verify tag signature" with `no release-signing keys are pinned`; that is
 expected and is the correct behavior.
 
+## Standard payment private-window checks
+
+Before qualifying the static testnet beta, record the following for **both Firefox and Tor Browser** on the
+candidate under review. See [decision D3f](https://github.com/djshellshoxxx/GhostPay/blob/d57edadaf8f98a9ea32d4d65333d5501afff0843/docs/engineering/OWNER_DECISIONS_FULL_20261203.md#L301-L321)
+and the [privacy evidence limits](../privacy/CORE_PRIVACY_RETENTION.md). Use disposable profiles, synthetic keys
+and an approved isolated fixture. Leave browser protections enabled. Never use a live seller profile for this check.
+
+1. Record the source commit, build digest, operating system, browser version, privacy mode and date. Open a new
+   private window. Keep a verified copy of the disposable keystore and attempt backup outside the profile.
+2. Scan a known range with a fixture payment. Record whether storage is available, temporary or refused. If the
+   browser refuses IndexedDB, confirm the page-only notice, cancel and retry. Reopening must offer no saved
+   checkpoint or invoice credit from that scan. If storage works, verify that resume rechecks observations.
+   Record that outcome separately from a refusal. A failed write must never report successful persistence.
+3. Close all private windows. In the dedicated Tor test profile also repeat with New Identity, which affects all
+   open tabs. Reopen the site and check for retained keys, attempts and scan state. Recover the same seller from
+   the saved file, restore the attempt history under its original account and chain, and rescan from the known start.
+4. Retain only the outcome, fixture identifier and sanitized counts. Omit keys, addresses, routes, screenshots of
+   private data and raw traces. Record missing coverage explicitly. Simulated refusal, mobile emulation and static
+   HTTPS or onion fixtures alone cannot qualify these steps.
+
 ## Procedure
 
 1. **Clean checkout of the candidate commit.**
@@ -68,10 +88,9 @@ expected and is the correct behavior.
 
 5. **Reproducibility.**
    ```
-   bash scripts/repro-check.sh --head
+   bash scripts/repro-check.sh --head --json /tmp/rc-repro.json
    ```
-   Must print `REPRODUCIBLE`. It builds twice in fresh clones with different directory names (about 2 minutes,
-   including two `npm ci`). Then compare the local tarball hash from step 4 with the one in the draft (step 7).
+   Must print `REPRODUCIBLE`. It builds twice in fresh clones with different directory names (including two `npm ci`), and writes sanitized reproducibility evidence. Then compare the local tarball hash from step 4 with the one in the draft (step 7) or pass `--compare-repro ../rc-local` to `verify-release.mjs`.
 
 6. **Workflow run.** Watch `release.yml` for `$TAG`. `verify` must show
    `OK: $TAG ... signed by pinned signer ... reachable from refs/remotes/origin/main`. `contract-analysis / echidna`
@@ -87,28 +106,32 @@ expected and is the correct behavior.
    gh release download "$TAG" --repo "$REPO" --dir rc-dl
    commit="$(git rev-parse "$TAG^{commit}")"
    bash scripts/verify-release.sh "rc-dl/ghostpay-web-$TAG.tar.gz" rc-dl/SHA256SUMS "$commit" rc-dl/release-manifest.json
+   node scripts/release/verify-release.mjs --strict-bundle --strict-dir \
+     --lockfile package-lock.json --compare-repro ../rc-local \
+     --report rc-verify-report.json \
+     "rc-dl/ghostpay-web-$TAG.tar.gz" rc-dl/SHA256SUMS "$commit" rc-dl/release-manifest.json
    ```
-   (If your `gh` cannot see the draft, download the `release-artifacts` upload of the `build` job instead.)
-   Must end `RESULT: hash checks passed`. Then compare: the draft's tarball and SBOM sha256 must equal the local
-   build from step 4 (`diff <(grep -v manifest rc-dl/SHA256SUMS) <(grep -v manifest ../rc-local/SHA256SUMS)`; the
-   manifest differs only in tool versions and CI run URL).
+   (If your `gh` cannot see the draft, download the `release-artifacts` upload of the `build` job instead. Add `--require-authenticity --allowed-signers <external-file> --signature <sig>` when verifying a detached release signature or signed policy.)
+   Must end `RESULT: hash checks passed` (or `RESULT: verified (integrity + authenticity)` when detached signature/tag is also passed) and emit a sanitized `rc-verify-report.json` with `integrity: "verified"` and `reproducibility: "matching"`.
 
 8. **Attestation.**
    ```
    for f in rc-dl/ghostpay-web-"$TAG".tar.gz rc-dl/sbom.cdx.json rc-dl/release-manifest.json; do
      gh attestation verify "$f" --repo "$REPO" --source-ref "refs/tags/$TAG" \
-       --signer-workflow "$REPO/.github/workflows/release.yml"
+       --signer-workflow "$REPO/.github/workflows/release.yml" \
+       --source-digest "$commit" --deny-self-hosted-runners
    done
    ```
    Every file must verify. A failure means the bytes were not produced by this repository's release workflow at this
    tag.
 
 9. **Tag verification against the independently published key.** Build an allowed-signers file from the fingerprint
-   published out of band (not from the repository), then:
+   published out of band (outside the artifact directory, never from inside the download), then:
    ```
    bash scripts/verify-tag.sh --allowed-signers ~/ghostpay_allowed_signers "$TAG" "$commit"
    git diff "$TAG" -- .github/release-signers/      # compare the pinned file with what you expect
    ```
+   Pass `--revocation-file <external-revocations>` if maintaining a key revocation list.
 
 10. **Draft release review.** Check the draft page: title `$TAG`, exactly four assets (`ghostpay-web-$TAG.tar.gz`,
     `SHA256SUMS`, `sbom.cdx.json`, `release-manifest.json`), notes list open audit findings (`docs/audits`), the

@@ -104,7 +104,7 @@ describe('taxonomy', () => {
 
 const MODES: readonly (readonly [string, QrPalette, string, string])[] = [
   ['light', QR_PALETTE_LIGHT, '#f7f8fa', '#ffffff'],
-  ['dark', QR_PALETTE_DARK, '#050912', '#09111f'],
+  ['dark', QR_PALETTE_DARK, '#0e1116', '#171b22'],
 ];
 
 describe('palette', () => {
