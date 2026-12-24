@@ -218,6 +218,7 @@
     "sweep.modeRelayer": "Mediante el retransmisor (comisión descontada del importe; requiere un token compatible con permit)",
     "sweep.modeDirect": "Directamente (la dirección de un solo uso debe tener moneda nativa para el gas)",
     "sweep.relayerNeeds": "Los barridos mediante retransmisor necesitan una URL de retransmisor en Ajustes y un token con permit ERC-2612. En caso contrario, usa un barrido directo.",
+    "sweep.relayer.privatePathWarning": "Tus ajustes de escaneo exigen la ruta privada, pero un barrido por retransmisor no la usa. “Obtener cotización del retransmisor” primero vuelve a leer directamente el despliegue de GhostPay desde el RPC de Ajustes. Al firmar el barrido retransmitido se lee de nuevo ese RPC, y esas lecturas le envían esta dirección de un solo uso y el token (para obtener los detalles de permit del token). Después, la solicitud de cotización y el barrido firmado van directamente al retransmisor de Ajustes, no a través de tu ruta privada de escaneo. El retransmisor conoce la dirección IP que se conecta, esta dirección de un solo uso, el token, el destino y el importe. Estos ajustes de la aplicación no envían estas solicitudes por Tor. Cualquier protección de Tor depende de tu navegador o de tu configuración de red.",
     "sweep.getQuote": "Obtener cotización del retransmisor",
     "sweep.relayerFee": "Comisión del retransmisor: {amount}, para",
     "sweep.youReceive": "Recibes: {amount}",

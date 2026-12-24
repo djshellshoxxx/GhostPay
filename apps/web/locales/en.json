@@ -218,6 +218,7 @@
     "sweep.modeRelayer": "Through the relayer (fee deducted from the amount; needs a permit-capable token)",
     "sweep.modeDirect": "Directly (the one-time address must hold native coin for gas)",
     "sweep.relayerNeeds": "Relayer sweeps need a relayer URL in Settings and a token with ERC-2612 permit. Use a direct sweep otherwise.",
+    "sweep.relayer.privatePathWarning": "Your scan settings require the private path, but a relayer sweep does not use it. “Get relayer quote” first reads the GhostPay deployment back from the RPC in Settings directly. Signing the relayed sweep reads from that RPC again, and those reads send it this one-time address and the token (to fetch the token's permit details). The quote request and the signed sweep then go directly to the relayer in Settings, not through your private scan path. The relayer learns the connecting IP address, this one-time address, the token, the destination and the amount. These app settings do not route these requests through Tor. Any Tor protection depends on your browser or network setup.",
     "sweep.getQuote": "Get relayer quote",
     "sweep.relayerFee": "Relayer fee: {amount}, to",
     "sweep.youReceive": "You receive: {amount}",
