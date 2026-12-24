@@ -290,13 +290,14 @@ function blockedPlan(reasonMessage: MessageDescriptor): Extract<ScanPlan, { kind
 }
 
 /**
- * True when the user requires the private path through a local proxy: then nothing may contact the Settings RPCs
- * directly on its own (the scan skips the second RPC, and Sweep reads a balance only when asked), because a direct
+ * True when the user requires the private path and the app itself would still connect directly (Direct, or a local
+ * proxy that only carries scans): then nothing may contact the Settings RPCs directly on its own (the scan skips the second RPC, and Sweep reads a balance only when asked), because a direct
  * request would link the user's IP address to what it asks about.
  */
 export function privatePathForbidsDirect(s: ScanPrivacySettings): boolean {
   // Unreadable saved settings may have required the private path: treat them as if they did.
-  return s.unreadable === true || (s.requireProxy && s.transport === 'local-proxy');
+  // Tor Browser carries every request the page makes, so it needs no hold.
+  return s.unreadable === true || (s.requireProxy && s.transport !== 'tor-browser');
 }
 
 /** Decides how one chain is scanned. Never falls back silently: a missing private path is a blocked scan. */

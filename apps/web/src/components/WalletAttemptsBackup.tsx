@@ -7,7 +7,7 @@ import {
   importAttemptJournal,
   migrateBrowserAttempts,
 } from '../lib/duplicateAttemptJournal';
-import { displayMessage, type DisplayMessage } from '../lib/errors';
+import { captureUserMessage, displayMessage, UserFacingError, type DisplayMessage } from '../lib/errors';
 import { passphraseProblemMessage } from '../lib/keystore';
 import type { WalletPrivacyScope } from '../lib/useWalletPrivacy';
 import type { WalletSession } from '../lib/wallet';
@@ -77,8 +77,12 @@ export function WalletAttemptsBackup({ wallet, capture }: Props): ReactNode {
           check();
           setMessage({ error: false, text: { key: 'walletAttempts.backup.restored' } });
         }
-      } catch {
+      } catch (e) {
         if (scope.signal.aborted || revision.current !== current) return;
+        // A full guard list is not a bad file: say which limit refused the restore.
+        if (e instanceof UserFacingError && e.translation?.key === 'error.duplicateAttemptJournal.dismissedPaymentsFull') {
+          return refuse(captureUserMessage(e));
+        }
         const diagnostic = await diagnoseAttemptJournal().catch(() => undefined);
         if (scope.signal.aborted || revision.current !== current) return;
         if (!diagnostic?.complete) refuse({ key: 'walletAttempts.backup.unavailable' });
