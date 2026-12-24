@@ -111,7 +111,7 @@ describe('payment command trust boundary', () => {
     const okTransport = (send: (url: string, body: string) => Promise<string>) => ({
       config: {} as never,
       isBlocked: () => false,
-      selfTest: async () => ({ ok: true, checks: [] }),
+      selfTest: () => Promise.resolve({ ok: true, checks: [] }),
       rotateCircuit: () => undefined,
       rpcTransport: () => ({ send }),
       fetch: (() => Promise.reject(new Error('unused'))) as never,
@@ -119,13 +119,13 @@ describe('payment command trust boundary', () => {
 
     const { io: retryIo } = paymentWorld();
     const retryCtx = Object.assign(retryIo, {
-      createTorTransport: () => okTransport(async (_url, body) => {
+      createTorTransport: () => okTransport((_url, body) => {
         const req = JSON.parse(body) as { id: number; method: string };
-        if (req.method === 'eth_chainId') return JSON.stringify({ jsonrpc: '2.0', id: req.id, result: '0xaa36a7' });
+        if (req.method === 'eth_chainId') return Promise.resolve(JSON.stringify({ jsonrpc: '2.0', id: req.id, result: '0xaa36a7' }));
         calls++;
-        if (calls === 1) throw new NetTransportError('PROXY_CONNECT', 'transient circuit failure');
-        if (calls === 2) throw new chainAdapters.RpcHttpError(503);
-        return JSON.stringify({ jsonrpc: '2.0', id: req.id, result: '0x10' });
+        if (calls === 1) return Promise.reject(new NetTransportError('PROXY_CONNECT', 'transient circuit failure'));
+        if (calls === 2) return Promise.reject(new chainAdapters.RpcHttpError(503));
+        return Promise.resolve(JSON.stringify({ jsonrpc: '2.0', id: req.id, result: '0x10' }));
       }),
     });
     const session = await rpcSession(new Ctx(retryCtx, true), parseArgs(torArgs, command.opts), CHAINS[0]!);
@@ -136,17 +136,30 @@ describe('payment command trust boundary', () => {
     let badCalls = 0;
     const { io: badIo } = paymentWorld();
     const badCtx = Object.assign(badIo, {
-      createTorTransport: () => okTransport(async (_url, body) => {
+      createTorTransport: () => okTransport((_url, body) => {
         const req = JSON.parse(body) as { id: number; method: string };
-        if (req.method === 'eth_chainId') return JSON.stringify({ jsonrpc: '2.0', id: req.id, result: '0xaa36a7' });
+        if (req.method === 'eth_chainId') return Promise.resolve(JSON.stringify({ jsonrpc: '2.0', id: req.id, result: '0xaa36a7' }));
         badCalls++;
-        throw new NetTransportError('URL_REJECTED', 'permanent redirect refusal');
+        return Promise.reject(new NetTransportError('URL_REJECTED', 'permanent redirect refusal'));
       }),
     });
     const badSession = await rpcSession(new Ctx(badCtx, true), parseArgs(torArgs, command.opts), CHAINS[0]!);
     await expect(badSession.client.blockNumber()).rejects.toMatchObject({ code: 'RPC_URL_REJECTED' });
     expect(badCalls).toBe(1);
     expect(badSession.stats.transportFailures).toBe(1);
+  });
+
+  it.each([
+    [['--tor-isolate', 'per-request']],
+    [['--tor-timeout-ms', '60000']],
+    [['--tor-allow-non-loopback-proxy']],
+  ])('refuses Tor-only flags without Tor enabled instead of connecting directly: %j', async (extra) => {
+    const command = paymentCommands.find(c => c.path.join(' ') === 'payment verify')!;
+    const { io, calls } = paymentWorld();
+    const ctx = Object.assign(io, { env: {} });
+    await expect(rpcSession(new Ctx(ctx, true), parseArgs([...VERIFY_ARGS, ...extra], command.opts), CHAINS[0]!))
+      .rejects.toMatchObject({ code: 'TOR_NOT_ENABLED' });
+    expect(calls).toHaveLength(0);
   });
 
   it('rejects missing endpoint sources, oversized manifests and excessive release keys before RPC', async () => {
