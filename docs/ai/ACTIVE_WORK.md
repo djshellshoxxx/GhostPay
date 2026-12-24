@@ -1,3 +1,9 @@
+## Sweep journal normalization/reconciliation and merchant profile snapshot hardening (2026-12-24)
+
+Worker: Antigravity. Branch: `fix/sweep-journal-and-merchant-profile-hardening`. Base: `origin/main` `7c72d5dab32ac600a59aa4e72dff73e094c8b3d2`.
+Owned paths: `apps/web/src/lib/sweepAttemptJournal.ts`, `apps/web/src/lib/sweepAttemptJournal.test.ts`, `apps/web/src/lib/sweepAttemptJournal.reconcile.test.ts`, `packages/invoice-schema/src/merchantProfile.ts`, `packages/invoice-schema/src/merchantProfile.test.ts`, this claim.
+Acceptance: (1) `sweepAttemptJournal.ts` lowercases `owner` and `order.relayer` in `toSweepLock` while keeping `decode` accepting legacy mixed-case stored records, rejects mutually exclusive `nonce`+`order` and `order`+`otherHashes` in `toSweepLock`, compares normalized lowercase addresses and sorted `otherHashes` in `sameStored`, and unions `otherHashes` (throwing `SweepJournalUnavailableError` over `MAX_OTHER_HASHES`) when reconciling two unresolved direct locks matching `sameSweepAttempt`; (2) `merchantProfile.ts` rejects `input.length > MAX_PROFILE_BYTES` before UTF-8 encoding, restricts `isRec` to `Object.prototype`/`null` prototypes, requires own data descriptors in `exactKeys`, and snapshots `chains`/`tokens`/`templates`/`origins` into fresh arrays from own enumerable data descriptors. Zero overlap with active PRs (`#1082–#1115`). Local syntax/static checks run (`registry.npmjs.org` unreachable in this VM); Vitest, typecheck, lint and CI verified on GitHub Actions.
+
 ## Pay: no direct Settings RPC contact behind a required private path (2026-12-24)
 
 Worker: Claude Code. Branch `claude/pay-private-path`. Base: `origin/main` `a9a42a256`.
