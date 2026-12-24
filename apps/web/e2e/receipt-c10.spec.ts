@@ -97,7 +97,7 @@ test('C10: signed receipt generation, file export and invoice-key import keep th
     chainId: 84532, txHash: payment.txHash.toLowerCase(), stealthAddress: payment.mine.stealthAddress.toLowerCase(),
     asset: TEST_USDC, amountMinorUnits: payment.parsed.netAmount.toString() });
   const downloadEvent = page.waitForEvent('download');
-  await panel.getByRole('button', { name: 'Download JSON', exact: true }).click();
+  await panel.getByRole('button', { name: /^Download JSON\b/ }).click();
   const path = await (await downloadEvent).path();
   if (path === null) throw new Error('Native receipt download required.');
   expect(readFileSync(path, 'utf8')).toBe(text);
