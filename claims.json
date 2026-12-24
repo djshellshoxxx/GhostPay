@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-24T12:39:22Z",
+  "updated_at": "2026-12-24T12:39:55Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -482,6 +482,32 @@
       "coordinator": "ghostpay-c1-consolidation",
       "heartbeat_at": "2026-12-24T12:39:22Z",
       "claimed_at": "2026-12-24T12:39:22Z"
+    },
+    {
+      "id": "C2",
+      "worker": "ci-throughput",
+      "status": "active",
+      "claimed_at": "2026-12-24T12:39:55Z",
+      "heartbeat_at": "2026-12-24T12:39:55Z",
+      "base_sha": "7c72d5dab",
+      "branch": "nodata/gallant-feynman-qiwag9 (PR A); nodata/gallant-feynman-qiwag9-ci-gate (PR B, stacked on claude/release-pubkeys-ci); PR C later",
+      "scope": "CI throughput: cancel superseded PR runs, tighter path filters, one build shared through artifacts, one fast Linux gate per push, full matrix when ready for review, on main and before release. Tests are moved, never deleted or weakened. No product code.",
+      "paths": [
+        ".github/workflows/** (see dependencies for files other PRs hold)",
+        ".github/actions/setup-node-libs/action.yml",
+        ".github/actions/setup-forge/action.yml",
+        "scripts/tests/workflows.test.mjs",
+        "scripts/tests/workflow-files.test.mjs",
+        "scripts/tests/contract-analysis-workflow.test.mjs",
+        "scripts/tests/ci-*.test.mjs (new)",
+        "docs/developer/ci.md",
+        "docs/ai/ACTIVE_WORK.md (one additive entry on the task branch)"
+      ],
+      "shared_interfaces": "required check names typescript, contracts, e2e, secrets-and-egress stay unchanged",
+      "dependencies": "ci.yml, nightly.yml, hosting-kit.yml, release.yml held by #1091; pages.yml and .github/actions/release-verify held by #1087; ghostpay-parallel-review.yml and ghostpay-codex-cloud.yml held by #1076/#1077. C2 never pushes to those branches.",
+      "acceptance": "Table-driven changed-file scenarios pass locally; aggregate gates fail closed on skipped or cancelled needed jobs; every existing test has a mapped place where it still runs.",
+      "integration": "draft PRs, handed to lane C1; C2 does not merge",
+      "coordinator": "C2"
     }
   ],
   "observed_external": [
