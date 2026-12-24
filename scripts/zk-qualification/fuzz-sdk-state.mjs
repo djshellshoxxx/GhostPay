@@ -53,7 +53,10 @@ const cc = await import(join(ROOT, 'packages/core-crypto/dist/index.js'));
  * RECOVERY_GAP exported) documents different crowd and recovery-scan contracts, which the references below follow.
  */
 const GPZK_BUILD = typeof sdk.findSettledWithdrawal === 'function' && typeof sdk.RECOVERY_GAP === 'number';
-const RECOVERY_GAP = GPZK_BUILD ? sdk.RECOVERY_GAP : 0;
+/** Documented gap (pool-sdk DEVIATIONS, GPZK-04: 20 unused indices), not read from the SDK; the export is checked. */
+const DOC_RECOVERY_GAP = 20;
+const RECOVERY_GAP = GPZK_BUILD ? DOC_RECOVERY_GAP : 0;
+const SCRIPT_SHA256 = createHash('sha256').update(readFileSync(new URL(import.meta.url))).digest('hex');
 function gitInfo() {
   try {
     const head = execFileSync('git', ['-C', ROOT, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
@@ -918,7 +921,11 @@ function checkAccepted(S, I, p, ctx, change) {
 
 function opWithdraw(S, rng, ctx) {
   const I = buildIntent(S, rng);
-  if (!I) return opDeposit(S, rng, ctx);
+  if (!I) {
+    // No live note for the actor: the op runs as a deposit (details.ops counts the drawn kind, not this fallback).
+    bump(SM, 'withdraw.noLiveNoteRanAsDeposit');
+    return opDeposit(S, rng, ctx);
+  }
   bump(SM, `withdraw.category.${I.cat}`);
   const exp = expectWithdraw(S, I);
   const r = attempt(() => sdk.prepareWithdrawal(intentArgs(S, I)));
@@ -1647,14 +1654,15 @@ function runCorruption(i, rr) {
   const liveIdx = notes.map((n, k) => (n.spent ? -1 : k)).filter((k) => k >= 0);
   for (let p = 0; p < PROBES_PER_REC; p++) {
     const ctx = { ...baseCtx, failed: false, repro: { ...baseCtx.repro, probe: p } };
-    results.executed++;
     const idx = liveIdx.length && rng.int(4) !== 0 ? rng.pick(liveIdx) : rng.int(records.length);
-    const m = rng.int(3) === 0 ? mutateText(rng, records, idx) : mutateField(rng, records[idx], setup);
-    if (m.unparseable) {
-      bump(COR, 'outcome.textUnparseableByJsonParse_sdkNotReached');
-      results.passed++;
-      continue;
+    let m = rng.int(3) === 0 ? mutateText(rng, records, idx) : mutateField(rng, records[idx], setup);
+    // A text edit that JSON.parse rejects never reaches the SDK: redraw (deterministically) so that every counted
+    // probe calls restoreNotes. The redraws are recorded in details, never counted as executed or passed.
+    for (let t = 0; m.unparseable; t++) {
+      bump(COR, 'outcome.textUnparseableByJsonParse_redrawn');
+      m = t < 64 ? mutateText(rng, records, idx) : mutateField(rng, records[idx], setup);
     }
+    results.executed++;
     const mutated = records.map((r, k) => (k === idx ? m.rec : r));
     const valid = recordSchemaValid(m.rec);
     const unchanged = JSON.stringify(m.rec) === JSON.stringify(records[idx]);
@@ -1663,8 +1671,10 @@ function runCorruption(i, rr) {
     bump(COR, `outcome.${valid ? 'schemaValid' : 'schemaInvalid'}.${r.ok ? 'restored' : r.sdkErr ? 'PoolSdkError' : 'nonSdkError'}`);
     if (!r.ok) {
       if (valid && !unchanged) {
-        // A well-formed record restoreNotes refused: acceptable only for a chain/index it cannot derive (it fails closed).
+        // Every schema-valid record names a supported chain, an address and a uint32 index, so its secrets can be
+        // re-derived: refusing it loses a restorable note (fails closed, availability only).
         bump(COR, 'outcome.validRecordRefused');
+        finding(ctx, 'restoreNotes-refuses-schema-valid-record', 'low', 'restoreNotes refused a record that satisfies the NoteRecord v1 schema (supported chain, address, uint32 index, canonical decimals, boolean spent)', { field: m.field, mutated: m.rec, error: r.code, msg: r.msg });
       }
       if (!r.sdkErr) finding(ctx, 'restoreNotes-untyped-error-on-invalid-record', 'low', 'restoreNotes refuses some schema-invalid records only by accident of its parsing (BigInt SyntaxError/TypeError, viem InvalidAddressError) instead of a PoolSdkError: it fails closed but untyped, so callers cannot distinguish a corrupt store record from a programming error. Breakdown keys are field:error.', { field: m.field, mutated: m.rec, error: r.code, msg: r.msg }, `${fieldKey}:${r.code.replace(/^foreign:/, '')}`);
       if (r.ok === false && valid && unchanged) finding(ctx, 'restoreNotes-refuses-valid-record', 'high', 'restoreNotes refused an unmodified record', { field: m.field });
@@ -1678,7 +1688,7 @@ function runCorruption(i, rr) {
     if (valid) {
       // Faithful mapping of a well-formed record: fields as stored, secrets re-derived from (seed, chainId, pool, index).
       const d = refDerive(setup.seeds[owner], m.rec.chainId, m.rec.pool, m.rec.index);
-      const faithful = restored.chainId === m.rec.chainId && restored.index === m.rec.index && restored.value === BigInt(m.rec.value) && restored.label === BigInt(m.rec.label) && restored.nullifier === d.nullifier && restored.secret === d.secret && restored.spent === m.rec.spent && restored.leafIndex === m.rec.leafIndex;
+      const faithful = restored.chainId === m.rec.chainId && lc(restored.pool) === lc(m.rec.pool) && restored.index === m.rec.index && restored.value === BigInt(m.rec.value) && restored.label === BigInt(m.rec.label) && restored.nullifier === d.nullifier && restored.secret === d.secret && restored.spent === m.rec.spent && restored.leafIndex === m.rec.leafIndex;
       if (!faithful) finding(ctx, 'restoreNotes-unfaithful-mapping', 'high', 'restoreNotes output for a well-formed record differs from the record fields plus seed re-derivation', { field: m.field, mutated: m.rec });
       bump(COR, `outcome.schemaValid.${unchanged ? 'unchanged' : equivalent ? 'equivalent' : 'altered'}`);
     } else {
@@ -1790,13 +1800,16 @@ const LIMITATIONS = [
   'Client-side scope only: no proof is generated and no contract is executed. Contract-only predicates (deadline, msg.sender == relayer, root history, ASP registry, proof validity) are set valid when accepted intents are applied to the oracle; they are qualified by the settlement and real-proof campaigns.',
   'The oracle (lib/oracle.mjs) is a symbolic value model; Poseidon/LeanIMT expectations use lib/circuit.mjs, which uses the same poseidon-lite package as the SDK, so a shared defect inside poseidon-lite would not be detected here (it is covered by the witness/proof campaigns against circom).',
   'Note secrets of synthetic owners are generated with the production deriveNoteSecrets (as the campaign brief prescribes) and cross-checked against an independent node:crypto derivation of the documented formula. derivation-spec judges against the formula as corrected by GPZK-01 (full HKDF: Extract with an empty salt, then Expand); the PR #896 head text (HKDF-Expand only) is not what the code computes, which is GPZK-01 itself and is reported in details, not as a new finding.',
-  'Build-dependent contracts: the crowd count and the recovery scan bound follow the documented contract of the loaded build (build.sdkBuild). The evidence run used the dist recorded in build.sdkDistSha256AtLoad; the GPZK-fix branches of the reference (crowd excluding ragequit-ended / non-ASP labels, recovery gap, NOTE_SHADOWED) were not exercised against a built GPZK dist by this campaign.',
+  GPZK_BUILD
+    ? 'Build-dependent contracts: the loaded dist is a GPZK-fix build (build.sdkBuild, build.sdkDistSha256AtLoad), detected by its exports; the reference applies the GPZK-fix contracts (crowd excluding ragequit-ended and non-ASP labels, recovery extended until the documented RECOVERY_GAP of 20 unused indices, NOTE_SHADOWED) and checks the exported RECOVERY_GAP against the documented value. The PR #896-head branches of the reference are not exercised by this run.'
+    : 'Build-dependent contracts: the loaded dist is a PR #896-head build (build.sdkBuild, build.sdkDistSha256AtLoad); the GPZK-fix branches of the reference (crowd excluding ragequit-ended / non-ASP labels, recovery gap, NOTE_SHADOWED) are not exercised by this run.',
   'The SDK consumes Deposited / Withdrawn / Ragequit only (DEVIATIONS 4); LeafInserted cannot be represented in PoolEvt and is exercised only as an unknown event kind that must be refused.',
   'Change-index reuse of an index used only by a live or zero-value change note is accepted by design (DEVIATIONS 14, caller must pass recoverNotes().nextIndex); such accepted intents are counted (details.withdraw.undetectableChangeIndexReuseAccepted) and never applied.',
   'The state machine keeps the mirror current after every operation; stale-mirror behaviour is covered by the recovery truncation and reorg injections, not by withdraw intents against a lagging mirror.',
   'Type-invalid inputs (malformed address strings, non-bigint amounts) are outside the state-machine predicate; prepareWithdrawal is typed and normalises addresses with viem getAddress.',
-  'Rules that exist only in the uncommitted GPZK fix set (SP-EXIT self-submitter linkage GPZK-10, SP-PAY asset binding GPZK-08, minCrowd validation GPZK-07) are not part of the PR #896-head contract and are not exercised; the self-submitter is always an unlinked address and minCrowd is always a valid integer.',
-  'Passphrases in encrypted-store are printable ASCII, so NFKC normalisation (if present in a later build) is a no-op for them.',
+  'Rules added by the GPZK fix set that this campaign does not model (SP-EXIT self-submitter linkage GPZK-10, SP-PAY asset binding GPZK-08, minCrowd validation GPZK-07) are not exercised: the self-submitter is always an unlinked address, the SP-PAY asset always matches and minCrowd is always a valid integer.',
+  'Passphrases in encrypted-store are printable ASCII, so NFKC normalisation (GPZK-06) is a no-op for them.',
+  'record-corruption counts only probes whose mutated record reaches restoreNotes: a text edit that JSON.parse rejects is redrawn (details.outcome.textUnparseableByJsonParse_redrawn) and is never counted as executed or passed.',
   'Plaintext NoteRecords carry no integrity tag: a well-formed but altered record cannot be detected by restoreNotes itself. For those, the reference requires a faithful mapping and that prepareWithdrawal fails closed on the altered note; the authenticated path (sealNotes/openNotes) is covered by encrypted-store.',
   'encrypted-store runs 20 scrypt-backed round trips (logN 15 on every tenth, 10..12 otherwise) to keep the shared machine responsive; scrypt parameters beyond these are not exercised.',
   'Single-threaded, deterministic; findings are aggregated by class with the first (lowest-index) reproducing case. Replay one case with --seed S --replay sm:i | rec:i | enc:i | der:i.',
@@ -1820,6 +1833,8 @@ function finalize() {
       sdkDistSha256AtLoad: DIST_SHA256_AT_LOAD,
       sdkDistSha256AtEnd: distHash(),
       sdkBuild: GPZK_BUILD ? 'with-GPZK-fixes' : 'pr896-head (no GPZK fixes)',
+      recoveryGap: { reference: RECOVERY_GAP, sdkExport: sdk.RECOVERY_GAP ?? null },
+      campaignScriptSha256: SCRIPT_SHA256,
       ...gitInfo(),
       note: 'Each process loads the dist once at start; resumed runs re-check the hash (see resumedRuns).',
     },
@@ -1884,6 +1899,9 @@ async function main() {
     }
   }
   if (ONLY.has('rec')) {
+    if (GPZK_BUILD && st.next.rec === 0 && sdk.RECOVERY_GAP !== DOC_RECOVERY_GAP) {
+      finding({ sub: REC, repro: { seed: SEED, constant: 'RECOVERY_GAP' }, failed: false }, 'recovery-gap-differs-from-documented', 'medium', `pool-sdk exports RECOVERY_GAP ${sdk.RECOVERY_GAP}; pool-sdk DEVIATIONS (GPZK-04) documents ${DOC_RECOVERY_GAP}`, { sdkRecoveryGap: sdk.RECOVERY_GAP });
+    }
     const every = Math.max(1, Math.floor(N.rec / 20));
     for (let i = st.next.rec; i < N.rec; i++) {
       let rr;

@@ -75,6 +75,8 @@ dormant; synthetic fixtures and local anvil only. Contract-level changes found n
 Acceptance: each fix has a test that failed first; unchanged coverage thresholds; independent oracle, witness-tamper,
 >=1,000 real proof/verify cycles plus >=1,000 adversarial cases, anvil settlement differential, fuzz and mutation
 campaigns with recorded seeds; per-area completion matrix with blocked items stated, not counted as done.
+**Stopped 2026-12-24 (owner freeze of custom P14, 2026-12-15; PR #945 closed unmerged).** Claim released; no further
+development. State, evidence and unverified items: `docs/qualification/gp-zk-final/STOPPED.md`.
 
 # P14 ZK shielded payments Round-2 QA & Fuzz (`qa2`) — 2026-12-08
 

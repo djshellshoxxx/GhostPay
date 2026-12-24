@@ -14,7 +14,7 @@ export const LIMIT_COPY: Readonly<Record<LimitId, string>> = Object.freeze({
   N4: 'Fingerprint: a router payment followed by a pool deposit from the same address marks a GhostPay seller exit. Pool, registry and relayer addresses are public labels.',
   N5: 'Relayer and network: the relayer sees the recipient, value, fee, proof and your network address; your RPC provider sees which addresses you query.',
   N6: 'Association set: a publisher can exclude anyone, lag behind, or be wrong. Choosing a publisher is disclosed on-chain.',
-  N7: 'Ragequit and reuse: ragequit is public. Withdrawing to an address linked to you, or combining several destinations, re-links them.',
+  N7: 'Ragequit and reuse: ragequit is public and names your depositing address. Ragequitting change left by an earlier withdrawal also links that withdrawal, its recipient and value, to your deposit. Withdrawing to an address linked to you, or combining several destinations, re-links them.',
   N8: 'Soundness: this test pool uses an insecure development setup. A circuit bug or leaked setup secret allows forged proofs and draining the pool.',
   N9: 'Testnet only: mainnet use is refused by the contracts and the client.',
 });
@@ -69,7 +69,9 @@ export const SP_OPTION_INFO: Readonly<Record<SpOption, SpOptionInfo>> = Object.f
     option: 'SP-RQ',
     hides: [],
     doesNotHide: ALL,
-    whoSees: { public: ['depositor', 'value', 'timing'] },
+    // Ragequitting a change note opens the leaf an earlier withdrawal emitted (Withdrawn.newCommitment), so the public
+    // can join the depositor to that withdrawal's recipient and value (GP-ZK-FINAL privacy-1, DEVIATIONS 31).
+    whoSees: { public: ['depositor', 'value', 'timing', 'earlier-withdrawal-from-this-deposit'] },
     needsRelayer: false,
     needsProver: true,
     testnetOnly: true,

@@ -1,0 +1,279 @@
+{
+ "version": 1,
+ "seed": 20261209,
+ "scale": 1,
+ "started": "2026-12-09T15:18:09.534Z",
+ "elapsedMs": 1737239,
+ "next": {
+  "sm": 2000,
+  "rec": 6500,
+  "enc": 20,
+  "der": 1000
+ },
+ "runs": [
+  {
+   "startedAt": "2026-12-09T15:18:09.534Z",
+   "distSha256": "074a9a9ec2948a44253125b0ed7e1491bd4c3f4107a5189bb660bc273d3fc957",
+   "resumeFrom": {
+    "sm": 0,
+    "rec": 0,
+    "enc": 0,
+    "der": 0
+   }
+  }
+ ],
+ "subs": {
+  "state-machine": {
+   "target": 100000,
+   "unit": "operations",
+   "executed": 100000,
+   "passed": 100000,
+   "findings": [],
+   "details": {
+    "deposit": {
+     "planDeposit": {
+      "valid": {
+       "accept": 25004
+      },
+      "invalid": {
+       "INVALID_INPUT": 3892
+      }
+     },
+     "oracle": {
+      "ok": 29370,
+      "DepositCapExceeded": 4780,
+      "InvalidValue": 1804
+     },
+     "lowercaseDepositorEvents": 5787,
+     "badIndexProbes": 1104
+    },
+    "ops": {
+     "deposit": 29913,
+     "ragequit": 11779,
+     "withdraw": 58308
+    },
+    "ragequit": {
+     "prepare": {
+      "accept": 7667,
+      "NOTE_SPENT": 933,
+      "WRONG_CHAIN": 393,
+      "INVALID_INPUT": 619
+     },
+     "oracle": {
+      "ok": 7229,
+      "NotDepositor": 2438,
+      "NullifierSpent": 1542,
+      "InvalidValue": 570
+     }
+    },
+    "withdraw": {
+     "category": {
+      "ragequit": 1589,
+      "foreign": 1929,
+      "unspent": 17866,
+      "clean": 12027,
+      "wrong-chain": 2072,
+      "spent": 2726,
+      "altered-value": 2103,
+      "wrong-pool": 2032,
+      "linked-recipient": 1989,
+      "not-in-tree": 2356,
+      "altered-label": 1588,
+      "spent-flag": 1543,
+      "index-mismatch": 1598,
+      "zero": 849
+     },
+     "outcome": {
+      "NOTE_SPENT": 5858,
+      "FEE_TOO_HIGH": 3526,
+      "accept": 18427,
+      "WRONG_CHAIN": 2072,
+      "INVALID_INPUT": 14308,
+      "NOTE_SHADOWED": 390,
+      "BAD_RECIPIENT": 5494,
+      "NOTE_NOT_FOUND": 2192
+     },
+     "applied": {
+      "SP-EXIT": {
+       "partial": 12154,
+       "full": 3798
+      },
+      "SP-PAY": {
+       "partial": 1748,
+       "full": 560
+      }
+     },
+     "spExitRecipientIsDepositor": {
+      "lowercaseEvent": {
+       "INVALID_INPUT": 84,
+       "BAD_RECIPIENT": 535,
+       "NOTE_SHADOWED": 3,
+       "NOTE_SPENT": 56,
+       "WRONG_CHAIN": 15
+      },
+      "checksummedEvent": {
+       "NOTE_SPENT": 205,
+       "BAD_RECIPIENT": 2070,
+       "NOTE_SHADOWED": 13,
+       "WRONG_CHAIN": 75,
+       "INVALID_INPUT": 406
+      }
+     },
+     "undetectableChangeIndexReuseAccepted": 167
+    },
+    "crowdGate": {
+     "expectRefuse": {
+      "CROWD_TOO_SMALL": 649
+     },
+     "expectAccept": {
+      "accept": 437
+     }
+    }
+   }
+  },
+  "recovery": {
+   "target": 10000,
+   "unit": "histories",
+   "executed": 6500,
+   "passed": 6500,
+   "findings": [],
+   "details": {
+    "checks": {
+     "full": 6500,
+     "foreign-seed": 6500,
+     "prefix": 6500,
+     "prefix-extended": 6500,
+     "default-scan-200": 1484,
+     "chunked-batches": 1513,
+     "record-roundtrip": 6500,
+     "oracleUnspentCrossCheck": 5566,
+     "reorg-syncPool": 1515,
+     "shuffled-batch": 1516,
+     "empty-seed": 1485,
+     "replayed-deposit": 834,
+     "wrong-chain": 1466,
+     "wrong-pool": 1554,
+     "replayed-withdraw": 508,
+     "reorg-rollbackTo": 1585,
+     "replayed-ragequit": 142
+    },
+    "injections": {
+     "default-scan": 1484,
+     "in-batch-duplicate": 1472,
+     "chunked": 1513,
+     "reorg-sync": 1515,
+     "shuffle": 1516,
+     "out-of-order": 1462,
+     "unknown-kind": 1401,
+     "empty-seed": 1485,
+     "replay": 1484,
+     "wrong-chain": 1466,
+     "wrong-pool": 1554,
+     "reorg-rollback": 1585,
+     "resend": 1402
+    },
+    "rejections": {
+     "in-batch-duplicate-position": {
+      "INVALID_INPUT": 1472
+     },
+     "out-of-order-earlier-batch": {
+      "INVALID_INPUT": 1462
+     },
+     "unknown-event-kind": {
+      "INVALID_INPUT": 1401
+     },
+     "resent-synced-events": {
+      "INVALID_INPUT": 1402
+     }
+    },
+    "replayKind": {
+     "deposit": 834,
+     "withdraw": 508,
+     "ragequit": 142
+    }
+   }
+  },
+  "record-corruption": {
+   "target": 40000,
+   "unit": "corruption probes",
+   "executed": 26000,
+   "passed": 26000,
+   "findings": [],
+   "details": {
+    "outcome": {
+     "schemaInvalid": {
+      "PoolSdkError": 13350
+     },
+     "schemaValid": {
+      "restored": 10736,
+      "altered": 8331,
+      "equivalent": 2400,
+      "unchanged": 5
+     },
+     "textUnparseableByJsonParse_sdkNotReached": 1914
+    },
+    "downstream": {
+     "INVALID_INPUT": 1419,
+     "acceptedRealNote": 1154,
+     "NOTE_SPENT": 2262,
+     "NOTE_NOT_FOUND": 2415,
+     "WRONG_CHAIN": 932,
+     "NOTE_SHADOWED": 149
+    }
+   }
+  },
+  "encrypted-store": {
+   "target": 20,
+   "unit": "round trips",
+   "executed": 20,
+   "passed": 20,
+   "findings": [],
+   "details": {
+    "probes": {
+     "notes-ct-bitflip": {
+      "STORE_CORRUPT": 20
+     },
+     "notes-iv-bitflip": {
+      "STORE_CORRUPT": 20
+     },
+     "notes-ct-truncated": {
+      "STORE_CORRUPT": 20
+     },
+     "notes-wrong-seed": {
+      "STORE_CORRUPT": 20
+     },
+     "seed-wrong-passphrase": {
+      "STORE_CORRUPT": 20
+     },
+     "seed-ct-bitflip": {
+      "STORE_CORRUPT": 20
+     },
+     "seed-short-passphrase": {
+      "INVALID_INPUT": 20
+     }
+    },
+    "logN": {
+     "10": 4,
+     "11": 10,
+     "12": 4,
+     "15": 2
+    }
+   }
+  },
+  "derivation-spec": {
+   "target": 1000,
+   "unit": "derivation tuples",
+   "executed": 1000,
+   "passed": 1000,
+   "findings": [],
+   "details": {
+    "matchesCorrectedFormula(fullHKDF)": {
+     "true": 1000
+    },
+    "matchesPr896HeadText(HKDF-Expand only)": {
+     "false": 1000
+    }
+   }
+  }
+ }
+}

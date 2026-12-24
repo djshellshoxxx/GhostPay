@@ -1,0 +1,101 @@
+{
+ "campaign": "stress",
+ "seed": 20261209,
+ "node": "v22.23.5",
+ "started": "2026-12-09T15:18:13.781Z",
+ "scenarios": {
+  "S1": {
+   "leaves": 4096,
+   "own": 600,
+   "recovered": 600,
+   "nextIndex": 600,
+   "appendMs": 7421,
+   "recoverMs": 7667,
+   "rssMb": 119.07
+  },
+  "S2": {
+   "prepared": 2000,
+   "distinctSpentNullifiers": 600,
+   "distinctChangeNullifiers": 2000,
+   "ms": 7815
+  },
+  "S3": {
+   "withdrawProofs": 8,
+   "commitmentProofs": 8,
+   "verified": 16,
+   "wallMs": 30959,
+   "terminateAfterLastProof": false,
+   "rssDeltaMb": 453.03
+  },
+  "S4": {
+   "cycles": 200,
+   "ms": 68633,
+   "samples": [
+    {
+     "cycle": 0,
+     "rssMb": 618.85,
+     "heapMb": 22.1
+    },
+    {
+     "cycle": 25,
+     "rssMb": 625.08,
+     "heapMb": 21.94
+    },
+    {
+     "cycle": 50,
+     "rssMb": 628.72,
+     "heapMb": 22.02
+    },
+    {
+     "cycle": 75,
+     "rssMb": 628.99,
+     "heapMb": 22.04
+    },
+    {
+     "cycle": 100,
+     "rssMb": 631.9,
+     "heapMb": 22.1
+    },
+    {
+     "cycle": 125,
+     "rssMb": 635.03,
+     "heapMb": 22.07
+    },
+    {
+     "cycle": 150,
+     "rssMb": 637.83,
+     "heapMb": 22.09
+    },
+    {
+     "cycle": 175,
+     "rssMb": 646.49,
+     "heapMb": 22.09
+    },
+    {
+     "cycle": 199,
+     "rssMb": 647.07,
+     "heapMb": 22.09
+    }
+   ],
+   "rssFirstHalfAvgMb": 627.6,
+   "rssSecondHalfAvgMb": 639.66
+  },
+  "S5": {
+   "records": 10000,
+   "sealedChars": 3210483,
+   "roundTripMs": 431,
+   "corruptions": 1000,
+   "rejectedStoreCorrupt": 1000,
+   "field": "ct"
+  }
+ },
+ "failures": [
+  {
+   "scenario": "S3",
+   "what": "terminateProver resolved before an in-flight proof settled"
+  }
+ ],
+ "finished": "2026-12-09T15:20:18.334Z",
+ "peakRssMb": 693.79,
+ "verdict": "FAIL"
+}

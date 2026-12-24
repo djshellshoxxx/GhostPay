@@ -114,3 +114,9 @@
     fields (`spent: "false"`, `leafIndex: -1`, `label >= p`) produced an altered note, and other malformed input threw
     untyped `SyntaxError`/`TypeError`/viem errors. Every record `openNotes` ever returned satisfies the schema, so no
     stored v1 note becomes unrestorable.
+31. **N7 and SP-RQ `whoSees` name the change-note link (GP-ZK-FINAL privacy-1, disclosure half of GPZK-13).** Spec N7
+    says only that SP-RQ re-links. Ragequitting a change note opens the leaf an earlier withdrawal emitted
+    (`Withdrawn.newCommitment`), so the public can join the depositor to that withdrawal's recipient and value. `LIMIT_COPY.N7`
+    now says so, and `SP_OPTION_INFO['SP-RQ'].whoSees.public` adds `earlier-withdrawal-from-this-deposit`. The dormant
+    `ShieldedPoolDisclosure` carries the same N7 text. The guard half stays opt-in (`RELINK_UNACKNOWLEDGED` when `synced`
+    is passed; mandatory `synced` is owner decision D-4).

@@ -19,7 +19,7 @@ const LIMITS: ReadonlyArray<{ readonly id: string; readonly text: string }> = [
   { id: 'N4', text: 'Fingerprint: a router payment followed by a pool deposit from the same address marks a GhostPay seller exit. Pool, registry and relayer addresses are public labels.' },
   { id: 'N5', text: 'Relayer and network: the relayer sees the recipient, value, fee, proof and your network address; your RPC provider sees which addresses you query.' },
   { id: 'N6', text: 'Association set: a publisher can exclude anyone, lag behind, or be wrong. Choosing a publisher is disclosed on-chain.' },
-  { id: 'N7', text: 'Ragequit and reuse: ragequit is public. Withdrawing to an address linked to you, or combining several destinations, re-links them.' },
+  { id: 'N7', text: 'Ragequit and reuse: ragequit is public and names your depositing address. Ragequitting change left by an earlier withdrawal also links that withdrawal, its recipient and value, to your deposit. Withdrawing to an address linked to you, or combining several destinations, re-links them.' },
   { id: 'N8', text: 'Soundness: this test pool uses an insecure development setup. A circuit bug or leaked setup secret allows forged proofs and draining the pool.' },
   { id: 'N9', text: 'Testnet only: mainnet use is refused by the contracts and the client.' },
 ];

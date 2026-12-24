@@ -33,6 +33,13 @@ describe('ZK13 dormant ShieldedPoolDisclosure', () => {
     expect(text).not.toMatch(/with script-src\/worker-src CSP/i);
   });
 
+  it('N7 says ragequitting change links the earlier withdrawal (GP-ZK-FINAL privacy-1)', () => {
+    render(<ShieldedPoolDisclosure method="SP-EXIT" crowdDeposits={64} />);
+    const n7 = screen.getByText(/^N7:/).parentElement?.textContent ?? '';
+    expect(n7).toMatch(/earlier withdrawal/i);
+    expect(n7).toMatch(/recipient and value/i);
+  });
+
   it('requires explicit confirmation for small crowds before firing onAcknowledge', () => {
     const onAck = vi.fn();
     render(<ShieldedPoolDisclosure method="SP-PAY" crowdDeposits={3} minCrowd={50} onAcknowledge={onAck} />);

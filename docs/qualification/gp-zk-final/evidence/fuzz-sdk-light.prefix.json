@@ -1,0 +1,1595 @@
+{
+ "campaign": "fuzz-sdk-light",
+ "mission": "GP-ZK-FINAL",
+ "seed": 20261209,
+ "node": "v22.23.5",
+ "durationSec": 64.6,
+ "startedAt": "2026-12-09T15:03:08.294Z",
+ "finishedAt": "2026-12-09T15:04:13.453Z",
+ "resumedFrom": {
+  "A": 0,
+  "B": 0
+ },
+ "command": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209",
+ "gitHead": "560a13f705d8da933eaa50966c58b61393d167fd",
+ "productionUnderTest": {
+  "note": "dist/ files executed by the campaign; equalsTranspiledHeadSource compares each with its git HEAD source transpiled with the package compiler settings.",
+  "files": {
+   "packages/pool-sdk/dist/index.js": {
+    "sha256": "685d095cb1bb22cfc00d2c5e614da488a83b4ab3ee44bf0829c8eb102fa669e3",
+    "equalsTranspiledHeadSource": true
+   },
+   "packages/pool-sdk/dist/errors.js": {
+    "sha256": "3627165774706fcbcd4c1ec51d853f46e84b4e629fa2c93b5513269012c375df",
+    "equalsTranspiledHeadSource": true
+   },
+   "packages/pool-sdk/dist/field.js": {
+    "sha256": "f07675a2e8df4840f6b3946ac416aa8bca0510ba6ba22c26f60d02019c335ee4",
+    "equalsTranspiledHeadSource": true
+   },
+   "packages/pool-sdk/dist/chain.js": {
+    "sha256": "c2b5b575bd25784ac61c0ce1bf7d8fd02d0a37c7b4f472579a91580d9964ecde",
+    "equalsTranspiledHeadSource": true
+   },
+   "packages/pool-sdk/dist/wire.js": {
+    "sha256": "2f71640d15101a02c19e0638456abfc33f1cdffc6b73fd523b53186d97bcc4ad",
+    "equalsTranspiledHeadSource": true
+   },
+   "packages/pool-sdk/dist/withdrawal.js": {
+    "sha256": "d40d11fd1023864473c3dd0f9e3a6e586f515358e962b5c806484264deb80a1b",
+    "equalsTranspiledHeadSource": true
+   },
+   "packages/pool-sdk/dist/announce.js": {
+    "sha256": "9e929fa332e4f5d514d62bf32efb68fd3056694ade736544149d50d556fe886b",
+    "equalsTranspiledHeadSource": true
+   },
+   "packages/pool-sdk/dist/flows.js": {
+    "sha256": "4de12a30df3ca8b7d47095fff4d82373908c74db699a195266171fa7d39db3e5",
+    "equalsTranspiledHeadSource": true
+   },
+   "packages/pool-sdk/dist/notes.js": {
+    "sha256": "c9a6fd409bf5c5886541051aaba99b59b3436f7ca87211f5325fc33776d99327",
+    "equalsTranspiledHeadSource": true
+   },
+   "packages/pool-sdk/dist/poseidon.js": {
+    "sha256": "054065b5eaf9d014459f057cc1db0f718e2fa374f5510059bd8fe2561b6df3b0",
+    "equalsTranspiledHeadSource": true
+   },
+   "packages/pool-sdk/dist/abi.js": {
+    "sha256": "d31da1e552cb97045a8e3670fa76d69b13942da4759e5971442605971fc8a4ac",
+    "equalsTranspiledHeadSource": true
+   },
+   "packages/core-crypto/dist/index.js": {
+    "sha256": "e6a7ed0e0601f6745e9d19b59f6d13ba143911eac9307b2406bf34bc083bb8e3",
+    "equalsTranspiledHeadSource": true
+   },
+   "packages/core-crypto/dist/errors.js": {
+    "sha256": "d8a6befaedca843950b7e0688f069b03b69bf8a54443b1950dac1be20cbf584c",
+    "equalsTranspiledHeadSource": true
+   },
+   "packages/core-crypto/dist/stealth.js": {
+    "sha256": "b0e14125052ae90e9049781d10dd4faad08cd70cba3630c6f9aa489cf2c7acc4",
+    "equalsTranspiledHeadSource": true
+   },
+   "packages/core-crypto/dist/keys.js": {
+    "sha256": "046d9ddf6ebe7c6b44561c8063764018abc5dc91b909d8e293b2dcb0786b29a9",
+    "equalsTranspiledHeadSource": true
+   },
+   "packages/core-crypto/dist/metadata.js": {
+    "sha256": "e4b6b3addf8e66c4c97902c7f38867965d9d8609f9c11327b15685e854135248",
+    "equalsTranspiledHeadSource": true
+   },
+   "packages/core-crypto/dist/rng.js": {
+    "sha256": "b828f5145fcb982897b081ccf62649da7f86ed97589b13503f041376a3c87b9b",
+    "equalsTranspiledHeadSource": true
+   },
+   "packages/core-crypto/dist/secret.js": {
+    "sha256": "10c734d6ed21c742607255e6e2502520b38bbbd5f6b7e382c7b0397aa6f352dd",
+    "equalsTranspiledHeadSource": true
+   },
+   "packages/core-crypto/dist/hex.js": {
+    "sha256": "f1465a67de2be6e6f9f02a3f585380c640beda3728cf8626b51c15a4742a1061",
+    "equalsTranspiledHeadSource": true
+   }
+  },
+  "unchangedDuringRun": true,
+  "allEqualHeadSource": true
+ },
+ "precheck": {
+  "P (lib/circuit.mjs) == @noble/curves bn254 Fr order": true,
+  "Q (@noble/curves bn254 Fp order) > P": true,
+  "sdk.SNARK_SCALAR_FIELD == P": true,
+  "sdk.MAX_VALUE == 2^128-1": true,
+  "keccak_256(\"\") known answer": true,
+  "eip55 reference reproduces the EIP-55 vectors": true,
+  "native sentinel checksum": true,
+  "depositSelector": "0xe2bbb158"
+ },
+ "subCampaigns": {
+  "malformed-arithmetic": {
+   "target": 1000000,
+   "executed": 1000000,
+   "passed": 968476,
+   "failedCases": 31524,
+   "skipped": 0,
+   "checks": 1153106,
+   "rngStreams": "new Rng(seed, i), i in [0, 1000000)",
+   "classes": {
+    "assertValue": {
+     "executed": 119812,
+     "passed": 119812,
+     "checks": 240393,
+     "expectAccept": 81119,
+     "expectReject": 159274
+    },
+    "maxFee": {
+     "executed": 220068,
+     "passed": 220068,
+     "checks": 220068,
+     "expectAccept": 89182,
+     "expectReject": 130886
+    },
+    "parseChainId": {
+     "executed": 150303,
+     "passed": 150303,
+     "checks": 150303,
+     "expectAccept": 37782,
+     "expectReject": 112521
+    },
+    "assertField": {
+     "executed": 130033,
+     "passed": 130033,
+     "checks": 162558,
+     "expectAccept": 49420,
+     "expectReject": 113138
+    },
+    "parseAddress": {
+     "executed": 249725,
+     "passed": 249725,
+     "checks": 249725,
+     "expectAccept": 153212,
+     "expectReject": 96513
+    },
+    "inField": {
+     "executed": 130059,
+     "passed": 98535,
+     "checks": 130059,
+     "expectAccept": 39406,
+     "expectReject": 90653
+    }
+   },
+   "functions": {
+    "assertValue": {
+     "checks": 119812,
+     "expectAccept": 40175,
+     "expectReject": 79637,
+     "agree": 119812
+    },
+    "planDeposit": {
+     "checks": 119812,
+     "expectAccept": 40175,
+     "expectReject": 79637,
+     "agree": 119812
+    },
+    "maxFee": {
+     "checks": 220068,
+     "expectAccept": 89182,
+     "expectReject": 130886,
+     "agree": 220068
+    },
+    "parseChainId:valid": {
+     "checks": 37782,
+     "expectAccept": 37782,
+     "expectReject": 0,
+     "agree": 37782
+    },
+    "assertField": {
+     "checks": 130033,
+     "expectAccept": 39518,
+     "expectReject": 90515,
+     "agree": 130033
+    },
+    "parseAddress": {
+     "checks": 249725,
+     "expectAccept": 153212,
+     "expectReject": 96513,
+     "agree": 249725
+    },
+    "nullifierHash": {
+     "checks": 16247,
+     "expectAccept": 5003,
+     "expectReject": 11244,
+     "agree": 16247
+    },
+    "poseidonT3": {
+     "checks": 16278,
+     "expectAccept": 4899,
+     "expectReject": 11379,
+     "agree": 16278
+    },
+    "parseChainId": {
+     "checks": 112521,
+     "expectAccept": 0,
+     "expectReject": 112521,
+     "agree": 112521
+    },
+    "inField": {
+     "checks": 130059,
+     "expectAccept": 39406,
+     "expectReject": 90653,
+     "agree": 98535
+    },
+    "planDeposit:full-derivation": {
+     "checks": 769,
+     "expectAccept": 769,
+     "expectReject": 0,
+     "agree": 769
+    }
+   },
+   "observations": {
+    "parseAddress: mixed-case input that is not a valid EIP-55 checksum accepted and normalised (viem isAddress strict:false)": 29711
+   },
+   "caseDigest": "72b4cecd5c3b318f984d27854a2c2754774539c76b36dfe5893d2a16f7890aef",
+   "findingSummary": {
+    "classes": 12,
+    "withinTypedContract": 0,
+    "outsideTypedContract": 12,
+    "affectedChecks": 31524
+   },
+   "rootCauses": {
+    "FSL-1": {
+     "hint": "low: exported inField has no runtime type guard (assertField has one): returns true for null, [], true, numbers, numeric strings, boxed and valueOf objects; throws TypeError for Symbol and null-prototype objects. TypeScript callers cannot pass these values; no production caller does.",
+     "findingClasses": 12,
+     "affectedChecks": 31524,
+     "anyWithinTypedContract": false,
+     "functions": [
+      "inField"
+     ]
+    }
+   },
+   "findings": [
+    {
+     "key": "inField|wrong:boolean typed=false|expected return|got wrong-value",
+     "rootCause": "FSL-1",
+     "function": "inField",
+     "inputClass": "wrong:boolean typed=false",
+     "expected": "return",
+     "actual": "wrong-value",
+     "withinTypedContract": false,
+     "count": 3821,
+     "first": {
+      "subCampaign": "malformed-arithmetic",
+      "seed": 20261209,
+      "caseIndex": 276,
+      "localIndex": 276,
+      "input": "inField(true)",
+      "expected": "return false",
+      "actual": "returned true",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay malformed-arithmetic:276"
+     },
+     "minimal": {
+      "subCampaign": "malformed-arithmetic",
+      "seed": 20261209,
+      "caseIndex": 276,
+      "localIndex": 276,
+      "input": "inField(true)",
+      "expected": "return false",
+      "actual": "returned true",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay malformed-arithmetic:276"
+     }
+    },
+    {
+     "key": "inField|wrong:symbol typed=false|expected return|got threw TypeError",
+     "rootCause": "FSL-1",
+     "function": "inField",
+     "inputClass": "wrong:symbol typed=false",
+     "expected": "return",
+     "actual": "threw TypeError",
+     "withinTypedContract": false,
+     "count": 3719,
+     "first": {
+      "subCampaign": "malformed-arithmetic",
+      "seed": 20261209,
+      "caseIndex": 149,
+      "localIndex": 149,
+      "input": "inField(Symbol())",
+      "expected": "return false",
+      "actual": "threw TypeError: Cannot convert a Symbol value to a number",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay malformed-arithmetic:149"
+     },
+     "minimal": {
+      "subCampaign": "malformed-arithmetic",
+      "seed": 20261209,
+      "caseIndex": 149,
+      "localIndex": 149,
+      "input": "inField(Symbol())",
+      "expected": "return false",
+      "actual": "threw TypeError: Cannot convert a Symbol value to a number",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay malformed-arithmetic:149"
+     }
+    },
+    {
+     "key": "inField|wrong:null typed=false|expected return|got wrong-value",
+     "rootCause": "FSL-1",
+     "function": "inField",
+     "inputClass": "wrong:null typed=false",
+     "expected": "return",
+     "actual": "wrong-value",
+     "withinTypedContract": false,
+     "count": 3715,
+     "first": {
+      "subCampaign": "malformed-arithmetic",
+      "seed": 20261209,
+      "caseIndex": 13,
+      "localIndex": 13,
+      "input": "inField(null)",
+      "expected": "return false",
+      "actual": "returned true",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay malformed-arithmetic:13"
+     },
+     "minimal": {
+      "subCampaign": "malformed-arithmetic",
+      "seed": 20261209,
+      "caseIndex": 13,
+      "localIndex": 13,
+      "input": "inField(null)",
+      "expected": "return false",
+      "actual": "returned true",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay malformed-arithmetic:13"
+     }
+    },
+    {
+     "key": "inField|wrong:boxed typed=false|expected return|got wrong-value",
+     "rootCause": "FSL-1",
+     "function": "inField",
+     "inputClass": "wrong:boxed typed=false",
+     "expected": "return",
+     "actual": "wrong-value",
+     "withinTypedContract": false,
+     "count": 3669,
+     "first": {
+      "subCampaign": "malformed-arithmetic",
+      "seed": 20261209,
+      "caseIndex": 131,
+      "localIndex": 131,
+      "input": "inField(Object(\"5\"))",
+      "expected": "return false",
+      "actual": "returned true",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay malformed-arithmetic:131"
+     },
+     "minimal": {
+      "subCampaign": "malformed-arithmetic",
+      "seed": 20261209,
+      "caseIndex": 2051,
+      "localIndex": 2051,
+      "input": "inField(Object(5))",
+      "expected": "return false",
+      "actual": "returned true",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay malformed-arithmetic:2051"
+     }
+    },
+    {
+     "key": "inField|wrong:number-int typed=false|expected return|got wrong-value",
+     "rootCause": "FSL-1",
+     "function": "inField",
+     "inputClass": "wrong:number-int typed=false",
+     "expected": "return",
+     "actual": "wrong-value",
+     "withinTypedContract": false,
+     "count": 3312,
+     "first": {
+      "subCampaign": "malformed-arithmetic",
+      "seed": 20261209,
+      "caseIndex": 433,
+      "localIndex": 433,
+      "input": "inField(9999)",
+      "expected": "return false",
+      "actual": "returned true",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay malformed-arithmetic:433"
+     },
+     "minimal": {
+      "subCampaign": "malformed-arithmetic",
+      "seed": 20261209,
+      "caseIndex": 991,
+      "localIndex": 991,
+      "input": "inField(0)",
+      "expected": "return false",
+      "actual": "returned true",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay malformed-arithmetic:991"
+     }
+    },
+    {
+     "key": "inField|wrong:number-frac typed=false|expected return|got wrong-value",
+     "rootCause": "FSL-1",
+     "function": "inField",
+     "inputClass": "wrong:number-frac typed=false",
+     "expected": "return",
+     "actual": "wrong-value",
+     "withinTypedContract": false,
+     "count": 3032,
+     "first": {
+      "subCampaign": "malformed-arithmetic",
+      "seed": 20261209,
+      "caseIndex": 390,
+      "localIndex": 390,
+      "input": "inField(1e-9)",
+      "expected": "return false",
+      "actual": "returned true",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay malformed-arithmetic:390"
+     },
+     "minimal": {
+      "subCampaign": "malformed-arithmetic",
+      "seed": 20261209,
+      "caseIndex": 2284,
+      "localIndex": 2284,
+      "input": "inField(0.5)",
+      "expected": "return false",
+      "actual": "returned true",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay malformed-arithmetic:2284"
+     }
+    },
+    {
+     "key": "inField|wrong:array typed=false|expected return|got wrong-value",
+     "rootCause": "FSL-1",
+     "function": "inField",
+     "inputClass": "wrong:array typed=false",
+     "expected": "return",
+     "actual": "wrong-value",
+     "withinTypedContract": false,
+     "count": 2948,
+     "first": {
+      "subCampaign": "malformed-arithmetic",
+      "seed": 20261209,
+      "caseIndex": 377,
+      "localIndex": 377,
+      "input": "inField([])",
+      "expected": "return false",
+      "actual": "returned true",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay malformed-arithmetic:377"
+     },
+     "minimal": {
+      "subCampaign": "malformed-arithmetic",
+      "seed": 20261209,
+      "caseIndex": 377,
+      "localIndex": 377,
+      "input": "inField([])",
+      "expected": "return false",
+      "actual": "returned true",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay malformed-arithmetic:377"
+     }
+    },
+    {
+     "key": "inField|wrong:string-numeric typed=false|expected return|got wrong-value",
+     "rootCause": "FSL-1",
+     "function": "inField",
+     "inputClass": "wrong:string-numeric typed=false",
+     "expected": "return",
+     "actual": "wrong-value",
+     "withinTypedContract": false,
+     "count": 2728,
+     "first": {
+      "subCampaign": "malformed-arithmetic",
+      "seed": 20261209,
+      "caseIndex": 284,
+      "localIndex": 284,
+      "input": "inField(\"0\")",
+      "expected": "return false",
+      "actual": "returned true",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay malformed-arithmetic:284"
+     },
+     "minimal": {
+      "subCampaign": "malformed-arithmetic",
+      "seed": 20261209,
+      "caseIndex": 284,
+      "localIndex": 284,
+      "input": "inField(\"0\")",
+      "expected": "return false",
+      "actual": "returned true",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay malformed-arithmetic:284"
+     }
+    },
+    {
+     "key": "inField|wrong:object typed=false|expected return|got wrong-value",
+     "rootCause": "FSL-1",
+     "function": "inField",
+     "inputClass": "wrong:object typed=false",
+     "expected": "return",
+     "actual": "wrong-value",
+     "withinTypedContract": false,
+     "count": 1891,
+     "first": {
+      "subCampaign": "malformed-arithmetic",
+      "seed": 20261209,
+      "caseIndex": 902,
+      "localIndex": 902,
+      "input": "inField({\"valueOf\":function})",
+      "expected": "return false",
+      "actual": "returned true",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay malformed-arithmetic:902"
+     },
+     "minimal": {
+      "subCampaign": "malformed-arithmetic",
+      "seed": 20261209,
+      "caseIndex": 902,
+      "localIndex": 902,
+      "input": "inField({\"valueOf\":function})",
+      "expected": "return false",
+      "actual": "returned true",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay malformed-arithmetic:902"
+     }
+    },
+    {
+     "key": "inField|wrong:number-special typed=false|expected return|got wrong-value",
+     "rootCause": "FSL-1",
+     "function": "inField",
+     "inputClass": "wrong:number-special typed=false",
+     "expected": "return",
+     "actual": "wrong-value",
+     "withinTypedContract": false,
+     "count": 1202,
+     "first": {
+      "subCampaign": "malformed-arithmetic",
+      "seed": 20261209,
+      "caseIndex": 42,
+      "localIndex": 42,
+      "input": "inField(5e-324)",
+      "expected": "return false",
+      "actual": "returned true",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay malformed-arithmetic:42"
+     },
+     "minimal": {
+      "subCampaign": "malformed-arithmetic",
+      "seed": 20261209,
+      "caseIndex": 3464,
+      "localIndex": 3464,
+      "input": "inField(-0)",
+      "expected": "return false",
+      "actual": "returned true",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay malformed-arithmetic:3464"
+     }
+    },
+    {
+     "key": "inField|wrong:object typed=false|expected return|got threw TypeError",
+     "rootCause": "FSL-1",
+     "function": "inField",
+     "inputClass": "wrong:object typed=false",
+     "expected": "return",
+     "actual": "threw TypeError",
+     "withinTypedContract": false,
+     "count": 996,
+     "first": {
+      "subCampaign": "malformed-arithmetic",
+      "seed": 20261209,
+      "caseIndex": 4224,
+      "localIndex": 4224,
+      "input": "inField(nullproto{})",
+      "expected": "return false",
+      "actual": "threw TypeError: Cannot convert object to primitive value",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay malformed-arithmetic:4224"
+     },
+     "minimal": {
+      "subCampaign": "malformed-arithmetic",
+      "seed": 20261209,
+      "caseIndex": 4224,
+      "localIndex": 4224,
+      "input": "inField(nullproto{})",
+      "expected": "return false",
+      "actual": "threw TypeError: Cannot convert object to primitive value",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay malformed-arithmetic:4224"
+     }
+    },
+    {
+     "key": "inField|wrong:string-other typed=false|expected return|got wrong-value",
+     "rootCause": "FSL-1",
+     "function": "inField",
+     "inputClass": "wrong:string-other typed=false",
+     "expected": "return",
+     "actual": "wrong-value",
+     "withinTypedContract": false,
+     "count": 491,
+     "first": {
+      "subCampaign": "malformed-arithmetic",
+      "seed": 20261209,
+      "caseIndex": 615,
+      "localIndex": 615,
+      "input": "inField(\"\")",
+      "expected": "return false",
+      "actual": "returned true",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay malformed-arithmetic:615"
+     },
+     "minimal": {
+      "subCampaign": "malformed-arithmetic",
+      "seed": 20261209,
+      "caseIndex": 615,
+      "localIndex": 615,
+      "input": "inField(\"\")",
+      "expected": "return false",
+      "actual": "returned true",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay malformed-arithmetic:615"
+     }
+    }
+   ]
+  },
+  "serialization": {
+   "target": 100000,
+   "executed": 100000,
+   "passed": 96487,
+   "failedCases": 3513,
+   "skipped": 0,
+   "checks": 196963,
+   "rngStreams": "new Rng(seed, 1073741824 + j), j in [0, 100000)",
+   "classes": {
+    "withdrawal-mutation": {
+     "executed": 26935,
+     "passed": 26935,
+     "checks": 32213,
+     "expectAccept": 10556,
+     "expectReject": 21657
+    },
+    "proof-wire-mutation": {
+     "executed": 19997,
+     "passed": 19564,
+     "checks": 19997,
+     "expectAccept": 4090,
+     "expectReject": 15907
+    },
+    "context": {
+     "executed": 10082,
+     "passed": 10082,
+     "checks": 20164,
+     "expectAccept": 18705,
+     "expectReject": 1459
+    },
+    "withdrawal-roundtrip": {
+     "executed": 17953,
+     "passed": 17953,
+     "checks": 71812,
+     "expectAccept": 71812,
+     "expectReject": 0
+    },
+    "proof-roundtrip": {
+     "executed": 12984,
+     "passed": 12352,
+     "checks": 38952,
+     "expectAccept": 38952,
+     "expectReject": 0
+    },
+    "calldata-proof-mutation": {
+     "executed": 7028,
+     "passed": 4785,
+     "checks": 7028,
+     "expectAccept": 1970,
+     "expectReject": 5058
+    },
+    "announce": {
+     "executed": 5021,
+     "passed": 4816,
+     "checks": 6797,
+     "expectAccept": 3730,
+     "expectReject": 3067
+    }
+   },
+   "functions": {
+    "parseWithdrawalWire:mutation": {
+     "checks": 26935,
+     "expectAccept": 5278,
+     "expectReject": 21657,
+     "agree": 26935
+    },
+    "parseProofWire:mutation": {
+     "checks": 19997,
+     "expectAccept": 4090,
+     "expectReject": 15907,
+     "agree": 19564
+    },
+    "contextOf:valid": {
+     "checks": 8623,
+     "expectAccept": 8623,
+     "expectReject": 0,
+     "agree": 8623
+    },
+    "encodeWithdrawal:valid": {
+     "checks": 10082,
+     "expectAccept": 10082,
+     "expectReject": 0,
+     "agree": 10082
+    },
+    "withdrawalToWire:valid": {
+     "checks": 17953,
+     "expectAccept": 17953,
+     "expectReject": 0,
+     "agree": 17953
+    },
+    "parseWithdrawalWire:valid": {
+     "checks": 35906,
+     "expectAccept": 35906,
+     "expectReject": 0,
+     "agree": 35906
+    },
+    "withdrawalToWire": {
+     "checks": 23231,
+     "expectAccept": 23231,
+     "expectReject": 0,
+     "agree": 23231
+    },
+    "proofToWire:valid": {
+     "checks": 12352,
+     "expectAccept": 12352,
+     "expectReject": 0,
+     "agree": 12352
+    },
+    "parseProofWire:valid": {
+     "checks": 12352,
+     "expectAccept": 12352,
+     "expectReject": 0,
+     "agree": 12352
+    },
+    "toCalldataProof:valid": {
+     "checks": 12759,
+     "expectAccept": 12759,
+     "expectReject": 0,
+     "agree": 12759
+    },
+    "toCalldataProof": {
+     "checks": 7253,
+     "expectAccept": 2195,
+     "expectReject": 5058,
+     "agree": 4378
+    },
+    "proofToWire": {
+     "checks": 632,
+     "expectAccept": 632,
+     "expectReject": 0,
+     "agree": 632
+    },
+    "parseProofWire": {
+     "checks": 632,
+     "expectAccept": 632,
+     "expectReject": 0,
+     "agree": 0
+    },
+    "contextOf": {
+     "checks": 1459,
+     "expectAccept": 0,
+     "expectReject": 1459,
+     "agree": 1459
+    },
+    "validateSpPayAnnounce": {
+     "checks": 4699,
+     "expectAccept": 1994,
+     "expectReject": 2705,
+     "agree": 4513
+    },
+    "validateSpPayAnnounce:valid": {
+     "checks": 1099,
+     "expectAccept": 848,
+     "expectReject": 251,
+     "agree": 1099
+    },
+    "buildSpPayAnnounce:valid": {
+     "checks": 888,
+     "expectAccept": 888,
+     "expectReject": 0,
+     "agree": 888
+    },
+    "buildSpPayAnnounce": {
+     "checks": 111,
+     "expectAccept": 0,
+     "expectReject": 111,
+     "agree": 92
+    }
+   },
+   "observations": {},
+   "caseDigest": "e39f1a041432f30e0ea13d81d24d7bc95ad49eb8ba09c9ec04bfb010f464a5b2",
+   "findingSummary": {
+    "classes": 25,
+    "withinTypedContract": 17,
+    "outsideTypedContract": 8,
+    "affectedChecks": 4145
+   },
+   "rootCauses": {
+    "FSL-3": {
+     "hint": "info: parseProofWire and toCalldataProof bound Groth16 proof coordinates by the scalar field P instead of the BN254 base field Q, so a valid proof with a coordinate in [P, Q) is refused (the on-chain verifier accepts it). An honest proof hits this with probability about 8(Q-P)/Q ~ 5e-38: liveness only, no soundness impact.",
+     "findingClasses": 11,
+     "affectedChecks": 1918,
+     "anyWithinTypedContract": true,
+     "functions": [
+      "parseProofWire",
+      "toCalldataProof"
+     ]
+    },
+    "FSL-4": {
+     "hint": "low: validateSpPayAnnounce passes a caller-supplied malformed expectedAsset to viem getAddress unguarded, so it throws InvalidAddressError instead of the documented PoolSdkError INVALID_INPUT.",
+     "findingClasses": 5,
+     "affectedChecks": 186,
+     "anyWithinTypedContract": true,
+     "functions": [
+      "validateSpPayAnnounce"
+     ]
+    },
+    "FSL-5": {
+     "hint": "low: buildSpPayAnnounce passes a malformed token to viem getAddress unguarded (undocumented error class instead of PoolSdkError INVALID_INPUT).",
+     "findingClasses": 1,
+     "affectedChecks": 19,
+     "anyWithinTypedContract": true,
+     "functions": [
+      "buildSpPayAnnounce"
+     ]
+    },
+    "FSL-2": {
+     "hint": "low: toCalldataProof has no structural type checks: strings and array-likes are read as arrays (accepted), a null proof or missing array throws TypeError. Inputs violate the SnarkjsProof / string[] types; the input is local prover output, not network data.",
+     "findingClasses": 8,
+     "affectedChecks": 2022,
+     "anyWithinTypedContract": false,
+     "functions": [
+      "toCalldataProof"
+     ]
+    }
+   },
+   "findings": [
+    {
+     "key": "parseProofWire|coord-in-[P,Q)|expected return|got PoolSdkError:INVALID_INPUT",
+     "rootCause": "FSL-3",
+     "function": "parseProofWire",
+     "inputClass": "coord-in-[P,Q)",
+     "expected": "return",
+     "actual": "PoolSdkError:INVALID_INPUT",
+     "withinTypedContract": true,
+     "count": 632,
+     "first": {
+      "subCampaign": "serialization",
+      "seed": 20261209,
+      "caseIndex": 1073741886,
+      "localIndex": 62,
+      "input": "{\"pA\":[\"18862281027095615161438417376118311351351220304836220411832064423990439446005\",\"6198371854860785778891122942767023184970401960510289170586387045650104522314\"],\"pB\":[[\"10188490388135662846248094993262582350624641680182275787109896924279616617149\",\"8185296418133861311886939823558085378854910527437684205909257644104486726963\"],[\"2019336034645006107285926922211019324076115281367517870015482630979454749436\",\"17078431012501111731176398064731499835485227747172014043559299858798261989785\"]],\"pC\":[\"4118167280905083286637109229163308096591831224839725942387763505617790323767\",\"21888242871839275222246405745257275088571465471178884213920668360777116044874\"],\"pubSignals\":[\"19748894742164242830630957812844690113439588969227109021909377610376432066311\",\"0\",\"19819561718530725818415495774202034624889787671623219509003610733032460088044\",\"17481115182667712264306536515765624163249069190026899237812...(1248 chars)",
+      "expected": "return {\"pA\":[18862281027095615161438417376118311351351220304836220411832064423990439446005n,6198371854860785778891122942767023184970401960510289170586387045650104522314n],\"pB\":[[10188490388135662846248094993262582350624641680182275787109896924279616617149n,8185296418133861311886939823558085378854910527437684205909257644104486726963n],[2019336034645006107285926922211019324076115281367517870015482630979454749436n,17078431012501111731176398064731499835485227747172014043559299858798261989785n]],\"pC\":[4118167280905083286637109229163308096591831224839725942387763505617790323767n,21888242871839275222246405...(1227 chars)",
+      "actual": "PoolSdkError:INVALID_INPUT \"pC not in field\"",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay serialization:62"
+     },
+     "minimal": {
+      "subCampaign": "serialization",
+      "seed": 20261209,
+      "caseIndex": 1073761478,
+      "localIndex": 19654,
+      "input": "{\"pA\":[\"1268237129034835617123416164749271314469891522586395769423088404467310751555\",\"133002400683397779276850618838038438639369176308185265898613143754206984016\"],\"pB\":[[\"21888242871839275222246405745257275088696311157297823662689037894645226208582\",\"5575262187347112706999520392730345628960065734482706119778979015666937860384\"],[\"1\",\"4160433621784681804457620189345399292777107110393400700813989798746045860070\"]],\"pC\":[\"18713000863536406605631263104958350337648133509528922738562446689316513461339\",\"19780468097122394005991469773852450875352522157979425399655456963537716710623\"],\"pubSignals\":[]} n=0",
+      "expected": "return {\"pA\":[1268237129034835617123416164749271314469891522586395769423088404467310751555n,133002400683397779276850618838038438639369176308185265898613143754206984016n],\"pB\":[[21888242871839275222246405745257275088696311157297823662689037894645226208582n,5575262187347112706999520392730345628960065734482706119778979015666937860384n],[1n,4160433621784681804457620189345399292777107110393400700813989798746045860070n]],\"pC\":[18713000863536406605631263104958350337648133509528922738562446689316513461339n,19780468097122394005991469773852450875352522157979425399655456963537716710623n],\"pubSignals\":[]}",
+      "actual": "PoolSdkError:INVALID_INPUT \"pB0 not in field\"",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay serialization:19654"
+     }
+    },
+    {
+     "key": "toCalldataProof|coord-in-[P,Q) typed=true|expected return|got PoolSdkError:INVALID_INPUT",
+     "rootCause": "FSL-3",
+     "function": "toCalldataProof",
+     "inputClass": "coord-in-[P,Q) typed=true",
+     "expected": "return",
+     "actual": "PoolSdkError:INVALID_INPUT",
+     "withinTypedContract": true,
+     "count": 632,
+     "first": {
+      "subCampaign": "serialization",
+      "seed": 20261209,
+      "caseIndex": 1073741886,
+      "localIndex": 62,
+      "input": "{\"pi_a\":[\"18862281027095615161438417376118311351351220304836220411832064423990439446005\",\"6198371854860785778891122942767023184970401960510289170586387045650104522314\",\"1\"],\"pi_b\":[[\"8185296418133861311886939823558085378854910527437684205909257644104486726963\",\"10188490388135662846248094993262582350624641680182275787109896924279616617149\"],[\"17078431012501111731176398064731499835485227747172014043559299858798261989785\",\"2019336034645006107285926922211019324076115281367517870015482630979454749436\"],[\"1\",\"0\"]],\"pi_c\":[\"4118167280905083286637109229163308096591831224839725942387763505617790323767\",\"21888242871839275222246405745257275088571465471178884213920668360777116044874\",\"1\"]} [\"19748894742164242830630957812844690113439588969227109021909377610376432066311\",\"0\",\"19819561718530725818415495774202034624889787671623219509003610733032460088044\",\"17481115182667712264306536515765624163249069190...(1259 chars)",
+      "expected": "return {\"pA\":[18862281027095615161438417376118311351351220304836220411832064423990439446005n,6198371854860785778891122942767023184970401960510289170586387045650104522314n],\"pB\":[[10188490388135662846248094993262582350624641680182275787109896924279616617149n,8185296418133861311886939823558085378854910527437684205909257644104486726963n],[2019336034645006107285926922211019324076115281367517870015482630979454749436n,17078431012501111731176398064731499835485227747172014043559299858798261989785n]],\"pC\":[4118167280905083286637109229163308096591831224839725942387763505617790323767n,21888242871839275222246405...(1227 chars)",
+      "actual": "PoolSdkError:INVALID_INPUT \"pi_c1 not in field\"",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay serialization:62"
+     },
+     "minimal": {
+      "subCampaign": "serialization",
+      "seed": 20261209,
+      "caseIndex": 1073761478,
+      "localIndex": 19654,
+      "input": "{\"pi_a\":[\"1268237129034835617123416164749271314469891522586395769423088404467310751555\",\"133002400683397779276850618838038438639369176308185265898613143754206984016\",\"1\"],\"pi_b\":[[\"5575262187347112706999520392730345628960065734482706119778979015666937860384\",\"21888242871839275222246405745257275088696311157297823662689037894645226208582\"],[\"4160433621784681804457620189345399292777107110393400700813989798746045860070\",\"1\"],[\"1\",\"0\"]],\"pi_c\":[\"18713000863536406605631263104958350337648133509528922738562446689316513461339\",\"19780468097122394005991469773852450875352522157979425399655456963537716710623\",\"1\"]} [] n=0",
+      "expected": "return {\"pA\":[1268237129034835617123416164749271314469891522586395769423088404467310751555n,133002400683397779276850618838038438639369176308185265898613143754206984016n],\"pB\":[[21888242871839275222246405745257275088696311157297823662689037894645226208582n,5575262187347112706999520392730345628960065734482706119778979015666937860384n],[1n,4160433621784681804457620189345399292777107110393400700813989798746045860070n]],\"pC\":[18713000863536406605631263104958350337648133509528922738562446689316513461339n,19780468097122394005991469773852450875352522157979425399655456963537716710623n],\"pubSignals\":[]}",
+      "actual": "PoolSdkError:INVALID_INPUT \"pi_b00 not in field\"",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay serialization:19654"
+     }
+    },
+    {
+     "key": "parseProofWire|mutation:range [coord-in-[P,Q)]|expected return|got PoolSdkError:INVALID_INPUT",
+     "rootCause": "FSL-3",
+     "function": "parseProofWire",
+     "inputClass": "mutation:range [coord-in-[P,Q)]",
+     "expected": "return",
+     "actual": "PoolSdkError:INVALID_INPUT",
+     "withinTypedContract": true,
+     "count": 304,
+     "first": {
+      "subCampaign": "serialization",
+      "seed": 20261209,
+      "caseIndex": 1073742176,
+      "localIndex": 352,
+      "input": "{\"pA\":[\"15078922420623385894573374462185057082979026136436685550258209194165193107153\",\"17894743285073700100250483371892072077533728777173117258476850226992953906040\"],\"pB\":[[\"11922463810467638005591614575866328818830678157008476249778846526240231292669\",\"11784189398507554194069976253620846410174257782737691028552149802248593389996\"],[\"21888242871839275222246405745257275088696311157297823662689037894645226208582\",\"3073484963012799856705891929947400970410770965905999649284339957875596117576\"]],\"pC\":[\"12495295360766113824560185268065248205274992774524223017601556478143467840752\",\"3040488562434072096714764505050944049357525198982226223216773213375977945179\"],\"pubSignals\":[\"16071761279648908801287575352829308522278368658485798227940574393838804858826\"]} n=1",
+      "expected": "return {\"pA\":[15078922420623385894573374462185057082979026136436685550258209194165193107153n,17894743285073700100250483371892072077533728777173117258476850226992953906040n],\"pB\":[[11922463810467638005591614575866328818830678157008476249778846526240231292669n,11784189398507554194069976253620846410174257782737691028552149802248593389996n],[21888242871839275222246405745257275088696311157297823662689037894645226208582n,3073484963012799856705891929947400970410770965905999649284339957875596117576n]],\"pC\":[12495295360766113824560185268065248205274992774524223017601556478143467840752n,30404885624340720967147...(750 chars)",
+      "actual": "PoolSdkError:INVALID_INPUT \"pB1 not in field\"",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay serialization:352"
+     },
+     "minimal": {
+      "subCampaign": "serialization",
+      "seed": 20261209,
+      "caseIndex": 1073749611,
+      "localIndex": 7787,
+      "input": "{\"pA\":[\"21321900747177314752876365663999146971395172676270944677506199433964305630267\",\"21888242871839275222246405745257275088696311157297823662689037894645226208582\"],\"pB\":[[\"11044252454472513614819841116121397652265290779336816364329992872982335407691\",\"10941158963763830816053083499047479322134255082899672311927325483663952868473\"],[\"21888242871839275222246405745257275088548364400416034343698204186575808495615\",\"17228352612446527595352926718828281006220954896020184636552332525772021942123\"]],\"pC\":[\"20357296765847819412484665257474699267638028154018645961418939872688037916892\",\"20665844487265077592256188407879698249676645234741212000130903388101410611289\"],\"pubSignals\":[]} n=0",
+      "expected": "return {\"pA\":[21321900747177314752876365663999146971395172676270944677506199433964305630267n,21888242871839275222246405745257275088696311157297823662689037894645226208582n],\"pB\":[[11044252454472513614819841116121397652265290779336816364329992872982335407691n,10941158963763830816053083499047479322134255082899672311927325483663952868473n],[21888242871839275222246405745257275088548364400416034343698204186575808495615n,17228352612446527595352926718828281006220954896020184636552332525772021942123n]],\"pC\":[20357296765847819412484665257474699267638028154018645961418939872688037916892n,2066584448726507759225...(674 chars)",
+      "actual": "PoolSdkError:INVALID_INPUT \"pA not in field\"",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay serialization:7787"
+     }
+    },
+    {
+     "key": "toCalldataProof|range [coord-in-[P,Q)] typed=true|expected return|got PoolSdkError:INVALID_INPUT",
+     "rootCause": "FSL-3",
+     "function": "toCalldataProof",
+     "inputClass": "range [coord-in-[P,Q)] typed=true",
+     "expected": "return",
+     "actual": "PoolSdkError:INVALID_INPUT",
+     "withinTypedContract": true,
+     "count": 221,
+     "first": {
+      "subCampaign": "serialization",
+      "seed": 20261209,
+      "caseIndex": 1073741953,
+      "localIndex": 129,
+      "input": "toCalldataProof({\"pi_a\":[\"11073492113917684460544562248103518953049126410747766972767658374785304345787\",\"21888242871839275222246405745257275088696311157297823662689037894645226208582\",\"1\"],\"pi_b\":[[\"893178102387215388542856560251786264216804426782946358229306691509498847294\",\"1817698497571896215671912264654375227092255051264294815587756766351120666495\"],[\"14678281580067609672853610336903287052086747074622728406451523627470085859434\",\"20020841919851430601506182901841637773764083017854268763307337879269500478169\"],[\"1\",\"0\"]],\"pi_c\":[\"12356279231839846579330783779046745549170512202422012200247021501167878068800\",\"12662348688123522647071013280463481941679751924888100393995121611364026761010\",\"1\"]}, [\"20686519933236727564501679870623339514729034966131723874443678544412721426415\",\"2482417942563983691263369317927546567247151228869312427330259407323338771295\",\"1785034873990085570096187904293229...(1426 chars)",
+      "expected": "return {\"pA\":[11073492113917684460544562248103518953049126410747766972767658374785304345787n,21888242871839275222246405745257275088696311157297823662689037894645226208582n],\"pB\":[[1817698497571896215671912264654375227092255051264294815587756766351120666495n,893178102387215388542856560251786264216804426782946358229306691509498847294n],[20020841919851430601506182901841637773764083017854268763307337879269500478169n,14678281580067609672853610336903287052086747074622728406451523627470085859434n]],\"pC\":[12356279231839846579330783779046745549170512202422012200247021501167878068800n,1266234868812352264707101...(1377 chars)",
+      "actual": "PoolSdkError:INVALID_INPUT \"pi_a1 not in field\"",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay serialization:129"
+     },
+     "minimal": {
+      "subCampaign": "serialization",
+      "seed": 20261209,
+      "caseIndex": 1073756782,
+      "localIndex": 14958,
+      "input": "toCalldataProof({\"pi_a\":[\"0\",\"13543397492319041293994443687065020966095244652027883394425591564856150675712\",\"1\"],\"pi_b\":[[\"0\",\"0\"],[\"9902955343285458919569634337259531646913473302538312108694805232957524389926\",\"19132212243379235318583686733075218695183587893959364147063594329497108703095\"],[\"1\",\"0\"]],\"pi_c\":[\"21888242871839275222246405745257275088548364400416034343698204186575808495618\",\"9032390909997741692984246893149021550001237873756906451487689942856915057546\",\"1\"]}, [\"5921002590850799421162008448891751008242923431788934635308824506416157130647\",\"14875166313227592545485554290628982323716955202383365824676073607775437675866\",\"20786452157227397387345738746865688634859954497392079598651525009017109473824\",\"0\"], 4)",
+      "expected": "return {\"pA\":[0n,13543397492319041293994443687065020966095244652027883394425591564856150675712n],\"pB\":[[0n,0n],[19132212243379235318583686733075218695183587893959364147063594329497108703095n,9902955343285458919569634337259531646913473302538312108694805232957524389926n]],\"pC\":[21888242871839275222246405745257275088548364400416034343698204186575808495618n,9032390909997741692984246893149021550001237873756906451487689942856915057546n],\"pubSignals\":[5921002590850799421162008448891751008242923431788934635308824506416157130647n,14875166313227592545485554290628982323716955202383365824676073607775437675866n,2...(682 chars)",
+      "actual": "PoolSdkError:INVALID_INPUT \"pi_c0 not in field\"",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay serialization:14958"
+     }
+    },
+    {
+     "key": "validateSpPayAnnounce|expectedAsset-malformed|valid|expected PoolSdkError:INVALID_INPUT|got threw InvalidAddressError",
+     "rootCause": "FSL-4",
+     "function": "validateSpPayAnnounce",
+     "inputClass": "expectedAsset-malformed|valid",
+     "expected": "PoolSdkError:INVALID_INPUT",
+     "actual": "threw InvalidAddressError",
+     "withinTypedContract": true,
+     "count": 139,
+     "first": {
+      "subCampaign": "serialization",
+      "seed": 20261209,
+      "caseIndex": 1073741961,
+      "localIndex": 137,
+      "input": "validateSpPayAnnounce(\"0x000000000000000000000000000000000000000000000000000000000000004000000000000000000000000000000000000000000000000000000000000000a0000000000000000000000000000000000000000000000000000000000000002102ee04b7ec42c43a0eb709694e542262be05057d61fdf5\"...(len 514), 335826641096423489248348465536156267626n, \"0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\")",
+      "expected": "PoolSdkError:INVALID_INPUT",
+      "actual": "threw InvalidAddressError: Address \"0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\" is invalid.\n\n- Address must be a hex value of 20 bytes (40 hex characters).\n- Address must match its checksum counterpart.\n\nVersion: viem@2.57.13",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay serialization:137"
+     },
+     "minimal": {
+      "subCampaign": "serialization",
+      "seed": 20261209,
+      "caseIndex": 1073742683,
+      "localIndex": 859,
+      "input": "validateSpPayAnnounce(\"0x000000000000000000000000000000000000000000000000000000000000004000000000000000000000000000000000000000000000000000000000000000a00000000000000000000000000000000000000000000000000000000000000021029a8b43ad1e7486c04d18222dcfe156476ce78278ad45\"...(len 514), 4096n, \"0x\")",
+      "expected": "PoolSdkError:INVALID_INPUT",
+      "actual": "threw InvalidAddressError: Address \"0x\" is invalid.\n\n- Address must be a hex value of 20 bytes (40 hex characters).\n- Address must match its checksum counterpart.\n\nVersion: viem@2.57.13",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay serialization:859"
+     }
+    },
+    {
+     "key": "parseProofWire|mutation:proto-key+range [coord-in-[P,Q)]|expected return|got PoolSdkError:INVALID_INPUT",
+     "rootCause": "FSL-3",
+     "function": "parseProofWire",
+     "inputClass": "mutation:proto-key+range [coord-in-[P,Q)]",
+     "expected": "return",
+     "actual": "PoolSdkError:INVALID_INPUT",
+     "withinTypedContract": true,
+     "count": 40,
+     "first": {
+      "subCampaign": "serialization",
+      "seed": 20261209,
+      "caseIndex": 1073742253,
+      "localIndex": 429,
+      "input": "{\"pA\":[\"10734912572404403990260201995220639511944535916667879974630864596432282874919\",\"3394411414929734268296216461497571763386896701594811343955696881405794310157\"],\"pB\":[[\"21888242871839275222246405745257275088548364400416034343698204186575808495617\",\"740892524361423011095602201131945333260048975106118114497208481217560900402\"],[\"72025934275231805476269377875018712471483132272184322055585335522425447269\",\"12009700749761989875219303151770290829672870350303057762806280620574221606567\"]],\"pC\":[\"21888242871839275222246405745257275088548364400416034343698204186575808495615\",\"21888242871839275222246405745257275088548364400416034343698204186575808495615\"],\"pubSignals\":[\"20667160538626604103977190499828278384103877620783086444012104551318856061939\",\"0\",\"2679645745893586185559837608972185305108206499625558607109321978803160067280\",\"27055657436715941497820340474222888794917578741855480789226121...(2641 chars)",
+      "expected": "return {\"pA\":[10734912572404403990260201995220639511944535916667879974630864596432282874919n,3394411414929734268296216461497571763386896701594811343955696881405794310157n],\"pB\":[[21888242871839275222246405745257275088548364400416034343698204186575808495617n,740892524361423011095602201131945333260048975106118114497208481217560900402n],[72025934275231805476269377875018712471483132272184322055585335522425447269n,12009700749761989875219303151770290829672870350303057762806280620574221606567n]],\"pC\":[21888242871839275222246405745257275088548364400416034343698204186575808495615n,2188824287183927522224640574...(1294 chars)",
+      "actual": "PoolSdkError:INVALID_INPUT \"pB0 not in field\"",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay serialization:429"
+     },
+     "minimal": {
+      "subCampaign": "serialization",
+      "seed": 20261209,
+      "caseIndex": 1073776316,
+      "localIndex": 34492,
+      "input": "{\"pA\":[\"1\",\"17882610962831901018009589976312972753290985317140013094744819423215724913981\"],\"pB\":[[\"13693535545514123316626074608562855056544529995248087927836402220287017478772\",\"17086579256158130224070045472970164908900471327204914550682983796272650906811\"],[\"21888242871839275222246405745257275088696311157297823662689037894645226208582\",\"10696035445504188172823406867048279286369859730135028462982686077623278230914\"]],\"pC\":[\"13973611654002902287094855922477455059857177627802750440238117316731487641264\",\"13882034532751484608370341980262917068518750170790654962953722886066024383515\"],\"pubSignals\":[\"1\",\"18839518789418185706736812241897901445460812641944081485854398199744604452106\",\"3034368608383687185709623117217162069188707687534549904771139604064134466670\",\"3347497125667209791011426948161313625722296473343490408823613451799995357799\"],\"constructor\":{\"pA\":[\"1\",\"2\"]}} n=4",
+      "expected": "return {\"pA\":[1n,17882610962831901018009589976312972753290985317140013094744819423215724913981n],\"pB\":[[13693535545514123316626074608562855056544529995248087927836402220287017478772n,17086579256158130224070045472970164908900471327204914550682983796272650906811n],[21888242871839275222246405745257275088696311157297823662689037894645226208582n,10696035445504188172823406867048279286369859730135028462982686077623278230914n]],\"pC\":[13973611654002902287094855922477455059857177627802750440238117316731487641264n,13882034532751484608370341980262917068518750170790654962953722886066024383515n],\"pubSignals\":[1n,1...(835 chars)",
+      "actual": "PoolSdkError:INVALID_INPUT \"pB1 not in field\"",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay serialization:34492"
+     }
+    },
+    {
+     "key": "parseProofWire|mutation:duplicate-key+range [coord-in-[P,Q)]|expected return|got PoolSdkError:INVALID_INPUT",
+     "rootCause": "FSL-3",
+     "function": "parseProofWire",
+     "inputClass": "mutation:duplicate-key+range [coord-in-[P,Q)]",
+     "expected": "return",
+     "actual": "PoolSdkError:INVALID_INPUT",
+     "withinTypedContract": true,
+     "count": 40,
+     "first": {
+      "subCampaign": "serialization",
+      "seed": 20261209,
+      "caseIndex": 1073744272,
+      "localIndex": 2448,
+      "input": "{\"pA\":[\"1166690281112458213488466551748658166962162160232789350477338794997552503737\",\"11161833156869422857682533635053826760381330339107829932186757705057630915231\"],\"pB\":[[\"20769025014622157802519665245070721923939851908578873992098116808236410444050\",\"7425994040072945896412414238887146871826654975722115793495786581725701493660\"],[\"21888242871839275222246405745257275088548364400416034343698204186575808495615\",\"21888242871839275222246405745257275088548364400416034343698204186575808495618\"]],\"pC\":[\"5221423085694312453914737023901361329997585670041920067900837050848239000627\",\"21888242871839275222246405745257275088548364400416034343698204186575808495615\"],\"pubSignals\":[\"4522211548415733351611656694956288671731851944557877731730258869038559377949\",\"10865619658909564009841271456731631377005148014557212903513920280590169571836\",\"154012121251923122665350098294807414950220910547128640818248487...(2133 chars)",
+      "expected": "return {\"pA\":[1166690281112458213488466551748658166962162160232789350477338794997552503737n,11161833156869422857682533635053826760381330339107829932186757705057630915231n],\"pB\":[[20769025014622157802519665245070721923939851908578873992098116808236410444050n,7425994040072945896412414238887146871826654975722115793495786581725701493660n],[21888242871839275222246405745257275088548364400416034343698204186575808495615n,21888242871839275222246405745257275088548364400416034343698204186575808495618n]],\"pC\":[5221423085694312453914737023901361329997585670041920067900837050848239000627n,2188824287183927522224640...(1379 chars)",
+      "actual": "PoolSdkError:INVALID_INPUT \"pB1 not in field\"",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay serialization:2448"
+     },
+     "minimal": {
+      "subCampaign": "serialization",
+      "seed": 20261209,
+      "caseIndex": 1073764670,
+      "localIndex": 22846,
+      "input": "{\"pA\":[\"16074396357030168755725312488793488525188740692456571030328381895858112018596\",\"20318087966277512617634661687173501847535364557199343625747310148935526029154\"],\"pB\":[[\"1\",\"17169260237967082604500428602044399690981428876886945239359639885048568161367\"],[\"21888242871839275222246405745257275088548364400416034343698204186575808495617\",\"2522311450668051697430096511242196613600983907884602013879570888057803231132\"]],\"pC\":[\"0\",\"4404958072929067363043139457685783089967306334929921566245869291769952477739\"],\"pubSignals\":[\"10927176844852605383861826885320146959962183670082512899452473885619009331815\",\"18375420266785763096914578789902031874894431899079435011201730598008233704383\",\"0\",\"15793762029165787756831606440399945213492451013232067750561921651652594579490\"],\"pA\":[\"16074396357030168755725312488793488525188740692456571030328381895858112018596\",\"203180879662775126176346616871735018475353...(942 chars)",
+      "expected": "return {\"pA\":[16074396357030168755725312488793488525188740692456571030328381895858112018596n,20318087966277512617634661687173501847535364557199343625747310148935526029154n],\"pB\":[[1n,17169260237967082604500428602044399690981428876886945239359639885048568161367n],[21888242871839275222246405745257275088548364400416034343698204186575808495617n,2522311450668051697430096511242196613600983907884602013879570888057803231132n]],\"pC\":[0n,4404958072929067363043139457685783089967306334929921566245869291769952477739n],\"pubSignals\":[10927176844852605383861826885320146959962183670082512899452473885619009331815n,183...(759 chars)",
+      "actual": "PoolSdkError:INVALID_INPUT \"pB1 not in field\"",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay serialization:22846"
+     }
+    },
+    {
+     "key": "parseProofWire|mutation:extra-key+range [coord-in-[P,Q)]|expected return|got PoolSdkError:INVALID_INPUT",
+     "rootCause": "FSL-3",
+     "function": "parseProofWire",
+     "inputClass": "mutation:extra-key+range [coord-in-[P,Q)]",
+     "expected": "return",
+     "actual": "PoolSdkError:INVALID_INPUT",
+     "withinTypedContract": true,
+     "count": 39,
+     "first": {
+      "subCampaign": "serialization",
+      "seed": 20261209,
+      "caseIndex": 1073742817,
+      "localIndex": 993,
+      "input": "{\"pA\":[\"11216569767835289731802673218727654359830313800503354557296040599601093864470\",\"11279012117311712051594024284599013239645900129258844538594895369803785343766\"],\"pB\":[[\"11160163526912459090728441141791222618155567661376491341986258938442227334562\",\"13877372771062661733211889445411456394817100298828166564153363497188940819761\"],[\"14179527539669453153349339370400023216441274640906548204124172436517034148409\",\"750071281626049929406321439350561283542269268420453274020067883267519516807\"]],\"pC\":[\"245010466684119726231842870291863166598896282055668793596643681112475664816\",\"21888242871839275222246405745257275088548364400416034343698204186575808495617\"],\"pubSignals\":[\"2895339176753940865432082153405688483758598558475536276420340792640462371057\",\"14424855494129852718105067339228217576876059106672872976042893243289233115631\",\"1\",\"202563018184907322370063148952501331202266770124795860207686...(940 chars)",
+      "expected": "return {\"pA\":[11216569767835289731802673218727654359830313800503354557296040599601093864470n,11279012117311712051594024284599013239645900129258844538594895369803785343766n],\"pB\":[[11160163526912459090728441141791222618155567661376491341986258938442227334562n,13877372771062661733211889445411456394817100298828166564153363497188940819761n],[14179527539669453153349339370400023216441274640906548204124172436517034148409n,750071281626049929406321439350561283542269268420453274020067883267519516807n]],\"pC\":[245010466684119726231842870291863166598896282055668793596643681112475664816n,21888242871839275222246405...(907 chars)",
+      "actual": "PoolSdkError:INVALID_INPUT \"pC not in field\"",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay serialization:993"
+     },
+     "minimal": {
+      "subCampaign": "serialization",
+      "seed": 20261209,
+      "caseIndex": 1073805912,
+      "localIndex": 64088,
+      "input": "{\"pA\":[\"0\",\"4836658431126045212071322942785766771259200071688867388713622996764070619280\"],\"pB\":[[\"13777129385518150880826100263049330536744080547428138002952694652950613180954\",\"18280255553649894333900705610291608301650978233711273019402186571803178813596\"],[\"7705567977141470645821213542526088069127534373762979975582802663944848686291\",\"21888242871839275222246405745257275088548364400416034343698204186575808495618\"]],\"pC\":[\"11394674486783662283274151051214457999053460700552461214038364920534427226363\",\"3761528380297559177359340421309345681139712782393558993880936967336384216959\"],\"pubSignals\":[\"0\",\"1\"],\"announce \":true} n=2",
+      "expected": "return {\"pA\":[0n,4836658431126045212071322942785766771259200071688867388713622996764070619280n],\"pB\":[[13777129385518150880826100263049330536744080547428138002952694652950613180954n,18280255553649894333900705610291608301650978233711273019402186571803178813596n],[7705567977141470645821213542526088069127534373762979975582802663944848686291n,21888242871839275222246405745257275088548364400416034343698204186575808495618n]],\"pC\":[11394674486783662283274151051214457999053460700552461214038364920534427226363n,3761528380297559177359340421309345681139712782393558993880936967336384216959n],\"pubSignals\":[0n,1n]}",
+      "actual": "PoolSdkError:INVALID_INPUT \"pB1 not in field\"",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay serialization:64088"
+     }
+    },
+    {
+     "key": "validateSpPayAnnounce|expectedAsset-malformed|amount|expected PoolSdkError:INVALID_INPUT|got threw InvalidAddressError",
+     "rootCause": "FSL-4",
+     "function": "validateSpPayAnnounce",
+     "inputClass": "expectedAsset-malformed|amount",
+     "expected": "PoolSdkError:INVALID_INPUT",
+     "actual": "threw InvalidAddressError",
+     "withinTypedContract": true,
+     "count": 21,
+     "first": {
+      "subCampaign": "serialization",
+      "seed": 20261209,
+      "caseIndex": 1073757294,
+      "localIndex": 15470,
+      "input": "validateSpPayAnnounce(\"0x000000000000000000000000000000000000000000000000000000000000004000000000000000000000000000000000000000000000000000000000000000a000000000000000000000000000000000000000000000000000000000000000210369e92a5972fb095f96e9530deb20f995013c60a25ce6\"...(len 514), 562949953421313n, \"0xzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz\")",
+      "expected": "PoolSdkError:INVALID_INPUT",
+      "actual": "threw InvalidAddressError: Address \"0xzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz\" is invalid.\n\n- Address must be a hex value of 20 bytes (40 hex characters).\n- Address must match its checksum counterpart.\n\nVersion: viem@2.57.13",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay serialization:15470"
+     },
+     "minimal": {
+      "subCampaign": "serialization",
+      "seed": 20261209,
+      "caseIndex": 1073771233,
+      "localIndex": 29409,
+      "input": "validateSpPayAnnounce(\"0x000000000000000000000000000000000000000000000000000000000000004000000000000000000000000000000000000000000000000000000000000000a0000000000000000000000000000000000000000000000000000000000000002103a47535fb1e0147ac52420e969cb793580315705fdd46\"...(len 514), 1024n, \"0x\")",
+      "expected": "PoolSdkError:INVALID_INPUT",
+      "actual": "threw InvalidAddressError: Address \"0x\" is invalid.\n\n- Address must be a hex value of 20 bytes (40 hex characters).\n- Address must match its checksum counterpart.\n\nVersion: viem@2.57.13",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay serialization:29409"
+     }
+    },
+    {
+     "key": "buildSpPayAnnounce|token-malformed|expected documented rejection (pse|gce)|got threw InvalidAddressError",
+     "rootCause": "FSL-5",
+     "function": "buildSpPayAnnounce",
+     "inputClass": "token-malformed",
+     "expected": "documented rejection (pse|gce)",
+     "actual": "threw InvalidAddressError",
+     "withinTypedContract": true,
+     "count": 19,
+     "first": {
+      "subCampaign": "serialization",
+      "seed": 20261209,
+      "caseIndex": 1073743647,
+      "localIndex": 1823,
+      "input": "buildSpPayAnnounce(st:eth:0x0310bbb11df19a7854a753013bb2e2e1431318191c5951f75323b0240935cfcb5603579d9cac0d908a06bb3ac5c4b048f80f3d7aedf6005560c877a58ea47639cb47, src, \"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", 90607345224736524574145339981129328930n)",
+      "expected": "documented rejection (pse|gce)",
+      "actual": "threw InvalidAddressError: Address \"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\" is invalid.\n\n- Address must be a hex value of 20 bytes (40 hex characters).\n- Address must match its checksum counterpart.\n\nVersion: viem@2.57.13",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay serialization:1823"
+     },
+     "minimal": {
+      "subCampaign": "serialization",
+      "seed": 20261209,
+      "caseIndex": 1073744712,
+      "localIndex": 2888,
+      "input": "buildSpPayAnnounce(st:eth:0x02e1195e9639976dff5af4f73ff9e17aa0cfe4104d4cd2efdd1d7919dacb5385a302f6d4aa1e955f96bae32207ee7d5511fc2ecbd278ad4a12eb3d4ef0515cbc9631, src, \"0x1234\", 1024n)",
+      "expected": "documented rejection (pse|gce)",
+      "actual": "threw InvalidAddressError: Address \"0x1234\" is invalid.\n\n- Address must be a hex value of 20 bytes (40 hex characters).\n- Address must match its checksum counterpart.\n\nVersion: viem@2.57.13",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay serialization:2888"
+     }
+    },
+    {
+     "key": "validateSpPayAnnounce|expectedAsset-malformed|erc20-asset|expected PoolSdkError:INVALID_INPUT|got threw InvalidAddressError",
+     "rootCause": "FSL-4",
+     "function": "validateSpPayAnnounce",
+     "inputClass": "expectedAsset-malformed|erc20-asset",
+     "expected": "PoolSdkError:INVALID_INPUT",
+     "actual": "threw InvalidAddressError",
+     "withinTypedContract": true,
+     "count": 13,
+     "first": {
+      "subCampaign": "serialization",
+      "seed": 20261209,
+      "caseIndex": 1073751824,
+      "localIndex": 10000,
+      "input": "validateSpPayAnnounce(\"0x000000000000000000000000000000000000000000000000000000000000004000000000000000000000000000000000000000000000000000000000000000a0000000000000000000000000000000000000000000000000000000000000002102faaba8459f49b791df87b84a03801d37b47a82f28056\"...(len 514), 59650938264997318419259580477161355986n, \"0xzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz\")",
+      "expected": "PoolSdkError:INVALID_INPUT",
+      "actual": "threw InvalidAddressError: Address \"0xzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz\" is invalid.\n\n- Address must be a hex value of 20 bytes (40 hex characters).\n- Address must match its checksum counterpart.\n\nVersion: viem@2.57.13",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay serialization:10000"
+     },
+     "minimal": {
+      "subCampaign": "serialization",
+      "seed": 20261209,
+      "caseIndex": 1073798789,
+      "localIndex": 56965,
+      "input": "validateSpPayAnnounce(\"0x000000000000000000000000000000000000000000000000000000000000004000000000000000000000000000000000000000000000000000000000000000a0000000000000000000000000000000000000000000000000000000000000002103437c861213ab6028b11f39bf753ec506354e212b3163\"...(len 514), 8589934592n, \"0x\")",
+      "expected": "PoolSdkError:INVALID_INPUT",
+      "actual": "threw InvalidAddressError: Address \"0x\" is invalid.\n\n- Address must be a hex value of 20 bytes (40 hex characters).\n- Address must match its checksum counterpart.\n\nVersion: viem@2.57.13",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay serialization:56965"
+     }
+    },
+    {
+     "key": "validateSpPayAnnounce|expectedAsset-malformed|hex-case|expected PoolSdkError:INVALID_INPUT|got threw InvalidAddressError",
+     "rootCause": "FSL-4",
+     "function": "validateSpPayAnnounce",
+     "inputClass": "expectedAsset-malformed|hex-case",
+     "expected": "PoolSdkError:INVALID_INPUT",
+     "actual": "threw InvalidAddressError",
+     "withinTypedContract": true,
+     "count": 9,
+     "first": {
+      "subCampaign": "serialization",
+      "seed": 20261209,
+      "caseIndex": 1073766623,
+      "localIndex": 24799,
+      "input": "validateSpPayAnnounce(\"0x000000000000000000000000000000000000000000000000000000000000004000000000000000000000000000000000000000000000000000000000000000A0000000000000000000000000000000000000000000000000000000000000002102323D0D1fc9520667741fC3FFf013b8DdD276a3da2286\"...(len 514), 255n, \"0x1234\")",
+      "expected": "PoolSdkError:INVALID_INPUT",
+      "actual": "threw InvalidAddressError: Address \"0x1234\" is invalid.\n\n- Address must be a hex value of 20 bytes (40 hex characters).\n- Address must match its checksum counterpart.\n\nVersion: viem@2.57.13",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay serialization:24799"
+     },
+     "minimal": {
+      "subCampaign": "serialization",
+      "seed": 20261209,
+      "caseIndex": 1073766623,
+      "localIndex": 24799,
+      "input": "validateSpPayAnnounce(\"0x000000000000000000000000000000000000000000000000000000000000004000000000000000000000000000000000000000000000000000000000000000A0000000000000000000000000000000000000000000000000000000000000002102323D0D1fc9520667741fC3FFf013b8DdD276a3da2286\"...(len 514), 255n, \"0x1234\")",
+      "expected": "PoolSdkError:INVALID_INPUT",
+      "actual": "threw InvalidAddressError: Address \"0x1234\" is invalid.\n\n- Address must be a hex value of 20 bytes (40 hex characters).\n- Address must match its checksum counterpart.\n\nVersion: viem@2.57.13",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay serialization:24799"
+     }
+    },
+    {
+     "key": "parseProofWire|mutation:n-mismatch+range [coord-in-[P,Q)]|expected return|got PoolSdkError:INVALID_INPUT",
+     "rootCause": "FSL-3",
+     "function": "parseProofWire",
+     "inputClass": "mutation:n-mismatch+range [coord-in-[P,Q)]",
+     "expected": "return",
+     "actual": "PoolSdkError:INVALID_INPUT",
+     "withinTypedContract": true,
+     "count": 5,
+     "first": {
+      "subCampaign": "serialization",
+      "seed": 20261209,
+      "caseIndex": 1073748377,
+      "localIndex": 6553,
+      "input": "{\"pA\":[\"21888242871839275222246405745257275088548364400416034343698204186575808495617\",\"11261674039023442905806632460229782750311197555715239017814643719138750045594\"],\"pB\":[[\"12879417660469085114384419821385895517198522457519409359174903121584937475639\",\"18269038481174597844120153125396506901240708060742156857119467407510531407750\"],[\"6200497296204088726492504076997211241106180813928426773429734334633379838369\",\"14075319514460453031443260902943615222387360741082045679137891411520909359695\"]],\"pC\":[\"21888242871839275222246405745257275088548364400416034343698204186575808495615\",\"10119186558120308882270529442893946952123224129866840582359835075266032821474\"],\"pubSignals\":[\"1642215403303574996511710130295768292737013547379992529404782746925354350600\",\"666397660012454256897074073607927164185753767473368364628421800894891223369\",\"340825722782415838977823427606447770452539134998281833160421600...(1000 chars)",
+      "expected": "return {\"pA\":[21888242871839275222246405745257275088548364400416034343698204186575808495617n,11261674039023442905806632460229782750311197555715239017814643719138750045594n],\"pB\":[[12879417660469085114384419821385895517198522457519409359174903121584937475639n,18269038481174597844120153125396506901240708060742156857119467407510531407750n],[6200497296204088726492504076997211241106180813928426773429734334633379838369n,14075319514460453031443260902943615222387360741082045679137891411520909359695n]],\"pC\":[21888242871839275222246405745257275088548364400416034343698204186575808495615n,10119186558120308882270...(984 chars)",
+      "actual": "PoolSdkError:INVALID_INPUT \"pA not in field\"",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay serialization:6553"
+     },
+     "minimal": {
+      "subCampaign": "serialization",
+      "seed": 20261209,
+      "caseIndex": 1073839359,
+      "localIndex": 97535,
+      "input": "{\"pA\":[\"7897143393253639195773452700050504822192862913614630772733942430518616269870\",\"909676838796750808506284355615218478567520477789567724585256950854067708187\"],\"pB\":[[\"18412768499239682377527403216568485382591605119122022304793775410345486512564\",\"15957249624034141123413590218439858403807977045503673784028014060107324703063\"],[\"18091701427338170355179352128407661966072263351138591588316851606092759343976\",\"21888242871839275222246405745257275088548364400416034343698204186575808495617\"]],\"pC\":[\"21888242871839275222246405745257275088548364400416034343698204186575808495616\",\"1467013808540691485126575228393580668570640875828156645399158650757684401963\"],\"pubSignals\":[\"14709801131666465823559903905971731119755566598746189514841007013019340667300\",\"0\",\"802788097401604477720683098683609534555524599159602193313960159369617960744\",\"3864727829187497971457053891565603310124214763910967050700633...(922 chars)",
+      "expected": "return {\"pA\":[7897143393253639195773452700050504822192862913614630772733942430518616269870n,909676838796750808506284355615218478567520477789567724585256950854067708187n],\"pB\":[[18412768499239682377527403216568485382591605119122022304793775410345486512564n,15957249624034141123413590218439858403807977045503673784028014060107324703063n],[18091701427338170355179352128407661966072263351138591588316851606092759343976n,21888242871839275222246405745257275088548364400416034343698204186575808495617n]],\"pC\":[21888242871839275222246405745257275088548364400416034343698204186575808495616n,1467013808540691485126575...(906 chars)",
+      "actual": "PoolSdkError:INVALID_INPUT \"pB1 not in field\"",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay serialization:97535"
+     }
+    },
+    {
+     "key": "validateSpPayAnnounce|expectedAsset-malformed|native-asset|expected PoolSdkError:INVALID_INPUT|got threw InvalidAddressError",
+     "rootCause": "FSL-4",
+     "function": "validateSpPayAnnounce",
+     "inputClass": "expectedAsset-malformed|native-asset",
+     "expected": "PoolSdkError:INVALID_INPUT",
+     "actual": "threw InvalidAddressError",
+     "withinTypedContract": true,
+     "count": 4,
+     "first": {
+      "subCampaign": "serialization",
+      "seed": 20261209,
+      "caseIndex": 1073753746,
+      "localIndex": 11922,
+      "input": "validateSpPayAnnounce(\"0x000000000000000000000000000000000000000000000000000000000000004000000000000000000000000000000000000000000000000000000000000000a00000000000000000000000000000000000000000000000000000000000000021020e80f511855e1496060f3dcc137750fdfb481ff0c54d\"...(len 514), 174027084944192168139181164636350830032n, \"0xzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz\")",
+      "expected": "PoolSdkError:INVALID_INPUT",
+      "actual": "threw InvalidAddressError: Address \"0xzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz\" is invalid.\n\n- Address must be a hex value of 20 bytes (40 hex characters).\n- Address must match its checksum counterpart.\n\nVersion: viem@2.57.13",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay serialization:11922"
+     },
+     "minimal": {
+      "subCampaign": "serialization",
+      "seed": 20261209,
+      "caseIndex": 1073766744,
+      "localIndex": 24920,
+      "input": "validateSpPayAnnounce(\"0x000000000000000000000000000000000000000000000000000000000000004000000000000000000000000000000000000000000000000000000000000000a000000000000000000000000000000000000000000000000000000000000000210340f5ea3bb3b847ca07ea0f1d97f18f52b475cbe2d7cd\"...(len 514), 236858744667366211258371345640830023988n, \"0x1234\")",
+      "expected": "PoolSdkError:INVALID_INPUT",
+      "actual": "threw InvalidAddressError: Address \"0x1234\" is invalid.\n\n- Address must be a hex value of 20 bytes (40 hex characters).\n- Address must match its checksum counterpart.\n\nVersion: viem@2.57.13",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay serialization:24920"
+     }
+    },
+    {
+     "key": "parseProofWire|mutation:dec-noncanonical+range [coord-in-[P,Q)]|expected return|got PoolSdkError:INVALID_INPUT",
+     "rootCause": "FSL-3",
+     "function": "parseProofWire",
+     "inputClass": "mutation:dec-noncanonical+range [coord-in-[P,Q)]",
+     "expected": "return",
+     "actual": "PoolSdkError:INVALID_INPUT",
+     "withinTypedContract": true,
+     "count": 2,
+     "first": {
+      "subCampaign": "serialization",
+      "seed": 20261209,
+      "caseIndex": 1073749621,
+      "localIndex": 7797,
+      "input": "{\"pA\":[\"9791268002790008996602825204824995192123499168464080451871207297862054088986\",\"0\"],\"pB\":[[\"5826045153703584085542241482492974570834792399292083597699016817367365440498\",\"21888242871839275222246405745257275088642613959332079409434964861478703420469\"],[\"11216929512667221496600496126882603825263442363470368600681165141027235678178\",\"9831165990597155357498654515349156349686003526492351854391610974803922679559\"]],\"pC\":[\"18352014214005492183032625096837745229530592594586334808472187722284817117429\",\"7180549534183204797718965414984867224096931938174771464798797657693345164558\"],\"pubSignals\":[\"3836688646467802131347584286649456488089532569476832019438145695398624411503\",\"15497422251511442856706031850225043615232270461597855535763676686259160844081\",\"19463842152030470136039099047147728096320659472119283036776028723432881227471\",\"113235868413422574009290630260265428275649826401824046907418...(924 chars)",
+      "expected": "return {\"pA\":[9791268002790008996602825204824995192123499168464080451871207297862054088986n,0n],\"pB\":[[5826045153703584085542241482492974570834792399292083597699016817367365440498n,21888242871839275222246405745257275088642613959332079409434964861478703420469n],[11216929512667221496600496126882603825263442363470368600681165141027235678178n,9831165990597155357498654515349156349686003526492351854391610974803922679559n]],\"pC\":[18352014214005492183032625096837745229530592594586334808472187722284817117429n,7180549534183204797718965414984867224096931938174771464798797657693345164558n],\"pubSignals\":[38366886...(908 chars)",
+      "actual": "PoolSdkError:INVALID_INPUT \"pB0 not in field\"",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay serialization:7797"
+     },
+     "minimal": {
+      "subCampaign": "serialization",
+      "seed": 20261209,
+      "caseIndex": 1073749621,
+      "localIndex": 7797,
+      "input": "{\"pA\":[\"9791268002790008996602825204824995192123499168464080451871207297862054088986\",\"0\"],\"pB\":[[\"5826045153703584085542241482492974570834792399292083597699016817367365440498\",\"21888242871839275222246405745257275088642613959332079409434964861478703420469\"],[\"11216929512667221496600496126882603825263442363470368600681165141027235678178\",\"9831165990597155357498654515349156349686003526492351854391610974803922679559\"]],\"pC\":[\"18352014214005492183032625096837745229530592594586334808472187722284817117429\",\"7180549534183204797718965414984867224096931938174771464798797657693345164558\"],\"pubSignals\":[\"3836688646467802131347584286649456488089532569476832019438145695398624411503\",\"15497422251511442856706031850225043615232270461597855535763676686259160844081\",\"19463842152030470136039099047147728096320659472119283036776028723432881227471\",\"113235868413422574009290630260265428275649826401824046907418...(924 chars)",
+      "expected": "return {\"pA\":[9791268002790008996602825204824995192123499168464080451871207297862054088986n,0n],\"pB\":[[5826045153703584085542241482492974570834792399292083597699016817367365440498n,21888242871839275222246405745257275088642613959332079409434964861478703420469n],[11216929512667221496600496126882603825263442363470368600681165141027235678178n,9831165990597155357498654515349156349686003526492351854391610974803922679559n]],\"pC\":[18352014214005492183032625096837745229530592594586334808472187722284817117429n,7180549534183204797718965414984867224096931938174771464798797657693345164558n],\"pubSignals\":[38366886...(908 chars)",
+      "actual": "PoolSdkError:INVALID_INPUT \"pB0 not in field\"",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay serialization:7797"
+     }
+    },
+    {
+     "key": "parseProofWire|mutation:nonjson+range [coord-in-[P,Q)]|expected return|got PoolSdkError:INVALID_INPUT",
+     "rootCause": "FSL-3",
+     "function": "parseProofWire",
+     "inputClass": "mutation:nonjson+range [coord-in-[P,Q)]",
+     "expected": "return",
+     "actual": "PoolSdkError:INVALID_INPUT",
+     "withinTypedContract": true,
+     "count": 2,
+     "first": {
+      "subCampaign": "serialization",
+      "seed": 20261209,
+      "caseIndex": 1073770159,
+      "localIndex": 28335,
+      "input": "{\"pA\":[\"10826317105969350650485002554325397494793103140010769590745570616726612880090\",\"1400154906115633813838087639717111930872221311749930724634885503925551931385\"],\"pB\":[[\"0\",\"13813259976466787691897758322124221179132717345940956571529984037754345160871\"],[\"10852842739742602040492297212461790545150929086763032791835054348843139797379\",\"21888242871839275222246405745257275088548364400416034343698204186575808495617\"]],\"pC\":[\"7859009486670169193463980321551988615494040993899559423396030580622945216610\",\"10428532874701048613209606021515177059843826196358525016922674027503561265888\"],\"pubSignals\":[\"11301873444491223499959712460080288506917474477745744021287545567484144965031\",\"12000473010861376892403033628162177435624721484986331668587446705854038201809\",\"7424278008981687117549101837149749348631768338561639115168240882180666890122\",\"6078161944008655414507132815505641224282856526473092458079...(1247 chars)",
+      "expected": "return {\"pA\":[10826317105969350650485002554325397494793103140010769590745570616726612880090n,1400154906115633813838087639717111930872221311749930724634885503925551931385n],\"pB\":[[0n,13813259976466787691897758322124221179132717345940956571529984037754345160871n],[10852842739742602040492297212461790545150929086763032791835054348843139797379n,21888242871839275222246405745257275088548364400416034343698204186575808495617n]],\"pC\":[7859009486670169193463980321551988615494040993899559423396030580622945216610n,10428532874701048613209606021515177059843826196358525016922674027503561265888n],\"pubSignals\":[113018...(1226 chars)",
+      "actual": "PoolSdkError:INVALID_INPUT \"pB1 not in field\"",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay serialization:28335"
+     },
+     "minimal": {
+      "subCampaign": "serialization",
+      "seed": 20261209,
+      "caseIndex": 1073770159,
+      "localIndex": 28335,
+      "input": "{\"pA\":[\"10826317105969350650485002554325397494793103140010769590745570616726612880090\",\"1400154906115633813838087639717111930872221311749930724634885503925551931385\"],\"pB\":[[\"0\",\"13813259976466787691897758322124221179132717345940956571529984037754345160871\"],[\"10852842739742602040492297212461790545150929086763032791835054348843139797379\",\"21888242871839275222246405745257275088548364400416034343698204186575808495617\"]],\"pC\":[\"7859009486670169193463980321551988615494040993899559423396030580622945216610\",\"10428532874701048613209606021515177059843826196358525016922674027503561265888\"],\"pubSignals\":[\"11301873444491223499959712460080288506917474477745744021287545567484144965031\",\"12000473010861376892403033628162177435624721484986331668587446705854038201809\",\"7424278008981687117549101837149749348631768338561639115168240882180666890122\",\"6078161944008655414507132815505641224282856526473092458079...(1247 chars)",
+      "expected": "return {\"pA\":[10826317105969350650485002554325397494793103140010769590745570616726612880090n,1400154906115633813838087639717111930872221311749930724634885503925551931385n],\"pB\":[[0n,13813259976466787691897758322124221179132717345940956571529984037754345160871n],[10852842739742602040492297212461790545150929086763032791835054348843139797379n,21888242871839275222246405745257275088548364400416034343698204186575808495617n]],\"pC\":[7859009486670169193463980321551988615494040993899559423396030580622945216610n,10428532874701048613209606021515177059843826196358525016922674027503561265888n],\"pubSignals\":[113018...(1226 chars)",
+      "actual": "PoolSdkError:INVALID_INPUT \"pB1 not in field\"",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay serialization:28335"
+     }
+    },
+    {
+     "key": "parseProofWire|mutation:elem-type+range [coord-in-[P,Q)]|expected return|got PoolSdkError:INVALID_INPUT",
+     "rootCause": "FSL-3",
+     "function": "parseProofWire",
+     "inputClass": "mutation:elem-type+range [coord-in-[P,Q)]",
+     "expected": "return",
+     "actual": "PoolSdkError:INVALID_INPUT",
+     "withinTypedContract": true,
+     "count": 1,
+     "first": {
+      "subCampaign": "serialization",
+      "seed": 20261209,
+      "caseIndex": 1073832879,
+      "localIndex": 91055,
+      "input": "{\"pA\":[\"0\",\"6898868569029664013135890419838188912553101048578646990487276783663292136373\"],\"pB\":[[\"21888242871839275222246405745257275088696311157297823662689037894645226208582\",\"16617578360116056287989197885213072187694021397207547542019359220850099240676\"],[\"20263367971873653359757007201118557480010385433705011330998296085395190522422\",\"3335872746232719373243527760910255693885956089907730533649712528978893456315\"]],\"pC\":[\"13042808907068467986426292982689929712807303113897626915751227747702016978942\",\"6541986069343036252596629272274683970773193462787276202567516882293412975865\"],\"pubSignals\":[\"7344844452286657701712968616342137886894609900475376407638570608270146008926\",\"2916606674136327547692664043197528994131890693141591782326641698189647111161\",\"9532516634778146595034198782080418397189413999576875768209520757310454373223\",\"1485821860000103899303495039079710727333131974456877462294128...(1171 chars)",
+      "expected": "return {\"pA\":[0n,6898868569029664013135890419838188912553101048578646990487276783663292136373n],\"pB\":[[21888242871839275222246405745257275088696311157297823662689037894645226208582n,16617578360116056287989197885213072187694021397207547542019359220850099240676n],[20263367971873653359757007201118557480010385433705011330998296085395190522422n,3335872746232719373243527760910255693885956089907730533649712528978893456315n]],\"pC\":[13042808907068467986426292982689929712807303113897626915751227747702016978942n,6541986069343036252596629272274683970773193462787276202567516882293412975865n],\"pubSignals\":[7344844...(1150 chars)",
+      "actual": "PoolSdkError:INVALID_INPUT \"pB0 not in field\"",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay serialization:91055"
+     },
+     "minimal": {
+      "subCampaign": "serialization",
+      "seed": 20261209,
+      "caseIndex": 1073832879,
+      "localIndex": 91055,
+      "input": "{\"pA\":[\"0\",\"6898868569029664013135890419838188912553101048578646990487276783663292136373\"],\"pB\":[[\"21888242871839275222246405745257275088696311157297823662689037894645226208582\",\"16617578360116056287989197885213072187694021397207547542019359220850099240676\"],[\"20263367971873653359757007201118557480010385433705011330998296085395190522422\",\"3335872746232719373243527760910255693885956089907730533649712528978893456315\"]],\"pC\":[\"13042808907068467986426292982689929712807303113897626915751227747702016978942\",\"6541986069343036252596629272274683970773193462787276202567516882293412975865\"],\"pubSignals\":[\"7344844452286657701712968616342137886894609900475376407638570608270146008926\",\"2916606674136327547692664043197528994131890693141591782326641698189647111161\",\"9532516634778146595034198782080418397189413999576875768209520757310454373223\",\"1485821860000103899303495039079710727333131974456877462294128...(1171 chars)",
+      "expected": "return {\"pA\":[0n,6898868569029664013135890419838188912553101048578646990487276783663292136373n],\"pB\":[[21888242871839275222246405745257275088696311157297823662689037894645226208582n,16617578360116056287989197885213072187694021397207547542019359220850099240676n],[20263367971873653359757007201118557480010385433705011330998296085395190522422n,3335872746232719373243527760910255693885956089907730533649712528978893456315n]],\"pC\":[13042808907068467986426292982689929712807303113897626915751227747702016978942n,6541986069343036252596629272274683970773193462787276202567516882293412975865n],\"pubSignals\":[7344844...(1150 chars)",
+      "actual": "PoolSdkError:INVALID_INPUT \"pB0 not in field\"",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay serialization:91055"
+     }
+    },
+    {
+     "key": "toCalldataProof|untyped:pi-string typed=false|expected PoolSdkError:INVALID_INPUT|got returned",
+     "rootCause": "FSL-2",
+     "function": "toCalldataProof",
+     "inputClass": "untyped:pi-string typed=false",
+     "expected": "PoolSdkError:INVALID_INPUT",
+     "actual": "returned",
+     "withinTypedContract": false,
+     "count": 421,
+     "first": {
+      "subCampaign": "serialization",
+      "seed": 20261209,
+      "caseIndex": 1073742400,
+      "localIndex": 576,
+      "input": "toCalldataProof({\"pi_a\":\"12\",\"pi_b\":[[\"21888242871839275222246405745257275088548364400416034343698204186575808495616\",\"7368402502587056551007900410662584687610016771024145050643939887319600794473\"],[\"18727603399931853719777565814706726786205261594032005602801520978007526996724\",\"7024772016610742283501670795459963377877947320775415973823113132769384442482\"],[\"1\",\"0\"]],\"pi_c\":[\"21888242871839275222246405745257275088548364400416034343698204186575808495615\",\"18528170274695680560012880881471458537500494693754206578875708144334585987088\",\"1\"]}, [\"19674558544272005690456549940338731688470809901434533636508278516346132484940\",\"1\",\"7620008204340841061929674094889925716465279970204197549086630247264271077409\",\"5271699495970645409261907640653577404155545361052107549878153945274140728909\",\"14885993356465196768126156386703116793127494181825006522847599924154007437771\",\"0\",\"176484493526713779848841126...(1115 chars)",
+      "expected": "PoolSdkError:INVALID_INPUT",
+      "actual": "returned {\"pA\":[1n,2n],\"pB\":[[7368402502587056551007900410662584687610016771024145050643939887319600794473n,21888242871839275222246405745257275088548364400416034343698204186575808495616n],[7024772016610742283501670795459963377877947320775415973823113132769384442482n,18727603399931853719777565814706726786205261594032005602801520978007526996724n]],\"pC\":[21888242871839275222246405745257275088548364400416034343698204186575808495615n,18528170274695680560012880881471458537500494693754206578875708144334585987088n],\"pubSignals\":[19674558544272005690456549940338731688470809901434533636508278516346132484940n,1n,...(1075 chars)",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay serialization:576"
+     },
+     "minimal": {
+      "subCampaign": "serialization",
+      "seed": 20261209,
+      "caseIndex": 1073810648,
+      "localIndex": 68824,
+      "input": "toCalldataProof({\"pi_a\":\"12\",\"pi_b\":[[\"1909520008926595135470115592501948632834423320197627527903106787847410240079\",\"20028164844466296497180814685343819141944369581012199112228644641638721694635\"],[\"2873726388616306759288138143589516613868306112825084912917171732130641737697\",\"18487002964733470185466332052370803988140879010812613685624585677420012079516\"],[\"1\",\"0\"]],\"pi_c\":[\"17722971796091285975791775641246710653744710766692330331787296347802981644897\",\"18292497208785143609530322391059776771277441546953947121045708399083939705520\",\"1\"]}, [\"0\"], 1)",
+      "expected": "PoolSdkError:INVALID_INPUT",
+      "actual": "returned {\"pA\":[1n,2n],\"pB\":[[20028164844466296497180814685343819141944369581012199112228644641638721694635n,1909520008926595135470115592501948632834423320197627527903106787847410240079n],[18487002964733470185466332052370803988140879010812613685624585677420012079516n,2873726388616306759288138143589516613868306112825084912917171732130641737697n]],\"pC\":[17722971796091285975791775641246710653744710766692330331787296347802981644897n,18292497208785143609530322391059776771277441546953947121045708399083939705520n],\"pubSignals\":[0n]}",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay serialization:68824"
+     }
+    },
+    {
+     "key": "toCalldataProof|untyped:proof-root typed=false|expected PoolSdkError:INVALID_INPUT|got threw TypeError",
+     "rootCause": "FSL-2",
+     "function": "toCalldataProof",
+     "inputClass": "untyped:proof-root typed=false",
+     "expected": "PoolSdkError:INVALID_INPUT",
+     "actual": "threw TypeError",
+     "withinTypedContract": false,
+     "count": 402,
+     "first": {
+      "subCampaign": "serialization",
+      "seed": 20261209,
+      "caseIndex": 1073741965,
+      "localIndex": 141,
+      "input": "toCalldataProof(null, [\"9559814154055328398948660364568191935809921860995681577962175248829823855061\",\"21888242871839275222246405745257275088548364400416034343698204186575808495616\",\"9241676684355869070250068093413824344155840136890683046372962015538357914300\",\"10678244720438975367643718307663815454920834574710788674191724143158767004440\",\"4711277607299383865123347261380100664428026892854084252909592489714220075890\",\"11802778870581400130402537744284073793086438649237760389645322014591556231742\",\"6919568304624986655252254853408046256224304921671916909081786739053366723192\",\"438611254096877126224410411378441387601137344059754382273318600413178979838\",\"1\"], 9)",
+      "expected": "PoolSdkError:INVALID_INPUT",
+      "actual": "threw TypeError: Cannot destructure property 'pi_a' of 'proof' as it is null.",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay serialization:141"
+     },
+     "minimal": {
+      "subCampaign": "serialization",
+      "seed": 20261209,
+      "caseIndex": 1073773686,
+      "localIndex": 31862,
+      "input": "toCalldataProof(\"proof\", [], 0)",
+      "expected": "PoolSdkError:INVALID_INPUT",
+      "actual": "threw TypeError: Cannot read properties of undefined (reading 'length')",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay serialization:31862"
+     }
+    },
+    {
+     "key": "toCalldataProof|untyped:pub-string typed=false|expected PoolSdkError:INVALID_INPUT|got returned",
+     "rootCause": "FSL-2",
+     "function": "toCalldataProof",
+     "inputClass": "untyped:pub-string typed=false",
+     "expected": "PoolSdkError:INVALID_INPUT",
+     "actual": "returned",
+     "withinTypedContract": false,
+     "count": 383,
+     "first": {
+      "subCampaign": "serialization",
+      "seed": 20261209,
+      "caseIndex": 1073741879,
+      "localIndex": 55,
+      "input": "toCalldataProof({\"pi_a\":[\"6058260298722146377188497018267073514956163511819062224254922365684716272910\",\"7969802061381497480083539311222081962089120653755150447871761263801941261359\",\"1\"],\"pi_b\":[[\"20727011908232706660707921897328845143108547547254480048542133462995726667106\",\"3569758507620020817082314298971577329871085122314994302359431290670383613231\"],[\"1489636817043097669073343136088437388079908207553646684799023923129803284803\",\"9885980086529064406246469762151984510851871179220606326624906887177538284257\"],[\"1\",\"0\"]],\"pi_c\":[\"21888242871839275222246405745257275088548364400416034343698204186575808495615\",\"7903610180526214526406676650731592895769346854340266195920285089890412147948\",\"1\"]}, \"7777\", 4)",
+      "expected": "PoolSdkError:INVALID_INPUT",
+      "actual": "returned {\"pA\":[6058260298722146377188497018267073514956163511819062224254922365684716272910n,7969802061381497480083539311222081962089120653755150447871761263801941261359n],\"pB\":[[3569758507620020817082314298971577329871085122314994302359431290670383613231n,20727011908232706660707921897328845143108547547254480048542133462995726667106n],[9885980086529064406246469762151984510851871179220606326624906887177538284257n,1489636817043097669073343136088437388079908207553646684799023923129803284803n]],\"pC\":[21888242871839275222246405745257275088548364400416034343698204186575808495615n,790361018052621452640667665...(679 chars)",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay serialization:55"
+     },
+     "minimal": {
+      "subCampaign": "serialization",
+      "seed": 20261209,
+      "caseIndex": 1073778557,
+      "localIndex": 36733,
+      "input": "toCalldataProof({\"pi_a\":[\"17495062126090518982738451322499753762544859070613989673583792324532657998191\",\"0\",\"1\"],\"pi_b\":[[\"9407174367156243167974207353199509885963684644264664291823704789865368037037\",\"1\"],[\"6559641903792163753904592625278415779685041031831787920265472988726170908167\",\"0\"],[\"1\",\"0\"]],\"pi_c\":[\"1618729458664597006823135557350010978880727833792418778996130642682552979723\",\"11239635825742583866015891029872758150662083407875841842003758541871033271244\",\"1\"]}, \"777777777\", 9)",
+      "expected": "PoolSdkError:INVALID_INPUT",
+      "actual": "returned {\"pA\":[17495062126090518982738451322499753762544859070613989673583792324532657998191n,0n],\"pB\":[[1n,9407174367156243167974207353199509885963684644264664291823704789865368037037n],[0n,6559641903792163753904592625278415779685041031831787920265472988726170908167n]],\"pC\":[1618729458664597006823135557350010978880727833792418778996130642682552979723n,11239635825742583866015891029872758150662083407875841842003758541871033271244n],\"pubSignals\":[7n,7n,7n,7n,7n,7n,7n,7n,7n]}",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay serialization:36733"
+     }
+    },
+    {
+     "key": "toCalldataProof|untyped:pi_b-string-rows typed=false|expected PoolSdkError:INVALID_INPUT|got returned",
+     "rootCause": "FSL-2",
+     "function": "toCalldataProof",
+     "inputClass": "untyped:pi_b-string-rows typed=false",
+     "expected": "PoolSdkError:INVALID_INPUT",
+     "actual": "returned",
+     "withinTypedContract": false,
+     "count": 258,
+     "first": {
+      "subCampaign": "serialization",
+      "seed": 20261209,
+      "caseIndex": 1073741869,
+      "localIndex": 45,
+      "input": "toCalldataProof({\"pi_a\":[\"10494588224384687893207365420486713043979902322200312193691857567909435512067\",\"18031218007655027959798747816900835416241580122917438362311751250190847235963\",\"1\"],\"pi_b\":[\"12\",\"34\"],\"pi_c\":[\"21888242871839275222246405745257275088548364400416034343698204186575808495616\",\"18368643534804148728543884262616347270904886081560631447587065820276125698874\",\"1\"]}, [\"14962872469966608517549229370109938989648579551351132497026422062611075283791\",\"8222840139960438014857616212841421496856828447972013525918945549905724406860\",\"3659339125583525067859786595428240050910126071901326695531736912636799990180\",\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"], 4)",
+      "expected": "PoolSdkError:INVALID_INPUT",
+      "actual": "returned {\"pA\":[10494588224384687893207365420486713043979902322200312193691857567909435512067n,18031218007655027959798747816900835416241580122917438362311751250190847235963n],\"pB\":[[2n,1n],[4n,3n]],\"pC\":[21888242871839275222246405745257275088548364400416034343698204186575808495616n,18368643534804148728543884262616347270904886081560631447587065820276125698874n],\"pubSignals\":[14962872469966608517549229370109938989648579551351132497026422062611075283791n,8222840139960438014857616212841421496856828447972013525918945549905724406860n,365933912558352506785978659542824005091012607190132669553173691263679999018...(683 chars)",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay serialization:45"
+     },
+     "minimal": {
+      "subCampaign": "serialization",
+      "seed": 20261209,
+      "caseIndex": 1073813838,
+      "localIndex": 72014,
+      "input": "toCalldataProof({\"pi_a\":[\"20447681954017448251106697892860077697973843116619565478772331509890032523468\",\"5859392437561087054542901990837746285719077019229368814530902605356547069678\",\"1\"],\"pi_b\":[\"12\",\"34\",\"10\"],\"pi_c\":[\"9354058497477132612614759877986431124230724273767307678557094177786658174355\",\"2210676348877486305463020092383409732887113983941273741306920341313913085335\",\"1\"]}, [\"11764013116746343239266238416856257416241546440893359383382630198448168519995\"], 1)",
+      "expected": "PoolSdkError:INVALID_INPUT",
+      "actual": "returned {\"pA\":[20447681954017448251106697892860077697973843116619565478772331509890032523468n,5859392437561087054542901990837746285719077019229368814530902605356547069678n],\"pB\":[[2n,1n],[4n,3n]],\"pC\":[9354058497477132612614759877986431124230724273767307678557094177786658174355n,2210676348877486305463020092383409732887113983941273741306920341313913085335n],\"pubSignals\":[11764013116746343239266238416856257416241546440893359383382630198448168519995n]}",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay serialization:72014"
+     }
+    },
+    {
+     "key": "toCalldataProof|untyped:pub-nonarray typed=false|expected PoolSdkError:INVALID_INPUT|got threw TypeError",
+     "rootCause": "FSL-2",
+     "function": "toCalldataProof",
+     "inputClass": "untyped:pub-nonarray typed=false",
+     "expected": "PoolSdkError:INVALID_INPUT",
+     "actual": "threw TypeError",
+     "withinTypedContract": false,
+     "count": 209,
+     "first": {
+      "subCampaign": "serialization",
+      "seed": 20261209,
+      "caseIndex": 1073742796,
+      "localIndex": 972,
+      "input": "toCalldataProof({\"pi_a\":[\"17546390626270313286706677605818398071615069333031081170266597294393583530753\",\"12746762577342549223035960411047415147316698105056576542869633534965210678320\",\"1\"],\"pi_b\":[[\"19819364151526457692800497151425540300188265087855241081576459748640154504256\",\"4427536935716741070471302056553834631771116008769947126394960140611677321054\"],[\"20143287330711847545612967762125430197331756519376890676851534634825761704982\",\"21257500666498014195110947194029943760215088405800107035348354006422387130900\"],[\"1\",\"0\"]],\"pi_c\":[\"3154384191169686372259352955247670533813445637158570379297076650825734108863\",\"12566511082899072323326644237312905040711878550819032860917181306313032673247\",\"1\"]}, null, 9)",
+      "expected": "PoolSdkError:INVALID_INPUT",
+      "actual": "threw TypeError: Cannot read properties of null (reading 'length')",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay serialization:972"
+     },
+     "minimal": {
+      "subCampaign": "serialization",
+      "seed": 20261209,
+      "caseIndex": 1073749443,
+      "localIndex": 7619,
+      "input": "toCalldataProof({\"pi_a\":[\"4108624853496065130402748783580249879907229561543510926246419408460984311817\",\"5542766077317693690975976025216139683889271996766757731688939532754804255879\",\"1\"],\"pi_b\":[[\"3968001820827218075330247784237145160550206545133691393360693554405524118030\",\"1\"],[\"0\",\"15354634996620214241195761812940441018243133400579064049293367955330937734983\"],[\"1\",\"0\"]],\"pi_c\":[\"674907681647472317172223902156558606199900279259858212231001937953251358779\",\"6503502327989983753691228248799988303365176207365110575522033215146064697553\",\"1\"]}, null, 4)",
+      "expected": "PoolSdkError:INVALID_INPUT",
+      "actual": "threw TypeError: Cannot read properties of null (reading 'length')",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay serialization:7619"
+     }
+    },
+    {
+     "key": "toCalldataProof|untyped:pi-nonarray typed=false|expected PoolSdkError:INVALID_INPUT|got threw TypeError",
+     "rootCause": "FSL-2",
+     "function": "toCalldataProof",
+     "inputClass": "untyped:pi-nonarray typed=false",
+     "expected": "PoolSdkError:INVALID_INPUT",
+     "actual": "threw TypeError",
+     "withinTypedContract": false,
+     "count": 154,
+     "first": {
+      "subCampaign": "serialization",
+      "seed": 20261209,
+      "caseIndex": 1073742434,
+      "localIndex": 610,
+      "input": "toCalldataProof({\"pi_a\":[\"11828592674982986763992895276034092038243303868129806816448589530541955149159\",\"4898753287367760324111797342642064172062355309272128027549145554756377222477\",\"1\"],\"pi_b\":[[\"19295777805840802215077083682910704601547346721138745632300129482143255522276\",\"7006196866103066759408757035165275054094060378532626391716654049320056326436\"],[\"21888242871839275222246405745257275088548364400416034343698204186575808495616\",\"16271802464975470592880135782091103758310210441886506476002546054829149955294\"],[\"1\",\"0\"]],\"pi_c\":null}, [\"1\",\"9227427282975718909341964900491921058114170757947303982195307817045698230098\",\"3043574033781610893730523839551719539422804278289796303292919523915415059390\",\"1\",\"21888242871839275222246405745257275088548364400416034343698204186575808495616\",\"8814370976145338383194609465628072405905457172244765051338253278155020729679\",\"1123094171238980507882656800...(1039 chars)",
+      "expected": "PoolSdkError:INVALID_INPUT",
+      "actual": "threw TypeError: Cannot read properties of null (reading 'length')",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay serialization:610"
+     },
+     "minimal": {
+      "subCampaign": "serialization",
+      "seed": 20261209,
+      "caseIndex": 1073835914,
+      "localIndex": 94090,
+      "input": "toCalldataProof({\"pi_a\":[\"21418989344408483267036564253330774566379393332027082624771133603671962265400\",\"19494968057284791179270986326648716895630877178353690462311049527162786546093\",\"1\"],\"pi_b\":[[\"8200358550062082082106132842920954449445657548845199767943168985960513198599\",\"13530328781788278872390684406102311946488439415692121199209381924597624404702\"],[\"218375497779766313077356315484742869487365116592988989810050268231940944066\",\"0\"],[\"1\",\"0\"]],\"pi_c\":undefined}, [], 0)",
+      "expected": "PoolSdkError:INVALID_INPUT",
+      "actual": "threw TypeError: Cannot read properties of undefined (reading 'length')",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay serialization:94090"
+     }
+    },
+    {
+     "key": "toCalldataProof|untyped:pub-nonarray typed=false|expected PoolSdkError:INVALID_INPUT|got returned",
+     "rootCause": "FSL-2",
+     "function": "toCalldataProof",
+     "inputClass": "untyped:pub-nonarray typed=false",
+     "expected": "PoolSdkError:INVALID_INPUT",
+     "actual": "returned",
+     "withinTypedContract": false,
+     "count": 127,
+     "first": {
+      "subCampaign": "serialization",
+      "seed": 20261209,
+      "caseIndex": 1073742525,
+      "localIndex": 701,
+      "input": "toCalldataProof({\"pi_a\":[\"2335812253769220064526096606575606254241139907205686012064025714299925235979\",\"19360995035617896303592815388024188968936616288919189325677901937654500866957\",\"1\"],\"pi_b\":[[\"5555044437525376374724229830750073014911848915049065256727512822516050219652\",\"8686317109809466958090803856932210685931450716251072099627527468674631243102\"],[\"14458622436944891234572548205421292354897351217451441973892493606252519201122\",\"8495653528815410367846454544882234742577225758155992445389311657951176377369\"],[\"1\",\"0\"]],\"pi_c\":[\"11428466151274685740851554262298398087463436550398511279985887903829094573292\",\"21588017560381632411038189703145974096808888653095214415296522305537589069493\",\"1\"]}, {\"0\":\"1\",\"1\":\"1\",\"2\":\"1\",\"3\":\"1\",\"4\":\"1\",\"5\":\"1\",\"6\":\"1\",\"7\":\"1\",\"8\":\"1\",\"length\":9}, 9)",
+      "expected": "PoolSdkError:INVALID_INPUT",
+      "actual": "returned {\"pA\":[2335812253769220064526096606575606254241139907205686012064025714299925235979n,19360995035617896303592815388024188968936616288919189325677901937654500866957n],\"pB\":[[8686317109809466958090803856932210685931450716251072099627527468674631243102n,5555044437525376374724229830750073014911848915049065256727512822516050219652n],[8495653528815410367846454544882234742577225758155992445389311657951176377369n,14458622436944891234572548205421292354897351217451441973892493606252519201122n]],\"pC\":[11428466151274685740851554262298398087463436550398511279985887903829094573292n,21588017560381632411038189...(696 chars)",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay serialization:701"
+     },
+     "minimal": {
+      "subCampaign": "serialization",
+      "seed": 20261209,
+      "caseIndex": 1073811141,
+      "localIndex": 69317,
+      "input": "toCalldataProof({\"pi_a\":[\"7731063815172274275102138299584444325148285102687847504918045202164861361584\",\"19068827012348530569877512711193559688760931027185488884427969307985425691110\",\"1\"],\"pi_b\":[[\"7780048794954552835803558938739749513855468163562116349615528971175922956653\",\"16714532021699542861130112678213013994523798280540810942167917708807489926182\"],[\"11487502759108955781439679668259764574714283021691538015176784460000199152946\",\"16393900536401521891249586136214288055240635796639238157136416891424855882275\"],[\"1\",\"0\"]],\"pi_c\":[\"0\",\"0\",\"1\"]}, {\"0\":\"1\",\"1\":\"1\",\"2\":\"1\",\"3\":\"1\",\"length\":4}, 4)",
+      "expected": "PoolSdkError:INVALID_INPUT",
+      "actual": "returned {\"pA\":[7731063815172274275102138299584444325148285102687847504918045202164861361584n,19068827012348530569877512711193559688760931027185488884427969307985425691110n],\"pB\":[[16714532021699542861130112678213013994523798280540810942167917708807489926182n,7780048794954552835803558938739749513855468163562116349615528971175922956653n],[16393900536401521891249586136214288055240635796639238157136416891424855882275n,11487502759108955781439679668259764574714283021691538015176784460000199152946n]],\"pC\":[0n,0n],\"pubSignals\":[1n,1n,1n,1n]}",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay serialization:69317"
+     }
+    },
+    {
+     "key": "toCalldataProof|untyped:pi-nonarray typed=false|expected PoolSdkError:INVALID_INPUT|got returned",
+     "rootCause": "FSL-2",
+     "function": "toCalldataProof",
+     "inputClass": "untyped:pi-nonarray typed=false",
+     "expected": "PoolSdkError:INVALID_INPUT",
+     "actual": "returned",
+     "withinTypedContract": false,
+     "count": 68,
+     "first": {
+      "subCampaign": "serialization",
+      "seed": 20261209,
+      "caseIndex": 1073742188,
+      "localIndex": 364,
+      "input": "toCalldataProof({\"pi_a\":{\"0\":\"1\",\"1\":\"2\",\"length\":2},\"pi_b\":[[\"12405239597738704429932755240644424610433561162127175431280947316440611216873\",\"0\"],[\"21792990925807981351315486041926598986763068708697069875670674168848894336691\",\"15718961299584644565744820050564067520040060096074883024369826893305829987236\"],[\"1\",\"0\"]],\"pi_c\":[\"13267820373741625799706462279319395814607438512351676006515611140460092520154\",\"7190977246228204325435015167460547482678205444365082716592662441722593055153\",\"1\"]}, [\"14423617839834145897470795588580991762327619315289691358345580549498196017623\",\"19949386768996252080408255370945585696625617084859172232673236284661879947523\",\"15465942730253072276125411954587142514142864246427109299554408421910187499534\",\"12871722362528834756414854128591798221334974062585330279431186487154860091136\"], 4)",
+      "expected": "PoolSdkError:INVALID_INPUT",
+      "actual": "returned {\"pA\":[1n,2n],\"pB\":[[0n,12405239597738704429932755240644424610433561162127175431280947316440611216873n],[15718961299584644565744820050564067520040060096074883024369826893305829987236n,21792990925807981351315486041926598986763068708697069875670674168848894336691n]],\"pC\":[13267820373741625799706462279319395814607438512351676006515611140460092520154n,7190977246228204325435015167460547482678205444365082716592662441722593055153n],\"pubSignals\":[14423617839834145897470795588580991762327619315289691358345580549498196017623n,19949386768996252080408255370945585696625617084859172232673236284661879947523n...(760 chars)",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay serialization:364"
+     },
+     "minimal": {
+      "subCampaign": "serialization",
+      "seed": 20261209,
+      "caseIndex": 1073819707,
+      "localIndex": 77883,
+      "input": "toCalldataProof({\"pi_a\":{\"0\":\"1\",\"1\":\"2\",\"length\":2},\"pi_b\":[[\"15824385716210228726438472643933213625817127353209098523022021549629994214521\",\"768497053089769494747325736677258100612888666637339647843513786711449021978\"],[\"15303548198337015461538022733104067971385595209185454236693462696901579830411\",\"4802656789277271445415442499959250363097198475018021413736680830000926239144\"],[\"1\",\"0\"]],\"pi_c\":[\"0\",\"16701486324367108404694231263882002125480705690113083602421890608800559035157\",\"1\"]}, [\"10073792923717548052212405517608794277199504381161992245938394783018459812032\",\"0\",\"1\",\"1\"], 4)",
+      "expected": "PoolSdkError:INVALID_INPUT",
+      "actual": "returned {\"pA\":[1n,2n],\"pB\":[[768497053089769494747325736677258100612888666637339647843513786711449021978n,15824385716210228726438472643933213625817127353209098523022021549629994214521n],[4802656789277271445415442499959250363097198475018021413736680830000926239144n,15303548198337015461538022733104067971385595209185454236693462696901579830411n]],\"pC\":[0n,16701486324367108404694231263882002125480705690113083602421890608800559035157n],\"pubSignals\":[10073792923717548052212405517608794277199504381161992245938394783018459812032n,0n,1n,1n]}",
+      "replay": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209 --replay serialization:77883"
+     }
+    }
+   ]
+  }
+ },
+ "verdict": "FAIL",
+ "verdictNote": "PASS iff zero findings and executed >= target in every sub-campaign. Each finding carries withinTypedContract (the input satisfies the TypeScript signature) and a rootCause id whose hint (subCampaigns.*.rootCauses) is a triage aid; neither changes the verdict. A case counts as passed only if every check in it agrees with the reference; affectedChecks counts disagreeing checks.",
+ "limitations": [
+  "Tests the built dist/ files of packages/pool-sdk and packages/core-crypto at the recorded git HEAD (dist sha256 recorded); it does not rebuild them.",
+  "References are hand-written from the JSDoc, INTERFACE.md section 4, the contract (_decodeAnnounce, Withdrawal ABI) and the EIP-55 / ERC-5564 specifications. Where the spec is silent the reference follows the documented SDK behaviour and the observation is counted: unknown wire keys are ignored (as the relayer body parser does); mixed-case addresses with an invalid EIP-55 checksum are accepted and normalised (viem isAddress strict:false is deliberate); the announce cap of 2048 bytes and the canonical abi.encode(bytes,bytes) requirement come from the SDK documentation, not from the contract (the contract decodes with abi.decode and is more permissive).",
+  "Proof coordinates are judged against the BN254 base field Q (the verifier precompiles accept any coordinate < Q); public signals against the scalar field P (the snarkjs verifier returns false for >= P).",
+  "JSON-level mutations go through JSON.parse (the relayer path), so \"__proto__\" is an own data property; inherited-property and Proxy/getter inputs are not generated.",
+  "deriveNoteSecrets itself is not under test here: the 1-in-50 full planDeposit check uses the implemented formula (HKDF Extract+Expand, empty salt), whose departure from the spec text is tracked separately as GPZK-01 (commitment-parity.json).",
+  "buildSpPayAnnounce is checked against a receiver-side ERC-5564 derivation using @noble/curves for the curve arithmetic (the same curve library core-crypto uses); the ephemeral scalar is predicted from the injected deterministic RandomSource under the documented rejection-sampling rule.",
+  "Rng state is a 32-bit mix of (seed, stream): within one run all streams are distinct, but a case of one seed can rarely coincide with a case of another seed.",
+  "Single-threaded, CPU-only; no network, no chain."
+ ]
+}

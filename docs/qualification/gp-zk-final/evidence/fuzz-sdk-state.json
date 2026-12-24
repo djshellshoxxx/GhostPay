@@ -1,0 +1,818 @@
+{
+  "campaign": "fuzz-sdk-state",
+  "seed": 20261209,
+  "scale": 1,
+  "node": "v22.23.5",
+  "durationSec": 1597,
+  "started": "2026-12-09T14:49:56.329Z",
+  "finished": "2026-12-09T15:16:33.264Z",
+  "streams": {
+    "sm": 0,
+    "rec": 10000000,
+    "enc": 20000000,
+    "der": 30000000,
+    "corrupt": 40000000,
+    "recCtl": 50000000,
+    "recFork": 60000000
+  },
+  "build": {
+    "sdkDist": "packages/pool-sdk/dist",
+    "sdkDistSha256AtLoad": "763cd72f1831fd1582a01f920d5550f803cc3030c87fd0b193da62ab1d2b49cc",
+    "sdkDistSha256AtEnd": "763cd72f1831fd1582a01f920d5550f803cc3030c87fd0b193da62ab1d2b49cc",
+    "sdkBuild": "pr896-head (no GPZK fixes)",
+    "head": "e1ced0a84fb469630f271917aec780b8e26edaff",
+    "branch": "nodata/bold-brown-i3n9zy",
+    "poolSdkSrcDirtyFiles": 1,
+    "note": "Each process loads the dist once at start; resumed runs re-check the hash (see resumedRuns)."
+  },
+  "resumedRuns": [
+    {
+      "startedAt": "2026-12-09T14:49:56.330Z",
+      "distSha256": "763cd72f1831fd1582a01f920d5550f803cc3030c87fd0b193da62ab1d2b49cc",
+      "resumeFrom": {
+        "sm": 0,
+        "rec": 0,
+        "enc": 0,
+        "der": 0
+      }
+    }
+  ],
+  "subCampaigns": {
+    "state-machine": {
+      "target": 100000,
+      "unit": "operations",
+      "executed": 100000,
+      "passed": 99761,
+      "findings": [
+        {
+          "class": "sp-exit-depositor-guard-bypassed-by-non-checksummed-event",
+          "severity": "medium",
+          "description": "SP-SDK-7 (MUST refuse an SP-EXIT recipient equal to the note depositor) is bypassed when the Deposited event carries the depositor in non-checksummed form: flows.ts adds dep.depositor to the refusal set without getAddress() while the recipient is checksummed, and SyncedPool.append stores event addresses unnormalised. The SDK's own viemPoolRpc checksums depositors, so the precondition is a custom PoolRpc (the PoolRpc / DepositEvt contract does not require checksummed addresses). Consequence: an SP-EXIT that pays the depositor address (re-linking deposit and exit) is prepared without BAD_RECIPIENT.",
+          "count": 239,
+          "firstRepro": {
+            "seed": 20261209,
+            "stream": 1,
+            "sequence": 1,
+            "op": 42,
+            "inputs": {
+              "actor": "B",
+              "category": "linked-recipient",
+              "note": {
+                "index": 0,
+                "value": "279420",
+                "label": "2039376856795772564773899100873377068959625533532342419924300210381447856164",
+                "chainId": 31337,
+                "pool": "0x1f64358DaE7958850142e9B992786de3617689B2"
+              },
+              "noteDepositorEvent": "0x1ebfea3fa3a2e10ed5974095c19de1f30c36c473",
+              "withdrawnValue": "279420",
+              "option": "SP-EXIT",
+              "recipient": "0x1ebfea3fa3a2e10ed5974095c19de1f30c36c473",
+              "recipientKind": "depositor",
+              "submitter": {
+                "kind": "self",
+                "submitter": "0x126F5E7A53BE8E5BECDC0485D07A25A5FDF4F0CE"
+              },
+              "maxFeeBps": "100",
+              "poolBps": "100",
+              "asp": "none",
+              "newIndex": 3,
+              "newIndexKind": "next",
+              "scope": "1373941238399231093574218413285009693363360342802326483882635518514321448368",
+              "expected": [
+                "BAD_RECIPIENT"
+              ],
+              "expectedWhy": [
+                "BAD_RECIPIENT:recipient linked to deposit or used"
+              ],
+              "got": "accept"
+            }
+          }
+        }
+      ],
+      "details": {
+        "deposit": {
+          "planDeposit": {
+            "valid": {
+              "accept": 25004
+            },
+            "invalid": {
+              "INVALID_INPUT": 3892
+            }
+          },
+          "oracle": {
+            "ok": 29370,
+            "DepositCapExceeded": 4780,
+            "InvalidValue": 1804
+          },
+          "lowercaseDepositorEvents": 5787,
+          "badIndexProbes": 1104
+        },
+        "ops": {
+          "deposit": 29913,
+          "ragequit": 11779,
+          "withdraw": 58308
+        },
+        "ragequit": {
+          "prepare": {
+            "accept": 7667,
+            "NOTE_SPENT": 933,
+            "WRONG_CHAIN": 393,
+            "INVALID_INPUT": 619
+          },
+          "oracle": {
+            "ok": 7229,
+            "NotDepositor": 2438,
+            "NullifierSpent": 1542,
+            "InvalidValue": 570
+          }
+        },
+        "withdraw": {
+          "category": {
+            "ragequit": 1589,
+            "foreign": 1929,
+            "unspent": 17866,
+            "clean": 12027,
+            "wrong-chain": 2072,
+            "spent": 2726,
+            "altered-value": 2103,
+            "wrong-pool": 2032,
+            "linked-recipient": 1989,
+            "not-in-tree": 2356,
+            "altered-label": 1588,
+            "spent-flag": 1543,
+            "index-mismatch": 1598,
+            "zero": 849
+          },
+          "outcome": {
+            "NOTE_SPENT": 5858,
+            "FEE_TOO_HIGH": 3672,
+            "accept": 18666,
+            "WRONG_CHAIN": 2072,
+            "INVALID_INPUT": 14649,
+            "BAD_RECIPIENT": 5016,
+            "NOTE_NOT_FOUND": 2334
+          },
+          "applied": {
+            "SP-EXIT": {
+              "partial": 12154,
+              "full": 3798
+            },
+            "SP-PAY": {
+              "partial": 1748,
+              "full": 560
+            }
+          },
+          "spExitRecipientIsDepositor": {
+            "lowercaseEvent": {
+              "INVALID_INPUT": 260,
+              "accept": 239,
+              "BAD_RECIPIENT": 6,
+              "FEE_TOO_HIGH": 97,
+              "NOTE_SPENT": 56,
+              "NOTE_NOT_FOUND": 20,
+              "WRONG_CHAIN": 15
+            },
+            "checksummedEvent": {
+              "NOTE_SPENT": 205,
+              "BAD_RECIPIENT": 2079,
+              "WRONG_CHAIN": 75,
+              "INVALID_INPUT": 410
+            }
+          },
+          "undetectableChangeIndexReuseAccepted": 167
+        },
+        "crowdGate": {
+          "expectRefuse": {
+            "CROWD_TOO_SMALL": 645
+          },
+          "expectAccept": {
+            "accept": 441
+          }
+        }
+      }
+    },
+    "recovery": {
+      "target": 10000,
+      "unit": "histories",
+      "executed": 10000,
+      "passed": 10000,
+      "findings": [],
+      "details": {
+        "checks": {
+          "full": 10000,
+          "foreign-seed": 10000,
+          "prefix": 10000,
+          "prefix-extended": 10000,
+          "default-scan-200": 2266,
+          "chunked-batches": 2311,
+          "record-roundtrip": 10000,
+          "oracleUnspentCrossCheck": 8513,
+          "reorg-syncPool": 2330,
+          "shuffled-batch": 2310,
+          "empty-seed": 2284,
+          "replayed-deposit": 1274,
+          "wrong-chain": 2271,
+          "wrong-pool": 2404,
+          "replayed-withdraw": 791,
+          "reorg-rollbackTo": 2413,
+          "replayed-ragequit": 224
+        },
+        "injections": {
+          "default-scan": 2266,
+          "in-batch-duplicate": 2276,
+          "chunked": 2311,
+          "reorg-sync": 2330,
+          "shuffle": 2310,
+          "out-of-order": 2290,
+          "unknown-kind": 2167,
+          "empty-seed": 2284,
+          "replay": 2289,
+          "wrong-chain": 2271,
+          "wrong-pool": 2404,
+          "reorg-rollback": 2413,
+          "resend": 2177
+        },
+        "rejections": {
+          "in-batch-duplicate-position": {
+            "INVALID_INPUT": 2276
+          },
+          "out-of-order-earlier-batch": {
+            "INVALID_INPUT": 2290
+          },
+          "unknown-event-kind": {
+            "INVALID_INPUT": 2167
+          },
+          "resent-synced-events": {
+            "INVALID_INPUT": 2177
+          }
+        },
+        "replayKind": {
+          "deposit": 1274,
+          "withdraw": 791,
+          "ragequit": 224
+        }
+      }
+    },
+    "record-corruption": {
+      "target": 40000,
+      "unit": "corruption probes",
+      "executed": 40000,
+      "passed": 24133,
+      "findings": [
+        {
+          "class": "restoreNotes-untyped-error-on-invalid-record",
+          "severity": "low",
+          "description": "restoreNotes refuses some schema-invalid records only by accident of its parsing (BigInt SyntaxError/TypeError, viem InvalidAddressError) instead of a PoolSdkError: it fails closed but untyped, so callers cannot distinguish a corrupt store record from a programming error. Breakdown keys are field:error.",
+          "count": 9500,
+          "firstRepro": {
+            "seed": 20261209,
+            "stream": 40000000,
+            "history": 0,
+            "historyStream": 10000000,
+            "probe": 0,
+            "inputs": {
+              "field": "value",
+              "mutated": {
+                "chainId": 31337,
+                "pool": "0x0F446Ab28615730425e7965427C2370be8E0b572",
+                "index": 2,
+                "value": "1e3",
+                "label": "17960523034908343747906960910575605008646556426492555560032711283907743910481",
+                "leafIndex": 2,
+                "spent": true
+              },
+              "error": "foreign:SyntaxError",
+              "msg": "Cannot convert 1e3 to a BigInt"
+            }
+          },
+          "breakdown": {
+            "value:SyntaxError": {
+              "count": 759,
+              "firstRepro": {
+                "seed": 20261209,
+                "stream": 40000000,
+                "history": 0,
+                "historyStream": 10000000,
+                "probe": 0,
+                "inputs": {
+                  "field": "value",
+                  "mutated": {
+                    "chainId": 31337,
+                    "pool": "0x0F446Ab28615730425e7965427C2370be8E0b572",
+                    "index": 2,
+                    "value": "1e3",
+                    "label": "17960523034908343747906960910575605008646556426492555560032711283907743910481",
+                    "leafIndex": 2,
+                    "spent": true
+                  },
+                  "error": "foreign:SyntaxError",
+                  "msg": "Cannot convert 1e3 to a BigInt"
+                }
+              }
+            },
+            "pool:InvalidAddressError": {
+              "count": 2808,
+              "firstRepro": {
+                "seed": 20261209,
+                "stream": 40000000,
+                "history": 0,
+                "historyStream": 10000000,
+                "probe": 1,
+                "inputs": {
+                  "field": "text:pool",
+                  "mutated": {
+                    "chainId": 31337,
+                    "pool": "0x0F446Ab28615730425e7+65427C2370be8E0b572",
+                    "index": 0,
+                    "value": "1",
+                    "label": "2363624785120281285811037118011653717330690987078483764301289361410308832775",
+                    "leafIndex": 0,
+                    "spent": true
+                  },
+                  "error": "foreign:InvalidAddressError",
+                  "msg": "Address \"0x0F446Ab28615730425e7+65427C2370be8E0b572\" is invalid."
+                }
+              }
+            },
+            "label:SyntaxError": {
+              "count": 3493,
+              "firstRepro": {
+                "seed": 20261209,
+                "stream": 40000001,
+                "history": 1,
+                "historyStream": 10000001,
+                "probe": 1,
+                "inputs": {
+                  "field": "text:label",
+                  "mutated": {
+                    "chainId": 11155111,
+                    "pool": "0xe7779224D6340593AC107015582Ae01659731EA6",
+                    "index": 0,
+                    "value": "596742",
+                    "label": "85958215188715336620318329143307908881498259118572910151e5744782833910116670",
+                    "leafIndex": 0,
+                    "spent": true
+                  },
+                  "error": "foreign:SyntaxError",
+                  "msg": "Cannot convert 85958215188715336620318329143307908881498259118572910151e5744782833910116670 to a BigInt"
+                }
+              }
+            },
+            "value:TypeError": {
+              "count": 390,
+              "firstRepro": {
+                "seed": 20261209,
+                "stream": 40000001,
+                "history": 1,
+                "historyStream": 10000001,
+                "probe": 3,
+                "inputs": {
+                  "field": "value",
+                  "mutated": {
+                    "chainId": 11155111,
+                    "pool": "0xe7779224D6340593AC107015582Ae01659731EA6",
+                    "index": 3,
+                    "value": null,
+                    "label": "2633376027997039958340077911841385315342082777632461528144900495301501795132",
+                    "leafIndex": 5,
+                    "spent": false
+                  },
+                  "error": "foreign:TypeError",
+                  "msg": "Cannot convert null to a BigInt"
+                }
+              }
+            },
+            "drop-label:TypeError": {
+              "count": 499,
+              "firstRepro": {
+                "seed": 20261209,
+                "stream": 40000005,
+                "history": 5,
+                "historyStream": 10000005,
+                "probe": 1,
+                "inputs": {
+                  "field": "drop-label",
+                  "mutated": {
+                    "chainId": 11155111,
+                    "pool": "0xd0F172E1B2a7712aaECD50bfd2ee6b6DC5D3a88b",
+                    "index": 7,
+                    "value": "205872",
+                    "leafIndex": 10,
+                    "spent": false
+                  },
+                  "error": "foreign:TypeError",
+                  "msg": "Cannot convert undefined to a BigInt"
+                }
+              }
+            },
+            "label:TypeError": {
+              "count": 539,
+              "firstRepro": {
+                "seed": 20261209,
+                "stream": 40000005,
+                "history": 5,
+                "historyStream": 10000005,
+                "probe": 2,
+                "inputs": {
+                  "field": "text:label",
+                  "mutated": {
+                    "chainId": 11155111,
+                    "pool": "0xd0F172E1B2a7712aaECD50bfd2ee6b6DC5D3a88b",
+                    "index": 2,
+                    "value": "1",
+                    ":abel": "19380405113587577962081366468353089674666160735793802604299221512312627684965",
+                    "leafIndex": 2,
+                    "spent": true
+                  },
+                  "error": "foreign:TypeError",
+                  "msg": "Cannot convert undefined to a BigInt"
+                }
+              }
+            },
+            "drop-pool:InvalidAddressError": {
+              "count": 518,
+              "firstRepro": {
+                "seed": 20261209,
+                "stream": 40000035,
+                "history": 35,
+                "historyStream": 10000035,
+                "probe": 1,
+                "inputs": {
+                  "field": "drop-pool",
+                  "mutated": {
+                    "chainId": 84532,
+                    "index": 8,
+                    "value": "1",
+                    "label": "19553869804273498445255123338349062468252698502941017906817182146379706966385",
+                    "leafIndex": 11,
+                    "spent": false
+                  },
+                  "error": "foreign:InvalidAddressError",
+                  "msg": "Address \"undefined\" is invalid."
+                }
+              }
+            },
+            "drop-value:TypeError": {
+              "count": 494,
+              "firstRepro": {
+                "seed": 20261209,
+                "stream": 40000045,
+                "history": 45,
+                "historyStream": 10000045,
+                "probe": 1,
+                "inputs": {
+                  "field": "drop-value",
+                  "mutated": {
+                    "chainId": 84532,
+                    "pool": "0xb0a084E410909c31eAAf5d445f66D50ADdCfbFeC",
+                    "index": 3,
+                    "label": "5328507789336696742717614513283007795991345829035772174795539175646468013014",
+                    "leafIndex": 8,
+                    "spent": false
+                  },
+                  "error": "foreign:TypeError",
+                  "msg": "Cannot convert undefined to a BigInt"
+                }
+              }
+            }
+          }
+        },
+        {
+          "class": "restoreNotes-restores-schema-invalid-record",
+          "severity": "low",
+          "description": "restoreNotes applies no NoteRecord validation (openNotes applies validateRecord; restoreNotes is exported and takes plain records): a record violating the v1 schema is restored instead of failing closed with PoolSdkError. Non-canonical encodings yield the identical note (value \"0x..\", \" 123\", \"0123\"); out-of-schema fields yield an altered note (leafIndex -1 / 2^32 / \"3\", spent \"false\" / 0 / missing, label \"-0\" -> 0, value \"\" -> 0, label >= P). Every altered binding field still failed closed downstream in prepareWithdrawal (details.downstream). Breakdown keys are field:identical-note|altered-note.",
+          "count": 6367,
+          "firstRepro": {
+            "seed": 20261209,
+            "stream": 40000002,
+            "history": 2,
+            "historyStream": 10000002,
+            "probe": 0,
+            "inputs": {
+              "field": "text:spent",
+              "mutated": {
+                "chainId": 31337,
+                "pool": "0xA7A467408C427e5f9685bD489fc9867848791a0C",
+                "index": 5,
+                "value": "52236",
+                "label": "1341943628953046177122251032482770490276707003681086001984048700217761990548",
+                "leafIndex": 8,
+                "sbent": true
+              },
+              "restored": {
+                "value": "52236",
+                "label": "1341943628953046177122251032482770490276707003681086001984048700217761990548",
+                "index": 5,
+                "chainId": 31337,
+                "leafIndex": 8
+              }
+            }
+          },
+          "breakdown": {
+            "spent:altered-note": {
+              "count": 1803,
+              "firstRepro": {
+                "seed": 20261209,
+                "stream": 40000002,
+                "history": 2,
+                "historyStream": 10000002,
+                "probe": 0,
+                "inputs": {
+                  "field": "text:spent",
+                  "mutated": {
+                    "chainId": 31337,
+                    "pool": "0xA7A467408C427e5f9685bD489fc9867848791a0C",
+                    "index": 5,
+                    "value": "52236",
+                    "label": "1341943628953046177122251032482770490276707003681086001984048700217761990548",
+                    "leafIndex": 8,
+                    "sbent": true
+                  },
+                  "restored": {
+                    "value": "52236",
+                    "label": "1341943628953046177122251032482770490276707003681086001984048700217761990548",
+                    "index": 5,
+                    "chainId": 31337,
+                    "leafIndex": 8
+                  }
+                }
+              }
+            },
+            "value:identical-note": {
+              "count": 1152,
+              "firstRepro": {
+                "seed": 20261209,
+                "stream": 40000002,
+                "history": 2,
+                "historyStream": 10000002,
+                "probe": 2,
+                "inputs": {
+                  "field": "value",
+                  "mutated": {
+                    "chainId": 31337,
+                    "pool": "0xA7A467408C427e5f9685bD489fc9867848791a0C",
+                    "index": 8,
+                    "value": "0201",
+                    "label": "1341943628953046177122251032482770490276707003681086001984048700217761990548",
+                    "leafIndex": 11,
+                    "spent": false
+                  },
+                  "restored": {
+                    "value": "201",
+                    "label": "1341943628953046177122251032482770490276707003681086001984048700217761990548",
+                    "index": 8,
+                    "chainId": 31337,
+                    "leafIndex": 11,
+                    "spent": false
+                  }
+                }
+              }
+            },
+            "label:identical-note": {
+              "count": 594,
+              "firstRepro": {
+                "seed": 20261209,
+                "stream": 40000006,
+                "history": 6,
+                "historyStream": 10000006,
+                "probe": 3,
+                "inputs": {
+                  "field": "label",
+                  "mutated": {
+                    "chainId": 11155111,
+                    "pool": "0xAF4A3cA9c0786ffa08Dd17eD4431B8A203df06B5",
+                    "index": 4,
+                    "value": "5316911983139663491615228241121378303",
+                    "label": "0x1a454b8b11d0c10d61125f2eb990ee8e691dd3bd674b509c680615f96dc24a2a",
+                    "leafIndex": 4,
+                    "spent": false
+                  },
+                  "restored": {
+                    "value": "5316911983139663491615228241121378303",
+                    "label": "11882567890919416061041896940023213507255073668702559240177912857237781629482",
+                    "index": 4,
+                    "chainId": 11155111,
+                    "leafIndex": 4,
+                    "spent": false
+                  }
+                }
+              }
+            },
+            "label:altered-note": {
+              "count": 764,
+              "firstRepro": {
+                "seed": 20261209,
+                "stream": 40000013,
+                "history": 13,
+                "historyStream": 10000013,
+                "probe": 2,
+                "inputs": {
+                  "field": "label",
+                  "mutated": {
+                    "chainId": 11155111,
+                    "pool": "0xc0aa71d86FeD67B061553AFcBFC666c0C78c3bc4",
+                    "index": 2,
+                    "value": "206285250263600118864286863290221117382",
+                    "label": 5,
+                    "leafIndex": 3,
+                    "spent": false
+                  },
+                  "restored": {
+                    "value": "206285250263600118864286863290221117382",
+                    "label": "5",
+                    "index": 2,
+                    "chainId": 11155111,
+                    "leafIndex": 3,
+                    "spent": false
+                  }
+                }
+              }
+            },
+            "leafIndex:altered-note": {
+              "count": 1124,
+              "firstRepro": {
+                "seed": 20261209,
+                "stream": 40000014,
+                "history": 14,
+                "historyStream": 10000014,
+                "probe": 0,
+                "inputs": {
+                  "field": "leafIndex",
+                  "mutated": {
+                    "chainId": 11155111,
+                    "pool": "0x40946467500779b012F3bB61b55bd921632593F3",
+                    "index": 10,
+                    "value": "22008",
+                    "label": "19712615883291625893395136144171078995798795210578830986128626235418716436615",
+                    "leafIndex": -1,
+                    "spent": false
+                  },
+                  "restored": {
+                    "value": "22008",
+                    "label": "19712615883291625893395136144171078995798795210578830986128626235418716436615",
+                    "index": 10,
+                    "chainId": 11155111,
+                    "leafIndex": -1,
+                    "spent": false
+                  }
+                }
+              }
+            },
+            "value:altered-note": {
+              "count": 426,
+              "firstRepro": {
+                "seed": 20261209,
+                "stream": 40000024,
+                "history": 24,
+                "historyStream": 10000024,
+                "probe": 3,
+                "inputs": {
+                  "field": "value",
+                  "mutated": {
+                    "chainId": 11155111,
+                    "pool": "0x4F04525Da7Fd66009E410F7E0Db65edDD535F55C",
+                    "index": 4,
+                    "value": "",
+                    "label": "6302895486927686726199554822367224854136642622622647367182247715768723869495",
+                    "leafIndex": 7,
+                    "spent": false
+                  },
+                  "restored": {
+                    "value": "0",
+                    "label": "6302895486927686726199554822367224854136642622622647367182247715768723869495",
+                    "index": 4,
+                    "chainId": 11155111,
+                    "leafIndex": 7,
+                    "spent": false
+                  }
+                }
+              }
+            },
+            "drop-spent:altered-note": {
+              "count": 504,
+              "firstRepro": {
+                "seed": 20261209,
+                "stream": 40000038,
+                "history": 38,
+                "historyStream": 10000038,
+                "probe": 0,
+                "inputs": {
+                  "field": "drop-spent",
+                  "mutated": {
+                    "chainId": 31337,
+                    "pool": "0x0B1E5a1F806a224010a38f28C01B4B86411A5bd0",
+                    "index": 0,
+                    "value": "315841",
+                    "label": "16427727110316976485797676505509616602809645136664695016019880909105938130388",
+                    "leafIndex": 0
+                  },
+                  "restored": {
+                    "value": "315841",
+                    "label": "16427727110316976485797676505509616602809645136664695016019880909105938130388",
+                    "index": 0,
+                    "chainId": 31337,
+                    "leafIndex": 0
+                  }
+                }
+              }
+            }
+          }
+        }
+      ],
+      "details": {
+        "outcome": {
+          "schemaInvalid": {
+            "nonSdkError": 9500,
+            "PoolSdkError": 4545,
+            "restored": 6367
+          },
+          "schemaValid": {
+            "restored": 16607,
+            "altered": 12810,
+            "equivalent": 3791,
+            "unchanged": 6
+          },
+          "textUnparseableByJsonParse_sdkNotReached": 2981
+        },
+        "downstream": {
+          "INVALID_INPUT": 2741,
+          "acceptedRealNote": 5153,
+          "NOTE_SPENT": 5957,
+          "NOTE_NOT_FOUND": 3846,
+          "WRONG_CHAIN": 1480
+        }
+      }
+    },
+    "encrypted-store": {
+      "target": 20,
+      "unit": "round trips",
+      "executed": 20,
+      "passed": 20,
+      "findings": [],
+      "details": {
+        "probes": {
+          "notes-ct-bitflip": {
+            "STORE_CORRUPT": 20
+          },
+          "notes-iv-bitflip": {
+            "STORE_CORRUPT": 20
+          },
+          "notes-ct-truncated": {
+            "STORE_CORRUPT": 20
+          },
+          "notes-wrong-seed": {
+            "STORE_CORRUPT": 20
+          },
+          "seed-wrong-passphrase": {
+            "STORE_CORRUPT": 20
+          },
+          "seed-ct-bitflip": {
+            "STORE_CORRUPT": 20
+          },
+          "seed-short-passphrase": {
+            "INVALID_INPUT": 20
+          }
+        },
+        "logN": {
+          "10": 4,
+          "11": 10,
+          "12": 4,
+          "15": 2
+        }
+      }
+    },
+    "derivation-spec": {
+      "target": 1000,
+      "unit": "derivation tuples",
+      "executed": 1000,
+      "passed": 1000,
+      "findings": [],
+      "details": {
+        "matchesCorrectedFormula(fullHKDF)": {
+          "true": 1000
+        },
+        "matchesPr896HeadText(HKDF-Expand only)": {
+          "false": 1000
+        }
+      }
+    }
+  },
+  "verdict": "FAIL",
+  "limitations": [
+    "Client-side scope only: no proof is generated and no contract is executed. Contract-only predicates (deadline, msg.sender == relayer, root history, ASP registry, proof validity) are set valid when accepted intents are applied to the oracle; they are qualified by the settlement and real-proof campaigns.",
+    "The oracle (lib/oracle.mjs) is a symbolic value model; Poseidon/LeanIMT expectations use lib/circuit.mjs, which uses the same poseidon-lite package as the SDK, so a shared defect inside poseidon-lite would not be detected here (it is covered by the witness/proof campaigns against circom).",
+    "Note secrets of synthetic owners are generated with the production deriveNoteSecrets (as the campaign brief prescribes) and cross-checked against an independent node:crypto derivation of the documented formula. derivation-spec judges against the formula as corrected by GPZK-01 (full HKDF: Extract with an empty salt, then Expand); the PR #896 head text (HKDF-Expand only) is not what the code computes, which is GPZK-01 itself and is reported in details, not as a new finding.",
+    "Build-dependent contracts: the crowd count and the recovery scan bound follow the documented contract of the loaded build (build.sdkBuild). The evidence run used the dist recorded in build.sdkDistSha256AtLoad; the GPZK-fix branches of the reference (crowd excluding ragequit-ended / non-ASP labels, recovery gap, NOTE_SHADOWED) were not exercised against a built GPZK dist by this campaign.",
+    "The SDK consumes Deposited / Withdrawn / Ragequit only (DEVIATIONS 4); LeafInserted cannot be represented in PoolEvt and is exercised only as an unknown event kind that must be refused.",
+    "Change-index reuse of an index used only by a live or zero-value change note is accepted by design (DEVIATIONS 14, caller must pass recoverNotes().nextIndex); such accepted intents are counted (details.withdraw.undetectableChangeIndexReuseAccepted) and never applied.",
+    "The state machine keeps the mirror current after every operation; stale-mirror behaviour is covered by the recovery truncation and reorg injections, not by withdraw intents against a lagging mirror.",
+    "Type-invalid inputs (malformed address strings, non-bigint amounts) are outside the state-machine predicate; prepareWithdrawal is typed and normalises addresses with viem getAddress.",
+    "Rules that exist only in the uncommitted GPZK fix set (SP-EXIT self-submitter linkage GPZK-10, SP-PAY asset binding GPZK-08, minCrowd validation GPZK-07) are not part of the PR #896-head contract and are not exercised; the self-submitter is always an unlinked address and minCrowd is always a valid integer.",
+    "Passphrases in encrypted-store are printable ASCII, so NFKC normalisation (if present in a later build) is a no-op for them.",
+    "Plaintext NoteRecords carry no integrity tag: a well-formed but altered record cannot be detected by restoreNotes itself. For those, the reference requires a faithful mapping and that prepareWithdrawal fails closed on the altered note; the authenticated path (sealNotes/openNotes) is covered by encrypted-store.",
+    "encrypted-store runs 20 scrypt-backed round trips (logN 15 on every tenth, 10..12 otherwise) to keep the shared machine responsive; scrypt parameters beyond these are not exercised.",
+    "Single-threaded, deterministic; findings are aggregated by class with the first (lowest-index) reproducing case. Replay one case with --seed S --replay sm:i | rec:i | enc:i | der:i."
+  ],
+  "lastRunWallSec": 1597
+}

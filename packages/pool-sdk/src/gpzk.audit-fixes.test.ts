@@ -5,7 +5,10 @@ import { zeroAddress, type Address } from 'viem';
 import { describe, expect, it } from 'vitest';
 import { A1, A2, A3, POOL, dep, foreignDeposit, synced, wd, withSeed } from './fixtures.testutil.js';
 import {
+  BANNED_COPY,
+  LIMIT_COPY,
   PoolRelayerClient,
+  SP_OPTION_INFO,
   PoolSdkError,
   RECOVERY_GAP,
   buildSpPayAnnounce,
@@ -261,6 +264,21 @@ describe('GPZK-13 ragequit of a change note needs an explicit re-link acknowledg
     expect(prepareRagequit(change, { synced: m, acknowledgeRelink: true }).expectedSignals[0]).toBe(changeCommitment);
     // An original deposit note is not a change note: no acknowledgement needed.
     expect(codeOf(() => prepareRagequit(noteAt(0, 1000n, 71n), { synced: synced([dep(withSeed, 0, 1000n, 71n, 1n, 10)], 1n) }))).toBeUndefined();
+  });
+});
+
+describe('privacy-1 ragequit of a change note: disclosure names the withdrawal link (GPZK-13 disclosure half)', () => {
+  it('the opened commitment equals the earlier Withdrawn.newCommitment, and N7 and SP-RQ whoSees say so', () => {
+    const s0 = deriveNoteSecrets(withSeed, 31337, POOL, 0);
+    const s1 = deriveNoteSecrets(withSeed, 31337, POOL, 1);
+    const changeCommitment = commitment(600n, 71n, precommitment(s1));
+    const m = synced([dep(withSeed, 0, 1000n, 71n, 1n, 10), wd(nullifierHash(s0.nullifier), 400n, changeCommitment, 2n)], 2n);
+    // The ragequit publishes exactly the leaf the withdrawal emitted: a deterministic public join.
+    expect(prepareRagequit(noteAt(1, 600n, 71n), { synced: m, acknowledgeRelink: true }).expectedSignals[0]).toBe(changeCommitment);
+    expect(LIMIT_COPY.N7).toMatch(/earlier withdrawal/i);
+    expect(LIMIT_COPY.N7).toMatch(/recipient and value/i);
+    expect(SP_OPTION_INFO['SP-RQ'].whoSees.public).toContain('earlier-withdrawal-from-this-deposit');
+    expect(BANNED_COPY.test(LIMIT_COPY.N7)).toBe(false);
   });
 });
 

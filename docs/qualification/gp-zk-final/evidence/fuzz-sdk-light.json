@@ -1,0 +1,435 @@
+{
+ "campaign": "fuzz-sdk-light",
+ "mission": "GP-ZK-FINAL",
+ "seed": 20261209,
+ "node": "v22.23.5",
+ "durationSec": 50.9,
+ "startedAt": "2026-12-09T15:17:11.942Z",
+ "finishedAt": "2026-12-09T15:18:03.162Z",
+ "resumedFrom": {
+  "A": 0,
+  "B": 0
+ },
+ "command": "node scripts/zk-qualification/fuzz-sdk-light.mjs --seed 20261209",
+ "gitHead": "e1ced0a84fb469630f271917aec780b8e26edaff",
+ "productionUnderTest": {
+  "note": "dist/ files executed by the campaign; equalsTranspiledHeadSource compares each with its git HEAD source transpiled with the package compiler settings.",
+  "files": {
+   "packages/pool-sdk/dist/index.js": {
+    "sha256": "e3777cc8207099095c8bfea00505c1c4dd65d213644384e0bb1bdb1078db422c",
+    "equalsTranspiledHeadSource": true
+   },
+   "packages/pool-sdk/dist/errors.js": {
+    "sha256": "3627165774706fcbcd4c1ec51d853f46e84b4e629fa2c93b5513269012c375df",
+    "equalsTranspiledHeadSource": true
+   },
+   "packages/pool-sdk/dist/field.js": {
+    "sha256": "ac39802d809bd02b5bed5af6ec9bf07c58f29f9f8428e68635ef3de84540094d",
+    "equalsTranspiledHeadSource": true
+   },
+   "packages/pool-sdk/dist/chain.js": {
+    "sha256": "c2b5b575bd25784ac61c0ce1bf7d8fd02d0a37c7b4f472579a91580d9964ecde",
+    "equalsTranspiledHeadSource": true
+   },
+   "packages/pool-sdk/dist/wire.js": {
+    "sha256": "7e0bdb7723dce72f7fa0595ee221d9c47bb1b704c4e6a1cb08b1080e30372268",
+    "equalsTranspiledHeadSource": true
+   },
+   "packages/pool-sdk/dist/withdrawal.js": {
+    "sha256": "ce9c6dc42eb563d67b21a7aeea031ff9b5969ac75637bc2bc6c51a5e65659d75",
+    "equalsTranspiledHeadSource": true
+   },
+   "packages/pool-sdk/dist/announce.js": {
+    "sha256": "98d7d9a11cda499e22d98e7e5619ed182e5f3fab98e28bcb1f0cd2d4976387c1",
+    "equalsTranspiledHeadSource": true
+   },
+   "packages/pool-sdk/dist/flows.js": {
+    "sha256": "e01660f128a56bc37ee0b89a3005991dcc06c5eefbb445563cc90fdfcc828c34",
+    "equalsTranspiledHeadSource": true
+   },
+   "packages/pool-sdk/dist/notes.js": {
+    "sha256": "549a9b18eee3e4b202b5d6f5d8f06ed070cc5bfb85128e7a66af3957cfddde0e",
+    "equalsTranspiledHeadSource": true
+   },
+   "packages/pool-sdk/dist/poseidon.js": {
+    "sha256": "054065b5eaf9d014459f057cc1db0f718e2fa374f5510059bd8fe2561b6df3b0",
+    "equalsTranspiledHeadSource": true
+   },
+   "packages/pool-sdk/dist/abi.js": {
+    "sha256": "d31da1e552cb97045a8e3670fa76d69b13942da4759e5971442605971fc8a4ac",
+    "equalsTranspiledHeadSource": true
+   },
+   "packages/core-crypto/dist/index.js": {
+    "sha256": "e6a7ed0e0601f6745e9d19b59f6d13ba143911eac9307b2406bf34bc083bb8e3",
+    "equalsTranspiledHeadSource": true
+   },
+   "packages/core-crypto/dist/errors.js": {
+    "sha256": "d8a6befaedca843950b7e0688f069b03b69bf8a54443b1950dac1be20cbf584c",
+    "equalsTranspiledHeadSource": true
+   },
+   "packages/core-crypto/dist/stealth.js": {
+    "sha256": "b0e14125052ae90e9049781d10dd4faad08cd70cba3630c6f9aa489cf2c7acc4",
+    "equalsTranspiledHeadSource": true
+   },
+   "packages/core-crypto/dist/keys.js": {
+    "sha256": "046d9ddf6ebe7c6b44561c8063764018abc5dc91b909d8e293b2dcb0786b29a9",
+    "equalsTranspiledHeadSource": true
+   },
+   "packages/core-crypto/dist/metadata.js": {
+    "sha256": "e4b6b3addf8e66c4c97902c7f38867965d9d8609f9c11327b15685e854135248",
+    "equalsTranspiledHeadSource": true
+   },
+   "packages/core-crypto/dist/rng.js": {
+    "sha256": "b828f5145fcb982897b081ccf62649da7f86ed97589b13503f041376a3c87b9b",
+    "equalsTranspiledHeadSource": true
+   },
+   "packages/core-crypto/dist/secret.js": {
+    "sha256": "10c734d6ed21c742607255e6e2502520b38bbbd5f6b7e382c7b0397aa6f352dd",
+    "equalsTranspiledHeadSource": true
+   },
+   "packages/core-crypto/dist/hex.js": {
+    "sha256": "f1465a67de2be6e6f9f02a3f585380c640beda3728cf8626b51c15a4742a1061",
+    "equalsTranspiledHeadSource": true
+   }
+  },
+  "unchangedDuringRun": true,
+  "allEqualHeadSource": true
+ },
+ "precheck": {
+  "P (lib/circuit.mjs) == @noble/curves bn254 Fr order": true,
+  "Q (@noble/curves bn254 Fp order) > P": true,
+  "sdk.SNARK_SCALAR_FIELD == P": true,
+  "sdk.MAX_VALUE == 2^128-1": true,
+  "keccak_256(\"\") known answer": true,
+  "eip55 reference reproduces the EIP-55 vectors": true,
+  "native sentinel checksum": true,
+  "depositSelector": "0xe2bbb158"
+ },
+ "subCampaigns": {
+  "malformed-arithmetic": {
+   "target": 1000000,
+   "executed": 1000000,
+   "passed": 1000000,
+   "failedCases": 0,
+   "skipped": 0,
+   "checks": 1153106,
+   "rngStreams": "new Rng(seed, i), i in [0, 1000000)",
+   "classes": {
+    "assertValue": {
+     "executed": 119812,
+     "passed": 119812,
+     "checks": 240393,
+     "expectAccept": 81119,
+     "expectReject": 159274
+    },
+    "maxFee": {
+     "executed": 220068,
+     "passed": 220068,
+     "checks": 220068,
+     "expectAccept": 89182,
+     "expectReject": 130886
+    },
+    "parseChainId": {
+     "executed": 150303,
+     "passed": 150303,
+     "checks": 150303,
+     "expectAccept": 37782,
+     "expectReject": 112521
+    },
+    "assertField": {
+     "executed": 130033,
+     "passed": 130033,
+     "checks": 162558,
+     "expectAccept": 49420,
+     "expectReject": 113138
+    },
+    "parseAddress": {
+     "executed": 249725,
+     "passed": 249725,
+     "checks": 249725,
+     "expectAccept": 153212,
+     "expectReject": 96513
+    },
+    "inField": {
+     "executed": 130059,
+     "passed": 130059,
+     "checks": 130059,
+     "expectAccept": 39406,
+     "expectReject": 90653
+    }
+   },
+   "functions": {
+    "assertValue": {
+     "checks": 119812,
+     "expectAccept": 40175,
+     "expectReject": 79637,
+     "agree": 119812
+    },
+    "planDeposit": {
+     "checks": 119812,
+     "expectAccept": 40175,
+     "expectReject": 79637,
+     "agree": 119812
+    },
+    "maxFee": {
+     "checks": 220068,
+     "expectAccept": 89182,
+     "expectReject": 130886,
+     "agree": 220068
+    },
+    "parseChainId:valid": {
+     "checks": 37782,
+     "expectAccept": 37782,
+     "expectReject": 0,
+     "agree": 37782
+    },
+    "assertField": {
+     "checks": 130033,
+     "expectAccept": 39518,
+     "expectReject": 90515,
+     "agree": 130033
+    },
+    "parseAddress": {
+     "checks": 249725,
+     "expectAccept": 153212,
+     "expectReject": 96513,
+     "agree": 249725
+    },
+    "nullifierHash": {
+     "checks": 16247,
+     "expectAccept": 5003,
+     "expectReject": 11244,
+     "agree": 16247
+    },
+    "poseidonT3": {
+     "checks": 16278,
+     "expectAccept": 4899,
+     "expectReject": 11379,
+     "agree": 16278
+    },
+    "parseChainId": {
+     "checks": 112521,
+     "expectAccept": 0,
+     "expectReject": 112521,
+     "agree": 112521
+    },
+    "inField": {
+     "checks": 130059,
+     "expectAccept": 39406,
+     "expectReject": 90653,
+     "agree": 130059
+    },
+    "planDeposit:full-derivation": {
+     "checks": 769,
+     "expectAccept": 769,
+     "expectReject": 0,
+     "agree": 769
+    }
+   },
+   "observations": {
+    "parseAddress: mixed-case input that is not a valid EIP-55 checksum accepted and normalised (viem isAddress strict:false)": 29711
+   },
+   "caseDigest": "72b4cecd5c3b318f984d27854a2c2754774539c76b36dfe5893d2a16f7890aef",
+   "findingSummary": {
+    "classes": 0,
+    "withinTypedContract": 0,
+    "outsideTypedContract": 0,
+    "affectedChecks": 0
+   },
+   "rootCauses": {},
+   "findings": []
+  },
+  "serialization": {
+   "target": 100000,
+   "executed": 100000,
+   "passed": 100000,
+   "failedCases": 0,
+   "skipped": 0,
+   "checks": 196963,
+   "rngStreams": "new Rng(seed, 1073741824 + j), j in [0, 100000)",
+   "classes": {
+    "withdrawal-mutation": {
+     "executed": 26935,
+     "passed": 26935,
+     "checks": 32213,
+     "expectAccept": 10556,
+     "expectReject": 21657
+    },
+    "proof-wire-mutation": {
+     "executed": 19997,
+     "passed": 19997,
+     "checks": 19997,
+     "expectAccept": 4090,
+     "expectReject": 15907
+    },
+    "context": {
+     "executed": 10082,
+     "passed": 10082,
+     "checks": 20164,
+     "expectAccept": 18705,
+     "expectReject": 1459
+    },
+    "withdrawal-roundtrip": {
+     "executed": 17953,
+     "passed": 17953,
+     "checks": 71812,
+     "expectAccept": 71812,
+     "expectReject": 0
+    },
+    "proof-roundtrip": {
+     "executed": 12984,
+     "passed": 12984,
+     "checks": 38952,
+     "expectAccept": 38952,
+     "expectReject": 0
+    },
+    "calldata-proof-mutation": {
+     "executed": 7028,
+     "passed": 7028,
+     "checks": 7028,
+     "expectAccept": 1970,
+     "expectReject": 5058
+    },
+    "announce": {
+     "executed": 5021,
+     "passed": 5021,
+     "checks": 6797,
+     "expectAccept": 3730,
+     "expectReject": 3067
+    }
+   },
+   "functions": {
+    "parseWithdrawalWire:mutation": {
+     "checks": 26935,
+     "expectAccept": 5278,
+     "expectReject": 21657,
+     "agree": 26935
+    },
+    "parseProofWire:mutation": {
+     "checks": 19997,
+     "expectAccept": 4090,
+     "expectReject": 15907,
+     "agree": 19997
+    },
+    "contextOf:valid": {
+     "checks": 8623,
+     "expectAccept": 8623,
+     "expectReject": 0,
+     "agree": 8623
+    },
+    "encodeWithdrawal:valid": {
+     "checks": 10082,
+     "expectAccept": 10082,
+     "expectReject": 0,
+     "agree": 10082
+    },
+    "withdrawalToWire:valid": {
+     "checks": 17953,
+     "expectAccept": 17953,
+     "expectReject": 0,
+     "agree": 17953
+    },
+    "parseWithdrawalWire:valid": {
+     "checks": 35906,
+     "expectAccept": 35906,
+     "expectReject": 0,
+     "agree": 35906
+    },
+    "withdrawalToWire": {
+     "checks": 23231,
+     "expectAccept": 23231,
+     "expectReject": 0,
+     "agree": 23231
+    },
+    "proofToWire:valid": {
+     "checks": 12352,
+     "expectAccept": 12352,
+     "expectReject": 0,
+     "agree": 12352
+    },
+    "parseProofWire:valid": {
+     "checks": 12352,
+     "expectAccept": 12352,
+     "expectReject": 0,
+     "agree": 12352
+    },
+    "toCalldataProof:valid": {
+     "checks": 12759,
+     "expectAccept": 12759,
+     "expectReject": 0,
+     "agree": 12759
+    },
+    "toCalldataProof": {
+     "checks": 7253,
+     "expectAccept": 2195,
+     "expectReject": 5058,
+     "agree": 7253
+    },
+    "proofToWire": {
+     "checks": 632,
+     "expectAccept": 632,
+     "expectReject": 0,
+     "agree": 632
+    },
+    "parseProofWire": {
+     "checks": 632,
+     "expectAccept": 632,
+     "expectReject": 0,
+     "agree": 632
+    },
+    "contextOf": {
+     "checks": 1459,
+     "expectAccept": 0,
+     "expectReject": 1459,
+     "agree": 1459
+    },
+    "validateSpPayAnnounce": {
+     "checks": 4699,
+     "expectAccept": 1994,
+     "expectReject": 2705,
+     "agree": 4699
+    },
+    "validateSpPayAnnounce:valid": {
+     "checks": 1099,
+     "expectAccept": 848,
+     "expectReject": 251,
+     "agree": 1099
+    },
+    "buildSpPayAnnounce:valid": {
+     "checks": 888,
+     "expectAccept": 888,
+     "expectReject": 0,
+     "agree": 888
+    },
+    "buildSpPayAnnounce": {
+     "checks": 111,
+     "expectAccept": 0,
+     "expectReject": 111,
+     "agree": 111
+    }
+   },
+   "observations": {},
+   "caseDigest": "e39f1a041432f30e0ea13d81d24d7bc95ad49eb8ba09c9ec04bfb010f464a5b2",
+   "findingSummary": {
+    "classes": 0,
+    "withinTypedContract": 0,
+    "outsideTypedContract": 0,
+    "affectedChecks": 0
+   },
+   "rootCauses": {},
+   "findings": []
+  }
+ },
+ "verdict": "PASS",
+ "verdictNote": "PASS iff zero findings and executed >= target in every sub-campaign. Each finding carries withinTypedContract (the input satisfies the TypeScript signature) and a rootCause id whose hint (subCampaigns.*.rootCauses) is a triage aid; neither changes the verdict. A case counts as passed only if every check in it agrees with the reference; affectedChecks counts disagreeing checks.",
+ "limitations": [
+  "Tests the built dist/ files of packages/pool-sdk and packages/core-crypto at the recorded git HEAD (dist sha256 recorded); it does not rebuild them.",
+  "References are hand-written from the JSDoc, INTERFACE.md section 4, the contract (_decodeAnnounce, Withdrawal ABI) and the EIP-55 / ERC-5564 specifications. Where the spec is silent the reference follows the documented SDK behaviour and the observation is counted: unknown wire keys are ignored (as the relayer body parser does); mixed-case addresses with an invalid EIP-55 checksum are accepted and normalised (viem isAddress strict:false is deliberate); the announce cap of 2048 bytes and the canonical abi.encode(bytes,bytes) requirement come from the SDK documentation, not from the contract (the contract decodes with abi.decode and is more permissive).",
+  "Proof coordinates are judged against the BN254 base field Q (the verifier precompiles accept any coordinate < Q); public signals against the scalar field P (the snarkjs verifier returns false for >= P).",
+  "JSON-level mutations go through JSON.parse (the relayer path), so \"__proto__\" is an own data property; inherited-property and Proxy/getter inputs are not generated.",
+  "deriveNoteSecrets itself is not under test here: the 1-in-50 full planDeposit check uses the implemented formula (HKDF Extract+Expand, empty salt), whose departure from the spec text is tracked separately as GPZK-01 (commitment-parity.json).",
+  "buildSpPayAnnounce is checked against a receiver-side ERC-5564 derivation using @noble/curves for the curve arithmetic (the same curve library core-crypto uses); the ephemeral scalar is predicted from the injected deterministic RandomSource under the documented rejection-sampling rule.",
+  "Rng state is a 32-bit mix of (seed, stream): within one run all streams are distinct, but a case of one seed can rarely coincide with a case of another seed.",
+  "Single-threaded, CPU-only; no network, no chain."
+ ]
+}
