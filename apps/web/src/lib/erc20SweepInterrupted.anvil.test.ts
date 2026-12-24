@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Address } from '@ghostpay/chain-adapters';
+import type { Address, Hex } from '@ghostpay/chain-adapters';
 import { getAddress } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { stubJournalWindow } from '../test/locks';
@@ -234,6 +234,47 @@ describe.skipIf(!erc20AnvilAvailable)('interrupted ERC-20 direct sweeps on a rea
     expect(await local.raw('eth_getTransactionReceipt', [first.hash])).toBeNull();
     await h.expectSweptOnce(target, dest, NET);
     // The owner has no tokens left: the second sweep is refused before anything is signed.
+    await expect(h.sweepThroughStore(tab, target, destination(), NET)).rejects.toMatchObject(DRY_RUN_REFUSED);
+    await h.expectSweptOnce(target, dest, NET);
+  });
+
+  it('the first attempt, forgotten by this RPC and re-signed, is the one that gets mined: reconcile settles the lock by the first hash, keeps the replacement as an other hash, and exactly one transfer settles', async () => {
+    const local = h.chain();
+    const { target } = await h.bufferedPayment();
+    const dest = destination();
+    await local.automine(false);
+    const tabA = h.origin().openTab();
+    const { result: first } = await h.sweepThroughStore(tabA, target, dest, NET);
+    // What another node (or a miner that kept it) still holds: the signed bytes of the first attempt.
+    const firstRaw = await local.raw('eth_getRawTransactionByHash', [first.hash]) as Hex;
+    expect(firstRaw).toMatch(/^0x02[0-9a-f]+$/);
+    await local.dropTransaction(first.hash);
+    const { tab, lock } = await h.reload(target);
+    expect(await h.checkStatus(tab, lock!)).toMatchObject({ status: 'unknown-after-handoff', nonce: 0, expectedHash: first.hash });
+
+    // The same-nonce re-sign replaces the lock: its expected hash is now the replacement, the first stays recorded.
+    await h.moveFeeMarket();
+    const { result: second, begun } = await h.sweepThroughStore(tab, target, dest, NET, tab.store.get(local.chainId, target.owner) as Replaceable);
+    expect(second.hash).not.toBe(first.hash);
+    expect(begun).toMatchObject({ nonce: 0, expectedHash: second.hash, otherHashes: [first.hash] });
+
+    // This RPC now loses the replacement and the first attempt reaches the chain instead: only one can use nonce 0.
+    await local.dropTransaction(second.hash);
+    expect(await local.raw('eth_sendRawTransaction', [firstRaw])).toBe(first.hash);
+    const stored = tab.store.get(local.chainId, target.owner)!;
+    expect(stored).toMatchObject({ status: 'submitted', expectedHash: second.hash, otherHashes: [first.hash] });
+    // Held by the node but not mined: nothing is proven, and the lock stays exactly as recorded.
+    expect(await reconcileSweepLock(local.rpc, stored)).toEqual(stored);
+    expect(await local.nonce(target.owner)).toBe(0);
+
+    await local.mine(1);
+    const settled = await h.checkStatus(tab, stored);
+    expect(settled).toMatchObject({ status: 'included', nonce: 0, expectedHash: first.hash, otherHashes: [second.hash] });
+    expect(isUnresolvedAttempt(settled)).toBe(false);
+    expect(tab.store.get(local.chainId, target.owner)).toMatchObject({ status: 'included', expectedHash: first.hash, otherHashes: [second.hash] });
+    expect(await local.raw('eth_getTransactionReceipt', [second.hash])).toBeNull();
+    expect(await local.raw('eth_getTransactionReceipt', [first.hash])).toMatchObject({ status: '0x1' });
+    await h.expectSweptOnce(target, dest, NET);
     await expect(h.sweepThroughStore(tab, target, destination(), NET)).rejects.toMatchObject(DRY_RUN_REFUSED);
     await h.expectSweptOnce(target, dest, NET);
   });
