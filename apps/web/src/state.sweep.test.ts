@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SweepLock } from './lib/sweep';
-import { MAX_OTHER_HASHES, SWEEP_JOURNAL_KEY } from './lib/sweepAttemptJournal';
+import { MAX_OTHER_HASHES, SWEEP_JOURNAL_KEY, SweepJournalUnavailableError } from './lib/sweepAttemptJournal';
 import { memoryIndexedDb } from './test/memoryIndexedDb';
 import { beginSweepAttempt, discardSweepJournalAfterReview, getSweepAttempt, getSweepJournalProblem, retrySweepJournalRead, isSweepJournalBroken, recordSweepAttempt, refreshSweepAttemptsForTests, resetSweepAttemptsForTests, resolveSweepAttempt } from './state';
 
@@ -288,7 +288,10 @@ describe('durable, cross-tab sweep journal (REC-P1-03, FABLE-P1)', () => {
     expect(isSweepJournalBroken()).toBe(true);
     expect(window.localStorage.getItem(SWEEP_JOURNAL_KEY)).toBe(conflicting);
     expect(getSweepAttempt(84532, OWNER)).toEqual(lock);
-    await expect(beginSweepAttempt({ ...lock, nonce: 9, expectedHash: H2 })).rejects.toThrow();
+    // Signing stays disarmed by the invalid class (a latched unreadable journal), not by a pending lock or an unreachable store.
+    const refused = beginSweepAttempt({ ...lock, nonce: 9, expectedHash: H2 });
+    await expect(refused).rejects.toBeInstanceOf(SweepJournalUnavailableError);
+    await expect(refused).rejects.toMatchObject({ translation: { key: 'error.sweepAttemptJournal.theSweepAttemptRecordInThisTabIsUnavailableOr' } });
   });
 
   it('migrates a legacy tab-scoped journal once: unresolved locks stay armed and sessionStorage is emptied', async () => {
