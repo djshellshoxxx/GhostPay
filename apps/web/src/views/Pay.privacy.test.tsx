@@ -185,6 +185,20 @@ describe('Pay behind a required private path', () => {
     expect(await screen.findByRole('button', { name: ALLOW })).toBeTruthy();
   });
 
+  it('keeps the click when another tab saves an RPC for a different chain', async () => {
+    requirePrivatePath();
+    const m = await open();
+    await m.user.click(await screen.findByRole('button', { name: ALLOW }));
+    await waitFor(() => { expect(continueButton().disabled).toBe(false); });
+    const next = JSON.stringify({ ...BASE, rpcUrls: { ...BASE.rpcUrls, '11155111': 'https://other.test' } });
+    act(() => {
+      window.localStorage.setItem(SETTINGS_KEY, next);
+      window.dispatchEvent(new StorageEvent('storage', { key: SETTINGS_KEY, oldValue: JSON.stringify(BASE), newValue: next }));
+    });
+    await settle();
+    expect(screen.queryByRole('button', { name: ALLOW })).toBeNull();
+  });
+
   it('sends nothing more on an already built client once another tab removes the Settings RPC', async () => {
     requirePrivatePath();
     let removed = false;
