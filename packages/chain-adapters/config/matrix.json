@@ -12,38 +12,38 @@
         "reason": null
       },
       "finalityDepth": {
-        "status": "unverified",
-        "value": 64,
-        "source": null,
-        "retrieved": null,
-        "reason": "Engineering default; provider and chain acceptance pending."
+        "status": "verified",
+        "value": 128,
+        "source": "https://ethereum.org/developers/docs/consensus-mechanisms/pos/",
+        "retrieved": "2026-12-24",
+        "reason": null
       },
       "getLogsMaxRange": {
-        "status": "unverified",
+        "status": "verified",
         "value": 1000,
-        "source": null,
-        "retrieved": null,
-        "reason": "Engineering default; provider acceptance pending."
+        "source": "https://github.com/djshellshoxxx/GhostPay/blob/96cb9ac8527943b752e18dd98a21b1e434f31870/docs/chains/evidence/testnets-2026-12-24.json",
+        "retrieved": "2026-12-24",
+        "reason": null
       },
       "announcer": {
-        "status": "unverified",
+        "status": "verified",
         "value": {
           "address": "0x55649E01B5Df198D18D95b5cc5051630cfD45564",
-          "codehash": null
+          "codehash": "0x80ed491c57edc6d92b5a85cc7db2dfeb40bbab52476b5b09b9b21c5c907b77c4"
         },
-        "source": null,
-        "retrieved": null,
-        "reason": "Canonical configured candidate only; per-chain runtime hash and deployment provenance are pending."
+        "source": "https://github.com/djshellshoxxx/GhostPay/blob/96cb9ac8527943b752e18dd98a21b1e434f31870/docs/chains/evidence/testnets-2026-12-24.json",
+        "retrieved": "2026-12-24",
+        "reason": null
       },
       "registry": {
-        "status": "unverified",
+        "status": "verified",
         "value": {
           "address": "0x6538E6bf4B0eBd30A8Ea093027Ac2422ce5d6538",
-          "codehash": null
+          "codehash": "0x6d369f3703602b1af1b4d58aa6316d715a69f871b93a2ea126dbd1e4a58c4348"
         },
-        "source": null,
-        "retrieved": null,
-        "reason": "Canonical configured candidate only; per-chain runtime hash and deployment provenance are pending."
+        "source": "https://github.com/djshellshoxxx/GhostPay/blob/96cb9ac8527943b752e18dd98a21b1e434f31870/docs/chains/evidence/testnets-2026-12-24.json",
+        "retrieved": "2026-12-24",
+        "reason": null
       },
       "deployment": {
         "status": "unverified",
@@ -70,25 +70,25 @@
             "reason": null
           },
           "permit": {
-            "status": "unverified",
+            "status": "verified",
             "value": "erc2612",
-            "source": null,
-            "retrieved": null,
-            "reason": "Source design supports this runtime flag; per-deployment proxy implementation and fork acceptance are pending."
+            "source": "https://github.com/djshellshoxxx/GhostPay/blob/96cb9ac8527943b752e18dd98a21b1e434f31870/docs/chains/evidence/testnets-2026-12-24.json",
+            "retrieved": "2026-12-24",
+            "reason": null
           },
           "blacklist": {
-            "status": "unverified",
+            "status": "verified",
             "value": true,
-            "source": null,
-            "retrieved": null,
-            "reason": "Per-deployment blacklist capability verification is pending."
+            "source": "https://github.com/djshellshoxxx/GhostPay/blob/96cb9ac8527943b752e18dd98a21b1e434f31870/docs/chains/evidence/testnets-2026-12-24.json",
+            "retrieved": "2026-12-24",
+            "reason": null
           },
           "eip3009": {
-            "status": "unverified",
-            "value": null,
-            "source": null,
-            "retrieved": null,
-            "reason": "Per-deployment EIP-3009 capability verification is pending."
+            "status": "verified",
+            "value": true,
+            "source": "https://github.com/djshellshoxxx/GhostPay/blob/96cb9ac8527943b752e18dd98a21b1e434f31870/docs/chains/evidence/testnets-2026-12-24.json",
+            "retrieved": "2026-12-24",
+            "reason": null
           }
         },
         {
@@ -108,25 +108,25 @@
             "reason": null
           },
           "permit": {
-            "status": "unverified",
+            "status": "verified",
             "value": "erc2612",
-            "source": null,
-            "retrieved": null,
-            "reason": "Source design supports this runtime flag; per-deployment proxy implementation and fork acceptance are pending."
+            "source": "https://github.com/djshellshoxxx/GhostPay/blob/96cb9ac8527943b752e18dd98a21b1e434f31870/docs/chains/evidence/testnets-2026-12-24.json",
+            "retrieved": "2026-12-24",
+            "reason": null
           },
           "blacklist": {
-            "status": "unverified",
+            "status": "verified",
             "value": true,
-            "source": null,
-            "retrieved": null,
-            "reason": "Per-deployment blacklist capability verification is pending."
+            "source": "https://github.com/djshellshoxxx/GhostPay/blob/96cb9ac8527943b752e18dd98a21b1e434f31870/docs/chains/evidence/testnets-2026-12-24.json",
+            "retrieved": "2026-12-24",
+            "reason": null
           },
           "eip3009": {
-            "status": "unverified",
-            "value": null,
-            "source": null,
-            "retrieved": null,
-            "reason": "Per-deployment EIP-3009 capability verification is pending."
+            "status": "verified",
+            "value": true,
+            "source": "https://github.com/djshellshoxxx/GhostPay/blob/96cb9ac8527943b752e18dd98a21b1e434f31870/docs/chains/evidence/testnets-2026-12-24.json",
+            "retrieved": "2026-12-24",
+            "reason": null
           }
         }
       ],
@@ -156,11 +156,11 @@
             "reason": null
           },
           "acceptance": {
-            "status": "unverified",
-            "value": null,
-            "source": null,
-            "retrieved": null,
-            "reason": "Live proxy identity, latestRoundData, freshness policy and applicable L2 sequencer acceptance are pending."
+            "status": "verified",
+            "value": "https://github.com/djshellshoxxx/GhostPay/blob/96cb9ac8527943b752e18dd98a21b1e434f31870/docs/chains/evidence/testnets-2026-12-24.json",
+            "source": "https://github.com/djshellshoxxx/GhostPay/blob/96cb9ac8527943b752e18dd98a21b1e434f31870/docs/chains/evidence/testnets-2026-12-24.json",
+            "retrieved": "2026-12-24",
+            "reason": null
           }
         },
         {
@@ -188,11 +188,11 @@
             "reason": null
           },
           "acceptance": {
-            "status": "unverified",
-            "value": null,
-            "source": null,
-            "retrieved": null,
-            "reason": "Live proxy identity, latestRoundData, freshness policy and applicable L2 sequencer acceptance are pending."
+            "status": "verified",
+            "value": "https://github.com/djshellshoxxx/GhostPay/blob/96cb9ac8527943b752e18dd98a21b1e434f31870/docs/chains/evidence/testnets-2026-12-24.json",
+            "source": "https://github.com/djshellshoxxx/GhostPay/blob/96cb9ac8527943b752e18dd98a21b1e434f31870/docs/chains/evidence/testnets-2026-12-24.json",
+            "retrieved": "2026-12-24",
+            "reason": null
           }
         }
       ]
@@ -208,38 +208,38 @@
         "reason": null
       },
       "finalityDepth": {
-        "status": "unverified",
-        "value": 100,
-        "source": null,
-        "retrieved": null,
-        "reason": "Engineering default; provider and chain acceptance pending."
+        "status": "verified",
+        "value": 10000,
+        "source": "https://docs.base.org/specifications/transactions/transaction-finality",
+        "retrieved": "2026-12-24",
+        "reason": null
       },
       "getLogsMaxRange": {
-        "status": "unverified",
+        "status": "verified",
         "value": 1000,
-        "source": null,
-        "retrieved": null,
-        "reason": "Engineering default; provider acceptance pending."
+        "source": "https://github.com/djshellshoxxx/GhostPay/blob/96cb9ac8527943b752e18dd98a21b1e434f31870/docs/chains/evidence/testnets-2026-12-24.json",
+        "retrieved": "2026-12-24",
+        "reason": null
       },
       "announcer": {
-        "status": "unverified",
+        "status": "verified",
         "value": {
           "address": "0x55649E01B5Df198D18D95b5cc5051630cfD45564",
-          "codehash": null
+          "codehash": "0x80ed491c57edc6d92b5a85cc7db2dfeb40bbab52476b5b09b9b21c5c907b77c4"
         },
-        "source": null,
-        "retrieved": null,
-        "reason": "Canonical configured candidate only; per-chain runtime hash and deployment provenance are pending."
+        "source": "https://github.com/djshellshoxxx/GhostPay/blob/96cb9ac8527943b752e18dd98a21b1e434f31870/docs/chains/evidence/testnets-2026-12-24.json",
+        "retrieved": "2026-12-24",
+        "reason": null
       },
       "registry": {
-        "status": "unverified",
+        "status": "verified",
         "value": {
           "address": "0x6538E6bf4B0eBd30A8Ea093027Ac2422ce5d6538",
-          "codehash": null
+          "codehash": "0x26ad07ceb72a12357cb5da06b964c956ce11911eab53a4749afbba460eea54f9"
         },
-        "source": null,
-        "retrieved": null,
-        "reason": "Canonical configured candidate only; per-chain runtime hash and deployment provenance are pending."
+        "source": "https://github.com/djshellshoxxx/GhostPay/blob/96cb9ac8527943b752e18dd98a21b1e434f31870/docs/chains/evidence/testnets-2026-12-24.json",
+        "retrieved": "2026-12-24",
+        "reason": null
       },
       "deployment": {
         "status": "unverified",
@@ -266,25 +266,25 @@
             "reason": null
           },
           "permit": {
-            "status": "unverified",
+            "status": "verified",
             "value": "erc2612",
-            "source": null,
-            "retrieved": null,
-            "reason": "Source design supports this runtime flag; per-deployment proxy implementation and fork acceptance are pending."
+            "source": "https://github.com/djshellshoxxx/GhostPay/blob/96cb9ac8527943b752e18dd98a21b1e434f31870/docs/chains/evidence/testnets-2026-12-24.json",
+            "retrieved": "2026-12-24",
+            "reason": null
           },
           "blacklist": {
-            "status": "unverified",
+            "status": "verified",
             "value": true,
-            "source": null,
-            "retrieved": null,
-            "reason": "Per-deployment blacklist capability verification is pending."
+            "source": "https://github.com/djshellshoxxx/GhostPay/blob/96cb9ac8527943b752e18dd98a21b1e434f31870/docs/chains/evidence/testnets-2026-12-24.json",
+            "retrieved": "2026-12-24",
+            "reason": null
           },
           "eip3009": {
-            "status": "unverified",
-            "value": null,
-            "source": null,
-            "retrieved": null,
-            "reason": "Per-deployment EIP-3009 capability verification is pending."
+            "status": "verified",
+            "value": true,
+            "source": "https://github.com/djshellshoxxx/GhostPay/blob/96cb9ac8527943b752e18dd98a21b1e434f31870/docs/chains/evidence/testnets-2026-12-24.json",
+            "retrieved": "2026-12-24",
+            "reason": null
           }
         },
         {
@@ -304,25 +304,25 @@
             "reason": null
           },
           "permit": {
-            "status": "unverified",
+            "status": "verified",
             "value": "erc2612",
-            "source": null,
-            "retrieved": null,
-            "reason": "Source design supports this runtime flag; per-deployment proxy implementation and fork acceptance are pending."
+            "source": "https://github.com/djshellshoxxx/GhostPay/blob/96cb9ac8527943b752e18dd98a21b1e434f31870/docs/chains/evidence/testnets-2026-12-24.json",
+            "retrieved": "2026-12-24",
+            "reason": null
           },
           "blacklist": {
-            "status": "unverified",
+            "status": "verified",
             "value": true,
-            "source": null,
-            "retrieved": null,
-            "reason": "Per-deployment blacklist capability verification is pending."
+            "source": "https://github.com/djshellshoxxx/GhostPay/blob/96cb9ac8527943b752e18dd98a21b1e434f31870/docs/chains/evidence/testnets-2026-12-24.json",
+            "retrieved": "2026-12-24",
+            "reason": null
           },
           "eip3009": {
-            "status": "unverified",
-            "value": null,
-            "source": null,
-            "retrieved": null,
-            "reason": "Per-deployment EIP-3009 capability verification is pending."
+            "status": "verified",
+            "value": true,
+            "source": "https://github.com/djshellshoxxx/GhostPay/blob/96cb9ac8527943b752e18dd98a21b1e434f31870/docs/chains/evidence/testnets-2026-12-24.json",
+            "retrieved": "2026-12-24",
+            "reason": null
           }
         }
       ],
@@ -352,11 +352,11 @@
             "reason": null
           },
           "acceptance": {
-            "status": "unverified",
-            "value": null,
-            "source": null,
-            "retrieved": null,
-            "reason": "Live proxy identity, latestRoundData, freshness policy and applicable L2 sequencer acceptance are pending."
+            "status": "verified",
+            "value": "https://github.com/djshellshoxxx/GhostPay/blob/96cb9ac8527943b752e18dd98a21b1e434f31870/docs/chains/evidence/testnets-2026-12-24.json",
+            "source": "https://github.com/djshellshoxxx/GhostPay/blob/96cb9ac8527943b752e18dd98a21b1e434f31870/docs/chains/evidence/testnets-2026-12-24.json",
+            "retrieved": "2026-12-24",
+            "reason": null
           }
         },
         {
@@ -384,11 +384,11 @@
             "reason": null
           },
           "acceptance": {
-            "status": "unverified",
-            "value": null,
-            "source": null,
-            "retrieved": null,
-            "reason": "Live proxy identity, latestRoundData, freshness policy and applicable L2 sequencer acceptance are pending."
+            "status": "verified",
+            "value": "https://github.com/djshellshoxxx/GhostPay/blob/96cb9ac8527943b752e18dd98a21b1e434f31870/docs/chains/evidence/testnets-2026-12-24.json",
+            "source": "https://github.com/djshellshoxxx/GhostPay/blob/96cb9ac8527943b752e18dd98a21b1e434f31870/docs/chains/evidence/testnets-2026-12-24.json",
+            "retrieved": "2026-12-24",
+            "reason": null
           }
         }
       ]
@@ -404,38 +404,38 @@
         "reason": null
       },
       "finalityDepth": {
-        "status": "unverified",
-        "value": 100,
-        "source": null,
-        "retrieved": null,
-        "reason": "Engineering default; provider and chain acceptance pending."
+        "status": "verified",
+        "value": 1200,
+        "source": "https://docs.optimism.io/op-stack/transactions/transaction-finality",
+        "retrieved": "2026-12-24",
+        "reason": null
       },
       "getLogsMaxRange": {
-        "status": "unverified",
+        "status": "verified",
         "value": 1000,
-        "source": null,
-        "retrieved": null,
-        "reason": "Engineering default; provider acceptance pending."
+        "source": "https://github.com/djshellshoxxx/GhostPay/blob/96cb9ac8527943b752e18dd98a21b1e434f31870/docs/chains/evidence/testnets-2026-12-24.json",
+        "retrieved": "2026-12-24",
+        "reason": null
       },
       "announcer": {
-        "status": "unverified",
+        "status": "verified",
         "value": {
           "address": "0x55649E01B5Df198D18D95b5cc5051630cfD45564",
-          "codehash": null
+          "codehash": "0x80ed491c57edc6d92b5a85cc7db2dfeb40bbab52476b5b09b9b21c5c907b77c4"
         },
-        "source": null,
-        "retrieved": null,
-        "reason": "Canonical configured candidate only; per-chain runtime hash and deployment provenance are pending."
+        "source": "https://github.com/djshellshoxxx/GhostPay/blob/96cb9ac8527943b752e18dd98a21b1e434f31870/docs/chains/evidence/testnets-2026-12-24.json",
+        "retrieved": "2026-12-24",
+        "reason": null
       },
       "registry": {
-        "status": "unverified",
+        "status": "verified",
         "value": {
           "address": "0x6538E6bf4B0eBd30A8Ea093027Ac2422ce5d6538",
-          "codehash": null
+          "codehash": "0xccb3ea6161059a07a55bd9d5820b050585da411184fcc816cdd909565d1d1237"
         },
-        "source": null,
-        "retrieved": null,
-        "reason": "Canonical configured candidate only; per-chain runtime hash and deployment provenance are pending."
+        "source": "https://github.com/djshellshoxxx/GhostPay/blob/96cb9ac8527943b752e18dd98a21b1e434f31870/docs/chains/evidence/testnets-2026-12-24.json",
+        "retrieved": "2026-12-24",
+        "reason": null
       },
       "deployment": {
         "status": "unverified",
@@ -462,25 +462,25 @@
             "reason": null
           },
           "permit": {
-            "status": "unverified",
+            "status": "verified",
             "value": "erc2612",
-            "source": null,
-            "retrieved": null,
-            "reason": "Source design supports this runtime flag; per-deployment proxy implementation and fork acceptance are pending."
+            "source": "https://github.com/djshellshoxxx/GhostPay/blob/96cb9ac8527943b752e18dd98a21b1e434f31870/docs/chains/evidence/testnets-2026-12-24.json",
+            "retrieved": "2026-12-24",
+            "reason": null
           },
           "blacklist": {
-            "status": "unverified",
+            "status": "verified",
             "value": true,
-            "source": null,
-            "retrieved": null,
-            "reason": "Per-deployment blacklist capability verification is pending."
+            "source": "https://github.com/djshellshoxxx/GhostPay/blob/96cb9ac8527943b752e18dd98a21b1e434f31870/docs/chains/evidence/testnets-2026-12-24.json",
+            "retrieved": "2026-12-24",
+            "reason": null
           },
           "eip3009": {
-            "status": "unverified",
-            "value": null,
-            "source": null,
-            "retrieved": null,
-            "reason": "Per-deployment EIP-3009 capability verification is pending."
+            "status": "verified",
+            "value": true,
+            "source": "https://github.com/djshellshoxxx/GhostPay/blob/96cb9ac8527943b752e18dd98a21b1e434f31870/docs/chains/evidence/testnets-2026-12-24.json",
+            "retrieved": "2026-12-24",
+            "reason": null
           }
         }
       ],
@@ -497,38 +497,38 @@
         "reason": null
       },
       "finalityDepth": {
-        "status": "unverified",
-        "value": 250,
-        "source": null,
-        "retrieved": null,
-        "reason": "Engineering default; provider and chain acceptance pending."
+        "status": "verified",
+        "value": 14400,
+        "source": "https://docs.arbitrum.io/how-arbitrum-works/reference/finality-and-reorgs",
+        "retrieved": "2026-12-24",
+        "reason": null
       },
       "getLogsMaxRange": {
-        "status": "unverified",
+        "status": "verified",
         "value": 1000,
-        "source": null,
-        "retrieved": null,
-        "reason": "Engineering default; provider acceptance pending."
+        "source": "https://github.com/djshellshoxxx/GhostPay/blob/96cb9ac8527943b752e18dd98a21b1e434f31870/docs/chains/evidence/testnets-2026-12-24.json",
+        "retrieved": "2026-12-24",
+        "reason": null
       },
       "announcer": {
-        "status": "unverified",
+        "status": "verified",
         "value": {
           "address": "0x55649E01B5Df198D18D95b5cc5051630cfD45564",
-          "codehash": null
+          "codehash": "0x80ed491c57edc6d92b5a85cc7db2dfeb40bbab52476b5b09b9b21c5c907b77c4"
         },
-        "source": null,
-        "retrieved": null,
-        "reason": "Canonical configured candidate only; per-chain runtime hash and deployment provenance are pending."
+        "source": "https://github.com/djshellshoxxx/GhostPay/blob/96cb9ac8527943b752e18dd98a21b1e434f31870/docs/chains/evidence/testnets-2026-12-24.json",
+        "retrieved": "2026-12-24",
+        "reason": null
       },
       "registry": {
-        "status": "unverified",
+        "status": "verified",
         "value": {
           "address": "0x6538E6bf4B0eBd30A8Ea093027Ac2422ce5d6538",
-          "codehash": null
+          "codehash": "0x4a4c69448b6933677eef87b311d883d33622bf1eb245abac5077eeec9e14a33e"
         },
-        "source": null,
-        "retrieved": null,
-        "reason": "Canonical configured candidate only; per-chain runtime hash and deployment provenance are pending."
+        "source": "https://github.com/djshellshoxxx/GhostPay/blob/96cb9ac8527943b752e18dd98a21b1e434f31870/docs/chains/evidence/testnets-2026-12-24.json",
+        "retrieved": "2026-12-24",
+        "reason": null
       },
       "deployment": {
         "status": "unverified",
@@ -555,25 +555,25 @@
             "reason": null
           },
           "permit": {
-            "status": "unverified",
+            "status": "verified",
             "value": "erc2612",
-            "source": null,
-            "retrieved": null,
-            "reason": "Source design supports this runtime flag; per-deployment proxy implementation and fork acceptance are pending."
+            "source": "https://github.com/djshellshoxxx/GhostPay/blob/96cb9ac8527943b752e18dd98a21b1e434f31870/docs/chains/evidence/testnets-2026-12-24.json",
+            "retrieved": "2026-12-24",
+            "reason": null
           },
           "blacklist": {
-            "status": "unverified",
+            "status": "verified",
             "value": true,
-            "source": null,
-            "retrieved": null,
-            "reason": "Per-deployment blacklist capability verification is pending."
+            "source": "https://github.com/djshellshoxxx/GhostPay/blob/96cb9ac8527943b752e18dd98a21b1e434f31870/docs/chains/evidence/testnets-2026-12-24.json",
+            "retrieved": "2026-12-24",
+            "reason": null
           },
           "eip3009": {
-            "status": "unverified",
-            "value": null,
-            "source": null,
-            "retrieved": null,
-            "reason": "Per-deployment EIP-3009 capability verification is pending."
+            "status": "verified",
+            "value": true,
+            "source": "https://github.com/djshellshoxxx/GhostPay/blob/96cb9ac8527943b752e18dd98a21b1e434f31870/docs/chains/evidence/testnets-2026-12-24.json",
+            "retrieved": "2026-12-24",
+            "reason": null
           }
         }
       ],
@@ -590,18 +590,18 @@
         "reason": null
       },
       "finalityDepth": {
-        "status": "unverified",
+        "status": "verified",
         "value": 128,
-        "source": null,
-        "retrieved": null,
-        "reason": "Engineering default; provider and chain acceptance pending."
+        "source": "https://docs.polygon.technology/pos/concepts/finality/finality",
+        "retrieved": "2026-12-24",
+        "reason": null
       },
       "getLogsMaxRange": {
-        "status": "unverified",
+        "status": "verified",
         "value": 1000,
-        "source": null,
-        "retrieved": null,
-        "reason": "Engineering default; provider acceptance pending."
+        "source": "https://github.com/djshellshoxxx/GhostPay/blob/96cb9ac8527943b752e18dd98a21b1e434f31870/docs/chains/evidence/testnets-2026-12-24.json",
+        "retrieved": "2026-12-24",
+        "reason": null
       },
       "announcer": {
         "status": "unverified",
@@ -611,7 +611,7 @@
         },
         "source": null,
         "retrieved": null,
-        "reason": "Canonical configured candidate only; per-chain runtime hash and deployment provenance are pending."
+        "reason": "no contract code at the announcer address"
       },
       "registry": {
         "status": "unverified",
@@ -621,7 +621,7 @@
         },
         "source": null,
         "retrieved": null,
-        "reason": "Canonical configured candidate only; per-chain runtime hash and deployment provenance are pending."
+        "reason": "no contract code at the registry address"
       },
       "deployment": {
         "status": "unverified",
@@ -648,25 +648,25 @@
             "reason": null
           },
           "permit": {
-            "status": "unverified",
+            "status": "verified",
             "value": "erc2612",
-            "source": null,
-            "retrieved": null,
-            "reason": "Source design supports this runtime flag; per-deployment proxy implementation and fork acceptance are pending."
+            "source": "https://github.com/djshellshoxxx/GhostPay/blob/96cb9ac8527943b752e18dd98a21b1e434f31870/docs/chains/evidence/testnets-2026-12-24.json",
+            "retrieved": "2026-12-24",
+            "reason": null
           },
           "blacklist": {
-            "status": "unverified",
+            "status": "verified",
             "value": true,
-            "source": null,
-            "retrieved": null,
-            "reason": "Per-deployment blacklist capability verification is pending."
+            "source": "https://github.com/djshellshoxxx/GhostPay/blob/96cb9ac8527943b752e18dd98a21b1e434f31870/docs/chains/evidence/testnets-2026-12-24.json",
+            "retrieved": "2026-12-24",
+            "reason": null
           },
           "eip3009": {
-            "status": "unverified",
-            "value": null,
-            "source": null,
-            "retrieved": null,
-            "reason": "Per-deployment EIP-3009 capability verification is pending."
+            "status": "verified",
+            "value": true,
+            "source": "https://github.com/djshellshoxxx/GhostPay/blob/96cb9ac8527943b752e18dd98a21b1e434f31870/docs/chains/evidence/testnets-2026-12-24.json",
+            "retrieved": "2026-12-24",
+            "reason": null
           }
         }
       ],
@@ -683,28 +683,28 @@
         "reason": null
       },
       "finalityDepth": {
-        "status": "unverified",
-        "value": 40,
-        "source": null,
-        "retrieved": null,
-        "reason": "Engineering default; provider and chain acceptance pending."
+        "status": "verified",
+        "value": 240,
+        "source": "https://github.com/bnb-chain/BEPs/blob/be0d859d041aa05cbb94d803bd1f0fcfa753598f/BEPs/BEP-619.md",
+        "retrieved": "2026-12-24",
+        "reason": null
       },
       "getLogsMaxRange": {
-        "status": "unverified",
+        "status": "verified",
         "value": 1000,
-        "source": null,
-        "retrieved": null,
-        "reason": "Engineering default; provider acceptance pending."
+        "source": "https://github.com/djshellshoxxx/GhostPay/blob/96cb9ac8527943b752e18dd98a21b1e434f31870/docs/chains/evidence/testnets-2026-12-24.json",
+        "retrieved": "2026-12-24",
+        "reason": null
       },
       "announcer": {
-        "status": "unverified",
+        "status": "verified",
         "value": {
           "address": "0x55649E01B5Df198D18D95b5cc5051630cfD45564",
-          "codehash": null
+          "codehash": "0x80ed491c57edc6d92b5a85cc7db2dfeb40bbab52476b5b09b9b21c5c907b77c4"
         },
-        "source": null,
-        "retrieved": null,
-        "reason": "Canonical configured candidate only; per-chain runtime hash and deployment provenance are pending."
+        "source": "https://github.com/djshellshoxxx/GhostPay/blob/96cb9ac8527943b752e18dd98a21b1e434f31870/docs/chains/evidence/testnets-2026-12-24.json",
+        "retrieved": "2026-12-24",
+        "reason": null
       },
       "registry": {
         "status": "unverified",
@@ -714,7 +714,7 @@
         },
         "source": null,
         "retrieved": null,
-        "reason": "Canonical configured candidate only; per-chain runtime hash and deployment provenance are pending."
+        "reason": "no contract code at the registry address"
       },
       "deployment": {
         "status": "unverified",
@@ -737,18 +737,18 @@
         "reason": null
       },
       "finalityDepth": {
-        "status": "unverified",
+        "status": "verified",
         "value": 12,
-        "source": null,
-        "retrieved": null,
-        "reason": "Engineering default; provider and chain acceptance pending."
+        "source": "https://build.avax.network/docs/primary-network/exchange-integration",
+        "retrieved": "2026-12-24",
+        "reason": null
       },
       "getLogsMaxRange": {
-        "status": "unverified",
+        "status": "verified",
         "value": 1000,
-        "source": null,
-        "retrieved": null,
-        "reason": "Engineering default; provider acceptance pending."
+        "source": "https://github.com/djshellshoxxx/GhostPay/blob/96cb9ac8527943b752e18dd98a21b1e434f31870/docs/chains/evidence/testnets-2026-12-24.json",
+        "retrieved": "2026-12-24",
+        "reason": null
       },
       "announcer": {
         "status": "unverified",
@@ -758,7 +758,7 @@
         },
         "source": null,
         "retrieved": null,
-        "reason": "Canonical configured candidate only; per-chain runtime hash and deployment provenance are pending."
+        "reason": "no contract code at the announcer address"
       },
       "registry": {
         "status": "unverified",
@@ -768,7 +768,7 @@
         },
         "source": null,
         "retrieved": null,
-        "reason": "Canonical configured candidate only; per-chain runtime hash and deployment provenance are pending."
+        "reason": "no contract code at the registry address"
       },
       "deployment": {
         "status": "unverified",
@@ -795,25 +795,25 @@
             "reason": null
           },
           "permit": {
-            "status": "unverified",
+            "status": "verified",
             "value": "erc2612",
-            "source": null,
-            "retrieved": null,
-            "reason": "Source design supports this runtime flag; per-deployment proxy implementation and fork acceptance are pending."
+            "source": "https://github.com/djshellshoxxx/GhostPay/blob/96cb9ac8527943b752e18dd98a21b1e434f31870/docs/chains/evidence/testnets-2026-12-24.json",
+            "retrieved": "2026-12-24",
+            "reason": null
           },
           "blacklist": {
-            "status": "unverified",
+            "status": "verified",
             "value": true,
-            "source": null,
-            "retrieved": null,
-            "reason": "Per-deployment blacklist capability verification is pending."
+            "source": "https://github.com/djshellshoxxx/GhostPay/blob/96cb9ac8527943b752e18dd98a21b1e434f31870/docs/chains/evidence/testnets-2026-12-24.json",
+            "retrieved": "2026-12-24",
+            "reason": null
           },
           "eip3009": {
-            "status": "unverified",
-            "value": null,
-            "source": null,
-            "retrieved": null,
-            "reason": "Per-deployment EIP-3009 capability verification is pending."
+            "status": "verified",
+            "value": true,
+            "source": "https://github.com/djshellshoxxx/GhostPay/blob/96cb9ac8527943b752e18dd98a21b1e434f31870/docs/chains/evidence/testnets-2026-12-24.json",
+            "retrieved": "2026-12-24",
+            "reason": null
           }
         },
         {
@@ -833,25 +833,25 @@
             "reason": null
           },
           "permit": {
-            "status": "unverified",
+            "status": "verified",
             "value": "erc2612",
-            "source": null,
-            "retrieved": null,
-            "reason": "Source design supports this runtime flag; per-deployment proxy implementation and fork acceptance are pending."
+            "source": "https://github.com/djshellshoxxx/GhostPay/blob/96cb9ac8527943b752e18dd98a21b1e434f31870/docs/chains/evidence/testnets-2026-12-24.json",
+            "retrieved": "2026-12-24",
+            "reason": null
           },
           "blacklist": {
-            "status": "unverified",
+            "status": "verified",
             "value": true,
-            "source": null,
-            "retrieved": null,
-            "reason": "Per-deployment blacklist capability verification is pending."
+            "source": "https://github.com/djshellshoxxx/GhostPay/blob/96cb9ac8527943b752e18dd98a21b1e434f31870/docs/chains/evidence/testnets-2026-12-24.json",
+            "retrieved": "2026-12-24",
+            "reason": null
           },
           "eip3009": {
-            "status": "unverified",
-            "value": null,
-            "source": null,
-            "retrieved": null,
-            "reason": "Per-deployment EIP-3009 capability verification is pending."
+            "status": "verified",
+            "value": true,
+            "source": "https://github.com/djshellshoxxx/GhostPay/blob/96cb9ac8527943b752e18dd98a21b1e434f31870/docs/chains/evidence/testnets-2026-12-24.json",
+            "retrieved": "2026-12-24",
+            "reason": null
           }
         }
       ],
