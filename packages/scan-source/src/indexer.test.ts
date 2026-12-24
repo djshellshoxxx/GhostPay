@@ -211,6 +211,21 @@ describe('indexer source: continuation pages', () => {
     });
     expect((await over(tr).fetch(REQ)).coverage.toBlock).toBe(1999n);
   });
+  it('compares each page with the one before it, not with the first', async () => {
+    const heads = [2999n, 3005n, 3001n];
+    const tr = paged([1300, 1501], (d, page) => {
+      d['head'] = { number: String(heads[page]), hash: blockHash(heads[page] as bigint) };
+    });
+    expect(await codeOf(() => over(tr).fetch(REQ))).toBe('CONTINUITY');
+    expect(tr.urls).toHaveLength(3);
+  });
+  it('accepts pages that all come without a head', async () => {
+    const tr = paged([1400], (d) => {
+      d['head'] = undefined;
+    });
+    expect((await over(tr).fetch(REQ)).coverage.toBlock).toBe(1999n);
+    expect(tr.urls).toHaveLength(2);
+  });
   it('reads at most 64 pages', async () => {
     const tr = paged(everyBlock);
     expect(await codeOf(() => over(tr).fetch(REQ))).toBe('TRUNCATED');
