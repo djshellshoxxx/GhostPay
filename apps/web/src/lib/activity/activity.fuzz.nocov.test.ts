@@ -222,6 +222,8 @@ function genRecord(rand: Rand): Record<string, unknown> {
   };
   if (!('blockTimestamp' in rec) || chance(rand, 0.3)) delete rec['blockTimestamp'];
   if (chance(rand, 0.3)) rec['provenance'] = pick(rand, ['live-scan', 'imported-history']);
+  // Valid or not depending on the other fields (needs an invoice digest, a block time and a verified scan).
+  if (chance(rand, 0.2)) rec['lateAcceptedAt'] = 1 + int(rand, 2 ** 40);
   rec['id'] = recordId(rec as never);
   return rec;
 }

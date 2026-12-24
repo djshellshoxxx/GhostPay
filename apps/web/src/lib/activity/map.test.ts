@@ -268,6 +268,10 @@ describe('rowFromReconciliationRecord', () => {
       expect(rowFromReconciliationRecord({ ...validRecord(), lateAcceptedAt: late }, ctx)).toMatchObject({ ok: false, field: 'lateAcceptedAt' });
       expect(rowFromReconciliationRecord({ ...without(validRecord({ invoiceDigest: DIGEST }), 'blockTimestamp'), lateAcceptedAt: late }, ctx))
         .toMatchObject({ ok: false, field: 'lateAcceptedAt' });
+      // Every other leg satisfied, but the scan was a candidate, not a verified one: the source rejects it, so does this layer.
+      const candidate = { ...validRecord({ evidenceStatus: 'unverified-at-scan', evidenceSource: 'router-scan-candidate', invoiceDigest: DIGEST }), lateAcceptedAt: late };
+      expect(rowFromReconciliationRecord(candidate, ctx)).toMatchObject({ ok: false, reason: 'invalid-field', field: 'lateAcceptedAt' });
+      expect(rowFromReconciliationRecord({ ...candidate, evidenceSource: 'verified-router-scan' }, ctx).ok).toBe(true);
     });
     it('does not throw on a hostile object', () => {
       const getter = { ...validRecord(), get amountMinorUnits(): string { throw new Error('boom'); } };

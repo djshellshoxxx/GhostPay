@@ -30,6 +30,7 @@ Status: dormant. Nothing imports this folder yet. Testnet-only, like the rest of
 | `format.ts` | Exact and compact amounts, symbol sanitising, masked display, clock-labelled time text |
 | `map.ts` | `rowFromReconciliationRecord`, `rowFromWalletAttempt`, `createMapContext`, `partitionMapResults` |
 | `query.ts` | `applyActivityQuery`, `compareActivityRows` |
+| `shape.ts` | `isActivityRow`: runtime shape guard for rows arriving in a snapshot |
 | `scope.ts` | `parseScope`, `scopeKey`, `assertSameScope`, `acceptSnapshot`, `switchScope` |
 | `*.test.ts` | Unit tests; `activity.fuzz.nocov.test.ts` and `activity.stress.nocov.test.ts` run through `vitest.nocov.config.ts` |
 | `MUTATIONS.md` | Mutation checks and outcomes |
@@ -47,6 +48,10 @@ Consequences, all tested:
 - An outgoing row's only time is the local `createdAt` (`kind: 'recorded'`). Privacy mode is `unknown`.
 - An incoming row comes from a router scan of stealth announcements (`evidenceSource` is validated), so its privacy mode is `stealth`.
 - An asset the registry does not list becomes `unknown-asset`: raw base units, no symbol, no decimals.
+
+## Validation
+
+The mappers accept a record only if the source's own validator would: `validateReconciliationRecord` (ux-vault) for incoming records and the journal's `validAttempt` for attempts. That means case-strict lower-case hex (a `0X` prefix or upper-case digit is not a transaction reference), a plain object (or null prototype) with no unknown keys, `verified-at-scan` only with a `verified-router-scan` source and `pending-at-scan` only with a `router-scan-candidate` source, `lateAcceptedAt` only with an invoice digest, a block time and a verified source, and an `id` equal to the identity recomputed from the evidence fields. A record that fails is returned as a rejection with a fixed field name (`unsupported-fields` for an unknown key), counted by `partitionMapResults`, never dropped silently.
 
 ## Status mapping
 
@@ -86,7 +91,7 @@ Each table in `status.ts` is typed `Record<SourceUnion, ...>` against the real s
 
 Rules on top of the tables (all in `status.ts` and `map.ts`, all tested):
 
-- `finalized` is produced only by `promoteFinalized`, from an explicit verified-finality input: `createMapContext({ verifiedFinalTx })`, a `Set` of `finalityKey(chainId, txHash)`. No current source carries such a fact, so no current source yields `finalized`. The input lifts only a `confirmed` outgoing row (not reorged) or a `verified-at-scan`, non-imported incoming row. Anything that is not a `Set` is ignored.
+- `finalized` is produced only by `promoteFinalized`, from an explicit verified-finality input: `createMapContext({ verifiedFinalTx })`, a `Set` of `finalityKey(chainId, txHash)`. No current source carries such a fact, so no current source yields `finalized`. The input lifts only a `confirmed` outgoing row (not reorged) or a `verified-at-scan`, non-imported incoming row from a verified scan. `createMapContext` copies it once, with the intrinsic `Set` iterator (strings only, at most 200,000 keys): a Proxy, a subclass whose `has` lies or throws, or a later change to the caller's set cannot change what is finalized, and anything unreadable finalizes nothing. Anything that is not a `Set` is ignored.
 - A `pending` or `not-found` resolution with `reorged: true` is `needs-reconciliation`: a receipt was seen in a block that is no longer canonical.
 - A resolution that is malformed, or contradicts the record (any state but `no-hash` for a hashless attempt, `no-hash` for a hashed one), is not used: the row is `unknown`. A hashed attempt with no resolution at all is `submitted`.
 - `submitted` is never shown as paid, confirmed or finalized. `unknown` is never failed and never unpaid.
@@ -94,7 +99,7 @@ Rules on top of the tables (all in `status.ts` and `map.ts`, all tested):
 
 ## Time
 
-`ActivityTime.kind` names the clock: `block` (chain header, unix seconds), `recorded` (this device's clock when the record was written, milliseconds) or `unknown`. They are never merged. A record without a usable block time falls back to `recorded`, labelled as such. Sorting and date ranges compare on one unix-seconds axis; `dateClock: 'block' | 'recorded'` restricts a range to one clock and counts rows on the other clock in `excludedOtherClock`. Time text is deterministic UTC (`YYYY-MM-DD HH:mm:ss UTC`) unless a locale is passed; only then is `Intl` used.
+`ActivityTime.kind` names the clock: `block` (chain header, unix seconds), `recorded` (this device's clock when the record was written, milliseconds) or `unknown`. They are never merged. A legacy record with no block time falls back to `recorded`, labelled as such. A record whose block time the source stored but a `Date` cannot hold (over 8.64e12 seconds) is `unknown`: the device clock is never shown in its place. Sorting is exact to the millisecond. A date range takes integer unix seconds (a fraction is refused as `invalid-date-range`, not rounded) and places a row by its whole second; `dateClock: 'block' | 'recorded'` restricts a range to one clock. Time text is deterministic UTC (`YYYY-MM-DD HH:mm:ss UTC`) unless a locale is passed; only then is `Intl` used.
 
 ## Money
 
@@ -102,22 +107,15 @@ Bigint end to end. `formatExactUnits` always yields the full-precision string. `
 
 ## Query
 
-`applyActivityQuery(rows, query, options)` is pure. Order: time (known before unknown, newest first by default), chain id, tx hash, ordinal, id, content, a strict total order that does not depend on input order. A date range excludes rows with unknown time and counts them (`excludedUnknownTime`); an asset filter counts rows with no recorded asset (`excludedUnknownAsset`). Search matches a transaction hash or invoice digest as a case-insensitive substring of the hex with an optional `0x`; nothing else is searched, there are no wildcards and no regular expressions, and text over 130 characters is refused. Results are capped at 20,000 rows with `truncated` and `truncatedCount`. An invalid query returns no rows and an `issue`, never "no matches". `emptyKind` separates `empty-history` from `no-matches`.
+`applyActivityQuery(rows, query, options)` is pure. Order: time to the millisecond (known before unknown, newest first by default), chain id, tx hash, ordinal, id, then the whole content of the row (key-sorted, bigint-safe), a strict total order that does not depend on input order. A row is counted in `excludedUnknownTime`, `excludedUnknownAsset` or `excludedOtherClock` only when that one limitation alone keeps it out (it passed every other filter, the range included), so each count is how many more rows the user would see without that limitation. An unknown status, direction, privacy mode, asset or chain id in a filter is a malformed query (`invalid-query`), not an empty history. Search matches a transaction hash or invoice digest as a case-insensitive substring of the hex with an optional `0x`; nothing else is searched, there are no wildcards and no regular expressions, and text over 130 characters is refused. Results are capped at 20,000 rows with `truncated` and `truncatedCount`. An invalid query returns no rows and an `issue`, never "no matches". `emptyKind` separates `empty-history` from `no-matches`.
 
 ## Scope
 
-`parseScope` builds a normalised key from the seller key id, wallet account (lowercased) and chain set. Mappers reject a record outside the scope (`out-of-scope`). `acceptSnapshot(current, incoming)` accepts only the same scope with a strictly newer generation; `switchScope` starts another scope at a newer generation, so every result issued before a switch is stale afterwards, including after switching back. Generations come from one counter the caller owns. The scope key holds public identifiers: keep it in memory, out of logs and out of storage.
+`parseScope` builds a normalised key from the seller key id, wallet account (lowercased) and chain set. Mappers reject a record outside the scope (`out-of-scope`). `acceptSnapshot(current, incoming)` accepts only the same scope with a strictly newer generation, a row count within the bound, and rows that are well-formed (`isActivityRow`) and carry that scope key. What it returns is its own deep, frozen copy (`structuredClone`): a producer that keeps its array or row objects, a getter that answers differently the second time, or a Proxy cannot change what was checked, and rows with accessors or functions are rejected; `switchScope` starts another scope at a newer generation, so every result issued before a switch is stale afterwards, including after switching back. Generations come from one counter the caller owns. The scope key holds public identifiers: keep it in memory, out of logs and out of storage.
 
-## Intended consumers (later, after the owning work lands)
+## Wiring (not done here)
 
-Not changed by this folder, and currently claimed in `docs/ai/ACTIVE_WORK.md` by the PRs named there:
-
-- `components/ReconciliationLedger.tsx` (incoming list, evidence wording), `views/Scan.tsx` (scan results), `lib/reconciliationLedger.ts` and `lib/reconciliationVault.ts` (record store): claim lists #906 (batch 3), #886, #938 and #852 among the owners of the UI and vault files.
-- `components/WalletAttempts.tsx`, `components/TransactionStatusLine.tsx`, `views/Pay.tsx` (outgoing attempts and status line): same claim.
-- `components/ReceiptPanel.tsx`, `components/InvoicePaymentSummary.tsx`, `components/BroadcastReference.tsx`: same claim.
-- A future `components/ActivityHistory*` view, which the same claim reserves for this work.
-
-The exact file-to-PR assignment is the lead's overlap scan recorded in `docs/ai/ACTIVE_WORK.md`; it was not re-checked from this folder.
+Nothing consumes this folder. The existing history components (`components/ReconciliationLedger.tsx`, `components/WalletAttempts.tsx`, `components/TransactionStatusLine.tsx`, `components/ReceiptPanel.tsx`, `views/Scan.tsx`, `views/Pay.tsx`) and the record stores (`lib/reconciliationLedger.ts`, `lib/reconciliationVault.ts`) were left untouched on purpose. Before wiring any of them, check `docs/ai/ACTIVE_WORK.md` and `docs/beta/dispositions/` for current owners, and run the consumer's tests against current main.
 
 ## Notes for consumers
 
