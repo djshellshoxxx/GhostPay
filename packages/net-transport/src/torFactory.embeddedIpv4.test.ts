@@ -130,6 +130,14 @@ const REFUSED_LITERAL = [
   'https://[2002::]/',
   'https://[2002:0:0:1::1]/',
   'https://[2002:ffff:ffff::]/',
+  // IPv4-translated (SIIT, RFC 2765 / RFC 7915): ::ffff:0:a.b.c.d
+  'https://[::ffff:0:7f00:1]/',
+  'https://[::ffff:0:127.0.0.1]/',
+  'https://[::ffff:0:a00:1]/',
+  'https://[::ffff:0:c0a8:1]/',
+  'https://[::ffff:0:a9fe:a9fe]/',
+  'https://[0:0:0:0:ffff:0:7f00:1]/',
+  'https://[::FFFF:0:7F00:1]/',
   // forms that were already refused: must stay refused
   'https://[::ffff:7f00:1]/',
   'https://[::7f00:1]/',
@@ -146,6 +154,10 @@ const ALLOWED_LITERAL = [
   'https://[2002:808:808::1]/',
   'https://[2002:5db8:d822::1]/',
   'https://[2002:101:101:5:1:2:3:4]/',
+  // public IPv4-translated, and neighbours of that prefix (bits 80-95 not zero, or a different prefix)
+  'https://[::ffff:0:808:808]/',
+  'https://[::ffff:1:7f00:1]/',
+  'https://[::fffe:0:7f00:1]/',
   // neighbours of the two prefixes: not NAT64, not 6to4, so plain public IPv6
   'https://[64:ff9a::7f00:1]/',
   'https://[64:ff9c::7f00:1]/',

@@ -58,7 +58,7 @@ Flags accepted by every `--online` command:
 - `--tor-proxy URL`: explicit `socks5h://IP:PORT` proxy (also enables Tor). The host must be an IP literal or `localhost`, with an explicit port.
 - `--tor-strict`: enables Tor. The CLI is fail-closed whenever Tor is enabled; there is no fallback mode.
 - `--tor-isolate per-purpose|per-request|none`: stream-isolation credential policy (default `per-purpose`).
-- `--tor-timeout-ms MS`: per-request timeout over Tor (1000 to 120000, default 45000).
+- `--tor-timeout-ms MS`: time limit for each attempt of a request over Tor (1000 to 120000, default 45000).
 - `--tor-allow-non-loopback-proxy`: allow a proxy IP that is not loopback (for example a sidecar container).
 
 With a second provider (`--secondary-rpc-file`/`--secondary-rpc-env`), the secondary uses its own isolation
@@ -131,8 +131,8 @@ Enforced by `@ghostpay/net-transport` when Tor is enabled:
 - Listed local and private destinations are refused before any SOCKS traffic (`URL_REJECTED`): `localhost`,
   single-label names, names ending in `.localhost`, `.local`, `.internal`, `.lan`, `.localdomain`, `.home.arpa`,
   `.intranet`, `.corp` or `.home`, and loopback, private, link-local, carrier-grade NAT, multicast and reserved IP
-  literals (including IPv4-mapped IPv6, NAT64 `64:ff9b::/96` and 6to4 `2002::/16` literals that carry a non-public
-  IPv4 address, and alternate spellings such as `https://2130706433/`; Teredo and ISATAP forms are not decoded). The
+  literals (including IPv4-mapped IPv6, NAT64 `64:ff9b::/96`, 6to4 `2002::/16` and IPv4-translated `::ffff:0:0:0/96` literals that carry a
+  non-public IPv4 address, and alternate spellings such as `https://2130706433/`; Teredo and ISATAP forms are not decoded). The
   check reads only the URL and does no DNS lookup, so it cannot detect internal hostnames under other domains (for example
   `vault.acme.example` or `git.company.net`): those are still sent to the Tor exit as SOCKS destinations. Use a public
   `https` endpoint or an onion service, never an internal hostname.

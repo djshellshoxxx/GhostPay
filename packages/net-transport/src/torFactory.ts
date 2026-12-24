@@ -112,13 +112,14 @@ function buildNonPublicRanges(): net.BlockList {
   for (const [addr, prefix] of NON_PUBLIC_V4) list.addSubnet(addr, prefix, 'ipv4');
   // IPv6 forms that carry an IPv4 address are refused when the carried address is non-public, so a private
   // destination cannot be reached by respelling it. IPv4-mapped `::ffff:a.b.c.d` is matched against the IPv4
-  // subnets above by `BlockList.check`; NAT64 and 6to4 are not, so each non-public IPv4 range is also added at
-  // its position inside those two prefixes. Public embeddings stay allowed, as public IPv6 does. Teredo
+  // subnets above by `BlockList.check`; NAT64, 6to4 and IPv4-translated `::ffff:0:a.b.c.d` are not, so each
+  // non-public IPv4 range is also added at its position inside those three prefixes. Public embeddings stay allowed, as public IPv6 does. Teredo
   // (2001::/32) and ISATAP identifiers are not decoded: they follow the plain IPv6 rule.
   for (const [addr, prefix] of NON_PUBLIC_V4) {
     const [hi, lo] = v4Groups(addr);
     list.addSubnet(`64:ff9b::${hi}:${lo}`, 96 + prefix, 'ipv6'); // NAT64 well-known prefix, RFC 6052 (IPv4 in bits 96-127)
     list.addSubnet(`2002:${hi}:${lo}::`, 16 + prefix, 'ipv6'); // 6to4, RFC 3056 (IPv4 in bits 16-47)
+    list.addSubnet(`::ffff:0:${hi}:${lo}`, 96 + prefix, 'ipv6'); // IPv4-translated (SIIT) ::ffff:0:0:0/96, RFC 2765 / RFC 7915 (IPv4 in bits 96-127)
   }
   const v6: ReadonlyArray<readonly [string, number]> = [
     ['::', 96], // unspecified, loopback and deprecated IPv4-compatible forms
