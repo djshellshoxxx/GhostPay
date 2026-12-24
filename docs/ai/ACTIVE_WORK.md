@@ -1,7 +1,7 @@
 ## W3-RECEIPT: receipt-parse-errors (2026-12-24)
 
 Worker: ghostpay-swarm-03 (Claude Code). Branch `claude-web-03/receipt-parse-errors`. Base: `origin/main` `a9a42a256`. Registry entry `W3-RECEIPT` in `claims.json` on `automation/ghostpay-work-claims`.
-Scope: A receipt file that is not JSON reports a malformed receipt, not a corrupted invoice link; CLI archive-receipt reports INVALID_RECEIPT instead of INTERNAL. Waits for the consolidation instance to release the two CLI files.
+Scope: A receipt file that is not JSON reports a malformed receipt, not a corrupted invoice link; CLI archive-receipt reports INVALID_RECEIPT instead of INTERNAL. The consolidation instance granted the CLI and web test paths (2026-12-24T10:40Z). Integrate the library and CLI fix commits together: with the library commit alone, `ghostpay reconcile archive-receipt` reports INTERNAL for a receipt file that is not JSON.
 Owned paths: `packages/invoice-schema/src/receipts.ts`, `packages/invoice-schema/src/receipts.test.ts`, `packages/cli/src/commands/reconcile.ts` (archiveReceipt only), `packages/cli/src/reconcile-command.test.ts`, `apps/web/src/lib/receipts.test.ts`, this claim.
 Acceptance: Every malformed, unsigned or oversized receipt gives a receipt error in library, CLI and web.
 
