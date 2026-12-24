@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-24T12:44:44Z",
+  "updated_at": "2026-12-24T13:25:12Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -490,9 +490,9 @@
       "worker": "ci-throughput",
       "status": "active",
       "claimed_at": "2026-12-24T12:39:55Z",
-      "heartbeat_at": "2026-12-24T12:39:55Z",
+      "heartbeat_at": "2026-12-24T13:25:12Z",
       "base_sha": "7c72d5dab",
-      "branch": "nodata/gallant-feynman-qiwag9 (PR A); nodata/gallant-feynman-qiwag9-ci-gate (PR B, stacked on claude/release-pubkeys-ci); PR C later",
+      "branch": "nodata/gallant-feynman-qiwag9 (PR A, #1103, ready for C1, head b8858cb67536c31dbdc61f9a41575f8af9530972); nodata/gallant-feynman-qiwag9-ci-gate (PR B, #1104, draft stacked on claude/release-pubkeys-ci, head e156b7c9b131f0b6a4108cf5ea7b467e3ba476be); PR C later",
       "scope": "CI throughput: cancel superseded PR runs, tighter path filters, one build shared through artifacts, one fast Linux gate per push, full matrix when ready for review, on main and before release. Tests are moved, never deleted or weakened. No product code.",
       "paths": [
         ".github/workflows/** (see dependencies for files other PRs hold)",
@@ -501,14 +501,16 @@
         "scripts/tests/workflows.test.mjs",
         "scripts/tests/workflow-files.test.mjs",
         "scripts/tests/contract-analysis-workflow.test.mjs",
-        "scripts/tests/ci-*.test.mjs (new)",
         "docs/developer/ci.md",
-        "docs/ai/ACTIVE_WORK.md (one additive entry on the task branch)"
+        "docs/ai/ACTIVE_WORK.md (one additive entry on the task branch)",
+        "scripts/tests/ci-plan.test.mjs, scripts/tests/ci-qualification-workflows.test.mjs, scripts/tests/workflow-model.mjs (new)",
+        ".github/actions/ci-plan/** (new)",
+        "scripts/tests/ghostpay-automation-hardening.test.mjs, scripts/tests/ghostpay-codex-cloud-gate.test.mjs (PR B)"
       ],
       "shared_interfaces": "required check names typescript, contracts, e2e, secrets-and-egress stay unchanged",
       "dependencies": "ci.yml, nightly.yml, hosting-kit.yml, release.yml held by #1091; pages.yml and .github/actions/release-verify held by #1087; ghostpay-parallel-review.yml and ghostpay-codex-cloud.yml held by #1076/#1077. C2 never pushes to those branches.",
       "acceptance": "Table-driven changed-file scenarios pass locally; aggregate gates fail closed on skipped or cancelled needed jobs; every existing test has a mapped place where it still runs.",
-      "integration": "draft PRs, handed to lane C1; C2 does not merge",
+      "integration": "PR A (#1103) can merge on its own once its hosted runs are green. PR B (#1104) waits for #1091, then is rebased onto main and marked ready. PR C (pages, release, AI workflow schedules) starts after #1087, #1091 and #1076/#1077 land. C2 does not merge.",
       "coordinator": "C2"
     },
     {
