@@ -131,6 +131,56 @@ test('compiled executable handles a closed stdout pipe without an uncaught stack
   assert.equal(code, 3); assert.equal(stderr, '');
 });
 
+// Runs the binary with one inherited stream closed on the parent side before the child can write to it.
+async function closedPipe(args, { stdout = false, stderr = false } = {}) {
+  const child = spawn(process.execPath, [bin, ...args], { cwd: dir, stdio: ['ignore', 'pipe', 'pipe'] });
+  let out = ''; let err = '';
+  child.stdout.setEncoding('utf8'); child.stderr.setEncoding('utf8');
+  child.stdout.on('data', text => { out += text; }); child.stderr.on('data', text => { err += text; });
+  if (stdout) child.stdout.destroy();
+  if (stderr) child.stderr.destroy();
+  const code = await new Promise((resolve, reject) => { child.on('error', reject); child.on('close', (status, signal) => resolve(signal === null ? status : signal)); });
+  return { code, out, err };
+}
+
+test('compiled executable keeps exit 3 when a closed stderr pipe loses advisory text of an otherwise successful run', async () => {
+  cli(['invoice', 'create', '--in', 'invoice spec.json', '--out', 'pipe unsigned.json', '--force']);
+  cli(['invoice', 'sign', '--in', 'pipe unsigned.json', ...keySource, '--out', 'pipe signed.json', '--force']);
+  const link = (out) => ['invoice', 'link', '--in', 'pipe signed.json', '--base', 'https://pay.example.test', '--out', out, '--force'];
+  // The link warning is advisory stderr text in human mode; losing it is an I/O failure, not success.
+  const lost = await closedPipe(link('pipe lost.txt'), { stderr: true });
+  assert.equal(lost.code, 3); assert.match(lost.out, /^wrote /);
+  // A healthy stderr still succeeds, with the warning on stderr and the file published.
+  const healthy = await closedPipe(link('pipe healthy.txt'));
+  assert.equal(healthy.code, 0); assert.match(healthy.err, /warning:/);
+  assert.match(await readFile(fixture('pipe healthy.txt'), 'utf8'), /^https:\/\/pay\.example\.test\/#gpi=/);
+});
+
+test('compiled executable does not downgrade a nonzero command code to a closed-pipe code', async () => {
+  await put('pipe malformed.json', '{');
+  // Verification failure (1) and usage error (2) keep their own meaning even when stderr is gone.
+  assert.equal((await closedPipe(['invoice', 'verify', '--in', 'pipe malformed.json'], { stderr: true })).code, 1);
+  assert.equal((await closedPipe(['invoice', 'nonsense'], { stderr: true })).code, 2);
+  // An I/O failure that happens anyway stays 3.
+  assert.equal((await closedPipe(['invoice', 'verify', '--in', 'pipe missing.json'], { stderr: true })).code, 3);
+});
+
+const hasScript = process.platform === 'linux' && spawnSync('script', ['--version'], { stdio: 'ignore' }).status === 0;
+test('compiled executable refuses a secret from an interactive terminal and still accepts a pipe', { skip: !hasScript && 'needs util-linux script to allocate a pseudo-terminal' }, async () => {
+  cli(['invoice', 'create', '--in', 'invoice spec.json', '--out', 'tty unsigned.json', '--force']);
+  const quoted = (words) => words.map(word => `'${word.replace(/'/g, `'\\''`)}'`).join(' ');
+  const args = ['invoice', 'sign', '--in', 'tty unsigned.json', '--key-stdin', '--out', 'tty signed.json', '--force', '--json'];
+  // The pseudo-terminal is the child's stdin, stdout and stderr, as in an interactive shell.
+  const atTerminal = spawnSync('script', ['-qec', quoted([process.execPath, bin, ...args]), '/dev/null'], { cwd: dir, encoding: 'utf8', input: '', timeout: 20_000 });
+  assert.ifError(atTerminal.error);
+  assert.equal(atTerminal.status, 2, atTerminal.stdout);
+  assert.match(atTerminal.stdout, /"code":"SECRET_STDIN_TERMINAL"/);
+  assert.equal(atTerminal.stdout.includes(key), false);
+  await assert.rejects(stat(fixture('tty signed.json')), { code: 'ENOENT' });
+  cli(args.slice(0, -1), { input: key }); // The same command from a pipe is accepted.
+  assert.equal(cli(['invoice', 'verify', '--in', 'tty signed.json', '--pin', signer]).trust, 'trusted-seller');
+});
+
 test('SIGTERM before output publication preserves the existing file and private staging', async () => {
   const wrapper = fixture('interrupt-wrapper.mjs');
   await writeFile(wrapper, `import fs from 'node:fs/promises'; import { syncBuiltinESMExports } from 'node:module';\nfs.rename = async () => { process.stderr.write('BEFORE_RENAME\\n'); await new Promise(() => setInterval(() => {}, 1000)); };\nsyncBuiltinESMExports(); process.argv = [process.execPath, ${JSON.stringify(bin)}, ...process.argv.slice(2)]; await import(${JSON.stringify(new URL('../dist/bin.js', import.meta.url).href)});\n`, { mode: 0o600 });

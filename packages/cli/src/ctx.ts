@@ -1,6 +1,7 @@
 import { resolve } from 'node:path';
 import { type Parsed, parseArgs, type OptSpec } from './args.js';
 import { displayPath, ioError, MAX_BINARY_BYTES, MAX_INPUT_CHARS, type Io, usageError } from './io.js';
+import { stdinIsTerminal } from './node-extras.js';
 
 /** "file \"name.json\"" for a plain local path; otherwise a generic phrase that does not echo the value. */
 function named(noun: string, path: string): string {
@@ -36,6 +37,20 @@ export class Ctx {
     return this.limit(await this.guard(() => this.io.readStdin(), 'stdin'));
   }
 
+  /**
+   * Reads a secret from stdin. An interactive terminal is refused before anything is read: typed text would be
+   * echoed on screen and kept in the terminal scrollback. Pipes and redirected files are accepted.
+   */
+  public async secretStdin(): Promise<string> {
+    if (stdinIsTerminal(this.io))
+      throw usageError(
+        'SECRET_STDIN_TERMINAL',
+        'refusing to read a secret from an interactive terminal; typed text would be echoed on screen.',
+        'Pipe the secret in on stdin, or use the matching --...-file PATH or --...-env NAME option.',
+      );
+    return this.stdin();
+  }
+
   /** Reads a file path, or stdin when the path is `-`. */
   public async read(path: string): Promise<string> {
     if (path === '-') return this.stdin();
@@ -45,7 +60,7 @@ export class Ctx {
 
   /** Secret paths use the private descriptor reader; test adapters may use readFile. */
   public async secret(path: string): Promise<string> {
-    if (path === '-') return this.stdin();
+    if (path === '-') return this.secretStdin();
     this.inputPaths.add(path);
     try {
       return this.limit(await (this.io.readSecretFile ?? this.io.readFile)(path));
