@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-24T23:26:58Z",
+  "updated_at": "2026-12-24T23:33:03Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -696,6 +696,25 @@
       "heartbeat_at": "2026-12-24T23:26:58Z",
       "claimed_at": "2026-12-24T23:25:59Z",
       "pr": 1123
+    },
+    {
+      "id": "W3-SOL-SCAN-DEVNET",
+      "status": "active",
+      "title": "Solana scan: usable against public devnet (memo prefilter, wait on HTTP 429, larger page cap, progress)",
+      "branch": "claude-web-03/solana-scan-devnet",
+      "paths": [
+        "packages/solana-stealth/src/{scan,rpc}.ts and tests",
+        "packages/solana-stealth/README.md",
+        "apps/web/src/features/solana/{scan,rpc}.ts, SolanaView.tsx and tests",
+        "apps/web/locales/{en,es,ja,ar}.json (sol.* keys only)",
+        "apps/web/src/i18n/{sourceCatalog,securityKeys}.ts (sol.* keys only)",
+        "docs/threat-model/PRIVACY_THREAT_MODEL.md (the one Solana scan sentence)"
+      ],
+      "scope": "Measured on public devnet: 1000 memo transactions span 6 minutes, the scan downloads each one, and the server allows 10 getTransaction calls per 10 s, so a scan fails after 11 downloads. Use the memo text the server already lists to download only transactions with a GhostPay memo, and wait and retry on HTTP 429.",
+      "dependencies": "none; touches files of #1121 (same worker), merges checked",
+      "coordinator": "ghostpay-swarm-03",
+      "heartbeat_at": "2026-12-24T23:33:03Z",
+      "claimed_at": "2026-12-24T23:33:03Z"
     }
   ],
   "observed_external": [
