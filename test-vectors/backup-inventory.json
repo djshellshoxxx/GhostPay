@@ -1,0 +1,511 @@
+{
+  "format": "ghostpay-backup-inventory-v1",
+  "domain": "GhostPay.backup-inventory.v1",
+  "valid": [
+    {
+      "id": "inventory-001",
+      "note": "every artifact kind, both optional entry members, notes, production cost",
+      "passphrase": "cobalt lantern cedar harbor",
+      "saltHex": "000102030405060708090a0b0c0d0e0f",
+      "ivHex": "f0f1f2f3f4f5f6f7f8f9fafb",
+      "writer": true,
+      "artifacts": {
+        "a-keystore": "synthetic artifact a-keystore\n",
+        "a.master": "synthetic artifact a.master\n",
+        "a1": "synthetic artifact a1\n",
+        "a2": "synthetic artifact a2\n",
+        "a_public": "synthetic artifact a_public\n",
+        "b-reconciliation": "synthetic artifact b-reconciliation\n",
+        "c-tags": "synthetic artifact c-tags\n",
+        "d-payments": "synthetic artifact d-payments\n",
+        "e-sweeps": "synthetic artifact e-sweeps\n",
+        "f-settings": "synthetic artifact f-settings\n"
+      },
+      "header": {
+        "format": "ghostpay-backup-inventory-v1",
+        "version": 1,
+        "sessionProfile": "standard",
+        "createdAt": "2026-12-24T07:00:00Z",
+        "count": 10,
+        "kdf": {
+          "name": "scrypt",
+          "N": 131072,
+          "r": 8,
+          "p": 1,
+          "dkLen": 32,
+          "salt": "0x000102030405060708090a0b0c0d0e0f"
+        },
+        "cipher": {
+          "name": "AES-256-GCM",
+          "iv": "0xf0f1f2f3f4f5f6f7f8f9fafb",
+          "tagLength": 128
+        }
+      },
+      "document": {
+        "format": "ghostpay-backup-inventory-v1",
+        "version": 1,
+        "sessionProfile": "standard",
+        "createdAt": "2026-12-24T07:00:00Z",
+        "entries": [
+          {
+            "id": "a-keystore",
+            "kind": "seller-keystore-v1",
+            "filename": "ghostpay-keystore.json",
+            "sha256": "0x04c1b48314bd20bde529d7da2c466d9deee47853032055bf68bf1f85b66da96c",
+            "byteLength": 30,
+            "required": true,
+            "metaAddress": "st:eth:0x034464ea166944d0c9c886e50189af698750b7f07ed64748ed6dc7bac03c36a7de03a1ebf65df04094689dbb07a5880f654cacbb7ad3b7e68bd058fe2ea3db56c3d4"
+          },
+          {
+            "id": "a.master",
+            "kind": "stealth-master-v1",
+            "filename": "ghostpay-stealth-master.json",
+            "sha256": "0xf39aff6da2f586c0267a3a799b1a75efe3deb4467efa3aea0732bf4c5d6d9259",
+            "byteLength": 28,
+            "required": true,
+            "chainId": 84532,
+            "metaAddress": "st:eth:0x034464ea166944d0c9c886e50189af698750b7f07ed64748ed6dc7bac03c36a7de03a1ebf65df04094689dbb07a5880f654cacbb7ad3b7e68bd058fe2ea3db56c3d4"
+          },
+          {
+            "id": "a1",
+            "kind": "stealth-keypair-v1",
+            "filename": "ghostpay-stealth-keypairs.json",
+            "sha256": "0xecdc40de8f8c12ae9dcc912c27472148bea0cac8f13336e57a282272ea13c5d4",
+            "byteLength": 22,
+            "required": true,
+            "chainId": 84532
+          },
+          {
+            "id": "a2",
+            "kind": "stealth-keypair-v1",
+            "filename": "ghostpay-stealth-keypairs.json",
+            "sha256": "0xd044a5febd982a5e24c186a5d93d88c902e47caa929d88f7fec021df854d5ce8",
+            "byteLength": 22,
+            "required": false,
+            "chainId": 11155111
+          },
+          {
+            "id": "a_public",
+            "kind": "stealth-public-v1",
+            "filename": "ghostpay-stealth-public.json",
+            "sha256": "0xb12998e16cd59fe12bfe4710073610ad90862383a065e95a207f77fd0d42e7d7",
+            "byteLength": 28,
+            "required": false
+          },
+          {
+            "id": "b-reconciliation",
+            "kind": "reconciliation-vault-v1",
+            "filename": "reconciliation.json",
+            "sha256": "0x8e02319471faae4268ea89209fce8390906f37ef4d611928dce266e140e0d323",
+            "byteLength": 36,
+            "required": true,
+            "chainId": 9007199254740991
+          },
+          {
+            "id": "c-tags",
+            "kind": "tag-archive-v1",
+            "filename": "ghostpay-tags.gpa",
+            "sha256": "0x877cb7b1f5485e2a84d11b5f8bd0c24cfde094533355178ce883443fe091e0a2",
+            "byteLength": 26,
+            "required": false
+          },
+          {
+            "id": "d-payments",
+            "kind": "payment-journal-v1",
+            "filename": "ghostpay-wallet-attempts.txt",
+            "sha256": "0xce80881f28c6ffcc55cad7cc229c75a30637b9a7b2dc2300f05e946b49c0d854",
+            "byteLength": 30,
+            "required": true,
+            "chainId": 1
+          },
+          {
+            "id": "e-sweeps",
+            "kind": "sweep-journal-v1",
+            "filename": "ghostpay-sweeps.json",
+            "sha256": "0x02aac4999195abdf4b739f2ba05c053c508c29c7a2d8b4872876526e64897781",
+            "byteLength": 28,
+            "required": true
+          },
+          {
+            "id": "f-settings",
+            "kind": "settings-exchange-v1",
+            "filename": "Settings_2.json",
+            "sha256": "0xafc0d8363c747e0be401d9a706bf18e1daee84e4ac11e895a9ca58f437aa30ac",
+            "byteLength": 30,
+            "required": false
+          }
+        ],
+        "notes": "Synthetic \"notes\" \\ with every ~ kind."
+      },
+      "file": "{\n  \"format\": \"ghostpay-backup-inventory-v1\",\n  \"version\": 1,\n  \"sessionProfile\": \"standard\",\n  \"createdAt\": \"2026-12-24T07:00:00Z\",\n  \"count\": 10,\n  \"kdf\": {\n    \"name\": \"scrypt\",\n    \"N\": 131072,\n    \"r\": 8,\n    \"p\": 1,\n    \"dkLen\": 32,\n    \"salt\": \"0x000102030405060708090a0b0c0d0e0f\"\n  },\n  \"cipher\": {\n    \"name\": \"AES-256-GCM\",\n    \"iv\": \"0xf0f1f2f3f4f5f6f7f8f9fafb\",\n    \"tagLength\": 128\n  },\n  \"ciphertext\": \"0x85098408a622576550dd78487da3d50e79231279f843995d97802e5117f436a9b42b09e8253139f545dad16359eb20f0834d15053ab3c84d6f5e038f8ecd72017a9cc78e03e3e1c0e322686031c2fe793c222ba2c735c239b57fe2d13bbfb2db6455f3b0cdf968c5c462c24510ac72c2ed212a30f5289cacf42f46d78409f45f9e0d9a2a9524f8e3e7095fb98acdb0ab83c56256ff7e8538694e6cf6b0348b3fd7601bda10dc03af69fcc8c54ca6d774770457a479cc516c22fcca341bb51ce285011b5b91683e7cced56f3975dad25f529a17c21a81edb9ad888e6d894e561dc8e28e2f6756f93150f7b89ec1f4bc6c71f69ae709c715d2e0227b6422f2a9c8dcd4a3733f6b8615a696ffa9e67c6acd3aec5391c2041321ab5371d73d7dd4af4d82ffe9b11e2d200f4d52afdce62353afd2509733f6f08ead98d2eb2a3a56626c7430f16b48327f7f3bef44ad910e8f5b0315b431588b8edf3ba2e1e07cedf23227b46b638bb41d8a91ef1c09cadab01819efc7b563d995b6ad090fb75262db8aae99525dc0e51fb0ce5bf13ec892472f8920e455f40319657b8cdaf2e37d3b4f2c03468041056dc4013967a0e210244cc6755eccdb16ae58445744bb2e7c163913346ef141dc6086a4f50c2d2a09b3512f6155581553dc6787a906cbc3baa247c24e35a8290a51a1a7c191c3118aed96ccf706598aa1044b3683c48dfb48ec56494d9535493f4c6b5b917e1c07c8a1282bb6832e2119b53cefa34a67e474ba2667df321840be552fdb082665e3f10a24b6de48af82d594ab8a5fd223624bfa7ad89558dc3f0bb7aee4d4782d9bf0df22da0f67d19db71cf1d01c59146d1cc49d9601e991236f96b4c586e67fdd8f9586b0ea5be2f77e4ad45c4f9ba0970468a8f3b53e1add1b23e4321f7797612a66a854e13b5d76875710a4c2596edffead951601b9af609d1c1980e0ad6c1439b8888b2c9b40c05d0ca0fe65535d5cd17f6c555d8da37ed997cedec9128351a74114ae41b5a52a7aab59027756cfeacd816bd2978623e3cc2995fe3a92a1a0b22a0a11a5833063681192822cc856fac316640323884c45048b12366413b54750f4395a76702e86e426eee80997249c54954d5d6417727a1649b2f2edc1cbc8631e74e8a71612a9152242ac9cbe84e728f8de315a65a5e38bcd71c180f9783262b3507706e11fbd7b5b1950f86df40b9076446e453b0380cce4326cbbe096c678e28cbd53e5c5a2527c39da51a9c8c98b29e1f2bed9d0994f07c56ec9285c5698a4100f08ef558a5590451bf3654441a639ad7493715e98d8f9d94ea3db500b5a32a6b548fceab9e90fb6c8a6f8303f1ff49767e1534ee95f5b7180ba5ef45dc05ede886a4e67e287bdeadaa56c0aa5991ba08774d5f50db675728248c4278f29d295d35544fd34d030ec7c1ef36b0f115da887ae0fa9ed934ecfd2715330bbd5bd938d95a24152a5bb332cbeb210f9e215db51d716b6f72de893d2eebc63ab30620c611bff77037a5a72822d1f395147136fa2db06a2f2923c53961f32b4269468b812c85bade76b3cb379ab03f4d355a0008a9a916e906d8212f9b4d995fbce8da4b3c4e96701d1c291627c9c97a2962aa3b4c9c4f81cc4cb963315b19933409ffca8b98821781ffb92635a2b4a6f745b8e2a08111507d4c78bda1985c27f0192517fba56e800987b52ce88cf1fa5a0f81a79fcf4a24849e043d01f9b2b98cccd567c511b1fd950d14abb4833e2a7d08aa21b93e43db538dbe2cca14c7cfdd470f9c9f8ac0f252c0bc7341b05dd2ba8ec05449b8798d36a045af35a69ee6d8e520bc595543cfbcd088d8dfcd44650a3677bbe4ec0b174ab97e4ee36d3b7c816ee051e46cfdfe5bc31f10b239806bae9e1d1f0c042f8b271c797cf73a1740909a13aa6a42e83aefa33ca706eb25f5e3b8b41ce0b425edf4cd653230eaffda982b8b42f1a88c5e6856ae0b173ccdd17d101bf25e9fd94db9bb7c550bbab02b8d8d8facdab7b0ddd57523931f1d61f0e213d907fa6d69634e733e8b4e6d0f135ef2bea430935c3cdf1efe5161488f5a9b815932a6bef8225ba8690f6628807625f909d82fa3c22cdd9212cd138be76df234925dc2e11e32b9a8c46a9347c81be5c518a1d89465da0945b07e711520dda57887ad490cc76233beef93c2d1906b51fe125efa2a9a82a064fa93124347ae0205fa1dde5f27519c7f5026dbb49ffa007c19fe9f228afd78439cd6e1c540d87e4c384c91ce2e059dc38c0cdf44823e3a1c3ab816f660b199ee24d92d817ca0194acfd5e41b07eb5612dbf547cf37ceb702746cd484f4e24adf82b193b57f8567dfab55643c12d1aa850bf91f5b0d6c20d4f8527a8bc02bfa656bcde75f1b6656c4a82853d88c924572d6fe7528edce8d5a1c53b1af25129ff6fe77088861de186253febe19779c76add34a2c712b89fff8266d4619b730b926b3712dccd206efffa7f5b77fae4d6d11256852d039f405dea9f4313ef31b20a6cd64424880c71e75eb6e6f3b050511b2d9defa21101e71e655041c4a1ecfca1f44b6e237ee441f7b89076f93d24bc9990117d983fbd3b7d31716912c7cbf1fee458a620e3d074784a28286311290c1a6de1d27901c66e1000c8c7c77bdb9d95794b8f08243291a9a4aee4303ca16fadd545c0bf534f40a6d63a78af2ba1f190df1e32a7d0cf7eb1c44eb0ccd6afe49d2f0c5f9a653defb74d1c204ad1ad1413e03cb3023946ce961c8c9e43aa1dab4a66084585c22af2c485b354458693b09fdcb8b79b1f8125aae7fd52f84b83ec07f7e1fd4a506d09dcc087e388034917e276ed1abd76f37692e22c5f8536297987ea4946113dac6e7a5e3db8ddb7842ada6e21129d2c02f5cd5824393bf0ab38951bcf35424bc96f705d601d55aad04deaf419ebe5f216ccce529cb3c8af3eb928eafb1fba28afecdf090b83f1bc0365d544a553e3bf5b3d1982c961c6be45b8510f13e68cd627b3f7994957bc3cc78473391d6ae83a818f6cea7d63d5bffbd2d8c026324a3d87f8ddbff5c882464c5162e735ba0215a02dd809a9e95f31bb02ebac62c0bb238f50b21ab5309afcc27050ea0ebdae0f4d8b57d53cf5d2895b91af32377c11f40d324f135bcd2832c49b634943acb728bf69d55c30688ec1adde4b1f790649767b698b5a4a8a3a238d63a9de012abadd43df6f443a9c6b52d548328ed69fae9ec069d6cb590b67a7179fe26d9354b9d4a6c2ee6c7b0560bb96287df10e6994f1fea28bdb81b3f9cf2cd07eca42c0679924eee510accc686b2e3028827d67009d715ec72e8dbd418766485950c6b4bfea93326607b3d0fdaccffcd0915461da6db0646e6358d825cc2e38a9047673bc8808d9353d54d850e51e066959d9e22085159e0629270d92f040489db2b55aa7\"\n}"
+    },
+    {
+      "id": "inventory-002",
+      "note": "ephemeral profile, one entry, no notes; passphrase NFKC normalisation",
+      "passphrase": "café ﬁctional harbor lantern 42",
+      "openWith": "café ﬁctional harbor lantern 42",
+      "saltHex": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
+      "ivHex": "a5a5a5a5a5a5a5a5a5a5a5a5",
+      "writer": true,
+      "header": {
+        "format": "ghostpay-backup-inventory-v1",
+        "version": 1,
+        "sessionProfile": "tor-ephemeral",
+        "createdAt": "2028-02-29T23:59:59Z",
+        "count": 1,
+        "kdf": {
+          "name": "scrypt",
+          "N": 16384,
+          "r": 8,
+          "p": 1,
+          "dkLen": 32,
+          "salt": "0x5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a"
+        },
+        "cipher": {
+          "name": "AES-256-GCM",
+          "iv": "0xa5a5a5a5a5a5a5a5a5a5a5a5",
+          "tagLength": 128
+        }
+      },
+      "document": {
+        "format": "ghostpay-backup-inventory-v1",
+        "version": 1,
+        "sessionProfile": "tor-ephemeral",
+        "createdAt": "2028-02-29T23:59:59Z",
+        "entries": [
+          {
+            "id": "a.master",
+            "kind": "stealth-master-v1",
+            "filename": "ghostpay-stealth-master.json",
+            "sha256": "0xf39aff6da2f586c0267a3a799b1a75efe3deb4467efa3aea0732bf4c5d6d9259",
+            "byteLength": 28,
+            "required": true,
+            "chainId": 84532,
+            "metaAddress": "st:eth:0x034464ea166944d0c9c886e50189af698750b7f07ed64748ed6dc7bac03c36a7de03a1ebf65df04094689dbb07a5880f654cacbb7ad3b7e68bd058fe2ea3db56c3d4"
+          }
+        ]
+      },
+      "file": "{\n  \"format\": \"ghostpay-backup-inventory-v1\",\n  \"version\": 1,\n  \"sessionProfile\": \"tor-ephemeral\",\n  \"createdAt\": \"2028-02-29T23:59:59Z\",\n  \"count\": 1,\n  \"kdf\": {\n    \"name\": \"scrypt\",\n    \"N\": 16384,\n    \"r\": 8,\n    \"p\": 1,\n    \"dkLen\": 32,\n    \"salt\": \"0x5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a\"\n  },\n  \"cipher\": {\n    \"name\": \"AES-256-GCM\",\n    \"iv\": \"0xa5a5a5a5a5a5a5a5a5a5a5a5\",\n    \"tagLength\": 128\n  },\n  \"ciphertext\": \"0x35f4cfea19a3b4526dee7bf42af214decc91500fa8e4e8f5da1e472c28a731ab98923d597372b8948fefb483a872c901f6ed07d17365bed3818ab3f84dcc0e0ed6fba3f6fadcfa5965fde303d66378c81e9483316867f7b0b75d4154d40e05b85b8f7cf47170131979172a6bb1b9677d56cd921a8216e1e82837fe9639ab1f76bb016d84668cd00da052925321f4c035992c80aaf229a1485c6bfe873f5d6a38b37b7674848da2fb0381b386cbeb35ccda26745e7ec1578b90c537138646d9b1b9a11b6baaee276f2fca134257fa57de864c5d6c44ca135ad0ce6c95c15ba964940e26b9340999d0af2eb596e5c4eeb4466ced9d2d6f28eebeba46886fb846a03a2396b4b49d48b46a54519f236c1c472b66b0ee6545b5bbc93857bbd6592e6d6dfc034d6b2acbe45c1666ec87deb90c4244e78bc69ec86665bb8ce40f0557da95f1040b97b2c96b776d51ba06b503a55b712245e6af443ebb8aa212fe44940f21eb17b347bd71346d800d8677c7a17158ac23b7639594e5bddecad8b47fc30e4e94f389da68f4b612a25efb70d42273\"\n}"
+    },
+    {
+      "id": "inventory-003",
+      "note": "reader only: r 1, p 2, 64 byte salt, one line JSON",
+      "passphrase": "cobalt lantern cedar harbor",
+      "saltHex": "11111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111",
+      "ivHex": "c0c1c2c3c4c5c6c7c8c9cacb",
+      "writer": false,
+      "header": {
+        "format": "ghostpay-backup-inventory-v1",
+        "version": 1,
+        "sessionProfile": "standard",
+        "createdAt": "2026-12-24T08:00:00Z",
+        "count": 1,
+        "kdf": {
+          "name": "scrypt",
+          "N": 16384,
+          "r": 1,
+          "p": 2,
+          "dkLen": 32,
+          "salt": "0x11111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111"
+        },
+        "cipher": {
+          "name": "AES-256-GCM",
+          "iv": "0xc0c1c2c3c4c5c6c7c8c9cacb",
+          "tagLength": 128
+        }
+      },
+      "document": {
+        "format": "ghostpay-backup-inventory-v1",
+        "version": 1,
+        "sessionProfile": "standard",
+        "createdAt": "2026-12-24T08:00:00Z",
+        "entries": [
+          {
+            "id": "a-keystore",
+            "kind": "seller-keystore-v1",
+            "filename": "ghostpay-keystore.json",
+            "sha256": "0x04c1b48314bd20bde529d7da2c466d9deee47853032055bf68bf1f85b66da96c",
+            "byteLength": 30,
+            "required": true,
+            "metaAddress": "st:eth:0x034464ea166944d0c9c886e50189af698750b7f07ed64748ed6dc7bac03c36a7de03a1ebf65df04094689dbb07a5880f654cacbb7ad3b7e68bd058fe2ea3db56c3d4"
+          }
+        ]
+      },
+      "file": "{\"format\":\"ghostpay-backup-inventory-v1\",\"version\":1,\"sessionProfile\":\"standard\",\"createdAt\":\"2026-12-24T08:00:00Z\",\"count\":1,\"kdf\":{\"name\":\"scrypt\",\"N\":16384,\"r\":1,\"p\":2,\"dkLen\":32,\"salt\":\"0x11111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111\"},\"cipher\":{\"name\":\"AES-256-GCM\",\"iv\":\"0xc0c1c2c3c4c5c6c7c8c9cacb\",\"tagLength\":128},\"ciphertext\":\"0x7c7f995285dc2c7cd48e2b5ed7d334dbe8bc236f68968e8f2d684068aa9c6e01efe85790d2e657fb8c92eb522bedbdb2a7d78218471fe6b79fd7416f50024f95de6047cab3151e7b33f92c292687e834e0de6a07dac94e23def5d632f2ae0307802a7ec999cff618cd858f2faa6a8f854aa6b9cf31fc4b86814077fa46321dbf88291e7ce1af4dd935a5d8b248578834b742dca7d4532a3e5025b6ae5f37af0358ea21cf219e998478016a3732fbf5aa0c0c7cd4bbf451bad3d52f4118163a130861d0073d128c2622d08f4ba5ffcf15e372fe99771136c677c32acc6602d0e5d613ca33eecd7c00dcaefb190403f8c84128fc5736ee4981b2e56063918b15581981c861a6fbca4acbc4625259e146287da3b269c3e5a15b357a7e28ecaacfa27cdb3eef01f3ea547ad1c20a7156cfdcaa05bb0037143878329770a01dfd86d77105daf3023b8ac56baab25bafa7480ba8190b104d4b040183533825967f8d6caa38d65b32ef729a706fd3d4bac8400327066094a2a16010622b78e241\"}"
+    }
+  ],
+  "invalid": [
+    {
+      "id": "inventory-bad-001",
+      "note": "wrong passphrase",
+      "passphrase": "cobalt lantern cedar harbor!",
+      "error": "error.stealthExport.wrongPassphraseOrModified",
+      "kdf": true,
+      "file": "{\n  \"format\": \"ghostpay-backup-inventory-v1\",\n  \"version\": 1,\n  \"sessionProfile\": \"standard\",\n  \"createdAt\": \"2026-12-24T08:00:00Z\",\n  \"count\": 1,\n  \"kdf\": {\n    \"name\": \"scrypt\",\n    \"N\": 16384,\n    \"r\": 8,\n    \"p\": 1,\n    \"dkLen\": 32,\n    \"salt\": \"0x303132333435363738393a3b3c3d3e3f\"\n  },\n  \"cipher\": {\n    \"name\": \"AES-256-GCM\",\n    \"iv\": \"0xc0c1c2c3c4c5c6c7c8c9cacb\",\n    \"tagLength\": 128\n  },\n  \"ciphertext\": \"0x84a40e321f24791206d2d7793e83f064a4b3ea09655ea43b4222699beb49e8f23594e0ecec9fd65c95982476d361c00353e9e5156504c8121e7070e4e9c8c065fabaada6011bba89af17d193714f797fbb47d09015e4ec55211bc4ad9e7d0aefe0baf641b714f048bbb3e22b22af84b3925a5fb99f87039a2f4a16dd5ae742ba5a86247580282c023f412767cdebdef1d6e1b40a69340ac2383efffa48bc84f5413d6fad008cdb841f42ab10dbae2400365f2112acb411abe23ab82cc915529cbce7ee213124f3075e53189d2a26707d390212d0763139dc81ff87b2fc77ed8446864a839019cc5bc75ad551edd8ccfb7832bcbb6030a48d11aa3656e6fc641670bb019c316542432398b25b3c6c71e3c32d92ee6a064c9d33489c6689bdc2d3497322e92cf011372e625e417328b860fa7eac02b4aef78b47c0b00f3a6defeeebc7cbbeb65c2e2faad5c93c8d9feb4984ad55f6017cbca57118157804dad20802a0bd2ec271a672984b910c9bc61485ab0ea87f6c60a698c0427f68c4\"\n}"
+    },
+    {
+      "id": "inventory-bad-002",
+      "note": "one flipped ciphertext bit",
+      "passphrase": "cobalt lantern cedar harbor",
+      "error": "error.stealthExport.wrongPassphraseOrModified",
+      "kdf": true,
+      "file": "{\n  \"format\": \"ghostpay-backup-inventory-v1\",\n  \"version\": 1,\n  \"sessionProfile\": \"standard\",\n  \"createdAt\": \"2026-12-24T08:00:00Z\",\n  \"count\": 1,\n  \"kdf\": {\n    \"name\": \"scrypt\",\n    \"N\": 16384,\n    \"r\": 8,\n    \"p\": 1,\n    \"dkLen\": 32,\n    \"salt\": \"0x303132333435363738393a3b3c3d3e3f\"\n  },\n  \"cipher\": {\n    \"name\": \"AES-256-GCM\",\n    \"iv\": \"0xc0c1c2c3c4c5c6c7c8c9cacb\",\n    \"tagLength\": 128\n  },\n  \"ciphertext\": \"0x84a40e321f24791206d2d7793e83f064a4b3ea09655ea43b4222699beb49e8f23594e0ecec9fd65c95982476d361c00353e9e5156504c8121e7070e4e9c8c065fabaada6011bba89af17d193714f797fbb47d09015e4ec55211bc4ad9e7d0aefe0baf641b714f048bbb3e22b22af84b3925a5fb99f87039a2f4a16dd5ae742ba5a86247580282c023f412767cdebdef1d6e1b40a69340ac2383efffa48bc84f5413d6fad008cdb841f42ab10dbae2400365f2112acb411abe23ab82cc915529cbce7ee213124f3075e53189d2a26707d390212d0763139dc81ff87b2fc77ed8446864a839019cc5bc75ad551edd8ccfb7832bcbb6030a48d11aa3656e6fc641670bb019c316542432398b25b3c6c71e3c32d92ee6a064c9d33489c6689bdc2d3497322e92cf011372e625e417328b860fa7eac02b4aef78b47c0b00f3a6defeeebc7cbbeb65c2e2faad5c93c8d9feb4984ad55f6017cbca57118157804dad20802a0bd2ec271a672984b910c9bc61485ab0ea87f6c60a698c0427f68c5\"\n}"
+    },
+    {
+      "id": "inventory-bad-003",
+      "note": "ciphertext one byte short",
+      "passphrase": "cobalt lantern cedar harbor",
+      "error": "error.stealthExport.wrongPassphraseOrModified",
+      "kdf": true,
+      "file": "{\n  \"format\": \"ghostpay-backup-inventory-v1\",\n  \"version\": 1,\n  \"sessionProfile\": \"standard\",\n  \"createdAt\": \"2026-12-24T08:00:00Z\",\n  \"count\": 1,\n  \"kdf\": {\n    \"name\": \"scrypt\",\n    \"N\": 16384,\n    \"r\": 8,\n    \"p\": 1,\n    \"dkLen\": 32,\n    \"salt\": \"0x303132333435363738393a3b3c3d3e3f\"\n  },\n  \"cipher\": {\n    \"name\": \"AES-256-GCM\",\n    \"iv\": \"0xc0c1c2c3c4c5c6c7c8c9cacb\",\n    \"tagLength\": 128\n  },\n  \"ciphertext\": \"0x84a40e321f24791206d2d7793e83f064a4b3ea09655ea43b4222699beb49e8f23594e0ecec9fd65c95982476d361c00353e9e5156504c8121e7070e4e9c8c065fabaada6011bba89af17d193714f797fbb47d09015e4ec55211bc4ad9e7d0aefe0baf641b714f048bbb3e22b22af84b3925a5fb99f87039a2f4a16dd5ae742ba5a86247580282c023f412767cdebdef1d6e1b40a69340ac2383efffa48bc84f5413d6fad008cdb841f42ab10dbae2400365f2112acb411abe23ab82cc915529cbce7ee213124f3075e53189d2a26707d390212d0763139dc81ff87b2fc77ed8446864a839019cc5bc75ad551edd8ccfb7832bcbb6030a48d11aa3656e6fc641670bb019c316542432398b25b3c6c71e3c32d92ee6a064c9d33489c6689bdc2d3497322e92cf011372e625e417328b860fa7eac02b4aef78b47c0b00f3a6defeeebc7cbbeb65c2e2faad5c93c8d9feb4984ad55f6017cbca57118157804dad20802a0bd2ec271a672984b910c9bc61485ab0ea87f6c60a698c0427f68\"\n}"
+    },
+    {
+      "id": "inventory-bad-004",
+      "note": "file cut short",
+      "passphrase": "cobalt lantern cedar harbor",
+      "error": "error.stealthExport.invalidFile",
+      "kdf": false,
+      "file": "{\n  \"format\": \"ghostpay-backup-inventory-v1\",\n  \"version\": 1,\n  \"sessionProfile\": \"standard\",\n  \"createdAt\": \"2026-12-24T08:00:00Z\",\n  \"count\": 1,\n  \"kdf\": {\n    \"name\": \"scrypt\",\n    \"N\": 16384,\n    \"r\": 8,\n    \"p\": 1,\n    \"dkLen\": 32,\n    \"salt\": \"0x303132333435363738393a3b3c3d3e3f\"\n  },\n  \"cipher\": {\n    \"name\": \"AES-256-GCM\",\n    \"iv\": \"0xc0c1c2c3c4c5c6c7c8c9cacb\",\n    \"tagLength\": 128\n  },\n  \"ciphertext\": \"0x84a40e321f24791206d2d7793e83f064a4b3ea09655ea43b4222699beb49e8f23594e0ecec9fd65c95982476d361c00353e9e5156504c8121e7070e4e9c8c065fabaada6011bba89af17d193714f797fbb47d09015e4ec55211bc4ad9e7d0aefe0baf641b714f048bbb3e22b22af84b3925a5fb99f87039a2f4a16dd5ae742ba5a86247580282c023f412767cdebdef1d6e1b40a69340ac2383efffa48bc84f5413d6fad008cdb841f42ab10dbae2400365f2112acb411abe23ab82cc915529cbce7ee213124f3075e53189d2a26707d390212d0763139dc81ff87b2fc77ed8446864a839019cc5bc75ad551edd8ccfb7832bcbb6030a48d11aa3656e6fc641670bb019c316542432398b25b3c6c71e3c32d92ee6a064c9d33489c6689bdc2d3497322e92cf011372e625e417328b860fa7eac02b4aef78b47c0b00f3a6defeeebc7cbbeb65c2e2faad5c93c8d9feb4984ad55f6017cbca57118157804dad20802a0bd2ec271a672984b910c9bc61485ab0ea87f6c60a698c0427f68c4"
+    },
+    {
+      "id": "inventory-bad-005",
+      "note": "version 2",
+      "passphrase": "cobalt lantern cedar harbor",
+      "error": "error.stealthExport.unsupportedVersion",
+      "kdf": false,
+      "file": "{\n  \"format\": \"ghostpay-backup-inventory-v1\",\n  \"version\": 2,\n  \"sessionProfile\": \"standard\",\n  \"createdAt\": \"2026-12-24T08:00:00Z\",\n  \"count\": 1,\n  \"kdf\": {\n    \"name\": \"scrypt\",\n    \"N\": 16384,\n    \"r\": 8,\n    \"p\": 1,\n    \"dkLen\": 32,\n    \"salt\": \"0x303132333435363738393a3b3c3d3e3f\"\n  },\n  \"cipher\": {\n    \"name\": \"AES-256-GCM\",\n    \"iv\": \"0xc0c1c2c3c4c5c6c7c8c9cacb\",\n    \"tagLength\": 128\n  },\n  \"ciphertext\": \"0x84a40e321f24791206d2d7793e83f064a4b3ea09655ea43b4222699beb49e8f23594e0ecec9fd65c95982476d361c00353e9e5156504c8121e7070e4e9c8c065fabaada6011bba89af17d193714f797fbb47d09015e4ec55211bc4ad9e7d0aefe0baf641b714f048bbb3e22b22af84b3925a5fb99f87039a2f4a16dd5ae742ba5a86247580282c023f412767cdebdef1d6e1b40a69340ac2383efffa48bc84f5413d6fad008cdb841f42ab10dbae2400365f2112acb411abe23ab82cc915529cbce7ee213124f3075e53189d2a26707d390212d0763139dc81ff87b2fc77ed8446864a839019cc5bc75ad551edd8ccfb7832bcbb6030a48d11aa3656e6fc641670bb019c316542432398b25b3c6c71e3c32d92ee6a064c9d33489c6689bdc2d3497322e92cf011372e625e417328b860fa7eac02b4aef78b47c0b00f3a6defeeebc7cbbeb65c2e2faad5c93c8d9feb4984ad55f6017cbca57118157804dad20802a0bd2ec271a672984b910c9bc61485ab0ea87f6c60a698c0427f68c4\"\n}"
+    },
+    {
+      "id": "inventory-bad-006",
+      "note": "format version 2",
+      "passphrase": "cobalt lantern cedar harbor",
+      "error": "error.stealthExport.unsupportedVersion",
+      "kdf": false,
+      "file": "{\n  \"format\": \"ghostpay-backup-inventory-v2\",\n  \"version\": 1,\n  \"sessionProfile\": \"standard\",\n  \"createdAt\": \"2026-12-24T08:00:00Z\",\n  \"count\": 1,\n  \"kdf\": {\n    \"name\": \"scrypt\",\n    \"N\": 16384,\n    \"r\": 8,\n    \"p\": 1,\n    \"dkLen\": 32,\n    \"salt\": \"0x303132333435363738393a3b3c3d3e3f\"\n  },\n  \"cipher\": {\n    \"name\": \"AES-256-GCM\",\n    \"iv\": \"0xc0c1c2c3c4c5c6c7c8c9cacb\",\n    \"tagLength\": 128\n  },\n  \"ciphertext\": \"0x84a40e321f24791206d2d7793e83f064a4b3ea09655ea43b4222699beb49e8f23594e0ecec9fd65c95982476d361c00353e9e5156504c8121e7070e4e9c8c065fabaada6011bba89af17d193714f797fbb47d09015e4ec55211bc4ad9e7d0aefe0baf641b714f048bbb3e22b22af84b3925a5fb99f87039a2f4a16dd5ae742ba5a86247580282c023f412767cdebdef1d6e1b40a69340ac2383efffa48bc84f5413d6fad008cdb841f42ab10dbae2400365f2112acb411abe23ab82cc915529cbce7ee213124f3075e53189d2a26707d390212d0763139dc81ff87b2fc77ed8446864a839019cc5bc75ad551edd8ccfb7832bcbb6030a48d11aa3656e6fc641670bb019c316542432398b25b3c6c71e3c32d92ee6a064c9d33489c6689bdc2d3497322e92cf011372e625e417328b860fa7eac02b4aef78b47c0b00f3a6defeeebc7cbbeb65c2e2faad5c93c8d9feb4984ad55f6017cbca57118157804dad20802a0bd2ec271a672984b910c9bc61485ab0ea87f6c60a698c0427f68c4\"\n}"
+    },
+    {
+      "id": "inventory-bad-007",
+      "note": "another format",
+      "passphrase": "cobalt lantern cedar harbor",
+      "error": "error.stealthExport.invalidFile",
+      "kdf": false,
+      "file": "{\n  \"format\": \"ghostpay-backup-inventory\",\n  \"version\": 1,\n  \"sessionProfile\": \"standard\",\n  \"createdAt\": \"2026-12-24T08:00:00Z\",\n  \"count\": 1,\n  \"kdf\": {\n    \"name\": \"scrypt\",\n    \"N\": 16384,\n    \"r\": 8,\n    \"p\": 1,\n    \"dkLen\": 32,\n    \"salt\": \"0x303132333435363738393a3b3c3d3e3f\"\n  },\n  \"cipher\": {\n    \"name\": \"AES-256-GCM\",\n    \"iv\": \"0xc0c1c2c3c4c5c6c7c8c9cacb\",\n    \"tagLength\": 128\n  },\n  \"ciphertext\": \"0x84a40e321f24791206d2d7793e83f064a4b3ea09655ea43b4222699beb49e8f23594e0ecec9fd65c95982476d361c00353e9e5156504c8121e7070e4e9c8c065fabaada6011bba89af17d193714f797fbb47d09015e4ec55211bc4ad9e7d0aefe0baf641b714f048bbb3e22b22af84b3925a5fb99f87039a2f4a16dd5ae742ba5a86247580282c023f412767cdebdef1d6e1b40a69340ac2383efffa48bc84f5413d6fad008cdb841f42ab10dbae2400365f2112acb411abe23ab82cc915529cbce7ee213124f3075e53189d2a26707d390212d0763139dc81ff87b2fc77ed8446864a839019cc5bc75ad551edd8ccfb7832bcbb6030a48d11aa3656e6fc641670bb019c316542432398b25b3c6c71e3c32d92ee6a064c9d33489c6689bdc2d3497322e92cf011372e625e417328b860fa7eac02b4aef78b47c0b00f3a6defeeebc7cbbeb65c2e2faad5c93c8d9feb4984ad55f6017cbca57118157804dad20802a0bd2ec271a672984b910c9bc61485ab0ea87f6c60a698c0427f68c4\"\n}"
+    },
+    {
+      "id": "inventory-bad-008",
+      "note": "changed sessionProfile",
+      "passphrase": "cobalt lantern cedar harbor",
+      "error": "error.stealthExport.wrongPassphraseOrModified",
+      "kdf": true,
+      "file": "{\n  \"format\": \"ghostpay-backup-inventory-v1\",\n  \"version\": 1,\n  \"sessionProfile\": \"tor-ephemeral\",\n  \"createdAt\": \"2026-12-24T08:00:00Z\",\n  \"count\": 1,\n  \"kdf\": {\n    \"name\": \"scrypt\",\n    \"N\": 16384,\n    \"r\": 8,\n    \"p\": 1,\n    \"dkLen\": 32,\n    \"salt\": \"0x303132333435363738393a3b3c3d3e3f\"\n  },\n  \"cipher\": {\n    \"name\": \"AES-256-GCM\",\n    \"iv\": \"0xc0c1c2c3c4c5c6c7c8c9cacb\",\n    \"tagLength\": 128\n  },\n  \"ciphertext\": \"0x84a40e321f24791206d2d7793e83f064a4b3ea09655ea43b4222699beb49e8f23594e0ecec9fd65c95982476d361c00353e9e5156504c8121e7070e4e9c8c065fabaada6011bba89af17d193714f797fbb47d09015e4ec55211bc4ad9e7d0aefe0baf641b714f048bbb3e22b22af84b3925a5fb99f87039a2f4a16dd5ae742ba5a86247580282c023f412767cdebdef1d6e1b40a69340ac2383efffa48bc84f5413d6fad008cdb841f42ab10dbae2400365f2112acb411abe23ab82cc915529cbce7ee213124f3075e53189d2a26707d390212d0763139dc81ff87b2fc77ed8446864a839019cc5bc75ad551edd8ccfb7832bcbb6030a48d11aa3656e6fc641670bb019c316542432398b25b3c6c71e3c32d92ee6a064c9d33489c6689bdc2d3497322e92cf011372e625e417328b860fa7eac02b4aef78b47c0b00f3a6defeeebc7cbbeb65c2e2faad5c93c8d9feb4984ad55f6017cbca57118157804dad20802a0bd2ec271a672984b910c9bc61485ab0ea87f6c60a698c0427f68c4\"\n}"
+    },
+    {
+      "id": "inventory-bad-009",
+      "note": "changed createdAt",
+      "passphrase": "cobalt lantern cedar harbor",
+      "error": "error.stealthExport.wrongPassphraseOrModified",
+      "kdf": true,
+      "file": "{\n  \"format\": \"ghostpay-backup-inventory-v1\",\n  \"version\": 1,\n  \"sessionProfile\": \"standard\",\n  \"createdAt\": \"2026-12-24T08:00:01Z\",\n  \"count\": 1,\n  \"kdf\": {\n    \"name\": \"scrypt\",\n    \"N\": 16384,\n    \"r\": 8,\n    \"p\": 1,\n    \"dkLen\": 32,\n    \"salt\": \"0x303132333435363738393a3b3c3d3e3f\"\n  },\n  \"cipher\": {\n    \"name\": \"AES-256-GCM\",\n    \"iv\": \"0xc0c1c2c3c4c5c6c7c8c9cacb\",\n    \"tagLength\": 128\n  },\n  \"ciphertext\": \"0x84a40e321f24791206d2d7793e83f064a4b3ea09655ea43b4222699beb49e8f23594e0ecec9fd65c95982476d361c00353e9e5156504c8121e7070e4e9c8c065fabaada6011bba89af17d193714f797fbb47d09015e4ec55211bc4ad9e7d0aefe0baf641b714f048bbb3e22b22af84b3925a5fb99f87039a2f4a16dd5ae742ba5a86247580282c023f412767cdebdef1d6e1b40a69340ac2383efffa48bc84f5413d6fad008cdb841f42ab10dbae2400365f2112acb411abe23ab82cc915529cbce7ee213124f3075e53189d2a26707d390212d0763139dc81ff87b2fc77ed8446864a839019cc5bc75ad551edd8ccfb7832bcbb6030a48d11aa3656e6fc641670bb019c316542432398b25b3c6c71e3c32d92ee6a064c9d33489c6689bdc2d3497322e92cf011372e625e417328b860fa7eac02b4aef78b47c0b00f3a6defeeebc7cbbeb65c2e2faad5c93c8d9feb4984ad55f6017cbca57118157804dad20802a0bd2ec271a672984b910c9bc61485ab0ea87f6c60a698c0427f68c4\"\n}"
+    },
+    {
+      "id": "inventory-bad-010",
+      "note": "changed count",
+      "passphrase": "cobalt lantern cedar harbor",
+      "error": "error.stealthExport.wrongPassphraseOrModified",
+      "kdf": true,
+      "file": "{\n  \"format\": \"ghostpay-backup-inventory-v1\",\n  \"version\": 1,\n  \"sessionProfile\": \"standard\",\n  \"createdAt\": \"2026-12-24T08:00:00Z\",\n  \"count\": 2,\n  \"kdf\": {\n    \"name\": \"scrypt\",\n    \"N\": 16384,\n    \"r\": 8,\n    \"p\": 1,\n    \"dkLen\": 32,\n    \"salt\": \"0x303132333435363738393a3b3c3d3e3f\"\n  },\n  \"cipher\": {\n    \"name\": \"AES-256-GCM\",\n    \"iv\": \"0xc0c1c2c3c4c5c6c7c8c9cacb\",\n    \"tagLength\": 128\n  },\n  \"ciphertext\": \"0x84a40e321f24791206d2d7793e83f064a4b3ea09655ea43b4222699beb49e8f23594e0ecec9fd65c95982476d361c00353e9e5156504c8121e7070e4e9c8c065fabaada6011bba89af17d193714f797fbb47d09015e4ec55211bc4ad9e7d0aefe0baf641b714f048bbb3e22b22af84b3925a5fb99f87039a2f4a16dd5ae742ba5a86247580282c023f412767cdebdef1d6e1b40a69340ac2383efffa48bc84f5413d6fad008cdb841f42ab10dbae2400365f2112acb411abe23ab82cc915529cbce7ee213124f3075e53189d2a26707d390212d0763139dc81ff87b2fc77ed8446864a839019cc5bc75ad551edd8ccfb7832bcbb6030a48d11aa3656e6fc641670bb019c316542432398b25b3c6c71e3c32d92ee6a064c9d33489c6689bdc2d3497322e92cf011372e625e417328b860fa7eac02b4aef78b47c0b00f3a6defeeebc7cbbeb65c2e2faad5c93c8d9feb4984ad55f6017cbca57118157804dad20802a0bd2ec271a672984b910c9bc61485ab0ea87f6c60a698c0427f68c4\"\n}"
+    },
+    {
+      "id": "inventory-bad-011",
+      "note": "changed salt",
+      "passphrase": "cobalt lantern cedar harbor",
+      "error": "error.stealthExport.wrongPassphraseOrModified",
+      "kdf": true,
+      "file": "{\n  \"format\": \"ghostpay-backup-inventory-v1\",\n  \"version\": 1,\n  \"sessionProfile\": \"standard\",\n  \"createdAt\": \"2026-12-24T08:00:00Z\",\n  \"count\": 1,\n  \"kdf\": {\n    \"name\": \"scrypt\",\n    \"N\": 16384,\n    \"r\": 8,\n    \"p\": 1,\n    \"dkLen\": 32,\n    \"salt\": \"0x303132333435363738393a3b3c3d3e3e\"\n  },\n  \"cipher\": {\n    \"name\": \"AES-256-GCM\",\n    \"iv\": \"0xc0c1c2c3c4c5c6c7c8c9cacb\",\n    \"tagLength\": 128\n  },\n  \"ciphertext\": \"0x84a40e321f24791206d2d7793e83f064a4b3ea09655ea43b4222699beb49e8f23594e0ecec9fd65c95982476d361c00353e9e5156504c8121e7070e4e9c8c065fabaada6011bba89af17d193714f797fbb47d09015e4ec55211bc4ad9e7d0aefe0baf641b714f048bbb3e22b22af84b3925a5fb99f87039a2f4a16dd5ae742ba5a86247580282c023f412767cdebdef1d6e1b40a69340ac2383efffa48bc84f5413d6fad008cdb841f42ab10dbae2400365f2112acb411abe23ab82cc915529cbce7ee213124f3075e53189d2a26707d390212d0763139dc81ff87b2fc77ed8446864a839019cc5bc75ad551edd8ccfb7832bcbb6030a48d11aa3656e6fc641670bb019c316542432398b25b3c6c71e3c32d92ee6a064c9d33489c6689bdc2d3497322e92cf011372e625e417328b860fa7eac02b4aef78b47c0b00f3a6defeeebc7cbbeb65c2e2faad5c93c8d9feb4984ad55f6017cbca57118157804dad20802a0bd2ec271a672984b910c9bc61485ab0ea87f6c60a698c0427f68c4\"\n}"
+    },
+    {
+      "id": "inventory-bad-012",
+      "note": "changed iv",
+      "passphrase": "cobalt lantern cedar harbor",
+      "error": "error.stealthExport.wrongPassphraseOrModified",
+      "kdf": true,
+      "file": "{\n  \"format\": \"ghostpay-backup-inventory-v1\",\n  \"version\": 1,\n  \"sessionProfile\": \"standard\",\n  \"createdAt\": \"2026-12-24T08:00:00Z\",\n  \"count\": 1,\n  \"kdf\": {\n    \"name\": \"scrypt\",\n    \"N\": 16384,\n    \"r\": 8,\n    \"p\": 1,\n    \"dkLen\": 32,\n    \"salt\": \"0x303132333435363738393a3b3c3d3e3f\"\n  },\n  \"cipher\": {\n    \"name\": \"AES-256-GCM\",\n    \"iv\": \"0xc0c1c2c3c4c5c6c7c8c9caca\",\n    \"tagLength\": 128\n  },\n  \"ciphertext\": \"0x84a40e321f24791206d2d7793e83f064a4b3ea09655ea43b4222699beb49e8f23594e0ecec9fd65c95982476d361c00353e9e5156504c8121e7070e4e9c8c065fabaada6011bba89af17d193714f797fbb47d09015e4ec55211bc4ad9e7d0aefe0baf641b714f048bbb3e22b22af84b3925a5fb99f87039a2f4a16dd5ae742ba5a86247580282c023f412767cdebdef1d6e1b40a69340ac2383efffa48bc84f5413d6fad008cdb841f42ab10dbae2400365f2112acb411abe23ab82cc915529cbce7ee213124f3075e53189d2a26707d390212d0763139dc81ff87b2fc77ed8446864a839019cc5bc75ad551edd8ccfb7832bcbb6030a48d11aa3656e6fc641670bb019c316542432398b25b3c6c71e3c32d92ee6a064c9d33489c6689bdc2d3497322e92cf011372e625e417328b860fa7eac02b4aef78b47c0b00f3a6defeeebc7cbbeb65c2e2faad5c93c8d9feb4984ad55f6017cbca57118157804dad20802a0bd2ec271a672984b910c9bc61485ab0ea87f6c60a698c0427f68c4\"\n}"
+    },
+    {
+      "id": "inventory-bad-013",
+      "note": "changed N within bounds",
+      "passphrase": "cobalt lantern cedar harbor",
+      "error": "error.stealthExport.wrongPassphraseOrModified",
+      "kdf": true,
+      "file": "{\n  \"format\": \"ghostpay-backup-inventory-v1\",\n  \"version\": 1,\n  \"sessionProfile\": \"standard\",\n  \"createdAt\": \"2026-12-24T08:00:00Z\",\n  \"count\": 1,\n  \"kdf\": {\n    \"name\": \"scrypt\",\n    \"N\": 32768,\n    \"r\": 8,\n    \"p\": 1,\n    \"dkLen\": 32,\n    \"salt\": \"0x303132333435363738393a3b3c3d3e3f\"\n  },\n  \"cipher\": {\n    \"name\": \"AES-256-GCM\",\n    \"iv\": \"0xc0c1c2c3c4c5c6c7c8c9cacb\",\n    \"tagLength\": 128\n  },\n  \"ciphertext\": \"0x84a40e321f24791206d2d7793e83f064a4b3ea09655ea43b4222699beb49e8f23594e0ecec9fd65c95982476d361c00353e9e5156504c8121e7070e4e9c8c065fabaada6011bba89af17d193714f797fbb47d09015e4ec55211bc4ad9e7d0aefe0baf641b714f048bbb3e22b22af84b3925a5fb99f87039a2f4a16dd5ae742ba5a86247580282c023f412767cdebdef1d6e1b40a69340ac2383efffa48bc84f5413d6fad008cdb841f42ab10dbae2400365f2112acb411abe23ab82cc915529cbce7ee213124f3075e53189d2a26707d390212d0763139dc81ff87b2fc77ed8446864a839019cc5bc75ad551edd8ccfb7832bcbb6030a48d11aa3656e6fc641670bb019c316542432398b25b3c6c71e3c32d92ee6a064c9d33489c6689bdc2d3497322e92cf011372e625e417328b860fa7eac02b4aef78b47c0b00f3a6defeeebc7cbbeb65c2e2faad5c93c8d9feb4984ad55f6017cbca57118157804dad20802a0bd2ec271a672984b910c9bc61485ab0ea87f6c60a698c0427f68c4\"\n}"
+    },
+    {
+      "id": "inventory-bad-014",
+      "note": "N above 2^18",
+      "passphrase": "cobalt lantern cedar harbor",
+      "error": "error.stealthExport.invalidFile",
+      "kdf": false,
+      "file": "{\n  \"format\": \"ghostpay-backup-inventory-v1\",\n  \"version\": 1,\n  \"sessionProfile\": \"standard\",\n  \"createdAt\": \"2026-12-24T08:00:00Z\",\n  \"count\": 1,\n  \"kdf\": {\n    \"name\": \"scrypt\",\n    \"N\": 524288,\n    \"r\": 8,\n    \"p\": 1,\n    \"dkLen\": 32,\n    \"salt\": \"0x303132333435363738393a3b3c3d3e3f\"\n  },\n  \"cipher\": {\n    \"name\": \"AES-256-GCM\",\n    \"iv\": \"0xc0c1c2c3c4c5c6c7c8c9cacb\",\n    \"tagLength\": 128\n  },\n  \"ciphertext\": \"0x84a40e321f24791206d2d7793e83f064a4b3ea09655ea43b4222699beb49e8f23594e0ecec9fd65c95982476d361c00353e9e5156504c8121e7070e4e9c8c065fabaada6011bba89af17d193714f797fbb47d09015e4ec55211bc4ad9e7d0aefe0baf641b714f048bbb3e22b22af84b3925a5fb99f87039a2f4a16dd5ae742ba5a86247580282c023f412767cdebdef1d6e1b40a69340ac2383efffa48bc84f5413d6fad008cdb841f42ab10dbae2400365f2112acb411abe23ab82cc915529cbce7ee213124f3075e53189d2a26707d390212d0763139dc81ff87b2fc77ed8446864a839019cc5bc75ad551edd8ccfb7832bcbb6030a48d11aa3656e6fc641670bb019c316542432398b25b3c6c71e3c32d92ee6a064c9d33489c6689bdc2d3497322e92cf011372e625e417328b860fa7eac02b4aef78b47c0b00f3a6defeeebc7cbbeb65c2e2faad5c93c8d9feb4984ad55f6017cbca57118157804dad20802a0bd2ec271a672984b910c9bc61485ab0ea87f6c60a698c0427f68c4\"\n}"
+    },
+    {
+      "id": "inventory-bad-015",
+      "note": "N below 2^14",
+      "passphrase": "cobalt lantern cedar harbor",
+      "error": "error.stealthExport.invalidFile",
+      "kdf": false,
+      "file": "{\n  \"format\": \"ghostpay-backup-inventory-v1\",\n  \"version\": 1,\n  \"sessionProfile\": \"standard\",\n  \"createdAt\": \"2026-12-24T08:00:00Z\",\n  \"count\": 1,\n  \"kdf\": {\n    \"name\": \"scrypt\",\n    \"N\": 8192,\n    \"r\": 8,\n    \"p\": 1,\n    \"dkLen\": 32,\n    \"salt\": \"0x303132333435363738393a3b3c3d3e3f\"\n  },\n  \"cipher\": {\n    \"name\": \"AES-256-GCM\",\n    \"iv\": \"0xc0c1c2c3c4c5c6c7c8c9cacb\",\n    \"tagLength\": 128\n  },\n  \"ciphertext\": \"0x84a40e321f24791206d2d7793e83f064a4b3ea09655ea43b4222699beb49e8f23594e0ecec9fd65c95982476d361c00353e9e5156504c8121e7070e4e9c8c065fabaada6011bba89af17d193714f797fbb47d09015e4ec55211bc4ad9e7d0aefe0baf641b714f048bbb3e22b22af84b3925a5fb99f87039a2f4a16dd5ae742ba5a86247580282c023f412767cdebdef1d6e1b40a69340ac2383efffa48bc84f5413d6fad008cdb841f42ab10dbae2400365f2112acb411abe23ab82cc915529cbce7ee213124f3075e53189d2a26707d390212d0763139dc81ff87b2fc77ed8446864a839019cc5bc75ad551edd8ccfb7832bcbb6030a48d11aa3656e6fc641670bb019c316542432398b25b3c6c71e3c32d92ee6a064c9d33489c6689bdc2d3497322e92cf011372e625e417328b860fa7eac02b4aef78b47c0b00f3a6defeeebc7cbbeb65c2e2faad5c93c8d9feb4984ad55f6017cbca57118157804dad20802a0bd2ec271a672984b910c9bc61485ab0ea87f6c60a698c0427f68c4\"\n}"
+    },
+    {
+      "id": "inventory-bad-016",
+      "note": "N not a power of two",
+      "passphrase": "cobalt lantern cedar harbor",
+      "error": "error.stealthExport.invalidFile",
+      "kdf": false,
+      "file": "{\n  \"format\": \"ghostpay-backup-inventory-v1\",\n  \"version\": 1,\n  \"sessionProfile\": \"standard\",\n  \"createdAt\": \"2026-12-24T08:00:00Z\",\n  \"count\": 1,\n  \"kdf\": {\n    \"name\": \"scrypt\",\n    \"N\": 24576,\n    \"r\": 8,\n    \"p\": 1,\n    \"dkLen\": 32,\n    \"salt\": \"0x303132333435363738393a3b3c3d3e3f\"\n  },\n  \"cipher\": {\n    \"name\": \"AES-256-GCM\",\n    \"iv\": \"0xc0c1c2c3c4c5c6c7c8c9cacb\",\n    \"tagLength\": 128\n  },\n  \"ciphertext\": \"0x84a40e321f24791206d2d7793e83f064a4b3ea09655ea43b4222699beb49e8f23594e0ecec9fd65c95982476d361c00353e9e5156504c8121e7070e4e9c8c065fabaada6011bba89af17d193714f797fbb47d09015e4ec55211bc4ad9e7d0aefe0baf641b714f048bbb3e22b22af84b3925a5fb99f87039a2f4a16dd5ae742ba5a86247580282c023f412767cdebdef1d6e1b40a69340ac2383efffa48bc84f5413d6fad008cdb841f42ab10dbae2400365f2112acb411abe23ab82cc915529cbce7ee213124f3075e53189d2a26707d390212d0763139dc81ff87b2fc77ed8446864a839019cc5bc75ad551edd8ccfb7832bcbb6030a48d11aa3656e6fc641670bb019c316542432398b25b3c6c71e3c32d92ee6a064c9d33489c6689bdc2d3497322e92cf011372e625e417328b860fa7eac02b4aef78b47c0b00f3a6defeeebc7cbbeb65c2e2faad5c93c8d9feb4984ad55f6017cbca57118157804dad20802a0bd2ec271a672984b910c9bc61485ab0ea87f6c60a698c0427f68c4\"\n}"
+    },
+    {
+      "id": "inventory-bad-017",
+      "note": "r above 8",
+      "passphrase": "cobalt lantern cedar harbor",
+      "error": "error.stealthExport.invalidFile",
+      "kdf": false,
+      "file": "{\n  \"format\": \"ghostpay-backup-inventory-v1\",\n  \"version\": 1,\n  \"sessionProfile\": \"standard\",\n  \"createdAt\": \"2026-12-24T08:00:00Z\",\n  \"count\": 1,\n  \"kdf\": {\n    \"name\": \"scrypt\",\n    \"N\": 16384,\n    \"r\": 9,\n    \"p\": 1,\n    \"dkLen\": 32,\n    \"salt\": \"0x303132333435363738393a3b3c3d3e3f\"\n  },\n  \"cipher\": {\n    \"name\": \"AES-256-GCM\",\n    \"iv\": \"0xc0c1c2c3c4c5c6c7c8c9cacb\",\n    \"tagLength\": 128\n  },\n  \"ciphertext\": \"0x84a40e321f24791206d2d7793e83f064a4b3ea09655ea43b4222699beb49e8f23594e0ecec9fd65c95982476d361c00353e9e5156504c8121e7070e4e9c8c065fabaada6011bba89af17d193714f797fbb47d09015e4ec55211bc4ad9e7d0aefe0baf641b714f048bbb3e22b22af84b3925a5fb99f87039a2f4a16dd5ae742ba5a86247580282c023f412767cdebdef1d6e1b40a69340ac2383efffa48bc84f5413d6fad008cdb841f42ab10dbae2400365f2112acb411abe23ab82cc915529cbce7ee213124f3075e53189d2a26707d390212d0763139dc81ff87b2fc77ed8446864a839019cc5bc75ad551edd8ccfb7832bcbb6030a48d11aa3656e6fc641670bb019c316542432398b25b3c6c71e3c32d92ee6a064c9d33489c6689bdc2d3497322e92cf011372e625e417328b860fa7eac02b4aef78b47c0b00f3a6defeeebc7cbbeb65c2e2faad5c93c8d9feb4984ad55f6017cbca57118157804dad20802a0bd2ec271a672984b910c9bc61485ab0ea87f6c60a698c0427f68c4\"\n}"
+    },
+    {
+      "id": "inventory-bad-018",
+      "note": "r zero",
+      "passphrase": "cobalt lantern cedar harbor",
+      "error": "error.stealthExport.invalidFile",
+      "kdf": false,
+      "file": "{\n  \"format\": \"ghostpay-backup-inventory-v1\",\n  \"version\": 1,\n  \"sessionProfile\": \"standard\",\n  \"createdAt\": \"2026-12-24T08:00:00Z\",\n  \"count\": 1,\n  \"kdf\": {\n    \"name\": \"scrypt\",\n    \"N\": 16384,\n    \"r\": 0,\n    \"p\": 1,\n    \"dkLen\": 32,\n    \"salt\": \"0x303132333435363738393a3b3c3d3e3f\"\n  },\n  \"cipher\": {\n    \"name\": \"AES-256-GCM\",\n    \"iv\": \"0xc0c1c2c3c4c5c6c7c8c9cacb\",\n    \"tagLength\": 128\n  },\n  \"ciphertext\": \"0x84a40e321f24791206d2d7793e83f064a4b3ea09655ea43b4222699beb49e8f23594e0ecec9fd65c95982476d361c00353e9e5156504c8121e7070e4e9c8c065fabaada6011bba89af17d193714f797fbb47d09015e4ec55211bc4ad9e7d0aefe0baf641b714f048bbb3e22b22af84b3925a5fb99f87039a2f4a16dd5ae742ba5a86247580282c023f412767cdebdef1d6e1b40a69340ac2383efffa48bc84f5413d6fad008cdb841f42ab10dbae2400365f2112acb411abe23ab82cc915529cbce7ee213124f3075e53189d2a26707d390212d0763139dc81ff87b2fc77ed8446864a839019cc5bc75ad551edd8ccfb7832bcbb6030a48d11aa3656e6fc641670bb019c316542432398b25b3c6c71e3c32d92ee6a064c9d33489c6689bdc2d3497322e92cf011372e625e417328b860fa7eac02b4aef78b47c0b00f3a6defeeebc7cbbeb65c2e2faad5c93c8d9feb4984ad55f6017cbca57118157804dad20802a0bd2ec271a672984b910c9bc61485ab0ea87f6c60a698c0427f68c4\"\n}"
+    },
+    {
+      "id": "inventory-bad-019",
+      "note": "p above 2",
+      "passphrase": "cobalt lantern cedar harbor",
+      "error": "error.stealthExport.invalidFile",
+      "kdf": false,
+      "file": "{\n  \"format\": \"ghostpay-backup-inventory-v1\",\n  \"version\": 1,\n  \"sessionProfile\": \"standard\",\n  \"createdAt\": \"2026-12-24T08:00:00Z\",\n  \"count\": 1,\n  \"kdf\": {\n    \"name\": \"scrypt\",\n    \"N\": 16384,\n    \"r\": 8,\n    \"p\": 3,\n    \"dkLen\": 32,\n    \"salt\": \"0x303132333435363738393a3b3c3d3e3f\"\n  },\n  \"cipher\": {\n    \"name\": \"AES-256-GCM\",\n    \"iv\": \"0xc0c1c2c3c4c5c6c7c8c9cacb\",\n    \"tagLength\": 128\n  },\n  \"ciphertext\": \"0x84a40e321f24791206d2d7793e83f064a4b3ea09655ea43b4222699beb49e8f23594e0ecec9fd65c95982476d361c00353e9e5156504c8121e7070e4e9c8c065fabaada6011bba89af17d193714f797fbb47d09015e4ec55211bc4ad9e7d0aefe0baf641b714f048bbb3e22b22af84b3925a5fb99f87039a2f4a16dd5ae742ba5a86247580282c023f412767cdebdef1d6e1b40a69340ac2383efffa48bc84f5413d6fad008cdb841f42ab10dbae2400365f2112acb411abe23ab82cc915529cbce7ee213124f3075e53189d2a26707d390212d0763139dc81ff87b2fc77ed8446864a839019cc5bc75ad551edd8ccfb7832bcbb6030a48d11aa3656e6fc641670bb019c316542432398b25b3c6c71e3c32d92ee6a064c9d33489c6689bdc2d3497322e92cf011372e625e417328b860fa7eac02b4aef78b47c0b00f3a6defeeebc7cbbeb65c2e2faad5c93c8d9feb4984ad55f6017cbca57118157804dad20802a0bd2ec271a672984b910c9bc61485ab0ea87f6c60a698c0427f68c4\"\n}"
+    },
+    {
+      "id": "inventory-bad-020",
+      "note": "dkLen 31",
+      "passphrase": "cobalt lantern cedar harbor",
+      "error": "error.stealthExport.invalidFile",
+      "kdf": false,
+      "file": "{\n  \"format\": \"ghostpay-backup-inventory-v1\",\n  \"version\": 1,\n  \"sessionProfile\": \"standard\",\n  \"createdAt\": \"2026-12-24T08:00:00Z\",\n  \"count\": 1,\n  \"kdf\": {\n    \"name\": \"scrypt\",\n    \"N\": 16384,\n    \"r\": 8,\n    \"p\": 1,\n    \"dkLen\": 31,\n    \"salt\": \"0x303132333435363738393a3b3c3d3e3f\"\n  },\n  \"cipher\": {\n    \"name\": \"AES-256-GCM\",\n    \"iv\": \"0xc0c1c2c3c4c5c6c7c8c9cacb\",\n    \"tagLength\": 128\n  },\n  \"ciphertext\": \"0x84a40e321f24791206d2d7793e83f064a4b3ea09655ea43b4222699beb49e8f23594e0ecec9fd65c95982476d361c00353e9e5156504c8121e7070e4e9c8c065fabaada6011bba89af17d193714f797fbb47d09015e4ec55211bc4ad9e7d0aefe0baf641b714f048bbb3e22b22af84b3925a5fb99f87039a2f4a16dd5ae742ba5a86247580282c023f412767cdebdef1d6e1b40a69340ac2383efffa48bc84f5413d6fad008cdb841f42ab10dbae2400365f2112acb411abe23ab82cc915529cbce7ee213124f3075e53189d2a26707d390212d0763139dc81ff87b2fc77ed8446864a839019cc5bc75ad551edd8ccfb7832bcbb6030a48d11aa3656e6fc641670bb019c316542432398b25b3c6c71e3c32d92ee6a064c9d33489c6689bdc2d3497322e92cf011372e625e417328b860fa7eac02b4aef78b47c0b00f3a6defeeebc7cbbeb65c2e2faad5c93c8d9feb4984ad55f6017cbca57118157804dad20802a0bd2ec271a672984b910c9bc61485ab0ea87f6c60a698c0427f68c4\"\n}"
+    },
+    {
+      "id": "inventory-bad-021",
+      "note": "salt of 15 bytes",
+      "passphrase": "cobalt lantern cedar harbor",
+      "error": "error.stealthExport.invalidFile",
+      "kdf": false,
+      "file": "{\n  \"format\": \"ghostpay-backup-inventory-v1\",\n  \"version\": 1,\n  \"sessionProfile\": \"standard\",\n  \"createdAt\": \"2026-12-24T08:00:00Z\",\n  \"count\": 1,\n  \"kdf\": {\n    \"name\": \"scrypt\",\n    \"N\": 16384,\n    \"r\": 8,\n    \"p\": 1,\n    \"dkLen\": 32,\n    \"salt\": \"0x303132333435363738393a3b3c3d3e\"\n  },\n  \"cipher\": {\n    \"name\": \"AES-256-GCM\",\n    \"iv\": \"0xc0c1c2c3c4c5c6c7c8c9cacb\",\n    \"tagLength\": 128\n  },\n  \"ciphertext\": \"0x84a40e321f24791206d2d7793e83f064a4b3ea09655ea43b4222699beb49e8f23594e0ecec9fd65c95982476d361c00353e9e5156504c8121e7070e4e9c8c065fabaada6011bba89af17d193714f797fbb47d09015e4ec55211bc4ad9e7d0aefe0baf641b714f048bbb3e22b22af84b3925a5fb99f87039a2f4a16dd5ae742ba5a86247580282c023f412767cdebdef1d6e1b40a69340ac2383efffa48bc84f5413d6fad008cdb841f42ab10dbae2400365f2112acb411abe23ab82cc915529cbce7ee213124f3075e53189d2a26707d390212d0763139dc81ff87b2fc77ed8446864a839019cc5bc75ad551edd8ccfb7832bcbb6030a48d11aa3656e6fc641670bb019c316542432398b25b3c6c71e3c32d92ee6a064c9d33489c6689bdc2d3497322e92cf011372e625e417328b860fa7eac02b4aef78b47c0b00f3a6defeeebc7cbbeb65c2e2faad5c93c8d9feb4984ad55f6017cbca57118157804dad20802a0bd2ec271a672984b910c9bc61485ab0ea87f6c60a698c0427f68c4\"\n}"
+    },
+    {
+      "id": "inventory-bad-022",
+      "note": "salt of 65 bytes",
+      "passphrase": "cobalt lantern cedar harbor",
+      "error": "error.stealthExport.invalidFile",
+      "kdf": false,
+      "file": "{\n  \"format\": \"ghostpay-backup-inventory-v1\",\n  \"version\": 1,\n  \"sessionProfile\": \"standard\",\n  \"createdAt\": \"2026-12-24T08:00:00Z\",\n  \"count\": 1,\n  \"kdf\": {\n    \"name\": \"scrypt\",\n    \"N\": 16384,\n    \"r\": 8,\n    \"p\": 1,\n    \"dkLen\": 32,\n    \"salt\": \"0x1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111\"\n  },\n  \"cipher\": {\n    \"name\": \"AES-256-GCM\",\n    \"iv\": \"0xc0c1c2c3c4c5c6c7c8c9cacb\",\n    \"tagLength\": 128\n  },\n  \"ciphertext\": \"0x84a40e321f24791206d2d7793e83f064a4b3ea09655ea43b4222699beb49e8f23594e0ecec9fd65c95982476d361c00353e9e5156504c8121e7070e4e9c8c065fabaada6011bba89af17d193714f797fbb47d09015e4ec55211bc4ad9e7d0aefe0baf641b714f048bbb3e22b22af84b3925a5fb99f87039a2f4a16dd5ae742ba5a86247580282c023f412767cdebdef1d6e1b40a69340ac2383efffa48bc84f5413d6fad008cdb841f42ab10dbae2400365f2112acb411abe23ab82cc915529cbce7ee213124f3075e53189d2a26707d390212d0763139dc81ff87b2fc77ed8446864a839019cc5bc75ad551edd8ccfb7832bcbb6030a48d11aa3656e6fc641670bb019c316542432398b25b3c6c71e3c32d92ee6a064c9d33489c6689bdc2d3497322e92cf011372e625e417328b860fa7eac02b4aef78b47c0b00f3a6defeeebc7cbbeb65c2e2faad5c93c8d9feb4984ad55f6017cbca57118157804dad20802a0bd2ec271a672984b910c9bc61485ab0ea87f6c60a698c0427f68c4\"\n}"
+    },
+    {
+      "id": "inventory-bad-023",
+      "note": "iv of 11 bytes",
+      "passphrase": "cobalt lantern cedar harbor",
+      "error": "error.stealthExport.invalidFile",
+      "kdf": false,
+      "file": "{\n  \"format\": \"ghostpay-backup-inventory-v1\",\n  \"version\": 1,\n  \"sessionProfile\": \"standard\",\n  \"createdAt\": \"2026-12-24T08:00:00Z\",\n  \"count\": 1,\n  \"kdf\": {\n    \"name\": \"scrypt\",\n    \"N\": 16384,\n    \"r\": 8,\n    \"p\": 1,\n    \"dkLen\": 32,\n    \"salt\": \"0x303132333435363738393a3b3c3d3e3f\"\n  },\n  \"cipher\": {\n    \"name\": \"AES-256-GCM\",\n    \"iv\": \"0xc0c1c2c3c4c5c6c7c8c9ca\",\n    \"tagLength\": 128\n  },\n  \"ciphertext\": \"0x84a40e321f24791206d2d7793e83f064a4b3ea09655ea43b4222699beb49e8f23594e0ecec9fd65c95982476d361c00353e9e5156504c8121e7070e4e9c8c065fabaada6011bba89af17d193714f797fbb47d09015e4ec55211bc4ad9e7d0aefe0baf641b714f048bbb3e22b22af84b3925a5fb99f87039a2f4a16dd5ae742ba5a86247580282c023f412767cdebdef1d6e1b40a69340ac2383efffa48bc84f5413d6fad008cdb841f42ab10dbae2400365f2112acb411abe23ab82cc915529cbce7ee213124f3075e53189d2a26707d390212d0763139dc81ff87b2fc77ed8446864a839019cc5bc75ad551edd8ccfb7832bcbb6030a48d11aa3656e6fc641670bb019c316542432398b25b3c6c71e3c32d92ee6a064c9d33489c6689bdc2d3497322e92cf011372e625e417328b860fa7eac02b4aef78b47c0b00f3a6defeeebc7cbbeb65c2e2faad5c93c8d9feb4984ad55f6017cbca57118157804dad20802a0bd2ec271a672984b910c9bc61485ab0ea87f6c60a698c0427f68c4\"\n}"
+    },
+    {
+      "id": "inventory-bad-024",
+      "note": "tagLength 96",
+      "passphrase": "cobalt lantern cedar harbor",
+      "error": "error.stealthExport.invalidFile",
+      "kdf": false,
+      "file": "{\n  \"format\": \"ghostpay-backup-inventory-v1\",\n  \"version\": 1,\n  \"sessionProfile\": \"standard\",\n  \"createdAt\": \"2026-12-24T08:00:00Z\",\n  \"count\": 1,\n  \"kdf\": {\n    \"name\": \"scrypt\",\n    \"N\": 16384,\n    \"r\": 8,\n    \"p\": 1,\n    \"dkLen\": 32,\n    \"salt\": \"0x303132333435363738393a3b3c3d3e3f\"\n  },\n  \"cipher\": {\n    \"name\": \"AES-256-GCM\",\n    \"iv\": \"0xc0c1c2c3c4c5c6c7c8c9cacb\",\n    \"tagLength\": 96\n  },\n  \"ciphertext\": \"0x84a40e321f24791206d2d7793e83f064a4b3ea09655ea43b4222699beb49e8f23594e0ecec9fd65c95982476d361c00353e9e5156504c8121e7070e4e9c8c065fabaada6011bba89af17d193714f797fbb47d09015e4ec55211bc4ad9e7d0aefe0baf641b714f048bbb3e22b22af84b3925a5fb99f87039a2f4a16dd5ae742ba5a86247580282c023f412767cdebdef1d6e1b40a69340ac2383efffa48bc84f5413d6fad008cdb841f42ab10dbae2400365f2112acb411abe23ab82cc915529cbce7ee213124f3075e53189d2a26707d390212d0763139dc81ff87b2fc77ed8446864a839019cc5bc75ad551edd8ccfb7832bcbb6030a48d11aa3656e6fc641670bb019c316542432398b25b3c6c71e3c32d92ee6a064c9d33489c6689bdc2d3497322e92cf011372e625e417328b860fa7eac02b4aef78b47c0b00f3a6defeeebc7cbbeb65c2e2faad5c93c8d9feb4984ad55f6017cbca57118157804dad20802a0bd2ec271a672984b910c9bc61485ab0ea87f6c60a698c0427f68c4\"\n}"
+    },
+    {
+      "id": "inventory-bad-025",
+      "note": "uppercase ciphertext hex",
+      "passphrase": "cobalt lantern cedar harbor",
+      "error": "error.stealthExport.invalidFile",
+      "kdf": false,
+      "file": "{\n  \"format\": \"ghostpay-backup-inventory-v1\",\n  \"version\": 1,\n  \"sessionProfile\": \"standard\",\n  \"createdAt\": \"2026-12-24T08:00:00Z\",\n  \"count\": 1,\n  \"kdf\": {\n    \"name\": \"scrypt\",\n    \"N\": 16384,\n    \"r\": 8,\n    \"p\": 1,\n    \"dkLen\": 32,\n    \"salt\": \"0x303132333435363738393a3b3c3d3e3f\"\n  },\n  \"cipher\": {\n    \"name\": \"AES-256-GCM\",\n    \"iv\": \"0xc0c1c2c3c4c5c6c7c8c9cacb\",\n    \"tagLength\": 128\n  },\n  \"ciphertext\": \"0x84A40E321F24791206D2D7793E83F064A4B3EA09655EA43B4222699BEB49E8F23594E0ECEC9FD65C95982476D361C00353E9E5156504C8121E7070E4E9C8C065FABAADA6011BBA89AF17D193714F797FBB47D09015E4EC55211BC4AD9E7D0AEFE0BAF641B714F048BBB3E22B22AF84B3925A5FB99F87039A2F4A16DD5AE742BA5A86247580282C023F412767CDEBDEF1D6E1B40A69340AC2383EFFFA48BC84F5413D6FAD008CDB841F42AB10DBAE2400365F2112ACB411ABE23AB82CC915529CBCE7EE213124F3075E53189D2A26707D390212D0763139DC81FF87B2FC77ED8446864A839019CC5BC75AD551EDD8CCFB7832BCBB6030A48D11AA3656E6FC641670BB019C316542432398B25B3C6C71E3C32D92EE6A064C9D33489C6689BDC2D3497322E92CF011372E625E417328B860FA7EAC02B4AEF78B47C0B00F3A6DEFEEEBC7CBBEB65C2E2FAAD5C93C8D9FEB4984AD55F6017CBCA57118157804DAD20802A0BD2EC271A672984B910C9BC61485AB0EA87F6C60A698C0427F68C4\"\n}"
+    },
+    {
+      "id": "inventory-bad-026",
+      "note": "ciphertext of 17 bytes",
+      "passphrase": "cobalt lantern cedar harbor",
+      "error": "error.stealthExport.invalidFile",
+      "kdf": false,
+      "file": "{\n  \"format\": \"ghostpay-backup-inventory-v1\",\n  \"version\": 1,\n  \"sessionProfile\": \"standard\",\n  \"createdAt\": \"2026-12-24T08:00:00Z\",\n  \"count\": 1,\n  \"kdf\": {\n    \"name\": \"scrypt\",\n    \"N\": 16384,\n    \"r\": 8,\n    \"p\": 1,\n    \"dkLen\": 32,\n    \"salt\": \"0x303132333435363738393a3b3c3d3e3f\"\n  },\n  \"cipher\": {\n    \"name\": \"AES-256-GCM\",\n    \"iv\": \"0xc0c1c2c3c4c5c6c7c8c9cacb\",\n    \"tagLength\": 128\n  },\n  \"ciphertext\": \"0x84a40e321f24791206d2d7793e83f064a4\"\n}"
+    },
+    {
+      "id": "inventory-bad-027",
+      "note": "unknown outer key",
+      "passphrase": "cobalt lantern cedar harbor",
+      "error": "error.stealthExport.invalidFile",
+      "kdf": false,
+      "file": "{\n  \"format\": \"ghostpay-backup-inventory-v1\",\n  \"version\": 1,\n  \"sessionProfile\": \"standard\",\n  \"createdAt\": \"2026-12-24T08:00:00Z\",\n  \"count\": 1,\n  \"kdf\": {\n    \"name\": \"scrypt\",\n    \"N\": 16384,\n    \"r\": 8,\n    \"p\": 1,\n    \"dkLen\": 32,\n    \"salt\": \"0x303132333435363738393a3b3c3d3e3f\"\n  },\n  \"cipher\": {\n    \"name\": \"AES-256-GCM\",\n    \"iv\": \"0xc0c1c2c3c4c5c6c7c8c9cacb\",\n    \"tagLength\": 128\n  },\n  \"ciphertext\": \"0x84a40e321f24791206d2d7793e83f064a4b3ea09655ea43b4222699beb49e8f23594e0ecec9fd65c95982476d361c00353e9e5156504c8121e7070e4e9c8c065fabaada6011bba89af17d193714f797fbb47d09015e4ec55211bc4ad9e7d0aefe0baf641b714f048bbb3e22b22af84b3925a5fb99f87039a2f4a16dd5ae742ba5a86247580282c023f412767cdebdef1d6e1b40a69340ac2383efffa48bc84f5413d6fad008cdb841f42ab10dbae2400365f2112acb411abe23ab82cc915529cbce7ee213124f3075e53189d2a26707d390212d0763139dc81ff87b2fc77ed8446864a839019cc5bc75ad551edd8ccfb7832bcbb6030a48d11aa3656e6fc641670bb019c316542432398b25b3c6c71e3c32d92ee6a064c9d33489c6689bdc2d3497322e92cf011372e625e417328b860fa7eac02b4aef78b47c0b00f3a6defeeebc7cbbeb65c2e2faad5c93c8d9feb4984ad55f6017cbca57118157804dad20802a0bd2ec271a672984b910c9bc61485ab0ea87f6c60a698c0427f68c4\",\n  \"note\": \"x\"\n}"
+    },
+    {
+      "id": "inventory-bad-028",
+      "note": "duplicate outer key",
+      "passphrase": "cobalt lantern cedar harbor",
+      "error": "error.stealthExport.invalidFile",
+      "kdf": false,
+      "file": "{\n  \"format\": \"ghostpay-backup-inventory-v1\",\n  \"version\": 1,\n  \"version\": 1,\n  \"sessionProfile\": \"standard\",\n  \"createdAt\": \"2026-12-24T08:00:00Z\",\n  \"count\": 1,\n  \"kdf\": {\n    \"name\": \"scrypt\",\n    \"N\": 16384,\n    \"r\": 8,\n    \"p\": 1,\n    \"dkLen\": 32,\n    \"salt\": \"0x303132333435363738393a3b3c3d3e3f\"\n  },\n  \"cipher\": {\n    \"name\": \"AES-256-GCM\",\n    \"iv\": \"0xc0c1c2c3c4c5c6c7c8c9cacb\",\n    \"tagLength\": 128\n  },\n  \"ciphertext\": \"0x84a40e321f24791206d2d7793e83f064a4b3ea09655ea43b4222699beb49e8f23594e0ecec9fd65c95982476d361c00353e9e5156504c8121e7070e4e9c8c065fabaada6011bba89af17d193714f797fbb47d09015e4ec55211bc4ad9e7d0aefe0baf641b714f048bbb3e22b22af84b3925a5fb99f87039a2f4a16dd5ae742ba5a86247580282c023f412767cdebdef1d6e1b40a69340ac2383efffa48bc84f5413d6fad008cdb841f42ab10dbae2400365f2112acb411abe23ab82cc915529cbce7ee213124f3075e53189d2a26707d390212d0763139dc81ff87b2fc77ed8446864a839019cc5bc75ad551edd8ccfb7832bcbb6030a48d11aa3656e6fc641670bb019c316542432398b25b3c6c71e3c32d92ee6a064c9d33489c6689bdc2d3497322e92cf011372e625e417328b860fa7eac02b4aef78b47c0b00f3a6defeeebc7cbbeb65c2e2faad5c93c8d9feb4984ad55f6017cbca57118157804dad20802a0bd2ec271a672984b910c9bc61485ab0ea87f6c60a698c0427f68c4\"\n}"
+    },
+    {
+      "id": "inventory-bad-029",
+      "note": "sealed under another domain",
+      "passphrase": "cobalt lantern cedar harbor",
+      "error": "error.stealthExport.wrongPassphraseOrModified",
+      "kdf": true,
+      "file": "{\n  \"format\": \"ghostpay-backup-inventory-v1\",\n  \"version\": 1,\n  \"sessionProfile\": \"standard\",\n  \"createdAt\": \"2026-12-24T08:00:00Z\",\n  \"count\": 1,\n  \"kdf\": {\n    \"name\": \"scrypt\",\n    \"N\": 16384,\n    \"r\": 8,\n    \"p\": 1,\n    \"dkLen\": 32,\n    \"salt\": \"0x303132333435363738393a3b3c3d3e3f\"\n  },\n  \"cipher\": {\n    \"name\": \"AES-256-GCM\",\n    \"iv\": \"0xc0c1c2c3c4c5c6c7c8c9cacb\",\n    \"tagLength\": 128\n  },\n  \"ciphertext\": \"0x84a40e321f24791206d2d7793e83f064a4b3ea09655ea43b4222699beb49e8f23594e0ecec9fd65c95982476d361c00353e9e5156504c8121e7070e4e9c8c065fabaada6011bba89af17d193714f797fbb47d09015e4ec55211bc4ad9e7d0aefe0baf641b714f048bbb3e22b22af84b3925a5fb99f87039a2f4a16dd5ae742ba5a86247580282c023f412767cdebdef1d6e1b40a69340ac2383efffa48bc84f5413d6fad008cdb841f42ab10dbae2400365f2112acb411abe23ab82cc915529cbce7ee213124f3075e53189d2a26707d390212d0763139dc81ff87b2fc77ed8446864a839019cc5bc75ad551edd8ccfb7832bcbb6030a48d11aa3656e6fc641670bb019c316542432398b25b3c6c71e3c32d92ee6a064c9d33489c6689bdc2d3497322e92cf011372e625e417328b860fa7eac02b4aef78b47c0b00f3a6defeeebc7cbbeb65c2e2faad5c93c8d9feb4984ad55f6017cbca57118157804dad20802a0bd2ec271a672984b910c9b674e2dcfe6009de2eb6752af24e21a55\"\n}"
+    },
+    {
+      "id": "inventory-bad-030",
+      "note": "authentic, body not canonical",
+      "passphrase": "cobalt lantern cedar harbor",
+      "error": "error.stealthExport.invalidFile",
+      "kdf": true,
+      "file": "{\n  \"format\": \"ghostpay-backup-inventory-v1\",\n  \"version\": 1,\n  \"sessionProfile\": \"standard\",\n  \"createdAt\": \"2026-12-24T08:00:00Z\",\n  \"count\": 1,\n  \"kdf\": {\n    \"name\": \"scrypt\",\n    \"N\": 16384,\n    \"r\": 8,\n    \"p\": 1,\n    \"dkLen\": 32,\n    \"salt\": \"0x303132333435363738393a3b3c3d3e3f\"\n  },\n  \"cipher\": {\n    \"name\": \"AES-256-GCM\",\n    \"iv\": \"0xc0c1c2c3c4c5c6c7c8c9cacb\",\n    \"tagLength\": 128\n  },\n  \"ciphertext\": \"0x84a649390522621e1083cf1865fab23dabf6864c2950b4715a3878caea00ebe22a85e1ffe4d8d84697df6e72c97bd44010e4ac03791bd0181e3835ebe3d4da28a4fde9b41203b4c8a25c968c6b577363bf08999044ada0566b4e95aa8b701fa7f9f2e457ba08f642e7bcbc327daf84b1df1f09abb68255dd7c1b5fdf42f549fe5480617f8e20670338177763c9ecdba5d5e5b45a6a345b936269f1f41ae0d5a0156062fb5e8fd18c1b45ab47d9aa72016b597117fdb81cacb03ab82ec74150dda0f4ad322527bd175e2f4e927c377a39351745866a2529c597bbdafaed7cfdd115c5459bdc5bdf08de4e9610acd7cbb87817ebbd2530e1c651f42641adee3b4161b208c82b60471424cab21c717f35b08b6ccff83f0157c47f02df6690af8083112071e937f2043266305d44727de93cff7baf54e8f9a3df47c6b25f626ae8b9e9c69eebb70e2f26fdd19d3cdbcee549d3fb56f00170bdf12f17497800db835102fab328c026aa7098088f3384ce6357c9624111e3791a751d58d0a442388aae6f7e683d8778b119cefc951ddb63b547f9edab8edf848264fef81122cfbe32d3\"\n}"
+    },
+    {
+      "id": "inventory-bad-031",
+      "note": "authentic, count differs from entries",
+      "passphrase": "cobalt lantern cedar harbor",
+      "error": "error.stealthExport.invalidFile",
+      "kdf": true,
+      "file": "{\n  \"format\": \"ghostpay-backup-inventory-v1\",\n  \"version\": 1,\n  \"sessionProfile\": \"standard\",\n  \"createdAt\": \"2026-12-24T08:00:00Z\",\n  \"count\": 2,\n  \"kdf\": {\n    \"name\": \"scrypt\",\n    \"N\": 16384,\n    \"r\": 8,\n    \"p\": 1,\n    \"dkLen\": 32,\n    \"salt\": \"0x303132333435363738393a3b3c3d3e3f\"\n  },\n  \"cipher\": {\n    \"name\": \"AES-256-GCM\",\n    \"iv\": \"0xc0c1c2c3c4c5c6c7c8c9cacb\",\n    \"tagLength\": 128\n  },\n  \"ciphertext\": \"0x84a40e321f24791206d2d7793e83f064a4b3ea09655ea43b4222699beb49e8f23594e0ecec9fd65c95982476d361c00353e9e5156504c8121e7070e4e9c8c065fabaada6011bba89af17d193714f797fbb47d09015e4ec55211bc4ad9e7d0aefe0baf641b714f048bbb3e22b22af84b3925a5fb99f87039a2f4a16dd5ae742ba5a86247580282c023f412767cdebdef1d6e1b40a69340ac2383efffa48bc84f5413d6fad008cdb841f42ab10dbae2400365f2112acb411abe23ab82cc915529cbce7ee213124f3075e53189d2a26707d390212d0763139dc81ff87b2fc77ed8446864a839019cc5bc75ad551edd8ccfb7832bcbb6030a48d11aa3656e6fc641670bb019c316542432398b25b3c6c71e3c32d92ee6a064c9d33489c6689bdc2d3497322e92cf011372e625e417328b860fa7eac02b4aef78b47c0b00f3a6defeeebc7cbbeb65c2e2faad5c93c8d9feb4984ad55f6017cbca57118157804dad20802a0bd2ec271a672984b910c9bdfb072c5e06996cbcfbce4610dde8047\"\n}"
+    },
+    {
+      "id": "inventory-bad-032",
+      "note": "authentic, entries not sorted",
+      "passphrase": "cobalt lantern cedar harbor",
+      "error": "error.stealthExport.invalidFile",
+      "kdf": true,
+      "file": "{\n  \"format\": \"ghostpay-backup-inventory-v1\",\n  \"version\": 1,\n  \"sessionProfile\": \"standard\",\n  \"createdAt\": \"2026-12-24T08:00:00Z\",\n  \"count\": 2,\n  \"kdf\": {\n    \"name\": \"scrypt\",\n    \"N\": 16384,\n    \"r\": 8,\n    \"p\": 1,\n    \"dkLen\": 32,\n    \"salt\": \"0x303132333435363738393a3b3c3d3e3f\"\n  },\n  \"cipher\": {\n    \"name\": \"AES-256-GCM\",\n    \"iv\": \"0xc0c1c2c3c4c5c6c7c8c9cacb\",\n    \"tagLength\": 128\n  },\n  \"ciphertext\": \"0x84a40e321f24791206d2d7793e83f064a4b3ea09655ea43b42226893eb49edf33898e0c4e5d8ce5e83ca7f2b8c37d60b46a1e01171129e474e7236e1e9d3de26afb5b7b64640f49cea51d98b714f737ff00f8fdd10afae136a45c4e4d97048e7f3e4e941bc45a805a2bfa13931b78ae28b5a4ab4aa8b4a852b4a119a12e847ff42cf7270df6c3573681161348afd9dfac2a4f9043824529b3125f7f14aed87f1156467fa5083d6884c47f84b8ff02c01360e2717a3b948a8b035e478cb4751c8eae4ba776373f0540f5b4e982d27712c6d56158675663ad3d4fedbeea826ee851485198d9d4dcc5dc65e8f04b88297a87b34bfee3660aa8d43a83056eaf9604777b805993763161775cabe1b747e36bed43dc9f96e510ac5720c8a30c1ab93970a3372ae7ba3416232705056303fe974eb3cf001e2a9f1cb1987b545653ae1ebec939eeee1582c23f686cf698b9ee41d84fc51fd082bb8a6201b487c07d8d05555f6bf2e9175f925c8088930d6ce310198664217e0254e75145fddfb0577c3b47e78737cd457e7139daadd1f9c70d816c65822457b1cc84785cdd6d364cf7b35843fdb02f01b525f96104352968a20f1b3beefbf0c3b72607b797bc2b4693c8aac0e1d33652550dffe9e2ec8de1269185c6ac853a445c54bf095ca1f4d50865974ea9a6e555f49fdbed0744d784f45cc873554963259cf93e9c931f0bc723f419b507b0e94de6d8a019f882388266f7ea9f2bab623dcd72c5702a122ee1cda128cc685480f8c412c828d11625a1a2441672af45374ef26e604c6d9edf9dad80b1cddfc8c4f3066a870049f30536d85c64ebe3e21975f1a98881cd96522864c1a958a4a2500b29a81ef12e509be134fa2af38f15b69f015d29504dcc084c3b15e8838fd1bafc58488418d8298899f2a3d1e71b2fe9e384d0e59a973f275be15bf00ad3d4cda1c3b8781206c8d25c84f21d982dc7f1a97169c389d969e332b225077630f69f45be793654ca6408e68471526a90c591e63c2b8384a4b867aa296d7b2a7ed2ad5731847d1164880872d4115\"\n}"
+    },
+    {
+      "id": "inventory-bad-033",
+      "note": "authentic, unknown body key",
+      "passphrase": "cobalt lantern cedar harbor",
+      "error": "error.stealthExport.invalidFile",
+      "kdf": true,
+      "file": "{\n  \"format\": \"ghostpay-backup-inventory-v1\",\n  \"version\": 1,\n  \"sessionProfile\": \"standard\",\n  \"createdAt\": \"2026-12-24T08:00:00Z\",\n  \"count\": 1,\n  \"kdf\": {\n    \"name\": \"scrypt\",\n    \"N\": 16384,\n    \"r\": 8,\n    \"p\": 1,\n    \"dkLen\": 32,\n    \"salt\": \"0x303132333435363738393a3b3c3d3e3f\"\n  },\n  \"cipher\": {\n    \"name\": \"AES-256-GCM\",\n    \"iv\": \"0xc0c1c2c3c4c5c6c7c8c9cacb\",\n    \"tagLength\": 128\n  },\n  \"ciphertext\": \"0x84a40e321f24791206d2d7793e83f064a4b3ea09655ea43b4222699beb49e8f23594e0ecec9fd65c95982476d361c00353e9e5156504c8121e7070e4e9c8c065fabaada6011bba89af17d193714f797fbb47d09015e4ec55211bc4ad9e7d0aefe0baf641b714f048bbb3e22b22af84b3925a5fb99f87039a2f4a16dd5ae742ba5a86247580282c023f412767cdebdef1d6e1b40a69340ac2383efffa48bc84f5413d6fad008cdb841f42ab10dbae2400365f2112acb411abe23ab82cc915529cbce7ee213124f3075e53189d2a26707d390212d0763139dc81ff87b2fc77ed8446864a839019cc5bc75ad551edd8ccfb7832bcbb6030a48d11aa3656e6fc641670bb019c316542432398b25b3c6c71e3c32d92ee6a064c9d33489c6689bdc2d3497322e92cf011372e625e417328b860fa7eac02b4aef78b47c0b00f3a6defeeebc7cbbeb65c2e2faad5c93c8d9feb4984ad55f6017cbca57118157804dad20802a0bd2ec271a672984b910ccadb6d4792650456ef70058c647d286180d70514e461db81c5c7a3\"\n}"
+    },
+    {
+      "id": "inventory-bad-034",
+      "note": "authentic, filename with \"..\"",
+      "passphrase": "cobalt lantern cedar harbor",
+      "error": "error.stealthExport.invalidFile",
+      "kdf": true,
+      "file": "{\n  \"format\": \"ghostpay-backup-inventory-v1\",\n  \"version\": 1,\n  \"sessionProfile\": \"standard\",\n  \"createdAt\": \"2026-12-24T08:00:00Z\",\n  \"count\": 1,\n  \"kdf\": {\n    \"name\": \"scrypt\",\n    \"N\": 16384,\n    \"r\": 8,\n    \"p\": 1,\n    \"dkLen\": 32,\n    \"salt\": \"0x303132333435363738393a3b3c3d3e3f\"\n  },\n  \"cipher\": {\n    \"name\": \"AES-256-GCM\",\n    \"iv\": \"0xc0c1c2c3c4c5c6c7c8c9cacb\",\n    \"tagLength\": 128\n  },\n  \"ciphertext\": \"0x84a40e321f24791206d2d7793e83f064a4b3ea09655ea43b4222699beb49e8f23594e0ecec9fd65c959e6237ca66df0c08e8ac197855865f0d3835ebe3d4da28a4fde6ee014af186e65e8ec8715e7a61bb17d1d91bf4f1456c5383f38d2044a6b0faf850af26e043bbb3bc2e31b78ae28b054eacb6d957907a0a51cb56f154af51d566248e2c30026f4c7069c1b8daf5d0e6b5073c360c98396af2f21ceed7f5476032fa528dd6844d13ad168fff7656300b2445a8b648f9e269ec7c9f46569deae2b8766175f05302571dc4222770793f0017837e3d398383fc8be8f976edd646861b88ca1ecf5bca0cd200bb82c8a92b33eeea3337a78310fd6257fcb6235670ab4791213510022a88f40c756221f5da39c9a9394054857742d937c6aed38f107226eb6cae013734360f177073e86fad2eaa03e4aaf18d1ac1e058663defb2bfc698b9b25a7f23acd69a61dbcee21a8fa804f2072de8fe214d0f673f962713453b65dcdafb39c2371bd44ded7c\"\n}"
+    }
+  ]
+}
