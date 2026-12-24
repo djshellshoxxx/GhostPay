@@ -77,13 +77,25 @@ export function isIdempotentJsonRpcBody(body: BodyInit | null | undefined): bool
 }
 
 /**
+ * SOCKS5 CONNECT reply bytes worth retrying on a fresh circuit: general failure, network/host
+ * unreachable, connection refused, TTL expired (RFC 1928) and the Tor onion-service replies F0
+ * (descriptor not found), F2 (introduction failed), F3 (rendezvous failed) and F7 (introduction timed
+ * out) from https://spec.torproject.org/socks-extensions. Everything else (ruleset denial 0x02, command
+ * or address type unsupported, F1 invalid descriptor, F4/F5 client authorization, F6 invalid address and
+ * any unlisted byte) is permanent for this destination, so retrying only repeats the same CONNECT.
+ */
+const TRANSIENT_SOCKS_REPLIES: ReadonlySet<number> = new Set([0x01, 0x03, 0x04, 0x05, 0x06, 0xf0, 0xf2, 0xf3, 0xf7]);
+
+/**
  * True ONLY for transient Tor circuit, proxy connection, timeout, or upstream 429/5xx failures.
  * Configuration errors, local-DNS refusals, proxy auth failures, invalid `.onion` URLs, 3xx redirects,
- * blocked self-tests, `AbortError`, and HTTP 4xx client errors are NEVER retryable.
+ * blocked self-tests, `AbortError`, permanent or unlisted SOCKS CONNECT replies and HTTP 4xx client
+ * errors are NEVER retryable. A `SOCKS_REPLY` without a reply byte (handshake violation) stays retryable.
  */
 export function isTorRetryableError(err: unknown): boolean {
   if (err instanceof DOMException && err.name === 'AbortError') return false;
   if (err instanceof NetTransportError) {
+    if (err.code === 'SOCKS_REPLY' && err.socksReply !== undefined) return TRANSIENT_SOCKS_REPLIES.has(err.socksReply);
     return err.code === 'PROXY_CONNECT' || err.code === 'SOCKS_REPLY';
   }
   if (err instanceof RpcHttpError) {
