@@ -10,6 +10,7 @@ import { deriveStealthKeysFromSeed } from './keys.js';
 import { encodeMetaAddress } from './meta-address.js';
 import { MEMO_PROGRAM, MEMO_PROGRAM_V1, SYSTEM_PROGRAM, TOKEN_PROGRAM } from './programs.js';
 import { legacyMessageToJson, MockRpc } from './rpc.mock.testutil.js';
+import { getTransaction } from './rpc.js';
 import {
   creditsFor,
   fetchAnnouncements,
@@ -48,6 +49,8 @@ interface ChainTx {
   signature: string;
   slot: number;
   failed?: boolean;
+  /** `memo` of the signature listing; left out when undefined, like a server that does not report it. */
+  memo?: string | null;
   response: unknown;
 }
 
@@ -95,7 +98,12 @@ function chainRpc(txs: ChainTx[], head = 1000): MockRpc {
       if (cfg.before !== undefined) start = sorted.findIndex((t) => t.signature === cfg.before) + 1;
       return sorted
         .slice(start, start + cfg.limit)
-        .map((t) => ({ signature: t.signature, slot: t.slot, err: t.failed === true ? {} : null }));
+        .map((t) => ({
+          signature: t.signature,
+          slot: t.slot,
+          err: t.failed === true ? {} : null,
+          ...(t.memo === undefined ? {} : { memo: t.memo }),
+        }));
     },
     getTransaction: (params) => sorted.find((t) => t.signature === params[0])?.response ?? null,
   });
@@ -348,6 +356,60 @@ describe('Solana adapter scan over mock RPC', () => {
     );
     ac2.abort();
     expect(await code(() => collect(it2))).toBe('ABORTED');
+  });
+
+  /** The fixture chain with the memo text a server lists, plus transactions of other programs' users. */
+  async function listedChain(): Promise<{ txs: ChainTx[]; downloads: (rpc: MockRpc) => unknown[] }> {
+    const { txs } = await fixtureChain();
+    const listed = await Promise.all(txs.map(async (t) => {
+      const tx = await getTransaction(chainRpc(txs), t.signature);
+      const memos = tx === null ? [] : memosOf(tx);
+      return { ...t, memo: memos.length === 0 ? null : memos.map((m) => `[${utf8ToBytes(m).length}] ${m}`).join('; ') };
+    }));
+    const other = (signature: string, slot: number, memo: string | null): ChainTx => ({ signature, slot, memo, response: null });
+    return {
+      txs: [...listed, other('other-text', 210, '[5] hello'), other('other-none', 211, null), other('unparseable', 212, '[4] (unparseable)')],
+      downloads: (rpc) => rpc.calls.filter((c) => c.method === 'getTransaction').map((c) => c.params[0]),
+    };
+  }
+
+  it('downloads only transactions whose listed memo can be an announcement and finds the same payments', async () => {
+    const { txs, downloads } = await listedChain();
+    const all = chainRpc(txs.map((t) => { const silent = { ...t }; delete silent.memo; return silent; }));
+    const some = chainRpc(txs);
+    const scan = (rpc: MockRpc) =>
+      collect(scanAnnouncements(fetchAnnouncements(rpc, { fromSlot: 0n }), alice.viewSecret, alice.spendPublicKey));
+    const expected = await scan(all);
+    expect(expected.map((f) => f.signature)).toEqual(['spl', 'sol']);
+    expect((await scan(some)).map((f) => [f.signature, f.stealthAddress])).toEqual(expected.map((f) => [f.signature, f.stealthAddress]));
+    expect(downloads(all)).toEqual(expect.arrayContaining(['other-text', 'other-none', 'unparseable']));
+    expect(downloads(some)).toEqual(expect.arrayContaining(['spl', 'sol']));
+    for (const s of ['other-text', 'other-none', 'unparseable']) expect(downloads(some)).not.toContain(s);
+  });
+
+  it('finds an announcement listed after another memo of the same transaction', async () => {
+    const { txs, downloads } = await listedChain();
+    const rpc = chainRpc(txs.map((t) => (t.signature === 'sol' ? { ...t, memo: `[2] hi; ${t.memo ?? ''}` } : t)));
+    await collect(fetchAnnouncements(rpc, { fromSlot: 0n }));
+    expect(downloads(rpc)).toContain('sol');
+  });
+
+  it('downloads transactions without memo text when the page shows no memo at all or a malformed one', async () => {
+    const { txs, downloads } = await listedChain();
+    const nulls = chainRpc(txs.map((t) => ({ ...t, memo: null })));
+    expect((await collect(fetchAnnouncements(nulls, { fromSlot: 0n }))).map((r) => r.signature)).toContain('sol');
+    expect(downloads(nulls)).toContain('other-none');
+    const odd = chainRpc(txs.map((t) => (t.signature === 'sol' ? { ...t, memo: 7 as never } : t)));
+    expect((await collect(fetchAnnouncements(odd, { fromSlot: 0n }))).map((r) => r.signature)).toContain('sol');
+  });
+
+  it('reports each finished page with the oldest slot reached', async () => {
+    const { txs } = await listedChain();
+    const pages: { pages: number; oldestSlot: bigint }[] = [];
+    await collect(fetchAnnouncements(chainRpc(txs), { fromSlot: 0n, pageLimit: 3, onPage: (p) => pages.push(p) }));
+    const slots = txs.map((t) => BigInt(t.slot)).sort((a, b) => (a < b ? 1 : -1));
+    expect(pages.slice(0, 2)).toEqual([{ pages: 1, oldestSlot: slots[2] }, { pages: 2, oldestSlot: slots[5] }]);
+    expect(pages.at(-1)?.oldestSlot).toBe(slots.at(-1));
   });
 
   it('skips transactions the RPC no longer returns', async () => {

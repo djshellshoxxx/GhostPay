@@ -3,7 +3,7 @@ import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { makeServices, renderWith } from '../../test/render';
-import { DEST, SEED_A, mockChain, walletA, type MockChain } from './fixtures.testutil';
+import { DEST, FUNDED_SLOT, SEED_A, mockChain, walletA, type MockChain } from './fixtures.testutil';
 import { MAINNET_GENESIS } from './network';
 import { SolanaView } from './SolanaView';
 
@@ -13,7 +13,7 @@ async function setup(over: Partial<Pick<MockChain, 'failMethod' | 'genesis'>> = 
   const chain = mockChain('localnet', walletA());
   Object.assign(chain, over);
   const user = userEvent.setup();
-  renderWith(<SolanaView />, makeServices({ fetchFn: chain.fetchFn }));
+  renderWith(<SolanaView />, makeServices({ fetchFn: (url, init) => chain.fetchFn(url, init) }));
   await user.selectOptions(screen.getByLabelText('Network'), 'localnet');
   await user.type(screen.getByLabelText(/RPC server URL/), 'http://127.0.0.1:8899');
   return { chain, user };
@@ -119,6 +119,34 @@ describe('SolanaView', () => {
     await screen.findByText(/The server accepted transaction/);
     expect(chain.broadcasts).toHaveLength(1);
     expect(chain.broadcasts[0]).toMatch(/^[A-Za-z0-9+/=]+$/);
+  });
+
+  it('shows how far a long scan has come, then the result', async () => {
+    const { chain, user } = await setup();
+    const inner = chain.fetchFn;
+    let release = (): void => undefined;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    let pages = 0;
+    Object.assign(chain, {
+      fetchFn: async (url: string, init: RequestInit) => {
+        const { id, method } = JSON.parse(init.body as string) as { id: number; method: string };
+        if (method !== 'getSignaturesForAddress') return inner(url, init);
+        if (pages++ > 0) {
+          await gate;
+          return inner(url, init);
+        }
+        const page = Array.from({ length: 1000 }, (_, i) => ({ signature: `other${i}`, slot: FUNDED_SLOT + 50, err: null, memo: '[2] hi' }));
+        return new Response(JSON.stringify({ id, result: page }));
+      },
+    });
+    await importSeed(user);
+    await user.type(screen.getByLabelText(/First slot/), '20');
+    await user.click(screen.getByRole('button', { name: 'Scan' }));
+    expect(await screen.findByText(`Checked back to slot ${FUNDED_SLOT + 50}. The scan ends at slot 20.`)).toBeTruthy();
+    release();
+    await screen.findByText(/1 funded payment/);
+    expect(screen.queryByText(/Checked back to slot/)).toBeNull();
+    expect(pages).toBe(2);
   });
 
   it('validates scanned destinations before filling them', async () => {
