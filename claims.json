@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-24T12:40:20Z",
+  "updated_at": "2026-12-24T12:40:45Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -537,6 +537,28 @@
       "coordinator": "C3",
       "claimed_at": "2026-12-24T12:40:20Z",
       "heartbeat_at": "2026-12-24T12:40:20Z"
+    },
+    {
+      "id": "C4",
+      "worker": "payment-recovery-qualification",
+      "status": "active",
+      "base_sha": "211f0f8ef",
+      "branch": "nodata/gallant-lovelace-4kuvid",
+      "scope": "Payment recovery qualification: one end-to-end matrix on a local chain and the built web app for REC-P1-04 (late payment after expiry) and REC-P1-07 (interrupted sweep, backup round trip, reorg, wrong chain). Failing-test-first fixes in the owned library files only.",
+      "paths": [
+        "apps/web/e2e/recovery-matrix/** (new, with its own Playwright config and runner)",
+        "packages/ux-vault/** (except the backup-inventory vectors held by W3-VECTORS2)",
+        "apps/web/src/lib/{sweep,sweepAttemptJournal,sweepJournalSalvage,attemptStatus,transactionOutcome,keystore,backupInventory,recoveryFile,stealthExport,paymentKeyExport}.ts and their tests",
+        "apps/web/src/lib/reconciliation*.ts, apps/web/src/lib/privateScan*.ts and their tests",
+        "docs/audits/payment-recovery-qualification-20261224.md (new)"
+      ],
+      "shared_interfaces": "none planned",
+      "dependencies": "#1083 (stacked until it is on main). Does not touch Pay/Scan/Sweep views, AppShell, locales, existing e2e specs, browser-devnet.sh, #1098, #1097, #1101, #1087, #1078 or the swarm-03 vectors. P-M1 and P-M2 (2026-11-28) name sweep.ts and sweepAttemptJournal.ts; the owner assigned those files to C4 on 2026-12-24.",
+      "acceptance": "Each matrix case has a test path and an actual result; no skipped case is reported as a pass; one command reruns the matrix.",
+      "integration": "one draft PR, marked ready for lane C1; not merged by C4",
+      "coordinator": "ghostpay-c4-recovery",
+      "heartbeat_at": "2026-12-24T12:40:45Z",
+      "claimed_at": "2026-12-24T12:40:24Z"
     }
   ],
   "observed_external": [
