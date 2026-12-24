@@ -43,6 +43,7 @@ Nothing running.
 ## Open owner questions
 1. Hosted Actions billing or spending limit (blocks every job, including #1061 and any new PR).
 2. `apps/web/src/lib/displayText.ts` keeps its own script list and hostile-character class. The three new `address-safety` rejections (noncharacter, U+2800, more than four stacked marks) therefore only flag a line in the web view and are not shown as visible `U+XXXX` markers. Latin mixed with Armenian, Cherokee, Coptic or Lisu is unmarked in both places (`packages/address-safety/DEVIATIONS.md` items 8 and 8a). Needs a web-owner decision.
+   Update, 2026-12-24: #1074 landed together with this note. It marks those mixed-alphabet words in both places and shows U+2800 and noncharacters as markers. Only the stacked-marks part is still open.
 
 ## Next unblocked
 - If the owner wants the 5 skipped external-pools tests proven, build their contracts and circuits and run both workspaces with `REQUIRE_ANVIL=1`.

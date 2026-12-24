@@ -75,4 +75,11 @@ test('rejects SHA skew across workflows and between root and subpath actions', (
   });
   assert.notEqual(subpath.status, 0);
   assert.match(subpath.stdout, /SHA skew for actions\/cache/);
+
+  const spelling = runChecker({
+    '.github/workflows/a.yml': `      - uses: actions/checkout@${SHA_A} # v7.0.1\n`,
+    '.github/workflows/b.yml': `      - uses: Actions/Checkout@${SHA_B} # v7.0.0\n`,
+  });
+  assert.notEqual(spelling.status, 0);
+  assert.match(spelling.stdout, /SHA skew for actions\/checkout/);
 });

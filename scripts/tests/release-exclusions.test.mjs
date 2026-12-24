@@ -64,6 +64,8 @@ test('each stopped product module is attributed to that product', () => {
   assert.equal(stoppedProductForModule('../../packages/ux-links/src/sub/../tip.ts#export')?.id, 'F01');
   assert.equal(stoppedProductForModule('../../packages/ux-fiat/dist/index.js#main')?.id, 'F13');
   assert.equal(stoppedProductForModule('virtual:file:///repo/packages/ux-fiat/dist/index.js?v=2')?.id, 'F13');
+  assert.equal(stoppedProductForModule('src/#x/GhostStore.tsx')?.id, 'F02');
+  assert.equal(stoppedProductForModule('file:///repo/#1/packages/ux-fiat/dist/index.js')?.id, 'F13');
   assert.equal(stoppedProductForModule('../../packages/ux-fiat/../core-crypto/dist/index.js'), undefined);
 });
 

@@ -2,6 +2,8 @@
 
 ## Autonomous Batch 6 — Pages verifier hardening, action SHA-skew guard, PR #1071 & register reconciliation · 2026-12-22 UTC
 
+> Update, 2026-12-24: this section describes the Batch 6 branch on its own. It landed together with #1002, #1070 (parse5 8.1.1, a lockfile change), #1071, #1073, #1074 and #1075, so the lines below that call those pull requests unmerged, untouched or active are out of date.
+
 - **Branch & base:** `autonomous/batch-6-20261222` branched from `origin/main` `a9a42a2562fbdea8e1bb7bd023950b7e7e884e39`. Enforced `STOP_WORK_20261125.md`, `OWNER_SCOPE_20261215_PPV2_HOLD.md`, and `SCOPE_RECONCILIATION_20261216.md`: zero new third-party deps, zero lockfile changes, zero edits to stopped products, canceled FHE, paused PPv2, deferred RAILGUN, frozen P14, or active PR `#1074`/`#1075` paths.
 - **Changes completed (all TDD red→green where applicable):**
   - **Pages static-site verifier hardening (`scripts/pages/verify-pages-site.{mjs,test.mjs}`):**
@@ -141,5 +143,5 @@ Source-pinned on 2026-12-03 by the docs-salvage worker. Replaces the unfilled te
   - `npm audit --omit=dev --audit-level=high` exits 0 with `found 0 vulnerabilities` (run 2026-12-06 on a fresh `npm ci --ignore-scripts`, registry reachable). The earlier 2026-12-03 result (14 high, root advisory `ws` GHSA-37g9-w4hg-h9qr) no longer reproduces. This is the CI `ts-check` gate. See [spot check](../audits/post-consolidation-spot-check-20261203.md).
   - `REVIEWED_LOCALES` is empty: all non-English catalogs are machine drafts.
   - Release trust roots and pinned policy deployments are empty; no qualified public deployment exists.
-  - Sweep attempt journal is now durable `localStorage` with cross-tab re-read (REC-P1-03, 2026-12-09; no Web Locks, see register); invoice-expired ledger state and refund authority remain open (REC-P1-04/05).
+  - Sweep attempt journal is now durable `localStorage` with cross-tab re-read (REC-P1-03, 2026-12-09; it now also uses a Web Lock and an IndexedDB snapshot, see register); invoice-expired ledger state and refund authority remain open (REC-P1-04/05).
 - Next action: lead decides on the `ws` advisory and branch protection; then pick an unclaimed scoped core task from the register. Re-verify any statement here against source before relying on it.

@@ -14,7 +14,7 @@ For each donor PR, `gh api` diff, then `git apply --check` of every non-test, no
 
 | Donor | Result |
 | --- | --- |
-| #947 | `apps/web/src/lib/sweepAttemptStore.ts` (562 lines), `state.sweep.multitab.test.ts`, `Sweep.wp1.test.tsx` and `e2e/sweep-two-page.spec.ts` are on this tree. Covered. The register row REC-P1-03 and `docs/ai/HANDOFF.md` still say "no Web Locks"; that wording is stale against `sweepAttemptStore.ts` (not edited here). |
+| #947 | `apps/web/src/lib/sweepAttemptStore.ts` (562 lines), `state.sweep.multitab.test.ts`, `Sweep.wp1.test.tsx` and `e2e/sweep-two-page.spec.ts` are on this tree. Covered. The register row REC-P1-03 and `docs/ai/HANDOFF.md` still say "no Web Locks"; that wording is stale against `sweepAttemptStore.ts` (not edited by this check; both were corrected in the batch that landed it). |
 | #940 | Web (`matchCover`, `scanCursorSlot`, `scanMatches`) and chain-adapters (`deepscan`, `verify`) hunks are integrated. CLI `scan.ts` has the same protections in another shape: `matchesCheckpoint` compares block number and lowercase hash on both providers, and the `--out` collision check exists. `scanSpam.ts` and `scan-report.ts` differ from the donor base. The donor's CLI test file `packages/cli/src/c08.scanDiscovery.test.ts` is not on this tree. |
 | #885 | `approvalGeneration`, `errors`, `transactionOutcome` integrated. `payExec.ts`, `Pay.tsx`, `pay.ts`, `txGuard.ts` differ from the donor base; `e2e/c06-wallet-authorization.spec.ts` passed on #1033. |
 | #847 | `errors`, `pay.ts`, `ux-core/errors.ts` integrated. `payExec.ts`, `Pay.tsx`, `settings.ts`, `rpc.ts`, `fetchTransport.ts`, `help.html` differ from the donor base. `apps/relayer/src/config.ts` (1 line) is missing; the relayer is outside the no-backend beta. |

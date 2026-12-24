@@ -157,66 +157,55 @@ export function scanHtml(html) {
   return { live, scripts, problems };
 }
 
-/** Extracts HTML attribute key/value pairs from a `<meta ...>` tag body (lowercase keys). */
-function parseTagAttrs(attrText) {
+/** HTML whitespace. JavaScript `\s` also matches characters such as U+00A0, which a browser reads as part of a name or value. */
+const HTML_SPACE = /[\t\n\f\r ]/;
+
+/**
+ * Reads the attributes of the start tag whose name ends at `i`, following the HTML tokenizer: lowercase names, the
+ * first of a repeated name wins, values are not trimmed. Returns null when the document ends inside the tag, which a
+ * browser drops. Every pass of the outer loop consumes input, so malformed markup cannot stall it.
+ */
+function readTagAttrs(html, i) {
   const attrs = new Map();
-  let i = 0;
-  const n = attrText.length;
+  const n = html.length;
+  const until = (stop) => { const from = i; while (i < n && !stop(html[i])) i++; return html.slice(from, i); };
+  const skipSpace = () => until((ch) => !HTML_SPACE.test(ch));
   while (i < n) {
-    while (i < n && /[\s/]/.test(attrText[i])) i++;
-    if (i >= n) break;
-    const nameStart = i;
-    while (i < n && !/[\s=/>]/.test(attrText[i])) i++;
-    const name = attrText.slice(nameStart, i).toLowerCase();
-    while (i < n && /\s/.test(attrText[i])) i++;
+    until((ch) => !HTML_SPACE.test(ch) && ch !== '/');
+    if (i >= n) return null;
+    if (html[i] === '>') return { attrs, end: i + 1 };
+    // A leading `=` belongs to the name.
+    const first = html[i++];
+    const name = (first + until((ch) => HTML_SPACE.test(ch) || ch === '/' || ch === '>' || ch === '=')).toLowerCase();
     let value = '';
-    if (attrText[i] === '=') {
+    skipSpace();
+    if (html[i] === '=') {
       i++;
-      while (i < n && /\s/.test(attrText[i])) i++;
-      if (attrText[i] === '"' || attrText[i] === "'") {
-        const quote = attrText[i++];
-        const valStart = i;
-        while (i < n && attrText[i] !== quote) i++;
-        value = attrText.slice(valStart, i);
-        if (i < n) i++;
-      } else {
-        const valStart = i;
-        while (i < n && !/[\s>]/.test(attrText[i])) i++;
-        value = attrText.slice(valStart, i);
-      }
+      skipSpace();
+      const quote = html[i];
+      if (quote === '"' || quote === "'") {
+        i++;
+        value = until((ch) => ch === quote);
+        i++;
+      } else value = until((ch) => HTML_SPACE.test(ch) || ch === '>');
     }
-    if (name !== '' && !attrs.has(name)) attrs.set(name, value);
+    if (!attrs.has(name)) attrs.set(name, value);
   }
-  return attrs;
+  return null;
 }
 
-/** Collects every `<meta http-equiv="Content-Security-Policy">` content value in quote-aware tag scanning. */
+/**
+ * Collects the content of every meta tag whose attributes a browser would read as a Content-Security-Policy. It does not
+ * track where the tag sits, so one inside `<title>`, `<noscript>` or another tag's attribute also counts.
+ */
 function findCspMetaPolicies(liveHtml) {
   const policies = [];
-  let i = 0;
-  while (i < liveHtml.length) {
-    const lt = liveHtml.indexOf('<', i);
-    if (lt === -1) break;
-    if (!/^<meta(?=[\s/>])/i.test(liveHtml.slice(lt, lt + 6))) {
-      i = lt + 1;
-      continue;
-    }
-    let k = lt + 5;
-    let quote = '';
-    let prev = '';
-    for (; k < liveHtml.length; k++) {
-      const ch = liveHtml[k];
-      if (quote !== '') { if (ch === quote) quote = ''; continue; }
-      if ((ch === '"' || ch === "'") && prev === '=') { quote = ch; continue; }
-      if (ch === '>') break;
-      if (!/\s/.test(ch)) prev = ch;
-    }
-    if (k >= liveHtml.length) break;
-    const attrs = parseTagAttrs(liveHtml.slice(lt + 5, k));
-    if ((attrs.get('http-equiv') ?? '').trim().toLowerCase() === 'content-security-policy') {
-      policies.push(attrs.get('content') ?? '');
-    }
-    i = k + 1;
+  const metaStart = /<meta(?=[\t\n\f\r />])/gi;
+  for (let m = metaStart.exec(liveHtml); m !== null; m = metaStart.exec(liveHtml)) {
+    const tag = readTagAttrs(liveHtml, metaStart.lastIndex);
+    if (tag === null) break;
+    if (tag.attrs.get('http-equiv')?.toLowerCase() === 'content-security-policy') policies.push(tag.attrs.get('content') ?? '');
+    metaStart.lastIndex = tag.end;
   }
   return policies;
 }
@@ -293,8 +282,8 @@ export function checkLeanReport(report) {
         problems.push(`lean report module ${id} has a missing or malformed renderedLength`);
         continue;
       }
-      const normalized = normalizeModuleId(id);
-      if (rendered > 0 && EXCLUDED_MODULE.test(normalized)) problems.push(`excluded module rendered into the site: ${id}`);
+      // The raw id is tested too: `#` or `?` in a directory name would otherwise hide everything after it.
+      if (rendered > 0 && [normalizeModuleId(id), id.replaceAll('\\', '/')].some((path) => EXCLUDED_MODULE.test(path))) problems.push(`excluded module rendered into the site: ${id}`);
     }
   }
   return problems;

@@ -31,8 +31,9 @@ while IFS= read -r file; do
         echo "ERROR $file:$lineno: action is not pinned to a 40-hex commit SHA: $ref"; status=1
         continue
       fi
-      repo="${BASH_REMATCH[1]}"
       sha="${BASH_REMATCH[3]}"
+      # GitHub reads owner and repository names without regard to case.
+      repo="$(printf '%s' "${BASH_REMATCH[1]}" | tr '[:upper:]' '[:lower:]')"
       if [[ ! "$rest" =~ \#[[:space:]]*v[0-9] ]]; then
         echo "ERROR $file:$lineno: pinned SHA has no '# vX.Y.Z' version comment: $ref"; status=1
       fi
