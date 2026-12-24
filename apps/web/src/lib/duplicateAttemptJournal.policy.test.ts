@@ -10,7 +10,8 @@ import {
   type AttemptStorage, type WalletAttempt,
 } from './duplicateAttemptJournal';
 
-import { updateJournalSnapshot } from './attemptJournalStorage';
+import { enablePaymentGuards, updateJournalSnapshot } from './attemptJournalStorage';
+import { encodeGuards } from './attemptJournalGuards';
 import { createTestLocks } from '../test/locks';
 import { MockWallet } from '../test/mockWallet';
 import { connectWallet, sendViaWallet } from './wallet';
@@ -505,28 +506,44 @@ describe('REV-I6: serialized capacity and late completion boundaries', () => {
   });
 
   it('retains a late digest in memory instead of committing an oversized dismissed row', async () => {
+    const guardCap = 5_000_000; // Dismissed guards have their own byte bound, in their compact stored form.
     const pending = unknown(200);
-    const rows = sizedRecords(cap - admissionSize - growth).map((a) => ({ ...a, key: pending.key }));
-    const raw = JSON.stringify([...rows, pending]);
-    localStorage.setItem(ATTEMPT_JOURNAL_KEY, raw);
-    await clearAttemptLocked(pending.key, true);
+    const late = { ...pending, txDigest: keyOf(9999) };
+    const hash = keyOf(9000);
+    const guard = (n: number): WalletAttempt => ({
+      ...completed({ ...unknown(n), createdAt: 1, key: pending.key }, keyOf(100_000 + n)),
+      txDigest: keyOf(200_000 + n), nonce: 0,
+      replacements: Array.from({ length: 8 }, (_unused, i) => keyOf(300_000 + n * 8 + i)),
+    });
+    const size = (guards: readonly WalletAttempt[]): number => encodeGuards(guards).length;
+    const rowSize = size([guard(1000), guard(1001)]) - size([guard(1000)]);
+    const fixed = size([completed(pending, hash)]);
+    const rows = Array.from({ length: Math.floor((guardCap - fixed) / rowSize) }, (_unused, n) => guard(1000 + n));
+    // Fill the remaining gap with timestamp digits so that the hash fits exactly and the late digest cannot.
+    let gap = guardCap - size([...rows, completed(pending, hash)]);
+    for (let i = 0; gap > 0; i++) {
+      const extra = Math.min(12, gap);
+      rows[i] = { ...rows[i]!, createdAt: 10 ** extra };
+      gap -= extra;
+    }
+    expect(size([...rows, completed(pending, hash)])).toBe(guardCap);
+    expect(size([...rows, completed(late, hash)])).toBeGreaterThan(guardCap);
+    const raw = encodeGuards([...rows, pending]);
+    await enablePaymentGuards();
+    await updateJournalSnapshot(() => ({ snapshot: '[]', dismissed: raw, result: undefined }));
     const readGuard = async () => (await updateJournalSnapshot((snapshot, dismissed) => ({
       snapshot: snapshot as string, result: dismissed,
     }))).result;
-    expect(await readGuard()).toBe(raw);
-    const late = { ...pending, txDigest: keyOf(9999) };
-    const hash = keyOf(9000);
-    expect(length([...rows, completed(late, hash)])).toBeGreaterThan(cap);
     await expect(finishReturnedAttempt(late, hash)).rejects.toThrow();
     expect(readReturnedAttempts()).toEqual([completed(late, hash)]);
     expect((await diagnoseAttemptJournal()).complete).toBe(false);
     expect(await readGuard()).toBe(raw);
     // Free space in the synthetic fixture, then prove retry drains exactly this retained hash.
-    await updateJournalSnapshot(() => ({ snapshot: '[]', dismissed: JSON.stringify([...rows.slice(1), pending]), result: undefined }));
+    await updateJournalSnapshot(() => ({ snapshot: '[]', dismissed: encodeGuards([...rows.slice(1), pending]), result: undefined }));
     await retryReturnedAttempts();
     expect(readReturnedAttempts()).toEqual([]);
-    expect(await readGuard()).toBe(JSON.stringify([...rows.slice(1), completed(late, hash)]));
-  });
+    expect(await readGuard()).toBe(encodeGuards([...rows.slice(1), completed(late, hash)]));
+  }, 60_000);
 
   it('preflights exact-fit admission without changing bytes or allocating an attempt ID', () => {
     const rows = sizedRecords(cap - admissionSize - growth);
@@ -1164,7 +1181,7 @@ describe('REV-I6: serialized capacity and late completion boundaries', () => {
       } finally {
         remove.mockRestore();
       }
-      expect(puts).toEqual([[savedRaw, 'snapshot'], [legacyRaw, 'dismissed-payments']]);
+      expect(puts).toEqual([[savedRaw, 'snapshot'], [encodeGuards([stale]), 'dismissed-payments']]);
       expect(write).not.toHaveBeenCalled();
       expect(await readCommitted()).toBe(savedRaw);
       expect(window.localStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBe(savedRaw);
@@ -1190,7 +1207,7 @@ describe('REV-I6: serialized capacity and late completion boundaries', () => {
       expect(reopened.readAttempts()).toEqual(expected);
       expect(window.sessionStorage.getItem(ATTEMPT_JOURNAL_KEY)).toBeNull();
       expect(reopened.readReturnedAttempts()).toEqual([]);
-      expect(puts).toEqual([[savedRaw, 'snapshot'], [legacyRaw, 'dismissed-payments']]);
+      expect(puts).toEqual([[savedRaw, 'snapshot'], [encodeGuards([stale]), 'dismissed-payments']]);
       expect(write).not.toHaveBeenCalled();
       expect(allocateAttempt).not.toHaveBeenCalled();
       expect(provider.calls).toEqual([]);
