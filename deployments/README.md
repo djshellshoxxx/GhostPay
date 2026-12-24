@@ -93,9 +93,9 @@ Base Sepolia (`84532`).
    GHOSTPAY_RELEASE_PUBKEYS=<compressed-public-key> npm run validate:deployments -w @ghostpay/web
    ```
 
-7. Commit both copies in a pull request reviewed by someone other than the deployer. Known gap: `ci.yml`,
-   `hosting-kit.yml` and `release.yml` do not pass `GHOSTPAY_RELEASE_PUBKEYS` to the web build, so their builds fail on a
-   commit that contains a manifest until the workflows are changed. The Pages build also needs a serving origin
+7. Commit both copies in a pull request reviewed by someone other than the deployer. Set the repository
+   variable (step 6) first: the web builds in `ci.yml`, `hosting-kit.yml`, `nightly.yml` and `release.yml` read
+   `GHOSTPAY_RELEASE_PUBKEYS` and fail on a manifest they cannot verify. The Pages build also needs a serving origin
    ([owner checklist](../docs/pages/README.md#owner-checklist)).
 
 Structured signatures over the old unprefixed canonical JSON must be signed again

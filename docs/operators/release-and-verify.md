@@ -147,7 +147,8 @@ Use a machine and network other than the one that serves or runs the app.
    it fails if `tag` is missing or not a plain release tag.
 6. Optional but strongest: rebuild at the tag with `VERSION=v1.2.3 bash scripts/release-build.sh` and compare the
    tarball sha256 with the release (or pass `--compare-repro <second-build-dir>` to `verify-release.mjs`). Reproducibility is only claimed for the same Node/npm major and a Linux GNU
-   toolchain; it has not been tested across operating systems.
+   toolchain; it has not been tested across operating systems. The web bundle embeds the release public keys, so set
+   `GHOSTPAY_RELEASE_PUBKEYS` to the value the release was built with.
 7. Compare what your host **serves**: extract the tarball and `sha256sum` each file, then fetch each served file with
    `curl` from another machine and compare. Compare `deployments/*.json` addresses (router, announcer, fee recipient)
    with addresses published through an independent channel and with what your wallet shows.

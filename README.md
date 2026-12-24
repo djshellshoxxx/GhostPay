@@ -42,7 +42,7 @@ Snapshot of `main` at `a9a42a256`, written 2026-12-24. GhostPay is pre-audit tes
 5. Run the external testnet qualification and record it.
 6. Before calling anything released: complete the [security reporting](SECURITY.md) details, decide the [licence](#licence) and arrange an independent review.
 
-Engineering work that blocks steps 3 and 4: the browser journeys above must pass, and `ci.yml`, `hosting-kit.yml` and `release.yml` do not pass `GHOSTPAY_RELEASE_PUBKEYS` to the web build, so a pull request that adds a signed manifest would fail its build.
+Before steps 3 and 4: `CI` and both local-chain browser journeys (`Beta acceptance` and the `Pages` acceptance job) must pass on the commit you publish. The web builds in `ci.yml`, `hosting-kit.yml`, `nightly.yml` and `release.yml` read the `GHOSTPAY_RELEASE_PUBKEYS` repository variable, so set it (step 4) before you open the pull request that adds a signed manifest.
 
 Open findings are tracked in the audits: [completion gates](docs/audits/08-completion-gates.md), [completeness audit](docs/audits/01-completeness-audit.md), [contracts review](docs/audits/02-security-review-contracts.md), [client and relayer review](docs/audits/03-security-review-client-relayer.md) and [design analysis](docs/audits/04-independent-design-analysis.md). The dated CI records that were in this section are kept in [the status archive](docs/archive/README_STATUS_2026-11.md).
 

@@ -115,7 +115,7 @@ What the build enforces (it stops on any failure):
 | TypeScript check | `build-pages.sh` |
 | No dynamic code, inline script or style, unexpected origins or source maps in the bundle | `apps/web/scripts/scan-bundle.mjs` |
 | Deployment manifests: schema, chain id, release signature; testnet chain ids only | `apps/web/scripts/validate-deployments.mjs`, `verify-pages-site.mjs` |
-| Meta CSP on every HTML file (`script-src 'self'` or `'none'`), no inline handlers, only relative resource references, `rel=noopener` on new-tab links | `verify-pages-site.mjs` |
+| Meta CSP on every HTML file (`script-src 'self'` or `'none'`; the two offline readers under `recovery/` instead allow only their own inline script and style, by SHA-256 hash), no inline handlers, only relative resource references, `rel=noopener` on new-tab links | `verify-pages-site.mjs` |
 | No secret-shaped strings (tokens, PEM keys, RPC URLs with project keys) and no public anvil development keys | `verify-pages-site.mjs` |
 | Only allowlisted file extensions (correct MIME types on Pages); no symlinks | `verify-pages-site.mjs` |
 | Mirror banner present | `verify-pages-site.mjs` |
@@ -165,10 +165,10 @@ Only the repository owner can do these. Each step names where it is done and wha
 
 State on 2026-12-24: the repository is public and hosted Actions jobs run; GitHub Pages is not enabled; no Actions variables are set; no contract deployment, release key or signed manifest is recorded.
 
-Two engineering fixes are needed first; they are code changes, not owner settings:
+Check these before you start:
 
-- Publishing (B) needs the browser journey on anvil to pass. It failed on pull requests based on `a9a42a256`.
-- Enabling payments (C) needs `.github/workflows/ci.yml`, `hosting-kit.yml` and `release.yml` to pass `GHOSTPAY_RELEASE_PUBKEYS` to the web build. Today their builds fail on any commit that contains a manifest.
+- Publishing (B) needs the browser journey on anvil to pass on the commit you publish.
+- Enabling payments (C): the web builds in `.github/workflows/ci.yml`, `hosting-kit.yml`, `nightly.yml` and `release.yml` read the repository variable `GHOSTPAY_RELEASE_PUBKEYS`, so set it (step 11) before you open the pull request that adds a signed manifest. A build with a manifest and no matching key fails.
 
 **A. Protect the repository and decide hosting (once)**
 
