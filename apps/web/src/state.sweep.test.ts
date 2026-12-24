@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SweepLock } from './lib/sweep';
 import { MAX_OTHER_HASHES, SWEEP_JOURNAL_KEY } from './lib/sweepAttemptJournal';
+import { memoryIndexedDb } from './test/memoryIndexedDb';
 import { beginSweepAttempt, discardSweepJournalAfterReview, getSweepAttempt, getSweepJournalProblem, retrySweepJournalRead, isSweepJournalBroken, recordSweepAttempt, refreshSweepAttemptsForTests, resetSweepAttemptsForTests, resolveSweepAttempt } from './state';
 
 const OWNER = '0x5555555555555555555555555555555555555555';
@@ -243,6 +244,51 @@ describe('durable, cross-tab sweep journal (REC-P1-03, FABLE-P1)', () => {
       Object.defineProperty(proto, 'removeItem', descriptor);
     }
     expect(isSweepJournalBroken()).toBe(true);
+  });
+
+  it('discard after a dropped authority and a corrupt mirror keeps the unresolved lock this tab still holds, so signing stays blocked', async () => {
+    await beginSweepAttempt(lock);
+    // The IndexedDB authority is evicted (fresh database) and another writer corrupts the mirror; no legacy copy exists.
+    vi.stubGlobal('indexedDB', memoryIndexedDb());
+    window.localStorage.setItem(SWEEP_JOURNAL_KEY, '{not json');
+    storageEvent(SWEEP_JOURNAL_KEY);
+    expect(isSweepJournalBroken()).toBe(true);
+    expect(getSweepAttempt(84532, OWNER)).toEqual(lock);
+    expect(await discardSweepJournalAfterReview()).toEqual({ kept: 1 });
+    expect(isSweepJournalBroken()).toBe(false);
+    expect(getSweepAttempt(84532, OWNER)).toEqual(lock);
+    expect(JSON.parse(window.localStorage.getItem(SWEEP_JOURNAL_KEY) ?? '[]')).toEqual([lock]);
+    await expect(beginSweepAttempt(other)).rejects.toMatchObject({ translation: { key: 'error.sweepState.pending' } });
+    expect(getSweepAttempt(84532, OWNER)).toEqual(lock);
+  });
+
+  it('discard after a dropped authority and a corrupt mirror still clears when this tab only holds resolved locks', async () => {
+    await beginSweepAttempt(lock);
+    await recordSweepAttempt({ ...lock, status: 'expired' });
+    vi.stubGlobal('indexedDB', memoryIndexedDb());
+    window.localStorage.setItem(SWEEP_JOURNAL_KEY, '{not json');
+    storageEvent(SWEEP_JOURNAL_KEY);
+    expect(isSweepJournalBroken()).toBe(true);
+    expect(await discardSweepJournalAfterReview()).toEqual({ kept: 0 });
+    expect(isSweepJournalBroken()).toBe(false);
+    expect(window.localStorage.getItem(SWEEP_JOURNAL_KEY)).toBeNull();
+    await beginSweepAttempt(other);
+    expect(getSweepAttempt(84532, OWNER)).toEqual(other);
+  });
+
+  it('discard after a dropped authority aborts without touching storage when the mirror conflicts with the unresolved lock this tab holds', async () => {
+    await beginSweepAttempt(lock);
+    vi.stubGlobal('indexedDB', memoryIndexedDb());
+    const conflicting = JSON.stringify([other]);
+    window.localStorage.setItem(SWEEP_JOURNAL_KEY, conflicting);
+    storageEvent(SWEEP_JOURNAL_KEY);
+    await refreshSweepAttemptsForTests();
+    expect(isSweepJournalBroken()).toBe(true);
+    expect(await discardSweepJournalAfterReview()).toBeUndefined();
+    expect(isSweepJournalBroken()).toBe(true);
+    expect(window.localStorage.getItem(SWEEP_JOURNAL_KEY)).toBe(conflicting);
+    expect(getSweepAttempt(84532, OWNER)).toEqual(lock);
+    await expect(beginSweepAttempt({ ...lock, nonce: 9, expectedHash: H2 })).rejects.toThrow();
   });
 
   it('migrates a legacy tab-scoped journal once: unresolved locks stay armed and sessionStorage is emptied', async () => {
