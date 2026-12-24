@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-24T14:48:39Z",
+  "updated_at": "2026-12-24T23:13:46Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -490,7 +490,7 @@
       "worker": "ci-throughput",
       "status": "active",
       "claimed_at": "2026-12-24T12:39:55Z",
-      "heartbeat_at": "2026-12-24T13:25:12Z",
+      "heartbeat_at": "2026-12-24T23:13:46Z",
       "base_sha": "7c72d5dab",
       "branch": "nodata/gallant-feynman-qiwag9 (PR A, #1103, ready for C1, head b8858cb67536c31dbdc61f9a41575f8af9530972); nodata/gallant-feynman-qiwag9-ci-gate (PR B, #1104, draft stacked on claude/release-pubkeys-ci, head e156b7c9b131f0b6a4108cf5ea7b467e3ba476be); PR C later",
       "scope": "CI throughput: cancel superseded PR runs, tighter path filters, one build shared through artifacts, one fast Linux gate per push, full matrix when ready for review, on main and before release. Tests are moved, never deleted or weakened. No product code.",
@@ -510,7 +510,7 @@
       "shared_interfaces": "required check names typescript, contracts, e2e, secrets-and-egress stay unchanged",
       "dependencies": "ci.yml, nightly.yml, hosting-kit.yml, release.yml held by #1091; pages.yml and .github/actions/release-verify held by #1087; ghostpay-parallel-review.yml and ghostpay-codex-cloud.yml held by #1076/#1077. C2 never pushes to those branches.",
       "acceptance": "Table-driven changed-file scenarios pass locally; aggregate gates fail closed on skipped or cancelled needed jobs; every existing test has a mapped place where it still runs.",
-      "integration": "PR A (#1103) can merge on its own once its hosted runs are green. PR B (#1104) waits for #1091, then is rebased onto main and marked ready. PR C (pages, release, AI workflow schedules) starts after #1087, #1091 and #1076/#1077 land. C2 does not merge.",
+      "integration": "PR A (#1103) is ready for C1: its own workflows are green, and the e2e and beta-acceptance failures are the ones on main that #1084 fixes. PR B (#1104) has a green draft run, waits for #1091, then is updated onto main and marked ready. PR C (pages, release, AI workflow schedules) starts after #1087, #1091 and #1076/#1077 (or integration/c1-batch1) land. C2 does not merge.",
       "coordinator": "C2"
     },
     {
