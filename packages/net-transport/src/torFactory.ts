@@ -82,26 +82,44 @@ function extractBody(input: BodyInit | null | undefined): string | Uint8Array | 
   throw new NetTransportError('INVALID_CONFIG', 'unsupported request body type');
 }
 
+/** Non-public IPv4 ranges: the plain dotted-quad check, and the source of the embedded-IPv4 IPv6 ranges below. */
+const NON_PUBLIC_V4: ReadonlyArray<readonly [string, number]> = [
+  ['0.0.0.0', 8], // "this network", includes 0.0.0.0
+  ['10.0.0.0', 8], // RFC 1918
+  ['100.64.0.0', 10], // carrier-grade NAT, RFC 6598
+  ['127.0.0.0', 8], // loopback
+  ['169.254.0.0', 16], // link-local, cloud metadata
+  ['172.16.0.0', 12], // RFC 1918
+  ['192.0.0.0', 24], // IETF protocol assignments
+  ['192.0.2.0', 24], // TEST-NET-1
+  ['192.168.0.0', 16], // RFC 1918
+  ['198.18.0.0', 15], // benchmarking
+  ['198.51.100.0', 24], // TEST-NET-2
+  ['203.0.113.0', 24], // TEST-NET-3
+  ['224.0.0.0', 4], // multicast
+  ['240.0.0.0', 4], // reserved, includes broadcast
+];
+
+/** The two 16-bit hex groups (no padding) of a dotted quad, as used inside an IPv6 literal. */
+function v4Groups(v4: string): readonly [string, string] {
+  const [a, b, c, d] = v4.split('.').map(Number) as [number, number, number, number];
+  return [((a << 8) | b).toString(16), ((c << 8) | d).toString(16)];
+}
+
 /** Destination ranges a Tor exit can never legitimately reach and must never be told about. */
 function buildNonPublicRanges(): net.BlockList {
   const list = new net.BlockList();
-  const v4: ReadonlyArray<readonly [string, number]> = [
-    ['0.0.0.0', 8], // "this network", includes 0.0.0.0
-    ['10.0.0.0', 8], // RFC 1918
-    ['100.64.0.0', 10], // carrier-grade NAT, RFC 6598
-    ['127.0.0.0', 8], // loopback
-    ['169.254.0.0', 16], // link-local, cloud metadata
-    ['172.16.0.0', 12], // RFC 1918
-    ['192.0.0.0', 24], // IETF protocol assignments
-    ['192.0.2.0', 24], // TEST-NET-1
-    ['192.168.0.0', 16], // RFC 1918
-    ['198.18.0.0', 15], // benchmarking
-    ['198.51.100.0', 24], // TEST-NET-2
-    ['203.0.113.0', 24], // TEST-NET-3
-    ['224.0.0.0', 4], // multicast
-    ['240.0.0.0', 4], // reserved, includes broadcast
-  ];
-  for (const [addr, prefix] of v4) list.addSubnet(addr, prefix, 'ipv4');
+  for (const [addr, prefix] of NON_PUBLIC_V4) list.addSubnet(addr, prefix, 'ipv4');
+  // IPv6 forms that carry an IPv4 address are refused when the carried address is non-public, so a private
+  // destination cannot be reached by respelling it. IPv4-mapped `::ffff:a.b.c.d` is matched against the IPv4
+  // subnets above by `BlockList.check`; NAT64 and 6to4 are not, so each non-public IPv4 range is also added at
+  // its position inside those two prefixes. Public embeddings stay allowed, as public IPv6 does. Teredo
+  // (2001::/32) and ISATAP identifiers are not decoded: they follow the plain IPv6 rule.
+  for (const [addr, prefix] of NON_PUBLIC_V4) {
+    const [hi, lo] = v4Groups(addr);
+    list.addSubnet(`64:ff9b::${hi}:${lo}`, 96 + prefix, 'ipv6'); // NAT64 well-known prefix, RFC 6052 (IPv4 in bits 96-127)
+    list.addSubnet(`2002:${hi}:${lo}::`, 16 + prefix, 'ipv6'); // 6to4, RFC 3056 (IPv4 in bits 16-47)
+  }
   const v6: ReadonlyArray<readonly [string, number]> = [
     ['::', 96], // unspecified, loopback and deprecated IPv4-compatible forms
     ['64:ff9b:1::', 48], // local-use NAT64
