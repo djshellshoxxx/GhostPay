@@ -8,7 +8,7 @@ import { SolanaStealthError } from '@ghostpay/chain-solana';
 import { TronError } from '@ghostpay/chain-tron';
 import { parseStrictJson } from '@ghostpay/invoice-schema';
 import {
-  DEFAULT_TOR_CONFIG, NetTransportError, parseTorConfig, parseTorEnv,
+  DEFAULT_TOR_CONFIG, NetTransportError, createResilientTorTransport, parseTorConfig, parseTorEnv,
   type Purpose, type TorConfig,
 } from '@ghostpay/net-transport';
 import { parseIntOption, requireValue, type Parsed } from './args.js';
@@ -70,15 +70,19 @@ export async function chainBoundary<T>(operation: () => Promise<T> | T): Promise
  * Only called inside explicitly online commands (offline commands must not touch `env`).
  */
 export function resolveCliTorConfig(ctx: Ctx, a: Parsed, forceEnabled = false): TorConfig {
-  const envCfg = parseTorEnv(ctx.io.env);
   const proxyFlag = a.values.get('tor-proxy');
   const isolateFlag = a.values.get('tor-isolate');
   const timeoutFlag = a.values.get('tor-timeout-ms');
+  // A Tor flag turns Tor on whatever the environment says, so it must also win over an environment that has
+  // GHOSTPAY_TOR_STRICT=1 but no enabled Tor: parseTorEnv rejects that combination before any flag is read.
+  // Without a Tor flag the environment is parsed unchanged, so STRICT=1 with Tor otherwise off stays refused.
+  const flagEnabled = forceEnabled || a.flags.has('tor') || a.flags.has('tor-strict') || proxyFlag !== undefined;
+  const envCfg = parseTorEnv(flagEnabled ? { ...ctx.io.env, GHOSTPAY_TOR_ENABLED: '1' } : ctx.io.env);
   const requestTimeoutMs = timeoutFlag === undefined
     ? envCfg.requestTimeoutMs
     : parseIntOption(timeoutFlag, 'tor-timeout-ms', 1_000, 120_000);
   const connectTimeoutMs = Math.min(envCfg.connectTimeoutMs, requestTimeoutMs);
-  const enabled = forceEnabled || a.flags.has('tor') || a.flags.has('tor-strict') || proxyFlag !== undefined || envCfg.enabled;
+  const enabled = flagEnabled || envCfg.enabled;
   const envStrictSet = ctx.io.env['GHOSTPAY_TOR_STRICT'] !== undefined && ctx.io.env['GHOSTPAY_TOR_STRICT'].trim() !== '';
   const strict = a.flags.has('tor-strict')
     ? true
@@ -92,6 +96,8 @@ export function resolveCliTorConfig(ctx: Ctx, a: Parsed, forceEnabled = false): 
     isolate: isolateFlag ?? envCfg.isolate,
     connectTimeoutMs: enabled ? connectTimeoutMs : DEFAULT_TOR_CONFIG.connectTimeoutMs,
     requestTimeoutMs,
+    retries: envCfg.retries,
+    baseDelayMs: envCfg.baseDelayMs,
     allowOnion: envCfg.allowOnion,
     allowNonLoopbackProxy: a.flags.has('tor-allow-non-loopback-proxy') || envCfg.allowNonLoopbackProxy,
   };
@@ -195,9 +201,15 @@ export async function rpcSession(ctx: Ctx, a: Parsed, chain: ChainConfig, purpos
     if (!check.ok) {
       throw new CliError('network', 'TOR_PROXY_UNREACHABLE', 'Tor SOCKS5h proxy self-test failed; refusing clearnet fallback.');
     }
-    primaryTransport = torPrimary.rpcTransport(purpose);
+    // Retries live here, not in createClient: this wrapper backs off, rotates the circuit on every retry and
+    // retries only transient failures (permanent SOCKS replies, redirects, 4xx and aborts are never retried).
+    // Each provider's wrapper owns its factory, so rotating one never touches the other's circuit.
+    const resilience = { maxRetries: torConfig.retries, baseDelayMs: torConfig.baseDelayMs };
+    primaryTransport = createResilientTorTransport(torPrimary, purpose, resilience);
     // Secondary provider uses an independent Tor credential source so two providers never share one circuit.
-    secondaryTransport = secondaryUrl === undefined ? primaryTransport : ctx.io.createTorTransport(torConfig).rpcTransport(purpose);
+    secondaryTransport = secondaryUrl === undefined
+      ? primaryTransport
+      : createResilientTorTransport(ctx.io.createTorTransport(torConfig), purpose, resilience);
   } else {
     const direct = ctx.io.rpcTransport;
     if (direct === undefined) throw new CliError('network', 'RPC_UNAVAILABLE', 'no RPC transport is available in this runtime.');
@@ -252,8 +264,9 @@ export async function rpcSession(ctx: Ctx, a: Parsed, chain: ChainConfig, purpos
     },
   });
   const baseOptions = {
-    retries: torConfig.enabled ? 2 : 0,
-    ...(torConfig.enabled ? { baseDelayMs: 500 } : {}),
+    // Always 0: over Tor the resilient transport above retries (a second layer would multiply attempts, and
+    // would retry permanent errors it cannot classify); without Tor the CLI makes a single attempt.
+    retries: 0,
     timeoutMs: torConfig.enabled ? torConfig.requestTimeoutMs : 5000,
     maxResponseBytes: 1024 * 1024,
     allowInsecureLocalhost,
