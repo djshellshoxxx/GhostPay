@@ -670,9 +670,11 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
   // Another tab can change the route, and change it back, between two reads here. So each such save is taken as it
   // arrives: it ends an earlier click, and the view renders again to show or lift the hold.
   useEffect(() => {
-    const rpcs = (text: string | null): string => { const s = settingsFromText(text); return JSON.stringify([s.rpcUrls, s.rpcUrlsSecondary]); };
     const onStorage = (event: StorageEvent): void => {
       if (event.key !== null && event.key !== SCAN_PRIVACY_KEY && event.key !== SETTINGS_KEY) return;
+      // Only the consented invoice's chain counts: saving another chain's RPC keeps the click.
+      const id = String(directConsent.current?.invoice.chainId);
+      const rpcs = (text: string | null): string => { const s = settingsFromText(text); return JSON.stringify([s.rpcUrls[id], s.rpcUrlsSecondary[id]]); };
       if (event.key !== SETTINGS_KEY || rpcs(event.oldValue) !== rpcs(event.newValue)) directConsent.current = undefined;
       setTick((n) => n + 1);
     };
