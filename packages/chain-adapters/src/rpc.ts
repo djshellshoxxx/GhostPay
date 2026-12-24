@@ -1,3 +1,4 @@
+import { sha3_256 } from '@noble/hashes/sha3.js';
 import type { ChainConfig } from './config/chains.js';
 import { ChainAdapterError, fail } from './errors.js';
 import type { Address, Hex } from './types.js';
@@ -37,7 +38,8 @@ export interface LogFilter {
  * must signal HTTP failures by throwing {@link RpcHttpError}. Injected in tests: no network is used there.
  */
 export interface RpcTransport {
-  send(url: string, body: string, init: { readonly timeoutMs: number; readonly maxBytes: number }): Promise<string>;
+  /** `init.signal`, when present, must cancel the in-flight request as soon as it aborts (composed with the timeout). */
+  send(url: string, body: string, init: { readonly timeoutMs: number; readonly maxBytes: number; readonly signal?: AbortSignal }): Promise<string>;
 }
 
 /** Thrown by transports for non-2xx statuses. `retryable` is true for 429 and 5xx. */
@@ -58,14 +60,49 @@ export class RpcHttpError extends Error {
 export interface UrlOptions {
   /** Permit `http://localhost`, `http://127.0.0.1` and `http://[::1]` (development only). */
   readonly allowInsecureLocalhost?: boolean;
+  /**
+   * Permit `http://` for canonical Tor v3 `.onion` hosts (Tor authenticates v3 onion
+   * services via their Ed25519 public key). Default false.
+   */
+  readonly allowOnionHttp?: boolean;
 }
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+const ONION_B32 = 'abcdefghijklmnopqrstuvwxyz234567';
+const ONION_CHECKSUM_PREFIX = new TextEncoder().encode('.onion checksum');
+
+/** Verifies a canonical lowercase Tor v3 `.onion` hostname (56 base32 chars, version 3, SHA3-256 checksum). */
+function isValidV3OnionHost(host: string): boolean {
+  if (!/^[a-z2-7]{56}\.onion$/.test(host)) return false;
+  let bits = 0;
+  let acc = 0;
+  const out: number[] = [];
+  for (let i = 0; i < 56; i++) {
+    const v = ONION_B32.indexOf(host[i] as string);
+    if (v < 0) return false;
+    acc = (acc << 5) | v;
+    bits += 5;
+    if (bits >= 8) {
+      bits -= 8;
+      out.push((acc >> bits) & 0xff);
+    }
+  }
+  if (out.length !== 35 || out[34] !== 3) return false;
+  const input = new Uint8Array(15 + 32 + 1);
+  input.set(ONION_CHECKSUM_PREFIX, 0);
+  input.set(out.slice(0, 32), 15);
+  input[47] = 3;
+  const sum = sha3_256(input);
+  return sum[0] === out[32] && sum[1] === out[33];
+}
 
 /**
  * Validates an RPC endpoint URL.
  *
- * @remarks Accepts `https:` and `wss:`; `http:`/`ws:` only for loopback hosts with the explicit flag.
+ * @remarks Accepts `https:`; `http:` only for loopback hosts with `allowInsecureLocalhost` or canonical Tor v3
+ * `.onion` hosts with `allowOnionHttp`. Any `.onion` host (https included) is validated strictly against the
+ * canonical lowercase v3 format and SHA3-256 checksum before acceptance. No `RpcTransport` speaks WebSocket,
+ * so `wss:`/`ws:` are refused here rather than saved and then rejected by every request (bug hunt 2026-12-03 #3).
  * Rejects credentials in the userinfo (they leak into logs and referrers), fragments, empty hosts and
  * other schemes.
  *
@@ -75,6 +112,7 @@ const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
  * @throws {ChainAdapterError} `RPC_URL_REJECTED`; messages never echo the URL.
  */
 export function validateRpcUrl(raw: string, opts: UrlOptions = {}): string {
+  if (typeof raw !== 'string') return fail('RPC_URL_REJECTED', 'not a valid URL');
   let u: URL;
   try {
     u = new URL(raw);
@@ -84,22 +122,47 @@ export function validateRpcUrl(raw: string, opts: UrlOptions = {}): string {
   if (u.username !== '' || u.password !== '') return fail('RPC_URL_REJECTED', 'credentials in URL are not allowed');
   if (u.hash !== '') return fail('RPC_URL_REJECTED', 'fragment not allowed');
   if (u.hostname === '') return fail('RPC_URL_REJECTED', 'empty host');
-  if (u.protocol === 'https:' || u.protocol === 'wss:') return u.toString();
-  if ((u.protocol === 'http:' || u.protocol === 'ws:') && opts.allowInsecureLocalhost === true && LOCAL_HOSTS.has(u.hostname)) {
+  const isOnion = u.hostname.replace(/\.+$/, '').endsWith('.onion');
+  if (isOnion) {
+    // Check raw authority before URL lowercasing / percent-decoding can mask non-canonical v3 onion input.
+    const m = /^[a-z][a-z0-9+.-]*:\/\/([^/?#]*)/i.exec(raw);
+    const authority = m?.[1] ?? '';
+    if (authority === '' || authority.includes('%') || authority.includes('@') || authority !== authority.toLowerCase()) {
+      return fail('RPC_URL_REJECTED', 'invalid v3 onion host');
+    }
+    if (!isValidV3OnionHost(u.hostname)) return fail('RPC_URL_REJECTED', 'invalid v3 onion host');
+  }
+  if (u.protocol === 'https:') return u.toString();
+  if (u.protocol === 'http:' && opts.allowOnionHttp === true && isOnion) return u.toString();
+  if (u.protocol === 'http:' && opts.allowInsecureLocalhost === true && LOCAL_HOSTS.has(u.hostname)) {
     return u.toString();
   }
-  return fail('RPC_URL_REJECTED', 'only https/wss (or explicit localhost opt-in) allowed');
+  return fail('RPC_URL_REJECTED', 'only https (or explicit localhost opt-in) allowed');
 }
 
 /** Default transport on top of global `fetch`: HTTP(S) only, streamed size cap, abort-based timeout. */
 export const fetchTransport: RpcTransport = {
   async send(url, body, init) {
     if (!url.startsWith('https:') && !url.startsWith('http:')) return fail('RPC_URL_REJECTED', 'fetch transport needs http(s)');
+    const aborted = (): boolean => init.signal?.aborted === true;
+    if (aborted()) return fail('ABORTED', 'request aborted');
     const ctl = new AbortController();
-    const timer = setTimeout(() => {
-      ctl.abort();
-    }, init.timeoutMs);
-    try {
+    const abortErr = new ChainAdapterError('ABORTED', 'request aborted');
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let onAbort: (() => void) | undefined;
+    const cancelled = new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(() => {
+        ctl.abort();
+      }, init.timeoutMs);
+      if (init.signal !== undefined) {
+        onAbort = (): void => {
+          ctl.abort();
+          reject(abortErr);
+        };
+        init.signal.addEventListener('abort', onAbort, { once: true });
+      }
+    });
+    const read = async (): Promise<string> => {
       const res = await fetch(url, {
         method: 'POST',
         headers: { 'content-type': 'application/json', accept: 'application/json' },
@@ -111,6 +174,12 @@ export const fetchTransport: RpcTransport = {
         referrerPolicy: 'no-referrer',
         cache: 'no-store',
       });
+      if (aborted()) {
+        if (res.body !== null) {
+          try { void res.body.cancel().catch(() => undefined); } catch { /* ignore */ }
+        }
+        throw abortErr;
+      }
       if (!res.ok) throw new RpcHttpError(res.status);
       if (res.body === null) return fail('RPC_FAILURE', 'empty body');
       const reader = res.body.getReader();
@@ -118,6 +187,10 @@ export const fetchTransport: RpcTransport = {
       let total = 0;
       for (;;) {
         const { done, value } = await reader.read();
+        if (aborted()) {
+          try { void reader.cancel().catch(() => undefined); } catch { /* ignore */ }
+          throw abortErr;
+        }
         if (done) break;
         total += value.length;
         if (total > init.maxBytes) {
@@ -133,23 +206,33 @@ export const fetchTransport: RpcTransport = {
         off += c.length;
       }
       return new TextDecoder().decode(all);
+    };
+    try {
+      const pending = read();
+      void pending.catch(() => undefined);
+      return await Promise.race([pending, cancelled]);
     } catch (e) {
+      if (aborted()) return fail('ABORTED', 'request aborted');
       if (e instanceof RpcHttpError || (e instanceof Error && e.name === 'ChainAdapterError')) throw e;
       return fail('RPC_FAILURE', 'transport error or timeout');
     } finally {
       clearTimeout(timer);
+      if (onAbort !== undefined) init.signal?.removeEventListener('abort', onAbort);
+      ctl.abort();
     }
   },
 };
 
 /** Client options. */
 export interface ClientOptions extends UrlOptions {
+  /** Cancels only the initial chain-ID verification. Later requests have their own scope. */
+  readonly openSignal?: AbortSignal;
   readonly transport?: RpcTransport;
   /** Per-request timeout, default 10 000 ms. */
   readonly timeoutMs?: number;
   /** Response size cap in bytes, default 2 MiB. */
   readonly maxResponseBytes?: number;
-  /** Retries after the first attempt, default 2 (max 5). */
+  /** Retries after the first attempt, default 2 (max 5). Transaction submissions are never retried. */
   readonly retries?: number;
   /** Base back-off in ms, default 200. */
   readonly baseDelayMs?: number;
@@ -170,7 +253,12 @@ export interface ClientOptions extends UrlOptions {
 export interface RpcClient {
   readonly chainId: number;
   /** Generic request; returns the `result` field. */
-  request(method: string, params: readonly unknown[]): Promise<unknown>;
+  request(method: string, params: readonly unknown[], signal?: AbortSignal): Promise<unknown>;
+  /**
+   * A non-mutating view of this client whose requests are cancelled, without further retries, once `signal` aborts
+   * (failing with `ABORTED`). Optional so hand-written clients stay valid; callers can use {@link withSignal}.
+   */
+  withSignal?(signal: AbortSignal): RpcClient;
   blockNumber(): Promise<bigint>;
   getBlock(number: bigint): Promise<BlockRef | null>;
   getLogs(filter: LogFilter): Promise<readonly RpcLog[]>;
@@ -180,6 +268,94 @@ function cryptoRandom(): number {
   const b = new Uint32Array(1);
   crypto.getRandomValues(b);
   return (b[0] as number) / 2 ** 32;
+}
+
+/** Waits `ms` with `sleep`, but ends at once with `ABORTED` when `signal` fires (the backoff must not outlive a cancel). */
+async function abortableSleep(sleep: (ms: number) => Promise<void>, ms: number, signal?: AbortSignal): Promise<void> {
+  if (signal === undefined) return sleep(ms);
+  if (signal.aborted) return fail('ABORTED', 'request aborted');
+  let onAbort: (() => void) | undefined;
+  const aborted = new Promise<never>((_resolve, reject) => {
+    onAbort = () => { reject(new ChainAdapterError('ABORTED', 'request aborted')); };
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+  try {
+    await Promise.race([sleep(ms), aborted]);
+  } finally {
+    if (onAbort !== undefined) signal.removeEventListener('abort', onAbort);
+  }
+  if (signal.aborted) return fail('ABORTED', 'request aborted');
+}
+
+function combineSignals(signals: readonly (AbortSignal | undefined)[]): { readonly signal: AbortSignal | undefined; readonly cleanup: () => void } {
+  const active = signals.filter((s): s is AbortSignal => s !== undefined);
+  if (active.length === 0) return { signal: undefined, cleanup: () => undefined };
+  if (active.length === 1) return { signal: active[0], cleanup: () => undefined };
+  const ctl = new AbortController();
+  const listeners: Array<{ readonly sig: AbortSignal; readonly fn: () => void }> = [];
+  for (const sig of active) {
+    if (sig.aborted) {
+      for (const l of listeners) l.sig.removeEventListener('abort', l.fn);
+      ctl.abort();
+      return { signal: ctl.signal, cleanup: () => undefined };
+    }
+    const fn = (): void => { ctl.abort(); };
+    sig.addEventListener('abort', fn, { once: true });
+    listeners.push({ sig, fn });
+  }
+  return {
+    signal: ctl.signal,
+    cleanup: () => {
+      for (const l of listeners) l.sig.removeEventListener('abort', l.fn);
+    },
+  };
+}
+
+async function runWithAbort<T>(signal: AbortSignal | undefined, fn: () => Promise<T>): Promise<T> {
+  if (signal === undefined) return fn();
+  if (signal.aborted) return fail('ABORTED', 'request aborted');
+  let onAbort: (() => void) | undefined;
+  const aborted = new Promise<never>((_resolve, reject) => {
+    onAbort = () => { reject(new ChainAdapterError('ABORTED', 'request aborted')); };
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+  try {
+    const pending = fn();
+    void pending.catch(() => undefined);
+    const value = await Promise.race([pending, aborted]);
+    if (signal.aborted) return fail('ABORTED', 'request aborted');
+    return value;
+  } catch (e) {
+    if (signal.aborted) return fail('ABORTED', 'request aborted');
+    throw e;
+  } finally {
+    if (onAbort !== undefined) signal.removeEventListener('abort', onAbort);
+  }
+}
+
+function wrapPlainClientWithSignals(client: RpcClient, boundSignals: readonly AbortSignal[]): RpcClient {
+  const run = <T>(callSignal: AbortSignal | undefined, fn: (combined: AbortSignal | undefined) => Promise<T>): Promise<T> => {
+    const { signal, cleanup } = combineSignals([...boundSignals, callSignal]);
+    return runWithAbort(signal, () => fn(signal)).finally(cleanup);
+  };
+  return {
+    chainId: client.chainId,
+    request: (method, params, callSignal) => run(callSignal, (combined) => client.request(method, params, combined)),
+    withSignal: (next) => wrapPlainClientWithSignals(client, [...boundSignals, next]),
+    blockNumber: () => run(undefined, () => client.blockNumber()),
+    getBlock: (number) => run(undefined, () => client.getBlock(number)),
+    getLogs: (filter) => run(undefined, () => client.getLogs(filter)),
+  };
+}
+
+/**
+ * Returns a non-mutating view of `client` scoped to `signal` without altering the underlying client.
+ * When `signal` is `undefined`, returns `client` unchanged.
+ */
+export function withSignal(client: RpcClient, signal?: AbortSignal): RpcClient {
+  if (signal === undefined) return client;
+  if (client.withSignal !== undefined) return client.withSignal(signal);
+  return wrapPlainClientWithSignals(client, [signal]);
 }
 
 const defaultSleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
@@ -202,12 +378,15 @@ function toQuantity(n: bigint): string {
   return `0x${n.toString(16)}`;
 }
 
+// A provider may have accepted the transaction even if its reply was lost. Only the caller can resolve the outcome.
+const SUBMISSION = /^(?:eth|personal|wallet)_send/i;
+
 /**
  * Creates a client and verifies `eth_chainId` against `chain` before returning (fail closed).
  *
  * @remarks Retries (bounded, full-jitter exponential back-off) only on transport failures,
  * retryable HTTP statuses and JSON-RPC rate-limit errors (-32005, -32097); never on malformed
- * responses. Responses larger than the cap, batch responses and id mismatches are rejected.
+ * responses or transaction submissions. Responses larger than the cap, batch responses and id mismatches are rejected.
  * A JSON-RPC error keeps only its code, plus `reverted` on the thrown error when the node
  * reported failed execution (code 3, or -32000/-32003/-32015 with a revert, out-of-gas,
  * invalid-opcode or EVM-halt text). `executionReverted` distinguishes a positively identified plain revert
@@ -238,23 +417,31 @@ export async function createClient(chain: ChainConfig, url: string, opts: Client
   let dirty = false;
   let failureGeneration = 0;
 
-  async function rawRequest(method: string, params: readonly unknown[]): Promise<{ readonly value: unknown; readonly generation: number }> {
+  const checkAborted = (signal?: AbortSignal): void => {
+    if (signal?.aborted === true) fail('ABORTED', 'request aborted');
+  };
+
+  async function rawRequest(method: string, params: readonly unknown[], signal?: AbortSignal): Promise<{ readonly value: unknown; readonly generation: number }> {
     const id = nextId++;
     const body = JSON.stringify({ jsonrpc: '2.0', id, method, params });
     let reconnect = false;
     for (let attempt = 0; ; attempt++) {
+      checkAborted(signal);
       // This flag belongs to this request: another concurrent chain check must not erase its recovery requirement.
       // Chain-id requests perform their own bounded retries and never recursively verify themselves.
       if (reconnect && method !== 'eth_chainId') {
-        await checkChain();
+        await checkChain(signal);
+        checkAborted(signal);
         reconnect = false;
       }
       const generation = failureGeneration;
       try {
-        const text = await transport.send(target, body, { timeoutMs, maxBytes });
+        const text = await transport.send(target, body, { timeoutMs, maxBytes, ...(signal === undefined ? {} : { signal }) });
+        checkAborted(signal);
         if (text.length > maxBytes) return fail('RESPONSE_TOO_LARGE', 'response exceeds cap');
         return { value: parseResponse(text, id), generation };
       } catch (e) {
+        checkAborted(signal);
         // A transport-level failure may mean a reconnect to a different backend: re-verify the chain before trusting
         // more. A JSON-RPC error object proves the same node answered, so it does not.
         if (!(e instanceof JsonRpcError)) {
@@ -262,14 +449,15 @@ export async function createClient(chain: ChainConfig, url: string, opts: Client
           reconnect = true;
           failureGeneration++;
         }
-        if (attempt >= retries || !isRetryable(e)) return rethrow(e);
-        await sleep(Math.floor(random() * base * 2 ** attempt));
+        if (SUBMISSION.test(method) || attempt >= retries || !isRetryable(e)) return rethrow(e);
+        await abortableSleep(sleep, Math.floor(random() * base * 2 ** attempt), signal);
       }
     }
   }
 
-  async function checkChain(): Promise<void> {
-    const response = await rawRequest('eth_chainId', []);
+  async function checkChain(signal?: AbortSignal): Promise<void> {
+    const response = await rawRequest('eth_chainId', [], signal);
+    checkAborted(signal);
     const reported = parseQuantity(response.value);
     if (reported !== BigInt(chain.chainId)) return fail('CHAIN_MISMATCH', 'endpoint reports a different chain id');
     // A response from a check started before another request lost its connection cannot clear that failure.
@@ -279,27 +467,44 @@ export async function createClient(chain: ChainConfig, url: string, opts: Client
   }
 
   /** Every request after the first connect is preceded by a chain id re-check when stale or after a failure. */
-  async function guarded(method: string, params: readonly unknown[]): Promise<unknown> {
-    if (method !== 'eth_chainId' && (dirty || (recheckMs > 0 && clock() - lastChainCheck >= recheckMs))) await checkChain();
-    return (await rawRequest(method, params)).value;
+  async function guarded(method: string, params: readonly unknown[], signal?: AbortSignal): Promise<unknown> {
+    checkAborted(signal);
+    if (method !== 'eth_chainId' && (dirty || (recheckMs > 0 && clock() - lastChainCheck >= recheckMs))) {
+      await checkChain(signal);
+      checkAborted(signal);
+    }
+    return (await rawRequest(method, params, signal)).value;
   }
 
   const client = clientFromRequest(chain.chainId, guarded);
-  await checkChain();
+  await checkChain(opts.openSignal);
   dirty = false;
   return client;
 }
 
 /** Builds the typed client surface on top of a raw `request` function. */
-function clientFromRequest(chainId: number, request: RpcClient['request']): RpcClient {
+function clientFromRequest(
+  chainId: number,
+  request: (method: string, params: readonly unknown[], signal?: AbortSignal) => Promise<unknown>,
+  boundSignals: readonly AbortSignal[] = [],
+): RpcClient {
+  const scoped = async (method: string, params: readonly unknown[], callSignal?: AbortSignal): Promise<unknown> => {
+    const { signal, cleanup } = combineSignals([...boundSignals, callSignal]);
+    try {
+      return await request(method, params, signal);
+    } finally {
+      cleanup();
+    }
+  };
   return {
     chainId,
-    request,
+    request: scoped,
+    withSignal: (s) => clientFromRequest(chainId, request, [...boundSignals, s]),
     async blockNumber() {
-      return parseQuantity(await request('eth_blockNumber', []));
+      return parseQuantity(await scoped('eth_blockNumber', []));
     },
     async getBlock(number) {
-      const r = await request('eth_getBlockByNumber', [toQuantity(number), false]);
+      const r = await scoped('eth_getBlockByNumber', [toQuantity(number), false]);
       if (r === null) return null;
       if (typeof r !== 'object' || Array.isArray(r)) return fail('RPC_FAILURE', 'malformed block');
       const o = r as Record<string, unknown>;
@@ -314,7 +519,7 @@ function clientFromRequest(chainId: number, request: RpcClient['request']): RpcC
       return { number: n, hash: hash as Hex, parentHash: parentHash as Hex, ...(timestamp === undefined ? {} : { timestamp }) };
     },
     async getLogs(f) {
-      const r = await request('eth_getLogs', [
+      const r = await scoped('eth_getLogs', [
         { address: f.address, topics: f.topics, fromBlock: toQuantity(f.fromBlock), toBlock: toQuantity(f.toBlock) },
       ]);
       if (!Array.isArray(r)) return fail('RPC_FAILURE', 'logs not an array');
@@ -404,7 +609,7 @@ function parseResponse(text: string, id: number): unknown {
 }
 
 /**
- * Cross-checks one request against two independent endpoints and requires identical results.
+ * Cross-checks one read against two independent endpoints and requires identical results.
  *
  * @remarks Use for high-value reads (block hash at a finalized height, manifest-adjacent calls).
  * Comparison is on canonical JSON of the `result`; any difference or failure on either side throws.
@@ -413,17 +618,25 @@ function parseResponse(text: string, id: number): unknown {
  * @param b Secondary client (must be on the same chain id).
  * @param method JSON-RPC method.
  * @param params Params.
+ * @param signal Optional cancellation signal.
  * @returns The agreed result.
- * @throws {ChainAdapterError} `CHAIN_MISMATCH` for different chains, `RPC_FAILURE` on disagreement.
+ * @throws {ChainAdapterError} `CHAIN_MISMATCH` for different chains, `RPC_FAILURE` on disagreement, `ABORTED` on cancellation.
  */
 export async function requestWithFallbackCheck(
   a: RpcClient,
   b: RpcClient,
   method: string,
   params: readonly unknown[],
+  signal?: AbortSignal,
 ): Promise<unknown> {
   if (a.chainId !== b.chainId) return fail('CHAIN_MISMATCH', 'clients target different chains');
-  const [ra, rb] = await Promise.all([a.request(method, params), b.request(method, params)]);
+  const isAborted = (): boolean => signal?.aborted === true;
+  if (isAborted()) return fail('ABORTED', 'request aborted');
+  if (SUBMISSION.test(method)) return fail('RPC_FAILURE', 'cannot cross-check a transaction submission');
+  const ca = signal === undefined ? a : withSignal(a, signal);
+  const cb = signal === undefined ? b : withSignal(b, signal);
+  const [ra, rb] = await Promise.all([ca.request(method, params, signal), cb.request(method, params, signal)]);
+  if (isAborted()) return fail('ABORTED', 'request aborted');
   if (stableStringify(ra) !== stableStringify(rb)) return fail('RPC_FAILURE', 'providers disagree');
   return ra;
 }
@@ -477,14 +690,20 @@ export function createReconciledClient(primary: RpcClient, secondary: RpcClient,
   const methods = new Set(opts.methods ?? DEFAULT_RECONCILED_METHODS);
   const sleep = opts.sleep ?? defaultSleep;
   const delay = opts.retryDelayMs ?? 1000;
-  const request = async (method: string, params: readonly unknown[]): Promise<unknown> => {
-    if (!methods.has(method)) return primary.request(method, params);
+  const request = async (method: string, params: readonly unknown[], signal?: AbortSignal): Promise<unknown> => {
+    const isAborted = (): boolean => signal?.aborted === true;
+    if (isAborted()) return fail('ABORTED', 'request aborted');
+    // Both providers' requests (and the retry delay) are scoped to the caller's signal, so a cancel reaches both.
+    const p = signal === undefined ? primary : withSignal(primary, signal);
+    const q = signal === undefined ? secondary : withSignal(secondary, signal);
+    if (!methods.has(method)) return p.request(method, params, signal);
     try {
-      return await requestWithFallbackCheck(primary, secondary, method, params);
+      return await requestWithFallbackCheck(p, q, method, params, signal);
     } catch (e) {
+      if (isAborted()) return fail('ABORTED', 'request aborted');
       if (!(e instanceof Error) || e.message !== 'RPC_FAILURE: providers disagree') throw e;
-      await sleep(delay);
-      return requestWithFallbackCheck(primary, secondary, method, params);
+      await abortableSleep(sleep, delay, signal);
+      return requestWithFallbackCheck(p, q, method, params, signal);
     }
   };
   return clientFromRequest(primary.chainId, request);

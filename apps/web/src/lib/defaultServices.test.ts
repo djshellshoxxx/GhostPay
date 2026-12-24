@@ -25,7 +25,7 @@ describe('default manifest trust policy', () => {
   });
   it('keeps deployment disabled when the bundle has no release key', async () => {
     const result = await loadDefaultManifest(84532, { '84532': fakeManifestJson(84532) }, []);
-    expect(result).toEqual({ status: 'invalid', reason: 'No release verification key is configured; deployment manifests are disabled.' });
+    expect(result).toEqual({ status: 'invalid', reason: { key: 'rpcSetup.manifest.noReleaseKey' } });
   });
 
   it('loads a manifest only when a configured release key verifies its signature', async () => {

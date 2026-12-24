@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { checkoutBlock, checkoutReceipt } from '../test/checkoutReceipt';
 import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -107,7 +108,8 @@ async function toPreparedToken(before: (nth: number) => Promise<void>, around?: 
   const answers: RpcHandler = (method, params) => {
     const sent = wallet.sent;
     if (method === 'eth_getTransactionByHash') return sent === undefined ? null : { hash: params[0], from: sent['from'], to: sent['to'], input: sent['data'], value: sent['value'], chainId: '0x14a34' };
-    if (method === 'eth_getTransactionReceipt') return sent === undefined ? null : { transactionHash: params[0], status: '0x1', blockNumber: '0x64', to: sent['to'] };
+    if (method === 'eth_getBlockByNumber') return checkoutBlock(params[0]);
+    if (method === 'eth_getTransactionReceipt') return checkoutReceipt(params[0], sent);
     if (method === 'eth_gasPrice') return '0x3b9aca00';
     // Every other contract read answers one word: the allowance, and zero for the L2 fee oracle.
     if (method === 'eth_call') return `0x${((params[0] as { to?: string }).to === L2_FEE_ORACLE ? 0n : allowance).toString(16).padStart(64, '0')}`;

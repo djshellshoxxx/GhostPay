@@ -3,7 +3,7 @@ import { bytesToHex } from '@noble/hashes/utils.js';
 import { b64urlEncode } from './base64url.js';
 import { QrExchangeError } from './errors.js';
 
-/** Hard limits (all enforced on encode and decode). */
+/** The encoder sets a minimum chunk size. Both paths enforce the maximum payload, count and chunk size. */
 export const MAX_PAYLOAD_BYTES = 32 * 1024;
 export const MAX_CHUNKS = 64;
 export const MIN_CHUNK_CHARS = 32;
@@ -26,6 +26,13 @@ const CRC_TABLE: Uint32Array = (() => {
   }
   return t;
 })();
+
+/** CRC-32 over file bytes, using the same IEEE polynomial as a multipart frame. */
+export function crc32Bytes(bytes: Uint8Array): number {
+  let crc = 0xffffffff;
+  for (const byte of bytes) crc = CRC_TABLE[(crc ^ byte) & 255]! ^ (crc >>> 8);
+  return (crc ^ 0xffffffff) >>> 0;
+}
 
 /** CRC-32 (IEEE) over the ASCII characters of `s`. Detects scan corruption; it is NOT authentication. */
 export function crc32Ascii(s: string): number {

@@ -13,6 +13,7 @@
 // note); everything else (version, licence, scope, who pulls it in) is derived from the lockfile.
 // Node >= 22, no dependencies.
 
+import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -23,12 +24,30 @@ const END = '<!-- END GENERATED -->';
 
 /** Curated purpose / review notes for direct dependencies and for packages that need a warning. */
 const NOTES = {
+  jsqr: ['Offline image decoding for local invoice QR exchange.', 'Apache-2.0. The vendor provenance test checks the adapted distribution and browser notice in apps/web/public/licenses/jsqr-1.4.0.txt.'],
+  '@scure/btc-signer': ['Bitcoin transaction and PSBT handling for btc-silent-payments and btc-payjoin.', 'MIT. These Bitcoin paths are excluded from the lean EVM site.'],
+  '@solana/kit': ['Solana instruction construction and transaction encoding in solana-stealth.', 'MIT. Solana is outside the lean EVM profile.'],
+  '@0xbow/privacy-pools-core-sdk': ['Historical adapter dependency in external-pools-privacypools.', 'Apache-2.0. The installed version does not qualify Privacy Pools v2. Integration remains paused and excluded.'],
+  '@zk-kit/poseidon-cipher': ['Permutation import in the preserved external-pools-privacypools adapter.', 'MIT. Paused adapter only, excluded from the lean build.'],
+  '@zk-kit/lean-imt': ['Tree container in pool-sdk and test dependency of pool-circuits.', 'MIT. Frozen P14 source only, excluded from the lean build.'],
+  'poseidon-lite': ['Hash dependency of pool-sdk and pool-circuits.', 'MIT. Frozen P14 and paused dependency trees stay out of the lean build.'],
+  snarkjs: ['Runtime prover dependency of pool-prover and development dependency of pool-circuits.', 'GPL-3.0. Both copies are excluded from the lean profile. See section 7 before considering distribution.'],
+  circomlib: ['Circuit library used by pool-circuits.', 'GPL-3.0. Frozen development dependency, excluded from the lean profile.'],
+  ffjavascript: ['Field arithmetic dependency of the dormant proving toolchain.', 'GPL-3.0. Excluded from the lean profile, including nested copies.'],
+  ...Object.fromEntries([
+    '@fhevm/hardhat-plugin', '@fhevm/host-contracts', '@fhevm/mock-utils', '@fhevm/solidity',
+    '@nomicfoundation/hardhat-chai-matchers', '@nomicfoundation/hardhat-ethers', '@nomicfoundation/hardhat-network-helpers',
+    '@openzeppelin/confidential-contracts', '@openzeppelin/contracts', '@types/chai', '@types/mocha',
+    '@zama-fhe/relayer-sdk', 'chai', 'encrypted-types', 'ethers', 'hardhat', 'ts-node',
+  ].map(name => [name, ['Development toolchain for confidential-contracts.', 'Direct dev use belongs to the canceled FHE workspace. No FHE distribution or activation authorized.']])),
+
   viem: ['EVM client: ABI coding, EIP-712 hashing, transaction building, RPC transport.', 'Pinned exactly. Brings its own `@noble/*` 1.x copies (see ADR-0004 contradiction below).'],
   '@noble/curves': ['secp256k1 / ECDH / ECDSA / Schnorr primitives for stealth derivation, invoice signatures and BIP-352.', 'Direct dependency is 2.x per ADR-0004. Independently audited upstream; GhostPay code has not audited it.'],
   '@noble/hashes': ['keccak-256, SHA-256, HMAC, HKDF and scrypt (keystore).', 'Direct dependency is 2.x per ADR-0004.'],
   '@noble/ciphers': ['Test-only: independent AES-GCM cross-check of the invoice envelope.', 'Dev only; not in any shipped bundle. Production AES uses Web Crypto.'],
   '@noble/secp256k1': ['Transitive of the ScopeLift SDK, used only by the test-vector generator.', 'Dev only.'],
-  '@scure/base': ['Bech32m encoding for BIP-352 `sp1` addresses.', 'Same author as noble. Runtime of `btc-silent-payments`; that package is not used by the web app or relayer yet.'],
+  '@bufbuild/protobuf': ['Protobuf runtime for the optional BlindBit gRPC-Web client in `btc-silent-payments` (`src/scan/blindbitGrpc.ts` and the generated `src/scan/proto/*_pb.ts`).', 'Runtime dependency of `btc-silent-payments`, pinned exactly. Compound licence `(Apache-2.0 AND BSD-3-Clause)` from the lockfile: both sets of terms apply; the schema licence notices are kept under `packages/btc-silent-payments/proto/blindbit/`. `apps/web` imports the client in `src/features/btc/oracleBridge.ts`; whether tree-shaking keeps this package in the browser bundle has not been measured. Review so far is the licence field only: no code review and no `npm audit` result are recorded for this version.'],
+  '@scure/base': ['Bech32m encoding for BIP-352 `sp1` addresses.', 'Same author as noble. Direct runtime dependency of several workspaces (see the direct list in the Used by column). `btc-silent-payments`, which uses it for BIP-352 addresses, is imported by `apps/web` and `packages/cli`.'],
   '@scure/bip32': ['BIP-32 derivation: dev dependency of `btc-silent-payments` (tests); also a runtime dependency of viem.', 'viem pins its own 1.7.0 -> noble 1.9.x chain.'],
   '@scure/bip39': ['Mnemonic support inside viem (`viem/accounts`).', 'Pulled in by viem; GhostPay does not call it. Bundled only if tree-shaking keeps it (not measured).'],
   abitype: ['Type-level ABI helpers used by viem.', 'Transitive of viem.'],
@@ -60,7 +79,7 @@ const NOTES = {
   '@types/node': ['Node type declarations.', 'Dev only. Workspaces pin different majors (22 and 26).'],
   '@types/react': ['React type declarations.', 'Dev only.'],
   '@types/react-dom': ['React DOM type declarations.', 'Dev only.'],
-  fsevents: ['macOS file watcher, optional.', 'Only lockfile entry with an install script; skipped by `npm ci --ignore-scripts` and absent on Linux.'],
+  fsevents: ['macOS file watcher, optional.', 'Skipped by `npm ci --ignore-scripts` and absent on Linux. `keccak` and `secp256k1` also have install scripts (dev only).'],
   lightningcss: ['CSS transformer used by vite (and its platform binaries).', 'MPL-2.0 (file-level copyleft). Build tool only; nothing is copied into shipped output.'],
 };
 
@@ -137,6 +156,15 @@ for (const [wsPath, wsEntry] of workspaces) {
   }
 }
 
+// Some installed tarballs supply licence files without an SPDX field. Keep the
+// lockfile value visible and bind the separate file review to a specific version.
+const licenceFiles = new Map([
+  ['esprima@1.2.5', ['LICENSE.BSD', 'BSD-2-Clause', '0e74697a68cebdcd61502c30fe80ab7f9e341d995dcd452023654d57133534b1']],
+  ['maci-crypto@2.5.0', ['LICENSE', 'MIT', '5b90d32a2b5d38478f14db5f38e68b657ab5d9fc9faed3efab97927da58b9e06']],
+  ['memorystream@0.3.1', ['LICENSE', 'MIT', '0077a46edebed7dbeb627dcf8643f5aa07af296fc3699c43a34d095311a856a9']],
+  ['@scopelift/stealth-address-sdk@1.0.0-beta.5', ['LICENSE', 'MIT', '22435e387b6c5fe8b8a1f588079afc34b23d4481a28beec1f52ca25b6bbadc41']],
+]);
+
 /** licence from lockfile, falling back to the installed package.json */
 function licenceOf(path, entry) {
   if (entry.license) return { value: entry.license, source: 'lock' };
@@ -167,7 +195,9 @@ for (const [path, entry] of Object.entries(packages)) {
   if (nested) flags.push(`nested copy at \`${path}\``);
   if (entry.optional) flags.push('optional');
   if (entry.hasInstallScript) flags.push('has install script');
-  if (lic.source !== 'lock') flags.push(lic.source === 'installed' ? 'licence read from installed package.json' : 'no licence declared: check manually');
+  const file = licenceFiles.get(`${name}@${entry.version}`);
+  if (lic.source === 'none' && file) flags.push(`Installed ${file[0]} reviewed as ${file[1]} (section 6).`);
+  else if (lic.source !== 'lock') flags.push(lic.source === 'installed' ? 'licence read from installed package.json' : 'no licence declared: check manually');
   if (/MPL|GPL|AGPL|LGPL|SSPL|BUSL/i.test(lic.value)) flags.push(`${lic.value} copyleft: confirm it stays build-time only`);
   rows.push({
     path, name, label: nested ? `\`${name}\` (nested in \`${owner}\`)` : `\`${name}\``, version: entry.version, licence: lic.value, runtime, nested,
@@ -177,7 +207,10 @@ for (const [path, entry] of Object.entries(packages)) {
     review: [note?.[1], ...flags].filter(Boolean).join(' '),
   });
 }
-rows.sort((a, b) => a.name.localeCompare(b.name) || a.path.localeCompare(b.path));
+// UTF-16 code-unit order, deliberately not localeCompare: --write and --check must give the same bytes under every
+// locale (cs_CZ, sk_SK, et_EE and lt_LT collate package names differently from English) and every ICU version.
+const byCodeUnit = (x, y) => (x < y ? -1 : x > y ? 1 : 0);
+rows.sort((a, b) => byCodeUnit(a.name, b.name) || byCodeUnit(a.path, b.path));
 
 function table(list, withPurpose) {
   const head = withPurpose
@@ -241,6 +274,15 @@ if (mode === '--verify') {
     const j = read(f);
     const installed = typeof j.license === 'string' ? j.license : j.license?.type ?? '(none)';
     const locked = entry.license ?? '(none)';
+    const file = licenceFiles.get(`${nameOf(path)}@${entry.version}`);
+    if (!entry.license && file) {
+      const [filename, , digest] = file;
+      const source = join(ROOT, path, filename);
+      if (!existsSync(source) || createHash('sha256').update(readFileSync(source)).digest('hex') !== digest) {
+        bad++;
+        console.log(`MISMATCH ${path}/${filename}: missing or changed licence evidence`);
+      }
+    }
     if (installed !== locked || j.version !== entry.version) {
       bad++;
       console.log(`MISMATCH ${path}: lock ${entry.version} ${locked} / installed ${j.version} ${installed}`);

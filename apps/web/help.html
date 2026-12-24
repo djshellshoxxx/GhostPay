@@ -41,6 +41,7 @@
         <li><a href="#invoice">Create an invoice</a></li>
         <li><a href="#pay">Pay an invoice</a></li>
         <li><a href="#evidence">What counts as evidence</a></li>
+        <li><a href="#direct-sweep">Move a received payment</a></li>
         <li><a href="#receipts">Receipts and QR codes</a></li>
         <li><a href="#files">Choose the correct file</a></li>
         <li><a href="#devices">Share public configuration and settings</a></li>
@@ -77,7 +78,7 @@
               <li><strong>Create an invoice.</strong> Choose the network, asset, exact amount, line items, expiry and fee policy. The invoice is signed with the invoice-signing key.</li>
               <li><strong>Share the original file or link.</strong> Use any channel you trust. Anyone holding a bearer link can read it.</li>
               <li><strong>Find the payment.</strong> Use <em>Scan and receive</em> with your viewing key. Scanning sends queries to the RPC provider you chose.</li>
-              <li><strong>Review and keep records.</strong> Optionally match the payment to the invoice, keep the receipt, and export backups.</li>
+              <li><strong>Review and keep records.</strong> Optionally match the payment to the invoice, keep the receipt, and export backups. Review the <a href="#direct-sweep">direct sweep</a> before moving funds.</li>
             </ol>
           </section>
           <section class="flow-lane" aria-labelledby="lane-buyer">
@@ -110,9 +111,14 @@
         <ol>
           <li>Choose a passphrase of at least 14 characters. GhostPay also estimates strength and can refuse weak passphrases; it offers a generated suggestion.</li>
           <li>Store the keystore file and its passphrase in separate protected places.</li>
-          <li>Optionally save the encrypted browser vault. It is a convenience copy in this browser, not a backup: clearing site data removes it.</li>
+          <li>You can also save an encrypted vault in this browser. Tor Browser’s New Identity, closing a private session, or clearing site data can erase it. Keep the verified keystore file outside the browser.</li>
           <li>Keep other backups separate. Tag archives, reconciliation history and public configuration do not replace the keystore.</li>
+          <li>Only the full build offers encrypted tag archives. In the lean Pages build, payment labels stay in this browser profile. Clearing site data loses them, even if you have saved the keystore.</li>
         </ol>
+        <p><strong>If a history import stops, keep both copies.</strong> The combined history can exceed a record or file size limit even when each backup opens separately. Export the current history before changing it. If you restore into a fresh profile, check the seller and network, then scan again to verify the payments. Do not delete the original profile to make space.</p>
+        <p>Use <strong>Encrypted backup inventory</strong> in Seller keys to compare copies of the files you selected after moving them. The inventory shows a file count and session profile. Keep it private. Even when all files match, import the keystore in a fresh profile to check your passphrase and identity. Keep your original copies until recovery succeeds.</p>
+        <p>When you resume a scan, the browser rechecks saved observations with the provider. This can reveal which past blocks contain your payments. If site storage is refused, a temporary scan saves no progress. After changing profiles or upgrading from an older scan bookmark, start again from before your first payment. Deleting the saved seller vault also clears this profile’s saved scan histories.</p>
+        <p>In Seller keys, choose <strong>Recover from a file</strong>. Select the recovery file first. GhostPay checks its format on this device before asking for a passphrase. Only a seller keystore restores your original invoice-signing key. A public payment record needs no passphrase and contains no private key.</p>
         <h3>Which backup restores what</h3>
         <div class="table-wrap" tabindex="0" role="region" aria-labelledby="backup-table-caption">
           <table>
@@ -122,14 +128,19 @@
               <tr><th scope="row">Encrypted keystore (download in Seller keys)</th><td>Spending, viewing and signing keys, by file or QR import</td><td>Tags, scan history, settings, pinned signers, wallet attempt records</td><td><span class="status status-implemented">Implemented</span> both builds</td></tr>
               <tr><th scope="row">Browser vault (optional, this browser only)</th><td>The keystore ciphertext, unlocked by its passphrase</td><td>Anything after clearing site data. Keep a separate keystore file</td><td><span class="status status-implemented">Implemented</span> both builds</td></tr>
               <tr><th scope="row">Public seller configuration (QR, text or file)</th><td>Preview and comparison of public keys and supported networks on another device</td><td>Any private key. Preview only: it cannot change your keys</td><td><span class="status status-implemented">Implemented</span> both builds</td></tr>
+              <tr><th scope="row">Wallet attempts (encrypted, in Pay)</th><td>Attempt records and duplicate checks for the connected account and network. Restore in Pay before paying in a new profile</td><td>Wallet keys, proof of payment or attempts missing from the file</td><td><span class="status status-implemented">Implemented</span> both builds</td></tr>
               <tr><th scope="row">Reconciliation history backup (encrypted)</th><td>Scan history rows, for the same viewing key only</td><td>Keys. Imported observations are untrusted until rescanned</td><td><span class="status status-implemented">Implemented</span> both builds</td></tr>
               <tr><th scope="row">Tag archive (.gpa file with passphrase)</th><td>Local tags, and optionally encrypted reconciliation history, into this browser</td><td>Seller keys, settings, wallet attempts</td><td><span class="status status-implemented">Implemented</span> full build only</td></tr>
               <tr><th scope="row">Settings exchange (preferences file or QR)</th><td>Delay range, idle-lock timeout, theme and address-bar clearing. primary and second-provider RPC URLs, relayer URL and pinned signer keys only if you tick them</td><td>Keys</td><td><span class="status status-implemented">Implemented</span> both builds</td></tr>
-              <tr><th scope="row">Single-payment stealth key export (Scan)</th><td>The private key of one payment, encrypted, or raw after a confirmation. Raw keys are sensitive</td><td>Other payments or the seller's key set</td><td><span class="status status-implemented">Implemented</span> both builds</td></tr>
-              <tr><th scope="row">Master stealth backup (one file for every stealth key)</th><td>Not available in the app</td><td>Everything</td><td><span class="status status-planned">Planned</span> library code only</td></tr>
+              <tr><th scope="row">Single-payment stealth key export (Scan)</th><td>The private key of one payment, encrypted, or raw after a confirmation. Never send the key to the original payer. They can recover your master spending key without your viewing key. For a refund, send funds and keep the key private.</td><td>Other payments or the seller's key set</td><td><span class="status status-implemented">Implemented</span> both builds</td></tr>
+              <tr><th scope="row">Payment key archive (Scan)</th><td>Keys for the payments found by that scan. The public header links these addresses. The RPC provider can also link them during export.</td><td>Master keys, undiscovered payments or future payments</td><td><span class="status status-implemented">Implemented</span> both builds</td></tr>
+              <tr><th scope="row">Master stealth backup (Seller keys)</th><td>Spending and viewing keys. Loading the file generates a new invoice-signing key.</td><td>Your previous invoice-signing key. Keep the encrypted keystore to preserve it.</td><td><span class="status status-implemented">Implemented</span> both builds</td></tr>
             </tbody>
           </table>
         </div>
+        <h3>Prepare for offline recovery</h3>
+        <p>Before you go offline, prepare the standalone readers from a trusted copy of the same GhostPay source. The website download excludes them. Follow <code>tools/offline-recovery/README.md</code> for seller keys and archives or <code>tools/payment-journal-reader/README.md</code> for wallet attempts. Keep a trusted SHA-256 digest for each reader separately.</p>
+        <p>Verify the reader before opening it. Disconnect from the network and open the saved HTML file locally. Never upload a backup or enter a passphrase on an unfamiliar site. The journal reader only shows saved records. Restore the file in Pay to recover duplicate checks and check the wallet and chain before retrying a payment.</p>
         <details>
           <summary>Technical details: key protection</summary>
           <div class="technical">
@@ -189,10 +200,11 @@
         <ol>
           <li>Open or paste the original invoice in <strong>Pay</strong>. Confirm the seller's signing key, network, asset, exact amounts and expiry against a source you trust. A valid signature shows that the invoice fields were signed by that key. It does not show who controls the key.</li>
           <li>Connect the wallet on the invoice's network (section 3). If the invoice has expired, GhostPay blocks the payment.</li>
-          <li>Approve only the wallet prompts you understand. A rejected prompt (user refusal) is a clean stop.</li>
+          <li>Approve only the wallet prompts you understand. A refusal in GhostPay before it asks your wallet stops that request.</li>
           <li>After the transaction is sent, GhostPay shows its state. Save the transaction reference and the local record before you close the tab.</li>
         </ol>
-        <p><strong>An unknown outcome may already be on-chain.</strong> After a transaction is sent, any failure other than a user rejection is recorded as <em>unknown</em>. A timeout, disconnected provider or closed prompt does not prove nothing was sent. Check the wallet and the transaction reference before you start another payment. Clearing a local record only removes it from this browser. It cannot cancel a transaction.</p>
+        <p><strong>An unknown outcome may already be on-chain.</strong> After GhostPay asks your wallet to send, a timeout, rejection or disconnected provider can leave the outcome unknown. Check your wallet and the chain before you start another payment. Clearing a payment hides it but keeps a local record to block a duplicate. It cannot cancel a transaction.</p>
+        <p>Before closing a private session or using New Identity in Tor Browser, choose <strong>Back up wallet attempts</strong> in Pay for each account and network. Save the encrypted file and its passphrase separately. Use <strong>Restore wallet attempts</strong> in a fresh profile before paying. The file cannot cover later attempts.</p>
         <details>
           <summary>Technical details: states GhostPay records</summary>
           <div class="technical">
@@ -220,6 +232,17 @@
         </div>
         <p>Reconciliation statuses you may see include: an exact local match proposed (awaiting your confirmation), an ambiguous match that is not confirmed, no registered invoice matching the payment, a payment linked to a verified observation, an imported historical record that needs rescanning, and an observation invalidated after a reorganisation. Do not rely on an observation that the app marks invalidated.</p>
         <p>A block explorer is a useful external view. Its operator receives your lookup, its indexing may lag, and providers can disagree. It is not a substitute for the app's checks.</p>
+        <section aria-labelledby="direct-sweep">
+          <h3 id="direct-sweep">Move a received payment</h3>
+          <p>A direct sweep sends funds from the one-time address to a destination you control. Anyone watching the chain can connect those addresses. Reusing a destination can link several payments.</p>
+          <ol class="flow">
+            <li><strong>Check the payment.</strong> In Scan, verify the network, asset and amount. Wait for confirmation and open Sweep for that payment.</li>
+            <li><strong>Check the destination.</strong> Compare the entire address with the receiving wallet on the same network. A transfer to the wrong address may be irreversible.</li>
+            <li><strong>Review the fee and the amount you will receive.</strong> A native coin sweep reserves part of the balance for fees. A token sweep needs native coin at the one-time address to pay for gas. If simulation is unavailable, the transfer could fail and still cost gas. Stop if any detail is unexpected.</li>
+            <li><strong>Sign once.</strong> If the review expires or the details change, review again before signing. Keep the transaction reference. An unknown outcome can still mean the transfer reached the network.</li>
+          </ol>
+          <p>Check the original transaction before retrying. If you sign a replacement with the same nonce, either transaction could be included. Check every recorded hash. Clearing site data removes local evidence and cannot cancel a transfer.</p>
+        </section>
       </section>
 
       <section aria-labelledby="receipts">
@@ -253,19 +276,19 @@
       <section aria-labelledby="devices">
         <h2 id="devices">9. Share public configuration and settings</h2>
         <p>Public seller configuration can be exported as QR, text or a file. It contains public keys, the supported networks and a check value. Compare the public keys on both devices before you rely on the preview. The check value detects accidental changes. It does not authenticate the sender or prove the data is recent.</p>
-        <p>Settings exchange carries preferences by default: the delay range, idle-lock timeout, theme and address-bar clearing. Primary and second-provider RPC URLs, the relayer URL and pinned signer keys are <strong>optional sections</strong>. They are not ticked by default, so review each one before you export. Anything you tick leaves the device in the export file or QR code.</p>
-        <p>Camera use starts only when you request it. If the camera is unavailable or permission is refused, use the file import instead.</p>
+        <p>Settings exchange carries preferences by default, including the delay range, idle-lock timeout, theme and address-bar clearing. Primary and second-provider RPC URLs, the relayer URL and pinned signer keys are <strong>optional sections</strong>. The export omits session-only endpoints and URLs flagged as containing credentials. This check can miss secrets. Review the selected values before sharing a file or QR code.</p>
+        <p>Camera use starts only when you request it. In Tor Browser, paste the invoice link, open a request file, or choose a PNG screenshot of the invoice QR. Standard and Safer require JavaScript for the interactive app. At Safest, use the static help. Leave canvas and camera protections enabled.</p>
       </section>
 
       <section aria-labelledby="rpc">
         <h2 id="rpc">10. RPC and network configuration</h2>
         <p>An RPC URL is the address of a node provider. Your browser asks it for chain data such as balances, transactions and logs. GhostPay ships no hard-coded EVM RPC endpoints. You enter a primary URL and may add a second one for comparison.</p>
         <ul>
-          <li><strong>Use an https:// address.</strong> The Settings check does not accept plain http, including localhost, on this path.</li>
-          <li><strong>Test</strong> sends one chain-identity request (<code>eth_chainId</code>) to the address in the field, when you click it. It can test a value you have not saved. It sends no credentials and does not follow redirects.</li>
-          <li><strong>A second provider is optional.</strong> When set, the reads that verify a deployment are compared with the primary. If the two disagree, the check fails and payments stay blocked until a later check agrees. Scanning withholds the checkpoint for any page where the providers disagree and scans that page again. The app does not retry a disagreement. Scanning also asks the second provider for block heights and blocks, to cap each page and corroborate anchors. Outside the deployment check and scanning, other calls, including transaction sends, use the primary only. A second provider also sends these queries to a second operator.</li>
+          <li><strong>Use HTTPS for both RPC URLs.</strong> The provider must allow browser requests from this site. Replace older WebSocket addresses. A saved WebSocket address for the second provider blocks scans that need it.</li>
+          <li><strong>Test</strong> checks the chain ID reported by the primary endpoint (<code>eth_chainId</code>). It uses the address you entered even before you save it. The request includes any key in the URL. It omits browser credentials and refuses redirects.</li>
+          <li><strong>A second provider is optional.</strong> It sees scan queries and cross-checks results. If it is unavailable or disagrees, the scan can stop before saving its progress. It does not take over if the primary fails, verify deployments or send payments.</li>
           <li><strong>What a provider learns:</strong> your IP address, the addresses and transaction data your requests name, and when you ask. A provider can log this. Choose an operator you trust, or run your own node if you can.</li>
-          <li><strong>Do not put secrets in a URL you save.</strong> Saved settings are stored in this browser without encryption, and a key in a path or query string is visible there.</li>
+          <li><strong>Keep secrets out of saved URLs.</strong> Saved settings are plaintext. To keep a primary or second RPC in page memory, tick <strong>this session only</strong> beside that endpoint and choose <strong>Save settings</strong>. Reloading clears it. This option does not cover scan overrides.</li>
         </ul>
         <h3>Networks and features</h3>
         <div class="table-wrap" tabindex="0" role="region" aria-labelledby="network-table-caption">
@@ -278,9 +301,9 @@
               <tr><th scope="row">Bitcoin testnet4, signet and regtest</th><td><span class="status status-experimental">Experimental</span> Full build only. Mainnet is <span class="status status-unsupported">Unsupported</span></td></tr>
               <tr><th scope="row">Solana devnet, testnet and localnet</th><td><span class="status status-experimental">Experimental</span> Full build only. Mainnet is <span class="status status-unsupported">Unsupported</span></td></tr>
               <tr><th scope="row">TRON nile, shasta and local</th><td><span class="status status-experimental">Experimental</span> Full build only</td></tr>
-              <tr><th scope="row">Scan transport: direct</th><td><span class="status status-implemented">Implemented</span> Queries go straight to your RPC provider</td></tr>
-              <tr><th scope="row">Scan transport: local proxy</th><td><span class="status status-experimental">Experimental</span></td></tr>
-              <tr><th scope="row">Scan transport: Tor Browser label</th><td><span class="status status-unsupported">Unsupported</span> as routing The label does not route the app through Tor. Use it only if you have configured and verified Tor yourself</td></tr>
+              <tr><th scope="row">Scan transport: Direct</th><td><span class="status status-implemented">Implemented</span> Uses your scan endpoint or, if left blank, the primary RPC in Settings.</td></tr>
+              <tr><th scope="row">Scan transport: Local proxy</th><td><span class="status status-experimental">Experimental</span> Use a local JSON-RPC forwarder. On Pages it needs HTTPS, a trusted certificate and permission for requests from this site. A SOCKS port cannot serve JSON-RPC.</td></tr>
+              <tr><th scope="row">Scan transport: Tor Browser</th><td><span class="status status-unsupported">Unsupported</span> as a routing switch. Open the app in Tor Browser yourself. The setting uses the browser's existing route and cannot verify the circuit.</td></tr>
               <tr><th scope="row">Sweep: direct</th><td><span class="status status-implemented">Implemented</span> Needs native gas at the one-time address. No GhostPay fee is charged</td></tr>
               <tr><th scope="row">Sweep: relayer</th><td><span class="status status-experimental">Experimental</span> Needs a relayer URL you set (empty by default). No hosted relayer is part of this project. A relayer sees the requested destination, amount, fee and timing</td></tr>
               <tr><th scope="row">Policy accounts</th><td><span class="status status-experimental">Experimental</span> Behind a build flag, testnet only. Their fee is not enforced yet</td></tr>
@@ -291,7 +314,7 @@
         <details>
           <summary>Technical details: endpoint validation and fail-closed behaviour</summary>
           <div class="technical">
-            <p>Endpoint validation accepts https (and wss, which the browser transport refuses). Requests omit credentials and refuse redirects. The optional second provider is used for verification only when it is set. The app's verification check compares each covered read and does not retry, so a mismatch is not hidden. The library also contains a reconciled client that retries once after a short pause for tip races; the app does not use it. On a mismatch the deployment becomes unverified, so payments stop.</p>
+            <p><strong>Require the private path</strong> blocks Direct mode. With Local proxy selected, it also skips the direct second provider. Otherwise a configured second RPC can receive scan queries outside the proxy. The scan validator accepts loopback HTTP, but the Pages content security policy blocks cross-origin HTTP requests. Settings tests, payment checks, wallet traffic and Sweep use separate network paths.</p>
           </div>
         </details>
       </section>

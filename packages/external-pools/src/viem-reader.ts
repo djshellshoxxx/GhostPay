@@ -1,6 +1,15 @@
-import type { Address, Hex } from 'viem';
+import { isAddress, type Address, type Hex } from 'viem';
+import { fail } from './errors.js';
 import { assertChainAllowed } from './guard.js';
 import type { ChainReader, LogLike } from './types.js';
+
+const HEX_DATA = /^0x(?:[0-9a-fA-F]{2})*$/;
+const HEX_QTY = /^0x[0-9a-fA-F]+$/;
+
+function checkHexQty(v: unknown, what: string): bigint {
+  if (typeof v !== 'string' || !HEX_QTY.test(v)) fail('STATE_UNAVAILABLE', `invalid ${what} from RPC`);
+  return BigInt(v);
+}
 
 /** The subset of a viem `PublicClient` used by {@link createViemChainReader}. */
 export interface ViemLike {
@@ -25,27 +34,104 @@ export function createViemChainReader(clientFor: (chainId: number) => ViemLike):
   };
   return {
     async getCode(chainId, address) {
-      return (await c(chainId).getCode({ address })) ?? '0x';
+      const client = c(chainId);
+      if (typeof address !== 'string' || !isAddress(address, { strict: false })) fail('INVALID_INPUT', 'invalid address');
+      const code = await client.getCode({ address });
+      if (code === undefined) return '0x';
+      if (typeof code !== 'string' || !HEX_DATA.test(code)) fail('STATE_UNAVAILABLE', 'invalid bytecode from RPC');
+      return code;
     },
     async call(chainId, to, data) {
-      return (await c(chainId).call({ to, data })).data ?? '0x';
+      const client = c(chainId);
+      if (typeof to !== 'string' || !isAddress(to, { strict: false })) fail('INVALID_INPUT', 'invalid call target');
+      if (typeof data !== 'string' || !HEX_DATA.test(data)) fail('INVALID_INPUT', 'invalid call data');
+      const res = await client.call({ to, data });
+      const out = res?.data;
+      if (out === undefined) return '0x';
+      if (typeof out !== 'string' || !HEX_DATA.test(out)) fail('STATE_UNAVAILABLE', 'invalid call result from RPC');
+      return out;
     },
     async getBlockNumber(chainId) {
-      return c(chainId).getBlockNumber();
+      const bn = await c(chainId).getBlockNumber();
+      if (typeof bn !== 'bigint' || bn < 0n) fail('STATE_UNAVAILABLE', 'invalid block number from RPC');
+      return bn;
     },
     async getLogs(chainId, f) {
-      const raw = await c(chainId).request({
+      const client = c(chainId);
+      if (typeof f !== 'object' || f === null || typeof f.address !== 'string' || !isAddress(f.address, { strict: false })) {
+        fail('INVALID_INPUT', 'invalid getLogs filter address');
+      }
+      if (typeof f.fromBlock !== 'bigint' || f.fromBlock < 0n || typeof f.toBlock !== 'bigint' || f.toBlock < f.fromBlock) {
+        fail('INVALID_INPUT', 'invalid getLogs block range');
+      }
+      let normalizedTopics: (Hex | null)[] | undefined;
+      if (f.topics !== undefined) {
+        const topicsUnknown: unknown = f.topics;
+        let isTopicsArr: boolean;
+        let topicsLen = 0;
+        try {
+          isTopicsArr = Array.isArray(topicsUnknown);
+          if (isTopicsArr) topicsLen = (topicsUnknown as unknown[]).length;
+        } catch {
+          isTopicsArr = false;
+        }
+        if (!isTopicsArr) fail('INVALID_INPUT', 'getLogs topics must be an array');
+        normalizedTopics = [];
+        for (let t = 0; t < topicsLen; t++) {
+          if (!Object.hasOwn(topicsUnknown as unknown[], t)) fail('INVALID_INPUT', 'getLogs topics must be dense');
+          const topic: unknown = (topicsUnknown as unknown[])[t];
+          if (topic === null) {
+            normalizedTopics.push(null);
+          } else {
+            if (typeof topic !== 'string' || !HEX_QTY.test(topic)) {
+              fail('INVALID_INPUT', 'getLogs topic must be hex or null');
+            }
+            normalizedTopics.push(topic as Hex);
+          }
+        }
+      }
+      const raw = await client.request({
         method: 'eth_getLogs',
-        params: [{ address: f.address, ...(f.topics === undefined ? {} : { topics: [...f.topics] }), fromBlock: `0x${f.fromBlock.toString(16)}`, toBlock: `0x${f.toBlock.toString(16)}` }],
+        params: [{ address: f.address, ...(normalizedTopics === undefined ? {} : { topics: normalizedTopics }), fromBlock: `0x${f.fromBlock.toString(16)}`, toBlock: `0x${f.toBlock.toString(16)}` }],
       });
-      return raw.map((l): LogLike => ({
-        address: l.address,
-        topics: l.topics,
-        data: l.data,
-        logIndex: Number(BigInt(l.logIndex)),
-        blockNumber: BigInt(l.blockNumber),
-        transactionHash: l.transactionHash,
-      }));
+      const rawArr: unknown = raw;
+      if (!Array.isArray(rawArr)) fail('STATE_UNAVAILABLE', 'invalid getLogs response from RPC');
+      const out: LogLike[] = [];
+      for (let i = 0; i < raw.length; i++) {
+        if (!Object.hasOwn(raw, i)) fail('STATE_UNAVAILABLE', 'sparse getLogs response from RPC');
+        const l = raw[i];
+        if (typeof l !== 'object' || l === null) fail('STATE_UNAVAILABLE', 'malformed log entry from RPC');
+        const topicsUnknown: unknown = l.topics;
+        if (
+          typeof l.address !== 'string' ||
+          !isAddress(l.address, { strict: false }) ||
+          !Array.isArray(topicsUnknown) ||
+          typeof l.data !== 'string' ||
+          !HEX_DATA.test(l.data) ||
+          typeof l.transactionHash !== 'string' ||
+          !HEX_QTY.test(l.transactionHash)
+        ) {
+          fail('STATE_UNAVAILABLE', 'malformed log entry from RPC');
+        }
+        for (let t = 0; t < l.topics.length; t++) {
+          const topic: unknown = l.topics[t];
+          if (!Object.hasOwn(l.topics, t) || typeof topic !== 'string' || !HEX_QTY.test(topic)) {
+            fail('STATE_UNAVAILABLE', 'malformed log topic from RPC');
+          }
+        }
+        const logIdx = checkHexQty(l.logIndex, 'logIndex');
+        if (logIdx > BigInt(Number.MAX_SAFE_INTEGER)) fail('STATE_UNAVAILABLE', 'logIndex exceeds safe integer');
+        const blockNumber = checkHexQty(l.blockNumber, 'blockNumber');
+        out.push({
+          address: l.address,
+          topics: l.topics,
+          data: l.data,
+          logIndex: Number(logIdx),
+          blockNumber,
+          transactionHash: l.transactionHash,
+        });
+      }
+      return out;
     },
   };
 }

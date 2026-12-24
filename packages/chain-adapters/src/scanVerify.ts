@@ -1,5 +1,5 @@
 import type { ChainConfig } from './config/chains.js';
-import { ChainAdapterError } from './errors.js';
+import { ChainAdapterError, fail } from './errors.js';
 import {
   ANNOUNCEMENT_TOPIC,
   isLogLimitError,
@@ -10,7 +10,7 @@ import {
   validateAnnouncementLog,
   type ScannedAnnouncement,
 } from './logs.js';
-import type { BlockRef, RpcClient, RpcLog } from './rpc.js';
+import { parseQuantity, withSignal, type BlockRef, type RpcClient, type RpcLog } from './rpc.js';
 import type { Address, Hex } from './types.js';
 
 /**
@@ -41,9 +41,31 @@ const key = (a: ScannedAnnouncement): string => [a.stealthAddress, a.ephemeralPu
 const otherTransaction = (mine: ScannedAnnouncement, theirs: ScannedAnnouncement): boolean =>
   mine.transactionHash !== undefined && theirs.transactionHash?.toLowerCase() !== mine.transactionHash.toLowerCase();
 
+function sameAnnouncement(a: ScannedAnnouncement, b: ScannedAnnouncement): boolean {
+  return (
+    a.schemeId === b.schemeId &&
+    a.blockNumber === b.blockNumber &&
+    a.blockHash.toLowerCase() === b.blockHash.toLowerCase() &&
+    a.logIndex === b.logIndex &&
+    a.stealthAddress.toLowerCase() === b.stealthAddress.toLowerCase() &&
+    a.ephemeralPublicKey.toLowerCase() === b.ephemeralPublicKey.toLowerCase() &&
+    a.metadata.toLowerCase() === b.metadata.toLowerCase() &&
+    a.caller.toLowerCase() === b.caller.toLowerCase() &&
+    (a.transactionHash?.toLowerCase() ?? '') === (b.transactionHash?.toLowerCase() ?? '')
+  );
+}
+
+function rawSkippedSignature(log: RpcLog): string {
+  const topics = (log.topics as string[]).map((t) => t.toLowerCase()).join(',');
+  const data = typeof log.data === 'string' ? log.data.toLowerCase() : '';
+  const txHash = typeof log.transactionHash === 'string' ? log.transactionHash.toLowerCase() : '';
+  return `${log.address.toLowerCase()}|${log.blockNumber}|${topics}|${data}|${txHash}`;
+}
+
 /**
  * Re-fetches `[fromBlock, toBlock]` from a second, independent provider and compares it with what the primary
- * returned (G-21). Call at each checkpoint. Never throws: failures become discrepancies, the scan decides what to do.
+ * returned (G-21). Call at each checkpoint. Never throws on RPC/provider errors: failures become discrepancies,
+ * except `INVALID_INPUT` (bad block range) and caller-requested `ABORTED`.
  *
  * @remarks Like `fetchAnnouncements`, a range limit or an oversized response halves the request (growing back after
  * each success). Blocks the primary could fetch for the router lane only (`primaryRouterOnlyBlocks`) are asked the
@@ -56,6 +78,7 @@ const otherTransaction = (mine: ScannedAnnouncement, theirs: ScannedAnnouncement
  * @param o `primary`/`secondary` must target the same chain; `primaryAnnouncements` and `primarySkipped` are what
  * the primary produced for exactly this range; `schemeId` defaults to 1.
  * @returns Discrepancies (empty = the providers agree).
+ * @throws {ChainAdapterError} `INVALID_INPUT`, `ABORTED`.
  */
 export async function compareProviders(o: {
   readonly chain: ChainConfig;
@@ -71,13 +94,31 @@ export async function compareProviders(o: {
   readonly router?: Address;
   /** `FetchResult.routerOnlyBlocks` of the primary page. */
   readonly primaryRouterOnlyBlocks?: readonly bigint[];
+  /** Optional cancellation signal for secondary RPC reads. */
+  readonly signal?: AbortSignal;
 }): Promise<ProviderComparison> {
+  if (
+    typeof o.fromBlock !== 'bigint' ||
+    typeof o.toBlock !== 'bigint' ||
+    o.fromBlock < 0n ||
+    o.toBlock < 0n ||
+    o.fromBlock > o.toBlock
+  ) {
+    return fail('INVALID_INPUT', 'invalid comparison range');
+  }
+  const checkAborted = (): void => {
+    if (o.signal?.aborted === true) fail('ABORTED', 'comparison aborted');
+  };
+  checkAborted();
   const out: ProviderDiscrepancy[] = [];
   const base = { fromBlock: o.fromBlock, toBlock: o.toBlock };
   const schemeId = o.schemeId ?? 1n;
+  const secondary = o.signal === undefined ? o.secondary : withSignal(o.secondary, o.signal);
   try {
-    if (o.secondary.chainId !== o.chain.chainId) throw new ChainAdapterError('CHAIN_MISMATCH', 'secondary chain');
-    if ((await o.secondary.blockNumber()) < o.toBlock) return { ...base, discrepancies: [{ kind: 'secondary_behind', ref: o.toBlock.toString() }] };
+    if (secondary.chainId !== o.chain.chainId) throw new ChainAdapterError('CHAIN_MISMATCH', 'secondary chain');
+    const secHead = await secondary.blockNumber();
+    checkAborted();
+    if (secHead < o.toBlock) return { ...base, discrepancies: [{ kind: 'secondary_behind', ref: o.toBlock.toString() }] };
     const cap = BigInt(Math.max(1, o.chain.getLogsMaxRange));
     const router = o.router;
     const routerTopic = router === undefined ? undefined : routerAnnouncementTopics(schemeId, router)[3];
@@ -86,23 +127,42 @@ export async function compareProviders(o: {
     if (routerOnly.size > 0 && router === undefined) throw new ChainAdapterError('INVALID_INPUT', 'router lane needs the router');
     let narrowedHere = false;
     const theirs = new Map<string, ScannedAnnouncement>();
+    const theirsSkipped = new Map<string, string>();
     let skipped = 0;
     const topic1: Hex = `0x${schemeId.toString(16).padStart(64, "0")}`;
     const accept = (logs: readonly RpcLog[], from: bigint, to: bigint): void => {
       for (const l of logs) {
         const a = validateAnnouncementLog(l, o.announcer, schemeId, from, to);
-        if (a === undefined) skipped++;
-        else theirs.set(a.id, a);
+        if (a === undefined) {
+          const id = `${l.blockHash}:${String(Number(parseQuantity(l.logIndex)))}`;
+          if (theirs.has(id)) throw new ChainAdapterError('INVALID_LOG', 'conflicting duplicate log');
+          const sig = rawSkippedSignature(l);
+          const prevSig = theirsSkipped.get(id);
+          if (prevSig !== undefined && prevSig !== sig) throw new ChainAdapterError('INVALID_LOG', 'conflicting duplicate log');
+          theirsSkipped.set(id, sig);
+          skipped++;
+        } else {
+          const existing = theirs.get(a.id);
+          if (existing !== undefined) {
+            if (!sameAnnouncement(existing, a)) throw new ChainAdapterError('INVALID_LOG', 'conflicting duplicate log');
+            continue;
+          }
+          if (theirsSkipped.has(a.id)) throw new ChainAdapterError('INVALID_LOG', 'conflicting duplicate log');
+          theirs.set(a.id, a);
+        }
       }
     };
     // The router lane of one block; the provider must honour the caller filter.
     const laneOf = async (b: bigint): Promise<readonly RpcLog[]> => {
-      const logs = await o.secondary.getLogs({ address: o.announcer, topics: routerAnnouncementTopics(schemeId, router as Address), fromBlock: b, toBlock: b });
+      checkAborted();
+      const logs = await secondary.getLogs({ address: o.announcer, topics: routerAnnouncementTopics(schemeId, router as Address), fromBlock: b, toBlock: b });
+      checkAborted();
       if (logs.some((l) => rawCallerTopic(l) !== routerTopic)) throw new ChainAdapterError('INVALID_LOG', 'log outside the requested caller filter');
       return logs;
     };
     let window = cap;
     for (let from = o.fromBlock; from <= o.toBlock;) {
+      checkAborted();
       if (routerOnly.has(from)) {
         accept(await laneOf(from), from, from);
         from += 1n;
@@ -112,8 +172,10 @@ export async function compareProviders(o: {
       for (const b of routerOnly) if (b > from && b <= to) to = b - 1n;
       let logs: readonly RpcLog[];
       try {
-        logs = await o.secondary.getLogs({ address: o.announcer, topics: [ANNOUNCEMENT_TOPIC, topic1], fromBlock: from, toBlock: to });
+        logs = await secondary.getLogs({ address: o.announcer, topics: [ANNOUNCEMENT_TOPIC, topic1], fromBlock: from, toBlock: to });
+        checkAborted();
       } catch (e) {
+        checkAborted();
         if (!isLogLimitError(e)) throw e;
         if (to > from) {
           window = (to - from + 1n) / 2n;
@@ -130,8 +192,10 @@ export async function compareProviders(o: {
         // narrow it only if that is refused as too large again. Any other failure is a secondary_error (page withheld).
         const routerLogs = await laneOf(from);
         try {
-          logs = await o.secondary.getLogs({ address: o.announcer, topics: [ANNOUNCEMENT_TOPIC, topic1], fromBlock: from, toBlock: to });
+          logs = await secondary.getLogs({ address: o.announcer, topics: [ANNOUNCEMENT_TOPIC, topic1], fromBlock: from, toBlock: to });
+          checkAborted();
         } catch (again) {
+          checkAborted();
           if (!isLogSizeError(again)) throw again;
           routerOnly.add(from);
           narrowedHere = true;
@@ -146,16 +210,35 @@ export async function compareProviders(o: {
     }
     const lane = (a: ScannedAnnouncement): boolean => !routerOnly.has(a.blockNumber) || a.caller.toLowerCase() === router?.toLowerCase();
     // Ids are keyed by block hash, so a fork on either side shows up as missing on both.
-    const mine = new Map(o.primaryAnnouncements.filter(lane).map((a) => [a.id, a] as const));
+    const mine = new Map<string, ScannedAnnouncement>();
+    const conflictingPrimary = new Set<string>();
+    for (const a of o.primaryAnnouncements.filter(lane)) {
+      const prev = mine.get(a.id);
+      if (prev !== undefined) {
+        if (!sameAnnouncement(prev, a) || prev.blockTimestamp !== a.blockTimestamp) {
+          conflictingPrimary.add(a.id);
+        }
+        continue;
+      }
+      mine.set(a.id, a);
+    }
     const headers = new Map<bigint, BlockRef | null>();
     for (const [id, a] of mine) {
+      if (conflictingPrimary.has(id)) {
+        out.push({ kind: 'content_differs', ref: id });
+        continue;
+      }
       const t = theirs.get(id);
       if (t === undefined) out.push({ kind: 'missing_in_secondary', ref: id });
       else if (key(t) !== key(a) || otherTransaction(a, t)) out.push({ kind: 'content_differs', ref: id });
       else if (a.blockTimestamp !== undefined) {
         // A provider can return the correct hash with a forged timestamp. Bind timing evidence to the
         // independent provider's header too; missing time is disagreement, not a successful comparison.
-        if (!headers.has(a.blockNumber)) headers.set(a.blockNumber, await o.secondary.getBlock(a.blockNumber));
+        if (!headers.has(a.blockNumber)) {
+          checkAborted();
+          headers.set(a.blockNumber, await secondary.getBlock(a.blockNumber));
+          checkAborted();
+        }
         const block = headers.get(a.blockNumber);
         if (block == null || block.number !== a.blockNumber || block.hash.toLowerCase() !== a.blockHash.toLowerCase() ||
           block.timestamp?.toString() !== a.blockTimestamp) out.push({ kind: 'content_differs', ref: id });
@@ -164,10 +247,15 @@ export async function compareProviders(o: {
     for (const id of theirs.keys()) if (!mine.has(id)) out.push({ kind: 'missing_in_primary', ref: id });
     if (!narrowedHere && skipped !== o.primarySkipped) out.push({ kind: 'skipped_count_differs', ref: `${String(o.primarySkipped)}/${String(skipped)}` });
     if (o.primaryBlockHash !== undefined) {
-      const b = await o.secondary.getBlock(o.toBlock);
+      checkAborted();
+      const b = await secondary.getBlock(o.toBlock);
+      checkAborted();
       if (b === null || b.hash.toLowerCase() !== o.primaryBlockHash.toLowerCase()) out.push({ kind: 'block_hash_differs', ref: o.toBlock.toString() });
     }
-  } catch {
+  } catch (e) {
+    if (o.signal?.aborted === true || (e instanceof ChainAdapterError && e.code === 'ABORTED')) {
+      return fail('ABORTED', 'comparison aborted');
+    }
     out.push({ kind: 'secondary_error', ref: o.toBlock.toString() });
   }
   return { ...base, discrepancies: out };

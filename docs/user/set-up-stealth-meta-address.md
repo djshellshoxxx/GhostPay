@@ -22,6 +22,13 @@ A *stealth meta-address* is the one public address you give to customers. From i
 5. To use the keys later, choose *Import an encrypted keystore*, select the file and enter the passphrase, or unlock the browser vault. You can also import raw hex keys, but typing private keys into any web page is riskier than using the keystore; avoid it unless you must. Enter the invoice-signing key too: left empty, a new one is generated that exists only in this tab. Save the encrypted vault or download and verify a keystore to keep that signer. The idle lock retains an unbacked signer for encrypted recovery only; importing the same two hex keys again creates a different signer. See [Session inactivity and retained keys](session-security.md) for the recovery steps and limits.
 6. When you are done, choose **Wipe keys from memory** (under *Forget keys*). Keys without a backup ask for confirmation first. The idle lock also wipes keys from memory after the minutes set in Settings, but only keys that can be loaded again.
 
+## Check backup files after moving them
+
+1. In **Seller keys**, open **Encrypted backup inventory** and select the saved backup files. Use the original filenames. For a temporary browser profile, select **Tor or temporary session** and include the seller keystore.
+2. Protect the inventory with its own passphrase and download it. The file exposes a count and the session profile. Keep it private along with your backups, and store the passphrase separately.
+3. In a fresh browser profile choose **Check saved inventory**. Select the encrypted inventory and the copies of the backup files, then **Compare saved files**. A changed byte, including a newline added by a text editor, can cause a mismatch. Keep the original files until you have checked and restored the copies.
+4. Import the keystore separately and confirm that the meta-address and signing identity match. The inventory records which files you had. It cannot recover a lost file, test a backup passphrase, unlock keys or verify that you backed up everything.
+
 ## What to know before you share the meta-address
 
 - **It is a stable identifier.** Every invoice you create carries the same meta-address. Anyone holding two of your invoice links can tell they come from the same seller. If you publish it in the ERC-6538 registry it becomes publicly tied to the wallet that published it. (The app's *Public registry* page publishes it only after your explicit consent, and only for keys that are backed up or after the typed waiver.) A per-client meta-address mode does not exist yet (audit finding D3).

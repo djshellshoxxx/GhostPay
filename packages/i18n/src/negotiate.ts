@@ -41,18 +41,29 @@ export function negotiateLocale(
   supported: readonly string[],
   defaultLocale: string,
 ): Negotiated {
-  const sup = supported.map((s) => parseLocale(s).tag);
+  const sup: { tag: string; language: string }[] = [];
+  const supTags = new Set<string>();
+  for (let i = 0; i < supported.length; i++) {
+    const p = parseLocale(supported[i] as string);
+    sup.push({ tag: p.tag, language: p.language });
+    supTags.add(p.tag);
+  }
   const def = parseLocale(defaultLocale).tag;
-  if (!sup.includes(def)) throw new I18nError('bad_locale', 'default locale is not in the supported list');
-  for (const r of requested.slice(0, 32)) {
-    if (!isValidLocale(r)) continue;
-    const want = parseLocale(r);
-    if (sup.includes(want.tag)) return { locale: want.tag, how: 'exact' };
-    for (const cand of truncations(want.tag)) {
-      if (sup.includes(cand)) return { locale: cand, how: 'truncated' };
+  if (!supTags.has(def)) throw new I18nError('bad_locale', 'default locale is not in the supported list');
+  const limit = Math.min(requested.length, MAX_ENTRIES);
+  for (let i = 0; i < limit; i++) {
+    let want;
+    try {
+      want = parseLocale(requested[i] as string);
+    } catch {
+      continue;
     }
-    const sameLang = sup.find((s) => parseLocale(s).language === want.language);
-    if (sameLang !== undefined) return { locale: sameLang, how: 'language' };
+    if (supTags.has(want.tag)) return { locale: want.tag, how: 'exact' };
+    for (const cand of truncations(want.tag)) {
+      if (supTags.has(cand)) return { locale: cand, how: 'truncated' };
+    }
+    const sameLang = sup.find((s) => s.language === want.language);
+    if (sameLang !== undefined) return { locale: sameLang.tag, how: 'language' };
   }
   return { locale: def, how: 'default' };
 }
@@ -87,5 +98,12 @@ export function parseAcceptLanguage(header: string): string[] {
     items.push({ tag: parseLocale(tag).tag, q, i });
   }
   items.sort((a, b) => b.q - a.q || a.i - b.i);
-  return items.map((x) => x.tag);
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const x of items) {
+    if (seen.has(x.tag)) continue;
+    seen.add(x.tag);
+    out.push(x.tag);
+  }
+  return out;
 }

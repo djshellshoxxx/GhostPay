@@ -1,5 +1,5 @@
 import { createHash, createHmac, randomBytes as nodeRandomBytes, timingSafeEqual } from 'node:crypto';
-import { requireConfig } from './errors.js';
+import { GuardError, requireConfig } from './errors.js';
 import {
   generateQuestion,
   normalizeAnswer,
@@ -55,6 +55,42 @@ interface Entry<V> {
 }
 
 const FULL_SCAN_INTERVAL_MS = 1000;
+const MAX_SECRETS = 64;
+
+const TYPED_ARRAY_PROTO = Reflect.getPrototypeOf(Uint8Array.prototype) as object;
+function getIntrinsicGetter<T>(proto: object, prop: PropertyKey): (this: unknown) => T {
+  return (Reflect.getOwnPropertyDescriptor(proto, prop) as { readonly get: (this: unknown) => T }).get;
+}
+const TYPED_ARRAY_TAG = getIntrinsicGetter<string | undefined>(TYPED_ARRAY_PROTO, Symbol.toStringTag);
+const TYPED_ARRAY_LENGTH = getIntrinsicGetter<number>(TYPED_ARRAY_PROTO, 'length');
+const TYPED_ARRAY_BYTE_OFFSET = getIntrinsicGetter<number>(TYPED_ARRAY_PROTO, 'byteOffset');
+const TYPED_ARRAY_BUFFER = getIntrinsicGetter<ArrayBufferLike>(TYPED_ARRAY_PROTO, 'buffer');
+const ARRAY_BUFFER_BYTE_LENGTH = getIntrinsicGetter<number>(ArrayBuffer.prototype, 'byteLength');
+const ARRAY_BUFFER_DETACHED = (
+  Reflect.getOwnPropertyDescriptor(ArrayBuffer.prototype, 'detached') as
+    | { readonly get?: (this: unknown) => boolean }
+    | undefined
+)?.get;
+
+function ownProp(obj: object, key: string): unknown {
+  return Object.hasOwn(obj, key) ? (obj as Readonly<Record<string, unknown>>)[key] : undefined;
+}
+
+function copyUint8Array(raw: unknown, minLen: number, exact = false): Uint8Array | null {
+  try {
+    if (!ArrayBuffer.isView(raw) || TYPED_ARRAY_TAG.call(raw) !== 'Uint8Array') return null;
+    const buf = TYPED_ARRAY_BUFFER.call(raw);
+    ARRAY_BUFFER_BYTE_LENGTH.call(buf);
+    if (ARRAY_BUFFER_DETACHED?.call(buf)) return null;
+    const len = TYPED_ARRAY_LENGTH.call(raw);
+    if (exact ? len !== minLen : len < minLen) return null;
+    const copy = new Uint8Array(len);
+    copy.set(new Uint8Array(buf, TYPED_ARRAY_BYTE_OFFSET.call(raw), len));
+    return copy;
+  } catch {
+    return null;
+  }
+}
 
 /** Bounded in-memory table with per-partition quotas and throttled full expiry scans. */
 class ExpiringTable<V> {
@@ -67,22 +103,32 @@ class ExpiringTable<V> {
     private readonly maxPerPartition: number,
     private readonly now: () => number,
   ) {
-    requireConfig(Number.isInteger(maxEntries) && maxEntries >= 1, 'maxEntries must be an integer >= 1');
     requireConfig(
-      Number.isInteger(maxPerPartition) && maxPerPartition >= 1,
+      typeof maxEntries === 'number' && Number.isInteger(maxEntries) && maxEntries >= 1,
+      'maxEntries must be an integer >= 1',
+    );
+    requireConfig(
+      typeof maxPerPartition === 'number' && Number.isInteger(maxPerPartition) && maxPerPartition >= 1,
       'maxPerPartition must be an integer >= 1',
     );
+    requireConfig(typeof now === 'function', 'now must be a function');
   }
 
   public get size(): number {
     return this.map.size;
   }
 
+  private currentTime(): number {
+    const t = this.now();
+    requireConfig(typeof t === 'number' && Number.isFinite(t), 'clock out of range');
+    return t;
+  }
+
   /** @returns The live entry for `id`, or undefined (an expired entry is dropped). */
   public live(id: string): Entry<V> | undefined {
     const e = this.map.get(id);
     if (e === undefined) return undefined;
-    if (e.expiresAt <= this.now()) {
+    if (e.expiresAt <= this.currentTime()) {
       this.remove(id);
       return undefined;
     }
@@ -129,7 +175,7 @@ class ExpiringTable<V> {
   }
 
   private purge(): void {
-    const now = this.now();
+    const now = this.currentTime();
     for (const [id, entry] of this.map) {
       if (entry.expiresAt > now) break;
       this.remove(id);
@@ -161,9 +207,28 @@ export interface MemoryStoreOptions {
 }
 
 function makeTable<V>(opts: MemoryStoreOptions): ExpiringTable<V> {
-  const max = opts.maxEntries ?? 10_000;
-  const perPartition = opts.maxPerPartition ?? Math.max(1, Math.floor(max / 8));
-  return new ExpiringTable<V>(max, perPartition, opts.now ?? Date.now);
+  let maxRaw: unknown;
+  let perPartitionRaw: unknown;
+  let nowRaw: unknown;
+  try {
+    requireConfig(
+      typeof opts === 'object' && opts !== null && !Array.isArray(opts) && !ArrayBuffer.isView(opts),
+      'opts must be an object',
+    );
+    maxRaw = ownProp(opts, 'maxEntries');
+    perPartitionRaw = ownProp(opts, 'maxPerPartition');
+    nowRaw = ownProp(opts, 'now');
+  } catch (e) {
+    if (e instanceof GuardError) throw e;
+    throw new GuardError('INVALID_CONFIG', 'invalid store options');
+  }
+  const max = maxRaw === undefined ? 10_000 : maxRaw;
+  const perPartition =
+    perPartitionRaw === undefined && typeof max === 'number' && Number.isInteger(max) && max >= 1
+      ? Math.max(1, Math.floor(max / 8))
+      : perPartitionRaw;
+  const now = nowRaw === undefined ? Date.now : nowRaw;
+  return new ExpiringTable<V>(max as number, perPartition as number, now as () => number);
 }
 
 /**
@@ -185,6 +250,8 @@ export class MemoryReplayStore implements ReplayStore {
 
   /** @throws ReplayStoreFullError when full of live entries. */
   public markUsed(id: string, expiresAt: number, partition?: string): boolean {
+    requireConfig(typeof id === 'string' && id.length >= 1 && id.length <= MAX_CONTEXT_LENGTH, 'id must be 1..256 characters');
+    requireConfig(typeof expiresAt === 'number' && Number.isFinite(expiresAt), 'expiresAt must be finite');
     if (this.table.live(id) !== undefined) return false;
     if (this.table.set(id, expiresAt, true, partition, false) !== 'ok') throw new ReplayStoreFullError();
     return true;
@@ -204,6 +271,8 @@ export class MemoryAttemptLimiter implements AttemptLimiter {
   }
 
   public increment(id: string, expiresAt: number, partition?: string): number {
+    requireConfig(typeof id === 'string' && id.length >= 1 && id.length <= MAX_CONTEXT_LENGTH, 'id must be 1..256 characters');
+    requireConfig(typeof expiresAt === 'number' && Number.isFinite(expiresAt), 'expiresAt must be finite');
     const e = this.table.live(id);
     if (e !== undefined) return ++e.value.n;
     return this.table.set(id, expiresAt, { n: 1 }, partition, true) === 'ok' ? 1 : Number.POSITIVE_INFINITY;
@@ -370,39 +439,108 @@ export class ChallengeService {
 
   /** @internal Use {@link createChallengeService}. */
   public constructor(opts: ChallengeOptions) {
-    requireConfig(Array.isArray(opts.secrets) && opts.secrets.length >= 1, 'at least one secret is required');
-    for (const s of opts.secrets) {
+    let secretsRaw: unknown;
+    let ttlRaw: unknown;
+    let diffRaw: unknown;
+    let maxRaw: unknown;
+    let nowRaw: unknown;
+    let randRaw: unknown;
+    let replayRaw: unknown;
+    let attemptsRaw: unknown;
+    try {
       requireConfig(
-        s instanceof Uint8Array && s.length >= 32,
-        'each secret must be a Uint8Array of >= 32 bytes',
+        typeof opts === 'object' && opts !== null && !Array.isArray(opts) && !ArrayBuffer.isView(opts),
+        'opts must be an object',
       );
+      secretsRaw = ownProp(opts, 'secrets');
+      ttlRaw = ownProp(opts, 'ttlMs');
+      diffRaw = ownProp(opts, 'difficulty');
+      maxRaw = ownProp(opts, 'maxAttempts');
+      nowRaw = ownProp(opts, 'now');
+      randRaw = ownProp(opts, 'randomBytes');
+      replayRaw = ownProp(opts, 'replayStore');
+      attemptsRaw = ownProp(opts, 'attemptLimiter');
+    } catch (e) {
+      if (e instanceof GuardError) throw e;
+      throw new GuardError('INVALID_CONFIG', 'invalid challenge options');
     }
-    const ttl = opts.ttlMs ?? 120_000;
+
+    const keys: KeyPair[] = [];
+    try {
+      requireConfig(Array.isArray(secretsRaw), 'at least one secret is required');
+      const arr = secretsRaw as readonly unknown[];
+      const len = arr.length;
+      requireConfig(Number.isInteger(len) && len >= 1 && len <= MAX_SECRETS, 'at least one secret is required');
+      for (let i = 0; i < len; i++) {
+        requireConfig(Object.hasOwn(arr, i), 'each secret must be a Uint8Array of >= 32 bytes');
+        const copy = copyUint8Array(arr[i], 32);
+        requireConfig(copy !== null, 'each secret must be a Uint8Array of >= 32 bytes');
+        const bytes = copy as Uint8Array;
+        try {
+          keys.push({
+            sign: hmac(bytes, 'ghostpay/relayer-guard/challenge/v1/sign'),
+            question: hmac(bytes, 'ghostpay/relayer-guard/challenge/v1/question'),
+          });
+        } finally {
+          bytes.fill(0);
+        }
+      }
+    } catch (e) {
+      if (e instanceof GuardError) throw e;
+      throw new GuardError('INVALID_CONFIG', 'each secret must be a Uint8Array of >= 32 bytes');
+    }
+
+    const ttl = ttlRaw === undefined ? 120_000 : ttlRaw;
     requireConfig(
-      Number.isInteger(ttl) && ttl >= 1 && ttl <= 900_000,
+      typeof ttl === 'number' && Number.isInteger(ttl) && ttl >= 1 && ttl <= 900_000,
       'ttlMs must be an integer in 1..900000',
     );
-    const diff = opts.difficulty ?? 1;
+    const diff = diffRaw === undefined ? 1 : diffRaw;
     requireConfig(diff === 1 || diff === 2 || diff === 3, 'difficulty must be 1, 2 or 3');
-    const max = opts.maxAttempts ?? 3;
+    const max = maxRaw === undefined ? 3 : maxRaw;
     requireConfig(
-      Number.isInteger(max) && max >= 1 && max <= 100,
+      typeof max === 'number' && Number.isInteger(max) && max >= 1 && max <= 100,
       'maxAttempts must be an integer in 1..100',
     );
-    this.keys = opts.secrets.map((s) => {
-      const copy = Uint8Array.from(s);
-      return {
-        sign: hmac(copy, 'ghostpay/relayer-guard/challenge/v1/sign'),
-        question: hmac(copy, 'ghostpay/relayer-guard/challenge/v1/question'),
-      };
-    });
-    this.ttlMs = ttl;
-    this.difficulty = diff;
-    this.now = opts.now ?? Date.now;
-    this.rand = opts.randomBytes ?? nodeRandomBytes;
-    this.replay = opts.replayStore ?? new MemoryReplayStore({ now: this.now });
-    this.attempts = opts.attemptLimiter ?? new MemoryAttemptLimiter({ now: this.now });
-    this.maxAttempts = max;
+    const now = nowRaw === undefined ? Date.now : nowRaw;
+    requireConfig(typeof now === 'function', 'now must be a function');
+    const rand = randRaw === undefined ? nodeRandomBytes : randRaw;
+    requireConfig(typeof rand === 'function', 'randomBytes must be a function');
+
+    if (replayRaw !== undefined) {
+      let validReplay: boolean;
+      try {
+        validReplay =
+          typeof replayRaw === 'object' &&
+          replayRaw !== null &&
+          typeof (replayRaw as ReplayStore).markUsed === 'function';
+      } catch {
+        validReplay = false;
+      }
+      requireConfig(validReplay, 'replayStore must implement markUsed');
+    }
+    if (attemptsRaw !== undefined) {
+      let validAttempts: boolean;
+      try {
+        validAttempts =
+          typeof attemptsRaw === 'object' &&
+          attemptsRaw !== null &&
+          typeof (attemptsRaw as AttemptLimiter).increment === 'function';
+      } catch {
+        validAttempts = false;
+      }
+      requireConfig(validAttempts, 'attemptLimiter must implement increment');
+    }
+
+    this.keys = keys;
+    this.ttlMs = ttl as number;
+    this.difficulty = diff as ChallengeDifficulty;
+    this.now = now as () => number;
+    this.rand = rand as (n: number) => Uint8Array;
+    this.replay = replayRaw === undefined ? new MemoryReplayStore({ now: this.now }) : (replayRaw as ReplayStore);
+    this.attempts =
+      attemptsRaw === undefined ? new MemoryAttemptLimiter({ now: this.now }) : (attemptsRaw as AttemptLimiter);
+    this.maxAttempts = max as number;
   }
 
   private mac(key: Buffer, expiresAt: number, nonce: string, context: string): Buffer {
@@ -428,9 +566,12 @@ export class ChallengeService {
       typeof context === 'string' && context.length >= 1 && context.length <= MAX_CONTEXT_LENGTH,
       'context must be a string of 1..256 characters',
     );
-    const nonceBytes = Buffer.from(this.rand(NONCE_BYTES));
-    requireConfig(nonceBytes.length === NONCE_BYTES, 'randomBytes must return 16 bytes');
-    const expiresAt = this.now() + this.ttlMs;
+    const copiedNonce = copyUint8Array(this.rand(NONCE_BYTES), NONCE_BYTES, true);
+    requireConfig(copiedNonce !== null, 'randomBytes must return 16 bytes');
+    const nonceBytes = Buffer.from(copiedNonce as Uint8Array);
+    const now = this.now();
+    requireConfig(typeof now === 'number' && Number.isFinite(now), 'clock out of range');
+    const expiresAt = now + this.ttlMs;
     requireConfig(Number.isSafeInteger(expiresAt) && expiresAt > 0 && expiresAt < 1e15, 'clock out of range');
     const nonce = b64(nonceBytes);
     const first = this.keys[0] as KeyPair;
@@ -465,7 +606,13 @@ export class ChallengeService {
   }
 
   private async verifyInner(input: VerifyInput): Promise<VerifyResult> {
-    const { token, answer, context, partition } = input;
+    if (typeof input !== 'object' || input === null || Array.isArray(input) || ArrayBuffer.isView(input)) {
+      return { ok: false, reason: 'malformed' };
+    }
+    const token = ownProp(input, 'token');
+    const answer = ownProp(input, 'answer');
+    const context = ownProp(input, 'context');
+    const partition = ownProp(input, 'partition');
     const p = parseToken(token);
     if (
       p === null ||
@@ -487,7 +634,9 @@ export class ChallengeService {
       if (timingSafeEqual(expected, p.mac) && matched === undefined) matched = k;
     }
     if (matched === undefined) return { ok: false, reason: 'bad_signature' };
-    if (this.now() >= p.expiresAt) return { ok: false, reason: 'expired' };
+    const now = this.now();
+    if (typeof now !== 'number' || !Number.isFinite(now)) return { ok: false, reason: 'malformed' };
+    if (now >= p.expiresAt) return { ok: false, reason: 'expired' };
 
     let count: number;
     try {
@@ -495,7 +644,9 @@ export class ChallengeService {
     } catch {
       return { ok: false, reason: 'too_many_attempts' };
     }
-    if (!(count <= this.maxAttempts)) return { ok: false, reason: 'too_many_attempts' };
+    if (typeof count !== 'number' || !Number.isFinite(count) || count < 1 || count > this.maxAttempts) {
+      return { ok: false, reason: 'too_many_attempts' };
+    }
 
     const given = normalizeAnswer(answer);
     const want = this.qa(matched.question, p.nonceBytes).answer;
@@ -509,7 +660,7 @@ export class ChallengeService {
     } catch {
       return { ok: false, reason: 'replay_store_full' };
     }
-    return fresh ? { ok: true } : { ok: false, reason: 'replayed' };
+    return fresh === true ? { ok: true } : { ok: false, reason: 'replayed' };
   }
 }
 

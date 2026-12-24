@@ -31,7 +31,8 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   ...(profile === 'lean' ? { grepInvert: /embed SDK \((popup mode only|iframe mode)\)/ } : {}),
-  reporter: [['list']],
+  // Keep local output and attach file/line annotations to failures on the PR.
+  reporter: process.env['GITHUB_ACTIONS'] === 'true' ? [['list'], ['github']] : [['list']],
   projects: [
     // Desktop: every existing spec as before; the device-only spec is left to the device projects.
     // The real-anvil journey runs only under playwright.devnet.config.ts (scripts/beta/browser-devnet.sh).

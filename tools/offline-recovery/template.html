@@ -1,0 +1,665 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--CSP_META-->
+<title>GhostPay Offline Recovery Utility</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #f6f8fa;
+  --surface: #ffffff;
+  --surface-alt: #f0f3f6;
+  --border: #d0d7de;
+  --text: #1f2328;
+  --muted: #57606a;
+  --accent: #0969da;
+  --accent-text: #ffffff;
+  --ok-bg: #dafbe1;
+  --ok-border: #2da44e;
+  --ok-text: #116329;
+  --warn-bg: #fff8c5;
+  --warn-border: #d4a72c;
+  --warn-text: #6a4c00;
+  --err-bg: #ffebe9;
+  --err-border: #cf222e;
+  --err-text: #a40e26;
+  --danger-bg: #cf222e;
+  --danger-text: #ffffff;
+  --radius: 8px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0d1117;
+    --surface: #161b22;
+    --surface-alt: #1f2630;
+    --border: #30363d;
+    --text: #e6edf3;
+    --muted: #8b949e;
+    --accent: #2f81f7;
+    --accent-text: #ffffff;
+    --ok-bg: #12261e;
+    --ok-border: #2ea043;
+    --ok-text: #7ee787;
+    --warn-bg: #2b2109;
+    --warn-border: #d29922;
+    --warn-text: #f2cc60;
+    --err-bg: #2d1215;
+    --err-border: #f85149;
+    --err-text: #ffa198;
+    --danger-bg: #da3633;
+    --danger-text: #ffffff;
+  }
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  line-height: 1.5;
+  font-size: 16px;
+}
+
+.app-shell {
+  max-width: 920px;
+  margin: 0 auto;
+  padding: 1rem;
+}
+
+.app-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.app-title {
+  margin: 0 0 0.25rem 0;
+  font-size: 1.35rem;
+  line-height: 1.25;
+}
+
+.app-subtitle {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.92rem;
+  max-width: 60ch;
+}
+
+.offline-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.5rem;
+}
+
+.pill {
+  display: inline-block;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.status-bar {
+  min-height: 2.5rem;
+  padding: 0.65rem 0.85rem;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  margin-bottom: 1rem;
+  font-size: 0.94rem;
+}
+
+.status-ok {
+  background: var(--ok-bg);
+  border-color: var(--ok-border);
+  color: var(--ok-text);
+}
+
+.status-warn {
+  background: var(--warn-bg);
+  border-color: var(--warn-border);
+  color: var(--warn-text);
+}
+
+.status-err {
+  background: var(--err-bg);
+  border-color: var(--err-border);
+  color: var(--err-text);
+}
+
+.tab-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.tab-btn {
+  flex: 1 1 200px;
+  padding: 0.65rem 0.9rem;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.95rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+}
+
+.tab-btn[aria-selected="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1rem;
+  margin-bottom: 1rem;
+}
+
+.panel[hidden], [hidden] {
+  display: none !important;
+}
+
+.panel h2 {
+  margin: 0 0 0.35rem 0;
+  font-size: 1.15rem;
+}
+
+.panel-intro {
+  margin: 0 0 1rem 0;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+.field {
+  margin-bottom: 0.9rem;
+}
+
+.field label {
+  display: block;
+  font-weight: 600;
+  margin-bottom: 0.3rem;
+  font-size: 0.92rem;
+}
+
+.field-help {
+  margin: 0.25rem 0 0 0;
+  color: var(--muted);
+  font-size: 0.84rem;
+}
+
+input[type="text"],
+input[type="password"],
+input[type="file"],
+textarea {
+  width: 100%;
+  max-width: 100%;
+  padding: 0.55rem 0.7rem;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.95rem;
+}
+
+textarea {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.85rem;
+  min-height: 7.5rem;
+  resize: vertical;
+}
+
+.checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-top: 0.4rem;
+  font-size: 0.88rem;
+  color: var(--muted);
+}
+
+.checkbox-row input[type="checkbox"] {
+  width: auto;
+  margin: 0;
+}
+
+.btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+button {
+  font-family: inherit;
+  font-size: 0.94rem;
+  font-weight: 600;
+  border-radius: 6px;
+  padding: 0.55rem 0.95rem;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--text);
+  cursor: pointer;
+}
+
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+summary:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.btn-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+.btn-danger {
+  background: var(--danger-bg);
+  border-color: var(--danger-bg);
+  color: var(--danger-text);
+}
+
+.btn-small {
+  padding: 0.35rem 0.7rem;
+  font-size: 0.85rem;
+}
+
+details {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.55rem 0.75rem;
+  background: var(--surface-alt);
+  margin-bottom: 0.9rem;
+}
+
+summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.details-body {
+  margin-top: 0.75rem;
+}
+
+.banner {
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  padding: 0.75rem 0.9rem;
+  margin: 0.85rem 0;
+  font-size: 0.92rem;
+}
+
+.banner-title {
+  font-weight: 700;
+  margin: 0 0 0.25rem 0;
+}
+
+.banner-ok {
+  background: var(--ok-bg);
+  border-color: var(--ok-border);
+  color: var(--ok-text);
+}
+
+.banner-warn {
+  background: var(--warn-bg);
+  border-color: var(--warn-border);
+  color: var(--warn-text);
+}
+
+.banner-err {
+  background: var(--err-bg);
+  border-color: var(--err-border);
+  color: var(--err-text);
+}
+
+.card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.85rem;
+  margin-top: 0.85rem;
+  background: var(--surface-alt);
+}
+
+.card h3 {
+  margin: 0 0 0.5rem 0;
+  font-size: 1rem;
+}
+
+.kv-list {
+  margin: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.45rem;
+}
+
+.kv-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.4rem 0.55rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.kv-label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.kv-value, code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.86rem;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.kv-text {
+  font-family: inherit;
+  font-size: 0.94rem;
+  overflow-wrap: anywhere;
+}
+
+.secret-box {
+  margin-top: 0.65rem;
+  padding: 0.65rem;
+  border-radius: 6px;
+  border: 1px dashed var(--warn-border);
+  background: var(--surface);
+}
+
+.secret-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.35rem;
+}
+
+.secret-value {
+  display: block;
+  padding: 0.4rem 0.5rem;
+  border-radius: 4px;
+  background: var(--surface-alt);
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+
+.badge {
+  display: inline-block;
+  padding: 0.12rem 0.45rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  border: 1px solid var(--border);
+}
+
+.badge-ok {
+  background: var(--ok-bg);
+  border-color: var(--ok-border);
+  color: var(--ok-text);
+}
+
+.badge-err {
+  background: var(--err-bg);
+  border-color: var(--err-border);
+  color: var(--err-text);
+}
+
+.badge-warn {
+  background: var(--warn-bg);
+  border-color: var(--warn-border);
+  color: var(--warn-text);
+}
+
+.checklist {
+  list-style: none;
+  margin: 0.65rem 0 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.checklist-item {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.65rem;
+  background: var(--surface);
+}
+
+.checklist-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  margin-bottom: 0.35rem;
+}
+
+.app-footer {
+  margin-top: 1.5rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+@media print {
+  .secret-box, input, textarea { display: none !important; }
+}
+</style>
+</head>
+<body>
+<noscript>
+  <main class="app-shell" aria-label="Scripts are off">
+    <h1 class="app-title">GhostPay Offline Recovery Utility</h1>
+    <h2>This page needs JavaScript</h2>
+    <p>Scripts are off, as they can be at Tor Browser’s Safest level. This page cannot open or verify backups here. Do not lower Tor Browser's security level or change its protections, and do not install an extension.</p>
+    <p>Keep your backups. Open the saved utility in a different browser on this computer that you trust and that runs scripts. Always switch the network off before you type the passphrase.</p>
+  </main>
+</noscript>
+<div class="app-shell" id="recovery-controls" hidden>
+  <header class="app-header">
+    <div>
+      <h1 class="app-title">GhostPay Offline Recovery Utility</h1>
+      <p class="app-subtitle">Decrypt and verify GhostPay backups locally in your browser without network access, servers, or Node.js.</p>
+      <div class="offline-pills">
+        <span class="pill">Offline · Testnet only</span>
+        <span class="pill">No app storage</span>
+        <span class="pill">Keys Masked by Default</span>
+      </div>
+    </div>
+    <button id="wipe-btn" type="button" class="btn-danger">Clear &amp; wipe screen</button>
+  </header>
+
+  <div id="status" class="status-bar" role="status" aria-live="polite">
+    Ready. Choose a GhostPay backup file below to begin.
+  </div>
+
+  <nav class="tab-bar" role="tablist" aria-label="Recovery steps">
+    <button id="tab-recover" class="tab-btn" type="button" role="tab" aria-selected="true" aria-controls="panel-recover">
+      1. Open Backup File
+    </button>
+    <button id="tab-derive" class="tab-btn" type="button" role="tab" aria-selected="false" aria-controls="panel-derive">
+      2. Derive Payment Key
+    </button>
+    <button id="tab-inventory" class="tab-btn" type="button" role="tab" aria-selected="false" aria-controls="panel-inventory">
+      3. Verify Backup Set
+    </button>
+  </nav>
+
+  <main>
+    <section id="panel-recover" class="panel" role="tabpanel" aria-labelledby="tab-recover">
+      <h2>Open a GhostPay Backup File</h2>
+      <p class="panel-intro">
+        Select a Seller Keystore (<code>ghostpay-keystore.json</code>), Stealth Payment Keys (<code>ghostpay-stealth-keypair*.json</code>),
+        Master Stealth Backup (<code>ghostpay-stealth-master.json</code>), Public Record, Raw Private Key (<code>.txt</code>),
+        Tag Archive (<code>.gpa</code>), or Backup Inventory file. The format is detected automatically.
+      </p>
+
+      <div class="field">
+        <label for="recovery-file">Choose a backup file</label>
+        <input id="recovery-file" type="file">
+      </div>
+
+      <div id="detected-box" class="card" hidden>
+        <h3>Detected File</h3>
+        <div id="detected-details" class="kv-list"></div>
+      </div>
+
+      <div id="recovery-passphrase-group" class="field" hidden>
+        <label for="recovery-passphrase">Backup passphrase</label>
+        <input id="recovery-passphrase" type="password" autocomplete="off" spellcheck="false" placeholder="Enter your backup passphrase">
+        <label class="checkbox-row">
+          <input id="recovery-show-pass" type="checkbox">
+          <span>Show passphrase while typing</span>
+        </label>
+      </div>
+
+      <details id="recovery-options" hidden>
+        <summary>Optional verification checks</summary>
+        <div class="details-body">
+          <div id="expected-chain-field" class="field" hidden>
+            <label for="expected-chain">Expected Chain ID (for payment key files / public records)</label>
+            <input id="expected-chain" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="e.g. 11155111">
+          </div>
+          <div id="expected-meta-field" class="field" hidden>
+            <label for="expected-meta">Expected Meta-Address (for keystore / master backups)</label>
+            <input id="expected-meta" type="text" autocomplete="off" spellcheck="false" placeholder="st:eth:0x...">
+          </div>
+        </div>
+      </details>
+
+      <div class="btn-row">
+        <button id="recovery-submit" type="button" class="btn-primary" disabled>Unlock &amp; Verify</button>
+      </div>
+
+      <div id="recovery-output"></div>
+    </section>
+
+    <section id="panel-derive" class="panel" role="tabpanel" aria-labelledby="tab-derive" hidden>
+      <h2>Derive One-Time Payment Key Offline</h2>
+      <p class="panel-intro">
+        When you unlock a Seller Keystore (<code>ghostpay-keystore.json</code>) or Master Stealth Backup (<code>ghostpay-stealth-master.json</code>)
+        in Step 1, you can derive and verify the one-time private key for any ERC-5564 scheme-1 payment announcement completely offline.
+      </p>
+
+      <div id="derive-master-status" class="banner banner-warn">
+        <p class="banner-title">No master keys unlocked yet</p>
+        <p>Unlock a Seller Keystore or Master Stealth Backup in Step 1 first.</p>
+      </div>
+
+      <div class="field">
+        <label for="derive-file">Upload a public payment record or announcement JSON (optional)</label>
+        <input id="derive-file" type="file" accept=".json,application/json,text/plain">
+      </div>
+
+      <div class="field">
+        <label for="derive-json">Or paste a public record / announcement JSON</label>
+        <textarea id="derive-json" autocomplete="off" spellcheck="false" placeholder='{"ephemeralPublicKey":"0x02...","stealthAddress":"0x..."}'></textarea>
+        <p class="field-help">Accepts a <code>ghostpay-stealth-public-v1</code> file or an announcement JSON object with <code>ephemeralPublicKey</code> and <code>stealthAddress</code>.</p>
+      </div>
+
+      <div class="btn-row">
+        <button id="derive-submit" type="button" class="btn-primary" disabled>Derive &amp; Verify Payment Key</button>
+      </div>
+
+      <div id="derive-output"></div>
+    </section>
+
+    <section id="panel-inventory" class="panel" role="tabpanel" aria-labelledby="tab-inventory" hidden>
+      <h2>Verify Tor / Ephemeral Backup Set</h2>
+      <p class="panel-intro">
+        Before closing Tor Browser or an ephemeral session, unlock your encrypted backup inventory file and select all saved backup files
+        to compare SHA-256 checksums. Restore the key backup separately to check your passphrase and seller identity.
+      </p>
+
+      <div class="field">
+        <label for="inventory-file">1. Choose encrypted backup inventory file (<code>ghostpay-backup-inventory-v1</code>)</label>
+        <input id="inventory-file" type="file" accept=".json,application/json">
+      </div>
+
+      <div class="field" id="inventory-pass-group" hidden>
+        <label for="inventory-passphrase">Inventory passphrase</label>
+        <input id="inventory-passphrase" type="password" autocomplete="off" spellcheck="false" placeholder="Enter inventory passphrase">
+        <label class="checkbox-row">
+          <input id="inventory-show-pass" type="checkbox">
+          <span>Show passphrase while typing</span>
+        </label>
+      </div>
+
+      <div class="btn-row">
+        <button id="inventory-unlock" type="button" class="btn-primary" disabled>Unlock Inventory</button>
+      </div>
+
+      <div id="inventory-summary"></div>
+
+      <div id="inventory-verify-section" class="card" hidden>
+        <h3>2. Select Saved Backup Files to Check</h3>
+        <div class="field">
+          <label for="inventory-backup-files">Choose or replace saved backup files</label>
+          <input id="inventory-backup-files" type="file" multiple aria-describedby="inventory-file-help">
+          <p class="field-help" id="inventory-file-help">Files are hashed locally in memory with SHA-256 and never uploaded or stored. Keep files with the same name in separate folders and add each in turn.</p>
+        </div>
+        <div class="field">
+          <label for="inventory-add-files">Add files from another folder</label>
+          <input id="inventory-add-files" type="file" multiple disabled aria-describedby="inventory-file-help">
+          <p id="inventory-file-count" class="field-help"></p>
+        </div>
+        <label class="checkbox-row">
+          <input id="inventory-strict-extra" type="checkbox">
+          <span>Fail verification if unlisted extra files are selected</span>
+        </label>
+        <div class="btn-row">
+          <button id="inventory-verify-btn" type="button" class="btn-primary" disabled>Verify Selected Backup Files</button>
+          <button id="inventory-clear-files" type="button">Clear file selection</button>
+        </div>
+      </div>
+
+      <div id="inventory-output"></div>
+    </section>
+  </main>
+
+  <footer class="app-footer">
+    Open this file offline on a trusted device. Clear the screen after use. A browser cannot guarantee erasure of all memory copies.
+    Check balances and transaction finality separately.
+  </footer>
+</div>
+<script>/*APP_BUNDLE*/</script>
+</body>
+</html>

@@ -1,6 +1,6 @@
 import { CHAINS, type RpcClient } from '@ghostpay/chain-adapters';
 import fc from 'fast-check';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { UserFacingError } from './errors';
 import { FAKE_ANNOUNCER } from '../test/fakeManifest';
 import { mockRpc } from '../test/mockRpc';
@@ -9,6 +9,7 @@ import {
   SCAN_PRIVACY_KEY,
   SCAN_ROUTE_CHANGED,
   UNREADABLE_SCAN_PRIVACY,
+  browserStorage,
   describeScanDisclosureMessages,
   guardScanClient,
   isScanRouteChanged,
@@ -19,6 +20,7 @@ import {
   saveScanPrivacy,
   type ScanPrivacySettings,
 } from './scanPrivacy';
+import { loadScanLanes } from './scanSpam';
 
 // W3: saved scan privacy intent is never silently weakened, and a scan never keeps using a route the user changed.
 const chain = CHAINS.find((c) => c.chainId === 84532)!;
@@ -71,6 +73,9 @@ describe('saved scan privacy intent', () => {
 
   it.each<[string, string]>([
     ['corrupt JSON', '{"transport":"local-proxy","requireProxy":tru'],
+    ['ambiguous transport', '{"transport":"tor-browser","transport":"direct"}'],
+    ['ambiguous private path', '{"requireProxy":true,"requireProxy":false}'],
+    ['ambiguous scan endpoint', '{"endpoints":{"84532":"https://first.example","84532":"https://second.example"}}'],
     ['not a record', '"local-proxy"'],
     ['an unknown transport', JSON.stringify({ transport: 'tor', requireProxy: false })],
     ['a non-boolean requirement', JSON.stringify({ transport: 'local-proxy', requireProxy: 'yes' })],
@@ -87,6 +92,22 @@ describe('saved scan privacy intent', () => {
     const s = loadScanPrivacy(refusing);
     expect(s).toBe(UNREADABLE_SCAN_PRIVACY);
     expectLocked(s);
+  });
+
+  it('blocks both routes and cover lookups if the browser denies access to localStorage itself', () => {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    const denied = vi.fn(() => { throw new DOMException('denied', 'SecurityError'); });
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, get: denied });
+    try {
+      const storage = browserStorage();
+      expectLocked(loadScanPrivacy(storage));
+      expect(loadScanLanes(storage).unreadable).toBe(true);
+      expect(saveScanPrivacy(storage, DEFAULT_SCAN_PRIVACY)).toBe(false);
+      expect(denied).toHaveBeenCalled();
+    } finally {
+      if (previous === undefined) Reflect.deleteProperty(globalThis, 'localStorage');
+      else Object.defineProperty(globalThis, 'localStorage', previous);
+    }
   });
 
   it('saving reviewed settings clears the lock, and the lock itself is never saved', () => {

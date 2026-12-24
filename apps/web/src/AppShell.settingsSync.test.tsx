@@ -6,7 +6,7 @@ import { DEFAULT_SCAN_PRIVACY, SCAN_PRIVACY_KEY } from './lib/scanPrivacy';
 import { DEFAULT_SCAN_LANES, SCAN_LANES_KEY } from './lib/scanSpam';
 import { clearSession } from './lib/session';
 import type { Services } from './lib/services';
-import { DEFAULT_SETTINGS, SETTINGS_KEY, type Settings } from './lib/settings';
+import { DEFAULT_SETTINGS, SETTINGS_KEY, clearRpcSessionOnly, isRpcSessionOnly, setRpcSessionOnly, type Settings } from './lib/settings';
 import { useApp, type AppState } from './state';
 import { mockRpc } from './test/mockRpc';
 import { makeServices, renderWith, setHash } from './test/render';
@@ -107,7 +107,7 @@ describe('settings saved by another tab', () => {
 
     let refusal: unknown;
     act(() => {
-      try { app().updateSettings({ ...held, theme: 'light' }); } catch (error) { refusal = error; }
+      try { app().updateSettings({ ...held, theme: 'light' }, () => undefined); } catch (error) { refusal = error; }
     });
 
     expect(String(refusal)).toMatch(/changed in another tab/);
@@ -115,7 +115,7 @@ describe('settings saved by another tab', () => {
     expect(app().settings.rpcUrls).toEqual(AFTER.rpcUrls);
     // A save made from the adopted values goes through.
     let saved: boolean | undefined;
-    act(() => { saved = app().updateSettings({ ...app().settings, theme: 'light' }); });
+    act(() => { saved = app().updateSettings({ ...app().settings, theme: 'light' }, () => undefined); });
     expect(saved).toBe(true);
     expect(stored()).toMatchObject({ theme: 'light', rpcUrls: AFTER.rpcUrls, relayerUrl: '' });
   });
@@ -171,5 +171,30 @@ describe('settings saved by another tab', () => {
     expect(screen.getByText(/Settings changed in another tab/)).toBeTruthy();
     expect(stored().rpcUrls).toEqual(AFTER.rpcUrls);
     expect(screen.getByLabelText<HTMLInputElement>('Base Sepolia RPC URL').value).toBe(NEW);
+  });
+});
+
+// Salvage PR #836 review M2/L4: this tab's session-only endpoints are never stored, so another tab's save must not drop
+// them, but another tab's different endpoint for the same chain wins and the session entry is gone for good.
+describe('settings saved by another tab and this tab\'s session-only endpoints (TM4)', () => {
+  const SESSION = 'https://session.example/v2/AbCdEf0123456789AbCdEf0123456789';
+  it('keeps the session-only endpoint in use, then yields to a different endpoint saved elsewhere', async () => {
+    const opened = shell();
+    act(() => {
+      setRpcSessionOnly('primary', String(CHAIN), SESSION);
+      app().updateSettings({ ...BEFORE, rpcUrls: { [String(CHAIN)]: SESSION } }, () => undefined);
+    });
+    expect(stored().rpcUrls).toEqual({});
+    otherTabSaves({ ...stored(), relayerUrl: '' });
+    expect(app().settings.rpcUrls).toEqual({ [String(CHAIN)]: SESSION });
+    await act(async () => { await app().getRpc(CHAIN); });
+    expect(opened()).toEqual([SESSION]);
+    otherTabSaves({ ...stored(), rpcUrls: { [String(CHAIN)]: NEW } });
+    expect(app().settings.rpcUrls).toEqual({ [String(CHAIN)]: NEW });
+    expect(isRpcSessionOnly('primary', String(CHAIN), SESSION)).toBe(false);
+    // The other tab removes its endpoint later: the session-only one does not come back.
+    otherTabSaves({ ...stored(), rpcUrls: {} });
+    expect(app().settings.rpcUrls).toEqual({});
+    clearRpcSessionOnly();
   });
 });

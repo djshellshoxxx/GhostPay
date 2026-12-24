@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeManifestJson } from '../test/fakeManifest';
 import { captureSessionGuard, clearSession, generateSession, importSession, markKeystoreDownloaded } from '../lib/session';
+import { makeQr, qrPath } from '../lib/qr';
 import { generateWaivedSession } from '../test/keys';
 import { makeServices, renderApp } from '../test/render';
 
@@ -62,6 +63,31 @@ describe('Create invoice fiat gating (per chain and token)', () => {
 });
 
 describe('Create invoice', () => {
+  it('moves focus to the new row or its surviving neighbour after keyboard edits', async () => {
+    generateWaivedSession();
+    const user = await open();
+    const add = screen.getByRole('button', { name: 'Add item' });
+    add.focus();
+    await user.keyboard('{Enter}');
+    expect(document.activeElement).toBe(screen.getByLabelText('Item 2 description'));
+    await user.click(add);
+    await user.type(screen.getByLabelText('Item 3 description'), 'Third row');
+    screen.getByRole('button', { name: 'Remove item 2' }).focus();
+    await user.keyboard('{Enter}');
+    const neighbour = screen.getByLabelText<HTMLInputElement>('Item 2 description');
+    expect(neighbour.value).toBe('Third row');
+    expect(document.activeElement).toBe(neighbour);
+
+    await user.click(screen.getByRole('checkbox', { name: 'Privacy-minimal invoice' }));
+    await user.click(add);
+    expect(document.activeElement).toBe(screen.getByLabelText('Item 3 quantity'));
+    await user.click(screen.getByRole('button', { name: 'Remove item 3' }));
+    expect(document.activeElement).toBe(screen.getByLabelText('Item 2 quantity'));
+    await user.click(screen.getByRole('button', { name: 'Remove item 2' }));
+    expect(document.activeElement).toBe(screen.getByLabelText('Item 1 quantity'));
+    expect(screen.queryByRole('button', { name: /Remove item/ })).toBeNull();
+  });
+
   it('asks for keys first', async () => {
     const user = await open();
     expect(screen.getByText('You need seller keys first.')).toBeTruthy();
@@ -127,11 +153,32 @@ describe('Create invoice', () => {
     expect(parsed.invoice.lineItems[0]?.description).toBe('Design work');
     expect(parsed.invoice.amountPolicy).toEqual({ mode: 'fixed_token', tokenAmount: '25500000000000000000' });
     expect(parsed.verification.signatureValid).toBe(true);
+    expect(screen.queryByRole('checkbox', { name: /QR for import inside GhostPay/ })).toBeNull();
     expect(screen.getByText('Bearer link')).toBeTruthy();
     expect(screen.getByRole('img', { name: 'QR code containing the invoice link' })).toBeTruthy();
     expect(screen.getByText('SHARE').closest('section')?.getAttribute('data-qr-kind')).toBe('shareable');
     expect(screen.getByRole('button', { name: 'Copy link' })).toBeTruthy();
     expect(fetchFn).not.toHaveBeenCalled();
+  });
+
+  it('offers the exact signed fragment for GhostPay QR import on an HTTP onion mirror', async () => {
+    generateWaivedSession();
+    const user = await open(makeServices({ baseUrl: () => `http://${'a'.repeat(56)}.onion/GhostPay/` }));
+    await user.type(screen.getByLabelText('Token amount'), '1');
+    await user.type(screen.getByLabelText('Item 1 description'), 'Tor invoice');
+    await user.type(screen.getByLabelText('Item 1 unit price'), '5');
+    await user.click(screen.getByRole('button', { name: 'Create invoice link' }));
+    const link = await screen.findByLabelText<HTMLTextAreaElement>('Link');
+    const url = new URL(link.value);
+    const toggle = screen.getByRole('checkbox', { name: /QR for import inside GhostPay/ });
+    await user.click(toggle);
+    const qr = screen.getByRole('img', { name: 'QR code containing the signed invoice fragment' });
+    expect(qr.querySelector('path')?.getAttribute('d')).toBe(qrPath(makeQr(url.hash)));
+    expect((await parseFragment(url.hash)).verification.signatureValid).toBe(true);
+    expect(link.value).toBe(url.href);
+    await user.click(toggle);
+    const ordinary = screen.getByRole('img', { name: 'QR code containing the invoice link' });
+    expect(ordinary.querySelector('path')?.getAttribute('d')).toBe(qrPath(makeQr(url.href)));
   });
 
   it('supports multiple items, encryption and token selection; fiat pricing is disabled without a feed', async () => {

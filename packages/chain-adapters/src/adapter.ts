@@ -15,11 +15,11 @@ import type { ChainConfig } from './config/chains.js';
 import { requireEnabledChain } from './config/chains.js';
 import { checkAnnouncementDeep } from './deepscan.js';
 import type { DeploymentManifest } from './deployments.js';
-import { fail } from './errors.js';
+import { ChainAdapterError, fail } from './errors.js';
 import { FEE_SCHEDULE, grossForNet, routerSplit } from './fees.js';
 import { fetchAnnouncements, MAX_PLAUSIBLE_HEAD, type ScanCursor, type ScannedAnnouncement } from './logs.js';
 import { buildPaymentTx, type BuiltPayment, type PaymentTx } from './router.js';
-import type { RpcClient } from './rpc.js';
+import { withSignal, type RpcClient } from './rpc.js';
 import type { Address, Hex } from './types.js';
 
 const MAX_BUFFERED_SCAN_MATCHES = 10_000;
@@ -225,7 +225,15 @@ export function createEvmAdapter(deps: EvmAdapterDeps): ChainAdapter {
           (range.toBlock !== undefined && (typeof range.toBlock !== 'bigint' || range.toBlock < 0n))) {
         fail('INVALID_INPUT', 'invalid scan range');
       }
-      const observedHead = await client.blockNumber();
+      const isAbort = (e: unknown): boolean => signal.aborted && e instanceof ChainAdapterError && e.code === 'ABORTED';
+      const scopedClient = withSignal(client, signal);
+      let observedHead: bigint;
+      try {
+        observedHead = await scopedClient.blockNumber();
+      } catch (e) {
+        if (isAbort(e)) return;
+        throw e;
+      }
       if (signal.aborted) return;
       if (observedHead > MAX_PLAUSIBLE_HEAD) fail('RPC_FAILURE', 'implausible chain head');
       const end = range.toBlock !== undefined && range.toBlock < observedHead ? range.toBlock : observedHead;
@@ -236,7 +244,15 @@ export function createEvmAdapter(deps: EvmAdapterDeps): ChainAdapter {
       let batches = 0;
       for (;;) {
         if (signal.aborted) return;
-        const res = await fetchAnnouncements({ chain, client, announcer: deployment.announcer, cursor, toBlock: end });
+        const prevNextBlock = cursor.nextBlock;
+        let res: Awaited<ReturnType<typeof fetchAnnouncements>>;
+        try {
+          res = await fetchAnnouncements({ chain, client: scopedClient, announcer: deployment.announcer, cursor, toBlock: end, signal });
+        } catch (e) {
+          // A cancelled scan ends quietly, like every other abort check in this generator.
+          if (isAbort(e)) return;
+          throw e;
+        }
         if (res.reorg !== undefined) fail('RPC_FAILURE', 'chain reorganised during scan; retry from the rollback point');
         batches++;
         if (batches > MAX_BUFFERED_SCAN_BATCHES) fail('RPC_FAILURE', 'scan batch cap reached; split the requested range');
@@ -273,15 +289,25 @@ export function createEvmAdapter(deps: EvmAdapterDeps): ChainAdapter {
         cursor = res.cursor;
         if (res.cursor.last !== undefined) checkpoints.push(res.cursor.last);
         if (!res.truncated || cursor.nextBlock > end) break;
-        if (cursor.nextBlock <= range.fromBlock || (batches > 1 && cursor.last === undefined)) {
+        if (cursor.nextBlock <= prevNextBlock || (batches > 1 && cursor.last === undefined)) {
           fail('RPC_FAILURE', 'scan made no forward progress');
         }
       }
+      // The node's head can fall back between the adapter's read and the fetch's (a lagging load-balanced backend, or a
+      // hostile one): the fetch then ends at the lower head with `truncated: false`. Never report [from..end] as scanned
+      // then; nothing is yielded and the caller must retry (so no checkpoint can advance past the unscanned blocks).
+      if (cursor.nextBlock <= end) fail('RPC_FAILURE', 'node head fell below the scan range; scan incomplete, retry');
       // A later page can discover a fork deeper than the preceding page checkpoint. Verify all
       // checkpoints once more before releasing any match from this bounded scan.
       for (const checkpoint of checkpoints) {
         if (signal.aborted) return;
-        const canonical = await client.getBlock(checkpoint.number);
+        let canonical: Awaited<ReturnType<RpcClient['getBlock']>>;
+        try {
+          canonical = await scopedClient.getBlock(checkpoint.number);
+        } catch (e) {
+          if (isAbort(e)) return;
+          throw e;
+        }
         if (canonical === null || canonical.hash.toLowerCase() !== checkpoint.hash.toLowerCase()) {
           fail('RPC_FAILURE', 'chain reorganised during scan; discard results and retry');
         }

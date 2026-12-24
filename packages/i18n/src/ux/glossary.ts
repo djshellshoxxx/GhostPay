@@ -70,7 +70,8 @@ export function validateRegistry(reg: HelpRegistry, maxPlainGrade = 9): Registry
     if (!HELP_ID_RE.test(t.id)) out.push({ code: 'bad-id', id: t.id, detail: 'term id' });
     if (termIds.has(t.id)) out.push({ code: 'duplicate-id', id: t.id, detail: 'term' });
     termIds.add(t.id);
-    if (t.term.trim() === '' || t.short.trim() === '' || t.plain.trim() === '') {
+    const plain = t.plain;
+    if (t.term.trim() === '' || t.short.trim() === '' || plain.trim() === '') {
       out.push({ code: 'empty-text', id: t.id, detail: 'term/short/plain' });
     }
     for (const p of [t.term, ...t.aliases]) {
@@ -80,8 +81,9 @@ export function validateRegistry(reg: HelpRegistry, maxPlainGrade = 9): Registry
         out.push({ code: 'alias-collision', id: t.id, detail: `${k} also on ${prev}` });
       phrases.set(k, t.id);
     }
-    if (estimateReadingLevel(t.plain).grade > maxPlainGrade) {
-      out.push({ code: 'plain-too-hard', id: t.id, detail: String(estimateReadingLevel(t.plain).grade) });
+    const grade = estimateReadingLevel(plain).grade;
+    if (grade > maxPlainGrade) {
+      out.push({ code: 'plain-too-hard', id: t.id, detail: String(grade) });
     }
   }
   for (const t of reg.terms) {
@@ -191,6 +193,75 @@ export type LinkSegment =
 
 const isWordChar = (c: string): boolean => /[A-Za-z0-9]/.test(c);
 
+const CASED_RE = /\p{Cased}/u;
+const CASE_IGNORABLE_RE = /\p{Case_Ignorable}/u;
+
+function prevCodePoint(text: string, end: number): { ch: string; start: number } {
+  let start = end - 1;
+  const cu = text.charCodeAt(start);
+  if (cu >= 0xdc00 && cu <= 0xdfff && start > 0) {
+    const hi = text.charCodeAt(start - 1);
+    if (hi >= 0xd800 && hi <= 0xdbff) start--;
+  }
+  return { ch: text.slice(start, end), start };
+}
+
+function isFinalSigma(text: string, idx: number, step: number): boolean {
+  let hasPrecedingCased = false;
+  for (let pos = idx; pos > 0; ) {
+    const { ch, start } = prevCodePoint(text, pos);
+    if (CASE_IGNORABLE_RE.test(ch)) {
+      if (CASED_RE.test(ch)) {
+        hasPrecedingCased = true;
+        break;
+      }
+      pos = start;
+      continue;
+    }
+    hasPrecedingCased = CASED_RE.test(ch);
+    break;
+  }
+  if (!hasPrecedingCased) return false;
+  for (let pos = idx + step; pos < text.length; ) {
+    const cp = text.codePointAt(pos) ?? 0;
+    const nextStep = cp > 0xffff ? 2 : 1;
+    const ch = text.slice(pos, pos + nextStep);
+    if (CASED_RE.test(ch)) return false;
+    if (CASE_IGNORABLE_RE.test(ch)) {
+      pos += nextStep;
+      continue;
+    }
+    break;
+  }
+  return true;
+}
+
+function buildLowerWithMap(text: string): { lower: string; startMap?: number[]; endMap?: number[] } {
+  const lower = text.toLowerCase();
+  if (lower.length === text.length) return { lower };
+  const startMap: number[] = [];
+  const endMap: number[] = [];
+  let rebuilt = '';
+  for (let idx = 0; idx < text.length; ) {
+    const cp = text.codePointAt(idx) ?? 0;
+    const step = cp > 0xffff ? 2 : 1;
+    const lc =
+      cp === 0x03a3 && isFinalSigma(text, idx, step)
+        ? '\u03c2'
+        : text.slice(idx, idx + step).toLowerCase();
+    const lStart = rebuilt.length;
+    startMap[lStart] = idx;
+    for (let k = 1; k < lc.length; k++) {
+      startMap[lStart + k] = -1;
+      endMap[lStart + k] = -1;
+    }
+    endMap[lStart + lc.length] = idx + step;
+    rebuilt += lc;
+    idx += step;
+  }
+  return { lower: rebuilt, startMap, endMap };
+}
+
 /**
  * Split text into segments, marking whole-word, case-insensitive occurrences of terms/aliases.
  * Longest match wins; overlaps resolved left to right. `firstOnly` (default true) links each
@@ -202,22 +273,35 @@ export function linkGlossaryTerms(
   text: string,
   opts: { readonly firstOnly?: boolean } = {},
 ): LinkSegment[] {
-  if (text === '') return [];
+  if (typeof text !== 'string' || text === '') return [];
   if (text.length > MAX_LINK_TEXT) return [{ type: 'text', text }];
   const firstOnly = opts.firstOnly ?? true;
-  const lower = text.toLowerCase();
+  const { lower, startMap, endMap } = buildLowerWithMap(text);
   const found: { start: number; end: number; id: string }[] = [];
+  const seenPhrases = new Set<string>();
   for (const t of reg.terms) {
     for (const phrase of [t.term, ...t.aliases]) {
       const p = phrase.toLowerCase();
       if (p === '') continue;
+      const pk = `${t.id}\u0000${p}`;
+      if (seenPhrases.has(pk)) continue;
+      seenPhrases.add(pk);
       let from = 0;
       for (;;) {
         const at = lower.indexOf(p, from);
         if (at < 0) break;
         const end = at + p.length;
-        if (!isWordChar(lower.charAt(at - 1)) && !isWordChar(lower.charAt(end))) {
-          found.push({ start: at, end, id: t.id });
+        const origStart = startMap === undefined ? at : startMap[at];
+        const origEnd = endMap === undefined ? end : endMap[end];
+        if (
+          origStart !== undefined &&
+          origStart >= 0 &&
+          origEnd !== undefined &&
+          origEnd >= 0 &&
+          !isWordChar(text.charAt(origStart - 1)) &&
+          !isWordChar(text.charAt(origEnd))
+        ) {
+          found.push({ start: origStart, end: origEnd, id: t.id });
         }
         from = at + 1;
       }

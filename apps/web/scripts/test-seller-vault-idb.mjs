@@ -13,7 +13,9 @@ try {
   const context = await browser.newContext({ serviceWorkers: 'block' });
   const pages = await Promise.all([context.newPage(), context.newPage()]);
   const unexpected = [];
+  const pageErrors = [];
   for (const page of pages) {
+    page.on('pageerror', (error) => { pageErrors.push(error.name); });
     await page.route('**/*', (route) => {
       const url = new URL(route.request().url());
       if (url.origin === 'http://127.0.0.1:4194') return route.continue();
@@ -30,7 +32,7 @@ try {
   const read = (page) => page.evaluate(() => window.sellerVaultForTest.get());
   const put = (page, value) => page.evaluate((value) => window.sellerVaultForTest.putIfEmpty(value, () => {}), value);
   const del = (page, expected) => page.evaluate(async (expected) => {
-    try { await window.sellerVaultForTest.delete(expected); return 'deleted'; } catch (error) { return error.name; }
+    try { await window.sellerVaultForTest.delete(expected, () => {}); return 'deleted'; } catch (error) { return error.name; }
   }, expected);
 
   assert.equal(await read(tabA), undefined, 'fresh browser context starts without a vault');
@@ -66,9 +68,25 @@ try {
   assert.equal(await del(tabA, 'ciphertext-b'), 'VaultChangedError', 'a repeated confirm cannot delete a later vault');
   assert.equal(await read(tabA), 'ciphertext-c');
 
+  // V3: revoke after compare and delete while the transaction can still roll back.
+  const staleDelete = await tabA.evaluate(async () => {
+    let checks = 0;
+    try {
+      await window.sellerVaultForTest.delete('ciphertext-c', () => {
+        if (++checks === 3) throw new Error('revoked');
+      });
+      return 'deleted';
+    } catch (error) { return error.message; }
+  });
+  assert.equal(staleDelete, 'revoked');
+  assert.equal(await read(tabB), 'ciphertext-c', 'a revoked delete must leave the exact saved copy intact');
+
+  // A direct adapter import can work even when a transitive server-only import prevented the app from starting.
+  assert.deepEqual(pageErrors, [], 'the browser app must load without uncaught errors');
+  await Promise.all(pages.map((page) => page.locator('main#main').waitFor({ state: 'attached', timeout: 10_000 })));
   assert.deepEqual(unexpected, [], 'local-only browser test must not contact external origins');
   await context.close();
-  console.log('PASS: Chromium seller vault two-tab compare-and-delete, stale-session save abort, no external egress.');
+  console.log('PASS: Chromium seller vault two-tab compare-and-delete, stale-session save and delete abort, no external egress.');
 } finally {
   await browser?.close();
   await server.close();

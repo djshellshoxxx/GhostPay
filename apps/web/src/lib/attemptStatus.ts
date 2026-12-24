@@ -1,4 +1,4 @@
-import { parseQuantity, type Hex, type RpcClient } from '@ghostpay/chain-adapters';
+import { isSupportedBlockHeight, parseQuantity, type Hex, type RpcClient } from '@ghostpay/chain-adapters';
 import { addReplacement, attemptTxDigest, readAttempts, recordAttemptNonce, withAttemptJournal, type JournalAccess, type WalletAttempt } from './duplicateAttemptJournal';
 import { UserFacingError } from './errors';
 import { parseSeenTx, type SeenTx } from './wallet';
@@ -65,6 +65,8 @@ async function fetchReceipt(rpc: RpcClient, hash: string, tx?: Observed): Promis
   const blockHash = o['blockHash'];
   if (typeof o['transactionHash'] !== 'string' || o['transactionHash'].toLowerCase() !== hash) return unusable();
   if (tx !== undefined) {
+    const from = o['from'];
+    if (from !== undefined && (typeof from !== 'string' || from.toLowerCase() !== tx.from.toLowerCase())) return unusable();
     const to = o['to'];
     if (tx.to === null ? to !== null : typeof to !== 'string' || to.toLowerCase() !== tx.to.toLowerCase()) return unusable();
   }
@@ -76,11 +78,27 @@ async function fetchReceipt(rpc: RpcClient, hash: string, tx?: Observed): Promis
 
 /** A receipt counts only while its block hash is the canonical one at that height; `undefined` means reorged. */
 async function canonicalOutcome(rpc: RpcClient, receipt: Receipt, tx?: Observed): Promise<MinedOutcome | undefined> {
-  const block = await rpc.getBlock(receipt.blockNumber);
-  if (block === null || block.hash.toLowerCase() !== receipt.blockHash) return undefined;
+  if (!isSupportedBlockHeight(receipt.blockNumber)) return unusable();
+  const inclusion = tx?.inclusion;
+  if (inclusion !== undefined && (inclusion.blockHash !== receipt.blockHash || inclusion.blockNumber !== receipt.blockNumber)) return unusable();
+  const readHash = async (): Promise<string | undefined> => {
+    const block = await rpc.getBlock(receipt.blockNumber);
+    if (block === null) return undefined;
+    const hash = block.hash.toLowerCase();
+    if (block.number !== receipt.blockNumber || !HASH.test(hash)) return unusable();
+    return hash;
+  };
+  const first = await readHash();
+  if (first !== receipt.blockHash) {
+    // A single stale backend can misreport a reorg. Only a consistent absence or other hash stays unresolved.
+    if (await readHash() !== first) return unusable();
+    return undefined;
+  }
+  if (tx !== undefined && inclusion === undefined) return unusable();
   const head = await rpc.blockNumber();
-  if (head < receipt.blockNumber) return unusable();
-  if (tx !== undefined && (tx.inclusion?.blockHash !== receipt.blockHash || tx.inclusion.blockNumber !== receipt.blockNumber)) return unusable();
+  if (!isSupportedBlockHeight(head) || head < receipt.blockNumber) return unusable();
+  // The head read can cross a reorg. A changed or missing block now makes this observation inconsistent.
+  if (await readHash() !== receipt.blockHash) return unusable();
   return { state: receipt.status, blockNumber: receipt.blockNumber, blockHash: receipt.blockHash, confirmations: head - receipt.blockNumber + 1n };
 }
 
@@ -163,13 +181,18 @@ async function resolveSubmitted(rpc: RpcClient, attempt: WalletAttempt, hash: st
       if (outcome !== undefined) return { ...outcome, nonce };
       reorged = true;
     } else if (tx.inclusion !== undefined) return unusable();
-    if (await accountNonce(rpc, attempt.account) <= BigInt(nonce)) return { state: 'pending', reorged, nonce };
   } else reorged = await receiptWithoutTx(rpc, hash);
   if (nonce === undefined) return { state: 'not-found', reorged };
+  // A canonical linked receipt or a mismatching link is decisive even if the original is
+  // still visible and the node cannot answer eth_getTransactionCount.
   const replaced = await resolveReplacements(rpc, attempt, nonce);
-  if (replaced !== undefined) return replaced;
+  if (replaced !== undefined && (tx === undefined || replaced.state !== 'replaced' || replaced.outcome.state !== 'pending')) return replaced;
   const latest = await accountNonce(rpc, attempt.account);
-  // Another transaction used this nonce, so this one can no longer be mined. Which one is for the wallet to show.
+  // While two pending calls still compete for the same nonce, keep tracking the original.
+  if (replaced !== undefined && latest > BigInt(nonce)) return replaced;
+  // A stale backend can still report the original mined in a noncanonical block. A higher nonce alone
+  // cannot tell whether the original was re-included or replaced. Do not declare another transaction.
+  if (latest > BigInt(nonce) && reorged && tx?.inclusion !== undefined) return unusable();
   if (latest > BigInt(nonce)) return { state: 'nonce-consumed', nonce, accountNonce: latest };
   return tx === undefined ? { state: 'not-found', reorged } : { state: 'pending', reorged, nonce };
 }

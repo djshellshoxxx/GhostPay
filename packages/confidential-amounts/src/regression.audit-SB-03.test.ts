@@ -11,7 +11,7 @@ import { pathToFileURL } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
 
 const PKG = resolve(__dirname, '..');
-const MAIN_STORE = join(PKG, 'src', 'future', 'p13', 'store.ts');
+const OWN_STORE = join(PKG, 'src', 'future', 'p13', 'store.ts');
 const tmp = mkdtempSync(join(tmpdir(), 'sb03-'));
 afterAll(() => rmSync(tmp, { recursive: true, force: true }));
 
@@ -30,11 +30,19 @@ function git(cwd: string, ...args: string[]): void {
 }
 
 describe('SB-03 regression: mutate-security guard depends on the target, not the running copy', () => {
-  it('the main checkout copy and a copy elsewhere both refuse the main checkout', async () => {
+  it('the running copy protects its own checkout and both copies refuse a primary checkout', async () => {
     const own = (await import(pathToFileURL(join(PKG, 'scripts', 'mutate-security.mjs')).href)) as Guard;
-    expect(() => own.assertOutsideMainCheckout(MAIN_STORE)).toThrow();
+    expect(() => own.assertOutsideMainCheckout(OWN_STORE)).toThrow();
+    // The developer may be running these tests from a linked worktree. Use a real primary checkout for this assertion.
+    const primary = join(tmp, 'primary');
+    mkdirSync(primary);
+    git(primary, 'init', '-q');
+    const target = join(primary, 'store.ts');
+    writeFileSync(target, '');
     const copied = await copiedGuard();
-    expect(() => copied.assertOutsideMainCheckout(MAIN_STORE)).toThrow();
+    for (const guard of [own, copied]) {
+      expect(() => guard.assertOutsideMainCheckout(target)).toThrow(/main git working tree/);
+    }
   });
 
   it('a copy refuses another main working tree but allows its linked worktree and a non-git copy', async () => {

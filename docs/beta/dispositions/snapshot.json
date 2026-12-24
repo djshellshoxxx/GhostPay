@@ -1,0 +1,53 @@
+{
+  "format": "ghostpay-beta-dispositions/1",
+  "repo": "djshellshoxxx/GhostPay",
+  "inventory_observed_utc": "2026-12-20T17:01Z/2026-12-20T17:02Z",
+  "source_branch_snapshot_sha256": "4eeef43339b59e4cb9506671dd1f2c9f77ef9819b05ae0bb3736554afe1bf10f",
+  "open_pr_snapshot_sha256": "64bc99ef0caa4b5230fc4bab6a3d9193e0d3ab11b837b278b9ba2ff74572bdec",
+  "main": "d428dffc57472149bf64bfced016965a972e3b7a",
+  "original_pr_1033": "c10dc9d423a8a741b0d94a008e3942a7bfa1242c",
+  "comparison_target": "c10dc9d423a8a741b0d94a008e3942a7bfa1242c",
+  "source_ref_preservation": "All branch heads, PR heads, archived refs and historical evidence preserved; no remote writes.",
+  "branch_count": 1186,
+  "open_pr_count": 262,
+  "open_draft_count": 206,
+  "owner_frozen_count": 34,
+  "delta_count": 1439,
+  "incremental_branch_ranges": 151,
+  "path_state_count": 20349,
+  "path_comparison_count": 175644,
+  "branch_dispositions": {
+    "blocked": 132,
+    "deferred": 269,
+    "incorporated": 608,
+    "partially-recovered": 149,
+    "still-needed": 4,
+    "superseded": 24
+  },
+  "pr_dispositions": {
+    "blocked": 15,
+    "deferred": 76,
+    "incorporated": 33,
+    "partially-recovered": 112,
+    "still-needed": 3,
+    "superseded": 23
+  },
+  "delta_columns": [
+    "path",
+    "base_mode",
+    "base_oid",
+    "donor_mode",
+    "donor_oid",
+    "candidate_mode",
+    "candidate_oid",
+    "evidence",
+    "scope_hint"
+  ],
+  "sha256": {
+    "branches.jsonl": "34476d2a44cb17c17f97a3e296f5579c12a25b24ea2bd8c7fecbb188a263c2ba",
+    "pull-requests.jsonl": "9121cd0a6033cbfe9fa67ecf368a6c9dcb1f6c32fac0eb4928e054a3fcab8d5a",
+    "composition-history.json": "b535cfd4f0efb72623abbbe18247e9283733bede67eb93400035a52fdb647c51",
+    "continuation.json": "77eb79d490670064cdc067f32ea6fe63e1186834c162c124189ab9742847cf0e",
+    "path-deltas.jsonl.gz": "8369ef53dc0873516687166fa47837654a33eb24cb3056b2f94cf4eb90aa329d"
+  }
+}

@@ -41,7 +41,7 @@ export function SessionPresentationBoundary({ children }: { readonly children: R
   const writers = useMemo(() => {
     const live = (): AppState | undefined => mounted.current && revision.current === generation ? current.current : undefined;
     return {
-      setMatches: (matches) => live()?.setMatches(matches),
+      setMatches: (matches, snapshot) => live()?.setMatches(matches, snapshot),
       selectForSweep: (target) => live()?.selectForSweep(target),
       setFragment: (value) => live()?.setFragment(value),
       announce: (message) => live()?.announce(message),

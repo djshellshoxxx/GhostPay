@@ -77,6 +77,34 @@ it('revokes a pending status lookup before its RPC can read a hash and does not 
   expect(screen.queryByRole('status')).toBeNull();
 });
 
+it('stops before rechecking the receipt block when the wallet disconnects during the head read', async () => {
+  await recorded(accountA, hashA);
+  const owner = session(accountA);
+  let release!: (value: string) => void;
+  const held = new Promise<string>((resolve) => { release = resolve; });
+  const block = { blockNumber: '0x1', blockHash: hashB };
+  const rpc = mockRpc(84532, (method) => {
+    switch (method) {
+      case 'eth_getTransactionByHash':
+        return { hash: hashA, from: accountA, to: accountB, nonce: '0x1', input: '0x', value: '0x0', chainId: '0x14a34', ...block };
+      case 'eth_getTransactionReceipt': return { transactionHash: hashA, to: accountB, status: '0x1', ...block };
+      case 'eth_getBlockByNumber': return { hash: hashB, parentHash: hashA };
+      case 'eth_blockNumber': return held;
+      default: throw new Error('unexpected RPC method');
+    }
+  });
+  render(<WalletAttempts wallet={owner} getRpc={() => Promise.resolve(rpc)} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Check status on my RPC' }));
+  await waitFor(() => { expect(rpc.calls.at(-1)?.method).toBe('eth_blockNumber'); });
+  act(() => { owner.wallet.provider.emit('disconnect'); });
+  await act(async () => { release('0x80'); await held; });
+  expect(rpc.calls.map(({ method }) => method)).toEqual([
+    'eth_getTransactionByHash', 'eth_getTransactionReceipt', 'eth_getBlockByNumber', 'eth_blockNumber',
+  ]);
+  expect(screen.queryByRole('status')).toBeNull();
+  expect(readAttempts()).toMatchObject([{ hash: hashA, status: 'submitted' }]);
+});
+
 it('uses an explicitly approved recovery wallet and never resurrects an older revoked parent wallet', async () => {
   await recorded(accountA, hashA); await recorded(accountB, hashB);
   const old = session(accountA); const next = session(accountB);

@@ -187,12 +187,15 @@ describe('canonicalize', () => {
   });
   it('snapshots later data elements before recursively serializing earlier values', () => {
     const value: unknown[] = [null, 2];
-    value[0] = {
-      get first() {
-        Reflect.deleteProperty(value, '1');
-        return 1;
+    value[0] = new Proxy(
+      { first: 1 },
+      {
+        ownKeys: (target) => {
+          Reflect.deleteProperty(value, '1');
+          return Reflect.ownKeys(target);
+        },
       },
-    };
+    );
     expect(canonicalize(value)).toBe('[{"first":1},2]');
   });
   it('accepts frozen, sealed, null-prototype and nonenumerable dense data arrays', () => {

@@ -1,6 +1,6 @@
 # Chain enablement checklist
 
-**Do not flip `enabled: true` for a chain** in `packages/chain-adapters/src/config/chains.ts`, add it to a relayer config, set `ALLOW_MAINNET=1`, or ship a manifest for it until every item below is done and recorded in the pull request. Today only Ethereum Sepolia (11155111) and Base Sepolia (84532) are enabled, as testnets, with **no** deployed contracts. Mainnets are listed with `enabled: false`. Policy: [ADR-0011](../adr/ADR-LOG.md). Basis: MULTICHAIN_SPEC section 2, audit 01 G-24.
+**Do not flip `enabled: true` for a chain** in `packages/chain-adapters/src/config/chains.ts`, add it to a relayer config, set `ALLOW_MAINNET=1`, or ship a manifest for it until every item below is done and recorded in the pull request. Seven testnets are configured for development. Payments stay disabled in an unconfigured Pages build. The [evidence matrix](chain-matrix.md) tracks qualification separately for each network. Mainnets remain disabled. Policy: [ADR-0011](../adr/ADR-LOG.md). Basis: MULTICHAIN_SPEC section 2, audit 01 G-24.
 
 The chain parameters in code (`finalityDepth`, `getLogsMaxRange` = 1000, `blockTimeMs`) are conservative engineering defaults, **not provider-verified** (`packages/chain-adapters/TODO-VERIFY.md`).
 
@@ -24,21 +24,22 @@ The chain parameters in code (`finalityDepth`, `getLogsMaxRange` = 1000, `blockT
 
 ## C. Tokens (allowlist in `packages/chain-adapters/src/config/tokens.ts`)
 
-Only addresses verified against the issuer's official documentation may be listed. Today only Sepolia and Base Sepolia USDC are listed, and even those came from search snippets (`TODO-VERIFY.md`: re-check against the issuer page before release). For each token:
+Only addresses verified against the issuer's official documentation may be listed. The nine configured entries use six decimals. Check the [recorded issuer sources](../chains/SOURCES-2026-10-25.md) and repeat the following checks on each deployment.
 
 - [ ] Address from the issuer's official page, checksummed; compared with the on-chain `symbol()`, `decimals()`.
 - [ ] Not fee-on-transfer, rebasing, ERC-777-like or upgradeable-with-hook behaviour that the router rejects; test the real token against the router on a fork.
 - [ ] Blacklist/pause capability noted (USDC/USDT): the effect on the fee recipient and the stealth addresses is documented (audit D5).
 - [ ] `permit` support: ERC-2612 yes/no (DAI-style permit is unsupported; USDT has none). Domain separator read from the token at runtime.
+- [ ] Check EIP-3009 authorization support and proxy implementation against each deployment. Record the result even when unsupported.
 - [ ] Relayer: token is a USD stable (`usdStable`), since the relayer prices fees with the token fixed at 1.0.
 
 ## D. Quotes and oracles (ADR-0012)
 
-Fiat-priced invoices stay disabled on a chain until:
+The lean beta uses fixed token amounts. The existing four testnet [feed records](../chains/SOURCES-2026-11-04.md) still require live acceptance. For any separately authorized quote use, keep the following requirements.
 
-- [ ] Chainlink feed addresses (for example ETH/USD, USDC/USD) taken from docs.chain.link for that chain, with decimals and heartbeat; `maxAgeSeconds` chosen from the heartbeat; entries added to `FEEDS` (empty today).
+- [ ] Chainlink feed addresses (for example ETH/USD, USDC/USD) taken from docs.chain.link for that chain, with decimals and heartbeat; `maxAgeSeconds` chosen from the heartbeat; entries added to `FEEDS`.
 - [ ] Staleness, zero/negative, round-integrity and decimals checks exercised against the real feed on a fork or testnet.
-- [ ] A sequencer-uptime check for L2s is designed (not built).
+- [ ] For L2s, verify the sequencer feed on the same chain. Exercise the downtime and recovery grace period checks with the actual feed and configuration.
 
 ## E. Relayer
 
@@ -54,6 +55,18 @@ Fiat-priced invoices stay disabled on a chain until:
 - [ ] Rollback: how to disable the chain again in the next release (remove the manifest or set `enabled: false`); remember old builds keep working with the old manifest.
 - [ ] Legal/compliance position for that jurisdiction considered (owner action).
 
-## Chains currently listed (all disabled except the two testnets)
+## Current development configuration
 
-Ethereum 1, Base 8453, OP Mainnet 10, Arbitrum One 42161, Polygon PoS 137, BNB Smart Chain 56, Avalanche C-Chain 43114 (mainnets, `enabled: false`); Ethereum Sepolia 11155111 and Base Sepolia 84532 (testnets, `enabled: true`). Gnosis is mentioned in MULTICHAIN_SPEC but is not in the code.
+| Testnet | Chain ID | Gas | Depth in blocks | Tokens | Feed pairs |
+| --- | ---: | --- | ---: | --- | --- |
+| Ethereum Sepolia | 11155111 | ETH | 64 | USDC, EURC | ETH/USD, USDC/USD |
+| Base Sepolia | 84532 | ETH | 100 | USDC, EURC | ETH/USD, USDC/USD |
+| OP Sepolia | 11155420 | ETH | 100 | USDC | — |
+| Arbitrum Sepolia | 421614 | ETH | 250 | USDC | — |
+| Polygon Amoy | 80002 | POL | 128 | USDC | — |
+| BNB Smart Chain Testnet | 97 | tBNB | 40 | — | — |
+| Avalanche Fuji | 43113 | AVAX | 12 | USDC, EURC | — |
+
+Run `node scripts/check-chain-matrix.mjs --pending-json` after building the libraries for the exact outstanding cells. The strict `--release` command must pass before release. The configured depths and 1,000-block log ranges remain provisional until independently checked. A successful local simulation supplies no public-chain readback.
+
+The seven disabled mainnets are Ethereum (1), Base (8453), OP Mainnet (10), Arbitrum One (42161), Polygon PoS (137), BNB Smart Chain (56) and Avalanche C-Chain (43114).

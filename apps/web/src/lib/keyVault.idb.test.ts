@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { IndexedDbKeyVaultStore } from './keyVault';
+import { deleteEncryptedVault, IndexedDbKeyVaultStore } from './keyVault';
+import { clearSession, generateSession } from './session';
 import { fakeDb, installOpenFactory } from '../test/fakeIndexedDb';
 
-afterEach(() => { vi.unstubAllGlobals(); });
+afterEach(() => { clearSession(); vi.unstubAllGlobals(); });
 
 describe('seller key vault IndexedDB connection recovery (GP-PAGES, Feature D)', () => {
   it('retries a failed open on the next call instead of keeping the rejection', async () => {
@@ -75,6 +76,29 @@ describe('seller key vault IndexedDB connection recovery (GP-PAGES, Feature D)',
     requests[2]!.result = fakeDb({ putError: { name: 'ConstraintError' } });
     requests[2]!.onsuccess?.();
     await expect(exists).rejects.toThrow(/already exists/);
+  });
+
+  it('cancels deletion if another session takes over while IndexedDB opens', async () => {
+    const { requests } = installOpenFactory();
+    const store = new IndexedDbKeyVaultStore();
+    const pending = deleteEncryptedVault('cipher', store);
+    generateSession();
+    requests[0]!.result = fakeDb({ getResult: 'cipher' });
+    requests[0]!.onsuccess?.();
+    await expect(pending).rejects.toThrow(/changed during this action/);
+  });
+
+  it('aborts a deletion if authorization expires between comparison and transaction commit', async () => {
+    const { requests } = installOpenFactory();
+    const store = new IndexedDbKeyVaultStore();
+    let checks = 0;
+    const pending = store.delete('cipher', () => {
+      // Permit the open and comparison, then revoke during the asynchronous delete.
+      if (++checks === 3) throw new Error('revoked');
+    });
+    requests[0]!.result = fakeDb({ getResult: 'cipher' });
+    requests[0]!.onsuccess?.();
+    await expect(pending).rejects.toThrow(/revoked/);
   });
 
   it('a revoked session aborts the write before it can commit, also on the retried connection', async () => {

@@ -74,7 +74,7 @@ export function routerSplit(gross: bigint): RouterSplit {
 /**
  * Smallest `gross` whose router net is at least `net` (for a "payer pays the fee" invoice).
  *
- * @remarks The result may deliver more than `net` by at most 1 base unit because the fee is floor-rounded.
+ * @remarks The result delivers exactly `net` whenever that amount is representable.
  * @param net Desired net amount, `>= 1`.
  * @returns Minimal gross.
  * @throws {ChainAdapterError} `INVALID_INPUT` when `net` is not positive or the result exceeds {@link MAX_ROUTER_GROSS}.
@@ -83,10 +83,9 @@ export function grossForNet(net: bigint): bigint {
   uint(net, 'net');
   if (net === 0n) fail('INVALID_INPUT', 'net must be positive');
   const denom = FEE_SCHEDULE.BPS - FEE_SCHEDULE.ROUTER_FEE_BPS;
-  let g = (net * FEE_SCHEDULE.BPS + denom - 1n) / denom;
-  if (g > MAX_ROUTER_GROSS) fail('INVALID_INPUT', 'net too large');
-  while (g > 1n && g - 1n - ((g - 1n) * FEE_SCHEDULE.ROUTER_FEE_BPS) / FEE_SCHEDULE.BPS >= net) g -= 1n;
-  while (g - (g * FEE_SCHEDULE.ROUTER_FEE_BPS) / FEE_SCHEDULE.BPS < net) g += 1n;
+  // routerNet(g) = ceil(g * denom / BPS). The first g with this value
+  // at least net is floor((net - 1) * BPS / denom) + 1.
+  const g = ((net - 1n) * FEE_SCHEDULE.BPS) / denom + 1n;
   if (g > MAX_ROUTER_GROSS) fail('INVALID_INPUT', 'net too large');
   return g;
 }

@@ -25,6 +25,8 @@ export function installOpenFactory(): { readonly requests: PendingOpen[]; readon
 export interface FakeDbOptions {
   /** What `get` resolves with (undefined: no record). */
   readonly getResult?: unknown;
+  /** Keys present in this store, used to distinguish a missing key from a corrupt undefined value. */
+  readonly keys?: readonly string[];
   /** Error every `put`/`add` request reports; the transaction then aborts with it. */
   readonly putError?: { readonly name: string };
   /** `transaction()` throws this DOMException name (InvalidStateError: the browser already closed the connection). */
@@ -60,6 +62,7 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
         aborted: false,
         abort: (): void => { tx.aborted = true; queueMicrotask(() => { tx.onabort?.(); }); },
         objectStore: () => ({
+          getAllKeys: () => request((r) => { r.result = options.keys ?? []; r.onsuccess?.(); }),
           get: () => request((r) => { r.result = options.getResult; r.onsuccess?.(); }),
           put: () => request((r) => { write(r); }),
           add: () => request((r) => { write(r); }),

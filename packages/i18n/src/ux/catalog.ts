@@ -46,6 +46,12 @@ export interface Translator {
   has(key: string): boolean;
 }
 
+const MAX_CACHE = 2000;
+
+function isRecord(v: unknown): v is Readonly<Record<string, unknown>> {
+  return v !== null && typeof v === 'object' && !Array.isArray(v);
+}
+
 /**
  * Create a translator with locale-chain fallback and parse caching.
  * @security Keys are allow-listed and looked up with hasOwn (no prototype keys).
@@ -56,14 +62,24 @@ export function createTranslator(opts: TranslatorOptions): Translator {
   const chain = fallbackChain(locale, opts.fallbacks ?? ['en']);
   const cache = new Map<string, MessageNode[]>();
   const report = opts.onIssue ?? ((): void => undefined);
+  const catalogs = opts.catalogs;
+  const intl = opts.intl;
+  const escape = opts.escape;
+
+  const readOwn = (obj: unknown, key: string): unknown => {
+    if (!isRecord(obj)) return undefined;
+    const desc = Object.getOwnPropertyDescriptor(obj, key);
+    if (desc === undefined) return undefined;
+    if (Object.hasOwn(desc, 'value')) return desc.value;
+    return Object.hasOwn(desc, 'get') ? desc.get?.call(obj) : undefined;
+  };
 
   const find = (key: string): { src: string; loc: string } | undefined => {
+    if (!isRecord(catalogs)) return undefined;
     for (const loc of chain) {
-      const cat = Object.hasOwn(opts.catalogs, loc) ? opts.catalogs[loc] : undefined;
-      if (cat !== undefined && Object.hasOwn(cat, key)) {
-        const src = cat[key];
-        if (src !== undefined) return { src, loc };
-      }
+      const cat = readOwn(catalogs, loc);
+      const src = readOwn(cat, key);
+      if (typeof src === 'string') return { src, loc };
     }
     return undefined;
   };
@@ -71,29 +87,42 @@ export function createTranslator(opts: TranslatorOptions): Translator {
   return {
     locale,
     has(key: string): boolean {
-      return CATALOG_KEY_RE.test(key) && find(key) !== undefined;
+      if (typeof key !== 'string' || !CATALOG_KEY_RE.test(key)) return false;
+      try {
+        return find(key) !== undefined;
+      } catch {
+        return false;
+      }
     },
     t(key: string, params: MessageParams = {}): string {
+      if (typeof key !== 'string') {
+        report({ kind: 'invalid-key', key: '' });
+        return '';
+      }
       if (!CATALOG_KEY_RE.test(key)) {
         report({ kind: 'invalid-key', key: key.slice(0, 80) });
         return key.slice(0, 80);
       }
-      const hit = find(key);
-      if (hit === undefined) {
-        report({ kind: 'missing-key', key, locale });
-        return key;
-      }
       try {
+        const hit = find(key);
+        if (hit === undefined) {
+          report({ kind: 'missing-key', key, locale });
+          return key;
+        }
         const id = `${hit.loc}\u0000${key}`;
         let nodes = cache.get(id);
         if (nodes === undefined) {
           nodes = parseMessage(hit.src);
+          if (cache.size >= MAX_CACHE) {
+            const oldest = cache.keys().next().value;
+            if (oldest !== undefined) cache.delete(oldest);
+          }
           cache.set(id, nodes);
         }
         return renderMessage(nodes, params, {
           locale: hit.loc,
-          ...(opts.intl === undefined ? {} : { intl: opts.intl }),
-          ...(opts.escape === undefined ? {} : { escape: opts.escape }),
+          ...(intl === undefined ? {} : { intl }),
+          ...(escape === undefined ? {} : { escape }),
         });
       } catch (e) {
         report({
@@ -125,19 +154,19 @@ export interface CompletenessReport {
   readonly ok: boolean;
 }
 
-/** Compare a catalog to the base (reference) catalog. Pure; suitable for a unit test gate. */
-export function checkCatalogCompleteness(
-  base: MessageCatalog,
-  target: MessageCatalog,
-  locale = 'und',
+function compareCatalogMaps(
+  base: ReadonlyMap<string, unknown>,
+  target: ReadonlyMap<string, unknown>,
+  locale: string,
 ): CompletenessReport {
-  const baseKeys = Object.keys(base).sort();
-  const targetKeys = Object.keys(target).sort();
-  const missing = baseKeys.filter((k) => !Object.hasOwn(target, k));
-  const extra = targetKeys.filter((k) => !Object.hasOwn(base, k));
+  const baseKeys = [...base.keys()].sort();
+  const targetKeys = [...target.keys()].sort();
+  const missing = baseKeys.filter((k) => !target.has(k));
+  const extra = targetKeys.filter((k) => !base.has(k));
   const invalid: { key: string; reason: string }[] = [];
   const paramMismatch: { key: string; expected: readonly string[]; actual: readonly string[] }[] = [];
-  const params = (src: string): string[] | undefined => {
+  const params = (src: unknown): string[] | undefined => {
+    if (typeof src !== 'string') return undefined;
     try {
       return messageParamNames(parseMessage(src));
     } catch {
@@ -149,14 +178,15 @@ export function checkCatalogCompleteness(
       invalid.push({ key: k, reason: 'bad key' });
       continue;
     }
-    const tSrc = target[k];
-    const bSrc = Object.hasOwn(base, k) ? base[k] : undefined;
-    const tp = tSrc === undefined ? undefined : params(tSrc);
+    const tSrc = target.get(k);
+    const hasBase = base.has(k);
+    const bSrc = hasBase ? base.get(k) : undefined;
+    const tp = params(tSrc);
     if (tp === undefined) {
       invalid.push({ key: k, reason: 'template does not parse' });
       continue;
     }
-    if (bSrc !== undefined) {
+    if (hasBase && bSrc !== undefined) {
       const bp = params(bSrc) ?? [];
       if (bp.join(',') !== tp.join(',')) paramMismatch.push({ key: k, expected: bp, actual: tp });
     }
@@ -173,14 +203,31 @@ export function checkCatalogCompleteness(
   };
 }
 
+/** Compare a catalog to the base (reference) catalog. Pure; suitable for a unit test gate. */
+export function checkCatalogCompleteness(
+  base: MessageCatalog,
+  target: MessageCatalog,
+  locale = 'und',
+): CompletenessReport {
+  if (!isRecord(base) || !isRecord(target)) throw new I18nError('bad-input', 'catalog must be an object');
+  return compareCatalogMaps(new Map(Object.entries(base)), new Map(Object.entries(target)), locale);
+}
+
 /** Check every non-base locale in a set against the base locale. */
 export function checkCatalogSet(set: CatalogSet, baseLocale: string): CompletenessReport[] {
-  const base = Object.hasOwn(set, baseLocale) ? set[baseLocale] : undefined;
-  if (base === undefined) throw new I18nError('bad-input', 'base locale catalog not found');
-  return Object.keys(set)
+  if (!isRecord(set)) throw new I18nError('bad-input', 'catalog set must be an object');
+  const entries = new Map(Object.entries(set));
+  const baseRaw = entries.get(baseLocale);
+  if (!isRecord(baseRaw)) throw new I18nError('bad-input', 'base locale catalog not found');
+  const baseSnap = new Map(Object.entries(baseRaw));
+  return [...entries.keys()]
     .sort()
     .filter((l) => l !== baseLocale)
-    .map((l) => checkCatalogCompleteness(base, set[l] ?? {}, l));
+    .map((l) => {
+      const cat = entries.get(l);
+      if (!isRecord(cat)) throw new I18nError('bad-input', 'catalog must be an object');
+      return compareCatalogMaps(baseSnap, new Map(Object.entries(cat)), l);
+    });
 }
 
 /** Re-export default for convenience. */

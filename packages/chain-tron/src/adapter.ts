@@ -161,19 +161,22 @@ export function createTronAdapter(chainId: string, source: TronAnnouncementSourc
       };
     },
     buildPaymentRequest(input) {
+      if (typeof input !== 'object' || input === null) fail('INVALID_INPUT');
       decodeTronMetaAddress(input.metaAddress);
       parseTronAddress(input.owner);
       const token = parseTronAddress(input.tokenContract);
-      if (typeof input.amount !== 'bigint' || input.amount < 1n || input.amount > UINT256_MAX) fail('INVALID_AMOUNT');
-      if (typeof input.feeLimit !== 'bigint' || input.feeLimit < 1n || input.feeLimit > MAX_FEE_LIMIT_SUN) {
+      const amount = input.amount;
+      if (typeof amount !== 'bigint' || amount < 1n || amount > UINT256_MAX) fail('INVALID_AMOUNT');
+      const feeLimit = input.feeLimit;
+      if (typeof feeLimit !== 'bigint' || feeLimit < 1n || feeLimit > MAX_FEE_LIMIT_SUN) {
         fail('INVALID_FEE_LIMIT');
       }
       return {
         family: 'tron',
         chainId,
         asset: token,
-        grossAmount: input.amount,
-        netAmount: input.amount,
+        grossAmount: amount,
+        netAmount: amount,
         feeAmount: 0n,
         build(): never {
           // Fail closed before deriving anything: see TronAdapterError.
@@ -182,9 +185,30 @@ export function createTronAdapter(chainId: string, source: TronAnnouncementSourc
       };
     },
     async *scan(range, keys, signal) {
-      for await (const a of source(range)) {
+      if (typeof signal !== 'object' || signal === null || typeof signal.aborted !== 'boolean') fail('INVALID_INPUT');
+      if (signal.aborted) return;
+      if (typeof range !== 'object' || range === null) fail('INVALID_INPUT');
+      const fromBlock = range.fromBlock;
+      const toBlock = range.toBlock;
+      if (typeof fromBlock !== 'bigint' || fromBlock < 0n) fail('INVALID_INPUT');
+      if (toBlock !== undefined && (typeof toBlock !== 'bigint' || toBlock < fromBlock)) fail('INVALID_INPUT');
+      if (typeof keys !== 'object' || keys === null) fail('INVALID_INPUT');
+      const viewSecret = keys.viewingSecret;
+      const spendPub = keys.spendingPublicKey;
+      // Validate keys upfront even when source(range) yields zero announcements.
+      checkTronAnnouncement(
+        {
+          stealthAddress: 'T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb',
+          ephemeralPublicKey: '0x' + '02'.repeat(33),
+          metadata: '0x00',
+        },
+        viewSecret,
+        spendPub,
+      );
+      const safeRange = toBlock === undefined ? { fromBlock } : { fromBlock, toBlock };
+      for await (const a of source(safeRange)) {
         if (signal.aborted) return;
-        const hit = checkTronAnnouncement(a, keys.viewingSecret, keys.spendingPublicKey);
+        const hit = checkTronAnnouncement(a, viewSecret, spendPub);
         if (hit.matches) yield { stealthAddress: hit.stealthAddress, announcement: a };
       }
     },

@@ -7,6 +7,8 @@ sections 6.1, 6.2 and 7 (SP-CON, SP-ASP). Circuit interface of record:
 Self-review: [`docs/remote/privacy-specs/audit-pool-contracts.md`](../../docs/remote/privacy-specs/audit-pool-contracts.md).
 Wiring: [`docs/remote/privacy-specs/wiring/pool-contracts.md`](../../docs/remote/privacy-specs/wiring/pool-contracts.md).
 
+> **Owner scope 2026-12-15:** Custom P14 shielded-pool circuits, settlement protocol and contracts are frozen. Existing code, tests and evidence are preserved; no new development, no activation, and no new cryptographic protocol without explicit owner approval. See the [owner scope](../../docs/ai/OWNER_SCOPE_20261215_PPV2_HOLD.md) and the [reconciliation](../../docs/ai/SCOPE_RECONCILIATION_20261216.md). Content below is preserved as history and may predate this decision.
+
 > **Testnet only. Not anonymous.** The constructor reverts outside chain ids 31337, 11155111 and 84532. The
 > verifiers this pool is tested with come from an **INSECURE dev ceremony**: anyone can forge proofs and drain
 > any pool that uses them. The anonymity set is only the deposits in this test pool. Nothing here was deployed.

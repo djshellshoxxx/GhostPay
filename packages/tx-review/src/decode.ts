@@ -1,5 +1,4 @@
 import {
-  ChainAdapterError,
   PERMIT_TYPES,
   SWEEP_DOMAIN_NAME,
   SWEEP_DOMAIN_VERSION,
@@ -107,39 +106,61 @@ function decodeStrict(abi: Abi, data: Hex): Strict {
  * are required only for direct sweeps.
  * @returns The intent or an {@link UnknownIntent}. Never throws.
  */
+function isPlainObject(v: unknown): v is Record<string, unknown> {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false;
+  const proto: unknown = Object.getPrototypeOf(v);
+  return proto === Object.prototype || proto === null;
+}
+
 export function decodeTx(tx: TxInput): Intent | UnknownIntent {
-  if (!Number.isSafeInteger(tx.chainId) || tx.chainId < 1 || !isUint(tx.value)) return unknown('INVALID_TX_FIELD');
-  if (tx.authorizationList !== undefined) return unknown('UNSUPPORTED_TX_FEATURE');
-  const to = strictAddress(tx.to);
+  let chainId: unknown;
+  let value: unknown;
+  let authorizationList: unknown;
+  let rawTo: unknown;
+  let rawData: unknown;
+  try {
+    if (typeof tx !== 'object' || tx === null || Array.isArray(tx)) return unknown('INVALID_TX_FIELD');
+    chainId = tx.chainId;
+    value = tx.value;
+    authorizationList = tx.authorizationList;
+    rawTo = tx.to;
+    rawData = tx.data;
+  } catch {
+    return unknown('INVALID_TX_FIELD');
+  }
+  if (!Number.isSafeInteger(chainId) || (chainId as number) < 1 || !isUint(value)) return unknown('INVALID_TX_FIELD');
+  const safeChainId = chainId as number;
+  if (authorizationList !== undefined) return unknown('UNSUPPORTED_TX_FEATURE');
+  const to = strictAddress(rawTo);
   if (to === undefined) return unknown('INVALID_TX_FIELD');
-  if (typeof tx.data !== 'string' || !/^0x(?:[0-9a-fA-F]{2})*$/.test(tx.data)) return unknown('MALFORMED_CALLDATA');
-  const data = tx.data.toLowerCase() as Hex;
-  if (data === '0x') return nativeSweep(tx, to);
+  if (typeof rawData !== 'string' || !/^0x(?:[0-9a-fA-F]{2})*$/.test(rawData)) return unknown('MALFORMED_CALLDATA');
+  const data = rawData.toLowerCase() as Hex;
+  if (data === '0x') return nativeSweep(tx, safeChainId, to, value);
   if (data.length < 10) return unknown('MALFORMED_CALLDATA');
   const entry = SELECTORS.get(data.slice(0, 10));
   if (entry === undefined) return unknown('UNKNOWN_SELECTOR');
   if (entry.name === 'payERC20WithBuffer') return unknown('BUFFER_PAYMENT_UNSUPPORTED');
   const strict = decodeStrict(FAMILY_ABI[entry.family], data);
   if (typeof strict === 'string') return unknown(strict);
-  if (entry.family === 'router') return routerPayment(tx, to, data, strict.name);
-  if (tx.value !== 0n) return unknown('VALUE_UNEXPECTED');
+  if (entry.family === 'router') return routerPayment(safeChainId, value, to, data, strict.name);
+  if (value !== 0n) return unknown('VALUE_UNEXPECTED');
   const [a0, a1] = strict.args as [string, bigint];
   const first = strictAddress(a0);
   if (first === undefined) return unknown('INVALID_TX_FIELD');
-  if (strict.name === 'approve') return { kind: 'erc20_approve', chainId: tx.chainId, token: to, spender: first, amount: a1 };
+  if (strict.name === 'approve') return { kind: 'erc20_approve', chainId: safeChainId, token: to, spender: first, amount: a1 };
   if (a1 === 0n) return unknown('INVALID_TX_FIELD');
-  return directSweep(tx, to, first, a1);
+  return directSweep(tx, safeChainId, to, first, a1);
 }
 
-function routerPayment(tx: TxInput, to: Address, data: Hex, name: string): Intent | UnknownIntent {
+function routerPayment(chainId: number, value: bigint, to: Address, data: Hex, name: string): Intent | UnknownIntent {
   const method = ROUTER_METHODS[name] as RouterPaymentMethod;
-  if (method !== 'payNative' && tx.value !== 0n) return unknown('VALUE_UNEXPECTED');
+  if (method !== 'payNative' && value !== 0n) return unknown('VALUE_UNEXPECTED');
   try {
-    const p = decodePaymentCalldata({ to, data, value: tx.value }, tx.chainId);
+    const p = decodePaymentCalldata({ to, data, value }, chainId);
     return {
       kind: 'router_payment',
       method,
-      chainId: tx.chainId,
+      chainId,
       router: p.router,
       token: p.token,
       stealth: p.stealth,
@@ -150,44 +171,73 @@ function routerPayment(tx: TxInput, to: Address, data: Hex, name: string): Inten
       metadata: p.metadata,
       ephemeralKey: p.ephemeralPublicKey,
     };
-  } catch (e) {
-    if (e instanceof ChainAdapterError) return unknown('INVALID_PAYMENT');
-    /* c8 ignore next */
-    throw e;
+  } catch {
+    return unknown('INVALID_PAYMENT');
   }
 }
 
-function nativeSweep(tx: TxInput, to: Address): Intent | UnknownIntent {
-  if (tx.value === 0n) return unknown('INVALID_TX_FIELD');
-  return directSweep(tx, 'native', to, tx.value);
+function nativeSweep(tx: TxInput, chainId: number, to: Address, value: bigint): Intent | UnknownIntent {
+  if (value === 0n) return unknown('INVALID_TX_FIELD');
+  return directSweep(tx, chainId, 'native', to, value);
 }
 
-function directSweep(tx: TxInput, token: Address | 'native', dest: Address, amount: bigint): Intent | UnknownIntent {
-  const { maxFeePerGas, maxPriorityFeePerGas, gasLimit } = tx;
-  if (tx.from === undefined || maxFeePerGas === undefined || maxPriorityFeePerGas === undefined || gasLimit === undefined) {
-    return unknown('MISSING_TX_FIELD');
-  }
-  const from = strictAddress(tx.from);
-  if (from === undefined || !isUint(maxFeePerGas) || !isUint(maxPriorityFeePerGas) || !isUint(gasLimit) || gasLimit === 0n) {
+function directSweep(tx: TxInput, chainId: number, token: Address | 'native', dest: Address, amount: bigint): Intent | UnknownIntent {
+  let rawFrom: unknown;
+  let maxFeePerGas: unknown;
+  let maxPriorityFeePerGas: unknown;
+  let gasLimit: unknown;
+  try {
+    rawFrom = tx.from;
+    maxFeePerGas = tx.maxFeePerGas;
+    maxPriorityFeePerGas = tx.maxPriorityFeePerGas;
+    gasLimit = tx.gasLimit;
+  } catch {
     return unknown('INVALID_TX_FIELD');
   }
-  return { kind: 'direct_sweep', chainId: tx.chainId, from, token, to: dest, amount, maxFeePerGas, maxPriorityFeePerGas, gasLimit };
+  if (rawFrom === undefined || maxFeePerGas === undefined || maxPriorityFeePerGas === undefined || gasLimit === undefined) {
+    return unknown('MISSING_TX_FIELD');
+  }
+  const from = strictAddress(rawFrom);
+  if (
+    from === undefined ||
+    !isUint(amount) ||
+    amount === 0n ||
+    !isUint(maxFeePerGas) ||
+    !isUint(maxPriorityFeePerGas) ||
+    maxPriorityFeePerGas > maxFeePerGas ||
+    !isUint(gasLimit) ||
+    gasLimit === 0n
+  ) {
+    return unknown('INVALID_TX_FIELD');
+  }
+  return { kind: 'direct_sweep', chainId, from, token, to: dest, amount, maxFeePerGas, maxPriorityFeePerGas, gasLimit };
 }
 
-function sameTypes(actual: TypedDataInput['types'], expected: Readonly<Record<string, readonly { name: string; type: string }[]>>): boolean {
-  const ak = Object.keys(actual);
+function exactKeys(obj: unknown, keys: readonly string[]): obj is Record<string, unknown> {
+  if (!isPlainObject(obj)) return false;
+  if (Reflect.ownKeys(obj).length !== keys.length) return false;
+  return keys.every((x) => Object.getOwnPropertyDescriptor(obj, x)?.enumerable === true);
+}
+
+function sameTypes(actual: unknown, expected: Readonly<Record<string, readonly { name: string; type: string }[]>>): boolean {
+  if (!isPlainObject(actual) || 'EIP712Domain' in actual) return false;
   const ek = Object.keys(expected);
-  if (ak.length !== ek.length) return false;
+  if (Reflect.ownKeys(actual).length !== ek.length) return false;
   return ek.every((k) => {
+    if (Object.getOwnPropertyDescriptor(actual, k)?.enumerable !== true) return false;
     const a = actual[k];
+    if (!Array.isArray(a)) return false;
     const e = expected[k] as readonly { name: string; type: string }[];
-    return a !== undefined && a.length === e.length && e.every((f, i) => a[i]?.name === f.name && a[i]?.type === f.type);
+    if (a.length !== e.length) return false;
+    for (let i = 0; i < e.length; i++) {
+      if (!Object.hasOwn(a, i)) return false;
+      const field: unknown = a[i];
+      if (!exactKeys(field, ['name', 'type'])) return false;
+      const exp = e[i] as { name: string; type: string };
+      if (field['name'] !== exp.name || field['type'] !== exp.type) return false;
+    }
+    return true;
   });
-}
-
-function exactKeys(obj: object, keys: readonly string[]): boolean {
-  const k = Object.keys(obj);
-  return k.length === keys.length && keys.every((x) => Object.prototype.hasOwnProperty.call(obj, x));
 }
 
 /**
@@ -205,36 +255,59 @@ function exactKeys(obj: object, keys: readonly string[]): boolean {
  * @returns The intent or an {@link UnknownIntent}. Never throws.
  */
 export function decodeTypedData(td: TypedDataInput): Intent | UnknownIntent {
-  const isSweep = td.primaryType === 'Sweep';
-  if (!isSweep && td.primaryType !== 'Permit') return unknown('UNKNOWN_TYPED_DATA');
-  if (!sameTypes(td.types, isSweep ? SWEEP_TYPES : PERMIT_TYPES)) return unknown('INVALID_TYPED_DATA');
-  const d = td.domain;
-  const m = td.message;
-  if (!exactKeys(d, ['name', 'version', 'chainId', 'verifyingContract'])) return unknown('INVALID_TYPED_DATA');
-  const chainId = d['chainId'];
-  const verifyingContract = strictAddress(d['verifyingContract']);
-  if (typeof chainId !== 'number' || !Number.isSafeInteger(chainId) || chainId < 1 || verifyingContract === undefined) {
+  try {
+    if (typeof td !== 'object' || td === null || Array.isArray(td)) return unknown('INVALID_TYPED_DATA');
+    const primaryType = td.primaryType;
+    const isSweep = primaryType === 'Sweep';
+    if (!isSweep && primaryType !== 'Permit') return unknown('UNKNOWN_TYPED_DATA');
+    const types = td.types;
+    if (!sameTypes(types, isSweep ? SWEEP_TYPES : PERMIT_TYPES)) return unknown('INVALID_TYPED_DATA');
+    const d = td.domain;
+    const m = td.message;
+    if (!exactKeys(d, ['name', 'version', 'chainId', 'verifyingContract']) || 'salt' in d) {
+      return unknown('INVALID_TYPED_DATA');
+    }
+    const chainId = d['chainId'];
+    const verifyingContract = strictAddress(d['verifyingContract']);
+    if (typeof chainId !== 'number' || !Number.isSafeInteger(chainId) || chainId < 1 || verifyingContract === undefined) {
+      return unknown('INVALID_TYPED_DATA');
+    }
+    const name = d['name'];
+    const version = d['version'];
+    const nameOk = typeof name === 'string' && name !== '';
+    const versionOk = typeof version === 'string' && version !== '';
+    if (isSweep) {
+      if (name !== SWEEP_DOMAIN_NAME || version !== SWEEP_DOMAIN_VERSION) return unknown('INVALID_TYPED_DATA');
+      if (!exactKeys(m, ['token', 'owner', 'destination', 'feeTo', 'amount', 'fee', 'deadline', 'nonce'])) {
+        return unknown('INVALID_TYPED_DATA');
+      }
+      const token = strictAddress(m['token']);
+      const owner = strictAddress(m['owner']);
+      const destination = strictAddress(m['destination']);
+      const feeTo = strictAddress(m['feeTo']);
+      const amount = m['amount'];
+      const fee = m['fee'];
+      const deadline = m['deadline'];
+      const nonce = m['nonce'];
+      if (token === undefined || owner === undefined || destination === undefined || feeTo === undefined) {
+        return unknown('INVALID_TYPED_DATA');
+      }
+      if (!isUint(amount) || !isUint(fee) || !isUint(deadline) || !isUint(nonce)) return unknown('INVALID_TYPED_DATA');
+      if (amount === 0n || fee >= amount || owner === destination) return unknown('INVALID_TYPED_DATA');
+      return { kind: 'relayed_sweep_sig', chainId, verifyingContract, owner, token, destination, amount, fee, feeTo, deadline, nonce };
+    }
+    if (!nameOk || !versionOk) return unknown('INVALID_TYPED_DATA');
+    if (!exactKeys(m, ['owner', 'spender', 'value', 'nonce', 'deadline'])) return unknown('INVALID_TYPED_DATA');
+    const owner = strictAddress(m['owner']);
+    const spender = strictAddress(m['spender']);
+    const value = m['value'];
+    const nonce = m['nonce'];
+    const deadline = m['deadline'];
+    if (owner === undefined || spender === undefined || !isUint(value) || !isUint(nonce) || !isUint(deadline)) {
+      return unknown('INVALID_TYPED_DATA');
+    }
+    return { kind: 'permit_sig', chainId, token: verifyingContract, owner, spender, value, nonce, deadline };
+  } catch {
     return unknown('INVALID_TYPED_DATA');
   }
-  const nameOk = typeof d['name'] === 'string' && d['name'] !== '';
-  const versionOk = typeof d['version'] === 'string' && d['version'] !== '';
-  if (isSweep) {
-    if (d['name'] !== SWEEP_DOMAIN_NAME || d['version'] !== SWEEP_DOMAIN_VERSION) return unknown('INVALID_TYPED_DATA');
-    if (!exactKeys(m, ['token', 'owner', 'destination', 'feeTo', 'amount', 'fee', 'deadline', 'nonce'])) return unknown('INVALID_TYPED_DATA');
-    const token = strictAddress(m['token']);
-    const owner = strictAddress(m['owner']);
-    const destination = strictAddress(m['destination']);
-    const feeTo = strictAddress(m['feeTo']);
-    const { amount, fee, deadline, nonce } = m;
-    if (token === undefined || owner === undefined || destination === undefined || feeTo === undefined) return unknown('INVALID_TYPED_DATA');
-    if (!isUint(amount) || !isUint(fee) || !isUint(deadline) || !isUint(nonce)) return unknown('INVALID_TYPED_DATA');
-    return { kind: 'relayed_sweep_sig', chainId, verifyingContract, owner, token, destination, amount, fee, feeTo, deadline, nonce };
-  }
-  if (!nameOk || !versionOk) return unknown('INVALID_TYPED_DATA');
-  if (!exactKeys(m, ['owner', 'spender', 'value', 'nonce', 'deadline'])) return unknown('INVALID_TYPED_DATA');
-  const owner = strictAddress(m['owner']);
-  const spender = strictAddress(m['spender']);
-  const { value, nonce, deadline } = m;
-  if (owner === undefined || spender === undefined || !isUint(value) || !isUint(nonce) || !isUint(deadline)) return unknown('INVALID_TYPED_DATA');
-  return { kind: 'permit_sig', chainId, token: verifyingContract, owner, spender, value, nonce, deadline };
 }

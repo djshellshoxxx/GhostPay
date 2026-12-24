@@ -44,17 +44,22 @@ export function publicKeyOf(secret: Uint8Array): CompressedPoint {
  */
 export function generateKeySet(rng?: RandomSource): StealthKeySet {
   const spendingSecret = randomScalar(rng);
-  const viewingSecret = randomScalar(rng);
-  if (spendingSecret.every((b, i) => b === viewingSecret[i])) {
-    zeroize(spendingSecret, viewingSecret);
-    return fail('KEY_REUSE');
+  let viewingSecret: SecretScalar | undefined;
+  try {
+    const view = randomScalar(rng);
+    viewingSecret = view;
+    if (spendingSecret.every((b, i) => b === view[i])) fail('KEY_REUSE');
+    return {
+      spendingPublicKey: publicKeyOf(spendingSecret),
+      viewingPublicKey: publicKeyOf(view),
+      spendingSecret,
+      viewingSecret: view,
+    };
+  } catch (e) {
+    zeroize(spendingSecret);
+    if (viewingSecret !== undefined) zeroize(viewingSecret);
+    throw e;
   }
-  return {
-    spendingPublicKey: publicKeyOf(spendingSecret),
-    viewingPublicKey: publicKeyOf(viewingSecret),
-    spendingSecret,
-    viewingSecret,
-  };
 }
 
 /**
@@ -71,6 +76,7 @@ export function generateKeySet(rng?: RandomSource): StealthKeySet {
  * @testVector scheme1-001
  */
 export function encodeMetaAddress(keys: MetaAddressKeys): string {
+  if (keys === null || typeof keys !== 'object') fail('INVALID_POINT');
   const spend = parseCompressedPoint(keys.spendingPublicKey);
   const view = parseCompressedPoint(keys.viewingPublicKey);
   if (bytesToHex(spend) === bytesToHex(view)) fail('KEY_REUSE');
@@ -91,6 +97,7 @@ export function encodeMetaAddress(keys: MetaAddressKeys): string {
  * @testVector scheme1-001
  */
 export function decodeMetaAddress(metaAddress: string): MetaAddressKeys {
+  if (typeof metaAddress !== 'string') return fail('INVALID_META_ADDRESS');
   const m = META_RE.exec(metaAddress);
   const body = m?.[1];
   if (body === undefined) return fail('INVALID_META_ADDRESS');

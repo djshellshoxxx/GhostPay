@@ -58,6 +58,18 @@ function mockCamera(getUserMedia: () => Promise<MediaStream>): void {
 }
 
 describe('CameraImporter localization', () => {
+  it.each(['camera.file.unreadable', 'camera.file.noQr'])('offers PNG and paste alternatives in every catalog for %s', (key) => {
+    for (const [message, paste] of [
+      [english(key), 'paste the QR text'],
+      [draft('es', key), 'pega el texto del QR'],
+      [draft('ja', key), 'QR のテキストを貼り付け'],
+      [draft('ar', key), 'الصق نص رمز QR'],
+    ] as const) {
+      expect(message).toContain('PNG');
+      expect(message).toContain(paste);
+    }
+  });
+
   it('classifies every camera.* key: consent, preview, errors and outcomes are security; plain controls are neutral', () => {
     const keys = Object.keys(SOURCE_CATALOG.messages).filter((k) => k.startsWith('camera.'));
     expect(keys.length).toBe(NEUTRAL.length + CRITICAL.length);

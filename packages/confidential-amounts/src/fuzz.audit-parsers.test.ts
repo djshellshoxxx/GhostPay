@@ -6,7 +6,7 @@
  * proofs with length-field lies (numHandles, numSigners), truncation, extension, bit flips, case changes and huge sizes.
  * Synthetic data only; no network, no SDK.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import fc from 'fast-check';
 import { keccak_256 } from '@noble/hashes/sha3.js';
 import { assertProofBytes, MAX_PROOF_BYTES } from './calldata.js';
@@ -404,6 +404,21 @@ describe('audit fuzz: CT-1 evidence parsers against an independent oracle', () =
 });
 
 describe('audit stress: huge and edge-size parser inputs stay bounded', () => {
+  it('rejects wrong-length SDK handles before testing hexadecimal content', () => {
+    const input = '0x' + 'ab'.repeat(128);
+    const test = vi.spyOn(RegExp.prototype, 'test');
+    let readContent: boolean;
+    let result: string;
+    try {
+      result = outcome(() => assertSdkHandle(input, { chainId: 31337, kind: 'input' }));
+      readContent = test.mock.calls.some(([candidate]) => candidate === input);
+    } finally {
+      test.mockRestore();
+    }
+    expect(result).toBe('RESPONSE_INVALID');
+    expect(readContent).toBe(false);
+  });
+
   it('multi-megabyte strings are refused quickly by every parser (length checked before the pattern)', () => {
     const huge = `0x${'ab'.repeat(8 * 1024 * 1024)}`; // 8 MiB of bytes, 16 MiB of text
     const hugeOdd = `${huge}f`;

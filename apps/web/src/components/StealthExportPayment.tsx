@@ -48,10 +48,21 @@ export function startDownload(file: StealthExportFile, fail: (text: DisplayMessa
  * status), with a public record, an encrypted keypair and a gated raw-key download. Nothing is derived, downloaded or
  * revealed until the user asks; closing the panel, a chain change, the idle lock or a key change cancels a running export.
  */
-export function StealthExportPayment(props: { readonly match: ScanMatch; readonly chainId: number; readonly rpc: ExportRpc | undefined; readonly announce: (message: string) => void }): ReactNode {
+export function StealthExportPayment(props: {
+  readonly match: ScanMatch;
+  readonly chainId: number;
+  readonly rpc: ExportRpc | undefined;
+  readonly announce: (message: string) => void;
+  /** Space-separated ids of enclosing match-card labels (position and summary) used to keep repeated button names unique. */
+  readonly labelContextId?: string;
+}): ReactNode {
   const t = useExportT();
   const latestT = useLatestExportT(t);
   const panelId = useId();
+  const controlId = useId();
+  const contextIds = props.labelContextId?.trim();
+  const named = (ownId: string): string | undefined =>
+    contextIds === undefined || contextIds === '' ? undefined : `${ownId} ${contextIds}`;
   const [open, setOpen] = useState(false);
   const [generated, setGenerated] = useState<StealthExportFile | undefined>(undefined);
   const [downloadStarted, setDownloadStarted] = useState(false);
@@ -141,11 +152,24 @@ export function StealthExportPayment(props: { readonly match: ScanMatch; readonl
   const m = props.match;
   return (
     <div className="stealth-export" data-testid="payment-details">
-      <button type="button" className="btn" aria-expanded={open} aria-controls={panelId} onClick={() => { if (open) close(); else setOpen(true); }}>
+      <button
+        type="button"
+        id={`${controlId}-toggle`}
+        aria-labelledby={named(`${controlId}-toggle`)}
+        className="btn"
+        aria-expanded={open}
+        aria-controls={panelId}
+        onClick={() => { if (open) close(); else setOpen(true); }}
+      >
         {t('stealthExport.details.toggle')}
       </button>
       {open && (
-        <section id={panelId} className="panel stack" aria-label={t('stealthExport.details.toggle')}>
+        <section
+          id={panelId}
+          className="panel stack"
+          aria-labelledby={named(`${controlId}-toggle`)}
+          aria-label={named(`${controlId}-toggle`) === undefined ? t('stealthExport.details.toggle') : undefined}
+        >
           {message !== undefined && <Notice kind={message.kind}>{displayMessage(message.text, t)}</Notice>}
           <dl>
             <dt>{t('stealthExport.details.chain')}</dt>
@@ -160,7 +184,7 @@ export function StealthExportPayment(props: { readonly match: ScanMatch; readonl
 
           <h4>{t('stealthExport.details.public.heading')}</h4>
           <p className="hint">{t('stealthExport.details.public.hint')}</p>
-          <p><button type="button" className="btn" data-testid="stealth-export-public" onClick={onPublic}>{t('stealthExport.details.public.download')}</button></p>
+          <p><button type="button" id={`${controlId}-public`} aria-labelledby={named(`${controlId}-public`)} className="btn" data-testid="stealth-export-public" onClick={onPublic}>{t('stealthExport.details.public.download')}</button></p>
 
           <Notice kind="warn">{t('stealthExport.details.rpcPrivacy')}</Notice>
           <CredentialFields value={credential} onChange={(next) => { setCredential(next); setRawStep(false); }} disabled={busy !== undefined} />
@@ -169,7 +193,7 @@ export function StealthExportPayment(props: { readonly match: ScanMatch; readonl
           <p className="hint">{t('stealthExport.details.encrypted.hint')}</p>
           <form onSubmit={onEncrypted} className="stack" autoComplete="off">
             <NewPassphraseFields value={newPass} onChange={setNewPass} disabled={busy !== undefined} />
-            <button type="submit" className="btn" data-testid="stealth-export-encrypted" disabled={busy !== undefined || !credentialReady(credential)}>{t('stealthExport.details.encrypted.download')}</button>
+            <button type="submit" id={`${controlId}-encrypted`} aria-labelledby={named(`${controlId}-encrypted`)} className="btn" data-testid="stealth-export-encrypted" disabled={busy !== undefined || !credentialReady(credential)}>{t('stealthExport.details.encrypted.download')}</button>
           </form>
 
           {generated !== undefined && <StealthExportVerification file={generated} downloadStarted={downloadStarted} onRetryDownload={retryDownload} announce={props.announce} />}
@@ -177,15 +201,15 @@ export function StealthExportPayment(props: { readonly match: ScanMatch; readonl
           <h4>{t('stealthExport.details.raw.heading')}</h4>
           <p className="hint">{t('stealthExport.details.raw.hint')}</p>
           {!rawStep ? (
-            <p><button type="button" className="btn" data-testid="stealth-export-raw" disabled={busy !== undefined || !credentialReady(credential)} onClick={() => { setMessage(undefined); setRawStep(true); }}>{t('stealthExport.details.raw.start')}</button></p>
+            <p><button type="button" id={`${controlId}-raw`} aria-labelledby={named(`${controlId}-raw`)} className="btn" data-testid="stealth-export-raw" disabled={busy !== undefined || !credentialReady(credential)} onClick={() => { setMessage(undefined); setRawStep(true); }}>{t('stealthExport.details.raw.start')}</button></p>
           ) : (
             <div ref={confirmRef} tabIndex={-1} role="group" aria-label={t('stealthExport.raw.confirm.title')}>
               <Notice kind="warn" title={t('stealthExport.raw.confirm.title')}>{t('stealthExport.raw.confirm.body')}</Notice>
-              <button type="button" className="btn btn-danger" data-testid="stealth-export-raw-confirm" disabled={busy !== undefined} onClick={onRaw}>{t('stealthExport.raw.confirm.download')}</button>{' '}
-              <button type="button" className="btn" onClick={() => { op.stop(); reset(); }}>{t('stealthExport.cancel')}</button>
+              <button type="button" id={`${controlId}-raw-confirm`} aria-labelledby={named(`${controlId}-raw-confirm`)} className="btn btn-danger" data-testid="stealth-export-raw-confirm" disabled={busy !== undefined} onClick={onRaw}>{t('stealthExport.raw.confirm.download')}</button>{' '}
+              <button type="button" id={`${controlId}-cancel`} aria-labelledby={named(`${controlId}-cancel`)} className="btn" onClick={() => { op.stop(); reset(); }}>{t('stealthExport.cancel')}</button>
             </div>
           )}
-          {busy !== undefined && !rawStep && <p><button type="button" className="btn" onClick={() => { op.stop(); reset(); setMessage(undefined); }}>{t('stealthExport.cancel')}</button></p>}
+          {busy !== undefined && !rawStep && <p><button type="button" id={`${controlId}-cancel-busy`} aria-labelledby={named(`${controlId}-cancel-busy`)} className="btn" onClick={() => { op.stop(); reset(); setMessage(undefined); }}>{t('stealthExport.cancel')}</button></p>}
         </section>
       )}
     </div>

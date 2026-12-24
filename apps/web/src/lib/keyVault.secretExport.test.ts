@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { clearSession, exportKeystore, generateSession, getSessionBackup, importSession, markKeystoreDownloaded, captureSessionGuard, sessionVaultRecord, verifyCredentialForCurrentSession } from './session';
+import { armSessionVault, clearSession, exportKeystore, generateSession, getSessionBackup, importSession, markKeystoreDownloaded, captureSessionGuard, sessionVaultRecord, verifyCredentialForCurrentSession } from './session';
 import { MemoryKeyVaultStore, readEncryptedVault, requireSecretExportAuthorization, saveEncryptedVault, type KeyVaultStore } from './keyVault';
 
 const PASS = 'violet comet maple lantern';
@@ -42,6 +42,8 @@ describe('requireSecretExportAuthorization (spec 18 re-authentication)', () => {
     guard();
     expect(sessionVaultRecord()).toBeUndefined();
     expect(getSessionBackup()).toBe(before);
+    armSessionVault('new-record', captureSessionGuard());
+    expect(guard).toThrow(/changed during this action/);
   });
 
   it('refuses a wrong vault passphrase, an empty one and a vault that holds other keys', async () => {

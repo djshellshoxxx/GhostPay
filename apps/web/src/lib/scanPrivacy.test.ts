@@ -78,9 +78,10 @@ describe('indexer path normalization', () => {
     } catch (error) {
       expect(error).toBeInstanceOf(Error);
       const message = error instanceof Error ? error.message : '';
-      expect(message).toContain('no credentials');
+      expect(message).toContain('Use an HTTPS indexer URL without a username, password, query or fragment.');
       expect(message).not.toContain('credential-do-not-echo');
       expect(message).not.toContain('password-do-not-echo');
+      expect(message).not.toContain('idx.example.org');
     }
   });
 });

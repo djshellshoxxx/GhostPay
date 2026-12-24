@@ -1,5 +1,7 @@
 # @ghostpay/external-pools-privacypools
 
+> **Owner scope 2026-12-15:** Privacy Pools v2 is the selected future protocol, and its integration is paused until official SDK access exists. This adapter predates that decision. It is not the v2 integration and must not stand in for it. No new development; it stays dormant. See the [owner scope](../../docs/ai/OWNER_SCOPE_20261215_PPV2_HOLD.md) and the [reconciliation](../../docs/ai/SCOPE_RECONCILIATION_20261216.md). Content below is preserved as history and may predate this decision.
+
 `EP-1`: Privacy Pools (0xbow) adapter for [`@ghostpay/external-pools`](../external-pools/README.md). Entry is a plain `Entrypoint.deposit` from the stealth address `S1`; exit is a relayed withdrawal with a **locally verified Groth16 proof**; the operator-free exit is `ragequit` from `S1`. `private`, `UNLICENSED`, ESM, testnet only.
 
 Status: **proof of concept, not wired into any app.** Verified against the upstream contracts and circuits on a **local anvil** only (below). **No public Sepolia or Base Sepolia deployment address was found**, so the shipped manifest entry is `unverified` and the adapter reports lifecycle `unknown` there.

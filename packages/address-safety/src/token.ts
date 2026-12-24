@@ -40,6 +40,6 @@ export function parseTokenAddress(s: string): Address | Reason {
  * @returns Text that cannot be mistaken for a token contract.
  */
 export function nativeTokenLabel(symbol?: string): string {
-  const sym = symbol !== undefined && /^[A-Za-z0-9]{1,8}$/.test(symbol) ? `${symbol} ` : '';
+  const sym = typeof symbol === 'string' && /^[A-Za-z0-9]{1,8}$/.test(symbol) ? `${symbol} ` : '';
   return sym === '' ? 'native currency (not a token contract)' : `${sym.trim()} (native, not a token contract)`;
 }

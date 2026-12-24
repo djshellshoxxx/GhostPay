@@ -1,0 +1,145 @@
+{
+  "mission": "GP-SYSTEM-INVARIANTS-A",
+  "updatedAt": "2026-12-09T10:25:00Z",
+  "baseMainSha": "e0ddf7598fdadd266a674d96f9126107174cbea1",
+  "originalBaseMainSha": "b40f2eca49318539a3c118d5a5bc797d7bd08f25",
+  "backupBranch": "backup/gp-system-invariants-a-20261209-62144db4",
+  "backupSha": "62144db498357f77fea38c13573f7c6fe9e5f0be",
+  "verifiedCodeCheckpointSha": "3de3cd4a999701eb115379bb08e54c217b37df5f",
+  "branch": "test/gp-system-invariants-a",
+  "pr": 925,
+  "environment": {
+    "node": "v22.23.5",
+    "npm": "12.2.2",
+    "typescript": "5.9.3",
+    "vitest": "5.0.5",
+    "fastCheck": "4.10.2",
+    "playwright": "1.64.1",
+    "eslint": "10.15.0",
+    "browsers": {
+      "chromium": {
+        "available": true,
+        "version": "159.0.8154.6",
+        "executablePath": "/opt/ms-playwright/chromium-1255/chrome-linux64/chrome"
+      },
+      "firefox": {
+        "available": true,
+        "version": "159.0",
+        "executablePath": "/opt/ms-playwright/firefox-1572/firefox/firefox"
+      },
+      "webkit": {
+        "available": true,
+        "version": "27.2",
+        "executablePath": "/opt/ms-playwright/webkit-2388/pw_run.sh"
+      }
+    },
+    "foundry": {
+      "anvil": false,
+      "forge": false,
+      "solc": false,
+      "contractArtifactsPresent": false,
+      "status": "BLOCKED_ENV_NO_FOUNDRY"
+    },
+    "financialOraclePr918": {
+      "mergedOnMain": false,
+      "peerPr": 918,
+      "peerHead": "b1eb45bf35962793611145fb715408742db13ed2",
+      "status": "UNMERGED_PEER"
+    },
+    "resources": {
+      "vcpus": 2,
+      "ramGiB": 7.8,
+      "diskAvailableGiB": 85
+    }
+  },
+  "milestones": {
+    "ownershipReconciliation": "PASS",
+    "environmentPreparation": "PASS",
+    "requirementInventory": "PASS",
+    "preliminarySystemModel": "PASS",
+    "deterministicTestInfrastructure": "PASS",
+    "initialRegressionSuite": "PASS",
+    "fuzzInfrastructure": "PASS",
+    "stressInfrastructure": "PASS",
+    "mutationTesting": "PASS",
+    "nativeBrowserSetup": "PASS",
+    "localContractAnvil": "BLOCKED_ENV_NO_FOUNDRY",
+    "fableHandoff": "PASS"
+  },
+  "staticAndBuildChecks": {
+    "typecheck": "PASS",
+    "lintFullWeb": "PASS",
+    "validateDeployments": "PASS",
+    "buildAndBundleScan": "PASS",
+    "distHarnessLeakCheck": "PASS",
+    "secretScan": "PASS",
+    "productionFilesModified": 0
+  },
+  "evidenceLevels": {
+    "modelOnly": {
+      "ran": true,
+      "files": 3,
+      "passed": 20,
+      "failed": 0
+    },
+    "mockedIntegration": {
+      "ran": true,
+      "newFiles": 3,
+      "newPassed": 31,
+      "newFailed": 0,
+      "reusedFilesVerified": 8,
+      "reusedTestsPassed": 169,
+      "reusedTestsFailed": 0,
+      "partialFullSuitePriorToCancel": {
+        "files": ["scanClient.test.ts", "Pay.test.tsx", "payExec.test.ts"],
+        "passed": 233,
+        "failed": 0,
+        "note": "Full 377-file --coverage run canceled after 5m on 2-vCPU VM; deferred to CI"
+      }
+    },
+    "fuzz": {
+      "ran": true,
+      "scale": 10,
+      "campaigns": 6,
+      "seeds": ["0x51570001", "0x51570002", "0x51570003", "0x51570004", "0x51570005", "0x51570006"],
+      "cases": 18500,
+      "failures": 0,
+      "elapsedMs": 4184
+    },
+    "stress": {
+      "ran": true,
+      "campaigns": 4,
+      "ops": 12500,
+      "failures": 0,
+      "elapsedMs": 2853
+    },
+    "mutation": {
+      "ran": true,
+      "killed": 12,
+      "survived": 0,
+      "total": 12,
+      "killRatePercent": 100,
+      "elapsedMs": 893
+    },
+    "nativeBrowser": {
+      "ran": true,
+      "matrixEngines": ["chromium@159.0.8154.6", "firefox@159.0", "webkit@27.2"],
+      "matrixPassed": 3,
+      "matrixFailed": 0,
+      "e2eSpec": "apps/web/e2e/system-invariants.spec.ts",
+      "e2ePassed": 4,
+      "e2eFailed": 0
+    },
+    "localContractAnvil": {
+      "ran": false,
+      "status": "BLOCKED_ENV_NO_FOUNDRY"
+    }
+  },
+  "findingsSummary": {
+    "escalatedToFable": ["FABLE-P1 (INV-C08)", "FABLE-P2 (INV-C02)", "FABLE-P3 (INV-C07)", "FABLE-P4 (INV-C01)", "FABLE-P5 (INV-C03)"],
+    "formalVerificationNote": ["FABLE-INV-06"],
+    "confirmedRoutineRoutedToOwners": ["INV-C04 (#885/#908)", "INV-C05 (core scanner)", "INV-C06 (#914)"],
+    "refuted": ["INV-C09"],
+    "reconciledPeerDefects": ["INV-C10 (#908)", "INV-C11 (#919)", "INV-C12 (#796/#897/#918)"]
+  }
+}

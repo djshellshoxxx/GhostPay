@@ -7,6 +7,27 @@ import ja from '../../locales/ja.json';
 type Messages = Readonly<Record<string, string>>;
 const locales: readonly (readonly [string, Messages])[] = [['en', en.messages], ['es', es.messages], ['ja', ja.messages], ['ar', ar.messages]];
 
+describe('scan provider disclosure', () => {
+  it('describes the second provider as a scan dependency and limits the endpoint test', () => {
+    const help = en.messages['help.rpc'];
+    expect(help).toMatch(/second provider.*scan/i);
+    expect(help).toMatch(/can (?:stop|delay|block) (?:the )?scan/i);
+    expect(help).not.toMatch(/improve availability/i);
+    expect(help).toMatch(/reported chain ID only/i);
+  });
+
+  it('recommends HTTPS on Pages even for locally validated loopback addresses', () => {
+    for (const text of [
+      en.messages['settings.scanPrivacy.endpointRequired'],
+      en.messages['error.scanPrivacy.aLocalProxyEndpointMustBeOnThisComputerFor'],
+      en.messages['error.scanPrivacy.indexerURLMustBeHttpsOrHttpOn1270'],
+    ]) {
+      expect(text).toMatch(/https/i);
+      expect(text).toMatch(/Pages/);
+    }
+  });
+});
+
 describe('opt-in encrypted draft hint (D2)', () => {
   it.each(locales)('has a non-empty create.draft.hint in %s', (_locale, messages) => {
     expect(typeof messages['create.draft.hint']).toBe('string');

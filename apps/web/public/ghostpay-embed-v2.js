@@ -146,6 +146,7 @@
   }
 
   function say(el, text) {
+    if (!el || !el.parentNode) return;
     var s = el.nextElementSibling;
     if (!s || s.getAttribute('data-ghostpay-status') !== '1') {
       s = document.createElement('span');
@@ -158,7 +159,7 @@
 
   // The dialog is modal: the rest of the page is made inert, so neither the keyboard nor assistive technology reaches it.
   // Returns the release, which lifts only what was made inert here and also runs if the shop page withdraws the dialog.
-  function holdPage(overlay) {
+  function holdPage(overlay, onWithdraw) {
     var held = [];
     var watch = null;
     function release() {
@@ -174,7 +175,10 @@
     }
     if (window.MutationObserver) {
       watch = new window.MutationObserver(function () {
-        if (!overlay.isConnected) release();
+        if (!overlay.isConnected) {
+          release();
+          if (onWithdraw) onWithdraw();
+        }
       });
       // The body's children, and the body itself being replaced.
       watch.observe(document.body, { childList: true });
@@ -220,16 +224,21 @@
     close.setAttribute('type', 'button');
     close.textContent = 'Close';
 
+    var tornDown = false;
     function teardown() {
+      if (tornDown) return;
+      tornDown = true;
       settled = true;
       window.clearTimeout(timer);
       window.clearInterval(hello);
       window.removeEventListener('message', onMessage);
       document.removeEventListener('keydown', onKey);
+      if (openOverlay === overlay) openOverlay = null;
+      if (releaseHeld === teardown) releaseHeld = null;
       // Return focus only from a dialog that was still on the page: a removed one must not pull focus from a newer one.
       var shown = overlay.isConnected;
       if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
-      release(); // before focus: an inert button cannot take it
+      if (release !== null) release(); // before focus: an inert button cannot take it
       if (!shown) return;
       el.focus();
       // An inert page announces nothing, so a completion is written again now, into its status element if still there.
@@ -308,8 +317,8 @@
     overlay.appendChild(frame);
     document.body.appendChild(overlay);
     openOverlay = overlay;
-    release = holdPage(overlay);
-    releaseHeld = release;
+    release = holdPage(overlay, teardown);
+    releaseHeld = teardown;
     close.focus();
   }
 

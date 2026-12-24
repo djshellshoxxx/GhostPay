@@ -63,7 +63,7 @@ interface ContextSnapshot {
 
 /**
  * Deep-copies expectations into plain frozen objects/arrays, reading each property exactly once. Capability ports
- * (`port`) are captured as a frozen `{ lookup }` whose function is read once. Anything else non-plain throws.
+ * (`port`) are captured as a frozen `{ lookup, countAnnouncements? }` whose functions are read once. Anything else non-plain throws.
  */
 function snapshotValue(v: unknown, key: string, depth: number): unknown {
   if (depth > MAX_SNAPSHOT_DEPTH) throw new TypeError('too deep');
@@ -72,11 +72,15 @@ function snapshotValue(v: unknown, key: string, depth: number): unknown {
     return v;
   }
   if (key === 'port') {
-    const port = v as { lookup?: unknown };
+    const port = v as { lookup?: unknown; countAnnouncements?: unknown };
     const lookup = port.lookup;
     if (typeof lookup !== 'function') throw new TypeError('bad port');
+    const countAnnouncements = port.countAnnouncements;
+    if (countAnnouncements !== undefined && typeof countAnnouncements !== 'function') throw new TypeError('bad port');
     const fn = (q: unknown, signal: unknown): unknown => Reflect.apply(lookup, port, [q, signal]) as unknown;
-    return Object.freeze({ lookup: fn });
+    if (countAnnouncements === undefined) return Object.freeze({ lookup: fn });
+    const countFn = (q: unknown, signal: unknown): unknown => Reflect.apply(countAnnouncements, port, [q, signal]) as unknown;
+    return Object.freeze({ lookup: fn, countAnnouncements: countFn });
   }
   if (Array.isArray(v)) {
     const out: unknown[] = [];

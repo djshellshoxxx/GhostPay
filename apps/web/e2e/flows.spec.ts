@@ -240,6 +240,60 @@ test.describe('with a (fake, test-only) manifest, a mock wallet and a mock RPC',
     expect(BigInt(state.sent?.value ?? '0x0')).toBe(500_000_000_000_000_000n);
   });
 
+  test('restores an encrypted attempt in a fresh profile offline and refuses the same invoice after reload', async ({ browser, context, page }) => {
+    test.setTimeout(120_000);
+    const state: { sent?: SentTx; sendCalls?: number } = {};
+    await mockNetwork(context, state);
+    await injectWallet(page, state);
+    await page.goto('/');
+    await generateKeys(page);
+    const invoice = await createInvoice(page);
+    await prepare(page, invoice);
+    await page.getByRole('button', { name: 'Send payment in my wallet' }).click();
+    await expect(page.getByRole('heading', { name: 'Submitted' })).toBeVisible();
+    expect(state.sendCalls).toBe(1);
+    const hash = `0x${'9'.repeat(64)}`;
+    await expect.poll(() => readJournalMirror(page)).toMatchObject([{ status: 'submitted', hash }]);
+    const passphrase = 'violet comet maple lantern';
+    await page.getByRole('button', { name: 'Back up wallet attempts' }).click();
+    await page.getByLabel('Wallet attempts passphrase', { exact: true }).fill(passphrase);
+    await page.getByLabel('Repeat wallet attempts passphrase').fill(passphrase);
+    const download = page.waitForEvent('download', { timeout: 60_000 });
+    await page.getByRole('button', { name: 'Download encrypted attempts' }).click();
+    const saved = await download;
+    expect(saved.suggestedFilename()).toBe('ghostpay-wallet-attempts.txt');
+    const buffer = readFileSync(await saved.path());
+    expect(buffer.toString()).not.toContain(hash);
+    await expect(page.getByLabel('Wallet attempts passphrase', { exact: true })).toHaveValue('');
+
+    const fresh = await browser.newContext({ baseURL: ORIGIN, serviceWorkers: 'block' });
+    try {
+      const retry: { sent?: SentTx; sendCalls?: number } = {};
+      const { requests } = await mockNetwork(fresh, retry);
+      const restored = await fresh.newPage();
+      await restored.goto('/');
+      await restored.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Pay', exact: true }).click();
+      expect(await readJournalMirror(restored)).toEqual([]);
+      await fresh.setOffline(true);
+      await restored.getByRole('button', { name: 'Restore wallet attempts' }).click();
+      await restored.getByLabel('Encrypted wallet attempts file').setInputFiles({ name: saved.suggestedFilename(), mimeType: 'text/plain', buffer });
+      await restored.getByLabel('Wallet attempts passphrase', { exact: true }).fill(passphrase);
+      await restored.getByRole('button', { name: 'Restore and merge attempts' }).click();
+      await expect(restored.getByText(/Wallet attempts restored/)).toBeVisible({ timeout: 60_000 });
+      expect(requests).toEqual([]);
+      expect(await readJournalMirror(restored)).toMatchObject([{ status: 'submitted', hash }]);
+      await expect(restored.getByRole('region', { name: 'Wallet attempt journal' })).not.toContainText(hash);
+      await fresh.setOffline(false);
+      await injectWallet(restored, retry);
+      await prepare(restored, invoice);
+      await expect(restored.getByRole('region', { name: 'Wallet attempt journal' })).toContainText(hash);
+      await restored.getByRole('button', { name: 'Send payment in my wallet' }).click();
+      await expect(restored.getByRole('alert').filter({ hasText: 'previous wallet attempt' })).toBeVisible();
+      expect(await shownWalletDisclosures(restored)).toEqual(['eth_requestAccounts']);
+      expect(retry.sendCalls ?? 0).toBe(0);
+    } finally { await fresh.close(); }
+  });
+
   test('serializes same-invoice sends across tabs without holding the journal lock during a wallet prompt', async ({ page, context }) => {
     const first: { sent?: SentTx; sendCalls?: number } = {};
     const second: { sent?: SentTx; sendCalls?: number } = {};
@@ -755,7 +809,7 @@ test.describe('with a (fake, test-only) manifest, a mock wallet and a mock RPC',
     if (lean) {
       // Lean refuses unbound receipts: no manual-digest mode, and the sign handler itself refuses (receipt-lean.spec.ts covers this too).
       await expect(panel.getByLabel('Invoice digest (entered manually)')).toHaveCount(0);
-      await panel.getByRole('button', { name: 'Sign receipt', exact: true }).click();
+      await panel.getByRole('button', { name: /^Sign receipt\b/ }).click();
       await expect(page.getByRole('alert').filter({ hasText: 'only signs receipts bound to a validated signed invoice' })).toBeVisible();
       await expect(page.getByLabel('Signed receipt JSON')).toHaveCount(0);
     } else {
@@ -766,7 +820,14 @@ test.describe('with a (fake, test-only) manifest, a mock wallet and a mock RPC',
       await expect(page.getByRole('alert').filter({ hasText: 'Receipt invoice digest is invalid.' })).toBeVisible();
       await expect(page.getByLabel('Signed receipt JSON')).toHaveCount(0);
 
-      const invoiceDigest = `0x${'b'.repeat(64)}`;
+      // FABLE-P4-B: the payment is already linked to registeredInvoiceDigest in the encrypted vault, so an unrelated digest is refused.
+      await digestInput.fill(`0x${'b'.repeat(64)}`);
+      await panel.getByRole('button', { name: 'Sign receipt' }).click();
+      await expect(page.getByRole('alert').filter({ hasText: 'This payment is already linked to a different invoice in the encrypted reconciliation vault.' })).toBeVisible();
+      await expect(page.getByLabel('Signed receipt JSON')).toHaveCount(0);
+
+      // Matching the vault's confirmed invoice digest still works in manual mode as an explicitly unbound attestation.
+      const invoiceDigest = registeredInvoiceDigest;
       await digestInput.fill(invoiceDigest);
       await panel.getByRole('button', { name: 'Sign receipt' }).click();
       const jsonBox = page.getByLabel('Signed receipt JSON');
@@ -867,11 +928,11 @@ test.describe('with a (fake, test-only) manifest, a mock wallet and a mock RPC',
     await panel.getByLabel('I consent to opening this invoice locally to bind the receipt.').check();
     await panel.getByRole('button', { name: 'Validate invoice for receipt' }).click();
     await expect(panel.getByText(/Validated invoice matches this scan/)).toBeVisible();
-    await expect(panel.getByRole('button', { name: 'Sign receipt', exact: true })).toBeDisabled();
+    await expect(panel.getByRole('button', { name: /^Sign receipt\b/ })).toBeDisabled();
     await expect(page.getByLabel('Signed receipt JSON')).toHaveCount(0);
     await auditAccessibility(page, 'flow-bound-receipt-awaiting-signing-consent');
     await panel.getByLabel('I consent to signing these invoice and payment facts.').check();
-    await panel.getByRole('button', { name: 'Sign receipt', exact: true }).click();
+    await panel.getByRole('button', { name: /^Sign receipt\b/ }).click();
     const boundText = await panel.getByLabel('Signed receipt JSON').inputValue();
     const boundDecoded: unknown = JSON.parse(boundText);
     expect(verifyReceipt(boundDecoded)).toBe(true);

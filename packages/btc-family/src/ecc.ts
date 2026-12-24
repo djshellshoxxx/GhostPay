@@ -3,6 +3,7 @@ import { bytesToNumberBE, numberToBytesBE } from '@noble/curves/utils.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { concatBytes, utf8ToBytes } from '@noble/hashes/utils.js';
 import { fail } from './errors.js';
+import { snapshotBytes } from './guards.js';
 import { CURVE_ORDER, type CompressedPoint, type SecretScalar } from './secret.js';
 
 /** @internal A secp256k1 point. */
@@ -13,6 +14,11 @@ export const G: Pt = secp256k1.Point.BASE;
 
 /** @internal Maximum recipients sharing one scan key / per-scan k limit (BIP-352 K_max). */
 export const K_MAX = 2323;
+
+/** @internal Upper bound for variable-length hex decoding (4 MB, Bitcoin block-size ceiling). */
+export const MAX_HEX_BYTES = 4_000_000;
+
+const HEX_RE = /^[0-9a-fA-F]*$/;
 
 /** @internal k*G for k in [1, n-1] (noble throws otherwise). */
 export function mulG(k: bigint): Pt {
@@ -37,9 +43,10 @@ export function modN(n: bigint): bigint {
 
 /** @internal Parses 33 bytes as a point (throws INVALID_POINT). */
 export function pointFromCompressed(bytes: Uint8Array): Pt {
-  if (bytes.length !== 33 || (bytes[0] !== 0x02 && bytes[0] !== 0x03)) fail('INVALID_POINT');
+  const copy = snapshotBytes(bytes, 33, 33, 'INVALID_POINT');
+  if (copy[0] !== 0x02 && copy[0] !== 0x03) return fail('INVALID_POINT');
   try {
-    return secp256k1.Point.fromBytes(bytes);
+    return secp256k1.Point.fromBytes(copy);
   } catch {
     return fail('INVALID_POINT');
   }
@@ -47,9 +54,14 @@ export function pointFromCompressed(bytes: Uint8Array): Pt {
 
 /** @internal BIP-340 lift_x: the point with the given x and even y, or null when x is not on the curve. */
 export function liftX(x: Uint8Array): Pt | null {
-  if (x.length !== 32) return null;
+  let copy: Uint8Array;
   try {
-    return secp256k1.Point.fromBytes(concatBytes(Uint8Array.of(2), x));
+    copy = snapshotBytes(x, 32, 32, 'INVALID_POINT');
+  } catch {
+    return null;
+  }
+  try {
+    return secp256k1.Point.fromBytes(concatBytes(Uint8Array.of(2), copy));
   } catch {
     return null;
   }
@@ -94,22 +106,38 @@ export function strictScalar(hash: Uint8Array): bigint | null {
   return v >= 1n && v < CURVE_ORDER ? v : null;
 }
 
-/** @internal Strict lowercase/uppercase hex decoder with exact byte length. */
-export function parseHex(hex: string, length: number): Uint8Array {
-  if (typeof hex !== 'string' || hex.length !== length * 2 || !/^[0-9a-fA-F]*$/.test(hex)) {
-    return fail('INVALID_INPUT');
-  }
+function decodeHexTrusted(hex: string, length: number): Uint8Array {
   const out = new Uint8Array(length);
   for (let i = 0; i < length; i++) out[i] = Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16);
   return out;
 }
 
-/** @internal Variable-length strict hex decoder (even length, may be empty). */
-export function parseHexAny(hex: string): Uint8Array {
-  if (typeof hex !== 'string' || hex.length % 2 !== 0 || !/^[0-9a-fA-F]*$/.test(hex)) {
+/** @internal Strict lowercase/uppercase hex decoder with exact byte length. */
+export function parseHex(hex: string, length: number): Uint8Array {
+  if (
+    typeof hex !== 'string' ||
+    !Number.isSafeInteger(length) ||
+    length < 0 ||
+    length > MAX_HEX_BYTES ||
+    hex.length !== length * 2 ||
+    !HEX_RE.test(hex)
+  ) {
     return fail('INVALID_INPUT');
   }
-  return parseHex(hex, hex.length / 2);
+  return decodeHexTrusted(hex, length);
+}
+
+/** @internal Variable-length strict hex decoder (even length, may be empty). */
+export function parseHexAny(hex: string): Uint8Array {
+  if (
+    typeof hex !== 'string' ||
+    hex.length > MAX_HEX_BYTES * 2 ||
+    hex.length % 2 !== 0 ||
+    !HEX_RE.test(hex)
+  ) {
+    return fail('INVALID_INPUT');
+  }
+  return decodeHexTrusted(hex, hex.length / 2);
 }
 
 /** @internal Lowercase hex. */

@@ -1,5 +1,6 @@
 import type { RandomSource } from '@ghostpay/invoice-schema';
 import type { RpcTransport } from '@ghostpay/chain-adapters';
+import type { TorConfig, TorTransportFactory } from '@ghostpay/net-transport';
 
 /** Process exit codes. */
 export const EXIT_OK = 0;
@@ -25,8 +26,12 @@ export interface Io {
   readonly readSecretFile?: (path: string) => Promise<string>;
   /** Network adapter; only commands with explicit online consent may use it. */
   readonly rpcTransport?: RpcTransport;
+  /** Fail-closed Tor SOCKS5h transport factory; used whenever Tor mode is enabled. */
+  readonly createTorTransport?: (config: TorConfig) => TorTransportFactory;
   readonly readBinaryFile?: (path: string) => Promise<Uint8Array>;
   readonly readBinaryStdin?: () => Promise<Uint8Array>;
+  /** Filesystem adapters check aliases before --force replaces an existing output. */
+  readonly outputMatchesInput?: (target: string, inputs: ReadonlySet<string>, stdinUsed?: boolean) => Promise<boolean>;
   readonly writeBinaryFile?: (path: string, data: Uint8Array, options: { readonly overwrite: boolean }) => Promise<void>;
   /** Writes a text file. Must fail if it exists and `overwrite` is false. */
   readonly writeFile: (path: string, data: string, options: { readonly overwrite: boolean }) => Promise<void>;

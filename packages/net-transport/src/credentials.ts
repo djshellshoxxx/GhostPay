@@ -66,13 +66,14 @@ export class CredentialSource {
    * Credentials for the next connection.
    *
    * @param purpose Request purpose.
+   * @param forceFresh When true, rotates cached session credentials to force a new Tor circuit.
    * @returns Credentials, or `undefined` when isolation is `none` (no auth is offered).
    */
-  public next(purpose: Purpose): SocksCredentials | undefined {
+  public next(purpose: Purpose, forceFresh = false): SocksCredentials | undefined {
     if (!PURPOSES.includes(purpose)) throw new NetTransportError('INVALID_CONFIG', 'unknown purpose');
     if (this.isolate === 'none') return undefined;
     if (this.isolate === 'per-purpose' && SESSION_SCOPED.has(purpose)) {
-      let c = this.cache.get(purpose);
+      let c = forceFresh ? undefined : this.cache.get(purpose);
       if (c === undefined) {
         c = this.fresh(purpose);
         this.cache.set(purpose, c);

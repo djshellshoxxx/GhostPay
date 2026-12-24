@@ -63,7 +63,7 @@ export class BtcFamilyError extends Error {
   public readonly code: BtcFamilyErrorCode;
 
   public constructor(code: BtcFamilyErrorCode) {
-    super(MESSAGES[code]);
+    super(Object.hasOwn(MESSAGES, code) ? MESSAGES[code] : MESSAGES.INVALID_INPUT);
     this.name = 'BtcFamilyError';
     this.code = code;
   }

@@ -34,7 +34,7 @@ assertPreviewMatchesCalldata(preview, tx, 84532);            // before the walle
 - Router math is bit-identical to the contract (floor 25 bps; `gross <= max/25`).
 - Any mismatch between the previewed payment and calldata (token, stealth, gross, fee, net, minNet, deadline,
   metadata, ephemeral key, router, value, buffer cap, permit) throws `PREVIEW_MISMATCH`.
-- RPC: https/wss only (loopback http needs an explicit flag), credentials in URLs rejected and never echoed,
+- RPC: https only (loopback http needs an explicit flag), credentials in URLs rejected and never echoed,
   response-size cap, bounded retries, chain id verified before use.
 - Logs: provider faults throw, hostile content is skipped and counted; cursors store a block hash and roll back by
   `finalityDepth` on mismatch.

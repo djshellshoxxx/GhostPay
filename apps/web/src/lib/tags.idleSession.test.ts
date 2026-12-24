@@ -24,7 +24,7 @@ describe('tag unlock respects idle-session authority', () => {
     const read = vi.spyOn(store, 'getSnapshot');
     const vault = new TagVault(store);
     suspendSession();
-    await expect(vault.unlock(key)).rejects.toThrow(/locked after inactivity/);
+    await expect(vault.unlock(key)).rejects.toThrow(/The session is locked\. Back up/);
     expect(vault.unlocked).toBe(false);
     expect(read).not.toHaveBeenCalled();
     expect(key.every((byte) => byte === 0)).toBe(true);

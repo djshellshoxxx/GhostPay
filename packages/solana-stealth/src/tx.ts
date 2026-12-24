@@ -71,37 +71,52 @@ export function parseSolanaAddress(input: string): Address {
 function parseAsset(
   asset: SolanaAsset,
 ): { kind: 'native' } | { kind: 'spl'; mint: Address; decimals: number; tokenProgram: Address } {
-  if (asset.kind === 'native') return { kind: 'native' };
-  if (asset.kind !== 'spl') return fail('INVALID_INPUT');
+  if (typeof asset !== 'object' || asset === null) return fail('INVALID_INPUT');
+  const kind = asset.kind;
+  if (kind === 'native') return { kind: 'native' };
+  if (kind !== 'spl') return fail('INVALID_INPUT');
   const tokenProgram = parseSolanaAddress(asset.tokenProgram);
   if (!TOKEN_PROGRAMS.includes(tokenProgram)) return fail('INVALID_ADDRESS');
-  if (!Number.isInteger(asset.decimals) || asset.decimals < 0 || asset.decimals > 255) {
+  const decimals = asset.decimals;
+  if (!Number.isInteger(decimals) || decimals < 0 || decimals > 255) {
     return fail('INVALID_INPUT');
   }
-  return { kind: 'spl', mint: parseSolanaAddress(asset.mint), decimals: asset.decimals, tokenProgram };
+  return { kind: 'spl', mint: parseSolanaAddress(asset.mint), decimals, tokenProgram };
 }
 
 function compile(feePayer: Address, lifetime: BlockhashLifetime, ixs: Instruction[]): SolanaTx {
+  if (typeof lifetime !== 'object' || lifetime === null) return fail('INVALID_INPUT');
+  const rawBlockhash = lifetime.blockhash;
+  const lastValidBlockHeight = lifetime.lastValidBlockHeight;
   let bh;
   try {
-    bh = toBlockhash(lifetime.blockhash);
+    bh = toBlockhash(rawBlockhash);
   } catch {
     return fail('INVALID_INPUT');
   }
-  if (typeof lifetime.lastValidBlockHeight !== 'bigint' || lifetime.lastValidBlockHeight < 0n) {
+  if (
+    typeof lastValidBlockHeight !== 'bigint' ||
+    lastValidBlockHeight < 0n ||
+    lastValidBlockHeight > (1n << 64n) - 1n
+  ) {
     return fail('INVALID_INPUT');
   }
-  const msg = pipe(
-    createTransactionMessage({ version: 'legacy' }),
-    (m) => setTransactionMessageFeePayer(feePayer, m),
-    (m) =>
-      setTransactionMessageLifetimeUsingBlockhash(
-        { blockhash: bh, lastValidBlockHeight: lifetime.lastValidBlockHeight },
-        m,
-      ),
-    (m) => appendTransactionMessageInstructions(ixs, m),
-  );
-  const transaction = compileTransaction(msg) as Transaction;
+  let transaction: Transaction;
+  try {
+    const msg = pipe(
+      createTransactionMessage({ version: 'legacy' }),
+      (m) => setTransactionMessageFeePayer(feePayer, m),
+      (m) =>
+        setTransactionMessageLifetimeUsingBlockhash(
+          { blockhash: bh, lastValidBlockHeight },
+          m,
+        ),
+      (m) => appendTransactionMessageInstructions(ixs, m),
+    );
+    transaction = compileTransaction(msg);
+  } catch {
+    return fail('INVALID_INPUT');
+  }
   const messageBytes = new Uint8Array(transaction.messageBytes);
   const requiredSigners = Object.keys(transaction.signatures) as Address[];
   // signatures (1 compact-u16 byte + 64 each) + message must fit one packet.
@@ -120,10 +135,14 @@ function compile(feePayer: Address, lifetime: BlockhashLifetime, ixs: Instructio
  */
 export function addSignature(tx: SolanaTx, signer: Address, signature: Uint8Array): SolanaTx {
   if (!tx.requiredSigners.includes(signer)) return fail('SIGNER_NOT_REQUIRED');
-  if (signature.length !== 64 || !verifySignature(signature, tx.messageBytes, base58.decode(signer))) {
+  if (!(signature instanceof Uint8Array) || signature.length !== 64) {
     return fail('SIGNATURE_INVALID');
   }
-  const signatures = { ...tx.transaction.signatures, [signer]: signature as SignatureBytes };
+  const copy = new Uint8Array(signature) as SignatureBytes;
+  if (copy.length !== 64 || !verifySignature(copy, tx.messageBytes, base58.decode(signer))) {
+    return fail('SIGNATURE_INVALID');
+  }
+  const signatures = { ...tx.transaction.signatures, [signer]: copy };
   return { ...tx, transaction: { ...tx.transaction, signatures } };
 }
 
@@ -144,7 +163,9 @@ export function signWithStealthKey(tx: SolanaTx, spendKey: SecretScalar, aux?: U
 
 /** True when every required signer has a signature. */
 export function isFullySigned(tx: SolanaTx): boolean {
-  return tx.requiredSigners.every((s) => tx.transaction.signatures[s] != null);
+  return tx.requiredSigners.every(
+    (s) => Object.hasOwn(tx.transaction.signatures, s) && tx.transaction.signatures[s] != null,
+  );
 }
 
 /**
@@ -201,27 +222,33 @@ export interface BuiltStealthPayment {
  */
 export async function buildStealthPaymentTx(input: StealthPaymentTxInput): Promise<BuiltStealthPayment> {
   const payer = parseSolanaAddress(input.payer);
-  const feePayer = input.feePayer === undefined ? payer : parseSolanaAddress(input.feePayer);
+  const rawFeePayer = input.feePayer;
+  const feePayer = rawFeePayer === undefined ? payer : parseSolanaAddress(rawFeePayer);
   const asset = parseAsset(input.asset);
-  if (typeof input.amount !== 'bigint' || input.amount <= 0n) return fail('INVALID_AMOUNT');
+  const amount = input.amount;
+  if (typeof amount !== 'bigint' || amount <= 0n || amount > (1n << 64n) - 1n) return fail('INVALID_AMOUNT');
+  const lifetime = input.lifetime;
   const payment = input.payment ?? deriveStealthPayment(input.spendPublicKey, input.viewPublicKey, input.rng);
-  const stealthOwner = toAddress(payment.stealthAddress);
+  const stealthOwner = parseSolanaAddress(payment.stealthAddress);
   const memo = encodeAnnouncementMemo(payment.ephemeralPublicKey, payment.viewTag);
-  const memoProgram = input.memoProgram === undefined ? MEMO_PROGRAM : parseSolanaAddress(input.memoProgram);
+  const rawMemoProgram = input.memoProgram;
+  const memoProgram = rawMemoProgram === undefined ? MEMO_PROGRAM : parseSolanaAddress(rawMemoProgram);
   const ixs: Instruction[] = [];
   let creditedAccount: Address;
   if (asset.kind === 'native') {
-    if (input.rentExemptMinimum === undefined || input.rentExemptMinimum < 0n) {
+    const rentExemptMinimum = input.rentExemptMinimum;
+    if (typeof rentExemptMinimum !== 'bigint' || rentExemptMinimum < 0n) {
       return fail('INVALID_INPUT');
     }
-    if (input.amount < input.rentExemptMinimum) return fail('BELOW_RENT_EXEMPT');
-    ixs.push(systemTransfer(payer, stealthOwner, input.amount));
+    if (amount < rentExemptMinimum) return fail('BELOW_RENT_EXEMPT');
+    ixs.push(systemTransfer(payer, stealthOwner, amount));
     creditedAccount = stealthOwner;
   } else {
+    const rawPayerTokenAccount = input.payerTokenAccount;
     const source =
-      input.payerTokenAccount === undefined
+      rawPayerTokenAccount === undefined
         ? await findAssociatedTokenAddress(payer, asset.mint, asset.tokenProgram)
-        : parseSolanaAddress(input.payerTokenAccount);
+        : parseSolanaAddress(rawPayerTokenAccount);
     creditedAccount = await findAssociatedTokenAddress(stealthOwner, asset.mint, asset.tokenProgram);
     ixs.push(
       createAtaIdempotent(feePayer, creditedAccount, stealthOwner, asset.mint, asset.tokenProgram),
@@ -231,13 +258,13 @@ export async function buildStealthPaymentTx(input: StealthPaymentTxInput): Promi
         asset.mint,
         creditedAccount,
         payer,
-        input.amount,
+        amount,
         asset.decimals,
       ),
     );
   }
   ixs.push(memoInstruction(memo, memoProgram));
-  return { tx: compile(feePayer, input.lifetime, ixs), payment, stealthOwner, creditedAccount, memo };
+  return { tx: compile(feePayer, lifetime, ixs), payment, stealthOwner, creditedAccount, memo };
 }
 
 /** Inputs of {@link buildStealthSweepTx}. */
@@ -267,15 +294,20 @@ export interface StealthSweepTxInput {
  */
 export async function buildStealthSweepTx(input: StealthSweepTxInput): Promise<SolanaTx> {
   const owner = parseSolanaAddress(input.stealthAddress);
-  const feePayer = input.feePayer === undefined ? owner : parseSolanaAddress(input.feePayer);
+  const rawFeePayer = input.feePayer;
+  const feePayer = rawFeePayer === undefined ? owner : parseSolanaAddress(rawFeePayer);
   const destination = parseSolanaAddress(input.destination);
   const asset = parseAsset(input.asset);
-  if (typeof input.amount !== 'bigint' || input.amount <= 0n) return fail('INVALID_AMOUNT');
+  const amount = input.amount;
+  if (typeof amount !== 'bigint' || amount <= 0n || amount > (1n << 64n) - 1n) return fail('INVALID_AMOUNT');
   if (equalBytes(base58.decode(owner), base58.decode(destination))) return fail('INVALID_INPUT');
+  const lifetime = input.lifetime;
+  const closeTokenAccount = input.closeTokenAccount;
+  const rawRentDestination = input.rentDestination;
   const ixs: Instruction[] = [];
   if (asset.kind === 'native') {
-    if (input.closeTokenAccount === true) return fail('INVALID_INPUT');
-    ixs.push(systemTransfer(owner, destination, input.amount));
+    if (closeTokenAccount === true) return fail('INVALID_INPUT');
+    ixs.push(systemTransfer(owner, destination, amount));
   } else {
     const source = await findAssociatedTokenAddress(owner, asset.mint, asset.tokenProgram);
     const destAta = await findAssociatedTokenAddress(destination, asset.mint, asset.tokenProgram);
@@ -287,15 +319,16 @@ export async function buildStealthSweepTx(input: StealthSweepTxInput): Promise<S
         asset.mint,
         destAta,
         owner,
-        input.amount,
+        amount,
         asset.decimals,
       ),
     );
-    if (input.closeTokenAccount === true) {
+    if (closeTokenAccount === true) {
       const rentTo =
-        input.rentDestination === undefined ? feePayer : parseSolanaAddress(input.rentDestination);
+        rawRentDestination === undefined ? feePayer : parseSolanaAddress(rawRentDestination);
+      if (equalBytes(base58.decode(source), base58.decode(rentTo))) return fail('INVALID_INPUT');
       ixs.push(tokenCloseAccount(asset.tokenProgram, source, rentTo, owner));
     }
   }
-  return compile(feePayer, input.lifetime, ixs);
+  return compile(feePayer, lifetime, ixs);
 }

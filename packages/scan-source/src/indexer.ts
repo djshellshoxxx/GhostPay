@@ -107,6 +107,8 @@ export function createIndexerSource(o: IndexerSourceOptions): PublicLogSource {
         if (e instanceof ScanSourceError) throw e;
         throw new ScanSourceError('TRANSPORT', 'indexer request failed'); // fixed text: never echo the URL
       }
+      // The transport is told the cap but is not trusted to enforce it.
+      if (body.byteLength > (o.maxBytes ?? 16 * 1024 * 1024)) return bad();
       let json: unknown;
       try {
         json = JSON.parse(new TextDecoder().decode(body));
@@ -169,6 +171,8 @@ export function createIndexerSource(o: IndexerSourceOptions): PublicLogSource {
       // cross-check against the independent source: window ends and every announcement block
       const toCheck = new Set<bigint>([first.number, last.number]);
       for (const a of norm.announcements) toCheck.add(a.blockNumber);
+      // Records returned apart sit under the same header chain and are confirmed like the rest (NP-S-7).
+      for (const a of apart) toCheck.add(a.blockNumber);
       if (toCheck.size > maxCross) throw new ScanSourceError('TRUNCATED', 'too many blocks to cross-check');
       for (const n of toCheck) {
         const h = await o.secondSource.blockHash(n, signal);

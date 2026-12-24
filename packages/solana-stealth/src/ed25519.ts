@@ -33,25 +33,42 @@ export function dst(label: DomainLabel): Uint8Array {
 
 /** SHA-512 over `dst(label) || parts...`, reduced mod L. */
 export function hashToScalar(label: DomainLabel, ...parts: Uint8Array[]): bigint {
-  return bytesToNumberLE(sha512(concatBytes(dst(label), ...parts))) % L;
+  let preimage: Uint8Array | undefined;
+  let digest: Uint8Array | undefined;
+  try {
+    preimage = concatBytes(dst(label), ...parts);
+    digest = sha512(preimage);
+    return bytesToNumberLE(digest) % L;
+  } finally {
+    if (preimage !== undefined) zeroize(preimage);
+    if (digest !== undefined) zeroize(digest);
+  }
 }
 
 /** SHA-256 over `dst(label) || parts...`. */
 export function hash256(label: DomainLabel, ...parts: Uint8Array[]): Uint8Array {
-  return sha256(concatBytes(dst(label), ...parts));
+  let preimage: Uint8Array | undefined;
+  try {
+    preimage = concatBytes(dst(label), ...parts);
+    return sha256(preimage);
+  } finally {
+    if (preimage !== undefined) zeroize(preimage);
+  }
 }
 
 /** @internal Decode + validate; returns the point object. */
 export function decodePoint(bytes: Uint8Array): Point {
   if (!(bytes instanceof Uint8Array) || bytes.length !== 32) return fail('INVALID_POINT');
+  const snap = new Uint8Array(bytes);
+  if (snap.length !== 32) return fail('INVALID_POINT');
   let p: Point;
   try {
-    p = ed25519.Point.fromBytes(bytes, false);
+    p = ed25519.Point.fromBytes(snap, false);
   } catch {
     return fail('INVALID_POINT');
   }
   // Canonical encoding only (rejects y >= p and the "-0" x sign bit alias).
-  if (!equalBytes(p.toBytes(), bytes)) return fail('INVALID_POINT');
+  if (!equalBytes(p.toBytes(), snap)) return fail('INVALID_POINT');
   // Reject identity, the 8 small-order points and any mixed-order point (torsion component).
   if (p.is0() || p.isSmallOrder() || !p.isTorsionFree()) return fail('INVALID_POINT');
   return p;
@@ -68,8 +85,7 @@ export function decodePoint(bytes: Uint8Array): Point {
  * @throws {SolanaStealthError} `INVALID_POINT`.
  */
 export function parsePublicPoint(bytes: Uint8Array): PublicPoint {
-  decodePoint(bytes);
-  return new Uint8Array(bytes) as PublicPoint;
+  return encodePoint(decodePoint(bytes));
 }
 
 /** @internal Encode a point known to be valid. */
@@ -128,24 +144,40 @@ export function randomScalar(rng?: RandomSource): SecretScalar {
  */
 export function signWithScalar(secret: SecretScalar, message: Uint8Array, aux?: Uint8Array): Uint8Array {
   const p = scalarValue(secret);
+  if (!(message instanceof Uint8Array)) return fail('INVALID_INPUT');
+  if (aux !== undefined && (!(aux instanceof Uint8Array) || aux.length !== 32)) return fail('INVALID_INPUT');
   const A = G.multiply(p).toBytes();
   let auxBytes = aux;
+  let ownAux = false;
   if (auxBytes === undefined) {
     auxBytes = new Uint8Array(32);
     resolveRng().getRandomValues(auxBytes);
+    ownAux = true;
   }
-  if (auxBytes.length !== 32) return fail('INVALID_INPUT');
+  const wipe: Uint8Array[] = [];
   const pBytes = numberToBytesLE(p, 32);
-  const nonceKey = sha512(concatBytes(dst('nonce'), pBytes)).subarray(0, 32);
-  let k = bytesToNumberLE(sha512(concatBytes(nonceKey, auxBytes, message))) % L;
-  zeroize(pBytes, nonceKey);
-  if (k === 0n) k = 1n; // probability 2^-252; keeps the signature well-formed
-  const R = G.multiply(k).toBytes();
-  const c = bytesToNumberLE(sha512(concatBytes(R, A, message))) % L;
-  const S = (k + c * p) % L;
-  const sig = concatBytes(R, numberToBytesLE(S, 32));
-  if (!ed25519.verify(sig, message, A, { zip215: false })) return fail('SIGNATURE_INVALID');
-  return sig;
+  wipe.push(pBytes);
+  if (ownAux) wipe.push(auxBytes);
+  try {
+    const nonceInput = concatBytes(dst('nonce'), pBytes);
+    wipe.push(nonceInput);
+    const nonceHash = sha512(nonceInput);
+    wipe.push(nonceHash);
+    const kInput = concatBytes(nonceHash.subarray(0, 32), auxBytes, message);
+    wipe.push(kInput);
+    const kHash = sha512(kInput);
+    wipe.push(kHash);
+    let k = bytesToNumberLE(kHash) % L;
+    if (k === 0n) k = 1n; // probability 2^-252; keeps the signature well-formed
+    const R = G.multiply(k).toBytes();
+    const c = bytesToNumberLE(sha512(concatBytes(R, A, message))) % L;
+    const S = (k + c * p) % L;
+    const sig = concatBytes(R, numberToBytesLE(S, 32));
+    if (!ed25519.verify(sig, message, A, { zip215: false })) return fail('SIGNATURE_INVALID');
+    return sig;
+  } finally {
+    zeroize(...wipe);
+  }
 }
 
 /** Strict RFC 8032 verification (no ZIP-215 relaxations). */

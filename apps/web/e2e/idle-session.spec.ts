@@ -1,6 +1,6 @@
 import { parseFragment } from '@ghostpay/invoice-schema';
 import { expect, test, type Page } from '@playwright/test';
-import { createInvoice, generateKeys } from './helpers';
+import { acknowledgeBackupWaiver, createInvoice, generateKeys } from './helpers';
 
 // Browser acceptance uses the real built full/lean application and UI key import. Playwright controls the clock;
 // synthetic lifecycle events and setSystemTime model restoration/suspended timers, not physical OS sleep or BFCache.
@@ -82,11 +82,16 @@ test('returning through real browser history does not expose the expired keys', 
   await page.goto('/');
   await importKnownKeys(page);
   const beforeLeaving = await page.evaluate(() => Date.now());
-  await page.goto('about:blank');
+  // WebKit's about:blank document does not receive the installed clock controller. An inert local HTTP document
+  // gives every engine a real away-history entry and the same clock instrumentation, without loading the app there.
+  await page.route('**/e2e-idle-away.html', (route) => route.fulfill({
+    status: 200, contentType: 'text/html', body: '<!doctype html><title>Idle history fixture</title><p>Away</p>',
+  }));
+  await page.goto('/e2e-idle-away.html');
   await page.clock.setSystemTime(beforeLeaving + 61_000);
   await page.goBack();
   await navigation(page).getByRole('button', { name: 'Seller keys', exact: true }).click();
-  // Chromium may restore this page from BFCache or perform a fresh load. Either observed path must expose no keys;
+  // The browser may restore this page from BFCache or perform a fresh load. Either observed path must expose no keys;
   // this test does not claim that BFCache was selected merely because goBack succeeded.
   await expect(seller(page).getByRole('button', { name: 'Generate new keys' })).toBeVisible();
   await expect(seller(page).locator('code', { hasText: /^st:eth:0x/ })).toHaveCount(0);
@@ -137,13 +142,19 @@ test('authorized encrypted-vault unlock receives a new inactivity deadline', asy
   await expectWiped(page);
   await seller(page).getByLabel('Vault passphrase', { exact: true }).fill(PASS);
   await seller(page).getByRole('button', { name: 'Unlock saved vault' }).click();
+  await expect(seller(page).getByLabel(/To continue without a backup, type/)).toBeVisible({ timeout: 60_000 });
+  await expect(seller(page).getByText(metaAddress, { exact: true })).toHaveCount(0);
+  await acknowledgeBackupWaiver(page);
   await expect(seller(page).getByText(metaAddress, { exact: true })).toBeVisible({ timeout: 60_000 });
   await expect(seller(page).getByLabel('Vault passphrase', { exact: true })).toHaveValue('');
   await page.clock.runFor(30_000);
   await expect(seller(page).getByText(metaAddress, { exact: true })).toBeVisible();
   await shiftWallClock(page, 31_000);
   await restore(page, 'pageshow');
-  await expectWiped(page);
+  await expect(page.getByText('Session locked after inactivity')).toBeVisible();
+  await expect(navigation(page).getByRole('button', { name: 'Create invoice', exact: true })).toBeDisabled();
+  await expect(seller(page).getByRole('button', { name: 'Download encrypted keystore' })).toBeVisible();
+  await expect(seller(page).getByText(metaAddress, { exact: true })).toHaveCount(0);
 });
 
 test('a sole copy remains available only for encrypted backup until normal vault unlock', async ({ page }) => {
@@ -164,7 +175,7 @@ test('a sole copy remains available only for encrypted backup until normal vault
   await expect(seller(page).getByLabel('Repeat passphrase', { exact: true })).toHaveValue('');
   await expect(navigation(page).getByRole('button', { name: 'Create invoice', exact: true })).toBeDisabled();
 
-  // Creating an encrypted backup must not silently resume spending/signing. A later normal unlock proves the
+  // Saving a browser vault must not silently resume spending/signing. A later normal unlock proves the
   // passphrase and establishes a fresh session, while the exact public identity demonstrates no sole-copy loss.
   await seller(page).getByLabel('New vault passphrase (14+ characters)').fill(PASS);
   await seller(page).getByLabel('Repeat vault passphrase').fill(PASS);
@@ -175,6 +186,9 @@ test('a sole copy remains available only for encrypted backup until normal vault
   await expect(seller(page).getByRole('button', { name: 'Generate new keys' })).toBeVisible();
   await seller(page).getByLabel('Vault passphrase', { exact: true }).fill(PASS);
   await seller(page).getByRole('button', { name: 'Unlock saved vault' }).click();
+  await expect(seller(page).getByLabel(/To continue without a backup, type/)).toBeVisible({ timeout: 60_000 });
+  await expect(seller(page).getByText(metaAddress, { exact: true })).toHaveCount(0);
+  await acknowledgeBackupWaiver(page);
   await expect(seller(page).getByText(metaAddress, { exact: true })).toBeVisible({ timeout: 60_000 });
   await expect(navigation(page).getByRole('button', { name: 'Create invoice', exact: true })).toBeEnabled();
 });

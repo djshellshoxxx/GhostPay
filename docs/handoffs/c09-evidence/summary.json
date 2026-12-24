@@ -1,0 +1,148 @@
+{
+  "feature": "C09",
+  "title": "Encrypted history and invoice reconciliation (disjoint core slice)",
+  "status": "MERGE_READY",
+  "externalQualificationStatus": "EXTERNAL_QUALIFICATION_BLOCKED",
+  "pr": 938,
+  "branch": "feat/c09-encrypted-history-reconciliation",
+  "baseSha": "1366f40c47fc4d61b10b6eb48916d1d34b628e5f",
+  "finalEngineeringSha": "25be2f6d13ce8076a1bd5afa0b66efe4c399463a",
+  "coreAndV8VerifiedSha": "3c176b12fa61c9b62b6834ffbb423a436177f154",
+  "context7Available": false,
+  "ownedProductionFiles": [
+    "packages/ux-vault/src/reconciliation-portable.ts",
+    "packages/ux-vault/src/reconciliation-amounts.ts",
+    "packages/ux-vault/src/seller-scope.ts",
+    "apps/web/src/lib/reconciliationVault.ts",
+    "apps/web/src/lib/reconciliationLedger.ts",
+    "packages/cli/src/commands/history.ts",
+    "packages/cli/src/reconcile-session.ts",
+    "packages/ux-flow/src/reconcile.ts"
+  ],
+  "ownedTestAndHandoffFiles": [
+    "packages/ux-vault/src/c09.reconciliation.test.ts",
+    "packages/ux-flow/src/c09.reconcile.test.ts",
+    "packages/cli/src/c09.historyReconcile.test.ts",
+    "apps/web/src/lib/c09.reconciliation.test.ts",
+    "apps/web/src/lib/c09.reconciliation.fuzz.nocov.test.ts",
+    "apps/web/e2e/c09-encrypted-history-reconciliation.spec.ts",
+    "docs/ai/ACTIVE_WORK.md",
+    "docs/handoffs/C09_ENCRYPTED_HISTORY_RECONCILIATION_20261209.md",
+    "docs/handoffs/c09-evidence/summary.json"
+  ],
+  "independentAiAudit": {
+    "subagentRole": "C09 Independent Auditor",
+    "conversationId": "835660423236b64c59298d9b71c238f8",
+    "auditedSha": "466ec6e5",
+    "equivalentToProfessionalAudit": false,
+    "findings": {
+      "critical": 0,
+      "high": 2,
+      "medium": 3,
+      "low": 4,
+      "info": 1
+    },
+    "allActionableFindingsFixed": true
+  },
+  "verification": {
+    "uxVaultV8": {
+      "commit": "3c176b12fa61c9b62b6834ffbb423a436177f154",
+      "filesPassed": 3,
+      "filesTotal": 3,
+      "testsPassed": 52,
+      "testsTotal": 52,
+      "durationSeconds": 15.57,
+      "coverage": {
+        "statements": 57.35,
+        "branches": 47.33,
+        "functions": 57.73,
+        "lines": 62.25
+      }
+    },
+    "uxFlowV8": {
+      "commit": "3c176b12fa61c9b62b6834ffbb423a436177f154",
+      "filesPassed": 2,
+      "filesTotal": 2,
+      "testsPassed": 33,
+      "testsTotal": 33,
+      "durationSeconds": 1.05,
+      "coverage": {
+        "statements": 97.78,
+        "branches": 95.53,
+        "functions": 100.0,
+        "lines": 98.23
+      }
+    },
+    "cliV8": {
+      "commit": "3c176b12fa61c9b62b6834ffbb423a436177f154",
+      "filesPassed": 7,
+      "filesTotal": 7,
+      "testsPassed": 66,
+      "testsTotal": 66,
+      "durationSeconds": 344.31,
+      "coverage": {
+        "statements": 96.81,
+        "branches": 96.0,
+        "functions": 100.0,
+        "lines": 98.47
+      }
+    },
+    "webV8": {
+      "commit": "3c176b12fa61c9b62b6834ffbb423a436177f154",
+      "filesPassed": 5,
+      "filesTotal": 5,
+      "testsPassed": 93,
+      "testsTotal": 93,
+      "durationSeconds": 62.27,
+      "coverage": {
+        "statements": 37.74,
+        "branches": 47.61,
+        "functions": 44.68,
+        "lines": 37.5
+      }
+    },
+    "fuzzNoCov": {
+      "commit": "25be2f6d13ce8076a1bd5afa0b66efe4c399463a",
+      "testsPassed": 6,
+      "testsTotal": 6,
+      "totalCases": 110000,
+      "seeds": [2026120900, 2026120901, 2026120902, 2026120903, 2026120904, 2026120905],
+      "durationSeconds": 21.29
+    },
+    "staticAndSecurity": {
+      "commit": "25be2f6d13ce8076a1bd5afa0b66efe4c399463a",
+      "typecheck": "pass",
+      "webLint": "pass",
+      "targetedEslint": "pass",
+      "ciScanSecrets": "pass",
+      "ciCheckTxOrigin": "pass"
+    },
+    "webBuilds": {
+      "commit": "25be2f6d13ce8076a1bd5afa0b66efe4c399463a",
+      "fullModules": 1109,
+      "fullFilesScanned": 21,
+      "fullDurationSeconds": 3.95,
+      "leanModules": 870,
+      "leanFilesScanned": 19,
+      "leanDurationSeconds": 3.01
+    },
+    "chromePlaywrightDesktop": {
+      "commit": "25be2f6d13ce8076a1bd5afa0b66efe4c399463a",
+      "specs": [
+        "e2e/c09-encrypted-history-reconciliation.spec.ts",
+        "e2e/reconciliation.spec.ts"
+      ],
+      "fullPassed": 3,
+      "fullFailed": 0,
+      "fullDuration": "1.5m",
+      "leanPassed": 3,
+      "leanFailed": 0,
+      "leanDuration": "1.5m"
+    }
+  },
+  "externalBlockers": [
+    "Real Firefox, WebKit, Tor Browser, and physical mobile device QA unavailable in VM",
+    "Live testnet RPC and real hardware wallet reconciliation QA unavailable offline",
+    "Independent third-party professional security audit not performed (AI audit only)"
+  ]
+}

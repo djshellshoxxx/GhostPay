@@ -8,6 +8,7 @@ import { generateKeys, openFresh } from './helpers';
 import { ANVIL_ACCOUNTS, Anvil, DevnetNetwork, DevnetWallet, loadDevnet, type DevnetState } from './devnet/chain';
 import { createInvoiceAt, identityOf, nav, receiptPanel, reviewToFinalCheck, scan, scanMatches, sweepJournal, sweepView, walletJournal } from './devnet/ui';
 import { shownWalletDisclosures } from './walletDisclosure';
+import { reviewSweep } from './sweep-review';
 
 /*
  * Real-chain browser journey: the BUILT app (vite build + preview, bundled signed manifest) against a local anvil with
@@ -187,7 +188,7 @@ test('real chain: keys -> signed invoice -> consented payment (pending, then inc
     await panel.getByRole('button', { name: 'Validate invoice for receipt' }).click();
     await expect(panel.getByText(/Validated invoice matches this scan/)).toBeVisible();
     await panel.getByLabel('I consent to signing these invoice and payment facts.').check();
-    await panel.getByRole('button', { name: 'Sign receipt', exact: true }).click();
+    await panel.getByRole('button', { name: /^Sign receipt\b/ }).click();
     const receiptText = await panel.getByLabel('Signed receipt JSON').inputValue();
     const receipt: unknown = JSON.parse(receiptText);
     expect(verifyReceipt(receipt)).toBe(true);
@@ -209,15 +210,17 @@ test('real chain: keys -> signed invoice -> consented payment (pending, then inc
     await sweepView(s).getByRole('button', { name: 'Read balance from the Settings RPC' }).click();
     await sweepView(s).getByLabel(/Directly/).check();
     await sweepView(s).getByLabel('Destination address (your own wallet)').fill(ANVIL_ACCOUNTS.destination);
-    const sign = sweepView(s).getByRole('button', { name: 'Sign and broadcast directly' });
-    await expect(sign).toBeEnabled();
-    await sign.click();
+    const review = await reviewSweep(sweepView(s), { asset: 'ETH', balance: preview.net, destination: ANVIL_ACCOUNTS.destination });
+    expect(net.sentRaw).toHaveLength(sweepRawBefore);
+    await review.sign.click();
     await expect.poll(() => net.sentRaw.length, { timeout: 30_000 }).toBe(sweepRawBefore + 1);
     const raw = net.sentRaw.at(-1) as `0x02${string}`;
     const sweepHash = keccak256(raw);
     const sweepTx = parseTransaction(raw);
     expect(sweepTx.chainId).toBe(84532);
     expect(sweepTx.nonce).toBe(0);
+    expect(sweepTx.value).toBe(review.net);
+    expect((sweepTx.gas ?? 0n) * (sweepTx.maxFeePerGas ?? 0n)).toBe(review.gas);
     expect(sweepTx.to?.toLowerCase()).toBe(ANVIL_ACCOUNTS.destination.toLowerCase());
     expect((await recoverTransactionAddress({ serializedTransaction: raw })).toLowerCase()).toBe(stealth.toLowerCase());
     await expect.poll(async () => (await anvil.receipt(sweepHash))?.status, { timeout: 30_000 }).toBe('0x1');
@@ -244,12 +247,13 @@ test('real chain: keys -> signed invoice -> consented payment (pending, then inc
     await expect(sweepView(s).locator('code', { hasText: stealth })).toBeVisible();
     await sweepView(s).getByLabel(/Directly/).check();
     await sweepView(s).getByLabel('Destination address (your own wallet)').fill(ANVIL_ACCOUNTS.destination);
-    const again = sweepView(s).getByRole('button', { name: 'Sign and broadcast directly' });
+    const again = sweepView(s).getByRole('button', { name: 'Review direct sweep' });
     // EIP-1559 leaves the unspent part of the max fee behind; that dust cannot pay for another transfer.
     expect(dust).toBeGreaterThan(0n);
     await expect(again).toBeEnabled();
     await again.click();
     await expect(sweepView(s).getByText('The balance does not cover the network fee.', { exact: false })).toBeVisible({ timeout: 30_000 });
+    await expect(review.sign).toBeDisabled();
     expect(net.sentRaw.length).toBe(sweepRawBefore + 1);
     expect(await anvil.nonce(stealth)).toBe(1);
     expect(await anvil.balance(ANVIL_ACCOUNTS.destination)).toBe(destBefore + destGain);
