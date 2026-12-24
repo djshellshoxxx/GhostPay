@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-24T12:07:52Z",
+  "updated_at": "2026-12-24T12:11:14Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -375,8 +375,10 @@
       "acceptance": "A provider that refuses wide ranges with 400 is scanned to the head; a persistent 400 still fails with the same error and skips no block; size and rate limit handling unchanged.",
       "integration": "draft PR to main, for the consolidation queue",
       "coordinator": "ghostpay-swarm-03",
-      "heartbeat_at": "2026-12-24T11:49:44Z",
-      "claimed_at": "2026-12-24T10:41:43Z"
+      "heartbeat_at": "2026-12-24T12:11:14Z",
+      "claimed_at": "2026-12-24T10:41:43Z",
+      "pr": 1099,
+      "head": "bc047a42e"
     },
     {
       "id": "W3-URI",
