@@ -57,6 +57,14 @@ describe('light source evidence (PRIV-T07)', () => {
     expect(await codeOf(() => light(client).fetch(REQ))).toBe('HEAD_MISMATCH');
   });
 
+  it('incorrect header: the light client disagrees on a posted record block => HEAD_MISMATCH', async () => {
+    const base = await range().fetch(REQ);
+    const first = base.announcements[0]!;
+    const inner: PublicLogSource = { ...range(), fetch: () => Promise.resolve({ ...base, announcements: [], posted: [first] }) };
+    const client = lc({ blockHash: (n) => Promise.resolve(n === first.blockNumber ? FORK : blockHash(n)) });
+    expect(await codeOf(() => light(client, inner).fetch(REQ))).toBe('HEAD_MISMATCH');
+  });
+
   it('incorrect header: the light client disagrees on an announcement block => HEAD_MISMATCH', async () => {
     const client = lc({ blockHash: (n) => Promise.resolve(n === 1500n ? FORK : blockHash(n)) });
     expect(await codeOf(() => light(client).fetch(REQ))).toBe('HEAD_MISMATCH');

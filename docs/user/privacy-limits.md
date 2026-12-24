@@ -87,7 +87,7 @@ and [seller privacy](seller-privacy.md).
 
 ### What the scan privacy settings cover, and what they do not
 
-- **Require the private path** blocks Direct mode. With Local proxy selected, it also skips the second RPC.
+- **Require the private path** blocks Direct mode. With Direct or Local proxy selected, it also skips the second RPC.
   Otherwise a configured second RPC can receive scan queries outside the local proxy.
 - They apply to the requests GhostPay sends while scanning: to the scan RPC or your local proxy, the optional indexer
   and the second RPC. Before each of those requests, and again when its answer arrives, the app checks that the saved
@@ -96,9 +96,16 @@ and [seller privacy](seller-privacy.md).
   scan again. Requests that were already sent cannot be recalled.
 - If the saved settings cannot be read exactly as saved (for example, after a manual edit, or because the browser
   refused to read site storage), GhostPay does not guess and does not fall back to Direct. Scanning stays blocked, the
-  second RPC is not contacted and Sweep reads a balance only when you ask, until you review and save the settings.
+  second RPC is not contacted, and Sweep reads a balance and invoice checkout contacts the RPC in Settings only when
+  you ask, until you review and save the settings.
 - Sweep, paying an invoice and checking a receipt use the RPC in Settings directly, not the scan path (see the table
   above).
+- With **Require the private path** and Direct or Local proxy selected, invoice checkout does not contact the RPC in Settings on
+  its own. It shows a direct-connection warning and checks the chain, prepares, sends or revokes only after you choose
+  **Use the Settings RPC for this invoice**. That choice is not saved. It is asked again for another invoice, after a
+  reload, after the RPC or scan privacy settings change and after the connected wallet changes. It does not send the
+  requests through your proxy. The second RPC is still not contacted. **Check status** on a recorded wallet request
+  asks the RPC in Settings directly when you press it, without this warning.
 - **Your wallet's own traffic is outside them.** A browser wallet or wallet app that you connect to pay, sign or
   publish talks to its own RPC provider and services, with its own network settings. GhostPay's transport, local proxy,
   Tor Browser setting, second RPC and request checks do not apply to that traffic, and GhostPay can neither see nor

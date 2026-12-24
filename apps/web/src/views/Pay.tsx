@@ -1,6 +1,6 @@
 import { FRAGMENT_PREFIX, MAX_DECODED_BYTES, invoiceDigest, openFragment, type OpenFragmentResult, type ParsedInvoice } from '@ghostpay/invoice-schema';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { grossForNet, routerSplit, type BuiltPayment, type Hex } from '@ghostpay/chain-adapters';
+import { grossForNet, routerSplit, type BuiltPayment, type Hex, type RpcClient } from '@ghostpay/chain-adapters';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { TransactionStatusLine } from '../components/TransactionStatusLine';
 import { CopyButton, Field, Mono, Notice, downloadText } from '../components/Common';
@@ -167,6 +167,18 @@ function supportsInvoice(invoice: ParsedInvoice['invoice'], supportedOnly: boole
 /** A private checkout is erased when its view is revoked or replaced: nothing of that invoice may be kept after it. */
 function privateCheckout(parsed: ParsedInvoice): boolean {
   return parsed.encrypted || parsed.passphraseProtected;
+}
+
+/** `rpc`, sending nothing further once `assert` refuses: another tab can require the private path mid-operation. */
+function guardRpc(rpc: RpcClient, assert: () => void): RpcClient {
+  const run = async <T,>(operation: () => Promise<T>): Promise<T> => { assert(); return operation(); };
+  return {
+    chainId: rpc.chainId,
+    request: (...args) => run(() => rpc.request(...args)),
+    blockNumber: () => run(() => rpc.blockNumber()),
+    getBlock: (number) => run(() => rpc.getBlock(number)),
+    getLogs: (filter) => run(() => rpc.getLogs(filter)),
+  };
 }
 
 export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolean } = {}): ReactNode {
@@ -395,6 +407,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
     setGranted(undefined);
     setApprovalHash(undefined);
     setPermitDeclined(false);
+    directConsent.current = undefined;
     // A replaced invoice takes its request markers with it.
     walletAsked.current = false;
     walletRequestedFor.current = undefined;
@@ -505,6 +518,8 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
     sending.current = false;
     revoking.current = false;
     scheduler.current?.cancel();
+    // Another account or provider would be linked to this IP address: ask again. Keeps no private invoice either.
+    directConsent.current = undefined;
     setWallet(undefined);
     setWallets(undefined);
     setStatus('');
@@ -599,6 +614,30 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
       throw new Error('The invoice changed. Review it again before continuing.');
     }
   };
+  // Behind a required private path, checkout contacts the Settings RPC only after an explicit click. The permission is
+  // kept in memory only, for one opened invoice and the RPC and scan privacy settings it was given under.
+  const directConsent = useRef<{ readonly invoice: ParsedInvoice['invoice']; readonly route: string } | undefined>(undefined);
+  const directRoute = (chain: number): string =>
+    JSON.stringify([latest.current.settings.rpcUrls[String(chain)], loadScanPrivacy(browserStorage())]);
+  /** True while a request to the Settings RPC about `invoice` still needs that click. */
+  const directNeedsClick = (invoice: ParsedInvoice['invoice']): boolean => {
+    // Without a saved RPC nothing can be contacted: the usual "configure an RPC" messages apply.
+    if (!privatePathForbidsDirect(loadScanPrivacy(browserStorage())) || latest.current.settings.rpcUrls[String(invoice.chainId)] === undefined) return false;
+    const given = directConsent.current;
+    if (given?.invoice !== invoice) return true;
+    if (given.route === directRoute(invoice.chainId)) return false;
+    // Changed settings end an earlier click, also when they are later changed back.
+    directConsent.current = undefined;
+    return true;
+  };
+  /** The only way checkout obtains the Settings RPC. */
+  const settingsRpc = async (invoice: ParsedInvoice['invoice']): Promise<RpcClient | undefined> => {
+    const assert = (): void => { if (directNeedsClick(invoice)) throw new UserFacingError({ key: 'pay.direct.blocked' }); };
+    assert();
+    const rpc = await app.getRpc(invoice.chainId);
+    assert();
+    return rpc === undefined ? undefined : guardRpc(rpc, assert);
+  };
   // The saved settings under which the current PayContext (`ctx`) was verified on-chain.
   const contextSettings = useRef(app.settings);
   // A newer check or a connection loss supersedes an in-flight chain verification.
@@ -628,6 +667,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
       latest.current.manifest === m &&
       latest.current.settings === settingsAtStart &&
       latest.current.session === sessionAtStart &&
+      !directNeedsClick(p.invoice) &&
       supportsInvoice(p.invoice, latest.current.supportedOnly)
     );
     const now = Math.floor(services.nowMs() / 1000);
@@ -638,8 +678,14 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
       setTick((n) => n + 1);
       return undefined;
     }
+    if (directNeedsClick(p.invoice)) {
+      // Nothing is sent until the payer allows the direct connection; the warning asks for that.
+      if (!latest.current.keepContext) setCtx(undefined);
+      setCtxError(undefined);
+      return undefined;
+    }
     try {
-      const rpc = await app.getRpc(p.invoice.chainId);
+      const rpc = await settingsRpc(p.invoice);
       if (!current()) return undefined;
       // WEB-APP-01: read the manifest back from the chain before any payment is built from it.
       // A configured second RPC must agree (L2-I4) and an unusable one blocks instead of falling back to one provider.
@@ -802,14 +848,14 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
       latest.current.settings === settingsAtStart &&
       latest.current.session === sessionAtStart
     );
-    const rpc = await app.getRpc(chainId);
-    if (!isCurrentBuffer()) return undefined;
-    if (rpc === undefined) {
-      setError({ key: 'error.pay.aGasBufferNeedsAnRPCForThisChainTo' });
-      return undefined;
-    }
+    if (invoice === undefined || directNeedsClick(invoice)) return undefined;
     try {
-      if (invoice === undefined) return undefined;
+      const rpc = await settingsRpc(invoice);
+      if (!isCurrentBuffer()) return undefined;
+      if (rpc === undefined) {
+        setError({ key: 'error.pay.aGasBufferNeedsAnRPCForThisChainTo' });
+        return undefined;
+      }
       // ADR-0023: a v2 invoice's seller policy bounds (or declines) the buffer before it is shown or built.
       const q = applyBufferPolicy(await quoteBuffer(rpc, Math.floor(services.nowMs() / 1000), sweep), invoice);
       if (!isCurrentBuffer()) return undefined;
@@ -1081,10 +1127,11 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
 
   const runtime = useCallback(async (): Promise<Runtime> => {
     const privacyScope = walletPrivacy.capture();
-    const rpc = chainId === undefined ? undefined : await app.getRpc(chainId);
+    const invoice = latest.current.parsed?.invoice;
+    const rpc = invoice === undefined ? undefined : await settingsRpc(invoice);
     privacyScope.assertCurrent();
     return { rpc: rpc === undefined ? undefined : scopeWalletRpc(rpc, privacyScope), nowSeconds: () => Math.floor(services.nowMs() / 1000), sleep: services.sleep };
-  }, [app, chainId, services, walletPrivacy.capture]);
+  }, [app, services, walletPrivacy.capture]);
 
   const onConnect = (w: WalletInfo): void => {
     if (chainId === undefined || (parsed !== undefined && terminalFor.current === parsed.invoice)) return;
@@ -1591,6 +1638,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
     setRequestedInvoice(undefined);
     walletRequestedFor.current = undefined;
     terminalFor.current = undefined;
+    directConsent.current = undefined;
     flowRevision.current += 1;
     continuingRevision.current += 1;
     setContinuing(false);
@@ -1621,6 +1669,15 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
     setUseBuffer(false);
     setBufferQuote(undefined);
     setPhase('input');
+  };
+
+  const allowDirect = (): void => {
+    if (parsed === undefined) return;
+    directConsent.current = { invoice: parsed.invoice, route: directRoute(parsed.invoice.chainId) };
+    setError((shown) => (typeof shown === 'object' && shown.key === 'pay.direct.blocked' ? undefined : shown));
+    setTick((n) => n + 1);
+    if (latest.current.ctx === undefined) void refreshContext();
+    if (useBuffer && bufferQuote === undefined) void refreshBuffer();
   };
 
   const destinationReview = built === undefined ? undefined : destinationReviews.current.get(built);
@@ -1724,6 +1781,13 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
       {ctxError !== undefined && !staleOffline && (isNeedsRpcMessage(ctxError)
         ? <NeedsRpcNotice kind="error">{displayMessage(ctxError, t)}{' '}{ctxRetry}</NeedsRpcNotice>
         : <Notice kind="error">{displayMessage(ctxError, t)}{' '}{ctxRetry}</Notice>)}
+      {(review.blockers.length === 0 || handedOff) && phase !== 'done' && phase !== 'submitted' && !alreadyRequested && directNeedsClick(inv) && (
+        <Notice kind="warn">
+          {t('pay.direct.warning')}
+          <br />
+          <button type="button" className="btn" disabled={!online || phase === 'busy'} onClick={allowDirect}>{t('pay.direct.button')}</button>
+        </Notice>
+      )}
       {review.warnings.length > 0 && (
         <Notice kind="warn" title={t('pay.checkAmount')}>
           {review.warningMessages.map((w) => <p key={w.key}>{displayMessage(w, t)}</p>)}
