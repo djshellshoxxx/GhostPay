@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-24T12:40:45Z",
+  "updated_at": "2026-12-24T12:40:58Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -559,6 +559,44 @@
       "coordinator": "ghostpay-c4-recovery",
       "heartbeat_at": "2026-12-24T12:40:45Z",
       "claimed_at": "2026-12-24T12:40:24Z"
+    },
+    {
+      "id": "C5",
+      "coordinator": "C5",
+      "worker": "security-delta-audit",
+      "status": "active",
+      "claimed_at": "2026-12-24T12:40:58Z",
+      "heartbeat_at": "2026-12-24T12:40:58Z",
+      "base_sha": "7c72d5dab",
+      "branch": "nodata/wizardly-feynman-yj478u",
+      "scope": "Security delta audit of main since d428dffc5 in the shipped lean web app and its libraries, with small proven fixes and regression tests. No contract changes, new cryptography or new dependencies.",
+      "paths": [
+        "packages/core-crypto/**",
+        "packages/tx-review/**",
+        "packages/net-transport/**",
+        "packages/invoice-schema/** (except src/receipts*)",
+        "apps/web/src/lib/pay.ts (and its tests)",
+        "apps/web/src/lib/txGuard.ts (and its tests)",
+        "apps/web/src/lib/wallet.ts (and its tests)",
+        "apps/web/src/lib/walletDisclosure.ts (and its tests)",
+        "apps/web/src/lib/invoiceCreate.ts (and its tests)",
+        "apps/web/src/lib/fragment.ts (and its tests)",
+        "apps/web/src/lib/session.ts (and its tests)",
+        "apps/web/src/lib/keyVault.ts (and its tests)",
+        "apps/web/src/lib/appLock.ts (and its tests)",
+        "apps/web/src/lib/embedHost.ts (and its tests)",
+        "apps/web/src/lib/embedProtocol.ts (and its tests)",
+        "apps/web/src/lib/frameGuard.ts (and its tests)",
+        "apps/web/src/lib/manifest.ts (and its tests)",
+        "apps/web/src/lib/releaseKeys.ts (and its tests)",
+        "apps/web/src/lib/bundledManifests.ts (and its tests)",
+        "docs/engineering/SECURITY_FINDINGS.md",
+        "docs/ai/ACTIVE_WORK.md (one additive entry on the task branch)"
+      ],
+      "shared_interfaces": "none planned",
+      "dependencies": "Report only for packages/contracts and for files held by PRs #1082-#1102 or lanes C2-C4. manifest.ts is also listed in P-M4 (2026-11-28); heads are rechecked before any edit there. journal, sweep, scan and backup files are not edited.",
+      "acceptance": "Each finding has a concrete trigger, a test that fails before the fix and passes after it, and an independent refutation review.",
+      "integration": "one PR, handed to lane C1; C5 does not merge"
     }
   ],
   "observed_external": [
