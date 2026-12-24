@@ -1534,7 +1534,7 @@
     "sol.instr.4": "Wait for finalization, then use \"Scan\" below starting a little before the payment slot.",
     "sol.qr.caption": "Solana stealth payment request ({network})",
     "sol.slot.label": "First slot",
-    "sol.slot.hint": "Scans finalized announcements from the server head back to this slot, at most {max} pages of 1000 transactions. Only transactions with a GhostPay memo are downloaded and checked on this device. The scan can pause for some seconds when the server limits requests.",
+    "sol.slot.hint": "Scans finalized announcements from the server head back to this slot, at most {max} pages of 1000 transactions. When the server lists memo texts, only transactions with a GhostPay memo are downloaded. The check for your payments runs on this device. The scan can pause for some seconds when the server limits requests.",
     "sol.slot.required": "Enter the first slot to scan.",
     "sol.found": "Found a payment in slot {slot}",
     "sol.progress": "Checked back to slot {slot}. The scan ends at slot {from}.",

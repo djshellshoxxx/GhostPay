@@ -149,6 +149,33 @@ describe('SolanaView', () => {
     expect(pages).toBe(2);
   });
 
+  it('drops the progress of a cancelled scan and starts the next one without it', async () => {
+    const { chain, user } = await setup();
+    const inner = chain.fetchFn;
+    const never = new Promise<Response>(() => undefined);
+    let pages = 0;
+    Object.assign(chain, {
+      fetchFn: (url: string, init: RequestInit) => {
+        const { id, method } = JSON.parse(init.body as string) as { id: number; method: string };
+        if (method !== 'getSignaturesForAddress') return inner(url, init);
+        if (pages++ > 0) return never;
+        const page = Array.from({ length: 1000 }, (_, i) => ({ signature: `other${i}`, slot: FUNDED_SLOT + 50, err: null, memo: '[2] hi' }));
+        return Promise.resolve(new Response(JSON.stringify({ id, result: page })));
+      },
+    });
+    await importSeed(user);
+    await user.type(screen.getByLabelText(/First slot/), '20');
+    await user.click(screen.getByRole('button', { name: 'Scan' }));
+    await screen.findByText(/Checked back to slot/);
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/Cancelled/);
+    expect(screen.queryByText(/Checked back to slot/)).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Scan' }));
+    await waitFor(() => { expect(pages).toBe(3); });
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeTruthy();
+    expect(screen.queryByText(/Checked back to slot/)).toBeNull();
+  });
+
   it('validates scanned destinations before filling them', async () => {
     const { user } = await setup();
     await importSeed(user);

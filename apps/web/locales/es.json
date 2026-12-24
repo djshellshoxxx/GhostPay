@@ -1534,7 +1534,7 @@
     "sol.instr.4": "Espera a la finalización y luego usa «Analizar» abajo, empezando un poco antes del slot del pago.",
     "sol.qr.caption": "Solicitud de pago sigiloso en Solana ({network})",
     "sol.slot.label": "Primer slot",
-    "sol.slot.hint": "Analiza los anuncios finalizados desde la cabeza del servidor hacia atrás hasta este slot, como máximo {max} páginas de 1000 transacciones. Solo las transacciones con un memo de GhostPay se descargan y se comprueban en este dispositivo. El análisis puede detenerse unos segundos cuando el servidor limita las solicitudes.",
+    "sol.slot.hint": "Analiza los anuncios finalizados desde la cabeza del servidor hacia atrás hasta este slot, como máximo {max} páginas de 1000 transacciones. Cuando el servidor muestra los textos de los memos, solo se descargan las transacciones con un memo de GhostPay. La comprobación de tus pagos se hace en este dispositivo. El análisis puede detenerse unos segundos cuando el servidor limita las solicitudes.",
     "sol.slot.required": "Introduce el primer slot que analizar.",
     "sol.found": "Se encontró un pago en el slot {slot}",
     "sol.progress": "Comprobado hacia atrás hasta el slot {slot}. El análisis termina en el slot {from}.",

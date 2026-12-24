@@ -35,9 +35,10 @@ export interface ScanResult {
 /**
  * Signature pages per scan: each page lists up to 1000 memo transactions, and only those with a GhostPay memo are
  * fetched. Public devnet fills a page in about 6 minutes and serves about one page per second (measured 2026-12-24),
- * so this reaches back about 8 days.
+ * so this reaches back almost 3 days in about 12 minutes: less than the default idle lock (15 minutes), which forgets
+ * the wallet and with it the scan.
  */
-export const MAX_SCAN_PAGES = 2000;
+export const MAX_SCAN_PAGES = 700;
 
 export interface ScanParams {
   readonly rpc: SolanaRpc;
