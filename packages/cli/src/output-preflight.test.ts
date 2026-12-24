@@ -87,6 +87,48 @@ describe('--out preflight before network and decryption work', () => {
   });
 });
 
+/** Commands whose option table declares `--force`. Every other command has no way to replace an output. */
+const FORCE_ACCEPTING = new Set(['payment verify', 'payment status']);
+
+describe('the OUTPUT_EXISTS hint offers --force only where the command accepts it', () => {
+  const names = CASES({ recordId: 'x' } as World).map(c => c.name);
+  it.each(names)('%s', async name => {
+    const w = await reconciliationWorld();
+    w.io.files.set(EXISTING, 'previous output');
+    adapter(w.io, MODEL);
+    const command = CASES(w).find(c => c.name === name)!;
+    expect(await run([...command.args(EXISTING), '--json'], w.io)).toBe(3);
+    const error = errorOf(w.io);
+    expect(error.code).toBe('OUTPUT_EXISTS');
+    // Ground truth, not a hand-kept list: a command without --force rejects the option outright.
+    w.io.err.length = 0;
+    await run([...command.args(EXISTING), '--force', '--json'], w.io);
+    const accepts = w.io.err.length === 0 || errorOf(w.io).code !== 'UNKNOWN_OPTION';
+    expect(accepts, `${name} accepts --force`).toBe(FORCE_ACCEPTING.has(name));
+    if (accepts) expect(error.hint, name).toContain('--force');
+    else {
+      expect(error.hint, name).toBeDefined();
+      expect(error.hint, name).not.toContain('--force');
+      expect(error.hint, name).toContain('new path');
+    }
+  });
+
+  it('keeps the --force hint for registry lookup, which declares it', async () => {
+    const calls: string[] = [];
+    const io = Object.assign(makeIo(), { rpcTransport: { send: (_url: string, raw: string) => {
+      calls.push((JSON.parse(raw) as { method: string }).method);
+      return Promise.reject(new Error('unreachable'));
+    } } });
+    io.env['TEST_RPC_ENDPOINT'] = 'https://primary.example.test/path';
+    io.files.set(EXISTING, 'previous output');
+    adapter(io, MODEL);
+    expect(await run(['registry', 'lookup', '--chain', '11155111', '--registrant', '0x1111111111111111111111111111111111111111',
+      '--online', '--rpc-env', 'TEST_RPC_ENDPOINT', '--out', EXISTING, '--json'], io)).toBe(3);
+    expect(errorOf(io)).toMatchObject({ code: 'OUTPUT_EXISTS', hint: expect.stringContaining('--force') as unknown });
+    expect(calls).toEqual([]);
+  });
+});
+
 describe('preflight leaves the successful and fallback paths alone', () => {
   it('lets an absent output in a writable directory through to a normal run', async () => {
     const w = await reconciliationWorld();

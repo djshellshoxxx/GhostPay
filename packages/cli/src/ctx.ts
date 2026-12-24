@@ -129,8 +129,9 @@ export class Ctx {
    * without `--force`, a directory or symlink, or a missing or unwritable parent. Advisory (the state can change
    * afterwards) and skipped when the adapter cannot look at paths; `writeOut` stays the authoritative exclusive
    * publish, and the input-alias checks of `outputPath` still run there, with the inputs known by then.
+   * `replaceable` says whether the command declares `--force`; only then does the "already exists" hint offer it.
    */
-  public async preflightOutput(a: Parsed): Promise<void> {
+  public async preflightOutput(a: Parsed, { replaceable = false }: { readonly replaceable?: boolean } = {}): Promise<void> {
     const path = a.values.get('out');
     const probe = outputProbe(this.io);
     if (path === undefined || probe === undefined) return;
@@ -140,7 +141,7 @@ export class Ctx {
     if (state.target === 'other' || !state.parentWritable)
       throw ioError('OUTPUT_NOT_WRITABLE', `cannot write ${named('output file', path)}.`, 'The output must be a regular file in an existing, writable directory.');
     if (state.target === 'file' && !a.flags.has('force'))
-      throw ioError('OUTPUT_EXISTS', `${named('output file', path)} already exists.`, 'Choose a new path, or pass --force to replace it.');
+      throw ioError('OUTPUT_EXISTS', `${named('output file', path)} already exists.`, replaceable ? 'Choose a new path, or pass --force to replace it.' : 'Choose a new path.');
   }
 
   /** Writes `--out` if requested. @returns whether a file was written. */

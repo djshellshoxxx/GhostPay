@@ -78,7 +78,7 @@ export async function verifyObservation(ctx: Ctx, a: Parsed, text: string, exist
 
 async function verify(ctx: Ctx, a: Parsed): Promise<number> {
   noPositionals(a);
-  await ctx.preflightOutput(a);
+  await ctx.preflightOutput(a, { replaceable: true });
   const { output } = await verifyObservation(ctx, a, await ctx.read(requireValue(a, 'in')));
   const wrote = await ctx.writeOut(a, `${JSON.stringify(output, null, 2)}\n`);
   ctx.out({ ...output, ...(wrote ? { out: a.values.get('out') } : {}) }, `Payment status: ${output.status}. ${output.ok ? 'Canonical direct-payment evidence meets the configured finality depth.' : 'Payment is not confirmed.'}\nVerification is relative to the operator-pinned testnet deployment and configured providers.`);
