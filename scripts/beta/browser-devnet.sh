@@ -32,6 +32,8 @@ export PATH="$HOME/.foundry/bin:$PATH"
 DEV_DEPLOYER_KEY="0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80" # account 0
 DEV_FEE_RECIPIENT="0x70997970C51812dc3A010C7d01b50e0d17dc79C8"                          # account 1
 OP_GAS_PRICE_ORACLE="0x420000000000000000000000000000000000000F"
+# Canonical ERC-5564 announcer: the app requires a manifest for a real chain id (84532 below) to name it.
+CANONICAL_ANNOUNCER="0x55649E01B5Df198D18D95b5cc5051630cfD45564"
 # PUSH1 0x20 PUSH1 0x00 RETURN: answers every call with one zero word (L1 data fee and operator fee are 0 here).
 ZERO_WORD_CODE="0x60206000f3"
 
@@ -84,11 +86,17 @@ for _ in $(seq 1 50); do
 done
 case "$(rpc web3_clientVersion)" in *'"anvil/'*) ;; *) die "$RPC_URL is not anvil" ;; esac
 
+echo "== place the reference announcer at the canonical ERC-5564 address"
+ANNOUNCER_CODE="$(cd "$ROOT/packages/contracts" && FOUNDRY_OUT="$WORK/forge-out" FOUNDRY_CACHE_PATH="$WORK/forge-cache" \
+  forge inspect test/utils/ERC5564Announcer.sol:ERC5564Announcer deployedBytecode --offline)" || die "announcer bytecode unavailable"
+case "$ANNOUNCER_CODE" in 0x6*) ;; *) die "unexpected announcer bytecode" ;; esac
+rpc anvil_setCode "[\"$CANONICAL_ANNOUNCER\",\"$ANNOUNCER_CODE\"]" >/dev/null
+
 echo "== deploy (script/devnet/DeployDevnet.s.sol, isolated forge out/cache/broadcast)"
 (
   cd "$ROOT/packages/contracts"
   FOUNDRY_OUT="$WORK/forge-out" FOUNDRY_CACHE_PATH="$WORK/forge-cache" FOUNDRY_BROADCAST="$WORK/broadcast" \
-    FEE_RECIPIENT="$DEV_FEE_RECIPIENT" forge script script/devnet/DeployDevnet.s.sol:DeployDevnet --offline \
+    FEE_RECIPIENT="$DEV_FEE_RECIPIENT" DEVNET_ANNOUNCER="$CANONICAL_ANNOUNCER" forge script script/devnet/DeployDevnet.s.sol:DeployDevnet --offline \
     --rpc-url "$RPC_URL" --broadcast --private-key "$DEV_DEPLOYER_KEY" --slow >"$WORK/forge.log" 2>&1
 ) || { tail -n 30 "$WORK/forge.log" >&2; die "forge deploy failed"; }
 BROADCAST="$WORK/broadcast/DeployDevnet.s.sol/31337/run-latest.json"

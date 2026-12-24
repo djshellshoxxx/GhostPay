@@ -220,7 +220,7 @@ test(`ERC-20 ${mode}: approved payment, final scan and receipt, then recovered o
     const signed = receiptPanel(seller);
     await signed.getByLabel('Signed invoice link or fragment', { exact: true }).fill(link);
     await signed.getByLabel('I consent to opening this invoice locally to bind the receipt.', { exact: true }).check();
-    await signed.getByRole('button', { name: 'Validate invoice for receipt', exact: true }).click();
+    await signed.getByRole('button', { name: /^Validate invoice for receipt\b/ }).click();
     await expect(signed.getByText(/Validated invoice matches this scan/)).toBeVisible();
     await expect(signed.getByRole('button', { name: /^Sign receipt\b/ })).toBeDisabled();
     await signed.getByLabel('I consent to signing these invoice and payment facts.', { exact: true }).check();
