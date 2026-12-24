@@ -1,7 +1,7 @@
-import { createHash } from 'node:crypto';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { parseStrictJson } from '@ghostpay/invoice-schema';
 import { backupFromText, decodeBackup, defaultCryptoDeps, parseHeader, VaultError, type DecodedBackup } from '@ghostpay/ux-vault';
-import { createKeystoreApi, createReconciliationApi, createTagArchiveApi, PortableVaultError, type KeystoreFile, type ReconciliationScope, type ReconciliationVaultHandle, type ReconciliationVaultStore, type ArchiveContents } from '@ghostpay/ux-vault/portable';
+import { createKeystoreApi, createReconciliationApi, createTagArchiveApi, PortableVaultError, type KeystoreFile, type ReconciliationScope, type ReconciliationVaultHandle, type ReconciliationVaultStore, type ArchiveContents, type KeystoreSecrets } from '@ghostpay/ux-vault/portable';
 import type { Parsed } from './args.js';
 import type { Ctx } from './ctx.js';
 import { CliError, failError, usageError } from './io.js';
@@ -57,6 +57,46 @@ export function inspectBackup(bytes: Uint8Array): BackupInput {
   catch { /* Reconciliation has a separate exact envelope. */ }
   const envelope = reconciliationApi.inspectReconciliationEnvelope(text);
   return { format: 'reconciliation', text, scope: { sellerKeyId: envelope.sellerKeyId, chainId: envelope.chainId }, bytes };
+}
+
+const outputUnverified = (): CliError => failError('BACKUP_OUTPUT_UNVERIFIED', 'the newly produced encrypted backup could not be decrypted with its passphrase and matched to its source, so nothing was written.');
+const sameBytes = (a: Uint8Array, b: Uint8Array): boolean => a.byteLength === b.byteLength && timingSafeEqual(a, b);
+
+/**
+ * Decrypts a freshly produced seller keystore with its own passphrase and compares all three keys and the public
+ * metadata with the inputs. Structural validation alone cannot detect a corrupt ciphertext, so no output is published
+ * before this passes.
+ * @throws {CliError} `BACKUP_OUTPUT_UNVERIFIED` on any decryption failure or mismatch; the text never names a secret.
+ */
+export async function verifyKeystoreOutput(text: string, passphrase: string, expected: KeystoreSecrets, meta: KeystoreFile['meta']): Promise<void> {
+  let decrypted: KeystoreSecrets | undefined;
+  let matches = false;
+  try {
+    decrypted = await keystoreApi.decryptKeystore(text, passphrase);
+    const produced = keystoreApi.validateKeystoreEnvelope(text).meta;
+    matches = sameBytes(decrypted.spendingKey, expected.spendingKey) && sameBytes(decrypted.viewingKey, expected.viewingKey) && sameBytes(decrypted.signingKey, expected.signingKey)
+      && produced.metaAddress === meta.metaAddress && produced.signer === meta.signer;
+  } catch { /* Any decryption or validation failure leaves matches false. */ }
+  finally { if (decrypted !== undefined) { decrypted.spendingKey.fill(0); decrypted.viewingKey.fill(0); decrypted.signingKey.fill(0); } }
+  if (!matches) throw outputUnverified();
+}
+
+/** Decrypts a freshly encoded tag archive with its own passphrase and compares the record count with its source. */
+export async function verifyTagArchiveOutput(bytes: Uint8Array, passphrase: string, expected: ArchiveContents): Promise<void> {
+  let matches = false;
+  try { matches = (await tagArchiveApi.decodeArchive(bytes, passphrase)).records.length === expected.records.length; }
+  catch { /* Authentication failure leaves matches false. */ }
+  if (!matches) throw outputUnverified();
+}
+
+/** Decrypts a freshly created address-book blob with its own passphrase and compares the contact count and source profile. */
+export async function verifyAddressBookOutput(blob: Uint8Array, passphrase: string, expected: DecodedBackup): Promise<void> {
+  let matches = false;
+  try {
+    const decoded = await decodeBackup(defaultCryptoDeps(), blob, passphrase);
+    matches = decoded.book.contacts.length === expected.book.contacts.length && decoded.sourceProfileId === expected.sourceProfileId;
+  } catch { /* Authentication failure leaves matches false. */ }
+  if (!matches) throw outputUnverified();
 }
 
 export class MemoryReconciliationStore implements ReconciliationVaultStore {
