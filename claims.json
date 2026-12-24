@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-24T13:40:06Z",
+  "updated_at": "2026-12-24T13:45:41Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -556,12 +556,12 @@
         "apps/web/src/lib/reconciliation*.ts, apps/web/src/lib/privateScan*.ts and their tests",
         "docs/audits/payment-recovery-qualification-20261224.md (new)"
       ],
-      "shared_interfaces": "none planned",
-      "dependencies": "#1083 (stacked until it is on main). Does not touch Pay/Scan/Sweep views, AppShell, locales, existing e2e specs, browser-devnet.sh, #1098, #1097, #1101, #1087, #1078 or the swarm-03 vectors. P-M1 and P-M2 (2026-11-28) name sweep.ts and sweepAttemptJournal.ts; the owner assigned those files to C4 on 2026-12-24.",
+      "shared_interfaces": "mergeImport carries a backup's invoice link onto a payment that is already saved; observeInvoicePayments accepts up to 10,000 observations per page. No signature change.",
+      "dependencies": "#1083 (stacked until it is on main). Does not touch Pay/Scan/Sweep views, AppShell, locales, existing e2e specs, browser-devnet.sh, #1098, #1097, #1101, #1087, #1078 or the swarm-03 vectors. P-M1 and P-M2 (2026-11-28) name sweep.ts and sweepAttemptJournal.ts; the owner assigned those files to C4 on 2026-12-24. For W3-ADDR: C4 only adds REC-P1-07 tests to sweep.test.ts (next to the nonce tests) and does not touch \"validates the destination\". W3-ADDR may include that hunk in its own PR now and need not wait for C4. For C5: C5-RX-1, C5-RX-2, C5R2-BK-1 and C5R2-BK-2 are fixed on the C4 branch.",
       "acceptance": "Each matrix case has a test path and an actual result; no skipped case is reported as a pass; one command reruns the matrix.",
       "integration": "one draft PR, marked ready for lane C1; not merged by C4",
       "coordinator": "ghostpay-c4-recovery",
-      "heartbeat_at": "2026-12-24T12:40:45Z",
+      "heartbeat_at": "2026-12-24T13:45:41Z",
       "claimed_at": "2026-12-24T12:40:24Z"
     },
     {
