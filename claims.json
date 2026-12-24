@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-24T11:49:44Z",
+  "updated_at": "2026-12-24T12:03:12Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -400,6 +400,25 @@
       "claimed_at": "2026-12-24T11:40:07Z",
       "pr": 1092,
       "head": "2ecd787ad"
+    },
+    {
+      "id": "W3-RESTORE-LIMIT",
+      "worker": "restore-combined-limit",
+      "status": "active",
+      "base_sha": "7c72d5dab",
+      "branch": "claude-web-03/restore-combined-limit",
+      "scope": "Restoring a wallet-attempt backup that would exceed the combined journal limit names that limit instead of telling the user to retry and check the passphrase.",
+      "paths": [
+        "apps/web/src/components/WalletAttemptsBackup.tsx",
+        "apps/web/src/components/WalletAttemptsBackup.test.tsx"
+      ],
+      "shared_interfaces": "none",
+      "dependencies": "none",
+      "acceptance": "100 imported plus 29 different local attempts shows the combined-limit message and leaves the local journal unchanged; other failures keep their message.",
+      "integration": "draft PR to main, for the consolidation queue",
+      "coordinator": "ghostpay-swarm-03",
+      "heartbeat_at": "2026-12-24T12:03:12Z",
+      "claimed_at": "2026-12-24T12:03:12Z"
     }
   ],
   "observed_external": [
