@@ -2,23 +2,37 @@ name: P13 TFHE local qualification (offline)
 
 on:
   workflow_dispatch:
+  # Canceled FHE (docs/ai/OWNER_SCOPE_20261215_PPV2_HOLD.md): pull requests start this only for its own files. Shared
+  # inputs such as the lockfile and invoice-schema are covered by the nightly run.
+  schedule:
+    - cron: "51 5 * * *"
   pull_request:
+    # Drafts are covered by the per-push gate in ci.yml; marking a pull request ready starts this workflow.
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - '.github/workflows/p13-tfhe-qualification.yml'
       - 'packages/confidential-amounts/qualification/**'
+      - 'packages/confidential-amounts/src/**'
       - 'packages/confidential-amounts/package.json'
-      - 'package-lock.json'
+      - 'packages/confidential-amounts/tsconfig*.json'
+      # Read and pinned by hash by qualification/tfhe-reconcile.mjs.
+      - 'docs/future/modules/P13-confidential-amounts/evidence/p13-07-tfhe-local-20261204.json'
+      - 'docs/future/modules/P13-confidential-amounts/evidence/continuation-20261204*.json'
+      - '!**/*.test.ts'
+      - '!**/*.md'
 
 permissions:
   contents: read
 
+# A newer push to a pull request cancels the superseded run. Manual and scheduled runs are never cancelled.
 concurrency:
-  group: p13-tfhe-qual-${{ github.ref }}
-  cancel-in-progress: true
+  group: p13-tfhe-qual-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   tfhe-offline-qualification:
     name: Offline TFHE qualification (Node + Chromium)
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -26,8 +40,11 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-node-libs
-      - name: Run qualification unit, functional, fuzz, stress, and security tests
-        run: node --test packages/confidential-amounts/qualification/*.test.mjs packages/confidential-amounts/qualification/browser-artifacts/verify.test.mjs
+      # The qualification unit, functional, fuzz, stress and security tests (qualification/**/*.test.mjs) are part of
+      # `npm test -w packages/confidential-amounts` in ci.yml. The evidence check is repeated here, because ci.yml does
+      # not run for a change to the evidence files alone.
+      - name: Check the pinned evidence hashes
+        run: node --test packages/confidential-amounts/qualification/tfhe-reconcile.test.mjs
       - name: Run offline browser-artifacts provenance verification
         run: npm run qualify:browser-artifacts -w @ghostpay/confidential-amounts
       - name: Install Playwright Chromium browser for real WASM verification
