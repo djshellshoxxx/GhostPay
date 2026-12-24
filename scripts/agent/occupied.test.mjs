@@ -129,6 +129,22 @@ describe('occupied.mjs', () => {
     assert.equal(repo.run('./packages/ab/').status, 3);
   });
 
+  it('accepts repeated slashes and a trailing /**', () => {
+    for (const path of ['packages//ab', './/packages/ab//', 'packages/ab/**', 'packages/ab//**']) {
+      const r = repo.run('--json', path);
+      assert.equal(r.status, 3, `${path}: ${r.stderr}`);
+      assert.deepEqual(JSON.parse(r.stdout).queried, ['packages/ab'], path);
+    }
+  });
+
+  it('rejects other globs instead of reporting them as not held', () => {
+    for (const path of ['packages/*', 'packages/ab/*.ts', 'packages/**/index.ts', '**', '/**']) {
+      const r = repo.run(path);
+      assert.equal(r.status, 2, `${path}: ${r.stdout}${r.stderr}`);
+      assert.match(r.stderr, /^occupied: /m);
+    }
+  });
+
   it('handles spaces, quotes, newlines, non-ASCII and leading dashes', () => {
     for (const name of ODD_NAMES) {
       assert.deepEqual(holders(repo.run('--json', '--', name)), { 'origin/odd': [name] }, JSON.stringify(name));
@@ -167,6 +183,17 @@ describe('occupied.mjs', () => {
     assert.equal(repo.run('--exclude', 'he*', 'src/held.ts').status, 0);
   });
 
+  it('suggests --all-branches only for refs left out by default', () => {
+    const r = repo.run('--exclude', 'he*', 'src/held.ts');
+    assert.match(r.stderr, /^excluded by --exclude: origin\/held$/m);
+    assert.match(r.stderr, /^excluded by default \(use --all-branches to scan\): .*origin\/evidence\/run1/m);
+    assert.doesNotMatch(r.stderr, /use --all-branches.*origin\/held/);
+    const all = repo.run('--all-branches', '--exclude', '*', 'src/held.ts');
+    assert.doesNotMatch(all.stderr, /use --all-branches/);
+    // A ref that both lists match would stay excluded with --all-branches.
+    assert.doesNotMatch(repo.run('--exclude', 'evidence/*', 'src/held.ts').stderr, /use --all-branches.*evidence/);
+  });
+
   it('adds named branches to the date window', () => {
     assert.equal(repo.run('src/stale.ts').status, 0);
     assert.equal(repo.run('--since-days', '60', 'src/stale.ts').status, 3);
@@ -180,6 +207,17 @@ describe('occupied.mjs', () => {
     const file = join(tempDir(), 'branches.txt');
     writeFileSync(file, '# wanted\n\nstale\r\n');
     assert.equal(repo.run('--branches-file', file, 'src/stale.ts').status, 3);
+  });
+
+  it('treats "#" as a comment only in a branches file', () => {
+    const r = repo.run('--branches', '#77', 'src/held.ts');
+    assert.equal(r.status, 2, r.stderr);
+    assert.match(r.stderr, /No remote branch "#77"/);
+  });
+
+  it('counts refs that were not checked in the "not held" line', () => {
+    const r = repo.run('src/landed.ts');
+    assert.match(r.stderr, /not held by the \d+ scanned refs \(1 not comparable and not checked;/);
   });
 
   it('has a stable JSON shape', () => {
@@ -229,6 +267,7 @@ describe('occupied.mjs', () => {
     assert.equal(r.status, 0);
     assert.match(r.stdout, /"not held" covers only the scanned refs/);
     assert.match(r.stdout, /unpushed work/);
+    assert.match(r.stdout, /--all-branches +also scan the branches excluded by default: .*evidence\/\*/);
   });
 
   it('changes no ref, index or worktree file', () => {
@@ -243,11 +282,11 @@ describe('occupied.mjs', () => {
     assert.deepEqual(state(), before);
   });
 
-  it('warns that a shallow repository may over-report', () => {
+  it('warns what a shallow repository can get wrong', () => {
     const clone = tempDir();
     execFileSync('git', ['clone', '-q', '--depth', '1', `file://${repo.root}`, clone], { env: baseEnv });
     const r = spawnSync(process.execPath, [script], { cwd: clone, env: baseEnv, encoding: 'utf8' });
     assert.equal(r.status, 0, r.stderr);
-    assert.match(r.stderr, /shallow.*over-report/);
+    assert.match(r.stderr, /shallow.*over-report.*not comparable.*not checked/);
   });
 });

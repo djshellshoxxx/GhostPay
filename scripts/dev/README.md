@@ -64,7 +64,7 @@ Run it before you edit a file, to see whether a branch not yet in the base alrea
 node scripts/agent/occupied.mjs scripts/dev packages/sdk/src
 ```
 
-It exits 0 when no scanned branch holds the paths, 3 when at least one does, and 2 on an error. It reads the remote-tracking refs as last fetched and does not fetch. By default it scans branches whose tip is at most 14 days old. "Not held" covers only the scanned refs and says nothing about unpushed work. A shallow clone can over-report. `--help` lists the options.
+It exits 0 when no scanned branch holds the paths, 3 when at least one does, and 2 on an error. It reads the remote-tracking refs as last fetched and does not fetch. By default it scans branches whose tip is at most 14 days old. "Not held" covers only the scanned refs and says nothing about unpushed work. A shallow clone can over-report, and it can also make refs not comparable with the base; those refs are not checked, so it can under-report too. `--help` lists the options.
 
 ## nonroot-run.sh
 

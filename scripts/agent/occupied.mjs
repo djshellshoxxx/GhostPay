@@ -9,14 +9,15 @@ const DEFAULT_EXCLUDES = ['automation/ghostpay-integration-lock', 'automation/gh
 const USAGE = `Usage: node scripts/agent/occupied.mjs [options] [--] [path or directory prefix ...]
 
 Which live remote branches hold these paths, from local Git objects only (no fetch).
-Paths are relative to the repository root. Without paths the full table is printed.
+Paths are relative to the repository root; a trailing "/**" is ignored and no other "*" is accepted.
+Without paths the full table is printed.
 
   --base REF             compare with this ref (default origin/main)
   --since-days N         scan branches whose tip is at most N days old (default 14)
   --branches a,b         also scan these branches, whatever their age or exclusion
   --branches-file FILE   same, one branch per line ("#" starts a comment line)
   --exclude GLOB         skip matching branches (repeatable; "*" also matches "/")
-  --all-branches         keep the default exclusions: ${DEFAULT_EXCLUDES.join(', ')}
+  --all-branches         also scan the branches excluded by default: ${DEFAULT_EXCLUDES.join(', ')}
   --json                 machine-readable output
 
 Exit status with paths: 0 none held, 3 at least one held. Without paths: 0.
@@ -25,7 +26,7 @@ Exit status with paths: 0 none held, 3 at least one held. Without paths: 0.
 
 function parseArgs(argv) {
   const opts = { base: 'origin/main', sinceDays: 14, branches: [], excludes: [], all: false, json: false, paths: [] };
-  const names = (list) => list.map((s) => s.trim()).filter((s) => s && !s.startsWith('#'));
+  const names = (list) => list.map((s) => s.trim()).filter(Boolean);
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const next = () => {
@@ -42,7 +43,10 @@ function parseArgs(argv) {
       if (!/^\d+$/.test(v)) throw new Error('--since-days needs a whole number');
       opts.sinceDays = Number(v);
     } else if (a === '--branches') opts.branches.push(...names(next().split(',')));
-    else if (a === '--branches-file') opts.branches.push(...names(readFileSync(next(), 'utf8').split('\n')));
+    else if (a === '--branches-file') {
+      const listed = names(readFileSync(next(), 'utf8').split('\n'));
+      opts.branches.push(...listed.filter((s) => !s.startsWith('#')));
+    }
     else if (a === '--exclude') opts.excludes.push(next());
     else if (a === '--all-branches') opts.all = true;
     else if (a === '--json') opts.json = true;
@@ -51,9 +55,13 @@ function parseArgs(argv) {
     else opts.paths.push(a);
   }
   opts.paths = opts.paths.map((p) => {
-    const path = p.replace(/^(\.\/)+/, '').replace(/\/+$/, '');
+    // docs/ai/ACTIVE_WORK.md writes owned directories as "dir/**".
+    const path = p
+      .replace(/\/{2,}/g, '/')
+      .replace(/^(\.\/)+/, '')
+      .replace(/(\/\*\*)*\/?$/, '');
     // Such a path would match nothing and read as "not held".
-    if (!path || path.startsWith('/') || path.split('/').some((part) => part === '.' || part === '..'))
+    if (!path || path.startsWith('/') || /\*|(^|\/)\.\.?(\/|$)/.test(path))
       throw new Error(`Not a repository-relative path: ${JSON.stringify(p)}`);
     return path;
   });
@@ -102,22 +110,27 @@ function selectRefs(opts, baseSha) {
     if (!found.length) throw new Error(`No remote branch ${JSON.stringify(wanted)}`);
     found.forEach((r) => named.add(r.refname));
   }
-  const excludes = [...(opts.all ? [] : DEFAULT_EXCLUDES), ...opts.excludes].map(globRegExp);
+  const byUser = opts.excludes.map(globRegExp);
   const cutoff = Date.now() / 1000 - opts.sinceDays * 86400;
+  const byDefault = opts.all ? [] : DEFAULT_EXCLUDES.map(globRegExp);
   const selected = [];
   const excluded = [];
+  const defaultOnly = new Set();
   for (const ref of all) {
     if (!unmerged.has(ref.refname)) continue;
     if (!named.has(ref.refname)) {
       if (ref.date < cutoff) continue;
-      if (excludes.some((re) => re.test(ref.branch) || re.test(ref.name))) {
+      const matched = (res) => res.some((re) => re.test(ref.branch) || re.test(ref.name));
+      const user = matched(byUser);
+      if (user || matched(byDefault)) {
         excluded.push(ref.name);
+        if (!user) defaultOnly.add(ref.name);
         continue;
       }
     }
     selected.push({ ...ref, named: named.has(ref.refname) });
   }
-  return { selected, excluded };
+  return { selected, excluded, defaultOnly };
 }
 
 function baseTree(sha) {
@@ -160,7 +173,7 @@ function main() {
   }
   const baseSha = git(['rev-parse', '--verify', '--end-of-options', `${opts.base}^{commit}`]).trim();
   const shallow = git(['rev-parse', '--is-shallow-repository']).trim() === 'true';
-  const { selected, excluded } = selectRefs(opts, baseSha);
+  const { selected, excluded, defaultOnly } = selectRefs(opts, baseSha);
   const tree = baseTree(baseSha);
   const wanted = opts.paths.map(toBytes);
   const matches = (path) => !wanted.length || wanted.some((w) => path === w || path.startsWith(`${w}/`));
@@ -181,8 +194,11 @@ function main() {
   }
   const scanned = selected.length - notComparable.length;
 
-  if (shallow) console.error('warning: shallow repository, results may over-report');
-  if (excluded.length) console.error(`excluded (use --all-branches to scan): ${excluded.join(' ')}`);
+  if (shallow)
+    console.error('warning: shallow repository, results may over-report and refs may be not comparable (not checked)');
+  const report = (label, names) => names.length && console.error(`${label}: ${names.join(' ')}`);
+  report('excluded by default (use --all-branches to scan)', excluded.filter((n) => defaultOnly.has(n)));
+  report('excluded by --exclude', excluded.filter((n) => !defaultOnly.has(n)));
   if (notComparable.length) console.error(`not comparable with ${opts.base}: ${notComparable.join(' ')}`);
   if (opts.json) {
     const out = {
@@ -201,7 +217,9 @@ function main() {
       console.log(`${h.branch}  ${h.sha.slice(0, 9)}  ${h.date.slice(0, 10)}  ${h.paths.length} path(s)`);
       for (const p of h.paths) console.log(`  ${shown(p)}`);
     }
-    if (!holders.length) console.error(`not held by the ${scanned} scanned refs (unpushed work is not visible)`);
+    const unchecked = notComparable.length ? `${notComparable.length} not comparable and not checked; ` : '';
+    const none = `not held by the ${scanned} scanned refs`;
+    if (!holders.length) console.error(`${none} (${unchecked}unpushed work is not visible)`);
   }
   if (namedNotComparable) return 2;
   return wanted.length && holders.length ? 3 : 0;
