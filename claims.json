@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-24T12:40:58Z",
+  "updated_at": "2026-12-24T12:42:15Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -597,6 +597,28 @@
       "dependencies": "Report only for packages/contracts and for files held by PRs #1082-#1102 or lanes C2-C4. manifest.ts is also listed in P-M4 (2026-11-28); heads are rechecked before any edit there. journal, sweep, scan and backup files are not edited.",
       "acceptance": "Each finding has a concrete trigger, a test that fails before the fix and passes after it, and an independent refutation review.",
       "integration": "one PR, handed to lane C1; C5 does not merge"
+    },
+    {
+      "id": "W3-CODEHASH",
+      "title": "Read and pin canonical announcer and registry code on the enabled testnets",
+      "worker": "ghostpay-swarm-03",
+      "status": "active",
+      "branch": "claude-web-03/canonical-contract-evidence",
+      "base": "7c72d5dab",
+      "paths": [
+        "scripts/lib/canonical-contracts.mjs",
+        "scripts/testnet/canonical-contracts.json",
+        "scripts/testnet/verify-canonical-contracts.mjs",
+        "scripts/testnet/verify-canonical-contracts.test.mjs",
+        "packages/chain-adapters/config/matrix.json",
+        "docs/operators/chain-matrix.md",
+        "docs/operators/testnet-runbook.md",
+        "docs/chains/SOURCES-2026-12-24.md"
+      ],
+      "notes": "Read only. No deployment, no chain flag change, no CI change.",
+      "coordinator": "ghostpay-swarm-03",
+      "heartbeat_at": "2026-12-24T12:42:15Z",
+      "claimed_at": "2026-12-24T12:42:15Z"
     }
   ],
   "observed_external": [
