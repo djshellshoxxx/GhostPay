@@ -13,7 +13,10 @@ const listeners = new Set<Listener>();
 const MAX_LOCK_DEPTH = 8;
 /** Listeners subscribed while a broadcast runs are locked in later rounds; a chain of them is cut off after this many. */
 const MAX_BROADCAST_ROUNDS = 8;
-/** What an unknown reason becomes. 'manual' is the stricter of the two: it also wipes what an idle lock would keep. */
+/**
+ * What an unknown reason becomes. Subscribers are called without the reason (AppShell keeps it in its own state), so the
+ * fallback only decides how the lock is announced; 'manual' is the explicit-lock wording, not the idle-timeout one.
+ */
 const FALLBACK_LOCK_REASON: AppLockReason = 'manual';
 let activeLockDepth = 0;
 
