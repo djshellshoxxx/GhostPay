@@ -20,7 +20,7 @@ import { placeScanMatch, sharedRouterAddresses } from '../lib/scanMatches';
 import { browserStorage, createWindowedScanClient, describeScanDisclosureMessages, guardScanClient, loadScanPrivacy, openScanClients, openSettingsScanRpc, planScan, SCAN_PRIVACY_KEY, SCAN_ROUTE_CHANGED } from '../lib/scanPrivacy';
 import { PRIVACY_TRANSFER_WINDOW_BLOCKS, loadScanLanes, SCAN_LANES_KEY, type AnonymitySet } from '../lib/scanSpam';
 import { useServices } from '../lib/services';
-import { captureSessionGuard, revealViewingKey, subscribeSession } from '../lib/session';
+import { captureSessionGuard, revealViewingKey, subscribeSession, type SessionPublic } from '../lib/session';
 import { recordFromObservedMatch } from '../lib/reconciliationLedger';
 import { createCurrentReconciliationVault } from '../lib/reconciliationVault';
 import { subscribeAppLock } from '../lib/appLock';
@@ -123,6 +123,12 @@ function describePrivacySet(a: AnonymitySet, t: T): string {
 export const AUTO_RESCAN_MIN_MS = 60_000;
 export const AUTO_RESCAN_MAX_MS = 90_000;
 
+/**
+ * Start blocks the user typed, per key set and chain, in memory only. Kept outside the view and never reset by it, so a
+ * later default cannot replace one: it survives deep scan, setting and RPC changes and a visit to Settings.
+ */
+const typedStarts = new WeakMap<SessionPublic, Readonly<Record<number, string>>>();
+
 export function Scan(): ReactNode {
   const t = useScanT();
   const latestT = useLatestScanT(t);
@@ -134,7 +140,13 @@ export function Scan(): ReactNode {
   const [chainId, setChainId] = useState<number>(() => snapshot?.chainId ?? services.chains[0]?.chainId ?? 84532);
   const startInput = useRef<HTMLInputElement>(null);
   // Empty means: begin at the router's deployment block (or where the saved history being replaced began).
-  const [start, setStart] = useState('');
+  const [, setStartRevision] = useState(0);
+  const start = (app.session === undefined ? undefined : typedStarts.get(app.session)?.[chainId]) ?? '';
+  const setStart = (value: string): void => {
+    if (app.session === undefined) return;
+    typedStarts.set(app.session, { ...typedStarts.get(app.session), [chainId]: value });
+    setStartRevision((revision) => revision + 1);
+  };
   const [resume, setResume] = useState(true);
   const [deepScan, setDeepScan] = useState(false);
   const [running, setRunning] = useState(false);
@@ -268,7 +280,6 @@ export function Scan(): ReactNode {
     setClearing(false);
     setPrivateData(undefined);
     setSessionOnly(false);
-    setStart('');
     const context = privateContext;
     const scope = privateScope;
     if (context === undefined || scope === undefined || app.session === undefined) {
@@ -943,7 +954,6 @@ export function Scan(): ReactNode {
         setStartNote(undefined);
         setPrivacyNote(undefined);
         setPrivateStatus('notStarted');
-        setStart('');
         setResume(false);
         app.announce(latestT.current('scan.checkpoint.cleared'));
       } catch (cause) {
