@@ -1,5 +1,6 @@
 import { parseStrictJson } from '@ghostpay/invoice-schema';
 import { keccak256, toBytes } from 'viem/utils';
+import { decodeGuards, encodeGuards } from './attemptJournalGuards';
 import { journalFileSizeLimit, openJournalBackup, sealJournal } from './attemptJournalPortable';
 import { UserFacingError } from './errors';
 import { enablePaymentGuards, readJournalCopies, updateJournalSnapshot } from './attemptJournalStorage';
@@ -14,7 +15,13 @@ export const ATTEMPT_JOURNAL_EVENT = 'ghostpay:wallet-attempts';
 export const ATTEMPT_JOURNAL_LOCK = 'ghostpay:durable-wallet-attempts:v1';
 const MAX_ATTEMPTS = 128;
 const MAX_BYTES = 100_000;
-export const MAX_ATTEMPT_JOURNAL_PLAINTEXT_BYTES = 2 * MAX_BYTES + 3; // Two lists, two brackets and a comma.
+/**
+ * Dismissed payments keep a permanent duplicate guard, bounded separately from active history. Nothing is ever
+ * evicted: at either bound, clearing or restoring another payment refuses and its record stays where it was.
+ */
+export const MAX_DISMISSED_PAYMENTS = 10_000;
+const MAX_DISMISSED_BYTES = 5_000_000;
+export const MAX_ATTEMPT_JOURNAL_PLAINTEXT_BYTES = MAX_BYTES + MAX_DISMISSED_BYTES + 3; // Two lists, two brackets and a comma.
 export const MAX_ATTEMPT_JOURNAL_FILE_BYTES = journalFileSizeLimit(MAX_ATTEMPT_JOURNAL_PLAINTEXT_BYTES);
 /** Bound on user-linked replacement hashes per record. */
 export const MAX_REPLACEMENTS = 8;
@@ -129,7 +136,7 @@ export function browserAttemptLocks(bounded = true): AttemptLockManager {
 let lockedStorage: AttemptStorage | undefined;
 let stagedStorage: AttemptStorage | undefined;
 // Confirmation dismisses a payment from active history only. A second bounded row retains
-// the complete evidence under the same Web Lock and strict IndexedDB transaction.
+// its evidence (see attemptJournalGuards) under the same Web Lock and strict IndexedDB transaction.
 const dismissedPayments = new WeakMap<AttemptStorage, readonly WalletAttempt[]>();
 function requiredStorage(storage?: AttemptStorage): AttemptStorage {
   return storage ?? lockedStorage ?? fail();
@@ -205,10 +212,12 @@ function mergeRecords(
   existing: readonly WalletAttempt[], incoming: readonly WalletAttempt[], maxAttempts = MAX_ATTEMPTS,
 ): readonly WalletAttempt[] {
   const merged = [...existing];
+  // Indexed by id: dismissed guards make these lists thousands long.
+  const positions = new Map(merged.map((a, i) => [a.id, i]));
   for (const record of incoming) {
-    const index = merged.findIndex((a) => a.id === record.id);
+    const index = positions.get(record.id) ?? -1;
     const current = index < 0 ? undefined : merged[index];
-    if (current === undefined) { merged.push(record); continue; }
+    if (current === undefined) { positions.set(record.id, merged.length); merged.push(record); continue; }
     if (JSON.stringify(current) === JSON.stringify(record)) continue;
     if (!sameAction(current, record) || (current.txDigest !== undefined && record.txDigest !== undefined && current.txDigest !== record.txDigest)) return fail();
     const txDigest = current.txDigest ?? record.txDigest;
@@ -375,7 +384,7 @@ export function readAttempts(storage?: AttemptStorage): readonly WalletAttempt[]
   if (storage !== undefined) {
     const active = activeRecords(storage);
     const dismissed = dismissedPayments.get(storage);
-    return dismissed?.length ? mergeRecords(active, dismissed, 2 * MAX_ATTEMPTS) : active;
+    return dismissed?.length ? mergeRecords(active, dismissed, MAX_ATTEMPTS + MAX_DISMISSED_PAYMENTS) : active;
   }
   const store = browserAttemptStorage() ?? fail();
   const durable = readStore(store);
@@ -387,11 +396,21 @@ function activeRecords(storage: AttemptStorage): readonly WalletAttempt[] {
   return mergeRecords(readStore(storage), readReturnedAttempts(storage));
 }
 
+/** Reads the compact row and the original array of full records, which the next write replaces. */
 function parseDismissed(raw: unknown): readonly WalletAttempt[] {
   if (raw === undefined) return [];
   if (typeof raw !== 'string') return fail();
-  const records = parseRaw(raw);
-  if (records.some((record) => record.kind !== 'payment')) return fail();
+  if (raw.length > MAX_DISMISSED_BYTES || new TextEncoder().encode(raw).byteLength > MAX_DISMISSED_BYTES) return fail();
+  let data: unknown;
+  try { data = parseStrictJson(raw); } catch { return fail(); }
+  if (Array.isArray(data)) {
+    const records = parseRaw(raw); // The original row keeps its original bounds.
+    if (records.some((record) => record.kind !== 'payment')) return fail();
+    return records;
+  }
+  const records = decodeGuards(data);
+  if (records === undefined || records.length > MAX_DISMISSED_PAYMENTS || !records.every(validAttempt) ||
+    new Set(records.map((a) => a.id)).size !== records.length) return fail();
   return records;
 }
 
@@ -402,14 +421,14 @@ function partitionReturned(
 ): { dismissed: readonly WalletAttempt[]; retained: readonly WalletAttempt[] } {
   const late = returned.filter((a) => dismissed.some((d) => d.id === a.id) && !active.some((d) => d.id === a.id));
   if (late.length === 0) return { dismissed, retained: returned };
-  const updated = mergeRecords(dismissed, late);
-  assertCompletionCapacity(updated);
+  const updated = mergeRecords(dismissed, late, MAX_ATTEMPTS + MAX_DISMISSED_PAYMENTS);
+  assertGuardCapacity(updated);
   return { dismissed: updated, retained: returned.filter((a) => !late.includes(a)) };
 }
 
 function retainPayments(previous: readonly WalletAttempt[], removed: readonly WalletAttempt[]): readonly WalletAttempt[] {
-  const next = mergeRecords(previous, removed.filter((a) => a.kind === 'payment'));
-  assertCompletionCapacity(next);
+  const next = mergeRecords(previous, removed.filter((a) => a.kind === 'payment'), Number.POSITIVE_INFINITY);
+  assertGuardCapacity(next);
   return next;
 }
 
@@ -533,9 +552,9 @@ async function updateBrowserJournal<T>(
             parseRaw(raw);
             dismissed = dismissed.filter((a) => !ids.has(a.id));
           }
-          assertCompletionCapacity(dismissed);
+          assertGuardCapacity(dismissed);
         }
-        return { result, snapshot: raw, ...(archived === undefined && !dismissed.length ? {} : { dismissed: JSON.stringify(dismissed) }) };
+        return { result, snapshot: raw, ...(archived === undefined && !dismissed.length ? {} : { dismissed: encodeGuards(dismissed) }) };
       } finally {
         dismissedPayments.delete(staged);
         stagedStorage = undefined;
@@ -632,10 +651,18 @@ export async function migrateBrowserAttempts(): Promise<void> {
  * headroom; returned-hash retention and retry remain necessary. Do not apply this guard to actual hash persistence.
  */
 function completionCapacityFits(records: readonly WalletAttempt[]): boolean {
-  const completed = records.map((record) => record.status === 'unknown'
-    ? { ...record, status: 'submitted', hash: `0x${'0'.repeat(64)}` }
-    : record);
-  return JSON.stringify(completed).length <= MAX_BYTES;
+  return JSON.stringify(records.map(completedShape)).length <= MAX_BYTES;
+}
+
+function completedShape(record: WalletAttempt): WalletAttempt {
+  return record.status === 'unknown' ? { ...record, status: 'submitted', hash: `0x${'0'.repeat(64)}` } : record;
+}
+
+/** The same budget for dismissed guards, against their own bounds and stored form. */
+function assertGuardCapacity(records: readonly WalletAttempt[]): void {
+  if (records.length > MAX_DISMISSED_PAYMENTS || encodeGuards(records.map(completedShape)).length > MAX_DISMISSED_BYTES) {
+    throw new UserFacingError({ key: 'error.duplicateAttemptJournal.dismissedPaymentsFull' });
+  }
 }
 
 function assertCompletionCapacity(records: readonly WalletAttempt[]): void {
@@ -745,7 +772,7 @@ export function finishAttempt(attempt: WalletAttempt, hash: string, storage?: At
   if (previous === undefined) {
     const dismissed = dismissedPayments.get(store);
     if (dismissed?.some((a) => a.id === attempt.id)) {
-      dismissedPayments.set(store, mergeRecords(dismissed, [next]));
+      dismissedPayments.set(store, mergeRecords(dismissed, [next], Number.POSITIVE_INFINITY));
       return;
     }
   }
@@ -863,7 +890,7 @@ export function exportAttemptJournal(
     if (owner !== undefined && !visible.length && !hidden.length) {
       throw new UserFacingError({ key: 'walletAttempts.noneForWallet' });
     }
-    return JSON.stringify([visible, hidden]);
+    return `[${JSON.stringify(visible)},${encodeGuards(hidden)}]`;
   }));
 }
 
@@ -872,7 +899,8 @@ export function parseAttemptJournalBackup(plain: string): readonly [readonly Wal
   if (typeof plain !== 'string' || plain.length > MAX_ATTEMPT_JOURNAL_PLAINTEXT_BYTES) return fail();
   let payload: unknown;
   try { payload = parseStrictJson(plain); } catch { return fail(); }
-  if (!Array.isArray(payload) || payload.length !== 2 || !payload.every(Array.isArray)) return fail();
+  // The second list is compact guards, or full records in a backup written by an earlier build.
+  if (!Array.isArray(payload) || payload.length !== 2 || !Array.isArray(payload[0])) return fail();
   return [parseRaw(JSON.stringify(payload[0])), parseDismissed(JSON.stringify(payload[1]))];
 }
 
@@ -966,7 +994,7 @@ export async function diagnoseAttemptJournal(): Promise<AttemptJournalDiagnostic
       const stored = copies.reduce<readonly WalletAttempt[]>((union, copy) => mergeRecords(union, copy.records ?? []), []);
       const partition = partitionReturned(stored, dismissed, readReturnedAttempts());
       const finalUnion = mergeRecords(stored, partition.retained);
-      mergeRecords(finalUnion, partition.dismissed, 2 * MAX_ATTEMPTS);
+      mergeRecords(finalUnion, partition.dismissed, MAX_ATTEMPTS + MAX_DISMISSED_PAYMENTS);
       const finalRaw = JSON.stringify(finalUnion);
       if (
         finalUnion.length > MAX_ATTEMPTS ||
@@ -1003,4 +1031,4 @@ export function subscribeAttempts(listener: () => void): () => void {
   };
 }
 
-// i18n-use: error.duplicateAttemptJournal.theWalletAttemptJournalIsUnavailableOrInvalidNoNew error.duplicateAttemptJournal.aPreviousWalletAttemptForThisActionAlreadyExistsIn error.duplicateAttemptJournal.theWalletAttemptJournalReachedItsSafetyLimitReviewAnd error.duplicateAttemptJournal.explicitConfirmationIsRequiredToClearAWalletAttempt error.duplicateAttemptJournal.locksUnavailable error.attemptStatus.replacementRecordChanged error.attemptStatus.replacementLimit
+// i18n-use: error.duplicateAttemptJournal.theWalletAttemptJournalIsUnavailableOrInvalidNoNew error.duplicateAttemptJournal.aPreviousWalletAttemptForThisActionAlreadyExistsIn error.duplicateAttemptJournal.theWalletAttemptJournalReachedItsSafetyLimitReviewAnd error.duplicateAttemptJournal.explicitConfirmationIsRequiredToClearAWalletAttempt error.duplicateAttemptJournal.locksUnavailable error.duplicateAttemptJournal.dismissedPaymentsFull error.attemptStatus.replacementRecordChanged error.attemptStatus.replacementLimit
