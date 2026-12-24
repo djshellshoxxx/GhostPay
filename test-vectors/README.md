@@ -191,12 +191,18 @@ Encrypted wallet-attempt journal backup, format v1 (`apps/web/src/lib/attemptJou
 - **Format frozen here:** the ASCII text `GhostPay.wallet-attempts.v1.scrypt-131072-8-1.aes-256-gcm.` followed by lowercase
   hex of a 16-byte salt, a 12-byte IV and the ciphertext with its 16-byte tag. The key is scrypt (N=2^17, r=8, p=1) over
   the NFKC passphrase; that leading text is the associated data.
-- **Plaintext:** `[active records, dismissed payment records]`, both as arrays of full records. This is a form that readers
-  must keep opening; it is not a statement about what the current export writes.
-- **Contents:** two valid files (every record kind and optional field with two dismissed payments; empty lists with a
-  passphrase that needs NFKC normalisation) and six refusals: wrong passphrase, one flipped ciphertext byte, one byte
-  short, cut to salt, IV and tag length, changed version and changed domain.
+- **Plaintext:** `[active records, dismissed payments]`. The active list is an array of full records. The current export
+  writes a non-empty second list as compact guards,
+  `{"version":2,"guards":[[id,key,chainId,account,createdAt,txDigest,hash,nonce,replacements], ...]}`, with absent trailing
+  members omitted and `null` for an absent member before a present one; an empty list is `[]`. Readers also keep opening
+  the earlier form, where the second list is an array of full records.
+- **Contents:** three valid files (every record kind and optional field with two dismissed payments as full records; empty
+  lists with a passphrase that needs NFKC normalisation; dismissed payments as compact guards with all members, omitted
+  trailing members and `null` before a present member, with the records they stand for) and seven refusals: wrong
+  passphrase, one flipped ciphertext byte, one byte short, cut to salt, IV and tag length, changed version, changed
+  domain, and an authentic file with an unknown guard version.
 - **Consumer:** `apps/web/src/lib/attemptJournal.vectors.test.ts` opens every valid file with the app codec, checks the
-  exact plaintext and that `parseAttemptJournalBackup` accepts it, checks that `sealJournal` reproduces the first file
-  from its salt and IV, checks each refusal and runs the generator in `--check` mode.
+  exact plaintext and the records `parseAttemptJournalBackup` returns, checks that `sealJournal` reproduces the first file
+  from its salt and IV, restores the compact guard file with `importAttemptJournal`, checks that the current guard encoder
+  writes the same text, checks each refusal and runs the generator in `--check` mode.
 - **Secrets:** TEST-ONLY. Passphrases, salts, IVs and record values are fixed synthetic values.
