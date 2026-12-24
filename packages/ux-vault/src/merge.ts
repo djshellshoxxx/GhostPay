@@ -48,6 +48,26 @@ function unionTags(a: readonly string[], b: readonly string[]): string[] {
   return [...new Set([...a, ...b])];
 }
 
+// Follow each chain from an unoccupied address back to its previous holders. Cycles and blocked moves
+// stay subject to the ordinary collision check. Validated books contain unique ids and destinations.
+function orderAddressMoves(local: readonly Contact[], incoming: readonly Contact[]): readonly Contact[] {
+  const key = (c: Contact): string => addressKey(c.network, c.address);
+  const current = new Map(local.map((c) => [c.id, key(c)]));
+  const occupied = new Set(current.values());
+  const known = incoming.filter((c) => current.has(c.id));
+  const pending = new Map(known.map((c) => [key(c), c]));
+  const ordered: Contact[] = [];
+  for (const first of known) {
+    if (occupied.has(key(first))) continue;
+    let next: Contact | undefined = first;
+    while (next !== undefined && pending.delete(key(next))) {
+      ordered.push(next);
+      next = pending.get(current.get(next.id)!);
+    }
+  }
+  return [...ordered, ...pending.values(), ...incoming.filter((c) => !current.has(c.id))];
+}
+
 /**
  * Merge or replace an address book with an already-validated incoming book (pure).
  *
@@ -59,6 +79,7 @@ function unionTags(a: readonly string[], b: readonly string[]): string[] {
  * 3. Different id, same network+address: treated as the same payee; local kept, tags unioned,
  *    incoming id discarded, reported as `duplicate-address`.
  * 4. Otherwise added; look-alike/confusable findings versus the merged book are reported as warnings.
+ * When the user explicitly chooses `incoming`, apply permitted address moves before adding new holders.
  * Fails with LIMIT (nothing applied) if the result would exceed {@link MAX_CONTACTS}.
  * @security Backups are untrusted input; the report must be shown to the user, and warnings reviewed.
  */
@@ -91,7 +112,8 @@ export function mergeBooks(
   const conflicts: MergeConflict[] = [];
   const warnings: (Finding & { newContactId: string })[] = [];
 
-  for (const inc of incoming.contacts) {
+  const ordered = policy === 'incoming' ? orderAddressMoves(work, incoming.contacts) : incoming.contacts;
+  for (const inc of ordered) {
     const byId = work.findIndex((c) => c.id === inc.id);
     const cur = byId >= 0 ? work[byId] : undefined;
     if (cur) {

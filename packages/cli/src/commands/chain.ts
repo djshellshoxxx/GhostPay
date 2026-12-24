@@ -6,7 +6,7 @@ import { parseTronAddress } from '@ghostpay/chain-tron';
 import { parseStrictJson } from '@ghostpay/invoice-schema';
 import { noPositionals, requireValue } from '../args.js';
 import { OUT_OPTS } from '../ctx.js';
-import { chainBoundary, configuredChain, MANIFEST_OPTS, manifestTrust, ONLINE_OPTS, readManifest, rpcSession, verifiedContext } from '../payment-context.js';
+import { chainBoundary, configuredChain, MANIFEST_OPTS, manifestTrust, ONLINE_OPTS, readManifest, readRpcEndpoint, resolveCliTorConfig, rpcSession, TOR_OPTS, verifiedContext } from '../payment-context.js';
 import { CliError, failError, usageError } from '../io.js';
 import { record } from '../payment-input.js';
 import type { Command } from './types.js';
@@ -45,7 +45,7 @@ export const chainCommands: readonly Command[] = [{
   }),
 }, {
   path: ['chain', 'recipient', 'inspect'], summary: 'validate public EVM/Solana meta-addresses, Bitcoin silent addresses or TRON addresses',
-  usage: 'ghostpay chain recipient inspect --family evm|bitcoin|solana|tron --in recipient.txt [--network mainnet|testnet] [--json]\n  Example: ghostpay chain recipient inspect --family bitcoin --network testnet --in recipient.txt --json\n  Validation checks format and checksums only. It proves neither recipient identity nor payment.',
+  usage: 'ghostpay chain recipient inspect --family evm|bitcoin|solana|tron --in recipient.txt [--network mainnet|testnet] [--json]\n  Example: ghostpay chain recipient inspect --family bitcoin --network testnet --in recipient.txt --json\n  Validation checks format and checksums only. It proves neither recipient identity nor payment. Solana reports the meta-address cluster and refuses mainnet.',
   opts: { family: 'value', in: 'value', network: 'value' },
   handler: async (ctx, a) => chainBoundary(async () => {
     noPositionals(a);
@@ -58,7 +58,14 @@ export const chainCommands: readonly Command[] = [{
     let canonical: string;
     let detectedNetwork: string | undefined;
     if (family === 'evm') canonical = encodeEvmMeta(decodeEvmMeta(text));
-    else if (family === 'solana') canonical = encodeSolanaMeta(decodeSolanaMeta(text));
+    else if (family === 'solana') {
+      const meta = decodeSolanaMeta(text);
+      if (meta.cluster === 'mainnet')
+        throw new CliError('unsupported', 'CHAIN_DISABLED', 'Solana mainnet recipients are refused: experimental chains are testnet-only.',
+          'Ask the recipient for an st:sol: meta-address on devnet, testnet or localnet.');
+      canonical = encodeSolanaMeta(meta);
+      detectedNetwork = meta.cluster;
+    }
     else if (family === 'tron') canonical = parseTronAddress(text);
     else if (family === 'bitcoin') {
       const parsed = decodeSilentPaymentAddress(text, network);
@@ -153,12 +160,12 @@ function parseCheckpoint(value: unknown): HeaderCheckpoint {
 
 export const diagnosticsRpcCommands: readonly Command[] = [{
   path: ['diagnostics', 'rpc'], summary: 'check RPC reachability, chain identity and current block without trusting the provider',
-  usage: 'ghostpay diagnostics rpc --chain CHAIN_ID --online --rpc-file rpc.txt [--secondary-rpc-file second.txt] [--out report.json] [--json]\n  Example: ghostpay diagnostics rpc --chain 11155111 --online --rpc-file rpc.txt --json\n  Use --rpc-env NAME and --secondary-rpc-env NAME instead of the corresponding files on Windows. Endpoint files must be private (0600 on POSIX). Add --allow-insecure-localhost only for loopback HTTP. A responding endpoint is not proof of a trustworthy provider.',
+  usage: 'ghostpay diagnostics rpc --chain CHAIN_ID --online --rpc-file rpc.txt [--secondary-rpc-file second.txt] [--tor] [--tor-proxy socks5h://127.0.0.1:9050] [--out report.json] [--json]\n  Example: ghostpay diagnostics rpc --chain 11155111 --online --rpc-file rpc.txt --tor --json\n  Use --rpc-env NAME and --secondary-rpc-env NAME instead of the corresponding files on Windows. Endpoint files must be private (0600 on POSIX). Add --allow-insecure-localhost only for loopback HTTP. Use --tor (or GHOSTPAY_TOR_ENABLED=1) to route via SOCKS5h with remote DNS and support v3 .onion endpoints. A responding endpoint is not proof of a trustworthy provider.',
   opts: { chain: 'value', ...ONLINE_OPTS, ...OUT_OPTS },
   handler: async (ctx, a) => chainBoundary(async () => {
     noPositionals(a);
     const chain = configuredChain(a);
-    const session = await rpcSession(ctx, a, chain);
+    const session = await rpcSession(ctx, a, chain, 'health');
     const head = await session.client.blockNumber();
     if (head > MAX_PLAUSIBLE_HEAD) throw new CliError('network', 'RPC_FAILURE', 'RPC reported an implausible head.');
     const block = await session.client.getBlock(head);
@@ -176,5 +183,56 @@ export const diagnosticsRpcCommands: readonly Command[] = [{
     ctx.out({ ...output, ...(wrote ? { out: a.values.get('out') } : {}) },
       `RPC reachable on ${chain.name}, head ${head}. Provider trust is not established.${providersAgree === false ? ' Providers disagree or the secondary is stale.' : ''}`);
     return output.ok ? 0 : 1;
+  }),
+}, {
+  path: ['diagnostics', 'tor'], summary: 'check local Tor SOCKS5h proxy handshake, remote DNS mode and optional RPC reachability over Tor',
+  usage: 'ghostpay diagnostics tor --online [--tor-proxy socks5h://127.0.0.1:9050] [--chain CHAIN_ID --rpc-file rpc.txt] [--out report.json] [--json]\n  Example: ghostpay diagnostics tor --online --tor-proxy socks5h://127.0.0.1:9050 --json\n  Requires explicit --online consent. Contacts only the configured local SOCKS5h proxy (and optional private RPC endpoint over Tor); never contacts third-party IP-check services and never falls back to clearnet.',
+  opts: { online: 'flag', ...TOR_OPTS, chain: 'value', 'rpc-file': 'value', 'rpc-env': 'value', 'allow-insecure-localhost': 'flag', ...OUT_OPTS },
+  handler: async (ctx, a) => chainBoundary(async () => {
+    noPositionals(a);
+    if (!a.flags.has('online')) throw usageError('ONLINE_REQUIRED', 'this command needs explicit --online consent to probe the local Tor SOCKS5h proxy.');
+    const torConfig = resolveCliTorConfig(ctx, a, true);
+    if (ctx.io.createTorTransport === undefined) {
+      throw new CliError('network', 'TOR_UNAVAILABLE', 'Tor transport is not available in this runtime; refusing clearnet fallback.');
+    }
+    const hasRpc = a.values.has('rpc-file') || a.values.has('rpc-env');
+    let probe: { readonly url: string; readonly expectedChainId: number } | undefined;
+    if (hasRpc) {
+      const chain = configuredChain(a);
+      const url = await readRpcEndpoint(ctx, a, 'rpc', {
+        allowInsecureLocalhost: a.flags.has('allow-insecure-localhost'),
+        torEnabled: true,
+        allowOnion: torConfig.allowOnion,
+      });
+      probe = { url, expectedChainId: chain.chainId };
+    }
+    const tor = ctx.io.createTorTransport(torConfig);
+    const result = await tor.selfTest(probe === undefined ? {} : { probe });
+    const proxyCheck = result.checks.find((c) => c.id === 'proxy-handshake');
+    const dnsCheck = result.checks.find((c) => c.id === 'remote-dns');
+    const rpcCheck = result.checks.find((c) => c.id === 'probe-chain-id');
+    const output = {
+      ok: result.ok,
+      schemaVersion: 1,
+      transport: 'socks5h',
+      strict: torConfig.strict,
+      isolate: torConfig.isolate,
+      allowOnion: torConfig.allowOnion,
+      proxyReachable: proxyCheck?.ok === true,
+      remoteDnsEnforced: dnsCheck?.ok === true,
+      rpcChecked: probe !== undefined,
+      rpcChainMatches: probe === undefined ? null : rpcCheck?.ok === true,
+      checks: result.checks,
+      providerTrustEstablished: false,
+      checkedAt: ctx.io.nowSeconds(),
+    };
+    const wrote = await ctx.writeOut(a, `${JSON.stringify(output, null, 2)}\n`);
+    ctx.out(
+      { ...output, ...(wrote ? { out: a.values.get('out') } : {}) },
+      result.ok
+        ? 'Tor SOCKS5h self-test passed (remote DNS enforced; no clearnet fallback). Provider trust is not established.'
+        : 'Tor SOCKS5h self-test failed; requests over Tor are blocked.',
+    );
+    return result.ok ? 0 : 1;
   }),
 }];

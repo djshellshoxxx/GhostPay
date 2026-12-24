@@ -85,5 +85,6 @@ locally: it exits 0 on the fixed tree and exits 1 (ELSPROBLEMS, invalid `zod@4.6
 
 - Mutation testing (gambit) and mainnet-fork tests have no CI configuration.
 - The echidna install URL and checksum are unverified until a green nightly run.
-- No CodeQL, dependency review on PRs, or CODEOWNERS (see `docs/operators/release-and-verify.md`, open gaps).
+- No dependency review on PRs. `.github/CODEOWNERS` names the release-gate paths; it is enforced only once branch
+  protection on `main` requires code-owner review (`docs/handoffs/consolidation-20261118/BRANCH_PROTECTION.md`).
 - Integration only runs on PRs for the path filter above, so a change outside it relies on the nightly run.

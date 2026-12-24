@@ -4,10 +4,13 @@ import { loadBundledManifest } from './manifest';
 import { BUNDLED_MANIFESTS } from './bundledManifests';
 import { RELEASE_PUBLIC_KEYS } from './releaseKeys';
 import { localCheckpointStore } from './scanClient';
+import { torAwareRpcOptions } from './scanPrivacy';
 import type { Services } from './services';
 import { TagVault, MemoryTagStore, type TagStore } from './tags';
 import { discoverWallets } from './wallet';
 import { createBrowserScanWorker } from './workerFactory';
+import { IdbReconciliationVaultStore } from './reconciliationVault';
+import { purgeLegacyPrivateScanHistory } from './privateScanLifecycle';
 
 function safeStorage(): Storage | undefined {
   try {
@@ -31,15 +34,20 @@ export function loadDefaultManifest(
 }
 
 export function createDefaultServices(): Services {
+  purgeLegacyPrivateScanHistory(safeStorage());
   return {
     nowMs: () => Date.now(),
     sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
     fetchFn: (u, i) => fetch(u, i),
     loadManifest: (id) => loadDefaultManifest(id),
-    createRpc: (chain, url) => createClient(chain, url),
+    // Only a page served from a canonical v3 .onion origin may reach http://*.onion RPCs (authenticated by the onion key
+    // inside Tor), with Tor-aware timeouts; on clearnet pages this adds nothing and the https-only default stays.
+    createRpc: (chain, url, options) => createClient(chain, url, { ...torAwareRpcOptions('direct'), ...options }),
     discoverWallets: () => discoverWallets(window),
     createScanWorker: createBrowserScanWorker,
-    checkpoints: localCheckpointStore(safeStorage()),
+    // Only injected test/legacy clients use this interface. Never write plaintext cursors in the application.
+    checkpoints: localCheckpointStore(undefined),
+    privateScanStore: new IdbReconciliationVaultStore(),
     vault: new TagVault(makeStore()),
     baseUrl: () => `${window.location.origin}${window.location.pathname}`,
     chains: CHAINS.filter((c) => c.enabled),

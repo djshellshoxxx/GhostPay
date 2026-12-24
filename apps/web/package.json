@@ -10,6 +10,7 @@
     "postbuild": "node scripts/scan-bundle.mjs",
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "validate:deployments": "node scripts/validate-deployments.mjs",
     "test": "vitest run --coverage && vitest run --config vitest.nocov.config.ts",
     "test:e2e": "playwright test",
     "e2e:devnet": "bash ../../scripts/beta/browser-devnet.sh",
@@ -50,7 +51,7 @@
     "fast-check": "4.10.2",
     "jsdom": "30.1.3",
     "typescript": "5.9.3",
-    "vite": "8.3.5",
+    "vite": "8.4.4",
     "vitest": "5.0.5"
   }
 }

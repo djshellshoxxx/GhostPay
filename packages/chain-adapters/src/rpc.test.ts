@@ -11,13 +11,13 @@ const node = (chainHex = '0xaa36a7') => fakeTransport((m) => (m === 'eth_chainId
 const opts = { sleep: noSleep, random: () => 0.5 } as const;
 
 describe('validateRpcUrl', () => {
-  it('accepts https and wss', () => {
+  it('accepts https', () => {
     expect(validateRpcUrl(URL_OK)).toBe(URL_OK);
-    expect(validateRpcUrl('wss://rpc.example.test/ws')).toContain('wss://');
   });
   it.each([
     'http://rpc.example.test',
     'ws://rpc.example.test',
+    'wss://rpc.example.test/ws',
     'ftp://rpc.example.test',
     'file:///etc/passwd',
     'javascript:alert(1)',
@@ -32,9 +32,11 @@ describe('validateRpcUrl', () => {
     expect(() => validateRpcUrl(u)).toThrow(/RPC_URL_REJECTED/);
   });
   it('allows loopback http only with the explicit flag', () => {
-    for (const h of ['http://localhost:8545', 'http://127.0.0.1:8545', 'http://[::1]:8545', 'ws://localhost:8546']) {
+    for (const h of ['http://localhost:8545', 'http://127.0.0.1:8545', 'http://[::1]:8545']) {
       expect(() => validateRpcUrl(h, { allowInsecureLocalhost: true })).not.toThrow();
     }
+    // No transport speaks WebSocket, so loopback ws is refused even with the flag.
+    expect(() => validateRpcUrl('ws://localhost:8546', { allowInsecureLocalhost: true })).toThrow(/RPC_URL_REJECTED/);
     expect(() => validateRpcUrl('http://rpc.example.test', { allowInsecureLocalhost: true })).toThrow(/RPC_URL_REJECTED/);
     expect(() => validateRpcUrl('http://localhost.evil.test', { allowInsecureLocalhost: true })).toThrow(/RPC_URL_REJECTED/);
   });
@@ -43,6 +45,48 @@ describe('validateRpcUrl', () => {
       validateRpcUrl('https://alice:secret@rpc.example.test');
     } catch (e) {
       expect((e as Error).message).not.toMatch(/alice|secret|example/);
+    }
+  });
+  it('accepts canonical v3 .onion http URLs only with allowOnionHttp and enforces v3 checksum', () => {
+    const v3 = 'duckduckgogg42xjoc72x3sjasowoarfbgcmvfimaftt6twagswzczad.onion';
+    // Plain http .onion rejected without opt-in
+    expect(() => validateRpcUrl(`http://${v3}/rpc`)).toThrow(/RPC_URL_REJECTED/);
+    // Accepted with allowOnionHttp: true
+    expect(validateRpcUrl(`http://${v3}/rpc`, { allowOnionHttp: true })).toBe(`http://${v3}/rpc`);
+    expect(validateRpcUrl(`http://${v3}:8545/rpc`, { allowOnionHttp: true })).toBe(`http://${v3}:8545/rpc`);
+    expect(validateRpcUrl(`https://${v3}/rpc`, { allowOnionHttp: true })).toBe(`https://${v3}/rpc`);
+    expect(validateRpcUrl(`https://${v3}/rpc`)).toBe(`https://${v3}/rpc`);
+    // No transport speaks WebSocket: ws/wss stay refused even for a valid onion with the opt-in
+    expect(() => validateRpcUrl(`ws://${v3}/ws`, { allowOnionHttp: true })).toThrow(/RPC_URL_REJECTED/);
+    expect(() => validateRpcUrl(`wss://${v3}/ws`, { allowOnionHttp: true })).toThrow(/RPC_URL_REJECTED/);
+    // allowInsecureLocalhost does not open http .onion
+    expect(() => validateRpcUrl(`http://${v3}/rpc`, { allowInsecureLocalhost: true })).toThrow(/RPC_URL_REJECTED/);
+    // Still rejects clearnet http even with allowOnionHttp
+    expect(() => validateRpcUrl('http://rpc.example.test/rpc', { allowOnionHttp: true })).toThrow(/RPC_URL_REJECTED/);
+    // Rejects v2 (16-char), bad checksum, uppercase, percent-encoded, subdomains, credentials, fragments
+    const badCheck = `${v3.slice(0, 55)}${v3[55] === 'a' ? 'b' : 'a'}.onion`;
+    for (const bad of [
+      'http://propub3r6espa33w.onion/rpc',
+      'https://propub3r6espa33w.onion/rpc',
+      `http://${badCheck}/rpc`,
+      `https://${badCheck}/rpc`,
+      `http://${v3.toUpperCase()}/rpc`,
+      `https://${v3.toUpperCase()}/rpc`,
+      `http://%64uckduckgogg42xjoc72x3sjasowoarfbgcmvfimaftt6twagswzczad.onion/rpc`,
+      `http://sub.${v3}/rpc`,
+      `https://${v3}./rpc`,
+      'https://propub3r6espa33w.onion./rpc',
+      `http://user:pw@${v3}/rpc`,
+      `http://${v3}/rpc#frag`,
+    ]) {
+      try {
+        validateRpcUrl(bad, { allowOnionHttp: true });
+        throw new Error(`expected rejection for ${bad}`);
+      } catch (e) {
+        expect(e).toBeInstanceOf(ChainAdapterError);
+        expect((e as Error).message).toContain('RPC_URL_REJECTED');
+        expect((e as Error).message).not.toMatch(/duckduckgo|propub3r|user|pw|\.onion/i);
+      }
     }
   });
 });
@@ -87,6 +131,30 @@ describe('createClient', () => {
     expect(n).toBe(3);
     expect(sleeps).toEqual([50, 100]);
   });
+  it.each([
+    ['eth_sendRawTransaction', new Error('connection dropped')],
+    ['eth_sendRawTransaction', new ChainAdapterError('RPC_FAILURE', 'transport error or timeout')],
+    ['eth_sendRawTransaction', new RpcHttpError(503)],
+    ['eth_sendRawTransaction', new FakeRpcError(-32005)],
+    ['eth_sendTransaction', new RpcHttpError(429)],
+    ['personal_sendTransaction', new FakeRpcError(-32097)],
+    ['wallet_sendCalls', new Error('connection dropped')],
+  ] as const)('never retries %s after %s and keeps the next read guarded', async (method, failure) => {
+    const calls: string[] = [];
+    const sleep = vi.fn(noSleep);
+    const transport = fakeTransport((m) => {
+      calls.push(m);
+      if (m === 'eth_chainId') return '0xaa36a7';
+      if (m === 'eth_blockNumber') return '0x10';
+      throw failure;
+    });
+    const client = await createClient(SEPOLIA, URL_OK, { transport, sleep, retries: 5, chainRecheckMs: 0 });
+    await expect(client.request(method, [])).rejects.toMatchObject({ code: 'RPC_FAILURE' });
+    expect(sleep).not.toHaveBeenCalled();
+    expect(calls).toEqual(['eth_chainId', method]);
+    expect(await client.blockNumber()).toBe(16n);
+    expect(calls.slice(2)).toEqual(failure instanceof FakeRpcError ? ['eth_blockNumber'] : ['eth_chainId', 'eth_blockNumber']);
+  });
   it('bounds retries', async () => {
     let n = 0;
     const t: RpcTransport = { send: () => { n++; return Promise.reject(new RpcHttpError(500)); } };
@@ -95,6 +163,12 @@ describe('createClient', () => {
     n = 0;
     await expect(createClient(SEPOLIA, URL_OK, { transport: t, retries: 99, ...opts })).rejects.toThrow(ChainAdapterError);
     expect(n).toBe(6); // clamped to 5 retries
+    n = 0;
+    // Runaway guard: after 50 sends the transport answers 400 (not retried), so an unbounded loop fails the assertion below
+    // instead of hanging the suite.
+    const capped: RpcTransport = { send: () => { n++; return Promise.reject(new RpcHttpError(n > 50 ? 400 : 500)); } };
+    await expect(createClient(SEPOLIA, URL_OK, { transport: capped, retries: Number.NaN, ...opts })).rejects.toThrow(ChainAdapterError);
+    expect(n).toBe(1); // NaN must not mean "retry forever"
     n = 0;
     await expect(createClient(SEPOLIA, URL_OK, { transport: t, retries: -3, ...opts })).rejects.toThrow(ChainAdapterError);
     expect(n).toBe(1);
@@ -300,6 +374,13 @@ describe('fetchTransport (global fetch stubbed, no network)', () => {
     vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(stream(['{"a"', ':1}']), { status: 200 }))));
     expect(await fetchTransport.send(URL_OK, '{}', init)).toBe('{"a":1}');
   });
+  it('sends no credentials or referrer and bypasses the HTTP cache', async () => {
+    const f = vi.fn((...args: [string, RequestInit?]) => { void args; return Promise.resolve(new Response(stream(['{}']), { status: 200 })); });
+    vi.stubGlobal('fetch', f);
+    await fetchTransport.send(URL_OK, '{}', init);
+    const sent = f.mock.calls[0]?.[1];
+    expect(sent).toMatchObject({ credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store', redirect: 'error', method: 'POST' });
+  });
   it('enforces the streamed size cap', async () => {
     vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(stream(['x'.repeat(60), 'x'.repeat(60)]), { status: 200 }))));
     await expect(fetchTransport.send(URL_OK, '{}', init)).rejects.toThrow(/RESPONSE_TOO_LARGE/);
@@ -396,6 +477,18 @@ describe('createReconciledClient', () => {
     expect(await r.request('eth_getCode', ['0x0', 'latest'])).toBe('0x6001');
     expect(await r.blockNumber()).toBe(16n);
     expect(r.chainId).toBe(11155111);
+  });
+  it('sends a transaction to the primary once and refuses to cross-check it as a read', async () => {
+    const method = 'eth_sendRawTransaction';
+    const first = vi.fn(() => Promise.resolve('hash'));
+    const second = vi.fn(() => Promise.resolve('hash'));
+    const a = { ...await mkNode({}), request: first };
+    const b = { ...await mkNode({}), request: second };
+    expect(await createReconciledClient(a, b).request(method, [])).toBe('hash');
+    await expect(requestWithFallbackCheck(a, b, method, [])).rejects.toMatchObject({ code: 'RPC_FAILURE' });
+    await expect(createReconciledClient(a, b, { methods: [method] }).request(method, [])).rejects.toMatchObject({ code: 'RPC_FAILURE' });
+    expect(first).toHaveBeenCalledTimes(1);
+    expect(second).not.toHaveBeenCalled();
   });
   it('fails closed when the providers disagree, after one re-try', async () => {
     const a = await mkNode({ eth_getCode: '0x6001' });

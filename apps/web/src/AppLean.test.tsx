@@ -76,6 +76,31 @@ describe('one-EVM AppLean boundary', () => {
     expect(screen.getByText('These seller keys have no backup')).toBeTruthy();
   });
 
+  it('checks storage on lean Seller keys, asking for persistence only after explicit consent', async () => {
+    const persisted = vi.fn(() => Promise.resolve(false));
+    const persist = vi.fn(() => Promise.resolve(false));
+    const estimate = vi.fn(() => Promise.resolve({ usage: 9, quota: 10 }));
+    Object.defineProperty(navigator, 'storage', { value: { persisted, persist, estimate }, configurable: true });
+    try {
+      generateSession();
+      const user = userEvent.setup();
+      renderWith(<AppLean />);
+      expect(persisted).not.toHaveBeenCalled();
+      await user.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('button', { name: 'Seller keys' }));
+      const storage = screen.getByRole('region', { name: 'Browser storage (not a backup)' });
+      expect(await within(storage).findByText('Little space left')).toBeTruthy();
+      expect(persist).not.toHaveBeenCalled();
+      await user.click(within(storage).getByRole('button', { name: 'Ask this browser to keep storage for this site' }));
+      expect(await within(storage).findByText(/The browser did not agree/)).toBeTruthy();
+      expect(persist).toHaveBeenCalledOnce();
+      expect(screen.getByText('These seller keys have no backup')).toBeTruthy();
+      expect(screen.queryByTestId('backup-panel')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Download encrypted tag archive' })).toBeNull();
+    } finally {
+      Reflect.deleteProperty(navigator, 'storage');
+    }
+  });
+
   it('retains the create-invoice backup gate', async () => {
     generateSession();
     const user = userEvent.setup();
@@ -162,5 +187,26 @@ describe('one-EVM AppLean boundary', () => {
     expect(hasSession()).toBe(true);
     expect(getSessionPublic()?.metaAddress).toBe(replacement?.metaAddress);
     expect(screen.getByText('These seller keys have no backup')).toBeTruthy();
+  });
+});
+
+describe('shared browser self-check footer', () => {
+  it.each([
+    ['lean', <AppLean key="lean" />],
+    ['full', <App key="full" />],
+  ] as const)('shows the same self-check region in the %s build footer on every view', async (_profile, app) => {
+    const user = userEvent.setup();
+    renderWith(app);
+    const footer = screen.getByRole('contentinfo');
+    const region = within(footer).getByRole('region', { name: 'Browser self-checks' });
+    // The CDL brand lives in this one shared footer and opens only the local script-free guide section.
+    const brand = within(footer).getByRole('link', { name: 'Circuit Drift Labs (opens in a new tab)' });
+    expect([brand.getAttribute('href'), brand.getAttribute('target'), brand.getAttribute('rel')]).toEqual(['./help.html#circuit-drift-labs', '_blank', 'noopener noreferrer']);
+    await waitFor(() => { expect(region.textContent).not.toContain('Checking local browser capabilities'); });
+    const nav = screen.getByRole('navigation', { name: 'Main' });
+    for (const view of ['Pay', 'Settings', 'Home']) {
+      await user.click(within(nav).getByRole('button', { name: view }));
+      expect(within(screen.getByRole('contentinfo')).getByRole('region', { name: 'Browser self-checks' })).toBe(region);
+    }
   });
 });

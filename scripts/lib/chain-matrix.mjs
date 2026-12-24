@@ -26,7 +26,7 @@ const deployment = (value) => exactKeys(value, ['manifest', 'sha256', 'readback'
   && https(value.readback);
 
 /** Validate every configured chain, token and feed. Release mode rejects pending required cells. */
-export function validateChainMatrix(matrix, config, { release = false } = {}) {
+export function validateChainMatrix(matrix, config, { release = false, onPending } = {}) {
   const errors = [];
   const error = (path, message) => errors.push(`${path}: ${message}`);
   if (!exactKeys(matrix, ['schemaVersion', 'chains']) || matrix.schemaVersion !== 1 || !Array.isArray(matrix.chains)) {
@@ -48,7 +48,10 @@ export function validateChainMatrix(matrix, config, { release = false } = {}) {
       if (value.status === 'n/a' && value.value !== null) error(path, 'n/a value must be null');
     }
     if (value.value !== null && !valid(value.value, value.status === 'verified')) error(path, 'invalid value');
-    if (required && value.status !== 'verified') error(path, 'required release cell is not verified');
+    if (required && value.status !== 'verified') {
+      error(path, 'required release cell is not verified');
+      onPending?.({ path, status: value.status, reason: value.reason });
+    }
     return value.value;
   };
   const compare = (actual, expected, path, addresses = false) => {

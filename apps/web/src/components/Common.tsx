@@ -1,5 +1,9 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useClipboardDelayMs } from '../state';
+import { subscribeAppLock } from '../lib/appLock';
+import { copyClipboardText } from '../lib/clipboardPrivacy';
 import { sanitizeDisplayText } from '../lib/sanitize';
+import { neutralDownloadName } from '../lib/downloadNames';
 import { SOURCE_TRANSLATOR, useI18nOptional } from '../i18n/context';
 import { ContextHelp } from './ContextHelp';
 
@@ -21,6 +25,7 @@ export function Notice(props: { readonly kind: 'info' | 'warn' | 'error' | 'ok';
 
 export function Field(props: {
   readonly label: string;
+  readonly error?: string | undefined;
   readonly hint?: string;
   readonly help?: { readonly label: string; readonly text: string };
   readonly children: (id: string, describedBy: string | undefined) => ReactNode;
@@ -28,11 +33,13 @@ export function Field(props: {
   const id = useId();
   const hintId = props.hint === undefined ? undefined : `${id}-hint`;
   const helpId = props.help === undefined ? undefined : `${id}-help`;
-  const describedBy = [hintId, helpId].filter((value) => value !== undefined).join(' ') || undefined;
+  const errorId = props.error === undefined ? undefined : `${id}-error`;
+  const describedBy = [errorId, hintId, helpId].filter((value) => value !== undefined).join(' ') || undefined;
   return (
     <div className="field">
       <label htmlFor={id}>{props.label}</label>
       {props.children(id, describedBy)}
+      {props.error !== undefined && <p className="notice notice-error" id={errorId} role="alert">{props.error}</p>}
       {props.help !== undefined && <ContextHelp id={`${id}-help`} label={props.help.label}>{props.help.text}</ContextHelp>}
       {props.hint !== undefined && (
         <p className="hint" id={hintId}>
@@ -43,7 +50,14 @@ export function Field(props: {
   );
 }
 
-export function CopyButton(props: { readonly text: string; readonly label: string }): ReactNode {
+export function CopyButton(props: {
+  readonly text: string;
+  readonly label: string;
+  readonly autoClearAfterMs?: number;
+  readonly id?: string | undefined;
+  readonly ariaLabelledBy?: string | undefined;
+}): ReactNode {
+  const delay = useClipboardDelayMs();
   const [result, setResult] = useState<{ readonly text: string; readonly state: 'copied' | 'failed' } | undefined>();
   const attempt = useRef(0);
   const currentText = useRef(props.text);
@@ -57,6 +71,8 @@ export function CopyButton(props: { readonly text: string; readonly label: strin
   return (
     <button
       type="button"
+      id={props.id}
+      aria-labelledby={props.ariaLabelledBy}
       className="btn"
       onClick={() => {
         const text = props.text;
@@ -66,7 +82,8 @@ export function CopyButton(props: { readonly text: string; readonly label: strin
         };
         void (async () => {
           try {
-            await navigator.clipboard.writeText(text);
+            await copyClipboardText(text, navigator.clipboard, props.autoClearAfterMs ?? delay,
+              () => request === attempt.current && currentText.current === text);
             finish('copied');
           } catch {
             finish('failed');
@@ -89,40 +106,60 @@ export function downloadText(filename: string, text: string, type: string): void
 }
 
 /**
- * Triggers a local file download of a Blob (Blob URL, no network). A throw from the anchor or the click is rethrown
+ * Triggers a local file download of a Blob (Blob URL, no network). A browser failure is reported with fixed text
  * after the anchor is removed and the URL revoked, so a blocked download leaves neither behind.
  */
 export function downloadBlob(filename: string, blob: Blob): void {
   const a = document.createElement('a');
-  const url = URL.createObjectURL(blob);
+  let url: string | undefined;
   try {
+    url = URL.createObjectURL(blob);
     a.href = url;
-    a.download = filename;
+    // Only a fixed, value-free name can cross into the browser's download history (#286 item 5).
+    a.download = neutralDownloadName(filename);
     a.rel = 'noopener';
     document.body.appendChild(a);
     a.click();
-  } catch (error) {
-    URL.revokeObjectURL(url);
-    throw error;
+  } catch {
+    if (url !== undefined) URL.revokeObjectURL(url);
+    throw new Error('The local download could not be started.');
   } finally {
     a.remove();
   }
-  // Allow the browser to consume a successfully initiated download before revocation.
-  setTimeout(() => {
-    URL.revokeObjectURL(url);
-  }, 1000);
+  // Allow the browser to consume a successfully initiated download before revocation, or revoke immediately on app lock.
+  const downloadUrl = url;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let stopLockWatch: (() => void) | undefined;
+  const revoke = (): void => {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      timer = undefined;
+    }
+    if (stopLockWatch !== undefined) {
+      const unsubscribe = stopLockWatch;
+      stopLockWatch = undefined;
+      unsubscribe();
+    }
+    URL.revokeObjectURL(downloadUrl);
+  };
+  stopLockWatch = subscribeAppLock(revoke);
+  timer = setTimeout(revoke, 1000);
 }
 
 /**
  * Renders untrusted text with bidi, zero-width and tag characters made visible (S3-12). `notice` adds an inline explanation
  * once, next to the first use, so the reader knows why markers appear.
+ *
+ * The text sits alone in a `<bdi>`: strongly right-to-left or left-to-right letters in it cannot reorder the amounts, names
+ * or localized notice next to it, and its own direction follows its content (`dir`, "auto" unless the caller fixes one).
+ * The notice stays outside the isolate because it is catalog text in the page's direction.
  */
-export function SafeText(props: { readonly value: string; readonly notice?: boolean }): ReactNode {
+export function SafeText(props: { readonly value: string; readonly notice?: boolean; readonly dir?: 'auto' | 'ltr' | 'rtl' }): ReactNode {
   const s = sanitizeDisplayText(props.value);
   const t = useI18nOptional()?.t ?? SOURCE_TRANSLATOR.t;
   return (
     <>
-      <span className="isolate">{s.text}</span>
+      <bdi dir={props.dir ?? 'auto'}>{s.text}</bdi>
       {props.notice !== false && (s.replaced > 0 || s.mixedScript) && (
         <span className="hint">
           {' '}

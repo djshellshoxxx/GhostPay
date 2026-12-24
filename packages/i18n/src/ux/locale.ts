@@ -36,7 +36,7 @@ export interface ParsedLocale {
  * @security Strict allow-list parse of untrusted input (e.g. Accept-Language, stored prefs).
  */
 export function parseLocale(input: unknown): ParsedLocale | undefined {
-  if (typeof input !== 'string' || input.length > MAX_TAG) return undefined;
+  if (typeof input !== 'string' || input.length === 0 || input.length > MAX_TAG) return undefined;
   const m = TAG_RE.exec(input);
   if (m === null) return undefined;
   const language = (m[1] ?? '').toLowerCase();
@@ -77,8 +77,12 @@ export function textDirection(locale: string): 'ltr' | 'rtl' {
  */
 export function fallbackChain(locale: string, defaults: readonly string[] = ['en']): string[] {
   const out: string[] = [];
+  const seen = new Set<string>();
   const push = (t: string): void => {
-    if (!out.includes(t)) out.push(t);
+    if (!seen.has(t)) {
+      seen.add(t);
+      out.push(t);
+    }
   };
   const p = parseLocale(locale);
   if (p !== undefined) {
@@ -87,8 +91,8 @@ export function fallbackChain(locale: string, defaults: readonly string[] = ['en
     if (p.region !== undefined && p.script === undefined) push(p.language);
     if (p.script !== undefined) push(p.language);
   }
-  for (const d of defaults) {
-    const dp = parseLocale(d);
+  for (let i = 0; i < defaults.length; i++) {
+    const dp = parseLocale(defaults[i]);
     if (dp === undefined) continue;
     push(dp.tag);
     if (dp.tag !== dp.language) push(dp.language);
@@ -112,9 +116,14 @@ export function negotiateLocale(
   supported: readonly string[],
   defaultLocale: string,
 ): NegotiatedLocale {
-  const sup = supported.map(parseLocale).filter((x): x is ParsedLocale => x !== undefined);
-  for (const r of requested.slice(0, MAX_REQUESTED)) {
-    const p = parseLocale(r);
+  const sup: ParsedLocale[] = [];
+  for (let i = 0; i < supported.length; i++) {
+    const p = parseLocale(supported[i]);
+    if (p !== undefined) sup.push(p);
+  }
+  const limit = Math.min(requested.length, MAX_REQUESTED);
+  for (let i = 0; i < limit; i++) {
+    const p = parseLocale(requested[i]);
     if (p === undefined) continue;
     const exact = sup.find((s) => s.tag === p.tag);
     if (exact !== undefined) return { locale: exact.tag, matchedBy: 'exact' };
@@ -139,15 +148,31 @@ export function parseAcceptLanguage(header: string): string[] {
     const parsed = parseLocale((rawTag ?? '').trim());
     if (parsed === undefined) return;
     let q = 1;
+    let seenQ = false;
+    let invalid = false;
     for (const prm of params) {
-      const m = /^\s*q\s*=\s*(0(?:\.\d{0,3})?|1(?:\.0{0,3})?)\s*$/.exec(prm);
-      if (m !== null) q = Number(m[1]);
-      else if (/^\s*q\s*=/.test(prm)) q = 0;
+      const m = /^\s*q\s*=\s*(0(?:\.\d{0,3})?|1(?:\.0{0,3})?)\s*$/i.exec(prm);
+      if (m !== null) {
+        if (seenQ) {
+          invalid = true;
+          break;
+        }
+        seenQ = true;
+        q = Number(m[1]);
+      } else if (/^\s*q\s*=/i.test(prm)) {
+        invalid = true;
+        break;
+      }
     }
-    if (q > 0) items.push({ tag: parsed.tag, q, i });
+    if (!invalid && q > 0) items.push({ tag: parsed.tag, q, i });
   });
   items.sort((a, b) => b.q - a.q || a.i - b.i);
   const out: string[] = [];
-  for (const it of items) if (!out.includes(it.tag)) out.push(it.tag);
+  const seen = new Set<string>();
+  for (const it of items) {
+    if (seen.has(it.tag)) continue;
+    seen.add(it.tag);
+    out.push(it.tag);
+  }
   return out.slice(0, MAX_REQUESTED);
 }

@@ -1,0 +1,50 @@
+{
+  "commit": "a21e2166d970fb5f25eff171a8e158572fe88973",
+  "feature": "p13",
+  "checks": [
+    {
+      "id": "configured-single-testnet-token-and-router-pins",
+      "status": "blocked",
+      "detail": "Approved router is not pinned"
+    },
+    {
+      "id": "configured-fhe-public-key-and-crs-pins",
+      "status": "blocked",
+      "detail": "no reviewed FHE key pin for this chain"
+    },
+    {
+      "id": "runtime-qualified-fhe-capability",
+      "status": "blocked",
+      "detail": "Current CT-1 capability is not qualified\n+ actual - expected\n\n+ 'unavailable'\n- 'qualified'\n"
+    },
+    {
+      "id": "application-fhe-consumer",
+      "status": "blocked",
+      "detail": "No production consumer outside test/future fixtures is present in the current application source"
+    }
+  ],
+  "requiredJourneys": [
+    {
+      "requirement": "Approved supplied-key AND cached-key runtime authentication against reviewed protocol configuration",
+      "status": "unverified"
+    },
+    {
+      "requirement": "Wrap, authorize, pay, decrypt, reconcile and unwrap with restart/fresh-device recovery",
+      "status": "unverified"
+    },
+    {
+      "requirement": "Random fee 900..3199 per million, sender/receiver liability, private authorization binding and no resampling",
+      "status": "unverified"
+    },
+    {
+      "requirement": "Mandatory encrypted key/seed backup, successful reimport and independent offline recovery",
+      "status": "unverified"
+    }
+  ],
+  "independentReview": {
+    "status": "unverified",
+    "requirement": "Independent security review of the exact integrated source, artifacts and configuration"
+  },
+  "status": "blocked",
+  "featureComplete": false
+}

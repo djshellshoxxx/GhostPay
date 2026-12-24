@@ -1,0 +1,96 @@
+{
+  "schema": "ghostpay.p13.tfhe-runtime-browser-qa/v1",
+  "recordedAt": "2026-12-08T20:08:36.956Z",
+  "gitCommit": "74beff8fd2592cffcec7c4551d6a9c8913de5c55",
+  "lockfileSha256": "ff0cc82b4d74074d336de924d8fa57b24fb4b45ec04488c851ab3d8ea4a72505",
+  "wasm": {
+    "file": "@fhevm/sdk/wasm/tfhe/v1.5.3/tfhe_bg.wasm",
+    "version": "1.5.3",
+    "size": 4997890,
+    "sha256": "dd349c2e34834527890a80e1b70bf5ee57a02aabb7f65e32a1bca654db9201ec",
+    "verified": true
+  },
+  "entries": [
+    {
+      "target": "Node v22.23.5 + Chromium (primary)",
+      "nodeVersion": "v22.23.5",
+      "browser": "chromium",
+      "browserVersion": "159.0.8154.6",
+      "status": "passed",
+      "nodeRoundsPassed": 3,
+      "negativeChecksPassed": 8,
+      "wasmVerified": true,
+      "egressLoopbackOnly": true,
+      "encryptProveU64Ms": 11926,
+      "receiptFile": "docs/future/modules/P13-confidential-amounts/evidence/tfhe-local-20261208.json",
+      "receiptDigest": "ecbb792a5b00c10a85af00d17eeb1694696e97244a206a95ef6b56a97852d497"
+    },
+    {
+      "target": "Node v22.23.5 + Firefox",
+      "nodeVersion": "v22.23.5",
+      "browser": "firefox",
+      "browserVersion": "159.0",
+      "status": "passed",
+      "nodeRoundsPassed": 1,
+      "negativeChecksPassed": 8,
+      "wasmVerified": true,
+      "egressLoopbackOnly": true,
+      "encryptProveU64Ms": 15208,
+      "receiptFile": "docs/future/modules/P13-confidential-amounts/evidence/tfhe-local-firefox-20261208.json",
+      "receiptDigest": "73b83357f3b02b6daaf2c61ba761ee520495f37af456337a7b6af4ee89876c33"
+    },
+    {
+      "target": "Node v22.23.5 + WebKit",
+      "nodeVersion": "v22.23.5",
+      "browser": "webkit",
+      "browserVersion": "27.2",
+      "status": "passed",
+      "nodeRoundsPassed": 1,
+      "negativeChecksPassed": 8,
+      "wasmVerified": true,
+      "egressLoopbackOnly": true,
+      "encryptProveU64Ms": 14833,
+      "receiptFile": "docs/future/modules/P13-confidential-amounts/evidence/tfhe-local-webkit-20261208.json",
+      "receiptDigest": "8f9f62c68b25a5dabb40f7b7740e76ca31db0d77f12756562a0a4f1fe9822890"
+    },
+    {
+      "target": "Node v22.23.5 + Tor Browser",
+      "nodeVersion": "v22.23.5",
+      "browser": "tor-browser",
+      "browserVersion": null,
+      "status": "unqualified",
+      "overallRunExitCode": 1,
+      "nodeRoundsPassed": 1,
+      "negativeChecksPassed": 8,
+      "wasmVerified": false,
+      "egressLoopbackOnly": true,
+      "reason": "Tor Browser binary not configured or missing (P13_TOR_BROWSER); Chromium is never substituted.",
+      "receiptFile": null,
+      "receiptDigest": "a1707ff8e9e287abb511db3b8d468669113033b7849411a6ee8394524735a38d"
+    },
+    {
+      "target": "Node v24.23.0 + Chromium",
+      "nodeVersion": "v24.23.0",
+      "browser": "chromium",
+      "browserVersion": "159.0.8154.6",
+      "status": "passed",
+      "nodeRoundsPassed": 1,
+      "negativeChecksPassed": 8,
+      "wasmVerified": true,
+      "egressLoopbackOnly": true,
+      "encryptProveU64Ms": 13227,
+      "receiptFile": "docs/future/modules/P13-confidential-amounts/evidence/tfhe-local-node24-20261208.json",
+      "receiptDigest": "9de48028d82e77299345cf6c391da9f9cb3febf691d58c06dc269b75dc72c984"
+    }
+  ],
+  "packageBrowserSuite": {
+    "command": "GHOSTPAY_CHROMIUM=/usr/bin/google-chrome npm run test:browser -w @ghostpay/confidential-amounts",
+    "status": "passed",
+    "browserVersion": "158.0.8127.36",
+    "settlementGate": "P13_SETTLEMENT_DISABLED",
+    "raceRoundsOneWinner": "25/25",
+    "stressRecords": 300,
+    "foreignRequests": 0
+  },
+  "offlineBrowserArtifactsCheck": "docs/future/modules/P13-confidential-amounts/evidence/browser-artifacts-20261208.json"
+}

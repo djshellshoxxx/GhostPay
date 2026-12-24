@@ -12,6 +12,8 @@ import {
   SchemaError,
   SigningError,
   UnsupportedError,
+  InvalidSignatureError,
+  UntrustedSignerError,
   Utf8Error,
 } from './errors.js';
 import { canonicalize, parseStrictJson } from './json.js';
@@ -127,8 +129,19 @@ export interface EncodeOptions {
 }
 
 export interface ParseOptions {
-  /** Lowercase 66-hex compressed signer keys the caller trusts. */
+  /** Compressed signer keys (66 hex chars, no `0x`) trusted out of band; compared case-insensitively. */
   readonly pinnedSigners?: readonly string[];
+  /**
+   * Opt-in policy for callers requiring an already trusted seller. Returns only `trusted-seller` invoices:
+   * an invalid signature throws {@link InvalidSignatureError}; a valid but unpinned signer throws
+   * {@link UntrustedSignerError}. An empty or missing pin set trusts nobody. Pins are only as trustworthy
+   * as the channel they came from; a valid self-signature alone does not authenticate the seller.
+   *
+   * Unset or `false` preserves the default review result, including `invalid-signature`. Other values from
+   * untyped callers enforce the policy. Earlier format/schema/decryption/passphrase failures keep their
+   * own errors. `openFragment` may still return `needsPassphrase`; its header is not a trusted invoice.
+   */
+  readonly requirePinnedSigner?: boolean;
   /** Passphrase for an `A256GCM-PW` link. Supplying one for any other link is refused. */
   readonly passphrase?: string;
 }
@@ -201,39 +214,46 @@ function splitInvoice(invoice: Invoice): { pub: Record<string, unknown>; priv: R
  * @param signed Invoice with a valid signature.
  * @param options `encrypt` and an injectable RNG for tests.
  * @returns Fragment string including the leading `#`.
+ * @throws {SchemaError} If the signed input or encryption setting is malformed.
  * @throws {SigningError} If the signature is invalid; {@link FragmentTooLargeError} over 16384 bytes.
  * @security The result is a bearer secret. Never log or send it to a server; JS cannot guarantee zeroization of the key.
  * @testVector invoice-v1-sample
  */
 export async function encodeFragment(signed: SignedInvoice, options: EncodeOptions = {}): Promise<string> {
+  if (typeof signed !== 'object' || signed === null || Array.isArray(signed)) throw new SchemaError('$');
+  if (typeof options !== 'object' || options === null || Array.isArray(options)) throw new SchemaError('options');
+  const { encrypt, passphrase } = options;
+  // A misconfigured switch from JavaScript must never silently select the plaintext format.
+  if (encrypt !== undefined && typeof encrypt !== 'boolean') throw new SchemaError('encrypt');
   const invoice = validateInvoice(signed.invoice);
-  if (!verifyInvoiceSignature({ invoice, signature: signed.signature })) throw new SigningError();
+  const signature = signed.signature;
+  if (!verifyInvoiceSignature({ invoice, signature })) throw new SigningError();
   let envelope: Record<string, unknown>;
-  if (options.passphrase !== undefined) {
-    if (options.encrypt === false) throw new UnsupportedError();
-    envelope = await encodePassphraseEnvelope(invoice, signed.signature, options.passphrase, options);
+  if (passphrase !== undefined) {
+    if (encrypt === false) throw new UnsupportedError();
+    envelope = await encodePassphraseEnvelope(invoice, signature, passphrase, options);
   } else if (options.scryptN !== undefined) {
     throw new UnsupportedError();
-  } else if (options.encrypt === true) {
+  } else if (encrypt === true) {
     const { pub, priv } = splitInvoice(invoice);
     const key = randomBytes(32, options.rng);
-    const nonce = randomBytes(12, options.rng);
-    const ct = await aesGcm(
-      'encrypt',
-      key,
-      nonce,
-      buildAad(invoice.chainId, invoice.signer),
-      utf8ToBytes(canonicalize(priv)),
-    );
-    envelope = {
-      alg: 'A256GCM',
-      pub,
-      enc: { k: bytesToHex(key), n: bytesToHex(nonce), c: bytesToHex(ct) },
-      sig: signed.signature,
-    };
-    key.fill(0);
+    let plain: Uint8Array<ArrayBuffer> | undefined;
+    try {
+      const nonce = randomBytes(12, options.rng);
+      plain = utf8ToBytes(canonicalize(priv));
+      const ct = await aesGcm('encrypt', key, nonce, buildAad(invoice.chainId, invoice.signer), plain);
+      envelope = {
+        alg: 'A256GCM',
+        pub,
+        enc: { k: bytesToHex(key), n: bytesToHex(nonce), c: bytesToHex(ct) },
+        sig: signature,
+      };
+    } finally {
+      key.fill(0);
+      plain?.fill(0);
+    }
   } else {
-    envelope = { alg: 'none', inv: invoice, sig: signed.signature };
+    envelope = { alg: 'none', inv: invoice, sig: signature };
   }
   const bytes = utf8ToBytes(canonicalize(envelope));
   if (bytes.length > MAX_DECODED_BYTES) throw new FragmentTooLargeError();
@@ -388,21 +408,46 @@ async function decryptPassphraseEnvelope(
   }
 }
 
+interface SignerPolicy {
+  readonly pinnedSigners: readonly string[];
+  readonly requirePinnedSigner: boolean;
+}
+
+/** Capture the caller's decision before either asynchronous decryption path. */
+function signerPolicy(options: ParseOptions): SignerPolicy {
+  if (typeof options !== 'object' || options === null || Array.isArray(options)) throw new SchemaError('options');
+  const { pinnedSigners, requirePinnedSigner } = options;
+  const pins: string[] = [];
+  if (pinnedSigners !== undefined) {
+    if (!Array.isArray(pinnedSigners)) throw new SchemaError('pinnedSigners');
+    for (let i = 0; i < pinnedSigners.length; i++) {
+      const pin: unknown = pinnedSigners[i];
+      if (typeof pin !== 'string') throw new SchemaError('pinnedSigners');
+      pins.push(pin);
+    }
+  }
+  // Only an absent or explicitly false value disables the guard, including for untyped callers.
+  return { pinnedSigners: pins, requirePinnedSigner: requirePinnedSigner !== undefined && requirePinnedSigner !== false };
+}
+
 function finish(
   invoice: Invoice,
   signature: string,
   encrypted: boolean,
   passphraseProtected: boolean,
-  options: ParseOptions,
+  policy: SignerPolicy,
 ): ParsedInvoice {
   const signatureValid = verifyInvoiceSignature({ invoice, signature });
-  const pinned = options.pinnedSigners ?? [];
-  const signerPinned = signatureValid && pinned.some((k) => k.toLowerCase() === invoice.signer);
+  const signerPinned = signatureValid && policy.pinnedSigners.some((k) => k.toLowerCase() === invoice.signer);
   const trust: TrustLevel = !signatureValid
     ? 'invalid-signature'
     : signerPinned
       ? 'trusted-seller'
       : 'valid-signature';
+  if (policy.requirePinnedSigner) {
+    if (!signatureValid) throw new InvalidSignatureError();
+    if (!signerPinned) throw new UntrustedSignerError();
+  }
   return {
     invoice,
     signature,
@@ -418,20 +463,22 @@ async function parseRoot(
   options: ParseOptions,
   prompt: boolean,
 ): Promise<OpenFragmentResult> {
+  const policy = signerPolicy(options);
+  const { passphrase } = options;
   const alg = root['alg'];
   if (alg === PASSPHRASE_ALG) {
     const env = readPassphraseEnvelope(root);
-    if (options.passphrase === undefined) {
+    if (passphrase === undefined) {
       if (prompt) return { status: 'needsPassphrase', header: env.header };
       throw new PassphraseRequiredError();
     }
-    const { invoice, signature } = await decryptPassphraseEnvelope(env, options.passphrase);
-    return { status: 'ok', parsed: finish(invoice, signature, true, true, options) };
+    const { invoice, signature } = await decryptPassphraseEnvelope(env, passphrase);
+    return { status: 'ok', parsed: finish(invoice, signature, true, true, policy) };
   }
-  if (options.passphrase !== undefined && (alg === 'none' || alg === 'A256GCM')) {
+  if (passphrase !== undefined && (alg === 'none' || alg === 'A256GCM')) {
     throw new PassphraseUnexpectedError();
   }
-  return { status: 'ok', parsed: await parseV1(root, options) };
+  return { status: 'ok', parsed: await parseV1(root, policy) };
 }
 
 /**
@@ -441,12 +488,14 @@ async function parseRoot(
  * encoded length, strict canonical base64url, 16384-byte decoded limit, fatal
  * UTF-8, strict JSON (no duplicate or prototype keys, integers only, depth <= 8),
  * canonical-form equality, schema validation, optional AES-GCM decryption, then
- * signature verification. An invalid signature does not throw: it yields
+ * signature verification. By default an invalid signature does not throw: it yields
  * `signatureValid: false` and `trust: 'invalid-signature'`, which callers must
  * treat as a hard stop. `signerPinned` is true only when the signature is valid
  * and the signer key is in `options.pinnedSigners`. Strings in the result are
  * inert data; never render them as HTML. This function does not fetch URLs or
  * check expiry (use {@link checkExpiry}).
+ * With `options.requirePinnedSigner`, only a `trusted-seller` result is returned; an invalid signature
+ * throws {@link InvalidSignatureError} before an unpinned valid signer throws {@link UntrustedSignerError}.
  *
  * Passphrase links (`alg: "A256GCM-PW"`, ADR-0020): the KDF parameters are checked against the
  * allow-list before any derivation; without `options.passphrase` this throws
@@ -455,9 +504,9 @@ async function parseRoot(
  * a non-passphrase link throws {@link PassphraseUnexpectedError}.
  *
  * @param fragment Bounded `#gpi=v1.<base64url>` input (e.g. `location.hash`).
- * @param options Optional pinned signer keys and passphrase.
+ * @param options Optional pinned signer keys, required-pinning policy and passphrase.
  * @returns Validated invoice plus verification result.
- * @throws {InvoiceError} Subclass per failure class: format, size, base64url, UTF-8, JSON, schema, canonical, decryption.
+ * @throws {InvoiceError} Subclass per format, size, base64url, UTF-8, JSON, schema, canonical, decryption or requested signer-policy failure.
  * @security Do not log the fragment or returned private fields. It is a bearer secret readable by any script on the page.
  * @testVector invoice-v1-sample
  */
@@ -473,9 +522,10 @@ export async function parseFragment(fragment: string, options: ParseOptions = {}
  * when no passphrase is supplied, so a UI can prompt. No KDF work happens in that case.
  *
  * @param fragment Bounded `#gpi=v1.<base64url>` input.
- * @param options Pinned signers and optional passphrase.
+ * @param options Pinned signers, optional required-pinning policy and passphrase.
  * @returns Discriminated result.
  * @throws {InvoiceError} Same classes as {@link parseFragment}, plus {@link WrongPassphraseError}.
+ * Required-pinning policy is enforced after decryption, never on a `needsPassphrase` result.
  * @security `header` is unauthenticated (anyone can edit it); show it only as "claimed" until decrypted.
  * @testVector invoice-v1-sample
  */
@@ -486,7 +536,7 @@ export async function openFragment(
   return parseRoot(decodeEnvelopeRoot(fragment), options, true);
 }
 
-async function parseV1(root: Record<string, unknown>, options: ParseOptions): Promise<ParsedInvoice> {
+async function parseV1(root: Record<string, unknown>, policy: SignerPolicy): Promise<ParsedInvoice> {
   const alg = root['alg'];
   let invoice: Invoice;
   let signature: string;
@@ -511,10 +561,11 @@ async function parseV1(root: Record<string, unknown>, options: ParseOptions): Pr
       throw new SchemaError('chainId');
     const signer = str(p['signer'], PUBKEY_RE, 'signer');
     let plain: Uint8Array;
+    const keyBytes = hexToBytes(key);
     try {
       plain = await aesGcm(
         'decrypt',
-        hexToBytes(key),
+        keyBytes,
         hexToBytes(nonce),
         buildAad(chainId, signer),
         hexToBytes(ct),
@@ -522,12 +573,14 @@ async function parseV1(root: Record<string, unknown>, options: ParseOptions): Pr
     } catch (err) {
       if (err instanceof InvoiceError) throw err;
       throw new DecryptionError();
+    } finally {
+      keyBytes.fill(0);
     }
     let plainText: string;
     try {
-      plainText = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(plain);
-    } catch {
-      throw new Utf8Error();
+      plainText = decodeUtf8(plain);
+    } finally {
+      plain.fill(0);
     }
     const privParsed = parseStrictJson(plainText);
     if (canonicalize(privParsed) !== plainText) throw new NonCanonicalError();
@@ -539,5 +592,5 @@ async function parseV1(root: Record<string, unknown>, options: ParseOptions): Pr
     throw new UnsupportedError();
   }
 
-  return finish(invoice, signature, encrypted, false, options);
+  return finish(invoice, signature, encrypted, false, policy);
 }

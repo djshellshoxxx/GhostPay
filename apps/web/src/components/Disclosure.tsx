@@ -9,6 +9,7 @@ import { RichText } from './RichText';
 
 const monoTags = { mono: (c: ReactNode): ReactNode => <bdi dir='ltr'><Mono>{c}</Mono></bdi>, strong: (c: ReactNode): ReactNode => <strong>{c}</strong> };
 
+// i18n-use: rpcSetup.manifest.unavailable
 /** Loads the manifest state for one chain from the app origin. */
 export function useManifest(chainId: number | undefined): ManifestState | undefined {
   const services = useServices();
@@ -23,7 +24,7 @@ export function useManifest(chainId: number | undefined): ManifestState | undefi
       .then(
         (value) => { if (live) setState({ chainId, value }); },
         () => {
-          if (live) setState({ chainId, value: { status: 'invalid', reason: 'The deployment manifest could not be loaded.' } });
+          if (live) setState({ chainId, value: { status: 'invalid', reason: { key: 'rpcSetup.manifest.unavailable' } } });
         },
       );
     return () => {
@@ -78,7 +79,7 @@ export const OBSERVERS: readonly { readonly who: string; readonly learns: string
   },
   { who: 'Static host / CDN', learns: 'Client IP, user agent, which app files were fetched, timing.', not: 'The URL fragment, keys, invoice contents.' },
   { who: 'RPC provider', learns: 'Client IP, queried block ranges and addresses, submitted transactions.', not: 'Viewing or spending keys (never sent); invoice contents.' },
-  { who: 'Relayer operator', learns: 'IP (hashed), the stealth address, destination, token, amount, fee, timing; can censor.', not: 'Keys.' },
+  { who: 'Relayer operator', learns: 'Your IP address (hashed by the reference relayer for rate limits, but visible to the operator and any proxy), the stealth address, destination, token, amount, fee, timing; can censor.', not: 'Keys.' },
   { who: 'Wallet provider', learns: 'Transaction requests, chain, connected addresses.', not: 'Keys of the stealth wallet.' },
   { who: 'Anyone holding the invoice link', learns: 'The entire invoice (it is a bearer link).', not: 'Seller keys.' },
   { who: 'Fee recipient (project owner)', learns: 'Aggregate fees on-chain only.', not: 'Payer or seller identity beyond public chain data.' },

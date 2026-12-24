@@ -24,6 +24,8 @@ export const INVOICE_CODES = [
   'SIGNING',
   'RANDOMNESS',
   'UNSUPPORTED',
+  'UNTRUSTED_SIGNER',
+  'INVALID_SIGNATURE',
 ] as const;
 
 /** Codes of `ChainAdapterError` (packages/chain-adapters). */
@@ -43,6 +45,7 @@ export const ADAPTER_CODES = [
   'INVALID_LOG',
   'QUOTE_FAILED',
   'SIGNING_FAILED',
+  'ABORTED',
 ] as const;
 
 /** Codes of `GhostPayCryptoError` (packages/core-crypto). */
@@ -356,6 +359,22 @@ const CATALOG: Readonly<Record<string, Entry>> = Object.freeze({
     'pre',
     'browser',
   ),
+  UNTRUSTED_SIGNER: E(
+    'This invoice is not signed by a seller key you trust.',
+    'Its signature is valid, but the signing key is not one of the pinned seller keys, so it does not authenticate the seller\'s identity.',
+    LINK,
+    'error',
+    'pre',
+    'invoice-link',
+  ),
+  INVALID_SIGNATURE: E(
+    'The invoice signature is not valid.',
+    'The invoice was changed after it was signed, or it was signed with a different key.',
+    LINK,
+    'error',
+    'pre',
+    'invoice-link',
+  ),
   // Chain adapter
   INVALID_INPUT: E(
     'Something you entered was not accepted.',
@@ -434,7 +453,7 @@ const CATALOG: Readonly<Record<string, Entry>> = Object.freeze({
   ),
   RPC_URL_REJECTED: E(
     'That RPC address was rejected.',
-    'RPC addresses must use https or wss, with no username, password or fragment.',
+    'RPC addresses must use https, with no username, password or fragment.',
     ['checkRpc', 'docs'],
     'error',
     'pre',
@@ -483,6 +502,14 @@ const CATALOG: Readonly<Record<string, Entry>> = Object.freeze({
     'error',
     'never',
     'signing',
+  ),
+  ABORTED: E(
+    'The operation was cancelled.',
+    'The request was stopped before it finished.',
+    ['noChange'],
+    'info',
+    'unknown',
+    'rpc',
   ),
   // Crypto
   INVALID_SCALAR: E(

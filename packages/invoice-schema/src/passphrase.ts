@@ -1,10 +1,10 @@
 import { scryptAsync } from '@noble/hashes/scrypt.js';
 import { concatBytes, hexToBytes, utf8ToBytes } from '@noble/hashes/utils.js';
-import { PassphrasePolicyError, UnsupportedError } from './errors.js';
+import { PassphrasePolicyError, SchemaError, UnsupportedError } from './errors.js';
 
 /** Envelope `alg` of a passphrase-protected invoice link (ADR-0020). */
 export const PASSPHRASE_ALG = 'A256GCM-PW';
-/** Minimum passphrase length in Unicode code points after NFKC. Same value as the web keystore. */
+/** Minimum passphrase length in Unicode code points after NFKC (ADR-0020). New seller keystores require more (14). */
 export const MIN_PASSPHRASE_CHARS = 10;
 /** Maximum passphrase size in UTF-8 bytes after NFKC. Bounds work done before the KDF. */
 export const MAX_PASSPHRASE_BYTES = 1024;
@@ -21,6 +21,55 @@ export const SALT_BYTES = 16;
 
 const AAD_MAGIC_PW = utf8ToBytes('GPI1-PW\0');
 const LONE_SURROGATE = /\p{Cs}/u;
+const PUBKEY_RE = /^(?:02|03)[0-9a-f]{64}$/;
+
+const TYPED_ARRAY_PROTO = Reflect.getPrototypeOf(Uint8Array.prototype) as object;
+function getIntrinsicGetter<T>(proto: object, prop: PropertyKey): (this: unknown) => T {
+  return (Reflect.getOwnPropertyDescriptor(proto, prop) as { readonly get: (this: unknown) => T }).get;
+}
+const TYPED_ARRAY_TAG = getIntrinsicGetter<string | undefined>(TYPED_ARRAY_PROTO, Symbol.toStringTag);
+const TYPED_ARRAY_LENGTH = getIntrinsicGetter<number>(TYPED_ARRAY_PROTO, 'length');
+const TYPED_ARRAY_BYTE_OFFSET = getIntrinsicGetter<number>(TYPED_ARRAY_PROTO, 'byteOffset');
+const TYPED_ARRAY_BUFFER = getIntrinsicGetter<ArrayBufferLike>(TYPED_ARRAY_PROTO, 'buffer');
+const ARRAY_BUFFER_BYTE_LENGTH = getIntrinsicGetter<number>(ArrayBuffer.prototype, 'byteLength');
+const ARRAY_BUFFER_DETACHED = (
+  Reflect.getOwnPropertyDescriptor(ArrayBuffer.prototype, 'detached') as
+    | { readonly get?: (this: unknown) => boolean }
+    | undefined
+)?.get;
+
+function copyUint8Array(bytes: unknown, expectedLen?: number): Uint8Array<ArrayBuffer> | null {
+  try {
+    if (!ArrayBuffer.isView(bytes) || TYPED_ARRAY_TAG.call(bytes) !== 'Uint8Array') return null;
+    const buf = TYPED_ARRAY_BUFFER.call(bytes);
+    ARRAY_BUFFER_BYTE_LENGTH.call(buf);
+    if (ARRAY_BUFFER_DETACHED !== undefined && ARRAY_BUFFER_DETACHED.call(buf)) return null;
+    const len = TYPED_ARRAY_LENGTH.call(bytes);
+    if (expectedLen !== undefined && len !== expectedLen) return null;
+    const view = new Uint8Array(buf, TYPED_ARRAY_BYTE_OFFSET.call(bytes), len);
+    const copy = new Uint8Array(len);
+    copy.set(view);
+    return copy;
+  } catch {
+    return null;
+  }
+}
+
+function readScryptParams(params: unknown): ScryptParams | null {
+  try {
+    if (typeof params !== 'object' || params === null || Array.isArray(params)) return null;
+    const rec = params as { readonly N?: unknown; readonly r?: unknown; readonly p?: unknown };
+    const N = rec.N;
+    const r = rec.r;
+    const p = rec.p;
+    if (typeof N !== 'number' || !SCRYPT_ALLOWED_N.includes(N) || r !== SCRYPT_R || p !== SCRYPT_P) {
+      return null;
+    }
+    return { N, r, p };
+  } catch {
+    return null;
+  }
+}
 
 /** Public scrypt parameters as carried in the envelope. */
 export interface ScryptParams {
@@ -41,12 +90,7 @@ export function isAllowedScrypt(params: {
   readonly r: unknown;
   readonly p: unknown;
 }): boolean {
-  return (
-    typeof params.N === 'number' &&
-    SCRYPT_ALLOWED_N.includes(params.N) &&
-    params.r === SCRYPT_R &&
-    params.p === SCRYPT_P
-  );
+  return readScryptParams(params) !== null;
 }
 
 /**
@@ -88,9 +132,17 @@ export async function derivePassphraseKey(
   salt: Uint8Array,
   params: ScryptParams,
 ): Promise<Uint8Array<ArrayBuffer>> {
-  if (!isAllowedScrypt(params) || salt.length !== SALT_BYTES) throw new UnsupportedError();
-  const { N, r, p } = params;
-  return scryptAsync(passBytes, salt, { N, r, p, dkLen: 32, maxmem: 128 * r * (N + p + 1) });
+  const passCopy = copyUint8Array(passBytes);
+  if (passCopy === null) throw new PassphrasePolicyError();
+  try {
+    const snap = readScryptParams(params);
+    const saltCopy = copyUint8Array(salt, SALT_BYTES);
+    if (snap === null || saltCopy === null) throw new UnsupportedError();
+    const { N, r, p } = snap;
+    return await scryptAsync(passCopy, saltCopy, { N, r, p, dkLen: 32, maxmem: 128 * r * (N + p + 1) });
+  } finally {
+    passCopy.fill(0);
+  }
 }
 
 /**
@@ -110,12 +162,21 @@ export function buildPassphraseAad(
   params: ScryptParams,
   salt: Uint8Array,
 ): Uint8Array<ArrayBuffer> {
+  if (typeof chainId !== 'number' || !Number.isSafeInteger(chainId) || chainId < 1) {
+    throw new SchemaError('chainId');
+  }
+  if (typeof signerHex !== 'string' || !PUBKEY_RE.test(signerHex)) {
+    throw new SchemaError('signer');
+  }
+  const snap = readScryptParams(params);
+  const saltCopy = copyUint8Array(salt, SALT_BYTES);
+  if (snap === null || saltCopy === null) throw new UnsupportedError();
   const chain = new Uint8Array(8);
   new DataView(chain.buffer).setBigUint64(0, BigInt(chainId));
   const kdf = new Uint8Array(12);
   const dv = new DataView(kdf.buffer);
-  dv.setUint32(0, params.N);
-  dv.setUint32(4, params.r);
-  dv.setUint32(8, params.p);
-  return concatBytes(AAD_MAGIC_PW, chain, hexToBytes(signerHex), kdf, salt);
+  dv.setUint32(0, snap.N);
+  dv.setUint32(4, snap.r);
+  dv.setUint32(8, snap.p);
+  return concatBytes(AAD_MAGIC_PW, chain, hexToBytes(signerHex), kdf, saltCopy);
 }

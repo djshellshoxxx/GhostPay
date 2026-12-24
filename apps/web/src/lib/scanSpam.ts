@@ -5,10 +5,21 @@
  */
 import { isLogLimitError, type Address, type ChainConfig, type RpcClient, type ScannedAnnouncement } from '@ghostpay/chain-adapters';
 import { parseMetadata } from '@ghostpay/core-crypto';
+import { parseStrictJson } from '@ghostpay/invoice-schema';
 
 /** One caller posting more than this many announcements in one block is treated as likely spam (heuristic, default). */
 export const FLOOD_PER_BLOCK = 32;
 export const MAX_FLOOD_PER_BLOCK = 10_000;
+const MAX_SCAN_LANES_BYTES = 16_384;
+const HEX_QUANTITY = /^0x(?:0|[1-9a-fA-F][0-9a-fA-F]{0,63})$/;
+
+function isArrayValue(value: unknown): boolean {
+  return Array.isArray(value);
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
 
 /** Lane options the spec lists beyond the open-lane budget. */
 export interface ScanLaneOptions {
@@ -39,13 +50,19 @@ const intIn = (v: unknown, min: number, max: number): v is number => typeof v ==
 
 /** Splits one page into the trusted (router) and open lanes and orders the open lane by a local spam score. */
 export function splitLanes(anns: readonly ScannedAnnouncement[], router: string, options: ScanLaneOptions = {}): LaneSplit {
+  if (!isArrayValue(anns) || typeof router !== 'string') return { trusted: [], open: [], suspected: 0 };
+  const opts = isRecord(options) ? options : {};
   const routerLower = router.toLowerCase();
-  const floodAt = intIn(options.floodPerBlock, 1, MAX_FLOOD_PER_BLOCK) ? options.floodPerBlock : FLOOD_PER_BLOCK;
+  const floodAt = intIn(opts['floodPerBlock'], 1, MAX_FLOOD_PER_BLOCK) ? opts['floodPerBlock'] : FLOOD_PER_BLOCK;
   const trusted: ScannedAnnouncement[] = [];
   const open: ScannedAnnouncement[] = [];
   const ephCount = new Map<string, number>();
   const callerBlock = new Map<string, number>();
   for (const a of anns) {
+    if (!isRecord(a) || typeof a['caller'] !== 'string' || typeof a['ephemeralPublicKey'] !== 'string' ||
+        typeof a['metadata'] !== 'string' || typeof a['blockNumber'] !== 'bigint') {
+      continue;
+    }
     if (a.caller.toLowerCase() === routerLower) {
       trusted.push(a);
       continue;
@@ -56,7 +73,7 @@ export function splitLanes(anns: readonly ScannedAnnouncement[], router: string,
     const cb = `${a.caller.toLowerCase()}|${a.blockNumber.toString()}`;
     callerBlock.set(cb, (callerBlock.get(cb) ?? 0) + 1);
   }
-  if (options.spamScoring === false) return { trusted, open, suspected: 0 };
+  if (opts['spamScoring'] === false) return { trusted, open, suspected: 0 };
   const clean: ScannedAnnouncement[] = [];
   const suspect: ScannedAnnouncement[] = [];
   for (const a of open) {
@@ -74,9 +91,19 @@ export interface ScanLaneSettings {
   readonly spamScoring: boolean;
   /** Opt-in: after a scan, count same-token transfers at similar amounts for the privacy set (costs RPC calls). */
   readonly privacySetTransfers: boolean;
+  /**
+   * Opt-in: also verify a keyed share of the other router payments each scan reads, so a provider that only records
+   * requests sees a payment's lookups among others' (many more verification requests; see matchCover.ts for limits).
+   */
+  readonly matchCover: boolean;
+  /**
+   * Set only in memory, never saved: settings were saved in this browser but cannot be read exactly as saved. A cover
+   * opt-in may be among them, so scanning is blocked until the user saves valid settings again.
+   */
+  readonly unreadable?: true;
 }
 
-export const DEFAULT_SCAN_LANES: ScanLaneSettings = Object.freeze({ floodPerBlock: FLOOD_PER_BLOCK, spamScoring: true, privacySetTransfers: false });
+export const DEFAULT_SCAN_LANES: ScanLaneSettings = Object.freeze({ floodPerBlock: FLOOD_PER_BLOCK, spamScoring: true, privacySetTransfers: false, matchCover: false });
 export const SCAN_LANES_KEY = 'ghostpay.scanLanes.v1';
 
 interface StorageLike {
@@ -91,16 +118,37 @@ export function sanitizeScanLanes(raw: unknown): ScanLaneSettings {
     floodPerBlock: intIn(o['floodPerBlock'], 1, MAX_FLOOD_PER_BLOCK) ? o['floodPerBlock'] : DEFAULT_SCAN_LANES.floodPerBlock,
     spamScoring: o['spamScoring'] !== false,
     privacySetTransfers: o['privacySetTransfers'] === true,
+    matchCover: o['matchCover'] === true,
   };
 }
 
+/** True when every field present in `raw` survived sanitizing as itself; older saved versions may lack fields. */
+function intactScanLanes(raw: unknown, s: ScanLaneSettings): boolean {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return false;
+  const o = raw as Record<string, unknown>;
+  return (['floodPerBlock', 'spamScoring', 'privacySetTransfers', 'matchCover'] as const)
+    .every((k) => !Object.prototype.hasOwnProperty.call(o, k) || o[k] === s[k]);
+}
+
+/**
+ * Reads the saved settings. Nothing saved (or no storage API at all) gives the defaults. Saved settings that are not
+ * exactly valid, or a read the browser refuses, are marked {@link ScanLaneSettings.unreadable} and keep what could be
+ * read, for review in Settings.
+ */
 export function loadScanLanes(storage: StorageLike | undefined): ScanLaneSettings {
+  let raw: unknown;
   try {
     const text = storage?.getItem(SCAN_LANES_KEY);
-    return text === null || text === undefined ? DEFAULT_SCAN_LANES : sanitizeScanLanes(JSON.parse(text));
+    if (text === null || text === undefined) return DEFAULT_SCAN_LANES;
+    if (typeof text !== 'string' || text.length > MAX_SCAN_LANES_BYTES || new TextEncoder().encode(text).byteLength > MAX_SCAN_LANES_BYTES) {
+      return { ...DEFAULT_SCAN_LANES, unreadable: true };
+    }
+    raw = parseStrictJson(text);
   } catch {
-    return DEFAULT_SCAN_LANES;
+    return { ...DEFAULT_SCAN_LANES, unreadable: true };
   }
+  const s = sanitizeScanLanes(raw);
+  return intactScanLanes(raw, s) ? s : { ...s, unreadable: true };
 }
 
 export function saveScanLanes(storage: StorageLike | undefined, s: ScanLaneSettings): boolean {
@@ -134,29 +182,54 @@ export type TransferEstimate =
  * address. Any provider limit, oversized result or error fails closed to `unknown`.
  */
 export async function estimateSimilarTransfers(o: { readonly client: RpcClient; readonly chain: ChainConfig; readonly token: string; readonly amount: bigint; readonly head: bigint }): Promise<TransferEstimate> {
-  if (o.client.chainId !== o.chain.chainId || !ADDRESS_HEX.test(o.token) || o.amount <= 0n || o.head < 0n) return { status: 'unknown', reason: 'error' };
+  if (!isRecord(o) || !isRecord(o.client) || !isRecord(o.chain) || typeof o.token !== 'string' || typeof o.amount !== 'bigint' || typeof o.head !== 'bigint') {
+    return { status: 'unknown', reason: 'error' };
+  }
+  if (o.client.chainId !== o.chain.chainId || !ADDRESS_HEX.test(o.token) || o.amount <= 0n || o.head < 0n ||
+      !Number.isSafeInteger(o.chain.getLogsMaxRange) || o.chain.getLogsMaxRange < 1) {
+    return { status: 'unknown', reason: 'error' };
+  }
   const window = BigInt(PRIVACY_TRANSFER_WINDOW_BLOCKS);
-  const range = BigInt(Math.max(1, o.chain.getLogsMaxRange));
+  const range = BigInt(o.chain.getLogsMaxRange);
   const from = o.head + 1n > window ? o.head + 1n - window : 0n;
   const low = o.amount * 3n;
   const high = o.amount * 5n;
   let count = 0;
   let seen = 0;
+  const positions = new Set<string>();
+  const blockHashes = new Map<bigint, string>();
   try {
     let requests = 0;
     for (let next = from; next <= o.head; next += range) {
       if (++requests > MAX_TRANSFER_REQUESTS) return { status: 'unknown', reason: 'limit' };
       const to = next + range - 1n > o.head ? o.head : next + range - 1n;
       const logs = await o.client.getLogs({ address: o.token as Address, topics: [TRANSFER_TOPIC], fromBlock: next, toBlock: to });
+      if (!isArrayValue(logs)) return { status: 'unknown', reason: 'error' };
       seen += logs.length;
       if (seen > PRIVACY_TRANSFER_MAX_LOGS) return { status: 'unknown', reason: 'limit' };
-      for (const log of logs) {
+      for (const log of logs as unknown[]) {
+        if (!isRecord(log) || typeof log['address'] !== 'string' || typeof log['blockNumber'] !== 'string' || !HEX_QUANTITY.test(log['blockNumber']) ||
+            typeof log['logIndex'] !== 'string' || !HEX_QUANTITY.test(log['logIndex']) || !Array.isArray(log['topics']) || typeof log['data'] !== 'string') {
+          return { status: 'unknown', reason: 'error' };
+        }
         // An RPC provider can ignore eth_getLogs filters. Never turn off-filter data into a privacy estimate.
-        if (log.address.toLowerCase() !== o.token.toLowerCase()) return { status: 'unknown', reason: 'error' };
-        const block = BigInt(log.blockNumber);
+        if (log['address'].toLowerCase() !== o.token.toLowerCase()) return { status: 'unknown', reason: 'error' };
+        const block = BigInt(log['blockNumber']);
         if (block < next || block > to) return { status: 'unknown', reason: 'error' };
-        if (log.topics.length !== 3 || log.topics[0]?.toLowerCase() !== TRANSFER_TOPIC || !WORD_HEX.test(log.data)) continue;
-        const value = BigInt(log.data) * 4n;
+        if (log['blockHash'] !== undefined) {
+          if (typeof log['blockHash'] !== 'string' || !WORD_HEX.test(log['blockHash'])) return { status: 'unknown', reason: 'error' };
+          const hashLower = log['blockHash'].toLowerCase();
+          const prevHash = blockHashes.get(block);
+          if (prevHash !== undefined && prevHash !== hashLower) return { status: 'unknown', reason: 'error' };
+          blockHashes.set(block, hashLower);
+        }
+        // A block position holds one log: an identical or conflicting repeat would inflate the estimate.
+        const position = `${block.toString()}:${BigInt(log['logIndex']).toString()}`;
+        if (positions.has(position)) return { status: 'unknown', reason: 'error' };
+        positions.add(position);
+        const topics = log['topics'] as unknown[];
+        if (topics.length !== 3 || typeof topics[0] !== 'string' || topics[0].toLowerCase() !== TRANSFER_TOPIC || !WORD_HEX.test(log['data'])) continue;
+        const value = BigInt(log['data']) * 4n;
         if (value >= low && value <= high) count++;
       }
     }
@@ -170,7 +243,7 @@ export interface AnonymitySet {
   readonly level: 'low' | 'medium' | 'high';
   readonly count7d: number;
   readonly count30d: number;
-  /** The scan did not cover the whole 7-day span up to the head, so the counts are lower bounds. */
+  /** The scan did not cover the whole available 30-day span up to the head, so at least one count is a lower bound. */
   readonly partial: boolean;
   /** Opt-in same-token transfer estimate; it never changes `level`. */
   readonly transfers?: TransferEstimate;
@@ -185,14 +258,16 @@ const HIGH_AT = 200;
  * end at; `scannedTo` (default `head`) is the last block the scan reached, so a run stopped short of the head is `partial`.
  */
 export function anonymitySet(o: { readonly chain: ChainConfig; readonly routerBlocks: readonly bigint[]; readonly head: bigint; readonly scannedFrom: bigint; readonly scannedTo?: bigint; readonly transfers?: TransferEstimate }): AnonymitySet {
-  const span = (days: number): bigint => BigInt(Math.ceil((days * 86_400_000) / Math.max(1, o.chain.blockTimeMs)));
+  const blockTimeMs = Number.isFinite(o.chain?.blockTimeMs) && o.chain.blockTimeMs > 0 ? o.chain.blockTimeMs : 12_000;
+  const span = (days: number): bigint => BigInt(Math.ceil((days * 86_400_000) / Math.max(1, blockTimeMs)));
   const from7 = o.head - span(7) + 1n;
   const from30 = o.head - span(30) + 1n;
-  const count7d = o.routerBlocks.filter((b) => b >= from7 && b <= o.head).length;
-  const count30d = o.routerBlocks.filter((b) => b >= from30 && b <= o.head).length;
+  const blocks = isArrayValue(o.routerBlocks) ? o.routerBlocks : [];
+  const count7d = blocks.filter((b) => typeof b === 'bigint' && b >= from7 && b <= o.head).length;
+  const count30d = blocks.filter((b) => typeof b === 'bigint' && b >= from30 && b <= o.head).length;
   return {
     level: count7d >= HIGH_AT ? 'high' : count7d >= MEDIUM_AT ? 'medium' : 'low', count7d, count30d,
-    partial: o.scannedFrom > (from7 > 0n ? from7 : 0n) || (o.scannedTo !== undefined && o.scannedTo < o.head),
+    partial: o.scannedFrom > (from30 > 0n ? from30 : 0n) || (o.scannedTo !== undefined && o.scannedTo < o.head),
     ...(o.transfers === undefined ? {} : { transfers: o.transfers }),
   };
 }

@@ -64,7 +64,9 @@ export function referencedBroadcastOutcome(phase: ReferencedBroadcastPhase, refe
     reference,
     ...(phase === 'broadcast-unknown' ? { code: 'RPC_BROADCAST_UNVERIFIED' }
       : phase === 'verification-incomplete' ? { code: 'RPC_REFERENCE_MISMATCH' } : {}),
-    message: { key: REFERENCED_BROADCAST_KEYS[phase], values: { reference } },
+    message: phase === 'broadcast-unknown' || phase === 'verification-incomplete'
+      ? { key: REFERENCED_BROADCAST_KEYS[phase] }
+      : { key: REFERENCED_BROADCAST_KEYS[phase], values: { reference } },
   };
 }
 
@@ -84,6 +86,7 @@ function afterApprovalDetail(error: unknown, requested: boolean): MessageDescrip
       case 'error.pay.thisInvoiceHasExpiredNothingWasSent': return { key: 'transaction.detail.invoiceExpired' };
       case 'error.pay.theSellerSPriceQuoteHasExpiredNothingWasSent': return { key: 'transaction.detail.quoteExpired' };
       case 'error.pay.theGasBufferQuoteExpiredBeforeSendingNothingWasSent': return { key: 'transaction.detail.bufferExpired' };
+      case 'pay.approval.partial': return requested ? { key: 'transaction.detail.reviewWallet' } : error.translation;
       default: break;
     }
   }
@@ -101,7 +104,6 @@ export function approvedPaymentOutcome(error: unknown, requested: boolean, appro
     message: {
       key: requested ? 'transaction.approved.paymentUnknown' : 'transaction.approved.paymentNotSent',
       values: {
-        reference: approvalHash === undefined ? '' : ` (${approvalHash})`,
         detail: afterApprovalDetail(error, requested),
       },
     },

@@ -6,17 +6,20 @@ import { dirname, join } from 'node:path';
 import {
   FRAGMENT_PREFIX, canonicalize, decodeBase64Url, encodeBase64Url, invoiceDigest as calculateInvoiceDigest, parseFragment,
 } from '@ghostpay/invoice-schema';
-import { ANNOUNCEMENT_TOPIC, decodePaymentCalldata, tokensForChain, type Hex } from '@ghostpay/chain-adapters';
+import { ANNOUNCEMENT_TOPIC, buildPaymentTx, decodePaymentCalldata, findChain, loadDeployment, tokensForChain, type Hex } from '@ghostpay/chain-adapters';
+import { deriveStealthPayment } from '@ghostpay/core-crypto';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { getAddress, keccak256, parseTransaction, recoverTransactionAddress, toHex, type Address } from 'viem';
 import { verifyReceipt } from '../src/lib/receipts';
-import { generateKeys, openFresh } from './helpers';
+import { acknowledgeBackupWaiver, generateKeys, openFresh } from './helpers';
 import { ANVIL_ACCOUNTS, APP_RPC, Anvil, loadDevnet, type DevnetState } from './devnet/chain';
 import { identityOf, keysView, nav, receiptPanel, reviewToFinalCheck, scan, scanMatches, sweepJournal, sweepView, walletJournal } from './devnet/ui';
 import {
   PAGES_BASE, PagesNetwork, PagesWallet, checkKeystore, configureRpc, createPagesInvoice, flipFileBytes, gitHead, openSite,
   readSellerVault, storedSettings, tamperCiphertext, type PagesNetworkOptions,
 } from './devnet/pages';
+import { shownWalletDisclosures } from './walletDisclosure';
+import { reviewSweep } from './sweep-review';
 
 /*
  * The ACTUAL GitHub Pages artifact (scripts/pages/build-pages.sh: lean profile, relative base, this run's signed 84532
@@ -71,6 +74,31 @@ async function openPayer(context: BrowserContext, account: Address): Promise<{ p
   return { page, wallet };
 }
 
+/** A synthetic interrupted payment makes the recovery panel available on an otherwise fresh profile. */
+async function openWalletHistoryFixture(page: Page, account: Address): Promise<Locator> {
+  await page.addInitScript((owner) => {
+    localStorage.setItem('ghostpay.wallet-attempts.v1', JSON.stringify([{
+      id: '00000000-0000-4000-8000-000000000001', key: '0x' + 'aa'.repeat(32), chainId: 84532,
+      account: owner.toLowerCase(), kind: 'payment', createdAt: 1, status: 'unknown',
+    }]));
+  }, account);
+  await openSite(page);
+  await nav(page).getByRole('button', { name: 'Pay', exact: true }).click();
+  const attempts = page.getByRole('region', { name: 'Wallet attempt journal' });
+  await expect(attempts).toBeVisible();
+  return attempts;
+}
+
+async function recoverWalletHistory(page: Page, walletName: string): Promise<void> {
+  const attempts = page.getByRole('region', { name: 'Wallet attempt journal' });
+  const shown = await shownWalletDisclosures(page);
+  await attempts.getByLabel('Network for wallet history').selectOption('84532');
+  await expect(attempts.getByLabel('Network for wallet history')).toHaveValue('84532');
+  await attempts.getByRole('button', { name: 'Find wallet for history' }).click();
+  await attempts.getByRole('button', { name: `Connect ${walletName}`, exact: true }).click();
+  await expect.poll(async () => (await shownWalletDisclosures(page)).slice(shown.length)).toEqual(['eth_requestAccounts']);
+}
+
 /** Generates keys and types the backup waiver (helpers.generateKeys) for the negative cases that need only an invoice. */
 async function quickSeller(context: BrowserContext): Promise<Page> {
   const page = await context.newPage();
@@ -107,14 +135,18 @@ async function expectNoKeys(page: Page): Promise<void> {
   await expect(keysView(page).locator('code', { hasText: /^st:eth:0x/ })).toHaveCount(0);
 }
 
-/** Direct-sweep attempt of the currently selected payment; returns the sign button for the caller to click. */
-async function prepareDirectSweep(page: Page, vaultPass?: string): Promise<Locator> {
+/** Select a destination. A dust balance must fail at review before signing becomes available. */
+async function prepareDirectSweep(page: Page, vaultPass?: string): Promise<void> {
   await sweepView(page).getByLabel(/Directly/).check();
   await sweepView(page).getByLabel('Destination address (your own wallet)').fill(ACCOUNTS.destination);
   if (vaultPass !== undefined) await sweepView(page).getByLabel('Vault passphrase (required for each sweep action)').fill(vaultPass);
-  const sign = sweepView(page).getByRole('button', { name: 'Sign and broadcast directly' });
-  await expect(sign).toBeEnabled();
-  return sign;
+}
+
+async function expectDustRefused(page: Page, vaultPass?: string): Promise<void> {
+  await prepareDirectSweep(page, vaultPass);
+  await sweepView(page).getByRole('button', { name: 'Review direct sweep', exact: true }).click();
+  await expect(sweepView(page).getByText('The balance does not cover the network fee.', { exact: false })).toBeVisible({ timeout: 30_000 });
+  await expect(sweepView(page).getByRole('button', { name: 'Sign and broadcast directly', exact: true })).toBeDisabled();
 }
 
 async function scanFromZero(page: Page, resume: boolean): Promise<void> {
@@ -139,6 +171,47 @@ function tamperInvoiceLink(link: string): string {
   return url.toString();
 }
 
+
+test('an unbacked invoice signer survives idle only for encrypted recovery into a fresh profile', async ({ browser, baseURL }, testInfo) => {
+  const net = new PagesNetwork(dn, siteOrigin(baseURL));
+  const source = await newContext(browser, baseURL, net);
+  const fresh = await newContext(browser, baseURL, net);
+  try {
+    const page = await source.newPage();
+    await page.clock.install();
+    await openSite(page);
+    await nav(page).getByRole('button', { name: 'Seller keys' }).click();
+    const keys = keysView(page);
+    await keys.getByText('Import existing keys (hex)', { exact: true }).click();
+    await keys.getByLabel('Spending private key (64 hex characters)').fill('11'.repeat(32));
+    await keys.getByLabel('Viewing private key (64 hex characters)').fill('22'.repeat(32));
+    await keys.getByRole('button', { name: 'Load keys' }).click();
+    const original = await identityOf(page);
+    await page.clock.setSystemTime(await page.evaluate(() => Date.now() + 86_400_000));
+    await page.evaluate(() => { window.dispatchEvent(new Event('focus')); });
+    await expect(page.getByText('Session locked after inactivity')).toBeVisible();
+    const create = nav(page).getByRole('button', { name: 'Create invoice' });
+    await expect(create).toBeDisabled();
+    await keys.getByLabel('Passphrase (at least 14 characters)', { exact: true }).fill(KEYSTORE_PASS);
+    await keys.getByLabel('Repeat passphrase', { exact: true }).fill(KEYSTORE_PASS);
+    const file = await download(page, testInfo,
+      () => keys.getByRole('button', { name: 'Download encrypted keystore' }).click(), 'ghostpay-keystore.json');
+    await expect(create).toBeDisabled();
+    const destination = await fresh.newPage();
+    await openSite(destination);
+    await nav(destination).getByRole('button', { name: 'Seller keys' }).click();
+    await expectNoKeys(destination);
+    expect(await readSellerVault(destination)).toBeNull();
+    await importKeystore(destination, { name: 'seller.json', buffer: Buffer.from(file, 'utf8') }, KEYSTORE_PASS);
+    await expect(keysView(destination).getByText('Keystore decrypted; keys are in memory.', { exact: true })).toBeVisible({ timeout: 60_000 });
+    expect(await identityOf(destination)).toEqual(original);
+    expect(net.sentRaw).toHaveLength(0);
+    net.expectClean();
+  } finally {
+    await fresh.close();
+    await source.close();
+  }
+});
 
 /**
  * Pages transport fidelity: an upstream HTTP error is not a successful JSON-RPC transport.
@@ -307,6 +380,14 @@ test.describe.serial('GitHub Pages artifact on a real devnet', () => {
     // GP-PAGES-02: the download is recorded as unverified until "Verify backup" opens the real downloaded file. A damaged
     // copy and the wrong passphrase are refused and change nothing; the exact file makes the backup verified.
     await expect(sp.getByText('This backup is not verified yet')).toBeVisible();
+    const wouldWarnOnExit = () => sp.evaluate(() =>
+      !window.dispatchEvent(new Event('beforeunload', { cancelable: true })));
+    const pendingExit = sp.waitForEvent('dialog', { timeout: 10_000 });
+    await sp.evaluate(() => { setTimeout(() => { window.location.reload(); }, 0); });
+    const exit = await pendingExit;
+    expect(exit.type()).toBe('beforeunload');
+    await exit.dismiss();
+    await expect(sp.getByText('This backup is not verified yet')).toBeVisible();
     const verifyFile = keysView(sp).getByLabel('Downloaded keystore file', { exact: true });
     const verifyPass = keysView(sp).getByLabel('Keystore passphrase', { exact: true });
     await verifyFile.setInputFiles({ name: 'ghostpay-keystore.json', mimeType: 'application/json', buffer: Buffer.from(tamperCiphertext(keystoreText), 'utf8') });
@@ -327,6 +408,7 @@ test.describe.serial('GitHub Pages artifact on a real devnet', () => {
     await expect(keysView(sp).getByText(/^Backup verified: the file decrypts and holds exactly the loaded keys/)).toBeVisible({ timeout: 30_000 });
     await expect(sp.getByText('This backup is not verified yet')).toHaveCount(0);
     await expect(sp.getByText('Back up these seller keys first')).toHaveCount(0);
+    expect(await wouldWarnOnExit()).toBe(false);
     identity = await identityOf(sp);
     checkKeystore(keystoreText, identity, KEYSTORE_PASS);
 
@@ -419,15 +501,23 @@ test.describe.serial('GitHub Pages artifact on a real devnet', () => {
     expect(new URL(p.url()).pathname).toBe(PAGES_BASE);
     expect(new URL(p.url()).hash).toBe('');
     await nav(p).getByRole('button', { name: 'Pay' }).click();
+    const history = p.getByRole('region', { name: 'Wallet attempt journal' });
+    await expect(history).toContainText('Connect the relevant wallet account and chain to reveal its attempts.');
+    await expect(history).not.toContainText(payHash);
+    await expect.poll(() => walletJournal(p)).toMatchObject([{ status: 'submitted', hash: payHash, account: ACCOUNTS.payer.toLowerCase(), chainId: 84532 }]);
+    await recoverWalletHistory(p, payer.wallet.name);
     await expect(p.getByRole('region', { name: 'Wallet attempt journal' })).toContainText(payHash);
     await openFresh(p, link);
+    await expect(history).toContainText('Connect the relevant wallet account and chain to reveal its attempts.');
+    await expect(history).not.toContainText(payHash);
     await expect(p.getByRole('heading', { level: 2, name: 'Review payment' })).toBeVisible();
     await p.getByRole('button', { name: 'Continue' }).click();
     await p.getByRole('button', { name: `Connect ${payer.wallet.name}` }).click();
+    await expect(history).toContainText(payHash);
     await p.getByRole('button', { name: 'Prepare payment' }).click();
     await expect(p.getByRole('heading', { name: 'Final check before your wallet' })).toBeVisible({ timeout: 30_000 });
     await p.getByRole('button', { name: 'Send payment in my wallet' }).click();
-    await expect(p.getByText('A previous wallet attempt for this action already exists in this tab.', { exact: false })).toBeVisible();
+    await expect(p.getByText('A previous wallet attempt for this action already exists in this browser profile.', { exact: false })).toBeVisible();
     expect(payer.wallet.sends).toHaveLength(1);
     expect(await anvil.nonce(ACCOUNTS.payer)).toBe(payerNonce + 1);
     expect(await anvil.balance(stealth)).toBe(preview.net);
@@ -480,7 +570,7 @@ test.describe.serial('GitHub Pages artifact on a real devnet', () => {
     await panel.getByRole('button', { name: 'Validate invoice for receipt' }).click();
     await expect(panel.getByText(/Validated invoice matches this scan/)).toBeVisible();
     await panel.getByLabel('I consent to signing these invoice and payment facts.').check();
-    await panel.getByRole('button', { name: 'Sign receipt', exact: true }).click();
+    await panel.getByRole('button', { name: /^Sign receipt\b/ }).click();
     const receipt: unknown = JSON.parse(await panel.getByLabel('Signed receipt JSON').inputValue());
     expect(verifyReceipt(receipt)).toBe(true);
     expect(receipt).toMatchObject({
@@ -493,7 +583,10 @@ test.describe.serial('GitHub Pages artifact on a real devnet', () => {
     // Local reconciliation: the verified payment is saved and matched to the registered invoice.
     const l = ledger(s);
     await l.getByRole('button', { name: 'Unlock encrypted reconciliation vault' }).click();
-    await expect(l.getByText('0 stored records in the current seller and chain scope.')).toBeVisible({ timeout: 30_000 });
+    // The pending scan already retained this same inclusion. Finality upgrades it without linking the invoice.
+    await expect(l.getByText('1 stored record in the current seller and chain scope.')).toBeVisible({ timeout: 30_000 });
+    await expect(l.getByText('Verified on-time transfer — invoice link pending.', { exact: true })).toBeVisible();
+    await expect(l.getByText('Linked to a verified observation.', { exact: true })).toHaveCount(0);
     await expect(l).toContainText(digest);
     await l.getByRole('button', { name: 'Add verified payment to ledger' }).click();
     await expect(l.getByText('1 stored record in the current seller and chain scope.')).toBeVisible({ timeout: 30_000 });
@@ -510,14 +603,19 @@ test.describe.serial('GitHub Pages artifact on a real devnet', () => {
     const rawBefore = net.sentRaw.length;
     await nav(s).getByRole('button', { name: 'Scan and receive' }).click();
     await scanMatches(s).getByRole('button', { name: 'Sweep this payment' }).click();
-    const sign = await prepareDirectSweep(s, VAULT_PASS);
-    await sign.click();
+    await sweepView(s).getByRole('button', { name: 'Read balance from the Settings RPC' }).click();
+    await prepareDirectSweep(s, VAULT_PASS);
+    const review = await reviewSweep(sweepView(s), { asset: 'ETH', balance: net0, destination: ACCOUNTS.destination });
+    expect(net.sentRaw).toHaveLength(rawBefore);
+    await review.sign.click();
     await expect.poll(() => net.sentRaw.length, { timeout: 60_000 }).toBe(rawBefore + 1);
     const raw = net.sentRaw.at(-1) as `0x02${string}`;
     sweepHash = keccak256(raw);
     const sweepTx = parseTransaction(raw);
     expect(sweepTx.chainId).toBe(84532);
     expect(sweepTx.nonce).toBe(0);
+    expect(sweepTx.value).toBe(review.net);
+    expect((sweepTx.gas ?? 0n) * (sweepTx.maxFeePerGas ?? 0n)).toBe(review.gas);
     expect(sweepTx.to?.toLowerCase()).toBe(ACCOUNTS.destination.toLowerCase());
     expect((await recoverTransactionAddress({ serializedTransaction: raw })).toLowerCase()).toBe(stealth.toLowerCase());
     await expect.poll(async () => (await anvil.receipt(sweepHash))?.status, { timeout: 30_000 }).toBe('0x1');
@@ -539,10 +637,9 @@ test.describe.serial('GitHub Pages artifact on a real devnet', () => {
     // A second sweep of the same one-time address is refused before signing; nothing new reaches the chain.
     await nav(s).getByRole('button', { name: 'Seller keys' }).click();
     await nav(s).getByRole('button', { name: 'Sweep' }).click();
+    await sweepView(s).getByRole('button', { name: 'Read balance from the Settings RPC' }).click();
     await expect(sweepView(s).locator('code', { hasText: stealth })).toBeVisible();
-    const again = await prepareDirectSweep(s, VAULT_PASS);
-    await again.click();
-    await expect(sweepView(s).getByText('The balance does not cover the network fee.', { exact: false })).toBeVisible({ timeout: 30_000 });
+    await expectDustRefused(s, VAULT_PASS);
     expect(net.sentRaw.length).toBe(rawBefore + 1);
     expect(await anvil.nonce(stealth)).toBe(1);
     expect(await anvil.balance(ACCOUNTS.destination)).toBe(destAfterSweep);
@@ -564,6 +661,15 @@ test.describe.serial('GitHub Pages artifact on a real devnet', () => {
     await expectNoKeys(sp);
     expect(sha256((await readSellerVault(sp)) ?? '')).toBe(vaultDigest);
 
+    // A freshly restarted profile cannot confirm deletion of this locked vault with a stray click.
+    await keysView(sp).getByRole('button', { name: 'Delete encrypted vault' }).click();
+    const confirmDelete = keysView(sp).getByRole('button', { name: 'Confirm delete encrypted vault' });
+    await expect(confirmDelete).toBeDisabled();
+    await keysView(sp).getByLabel(/This vault may be the only copy/).fill('delete');
+    await expect(confirmDelete).toBeDisabled();
+    await keysView(sp).getByRole('button', { name: 'Cancel', exact: true }).click();
+    expect(sha256((await readSellerVault(sp)) ?? '')).toBe(vaultDigest);
+
     // Wrong passphrase: refused, nothing loaded, vault untouched.
     await keysView(sp).getByLabel('Vault passphrase').fill(WRONG_PASS);
     await keysView(sp).getByRole('button', { name: 'Unlock saved vault' }).click();
@@ -575,17 +681,19 @@ test.describe.serial('GitHub Pages artifact on a real devnet', () => {
     await keysView(sp).getByLabel('Vault passphrase').fill(VAULT_PASS);
     await keysView(sp).getByRole('button', { name: 'Unlock saved vault' }).click();
     await expect(keysView(sp).getByText('Encrypted vault unlocked. Seller keys are back in memory.', { exact: true })).toBeVisible({ timeout: 60_000 });
+    await acknowledgeBackupWaiver(sp);
     expect(await identityOf(sp)).toEqual(identity);
     expect(sha256((await readSellerVault(sp)) ?? '')).toBe(vaultDigest);
     expect(await webStorageContains(sp, VAULT_PASS)).toBe(false);
 
-    // Scan state: the checkpoint persisted (localStorage); matches are in memory only, so none before a new scan.
+    // The authenticated encrypted journal persists discovery with its cursor. Restored history stays nonactionable
+    // until the real scanner rereads its blocks and revalidates payment evidence against this local chain.
     await nav(sp).getByRole('button', { name: 'Scan and receive' }).click();
     await sp.getByLabel('Chain', { exact: true }).selectOption({ label: 'Base Sepolia' });
     await expect(sp.getByText(/^A checkpoint exists at block \d+\.$/)).toBeVisible();
     await expect(scanMatches(sp)).toHaveCount(0);
-    // The sweep attempt journal is per tab (sessionStorage, by design): a new tab starts without it.
-    expect(await sweepJournal(sp)).toEqual([]);
+    // The sweep attempt journal is durable (localStorage; REC-P1-03): the restarted profile still holds the sweep lock.
+    expect(await sweepJournal(sp)).toMatchObject([{ chainId: 84532, owner: stealth, nonce: 0, expectedHash: sweepHash }]);
 
     // Invoice history and reconciliation: registered invoice, linked verified observation and archived receipt persist.
     const l = ledger(sp);
@@ -601,9 +709,10 @@ test.describe.serial('GitHub Pages artifact on a real devnet', () => {
     expect(reconciliationBackup).not.toContain(payHash.toLowerCase());
     expect(reconciliationBackup).not.toContain(digest);
 
-    // Resuming from the checkpoint finds nothing new; a full rescan finds the one payment, which is not counted twice.
+    // Resume revalidates the saved payment even when its block is behind the cursor; a full rescan also keeps one entry.
     await scanFromZero(sp, true);
-    await expect(sp.getByText(/^Finished\./)).toContainText(' 0 payments found');
+    await expect(sp.getByText(/^Finished\./)).toContainText(' 1 payments found');
+    await expect(scanMatches(sp)).toHaveCount(1);
     await scanFromZero(sp, false);
     await expect(sp.getByText(/^Finished\./)).toContainText(' 1 payments found');
     await expect(scanMatches(sp)).toHaveCount(1);
@@ -615,9 +724,8 @@ test.describe.serial('GitHub Pages artifact on a real devnet', () => {
     // The swept address cannot be swept again from the reopened profile either.
     const rawBefore = net.sentRaw.length;
     await scanMatches(sp).getByRole('button', { name: 'Sweep this payment' }).click();
-    const sign = await prepareDirectSweep(sp, VAULT_PASS);
-    await sign.click();
-    await expect(sweepView(sp).getByText('The balance does not cover the network fee.', { exact: false })).toBeVisible({ timeout: 30_000 });
+    await sweepView(sp).getByRole('button', { name: 'Read balance from the Settings RPC' }).click();
+    await expectDustRefused(sp, VAULT_PASS);
     expect(net.sentRaw.length).toBe(rawBefore);
     expect(await anvil.nonce(stealth)).toBe(1);
     expect(await anvil.balance(ACCOUNTS.destination)).toBe(destAfterSweep);
@@ -685,9 +793,14 @@ test.describe.serial('GitHub Pages artifact on a real devnet', () => {
     await expect(record).toHaveCount(1);
     await expect(record).toContainText('Imported historical observation — untrusted until independently rescanned.');
     await expect(record).toContainText(digest);
-    // Imported history preserves invoice annotations, but cannot establish fresh verification.
-    await expect(l.getByText('No linked observation.')).toBeVisible();
-    await expect(l.getByText('Linked to a verified observation.')).toHaveCount(0);
+    // Imported history preserves annotations, but contributes no verified link or credited amount summary.
+    const registeredInvoice = l.locator('li.card').filter({
+      has: rp.getByRole('button', { name: 'Remove registration', exact: true }),
+    });
+    await expect(registeredInvoice).toHaveCount(1);
+    await expect(registeredInvoice.getByText('Unverified observation. Scan again before relying on it.', { exact: true })).toBeVisible();
+    await expect(registeredInvoice.getByText('Linked to a verified observation.', { exact: true })).toHaveCount(0);
+    await expect(registeredInvoice.getByRole('region', { name: 'Linked invoice amounts', exact: true })).toHaveCount(0);
     // Adding the freshly rescanned, verified observation upgrades that same record instead of counting the payment twice.
     await l.getByRole('button', { name: 'Add verified payment to ledger' }).click();
     await expect(record).toContainText('Router-verified when scanned; historical observation, not current payment proof.', { timeout: 30_000 });
@@ -695,19 +808,50 @@ test.describe.serial('GitHub Pages artifact on a real devnet', () => {
     await expect(record).toHaveCount(1);
     await expect(record).toContainText(digest);
     // Only a freshly saved live-router observation makes the invoice registry link verified.
-    await expect(l.getByText('Linked to a verified observation.')).toBeVisible();
-    await expect(l.getByText('No linked observation.')).toHaveCount(0);
+    await expect(registeredInvoice.getByText('Linked to a verified observation.', { exact: true })).toBeVisible();
+    await expect(registeredInvoice.getByText('Unverified observation. Scan again before relying on it.', { exact: true })).toHaveCount(0);
+    const linkedAmounts = registeredInvoice.getByRole('region', { name: 'Linked invoice amounts', exact: true });
+    await expect(linkedAmounts.getByText('Linked total equals the expected net amount.', { exact: true })).toBeVisible();
+    await expect(linkedAmounts.getByText('Distinct linked observations: 1.', { exact: true })).toBeVisible();
 
     // Already swept: the restored keys see the dust balance and refuse; nothing new on chain.
     await scanMatches(rp).getByRole('button', { name: 'Sweep this payment' }).click();
+    await sweepView(rp).getByRole('button', { name: 'Read balance from the Settings RPC' }).click();
     await expect(sweepView(rp).locator('code', { hasText: stealth })).toBeVisible();
-    const sign = await prepareDirectSweep(rp);
-    await sign.click();
-    await expect(sweepView(rp).getByText('The balance does not cover the network fee.', { exact: false })).toBeVisible({ timeout: 30_000 });
+    await expectDustRefused(rp);
     expect(net.sentRaw.length).toBe(rawBefore);
     expect(await anvil.nonce(stealth)).toBe(1);
     expect(await anvil.balance(ACCOUNTS.destination)).toBe(destAfterSweep);
     expect((await anvil.receipt(sweepHash))?.status).toBe('0x1');
+
+    // Fund the same address on the local fixture. Only the restored profile signs this second sweep.
+    const fundingHash = await anvil.call<Hex>('eth_sendTransaction', [{
+      from: ACCOUNTS.payer, to: stealth, value: toHex(PRICE),
+    }]);
+    await expect.poll(async () => (await anvil.receipt(fundingHash))?.status).toBe('0x1');
+    await nav(rp).getByRole('button', { name: 'Seller keys' }).click();
+    await nav(rp).getByRole('button', { name: 'Sweep' }).click();
+    // The balance is read only on request, and remounting Sweep clears it (FC-02 consent model).
+    await sweepView(rp).getByRole('button', { name: 'Read balance from the Settings RPC' }).click();
+    await prepareDirectSweep(rp);
+    const review = await reviewSweep(sweepView(rp), { asset: 'ETH', balance: await anvil.balance(stealth), destination: ACCOUNTS.destination });
+    expect(net.sentRaw).toHaveLength(rawBefore);
+    await review.sign.click();
+    await expect.poll(() => net.sentRaw.length, { timeout: 60_000 }).toBe(rawBefore + 1);
+    const raw = net.sentRaw.at(-1) as `0x02${string}`;
+    const tx = parseTransaction(raw);
+    expect(tx.chainId).toBe(84532);
+    expect(tx.nonce).toBe(1);
+    expect(tx.value).toBe(review.net);
+    expect((tx.gas ?? 0n) * (tx.maxFeePerGas ?? 0n)).toBe(review.gas);
+    expect(tx.to?.toLowerCase()).toBe(ACCOUNTS.destination.toLowerCase());
+    expect(await recoverTransactionAddress({ serializedTransaction: raw })).toBe(getAddress(stealth));
+    const hash = keccak256(raw);
+    await expect.poll(async () => (await anvil.receipt(hash))?.status).toBe('0x1');
+    expect(tx.value ?? 0n).toBeGreaterThan(0n);
+    expect(await anvil.balance(ACCOUNTS.destination) - destAfterSweep).toBe(tx.value);
+    expect(await anvil.nonce(stealth)).toBe(2);
+    txHashes.add(hash);
     net.expectClean();
   });
 
@@ -739,6 +883,39 @@ async function checkServedSums(request: APIRequestContext, baseURL: string, sums
 // Negative cases: each in its own profiles, each asserting the user-visible refusal AND that nothing was sent.
 // ---------------------------------------------------------------------------------------------------------------------
 test.describe('GitHub Pages artifact: refusals', () => {
+  test('the approved hosting origin permits a wallet connection under the Pages project path', async ({ browser, baseURL }) => {
+    const net = new PagesNetwork(dn, siteOrigin(baseURL));
+    const context = await newContext(browser, baseURL, net, { presetRpc: false });
+    try {
+      const { page, wallet } = await openPayer(context, ACCOUNTS.rejectPayer);
+      await openWalletHistoryFixture(page, wallet.account);
+      wallet.chainOverride = '0x14a34'; // Mock Base Sepolia without contacting a chain.
+      await recoverWalletHistory(page, wallet.name);
+      await expect.poll(() => wallet.requests).toContain('eth_requestAccounts');
+      expect(wallet.sends).toHaveLength(0);
+    } finally { await context.close(); }
+  });
+
+  test('a copied Pages artifact refuses wallet access on a different hosting origin', async ({ browser, baseURL }) => {
+    const copy = new URL(baseURL ?? '');
+    // Both hostnames reach the same local static server and identical /GhostPay/ bytes.
+    expect(copy.hostname).toBe('localhost');
+    copy.hostname = '127.0.0.1';
+    const net = new PagesNetwork(dn, copy.origin);
+    const context = await newContext(browser, copy.href, net, { presetRpc: false });
+    try {
+      const { page, wallet } = await openPayer(context, ACCOUNTS.rejectPayer);
+      const attempts = await openWalletHistoryFixture(page, wallet.account);
+      await expect(page.getByText(/Payments are disabled because this site does not match the approved hosting origin/)).toBeVisible();
+      await attempts.getByLabel('Network for wallet history').selectOption('84532');
+      await attempts.getByRole('button', { name: 'Find wallet for history' }).click();
+      await attempts.getByRole('button', { name: `Connect ${wallet.name}`, exact: true }).click();
+      await expect(attempts.getByText(/approved hosting origin/)).toBeVisible();
+      expect(await shownWalletDisclosures(page)).toEqual([]);
+      expect(wallet.requests).toEqual([]);
+    } finally { await context.close(); }
+  });
+
   test('a same-nonce wallet cancellation never becomes a payment confirmation or permits a duplicate retry', async ({ browser, baseURL }) => {
     const net = new PagesNetwork(dn, siteOrigin(baseURL));
     const c = await newContext(browser, baseURL, net);
@@ -795,7 +972,7 @@ test.describe('GitHub Pages artifact: refusals', () => {
       await openFresh(p, invoice);
       await reviewToFinalCheck(p, dn.router, payer.wallet.name);
       await p.getByRole('button', { name: 'Send payment in my wallet' }).click();
-      await expect(p.getByText('A previous wallet attempt for this action already exists in this tab.', { exact: false })).toBeVisible();
+      await expect(p.getByText('A previous wallet attempt for this action already exists in this browser profile.', { exact: false })).toBeVisible();
       expect(payer.wallet.sends).toHaveLength(1);
       expect(await anvil.nonce(ACCOUNTS.rejectPayer)).toBe(nonce + 1);
       expect(await anvil.balance(payment.stealth)).toBe(0n);
@@ -872,7 +1049,7 @@ test.describe('GitHub Pages artifact: refusals', () => {
         await field.fill(bad);
         await expect(page.getByText(/RPC URL rejected/)).toHaveCount(0);
         await page.getByRole('button', { name: 'Save settings' }).click();
-        await expect(page.getByRole('alert').filter({ hasText: 'RPC URL rejected: use https:// or wss://, with no username, password or fragment.' })).toBeVisible();
+        await expect(page.getByRole('alert').filter({ hasText: 'RPC URL rejected: use https://, with no username, password or fragment.' })).toBeVisible();
         await expect(page.getByText('Settings saved.', { exact: true })).toHaveCount(0);
         expect(await storedSettings(page)).toEqual(before);
         await page.getByRole('button', { name: 'Test Base Sepolia' }).click();
@@ -981,7 +1158,7 @@ test.describe('GitHub Pages artifact: refusals', () => {
       await openFresh(p, invoice);
       await reviewToFinalCheck(p, dn.router, payer.wallet.name);
       await p.getByRole('button', { name: 'Send payment in my wallet' }).click();
-      await expect(p.getByText('A previous wallet attempt for this action already exists in this tab.', { exact: false })).toBeVisible();
+      await expect(p.getByText('A previous wallet attempt for this action already exists in this browser profile.', { exact: false })).toBeVisible();
       expect(payer.wallet.sends).toHaveLength(0);
       expect(payer.wallet.hashes).toHaveLength(0);
       // Unpaid on chain: the payer sent nothing, and the seller's scan of the whole chain finds no payment for its keys.
@@ -996,13 +1173,77 @@ test.describe('GitHub Pages artifact: refusals', () => {
     }
   });
 
+  test('seller accepts a verified transfer at exact expiry and rescans after its inclusion is replaced', async ({ browser, baseURL }) => {
+    const net = new PagesNetwork(dn, siteOrigin(baseURL));
+    const context = await newContext(browser, baseURL, net);
+    const initialChain = await anvil.call<string>('evm_snapshot');
+    try {
+      const seller = await quickSeller(context);
+      const link = await createPagesInvoice(seller, baseURL ?? '', {
+        description: 'External payer at the invoice deadline', register: true, expiryHours: 1,
+      });
+      const { invoice, verification } = await parseFragment(new URL(link).hash);
+      expect(verification.signatureValid).toBe(true);
+      const chain = findChain(84532);
+      if (chain === undefined) throw new Error('Missing Base Sepolia fixture chain');
+      const { tx } = buildPaymentTx({
+        chain, deployment: loadDeployment(readFileSync(join(dn.deploymentsDir, '84532.json'), 'utf8'), 84532),
+        invoice, payment: deriveStealthPayment(invoice.metaAddress), grossAmount: PRICE,
+        deadline: BigInt(invoice.expiresAt + 60),
+      });
+      const beforePayment = await anvil.call<string>('evm_snapshot');
+      await anvil.automine(false);
+      await anvil.call('evm_setNextBlockTimestamp', [invoice.expiresAt]);
+      const hash = await anvil.call<Hex>('eth_sendTransaction', [{
+        from: ACCOUNTS.expiryPayer, to: tx.to, value: toHex(tx.value), data: tx.data,
+      }]);
+      await anvil.call('evm_mine');
+      await anvil.automine(true);
+      const receipt = await anvil.receipt(hash);
+      if (receipt?.status !== '0x1') throw new Error('Expected a successful local router transfer');
+      const block = await anvil.call<{ timestamp: Hex }>('eth_getBlockByNumber', [receipt.blockNumber, false]);
+      expect(Number(BigInt(block.timestamp))).toBe(invoice.expiresAt);
+      await anvil.mine(FINALITY + 1);
+
+      await scanFromZero(seller, false);
+      const history = ledger(seller);
+      await history.getByRole('button', { name: 'Unlock encrypted reconciliation vault' }).click();
+      await expect(history.getByText('Verified late payment accepted by seller.', { exact: true })).toHaveCount(0);
+      await history.getByRole('button', { name: 'Accept late payment for this invoice' }).click();
+      await expect(history.getByText('Verified late payment accepted by seller.', { exact: true })).toBeVisible();
+
+      expect(await anvil.call('evm_revert', [beforePayment])).toBe(true);
+      await anvil.mine(FINALITY + 3);
+      expect(await anvil.receipt(hash)).toBeNull();
+      await scanFromZero(seller, true);
+      await expect(history.getByText('Reorg invalidated earlier payment evidence. Verify again before relying on this invoice.', { exact: true })).toBeVisible();
+      net.expectClean();
+    } finally {
+      await anvil.automine(true);
+      await anvil.call('evm_revert', [initialChain]);
+      await context.close();
+    }
+  });
+
   // Last in the file: it moves the anvil clock forward for good, which later payments would otherwise inherit.
   test('g. an expired invoice (shortest UI expiry, 1 hour) is refused at review and at send by the browser clock, and by the router on chain', async ({ browser, baseURL }) => {
     const net = new PagesNetwork(dn, siteOrigin(baseURL));
-    const c = await newContext(browser, baseURL, net);
+    // Preserve UI-saved settings across payer loads instead of reapplying the per-document RPC preset.
+    const c = await newContext(browser, baseURL, net, { presetRpc: false });
     const extra: BrowserContext[] = [];
     try {
+      // Install before either page mounts so changing wall time cannot reset an existing idle lease's monotonic clock.
+      await c.clock.install({ time: new Date() });
       const s = await quickSeller(c);
+      await configureRpc(s, APP_RPC);
+      // This context shares its clock: keep both seller and payer inside the idle window while the invoice expires.
+      await s.getByLabel('Idle lock after minutes without activity', { exact: true }).fill('240');
+      await s.getByRole('button', { name: 'Save settings' }).click();
+      // 240 minutes is longer than the default 15-minute lock, a downgrade: it is saved only after the explicit confirmation.
+      const weaker = s.getByRole('alertdialog', { name: 'Confirm weaker privacy settings' });
+      await expect(weaker).toBeVisible();
+      await weaker.getByRole('button', { name: 'Save the weaker settings' }).click();
+      await expect(s.getByText('Settings saved.', { exact: true })).toBeVisible();
       const invoice = await createPagesInvoice(s, baseURL ?? '', { description: 'Pages expiry check', expiryHours: 1 });
       const parsed = await parseFragment(new URL(invoice).hash);
       const createdAt = Math.floor(Date.now() / 1000);
@@ -1015,8 +1256,11 @@ test.describe('GitHub Pages artifact: refusals', () => {
 
       // 1. Valid when prepared, expired by the time of the send click: refused before the wallet is asked.
       await openFresh(p, invoice);
+      expect(await storedSettings(p)).toMatchObject({ lockTimeoutMin: 240 });
       await reviewToFinalCheck(p, dn.router, payer.wallet.name);
+      const monotonicBeforeExpiry = await p.evaluate(() => performance.now());
       await p.clock.setSystemTime(past);
+      expect(await p.evaluate(() => performance.now())).toBeGreaterThanOrEqual(monotonicBeforeExpiry);
       await p.getByRole('button', { name: 'Send payment in my wallet' }).click();
       await expect(p.getByText('This invoice has expired. Nothing was sent.', { exact: false }).first()).toBeVisible({ timeout: 30_000 });
       expect(payer.wallet.requests.filter((m) => m === 'eth_sendTransaction')).toHaveLength(0);

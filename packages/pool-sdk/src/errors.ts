@@ -2,6 +2,8 @@
 export type PoolSdkErrorCode =
   | 'WRONG_CHAIN'
   | 'ROOT_MISMATCH'
+  /** The RPC's head is behind the local mirror (a lagging provider): retry later or use another RPC. Nothing was accepted. */
+  | 'RPC_BEHIND'
   | 'ASP_SET_MISMATCH'
   | 'NOTE_SPENT'
   | 'CROWD_TOO_SMALL'

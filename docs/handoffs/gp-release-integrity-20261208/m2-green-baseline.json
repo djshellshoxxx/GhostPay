@@ -1,0 +1,45 @@
+{
+  "milestone": "M2",
+  "title": "Offline verification engine, script hardening, and green CI regression suites",
+  "baseCommit": "c421830afb2082118ca07a249b7d805ab302dc95",
+  "environment": {
+    "os": "linux-x64",
+    "node": "v22.23.5",
+    "bash": "5.2.21",
+    "offline": true
+  },
+  "checks": [
+    {
+      "command": "bash scripts/scan-secrets.sh",
+      "exitCode": 0,
+      "summary": "OK: no committed env files or key material found."
+    },
+    {
+      "command": "bash scripts/check-actions-pinned.sh",
+      "exitCode": 0,
+      "summary": "OK: 120 'uses:' reference(s) checked, all pinned to full SHAs with version comments."
+    },
+    {
+      "command": "node --test scripts/tests/release-*.test.mjs scripts/tests/ghostpay-automation-hardening.test.mjs scripts/tests/workflows.test.mjs",
+      "exitCode": 0,
+      "tests": 150,
+      "passed": 150,
+      "failed": 0,
+      "skipped": 0,
+      "durationMs": 43973.98,
+      "suites": [
+        "scripts/tests/release-exclusions.test.mjs",
+        "scripts/tests/release-integrity-offline.test.mjs",
+        "scripts/tests/release-integrity-security.test.mjs",
+        "scripts/tests/release-manifest.test.mjs",
+        "scripts/tests/release-normalize-sbom.test.mjs",
+        "scripts/tests/release-repro-check.test.mjs",
+        "scripts/tests/release-verify-attestation.test.mjs",
+        "scripts/tests/release-verify-tag.test.mjs",
+        "scripts/tests/release-verify.test.mjs",
+        "scripts/tests/ghostpay-automation-hardening.test.mjs",
+        "scripts/tests/workflows.test.mjs"
+      ]
+    }
+  ]
+}

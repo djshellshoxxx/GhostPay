@@ -50,8 +50,8 @@ export interface Socks5ServerOptions {
    * reply 0x04. Dials always go to the requested port.
    */
   readonly hosts?: Readonly<Record<string, string>>;
-  /** Force this reply code (0x01..0x08) instead of connecting. */
-  readonly forceReply?: number;
+  /** Force this reply code (0x01..0x08) instead of connecting; callback returning 0 or undefined connects normally. */
+  readonly forceReply?: number | ((req: { readonly host: string; readonly port: number; readonly username?: string }) => number | undefined);
   /** Simulated misbehaviour. */
   readonly misbehave?: SocksMisbehaviour;
 }
@@ -241,7 +241,11 @@ export async function startSocks5Server(opts: Socks5ServerOptions = {}): Promise
       };
       let code = 0;
       let target: string | undefined;
-      if (opts.forceReply !== undefined) code = opts.forceReply;
+      const forced =
+        typeof opts.forceReply === 'function'
+          ? opts.forceReply({ host: destHost, port: destPort, ...(username !== undefined ? { username } : {}) })
+          : opts.forceReply;
+      if (forced !== undefined && forced !== 0) code = forced;
       else if (cmd !== 1) code = 7;
       else if (atyp === 3) {
         target = opts.hosts?.[destHost];
@@ -284,6 +288,11 @@ export async function startSocks5Server(opts: Socks5ServerOptions = {}): Promise
     };
     client.on('data', (d) => {
       if (state === 'tunnel') return;
+      // SOCKS needs the original bytes; text decoding may already have replaced invalid UTF-8.
+      if (typeof d === 'string') {
+        client.destroy();
+        return;
+      }
       cur.push(d);
       step();
     });

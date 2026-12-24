@@ -29,7 +29,10 @@ test('contextual RPC help is described, keyboard operable and dismissible at a m
   await expect(input).toHaveAccessibleDescription(/An RPC provider supplies blockchain data/);
   await help.focus();
   await expect(tooltip).toBeVisible();
-  await expect(tooltip).toContainText('A second, independent provider');
+  await expect(tooltip).toContainText('A second provider receives scan queries for comparison.');
+  await expect(tooltip).toContainText('A failure or disagreement can stop the scan.');
+  await expect(tooltip).toContainText('The endpoint test checks the reported chain ID only.');
+  await expect(tooltip).toContainText('It cannot establish that the provider is trustworthy or that a payment settled.');
   await expect(help).toHaveAttribute('aria-expanded', 'true');
   await noHorizontalOverflow(page);
   await auditAccessibility(page, 'settings-help-open-375px');
@@ -40,10 +43,16 @@ test('contextual RPC help is described, keyboard operable and dismissible at a m
   await help.press('Enter');
   await expect(tooltip).toBeVisible();
   await expect(help).toHaveAttribute('aria-expanded', 'true');
+  // The secondary RPC URL is a real tab stop between the primary field's help and its Test button.
+  // Preserve its keyboard accessibility rather than assuming Tab skips an inserted input.
+  const secondary = page.locator('.rpc-row').filter({ has: input }).locator('input[type="url"]').nth(1);
   await page.keyboard.press('Tab');
-  await expect(page.getByRole('button', { name: 'Test Base Sepolia', exact: true })).toBeFocused();
+  await expect(secondary).toBeFocused();
+  await expect(secondary).toHaveAccessibleDescription(/A different provider\./);
   await expect(tooltip).toBeHidden();
   await expect(help).toHaveAttribute('aria-expanded', 'false');
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Test Base Sepolia', exact: true })).toBeFocused();
   await expect(input).toHaveValue(before);
 });
 
@@ -101,11 +110,13 @@ for (const [how, open] of [
       f.addEventListener('submit', (event) => { event.preventDefault(); (window as unknown as { submits: number }).submits += 1; }, true);
     });
     const help = page.getByRole('button', { name: 'About Keystore file', exact: true });
-    const closedY = (await decrypt.boundingBox())?.y ?? 0;
+    // Focusing or hovering help can scroll the page. Compare document positions so the assertion measures in-flow
+    // displacement rather than an engine's choice of viewport scroll offset.
+    const closedY = await decrypt.evaluate((element) => element.getBoundingClientRect().top + window.scrollY);
     await open(help);
     await expect(help).toHaveAttribute('aria-expanded', 'true');
     // The open explanation sits in the page flow above the button.
-    expect((await decrypt.boundingBox())?.y ?? 0).toBeGreaterThan(closedY);
+    expect(await decrypt.evaluate((element) => element.getBoundingClientRect().top + window.scrollY)).toBeGreaterThan(closedY);
     await decrypt.click();
     await expect.poll(() => page.evaluate(() => (window as unknown as { submits: number }).submits)).toBe(1);
     await expect(help).toHaveAttribute('aria-expanded', 'false');

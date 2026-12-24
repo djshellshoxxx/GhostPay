@@ -1,6 +1,23 @@
 import { fail } from './errors.js';
 import { merkleRoot, sha256d, verifyBlockData, type BlockHeader, type HeaderNetwork } from './header.js';
 
+const TYPED_ARRAY_PROTO = Reflect.getPrototypeOf(Uint8Array.prototype) as object;
+const TA_TAG = (Reflect.getOwnPropertyDescriptor(TYPED_ARRAY_PROTO, Symbol.toStringTag) as { readonly get: (this: unknown) => string | undefined }).get;
+const TA_BUF = (Reflect.getOwnPropertyDescriptor(TYPED_ARRAY_PROTO, 'buffer') as { readonly get: (this: unknown) => ArrayBufferLike }).get;
+const AB_LEN = (Reflect.getOwnPropertyDescriptor(ArrayBuffer.prototype, 'byteLength') as { readonly get: (this: unknown) => number }).get;
+
+function isUnsharedUint8Array(v: unknown): v is Uint8Array {
+  if (!ArrayBuffer.isView(v)) return false;
+  try {
+    if (TA_TAG.call(v) !== 'Uint8Array') return false;
+    const buf = TA_BUF.call(v);
+    AB_LEN.call(buf);
+    return (buf as { readonly detached?: boolean }).detached !== true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * BIP-141 witness binding: raw transaction parsing (txid and wtxid) and the coinbase witness commitment
  * check of Bitcoin Core `CheckWitnessMalleation`. With {@link verifyBlockData} this binds every
@@ -107,8 +124,9 @@ export function parseRawTransaction(input: string | Uint8Array): ParsedTransacti
   let raw: Uint8Array;
   if (typeof input === 'string') {
     if (!/^(?:[0-9a-fA-F]{2})+$/.test(input)) return bad();
-    raw = Uint8Array.from(input.match(/../g) as string[], (h) => Number.parseInt(h, 16));
-  } else if (input instanceof Uint8Array) raw = input;
+    raw = new Uint8Array(input.length >>> 1);
+    for (let i = 0; i < raw.length; i++) raw[i] = Number.parseInt(input.slice(i * 2, i * 2 + 2), 16);
+  } else if (isUnsharedUint8Array(input)) raw = input instanceof Uint8Array ? input : new Uint8Array(input);
   else return bad();
   const r = new Reader(raw);
   // Bitcoin's nVersion is signed int32, not a truncated unsigned value.
@@ -145,9 +163,15 @@ export function parseRawTransaction(input: string | Uint8Array): ParsedTransacti
   const locktime = r.u32();
   if (!r.done) return bad();
   // Non-witness serialization: version || inputs || outputs || locktime.
-  const nonWitness = segwit
-    ? Uint8Array.from([...raw.subarray(0, 4), ...raw.subarray(6, outEnd), ...raw.subarray(locktimeStart)])
-    : raw;
+  let nonWitness = raw;
+  if (segwit) {
+    const midLen = outEnd - 6;
+    const tailLen = raw.length - locktimeStart;
+    nonWitness = new Uint8Array(4 + midLen + tailLen);
+    nonWitness.set(raw.subarray(0, 4), 0);
+    nonWitness.set(raw.subarray(6, outEnd), 4);
+    nonWitness.set(raw.subarray(locktimeStart), 4 + midLen);
+  }
   const txid = displayHash(nonWitness);
   const inputs: RawTxInput[] = ins.map((x, i) => ({ ...x, witness: witnesses[i] ?? [] }));
   const isCoinbase = nIn === 1 && ins[0]?.txid === ZERO64 && ins[0].vout === 0xffffffff;

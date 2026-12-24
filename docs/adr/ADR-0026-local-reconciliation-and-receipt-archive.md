@@ -155,6 +155,19 @@ Encrypted backup:
 - Import is a preview then activate (`previewImport`, `activateImport`). Activation decrypts the backup again against
   the current database and merges with `mergeImport`. Plaintext legacy ledgers and seller receipts are not accepted as
   backups (UI hint in `ReconciliationLedger.tsx`).
+- The merge is bounded by `MAX_RECONCILIATION_RECORDS` as well. `mergeImport` keeps every backup observation the vault
+  does not hold yet (invalidated ones included), so the merged count can pass the limit although the backup and the vault
+  each fit. `previewImport` reports that count (`mergedRecordCount`, from the same `mergeImport` call), the limit
+  (`recordLimit`) and `overRecordLimit`. `activateImport` repeats the check on the merge of the vault as it is then, after
+  the invoice and receipt checks and before the document is encrypted, and throws
+  `error.reconciliationVault.thisBackupWouldExceedTheReconciliationRecordLimit` with `count` and `limit` values, so
+  nothing is written and the stored ciphertext is unchanged. Before this check the same merge failed later in
+  `validateDocument` with the generic `invalidReconciliationDocumentOrRecordLimit`, after a preview that had looked
+  fine. The ledger shows the key's message in place of the activation controls, and clears a preview that activation
+  refused for this reason, since it described an older vault. The preview fields are additive and no stored format changes.
+  Only the ledger reads the new preview fields so far. The CLI `reconcile import --dry-run` and the combined tag and history
+  import in `TagArchive` do not yet act on `overRecordLimit`; activation refuses there too, with the generic backup error in the CLI
+  and after the tags are committed in `TagArchive`. Both are tracked as follow-ups in `docs/ai/ACTIVE_WORK.md`.
 
 Encrypted vault deletion:
 
@@ -165,6 +178,24 @@ Encrypted vault deletion:
   their annotations (`removeInvoice` doc comment; UI text "Saved observations and links are kept").
 - Receipts: `removeReceipt` (one, by signature) and `clearReceipts` (all), both confirmed in `ReceiptArchive`.
 - Deletions are allowed while the vault is saturated (read-only). Writes that add data are refused.
+
+Unreadable stored vault (BL-01): read, export and clear stay fail closed when the stored text cannot be decrypted or
+fails `validateDocument`. Three handle methods give an explicit way out without changing `ReconciliationVaultStore`:
+
+- `inspectStored` reports `absent`, `readable` or `unreadable`. A guard failure is rethrown, never reported as unreadable.
+- `exportRaw` returns the stored text exactly as held, with no decryption or parsing (download
+  `ghostpay-reconciliation-unreadable.json`).
+- `discardUnreadable(expectedText)` runs one `compareAndSwap` of exactly `expectedText` for an encrypted empty document.
+  It refuses, leaving the stored text untouched, when the text is not what the caller exported, when it can be opened, when
+  the compare-and-swap loses a race, or when a guard fails. The first three each have their own error key and a guard
+  failure surfaces the session guard's own error. The empty document sets `invalidatedFrom = "0"` and
+  `invalidatedAt` to the discard time, so `mergeImport` marks every observation of a backup recorded before the discard as
+  invalidated: the tombstones and cutoff the old vault held are gone, and without this an older backup could revive an
+  observation a reorg had replaced. It uses the device clock, as `invalidateFrom` does. No stored format changes.
+- The ledger shows this only in the unreadable state: export first, then a confirmation step on the page (not a browser
+  dialog) that states which data is lost and how to rescan. The Scan and receive page resumes from its saved checkpoint
+  by default and the checkpoint only advanced while the vault was readable, so it is past the lost observations: the
+  text tells the owner to untick Resume from checkpoint (or clear the checkpoint) and scan from the first payment block.
 
 Plaintext exports (deliberately unencrypted, each behind a confirmation):
 
@@ -219,28 +250,38 @@ Plaintext exports (deliberately unencrypted, each behind a confirmation):
 - Practical consequence: any receipt the seller issued, even one for a transaction that never settled, verifies. The
   design therefore keeps receipts out of every decision path.
 
-## Why matching is proposal plus confirm, not automatic
+## Confirmation and late payments
 
-- The chain has no invoice reference, so every link is an inference from chain, asset, amount and time. Inference can be
-  wrong. Amounts collide (two invoices can share an exact net amount), and two payments can match one invoice.
-- Time is observation time, not block time (`proposeInvoiceMatch` in `reconciliationMatch.ts`). A payment first seen at
-  or after expiry may have been paid late, so it is downgraded to `ambiguous` rather than `exact`.
-- Another client may compute a different gross, so a real payment can be missed. A missed payment is safe. A wrong
-  automatic link is not.
-- UI: `ProposalView` (`ReconciliationLedger.tsx`) shows a confirm button only for `exact`. The text says "This is a local
-  inference, not payment proof." For `ambiguous` it shows a warning and no action. Only the manual digest annotation can
-  resolve an ambiguous case.
-- Vault-side enforcement (in the browser; there is no server): `confirmProposal` refuses imported history, requires an unlinked verified observation, and
-  re-runs matching on the decrypted current document inside the compare-and-swap loop. A stale proposal therefore cannot
-  link.
-- Saving an observation (`ReconciliationVault.save`) never links an invoice automatically. A manual digest typed in the
-  "Add verified payment to ledger" form is stored as the seller's annotation. The form hint says it is "not opened or
-  checked" (`MatchLedgerAction`).
+- The invoice reference is absent from the chain. Each association is an inference from seller receipt evidence,
+  chain, asset, amount and canonical block time. Identical amounts and competing observations can remain ambiguous.
+- A transfer is late when the canonical block timestamp is at or after `expiresAt`. A late scan of an earlier
+  transfer still uses the earlier block time. A transaction that reverted after its bounded router deadline
+  contributes no payment evidence.
+- Pending and unverified router observations that could match a registration are retained in the encrypted ledger.
+  They cannot establish a paid state. A verified late transfer with a unique compatible registration can be accepted
+  explicitly after a complete scan and an independent recheck against the configured RPC sources. The encrypted
+  vault repeats the match at commit and records the seller's decision time. The decision establishes a local
+  association. Expiry does not reverse a transfer.
+- Confirmed reorgs invalidate the affected inclusion and retain its evidence and decision history. Conflicting or
+  incomplete RPC evidence is shown as unresolved while fresh verification is pending.
+- A completed scan retains the earliest unresolved seller-linked block in its checkpoint, including on-time and
+  partial transfers. A missing log with an unchanged or unavailable header removes that inclusion from the
+  invoice total until a clean rescan. A verified replacement block permanently invalidates the old inclusion.
+  A lower agreed chain tip also withholds credit for a payment that lost confirmation depth, even behind a
+  still-canonical checkpoint. Its original decision survives and a resumed scan can restore credit once final again.
+  A vault at its invalidation-capacity limit can still withdraw credit and retain a decision. It remains read-only
+  for new and revived payments. Other verified partials continue to count. An interrupted reconciliation write leaves the prior snapshot and
+  checkpoint intact. Contradictory deliveries of one inclusion withhold its credit and require a clean page.
+- A direct router call by another wallet can be eligible. Unsupported bare transfers and forged or unsupported
+  announcements have no automatic invoice attribution through this scanner. Completing a scan or waiting for a
+  timeout is insufficient evidence for reissuance.
+- Manual links are seller annotations. They cannot substitute for the late acceptance action on a registered
+  invoice.
 
 ## Consequences
 
 - Matching is best-effort and local. It misses payments made by other clients with a different gross, and it leaves
-  identical amounts ambiguous. Late scans downgrade to ambiguous.
+  identical amounts ambiguous. The configured chain-specific finality and page scan bounds still apply.
 - Anyone who can read the browser profile sees that a vault exists, its scope identifier (`sellerKeyId`), the chain
   id and the ciphertext size. Observations, registrations and receipts are encrypted. Only the envelope header is
   stored in clear (`reconciliationVault.ts:ReconciliationVault.encrypt`, and the comment above

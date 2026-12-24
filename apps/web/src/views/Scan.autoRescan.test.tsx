@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Opt-in automatic re-check while the page is open (GitHub Pages release: there is no background server).
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as scanClient from '../lib/scanClient';
@@ -119,6 +119,24 @@ describe('Scan: automatic re-check while the page is open', () => {
     expect(resumed?.cursor?.nextBlock).not.toBe(100n);
   });
 
+  it('removes a replayed announcement absent from the next provider response', async () => {
+    visibility = 'hidden';
+    const pub = generateSession();
+    const first = makeLog({ announcer: FAKE_ANNOUNCER, metaAddress: pub.metaAddress, block: 120, index: 0, caller: FAKE_ROUTER });
+    const logs: RpcLog[] = [first.log];
+    const chain = growingChain(logs);
+    const user = await startScan(chain.services, true);
+    expect(screen.getByText(first.stealthAddress)).toBeTruthy();
+    // The router claim could not be verified, so the saved checkpoint retries its block.
+    logs.length = 0;
+    chain.setHead(550);
+    visibility = 'visible';
+    await screen.findByText(/Finished\. 0 announcements checked/);
+    await user.click(screen.getByLabelText(AUTO));
+    expect(screen.queryByText(first.stealthAddress)).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Sweep this payment/ })).toBeNull();
+  });
+
   it('waits while the tab is hidden and continues once it is visible again', async () => {
     generateSession();
     const runner = vi.spyOn(scanClient, 'runScan');
@@ -131,6 +149,18 @@ describe('Scan: automatic re-check while the page is open', () => {
     await waitFor(() => { expect(runner.mock.calls.length).toBeGreaterThanOrEqual(2); }, { timeout: 5000 });
   });
 
+  it('re-arms even when a re-check finishes before the page ever renders it running', async () => {
+    generateSession();
+    // Each scan settles at once, so React can batch its start and its finish into one render.
+    const runner = vi.spyOn(scanClient, 'runScan').mockImplementation((p) => {
+      p.checkpoints?.save(p.chain.chainId, p.keyId, p.cursor);
+      return Promise.resolve({ matches: [], cursor: p.cursor, scanned: 0, discrepancies: [], limitReached: false });
+    });
+    const { services } = growingChain([]);
+    await startScan(services, true);
+    await waitFor(() => { expect(runner.mock.calls.length).toBeGreaterThanOrEqual(4); }, { timeout: 5000 });
+  });
+
   it('stops after an error and says so; it does not retry on its own', async () => {
     generateSession();
     const runner = vi.spyOn(scanClient, 'runScan');
@@ -141,6 +171,23 @@ describe('Scan: automatic re-check while the page is open', () => {
     const calls = runner.mock.calls.length;
     await sleep(250);
     expect(runner.mock.calls.length).toBe(calls);
+  });
+
+  it('requires a new manual start before using a replacement provider for automatic checks', async () => {
+    generateSession();
+    visibility = 'hidden';
+    const { services } = growingChain([]);
+    const createRpc = vi.fn(services.createRpc);
+    const user = await startScan({ ...services, createRpc }, true);
+    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://next.test/' } }));
+    act(() => { window.dispatchEvent(new StorageEvent('storage', { key: SETTINGS_KEY })); });
+    visibility = 'visible';
+    expect(await screen.findByText(/Automatic checking stopped/, {}, { timeout: 5000 })).toBeTruthy();
+    expect(createRpc.mock.calls.map(([, url]) => url)).toEqual(['https://rpc.test/']);
+    await user.click(screen.getByLabelText(AUTO));
+    await user.click(screen.getByRole('button', { name: 'Start scan' }));
+    expect(await screen.findByText(/Finished\./)).toBeTruthy();
+    expect(createRpc.mock.calls.map(([, url]) => url)).toEqual(['https://rpc.test/', 'https://next.test/']);
   });
 
   it('stops when the user turns it off', async () => {

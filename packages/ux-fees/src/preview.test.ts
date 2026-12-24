@@ -169,15 +169,14 @@ describe('buildFeePrivacyPreview net mode', () => {
     expect(p.lines[0]?.bearer).toBe('payer');
   });
 
-  it('floor rounding may deliver one base unit extra and says so', () => {
+  it('floor rounding preserves the exact requested net at fee thresholds', () => {
     // net=399 -> gross 399 (fee 0) ; net=400 -> gross 401: 401-1=400
     expect(buildFeePrivacyPreview(base({ amountMode: 'net', amount: 399n })).gross).toBe(399n);
     const p = buildFeePrivacyPreview(base({ amountMode: 'net', amount: 400n }));
     expect(p.gross).toBe(401n);
     expect(p.recipientReceives).toBe(400n);
-    // net = 10_000 base units: gross = ceil(10_000*10000/9975)=10_026 ; fee floor(10026*25/10000)=25 -> net 10_001? check minimality
     const q = buildFeePrivacyPreview(base({ amountMode: 'net', amount: 7_960n }));
-    expect(q.recipientReceives >= 7_960n).toBe(true);
+    expect(q.recipientReceives).toBe(7_960n);
     expect(q.gross - 1n - ((q.gross - 1n) * 25n) / 10_000n < 7_960n).toBe(true);
   });
 

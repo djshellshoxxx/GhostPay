@@ -21,7 +21,7 @@ const other: SettingsData = {
   relayerUrl: 'https://relay.example',
   pinnedSigners: [PIN_A, PIN_B],
 };
-const mine: SettingsData = { ...DEFAULT_SETTINGS, rpcUrls: { '84532': 'https://old.example/', '97': 'https://keep.example/' }, pinnedSigners: [PIN_B, PIN_C] };
+const mine: SettingsData = { ...DEFAULT_SETTINGS, theme: 'system', rpcUrls: { '84532': 'https://old.example/', '97': 'https://keep.example/' }, pinnedSigners: [PIN_B, PIN_C] };
 const code = (s: SettingsData, sections = EXCHANGE_SECTIONS): string => exportSettingsExchange(s, sections, CHAIN_IDS);
 const stored = (): Record<string, unknown> => JSON.parse(window.localStorage.getItem(SETTINGS_KEY) ?? '{}') as Record<string, unknown>;
 
@@ -32,7 +32,7 @@ function Harness(props: { readonly initial: SettingsData; readonly save?: (s: Se
   const [settings, setSettings] = useState(props.initial);
   const app: AppState = {
     view: 'settings', setView: () => undefined, settings,
-    updateSettings: (s) => { const ok = (props.save ?? (() => true))(s); setSettings(s); return ok; },
+    updateSettings: (s, commit) => { commit(); const ok = (props.save ?? (() => true))(s); setSettings(s); return ok; },
     session: undefined, fragment: undefined, setFragment: () => undefined, matches: [], setMatches: () => undefined,
     sweepTarget: undefined, selectForSweep: () => undefined, getRpc: () => Promise.resolve(undefined),
     getSecondaryRpc: () => Promise.resolve(undefined), announce: () => undefined,

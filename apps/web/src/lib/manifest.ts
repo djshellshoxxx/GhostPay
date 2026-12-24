@@ -1,34 +1,48 @@
 import {
-  findChain,
+  canonicalAnnouncer,
+  createReconciledClient,
   loadDeployment,
   verifyManifestOnChain,
   verifyObjectManifestSignature,
-  verifyTextManifestSignature as verifyManifestSignature,
   type DeploymentManifest,
-  type ReleaseKey,
   type RpcClient,
 } from '@ghostpay/chain-adapters';
 import { BUNDLED_MANIFESTS } from './bundledManifests';
+import type { MessageDescriptor } from './errors';
+import { pagesOriginAllowsPayments } from './pagesOrigin';
 import { RELEASE_PUBLIC_KEYS } from './releaseKeys';
+
+/**
+ * Why a loaded manifest became `invalid` at read-back time (L2-I4): the chain disagrees with the manifest (`readback`),
+ * the primary RPC could not be read (`rpc-unreadable`), the second RPC configured for the chain could not be opened or
+ * read (`second-rpc-unavailable`), or the two providers disagree with each other (`providers-disagree`).
+ */
+export type ManifestInvalidCause = 'readback' | 'rpc-unreadable' | 'second-rpc-unavailable' | 'providers-disagree';
 
 /**
  * Result of looking for `deployments/<chainId>.json`:
  * - `absent`: no manifest published for this chain, so payments stay disabled;
- * - `invalid`: a file exists but the validator rejected it, so payments stay disabled;
+ * - `invalid`: a file exists but the validator rejected it, so payments stay disabled. `reason` is a catalog message, so
+ *   each view renders it in the language current when it is shown, not an English sentence frozen at refusal time;
  * - `loaded`: validated manifest (the only source of the fee recipient and contract addresses).
  */
 export type ManifestState =
   | { readonly status: 'absent' }
-  | { readonly status: 'invalid'; readonly reason: string }
+  | { readonly status: 'invalid'; readonly reason: MessageDescriptor; readonly cause?: ManifestInvalidCause }
   | {
       readonly status: 'loaded';
       readonly manifest: DeploymentManifest;
-      /** `signed`: verified against the pinned release key. `unsigned-dev`: no key pinned (testnet only), show `warning` loudly. */
+      /**
+       * `signed`: verified against a release key compiled into this bundle; the only trust the app produces. The legacy
+       * text-manifest loader that produced `unsigned-dev` (runtime fetch, no key on testnets) was removed (SEC-14); the
+       * value stays in the type so views keep a loud warning for any injected test state.
+       */
       readonly trust?: 'signed' | 'unsigned-dev';
       readonly warning?: string;
     };
 
-export type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
+// Refusal reasons are descriptors, which scripts/i18n/extract.mjs does not see:
+// i18n-use: rpcSetup.manifest.needsRpc rpcSetup.manifest.noReleaseKey rpcSetup.manifest.badSignature rpcSetup.manifest.failedValidation rpcSetup.manifest.chainMismatch manifest.readback.rpcUnreadable manifest.readback.secondRpc manifest.readback.disagree
 
 /** Loads a manifest compiled into this app bundle. Runtime callers must never substitute an origin-fetched manifest. */
 export function loadBundledManifest(
@@ -38,90 +52,147 @@ export function loadBundledManifest(
 ): ManifestState {
   const text = Object.hasOwn(source, String(chainId)) ? source[String(chainId)] : undefined;
   if (text === undefined) return { status: 'absent' };
-  if (releaseKeys.length === 0) return { status: 'invalid', reason: 'No release verification key is configured; deployment manifests are disabled.' };
+  if (!pagesOriginAllowsPayments()) return { status: 'invalid', reason: { key: 'app.pagesOriginMismatch' } };
+  if (releaseKeys.length === 0) return { status: 'invalid', reason: { key: 'rpcSetup.manifest.noReleaseKey' } };
   try {
     const manifest = loadDeployment(text, chainId);
     if (verifyObjectManifestSignature(manifest, releaseKeys).status === 'valid') return { status: 'loaded', manifest, trust: 'signed' };
-    return { status: 'invalid', reason: 'The bundled deployment manifest does not carry a valid configured release signature.' };
+    return { status: 'invalid', reason: { key: 'rpcSetup.manifest.badSignature' } };
   } catch {
-    return { status: 'invalid', reason: 'The bundled deployment manifest failed validation.' };
+    return { status: 'invalid', reason: { key: 'rpcSetup.manifest.failedValidation' } };
   }
 }
 
-/** Manual/test-only network readback. The default app service uses loadBundledManifest instead. Never throws. */
-export async function loadManifest(
-  chainId: number,
-  fetchFn: FetchLike = (u, i) => fetch(u, i),
-  baseUrl = './',
-  releaseKey?: ReleaseKey | readonly ReleaseKey[],
-): Promise<ManifestState> {
+/**
+ * The user's optional second RPC as it enters the read-back (L2-I4):
+ * - `none`: no second RPC is configured for the chain, so the read-back uses one provider (as before);
+ * - `client`: the second provider was opened and must agree with the primary on every read;
+ * - `unavailable`: a second RPC is configured but could not be opened (unreachable, wrong chain); the flow fails
+ *   closed instead of silently continuing with one provider.
+ */
+export type SecondaryReadback =
+  | { readonly kind: 'none' }
+  | { readonly kind: 'client'; readonly client: RpcClient }
+  | { readonly kind: 'unavailable' };
+
+export const NO_SECONDARY: SecondaryReadback = Object.freeze({ kind: 'none' });
+
+/**
+ * Opens the second RPC for the read-back. `open` is the app's `getSecondaryRpc`: it resolves to `undefined` when no
+ * second RPC is configured and rejects when the configured one cannot be used (unreachable, wrong chain id). Never throws.
+ */
+export async function openSecondaryReadback(open: () => Promise<RpcClient | undefined>): Promise<SecondaryReadback> {
   try {
-    const res = await fetchFn(`${baseUrl}deployments/${String(chainId)}.json`, {
-      cache: 'no-store',
-      credentials: 'omit',
-      redirect: 'error',
-      referrerPolicy: 'no-referrer',
-    });
-    if (!res.ok) return { status: 'absent' };
-    const text = await res.text();
-    // Static hosts may answer a missing file with an HTML fallback page; that is "absent", not "invalid".
-    if (!text.trimStart().startsWith('{')) return { status: 'absent' };
-    const manifest = loadDeployment(text, chainId);
-    // Fail closed: with a pinned key the signature must verify; without one only testnets load, flagged unsigned.
-    const testnet = findChain(chainId)?.testnet === true;
-    const releaseKeys: readonly ReleaseKey[] = releaseKey === undefined
-      ? []
-      : 'alg' in releaseKey ? [releaseKey] : releaseKey;
-    let t: ReturnType<typeof verifyManifestSignature> | undefined;
-    if (releaseKeys.length === 0) {
-      t = verifyManifestSignature(text, { testnet });
-    } else {
-      for (const key of releaseKeys) {
-        try {
-          t = verifyManifestSignature(text, { testnet, key });
-          break;
-        } catch {
-          // A manifest is trusted only if one of the locally pinned keys verifies its signature.
-        }
-      }
-      if (t === undefined) return { status: 'invalid', reason: 'The deployment manifest does not carry a valid signature from a configured release key.' };
-    }
-    if (t.trust === 'unsigned-dev') {
-      console.warn(t.warning);
-      return { status: 'loaded', manifest, trust: t.trust, warning: t.warning };
-    }
-    return { status: 'loaded', manifest, trust: t.trust };
-  } catch (e) {
-    const name = e instanceof Error ? e.name : '';
-    if (name === 'ChainAdapterError') {
-      return { status: 'invalid', reason: 'The deployment manifest failed validation.' };
-    }
-    return { status: 'absent' };
+    const client = await open();
+    return client === undefined ? NO_SECONDARY : { kind: 'client', client };
+  } catch {
+    return { kind: 'unavailable' };
   }
+}
+
+/** Catalog keys for the refusal reason of each cause (rendered in the language current when shown). */
+export const MANIFEST_READBACK_KEYS = Object.freeze({
+  readback: 'rpcSetup.manifest.chainMismatch',
+  'rpc-unreadable': 'manifest.readback.rpcUnreadable',
+  'second-rpc-unavailable': 'manifest.readback.secondRpc',
+  'providers-disagree': 'manifest.readback.disagree',
+} as const) satisfies Readonly<Record<ManifestInvalidCause, string>>;
+
+const invalid = (cause: ManifestInvalidCause): ManifestState => ({ status: 'invalid', reason: { key: MANIFEST_READBACK_KEYS[cause] }, cause });
+
+/** A node's answer that execution failed (revert, out of gas): the chain answered, so this is not a read failure. */
+const answeredFailure = (e: unknown): boolean => typeof e === 'object' && e !== null && (e as { readonly reverted?: unknown }).reverted === true;
+
+/**
+ * Same client, but remembers whether one of its requests failed in transport (to tell "this RPC is unusable" from a
+ * chain/manifest mismatch) and keeps every request it starts in `inflight`, so the caller can let a provider still
+ * being asked finish before it attributes a failure.
+ */
+function tracked(client: RpcClient, onFailure: () => void, onReverted: () => void, inflight: Promise<unknown>[]): RpcClient {
+  return {
+    ...client,
+    request: (method, params) => {
+      const p = (async () => {
+        try {
+          return await client.request(method, params);
+        } catch (e) {
+          if (answeredFailure(e)) onReverted(); else onFailure();
+          throw e;
+        }
+      })();
+      inflight.push(p);
+      return p;
+    },
+  };
 }
 
 /**
  * Cross-checks a loaded manifest against the chain (FEE_RECIPIENT, ANNOUNCER, FEE_BPS, runtime codehashes).
  * Non-loaded states pass through. Any mismatch or RPC failure yields `invalid` (fail closed), never `loaded`.
+ *
+ * For a chain with a known canonical ERC-5564 announcer the manifest must name it (audit 24 L2-I4); chains without an
+ * entry (local devnets) skip only that comparison.
+ *
+ * With a second provider (L2-I4) every `eth_getCode` and `eth_call` of the read-back must return the same result from
+ * both providers ({@link createReconciledClient}); a disagreement, a second provider that cannot be read, or one that
+ * could not be opened at all refuses the flow. There is no silent fallback to one provider: the user removes the second
+ * RPC in Settings to opt out of the cross-check.
+ *
+ * Causes: a transport failure of the primary is `rpc-unreadable` (also when both providers fail), one of the second RPC
+ * only is `second-rpc-unavailable`; a call only one provider reports as reverted is `providers-disagree`; answers the
+ * providers agree on but the manifest does not (a mismatch, missing code, a malformed or reverted call) are `readback`.
  */
-export async function verifyManifestState(state: ManifestState, client: RpcClient): Promise<ManifestState> {
+export async function verifyManifestState(
+  state: ManifestState,
+  client: RpcClient,
+  secondary: SecondaryReadback = NO_SECONDARY,
+  deps: { readonly sleep?: (ms: number) => Promise<void> } = {},
+): Promise<ManifestState> {
   if (state.status !== 'loaded') return state;
+  const announcer = canonicalAnnouncer(state.manifest.chainId);
+  if (announcer !== undefined && state.manifest.announcer.toLowerCase() !== announcer.toLowerCase()) return invalid('readback');
+  if (secondary.kind === 'unavailable') return invalid('second-rpc-unavailable');
+  if (secondary.kind === 'client' && secondary.client.chainId !== client.chainId) return invalid('second-rpc-unavailable');
+  let primaryFailed = false;
+  let secondFailed = false;
+  let primaryReverted = false;
+  let secondReverted = false;
+  const inflight: Promise<unknown>[] = [];
+  const primary = tracked(client, () => { primaryFailed = true; }, () => { primaryReverted = true; }, inflight);
+  const readback = secondary.kind === 'client'
+    ? createReconciledClient(primary, tracked(secondary.client, () => { secondFailed = true; }, () => { secondReverted = true; }, inflight), deps.sleep === undefined ? {} : { sleep: deps.sleep })
+    : primary;
   try {
-    await verifyManifestOnChain(state.manifest, client);
+    await verifyManifestOnChain(state.manifest, readback);
     return state;
-  } catch {
-    return { status: 'invalid', reason: 'The contracts on-chain do not match the deployment manifest.' };
+  } catch (e) {
+    // Both providers are asked in parallel; let the slower one settle so a failure is attributed to the right one.
+    await Promise.allSettled(inflight);
+    if (primaryFailed) return invalid('rpc-unreadable');
+    if (secondFailed) return invalid('second-rpc-unavailable');
+    if (secondary.kind === 'client' && e instanceof Error && e.message === 'RPC_FAILURE: providers disagree') return invalid('providers-disagree');
+    // Only one provider reported a failed execution: they disagree about the chain, not with the manifest.
+    if (secondary.kind === 'client' && primaryReverted !== secondReverted) return invalid('providers-disagree');
+    // Every provider answered: INVALID_MANIFEST (mismatch, no code) or RPC_FAILURE for a malformed or reverted answer.
+    if (e instanceof Error && (e.message.startsWith('INVALID_MANIFEST') || e.message.startsWith('RPC_FAILURE'))) return invalid('readback');
+    return invalid('rpc-unreadable');
   }
 }
 
 /**
  * Gate for every flow that builds a payment or sweep from a manifest (WEB-APP-01): the manifest is cross-checked
- * against the chain first. Without an RPC nothing can be checked, so a loaded manifest fails closed.
+ * against the chain first, through the second RPC as well when one is configured (L2-I4). Without an RPC nothing can
+ * be checked, so a loaded manifest fails closed.
  */
-export async function verifyManifestForFlow(state: ManifestState, client: RpcClient | undefined): Promise<ManifestState> {
+export async function verifyManifestForFlow(
+  state: ManifestState,
+  client: RpcClient | undefined,
+  secondary: SecondaryReadback = NO_SECONDARY,
+  deps: { readonly sleep?: (ms: number) => Promise<void> } = {},
+): Promise<ManifestState> {
   if (state.status !== 'loaded') return state;
   if (client === undefined) {
-    return { status: 'invalid', reason: 'An RPC for this chain is needed to verify the contracts against the deployment manifest. Configure one in Settings.' };
+    return { status: 'invalid', reason: { key: 'rpcSetup.manifest.needsRpc' } };
   }
-  return verifyManifestState(state, client);
+  return verifyManifestState(state, client, secondary, deps);
 }

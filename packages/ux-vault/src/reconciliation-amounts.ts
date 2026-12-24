@@ -1,5 +1,6 @@
 import {
   createReconciliationApi,
+  type ReconciliationRecord,
   type ReconciliationScope,
   type RegisteredInvoice,
   type VaultRecord,
@@ -30,22 +31,29 @@ export function summarizeInvoicePayments(
   return createInvoicePaymentSummarizer(records, scope)(invoice);
 }
 
+function isArrayValue(value: unknown): boolean {
+  return Array.isArray(value);
+}
+
 /** Validate/index a scope once, so rendering many registrations does not repeatedly scan the whole vault. */
 export function createInvoicePaymentSummarizer(
   records: readonly VaultRecord[],
   scope: ReconciliationScope,
 ): (invoice: RegisteredInvoice) => InvoicePaymentSummary {
   const unavailable = (): InvoicePaymentSummary => ({ kind: 'unavailable' });
-  const totals = new Map<string, { amount: bigint; count: number }>();
+  const linked = new Map<string, ReconciliationRecord[]>();
   let chainId: number;
   try {
     if (
+      typeof scope !== 'object' || scope === null || !isArrayValue(records) ||
       !/^[0-9a-f]{64}$/.test(scope.sellerKeyId) || !Number.isSafeInteger(scope.chainId) || scope.chainId <= 0 ||
       records.length > MAX_RECONCILIATION_RECORDS
     ) return unavailable;
     chainId = scope.chainId;
     const seen = new Map<string, string>();
-    for (const value of records) {
+    for (const raw of records) {
+      if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return unavailable;
+      const value = { ...raw };
       if (
         value.sellerKeyId !== scope.sellerKeyId || value.chainId !== chainId ||
         value.provenance !== 'live-scan' || value.evidenceStatus !== 'verified-at-scan'
@@ -53,10 +61,10 @@ export function createInvoicePaymentSummarizer(
       const { provenance, ...plain } = value;
       void provenance;
       const record = validateReconciliationRecord(plain);
-      // The same transaction log cannot be two payments, even if two copies claim different block hashes.
-      const event = `${record.transactionHash}:${String(record.logIndex)}`;
+      // The verified direct router transaction carries one payment across inclusion positions.
+      const event = record.transactionHash;
       // Check the whole scope before filtering invoice/asset: conflicting copies cannot reserve different invoices.
-      const facts = `${record.id}:${record.blockNumber}:${record.blockTimestamp ?? ''}:${record.asset}:${record.amountMinorUnits}:${record.invoiceDigest ?? ''}`;
+      const facts = `${record.id}:${record.blockNumber}:${record.blockTimestamp ?? ''}:${record.asset}:${record.amountMinorUnits}:${record.invoiceDigest ?? ''}:${record.lateAcceptedAt ?? ''}`;
       const previous = seen.get(event);
       if (previous !== undefined) {
         if (previous !== facts) return unavailable;
@@ -65,8 +73,9 @@ export function createInvoicePaymentSummarizer(
       seen.set(event, facts);
       if (record.invoiceDigest !== undefined) {
         const key = `${record.invoiceDigest}:${record.asset}`;
-        const total = totals.get(key) ?? { amount: 0n, count: 0 };
-        totals.set(key, { amount: total.amount + BigInt(record.amountMinorUnits), count: total.count + 1 });
+        const group = linked.get(key) ?? [];
+        group.push(record);
+        linked.set(key, group);
       }
     }
   } catch {
@@ -77,7 +86,12 @@ export function createInvoicePaymentSummarizer(
     try {
       const registered = validateRegisteredInvoice(invoice);
       if (registered.chainId !== chainId) return unavailable();
-      const { amount, count } = totals.get(`${registered.invoiceDigest}:${registered.asset}`) ?? { amount: 0n, count: 0 };
+      const records = linked.get(`${registered.invoiceDigest}:${registered.asset}`) ?? [];
+      const confirmed = records.filter((record) => record.blockTimestamp === undefined ||
+        BigInt(record.blockTimestamp) < BigInt(registered.expiresAt) ||
+        (record.lateAcceptedAt !== undefined && record.amountMinorUnits === registered.expectedNetMinorUnits));
+      const count = confirmed.length;
+      const amount = confirmed.reduce((sum, record) => sum + BigInt(record.amountMinorUnits), 0n);
       const expected = BigInt(registered.expectedNetMinorUnits);
       return {
         kind: count === 0 ? 'unlinked' : amount < expected ? 'below' : amount > expected ? 'above' : 'equal',

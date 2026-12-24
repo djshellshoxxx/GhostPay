@@ -1,14 +1,15 @@
-import { ChainAdapterError, FEE_SCHEDULE, createClient, erc20Abi, findChain, type Address, type ChainConfig } from '@ghostpay/chain-adapters';
+import { buildPaymentTx, ChainAdapterError, FEE_SCHEDULE, PERMIT_TYPES, createClient, erc20Abi, findChain, type Address, type ChainConfig, type Hex, type PermitTypedData } from '@ghostpay/chain-adapters';
+import { parseCompressedPoint } from '@ghostpay/core-crypto';
 import { encodeFunctionData } from 'viem/utils';
 import { afterEach, describe, expect, it } from 'vitest';
 import { FAKE_ROUTER, FAKE_SWEEP_RELAYER, fakeManifest } from '../test/fakeManifest';
-import { NOW, makeParsed } from '../test/invoiceFixtures';
+import { NOW, USDC_84532, makeParsed } from '../test/invoiceFixtures';
 import { MockWallet } from '../test/mockWallet';
 import { mockRpc } from '../test/mockRpc';
 import { createPayContext, reviewInvoice, buildFinal } from './pay';
 import { sendPayment, type Runtime } from './payExec';
 import { clearSession } from './session';
-import { DIRECT_MAX_FEE_SHARE_BPS, guardApprove, guardRouterPayment, guardTx, guardTypedData, reviewPolicy, simulateCall } from './txGuard';
+import { DIRECT_MAX_FEE_SHARE_BPS, guardApprove, guardPermit, guardRouterPayment, guardTx, guardTypedData, reviewPolicy, simulateCall } from './txGuard';
 import { connectWallet, type WalletInfo } from './wallet';
 
 afterEach(() => {
@@ -67,6 +68,25 @@ describe('simulateCall', () => {
     expect(await simulateCall(mockRpc(84532, () => '0x'), call, true)).toBe('ok'); // non-standard token returning nothing
     await expect(simulateCall(mockRpc(84532, () => { throw new Error('execution reverted: ERC20: transfer amount exceeds balance'); }), call)).rejects.toThrow(/would revert/);
     await expect(simulateCall(mockRpc(84532, () => `0x${'0'.repeat(64)}`), call, true)).rejects.toThrow(/returned false/);
+  });
+
+  it('treats malformed ERC-20 bool return values as unavailable, not a successful simulation', async () => {
+    // A legacy ERC-20 may return nothing, while a canonical ABI bool is exactly 32 bytes: 0 or 1.
+    // Never treat a malformed/short word or an encoded number other than 1 as success.
+    for (const answer of [
+      '0x00', // short false-looking byte is not a canonical ABI bool
+      '0x01', // short true-looking byte is not a canonical ABI bool
+      '0x1234',
+      `0x${'0'.repeat(63)}2`,
+      `0x${'f'.repeat(64)}`,
+    ]) {
+      expect(await simulateCall(mockRpc(84532, () => answer), call, true)).toBe('unavailable');
+    }
+    expect(await simulateCall(mockRpc(84532, () => `0x${'0'.repeat(63)}1`), call, true)).toBe('ok');
+    expect(await simulateCall(mockRpc(84532, () => '0x'), call, true)).toBe('ok'); // legacy no-return
+    await expect(simulateCall(mockRpc(84532, () => `0x${'0'.repeat(64)}`), call, true)).rejects.toThrow(/returned false/);
+    // Untyped eth_call results retain their existing generic success behavior.
+    expect(await simulateCall(mockRpc(84532, () => '0x1234'), call)).toBe('ok');
   });
 
   describe('L2-F1: through the verified RPC client, which drops the node text and keeps only a revert flag', () => {
@@ -158,7 +178,103 @@ describe('router payment review before the wallet prompt', () => {
     const other = fakeManifest(84532);
     expect(() => guardRouterPayment(built.tx, built.preview, { ...other, router: FAKE_SWEEP_RELAYER }, NOW)).toThrow(/UNKNOWN_TO/);
     expect(guardRouterPayment(built.tx, built.preview, manifest, NOW)).toBe('reviewed');
-    expect(guardRouterPayment(built.tx, { ...built.preview, method: 'payERC20WithBuffer' }, manifest, NOW)).toBe('skipped-buffer');
+    const relabelled = { ...built.preview, method: 'payERC20WithBuffer' };
+    expect(() => guardRouterPayment(built.tx, relabelled, manifest, NOW)).toThrow(/MISMATCH_METHOD/);
+    expect(() => guardRouterPayment(built.tx, relabelled, manifest, NOW)).not.toThrow(/TOKEN_NOT_ALLOWLISTED/);
     void FAKE_ROUTER;
+  });
+
+  it("reviews a buffer payment's final bytes", async () => {
+    const { parsed } = await makeParsed({ token: USDC_84532, tokenAmount: '10' });
+    const ctx = await createPayContext(reviewInvoice(parsed, NOW, { status: 'loaded', manifest }), undefined, { nowSeconds: NOW });
+    const q = { bufferWei: 240_000_000_000_000n, maxFeePerGas: 2_000_000_000n, gasLimit: 100_000n, safetyBps: 2000n, quotedAt: NOW, expiresAt: NOW + 60, gasSource: 'default' } as const;
+    const deadline = NOW + 1_800;
+    const built = buildFinal(ctx, { nowSeconds: NOW, deadlineSeconds: deadline, buffer: q });
+
+    expect(guardRouterPayment(built.tx, built.preview, manifest, NOW)).toBe('reviewed-buffer');
+    expect(guardRouterPayment(built.tx, built.preview, manifest, deadline - 1_800)).toBe('reviewed-buffer');
+    expect(guardRouterPayment(built.tx, built.preview, manifest, deadline - 1)).toBe('reviewed-buffer');
+
+    const otherManifest = { ...fakeManifest(84532), router: FAKE_SWEEP_RELAYER };
+    expect(() => guardRouterPayment(built.tx, built.preview, otherManifest, NOW)).toThrow(/UNKNOWN_TO/);
+    expect(() => guardRouterPayment(built.tx, built.preview, manifest, deadline)).toThrow(/DEADLINE_EXPIRED/);
+    expect(() => guardRouterPayment(built.tx, built.preview, manifest, deadline - 1_801)).toThrow(/DEADLINE_BEYOND_POLICY/);
+    expect(() => guardRouterPayment(built.tx, { ...built.preview, stealth: ACCOUNT }, manifest, NOW)).toThrow(/MISMATCH_STEALTH/);
+    expect(() => guardRouterPayment(built.tx, { ...built.preview, gross: built.preview.gross + 1n }, manifest, NOW)).toThrow(/MISMATCH_GROSS/);
+    expect(() => guardRouterPayment(built.tx, { ...built.preview, metadata: '0x00' }, manifest, NOW)).toThrow(/MISMATCH_METADATA/);
+
+    const spoofedNonBuffer = { ...built.preview, method: 'payERC20' };
+    expect(() => guardRouterPayment(built.tx, spoofedNonBuffer, manifest, NOW)).toThrow(/MISMATCH_METHOD/);
+    expect(() => guardRouterPayment(built.tx, spoofedNonBuffer, manifest, NOW)).not.toThrow(/BUFFER_PAYMENT_UNSUPPORTED/);
+
+    expect(() => guardRouterPayment({ ...built.tx, value: 0n }, built.preview, manifest, NOW)).toThrow(/BUFFER_PAYMENT_UNSUPPORTED|MISMATCH_METADATA/);
+    const lastByteTampered = { ...built.tx, data: `${built.tx.data.slice(0, -2)}${built.tx.data.endsWith('ff') ? '00' : 'ff'}` as Hex };
+    expect(() => guardRouterPayment(lastByteTampered, built.preview, manifest, NOW)).toThrow(/BUFFER_PAYMENT_UNSUPPORTED|MISMATCH_METADATA/);
+
+    // Unlisted token allowed by test override must be refused by reviewPolicy's compiled token allowlist.
+    const chainCfg = findChain(84532);
+    if (chainCfg === undefined) throw new Error('Base Sepolia config missing');
+    const hex = built.preview.ephemeralPublicKey.slice(2);
+    const eph = new Uint8Array(hex.length / 2);
+    for (let i = 0; i < eph.length; i++) eph[i] = Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+    const unlistedToken = '0x9999999999999999999999999999999999999999' as Address;
+    const unlistedBuilt = buildPaymentTx({
+      chain: chainCfg,
+      deployment: manifest,
+      invoice: { chainId: 84532, token: unlistedToken },
+      payment: {
+        stealthAddress: built.preview.stealth,
+        ephemeralPublicKey: parseCompressedPoint(eph),
+        viewTag: Uint8Array.of(Number.parseInt(built.preview.metadata.slice(2, 4), 16)),
+      },
+      grossAmount: built.preview.gross,
+      deadline: built.preview.deadline,
+      now: BigInt(NOW),
+      buffer: { bufferWei: q.bufferWei, maxBufferWei: q.bufferWei },
+      findTokenFn: (chainId, address) => ({
+        chainId,
+        address: address as Address,
+        symbol: 'FAKE',
+        decimals: 6,
+        permit: false,
+      }),
+    });
+    expect(() => guardRouterPayment(unlistedBuilt.tx, unlistedBuilt.preview, manifest, NOW)).toThrow(/TOKEN_NOT_ALLOWLISTED/);
+  });
+});
+
+describe('permit review (guardPermit)', () => {
+  const validPermit = (): PermitTypedData => ({
+    domain: { name: 'USDC', version: '2', chainId: 84532, verifyingContract: USDC },
+    types: PERMIT_TYPES,
+    primaryType: 'Permit',
+    message: { owner: ACCOUNT, spender: manifest.router, value: 1_000n, nonce: 0n, deadline: BigInt(NOW + 1200) },
+  });
+  const expected = {
+    chainId: 84532,
+    token: USDC,
+    owner: ACCOUNT,
+    spender: manifest.router,
+    value: 1_000n,
+    nonce: 0n,
+    deadline: BigInt(NOW + 1200),
+  };
+
+  it('accepts a canonical ERC-2612 permit targeting the manifest router and reviewed terms', () => {
+    expect(() => guardPermit(validPermit(), expected, manifest, NOW)).not.toThrow();
+  });
+
+  it('refuses non-router spenders (including sweepRelayer), wrong token/chain/owner/amount/deadline, and injected keys', () => {
+    const base = validPermit();
+    expect(() => guardPermit(base, { ...expected, spender: FAKE_SWEEP_RELAYER }, manifest, NOW)).toThrow(/SPENDER_NOT_ROUTER/);
+    expect(() => guardPermit({ ...base, message: { ...base.message, spender: FAKE_SWEEP_RELAYER } }, expected, manifest, NOW)).toThrow(/MISMATCH_SPENDER/);
+    expect(() => guardPermit({ ...base, domain: { ...base.domain, chainId: 1 } }, expected, manifest, NOW)).toThrow(/CHAIN_MISMATCH/);
+    expect(() => guardPermit({ ...base, domain: { ...base.domain, verifyingContract: EVIL } }, expected, manifest, NOW)).toThrow(/MISMATCH_TOKEN/);
+    expect(() => guardPermit({ ...base, message: { ...base.message, owner: EVIL } }, expected, manifest, NOW)).toThrow(/MISMATCH_OWNER/);
+    expect(() => guardPermit({ ...base, message: { ...base.message, value: 1_001n } }, expected, manifest, NOW)).toThrow(/MISMATCH_VALUE/);
+    expect(() => guardPermit({ ...base, message: { ...base.message, nonce: 1n } }, expected, manifest, NOW)).toThrow(/MISMATCH_NONCE/);
+    expect(() => guardPermit({ ...base, message: { ...base.message, deadline: BigInt(NOW) } }, { ...expected, deadline: BigInt(NOW) }, manifest, NOW)).toThrow(/DEADLINE_EXPIRED/);
+    expect(() => guardPermit({ ...base, domain: { ...base.domain, extra: 'x' } } as unknown as PermitTypedData, expected, manifest, NOW)).toThrow(/INVALID_TYPED_DATA/);
+    expect(() => guardPermit({ ...base, message: { ...base.message, extra: 1n } } as unknown as PermitTypedData, expected, manifest, NOW)).toThrow(/INVALID_TYPED_DATA/);
   });
 });

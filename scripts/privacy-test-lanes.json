@@ -1,0 +1,818 @@
+{
+  "schema": "ghostpay.privacy-test-lanes/v1",
+  "scope": "Bounded local tests; no deployment, live-provider qualification, or security certification.",
+  "lanes": {
+    "f18-app": {
+      "title": "F18 application reviews, capability binding and recovered preferences",
+      "functional": [
+        {
+          "workspace": "apps/web",
+          "filters": [
+            "src/features/future/privacy-modes/"
+          ]
+        }
+      ],
+      "stress": [
+        {
+          "workspace": "apps/web",
+          "filters": [
+            "actionApproval.stress.test.ts",
+            "profile-authority.security-acceptance.test.ts"
+          ]
+        }
+      ]
+    },
+    "p13-fhe": {
+      "title": "P13/FHE adapter, confidential records, lifecycle and recovery",
+      "functional": [
+        {
+          "workspace": "packages/confidential-amounts",
+          "filters": [
+            "src"
+          ]
+        }
+      ],
+      "stress": [
+        {
+          "workspace": "packages/confidential-amounts",
+          "filters": [
+            "src/future/p13/stress.test.ts",
+            "src/future/p13/fuzz.test.ts",
+            "src/backends/zama-sdk.security-acceptance.test.ts",
+            "src/backends/zama-sdk.security-stress.test.ts",
+            "src/qualification/composition.security-stress.test.ts",
+            "src/future/p13/recovery.security-stress.test.ts"
+          ]
+        }
+      ]
+    },
+    "zk-pool": {
+      "title": "Shielded pool SDK, prover and real circuit/proof verification",
+      "functional": [
+        {
+          "workspace": "packages/pool-sdk",
+          "filters": [
+            "src"
+          ]
+        },
+        {
+          "workspace": "packages/pool-prover",
+          "filters": [
+            "src"
+          ]
+        },
+        {
+          "workspace": "packages/pool-circuits",
+          "filters": [
+            "src/",
+            "test/"
+          ],
+          "env": {
+            "REQUIRE_CIRCUITS": "1"
+          }
+        }
+      ],
+      "stress": [
+        {
+          "workspace": "packages/pool-sdk",
+          "filters": [
+            "sync.fuzz.test.ts",
+            "recovery.adversarial.test.ts"
+          ]
+        },
+        {
+          "workspace": "packages/pool-prover",
+          "filters": [
+            "workerClient.race.test.ts",
+            "prover-witness.security-acceptance.test.ts"
+          ]
+        },
+        {
+          "workspace": "packages/pool-circuits",
+          "filters": [
+            "proof-boundary.security-acceptance.test.ts",
+            "prover-witness.security-acceptance.test.ts"
+          ],
+          "env": {
+            "REQUIRE_CIRCUITS": "1"
+          }
+        }
+      ]
+    },
+    "combined-fhe-zk": {
+      "title": "Combined FHE/ZK containment and cross-protocol boundaries",
+      "functional": [
+        {
+          "workspace": "packages/privacy-pipeline",
+          "filters": [
+            "combined-fhe-zk.security-acceptance.test.ts"
+          ]
+        }
+      ],
+      "stress": [
+        {
+          "workspace": "packages/privacy-pipeline",
+          "filters": [
+            "combined-fhe-zk.security-acceptance.test.ts"
+          ]
+        }
+      ]
+    },
+    "p12-disclosure": {
+      "title": "P12 typed selective disclosure, issuance, export and replay",
+      "functional": [
+        {
+          "workspace": "packages/selective-disclosure",
+          "filters": [
+            "src"
+          ]
+        }
+      ],
+      "stress": [
+        {
+          "workspace": "packages/selective-disclosure",
+          "filters": [
+            "adversarial.fuzz.test.ts",
+            "publicApi.security-acceptance.test.ts"
+          ]
+        }
+      ]
+    },
+    "indexer": {
+      "title": "Operational indexer consumer responses, omission and quarantine",
+      "functional": [
+        {
+          "workspace": "packages/scan-source",
+          "filters": [
+            "indexer"
+          ]
+        }
+      ],
+      "stress": [
+        {
+          "workspace": "packages/scan-source",
+          "filters": [
+            "composition.security-stress.test.ts"
+          ],
+          "testNamePattern": "indexer responses|header discontinuities"
+        }
+      ]
+    },
+    "pipeline": {
+      "title": "Privacy pipeline planning, chaining, execution and recovery",
+      "functional": [
+        {
+          "workspace": "packages/privacy-pipeline",
+          "filters": [
+            "src"
+          ]
+        }
+      ],
+      "stress": [
+        {
+          "workspace": "packages/privacy-pipeline",
+          "filters": [
+            "chaining-authority.security-acceptance.test.ts",
+            "combined-fhe-zk.security-acceptance.test.ts"
+          ]
+        }
+      ]
+    },
+    "pir": {
+      "title": "Two-server PIR correctness, response integrity and bounded work",
+      "functional": [
+        {
+          "workspace": "packages/pir-two-server",
+          "filters": [
+            "src"
+          ]
+        },
+        {
+          "workspace": "packages/scan-source",
+          "filters": [
+            "pir2.test.ts"
+          ]
+        }
+      ],
+      "stress": [
+        {
+          "workspace": "packages/pir-two-server",
+          "filters": [
+            "composition.security-stress.test.ts"
+          ]
+        }
+      ]
+    },
+    "evm-light-client": {
+      "title": "EVM light-client source evidence and trust boundaries",
+      "functional": [
+        {
+          "workspace": "packages/scan-source",
+          "filters": [
+            "light.evidence.test.ts"
+          ]
+        }
+      ],
+      "stress": [
+        {
+          "workspace": "packages/scan-source",
+          "filters": [
+            "composition.security-stress.test.ts"
+          ],
+          "testNamePattern": "light-wrapper"
+        }
+      ]
+    },
+    "scan-source": {
+      "title": "Scan-source selection, failover, quorum and cancellation",
+      "functional": [
+        {
+          "workspace": "packages/scan-source",
+          "filters": [
+            "src"
+          ]
+        }
+      ],
+      "stress": [
+        {
+          "workspace": "packages/scan-source",
+          "filters": [
+            "composition.security-stress.test.ts"
+          ],
+          "testNamePattern": "quorum|2048-record|16 concurrent scans"
+        }
+      ]
+    },
+    "external-pools": {
+      "title": "Generic external pools, Privacy Pools and Railgun adapters",
+      "functional": [
+        {
+          "workspace": "packages/external-pools",
+          "filters": [
+            "src"
+          ]
+        },
+        {
+          "workspace": "packages/external-pools-privacypools",
+          "filters": [
+            "src"
+          ]
+        },
+        {
+          "workspace": "packages/external-pools-railgun",
+          "filters": [
+            "src"
+          ]
+        }
+      ],
+      "stress": [
+        {
+          "workspace": "packages/external-pools",
+          "filters": [
+            "recovery.security-stress.test.ts"
+          ]
+        },
+        {
+          "workspace": "packages/external-pools-privacypools",
+          "filters": [
+            "recovery.security-stress.test.ts"
+          ]
+        },
+        {
+          "workspace": "packages/external-pools-railgun",
+          "filters": [
+            "accounting.security-stress.test.ts"
+          ]
+        }
+      ]
+    },
+    "payer-sponsorship": {
+      "title": "Payer sponsorship, fee quotes, replay and concurrent execution",
+      "functional": [
+        {
+          "workspace": "packages/payer-sponsor",
+          "filters": [
+            "src"
+          ]
+        }
+      ],
+      "stress": [
+        {
+          "workspace": "packages/payer-sponsor",
+          "filters": [
+            "concurrency.security-stress.test.ts"
+          ]
+        }
+      ]
+    },
+    "delayed-hops": {
+      "title": "Delayed multi-hop forwarding and restart integrity",
+      "functional": [
+        {
+          "workspace": "packages/hops",
+          "filters": [
+            "src"
+          ]
+        }
+      ],
+      "stress": [
+        {
+          "workspace": "packages/hops",
+          "filters": [
+            "recovery.security-stress.test.ts"
+          ]
+        }
+      ]
+    },
+    "amount-shaping": {
+      "title": "Amount shaping, conservation, accounting and reconciliation",
+      "functional": [
+        {
+          "workspace": "packages/amount-blur",
+          "filters": [
+            "src"
+          ]
+        }
+      ],
+      "stress": [
+        {
+          "workspace": "packages/amount-blur",
+          "filters": [
+            "composition.security-stress.test.ts"
+          ]
+        }
+      ]
+    },
+    "metadata-hardening": {
+      "title": "Metadata domains, record restoration, scan replay and RPC routing",
+      "functional": [
+        {
+          "workspace": "packages/metadata-hardening",
+          "filters": [
+            "src"
+          ]
+        }
+      ],
+      "stress": [
+        {
+          "workspace": "packages/metadata-hardening",
+          "filters": [
+            "composition.security-stress.test.ts"
+          ]
+        }
+      ]
+    },
+    "menus": {
+      "title": "Privacy menus, disclosures, keyboard and action controls",
+      "functional": [
+        {
+          "workspace": "apps/web",
+          "filters": [
+            "PrivacyProfileEditor.test.tsx",
+            "profile-menu.security-acceptance.test.tsx"
+          ]
+        }
+      ],
+      "stress": [
+        {
+          "workspace": "apps/web",
+          "filters": [
+            "profile-menu.security-acceptance.test.tsx"
+          ]
+        }
+      ]
+    },
+    "privacy-profiles-d05": {
+      "title": "Privacy profile/D05 configuration-library acceptance",
+      "functional": [
+        {
+          "workspace": "packages/privacy-profiles",
+          "filters": [
+            "src"
+          ]
+        }
+      ],
+      "stress": [
+        {
+          "workspace": "packages/privacy-profiles",
+          "filters": [
+            "configuration-d05.security-acceptance.test.ts"
+          ]
+        }
+      ]
+    },
+    "stealth-receiving": {
+      "title": "Fresh stealth receiving and sender/receiver key isolation",
+      "functional": [
+        {
+          "workspace": "packages/core-crypto",
+          "filters": [
+            "src"
+          ]
+        }
+      ],
+      "stress": [
+        {
+          "workspace": "packages/core-crypto",
+          "filters": [
+            "properties.test.ts",
+            "differential.test.ts",
+            "viewing-key-boundary.test.ts",
+            "receiving.security-stress.test.ts"
+          ]
+        }
+      ]
+    },
+    "key-separation": {
+      "title": "Spending/viewing/invoice key separation and session fencing",
+      "functional": [
+        {
+          "workspace": "apps/web",
+          "filters": [
+            "src/lib/session."
+          ]
+        }
+      ],
+      "stress": [
+        {
+          "workspace": "apps/web",
+          "filters": [
+            "session.backupFuzz.test.ts",
+            "session.atomicity.test.ts"
+          ]
+        },
+        {
+          "workspace": "packages/core-crypto",
+          "filters": [
+            "receiving.security-stress.test.ts"
+          ]
+        }
+      ]
+    },
+    "seller-vault": {
+      "title": "Encrypted seller keystore and persistent browser vault",
+      "functional": [
+        {
+          "workspace": "apps/web",
+          "filters": [
+            "src/lib/keystore.test.ts",
+            "src/lib/keyVault."
+          ]
+        },
+        {
+          "workspace": "packages/ux-vault",
+          "filters": [
+            "keystore-portable",
+            "vault.",
+            "recovery.security-stress.test.ts"
+          ]
+        }
+      ],
+      "stress": [
+        {
+          "workspace": "packages/ux-vault",
+          "filters": [
+            "keystore-portable.fuzz.test.ts",
+            "keystore-portable-memory.test.ts",
+            "recovery.security-stress.test.ts"
+          ]
+        },
+        {
+          "workspace": "apps/web",
+          "filters": [
+            "keyVault.secretExport.test.ts",
+            "keyVault.idb.test.ts"
+          ]
+        }
+      ]
+    },
+    "payment-key-export": {
+      "title": "Per-payment key export, identity, expiry and authorization",
+      "functional": [
+        {
+          "workspace": "apps/web",
+          "filters": [
+            "src/lib/paymentKeyExport."
+          ]
+        }
+      ],
+      "stress": [
+        {
+          "workspace": "apps/web",
+          "filters": [
+            "paymentKeyExport.interop.test.ts",
+            "paymentKeyExport.expiry.test.ts",
+            "paymentKeyExport.recovery.test.ts"
+          ]
+        }
+      ]
+    },
+    "backup-recovery": {
+      "title": "Archive/master backups and independent recovery compatibility",
+      "functional": [
+        {
+          "workspace": "packages/ux-vault",
+          "filters": [
+            "stealth-export-portable",
+            "recovery.security-stress.test.ts"
+          ]
+        },
+        {
+          "workspace": "apps/web",
+          "filters": [
+            "paymentKeyExport.recovery.test.ts",
+            "paymentKeyExport.interop.test.ts",
+            "SellerKeys.recovery.test.tsx"
+          ]
+        }
+      ],
+      "stress": [
+        {
+          "workspace": "packages/ux-vault",
+          "filters": [
+            "stealth-export-portable.property.test.ts",
+            "recovery.security-stress.test.ts"
+          ]
+        },
+        {
+          "workspace": "apps/web",
+          "filters": [
+            "session.backupFuzz.test.ts"
+          ]
+        }
+      ]
+    },
+    "signed-invoices": {
+      "title": "Invoice signatures, chain/asset/fee/expiry and exact amounts",
+      "functional": [
+        {
+          "workspace": "packages/invoice-schema",
+          "filters": [
+            "src"
+          ]
+        },
+        {
+          "workspace": "apps/web",
+          "filters": [
+            "invoiceCreate.test.ts",
+            "invoiceCreate.minimal.test.ts",
+            "paymentRequestTransport.security-stress.test.ts"
+          ]
+        }
+      ],
+      "stress": [
+        {
+          "workspace": "packages/invoice-schema",
+          "filters": [
+            "fuzz.test.ts",
+            "independent.test.ts"
+          ]
+        },
+        {
+          "workspace": "apps/web",
+          "filters": [
+            "paymentRequestTransport.security-stress.test.ts"
+          ]
+        }
+      ]
+    },
+    "private-sharing": {
+      "title": "Encrypted invoice links, passphrases and request-file boundaries",
+      "functional": [
+        {
+          "workspace": "packages/invoice-schema",
+          "filters": [
+            "envelope.test.ts",
+            "passphrase.test.ts",
+            "requestFile"
+          ]
+        },
+        {
+          "workspace": "apps/web",
+          "filters": [
+            "invoiceCreate.minimal.test.ts",
+            "PaymentRequestFileInput.test.tsx",
+            "PaymentRequestDownload.test.tsx",
+            "paymentRequestTransport.security-stress.test.ts"
+          ]
+        }
+      ],
+      "stress": [
+        {
+          "workspace": "packages/invoice-schema",
+          "filters": [
+            "fuzz.test.ts",
+            "requestFile.interop.test.ts"
+          ]
+        },
+        {
+          "workspace": "apps/web",
+          "filters": [
+            "paymentRequestTransport.security-stress.test.ts"
+          ]
+        }
+      ]
+    },
+    "qr-import": {
+      "title": "QR generation, multipart import and camera lifecycle",
+      "functional": [
+        {
+          "workspace": "packages/qr-exchange",
+          "filters": [
+            "src"
+          ]
+        },
+        {
+          "workspace": "apps/web",
+          "filters": [
+            "CameraImporter.",
+            "QrFrame.",
+            "PaymentRequestQr.test.tsx",
+            "paymentRequestTransport.security-stress.test.ts"
+          ]
+        }
+      ],
+      "stress": [
+        {
+          "workspace": "packages/qr-exchange",
+          "filters": [
+            "multipart.test.ts",
+            "assembler.test.ts",
+            "readers.platform-candidates.test.ts"
+          ]
+        },
+        {
+          "workspace": "apps/web",
+          "filters": [
+            "CameraImporter.multipart.test.tsx",
+            "CameraImporter.lifecycle.test.tsx",
+            "paymentRequestTransport.security-stress.test.ts"
+          ]
+        }
+      ]
+    },
+    "provider-consent": {
+      "title": "RPC/external-provider disclosure, consent and network isolation",
+      "functional": [
+        {
+          "workspace": "apps/web",
+          "filters": [
+            "scanPrivacy.",
+            "walletDisclosure",
+            "WalletDisclosure",
+            "Disclosure.relayerIp.test.ts",
+            "rpcDisclosure.test.ts"
+          ]
+        }
+      ],
+      "stress": [
+        {
+          "workspace": "apps/web",
+          "filters": [
+            "scanPrivacy.transport.test.ts",
+            "scanPrivacy.integrity.test.ts",
+            "useWalletPrivacy.fuzz.test.tsx"
+          ]
+        }
+      ]
+    },
+    "safe-signing": {
+      "title": "Transaction review and wallet request/submission boundaries",
+      "functional": [
+        {
+          "workspace": "packages/tx-review",
+          "filters": [
+            "src"
+          ]
+        },
+        {
+          "workspace": "apps/web",
+          "filters": [
+            "payExec."
+          ]
+        }
+      ],
+      "stress": [
+        {
+          "workspace": "packages/tx-review",
+          "filters": [
+            "src"
+          ]
+        },
+        {
+          "workspace": "apps/web",
+          "filters": [
+            "payExec.acceptance.test.ts",
+            "sweep.reviewAuthority.test.ts"
+          ]
+        }
+      ]
+    },
+    "privacy-ui": {
+      "title": "Masking, clipboard cleanup, idle lock and data retention",
+      "functional": [
+        {
+          "workspace": "apps/web",
+          "filters": [
+            "PrivacyControls",
+            "clipboardPrivacy",
+            "CopyButton.clipboard",
+            "SensitiveClipboard",
+            "privacyMode.test.tsx",
+            "metadataRetention",
+            "session.idleLock.test.ts"
+          ]
+        }
+      ],
+      "stress": [
+        {
+          "workspace": "apps/web",
+          "filters": [
+            "CopyButton.clipboard.fuzz.test.tsx",
+            "metadataRetention.fuzz.test.ts",
+            "useWalletPrivacy.fuzz.test.tsx"
+          ]
+        }
+      ]
+    },
+    "address-linkability": {
+      "title": "Address reuse and sweep linkability disclosure",
+      "functional": [
+        {
+          "workspace": "packages/address-safety",
+          "filters": [
+            "src"
+          ]
+        },
+        {
+          "workspace": "apps/web",
+          "filters": [
+            "sweep.test.ts",
+            "Sweep.privacy.test.tsx"
+          ]
+        }
+      ],
+      "stress": [
+        {
+          "workspace": "packages/address-safety",
+          "filters": [
+            "src"
+          ]
+        },
+        {
+          "workspace": "apps/web",
+          "filters": [
+            "sweep.reviewAuthority.test.ts",
+            "sweep.idleDeadline.test.tsx"
+          ]
+        }
+      ]
+    },
+    "payment-concurrency": {
+      "title": "Cross-tab payment journal, duplicate sends and replay",
+      "functional": [
+        {
+          "workspace": "apps/web",
+          "filters": [
+            "duplicateAttemptJournal",
+            "attemptStatus.test.ts",
+            "sweepAttemptJournal"
+          ]
+        }
+      ],
+      "stress": [
+        {
+          "workspace": "apps/web",
+          "filters": [
+            "duplicateAttemptJournal.fuzz.test.ts",
+            "duplicateAttemptJournal.returned.fuzz.test.ts",
+            "duplicateAttemptJournal.returned.stress.test.ts"
+          ]
+        }
+      ]
+    },
+    "privacy-leakage": {
+      "title": "Privacy invariant and metadata leakage regression checks",
+      "functional": [
+        {
+          "workspace": "apps/web",
+          "filters": [
+            "privacyInvariants.test.ts",
+            "scanBundle.test.ts",
+            "privacyWording.test.ts"
+          ]
+        }
+      ],
+      "stress": [
+        {
+          "workspace": "apps/web",
+          "filters": [
+            "privacyInvariants.test.ts",
+            "metadataRetention.fuzz.test.ts",
+            "walletDisclosure.callsites.test.ts"
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -49,10 +49,12 @@ function decode(bytes: Uint8Array): Loaded | null {
     const rev = d.revision;
     if (typeof rev !== 'number' || !Number.isSafeInteger(rev) || rev < 0) return null;
     if (!Array.isArray(d.presets) || d.presets.length > MAX_PRESETS) return null;
+    const rawItems: readonly unknown[] = d.presets;
     const seen = new Set<string>();
     const presets: Preset[] = [];
-    for (const item of d.presets as unknown[]) {
-      const p = presetFromJson(item);
+    for (let i = 0; i < rawItems.length; i += 1) {
+      if (!Object.hasOwn(rawItems, i)) return null;
+      const p = presetFromJson(rawItems[i]);
       if (!p.ok || seen.has(p.value.id)) return null;
       seen.add(p.value.id);
       presets.push(p.value);
@@ -87,13 +89,50 @@ function encode(l: Loaded): Uint8Array {
  * - Operations are serialized, so concurrent calls cannot lose updates.
  */
 export async function createPresetStore(options: PresetStoreOptions): Promise<Result<PresetStore>> {
-  const c: CryptoLike = options.crypto ?? (globalThis.crypto as CryptoLike);
-  const slot = options.slot ?? DEFAULT_SLOT;
-  if (!/^[A-Za-z0-9_.-]{1,64}$/.test(slot)) return err('invalid-context', 'invalid slot');
-  const k = await resolveKey(options.key, c);
+  let c: CryptoLike;
+  let slot: string;
+  let keyMaterial: KeyMaterial;
+  let storage: StorageAdapter;
+  try {
+    if (typeof options !== 'object' || options === null || Array.isArray(options)) {
+      return err('invalid-context', 'invalid store options');
+    }
+    const rawCrypto = options.crypto;
+    const rawSlot = options.slot;
+    c = rawCrypto === undefined ? (globalThis.crypto as CryptoLike) : rawCrypto;
+    slot = rawSlot === undefined ? DEFAULT_SLOT : rawSlot;
+    keyMaterial = options.key;
+    storage = options.storage;
+    if (typeof slot !== 'string' || !/^[A-Za-z0-9_.-]{1,64}$/.test(slot)) {
+      return err('invalid-context', 'invalid slot');
+    }
+    if (
+      typeof storage !== 'object' ||
+      storage === null ||
+      typeof storage.get !== 'function' ||
+      typeof storage.put !== 'function'
+    ) {
+      return err('invalid-context', 'invalid storage adapter');
+    }
+    const sub = typeof c === 'object' && c !== null ? c.subtle : undefined;
+    if (
+      typeof c !== 'object' ||
+      c === null ||
+      typeof c.getRandomValues !== 'function' ||
+      typeof sub !== 'object' ||
+      sub === null ||
+      typeof sub.importKey !== 'function' ||
+      typeof sub.encrypt !== 'function' ||
+      typeof sub.decrypt !== 'function'
+    ) {
+      return err('invalid-context', 'invalid crypto provider');
+    }
+  } catch {
+    return err('invalid-context', 'invalid store options');
+  }
+  const k = await resolveKey(keyMaterial, c);
   if (!k.ok) return k;
   const key = k.value;
-  const { storage } = options;
   let lastRevision = -1;
   let queue: Promise<unknown> = Promise.resolve();
 
@@ -110,7 +149,8 @@ export async function createPresetStore(options: PresetStoreOptions): Promise<Re
     } catch {
       return err('storage-failed', 'storage unavailable');
     }
-    if (blob === null) return ok({ revision: Math.max(lastRevision, 0), presets: [] });
+    if (blob === null) return lastRevision >= 0 ? failOpen() : ok({ revision: 0, presets: [] });
+    if (typeof blob !== 'string') return failOpen();
     const pt = await open(key, c, slot, blob);
     if (!pt.ok) return pt;
     const l = decode(pt.value);
@@ -143,6 +183,7 @@ export async function createPresetStore(options: PresetStoreOptions): Promise<Re
       serialize(async () => {
         const l = await load();
         if (!l.ok) return l;
+        if (typeof id !== 'string') return err('not-found', 'preset not found');
         const p = l.value.presets.find((x) => x.id === id);
         return p ? ok(p) : err('not-found', 'preset not found');
       }),
@@ -165,6 +206,7 @@ export async function createPresetStore(options: PresetStoreOptions): Promise<Re
       serialize(async () => {
         const l = await load();
         if (!l.ok) return l;
+        if (typeof id !== 'string') return err('not-found', 'preset not found');
         if (!l.value.presets.some((x) => x.id === id)) return err('not-found', 'preset not found');
         return persist(
           l.value.presets.filter((x) => x.id !== id),

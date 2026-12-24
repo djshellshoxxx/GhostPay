@@ -14,24 +14,52 @@ import {
   ANNOUNCEMENT_TOPIC,
   ChainAdapterError,
   createClient,
+  fetchTransport as settingsTransport,
   isLogLimitError,
   rawCallerTopic,
   validateRpcUrl,
+  withSignal,
   type Address,
   type ChainConfig,
   type Hex,
   type LogFilter,
   type RpcClient,
   type RpcLog,
+  type RpcTransport,
 } from '@ghostpay/chain-adapters';
-import { FIRST_USE_NOTICE, TOR_BROWSER_NOTICE, createFetchTransport, type FetchLike } from '@ghostpay/net-transport/browser';
-import { createIndexerSource, padWindow, ScanSourceError, TESTNET_CHAIN_IDS, type HttpTransport, type HeadSource, type ScanAnnouncement } from '@ghostpay/scan-source';
+import { FIRST_USE_NOTICE, TOR_BROWSER_NOTICE, createFetchTransport, validateOnionUrl, type FetchLike } from '@ghostpay/net-transport/browser';
+import { parseStrictJson } from '@ghostpay/invoice-schema';
+import { createIndexerSource, padWindow, ScanSourceError, TESTNET_CHAIN_IDS, type HttpTransport, type HeadSource, type ScanAnnouncement } from '@ghostpay/scan-source/browser';
 import { encodeAbiParameters } from 'viem/utils';
+import { boundedRequest, BoundedRequestError } from './boundedRequest';
 import { UserFacingError, displayMessage, type MessageDescriptor } from './errors';
 import { randomDelayMs, type CryptoLike } from './jitter';
+import { isOnionPageOrigin, type OnionUrlValidationOptions } from './settings';
 
 export type ScanTransportKind = 'direct' | 'tor-browser' | 'local-proxy';
 export type ScanLogSource = 'rpc' | 'indexer';
+
+/** Tor-resilient client RPC timeout (ms) accounting for Tor circuit setup and onion rendezvous latency. */
+export const TOR_RPC_TIMEOUT_MS = 30_000;
+/** Read-only retry budget over Tor for transient circuit drops. */
+export const TOR_RPC_RETRIES = 3;
+/** Exponential backoff base delay (ms) between read-only retries over Tor. */
+export const TOR_RPC_BASE_DELAY_MS = 500;
+
+/** Returns Tor-resilient `createClient` options when running in `tor-browser` mode or from an `.onion` mirror, else `{}`. */
+export function torAwareRpcOptions(
+  transport: ScanTransportKind,
+  opts?: OnionUrlValidationOptions,
+): { readonly timeoutMs?: number; readonly retries?: number; readonly baseDelayMs?: number; readonly allowOnionHttp?: boolean } {
+  const allowOnionHttp = opts?.allowOnionHttp ?? isOnionPageOrigin();
+  if (transport !== 'tor-browser' && !allowOnionHttp) return {};
+  return {
+    timeoutMs: TOR_RPC_TIMEOUT_MS,
+    retries: TOR_RPC_RETRIES,
+    baseDelayMs: TOR_RPC_BASE_DELAY_MS,
+    ...(allowOnionHttp ? { allowOnionHttp: true } : {}),
+  };
+}
 
 /** Non-secret scan privacy preferences (plain text in this browser, like the RPC settings). */
 export interface ScanPrivacySettings {
@@ -48,6 +76,13 @@ export interface ScanPrivacySettings {
   readonly indexerUrls: Readonly<Record<string, string>>;
   /** Spec 05: non-router ("open lane") announcements processed per scan before the rest is deferred. */
   readonly openLaneBudget: number;
+  /**
+   * Set only in memory, never saved: settings were saved in this browser but cannot be read exactly as saved (edited,
+   * corrupted, or the browser refused the read). The saved intent is unknown, so nothing may weaken it: scanning is
+   * blocked, the second RPC is not contacted and Sweep reads a balance only on request, until the user saves valid
+   * settings again. It never falls back to Direct.
+   */
+  readonly unreadable?: true;
 }
 
 export const DEFAULT_SCAN_PRIVACY: ScanPrivacySettings = Object.freeze({
@@ -69,7 +104,7 @@ const MAX_OPEN_BUDGET = 100_000;
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]']);
 
 /** Validates a scan endpoint for a transport. Returns the normalized URL. */
-export function checkScanEndpoint(raw: string, transport: ScanTransportKind): string {
+export function checkScanEndpoint(raw: string, transport: ScanTransportKind, opts?: OnionUrlValidationOptions): string {
   const trimmed = raw.trim();
   if (transport === 'local-proxy') {
     let u: URL | undefined;
@@ -79,19 +114,31 @@ export function checkScanEndpoint(raw: string, transport: ScanTransportKind): st
     }
     try { return validateRpcUrl(trimmed, { allowInsecureLocalhost: true }); } catch { throw new UserFacingError({ key: 'error.scanPrivacy.localProxyEndpointRejectedNoUsernamePasswordOrFragment' }); }
   }
-  try { return validateRpcUrl(trimmed); } catch { throw new UserFacingError({ key: 'error.scanPrivacy.scanEndpointRejectedUseHttpsWithNoUsernamePasswordOr' }); }
+  const allowOnionHttp = opts?.allowOnionHttp ?? isOnionPageOrigin();
+  try { return validateRpcUrl(trimmed, allowOnionHttp ? { allowOnionHttp: true } : {}); } catch { throw new UserFacingError({ key: 'error.scanPrivacy.scanEndpointRejectedUseHttpsWithNoUsernamePasswordOr' }); }
 }
 
-/** Validates an indexer base URL: https (loopback http only behind a local proxy), no credentials, query or fragment. */
-export function checkIndexerUrl(raw: string, transport: ScanTransportKind): string {
+/** Validates an indexer base URL: https (loopback http behind a local proxy, or canonical v3 `.onion` http on an onion mirror), no credentials, query or fragment. */
+export function checkIndexerUrl(raw: string, transport: ScanTransportKind, opts?: OnionUrlValidationOptions): string {
+  const trimmed = raw.trim();
   let u: URL;
-  try { u = new URL(raw.trim()); } catch { throw new UserFacingError({ key: 'error.scanPrivacy.indexerURLIsNotAValidURL' }); }
+  try { u = new URL(trimmed); } catch { throw new UserFacingError({ key: 'error.scanPrivacy.indexerURLIsNotAValidURL' }); }
   const loop = LOOPBACK.has(u.hostname);
-  const okScheme = u.protocol === 'https:' || (u.protocol === 'http:' && loop);
-  if (!okScheme || u.username !== '' || u.password !== '' || u.search !== '' || u.hash !== '') {
+  if (u.username !== '' || u.password !== '' || u.search !== '' || u.hash !== '') {
     throw new UserFacingError({ key: 'error.scanPrivacy.indexerURLMustBeHttpsOrHttpOn1270' });
   }
   if (transport === 'local-proxy' && !loop) throw new UserFacingError({ key: 'error.scanPrivacy.withALocalProxyTheIndexerMustAlsoBeReached' });
+  const bareHost = u.hostname.toLowerCase().replace(/\.+$/, '');
+  if (bareHost.endsWith('.onion')) {
+    const allowOnionHttp = opts?.allowOnionHttp ?? isOnionPageOrigin();
+    try {
+      validateOnionUrl(trimmed, { allowHttp: allowOnionHttp });
+    } catch {
+      throw new UserFacingError({ key: 'error.scanPrivacy.indexerURLMustBeHttpsOrHttpOn1270' });
+    }
+  } else if (!(u.protocol === 'https:' || (u.protocol === 'http:' && loop))) {
+    throw new UserFacingError({ key: 'error.scanPrivacy.indexerURLMustBeHttpsOrHttpOn1270' });
+  }
   const path = u.pathname;
   let end = path.length;
   while (end > 0 && path[end - 1] === '/') end--;
@@ -134,22 +181,68 @@ interface StorageLike {
   setItem(k: string, v: string): void;
 }
 
-/** `localStorage` when the browser allows it. */
+// Defer access to the browser's storage getter until the guarded read or write. Access denial has the same
+// meaning as a failed getItem, even if it was the localStorage property itself that threw.
+const scanStorage: StorageLike = {
+  getItem: (key) => globalThis.localStorage.getItem(key),
+  setItem: (key, value) => { globalThis.localStorage.setItem(key, value); },
+};
+
 export function browserStorage(): StorageLike | undefined {
-  try {
-    return globalThis.localStorage;
-  } catch {
-    return undefined;
-  }
+  return 'localStorage' in globalThis ? scanStorage : undefined;
 }
 
+const UNREADABLE_TEXT = 'They could not be read exactly as saved in this browser, so nothing is sent: scanning is blocked, the second RPC is not contacted and Sweep reads a balance only on request. Review and save them in Settings.';
+
+/** Saved settings whose intent cannot be read: the defaults, with the private path required and scanning blocked. */
+export const UNREADABLE_SCAN_PRIVACY: ScanPrivacySettings = Object.freeze({ ...DEFAULT_SCAN_PRIVACY, requireProxy: true, unreadable: true });
+
+const sameKeys = (raw: unknown, kept: Readonly<Record<string, string>>): boolean =>
+  typeof raw === 'object' && raw !== null && !Array.isArray(raw) &&
+  Object.keys(raw).length === Object.keys(kept).length && Object.keys(raw).every((k) => k in kept);
+
+/**
+ * True when every field that is present in `raw` survived sanitizing as itself (or, for a URL map, as the same chains).
+ * Missing fields are allowed: they come from older saved versions and take their defaults.
+ */
+function intactScanPrivacy(raw: unknown, s: ScanPrivacySettings): boolean {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return false;
+  const o = raw as Record<string, unknown>;
+  const has = (k: string): boolean => Object.prototype.hasOwnProperty.call(o, k);
+  if (has('transport') && o['transport'] !== s.transport) return false;
+  if (has('requireProxy') && o['requireProxy'] !== s.requireProxy) return false;
+  if (has('source') && o['source'] !== s.source) return false;
+  if (has('windowBlocks') && o['windowBlocks'] !== s.windowBlocks) return false;
+  if (has('openLaneBudget') && o['openLaneBudget'] !== s.openLaneBudget) return false;
+  if ((has('jitterMinMs') && o['jitterMinMs'] !== s.jitterMinMs) || (has('jitterMaxMs') && o['jitterMaxMs'] !== s.jitterMaxMs)) return false;
+  if (has('endpoints') && !sameKeys(o['endpoints'], s.endpoints)) return false;
+  if (has('indexerUrls') && !sameKeys(o['indexerUrls'], s.indexerUrls)) return false;
+  return true;
+}
+
+/**
+ * Reads the saved settings. Nothing saved (or no storage API at all) gives the defaults. Saved settings that are not
+ * exactly valid, or a read the browser refuses, give {@link UNREADABLE_SCAN_PRIVACY}-style settings: their saved
+ * intent is unknown and must not be weakened by falling back to Direct or to field defaults.
+ */
 export function loadScanPrivacy(storage: StorageLike | undefined): ScanPrivacySettings {
+  let text: string | null | undefined;
   try {
-    const text = storage?.getItem(SCAN_PRIVACY_KEY);
-    return text === null || text === undefined ? DEFAULT_SCAN_PRIVACY : sanitizeScanPrivacy(JSON.parse(text));
+    text = storage?.getItem(SCAN_PRIVACY_KEY);
   } catch {
-    return DEFAULT_SCAN_PRIVACY;
+    return UNREADABLE_SCAN_PRIVACY;
   }
+  if (text === null || text === undefined) return DEFAULT_SCAN_PRIVACY;
+  let raw: unknown;
+  try {
+    // As for scan lanes, ambiguous saved consent (including duplicate URL or transport keys) must block the scan.
+    raw = parseStrictJson(text);
+  } catch {
+    return UNREADABLE_SCAN_PRIVACY;
+  }
+  const s = sanitizeScanPrivacy(raw);
+  // Keep what could be read so Settings can show it for review, but require the private path and block until saved.
+  return intactScanPrivacy(raw, s) ? s : { ...s, requireProxy: true, unreadable: true };
 }
 
 /** Returns false when the browser refused to store the settings. */
@@ -185,6 +278,8 @@ export type ScanPlan =
       /** Undefined: use the Settings RPC. */
       readonly endpoint: string | undefined;
       readonly allowLoopbackHttp: boolean;
+      readonly allowOnionHttp?: boolean;
+      readonly torResilient?: boolean;
       readonly useSecondary: boolean;
       readonly indexerUrl: string | undefined;
       readonly window: WindowPolicy;
@@ -200,19 +295,22 @@ function blockedPlan(reasonMessage: MessageDescriptor): Extract<ScanPlan, { kind
  * request would link the user's IP address to what it asks about.
  */
 export function privatePathForbidsDirect(s: ScanPrivacySettings): boolean {
-  return s.requireProxy && s.transport === 'local-proxy';
+  // Unreadable saved settings may have required the private path: treat them as if they did.
+  return s.unreadable === true || (s.requireProxy && s.transport === 'local-proxy');
 }
 
 /** Decides how one chain is scanned. Never falls back silently: a missing private path is a blocked scan. */
-export function planScan(s: ScanPrivacySettings, chain: ChainConfig): ScanPlan {
+export function planScan(s: ScanPrivacySettings, chain: ChainConfig, opts?: OnionUrlValidationOptions): ScanPlan {
   const id = String(chain.chainId);
+  if (s.unreadable === true) return blockedPlan({ key: 'scanPrivacy.blocked.settingsUnreadable' });
   if (s.requireProxy && s.transport === 'direct') {
     return blockedPlan({ key: 'scanPrivacy.blocked.requirePrivatePath' });
   }
+  const allowOnionHttp = opts?.allowOnionHttp ?? isOnionPageOrigin();
   let endpoint: string | undefined;
   try {
     const raw = s.endpoints[id];
-    endpoint = raw === undefined || raw === '' ? undefined : checkScanEndpoint(raw, s.transport);
+    endpoint = raw === undefined || raw === '' ? undefined : checkScanEndpoint(raw, s.transport, { allowOnionHttp });
   } catch (e) {
     return blockedPlan(e instanceof UserFacingError && e.translation !== undefined ? e.translation : { key: 'scanPrivacy.blocked.endpointRejected' });
   }
@@ -224,13 +322,16 @@ export function planScan(s: ScanPrivacySettings, chain: ChainConfig): ScanPlan {
     if (!TESTNET_CHAIN_IDS.includes(chain.chainId)) return blockedPlan({ key: 'scanPrivacy.blocked.indexerChain' });
     const raw = s.indexerUrls[id];
     if (raw === undefined || raw === '') return blockedPlan({ key: 'scanPrivacy.blocked.indexerMissing' });
-    try { indexerUrl = checkIndexerUrl(raw, s.transport); } catch (e) { return blockedPlan(e instanceof UserFacingError && e.translation !== undefined ? e.translation : { key: 'scanPrivacy.blocked.indexerRejected' }); }
+    try { indexerUrl = checkIndexerUrl(raw, s.transport, { allowOnionHttp }); } catch (e) { return blockedPlan(e instanceof UserFacingError && e.translation !== undefined ? e.translation : { key: 'scanPrivacy.blocked.indexerRejected' }); }
   }
   const windowBlocks = s.windowBlocks <= 0 ? 0 : Math.min(s.windowBlocks, chain.getLogsMaxRange);
+  const torResilient = s.transport === 'tor-browser' || allowOnionHttp;
   return {
     kind: 'ready',
     endpoint,
     allowLoopbackHttp: s.transport === 'local-proxy',
+    ...(allowOnionHttp ? { allowOnionHttp: true } : {}),
+    ...(torResilient ? { torResilient: true } : {}),
     // The second RPC from Settings is contacted directly; behind a required local proxy that would leak the IP.
     useSecondary: !privatePathForbidsDirect(s),
     indexerUrl,
@@ -251,6 +352,7 @@ export interface DisclosureMessageRow {
 /** Public message data only: callers translate at render time, without reopening or replanning a scan. */
 export function describeScanDisclosureMessages(s: ScanPrivacySettings, o: { readonly hasSecondary: boolean }): DisclosureMessageRow[] {
   const rows: DisclosureMessageRow[] = [];
+  if (s.unreadable === true) rows.push({ party: { key: 'scanPrivacy.disclosure.unreadableParty' }, learns: { key: 'scanPrivacy.disclosure.unreadable' } });
   const windows: MessageDescriptor = s.windowBlocks > 0
     ? { key: 'scanPrivacy.disclosure.windowsFixed', values: { blocks: String(s.windowBlocks) } }
     : { key: 'scanPrivacy.disclosure.windowsExact' };
@@ -273,7 +375,9 @@ export function describeScanDisclosureMessages(s: ScanPrivacySettings, o: { read
   }
   // Not part of the scan: Sweep reads the found address's balance and prepares/sends the sweep via the Settings RPC.
   const sweepIp: MessageDescriptor = s.transport === 'local-proxy' ? { key: 'scanPrivacy.disclosure.secondDirectIp' } : ip;
-  rows.push({ party: { key: 'scanPrivacy.disclosure.sweepParty' }, learns: { key: privatePathForbidsDirect(s) ? 'scanPrivacy.disclosure.sweepOnRequest' : 'scanPrivacy.disclosure.sweepAuto', values: { ip: sweepIp } } });
+  rows.push({ party: { key: 'scanPrivacy.disclosure.sweepParty' }, learns: { key: 'scanPrivacy.disclosure.sweepOnRequest', values: { ip: sweepIp } } });
+  // A connected wallet talks to its own provider: none of these settings or checks reach that traffic.
+  rows.push({ party: { key: 'scanPrivacy.disclosure.walletParty' }, learns: { key: 'scanPrivacy.disclosure.wallet' } });
   rows.push({ party: { key: 'scanPrivacy.disclosure.everyoneParty' }, learns: s.transport === 'direct'
     ? { key: 'scanPrivacy.disclosure.everyone' }
     : { key: 'scanPrivacy.disclosure.everyonePrivate', values: { notice: { key: 'scanPrivacy.disclosure.firstUseNotice' } } } });
@@ -283,12 +387,13 @@ export function describeScanDisclosureMessages(s: ScanPrivacySettings, o: { read
 /** Source-English compatibility disclosure (spec 10 section 2); UI uses describeScanDisclosureMessages. */
 export function describeScanDisclosure(s: ScanPrivacySettings, o: { readonly hasSecondary: boolean }): DisclosureRow[] {
   const rows: DisclosureRow[] = [];
+  if (s.unreadable === true) rows.push({ party: 'Saved scan privacy settings', learns: UNREADABLE_TEXT });
   const windows = s.windowBlocks > 0 ? `fixed ${String(s.windowBlocks)}-block windows (coarse, but they still show roughly how far you have scanned)` : 'the exact block ranges you scan';
   const ip = s.transport === 'direct' ? 'your IP address' : s.transport === 'tor-browser' ? 'your IP address unless you really opened this page in Tor Browser' : 'the IP address of your proxy\'s exit, not yours, if your proxy really forwards over Tor';
   const logsFrom = s.source === 'indexer' ? 'block hashes for the scanned windows and announcement blocks' : `that you read GhostPay announcements, ${windows}, and when`;
   // Windows cover only the eth_getLogs ranges: block reads at the checkpoint, window ends and page ends are exact.
   const position = 'The block reads that check your checkpoint and each page still show exactly how far you have scanned.';
-  rows.push({ party: 'Scan RPC', learns: `${ip}; ${logsFrom}. ${position} Checking a router payment that matched asks for its receipt, which can reveal which announcement is yours.` });
+  rows.push({ party: 'Scan RPC', learns: `${ip}; ${logsFrom}. ${position} Checking a router payment that matched asks for its receipt, which can reveal which announcement is yours. Resuming a scan with saved payments reads their blocks again and checks those payments again, so the provider can tell which past blocks hold payments you have saved.` });
   if (s.source === 'indexer') {
     rows.push({ party: 'Indexer operator', learns: `${ip}; ${windows}, and when. Block hashes are cross-checked against your RPC, but the indexer could still omit announcements inside blocks it reports.` });
   }
@@ -298,8 +403,9 @@ export function describeScanDisclosure(s: ScanPrivacySettings, o: { readonly has
     const secondWindows = s.windowBlocks > 0 ? `the same fixed ${String(s.windowBlocks)}-block windows` : 'the same exact block ranges';
     rows.push({ party: 'Second RPC', learns: `${s.transport === 'local-proxy' ? 'Your IP address (it is contacted directly, not through the proxy)' : ip}; ${secondWindows} for announcements, the same block reads (so it also learns exactly how far you have scanned) and the same verification requests.` });
   }
-  const sweepHow = privatePathForbidsDirect(s) ? 'but only when you press "Read balance from the Settings RPC" in Sweep' : 'because Sweep reads its balance as soon as you open it';
+  const sweepHow = 'but only when you press "Read balance from the Settings RPC" in Sweep';
   rows.push({ party: 'Settings RPC (Sweep)', learns: `${s.transport === 'local-proxy' ? 'Your IP address (it is contacted directly, not through the proxy)' : ip}; the one-time address of a found payment, ${sweepHow}. Signing a sweep also reads from it, and a direct sweep is sent through it. These requests go to the RPC in Settings directly, not through the scan path.` });
+  rows.push({ party: 'Your wallet (extension or app)', learns: 'Not covered by these settings: a wallet you connect to pay, sign or publish uses its own RPC provider and network settings. The wallet and its provider can see your accounts, the chain, each request you approve and your IP address. GhostPay cannot route, check or see that traffic.' });
   rows.push({ party: 'Everyone', learns: `Nothing on-chain is hidden: payer, amount, token, timing and the announcement are public.${s.transport === 'direct' ? '' : ` ${FIRST_USE_NOTICE}`}` });
   return rows;
 }
@@ -333,6 +439,64 @@ function parseHexNumber(v: unknown): bigint | undefined {
   return typeof v === 'string' && /^0x[0-9a-fA-F]{1,16}$/.test(v) ? BigInt(v) : undefined;
 }
 
+const windowCacheClearers = new WeakMap<RpcClient, () => void>();
+
+/** Clears finalized-window cache entries retained by a windowed scan client (e.g. after a confirmed reorg). */
+export function clearScanWindowCache(client: RpcClient): void {
+  windowCacheClearers.get(client)?.();
+}
+
+function abortScanError(): ChainAdapterError {
+  return new ChainAdapterError('ABORTED', 'scan stopped');
+}
+
+function mergeSignals(a: AbortSignal | undefined, b: AbortSignal | undefined): AbortSignal | undefined {
+  if (a === undefined) return b;
+  if (b === undefined || a === b) return a;
+  if (typeof AbortSignal.any === 'function') return AbortSignal.any([a, b]);
+  const ctl = new AbortController();
+  const forward = (): void => { ctl.abort(); };
+  if (a.aborted || b.aborted) {
+    ctl.abort();
+    return ctl.signal;
+  }
+  a.addEventListener('abort', forward, { once: true });
+  b.addEventListener('abort', forward, { once: true });
+  return ctl.signal;
+}
+
+async function abortableSleep(sleep: (ms: number) => Promise<void>, ms: number, signal: AbortSignal | undefined): Promise<void> {
+  if (signal === undefined) {
+    await sleep(ms);
+    return;
+  }
+  if (signal.aborted) throw abortScanError();
+  await new Promise<void>((resolve, reject) => {
+    let settled = false;
+    const onAbort = (): void => {
+      if (settled) return;
+      settled = true;
+      signal.removeEventListener('abort', onAbort);
+      reject(abortScanError());
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+    void Promise.resolve(sleep(ms)).then(
+      () => {
+        if (settled) return;
+        settled = true;
+        signal.removeEventListener('abort', onAbort);
+        resolve();
+      },
+      (err: unknown) => {
+        if (settled) return;
+        settled = true;
+        signal.removeEventListener('abort', onAbort);
+        reject(err instanceof Error ? err : new Error(String(err)));
+      },
+    );
+  });
+}
+
 export interface WindowedOptions {
   readonly chain: ChainConfig;
   readonly announcer: Address;
@@ -341,6 +505,8 @@ export interface WindowedOptions {
   readonly policy: WindowPolicy;
   readonly sleep: (ms: number) => Promise<void>;
   readonly cryptoApi?: CryptoLike;
+  /** Stops pending window loops, splits, jitter sleeps and inner RPC reads when aborted. */
+  readonly signal?: AbortSignal;
 }
 
 /**
@@ -367,171 +533,166 @@ export function createWindowedScanClient(inner: RpcClient, o: WindowedOptions): 
   // Windows a provider refused as too large; they are requested as their two halves from then on.
   const split = new Set<string>();
   const SPLIT_MAX = 4096;
+  const maxRequests = 4096;
+  const overBudget = (): never => { throw new ChainAdapterError('INVALID_INPUT', 'scan request budget exceeded'); };
   const nodeKey = (f: LogFilter, start: bigint, end: bigint): string => `${String(f.topics[1])}|${String(f.topics[3] ?? '')}:${start.toString()}:${end.toString()}`;
+  const clearCache = (): void => { cache.clear(); };
 
-  async function fetchWindow(f: LogFilter, start: bigint, end: bigint): Promise<readonly RpcLog[]> {
-    const key = nodeKey(f, start, end);
-    const hit = cache.get(key);
-    if (hit !== undefined) return hit;
-    if (networkRequests > 0 && jMax > 0) await o.sleep(randomDelayMs(jMin, jMax, cryptoApi));
-    networkRequests++;
-    const logs = await inner.getLogs({ address: f.address, topics: f.topics, fromBlock: start, toBlock: end });
-    const list: unknown = logs;
-    if (!Array.isArray(list)) throw new ChainAdapterError('RPC_FAILURE', 'logs not an array');
-    const caller = f.topics[3];
-    for (const raw of list as readonly unknown[]) {
-      const l = typeof raw === 'object' && raw !== null ? (raw as Partial<RpcLog>) : undefined;
-      const n = parseHexNumber(l?.blockNumber);
-      const topics: unknown = l?.topics;
-      if (typeof l?.address !== 'string' || l.address.toLowerCase() !== f.address.toLowerCase() || !Array.isArray(topics) ||
-          String(topics[0]).toLowerCase() !== String(f.topics[0]).toLowerCase() || String(topics[1]).toLowerCase() !== String(f.topics[1]).toLowerCase() ||
-          (typeof caller === 'string' && rawCallerTopic(l as RpcLog) !== caller.toLowerCase()) ||
-          n === undefined || n < start || n > end) {
-        throw new ChainAdapterError('INVALID_LOG', 'provider returned a log outside the requested window or filter');
+  const buildView = (signal: AbortSignal | undefined): RpcClient => {
+    const rpc = signal === undefined ? inner : withSignal(inner, signal);
+    const checkAborted = (): void => {
+      if (signal?.aborted === true) throw abortScanError();
+    };
+
+    async function fetchWindow(f: LogFilter, start: bigint, end: bigint, budget: { remaining: number }): Promise<readonly RpcLog[]> {
+      checkAborted();
+      const key = nodeKey(f, start, end);
+      const hit = cache.get(key);
+      if (hit !== undefined) return hit;
+      if (budget.remaining === 0) overBudget();
+      budget.remaining--;
+      if (networkRequests > 0 && jMax > 0) await abortableSleep(o.sleep, randomDelayMs(jMin, jMax, cryptoApi), signal);
+      checkAborted();
+      networkRequests++;
+      const logs = await rpc.getLogs({ address: f.address, topics: f.topics, fromBlock: start, toBlock: end });
+      checkAborted();
+      const list: unknown = logs;
+      if (!Array.isArray(list)) throw new ChainAdapterError('RPC_FAILURE', 'logs not an array');
+      const caller = f.topics[3];
+      for (const raw of list as readonly unknown[]) {
+        const l = typeof raw === 'object' && raw !== null ? (raw as Partial<RpcLog>) : undefined;
+        const n = parseHexNumber(l?.blockNumber);
+        const topics: unknown = l?.topics;
+        if (typeof l?.address !== 'string' || l.address.toLowerCase() !== f.address.toLowerCase() || !Array.isArray(topics) ||
+            String(topics[0]).toLowerCase() !== String(f.topics[0]).toLowerCase() || String(topics[1]).toLowerCase() !== String(f.topics[1]).toLowerCase() ||
+            (typeof caller === 'string' && rawCallerTopic(l as RpcLog) !== caller.toLowerCase()) ||
+            n === undefined || n < start || n > end) {
+          throw new ChainAdapterError('INVALID_LOG', 'provider returned a log outside the requested window or filter');
+        }
+      }
+      if (head !== undefined && end + depth <= head) {
+        if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value as string);
+        cache.set(key, logs);
+      }
+      return logs;
+    }
+
+    /** Collects the logs of grid window [start, end] that fall in [from, to], splitting refused windows into halves. */
+    async function fetchNode(f: LogFilter, start: bigint, end: bigint, out: RpcLog[], budget: { remaining: number }): Promise<void> {
+      checkAborted();
+      if (end < f.fromBlock || start > f.toBlock) return;
+      const key = nodeKey(f, start, end);
+      if (end > start && split.has(key)) {
+        const mid = start + (end - start + 1n) / 2n - 1n;
+        const halves: [bigint, bigint][] = [[start, mid], [mid + 1n, end]];
+        // CSPRNG order inside a split window as well.
+        if (randomDelayMs(0, 1, cryptoApi) === 1) halves.reverse();
+        for (const [s, e] of halves) await fetchNode(f, s, e, out, budget);
+        return;
+      }
+      let logs: readonly RpcLog[];
+      try {
+        logs = await fetchWindow(f, start, end, budget);
+      } catch (e) {
+        if (signal?.aborted === true) throw abortScanError();
+        // Too large: split this window and retry it. Only a single block too large to return is left to the scanner.
+        if (!isLogLimitError(e) || end === start) throw e;
+        if (split.size >= SPLIT_MAX) split.delete(split.values().next().value as string);
+        split.add(key);
+        await fetchNode(f, start, end, out, budget);
+        return;
+      }
+      for (const l of logs) {
+        const n = BigInt(l.blockNumber);
+        if (n >= f.fromBlock && n <= f.toBlock) out.push(l);
       }
     }
-    if (head !== undefined && end + depth <= head) {
-      if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value as string);
-      cache.set(key, logs);
-    }
-    return logs;
-  }
 
-  /** Collects the logs of grid window [start, end] that fall in [from, to], splitting refused windows into halves. */
-  async function fetchNode(f: LogFilter, start: bigint, end: bigint, out: RpcLog[]): Promise<void> {
-    if (end < f.fromBlock || start > f.toBlock) return;
-    const key = nodeKey(f, start, end);
-    if (end > start && split.has(key)) {
-      const mid = start + (end - start + 1n) / 2n - 1n;
-      const halves: [bigint, bigint][] = [[start, mid], [mid + 1n, end]];
-      // CSPRNG order inside a split window as well.
-      if (randomDelayMs(0, 1, cryptoApi) === 1) halves.reverse();
-      for (const [s, e] of halves) await fetchNode(f, s, e, out);
-      return;
-    }
-    let logs: readonly RpcLog[];
-    try {
-      logs = await fetchWindow(f, start, end);
-    } catch (e) {
-      // Too large: split this window and retry it. Only a single block too large to return is left to the scanner.
-      if (!isLogLimitError(e) || end === start) throw e;
-      if (split.size >= SPLIT_MAX) split.delete(split.values().next().value as string);
-      split.add(key);
-      await fetchNode(f, start, end, out);
-      return;
-    }
-    for (const l of logs) {
-      const n = BigInt(l.blockNumber);
-      if (n >= f.fromBlock && n <= f.toBlock) out.push(l);
-    }
-  }
-
-  return {
-    chainId: inner.chainId,
-    request: (m, p) => inner.request(m, p),
-    getBlock: (n) => inner.getBlock(n),
-    async blockNumber() {
-      const h = await inner.blockNumber();
-      head = h;
-      return h;
-    },
-    async getLogs(f) {
-      if (!isAnnouncerQuery(f, o.announcer)) return inner.getLogs(f);
-      assertScanFilter(f, o.router);
-      if (W === 0) return inner.getLogs(f);
-      if (f.fromBlock < 0n || f.toBlock < f.fromBlock) throw new ChainAdapterError('INVALID_INPUT', 'invalid scan range');
-      head ??= await inner.blockNumber();
-      const grid = padWindow(f.fromBlock, f.toBlock, W, W);
-      // The window containing the head is clamped to it (inherent: it shows roughly where the head is, which is public).
-      const limit = head > f.toBlock ? head : f.toBlock;
-      const windows: [bigint, bigint][] = [];
-      for (let s = grid.from; s <= grid.to && s <= limit; s += BigInt(W)) {
-        const e = s + BigInt(W) - 1n;
-        windows.push([s, e < limit ? e : limit]);
-      }
-      // Fisher-Yates with the CSPRNG: request order does not follow scan progress.
-      for (let i = windows.length - 1; i > 0; i--) {
-        const j = randomDelayMs(0, i, cryptoApi);
-        [windows[i], windows[j]] = [windows[j] as [bigint, bigint], windows[i] as [bigint, bigint]];
-      }
-      const out: RpcLog[] = [];
-      for (const [s, e] of windows) await fetchNode(f, s, e, out);
-      const pos = (l: RpcLog): bigint => (BigInt(l.blockNumber) << 32n) + (parseHexNumber(l.logIndex) ?? 0n);
-      out.sort((a, b) => (pos(a) < pos(b) ? -1 : pos(a) > pos(b) ? 1 : 0));
-      return out;
-    },
+    const client: RpcClient = {
+      chainId: rpc.chainId,
+      request: (m, p) => rpc.request(m, p),
+      getBlock: (n) => rpc.getBlock(n),
+      withSignal: (next) => buildView(mergeSignals(signal, next)),
+      async blockNumber() {
+        checkAborted();
+        const h = await rpc.blockNumber();
+        head = h;
+        return h;
+      },
+      async getLogs(f) {
+        checkAborted();
+        if (!isAnnouncerQuery(f, o.announcer)) return rpc.getLogs(f);
+        assertScanFilter(f, o.router);
+        if (W === 0) return rpc.getLogs(f);
+        if (f.fromBlock < 0n || f.toBlock < f.fromBlock) throw new ChainAdapterError('INVALID_INPUT', 'invalid scan range');
+        head ??= await rpc.blockNumber();
+        checkAborted();
+        const grid = padWindow(f.fromBlock, f.toBlock, W, W);
+        // The window containing the head is clamped to it (inherent: it shows roughly where the head is, which is public).
+        const limit = head > f.toBlock ? head : f.toBlock;
+        const last = grid.to < limit ? grid.to : limit;
+        if ((last - grid.from) / BigInt(W) >= BigInt(maxRequests)) overBudget();
+        const budget = { remaining: maxRequests };
+        const windows: [bigint, bigint][] = [];
+        for (let s = grid.from; s <= grid.to && s <= limit; s += BigInt(W)) {
+          const e = s + BigInt(W) - 1n;
+          windows.push([s, e < limit ? e : limit]);
+        }
+        // Fisher-Yates with the CSPRNG: request order does not follow scan progress.
+        for (let i = windows.length - 1; i > 0; i--) {
+          const j = randomDelayMs(0, i, cryptoApi);
+          [windows[i], windows[j]] = [windows[j] as [bigint, bigint], windows[i] as [bigint, bigint]];
+        }
+        const out: RpcLog[] = [];
+        for (const [s, e] of windows) await fetchNode(f, s, e, out, budget);
+        const pos = (l: RpcLog): bigint => (BigInt(l.blockNumber) << 32n) + (parseHexNumber(l.logIndex) ?? 0n);
+        out.sort((a, b) => (pos(a) < pos(b) ? -1 : pos(a) > pos(b) ? 1 : 0));
+        return out;
+      },
+    };
+    windowCacheClearers.set(client, clearCache);
+    return client;
   };
+
+  return buildView(o.signal);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
 // Indexer
 
-/**
- * Reads at most `max` bytes of a response body. A declared Content-Length above the cap is refused unread; otherwise the
- * stream is counted chunk by chunk and, once it passes the cap, the reader is cancelled and the request aborted, so at most
- * one chunk beyond the cap is ever held. A response without a body reads as empty. (The capped readers in net-transport
- * and the Esplora client are private and throw their own error types, so this one stays local.)
- */
-async function readBodyCapped(res: Response, max: number, ctl: AbortController): Promise<Uint8Array> {
-  const tooLarge = (): ScanSourceError => new ScanSourceError('TRANSPORT', 'response too large');
-  const declared = Number(res.headers.get('content-length'));
-  if (Number.isFinite(declared) && declared > max) {
-    await res.body?.cancel().catch(() => undefined);
-    ctl.abort();
-    throw tooLarge();
-  }
-  if (res.body === null) return new Uint8Array(0);
-  const reader = res.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
-    if (total > max) {
-      await reader.cancel().catch(() => undefined);
-      ctl.abort();
-      throw tooLarge();
-    }
-    chunks.push(value);
-  }
-  const all = new Uint8Array(total);
-  let off = 0;
-  for (const c of chunks) {
-    all.set(c, off);
-    off += c.byteLength;
-  }
-  return all;
-}
-
-/** Browser GET transport for the indexer: no redirects, no cookies, no referrer, streamed size cap, timeout. */
+/** Browser GET transport for the indexer: no redirects, cookies, referrer or cache; one deadline over fetch and the streamed, size-capped body. */
 export function fetchHttpTransport(fetchImpl: (url: string, init: RequestInit) => Promise<Response>): HttpTransport {
   return {
     async request(req) {
-      const ctl = new AbortController();
-      const timer = setTimeout(() => { ctl.abort(); }, req.timeoutMs);
-      const onAbort = (): void => { ctl.abort(); };
-      req.signal?.addEventListener('abort', onAbort, { once: true });
       try {
-        const res = await fetchImpl(req.url, { method: req.method, signal: ctl.signal, redirect: 'error', credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', headers: { accept: 'application/json' } });
-        return { status: res.status, body: await readBodyCapped(res, req.maxBytes, ctl) };
-      } finally {
-        clearTimeout(timer);
-        req.signal?.removeEventListener('abort', onAbort);
+        const res = await boundedRequest(fetchImpl, req.url, { method: req.method, headers: { accept: 'application/json' } }, {
+          timeoutMs: req.timeoutMs, maxBytes: req.maxBytes, signal: req.signal,
+        });
+        return { status: res.status, body: res.body };
+      } catch (e) {
+        // Only fixed local classifications reach the source; never surface request URLs or transport errors.
+        throw new ScanSourceError('TRANSPORT', e instanceof BoundedRequestError && e.code === 'TOO_LARGE' ? 'response too large' : 'request failed or cancelled');
       }
     },
   };
 }
 
 function headSourceFrom(c: RpcClient): HeadSource {
+  // Checked before every read: a stopped scan asks for no further block, and a dense window needs one read per block.
+  const assertRunning = (signal: AbortSignal | undefined): void => {
+    if (signal?.aborted === true) throw new ChainAdapterError('RPC_FAILURE', 'scan stopped');
+  };
   return {
-    async head() {
+    async head(signal) {
+      assertRunning(signal);
       const n = await c.blockNumber();
+      assertRunning(signal);
       const b = await c.getBlock(n);
       if (b === null) throw new ChainAdapterError('RPC_FAILURE', 'chain head block unavailable');
       return { number: n, hash: b.hash };
     },
-    async blockHash(n) {
+    async blockHash(n, signal) {
+      assertRunning(signal);
       const b = await c.getBlock(n);
       if (b === null) throw new ChainAdapterError('RPC_FAILURE', 'block unavailable');
       return b.hash;
@@ -563,6 +724,8 @@ export interface IndexerClientOptions {
   readonly fetchImpl: (url: string, init: RequestInit) => Promise<Response>;
   /** Window grid for the indexer request (the chain's log range when windows are off). */
   readonly windowBlocks: number;
+  /** Stops a running fetch: its indexer request is aborted and no further block is read for the cross-check. */
+  readonly signal?: AbortSignal;
 }
 
 /**
@@ -572,34 +735,51 @@ export interface IndexerClientOptions {
  */
 export function createIndexerScanClient(inner: RpcClient, o: IndexerClientOptions): RpcClient {
   const w = o.windowBlocks > 0 ? o.windowBlocks : o.chain.getLogsMaxRange;
+  const witness = o.signal === undefined ? inner : withSignal(inner, o.signal);
   const source = createIndexerSource({
     chainId: o.chain.chainId,
     baseUrl: o.baseUrl,
     transport: fetchHttpTransport(o.fetchImpl),
-    secondSource: headSourceFrom(inner),
+    secondSource: headSourceFrom(witness),
     windowBlocks: w,
     align: w,
     minSpan: w,
+    // Anyone can post announcements into more blocks than the source's default cross-check cap, which failed the whole
+    // scan. The bound here is the widest grid window a scan page (at most getLogsMaxRange blocks) can cover, so every
+    // announcement block of it is still confirmed by the user's RPC, one read each, as an RPC scan reads them.
+    maxCrossChecks: (Math.ceil(o.chain.getLogsMaxRange / w) + 1) * w,
   });
+  const isAborted = (): boolean => o.signal?.aborted === true;
   return {
-    chainId: inner.chainId,
-    request: (m, p) => inner.request(m, p),
-    blockNumber: () => inner.blockNumber(),
-    getBlock: (n) => inner.getBlock(n),
+    chainId: witness.chainId,
+    request: (m, p) => witness.request(m, p),
+    blockNumber: () => witness.blockNumber(),
+    getBlock: (n) => witness.getBlock(n),
+    withSignal: (next) => {
+      const merged = mergeSignals(o.signal, next);
+      return createIndexerScanClient(inner, { ...o, ...(merged === undefined ? {} : { signal: merged }) });
+    },
     async getLogs(f) {
-      if (!isAnnouncerQuery(f, o.announcer)) return inner.getLogs(f);
+      if (isAborted()) throw abortScanError();
+      if (!isAnnouncerQuery(f, o.announcer)) return witness.getLogs(f);
       assertScanFilter(f, o.router);
       let res;
       try {
-        res = await source.fetch({ chainId: o.chain.chainId, fromBlock: f.fromBlock, toBlock: f.toBlock });
+        res = await source.fetch({ chainId: o.chain.chainId, fromBlock: f.fromBlock, toBlock: f.toBlock }, o.signal);
       } catch (e) {
+        if (isAborted()) throw abortScanError();
         if (e instanceof ChainAdapterError) throw e;
         throw new ChainAdapterError('RPC_FAILURE', `indexer ${e instanceof ScanSourceError ? e.code : 'failure'}`);
       }
       if (res.coverage.fromBlock > f.fromBlock || res.coverage.toBlock < f.toBlock) throw new ChainAdapterError('RPC_FAILURE', 'indexer CONTINUITY window incomplete');
+      // A record that cannot be placed or read may be a payment: fail here, so the scan saves no checkpoint past it.
+      if ((res.rejected ?? 0) > 0) throw new ChainAdapterError('RPC_FAILURE', 'indexer REJECTED_RECORDS in the requested range');
       const caller = f.topics[3];
-      return res.announcements
+      // What anyone can post goes to the scan's on-chain check with the rest, in chain order, so it is skipped or
+      // accepted as over an RPC and a second provider's page agrees.
+      return [...res.announcements, ...(res.posted ?? [])]
         .filter((a) => a.blockNumber >= f.fromBlock && a.blockNumber <= f.toBlock && (typeof caller !== 'string' || word(a.caller) === caller.toLowerCase()))
+        .sort((x, y) => (x.blockNumber < y.blockNumber ? -1 : x.blockNumber > y.blockNumber ? 1 : x.logIndex - y.logIndex))
         .map((a) => toRpcLog(a, o.announcer));
     },
   };
@@ -617,6 +797,87 @@ export interface OpenScanOptions {
   readonly appRpc: () => Promise<RpcClient | undefined>;
   readonly fetchImpl: (url: string, init: RequestInit) => Promise<Response>;
   readonly sleep: (ms: number) => Promise<void>;
+  /**
+   * Throws when the route this scan was planned for is no longer the saved one (see {@link guardScanClient}). Checked
+   * before every request this client sends, including transport retries and chain re-checks on a scan endpoint and
+   * indexer fetches, and again when each answer arrives.
+   */
+  readonly assertCurrent?: () => void;
+  /** The run these clients are opened for: stopping it ends the indexer's block reads. `base` stays usable. */
+  readonly signal?: AbortSignal;
+}
+
+/** The scan's privacy settings or RPC changed while it was running; nothing more is sent on the old route. */
+export const SCAN_ROUTE_CHANGED: MessageDescriptor = { key: 'scanPrivacy.blocked.routeChanged' };
+
+export function isScanRouteChanged(e: unknown): boolean {
+  return e instanceof UserFacingError && e.translation?.key === SCAN_ROUTE_CHANGED.key;
+}
+
+/** Runs `call` between two route checks. A failure after a route change reports the change, not the failure. */
+async function checkedCall<T>(assertCurrent: () => void, call: () => Promise<T>): Promise<T> {
+  assertCurrent();
+  let out: T;
+  try {
+    out = await call();
+  } catch (e) {
+    assertCurrent();
+    throw e;
+  }
+  // A delayed answer from a route the user has since changed is discarded.
+  assertCurrent();
+  return out;
+}
+
+/**
+ * Re-checks the current scan route around every request of `inner`. A cached client stays usable while the saved
+ * settings still match; once they change (here or in another tab), no further request leaves this client. Requests
+ * already sent cannot be recalled.
+ */
+export function guardScanClient(inner: RpcClient, assertCurrent: () => void): RpcClient {
+  const clearer = windowCacheClearers.get(inner);
+  const guarded: RpcClient = {
+    chainId: inner.chainId,
+    request: (method, params, opts) => checkedCall(assertCurrent, () => inner.request(method, params, opts)),
+    blockNumber: () => checkedCall(assertCurrent, () => inner.blockNumber()),
+    getBlock: (n) => checkedCall(assertCurrent, () => inner.getBlock(n)),
+    getLogs: (f) => checkedCall(assertCurrent, () => inner.getLogs(f)),
+    withSignal: (signal) => guardScanClient(withSignal(inner, signal), assertCurrent),
+  };
+  if (clearer !== undefined) windowCacheClearers.set(guarded, clearer);
+  return guarded;
+}
+
+/**
+ * Checks the route before every transport send, so the client's own retries and chain re-checks cannot reach a changed
+ * route. The refusal is a non-retryable adapter error (an unknown error would be retried); the client-level guard
+ * around it reports it as {@link SCAN_ROUTE_CHANGED}.
+ */
+function guardTransport(inner: RpcTransport, assertCurrent: () => void): RpcTransport {
+  const check = (): void => {
+    try {
+      assertCurrent();
+    } catch {
+      throw new ChainAdapterError('RPC_URL_REJECTED', 'scan route changed');
+    }
+  };
+  return {
+    send: async (url, body, init) => {
+      check();
+      const text = await inner.send(url, body, init);
+      check();
+      return text;
+    },
+  };
+}
+
+/** Opens a per-scan Settings client. Recheck consent on the handshake, reconnects and transport retries. */
+export function openSettingsScanRpc(
+  chain: ChainConfig, url: string | undefined, createRpc: typeof createClient, assertCurrent: () => void, openSignal: AbortSignal,
+): Promise<RpcClient | undefined> {
+  return checkedCall(assertCurrent, () => url === undefined
+    ? Promise.resolve(undefined)
+    : createRpc(chain, url, { transport: guardTransport(settingsTransport, assertCurrent), openSignal }));
 }
 
 export interface ScanClients {
@@ -632,28 +893,54 @@ export interface ScanClients {
  * fail-closed handling stays in one place.
  */
 export async function openScanClients(o: OpenScanOptions): Promise<ScanClients | undefined> {
-  const { plan } = o;
+  const { plan, assertCurrent } = o;
+  assertCurrent?.();
+  const fetchImpl = assertCurrent === undefined
+    ? o.fetchImpl
+    : (url: string, init: RequestInit): Promise<Response> => checkedCall(assertCurrent, () => o.fetchImpl(url, init));
   let base: RpcClient | undefined;
   if (plan.endpoint !== undefined) {
-    const transport = createFetchTransport({ fetchImpl: o.fetchImpl as unknown as FetchLike, allowInsecureLocalhost: plan.allowLoopbackHttp });
+    const fetchTransport = createFetchTransport({
+      fetchImpl: fetchImpl as unknown as FetchLike,
+      allowInsecureLocalhost: plan.allowLoopbackHttp,
+      allowOnionHttp: plan.allowOnionHttp === true,
+    });
+    const transport = assertCurrent === undefined ? fetchTransport : guardTransport(fetchTransport, assertCurrent);
     try {
-      base = await createClient(o.chain, plan.endpoint, { allowInsecureLocalhost: plan.allowLoopbackHttp, transport });
+      const open = (): Promise<RpcClient> => createClient(o.chain, plan.endpoint as string, {
+        allowInsecureLocalhost: plan.allowLoopbackHttp,
+        ...(plan.allowOnionHttp === true ? { allowOnionHttp: true } : {}),
+        ...(plan.torResilient === true
+          ? { timeoutMs: TOR_RPC_TIMEOUT_MS, retries: TOR_RPC_RETRIES, baseDelayMs: TOR_RPC_BASE_DELAY_MS }
+          : {}),
+        transport,
+        ...(o.signal === undefined ? {} : { openSignal: o.signal }),
+      });
+      base = assertCurrent === undefined ? await open() : await checkedCall(assertCurrent, open);
     } catch (e) {
+      if (isScanRouteChanged(e) || (e instanceof ChainAdapterError && e.code === 'ABORTED')) throw e;
       const blocked = new UserFacingError({ key: 'error.scanPrivacy.scanBlockedThePrivateScanEndpointCouldNotBeUsed' });
       blocked.cause = e;
       throw blocked;
     }
   } else {
+    if (assertCurrent !== undefined) assertCurrent();
     base = await o.appRpc();
   }
+  assertCurrent?.();
   if (base === undefined) return undefined;
+  // Guard this scan's use of the base client before each operation and when its answer arrives.
+  if (assertCurrent !== undefined) base = guardScanClient(base, assertCurrent);
   const router = o.router === undefined ? {} : { router: o.router };
-  const logs = plan.indexerUrl === undefined ? base : createIndexerScanClient(base, { chain: o.chain, announcer: o.announcer, ...router, baseUrl: plan.indexerUrl, fetchImpl: o.fetchImpl, windowBlocks: plan.window.windowBlocks });
-  const scan = createWindowedScanClient(logs, { chain: o.chain, announcer: o.announcer, ...router, policy: plan.window, sleep: o.sleep });
-  return { base, scan };
+  const stop = o.signal === undefined ? {} : { signal: o.signal };
+  const logs = plan.indexerUrl === undefined ? base : createIndexerScanClient(base, { chain: o.chain, announcer: o.announcer, ...router, ...stop, baseUrl: plan.indexerUrl, fetchImpl, windowBlocks: plan.window.windowBlocks });
+  const scan = createWindowedScanClient(logs, { chain: o.chain, announcer: o.announcer, ...router, ...stop, policy: plan.window, sleep: o.sleep });
+  // The outer guard also turns an indexer or window failure that follows a route change into SCAN_ROUTE_CHANGED.
+  return { base, scan: assertCurrent === undefined ? scan : guardScanClient(scan, assertCurrent) };
 }
 
 // i18n-use: error.scanPrivacy.aLocalProxyEndpointMustBeOnThisComputerFor error.scanPrivacy.localProxyEndpointRejectedNoUsernamePasswordOrFragment error.scanPrivacy.scanEndpointRejectedUseHttpsWithNoUsernamePasswordOr error.scanPrivacy.indexerURLIsNotAValidURL error.scanPrivacy.indexerURLMustBeHttpsOrHttpOn1270 error.scanPrivacy.withALocalProxyTheIndexerMustAlsoBeReached error.scanPrivacy.scanBlockedThePrivateScanEndpointCouldNotBeUsed
 
+// i18n-use: scanPrivacy.blocked.settingsUnreadable scanPrivacy.blocked.routeChanged scanPrivacy.disclosure.unreadableParty scanPrivacy.disclosure.unreadable scanPrivacy.disclosure.walletParty scanPrivacy.disclosure.wallet
 // i18n-use: scanPrivacy.blocked.requirePrivatePath scanPrivacy.blocked.proxyEndpoint scanPrivacy.blocked.indexerChain scanPrivacy.blocked.indexerMissing scanPrivacy.blocked.endpointRejected scanPrivacy.blocked.indexerRejected
 // i18n-use: scanPrivacy.disclosure.windowsFixed scanPrivacy.disclosure.windowsExact scanPrivacy.disclosure.ipDirect scanPrivacy.disclosure.ipTorBrowser scanPrivacy.disclosure.ipProxyExit scanPrivacy.disclosure.logsIndexer scanPrivacy.disclosure.logsRpc scanPrivacy.disclosure.rpcParty scanPrivacy.disclosure.rpc scanPrivacy.disclosure.indexerParty scanPrivacy.disclosure.indexer scanPrivacy.disclosure.proxyParty scanPrivacy.disclosure.proxy scanPrivacy.disclosure.torExitParty scanPrivacy.disclosure.torExit scanPrivacy.disclosure.torBrowserNotice scanPrivacy.disclosure.secondParty scanPrivacy.disclosure.secondWindowsFixed scanPrivacy.disclosure.secondWindowsExact scanPrivacy.disclosure.secondDirectIp scanPrivacy.disclosure.second scanPrivacy.disclosure.sweepParty scanPrivacy.disclosure.sweepAuto scanPrivacy.disclosure.sweepOnRequest scanPrivacy.disclosure.everyoneParty scanPrivacy.disclosure.everyone scanPrivacy.disclosure.everyonePrivate scanPrivacy.disclosure.firstUseNotice

@@ -52,11 +52,19 @@ export function silentPaymentKeysFromSecrets(
  */
 export function generateSilentPaymentKeys(rng?: RandomSource): SilentPaymentKeys {
   const scan = randomScalar(rng);
-  for (let i = 0; i < 4; i++) {
-    const spend = randomScalar(rng);
-    if (bytesToNumberBE(spend) !== bytesToNumberBE(scan)) return silentPaymentKeysFromSecrets(scan, spend);
+  try {
+    for (let i = 0; i < 4; i++) {
+      const spend = randomScalar(rng);
+      if (bytesToNumberBE(spend) !== bytesToNumberBE(scan)) {
+        return silentPaymentKeysFromSecrets(scan, spend);
+      }
+      zeroize(spend);
+    }
+    return fail('RNG_FAILURE');
+  } catch (e) {
+    zeroize(scan);
+    throw e;
   }
-  return fail('RNG_FAILURE');
 }
 
 /** Options for {@link silentPaymentKeysFromSeed}. */
@@ -89,10 +97,14 @@ export function silentPaymentKeysFromSeed(
   const coin = options.network === 'mainnet' ? 0 : 1;
   const base = [352 + HARDENED_OFFSET, coin + HARDENED_OFFSET, account + HARDENED_OFFSET];
   const scan = bip32Derive(seed, [...base, 1 + HARDENED_OFFSET, 0]);
-  const spend = bip32Derive(seed, [...base, HARDENED_OFFSET, 0]);
   try {
-    return silentPaymentKeysFromSecrets(wrapSecret(scan.privateKey), wrapSecret(spend.privateKey));
+    const spend = bip32Derive(seed, [...base, HARDENED_OFFSET, 0]);
+    try {
+      return silentPaymentKeysFromSecrets(wrapSecret(scan.privateKey), wrapSecret(spend.privateKey));
+    } finally {
+      zeroize(spend.privateKey, spend.chainCode);
+    }
   } finally {
-    zeroize(scan.privateKey, scan.chainCode, spend.privateKey, spend.chainCode);
+    zeroize(scan.privateKey, scan.chainCode);
   }
 }

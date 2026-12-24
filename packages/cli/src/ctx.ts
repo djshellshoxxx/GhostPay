@@ -1,9 +1,17 @@
+import { resolve } from 'node:path';
 import { type Parsed, parseArgs, type OptSpec } from './args.js';
-import { ioError, MAX_BINARY_BYTES, MAX_INPUT_CHARS, type Io, usageError } from './io.js';
+import { displayPath, ioError, MAX_BINARY_BYTES, MAX_INPUT_CHARS, type Io, usageError } from './io.js';
+
+/** "file \"name.json\"" for a plain local path; otherwise a generic phrase that does not echo the value. */
+function named(noun: string, path: string): string {
+  const shown = displayPath(path);
+  return shown === undefined ? `the ${noun} (name not shown)` : `${noun} ${shown}`;
+}
 
 /** Per-invocation context handed to command handlers. */
 export class Ctx {
   public stdinUsed = false;
+  private readonly inputPaths = new Set<string>();
 
   public constructor(
     public readonly io: Io,
@@ -31,12 +39,14 @@ export class Ctx {
   /** Reads a file path, or stdin when the path is `-`. */
   public async read(path: string): Promise<string> {
     if (path === '-') return this.stdin();
+    this.inputPaths.add(path);
     return this.limit(await this.guard(() => this.io.readFile(path), path));
   }
 
   /** Secret paths use the private descriptor reader; test adapters may use readFile. */
   public async secret(path: string): Promise<string> {
     if (path === '-') return this.stdin();
+    this.inputPaths.add(path);
     try {
       return this.limit(await (this.io.readSecretFile ?? this.io.readFile)(path));
     } catch {
@@ -48,6 +58,7 @@ export class Ctx {
   public async readBytes(path: string): Promise<Uint8Array> {
     if (path === '-' && this.stdinUsed) throw usageError('STDIN_TWICE', 'only one input can be read from stdin.');
     if (path === '-') this.stdinUsed = true;
+    else this.inputPaths.add(path);
     try {
       const data = path === '-'
         ? this.io.readBinaryStdin === undefined ? new TextEncoder().encode(await this.io.readStdin()) : await this.io.readBinaryStdin()
@@ -57,9 +68,25 @@ export class Ctx {
     } catch { throw ioError('READ_FAILED', 'cannot read the bounded archive input.', 'Use a regular file or stdin within the 20 MiB archive limit.'); }
   }
 
+  /** --force may replace a separate output, never an input to the current command. */
+  private async outputPath(a: Parsed): Promise<string | undefined> {
+    const path = a.values.get('out');
+    if (path === undefined || (this.inputPaths.size === 0 && !this.stdinUsed)) return path;
+    const target = resolve(path);
+    const conflict = () => usageError('OVERWRITE_REFUSED', '--out must be a different file from every input, even with --force.');
+    for (const input of this.inputPaths) if (resolve(input) === target) throw conflict();
+    if (a.flags.has('force') && this.io.outputMatchesInput !== undefined) {
+      let matches: boolean;
+      try { matches = await this.io.outputMatchesInput(target, this.inputPaths, this.stdinUsed); }
+      catch { throw ioError('WRITE_FAILED', 'cannot confirm that the output is separate from all input files.'); }
+      if (matches) throw conflict();
+    }
+    return path;
+  }
+
   /** Binary files are explicit outputs; bytes are never accidentally printed to a terminal. */
   public async writeBytesOut(a: Parsed, data: Uint8Array): Promise<boolean> {
-    const path = a.values.get('out');
+    const path = await this.outputPath(a);
     if (path === undefined) return false;
     if (data.byteLength > MAX_BINARY_BYTES) throw ioError('OUTPUT_TOO_LARGE', 'archive exceeds the 20 MiB output limit.');
     if (this.io.writeBinaryFile === undefined) throw ioError('BINARY_IO_UNAVAILABLE', 'binary output is unavailable in this adapter.');
@@ -72,7 +99,7 @@ export class Ctx {
     try {
       return await f();
     } catch {
-      throw ioError('READ_FAILED', `cannot read ${what === 'stdin' ? 'stdin' : `file ${JSON.stringify(what)}`}.`, 'Check the path and permissions.');
+      throw ioError('READ_FAILED', `cannot read ${what === 'stdin' ? 'stdin' : named('file', what)}.`, 'Check the path and permissions.');
     }
   }
 
@@ -84,12 +111,12 @@ export class Ctx {
 
   /** Writes `--out` if requested. @returns whether a file was written. */
   public async writeOut(a: Parsed, data: string): Promise<boolean> {
-    const path = a.values.get('out');
+    const path = await this.outputPath(a);
     if (path === undefined) return false;
     try {
       await this.io.writeFile(path, data, { overwrite: a.flags.has('force') });
     } catch {
-      throw ioError('WRITE_FAILED', `cannot write ${JSON.stringify(path)}.`, 'It may already exist (use --force) or the directory is not writable.');
+      throw ioError('WRITE_FAILED', `cannot write ${named('output file', path)}.`, 'It may already exist (use --force) or the directory is not writable.');
     }
     return true;
   }

@@ -1,10 +1,16 @@
 import { fail } from './errors.js';
+import { isRecord, readOwnProp, requireOwnProp, snapshotArray } from './guards.js';
 
 /** Input script types BIP-352 allows for shared-secret derivation. */
 export type InputType = 'p2tr' | 'p2wpkh' | 'p2sh-p2wpkh' | 'p2pkh';
 
 /** All input types, in BIP-352 order. */
-export const ALL_INPUT_TYPES: readonly InputType[] = ['p2tr', 'p2wpkh', 'p2sh-p2wpkh', 'p2pkh'];
+export const ALL_INPUT_TYPES: readonly InputType[] = Object.freeze([
+  'p2tr',
+  'p2wpkh',
+  'p2sh-p2wpkh',
+  'p2pkh',
+]);
 
 /** Verification state of a chain's parameters. */
 export type ChainStatus = 'verified-feasible' | 'research-only';
@@ -35,7 +41,95 @@ export interface ChainParams {
 }
 
 const HRP_RE = /^[a-z0-9]{1,20}$/;
-const SEGWIT_ONLY: readonly InputType[] = ['p2tr', 'p2wpkh', 'p2sh-p2wpkh'];
+const VALID_INPUT_TYPES: ReadonlySet<string> = new Set<string>(['p2tr', 'p2wpkh', 'p2sh-p2wpkh', 'p2pkh']);
+const SEGWIT_ONLY_TYPES: ReadonlySet<string> = new Set<string>(['p2tr', 'p2wpkh', 'p2sh-p2wpkh']);
+const RESERVED_EXPERIMENTAL_HRPS: ReadonlySet<string> = new Set<string>([
+  'ltcsp',
+  'tltcsp',
+  'dogesp',
+  'bchsp',
+]);
+const RESERVED_EXPERIMENTAL_IDS: ReadonlySet<string> = new Set<string>([
+  'ltc-mainnet',
+  'ltc-testnet',
+  'doge-mainnet',
+  'bch-mainnet',
+]);
+const FROZEN_PARAMS = new WeakSet<ChainParams>();
+
+function isReservedExperimental(id: string, spHrp: string): boolean {
+  return RESERVED_EXPERIMENTAL_HRPS.has(spHrp) || RESERVED_EXPERIMENTAL_IDS.has(id);
+}
+
+function snapshotChainParamsCore(p: unknown, allowReservedExperimentalFalse: boolean): ChainParams {
+  if (!isRecord(p)) return fail('INVALID_PARAMS');
+  if (FROZEN_PARAMS.has(p as unknown as ChainParams)) return p as unknown as ChainParams;
+
+  const id = requireOwnProp(p, 'id', 'INVALID_PARAMS');
+  const name = requireOwnProp(p, 'name', 'INVALID_PARAMS');
+  const spHrp = requireOwnProp(p, 'spHrp', 'INVALID_PARAMS');
+  const coinType = requireOwnProp(p, 'coinType', 'INVALID_PARAMS');
+  const rawTypes = requireOwnProp(p, 'eligibleInputTypes', 'INVALID_PARAMS');
+  const segwit = requireOwnProp(p, 'segwit', 'INVALID_PARAMS');
+  const status = requireOwnProp(p, 'status', 'INVALID_PARAMS');
+  const network = requireOwnProp(p, 'network', 'INVALID_PARAMS');
+  const experimental = requireOwnProp(p, 'experimental', 'INVALID_PARAMS');
+  const notes = requireOwnProp(p, 'notes', 'INVALID_PARAMS');
+
+  if (typeof id !== 'string' || id.trim().length === 0) return fail('INVALID_PARAMS');
+  if (typeof name !== 'string' || name.trim().length === 0) return fail('INVALID_PARAMS');
+  if (typeof spHrp !== 'string' || spHrp.length < 1 || spHrp.length > 20 || !HRP_RE.test(spHrp)) {
+    return fail('INVALID_PARAMS');
+  }
+  if (typeof coinType !== 'number' || !Number.isInteger(coinType) || coinType < 0 || coinType > 0x7fffffff) {
+    return fail('INVALID_PARAMS');
+  }
+  if (typeof segwit !== 'boolean') return fail('INVALID_PARAMS');
+  if (network !== 'mainnet' && network !== 'testnet') return fail('INVALID_PARAMS');
+  if (status !== 'verified-feasible' && status !== 'research-only') return fail('INVALID_PARAMS');
+  if (typeof experimental !== 'boolean') return fail('INVALID_PARAMS');
+  if (typeof notes !== 'string') return fail('INVALID_PARAMS');
+
+  const types = snapshotArray<InputType>(
+    rawTypes,
+    (t) => {
+      if (typeof t !== 'string' || !VALID_INPUT_TYPES.has(t)) return fail('INVALID_PARAMS');
+      if (!segwit && SEGWIT_ONLY_TYPES.has(t)) return fail('INVALID_PARAMS');
+      return t as InputType;
+    },
+    ALL_INPUT_TYPES.length,
+    'INVALID_PARAMS',
+  );
+  if (types.length === 0) return fail('INVALID_PARAMS');
+  const seen = new Set<InputType>();
+  for (const t of types) {
+    if (seen.has(t)) return fail('INVALID_PARAMS');
+    seen.add(t);
+  }
+  if (experimental && (status === 'verified-feasible' || !/experimental/i.test(notes))) {
+    return fail('INVALID_PARAMS');
+  }
+  if (!allowReservedExperimentalFalse && !experimental && isReservedExperimental(id, spHrp)) {
+    return fail('INVALID_PARAMS');
+  }
+
+  const frozen: ChainParams = Object.freeze({
+    id,
+    name,
+    spHrp,
+    coinType,
+    eligibleInputTypes: Object.freeze(types),
+    segwit,
+    status,
+    network,
+    experimental,
+    notes,
+  });
+  if (!(!experimental && isReservedExperimental(id, spHrp))) {
+    FROZEN_PARAMS.add(frozen);
+  }
+  return frozen;
+}
 
 /**
  * Validates and freezes a {@link ChainParams} (copy).
@@ -43,7 +137,8 @@ const SEGWIT_ONLY: readonly InputType[] = ['p2tr', 'p2wpkh', 'p2sh-p2wpkh'];
  * @remarks Rules: non-empty id/name; HRP is 1-20 chars of `[a-z0-9]`; coin type is an integer in
  * [0, 2^31-1]; input types are unique members of {@link ALL_INPUT_TYPES}, non-empty; a chain
  * without SegWit cannot list `p2tr`, `p2wpkh` or `p2sh-p2wpkh`; an experimental chain must say so
- * in `notes`; `verified-feasible` is refused for experimental params.
+ * in `notes`; `verified-feasible` is refused for experimental params; reserved experimental HRPs
+ * and IDs cannot be marked `experimental: false`.
  *
  * @param p Candidate parameters.
  * @returns A frozen copy.
@@ -51,32 +146,24 @@ const SEGWIT_ONLY: readonly InputType[] = ['p2tr', 'p2wpkh', 'p2sh-p2wpkh'];
  * @security Public configuration only.
  */
 export function defineChainParams(p: ChainParams): ChainParams {
-  if (p.id.length === 0 || p.name.length === 0) return fail('INVALID_PARAMS');
-  if (!HRP_RE.test(p.spHrp)) return fail('INVALID_PARAMS');
-  if (!Number.isInteger(p.coinType) || p.coinType < 0 || p.coinType > 0x7fffffff)
-    return fail('INVALID_PARAMS');
-  if (p.eligibleInputTypes.length === 0) return fail('INVALID_PARAMS');
-  const seen = new Set<InputType>();
-  for (const t of p.eligibleInputTypes) {
-    if (!ALL_INPUT_TYPES.includes(t) || seen.has(t)) return fail('INVALID_PARAMS');
-    if (!p.segwit && SEGWIT_ONLY.includes(t)) return fail('INVALID_PARAMS');
-    seen.add(t);
-  }
-  if (p.network !== 'mainnet' && p.network !== 'testnet') return fail('INVALID_PARAMS');
-  if (p.status !== 'verified-feasible' && p.status !== 'research-only') return fail('INVALID_PARAMS');
-  if (p.experimental && (p.status === 'verified-feasible' || !/experimental/i.test(p.notes))) {
-    return fail('INVALID_PARAMS');
-  }
-  return Object.freeze({ ...p, eligibleInputTypes: Object.freeze([...p.eligibleInputTypes]) });
+  return snapshotChainParamsCore(p, false);
 }
 
 /**
- * Throws `EXPERIMENTAL_CHAIN` when the params are experimental AND for mainnet.
+ * Throws `EXPERIMENTAL_CHAIN` when the params are experimental (or spoof a reserved
+ * experimental HRP/ID) AND for mainnet. Fails closed with `INVALID_PARAMS` on malformed
+ * or prototype-inherited params.
  *
  * @security Guard against moving real funds with a made-up address format.
  */
 export function assertFundsAllowed(params: ChainParams): void {
-  if (params.experimental && params.network === 'mainnet') fail('EXPERIMENTAL_CHAIN');
+  const snap = snapshotChainParamsCore(params, true);
+  if (snap.network === 'mainnet' && (snap.experimental || isReservedExperimental(snap.id, snap.spHrp))) {
+    fail('EXPERIMENTAL_CHAIN');
+  }
+  if (!snap.experimental && isReservedExperimental(snap.id, snap.spHrp)) {
+    fail('INVALID_PARAMS');
+  }
 }
 
 const NOTE_EXPERIMENTAL =
@@ -190,12 +277,39 @@ export const BUILTIN_CHAINS: readonly ChainParams[] = Object.freeze([
   BITCOIN_CASH_MAINNET,
 ]);
 
+function findByField(
+  key: 'spHrp' | 'id',
+  value: string,
+  chains: readonly ChainParams[],
+): ChainParams | undefined {
+  if (typeof value !== 'string') return undefined;
+  try {
+    if (!Array.isArray(chains)) return undefined;
+    const rawLen = readOwnProp(chains, 'length');
+    if (!rawLen.present || typeof rawLen.value !== 'number' || !Number.isSafeInteger(rawLen.value)) {
+      return undefined;
+    }
+    const len = rawLen.value;
+    for (const prop of Object.keys(chains)) {
+      const idx = Number(prop);
+      if (!Number.isInteger(idx) || idx < 0 || idx >= len || String(idx) !== prop) continue;
+      const entry = readOwnProp(chains, prop);
+      if (!entry.present || !isRecord(entry.value)) continue;
+      const field = readOwnProp(entry.value, key);
+      if (field.present && field.value === value) return entry.value as unknown as ChainParams;
+    }
+    return undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Finds a built-in (or supplied) chain by its silent payment HRP. */
 export function findChainByHrp(
   hrp: string,
   chains: readonly ChainParams[] = BUILTIN_CHAINS,
 ): ChainParams | undefined {
-  return chains.find((c) => c.spHrp === hrp);
+  return findByField('spHrp', hrp, chains);
 }
 
 /** Finds a built-in (or supplied) chain by id. */
@@ -203,5 +317,5 @@ export function findChainById(
   id: string,
   chains: readonly ChainParams[] = BUILTIN_CHAINS,
 ): ChainParams | undefined {
-  return chains.find((c) => c.id === id);
+  return findByField('id', id, chains);
 }

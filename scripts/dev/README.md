@@ -49,7 +49,7 @@ Timings on a 4-vCPU container (Node 22):
 
 These tests pass in GitHub CI. Locally they fail only under load, and their code is unchanged from a CI-green base.
 
-- **`apps/web/src/lib/scannerCore.fuzz.test.ts`, the one-million-log fuzz:** it needs about 207 s against its 180 s limit on 4 vCPUs, even when run alone.
+- **`apps/web/src/lib/scannerCore.fuzz.nocov.test.ts`, the one-million-log fuzz:** it runs only in the no-coverage pass (`vitest.nocov.config.ts`) with a 360 s limit. Before this move it needed about 207 s against a 180 s limit on 4 vCPUs under coverage; the no-coverage run took about 226 s on 2 vCPUs.
 - **`apps/web/src/components/ReconciliationLedger.test.tsx`, "saturated backup":** it fails in about 2 of 3 coverage runs here. It passes alone without coverage.
 - **`packages/invoice-schema` passphrase tests:** they can time out when another heavy job runs at the same time. They pass alone.
 

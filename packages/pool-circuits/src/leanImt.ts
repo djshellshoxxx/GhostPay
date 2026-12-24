@@ -78,7 +78,7 @@ export class LeanImt {
       const level = lv[l] as bigint[];
       const sib = (cur & 1) === 1 ? level[cur - 1] : level[cur + 1];
       siblings.push(sib ?? 0n);
-      cur >>= 1;
+      cur >>>= 1;
     }
     while (siblings.length < MAX_TREE_DEPTH) siblings.push(0n);
     return { root: this.root(), depth: this.depth, index, siblings };

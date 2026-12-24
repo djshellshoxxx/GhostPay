@@ -1,0 +1,119 @@
+{
+  "mission": "GP-INPUT-QA",
+  "timestampUtc": "2026-12-08T19:04:59.879Z",
+  "nodeVersion": "v22.23.5",
+  "platform": "linux-x64",
+  "workloads": {
+    "lightweight_1m_ops": {
+      "operations": 1000000,
+      "elapsedMs": 108247.93,
+      "opsPerSec": 9238,
+      "latency": {
+        "count": 10000,
+        "p50Us": 6.58,
+        "p95Us": 8.47,
+        "p99Us": 36.84,
+        "maxUs": 539.9
+      },
+      "heapDeltaBytes": 10880800,
+      "rssDeltaBytes": 24113152
+    },
+    "multipart_10k_reconstructions": {
+      "attempts": 10000,
+      "completed": 10000,
+      "totalFramesFed": 351997,
+      "elapsedMs": 11116.81,
+      "heapDeltaBytes": -12488688
+    },
+    "concurrent_isolated_sessions": {
+      "assemblerSessions": 128,
+      "asyncImageSessions": 32,
+      "asyncCameraSessions": 32,
+      "closedBitmaps": 32,
+      "zeroedCanvases": 32,
+      "stoppedTracks": 32,
+      "elapsedMs": 29.48,
+      "heapDeltaBytes": 11984944
+    },
+    "maximum_payload_boundaries": {
+      "maxUriLength": 2048,
+      "uriOverLimitRejected": true,
+      "maxInvoiceLinkLength": 22200,
+      "maxMultipartPayloadBytes": 32768,
+      "maxMultipartChunks": 64,
+      "maxDeviceSettingsBytes": 1956,
+      "maxSellerPairingBytes": 2048,
+      "maxImageBytesLimit": 10485760,
+      "maxImagePixelsLimit": 40000000,
+      "decompressionBombBlockedPreDecode": true,
+      "elapsedMs": 12.32
+    },
+    "repeated_cancel_reset": {
+      "assemblerResetCycles": 10000,
+      "asyncAbortCycles": 500,
+      "abortsObserved": 500,
+      "trackStops": 500,
+      "elapsedMs": 111.16,
+      "heapDeltaBytes": 5866544
+    },
+    "corrupted_frame_flood": {
+      "corruptedFrames": 100000,
+      "rejected": 100000,
+      "completedAfterFlood": true,
+      "elapsedMs": 3125.97,
+      "heapDeltaBytes": -2714080
+    },
+    "sustained_workload": {
+      "configuredSeconds": 60,
+      "elapsedMs": 60001.05,
+      "operations": 3286503,
+      "opsPerSec": 54774,
+      "heapDeltaBytes": 9808200,
+      "samples": [
+        {
+          "tSec": 0,
+          "heapUsedMb": 18.23,
+          "rssMb": 78.27
+        },
+        {
+          "tSec": 10,
+          "heapUsedMb": 26.05,
+          "rssMb": 78.18
+        },
+        {
+          "tSec": 20,
+          "heapUsedMb": 22.71,
+          "rssMb": 77.98
+        },
+        {
+          "tSec": 30,
+          "heapUsedMb": 26.54,
+          "rssMb": 77.98
+        },
+        {
+          "tSec": 40,
+          "heapUsedMb": 22.71,
+          "rssMb": 77.98
+        },
+        {
+          "tSec": 50,
+          "heapUsedMb": 16.02,
+          "rssMb": 77.98
+        },
+        {
+          "tSec": 60,
+          "heapUsedMb": 27.58,
+          "rssMb": 77.98
+        },
+        {
+          "tSec": 60,
+          "heapUsedMb": 27.58,
+          "rssMb": 77.98
+        }
+      ],
+      "oneHourSoakStatus": "INCOMPLETE_RESOURCE_BOUNDED",
+      "continuationCommand": "node packages/qr-exchange/qualification/stress-input-qa.mjs --soak-seconds 3600"
+    }
+  },
+  "fetchAttempts": 0
+}

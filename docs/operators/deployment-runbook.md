@@ -1,52 +1,58 @@
 # Deployment runbook (contracts and manifests)
 
-Audience: the person deploying `GhostPayRouter` and `GhostPaySweepRelayer` (and, if ever, the policy contracts) and publishing a manifest. **Nothing has been deployed by the project.** Do this on a testnet with a throw-away fee recipient first (audit G-01). Mainnet is blocked until an independent audit and the [chain-enablement checklist](chain-enablement-checklist.md).
+This guide covers `GhostPayRouter`, `GhostPaySweepRelayer` and their signed manifests for the standard
+testnet beta. This candidate ships no signed testnet deployments. Keep payments disabled and the release
+unsigned pending owner approval and qualification. Mainnets remain disabled.
 
-> The deploy scripts were being hardened in the working tree while this was written (extra read-back checks, announcer code-hash check, refusal when the broadcaster is the fee recipient). Environment names below are from the current scripts (`packages/contracts/script/Deploy.s.sol`, `DeployBase.s.sol`, `DeployPolicy.s.sol`). Re-read the script header comments before a real run; they win over this page.
+Only the owner can authorize a public testnet deployment or broadcast. Confirm the target chain, funded
+deployer, fee recipient, RPC providers and approval before acting. The [testnet runbook](testnet-runbook.md)
+distinguishes local rehearsal from public operations and lists the supported networks.
 
 ## 1. Before you start
 
 - Contracts are **immutable**. There is no owner, pause, rescue or fee setter. A mistake in `FEE_RECIPIENT` or `ANNOUNCER` means deploying again and publishing a new manifest.
-- Use Foundry 1.8.5 and solc 0.8.28 from a clean checkout of the exact commit that will be recorded in the manifest. `foundry.toml` contains a sandbox-only `solc = ".../solc"` line; on a normal machine replace it locally with `solc_version = "0.8.28"` (as CI does) and do not commit that edit. Run `forge build`, `forge test`, `forge fmt --check` first.
-- Sign with `--account <keystore>`, `--ledger` or `--trezor`. Never pass a raw private key on a shared machine or in shell history.
+- Use Foundry 1.8.5 and solc 0.8.28 from a clean checkout of the exact commit that will be recorded in the manifest.
+  `packages/contracts/foundry.toml` pins the compiler. Run `forge build`, `forge test` and `forge fmt --check` in
+  `packages/contracts` first.
+- Use the approved testnet keystore for the deployment driver. Keep private keys out of commands and shell history.
 
 ## 2. Fee recipient requirements
 
-The fee recipient is an immutable constructor argument of the router, recorded in the manifest and shown to payers. Decide it deliberately; the owner has not decided it yet (SPEC_REVIEW section D).
+The fee recipient is an immutable constructor argument of the router, recorded in the manifest and shown to payers. Obtain the owner’s approval of the exact address for each testnet.
 
 | Requirement | Why |
 |---|---|
-| **Must be able to accept plain ETH.** | `payNative` sends the fee with a checked `call`; if the recipient reverts on receive (for example a paused Safe module or a contract with no payable fallback), **every native payment of 400 base units or more reverts**. The script prints a warning if the recipient is a contract; it cannot prove it accepts ETH. Test it with a real small transfer before deployment. |
-| **Hardware wallet or multisig, not a hot key.** | Compromise of the recipient key loses the revenue stream (not user funds), and a hot key on a server is the usual way that happens. |
-| **Not the deployer / broadcaster key.** | The scripts refuse this (a signer key must not collect fees). |
-| **Unlikely to be blacklisted by token issuers (audit D5, contracts M-01).** | If USDC/USDT (or any allowlisted token) blacklists the recipient, every router payment of that token above dust reverts, with **no on-chain remedy**. Use an address with a clean history and no exposure to sanctioned counterparties; do not use an exchange deposit address or a contract that forwards to one. |
+| Must accept native currency | If the recipient rejects a fee, `payNative` reverts for amounts of at least 400 base units. A contract recipient triggers a script warning. Require independent evidence that the recipient accepts native fees. |
+| Hardware wallet or multisig | A compromised fee key can divert the fees it holds. |
+| Separate from the broadcaster | The deployment script rejects a recipient equal to the broadcaster. |
+| Eligible to receive each allowlisted token | If an issuer blocks the recipient, router payments of that token with a nonzero fee revert. The immutable router cannot redirect those fees. |
 | Distinct from the router and relayer addresses. | The manifest validator rejects collisions. |
 | Same on every chain? Not required. | A different recipient per chain is allowed and recorded per manifest. Same-address-on-all-chains is not guaranteed for contract wallets. |
 | Recoverable under your own key-loss plan. | Losing the recipient key loses fees; there is no way to change it in the contract. |
 | Public by design. | The address and all fee flows are visible on-chain and in the app. |
 
-Operational mitigations (none of them prevent the failure; they shorten it): monitor token blacklist/pause events for the recipient; simulate with `eth_call` before presenting a payment (client-side check not built); keep this runbook's migration procedure (section 8) rehearsed; watch the revert rate of router calls.
+Monitor issuer blacklist and pause events and the revert rate of router calls. Rehearse the migration procedure in section 8 on an approved testnet.
 
 ## 3. Deploy the core contracts
 
-Environment (names only; set values in your shell, never commit them):
+Set these environment variables locally. Keep operator credentials out of version control.
 
 | Variable | Required | Meaning |
 |---|---|---|
 | `FEE_RECIPIENT` | yes | See section 2. Reverts when unset, zero or equal to the broadcaster. |
 | `ANNOUNCER` | no | Defaults to the canonical `0x55649E01B5Df198D18D95b5cc5051630cfD45564`. Any other address is rejected unless `ALLOW_CUSTOM_ANNOUNCER=1`. |
-| `ALLOW_CUSTOM_ANNOUNCER` | no | `1` allows a non-canonical announcer (testnets with a locally deployed one). |
-| `EXPECTED_ANNOUNCER_CODEHASH` | no | If set, the announcer's `codehash` must equal it. Use it to prove the canonical announcer on that chain is the CC0 reference code. |
-| `ALLOWED_CHAIN_IDS` | mainnets | Comma-separated chain ids allowed besides built-in testnets (Sepolia, Base Sepolia, OP Sepolia, Arbitrum Sepolia, Polygon Amoy, Hoodi). Required for any non-testnet. |
-| `ALLOW_LOCAL` | no | `1` additionally allows chain id 31337 (anvil). |
+| `ALLOW_CUSTOM_ANNOUNCER` | no | A script override cannot qualify a deployment for the client. The client requires the canonical address on configured chains. |
+| `EXPECTED_ANNOUNCER_CODEHASH` | no | The script checks this value when supplied. Record independently confirmed runtime hashes for matrix acceptance. |
+| `ALLOWED_CHAIN_IDS` | outside the built-in list | The contract script accepts explicit extra chain IDs. The built-in list covers Sepolia, Base Sepolia, OP Sepolia, Arbitrum Sepolia, Polygon Amoy and Hoodi. Owner approval is separate. |
+| `ALLOW_LOCAL` | no | `1` additionally allows chain ID 31337 (Anvil). |
 
-```bash
-cd packages/contracts
-FEE_RECIPIENT=<address> forge script script/Deploy.s.sol \
-  --rpc-url "$RPC" --broadcast --account <keystore-name>      # or --ledger
-```
+Use the guarded driver and approval steps in the [testnet runbook](testnet-runbook.md). Hoodi is absent from
+the client registry. BNB Smart Chain Testnet (97) and Avalanche Fuji (43113) have client entries but no
+driver aliases or built-in deployment approval. Do not treat client eligibility as authorization to deploy.
 
-The script requires code at the announcer address, checks the optional code hash, deploys the router and sweep relayer, reads every immutable back (`FEE_RECIPIENT`, `ANNOUNCER`, `FEE_BPS == 25`, non-empty code, non-zero `DOMAIN_SEPARATOR`) and prints the addresses and runtime code hashes. Save the full output and the `broadcast/` transaction files (git-ignored) with your records.
+The script requires announcer code, checks the optional hash and reads back the router and sweep relayer
+configuration. It verifies `FEE_RECIPIENT`, `ANNOUNCER`, `FEE_BPS == 25`, nonempty code and a nonzero
+`DOMAIN_SEPARATOR`. Preserve the output and ignored `broadcast/` records privately.
 
 Where a chain has no ERC-5564 announcer, deploying the CC0 reference through the deterministic deployer with the ERC's salt, and comparing code hashes, is specified but **not scripted** (audit C-21, G-22). Do not enable such a chain until that exists.
 
@@ -57,18 +63,21 @@ Where a chain has no ERC-5564 announcer, deploying the CC0 reference through the
 ## 4. Verify what you deployed
 
 1. Verify source on the block explorer for each contract (compiler 0.8.28, optimizer 200 runs, EVM `cancun`, constructor arguments).
-2. Read back from the chain with your own RPC, not the one the script used:
+2. Repeat the reads through an independent RPC provider. Use its URL for `RPC` and set `ROUTER` and
+   `SWEEP_RELAYER` to the recorded addresses.
 
 ```bash
-cast call <router> "FEE_RECIPIENT()(address)" --rpc-url "$RPC"
-cast call <router> "FEE_BPS()(uint256)"       --rpc-url "$RPC"   # 25
-cast call <router> "ANNOUNCER()(address)"     --rpc-url "$RPC"
-cast codehash <router> --rpc-url "$RPC"
-cast codehash <relayer> --rpc-url "$RPC"
+cast call "$ROUTER" "FEE_RECIPIENT()(address)" --rpc-url "$RPC"
+cast call "$ROUTER" "FEE_BPS()(uint256)"       --rpc-url "$RPC"   # 25
+cast call "$ROUTER" "ANNOUNCER()(address)"     --rpc-url "$RPC"
+cast codehash "$ROUTER" --rpc-url "$RPC"
+cast codehash "$SWEEP_RELAYER" --rpc-url "$RPC"
 ```
 
 3. Check the deployment transactions on the explorer: the `from` is the intended deployer, the chain id is right.
-4. Run a testnet smoke test (audit G-01, G-02): a script that pays a native and an ERC-20 invoice through the router, scans, and sweeps both ways, with transaction hashes recorded in a dated log. `SmokeSepolia.s.sol` was proposed but does **not exist** yet.
+4. The driver runs `SmokeSepolia.s.sol` after deployment. It reads code and configuration, including the router
+   fee, fee recipient, announcer and sweep relayer domain separator. It sends no transactions. Collect separate
+   evidence of the approved payment, scan and sweep journeys before claiming public testnet qualification.
 
 ## 5. Compute the bytecode hashes for the manifest
 
@@ -82,48 +91,57 @@ Caveats you must understand before treating the hash as proof of anything:
 
 ## 6. Create the manifest
 
-Write `deployments/<chainId>.json` from the script output: addresses, the two `deployTx` hashes, `solcVersion` (full string with commit), the 40-hex `commit`, `bytecodeHashes`, an RFC 3339 `date`. Format and validation rules: [DEPLOYMENT_MANIFEST.md](../DEPLOYMENT_MANIFEST.md). No script writes the file yet; a typo here is a security bug, so have a second person compare every field against the explorer.
+The driver calls `scripts/testnet/make-manifest.mjs` with the broadcast record and chain reads. It validates
+the unsigned record against `deployments/schema.json` and the chain adapter, then writes
+`deployments/<chainId>.json`. It never copies this unsigned output to the web app.
 
-Validate: JSON schema (`npx ajv-cli validate -s deployments/schema.json -d deployments/<chainId>.json`) **and** the project validator (it also enforces distinct addresses, `feeBps == 25` and real dates), for example after `npm run build:libs`:
+Have a reviewer independent of the deployer compare the chain ID, addresses, fee of 25 basis points, deployment
+transactions, build commit, compiler version, date and runtime hashes against the build records, explorer and
+independent RPC readback. Preserve this evidence with the deployment record. See
+[Deployment manifest](../DEPLOYMENT_MANIFEST.md) for the validation rules.
 
-```bash
-node --input-type=module -e "import {loadDeployment} from './packages/chain-adapters/dist/index.js'; import {readFileSync} from 'node:fs'; loadDeployment(readFileSync('deployments/84532.json','utf8'), 84532); console.log('ok')"
-```
+## 7. Sign and review the deployment
 
-(Run from the repository root; the example id is a placeholder.)
+1. The owner-approved offline signer signs the validated deployment using the structured `manifestDigest`
+   procedure in [Deployment manifest](../DEPLOYMENT_MANIFEST.md). Verify the signer’s public key through
+   an independent channel. Keep the private key offline.
+2. Place the signed file in `deployments/<chainId>.json` and copy the identical bytes to
+   `apps/web/deployments/<chainId>.json`. Supply the approved compressed public key through
+   `GHOSTPAY_RELEASE_PUBKEYS`. From the repository root after `npm run build:libs`, run
+   `npm run validate:deployments -w @ghostpay/web`. For any bundled deployment, validation requires an approved
+   public key and valid signature. An empty directory can pass without qualifying any deployment.
+3. Submit both signed copies for independent review. Compare the files byte for byte. Record the SHA-256
+   checksum of the signed deployment and its independent readback report in the [chain matrix](chain-matrix.md).
+   Check pending cells with `node scripts/check-chain-matrix.mjs --pending-json`. The strict
+   `node scripts/check-chain-matrix.mjs --release` gate requires all mandatory evidence for every enabled chain.
+4. Keep deployment signing separate from the owner-controlled [release qualification](release-candidate-qualification.md)
+   and [release signing](release-and-verify.md) gates. Require the [chain checklist](chain-enablement-checklist.md),
+   approvals and successful checks on the exact candidate before release. No command here authorizes publication.
 
-## 7. Sign and publish
-
-Status: **signing and compile-in are being designed/implemented; none of this is wired in yet** (S3-01, audit G-05, [DEPLOYMENT_MANIFEST.md](../DEPLOYMENT_MANIFEST.md) section 3). The target procedure:
-
-1. Merge the reviewed manifest by pull request; the manifest is compiled into the web bundle at build time, so publishing a manifest means cutting a release.
-2. The release key signs the canonical manifest (detached signature stored in `signature`).
-3. Cut a signed tag; the release workflow produces `SHA256SUMS`, the SBOM and `release-manifest.json` ([release and verify](release-and-verify.md)).
-4. Publish the signing-key fingerprint through channels independent of the download page. It does not exist yet.
-5. Point the relayer at the same manifest files (`DEPLOYMENTS_DIR`) and compare `GET /v1/info` with them.
-6. Copy into `apps/web/public/deployments/` only while the app still fetches manifests at runtime (current behaviour); remove that path once manifests are compiled in.
-
-Do not enable a chain (`enabled: true` in `chains.ts`, relayer `ALLOW_MAINNET`) before the [chain-enablement checklist](chain-enablement-checklist.md) is complete.
+The web app validates signed manifests at build time and loads them from the bundle. It performs an on-chain
+readback before payments. Editing a public directory cannot change the manifests in a distributed bundle.
+The Pages build defaults to an empty deployment directory. Keep the approved demo payments-disabled.
 
 ## 8. Migration procedure for a replaced router
 
-Triggers: a defect in the router; the fee recipient is blacklisted or cannot receive ETH (audit D5); a decision to change the recipient or rate; a compromised recipient key (revenue only, not user funds).
+A router defect, blocked fee transfers or a compromised recipient may require a replacement. The owner must approve the replacement. The router fee remains 25 basis points.
 
-1. **Stop advertising the old router.** Stop issuing new invoice links that depend on it only if the client would still use it (invoice links contain no router address; the router comes from the manifest of the client version). If the old router is faulty, disable payment on that chain in the next release (`absent` manifest makes the app refuse).
+1. **Stop use of the affected deployment.** Follow the [rollback procedure](testnet-runbook.md). The client selects its router from the bundled manifest. Invoice links contain no router address.
 2. **Deploy the new router** from a reviewed commit (sections 3-5). New immutables mean a new address.
-3. **Write a new manifest** for the same chain id with the new `router` (and `sweepRelayer` if redeployed; the sweep relayer is independent, so it can usually stay). Keep the previous manifest in git history. A "deprecated router" field is not part of the schema yet.
-4. **Release a new signed build**; announce it through the channels users already trust. Users on old builds keep using the old router until they update; there is no way to push a change to them.
-5. **Relayer:** update `DEPLOYMENTS_DIR` and restart; check `/v1/info`.
+3. **Generate the replacement manifest** for the same chain ID under section 6. Keep the previous manifest in version history.
+4. **Repeat signing, review and release qualification** under section 7. Users on old builds retain the old router until they update.
+5. **For any separately operated relayer**, require a matching signed record and check `/v1/info` before resuming use.
 6. **Tokens left in the old router?** The router holds nothing between transactions; accidental transfers to it are unrecoverable by design.
-7. **Scanners:** announcements from the old router stay valid and discoverable; seller scanning does not depend on the router address except to label `viaRouter`. Make sure the scanner knows both addresses for history.
+7. **Scanners.** Retain the previous signed deployment and its evidence for historical verification. Reconcile payments against the router that processed them.
 8. **Write down** what happened, the dates and both manifests' commits.
 
 ## 9. Checklist
 
-- [ ] Fee recipient decided by the owner, tested to receive ETH, hardware wallet or multisig, not the broadcaster.
+- [ ] Owner-approved hardware wallet or multisig, distinct from the broadcaster and tested to receive native fees.
 - [ ] Deployed from a clean checkout at a recorded commit; full script output saved.
 - [ ] Sources verified on the explorer; immutables read back with a different RPC.
 - [ ] Bytecode hashes recorded with the immutable caveat understood.
-- [ ] Manifest validated twice and reviewed by a second person.
-- [ ] Testnet smoke test recorded with transaction hashes.
+- [ ] Both signed manifest copies match, pass validation and have independent review.
+- [ ] Chain, token, feed and deployment evidence passes the strict release matrix gate.
+- [ ] Read-only deployment smoke check recorded separately from authorized end-to-end payment evidence.
 - [ ] Migration procedure rehearsed on a testnet.

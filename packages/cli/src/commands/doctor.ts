@@ -21,16 +21,16 @@ interface Check {
 
 const MIN_NODE_MAJOR = 22;
 const MIN_SANE_TIME = 1_700_000_000;
-/** Public secp256k1 generator G and 2G (compressed): the well-known points for keys 1 and 2. */
+/** Public test points only. Sign with key 1 and keep both receiving roles separate (ADR-0002). */
 const G = '0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798';
 const G2 = '02c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5';
-
+const G3 = '02f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9';
 
 function selfInvoice(rng: RandomSource): Invoice {
   return createInvoice(
     {
       chainId: 31337,
-      metaAddress: `st:eth:0x${G}${G2}`,
+      metaAddress: `st:eth:0x${G2}${G3}`,
       fiat: { currency: 'USD', minorUnits: '100' },
       token: 'native',
       amountPolicy: { mode: 'fiat_quote' },

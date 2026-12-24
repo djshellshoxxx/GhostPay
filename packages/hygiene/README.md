@@ -2,7 +2,7 @@
 
 Own-leak hygiene for the GhostPay client (testnet PoC). Spec: [`docs/remote/privacy-specs/hygiene.md`](../../docs/remote/privacy-specs/hygiene.md). Wiring: [`docs/remote/privacy-specs/wiring/hygiene.md`](../../docs/remote/privacy-specs/wiring/hygiene.md). Self-review: [`docs/remote/privacy-specs/audit-hygiene.md`](../../docs/remote/privacy-specs/audit-hygiene.md).
 
-This is **address hygiene, not anonymity**. Pure logic: no network calls, no storage; the app injects RPC clients, key access and persistence. Testnet-only guard (chain ids 31337, 11155111, 84532) on every chain-bearing entry point.
+This is **address hygiene, not anonymity**. Pure logic: no network calls, no storage; the app injects RPC clients, key access and persistence. The pure destination ledger and checks delegated to it accept local Anvil and the enabled EVM testnets in `@ghostpay/chain-adapters`. Helpers that call `assertTestnetChain` retain its unchanged testnet-only guard (chain ids 31337, 11155111, 84532).
 
 ## What it does
 
@@ -49,3 +49,7 @@ This is **address hygiene, not anonymity**. Pure logic: no network calls, no sto
 ```bash
 npm run typecheck && npm run lint && npm test   # from this directory
 ```
+
+## P08 Local Payment Linkability Analysis (`linkability.ts`)
+
+- `createLinkabilityProvider()` implements `LinkabilityProvider` (`P08-A01`..`P08-A10`) offline with zero network calls, strict EIP-55 EVM address normalization (`eip155:31337|11155111|84532`) plus allowed non-EVM testnet namespaces, closed explanation/mitigation catalogs, `O(L + H)` indexed evaluation bounded at `1,000` legs / `10,000` history / `100` findings / `4 MiB`, cooperative abort/deadline/`sessionFence`/`profileId` isolation, and canonical SHA-256 acknowledgement binding (`computeLinkPlanDigest`, `createLinkabilityAck`, `verifyLinkabilityAck`).

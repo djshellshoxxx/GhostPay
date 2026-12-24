@@ -1,7 +1,7 @@
-import { expect, it } from 'vitest';
-import { createReconciliationApi } from '@ghostpay/ux-vault/portable';
+import { expect, it, vi } from 'vitest';
+import { createReconciliationApi, PortableVaultError, type ReconciliationVaultHandle } from '@ghostpay/ux-vault/portable';
 import { run } from './run.js';
-import { MemoryReconciliationStore } from './backup-data.js';
+import { MemoryReconciliationStore, reconciliationApi } from './backup-data.js';
 import { makeIo, stdoutJson } from './fixtures.testutil.js';
 it('inspects reconciliation safety state without confirming any payment', async () => {
   const api = createReconciliationApi();
@@ -15,8 +15,8 @@ it('inspects reconciliation safety state without confirming any payment', async 
 
 import { allOutput, KEY_HEX, NOW } from './fixtures.testutil.js';
 import { reconciliationWorld, RECON_CREDS, RECON_LIVE, VIEW_HEX, RECON_PASS } from './reconciliation-fixtures.testutil.js';
-import { parseStrictJson, signReceipt } from '@ghostpay/invoice-schema';
-import { KEY_BYTES, SIGNER } from './fixtures.testutil.js';
+import { createInvoice, parseStrictJson, signInvoice, signReceipt } from '@ghostpay/invoice-schema';
+import { KEY_BYTES, SIGNER, SPEC, counterRandom } from './fixtures.testutil.js';
 const clear = (world: Awaited<ReturnType<typeof reconciliationWorld>>): void => { world.io.out.length = 0; world.io.err.length = 0; };
 async function proposed(world: Awaited<ReturnType<typeof reconciliationWorld>>): Promise<void> {
   expect(await run(['reconcile', 'propose', '--in', 'history.json', ...RECON_CREDS, ...RECON_LIVE, '--record', world.recordId, '--out', 'proposal.json', '--json'], world.io)).toBe(0);
@@ -169,17 +169,19 @@ it('rejects a mixed-fork context when a reorg happens between two individually v
 it('rejects an implausible chain head first reported by the final review guard', async () => {
   const { MAX_PLAUSIBLE_HEAD } = await import('@ghostpay/chain-adapters');
   const w = await reconciliationWorld();
-  const send = w.io.rpcTransport.send.bind(w.io.rpcTransport); let headReads = 0;
-  w.io.rpcTransport.send = async (...args) => {
-    const request = JSON.parse(args[1]) as { method: string };
-    const response = await send(...args);
-    if (request.method !== 'eth_blockNumber' || ++headReads < 3) return response;
-    const parsed = JSON.parse(response) as { result: string };
-    parsed.result = `0x${(MAX_PLAUSIBLE_HEAD + 1n).toString(16)}`;
-    return JSON.stringify(parsed);
-  };
-  expect(await run(['reconcile', 'propose', '--in', 'history.json', ...RECON_CREDS, ...RECON_LIVE, '--record', w.recordId, '--out', 'proposal.json', '--json'], w.io)).toBe(1);
-  expect(w.io.files.has('proposal.json')).toBe(false);
+  const proto = reconciliationApi.ReconciliationVault.prototype as ReconciliationVaultHandle;
+  const review = vi.spyOn(proto, 'proposals');
+  review.mockImplementationOnce(async function (this: ReconciliationVaultHandle, ...args) {
+    review.mockRestore();
+    const matches = await this.proposals(...args);
+    w.state.head = `0x${(MAX_PLAUSIBLE_HEAD + 1n).toString(16)}`;
+    return matches;
+  });
+  try {
+    expect(await run(['reconcile', 'propose', '--in', 'history.json', ...RECON_CREDS, ...RECON_LIVE, '--record', w.recordId, '--out', 'proposal.json', '--json'], w.io)).toBe(1);
+    expect(JSON.parse(w.io.err.join(''))).toMatchObject({ error: { code: 'STALE_CANONICAL_CONTEXT' } });
+    expect(w.io.files.has('proposal.json')).toBe(false);
+  } finally { review.mockRestore(); }
 });
 it('detects a source changed while current evidence is being read', async () => {
   const w = await reconciliationWorld(); await proposed(w);
@@ -278,15 +280,21 @@ it('rejects a reviewed record absent from current evidence and a changed provide
 it('fails final review if observations change or canonical finality disappears during work', async () => {
   for (const change of ['observations', 'canonical'] as const) {
     const w = await reconciliationWorld(); await proposed(w);
-    const send = w.io.rpcTransport.send.bind(w.io.rpcTransport); let heads = 0; let modified = false;
-    w.io.rpcTransport.send = async (...args) => {
-      const request = JSON.parse(args[1]) as { method: string };
-      const response = await send(...args);
-      if (change === 'observations' && !modified) { modified = true; w.io.files.set('current.json', w.io.files.get('current.json')! + '\n'); }
-      if (change !== 'canonical' || request.method !== 'eth_blockNumber' || ++heads < 3) return response;
-      const value = JSON.parse(response) as { result: string }; value.result = '0x64'; return JSON.stringify(value);
-    };
-    expect(await run(confirmArgs, w.io)).toBe(1); expect(w.io.files.has('confirmed.json')).toBe(false);
+    const proto = reconciliationApi.ReconciliationVault.prototype as ReconciliationVaultHandle;
+    const review = vi.spyOn(proto, 'confirmProposal');
+    review.mockImplementationOnce(async function (this: ReconciliationVaultHandle, ...args) {
+      review.mockRestore();
+      const result = await this.confirmProposal(...args);
+      if (change === 'observations') w.io.files.set('current.json', w.io.files.get('current.json')! + '\n');
+      else w.state.head = '0x64';
+      return result;
+    });
+    try {
+      expect(await run(confirmArgs, w.io)).toBe(1);
+      const code = change === 'observations' ? 'STALE_CONTEXT' : 'STALE_CANONICAL_CONTEXT';
+      expect(JSON.parse(w.io.err.join(''))).toMatchObject({ error: { code } });
+      expect(w.io.files.has('confirmed.json')).toBe(false);
+    } finally { review.mockRestore(); }
   }
 });
 
@@ -298,6 +306,56 @@ it('rejects wrong archive formats and seller scopes before changing any local st
   changed['sellerKeyId'] = 'ab'.repeat(32); w.io.files.set('history.json', JSON.stringify(changed));
   expect(await run(['reconcile', 'register', '--in', 'history.json', '--invoice', 'invoice.json', ...RECON_CREDS, '--out', 'bad.json', '--json'], w.io)).toBe(1);
   expect(w.io.files.has('bad.json')).toBe(false);
+});
+
+it.each([
+  ['RECONCILIATION_RECORD_LIMIT', 'records'],
+  ['RECONCILIATION_ARCHIVE_LIMIT', 'invoices'],
+  ['RECONCILIATION_ARCHIVE_LIMIT', 'bytes'],
+])('refuses %s (%s) in dry-run and approved import before activation or publication', async (code, reason) => {
+  const w = await reconciliationWorld();
+  const original = w.io.files.get('history.json');
+  const args = ['reconcile', 'import', '--in', 'history.json', '--backup', 'history.json', '--viewing-key-file', 'view.hex', '--json'];
+  const proto = reconciliationApi.ReconciliationVault.prototype as ReconciliationVaultHandle;
+  const limit = reconciliationApi.MAX_RECONCILIATION_RECORDS;
+  const preview = vi.spyOn(proto, 'previewImport').mockResolvedValue({
+    readOnly: false, recordCount: 1, invalidatedCount: 0, invoiceCount: 0, receiptCount: 0,
+    mergedRecordCount: reason === 'bytes' ? limit : limit + 1, recordLimit: limit, overRecordLimit: reason !== 'bytes',
+    ...(code === 'RECONCILIATION_ARCHIVE_LIMIT' ? { overArchiveLimit: true } : {}),
+    ...(reason === 'bytes' ? { archiveByteError: 'error.reconciliationVault.encryptedReconciliationDataExceedsItsSafetyLimit' as const } : {}),
+  });
+  const activate = vi.spyOn(proto, 'activateImport');
+  try {
+    for (const mode of [['--dry-run'], ['--approve', '--out', 'merged.json']]) {
+      clear(w);
+      expect(await run([...args, ...mode], w.io)).toBe(1);
+      expect(w.io.out).toHaveLength(0);
+      expect(JSON.parse(w.io.err.join(''))).toMatchObject({ ok: false, error: { code } });
+      if (reason === 'bytes') expect(w.io.err.join('')).toContain('storage size limit');
+      if (code === 'RECONCILIATION_RECORD_LIMIT') {
+        expect(w.io.err.join('')).toContain(String(limit + 1));
+        expect(w.io.err.join('')).toContain(String(limit));
+      }
+      expect(w.io.files.has('merged.json')).toBe(false);
+      expect(w.io.files.get('history.json')).toBe(original);
+    }
+    expect(activate).not.toHaveBeenCalled();
+  } finally { preview.mockRestore(); activate.mockRestore(); }
+});
+
+it.each([
+  ['error.reconciliationVault.thisBackupWouldExceedTheReconciliationRecordLimit', 'RECONCILIATION_RECORD_LIMIT'],
+  ['error.reconciliationVault.thisBackupWouldExceedTheInvoiceRegistrationOrReceiptArchive', 'RECONCILIATION_ARCHIVE_LIMIT'],
+] as const)('keeps %s distinct from damaged backups if activation refuses the merge', async (key, code) => {
+  const w = await reconciliationWorld();
+  const activate = vi.spyOn(reconciliationApi.ReconciliationVault.prototype as ReconciliationVaultHandle, 'activateImport').mockRejectedValue(
+    new PortableVaultError({ key }),
+  );
+  try {
+    expect(await run(['reconcile', 'import', '--in', 'history.json', '--backup', 'history.json', '--viewing-key-file', 'view.hex', '--approve', '--out', 'merged.json', '--json'], w.io)).toBe(1);
+    expect(JSON.parse(w.io.err.join(''))).toMatchObject({ ok: false, error: { code } });
+    expect(w.io.files.has('merged.json')).toBe(false);
+  } finally { activate.mockRestore(); }
 });
 
 it('dry-runs imports without publication and rejects missing approval, wrong formats and scope changes', async () => {
@@ -315,4 +373,25 @@ it('dry-runs imports without publication and rejects missing approval, wrong for
   wrong[wrong.indexOf('--backup') + 1] = 'other.json';
   expect(await run([...wrong, '--dry-run'], w.io)).toBe(1);
   expect(w.io.files.has('bad.json')).toBe(false);
+});
+
+it('maps unrepresentable fixed-token boundary amounts in reconcile register to a stable rejection BACKUP_INVALID (not INTERNAL)', async () => {
+  const MAX_GROSS = ((1n << 256n) - 1n) / 25n;
+  const MAX_NET = MAX_GROSS - MAX_GROSS / 400n;
+  for (const [feePolicy, unrepresentable] of [['payer_pays', MAX_NET + 1n], ['seller_pays', MAX_GROSS + 1n]] as const) {
+    const w = await reconciliationWorld();
+    const inv = createInvoice({
+      ...SPEC,
+      chainId: 11155111,
+      token: 'native',
+      feePolicy,
+      signer: SIGNER,
+      amountPolicy: { mode: 'fixed_token', tokenAmount: unrepresentable.toString() },
+    }, counterRandom());
+    w.io.files.set('oversized.json', JSON.stringify(signInvoice(inv, KEY_BYTES)));
+    expect(await run(['reconcile', 'register', '--in', 'history.json', '--invoice', 'oversized.json', ...RECON_CREDS, '--out', 'bad.json', '--json'], w.io)).toBe(1);
+    expect(w.io.out).toEqual([]);
+    expect(JSON.parse(w.io.err.join(''))).toMatchObject({ ok: false, error: { code: 'BACKUP_INVALID' } });
+    expect(w.io.files.has('bad.json')).toBe(false);
+  }
 });

@@ -4,6 +4,7 @@ import { SOURCE_TRANSLATOR, useI18nOptional } from '../i18n/context';
 import { useApp } from '../state';
 import { Notice } from './Common';
 import { displayMessage } from '../lib/errors';
+import { BrowserStorage } from './BrowserStorage';
 import { TagArchive, displayArchiveNote, type ArchiveExportResult } from './TagArchive';
 
 type ItemStatus = 'notStarted' | 'done' | 'downloaded' | 'downloadedGaps' | 'downloadedUnverified' | 'deleted' | 'failed';
@@ -13,11 +14,11 @@ let lastTagOutcome: { readonly session: unknown; readonly result: ArchiveExportR
 
 /**
  * Full profile only: one guided checklist for the two things that need a copy outside this tab, the seller keys and the
- * client tags. Keys are "done" only when the session reports a copy outside this tab (downloaded keystore, imported keys
- * or saved vault), made with the keystore form of this same view. The tag item never says "done": the tags can change
+ * client tags. Keys are "done" only when the session reports a verified external copy.
+ * The tag item never says "done": the tags can change
  * afterwards, here or in another tab, and nothing here can see that without unlocking them. It states facts instead: what
  * the last archive held and when, that later changes are not in it, and what is missing or failed. It adds no cryptography
- * and copies no form. The lean profile never imports this module (App.tsx only), so it keeps just the keystore backup.
+ * and copies no form. The lean profile never imports this module (App.tsx only), so it shares the storage notice separately.
  */
 export function BackupPanel(): ReactNode {
   const app = useApp();
@@ -59,7 +60,7 @@ export function BackupPanel(): ReactNode {
     deleted: t('backup.status.deleted'),
     failed: t('backup.status.failed'),
   };
-  const status = (s: ItemStatus, note: string): ReactNode => <p role="status"><strong data-status={s}>{label[s]}</strong>: {note}</p>;
+  const status = (s: ItemStatus, note: string): ReactNode => <p><strong role="status" data-status={s}>{label[s]}</strong>: {note}</p>;
 
   const goToKeystore = (): void => {
     const heading = document.getElementById('keystore-backup-h');
@@ -89,6 +90,7 @@ export function BackupPanel(): ReactNode {
           />
         </li>
       </ol>
+      <BrowserStorage nested />
     </section>
   );
 }

@@ -21,7 +21,8 @@ async function assertReflow(page: Page, label: string): Promise<void> {
   const layout = await page.evaluate(() => {
     const width = document.documentElement.clientWidth;
     const controls = [...document.querySelectorAll<HTMLElement>('main button, main input, main select, main textarea, main summary')]
-      .filter((element) => element.getClientRects().length > 0)
+      // A closed disclosure can retain stale layout rectangles (seen in Firefox); inspect rendered controls only.
+      .filter((element) => element.checkVisibility())
       .map((element) => ({ element, rect: element.getBoundingClientRect() }))
       .filter(({ rect }) => rect.width > 0 && (rect.left < -1 || rect.right > width + 1))
       .map(({ element, rect }) => ({ tag: element.tagName, left: rect.left, right: rect.right }));
@@ -81,7 +82,8 @@ test('creation, scan and invoice errors remain accessible and signing stays unav
   await page.getByRole('button', { name: 'Start scan', exact: true }).click();
   const scan = page.getByRole('region', { name: 'Scan and receive', exact: true });
   await expect(scan.getByRole('alert')).toContainText('Enter the block number to start scanning from.');
-  await expect(scan.getByRole('button', { name: 'Sweep this payment', exact: true })).toHaveCount(0);
+  // Each card's Sweep name continues with its payment (BL-09), so an exact string could never match; a regex ignores `exact`.
+  await expect(scan.getByRole('button', { name: /^Sweep this payment\b/ })).toHaveCount(0);
   await auditAccessibility(page, 'scan-validation-error');
 
   const link = await createInvoice(page, { description: 'Accessibility authored invoice' });

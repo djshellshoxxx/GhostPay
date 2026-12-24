@@ -1,11 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { WalletDisclosureProvider } from './components/WalletDisclosure';
+import { SessionPresentationBoundary } from './components/SessionPresentationBoundary';
+import { PrivacyControls } from './components/PrivacyControls';
+import { LockNowButton } from './components/LockNowButton';
+import { SensitiveContent } from './components/SensitiveContent';
+import { PrivacyProvider, usePrivacyModePreference } from './lib/privacyMode';
 import type { RpcClient } from '@ghostpay/chain-adapters';
 import { clearFragment, readInvoiceFragment } from './lib/fragment';
 import { loadedKeysRecoverable } from './lib/keyVault';
-import type { ScanMatch } from './lib/scanClient';
 import { useServices } from './lib/services';
-import { captureSessionVersionGuard, clearSession, getSessionBackup, getSessionPublic, hasSession, subscribeSession, subscribeSessionBackup } from './lib/session';
-import { loadSettings, saveSettings, type Settings as SettingsData } from './lib/settings';
+import { captureSessionVersionGuard, clearSession, getSessionBackup, getSessionPublic, hasSession, isSessionSuspended, sessionHasExternalCopy, subscribeSession, subscribeSessionBackup, subscribeSessionExpiryCheck, suspendSession } from './lib/session';
+import { cancelClipboardCleanup } from './lib/clipboardPrivacy';
+import { settingsFromText, mergeSettings, pruneSessionOnlyAgainst, retainSessionOnlyFor, withSessionOnlyRpc, saveSettings, storedSettingsText, SETTINGS_KEY, type Settings as SettingsData } from './lib/settings';
+import { UserFacingError } from './lib/errors';
 import { AppContext, VIEW_LABELS, type AppState, type ViewId } from './state';
 import { RegistryView } from './features/registry/RegistryView';
 import { About } from './views/About';
@@ -16,12 +23,39 @@ import { Scan } from './views/Scan';
 import { BackupGate, SellerKeys } from './views/SellerKeys';
 import { Settings } from './views/Settings';
 import { Sweep } from './views/Sweep';
+import { pagesOriginAllowsPayments } from './lib/pagesOrigin';
 import { Notice } from './components/Common';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { notifyAppLock } from './lib/appLock';
+import { BrowserChecks } from './components/BrowserChecks';
+import { CopiedBackupNotice } from './components/SecretBackup';
+import { notifyAppLock, onAppLockRequest, type AppLockReason } from './lib/appLock';
+import { FRAME_REFUSAL, embedModeEnabled, frameRefusesView, isFramed } from './lib/frameGuard';
+import { useBrowserOnline } from './lib/browserOnline';
 
 /** How often the idle lock compares the wall clock with the last activity, for devices whose timers paused in sleep (GP-PAGES-04). */
 export const IDLE_CHECK_MS = 20_000;
+
+interface IdleObservation { readonly wall: number; readonly monotonic: number }
+interface IdleLease {
+  readonly session: ReturnType<typeof getSessionPublic>;
+  activity: IdleObservation | undefined;
+  observed: IdleObservation | undefined;
+  expired: boolean;
+  /** Why this lease's lock ran: inactivity, or a deliberate lock from this or another tab (#286 item 3). */
+  reason?: AppLockReason;
+}
+
+/** A clock observation is one indivisible sample. Unknown/negative clocks never establish a new lease. */
+function observeIdleClocks(): IdleObservation | undefined {
+  try {
+    const wall = Date.now();
+    const monotonic = performance.now();
+    return Number.isFinite(wall) && wall >= 0 && Number.isFinite(monotonic) && monotonic >= 0
+      ? { wall, monotonic } : undefined;
+  } catch {
+    return undefined;
+  }
+}
 import { SOURCE_TRANSLATOR, useI18nOptional } from './i18n/context';
 import type { MessageKey } from './i18n/catalog';
 import { ShellProfileContext } from './lib/buildProfile';
@@ -36,10 +70,27 @@ export interface AppShellProps {
   readonly profile?: 'full' | 'lean';
 }
 
+/** True only when chains are enabled and every one is a test network: the shell's "Testnet only" badge. */
+export function isTestnetOnly(chains: readonly { readonly testnet: boolean }[]): boolean {
+  return chains.length > 0 && chains.every((chain) => chain.testnet);
+}
+
 export const CORE_ORDER: readonly ViewId[] = Object.freeze<ViewId[]>(['home', 'seller', 'create', 'pay', 'scan', 'sweep', 'registry', 'settings', 'about']);
 
-function ViewSwitch(props: { readonly view: ViewId; readonly extraViews: ExtraViews; readonly profile: 'full' | 'lean'; readonly sellerArchive?: ReactNode }): ReactNode {
+/** Shown instead of a key, sweep or settings view while the page is framed by another site (SEC-18). */
+function FrameRefusal(): ReactNode {
+  return (
+    <Notice kind="warn" title={FRAME_REFUSAL.title}>
+      {FRAME_REFUSAL.body}{' '}
+      {/* The app root without the current fragment: an invoice link is never handed to the new tab. */}
+      <a href="./" target="_blank" rel="noopener noreferrer">{FRAME_REFUSAL.action}</a>
+    </Notice>
+  );
+}
+
+function ViewSwitch(props: { readonly view: ViewId; readonly extraViews: ExtraViews; readonly profile: 'full' | 'lean'; readonly sellerArchive?: ReactNode; readonly framedRefusal: boolean }): ReactNode {
   const t = useI18nOptional()?.t ?? SOURCE_TRANSLATOR.t;
+  if (props.framedRefusal) return <FrameRefusal />;
   switch (props.view) {
     case 'home':
       return <Home />;
@@ -68,29 +119,72 @@ function ViewSwitch(props: { readonly view: ViewId; readonly extraViews: ExtraVi
 
 export function AppShell(props: AppShellProps): ReactNode {
   const profile = props.profile ?? 'full';
+  const online = useBrowserOnline();
   const extraViews = props.extraViews ?? {};
   const order = profile === 'lean' ? props.order.filter((id) => CORE_ORDER.includes(id)) : props.order;
   const services = useServices();
+  const testnetOnly = isTestnetOnly(services.chains);
   const [fragment, setFragment] = useState<string | undefined>(() => readInvoiceFragment(window.location));
   const [selectedView, setViewState] = useState<ViewId>(() => (readInvoiceFragment(window.location) === undefined ? 'home' : 'pay'));
-  const view = profile === 'lean' && !CORE_ORDER.includes(selectedView) ? 'home' : selectedView;
   const setView = useCallback((next: ViewId): void => {
     setViewState(profile === 'lean' && !CORE_ORDER.includes(next) ? 'home' : next);
   }, [profile]);
-  const [settings, setSettings] = useState<SettingsData>(() => loadSettings());
-  const [matches, setMatches] = useState<readonly ScanMatch[]>([]);
+  // The stored text this tab last read or wrote: a different one means another tab has saved since.
+  const settingsText = useRef<string | null | undefined>(undefined);
+  const [settings, setSettings] = useState<SettingsData>(() => {
+    settingsText.current = storedSettingsText();
+    // Session-only endpoints (TM4) survive a remount within this page; a fresh page load has none.
+    const raw = settingsFromText(settingsText.current);
+    pruneSessionOnlyAgainst(raw);
+    return withSessionOnlyRpc(raw);
+  });
+  const [unsavedRpcBaseline, setUnsavedRpcBaseline] = useState<SettingsData>();
+  const [scan, setScan] = useState<Pick<AppState, 'matches' | 'scanSnapshot'>>({ matches: [] });
+  const setMatches = useCallback<AppState['setMatches']>((matches, scanSnapshot) => {
+    setScan({ matches, scanSnapshot });
+  }, []);
   const [sweepTarget, selectForSweep] = useState<AppState['sweepTarget']>(undefined);
   const [live, setLive] = useState<string | { readonly key: MessageKey }>('');
-  // Minutes of the idle lock that last wiped seller keys, and whether an unsaved signing key went with them (C-R10), for a
-  // visible notice; cleared once keys are loaded again.
-  const [idleWiped, setIdleWiped] = useState<{ readonly minutes: number; readonly signerLost: boolean } | undefined>(undefined);
+  // Show the wipe notice until a new seller is loaded or the user dismisses it.
+  const [idleWipedAfterMinutes, setIdleWipedAfterMinutes] = useState<number>();
+  const [lockWiped, setLockWiped] = useState(false);
+  const [lockReason, setLockReason] = useState<AppLockReason>('idle');
   const session = useSyncExternalStore(subscribeSession, getSessionPublic);
+  const suspended = useSyncExternalStore(subscribeSession, isSessionSuspended);
+  const view = suspended ? 'seller' : profile === 'lean' && !CORE_ORDER.includes(selectedView) ? 'home' : selectedView;
   const backup = useSyncExternalStore(subscribeSessionBackup, getSessionBackup);
   const i18n = useI18nOptional();
   const t = i18n?.t ?? SOURCE_TRANSLATOR.t;
   const main = useRef<HTMLElement>(null);
   const first = useRef(true);
+  // Framed by another site outside the explicit embed mode: key, sweep and settings views are refused (SEC-18).
+  const [framed] = useState(() => isFramed(window));
+  const embedMode = embedModeEnabled(import.meta.env.VITE_EMBED_IFRAME, profile);
   const rpcCache = useRef(new Map<string, Promise<RpcClient>>());
+  // Configuration/service rerenders do not count as activity. Only actual key installation starts a new session lease.
+  const idleLease = useRef<IdleLease | undefined>(undefined);
+
+  // Another tab saved settings: take them over and forget every opened client, so a removed RPC, relayer or signer pin
+  // is not used from this tab's older copy. Wallet attempts and sweep locks are separate records and stay as they are.
+  const adoptStoredSettings = useCallback((): void => {
+    settingsText.current = storedSettingsText();
+    rpcCache.current.clear();
+    // This tab's session-only endpoints are never stored; keep them when adopting another tab's save.
+    const raw = settingsFromText(settingsText.current);
+    pruneSessionOnlyAgainst(raw);
+    const stored = withSessionOnlyRpc(raw);
+    setUnsavedRpcBaseline(undefined);
+    setSettings((current) => mergeSettings(current, stored));
+  }, []);
+  useEffect(() => {
+    const onStorage = (event: StorageEvent): void => {
+      if (event.key === null || event.key === SETTINGS_KEY) adoptStoredSettings();
+    };
+    window.addEventListener('storage', onStorage);
+    // Saved between the first read and this subscription.
+    if (storedSettingsText() !== settingsText.current) adoptStoredSettings();
+    return () => { window.removeEventListener('storage', onStorage); };
+  }, [adoptStoredSettings]);
 
   // Remove a sensitive invoice fragment on initial load and when the user re-enables automatic clearing.
   // Hash changes arriving later are handled by the listener below.
@@ -116,82 +210,199 @@ export function AppShell(props: AppShellProps): ReactNode {
 
   useEffect(() => {
     const root = document.documentElement;
-    if (settings.theme === 'system') root.removeAttribute('data-theme');
-    else root.setAttribute('data-theme', settings.theme);
+    root.setAttribute('data-theme', settings.theme);
   }, [settings.theme]);
 
   // Tag keys derived from one seller identity must never serve another: lock local tags whenever keys change (L1-04).
   useEffect(() => subscribeSession(() => {
     services.vault.lock();
-    if (hasSession()) setIdleWiped(undefined);
+    if (hasSession()) { setIdleWipedAfterMinutes(undefined); setLockWiped(false); }
   }), [services]);
 
-  // Idle lock (L1-01). Local tags always lock. Seller keys are wiped only when a copy survives the wipe (imported keys, a
-  // downloaded keystore, or their vault still saved here); keys that exist nowhere else stay loaded under the backup
-  // banner, because wiping them would lose every payment sent to their meta-address. Hex keys imported without their
-  // signing key are wiped too: the hex loads them again, and the notice says that the signing key generated here is gone (C-R10).
+  // GP-PAGES-04: expire authority synchronously; custody checks decide only whether retained boxes can be disposed.
+  // A sole copy remains available to the existing encrypted backup path, never to ordinary signing/scanning/export.
   useEffect(() => {
     const minutes = settings.lockTimeoutMin;
     const timeoutMs = minutes * 60_000;
+    const freshLease = (): IdleLease => {
+      const observation = observeIdleClocks();
+      return { session: getSessionPublic(), activity: observation, observed: observation, expired: false };
+    };
+    const previous = idleLease.current;
+    let lease = previous?.session === getSessionPublic() ? previous : undefined;
+    lease ??= freshLease();
+    // A concrete local binding lets queued callbacks compare object identity after any session replacement.
+    let current: IdleLease = lease;
+    idleLease.current = current;
+    let active = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    // Wall-clock deadline (GP-PAGES-04): a sleeping device pauses timers, so the lock also checks `Date.now()` against the
-    // last activity when the page becomes visible or focused, on an interval, and before activity re-arms it; `locked`
-    // makes one idle period lock once.
-    let lastActivity = Date.now();
-    let locked = false;
-    const lock = (): void => {
-      if (locked) return;
-      locked = true;
-      services.vault.lock();
-      // Key hex and passphrases typed into a view go too, whether or not the keys are wiped below (G2-05). The Bitcoin,
-      // Solana and TRON views wipe their own keys, and a copied backup is emptied from the clipboard (G2-02).
-      notifyAppLock('idle');
-      if (!hasSession()) {
-        setLive({ key: 'app.idle.tagsLocked' });
-        return;
-      }
+    let timerRevision = 0;
+    let lockRevision = 0;
+    const cancelTimer = (): void => {
+      timerRevision++;
+      if (timer !== undefined) clearTimeout(timer);
+      timer = undefined;
+    };
+    const overdue = (now: IdleObservation | undefined): boolean => {
+      const { activity, observed } = current;
+      if (now === undefined || activity === undefined || observed === undefined) return true;
+      const rolledBack = now.wall < observed.wall || now.monotonic < observed.monotonic;
+      current.observed = now;
+      return rolledBack || now.wall - activity.wall >= timeoutMs || now.monotonic - activity.monotonic >= timeoutMs;
+    };
+    const retainedNotice = (reason: AppLockReason): void => {
+      const backupState = getSessionBackup();
+      const idle = reason === 'idle';
+      setLive({ key: backupState?.signerOnly === true ? (idle ? 'app.idle.keptSigner' : 'app.lock.keptSigner')
+        : backupState?.verified === true ? (idle ? 'app.idle.keptUnconfirmed' : 'app.lock.keptUnconfirmed')
+        : backupState?.backedUp === true ? (idle ? 'app.idle.keptUnverified' : 'app.lock.keptUnverified')
+        : idle ? 'app.idle.kept' : 'app.lock.kept' });
+    };
+    const finishLock = (expected: IdleLease): void => {
+      const reason = expected.reason ?? 'idle';
+      const revision = ++lockRevision;
       const unchanged = captureSessionVersionGuard();
+      const stillCurrent = (): boolean => {
+        if (!active || current !== expected || revision !== lockRevision) return false;
+        try { unchanged(); return true; } catch { return false; }
+      };
       void loadedKeysRecoverable().then((recoverable) => {
-        try { unchanged(); } catch { return; }
-        const signerLost = getSessionBackup()?.signerOnly === true;
-        if (!recoverable && !signerLost) {
-          // A downloaded keystore that was never verified does not count: the file may never have reached the disk (GP-PAGES-02).
-          setLive({ key: getSessionBackup()?.backedUp === true ? 'app.idle.keptUnverified' : 'app.idle.kept' });
-          return;
-        }
+        if (!stillCurrent()) return;
+        // Browser storage may disappear on New Identity or when the last private window closes.
+        if (!recoverable || !sessionHasExternalCopy()) { retainedNotice(reason); return; }
         clearSession();
-        setIdleWiped({ minutes, signerLost });
-        setLive({ key: 'app.idle.wiped' });
+        setIdleWipedAfterMinutes(reason === 'idle' ? minutes : undefined);
+        setLockWiped(reason !== 'idle');
+        setLive({ key: reason === 'idle' ? 'app.idle.wiped' : 'app.lock.wiped' });
+      }, () => {
+        // An unavailable custody check must preserve the copy and the suspended authority, with no unhandled promise.
+        if (stillCurrent()) retainedNotice(reason);
       });
     };
-    const overdue = (): boolean => Date.now() - lastActivity >= timeoutMs;
-    const check = (): void => { if (overdue()) lock(); };
-    const arm = (): void => {
-      // Activity after a sleep that passed the deadline locks first; the activity then starts the next idle period.
-      check();
-      lastActivity = Date.now();
-      locked = false;
-      if (timer !== undefined) clearTimeout(timer);
-      timer = setTimeout(lock, timeoutMs);
+    // A deliberate lock (this tab's Lock now, or another tab's) takes the same path as inactivity (#286 item 3).
+    const lock = (reason: AppLockReason = 'idle'): void => {
+      if (!active || current.expired) return;
+      const expected = current;
+      current.expired = true;
+      current.reason = reason;
+      cancelTimer();
+      // Revoke the generation before notifying views or awaiting IndexedDB. Pending imports/borrows fail immediately.
+      suspendSession();
+      services.vault.lock();
+      setLockReason(reason);
+      notifyAppLock(reason);
+      setMatches([]);
+      selectForSweep(undefined);
+      setFragment(undefined);
+      // A synchronous listener may have installed a new wallet. Never apply the old lock's custody answer to it.
+      if (current !== expected || getSessionPublic() !== expected.session) return;
+      if (!hasSession()) { setLive({ key: reason === 'idle' ? 'app.idle.tagsLocked' : 'app.lock.tagsLocked' }); return; }
+      finishLock(expected);
     };
-    const onVisibility = (): void => { if (document.visibilityState === 'visible') check(); };
-    arm();
+    const schedule = (delay: number): void => {
+      cancelTimer();
+      const revision = timerRevision;
+      const expected = current;
+      timer = setTimeout(() => {
+        if (active && revision === timerRevision && current === expected) lock();
+      }, delay);
+    };
+    const start = (now: IdleObservation | undefined): void => {
+      if (current.expired) {
+        // Replacing an effect must retire its asynchronous answer without leaving a recoverable copy inaccessible.
+        if (hasSession()) finishLock(current);
+        return;
+      }
+      if (now === undefined || overdue(now)) { lock(); return; }
+      const activity = current.activity;
+      if (activity === undefined) { lock(); return; }
+      schedule(Math.min(timeoutMs - (now.wall - activity.wall), timeoutMs - (now.monotonic - activity.monotonic)));
+    };
+    const onSession = (): void => {
+      if (!active || getSessionPublic() === current.session) return;
+      cancelTimer();
+      lockRevision++;
+      if (getSessionPublic() === undefined) {
+        // A wipe is not new activity. Preserve the expired latch so restoration events cannot emit duplicate locks.
+        current = { ...current, session: undefined };
+        idleLease.current = current;
+        if (!current.expired) start(observeIdleClocks());
+      } else {
+        current = freshLease();
+        idleLease.current = current;
+        start(current.activity);
+      }
+    };
+    const check = (): void => {
+      if (!active) return;
+      if (getSessionPublic() !== current.session) { onSession(); return; }
+      if (!current.expired && overdue(observeIdleClocks())) lock();
+    };
+    const arm = (): void => {
+      if (!active) return;
+      if (current.expired) {
+        // Fresh post-lock input needs a cleanup timer for recovery/unlock passphrases. This renews only that UI
+        // deadline: session authority stays suspended until normal import/unlock. Keep this lease's identity so
+        // activity cannot cancel an outstanding custody decision for the already-revoked session.
+        const now = observeIdleClocks();
+        current.activity = now;
+        current.observed = now;
+        current.expired = false;
+        start(now);
+        return;
+      }
+      const now = observeIdleClocks();
+      if (now === undefined || overdue(now)) { lock(); return; }
+      current.activity = now;
+      schedule(timeoutMs);
+    };
+    const unsubscribeExpiry = subscribeSessionExpiryCheck(check);
+    const unsubscribeRequest = onAppLockRequest(() => { lock('manual'); });
+    const unsubscribeSession = subscribeSession(onSession);
+    start(previous === current ? observeIdleClocks() : current.activity);
     const interval = setInterval(check, IDLE_CHECK_MS);
-    window.addEventListener('pointerdown', arm);
-    window.addEventListener('keydown', arm);
+    // Capture runs before React/target handlers can start a protected operation with the first input after sleep.
+    window.addEventListener('pointerdown', arm, true);
+    window.addEventListener('keydown', arm, true);
     window.addEventListener('focus', check);
     window.addEventListener('pageshow', check);
-    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', check);
+    document.addEventListener('visibilitychange', check);
+    document.addEventListener('resume', check);
+    document.addEventListener('freeze', check);
     return () => {
-      if (timer !== undefined) clearTimeout(timer);
+      active = false;
+      lockRevision++;
+      cancelTimer();
       clearInterval(interval);
-      window.removeEventListener('pointerdown', arm);
-      window.removeEventListener('keydown', arm);
+      unsubscribeExpiry();
+      unsubscribeRequest();
+      unsubscribeSession();
+      window.removeEventListener('pointerdown', arm, true);
+      window.removeEventListener('keydown', arm, true);
       window.removeEventListener('focus', check);
       window.removeEventListener('pageshow', check);
-      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', check);
+      document.removeEventListener('visibilitychange', check);
+      document.removeEventListener('resume', check);
+      document.removeEventListener('freeze', check);
     };
-  }, [services, settings.lockTimeoutMin]);
+  }, [services, settings.lockTimeoutMin, setMatches]);
+
+  // A cached local-vault copy can disappear in another tab before this tab learns about it. Closing is synchronous:
+  // protect loaded keys unless a full verified copy exists outside this browser profile (SEC-40). Check custody at
+  // the event so a verification or wallet switch takes effect immediately.
+  const loadedKeys = session !== undefined;
+  useEffect(() => {
+    if (!loadedKeys) return;
+    // preventDefault is the standard; a truthy returnValue covers older engines.
+    const onBeforeUnload = (e: BeforeUnloadEvent): void => {
+      if (!hasSession() || sessionHasExternalCopy()) return;
+      e.preventDefault(); e.returnValue = true;
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => { window.removeEventListener('beforeunload', onBeforeUnload); };
+  }, [loadedKeys]);
 
   useEffect(() => {
     if (first.current) {
@@ -205,6 +416,10 @@ export function AppShell(props: AppShellProps): ReactNode {
 
   const rpcFor = useCallback(
     (urls: Readonly<Record<string, string>>, chainId: number): Promise<RpcClient | undefined> => {
+      // A storage event may still be queued. Do not open even a cached client under stale consent.
+      if (storedSettingsText() !== settingsText.current) {
+        return Promise.reject(new UserFacingError({ key: 'settings.changedElsewhere' }));
+      }
       const url = urls[String(chainId)];
       const chain = services.chains.find((c) => c.chainId === chainId);
       if (url === undefined || chain === undefined) return Promise.resolve(undefined);
@@ -229,14 +444,30 @@ export function AppShell(props: AppShellProps): ReactNode {
       view,
       setView,
       settings,
-      updateSettings: (s) => {
+      ...(unsavedRpcBaseline === undefined ? {} : { unsavedRpcBaseline }),
+      updateSettings: (s, commit) => {
+        // Values chosen before another tab saved must not replace that tab's choice, even before its notice arrives.
+        if (storedSettingsText() !== settingsText.current) {
+          adoptStoredSettings();
+          throw new UserFacingError({ key: 'settings.changedElsewhere' });
+        }
+        // Only now may the caller apply choices the save reads (TM4 session-only endpoints): a refused save above leaves
+        // them untouched, so adopting the other tab's save never picks up a refused form's endpoint.
+        commit();
+        // This tab's own save is authoritative: no session-only mark may outlive the endpoint it was given for.
+        retainSessionOnlyFor(s);
+        if (s.invoiceLinkClipboardDelaySec !== settings.invoiceLinkClipboardDelaySec) cancelClipboardCleanup();
         setSettings(s);
-        return saveSettings(s);
+        const saved = saveSettings(s);
+        // A failed write keeps the deliberate in-tab selection only while its prior stored route still matches.
+        setUnsavedRpcBaseline(saved ? undefined : withSessionOnlyRpc(settingsFromText(settingsText.current)));
+        if (saved) settingsText.current = storedSettingsText();
+        return saved;
       },
       session,
       fragment,
       setFragment,
-      matches,
+      ...scan,
       setMatches,
       sweepTarget,
       selectForSweep,
@@ -244,29 +475,52 @@ export function AppShell(props: AppShellProps): ReactNode {
       getSecondaryRpc,
       announce: setLive,
     }),
-    [view, setView, settings, session, fragment, matches, sweepTarget, getRpc, getSecondaryRpc],
+    [view, setView, settings, unsavedRpcBaseline, session, fragment, scan, setMatches, sweepTarget, getRpc, getSecondaryRpc, adoptStoredSettings],
   );
+  // One gate scope for the life of the shell: a connected wallet keeps working across key or settings changes, which
+  // each view's own authority checks handle. Such a change only cancels a review that is open at that moment.
+  const [walletDisclosureScope] = useState(() => ({}));
+  // A new view or invoice fragment cancels an open review too: it was requested for what was on screen before.
+  const walletDisclosureRevision = useMemo(() => ({ session, settings, view, fragment }), [session, settings, view, fragment]);
+  // #286 item 1: a temporary reveal belongs to what was on screen; navigation, a new invoice or new keys revoke it.
+  const privacyEnabled = usePrivacyModePreference();
+  const privacyScope = useMemo(() => ({ session, view, fragment }), [session, view, fragment]);
 
   return (
     <AppContext.Provider value={state}>
+      <SessionPresentationBoundary>
+      <PrivacyProvider enabled={privacyEnabled} scope={privacyScope}>
+      <WalletDisclosureProvider scope={walletDisclosureScope} revokeOn={walletDisclosureRevision}>
       <a className="skip" href="#main" onClick={() => { main.current?.focus(); }}>{t('app.shell.skip')}</a>
       <header className="site-header">
-        <h1>GhostPay</h1>
+        <div className="brand-row">
+          <h1>GhostPay</h1>
+          {/* Derived from the enabled chain list, so it cannot claim testnet-only for a build that enables a mainnet. */}
+          {testnetOnly && <span className="env-badge">{t('app.shell.testnetBadge')}</span>}
+        </div>
         <p className="tagline">{t('app.shell.tagline')}</p>
         <nav aria-label={t('app.shell.main')}>
           <ul className="nav">
             {order.map((v) => (
               <li key={v}>
-                <button type="button" className="nav-btn" data-view={v} aria-current={view === v ? 'page' : undefined} onClick={() => { setView(v); }}>
+                <button type="button" className="nav-btn" data-view={v} disabled={suspended && v !== 'seller'} aria-current={view === v ? 'page' : undefined} onClick={() => { setView(v); }}>
                   {t(VIEW_LABELS[v])}
                 </button>
               </li>
             ))}
           </ul>
         </nav>
+        <div className="header-tools">
+          {!framed && <PrivacyControls />}
+          {!framed && session !== undefined && !suspended && <LockNowButton onLocked={() => { main.current?.focus(); }} />}
+        </div>
       </header>
       <main id="main" tabIndex={-1} ref={main}>
-        {props.mainPrelude}
+        {/* Only the explicit full embed may run the handshake. Its panel suppresses framed controls. */}
+        <SensitiveContent>{!suspended && (!framed || embedMode) && props.mainPrelude}</SensitiveContent>
+        {!pagesOriginAllowsPayments() && <Notice kind="warn">{t('app.pagesOriginMismatch')}</Notice>}
+        {!online && <Notice kind="warn">{t('app.offline')}</Notice>}
+        {suspended && <Notice kind="warn" title={t(lockReason === 'idle' ? 'app.idle.suspended.title' : 'app.lock.suspended.title')}>{t('app.idle.suspended.body')}</Notice>}
         {session !== undefined && backup?.backedUp === true && backup.verified === false && (
           <Notice kind="warn" title={t('app.backup.unverified.title')}>
             {t('app.backup.unverified.body')}
@@ -280,30 +534,47 @@ export function AppShell(props: AppShellProps): ReactNode {
             {view !== 'seller' && <> <button type="button" className="btn" onClick={() => { setViewState('seller'); }}>{t('app.backup.action')}</button></>}
           </Notice>
         )}
-        {session === undefined && idleWiped !== undefined && (
+        {session === undefined && idleWipedAfterMinutes !== undefined && (
           <Notice kind="info">
-            {t('app.idle.wipedNotice', { minutes: idleWiped.minutes })}{idleWiped.signerLost && <> {t('app.idle.signerLost')}</>}{' '}
-            <button type="button" className="btn" onClick={() => { setIdleWiped(undefined); }}>{t('app.idle.dismiss')}</button>
+            {t('app.idle.wipedNotice', { minutes: idleWipedAfterMinutes })}{' '}
+            <button type="button" className="btn" onClick={() => { setIdleWipedAfterMinutes(undefined); }}>{t('app.idle.dismiss')}</button>
           </Notice>
         )}
+        {session === undefined && lockWiped && (
+          <Notice kind="info">
+            {t('app.lock.wipedNotice')}{' '}
+            <button type="button" className="btn" onClick={() => { setLockWiped(false); }}>{t('app.idle.dismiss')}</button>
+          </Notice>
+        )}
+        <CopiedBackupNotice />
         {/* A render error in a view shows an error panel instead of unmounting the app (G1-01). */}
         <ErrorBoundary resetKey={view} onBack={() => { setFragment(undefined); setViewState('home'); }}>
           <ShellProfileContext.Provider value={profile}>
-            <ViewSwitch view={view} extraViews={extraViews} profile={profile} sellerArchive={props.sellerArchive} />
+            {/* Home and About show only the public deployment: fee schedule, contracts and project text. */}
+            <SensitiveContent active={view !== 'home' && view !== 'about'}>
+              <ViewSwitch view={view} extraViews={extraViews} profile={profile} sellerArchive={suspended ? undefined : props.sellerArchive} framedRefusal={frameRefusesView(view, framed, embedMode)} />
+            </SensitiveContent>
           </ShellProfileContext.Provider>
         </ErrorBoundary>
       </main>
-      <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">{typeof live === 'string' ? live : t(live.key)}</div>
+      <SensitiveContent><div className="sr-only" role="status" aria-live="polite" aria-atomic="true">{typeof live === 'string' ? live : t(live.key)}</div></SensitiveContent>
       <footer className="site-footer">
+        <BrowserChecks />
         <p>{t('app.shell.footer')}</p>
         <ul className="footer-links">
           <li><a href="./help.html" target="_blank" rel="noopener noreferrer">{t('app.shell.help')} <span className="sr-only">{t('app.shell.newTab')}</span></a></li>
           <li><a href="./privacy.html" target="_blank" rel="noopener noreferrer">{t('app.shell.privacy')} <span className="sr-only">{t('app.shell.newTab')}</span></a></li>
           <li><a href="./help.html#technology" target="_blank" rel="noopener noreferrer">{t('footer.sources')} <span className="sr-only">{t('app.shell.newTab')}</span></a></li>
         </ul>
+        {/* Local guide section only: the guide, not this executable page, offers the outbound CDL link. */}
+        <p><a className="cdl-home" href="./help.html#circuit-drift-labs" target="_blank" rel="noopener noreferrer"><img src="./cdl-mark.svg" alt="" width={32} height={32} /><span>Circuit Drift Labs <span className="sr-only">{t('app.shell.newTab')}</span></span></a></p>
       </footer>
+      </WalletDisclosureProvider>
+      </PrivacyProvider>
+      </SessionPresentationBoundary>
     </AppContext.Provider>
   );
 }
 
-// i18n-use: app.idle.tagsLocked app.idle.kept app.idle.wiped
+// i18n-use: app.idle.tagsLocked app.idle.kept app.idle.wiped settings.changedElsewhere
+// i18n-use: app.lock.tagsLocked app.lock.kept app.lock.keptSigner app.lock.keptUnconfirmed app.lock.keptUnverified app.lock.wiped app.lock.suspended.title

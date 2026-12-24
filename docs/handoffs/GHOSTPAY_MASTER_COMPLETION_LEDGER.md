@@ -1,5 +1,21 @@
 # GhostPay authoritative completion ledger
 
+**Issue #286 item 5, exports and notifications.** Integration branch `claude/w-export-privacy-286-20261125` merges donor [PR #570](https://github.com/djshellshoxxx/GhostPay/pull/570) (`55781533`, reviewed at `25966864`) onto main `32ae3977`. Changes beyond the donor: downloads keep a closed list of fixed `ghostpay-*` names, and any other requested name becomes `export.<ext>` (`apps/web/src/lib/downloadNames.ts`). The wallet-attempt replacement hash, the Pay approve/permit/revoke amount and spender, and the uncertain-sweep expected hash leave their live regions and stay visible beside them. Each fix has a red-then-green regression. Status: merged on main `e2c11634` (PR #675, merge `236501fe`) through candidate #681, whose exact head passed hosted CI (42 pass, 0 fail, 3 deploy-only jobs skipped). This is integration evidence for one #286 item, not release qualification.
+
+## Issue #286 clipboard protection
+
+[Pages copy-action inventory](../privacy/clipboard-actions.md). The remaining-action candidate stacks on #553. Combined release-candidate qualification and independent review are pending.
+
+
+## Issue #286 status (2026-12-10)
+
+All five items have merged source on main `7886e1d2`: masking #708, clipboard #668/#687/#874 (closeout #893), account,
+vault and session revocation #691 with idle lock #689, account-scoped history inside the mask #691, exports and
+notifications #675. The remaining lifecycle gap, a deliberate lock that reaches every tab, merged on main `803cddea` through
+[PR #972](https://github.com/djshellshoxxx/GhostPay/pull/972) under integration lock generation 88; hosted CI on that
+main commit: 32 of 32 passed ([handoff](PRIVACY_UX_286_FINAL_20261210.md)). Integration evidence is not release
+qualification: the deferred stress, cross-browser, native-review and audit work in that handoff stays open.
+
 ## Current status (2026-11-18 consolidation)
 
 This section is the present-tense status. The 2026-11-16 content below it is retained as source-pinned history for
@@ -151,3 +167,7 @@ acceptance, failed attempts and unavailable external checks.
 
 No protected-main merge, production deployment, release signing, release publication or real-funds operation was
 performed. No continuous background execution or scheduled continuation is claimed.
+
+### v1.1 beta — local address reuse (issue #287, item 1)
+
+Checkout compares the derived EVM destination on explicit payment preparation. Seller sweep compares the chosen destination with earlier submitted sweeps. Acceptance requires account and chain isolation, same-invoice and different-invoice cases, session reload, storage failure, nonblocking controls, and no new remote requests. See [user-facing scope and retention](../user/privacy-limits.md#repeated-evm-destinations). The v1.1 release gate remains open through independent review and integration.

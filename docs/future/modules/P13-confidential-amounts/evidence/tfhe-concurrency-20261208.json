@@ -1,0 +1,167 @@
+{
+  "schema": "ghostpay.p13.tfhe-concurrency/v1",
+  "kind": "concurrency",
+  "recordedAt": "2026-12-08T20:50:39.081Z",
+  "seed": "20261208010204082026120801020408",
+  "maxRssMB": 6000,
+  "provenance": {
+    "gitCommit": "dddd41a199084ce3941895b511a95f844b1cfb27",
+    "gitDirty": false,
+    "lockfileSha256": "ff0cc82b4d74074d336de924d8fa57b24fb4b45ec04488c851ab3d8ea4a72505",
+    "dependencies": {
+      "@zama-fhe/sdk": {
+        "version": "3.7.1",
+        "integrity": "sha512-TDW76u6Tqu+/6tpwqJ3/fw2ZdUC/KAZ1WctuzDkncABbg0mOkM3xFyPyfsI7hfS6f4FnwdZKNlu0F4VdTVvJpg==",
+        "packageJsonSha256": "c7fa0ed67e43b38ef71dd6aec2276931406cdc36112acfd6d3ea03d8662a3a7a"
+      },
+      "@fhevm/sdk": {
+        "version": "0.13.2",
+        "integrity": "sha512-M1ZUKdRJedxRa57bVeQ7jrzVP6hKAXjS8WabvMNJKBui7C2ZXDsvoyb7qpLqYib85obA+OQTwcPZV/oxWfciWA==",
+        "packageJsonSha256": "1441b93efc2fb40da0441f444840dc97da951053dd1c0685c231c021e209f256"
+      },
+      "@playwright/test": {
+        "version": "1.64.1",
+        "integrity": "sha512-IaYGml/nSOiZWROfPtuIL7neuu9qDOZ3TNvNljUIrhDMxiGTgPjzj/g9p9RxpS2tSepPDRY+UwAaEeiKtUvIAg==",
+        "packageJsonSha256": "6b1c8bb530059f2555530e8dcc1b3803565237e17598683b3766c0fa313b3fd6"
+      }
+    },
+    "runnerFiles": {
+      "packages/confidential-amounts/qualification/browser-path.mjs": "2b50360e85c46409d9fc3cabfd2fd1a8d713c3a8b29fa081b6950ee7421409bb",
+      "packages/confidential-amounts/qualification/chromium-path.mjs": "d4cee88156cb463ea5c0e11fd2f6c274bf07e7cbd1be576568f30e792146ca0c",
+      "packages/confidential-amounts/qualification/tfhe-browser.mjs": "ecae363f366bc0b5bc6f97692fb4ad83899434474dc47623a8af857cc8967012",
+      "packages/confidential-amounts/qualification/tfhe-checkpoint.mjs": "dc6db5c093b97c0e52cfe8846f4a91822e51d96f53a577f285e6ca3a8f02f62e",
+      "packages/confidential-amounts/qualification/tfhe-diagnostics.mjs": "bc88c24c82fc05aa7089553feab94db9e6f4f965c970e40a7c16c6aa5ee183e8",
+      "packages/confidential-amounts/qualification/tfhe-fuzz.mjs": "803f8e9d5ab5a0af7ed951d20442165af220562624abde4289cd508c39b87e98",
+      "packages/confidential-amounts/qualification/tfhe-local.mjs": "7e92808c5596b631fd69060298505255d4e9db721878b41cba70778dc5b979f9",
+      "packages/confidential-amounts/qualification/tfhe-prng.mjs": "8ee23b1bf2ca493327f808cd3cb1ca6499025bd0308a3aadaf0e438b60812281",
+      "packages/confidential-amounts/qualification/tfhe-provenance.mjs": "3f937068b522f4d61d08fe050142517b84690c46a5faf020adbfad3530695638",
+      "packages/confidential-amounts/qualification/tfhe-reconcile.mjs": "07e71f9bbf1b615ba76ff704b6779a29fe7b71e1b339dd983f377c3d9b87463e",
+      "packages/confidential-amounts/qualification/tfhe-result.mjs": "4b0da3a06d53a7dd968b4972ab31e0369db1777f6a4a3677af5bbaed48cae7e6",
+      "packages/confidential-amounts/qualification/tfhe-runner.mjs": "aac79a95e568fa8828578559e085f4c3fc6619812c637551cfd3a17b2e7ab462",
+      "packages/confidential-amounts/qualification/tfhe-schema.mjs": "07fcbb9ccb6ec269fe1b6ebe7acaa765896bb28482364cb952f75e088a58ab6c",
+      "packages/confidential-amounts/qualification/tfhe-stress.mjs": "b01fd00dd7e8b4f925954a7035c7728d844dcdbb1ec83468fdf93c9465ec06a4",
+      "packages/confidential-amounts/qualification/tfhe-summary.mjs": "58da2fc95f7ff3d6c7525a1d5037db4f877498a689abe157bc14423fbf2b56ef",
+      "packages/confidential-amounts/qualification/tfhe-verify.mjs": "41a68cb61668a7580a4e1489b3ab680c503dadbd694c4381e50c59c56c9b0a13",
+      "packages/confidential-amounts/qualification/tfhe-worker.mjs": "92a58b8054af600ddafc04c90c11697488a05d8432521319d2280c861f720b54"
+    },
+    "wasm": {
+      "file": "@fhevm/sdk/wasm/tfhe/v1.5.3/tfhe_bg.wasm",
+      "version": "1.5.3",
+      "size": 4997890,
+      "sha256": "dd349c2e34834527890a80e1b70bf5ee57a02aabb7f65e32a1bca654db9201ec",
+      "verified": true
+    }
+  },
+  "status": "passed",
+  "exitCode": 0,
+  "results": [
+    {
+      "concurrency": 1,
+      "targetRuns": 1,
+      "completedRounds": 1,
+      "status": "passed",
+      "exitCode": 0,
+      "verified": true,
+      "wallMs": 88475.7,
+      "rssPeakMB": 342,
+      "encryptProveMs": {
+        "count": 1,
+        "min": 17273.4,
+        "p50": 17273.4,
+        "p95": 17273.4,
+        "max": 17273.4,
+        "mean": 17273.4
+      },
+      "verifyExpandDecryptMs": {
+        "count": 1,
+        "min": 41914.6,
+        "p50": 41914.6,
+        "p95": 41914.6,
+        "max": 41914.6,
+        "mean": 41914.6
+      },
+      "receiptDigest": "a5729f80ef884a6f51c62e871a8eb58842715e524a1b5f2fed1710065ce57667"
+    },
+    {
+      "concurrency": 2,
+      "targetRuns": 2,
+      "completedRounds": 2,
+      "status": "passed",
+      "exitCode": 0,
+      "verified": true,
+      "wallMs": 118518.3,
+      "rssPeakMB": 1145,
+      "encryptProveMs": {
+        "count": 2,
+        "min": 17094.9,
+        "p50": 17094.9,
+        "p95": 17894.2,
+        "max": 17894.2,
+        "mean": 17494.6
+      },
+      "verifyExpandDecryptMs": {
+        "count": 2,
+        "min": 41063.1,
+        "p50": 41063.1,
+        "p95": 41917.2,
+        "max": 41917.2,
+        "mean": 41490.1
+      },
+      "receiptDigest": "4811a7c3088790371433773f5d313fa6f4eacbbd7ec3c40a75f5d9e496228a74"
+    },
+    {
+      "concurrency": 4,
+      "targetRuns": 4,
+      "completedRounds": 4,
+      "status": "passed",
+      "exitCode": 0,
+      "verified": true,
+      "wallMs": 191849.9,
+      "rssPeakMB": 1738,
+      "encryptProveMs": {
+        "count": 4,
+        "min": 34063.2,
+        "p50": 34763.1,
+        "p95": 36767.6,
+        "max": 36767.6,
+        "mean": 35455.5
+      },
+      "verifyExpandDecryptMs": {
+        "count": 4,
+        "min": 81895.1,
+        "p50": 82393.3,
+        "p95": 83672,
+        "max": 83672,
+        "mean": 82627.4
+      },
+      "receiptDigest": "681d17114d1b152ae7c1b2b6c11a1774c8c4953088847ec663178608c37722d1"
+    },
+    {
+      "concurrency": 8,
+      "targetRuns": 8,
+      "completedRounds": 8,
+      "status": "passed",
+      "exitCode": 0,
+      "verified": true,
+      "wallMs": 340039,
+      "rssPeakMB": 2541,
+      "encryptProveMs": {
+        "count": 8,
+        "min": 68443.6,
+        "p50": 68818,
+        "p95": 74772.8,
+        "max": 74772.8,
+        "mean": 70740.1
+      },
+      "verifyExpandDecryptMs": {
+        "count": 8,
+        "min": 166862.6,
+        "p50": 168161.9,
+        "p95": 175916.7,
+        "max": 175916.7,
+        "mean": 170127.8
+      },
+      "receiptDigest": "faeed3d32eb092473aab29f8410f1d480657bbebff0abb7aa1d1fe8bb63e0157"
+    }
+  ]
+}

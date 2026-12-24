@@ -2,8 +2,9 @@ import { bytesToNumberBE } from '@noble/curves/utils.js';
 import { bip32Derive, HARDENED_OFFSET } from './bip32.js';
 import { compress, mulG } from './ecc.js';
 import { fail } from './errors.js';
-import type { ChainParams } from './params.js';
-import { randomScalar, type RandomSource } from './rng.js';
+import { snapshotBytes, snapshotScalar } from './guards.js';
+import { defineChainParams, type ChainParams } from './params.js';
+import { randomScalar, resolveRng, type RandomSource } from './rng.js';
 import { wrapSecret, zeroize, type CompressedPoint, type SecretScalar } from './secret.js';
 
 /** Scan and spend key pairs of a silent payment receiver. */
@@ -20,18 +21,33 @@ export interface SilentPaymentKeys {
 
 /** @internal Public key of a validated secret. */
 export function publicKeyOf(secret: SecretScalar): CompressedPoint {
-  return compress(mulG(bytesToNumberBE(secret)));
+  const copy = snapshotScalar(secret, 'INVALID_SCALAR');
+  try {
+    return compress(mulG(bytesToNumberBE(copy)));
+  } finally {
+    zeroize(copy);
+  }
 }
 
 /** Builds {@link SilentPaymentKeys} from two existing secrets (they must differ). */
 export function keysFromSecrets(scanSecret: SecretScalar, spendSecret: SecretScalar): SilentPaymentKeys {
-  if (bytesToNumberBE(scanSecret) === bytesToNumberBE(spendSecret)) return fail('INVALID_SCALAR');
-  return {
-    scanSecret,
-    spendSecret,
-    scanPublicKey: publicKeyOf(scanSecret),
-    spendPublicKey: publicKeyOf(spendSecret),
-  };
+  const scanCopy = snapshotScalar(scanSecret, 'INVALID_SCALAR');
+  let spendCopy: Uint8Array | undefined;
+  try {
+    spendCopy = snapshotScalar(spendSecret, 'INVALID_SCALAR');
+    const scanVal = bytesToNumberBE(scanCopy);
+    const spendVal = bytesToNumberBE(spendCopy);
+    if (scanVal === spendVal) return fail('INVALID_SCALAR');
+    return {
+      scanSecret: wrapSecret(scanCopy),
+      spendSecret: wrapSecret(spendCopy),
+      scanPublicKey: compress(mulG(scanVal)),
+      spendPublicKey: compress(mulG(spendVal)),
+    };
+  } finally {
+    if (spendCopy !== undefined) zeroize(spendCopy);
+    zeroize(scanCopy);
+  }
 }
 
 /**
@@ -47,12 +63,22 @@ export function keysFromSecrets(scanSecret: SecretScalar, spendSecret: SecretSca
  * @security The result holds secrets; persist them only encrypted. No constant-time guarantee.
  */
 export function generateKeys(rng?: RandomSource): SilentPaymentKeys {
-  const scan = randomScalar(rng);
-  for (let i = 0; i < 4; i++) {
-    const spend = randomScalar(rng);
-    if (bytesToNumberBE(spend) !== bytesToNumberBE(scan)) return keysFromSecrets(scan, spend);
+  const source = resolveRng(rng);
+  const scan = randomScalar(source);
+  try {
+    const scanVal = bytesToNumberBE(scan);
+    for (let i = 0; i < 4; i++) {
+      const spend = randomScalar(source);
+      try {
+        if (bytesToNumberBE(spend) !== scanVal) return keysFromSecrets(scan, spend);
+      } finally {
+        zeroize(spend);
+      }
+    }
+    return fail('RNG_FAILURE');
+  } finally {
+    zeroize(scan);
   }
-  return fail('RNG_FAILURE');
 }
 
 /**
@@ -67,17 +93,25 @@ export function generateKeys(rng?: RandomSource): SilentPaymentKeys {
  * @param seed 16 to 64 byte BIP-32 seed.
  * @param account Hardened account index, 0 to 2^31-1. Default 0.
  * @returns Keys.
- * @throws {BtcFamilyError} `INVALID_SEED`, `INVALID_INPUT`, `DERIVATION_FAILED`.
+ * @throws {BtcFamilyError} `INVALID_SEED`, `INVALID_INPUT`, `INVALID_PARAMS`, `DERIVATION_FAILED`.
  * @security The seed is the root secret; zeroize it after use. No constant-time guarantee.
  */
 export function keysFromSeed(params: ChainParams, seed: Uint8Array, account = 0): SilentPaymentKeys {
-  if (!Number.isInteger(account) || account < 0 || account >= HARDENED_OFFSET) return fail('INVALID_INPUT');
-  const base = [352 + HARDENED_OFFSET, params.coinType + HARDENED_OFFSET, account + HARDENED_OFFSET];
-  const scan = bip32Derive(seed, [...base, 1 + HARDENED_OFFSET, 0]);
-  const spend = bip32Derive(seed, [...base, HARDENED_OFFSET, 0]);
+  const chain = defineChainParams(params);
+  if (typeof account !== 'number' || !Number.isInteger(account) || account < 0 || account >= HARDENED_OFFSET) {
+    return fail('INVALID_INPUT');
+  }
+  const seedCopy = snapshotBytes(seed, 16, 64, 'INVALID_SEED');
+  let scan: ReturnType<typeof bip32Derive> | undefined;
+  let spend: ReturnType<typeof bip32Derive> | undefined;
   try {
-    return keysFromSecrets(wrapSecret(scan.privateKey), wrapSecret(spend.privateKey));
+    const base = [352 + HARDENED_OFFSET, chain.coinType + HARDENED_OFFSET, account + HARDENED_OFFSET];
+    scan = bip32Derive(seedCopy, [...base, 1 + HARDENED_OFFSET, 0]);
+    spend = bip32Derive(seedCopy, [...base, HARDENED_OFFSET, 0]);
+    return keysFromSecrets(scan.privateKey, spend.privateKey);
   } finally {
-    zeroize(scan.privateKey, scan.chainCode, spend.privateKey, spend.chainCode);
+    if (spend !== undefined) zeroize(spend.privateKey, spend.chainCode);
+    if (scan !== undefined) zeroize(scan.privateKey, scan.chainCode);
+    zeroize(seedCopy);
   }
 }

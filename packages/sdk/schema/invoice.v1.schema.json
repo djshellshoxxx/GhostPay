@@ -147,7 +147,7 @@
           "description": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 400,
+            "maxLength": 200,
             "description": "Plain text, NFC, no control characters, at most 200 code points. Never render as markup."
           },
           "quantity": {
@@ -189,8 +189,8 @@
     "memo": {
       "type": "string",
       "minLength": 1,
-      "maxLength": 1000,
-      "description": "Plain text, NFC, no control characters, at most 500 code points. Never render as markup."
+      "maxLength": 500,
+      "description": "Plain text, NFC, no control characters except line feed, at most 500 code points. Never render as markup."
     },
     "signer": {
       "type": "string",

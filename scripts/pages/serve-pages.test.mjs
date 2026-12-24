@@ -228,6 +228,26 @@ describe('path traversal and symlinks', () => {
   });
 });
 
+test('opt-in request diagnostics report methods and outcomes without request targets', async () => {
+  const messages = [];
+  const preview = createPagesServer({ siteDir: site, log: (message) => messages.push(message) });
+  await new Promise((resolve) => preview.listen(0, '127.0.0.1', resolve));
+  try {
+    const previewPort = preview.address().port;
+    for (const [method, path, status] of [
+      ['GET', '/GhostPay/?ref=synthetic-invoice', 200],
+      ['HEAD', '/GhostPay?ref=synthetic-invoice', 301],
+      ['GET', '/GhostPay/synthetic-recipient.txt', 404],
+      ['POST', '/GhostPay/synthetic-recipient.txt?ref=synthetic-invoice', 405],
+    ]) {
+      assert.equal((await raw(previewPort, path, method)).status, status);
+    }
+    assert.deepEqual(messages, ['GET -> 200', 'HEAD -> 301', 'GET -> 404', 'POST -> 405']);
+  } finally {
+    await new Promise((resolve) => preview.close(resolve));
+  }
+});
+
 describe('404 page', () => {
   test('a site 404.html is served with status 404 inside the base only', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'serve-pages-404-'));

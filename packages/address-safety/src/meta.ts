@@ -4,6 +4,9 @@ import { AddressSafetyError } from './errors.js';
 
 const MAX_META = 4096;
 
+/** Largest pinned-seller collection {@link payeeTrust} will scan; a longer one throws instead of being walked. */
+export const MAX_PINNED_SELLERS = 10_000;
+
 /** Trust level of an invoice payee, see {@link payeeTrust}. */
 export type PayeeTrust = 'pinned' | 'unpinned_valid_signature' | 'invalid';
 
@@ -30,8 +33,34 @@ export function metaAddressFingerprint(meta: string): string {
   if (typeof meta !== 'string' || meta.length === 0 || meta.length > MAX_META) {
     throw new AddressSafetyError('meta-address must be 1..4096 characters');
   }
+  for (let i = 0; i < meta.length; i++) {
+    const unit = meta.charCodeAt(i);
+    if (unit >= 0xd800 && unit <= 0xdbff) {
+      const next = meta.charCodeAt(++i);
+      if (!(next >= 0xdc00 && next <= 0xdfff)) {
+        throw new AddressSafetyError('meta-address contains malformed UTF-16');
+      }
+    } else if (unit >= 0xdc00 && unit <= 0xdfff) {
+      throw new AddressSafetyError('meta-address contains malformed UTF-16');
+    }
+  }
   const hex = bytesToHex(sha256(utf8ToBytes(meta))).slice(0, 20);
-  return hex.match(/.{4}/g)?.join('-') ?? hex;
+  return `${hex.slice(0, 4)}-${hex.slice(4, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}`;
+}
+
+const PRINTABLE_ASCII_KEY = /^[\x21-\x7e]{1,4096}$/;
+
+function isPinnedCollection(pinned: unknown): pinned is PinnedSellers {
+  if (Array.isArray(pinned)) return true;
+  if (typeof pinned !== 'object' || pinned === null) return false;
+  try {
+    return (
+      typeof (pinned as { has?: unknown }).has === 'function' &&
+      typeof (pinned as Record<symbol, unknown>)[Symbol.iterator] === 'function'
+    );
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -39,13 +68,45 @@ export function metaAddressFingerprint(meta: string): string {
  * @param inv Verification result of the invoice.
  * @param pinned Caller's pinned seller keys.
  * @returns `pinned`, `unpinned_valid_signature` or `invalid`.
+ * @throws {AddressSafetyError} If `pinned` is not a valid array or Set, or holds more than {@link MAX_PINNED_SELLERS} entries.
  * @security A valid signature from an unpinned key proves integrity, not identity (haiku M-1): the
- * UI must block or require explicit confirmation of the meta-address fingerprint. Comparison is
- * case-insensitive on the exact key text.
+ * UI must block or require explicit confirmation of the meta-address fingerprint. Fails closed on
+ * non-own/non-true `signatureValid`, throwing accessors, or empty/whitespace/non-ASCII signer
+ * strings; comparison is case-insensitive over printable ASCII key text.
  */
 export function payeeTrust(inv: InvoiceTrustInput, pinned: PinnedSellers): PayeeTrust {
-  if (!inv.signatureValid) return 'invalid';
-  const key = inv.signer.toLowerCase();
-  const list: readonly string[] = Array.isArray(pinned) ? pinned : [...(pinned as ReadonlySet<string>)];
-  return list.some((p) => p.toLowerCase() === key) ? 'pinned' : 'unpinned_valid_signature';
+  if (!isPinnedCollection(pinned)) {
+    throw new AddressSafetyError('pinned sellers must be an array or Set');
+  }
+  if (inv === null || typeof inv !== 'object') {
+    return 'invalid';
+  }
+  let signatureValid: unknown;
+  let signer: unknown;
+  try {
+    if (!Object.hasOwn(inv, 'signatureValid') || !Object.hasOwn(inv, 'signer')) {
+      return 'invalid';
+    }
+    signatureValid = inv.signatureValid;
+    signer = inv.signer;
+  } catch {
+    return 'invalid';
+  }
+  if (signatureValid !== true || typeof signer !== 'string' || !PRINTABLE_ASCII_KEY.test(signer)) {
+    return 'invalid';
+  }
+  const key = signer.toLowerCase();
+  try {
+    let seen = 0;
+    for (const p of pinned) {
+      if (++seen > MAX_PINNED_SELLERS) throw new AddressSafetyError('pinned sellers collection is too large');
+      if (typeof p === 'string' && PRINTABLE_ASCII_KEY.test(p) && p.toLowerCase() === key) {
+        return 'pinned';
+      }
+    }
+  } catch (err) {
+    if (err instanceof AddressSafetyError) throw err;
+    throw new AddressSafetyError('pinned sellers must be a valid array or Set');
+  }
+  return 'unpinned_valid_signature';
 }

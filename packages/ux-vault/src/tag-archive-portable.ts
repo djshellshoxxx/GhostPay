@@ -53,44 +53,6 @@ export interface ArchiveOptions {
   /** scrypt cost; production uses 2^17 (the default). Only tests lower it. */
   readonly N?: number;
 }
-/** Existing GPA1 codec; the same validation and authentication path is used in the browser and CLI. */
-export function createTagArchiveApi(UserFacingError: PortableErrorConstructor = PortableVaultError) {
-const {DEFAULT_SCRYPT,passphraseProblemMessage}=createKeystoreApi(UserFacingError);
-
-const MAX_LABEL = 200;
-
-const MAX_NOTES = 2000;
-
-
-/** An optional text field: absent, or a string that is trimmed and bounded like the client label (I-3); blank means absent. */
-function optionalText(value: unknown, max: number): string | undefined {
-  if (value === undefined) return undefined;
-  if (typeof value !== 'string') throw new UserFacingError({ key: 'error.tags.invoiceLabelAndNotesMustBeText' });
-  const clean = value.trim();
-  if (clean.length > max) throw new UserFacingError({ key: 'error.tags.labelOrNotesTooLong' });
-  return clean === '' ? undefined : clean;
-}
-
-
-/** Validates a payload from the UI, storage or an archive; every field is checked by type, since archives are untrusted JSON. */
-function validatePayload(p: TagPayload): TagPayload {
-  const label = typeof p.clientLabel === 'string' ? p.clientLabel.trim() : '';
-  if (label === '' || label.length > MAX_LABEL) throw new UserFacingError({ key: 'error.tags.labelLength', values: { maximum: String(MAX_LABEL) } });
-  if (typeof p.stealthAddress !== 'string' || !/^0x[0-9a-fA-F]{40}$/.test(p.stealthAddress)) throw new UserFacingError({ key: 'error.tags.invalidStealthAddress' });
-  if (typeof p.announcementId !== 'string' || !/^0x[0-9a-fA-F]{64}:\d{1,9}$/.test(p.announcementId)) throw new UserFacingError({ key: 'error.tags.invalidAnnouncementId' });
-  if (!Number.isInteger(p.logIndex) || p.logIndex < 0) throw new UserFacingError({ key: 'error.tags.invalidLogIndex' });
-  const invoiceLabel = optionalText(p.invoiceLabel, MAX_LABEL);
-  const notes = optionalText(p.notes, MAX_NOTES);
-  return {
-    stealthAddress: p.stealthAddress.toLowerCase(),
-    announcementId: p.announcementId.toLowerCase(),
-    logIndex: p.logIndex,
-    clientLabel: label,
-    ...(invoiceLabel === undefined ? {} : { invoiceLabel }),
-    ...(notes === undefined ? {} : { notes }),
-  };
-}
-
 
 /**
  * Feature 4: encrypted tag archive (`.gpa`).
@@ -126,6 +88,58 @@ const MAX_P = 2;
 
 const BAD: MessageDescriptor = { key: 'error.tagArchive.invalidFile' };
 
+/** Public GPA1 preflight only. Bound the length and parameters without copying ciphertext or deriving a key. */
+export function inspectTagArchiveHeader(bytes: Uint8Array, UserFacingError: PortableErrorConstructor = PortableVaultError) {
+  if (!(bytes instanceof Uint8Array)) throw new UserFacingError(BAD);
+  if (bytes.byteLength > MAX_ARCHIVE_BYTES || bytes.byteLength < HEADER + IV_LEN + 16) throw new UserFacingError(BAD);
+  if (new TextDecoder().decode(bytes.subarray(0, 4)) !== ARCHIVE_MAGIC || bytes[4] !== KDF_SCRYPT) throw new UserFacingError(BAD);
+  const log2N = bytes[5] as number; const r = bytes[6] as number; const p = bytes[7] as number;
+  if (log2N < Math.log2(MIN_N) || log2N > Math.log2(MAX_N) || r < 1 || r > MAX_R || p < 1 || p > MAX_P) throw new UserFacingError(BAD);
+  return { version: 1, bytes: bytes.byteLength, kdf: 'scrypt', N: 2 ** log2N, r, p, cipher: 'AES-256-GCM' };
+}
+
+/** Local labels use the same payload checks in lean builds without pulling in the archive codec. */
+export function createTagPayloadValidator(UserFacingError: PortableErrorConstructor = PortableVaultError) {
+  const MAX_LABEL = 200;
+
+  const MAX_NOTES = 2000;
+
+  /** An optional text field: absent, or a string that is trimmed and bounded like the client label (I-3); blank means absent. */
+  function optionalText(value: unknown, max: number): string | undefined {
+    if (value === undefined) return undefined;
+    if (typeof value !== 'string') throw new UserFacingError({ key: 'error.tags.invoiceLabelAndNotesMustBeText' });
+    const clean = value.trim();
+    if (clean.length > max) throw new UserFacingError({ key: 'error.tags.labelOrNotesTooLong' });
+    return clean === '' ? undefined : clean;
+  }
+
+  /** Validates a payload from the UI, storage or an archive; every field is checked by type, since archives are untrusted JSON. */
+  function validatePayload(p: TagPayload): TagPayload {
+    const label = typeof p.clientLabel === 'string' ? p.clientLabel.trim() : '';
+    if (label === '' || label.length > MAX_LABEL) throw new UserFacingError({ key: 'error.tags.labelLength', values: { maximum: String(MAX_LABEL) } });
+    if (typeof p.stealthAddress !== 'string' || !/^0x[0-9a-fA-F]{40}$/.test(p.stealthAddress)) throw new UserFacingError({ key: 'error.tags.invalidStealthAddress' });
+    if (typeof p.announcementId !== 'string' || !/^0x[0-9a-fA-F]{64}:\d{1,9}$/.test(p.announcementId)) throw new UserFacingError({ key: 'error.tags.invalidAnnouncementId' });
+    if (!Number.isInteger(p.logIndex) || p.logIndex < 0) throw new UserFacingError({ key: 'error.tags.invalidLogIndex' });
+    const invoiceLabel = optionalText(p.invoiceLabel, MAX_LABEL);
+    const notes = optionalText(p.notes, MAX_NOTES);
+    return {
+      stealthAddress: p.stealthAddress.toLowerCase(),
+      announcementId: p.announcementId.toLowerCase(),
+      logIndex: p.logIndex,
+      clientLabel: label,
+      ...(invoiceLabel === undefined ? {} : { invoiceLabel }),
+      ...(notes === undefined ? {} : { notes }),
+    };
+  }
+  return validatePayload;
+}
+
+/** Existing GPA1 codec; the same validation and authentication path is used in the browser and CLI. */
+export function createTagArchiveApi(UserFacingError: PortableErrorConstructor = PortableVaultError) {
+const {DEFAULT_SCRYPT,passphraseProblemMessage}=createKeystoreApi(UserFacingError);
+
+const validatePayload = createTagPayloadValidator(UserFacingError);
+
 const AUTH: MessageDescriptor = { key: 'error.tagArchive.authentication' };
 
 
@@ -137,11 +151,15 @@ function subtle(): SubtleCrypto {
 
 
 async function derive(pass: string, salt: Uint8Array, N: number, r: number, p: number): Promise<CryptoKey> {
-  const raw = await scryptAsync(utf8ToBytes(pass.normalize('NFKC')), salt, { N, r, p, dkLen: 32, maxmem: 2 ** 29 });
+  const passBytes = utf8ToBytes(pass.normalize('NFKC'));
+  let raw: Uint8Array | undefined;
   try {
+    raw = await scryptAsync(passBytes, salt, { N, r, p, dkLen: 32, maxmem: 2 ** 29 });
     return await subtle().importKey('raw', raw as Uint8Array<ArrayBuffer>, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
   } finally {
-    raw.fill(0);
+    // Only these owned byte buffers can be overwritten; the caller's immutable passphrase string cannot be erased.
+    passBytes.fill(0);
+    raw?.fill(0);
   }
 }
 
@@ -157,8 +175,21 @@ function header(N: number, r: number, p: number, salt: Uint8Array): Uint8Array<A
 
 /** Encrypts archive contents under a passphrase. Throws on a weak passphrase or out-of-cap contents. */
 async function encodeArchive(contents: ArchiveContents, passphrase: string, options: ArchiveOptions = {}): Promise<Uint8Array<ArrayBuffer>> {
+  const rawContents: unknown = contents;
+  if (
+    typeof rawContents !== 'object'
+    || rawContents === null
+    || Array.isArray(rawContents)
+    || !Array.isArray((rawContents as { readonly records?: unknown }).records)
+  ) {
+    throw new UserFacingError(BAD);
+  }
   const problem = passphraseProblemMessage(passphrase);
   if (problem !== undefined) throw new UserFacingError(problem);
+  const rawOptions: unknown = options;
+  if (typeof rawOptions !== 'object' || rawOptions === null || Array.isArray(rawOptions)) {
+    throw new UserFacingError({ key: 'error.tagArchive.invalidScryptCost' });
+  }
   const N = options.N ?? DEFAULT_SCRYPT.N;
   if (!Number.isInteger(N) || N < MIN_N || N > MAX_N || (N & (N - 1)) !== 0) throw new UserFacingError({ key: 'error.tagArchive.invalidScryptCost' });
   if (contents.records.length > MAX_ARCHIVE_RECORDS) throw new UserFacingError({ key: 'error.tagArchive.capacity', values: { maximum: String(MAX_ARCHIVE_RECORDS) } });
@@ -166,7 +197,11 @@ async function encodeArchive(contents: ArchiveContents, passphrase: string, opti
     version: 1,
     createdAt: contents.createdAt,
     keyVersion: contents.keyVersion,
-    records: contents.records.map((e) => ({ chainId: e.chainId, createdAt: e.createdAt, updatedAt: e.updatedAt, payload: e.payload })),
+    records: contents.records.map((e) => {
+      const rawEntry: unknown = e;
+      if (typeof rawEntry !== 'object' || rawEntry === null || Array.isArray(rawEntry)) throw new UserFacingError(BAD);
+      return { chainId: e.chainId, createdAt: e.createdAt, updatedAt: e.updatedAt, payload: e.payload };
+    }),
     history: contents.history,
   })) as Uint8Array<ArrayBuffer>;
   try {
@@ -197,21 +232,20 @@ function time(v: unknown): number {
 }
 
 
-/** Validates the header (every length and parameter bounded) BEFORE any key derivation or allocation. */
 function parseHeader(bytes: Uint8Array): { N: number; r: number; p: number; salt: Uint8Array; iv: Uint8Array; ct: Uint8Array } {
-  if (bytes.byteLength > MAX_ARCHIVE_BYTES || bytes.byteLength < HEADER + IV_LEN + 16) throw new UserFacingError(BAD);
-  if (new TextDecoder().decode(bytes.subarray(0, 4)) !== ARCHIVE_MAGIC || bytes[4] !== KDF_SCRYPT) throw new UserFacingError(BAD);
-  const log2N = bytes[5] as number; const r = bytes[6] as number; const p = bytes[7] as number;
-  if (log2N < Math.log2(MIN_N) || log2N > Math.log2(MAX_N) || r < 1 || r > MAX_R || p < 1 || p > MAX_P) throw new UserFacingError(BAD);
-  return { N: 2 ** log2N, r, p, salt: bytes.slice(8, 24), iv: bytes.slice(HEADER, HEADER + IV_LEN), ct: bytes.slice(HEADER + IV_LEN) };
+  const { N, r, p } = inspectTagArchiveHeader(bytes, UserFacingError);
+  return { N, r, p, salt: bytes.slice(8, HEADER), iv: bytes.slice(HEADER, HEADER + IV_LEN), ct: bytes.slice(HEADER + IV_LEN) };
 }
 
 
 /** Parses and decrypts an archive with a strict schema. Wrong passphrase and any modified byte are indistinguishable. */
 async function decodeArchive(bytes: Uint8Array, passphrase: string, signal?: AbortSignal): Promise<ArchiveContents> {
+  const isAborted = (): boolean => signal?.aborted === true;
+  if (isAborted()) throw new UserFacingError({ key: 'error.tagArchive.importCancelled' });
   const h = parseHeader(bytes);
+  if (typeof passphrase !== 'string') throw new UserFacingError(AUTH);
   const key = await derive(passphrase, h.salt, h.N, h.r, h.p);
-  if (signal?.aborted === true) throw new UserFacingError({ key: 'error.tagArchive.importCancelled' });
+  if (isAborted()) throw new UserFacingError({ key: 'error.tagArchive.importCancelled' });
   let plain: Uint8Array;
   try {
     plain = new Uint8Array(await subtle().decrypt({ name: 'AES-GCM', iv: h.iv as Uint8Array<ArrayBuffer>, additionalData: bytes.slice(0, HEADER), tagLength: 128 }, key, h.ct as Uint8Array<ArrayBuffer>));
@@ -249,6 +283,6 @@ async function decodeArchive(bytes: Uint8Array, passphrase: string, signal?: Abo
     plain.fill(0);
   }
 }
-  function inspectArchive(bytes: Uint8Array) { const { N, r, p } = parseHeader(bytes); return { version: 1, bytes: bytes.byteLength, kdf: 'scrypt', N, r, p, cipher: 'AES-256-GCM' }; }
+  function inspectArchive(bytes: Uint8Array) { return inspectTagArchiveHeader(bytes, UserFacingError); }
   return { ARCHIVE_MAGIC, MAX_ARCHIVE_BYTES, MAX_ARCHIVE_RECORDS, validatePayload, encodeArchive, decodeArchive, inspectArchive };
 }

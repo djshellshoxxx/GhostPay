@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import { checkAnnouncement, decodeMetaAddress, secretScalarFromBytes, zeroize, type MetaAddressKeys } from '@ghostpay/core-crypto';
 import { checkpointKeyId, type KeystoreSecrets, type ReconciliationRecord, type ReconciliationVaultHandle } from '@ghostpay/ux-vault/portable';
 import { parseStrictJson } from '@ghostpay/invoice-schema';
@@ -6,7 +7,7 @@ import { noPositionals, requireValue, type Parsed } from './args.js';
 import type { Ctx } from './ctx.js';
 import { CliError, failError, usageError } from './io.js';
 import { readPassphrase } from './secrets.js';
-import { keystoreApi, openReconciliation, openReconciliationWithKey, readBackup, reconciliationApi, sha256Text, type BackupInput } from './backup-data.js';
+import { keystoreApi, MemoryReconciliationStore, openReconciliation, readBackup, reconciliationApi, sha256Text, type BackupInput } from './backup-data.js';
 import { chainBoundary, verifiedContext, type VerifiedContext } from './payment-context.js';
 import { parsePaymentObservation, record } from './payment-input.js';
 import { verifyObservation } from './commands/payment.js';
@@ -25,10 +26,15 @@ export async function loadSeller(ctx: Ctx, a: Parsed, expectedText?: string): Pr
   if (backup.format !== 'seller-keystore') throw usageError('SELLER_KEYSTORE_REQUIRED', '--keystore must name an encrypted seller-key backup.');
   if (expectedText !== undefined && backup.text !== expectedText) throw failError('STALE_CONTEXT', 'the encrypted seller keystore changed after its review snapshot.');
   const secrets = await keystoreApi.decryptKeystore(backup.text, await readPassphrase(ctx, a));
-  const publicKeys = decodeMetaAddress(backup.envelope.meta.metaAddress);
-  const sellerKeyId = checkpointKeyId(Buffer.from(publicKeys.spendingPublicKey).toString('hex'), Buffer.from(publicKeys.viewingPublicKey).toString('hex'));
-  return { secrets, publicKeys, sellerKeyId, metaAddress: backup.envelope.meta.metaAddress, signer: backup.envelope.meta.signer,
-    close: () => zeroize(secrets.spendingKey, secrets.viewingKey, secrets.signingKey) };
+  try {
+    const publicKeys = decodeMetaAddress(backup.envelope.meta.metaAddress);
+    const sellerKeyId = checkpointKeyId(Buffer.from(publicKeys.spendingPublicKey).toString('hex'), Buffer.from(publicKeys.viewingPublicKey).toString('hex'));
+    return { secrets, publicKeys, sellerKeyId, metaAddress: backup.envelope.meta.metaAddress, signer: backup.envelope.meta.signer,
+      close: () => zeroize(secrets.spendingKey, secrets.viewingKey, secrets.signingKey) };
+  } catch (error) {
+    zeroize(secrets.spendingKey, secrets.viewingKey, secrets.signingKey);
+    throw error;
+  }
 }
 export interface OperatorVault {
   readonly input: Extract<BackupInput, { format: 'reconciliation' }>;
@@ -43,7 +49,19 @@ export async function operatorVault(ctx: Ctx, a: Parsed, needSeller = false): Pr
     const seller = await loadSeller(ctx, a);
     try {
       if (seller.sellerKeyId !== input.scope.sellerKeyId) throw failError('SELLER_SCOPE_MISMATCH', 'the authenticated seller keys do not own this reconciliation scope.');
-      const { vault } = await openReconciliationWithKey(input, seller.secrets.viewingKey.slice(), false);
+      const viewCopy = Uint8Array.from(seller.secrets.viewingKey);
+      const store = new MemoryReconciliationStore(input.text);
+      let vault: ReconciliationVaultHandle | undefined;
+      try {
+        vault = new reconciliationApi.ReconciliationVault(store, input.scope, () => undefined, undefined, seller.signer);
+        await vault.unlock(viewCopy);
+        await vault.readState();
+      } catch (error) {
+        vault?.lock();
+        throw error;
+      } finally {
+        viewCopy.fill(0);
+      }
       return { input, vault, seller, close: () => { vault.lock(); seller.close(); } };
     } catch (error) { seller.close(); throw error; }
   }
@@ -58,8 +76,29 @@ export async function unchangedInput(ctx: Ctx, a: Parsed, input: OperatorVault['
 }
 export function immutableOutput(a: Parsed): void {
   noPositionals(a);
-  requireValue(a, 'out');
+  const out = requireValue(a, 'out');
   if (a.flags.has('force')) throw usageError('OVERWRITE_REFUSED', 'reconciliation writes require a new output path.');
+  if (out === '-') throw usageError('OVERWRITE_REFUSED', 'reconciliation output requires a new file path.');
+  const outResolved = resolve(out);
+  for (const flag of [
+    'in',
+    'keystore',
+    'observations',
+    'backup',
+    'proposal',
+    'invoice',
+    'receipt',
+    'viewing-key-file',
+    'passphrase-file',
+    'rpc-file',
+    'secondary-rpc-file',
+    'manifest',
+  ] as const) {
+    const target = a.values.get(flag);
+    if (target !== undefined && target !== '-' && resolve(target) === outResolved) {
+      throw usageError('OVERWRITE_REFUSED', 'reconciliation output requires a new path.');
+    }
+  }
 }
 
 export interface CurrentObservations {
@@ -77,7 +116,13 @@ export async function currentObservations(ctx: Ctx, a: Parsed, operator: Operato
   const path = requireValue(a, 'observations');
   if (path === '-') throw usageError('REPEATABLE_CONTEXT_REQUIRED', 'observations must be a file so its bytes can be checked again before publication.');
   const observationText = await ctx.read(path);
-  const input = record(parseStrictJson(observationText), ['version', 'observations']);
+  let rawJson: unknown;
+  try {
+    rawJson = parseStrictJson(observationText);
+  } catch {
+    throw failError('INVALID_OBSERVATION', 'the observations file is not valid JSON.');
+  }
+  const input = record(rawJson, ['version', 'observations']);
   const list = input['observations'];
   if (input['version'] !== 1 || !Array.isArray(list) || list.length < 1 || list.length > MAX_CURRENT_OBSERVATIONS)
     throw failError('OBSERVATION_LIMIT', 'current context must contain 1–64 raw payment observations.');

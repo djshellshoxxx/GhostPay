@@ -112,18 +112,23 @@ export function deriveScheme2Payment(
 
 /** @internal Parsed announcement or null for malformed on-chain data. */
 function parse(a: Scheme2Announcement): { account: Address; ephemeral: CompressedPoint; tag: number } | null {
-  if (a.schemeId !== undefined && a.schemeId !== SCHEME_ID) return null;
-  if (typeof a.stealthAddress !== 'string' || !isAddress(a.stealthAddress, { strict: false })) return null;
-  if (typeof a.ephemeralPublicKey !== 'string' || !HEX_RE.test(a.ephemeralPublicKey)) return null;
-  if (typeof a.metadata !== 'string' || !HEX_RE.test(a.metadata) || a.metadata.length < 4) return null;
+  if (typeof a !== 'object' || a === null) return null;
+  const schemeId = a.schemeId;
+  const stealthAddress = a.stealthAddress;
+  const ephemeralPublicKey = a.ephemeralPublicKey;
+  const metadata = a.metadata;
+  if (schemeId !== undefined && schemeId !== SCHEME_ID) return null;
+  if (typeof stealthAddress !== 'string' || !isAddress(stealthAddress, { strict: false })) return null;
+  if (typeof ephemeralPublicKey !== 'string' || !HEX_RE.test(ephemeralPublicKey)) return null;
+  if (typeof metadata !== 'string' || !HEX_RE.test(metadata) || metadata.length < 4) return null;
   let ephemeral: CompressedPoint;
   try {
-    ephemeral = parseCompressedPoint(hexToBytes(a.ephemeralPublicKey.slice(2)));
+    ephemeral = parseCompressedPoint(hexToBytes(ephemeralPublicKey.slice(2)));
   } catch (e) {
     if (e instanceof GhostPayCryptoError) return null;
     throw e;
   }
-  return { account: getAddress(a.stealthAddress), ephemeral, tag: parseInt(a.metadata.slice(2, 4), 16) };
+  return { account: getAddress(stealthAddress), ephemeral, tag: parseInt(metadata.slice(2, 4), 16) };
 }
 
 /**
@@ -161,7 +166,8 @@ function ownerFromAnnouncement(viewing: Uint8Array, spend: CompressedPoint, ephe
  * @param deployment Factory and implementation of the chain the log came from.
  * @returns Match with owner, account and policy hash, or `{ matches: false }`.
  * @throws {GhostPayCryptoError} `INVALID_SCALAR`, `INVALID_POINT`. {@link PolicySchemeError} `INVALID_HEX`, `INVALID_ADDRESS`.
- * @security Never logs the viewing secret (a validated copy is zeroized). The view tag leaks one
+ * @security Never logs the viewing secret. Its copy is made after the argument checks and zeroized on
+ * every path after that (best effort in JavaScript). The view tag leaks one
  * byte of the shared-secret hash by design. A match only proves the address derivation; the
  * payment amount in metadata is an unauthenticated payer claim.
  * @testVector policy-scheme.accounts
@@ -174,9 +180,17 @@ export function checkScheme2Announcement(
   deployment: PolicyDeployment,
 ): Scheme2Check {
   const spend = parseCompressedPoint(spendingPublicKey);
-  const viewing = secretScalarFromBytes(viewingSecret);
-  const hashes = policyHashes.map((p, i) => bytes32(p, `policyHashes[${String(i)}]`));
+  if (!Array.isArray(policyHashes)) return fail('INVALID_HEX', 'policyHashes');
+  const hashLen = policyHashes.length;
+  const hashes: Hex[] = [];
+  for (let i = 0; i < hashLen; i++) {
+    if (!Object.hasOwn(policyHashes, i)) return fail('INVALID_HEX', `policyHashes[${String(i)}]`);
+    hashes.push(bytes32(policyHashes[i], `policyHashes[${String(i)}]`));
+  }
+  if (typeof deployment !== 'object' || deployment === null) return fail('INVALID_ADDRESS', 'factory');
   const dep = { factory: nonZeroAddr(deployment.factory, 'factory'), implementation: nonZeroAddr(deployment.implementation, 'implementation') };
+  // Copy the secret only after every argument check, so no error path leaves the copy unwiped.
+  const viewing = secretScalarFromBytes(viewingSecret);
   try {
     const parsed = parse(announcement);
     if (parsed === null) return { matches: false };

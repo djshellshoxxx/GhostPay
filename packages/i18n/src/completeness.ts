@@ -30,7 +30,11 @@ export interface CompletenessReport {
   readonly locales: readonly LocaleReport[];
 }
 
-const HTML_LIKE = /<\s*\/?\s*[A-Za-z!]/;
+const HTML_LIKE = /<\s*(?:\/\s*)?[A-Za-z!]/;
+
+function isRecord(v: unknown): v is Readonly<Record<string, unknown>> {
+  return v !== null && typeof v === 'object' && !Array.isArray(v);
+}
 
 /**
  * Compare every catalog to the `base` locale. Pure; suitable for CI.
@@ -39,15 +43,23 @@ const HTML_LIKE = /<\s*\/?\s*[A-Za-z!]/;
  */
 export function checkCatalogs(catalogs: Readonly<Record<string, Catalog>>, base: string): CompletenessReport {
   const baseTag = parseLocale(base).tag;
-  const canon = new Map<string, Catalog>();
-  for (const [l, c] of Object.entries(catalogs)) canon.set(parseLocale(l).tag, c);
+  if (!isRecord(catalogs)) throw new I18nError('bad_catalog', 'catalogs must be an object');
+  const canon = new Map<string, Map<string, unknown>>();
+  for (const [l, c] of Object.entries(catalogs)) {
+    const locale = parseLocale(l).tag;
+    if (canon.has(locale)) throw new I18nError('bad_locale', 'duplicate locale after canonicalisation');
+    if (!isRecord(c)) throw new I18nError('bad_catalog', 'catalog must be an object');
+    canon.set(locale, new Map(Object.entries(c)));
+  }
   const baseCat = canon.get(baseTag);
   if (baseCat === undefined) throw new I18nError('bad_catalog', 'base locale has no catalog');
-  const baseKeys = Object.keys(baseCat).sort();
+  const baseKeys = [...baseCat.keys()].sort();
   const baseArgs = new Map<string, string[]>();
   for (const k of baseKeys) {
+    const msg = baseCat.get(k);
+    if (typeof msg !== 'string') continue;
     try {
-      baseArgs.set(k, argumentNames(parseMessage(baseCat[k] ?? '')));
+      baseArgs.set(k, argumentNames(parseMessage(msg)));
     } catch {
       /* reported as a syntax error on the base locale below */
     }
@@ -55,16 +67,20 @@ export function checkCatalogs(catalogs: Readonly<Record<string, Catalog>>, base:
 
   const reports: LocaleReport[] = [];
   for (const [loc, cat] of [...canon.entries()].sort(([a], [b]) => a.localeCompare(b, 'en'))) {
-    const keys = Object.keys(cat).sort();
-    const missing = baseKeys.filter((k) => !Object.hasOwn(cat, k));
-    const extra = keys.filter((k) => !Object.hasOwn(baseCat, k));
+    const keys = [...cat.keys()].sort();
+    const missing = baseKeys.filter((k) => !cat.has(k));
+    const extra = keys.filter((k) => !baseCat.has(k));
     const mism: PlaceholderMismatch[] = [];
     const syn: { key: string; code: string }[] = [];
     const html: string[] = [];
     const plur: { key: string; categories: string[] }[] = [];
     const need = pluralCategoriesFor(loc);
     for (const k of keys) {
-      const msg = cat[k] ?? '';
+      const msg = cat.get(k);
+      if (typeof msg !== 'string') {
+        syn.push({ key: k, code: 'syntax' });
+        continue;
+      }
       if (HTML_LIKE.test(msg)) html.push(k);
       try {
         const nodes = parseMessage(msg);

@@ -38,30 +38,65 @@ function isLocalHost(host: string): boolean {
 
 /** Largest response body read, in bytes: a hostile server must not make the tab buffer an unbounded body. */
 const MAX_BODY_BYTES = 8 * 1024 * 1024;
+/** Private identity distinguishes our size refusal from an error supplied by injected transport code. */
+const RESPONSE_LIMIT_FAILURE = new SolanaStealthError('INVALID_RESPONSE');
+
+/** Cancellation is best effort; an injected stream must not delay a refusal. */
+function cancelBody(body: ReadableStream<Uint8Array> | ReadableStreamDefaultReader<Uint8Array> | null): void {
+  try {
+    void body?.cancel().catch(() => undefined);
+  } catch {
+    // An injected stream may also throw synchronously during cleanup.
+  }
+}
+
+/** Bound fetch and each stream read even when an injected implementation ignores abort. */
+function interruptible<T>(run: () => Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => {
+      signal.removeEventListener('abort', onAbort);
+      reject(new Error('RPC request aborted'));
+    };
+    if (signal.aborted) { onAbort(); return; }
+    signal.addEventListener('abort', onAbort, { once: true });
+    try {
+      void run().then(
+        (value) => { signal.removeEventListener('abort', onAbort); resolve(value); },
+        () => { signal.removeEventListener('abort', onAbort); reject(new Error('RPC request failed')); },
+      );
+    } catch {
+      signal.removeEventListener('abort', onAbort);
+      reject(new Error('RPC request failed'));
+    }
+  });
+}
 
 /**
  * Reads the body as UTF-8 text through the byte cap: a declared `Content-Length` above it is refused unread, and the
  * download is cancelled as soon as the streamed bytes pass it.
  * @throws {SolanaStealthError} `INVALID_RESPONSE` past the cap; stream errors propagate as thrown.
  */
-async function readCapped(res: Response, max: number): Promise<string> {
+async function readCapped(res: Response, max: number, signal: AbortSignal): Promise<string> {
   if (Number(res.headers.get('content-length')) > max) {
-    await res.body?.cancel().catch(() => undefined);
-    return fail('INVALID_RESPONSE');
+    cancelBody(res.body);
+    throw RESPONSE_LIMIT_FAILURE;
   }
   if (res.body === null) return '';
   const reader = res.body.getReader();
   const chunks: Uint8Array[] = [];
   let total = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
-    if (total > max) {
-      await reader.cancel().catch(() => undefined);
-      return fail('INVALID_RESPONSE');
+  let complete = false;
+  try {
+    for (;;) {
+      const { done, value } = await interruptible(() => reader.read(), signal);
+      if (done) { complete = true; break; }
+      total += value.byteLength;
+      if (total > max) throw RESPONSE_LIMIT_FAILURE;
+      chunks.push(value);
     }
-    chunks.push(value);
+  } finally {
+    if (!complete) cancelBody(reader);
+    reader.releaseLock();
   }
   const all = new Uint8Array(total);
   let off = 0;
@@ -82,39 +117,60 @@ async function readCapped(res: Response, max: number): Promise<string> {
  * `RPC_ERROR`, `ABORTED`.
  */
 export function createHttpRpc(opts: HttpRpcOptions): SolanaRpc {
+  const rawUrl = opts.url;
+  if (typeof rawUrl !== 'string') return fail('INVALID_INPUT');
   let url: URL;
   try {
-    url = new URL(opts.url);
+    url = new URL(rawUrl);
   } catch {
     return fail('INVALID_INPUT');
   }
   if (!(url.protocol === 'https:' || (url.protocol === 'http:' && isLocalHost(url.hostname)))) {
     return fail('INVALID_INPUT');
   }
-  if (url.username !== '' || url.password !== '') return fail('INVALID_INPUT');
+  if (url.username !== '' || url.password !== '' || rawUrl.includes('#')) return fail('INVALID_INPUT');
   const doFetch = opts.fetch ?? globalThis.fetch;
   const timeoutMs = opts.timeoutMs ?? 20_000;
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 0 || timeoutMs > 2_147_483_647) return fail('INVALID_INPUT');
   let nextId = 1;
   return {
     async request(method, params, signal) {
       if (isAborted(signal)) return fail('ABORTED');
       const id = nextId++;
-      const timeout = AbortSignal.timeout(timeoutMs);
-      const combined = signal === undefined ? timeout : AbortSignal.any([signal, timeout]);
+      const controller = new AbortController();
+      const abort = () => controller.abort();
+      signal?.addEventListener('abort', abort, { once: true });
+      const timer = setTimeout(abort, timeoutMs);
       let text: string;
+      let received: Response | undefined;
       try {
-        const res = await doFetch(url, {
+        const payload = JSON.stringify({ jsonrpc: '2.0', id, method, params });
+        const res = await interruptible(() => doFetch(url, {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ jsonrpc: '2.0', id, method, params }),
-          signal: combined,
+          body: payload,
+          signal: controller.signal,
           redirect: 'error',
-        });
-        if (!res.ok) return fail('TRANSPORT_FAILURE');
-        text = await readCapped(res, MAX_BODY_BYTES);
+          credentials: 'omit',
+          cache: 'no-store',
+          referrerPolicy: 'no-referrer',
+        }).then((value) => {
+          received = value;
+          if (controller.signal.aborted) cancelBody(value.body);
+          return value;
+        }), controller.signal);
+        if (!res.ok) { cancelBody(res.body); return fail('TRANSPORT_FAILURE'); }
+        text = await readCapped(res, MAX_BODY_BYTES, controller.signal);
+        if (controller.signal.aborted) return fail(isAborted(signal) ? 'ABORTED' : 'TRANSPORT_FAILURE');
       } catch (e) {
-        if (e instanceof SolanaStealthError) throw e;
-        return fail(isAborted(signal) ? 'ABORTED' : 'TRANSPORT_FAILURE');
+        controller.abort();
+        // Abort can race the promise continuation after fetch has supplied an unread response.
+        if (received !== undefined && !received.bodyUsed) cancelBody(received.body);
+        if (isAborted(signal)) return fail('ABORTED');
+        return fail(e === RESPONSE_LIMIT_FAILURE ? 'INVALID_RESPONSE' : 'TRANSPORT_FAILURE');
+      } finally {
+        clearTimeout(timer);
+        signal?.removeEventListener('abort', abort);
       }
       let body: unknown;
       try {
@@ -132,9 +188,11 @@ export function createHttpRpc(opts: HttpRpcOptions): SolanaRpc {
   };
 }
 
+const U64_MAX = (1n << 64n) - 1n;
+
 /** @internal number|bigint -> bigint, non-negative integer only. */
 export function toU64(v: unknown): bigint {
-  if (typeof v === 'bigint' && v >= 0n) return v;
+  if (typeof v === 'bigint' && v >= 0n && v <= U64_MAX) return v;
   if (typeof v === 'number' && Number.isSafeInteger(v) && v >= 0) return BigInt(v);
   return fail('INVALID_RESPONSE');
 }
@@ -196,8 +254,9 @@ export async function getSignaturesForAddress(
   opts: { readonly before?: string; readonly limit: number; readonly commitment?: Commitment },
   signal?: AbortSignal,
 ): Promise<SignatureInfo[]> {
+  const before = opts.before;
   const cfg: Record<string, unknown> = { limit: opts.limit, commitment: opts.commitment ?? 'finalized' };
-  if (opts.before !== undefined) cfg['before'] = opts.before;
+  if (before !== undefined) cfg['before'] = before;
   const r = await rpc.request('getSignaturesForAddress', [address, cfg], signal);
   if (!Array.isArray(r)) return fail('INVALID_RESPONSE');
   return r.map((e) => {
@@ -251,11 +310,13 @@ function tokenBalances(v: unknown): TokenBalance[] {
     const ui = obj(o['uiTokenAmount']);
     const amt = str(ui['amount']);
     if (!/^\d{1,20}$/.test(amt)) return fail('INVALID_RESPONSE');
+    const amount = BigInt(amt);
+    if (amount > U64_MAX) return fail('INVALID_RESPONSE');
     return {
       accountIndex: index(o['accountIndex']),
       mint: str(o['mint']),
       owner: o['owner'] === undefined ? undefined : str(o['owner']),
-      amount: BigInt(amt),
+      amount,
     };
   });
 }

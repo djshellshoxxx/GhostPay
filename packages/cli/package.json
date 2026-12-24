@@ -42,12 +42,14 @@
     "@ghostpay/qr-exchange": "0.1.0",
     "@ghostpay/ux-vault": "0.1.0",
     "@ghostpay/merchant-multisig": "0.1.0",
+    "@ghostpay/net-transport": "0.1.0",
     "@noble/hashes": "2.4.0",
     "@noble/curves": "2.4.0",
     "viem": "2.57.13"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
+    "@ghostpay/net-harness": "0.1.0",
     "@types/node": "22.20.5",
     "@vitest/coverage-v8": "5.0.5",
     "eslint": "10.15.0",

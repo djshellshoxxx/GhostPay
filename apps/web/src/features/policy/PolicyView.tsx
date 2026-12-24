@@ -1,8 +1,10 @@
 import type { ChainConfig } from '@ghostpay/chain-adapters';
+import { useWalletDisclosure } from '../../components/WalletDisclosure';
 import type { PolicyRecord } from '@ghostpay/policy-scheme';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Field, Mono, Notice } from '../../components/Common';
-import { UserFacingError, userMessage } from '../../lib/errors';
+import { isNeedsRpcMessage, NeedsRpcNotice } from '../../components/NeedsRpcNotice';
+import { displayMessage, UserFacingError, userMessage, type DisplayMessage } from '../../lib/errors';
 import { useServices } from '../../lib/services';
 import { connectWallet, type WalletInfo, type WalletSession } from '../../lib/wallet';
 import { useApp } from '../../state';
@@ -19,7 +21,7 @@ export interface PolicyCtx {
   readonly deployment: PolicyChainDeployment | undefined;
   readonly wallet: WalletSession | undefined;
   readonly records: readonly PolicyRecord[];
-  readonly addRecord: (r: PolicyRecord) => void;
+  readonly addRecord: (r: PolicyRecord) => boolean;
   /** Captured deployment scope; invalidated immediately by edits, re-verification or leaving this view. */
   readonly assertDeploymentCurrent: () => void;
 }
@@ -31,6 +33,7 @@ function WalletPicker(props: { readonly chainId: number; readonly onConnected: (
   const t = i18n?.t ?? SOURCE_TRANSLATOR.t;
   const [wallets, setWallets] = useState<readonly WalletInfo[] | undefined>(undefined);
   const [err, setErr] = useState<string | undefined>(undefined);
+  const walletDisclosure = useWalletDisclosure();
   return (
     <div>
       <button type="button" onClick={() => { setErr(undefined); void services.discoverWallets().then(setWallets, (e: unknown) => { setErr(userMessage(e)); }); }}>
@@ -40,7 +43,7 @@ function WalletPicker(props: { readonly chainId: number; readonly onConnected: (
       <ul className="plain">
         {wallets?.map((w) => (
           <li key={w.id}>
-            <button type="button" onClick={() => { setErr(undefined); connectWallet(w, props.chainId).then(props.onConnected, (e: unknown) => { setErr(userMessage(e)); }); }}>
+            <button type="button" onClick={() => { setErr(undefined); connectWallet(w, props.chainId, undefined, undefined, { disclosure: walletDisclosure }).then(props.onConnected, (e: unknown) => { setErr(userMessage(e)); }); }}>
               {t('policy.wallet.connect', { name: w.name })}
             </button>
           </li>
@@ -64,10 +67,11 @@ export function PolicyView(): ReactNode {
   const [factory, setFactory] = useState('');
   const [router, setRouter] = useState('');
   const [deployment, setDeployment] = useState<PolicyChainDeployment | undefined>(undefined);
-  const [depErr, setDepErr] = useState<string | undefined>(undefined);
+  const [depErr, setDepErr] = useState<DisplayMessage | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [wallet, setWallet] = useState<WalletSession | undefined>(undefined);
   const [records, setRecords] = useState<readonly PolicyRecord[]>([]);
+  const recordsRef = useRef<readonly PolicyRecord[]>([]);
   const revision = useRef(0);
   const [scope, setScope] = useState(0);
   useEffect(() => () => { revision.current++; }, []);
@@ -92,7 +96,7 @@ export function PolicyView(): ReactNode {
       const verified = await verifyPolicyDeployment(client, chain, { factory, router });
       if (revision.current === started) setDeployment(verified);
     } catch (e) {
-      if (revision.current === started) setDepErr(e instanceof Error && e.message === 'no-rpc' ? t('policy.error.noRpc') : userMessage(e));
+      if (revision.current === started) setDepErr(e instanceof Error && e.message === 'no-rpc' ? { key: 'policy.error.noRpc' } : userMessage(e));
     } finally {
       if (revision.current === started) setBusy(false);
     }
@@ -103,7 +107,15 @@ export function PolicyView(): ReactNode {
     deployment,
     wallet: wallet?.chainId === chain.chainId ? wallet : undefined,
     records,
-    addRecord: (r) => { setRecords((prev) => (prev.some((x) => x.policyHash === r.policyHash) ? prev : [...prev, r])); },
+    addRecord: (r) => {
+      // The complete canonical meta-address binds seller keys and policy terms.
+      // Keep a synchronous source of truth so two imports in one event cannot race React state.
+      if (recordsRef.current.some((x) => x.metaAddress === r.metaAddress)) return false;
+      const next = [...recordsRef.current, r];
+      recordsRef.current = next;
+      setRecords(next);
+      return true;
+    },
     assertDeploymentCurrent: () => {
       if (revision.current !== scope || deployment === undefined) throw new UserFacingError(t('policy.error.verifyFirst'));
     },
@@ -129,7 +141,9 @@ export function PolicyView(): ReactNode {
           <Field label={t('policy.network.factory')}>{(id) => <input id={id} value={factory} onChange={(e) => { invalidateDeployment(); setFactory(e.target.value); }} spellCheck={false} />}</Field>
           <Field label={t('policy.network.router')}>{(id) => <input id={id} value={router} onChange={(e) => { invalidateDeployment(); setRouter(e.target.value); }} spellCheck={false} />}</Field>
           <button type="button" disabled={busy} onClick={() => { void verify(); }}>{t('policy.network.verify')}</button>
-          {depErr !== undefined && <Notice kind="error">{depErr}</Notice>}
+          {depErr !== undefined && (isNeedsRpcMessage(depErr) || (typeof depErr === 'object' && depErr.key === 'policy.error.noRpc')
+            ? <NeedsRpcNotice kind="error">{displayMessage(depErr, t)}</NeedsRpcNotice>
+            : <Notice kind="error">{displayMessage(depErr, t)}</Notice>)}
           {deployment !== undefined && (
             <dl className="kv" aria-label={t('policy.deployment.aria')}>
               <dt>{t('policy.deployment.factory')}</dt><dd><Mono>{deployment.factory}</Mono></dd>

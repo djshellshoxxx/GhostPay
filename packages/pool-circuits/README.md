@@ -1,5 +1,7 @@
 # `@ghostpay/pool-circuits`
 
+> **Owner scope 2026-12-15:** Custom P14 shielded-pool circuits, settlement protocol and contracts are frozen. Existing code, tests and evidence are preserved; no new development, no activation, and no new cryptographic protocol without explicit owner approval. See the [owner scope](../../docs/ai/OWNER_SCOPE_20261215_PPV2_HOLD.md) and the [reconciliation](../../docs/ai/SCOPE_RECONCILIATION_20261216.md). Content below is preserved as history and may predate this decision.
+
 > # INSECURE DEV CEREMONY
 > The Groth16 keys and Solidity verifiers built here come from a **deterministic setup with a
 > public beacon and no secret contribution**. Anyone can recompute the toxic waste and **forge

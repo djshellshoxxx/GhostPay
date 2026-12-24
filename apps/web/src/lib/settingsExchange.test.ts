@@ -9,10 +9,10 @@ const CHAINS = [84532, 11155111];
 const PIN_A = `02${'ab'.repeat(32)}`;
 const PIN_B = '0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798';
 const PIN_C = `03${'ab'.repeat(32)}`;
-const PREFS = { delayMinSec: 120, delayMaxSec: 900, lockTimeoutMin: 15, theme: 'system', autoClearFragment: true };
+const PREFS = { delayMinSec: 120, delayMaxSec: 900, lockTimeoutMin: 15, theme: 'dark', autoClearFragment: true };
 const source: Settings = {
   ...DEFAULT_SETTINGS, theme: 'dark', delayMinSec: 0,
-  rpcUrls: { '84532': 'https://base.example/v3/KEY', '11155111': 'wss://sep.example/', '1': 'https://unlisted.example/' },
+  rpcUrls: { '84532': 'https://base.example/v3/KEY', '11155111': 'https://sep.example/', '1': 'https://unlisted.example/' },
   rpcUrlsSecondary: { '84532': 'https://second.example/' },
   relayerUrl: 'https://relay.example',
   pinnedSigners: [PIN_A, PIN_B],
@@ -33,7 +33,7 @@ describe('settings exchange: export', () => {
 
   it('builds exactly the selected sections, limited to chains this app knows', () => {
     expect(buildSettingsExport(source, ['rpcUrls', 'pinnedSigners'], CHAINS)).toEqual({
-      rpcUrls: { '84532': 'https://base.example/v3/KEY', '11155111': 'wss://sep.example/' }, pinnedSigners: [PIN_A, PIN_B],
+      rpcUrls: { '84532': 'https://base.example/v3/KEY', '11155111': 'https://sep.example/' }, pinnedSigners: [PIN_A, PIN_B],
     });
     expect(buildSettingsExport(source, [], CHAINS)).toEqual({});
     expect(() => exportSettingsExchange(source, [], CHAINS)).toThrow(/cannot be exported/);
@@ -84,7 +84,7 @@ describe('settings exchange: parse', () => {
 });
 
 describe('settings exchange: preview and apply', () => {
-  const target: Settings = { ...DEFAULT_SETTINGS, rpcUrls: { '84532': 'https://old.example/', '1': 'https://keep.example/' }, pinnedSigners: [PIN_B, PIN_C] };
+  const target: Settings = { ...DEFAULT_SETTINGS, theme: 'system', rpcUrls: { '84532': 'https://old.example/', '1': 'https://keep.example/' }, pinnedSigners: [PIN_B, PIN_C] };
 
   it('shows current vs incoming per section, with unchanged marking', () => {
     const preview = all(source).preview(target);
@@ -92,7 +92,7 @@ describe('settings exchange: preview and apply', () => {
     expect(preview.preferences).toMatchObject({ changed: true, incoming: { theme: 'dark', delayMinSec: 0 }, current: { theme: 'system' } });
     expect(preview.rpcUrls?.entries).toEqual([
       { chainId: '84532', current: 'https://old.example/', incoming: 'https://base.example/v3/KEY', changed: true },
-      { chainId: '11155111', current: undefined, incoming: 'wss://sep.example/', changed: true },
+      { chainId: '11155111', current: undefined, incoming: 'https://sep.example/', changed: true },
     ]);
     expect(preview.relayerUrl).toEqual({ current: '', incoming: 'https://relay.example', changed: true });
     expect(preview.pinnedSigners).toEqual({ added: [PIN_A], removed: [PIN_C], unchanged: 1, changed: true });
@@ -114,7 +114,7 @@ describe('settings exchange: preview and apply', () => {
   it('applies only the selected sections, merging RPC chains and adding only ticked signers', () => {
     const preview = all(source).preview(target);
     const next = applySettingsExchange(target, preview, { rpcUrls: true, addSigners: [PIN_A] });
-    expect(next).toEqual({ ...target, rpcUrls: { '84532': 'https://base.example/v3/KEY', '1': 'https://keep.example/', '11155111': 'wss://sep.example/' }, pinnedSigners: [PIN_B, PIN_C, PIN_A] });
+    expect(next).toEqual({ ...target, rpcUrls: { '84532': 'https://base.example/v3/KEY', '1': 'https://keep.example/', '11155111': 'https://sep.example/' }, pinnedSigners: [PIN_B, PIN_C, PIN_A] });
     expect(applySettingsExchange(target, preview, { rpcUrlsSecondary: true, relayerUrl: true, removeSigners: true })).toEqual({
       ...target, rpcUrlsSecondary: { '84532': 'https://second.example/' }, relayerUrl: 'https://relay.example', pinnedSigners: [PIN_B],
     });
@@ -148,6 +148,7 @@ describe('settings exchange: preview and apply', () => {
   it('is all-or-nothing: a stale basis, forged selection or tampered preview throws without a partial result', () => {
     const preview = all(source).preview(target);
     expect(() => applySettingsExchange({ ...target, theme: 'light' }, preview, { preferences: true })).toThrow(/Nothing was changed/);
+    expect(() => applySettingsExchange({ ...target, invoiceLinkClipboardDelaySec: 30 }, preview, { preferences: true })).toThrow(/Nothing was changed/);
     expect(() => applySettingsExchange(target, preview, { addSigners: [PIN_B] })).toThrow(/Nothing was changed/);
     expect(() => applySettingsExchange(target, preview, { addSigners: [PIN_A, PIN_A] })).toThrow(/Nothing was changed/);
     const tampered = { ...preview, incoming: { ...preview.incoming, rpcUrls: { '84532': 'http://evil.example/' } } };

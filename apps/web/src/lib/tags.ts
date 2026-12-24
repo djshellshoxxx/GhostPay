@@ -1,9 +1,10 @@
-import { createTagArchiveApi, type TagPayload, type TagSnapshotEntry } from '@ghostpay/ux-vault/portable';
+import { createTagPayloadValidator, type TagPayload, type TagSnapshotEntry } from '@ghostpay/ux-vault/portable';
 export type { TagPayload, TagSnapshotEntry } from '@ghostpay/ux-vault/portable';
-export const { validatePayload } = createTagArchiveApi(UserFacingError);
 import { bytesToHex, hexToBytes, utf8ToBytes } from '@noble/hashes/utils.js';
 import { UserFacingError } from './errors';
-import { captureSessionVersionGuard } from './session';
+import { captureActiveSessionVersionGuard } from './session';
+
+export const validatePayload = createTagPayloadValidator(UserFacingError);
 
 export interface EncryptedTagRecord {
   readonly schemaVersion: 1 | 2;
@@ -123,6 +124,20 @@ function storedPayload(raw: unknown): TagPayload {
 }
 
 export class TagVault {
+  private accessRevision = 0;
+  private readonly accessListeners = new Set<() => void>();
+  public readonly getAccessRevision = (): number => this.accessRevision;
+  public readonly subscribeAccess = (listener: () => void): (() => void) => {
+    this.accessListeners.add(listener);
+    return () => { this.accessListeners.delete(listener); };
+  };
+  private accessChanged(): void {
+    this.accessRevision++;
+    for (const listener of this.accessListeners) {
+      try { listener(); } catch { /* A presentation observer cannot interrupt key revocation. */ }
+    }
+  }
+
   private aes: CryptoKey | undefined;
   private hmac: CryptoKey | undefined;
   /** Throws once the seller keys that unlocked the vault are wiped or replaced. */
@@ -169,9 +184,9 @@ export class TagVault {
   public async unlock(viewingKey: Uint8Array): Promise<void> {
     this.lock();
     const revision = this.revision;
-    const sessionUnchanged = captureSessionVersionGuard();
-    const guard = (): void => { this.assertRevision(revision); sessionUnchanged(); };
     try {
+      const sessionUnchanged = captureActiveSessionVersionGuard();
+      const guard = (): void => { this.assertRevision(revision); sessionUnchanged(); };
       const snapshot = await this.store.getSnapshot();
       guard();
       const meta = snapshot.meta;
@@ -200,6 +215,7 @@ export class TagVault {
       this.aes = aes;
       this.hmac = hmac;
       this.sessionUnchanged = sessionUnchanged;
+      this.accessChanged();
     } finally {
       viewingKey.fill(0);
     }
@@ -211,6 +227,7 @@ export class TagVault {
     this.hmac = undefined;
     this.profileSalt = undefined;
     this.sessionUnchanged = undefined;
+    this.accessChanged();
   }
 
   private keys(): { aes: CryptoKey; hmac: CryptoKey } {
@@ -250,7 +267,13 @@ export class TagVault {
     const existing = snapshot.records.find((r) => r.chainId === chainId && r.lookupKey === lookupKey);
     const iv = rand(12);
     const recordId = existing?.recordId ?? bytesToHex(rand(16));
-    const ct = new Uint8Array(await subtle().encrypt({ name: 'AES-GCM', iv, additionalData: recordAad(chainId, recordId, lookupKey), tagLength: 128 }, aes, utf8ToBytes(JSON.stringify(clean))));
+    const plain = utf8ToBytes(JSON.stringify(clean));
+    let ct: Uint8Array;
+    try {
+      ct = new Uint8Array(await subtle().encrypt({ name: 'AES-GCM', iv, additionalData: recordAad(chainId, recordId, lookupKey), tagLength: 128 }, aes, plain));
+    } finally {
+      plain.fill(0);
+    }
     const t = this.now();
     const keyVersion = snapshot.meta?.keyVersion ?? 1;
     await this.store.applyBatch({ puts: [{
@@ -430,7 +453,13 @@ export class TagVault {
       if (local === undefined) added++; else updated++;
       const recordId = local?.recordId ?? bytesToHex(rand(16));
       const iv = rand(12);
-      const ct = new Uint8Array(await subtle().encrypt({ name: 'AES-GCM', iv, additionalData: recordAad(e.chainId, recordId, lookupKey), tagLength: 128 }, aes, utf8ToBytes(JSON.stringify(e.payload))));
+      const plain = utf8ToBytes(JSON.stringify(e.payload));
+      let ct: Uint8Array;
+      try {
+        ct = new Uint8Array(await subtle().encrypt({ name: 'AES-GCM', iv, additionalData: recordAad(e.chainId, recordId, lookupKey), tagLength: 128 }, aes, plain));
+      } finally {
+        plain.fill(0);
+      }
       puts.push({ schemaVersion: 2, chainId: e.chainId, recordId, lookupKey, iv: bytesToHex(iv), ciphertext: bytesToHex(ct), createdAt: local === undefined ? e.createdAt : Math.min(local.createdAt, e.createdAt), updatedAt: e.updatedAt, keyVersion });
     }
     const deleteIds = mode === 'replace' ? existing.filter((r) => !keep.has(r.recordId)).map((r) => r.recordId) : [];
@@ -479,7 +508,13 @@ export class TagVault {
         const payload = await this.peek(r, old);
         const lookupKey = bytesToHex(new Uint8Array(await subtle().sign('HMAC', fresh.hmac, utf8ToBytes(`${String(r.chainId)}|${payload.stealthAddress}`))));
         const iv = rand(12);
-        const ct = new Uint8Array(await subtle().encrypt({ name: 'AES-GCM', iv, additionalData: recordAad(r.chainId, r.recordId, lookupKey), tagLength: 128 }, fresh.aes, utf8ToBytes(JSON.stringify(payload))));
+        const plain = utf8ToBytes(JSON.stringify(payload));
+        let ct: Uint8Array;
+        try {
+          ct = new Uint8Array(await subtle().encrypt({ name: 'AES-GCM', iv, additionalData: recordAad(r.chainId, r.recordId, lookupKey), tagLength: 128 }, fresh.aes, plain));
+        } finally {
+          plain.fill(0);
+        }
         puts.push({ ...r, schemaVersion: 2, lookupKey, iv: bytesToHex(iv), ciphertext: bytesToHex(ct), keyVersion });
       }
       const checkIv = rand(12);

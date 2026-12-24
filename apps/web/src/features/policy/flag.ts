@@ -4,7 +4,13 @@
  */
 export const POLICY_FLAG = 'VITE_GHOSTPAY_EXPERIMENTAL_POLICY';
 
-export function isPolicyFeatureEnabled(env: Readonly<Record<string, unknown>> = import.meta.env): boolean {
+/**
+ * The default reads only the one named variable. Passing the whole `import.meta.env` object (even as a default
+ * parameter) makes Vite inline every `VITE_*` value into any bundle that imports this module.
+ */
+export function isPolicyFeatureEnabled(
+  env: Readonly<Record<string, unknown>> = { [POLICY_FLAG]: (import.meta.env.VITE_GHOSTPAY_EXPERIMENTAL_POLICY as unknown) },
+): boolean {
   return env[POLICY_FLAG] === '1';
 }
 

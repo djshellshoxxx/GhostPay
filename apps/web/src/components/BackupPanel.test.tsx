@@ -42,7 +42,7 @@ async function open(services = makeServices()): Promise<User> {
   return user;
 }
 
-const status = (item: string): string => within(screen.getByTestId(item)).getAllByRole('status')[0]?.textContent ?? '';
+const status = (item: string): string => within(screen.getByTestId(item)).getAllByRole('status')[0]?.parentElement?.textContent ?? '';
 const tagStatus = (): string => status('backup-item-tags');
 const ARCHIVED = /^Downloaded: Last tag archive downloaded .*Tags in it: 0, /;
 
@@ -219,4 +219,162 @@ describe('BackupPanel', () => {
     await act(async () => { clearSession(); generateSession(); await Promise.resolve(); });
     await waitFor(() => { expect(tagStatus()).toMatch(/^Not started/); });
   }, 120_000);
+});
+
+/**
+ * Browser storage health (BL-05). `navigator.storage` is replaced on the jsdom navigator instance, so the Web Locks
+ * stand-in installed by the test setup stays in place. persist() is a spy: every test says when it may have been called.
+ */
+describe('BackupPanel browser storage health', () => {
+  interface FakeStorage { persisted: ReturnType<typeof vi.fn>; persist: ReturnType<typeof vi.fn>; estimate: ReturnType<typeof vi.fn> }
+  const install = (script: { persisted?: boolean; persist?: () => Promise<boolean>; usage?: number; quota?: number } = {}): FakeStorage => {
+    let persisted = script.persisted ?? false;
+    const storage: FakeStorage = {
+      persisted: vi.fn(() => Promise.resolve(persisted)),
+      persist: vi.fn(() => (script.persist ?? (() => Promise.resolve(false)))().then((granted) => { if (granted) persisted = true; return granted; })),
+      estimate: vi.fn(() => Promise.resolve({ usage: script.usage ?? 10, quota: script.quota ?? 1_000 })),
+    };
+    Object.defineProperty(navigator, 'storage', { value: storage, configurable: true });
+    return storage;
+  };
+  afterEach(() => { delete (navigator as unknown as Record<string, unknown>).storage; });
+
+  const section = (): HTMLElement => screen.getByTestId('backup-storage');
+  const settled = async (label: string): Promise<HTMLElement> => {
+    const found = await screen.findByTestId('backup-storage');
+    await within(found).findByText(label);
+    return found;
+  };
+  const askButton = (): HTMLElement => within(section()).getByRole('button', { name: 'Ask this browser to keep storage for this site' });
+
+  it('says plainly that this is not a backup and that the browser may still remove the data', async () => {
+    install({ persisted: true });
+    await open();
+    const found = await settled('Reported persistent');
+    expect(within(found).getByRole('heading', { name: 'Browser storage (not a backup)' })).toBeTruthy();
+    expect(found.textContent).toMatch(/This is not a backup\. Seller keys and tags kept only in this browser can still be lost: the browser may remove them when the device runs low on space/);
+    expect(found.textContent).toMatch(/Only a copy outside this browser survives that\./);
+    expect(found.textContent).toMatch(/it does not make this storage a backup/);
+  });
+
+  it('degrades quietly when the browser has no storage manager: no button, no failure, the checklist unchanged', async () => {
+    const user = await open();
+    const found = await settled('Not reported');
+    expect(found.textContent).toMatch(/does not say whether it keeps storage for this site, or its answer could not be read\. Assume it can be cleared\./);
+    expect(within(found).queryByRole('button')).toBeNull();
+    expect(found.textContent).toMatch(/This is not a backup\./);
+    expect(status('backup-item-keys')).toMatch(/^Not started/);
+    expect(tagStatus()).toMatch(/^Not started/);
+    // Other parts of the panel keep working.
+    await user.click(screen.getByRole('button', { name: 'Go to the keystore backup' }));
+    expect(document.activeElement?.id).toBe('keystore-backup-h');
+  });
+
+  it('reports not persistent and little space, and never asks the browser on mount, focus, visibility or a remount', async () => {
+    const storage = install({ persisted: false, usage: 90, quota: 100 });
+    const user = await open();
+    const found = await settled('Not persistent');
+    expect(found.textContent).toMatch(/Not persistent: This browser may clear storage for this site on its own/);
+    expect(found.textContent).toMatch(/Little space left: About 90% of the space this browser allows this site is in use, by an estimate from the browser\. New data may fail to save\./);
+    expect(storage.persisted).toHaveBeenCalled();
+    expect(storage.estimate).toHaveBeenCalled();
+    expect(within(found).getByRole('button', { name: 'Ask this browser to keep storage for this site' })).toBeTruthy();
+    await act(async () => { window.dispatchEvent(new Event('focus')); document.dispatchEvent(new Event('visibilitychange')); await Promise.resolve(); });
+    await user.click(nav('Home'));
+    await user.click(nav('Seller keys'));
+    await settled('Not persistent');
+    expect(storage.persist).not.toHaveBeenCalled();
+  });
+
+  it('does not show a space warning when there is room', async () => {
+    install({ persisted: false, usage: 10, quota: 1_000 });
+    await open();
+    const found = await settled('Not persistent');
+    expect(found.textContent).not.toMatch(/Little space left/);
+  });
+
+  it('asks the browser once, only from the button, and reports a refusal without calling it a backup', async () => {
+    const storage = install({ persisted: false });
+    const user = await open();
+    await settled('Not persistent');
+    expect(storage.persist).not.toHaveBeenCalled();
+    await user.click(askButton());
+    await waitFor(() => { expect(section().textContent).toMatch(/The browser did not agree\. Nothing changed, and it may still clear storage for this site on its own\./); });
+    expect(storage.persist).toHaveBeenCalledTimes(1);
+    expect(section().textContent).toContain('Not persistent');
+    expect(section().textContent).toMatch(/This is not a backup\./);
+    // Refused, so the person may ask again, and a second press is a second, explicit request.
+    await user.click(askButton());
+    await waitFor(() => { expect(storage.persist).toHaveBeenCalledTimes(2); });
+  });
+
+  it('shows the browser own report after it agrees, drops the button and never counts it as a backup', async () => {
+    const storage = install({ persisted: false, persist: () => Promise.resolve(true) });
+    const user = await open();
+    await settled('Not persistent');
+    await user.click(askButton());
+    const found = await settled('Reported persistent');
+    expect(storage.persist).toHaveBeenCalledTimes(1);
+    expect(found.textContent).toMatch(/The browser agreed\. Download your backups anyway/);
+    expect(found.textContent).toMatch(/That is only the report of the browser, and it does not make this storage a backup\./);
+    expect(within(found).queryByRole('button')).toBeNull();
+    expect(found.textContent).not.toMatch(/Not persistent/);
+    // Persistence is not a copy: both backup items are exactly where they were.
+    expect(status('backup-item-keys')).toMatch(/^Not started: No copy of these keys exists outside this tab yet/);
+    expect(tagStatus()).toMatch(/^Not started/);
+    expect(screen.getByTestId('backup-panel').querySelector('[data-status="done"]')).toBeNull();
+  });
+
+  it.each([
+    ['rejects', () => Promise.reject(new TypeError('opaque origin'))],
+    ['throws', () => { throw new TypeError('storage disabled'); }],
+  ])('says the browser could not be asked when persist() %s, and the panel keeps working', async (_name, persist) => {
+    const storage = install({ persisted: false, persist: persist });
+    const user = await open();
+    await settled('Not persistent');
+    await user.click(askButton());
+    await waitFor(() => { expect(section().textContent).toMatch(/This browser could not be asked, or did not answer\. Nothing changed\./); });
+    expect(storage.persist).toHaveBeenCalledTimes(1);
+    expect(section().textContent).toContain('Not persistent');
+    expect(askButton()).toBeTruthy();
+  });
+
+  it('keeps the button disabled while the browser decides, so a second press cannot ask twice', async () => {
+    let answer: (granted: boolean) => void = () => undefined;
+    const storage = install({ persisted: false, persist: () => new Promise<boolean>((resolve) => { answer = resolve; }) });
+    const user = await open();
+    await settled('Not persistent');
+    await user.click(askButton());
+    await waitFor(() => { expect(storage.persist).toHaveBeenCalledTimes(1); });
+    expect(section().textContent).toMatch(/Waiting for the browser to answer/);
+    const button = askButton();
+    expect(button.hasAttribute('disabled')).toBe(true);
+    await user.click(button);
+    expect(storage.persist).toHaveBeenCalledTimes(1);
+    await act(async () => { answer(false); await Promise.resolve(); });
+    await waitFor(() => { expect(section().textContent).toMatch(/The browser did not agree/); });
+    expect(askButton().hasAttribute('disabled')).toBe(false);
+  });
+
+  it('drops the earlier answer when the person asks again, so the panel never says waiting and refused at once', async () => {
+    const answers: ((granted: boolean) => void)[] = [];
+    const storage = install({ persisted: false, persist: () => new Promise<boolean>((resolve) => { answers.push(resolve); }) });
+    const user = await open();
+    await settled('Not persistent');
+    await user.click(askButton());
+    await waitFor(() => { expect(storage.persist).toHaveBeenCalledTimes(1); });
+    await act(async () => { answers[0]?.(false); await Promise.resolve(); });
+    await waitFor(() => { expect(section().textContent).toMatch(/The browser did not agree/); });
+    // Second press: the second persist() stays pending, so the panel is waiting and the refusal above is history.
+    await user.click(askButton());
+    await waitFor(() => { expect(storage.persist).toHaveBeenCalledTimes(2); });
+    expect(section().textContent).toMatch(/Waiting for the browser to answer/);
+    expect(section().textContent).not.toMatch(/The browser did not agree/);
+    expect(within(section()).queryByTestId('backup-storage-answer')).toBeNull();
+    // The new answer replaces the wait, and nothing of the first one comes back.
+    await act(async () => { answers[1]?.(true); await Promise.resolve(); });
+    await waitFor(() => { expect(section().textContent).toMatch(/The browser agreed/); });
+    expect(section().textContent).not.toMatch(/Waiting for the browser to answer/);
+    expect(section().textContent).not.toMatch(/The browser did not agree/);
+  });
 });

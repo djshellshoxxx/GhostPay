@@ -4,7 +4,7 @@ import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
 import { equalBytes } from '@noble/curves/utils.js';
 import { unsafeRevealSecret, zeroize, type SecretScalar } from '@ghostpay/core-crypto';
 import { decodeTronAddress, tronAddressFromHex as tronAddressFromHexUnsafe, tronAddressFromPublicKey } from './address.js';
-import { fail } from './errors.js';
+import { TronAdapterError, fail, snapshotUint8Array } from './errors.js';
 import { concat, decodeFields, fBytes, fVarint } from './protobuf.js';
 
 /** ABI selector of `transfer(address,uint256)`. */
@@ -13,7 +13,7 @@ export const TRC20_TRANSFER_SELECTOR = 'a9059cbb';
 export const CONTRACT_TYPE_TRANSFER = 1;
 export const CONTRACT_TYPE_TRIGGER_SMART_CONTRACT = 31;
 const TYPE_URL_PREFIX = 'type.googleapis.com/protocol.';
-const U64_MAX = (1n << 64n) - 1n;
+const I64_MAX = (1n << 63n) - 1n;
 const U256_MAX = (1n << 256n) - 1n;
 /** Default transaction validity: 10 minutes (node cap is 24h, unverified here). */
 export const DEFAULT_EXPIRATION_MS = 10 * 60 * 1000;
@@ -62,7 +62,7 @@ export interface UnsignedTronTx {
 
 /** ABI-encoded `transfer(address,uint256)` calldata (68 bytes). */
 export function encodeTrc20TransferData(to: string, amount: bigint): Uint8Array {
-  if (amount <= 0n || amount > U256_MAX) fail('INVALID_AMOUNT');
+  if (typeof amount !== 'bigint' || amount <= 0n || amount > U256_MAX) fail('INVALID_AMOUNT');
   const out = new Uint8Array(68);
   out.set(hexToBytes(TRC20_TRANSFER_SELECTOR), 0);
   out.set(decodeTronAddress(to).subarray(1), 4 + 12);
@@ -79,24 +79,49 @@ function contractEnvelope(type: number, typeName: string, value: Uint8Array): Ui
   return concat(fVarint(1, type), fBytes(2, any));
 }
 
-function rawData(c: RawTxCommon, contract: Uint8Array, feeLimitSun: bigint): UnsignedTronTx {
-  const id = hexToBytesStrict(c.refBlock.blockId, 32);
-  if (c.refBlock.number < 0n || c.refBlock.number > U64_MAX) fail('INVALID_INPUT');
-  const refBlockBytes = Uint8Array.of(Number((c.refBlock.number >> 8n) & 0xffn), Number(c.refBlock.number & 0xffn));
+function rawData(
+  c: RawTxCommon,
+  contract: Uint8Array,
+  feeLimitSun: bigint,
+  memoSnap: Uint8Array,
+): UnsignedTronTx {
+  if (typeof c !== 'object' || c === null) {
+    fail('INVALID_INPUT');
+  }
+  const ref = c.refBlock;
+  if (typeof ref !== 'object' || ref === null) {
+    fail('INVALID_INPUT');
+  }
+  const refNum = ref.number;
+  const refBlockId = ref.blockId;
+  const id = hexToBytesStrict(refBlockId, 32);
+  if (typeof refNum !== 'bigint' || refNum < 0n || refNum > I64_MAX) fail('INVALID_INPUT');
+  const refBlockBytes = Uint8Array.of(Number((refNum >> 8n) & 0xffn), Number(refNum & 0xffn));
   const refBlockHash = id.subarray(8, 16);
-  const expiration = c.expirationMs ?? c.timestampMs + BigInt(DEFAULT_EXPIRATION_MS);
-  if (c.timestampMs <= 0n || expiration <= c.timestampMs || expiration > U64_MAX) fail('INVALID_INPUT');
-  if (feeLimitSun < 0n || feeLimitSun > U64_MAX) fail('INVALID_INPUT');
+  const ts = c.timestampMs;
+  const rawExp = c.expirationMs;
+  if (typeof ts !== 'bigint' || ts <= 0n || ts > I64_MAX) fail('INVALID_INPUT');
+  if (rawExp !== undefined && typeof rawExp !== 'bigint') fail('INVALID_INPUT');
+  const expiration = rawExp ?? ts + BigInt(DEFAULT_EXPIRATION_MS);
+  if (expiration <= ts || expiration > I64_MAX) fail('INVALID_INPUT');
+  if (typeof feeLimitSun !== 'bigint' || feeLimitSun < 0n || feeLimitSun > I64_MAX) fail('INVALID_INPUT');
   const raw = concat(
     fBytes(1, refBlockBytes),
     fBytes(4, refBlockHash),
     fVarint(8, expiration),
-    fBytes(10, c.memo ?? new Uint8Array(0)),
+    fBytes(10, memoSnap),
     fBytes(11, contract),
-    fVarint(14, c.timestampMs),
+    fVarint(14, ts),
     fVarint(18, feeLimitSun),
   );
   return { rawData: raw, rawDataHex: bytesToHex(raw), txID: bytesToHex(sha256(raw)) };
+}
+
+function snapshotMemo(memo: Uint8Array | undefined): Uint8Array {
+  if (memo === undefined) return new Uint8Array(0);
+  const snap = snapshotUint8Array(memo);
+  if (snap === undefined) fail('INVALID_INPUT');
+  return snap;
 }
 
 function hexToBytesStrict(hex: string, len: number): Uint8Array {
@@ -106,18 +131,24 @@ function hexToBytesStrict(hex: string, len: number): Uint8Array {
 
 /** Builds an unsigned TRC-20 transfer (`TriggerSmartContract` calling `transfer`). */
 export function buildTrc20Transfer(i: Trc20TransferInput): UnsignedTronTx {
-  if (i.feeLimitSun <= 0n) fail('INVALID_INPUT');
+  if (typeof i !== 'object' || i === null) fail('INVALID_INPUT');
+  const feeLimitSun = i.feeLimitSun;
+  if (typeof feeLimitSun !== 'bigint' || feeLimitSun <= 0n || feeLimitSun > I64_MAX) fail('INVALID_INPUT');
+  const memo = snapshotMemo(i.memo);
   const owner = decodeTronAddress(i.owner);
   const contract = decodeTronAddress(i.contract);
   const value = concat(fBytes(1, owner), fBytes(2, contract), fBytes(4, encodeTrc20TransferData(i.to, i.amount)));
-  return rawData(i, contractEnvelope(CONTRACT_TYPE_TRIGGER_SMART_CONTRACT, 'TriggerSmartContract', value), i.feeLimitSun);
+  return rawData(i, contractEnvelope(CONTRACT_TYPE_TRIGGER_SMART_CONTRACT, 'TriggerSmartContract', value), feeLimitSun, memo);
 }
 
 /** Builds an unsigned native TRX transfer. */
 export function buildTrxTransfer(i: TrxTransferInput): UnsignedTronTx {
-  if (i.amountSun <= 0n || i.amountSun > U64_MAX) fail('INVALID_AMOUNT');
-  const value = concat(fBytes(1, decodeTronAddress(i.owner)), fBytes(2, decodeTronAddress(i.to)), fVarint(3, i.amountSun));
-  return rawData(i, contractEnvelope(CONTRACT_TYPE_TRANSFER, 'TransferContract', value), 0n);
+  if (typeof i !== 'object' || i === null) fail('INVALID_INPUT');
+  const amountSun = i.amountSun;
+  if (typeof amountSun !== 'bigint' || amountSun <= 0n || amountSun > I64_MAX) fail('INVALID_AMOUNT');
+  const memo = snapshotMemo(i.memo);
+  const value = concat(fBytes(1, decodeTronAddress(i.owner)), fBytes(2, decodeTronAddress(i.to)), fVarint(3, amountSun));
+  return rawData(i, contractEnvelope(CONTRACT_TYPE_TRANSFER, 'TransferContract', value), 0n, memo);
 }
 
 /** Decoded view of a `Transaction.raw` for review/verification (never trust a node-built tx). */
@@ -139,13 +170,16 @@ export interface DecodedRawTx {
 
 /** Strictly decodes the transactions this package builds. Rejects anything else. */
 export function decodeRawTx(raw: Uint8Array): DecodedRawTx {
-  const f = decodeFields(raw);
+  const rawSnap = snapshotUint8Array(raw);
+  if (rawSnap === undefined) fail('INVALID_PROTOBUF');
+  const f = decodeFields(rawSnap);
   const one = (n: number): Uint8Array | undefined => f.find((x) => x.field === n)?.bytes;
   const v = (n: number): bigint => f.find((x) => x.field === n)?.varint ?? 0n;
   if (f.some((x) => ![1, 4, 8, 10, 11, 14, 18].includes(x.field))) fail('INVALID_PROTOBUF');
   if (f.filter((x) => x.field === 11).length !== 1) fail('INVALID_PROTOBUF');
-  const contractBytes = one(11) as Uint8Array;
-  const cf = decodeFields(contractBytes);
+  const f11 = f.find((x) => x.field === 11);
+  if (f11?.wire !== 2 || f11.bytes === undefined) return fail('INVALID_PROTOBUF');
+  const cf = decodeFields(f11.bytes);
   const type = Number(cf.find((x) => x.field === 1)?.varint ?? 0n);
   const param = cf.find((x) => x.field === 2)?.bytes;
   if (param === undefined) return fail('INVALID_PROTOBUF');
@@ -163,6 +197,17 @@ export function decodeRawTx(raw: Uint8Array): DecodedRawTx {
     refBlockBytes: one(1) ?? new Uint8Array(0),
     refBlockHash: one(4) ?? new Uint8Array(0),
   };
+  if (common.refBlockBytes.length !== 2 || common.refBlockHash.length !== 8) return fail('INVALID_PROTOBUF');
+  if (
+    common.timestampMs <= 0n ||
+    common.timestampMs > I64_MAX ||
+    common.expirationMs <= common.timestampMs ||
+    common.expirationMs > I64_MAX ||
+    common.feeLimitSun < 0n ||
+    common.feeLimitSun > I64_MAX
+  ) {
+    return fail('INVALID_PROTOBUF');
+  }
   const addr = (b: Uint8Array): string => {
     const hex = bytesToHex(b);
     if (hex.length !== 42) return fail('INVALID_PROTOBUF');
@@ -184,22 +229,25 @@ export function decodeRawTx(raw: Uint8Array): DecodedRawTx {
       fVarint(14, common.timestampMs),
       fVarint(18, common.feeLimitSun),
     );
-    if (!equalBytes(rebuilt, raw)) fail('INVALID_PROTOBUF');
+    if (!equalBytes(rebuilt, rawSnap)) fail('INVALID_PROTOBUF');
   };
   if (type === CONTRACT_TYPE_TRANSFER && url === `${TYPE_URL_PREFIX}TransferContract`) {
     const amount = vf.find((x) => x.field === 3)?.varint ?? 0n;
+    if (amount <= 0n || amount > I64_MAX || common.feeLimitSun !== 0n) return fail('INVALID_PROTOBUF');
     const owner = addr(vb(1));
     const to = addr(vb(2));
     canonical('TransferContract', CONTRACT_TYPE_TRANSFER, concat(fBytes(1, vb(1)), fBytes(2, vb(2)), fVarint(3, amount)));
     return { kind: 'trx', owner, to, amount, ...common };
   }
   if (type === CONTRACT_TYPE_TRIGGER_SMART_CONTRACT && url === `${TYPE_URL_PREFIX}TriggerSmartContract`) {
+    if (common.feeLimitSun <= 0n) return fail('INVALID_PROTOBUF');
     const data = vb(4);
     if (data.length !== 68 || bytesToHex(data.subarray(0, 4)) !== TRC20_TRANSFER_SELECTOR) return fail('INVALID_PROTOBUF');
     if (data.subarray(4, 16).some((b) => b !== 0)) return fail('INVALID_PROTOBUF');
     const to = addr(concat(Uint8Array.of(0x41), data.subarray(16, 36)));
     let amount = 0n;
     for (const b of data.subarray(36, 68)) amount = (amount << 8n) | BigInt(b);
+    if (amount <= 0n || amount > U256_MAX) return fail('INVALID_PROTOBUF');
     const owner = addr(vb(1));
     const contract = addr(vb(2));
     canonical('TriggerSmartContract', CONTRACT_TYPE_TRIGGER_SMART_CONTRACT, concat(fBytes(1, vb(1)), fBytes(2, vb(2)), fBytes(4, data)));
@@ -208,25 +256,37 @@ export function decodeRawTx(raw: Uint8Array): DecodedRawTx {
   return fail('INVALID_PROTOBUF');
 }
 
-
 /**
  * Signs `txID` bytes (sha256 of raw_data) with a secp256k1 key. TRON signature = r || s || recId
  * (65 bytes, recId 0/1). The signature is self-verified by public-key recovery against `signer`.
  * @security `secret` must be a verified stealth key (see `deriveTronStealthKey`).
  */
 export function signTronTx(tx: UnsignedTronTx, secret: SecretScalar): string {
-  const key = unsafeRevealSecret(secret);
+  if (typeof tx !== 'object' || tx === null) return fail('INVALID_INPUT');
+  const rawTxId = tx.txID;
+  const rawBytes = tx.rawData;
+  const rawSnap = snapshotUint8Array(rawBytes);
+  if (rawSnap === undefined || rawSnap.length === 0) return fail('INVALID_INPUT');
+  const digest = hexToBytesStrict(rawTxId, 32);
+  if (bytesToHex(sha256(rawSnap)) !== rawTxId.toLowerCase()) return fail('INVALID_INPUT');
+  let key: Uint8Array;
   try {
-    const digest = hexToBytes(tx.txID);
-    if (bytesToHex(sha256(tx.rawData)) !== tx.txID) return fail('INVALID_INPUT');
+    key = unsafeRevealSecret(secret);
+  } catch {
+    return fail('INVALID_INPUT');
+  }
+  try {
     const rec = secp256k1.sign(digest, key, { prehash: false, format: 'recovered' });
     const v = rec[0] as number;
     if (v > 1) return fail('SIGNATURE_INVALID');
     const sig = concat(rec.subarray(1), Uint8Array.of(v));
     const pub = secp256k1.getPublicKey(key, true);
     const recovered = secp256k1.recoverPublicKey(rec, digest, { prehash: false });
-    if (tronAddressFromPublicKey(recovered) !== tronAddressFromPublicKey(pub)) return fail('SIGNATURE_INVALID');
+    if (!equalBytes(recovered, pub)) return fail('SIGNATURE_INVALID');
     return bytesToHex(sig);
+  } catch (e) {
+    if (e instanceof TronAdapterError) throw e;
+    return fail('INVALID_INPUT');
   } finally {
     zeroize(key);
   }
@@ -251,5 +311,12 @@ export function recoverTronSigner(txID: string, signatureHex: string): string {
  * this package never broadcasts.
  */
 export function encodeSignedTransactionHex(tx: UnsignedTronTx, signatureHex: string): string {
-  return bytesToHex(concat(fBytes(1, tx.rawData), fBytes(2, hexToBytesStrict(signatureHex, 65))));
+  if (typeof tx !== 'object' || tx === null) return fail('INVALID_INPUT');
+  const rawTxId = tx.txID;
+  const rawBytes = tx.rawData;
+  const rawSnap = snapshotUint8Array(rawBytes);
+  if (rawSnap === undefined || rawSnap.length === 0) return fail('INVALID_INPUT');
+  hexToBytesStrict(rawTxId, 32);
+  if (bytesToHex(sha256(rawSnap)) !== rawTxId.toLowerCase()) return fail('INVALID_INPUT');
+  return bytesToHex(concat(fBytes(1, rawSnap), fBytes(2, hexToBytesStrict(signatureHex, 65))));
 }

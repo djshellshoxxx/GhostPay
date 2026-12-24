@@ -2,6 +2,13 @@ import { expect, type Page } from '@playwright/test';
 
 export const ORIGIN = 'http://localhost:4173';
 
+export async function acknowledgeBackupWaiver(page: Page): Promise<void> {
+  const phrase = page.getByLabel(/To continue without a backup, type/);
+  await expect(phrase).toBeVisible({ timeout: 60_000 });
+  await phrase.fill('continue without backup');
+  await page.getByRole('button', { name: 'Continue without a backup' }).click();
+}
+
 /**
  * Opens the app, generates seller keys in memory and returns the public meta-address. Fresh keys have no backup, so the
  * meta-address and Create invoice stay behind the backup gate (L1-01); these flows type its waiver.
@@ -9,8 +16,7 @@ export const ORIGIN = 'http://localhost:4173';
 export async function generateKeys(page: Page): Promise<string> {
   await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Seller keys' }).click();
   await page.getByRole('button', { name: 'Generate new keys' }).click();
-  await page.getByLabel(/To continue without a backup, type/).fill('continue without backup');
-  await page.getByRole('button', { name: 'Continue without a backup' }).click();
+  await acknowledgeBackupWaiver(page);
   const meta = page.locator('code', { hasText: /^st:eth:0x/ });
   await expect(meta).toBeVisible();
   return (await meta.textContent()) ?? '';
@@ -19,6 +25,7 @@ export async function generateKeys(page: Page): Promise<string> {
 export interface InvoiceOptions {
   readonly description?: string;
   readonly memo?: string;
+  readonly tokenAddress?: string;
   /** Encrypts private fields with the key carried by the link (convenience only). */
   readonly encrypt?: boolean;
   /** Encrypts the entire invoice with an independently shared passphrase. */
@@ -27,10 +34,11 @@ export interface InvoiceOptions {
   readonly chainLabel?: string;
 }
 
-/** Fills the Create invoice form (fixed 0.5 native-coin price) and returns the invoice link. */
+/** Fills the Create invoice form (fixed 0.5 token amount) and returns the invoice link. */
 export async function createInvoice(page: Page, opts: InvoiceOptions = {}): Promise<string> {
   await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Create invoice' }).click();
   await page.getByLabel('Chain').selectOption({ label: opts.chainLabel ?? 'Base Sepolia' });
+  if (opts.tokenAddress !== undefined) await page.getByLabel('Token', { exact: true }).selectOption(opts.tokenAddress);
   await page.getByLabel('Token amount').fill('0.5');
   await page.getByLabel('Item 1 description').fill(opts.description ?? 'Consulting');
   await page.getByLabel('Item 1 unit price').fill('50.00');
@@ -45,7 +53,7 @@ export async function createInvoice(page: Page, opts: InvoiceOptions = {}): Prom
   const box = page.getByRole('textbox', { name: 'Link', exact: true });
   await expect(box).toBeVisible();
   const link = await box.inputValue();
-  expect(link.startsWith(`${ORIGIN}/#gpi=v1.`)).toBe(true);
+  expect(link.startsWith(`${new URL(page.url()).origin}/#gpi=v1.`)).toBe(true);
   return link;
 }
 

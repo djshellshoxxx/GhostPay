@@ -276,9 +276,7 @@ describe('announcements', () => {
     expect(
       code(() => checkAnnouncement(goodAnn, keys.viewingSecret, new Uint8Array(33) as CompressedPoint)),
     ).toBe('INVALID_POINT');
-    expect(code(() => checkAnnouncement(goodAnn, new Uint8Array(32) as never, spendPub))).toBe(
-      'NOT_A_CRYPTO_ERROR',
-    );
+    expect(code(() => checkAnnouncement(goodAnn, new Uint8Array(32) as never, spendPub))).toBe('INVALID_SCALAR');
   });
 });
 

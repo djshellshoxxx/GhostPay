@@ -2,6 +2,7 @@ import {
   classifyPayload,
   MAX_PAYLOAD_CHARS,
   sanitizeInput,
+  snapshotPayloadPolicy,
   type Payload,
   type PayloadErrorCode,
   type PayloadPolicy,
@@ -59,13 +60,14 @@ function parseChunk(s: string): Result<ChunkFrame, ScanErrorCode> {
  * @security Pure; no camera access. Everything is untrusted until it passes {@link classifyPayload}.
  */
 export function interpretScan(raw: unknown, policy: PayloadPolicy): Result<ScanOutcome, ScanErrorCode> {
-  const clean = sanitizeInput(raw, policy.maxChars ?? 4096);
+  const pol = snapshotPayloadPolicy(policy);
+  const clean = sanitizeInput(raw, pol.maxChars ?? 4096);
   if (!clean.ok) return clean;
   if (clean.value.startsWith(CHUNK_PREFIX)) {
     const c = parseChunk(clean.value);
     return c.ok ? ok({ type: 'chunk', chunk: c.value }) : c;
   }
-  const p = classifyPayload(clean.value, policy);
+  const p = classifyPayload(clean.value, pol);
   return p.ok ? ok({ type: 'payload', payload: p.value }) : p;
 }
 
@@ -75,6 +77,31 @@ export interface AssemblyState {
   readonly total: number;
   readonly startedAt: number;
   readonly parts: readonly (string | null)[];
+}
+
+function snapshotState(s: AssemblyState): AssemblyState | null {
+  try {
+    if (typeof s !== 'object' || s === null || Array.isArray(s)) return null;
+    const id = s.id;
+    const total = s.total;
+    const startedAt = s.startedAt;
+    const rawParts: unknown = s.parts;
+    if (typeof id !== 'string' || !/^[a-z0-9]{6,16}$/.test(id)) return null;
+    if (typeof total !== 'number' || !Number.isInteger(total) || total < 2 || total > MAX_CHUNKS) return null;
+    if (typeof startedAt !== 'number' || !Number.isFinite(startedAt) || startedAt < 0) return null;
+    if (!Array.isArray(rawParts) || rawParts.length !== total) return null;
+    const rawList: readonly unknown[] = rawParts;
+    const parts: (string | null)[] = [];
+    for (let i = 0; i < total; i++) {
+      if (!Object.hasOwn(rawList, i)) return null;
+      const p = rawList[i];
+      if (p !== null && typeof p !== 'string') return null;
+      parts.push(p);
+    }
+    return { id, total, startedAt, parts };
+  } catch {
+    return null;
+  }
 }
 
 /** Result of feeding one frame to {@link addScan}. */
@@ -132,13 +159,21 @@ export function addScan(
   policy: PayloadPolicy,
   nowMs: number,
 ): Result<AddScanValue, ScanErrorCode> {
-  const scan = interpretScan(raw, policy);
+  if (typeof nowMs !== 'number' || !Number.isFinite(nowMs) || nowMs < 0) {
+    throw new TypeError('invalid timestamp');
+  }
+  const pol = snapshotPayloadPolicy(policy);
+  const scan = interpretScan(raw, pol);
   if (!scan.ok) return scan;
   if (scan.value.type === 'payload') return ok({ status: 'payload', payload: scan.value.payload });
+  let cur: AssemblyState | null = null;
+  if (state !== null) {
+    cur = snapshotState(state);
+    if (cur === null) return err('bad-chunk');
+  }
   const c = scan.value.chunk;
-  let cur = state;
   let restarted = false;
-  if (cur !== null && nowMs - cur.startedAt > ASSEMBLY_TTL_MS) {
+  if (cur !== null && (nowMs < cur.startedAt || nowMs - cur.startedAt > ASSEMBLY_TTL_MS)) {
     cur = null;
     restarted = true;
   }
@@ -160,7 +195,7 @@ export function addScan(
   if (parts.some((p) => p === null)) return ok(progress(next, false, restarted));
   const joined = parts.join('');
   if (joined.startsWith(CHUNK_PREFIX)) return err('nested-chunk');
-  const p = classifyPayload(joined, { ...policy, maxChars: MAX_PAYLOAD_CHARS });
+  const p = classifyPayload(joined, { ...pol, maxChars: MAX_PAYLOAD_CHARS });
   return p.ok ? ok({ status: 'complete', payload: p.value }) : p;
 }
 

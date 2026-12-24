@@ -75,3 +75,17 @@ export { PROFILE_LABELS, SCAN_MODE_LABELS, RPC_MODE_LABELS, FIRST_USE_NOTICE, TO
 export type { ProfileLabel } from './claims.js';
 export { parseTargetUrl } from './url.js';
 export type { Target, TargetUrlOptions } from './url.js';
+export { DEFAULT_TOR_PROXY_URL, DEFAULT_TOR_CONFIG, parseTorConfig, parseTorEnv } from './torConfig.js';
+export type { TorConfig, TorConfigInput } from './torConfig.js';
+export { requestOverTunnel, postOverTunnel } from './request.js';
+export type { RequestLimits, TunnelRequestOptions, TunnelResponse, OpenTunnel, TlsExtras } from './request.js';
+export { createTorTransportFactory } from './torFactory.js';
+export type { TorTransportFactory, TorFactoryOptions, TorFetchDefaults } from './torFactory.js';
+export {
+  IDEMPOTENT_RPC_METHODS,
+  isIdempotentJsonRpcBody,
+  isTorRetryableError,
+  createResilientTorTransport,
+  createResilientTorFetch,
+} from './resilience.js';
+export type { TorResilienceOptions } from './resilience.js';

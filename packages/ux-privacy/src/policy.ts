@@ -120,7 +120,7 @@ function issue(severity: IssueSeverity, code: string, field: string, message: st
 
 /** @internal Validates an address; mixed case is accepted but its checksum is not verified here. */
 function checkAddress(value: unknown, field: string, out: PolicyIssue[], allowZero = false): string | null {
-  if (typeof value !== 'string' || !ADDR_RE.test(value)) {
+  if (typeof value !== 'string' || value.length !== 42 || !ADDR_RE.test(value)) {
     out.push(issue('error', 'INVALID_ADDRESS', field, 'This is not a valid 0x address (40 hex characters).'));
     return null;
   }
@@ -160,7 +160,7 @@ function checkLabel(value: unknown, field: string, out: PolicyIssue[]): void {
 
 /** @internal Plain-language duration, largest units first, at most two parts. */
 export function formatDuration(seconds: bigint): string {
-  if (seconds < 0n) return fail('seconds');
+  if (typeof seconds !== 'bigint' || seconds < 0n) return fail('seconds');
   const units: readonly (readonly [bigint, string])[] = [
     [86400n, 'day'],
     [3600n, 'hour'],
@@ -198,40 +198,168 @@ export function formatUnits(amount: bigint, decimals: number): string {
   if (!Number.isInteger(decimals) || decimals < 0 || decimals > 36) return fail('decimals');
   const s = amount.toString().padStart(decimals + 1, '0');
   const whole = s.slice(0, s.length - decimals);
-  const frac = s.slice(s.length - decimals).replace(/0+$/, '');
+  const fractionStart = s.length - decimals;
+  let fractionEnd = s.length;
+  while (fractionEnd > fractionStart && s[fractionEnd - 1] === '0') fractionEnd -= 1;
+  const frac = s.slice(fractionStart, fractionEnd);
   return frac === '' ? whole : `${whole}.${frac}`;
 }
 
 /** @internal */
 export function shortAddress(a: string): string {
+  if (typeof a !== 'string') return fail('address');
   return `${a.slice(0, 6)}…${a.slice(-4)}`;
 }
 
-/**
- * Validates a friendly policy against the rules of the official factory plus honesty checks.
- *
- * @remarks Mirrors `validatePolicy` and `buildLimitsTree` of policy-scheme (non-zero destination,
- * time-lock 1 hour to 30 days, positive limits, non-zero window for limited rows, no duplicate
- * tokens). Allowlists and guardians are accepted as data but flagged `NOT_ENFORCED`: the scheme
- * has a single destination and no guardian role. Pure; never throws on bad input, it reports.
- *
- * @param p Untrusted policy.
- * @returns All findings; `ok` is false if any is an error.
- * @security A policy this function rejects would make funds unrecoverable if published (the factory
- * refuses it). Unenforced features must never be presented as protections.
- */
-export function validateFriendlyPolicy(p: FriendlyPolicy): PolicyValidation {
-  const out: PolicyIssue[] = [];
-  if (typeof p !== 'object' || p === null) {
+interface RawLimitRow {
+  readonly token: unknown;
+  readonly symbol: unknown;
+  readonly decimals: unknown;
+  readonly limit: unknown;
+  readonly windowSeconds: unknown;
+}
+
+interface RawGuardian {
+  readonly address: unknown;
+  readonly label: unknown;
+}
+
+interface RawPolicySnapshot {
+  readonly name: unknown;
+  readonly destination: unknown;
+  readonly timeLockSeconds: unknown;
+  readonly spendLimits: readonly (RawLimitRow | null)[] | null;
+  readonly allowlist: readonly unknown[] | null | undefined;
+  readonly guardians: readonly (RawGuardian | null)[] | null | undefined;
+  readonly guardianThreshold: unknown;
+}
+
+interface ValidatedSpendLimit {
+  readonly token: string;
+  readonly symbol: string;
+  readonly decimals: number;
+  readonly limit: bigint | 'unlimited';
+  readonly windowSeconds: bigint;
+}
+
+interface ValidatedPolicySnapshot {
+  readonly name: string | undefined;
+  readonly destination: string;
+  readonly timeLockSeconds: bigint;
+  readonly spendLimits: readonly ValidatedSpendLimit[];
+  readonly allowlistCount: number;
+  readonly guardianSummary: { readonly count: number; readonly threshold: number } | null;
+}
+
+type PolicyCheckResult =
+  | { readonly ok: true; readonly validation: PolicyValidation; readonly snapshot: ValidatedPolicySnapshot }
+  | { readonly ok: false; readonly validation: PolicyValidation };
+
+/** @internal Plain objects only (including null-prototype), excluding arrays and built-ins. */
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== 'object' || value === null) return false;
+  if (Array.isArray(value)) return false;
+  const proto: unknown = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+
+/** @internal Reads dense array elements at most once up to maxLen; sparse holes become undefined. */
+function readDenseElements(arr: unknown, maxLen: number): readonly unknown[] | null {
+  if (!Array.isArray(arr)) return null;
+  const len: unknown = arr.length;
+  if (typeof len !== 'number' || !Number.isSafeInteger(len) || len < 0 || len > maxLen) return null;
+  const items: unknown[] = [];
+  for (let i = 0; i < len; i += 1) {
+    items.push(Object.hasOwn(arr, String(i)) ? arr[i] : undefined);
+  }
+  return items;
+}
+
+/** @internal Reads an own property at most once without consulting Object.prototype. */
+function readOwn(obj: Record<string, unknown>, key: string): unknown {
+  return Object.hasOwn(obj, key) ? obj[key] : undefined;
+}
+
+/** @internal Single-read snapshot of untrusted policy input inside try/catch; returns null on non-plain or throwing input. */
+function snapshotPolicy(p: unknown): RawPolicySnapshot | null {
+  try {
+    if (!isPlainObject(p)) return null;
+    const name: unknown = readOwn(p, 'name');
+    const destination: unknown = readOwn(p, 'destination');
+    const timeLockSeconds: unknown = readOwn(p, 'timeLockSeconds');
+
+    const rawLimits: unknown = readOwn(p, 'spendLimits');
+    const rawLimitElements = readDenseElements(rawLimits, MAX_LIMITS);
+    const spendLimits =
+      rawLimitElements === null
+        ? null
+        : rawLimitElements.map((item): RawLimitRow | null =>
+            isPlainObject(item)
+              ? {
+                  token: readOwn(item, 'token'),
+                  symbol: readOwn(item, 'symbol'),
+                  decimals: readOwn(item, 'decimals'),
+                  limit: readOwn(item, 'limit'),
+                  windowSeconds: readOwn(item, 'windowSeconds'),
+                }
+              : null,
+          );
+
+    const rawAllowlist: unknown = readOwn(p, 'allowlist');
+    const allowlist = rawAllowlist === undefined ? undefined : readDenseElements(rawAllowlist, MAX_ALLOWLIST);
+
+    const rawGuardians: unknown = readOwn(p, 'guardians');
+    let guardians: readonly (RawGuardian | null)[] | null | undefined;
+    if (rawGuardians === undefined) {
+      guardians = undefined;
+    } else {
+      const rawGuardianElements = readDenseElements(rawGuardians, MAX_GUARDIANS);
+      guardians =
+        rawGuardianElements === null
+          ? null
+          : rawGuardianElements.map((item): RawGuardian | null =>
+              isPlainObject(item)
+                ? {
+                    address: readOwn(item, 'address'),
+                    label: readOwn(item, 'label'),
+                  }
+                : null,
+            );
+    }
+
+    const guardianThreshold: unknown = readOwn(p, 'guardianThreshold');
+    return {
+      name,
+      destination,
+      timeLockSeconds,
+      spendLimits,
+      allowlist,
+      guardians,
+      guardianThreshold,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** @internal Validates a single-read policy snapshot and returns both findings and normalized data when valid. */
+function validateAndSnapshotPolicy(p: FriendlyPolicy): PolicyCheckResult {
+  const raw = snapshotPolicy(p);
+  if (raw === null) {
     return {
       ok: false,
-      issues: [issue('error', 'INVALID_POLICY', 'policy', 'The policy is missing or malformed.')],
+      validation: {
+        ok: false,
+        issues: [issue('error', 'INVALID_POLICY', 'policy', 'The policy is missing or malformed.')],
+      },
     };
   }
-  checkLabel(p.name, 'name', out);
-  const dest = checkAddress(p.destination, 'destination', out);
 
-  const t = p.timeLockSeconds;
+  const out: PolicyIssue[] = [];
+  checkLabel(raw.name, 'name', out);
+  const dest = checkAddress(raw.destination, 'destination', out);
+
+  const t = raw.timeLockSeconds;
   if (typeof t !== 'bigint' || t < MIN_TIMELOCK_SECONDS || t > MAX_TIMELOCK_SECONDS) {
     out.push(
       issue(
@@ -252,12 +380,12 @@ export function validateFriendlyPolicy(p: FriendlyPolicy): PolicyValidation {
     );
   }
 
-  const limits: unknown = p.spendLimits;
-  if (!Array.isArray(limits) || limits.length > MAX_LIMITS) {
+  const validatedLimits: ValidatedSpendLimit[] = [];
+  if (raw.spendLimits === null) {
     out.push(
       issue('error', 'INVALID_LIMITS', 'spendLimits', 'Spend limits must be a list of at most 50 rows.'),
     );
-  } else if (limits.length === 0) {
+  } else if (raw.spendLimits.length === 0) {
     out.push(
       issue(
         'warning',
@@ -268,24 +396,30 @@ export function validateFriendlyPolicy(p: FriendlyPolicy): PolicyValidation {
     );
   } else {
     const seen = new Set<string>();
-    p.spendLimits.forEach((l, i) => {
+    for (const [i, l] of raw.spendLimits.entries()) {
       const f = `spendLimits[${String(i)}]`;
-      const tok = typeof l === 'object' && l !== null ? checkAddress(l.token, `${f}.token`, out, true) : null;
-      if (typeof l !== 'object' || l === null) {
+      if (l === null) {
         out.push(issue('error', 'INVALID_LIMITS', f, 'This limit row is malformed.'));
-        return;
+        continue;
       }
+      const tok = checkAddress(l.token, `${f}.token`, out, true);
       if (tok !== null) {
         if (seen.has(tok))
           out.push(issue('error', 'DUPLICATE_TOKEN', `${f}.token`, 'Each token may appear only once.'));
         seen.add(tok);
       }
-      if (typeof l.symbol !== 'string' || !SYMBOL_RE.test(l.symbol)) {
+      const sym =
+        typeof l.symbol === 'string' && l.symbol.length <= 12 && SYMBOL_RE.test(l.symbol) ? l.symbol : null;
+      if (sym === null) {
         out.push(
           issue('error', 'INVALID_SYMBOL', `${f}.symbol`, 'Symbols are 1-12 letters, digits or $ . -'),
         );
       }
-      if (!Number.isInteger(l.decimals) || l.decimals < 0 || l.decimals > 36) {
+      const dec =
+        typeof l.decimals === 'number' && Number.isInteger(l.decimals) && l.decimals >= 0 && l.decimals <= 36
+          ? l.decimals
+          : null;
+      if (dec === null) {
         out.push(
           issue(
             'error',
@@ -295,9 +429,16 @@ export function validateFriendlyPolicy(p: FriendlyPolicy): PolicyValidation {
           ),
         );
       }
-      if (l.limit !== 'unlimited') {
+      let validLimit: bigint | 'unlimited' | null = null;
+      let validWindow: bigint | null = null;
+      if (l.limit === 'unlimited') {
+        validLimit = 'unlimited';
+        validWindow = 0n;
+      } else {
         if (typeof l.limit !== 'bigint' || l.limit < 1n || l.limit >= UNLIMITED_LIMIT) {
           out.push(issue('error', 'INVALID_LIMIT', `${f}.limit`, 'The limit must be greater than zero.'));
+        } else {
+          validLimit = l.limit;
         }
         if (
           typeof l.windowSeconds !== 'bigint' ||
@@ -307,9 +448,20 @@ export function validateFriendlyPolicy(p: FriendlyPolicy): PolicyValidation {
           out.push(
             issue('error', 'INVALID_WINDOW', `${f}.windowSeconds`, 'The window must be at least 1 second.'),
           );
+        } else {
+          validWindow = l.windowSeconds;
         }
       }
-    });
+      if (tok !== null && sym !== null && dec !== null && validLimit !== null && validWindow !== null) {
+        validatedLimits.push({
+          token: tok,
+          symbol: sym,
+          decimals: dec,
+          limit: validLimit,
+          windowSeconds: validWindow,
+        });
+      }
+    }
     out.push(
       issue(
         'info',
@@ -320,9 +472,9 @@ export function validateFriendlyPolicy(p: FriendlyPolicy): PolicyValidation {
     );
   }
 
-  if (p.allowlist !== undefined) {
-    const list: unknown = p.allowlist;
-    if (!Array.isArray(list) || list.length > MAX_ALLOWLIST) {
+  let allowlistCount = 0;
+  if (raw.allowlist !== undefined) {
+    if (raw.allowlist === null) {
       out.push(
         issue(
           'error',
@@ -331,9 +483,10 @@ export function validateFriendlyPolicy(p: FriendlyPolicy): PolicyValidation {
           'The allowlist must be a list of at most 50 addresses.',
         ),
       );
-    } else if (list.length > 0) {
+    } else if (raw.allowlist.length > 0) {
+      allowlistCount = raw.allowlist.length;
       const set = new Set<string>();
-      (list as unknown[]).forEach((a, i) => {
+      for (const [i, a] of raw.allowlist.entries()) {
         const x = checkAddress(a, `allowlist[${String(i)}]`, out);
         if (x !== null) {
           if (set.has(x))
@@ -342,7 +495,7 @@ export function validateFriendlyPolicy(p: FriendlyPolicy): PolicyValidation {
             );
           set.add(x);
         }
-      });
+      }
       if (dest !== null && !set.has(dest)) {
         out.push(
           issue(
@@ -366,17 +519,17 @@ export function validateFriendlyPolicy(p: FriendlyPolicy): PolicyValidation {
     }
   }
 
-  if (p.guardians !== undefined) {
-    const gl: unknown = p.guardians;
-    if (!Array.isArray(gl) || gl.length > MAX_GUARDIANS) {
+  let guardianSummary: { readonly count: number; readonly threshold: number } | null = null;
+  if (raw.guardians !== undefined) {
+    if (raw.guardians === null) {
       out.push(issue('error', 'INVALID_GUARDIANS', 'guardians', 'Guardians must be a list of at most 10.'));
-    } else if (gl.length > 0) {
+    } else if (raw.guardians.length > 0) {
       const set = new Set<string>();
-      p.guardians.forEach((g, i) => {
+      for (const [i, g] of raw.guardians.entries()) {
         const f = `guardians[${String(i)}]`;
-        if (typeof g !== 'object' || g === null) {
+        if (g === null) {
           out.push(issue('error', 'INVALID_GUARDIANS', f, 'This guardian entry is malformed.'));
-          return;
+          continue;
         }
         const x = checkAddress(g.address, `${f}.address`, out);
         checkLabel(g.label, `${f}.label`, out);
@@ -394,9 +547,9 @@ export function validateFriendlyPolicy(p: FriendlyPolicy): PolicyValidation {
             );
           set.add(x);
         }
-      });
-      const th = p.guardianThreshold;
-      if (th === undefined || !Number.isInteger(th) || th < 1 || th > gl.length) {
+      }
+      const th = raw.guardianThreshold;
+      if (typeof th !== 'number' || !Number.isInteger(th) || th < 1 || th > raw.guardians.length) {
         out.push(
           issue(
             'error',
@@ -405,6 +558,8 @@ export function validateFriendlyPolicy(p: FriendlyPolicy): PolicyValidation {
             'The approvals needed must be between 1 and the number of guardians.',
           ),
         );
+      } else {
+        guardianSummary = { count: raw.guardians.length, threshold: th };
       }
       out.push(
         issue(
@@ -414,12 +569,45 @@ export function validateFriendlyPolicy(p: FriendlyPolicy): PolicyValidation {
           'Guardians are not part of the current scheme and are not enforced on-chain.',
         ),
       );
+    } else if (raw.guardianThreshold !== undefined) {
+      out.push(issue('error', 'INVALID_THRESHOLD', 'guardianThreshold', 'A threshold needs guardians.'));
     }
-  } else if (p.guardianThreshold !== undefined) {
+  } else if (raw.guardianThreshold !== undefined) {
     out.push(issue('error', 'INVALID_THRESHOLD', 'guardianThreshold', 'A threshold needs guardians.'));
   }
 
-  return { ok: !out.some((x) => x.severity === 'error'), issues: out };
+  const ok = !out.some((x) => x.severity === 'error');
+  const validation: PolicyValidation = { ok, issues: out };
+  if (!ok) return { ok: false, validation };
+  return {
+    ok: true,
+    validation,
+    snapshot: {
+      name: typeof raw.name === 'string' ? raw.name : undefined,
+      destination: dest as string,
+      timeLockSeconds: t as bigint,
+      spendLimits: validatedLimits,
+      allowlistCount,
+      guardianSummary,
+    },
+  };
+}
+
+/**
+ * Validates a friendly policy against the rules of the official factory plus honesty checks.
+ *
+ * @remarks Mirrors `validatePolicy` and `buildLimitsTree` of policy-scheme (non-zero destination,
+ * time-lock 1 hour to 30 days, positive limits, non-zero window for limited rows, no duplicate
+ * tokens). Allowlists and guardians are accepted as data but flagged `NOT_ENFORCED`: the scheme
+ * has a single destination and no guardian role. Pure; never throws on bad input, it reports.
+ *
+ * @param p Untrusted policy.
+ * @returns All findings; `ok` is false if any is an error.
+ * @security A policy this function rejects would make funds unrecoverable if published (the factory
+ * refuses it). Unenforced features must never be presented as protections.
+ */
+export function validateFriendlyPolicy(p: FriendlyPolicy): PolicyValidation {
+  return validateAndSnapshotPolicy(p).validation;
 }
 
 /**
@@ -436,29 +624,29 @@ export function validateFriendlyPolicy(p: FriendlyPolicy): PolicyValidation {
  * them as protections the chain provides.
  */
 export function describePolicy(p: FriendlyPolicy): PolicyDescription {
-  const v = validateFriendlyPolicy(p);
-  if (!v.ok) return fail('policy');
+  const res = validateAndSnapshotPolicy(p);
+  if (!res.ok) return fail('policy');
+  const { validation, snapshot } = res;
   const lines: DescriptionLine[] = [];
-  const dest = p.destination.toLowerCase();
   lines.push({
     feature: 'destination',
     key: 'policy.line.destination',
-    text: `Withdrawals can only go to ${shortAddress(dest)}.`,
+    text: `Withdrawals can only go to ${shortAddress(snapshot.destination)}.`,
     enforcement: 'onchain',
   });
   lines.push({
     feature: 'timeLock',
     key: 'policy.line.timeLock',
-    text: `Every withdrawal waits ${formatDuration(p.timeLockSeconds)} before it can complete, and can be cancelled meanwhile.`,
+    text: `Every withdrawal waits ${formatDuration(snapshot.timeLockSeconds)} before it can complete, and can be cancelled meanwhile.`,
     enforcement: 'onchain',
   });
   lines.push({
     feature: 'destinationChange',
     key: 'policy.line.destinationChange',
-    text: `Changing the destination waits ${formatDuration(p.timeLockSeconds * 2n)} (twice the time-lock).`,
+    text: `Changing the destination waits ${formatDuration(snapshot.timeLockSeconds * 2n)} (twice the time-lock).`,
     enforcement: 'onchain',
   });
-  if (p.spendLimits.length === 0) {
+  if (snapshot.spendLimits.length === 0) {
     lines.push({
       feature: 'spendLimit',
       key: 'policy.line.noLimits',
@@ -466,11 +654,11 @@ export function describePolicy(p: FriendlyPolicy): PolicyDescription {
       enforcement: 'onchain',
     });
   }
-  for (const l of p.spendLimits) {
+  for (const l of snapshot.spendLimits) {
     const who =
-      l.token.toLowerCase() === NATIVE_TOKEN
+      l.token === NATIVE_TOKEN
         ? `${l.symbol} (native coin)`
-        : `${l.symbol} (${shortAddress(l.token.toLowerCase())})`;
+        : `${l.symbol} (${shortAddress(l.token)})`;
     const text =
       l.limit === 'unlimited'
         ? `${who}: no limit.`
@@ -482,33 +670,31 @@ export function describePolicy(p: FriendlyPolicy): PolicyDescription {
       enforcement: 'onchain',
     });
   }
-  const allow = p.allowlist ?? [];
-  if (allow.length > 0) {
+  if (snapshot.allowlistCount > 0) {
     lines.push({
       feature: 'allowlist',
       key: 'policy.line.allowlist',
-      text: `You listed ${String(allow.length)} approved recipient(s); the scheme itself only enforces the single destination above.`,
+      text: `You listed ${String(snapshot.allowlistCount)} approved recipient(s); the scheme itself only enforces the single destination above.`,
       enforcement: 'notEnforced',
     });
   }
-  const gs = p.guardians ?? [];
-  if (gs.length > 0) {
+  if (snapshot.guardianSummary !== null) {
     lines.push({
       feature: 'guardians',
       key: 'policy.line.guardians',
-      text: `${String(p.guardianThreshold ?? 0)} of ${String(gs.length)} guardians would need to approve, but this is not enforced on-chain.`,
+      text: `${String(snapshot.guardianSummary.threshold)} of ${String(snapshot.guardianSummary.count)} guardians would need to approve, but this is not enforced on-chain.`,
       enforcement: 'notEnforced',
     });
   }
-  const limited = p.spendLimits.filter((l) => l.limit !== 'unlimited').length;
+  const limited = snapshot.spendLimits.filter((l) => l.limit !== 'unlimited').length;
   const headline =
-    `${p.name !== undefined && p.name !== '' ? `${p.name}: ` : ''}` +
-    `pays out to one destination after a ${formatDuration(p.timeLockSeconds)} wait, ` +
+    `${snapshot.name !== undefined && snapshot.name !== '' ? `${snapshot.name}: ` : ''}` +
+    `pays out to one destination after a ${formatDuration(snapshot.timeLockSeconds)} wait, ` +
     (limited > 0 ? `with ${String(limited)} spend limit(s).` : 'with no spend limit.');
   return Object.freeze({
     headline,
     lines: Object.freeze(lines),
-    warnings: Object.freeze(v.issues.filter((x) => x.severity !== 'info')),
+    warnings: Object.freeze(validation.issues.filter((x) => x.severity !== 'info')),
   });
 }
 
@@ -523,14 +709,16 @@ export function describePolicy(p: FriendlyPolicy): PolicyDescription {
  * @security Pure data; the caller must pass the result through policy-scheme's own validation.
  */
 export function toSchemePolicyInput(p: FriendlyPolicy): SchemePolicyInput {
-  if (!validateFriendlyPolicy(p).ok) return fail('policy');
+  const res = validateAndSnapshotPolicy(p);
+  if (!res.ok) return fail('policy');
+  const { snapshot } = res;
   return {
-    destination: p.destination.toLowerCase(),
-    delaySeconds: p.timeLockSeconds,
-    limits: p.spendLimits.map((l) =>
+    destination: snapshot.destination,
+    delaySeconds: snapshot.timeLockSeconds,
+    limits: snapshot.spendLimits.map((l) =>
       l.limit === 'unlimited'
-        ? { token: l.token.toLowerCase(), limit: UNLIMITED_LIMIT, windowSeconds: 0n }
-        : { token: l.token.toLowerCase(), limit: l.limit, windowSeconds: l.windowSeconds },
+        ? { token: l.token, limit: UNLIMITED_LIMIT, windowSeconds: 0n }
+        : { token: l.token, limit: l.limit, windowSeconds: l.windowSeconds },
     ),
   };
 }

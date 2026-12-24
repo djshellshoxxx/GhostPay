@@ -128,12 +128,18 @@ describe('direct payment evidence against compiled local router (anvil)', () => 
       const feeAfter = native ? await p.getBalance({ address: FEE_RECIPIENT }) : await p.readContract({ address: TOKEN, abi: erc20, functionName: 'balanceOf', args: [FEE_RECIPIENT] });
       const received = native ? await p.getBalance({ address: claim.stealthAddress }) : await p.readContract({ address: TOKEN, abi: erc20, functionName: 'balanceOf', args: [claim.stealthAddress] });
       expect(feeAfter - feeBefore).toBe(split.fee); expect(received).toBe(split.net);
-      const blockReads: bigint[] = []; const requests: string[] = [];
-      const traced: RpcClient = { ...rpc, getBlock: (number) => { blockReads.push(number); return rpc.getBlock(number); }, request: (method, params) => { requests.push(method); return rpc.request(method, params); } };
+      const blockReads: (bigint | 'head')[] = []; const requests: string[] = [];
+      const traced: RpcClient = {
+        ...rpc,
+        blockNumber: () => { blockReads.push('head'); return rpc.blockNumber(); },
+        getBlock: (number) => { blockReads.push(number); return rpc.getBlock(number); },
+        request: (method, params) => { requests.push(method); return rpc.request(method, params); },
+      };
       const pending = await verify(claim, traced);
       expect(pending).toMatchObject({ status: 'received', final: false, confirmations: 1n });
       expect(pending.evidence).toEqual(native ? ['router-caller', 'block-hash', 'receipt'] : ['router-caller', 'block-hash', 'receipt', 'transfer-log']);
-      expect(blockReads).toEqual([claim.announcement.blockNumber, claim.announcement.blockNumber]);
+      const height = claim.announcement.blockNumber;
+      expect(blockReads).toEqual(['head', height, height, 'head', height]);
       expect(requests.sort()).toEqual(['eth_getTransactionByHash', 'eth_getTransactionReceipt']);
       expect(pending.evidenceBinding).toMatch(/^0x[0-9a-f]{64}$/);
       if (!native) {
@@ -225,6 +231,29 @@ describe('direct payment evidence against compiled local router (anvil)', () => 
       expect((await rpc.getBlock(claim.announcement.blockNumber))?.hash).not.toBe(claim.announcement.blockHash);
       expect((await verify(claim)).status).toBe('unverified-claim');
       expect(await rpc.request('eth_getTransactionReceipt', [claim.announcement.transactionHash])).toBeNull();
+    });
+
+    it('withholds credit when Anvil replaces a deep payment during the last head lookup', async () => {
+      const snapshot = await rpc.request('evm_snapshot', []);
+      const { claim } = await sendPayment(true);
+      await rpc.request('anvil_mine', [`0x${chain.finalityDepth.toString(16)}`]);
+      expect(await verify(claim)).toMatchObject({ status: 'received', final: true });
+      let reads = 0;
+      const client: RpcClient = { ...rpc, blockNumber: async () => {
+        if (++reads === 2) {
+          await rpc.request('evm_revert', [snapshot]);
+          await rpc.request('anvil_mine', [`0x${(chain.finalityDepth + 1).toString(16)}`]);
+        }
+        return rpc.blockNumber();
+      } };
+      const consumedTransfers = new Set<string>();
+      const result = await verify(claim, client, { consumedTransfers });
+      expect(reads).toBe(2);
+      expect(await rpc.request('eth_getTransactionReceipt', [claim.announcement.transactionHash])).toBeNull();
+      expect(await rpc.blockNumber()).toBe(claim.announcement.blockNumber + BigInt(chain.finalityDepth));
+      expect(result).toMatchObject({ status: 'unverified-claim', confirmations: 0n, final: false });
+      expect(result.evidenceId).toBeUndefined();
+      expect(consumedTransfers.size).toBe(0);
     });
   });
 });

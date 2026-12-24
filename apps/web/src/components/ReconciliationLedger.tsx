@@ -1,6 +1,6 @@
 import { findChain, tokensForChain } from '@ghostpay/chain-adapters';
-import { createInvoicePaymentSummarizer } from '@ghostpay/ux-vault/portable';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createInvoicePaymentSummarizer, sha256Hex } from '@ghostpay/ux-vault/portable';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Field, Mono, Notice, downloadText } from './Common';
 import { InvoicePaymentSummary } from './InvoicePaymentSummary';
 import { SOURCE_TRANSLATOR, useI18nOptional } from '../i18n/context';
@@ -8,11 +8,12 @@ import {
   clearReconciliationRecords,
   exportUntrustedLegacyReconciliation,
   readReconciliationRecords,
+  recordFromObservedMatch,
   recordFromVerifiedMatch,
   searchReconciliationRecords,
   type ReconciliationRecord,
 } from '../lib/reconciliationLedger';
-import { proposeInvoiceMatch, type MatchProposal, type RegisteredInvoice } from '../lib/reconciliationMatch';
+import { matchesInvoiceEvidence, proposeInvoiceMatch, type MatchProposal, type RegisteredInvoice } from '../lib/reconciliationMatch';
 import {
   createCurrentReconciliationVault,
   MAX_VAULT_BYTES,
@@ -24,11 +25,16 @@ import {
   type VaultRecord,
 } from '../lib/reconciliationVault';
 import { getSessionPublic, subscribeSession } from '../lib/session';
+import { subscribeAppLock } from '../lib/appLock';
 import type { ScanMatch } from '../lib/scanClient';
 import { formatUnits } from '../lib/format';
 import { UserFacingError, userMessage } from '../lib/errors';
 import type { MessageKey } from '../i18n/catalog';
 import type { Translator } from '../i18n/translator';
+
+/** The same capacity warnings apply to preview and to a merge that no longer fits at activation. */
+const RECORD_LIMIT_KEY = 'error.reconciliationVault.thisBackupWouldExceedTheReconciliationRecordLimit' satisfies MessageKey;
+const ARCHIVE_LIMIT_KEY = 'error.reconciliationVault.thisBackupWouldExceedTheInvoiceRegistrationOrReceiptArchive' satisfies MessageKey;
 
 function publicLedgerError(error: unknown): UserFacingError {
   return error instanceof UserFacingError ? error : new UserFacingError({ key: 'ledger.error.actionFailed' });
@@ -39,6 +45,8 @@ export interface ReconciliationLedgerProps {
   readonly sellerKeyId: string | undefined;
   readonly matches: readonly ScanMatch[];
   readonly scanMatchesCurrentScope: boolean;
+  readonly freshLateMatches?: readonly ScanMatch[] | undefined;
+  readonly verifyLateEvidence?: ((match: ScanMatch) => Promise<boolean>) | undefined;
   readonly onAnnounce?: (message: string) => void;
 }
 function assetLabel(record: ReconciliationRecord, t: Translator['t']): string {
@@ -61,11 +69,25 @@ function ProposalView(props: {
   readonly proposal: MatchProposal | undefined;
   readonly busy: boolean;
   readonly onConfirm: (invoiceDigest: string) => void;
+  readonly onAcceptLate?: ((invoiceDigest: string) => void) | undefined;
 }): ReactNode {
   const t = useI18nOptional()?.t ?? SOURCE_TRANSLATOR.t;
   const proposal = props.proposal;
   if (proposal === undefined) return null;
   if (proposal.kind === 'none') return <p className="hint">{t('ledger.ui.noRegisteredInvoiceMatchesThisPayment')}</p>;
+  if (proposal.kind === 'ambiguous' && proposal.reason === 'late-observation') {
+    const invoice = proposal.candidates[0]!;
+    return (
+      <Notice kind="warn" title={t('ledger.late.verified')}>
+        <p>{t('ledger.ambiguity.late')} <Mono>{invoice.invoiceDigest}</Mono></p>
+        <p>{t('ledger.late.decision')}</p>
+        {props.onAcceptLate === undefined
+          ? <p>{t('ledger.late.rescan')}</p>
+          : <button type="button" className="btn" disabled={props.busy}
+              onClick={() => props.onAcceptLate?.(invoice.invoiceDigest)}>{t('ledger.late.accept')}</button>}
+      </Notice>
+    );
+  }
   if (proposal.kind === 'ambiguous')
     return (
       <Notice kind="warn" title={t('ledger.ui.ambiguousInvoiceMatchNotConfirmed')}>
@@ -97,6 +119,7 @@ function MatchLedgerAction(props: {
   readonly onError: (error: UserFacingError) => void;
   readonly proposal: MatchProposal | undefined;
   readonly onConfirm: (invoiceDigest: string) => void;
+  readonly onAcceptLate?: ((invoiceDigest: string) => void) | undefined;
 }): ReactNode {
   const t = useI18nOptional()?.t ?? SOURCE_TRANSLATOR.t;
   const [invoiceDigest, setInvoiceDigest] = useState('');
@@ -108,8 +131,10 @@ function MatchLedgerAction(props: {
     match.announcement.transactionHash === undefined
   )
     return null;
+  const late = props.proposal?.kind === 'ambiguous' && props.proposal.reason === 'late-observation';
   return (
     <div className="ledger-save">
+      {!late && <>
       <Field
         label={t('ledger.ui.invoiceDigestOptionalManualLink')}
         hint={t('ledger.ui.yourAnnotationOnlyTheInvoiceIsNotOpenedOrChecked')}
@@ -142,14 +167,44 @@ function MatchLedgerAction(props: {
           }
         }}
       >{t('ledger.ui.addVerifiedPaymentToLedger')}</button>
+      </>}
       <ProposalView
         proposal={props.proposal}
         busy={props.busy}
         onConfirm={props.onConfirm}
+        onAcceptLate={props.onAcceptLate}
       />
     </div>
   );
 }
+interface RawExport {
+  readonly size: number;
+  readonly digest: string;
+  readonly verified: boolean;
+}
+
+/** Keep only the download's size and checksum in UI state. Blob replaces lone surrogates, so refuse a lossy copy. */
+function identifyExport(text: string): RawExport {
+  const bytes = new Uint8Array(new TextEncoder().encode(text).buffer);
+  try {
+    if (new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes) !== text)
+      throw new UserFacingError({ key: 'ledger.unreadable.inexact' });
+    return { size: bytes.length, digest: sha256Hex(bytes), verified: false };
+  } finally {
+    bytes.fill(0);
+  }
+}
+
+async function matchesExport(file: File, exported: RawExport): Promise<boolean> {
+  if (file.size !== exported.size) return false;
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  try {
+    return bytes.length === exported.size && sha256Hex(bytes) === exported.digest;
+  } finally {
+    bytes.fill(0);
+  }
+}
+
 export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNode {
   const i18n = useI18nOptional();
   const t = i18n?.t ?? SOURCE_TRANSLATOR.t;
@@ -166,6 +221,11 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
   const [busy, setBusy] = useState(false);
   const [backup, setBackup] = useState('');
   const [preview, setPreview] = useState<ReconciliationImportPreview | undefined>();
+  // A download request alone cannot establish that the user saved a copy.
+  const [unreadable, setUnreadable] = useState(false);
+  const [rawExport, setRawExport] = useState<RawExport | undefined>();
+  const [confirmingDiscard, setConfirmingDiscard] = useState(false);
+  const unreadableRef = useRef(false);
   const vault = useRef<ReconciliationVault | undefined>(undefined);
   const revision = useRef(0);
   const mounted = useRef(true);
@@ -186,21 +246,20 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
     for (const match of props.matches) {
       if (match.chainId !== props.chainId) continue;
       try {
-        out.set(match, recordFromVerifiedMatch(match, keyId, undefined, now));
+        out.set(match, recordFromObservedMatch(match, keyId, undefined, now));
       } catch {
-        /* Unverified, claimed or hash-less matches are never proposed. */
+        /* Non-router or hash-less matches lack a compatible evidence identity. */
       }
     }
     return out;
   }, [props.matches, props.scanMatchesCurrentScope, props.sellerKeyId, props.chainId]);
-  const proposals = useMemo(() => {
-    const result = new Map<string, MatchProposal>();
-    if (invoices.length === 0) return result;
-    const stored = new Set(records.map((r) => r.id));
-    const context = [...records, ...[...currentRecords.values()].filter((r) => !stored.has(r.id))];
-    for (const record of context) result.set(record.id, proposeInvoiceMatch(record, invoices, context));
-    return result;
-  }, [records, invoices, currentRecords]);
+  const context = useMemo(() => {
+    const stored = new Set(records.map((record) => record.id));
+    return [...records, ...[...currentRecords.values()].filter((record) => !stored.has(record.id))];
+  }, [records, currentRecords]);
+  const proposals = useMemo(() => new Map(invoices.length === 0 ? [] :
+    context.map((record) => [record.id, proposeInvoiceMatch(record, invoices, context)] as const)
+  ), [context, invoices]);
   const proposalFor = (record: ReconciliationRecord | undefined): MatchProposal | undefined => {
     if (record === undefined) return undefined;
     const stored = records.find((r) => r.id === record.id);
@@ -213,6 +272,14 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
     )
       return undefined;
     return proposals.get(record.id);
+  };
+  const setRecovery = (value: boolean): void => {
+    unreadableRef.current = value;
+    setUnreadable(value);
+    if (!value) {
+      setRawExport(undefined);
+      setConfirmingDiscard(false);
+    }
   };
   const apply = (next: ReconciliationState): void => {
     setRecords(next.records);
@@ -237,9 +304,12 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
     setPreview(undefined);
     setBackup('');
     setQuery('');
+    setError(undefined);
+    setRecovery(false);
   };
-  useEffect(() => {
+  useLayoutEffect(() => {
     mounted.current = true;
+    const stopLock = subscribeAppLock(reset);
     const unsubscribe = subscribeSession(() => {
       if (mounted.current) reset();
     });
@@ -249,9 +319,10 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
       vault.current?.lock();
       vault.current = undefined;
       unsubscribe();
+      stopLock();
     };
   }, []);
-  useEffect(() => {
+  useLayoutEffect(() => {
     reset();
   }, [props.chainId, props.sellerKeyId]);
   useEffect(() => {
@@ -259,6 +330,17 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
       const current = vault.current;
       if (current === undefined) return;
       const actionRevision = revision.current;
+      if (unreadableRef.current) {
+        // Another tab may have replaced the unreadable text: leave the recovery view once it can be opened again.
+        void current.inspectStored().then(
+          (stored) => {
+            if (mounted.current && revision.current === actionRevision && vault.current === current && stored.kind !== 'unreadable')
+              setRecovery(false);
+          },
+          () => undefined,
+        );
+        return;
+      }
       const refreshId = ++readRevision.current;
       void current.readState().then(
         (next) => {
@@ -283,9 +365,32 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
     };
     return subscribeReconciliationChanges(refresh);
   }, []);
+  /**
+   * After a failed action: switch to the recovery view when the stored text really cannot be opened (a guard failure or a
+   * storage error is not that), and leave it, forgetting the export, when it can be opened again or was replaced.
+   */
+  const detectUnreadable = async (current: ReconciliationVault, guard: () => void): Promise<void> => {
+    const stored = await current.inspectStored();
+    guard();
+    if (stored.kind === 'unreadable') {
+      setRawExport(undefined);
+      setConfirmingDiscard(false);
+      if (!unreadableRef.current) {
+        setRecovery(true);
+        setUnlocked(false);
+        setReadOnly(false);
+        setRecords([]);
+        setInvoices([]);
+        setReceipts([]);
+        setPreview(undefined);
+        setError(undefined);
+      }
+    } else if (unreadableRef.current) setRecovery(false);
+  };
   const run = (
     action: (current: ReconciliationVault, guard: () => void) => Promise<void>,
     unlock = false,
+    refresh = true,
   ): void => {
     if (pending.current || props.sellerKeyId === undefined) return;
     const actionRevision = revision.current;
@@ -318,6 +423,7 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
         guard();
         await action(current, guard);
         guard();
+        if (!refresh) return;
         readGeneration = ++readRevision.current;
         const next = await current.readState();
         guard();
@@ -328,6 +434,7 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
         try {
           guard();
           setError(publicLedgerError(cause));
+          if (current !== undefined) await detectUnreadable(current, guard);
         } catch {
           if (current !== vault.current) current?.lock();
         }
@@ -353,11 +460,29 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
         throw new UserFacingError({ key: 'ledger.ui.scanEvidenceIsNoLongerCurrentRescanBeforeSavingOr' });
     };
   };
-  const confirmMatch = (record: ReconciliationRecord, invoiceDigest: string, match?: ScanMatch): void =>
+  const confirmMatch = (record: ReconciliationRecord, invoiceDigest: string, match?: ScanMatch, acceptLate = false): void =>
     run(async (current, guard) => {
-      const scanGuard = scanActionGuard(guard, match);
+      const guardMatches = scanActionGuard(guard, match);
+      const fresh = latest.current.freshLateMatches;
+      const scanGuard = (): void => {
+        guardMatches();
+        if (acceptLate && (match === undefined || fresh !== latest.current.freshLateMatches || !fresh?.includes(match)))
+          throw new UserFacingError({ key: 'ledger.ui.scanEvidenceIsNoLongerCurrentRescanBeforeSavingOr' });
+      };
       scanGuard();
-      await current.confirmProposal(record, invoiceDigest, { current: [...currentRecords.values()], guard: scanGuard });
+      if (acceptLate && match !== undefined) {
+        const verify = latest.current.verifyLateEvidence;
+        const valid = await verify?.(match).catch(() => false);
+        scanGuard();
+        if (valid !== true) {
+          await current.quarantineInvoicePayments(BigInt(record.blockNumber), scanGuard);
+          const next = await current.readState();
+          scanGuard();
+          apply(next);
+          throw new UserFacingError({ key: 'ledger.late.recheckFailed' });
+        }
+      }
+      await current.confirmProposal(record, invoiceDigest, { current: [...currentRecords.values()], guard: scanGuard, acceptLate });
       guard();
       props.onAnnounce?.(latestT.current('ledger.ui.invoiceMatchConfirmedInTheEncryptedReconciliationVault'));
     });
@@ -370,7 +495,55 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
         <Notice kind="warn">{t('ledger.ui.thisReconciliationVaultIsReadOnlyBecauseInvalidationHistoryReached')}</Notice>
       )}
       {error !== undefined && <Notice kind="error">{userMessage(error, t)}</Notice>}
-      {!unlocked ? (
+      {unreadable ? (
+        <UnreadableRecovery
+          busy={busy}
+          exported={rawExport !== undefined}
+          verified={rawExport?.verified === true}
+          confirming={confirmingDiscard}
+          onLock={reset}
+          onExport={() =>
+            run(async (current, guard) => {
+              const raw = await current.exportRaw();
+              guard();
+              const exported = identifyExport(raw);
+              downloadText('ghostpay-reconciliation-unreadable.json', raw, 'application/json');
+              guard();
+              setRawExport(exported);
+              setConfirmingDiscard(false);
+            }, false, false)
+          }
+          onVerify={(file) => {
+            if (rawExport === undefined || confirmingDiscard) return;
+            run(async (_, guard) => {
+              setRawExport({ ...rawExport, verified: false });
+              const verified = await matchesExport(file, rawExport).catch(() => false);
+              guard();
+              if (!unreadableRef.current) return;
+              if (verified) setRawExport({ ...rawExport, verified: true });
+              else setError(new UserFacingError({ key: 'ledger.unreadable.mismatch' }));
+            }, false, false);
+          }}
+          onAskDiscard={() => { if (rawExport?.verified) setConfirmingDiscard(true); }}
+          onCancel={() => setConfirmingDiscard(false)}
+          onConfirm={() => {
+            const exported = rawExport;
+            if (!exported?.verified || !confirmingDiscard) return;
+            run(async (current, guard) => {
+              // Read the exact text again for the vault's independent readability and compare-and-swap checks.
+              const raw = await current.exportRaw();
+              guard();
+              const fresh = identifyExport(raw);
+              if (fresh.size !== exported.size || fresh.digest !== exported.digest)
+                throw new UserFacingError({ key: 'error.reconciliationVault.storedReconciliationDataChangedAndWasNotDiscarded' });
+              await current.discardUnreadable(raw);
+              guard();
+              setRecovery(false);
+              props.onAnnounce?.(latestT.current('ledger.unreadable.discarded'));
+            });
+          }}
+        />
+      ) : !unlocked ? (
         <button
           type="button"
           className="btn"
@@ -427,6 +600,8 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
                   proposal={proposalFor(currentRecords.get(match))}
                   // A proposal is shown only for a match that produced a current record.
                   onConfirm={(digest) => confirmMatch(currentRecords.get(match)!, digest, match)}
+                  onAcceptLate={props.verifyLateEvidence !== undefined && props.freshLateMatches?.includes(match)
+                    ? (digest) => confirmMatch(currentRecords.get(match)!, digest, match, true) : undefined}
                   onSave={(record) =>
                     run(async (current, guard) => {
                       const scanGuard = scanActionGuard(guard, match);
@@ -455,11 +630,18 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
                       ? t('ledger.ui.invalidatedAfterAReorgDoNotRelyOnThisObservation')
                       : record.provenance === 'imported-history'
                         ? t('ledger.ui.importedHistoricalObservationUntrustedUntilIndependentlyRescanned')
-                        : t('ledger.ui.routerVerifiedWhenScannedHistoricalObservationNotCurrentPaymentProof')}
+                        : record.evidenceStatus === 'pending-at-scan'
+                          ? t('ledger.late.pending')
+                          : record.evidenceStatus === 'unverified-at-scan'
+                            ? t('ledger.late.unverified')
+                            : t('ledger.ui.routerVerifiedWhenScannedHistoricalObservationNotCurrentPaymentProof')}
                   </p>
                   {record.invoiceDigest !== undefined && (
                     <p>{t('ledger.ui.manualInvoiceLinkOrALocalMatchYouConfirmed')}<Mono>{record.invoiceDigest}</Mono>
                     </p>
+                  )}
+                  {record.lateAcceptedAt !== undefined && (
+                    <p>{t('ledger.late.decisionHistory', { time: new Date(record.lateAcceptedAt).toISOString() })}</p>
                   )}
                   <ProposalView
                     proposal={proposalFor(record)}
@@ -480,6 +662,8 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
           <InvoiceRegistry
             invoices={invoices}
             records={records}
+            context={context}
+            proposals={proposals}
             sellerKeyId={props.sellerKeyId}
             chainId={props.chainId}
             busy={busy}
@@ -533,6 +717,8 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
                   const backupId = ++backupRevision.current;
                   setPreview(undefined);
                   if (file === undefined) return;
+                  setBackup('');
+                  setError(undefined);
                   if (file.size > MAX_VAULT_BYTES) {
                     setError(new UserFacingError({ key: 'ledger.ui.encryptedReconciliationBackupExceedsItsSafetyLimit' }));
                     return;
@@ -576,26 +762,47 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
           >{t('ledger.ui.previewEncryptedBackup')}</button>
           {preview !== undefined && (
             <div className="panel">
-              {preview.readOnly && (
-                <Notice kind="warn">{t('ledger.ui.activationWillMakeThisVaultReadOnlyThisBackupOr')}</Notice>
+              {preview.overArchiveLimit || preview.overRecordLimit ? (
+                <>
+                  <Notice kind="warn">{preview.overArchiveLimit
+                    ? t(preview.archiveByteError ?? ARCHIVE_LIMIT_KEY)
+                    : t(RECORD_LIMIT_KEY, { count: String(preview.mergedRecordCount), limit: String(preview.recordLimit) })}</Notice>
+                  <p>{t('ledger.import.counts', { records: preview.recordCount, invoices: preview.invoiceCount, receipts: preview.receiptCount })}</p>
+                </>
+              ) : (
+                <>
+                  {preview.readOnly && (
+                    <Notice kind="warn">{t('ledger.ui.activationWillMakeThisVaultReadOnlyThisBackupOr')}</Notice>
+                  )}
+                  <p>
+                    {t('ledger.import.counts', { records: preview.recordCount, invoices: preview.invoiceCount, receipts: preview.receiptCount })}{' '}
+                    {t('ledger.import.invalidated', { count: preview.invalidatedCount })}{' '}
+                    {t('ledger.import.meaning')}</p>
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={busy}
+                    onClick={() =>
+                      run(async (current, guard) => {
+                        try {
+                          await current.activateImport(preview);
+                        } catch (cause) {
+                          // The vault grew after this preview, which no longer describes it: preview again to see the limit state.
+                          const key = cause instanceof UserFacingError ? cause.translation?.key : undefined;
+                          if (key === RECORD_LIMIT_KEY || key === ARCHIVE_LIMIT_KEY ||
+                              key === 'error.reconciliationLedger.theLocalReconciliationLedgerReachedItsStorageLimit' ||
+                              key === 'error.reconciliationVault.encryptedReconciliationDataExceedsItsSafetyLimit' ||
+                              key === 'error.reconciliationVault.theReconciliationSafetyStateChangedPreviewThisBackupAgainBefore') setPreview(undefined);
+                          throw cause;
+                        }
+                        guard();
+                        setPreview(undefined);
+                        setBackup('');
+                      })
+                    }
+                  >{t('ledger.ui.activatePreviewedHistoricalRecords')}</button>
+                </>
               )}
-              <p>
-                {t('ledger.import.counts', { records: preview.recordCount, invoices: preview.invoiceCount, receipts: preview.receiptCount })}{' '}
-                {t('ledger.import.invalidated', { count: preview.invalidatedCount })}{' '}
-                {t('ledger.import.meaning')}</p>
-              <button
-                type="button"
-                className="btn"
-                disabled={busy}
-                onClick={() =>
-                  run(async (current, guard) => {
-                    await current.activateImport(preview);
-                    guard();
-                    setPreview(undefined);
-                    setBackup('');
-                  })
-                }
-              >{t('ledger.ui.activatePreviewedHistoricalRecords')}</button>
             </div>
           )}
         </>
@@ -668,9 +875,132 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
   );
 }
 
+/**
+ * Shown only while the stored vault cannot be opened. Nothing here reads or changes observations: the owner first
+ * exports the stored text unchanged, checks the saved copy, then confirms on the page that the unreadable data
+ * should be replaced by an empty ledger.
+ */
+function UnreadableRecovery(props: {
+  readonly busy: boolean;
+  readonly exported: boolean;
+  readonly verified: boolean;
+  readonly confirming: boolean;
+  readonly onLock: () => void;
+  readonly onExport: () => void;
+  readonly onVerify: (file: File) => void;
+  readonly onAskDiscard: () => void;
+  readonly onCancel: () => void;
+  readonly onConfirm: () => void;
+}): ReactNode {
+  const t = useI18nOptional()?.t ?? SOURCE_TRANSLATOR.t;
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  const discardRef = useRef<HTMLButtonElement | null>(null);
+  const confirmRef = useRef<HTMLDivElement | null>(null);
+  const wasConfirming = useRef(false);
+  // This view replaces the unlock button the owner just used, which leaves the page: focus goes to the labelled view so
+  // its title is read and keyboard focus is not dropped to the top of the document.
+  useEffect(() => { panelRef.current?.focus(); }, []);
+  // Focus goes to the labelled confirmation group, as in the stealth export confirmations, not to the destructive
+  // button, so a stray key press cannot confirm. When the confirmation closes, focus returns to the discard button, or to
+  // the view when a refused discard has made the owner export again first.
+  useEffect(() => {
+    if (props.confirming) confirmRef.current?.focus();
+    else if (wasConfirming.current) (props.verified ? discardRef.current : panelRef.current)?.focus();
+    wasConfirming.current = props.confirming;
+  }, [props.confirming]);
+  return (
+    <div className="panel" ref={panelRef} tabIndex={-1} role="group" aria-label={t('ledger.unreadable.title')}>
+      <Notice kind="warn" title={t('ledger.unreadable.title')}>
+        <p>{t('ledger.unreadable.body')}</p>
+      </Notice>
+      <div className="actions">
+        <button type="button" className="btn" onClick={props.onLock}>{t('ledger.ui.lockReconciliationVault')}</button>
+        <button type="button" className="btn" disabled={props.busy} onClick={props.onExport}>{t('ledger.unreadable.export')}</button>
+      </div>
+      {/* Keep the live region in place before either status is announced. */}
+      <p className="hint" role="status">
+        {props.verified ? t('ledger.unreadable.verified') : props.exported ? t('ledger.unreadable.exported') : ''}
+      </p>
+      {props.exported && (
+        <Field label={t('ledger.unreadable.verifyFile')}>
+          {(id) => (
+            <input
+              id={id}
+              type="file"
+              disabled={props.busy || props.confirming}
+              onChange={(event) => {
+                const file = event.currentTarget.files?.[0];
+                event.currentTarget.value = '';
+                if (file !== undefined) props.onVerify(file);
+              }}
+            />
+          )}
+        </Field>
+      )}
+      <div className="actions">
+        <button
+          type="button"
+          className="btn btn-danger"
+          ref={discardRef}
+          disabled={props.busy || !props.verified || props.confirming}
+          onClick={props.onAskDiscard}
+        >{t('ledger.unreadable.discard')}</button>
+      </div>
+      {props.confirming && (
+        <div ref={confirmRef} tabIndex={-1} role="group" aria-label={t('ledger.unreadable.confirmTitle')}>
+          <Notice kind="warn" title={t('ledger.unreadable.confirmTitle')}>
+            <p>{t('ledger.unreadable.confirmBody')}</p>
+            <div className="actions">
+              <button type="button" className="btn btn-danger" disabled={props.busy} onClick={props.onConfirm}>{t('ledger.unreadable.confirm')}</button>
+              <button type="button" className="btn" disabled={props.busy} onClick={props.onCancel}>{t('ledger.unreadable.cancel')}</button>
+            </div>
+          </Notice>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function invoiceEvidenceStates(
+  invoice: RegisteredInvoice,
+  records: readonly (ReconciliationRecord | VaultRecord)[],
+  proposals: ReadonlyMap<string, MatchProposal>,
+): readonly MessageKey[] {
+  const states = new Set<MessageKey>();
+  for (const record of records) {
+    const linked = record.invoiceDigest === invoice.invoiceDigest;
+    if (record.invoiceDigest !== undefined && !linked) continue;
+    if (!linked && !matchesInvoiceEvidence(invoice, record)) continue;
+    if (record.evidenceStatus === 'invalidated-after-reorg') {
+      states.add('ledger.late.invalidated');
+    } else if (('provenance' in record && record.provenance === 'imported-history') ||
+        record.evidenceStatus === 'unverified-at-scan') {
+      states.add('ledger.late.unverified');
+    } else if (record.evidenceStatus === 'pending-at-scan') {
+      states.add('ledger.late.pending');
+    } else if (linked) {
+      if (record.blockTimestamp !== undefined && BigInt(record.blockTimestamp) >= BigInt(invoice.expiresAt))
+        states.add(record.lateAcceptedAt === undefined ? 'ledger.late.verified' : 'ledger.late.accepted');
+      else states.add('ledger.ui.linkedToAVerifiedObservation');
+    } else {
+      // A proposal speaks only for the invoices it names; one resolved to another invoice says nothing about this one.
+      const proposal = proposals.get(record.id);
+      if (proposal?.kind === 'exact') {
+        if (proposal.invoice.invoiceDigest === invoice.invoiceDigest) states.add('ledger.late.onTime');
+      } else if (proposal?.kind === 'ambiguous') {
+        if (proposal.candidates.some((candidate) => candidate.invoiceDigest === invoice.invoiceDigest))
+          states.add(proposal.reason === 'late-observation' ? 'ledger.late.verified' : 'ledger.late.ambiguous');
+      } else states.add('ledger.late.ambiguous');
+    }
+  }
+  return [...states];
+}
+
 function InvoiceRegistry(props: {
   readonly invoices: readonly RegisteredInvoice[];
   readonly records: readonly VaultRecord[];
+  readonly context: readonly (ReconciliationRecord | VaultRecord)[];
+  readonly proposals: ReadonlyMap<string, MatchProposal>;
   readonly sellerKeyId: string | undefined;
   readonly chainId: number;
   readonly busy: boolean;
@@ -681,11 +1011,6 @@ function InvoiceRegistry(props: {
   const summarize = useMemo(() => props.sellerKeyId === undefined ? undefined : createInvoicePaymentSummarizer(
     props.records, { sellerKeyId: props.sellerKeyId, chainId: props.chainId },
   ), [props.records, props.sellerKeyId, props.chainId]);
-  const linked = new Set(
-    props.records
-      .filter((r) => r.evidenceStatus === 'verified-at-scan' && r.provenance === 'live-scan' && r.invoiceDigest !== undefined)
-      .map((r) => r.invoiceDigest),
-  );
   return (
     <div className="panel">
       <h4>{t('ledger.invoices.title')}</h4>
@@ -695,16 +1020,25 @@ function InvoiceRegistry(props: {
       ) : (
         <>
           <ul className="plain-list">
-            {props.invoices.map((invoice) => (
+            {props.invoices.map((invoice) => {
+              const expired = Date.now() >= invoice.expiresAt * 1000;
+              const states = invoiceEvidenceStates(invoice, props.context, props.proposals);
+              return (
               <li key={invoice.invoiceDigest} className="card">
                 <p>{t('ledger.ui.invoice')}<Mono>{invoice.invoiceDigest}</Mono>
                 </p>
                 <p className="hint">
                   <bdi dir="ltr">{invoice.expectedNetMinorUnits}</bdi>{t('ledger.ui.baseUnitsOf')}<bdi dir="ltr">{invoice.asset}</bdi>{t('ledger.ui.validUntil')}{' '}
                   {new Date(invoice.expiresAt * 1000).toISOString()}.{' '}
-                  {linked.has(invoice.invoiceDigest) ? t('ledger.ui.linkedToAVerifiedObservation') : t('ledger.ui.noLinkedObservation')}
+                  {states.length === 0 && t(expired ? 'ledger.late.expired' : 'ledger.ui.noLinkedObservation')}
                 </p>
-                <InvoicePaymentSummary summary={summarize?.(invoice) ?? { kind: 'unavailable' }} />
+                {states.map((state) => <p key={state}>{t(state)}</p>)}
+                {expired && states.some((state) => state !== 'ledger.late.accepted' && state !== 'ledger.ui.linkedToAVerifiedObservation') && (
+                  <Notice kind="warn">{t('ledger.late.reissue')}</Notice>
+                )}
+                {(states.length === 0 || states.includes('ledger.late.accepted') || states.includes('ledger.ui.linkedToAVerifiedObservation')) && (
+                  <InvoicePaymentSummary summary={summarize?.(invoice) ?? { kind: 'unavailable' }} />
+                )}
                 <button
                   type="button"
                   className="btn"
@@ -715,7 +1049,8 @@ function InvoiceRegistry(props: {
                   }}
                 >{t('ledger.ui.removeRegistration')}</button>
               </li>
-            ))}
+              );
+            })}
           </ul>
           <button
             type="button"
@@ -794,3 +1129,4 @@ function ReceiptArchive(props: {
 }
 
 // i18n-use: ledger.ambiguity.invoices ledger.ambiguity.payments ledger.ambiguity.late ledger.ambiguity.blockTimeMissing
+// i18n-use: ledger.unreadable.discarded

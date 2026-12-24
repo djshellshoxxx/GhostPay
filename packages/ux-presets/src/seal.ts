@@ -72,6 +72,47 @@ export function fromBase64Url(s: string): Uint8Array | null {
 
 const keyBad = () => err<CryptoKey>('bad-key', 'key must be an AES-256-GCM CryptoKey or 32 bytes');
 
+const SLOT_RE = /^[A-Za-z0-9_.-]{1,64}$/;
+
+function isCryptoLike(c: unknown): c is CryptoLike {
+  try {
+    if (typeof c !== 'object' || c === null) return false;
+    const candidate = c as Partial<CryptoLike>;
+    const sub = candidate.subtle;
+    return (
+      typeof candidate.getRandomValues === 'function' &&
+      typeof sub === 'object' &&
+      sub !== null &&
+      typeof sub.importKey === 'function' &&
+      typeof sub.encrypt === 'function' &&
+      typeof sub.decrypt === 'function'
+    );
+  } catch {
+    return false;
+  }
+}
+
+function isAesGcm256CryptoKey(material: unknown): material is CryptoKey {
+  try {
+    if (typeof CryptoKey === 'undefined') return false;
+    const typeDesc = Object.getOwnPropertyDescriptor(CryptoKey.prototype, 'type');
+    const algDesc = Object.getOwnPropertyDescriptor(CryptoKey.prototype, 'algorithm');
+    const usagesDesc = Object.getOwnPropertyDescriptor(CryptoKey.prototype, 'usages');
+    if (typeDesc?.get === undefined || algDesc?.get === undefined || usagesDesc?.get === undefined) return false;
+    if (typeDesc.get.call(material) !== 'secret') return false;
+    const alg = algDesc.get.call(material) as Partial<AesKeyAlgorithm> | null | undefined;
+    if (alg === null || typeof alg !== 'object' || alg.name !== 'AES-GCM' || alg.length !== 256) {
+      return false;
+    }
+    const rawUsages: unknown = usagesDesc.get.call(material);
+    if (!Array.isArray(rawUsages)) return false;
+    const usages: readonly unknown[] = rawUsages;
+    return usages.includes('encrypt') && usages.includes('decrypt');
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Normalize caller key material into a non-extractable AES-GCM CryptoKey.
  * @security Raw bytes are copied before import; the caller keeps ownership of
@@ -80,26 +121,16 @@ const keyBad = () => err<CryptoKey>('bad-key', 'key must be an AES-256-GCM Crypt
  */
 export async function resolveKey(material: KeyMaterial, c: CryptoLike): Promise<Result<CryptoKey>> {
   try {
+    if (!isCryptoLike(c)) return keyBad();
     if (material instanceof Uint8Array) {
       if (material.length !== KEY_BYTES) return keyBad();
       return ok(
         await c.subtle.importKey('raw', new Uint8Array(material), 'AES-GCM', false, ['encrypt', 'decrypt']),
       );
     }
-    const k = material as Partial<CryptoKey> | null;
-    const alg = k?.algorithm as Partial<AesKeyAlgorithm> | undefined;
-    if (
-      k === null ||
-      typeof k !== 'object' ||
-      k.type !== 'secret' ||
-      alg?.name !== 'AES-GCM' ||
-      alg.length !== 256 ||
-      !Array.isArray(k.usages) ||
-      !k.usages.includes('encrypt') ||
-      !k.usages.includes('decrypt')
-    ) {
-      return keyBad();
-    }
+    // Use the native WebCrypto brand getters for type, algorithm, and usages:
+    // own shadowed properties or forged prototypes cannot spoof key attributes.
+    if (!isAesGcm256CryptoKey(material)) return keyBad();
     return ok(material);
   } catch {
     return keyBad();
@@ -117,6 +148,10 @@ export async function seal(
   slot: string,
   plaintext: Uint8Array,
 ): Promise<string> {
+  if (!isCryptoLike(c)) throw new Error('invalid crypto provider');
+  if (!isAesGcm256CryptoKey(key)) throw new Error('invalid encryption key');
+  if (typeof slot !== 'string' || !SLOT_RE.test(slot)) throw new Error('invalid slot');
+  if (!(plaintext instanceof Uint8Array)) throw new Error('invalid plaintext');
   const iv = c.getRandomValues(new Uint8Array(IV_BYTES));
   const ct = new Uint8Array(
     await c.subtle.encrypt(
@@ -146,6 +181,8 @@ export async function open(
 ): Promise<Result<Uint8Array>> {
   const fail = () => err<Uint8Array>('decrypt-failed', DECRYPT_FAILED_MESSAGE);
   try {
+    if (!isCryptoLike(c) || !isAesGcm256CryptoKey(key)) return fail();
+    if (typeof slot !== 'string' || !SLOT_RE.test(slot)) return fail();
     if (typeof blob !== 'string' || blob.length > MAX_BLOB_CHARS) return fail();
     const raw = fromBase64Url(blob);
     if (raw === null || raw.length < 1 + IV_BYTES + TAG_BYTES || raw[0] !== FORMAT_VERSION) return fail();

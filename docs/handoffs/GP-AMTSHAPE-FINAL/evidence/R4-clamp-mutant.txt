@@ -1,0 +1,59 @@
+R4 clamp mutant proof (AI-assisted review evidence, not an audit)
+Wed Dec  9 07:25:13 UTC 2026
+HEAD: 727339eddd92d8b660d82ea34b4a71e3e6b39471
+Backup: /tmp/claude-0/s/571267073658/scratchpad/split.ts.bak (working-tree split.ts incl. W1 changes)
+
+== MUTANT DIFF (temporary, reverted) ==
+--- /tmp/claude-0/s/571267073658/scratchpad/split.ts.bak	2026-12-09 07:24:37.641310678 +0000
++++ src/split.ts	2026-12-09 07:24:37.646609305 +0000
+@@ -99,7 +99,7 @@
+   const parts = randomComposition(o.random, G, k, o.minPartBase).map((g) => {
+     const partCap = (g * BigInt(o.roundMaxBps)) / 10_000n;
+     const remBudget = maxTotalSlack - slack;
+-    const budget = partCap < remBudget ? partCap : remBudget;
++    const budget = partCap; void remBudget;
+     const val = snapWithinBudget(g, grid, budget);
+     slack += val - g;
+     return { gross: val, isRemainder: false };
+@@ -123,7 +123,7 @@
+   const roundUp = (x: bigint): bigint | undefined => allowed.find((s) => s >= x);
+   const rawCap = (G * BigInt(o.roundMaxBps)) / 10_000n;
+   const headroom = MAX_ROUTER_GROSS - G;
+-  const cap = rawCap < headroom ? rawCap : headroom;
++  const cap = rawCap; void headroom;
+ 
+   let rem = G;
+   let parts: bigint[] = [];
+
+== MUTANT: AMTSHAPE_FUZZ=full npx vitest run src/financial.fuzz.test.ts --coverage=false -t planSplit ==
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  src/financial.fuzz.test.ts > financial fuzz: arithmetic > planSplit (split and denom): plan passes oracleCheckPlan or refusal is justified (100000 runs)
+Error: Property failed after 158 tests
+Caused by: Error: unjustified refusal INVALID_INPUT for split (predicted feasible ks=2,3) G=4631683569492647816942839400347516314130799386625622561578303360316516011759
+ Test Files  1 failed (1)
+      Tests  1 failed | 14 skipped (15)
+exit=1
+
+== MUTANT: default budget, npx vitest run src/financial.fuzz.test.ts --coverage=false ==
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  src/financial.fuzz.test.ts > financial fuzz: arithmetic > planSplit (split and denom): plan passes oracleCheckPlan or refusal is justified (4000 runs)
+Error: Property failed after 158 tests
+Caused by: Error: unjustified refusal INVALID_INPUT for split (predicted feasible ks=2,3) G=4631683569492647816942839400347516314130799386625622561578303360316516011759
+ Test Files  1 failed (1)
+      Tests  1 failed | 14 passed (15)
+exit=1
+
+== RESTORE CHECK ==
+cmp: byte-identical to backup
+ packages/amount-blur/src/split.ts | 59 +++++++++++++++++++++++++++++++++------
+ 1 file changed, 51 insertions(+), 8 deletions(-)
+
+== RESTORED: full planSplit ==
+ Test Files  1 passed (1)
+      Tests  1 passed | 14 skipped (15)
+exit=0
+
+== RESTORED: default ==
+ Test Files  1 passed (1)
+      Tests  15 passed (15)
+exit=0

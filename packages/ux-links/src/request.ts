@@ -3,7 +3,7 @@ import { parseAmount, validateAsset, MAX_DECIMALS } from './amount.js';
 import { validateText } from './text.js';
 import { validateMetaAddress } from './target.js';
 import { buildPaymentUri, parsePaymentUri, MAX_MEMO } from './uri.js';
-import { exactRecord, isPosInt, isUint } from './validate.js';
+import { exactRecord, isPosInt, isUint, snapshotFields } from './validate.js';
 
 /** Longest allowed request lifetime: 365 days. */
 export const MAX_LIFETIME_SECONDS = 365 * 24 * 3600;
@@ -122,23 +122,34 @@ export function createPaymentRequest(
   rng: RandomBytes = defaultRandom,
 ): PaymentRequest {
   if (!isPosInt(nowSeconds)) return fail('REQUEST', 'now');
-  if (!isPosInt(input.ttlSeconds) || input.ttlSeconds > MAX_LIFETIME_SECONDS)
-    return fail('REQUEST', 'ttlSeconds');
-  const bytes = rng(16);
+  const inp = snapshotFields(
+    input,
+    ['target', 'amount', 'asset', 'decimals', 'chainId', 'memo', 'ttlSeconds'],
+    'REQUEST',
+    'input',
+  );
+  const ttl = inp['ttlSeconds'];
+  if (!isPosInt(ttl) || ttl > MAX_LIFETIME_SECONDS) return fail('REQUEST', 'ttlSeconds');
+  let bytes: Uint8Array;
+  try {
+    bytes = rng(16);
+  } catch {
+    return fail('REQUEST', 'id');
+  }
   if (!(bytes instanceof Uint8Array) || bytes.length !== 16) return fail('REQUEST', 'id');
   const id = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
   const draft: Record<string, unknown> = {
     version: 1,
     id,
-    target: input.target,
-    amount: input.amount,
-    asset: input.asset,
-    decimals: input.decimals,
+    target: inp['target'],
+    amount: inp['amount'],
+    asset: inp['asset'],
+    decimals: inp['decimals'],
     createdAt: nowSeconds,
-    expiresAt: nowSeconds + input.ttlSeconds,
+    expiresAt: nowSeconds + ttl,
   };
-  if (input.chainId !== undefined) draft['chainId'] = input.chainId;
-  if (input.memo !== undefined) draft['memo'] = input.memo;
+  if (inp['chainId'] !== undefined) draft['chainId'] = inp['chainId'];
+  if (inp['memo'] !== undefined) draft['memo'] = inp['memo'];
   return validatePaymentRequest(draft);
 }
 
@@ -168,15 +179,18 @@ export function requestStatus(
   events: RequestEvents,
   nowSeconds: number,
 ): { status: RequestStatus; secondsRemaining: number } {
+  const v = validatePaymentRequest(req);
+  const ev = exactRecord(events, ['paidAt', 'cancelledAt'], [], 'REQUEST', 'events');
   if (!isUint(nowSeconds)) return fail('REQUEST', 'now');
-  const { paidAt, cancelledAt } = events;
+  const paidAt = ev['paidAt'];
+  const cancelledAt = ev['cancelledAt'];
   if (paidAt !== undefined && !isUint(paidAt)) return fail('REQUEST', 'paidAt');
   if (cancelledAt !== undefined && !isUint(cancelledAt)) return fail('REQUEST', 'cancelledAt');
-  const secondsRemaining = Math.max(0, req.expiresAt - nowSeconds);
+  const secondsRemaining = Math.max(0, v.expiresAt - nowSeconds);
   let status: RequestStatus;
-  if (paidAt !== undefined && paidAt <= nowSeconds) status = paidAt < req.expiresAt ? 'paid' : 'paid_late';
+  if (paidAt !== undefined && paidAt <= nowSeconds) status = paidAt < v.expiresAt ? 'paid' : 'paid_late';
   else if (cancelledAt !== undefined && cancelledAt <= nowSeconds) status = 'cancelled';
-  else status = nowSeconds >= req.expiresAt ? 'expired' : 'pending';
+  else status = nowSeconds >= v.expiresAt ? 'expired' : 'pending';
   return { status, secondsRemaining };
 }
 
@@ -225,7 +239,10 @@ export function requestFromUri(
   if (!isPosInt(nowSeconds)) return fail('REQUEST', 'now');
   const p = parsePaymentUri(uri);
   if (p.amount === undefined || p.asset === undefined || p.expiresAt === undefined) return fail('REQUEST');
-  if (p.expiresAt - nowSeconds > (opts.maxLifetime ?? MAX_LIFETIME_SECONDS)) return fail('REQUEST', 'exp');
+  const o = snapshotFields(opts, ['maxLifetime'], 'REQUEST', 'maxLifetime');
+  const maxLifetime = o['maxLifetime'] === undefined ? MAX_LIFETIME_SECONDS : o['maxLifetime'];
+  if (!isUint(maxLifetime)) return fail('REQUEST', 'maxLifetime');
+  if (p.expiresAt - nowSeconds > maxLifetime) return fail('REQUEST', 'exp');
   return {
     target: p.target,
     amount: p.amount,

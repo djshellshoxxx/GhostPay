@@ -2,10 +2,11 @@ import { readFileSync } from 'node:fs';
 import { request } from 'node:http';
 import type { BrowserContext, Page, Route } from '@playwright/test';
 import { getAddress, type Address, type Hex } from 'viem';
+import { approveWalletDisclosures } from '../walletDisclosure';
 
 /*
  * Node-side harness for the real-chain browser journey. The browser never talks to anvil directly: the app is configured
- * with an https RPC URL (the app accepts https/wss only), and Playwright forwards exactly those request bodies to the
+ * with an https RPC URL (the app accepts https only), and Playwright forwards exactly those request bodies to the
  * local anvil and returns anvil's bytes unchanged. Every other origin is aborted and recorded. The wallet is an EIP-6963
  * provider whose eth_sendTransaction is executed by anvil from one of its unlocked, public dev accounts.
  */
@@ -183,6 +184,8 @@ export class DevnetWallet {
   }
 
   async inject(page: Page): Promise<void> {
+    // Each wallet request is first shown in the in-page disclosure dialog; the devnet journeys approve it as a user would.
+    await approveWalletDisclosures(page);
     await page.exposeFunction('__devnetWallet', (method: string, params: unknown[]) => this.handle(method, params));
     await page.addInitScript((info) => {
       const w = window as unknown as { __devnetWallet: (method: string, params: unknown[]) => Promise<{ result?: unknown; error?: { code: number; message: string } }> };

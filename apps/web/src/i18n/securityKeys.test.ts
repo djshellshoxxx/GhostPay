@@ -24,6 +24,33 @@ describe('critical translation native-review boundary (IN-3)', () => {
 
   it('includes the accepted consent, fee, irreversibility, loss, recovery and tamper boundaries', () => {
     const required: readonly MessageKey[] = [
+      'app.checks.locks.fail', 'app.checks.locks.unavailable',
+      'walletAttempts.privateWarning',
+      'walletAttempts.connectToReveal',
+      'walletAttempts.noneForWallet',
+      'walletAttempts.unsaved',
+      'walletAttempts.blocked',
+      'walletAttempts.diagnose',
+      'walletAttempts.diagnostic',
+      'walletAttempts.copy.absent',
+      'walletAttempts.copy.readable',
+      'walletAttempts.copy.invalid',
+      'walletAttempts.copy.overLimit',
+      'walletAttempts.copy.unavailable',
+      'walletAttempts.copy.yes',
+      'walletAttempts.copy.no',
+      'error.duplicateAttemptJournal.combinedOverLimit',
+      'walletAttempts.retrySave',
+      'walletAttempts.recoveryChain',
+      'walletAttempts.findWallet',
+
+      'policy.pay.committedAssetNotWithdrawable',
+      'policy.create.withdrawableAny',
+      'policy.create.withdrawableOnly',
+      'policy.pay.coverageUnknownTitle',
+      'policy.pay.coverageUnknown',
+      'policy.pay.coverageChecked',
+      'policy.pay.tokenNotWithdrawable',
       'btc.oracle.modeLabel',
       'btc.oracle.none',
       'btc.oracle.http',
@@ -75,6 +102,7 @@ describe('critical translation native-review boundary (IN-3)', () => {
       'btc.persistence.forgetConfirm',
       'btc.persistence.forgetYes',
 
+      'ghostId.review.authentic', 'ghostId.review.origins', 'ghostId.review.conflict', 'ghostId.review.match',
       'merchantProfile.load.title',
       'merchantProfile.load.url',
       'merchantProfile.load.privacy',
@@ -108,8 +136,12 @@ describe('critical translation native-review boundary (IN-3)', () => {
 
       'backupGate.waiverLabel', 'backupGate.waiverPhrase', 'backupGate.waive',
       'about.feeNote', 'sweep.relayerFee', 'btc.review.approve', 'btc.sweep.destinationHint',
-      'sellerKeys.wipeUnsaved.body', 'sellerKeys.wipeSignerOnly.body', 'app.idle.signerLost',
-      'policy.create.keepBody', 'policy.account.withdrawal', 'policy.account.cancel',
+      'sellerKeys.deleteSoleCopy', 'sellerKeys.wipeUnsaved.body', 'sellerKeys.wipeSignerOnly.body', 'app.idle.signerLost',
+      'app.idle.keptSigner', 'app.idle.keptUnconfirmed', 'app.idle.suspended.title',
+      'app.idle.suspended.body', 'error.session.lockedBackupOnly',
+      'app.lock.nowHint', 'app.lock.kept', 'app.lock.keptSigner', 'app.lock.keptUnverified', 'app.lock.keptUnconfirmed',
+      'app.lock.wipedNotice', 'app.lock.suspended.title',
+      'policy.create.keepBody', 'policy.create.alreadySaved', 'policy.account.withdrawal', 'policy.account.cancel',
       'sweep.attempt.unknownDirect', 'sweep.note.pendingDirect', 'settings.outside.title',
       'settings.outside.body', 'errorBoundary.reloadHint', 'ledger.import.invalidated',
       'sellerKeys.pairing.title', 'sellerKeys.pairing.caption', 'sellerKeys.pairing.importLabel', 'sellerKeys.pairing.previewHeading',
@@ -123,6 +155,8 @@ describe('critical translation native-review boundary (IN-3)', () => {
       'tron.warning.body', 'tron.appLocked', 'tron.sameAddress',
       'settings.exchange.privacyWarning', 'settings.exchange.signersTrustHint', 'settings.exchange.signerAdd', 'settings.exchange.signersRemove',
       'settings.exchange.relayerTrustHint', 'settings.exchange.confirmBody', 'settings.exchange.confirm', 'settings.exchange.applyFailed',
+      'backup.storage.notBackup', 'backup.storage.persistent', 'backup.storage.notPersistent', 'backup.storage.unsupported',
+      'backup.storage.requestGranted', 'backup.storage.requestDeclined',
     ];
     for (const key of required) expect(SECURITY_KEYS.has(key), key).toBe(true);
   });

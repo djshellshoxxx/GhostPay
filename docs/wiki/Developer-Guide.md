@@ -71,6 +71,12 @@ This command is documentation, **not a claim it was executed for this wiki updat
 
 Read types and tests before altering any public interface. Browser wallet approval, authenticated invoice documents, RPC response authenticity, finality, release-signing keys and operator deployment policy are distinct trust boundaries. Never conflate a seller-signed receipt with settled chain payment, or a displayed SHA-256 with authenticated release provenance. Do not alter cryptographic protocol or financial policy without approved ADR/spec changes and independent review.
 
+## Localization and approval-text integrity
+
+Language selection lives in `apps/web/src/i18n/` (`context.tsx`, `storage.ts`, `languages.ts`, `translator.ts`). English is bundled, so the first render and any catalog-load failure show English. The provider ignores a catalog result after its effect was cancelled, so a superseded locale request cannot overwrite a newer one. A failed `localStorage` write does not block an in-session language choice.
+
+Sensitive approval wording is gated by [`REVIEWED_LOCALES`](../../apps/web/src/i18n/languages.ts), which is **empty**: every non-English catalog is machine-drafted. The translator falls back to the English source for security-sensitive keys (`securityKeys.ts`) unless the selected locale is in the reviewed set. A locale is added there only together with `_meta.status: "reviewed"` in its catalog; `node scripts/i18n/check.mjs` fails when the two disagree. Do not add a locale without native-speaker review.
+
 ## Lean-profile containment and build verification
 
 The static Pages scope is constrained in two separate places: `AppLean.tsx` passes `profile="lean"` to `AppShell`, and `apps/web/src/lib/buildProfile.ts` resolves the effective profile as **lean whenever the compiled build, shell or explicit component prop is lean**. A full-profile prop cannot widen a lean context. The compiled `__GHOSTPAY_PROFILE__` define is supplied by `apps/web/vite.config.ts`. The Pages build script (`scripts/pages/build-pages.sh`) uses a sanitized environment and forces `GHOSTPAY_LOCAL_BUILD_PROFILE=lean`; it does not inherit arbitrary `VITE_*` toggles. The build-time guard in `apps/web/scripts/localBuildProfile.mjs` rejects rendered modules from specified deferred/full-profile features and missing module metadata.

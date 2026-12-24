@@ -7,10 +7,11 @@ import { buildSpPayAnnounce } from './announce.js';
 import { assertSignals, encodeRagequitCall, encodeWithdrawCall, commitmentOf, planDeposit, prepareRagequit, prepareWithdrawal, type PrepareWithdrawArgs } from './flows.js';
 import { buildRagequitInputs, buildWithdrawInputs, expectedWithdrawSignals } from './inputs.js';
 import { deriveNoteSecrets, noteCommitment, nullifierHash, type Note } from './notes.js';
-import { A1, A2, POOL, dep, foreignDeposit, synced, withSeed } from './fixtures.testutil.js';
+import { A1, A2, POOL, dep, foreignDeposit, synced, wd, withOther, withSeed } from './fixtures.testutil.js';
 import { SP_OPTION_INFO, LIMIT_COPY, LIMIT_IDS, BANNED_COPY, TEST_POOL_LINE } from './options.js';
 import { toCalldataProof } from './wire.js';
 import { PoolTree } from './tree.js';
+import { recoverNotes } from './recover.js';
 
 function mkNote(index: number, value: bigint, label: bigint, leafIndex?: number): Note {
   const s = deriveNoteSecrets(withSeed, 31337, POOL, index);
@@ -34,6 +35,8 @@ describe('asp', () => {
     expect(bad(JSON.stringify({ version: 1, pool: POOL, chainId: 31337, labels: ['x'], policy: 'a', generatedAtBlock: 1 }))).toBe('ASP_SET_MISMATCH');
     expect(bad(JSON.stringify({ version: 1, pool: POOL, chainId: 31337, labels: [5], policy: 'a', generatedAtBlock: 1 }))).toBe('ASP_SET_MISMATCH');
     expect(bad(JSON.stringify({ version: 1, pool: POOL, chainId: 31337, labels: ['21888242871839275222246405745257275088548364400416034343698204186575808495617'], policy: 'a', generatedAtBlock: 1 }))).toBe('ASP_SET_MISMATCH');
+    expect(bad(JSON.stringify({ version: 1, pool: POOL, chainId: 31337, labels: ['0'], policy: 'a', generatedAtBlock: 1 }))).toBe('ASP_SET_MISMATCH');
+    expect(bad(JSON.stringify({ version: 1, pool: 'not-an-address', chainId: 31337, labels: labels.map(String), policy: 'all', generatedAtBlock: 3 }))).toBe('ASP_SET_MISMATCH');
     expect(bad(JSON.stringify({ version: 1, pool: POOL, chainId: 1, labels: [], policy: 'a', generatedAtBlock: 1 }))).toBe('WRONG_CHAIN');
   });
 });
@@ -142,11 +145,142 @@ describe('prepareWithdrawal', () => {
     const s = synced([...evts, { kind: 'withdraw', blockNumber: 3n, logIndex: 0, txHash: d0.txHash, recipient: A2, value: 1n, relayerFee: 0n, spentNullifier: nullifierHash(note0.nullifier), newCommitment: 5n, aspPublisher: zeroAddress, aspRoot: 0n }], 3n);
     expect(code({ synced: s })).toBe('NOTE_SPENT');
   });
+  it('rejects a stale unspent note after its commitment has been ragequit', () => {
+    const mirror = synced([...evts, { kind: 'ragequit', blockNumber: 3n, logIndex: 0, txHash: d0.txHash, depositor: A1, commitment: commitmentOf(note0), label: note0.label, value: note0.value }], 3n);
+    expect(recoverNotes(withSeed, mirror, 4).notes.find((n) => n.index === 0)?.spent).toBe(true);
+    let accesses = 0;
+    expect(() => prepareWithdrawal(base({ synced: mirror, withSeed: (f) => { accesses++; return withSeed(f); } }))).toThrow(/note was ragequit/);
+    expect(accesses).toBe(0);
+  });
+  it('does not reject a note after an unrelated commitment has been ragequit', () => {
+    const other = foreignDeposit(1, 1n);
+    const mirror = synced([...evts, { kind: 'ragequit', blockNumber: 3n, logIndex: 0, txHash: d0.txHash, depositor: other.depositor, commitment: other.commitment, label: other.label, value: other.value }], 3n);
+    expect(prepareWithdrawal(base({ synced: mirror })).changeNote.value).toBe(600n);
+  });
+  it('refuses a note from another permitted chain before preparing change', () => {
+    expect(() => prepareWithdrawal(base({ note: { ...note0, chainId: 11155111 } }))).toThrow(/note chain differs/);
+  });
+  it('refuses a note from an unsupported chain', () => {
+    expect(() => prepareWithdrawal(base({ note: { ...note0, chainId: 1 } }))).toThrow(/note chain differs/);
+  });
+  it('refuses a note from another pool even with the same commitment', () => {
+    expect(() => prepareWithdrawal(base({ note: { ...note0, pool: A2 } }))).toThrow(/note pool differs/);
+  });
+  it('refuses a different recovery seed before preparing change', () => {
+    expect(() => prepareWithdrawal(base({ withSeed: withOther }))).toThrow(/note does not match recovery seed and index/);
+  });
+  it('refuses an incorrect derivation index even with the same commitment', () => {
+    expect(() => prepareWithdrawal(base({ note: { ...note0, index: 2 } }))).toThrow(/note does not match recovery seed and index/);
+  });
+  it('derives input and change in one seed scope and recovers the change from events', () => {
+    let accesses = 0;
+    const p = prepareWithdrawal(base({ withSeed: (f) => (++accesses === 1 ? withSeed : withOther)(f) }));
+    expect(accesses).toBe(1);
+    const mirror = synced([...evts, wd(nullifierHash(note0.nullifier), 400n, commitmentOf(p.changeNote), 3n)], 3n);
+    const recovered = recoverNotes(withSeed, mirror, 4);
+    expect(recovered.notes.find((n) => n.index === 1)).toMatchObject({ ...p.changeNote, spent: false });
+    expect(recovered.nextIndex).toBe(2);
+  });
+  it.each([400n, 1000n])('refuses a known-spent change index when withdrawing %s', (withdrawnValue) => {
+    const prior = mkNote(1, 200n, 88n);
+    const zeroChange = mkNote(2, 0n, 88n);
+    const mirror = synced([
+      ...evts,
+      dep(withSeed, 1, 200n, 88n, 3n),
+      wd(nullifierHash(prior.nullifier), 200n, commitmentOf(zeroChange), 4n),
+    ], 4n);
+    const root = mirror.tree.root();
+    const events = [...mirror.events];
+    expect(mirror.isSpent(nullifierHash(prior.nullifier))).toBe(true);
+    expect(() => prepareWithdrawal(base({ synced: mirror, newIndex: 1, withdrawnValue }))).toThrow(/change note nullifier is already spent/);
+    expect(mirror.tree.root()).toBe(root);
+    expect(mirror.events).toEqual(events);
+    expect(mirror.lastBlock).toBe(4n);
+  });
+  it.each([400n, 1000n])('preserves fresh change and recovery bookkeeping when withdrawing %s', (withdrawnValue) => {
+    const prior = mkNote(1, 200n, 88n);
+    const zeroChange = mkNote(2, 0n, 88n);
+    const mirror = synced([
+      ...evts,
+      dep(withSeed, 1, 200n, 88n, 3n),
+      wd(nullifierHash(prior.nullifier), 200n, commitmentOf(zeroChange), 4n),
+    ], 4n);
+    const p = prepareWithdrawal(base({ synced: mirror, newIndex: 3, withdrawnValue }));
+    expect(p.changeNote.value).toBe(note0.value - withdrawnValue);
+    expect(mirror.isSpent(nullifierHash(p.changeNote.nullifier))).toBe(false);
+    mirror.append([wd(nullifierHash(note0.nullifier), withdrawnValue, commitmentOf(p.changeNote), 5n)], 5n);
+    const recovered = recoverNotes(withSeed, mirror, 5);
+    expect(recovered.nextIndex).toBe(4);
+    if (withdrawnValue === note0.value) {
+      expect(recovered.notes.find((n) => n.index === 3)).toBeUndefined();
+    } else {
+      expect(recovered.notes.find((n) => n.index === 3)).toMatchObject({ ...p.changeNote, spent: false });
+    }
+  });
+  it.each([400n, 1000n])('refuses a change index that already holds a live deposit when withdrawing %s', (withdrawnValue) => {
+    // Index 1 is an unspent deposit: a change note there would share its nullifier, so one spend burns the other.
+    const mirror = synced([...evts, dep(withSeed, 1, 200n, 88n, 3n)], 3n);
+    const root = mirror.tree.root();
+    const events = [...mirror.events];
+    expect(mirror.isSpent(nullifierHash(mkNote(1, 200n, 88n).nullifier))).toBe(false);
+    expect(() => prepareWithdrawal(base({ synced: mirror, newIndex: 1, withdrawnValue }))).toThrow(/change index already holds a deposit/);
+    expect(prepareWithdrawal(base({ synced: mirror, newIndex: 2, withdrawnValue })).changeNote.index).toBe(2);
+    expect(mirror.tree.root()).toBe(root);
+    expect(mirror.events).toEqual(events);
+  });
+  it.each([400n, 1000n])('preserves same-input change-nullifier rejection when withdrawing %s', (withdrawnValue) => {
+    expect(() => prepareWithdrawal(base({ newIndex: note0.index, withdrawnValue }))).toThrow(/change note must use a new nullifier/);
+  });
+  describe('change indexes consumed by ragequit', () => {
+    const cases = [
+      ['deposit', 400n], ['deposit', 1000n], ['change', 400n], ['change', 1000n],
+    ] as const;
+    function history(kind: 'deposit' | 'change') {
+      const prior = mkNote(1, 200n, 88n);
+      const ragequit = kind === 'deposit' ? prior : mkNote(2, 150n, 88n);
+      const mirror = synced([
+        ...evts,
+        dep(withSeed, 1, 200n, 88n, 3n),
+        ...(kind === 'deposit' ? [] : [wd(nullifierHash(prior.nullifier), 50n, commitmentOf(ragequit), 4n)]),
+        { kind: 'ragequit', blockNumber: 5n, logIndex: 0, txHash: d0.txHash, depositor: A1,
+          commitment: commitmentOf(ragequit), label: ragequit.label, value: ragequit.value },
+      ], 5n);
+      return { mirror, ragequit };
+    }
+    it.each(cases)('refuses reuse after a %s ragequit when withdrawing %s', (kind, withdrawnValue) => {
+      const { mirror, ragequit } = history(kind);
+      const events = [...mirror.events];
+      const root = mirror.tree.root();
+      // The consumed authority is present only in Ragequit, not in Withdrawn.
+      expect(mirror.isSpent(nullifierHash(ragequit.nullifier))).toBe(false);
+      expect(recoverNotes(withSeed, mirror, 5).notes.find((n) => n.index === ragequit.index)?.spent).toBe(true);
+      expect(() => prepareWithdrawal(base({ synced: mirror, newIndex: ragequit.index, withdrawnValue }))).toThrow(/change note nullifier is already spent/);
+      expect(mirror.events).toEqual(events);
+      expect(mirror.tree.root()).toBe(root);
+      expect(mirror.lastBlock).toBe(5n);
+    });
+    it.each(cases)('permits fresh change after a %s ragequit when withdrawing %s', (kind, withdrawnValue) => {
+      const { mirror } = history(kind);
+      const p = prepareWithdrawal(base({ synced: mirror, newIndex: 3, withdrawnValue }));
+      expect(p.changeNote.value).toBe(note0.value - withdrawnValue);
+      mirror.append([wd(nullifierHash(note0.nullifier), withdrawnValue, commitmentOf(p.changeNote), 6n)], 6n);
+      const recovered = recoverNotes(withSeed, mirror, 5);
+      expect(recovered.nextIndex).toBe(4);
+      if (withdrawnValue === note0.value) {
+        expect(recovered.notes.find((n) => n.index === 3)).toBeUndefined();
+      } else {
+        expect(recovered.notes.find((n) => n.index === 3)).toMatchObject({ ...p.changeNote, spent: false });
+      }
+    });
+  });
   it('SP-PAY needs announce and may pay a depositor-linked S1', () => {
     expect(() => prepareWithdrawal(base({ option: 'SP-PAY' }))).toThrow(/announcement/);
     expect(() => prepareWithdrawal(base({ option: 'SP-PAY', announce: '0x' }))).toThrow(/announcement/);
-    const p = prepareWithdrawal(base({ option: 'SP-PAY', announce: '0x1234', recipient: A1 }));
-    expect(p.withdrawal.announce).toBe('0x1234');
+    expect(() => prepareWithdrawal(base({ option: 'SP-PAY', announce: '0x1234', recipient: A1 }))).toThrow();
+    const meta = encodeMetaAddress(generateKeySet());
+    const { announce } = buildSpPayAnnounce(meta, undefined, '0x00000000000000000000000000000000000000c1', 390n);
+    const p = prepareWithdrawal(base({ option: 'SP-PAY', announce, recipient: A1 }));
+    expect(p.withdrawal.announce).toBe(announce);
   });
   it('assertSignals, ragequit, deposit', () => {
     const p = prepareWithdrawal(base());

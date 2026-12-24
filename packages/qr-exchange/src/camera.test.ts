@@ -170,6 +170,54 @@ describe('camera devices', () => {
 });
 
 describe('scanFromVideo', () => {
+  it.each(['before scan', 'during read', 'while waiting'])('reports a camera lost %s without delivering the frozen frame', async (stage) => {
+    const track = { readyState: stage === 'before scan' ? 'ended' : 'live', stop: vi.fn() };
+    const video = fakeVideo({ srcObject: { getTracks: () => [track] } });
+    const onText = vi.fn(() => true);
+    const read = vi.fn(() => {
+      if (stage === 'during read') track.readyState = 'ended';
+      return Promise.resolve(track.readyState === 'ended' ? 'stale frame' : null);
+    });
+    const wait = vi.fn(() => {
+      track.readyState = 'ended';
+      return Promise.resolve();
+    });
+    await expect(scanFromVideo(video, onText, { reader: { read }, wait })).rejects.toMatchObject({ code: 'CAMERA_UNAVAILABLE' });
+    expect(read).toHaveBeenCalledTimes(stage === 'before scan' ? 0 : 1);
+    expect(wait).toHaveBeenCalledTimes(stage === 'while waiting' ? 1 : 0);
+    expect(onText).not.toHaveBeenCalled();
+    expect(track.stop).toHaveBeenCalledOnce();
+    expect(video.srcObject).toBeNull();
+  });
+
+  it('keeps scanning with a live track and leaves a replacement camera attached', async () => {
+    const tracks = [{ readyState: 'ended', stop: vi.fn() }, { readyState: 'live', stop: vi.fn() }];
+    const video = fakeVideo({ srcObject: { getTracks: () => tracks } });
+    const replacement = fakeStream();
+    const onText = vi.fn(() => true);
+    const read = vi.fn(() => {
+      tracks[1]!.readyState = 'ended';
+      video.srcObject = replacement.stream;
+      return Promise.resolve('old stream');
+    });
+    await scanFromVideo(video, onText, { reader: { read }, wait: noWait });
+    expect(read).toHaveBeenCalledOnce();
+    expect(onText).not.toHaveBeenCalled();
+    for (const track of tracks) expect(track.stop).toHaveBeenCalledOnce();
+    for (const stop of replacement.stops) expect(stop).not.toHaveBeenCalled();
+    expect(video.srcObject).toBe(replacement.stream);
+  });
+
+  it('detaches an empty or unreadable stream before attempting a read', async () => {
+    for (const getTracks of [() => [], () => { throw new Error('camera details'); }]) {
+      const video = fakeVideo({ srcObject: { getTracks } });
+      const read = vi.fn(() => Promise.resolve('old frame'));
+      await expect(scanFromVideo(video, () => true, { reader: { read } })).rejects.toEqual(new QrExchangeError('CAMERA_UNAVAILABLE'));
+      expect(read).not.toHaveBeenCalled();
+      expect(video.srcObject).toBeNull();
+    }
+  });
+
   it('delivers distinct texts, skips repeats, stops tracks when onText returns true', async () => {
     const { stream, stops } = fakeStream();
     const v = fakeVideo({ srcObject: stream });
@@ -266,14 +314,52 @@ describe('readers', () => {
     expect(await (await createPlatformReader(none))?.read(fakeVideo())).toBeNull();
   });
 
+  it('uses the first bounded nonempty native camera result in detection order', async () => {
+    const detect = vi.fn()
+      .mockResolvedValueOnce(['', 'x'.repeat(MAX_SCAN_TEXT_LEN + 1), 'first', 'second'].map((rawValue) => ({ rawValue })))
+      .mockResolvedValueOnce([{ rawValue: '' }]);
+    const reader = await createPlatformReader(class { detect = detect; });
+    expect(await reader?.read(fakeVideo())).toBe('first');
+    expect(await reader?.read(fakeVideo())).toBeNull();
+  });
+
+  it('switches a failing native camera reader to jsQR on the same frame and reuses it', async () => {
+    const detect = vi.fn()
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ rawValue: 'native' }])
+      .mockRejectedValue(new Error('video frames unsupported'));
+    const chunk = encodeMultipart(new Uint8Array([4, 3, 2, 1]))[0] as string;
+    const frame = renderFrame(chunk);
+    const createElement = vi.fn((): Canvas2dLike => ({
+      width: 0, height: 0,
+      getContext: () => ({ drawImage: () => undefined, getImageData: () => frame }),
+    }));
+    const reader = await createDefaultReader({
+      BarcodeDetector: class { detect = detect; },
+      document: { createElement },
+    });
+    const video = fakeVideo();
+    expect(await reader.read(video)).toBeNull();
+    expect(await reader.read(video)).toBe('native');
+    expect(createElement).not.toHaveBeenCalled();
+    expect(await reader.read(video)).toBe(chunk);
+    expect(await reader.read(video)).toBe(chunk);
+    expect(detect).toHaveBeenCalledTimes(3);
+    expect(createElement).toHaveBeenCalledOnce();
+  });
+
   function renderFrame(text: string, scale = 4): Frame {
     const m = qrMatrix(text, 'M');
+    return renderPixels(m.size, (row, col) => m.dark[row * m.size + col]!, scale);
+  }
+
+  function renderPixels(size: number, isDark: (row: number, col: number) => boolean, scale: number): Frame {
     const q = 4;
-    const side = (m.size + q * 2) * scale;
+    const side = (size + q * 2) * scale;
     const data = new Uint8ClampedArray(side * side * 4).fill(255);
-    for (let r = 0; r < m.size; r++)
-      for (let c = 0; c < m.size; c++)
-        if (m.dark[r * m.size + c]) for (let y = 0; y < scale; y++) for (let x = 0; x < scale; x++) {
+    for (let r = 0; r < size; r++)
+      for (let c = 0; c < size; c++)
+        if (isDark(r, c)) for (let y = 0; y < scale; y++) for (let x = 0; x < scale; x++) {
           const i = (((r + q) * scale + y) * side + (c + q) * scale + x) * 4;
           data[i] = data[i + 1] = data[i + 2] = 0;
         }
@@ -285,6 +371,15 @@ describe('readers', () => {
     const chunks = encodeMultipart(new Uint8Array(1200).map((_, i) => (i * 7) & 255));
     for (const c of chunks) expect(decoder.decode(renderFrame(c))).toBe(c);
     expect(decoder.decode({ data: new Uint8ClampedArray(100 * 100 * 4).fill(255), width: 100, height: 100 })).toBeNull();
+  });
+
+  it('treats a QR symbol with no payload as an empty frame', async () => {
+    const qr = qrcode(1, 'L');
+    qr.addData('', 'Byte');
+    qr.make();
+    const frame = renderPixels(qr.getModuleCount(), (row, col) => qr.isDark(row, col), 4);
+    const decoder = await loadJsQrDecoder();
+    expect(decoder.decode(frame)).toBeNull();
   });
 
   it('canvas grabber downsizes, reuses canvas, handles no-context / no-size', () => {
@@ -343,6 +438,5 @@ describe('generate', () => {
     expect(() => qrMatrix('')).toThrow('qr-exchange: invalid input');
     expect(() => qrMatrix('a', 'H' as 'L')).toThrow('qr-exchange: invalid input');
     expect(() => qrMatrix('a'.repeat(3000))).toThrow('qr-exchange: text too long for a QR code');
-    void qrcode;
   });
 });

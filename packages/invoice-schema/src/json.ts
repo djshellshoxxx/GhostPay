@@ -4,6 +4,7 @@ import { JsonParseError } from './errors.js';
 export type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
 
 const MAX_DEPTH = 8;
+const MAX_CANONICAL_DEPTH = 64;
 const INT_RE = /^(?:0|[1-9][0-9]{0,15})$/;
 const FORBIDDEN_KEYS: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype']);
 
@@ -171,24 +172,12 @@ class Parser {
  * @testVector json-strict
  */
 export function parseStrictJson(text: string): JsonValue {
+  if (typeof text !== 'string') throw new JsonParseError();
   return new Parser(text).parseDocument();
 }
 
-/**
- * Deterministic canonical JSON: sorted keys, no whitespace, integers only.
- *
- * @remarks Keys sorted by UTF-16 code unit order (all schema keys are ASCII).
- * Strings use `JSON.stringify` escaping; callers must have validated them as
- * well-formed NFC. Numbers must be non-negative safe integers; floats, NaN,
- * negatives, `undefined`, functions, bigint and non-plain objects throw.
- *
- * @param value Value to serialize.
- * @returns Canonical JSON text.
- * @throws {JsonParseError} On unsupported values.
- * @security Output contains whatever the input contains.
- * @testVector json-canonical
- */
-export function canonicalize(value: unknown): string {
+function canonicalizeNode(value: unknown, ancestors: Set<object>, depth: number): string {
+  if (depth > MAX_CANONICAL_DEPTH) throw new JsonParseError();
   if (typeof value === 'string') return JSON.stringify(value);
   if (typeof value === 'number') {
     if (!Number.isSafeInteger(value) || value < 0) throw new JsonParseError();
@@ -196,13 +185,102 @@ export function canonicalize(value: unknown): string {
   }
   if (typeof value === 'boolean') return value ? 'true' : 'false';
   if (value === null) return 'null';
-  if (Array.isArray(value)) return `[${value.map((v: unknown) => canonicalize(v)).join(',')}]`;
-  if (typeof value === 'object') {
-    const proto: unknown = Object.getPrototypeOf(value);
-    if (proto !== null && proto !== Object.prototype) throw new JsonParseError();
-    const rec = value as Record<string, unknown>;
-    const keys = Object.keys(rec).sort();
-    return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalize(rec[k])}`).join(',')}}`;
+  if (typeof value !== 'object') throw new JsonParseError();
+  if (ancestors.has(value)) throw new JsonParseError();
+
+  let isArr: boolean;
+  try {
+    isArr = Array.isArray(value);
+  } catch {
+    throw new JsonParseError();
   }
-  throw new JsonParseError();
+
+  if (isArr) {
+    let descriptors: Record<string, PropertyDescriptor>;
+    try {
+      // Capture data properties before recursion; input accessors, map overrides and Proxy
+      // get/has traps must not change which array elements are represented in signed JSON.
+      descriptors = Object.getOwnPropertyDescriptors(value);
+    } catch {
+      throw new JsonParseError();
+    }
+    const length: unknown = Object.hasOwn(descriptors, 'length')
+      ? (descriptors['length'] as PropertyDescriptor).value
+      : undefined;
+    if (
+      typeof length !== 'number' ||
+      !Number.isSafeInteger(length) ||
+      length < 0 ||
+      Reflect.ownKeys(descriptors).length !== length + 1
+    ) {
+      throw new JsonParseError();
+    }
+    const values: unknown[] = [];
+    for (let index = 0; index < length; index++) {
+      const key = String(index);
+      if (!Object.hasOwn(descriptors, key)) throw new JsonParseError();
+      const descriptor = descriptors[key] as PropertyDescriptor;
+      if (!Object.hasOwn(descriptor, 'value')) throw new JsonParseError();
+      const item: unknown = descriptor.value;
+      values.push(item);
+    }
+    ancestors.add(value);
+    try {
+      return `[${values.map((item) => canonicalizeNode(item, ancestors, depth + 1)).join(',')}]`;
+    } finally {
+      ancestors.delete(value);
+    }
+  }
+
+  let proto: unknown;
+  try {
+    proto = Object.getPrototypeOf(value);
+  } catch {
+    throw new JsonParseError();
+  }
+  if (proto !== null && proto !== Object.prototype) throw new JsonParseError();
+  let descriptors: Record<PropertyKey, PropertyDescriptor>;
+  try {
+    // Capture enumerable own data properties before recursion so getters, hidden/symbol
+    // keys, Proxy traps and sibling mutations cannot alter canonical signed JSON.
+    descriptors = Object.getOwnPropertyDescriptors(value);
+  } catch {
+    throw new JsonParseError();
+  }
+  const ownKeys = Reflect.ownKeys(descriptors);
+  const entries: Array<readonly [string, unknown]> = [];
+  for (const key of ownKeys) {
+    if (typeof key !== 'string') throw new JsonParseError();
+    const descriptor = (descriptors as Record<string, PropertyDescriptor>)[key] as PropertyDescriptor;
+    if (descriptor.enumerable !== true || !Object.hasOwn(descriptor, 'value')) {
+      throw new JsonParseError();
+    }
+    entries.push([key, descriptor.value]);
+  }
+  entries.sort(([a], [b]) => (a < b ? -1 : 1));
+  ancestors.add(value);
+  try {
+    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalizeNode(v, ancestors, depth + 1)}`).join(',')}}`;
+  } finally {
+    ancestors.delete(value);
+  }
+}
+
+/**
+ * Deterministic canonical JSON: sorted keys, no whitespace, integers only.
+ *
+ * @remarks Keys sorted by UTF-16 code unit order (all schema keys are ASCII).
+ * Arrays must be dense data arrays with no extra own keys or accessor elements.
+ * Strings use `JSON.stringify` escaping; callers must have validated them as
+ * well-formed NFC. Numbers must be non-negative safe integers; floats, NaN,
+ * negatives, `undefined`, functions, bigint and non-plain objects throw.
+ *
+ * @param value Value to serialize.
+ * @returns Canonical JSON text.
+ * @throws {JsonParseError} On unsupported values or nesting deeper than 64.
+ * @security Output contains whatever the input contains.
+ * @testVector json-canonical
+ */
+export function canonicalize(value: unknown): string {
+  return canonicalizeNode(value, new Set<object>(), 0);
 }

@@ -12,7 +12,7 @@ import {
   type PrivacySettings,
 } from './privacy.js';
 import { createContext, type NetworkPort, type PluginContext, type StoragePort } from './sandbox.js';
-import { ShapeError, readArray, readBool, readInt, readShape, readString, textRe } from './validate.js';
+import { ShapeError, readArray, readBool, readInt, readOwnData, readShape, readString, textRe } from './validate.js';
 
 /** Default and maximum per-hook timeout, ms. */
 export const DEFAULT_HOOK_TIMEOUT_MS = 1000;
@@ -213,18 +213,57 @@ export class PluginRegistry {
    * @throws {PluginError} `CONFIG` for invalid defaults or timeout.
    */
   public constructor(options: RegistryOptions) {
-    this.defaults = validateSettings(options.defaults);
-    const t = options.hookTimeoutMs ?? DEFAULT_HOOK_TIMEOUT_MS;
-    if (!Number.isSafeInteger(t) || t < 1 || t > MAX_HOOK_TIMEOUT_MS)
+    if (typeof options !== 'object' || options === null) throw new PluginError('CONFIG', '');
+    let defaultsRaw: unknown;
+    let timeoutField: { present: boolean; value: unknown };
+    let schedulerField: { present: boolean; value: unknown };
+    let clockField: { present: boolean; value: unknown };
+    let networkField: { present: boolean; value: unknown };
+    let storageField: { present: boolean; value: unknown };
+    try {
+      defaultsRaw = readOwnData(options, 'defaults', 'defaults').value;
+      timeoutField = readOwnData(options, 'hookTimeoutMs', 'hookTimeoutMs');
+      schedulerField = readOwnData(options, 'scheduler', 'scheduler');
+      clockField = readOwnData(options, 'clock', 'clock');
+      networkField = readOwnData(options, 'network', 'network');
+      storageField = readOwnData(options, 'storage', 'storage');
+    } catch (e) {
+      if (e instanceof ShapeError) throw new PluginError('CONFIG', e.path);
+      throw e;
+    }
+    this.defaults = validateSettings(defaultsRaw);
+    const t =
+      timeoutField.present && timeoutField.value !== undefined
+        ? timeoutField.value
+        : DEFAULT_HOOK_TIMEOUT_MS;
+    if (typeof t !== 'number' || !Number.isSafeInteger(t) || t < 1 || t > MAX_HOOK_TIMEOUT_MS)
       throw new PluginError('CONFIG', 'hookTimeoutMs');
     this.timeoutMs = t;
-    this.scheduler = options.scheduler ?? {
-      setTimeout: (fn, ms) => globalThis.setTimeout(fn, ms),
-      clearTimeout: (h) => globalThis.clearTimeout(h as ReturnType<typeof globalThis.setTimeout>),
-    };
-    this.clock = options.clock ?? (() => Date.now());
-    this.network = options.network;
-    this.storage = options.storage;
+    if (schedulerField.present && schedulerField.value !== undefined) {
+      const s = schedulerField.value;
+      if (typeof s !== 'object' || s === null) throw new PluginError('CONFIG', 'scheduler');
+      const setFn = (s as Partial<Scheduler>).setTimeout;
+      const clearFn = (s as Partial<Scheduler>).clearTimeout;
+      if (typeof setFn !== 'function' || typeof clearFn !== 'function')
+        throw new PluginError('CONFIG', 'scheduler');
+      this.scheduler = Object.freeze({
+        setTimeout: setFn.bind(s),
+        clearTimeout: clearFn.bind(s),
+      });
+    } else {
+      this.scheduler = {
+        setTimeout: (fn, ms) => globalThis.setTimeout(fn, ms),
+        clearTimeout: (h) => globalThis.clearTimeout(h as ReturnType<typeof globalThis.setTimeout>),
+      };
+    }
+    if (clockField.present && clockField.value !== undefined) {
+      if (typeof clockField.value !== 'function') throw new PluginError('CONFIG', 'clock');
+      this.clock = clockField.value as () => number;
+    } else {
+      this.clock = () => Date.now();
+    }
+    this.network = networkField.present ? (networkField.value as NetworkPort | undefined) : undefined;
+    this.storage = storageField.present ? (storageField.value as StoragePort | undefined) : undefined;
   }
 
   /**
@@ -247,17 +286,40 @@ export class PluginRegistry {
     if (this.entries.size >= MAX_PLUGINS) throw new PluginError('LIMIT', 'plugins');
     let hooksIn: Record<string, unknown>;
     let manifest: PluginManifest;
+    let grantedHosts: Set<string>;
+    let grantStorage = false;
+    let grantDowngrade = false;
+    let required = false;
     try {
       const r = readShape(plugin, ['manifest', 'hooks'], [], '');
       manifest = validateManifest(r.manifest);
       hooksIn = readShape(r.hooks, [], HOOK_NAMES, 'hooks');
+      const g = readShape(grant, [], ['network', 'storage', 'downgrade'], 'grant');
+      grantedHosts = new Set<string>();
+      if (Object.hasOwn(g, 'network') && g.network !== undefined) {
+        const netArr = readArray(g.network, 1024, 'grant.network');
+        for (let i = 0; i < netArr.length; i++) {
+          if (typeof netArr[i] !== 'string') throw new ShapeError(`grant.network[${i}]`);
+          grantedHosts.add(netArr[i] as string);
+        }
+      }
+      if (Object.hasOwn(g, 'storage') && g.storage !== undefined) {
+        grantStorage = readBool(g.storage, 'grant.storage');
+      }
+      if (Object.hasOwn(g, 'downgrade') && g.downgrade !== undefined) {
+        grantDowngrade = readBool(g.downgrade, 'grant.downgrade');
+      }
+      const o = readShape(opts, [], ['required'], 'options');
+      if (Object.hasOwn(o, 'required') && o.required !== undefined) {
+        required = readBool(o.required, 'options.required');
+      }
     } catch (e) {
       if (e instanceof ShapeError) throw new PluginError('REGISTRY', e.path);
       throw e;
     }
     if (this.entries.has(manifest.id)) throw new PluginError('REGISTRY', 'id');
     for (const name of HOOK_NAMES) {
-      if (name in hooksIn && typeof hooksIn[name] !== 'function')
+      if (Object.hasOwn(hooksIn, name) && typeof hooksIn[name] !== 'function')
         throw new PluginError('REGISTRY', `hooks.${name}`);
     }
     const caps = new Set<string>(manifest.capabilities);
@@ -265,25 +327,22 @@ export class PluginRegistry {
       (['delay', 'relay', 'batching'] as const).filter((k) => caps.has(capabilityFor(k))),
     );
     // Declared <=> provided, both directions.
-    if (caps.has('hook:onInvoiceCreate') !== 'onInvoiceCreate' in hooksIn) {
+    if (caps.has('hook:onInvoiceCreate') !== Object.hasOwn(hooksIn, 'onInvoiceCreate')) {
       throw new PluginError('REGISTRY', 'hooks.onInvoiceCreate');
     }
-    if (kinds.size > 0 !== 'privacyOptions' in hooksIn)
+    if (kinds.size > 0 !== Object.hasOwn(hooksIn, 'privacyOptions'))
       throw new PluginError('REGISTRY', 'hooks.privacyOptions');
 
-    const g = grant;
-    const grantedHosts = Array.isArray(g.network) ? new Set(g.network) : new Set<string>();
     const granted = Object.freeze({
       network: Object.freeze(manifest.permissions.network.filter((h) => grantedHosts.has(h))),
-      storage: manifest.permissions.storage && g.storage === true,
-      downgrade: manifest.permissions.downgrade && g.downgrade === true,
+      storage: manifest.permissions.storage && grantStorage,
+      downgrade: manifest.permissions.downgrade && grantDowngrade,
     });
-    const hooks: PluginHooks = Object.freeze({ ...(hooksIn as PluginHooks) });
-    this.entries.set(
-      manifest.id,
-      Object.freeze({ manifest, hooks, required: opts.required === true, granted, kinds }),
+    const hooks: PluginHooks = Object.freeze(
+      Object.assign(Object.create(null) as PluginHooks, hooksIn as PluginHooks),
     );
-    return Object.freeze({ manifest, required: opts.required === true, granted });
+    this.entries.set(manifest.id, Object.freeze({ manifest, hooks, required, granted, kinds }));
+    return Object.freeze({ manifest, required, granted });
   }
 
   /** Prevents further registrations. */
@@ -301,7 +360,9 @@ export class PluginRegistry {
   }
 
   private ordered(): Entry[] {
-    return [...this.entries.values()].sort((a, b) => (a.manifest.id < b.manifest.id ? -1 : 1));
+    return [...this.entries.values()].sort((a, b) =>
+      a.manifest.id < b.manifest.id ? -1 : a.manifest.id > b.manifest.id ? 1 : 0,
+    );
   }
 
   private async invoke(
@@ -316,17 +377,23 @@ export class PluginRegistry {
       { network: this.network, storage: this.storage },
       this.clock,
     );
-    let timer: unknown;
+    let resolveTimeout!: (v: typeof TIMEOUT) => void;
     const timeout = new Promise<typeof TIMEOUT>((resolve) => {
-      timer = this.scheduler.setTimeout(() => resolve(TIMEOUT), this.timeoutMs);
+      resolveTimeout = resolve;
     });
+    let timer: unknown;
+    let timerSet = false;
     try {
+      timer = this.scheduler.setTimeout(() => resolveTimeout(TIMEOUT), this.timeoutMs);
+      timerSet = true;
       // Called inside a microtask so a synchronous throw becomes a rejection.
       const run = Promise.resolve().then(() => fn(handle.context, invoice));
+      // Explicit catch ensures late rejections after timeout never surface unhandled even if raced differently.
+      void run.catch(() => undefined);
       return await Promise.race([run, timeout]);
     } finally {
       handle.revoke();
-      this.scheduler.clearTimeout(timer);
+      if (timerSet) this.scheduler.clearTimeout(timer);
     }
   }
 
@@ -383,8 +450,8 @@ export class PluginRegistry {
       }
     }
 
-    const requiredFailed = failures.some((f) => this.entries.get(f.pluginId)?.required === true);
-    if (requiredFailed) throw new PluginError('REQUIRED_PLUGIN_FAILED');
+    const requiredIds = new Set(order.filter((e) => e.required).map((e) => e.manifest.id));
+    if (failures.some((f) => requiredIds.has(f.pluginId))) throw new PluginError('REQUIRED_PLUGIN_FAILED');
 
     // Restrictions merge with max/OR: commutative, so plugin order cannot change the result.
     const effective = restrictions.reduce((acc, r) => tighten(acc, r), this.defaults);
@@ -406,7 +473,7 @@ export class PluginRegistry {
       seen.add(key);
       options.push(Object.freeze({ key, pluginId, ...result }));
     }
-    options.sort((a, b) => (a.key < b.key ? -1 : 1));
+    options.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
     return Object.freeze({
       defaults: this.defaults,
       effective,
@@ -470,32 +537,105 @@ export class PluginRegistry {
  * @param evaluation From {@link PluginRegistry.evaluateInvoice}.
  * @param selection User choice.
  * @returns Final settings and the downgrades applied.
- * @throws {PluginError} `SELECTION` for unknown keys, two options of one kind, or
- * an unacknowledged downgrade.
+ * @throws {PluginError} `SELECTION` for unknown keys, two options of one kind,
+ * an unacknowledged downgrade, or malformed/tampered evaluation or selection.
  * @security Trust boundary: the only path by which settings can drop below defaults.
  */
 export function applyPrivacySelection(
   evaluation: PrivacyEvaluation,
   selection: PrivacySelection,
 ): AppliedPrivacy {
-  const byKey = new Map(evaluation.options.map((o) => [o.key, o]));
-  const acks = new Set(selection.acknowledgedDowngrades);
+  const maxOptions = MAX_PLUGINS * MAX_OPTIONS_PER_PLUGIN;
+  let effective: PrivacySettings;
+  let byKey: Map<string, { readonly key: string; readonly kind: unknown; readonly value: unknown; readonly downgrade: boolean }>;
+  let optionKeys: string[];
+  let acks: Set<string>;
+  try {
+    const ev = readShape(
+      evaluation,
+      ['effective', 'options'],
+      ['defaults', 'downgrades', 'failures', 'rejectedOptions'],
+      'evaluation',
+    );
+    effective = validateSettings(ev.effective, 'effective');
+    if (Object.hasOwn(ev, 'defaults') && ev.defaults !== undefined) {
+      const defaults = validateSettings(ev.defaults, 'defaults');
+      if (
+        isWeaker('delay', effective.delaySeconds, defaults) ||
+        isWeaker('relay', effective.relay, defaults) ||
+        isWeaker('batching', effective.batchSize, defaults)
+      ) {
+        throw new ShapeError('effective');
+      }
+    }
+    const rawOpts = readArray(ev.options, maxOptions, 'options');
+    byKey = new Map();
+    for (const item of rawOpts) {
+      const o = readShape(
+        item,
+        ['key', 'pluginId', 'id', 'kind', 'label', 'value', 'downgrade'],
+        ['downgradeReason'],
+        'option',
+      );
+      if (typeof o.key !== 'string' || o.key.length === 0) throw new ShapeError('option.key');
+      if (byKey.has(o.key)) throw new ShapeError('options');
+      const downgrade = readBool(o.downgrade, 'option.downgrade');
+      if (Object.hasOwn(o, 'downgradeReason') && o.downgradeReason !== undefined && typeof o.downgradeReason !== 'string') {
+        throw new ShapeError('option.downgradeReason');
+      }
+      byKey.set(o.key, Object.freeze({ key: o.key, kind: o.kind, value: o.value, downgrade }));
+    }
+    const sel = readShape(selection, ['optionKeys', 'acknowledgedDowngrades'], [], 'selection');
+    const rawKeys = readArray(sel.optionKeys, maxOptions, 'optionKeys');
+    optionKeys = rawKeys.map((k, i) => {
+      if (typeof k !== 'string') throw new ShapeError(`optionKeys[${i}]`);
+      return k;
+    });
+    const rawAcks = readArray(sel.acknowledgedDowngrades, maxOptions, 'acknowledgedDowngrades');
+    acks = new Set(
+      rawAcks.map((k, i) => {
+        if (typeof k !== 'string') throw new ShapeError(`acknowledgedDowngrades[${i}]`);
+        return k;
+      }),
+    );
+  } catch (e) {
+    if (e instanceof ShapeError) throw new PluginError('SELECTION', e.path);
+    if (e instanceof PluginError) throw new PluginError('SELECTION', e.path);
+    throw e;
+  }
+
   const kindsUsed = new Set<PrivacyKind>();
-  const settings: { delaySeconds: number; relay: boolean; batchSize: number } = { ...evaluation.effective };
+  const settings: { delaySeconds: number; relay: boolean; batchSize: number } = { ...effective };
   const appliedDowngrades: string[] = [];
-  for (const key of [...new Set(selection.optionKeys)].sort()) {
+  for (const key of [...new Set(optionKeys)].sort()) {
     const o = byKey.get(key);
     if (o === undefined) throw new PluginError('SELECTION', 'optionKeys');
-    if (kindsUsed.has(o.kind)) throw new PluginError('SELECTION', 'kind');
-    kindsUsed.add(o.kind);
+    if (o.kind !== 'delay' && o.kind !== 'relay' && o.kind !== 'batching') {
+      throw new PluginError('SELECTION', 'kind');
+    }
+    const kind: PrivacyKind = o.kind;
+    if (!Object.hasOwn(KIND_FIELD, kind)) throw new PluginError('SELECTION', 'kind');
+    let value: number | boolean;
+    try {
+      value =
+        kind === 'relay'
+          ? readBool(o.value, 'kind')
+          : kind === 'delay'
+            ? readInt(o.value, 0, MAX_DELAY_SECONDS, 'kind')
+            : readInt(o.value, 1, MAX_BATCH_SIZE, 'kind');
+    } catch {
+      throw new PluginError('SELECTION', 'kind');
+    }
+    if (kindsUsed.has(kind)) throw new PluginError('SELECTION', 'kind');
+    kindsUsed.add(kind);
     if (o.downgrade) {
       if (!acks.has(o.key)) throw new PluginError('SELECTION', 'acknowledgedDowngrades');
       appliedDowngrades.push(o.key);
     }
     // Defence in depth: a non-downgrade option is re-checked against effective here.
-    if (!o.downgrade && isWeaker(o.kind, o.value, evaluation.effective))
+    if (!o.downgrade && isWeaker(kind, value, effective))
       throw new PluginError('SELECTION', 'kind');
-    (settings as Record<string, number | boolean>)[KIND_FIELD[o.kind]] = o.value;
+    (settings as Record<string, number | boolean>)[KIND_FIELD[kind]] = value;
   }
   return Object.freeze({
     settings: Object.freeze(settings),

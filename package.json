@@ -28,7 +28,10 @@
     "test:dependency-tooling": "node --test scripts/tests/dependency-tooling.test.mjs"
   },
   "overrides": {
-    "ws": "8.21.0",
+    "@sentry/node@5.30.0": {
+      "cookie": "0.7.2"
+    },
+    "ws": "8.23.0",
     "underscore": "1.13.8",
     "@0xbow/privacy-pools-core-sdk": {
       "viem": "2.57.13"
@@ -36,7 +39,7 @@
     "mocha": {
       "serialize-javascript": "7.1.4",
       "glob": "14.0.6",
-      "minimatch": "11.0.8",
+      "minimatch": "11.0.10",
       "diff": "8.0.3"
     },
     "solc": {

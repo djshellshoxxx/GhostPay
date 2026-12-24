@@ -45,12 +45,14 @@ export const UNLIMITED = MAX_UINT256;
 
 /** @internal Validates and normalises one limit. */
 function checkLimit(l: TokenLimit, i: number): TokenLimit {
+  if (typeof l !== 'object' || l === null) return fail('INVALID_LIMIT', `limits[${String(i)}]`);
   const token = addr(l.token, `limits[${String(i)}].token`);
-  if (typeof l.limit !== 'bigint' || l.limit < 1n || l.limit > MAX_UINT256) return fail('INVALID_LIMIT', 'limit');
+  const limit = l.limit;
+  if (typeof limit !== 'bigint' || limit < 1n || limit > MAX_UINT256) return fail('INVALID_LIMIT', 'limit');
   const w = l.windowSeconds;
   if (typeof w !== 'bigint' || w < 0n || w > MAX_UINT64) return fail('INVALID_LIMIT', 'windowSeconds');
-  if (l.limit !== UNLIMITED && w === 0n) return fail('INVALID_LIMIT', 'windowSeconds');
-  return { token, limit: l.limit, windowSeconds: w };
+  if (limit !== UNLIMITED && w === 0n) return fail('INVALID_LIMIT', 'windowSeconds');
+  return { token, limit, windowSeconds: w };
 }
 
 /**
@@ -79,6 +81,18 @@ export function limitLeafHash(l: TokenLimit): Hex {
   return keccak256(inner);
 }
 
+/**
+ * @internal True when `leaf` is exactly the leaf of `(token, limit, windowSeconds)`. False, never a
+ * throw, for values that no leaf can have (a zero limit, a limited zero window, malformed input).
+ */
+export function isLimitLeaf(l: TokenLimit, leaf: unknown): boolean {
+  try {
+    return limitLeafHash(l) === bytes32(leaf, 'leaf');
+  } catch {
+    return false;
+  }
+}
+
 /** @internal OpenZeppelin `Hashes.commutativeKeccak256`. */
 function hashPair(a: Hex, b: Hex): Hex {
   return a < b ? keccak256(concatHex([a, b])) : keccak256(concatHex([b, a]));
@@ -102,15 +116,19 @@ function hashPair(a: Hex, b: Hex): Hex {
  */
 export function buildLimitsTree(limits: readonly TokenLimit[]): LimitsTree {
   const list: unknown = limits;
-  if (!Array.isArray(list) || limits.length === 0) return fail('EMPTY_TREE');
+  if (!Array.isArray(list)) return fail('EMPTY_TREE');
+  const len = list.length;
+  if (len === 0) return fail('EMPTY_TREE');
   const seen = new Set<string>();
-  const leaves: LimitLeaf[] = limits.map((l, i) => {
-    const v = checkLimit(l, i);
+  const leaves: LimitLeaf[] = [];
+  for (let i = 0; i < len; i++) {
+    if (!Object.hasOwn(limits, i)) return fail('INVALID_LIMIT', `limits[${String(i)}]`);
+    const v = checkLimit(limits[i] as TokenLimit, i);
     const key = v.token.toLowerCase();
     if (seen.has(key)) fail('DUPLICATE_TOKEN', `limits[${String(i)}]`);
     seen.add(key);
-    return Object.freeze({ ...v, leaf: limitLeafHash(v) });
-  });
+    leaves.push(Object.freeze({ ...v, leaf: limitLeafHash(v) }));
+  }
   leaves.sort((a, b) => (a.leaf < b.leaf ? -1 : a.leaf > b.leaf ? 1 : 0));
   const n = leaves.length;
   const tree: Hex[] = new Array<Hex>(2 * n - 1).fill(ZERO_HASH);
@@ -126,31 +144,65 @@ export function buildLimitsTree(limits: readonly TokenLimit[]): LimitsTree {
 /**
  * Merkle proof of a token's leaf, ready for `requestWithdraw` and for `limitLeafHash`.
  *
- * @param tree Tree from {@link buildLimitsTree}.
+ * @param tree Tree from {@link buildLimitsTree}, or one restored from storage.
  * @param token Token (zero address for native).
- * @returns Limit, window, proof and leaf; the proof is self-verified against the root.
+ * @returns Limit, window, proof and leaf; the proof is self-verified against the root, and the leaf is
+ * recomputed from the entry's `(token, limit, windowSeconds)`.
  * @throws {PolicySchemeError} `UNKNOWN_TOKEN`, `INVALID_ADDRESS`, `INVALID_PROOF`.
  * @security Public data (reveals the token's cap once submitted on-chain).
  * @testVector policy-scheme.limitTrees
  */
 export function getLimitProof(tree: LimitsTree, token: Address): TokenLimitProof {
   const t = addr(token, 'token').toLowerCase();
-  const idx = tree.leaves.findIndex((l) => l.token.toLowerCase() === t);
-  const entry = tree.leaves[idx];
-  if (entry === undefined) return fail('UNKNOWN_TOKEN');
+  if (typeof tree !== 'object' || tree === null) return fail('INVALID_PROOF');
+  const root: unknown = tree.root;
+  const rawLeaves: unknown = tree.leaves;
+  const rawTree: unknown = tree.tree;
+  if (typeof root !== 'string' || !Array.isArray(rawLeaves) || !Array.isArray(rawTree)) {
+    return fail('INVALID_PROOF');
+  }
+  const leavesLen = rawLeaves.length;
+  const treeLen = rawTree.length;
+  if (leavesLen === 0 || treeLen !== 2 * leavesLen - 1) {
+    return fail('INVALID_PROOF');
+  }
+  let idx = -1;
+  let entrySnapshot: { readonly token: Address; readonly limit: bigint; readonly windowSeconds: bigint; readonly leaf: Hex } | undefined;
+  for (let i = 0; i < leavesLen; i++) {
+    if (!Object.hasOwn(rawLeaves, i)) return fail('INVALID_PROOF');
+    const candidate = rawLeaves[i] as unknown;
+    if (typeof candidate !== 'object' || candidate === null) return fail('INVALID_PROOF');
+    const c = candidate as TokenLimit & { readonly leaf: Hex };
+    const cToken = c.token;
+    if (typeof cToken === 'string' && cToken.toLowerCase() === t) {
+      idx = i;
+      entrySnapshot = { token: cToken, limit: c.limit, windowSeconds: c.windowSeconds, leaf: c.leaf };
+      break;
+    }
+  }
+  if (entrySnapshot === undefined || idx < 0) return fail('UNKNOWN_TOKEN');
   const proof: Hex[] = [];
-  let pos = tree.tree.length - 1 - idx;
+  let pos = treeLen - 1 - idx;
   while (pos > 0) {
     const sibling = pos % 2 === 1 ? pos + 1 : pos - 1;
-    proof.push(tree.tree[sibling] as Hex);
+    if (sibling < 0 || sibling >= treeLen || !Object.hasOwn(rawTree, sibling)) return fail('INVALID_PROOF');
+    const sibHash: unknown = rawTree[sibling];
+    if (typeof sibHash !== 'string') return fail('INVALID_PROOF');
+    proof.push(sibHash as Hex);
     pos = Math.floor((pos - 1) / 2);
   }
-  if (!verifyLimitProof(tree.root, entry.leaf, proof)) return fail('INVALID_PROOF');
+  try {
+    if (!verifyLimitProof(root as Hex, entrySnapshot.leaf, proof)) return fail('INVALID_PROOF');
+  } catch {
+    return fail('INVALID_PROOF');
+  }
+  // A tree restored from storage is untrusted: the stored leaf must be the hash of its own fields.
+  if (!isLimitLeaf(entrySnapshot, entrySnapshot.leaf)) return fail('INVALID_PROOF', 'leaf does not match token, limit and window');
   return Object.freeze({
-    limit: entry.limit,
-    windowSeconds: entry.windowSeconds,
+    limit: entrySnapshot.limit,
+    windowSeconds: entrySnapshot.windowSeconds,
     proof: Object.freeze(proof),
-    leaf: entry.leaf,
+    leaf: entrySnapshot.leaf,
   });
 }
 
@@ -166,8 +218,13 @@ export function getLimitProof(tree: LimitsTree, token: Address): TokenLimitProof
  * @testVector policy-scheme.limitTrees
  */
 export function verifyLimitProof(root: Hex, leaf: Hex, proof: readonly Hex[]): boolean {
+  if (!Array.isArray(proof)) return fail('INVALID_HEX', 'proof');
+  const len = proof.length;
   let h = bytes32(leaf, 'leaf');
-  for (const p of proof) h = hashPair(h, bytes32(p, 'proof'));
+  for (let i = 0; i < len; i++) {
+    if (!Object.hasOwn(proof, i)) return fail('INVALID_HEX', `proof[${String(i)}]`);
+    h = hashPair(h, bytes32(proof[i], 'proof'));
+  }
   return h === bytes32(root, 'root');
 }
 

@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { crc32Ascii, encodeMultipart, QrExchangeError } from '@ghostpay/qr-exchange';
+import { notifyAppLock } from '../lib/appLock';
 
 const fakes = vi.hoisted(() => ({ startCamera: vi.fn(), scanFromVideo: vi.fn(), decodeQrImage: vi.fn(), listVideoInputs: vi.fn() }));
 // Real Assembler, chunk parser and errors; only the camera, device listing and image decoder are replaced.
@@ -59,6 +60,28 @@ async function show(scan: Frame, text: string): Promise<boolean> {
 const progressBar = (): HTMLProgressElement => screen.getByRole<HTMLProgressElement>('progressbar', { name: 'Multipart QR transfer progress' });
 
 describe('CameraImporter multipart camera scanning', () => {
+  it.each(['idle', 'manual'] as const)('clears partial transfer progress on %s app lock and requires a new scan', async (reason) => {
+    const parts = chunksOf('ordinary synthetic invoice '.repeat(20));
+    const { onText } = renderImporter();
+    const user = userEvent.setup();
+    const scan = await startCamera(user);
+    await show(scan, parts[0] as string);
+    expect(progressBar().value).toBe(1);
+
+    act(() => { notifyAppLock(reason); });
+    expect(screen.queryByRole('progressbar')).toBeNull();
+    expect(await show(scan, parts[1] as string)).toBe(false);
+    expect(onText).not.toHaveBeenCalled();
+    expect(fakes.startCamera).toHaveBeenCalledOnce();
+
+    frame = undefined;
+    const restarted = await startCamera(user);
+    await show(restarted, parts[1] as string);
+    expect(progressBar().value).toBe(1);
+    expect(onText).not.toHaveBeenCalled();
+    expect(fakes.startCamera).toHaveBeenCalledTimes(2);
+  });
+
   it('assembles parts out of order, ignores duplicates, lists missing parts and delivers the text exactly once', async () => {
     const parts = chunksOf(SECRET);
     expect(parts.length).toBeGreaterThan(5);
@@ -324,8 +347,8 @@ describe('CameraImporter image import', () => {
   it.each([
     [new QrExchangeError('TOO_LARGE'), 'That image is larger than 10 MiB. Choose a smaller image or paste the QR text.'],
     [new QrExchangeError('BAD_INPUT'), 'That file is not a supported image. Choose a photo or screenshot of the QR code, or paste the QR text.'],
-    [new QrExchangeError('SCAN_FAILED'), 'That image could not be opened. Choose another image or paste the QR text.'],
-    [new Error('other'), 'That image could not be opened. Choose another image or paste the QR text.'],
+    [new QrExchangeError('SCAN_FAILED'), 'That image could not be opened. Choose another image or paste the QR text. A PNG file may work with your current privacy settings.'],
+    [new Error('other'), 'That image could not be opened. Choose another image or paste the QR text. A PNG file may work with your current privacy settings.'],
   ])('explains %s', async (error, message) => {
     fakes.decodeQrImage.mockRejectedValueOnce(error);
     const { onText } = renderImporter();
@@ -338,7 +361,24 @@ describe('CameraImporter image import', () => {
     fakes.decodeQrImage.mockResolvedValueOnce(null);
     renderImporter();
     await userEvent.setup().upload(screen.getByLabelText('Read a QR from an image'), png());
-    await waitFor(() => { expect(status()).toBe('No QR code was found in that image. Try a sharper image or paste the QR text.'); });
+    await waitFor(() => { expect(status()).toBe('No QR code was found in that image. Try a sharper image or paste the QR text. A PNG file may work with your current privacy settings.'); });
+  });
+
+  it.each(['unreadable', 'noQr'])('allows a paste after %s without reopening the image or camera', async (failure) => {
+    if (failure === 'unreadable') fakes.decodeQrImage.mockRejectedValueOnce(new QrExchangeError('SCAN_FAILED'));
+    else fakes.decodeQrImage.mockResolvedValueOnce(null);
+    const { onText } = renderImporter();
+    const user = userEvent.setup();
+    const input = screen.getByLabelText<HTMLInputElement>('Read a QR from an image');
+    await user.upload(input, png());
+    await waitFor(() => { expect(status()).toContain('PNG'); });
+    expect(input.disabled).toBe(false);
+    await user.type(screen.getByLabelText('Or paste QR text'), 'invoice text');
+    await user.click(screen.getByRole('button', { name: 'Use pasted text' }));
+    await waitFor(() => { expect(onText).toHaveBeenCalledOnce(); });
+    expect(onText.mock.calls[0]?.[0]).toBe('invoice text');
+    expect(fakes.decodeQrImage).toHaveBeenCalledOnce();
+    expect(fakes.startCamera).not.toHaveBeenCalled();
   });
 
   it('aborts a pending decode on unmount and never delivers its result', async () => {

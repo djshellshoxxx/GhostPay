@@ -56,8 +56,18 @@ ghostpay help payment verify
 ghostpay --help --json
 ```
 
-`--json`, `--help`/`-h`, and `--version` are global switches. Command-specific
-options follow the command. Unknown or repeated nonrepeatable options fail;
+`--json`, `--help`/`-h`, and `--version` are global switches. They are
+recognised only where an option can appear: before the command, or after it in
+a flag position. Directly after an option that takes a value they are never
+switches: `--help`, `--version` and `--json` there are a missing value (exit 2),
+like any other `--` token, and `-h` is that option's value. Write
+`--header=--help` to pass such text literally (it is then verified as the header
+and fails normally). Nothing after a `--` terminator is a global switch. When
+no command matches the leading words, only a switch directly behind those words
+counts; a switch behind any other option is ignored and the unknown command is
+reported. A command line with an error (unknown or repeated option, missing
+value) reports that error even when it also asks for help.
+Command-specific options follow the command. Unknown or repeated nonrepeatable options fail;
 there is no silent option precedence. The command reference at the end includes
 all accepted command-specific options, including optional secret-source variants.
 
@@ -87,7 +97,14 @@ where defined. Do not infer fields that a command does not return.
 | 5 | Unsupported operation, version or chain | Disabled live chain, unsupported exchange version, real refund execution |
 | 6 | Configuration or trust failure | Wrong RPC chain, deployment mismatch, missing/incorrect manifest trust pin |
 
-Stable `error.code` values identify the specific failure. An invalid request to
+Stable `error.code` values identify the specific failure. `READ_FAILED` and
+`WRITE_FAILED` name at most the base name of a plain local path; a value that
+looks like a link or a network path, carries a `#` fragment, `?` query or
+`key=value` text, contains control characters, is longer than 64 characters or
+is shaped like secret material (a run of 32 or more hex characters, such as a
+bare key pasted where a path belongs, or a long mixed-case base64url token) is
+not echoed. Human output escapes
+untrusted text such as catalog keys. An invalid request to
 an unsupported operation can still be a usage error. `diagnostics rpc` exits 1
 when reachable providers disagree; `payment verify` and `payment status` exit 1
 for validly processed evidence that does not establish a final payment.
@@ -177,12 +194,16 @@ signing a webhook body. A hostile process controlling the file and its metadata
 is outside the snapshot guarantee; process a stable private copy.
 
 `--out FILE` normally requires a new destination. A command that lists `--force`
-may explicitly replace it. **Scan reports, backup generation/restoration, receipt
-creation, and reconciliation successor/proposal files require new paths.**
+may replace an existing output. Input files, including keys and encrypted
+archives, remain protected even with `--force`. This includes regular files
+redirected to stdin with `<`. A pipe carries bytes without identifying the
+upstream file. **Scan reports, backup
+generation/restoration, receipt creation, and reconciliation successor/proposal
+files require new paths.**
 `backup create` and `backup rekey`
 follow the ordinary opt-in `--force` behavior; preserve older backups when
-maintaining recovery history. An output path of `-` is not a stdout shortcut;
-omit `--out` for commands that support terminal output.
+maintaining recovery history. The CLI rejects `--out -`. Omit `--out` for
+commands that support terminal output. Use `--in -` to read from stdin.
 
 Publication stages a complete file in a private same-directory temporary folder,
 fsyncs it, and publishes atomically. POSIX output mode is `0600`; Windows does not
@@ -608,7 +629,13 @@ ghostpay reconcile propose --in history-1.json --observations current.json \
 ```
 
 Review the returned candidates, then set `RECORD_ID` to the public record ID you
-intend to associate. Export a uniquely exact proposal:
+intend to associate. Each listed proposal carries `currentChainVerified`, true
+only for a record among the observations freshly verified in this run; saved
+records take part in matching but are reported as not currently verified, and
+the top-level `currentChainVerified` is true only when at least one proposal is
+listed and every listed proposal is.
+Only a freshly verified record can be exported (otherwise
+`CURRENT_EVIDENCE_REQUIRED`, exit 1). Export a uniquely exact proposal:
 
 ```sh
 ghostpay reconcile propose --in history-1.json --observations current.json \
@@ -648,6 +675,9 @@ ghostpay reconcile export-receipts --in history-with-receipt.json \
   --viewing-key-env GHOSTPAY_VIEWING_KEY --out original-receipts.json
 ```
 
+Both `--dry-run` and `--approve` refuse a merge above the invoice, receipt or
+storage size limit (`RECONCILIATION_ARCHIVE_LIMIT`) or the observation count limit
+(`RECONCILIATION_RECORD_LIMIT`). Both exit 1 without writing output on refusal.
 Imports retain `imported-history` provenance, existing duplicate identities and
 reorganization invalidations. Archived receipt signatures are checked against
 the seller; archive/export operations do not independently verify payment.
@@ -903,6 +933,36 @@ exercise persistence and idempotency only. It cannot move real funds. Real refun
 execution remains unavailable until original-payment verification and
 refund-authority interfaces are accepted; running a successful fixture does not
 change that boundary.
+
+## Tor routing for online commands
+
+Every command that takes `--online` with `--rpc-file` or `--rpc-env` can send its read-only RPC requests through a local Tor SOCKS5h proxy. Offline commands never read `GHOSTPAY_TOR_*` and open no sockets. Full guide: [Tor compatibility](../../docs/operators/tor-compatibility.md).
+
+| Flag | Meaning |
+|---|---|
+| `--tor` | Route RPC through Tor. Also enabled by `--tor-proxy`, `--tor-strict` or `GHOSTPAY_TOR_ENABLED=1`. |
+| `--tor-proxy URL` | SOCKS5h proxy, for example `socks5h://127.0.0.1:9050`. `socks5://` is refused because it resolves names locally. |
+| `--tor-strict` | Accepted for compatibility. It changes nothing today: Tor mode always refuses clearnet fallback. |
+| `--tor-isolate MODE` | `per-purpose`, `per-request` or `none` (stream isolation). |
+| `--tor-timeout-ms N` | Per-request timeout, 1000 to 120000. |
+| `--tor-allow-non-loopback-proxy` | Allow a proxy that is not on loopback. Off by default. |
+
+Environment variables (flags win): `GHOSTPAY_TOR_ENABLED`, `GHOSTPAY_TOR_PROXY`, `GHOSTPAY_TOR_STRICT`, `GHOSTPAY_TOR_ISOLATE`, `GHOSTPAY_TOR_CONNECT_TIMEOUT_MS`, `GHOSTPAY_TOR_REQUEST_TIMEOUT_MS`, `GHOSTPAY_TOR_RETRIES`, `GHOSTPAY_TOR_BASE_DELAY_MS`, `GHOSTPAY_TOR_ALLOW_ONION`, `GHOSTPAY_TOR_ALLOW_NON_LOOPBACK_PROXY`.
+
+```sh
+ghostpay diagnostics tor --online --tor-proxy socks5h://127.0.0.1:9050 --json
+ghostpay diagnostics rpc --chain 11155111 --online --rpc-file rpc.txt --tor --json
+```
+
+`diagnostics tor` contacts only the configured local proxy (and an optional private RPC endpoint over Tor). It never calls third-party IP-check services.
+
+Behavior and limits:
+
+- A proxy self-test runs before the first request. If it fails, the command stops with `TOR_PROXY_UNREACHABLE`; there is no clearnet fallback.
+- A `.onion` RPC endpoint without Tor is refused (`TOR_REQUIRED_FOR_ONION`).
+- Read-only RPC requests are retried up to twice with backoff. The CLI fixes this count: `GHOSTPAY_TOR_RETRIES` and `GHOSTPAY_TOR_BASE_DELAY_MS` are accepted but do not change CLI retries. Transaction submissions are never retried, and this CLI does not sign or send transactions.
+- Tor hides your IP address from the RPC endpoint and keeps name lookups off your local resolver. It does not hide on-chain links, amounts or timing, and the endpoint still sees every request. This is not an anonymity guarantee; see [privacy limits](../../docs/user/privacy-limits.md).
+- Cancelling a command aborts its in-flight RPC request, including through the shared request, byte and time budget.
 
 ## Validation and qualification
 

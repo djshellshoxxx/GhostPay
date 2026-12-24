@@ -1,9 +1,9 @@
 /* eslint-disable @typescript-eslint/require-await -- in-memory methods are async so that every failure is a rejection, never a synchronous throw */
-import type { SecretBox } from '@ghostpay/secret-box';
+import { SecretBox, wipe } from '@ghostpay/secret-box';
 import { hkdf } from '@noble/hashes/hkdf.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
-import { concatHex, keccak256, pad, toHex, type Hex } from 'viem';
+import { concatHex, isAddress, keccak256, pad, toHex, type Hex } from 'viem';
 import { assertAccounting, feeFloor } from '../../accounting.js';
 import { fail } from '../../errors.js';
 import { asHex } from '../../hex.js';
@@ -19,6 +19,15 @@ import { MOCK_DEPOSITED_TOPIC, MOCK_POOL_ADDRESS, MockOperatorDown, type MockPoo
 const MAX_INDEX = 64;
 const GAP_LIMIT = 5;
 const CONFIRMATIONS = 2;
+const MAX_UINT256 = (1n << 256n) - 1n;
+const HEX32_RE = /^0x[0-9a-fA-F]{64}$/;
+
+function parseDepositIndex(raw: string | undefined): number {
+  if (typeof raw !== 'string' || !/^\d+$/.test(raw)) fail('INVALID_INPUT', 'invalid deposit index');
+  const n = Number(raw);
+  if (!Number.isSafeInteger(n) || n < 0) fail('INVALID_INPUT', 'invalid deposit index');
+  return n;
+}
 
 interface MockCreds {
   readonly index: number;
@@ -42,11 +51,19 @@ export interface MockNoteData extends MockCreds {
  * @security Domain separated by the info string; different routes never share material (EP-PP-10 analogue).
  */
 export function deriveMockCreds(seed: SecretBox, chainId: number, index: number): MockCreds {
+  assertChainAllowed(chainId);
+  if (!SecretBox.isSecretBox(seed) || seed.disposed) fail('INVALID_INPUT', 'root seed is unavailable');
+  if (typeof index !== 'number' || !Number.isSafeInteger(index) || Object.is(index, -0) || index < 0) {
+    fail('INVALID_INPUT', 'invalid deposit index');
+  }
   const okm = seed.use((s) => hkdf(sha256, s, undefined, utf8ToBytes(`ghostpay/ext-pools/mock-pool/v1|${String(chainId)}|${String(index)}`), 64));
-  const nullifier = asHex(`0x${bytesToHex(okm.slice(0, 32))}`);
-  const secret = asHex(`0x${bytesToHex(okm.slice(32))}`);
-  okm.fill(0);
-  return { index, nullifier, secret, precommitment: keccak256(concatHex([nullifier, secret])) };
+  try {
+    const nullifier = asHex(`0x${bytesToHex(okm.slice(0, 32))}`);
+    const secret = asHex(`0x${bytesToHex(okm.slice(32))}`);
+    return { index, nullifier, secret, precommitment: keccak256(concatHex([nullifier, secret])) };
+  } finally {
+    wipe(okm);
+  }
 }
 
 function encodeData(d: MockNoteData): Uint8Array {
@@ -60,13 +77,25 @@ function encodeData(d: MockNoteData): Uint8Array {
  * @throws ExternalPoolError INVALID_INPUT on a bad payload.
  */
 export function decodeMockData(bytes: Uint8Array): MockNoteData {
-  let o: Partial<MockNoteData>;
+  if (!(bytes instanceof Uint8Array)) return fail('INVALID_INPUT', 'bad mock note data');
+  let parsed: unknown;
   try {
-    o = JSON.parse(new TextDecoder().decode(bytes)) as Partial<MockNoteData>;
+    parsed = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
   } catch {
     return fail('INVALID_INPUT', 'bad mock note data');
   }
-  if (o.v !== 1 || typeof o.index !== 'number' || typeof o.commitment !== 'string' || typeof o.precommitment !== 'string' || typeof o.nullifier !== 'string' || typeof o.secret !== 'string') {
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    return fail('INVALID_INPUT', 'bad mock note data');
+  }
+  const o = parsed as Partial<MockNoteData>;
+  if (
+    o.v !== 1 ||
+    typeof o.index !== 'number' || !Number.isSafeInteger(o.index) || Object.is(o.index, -0) || o.index < 0 ||
+    typeof o.commitment !== 'string' || !HEX32_RE.test(o.commitment) ||
+    typeof o.precommitment !== 'string' || !HEX32_RE.test(o.precommitment) ||
+    typeof o.nullifier !== 'string' || !HEX32_RE.test(o.nullifier) ||
+    typeof o.secret !== 'string' || !HEX32_RE.test(o.secret)
+  ) {
     return fail('INVALID_INPUT', 'bad mock note data');
   }
   return o as MockNoteData;
@@ -122,6 +151,10 @@ export class MockPoolAdapter implements ExternalPoolAdapter {
 
   public async quoteEntry(r: RouteRequest): Promise<EntryQuote> {
     assertChainAllowed(r.chainId);
+    if (typeof r.amount !== 'bigint' || r.amount <= 0n || r.amount > MAX_UINT256) fail('INVALID_INPUT', 'invalid amount');
+    if (r.asset !== 'native' && (typeof r.asset !== 'string' || !isAddress(r.asset, { strict: false }))) {
+      fail('INVALID_INPUT', 'invalid asset');
+    }
     if (r.amount < this.ledger.minDeposit) fail('INVALID_INPUT', 'amount is below the pool minimum');
     let index = -1;
     for (let i = 0; i < MAX_INDEX; i++) {
@@ -147,10 +180,18 @@ export class MockPoolAdapter implements ExternalPoolAdapter {
 
   public async prepareEntry(r: RouteRequest, q: EntryQuote): Promise<PreparedTx[]> {
     assertChainAllowed(r.chainId);
+    if (typeof r.amount !== 'bigint' || r.amount <= 0n || r.amount > MAX_UINT256) fail('INVALID_INPUT', 'invalid amount');
+    if (r.asset !== 'native' && (typeof r.asset !== 'string' || !isAddress(r.asset, { strict: false }))) {
+      fail('INVALID_INPUT', 'invalid asset');
+    }
     if (r.stealth.signer.address.toLowerCase() !== r.stealth.address.toLowerCase()) fail('DEPOSITOR_MISMATCH', 'signer is not the one-time address');
-    const c = deriveMockCreds(r.rootSeed, r.chainId, Number(q.adapterData['index']));
+    if (q.routeId !== 'mock-pool' || q.chainId !== r.chainId || q.asset !== r.asset || q.amount !== r.amount) {
+      fail('INVALID_INPUT', 'quote does not match the request');
+    }
+    const index = parseDepositIndex(q.adapterData['index']);
+    const c = deriveMockCreds(r.rootSeed, r.chainId, index);
     const asset = r.asset === 'native' ? '0x0000000000000000000000000000000000000000' : r.asset;
-    const data = `0x01${c.precommitment.slice(2)}${asset.slice(2)}${pad(toHex(r.amount), { size: 32 }).slice(2)}` as Hex;
+    const data = asHex(`0x01${c.precommitment.slice(2)}${asset.slice(2)}${pad(toHex(r.amount), { size: 32 }).slice(2)}`);
     return [
       { kind: 'deposit', from: r.stealth.address, to: MOCK_POOL_ADDRESS, data, value: 0n, chainId: r.chainId, description: 'Deposit into the mock pool from your one-time address' },
     ];
@@ -159,14 +200,21 @@ export class MockPoolAdapter implements ExternalPoolAdapter {
   public async recordEntry(r: RouteRequest, q: EntryQuote, receipt: TxReceiptLike): Promise<PoolNote> {
     assertChainAllowed(r.chainId);
     if (receipt.status !== 'success') fail('RECEIPT_INVALID', 'deposit transaction reverted');
-    if (receipt.from.toLowerCase() !== r.stealth.address.toLowerCase()) fail('DEPOSITOR_MISMATCH', 'deposit was not sent from the one-time address');
+    if (
+      receipt.from.toLowerCase() !== r.stealth.address.toLowerCase() ||
+      r.stealth.signer.address.toLowerCase() !== r.stealth.address.toLowerCase()
+    ) {
+      fail('DEPOSITOR_MISMATCH', 'deposit was not sent from the one-time address');
+    }
     const log = receipt.logs.find((l) => l.address.toLowerCase() === MOCK_POOL_ADDRESS.toLowerCase() && l.topics[0] === MOCK_DEPOSITED_TOPIC);
     const pre = log?.topics[1];
     const commitment = log?.topics[2];
     if (log === undefined || pre === undefined || commitment === undefined) return fail('RECEIPT_INVALID', 'no mock deposit log in the receipt');
-    const c = deriveMockCreds(r.rootSeed, r.chainId, Number(q.adapterData['index']));
+    const c = deriveMockCreds(r.rootSeed, r.chainId, parseDepositIndex(q.adapterData['index']));
     if (c.precommitment.toLowerCase() !== pre.toLowerCase()) fail('RECEIPT_INVALID', 'deposit log does not match the derived precommitment');
+    if (typeof log.data !== 'string' || !/^0x[0-9a-fA-F]+$/.test(log.data)) fail('RECEIPT_INVALID', 'invalid deposit log data');
     const credited = BigInt(log.data);
+    if (credited <= 0n || credited > r.amount) fail('RECEIPT_INVALID', 'credited amount out of range');
     const data: MockNoteData = { v: 1, ...c, commitment };
     return {
       noteId: computeNoteId('mock-pool', r.chainId, receipt.transactionHash, log.logIndex),
@@ -186,7 +234,18 @@ export class MockPoolAdapter implements ExternalPoolAdapter {
   public async quoteExit(n: PoolNote, o: ExitOptions): Promise<ExitQuote> {
     assertChainAllowed(n.chainId);
     if (n.state !== 'confirmed') fail('NOTE_STATE', 'note is not confirmed');
+    if (typeof n.depositedAmount !== 'bigint' || n.depositedAmount <= 0n || n.depositedAmount > MAX_UINT256) {
+      fail('INVALID_INPUT', 'invalid note amount');
+    }
+    if (typeof o.destination !== 'string' || !isAddress(o.destination, { strict: false })) {
+      fail('INVALID_INPUT', 'invalid exit destination');
+    }
     if (o.selfBroadcast === true) fail('NOT_SUPPORTED', 'mock pool has no self-broadcast exit; use the emergency exit');
+    if (o.maxFeeBps !== undefined) {
+      if (typeof o.maxFeeBps !== 'number' || !Number.isInteger(o.maxFeeBps) || Object.is(o.maxFeeBps, -0) || o.maxFeeBps < 0 || o.maxFeeBps > 10_000) {
+        fail('INVALID_INPUT', 'maxFeeBps must be an integer in 0..10000');
+      }
+    }
     const feeBps = this.ledger.relayerFeeBps;
     if (o.maxFeeBps !== undefined && feeBps > o.maxFeeBps) fail('FEE_TOO_HIGH', 'relayer fee exceeds your limit');
     const fee = feeFloor(n.depositedAmount, feeBps);
@@ -207,7 +266,9 @@ export class MockPoolAdapter implements ExternalPoolAdapter {
 
   public async executeExit(n: PoolNote, q: ExitQuote, t: ExitTransport): Promise<ExitResult> {
     assertChainAllowed(n.chainId);
-    if (q.noteId !== n.noteId) fail('NOTE_STATE', 'quote belongs to another note');
+    if (q.noteId !== n.noteId || q.routeId !== 'mock-pool') fail('NOTE_STATE', 'quote belongs to another note');
+    if (n.state !== 'confirmed') fail('NOTE_STATE', 'note is not confirmed');
+    if (typeof q.destination !== 'string' || !isAddress(q.destination, { strict: false })) fail('INVALID_INPUT', 'invalid exit destination');
     if (t.now() > q.expiresAt) fail('RELAYER_REJECTED', 'quote expired');
     const d = decodeMockData(n.adapterData);
     try {
@@ -222,13 +283,16 @@ export class MockPoolAdapter implements ExternalPoolAdapter {
 
   public async prepareEmergencyExit(n: PoolNote): Promise<PreparedTx[]> {
     assertChainAllowed(n.chainId);
+    if (typeof n.depositor !== 'string' || !isAddress(n.depositor, { strict: false })) {
+      fail('INVALID_INPUT', 'invalid note depositor');
+    }
     const d = decodeMockData(n.adapterData);
     return [
       {
         kind: 'ragequit',
         from: n.depositor,
         to: MOCK_POOL_ADDRESS,
-        data: `0x02${d.commitment.slice(2)}` as Hex,
+        data: asHex(`0x02${d.commitment.slice(2)}`),
         value: 0n,
         chainId: n.chainId,
         description: 'Emergency exit: return the funds to the one-time address that deposited them (public)',
