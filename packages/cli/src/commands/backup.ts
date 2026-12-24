@@ -113,7 +113,7 @@ async function rekey(ctx: Ctx, a: Parsed): Promise<number> {
       await ctx.writeOut(a, rekeyedText);
       count = decoded.book.contacts.length;
     }
-    ctx.out({ ok: true, format: input.format, recordCount: count, reencrypted: true, sha256: outSha256, out: outPath }, 'Wrote a newly authenticated encrypted backup using the new passphrase.');
+    ctx.out({ ok: true, format: input.format, recordCount: count, reencrypted: true, sha256: outSha256, out: outPath }, 'Wrote an encrypted backup. The new output was decrypted with the new passphrase and its contents matched the source backup before it was written.');
     return 0;
   });
 }

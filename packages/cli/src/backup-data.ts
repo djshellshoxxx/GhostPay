@@ -1,4 +1,5 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { parseStrictJson } from '@ghostpay/invoice-schema';
 import { backupFromText, decodeBackup, defaultCryptoDeps, parseHeader, VaultError, type DecodedBackup } from '@ghostpay/ux-vault';
 import { createKeystoreApi, createReconciliationApi, createTagArchiveApi, PortableVaultError, type KeystoreFile, type ReconciliationScope, type ReconciliationVaultHandle, type ReconciliationVaultStore, type ArchiveContents, type KeystoreSecrets } from '@ghostpay/ux-vault/portable';
@@ -81,20 +82,20 @@ export async function verifyKeystoreOutput(text: string, passphrase: string, exp
   if (!matches) throw outputUnverified();
 }
 
-/** Decrypts a freshly encoded tag archive with its own passphrase and compares the record count with its source. */
+/** Decrypts a freshly encoded tag archive with its own passphrase and compares its records and opaque history with its source. */
 export async function verifyTagArchiveOutput(bytes: Uint8Array, passphrase: string, expected: ArchiveContents): Promise<void> {
   let matches = false;
-  try { matches = (await tagArchiveApi.decodeArchive(bytes, passphrase)).records.length === expected.records.length; }
+  try { matches = isDeepStrictEqual(await tagArchiveApi.decodeArchive(bytes, passphrase), expected); }
   catch { /* Authentication failure leaves matches false. */ }
   if (!matches) throw outputUnverified();
 }
 
-/** Decrypts a freshly created address-book blob with its own passphrase and compares the contact count and source profile. */
+/** Decrypts a freshly created address-book blob with its own passphrase and compares its contacts and source profile. */
 export async function verifyAddressBookOutput(blob: Uint8Array, passphrase: string, expected: DecodedBackup): Promise<void> {
   let matches = false;
   try {
     const decoded = await decodeBackup(defaultCryptoDeps(), blob, passphrase);
-    matches = decoded.book.contacts.length === expected.book.contacts.length && decoded.sourceProfileId === expected.sourceProfileId;
+    matches = isDeepStrictEqual(decoded.book, expected.book) && decoded.sourceProfileId === expected.sourceProfileId;
   } catch { /* Authentication failure leaves matches false. */ }
   if (!matches) throw outputUnverified();
 }
