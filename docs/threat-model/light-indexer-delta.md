@@ -27,14 +27,14 @@ Operator obligations the code cannot enforce: do not log IPs or per-request line
 | Drop a header or truncate the window | Yes (`CONTINUITY`) | — |
 | Withhold announcements inside blocks it reports | **No** | Missed payments; only a full RPC scan or receipt evidence finds them. This is why integrity is `unverified` |
 | Inject structurally valid but fake announcements in real blocks | Partly: the block hash must match; content is not proven | Extra scan work; the app shows a router payment as verified only after the user's RPC receipt binds it to the announcer log |
-| Cut pages (record or byte cap) | The reference client follows `next` (at most 64 pages, one byte budget) and checks the joined window; a missing page is `CONTINUITY`, too many pages `TRUNCATED` | Availability; up to 64 requests per window |
+| Cut pages (record or byte cap) | The reference client follows `next` (at most 64 pages, one byte budget) and checks the joined window; a missing page is `CONTINUITY`, too many pages `TRUNCATED`, pages over the byte budget `BAD_RESPONSE` (`TRANSPORT` when the transport enforces the cap) | Availability; up to 64 requests per window |
 | Choose arbitrary `next` values | No (any block above the page start and within the window is followed) | Following it or not tells the server whether that block is at or below the client's own RPC head, within the window. The value comes back in the next request, so it can link the requests of one fetch, for example across Tor circuits. It does not depend on which announcements are the client's |
 | Refuse, rate-limit, halt, answer errors | Fails closed (`TRANSPORT`) | Availability |
 | Correlate windows and timing per IP | No | Tor or a proxy hides the IP, not the cadence; fixed windows reduce, not remove, range information |
 
 ## 4. Service-side risks
 
-- Announcer spam: every well-formed log is stored and served, as an RPC read would return it. Responses stay bounded by the page record and byte caps and the window cap; a block too large for one page answers `BLOCK_EXCEEDS_PAGE_LIMIT`, so the reference client's scan of that window fails closed. Storage grows with spam; there is no per-record size limit.
+- Announcer spam: every well-formed log is stored and served, as an RPC read would return it. Responses stay bounded by the page record and byte caps and the window cap; a block too large for one page answers `BLOCK_EXCEEDS_PAGE_LIMIT`, so the reference client's scan of that window fails closed. The scan also fails closed, on every attempt, when the pages of a window together exceed the client's `maxBytes` (default 16 MiB, about two full 8 MiB pages) or number more than 64, or when the window holds announcements in more blocks than `maxCrossChecks` (default 200; `apps/web` sets it higher). Anyone can cause these by posting across blocks, with no block over a page cap. Storage grows with spam; there is no per-record size limit.
 - Deep reorg beyond `maxReorgDepth`: the store halts (`HALTED`) instead of serving data it cannot reconcile; an operator rebuilds it.
 - Crash mid-write: blocks and their announcements commit in one SQLite transaction (WAL, synchronous FULL), so the index stays at a block boundary.
 - `node:sqlite` is an experimental Node API (ExperimentalWarning on start); a Node upgrade can change it.

@@ -1,6 +1,6 @@
 # `/v1/logs` public announcement API: wire contract, version 1
 
-Status: **draft contract, testnet only.** The reference service is `packages/light-indexer`: unaudited, not deployed, no GhostPay-operated instance exists. The reference client is `packages/scan-source/src/indexer.ts:createIndexerSource` (unchanged by this contract). Decision record: [ADR-0031](../adr/ADR-LOG.md). Threat-model delta: [light-indexer-delta.md](../threat-model/light-indexer-delta.md).
+Status: **draft contract, testnet only.** The reference service is `packages/light-indexer`: unaudited, not deployed, no GhostPay-operated instance exists. The reference client is `packages/scan-source/src/indexer.ts:createIndexerSource` (follows `next` since 2026-12-24). Decision record: [ADR-0031](../adr/ADR-LOG.md). Threat-model delta: [light-indexer-delta.md](../threat-model/light-indexer-delta.md).
 
 This contract describes **public** chain data only: ERC-5564 `Announcement` events of one Announcer contract on one chain, plus the block headers of the requested window. Nothing in it is private, complete or trustless. A client must keep cross-checking block hashes against an independent source (its own RPC); the reference client does (NP-S-7).
 
@@ -100,7 +100,7 @@ The server filters logs only by Announcer address and topic 0 (`keccak256("Annou
 | `defaultPageSize` | min(1000, `maxPageSize`) | 1..`maxPageSize` |
 | `maxResponseBytes` (body cap) | 8 MiB | 64 KiB..64 MiB |
 
-The response body never exceeds `maxResponseBytes`. Clients should set their read cap at or above it (the reference client's default is 16 MiB).
+The response body never exceeds `maxResponseBytes`. A client's read cap must be at least that large for one page. The reference client's cap (default 16 MiB) covers all pages of a window together, so a server's `maxResponseBytes` should be well below it.
 
 A page holds **whole blocks only**: each covered block with all of its served announcements. The server adds blocks in order and stops before the first block that would push the page over `pageSize` records or over `maxResponseBytes`; `next` is that block. If the very first block of a page alone exceeds a cap, the answer is `BLOCK_EXCEEDS_PAGE_LIMIT`, never a partial block.
 
@@ -113,7 +113,7 @@ The reference client follows `next`:
 - It then runs the checks of section 3.1 once on the joined headers and announcements, so a gap, a short answer with `next = null` or a fork between pages fails closed.
 - It reads at most 64 pages (`TRUNCATED` beyond that), and its `maxBytes` cap covers all pages of one window together.
 
-Because page boundaries depend only on public data and the published limits, clients scanning a window of an honest server with the same `pageSize` send the same continuation requests. A server can put any block of the window in `next`; see the [threat-model delta](../threat-model/light-indexer-delta.md). One block that exceeds a cap by itself still fails the scan.
+Because page boundaries depend only on public data and the published limits, clients scanning a window of an honest server with the same `pageSize` send the same continuation requests. A server can put any block of the window in `next`; see the [threat-model delta](../threat-model/light-indexer-delta.md). A scan of a window still fails, every time it is tried, when one block exceeds a page cap by itself, when the pages together exceed the client's `maxBytes` (default 16 MiB, about two full 8 MiB pages) or number more than 64, or when the joined window holds announcements in more blocks than the client cross-checks (`maxCrossChecks`, default 200). Anyone can cause the last two by posting announcements across blocks.
 
 ## 5. Errors
 
