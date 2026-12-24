@@ -1,3 +1,9 @@
+## Offline deployment-manifest signer and owner status refresh (2026-12-24)
+
+Worker: Claude Code. Branch `claude/manifest-signing`. Base `origin/main` `a9a42a2562fbdea8e1bb7bd023950b7e7e884e39`.
+Owned paths: new `scripts/testnet/sign-manifest.mjs` and `sign-manifest.test.mjs`; `deployments/README.md`; `apps/web/deployments/README.md`; `README.md` (Status section and two sentences that contradicted it) with the moved records in new `docs/archive/README_STATUS_2026-11.md`; `docs/pages/README.md` (owner checklist and release states); the signer references in `docs/DEPLOYMENT_MANIFEST.md` and `docs/developer/release-and-repro.md`; this claim.
+Acceptance: the signer validates an unsigned `<chainId>.json`, signs `manifestDigest` (compact low-s secp256k1) with a key from a file or environment variable, or attaches an external signature; never takes or prints the key; refuses the published test keys; verifies with the app's verification function; prints the compressed public key. One `node --test` round trip with a throwaway key. Docs give the owner steps and claim no audit, deployment or qualification. No new dependency, app, package, workflow or contract change.
+
 ## Consolidation Batch 5 & parallel core/UX/workflow hardening (2026-12-22)
 
 Worker: Antigravity coordinator with 5 parallel disjoint teams (`integration/batch-5-20261222`). Base: `origin/main` `61bde7ab235d11cb86a99ff7961f92db56109eca`.

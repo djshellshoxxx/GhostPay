@@ -29,13 +29,34 @@ in the root README.
 
 ## Procedure
 
-1. Deploy and verify sources. `scripts/testnet/deploy.sh` writes an unsigned manifest to `deployments/<chainId>.json`.
-2. Sign that exact manifest offline with the approved release key and add the compact signature. The `announcer` MUST be
-   the canonical `0x55649E01B5Df198D18D95b5cc5051630cfD45564`.
-3. Explicitly copy the signed file to `apps/web/deployments/<chainId>.json`. The deployment script does not stage it,
-   and the removed `--copy-web` option refuses with this guidance rather than placing an unsigned file in the app.
-4. Run `GHOSTPAY_RELEASE_PUBKEYS=<pinned-key> npm run validate:deployments -w @ghostpay/web`, then commit both reviewed
-   copies in a pull request. An unsigned manifest intentionally fails the web build.
+Owner steps, testnets only, from the repository root after `npm ci --ignore-scripts && npm run build:libs`. Key creation,
+other signers and the raw-key option are in [`deployments/README.md`](../../../deployments/README.md#procedure).
+
+1. Deploy and verify sources. `scripts/testnet/deploy.sh <network> broadcast` writes an unsigned manifest to
+   `deployments/<chainId>.json`. Compare every field with the deployment records and the block explorer.
+2. Sign that file with the release key, here a `cast` keystore named `ghostpay-release` (`84532` is the example chain):
+
+   ```bash
+   m=deployments/84532.json
+   digest=$(node scripts/testnet/sign-manifest.mjs "$m" --digest)
+   sig=$(cast wallet sign --no-hash --account ghostpay-release "$digest")
+   pub=$(cast wallet public-key --account ghostpay-release)
+   node scripts/testnet/sign-manifest.mjs "$m" --signature "$sig" --public-key "$pub"
+   ```
+
+   The script refuses a manifest whose `announcer` is not the canonical `0x55649E01B5Df198D18D95b5cc5051630cfD45564`,
+   refuses the published test keys and prints the compressed public key.
+3. Explicitly copy the signed file here, then validate it with that key. The deployment script does not stage it, and the
+   removed `--copy-web` option refuses with this guidance rather than placing an unsigned file in the app.
+
+   ```bash
+   gh variable set GHOSTPAY_RELEASE_PUBKEYS --body <compressed-public-key>
+   cp deployments/84532.json apps/web/deployments/84532.json
+   GHOSTPAY_RELEASE_PUBKEYS=<compressed-public-key> npm run validate:deployments -w @ghostpay/web
+   ```
+
+4. Commit both reviewed copies in a pull request. An unsigned manifest intentionally fails the web build. So does a
+   signed one in `ci.yml`, `hosting-kit.yml` and `release.yml` until those workflows pass `GHOSTPAY_RELEASE_PUBKEYS`.
 
 `e2e/fixtures/84532.json` is an obviously fake manifest used only by the Playwright build
 (`GHOSTPAY_DEPLOYMENTS_DIR=e2e/fixtures`); never copy it here.

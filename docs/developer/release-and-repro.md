@@ -151,5 +151,5 @@ independent audit and the chain-enablement checklist):
 6. A replaced router follows the migration procedure in the runbook (new router, new manifest, new signed release; old clients
    keep the old router; the router holds nothing, stray funds are unrecoverable).
 
-Open gaps (not faked): deployment smoke script and testnet job, maintained offline manifest-signing tool/ceremony, fork tests, Mythril and mutation testing,
+Open gaps (not faked): deployment smoke script and testnet job, an agreed manifest-signing ceremony (the tool is `scripts/testnet/sign-manifest.mjs`), fork tests, Mythril and mutation testing,
 a published signing-key fingerprint, relayer Docker image build/attestation, CODEOWNERS and CodeQL.
