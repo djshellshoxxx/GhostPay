@@ -105,6 +105,15 @@ jobs:
           GHOSTPAY_RELEASE_PUBKEYS: ${{ vars.GHOSTPAY_RELEASE_PUBKEYS }}
         run: bash scripts/repro-check.sh --head
 
+  # Canceled FHE, frozen P14 and the stopped GhostID review. Pull requests and main run these suites only when their own
+  # files change (.github/actions/ci-plan/plan.mjs), so this is where they are still exercised every day.
+  frozen-suites:
+    uses: ./.github/workflows/ci.yml
+    with:
+      tier: frozen
+    permissions:
+      contents: read
+
   contract-analysis:
     uses: ./.github/workflows/contract-analysis.yml
     permissions:

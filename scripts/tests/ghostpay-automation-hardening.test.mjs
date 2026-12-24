@@ -454,18 +454,16 @@ test('jobs that run an agent never save a shared cache', () => {
   assert.ok(agentJobs >= 2, 'expected the codex-cloud develop and parallel-review research jobs');
 });
 
-test('setup-node-libs keeps saving by default and is restore-only with save-cache false', () => {
+test('setup-node-libs never caches build output, and save-cache false turns its npm cache off', () => {
   assert.match(libs, /\n {2}save-cache:\n(?: {4}.*\n)*? {4}default: 'true'\n/);
-  const save = /- id: libs\n\s+if: inputs\.save-cache == 'true'\n\s+uses: actions\/cache@([0-9a-f]{40})[^\n]*\n\s+with:\n\s+path: (.*)\n\s+key: (.*)\n/.exec(libs);
-  const restore = /- id: libs-restore\n\s+if: inputs\.save-cache != 'true'\n\s+uses: actions\/cache\/restore@([0-9a-f]{40})[^\n]*\n\s+with:\n\s+path: (.*)\n\s+key: (.*)\n/.exec(libs);
-  assert.ok(save, 'saving cache step is guarded by save-cache == true');
-  assert.ok(restore, 'restore-only step is used otherwise');
-  assert.equal(restore[1], save[1], 'same actions/cache commit');
-  assert.equal(restore[2], save[2], 'same cache path');
-  assert.equal(restore[3], save[3], 'same cache key');
-  assert.match(libs, /if: steps\.libs\.outputs\.cache-hit != 'true' && steps\.libs-restore\.outputs\.cache-hit != 'true'\n\s+run: npm run build:libs/);
+  assert.match(libs, /\n {2}libs:\n(?: {4}.*\n)*? {4}default: 'build'\n/);
+  assert.doesNotMatch(libs, /uses: actions\/cache/, 'packages/*/dist is built or downloaded from this run, never restored from a cache');
+  assert.match(libs, /if: inputs\.libs == 'build'\n\s+run: npm run build:libs/);
+  // Without run-id or github-token the action can only read artifacts of the current workflow run.
+  assert.match(libs, /uses: actions\/download-artifact@[0-9a-f]{40}[^\n]*\n\s+with:\n\s+name: workspace-libs\n\s+path: \$\{\{ runner\.temp \}\}\/workspace-libs\n\s+- /);
   assert.match(libs, /cache: \$\{\{ inputs\.save-cache == 'true' && 'npm' \|\| '' \}\}/);
   assert.match(libs, /package-manager-cache: \$\{\{ inputs\.save-cache == 'true' \}\}/);
+  assert.doesNotMatch(read('.github/actions/setup-forge/action.yml'), /packages\/contracts\/(out|cache)\n/, 'contracts are compiled from source');
 });
 
 // ---------------------------------------------------------------------------------------------------------------

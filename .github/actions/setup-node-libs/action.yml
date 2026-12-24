@@ -1,13 +1,18 @@
 name: Setup Node and built libs
-description: Node 22 with the npm cache, `npm ci`, and the workspace libs built (or restored from a cache keyed on every input of the build).
+description: Node 22 with the npm cache, `npm ci`, and the workspace libs (built from source, or downloaded from the job that built them in this run).
 inputs:
   save-cache:
     description: >-
-      'true' (default) saves the built-libs cache and the npm cache after the job, as before. Any other value makes
-      the libs cache restore-only and turns the npm cache off, so nothing the job leaves behind is stored for later
-      runs. Pass 'false' in jobs that run an AI agent or other untrusted code.
+      'true' (default) uses the npm download cache. Any other value turns it off, so nothing the job leaves behind is
+      stored for later runs. Pass 'false' in jobs that run an AI agent or other untrusted code.
     required: false
     default: 'true'
+  libs:
+    description: >-
+      'build' (default) builds every library from source. 'artifact' unpacks the `workspace-libs` artifact that ci.yml's
+      ts-build uploaded in the same run. 'none' only installs the npm packages.
+    required: false
+    default: 'build'
 runs:
   using: composite
   steps:
@@ -18,23 +23,21 @@ runs:
         package-manager-cache: ${{ inputs.save-cache == 'true' }}
     - run: npm ci --ignore-scripts
       shell: bash
-    # Workspace packages resolve each other through their built `dist`. Cache EVERY package's dist and key on every
-    # package's inputs: a hand-kept subset skipped build:libs on a hit and left e.g. address-safety, tx-review and
-    # btc-silent-payments unbuilt, so apps/web failed to typecheck (e2e webServer) depending on cache state.
-    - id: libs
-      if: inputs.save-cache == 'true'
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    # Workspace packages resolve each other through their built `dist`. It is never taken from the Actions cache: a build
+    # tree restored from another run is not proof that this commit builds.
+    - if: inputs.libs == 'artifact'
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
       with:
-        path: packages/*/dist
-        key: libs-${{ runner.os }}-node22-${{ hashFiles('package.json', 'package-lock.json', 'tsconfig.base.json', 'scripts/build-workspaces.mjs', 'packages/*/src/**', 'packages/*/scripts/**', 'packages/*/package.json', 'packages/*/tsconfig*.json') }}
-    # Restore-only twin of the step above (same commit, path and key): a job that runs untrusted code must not save
-    # its packages/*/dist under the key of main's sources.
-    - id: libs-restore
-      if: inputs.save-cache != 'true'
-      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: packages/*/dist
-        key: libs-${{ runner.os }}-node22-${{ hashFiles('package.json', 'package-lock.json', 'tsconfig.base.json', 'scripts/build-workspaces.mjs', 'packages/*/src/**', 'packages/*/scripts/**', 'packages/*/package.json', 'packages/*/tsconfig*.json') }}
-    - if: steps.libs.outputs.cache-hit != 'true' && steps.libs-restore.outputs.cache-hit != 'true'
+        name: workspace-libs
+        path: ${{ runner.temp }}/workspace-libs
+    - if: inputs.libs == 'artifact'
+      run: tar -xzf "$RUNNER_TEMP/workspace-libs/workspace-libs.tgz"
+      shell: bash
+    - if: inputs.libs == 'build'
       run: npm run build:libs
+      shell: bash
+    - if: inputs.libs != 'artifact' && inputs.libs != 'build' && inputs.libs != 'none'
+      run: |
+        echo "::error::setup-node-libs: libs must be build, artifact or none"
+        exit 1
       shell: bash
