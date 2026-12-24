@@ -153,8 +153,28 @@ describe('Scan and receive', () => {
     window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' } }));
     const rpc = chainWithLogs(84532, 10, []);
     const user = await openScan(makeServices({ loadManifest: loaded, createRpc: () => Promise.resolve(withManifestChain(rpc)) }));
+    await user.type(screen.getByLabelText('Start block'), 'abc');
     await user.click(screen.getByRole('button', { name: 'Start scan' }));
     expect((await screen.findByRole('alert')).textContent).toMatch(/Enter the block number/);
+  });
+
+  it.each([
+    ['the router deploy receipt', FAKE_ROUTER, '0x1000', 4096n, /starts at block 4096, the deployment block of the GhostPay router/],
+    ['another contract address', FAKE_ANNOUNCER, '0x1000', 0n, /could not be confirmed/],
+    ['a block past the head', FAKE_ROUTER, '0x2000', 0n, /could not be confirmed/],
+  ])('an empty start block with %s picks the start, shows it, and asks nothing before Start scan', async (_case, contractAddress, blockNumber, expected, note) => {
+    generateSession();
+    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' } }));
+    const rpc = chainWithLogs(84532, 5000, [], (method) => method === 'eth_getTransactionReceipt' ? { status: '0x1', contractAddress, blockNumber } : undefined);
+    const createRpc = vi.fn(() => Promise.resolve(withManifestChain(rpc)));
+    const runner = vi.spyOn(scanClient, 'runScan');
+    const user = await openScan(makeServices({ loadManifest: loaded, createRpc }));
+    expect(createRpc).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Start scan' }));
+    expect(await screen.findByText(note)).toBeTruthy();
+    await waitFor(() => { expect(runner).toHaveBeenCalled(); });
+    expect(runner.mock.calls[0]?.[0].cursor).toEqual({ nextBlock: expected });
+    runner.mockRestore();
   });
 
   it('scans in a worker, lists my payments, supports encrypted tags and lets me pick one to sweep', async () => {

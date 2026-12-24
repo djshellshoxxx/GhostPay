@@ -1,3 +1,9 @@
+## Testnet first run: scan start block and default chain (2026-12-24)
+
+Worker: Claude Code (`claude/testnet-first-run`). Base: `origin/main` `a9a42a256`.
+Owned paths: `apps/web/src/views/{Scan.tsx,Scan.test.tsx,Scan.i18n.test.tsx}`, `apps/web/src/lib/{scanStart.ts,defaultServices.ts,defaultServices.test.ts}`, `apps/web/src/i18n/securityKeys.ts`, `apps/web/locales/{en,es,ja,ar}.json`, `apps/web/e2e/private-scan-checkpoints.spec.ts`, `docs/user/receive-and-scan.md`, this entry.
+Acceptance: an empty start block with no checkpoint starts at the router deployment block (checked against the manifest and chain head, else block 0), with no request before Start scan and the start block and any skipped earlier range shown; a typed block wins; chains with a bundled manifest are listed first; one focused test for each.
+
 ## Consolidation Batch 5 & parallel core/UX/workflow hardening (2026-12-22)
 
 Worker: Antigravity coordinator with 5 parallel disjoint teams (`integration/batch-5-20261222`). Base: `origin/main` `61bde7ab235d11cb86a99ff7961f92db56109eca`.

@@ -50,7 +50,8 @@ export function createDefaultServices(): Services {
     privateScanStore: new IdbReconciliationVaultStore(),
     vault: new TagVault(makeStore()),
     baseUrl: () => `${window.location.origin}${window.location.pathname}`,
-    chains: CHAINS.filter((c) => c.enabled),
+    // Views open on the first chain: list those with a bundled manifest first (the sort keeps the rest in order).
+    chains: CHAINS.filter((c) => c.enabled).sort((a, b) => Number(Object.hasOwn(BUNDLED_MANIFESTS, b.chainId)) - Number(Object.hasOwn(BUNDLED_MANIFESTS, a.chainId))),
   };
 }
 
