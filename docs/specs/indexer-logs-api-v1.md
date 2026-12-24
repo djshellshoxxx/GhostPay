@@ -34,7 +34,7 @@ Values are canonical unsigned decimals: `0` or `[1-9][0-9]*`, at most 20 digits;
 5. The request target (path plus query) is at most 512 bytes (`URI_TOO_LONG`).
 6. Only `GET` (and `OPTIONS` for CORS preflight). Request bodies are not read.
 
-The reference client sends exactly `chainId`, `from`, `to`, `pageSize`, with `from`/`to` padded to its grid. It never sends `cursor`.
+The reference client sends exactly `chainId`, `from`, `to`, `pageSize`, with `from`/`to` padded to its grid. Only to continue a cut page does it add `cursor`, set to that page's `next` (section 4).
 
 ## 3. Response (200)
 
@@ -104,7 +104,16 @@ The response body never exceeds `maxResponseBytes`. Clients should set their rea
 
 A page holds **whole blocks only**: each covered block with all of its served announcements. The server adds blocks in order and stops before the first block that would push the page over `pageSize` records or over `maxResponseBytes`; `next` is that block. If the very first block of a page alone exceeds a cap, the answer is `BLOCK_EXCEEDS_PAGE_LIMIT`, never a partial block.
 
-Consequence for the reference client: it does not follow `next`. A cut page's headers stop before the end of its window, so the client raises `CONTINUITY` and the scan fails closed. **A result limit can never make an oversized window look complete.** A cursor-aware client must fetch every page of a window before using any of it, check `headers[0].parentHash` against the previous page, and treat the window as covered only when the last page has `next = null`. Because page boundaries depend only on public data and the published limits, every client scanning a window sends the same continuation requests.
+**A result limit can never make an oversized window look complete.** A client must fetch every page of a window before using any of it, check `headers[0].parentHash` against the previous page, and treat the window as covered only when the headers reach its last block.
+
+The reference client follows `next`:
+
+- It continues with `cursor=next` only when `next` is a canonical decimal string, greater than the first block of the page that carried it and not above the last block it asked for (the padded `to`, or its second source's head if lower). Any other value ends the loop.
+- `version`, `chainId` and `announcer` must be identical on consecutive pages. `head` may stay or advance; a lower number, or another hash at the same number, is a disagreement. A disagreement is a `CONTINUITY` error.
+- It then runs the checks of section 3.1 once on the joined headers and announcements, so a gap, a short answer with `next = null` or a fork between pages fails closed.
+- It reads at most 64 pages (`TRUNCATED` beyond that), and its `maxBytes` cap covers all pages of one window together.
+
+Because page boundaries depend only on public data and the published limits, clients scanning a window of an honest server with the same `pageSize` send the same continuation requests. A server can put any block of the window in `next`; see the [threat-model delta](../threat-model/light-indexer-delta.md). One block that exceeds a cap by itself still fails the scan.
 
 ## 5. Errors
 

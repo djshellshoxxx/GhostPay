@@ -12,7 +12,7 @@ Only: method, request target (`/v1/logs?chainId&from&to&pageSize[&cursor]`), and
 
 | Observer | Learns | Does not learn |
 |---|---|---|
-| Indexer operator, and anyone in front of it (host, TLS terminator, reverse proxy, CDN, network path) | Client IP (unless the client uses Tor or a proxy), TLS and HTTP fingerprint, user agent and other headers the browser sends, `Origin`; **which grid windows** are requested, so roughly how far a client has scanned and when; request **cadence and timing**; connection reuse linking several windows to one client; non-default `pageSize`/`cursor` values (a fingerprint); that the client scans this Announcer on this chain | Keys, view tags, which announcements are the client's, invoice contents, payment amounts beyond public chain data |
+| Indexer operator, and anyone in front of it (host, TLS terminator, reverse proxy, CDN, network path) | Client IP (unless the client uses Tor or a proxy), TLS and HTTP fingerprint, user agent and other headers the browser sends, `Origin`; **which grid windows** are requested, so roughly how far a client has scanned and when; request **cadence and timing**; connection reuse linking several windows to one client; a non-default `pageSize` (a fingerprint) and, on continuation requests, the `cursor` it chose itself (row below); that the client scans this Announcer on this chain | Keys, view tags, which announcements are the client's, invoice contents, payment amounts beyond public chain data |
 | The reference service process itself | Public chain data; aggregate counters (`requests`, per-status counts, pages, announcements served). It does not read the socket address or forwarding headers and writes no request log (source guard: `src/privacy.test.ts`) | Anything per request after the response is sent |
 | Operator's upstream RPC | Which blocks the indexer reads (public, independent of any client) | Anything about clients: no client request is forwarded |
 | Client's own RPC (second source) | Head reads and block-hash reads at the window ends and at every announcement block of the window (the same set for every client scanning that window), so it also learns scan position and timing | Keys, view tags |
@@ -27,7 +27,8 @@ Operator obligations the code cannot enforce: do not log IPs or per-request line
 | Drop a header or truncate the window | Yes (`CONTINUITY`) | — |
 | Withhold announcements inside blocks it reports | **No** | Missed payments; only a full RPC scan or receipt evidence finds them. This is why integrity is `unverified` |
 | Inject structurally valid but fake announcements in real blocks | Partly: the block hash must match; content is not proven | Extra scan work; the app shows a router payment as verified only after the user's RPC receipt binds it to the announcer log |
-| Cut pages (record or byte cap) | The reference client fails closed (`CONTINUITY`) | Availability |
+| Cut pages (record or byte cap) | The reference client follows `next` (at most 64 pages, one byte budget) and checks the joined window; a missing page is `CONTINUITY`, too many pages `TRUNCATED` | Availability; up to 64 requests per window |
+| Choose arbitrary `next` values | No (any block above the page start and within the window is followed) | Following it or not tells the server whether that block is at or below the client's own RPC head, within the window. The value comes back in the next request, so it can link the requests of one fetch, for example across Tor circuits. It does not depend on which announcements are the client's |
 | Refuse, rate-limit, halt, answer errors | Fails closed (`TRANSPORT`) | Availability |
 | Correlate windows and timing per IP | No | Tor or a proxy hides the IP, not the cadence; fixed windows reduce, not remove, range information |
 
