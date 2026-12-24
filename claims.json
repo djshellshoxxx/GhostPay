@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-24T12:38:07Z",
+  "updated_at": "2026-12-24T12:39:22Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -463,6 +463,25 @@
       "coordinator": "ghostpay-swarm-03",
       "heartbeat_at": "2026-12-24T12:07:52Z",
       "claimed_at": "2026-12-24T12:07:52Z"
+    },
+    {
+      "id": "C1",
+      "worker": "consolidation",
+      "status": "active",
+      "base_sha": "7c72d5dab32ac600a59aa4e72dff73e094c8b3d2",
+      "branch": "integration/c1-* (one branch per batch)",
+      "scope": "Consolidation only: triage every non-live open PR against main, port still-needed work in small batches, close landed, superseded and out-of-scope PRs with their head SHA recorded. No new features or fixes beyond conflict resolution.",
+      "paths": [
+        "docs/consolidation/c1-20261224/**",
+        "docs/ai/HANDOFF.md and docs/ai/ACTIVE_WORK.md (archive and refresh, last, only when no live branch holds them)"
+      ],
+      "shared_interfaces": "none. Each batch adds its own paths to this entry before it is pushed.",
+      "dependencies": "Does not touch #1082 to #1102, their branches, or any branch pushed in the last 24 hours.",
+      "acceptance": "Every non-live open PR has a recorded disposition; still-needed work is merged or in a green batch; no branch is deleted.",
+      "integration": "own integration PRs to main, under automation/ghostpay-integration-lock, after green hosted CI on the exact head",
+      "coordinator": "ghostpay-c1-consolidation",
+      "heartbeat_at": "2026-12-24T12:39:22Z",
+      "claimed_at": "2026-12-24T12:39:22Z"
     }
   ],
   "observed_external": [
