@@ -9,7 +9,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { JSDOM } from 'jsdom';
 import { scryptAsync } from '@noble/hashes/scrypt.js';
 import { sha256 } from '@noble/hashes/sha2.js';
@@ -784,6 +784,97 @@ test('build.mjs: produces byte-identical deterministic HTML with valid strict SH
     assert.doesNotMatch(html1, /https?:\/\/|wss?:\/\//i, 'offline HTML must not contain external URLs');
     assert.doesNotMatch(html1, /\.innerHTML\s*=|\.outerHTML\s*=/, 'offline HTML must not contain innerHTML/outerHTML assignments');
     assert.doesNotMatch(html1, /@ghostpay\//, 'offline HTML must not reference @ghostpay/* packages');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// --- 8b. Shared offline bundle guard (network, storage and worker APIs) -------------------------------------------
+
+const GUARD_PATH = resolve(repoRoot, 'tools/offline-bundle-guard.mjs');
+const GUARD_APIS = [
+  'fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'sendBeacon', 'importScripts', 'Worker', 'SharedWorker',
+  'serviceWorker', 'RTCPeerConnection', 'WebTransport', 'BroadcastChannel', 'localStorage', 'sessionStorage',
+  'indexedDB', 'caches', 'document.cookie', 'dynamic import(', 'external URL', '</script',
+];
+// One sample that must be refused and one lookalike that must pass, per forbidden API.
+const GUARD_SAMPLES = {
+  fetch: ['fetch("/x")', 'prefetched = refetch + fetched'],
+  XMLHttpRequest: ['new XMLHttpRequest()', 'XMLHttpRequestLike'],
+  WebSocket: ['new WebSocket(u)', 'MyWebSocketLike'],
+  EventSource: ['new EventSource(u)', 'xEventSource'],
+  sendBeacon: ['navigator.sendBeacon(u)', 'sendBeaconCount'],
+  importScripts: ['importScripts("a.js")', 'importScriptsList'],
+  Worker: ['new Worker(u)', 'const myWorker = 1; Workers = 2'],
+  SharedWorker: ['new SharedWorker(u)', 'SharedWorkers'],
+  serviceWorker: ['navigator.serviceWorker.register(u)', 'serviceWorkers'],
+  RTCPeerConnection: ['new RTCPeerConnection()', 'RTCPeerConnections'],
+  WebTransport: ['new WebTransport(u)', 'WebTransports'],
+  BroadcastChannel: ['new BroadcastChannel("c")', 'BroadcastChannels'],
+  localStorage: ['localStorage.setItem("a","b")', 'localStorages'],
+  sessionStorage: ['sessionStorage.getItem("a")', 'sessionStorages'],
+  indexedDB: ['indexedDB.open("d")', 'indexedDBs'],
+  caches: ['caches.open("c")', 'cachesSize + recaches'],
+  'document.cookie': ['document.cookie="a=b"; window.document .cookie', 'document.cookies; mydocument.cookie'],
+  'dynamic import(': ['import("./x.js"); (0,import ("y"))', 'obj.import(1); reimport(2); x.import (3)'],
+  'external URL': ['u="https://example.com"; v="WSS://x"; w="http://y"; z="ws://z"', 'the "https" scheme; "http:" alone'],
+  '</script': ['s="</script>"; t="</SCRIPT "', 's="<\\/script>"'],
+};
+
+test('offline-bundle-guard: refuses every network, storage and worker API and accepts lookalikes', async () => {
+  const guard = await import(pathToFileURL(GUARD_PATH).href);
+  assert.equal(typeof guard.assertOfflineBundle, 'function');
+  assert.deepEqual(Object.keys(GUARD_SAMPLES).sort(), [...GUARD_APIS].sort(), 'sample table must cover every forbidden API');
+  assert.deepEqual(guard.OFFLINE_BUNDLE_RULES.map((rule) => rule.name).sort(), [...GUARD_APIS].sort());
+  const lookalikes = [];
+  for (const [api, [positive, negative]] of Object.entries(GUARD_SAMPLES)) {
+    assert.throws(
+      () => guard.assertOfflineBundle(`var a=1;${positive};var b=2;`, 'sample bundle'),
+      (error) => error instanceof Error && error.message.includes('sample bundle') && error.message.includes(api),
+      `${api}: positive sample must be refused with the label and API name`,
+    );
+    assert.doesNotThrow(() => guard.assertOfflineBundle(negative, 'sample bundle'), `${api}: lookalike must pass`);
+    lookalikes.push(negative);
+  }
+  assert.doesNotThrow(() => guard.assertOfflineBundle(lookalikes.join(';\n'), 'all lookalikes'));
+  assert.doesNotThrow(() => guard.assertOfflineBundle('', 'empty'));
+  assert.throws(() => guard.assertOfflineBundle(undefined, 'bad'), /must be a string/);
+  assert.throws(() => guard.assertOfflineBundle(Buffer.from('fetch'), 'bad'), /must be a string/);
+  assert.throws(() => guard.assertOfflineBundle('ok', ''), /label/);
+  // The refusal never echoes bundle contents, only the label and the API name.
+  assert.throws(() => guard.assertOfflineBundle('fetch("SECRET-CONTEXT-1234")', 'x'), (error) => !error.message.includes('SECRET-CONTEXT'));
+});
+
+test('offline builders: both call the shared guard and pin the ES2022 target', () => {
+  for (const file of ['tools/offline-recovery/build.mjs', 'tools/payment-journal-reader/build.mjs']) {
+    const source = readFileSync(resolve(repoRoot, file), 'utf8');
+    assert.match(source, /import\s*\{[^}]*\bassertOfflineBundle\b[^}]*\}\s*from\s*'(?:\.\.\/offline-bundle-guard\.mjs)'/, `${file} must import the guard`);
+    assert.match(source, /\bassertOfflineBundle\(\s*(?:bundleCode|script)\s*,\s*'[^']+'\s*\)/, `${file} must scan the final script`);
+    assert.match(source, /\btarget:\s*'es2022'/, `${file} must pin build.target to es2022`);
+  }
+  assert.doesNotMatch(readFileSync(GUARD_PATH, 'utf8'), /^\s*import\b/m, 'the guard must stay dependency free');
+});
+
+test('offline builders: built recovery utility and journal reader pass the guard and rebuild byte-identically', async () => {
+  const guard = await import(pathToFileURL(GUARD_PATH).href);
+  const dir = mkdtempSync(join(tmpdir(), 'gp-offline-guard-build-'));
+  try {
+    const scriptOf = (html) => {
+      const document = new JSDOM(html).window.document;
+      const scripts = document.querySelectorAll('script');
+      assert.equal(scripts.length, 1);
+      return scripts[0].textContent;
+    };
+    for (const tool of ['offline-recovery', 'payment-journal-reader']) {
+      const outputs = [1, 2].map((n) => {
+        const out = join(dir, `${tool}-${String(n)}.html`);
+        const run = spawnSync(process.execPath, [resolve(repoRoot, 'tools', tool, 'build.mjs'), out], { encoding: 'utf8' });
+        assert.equal(run.status, 0, `${tool} build ${String(n)} failed: ${run.stderr}`);
+        return readFileSync(out, 'utf8');
+      });
+      assert.equal(outputs[0], outputs[1], `${tool}: two consecutive builds must be byte-identical`);
+      assert.doesNotThrow(() => guard.assertOfflineBundle(scriptOf(outputs[0]), tool), `${tool} bundle must pass the guard`);
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
