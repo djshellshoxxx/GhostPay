@@ -1,3 +1,9 @@
+## Recovery wording: a saved browser vault does not cause an idle-lock wipe (2026-12-24)
+
+Worker: Claude Code. Branch `claude/recovery-wording`. Base `origin/main` `a9a42a256`.
+Owned paths: the keys `settings.lock.keysHint`, `sellerKeys.memory.body`, `app.idle.kept` and `app.lock.kept` in `apps/web/locales/{en,es,ja,ar}.json`; three passages in `apps/web/help.html` (idle lock, network status row, payments-blocked row); the wording assertions in `apps/web/src/App.test.tsx`, `apps/web/src/App.lockNow.test.tsx` and `apps/web/src/views/Settings.test.tsx`; this claim.
+Acceptance: text only, no logic change. The four strings and the help sentence say that a saved browser vault is not an external backup and does not cause a wipe, matching `AppShell.tsx` (wipe only with a verified external copy). The two help passages about deployment manifests are true with or without a bundled manifest. Targeted tests, typecheck, lint and the i18n check pass.
+
 ## Consolidation Batch 5 & parallel core/UX/workflow hardening (2026-12-22)
 
 Worker: Antigravity coordinator with 5 parallel disjoint teams (`integration/batch-5-20261222`). Base: `origin/main` `61bde7ab235d11cb86a99ff7961f92db56109eca`.

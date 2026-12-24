@@ -144,7 +144,7 @@
         <details>
           <summary>Technical details: key protection</summary>
           <div class="technical">
-            <p>Keystores use scrypt (N = 2^17) to derive a key from the passphrase, after NFKC normalisation, and AES-256-GCM for authenticated encryption. Idle lock is 15 minutes by default (range 1 to 240) and clears keys from memory; it does not erase stored records. Saved records live in this browser's IndexedDB, localStorage or sessionStorage as described in <a href="./privacy.html#local">privacy and local data</a>.</p>
+            <p>Keystores use scrypt (N = 2^17) to derive a key from the passphrase, after NFKC normalisation, and AES-256-GCM for authenticated encryption. Idle lock is 15 minutes by default (range 1 to 240). It clears seller keys from memory only when a verified external copy exists: all three keys imported, or a downloaded keystore you verified. A saved browser vault is not an external backup and does not cause a wipe. Without a verified external copy, the keys stay loaded and protected operations are locked. Idle lock does not erase stored records. Saved records live in this browser's IndexedDB, localStorage or sessionStorage as described in <a href="./privacy.html#local">privacy and local data</a>.</p>
           </div>
         </details>
       </section>
@@ -296,7 +296,7 @@
             <caption id="network-table-caption">Networks and features, with their status</caption>
             <thead><tr><th scope="col">Network or feature</th><th scope="col">Status and gate</th></tr></thead>
             <tbody>
-              <tr><th scope="row">EVM testnets: Ethereum Sepolia, Base Sepolia, OP Sepolia, Arbitrum Sepolia, Polygon Amoy, BNB testnet, Avalanche Fuji</th><td><span class="status status-experimental">Experimental</span> Payments, scanning and sweeps need a verified deployment manifest for the network. This repository ships none, so payments are blocked as delivered</td></tr>
+              <tr><th scope="row">EVM testnets: Ethereum Sepolia, Base Sepolia, OP Sepolia, Arbitrum Sepolia, Polygon Amoy, BNB testnet, Avalanche Fuji</th><td><span class="status status-experimental">Experimental</span> Payments, scanning and sweeps need a verified deployment manifest for the network. Payments are blocked on a network unless your copy of the app bundles a manifest for it that passes verification</td></tr>
               <tr><th scope="row">EVM mainnets</th><td><span class="status status-unsupported">Unsupported</span> Disabled in the configuration</td></tr>
               <tr><th scope="row">Bitcoin testnet4, signet and regtest</th><td><span class="status status-experimental">Experimental</span> Full build only. Mainnet is <span class="status status-unsupported">Unsupported</span></td></tr>
               <tr><th scope="row">Solana devnet, testnet and localnet</th><td><span class="status status-experimental">Experimental</span> Full build only. Mainnet is <span class="status status-unsupported">Unsupported</span></td></tr>
@@ -439,7 +439,7 @@
             <caption id="trouble-table-caption">Choose the next step from the state you see</caption>
             <thead><tr><th scope="col">What you see</th><th scope="col">What to do</th></tr></thead>
             <tbody>
-              <tr><th scope="row">Payments are blocked</th><td>Check the network status in section 10. As delivered, no verified deployment is bundled, so payments stay blocked. Do not bypass the check.</td></tr>
+              <tr><th scope="row">Payments are blocked</th><td>Check the network status in section 10 and the reason the app shows. Payments stay blocked on a network unless your copy of the app bundles a deployment manifest for it that passes verification. Do not bypass the check.</td></tr>
               <tr><th scope="row">Providers disagree</th><td>Check each endpoint and wait for a later check. Removing the secondary provider stops the comparison, so you lose that protection. Do not approve a payment while the disagreement remains.</td></tr>
               <tr><th scope="row">Unknown outcome after sending</th><td>Look up the transaction in your wallet and on the chain before retrying. A second payment can duplicate the first.</td></tr>
               <tr><th scope="row">Storage is unavailable</th><td>Check this browser's site-storage permissions and retry. Export backups before you clear site data.</td></tr>
