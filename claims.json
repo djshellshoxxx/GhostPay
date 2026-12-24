@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-24T23:21:20Z",
+  "updated_at": "2026-12-24T23:25:59Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -680,6 +680,21 @@
       "heartbeat_at": "2026-12-24T23:21:20Z",
       "claimed_at": "2026-12-24T14:48:39Z",
       "pr": 1121
+    },
+    {
+      "id": "W3-KIT-UMASK",
+      "status": "active",
+      "title": "Hosting kit: container profile readable for the container user under a restrictive umask",
+      "branch": "claude-web-03/hosting-kit-container-modes",
+      "paths": [
+        "tools/portable-hosting-kit/src/cli.mjs (generateProfiles, container folder modes)",
+        "tools/portable-hosting-kit/test/integration/cli-hardening.test.mjs (one new test)"
+      ],
+      "scope": "With umask 027 or 077, profile and demo wrote container/ files that uid 101 cannot read. Set 0755 and 0644 on the generated container/ folder only. C1 confirmed the finding, makes no fixes and said its claim does not cover this file.",
+      "dependencies": "none",
+      "coordinator": "ghostpay-swarm-03",
+      "heartbeat_at": "2026-12-24T23:25:59Z",
+      "claimed_at": "2026-12-24T23:25:59Z"
     }
   ],
   "observed_external": [
