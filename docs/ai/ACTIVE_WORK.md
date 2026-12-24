@@ -4,6 +4,54 @@ Worker: Claude Code (`claude/testnet-first-run`). Base: `origin/main` `a9a42a256
 Owned paths: `apps/web/src/views/{Scan.tsx,Scan.test.tsx,Scan.i18n.test.tsx,Scan.privateCheckpoint.test.tsx}`, `apps/web/src/lib/{scanStart.ts,defaultServices.ts,defaultServices.test.ts}`, `apps/web/src/i18n/securityKeys.ts`, `apps/web/locales/{en,es,ja,ar}.json`, `apps/web/e2e/private-scan-checkpoints.spec.ts`, `docs/user/receive-and-scan.md`, this entry.
 Acceptance: an empty start block with no checkpoint starts at the router deployment block (checked against the manifest and chain head, else block 0), with no request before Start scan and the start block and any skipped earlier range shown; a typed block wins and no reset, setting change or visit to Settings replaces it; chains with a bundled manifest are listed first; one focused test for each.
 
+## Back and Forward switch views in the payment client (2026-12-24)
+
+Worker: Claude Code. Branch `claude/view-history`. Base `origin/main` `a9a42a256`.
+Owned paths: new `apps/web/src/lib/useViewHistory.ts`, new `apps/web/src/AppShell.viewHistory.test.tsx`, view selection and the skip link in `apps/web/src/AppShell.tsx`, history assertions in `apps/web/src/AppLean.fragment.test.tsx`, this claim. Ports only the view history part of PR #780.
+Acceptance: Back and Forward switch views without reloading. A history entry GhostPay creates holds the view identifier only, at a URL with no query or fragment. An invoice link retained in the address bar is removed when the user leaves or revisits its entry. A locked session stays on Seller keys.
+
+## Offline recovery readers as Pages downloads and release assets (2026-12-24)
+
+Worker: Claude Code. Branch `claude/recovery-readers`, base `origin/main` `a9a42a256`.
+Owned paths: `scripts/pages/{build-pages.sh,verify-pages-site.mjs,verify-pages-site.test.mjs,recovery-readers.mjs}`; `scripts/{release-build,verify-release,qualify-lean}.sh`; `scripts/release/verify-release-core.mjs`; `.github/actions/release-verify/verify.sh`; `scripts/tests/{release-verify,release-paused-exclusions}.test.mjs`; the offline recovery paragraph of `apps/web/help.html`; the `paths` filter of `.github/workflows/pages.yml`; one note each in `docs/operators/release-and-verify.md`, `docs/pages/README.md`, `deploy/BUILD-WEB.md` and the two reader READMEs; the `SHA256SUMS` wording in `docs/operators/{release-candidate-qualification,rollback,monitoring,incident-response,hosting,mirror-hosting}.md`; the build steps and outputs in `docs/developer/release-and-repro.md`; this entry.
+Acceptance: both readers are built from the released commit, published under `recovery/` on Pages and as release assets, and listed in `SHA256SUMS`. The site verifier allows inline script for exactly those two paths, each pinned by its own CSP hashes. The readers stay out of `apps/web/dist`, the web tarball and `release-manifest.json`. No change to reader code, formats, dependencies or signing.
+
+## Recovery wording: a saved browser vault does not cause an idle-lock wipe (2026-12-24)
+
+Worker: Claude Code. Branch `claude/recovery-wording`. Base `origin/main` `a9a42a256`.
+Owned paths: the keys `settings.lock.keysHint`, `sellerKeys.memory.body`, `app.idle.kept` and `app.lock.kept` in `apps/web/locales/{en,es,ja,ar}.json`; four passages in `apps/web/help.html` (idle lock, the idle-lock glossary entry, network status row, payments-blocked row); steps 3 and 6 of `docs/user/set-up-stealth-meta-address.md`; the wording assertions in `apps/web/src/App.test.tsx`, `apps/web/src/App.lockNow.test.tsx` and `apps/web/src/views/Settings.test.tsx`; this claim.
+Acceptance: text only, no logic change. The four strings, both idle-lock passages in the help and the two setup steps say that a saved browser vault is not an external backup and does not cause a wipe, matching `AppShell.tsx` (wipe only with a verified external copy). The two help passages about deployment manifests are true with or without a bundled manifest. Targeted tests, typecheck, lint and the i18n check pass.
+
+## Render out-of-range stored receipt and ledger times without throwing (P12F-019, 2026-12-24)
+
+Worker: Claude Code. Branch `claude/receipt-time`. Base `origin/main` `a9a42a256`. Takes only the change in commit `010085d6` (from PR `#906`), not the rest of that PR.
+Owned paths: `apps/web/src/lib/format.ts` and `format.test.ts`, the time render lines in `apps/web/src/components/ReconciliationLedger.tsx`, `apps/web/src/components/ReceiptPanel.tsx` and `apps/web/src/views/Sweep.tsx`, one added case in `apps/web/src/components/ReconciliationLedger.invoices.test.tsx`, and this claim. No receipt format, validation, vault or string catalog change. Open PRs `#1032`, `#1016`, `#1015` and `#993` also edit some of these components; reconcile at integration.
+Acceptance: an archived receipt whose `issuedAt` is outside the `Date` range renders `invalid time`, the ledger stays usable and that receipt can be deleted; the ledger, receipt panel and relayed sweep deadline times no longer throw on out-of-range values; valid values render as before.
+
+## Release public keys for the CI web builds (2026-12-24)
+
+Worker: Claude Code. Branch `claude/release-pubkeys-ci`. Base: `origin/main` `7c72d5dab`.
+Owned paths: the `env` of the web-build step only in `.github/workflows/{ci,hosting-kit,release}.yml`, one test in `scripts/tests/workflows.test.mjs`, this claim. Draft #946 also edits `ci.yml`, in other places.
+Acceptance: each step that builds the web app from the committed `apps/web/deployments/` directory receives `vars.GHOSTPAY_RELEASE_PUBKEYS`, as `pages.yml` does; builds that use a fixture or empty deployments directory are unchanged; an empty variable with no committed manifest still builds. No new permission, action or secret.
+
+## Direct-connection hold: follow-up to #1081 (2026-12-24)
+
+Worker: Claude Code. Branch `claude/direct-path-followup`. Base: `origin/main` `7c72d5dab`.
+Owned paths: `apps/web/src/lib/scanPrivacy.ts` (the two private-path predicates), `apps/web/src/views/Pay.tsx` (direct-connection hold and second RPC read-back), `apps/web/src/views/Sweep.tsx` (second RPC predicate only), `apps/web/src/views/Pay.privacy.test.tsx`, `pay.direct.*` keys in `apps/web/locales/{en,es,ja,ar}.json` and `apps/web/src/i18n/securityKeys.ts`, `docs/user/privacy-limits.md`, one bullet in `docs/pages/tor-rpc-compatibility.md`, this claim. Draft #1088 edits other lines of `Sweep.tsx`.
+Acceptance: (1) the second RPC is skipped exactly as before #1081 (required private path with a local proxy, or unreadable settings), and the hold warning names every RPC the click contacts; (2) checkout reruns the chain check by itself when the hold ends without a click; (3) a click ends when another tab changes the route, even if it changes back, and behind a required private path a client already built sends nothing once its RPC addresses or scan privacy settings change. No new dependency or egress.
+
+## Devnet: put the announcer at the canonical ERC-5564 address (2026-12-24)
+
+Worker: Claude Code. Branch `claude/devnet-canonical-announcer`. Base: `origin/main` `a9a42a256`.
+Owned paths: `scripts/beta/browser-devnet.sh`, `apps/web/e2e/devnet/prepare-devnet-manifest.mjs`, `packages/contracts/script/devnet/DeployDevnet.s.sol`.
+Acceptance: the real-chain browser journey passes again; the app's canonical-announcer rule is unchanged.
+
+## Browser and unit tests: card buttons carry a position suffix (2026-12-24)
+
+Worker: Claude Code. Branch `claude/e2e-card-selectors`. Base: `origin/main` `7c72d5dab`.
+Owned paths: the name queries in `apps/web/e2e/{flows,receipt-c10,individual-stealth-export,erc20-pages-devnet}.spec.ts` and `apps/web/src/views/Scan.test.tsx`.
+Acceptance: the three failing browser tests pass; the two "no Sign receipt button" assertions can fail again.
+
 ## Pay: no direct Settings RPC contact behind a required private path (2026-12-24)
 
 Worker: Claude Code. Branch `claude/pay-private-path`. Base: `origin/main` `a9a42a256`.

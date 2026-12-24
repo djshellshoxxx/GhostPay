@@ -655,7 +655,8 @@ process.exit(1);
       const html = readFileSync(join(qualOut, 'offline', name));
       assert.equal(html.length, bytes);
       assert.equal(createHash('sha256').update(html).digest('hex'), sha256);
-      assert.ok(!receipt.artifacts.some(entry => entry.name === name));
+      // Release assets beside the tarball: covered by SHA256SUMS, still outside the manifest.
+      assert.ok(readFileSync(join(qualOut, 'candidate', 'SHA256SUMS'), 'utf8').includes(`${sha256}  ${name}\n`));
     }
     // A single nondeterministic reader must fail the whole comparison.
     writeFileSync(join(repo, 'tools', 'payment-journal-reader', 'build.mjs'),

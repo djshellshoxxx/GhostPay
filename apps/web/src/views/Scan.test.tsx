@@ -192,7 +192,7 @@ describe('Scan and receive', () => {
     expect(screen.getByText(/2\.5 USDC/)).toBeTruthy();
     expect(screen.getByText(mine.stealthAddress)).toBeTruthy();
     expect(screen.getByText(/could not be verified as a payment/)).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Sign receipt' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Sign receipt\b/ })).toBeNull();
     expect(screen.queryByText(other.stealthAddress)).toBeNull();
     await waitFor(() => { expect(screen.getByText(/Finished\. 2 announcements checked, 1 payments found\./)).toBeTruthy(); });
     expect(checkpoints.load(84532, checkpointKeyId(pub.spendingPublicKey, pub.viewingPublicKey))?.nextBlock).toBe(120n); // the router claim at 120 could not be verified on this (only) page: resume re-scans and re-verifies it (0b213bd)
@@ -492,7 +492,7 @@ describe('Scan and receive', () => {
       expect(await screen.findByRole('button', { name: /^Sweep this payment\b/ })).toBeTruthy();
       act(() => { params.onQuarantine?.(0n); });
       expect(screen.queryByRole('button', { name: /^Sweep this payment\b/ })).toBeNull();
-      expect(screen.queryByRole('button', { name: 'Sign receipt' })).toBeNull();
+      expect(screen.queryByRole('button', { name: /^Sign receipt\b/ })).toBeNull();
       expect(vaultData.size).toBe(0);
       // Both providers report another block at height 120: the unsaved observation is tombstoned.
       const heights: bigint[] = [];
