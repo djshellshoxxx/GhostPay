@@ -1,3 +1,9 @@
+## tx-review sweep distinctness and router decode minNet lower bound (2026-12-24)
+
+Worker: Antigravity. Branch: `fix/tx-review-and-router-invariants`. Base: `origin/main` `7c72d5dab32ac600a59aa4e72dff73e094c8b3d2`.
+Owned paths: `packages/tx-review/src/{decode.ts,hardening.regressions.test.ts}`, `packages/chain-adapters/src/{router.ts,router.test.ts}`, this claim.
+Acceptance: (1) `decodeTypedData()` rejects relayed `Sweep` typed data where `feeTo === owner`, `feeTo === destination`, or any of `token`/`owner`/`destination`/`feeTo` equals `verifyingContract` (matching `packages/chain-adapters/src/sweep.ts`); (2) `decodePaymentCalldata()` rejects `minNet < 1n` (matching `buildPaymentTx`). Zero overlap with active 2026-12-24 PRs (`#1082–#1113`). Local syntax/static checks run (`registry.npmjs.org` unreachable in this VM); Vitest, typecheck, lint and CI verified on GitHub Actions.
+
 ## Pay: no direct Settings RPC contact behind a required private path (2026-12-24)
 
 Worker: Claude Code. Branch `claude/pay-private-path`. Base: `origin/main` `a9a42a256`.
