@@ -70,8 +70,9 @@ export class Ctx {
   }
 
   /**
-   * The terminal guard for `-` as an invoice document or payment link (`invoice inspect|verify --in -`, and the
-   * `--invoice -` of `receipt verify`, which share `readInvoiceInput`). What arrives is not known until it has been
+   * The terminal guard for `-` as an invoice document or payment link (`invoice inspect|verify --in -`, the
+   * `--invoice -` of `receipt verify`, which share `readInvoiceInput`, and `qr encode|decode --kind invoice --in -`,
+   * which call this directly). What arrives is not known until it has been
    * read, and a payment link encrypted without a passphrase carries its decryption key in the fragment, so typed or
    * pasted text would echo the key on screen and keep it in the terminal scrollback. A terminal is refused before
    * anything is read and without taking the single stdin slot; files and pipes behave exactly as `read` does.
@@ -82,7 +83,7 @@ export class Ctx {
       throw usageError(
         'INVOICE_STDIN_TERMINAL',
         'refusing to read an invoice or payment link from an interactive terminal; a link encrypted without a passphrase carries its decryption key, and typed or pasted text would be echoed on screen and kept in the scrollback.',
-        'Save the link to a file and pass its path instead of "-", or pipe it in on stdin, e.g. cat link.txt | ghostpay invoice inspect --in -',
+        'Save the link to a file and pass its path instead of "-", or pipe it in on stdin, e.g. cat link.txt | ghostpay invoice inspect --in - (the same works for receipt verify --invoice - and qr --kind invoice --in -)',
       );
     return this.read(path);
   }

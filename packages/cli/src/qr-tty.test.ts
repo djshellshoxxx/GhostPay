@@ -188,3 +188,13 @@ describe('TTY-4: kinds that cannot carry an invoice link keep reading stdin exac
     expect(stdoutJson(io)['payload']).toBe(SPEC.metaAddress);
   });
 });
+
+describe('qr usage text', () => {
+  it.each([['encode'], ['decode']] as const)('qr %s usage says that "-" is refused from a terminal for --kind invoice', async (verb) => {
+    const io = makeIo();
+    expect(await run(['qr', verb, '--help', '--json'], io)).toBe(0);
+    const usage = (stdoutJson(io) as { usage: string }).usage;
+    expect(usage).toContain('With --kind invoice, give a file path from a terminal: "-" is refused because a link may carry its key.');
+    expect(usage).toContain(`ghostpay qr ${verb}`);
+  });
+});
