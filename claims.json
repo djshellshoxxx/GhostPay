@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-24T23:46:52Z",
+  "updated_at": "2026-12-24T23:48:11Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -716,6 +716,24 @@
       "heartbeat_at": "2026-12-24T23:46:52Z",
       "claimed_at": "2026-12-24T23:33:03Z",
       "pr": 1124
+    },
+    {
+      "id": "W3-SOL-SCAN-WINDOW",
+      "status": "active",
+      "title": "Solana scan: start at an older slot, keep results of an interrupted scan, continue with older slots",
+      "branch": "claude-web-03/solana-scan-window",
+      "paths": [
+        "packages/solana-stealth/src/{scan,rpc}.ts and tests [stacked on #1121 and #1124, same worker]",
+        "packages/solana-stealth/README.md [stacked on #1121 and #1124, same worker]",
+        "apps/web/src/features/solana/{scan,rpc}.ts, SolanaView.tsx and tests [stacked on #1121 and #1124, same worker]",
+        "apps/web/locales/{en,es,ja,ar}.json (sol.* keys only) [stacked on #1121 and #1124, same worker]",
+        "apps/web/src/i18n/securityKeys.ts (sol.* keys only) [stacked on #1121 and #1124, same worker]"
+      ],
+      "scope": "Every scan starts at the newest slot, so payments older than about 3 days on public devnet cannot be reached, and an interrupted scan drops what it found. Add an optional last slot (one getBlock call gives the start signature; tested 33 days back), keep found payments after an interruption, say which slots were not checked, and offer to continue.",
+      "dependencies": "#1121, #1124",
+      "coordinator": "ghostpay-swarm-03",
+      "heartbeat_at": "2026-12-24T23:48:11Z",
+      "claimed_at": "2026-12-24T23:48:11Z"
     }
   ],
   "observed_external": [
