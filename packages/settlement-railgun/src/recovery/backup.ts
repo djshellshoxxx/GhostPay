@@ -59,7 +59,8 @@ export function confirmationFor(walletFingerprint: string, confirmedAt: number):
 
 /**
  * Seed-phrase backup check (R1, RG-REC-03): the adapter re-derives the 0zk address from the secret the user just
- * re-entered; the fingerprint must equal `walletFingerprint` (the inventory's).
+ * re-entered; the fingerprint must equal `walletFingerprint` (the inventory's). This module never sees the secret, so
+ * the result is only as true as the adapter's claim that the address came from a re-entered phrase (R2, FV-01).
  * @param args.now Unix seconds, recorded as `confirmedAt`.
  * @throws RailgunRecoveryError WRONG_CREDENTIALS, DERIVATION_FAILED, DIGEST_UNAVAILABLE; SettlementError INVALID_INPUT.
  */
@@ -81,6 +82,12 @@ export async function confirmRailgunBackup(args: {
 }
 
 export const BACKUP_CONFIRMATION_FORMAT_TAG = 'ghostpay.railgun-backup-confirmation';
+/**
+ * R2 (FV-01): default largest age of a backup confirmation the spend gate accepts, 90 days in seconds. Applies whenever
+ * `SpendSafeguardPolicy.maxBackupAgeSeconds` is omitted. Owner decision R2-RG-REC-03 (a shorter bound asks for the seed
+ * phrase more often, which is its own exposure).
+ */
+export const DEFAULT_MAX_BACKUP_AGE_SECONDS = 7_776_000;
 const BACKUP_CONFIRMATION_VERSION = 1;
 const REASONS = { malformed: 'INVENTORY_MALFORMED', integrity: 'INVENTORY_INTEGRITY', version: 'INVENTORY_VERSION_UNSUPPORTED' } as const;
 const body = (c: MnemonicBackupConfirmation): string => JSON.stringify({ walletFingerprint: c.walletFingerprint, method: c.method, confirmedAt: c.confirmedAt });
@@ -97,6 +104,13 @@ export async function encodeBackupConfirmation(c: VerifiedBackupConfirmation, su
 
 /**
  * Strict decoder for {@link encodeBackupConfirmation} output.
+ *
+ * @security This decoder authenticates nothing (R2, REG-3 / FV-01): the digest line is unkeyed, the fingerprint is
+ *   derivable from the public 0zk address, and anyone who can write well-formed bytes gets a branded confirmation back.
+ *   Pass it only bytes read from the same encrypted vault that holds the seed material (whoever can write there can
+ *   also replace the inventory). The spend gate bounds the age of every confirmation (`maxBackupAgeSeconds`, default
+ *   {@link DEFAULT_MAX_BACKUP_AGE_SECONDS}), so an old copy stops counting; a forged recent `confirmedAt` is not
+ *   detected (ACCEPTED-RESIDUAL, owner decision R2-RG-REC-03).
  * @throws RailgunRecoveryError INVENTORY_MALFORMED, INVENTORY_INTEGRITY, INVENTORY_VERSION_UNSUPPORTED, DIGEST_UNAVAILABLE.
  */
 export async function decodeBackupConfirmation(raw: Uint8Array, subtle: DigestPort | null = defaultSubtle()): Promise<VerifiedBackupConfirmation> {

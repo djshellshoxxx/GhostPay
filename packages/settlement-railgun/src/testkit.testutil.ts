@@ -304,13 +304,16 @@ export const identitySeal = (b: Uint8Array): Promise<Uint8Array> => Promise.reso
  */
 export async function verifiedInventory(
   wallet: string, chainId: number, scannedTo: number,
-  exp: { readonly intents: readonly InventoryIntent[]; readonly journalRecordCount: number; readonly ownActivity: { readonly firstBlock: number; readonly lastBlock: number } | null } =
-  { intents: [], journalRecordCount: 0, ownActivity: null },
+  exp: {
+    readonly intents: readonly InventoryIntent[]; readonly journalRecordCount: number; readonly ownActivity: { readonly firstBlock: number; readonly lastBlock: number } | null;
+    /** R2 (REG-4): the coverage `recoveryBindings` reports (default complete). */
+    readonly journalCoverage?: 'complete' | 'lost';
+  } = { intents: [], journalRecordCount: 0, ownActivity: null },
   sequence = 1,
 ): Promise<{ readonly inventory: VerifiedRailgunInventory; readonly fingerprint: string }> {
   const fp = await railgunWalletFingerprint(wallet);
   const inv = buildInventory({
-    walletFingerprint: fp, derivationIndex: 0, usesMnemonicPassword: false, sequence, journalCoverage: 'complete', journalRecordCount: exp.journalRecordCount,
+    walletFingerprint: fp, derivationIndex: 0, usesMnemonicPassword: false, sequence, journalCoverage: exp.journalCoverage ?? 'complete', journalRecordCount: exp.journalRecordCount,
     chains: [{
       chainId, creationBlock: 0, firstActivityBlock: exp.ownActivity?.firstBlock ?? null, lastFullScanBlock: scannedTo, lastFullScanAt: NOW,
       lastActivityBlock: exp.ownActivity?.lastBlock ?? null,
@@ -340,6 +343,8 @@ export interface HarnessOptions {
   /**
    * R1-INT: `live` (default) re-exports the inventory from `provider.recoveryBindings()` on every read, as the
    * integration must after each journal write; `snapshot` keeps the inventory exported when the harness was built.
+   * R2 (REG-4, integration): `live` passes the previously exported inventory as `previous` and stores the bindings'
+   * `nextInventory` (the recovery module's `nextInventoryFrom`) with the engine's scan, as the README requires.
    */
   readonly inventory?: 'live' | 'snapshot';
 }
@@ -357,9 +362,17 @@ export async function harness(h: HarnessOptions = {}): Promise<Harness> {
   const fingerprint = await railgunWalletFingerprint(wallet);
   const backupConfirmation = await confirmRailgunBackup({ walletFingerprint: fingerprint, port: { deriveRailgunAddress: () => Promise.resolve(wallet) }, now: NOW - 60 });
   const self: { provider?: RailgunSettlementProvider } = {};
-  let sequence = 1;
-  const exportNow = async () => verifiedInventory(wallet, deployment.chainId, Number(chain.block),
-    self.provider === undefined ? undefined : await self.provider.recoveryBindings(), sequence++);
+  let previous: VerifiedRailgunInventory | null = null;
+  const exportNow = async (): Promise<{ readonly inventory: VerifiedRailgunInventory }> => {
+    let inventory: VerifiedRailgunInventory;
+    if (self.provider === undefined || previous === null) inventory = (await verifiedInventory(wallet, deployment.chainId, Number(chain.block), undefined, 1)).inventory;
+    else {
+      const b = await self.provider.recoveryBindings({ previous, lastFullScan: { block: Number(chain.block), at: NOW } });
+      inventory = await decodeInventory(await encodeInventory(b.nextInventory as NonNullable<typeof b.nextInventory>));
+    }
+    previous = inventory;
+    return { inventory };
+  };
   const snapshot = (await exportNow()).inventory;
   const recoveryState = async (): Promise<RailgunRecoveryState> => ({
     inventory: h.inventory === 'snapshot' ? snapshot : (await exportNow()).inventory, backupConfirmation,

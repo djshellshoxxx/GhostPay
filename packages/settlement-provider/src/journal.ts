@@ -21,6 +21,23 @@ export interface JournalRecord {
   readonly contentKey?: string;
 }
 
+/** The record a payload is written with (R2, REG-04): the context an encrypting caller binds as associated data. */
+export interface JournalPayloadContext {
+  readonly intentDigest: string;
+  /** Version of the record being written (the current version plus one). */
+  readonly version: number;
+  /** State of the record being written. */
+  readonly state: SettlementState;
+}
+
+/**
+ * Payload of a journal write (R2, REG-04/04b): opaque bytes, or a function the guard calls once per written record with
+ * that record's {@link JournalPayloadContext}, so a caller that seals the payload with the context as associated data
+ * re-seals it for every step of {@link SettlementGuard.advanceTo} and for {@link SettlementGuard.release}. Passing the
+ * stored bytes instead keeps the payload sealed for an EARLIER (version, state) of the same intent.
+ */
+export type JournalPayloadSource = Uint8Array | ((ctx: JournalPayloadContext) => Uint8Array | Promise<Uint8Array>);
+
 /** Options of {@link SettlementGuard.acquire} (R1, W6-09). Without options `acquire` behaves as before. */
 export interface AcquireOptions {
   /**
@@ -102,6 +119,21 @@ const BLOCKED_TEXT: Readonly<Partial<Record<SettlementErrorCode, string>>> = {
   DUPLICATE_AUTHORIZATION: 'another authorization for this payment, or another intent in progress, already exists; finish, abandon or release it first',
   RECONCILIATION_REQUIRED: 'an earlier intent may still be on chain; reconcile it before authorizing another',
 };
+
+const isSource = (p: unknown): p is JournalPayloadSource => p instanceof Uint8Array || typeof p === 'function';
+
+/** Bytes for one write; a function's own settlement error passes through, anything else is INVALID_INPUT (no write). */
+async function payloadFor(p: JournalPayloadSource, ctx: JournalPayloadContext): Promise<Uint8Array> {
+  if (p instanceof Uint8Array) return p;
+  let out: unknown;
+  try {
+    out = await p(Object.freeze({ ...ctx }));
+  } catch (e) {
+    if (e instanceof SettlementError) throw e;
+    return fail('INVALID_INPUT', 'journal payload function failed');
+  }
+  return out instanceof Uint8Array ? out : fail('INVALID_INPUT', 'journal payload function must return bytes');
+}
 
 async function port<T>(f: () => Promise<T>): Promise<T> {
   try {
@@ -185,17 +217,19 @@ export class SettlementGuard {
 
   /**
    * Compare-and-set state change following the lifecycle table.
+   * @param payload Bytes, or (R2, REG-04) a function called with the new record's context (version + 1, new state).
    * @param opts `reconciled` (chain evidence) and, for `submitted -> abandoned`, `abandonEvidence` (R1, W6-04).
    * @throws SettlementError ILLEGAL_TRANSITION, RECONCILIATION_REQUIRED, CONSENT_REQUIRED, JOURNAL_CONFLICT, INVALID_INPUT,
-   *   JOURNAL_UNAVAILABLE.
+   *   JOURNAL_UNAVAILABLE, or the payload function's own settlement error.
    */
-  public async advance(intentDigest: string, expectedVersion: number, to: SettlementState, payload: Uint8Array, opts: TransitionOptions = {}): Promise<JournalRecord> {
-    if (!(payload instanceof Uint8Array)) fail('INVALID_INPUT', 'payload must be bytes');
+  public async advance(intentDigest: string, expectedVersion: number, to: SettlementState, payload: JournalPayloadSource, opts: TransitionOptions = {}): Promise<JournalRecord> {
+    if (!isSource(payload)) fail('INVALID_INPUT', 'payload must be bytes or a payload function');
     const cur = await this.current(intentDigest);
     if (cur.released) fail('ILLEGAL_TRANSITION', 'record is released');
     if (cur.version !== expectedVersion) conflict();
     const next = transition(cur, to, opts);
-    return this.write(cur, { ...cur, version: cur.version + 1, state: next.state, everSubmitted: next.everSubmitted, payload });
+    const bytes = await payloadFor(payload, { intentDigest, version: cur.version + 1, state: next.state });
+    return this.write(cur, { ...cur, version: cur.version + 1, state: next.state, everSubmitted: next.everSubmitted, payload: bytes });
   }
 
   /**
@@ -203,10 +237,12 @@ export class SettlementGuard {
    * {@link advance}, each step a compare-and-set, for example `submitted -> included -> confirmed` for a recovery
    * `recommendedState` of `confirmed`. Already in `to`: returns the record unchanged (no write). If a later step loses
    * a race, the record stays at the last written (legal) state and JOURNAL_CONFLICT is thrown.
+   * @param payload R2 (REG-04): a payload function is called once per step with that step's context, so a
+   *   context-binding seal stays readable; bytes are written unchanged at every step.
    * @throws SettlementError ILLEGAL_TRANSITION (no legal path), plus {@link advance} codes.
    */
-  public async advanceTo(intentDigest: string, expectedVersion: number, to: SettlementState, payload: Uint8Array, opts: TransitionOptions = {}): Promise<JournalRecord> {
-    if (!(payload instanceof Uint8Array)) fail('INVALID_INPUT', 'payload must be bytes');
+  public async advanceTo(intentDigest: string, expectedVersion: number, to: SettlementState, payload: JournalPayloadSource, opts: TransitionOptions = {}): Promise<JournalRecord> {
+    if (!isSource(payload)) fail('INVALID_INPUT', 'payload must be bytes or a payload function');
     let cur = await this.current(intentDigest);
     if (cur.released) fail('ILLEGAL_TRANSITION', 'record is released');
     if (cur.version !== expectedVersion) conflict();
@@ -220,10 +256,13 @@ export class SettlementGuard {
    * Marks a terminal record released. The digest stays recorded, so it can never be authorized again. An intent
    * abandoned after submission is never released: it stays watched until chain evidence moves it to `included` or
    * `failed` (R1, W6-04).
+   * @param payload R2 (REG-04b): optional payload for the released record (bytes, or a function called with the released
+   *   record's context). Without it the stored payload is kept, still sealed for the previous version.
    * @throws SettlementError RECONCILIATION_REQUIRED (submitted/included/watched abandoned), ILLEGAL_TRANSITION (other
-   *   non-terminal), JOURNAL_CONFLICT.
+   *   non-terminal), JOURNAL_CONFLICT, INVALID_INPUT.
    */
-  public async release(intentDigest: string, expectedVersion: number): Promise<JournalRecord> {
+  public async release(intentDigest: string, expectedVersion: number, payload?: JournalPayloadSource): Promise<JournalRecord> {
+    if (payload !== undefined && !isSource(payload)) fail('INVALID_INPUT', 'payload must be bytes or a payload function');
     const cur = await this.current(intentDigest);
     if (cur.released) return cur;
     if (cur.version !== expectedVersion) conflict();
@@ -231,7 +270,23 @@ export class SettlementGuard {
       fail(classifyInterruption(cur.state).mustReconcileBeforeRetry ? 'RECONCILIATION_REQUIRED' : 'ILLEGAL_TRANSITION', `cannot release in state ${cur.state}`);
     }
     if (cur.state === 'abandoned' && cur.everSubmitted) fail('RECONCILIATION_REQUIRED', 'abandoned after submission: keep reconciling for late inclusion until it is included or failed');
-    return this.write(cur, { ...cur, version: cur.version + 1, released: true });
+    const bytes = payload === undefined ? cur.payload : await payloadFor(payload, { intentDigest, version: cur.version + 1, state: cur.state });
+    return this.write(cur, { ...cur, version: cur.version + 1, released: true, payload: bytes });
+  }
+
+  /**
+   * R2 (REG-04/04b): replaces only the payload of a record (version + 1; state, `everSubmitted`, `released` and
+   * `contentKey` kept), for example to re-seal a payload that a byte-reusing {@link advanceTo} or
+   * {@link release} left sealed for an earlier (version, state) of the same intent. Released records included.
+   * @param payload Bytes, or a function called with the rewritten record's context (version + 1, same state).
+   * @throws SettlementError JOURNAL_CONFLICT, INVALID_INPUT, JOURNAL_UNAVAILABLE, or the payload function's own settlement error.
+   */
+  public async reseal(intentDigest: string, expectedVersion: number, payload: JournalPayloadSource): Promise<JournalRecord> {
+    if (!isSource(payload)) fail('INVALID_INPUT', 'payload must be bytes or a payload function');
+    const cur = await this.current(intentDigest);
+    if (cur.version !== expectedVersion) conflict();
+    const bytes = await payloadFor(payload, { intentDigest, version: cur.version + 1, state: cur.state });
+    return this.write(cur, { ...cur, version: cur.version + 1, payload: bytes });
   }
 
   /**

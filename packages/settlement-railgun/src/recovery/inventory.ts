@@ -103,6 +103,12 @@ export interface RailgunRecoveryInventory {
    * omitted = not recorded (no count check).
    */
   readonly journalRecordCount?: number | null;
+  /**
+   * R2 (REG-2): Unix seconds when the user acknowledged a journal loss through `acceptJournalLoss`. From then on,
+   * intents the lost journal held are no longer tracked (see that function). Carried forward by every next inventory;
+   * `null` or omitted = never accepted.
+   */
+  readonly journalLossAcceptedAt?: number | null;
 }
 
 /** Input of {@link buildInventory}: the R1 fields are optional and default to `null` / `[]` (their conservative values). */
@@ -195,7 +201,7 @@ const MAX_JOURNAL_RECORDS = 0x7fffffff;
  * @throws RailgunRecoveryError INVENTORY_MALFORMED; SettlementError MAINNET_REFUSED / CHAIN_NOT_ALLOWED for chains.
  */
 export function buildInventory(input: InventoryInput): RailgunRecoveryInventory {
-  const o = shapeRecord(input, BODY_KEYS, ['journalRecordCount'], 'INVENTORY_MALFORMED', 'inventory');
+  const o = shapeRecord(input, BODY_KEYS, ['journalRecordCount', 'journalLossAcceptedAt'], 'INVENTORY_MALFORMED', 'inventory');
   if (typeof o['walletFingerprint'] !== 'string' || !DIGEST_RE.test(o['walletFingerprint'])) bad('wallet fingerprint is invalid');
   if (!isBlock(o['derivationIndex']) || o['derivationIndex'] > 0x7fffffff) bad('derivation index is invalid');
   if (typeof o['usesMnemonicPassword'] !== 'boolean') bad('usesMnemonicPassword must be boolean');
@@ -213,23 +219,27 @@ export function buildInventory(input: InventoryInput): RailgunRecoveryInventory 
   if (!(journalRecordCount === null || (isBlock(journalRecordCount) && journalRecordCount <= MAX_JOURNAL_RECORDS && journalRecordCount >= intents.length))) {
     bad('journal record count is invalid');
   }
+  const journalLossAcceptedAt = o['journalLossAcceptedAt'] ?? null;
+  if (!(journalLossAcceptedAt === null || isTime(journalLossAcceptedAt))) bad('journal loss acceptance time is invalid');
   return Object.freeze({
     backupVersion: INVENTORY_VERSION, walletFingerprint: o['walletFingerprint'], derivationIndex: o['derivationIndex'],
-    usesMnemonicPassword: o['usesMnemonicPassword'], sequence: o['sequence'], journalCoverage: o['journalCoverage'], journalRecordCount,
+    usesMnemonicPassword: o['usesMnemonicPassword'], sequence: o['sequence'], journalCoverage: o['journalCoverage'], journalRecordCount, journalLossAcceptedAt,
     chains: Object.freeze(chains), intents: Object.freeze(intents),
   });
 }
 
 /**
  * Canonical body: fixed key order, sorted arrays, integers and restricted-alphabet strings only (no escaping occurs).
- * The R1 fields (`journalRecordCount`, `firstActivityBlock`, `txKeccak`, `npk`) are written only when they hold a
- * non-default value, so an inventory written before R1 keeps its exact bytes and decodes with the conservative defaults.
+ * The R1 fields (`journalRecordCount`, `firstActivityBlock`, `txKeccak`, `npk`) and the R2 field
+ * (`journalLossAcceptedAt`) are written only when they hold a non-default value, so an inventory written before them
+ * keeps its exact bytes and decodes with the conservative defaults.
  */
 function canonicalBody(inv: RailgunRecoveryInventory): string {
   const opt = <K extends string>(k: K, v: unknown, isDefault: boolean): Partial<Record<K, unknown>> => (isDefault ? {} : ({ [k]: v } as Record<K, unknown>));
   return JSON.stringify({
     walletFingerprint: inv.walletFingerprint, derivationIndex: inv.derivationIndex, usesMnemonicPassword: inv.usesMnemonicPassword,
     sequence: inv.sequence, journalCoverage: inv.journalCoverage, ...opt('journalRecordCount', inv.journalRecordCount, (inv.journalRecordCount ?? null) === null),
+    ...opt('journalLossAcceptedAt', inv.journalLossAcceptedAt, (inv.journalLossAcceptedAt ?? null) === null),
     chains: inv.chains.map((c) => ({
       chainId: c.chainId, creationBlock: c.creationBlock, ...opt('firstActivityBlock', c.firstActivityBlock, (c.firstActivityBlock ?? null) === null),
       lastFullScanBlock: c.lastFullScanBlock, lastFullScanAt: c.lastFullScanAt, lastActivityBlock: c.lastActivityBlock,
@@ -347,23 +357,29 @@ export function effectiveFirstActivity(inv: RailgunRecoveryInventory, chainId: n
   return min;
 }
 
+/** Validated copy of a deployment block table (each entry read once; R2 one-read rule). */
 function deploymentTable(v: unknown): Readonly<Record<number, number>> {
   if (typeof v !== 'object' || v === null) return recoveryFail('INVENTORY_MALFORMED', 'deployment block table must be an object');
-  for (const [k, b] of Object.entries(v)) if (!/^[1-9][0-9]{0,15}$/.test(k) || !isBlock(b)) recoveryFail('INVENTORY_MALFORMED', 'deployment block table is invalid');
-  return v as Readonly<Record<number, number>>;
+  const entries = Object.entries(v);
+  for (const [k, b] of entries) if (!/^[1-9][0-9]{0,15}$/.test(k) || !isBlock(b)) recoveryFail('INVENTORY_MALFORMED', 'deployment block table is invalid');
+  return Object.freeze(Object.fromEntries(entries) as Record<number, number>);
 }
 
 /** Largest journal view accepted (bounds work on hostile input). */
 export const MAX_JOURNAL_VIEW = 1 << 16;
 
-/** @returns A validated copy of a journal view list. @throws RailgunRecoveryError INVENTORY_MALFORMED. */
+/**
+ * @returns A validated copy of a journal view list; each entry's fields are read once (R2 one-read rule).
+ * @throws RailgunRecoveryError INVENTORY_MALFORMED.
+ */
 export function checkJournalView(v: unknown): readonly JournalView[] {
   return boundedArray(v, MAX_JOURNAL_VIEW, 'INVENTORY_MALFORMED', 'journal view').map((j) => {
-    const r = j as Partial<JournalView> | null;
-    if (typeof r !== 'object' || r === null || typeof r.intentDigest !== 'string' || !DIGEST_RE.test(r.intentDigest) || !(r.everSubmitted === undefined || typeof r.everSubmitted === 'boolean')) {
+    if (typeof j !== 'object' || j === null) return bad('journal view entry is malformed');
+    const { intentDigest, state, everSubmitted } = j as Partial<Record<keyof JournalView, unknown>>;
+    if (typeof intentDigest !== 'string' || !DIGEST_RE.test(intentDigest) || !(everSubmitted === undefined || typeof everSubmitted === 'boolean')) {
       return bad('journal view entry is malformed');
     }
-    return Object.freeze({ intentDigest: r.intentDigest, state: r.state as SettlementState, ...(r.everSubmitted === undefined ? {} : { everSubmitted: r.everSubmitted }) });
+    return Object.freeze({ intentDigest, state: state as SettlementState, ...(everSubmitted === undefined ? {} : { everSubmitted }) });
   });
 }
 

@@ -172,6 +172,8 @@ describe('reconcile state machine properties', () => {
       const p = h.provider;
       await authorizeReviewed(h, tIntent, { from: lower(CAPTURE.eoas.submitter) });
       let prev: SettlementState = 'submitted';
+      // R2 (REG-05): once a bound receipt was reconciled its hash is recorded, and a hashless reconcile reads it again.
+      let recorded = false;
       const hash = lower(CAPTURE.transfer.receipt.transactionHash);
       for (const o of obs) {
         chain.receipts.clear();
@@ -185,15 +187,16 @@ describe('reconcile state machine properties', () => {
         try {
           r = await p.reconcile({ intentDigest: snapshot, ...(o.withHash ? { txHash: hash } : {}) });
         } catch (e) {
-          if (!(isRailgunError(e) && e.reason === 'RECEIPT_INVALID' && o.receipt === 'foreign' && o.withHash)) return false;
+          if (!(isRailgunError(e) && e.reason === 'RECEIPT_INVALID' && o.receipt === 'foreign' && (o.withHash || recorded))) return false;
           continue;
         }
         if (r.state !== prev && !canTransition(prev, r.state) && !(prev === 'submitted' && r.state === 'confirmed')) return false;
         if (r.status === 'failed' && prev !== 'failed' && (o.spent || o.receipt === 'success')) return false;
         // R1 (W6-03/W6-10): a bound spend is never `failed` on chain evidence: a reverted one with unspent nullifiers stays replayable.
         if ((r.state as string) === 'failed') return false;
-        if (r.status === 'confirmed' && !(o.receipt === 'success' && o.withHash) && prev !== 'confirmed') return false;
+        if (r.status === 'confirmed' && !(o.receipt === 'success' && (o.withHash || recorded)) && prev !== 'confirmed') return false;
         prev = r.state;
+        recorded ||= r.state === 'included' || r.state === 'confirmed';
       }
       const open = await new SettlementGuard(journal).open();
       return open.every((x) => x.record.state !== 'submitted' || x.interruption.mustReconcileBeforeRetry);

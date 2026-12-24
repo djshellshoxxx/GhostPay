@@ -45,6 +45,18 @@ export async function decodeEnvelope(
   raw: unknown, tag: string, supportedVersion: number, subtle: DigestPort | null,
   reasons: { readonly malformed: RecoveryReason; readonly integrity: RecoveryReason; readonly version: RecoveryReason },
 ): Promise<string> {
+  return (await decodeEnvelopeVersion(raw, tag, [supportedVersion], subtle, reasons)).body;
+}
+
+/**
+ * {@link decodeEnvelope} for a record with several readable versions (R2, REG-INFO-3: restore sessions). Same checks,
+ * in the same order; any version outside `versions` is refused before the digest or body is looked at.
+ * @returns The version found in the header and the body text (not yet parsed).
+ */
+export async function decodeEnvelopeVersion(
+  raw: unknown, tag: string, versions: readonly number[], subtle: DigestPort | null,
+  reasons: { readonly malformed: RecoveryReason; readonly integrity: RecoveryReason; readonly version: RecoveryReason },
+): Promise<{ readonly version: number; readonly body: string }> {
   if (!(raw instanceof Uint8Array) || raw.length > MAX_RECORD_BYTES) return recoveryFail(reasons.malformed, 'record must be bytes of bounded size');
   // The header is read from raw bytes (printable ASCII only) so a future version may use any body encoding.
   const end = raw.indexOf(0x0a);
@@ -53,7 +65,8 @@ export async function decodeEnvelope(
   const head = String.fromCharCode(...headBytes);
   const prefix = `${tag}/v`;
   if (!head.startsWith(prefix) || !VERSION_RE.test(head.slice(prefix.length))) return recoveryFail(reasons.malformed, 'record header is not recognised');
-  if (Number(head.slice(prefix.length)) !== supportedVersion) return recoveryFail(reasons.version, 'record version is not supported; refusing to parse');
+  const version = Number(head.slice(prefix.length));
+  if (!versions.includes(version)) return recoveryFail(reasons.version, 'record version is not supported; refusing to parse');
   if (end < 0) return recoveryFail(reasons.malformed, 'record is truncated');
   let text: string;
   try {
@@ -68,7 +81,7 @@ export async function decodeEnvelope(
   if (!DIGEST_RE.test(digest)) return recoveryFail(reasons.malformed, 'record digest line is malformed');
   const body = text.slice(nl2 + 1);
   if ((await sha256Text(`${head}\n${body}`, subtle)) !== digest) return recoveryFail(reasons.integrity, 'record integrity digest does not match');
-  return body;
+  return { version, body };
 }
 
 /** JSON.parse that maps syntax errors to `reason` (never echoes the input). */

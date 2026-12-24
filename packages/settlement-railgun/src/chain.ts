@@ -155,17 +155,46 @@ export async function readTransaction(r: ChainReader, hash: Hex): Promise<ChainT
 export const LOG_CHUNK_BLOCKS = 5_000n;
 /** Largest range the adapter scans for one intent (about 2 weeks at 12 s); beyond it the caller must rescan. */
 export const MAX_LOG_RANGE_BLOCKS = 100_000n;
+/** Most logs accepted from one `eth_getLogs` answer; a denser range is split (R2, REG-08b). */
+export const MAX_LOGS_PER_CALL = 10_000;
+/** Most `eth_getLogs` calls one {@link readLogs} makes, chunks and splits included (R2, REG-08b). */
+export const MAX_LOG_CALLS = 64;
 
-/** Logs of `address` in `[fromBlock, toBlock]`, read in chunks. @returns null when the range exceeds {@link MAX_LOG_RANGE_BLOCKS}. */
+/**
+ * Logs of `address` in `[fromBlock, toBlock]`, read in chunks of {@link LOG_CHUNK_BLOCKS}. R2 (REG-08b): a chunk whose
+ * answer holds more than {@link MAX_LOGS_PER_CALL} logs, or whose request fails (providers refuse dense ranges), is split
+ * in halves; a single block that still fails rethrows (RPC_UNAVAILABLE), a single block above the cap or more than
+ * {@link MAX_LOG_CALLS} requests stops the search. Logs outside the address or range are refused (RECEIPT_INVALID).
+ * @returns The logs in block order, or null when the search cannot finish: the range exceeds
+ *   {@link MAX_LOG_RANGE_BLOCKS}, a single block is too dense, or the request budget ran out (evidence unavailable).
+ */
 export async function readLogs(r: ChainReader, address: Hex, fromBlock: bigint, toBlock: bigint, topic0?: Hex): Promise<readonly ChainLog[] | null> {
   if (toBlock < fromBlock) return [];
   if (toBlock - fromBlock + 1n > MAX_LOG_RANGE_BLOCKS) return null;
   const out: ChainLog[] = [];
-  for (let a = fromBlock; a <= toBlock; a += LOG_CHUNK_BLOCKS) {
-    const b = a + LOG_CHUNK_BLOCKS - 1n < toBlock ? a + LOG_CHUNK_BLOCKS - 1n : toBlock;
-    const logs = checkLogs(await rpc(() => r.getLogs({ address, fromBlock: a, toBlock: b, ...(topic0 === undefined ? {} : { topic0 }) })), 10_000);
+  let calls = 0;
+  const read = async (a: bigint, b: bigint): Promise<boolean> => {
+    if (++calls > MAX_LOG_CALLS) return false;
+    let raw: unknown;
+    try {
+      raw = await rpc(() => r.getLogs({ address, fromBlock: a, toBlock: b, ...(topic0 === undefined ? {} : { topic0 }) }));
+    } catch (e) {
+      if (a === b) throw e;
+      raw = null;
+    }
+    if (raw === null || (Array.isArray(raw) && raw.length > MAX_LOGS_PER_CALL)) {
+      if (a === b) return false;
+      const mid = a + (b - a) / 2n;
+      return (await read(a, mid)) && read(mid + 1n, b);
+    }
+    const logs = checkLogs(raw, MAX_LOGS_PER_CALL);
     if (logs.some((l) => l.address !== address.toLowerCase() || l.blockNumber < a || l.blockNumber > b)) rgFail('RECEIPT_INVALID', 'log outside the requested address or range');
     out.push(...logs);
+    return true;
+  };
+  for (let a = fromBlock; a <= toBlock; a += LOG_CHUNK_BLOCKS) {
+    const b = a + LOG_CHUNK_BLOCKS - 1n < toBlock ? a + LOG_CHUNK_BLOCKS - 1n : toBlock;
+    if (!(await read(a, b))) return null;
   }
   return out;
 }
@@ -203,6 +232,43 @@ export function decodeUnshieldLog(l: { readonly topics: readonly Hex[]; readonly
   } catch {
     return null;
   }
+}
+
+/** `Nullified` event topic (RailgunLogic.sol @36bcf5ed; pinned in chain.test.ts with the other topics). */
+export const NULLIFIED_TOPIC: Hex = encodeEventTopics({ abi: railgunViewAbi, eventName: 'Nullified' })[0];
+
+/** What a receipt's proxy logs did to the RAILGUN state (R2, REG-03): nullifiers spent per tree and commitments added. */
+export interface TransactEffects {
+  /** `tree:nullifier` (lowercase) of every `Nullified` log. */
+  readonly nullified: ReadonlySet<string>;
+  /** Commitment hashes (lowercase) of every `Transact` log. */
+  readonly commitments: ReadonlySet<string>;
+  /** Recipients (lowercase) of every `Unshield` log. */
+  readonly unshieldTo: ReadonlySet<string>;
+}
+
+/** Decodes the `Nullified`, `Transact` and `Unshield` logs of `proxy` in `logs`; other logs are ignored. */
+export function transactEffects(logs: readonly { readonly address: Hex; readonly topics: readonly Hex[]; readonly data: Hex }[], proxy: Hex): TransactEffects {
+  const nullified = new Set<string>();
+  const commitments = new Set<string>();
+  const unshieldTo = new Set<string>();
+  for (const l of logs) {
+    if (l.address !== proxy) continue;
+    try {
+      const ev = decodeEventLog({ abi: railgunViewAbi, data: l.data, topics: l.topics as [Hex] });
+      if (ev.eventName === 'Nullified') {
+        const a = ev.args as { readonly treeNumber: number | bigint; readonly nullifier: readonly Hex[] };
+        for (const n of a.nullifier) nullified.add(`${String(BigInt(a.treeNumber))}:${n.toLowerCase()}`);
+      } else if (ev.eventName === 'Transact') {
+        for (const h of (ev.args as { readonly hash: readonly Hex[] }).hash) commitments.add(h.toLowerCase());
+      } else {
+        unshieldTo.add((ev.args as { readonly to: Hex }).to.toLowerCase());
+      }
+    } catch {
+      /* other events */
+    }
+  }
+  return { nullified, commitments, unshieldTo };
 }
 
 export { railgunAbi };
