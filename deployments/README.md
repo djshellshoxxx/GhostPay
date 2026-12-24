@@ -77,8 +77,11 @@ Base Sepolia (`84532`).
    With a raw key (32 bytes of hex) instead of a keystore, put it in a file only you can read, or in the
    `GHOSTPAY_MANIFEST_SIGNING_KEY` environment variable. Never put it on a command line.
 
+   Create the key file once and back it up: a lost key cannot be recovered. `noclobber` makes the first command below
+   fail if the file already exists, so running it again keeps the old key.
+
    ```bash
-   (umask 077; openssl rand -hex 32 > ~/ghostpay-release.key)
+   (umask 077; set -o noclobber; openssl rand -hex 32 > ~/ghostpay-release.key)
    node scripts/testnet/sign-manifest.mjs deployments/84532.json --key-file ~/ghostpay-release.key
    ```
 
