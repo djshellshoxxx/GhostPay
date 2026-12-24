@@ -1,3 +1,9 @@
+## Browser and unit tests: card buttons carry a position suffix (2026-12-24)
+
+Worker: Claude Code. Branch `claude/e2e-card-selectors`. Base: `origin/main` `7c72d5dab`.
+Owned paths: the name queries in `apps/web/e2e/{flows,receipt-c10,individual-stealth-export,erc20-pages-devnet}.spec.ts` and `apps/web/src/views/Scan.test.tsx`.
+Acceptance: the three failing browser tests pass; the two "no Sign receipt button" assertions can fail again.
+
 ## Pay: no direct Settings RPC contact behind a required private path (2026-12-24)
 
 Worker: Claude Code. Branch `claude/pay-private-path`. Base: `origin/main` `a9a42a256`.

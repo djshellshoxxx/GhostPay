@@ -76,7 +76,7 @@ test('payment details: public record holds no key; encrypted keypair after vault
   await details.getByTestId('stealth-export-raw').click();
   const confirm = details.getByRole('group', { name: 'Download a plain-text private key?' });
   await expect(confirm).toBeFocused();
-  await confirm.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await confirm.getByRole('button', { name: /^Cancel\b/ }).click();
   await expect(confirm).toHaveCount(0);
   expect(downloads.names.length).toBe(before);
   await useVault(details);
