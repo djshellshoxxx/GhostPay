@@ -1,3 +1,9 @@
+## Scanner memo/batch safety, reorged transfer exclusion, private scan vault CAS/case fixes, and sweep destination normalization (2026-12-24)
+
+Worker: Antigravity. Branch: `fix/scanner-privacy-and-destination-reuse-hardening`. Base: `origin/main` `7c72d5dab32ac600a59aa4e72dff73e094c8b3d2`.
+Owned paths: `apps/web/src/lib/{scannerCore,scanSpam,privateScanStore,destinationReuse}.ts`, `apps/web/src/lib/{scannerCore,scanSpam,privateScanStore,destinationReuse}.test.ts`, this claim.
+Acceptance: (1) `scannerCore.ts` lowercases `ephemeralPublicKey` in `memoKey` (keeping raw `stealthAddress`), guards non-array `logs` and null/non-object entries in `processBatch`, and catches unexpected `processBatch` errors in `ScanProtocol.handle` posting `{ type: 'error', code: 'BAD_BATCH' }`; (2) `scanSpam.ts` fails closed (`{ status: 'unknown', reason: 'error' }`) on `removed === true` or non-boolean `removed`; (3) `privateScanStore.ts` lowercases `ephemeralPublicKey` in `savedMatch`, validates `cursor.last` before `.number.toString()` in `encodeState` (`'invalid'`, not `'unavailable'`), and guards `load`/`save`/`forget`/`swap` with a monotonic `opSeq` so overlapping operations cannot overwrite `this.expected` with stale state; (4) `destinationReuse.ts` rejects blank/non-string `metaAddress` for `kind: 'sweep'` and hashes trimmed lowercase `metaAddress`. Zero overlap with active PRs (`#1082–#1117`). Local syntax/static checks run (`registry.npmjs.org` unreachable in this VM); Vitest, typecheck, lint and CI verified on GitHub Actions.
+
 ## Pay: no direct Settings RPC contact behind a required private path (2026-12-24)
 
 Worker: Claude Code. Branch `claude/pay-private-path`. Base: `origin/main` `a9a42a256`.
