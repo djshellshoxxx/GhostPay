@@ -83,7 +83,7 @@ and an approved isolated fixture. Leave browser protections enabled. Never use a
    ```
    VERSION="$TAG" GP_REQUIRE_RELEASE=1 OUT_DIR="$PWD/../rc-local" bash scripts/release-build.sh
    ```
-   It must end with `channel=release`. Record the three lines of `SHA256SUMS`. (About 35 s after `npm ci` with
+   It must end with `channel=release`. Record the five lines of `SHA256SUMS`. (About 35 s after `npm ci` with
    `GP_SKIP_INSTALL=1` on a typical Linux host.)
 
 5. **Reproducibility.**
@@ -116,7 +116,8 @@ and an approved isolated fixture. Leave browser protections enabled. Never use a
 
 8. **Attestation.**
    ```
-   for f in rc-dl/ghostpay-web-"$TAG".tar.gz rc-dl/sbom.cdx.json rc-dl/release-manifest.json; do
+   for f in rc-dl/ghostpay-web-"$TAG".tar.gz rc-dl/sbom.cdx.json rc-dl/release-manifest.json \
+     rc-dl/ghostpay-offline-recovery.html rc-dl/payment-journal-reader.html; do
      gh attestation verify "$f" --repo "$REPO" --source-ref "refs/tags/$TAG" \
        --signer-workflow "$REPO/.github/workflows/release.yml" \
        --source-digest "$commit" --deny-self-hosted-runners
@@ -133,8 +134,9 @@ and an approved isolated fixture. Leave browser protections enabled. Never use a
    ```
    Pass `--revocation-file <external-revocations>` if maintaining a key revocation list.
 
-10. **Draft release review.** Check the draft page: title `$TAG`, exactly four assets (`ghostpay-web-$TAG.tar.gz`,
-    `SHA256SUMS`, `sbom.cdx.json`, `release-manifest.json`), notes list open audit findings (`docs/audits`), the
+10. **Draft release review.** Check the draft page: title `$TAG`, exactly six assets (`ghostpay-web-$TAG.tar.gz`,
+    `SHA256SUMS`, `sbom.cdx.json`, `release-manifest.json`, `ghostpay-offline-recovery.html`,
+    `payment-journal-reader.html`), notes list open audit findings (`docs/audits`), the
     manifest's `channel` is `release`, `commit` equals `$commit`, `publication.status` is `not-published`, and
     `chains.deploymentManifests` addresses match the independently published addresses. Review the SBOM for
     unexpected production dependencies compared with the previous release.

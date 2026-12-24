@@ -2,7 +2,7 @@
 // Negative and positive cases for the GitHub Pages site verifier. Fixtures are synthetic; no build is needed.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -79,6 +79,16 @@ test('only the two offline recovery readers may carry an inline script, pinned b
     [good.replace('<form>', '<form onsubmit="x()">'), 'outside its own script'],
   ];
   for (const [html, needle] of cases) assert.ok(check({ [READERS[0]]: html }).some((p) => p.includes(needle)), needle);
+});
+
+test('reader links are added by the Pages build only: other servers answer a missing reader with the app page', () => {
+  const source = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8');
+  const help = source('../../apps/web/help.html');
+  const build = source('./build-pages.sh');
+  const slot = '<span id="gp-reader-downloads"></span>';
+  assert.ok(help.includes(slot) && build.includes(slot));
+  assert.doesNotMatch(help, /href="\.\/recovery\//);
+  for (const rel of READERS) assert.ok(build.includes(`href="./${rel}" download`), rel);
 });
 
 test('missing .nojekyll, index.html or build-info.json fails', (t) => {

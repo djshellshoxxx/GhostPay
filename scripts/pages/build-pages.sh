@@ -154,8 +154,16 @@ fi
 cp "$ROOT/scripts/pages/assets/pages-mirror.css" "$site/pages-mirror.css"
 node --input-type=module - "$site/index.html" "$deployments" "$shared" "$dev" <<'NODE'
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { checkManifestDir } from './scripts/pages/verify-pages-site.mjs';
 const [indexPath, deployments, shared, dev] = process.argv.slice(2);
+// Only this copy has the reader files beside help.html. Other servers answer an unknown path with the app page, so a
+// link shipped in the web bundle would save that page under the reader's name.
+const helpPath = join(dirname(indexPath), 'help.html');
+const slot = '<span id="gp-reader-downloads"></span>';
+const help = readFileSync(helpPath, 'utf8');
+if (!help.includes(slot)) throw new Error('help.html has no place for the reader downloads');
+writeFileSync(helpPath, help.replace(slot, ' This GitHub Pages copy also offers them for download: <a href="./recovery/ghostpay-offline-recovery.html" download>backup recovery reader</a> and <a href="./recovery/payment-journal-reader.html" download>payment journal reader</a>.'));
 const NAMES = { 11155111: 'Ethereum Sepolia', 84532: 'Base Sepolia', 11155420: 'OP Sepolia', 421614: 'Arbitrum Sepolia', 80002: 'Polygon Amoy', 97: 'BNB Smart Chain Testnet', 43113: 'Avalanche Fuji' };
 const { chainIds } = checkManifestDir(readdirSync(deployments));
 const state = chainIds.length === 0
