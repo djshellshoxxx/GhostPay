@@ -295,6 +295,31 @@ export async function getSlot(
   return toU64(await rpc.request('getSlot', [{ commitment }], signal));
 }
 
+/** A slot as a JSON number; slots beyond 2^53 do not exist. */
+function slotParam(slot: bigint): number {
+  if (typeof slot !== 'bigint' || slot < 0n || slot > BigInt(Number.MAX_SAFE_INTEGER)) return fail('INVALID_INPUT');
+  return Number(slot);
+}
+
+/** `getBlocks`: slots from `from` to `to` (inclusive) that hold a finalized block, oldest first. */
+export async function getBlocks(rpc: SolanaRpc, from: bigint, to: bigint, signal?: AbortSignal): Promise<bigint[]> {
+  const r = await rpc.request('getBlocks', [slotParam(from), slotParam(to), { commitment: 'finalized' }], signal);
+  if (!Array.isArray(r)) return fail('INVALID_RESPONSE');
+  return r.map(toU64);
+}
+
+/** `getBlock` with signatures only: the transaction signatures of a finalized block, in block order. */
+export async function getBlockSignatures(rpc: SolanaRpc, slot: bigint, signal?: AbortSignal): Promise<string[]> {
+  const cfg = { transactionDetails: 'signatures', rewards: false, commitment: 'finalized', maxSupportedTransactionVersion: 1 };
+  const r = await rpc.request('getBlock', [slotParam(slot), cfg], signal);
+  return r === null ? [] : strArray(obj(r)['signatures']);
+}
+
+/** `getFirstAvailableBlock`: the oldest slot whose block the server still keeps. */
+export async function getFirstAvailableBlock(rpc: SolanaRpc, signal?: AbortSignal): Promise<bigint> {
+  return toU64(await rpc.request('getFirstAvailableBlock', [], signal));
+}
+
 /** One `getSignaturesForAddress` entry. */
 export interface SignatureInfo {
   readonly signature: string;

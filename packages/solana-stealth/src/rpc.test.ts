@@ -2,6 +2,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SolanaStealthError } from './errors.js';
 import {
   createHttpRpc,
+  getBlocks,
+  getBlockSignatures,
+  getFirstAvailableBlock,
   getLatestBlockhash,
   getMinimumBalanceForRentExemption,
   getSignaturesForAddress,
@@ -242,6 +245,22 @@ describe('json + typed helpers', () => {
       { signature: 'v', slot: 4n, failed: false, memo: undefined },
     ]);
     expect(rpc.calls.at(-1)?.params).toEqual(['a', { limit: 2, commitment: 'finalized', before: 'z' }]);
+  });
+  it('block lookups', async () => {
+    const rpc = new MockRpc({
+      getBlocks: () => [5, 6],
+      getBlock: ([slot]) => (slot === 5 ? { signatures: ['a', 'b'] } : null),
+      getFirstAvailableBlock: () => 3,
+    });
+    expect(await getBlocks(rpc, 5n, 9n)).toEqual([5n, 6n]);
+    expect(await getBlockSignatures(rpc, 5n)).toEqual(['a', 'b']);
+    expect(await getBlockSignatures(rpc, 6n)).toEqual([]);
+    expect(await getFirstAvailableBlock(rpc)).toBe(3n);
+    expect(rpc.calls[0]?.params).toEqual([5, 9, { commitment: 'finalized' }]);
+    for (const slot of [-1n, 2n ** 60n]) expect(await code(() => getBlockSignatures(rpc, slot))).toBe('INVALID_INPUT');
+    const bad = new MockRpc({ getBlocks: () => ({}), getBlock: () => ({ signatures: [1] }) });
+    expect(await code(() => getBlocks(bad, 1n, 2n))).toBe('INVALID_RESPONSE');
+    expect(await code(() => getBlockSignatures(bad, 1n))).toBe('INVALID_RESPONSE');
   });
   it('accepts version 1 transactions, which public devnet lists', async () => {
     const rpc = new MockRpc({ getTransaction: () => null });

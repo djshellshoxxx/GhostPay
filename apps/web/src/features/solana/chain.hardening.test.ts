@@ -106,11 +106,118 @@ describe('Solana server request limits', () => {
   });
 });
 
+describe('Solana scan of older slots and interrupted scans', () => {
+  const FILLER = 1000;
+  /** Page 1: filler transactions at slot 550. Page 2: the payment at `FUNDED_SLOT`. `over` replaces single answers. */
+  function twoPages(over: Record<string, (params: readonly unknown[], call: number) => unknown> = {}) {
+    const wallet = walletA();
+    const chain = mockChain('localnet', wallet);
+    const inner = createRpc('http://127.0.0.1:8899', chain.fetchFn);
+    const calls: { method: string; params: readonly unknown[] }[] = [];
+    const rpc: SolanaRpc = {
+      request: async (method, params, signal) => {
+        calls.push({ method, params });
+        const f = over[method];
+        if (f !== undefined) return f(params, calls.filter((c) => c.method === method).length);
+        if (method === 'getFirstAvailableBlock') return 0;
+        if (method === 'getBlocks') return [551];
+        if (method === 'getBlock') return { signatures: ['first-of-551'] };
+        if (method === 'getSignaturesForAddress' && (params[1] as { before?: string }).before === undefined)
+          return Array.from({ length: FILLER }, (_, i) => ({ signature: `filler${i}`, slot: 550, err: null, memo: '[2] hi' }));
+        return inner.request(method, params, signal);
+      },
+    };
+    const befores = () => calls.filter((c) => c.method === 'getSignaturesForAddress').map((c) => (c.params[1] as { before?: string }).before);
+    return { rpc, wallet, calls, befores, chain };
+  }
+  const refuse = () => { throw new SolanaStealthError('TRANSPORT_FAILURE'); };
+
+  it('starts at the last slot without paging down from the head', async () => {
+    const { rpc, wallet, calls, befores } = twoPages();
+    const result = await scanForPayments({ rpc, wallet, fromSlot: 0n, lastSlot: 550n });
+    expect(result).toMatchObject({ fromSlot: 0n, toSlot: 550n });
+    expect(result.stopped).toBeUndefined();
+    expect(result.found.map((f) => f.signature)).toEqual([SIG]);
+    expect(befores()).toEqual(['first-of-551']);
+    expect(calls.find((c) => c.method === 'getBlocks')?.params.slice(0, 1)).toEqual([551]);
+    wipeFound(result.found);
+  });
+
+  it('starts at the head when the last slot is not finalized yet and refuses a last slot before the first', async () => {
+    const { rpc, wallet, calls, befores } = twoPages();
+    const result = await scanForPayments({ rpc, wallet, fromSlot: 0n, lastSlot: 10_000n });
+    expect(result.toSlot).toBe(600n);
+    expect(befores()).toEqual([undefined, 'filler999']);
+    expect(calls.some((c) => c.method === 'getBlocks')).toBe(false);
+    wipeFound(result.found);
+    await expect(scanForPayments({ rpc, wallet, fromSlot: 10n, lastSlot: 9n })).rejects.toThrow(/last slot must be a number/);
+  });
+
+  it('says where an interrupted scan stopped and continues there with one combined result', async () => {
+    let down = true;
+    const { rpc, wallet, befores } = twoPages({ getBalance: () => { if (down) refuse(); return { value: 2_000_000 }; } });
+    const part = await scanForPayments({ rpc, wallet, fromSlot: 0n });
+    expect(part.found).toEqual([]);
+    expect(part.checked.size).toBe(0); // the balance request failed, so this address is checked again
+    expect(part.stopped).toMatchObject({ slot: 550n, error: { code: 'TRANSPORT_FAILURE' } });
+    down = false;
+    const all = await scanForPayments({ rpc, wallet, fromSlot: 99n, previous: part });
+    expect(all).toMatchObject({ fromSlot: 0n, toSlot: 600n });
+    expect(all.stopped).toBeUndefined();
+    expect(all.found.map((f) => f.signature)).toEqual([SIG]);
+    expect(befores()).toEqual([undefined, 'filler999', 'first-of-551']);
+    wipeFound(all.found);
+  });
+
+  it('keeps found payments and their keys across a stopped continuation and counts no address twice', async () => {
+    // Page 2 is full, so a third page is asked for, and that one fails.
+    const { rpc, wallet, chain } = twoPages();
+    const page2 = [{ signature: SIG, slot: FUNDED_SLOT, err: null, memo: '[9] gpst1:abc' }, ...Array.from({ length: FILLER - 1 }, (_, i) => ({ signature: `old${i}`, slot: 400, err: null, memo: '[2] hi' }))];
+    let fail = true;
+    const paged: SolanaRpc = {
+      request: (method, params, signal) => {
+        const before = method === 'getSignaturesForAddress' ? (params[1] as { before?: string }).before : undefined;
+        if (before === 'filler999' || before === 'first-of-551') return Promise.resolve(page2);
+        if (before === 'old998') return fail ? Promise.reject(new SolanaStealthError('TRANSPORT_FAILURE')) : Promise.resolve([]);
+        return rpc.request(method, params, signal);
+      },
+    };
+    const part = await scanForPayments({ rpc: paged, wallet, fromSlot: 0n });
+    expect(part.stopped?.slot).toBe(400n);
+    expect(part.found).toHaveLength(1);
+    const again = await scanForPayments({ rpc: paged, wallet, fromSlot: 0n, previous: part });
+    expect(again.stopped?.slot).toBe(400n);
+    fail = false;
+    const all = await scanForPayments({ rpc: paged, wallet, fromSlot: 0n, previous: again });
+    expect(all.stopped).toBeUndefined();
+    expect(all.found.map((f) => f.stealthAddress)).toEqual([chain.payment.stealthAddress]);
+    expect(all.found[0]?.tweak.some((byte) => byte !== 0)).toBe(true);
+    // A continuation that fails before its first page throws and leaves the earlier result alone.
+    const dead: SolanaRpc = { request: () => Promise.reject(new SolanaStealthError('TRANSPORT_FAILURE')) };
+    await expect(scanForPayments({ rpc: dead, wallet, fromSlot: 0n, previous: again })).rejects.toMatchObject({ code: 'TRANSPORT_FAILURE' });
+    expect(again.found[0]?.tweak.some((byte) => byte !== 0)).toBe(true);
+    wipeFound(all.found);
+  });
+
+  it('reports a server that no longer keeps the first slots, and only then', async () => {
+    const pruned = twoPages({ getFirstAvailableBlock: () => 450 });
+    const result = await scanForPayments({ rpc: pruned.rpc, wallet: pruned.wallet, fromSlot: 449n });
+    expect(result.historyFrom).toBe(450n);
+    const enough = await scanForPayments({ rpc: pruned.rpc, wallet: pruned.wallet, fromSlot: 450n });
+    expect(enough.historyFrom).toBeUndefined();
+    const silent = twoPages({ getFirstAvailableBlock: refuse });
+    const unknown = await scanForPayments({ rpc: silent.rpc, wallet: silent.wallet, fromSlot: 0n });
+    expect(unknown.historyFrom).toBeUndefined();
+    expect(unknown.found).toHaveLength(1);
+    for (const r of [result, enough, unknown]) wipeFound(r.found);
+  });
+});
+
 describe('Solana scan and signing hardening', () => {
   it('returns an empty bounded result when the finalized head precedes the requested slot', async () => {
     const chain = mockChain('localnet', walletA());
     const result = await scanForPayments({ rpc: createRpc('http://127.0.0.1:8899', chain.fetchFn), wallet: walletA(), fromSlot: 601n });
-    expect(result).toEqual({ fromSlot: 601n, toSlot: 600n, found: [], emptiedCount: 0, tokenCount: 0 });
+    expect(result).toEqual({ fromSlot: 601n, toSlot: 600n, found: [], emptiedCount: 0, tokenCount: 0, checked: new Set() });
     expect(chain.calls).toEqual(['getSlot']);
   });
 

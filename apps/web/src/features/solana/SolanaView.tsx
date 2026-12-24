@@ -1,7 +1,7 @@
 import { displayMessage, type DisplayMessage } from '../../lib/errors';
 import { referencedBroadcastOutcome, TRANSACTION_PHASE_KEYS, type TransactionOutcome } from '../../lib/transactionOutcome';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { zeroize, type SolanaRpc } from '@ghostpay/solana-stealth';
+import { SolanaStealthError, zeroize, type SolanaRpc } from '@ghostpay/solana-stealth';
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
 import { BroadcastReference } from '../../components/BroadcastReference';
 import { CopyButton, Field, Mono, Notice } from '../../components/Common';
@@ -39,6 +39,7 @@ export function SolanaView(): ReactNode {
   /** A created wallet offers its backup seed on request; an imported seed is the user's own copy already. */
   const [hasBackup, setHasBackup] = useState(false);
   const [fromSlot, setFromSlot] = useState('');
+  const [lastSlot, setLastSlot] = useState('');
   const [scanning, setScanning] = useState(false);
   const [busy, setBusy] = useState(false);
   const [scanNote, setScanNote] = useState<DisplayMessage | undefined>(undefined);
@@ -147,10 +148,11 @@ export function SolanaView(): ReactNode {
 
   const selected: FoundPayment | undefined = scan?.found.find((f) => f.stealthAddress === picked);
 
-  const runScan = (): void => {
+  /** Scans the slots entered, or with `previous` the slots that a stopped scan left. */
+  const runScan = (previous?: ScanResult): void => {
     setError(undefined);
     if (wallet === undefined) return;
-    resetFlow();
+    if (previous === undefined) resetFlow();
     const { signal, live } = begin();
     setReached(undefined);
     setScanning(true);
@@ -158,13 +160,17 @@ export function SolanaView(): ReactNode {
       try {
         const rpc = await connect(signal);
         if (!/^\d{1,15}$/.test(fromSlot.trim())) throw new SolViewError({ key: 'sol.slot.required' });
+        if (!/^\d{0,15}$/.test(lastSlot.trim())) throw new SolViewError({ key: 'sol.lastSlot.invalid' });
+        const from = previous?.fromSlot ?? BigInt(fromSlot.trim());
         const res = await scanForPayments({
           rpc,
           wallet,
-          fromSlot: BigInt(fromSlot.trim()),
+          fromSlot: from,
+          ...(lastSlot.trim() === '' ? {} : { lastSlot: BigInt(lastSlot.trim()) }),
+          ...(previous === undefined ? {} : { previous }),
           signal,
           onFound: (s) => { if (live()) setScanNote({ key: 'sol.found', values: { slot: String(s) } }); },
-          onProgress: (slot) => { if (live()) setReached({ slot, from: fromSlot.trim() }); },
+          onProgress: (slot) => { if (live()) setReached({ slot, from: String(from) }); },
         });
         if (!live()) {
           wipeFound(res.found);
@@ -172,8 +178,15 @@ export function SolanaView(): ReactNode {
         }
         scanRef.current = res;
         setScan(res);
-        setScanNote({ key: 'sol.scanned', values: { from: String(res.fromSlot), to: String(res.toSlot) } });
-        setPicked(res.found[0]?.stealthAddress);
+        if (res.stopped === undefined) {
+          setScanNote({ key: 'sol.scanned', values: { from: String(res.fromSlot), to: String(res.toSlot) } });
+        } else {
+          setScanNote(undefined);
+          // The page limit is no failure: the notice about the slots that are left says how to go on.
+          const { error: reason } = res.stopped;
+          if (!(reason instanceof SolanaStealthError && reason.code === 'UNSUPPORTED')) setError(captureSolErrorMessage(reason));
+        }
+        setPicked((now) => now ?? res.found[0]?.stealthAddress);
       } catch (e) {
         if (live()) setError(captureSolErrorMessage(e));
       } finally {
@@ -193,7 +206,7 @@ export function SolanaView(): ReactNode {
   };
 
   const doSign = (): void => {
-    if (wallet === undefined || selected === undefined || review === undefined || !approved || busy) return;
+    if (wallet === undefined || selected === undefined || review === undefined || !approved || busy || scanning) return;
     setError(undefined);
     const { signal, live } = begin();
     setBusy(true);
@@ -368,7 +381,12 @@ export function SolanaView(): ReactNode {
               <input id={id} aria-describedby={d} inputMode="numeric" value={fromSlot} onChange={(e) => { setFromSlot(e.target.value); }} />
             )}
           </Field>
-          <button type="button" className="btn btn-primary" disabled={scanning || url.trim() === ''} onClick={runScan}>
+          <Field label={t('sol.lastSlot.label')} hint={t('sol.lastSlot.hint')}>
+            {(id, d) => (
+              <input id={id} aria-describedby={d} inputMode="numeric" value={lastSlot} onChange={(e) => { setLastSlot(e.target.value); }} />
+            )}
+          </Field>
+          <button type="button" className="btn btn-primary" disabled={scanning || busy || url.trim() === ''} onClick={() => { runScan(); }}>
             {scanning ? t('btc.scan.scanning') : t('btc.scan.action')}
           </button>
           {scanning && (
@@ -376,6 +394,17 @@ export function SolanaView(): ReactNode {
           )}
           {scanning && reached !== undefined && <p>{t('sol.progress', { slot: String(reached.slot), from: reached.from })}</p>}
           {scanNote !== undefined && <p role="status">{displayMessage(scanNote, t)}</p>}
+          {scan?.stopped !== undefined && !scanning && (
+            <Notice kind="warn">
+              <p role="status">{t('sol.stopped', { from: String(scan.fromSlot), slot: String(scan.stopped.slot) })}</p>
+              <button type="button" className="btn" disabled={busy || url.trim() === ''} onClick={() => { runScan(scan); }}>
+                {t('sol.continue')}
+              </button>
+            </Notice>
+          )}
+          {scan?.historyFrom !== undefined && (
+            <Notice kind="warn"><p role="status">{t('sol.historyStart', { slot: String(scan.historyFrom) })}</p></Notice>
+          )}
           {scan !== undefined && (
             <>
               <p>
@@ -468,7 +497,7 @@ export function SolanaView(): ReactNode {
                 {t('btc.review.approve')}
               </label>
               <p>
-                <button type="button" className="btn btn-primary" disabled={!approved || signed !== undefined || busy} onClick={doSign}>
+                <button type="button" className="btn btn-primary" disabled={!approved || signed !== undefined || busy || scanning} onClick={doSign}>
                   {t('btc.review.sign')}
                 </button>
               </p>
@@ -481,7 +510,7 @@ export function SolanaView(): ReactNode {
               <p>{t('sol.signed.signature')} <Mono>{signed.signature}</Mono></p>
               {currentBroadcast === undefined && <p>{t('btc.signed.notSent')}</p>}
               <CopyButton text={signed.wireBase64} label={t('btc.signed.copyRaw')} />{' '}
-              <button type="button" className="btn btn-primary" disabled={(currentBroadcast?.phase === 'pending-confirmation' || currentBroadcast?.phase === 'broadcast-attempted') || busy} onClick={doBroadcast}>
+              <button type="button" className="btn btn-primary" disabled={(currentBroadcast?.phase === 'pending-confirmation' || currentBroadcast?.phase === 'broadcast-attempted') || busy || scanning} onClick={doBroadcast}>
                 {t('chainView.broadcastTo', { network: net.label })}
               </button>
 

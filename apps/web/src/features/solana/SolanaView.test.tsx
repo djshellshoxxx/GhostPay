@@ -170,10 +170,58 @@ describe('SolanaView', () => {
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
     expect((await screen.findByRole('alert')).textContent).toMatch(/Cancelled/);
     expect(screen.queryByText(/Checked back to slot/)).toBeNull();
+    expect(screen.getByText(`The scan stopped early. Slots 20 to ${FUNDED_SLOT + 50} are not fully checked, so older payments can be missing here.`)).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Scan' }));
     await waitFor(() => { expect(pages).toBe(3); });
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeTruthy();
     expect(screen.queryByText(/Checked back to slot/)).toBeNull();
+  });
+
+  it('keeps a stopped scan and checks the older slots on request', async () => {
+    const { chain, user } = await setup();
+    const inner = chain.fetchFn;
+    let down = true;
+    let pages = 0;
+    Object.assign(chain, {
+      fetchFn: (url: string, init: RequestInit) => {
+        const { id, method } = JSON.parse(init.body as string) as { id: number; method: string };
+        if (method !== 'getSignaturesForAddress') return inner(url, init);
+        if (pages++ > 0) return down ? Promise.resolve(new Response('', { status: 500 })) : inner(url, init);
+        const page = Array.from({ length: 1000 }, (_, i) => ({ signature: `other${i}`, slot: FUNDED_SLOT + 50, err: null, memo: '[2] hi' }));
+        return Promise.resolve(new Response(JSON.stringify({ id, result: page })));
+      },
+    });
+    await importSeed(user);
+    await user.type(screen.getByLabelText(/First slot/), '20');
+    await user.click(screen.getByRole('button', { name: 'Scan' }));
+    const more = await screen.findByRole('button', { name: 'Check the older slots' });
+    expect(screen.getByRole('alert').textContent).toMatch(/could not be reached/);
+    expect(screen.queryByText(/Scanned finalized slots/)).toBeNull();
+    down = false;
+    await user.click(more);
+    await screen.findByText(/1 funded payment/);
+    expect(screen.getByText('Scanned finalized slots 20 to 600.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Check the older slots' })).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole<HTMLInputElement>('radio').checked).toBe(true);
+  });
+
+  it('checks the last slot before it scans', async () => {
+    const { chain, user } = await setup();
+    await importSeed(user);
+    await user.type(screen.getByLabelText(/First slot/), '20');
+    for (const bad of ['19', 'x']) {
+      await user.clear(screen.getByLabelText(/Last slot/));
+      await user.type(screen.getByLabelText(/Last slot/), bad);
+      await user.click(screen.getByRole('button', { name: 'Scan' }));
+      expect((await screen.findByRole('alert')).textContent).toMatch(/last slot must be a number/);
+    }
+    expect(chain.calls).not.toContain('getSignaturesForAddress');
+    await user.clear(screen.getByLabelText(/Last slot/));
+    await user.type(screen.getByLabelText(/Last slot/), String(FUNDED_SLOT));
+    await user.click(screen.getByRole('button', { name: 'Scan' }));
+    expect(await screen.findByText(`Scanned finalized slots 20 to ${FUNDED_SLOT}.`)).toBeTruthy();
+    expect(screen.getByText(/1 funded payment/)).toBeTruthy();
   });
 
   it('validates scanned destinations before filling them', async () => {

@@ -4,6 +4,8 @@ import type { PublicPoint } from './ed25519.js';
 import { fail, SolanaStealthError } from './errors.js';
 import { MEMO_PROGRAM, SCANNED_MEMO_PROGRAMS } from './programs.js';
 import {
+  getBlocks,
+  getBlockSignatures,
   getSignaturesForAddress,
   getSlot,
   getTransaction,
@@ -28,6 +30,11 @@ export interface FetchAnnouncementsOptions {
   readonly toSlot?: bigint;
   /** Address whose history is paged (default: the SPL memo program). */
   readonly indexAddress?: string;
+  /**
+   * Start the listing at `toSlot` instead of paging down to it from the head: the server is asked for a block just after
+   * `toSlot`, and the listing starts below its first transaction. Without such a block the scan pages from the head.
+   */
+  readonly seek?: boolean;
   readonly pageLimit?: number;
   readonly maxPages?: number;
   readonly signal?: AbortSignal;
@@ -51,6 +58,27 @@ function mayAnnounce(memo: string | null | undefined, pageListsMemos: boolean): 
   if (memo === undefined) return true;
   if (memo === null) return !pageListsMemos;
   return memo.includes(ANNOUNCEMENT_PREFIX);
+}
+
+/** Slots after `toSlot` searched for a block. The chain skips single slots, not hundreds. */
+const SEEK_SLOTS = 200n;
+const SEEK_BLOCKS = 3;
+
+/**
+ * A signature from which the listing goes down to `slot` and everything before it: the first transaction of a block
+ * after `slot`. `undefined` when the server shows no such block or cannot answer, so the caller pages from the head.
+ */
+async function signatureAfter(rpc: SolanaRpc, slot: bigint, signal: AbortSignal | undefined): Promise<string | undefined> {
+  try {
+    const blocks = await getBlocks(rpc, slot + 1n, slot + SEEK_SLOTS, signal);
+    for (const block of blocks.filter((b) => b > slot).slice(0, SEEK_BLOCKS)) {
+      const first = (await getBlockSignatures(rpc, block, signal))[0];
+      if (first !== undefined) return first;
+    }
+  } catch (e) {
+    if (!(e instanceof SolanaStealthError) || e.code === 'ABORTED') throw e;
+  }
+  return undefined;
 }
 
 function checkAbort(signal?: AbortSignal): void {
@@ -101,7 +129,8 @@ export async function* fetchAnnouncements(
   if (rawToSlot !== undefined && (typeof rawToSlot !== 'bigint' || rawToSlot < 0n)) fail('INVALID_INPUT');
   const toSlot = rawToSlot ?? (await getSlot(rpc, 'finalized', signal));
   if (toSlot < fromSlot) fail('INVALID_INPUT');
-  let before: string | undefined;
+  let before = opts.seek === true ? await signatureAfter(rpc, toSlot, signal) : undefined;
+  let sought = before !== undefined;
   for (let page = 0; page < maxPages; page++) {
     checkAbort(signal);
     const sigs = await getSignaturesForAddress(
@@ -110,6 +139,13 @@ export async function* fetchAnnouncements(
       before === undefined ? { limit } : { limit, before },
       signal,
     );
+    if (sought && sigs.length === 0) {
+      // Nothing below the start: the listing may not know that signature, so do not take it as the end of the history.
+      sought = false;
+      before = undefined;
+      continue;
+    }
+    sought = false;
     const pageListsMemos = sigs.some((s) => typeof s.memo === 'string');
     for (const s of sigs) {
       checkAbort(signal);
