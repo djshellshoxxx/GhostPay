@@ -584,6 +584,18 @@ describe('ERC-20 flows', () => {
       const bad = mockRpc(84532, () => '0x01');
       await expect(classifyPayerPermit(ctx, session, { rpc: bad, nowSeconds: () => NOW })).rejects.toThrow(/unexpected allowance/);
     });
+    it('refuses tokens with permit disabled before RPC permit reads or wallet signing prompts', async () => {
+      const { ctx, session, wallet } = await setup();
+      const nonPermitToken = { ...ctx.review.token!, config: { ...ctx.review.token!.config!, permit: false } };
+      const nonPermitCtx: PayContext = { ...ctx, review: { ...ctx.review, token: nonPermitToken } };
+      const rpc = permitRpc();
+      expect(await classifyPayerPermit(nonPermitCtx, session, { rpc, nowSeconds: () => NOW })).toBe('unsupported_token');
+      expect(rpc.calls).toHaveLength(0);
+      await expect(preparePayment(session, nonPermitCtx, { usePermit: true }, { rpc, nowSeconds: () => NOW }, noStatus))
+        .rejects.toBeInstanceOf(PermitRejectedError);
+      expect(wallet.calls.some((c) => c.method === 'eth_signTypedData_v4' || c.method === 'eth_sendTransaction')).toBe(false);
+      expect(rpc.calls).toHaveLength(0);
+    });
   });
 
   it('permit path refuses a wallet signature from a different account', async () => {

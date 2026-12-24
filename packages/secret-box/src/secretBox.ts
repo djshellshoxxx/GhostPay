@@ -34,6 +34,8 @@ const MAX_RANDOM = 65_536;
 
 /** Intrinsic `fill` captured at load; never looked up on the (possibly attacker-shaped) buffer. */
 const TYPED_FILL = (Reflect.getPrototypeOf(Uint8Array.prototype) as { fill: (this: Uint8Array, v: number) => Uint8Array }).fill;
+const MAP_FOR_EACH = Map.prototype.forEach;
+const SET_FOR_EACH = Set.prototype.forEach;
 const noop = (): void => undefined;
 
 /** Fails closed if a synchronous callback returned a thenable (object or function) or hostile `.then` getter. */
@@ -295,6 +297,7 @@ const INDEX_KEY = /^\d+$/;
  */
 export function assertNoSecretBox(payload: unknown): void {
   const seen = new Set<object>();
+  let containerEntries = 0;
   const tooComplex = (): SecretBoxError => new SecretBoxError('INVALID_INPUT', 'payload too deep or too large to check');
   const walk = (v: unknown, depth: number): void => {
     if (typeof v !== 'object' || v === null) return;
@@ -317,12 +320,16 @@ export function assertNoSecretBox(payload: unknown): void {
     }
     if (accessor) throw new SecretBoxError('INVALID_INPUT', 'accessor property cannot be inspected safely');
     if (v instanceof Map) {
-      for (const [k, val] of v) {
-        walk(k, depth + 1);
+      Reflect.apply(MAP_FOR_EACH, v, [(val: unknown, key: unknown): void => {
+        if (++containerEntries > MAX_NODES) throw tooComplex();
+        walk(key, depth + 1);
         walk(val, depth + 1);
-      }
+      }]);
     } else if (v instanceof Set) {
-      for (const m of v) walk(m, depth + 1);
+      Reflect.apply(SET_FOR_EACH, v, [(m: unknown): void => {
+        if (++containerEntries > MAX_NODES) throw tooComplex();
+        walk(m, depth + 1);
+      }]);
     }
   };
   try {
