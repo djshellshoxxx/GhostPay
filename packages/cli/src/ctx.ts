@@ -69,6 +69,24 @@ export class Ctx {
     return this.stdin();
   }
 
+  /**
+   * The terminal guard for `-` as an invoice document or payment link (`invoice inspect|verify --in -`, and the
+   * `--invoice -` of `receipt verify`, which share `readInvoiceInput`). What arrives is not known until it has been
+   * read, and a payment link encrypted without a passphrase carries its decryption key in the fragment, so typed or
+   * pasted text would echo the key on screen and keep it in the terminal scrollback. A terminal is refused before
+   * anything is read and without taking the single stdin slot; files and pipes behave exactly as `read` does.
+   * Commands that read a plain JSON document with no key through `read` (`sign`, `create`, `link`) are not guarded.
+   */
+  public async invoiceInput(path: string): Promise<string> {
+    if (path === '-' && stdinIsTerminal(this.io))
+      throw usageError(
+        'INVOICE_STDIN_TERMINAL',
+        'refusing to read an invoice or payment link from an interactive terminal; a link encrypted without a passphrase carries its decryption key, and typed or pasted text would be echoed on screen and kept in the scrollback.',
+        'Save the link to a file and pass its path instead of "-", or pipe it in on stdin, e.g. cat link.txt | ghostpay invoice inspect --in -',
+      );
+    return this.read(path);
+  }
+
   /** Reads a file path, or stdin when the path is `-`. */
   public async read(path: string): Promise<string> {
     if (path === '-') return this.stdin();

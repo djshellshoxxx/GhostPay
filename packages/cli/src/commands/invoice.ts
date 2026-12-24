@@ -125,7 +125,7 @@ export interface InvoiceInput {
  */
 export async function readInvoiceInput(ctx: Ctx, a: Parsed, path = requireValue(a, 'in')): Promise<InvoiceInput> {
   const passphrase = await readPassphrase(ctx, a, 'passphrase', false);
-  const text = (await ctx.read(path)).trim();
+  const text = (await ctx.invoiceInput(path)).trim();
   return parseInvoiceInput(text, { allowInsecureLocalhost: a.flags.has('allow-insecure-localhost'), ...(passphrase === undefined ? {} : { passphrase }) });
 }
 
