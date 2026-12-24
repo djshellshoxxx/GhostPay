@@ -15,6 +15,8 @@ import { scryptAsync } from '@noble/hashes/scrypt.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, hexToBytes, utf8ToBytes } from '@noble/hashes/utils.js';
 
+import { buildInventoryEntry, createBackupInventory, verifyBackupInventoryFiles } from '@ghostpay/ux-vault/portable';
+
 import * as refRecover from '../../scripts/recovery/stealth-export-recover.mjs';
 import {
   BACKUP_INVENTORY_DOMAIN,
@@ -1138,4 +1140,191 @@ test('I1: openSealed checks subtle() before running scryptAsync', () => {
   const subtlePos = openSealedMatch[0].indexOf('subtle()');
   const scryptPos = openSealedMatch[0].indexOf('scryptAsync(');
   assert.ok(subtlePos !== -1 && scryptPos !== -1 && subtlePos < scryptPos, 'subtle() must be checked before scryptAsync()');
+});
+
+// --- 9. Randomized parity: production vs standalone backup-inventory verifier -------------------------------------
+//
+// The standalone verifier decides whether it is safe to close a Tor session without the production code present, so
+// it must never say ok where production says not ok (or throws). This seeded property test builds inventories with
+// the production writers and compares both verdicts. It never needs scrypt: the opened header is built directly.
+// Out of scope on purpose: expectedChainIds, hasUnresolvedPayments and hasUnresolvedSweeps are not modelled by the
+// standalone verifier, and an upper-case expectedMetaAddress is only accepted by the standalone side (it normalizes).
+
+const PARITY_SEED = 20261224;
+const PARITY_SCENARIOS = 2400;
+const PARITY_KINDS = [...BACKUP_INVENTORY_KINDS];
+const PARITY_FILENAMES = [
+  'ghostpay-keystore.json', 'ghostpay-stealth-master.json', 'ghostpay-stealth-keypair.json',
+  'ghostpay-tags.gpa', 'ghostpay-wallet-attempts.txt', 'a.bin', 'b.bin',
+];
+const parityBytes = (name, tag) => utf8ToBytes(`${name}:${tag}`);
+
+function buildParityScenarios(count) {
+  let state = PARITY_SEED >>> 0;
+  const rnd = () => (state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 2 ** 32;
+  const pick = (list) => list[Math.floor(rnd() * list.length)];
+  const metaA = K.seller.metaAddress;
+  const metaB = K.otherSeller.metaAddress;
+  const scenarios = [];
+  let skipped = 0;
+  for (let attempt = 0; scenarios.length < count && attempt < count * 4; attempt++) {
+    const profile = pick(['standard', 'tor-ephemeral']);
+    const specs = Array.from({ length: 1 + Math.floor(rnd() * 4) }, () => {
+      const kind = pick(PARITY_KINDS);
+      const filename = pick(PARITY_FILENAMES);
+      const keyKind = kind === 'seller-keystore-v1' || kind === 'stealth-master-v1';
+      const metaAddress = keyKind || rnd() < 0.2 ? pick([metaA, metaA, metaB]) : undefined;
+      return { kind, filename, content: parityBytes(filename, `v${Math.floor(rnd() * 3)}`), required: rnd() < 0.6, metaAddress };
+    });
+    let doc;
+    try {
+      doc = createBackupInventory({
+        sessionProfile: profile,
+        createdAt: '2026-12-24T00:00:00Z',
+        entries: specs.map((e, i) => buildInventoryEntry({
+          id: `e${i}`, kind: e.kind, filename: e.filename, bytes: e.content, required: e.required,
+          ...(e.metaAddress === undefined ? {} : { metaAddress: e.metaAddress }),
+        })),
+      });
+    } catch {
+      skipped++;
+      continue;
+    }
+    const features = new Set();
+    const files = [];
+    doc.entries.forEach((entry, i) => {
+      const roll = rnd();
+      if (roll < 0.55) {
+        files.push({ filename: entry.filename, bytes: specs[i].content });
+      } else if (roll < 0.62) {
+        features.add('tamper-hash');
+        files.push({ filename: entry.filename, bytes: parityBytes(entry.filename, `t${Math.floor(rnd() * 2)}`) });
+      } else if (roll < 0.7) {
+        features.add('tamper-size');
+        files.push({ filename: entry.filename, bytes: utf8ToBytes(`${entry.filename}:size${'x'.repeat(1 + Math.floor(rnd() * 3))}`) });
+      } else if (roll < 0.8) {
+        features.add('duplicate-copy');
+        files.push({ filename: entry.filename, bytes: specs[i].content });
+        files.push({ filename: entry.filename, bytes: parityBytes(entry.filename, 'copy') });
+      } else {
+        features.add('missing');
+      }
+    });
+    if (rnd() < 0.3) {
+      features.add('extra');
+      files.push({ filename: pick(['extra.txt', 'zzz.json']), bytes: parityBytes('x', 'y') });
+    }
+    if (new Set(doc.entries.map((entry) => entry.filename)).size < doc.entries.length) features.add('shared-filename');
+    const options = {};
+    if (rnd() < 0.3) options.requireKeyBackup = rnd() < 0.7;
+    if (rnd() < 0.3) options.expectedMetaAddress = pick([metaA, metaB]);
+    scenarios.push({ profile, doc, files, options, features });
+  }
+  return { scenarios, skipped };
+}
+
+// mutate relaxes ONE rule on one side so the sanity checks below can prove the comparison would notice.
+function compareParity(scenario, mutate = {}) {
+  const dedupe = (list) => {
+    const seen = new Set();
+    return list.filter((file) => {
+      const key = `${file.filename}:${hashBackupBytes(file.bytes).sha256}`;
+      return !seen.has(key) && seen.add(key);
+    });
+  };
+  const prodDoc = mutate.productionProfile === undefined ? scenario.doc : { ...scenario.doc, sessionProfile: mutate.productionProfile };
+  const prodFiles = mutate.productionDedupe === true ? dedupe(scenario.files) : scenario.files;
+  let prod;
+  let prodThrew = false;
+  try {
+    prod = verifyBackupInventoryFiles(prodDoc, prodFiles, scenario.options);
+  } catch {
+    prodThrew = true;
+  }
+  let sa;
+  let saThrew = false;
+  try {
+    const opened = { header: { sessionProfile: mutate.standaloneProfile ?? scenario.profile }, entries: scenario.doc.entries };
+    const digests = (mutate.standaloneDedupe === true ? dedupe(scenario.files) : scenario.files)
+      .map((file) => ({ filename: file.filename, ...hashBackupBytes(file.bytes) }));
+    sa = verifyBackupInventoryDigests(opened, digests, scenario.options);
+  } catch {
+    saThrew = true;
+  }
+  const problems = [];
+  if (prodThrew) {
+    // Production refuses duplicate or invalid input: the standalone side must never report a safe-to-close ok.
+    if (!saThrew && sa.ok) problems.push('production threw but standalone ok');
+    return { prodThrew, problems };
+  }
+  if (saThrew) {
+    problems.push('standalone threw where production returned');
+    return { prodThrew, problems };
+  }
+  if (sa.ok !== prod.ok) problems.push(`ok differs: production ${String(prod.ok)} standalone ${String(sa.ok)}`);
+  if (prod.blockers.includes('missing-key-backup') !== (sa.keyBackupRequired && !sa.hasVerifiedKeyBackup)) {
+    problems.push('key-backup requirement differs');
+  }
+  const prodMissingRequired = prod.missing.filter((entry) => entry.required).length;
+  if (prodMissingRequired !== sa.missingRequired.length) problems.push('missing-required count differs');
+  if (prod.tampered.length !== sa.tampered.length) problems.push('tampered count differs');
+  const prodExtra = prod.extra.map((file) => file.filename).sort().join('\n');
+  if (prodExtra !== [...sa.extraFiles].sort().join('\n')) problems.push('extra files differ');
+  return { prodThrew, ok: prod.ok, problems };
+}
+
+function runParity(scenarios, mutate) {
+  const divergences = [];
+  let ok = 0;
+  let notOk = 0;
+  let threw = 0;
+  for (const scenario of scenarios) {
+    const outcome = compareParity(scenario, mutate);
+    if (outcome.prodThrew) threw++;
+    else if (outcome.ok) ok++;
+    else notOk++;
+    if (outcome.problems.length > 0) divergences.push({ profile: scenario.profile, options: scenario.options, problems: outcome.problems });
+  }
+  return { divergences, ok, notOk, threw };
+}
+
+let parityCache;
+const parityScenarios = () => (parityCache ??= buildParityScenarios(PARITY_SCENARIOS));
+
+test('parity: production and standalone backup-inventory verifiers agree on 2400 seeded scenarios', (t) => {
+  const parity = parityScenarios();
+  assert.equal(parity.scenarios.length, PARITY_SCENARIOS, `only ${String(parity.scenarios.length)} scenarios built`);
+  const stats = runParity(parity.scenarios);
+  t.diagnostic(`parity scenarios=${String(parity.scenarios.length)} skipped=${String(parity.skipped)} ok=${String(stats.ok)} notOk=${String(stats.notOk)} productionRefused=${String(stats.threw)}`);
+  assert.deepEqual(stats.divergences.slice(0, 3), [], `${String(stats.divergences.length)} divergences`);
+  assert.equal(stats.divergences.length, 0);
+
+  // The generator must actually exercise every dimension, or a green run proves little.
+  const count = (predicate) => parity.scenarios.filter(predicate).length;
+  assert.ok(count((s) => s.profile === 'tor-ephemeral') >= 600);
+  assert.ok(count((s) => s.profile === 'standard') >= 600);
+  for (const feature of ['tamper-hash', 'tamper-size', 'duplicate-copy', 'missing', 'extra', 'shared-filename']) {
+    assert.ok(count((s) => s.features.has(feature)) >= 200, `feature ${feature} under-covered`);
+  }
+  for (const value of [true, false, undefined]) {
+    assert.ok(count((s) => s.options.requireKeyBackup === value) >= 200, `requireKeyBackup=${String(value)} under-covered`);
+  }
+  assert.ok(count((s) => s.options.expectedMetaAddress === K.seller.metaAddress) >= 100);
+  assert.ok(count((s) => s.options.expectedMetaAddress === K.otherSeller.metaAddress) >= 100);
+  assert.ok(stats.ok >= 300, `only ${String(stats.ok)} ok verdicts`);
+  assert.ok(stats.notOk >= 300, `only ${String(stats.notOk)} not-ok verdicts`);
+  assert.ok(stats.threw >= 300, `only ${String(stats.threw)} production refusals`);
+});
+
+test('parity: relaxing the tor-ephemeral rule or the duplicate rule on either side is detected', () => {
+  const parity = parityScenarios();
+  for (const mutate of [
+    { standaloneProfile: 'standard' },
+    { productionProfile: 'standard' },
+    { standaloneDedupe: true },
+    { productionDedupe: true },
+  ]) {
+    const { divergences } = runParity(parity.scenarios, mutate);
+    assert.ok(divergences.length > 0, `mutation ${JSON.stringify(mutate)} went unnoticed`);
+  }
 });
