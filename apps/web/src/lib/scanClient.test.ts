@@ -20,7 +20,8 @@ import { clearSession, generateSession, importSession, subscribeSession } from '
 import { checkpointSlot } from './scanCursorSlot';
 import type { ToWorker } from './scannerCore';
 
-const chain = CHAINS.find((c) => c.chainId === 84532)!;
+// Block numbers in this file are laid out for a depth of 100 and 2 s blocks, whatever the network's configured values are.
+const chain = { ...CHAINS.find((c) => c.chainId === 84532)!, finalityDepth: 100, blockTimeMs: 2000 };
 const hexOf = (b: Uint8Array): string => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
 const manifest = fakeManifest(84532);
 const KEY = checkpointKeyId('02aa', '03bb');

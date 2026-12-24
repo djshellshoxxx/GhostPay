@@ -16,6 +16,7 @@ Per-chain research notes (source URL + date). One file per chain. Read [CHECKLIS
 | [tron.md](tron.md) | TRON (TRX and TRC-20, proof of concept) |
 | [token-notes.md](token-notes.md) | Token behaviour notes (blacklists, permit, approve quirks) |
 | [CHECKLIST.md](CHECKLIST.md) | Per-chain mainnet enablement checklist |
+| [EVIDENCE-2026-12-24.md](EVIDENCE-2026-12-24.md) | Testnet evidence: finality, log range, contract code, tokens and feeds |
 
 TRON code lives in [`packages/tron-adapter`](../../packages/tron-adapter/); see also the user guide [TRON payments](../user/tron-payments.md).
 

@@ -1,0 +1,185 @@
+{
+  "chains": [
+    {
+      "chainId": 11155111,
+      "failed": 19,
+      "maxLag": 92,
+      "providers": [
+        {
+          "host": "sepolia.drpc.org",
+          "maxLag": 92,
+          "operator": "dRPC (aggregator)",
+          "samples": 115
+        },
+        {
+          "host": "ethereum-sepolia.gateway.tatum.io",
+          "maxLag": 92,
+          "operator": "Tatum",
+          "samples": 106
+        },
+        {
+          "host": "ethereum-sepolia-rpc.publicnode.com",
+          "maxLag": 92,
+          "operator": "Allnodes (PublicNode)",
+          "samples": 120
+        }
+      ],
+      "samples": 341
+    },
+    {
+      "chainId": 84532,
+      "failed": 68,
+      "maxLag": 8557,
+      "providers": [
+        {
+          "host": "sepolia.base.org",
+          "maxLag": 6332,
+          "operator": "Base",
+          "samples": 120
+        },
+        {
+          "host": "base-sepolia-rpc.publicnode.com",
+          "maxLag": 7233,
+          "operator": "Allnodes (PublicNode)",
+          "samples": 120
+        },
+        {
+          "host": "base-sepolia.drpc.org",
+          "maxLag": 8557,
+          "operator": "dRPC (aggregator)",
+          "samples": 52
+        }
+      ],
+      "samples": 292
+    },
+    {
+      "chainId": 11155420,
+      "failed": 7,
+      "maxLag": 835,
+      "providers": [
+        {
+          "host": "optimism-sepolia-rpc.publicnode.com",
+          "maxLag": 708,
+          "operator": "Allnodes (PublicNode)",
+          "samples": 120
+        },
+        {
+          "host": "sepolia.optimism.io",
+          "maxLag": 835,
+          "operator": "OP Labs",
+          "samples": 120
+        },
+        {
+          "host": "optimism-sepolia.drpc.org",
+          "maxLag": 835,
+          "operator": "dRPC (aggregator)",
+          "samples": 113
+        }
+      ],
+      "samples": 353
+    },
+    {
+      "chainId": 421614,
+      "failed": 24,
+      "maxLag": 4911,
+      "providers": [
+        {
+          "host": "sepolia-rollup.arbitrum.io",
+          "maxLag": 4911,
+          "operator": "Offchain Labs",
+          "samples": 120
+        },
+        {
+          "host": "arbitrum-sepolia-rpc.publicnode.com",
+          "maxLag": 4814,
+          "operator": "Allnodes (PublicNode)",
+          "samples": 120
+        },
+        {
+          "host": "arbitrum-sepolia.drpc.org",
+          "maxLag": 4814,
+          "operator": "dRPC (aggregator)",
+          "samples": 96
+        }
+      ],
+      "samples": 336
+    },
+    {
+      "chainId": 80002,
+      "failed": 166,
+      "maxLag": 6,
+      "providers": [
+        {
+          "host": "polygon-amoy.drpc.org",
+          "maxLag": 6,
+          "operator": "dRPC (aggregator)",
+          "samples": 74
+        },
+        {
+          "host": "polygon-amoy-bor-rpc.publicnode.com",
+          "maxLag": 5,
+          "operator": "Allnodes (PublicNode)",
+          "samples": 120
+        }
+      ],
+      "samples": 194
+    },
+    {
+      "chainId": 97,
+      "failed": 45,
+      "maxLag": 9,
+      "providers": [
+        {
+          "host": "bsc-testnet-rpc.publicnode.com",
+          "maxLag": 2,
+          "operator": "Allnodes (PublicNode)",
+          "samples": 120
+        },
+        {
+          "host": "bsc-testnet.bnbchain.org",
+          "maxLag": 8,
+          "operator": "BNB Chain",
+          "samples": 120
+        },
+        {
+          "host": "bsc-testnet.drpc.org",
+          "maxLag": 9,
+          "operator": "dRPC (aggregator)",
+          "samples": 75
+        }
+      ],
+      "samples": 315
+    },
+    {
+      "chainId": 43113,
+      "failed": 6,
+      "maxLag": 7,
+      "providers": [
+        {
+          "host": "avalanche-fuji-c-chain-rpc.publicnode.com",
+          "maxLag": 6,
+          "operator": "Allnodes (PublicNode)",
+          "samples": 120
+        },
+        {
+          "host": "api.avax-test.network",
+          "maxLag": 6,
+          "operator": "Ava Labs",
+          "samples": 120
+        },
+        {
+          "host": "avalanche-fuji.drpc.org",
+          "maxLag": 7,
+          "operator": "dRPC (aggregator)",
+          "samples": 114
+        }
+      ],
+      "samples": 354
+    }
+  ],
+  "endedAt": "2026-12-24T14:41:56.570Z",
+  "intervalSeconds": 60,
+  "rounds": 120,
+  "schemaVersion": 1,
+  "startedAt": "2026-12-24T12:42:52.449Z"
+}
