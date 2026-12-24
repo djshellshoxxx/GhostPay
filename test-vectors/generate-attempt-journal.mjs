@@ -50,9 +50,10 @@ const inputs = [
     plaintext: JSON.stringify([active, dismissed]),
   },
   {
-    // Sealed from a ligature and a precomposed letter, opened with their plain and decomposed spellings.
+    // Sealed from a ligature and a precomposed letter, opened with the ligature kept and the letter decomposed,
+    // so only NFKC (not NFC, NFD or NFKD) reproduces the sealed key input.
     id: 'attempts-002', note: 'empty lists; passphrase NFKC normalisation',
-    passphrase: 'caf\u00e9 \ufb01ctional harbor lantern 42', openWith: 'cafe\u0301 fictional harbor lantern 42',
+    passphrase: 'caf\u00e9 \ufb01ctional harbor lantern 42', openWith: 'cafe\u0301 \ufb01ctional harbor lantern 42',
     salt: Buffer.alloc(16, 0x5a), iv: Buffer.alloc(12, 0xa5), plaintext: '[[],[]]',
   },
 ];

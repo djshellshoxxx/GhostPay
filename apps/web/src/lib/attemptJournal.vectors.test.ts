@@ -28,6 +28,12 @@ describe('wallet-attempt journal vectors (test-vectors/attempt-journal-v1.json)'
     expect(() => execFileSync(process.execPath, [generator, '--check'], { stdio: 'pipe' })).not.toThrow();
   }, TIMEOUT);
 
+  it('attempts-002 is opened with a spelling that NFC alone does not reduce to the sealed key input', () => {
+    const v = V.valid[1]!;
+    expect(v.openWith!.normalize('NFC')).not.toBe(v.openWith!.normalize('NFKC'));
+    expect(v.openWith!.normalize('NFKC')).toBe(v.passphrase.normalize('NFKC'));
+  });
+
   for (const v of V.valid) {
     it(`${v.id} opens to the exact plaintext and both lists are accepted`, async () => {
       const plain = await open(v.file, v.openWith ?? v.passphrase);

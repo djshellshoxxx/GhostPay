@@ -14,7 +14,7 @@
       "id": "attempts-002",
       "note": "empty lists; passphrase NFKC normalisation",
       "passphrase": "café ﬁctional harbor lantern 42",
-      "openWith": "café fictional harbor lantern 42",
+      "openWith": "café ﬁctional harbor lantern 42",
       "saltHex": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
       "ivHex": "a5a5a5a5a5a5a5a5a5a5a5a5",
       "plaintext": "[[],[]]",
