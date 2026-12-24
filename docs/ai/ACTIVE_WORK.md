@@ -1,3 +1,9 @@
+## Pay: no direct Settings RPC contact behind a required private path (2026-12-24)
+
+Worker: Claude Code. Branch `claude/pay-private-path`. Base: `origin/main` `a9a42a256`.
+Owned paths: `apps/web/src/views/Pay.tsx`, new `apps/web/src/views/Pay.privacy.test.tsx`, additive `pay.direct.*` keys in `apps/web/locales/{en,es,ja,ar}.json` and `apps/web/src/i18n/securityKeys.ts`, `docs/user/privacy-limits.md`, one sentence in `docs/pages/tor-rpc-compatibility.md`, this claim.
+Acceptance: when `privatePathForbidsDirect(...)` is true, checkout (chain check, gas buffer, Prepare, Send, Revoke) sends nothing to the Settings RPC until the payer presses an explicit button under a direct-connection warning. The permission is memory only and ends with another invoice, a changed RPC or scan privacy setting, or a wallet change. The second RPC stays uncontacted. No new dependency or egress. Not covered: the explicit **Check status** button in `WalletAttempts`, which still asks the Settings RPC without this warning.
+
 ## Consolidation Batch 5 & parallel core/UX/workflow hardening (2026-12-22)
 
 Worker: Antigravity coordinator with 5 parallel disjoint teams (`integration/batch-5-20261222`). Base: `origin/main` `61bde7ab235d11cb86a99ff7961f92db56109eca`.
